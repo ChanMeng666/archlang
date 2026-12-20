@@ -60,6 +60,21 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `void … rail` rails, on the hole's side as the core draws it, from the Scene3D's `voidRails`,
   `voidRailPieces`; every default ledgered); `earcut`
   (ISC) for caps.
+  A chimney cut needs an authored height, one owned wall footprint with one inner loop,
+  no openings and no room enclosed. Exterior walls and rings enclosing a roof are excluded.
+  On the same cells that give `wall-through-roof`, `roofField` measures the least and greatest
+  underside of each roof, including overlapping roofs. The wall must clear the greatest height
+  plus the vertical build-up. A partial penetration, an exterior ring inside the shell or a
+  second stack closed by the first stack's wall stays closed (`roof-chimney-closed`).
+  Once every storey has been measured, `openRoofs` rebuilds each pierced roof on its own
+  storey, cutting the slab and boards along the wall's outer face (`roof-opened-for-chimney`).
+  The preview omits flashing, fire clearance and the interior lining (`roof-lining-not-shown`).
+  `RoofCuts` filters by plan extent and passes all nearby outlines together to `cutUnder` once
+  per slab or board. It keeps narrow offcuts. Each mesh allows eight million units for scans,
+  room and neighbour checks and squared local edge counts. A refused charge spends nothing.
+  A split allows two crossings per nearby flue edge, enough to enter and leave a convex part.
+  If a cut exceeds the allowance or fails the polygon checks, the complete original roof
+  stays in place and the ledger records `roof-chimney-cut-unresolved` for each affected ring.
   A wall-hung family hangs at a ledgered mount (`T0_MOUNT_MM`; a television by its top,
   `T0_HUNG_FROM_TOP`); a piece taller than its storey's walls (a tree) is built at its default
   height and ledgered (`furniture-above-walls`, `furniture-hung-above-walls`); a handed one

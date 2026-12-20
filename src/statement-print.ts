@@ -204,18 +204,12 @@ function heightsStr(s: { sill?: Expr; head?: Expr }): string {
 }
 
 /** A roof's declared planes, in their one written order; nothing when it declares none. */
-function roofSlopeStr(sl: RoofSlope | undefined): string {
+function roofSlopeStr(sl: RoofSlope | RoofEdges | undefined): string {
   if (!sl) return "";
-  const word = sl.dir === "x" || sl.dir === "y" ? "ridge" : "rise";
+  const form =
+    "words" in sl ? `edges ${sl.words.join(" ")}` : `${sl.dir === "x" || sl.dir === "y" ? "ridge" : "rise"} ${sl.dir}`;
   const opt = (w: string, e: Expr | undefined) => (e ? ` ${w} ${exprStr(e)}` : "");
-  return ` ${word} ${sl.dir} pitch ${exprStr(sl.pitch)}${opt("eaves", sl.eaves)}${opt("ceiling", sl.ceiling)}${opt("slope", sl.slope)}${opt("flat", sl.flat)}`;
-}
-
-/** A `polygon` roof's faces by edge (RM9.140), in their one written order; nothing when it names none. */
-function roofEdgesStr(ed: RoofEdges | undefined): string {
-  if (!ed) return "";
-  const opt = (w: string, e: Expr | undefined) => (e ? ` ${w} ${exprStr(e)}` : "");
-  return ` edges ${ed.words.join(" ")} pitch ${exprStr(ed.pitch)}${opt("eaves", ed.eaves)}${opt("ceiling", ed.ceiling)}`;
+  return ` ${form} pitch ${exprStr(sl.pitch)}${opt("eaves", sl.eaves)}${opt("ceiling", sl.ceiling)}${opt("slope", sl.slope)}${opt("flat", sl.flat)}`;
 }
 
 /**
@@ -360,8 +354,7 @@ export function statementText(s: LeafStatement): Doc {
         (s.polygon
           ? `roof polygon ${s.polygon.map(ptStr).join(" ")}`
           : `roof overhang ${exprStr(s.overhang!)}${s.wall ? ` wall ${s.wall}` : ""}`) +
-        roofEdgesStr(s.edges) +
-        roofSlopeStr(s.slope) +
+        roofSlopeStr(s.edges ?? s.slope) +
         (s.status !== undefined ? ` status ${s.status}` : "")
       );
     case "void": {

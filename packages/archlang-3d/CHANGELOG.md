@@ -8,6 +8,15 @@
   outline gets one `roof-plan-window-hidden` ledger row. Scene3D v1 carries the window id, host roof,
   plane index and projected corners in `Level.roofWindows`, absent when empty. Mesh3D and GLB
   still show an uncut roof.
+- A chimney opens each pitched roof whose top face it clears across the entire wall, including
+  a roof carried from below. The wall must have a written `height`, one independent closed loop,
+  no door or window and no room inside. Exterior walls and rings surrounding the roof are excluded.
+  The cut follows the outside wall face through the slopes, fascia and verge boards
+  (`roof-opened-for-chimney`). The ledger explains partial penetrations, a second flue that
+  shares a side with the first and nested exterior rings (`roof-chimney-closed`). A chimney joined
+  to a house wall does not open the roof and has the `wall-through-roof` row alone. If the cut
+  fails, the whole roof stays in place (`roof-chimney-cut-unresolved`). The preview omits flashing
+  and fire clearance.
 - `archlang3d roof-plan <plan.arch>` (card DS23) writes one SVG sheet of the roofs the plan declares, seen
   from above: each roof's outline and ridge, the outer wall face dashed under a roof and solid where none is
   written, the top of a wall whose `height` the plan writes, one downhill arrow a plane with its pitch in
@@ -161,6 +170,23 @@
   limits line under every 3D preview no longer says "balcony railings yet".
 
 ### Changed
+
+- The 3D preview and GLB share smooth corner normals on curved and lofted parts (RM8.14).
+  Weighting by triangle area as well as corner angle keeps narrow fillets from shading the
+  full fridge door or headboard. A 30° crease keeps caps, bevels and square edges crisp.
+  With `NORMAL`, independent world-space buffers would take 4,020,068 bytes in Row Houses.
+  Sharing accessors alone takes 2,364,832. Sharing and translating furniture nodes brings
+  that to 1,573,964 under the 2,000,000-byte limit. Readers of `POSITION` must add the
+  furniture node's translation to get world coordinates in metres.
+  Mesh3D, dimensions (including every component height), footprints and orientation are unchanged.
+  Upholstery is now eucalyptus green against oak, with warmer linen, cooler porcelain and darker
+  steel. In light and blueprint themes, the same-facing linear luminance ratios for pale grey
+  tile over timber are 1.30 and 1.43 respectively, and for neutral flooring over timber
+  1.20 and 1.18 (minima over four orientations). The blueprint theme retains 60% of each
+  fixture colour (was 40%). Timber, neutral flooring and tile retain 43%, 44% and 47%,
+  respectively, with tile mixed towards grey to distinguish it from water. Both themes have
+  new outlines and wall caps. The same three lights use less ambient fill, a higher key and
+  a slightly stronger opposing fill for clearer top, lit and shaded faces.
 
 - Eight kitchen and bathroom families gain shaped ceramic profiles or a bevel on the stone
   front (card RM8.13). Footprints, orientation, handedness, overall heights and every

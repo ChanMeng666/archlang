@@ -65,5 +65,12 @@ export const PIN_TOOL = { archlang3d: PIN_VERSION, archlang: PIN_VERSION } as co
  * RM8.13 (was 9c6d4c75…): the new WC, basin and tray sections and the four stone
  * bevels move the vertex and index buffers. With those seven shell arrays from
  * f100a6fd5 the same writer and PIN_GENERATOR recover the old bytes.
+ * RM8.14 (was 8bf4585ae131cc804a61014a2b6d14c507c633713dc31867312341e692af42f8):
+ * NORMAL and crease vertices, shared accessors, local furniture coordinates with node translations,
+ * and new wall, floor and fixture colours. Mesh3D is byte-identical. Writing it with the writer
+ * and palette from 71772438c and the same PIN_GENERATOR recovers the previous digest.
+ * RM8.14 review 1 (was 96177f35737a08b6f11e1719d0f076a4b83dd2b713c51d1e668a380dd5911e75):
+ * area-weighted corner normals and the revised wall, timber and tile colours change the GLB.
+ * The main digest above still reproduces from these shells with the main writer and palette.
  */
-export const LANEWAY_GLB_SHA256 = "8bf4585ae131cc804a61014a2b6d14c507c633713dc31867312341e692af42f8";
+export const LANEWAY_GLB_SHA256 = "2b7c1f6f567cd46f33ac063e1a91d213c62fadec74af50a343ae52d4ce71be84";

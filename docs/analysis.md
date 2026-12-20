@@ -1331,7 +1331,7 @@ archlang describe house.arch --facts stairs --json --select stairs
 `describe(src, { facts: ["headroom"] })` — `archlang describe attic.arch --facts headroom --json` —
 adds `headroom`: per storey (the top-level object is the lowest storey's, and each `levels[]` entry
 carries its own), every room in source order measured under the declared roof lining of that storey
-(`roof overhang … ridge|rise … pitch … ceiling <mm> [slope <rise/run>] [flat <mm>]`, § `roof` in the
+(`roof overhang … ridge|rise|edges … pitch … ceiling <mm> [slope <rise/run>] [flat <mm>]`, § `roof` in the
 [language reference](language-reference.md)), or, where that storey has no roof over the room, under
 the roof of a storey below ([An attic under a lower storey's roof](#an-attic-under-a-lower-storeys-roof)).
 Opt-in like `stairs`; without `--facts` the key is absent and every other byte of the summary is unchanged. It draws nothing; the drawing option
@@ -1341,6 +1341,15 @@ rooms read under it), names each room it `omitted` (but `no-lining`) and
 each `unlined` one with `W_HEADROOM_NOT_DRAWN`, and changes no figure here. Like every storey fact it
 is absent from a plan that does not resolve (any error).
 
+On a hip roof, each sloping lining ends at its actual hips or flat collar. The room is clipped
+to those edges and measured perpendicular to the contour lines. The headroom overlay and
+WoFlV use the same measurement. For example, take a 9000 × 7000 mm centreline rectangle with
+400 mm walls and one room. With `roof overhang 400 edges eave eave eave eave pitch 37 eaves 1250 ceiling 1340 flat 2240`,
+the floor measures 56.76 m². The 2 m contour lies 875.85 mm inside each inner wall face,
+enclosing 33.20 m². The remaining 23.56 m² count at half weight, giving 44.98 m².
+These figures apply on the roof's own storey. An attic above a hip roof reads
+`roof-not-carried` when the roof reaches that floor.
+
 The clear height at a point is the lining's height there, vertical and above the storey's own
 finished floor, so a `datum` moves none of it. Where a storey stands above, it is never more than
 the storey's `clear_height` under that slab, the figure `heights` reports: the lining is read
@@ -1348,10 +1357,22 @@ capped flat there, and a cap at exactly a threshold is in the upper band like an
 (`thresholds_mm: [1000, 2000]`), and a point at exactly a threshold is in the upper band. The floor
 is measured between finished faces: the room's shape clipped to the lining (which stops at the
 bearing walls' inner faces), less every wall's band and every `void` of the storey, overlaps taken
-once. So two rooms either side of a 100 mm partition each lose 50 mm along it, and a room's
-`floor_m2` plus its `uncovered_m2` and `no_headroom_m2` is its `net_area_m2` less any void in it.
-Areas are horizontal and
-exact (no sampling), summed unrounded and each rounded once to 0.01 m². Each band is rounded on its
+once. Two rooms either side of a 100 mm partition each lose 50 mm along it.
+
+A chimney drawn with one closed `wall` statement also excludes the floor inside the ring. Its outside must lie wholly in one room. It may touch
+another room, but must take no more than half of its own, and have no door, window, opening or room
+inside. A wall that carries a roof
+or surrounds the roof's bearing ring is never a flue. A recognised flue contributes no area
+and no contour lines.
+
+The rule does not recognise a ring made of several walls, a chimney written only on the storey
+below, or a solid ring whose inside closes up. A solid ring has no enclosed floor to distinguish
+it from ordinary brickwork. Its wall band already removes its footprint, so it triggers no
+separate WoFlV check.
+
+`floor_m2` plus `uncovered_m2` and `no_headroom_m2` is `net_area_m2` less the union of any
+voids and enclosed interiors on that floor. Areas are horizontal and exact (no sampling),
+summed unrounded and each rounded once to 0.01 m². Each band is rounded on its
 own, so the three printed bands can miss the printed `floor_m2` by 0.01 m²; a reader that totals or
 weights them (a schedule, a counted area) works from the unrounded figures, not from these.
 
@@ -1364,7 +1385,7 @@ weights them (a schedule, a counted area) works from the unrounded figures, not 
 | `no_headroom_m2` | floor past the line where a lower storey's roof meets this floor, in no band; present only when it rounds to at least 0.01 m² |
 | `uncovered_m2`, `uncovered_reason` | floor of the room no lining covers, and why: `no-lining`, or `roof-junction` (past that line, where another roof stands against the eaves), or an array of both; present only when it rounds to at least 0.01 m² |
 | `lines[]` | each boundary between two different bands, and at `threshold_mm: 0` the line where a lower storey's roof meets the floor: `threshold_mm`, `from` and `to` (mm, plan coordinates, to 0.01 mm), ordered by threshold, then `from.x`, then `from.y` |
-| `omitted` | instead of every figure, why the room is not measured: `no-lining` (no lining over it), `roof-outline` (no lining over it, and a roof with no planes, of its storey or one between, keeps a lower storey's roof from it), `curved-room` (a circle or an arc edge), `curved-wall` (a wall with an arc near it), `overlapping-ceilings` (two roofs' linings over the same floor), `out-of-range`, or `budget` |
+| `omitted` | instead of every figure, why the room is not measured: `no-lining` (no lining over it), `roof-outline` (no lining over it, and a roof with no planes, of its storey or one between, keeps a lower storey's roof from it), `roof-not-carried` (a lower roof reaches this storey but has a nonrectangular patch), `curved-room` (a circle or an arc edge), `curved-wall` (a wall with an arc near it), `overlapping-ceilings` (two roofs' linings over the same floor), `out-of-range`, or `budget` |
 
 A line is where the lining crosses a threshold inside a sloped patch, or a seam between two patches
 whose sides fall in different bands (a flat collar at exactly 2.00 m beside its slope). A room's
@@ -1376,12 +1397,19 @@ raising the lining 0.50 m gives 16, 8 and 0 m².
 
 ### An attic under a lower storey's roof
 
-A `roof overhang` with planes is also the ceiling surface of the storeys above its own, with nothing
-more to write. The surface is lowered by the difference of the two floors' elevations, the sum of the
+A `roof overhang` whose roof and lining patches are all axis-aligned rectangles can also serve as
+the ceiling of the storeys above it. The surface is lowered by the difference of the two floors' elevations, the sum of the
 storey `height`s between them. It carries only when every storey from the roof's up to the one below
 the room writes its `height` (its own, or the plan's); over the 3000 mm default the room stays
 `no-lining`.
 
+- **Hips and other nonrectangular patches.** If the lower roof covers the room and rises above
+  this floor, but any patch fails the rectangle test, `headroom` omits the room with
+  `roof-not-carried`. WoFlV withholds the count for `coverage` and gives the same reason in
+  `withheld_by`. The headroom overlay points to the roof with `W_HEADROOM_NOT_DRAWN`.
+  `carriedRoofs()` supplies no surface or floor line for this roof. Lint checks that use
+  carried roofs, including `W_ROOM_PAST_ROOF` and `W_STAIR_PAST_ROOF`, have no such line to check.
+  Their silence gives no assurance of headroom.
 - **Which surface.** The declared lining, where it rises above the upper floor. Otherwise the roof's
   outer planes, and the room is `unlined`: nobody has said how thick the roof is, so the bands and the
   1.00 m and 2.00 m lines are upper limits. When the lining does run on past the floor, end the lower
@@ -1427,9 +1455,21 @@ the German Wohnflächenverordnung counts of it (WoFlV §4 Nr. 1–2): the floor 
 1 m to under 2 m half, under 1 m none. Opt-in like `headroom`, and the same measurement, so the two
 never disagree; without it every other byte of the summary is unchanged.
 
-A counted area is given only for an ordinary room whose floor is fully measured and has nothing on it
-that WoFlV §3 may deduct first. Otherwise the room keeps its bands and its counted area is withheld,
-never guessed, with the reason in `withheld` and what it rests on in `withheld_by`:
+A counted area is given only for an ordinary room whose floor is fully measured and whose
+WoFlV §3 deductions are settled. For a closed ring excluded by `headroom`, the calculation applies
+§3(3) no. 1 to the whole footprint when the wall exceeds 1.50 m everywhere and the area inside
+the outer face exceeds 0.10 m². A written wall height stands even through the roof. Without one,
+the lining and any ceiling cap limit the inherited height. At or below either limit, the counted
+area is withheld as `deduction` with the wall id in `withheld_by` if the ring takes floor.
+
+If the ring crosses two rooms, its outside reaches past the room boundary or it takes more than
+half of the room (a lining or a kneewall), the bands still subtract only the wall body. Each room where the ring's **inside** takes floor has its counted
+area withheld with the wall id. Both checks use the same 0.005 m² floor threshold as a column.
+A ring entirely inside another sealed ring, in a `void` or past a carried roof's floor line takes
+no floor.
+
+The room keeps its bands whenever the counted area is withheld. The following table lists the
+other reasons in `withheld` and what they rest on in `withheld_by`.
 
 | `withheld` | When | `withheld_by` |
 |-----|-------|-------|

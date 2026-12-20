@@ -4,12 +4,15 @@
  * It adds no syntax and reads only what the opt-in clear-height surfaces ask for, so two things stay as they
  * were, over {@link roofStoreysLawRows} (`test/helpers/roof-storeys-law.ts`):
  * - on every row, the default surface: every storey's SVG, `describe()`, `lint()`, `compile().diagnostics`;
- * - on every row with a roof plane, its own or an imported one, and on every refused plan,
- *   `describe --facts headroom,woflv` and the two overlays as drawn, but on the four whose attic stands under
- *   a lower storey's roof: `test/roof-storeys.test.ts` holds their figures. On any other row the two overlays
- *   draw and report nothing, which is asserted instead of a digest.
+ * - on the rows with roof planes and the refused inline plans, the two facts and both overlays.
  *
- * Since a roof closes the exterior ring of the storey above it, three of those four attics ({@link RING_CLOSED})
+ * RM9.312 extends the second check to every test .arch file and the WoFlV and stairs plans.
+ * The extra digests come from before the sealed-ring change. Only inline:gable-attic has a
+ * flue under these roofs. Its figures and drawings are pinned separately in roof-storeys.test.ts
+ * and headroom-ridge-byte-identity.test.ts. Without planes, assert unchanged drawing and no
+ * measured floor directly. A refusal need not produce any rooms.
+ *
+ * Since a roof closes the exterior ring of the storey above it, three of the four carried attics ({@link RING_CLOSED})
  * lose their two `W_EXTERIOR_RING_OPEN` warnings. Their digests did not move: they are held with the lint run as
  * it was, no roof handed to its rules, and beside it `lint()` is that list without those two findings and nothing
  * else. The fourth's gables are 1500 high, which that rule does not read.
@@ -22,9 +25,14 @@
  * `inline:two-own-roofs`) go red on the second digest; with the headroom fact computed unasked for on a plan
  * with a roof under another storey, those two and the four attics go red on the first.
  *
+ * Filling even a roof's bearing ring changes the digest of inline:woflv-attic-before,
+ * a room without a chimney.
+ *
  * A digest here moving is a finding to explain before it is a diff to re-measure.
  */
 
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe as describePlan, lint, resolvePlan } from "../src/index.js";
 import { makeNodeWorld } from "../src/cli/io.js";
@@ -36,6 +44,9 @@ import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import { lintStoreys } from "../src/lint/storeys.js";
 import type { CompilerApi } from "./helpers/byte-identity-payload.js";
 import { clearHeightDigest, defaultDigest, roofStoreysLawRows } from "./helpers/roof-storeys-law.js";
+import { corpusFiles, REPO_ROOT } from "./helpers/corpus.js";
+import { woflvLawRows } from "./helpers/woflv-law.js";
+import { STAIRS_ATTIC } from "./tables/roof-storeys-plans.js";
 
 const API: CompilerApi = { compile, describe: describePlan, lint };
 
@@ -220,7 +231,7 @@ const BASELINE: [string, string][] = [
   ["inline:two-own-roofs", "87af0988672ad148f7c8aae1743d86043baeb67c676f48e92793c7099ac6ff96"],
 ];
 
-/** `[row, digest of the clear-height surfaces]`, for every refused row and every row with a roof plane but {@link CARRIED}. */
+/** `[row, digest of the clear-height surfaces]`, including the carried attics without a flue. */
 // biome-ignore format: a row stays alone on its line, the one shape the secret scan reads as a digest row.
 const CLEAR_HEIGHT: [string, string][] = [
   ["test/fixtures/roof-planes/entry-canopy.arch", "c7c7d5a222aa8d342f9d0f8b1c44bec4641d9da42470974b62d72ab3cac384bc"],
@@ -244,11 +255,38 @@ const CLEAR_HEIGHT: [string, string][] = [
   ["inline:attic-flat-2000", "17e4e5c9a840c495e815df6e350462656e963511e7b03976434775fdcc09c612"],
   ["inline:attic-partition-void", "4049aaa038e0f107a0daada0f2b993e2815bcca3f8377b97f005fcb0ebf997c7"],
   ["inline:attic-partly-covered", "688f3768b2586cb3c1d72b8453e79a065458a9482604393394caf2d8c30f7e7d"],
+  ["inline:wing-attic", "3a0657aa014dc9dfa3ba49ce5781129c53a1797939b85d3d61ef47b6aad3a525"],
+  ["inline:section-attic", "89c9e5e282c6452c13723b3d31ff452ff9162334e40b18a486a76a9f9e0233ec"],
+  ["inline:low-attic", "7db56388b0a6cc392b03ec6e398bc55a581c6a6f17fa475b1e21c013bd7b63bf"],
   ["inline:two-own-roofs", "dfec8032d704d879ea9d5eee79f257e7819143ac87313a19440b0f260998264d"],
+  ["inline:woflv-no-use", "100b2da74b425d10b4e4c3adf9cd50f92ac78b92acff04ef3b73393c3dde07ef"],
+  ["inline:woflv-storage", "7be7d7a1983a5db025f4a67b8fd5caff87f7c29ba060ca24914b968350d6f127"],
+  ["inline:woflv-terrace", "ab8279fbee9d40bd44f2ef7ccde8d9746b18354640ff21000f5f2df7294a22e3"],
+  ["inline:woflv-stair", "ccfd525ecea212c0a24cea57e8a3c7a1530b081576b3416924a8631d003de997"],
+  ["inline:woflv-column", "14a0ca0d98eb3a273c2d2357fc660fb0982f0d02babe962a782f6ed65f5626dc"],
+  ["inline:woflv-fireplace", "e83623515ac6016a53ead619b9c5397189066cbb5734cd2a512bf7f537816e60"],
+  ["inline:woflv-raised", "9dafc4074bcf31ecb07f9635dc099794146c5a6e9c9bc2e78cbb02cf5fd214ac"],
+  ["inline:woflv-attic-before", "b989932f23bbb48c07f4e49dc79f8494620d5e6c7078152ccd8211eaf9c1f20a"],
+  ["inline:woflv-attic-after", "50db95ac15230a58781cb39ab265d288d532f07ca45a64ab881135b7040b2a0b"],
+  ["inline:woflv-partition", "f04a00b4322abfa7f39a2b5bd0056a361bcb4fd33ed0a9c81a1c8615f87e399b"],
+  ["inline:woflv-partly-covered", "3d8b49bdbab85e36700b089a94e29d0fb13c898e9965016d263f0ea5b882b875"],
+  ["inline:woflv-round-room", "f7dd29279a9d3ee3a198d127b93d5463a0958b057896d05d8d01f539b87fddfd"],
+  ["inline:woflv-overlap", "02db10f4675d0984d6988df7e56563871459cf97b2f4eda2547242db4b66bc46"],
+  ["inline:woflv-lift", "9e8f1596d7fc62951549c728fd0f1a914da874d5231fc5fa11e785718ee95955"],
+  ["inline:woflv-escalator", "261a46c01eeb280ae9ef49bb33c53bea0eb50ecaeef77ca02bd28504fb33cadf"],
+  ["inline:woflv-sliver", "d8b4a5515f99f15cab37f6d68d7ba0fbbea597027bc15a4777bac4df88ed5214"],
+  ["inline:woflv-l-stair", "5c97d9f9a44664e79c0a8cc5a8fae674b2b572ac377764a26e6032a176ce79d2"],
+  ["inline:woflv-column-in-wall", "19c0f5a7ef2bef905e9008433adb53492da09b1d598edf7dbabfc3f799329305"],
+  ["inline:woflv-column-in-partition", "d9e71ca8a0e9dbf6dcd3a148879254b1a3993db5daeecfeab3e8cca988803834"],
+  ["inline:woflv-stair-in-partition", "908a37db6faaee6931be000157898c9708242e0ec4a205e02f03c6debb7add36"],
+  ["inline:woflv-column-on-floor", "485f43655b9e20e90e29028dd1f4b947fcd042b0802cf779cee661e06b59050b"],
+  ["inline:woflv-pile-400", "91c9eeb6d4773874bf5fc65a67204f2d6e02ebdc27a5889e35985849c820cae6"],
+  ["inline:woflv-pile-720", "58d9f07bab544eb44b8aefcf8906017ad11047d99453b85085da969282a44813"],
+  ["inline:woflv-turning-stair-roof", "07e0a540a3aea32d0612a1497cb461230676732ee6c511210eaf8878d40b98a5"],
+  ["inline:stairs-attic", "f0da94766148031db6578dd88111d02ca26eaf1ae3f4d0c792f6e163f716ee2c"],
 ];
 
-/** The rows whose attic stands under a lower storey's roof: what the change is for. */
-const CARRIED = ["inline:gable-attic", "inline:wing-attic", "inline:section-attic", "inline:low-attic"];
+const GABLE = "inline:gable-attic";
 
 /** Those whose gables, on that roof's line, leave the exterior ring open without it. */
 const RING_CLOSED = ["inline:wing-attic", "inline:section-attic", "inline:low-attic"];
@@ -263,18 +301,25 @@ function lintWithoutRoofs(src: string): Diagnostic[] {
 }
 
 const ROWS = new Map(roofStoreysLawRows().map((r) => [r.name, r]));
+const allRows = new Map(ROWS);
+for (const r of woflvLawRows(REPO_ROOT)) if (r.name.startsWith("inline:")) allRows.set(r.name, r);
+allRows.set("inline:stairs-attic", { name: "inline:stairs-attic", src: STAIRS_ATTIC });
+for (const name of corpusFiles({ dirs: ["test"] })) {
+  if (!allRows.has(name))
+    allRows.set(name, { name, src: readFileSync(name, "utf8"), dir: dirname(join(REPO_ROOT, name)) });
+}
 const CLEAR = new Map(CLEAR_HEIGHT);
 
 const worldOf = (name: string) => {
-  const { dir } = ROWS.get(name)!;
+  const { dir } = allRows.get(name)!;
   return dir ? makeNodeWorld(dir) : undefined;
 };
 
-/** Whether any storey of the row has a roof plane, its own or an imported one, or the plan is refused. */
+/** Whether any storey of the row has a roof plane, its own or an imported one, or the original law pins a refusal. */
 const planedOrRefused = (name: string): boolean => {
   // A plan with no `level` has its one storey in `ir`.
-  const { ir, levels } = resolvePlan(ROWS.get(name)!.src, { world: worldOf(name) });
-  if (!ir && levels.length === 0) return true;
+  const { ir, levels } = resolvePlan(allRows.get(name)!.src, { world: worldOf(name) });
+  if (!ir && levels.length === 0) return ROWS.has(name);
   const storeys = [ir, ...levels.map((l) => l.ir)];
   return storeys.some((s) => s?.elements.some((e) => e.kind === "roof" && (e as RRoof).surfaces));
 };
@@ -284,10 +329,11 @@ suite("a roof carried across storeys — the byte-identity law", () => {
     expect(BASELINE.map(([name]) => name)).toEqual([...ROWS.keys()]);
   });
 
-  it("the second table is every refused row and every row with a roof plane but the four attics, and no other", () => {
-    const due = BASELINE.map(([name]) => name).filter(planedOrRefused);
-    expect(CLEAR_HEIGHT.map(([name]) => name)).toEqual(due.filter((name) => !CARRIED.includes(name)));
-    expect(due.filter((name) => !CLEAR.has(name))).toEqual(CARRIED);
+  it("pins every roof plane except the gable with flues, plus the original refusals", () => {
+    expect(allRows.size).toBe(608);
+    const due = [...allRows.keys()].filter(planedOrRefused);
+    expect(CLEAR_HEIGHT.map(([name]) => name)).toEqual(due.filter((name) => name !== GABLE));
+    expect(due.filter((name) => !CLEAR.has(name))).toEqual([GABLE]);
   }, 30_000);
 
   it.each(BASELINE)(
@@ -297,11 +343,42 @@ suite("a roof carried across storeys — the byte-identity law", () => {
       const world = worldOf(name);
       const closed = RING_CLOSED.includes(name);
       expect(defaultDigest(closed ? { ...API, lint: lintWithoutRoofs } : API, src, world)).toBe(standard);
-      if (CARRIED.includes(name)) return;
-      const clear = CLEAR.get(name);
-      if (clear !== undefined) {
-        expect(clearHeightDigest(API, src, world)).toBe(clear);
-        return;
+    },
+    30_000,
+  );
+
+  it.each(CLEAR_HEIGHT)(
+    "%s keeps both facts and both overlays",
+    (name, clear) => {
+      const { src } = allRows.get(name)!;
+      const world = worldOf(name);
+      expect(clearHeightDigest(API, src, world)).toBe(clear);
+    },
+    30_000,
+  );
+
+  it.each([...allRows.keys()].filter((name) => name !== GABLE && !CLEAR.has(name)))(
+    "%s has no measured floor or overlay ink without planes",
+    (name) => {
+      const { src } = allRows.get(name)!;
+      const world = worldOf(name);
+      const d = describePlan(src, { world, facts: ["headroom", "woflv"] });
+      for (const level of [d, ...(d.levels ?? [])]) {
+        const { headroom, woflv } = level;
+        if (!headroom && !woflv && !level.rooms.length) continue;
+        expect(headroom!.rooms.map((r) => r.id)).toEqual(level.rooms.map((r) => r.id));
+        for (const r of headroom!.rooms) {
+          expect(["no-lining", "curved-room"]).toContain(r.omitted);
+          expect(r).toEqual({ id: r.id, omitted: r.omitted });
+        }
+        if (level.rooms.length) expect(woflv!.totals).toEqual({});
+        expect(woflv!.rooms).toEqual(
+          headroom!.rooms.map((r) => ({
+            id: r.id,
+            withheld: "coverage",
+            withheld_by: [r.omitted],
+          })),
+        );
       }
       const drawn = (overlays: ("headroom" | "woflv")[]) => {
         const { svg, pages, diagnostics } = compile(src, { world, noCache: true, overlays });
@@ -313,7 +390,7 @@ suite("a roof carried across storeys — the byte-identity law", () => {
   );
 
   it.each(RING_CLOSED)("%s: lint() moves by its two ring warnings, and by nothing else", (name) => {
-    const { src } = ROWS.get(name)!;
+    const { src } = allRows.get(name)!;
     const before = lintWithoutRoofs(src);
     const ring = before.filter((d) => d.code === "W_EXTERIOR_RING_OPEN");
     expect(ring.map((d) => d.level)).toEqual([3, 3]);

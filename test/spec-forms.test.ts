@@ -685,6 +685,13 @@ const POSITIVE: Snippet[] = [
   },
   {
     keyword: "roof",
+    note: "…faces by wall segment, with a lined hip roof and a collar",
+    src: plan(
+      `${BOX}\n  roof overhang 400 wall w1 edges eave eave eave eave pitch 37 eaves 1250 ceiling 800 slope 3/4 flat 2240`,
+    ),
+  },
+  {
+    keyword: "roof",
     note: "…faces by edge on the explicit ring (`edges eave|verge|wall`, one word per point), hips drawn dashed",
     src: plan(
       `  roof polygon (5020, 13140) (5020, 17140) (-1797, 17140) (-4140, 14797) (-4140, 12740) (-140, 12740) (-140, 13140) edges verge eave eave eave verge wall wall pitch 7 eaves 2500`,
