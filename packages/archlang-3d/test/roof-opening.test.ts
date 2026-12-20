@@ -1,0 +1,165 @@
+/** A flue takes its whole outside section out of a roof, including boards and every
+ * adjoining slope. Dimensions below come from the authored centrelines and thickness. */
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { adaptPlan, buildMesh, type Mesh3D } from "../src/index.js";
+import { checkShells } from "../src/node.js";
+import { collectMesh } from "../src/mesh/build.js";
+import { measureRoof } from "./roof-opening-probe.js";
+
+const roof = "roof polygon (0,0) (8000,0) (8000,6000) (0,6000) ridge x pitch 30 eaves 2400";
+const shell = "wall id=house exterior thickness 200 { (600,600) (7400,600) (7400,5400) (600,5400) close }";
+const plan = (walls: string, cover = roof) => `plan "Flue" { units mm height 2700
+  ${shell}
+  ${walls}
+  ${cover}
+}`;
+const ring = (x: number, y: number, id = "ch") =>
+  `wall id=${id} partition thickness 120 height 5000 { (${x - 300},${y - 250}) (${x + 300},${y - 250}) (${x + 300},${y + 250}) (${x - 300},${y + 250}) close }`;
+const whole = 8000 * 6000;
+const outside = (600 + 120) * (500 + 120);
+const height = (y: number) => 2400 + Math.min(y, 6000 - y) * Math.tan(Math.PI / 6);
+const openings = (m: Mesh3D) => m.assumptions.filter((a) => a.rule === "roof-opened-for-chimney");
+
+function built(source: string) {
+  const r = adaptPlan(source);
+  if (!r.ok) throw new Error(r.refusal.message);
+  const m = buildMesh(r.scene);
+  expect(checkShells(m).failures).toEqual([]);
+  for (const n of m.nodes) for (const s of n.shells) expect(s.positions.every(Number.isInteger), n.key).toBe(true);
+  return { ...measureRoof(m), mesh: m, scene: r.scene };
+}
+
+describe("chimney openings in the built roof", () => {
+  it("removes the outer area, right to the outside face", () => {
+    const { area, hit, mesh } = built(plan(ring(2500, 1500)));
+    expect(whole - area).toBeCloseTo(outside, 3);
+    expect(hit(2500, 1500)).toBeUndefined();
+    expect(hit(2859, 1500)).toBeUndefined();
+    expect(hit(2861, 1500)).toBeCloseTo(height(1500), 2);
+    expect(openings(mesh)).toEqual([
+      {
+        kind: "roof",
+        id: "roof_1",
+        field: "opening(L1)",
+        provenance: "derived",
+        rule: "roof-opened-for-chimney",
+        value: { level: 1, wall: "ch", flashing: "not modelled", fire_clearance: "not modelled" },
+      },
+    ]);
+  });
+
+  it("clears both sides of the ridge", () => {
+    const { area, hit, mesh } = built(plan(ring(2500, 3000)));
+    for (const y of [2900, 3100]) {
+      expect(hit(2500, y)).toBeUndefined();
+      expect(hit(2139, y)).toBeCloseTo(height(y), 2);
+    }
+    expect(whole - area).toBeCloseTo(outside, 3);
+    expect(openings(mesh)).toHaveLength(1);
+  });
+
+  it("clears both sides of a diagonal hip", () => {
+    const { area, hit } = built(plan(ring(1500, 1500), roof.replace("ridge x", "edges eave eave eave eave")));
+    expect(hit(1400, 1600)).toBeUndefined();
+    expect(hit(1600, 1400)).toBeUndefined();
+    expect(hit(1139, 1500)).toBeCloseTo(height(1139), 2);
+    expect(hit(1500, 1189)).toBeCloseTo(height(1189), 2);
+    expect(whole - area).toBeCloseTo(outside, 3);
+  });
+
+  it("notches the fascia and the verge, and keeps the board on either side", () => {
+    const { area, hit, mesh, scene } = built(plan(`${ring(2500, 100)}\n${ring(100, 2000, "second")}`));
+    expect(hit(2500, 10)).toBeUndefined();
+    expect(hit(2500, 200)).toBeUndefined();
+    expect(hit(10, 2000)).toBeUndefined();
+    expect(hit(200, 2000)).toBeUndefined();
+    for (const x of [2139, 2861]) expect(hit(x, 10)).toBeCloseTo(height(10), 2);
+    for (const y of [1689, 2311]) expect(hit(10, y)).toBeCloseTo(height(y), 2);
+    expect(whole - area).toBeCloseTo(720 * 410 + 460 * 620, 3);
+    expect(openings(mesh)).toHaveLength(2);
+    const kept = collectMesh(scene);
+    expect(kept.mesh).toEqual(mesh);
+    for (const n of mesh.nodes.filter((n) => n.kind === "roof"))
+      expect(kept.leftOut.find((o) => o.key === n.key)?.shells).toBe(n.shells.length);
+  });
+
+  it("opens two aligned flues on one slope, keeping the roof between", () => {
+    const { area, hit, mesh } = built(plan(`${ring(2000, 1500)}\n${ring(5000, 1500, "other")}`));
+    expect(whole - area).toBeCloseTo(2 * outside, 3);
+    for (const x of [2000, 5000]) expect(hit(x, 1500)).toBeUndefined();
+    expect(hit(3500, 1500)).toBeCloseTo(height(1500), 2);
+    expect(openings(mesh)).toHaveLength(2);
+  });
+
+  it("opens only the lower of two adjacent roofs when the same ring falls short of the other", () => {
+    const covers = `roof polygon (0,0) (4000,0) (4000,6000) (0,6000) rise down pitch 10 eaves 2300
+      roof polygon (4000,0) (8000,0) (8000,6000) (4000,6000) rise down pitch 10 eaves 4100`;
+    const { area, hit, mesh } = built(plan(ring(4000, 1500).replace("height 5000", "height 3200"), covers));
+    expect(whole - area).toBeCloseTo(outside / 2, 3);
+    expect(hit(3900, 1500)).toBeUndefined();
+    expect(hit(4100, 1500)).toBeCloseTo(4100 + 1500 * Math.tan(Math.PI / 18), 2);
+    expect(openings(mesh)).toMatchObject([{ id: "roof_1" }]);
+  });
+
+  it("mirrors the hole of a turned 600 by 500 ring, including its oblique edges", () => {
+    const turned = (mirror: boolean) => {
+      const points = [
+        [2600, 1150],
+        [2960, 1630],
+        [2560, 1930],
+        [2200, 1450],
+      ] as const;
+      const path = points.map(([x, y]) => `(${mirror ? 8000 - x : x},${y})`).join(" ");
+      return built(plan(`wall id=ch partition thickness 120 height 5000 { ${path} close }`));
+    };
+    const a = turned(false);
+    const b = turned(true);
+    for (const r of [a, b]) expect(whole - r.area).toBeCloseTo(outside, 2);
+    // From the centre along the 3:4 axis, the outer face is 360 mm away.
+    for (const t of [-365, -355, 0, 355, 365]) {
+      const x = 2580 + 0.6 * t;
+      const y = 1540 + 0.8 * t;
+      for (const z of [a.hit(x, y), b.hit(8000 - x, y)]) {
+        if (Math.abs(t) < 360) expect(z).toBeUndefined();
+        else expect(z).toBeCloseTo(height(y), 2);
+      }
+    }
+    expect(b.hit(2580, 1540)).toBeCloseTo(height(1540), 2);
+  });
+
+  it("opens the carried roof only for the upper chimney and keeps its written top", () => {
+    const source = readFileSync(new URL("./fixtures/roofs/gable-attic.arch", import.meta.url), "utf8");
+    const { hit, mesh, area } = built(source);
+    const plain = built(source.replace("height 2100", ""));
+    expect(plain.hit(4500, 4500)).toBeDefined();
+    expect(plain.area - area).toBeCloseTo(outside, 3);
+    expect(hit(4500, 4500)).toBeUndefined();
+    expect(hit(4861, 4500)).toBeCloseTo(1250 + (7200 - 4500) * Math.tan((37 * Math.PI) / 180), 2);
+    const top = mesh.nodes
+      .find((n) => n.key === "L3/wall:ch3")
+      ?.shells.flatMap((s) => s.positions.filter((_, i) => i % 3 === 1));
+    expect(Math.max(...(top ?? [])) / 1000).toBe(2570 + 2100);
+    expect(openings(mesh)).toMatchObject([{ field: "opening(L2)", value: { level: 3, wall: "ch3" } }]);
+  });
+
+  const wall = ring(2500, 1500);
+  it.each([
+    ["open wall", plan(wall.replace(" close", ""))],
+    ["unwritten height", plan(wall.replace("height 5000", ""))],
+    ["below the roof", plan(wall.replace("5000", "1800"))],
+    ["exterior walls standing above the eaves", plan("").replace("thickness 200", "thickness 200 height 5000")],
+    [
+      "parapet surrounding the roof",
+      plan("").replace(
+        shell,
+        "wall id=parapet exterior thickness 200 height 5000 { (0,0) (8000,0) (8000,6000) (0,6000) close }",
+      ),
+    ],
+  ])("leaves the full roof over %s", (_, source) => {
+    const { area, hit, mesh } = built(source);
+    expect(area).toBeCloseTo(whole, 3);
+    expect(hit(2500, 1500)).toBeCloseTo(height(1500), 2);
+    expect(openings(mesh)).toEqual([]);
+  });
+});

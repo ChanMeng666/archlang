@@ -363,10 +363,16 @@ export const planArea = (polys: readonly Polygon[]): number =>
  * {@link SNAP_UM} of the straight line, as a point rounded to the micrometre on a slanted wall is.
  * Both outlines are first split at one set of points, and a side is read off the outlines so split,
  * so no gap between them is ever read two ways. A clear piece no wider than {@link SLIVER_UM} goes
- * with the part under the slab. `null` when the pieces do not add up to `poly` (never a guess: the
+ * with the part under the slab. For a roof opening keep even narrow strips (a board at a chimney),
+ * and stop if intersections would more than double the input corners.
+ * `null` when the pieces do not add up to `poly` (never a guess: the
  * caller keeps it whole and ledgers it).
  */
-export function cutUnder(poly: Polygon, region: readonly Polygon[]): SlabSplit | null {
+export function cutUnder(
+  poly: Polygon,
+  region: readonly Polygon[],
+  mode: "slab" | "roof-opening" = "slab",
+): SlabSplit | null {
   const rings = tidyRings(poly);
   if (!rings) return null;
   const outer = rings[0] as Pt[];
@@ -405,6 +411,7 @@ export function cutUnder(poly: Polygon, region: readonly Polygon[]): SlabSplit |
       const p = crossing(...d, ...e);
       if (!p) continue;
       const at = snap(p);
+      if (mode === "roof-opening" && points.length > 2 * all.length) return null;
       for (const x of [d, e]) crossed.get(x)?.add(at);
     }
   /** An edge in its stretches between the points that lie on it. */
@@ -454,7 +461,7 @@ export function cutUnder(poly: Polygon, region: readonly Polygon[]): SlabSplit |
   };
   let [u, c] = [pieces(under), pieces(clear)];
   if (!u || !c) return null;
-  const slivers = c.filter(isSliver);
+  const slivers = mode === "roof-opening" ? [] : c.filter(isSliver);
   if (u.length > 0 && slivers.length > 0) {
     // Joined to the part under the slab: the edges the two share, written once each way, go.
     const edges = [...u, ...slivers].flatMap((p) => [p.outer, ...(p.holes ?? [])].flatMap(edgesOf));

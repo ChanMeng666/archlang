@@ -4,6 +4,11 @@
 
 ### Added
 
+- A chimney that stands through a pitched roof now opens its slopes, fascia and verge boards
+  to the outside of the wall, including a roof carried up from a storey below. Its top stays at
+  the written `height` above its own floor. The ledger names the roof and wall
+  (`roof-opened-for-chimney`). Flashing and fire clearance are not modelled. If the cut cannot
+  be made within the geometry limits, the roof stays whole (`roof-chimney-cut-unresolved`).
 - `archlang3d section <plan.arch> [--at <mark>]` and `archlang3d elevation <plan.arch> --side <side>`
   (card DS13) write one SVG sheet each: the view's lines, the cut structure filled, the ground line, a
   level mark a storey and one at the top, the storey heights, the plan's axes, a title with the scale,
