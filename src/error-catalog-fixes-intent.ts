@@ -19,9 +19,9 @@ export const INTENT_CATALOG_FIXES: Readonly<Record<string, string>> = {
   E_INTENT_NO_WINDOW: "Add a `window` on one of that room's walls. Gating tier: this failure DOES fail `validateIntent`'s `ok`.",
   E_INTENT_ROOM_AREA: "Resize the room so its floor area lands in the band. Gating tier: this failure fails `validateIntent`'s `ok`. Assert a band only where the brief states a number — qualitative size words license none.",
   E_INTENT_ROOM_COUNT: "Add or remove rooms to reach the enumerated count. Gating tier: this failure fails `validateIntent`'s `ok`.",
-  E_INTENT_ROOM_DIMENSION: "Resize that room's `size` to the stated dimension; every number the brief does not state is free to flex. Gating tier: this failure fails `validateIntent`'s `ok`.",
+  E_INTENT_ROOM_DIMENSION: "For `roomDimensions[].clearSpanMm` (`min` or `max` plus `source`), adjust the wall faces to meet the shorter clear span in mm, independent of any keep. No direction is supported. For centreline dimensions, adjust the room's `size`. A miss fails `validateIntent`.",
   E_INTENT_ROOM_MISSING: "Add a `room` whose label, `uses`, or type matches the concept. Gating tier: this failure fails `validateIntent`'s `ok`.",
   E_INTENT_TOTAL_AREA: "Grow or shrink rooms so the total lands in the band. Gating tier: this failure fails `validateIntent`'s `ok`. Assert a band only where the brief states a number.",
-  E_INTENT_UNMEASURED: "Bind the room by its id or a unique label, give it a rectangular `size`, or close the shell with one `exterior` wall ring (`walls from rooms` derives one). Gating tier: this failure fails `validateIntent`'s `ok` — a refusal, never a silent pass.",
+  E_INTENT_UNMEASURED: "Bind the room by its id or a unique label, give it a rectangular `size` with four spanning walls and no skipped segments for a clear span, or close the shell with one `exterior` wall ring (`walls from rooms` derives one). Gating tier: this failure fails `validateIntent`'s `ok` — a refusal, never a silent pass.",
   E_INTENT_UNREACHABLE: "Add interior doors so every room connects back to the entrance. Advisory tier: reported and scored by `validateIntent` but does NOT fail `ok` (gate: false).",
 };

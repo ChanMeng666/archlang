@@ -575,7 +575,7 @@ describe("the /extend page", () => {
 
   it("is its template with the list filled in, written whole, and says so on its first line", () => {
     expect(surface).toBeDefined();
-    const template = read(surface.template);
+    const template = readmeFill(doors, linkableExamples())(FILE, read(surface.template));
     expect(templatedPage(surface, template, c)).toBe(page);
     // The first line tells an editor where the words live and what writes the page.
     const first = page.slice(0, page.indexOf("\n"));

@@ -421,6 +421,20 @@ describe("intent, --graph and taste under --stage", () => {
     expect(Object.keys(plain)).not.toContain("at_stage");
   });
 
+  it("a clear span is due at walls, a centreline width at rooms", () => {
+    const plan = file("c.arch", 'plan "T" {\n units mm\n room id=lounge at (0,0) size 3600x4200\n}\n');
+    const band = { min: 3000, source: "brief" };
+    const brief = file(
+      "c.json",
+      JSON.stringify({ roomDimensions: [{ room: "lounge", widthMm: band, clearSpanMm: band }] }),
+    );
+    type M = Out & { intent: Out["intent"] & { measures: Array<{ path: string }> } };
+    const paths = (s: string) =>
+      (run([plan, "--json", "--intent", brief, "--stage", s]).out as M).intent.measures.map((m) => m.path);
+    expect(paths("rooms")).toEqual(["/roomDimensions/0/widthMm"]);
+    expect(paths("walls")).toEqual(["/roomDimensions/0/widthMm", "/roomDimensions/0/clearSpanMm"]);
+  });
+
   it("the text report always says the stage, with --intent or --graph too", () => {
     const plan = file("t.arch", ROOMS_CLEAN);
     const graph = file("t.json", JSON.stringify({ living: ["bed"] }));

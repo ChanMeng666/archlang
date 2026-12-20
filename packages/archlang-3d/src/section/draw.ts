@@ -11,7 +11,15 @@
 import * as core from "@chanmeng666/archlang";
 import type { SectionSummary, World } from "@chanmeng666/archlang";
 import { adaptPlan, type Refusal, type Warning3D } from "../adapter/adapt.js";
-import { type Annotated, layOut, NOT_FOR_CONSTRUCTION, type Words } from "../drawing/annotate.js";
+import {
+  type Annotated,
+  DEMOLISHED_ROOFS,
+  DEMOLISHED_WALLS,
+  hasDemolishedRoof,
+  layOut,
+  NOT_FOR_CONSTRUCTION,
+  type Words,
+} from "../drawing/annotate.js";
 import { chooseSheet, type Sheet } from "../drawing/sheet.js";
 import { MARGIN, type PenName, POCHE } from "../drawing/style.js";
 import { type Box, type Layer, type Mark, type Quad, type Seg, writeSvg } from "../drawing/svg.js";
@@ -461,8 +469,9 @@ function notesOf(c: CollectedMesh, zero: Um, storeys: Scene3D["levels"], rows: r
     });
   if (of("v0-omits-vertical-transport").length > 0)
     out.push({ zh: "未画电梯、自动扶梯。", en: "Not drawn: lifts and escalators." });
-  if (of("section-omits-demolished").length > 0)
-    out.push({ zh: "未画待拆除的墙。", en: "Not drawn: walls to be demolished." });
+  if (of("section-omits-demolished").length > 0) out.push({ ...DEMOLISHED_WALLS });
+  const demolished = hasDemolishedRoof(rows);
+  if (demolished) out.push({ ...DEMOLISHED_ROOFS });
   if (of(GROUND_Z_TERRAIN_RULE).length > 0)
     out.push({
       zh: "未画地形；室外地面按 ±0.000 画平。",
@@ -483,6 +492,11 @@ function notesOf(c: CollectedMesh, zero: Um, storeys: Scene3D["levels"], rows: r
     out.push({
       zh: "顶层墙体轮廓内，已声明的坡面未覆盖的部分和保持层高的墙顶按平屋面画。",
       en: "The flat roof is assumed outside declared planes and over walls that keep the top storey's height.",
+    });
+  else if (assumed && demolished)
+    out.push({
+      zh: "顶层没有屋面，图中的平屋面为假定。",
+      en: "The top storey has no roof. The flat one drawn is assumed.",
     });
   else if (assumed)
     out.push({
@@ -561,9 +575,22 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
       en: `Not drawn: what stands between the floor slab and the ground (${gap / MM} mm).`,
     });
   }
+  const demolished = hasDemolishedRoof(rows);
   for (const { level, rooms } of unroofed(scene.levels, rows, built.solids)) {
     assume(`roof(L${level.level})`, { none_over: rooms }, "section-no-roof-written");
     const of = level.name ?? `Level ${level.level}`;
+    // State only that these rooms have no roof: nothing says whether a demolished one covered them.
+    if (demolished) {
+      notes.push(
+        scene.levels.length > 1
+          ? {
+              zh: `“${of}”层的部分区域没有屋面。`,
+              en: `Part of the storey "${of}" has no roof.`,
+            }
+          : { zh: "建筑的部分区域没有屋面。", en: "Part of the building has no roof." },
+      );
+      continue;
+    }
     notes.push(
       scene.levels.length > 1
         ? {

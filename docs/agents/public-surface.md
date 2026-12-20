@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 733 exports (247 values, 486 types), 459 flagged (75 values).
+Totals: 734 exports (247 values, 487 types), 459 flagged (75 values).
 
 ## `src/algebra/d4.ts`
 
@@ -453,7 +453,7 @@ Totals: 733 exports (247 values, 486 types), 459 flagged (75 values).
 | `PlanDiff` | type | none |
 | `RoomChange` | type | none |
 | `WallChange` | type | none |
-| `diffPlans` | value | `test` |
+| `diffPlans` | value | `test`, `tools` |
 
 ## `src/elements/fixtures-glyphs.ts`
 
@@ -624,6 +624,12 @@ Totals: 733 exports (247 values, 486 types), 459 flagged (75 values).
 | `HatchSpec` | type | none |
 | `hatchKey` | value | `packages/archlang-3d` |
 | `hatchOf` | value | `packages/archlang-3d` |
+
+## `src/id-deltas.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `IdDeltas` | type | `test` |
 
 ## `src/impact.ts`
 
@@ -1252,7 +1258,7 @@ Totals: 733 exports (247 values, 486 types), 459 flagged (75 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `unifiedDiff` | value | `dataset`, `src/cli`, `test` |
+| `unifiedDiff` | value | `dataset`, `src/cli`, `test`, `tools` |
 
 ## `src/vertical.ts`
 
@@ -1319,4 +1325,4 @@ Totals: 733 exports (247 values, 486 types), 459 flagged (75 values).
 | `NULL_WORLD` | value | `test` |
 | `World` | type | `dataset`, `packages/archlang-3d`, `playground`, `src/cli`, `test` |
 | `WorldRefusal` | type | none |
-| `makeVirtualWorld` | value | `packages/archlang-3d`, `scripts`, `src/cli`, `test` |
+| `makeVirtualWorld` | value | `packages/archlang-3d`, `scripts`, `src/cli`, `test`, `tools` |

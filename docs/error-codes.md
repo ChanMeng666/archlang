@@ -79,7 +79,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`E_INTENT_NO_WINDOW`](#e_intent_no_window) | error | A room the brief wants a window in has too few. |
 | [`E_INTENT_ROOM_AREA`](#e_intent_room_area) | error | A named room's floor area is outside the brief's band. |
 | [`E_INTENT_ROOM_COUNT`](#e_intent_room_count) | error | The plan's room count does not match the brief. |
-| [`E_INTENT_ROOM_DIMENSION`](#e_intent_room_dimension) | error | A room's width, depth or exact size is not what the brief states. |
+| [`E_INTENT_ROOM_DIMENSION`](#e_intent_room_dimension) | error | A room's width, depth, exact size or clear span misses the brief. |
 | [`E_INTENT_ROOM_MISSING`](#e_intent_room_missing) | error | A room the brief names is absent from the plan. |
 | [`E_INTENT_TOTAL_AREA`](#e_intent_total_area) | error | The plan's total floor area is outside the brief's band. |
 | [`E_INTENT_UNMEASURED`](#e_intent_unmeasured) | error | A brief-bound measure has no value on this plan. |
@@ -247,7 +247,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_GRID_SNAPPED`](#w_grid_snapped) | warning | `grid` moved a written size or door position. |
 | [`W_HABITABLE_NO_WINDOW`](#w_habitable_no_window) | warning | A living room, dining room or kitchen has no window. |
 | [`W_HATCH_SCALE`](#w_hatch_scale) | warning | Hatch scale must be positive; using 1. |
-| [`W_HEADROOM_NOT_DRAWN`](#w_headroom_not_drawn) | warning | A room under a roof lining is drawn without its headroom lines. |
+| [`W_HEADROOM_NOT_DRAWN`](#w_headroom_not_drawn) | warning | A room is missing some or all of its headroom lines. |
 | [`W_HOB_FRIDGE_GAP`](#w_hob_fridge_gap) | warning | A fridge or other tall unit stands too close beside a hob. |
 | [`W_HOB_NO_LANDING`](#w_hob_no_landing) | warning | A hob has too little worktop beside it to land a pan on. |
 | [`W_HOB_UNDER_WINDOW`](#w_hob_under_window) | warning | A hob stands under a window. |
@@ -1478,11 +1478,11 @@ room at (0,0) size 4000x3000 label "Bedroom"   # 12 m²
 
 ## E_INTENT_ROOM_DIMENSION
 
-*error* — A room's width, depth or exact size is not what the brief states.
+*error* — A room's width, depth, exact size or clear span misses the brief.
 
-**Cause.** An intent `roomDimensions[]` entry binds one room (by id or label) to a size the brief states: a `widthMm`/`depthMm` band on its extent along x/y, or an exact `sizeMm` (`w × h` in either orientation, within `tolerance`). Measured on wall centrelines from the room's own rectangle; the residual is reported in mm.
+**Cause.** In `roomDimensions[]`, `widthMm` and `depthMm` bind page x and y and `sizeMm` binds either orientation on wall centrelines. `clearSpanMm` takes a band with `source` on the shorter clear span between wall faces, as measured by `keep min clear`. It takes no direction and applies even without a keep. The residual is in mm.
 
-**Fix.** Resize that room's `size` to the stated dimension; every number the brief does not state is free to flex. Gating tier: this failure fails `validateIntent`'s `ok`.
+**Fix.** For `roomDimensions[].clearSpanMm` (`min` or `max` plus `source`), adjust the wall faces to meet the shorter clear span in mm, independent of any keep. No direction is supported. For centreline dimensions, adjust the room's `size`. A miss fails `validateIntent`.
 
 ```arch static
 room id=bed1 at (0,0) size 2900x3600 label "Bedroom 1"   # brief: "bedroom at least 3 m wide" → width 2900, residual −100 mm
@@ -1516,9 +1516,9 @@ room at (0,0) size 2000x2000 label "Bathroom" uses bath   # supply the missing r
 
 *error* — A brief-bound measure has no value on this plan.
 
-**Cause.** An intent `grossInternalAreaM2` or `roomDimensions[]` assertion cannot be measured: the room selector names no room or more than one, the room is a polygon or a circle (no single width), the plan did not resolve, or the plan has no gross internal area (no closed exterior wall ring, an exterior wall dividing the shell, a ring nested in a courtyard, or a counted cap; `describe().totals.gross_internal_area_omitted` names which). The question is unanswerable, not answered no.
+**Cause.** An intent `grossInternalAreaM2` or `roomDimensions[]` assertion cannot be measured: the room selector names no room or more than one, the room is not an axis-aligned rectangle, a clear span has a polygon room, missing sides or skipped walls, the plan did not resolve, or the plan has no gross internal area (no closed exterior wall ring, an exterior wall dividing the shell, a ring nested in a courtyard, or a counted cap; `describe().totals.gross_internal_area_omitted` names which). The question is unanswerable, not answered no.
 
-**Fix.** Bind the room by its id or a unique label, give it a rectangular `size`, or close the shell with one `exterior` wall ring (`walls from rooms` derives one). Gating tier: this failure fails `validateIntent`'s `ok` — a refusal, never a silent pass.
+**Fix.** Bind the room by its id or a unique label, give it a rectangular `size` with four spanning walls and no skipped segments for a clear span, or close the shell with one `exterior` wall ring (`walls from rooms` derives one). Gating tier: this failure fails `validateIntent`'s `ok` — a refusal, never a silent pass.
 
 ```arch static
 wall id=n exterior thickness 200 { (0,0) (9000,0) (9000,7000) }   # an open run encloses nothing: gross internal area unmeasured
@@ -4737,11 +4737,11 @@ wall exterior thickness 200 material brick scale 1 { (0,0) (1,0) }   # fixed: a 
 
 ## W_HEADROOM_NOT_DRAWN
 
-*warning* — A room under a roof lining is drawn without its headroom lines.
+*warning* — A room is missing some or all of its headroom lines.
 
-**Cause.** Raised only by `compile()` with the opt-in `headroom` overlay (`--overlay headroom`), once per room the headroom measurement leaves out, naming the room (its id in the hint), why, and its span on the room: a curved wall runs over it, two roofs' linings cover the same floor in it, one of its figures falls outside the model range, or the measurement ran out of its step budget before it (as `describe --facts headroom` reports the room's `omitted`); a round room or one with an arc edge, and a room past a spent budget, only when a lining's box, or a lower storey's roof, reaches it. Raised too for a room under the roof of a storey below when no lining of that roof rises above this floor: only the 0.00 m line, where the roof meets the floor, is drawn, because the roof's outer surface says where the floor ends but not how high the finished ceiling is. Raised too for a room that a roof with no planes (an eaves outline) of its own storey, or of one between, keeps from the roof of a storey below that would otherwise be its ceiling (`omitted: "roof-outline"`), with that `roof` statement in a note. A lower roof that reaches this storey but has a nonrectangular patch also raises the warning (`omitted: "roof-not-carried"`), with that roof in a note. Without it, an empty room under a roof would read as one with full headroom. A room with no lining over it is not left out: it has no headroom line to draw. `describe()` and `lint()` never raise it, and without the overlay nothing does.
+**Cause.** Raised only by `compile()` with the opt-in `headroom` overlay (`--overlay headroom`), once per room the headroom measurement leaves out, naming the room (its id in the hint), why, and its span on the room: a curved wall runs over it, two roofs' linings cover the same floor in it, one of its figures falls outside the model range, or the measurement ran out of its step budget before it (as `describe --facts headroom` reports the room's `omitted`); a round room or one with an arc edge, and a room past a spent budget, only when a lining's box, or a lower storey's roof, reaches it. Raised too for a room under the roof of a storey below when no lining of that roof rises above this floor: only the 0.00 m line, where the roof meets the floor, is drawn, because the roof's outer surface says where the floor ends but not how high the finished ceiling is. Raised too for a room that a roof with no planes (an eaves outline) of its own storey, or of one between, keeps from the roof of a storey below that would otherwise be its ceiling (`omitted: "roof-outline"`), with that `roof` statement in a note. A lower roof that reaches this storey but has a nonrectangular patch also raises the warning (`omitted: "roof-not-carried"`), with that roof in a note. Without it, an empty room under a roof would read as one with full headroom. For `no-lining`, the warning requires another room on the same storey measured under a finished roof lining, including one carried up from below. A room open to the sky is not named. That room can lie entirely within one height band. `describe()` and `lint()` never raise it, and without the overlay nothing does.
 
-**Fix.** Draw the room straight-edged, keep curved walls and other roofs' linings off it, or read its headroom from the section instead. Under a lower storey's roof, declare the lining that runs on up past this floor: `ceiling <mm>` on that roof and, if it has a `flat <mm>`, `clear <mm>` on its `level` in place of that. The rest of the plan's lines are drawn either way.
+**Fix.** For `no-lining`, write `ceiling <mm>` on the roof that covers the room, or declare that roof. For geometry problems, draw the room straight-edged, keep curved walls and other roofs' linings off it, or read its headroom from the section instead. Under a lower storey's roof, declare the lining that runs on up past this floor: `ceiling <mm>` on that roof and, if it has a `flat <mm>`, `clear <mm>` on its `level` in place of that. The rest of the plan's lines are drawn either way.
 
 ```arch static
 wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }

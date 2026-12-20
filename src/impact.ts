@@ -81,6 +81,9 @@
  * list says so, where silence would read as "follows nothing"; the summary gives it its own
  * section, `Unknown dependencies (n)`, after Held.
  *
+ * **id_deltas**: a separate comparison of automatic ids on every storey. It reads the
+ * original IR and the furniture pairs, never the private keys or the diff's conclusions.
+ *
  * **Limits** (recorded, not hidden): elements pair by id, so under `--against` a statement
  * inserted ahead of auto-id'd elements shifts their ids (PS0.23, as in `diffPlans`), except
  * furniture with no written id, which {@link alignFurniture} pairs by its statement and then its
@@ -137,8 +140,9 @@ import {
   type RoomChange,
   type WallChange,
 } from "./diff.js";
-import { chargeSteps, closest, type Expr, withStepMeter } from "./expr.js";
+import { closest, type Expr } from "./expr.js";
 import type { ResolvedElement, ResolvedPlan, RFurniture, ROpening, RRoom, RWall } from "./ir.js";
+import { idDeltas, idWritten, keyOf, pairFurniture, type IdDeltas } from "./id-deltas.js";
 import { lex } from "./lexer.js";
 import { keepResultsOf, type ResolvedLevel } from "./ir.js";
 import { type KeepAt, type KeepResult, keepHalfOf, keepRefsOf, mmNumber } from "./keep.js";
@@ -324,8 +328,10 @@ export interface ImpactReport {
   /** The elements whose dependencies nothing proves (AF27, appended; see the module header),
    *  sorted by id; present only when both sides resolve and there is one. */
   unknown?: ImpactUnknown[];
-  /** The report as human lines (sections Lets / Changed / Held, Unknown dependencies when
-   *  `unknown` is present, Broke / Healed, then the keeps' and the lock's when present). */
+  /** Changes of automatic ids across all storeys. Absent on failure or when there are none. */
+  id_deltas?: IdDeltas;
+  /** The report as human lines (sections Lets / Changed / Held, Unknown dependencies and
+   *  Automatic ids when present, Broke / Healed, then the keeps' and the lock's when present). */
   summary: string[];
 }
 
@@ -349,6 +355,7 @@ const letChangePhrase = (l: ImpactLet): string =>
 const textOf = (l: LetFact | undefined): string | undefined => (l ? l.topText || l.anyText || undefined : undefined);
 
 interface Side {
+  index?: ReturnType<typeof indexStatements>;
   plan: PlanNode | undefined;
   ok: boolean;
   ir: ResolvedPlan | null;
@@ -400,51 +407,6 @@ interface PlaceReads {
 }
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-
-/** The `_` fields the core stamps on a resolved element of any kind (zone, file, instance,
- *  placement, authorship, the error value): its bookkeeping, never a plugin's value. */
-const CORE_STAMPS: ReadonlySet<string> = new Set([
-  "_zone",
-  "_file",
-  "_instance",
-  "_component",
-  "_placement",
-  "_idAuthored",
-  "_unplaced",
-  "_errorValue",
-  "_plugin",
-]);
-const isSpan = (v: unknown): boolean =>
-  v !== null &&
-  typeof v === "object" &&
-  Object.keys(v).length === 2 &&
-  typeof (v as { start?: unknown }).start === "number" &&
-  typeof (v as { end?: unknown }).end === "number";
-
-/**
- * Drop what is not semantic: spans, source lines and every internal `_` field. A plugin's
- * resolved element (`plugin`, AF27) is its author's shape, so only the core's own bookkeeping
- * goes: a `span`/`…Span` key whose value is a span, and the {@link CORE_STAMPS}. Every other
- * field is a value (a `clearSpan` of 400, a `_w`), and a `Map` or `Set` is kept by its entries.
- */
-function stripped(v: unknown, plugin = false): unknown {
-  if (Array.isArray(v)) return v.map((x) => stripped(x, plugin));
-  if (plugin && v instanceof Map)
-    return { "\u0000map": [...v].map(([k, x]) => [stripped(k, true), stripped(x, true)]) };
-  if (plugin && v instanceof Set) return { "\u0000set": [...v].map((x) => stripped(x, true)) };
-  if (v !== null && typeof v === "object") {
-    const out: Record<string, unknown> = {};
-    for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
-      const drop = plugin
-        ? ((k === "span" || k.endsWith("Span")) && isSpan(val)) || CORE_STAMPS.has(k)
-        : k === "span" || k === "line" || k.endsWith("Span") || k.startsWith("_");
-      if (!drop) out[k] = stripped(val, plugin);
-    }
-    return out;
-  }
-  return v;
-}
-const keyOf = (v: unknown, plugin = false): string => JSON.stringify(stripped(v, plugin)) ?? "";
 
 /** Names an expression reads (a `ref` without a dot, a called name), its own `fnlit`
  *  parameters excluded. Linear in the expression. */
@@ -624,6 +586,7 @@ function readSide(source: string, opts: ImpactOptions): Side {
   // carries them, built from this resolve directly: no second resolve, no summary, and none of
   // the keep facts `describe` would add (impact reads only the element and derived-wall rows).
   const index = plan ? indexStatements(plan, opts.plugins) : undefined;
+  side.index = index;
   const deps = index ? dependsFacts(ir, index) : undefined;
   for (const r of deps?.elements ?? []) side.rows.set(r.id, r);
   side.unknown = deps?.unknown ?? [];
@@ -667,20 +630,6 @@ function readSide(source: string, opts: ImpactOptions): Side {
   for (const a of ir.axes ?? []) side.axes.set(a.label, `${a.axis}:${a.pos}`);
   side.lock = lockSideOf(ir, levels, index);
   return side;
-}
-
-/** Whether the author wrote `e`'s id: the resolver's flag where it records one (rooms and
- *  walls always; doors, windows and furniture only when written), a derived opening's clause,
- *  else the `id=` on the statement it came from. A derived wall never has one. */
-function idWritten(e: ResolvedElement | RWall, index: ReturnType<typeof indexStatements> | undefined): boolean {
-  const flag = (e as { _idAuthored?: boolean })._idAuthored;
-  if (flag !== undefined) return flag;
-  if (e.kind === "door" || e.kind === "window" || e.kind === "furniture" || e.kind === "walls") return false;
-  if (e.kind === "wall") return false;
-  const d = e.kind === "opening" ? (e as ROpening)._derived : undefined;
-  if (d) return d.idAuthored;
-  const s = index?.statement(e.span, e._file) as { id?: unknown } | undefined;
-  return typeof s?.id === "string" && s.id !== "";
 }
 
 /** The lowest storey's elements and walls by id (the first of a repeated id), as a lock reads
@@ -829,8 +778,10 @@ export function impact(before: string, after: string, opts: ImpactOptions = {}):
   const shown = [...unknown.values()]
     .map((u) => ({ ...u, id: match?.displayIds.get(u.id) ?? u.id }))
     .sort((x, y) => cmp(x.id, y.id) || cmp(x.side, y.side));
+  const deltas = ok ? idDeltas(A, B, match?.pairs ?? null) : undefined;
   const tail = {
     ...totals,
+    ...(deltas ? { id_deltas: deltas } : {}),
     ...(shown.length > 0 ? { unknown: shown } : {}),
   };
   const { summary: _summary, ...head } = report;
@@ -889,59 +840,9 @@ function totalsOf(areas: DiffAreas): ImpactTotals {
   };
 }
 
-interface FurnitureLoop {
-  header: number;
-  bindings: number;
-}
-
-/** Intern both enclosing ranges and their local definitions across the two plans.
- * Nested loops refer to their parent by number. Spans locate a site within one plan only. */
-function furnitureLoops(plan: PlanNode | undefined, keys: Map<string, number>) {
-  const sites = new Map<string, FurnitureLoop>();
-  const intern = (key: string) => {
-    const id = keys.get(key) ?? keys.size + 1;
-    keys.set(key, id);
-    return id;
-  };
-  const walk = (body: readonly Statement[], file: string | undefined, parent?: FurnitureLoop) => {
-    chargeSteps(body.length);
-    for (const s of body) {
-      let loop = parent;
-      if (s.kind === "for") {
-        const span = "span" in s.iter ? s.iter.span : undefined;
-        chargeSteps(1 + s.body.length + (span ? span.end - span.start : 0));
-        const header = intern(JSON.stringify([parent?.header, s.varName, keyOf(s.iter)]));
-        const locals: unknown[] = [];
-        for (const def of s.body) {
-          if (def.kind !== "let" && def.kind !== "assign") continue;
-          chargeSteps(def.span ? def.span.end - def.span.start + 1 : 1);
-          locals.push([def.kind, def.name, stripped(def.value)]);
-        }
-        loop = { header, bindings: intern(JSON.stringify([parent?.bindings, header, locals])) };
-      }
-      if (s.kind === "furniture" && s.span && loop) sites.set(JSON.stringify([file, s.span.start]), loop);
-      for (const b of statementBodies(s)) walk(b, file, loop);
-    }
-  };
-  const seen = new Set<ComponentDef>();
-  const components = (scope: PlanNode["components"] | undefined) => {
-    for (const c of scope?.values() ?? []) {
-      chargeSteps(1);
-      if (seen.has(c)) continue;
-      seen.add(c);
-      walk(c.body, c.file);
-      components(c.scope);
-    }
-  };
-  if (plan) {
-    walk(plan.body, undefined);
-    components(plan.components);
-  }
-  return sites;
-}
-
 /** How {@link alignFurniture} paired the furniture with no written id. */
 interface FurnitureMatch {
+  pairs: NonNullable<ReturnType<typeof pairFurniture>>;
   /** What a finding laid at a piece is compared by, on either side. A finding is laid at the first
    *  piece its statement makes, whichever raised it, so the key is the statement: the after side's,
    *  and for a before-side statement the one most of its pieces went to, or a private key when none
@@ -951,190 +852,11 @@ interface FurnitureMatch {
   displayIds: Map<string, string>;
 }
 
-/**
- * Pair the furniture that has no written id, whose automatic ids renumber when a statement is
- * added or removed, and re-key private indexes without displacing other elements. Neither
- * the IR nor the lock tables see a comparison key. The evidence, strongest first, within one
- * instance and category:
- *
- * 1. **The statement.** A single matching site on each side gives expansion order, so a
- *    parameter that moves a whole row moves every piece of it, even by its own pitch. When one
- *    statement in a loop makes another number of them, the first ones pair. Not when the pieces of
- *    the smaller side all have an equal one: those were listed in another order, came or went.
- * 2. **The same piece**, every resolved field equal (equal copies cancel as a multiset).
- * 3. **The same id, written on one side only.**
- * 4. **Looks and position**, each where it is unique on both sides. Looks (footprint, turn, label)
- *    win when they account for every piece left on both sides: two that swapped places. Else
- *    position, when it accounts for the smaller side. Else only a pair the two do not dispute.
- * 5. **The only piece left** on both sides, unless the two carry different labels.
- *
- * What is left is reported as removed and added: automatic numbers alone never choose a partner.
- * Every pass is one walk over the pieces, so O(E) map lookups in all.
- */
+/** Re-key only impact's private indexes. Preserve the IR pairs for the id report. */
 function alignFurniture(A: Side, B: Side): FurnitureMatch | undefined {
-  // Pay for all linear passes, copies and re-keying first. Each side holds at most
-  // MAX_ELEMENTS authored bodies, well within MAX_EVAL_STEPS.
-  const reserved = withStepMeter(0, () => chargeSteps(1 + 128 * (A.bodies.size + B.bodies.size)));
-  if ("signal" in reserved) return undefined;
-
-  // Only the remaining budget can go to loop headers. If that index is too expensive,
-  // retain the paid-for geometry comparison and collision-safe ids, without guessing order.
-  const loops = withStepMeter(reserved.used, () => {
-    // Pay for the extra statement pass over both sides before creating its indexes.
-    chargeSteps(1 + 16 * (A.bodies.size + B.bodies.size));
-    const keys = new Map<string, number>();
-    return { a: furnitureLoops(A.plan, keys), b: furnitureLoops(B.plan, keys) };
-  });
-  const statement = (side: Side, f: RFurniture, pass: keyof FurnitureLoop): string | undefined => {
-    if ("signal" in loops) return undefined;
-    const text = side.stmt.get(f.id);
-    if (text === undefined) return undefined;
-    const loop = (side === A ? loops.value.a : loops.value.b).get(JSON.stringify([f._file, f.span?.start]));
-    if (!loop && pass === "bindings") return undefined;
-    return JSON.stringify([f._file, loop?.[pass], text]);
-  };
-  const bucket = <T>(m: Map<string, T[]>, k: string, v: T): void => {
-    const xs = m.get(k);
-    if (xs) xs.push(v);
-    else m.set(k, [v]);
-  };
-  const written = (side: Side, id: string): RFurniture | undefined => {
-    const e = side.bodies.get(id);
-    return e?.kind === "furniture" && e._idAuthored ? e : undefined;
-  };
-  const place = (f: RFurniture): string => JSON.stringify([f._instance, f.category]);
-  const groups = new Map<string, { a: RFurniture[]; b: RFurniture[] }>();
-  // The usual fingerprint without the positional id, and with the handedness; a plugin's
-  // furniture keeps every own field, as `readSide` fingerprinted it (AF27).
-  const unnamed = (side: Side, f: RFurniture): void => {
-    side.fp.set(f.id, keyOf({ ...f, id: undefined, mirror: f._mirror }, side.pluginKinds.has(f.kind)));
-  };
-  for (const side of [A, B]) {
-    for (const f of side.bodies.values()) {
-      if (f.kind !== "furniture" || f._idAuthored) continue;
-      unnamed(side, f);
-      let g = groups.get(place(f));
-      if (!g) {
-        g = { a: [], b: [] };
-        groups.set(place(f), g);
-      }
-      (side === A ? g.a : g.b).push(f);
-    }
-  }
-  const partner = new Map<RFurniture, RFurniture>();
-  const taken = new Set<RFurniture>();
-  const pair = (a: RFurniture, b: RFurniture): void => {
-    partner.set(a, b);
-    taken.add(b);
-  };
-  const free = (g: { a: RFurniture[]; b: RFurniture[] }) => ({
-    a: g.a.filter((f) => !partner.has(f)),
-    b: g.b.filter((f) => !taken.has(f)),
-  });
-  const pairEqual = (as: RFurniture[], bs: RFurniture[]): void => {
-    const by = new Map<string, RFurniture[]>();
-    for (const b of [...bs].reverse()) bucket(by, B.fp.get(b.id)!, b);
-    for (const a of as) {
-      const b = by.get(A.fp.get(a.id)!)?.pop();
-      if (b) pair(a, b);
-    }
-  };
-  /** How many of `as` have an equal piece of their own in `bs`. */
-  const equalCount = (as: RFurniture[], bs: RFurniture[]): number => {
-    const spare = new Map<string, number>();
-    for (const b of bs) spare.set(B.fp.get(b.id)!, (spare.get(B.fp.get(b.id)!) ?? 0) + 1);
-    let n = 0;
-    for (const a of as) {
-      const left = spare.get(A.fp.get(a.id)!) ?? 0;
-      if (left > 0) n++;
-      spare.set(A.fp.get(a.id)!, left - 1);
-    }
-    return n;
-  };
-  const oneStatement = (fs: RFurniture[]): boolean => fs.every((f) => f.span?.start === fs[0]!.span?.start);
-  /** The pieces whose `of` is unique on each side and the same on both. */
-  const uniquePairs = (g: { a: RFurniture[]; b: RFurniture[] }, of: (f: RFurniture) => string) => {
-    const index = (fs: RFurniture[]): Map<string, RFurniture[]> => {
-      const by = new Map<string, RFurniture[]>();
-      for (const f of fs) bucket(by, of(f), f);
-      return by;
-    };
-    const bs = index(g.b);
-    const out = new Map<RFurniture, RFurniture>();
-    for (const [k, as] of index(g.a)) {
-      const b = bs.get(k);
-      if (as.length === 1 && b?.length === 1) out.set(as[0]!, b[0]!);
-    }
-    return out;
-  };
-  const pairStatements = (g: { a: RFurniture[]; b: RFurniture[] }, pass: keyof FurnitureLoop) => {
-    const stmts = new Map<string, RFurniture[]>();
-    for (const b of g.b) {
-      const s = statement(B, b, pass);
-      if (s !== undefined) bucket(stmts, s, b);
-    }
-    const before = new Map<string, RFurniture[]>();
-    for (const a of g.a) {
-      const s = statement(A, a, pass);
-      if (s !== undefined && stmts.has(s)) bucket(before, s, a);
-    }
-    for (const [s, as] of before) {
-      const bs = stmts.get(s)!;
-      // Distinct sites have no shared expansion order, even with the same piece count.
-      if (!oneStatement(as) || !oneStatement(bs)) continue;
-      // A reordered list, addition or deletion alone moved no piece.
-      if (equalCount(as, bs) === Math.min(as.length, bs.length)) {
-        pairEqual(as, bs);
-        continue;
-      }
-      for (let i = 0; i < Math.min(as.length, bs.length); i++) pair(as[i]!, bs[i]!);
-    }
-  };
-  for (const g of groups.values()) {
-    // Distinguish equal headers by their local definitions first. A definition
-    // can itself be edited, so retry the remaining sites by header alone.
-    if (!("signal" in loops)) {
-      pairStatements(g, "bindings");
-      pairStatements(free(g), "header");
-    }
-    let left = free(g);
-    pairEqual(left.a, left.b);
-    left = free(g);
-    for (const a of left.a) {
-      const b = written(B, a.id);
-      if (!b || place(a) !== place(b)) continue;
-      pair(a, b);
-      unnamed(B, b);
-    }
-    for (const b of left.b) {
-      const a = written(A, b.id);
-      if (!a || place(a) !== place(b)) continue;
-      pair(a, b);
-      unnamed(A, a);
-    }
-
-    // Both readings are made before either is believed. Pieces exchanged are told by their looks, but
-    // only when that accounts for every piece; else a piece that stands where one stood is that one.
-    left = free(g);
-    const all = Math.min(left.a.length, left.b.length);
-    const byLook = uniquePairs(left, (f) => JSON.stringify([f.size, f.rotate, f._mirror, f.label]));
-    const byPlace = uniquePairs(left, (f) => JSON.stringify(f.at));
-    const whole = left.a.length === left.b.length && byLook.size === all ? byLook : byPlace;
-    if (whole.size === all) for (const [a, b] of whole) pair(a, b);
-    else {
-      const placeOf = new Map([...byPlace].map(([a, b]) => [b, a]));
-      const lookOf = new Map([...byLook].map(([a, b]) => [b, a]));
-      for (const a of left.a) {
-        const b = byPlace.get(a) ?? byLook.get(a);
-        if (!b || (byLook.get(a) ?? b) !== b) continue;
-        if ((placeOf.get(b) ?? a) === a && (lookOf.get(b) ?? a) === a) pair(a, b);
-      }
-      const last = free(g);
-      const [a, b] = [last.a[0], last.b[0]];
-      if (last.a.length === 1 && last.b.length === 1 && !(a!.label && b!.label && a!.label !== b!.label)) pair(a!, b!);
-    }
-  }
-
+  const pairs = pairFurniture(A, B);
+  if (!pairs) return undefined;
+  const { partner, groups, written } = pairs;
   const key = new Map<ResolvedElement, string>();
   const site = (f: RFurniture): string => `${f._file ?? ""}\u0000${f.span?.start ?? f.id}`;
   const goes = new Map<string, Map<string, number>>();
@@ -1206,7 +928,7 @@ function alignFurniture(A: Side, B: Side): FurnitureMatch | undefined {
     // `unknown` follows the pairing too (AF27): a paired piece is one entry, a removed one its own.
     s.unknown = s.unknown.map((u) => ({ ...u, id: renames.get(u.id) ?? u.id }));
   }
-  return { key, displayIds };
+  return { key, displayIds, pairs };
 }
 
 function buildChanges(
@@ -1825,6 +1547,23 @@ function summaryOf(r: ImpactReport): string[] {
     head("Unknown dependencies", r.unknown.length);
     for (const u of r.unknown)
       out.push(`  ${u.id} (${u.kind}, ${u.side}): ${u.reason}, so what it depends on is unknown`);
+  }
+  const ids = r.id_deltas;
+  if (ids) {
+    if (!Array.isArray(ids)) out.push("Automatic ids undecided (comparison budget exhausted)");
+    else {
+      head("Automatic ids", ids.length);
+      for (const d of ids) {
+        const where = d.level === null ? "" : `level ${d.level} `;
+        const to =
+          d.status === "matched"
+            ? d.after
+            : d.status === "removed"
+              ? "removed"
+              : `undecided (${typeof d.candidates === "number" ? `same candidates as ${ids[d.candidates]!.before}` : d.candidates.join(", ") || "scope not compared"})`;
+        out.push(`  ${where}${d.kind} ${d.before} → ${to}${d.reused ? " (old id reused)" : ""}`);
+      }
+    }
   }
   const diag = (title: string, ds: ImpactDiagnostic[]): void => {
     head(title, ds.length);
