@@ -2,7 +2,7 @@
 export const room = "room id=r at (0,0) size 3000x4000";
 const column = (id: string, x: number) => `column id=${id} at (${x},0) size 300x300`;
 const component = `component cell() { ${room} }`;
-const parameter = `let p=3000\nroom id=r at (0,0) size p x 4000`;
+export const parameter = `let p=3000\nroom id=r at (0,0) size p x 4000`;
 
 // Body, requested id, refusal, optional diagnostic.
 export const targets = [
@@ -46,3 +46,153 @@ export const targets = [
   ["room id=r at (0,0) size 3000", "r", "compile-error", "E_PARSE"],
   [room.replace("3000x", "missing x "), "r", "compile-error", "E_UNKNOWN_REF"],
 ] as const;
+
+// One additional p per fragment. The last column is the observed element
+// kind besides r, if any. A generator or call can move a different kind.
+const host = "wall id=h exterior thickness 200 { (0,7000) (9000,7000) } ";
+const roof = "roof polygon (0,0) (8000,0) (8000,6000) (0,6000) ridge x pitch 26";
+export const readers = [
+  ["room", "room id=b at (p,0) size 2000x2000", "room"],
+  ["wall", "wall id=b partition thickness 100 { (0,5000) (p,5000) }", "wall"],
+  ["door", host + "door id=b on h at p width 900", "door"],
+  ["window", host + "window id=b on h at p width 900", "window"],
+  ["opening", host + "opening id=b on h at p width 900", "opening"],
+  ["furniture", "furniture desk id=b at (p,5000) size 600x400", "furniture"],
+  ["dim", "dim (0,0)->(p,0) offset 500", "dim"],
+  ["column", "column id=b at (p,0) size 200x200", "column"],
+  ["stair", "stair id=b at (p,0) size 900x3200 dir up", "stair"],
+  ["elevator", "elevator id=b at (p,0) size 2000x2000", "elevator"],
+  ["escalator", "escalator id=b at (p,0) size 1400x9000 dir up", "escalator"],
+  ["roof", "roof polygon (0,0) (p,0) (8000,6000) (0,6000)", "roof"],
+  ["void", "void id=b at (p,0) size 800x800", "void"],
+  ["outdoor", "outdoor id=b patio at (p,0) size 800x800", "outdoor"],
+  ["fence", "fence id=b picket { (0,5000) (p,5000) }", "fence"],
+  ["section", "section A (0,3000)->(p,3000) look north", "section"],
+  ["route", "route id=b ped (0,0) (p,0)", "route"],
+  ["roof_window", roof + " roof_window id=b at (p,1500) width 780 length 980", "roof_window"],
+  ["walls", "walls from rooms exterior (p / 10) partition 100", "wall"],
+  ["strip", "strip right at (0,5000) gap 0 height 4000 { room id=b size p }", "room"],
+  ["wall", "wall id=b partition thickness 100 status demolish { (0,5000) (p,5000) }", null],
+  ["axes", "axes { x at 0, p }", null],
+  ["site", "site { boundary (0,0) (p,0) (8000,6000) (0,6000) }", null],
+  ["height", "height p", null],
+  ["clear", "height 3500 clear p", null],
+  ["if", "if p > 3100 { }", null],
+  ["while", "while p < 1 { }", null],
+  ["for", "for i in [p] { }", null],
+  ["let", "let q=p", null],
+  ["assign", "let q=1 q=p", null],
+  ["set", "set window(sill: (p))", null],
+  // A string is one token, but its braces read the name too.
+  [
+    "unknown",
+    'room id=b polygon (5000,0) (14000,0) (14000,6500) arc (9500,2000) radius (4496 + len("{p}")) arc (5000,6500) radius 4500',
+    null,
+  ],
+  [
+    "unknown",
+    'wall id=w1 exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close } roof overhang 400 wall w1 edges eave eave eave eave pitch 37 eaves 1250 ceiling 800 slope 3/4 flat 2236 + len("{p}")',
+    null,
+  ],
+  // Fields no walk reads: the name is still written there, so the edit is refused.
+  [
+    "unknown",
+    "room id=b polygon (5000,0) (14000,0) (14000,6500) arc (9500,2000) radius (p + 1500) arc (5000,6500) radius 4500",
+    "room",
+  ],
+  [
+    "unknown",
+    "wall id=w1 exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close } roof overhang 400 wall w1 edges eave eave eave eave pitch 37 eaves 1250 ceiling 800 slope 3/4 flat p - 760",
+    "roof",
+  ],
+  ["instance", "component c(q) { column id=b at (q,0) size 200x200 } c(p)", "column"],
+  ["place", "component c() { column id=b at (0,0) size 200x200 } place c() as b at (p,0)", "column"],
+  ["keep", "keep min clear r p", null],
+  ["room", "room id=b at (0,5000) size 6000x6000 floor boards 100 x p", "room"],
+  [
+    "stair",
+    "stair id=b dir up width 1000 { flight at (1500,1100) size 1000x1000 landing at (1500,100) size 1000x1000 winders (p / 200 - 12) flight at (100,100) size 1400x1000 }",
+    "stair",
+  ],
+  ["roof", "roof polygon (0,0) (p,0) (8000,6000) (0,6000) status demolish", "roof"],
+  [
+    "roof_window",
+    roof + " status demolish roof_window id=b at (p,1500) width 780 length 980 status demolish",
+    "roof_window",
+  ],
+  ["room", "component c() { room id=b at (p,0) size 2000x2000 }", null],
+  ["room", 'room id=b at (0,5000) size 6000x6000 label "{p}"', "room"],
+  ["room", "zone z { room id=b at (p,0) size 2000x2000 }", "room"],
+  ["column", "component c() { column id=b at (p,0) size 200x200 } c()", "column"],
+  ["column", "if false { column id=b at (p,0) size 200x200 }", null],
+  ["let", "let unused(x)=p+x", null],
+] as const;
+
+export const viaRefusals = [
+  [parameter.replace("size p", "size (p)"), "expression"],
+  [parameter.replace("size p", "size p + 0"), "expression"],
+  [parameter.replace("size p", "size max(p,1)"), "expression"],
+  [parameter.replace("let p=3000\n", "") + "\nlet p=3000", "compile-error"],
+  [parameter + "\nlet p=3000", "compile-error"],
+  [parameter + "\nlevel 0 { let p=1 }", "levels"],
+  [parameter + "\nzone z { let p=1 }", "compile-error"],
+  [parameter + "\np=3000", "ambiguous-parameter"],
+  [parameter + "\ncomponent c() { p=1 }", "ambiguous-parameter"],
+  [parameter + "\ncomponent c() { let p=1 }", "ambiguous-parameter"],
+  [parameter + "\ncomponent c(p) {}", "ambiguous-parameter"],
+  [parameter + "\nlet f(p)=p", "ambiguous-parameter"],
+  [parameter + "\nzone z { p=1 }", "ambiguous-parameter"],
+  [parameter + "\nif false { let p=1 }", "ambiguous-parameter"],
+  [parameter + "\nif true {} else { p=1 }", "ambiguous-parameter"],
+  [parameter + "\nwhile false { let p=1 }", "ambiguous-parameter"],
+  [parameter + "\nfor i in [] { let p=1 }", "ambiguous-parameter"],
+  [parameter + "\nfor p in [1] {}", "ambiguous-parameter"],
+  [parameter + "\ncomponent c() { zone z { if false { p=1 } } }", "ambiguous-parameter"],
+  [parameter + "\nheight p height 4000", "ambiguous-parameter"],
+  [parameter + "\nsite { boundary (0,0) (p,0) (0,4000) boundary (0,0) (8000,0) (0,4000) }", "ambiguous-parameter"],
+  [parameter + "\ncomponent c() { let q=p() }", "ambiguous-parameter"],
+  [parameter.replace("3000", "30 # x\n00"), "compile-error"],
+  [parameter.replace("3000", "0"), "compile-error"],
+  [parameter.replace("3000", "-3000"), "compile-error"],
+  [parameter.replace("3000", "03000"), "changed-number"],
+] as const;
+
+export const invalidBindings = [
+  "3m",
+  "3000mm",
+  "10ft",
+  "3000.0",
+  "+3000",
+  "(3000)",
+  "3000 + 0",
+  "max(3000, 1)",
+  "\n3000",
+  " # 3000\r\n3000",
+  "3000\n+0",
+];
+
+export const sketch = `
+plan "Sketch Studio" {
+  units mm
+  grid 100
+  north up
+
+  let w = 5400
+  let d = 4500
+  let hall_d = 1500
+  let split = 3000
+
+  room id=r_main at (0,0)                size w x (d - hall_d)       label "Living / Bed"
+  room id=r_hall at (0,d - hall_d)       size split x hall_d         label "Entry"
+  room id=r_bath at (split,d - hall_d)   size (w - split) x hall_d   label "Bath"
+
+  walls from rooms exterior 300 partition 100
+
+  door id=d_front on r_hall.bottom at center width 900 swing into r_hall
+  door between r_hall and r_main at 1500 from start width 900 swing into r_main
+  door between r_hall and r_bath at center width 800 swing into r_bath
+  window id=w_main on r_main.top width 1800
+
+  furniture shower in r_bath anchor right flush size 900x900
+}
+`;
