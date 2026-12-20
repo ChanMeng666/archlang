@@ -330,10 +330,8 @@ export function check(rp: RoofPlan, read: Read): Verdict {
       const out: P = [((b[1] - a[1]) / len) * turn * PROBE, (-(b[0] - a[0]) / len) * turn * PROBE];
       for (const p of pointsAlong(a, b)) {
         v.counts.wallFaces++;
-        const [o, i]: P[] = [
-          [p[0] + out[0], p[1] + out[1]],
-          [p[0] - out[0], p[1] - out[1]],
-        ];
+        const o: P = [p[0] + out[0], p[1] + out[1]];
+        const i: P = [p[0] - out[0], p[1] - out[1]];
         const outer = !read.footprints.some((r) => within(o, r) || (r !== ring && within(p, r) && !onRing(p, r)));
         const face = outer && !tops.some((l) => near(p, l.a, l.b) <= ON);
         const got = rp.wallFaces.filter((f) => near(p, f.a, f.b) <= ON);
