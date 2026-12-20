@@ -108,7 +108,9 @@ part that breaks that part's conditions, or two stairs that overlap in plan wher
 and the sheet names each and why. Not drawn yet: pitched roofs. Under a pitched roof the walls, posts, doors and windows stop at
 one height, the lowest the roof comes over the outer walls, so a gable is drawn without its triangle. A
 wall whose `height` the plan writes keeps that height, and so does one with half or less of its plan under
-the roof. A top storey with no roof written gets a flat one, and the sheet says it is assumed. Any other part
+the roof. The sheet assumes a flat roof over the top storey's wall footprint when there is no roof over it.
+When at least one roof has planes and the roofs together cover less than half the footprint, the assumed
+flat roof covers only the part outside the declared planes, including those carried from below. Any other part
 with no written roof and no storey over it is drawn open, and the sheet names its storey. Whatever stands
 between a raised floor slab and the ground is not drawn.
 Furniture is left out on purpose, and nothing is hatched by material. The sheet names what is missing,

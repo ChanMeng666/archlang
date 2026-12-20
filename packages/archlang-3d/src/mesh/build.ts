@@ -77,9 +77,8 @@
  *   vertically (`roof:<id>:plane-<i>`), with a board along its eaves (`roof:<id>:fascia`) and its
  *   verges (`roof:<id>:verge`) and none where it dies into a wall. The outer face of a closed chimney
  *   opens both slab and boards (`roof-opened-for-chimney`). A roof without planes is a 150 mm
- *   flat slab on its ring at the top of the storey's tallest wall; the top storey gets one on its wall
- *   footprint when the roofs over it (its own, and one carried onto it) leave at least half of that
- *   footprint open (a canopy does);
+ *   flat slab on its ring at the top of the storey's tallest wall. Where the top storey needs
+ *   a default slab, it covers only the wall footprint clear of declared planes;
  * - outdoor surface (card RM8.3): a thin slab [e - 50 mm, e], its top the floor level, lifted a step
  *   where it overlaps the slab, a floor or an earlier surface; fence: its style's posts (on the core's
  *   ticks), rails and pickets on the floor level (`outdoor.ts`, every default ledgered);
@@ -140,6 +139,7 @@ import {
   areaUnder,
   type Follow,
   type FollowedSolid,
+  OVERLAP_MIN_UM2,
   ROOF_BOARD_MM,
   ROOF_BUILDUP_MM,
   RoofCuts,
@@ -504,6 +504,51 @@ function wantsFlatRoof({ footprint }: Level, roofs: readonly Roof[]): boolean {
   const rings = roofs.map((r) => r.ring);
   const whole = footprint.reduce((s, f) => s + overlapArea({ outer: f }, { outer: f }), 0);
   return footprint.reduce((s, f) => s + areaUnder({ outer: f }, rings), 0) < whole * ROOF_COVERS;
+}
+
+export const PARTIAL_ROOF = "wall footprint excluding the area under declared roof planes";
+
+/** Leave the original rings and their order alone when the planes miss them (including a canopy
+ * flush with the wall). Cut against the union once, so a ridge or overlapping roofs leave no seam. */
+function defaultRoof(lv: Level, roofs: readonly Roof[], ledger: Assumption[]): Polygon[] {
+  const planes = roofs.flatMap((r) => (r.planes ?? []).map(({ ring }) => ({ outer: ring })));
+  let partial = false;
+  const omit = (rule: string, p: Polygon): void => {
+    ledger.push({
+      kind: "roof",
+      id: `L${lv.level}`,
+      field: "omitted_mm2",
+      value: planArea([p]) / (MM * MM),
+      provenance: "derived",
+      rule,
+    });
+  };
+  const pieces = lv.footprint.flatMap((outer): Polygon[] => {
+    const p = { outer };
+    if (!planes.some((q) => overlapArea(p, q) > 0)) return [p];
+    const split = cutUnder(p, planes, "roof");
+    if (split && !split.under.length) return [p];
+    partial = true;
+    if (!split) {
+      omit("roof-default-cut-unresolved", p);
+      return [];
+    }
+    return split.clear.filter((q) => {
+      if (planArea([q]) > OVERLAP_MIN_UM2) return true;
+      omit("roof-default-sliver", q);
+      return false;
+    });
+  });
+  if (pieces.length)
+    ledger.push({
+      kind: "roof",
+      id: `L${lv.level}`,
+      field: "ring",
+      value: partial ? PARTIAL_ROOF : "wall footprint",
+      provenance: "default",
+      rule: "roof-default-footprint",
+    });
+  return pieces;
 }
 
 /** How far (µm) a casing may reach past its cut: its greatest width and its proud face, rounded up. */
@@ -1765,24 +1810,14 @@ function levelNodes(
         rule: "roof-over-storey-above-not-read",
       });
   });
-  // No roof written over the top storey: a flat one on its wall footprint (plan §4.5 RF1), hidden like any
-  // roof. A canopy is no roof over the building (card RM9.77): declared planes must cover half of it,
-  // a roof of a storey below that is carried onto this one counting with its own.
+  // Coverage decides whether to assume a slab. The planes themselves decide where it can go.
   if (isTop && lv.footprint.length > 0 && wantsFlatRoof(lv, covering)) {
-    ledger.push({
-      kind: "roof",
-      id: `L${lv.level}`,
-      field: "ring",
-      value: "wall footprint",
-      provenance: "default",
-      rule: "roof-default-footprint",
-    });
     node(
       "roof",
       // `roof`, unless the plan names one of its own so.
       lv.roofs.some((r) => r.id === "roof") ? "roof-default" : "roof",
       lv.roofs.length,
-      lv.footprint.map((ring) => prism({ outer: ring }, ...roofZ)),
+      defaultRoof(lv, covering, ledger).map((p) => prism(p, ...roofZ)),
       { form: "flat" },
     );
   }

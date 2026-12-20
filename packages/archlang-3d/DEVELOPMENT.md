@@ -46,8 +46,11 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `treadCount`; built once per climb, on the storey it climbs from), a hidden roof (`roof.ts`:
   the planes the plan declares, as 150 mm slabs with fascia and verge boards, and the wall, lintel and
   post tops that follow their underside; a roof the core carries onto a storey above its own,
-  `Level.carried`, is that storey's too, its planes lowered by the core's `drop`, `roofsOver`; a flat one on
-  the wall footprint of the top storey when the roofs over it cover less than half of it), and the site (`outdoor.ts`:
+  `Level.carried`, is that storey's too, its planes lowered by the core's `drop`, `roofsOver`). The top storey
+  gets a flat slab on its wall footprint if it has no roof over it. When at least one roof has planes and
+  all roof outlines together cover less than half the footprint, `defaultRoof` subtracts the union of the
+  planes from that slab. The ledger records omitted pieces of 1 cm² or less and any failed cut.
+  The site (`outdoor.ts`:
   each `outdoor` surface a 50 mm slab at its storey's floor level, coloured from the core's theme;
   each `fence` its style's posts, rails and pickets; a balcony's railing on each side the core
   rails, `balconyRailPieces`, its posts on the core's post ticks; the same railing on each edge a
