@@ -127,8 +127,8 @@
         "width": 1600,
         "height": 2263,
         "sheet": true,
-        "sha256": "da4c16a267008cd3426bb2f8833159c703f7c583aa5e30748318a9e578fcbcd1",
-        "pixelsSha256": "396b083844f8464d4c83c3a70ba77a623b7f99fac71fa20c3fa735cb87bc1ff1"
+        "sha256": "56731096fb4464d662c64d75d042023a72f64654c48a87afee9026759f6c2f7b",
+        "pixelsSha256": "8239f5ad537e3ce2d6b2940399950c72223c4ff07b17320cbc5cacfaf5624ee0"
       },
       "files": [
         {
@@ -145,7 +145,7 @@
         },
         {
           "path": "furnished-flat.replay.mp4",
-          "bytes": 543739,
+          "bytes": 544252,
           "archlang": "1.74.1",
           "archlang3d": "0.12.0"
         },
@@ -157,9 +157,9 @@
         },
         {
           "path": "furnished-flat.plan.png",
-          "bytes": 247825,
-          "archlang": "1.73.0",
-          "archlang3d": "0.11.1"
+          "bytes": 247347,
+          "archlang": "1.74.1",
+          "archlang3d": "0.12.0"
         }
       ]
     },
@@ -1067,8 +1067,8 @@
         "level": 4,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "502211ad0c66b058eb728bd732f085ccb44fe3cd88ac174505fabf84b1ee0d73",
-        "pixelsSha256": "c020e9a0887ddc2cd35a42cc0a6120e488acf8c8cdf0a2a03b13156939c55be0"
+        "sha256": "bc23ffe5810711e28f10d55356f4805dd87e01458a37ac1c26abcdf25bb712d2",
+        "pixelsSha256": "1aff1197025da88831aada56425f0ecafb5d4a817c1acc2a39396ab402170a21"
       },
       "files": [
         {
@@ -1085,7 +1085,7 @@
         },
         {
           "path": "city-apartment.replay.mp4",
-          "bytes": 857689,
+          "bytes": 856296,
           "archlang": "1.74.1",
           "archlang3d": "0.12.0"
         },
@@ -1097,9 +1097,9 @@
         },
         {
           "path": "city-apartment.plan.png",
-          "bytes": 884741,
-          "archlang": "1.73.0",
-          "archlang3d": "0.11.1"
+          "bytes": 884343,
+          "archlang": "1.74.1",
+          "archlang3d": "0.12.0"
         }
       ]
     },

@@ -10,7 +10,10 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM-D332 (RM9.283 item 2): `W_SWING_OBSTRUCTED` lists every piece the leaf meets, the first worded as before; only lint() moves, on the two rows whose leaf meets two pieces under the default ruleset, measured on c53a24b plus that rule edit.
+ * Taken: RM9.299, on ebc1e2088 plus its review round 1 (the valves written as true circles: the same picture, new SVG bytes). Only examples/furnished-flat.arch moves. The bidet is redrawn as one body with a flat back, two valves and a spout, a jet line and a wider bowl.
+ * Putting the previous SVG back recovers the old digest. The evaluation steps are unchanged.
+ * examples/furnished-flat.arch — RM9.299: the bidet redrawn (was e3b0956b).
+ * Earlier: RM-D332 (RM9.283 item 2): `W_SWING_OBSTRUCTED` lists every piece the leaf meets, the first worded as before; only lint() moves, on the two rows whose leaf meets two pieces under the default ruleset, measured on c53a24b plus that rule edit.
  * test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/2-house.arch — RM-D332: its swing warning also names "basin" (was 5c042dda).
  * test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/2-house.arch — RM-D332: its swing warning also names "dryer" (was a899cb33).
  * Earlier: RM9.133: examples/garden-house.arch writes its balcony's rail out (`rail bottom left right`): the slab stands 50 mm off the shell's outer face, so the derived rail also ran along the door; measured on 192c64018 plus the example edits. One row moved:
@@ -124,7 +127,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/furnished-flat.arch",
-    "e3b0956b53d47f99ca90d0c7f7d8a4c2aa251281b4d212a3ef7df940240809ee",
+    "9067b5a3dfd22b56db9e6b7afb06ba1d4ccafc7f3b514d1515cd10ea6930cd2d",
     997,
   ],
   [

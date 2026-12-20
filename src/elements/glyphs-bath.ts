@@ -219,42 +219,40 @@ export function drawBathtub(r: Rect, g: GlyphCtx): SceneNode[] {
 // this file's reading order follows that table's, and that table's order is the legend's.
 
 /**
- * A bidet: the bowl with its rim, the tap deck on the bowl's rear rim, its jet and the waste.
+ * A bidet: one ceramic body, flat at the back and round at the front, with its valves and spout
+ * on the body itself.
  *
- * Read it against {@link drawWc}, because that is the only symbol it can be confused with and
- * the drawing has to settle it at a glance. A WC's back is a CISTERN — a band across most of
- * the width, a quarter of the depth deep, with a flush button on it. A bidet has no cistern at
- * all; its back carries a small tap deck a third of the width and an eighth of the depth,
- * standing ON the rim of a bowl that reaches nearly to the back edge. The other tell is the
- * waste: a bidet's is on the bowl centre, where a WC has none drawn.
+ * - **Body** (white, outline pen): a rounded rectangle inset 3.5% from the footprint, its back
+ *   corners rounded by 16% of the short side and its front corners by half of it, so the back is
+ *   flat against the wall and the front is round — the first node.
+ * - **Bowl** (white, detail pen): a FOUR-CENTRE OVAL ({@link ovalPath}) 76% of the body's width ×
+ *   61% of its depth, centred 61% of the way down.
+ * - **Valves** (body fill, detail pen): two true circles, radius 3.5% of the short side, a mirror
+ *   pair 15% of the short side either side of the centre line, 14% of the depth from the back.
+ * - **Spout** (detail pen): an unfilled circle between the valves on the centre line, and the jet,
+ *   a line from its front edge into the bowl.
+ * - **Waste** (detail pen): a disc on the centre line inside the bowl.
  *
- * - **Bowl** (white, outline pen): a four-centre oval 86% of the width — the first node.
- * - **Rim** (white, detail pen): the inner oval, a wider ring at the back where the jet is.
- * - **Tap deck** (body fill, outline pen): a rounded block over the bowl's back rim, a tap disc
- *   on it and a short jet stub running forward.
- * - **Waste** (detail pen): a disc on the bowl centre.
- *
- * Mirror-symmetric about the centre line. Prim count: 6.
+ * What tells it from the `wc`: no cistern across the back — the body runs to the wall and carries
+ * the valves and spout itself — and a jet line where the WC has a seat opening.
+ * Mirror-symmetric about the centre line. Prim count: 7.
  */
 export function drawBidet(r: Rect, g: GlyphCtx): SceneNode[] {
-  const cx = r.x + r.w / 2;
-  const s = shortSide(r);
+  const bowl = insetRect(r, 0.035);
+  const { x, y, w, h } = bowl;
+  const cx = x + w / 2;
+  const s = shortSide(bowl);
+  const back = s * 0.16;
+  const front = s / 2;
+  g.path(roundedRectPath(bowl, [back, back, front, front]), g.basin);
+  g.path(ovalPath(cx, y + h * 0.61, w * 0.38, h * 0.305), g.basin, "extraThin");
 
-  const bowlCy = r.y + r.h * 0.545;
-  const rx = r.w * 0.43;
-  const ry = r.h * 0.42;
-  g.path(ovalPath(cx, bowlCy, rx, ry), g.basin);
-  const ring = Math.min(rx * 2 * 0.14, ry * 0.3);
-  g.path(ovalPath(cx, bowlCy + ring * 0.5, rx - ring, ry - ring * 1.5), g.basin, "extraThin");
-
-  const deckW = Math.min(r.w / 3, r.h * 0.5);
-  const deckH = r.h * 0.12;
-  const deckY = r.y + r.h * 0.03;
-  g.path(roundedRectPath({ x: cx - deckW / 2, y: deckY, w: deckW, h: deckH }, Math.min(deckW, deckH) * 0.22), g.body);
-  const tapY = deckY + deckH * 0.5;
-  g.dot({ x: cx, y: tapY }, s * 0.035);
-  g.seg({ x: cx, y: deckY + deckH }, { x: cx, y: bowlCy - ry + ring * 2.2 }, "extraThin");
-  g.dot({ x: cx, y: bowlCy + ring * 0.5 }, s * 0.04);
+  const tapY = y + h * 0.14;
+  const radius = s * 0.035;
+  for (const side of [-1, 1]) g.dot({ x: cx + side * s * 0.15, y: tapY }, radius, g.body, "extraThin");
+  g.ring({ x: cx, y: tapY }, s * 0.047, "extraThin");
+  g.seg({ x: cx, y: tapY + s * 0.047 }, { x: cx, y: y + h * 0.395 }, "extraThin");
+  g.dot({ x: cx, y: y + h * 0.57 }, s * 0.041);
   return g.nodes;
 }
 
