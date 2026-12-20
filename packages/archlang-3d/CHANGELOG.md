@@ -4,6 +4,10 @@
 
 ### Added
 
+- Roof plans draw the visible outline of each `roof_window` with a thin solid line. A fully hidden
+  outline gets one `roof-plan-window-hidden` ledger row. Scene3D v1 carries the window id, host roof,
+  plane index and projected corners in `Level.roofWindows`, absent when empty. Mesh3D and GLB
+  still show an uncut roof.
 - `archlang3d roof-plan <plan.arch>` (card DS23) writes one SVG sheet of the roofs the plan declares, seen
   from above: each roof's outline and ridge, the outer wall face dashed under a roof and solid where none is
   written, the top of a wall whose `height` the plan writes, one downhill arrow a plane with its pitch in
@@ -12,7 +16,7 @@
   for a visible `north` setting, and the fixed words 示意，非施工图 / Schematic, not for construction.
   On an `edges` roof, a thin solid line marks each visible hip. A valley in the declared faces
   is refused as invalid roof data. Where roofs overlap only the higher is drawn. Their undeclared
-  intersection line, a roof wholly under another and roof windows are omitted. The sheet, stderr and `--json`
+  intersection line and a roof wholly under another are omitted. The sheet, stderr and `--json`
   report these omissions (`roof-plan-*` rows in `assumptions`). A plan that
   declares no roof planes is refused, `E3D_NO_ROOF`, exit 2, with a paste-in `roof` line only when it has
   been checked on that plan. The sheet, stderr and JSON notes count labels that did not fit. Flags `-o`,

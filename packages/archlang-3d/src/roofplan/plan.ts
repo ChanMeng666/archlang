@@ -36,7 +36,7 @@
  * ±0 is the drawing's). A position comes from the shape (an edge's stretch, a declared line), never from a box.
  */
 import { MAX_VIEW_LOOKS } from "../section/draw.js";
-import type { Level, Pt, Roof, RoofDatumSource, RoofEdge, Scene3D, Um } from "../scene3d/types.js";
+import type { Level, Pt, Roof, RoofDatumSource, RoofEdge, RoofWindow, Scene3D, Um } from "../scene3d/types.js";
 import { roundUm } from "../units.js";
 import {
   type Box,
@@ -181,6 +181,9 @@ export type Cover = { roof: RoofRef } | { wall: WallRef };
 
 export interface RoofPlan {
   lines: RoofLine[];
+  /** Each visible stretch of a window outline, on its own plane. */
+  windows: Array<{ id: string; roof: RoofRef; plane: number; a: Pt; b: Pt }>;
+  hiddenWindows: Array<{ id: string; roof: RoofRef; plane: number }>;
   faces: RoofFace[];
   marks: LevelMark[];
   wallFaces: WallFaceLine[];
@@ -225,6 +228,7 @@ interface Hider {
   /** For a plane: its heights at its ring's vertices, its edge words and its declared datum, heights absolute. */
   z?: Um[];
   edges?: RoofEdge[];
+  windows?: RoofWindow[];
   datum?: { z: Um; line?: [Pt, Pt]; source: RoofDatumSource };
 }
 
@@ -232,6 +236,7 @@ interface RoofSlot {
   ref: RoofRef;
   roof: Roof;
   level: Level;
+  windows: Map<number, RoofWindow[]>;
 }
 
 /** The side of its edges a ring's inside lies on: `1` left, `-1` right (the sign of its signed area). */
@@ -250,9 +255,25 @@ const comparable = (a: Hider, b: Hider): boolean =>
   (a.wall !== undefined || b.wall !== undefined ? a.wall === undefined || b.wall === undefined : a.roof !== b.roof);
 
 function slotsOf(scene: Scene3D): RoofSlot[] {
-  return scene.levels.flatMap((level) =>
-    level.roofs.map((roof, i) => ({ ref: { level: level.level, roof: i, id: roof.id }, roof, level })),
-  );
+  return scene.levels.flatMap((level) => {
+    const slots = level.roofs.map((roof, i) => ({
+      ref: { level: level.level, roof: i, id: roof.id },
+      roof,
+      level,
+      windows: new Map<number, RoofWindow[]>(),
+    }));
+    if (level.roofWindows) {
+      const byId = new Map(slots.map((s) => [s.roof.id, s.windows]));
+      for (const w of level.roofWindows) {
+        const planes = byId.get(w.roof);
+        if (!planes) continue;
+        const group = planes.get(w.plane) ?? [];
+        group.push(w);
+        planes.set(w.plane, group);
+      }
+    }
+    return slots;
+  });
 }
 
 function hidersOf(scene: Scene3D, slots: readonly RoofSlot[]): Hider[] {
@@ -273,6 +294,7 @@ function hidersOf(scene: Scene3D, slots: readonly RoofSlot[]): Hider[] {
         box: boxOf(line ? [p.ring, line] : [p.ring]),
         z,
         edges: p.edges,
+        windows: s.windows.get(j),
         ...(p.datum ? { datum: { ...p.datum, z: p.datum.z + s.level.elevation } } : {}),
       });
     });
@@ -396,6 +418,9 @@ function looksOf(hiders: readonly Hider[], faces: readonly Pt[][], slots: readon
         }
       }
     }
+    // A window edge takes both endpoint heights from this plane and tests
+    // against exactly its candidates. Even an unobstructed edge pays for both heights.
+    for (const w of a.windows ?? []) looks += w.footprint.length * (2 + s);
     looks += (n + 2) * s + segmentCost(n) + n + n * earlier;
     // The fallback: each candidate's edges, and the line where each candidate passes up through it, each against its
     // ring and against every other candidate; the ring's box once.
@@ -740,6 +765,8 @@ export function roofPlan(scene: Scene3D, limit = MAX_VIEW_LOOKS): RoofPlan | Roo
   const { cand, meet: meeting } = counted;
 
   const lines: RoofLine[] = [];
+  const windows: RoofPlan["windows"] = [];
+  const hiddenWindows: RoofPlan["hiddenWindows"] = [];
   const roofFaces: RoofFace[] = [];
   const marks: LevelMark[] = [];
   const wallTops: WallTopLine[] = [];
@@ -786,6 +813,19 @@ export function roofPlan(scene: Scene3D, limit = MAX_VIEW_LOOKS): RoofPlan | Roo
       for (const x of r.under) if (x.roof !== undefined) above[x.roof]?.add(k);
       for (const x of r.over) if (x.roof !== undefined) above[k]?.add(x.roof);
     };
+    // A window is a set of lines inside its plane. It never hides another
+    // surface, supplies an eave or changes which roofs meet.
+    for (const w of h.windows ?? []) {
+      const ref = { id: w.id, roof: slot.ref, plane: w.plane };
+      const before = windows.length;
+      w.footprint.forEach((a, e) => {
+        const b = w.footprint[(e + 1) % w.footprint.length] as Pt;
+        const r = look(a, b, heightAt(h.height, ...a), heightAt(h.height, ...b), h, 0, by);
+        for (const [t0, t1] of seenOf(a, b, r.drawn))
+          windows.push({ ...ref, a: pointAt(a, b, t0), b: pointAt(a, b, t1) });
+      });
+      if (before === windows.length) hiddenWindows.push(ref);
+    }
     let planeSeen = false;
     let eaves: { at: Pt; len: number } | undefined;
     const fronts: Front[] = [];
@@ -891,6 +931,8 @@ export function roofPlan(scene: Scene3D, limit = MAX_VIEW_LOOKS): RoofPlan | Roo
   const wallFaces = wallFacesOf(faces, counted, slots, topPieces);
   return {
     lines,
+    windows,
+    hiddenWindows,
     faces: roofFaces,
     marks,
     wallFaces,
