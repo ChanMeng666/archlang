@@ -83,6 +83,17 @@ export const readers = [
   ["let", "let q=p", null],
   ["assign", "let q=1 q=p", null],
   ["set", "set window(sill: (p))", null],
+  // A string is one token, but its braces read the name too.
+  [
+    "unknown",
+    'room id=b polygon (5000,0) (14000,0) (14000,6500) arc (9500,2000) radius (4496 + len("{p}")) arc (5000,6500) radius 4500',
+    null,
+  ],
+  [
+    "unknown",
+    'wall id=w1 exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close } roof overhang 400 wall w1 edges eave eave eave eave pitch 37 eaves 1250 ceiling 800 slope 3/4 flat 2236 + len("{p}")',
+    null,
+  ],
   // Fields no walk reads: the name is still written there, so the edit is refused.
   [
     "unknown",

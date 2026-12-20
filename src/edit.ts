@@ -253,12 +253,44 @@ function parameterReads(
   chargeSteps(tokens.length);
   let own = false;
   for (const t of tokens) {
+    if (t.type === "string") {
+      unseenInString(t);
+      continue;
+    }
     if (t.type !== "ident" || t.value !== binding.name) continue;
     if (!own && binding.span && t.start >= binding.span.start && t.end <= binding.span.end) {
       own = true;
       continue;
     }
     if (!uses.has(t.start)) uses.set(t.start, { kind: "unknown", reported: false });
+  }
+
+  // A string is one token, and its interpolations read names too (`len("{p}")` is a number). The
+  // spelling inside braces must likewise be a read the walk found. Whole words only, conservatively.
+  function unseenInString(t: Token): void {
+    const raw = t.raw ?? "";
+    chargeSteps(2 * raw.length + 1);
+    const base = t.start + 1;
+    const word = (c: string | undefined) => c !== undefined && /[\w.]/.test(c);
+    let depth = 0;
+    for (let i = 0; i < raw.length; i++) {
+      const c = raw[i];
+      if (c === "\\") {
+        i++;
+        continue;
+      }
+      if (c === "{") depth++;
+      else if (c === "}") depth = Math.max(0, depth - 1);
+      else if (
+        depth > 0 &&
+        raw.startsWith(binding.name, i) &&
+        !word(raw[i - 1]) &&
+        !word(raw[i + binding.name.length]) &&
+        !uses.has(base + i)
+      ) {
+        uses.set(base + i, { kind: "unknown", reported: false });
+      }
+    }
   }
 
   // Cursor order can differ from source order. One forward pass orders the
