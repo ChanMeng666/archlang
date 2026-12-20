@@ -45,6 +45,7 @@ import { KEYS, readStr, writeStr } from "./storage.js";
 export interface EditCtx {
   /** The document the editor opens on (the plan on screen). */
   doc: string;
+  inspectAt: (offset: number) => void;
   /** Told of every document change (an edit, an undo, a replacement). */
   onDocChanged: (source: string) => void;
   /** Replace the whole document (main.ts's `loadSource`). */
@@ -75,6 +76,7 @@ export interface EditMode {
   setDoc(src: string): void;
   /** Move the caret to a byte offset and reveal it (a diagnostic, a room card's Jump to source). */
   jumpToOffset(offset: number): void;
+  selectRange(from: number, to: number): void;
   /**
    * Describe (the Facts tab) and Lint (the Checks tab) for `source` (from main.ts's `updateAnalysis`).
    * `lintDiags` is `lint()` of it under the selected profile, run with the compile (in the worker,
@@ -195,6 +197,12 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     diagnosticsOf: ctx.gutterFor,
   });
   const currentSource = () => view.state.doc.toString();
+  const inspect = document.createElement("button");
+  inspect.type = "button";
+  inspect.textContent = "Find in 3D";
+  inspect.title = "Locate the element at the cursor";
+  inspect.onclick = () => ctx.inspectAt(view.state.selection.main.from);
+  document.querySelector(".src-tab")?.append(inspect);
   firsts.holds(ctx.doc);
   // The drawing's spans are checked against the editor's own text, never the page's: a link's text
   // may end its lines with `\r\n`, which CodeMirror holds as `\n`.
@@ -411,6 +419,13 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     },
     setDoc,
     jumpToOffset,
+    selectRange(from, to) {
+      view.dispatch({
+        selection: { anchor: from, head: to },
+        effects: EditorView.scrollIntoView(from, { y: "center" }),
+      });
+      view.focus();
+    },
     updatePanels(source, ok, summary, activeLevel, given) {
       const { diagnostics: _d, ...facts } = summary;
       renderDescribe(describeEl, facts, ok);
