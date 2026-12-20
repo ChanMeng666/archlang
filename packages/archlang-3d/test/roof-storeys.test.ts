@@ -291,6 +291,46 @@ describe("an outline settles whole rooms", () => {
       }
     }, 60_000);
 
+    const line = coords("roof polygon " + outlines.one);
+    const middle = outlined(transform, outlines.one, true)
+      .replace(line, "")
+      .replace("wall id=fw", line + "\n      wall id=fw")
+      .replace(
+        "north up",
+        "north up\n    section A " +
+          coords("(2000,-1000)->(2000,7000) look ") +
+          (orientation === "turned" ? "south" : "east"),
+      );
+    const along = ([x, y]: number[]) =>
+      (orientation === "turned" ? y : orientation === "mirrored" ? -Number(x) : x) as number;
+
+    it(`${orientation}, a lower outline leaves a flat roof over A alone, including its outside wall`, () => {
+      const { mesh } = built(middle);
+      const roof = nodeOf(mesh, "L3/roof:roof");
+      expect(span(roof, 4800)).toEqual([2000, 2150]);
+      expect(Math.max(...pointsOf(roof, 4800).map(along))).toBe(4000);
+      // Room A plus the 200 × 5200 gable, less the 100 × 5000 shared strip, in mm².
+      const area = roof.shells.reduce((v, shell) => v + signedVolume(shell), 0) / 1e9 / 150;
+      expect(area).toBeCloseTo(4000 * 5000 + 200 * 5200 - 100 * 5000);
+      expect(roof.shells).toHaveLength(2);
+      for (const shell of roof.shells) expect(openEdges(shell)).toBe(0);
+      const view = drawView(middle, { kind: "section" });
+      if (!view.ok) throw new Error(view.refusal.message);
+      expect(view.notes.some((n) => n.en.includes("flat roof is assumed"))).toBe(true);
+      expect(view.assumptions.filter((a) => a.rule === "section-no-roof-written")).toEqual([]);
+    }, 60_000);
+
+    it(`${orientation}, without a top-storey default the section names the exposed room`, () => {
+      const src =
+        middle.slice(0, middle.lastIndexOf("}")) +
+        coords('level 4 "Tower" height 2000 { wall id=t exterior thickness 200 { (7000,500) (7000,5500) } } }');
+      const view = drawView(src, { kind: "section" });
+      if (!view.ok) throw new Error(view.refusal.message);
+      expect(
+        view.assumptions.filter((a) => a.rule === "section-no-roof-written" && a.field === "roof(L3)"),
+      ).toMatchObject([{ value: { none_over: ["a"] } }]);
+    }, 60_000);
+
     it.each([
       ["one", ["a"], 2000, 2950],
       ["wall", [], 2950, 2950],

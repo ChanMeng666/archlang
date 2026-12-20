@@ -67,14 +67,17 @@ interface Rooms {
   outlined: Polygon[];
   other: Polygon[];
 }
-type Overhead = Roof & { rooms?: Rooms };
+export type Overhead = Roof & { rooms?: Rooms };
+
+/** The lowered copy and the floor share the very same Scene3D polygon. */
+export const coversRoom = (roof: Overhead, room: Polygon): boolean => !roof.rooms?.outlined.includes(room);
 
 /**
  * The roofs a storey stands under: its own, then each pitched roof of a storey below that the core carries
  * onto it (`Level.carried`, card RM9.77), its planes lowered by the core's `drop` so their heights are over
  * this storey's floor. Without a carried roof, the storey's own list itself.
  */
-export function roofsOver(lv: Level, levels: readonly Level[]): Roof[] {
+export function roofsOver(lv: Level, levels: readonly Level[]): Overhead[] {
   if (!lv.carried) return lv.roofs;
   const carried = lv.carried.flatMap((c): Overhead[] => {
     const r = levels.find((l) => l.level === c.level)?.roofs[c.roof];

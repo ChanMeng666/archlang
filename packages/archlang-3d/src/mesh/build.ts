@@ -138,6 +138,8 @@ import {
 import { isHung, T0_DEFAULTS, T0_HEIGHT_MM, T0_HUNG_FROM_TOP, T0_MATERIALS, T0_MOUNT_MM, t0Shells } from "./t0.js";
 import {
   areaUnder,
+  coversRoom,
+  type Overhead,
   type Follow,
   type FollowedSolid,
   OVERLAP_MIN_UM2,
@@ -480,19 +482,33 @@ export const ROOF_VIEW_SHOWN_RULE = "roof-view-shown";
 export { roofsOver } from "./roof.js";
 
 /**
- * Whether the top storey gets a flat roof of its own: it stands under no roof, or under planes and all
+ * A list of rooms needing cover beyond the wall footprint, empty for a footprint alone,
+ * undefined for no assumed roof. The top storey normally gets a flat roof if it stands under no roof, or under planes and all
  * the roofs over it (`roofsOver`: a roof of a storey below that covers it too) together lie over less
  * than {@link ROOF_COVERS} of its wall footprint (a canopy). A storey whose roofs are all flat keeps
  * just those.
  */
-function wantsFlatRoof({ footprint }: Level, roofs: readonly Roof[]): boolean {
-  if (roofs.length === 0) return true;
-  if (!roofs.some((r) => r.planes)) return false;
+function flatRoofPlan({ footprint, floors }: Level, roofs: readonly Overhead[]): Polygon[] | undefined {
+  if (roofs.length === 0) return [];
+  if (!roofs.some((r) => r.planes)) return undefined;
+  // A lower outline can screen an entire room even when the rest of the storey
+  // clears the half-footprint test. Only roofs still over that room count.
+  const gaps: Polygon[] = [];
+  if (roofs.some((r) => r.rooms)) {
+    for (const { polygon } of floors) {
+      const over = roofs.filter((r) => coversRoom(r, polygon));
+      if (over.length === roofs.length) continue;
+      const cover = over.map((r) => ({ outer: r.ring }));
+      if (!cover.length || !coveredBy(polygon.outer, cover)) gaps.push(polygon);
+    }
+    if (gaps.length) return gaps;
+  }
   const rings = roofs.map((r) => r.ring);
   const whole = footprint.reduce((s, f) => s + overlapArea({ outer: f }, { outer: f }), 0);
-  return footprint.reduce((s, f) => s + areaUnder({ outer: f }, rings), 0) < whole * ROOF_COVERS;
+  return footprint.reduce((s, f) => s + areaUnder({ outer: f }, rings), 0) < whole * ROOF_COVERS ? [] : undefined;
 }
 
+export const OUTLINED_ROOF = "uncovered rooms above a lower outline and exposed wall footprint";
 export const PARTIAL_ROOF = "wall footprint outside declared planes plus walls keeping storey height";
 
 /** Cut the slab once around the union of the planes, leaving the full-height wall
@@ -520,7 +536,8 @@ function clearOfPlanes(p: Polygon, planes: Polygon[], standing: Polygon[]): Poly
  * flush with the wall). Cut against the union once, so a ridge or overlapping roofs leave no seam. */
 function defaultRoof(
   lv: Level,
-  roofs: readonly Roof[],
+  roofs: readonly Overhead[],
+  gaps: readonly Polygon[],
   following: ReadonlyMap<string, Follow>,
   ledger: Assumption[],
 ): Polygon[] {
@@ -539,11 +556,8 @@ function defaultRoof(
       rule,
     });
   };
-  const pieces = lv.footprint.flatMap((outer): Polygon[] => {
-    const p = { outer };
-    const clear = clearOfPlanes(p, planes, standing);
-    if (clear?.[0] === p) return [p];
-    partial = true;
+  const pieces: Polygon[] = [];
+  const keep = (p: Polygon, clear: Polygon[] | null): Polygon[] => {
     if (!clear) {
       omit("roof-default-cut-unresolved", p);
       return [];
@@ -557,13 +571,37 @@ function defaultRoof(
       omit("roof-default-sliver", q);
       return false;
     });
-  });
+  };
+  // Open wall runs need not enclose the floor. Lay each uncovered room first,
+  // then trim wall caps against it, so even a narrow lap cannot stand twice.
+  for (const room of gaps) {
+    const cover = roofs.filter((r) => coversRoom(r, room)).map((r) => ({ outer: r.ring }));
+    pieces.push(...keep(room, cutUnder(room, [...cover, ...pieces], "roof")?.clear ?? null));
+  }
+  const laid = gaps.length
+    ? [
+        ...pieces,
+        ...lv.floors.filter((f) => !gaps.includes(f.polygon)).map((f) => f.polygon),
+        ...roofs.filter((r) => !r.planes).map((r) => ({ outer: r.ring })),
+      ]
+    : [];
+  for (const outer of lv.footprint) {
+    const p = { outer };
+    const clear = clearOfPlanes(p, planes, standing);
+    if (!laid.length && clear?.[0] === p) pieces.push(p);
+    else {
+      partial = true;
+      if (!clear) omit("roof-default-cut-unresolved", p);
+      for (const q of clear ?? [])
+        pieces.push(...keep(q, laid.length ? (cutUnder(q, laid, "roof")?.clear ?? null) : [q]));
+    }
+  }
   if (pieces.length)
     ledger.push({
       kind: "roof",
       id: `L${lv.level}`,
       field: "ring",
-      value: partial ? PARTIAL_ROOF : "wall footprint",
+      value: gaps.length ? OUTLINED_ROOF : partial ? PARTIAL_ROOF : "wall footprint",
       provenance: "default",
       rule: "roof-default-footprint",
     });
@@ -725,14 +763,14 @@ function levelNodes(
   lv: Level,
   ledger: Assumption[],
   defaulted: Set<string>,
-  isTop: boolean,
+  gaps: readonly Polygon[] | undefined,
   doors: DoorPose,
   chimneys: Chimneys,
   levels: readonly Level[],
   at: number,
   guards: Guard[] = [],
   sink?: SolidSink,
-  covering: readonly Roof[] = lv.roofs,
+  covering: readonly Overhead[] = lv.roofs,
 ): MeshNode[] {
   const below = levels[at - 1];
   const above = levels[at + 1];
@@ -1834,13 +1872,13 @@ function levelNodes(
     }
   });
   // Coverage decides whether to assume a slab. Keep it over walls that retain storey height.
-  if (isTop && lv.footprint.length > 0 && wantsFlatRoof(lv, covering)) {
+  if (gaps && (lv.footprint.length || gaps.length)) {
     node(
       "roof",
       // `roof`, unless the plan names one of its own so.
       lv.roofs.some((r) => r.id === "roof") ? "roof-default" : "roof",
       lv.roofs.length,
-      defaultRoof(lv, covering, following, ledger).map((p) => prism(p, ...roofZ)),
+      defaultRoof(lv, covering, gaps, following, ledger).map((p) => prism(p, ...roofZ)),
       { form: "flat" },
     );
   }
@@ -2208,9 +2246,8 @@ function build(scene: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
   const rows = scene.meta.assumptions.filter((a) => !GROUND_Z_RULES.has(a.rule));
   const pitched = scene.levels.some((l) => l.roofs.some((r) => r.planes));
   const last = scene.levels[scene.levels.length - 1];
-  const flat =
-    scene.levels.some((l) => l.roofs.some((r) => !r.planes)) ||
-    (last !== undefined && wantsFlatRoof(last, roofsOver(last, scene.levels)));
+  const gaps = last && flatRoofPlan(last, roofsOver(last, scene.levels));
+  const flat = scene.levels.some((l) => l.roofs.some((r) => !r.planes)) || gaps !== undefined;
   const ledger: Assumption[] = [
     ...(doors === "closed" ? rows : rows.map((a) => (a.rule === "door-pose-closed" ? asked : a))),
     // The default slab, while a storey lays it: a storey that writes its `slab` lays the author's
@@ -2324,7 +2361,19 @@ function build(scene: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
         rule: "slab-not-cut-under-carried-roof",
       });
     sink?.storey(lv, over);
-    const made = levelNodes(lv, ledger, defaulted, i === top, doors, chimneys, scene.levels, i, guards, sink, over);
+    const made = levelNodes(
+      lv,
+      ledger,
+      defaulted,
+      i === top ? gaps : undefined,
+      doors,
+      chimneys,
+      scene.levels,
+      i,
+      guards,
+      sink,
+      over,
+    );
     sink?.endStorey(lv, over);
     return made;
   });
