@@ -367,9 +367,10 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `geometry.ts` | Pure geometry helpers. All coordinates in millimetres. Deterministic. | none |
 | `hash.ts` | FNV-1a — a tiny, fast, deterministic non-cryptographic string hash, used to key the per-stage memo caches (lex → tokens, parse → ast). The length is appended to make accidental collisions vanishingly unlikely; callers that need certainty… | none |
 | `hatches.ts` | Material hatch patterns — a small named hatch *library*. Each material maps to an SVG `<pattern>` builder (for the SVG backend), a natural rotation, and a predefined DXF HATCH pattern name (so the hatch survives to CAD as a real `HATCH`… | none |
+| `id-deltas.ts` | Shared comparison of resolved elements. Never change a resolver id or a lock key. The step meter pays for pairing, declaration and storey indexes and shared candidate lists before allocation. | charges the step meter |
 | `id-spans.ts` | The byte span of an element statement's `id=<name>` name, and of the one word a did-you-mean fix rewrites (AF2), kept beside the AST. A leaf: the parser records spans here and the resolver reads them, so reading one never loads the parser. | none |
 | `identity.ts` | Process-local stable identity tokens for cache keying. | none |
-| `impact.ts` | `impact(before, after)` (plan-soundness card PS4.2): change one number, see what follows, what stays put, and what breaks. The executable answer to "what changes, what must not". | charges the step meter |
+| `impact.ts` | `impact(before, after)` (plan-soundness card PS4.2): change one number, see what follows, what stays put, and what breaks. The executable answer to "what changes, what must not". | none |
 | `import.ts` | Module linking — the `import` system. | none |
 | `index.ts` | ArchLang — compile declarative floor-plan source to a professional SVG. | none |
 | `input-limit.ts` | A host's refusals, as catalogued diagnostics. | none |
@@ -721,7 +722,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | Module | Summary | Budget |
 | --- | --- | --- |
 | `circulation.ts` | The opt-in circulation render overlay (ADR 0008): draws, on the `annotations` layer, the entrance→room walk for each reachable room, a marker + clear-width label at each room's bottleneck pinch, and the key functional routes in a muted… | none |
-| `headroom.ts` | The opt-in headroom lines (card RM9.74, owner rulings RM-D188, RM-D241, RM-D242): `compile(src, { overlays: ["headroom"] })` draws, on each storey's page, the boundaries between clear-height bands under a declared roof lining, each a thin… | none |
+| `headroom.ts` | The opt-in headroom lines (card RM9.74, owner rulings RM-D188, RM-D241, RM-D242): `compile(src, { overlays: ["headroom"] })` draws, on each storey's page, the boundaries between clear-height bands under a declared roof lining, each a thin… | charges the step meter |
 | `woflv-table.ts` | The opt-in WoFlV area table (card RM9.75; RM-D189, and RM-D250, a ruling the owner delegated to the coordinator): `compile(src, { overlays: ["woflv"] })` prints, on each storey's page, a separate table "WoFlV AREAS" at the end of the… | none |
 
 ## `src/plan-json/`

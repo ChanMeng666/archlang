@@ -73,6 +73,7 @@ import type { RRoom } from "../src/ir.js";
 import { dxfDeclaredLayers, dxfEntities, dxfTableRows, groupOf } from "./helpers/dxf.js";
 import { headroomLawRows } from "./helpers/headroom-law.js";
 import { runArch } from "./helpers/cli.js";
+import { WING_ATTIC } from "./tables/roof-storeys-plans.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const GABLE = readFileSync(join(ROOT, "test/fixtures/roof-planes/gable-room.arch"), "utf8").replace(/\r\n/g, "\n");
@@ -549,6 +550,113 @@ suite("RM-D242: a room left out is named, only with the option", () => {
   const plan = (body: string) => `plan "Left out" {\n  units mm\n${body}}\n`;
   const warned = (src: string) =>
     compile(src, { ...ON, noCache: true }).diagnostics.filter((d) => d.code === "W_HEADROOM_NOT_DRAWN");
+
+  const house = '  room id=living at (-100,-100) size 6200x4200 label "House"\n';
+  const wing = '  room id=annex at (6100,-100) size 3000x4200 label "Wing"\n';
+
+  it("names each unmeasured room beside the gable once, even before the measured room in source order", () => {
+    const deck = '  room id=outside at (9100,-100) size 2000x4200 label "Shed"\n';
+    const src = plan(SHELL + wing + house + deck + ROOF);
+    const on = compile(src, ON);
+    expect(on.errors).toEqual([]);
+    const segments = (svg: string) => svgLines(svg).map((l) => l.split(" ")[0]);
+    expect(segments(on.svg)).toEqual(segments(compile(GABLE, ON).svg));
+    const w = warned(src);
+    expect(w).toHaveLength(2);
+    expect(w[0]!.message).toContain('room "Wing"');
+    expect(w[0]!.message).toContain("no finished roof lining covers it");
+    expect(w[0]!.message).not.toContain("annex");
+    expect(w[0]!.hints![0]).toContain('omitted: "no-lining"');
+    expect(w[0]!.hints![1]).toMatch(/roof.*ceiling.*unmeasured/);
+    expect(w[1]!.message).toContain('room "Shed"');
+    expect(w.map((d) => src.slice(d.span!.start, d.span!.end))).toEqual([wing.trim(), deck.trim()]);
+    expect(on.diagnostics.filter((d) => d.code !== "W_HEADROOM_NOT_DRAWN")).toEqual(compile(src).diagnostics);
+    expect(withoutHeadroomGroup(on.svg)).toBe(compile(src).svg);
+  });
+
+  it("counts a lining entirely above 2 m even though neither room has a contour", () => {
+    const src = plan(SHELL + house + wing + ROOF.replace("600 ceiling 500", "2400 ceiling 2200 flat 2500"));
+    expect(describe(src, { facts: ["headroom"] }).headroom!.rooms).toMatchObject([
+      { bands: { from_2_m2: 24 }, lines: [] },
+      { omitted: "no-lining" },
+    ]);
+    expect(svgLines(compile(src, ON).svg)).toEqual([]);
+    expect(warned(src).map((d) => d.message)).toEqual([expect.stringContaining('room "Wing"')]);
+  });
+
+  it("counts a lining carried up to this level, but neither an outer surface nor another level's bands", () => {
+    const two = (roof: string) =>
+      plan(`level 1 height 2400 {\n${SHELL}${house.replace("House", "Wing")}${roof}}\nlevel 2 {\n${house}${wing}}\n`);
+    const src = two(ROOF);
+    const w = warned(src);
+    expect(w).toHaveLength(1);
+    expect(w[0]!.level).toBe(2);
+    expect(w[0]!.message).toContain('room "Wing" on level 2');
+    expect(src.slice(w[0]!.span!.start, w[0]!.span!.end)).toBe(wing.trim());
+    const outer = two(ROOF.replace("ceiling 500", "ceiling 500 flat 2200"));
+    expect(describe(outer, { facts: ["headroom"] }).levels![1]!.headroom!.rooms).toMatchObject([
+      { unlined: true },
+      { omitted: "no-lining" },
+    ]);
+    expect(warned(outer).map((d) => d.message)).toEqual([expect.stringContaining('room "House" on level 2')]);
+  });
+
+  it("an open-air room misses nothing", () => {
+    expect(warned(plan(SHELL + house + wing.replace("Wing", "Roof terrace") + ROOF))).toEqual([]);
+  });
+
+  it("a known clear height does not silence the wing, whether written, taken from the slab above, or beside a roof with no ceiling", () => {
+    const attic = (src: string) => {
+      expect(compile(src, ON).errors).toEqual([]);
+      return warned(src).filter((d) => d.level === 2); // the attic above is named for its own reason
+    };
+    const bare = WING_ATTIC.replace(/\n.*wall wing ridge y.*/, "");
+    const open = WING_ATTIC.replace("eaves 2550 ceiling 2100 flat 2240", "eaves 2550");
+    for (const [src, clear] of [
+      [bare, "2240"],
+      [open, "2240"],
+      [bare.replace(" clear 2240", ""), "2350"],
+    ] as const) {
+      expect(src).not.toBe(WING_ATTIC);
+      const w = attic(src);
+      expect(w.map((d) => d.message)).toEqual([expect.stringContaining('room "Bedroom" on level 2')]);
+      expect(w[0]!.hints!.slice(1)).toEqual([
+        "If a roof covers the room, write `ceiling <mm>` on it; if none is drawn there, declare one. Otherwise treat its headroom as unmeasured.",
+        `The storey's clear height is ${clear} mm: that is the room's headroom only where the storey's flat ceiling covers it.`,
+      ]);
+    }
+    expect(attic(WING_ATTIC)).toEqual([]);
+    expect(warned(plan(SHELL + house + wing + ROOF))[0]!.hints).toHaveLength(2);
+  });
+
+  it("known limit: an entry canopy has a plane but no room measured under a lining, so Hall stays silent", () => {
+    const src = readFileSync(join(ROOT, "test/fixtures/roof-planes/entry-canopy.arch"), "utf8");
+    expect(describe(src, { facts: ["headroom"] }).headroom!.rooms).toEqual([{ id: "hall", omitted: "no-lining" }]);
+    expect(compile(src, ON).errors).toEqual([]);
+    expect(warned(src)).toEqual([]);
+  });
+
+  it("a level height, a plain outline and a demolished roof supply no lining", () => {
+    for (const roof of ["", "roof overhang 500\n", ROOF.trimEnd() + " status demolish\n"]) {
+      const src = plan(`level 1 height 2600 clear 2300 {\n${SHELL}${house}${wing}${roof}}\n`);
+      expect(compile(src, ON).errors).toEqual([]);
+      expect(warned(src)).toEqual([]);
+    }
+    const invalid = plan(SHELL + house + wing + ROOF.replace("ceiling 500", "ceiling 8000"));
+    expect(compile(invalid, ON).errors.length).toBeGreaterThan(0);
+    expect(warned(invalid)).toEqual([]);
+  });
+
+  it("keeps the wing's name and source through a rotated and mirrored placement", () => {
+    const part = plan(SHELL + house + wing + ROOF);
+    const world = makeVirtualWorld({ "house.arch": part });
+    const src = plan('  import "house.arch" as h\n  place h() as g at (1300,-700) rotate 90 mirror x\n');
+    const w = compile(src, { ...ON, world }).diagnostics.filter((d) => d.code === "W_HEADROOM_NOT_DRAWN");
+    expect(w).toHaveLength(1);
+    expect(w[0]!.file).toBe("house.arch");
+    expect(w[0]!.message).toContain('room "Wing"');
+    expect(part.slice(w[0]!.span!.start, w[0]!.span!.end)).toBe(wing.trim());
+  });
 
   it("a round room under the lining: one warning naming the room, the reason, its id in the hint and its span; none without the option", () => {
     const room = "  room id=tub circle at (3000,2000) radius 1000\n";
