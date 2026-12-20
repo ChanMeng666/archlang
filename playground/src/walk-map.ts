@@ -115,6 +115,9 @@ export function walkMap(
   let displayed: WalkFloor | undefined;
   let pose: WalkPose | undefined;
   let active: string | undefined;
+  let room: string | null = null;
+  let labelScale = 0;
+  let labelAngle = 0;
   const visited = new Set<string>();
   let expanded = false,
     rotate = false,
@@ -130,6 +133,7 @@ export function walkMap(
 
   function expand(on: boolean, focus = true) {
     expanded = on;
+    labelScale = 0;
     open.setAttribute("aria-expanded", String(on));
     box.toggleAttribute("data-open", on);
     if (on) {
@@ -220,6 +224,7 @@ export function walkMap(
     world.replaceChildren();
     regions.clear();
     labels.length = 0;
+    labelScale = 0;
     for (const f of level.floors) {
       const region = layer([f.polygon.outer, ...(f.polygon.holes ?? [])].map(ringPath).join(""), "paper");
       region.classList.add("atlas-room");
@@ -277,7 +282,7 @@ export function walkMap(
     transform();
   }
   function transform() {
-    if (!displayed || !pose) return;
+    if (!displayed || !pose || stage.hasAttribute("data-tour")) return;
     const w = el.clientWidth,
       h = el.clientHeight;
     if (!w || !h) return;
@@ -295,16 +300,21 @@ export function walkMap(
       "transform",
       `translate(${w / 2 + dx},${h / 2 + dy}) scale(${scale}) rotate(${angle}) translate(${-cx},${-cz})`,
     );
-    const used: { x: number; z: number; width: number }[] = [];
-    for (const { el: text, x, z } of labels) {
-      const len = (text.textContent?.length ?? 0) * 5.7 + 5;
-      const show =
-        expanded &&
-        !used.some((p) => Math.abs(p.x - x) * scale < (len + p.width) / 2 && Math.abs(p.z - z) * scale < 14);
-      text.style.display = show ? "" : "none";
-      if (!show) continue;
-      used.push({ x, z, width: len });
-      text.setAttribute("transform", `translate(${x},${z}) rotate(${-angle}) scale(${1 / scale})`);
+    // Labels depend on zoom, rotation and the floor, never on the visitor's position.
+    if (labelScale !== scale || labelAngle !== angle) {
+      labelScale = scale;
+      labelAngle = angle;
+      const used: { x: number; z: number; width: number }[] = [];
+      for (const { el: text, x, z } of labels) {
+        const len = (text.textContent?.length ?? 0) * 5.7 + 5;
+        const show =
+          expanded &&
+          !used.some((p) => Math.abs(p.x - x) * scale < (len + p.width) / 2 && Math.abs(p.z - z) * scale < 14);
+        text.style.display = show ? "" : "none";
+        if (!show) continue;
+        used.push({ x, z, width: len });
+        text.setAttribute("transform", `translate(${x},${z}) rotate(${-angle}) scale(${1 / scale})`);
+      }
     }
     marker.style.display = current ? "" : "none";
     marker.setAttribute("transform", `translate(${px},${pz}) rotate(${degrees(pose.yaw)}) scale(${1 / scale})`);
@@ -409,7 +419,8 @@ export function walkMap(
       transform();
     },
     mark(next: WalkPose, horizontalFov: number) {
-      const changed = pose?.position !== next.position;
+      const changed = pose?.position !== next.position || pose?.level !== next.level;
+      const statusChanged = !pose || pose.level !== next.level || !!next.stair !== !!pose.stair;
       pose = next;
       fov = horizontalFov;
       const floor = building.find((f) => f.level.level === next.level);
@@ -417,8 +428,9 @@ export function walkMap(
       if (!displayed || (!browsing && displayed !== floor)) display(floor);
       if (changed) {
         const id = next.stair ? null : floor.roomAt(next.position);
+        room = id;
         const current = id ? key(next.level, id) : undefined;
-        if (active !== current || !current) {
+        if (active !== current || statusChanged) {
           active = current;
           if (current && !visited.has(current)) {
             visited.add(current);
@@ -434,6 +446,7 @@ export function walkMap(
         }
       }
       transform();
+      return room;
     },
   };
 }

@@ -425,7 +425,7 @@ export function mountPreview3d(
   /** What the mounted replay was built from, so a lost WebGL context can be mounted again. */
   let last: { source: string; level: number | null; key: string; drawn?: Drawn } | undefined;
   /** The WebGL context is lost: what was going on when it went (playing, turning, the replay time). */
-  let lost: { playing: boolean; turning: boolean; t: number } | undefined;
+  let lost: { playing: boolean; turning: boolean; t: number; view?: ViewState } | undefined;
 
   /**
    * Nobody can see the stage (ruling MP-D3): a modal dialog or a header menu is over it, under half
@@ -435,6 +435,7 @@ export function mountPreview3d(
   const unseen = new Set<"covered" | "offscreen" | "hidden">();
   let handleTitle = "";
   let isolated = false;
+  let availableLevels: readonly number[] = [];
   const tools = stageTools(stage, canvas, top, () => {
     if (!lost && !unseen.size) handle?.view?.at(Number(scrub.value));
   });
@@ -523,16 +524,13 @@ export function mountPreview3d(
       if (!last) return false;
       if (level === last.level) return true;
       const { source, drawn } = last;
-      if (level !== null && drawn?.pages && !drawn.pages.some((page) => page.level === level)) return false;
+      if (level !== null && !availableLevels.includes(level)) return false;
       if (!build(source, level, keyOf(source, level), drawn)) return false;
       selectStorey(level ?? "all");
       return true;
     },
     tools.fade,
-    () => {
-      handle?.resize(...sizeNow());
-      handle?.view?.at(1);
-    },
+    () => handle?.resize(...sizeNow()),
   );
   let parkedPlay: (() => void) | undefined;
   let parkedTurn: (() => void) | undefined;
@@ -710,6 +708,7 @@ export function mountPreview3d(
       }
       const mesh = mesh3d(r.scene);
       const levels = storeysOf(mesh);
+      availableLevels = levels;
       const index = level === null || levels.length < 2 ? -1 : levels.indexOf(level);
       isolated = index >= 0;
       const combined = !isolated || keep?.camera === "walk";
@@ -765,7 +764,7 @@ export function mountPreview3d(
             },
           },
           presentation: { mesh: visibleMesh, levels: r.scene.levels, storeys: r.storeys, reduced: reducedMotion },
-          renderScale: () => (present.videoWidth ? 1 : tools.renderScale()),
+          renderScale: () => (present.videoWidth ? Math.max(2 / 3, tools.renderScale()) : tools.renderScale()),
           transition: tools.transition,
         }),
       );
@@ -894,13 +893,16 @@ export function mountPreview3d(
       e.preventDefault();
       if (lost) return;
       present.hide();
-      lost = { playing: playing(), turning: turning(), t: Number(scrub.value) };
+      lost = { playing: playing(), turning: turning(), t: Number(scrub.value), view: h.view?.state() };
       walk.stop();
       stop();
       stopTurn();
       lostBtn.textContent = touchScreen() ? LOST_TEXT : LOST_TEXT_MOUSE;
       lostBtn.hidden = false;
       stage.dataset.lost = "";
+      // We always remount on recovery. Detach Three's listeners and release the
+      // old buffers now, before a restored context can receive their deletes.
+      h.dispose();
     });
     gl.addEventListener("webglcontextrestored", () => {
       if (h === handle) drawAgain();
@@ -915,7 +917,7 @@ export function mountPreview3d(
     const was = lost;
     if (!was || !last) return;
     const { source, level, key, drawn } = last;
-    if (!build(source, level, key, drawn, handle?.view?.state())) return;
+    if (!build(source, level, key, drawn, was.view)) return;
     if (was.playing) playFrom(was.t, turnOff ? undefined : startTurn);
     else {
       drawAt(was.t);

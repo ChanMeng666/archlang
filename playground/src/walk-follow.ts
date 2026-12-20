@@ -31,7 +31,13 @@ export function followRoute(path: WalkPose[], faceRoom: boolean) {
     get remaining() {
       return total - at;
     },
-    step(floor: WalkFloor, pose: WalkPose, dt: number, reduced: boolean) {
+    step(
+      floor: WalkFloor,
+      pose: WalkPose,
+      dt: number,
+      reduced: boolean,
+      blocked?: (from: WalkPose, to: WalkPose) => boolean,
+    ) {
       const [x, y, z] = point(at + 650);
       const [px, py, pz] = pose.position;
       const gap = total - at;
@@ -49,17 +55,21 @@ export function followRoute(path: WalkPose[], faceRoom: boolean) {
       }
       const pace = 1900 * floor.pace(pose);
       const turn = reduced ? 1 : Math.max(0, Math.cos(angle));
-      speed += (Math.min(pace * turn, Math.sqrt(gap * 6000)) - speed) * (1 - Math.exp(-dt * 10));
-      at = gap < 1 ? total : Math.min(total, at + speed * dt);
-      while (index + 1 < lengths.length && lengths[index + 1] <= at) index++;
-      if (at >= total) {
-        const done = reduced || !faceRoom || (gap <= 1 && Math.abs(angle) < 0.025);
-        return { pose: { ...end, ...aim }, done };
-      }
-      const position = point(at);
-      const next = floor.resume({ ...path[index], position });
-      if (!next) return; // A boundary that fails even at sub-frame precision must stop the walk.
-      return { pose: { ...next, ...aim }, done: false };
+      const stride = speed + (Math.min(pace * turn, Math.sqrt(gap * 6000)) - speed) * (1 - Math.exp(-dt * 10));
+      const distance = gap < 1 ? total : Math.min(total, at + stride * dt);
+      let i = index;
+      while (i + 1 < lengths.length && lengths[i + 1] <= distance) i++;
+      const arrived = distance >= total;
+      const next = arrived ? end : floor.resume({ ...path[i], position: point(distance) });
+      if (!next) return;
+      // Do not consume distance while paused at a closed door.
+      if (blocked?.(pose, next)) return { pose, done: false, blocked: true };
+      at = distance;
+      index = i;
+      speed = stride;
+      const aligned = gap <= 1 && Math.abs(angle) < 0.015 && Math.abs(pitch - pose.pitch) < 0.015;
+      const done = arrived && (reduced || !faceRoom || aligned);
+      return { pose: done && faceRoom && !reduced ? end : { ...next, ...aim }, done };
     },
   };
 }

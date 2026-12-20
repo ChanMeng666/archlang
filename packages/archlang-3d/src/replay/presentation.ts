@@ -14,6 +14,7 @@ import {
 import type { Mesh3D } from "../mesh/types.js";
 import type { Storey } from "../scene3d/build.js";
 import type { Level } from "../scene3d/types.js";
+import { motionBatches } from "./batches.js";
 import { doorLeaves } from "./leaves.js";
 import { lighting, type Daylight } from "./lighting.js";
 import type { ReplayNode } from "./payload.js";
@@ -52,17 +53,41 @@ export function presentation(
   enabled: () => boolean,
   orbit: Presentation["orbit"],
 ) {
+  let batches: ReturnType<typeof motionBatches> | undefined;
+  let mode: Daylight["mode"] = "Architectural";
   const leaves = doorLeaves(opts.mesh, opts.levels, groups, opts.storeys);
   const rig = lighting(renderer, scene, key, fill, solids, nodes, mid, radius, ground);
   const ray = new Raycaster();
   let automatic = true;
-  let frame = 0;
+  let frame = 0,
+    pending = 0;
   let last: number | undefined;
   let step = 0;
   let disposed = false;
+  let painted = false;
+  function tick(now: number) {
+    frame = 0;
+    step = last === undefined ? 16 : Math.min(100, Math.max(0, now - last));
+    last = now;
+    // Camera and animation callbacks can arrive in either order. If the
+    // camera has already painted, consume this step on its next update.
+    if (painted) {
+      painted = false;
+      frame = requestAnimationFrame(tick);
+    } else {
+      pending = window.setTimeout(() => {
+        if (!disposed) redraw();
+      }, 0);
+    }
+  }
   const control: Presentation = {
     orbit,
     light(settings) {
+      if (mode !== settings.mode) {
+        batches?.dispose();
+        batches = undefined;
+        mode = settings.mode;
+      }
       rig.configure(settings);
       redraw();
     },
@@ -116,29 +141,41 @@ export function presentation(
     invalidate() {
       renderer.shadowMap.needsUpdate = true;
     },
-    paint(cam: OrthographicCamera | PerspectiveCamera, pose?: WalkPose) {
+    paint(
+      cam: OrthographicCamera | PerspectiveCamera,
+      pose: WalkPose | undefined,
+      movingCamera: boolean,
+      allStoreys: boolean,
+    ) {
+      clearTimeout(pending);
       const dt = opts.reduced() || !enabled() ? 2000 : step;
       step = 0;
       const { moving, changed } = leaves.update(pose, automatic, enabled(), dt);
       if (changed) renderer.shadowMap.needsUpdate = true;
       const adapting = rig.animate(!!pose, dt);
-      rig.draw(cam);
+      if (movingCamera && allStoreys && enabled()) {
+        batches ??= motionBatches(scene, groups, nodes);
+        batches.show(true);
+        try {
+          rig.draw(cam, true);
+        } finally {
+          batches.show(false);
+        }
+      } else rig.draw(cam, movingCamera);
       if (!moving && !adapting) {
         if (frame) cancelAnimationFrame(frame);
         frame = 0;
         last = undefined;
       } else if (!frame) {
-        frame = requestAnimationFrame((now) => {
-          frame = 0;
-          step = last === undefined ? 16 : Math.min(100, Math.max(0, now - last));
-          last = now;
-          if (!disposed) redraw();
-        });
-      }
+        painted = false;
+        frame = requestAnimationFrame(tick);
+      } else painted = true;
     },
     dispose() {
       disposed = true;
+      clearTimeout(pending);
       cancelAnimationFrame(frame);
+      batches?.dispose();
       rig.dispose();
     },
   };

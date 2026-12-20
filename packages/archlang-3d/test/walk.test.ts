@@ -9,13 +9,32 @@ function levels(name: string) {
 }
 
 describe("eye-level navigation", () => {
+  function search(...args: Parameters<typeof walkRoute>) {
+    const job = walkRoute(...args);
+    let result = job.next();
+    while (!result.done) result = job.next();
+    return result.value;
+  }
+  it("finds distant galleries through openings without cutting through walls", () => {
+    const building = walkBuilding(levels("museum"));
+    const floor = building[0]!;
+    const goal = floor.stops.find((s) => s.room === "g3")!.pose;
+    const path = search(building, floor.start!.pose, goal)!;
+    expect(path.at(-1)).toEqual(goal);
+    for (let i = 1; i < path.length; i++) expect(floor.clearPath(path[i - 1]!.position, path[i]!.position)).toBe(true);
+  });
+  it("can reach the entrance side of a divided room without moving an exact bookmark", () => {
+    const building = walkBuilding(levels("furnished-flat"));
+    const floor = building[0]!;
+    const goal = floor.stops.find((s) => s.room === "r_bath")!.pose;
+    const start = floor.start!.pose;
+    expect(search(building, start, goal)).toBeUndefined();
+    const path = search(building, start, goal, { allowRoomFallback: true })!;
+    expect(floor.roomAt(path.at(-1)!.position)).toBe("r_bath");
+    for (let i = 1; i < path.length; i++) expect(floor.clearPath(path[i - 1]!.position, path[i]!.position)).toBe(true);
+  });
+
   it("routes through stacked stairs sharing an id, including from mid-flight, but never through a slab", () => {
-    const search = (...args: Parameters<typeof walkRoute>) => {
-      const job = walkRoute(...args);
-      let result = job.next();
-      while (!result.done) result = job.next();
-      return result.value;
-    };
     const plan = levels("townhouse");
     const building = walkBuilding(plan);
     const start = building[0]!.start!.pose;
@@ -26,6 +45,17 @@ describe("eye-level navigation", () => {
     expect([...new Set(path.flatMap((p) => (p.stair ? [p.stair.from] : [])))]).toEqual([1, 2]);
     const midway = path.find((p) => p.stair?.from === 2 && p.level === 3)!;
     expect(search(building, midway, start)?.at(-1)).toEqual(start);
+    expect(search(building, start, midway)?.at(-1)).toEqual(midway);
+    const lower = path.find((p) => p.stair?.from === 2)!;
+    for (const [a, b] of [
+      [lower, midway],
+      [midway, lower],
+    ] as const) {
+      const segment = search(building, a, b)!;
+      expect(segment[0]).toEqual(a);
+      expect(segment.at(-1)).toEqual(b);
+      expect(segment.every((p) => p.stair?.from === 2)).toBe(true);
+    }
     const blocked = walkBuilding(plan.map((f) => ({ ...f, voids: [] })));
     expect(search(blocked, start, end)).toBeUndefined();
     expect(search(building, start, { ...end, position: [-1000, 7600, -1000] })).toBeUndefined();

@@ -45,6 +45,27 @@ describe("walking controls", () => {
     }
   });
 
+  it("holds the route at a closed door and eases into the saved pitch before arriving", () => {
+    const floor = floors(turning)[0];
+    const start = floor.entrances[0].pose;
+    const goal = { ...floor.move(start, 900, 0), pitch: 1.1 };
+    const route = followRoute([start, goal], true);
+    const length = route.remaining;
+    for (let n = 0; n < 20; n++) {
+      expect(route.step(floor, start, 0.04, false, () => true)?.blocked).toBe(true);
+      expect(route.remaining).toBe(length);
+    }
+    const tilt = followRoute([start, { ...start, pitch: goal.pitch }], true);
+    let pose = start;
+    for (let i = 0; i < 120; i++) {
+      const step = tilt.step(floor, pose, 0.025, false)!;
+      expect(Math.abs(step.pose.pitch - pose.pitch)).toBeLessThan(0.04);
+      pose = step.pose;
+      if (step.done) break;
+    }
+    expect(pose.pitch).toBe(goal.pitch);
+  });
+
   it("eases into a stride, brakes to rest, and respects precision over sprint", () => {
     const floor = floors(turning)[0];
     const pose = floor.entrances[0].pose;
@@ -121,4 +142,9 @@ it("adapts after sustained slow frames, recovers gradually, and restores full re
   expect(governor.reset()).toBe(true);
   expect(sample(16)).toBe(1);
   expect(governor.reset()).toBe(false);
+  for (let i = 1; i <= 12; i++) {
+    expect(governor.sample(i * 310, true)).toBe(i < 4 ? 1 : 0.5);
+  }
+  expect(governor.reset()).toBe(true);
+  expect(governor.sample(5000)).toBe(1);
 });

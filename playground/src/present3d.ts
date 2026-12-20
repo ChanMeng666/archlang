@@ -411,7 +411,6 @@ export function presentationTools(
   function record(tourVideo: boolean) {
     const mime = videoType();
     if (!binding || !mime || stopVideo) return;
-    const start = performance.now();
     finishWithTour = tourVideo;
     videoWidth = 1920;
     close(true);
@@ -436,7 +435,7 @@ export function presentationTools(
     }
     rec.hidden = false;
     const time = () => {
-      const seconds = Math.floor((performance.now() - start) / 1000);
+      const seconds = stopVideo?.seconds ?? 0;
       rec.textContent = "■ Stop · " + Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
       if (seconds >= 180) stopRecording();
     };

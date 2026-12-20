@@ -44,13 +44,17 @@ export function leafMotion(o: Opening, index: number, sash?: Sash) {
   });
 }
 
-function distance(o: Opening, pose: WalkPose) {
-  const [x, , z] = pose.position;
-  const a = point(o.jambs[0]),
-    b = point(o.jambs[1]).sub(a);
-  const p = new Vector3(x, 0, z).sub(a);
-  const t = Math.min(1, Math.max(0, p.dot(b) / Math.max(1, b.lengthSq())));
-  return p.addScaledVector(b, -t).length();
+// Jambs are in micrometres. Cache the segment in the walker's millimetres.
+function doorDistance(o: Opening) {
+  const a = point(o.jambs[0]);
+  const b = point(o.jambs[1]).sub(a);
+  const lengthSq = Math.max(1, b.lengthSq());
+  return (x: number, z: number) => {
+    const dx = x - a.x,
+      dz = z - a.z;
+    const t = Math.min(1, Math.max(0, (dx * b.x + dz * b.z) / lengthSq));
+    return Math.hypot(dx - t * b.x, dz - t * b.z);
+  };
 }
 
 export function doorLeaves(mesh: Mesh3D, levels: Level[], nodes: Map<string, { g: Group }>, storeys: Storey[] = []) {
@@ -63,6 +67,7 @@ export function doorLeaves(mesh: Mesh3D, levels: Level[], nodes: Map<string, { g
     {
       level: number;
       o: Opening;
+      distance: ReturnType<typeof doorDistance>;
       parts: { obj: Object3D; at: ReturnType<typeof leafMotion> }[];
       manual?: boolean;
       near: boolean;
@@ -82,7 +87,8 @@ export function doorLeaves(mesh: Mesh3D, levels: Level[], nodes: Map<string, { g
     if (!o || !group) continue;
     ids.set(n.key, id);
     if (n.part && n.part !== "frame" && n.part !== "glass") continue;
-    if (!panels.has(id)) panels.set(id, { o, level: n.level, parts: [], near: false, value: 0, open: false });
+    if (!panels.has(id))
+      panels.set(id, { o, distance: doorDistance(o), level: n.level, parts: [], near: false, value: 0, open: false });
     for (const obj of group.children) {
       panels.get(id)!.parts.push({ obj, at: leafMotion(o, obj.userData.leaf ?? 0, sashes.get(id)) });
     }
@@ -102,7 +108,7 @@ export function doorLeaves(mesh: Mesh3D, levels: Level[], nodes: Map<string, { g
       changed = false;
     for (const p of panels.values()) {
       if (pose && p.o.kind === "door") {
-        const near = pose.level === p.level && distance(p.o, pose) < (p.near ? 2050 : 1550);
+        const near = pose.level === p.level && p.distance(pose.position[0], pose.position[2]) < (p.near ? 2050 : 1550);
         if (p.near && !near && auto) p.manual = undefined;
         p.near = near;
       }
@@ -141,9 +147,10 @@ export function doorLeaves(mesh: Mesh3D, levels: Level[], nodes: Map<string, { g
           dz = to.position[2] - z;
         if (!dx && !dz) continue;
         const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 90));
-        const before = distance(p.o, from);
+        const before = p.distance(x, z);
+        if (before >= 170 + Math.hypot(dx, dz)) continue;
         for (let i = 1; i <= steps; i++) {
-          const d = distance(p.o, { ...to, position: [x + (dx * i) / steps, 0, z + (dz * i) / steps] });
+          const d = p.distance(x + (dx * i) / steps, z + (dz * i) / steps);
           if (d < 170 && d < before) return true;
         }
       }

@@ -81,6 +81,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
+| `batches.ts` | Combine settled opaque surfaces during slow camera moves. Picking still uses the original objects. | none |
 | `camera.ts` | The replay's end camera as plain maths (card A3, look notes round 1): the viewer and the tests read the same functions, so "the end frame fills the canvas" is a property a test can check without a browser. Millimetres, the exporters' axes… | none |
 | `chromium.ts` | Playwright's Chromium, loaded on demand. `playwright-core` is an optional peer, not a dependency: a consumer that never renders a frame (a GLB, a scene, the replay HTML) never installs it. Only the paths that start a browser (`view`'s key… | none |
 | `facts.ts` | The metrics strip's numbers (card G4), read from the core's public `describe()` and `lint()` for the same source the replay was built from: nothing is measured here and nothing is guessed. The strip itself (`strip.ts`) is browser-safe and… | none |

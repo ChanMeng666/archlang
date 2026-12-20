@@ -22,7 +22,7 @@ export function recording(source: HTMLCanvasElement, mimeType: string, finish: (
   const screen = document.createElement("canvas");
   screen.width = Math.max(2, 2 * Math.round(source.width / 2));
   screen.height = Math.max(2, 2 * Math.round(source.height / 2));
-  const ctx = screen.getContext("2d", { alpha: false, willReadFrequently: true })!;
+  const ctx = screen.getContext("2d", { alpha: false })!;
   ctx.fillStyle = getComputedStyle(source).getPropertyValue("--paper").trim();
   let last = 0;
   let transition = 0;
@@ -82,20 +82,35 @@ export function recording(source: HTMLCanvasElement, mimeType: string, finish: (
       release();
       finish(!failed && bytes ? new Blob(parts, { type: recorder.mimeType || mimeType }) : undefined);
     };
+    let start = performance.now();
+    let paused: number | undefined;
     recorder.start(1000);
     draw();
     // Refresh stationary shots too, so that a held viewpoint has a real duration.
     timer = window.setInterval(() => {
-      if (performance.now() - last >= 450) draw();
+      if (recorder.state === "recording" && performance.now() - last >= 450) draw();
     }, 500);
     return {
       stop,
+      get seconds() {
+        return Math.floor(((paused ?? performance.now()) - start) / 1000);
+      },
       pause(value: boolean) {
-        if (value && recorder.state === "recording") recorder.pause();
-        if (!value && recorder.state === "paused") recorder.resume();
+        if (value && recorder.state === "recording") {
+          recorder.pause();
+          paused = performance.now();
+          cancelAnimationFrame(transition);
+          transition = 0;
+        }
+        if (!value && recorder.state === "paused") {
+          recorder.resume();
+          if (paused !== undefined) start += performance.now() - paused;
+          paused = undefined;
+          draw();
+        }
       },
       frame: () => {
-        if (performance.now() - last >= 1000 / 30) draw();
+        if (recorder.state === "recording" && performance.now() - last >= 1000 / 30) draw();
       },
     };
   } catch (error) {

@@ -92,9 +92,11 @@ export function resolutionGovernor() {
       if (last && dt < 5) return scale; // several control events in one frame
       if (last && (continuous || dt < 240)) {
         elapsed += dt;
-        if (++ticks === 6) {
+        ticks++;
+        if (ticks === 3 && elapsed > 3 * 80) scale = 0.5;
+        if (ticks === 6) {
           const mean = elapsed / ticks;
-          if (mean > 36) scale = 0.6;
+          if (mean > 36) scale = Math.min(scale, 0.6);
           else if (mean > 23) scale = Math.min(scale, 0.8);
           else if (mean < 18) scale = Math.min(1, scale + 0.1);
           elapsed = ticks = 0;

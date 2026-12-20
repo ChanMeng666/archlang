@@ -360,6 +360,23 @@
   visibility: hidden;
 }
 
+/* Keep a complete room row within reach on a short phone screen. The
+   heading already includes the visited count and percentage. */
+@container (max-width: 679px) and (max-height: 500px) {
+  .walk-atlas[data-open] {
+    gap: 4px;
+  }
+  .walk-atlas[data-open] progress {
+    display: none;
+  }
+  .walk-atlas[data-open] .walk-map {
+    height: clamp(96px, 100cqh - 324px, 148px);
+  }
+  .walk-atlas[data-open] .atlas-list {
+    min-height: 52px;
+  }
+}
+
 @container (min-width: 680px) and (max-height: 460px) {
   .walk-atlas[data-open] {
     display: grid;

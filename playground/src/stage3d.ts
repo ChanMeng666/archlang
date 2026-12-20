@@ -93,20 +93,28 @@ export function stageTools(stage: HTMLElement, canvas: HTMLCanvasElement, top: H
   });
 
   let timer = 0;
+  let settle = 0;
   const governor = resolutionGovernor();
-  function resetResolution() {
+  function cancelRestore() {
     clearTimeout(timer);
+    cancelAnimationFrame(settle);
+  }
+  function resetResolution() {
+    cancelRestore();
     return governor.reset();
   }
-  function restoreDetail() {
-    // Software rendering a large plan can itself take longer than the idle delay.
-    if (stage.hasAttribute("data-routing")) timer = window.setTimeout(restoreDetail, 200);
-    else if (governor.reset()) redraw();
-  }
   function renderScale() {
-    clearTimeout(timer);
-    timer = window.setTimeout(restoreDetail, 200);
-    return governor.sample(performance.now(), stage.hasAttribute("data-routing"));
+    cancelRestore();
+    // An expensive draw can outlast the whole idle delay. Give the next camera
+    // update a frame to cancel restoration, even on a software renderer.
+    timer = window.setTimeout(() => {
+      settle = requestAnimationFrame(() => {
+        settle = requestAnimationFrame(() => {
+          if (governor.reset()) redraw();
+        });
+      });
+    }, 200);
+    return governor.sample(performance.now(), true);
   }
 
   let finish: (() => void) | undefined;

@@ -1,7 +1,6 @@
 /** A bounded, resumable A* search over walkable floor samples and real stair flights. */
 import type { WalkFloor, WalkPose } from "./walk.js";
 
-const CELL = 160; // mm. A 600 mm door leaves 300 mm after body clearance.
 const STEP = 60;
 const LIMIT = 60000;
 type Point = Pick<WalkPose, "position">;
@@ -106,17 +105,44 @@ function pathOf(end: Node, floors: Map<number, WalkFloor>) {
 }
 
 /** Yields periodically so the host can repaint or cancel without a worker or a clock here.
- * The returned path includes both ends. No path means the host must stay at the start. */
+ * The returned path includes both ends. No path means the host must stay at the start.
+ * Only an explicit room request may settle for another reachable spot in the same room. */
 export function* walkRoute(
   building: readonly WalkFloor[],
   start: WalkPose,
   goal: WalkPose,
+  options?: { allowRoomFallback?: boolean },
 ): Generator<void, WalkPose[] | undefined> {
   const floors = new Map(building.map((f) => [f.level.level, f]));
   const first = floors.get(start.level);
-  if (!first?.resume(start) || goal.stair || !floors.get(goal.level)?.place(goal.position[0], goal.position[2], 0, 0))
-    return;
-  if (!start.stair && start.level === goal.level && clear(first, start, goal)) return [start, goal];
+  const target = floors.get(goal.level);
+  if (!first?.resume(start) || !target) return;
+  if (goal.stair ? !target.resume(goal)?.stair : !target.place(goal.position[0], goal.position[2], 0, 0)) return;
+  if (!start.stair && !goal.stair && start.level === goal.level && clear(first, start, goal)) return [start, goal];
+  // Large open galleries can exhaust the search budget before reaching a
+  // distant opening. First span them on a coarser grid, still sweeping the
+  // full body on every edge. Small plans can afford a finer retry for tight turns.
+  const area = building.reduce((sum, f) => sum + f.extent.width * f.extent.depth, 0);
+  if (area > 1_000_000_000) {
+    const wide = yield* search(building, floors, start, goal, 480, LIMIT / 2);
+    if (wide) return wide;
+  }
+  const room = options?.allowRoomFallback && !goal.stair ? target.roomAt(goal.position) : null;
+  const refine = area <= 250_000_000;
+  const route = yield* search(building, floors, start, goal, 160, LIMIT, refine ? null : room);
+  if (route || !refine) return route;
+  return yield* search(building, floors, start, goal, 80, LIMIT, room);
+}
+
+function* search(
+  building: readonly WalkFloor[],
+  floors: Map<number, WalkFloor>,
+  start: WalkPose,
+  goal: WalkPose,
+  cell: number,
+  limit: number,
+  room?: string | null,
+): Generator<void, WalkPose[] | undefined> {
   const root = node(start),
     end = node(goal);
   const anchors = new Map<number, Node[]>();
@@ -126,7 +152,16 @@ export function* walkRoute(
     list.push(n);
     anchors.set(level, list);
   }
-  add(end);
+  if (!goal.stair) add(end);
+  if (cell > 160) {
+    // Do not depend on a coarse grid point landing inside a narrow doorway.
+    for (const f of building)
+      for (const o of f.level.openings) {
+        if (o.kind === "window") continue;
+        const pose = f.place(o.centre[0] / 1000, o.centre[1] / 1000, 0, 0);
+        if (pose) add(node(pose));
+      }
+  }
   function link(a: Node, b: Node, path: WalkPose[]) {
     a.links ??= [];
     a.links.push({ to: b, path });
@@ -147,13 +182,51 @@ export function* walkRoute(
       add(high);
       link(low, high, path);
       link(high, low, [...path].reverse());
-      if (start.stair?.id === e.id && start.stair.from === f.level.level) {
-        const i = path.reduce((k, p, j) => (distance(p, start) < distance(path[k]!, start) ? j : k), 0);
-        const [x, , z] = path[i]!.position;
-        const join = trace(f, start, [{ x, z }], e.id, f.level.level);
-        if (join) {
-          link(root, low, [...join, ...path.slice(0, i).reverse()]);
-          link(root, high, [...join, ...path.slice(i + 1)]);
+      // A bookmark on a stair can only be reached along that flight. Never expose
+      // it to the ordinary floor grid, even where two flights overlap in plan.
+      const join = (pose: WalkPose) => {
+        const stair = pose.stair;
+        if (stair?.id !== e.id || stair.from !== f.level.level || stair.to !== e.target) return;
+        // Join the nearest segment, not the nearest sample: otherwise the
+        // camera can walk a few centimetres past its destination and back.
+        const [px, py, pz] = pose.position;
+        let best = Infinity,
+          i = 0,
+          x = 0,
+          z = 0;
+        for (let j = 1; j < path.length; j++) {
+          const [u, v, w] = path[j - 1]!.position;
+          const [a, b, c] = path[j]!.position;
+          const dx = a - u,
+            dy = b - v,
+            dz = c - w;
+          const d = dx * dx + dy * dy + dz * dz;
+          const t = d ? Math.min(1, Math.max(0, ((px - u) * dx + (py - v) * dy + (pz - w) * dz) / d)) : 0;
+          const gap = (px - u - t * dx) ** 2 + (py - v - t * dy) ** 2 + (pz - w - t * dz) ** 2;
+          if (gap < best) {
+            best = gap;
+            i = j - 1 + t;
+            x = u + t * dx;
+            z = w + t * dz;
+          }
+        }
+        const spur = trace(f, pose, [{ x, z }], e.id, f.level.level);
+        if (spur) return { low: Math.ceil(i), high: Math.floor(i) + 1, spur };
+      };
+      const a = join(start),
+        b = join(goal);
+      if (a) {
+        link(root, low, [...a.spur, ...path.slice(0, a.low).reverse()]);
+        link(root, high, [...a.spur, ...path.slice(a.high)]);
+      }
+      if (b) {
+        const arrival = b.spur.reverse();
+        link(low, end, [...path.slice(0, b.low), ...arrival]);
+        link(high, end, [...path.slice(b.high).reverse(), ...arrival]);
+        if (a) {
+          if (distance(start, goal) < 0.001) return [start, goal];
+          const between = a.low < b.low ? path.slice(a.high, b.low) : path.slice(b.high, a.low).reverse();
+          link(root, end, [...a.spur, ...between, ...arrival]);
         }
       }
     }
@@ -161,13 +234,13 @@ export function* walkRoute(
   root.cost = 0;
   queue.push(root, 0);
   const cells = new Map<string, Node | null>();
-  for (let expanded = 0; expanded < LIMIT; ) {
+  for (let expanded = 0; expanded < limit; ) {
     const at = queue.pop();
-    if (!at) return;
+    if (!at) break;
     if (at.done) continue;
     if (at === end) return pathOf(end, floors);
     at.done = true;
-    if (++expanded % 192 === 0) yield;
+    if (++expanded % 96 === 0) yield;
     const here = at.pose;
     const floor = floors.get(here.level)!;
     const visit = (n: Node, edge?: WalkPose[]) => {
@@ -184,20 +257,47 @@ export function* walkRoute(
     };
     for (const { to, path } of at.links ?? []) visit(to, path);
     if (here.stair) continue;
-    for (const n of anchors.get(here.level) ?? []) if (distance(here, n.pose) <= CELL * 2) visit(n);
-    const cx = Math.round(here.position[0] / CELL),
-      cz = Math.round(here.position[2] / CELL);
+    for (const n of anchors.get(here.level) ?? []) if (distance(here, n.pose) <= cell * 2) visit(n);
+    const cx = Math.round(here.position[0] / cell),
+      cz = Math.round(here.position[2] / cell);
     for (let i = cx - 1; i <= cx + 1; i++)
       for (let j = cz - 1; j <= cz + 1; j++) {
         const key = here.level + "/" + i + "/" + j;
         let n = cells.get(key);
         if (n === undefined) {
-          const pose = floor.place(i * CELL, j * CELL, 0, 0);
+          const pose = floor.place(i * cell, j * cell, 0, 0);
           n = pose ? node(pose) : null;
           cells.set(key, n);
         }
         if (n) visit(n);
       }
   }
-  return;
+
+  // A row of fixtures can divide a room. Pick a reached cell, favouring some
+  // space around the visitor. Never fall back across a level or room boundary.
+  if (!room) return;
+  const floor = floors.get(goal.level)!;
+  let closest: Node | undefined;
+  let score = Infinity,
+    checked = 0;
+  for (const n of cells.values()) {
+    if (++checked % 384 === 0) yield;
+    if (!n?.done || n.pose.level !== goal.level) continue;
+    const gap = distance(n.pose, goal);
+    if (gap >= score || floor.roomAt(n.pose.position) !== room) continue;
+    const cost = gap + (1 - floor.pace(n.pose)) * 1500;
+    if (cost < score) {
+      closest = n;
+      score = cost;
+    }
+  }
+  if (!closest) return;
+  const path = pathOf(closest, floors);
+  const [x, , z] = closest.pose.position;
+  path[path.length - 1] = {
+    ...closest.pose,
+    yaw: Math.atan2(goal.position[0] - x, z - goal.position[2]),
+    pitch: goal.pitch,
+  };
+  return path;
 }

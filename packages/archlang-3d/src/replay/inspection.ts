@@ -94,7 +94,28 @@ export function inspectionLayer(
     }
     caps.length = 0;
   }
+  let clipped: Section | undefined;
+  let excluded = new Set<string>();
   function clip(cut?: Section) {
+    if (!cut && !clipped) return;
+    const hidden = state?.hidden;
+    if (
+      cut &&
+      clipped &&
+      cut.axis === clipped.axis &&
+      cut.at === clipped.at &&
+      cut.reverse === clipped.reverse &&
+      hidden &&
+      hidden.size === excluded.size &&
+      [...excluded].every((key) => hidden.has(key))
+    ) {
+      // Selection changes only the highlight, never the intersection geometry.
+      for (const cap of caps) cap.material = state?.selected.has(cap.name) ? selectedMat : capMat;
+      return;
+    }
+    // The slider mutates its section in place.
+    clipped = cut && { ...cut };
+    excluded = new Set(cut && hidden);
     clearCaps();
     renderer.clippingPlanes = [];
     if (!cut) return;
@@ -136,6 +157,14 @@ export function inspectionLayer(
     const objects = solids.filter((m) => m.visible && m.parent?.visible);
     objects.push(...roofs.filter((m) => m.visible), ...caps);
     return ray.intersectObjects(objects, false).find((h) => kept(state?.section, h.point.toArray()));
+  }
+  const forward = new Vector3();
+  function cameraRange() {
+    // Clipping planes are perpendicular to the lens axis. Raycaster distances
+    // are radial, so an off-centre ray travels further before hitting each one.
+    const cosine = camera.getWorldDirection(forward).dot(ray.ray.direction);
+    ray.near = camera.near / cosine;
+    ray.far = camera.far / cosine;
   }
   function snap(obj: Mesh, x: number, y: number, surface: Vector3, normal: Vector3) {
     const w = canvas.clientWidth,
@@ -186,6 +215,7 @@ export function inspectionLayer(
       const to = new Vector3(...point).sub(camera.position);
       const dist = to.length();
       ray.set(camera.position, to.normalize());
+      cameraRange();
       if ((first()?.distance ?? Infinity) >= dist - 0.5)
         return { point, snap: point === vertex ? ("Endpoint" as const) : ("Edge" as const) };
     }
@@ -209,8 +239,7 @@ export function inspectionLayer(
     pick(x, y, mode) {
       if (!state) return;
       ray.setFromCamera(new Vector2(2 * x - 1, 1 - 2 * y), camera);
-      ray.near = camera.near;
-      ray.far = camera.far;
+      cameraRange();
       const hit = first();
       if (!hit) return;
       const key = hit.object.name;

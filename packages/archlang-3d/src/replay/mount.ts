@@ -271,7 +271,9 @@ export function mountReplay(
   gl.height = H;
   out.width = W;
   out.height = H;
-  const ctx = out.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
+  // Only the replay's pixel sampling needs CPU readback. Interactive blits and
+  // recordings can stay on the graphics device where the browser supports it.
+  const ctx = out.getContext("2d", { willReadFrequently: !opts.presentation }) as CanvasRenderingContext2D;
 
   const renderer = new WebGLRenderer({ canvas: gl, antialias: false, preserveDrawingBuffer: true });
   renderer.setPixelRatio(1);
@@ -737,7 +739,13 @@ export function mountReplay(
         const h = Math.max(1, Math.round(H * scale));
         if (gl.width !== w || gl.height !== h) renderer.setSize(w, h, false);
       }
-      if (studio) studio.paint(cam, typeof holder === "object" ? holder : undefined);
+      if (studio)
+        studio.paint(
+          cam,
+          typeof holder === "object" ? holder : undefined,
+          gl.width < W || gl.height < H,
+          shown === storeys,
+        );
       else renderer.render(scene, cam);
       ctx.globalAlpha = 1;
       if (gl.width === W && gl.height === H) ctx.drawImage(gl, 0, 0);
@@ -1232,7 +1240,7 @@ export function mountReplay(
     studio?.dispose();
     inspector?.dispose();
     renderer.dispose();
-    renderer.forceContextLoss();
+    if (!renderer.getContext().isContextLost()) renderer.forceContextLoss();
   }
 
   return {

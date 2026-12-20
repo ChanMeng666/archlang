@@ -241,10 +241,10 @@ export function lighting(
       renderer.toneMappingExposure = exposure;
       return exposure !== target;
     },
-    draw(camera: OrthographicCamera | PerspectiveCamera) {
+    draw(camera: OrthographicCamera | PerspectiveCamera, movingCamera = false) {
       if (mode === "Architectural" || !(camera instanceof PerspectiveCamera)) return renderer.render(scene, camera);
       const { width, height } = renderer.domElement;
-      const count = width * height > 3_000_000 ? 0 : Math.min(4, renderer.capabilities.maxSamples);
+      const count = movingCamera || width * height > 3_000_000 ? 0 : Math.min(4, renderer.capabilities.maxSamples);
       if (!pass || samples !== count) {
         pass?.dispose();
         samples = count;

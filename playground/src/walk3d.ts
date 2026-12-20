@@ -158,7 +158,7 @@ export function mountWalk(
     instruction.textContent = "Finding a route…";
     banner.hidden = false;
     stage.setAttribute("data-routing", "");
-    search = walkRoute(floors, session.pose, pose);
+    search = walkRoute(floors, session.pose, pose, { allowRoomFallback: faceRoom });
     queue();
   }
   function navigate(dt: number) {
@@ -184,19 +184,23 @@ export function mountWalk(
       // A long frame still follows the corners. Advance in short steps and draw only once.
       const slices = Math.max(1, Math.ceil(dt / 0.05));
       const reduced = reducedMotion();
-      let update = route.step(session.floor, session.pose, dt / slices, reduced);
-      for (let n = 1; n < slices && update && !update.done; n++) {
+      let update = route.step(session.floor, session.pose, dt / slices, reduced, blocked);
+      for (let n = 1; n < slices && update && !update.done && !update.blocked; n++) {
         const level = update.pose.level;
         const floor = floors.find((f) => f.level.level === level)!;
-        update = route.step(floor, update.pose, dt / slices, reduced);
+        update = route.step(floor, update.pose, dt / slices, reduced, blocked);
       }
       if (!update) {
         cancelRoute();
         settings.message("Route blocked. Choose another point.");
         return;
       }
-      if (blocked(session.pose, update.pose)) return cancelRoute();
       session.pose = update.pose;
+      if (update.blocked) {
+        cancelRoute();
+        draw();
+        return;
+      }
       const label = destination + " · " + (route.remaining / 1000).toFixed(1) + " m";
       if (instruction.textContent !== label) instruction.textContent = label;
       if (update.done) cancelRoute();
@@ -322,6 +326,7 @@ export function mountWalk(
   }
 
   function showRooms() {
+    marked = undefined;
     choices = destinations.filter((d) => selected === null || d.pose.level === selected);
     rooms.replaceChildren(...choices.map((d, i) => new Option(d.name, String(i))));
   }
@@ -341,7 +346,7 @@ export function mountWalk(
     pick.clear();
     const aspect = canvas.clientWidth / Math.max(canvas.clientHeight, 1);
     const vertical = settings.fov ?? Math.min(85, Math.max(50, 90 - 14 * aspect));
-    map.mark(pose, (Math.atan(Math.tan((vertical * Math.PI) / 360) * aspect) * 360) / Math.PI);
+    const room = map.mark(pose, (Math.atan(Math.tan((vertical * Math.PI) / 360) * aspect) * 360) / Math.PI);
     dirty = false;
     // A look-only frame keeps the same room and the same list of stops.
     if (marked?.position === pose.position) return;
@@ -355,7 +360,6 @@ export function mountWalk(
     } else {
       stairLabel.remove();
       const { floor } = session;
-      const room = floor.roomAt(pose.position);
       const entrance = choices.findIndex((d) => d.room === undefined && d.pose.position === pose.position);
       const current = entrance >= 0 ? entrance : choices.findIndex((d) => d.floor === floor && d.room === room);
       if (current !== rooms.selectedIndex) rooms.selectedIndex = current;
@@ -616,7 +620,9 @@ export function mountWalk(
     },
     guide(goal: WalkPose) {
       if (!session) return;
-      const search = walkRoute(floors, session.pose, goal);
+      const target = floors.find((f) => f.level.level === goal.level)?.resume(goal);
+      if (!target) return;
+      const search = walkRoute(floors, session.pose, target);
       let path: ReturnType<typeof followRoute> | undefined;
       return (dt: number) => {
         if (!session) return "skip";
@@ -636,9 +642,12 @@ export function mountWalk(
         const slices = Math.max(1, Math.ceil(dt / 0.04));
         for (let i = 0; i < slices; i++) {
           const floor = floors.find((f) => f.level.level === session!.pose.level)!;
-          const update = path.step(floor, session.pose, dt / slices, false);
+          const update = path.step(floor, session.pose, dt / slices, false, blocked);
           if (!update) return "skip";
-          if (blocked(session.pose, update.pose)) return "blocked";
+          if (update.blocked) {
+            draw();
+            return "blocked";
+          }
           session.pose = update.pose;
           if (update.done) {
             draw();
