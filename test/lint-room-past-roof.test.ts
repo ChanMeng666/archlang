@@ -10,6 +10,7 @@
 import { describe, expect, it } from "vitest";
 import { resolvePlan } from "../src/analyze.js";
 import { countAnalysisSteps } from "../src/analysis-steps.js";
+import type { AstElement, Point } from "../src/ast.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import {
   applyFixes,
@@ -19,6 +20,8 @@ import {
   lint,
   lintReport,
   lintWithCoverage,
+  registerElement,
+  type ResolvedElement,
   taste,
 } from "../src/index.js";
 import { lint as playgroundLint } from "../src/lint-path.js";
@@ -242,6 +245,46 @@ describe("the fix", () => {
     expect(d!.hints!.slice(0, 2).join(" ")).toMatch(/except where the other roof covers the floor\..*room of its own/);
     // A touch is not an overlap.
     expect(of(ringed(FULL, own.replaceAll("3000)", "0)")))[0]!.message).toContain("no headroom at all");
+  });
+
+  it("a plugin can follow the first room without writing its name", () => {
+    const marker = (fixed: boolean) =>
+      registerElement({
+        kind: "marker",
+        keyword: "marker",
+        parse(ctx) {
+          return { kind: "marker", id: "", line: ctx.eatKeyword("marker").line } as unknown as AstElement;
+        },
+        idPrefix: () => "marker",
+        resolve(node, ctx) {
+          const at = fixed ? { x: 1000, y: 3000 } : ctx.rooms[0]!.at;
+          return { kind: "marker", id: ctx.id, at, span: node.span } as unknown as ResolvedElement;
+        },
+        bounds: (e) => [(e as unknown as { at: Point }).at],
+        render: () => [],
+        ...(fixed ? { reads: () => ({ exprs: [] }) } : {}),
+      });
+    const free = ringed("at (0,0) size 9000x5000");
+    const src = ringed("at (0,0) size 9000x5000", "    marker\n");
+    const fixes = (s: string, fixed: boolean) => {
+      const opts = { plugins: [marker(fixed)] };
+      expect(compile(s, opts).errors).toEqual([]);
+      return lint(s, opts)
+        .filter((d) => d.code === CODE)
+        .map((d) => d.fixes ?? []);
+    };
+    expect(fixes(src, false)).toEqual([[]]);
+    const [safe] = fixes(src, true);
+    expect(safe).toHaveLength(1);
+    expect(fixes(free, false).map((fs) => fs.length)).toEqual([1]);
+    const cut = applyFixes(src, safe!).output;
+    const position = (s: string, fixed: boolean) => {
+      const def = marker(fixed);
+      const { levels } = resolvePlan(s, { plugins: [def] });
+      return def.bounds(levels[1]!.ir.elements.find((e) => e.kind === def.kind)!);
+    };
+    expect(position(cut, false)).not.toEqual(position(src, false));
+    expect(position(cut, true)).toEqual(position(src, true));
   });
 
   it("an imported room has a warning and no fix", () => {

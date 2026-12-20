@@ -49,8 +49,9 @@ import { wordSpanOf } from "../../id-spans.js";
 import type { RRoom } from "../../ir.js";
 import { capFirst } from "../../naming.js";
 import { fmt2, fmt3 } from "../../num-format.js";
+import { pluginDefOf } from "../../registry.js";
 import { piecesOf } from "../../vertical.js";
-import type { BuildingContext, LintContext, LintRule, RoofsAbove } from "../context.js";
+import type { LintContext, LintRule, RoofsAbove } from "../context.js";
 import { landingDepth } from "../stair-facts.js";
 import { roomAreaFloor } from "./per-room.js";
 
@@ -120,7 +121,7 @@ function statementOf(body: readonly Statement[], span: Span): RoomNode | undefin
  * which follows every room. A quoted text names nothing, nor does a room's `uses`. A bare call draws in the
  * storey's own ids, so a storey with one has every component read, those of its modules too, whichever it calls.
  */
-function isRead({ statements, components }: BuildingContext, own: RoomNode, id: string): boolean {
+function isRead({ building: { statements, components }, runtime }: LintContext, own: RoomNode, id: string): boolean {
   const todo: unknown[] = [];
   const add = (x: unknown): void => {
     chargeSteps(1);
@@ -136,8 +137,15 @@ function isRead({ statements, components }: BuildingContext, own: RoomNode, id: 
     } else if (v instanceof Map) {
       if (!scopes.has(v)) v.forEach(add);
       scopes.add(v);
-    } else if (typeof v === "object" && v !== null && v !== own) {
+    } else if (typeof v === "object" && v !== null) {
       const { kind } = v as Partial<Statement>;
+      // An opaque resolver may read ctx.rooms without naming any room in its statement.
+      if (runtime && kind) {
+        chargeSteps(1);
+        const plugin = pluginDefOf(runtime.registry, kind);
+        if (plugin && !plugin.reads) return true;
+      }
+      if (v === own) continue;
       if (kind === "walls") return true;
       if (kind === "instance") add(components);
       const text = (v as Partial<Expr>).t === "str";
@@ -278,7 +286,7 @@ function fixOf(
   }
 
   const node = statementOf(statements, room.span);
-  if (!node || isRead(ctx.building, node, room.id.split(".").at(-1)!)) return undefined;
+  if (!node || isRead(ctx, node, room.id.split(".").at(-1)!)) return undefined;
   const edits = editsOf(ctx, room, node, past);
   if (!edits) return undefined;
   return {
