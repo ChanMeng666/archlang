@@ -301,7 +301,7 @@ suite("PS4.4 — brief-bound intent assertions", () => {
     ).toEqual([
       "/grossInternalAreaM2: expected at least one of min/max",
       "/roomDimensions/0/room: expected a room id or label",
-      "/roomDimensions/0: expected at least one of widthMm/depthMm/sizeMm",
+      "/roomDimensions/0: expected at least one of widthMm/depthMm/sizeMm/clearSpanMm",
       "/roomDimensions/1/sizeMm/extra: unknown key",
       "/roomDimensions/1/sizeMm/w: expected a number > 0",
       "/roomDimensions/1/sizeMm/tolerance: expected a number ≥ 0",

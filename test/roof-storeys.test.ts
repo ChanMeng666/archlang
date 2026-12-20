@@ -30,7 +30,7 @@ import {
   resolvePlan,
   type SceneSummary,
 } from "../src/index.js";
-import { measureHeadroom } from "../src/analyze/headroom.js";
+import { headroomFacts, measureHeadroom } from "../src/analyze/headroom.js";
 import { toDxf } from "../src/export/dxf.js";
 import { makeFrame, tp } from "../src/frame.js";
 import { resolveAll } from "../src/ir.js";
@@ -581,6 +581,11 @@ suite("another roof against the eaves", () => {
     // 8.96 against the wing, and 1000 × 7540 past the gable, less the gable's outer half, 210 × 4360.
     expect(r2((5810 * 1541.7 + 1000 * 7540 - 210 * 4360) / 1e6)).toBe(15.58);
     expect(r.uncovered_m2).toBe(15.58);
+    expect(r.uncovered_by_reason_m2).toEqual({ "no-lining": 6.62, "roof-junction": 8.96 });
+    expect(roomOf(VALLEY)).not.toHaveProperty("uncovered_by_reason_m2");
+    const pastGable = roomOf(edit(WING_ATTIC, [WING_ROOM, "at (-1000,6200) size 12500x3940"]));
+    expect(pastGable.uncovered_reason).toBe("no-lining");
+    expect(pastGable).not.toHaveProperty("uncovered_by_reason_m2");
   });
 
   it("two carried roofs over one floor: `overlapping-ceilings`, and the overlay says so", () => {
@@ -635,6 +640,7 @@ suite("frames", () => {
 }
 `,
     "u.arch": 'plan "U" {\n  units mm\n  room id=attic at (0,0) size 9000x7000 label "Attic"\n}\n',
+    "wide.arch": 'plan "Wide" {\n  units mm\n  room id=attic at (-1008,0) size 10008x7000 label "Attic"\n}\n',
   });
   const key = (t: number, a: Point, b: Point) =>
     `${t}:${[a, b]
@@ -659,6 +665,15 @@ suite("frames", () => {
 }
 `;
         const r = levelOf(summary(src, world), 2).headroom!.rooms[0]!;
+        // Extend the attic 1.008 × 7 m past the gable. The junction still measures 4.2 × 1.5517 m.
+        // 7.056 + 6.51714 rounds to 13.57, though the two printed areas add to 13.58.
+        const wide = levelOf(summary(edit(src, ["u.arch", "wide.arch"]), world), 2).headroom!.rooms[0]!;
+        expect(wide, extra).toMatchObject({
+          uncovered_m2: 13.57,
+          uncovered_reason: ["no-lining", "roof-junction"],
+          uncovered_by_reason_m2: { "no-lining": 7.06, "roof-junction": 6.52 },
+        });
+        expect(r, extra).not.toHaveProperty("uncovered_by_reason_m2");
         expect([r.floor_m2, r.no_headroom_m2, r.uncovered_m2, r.uncovered_reason, r.unlined], extra).toEqual([
           35.07,
           21.41,
@@ -1071,6 +1086,31 @@ suite("#1733: an outline that keeps the roof below from the attic", () => {
 });
 
 suite("the record, the budget and purity", () => {
+  it("two slivers too small to print alone keep both reasons, each with the area it prints", () => {
+    // 4,000 + 4,000 mm² print together as 0.01 m², and each alone as 0.
+    const room = { id: "attic", bandsMm2: [0, 0, 1e6], lines: [], uncoveredMm2: 8000, junctionMm2: 4000 };
+    expect(headroomFacts([[room]])[0]!.rooms[0]).toMatchObject({
+      uncovered_m2: 0.01,
+      uncovered_reason: ["no-lining", "roof-junction"],
+      uncovered_by_reason_m2: { "no-lining": 0, "roof-junction": 0 },
+    });
+  });
+
+  it("reports only the storeys past the budget, once each, and keeps the other roofs", () => {
+    const [low, high] = irsOf(GABLE_ATTIC) as [ResolvedPlan, ResolvedPlan];
+    // Too many elements even to start the scan. Both storeys above need it, then an unwritten
+    // height stops the search and the next pair can read their own gable.
+    const huge = { ...low, elevation: -9000, elements: new Array(400_000_000) };
+    const stop = { ...high, elevation: -3000 };
+    delete stop._heightWritten;
+    const storeys = [huge, { ...high, elevation: -6000 }, stop, low, high];
+    const skipped: number[] = [];
+    const got = carriedRoofs(storeys, (i) => skipped.push(i));
+    expect(skipped).toEqual([1, 2]);
+    expect(got.map((r) => [r.from, r.onto])).toEqual([[3, 4]]);
+    expect(got).toEqual(carriedRoofs(storeys));
+  });
+
   it("carriedRoofs: each roof, its storey, the storey it covers, the drop, and the surface cut at the floor", () => {
     const got = carriedRoofs(irsOf(VALLEY));
     expect(got.map((c) => [c.roof._follows, c.from, c.onto, c.drop, c.unlined, c.box])).toEqual([

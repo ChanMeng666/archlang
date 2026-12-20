@@ -468,12 +468,18 @@ export function runsPast(
  * Every roof carried onto a storey above its own, by the storey it is carried onto, then the nearest
  * roof's storey first: what a reader outside the core (the 3D preview) places an attic under without
  * working out a plane of its own. `storeys` are a plan's resolved storeys, lowest first. Each storey is
- * read under its own step meter; one past the budget has none.
+ * read under its own step meter. A storey that exhausts its budget contributes no records.
+ * `onBudget` receives its zero-based index in `storeys` once, in storey order, after the meter
+ * is restored. If the callback throws, the error propagates and the walk stops.
  */
-export function carriedRoofs(storeys: readonly ResolvedPlan[]): CarriedRoof[] {
+export function carriedRoofs(storeys: readonly ResolvedPlan[], onBudget?: (index: number) => void): CarriedRoof[] {
   const onto = carrier(storeys);
   return storeys.flatMap((_, i) => {
     const r = withStepMeter(0, () => onto(i));
-    return "value" in r ? (r.value ?? []).flatMap((l) => l.flatMap((s) => s.carried ?? [])) : [];
+    if ("signal" in r) {
+      onBudget?.(i);
+      return [];
+    }
+    return (r.value ?? []).flatMap((l) => l.flatMap((s) => s.carried ?? []));
   });
 }
