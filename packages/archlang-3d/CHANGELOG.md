@@ -144,6 +144,16 @@
 
 ### Changed
 
+- The 3D preview and GLB share smooth corner normals on curved and lofted parts (RM8.14).
+  A 30° crease keeps caps, bevels and square edges crisp. The GLB includes `NORMAL` and
+  shares identical vertex and index data, with a translation on each furniture node.
+  Mesh3D, dimensions (including every component height), footprints and orientation are unchanged.
+  Upholstery is now eucalyptus green against oak, with warmer linen, cooler porcelain and darker
+  steel. Plaster, timber, tile and neutral floors have distinct values. The blueprint theme
+  retains 60% of each fixture colour (was 40%) and uses a bluer floor tint. Both themes have
+  new outlines and wall caps. The same three lights use less ambient fill, a higher key and
+  a slightly stronger opposing fill for clearer top, lit and shaded faces.
+
 - Eight kitchen and bathroom families gain shaped ceramic profiles or a bevel on the stone
   front (card RM8.13). Footprints, orientation, handedness, overall heights and every
   component's bottom and top stay the same. Dimensions are in mm.
