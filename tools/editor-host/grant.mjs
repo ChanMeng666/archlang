@@ -96,7 +96,7 @@ function inspect(original, draft, grant) {
   // A translation can also change thickness. impact still calls that wall "moved".
   for (const wall of delta.walls ?? []) {
     // An added or removed wall has one thickness only: that is the scope check's.
-    const both = wall.thicknessBeforeMm != null && wall.thicknessAfterMm != null;
+    const both = wall.change !== "added" && wall.change !== "removed";
     if (both && wall.thicknessBeforeMm !== wall.thicknessAfterMm) return refuse("wall-thickness", { wall });
     if (!wall.derived || wall.category !== grant.scope.wall || !same(wall.follows, grant.scope.rooms))
       return refuse("outside-scope", { wall });

@@ -342,7 +342,7 @@ Each trial counts, including a repeat or a failed check.
 The host can use `approve(original, draft)` to record a yes before a trial.
 It covers those exact source texts and import tables. It gives no extra write right.
 Just the last yes is kept, and the next `decide()` after it counts as a try.
-The answer returns the text it checked as `draft`. Use that text, not the
+An answer that checked a draft returns that text as `draft`. Use that text, not the
 object the candidate came in.
 A grant checked in the same process is a convention between honest parts.
 It is not a security boundary.

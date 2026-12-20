@@ -1,7 +1,7 @@
 /**
  * One shared-wall edit under three host grants. Each inspection compiles each side
- * directly and via impact. Thirteen of the 27 inspections also reach the shared-wall
- * check (one compile and another impact). That makes 27 × 4 + 13 × 3 = 147 compiles.
+ * directly and via impact. Thirteen of the 26 inspections also reach the shared-wall
+ * check (one compile and another impact). That makes at most 26 × 4 + 13 × 3 = 143 compiles.
  */
 import { expect, it } from "vitest";
 // @ts-expect-error plain repository example outside the TypeScript program
