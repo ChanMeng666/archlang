@@ -150,6 +150,19 @@
         }
       },
       "marking": "An independent project by another person. ArchLang's maintainers have not reviewed it, listing is not an endorsement, and it is not a compliance check."
+    },
+    {
+      "name": "hausverwaltung",
+      "tier": "tool",
+      "author": "gerontec",
+      "what": "Property and facility management for residential buildings (PHP and MariaDB, German user interface). It attaches ArchLang's exported PDF, SVG, PNG and DXF files to flats and properties as links, so a new export shows at once. It does not read what is in them.",
+      "use": "git clone https://github.com/gerontec/hausverwaltung",
+      "page": "https://github.com/gerontec/hausverwaltung",
+      "source": "https://github.com/gerontec/hausverwaltung",
+      "licence": "MIT",
+      "on": "GitHub",
+      "picture": null,
+      "marking": "An independent project by another person. ArchLang's maintainers have not reviewed it, listing is not an endorsement, and it is not a compliance check."
     }
   ]
 }

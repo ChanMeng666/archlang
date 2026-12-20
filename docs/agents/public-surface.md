@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 734 exports (247 values, 487 types), 459 flagged (75 values).
+Totals: 734 exports (247 values, 487 types), 458 flagged (75 values).
 
 ## `src/algebra/d4.ts`
 
@@ -177,7 +177,7 @@ Totals: 734 exports (247 values, 487 types), 459 flagged (75 values).
 | `ElevatorNode` | type | none |
 | `ErrorNode` | type | none |
 | `EscalatorNode` | type | none |
-| `ExprPoint` | type | none |
+| `ExprPoint` | type | `tools` |
 | `FENCE_STYLES` | value | none |
 | `FURNITURE_ANCHORS` | value | none |
 | `FenceNode` | type | none |
@@ -219,7 +219,7 @@ Totals: 734 exports (247 values, 487 types), 459 flagged (75 values).
 | `PlaceNode` | type | none |
 | `PlaceRotate` | type | none |
 | `PlanNode` | type | `packages/archlang-3d`, `playground` |
-| `Point` | type | `packages/archlang-3d`, `test` |
+| `Point` | type | `packages/archlang-3d`, `test`, `tools` |
 | `RAIL_EDGES` | value | none |
 | `RAIL_SIDES` | value | none |
 | `REL_ALIGNS` | value | none |
@@ -438,7 +438,7 @@ Totals: 734 exports (247 values, 487 types), 459 flagged (75 values).
 | `FixSuggestion` | type | `eval`, `packages/mcp`, `src/cli`, `test` |
 | `RelatedSpan` | type | none |
 | `Severity` | type | none |
-| `Span` | type | `editors`, `test` |
+| `Span` | type | `editors`, `test`, `tools` |
 | `formatDiagnostic` | value | `src/cli`, `test`, `tools` |
 | `offsetToLineCol` | value | `packages/markdown`, `playground`, `src/cli`, `test` |
 | `strictDiagnostics` | value | `packages/mcp`, `src/cli` |
@@ -1016,17 +1016,17 @@ Totals: 734 exports (247 values, 487 types), 459 flagged (75 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `BUILTIN_REGISTRY` | value | `test` |
-| `ElementDef` | type | `test` |
+| `ElementDef` | type | `test`, `tools` |
 | `ElementReads` | type | `test` |
 | `HatchMetaInput` | type | none |
 | `HatchPlugin` | type | none |
-| `ParseCtx` | type | `test` |
+| `ParseCtx` | type | `test`, `tools` |
 | `Registry` | type | none |
-| `RenderCtx` | type | `test` |
-| `ResolveCtx` | type | `test` |
+| `RenderCtx` | type | `test`, `tools` |
+| `ResolveCtx` | type | `test`, `tools` |
 | `Runtime` | type | none |
 | `ThemePlugin` | type | none |
-| `TransformCtx` | type | `test` |
+| `TransformCtx` | type | `test`, `tools` |
 | `createRegistry` | value | `test` |
 | `registerBackend` | value | none |
 | `registerElement` | value | `test`, `tools` |
@@ -1080,7 +1080,7 @@ Totals: 734 exports (247 values, 487 types), 459 flagged (75 values).
 | `RenderPass` | type | none |
 | `RenderSizes` | type | none |
 | `Scene` | type | `packages/mcp`, `playground`, `scripts`, `src/cli`, `test` |
-| `SceneNode` | type | `src/cli`, `test` |
+| `SceneNode` | type | `src/cli`, `test`, `tools` |
 | `ScenePart` | type | none |
 | `ScenePrim` | type | `test` |
 | `SceneSheet` | type | none |

@@ -106,8 +106,8 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | AF10 | 量纲：先管过大，再数维度 | `doing` | 依赖无（第二步的警告也不依赖；升为错误要等 AF15） | RM-D81 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / B 波 · 修复推进到语义失分 | [↗](cards.md#af10) |
 | AF11 | lint 的可信度类别（RM-D60） | `todo` | 依赖无 | RM-D60 RM-D64 RM-D65 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / B 波 · 修复推进到语义失分 | [↗](cards.md#af11) |
 | AF12 | 源内的 `expect <CODE> reason "…"`（RM-D60） | `todo` |  | RM-D60 RM-D64 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / B 波 · 修复推进到语义失分 | [↗](cards.md#af12) |
-| AF13 | `arch edit` 与 MCP `edit`：按元素修改，核对旧值 | `todo` | 依赖 AF14 | RM-D64 RM-D65 RM-D349 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / C 波 · 编辑与变更 | [↗](cards.md#af13) |
-| AF14 | `impact`/`diff` 报告 `id_deltas`（RM-D62） | `done` | 依赖无 | RM-D62 RM-D349 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / C 波 · 编辑与变更 | [↗](cards.md#af14) |
+| AF13 | `arch edit` 与 MCP `edit`：按元素修改，核对旧值 | `todo` | 依赖 AF14、RM9.337 | RM-D349 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / C 波 · 编辑与变更 | [↗](cards.md#af13) |
+| AF14 | `impact` 报告 `id_deltas`（RM-D62） | `done` | 依赖无 | RM-D62 RM-D349 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / C 波 · 编辑与变更 | [↗](cards.md#af14) |
 | AF15 | 源内语言版本头与 `fix --edition`（RM-D61） | `parked` | 依赖所有者的 2.0 发布决定 | RM-D61 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / C 波 · 编辑与变更 | [↗](cards.md#af15) |
 | AF16 | 保持意图的命名重构 | `todo` | 依赖 AF13 | RM-D64 RM-D65 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / C 波 · 编辑与变更 | [↗](cards.md#af16) |
 | AF17 | 放置出处，只走可选入口（RM-D62） | `todo` | 依赖无 | RM-D62 RM-D64 RM-D65 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / C 波 · 编辑与变更 | [↗](cards.md#af17) |
@@ -411,6 +411,12 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.335 | 自动编号变化的评审余项（AF14 的 #1995） | `todo` | 依赖 #1995 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-335) |
 | RM9.336 | 净高提示与扩展起点的评审余项（RM9.200 的 #1993，AF80 的 #1997） | `todo` | 依赖 #1993、#1997 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-336) |
 | RM9.337 | 锁定的墙挪动 10 mm 以内也要报 | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-337) |
+| RM9.338 | 两处表达式没进依赖清单 | `todo` | 依赖 无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-338) |
+| RM9.339 | 室内与露台交界处有没有围护 | `todo` | 依赖 无 | RM-D363 | 从首次修改到下游复核 | [↗](cards.md#rm9-339) |
+| RM9.340 | 工业提升门的设计稿（#1980） | `todo` | 依赖 无 | RM-D367 | 从首次修改到下游复核 | [↗](cards.md#rm9-340) |
+| RM9.341 | 按房间改宽度的评审余项（AF13 第一、二步） | `todo` | 依赖 #2004 及第二步 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-341) |
+| RM9.342 | 扩展作者工具的评审余项（AF39、AF82、AF85、AF86） | `todo` | 依赖 各自的 PR |  | 从首次修改到下游复核 | [↗](cards.md#rm9-342) |
+| RM9.343 | 本地门禁用的 vitest 与锁文件不符 | `todo` | 依赖 无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-343) |
 
 ## Closed cards (tombstones)
 

@@ -508,7 +508,7 @@ const tidy = (r: Rec<IP>): Rec<IP> => (r.form === "ring" ? { ...r, pts: reduceRi
 
 /** The two jambs of an opening of `width` centred on `at` along its host, or `[at]`: on a curved
  *  host the cut's (`arcCutJambs`, where the drawing puts them and a door's leaves hang, card ARC1b). */
-function jambs(at: Point, width: number, host: RDoor["host"], straight = false): Point[] {
+export function jambs(at: Point, width: number, host: RDoor["host"], straight = false): Point[] {
   if (!host) return [at];
   const cut = straight ? null : arcCutJambs(host, at, width);
   if (cut) return cut;
