@@ -127,7 +127,8 @@ it("does not mistake a matching auto id for a checked lock", () => {
 it("detects a missing SVG polygon, a broken DXF edge and a silent projection separately", () => {
   const compile = (...args: Parameters<typeof host.compile>) => {
     const r = host.compile(...args);
-    if (args[0] !== desk.success || !args[1]?.plugins) return r;
+    // Only the plain compile the SVG row reads. The drawing rows compile with annotate.
+    if (args[0] !== desk.success || !args[1]?.plugins || args[1].annotate) return r;
     const polygon = r.svg.match(/<polygon points="600,800 2000,800 2000,1500 600,1500"[^>]*>/)?.[0];
     if (!polygon) throw new Error("No desk to remove");
     return { ...r, svg: edit(r.svg, polygon, "") };
