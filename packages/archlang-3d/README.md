@@ -78,7 +78,7 @@ document.
 
 `npx archlang3d --version` prints the installed version. `npx archlang3d manifest --json` lists every command and flag, and `npx archlang3d schema scene3d`
 prints the Scene3D JSON Schema. Exit codes: `0` ok, `1` IO or environment, `2` the plan is refused, the
-section or elevation cannot be drawn, or a check failed, `3` bad usage.
+section, elevation or roof plan cannot be drawn, or a check failed, `3` bad usage.
 
 ## Sections and elevations
 
@@ -115,6 +115,32 @@ Furniture is left out on purpose, and nothing is hatched by material. The sheet 
 the command prints the same, and `--json` lists all of it under `assumptions`. The line weights and marks
 are this project's own; no drafting standard is claimed.
 
+## Roof plan
+
+```sh
+npx archlang3d roof-plan plan.arch -o roof-plan.svg
+```
+
+The roof plan shows all declared roofs on one SVG sheet, seen from above in the plan's orientation.
+It draws outlines and ridges, with a downhill arrow and pitch in degrees (rounded to one decimal)
+for each visible slope. Levels are in metres from ±0.000 for ridges, eaves, mono-pitch high sides
+and the tops of walls with a written `height`. Eaves levels are taken at the outer wall face for
+`roof overhang` and at the outline's edge for `roof polygon`. The outer wall face is dashed under a
+roof and solid elsewhere. A visible `north` setting adds a north point. The sheet always says
+示意，非施工图 / Schematic, not for construction.
+
+Where roofs overlap, the higher one at each point hides the other. The sheet explains when the
+meeting is undeclared. If the roofs cross, the line where they cross is not drawn. The sheet also
+reports wholly hidden roofs, omitted hips of an `edges` roof, roof windows and the number of labels
+that did not fit. A roof without planes contributes its outline and nothing else. The `--json` assumptions
+list further omissions including gutters and downpipes, tiles and membranes, rafters and purlins,
+dormers and parapets.
+
+A plan without roof planes is refused (`E3D_NO_ROOF`, exit 2). The message includes a `roof` line
+to paste before the plan's closing brace when the command has checked that it draws there.
+Without `-o` the file goes beside the plan as `plan.roof-plan.svg`. The `--json` report follows
+the same format as `section` and `elevation`.
+
 ## Library
 
 ```js
@@ -147,7 +173,7 @@ unused Node reader removed, so the entry imports no Node module and no other pac
 
 | Entry | For | Holds |
 |---|---|---|
-| `@chanmeng666/archlang-3d` | Node and browsers | `adaptPlan`, Scene3D, `buildMesh`, `drawView` (the SVG of a section or an elevation), the replay's timeline |
+| `@chanmeng666/archlang-3d` | Node and browsers | `adaptPlan`, Scene3D, `buildMesh`, `drawView` (the SVG of a section, an elevation or the roof plan), the replay's timeline |
 | `@chanmeng666/archlang-3d/browser` | browsers, with three.js | `mountReplay(canvas, payload)`, `replayPayload` |
 | `@chanmeng666/archlang-3d/glb` | Node and browsers (0.9.0 and later) | `writeGlb` (the GLB's bytes) and its node names |
 | `@chanmeng666/archlang-3d/node` | Node | `makeNodeWorld`, `replayHtml`, `renderReplay`, `writeGlb`, the checks |
