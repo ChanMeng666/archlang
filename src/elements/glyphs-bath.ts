@@ -219,10 +219,23 @@ export function drawBathtub(r: Rect, g: GlyphCtx): SceneNode[] {
 // this file's reading order follows that table's, and that table's order is the legend's.
 
 /**
- * A bidet: the back of the ceramic bowl widens into a shelf for the mixer. The two
- * valve bases on that shelf flank the nozzle, with the waste just forward of its tip.
- * The narrow tap assembly sits inside the rim, unlike the WC's separate cistern.
- * Mirror-symmetric about the centre line. Prim count: 6.
+ * A bidet: one ceramic body, flat at the back and round at the front, with its valves and spout
+ * on the body itself.
+ *
+ * - **Body** (white, outline pen): a rounded rectangle inset 3.5% from the footprint, its back
+ *   corners rounded by 16% of the short side and its front corners by half of it, so the back is
+ *   flat against the wall and the front is round — the first node.
+ * - **Bowl** (white, detail pen): a FOUR-CENTRE OVAL ({@link ovalPath}) 76% of the body's width ×
+ *   61% of its depth, centred 61% of the way down.
+ * - **Valves** (body fill, detail pen): two true circles, radius 3.5% of the short side, a mirror
+ *   pair 15% of the short side either side of the centre line, 14% of the depth from the back.
+ * - **Spout** (detail pen): an unfilled circle between the valves on the centre line, and the jet,
+ *   a line from its front edge into the bowl.
+ * - **Waste** (detail pen): a disc on the centre line inside the bowl.
+ *
+ * What tells it from the `wc`: no cistern across the back — the body runs to the wall and carries
+ * the valves and spout itself — and a jet line where the WC has a seat opening.
+ * Mirror-symmetric about the centre line. Prim count: 7.
  */
 export function drawBidet(r: Rect, g: GlyphCtx): SceneNode[] {
   const bowl = insetRect(r, 0.035);
@@ -236,8 +249,7 @@ export function drawBidet(r: Rect, g: GlyphCtx): SceneNode[] {
 
   const tapY = y + h * 0.14;
   const radius = s * 0.035;
-  const valve = (side: number) => ovalPath(cx + side * s * 0.15, tapY, radius, radius);
-  g.path([valve(-1), valve(1)], g.body, "extraThin");
+  for (const side of [-1, 1]) g.dot({ x: cx + side * s * 0.15, y: tapY }, radius, g.body, "extraThin");
   g.ring({ x: cx, y: tapY }, s * 0.047, "extraThin");
   g.seg({ x: cx, y: tapY + s * 0.047 }, { x: cx, y: y + h * 0.395 }, "extraThin");
   g.dot({ x: cx, y: y + h * 0.57 }, s * 0.041);

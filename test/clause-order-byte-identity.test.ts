@@ -164,7 +164,7 @@ const BASELINE: [string, string, string][] = [
     "examples/courtyard-house.arch",
   ],
   [
-    "33f6c4ed7a94aa800a98655bd51a7d279a445d33d9e7e6b29ef8f117d74765a9", // RM9.299: the bidet redrawn (was 18632c5a); net room stamps and basis note (was 4a8ce457); CV11-examples (was cdb42b5c): example source edited (hob landings added)
+    "22ab6bd0f2da8c5120f1c6706796db64ee83d56a6abc7fe237b2222238990729", // RM9.299: the bidet redrawn (was 18632c5a); net room stamps and basis note (was 4a8ce457); CV11-examples (was cdb42b5c): example source edited (hob landings added)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 0242baf0)
     "e3ad7195e92f451db67578e59527e3adcde3b3dc8e65b3ae966ce3843844cba1", // CV11-examples (was b75a96f8): example source edited (hob landings added)
     "examples/furnished-flat.arch",
@@ -305,7 +305,7 @@ const BASELINE: [string, string, string][] = [
   ],
   [
     // folding_screen footprint was transposed (SR2b review): `rotate 90` added (was 6875ae3c)
-    "cea07760fc6cd3ed5d73e83f0213e4ff358d3a15cb65026f13e52eb0dd1f2242", // RM9.299: the bidet redrawn (was ce3110e0); Net stamp precision (was ce3110e0). net room stamps and basis note (was f71e0122); SR7.1a: `dims auto walls`, with the overall dims and the south jamb chain kept by hand; balcony pieces moved south (was 1c8ee8e3); SR7.37 (was c2d865d0; label mask); SR2: new showcase file, measured on this tree; CV11 examples step 2 (hob landings): a 400 mm counter between the stove and the oven; the oven and microwave 400 mm along the run (was 23ac1b97). RM9.45 round 4: half-up net rounding (was 91c69802)
+    "3cb8c46487dd1fada08a72d5236aa2f47a945ff6b965b50f06315043575c0230", // RM9.299: the bidet redrawn (was ce3110e0); Net stamp precision (was ce3110e0). net room stamps and basis note (was f71e0122); SR7.1a: `dims auto walls`, with the overall dims and the south jamb chain kept by hand; balcony pieces moved south (was 1c8ee8e3); SR7.37 (was c2d865d0; label mask); SR2: new showcase file, measured on this tree; CV11 examples step 2 (hob landings): a 400 mm counter between the stove and the oven; the oven and microwave 400 mm along the run (was 23ac1b97). RM9.45 round 4: half-up net rounding (was 91c69802)
     // folding_screen footprint was transposed (SR2b review): `rotate 90` added (was a0939d8c)
     "7d437fb17061c0763ebc93614de7d25921968516d554f3acf341b45b31b92f64", // SR7.1a: `dims auto walls`, with the overall dims and the south jamb chain kept by hand; balcony pieces moved south (was 0b6972b7); CV11 examples step 2 (hob landings): a 400 mm counter between the stove and the oven; the oven and microwave 400 mm along the run (was 9942236e); review of #1279 (MINOR-1): a blank line and a comment before the landing counter(s) written last, so the AST spans after them shift (the parse digest only; SVG, describe and lint byte-identical) (was edf96cc2)
     "examples/showcase/city-apartment.arch",

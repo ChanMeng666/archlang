@@ -110,7 +110,7 @@ describe("glyphs-bath — the drawn content of each symbol", () => {
     basin: 6, // top · bowl · floor · tap · spout · waste
     shower: 8, // tray · floor · 4 falls · drain ring · waste
     bathtub: 6, // rim · well · 2 taps · drain ring · waste
-    bidet: 6, // bowl · rim · tap deck · tap · jet · waste
+    bidet: 7, // body · bowl · 2 valves · spout ring · jet · waste
     urinal: 4, // bowl · rim · flush plate · waste
     mirror: 6, // glass · 5 reflection ticks
   };
@@ -154,7 +154,7 @@ describe("glyphs-bath — the drawn content of each symbol", () => {
     expect(circles("basin", drawBasin)).toBe(2); // the tap and the waste
     expect(circles("shower", drawShower)).toBe(2); // drain ring + waste
     expect(circles("bathtub", drawBathtub)).toBe(4); // two taps + drain ring + waste
-    expect(circles("bidet", drawBidet)).toBe(2); // the tap and the waste on the bowl centre
+    expect(circles("bidet", drawBidet)).toBe(4); // the two valves, the spout ring and the waste
     expect(circles("urinal", drawUrinal)).toBe(1); // the waste
     expect(circles("mirror", drawMirror)).toBe(0); // a mirror has no round detail at all
   });
@@ -393,30 +393,72 @@ describe("glyphs-bath — the three symbols added in v1.32", () => {
     return { min: Math.min(...xs), max: Math.max(...xs), top: Math.min(...pts.map((p) => p.y)) };
   };
 
-  it("a bidet is a WC without a cistern — its back block is a third of the width, not most of it", () => {
+  it("a bidet is a WC without a cistern — nothing body-filled spans its back, only the two valves", () => {
     const r: Rect = { x: 0, y: 0, w: 400, h: 700 };
     const g = glyphCtx(theme, sizes);
-    // The widest BODY-filled shape (a cistern, a tap deck) standing in the back fifth.
-    const backOf = (nodes: SceneNode[]): number => {
-      const spans = nodes
-        .filter((n) => n.prim.t === "path" && n.paint.fill === g.body)
+    // The widths of the BODY-filled shapes (a cistern, a valve) standing in the back fifth.
+    const backParts = (nodes: SceneNode[]): number[] =>
+      nodes
+        .filter((n) => n.paint.fill === g.body)
         .map(extentOf)
         .filter((e) => e.top <= r.y + r.h * 0.2)
         .map((e) => e.max - e.min);
-      return Math.max(0, ...spans);
-    };
-    expect(backOf(draw(drawWc, r))).toBeCloseTo(r.w * 0.85, 9);
-    const bidet = backOf(draw(drawBidet, r));
-    expect(bidet).toBeGreaterThan(0);
-    expect(bidet).toBeLessThanOrEqual(r.w * 0.35);
+    expect(Math.max(...backParts(draw(drawWc, r)))).toBeCloseTo(r.w * 0.85, 9);
+    const bidet = backParts(draw(drawBidet, r));
+    expect(bidet, "the two valves, and no block across the back").toHaveLength(2);
+    for (const span of bidet) {
+      expect(span).toBeGreaterThan(0);
+      expect(span).toBeLessThanOrEqual(r.w * 0.1);
+    }
   });
 
-  it("a bidet's bowl is the first node and its tap deck stands on the bowl's rear rim", () => {
+  it("a bidet's valves flank its spout above the bowl, and the jet runs from the spout into the bowl to the waste", () => {
     const r: Rect = { x: 0, y: 0, w: 400, h: 700 };
-    const [bowl, , deck] = draw(drawBidet, r) as [SceneNode, SceneNode, SceneNode];
-    const bowlTop = Math.min(...pointsOf(bowl).map((p) => p.y));
-    const deckBottom = Math.max(...pointsOf(deck).map((p) => p.y));
-    expect(deckBottom, "the deck overlaps the bowl's rim rather than floating behind it").toBeGreaterThan(bowlTop);
+    const g = glyphCtx(theme, sizes);
+    const nodes = draw(drawBidet, r);
+    const circle = (n: SceneNode) => n.prim as Extract<SceneNode["prim"], { t: "circle" }>;
+    const body = nodes[0]!;
+    const bowl = nodes[1]!;
+    expect(body.prim.t).toBe("path");
+    expect(bowl.prim.t).toBe("path");
+    const bodyX = pointsOf(body).map((p) => p.x);
+    const axis = (Math.min(...bodyX) + Math.max(...bodyX)) / 2;
+    const bowlPts = pointsOf(bowl);
+    const bowlTop = Math.min(...bowlPts.map((p) => p.y));
+    const bowlBottom = Math.max(...bowlPts.map((p) => p.y));
+    const bowlHalf = (Math.max(...bowlPts.map((p) => p.x)) - Math.min(...bowlPts.map((p) => p.x))) / 2;
+
+    const valves = nodes.filter((n) => n.prim.t === "circle" && n.paint.fill === g.body).map(circle);
+    expect(valves).toHaveLength(2);
+    const [left, right] = [...valves].sort((a, b) => a.center.x - b.center.x) as [ReturnType<typeof circle>, ReturnType<typeof circle>];
+    expect(left.center.x + right.center.x, "a mirror pair about the axis").toBeCloseTo(2 * axis, 9);
+    expect(left.center.y).toBeCloseTo(right.center.y, 9);
+    expect(left.r).toBeCloseTo(right.r, 9);
+    expect(left.center.y + left.r, "the valves stand above the bowl").toBeLessThan(bowlTop);
+
+    const rings = nodes.filter((n) => n.prim.t === "circle" && n.paint.fill === "none").map(circle);
+    expect(rings).toHaveLength(1);
+    const spout = rings[0]!;
+    expect(spout.center.x, "the spout is on the axis").toBeCloseTo(axis, 9);
+    expect(spout.center.x - spout.r).toBeGreaterThan(left.center.x + left.r);
+    expect(spout.center.x + spout.r).toBeLessThan(right.center.x - right.r);
+
+    const jets = nodes.filter((n) => n.prim.t === "line");
+    expect(jets).toHaveLength(1);
+    const jet = jets[0]!.prim as Extract<SceneNode["prim"], { t: "line" }>;
+    const [from, to] = jet.a.y < jet.b.y ? [jet.a, jet.b] : [jet.b, jet.a];
+    expect(from.x).toBeCloseTo(axis, 9);
+    expect(to.x).toBeCloseTo(axis, 9);
+    expect(from.y, "the jet leaves the spout's front edge").toBeCloseTo(spout.center.y + spout.r, 9);
+    expect(to.y, "and reaches into the bowl").toBeGreaterThan(bowlTop);
+
+    const wastes = nodes.filter((n) => n.prim.t === "circle" && n.paint.fill !== "none" && n.paint.fill !== g.body).map(circle);
+    expect(wastes).toHaveLength(1);
+    const waste = wastes[0]!;
+    expect(waste.center.x).toBeCloseTo(axis, 9);
+    expect(waste.center.y - waste.r, "the waste lies inside the bowl").toBeGreaterThan(Math.max(bowlTop, to.y));
+    expect(waste.center.y + waste.r).toBeLessThan(bowlBottom);
+    expect(waste.r).toBeLessThan(bowlHalf);
   });
 
   it("a urinal's bowl is a U closed on the wall face — square back corners, a rounded front", () => {

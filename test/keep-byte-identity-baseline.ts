@@ -10,7 +10,7 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.299, d5157ce83 on 919a525a2. Only examples/furnished-flat.arch moves. The bidet is redrawn as one body with a flat back, two valves and a spout, a jet line and a wider bowl.
+ * Taken: RM9.299, on ebc1e2088 plus its review round 1 (the valves written as true circles: the same picture, new SVG bytes). Only examples/furnished-flat.arch moves. The bidet is redrawn as one body with a flat back, two valves and a spout, a jet line and a wider bowl.
  * Putting the previous SVG back recovers the old digest. The evaluation steps are unchanged.
  * examples/furnished-flat.arch — RM9.299: the bidet redrawn (was e3b0956b).
  * Earlier: RM-D332 (RM9.283 item 2): `W_SWING_OBSTRUCTED` lists every piece the leaf meets, the first worded as before; only lint() moves, on the two rows whose leaf meets two pieces under the default ruleset, measured on c53a24b plus that rule edit.
@@ -127,7 +127,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/furnished-flat.arch",
-    "f31eb8ef11bfbf8582ce370477f5b3bab4717d2bb304da2b8713c14267a2bfa7",
+    "9067b5a3dfd22b56db9e6b7afb06ba1d4ccafc7f3b514d1515cd10ea6930cd2d",
     997,
   ],
   [
