@@ -9,7 +9,7 @@ import {
 } from "@chanmeng666/archlang-3d";
 import { followRoute } from "./walk-follow.js";
 import { walkPicking } from "./walk-pick.js";
-import type { ViewControl, ViewState } from "@chanmeng666/archlang-3d/browser";
+import type { Presentation, ViewControl, ViewState } from "@chanmeng666/archlang-3d/browser";
 import { walkMap } from "./walk-map.js";
 import { walkSettings, stick } from "./walk-controls.js";
 import { rotate, walkMotion } from "./walk-motion.js";
@@ -35,6 +35,7 @@ export function mountWalk(
   swapMesh: (state: ViewState) => boolean,
   onStorey: (level: number) => void,
   fade: () => void,
+  presentation: () => Presentation | undefined,
 ) {
   const toggle = document.createElement("button");
   toggle.className = "p3d-btn walk-toggle";
@@ -107,6 +108,16 @@ export function mountWalk(
   pin.title = "Last walk position";
   stage.append(banner, pin);
   let pinTimer = 0;
+  function operate(x: number, y: number) {
+    const result = presentation()?.toggle(x, y);
+    if (result) settings.message(result);
+    return !!result;
+  }
+  function blocked(at: WalkPose, next: WalkPose) {
+    if (!presentation()?.blocked(at, next)) return false;
+    settings.message("Closed door · Click the door or aim and press E.");
+    return true;
+  }
   const pick = walkPicking(
     stage,
     canvas,
@@ -119,6 +130,7 @@ export function mountWalk(
       else travel(pose, "Floor point", jump, false);
     },
     () => settings.message("Choose clear floor space."),
+    operate,
   );
 
   function ensureFloors() {
@@ -183,6 +195,7 @@ export function mountWalk(
         settings.message("Route blocked. Choose another point.");
         return;
       }
+      if (blocked(session.pose, update.pose)) return cancelRoute();
       session.pose = update.pose;
       const label = destination + " · " + (route.remaining / 1000).toFixed(1) + " m";
       if (instruction.textContent !== label) instruction.textContent = label;
@@ -423,6 +436,7 @@ export function mountWalk(
   function move(forward: number, right: number) {
     if (!session) return;
     const next = session.floor.move(session.pose, forward, right);
+    if (blocked(session.pose, next)) return;
     if (session.pose !== next) dirty = true;
     session.pose = next;
   }
@@ -452,7 +466,7 @@ export function mountWalk(
     const reduced = reducedMotion();
     const pose = motor.step(session.floor, session.pose, input, dt, settings.assist, reduced);
     if (session.pose !== pose) dirty = true;
-    session.pose = pose;
+    session.pose = blocked(session.pose, pose) ? { ...session.pose, yaw: pose.yaw, pitch: pose.pitch } : pose;
     pending.clear();
     if (wheel) {
       const amount = reduced || Math.abs(wheel) < 1 ? wheel : wheel * (1 - Math.exp(-dt * 20));
@@ -477,6 +491,11 @@ export function mountWalk(
     }
     if (e.target !== canvas) return;
     const key = e.key.toLowerCase();
+    if (key === "e" && !e.repeat) {
+      e.preventDefault();
+      if (!operate(0.5, 0.5)) settings.message("Aim at a door or window.");
+      return;
+    }
     if (key === "m" && !e.repeat) {
       e.preventDefault();
       settings.release();
@@ -557,6 +576,79 @@ export function mountWalk(
 
   return {
     stop: suspend,
+    get height() {
+      return settings.height;
+    },
+    rooms() {
+      ensureFloors();
+      return destinations.filter((d) => d.room).map(({ name, pose }) => ({ name, pose }));
+    },
+    // Resolve saved poses against this exact building, including intermediate stair landings.
+    restore(saved: WalkPose, eye: number) {
+      if (!view || !prepare) return false;
+      const previous = settings.height;
+      const lens = settings.fov;
+      settings.lens(eye, saved.fov);
+      if (eye !== previous || !floors.length) {
+        const next = prepare();
+        const floor = next.floors.find((f) => f.level.level === saved.level);
+        if (!floor?.resume(saved)) {
+          settings.lens(previous, lens);
+          return false;
+        }
+        ({ floors, destinations } = next);
+        next.installMap();
+        showRooms();
+      }
+      const floor = floors.find((f) => f.level.level === saved.level);
+      const pose = floor?.resume(saved);
+      if (!pose || !floor) {
+        settings.lens(previous, lens);
+        return false;
+      }
+      stop();
+      const back = session?.back ?? view.state();
+      session = { floor, pose, back };
+      mode(true);
+      onStorey(pose.level);
+      draw();
+      return true;
+    },
+    guide(goal: WalkPose) {
+      if (!session) return;
+      const search = walkRoute(floors, session.pose, goal);
+      let path: ReturnType<typeof followRoute> | undefined;
+      return (dt: number) => {
+        if (!session) return "skip";
+        if (!path) {
+          const start = performance.now();
+          do {
+            const next = search.next();
+            if (next.done) {
+              if (!next.value) return "skip";
+              path = followRoute(next.value, true);
+              break;
+            }
+          } while (performance.now() - start < 7);
+          if (!path) return "moving";
+        }
+        // Sub-step even at double playback speed, including the threshold of a closed door.
+        const slices = Math.max(1, Math.ceil(dt / 0.04));
+        for (let i = 0; i < slices; i++) {
+          const floor = floors.find((f) => f.level.level === session!.pose.level)!;
+          const update = path.step(floor, session.pose, dt / slices, false);
+          if (!update) return "skip";
+          if (blocked(session.pose, update.pose)) return "blocked";
+          session.pose = update.pose;
+          if (update.done) {
+            draw();
+            return "arrived";
+          }
+        }
+        draw();
+        return "moving";
+      };
+    },
     get position() {
       return session?.pose;
     },

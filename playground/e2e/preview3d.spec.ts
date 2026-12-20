@@ -2224,3 +2224,60 @@ test.describe("3D inspection", () => {
     await expect(page.locator(".inspect-overlay button[aria-pressed=true]")).toBeVisible();
   });
 });
+
+test.describe("3D presentation", () => {
+  test.use({ reducedMotion: "reduce" });
+  test("switches finishes reversibly and operates a hinged door on the settled frame", async ({ page }) => {
+    await page.goto(`/${await shareHash(SIMPLE_PLAN)}&3d`);
+    await waitFor3d(page);
+    await page.locator(".present-launch").click();
+    const panel = page.locator(".present-panel");
+    const press = (name: string) => panel.getByRole("button", { name, exact: true }).click();
+    const original = await current(page);
+    await press("Clay");
+    const clay = await current(page);
+    expect(clay).not.toBe(original);
+    await press("Presentation");
+    expect(await current(page)).not.toBe(clay);
+    await press("Architectural");
+    await press("Close presentation tools");
+    expect(await current(page)).toBe(original);
+    const [x, y] = await page.evaluate(() => {
+      const [u, v] = window.__preview3d!.view!.project([3000, 1200, 4000])!;
+      const box = document.querySelector(".p3d-canvas")!.getBoundingClientRect();
+      return [box.x + box.width * u, box.y + box.height * v];
+    });
+    await page.mouse.click(x!, y!);
+    await expect(page.locator(".walk-status")).toContainText("Open");
+    expect(await current(page)).not.toBe(original);
+  });
+
+  test("persists views on this plan and plays an orbit-to-walk tour that hands back control", async ({ page }) => {
+    await page.goto(`/${await shareHash(SIMPLE_PLAN)}&3d`);
+    await waitFor3d(page);
+    const press = (name: string) => page.locator(".present-panel").getByRole("button", { name, exact: true }).click();
+    async function save(name: string) {
+      await page.locator(".present-launch").click();
+      await press("Views");
+      await page.getByLabel("View name", { exact: true }).fill(name);
+      await press("+ Save view");
+      await press("Close presentation tools");
+    }
+    await save("Outside");
+    await page.locator(".walk-toggle").click();
+    await save("Inside");
+    await page.reload();
+    await waitFor3d(page);
+    await page.locator(".present-launch").click();
+    await press("Views");
+    await expect(page.locator(".present-name")).toHaveCount(2);
+    await press("Play tour");
+    await page.getByRole("button", { name: "Pause tour" }).click();
+    await page.getByRole("button", { name: "Next view" }).click();
+    await expect(page.locator(".p3d-stage")).toHaveAttribute("data-walk", "");
+    await page.locator(".p3d-canvas").focus();
+    await page.keyboard.press("w");
+    await expect(page.locator(".present-bar")).toBeHidden();
+    await expect(page.locator(".walk-toggle")).toBeVisible();
+  });
+});

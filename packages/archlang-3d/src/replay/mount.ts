@@ -65,6 +65,7 @@ import {
 } from "../materials.js";
 import type { ReplayPayload } from "./payload.js";
 import type { Mesh3D } from "../mesh/types.js";
+import { presentation, type Presentation, type PresentationOptions } from "./presentation.js";
 import { type Inspection, inspectionLayer } from "./inspection.js";
 import type { WalkPose } from "./walk.js";
 import { stripAt } from "./strip.js";
@@ -77,6 +78,7 @@ import { faceParts, joinedGroups, wallFaces, wallOutline } from "./wall-lines.js
 export type { ReplayNode, ReplayPayload } from "./payload.js";
 
 export interface ReplayHandle {
+  presentation?: Presentation;
   inspection?: Inspection;
   /** Render the frame at replay time `t` (clamped to [0, 1]) into the canvas, synchronously. */
   seek: (t: number) => void;
@@ -154,6 +156,7 @@ export interface ViewControl {
 }
 
 export interface MountOptions {
+  presentation?: PresentationOptions;
   /** Optional inspection of the same assembled mesh used to build the payload. */
   inspection?: { mesh: Mesh3D; onFrame: () => void };
   /** Interactive hosts can lower only the GPU buffer while moving, keeping output dimensions. */
@@ -321,6 +324,11 @@ export function mountReplay(
   // partners it meets all stand at full height (`seams`).
   const flats = flatLines(p.nodes);
   const seams: Array<{ lines: LineSegments; partners: number[] }> = [];
+  const pairs = new Map(
+    opts.presentation?.mesh.nodes
+      .filter((n) => n.kind === "door" && !n.part && n.shells.length === 2)
+      .map((n) => [n.key, n.shells[0]!.indices.length]),
+  );
   for (const [ni, node] of p.nodes.entries()) {
     if (node.kind === "door" && (!node.part || node.part === "frame" || node.part === "glass"))
       doorPanels.add(node.key);
@@ -406,7 +414,15 @@ export function mountReplay(
       return mesh;
     };
     const attr = new BufferAttribute(pos, 3);
-    if (n.groups) {
+    const pair = pairs.get(n.key);
+    if (pair) {
+      // Two leaves share one element id but rotate about their own jambs.
+      for (const [leaf, indices] of [n.indices.slice(0, pair), n.indices.slice(pair)].entries()) {
+        const start = g.children.length;
+        add(attr, indices, theme.colors.door ?? furniture, false, 1, true);
+        for (const part of g.children.slice(start)) part.userData.leaf = leaf;
+      }
+    } else if (n.groups) {
       // A T0 piece (visual-assets V1): one mesh per material slot, coloured from the one palette
       // the GLB writer reads too; `body` keeps the kind's own colour.
       let at = 0;
@@ -721,7 +737,8 @@ export function mountReplay(
         const h = Math.max(1, Math.round(H * scale));
         if (gl.width !== w || gl.height !== h) renderer.setSize(w, h, false);
       }
-      renderer.render(scene, cam);
+      if (studio) studio.paint(cam, typeof holder === "object" ? holder : undefined);
+      else renderer.render(scene, cam);
       ctx.globalAlpha = 1;
       if (gl.width === W && gl.height === H) ctx.drawImage(gl, 0, 0);
       else ctx.drawImage(gl, 0, 0, W, H);
@@ -755,11 +772,13 @@ export function mountReplay(
     }
     for (const [key, { g, flat, base, lift }] of nodes) {
       const st = s.nodes.get(key);
+      const visible = g.visible;
       g.visible =
         st?.visible === true &&
         !inspector?.hidden(key) &&
         (storeyOf.get(key) ?? 0) < shown &&
-        !(typeof holder === "object" && doorPanels.has(key));
+        !(!studio && typeof holder === "object" && doorPanels.has(key));
+      if (visible !== g.visible || tNow !== 1 || g.scale.y !== 1) studio?.invalidate();
       g.scale.y = Math.max(flat, st?.rise ?? 0);
       if (lift !== 0) g.position.y = base + settledLift(lift, s.settle);
     }
@@ -841,9 +860,43 @@ export function mountReplay(
           out,
           solids,
           () => {
+            studio?.invalidate();
             if (!disposed) draw(1);
           },
           (box) => focus(box),
+        )
+      : undefined;
+  const studio =
+    opts.interactive && opts.presentation
+      ? presentation(
+          opts.presentation,
+          renderer,
+          scene,
+          persp,
+          key,
+          fill,
+          solids,
+          nodes,
+          p.nodes,
+          mid,
+          Math.max(1000, halfDiagonal * 1.03),
+          ground,
+          () => {
+            if (!disposed) draw(tNow);
+          },
+          () => tNow === 1 && !inspector?.active,
+          (state) => {
+            if (state.camera === "walk") return;
+            if (state.camera === "free") return state;
+            const f = presetOf(state.camera === "replay" ? "iso" : state.camera);
+            return {
+              camera: "free",
+              storeys: state.storeys,
+              position: cameraPosition(f.target, f.dist, f),
+              target: f.target,
+              fov: f.fov,
+            };
+          },
         )
       : undefined;
   const view = opts.interactive ? interact() : undefined;
@@ -1176,10 +1229,20 @@ export function mountReplay(
     disposed = true;
     unhook();
     for (const o of owned) o.dispose();
+    studio?.dispose();
     inspector?.dispose();
     renderer.dispose();
     renderer.forceContextLoss();
   }
 
-  return { seek, frameHash, ready, dispose, resize, inspection: inspector?.control, ...(view ? { view } : {}) };
+  return {
+    seek,
+    frameHash,
+    ready,
+    dispose,
+    resize,
+    presentation: studio?.control,
+    inspection: inspector?.control,
+    ...(view ? { view } : {}),
+  };
 }

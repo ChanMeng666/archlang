@@ -251,6 +251,9 @@ export function inspectionLayer(
   };
   return {
     control,
+    get active() {
+      return !!state;
+    },
     hidden: (key: string) => state?.hidden.has(key),
     dispose() {
       clearCaps();

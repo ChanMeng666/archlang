@@ -79,6 +79,7 @@ import {
 } from "@chanmeng666/archlang-3d/browser";
 import { adapt3d, mesh3d } from "./plan3d.js";
 import { worldFor } from "./lib-world.js";
+import { presentationTools } from "./present3d.js";
 import { mountWalk } from "./walk3d.js";
 import { locate, type Entry } from "./walk-plan.js";
 import { reducedMotion, stageTools } from "./stage3d.js";
@@ -235,7 +236,7 @@ const btn = (text: string, cls: string, label?: string): HTMLButtonElement => {
 
 export function mountPreview3d(
   host: HTMLElement,
-  selectStorey: (level: number, follow?: boolean) => void,
+  selectStorey: (level: number | "all", follow?: boolean) => void,
   links: InspectLinks,
 ): Preview3d {
   host.replaceChildren();
@@ -503,6 +504,35 @@ export function mountPreview3d(
       selectStorey(level);
     },
     tools.fade,
+    () => handle?.presentation,
+  );
+  const present = presentationTools(
+    stage,
+    canvas,
+    foot,
+    walk,
+    () => {
+      touched();
+      stop();
+      shutInfo(false);
+      tools.interrupt();
+      setScrub(1);
+      handle?.view?.at(1);
+    },
+    (level) => {
+      if (!last) return false;
+      if (level === last.level) return true;
+      const { source, drawn } = last;
+      if (level !== null && drawn?.pages && !drawn.pages.some((page) => page.level === level)) return false;
+      if (!build(source, level, keyOf(source, level), drawn)) return false;
+      selectStorey(level ?? "all");
+      return true;
+    },
+    tools.fade,
+    () => {
+      handle?.resize(...sizeNow());
+      handle?.view?.at(1);
+    },
   );
   let parkedPlay: (() => void) | undefined;
   let parkedTurn: (() => void) | undefined;
@@ -516,6 +546,7 @@ export function mountPreview3d(
     if (unseen.size > 0) {
       tools.interrupt();
       walk.stop();
+      present.pause();
       return;
     }
     const play = parkedPlay;
@@ -584,7 +615,8 @@ export function mountPreview3d(
     const h = canvas.clientHeight;
     if (w < 2 || h < 2) return [WIDTH, HEIGHT];
     let dpr = Math.min(touchScreen() ? MAX_DPR_TOUCH : MAX_DPR, Math.max(1, window.devicePixelRatio || 1));
-    if (w * h * dpr * dpr > MAX_PIXELS) dpr = Math.sqrt(MAX_PIXELS / (w * h));
+    if (present.videoWidth) dpr = present.videoWidth / Math.max(w, h);
+    else if (w * h * dpr * dpr > MAX_PIXELS) dpr = Math.sqrt(MAX_PIXELS / (w * h));
     return [Math.max(1, Math.round(w * dpr)), Math.max(1, Math.round(h * dpr))];
   };
   if (typeof ResizeObserver === "function") {
@@ -630,6 +662,7 @@ export function mountPreview3d(
     tools.reset();
     stop();
     stopTurn();
+    present.bind();
     dock.bind();
     walk.bind();
     handle?.dispose();
@@ -724,8 +757,15 @@ export function mountPreview3d(
         mountReplay(canvas, payload, undefined, {
           interactive: true,
           onTake: stop,
-          inspection: { mesh: visibleMesh, onFrame: dock.paint },
-          renderScale: tools.renderScale,
+          inspection: {
+            mesh: visibleMesh,
+            onFrame: () => {
+              dock.paint();
+              present.capture();
+            },
+          },
+          presentation: { mesh: visibleMesh, levels: r.scene.levels, storeys: r.storeys, reduced: reducedMotion },
+          renderScale: () => (present.videoWidth ? 1 : tools.renderScale()),
           transition: tools.transition,
         }),
       );
@@ -767,6 +807,9 @@ export function mountPreview3d(
       return false;
     }
     handle = next;
+    present.bind(
+      next.view && next.presentation ? { view: next.view, api: next.presentation, source, level } : undefined,
+    );
     window.__preview3d = next;
     window.__preview3dGl = gl;
     if (gl) watchContext(gl, next);
@@ -790,7 +833,14 @@ export function mountPreview3d(
     stop();
     const mine = generation;
     void h.ready.then(() => {
-      if (mine !== generation || walk.active || stage.hasAttribute("data-inspect")) return;
+      if (
+        mine !== generation ||
+        walk.active ||
+        stage.hasAttribute("data-inspect") ||
+        stage.hasAttribute("data-present") ||
+        present.active
+      )
+        return;
       if (reducedMotion()) {
         seek(1);
         return;
@@ -843,6 +893,7 @@ export function mountPreview3d(
       if (h !== handle) return;
       e.preventDefault();
       if (lost) return;
+      present.hide();
       lost = { playing: playing(), turning: turning(), t: Number(scrub.value) };
       walk.stop();
       stop();
@@ -906,6 +957,7 @@ export function mountPreview3d(
         resume = false;
         resetOnShow = false;
         if (build(source, level, key, drawn)) {
+          if (present.restoreLink()) return;
           showCoach();
           if (first && !reducedMotion()) {
             // The session's first open (PG-D4): the replay once, then the turntable.
@@ -948,6 +1000,7 @@ export function mountPreview3d(
       else drawAt(t);
     },
     hide() {
+      present.hide();
       tools.hide();
       walk.stop();
       resume = playing();

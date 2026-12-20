@@ -162,6 +162,12 @@ export function walkSettings(
     locked,
     release,
     freeLook,
+    lens(h: number, angle: number | undefined) {
+      eye = h;
+      fov = angle;
+      height.input.value = String(eye / 10);
+      update();
+    },
     get height() {
       return eye;
     },

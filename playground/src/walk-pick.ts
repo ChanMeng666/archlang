@@ -10,6 +10,7 @@ export function walkPicking(
   visitor: () => WalkPose | undefined,
   select: (pose: WalkPose, jump: boolean) => void,
   invalid: () => void,
+  toggle: (x: number, y: number) => boolean,
 ) {
   const overlay = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   overlay.classList.add("walk-destination");
@@ -88,6 +89,12 @@ export function walkPicking(
       time = e.timeStamp;
     const double = previous && time - previous.time < 380 && Math.hypot(x - previous.x, y - previous.y) < 16;
     const pose = visitor();
+    const box = canvas.getBoundingClientRect();
+    const lock = document.pointerLockElement === canvas;
+    if (toggle(lock ? 0.5 : (x - box.left) / box.width, lock ? 0.5 : (y - box.top) / box.height)) {
+      previous = undefined;
+      return;
+    }
     const target = double && previous?.pose ? previous.pose : pose || double ? pick(x, y, false) : undefined;
     previous = double ? undefined : { x, y, time, pose: target };
     if (target) select(target, !!double);

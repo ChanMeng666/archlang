@@ -84,11 +84,15 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `camera.ts` | The replay's end camera as plain maths (card A3, look notes round 1): the viewer and the tests read the same functions, so "the end frame fills the canvas" is a property a test can check without a browser. Millimetres, the exporters' axes… | none |
 | `chromium.ts` | Playwright's Chromium, loaded on demand. `playwright-core` is an optional peer, not a dependency: a consumer that never renders a frame (a GLB, a scene, the replay HTML) never installs it. Only the paths that start a browser (`view`'s key… | none |
 | `facts.ts` | The metrics strip's numbers (card G4), read from the core's public `describe()` and `lint()` for the same source the replay was built from: nothing is measured here and nothing is guessed. The strip itself (`strip.ts`) is browser-safe and… | none |
+| `finishes.ts` | Deterministic, tileable finish swatches. UVs are in plan space across room boundaries. | none |
 | `floor-lines.ts` | The outlines of the flat pieces in the 3D preview (the floors and the site's surfaces), browser-safe and pure: no line on the seam where two pieces of one finish meet at one height. | none |
 | `html.ts` | The single-file replay HTML (card A3): the viewer and the pinned three.js as one inline script (`viewer-bundle.ts`; browser target, nothing loaded from a network), the mesh, the event table and the core's own SVG as an inline JSON… | none |
 | `inspection.ts` | Interactive inspection of the assembled scene. No changes to replay or export geometry. | none |
+| `leaves.ts` | Articulate the settled preview only. The authored cuts, trim, replay and export mesh stay fixed. | none |
+| `lighting.ts` | Optional daylight rig. Depth-based contact shading uses camera-space mm at any zoom. | none |
 | `mount.ts` | The replay's renderer (card A3), browser-only: `mountReplay(canvas, payload)` draws the frame at replay time `t` into `canvas`, synchronously, and hashes the composed frame (plan §6.5). Two hosts use it: the single-file replay HTML… | none |
 | `payload.ts` | The replay's data (card A3), browser-safe: `replayPayload(mesh, opts)` is what a replay carries for `mesh`, whether the single-file HTML inlines it (`html.ts`, Node) or the playground's 3D preview tab builds it in the browser (card A5)… | none |
+| `presentation.ts` | Optional settled-scene controls. The caller supplies the interactive frame clock. | none |
 | `section.ts` | Axis-aligned cuts in scene millimetres. Slice the original closed shells, before rendering removes adjoining faces. Even/odd spans preserve holes and separate islands. | none |
 | `strip-dom.ts` | The strip's DOM half, apart from `strip.ts` so that the types of `.` and `./node` need no DOM lib. | none |
 | `strip.ts` | The replay's metrics strip (card G4): a line of plain facts under the picture, each shown when the replay reaches the stage that draws it. Browser-safe and free of the core: the facts come in as numbers (`facts.ts` reads them from the… | none |
@@ -174,6 +178,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `actions.ts` | The header/panel action buttons: Format, Finish and Saved (the More menu), Repair furniture, the Share menu (Copy link, short or full; Embed; Export: Copy SVG / PNG and the downloads, SVG · PNG · PDF · DXF · TXT · GLB, ruling PG-D5), Copy… | none |
 | `arch-completion.ts` | CodeMirror 6 autocompletion for ArchLang, backed by the core's pure `completion()` language service (the same engine the LSP/editor use). | none |
 | `bundled-libs.ts` | The library modules the bundled examples `import` (card SR8.2): every `examples/showcase/lib/*.arch`, read from the directory (never a hand list), keyed by the path those examples import it by, `lib/<file>.arch`… | none |
+| `capture3d.ts` | Capture only the 3D drawing. The DOM, pointer, editor, map and controls never enter a frame. | none |
 | `checks-overlay.ts` | The Checks overlay's string work, pure (unit-tested in Node): lifting the review rings out of the sheet `arch preview --review` draws, and laying them over the drawing on screen. | none |
 | `checks-panel.ts` | Checks (public-surfaces P6): the Checks layer toggle on the drawing's toolbar (beside Paths, ruling PG-D3) draws, over the drawing, the review rings `arch preview --review` draws, from the same function (src/cli/review.ts, built as… | none |
 | `compile-worker.ts` | The playground's compile job, and the Web Worker it runs in (card MP6, ruling MP-D6: typing never freezes the page). A playground file, not core: `compile()`, `describe()` and `lint()` are the core's, called exactly as the page called… | none |
@@ -220,6 +225,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `nudge.ts` | The one quiet pointer at Make your own: the stage notice (main.ts `flash`) with a "Make your own" action, after a visitor has shown interest (the third plan switch, or the first knob let go), never a modal and never focused. It is the… | none |
 | `pan-zoom.ts` | Pan / zoom / fit for the SVG preview — a tiny zero-dependency controller. | none |
 | `plan3d.ts` | The 3D preview's one way from a plan's source to its Mesh3D (card X5), apart from the DOM so a Node test runs it exactly as the page does (`playground/test/glb-export.test.ts`): what the 3D preview shows and what Download GLB writes both… | none |
+| `present3d.ts` | On-demand presentation tools shared by orbit and walk. | none |
 | `press-core.ts` | The core functions the header actions run only when a button is pressed (card 3.18): Format, Finish, Repair furniture and the DXF and TXT downloads. actions.ts reaches them through one dynamic import of this door (`loadActionsCore`), so a… | none |
 | `preview.ts` | The SVG preview: the pan/zoom controller, the SVG-into-stage display, the floating toolbar (zoom / fit / fullscreen and the Paths layer; copying and downloading the drawing are Share → Export since card PG4, ruling PG-D5), and the… | none |
 | `preview3d.ts` | The "3D preview" output tab (card A5). Loaded on first open only (`main.ts` imports this module dynamically), so three.js and the separate archlang-3d package never reach the startup chunks. | none |
@@ -240,7 +246,9 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `svg-sanitize.ts` | The one way a compiled SVG string becomes a DOM node in a browser surface. The compiler emits only `circle defs desc g line mask path pattern polygon rect svg text title tspan`, all in the SVG namespace, so none of what is removed here is… | none |
 | `takeoff-panel.ts` | Takeoff, the Facts tab's second section: `describe --facts quantities` in the browser. It runs the SAME core calls as `arch takeoff` (`describe` with the `quantities` fact, `describeLevel` for the storey on screen, `takeoffCsv` for the… | none |
 | `telemetry.ts` | The page's events (ruling RM-D86, card FW4): what the playground counts, sent to its own Worker (`POST /api/event`, worker/event-core.ts) with `navigator.sendBeacon`, and nothing else. An event is a name, one listed word and the… | none |
+| `tour3d.ts` | One cancellable timeline for orbit moves, floor routes, scene changes and pauses. | none |
 | `viewer.ts` | Shared SVG-into-stage helper for the pan/zoom preview. Injects an SVG string into `stage`, gives it a definite pixel size from its `viewBox` (so the stage has real dimensions to fit), and hands the size to the pan/zoom controller. Used by… | none |
+| `viewpoints.ts` | Saved cameras use the same representation for local bookmarks and visitor links. Treat both as untrusted. Only known fields and bounded coordinates reach the camera. | none |
 | `walk-controls.ts` | View preferences, relative mouse input and two independent touch sticks. | none |
 | `walk-follow.ts` | Follow a verified route by distance, independent of the frame rate. | none |
 | `walk-map.ts` | Plan-aligned locator for the walk. The marker moves without rebuilding the plan. | none |
