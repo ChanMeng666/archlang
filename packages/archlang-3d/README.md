@@ -121,21 +121,25 @@ are this project's own; no drafting standard is claimed.
 npx archlang3d roof-plan plan.arch -o roof-plan.svg
 ```
 
-One SVG sheet of the roofs the plan declares (`roof … ridge x|y` or `rise <side>`, and `edges`), seen from
-above, on one sheet for the whole building, turned as the plan is (not to north). It draws each roof's
-outline and ridge, one arrow a plane pointing down the slope with its pitch in degrees (one decimal, worked
-out from the plane), the levels of the ridges, the eaves at the outer wall face where the plan states them,
-a mono-pitch's high side and the top of a wall whose `height` the plan writes, from ±0.000 in metres; the
-outer wall face dashed where a roof is over it and solid where none is; and a north point when the plan
-writes `north`. Where roofs overlap, the higher is drawn and the lower is not. The sheet says
-示意，非施工图 / Schematic, not for construction, and no flag takes that away.
+The roof plan shows all declared roofs on one SVG sheet, seen from above in the plan's orientation.
+It draws outlines and ridges, with a downhill arrow and pitch in degrees (rounded to one decimal)
+for each visible slope. Levels are in metres from ±0.000 for ridges, eaves, mono-pitch high sides
+and the tops of walls with a written `height`. Eaves levels are measured at the outer wall face for
+`roof overhang` and at the outline's edge for `roof polygon`. The outer wall face is dashed under a
+roof and solid elsewhere. A visible `north` setting adds a north point. The sheet always says
+示意，非施工图 / Schematic, not for construction.
 
-Not drawn, and the sheet says so: where two roofs meet (no valleys: each ends at its own outline), a roof
-wholly under another, the hips of an `edges` roof, roof windows; a roof with an outline and no planes is
-drawn as its outline, with no fall or level. Not drawn, and listed in `--json`'s `assumptions`: gutters and
-downpipes, tiles and membranes, rafters and purlins, dormers and parapets. A plan that declares no roof
-planes is refused (`E3D_NO_ROOF`, exit 2) with a `roof` line you can paste. Without `-o` the file goes
-beside the plan as `plan.roof-plan.svg`; `--json` reports it as `section` and `elevation` do.
+Where roofs overlap, only the higher one at each point is visible. The sheet explains when the
+meeting is undeclared. If the roofs cross, the line where they cross is not drawn. The sheet also
+reports wholly hidden roofs, omitted hips of an `edges` roof, roof windows and the number of labels
+that did not fit. A roof without planes contributes only its outline. The `--json` assumptions
+list further omissions including gutters and downpipes, tiles and membranes, rafters and purlins,
+dormers and parapets.
+
+A plan without roof planes is refused (`E3D_NO_ROOF`, exit 2). The message includes a `roof` line
+to paste before the plan's closing brace only when the command can verify it draws there.
+Without `-o` the file goes beside the plan as `plan.roof-plan.svg`. The `--json` report follows
+the same format as `section` and `elevation`.
 
 ## Library
 

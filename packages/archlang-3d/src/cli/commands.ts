@@ -351,7 +351,10 @@ function drawn(cmd: "section" | "elevation" | "roof-plan", p: Parsed, ask: ViewA
     });
   else if (out !== "-") say(`archlang3d: wrote ${out} (${r.sheet.scale}, ${bytes} bytes)`);
   // A storey's name is the plan's own text: no control character of it reaches the terminal.
-  for (const n of r.notes) say(`archlang3d: ${n.en} ${n.zh}`.replace(/\p{Cc}/gu, " "));
+  for (const n of r.notes) {
+    const words = ask.kind === "roof-plan" ? `${n.zh} ${n.en}` : `${n.en} ${n.zh}`;
+    say(`archlang3d: ${words}`.replace(/\p{Cc}/gu, " "));
+  }
   for (const d of diagnostics) say(`archlang3d: ${d.code}: ${d.message}`);
   return 0;
 }

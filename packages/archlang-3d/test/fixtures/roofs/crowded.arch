@@ -1,0 +1,11 @@
+# Five separate mono roofs, each with a high side, an eave and a pitch, too close to label all fifteen.
+plan "Crowded roofs" {
+  units mm
+  wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  room id=r at (0,0) size 6000x4000 label "R"
+  roof polygon (1000,2000) (1300,2000) (1300,2350) (1000,2350) rise up pitch 10 eaves 3000
+  roof polygon (1320,2000) (1620,2000) (1620,2350) (1320,2350) rise up pitch 10 eaves 3000
+  roof polygon (1640,2000) (1940,2000) (1940,2350) (1640,2350) rise up pitch 10 eaves 3000
+  roof polygon (1960,2000) (2260,2000) (2260,2350) (1960,2350) rise up pitch 10 eaves 3000
+  roof polygon (2280,2000) (2580,2000) (2580,2350) (2280,2350) rise up pitch 10 eaves 3000
+}

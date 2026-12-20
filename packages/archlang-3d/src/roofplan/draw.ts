@@ -1,20 +1,19 @@
 /**
  * A plan's roof plan as one SVG sheet (card DS23, `docs/plans/drawing-set/design/roof-plan.md` §§ 2, 4, 6): what
  * `roofPlan` says is seen from above, laid out at a scale off the shared ladder, with the pens of § 4, one arrow
- * and the pitch per plane seen, the levels from ±0, a north point where the plan writes `north`, and what a reader
+ * and the pitch per plane seen, the levels from ±0, a north point for a visible `north`, and what a reader
  * must be told of what is not in it. Pure: source in, text out, the same bytes every time. A plan that declares no
  * roof planes is refused by name (`E3D_NO_ROOF`), never drawn empty.
  *
  * Words beside a line never sit on a line or on other words. Each is tried in turn at places worked out from the
  * shape it labels (beside the seen stretch of its line, or beside its arrow, on either side and a little further
- * out, or along the stretch), measured with the widths the sheet is laid out by; the first place that is clear,
- * inside the drawing's band, is taken. Where none is, the words are left off the sheet and the ledger says so
- * (`roof-plan-text-omitted`).
+ * out, or along the stretch). Prefer a clear place on the labelled plane itself. If no place in the drawing's
+ * band is clear, report the count on the sheet and the details in the ledger (`roof-plan-text-omitted`).
  */
 import * as core from "@chanmeng666/archlang";
 import { adaptPlan } from "../adapter/adapt.js";
 import { NOT_FOR_CONSTRUCTION, type Words } from "../drawing/annotate.js";
-import { layOutPlan, NORTH_R, type PlanExtent, type PlanLaid } from "../drawing/plan-sheet.js";
+import { layOutPlan, NORTH_LETTER, NORTH_R, type PlanExtent, type PlanLaid } from "../drawing/plan-sheet.js";
 import { chooseSheet, type Sheet } from "../drawing/sheet.js";
 import { INK, MARGIN, TEXT, widthOf } from "../drawing/style.js";
 import { type Layer, type Mark, type Quad, type Seg, writeSvg } from "../drawing/svg.js";
@@ -22,7 +21,15 @@ import type { Storey } from "../scene3d/build.js";
 import type { Assumption, Pt, Scene3D, Um } from "../scene3d/types.js";
 import { type DrawOptions, type DrawResult, levelFigure, MAX_VIEW_LOOKS, zeroOf } from "../section/draw.js";
 import { heightAt, heightOf, sideOf } from "./geometry.js";
-import { type Cover, HIDE_UM, type LevelMark, type RoofPlan, type RoofRef, roofPlan } from "./plan.js";
+import {
+  type Cover,
+  HIDE_UM,
+  type LevelMark,
+  type RoofPlan,
+  type RoofPlanTooLarge,
+  type RoofRef,
+  roofPlan,
+} from "./plan.js";
 
 export const ROOF_PLAN_TITLE: Words = { zh: "屋顶平面图", en: "Roof plan" };
 /** The dash (mm on the sheet) of the outer wall face under a roof. */
@@ -39,6 +46,7 @@ export const TEXT_CLEAR = 0.4;
 /** How far out from its line or arrow a text is tried (mm, to its nearest edge). */
 const OFFSETS = [0.8, 2, 3.5] as const;
 const NORTH_TEXT = 3.5;
+const SLIDES = [0, 1, -1, 2, -2] as const;
 
 const MM = 1000;
 type Rect = [number, number, number, number];
@@ -84,20 +92,19 @@ const grown = ([a, b, c, d]: Rect, by: number): Rect => [a - by, b - by, c + by,
 
 /** Places words where nothing is: every line drawn and every text already placed is in the way. */
 class Placer {
-  readonly taken: Rect[] = [];
+  private readonly taken: Rect[] = [];
   constructor(
     private readonly frame: Rect,
     private readonly segs: readonly Seg[],
   ) {}
-  /** The text, its middle at `(cx, cy)`, if it is clear there; it is then in the way of the next. */
-  at(cx: number, cy: number, text: string, size: number): Mark | undefined {
+  /** Test a candidate without reserving it: it might be on the far side of the line. */
+  private at(cx: number, cy: number, text: string, size: number): Extract<Mark, { t: "text" }> | undefined {
     const base = cy + 0.3 * size;
     const r = textRect(cx, base, text, size);
     const [f0, f1, f2, f3] = this.frame;
     if (r[0] < f0 || r[1] < f1 || r[2] > f2 || r[3] > f3) return undefined;
     const g = grown(r, TEXT_CLEAR);
     if (this.taken.some((t) => meets(g, t)) || this.segs.some((s) => crosses(s, g))) return undefined;
-    this.taken.push(r);
     return { t: "text", x: cx, y: base, size, text, anchor: "middle" };
   }
   /**
@@ -111,6 +118,7 @@ class Placer {
     slide: number,
     text: string,
     size: number,
+    onPlane?: (x: number, y: number) => boolean,
     ok: (x: number, y: number) => boolean = () => true,
   ): Mark | undefined {
     const [w, h] = [widthOf(text, size), size];
@@ -118,20 +126,30 @@ class Placer {
     const [vx, vy] = v[0] > 0 || (v[0] === 0 && v[1] < 0) ? v : [-v[0], -v[1]];
     const reach = (dx: number, dy: number): number => (Math.abs(dx) * w) / 2 + (Math.abs(dy) * h) / 2;
     const step = reach(vx, vy) + 1;
-    const slides = [0, step, -step, 2 * step, -2 * step].filter(
-      (s) => Math.abs(s) <= slide && ok(ax + vx * s, ay + vy * s),
-    );
-    for (const off of OFFSETS)
+    const slides = SLIDES.map((n) => n * step).filter((s) => Math.abs(s) <= slide && ok(ax + vx * s, ay + vy * s));
+    // A datum can run inside the plane (an overhang), and an arrow can be near either edge.
+    // Test the actual candidate against the visible plane. Keep the first clear fallback until
+    // every offset and slide on the plane itself has been tried.
+    let best: ReturnType<Placer["at"]>;
+    search: for (const off of OFFSETS)
       for (const s of slides)
         for (const [nx, ny] of [
           [vy, -vx],
           [-vy, vx],
         ] as const) {
           const e = reach(nx, ny) + off;
-          const m = this.at(ax + vx * s + nx * e, ay + vy * s + ny * e, text, size);
-          if (m) return m;
+          const cx = ax + vx * s + nx * e;
+          const cy = ay + vy * s + ny * e;
+          const m = this.at(cx, cy, text, size);
+          if (!m) continue;
+          if (!onPlane || onPlane(cx, cy)) {
+            best = m;
+            break search;
+          }
+          best ??= m;
         }
-    return undefined;
+    if (best) this.taken.push(textRect(best.x, best.y, text, size));
+    return best;
   }
 }
 
@@ -197,8 +215,9 @@ export function drawRoofPlan(source: string, opts: DrawOptions = {}): DrawResult
   const plan = adaptPlan(source, opts);
   if (!plan.ok) return plan;
   const { scene, storeys, warnings } = plan;
-  if (!scene.levels.some((l) => l.roofs.some((r) => (r.planes ?? []).length > 0))) return noRoof(scene, storeys);
-  const rp = roofPlan(scene, MAX_VIEW_LOOKS);
+  if (!scene.levels.some((l) => l.roofs.some((r) => (r.planes ?? []).length > 0)))
+    return noRoof(source, opts, scene, storeys);
+  const rp = checkedPlan(scene);
   if ("tooLarge" in rp)
     return refuse(
       "E3D_VIEW_TOO_LARGE",
@@ -207,7 +226,7 @@ export function drawRoofPlan(source: string, opts: DrawOptions = {}): DrawResult
   const slots: Slot[] = scene.levels.flatMap((l) =>
     l.roofs.map((roof, i) => ({ ref: { level: l.level, roof: i, id: roof.id }, roof })),
   );
-  if (rp.outlineOnly.length === slots.length) return noRoof(scene, storeys);
+  if (rp.outlineOnly.length === slots.length) return noRoof(source, opts, scene, storeys);
   const covered = coverOf(scene);
 
   const zero = zeroOf(scene, storeys);
@@ -262,8 +281,8 @@ export function drawRoofPlan(source: string, opts: DrawOptions = {}): DrawResult
       });
     else if (m.above === "both")
       notes.push({
-        zh: `屋面 ${a.zh} 与 ${b.zh} 怎样相交（天沟）没有声明：重叠处每一处只画较高的一个，各自止于自己的轮廓。`,
-        en: `Where roofs ${a.en} and ${b.en} meet is not declared (no valleys): where they overlap only the higher at each place is drawn, and each ends at its own outline.`,
+        zh: `屋面 ${a.zh} 与 ${b.zh} 怎样相交（天沟）没有声明：重叠处每一处只画较高的一个，未画两屋面的交线。`,
+        en: `Where roofs ${a.en} and ${b.en} meet is not declared (no valleys): where they overlap only the higher at each place is drawn. The line where they cross is not drawn.`,
       });
     else
       notes.push({
@@ -332,32 +351,89 @@ export function drawRoofPlan(source: string, opts: DrawOptions = {}): DrawResult
   }
 
   // The sheet: what is drawn sets the extent; the scale is the finest of the ladder that fits.
-  const pts: Pt[] = [
-    ...rp.lines.flatMap((l) => [l.a, l.b]),
-    ...rp.wallFaces.flatMap((l) => [l.a, l.b]),
-    ...rp.wallTops.flatMap((l) => [l.a, l.b]),
-    ...rp.outlines.flatMap((l) => [l.a, l.b]),
-  ];
-  const extent: PlanExtent = {
-    x0: Math.min(...pts.map((p) => p[0])),
-    y0: Math.min(...pts.map((p) => p[1])),
-    x1: Math.max(...pts.map((p) => p[0])),
-    y1: Math.max(...pts.map((p) => p[1])),
-  };
-  const northWritten = core.parse(source).plan?.northSpan !== undefined;
+  const extent = planExtent(rp);
+  const parsed = core.parse(source).plan;
+  const northWritten = parsed?.northSpan !== undefined && !parsed.hide?.north;
   const block = { title: ROOF_PLAN_TITLE, plan: scene.meta.name, notes };
-  const sheet: Sheet = chooseSheet((denom, width) => layOutPlan(extent, block, northWritten, denom, width));
-  const width = sheet.w - 2 * MARGIN;
-  const size = layOutPlan(extent, block, northWritten, sheet.denom, width);
-  const laid: PlanLaid = layOutPlan(
-    extent,
-    block,
-    northWritten,
-    sheet.denom,
-    width,
-    (sheet.w - size.w) / 2,
-    (sheet.h - size.h) / 2,
-  );
+  const choose = (): Sheet => chooseSheet((denom, width) => layOutPlan(extent, block, northWritten, denom, width));
+  const layout = (sheet: Sheet): PlanLaid => {
+    const width = sheet.w - 2 * MARGIN;
+    const size = layOutPlan(extent, block, northWritten, sheet.denom, width);
+    return layOutPlan(extent, block, northWritten, sheet.denom, width, (sheet.w - size.w) / 2, (sheet.h - size.h) / 2);
+  };
+
+  const place = (laid: PlanLaid) => placeLabels(laid, rp, scene, zero, covered, assume);
+
+  // At most two placements. If a note is needed, allow for it in paper and scale selection,
+  // discard the first pass's ledger and place again. The short note fits a single row even
+  // on A4 portrait for any count within the budget. Its final count cannot change the scale.
+  const start = rows.length;
+  const omitted = (): number => rows.filter((a) => a.rule === "roof-plan-text-omitted").length;
+  const omissionNote = (n: number): Words => ({
+    zh: `空间不足，未标注 ${n} 处。`,
+    en: `Labels omitted for lack of space: ${n}.`,
+  });
+  let sheet = choose();
+  let laid = layout(sheet);
+  let layers = place(laid);
+  const missing = omitted();
+  if (missing) {
+    notes.push(omissionNote(missing));
+    sheet = choose();
+    rows.length = start;
+    layers = place(layout(sheet));
+    notes.pop();
+    const final = omitted();
+    if (final) notes.push(omissionNote(final));
+    laid = layout(sheet);
+  }
+  for (const mark of laid.marks) layers[2].marks.push(mark);
+  const title = ROOF_PLAN_TITLE;
+  const svg = writeSvg({
+    w: sheet.w,
+    h: sheet.h,
+    title: `${scene.meta.name}: ${title.zh} ${title.en} (${NOT_FOR_CONSTRUCTION.zh}; ${NOT_FOR_CONSTRUCTION.en})`,
+    data: { view: "roof-plan", scale: `1:${sheet.denom}` },
+    layers,
+  });
+  return {
+    ok: true,
+    svg,
+    name: "roof-plan",
+    view: { kind: "roof-plan" },
+    sheet: {
+      scale: `1:${sheet.denom}`,
+      w_mm: sheet.w,
+      h_mm: sheet.h,
+      ...(sheet.paper ? { paper: sheet.paper } : {}),
+    },
+    notes,
+    assumptions: rows,
+    warnings,
+  };
+}
+
+/** Place the levels and pitches against the ink at one scale. The title is added after the count is known. */
+function placeLabels(
+  laid: PlanLaid,
+  rp: RoofPlan,
+  scene: Scene3D,
+  zero: Um,
+  covered: ReturnType<typeof coverOf>,
+  assume: (rule: string, field: string, value: unknown, id?: string) => void,
+): [Layer, Layer, Layer] {
+  const onPlane = (ref?: RoofRef, index?: number) => {
+    if (!ref || index === undefined) return undefined;
+    const level = scene.levels.find((l) => l.level === ref.level);
+    const plane = level?.roofs[ref.roof]?.planes?.[index];
+    if (!plane || !level) return undefined;
+    const h = heightOf(plane.ring, plane.z);
+    if (!h) return undefined;
+    return (x: number, y: number): boolean => {
+      const p = laid.back(x, y);
+      return sideOf(plane.ring, ...p) === 1 && !covered(p, level.elevation + heightAt(h, ...p), ref);
+    };
+  };
   const P = (p: Pt): [number, number] => [laid.x(p[0]), laid.y(p[1])];
   const seg = (a: Pt, b: Pt): Seg => [...P(a), ...P(b)];
 
@@ -417,7 +493,7 @@ export function drawRoofPlan(source: string, opts: DrawOptions = {}): DrawResult
     ...roofSegs.wallTop,
     ...arrows,
   ]);
-  // The north point, where the plan writes one (§ 4.8): it is in the way of every word after it.
+  // The north point, where the plan writes one (§ 4.8): its column is reserved for it alone.
   const northMarks: Mark[] = [];
   if (laid.north) {
     const { x: cx, y: cy } = laid.north;
@@ -438,9 +514,14 @@ export function drawRoofPlan(source: string, opts: DrawOptions = {}): DrawResult
       { t: "circle", pen: "thin", x: cx, y: cy, r },
       { t: "fill", boxes: [], quads: [kite], fill: INK, name: "north" },
     );
-    placer.taken.push([cx - r, cy - r, cx + r, cy + r]);
-    const n = placer.at(cx + dx * (r + 2.5), cy + dy * (r + 2.5), "N", NORTH_TEXT);
-    if (n) northMarks.push(n);
+    northMarks.push({
+      t: "text",
+      x: cx + dx * NORTH_LETTER,
+      y: cy + dy * NORTH_LETTER + 0.3 * NORTH_TEXT,
+      size: NORTH_TEXT,
+      text: "N",
+      anchor: "middle",
+    });
   }
 
   // Level figures (§ 4.4): beside the seen stretch of their own line.
@@ -473,7 +554,7 @@ export function drawRoofPlan(source: string, opts: DrawOptions = {}): DrawResult
       m.kind === "eaves" && m.roof
         ? (x: number, y: number): boolean => !covered(laid.back(x, y), m.z, m.roof as RoofRef)
         : undefined;
-    const placed = placer.beside(ax, ay, v, slide, text, TEXT.dim, ok);
+    const placed = placer.beside(ax, ay, v, slide, text, TEXT.dim, onPlane(m.roof, m.plane), ok);
     if (placed) marks.push(placed);
     else
       assume(
@@ -489,7 +570,7 @@ export function drawRoofPlan(source: string, opts: DrawOptions = {}): DrawResult
   rp.faces.forEach((f, i) => {
     const at = pitchAt[i];
     if (!at) return;
-    const placed = placer.beside(at.x, at.y, at.v, at.slide, at.text, TEXT.dim);
+    const placed = placer.beside(at.x, at.y, at.v, at.slide, at.text, TEXT.dim, onPlane(f.roof, f.plane));
     if (placed) marks.push(placed);
     else
       assume(
@@ -509,7 +590,7 @@ export function drawRoofPlan(source: string, opts: DrawOptions = {}): DrawResult
     "parapets",
   ]);
 
-  const layers: Layer[] = [
+  return [
     {
       name: "below",
       marks: [
@@ -528,32 +609,9 @@ export function drawRoofPlan(source: string, opts: DrawOptions = {}): DrawResult
     },
     {
       name: "annotation",
-      marks: [{ t: "lines", pen: "thin", name: "arrows", segs: arrows }, ...northMarks, ...marks, ...laid.marks],
+      marks: [{ t: "lines", pen: "thin", name: "arrows", segs: arrows }, ...northMarks, ...marks],
     },
   ];
-  const title = ROOF_PLAN_TITLE;
-  const svg = writeSvg({
-    w: sheet.w,
-    h: sheet.h,
-    title: `${scene.meta.name}: ${title.zh} ${title.en} (${NOT_FOR_CONSTRUCTION.zh}; ${NOT_FOR_CONSTRUCTION.en})`,
-    data: { view: "roof-plan", scale: `1:${sheet.denom}` },
-    layers,
-  });
-  return {
-    ok: true,
-    svg,
-    name: "roof-plan",
-    view: { kind: "roof-plan" },
-    sheet: {
-      scale: `1:${sheet.denom}`,
-      w_mm: sheet.w,
-      h_mm: sheet.h,
-      ...(sheet.paper ? { paper: sheet.paper } : {}),
-    },
-    notes,
-    assumptions: rows,
-    warnings,
-  };
 }
 
 /**
@@ -592,16 +650,70 @@ function coverOf(scene: Scene3D): (p: Pt, z: Um, roof: RoofRef) => boolean {
     );
 }
 
-/** The refusal of a plan that declares no roof planes, with a line it could carry (§ 6). */
-function noRoof(scene: Scene3D, storeys: readonly Storey[]): DrawResult {
-  const wall = storeys.flatMap((s) => s.ir.walls).find((w) => w.category === "exterior" && w.closed);
-  const ring = scene.levels.flatMap((l) => l.footprint)[0] ?? [];
-  const mm = (v: Um): number => Math.round(v / MM);
-  const line = wall
-    ? `roof overhang 400 wall ${wall.id} ridge x pitch 35`
-    : `roof polygon ${ring.map((p) => `(${mm(p[0])},${mm(p[1])})`).join(" ")} rise up pitch 10`;
-  return refuse(
-    "E3D_NO_ROOF",
-    `the plan declares no roof planes, so there is no roof plan to draw; a roof declares them with, for example: ${line}`,
-  );
+/** Fold endpoints directly: even an outline-only roof may have more points than a JS call can take. */
+export function planExtent(rp: Pick<RoofPlan, "lines" | "wallFaces" | "wallTops" | "outlines">): PlanExtent {
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const lines of [rp.lines, rp.wallFaces, rp.wallTops, rp.outlines])
+    for (const { a, b } of lines) {
+      x0 = Math.min(x0, a[0], b[0]);
+      y0 = Math.min(y0, a[1], b[1]);
+      x1 = Math.max(x1, a[0], b[0]);
+      y1 = Math.max(y1, a[1], b[1]);
+    }
+  return { x0, y0, x1, y1 };
+}
+
+/**
+ * Charge the drawing's text searches before placement (§ 8). Each candidate can meet every
+ * previous text, every segment (three per arrow), and every ring edge in the plane and
+ * cover tests. Each slide can also test the datum for cover. Allow two line searches and
+ * the plane's height sums per label, and two passes for a change of sheet.
+ */
+function checkedPlan(scene: Scene3D): RoofPlan | RoofPlanTooLarge {
+  const rp = roofPlan(scene, MAX_VIEW_LOOKS);
+  if ("tooLarge" in rp) return rp;
+  let edges = 0;
+  for (const l of scene.levels) {
+    for (const r of l.roofs) for (const p of r.planes ?? []) edges += p.ring.length;
+    for (const w of l.walls)
+      if (w.heightAuthored)
+        for (const f of w.footprint) {
+          edges += f.outer.length;
+          for (const hole of f.holes ?? []) edges += hole.length;
+        }
+  }
+  const texts = rp.marks.length + rp.faces.length;
+  const lines = rp.lines.length + rp.wallFaces.length + rp.wallTops.length + rp.outlines.length + 3 * rp.faces.length;
+  const trials = 2 * OFFSETS.length * SLIDES.length;
+  const perText =
+    2 * (lines + edges + scene.levels.length) + SLIDES.length * edges + trials * (1 + texts + lines + edges);
+  // coverOf fits the height functions once, outside the passes.
+  const looks = rp.looks + 2 * edges + 2 * texts * perText;
+  return looks > MAX_VIEW_LOOKS ? { tooLarge: true, looks, limit: MAX_VIEW_LOOKS } : rp;
+}
+
+/** Try at most one wall and one footprint. Check the actual paste with the same resolver and
+ * view budget, without asking for a further suggestion. A polygon with one eave can cover
+ * an L-shaped footprint that a rectangular gable cannot. */
+function noRoof(source: string, opts: DrawOptions, scene: Scene3D, storeys: readonly Storey[]): DrawResult {
+  const why = "the plan declares no roof planes, so there is no roof plan to draw";
+  const wall = storeys
+    .flatMap((s) => s.ir.walls)
+    .find((w) => w.category === "exterior" && w.closed && w.status !== "demolish" && w.points.length === 4 && !w.arcs);
+  const ring = scene.levels.flatMap((l) => l.footprint)[0];
+  const candidates: string[] = [];
+  if (wall) candidates.push(`roof overhang 400 wall ${wall.id} ridge x pitch 35`);
+  if (ring && ring.length >= 3) {
+    const points = ring.map(([x, y]) => `(${Math.round(x / MM)},${Math.round(y / MM)})`).join(" ");
+    candidates.push(`roof polygon ${points} edges eave${" verge".repeat(ring.length - 1)} pitch 10`);
+  }
+  const end = source.lastIndexOf("}");
+  for (const line of candidates) {
+    const trial = adaptPlan(`${source.slice(0, end)}\n  ${line}\n${source.slice(end)}`, opts);
+    if (!trial.ok) continue;
+    const rp = checkedPlan(trial.scene);
+    if (!("tooLarge" in rp) && rp.faces.length)
+      return refuse("E3D_NO_ROOF", `${why}; for example, before the plan's closing brace add: ${line}`);
+  }
+  return refuse("E3D_NO_ROOF", `${why}; no suitable roof line could be suggested for this plan`);
 }

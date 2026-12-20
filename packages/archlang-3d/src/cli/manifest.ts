@@ -178,7 +178,7 @@ export const COMMANDS: readonly Command[] = [
       JSON_FLAG,
     ],
     input: "<plan.arch|->",
-    output: `${SVG_OUTPUT}; a plan that declares no roof planes is refused (E3D_NO_ROOF, exit 2) with a line it could carry`,
+    output: `${SVG_OUTPUT}; a plan that declares no roof planes is refused (E3D_NO_ROOF, exit 2) with a paste-in line when one can be verified`,
     examples: [
       { cmd: "archlang3d roof-plan plan.arch --json", note: "the roof plan, to plan.roof-plan.svg" },
       { cmd: "archlang3d roof-plan plan.arch -o -", note: "the roof plan, to stdout" },

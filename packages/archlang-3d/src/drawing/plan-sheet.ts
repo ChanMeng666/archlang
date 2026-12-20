@@ -10,9 +10,11 @@ import type { Mark } from "./svg.js";
 
 /** The band (mm on the sheet) kept round the plan for the words written beside its lines. */
 export const PLAN_PAD = 10;
-/** The column the north point stands in, right of that band, and the point's radius (mm). */
-export const NORTH_COLUMN = 14;
+/** The point's radius and the distance to its letter (mm). The gap clears the letter's half diagonal. */
 export const NORTH_R = 4;
+export const NORTH_LETTER = NORTH_R + 3;
+/** At every bearing allow another 2 mm either side for half the letter and clearance. */
+export const NORTH_COLUMN = 2 * (NORTH_LETTER + 2);
 /** The least height (mm) the drawing takes beside a north point: the point, its letter on either side. */
 const NORTH_ROOM = 18;
 const GAP = 3;
@@ -58,7 +60,7 @@ export function layOutPlan(
   const body = PLAN_PAD + wide + PLAN_PAD + (north ? NORTH_COLUMN : 0);
   const tall = PLAN_PAD + (north ? Math.max(high, NORTH_ROOM) : high) + PLAN_PAD;
   const rows = titleRows(block, denom, width);
-  const w = Math.max(body, ...rows.map((t) => widthOf(t.text, t.size)));
+  const w = rows.reduce((w, t) => Math.max(w, widthOf(t.text, t.size)), body);
   const fx = left + (w - body) / 2;
   const [x0, y0] = [fx + PLAN_PAD, top + PLAN_PAD];
   const marks: Mark[] = [];
@@ -66,7 +68,7 @@ export function layOutPlan(
   return {
     w,
     h: down - top,
-    frame: [fx, top, fx + body, top + tall],
+    frame: [fx, top, x0 + wide + PLAN_PAD, top + tall],
     ...(north ? { north: { x: fx + body - NORTH_COLUMN / 2, y: y0 + NORTH_R } } : {}),
     marks,
     x: (u) => x0 + (u - e.x0) / per,
