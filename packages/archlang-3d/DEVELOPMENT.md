@@ -112,7 +112,7 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   data on a sheet: pens by what a line is, an arrow and the pitch a plane, the levels, the north point, the
   sentences and ledger rows, words tried beside the stretch or arrow they label until one place is clear
   (else a `roof-plan-text-omitted` row), and `E3D_NO_ROOF`. Labels prefer all four corners on their own
-  visible plane, then the centre on it, then blank paper clear of all roof planes. Each placement
+  visible plane, then the centre on it, then blank paper clear of roof planes, outline-only roofs and solid wall tops. Each placement
   scan reserves its work before it starts, sharing the remaining geometry budget across both passes.
   `test/roof-plan-drawing.test.ts` reads the sheet back against the data.
 - `src/drawing/`: the sheet, with nothing of a section in it (DS15 and DS23 draw on it too). `style.ts`:

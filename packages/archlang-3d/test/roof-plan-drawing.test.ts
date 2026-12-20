@@ -453,6 +453,33 @@ describe("labels on their own surfaces", () => {
     );
   });
 
+  it.each(["", "mirror x", "rotate 90"])(
+    "blank paper excludes outline-only roofs and wall tops %s",
+    (transform) => {
+      for (const obstacle of [
+        "roof polygon (-500,-4000) (6500,-4000) (6500,0) (-500,0)",
+        "wall id=block partition thickness 2000 height 5000 { (0,-1000) (6000,-1000) }",
+      ]) {
+        const { sheet, ledger } = placedSheet(
+          `plan "Narrow canopy" { units mm
+        wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+        ${obstacle}
+        roof polygon (0,0) (6000,0) (6000,160) (0,160) rise up pitch 5 eaves 2400
+      }`,
+          transform,
+        );
+        // 160 mm at 5° adds 14 mm at the obstructed side. The eave still fits.
+        expect(sheet.texts.map((t) => t.text)).toContain("+2.400");
+        expect(sheet.texts.map((t) => t.text)).not.toContain("+2.414");
+        expect(ledger.filter((a) => a.rule === "roof-plan-text-omitted" && a.field === "level")).toMatchObject([
+          { value: { text: "+2.414", of: "high side" } },
+        ]);
+        expect(sheet.texts.some((t) => t.text.includes("Labels omitted for lack of space: 2."))).toBe(true);
+      }
+    },
+    30_000,
+  );
+
   it("puts the short ends' eaves on blank paper outside the hip roof", () => {
     const r = drawView(
       `plan "Shallow ends" {

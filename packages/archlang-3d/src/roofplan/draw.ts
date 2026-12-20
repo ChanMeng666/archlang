@@ -725,9 +725,20 @@ function coverOf(scene: Scene3D, budget: PlacementBudget) {
         })),
       ),
   ]);
+  // A clear label cannot cross drawn edges. Its centre must also be
+  // outside solid footprints, including walls (but excluding their holes)
+  // and outlines whose unknown height excludes them from occlusion.
+  budget.reserve(scene.levels.length);
+  const outlines = scene.levels.flatMap((l) => {
+    budget.reserve(l.roofs.length);
+    return l.roofs.flatMap((r) => (r.planes?.length ? [] : [r.ring]));
+  });
   return {
-    // No plane at all, including any other slope of the roof being labelled.
-    blank: (p: Pt) => !budget.find(surfaces, (s) => s.roof >= 0 && budget.side(s.rings[0] as Pt[], p) !== -1),
+    blank: (p: Pt) =>
+      !budget.find(outlines, (r) => budget.side(r, p) !== -1) &&
+      !budget.find(surfaces, (s) =>
+        s.rings.every((r, i) => (i === 0 ? budget.side(r, p) !== -1 : budget.side(r, p) !== 1)),
+      ),
     covered: (p: Pt, z: Um, roof: RoofRef) =>
       budget.find(
         surfaces,
