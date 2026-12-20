@@ -1,3 +1,4 @@
+/** A demolished roof stays drawn but supplies no ceiling for headroom, WoFlV, openings or stairs on either storey. */
 import { expect, it } from "vitest";
 import { carriedRoofs, compile, describe, lintWithCoverage, makeVirtualWorld, resolvePlan } from "../src/index.js";
 import { placed } from "./tables/ring-by-roof-plans.js";
