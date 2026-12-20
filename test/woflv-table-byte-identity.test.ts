@@ -87,9 +87,9 @@ const BASELINE: [string, string, string][] = [
     "c4e0ffabe68a9266a3a66bb81f3863fc2c8e1cce1d59f19a592df3f88293feef",
   ],
   [
-    "examples/garden-house.arch",
-    "246325719782cd2ea874b997675a3ae2e7d6b0e58667495e1a7f469d87c213c7",
-    "3351890fda4d2423cf9df222d17d1a5976d2b3819e092907073e457bc508795d",
+    "examples/garden-house.arch", // RM9.299: the bicycle redrawn (was 24632571, 3351890f)
+    "1e41e8e2b8b368852513aca9037b97b1572a6657bbaf65e0b4f96cd7a7e48eb6",
+    "47aeea6310eb07db435e74a2a57b219f82bdb4266da73660c97173b062b717b3",
   ],
   [
     "examples/garden-loft.arch",
