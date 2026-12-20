@@ -347,7 +347,7 @@ export const STILL_OPEN: readonly RingRow[] = [
   },
 ];
 
-function divided(both: boolean): string {
+export function divided(both: boolean, ...more: string[]): string {
   return atticOf(
     gable(0, 1552, 5448),
     gable(4500, 1552, 3000),
@@ -355,6 +355,7 @@ function divided(both: boolean): string {
     ...(both ? [gable(9000, 1552, 5448)] : []),
     room("a", "0,1552", "4500x3896"),
     room("b", "4500,1552", "4500x3896"),
+    ...more,
   );
 }
 

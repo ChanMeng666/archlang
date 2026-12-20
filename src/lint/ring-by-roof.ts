@@ -166,8 +166,9 @@ function crossing({ wall, at: end, which }: ShellEnd, { axis, at, up }: FloorLin
 
 /** A free end on a straight cross wall can face another such end inside the house.
  *  Require indoor floor on both sides of its entire cap, on the actual common edge
- *  of two rectangles. This supplies no wall and closes no room. */
-function betweenRooms({ at, wall }: ShellEnd, rooms: readonly RRoom[]): boolean {
+ *  of two rectangles, with no open-air ground over that edge: the gap would lead onto it.
+ *  This supplies no wall and closes no room. */
+function betweenRooms({ at, wall }: ShellEnd, rooms: readonly RRoom[], air: readonly Point[][]): boolean {
   if (wall.points.length !== 2 || wall.arcs?.[0]) return false;
   const [a, b] = wall.points;
   const axis = a!.x === b!.x ? "x" : a!.y === b!.y ? "y" : undefined;
@@ -183,8 +184,17 @@ function betweenRooms({ at, wall }: ShellEnd, rooms: readonly RRoom[]): boolean 
     const lo = ring[0]!;
     const hi = ring[2]!;
     if (lo[o] >= at[o] - h || hi[o] <= at[o] + h) continue;
-    if (lo[axis] === at[axis] && hi[axis] > at[axis] + h) after = true;
-    if (hi[axis] === at[axis] && lo[axis] < at[axis] - h) before = true;
+    const above = lo[axis] === at[axis] && hi[axis] > at[axis] + h;
+    const below = hi[axis] === at[axis] && lo[axis] < at[axis] - h;
+    if (!above && !below) continue;
+    const [from, to] = [at[axis] - h, at[axis] + h];
+    const edge: PlanBox = axis === "x" ? [from, lo.y, to, hi.y] : [lo.x, from, hi.x, to];
+    for (const open of air) {
+      charge(4 * (open.length + 4));
+      if (Math.abs(ringArea2(clipToBox(open, ...edge))) > 1) return false;
+    }
+    if (above) after = true;
+    else before = true;
   }
   return before && after;
 }
@@ -258,11 +268,12 @@ export function ringByRoof(
   const run = withStepMeter(used, () => {
     charge(ctx.ir.elements.length + ctx.rooms.length);
     const [ground, sky] = [outdoorsOf(ctx.ir), ctx.rooms.filter(isOpenAir)];
-    const pieces = piecesOfRoof(open, roofs, [...ground.map(outdoorRing), ...sky.map((r) => roomRing(r))], ends);
+    const air = [...ground.map(outdoorRing), ...sky.map((r) => roomRing(r))];
+    const pieces = piecesOfRoof(open, roofs, air, ends);
     if (pieces.length && open.rooms.length > 1) {
       charge(open.ends.length);
       for (const e of open.ends)
-        if (!ends.get(endKey(e))?.reaches && betweenRooms(e, open.rooms)) interior.add(endKey(e));
+        if (!ends.get(endKey(e))?.reaches && betweenRooms(e, open.rooms, air)) interior.add(endKey(e));
     }
     return pieces;
   });

@@ -23,7 +23,16 @@ import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import { roofsAbove } from "../src/lint/roofs-above.js";
 import { lintStoreys } from "../src/lint/storeys.js";
 import { makeVirtualWorld } from "../src/world.js";
-import { ALSO_CLOSED, atticOf, gable, placed, RING_TABLE, STILL_OPEN, TWO_ROOFS } from "./tables/ring-by-roof-plans.js";
+import {
+  ALSO_CLOSED,
+  atticOf,
+  divided,
+  gable,
+  placed,
+  RING_TABLE,
+  STILL_OPEN,
+  TWO_ROOFS,
+} from "./tables/ring-by-roof-plans.js";
 import { edited } from "./tables/room-past-roof-plans.js";
 
 const CODE = "W_EXTERIOR_RING_OPEN";
@@ -73,6 +82,20 @@ suite("the ring closed by the roof", () => {
     },
     60_000,
   );
+
+  it("a gap between two rooms with open-air ground over it stays open, in every frame", () => {
+    // The roof line is whole and every gable meets it: the gap alone is left. Without the deck it is inside.
+    for (const deck of ["(4000,2900) size 1000x1100", "(4400,3300) size 200x300"]) {
+      const src = divided(true, `outdoor deck at ${deck}`);
+      for (const [rotate, mirror] of FRAMES) {
+        const { src: turned, modules } = placed(src, rotate, mirror);
+        const found = of(turned, modules);
+        expect(found).toHaveLength(1);
+        expect(found[0]!.message).toContain("900 mm apart");
+      }
+    }
+    expect(of(divided(true))).toEqual([]);
+  }, 60_000);
 
   it("changes only this warning: the summary still says no exterior ring closes, and gives no area", () => {
     const src = rowOf("gables on the line");
