@@ -445,11 +445,16 @@ describe("the attic plan's section and elevation say what they leave out of the 
  * the optional `datum` field (card DS23, first step; owner ruling RM-D340): the attic plan's two planes each carry
  * `{ z: 1250000, line: <the outer wall face>, source: "wall-face" }`. With `datum` deleted from every plane the
  * Scene3D hashes to the old value again; `mesh`, `glb` and `views` did not move.
+ *
+ * `mesh` was efbdd4ba57594f70231b50abc18277b66f5ce5ff712033b8b813994e01051985 and `glb` was
+ * 32b2116e44780e938a0fcd06b9e70946c8970b105337f2b674f6d631689991c8. Both moved when the chimney `ch3`, which
+ * stands through the carried roof, opened its south slope (card RM9.312; owner rulings RM-D345 and RM-D350):
+ * `mesh` by the opening and its ledger row, `glb` by the slope's triangles. `scene` and `views` did not move.
  */
 const PINS: ReadonlyArray<readonly [what: string, sha256: string]> = [
   ["scene", "ba03b66454b821bda062afc3b968bf98a4eaeb22550b8169dc837386b5688c3d"],
-  ["mesh", "efbdd4ba57594f70231b50abc18277b66f5ce5ff712033b8b813994e01051985"],
-  ["glb", "32b2116e44780e938a0fcd06b9e70946c8970b105337f2b674f6d631689991c8"],
+  ["mesh", "09760b8926a8c44b28a8a21af72ff80277093000897bf5a739652bdfe8fc9bab"],
+  ["glb", "e2cae10a282808cafe5d32f03a544ea502e6e64afe14ec1b32a5fc33373af5b6"],
   ["views", "e218b5190e3d530f72a20ff4cd37b648f03f9a61e50115405913dfae2df24a37"],
 ];
 describe("the attic plan: one digest per output on every machine, whatever the versions", () => {

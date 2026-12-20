@@ -4,6 +4,15 @@
 
 ### Added
 
+- A chimney opens each pitched roof whose top face it clears across the entire wall, including
+  a roof carried from below. The wall must have a written `height`, one independent closed loop,
+  no door or window and no room inside. Exterior walls and rings surrounding the roof are excluded.
+  The cut follows the outside wall face through the slopes, fascia and verge boards
+  (`roof-opened-for-chimney`). The ledger explains partial penetrations, a second flue that
+  shares a side with the first and nested exterior rings (`roof-chimney-closed`). A chimney joined
+  to a house wall does not open the roof and has the `wall-through-roof` row alone. If the cut
+  fails, the whole roof stays in place (`roof-chimney-cut-unresolved`). The preview omits flashing
+  and fire clearance.
 - `archlang3d roof-plan <plan.arch>` (card DS23) writes one SVG sheet of the roofs the plan declares, seen
   from above: each roof's outline and ridge, the outer wall face dashed under a roof and solid where none is
   written, the top of a wall whose `height` the plan writes, one downhill arrow a plane with its pitch in
