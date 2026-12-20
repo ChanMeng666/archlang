@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The installed README and [extension guide](https://archlang.uk/extend#without-a-fork) now share two offline programs. Check a window width, then draw and resize a desk and return to the plain plan. The installed-host check `installed_proof.mjs` now refuses a linked `node_modules` directory, and started with `--preserve-symlinks-main` it runs its checks instead of exiting 0 without them. The steps for accepting an edit also ask that the new draft compiles without errors.
+
 - `roof overhang` now accepts `edges eave|verge|wall …`, one word per wall segment from the ring's first point. Hips draw as thin dashed lines. A declared ceiling rises from the inner wall faces, with optional `slope` and `flat`. The headroom contours and WoFlV areas follow the lining up to each hip. Valleys remain unsupported.
 
 - `impact` now reports `id_deltas` and an Automatic ids section when an edit changes what an automatic id names. Each storey is checked separately. The report flags reuse of an old id and lists candidates when it cannot identify a unique successor. Existing change and lock results stay the same.
