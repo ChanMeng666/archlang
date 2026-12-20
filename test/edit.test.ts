@@ -78,7 +78,21 @@ for (const [body, id, reason, code] of targets) {
     }
     if (reason === "parameter") {
       expect(result).toMatchObject({ parameter: "p" });
-      rejected(edit(source, source, { ...request, via: "p" }), "parameter");
+      const start = source.indexOf("p x");
+      const number = source.indexOf("3000");
+      expect(edit(source, source, { ...request, via: "p" })).toEqual({
+        ok: true,
+        written: false,
+        target: { room: "r", field: "size.w", via: "p" },
+        reads: [{ kind: "room", reported: true, line: 2, span: { start, end: start + 1 } }],
+        span: { start: number, end: number + 4 },
+        span_unit: "utf8-byte",
+        old: "3000",
+        replacement: "3200",
+        source: source.replace("let p=3000", "let p=3200"),
+        before_mm: 3000,
+        after_mm: 3200,
+      });
     }
   });
 }
