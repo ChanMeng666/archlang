@@ -11,18 +11,18 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { SHEET_MM } from "@chanmeng666/archlang";
+import { makeVirtualWorld, SHEET_MM } from "@chanmeng666/archlang";
 import { describe, expect, it, vi } from "vitest";
-import { adaptPlan, drawView, type DrawnView, MAX_VIEW_LOOKS } from "../src/index.js";
+import { adaptPlan, buildMesh, drawView, type DrawnView, MAX_VIEW_LOOKS } from "../src/index.js";
 import * as adapter from "../src/adapter/adapt.js";
 import { buildManifest } from "../src/cli/manifest.js";
 import { main } from "../src/cli/run.js";
 import { widthOf } from "../src/drawing/style.js";
 import { drawRoofPlan, planExtent } from "../src/roofplan/draw.js";
-import { type RoofPlan, roofPlan } from "../src/roofplan/plan.js";
+import { type RoofPlan, roofPlan, roofPlanLooks } from "../src/roofplan/plan.js";
 import type { Pt, Scene3D } from "../src/scene3d/types.js";
 import { levelFigure, zeroOf } from "../src/section/draw.js";
-import { surfacesOf, visibleJoins } from "./roof-plan-oracle.js";
+import { surfacesOf, visibleDetails } from "./roof-plan-oracle.js";
 import { REPO, WORLD } from "./corpus.js";
 import { readSheet, type Sheet, type SvgLine, type SvgText } from "./drawing-oracle.js";
 
@@ -34,6 +34,12 @@ const PLANS: Readonly<Record<string, string>> = {
   "gable-cottage": join(ROOFS, "gable-cottage.arch"),
   "mono-canopy": join(ROOFS, "mono-canopy.arch"),
   veranda: join(ROOFS, "veranda.arch"),
+  "window-gable": join(ROOFS, "window-gable.arch"),
+  "window-mono": join(ROOFS, "window-mono.arch"),
+  "window-covered": join(ROOFS, "window-covered.arch"),
+  "window-wall": join(ROOFS, "window-wall.arch"),
+  "window-rotated": join(ROOFS, "window-rotated.arch"),
+  "window-hip": join(ROOFS, "window-hip.arch"),
   "hip-four": join(ROOFS, "hip-four.arch"),
   "hip-point": join(ROOFS, "hip-point.arch"),
   "hip-rotated": join(ROOFS, "hip-rotated.arch"),
@@ -90,6 +96,7 @@ const PEN: Readonly<Record<string, { width: number; dashed: boolean }>> = {
   "wall-face-open": { width: OUTLINE, dashed: false },
   "outline-only": { width: SHEET_MM.thin, dashed: false },
   "roof-outline": { width: OUTLINE, dashed: false },
+  "roof-window": { width: SHEET_MM.thin, dashed: false },
   hip: { width: SHEET_MM.thin, dashed: false },
   ridge: { width: OUTLINE, dashed: false },
   "wall-top": { width: OUTLINE, dashed: false },
@@ -153,7 +160,7 @@ function faultsOf(svg: string, x: Drawn): Array<[Fault, string]> {
   const data: Array<[string, Pt, Pt]> = [
     ...rp.wallFaces.map((f): [string, Pt, Pt] => [f.under ? "wall-face" : "wall-face-open", f.a, f.b]),
     ...rp.outlines.map((l): [string, Pt, Pt] => ["outline-only", l.a, l.b]),
-    ...visibleJoins(surfacesOf(x.src, WORLD, x.scene)),
+    ...visibleDetails(surfacesOf(x.src, WORLD, x.scene)),
     ...rp.lines
       .filter((l) => l.kind !== "hip" && l.kind !== "ridge")
       .map((l): [string, Pt, Pt] => ["roof-outline", l.a, l.b]),
@@ -175,7 +182,7 @@ function faultsOf(svg: string, x: Drawn): Array<[Fault, string]> {
     const i = left.findIndex(
       (l) =>
         l.name === cls &&
-        (cls !== "hip" || l.layer === "roof") &&
+        ((cls !== "hip" && cls !== "roof-window") || l.layer === "roof") &&
         ((near([l.x0, l.y0], p) && near([l.x1, l.y1], q)) || (near([l.x0, l.y0], q) && near([l.x1, l.y1], p))),
     );
     if (i < 0) out.push(["line", `${cls} ${a}–${b} not drawn`]);
@@ -546,6 +553,178 @@ describe("#1734's main gable with a wing, on the sheet (§ 5's table)", () => {
   });
 });
 
+describe("roof window outlines", () => {
+  it("keeps the core's projected corners in order on both slopes and after a turn", () => {
+    // All in mm. 1600 cos 60° = 800 in plan, half extents (500,400).
+    // Gable centres (2800,1900), (8700,6100) give x 2300..3300, 8200..9200
+    // and y 1500..2300, 5700..6500. The hip at x=y clears (2350,2300) by 50 in x.
+    // Mono x 3700..4700, y 2900..3700. Covered x 2500..3500
+    // clipped to 2500..3000, y 1500..2300. Wall x 2900..3100
+    // cuts x 2500..3500, y 950..1750. The hidden one spans x 6500..7500.
+    // Turn by cos=4/5, sin=3/5: half vectors (400,300), (-240,320).
+    // (2060,3920) ± (400,300) ± (-240,320), starting at least y.
+    const corners = (name: string) =>
+      drawn(name).scene.levels[0]?.roofWindows?.map((w) => w.footprint.map(([x, y]) => [x / 1000, y / 1000]));
+    expect(corners("window-gable")).toEqual([
+      [
+        [2300, 1500],
+        [3300, 1500],
+        [3300, 2300],
+        [2300, 2300],
+      ],
+      [
+        [8200, 5700],
+        [9200, 5700],
+        [9200, 6500],
+        [8200, 6500],
+      ],
+    ]);
+    expect(corners("window-rotated")).toEqual([
+      [
+        [1900, 3300],
+        [2700, 3900],
+        [2220, 4540],
+        [1420, 3940],
+      ],
+    ]);
+    expect(corners("window-hip")).toEqual([
+      [
+        [2350, 1500],
+        [3350, 1500],
+        [3350, 2300],
+        [2350, 2300],
+      ],
+    ]);
+    const { scene } = drawn("window-gable");
+    const windows = scene.levels[0]?.roofWindows ?? [];
+    expect(new Set(windows.map((w) => w.plane)).size).toBe(2);
+    expect(windows.map((w) => [w.id, w.roof, "status" in w])).toEqual([
+      ["northLight", "roof_1", false],
+      ["southLight", "roof_1", false],
+    ]);
+    const bare = structuredClone(scene);
+    for (const lv of bare.levels) delete lv.roofWindows;
+    expect(buildMesh(scene)).toEqual(buildMesh(bare));
+    expect(drawn("gable-cottage").scene.levels[0]).not.toHaveProperty("roofWindows");
+  });
+
+  it("finds a missing window, a dashed one, ink behind a roof and the true sloped length separately", () => {
+    const faults = (x: Drawn, svg: string) => [...new Set(faultsOf(svg, x).map(([why]) => why))];
+    const g = drawn("window-gable");
+    const m = drawn("window-mono");
+    const c = drawn("window-covered");
+    for (const x of [g, m, c]) expect(faults(x, x.d.svg)).toEqual([]);
+    const path = /(<path class="roof-window" d=")([^"]+)(" stroke-width="[^"]+")\/>/;
+    const missing = g.d.svg.replace(
+      path,
+      (_, start, d: string, end) => start + d.split("M").slice(0, 5).join("M") + end + "/>",
+    );
+    expect(faults(g, missing)).toEqual(["line"]);
+    expect(faults(m, m.d.svg.replace(path, '$1$2$3 stroke-dasharray="2 1"/>'))).toEqual(["pen"]);
+    // Rebuild a rectangle from the visible ink. Restore the hidden right half
+    // at x > 3000, or double the mono window's depth about its centre.
+    const stretch = (x: Drawn, across: boolean) => {
+      const lines = readSheet(x.d.svg).lines.filter((l) => l.name === "roof-window");
+      const xs = lines.flatMap((l) => [l.x0, l.x1]);
+      const ys = lines.flatMap((l) => [l.y0, l.y1]);
+      const left = Math.min(...xs);
+      const right = Math.max(...xs);
+      const top = Math.min(...ys);
+      const bottom = Math.max(...ys);
+      const r = across ? right + (right - left) : right;
+      const dy = across ? 0 : (bottom - top) / 2;
+      const a = top - dy;
+      const b = bottom + dy;
+      return x.d.svg.replace(
+        path,
+        (_, start, _d, end) => `${start}M${left} ${a}H${r}M${r} ${a}V${b}M${r} ${b}H${left}M${left} ${b}V${a}${end}/>`,
+      );
+    };
+    expect(faults(c, stretch(c, true))).toEqual(["line"]);
+    expect(faults(m, stretch(m, false))).toEqual(["line"]);
+  });
+
+  it("clips at a wall top and at another roof, with one ledger row for a wholly hidden window", () => {
+    const { rp, d } = drawn("window-covered");
+    expect(rp.windows).toHaveLength(3);
+    expect(rp.windows.every((l) => l.id === "partial" && Math.max(l.a[0], l.b[0]) <= 3_000_000)).toBe(true);
+    expect(d.assumptions.filter((a) => a.rule === "roof-plan-window-hidden")).toEqual([
+      expect.objectContaining({ id: "hidden", value: { roof: "roof_1", plane: rp.windows[0]?.plane } }),
+    ]);
+    expect(JSON.stringify(d.notes)).not.toMatch(/window|屋面窗/i);
+    expect(drawn("window-wall").rp.windows).toHaveLength(6);
+  });
+
+  it("a window whose outline a kerb around it draws is open to the sky, not hidden", () => {
+    // northLight's outline is x 2300..3300, y 1500..2300, and the kerb's top stands over the slope there.
+    const { src } = drawn("window-gable");
+    const hidden = (thickness: number, out: number): string[] => {
+      const [x0, y0, x1, y1] = [2300 - out, 1500 - out, 3300 + out, 2300 + out];
+      const kerb = `wall id=kerb partition thickness ${thickness} height 10000 { (${x0},${y0}) (${x1},${y0}) (${x1},${y1}) (${x0},${y1}) close }`;
+      const d = drawView(src.replace("  roof polygon", `  ${kerb}\n  roof polygon`), { kind: "roof-plan" });
+      if (!d.ok) throw new Error(d.refusal.message);
+      expect(d.svg).toContain("kerb");
+      return d.assumptions.filter((a) => a.rule === "roof-plan-window-hidden").map((a) => String(a.id));
+    };
+    // Its inner face on the outline; then its middle on the outline, which covers all four edges and
+    // leaves 1000 - 200 by 800 - 200 mm open; then 800 mm thick, which closes the hole over the window.
+    expect(hidden(100, 50)).toEqual([]);
+    expect(hidden(200, 0)).toEqual([]);
+    expect(hidden(800, 0)).toEqual(["northLight"]);
+  });
+
+  it("moves an otherwise clear high-side label off a window", () => {
+    const { src, d } = drawn("window-mono");
+    const moved = drawView(src.replace("(4200,3300)", "(6500,500)"), { kind: "roof-plan" });
+    if (!moved.ok) throw new Error(moved.refusal.message);
+    const sheet = readSheet(moved.svg);
+    const outline = sheet.lines.filter((l) => l.name === "roof-window");
+    const high = (s: Sheet) => {
+      const t = s.texts.find((x) => x.text === "+16.356");
+      if (!t) throw new Error("missing high side");
+      return rectOf(t);
+    };
+    const old = high(readSheet(d.svg));
+    expect(outline.some((l) => touches(l, old))).toBe(true);
+    expect(outline.some((l) => touches(l, high(sheet)))).toBe(false);
+  });
+
+  it("mirrors the projected edges of a placed oblique roof", () => {
+    const world = makeVirtualWorld({ "light.arch": drawn("window-rotated").src });
+    const edges = (mirror: boolean) => {
+      const src = `plan "Placed" {
+        units mm
+        import "light.arch" as m
+        place m() as g at (0,0)${mirror ? " mirror x" : ""}
+      }`;
+      const a = adaptPlan(src, { world });
+      if (!a.ok) throw new Error(a.refusal.message);
+      const rp = roofPlan(a.scene);
+      if (!("windows" in rp)) throw new Error("no roof plan");
+      return rp.windows
+        .map((l) =>
+          [l.a, l.b]
+            .map(([x, y]) => [mirror ? -x : x, y].join(","))
+            .sort()
+            .join("/"),
+        )
+        .sort();
+    };
+    expect(edges(false)).toHaveLength(4);
+    expect(edges(true)).toEqual(edges(false));
+  });
+
+  it("reserves the window work even when all of its lines are hidden", () => {
+    const { scene, rp } = drawn("window-covered");
+    const partial = structuredClone(scene);
+    partial.levels[0]?.roofWindows?.splice(1);
+    const less = roofPlanLooks(partial);
+    expect(less).toBeLessThan(rp.looks);
+    expect(roofPlan(scene, less)).toEqual({ tooLarge: true, looks: rp.looks, limit: less });
+    expect(roofPlanLooks(scene)).toBe(rp.looks);
+  });
+});
+
 describe("what the sheet and the ledger say", () => {
   const rules = (name: string): string[] => drawn(name).d.assumptions.map((a) => a.rule);
   const english = (name: string): string[] => drawn(name).d.notes.map((n) => n.en);
@@ -808,6 +987,28 @@ describe("archlang3d roof-plan", () => {
     }
   }
 
+  it("keeps the hidden window in the ledger alone", async () => {
+    const r = await cli(["roof-plan", PLANS["window-covered"] as string, "-o", "-"]);
+    expect(r.code).toBe(0);
+    expect(r.err).not.toMatch(/window|屋面窗/i);
+    expect(readSheet(r.out).lines.filter((l) => l.name === "roof-window")).toHaveLength(3);
+  });
+
+  it("refuses the ridge-crossing window without writing a sheet", async () => {
+    // Centre y=3800, far edge 3800+400=4200, past the ridge y=4000.
+    const dir = mkdtempSync(join(tmpdir(), "archlang3d-window-"));
+    try {
+      const file = join(dir, "refused.svg");
+      const r = await cli(["roof-plan", join(ROOFS, "window-refused.arch"), "-o", file, "--json"]);
+      expect(r.code).toBe(2);
+      expect(JSON.parse(r.out).refusal.code).toBe("E3D_PLAN_ERRORS");
+      expect(r.err).toContain("E_ROOF_WINDOW_FACE");
+      expect(existsSync(file)).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("draws a kinked eave whose join is far shorter than its slopes", () => {
     // The hip is 1.5 m long and rounds 0.15 mm sideways. Over the 10 m of slope beside it, that
     // and the fitted plane's own rounding add up to an apparent rise of 2.7 µm.
@@ -933,6 +1134,12 @@ describe("archlang3d roof-plan", () => {
  * Veranda now draws its three hip stretches and loses the omission note and ledger row.
  */
 const PINS: ReadonlyArray<readonly [plan: string, sha256: string]> = [
+  ["window-gable", "a9283bf6c04c232978511ba18012325d88593b1269df02a7573d592d32db1cc3"],
+  ["window-mono", "d716c12b4dc9ce00ecf8427dab293d1941a6477dffb2b9873c1e14849fcff57f"],
+  ["window-rotated", "355e1dff1f8ad8fb1166b608af1f8fe3af201065b07e33f1f3379c4bf90e459c"],
+  ["window-hip", "5ee82150c393ebda2108d6b08b36634d82c9467f51fa5501ba03298fd2a76088"],
+  ["window-wall", "df6e3d8d9adec2175dbfe9149289b1e3f58a6268bcf99494d314f56c51091143"],
+  ["window-covered", "d4444b4166891f8914f28187fb00d0e1c2f3a02344903ce0bf311751685c351b"],
   ["main-and-wing", "67db4df6e7a73c7c6d3ea33581e708639bb0d226b57fe5f9914b95bcd79f0944"],
   ["gable-cottage", "7ccdc7c26d7daf4028d566695c743a146dd489b228703373702e227cdf57768b"],
   ["mono-canopy", "807d6555878587a6a4aa16be9e1c996101c2605bd187ef499a45930fb40b0dff"],

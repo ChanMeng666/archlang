@@ -749,7 +749,7 @@ Totals: 733 exports (247 values, 486 types), 459 flagged (75 values).
 | `ROpening` | type | `packages/archlang-3d` |
 | `ROutdoor` | type | `packages/archlang-3d` |
 | `RRoof` | type | `packages/archlang-3d`, `test` |
-| `RRoofSurface` | type | `test` |
+| `RRoofSurface` | type | `packages/archlang-3d`, `test` |
 | `RRoofWindow` | type | `test` |
 | `RRoom` | type | `packages/archlang-3d`, `test` |
 | `RRoute` | type | none |

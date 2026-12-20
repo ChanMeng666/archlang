@@ -166,7 +166,7 @@ export const COMMANDS: readonly Command[] = [
   },
   {
     name: "roof-plan",
-    summary: "the roofs the plan declares, seen from above, as an SVG sheet",
+    summary: "the declared roofs and visible roof window outlines seen from above, as an SVG sheet",
     flags: [
       {
         flag: "--out",

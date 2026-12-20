@@ -21,6 +21,12 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
 - `src/walls/ownership.ts`: each wall's owned region from the core's `joinWallSet` split (H1), and
   `W3D_MIXED_HEIGHT_JOINT` where a lower wall owns a joint with a taller one.
 - `src/scene3d/`: the types, `scene3d.schema.json` and a zero-dependency validator;
+  `Level.roofWindows?: { id: string, roof: string, plane: number, footprint: Pt[] }[]` lists resolved
+  windows in source order, absent when empty. The roof id belongs to that level. The index counts
+  from zero among its retained planes. Match the core centre before rounding. The four plan points
+  follow the core clockwise from least y then least x, in integer µm. Validation allows the combined
+  rounding of both rings and checks for a notch between corners. Scene3D carries no remodel status
+  for roofs or their windows. The mesh ignores the array.
   `overlap.ts`: `W3D_FLOOR_OVERLAP` (V-GEO-05), rooms overlapping by more than 1 cm², the later one
   lifted 0.5 mm per step; `ground.ts`: `meta.groundZ`, the plan's `site { ground }` on the levels'
   z; unwritten, it is `ground 0`, the datum storey's elevation, ledgered `ground-z-default-0` (or
@@ -104,7 +110,11 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   A level join is a ridge. For runs of at least 1 mm a difference of up to 1 mm between
   ends also counts as level (`LEVEL_STEP_UM`, the last digit printed). Mark the higher end's
   level. A sloping return shorter than that step stays a hip, as on the veranda.
-  `test/roof-plan-oracle.ts` checks the visible ridges and hips independently from the
+  Each window edge pays for two endpoint heights and the host plane's candidate tests before clipping. Each window
+  also reserves the search for a stretch open to the sky inside an outline that is wholly covered.
+  Visible stretches use the solid `edge` pen on the `roof` layer and keep labels clear. A fully hidden
+  outline gets one `roof-plan-window-hidden` row with its id and host, with no sheet text.
+  `test/roof-plan-oracle.ts` checks the visible ridges, hips and window outlines independently from the
   core's own surfaces and shares no code with it. `draw.ts`: `drawRoofPlan` (`drawView`'s `roof-plan`), the
   data on a sheet: pens by what a line is, an arrow and the pitch a plane, the levels, the north point, the
   sentences and ledger rows, words tried beside the stretch or arrow they label until one place is clear
