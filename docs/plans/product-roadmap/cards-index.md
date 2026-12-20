@@ -106,8 +106,8 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | AF10 | 量纲：先管过大，再数维度 | `doing` | 依赖无（第二步的警告也不依赖；升为错误要等 AF15） | RM-D81 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / B 波 · 修复推进到语义失分 | [↗](cards.md#af10) |
 | AF11 | lint 的可信度类别（RM-D60） | `todo` | 依赖无 | RM-D60 RM-D64 RM-D65 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / B 波 · 修复推进到语义失分 | [↗](cards.md#af11) |
 | AF12 | 源内的 `expect <CODE> reason "…"`（RM-D60） | `todo` |  | RM-D60 RM-D64 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / B 波 · 修复推进到语义失分 | [↗](cards.md#af12) |
-| AF13 | `arch edit` 与 MCP `edit`：按元素修改，核对旧值 | `todo` | 依赖 AF14 | RM-D64 RM-D65 RM-D349 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / C 波 · 编辑与变更 | [↗](cards.md#af13) |
-| AF14 | `impact`/`diff` 报告 `id_deltas`（RM-D62） | `done` | 依赖无 | RM-D62 RM-D349 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / C 波 · 编辑与变更 | [↗](cards.md#af14) |
+| AF13 | `arch edit` 与 MCP `edit`：按元素修改，核对旧值 | `todo` | 依赖 AF14、RM9.337 | RM-D349 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / C 波 · 编辑与变更 | [↗](cards.md#af13) |
+| AF14 | `impact` 报告 `id_deltas`（RM-D62） | `done` | 依赖无 | RM-D62 RM-D349 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / C 波 · 编辑与变更 | [↗](cards.md#af14) |
 | AF15 | 源内语言版本头与 `fix --edition`（RM-D61） | `parked` | 依赖所有者的 2.0 发布决定 | RM-D61 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / C 波 · 编辑与变更 | [↗](cards.md#af15) |
 | AF16 | 保持意图的命名重构 | `todo` | 依赖 AF13 | RM-D64 RM-D65 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / C 波 · 编辑与变更 | [↗](cards.md#af16) |
 | AF17 | 放置出处，只走可选入口（RM-D62） | `todo` | 依赖无 | RM-D62 RM-D64 RM-D65 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / C 波 · 编辑与变更 | [↗](cards.md#af17) |

@@ -1174,7 +1174,9 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="af13"></a>
 
-### AF13 · `arch edit` 与 MCP `edit`：按元素修改，核对旧值 — `todo`（RM-D64 的 blocked 已由 RM-D65 解除） · 5 日 · opus · 依赖 AF14
+### AF13 · `arch edit` 与 MCP `edit`：按元素修改，核对旧值 — `todo`（设计已成，等实施） · 5 日 · opus · 依赖 AF14、RM9.337
+
+[设计](design/arch-edit.md)：一次只改一间矩形房的中线宽，先核对父稿与旧数，只交新稿，不写文件。分五步，各约一日：A 定位与单处替换 → B 点名的参数 → C 比较与三栏锁报告（等 [RM9.337](#rm9-337)）→ D 两种 MCP（工具说明的字节数等所有者批准）→ E CLI（改 `spec.llm.md`，等所有者批准）。
 
 用 `new-cli-flag`、`new-mcp-tool` 两个 skill。不许：把编辑放进 `compile()`（它保持纯函数）。
 
@@ -1184,7 +1186,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="af14"></a>
 
-### AF14 · `impact`/`diff` 报告 `id_deltas`（RM-D62） — `done`（#1995；余项 [RM9.335](#rm9-335)） · 1 日 · sonnet · 依赖无
+### AF14 · `impact` 报告 `id_deltas`（RM-D62） — `done`（#1995；余项 [RM9.335](#rm9-335)） · 1 日 · sonnet · 依赖无
 
 **边界与证明。** 先在 `impact` 和共享比较层验证编号对照。`arch diff` 由 RM2.2 接入，不是本卡的前置条件。匿名构件前插、删除、调序各测一例，显式 id 保持原值。对重复且无法唯一配对的对象保留不确定性，不能按序号硬配。编号对照不证明几何没变。家具配对归 RM9.56，墙与洞口误配归 RM2.2 的 PS0.23，不在这里再写一套。
 
