@@ -495,6 +495,8 @@ describe("Mesh3D determinism and budget", () => {
  *
  * RM8.12 (was 23fc3112…): only the bed, sofa, two chairs, table and wardrobe shells move.
  * The upholstery, taper, bevel and cornice bring the triangle count from 8,100 to 8,396.
- * Replacing those six shell arrays with c53a24b53's restores the old hash.
+ * Replacing those six shell arrays with 57d0d7d69's restores the old hash.
+ * Round 1 (was 151ea15c…): restore the 120 mm pillows and seat the four tapered feet
+ * inside the wide sofa arms. Only bed_8 and sofa_7 change from 2bab91f9f, still 8,396 triangles.
  */
-const LANEWAY_MESH_SHA256 = "151ea15c7d1f1f72187477087fea81f938a9b0332f3a243e0fc07b4e37578b72";
+const LANEWAY_MESH_SHA256 = "2ba58c785ff2622ede47f73041a2e01e13c1c76d919b64ebc1f23318a2f02e07";

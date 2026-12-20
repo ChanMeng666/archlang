@@ -45,6 +45,7 @@ import {
 import { pair } from "../src/mesh/t0-kit.js";
 import { openEdges, signedVolume } from "../src/node.js";
 import { EXAMPLE_FILES, WORLD } from "./corpus.js";
+import { inside } from "./probe.js";
 
 /** [min, max] of a shell's x, y and z, µm. */
 function extents(s: Shell): [[number, number], [number, number], [number, number]] {
@@ -379,6 +380,23 @@ describe("RM8.12 living and bedroom details", () => {
     expect(s.positions).toHaveLength(2 * 16 * 3);
   }
 
+  function seatedFeet(parts: Part[]) {
+    const arms = parts.filter((p) => p.axis === "z" && p.mat === "fabric").map((p) => partShell(p)!);
+    const feet = parts.filter((p) => p.mat === "wood_dark");
+    expect(arms).toHaveLength(2);
+    expect(feet).toHaveLength(4);
+    for (const foot of feet) {
+      // All four corners of the top face must be buried in the same convex arm.
+      const { positions } = partShell(foot)!;
+      const top: Array<[number, number]> = [];
+      for (let i = 0; i < positions.length; i += 3) {
+        if (positions[i + 1] === 90_000) top.push([positions[i]!, positions[i + 2]!]);
+      }
+      expect(top).toHaveLength(4);
+      expect(arms.some((s) => top.every(([x, z]) => inside(s, [x, 89_000, z])))).toBe(true);
+    }
+  }
+
   for (const [family, w, d, seats] of [
     ["sofa", 2000, 900, 3],
     ["loveseat", 1500, 850, 2],
@@ -387,6 +405,7 @@ describe("RM8.12 living and bedroom details", () => {
     it(`${family} has tapered feet, two curved arms and ${seats} full-depth cushions`, () => {
       const parts = t0LocalParts(family, w, d)!;
       legs(parts);
+      seatedFeet(parts);
       const pads = parts.filter((p) => p.y1 === 430 || p.y1 === 620);
       expect(pads).toHaveLength(seats + 2);
       pads.forEach(soft);
@@ -394,30 +413,72 @@ describe("RM8.12 living and bedroom details", () => {
     });
   }
 
+  it("keeps the feet inside the arms on the narrow and wide sections", () => {
+    seatedFeet(t0LocalParts("sofa", 900, 2000)!); // Laneway, 225 mm arms
+    seatedFeet(t0LocalParts("armchair", 350, 450)!); // 56 mm arms
+  });
+
   it("sofa_l meets the crowned corner at the same height on both runs", () => {
-    const seats = t0LocalParts("sofa_l", 2600, 1600)!.filter((p) => p.y1 === 430);
+    const parts = t0LocalParts("sofa_l", 2600, 1600)!;
+    const seats = parts.filter((p) => p.mat === "cushion" && !p.profile);
+    const corner = seats.find((p) => !p.axis)!;
+    expect(corner.y1).toBe(430);
     for (const axis of ["x", "z"]) {
       const run = seats.filter((p) => p.axis === axis);
       expect(run.length).toBeGreaterThan(0);
       run.forEach(soft);
+      // The x run curves across z, the return across x. At the very top the
+      // run ends in a line and the corner has a flat top, so compare the three shoulders.
+      const across = axis === "x" ? 1 : 0;
+      for (const pad of run) {
+        expect(pad.y1).toBe(corner.y1);
+        for (const y of [396.25, 415.9375, 427.1875]) {
+          expect(section(corner, y)[across]).toBe(section(pad, y)[across]);
+        }
+      }
     }
-    const corner = seats.find((p) => !p.axis)!;
     insetTop(corner);
     expect(section(corner, 340)).toEqual(section(corner, 250));
+    const arms = parts.filter((p) => p.mat === "fabric" && p.y1 === 620);
+    expect(arms).toHaveLength(2);
+    arms.forEach(soft);
+    for (const arm of arms) {
+      // n=4 diagonal at 27/32 of both half-extents, on both orientations.
+      expect(section(arm, 577.8125)[arm.axis === "x" ? 1 : 0]).toBe(136_080);
+    }
   });
 
   it("bed crowns the mattress and rounds the duvet and both pillows", () => {
-    const linen = t0LocalParts("bed", 1500, 2000)!.filter((p) => p.mat === "linen");
+    const parts = t0LocalParts("bed", 1500, 2000)!;
+    const linen = parts.filter((p) => p.mat === "linen");
     insetTop(linen.find((p) => p.y1 === 500)!);
-    const bedding = linen.filter((p) => p.y1 === 540 || p.y1 === 645);
+    const bedding = linen.filter((p) => p.y1 === 540 || p.y1 === 620);
     expect(bedding).toHaveLength(3);
     bedding.forEach(soft);
+    const pillows = linen.filter((p) => p.y0 === 500);
+    expect(pillows.map((p) => p.y1)).toEqual([620, 620]);
+    const blanket = parts.find((p) => p.mat === "wool")!;
+    expect(blanket.squareness).toBe(6);
+    // n=6 diagonal at 29/32 of both half-extents, rounded at each end to whole µm.
+    expect(section(blanket, 544.40625)[1]).toBe(417_962);
   });
 
   it("chair has four tapered supports and a crowned upholstered seat", () => {
     const parts = t0LocalParts("chair", 450, 500)!;
     legs(parts);
     insetTop(parts.find((p) => p.mat === "fabric")!);
+    const posts = parts.filter((p) => p.y0 === 0).map((p) => partShell(p)!);
+    const stretchers = parts.filter((p) => p.axis === "z" && p.round);
+    expect(stretchers).toHaveLength(2);
+    for (const bar of stretchers) {
+      const x = (bar.x0 + bar.x1) * 500;
+      const y = (bar.y0 + bar.y1) * 500;
+      for (const z of [bar.z0, bar.z1]) expect(posts.some((s) => inside(s, [x, y, z * 1000]))).toBe(true);
+    }
+    const rail = parts.find((p) => p.axis === "z" && !p.round)!;
+    const y = (rail.y0 + rail.y1) * 500;
+    const z = (rail.z0 + rail.z1) * 500;
+    for (const x of [rail.x0, rail.x1]) expect(posts.some((s) => inside(s, [x * 1000, y, z]))).toBe(true);
   });
 
   for (const [family, w, d, top] of [
@@ -436,8 +497,15 @@ describe("RM8.12 living and bedroom details", () => {
 
   it("wardrobe recesses a rail under the cornice within the original height", () => {
     const parts = t0LocalParts("wardrobe", 1800, 600)!;
-    const crown = parts.find((p) => p.y1 === 2100)!;
-    const rail = parts.find((p) => p.y1 === crown.y0)!;
+    const body = parts.find((p) => p.mat === "wood" && p.y0 === 80)!;
+    const rail = parts.find((p) => p.mat === "wood_dark" && p.y0 > 0)!;
+    const crown = parts.find((p) => p.mat === "wood" && p.loft)!;
+    expect([body.y1, rail.y0]).toEqual([2064, 2064]);
+    expect([rail.y1, crown.y0]).toEqual([2076, 2076]);
+    expect(crown.y1).toBe(2100);
+    const doors = parts.filter((p) => p.mat === "wood" && p.z0 === body.z1);
+    expect(doors).toHaveLength(4);
+    for (const door of doors) expect(door.y1).toBeLessThan(rail.y0);
     expect(section(rail, rail.y1)[0]).toBeLessThan(section(crown, crown.y0)[0]);
     expect(rail.z1).toBeLessThan(crown.z1);
     insetTop(crown);

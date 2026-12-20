@@ -133,6 +133,19 @@
   `BALCONY_RAIL_PALETTE`, `BALCONY_RAIL_PROFILE`, `CORE_RAIL_PITCH_MM`, `CORE_RAIL_POSTS`. The
   limits line under every 3D preview no longer says "balcony railings yet".
 
+### Changed
+
+- The `sofa`, `armchair` and `loveseat` have rounded seats and arms with fourth-power
+  superellipse sections and tapered wooden feet set into the arms (card RM8.12). The seat
+  base's front edge moves back from `hd - 10` to `hd - 40` mm, where `hd` is half the depth.
+  The `sofa_l` uses the same sections on both runs and arms, with a lofted corner cushion.
+  The `bed` has a crowned mattress. Its duvet and pillows use fourth-power sections and the
+  throw at the foot uses a sixth-power section. The `chair` has a crowned seat pad and tapered
+  legs that receive the stretchers and back rail. The `table` legs taper. The `table` and `desk`
+  tops and the `bench` seat have bevelled upper edges. The `wardrobe` has a recessed rail
+  under its cornice, with the door tops lowered from 2084 to 2060 mm to clear it. All ten
+  families keep their overall heights, footprints and orientations.
+
 ### Fixed
 
 - A wall only part of which stands under the storey above no longer stands inside that storey's slab

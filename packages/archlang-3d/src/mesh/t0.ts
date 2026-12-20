@@ -211,7 +211,7 @@ const GENERATORS: Readonly<Record<string, (W: number, D: number) => Part[]>> = {
       P("linen", -hw + 8, hw - 8, fold - 40, fold + 150, mTop + 10, mTop + 62, { axis: "x", round: true }),
       P("wool", -hw + 2, hw - 2, throwZ, hd - 2, deck + 90, mTop + 52, { axis: "x", squareness: 6 }),
       ...span(n, hw - rail - 50, 70).map(([a, b]) =>
-        P("linen", a, b, head + 50, head + 50 + pd, mTop, mTop + 145, { axis: "x", squareness: 4 }),
+        P("linen", a, b, head + 50, head + 50 + pd, mTop, mTop + 120, { axis: "x", squareness: 4 }),
       ),
     ];
   },

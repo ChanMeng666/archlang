@@ -175,9 +175,13 @@ export function upholstered(W: number, D: number, arm: number, seats?: number): 
   const n = seats ?? clamp(Math.round((2 * inner) / (0.62 * Math.min(D, 1000))), 1, 4);
   const cushions = span(n, inner - 6, 12);
   const backCush = clamp((hd * 2 - back) * 0.24, 90, 200);
-  const leg = 40;
+  // Across the middle 20/32 of the arm, its n=4 underside rises by at most 540/64 mm.
+  // Keep the feet under that span even on wide arms, and bury their tops by extending 10 mm.
+  const bearing = (arm * 20) / 32;
+  const leg = Math.min(40, bearing);
+  const inset = clamp(30, (arm - bearing) / 2, (arm - leg) / 2);
   const legs = [-hd + 30, hd - 30 - leg].flatMap((z) =>
-    pair(P("wood_dark", -hw + 30, -hw + 30 + leg, z, z + leg, 0, legH, { loft: [{ width: 0.76 }] })),
+    pair(P("wood_dark", -hw + inset, -hw + inset + leg, z, z + leg, 0, legH + 10, { loft: [{ width: 0.76 }] })),
   );
   return [
     ...legs,
