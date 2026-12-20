@@ -38,7 +38,7 @@ import { resolve } from "../src/ir.js";
 import { toScene } from "../src/scene-build.js";
 import { DEFAULT_THEME } from "../src/theme.js";
 import type { Point } from "../src/ast.js";
-import type { RenderSizes, SceneNode } from "../src/scene.js";
+import { type RenderSizes, type SceneNode, weightWidth } from "../src/scene.js";
 import type { Rect } from "../src/elements/glyph-lib.js";
 import { CANONICAL_FIXTURES, fixtureGlyph, hasFixtureGlyph } from "../src/elements/fixtures-glyphs.js";
 import * as living from "../src/elements/glyphs-living.js";
@@ -851,6 +851,91 @@ describe("glyphs-living — the v1.32 families are a contiguous block of the voc
       "shoe_cabinet",
     ]) {
       expect(hasFixtureGlyph(c), `${c} draws a symbol`).toBe(true);
+    }
+  });
+});
+
+describe("RM9.299 — living-room seating in plan", () => {
+  const sheet = compile(
+    'plan "Seating" { units mm paper A3 landscape scale 1:100 room id=r at (0,0) size 4000x3000 label "R" }',
+  ).scene!;
+  const fine = weightWidth("extraThin", sheet.sizes);
+  const bounds = (n: SceneNode) => {
+    const points = pointsOf(n);
+    const xs = points.map((p) => p.x);
+    const ys = points.map((p) => p.y);
+    return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+  };
+
+  it.each(["chair", "sofa", "armchair", "loveseat", "daybed", "bench"])(
+    "%s stays inside a square, a strip in either direction and a very small footprint",
+    (name) => {
+      for (const [w, h] of [
+        [900, 900],
+        [10000, 10],
+        [10, 10000],
+        [1, 1],
+        [850, 777],
+      ] as const) {
+        const r = { x: 333, y: 777, w, h };
+        const nodes = glyph(name, r);
+        expectInside(nodes, r, name);
+        expect(
+          marksEqual(
+            nodes,
+            nodes.map((n) => mirrorNode(n, r.x + w / 2)),
+          ),
+        ).toBe(true);
+      }
+    },
+  );
+
+  it.each([
+    ["sofa", 2100, 900],
+    ["loveseat", 1500, 850],
+    ["armchair", 850, 850],
+  ] as const)("%s leaves a pen of white between adjacent cushions at 1:100", (name, w, h) => {
+    const nodes = fixtureGlyph(name, { x: 0, y: 0, w, h }, sheet.theme, sheet.sizes)!;
+    const pads = nodes.slice(3).map(bounds);
+    expect(pads.length).toBeGreaterThanOrEqual(2);
+    for (const [i, a] of pads.entries()) {
+      for (const b of pads.slice(i + 1)) {
+        const gap = Math.max(a.left - b.right, b.left - a.right, a.top - b.bottom, b.top - a.bottom);
+        expect(gap - fine).toBeGreaterThanOrEqual(fine);
+      }
+    }
+    for (const pad of nodes.slice(3)) {
+      if (pad.prim.t !== "path") throw new Error("a cushion is a path");
+      const { top, bottom } = bounds(pad);
+      // A bowed edge reaches its extreme between the endpoints. A straight
+      // span between two rounded corners reaches it at both endpoints.
+      const ys = pad.prim.loops[0]!.edges.map((e) => e.to.y);
+      expect(Math.min(...ys) - top).toBeGreaterThan(fine);
+      expect(bottom - Math.max(...ys)).toBeGreaterThan(fine);
+    }
+  });
+
+  it("the armchair has a continuous outline clear of both arm pads", () => {
+    const [body, left, right] = glyph("armchair", { x: 0, y: 0, w: 850, h: 850 }).map(bounds);
+    const clearance = (weightWidth("thin", sheet.sizes) + fine) / 2 + fine;
+    expect(left!.left - body!.left).toBeGreaterThanOrEqual(clearance);
+    expect(body!.right - right!.right).toBeGreaterThanOrEqual(clearance);
+    for (const arm of [left!, right!]) {
+      expect(arm.top - body!.top).toBeGreaterThanOrEqual(clearance);
+      expect(body!.bottom - arm.bottom).toBeGreaterThanOrEqual(clearance);
+    }
+  });
+
+  it("the two bolsters straddle the mattress ends and leave the middle clear", () => {
+    const [, , mat, left, right] = glyph("daybed", { x: 0, y: 0, w: 2000, h: 900 }).map(bounds);
+    expect(left!.left).toBeLessThan(mat!.left);
+    expect(left!.right).toBeGreaterThan(mat!.left);
+    expect(right!.left).toBeLessThan(mat!.right);
+    expect(right!.right).toBeGreaterThan(mat!.right);
+    expect(right!.left - left!.right).toBeGreaterThan(mat!.bottom - mat!.top);
+    for (const roll of [left!, right!]) {
+      expect(roll.top).toBeGreaterThan(mat!.top);
+      expect(roll.bottom).toBeLessThan(mat!.bottom);
     }
   });
 });

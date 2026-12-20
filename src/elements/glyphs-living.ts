@@ -63,8 +63,8 @@
  * Every symbol here is drawn in the visual-polish language the sofa set: the OUTLINE in the
  * thin pen and the derived symbol ink, DETAIL (joints, keys, fins, pulls, fringe) in the
  * extra-thin pen and `furnitureStroke`; hard carcasses in the body fill, soft or inner surfaces
- * (cushions, a keyboard, a glass panel, a firebox) in the white `basin`; upholstery corners at 7%
- * of the short side, hard furniture at 0–4%; true curves where a piece is curved. Nothing is
+ * (cushions, a keyboard, a glass panel, a firebox) in the white `basin`; softer corners on cushions than on
+ * hard furniture; true curves where a piece is curved. Nothing is
  * drawn that is hidden under something else — a table's legs, a bench's supports — because a
  * solid line says the opposite of hidden.
  *
@@ -72,12 +72,12 @@
  */
 
 import type { Point } from "../ast.js";
+import { MODEL_RANGE_MM } from "../num-format.js";
 import type { PathEdge, PathLoop, SceneNode } from "../scene.js";
 import type { ChairSpot, GlyphCtx, Rect, SeatBack } from "./glyph-lib.js";
 import {
   bulgeArc,
   centerOf,
-  chairAt,
   clamp,
   clampCount,
   dashedPoly,
@@ -104,54 +104,71 @@ const UPHOLSTERY_RADIUS = 0.07;
 const SEAT_BACK_BAND = 0.2;
 
 /**
- * The upholstered-seat construction shared by the sofa, the loveseat and the armchair, with
- * the cushion count and the arm width handed IN.
- *
- * Read back to front: a rounded BODY (the frame, body fill, the outline), an ARM at each end
- * running the full depth with its outer corners on the body's own radius, a row of `cushions`
- * rounded BACK CUSHIONS in the back band, and the same number of SEAT CUSHIONS in front of
- * them. The cushions are the soft surfaces, so they take the `basin` (white) fill and the
- * detail pen, and they stand a small gap off each other and off the arms — so no cushion edge
- * ever lies on top of the outline it sits inside (a detail line drawn over an outline thins it).
- *
- * Every horizontal measure is a fraction of the width, every vertical one of the depth, and the
- * gaps and radii of the short side; the arm width is additionally held to a quarter of the width,
- * so a footprint with no width (the fuzz feeds one) draws nothing outside itself.
- *
+ * Bound the radius of a shallow bow before calling bulgeArc. Beyond a chord of 64 rises
+ * the crown reads as flat at plan scale. A very large piece can exceed the model range
+ * even below that ratio. Use the same decision at both ends of a chair back.
+ */
+function canBow(span: number, rise: number, extraRadius = 0): boolean {
+  return rise > 0 && span <= 64 * rise && (span * span) / (8 * rise) + rise / 2 + extraRadius <= MODEL_RANGE_MM;
+}
+
+/** Round the four corners, then crown only the two edges across the seat. */
+function seatPad(g: GlyphCtx, pad: Rect, s: number, bow: number): void {
+  const radius = Math.min(0.05 * s, pad.w / 4);
+  const loop = roundedRectPath(pad, radius);
+  const span = pad.w - 2 * radius;
+  const rise = Math.min(bow, span / 6);
+  if (!canBow(span, rise)) {
+    g.path(loop, g.basin, "extraThin");
+    return;
+  }
+  const edges: PathEdge[] = [];
+  let from = loop.start;
+  for (const edge of loop.edges) {
+    if (edge.t === "line" && from.y === edge.to.y) edges.push(...bulgeArc(from, edge.to, rise));
+    else edges.push(edge);
+    from = edge.to;
+  }
+  g.path({ start: loop.start, edges }, g.basin, "extraThin");
+}
+
+/**
+ * Sofa and loveseat have full-depth arms. The armchair's two padded arm ends sit
+ * inside a continuous shell and stop short of its back cushion. Leave a clear channel
+ * between each pair of pads, including where the seat seam meets the back seam.
  * Prim count: `3 + 2 × cushions`.
  */
-function seatBody(r: Rect, g: GlyphCtx, cushions: number, armWidth: number): SceneNode[] {
+function seatBody(r: Rect, g: GlyphCtx, cushions: number, armWidth: number, insetArms = false): SceneNode[] {
   const s = short(r);
-  const x1 = r.x + r.w;
-  const y1 = r.y + r.h;
-  const rad = s * UPHOLSTERY_RADIUS;
-  const gap = s * 0.018;
   const armW = Math.min(armWidth, r.w * 0.25);
-  const innerL = r.x + armW;
-  const innerR = x1 - armW;
-
+  const rad = insetArms ? 0.119 * s : s * UPHOLSTERY_RADIUS;
   g.path(roundedRectPath(r, rad), g.body);
-  // The arms: the outer corners ride the body's radius, the inner FRONT corner is eased to
-  // read as the rounded arm end, and the inner back corner is square where it meets the back.
-  const armEase = Math.min(rad, armW * 0.45);
-  g.path(roundedRectPath({ x: r.x, y: r.y, w: armW, h: r.h }, [rad, 0, armEase, rad]), g.body);
-  g.path(roundedRectPath({ x: innerR, y: r.y, w: armW, h: r.h }, [0, rad, rad, armEase]), g.body);
-
-  // The cushion row spans the gap-inset space between the arms; `n` equal cushions, `gap` apart.
-  const rowX = innerL + gap;
-  const rowW = innerR - innerL - 2 * gap;
-  const cw = (rowW - (cushions - 1) * gap) / cushions;
-  const backTop = r.y + r.h * 0.05;
-  const backBot = r.y + r.h * SEAT_BACK_BAND;
-  const seatTop = backBot + gap;
-  const seatBot = y1 - r.h * 0.045;
-  for (let i = 0; i < cushions; i++) {
-    const x = rowX + i * (cw + gap);
-    g.path(roundedRectPath({ x, y: backTop, w: cw, h: backBot - backTop }, s * 0.035), g.basin, "extraThin");
+  if (insetArms) {
+    const w = armW * 0.57;
+    const inset = (armW - w) / 2;
+    for (const x of [r.x + inset, r.x + r.w - inset - w]) {
+      const arm = { x, y: r.y + r.h * 0.246, w, h: r.h * 0.665 };
+      g.path(roundedRectPath(arm, s * 0.052), g.body, "extraThin");
+    }
+  } else {
+    const ease = Math.min(rad, armW * 0.45);
+    g.path(roundedRectPath({ ...r, w: armW }, [rad, 0, ease, rad]), g.body);
+    g.path(roundedRectPath({ ...r, x: r.x + r.w - armW, w: armW }, [0, rad, rad, ease]), g.body);
   }
-  for (let i = 0; i < cushions; i++) {
-    const x = rowX + i * (cw + gap);
-    g.path(roundedRectPath({ x, y: seatTop, w: cw, h: seatBot - seatTop }, s * 0.045), g.basin, "extraThin");
+
+  // At 1:100 the outer seam has to clear the heavier arm outline as well.
+  const margin = insetArms ? 0 : s * 0.02;
+  const pitch = (r.w - 2 * (armW + margin)) / cushions;
+  const halfGap = 0.016 * s;
+  const w = pitch - 2 * halfGap;
+  for (const [top, depth, bow] of [
+    [0.079, 0.153, 0.021],
+    [0.314, 0.624, 0.018],
+  ] as const) {
+    for (let i = 0; i < cushions; i++) {
+      const x = r.x + armW + margin + i * pitch + halfGap;
+      seatPad(g, { x, y: r.y + top * r.h, w, h: depth * r.h }, s, bow * s);
+    }
   }
   return g.nodes;
 }
@@ -170,16 +187,13 @@ export function drawSofa(r: Rect, g: GlyphCtx): SceneNode[] {
 }
 
 /**
- * The armchair: the sofa's anatomy with ONE cushion and broader arms, 16% of the width each.
- *
- * It used to be a body with a true-arc back; it is now drawn from {@link seatBody} like the
- * sofa beside it, because an armchair IS a one-seat sofa and a living room whose armchair and
- * sofa are drawn in two languages reads as two drawings.
+ * A single seat flanked by two inset arms. Each arm and its clearances
+ * share 16% of the width, leaving the rest for the two broad cushions.
  *
  * Prim count: 5.
  */
 export function drawArmchair(r: Rect, g: GlyphCtx): SceneNode[] {
-  return seatBody(r, g, 1, r.w * 0.16);
+  return seatBody(r, g, 1, r.w * 0.16, true);
 }
 
 /**
@@ -306,22 +320,41 @@ export function diningChairs(r: Rect): ChairSpot[] {
 }
 
 /**
- * The dining chair: a rounded upholstered SEAT (white) and a pill-ended BACKREST bar along the
- * back edge, 12% of the depth, drawn over the seat's back.
- *
- * Two primitives, and that is the drawing: a chair at plan scale is a seat and a back, and the
- * armrest lines and inner cushion the previous symbol carried read as three nested boxes at
- * 1:100. The seat is the outline (first node); the backrest overlaps it, as the real one stands
- * over the seat's back edge. The same construction, turned and tucked, is every chair round a
- * {@link drawDiningTable}.
- *
- * It is deliberately NOT the outdoor chair (`drawOutdoorChair`, slatted) nor the office chair
- * (round, with a true-arc back).
- *
+ * A freestanding seat and a bentwood back sweeping around its rear corners.
+ * Chairs tucked under a table still use the shared chairAt construction.
  * Prim count: 2.
  */
 export function drawChair(r: Rect, g: GlyphCtx): SceneNode[] {
-  chairAt(g, centerOf(r), { x: 0, y: 0 }, "top", r.w, r.h, 0);
+  const s = short(r);
+  const seat = { x: r.x + 0.06 * r.w, y: r.y + 0.08 * r.h, w: 0.88 * r.w, h: 0.92 * r.h };
+  g.path(roundedRectPath(seat, [0.31 * s, 0.31 * s, 0.15 * s, 0.15 * s]), g.basin);
+  // Bend a bar of constant thickness about its centre line. The caps share
+  // the tangent of each concentric arc and stay inside the original width.
+  const cap = 0.06 * r.h;
+  const run = r.w / 2 - cap;
+  const rise = 0.139 * s;
+  // A narrow chair needs the full bar depth to meet its seat.
+  if (cap > 0.1 * r.w || !canBow(2 * run, rise, cap)) {
+    g.path(roundedRectPath({ ...r, h: 2 * cap }, cap), g.body);
+  } else {
+    const radius = (run * run + rise * rise) / (2 * rise);
+    const dx = (cap * run) / radius;
+    const dy = (cap * (radius - rise)) / radius;
+    const y = r.y + cap + rise;
+    const left = r.x + cap;
+    const right = r.x + r.w - cap;
+    const a = { x: left - dx, y: y - dy };
+    const b = { x: right + dx, y: y - dy };
+    const c = { x: right - dx, y: y + dy };
+    const d = { x: left + dx, y: y + dy };
+    const edges = [
+      ...bulgeArc(a, b, rise + (cap - dy)),
+      ...bulgeArc(b, c, cap),
+      ...bulgeArc(c, d, -(rise - (cap - dy))),
+      ...bulgeArc(d, a, cap),
+    ];
+    g.path({ start: a, edges }, g.body);
+  }
   return g.nodes;
 }
 
@@ -356,33 +389,19 @@ export function drawStool(r: Rect, g: GlyphCtx): SceneNode[] {
 }
 
 /**
- * The bench: a hard slab with its boards running LENGTHWISE — along the long axis, whichever
- * that is, so a bench authored 1800x400 and one authored 400x1800 are the same drawing turned.
- *
- * The board joints are detail lines that run the full length of the slab and stop at its ends;
- * the slab itself has the hard-furniture corner (2% of the short side). It draws no end
- * supports: a support is UNDER the seat, and a solid line across the boards would say the
- * opposite.
- *
- * The board count is derived from the aspect — a deeper bench takes more boards — and clamped
- * for the reason every count in this module is: an aspect is unbounded and the property suite
- * feeds 10000 x 10, where an underived count would ask for a solid band of lines.
- *
- * Prim count: `1 + joints`, i.e. 4 at the common 1500x400.
+ * Three lengthwise boards housed between two flush end rails. Only the joints
+ * in the top are visible. Turn the whole assembly for a tall footprint.
+ * Prim count: 5.
  */
 export function drawBench(r: Rect, g: GlyphCtx): SceneNode[] {
-  g.path(roundedRectPath(r, short(r) * 0.02), g.body);
-  const horizontal = r.w >= r.h;
-  const long = horizontal ? r.w : r.h;
-  const joints = clampCount((short(r) / long) * 12, 2, 5);
-  for (let i = 1; i <= joints; i++) {
-    const f = i / (joints + 1);
-    if (horizontal) {
-      g.seg({ x: r.x, y: r.y + r.h * f }, { x: r.x + r.w, y: r.y + r.h * f }, "extraThin");
-    } else {
-      g.seg({ x: r.x + r.w * f, y: r.y }, { x: r.x + r.w * f, y: r.y + r.h }, "extraThin");
-    }
-  }
+  const s = short(r);
+  const length = Math.max(r.w, r.h);
+  const rail = 0.088 * length;
+  const at = (along: number, across: number): Point =>
+    r.w >= r.h ? { x: r.x + along, y: r.y + across } : { x: r.x + across, y: r.y + along };
+  g.path(roundedRectPath(r, s * 0.02), g.body);
+  for (const x of [rail, length - rail]) g.seg(at(x, 0), at(x, s), "extraThin");
+  for (const y of [s / 3, (2 * s) / 3]) g.seg(at(rail, y), at(length - rail, y), "extraThin");
   return g.nodes;
 }
 
@@ -985,7 +1004,7 @@ export function drawLoveseat(r: Rect, g: GlyphCtx): SceneNode[] {
  * The open end is the symbol. A sofa has an arm at each end; a chaise has a head at one and
  * nothing at the other, so its seat cushion runs on to the body's own edge there (set in by the
  * same frame a seat keeps at the front) and reads as something you lie along rather than sit
- * across. Everything else is {@link seatBody}'s construction and proportions — body radius 7% of
+ * across. The chaise keeps its own proportions — body radius 7% of
  * the short side, back band 20% of the depth, the arm on the sofa's rule — so a chaise and a sofa
  * in the same room are one drawing language. Back cushions follow the sofa's seat rule, one per
  * 0.62 depths of seat, `[1, 4]`.
@@ -1305,23 +1324,21 @@ export function drawFoldingScreen(r: Rect, g: GlyphCtx): SceneNode[] {
 }
 
 /**
- * A daybed: a bed-sized seat with a back along the wall side and an arm at each end, three sides
- * closed, and its mattress between them. Seating, so neither `directional` nor handed: its two
- * arms are each other's mirror image.
- *
+ * A low back, one uninterrupted mattress and two round-ended bolsters resting
+ * across its ends. The open middle distinguishes this sleeper from a sofa.
  * Prim count: 5.
  */
 export function drawDaybed(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = short(r);
   g.path(roundedRectPath(r, s * 0.05), g.body);
-  const back = r.h * 0.2;
-  const arm = Math.min(r.w * 0.07, r.h * 0.2);
-  g.path(roundedRectPath({ x: r.x, y: r.y, w: r.w, h: back }, back * 0.4), g.body, "extraThin");
-  g.path(roundedRectPath({ x: r.x, y: r.y, w: arm, h: r.h }, arm * 0.4), g.body, "extraThin");
-  g.path(roundedRectPath({ x: r.x + r.w - arm, y: r.y, w: arm, h: r.h }, arm * 0.4), g.body, "extraThin");
-  const gap = s * 0.02;
-  const mat = { x: r.x + arm + gap, y: r.y + back + gap, w: r.w - 2 * (arm + gap), h: r.h - back - 2 * gap };
-  g.path(roundedRectPath(mat, s * 0.04), g.basin, "extraThin");
+  const back = { x: r.x + r.w * 0.106, y: r.y + r.h * 0.035, w: r.w * 0.788, h: r.h * 0.065 };
+  g.path(roundedRectPath(back, back.h / 2), g.body, "extraThin");
+  const mat = { x: back.x, y: r.y + r.h * 0.135, w: back.w, h: r.h * 0.82 };
+  g.path(roundedRectPath(mat, s * 0.085), g.basin, "extraThin");
+  for (const left of [0.075, 0.821]) {
+    const roll = { x: r.x + left * r.w, y: r.y + 0.203 * r.h, w: r.w * 0.104, h: r.h * 0.697 };
+    g.path(roundedRectPath(roll, roll.w / 2), g.basin, "extraThin");
+  }
   return g.nodes;
 }
 
