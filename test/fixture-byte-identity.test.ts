@@ -298,7 +298,12 @@ describe("fixture symbols — the eight shipped families (re-blessed when redraw
       <g id="A-FURN" inkscape:groupmode="layer" inkscape:label="A-FURN">
       <path d="M 312,300 L 888,300 A 12 12 0 0 1 900,312 L 900,938 A 12 12 0 0 1 888,950 L 312,950 A 12 12 0 0 1 300,938 L 300,312 A 12 12 0 0 1 312,300 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="4.8"/>
       <line x1="300" y1="859" x2="900" y2="859" stroke="#a8a29a" stroke-width="3.47"/>
-      <line x1="504" y1="904.5" x2="696" y2="904.5" stroke="#6c6864" stroke-width="4.8"/>
+      <path d="M 469.2,891.3 L 730.8,891.3 A 13.2 13.2 0 0 1 744,904.5 A 13.2 13.2 0 0 1 730.8,917.7 L 469.2,917.7 A 13.2 13.2 0 0 1 456,904.5 A 13.2 13.2 0 0 1 469.2,891.3 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="3.47"/>
+      <line x1="480" y1="351" x2="480" y2="429" stroke="#a8a29a" stroke-width="3.47"/>
+      <line x1="540" y1="351" x2="540" y2="429" stroke="#a8a29a" stroke-width="3.47"/>
+      <line x1="600" y1="351" x2="600" y2="429" stroke="#a8a29a" stroke-width="3.47"/>
+      <line x1="660" y1="351" x2="660" y2="429" stroke="#a8a29a" stroke-width="3.47"/>
+      <line x1="720" y1="351" x2="720" y2="429" stroke="#a8a29a" stroke-width="3.47"/>
       </g>
       <g id="A-ANNO-TEXT" inkscape:groupmode="layer" inkscape:label="A-ANNO-TEXT">
       <text x="1500" y="1182" font-size="90" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Room</text>

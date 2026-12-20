@@ -40,7 +40,12 @@
 <line x1="4800" y1="4214" x2="5400" y2="4214" stroke="#a8a29a" stroke-width="6.5"/>
 <path d="M 5512,3650 L 6088,3650 A 12 12 0 0 1 6100,3662 L 6100,4288 A 12 12 0 0 1 6088,4300 L 5512,4300 A 12 12 0 0 1 5500,4288 L 5500,3662 A 12 12 0 0 1 5512,3650 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="9"/>
 <line x1="5500" y1="4209" x2="6100" y2="4209" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="5704" y1="4254.5" x2="5896" y2="4254.5" stroke="#6c6864" stroke-width="9"/>
+<path d="M 5669.2,4241.3 L 5930.8,4241.3 A 13.2 13.2 0 0 1 5944,4254.5 A 13.2 13.2 0 0 1 5930.8,4267.7 L 5669.2,4267.7 A 13.2 13.2 0 0 1 5656,4254.5 A 13.2 13.2 0 0 1 5669.2,4241.3 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="6.5"/>
+<line x1="5680" y1="3701" x2="5680" y2="3779" stroke="#a8a29a" stroke-width="6.5"/>
+<line x1="5740" y1="3701" x2="5740" y2="3779" stroke="#a8a29a" stroke-width="6.5"/>
+<line x1="5800" y1="3701" x2="5800" y2="3779" stroke="#a8a29a" stroke-width="6.5"/>
+<line x1="5860" y1="3701" x2="5860" y2="3779" stroke="#a8a29a" stroke-width="6.5"/>
+<line x1="5920" y1="3701" x2="5920" y2="3779" stroke="#a8a29a" stroke-width="6.5"/>
 <polygon points="3800,3650 4200,3650 4200,4250 3800,4250" fill="#f4f2ee" stroke="#6c6864" stroke-width="9"/>
 <line x1="3800" y1="3677" x2="4200" y2="3677" stroke="#a8a29a" stroke-width="6.5"/>
 <line x1="3800" y1="4214" x2="4200" y2="4214" stroke="#a8a29a" stroke-width="6.5"/>

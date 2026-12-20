@@ -571,15 +571,22 @@ function loftShell(p: Part, table: NonNullable<Part["loft"]>): Shell | null {
   const positions: number[] = [];
   let n = 0;
   let previous = -Infinity;
+  let pointed = false;
   for (const [k, level] of levels.entries()) {
     const { width: sx, depth: sz = sx, dx = 0, dz = 0, height = 1 } = level;
-    if (!(sx > 0 && sz > 0 && Math.abs(dx) + rx * sx <= rx && Math.abs(dz) + rz * sz <= rz))
+    pointed = k === table.length && sx === 0 && sz === 0;
+    if (!((pointed || (sx > 0 && sz > 0)) && Math.abs(dx) + rx * sx <= rx && Math.abs(dz) + rz * sz <= rz))
       throw new RangeError("a T0 loft ring lies outside its part");
     const y = k === table.length ? um(p.y1) : um(p.y0 + (p.y1 - p.y0) * height);
     if (!(y > previous)) return null;
     previous = y;
     const x = cx + dx;
     const z = cz + dz;
+    // The crown of a doubly curved seat is one point, never a ring of coincident vertices.
+    if (pointed) {
+      positions.push(um(x), y, um(z));
+      break;
+    }
     const ring = corners
       ? roundedRing(corners.map(([u, v]) => [x + (u - cx) * sx, z + (v - cz) * sz]))
       : sectionRing(x - rx * sx, x + rx * sx, z - rz * sz, z + rz * sz, p);
@@ -593,13 +600,15 @@ function loftShell(p: Part, table: NonNullable<Part["loft"]>): Shell | null {
   const indices: number[] = [];
   const top = table.length * n;
   for (let i = 1; i < n - 1; i++) {
-    indices.push(0, i, i + 1, top, top + i + 1, top + i);
+    indices.push(0, i, i + 1);
+    if (!pointed) indices.push(top, top + i + 1, top + i);
   }
   for (let k = 0; k < top; k += n) {
     for (let i = 0; i < n; i++) {
       const a = k + i;
       const b = k + ((i + 1) % n);
-      indices.push(a, b + n, b, a, a + n, b + n);
+      if (pointed && k + n === top) indices.push(a, top, b);
+      else indices.push(a, b + n, b, a, a + n, b + n);
     }
   }
   return { positions, indices };

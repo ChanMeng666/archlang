@@ -16,7 +16,7 @@
  */
 import earcut from "earcut";
 import { overlapArea } from "../scene3d/overlap.js";
-import type { Polygon, Pt, Roof, RoofPlane } from "../scene3d/types.js";
+import type { Level, Polygon, Pt, Roof, RoofPlane, Wall } from "../scene3d/types.js";
 import { splitTJunctions, tidyRings, where } from "./extrude.js";
 import { cutUnder } from "./slab.js";
 import type { Shell } from "./types.js";
@@ -32,6 +32,34 @@ const ON_LINE_UM = 2;
 const SAME_Z_UM = 10;
 /** More than this much plan overlap (µm², 1 cm²) counts as lying under a roof. */
 export const OVERLAP_MIN_UM2 = 1e8;
+
+/**
+ * The share of a plan region a roof must lie over to be the roof over it (card RM9.77): more than half
+ * of a wall for its top to follow the planes, at least half of the wall footprint for the top storey to
+ * need no default roof. A canopy that laps the wall it leans on is neither.
+ */
+export const ROOF_COVERS = 0.5;
+
+/** Only roofs reaching the floor can change plan ownership. */
+export const reachesFloor = (r: Roof): boolean =>
+  r.planes?.some((p) => p.z.some((z) => z - ROOF_BUILDUP_MM * MM < SAME_Z_UM)) ?? false;
+
+/**
+ * The roofs a storey stands under: its own, then each pitched roof of a storey below that the core carries
+ * onto it (`Level.carried`, card RM9.77), its planes lowered by the core's `drop` so their heights are over
+ * this storey's floor. Without a carried roof, the storey's own list itself.
+ */
+export function roofsOver(lv: Level, levels: readonly Level[]): Roof[] {
+  if (!lv.carried) return lv.roofs;
+  const carried = lv.carried.flatMap((c): Roof[] => {
+    const r = levels.find((l) => l.level === c.level)?.roofs[c.roof];
+    return r?.planes ? [{ ...r, planes: r.planes.map((p) => ({ ...p, z: p.z.map((z) => z - c.drop) })) }] : [];
+  });
+  return [...lv.roofs, ...carried];
+}
+
+export const wallFollows = (field: RoofField, w: Wall, plan: readonly Polygon[]): boolean =>
+  !w.heightAuthored && field.share(plan) > ROOF_COVERS;
 
 const cross = (a: Pt, b: Pt, p: Pt): number => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
 
@@ -446,6 +474,8 @@ export function roofParts(roof: Roof, e: number, cuts?: RoofCuts, openings: read
 
 /** How a top follows the roof: up to `cap` (µm over the storey's floor) at most, when there is one. */
 export interface Follow {
+  /** Collect the cells with no height for joint ownership, without triangulating shells. */
+  empty?: Polygon[];
   /** No higher than this anywhere (a slab above, or a storey above the wall). */
   cap?: number;
   /**
@@ -680,6 +710,11 @@ export function roofField(roofs: readonly Roof[]): RoofField | undefined {
         for (const z of g.top.values()) {
           out.low = Math.min(out.low, z);
           out.high = Math.max(out.high, z);
+        }
+        if (to.empty) {
+          for (const c of g.cells)
+            if (c.every((i) => g.top.get(i) === bottom)) to.empty.push({ outer: c.map((i) => pts.at[i] as Pt) });
+          continue;
         }
         for (const part of connected(g.cells))
           out.shells.push(

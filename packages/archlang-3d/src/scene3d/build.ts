@@ -34,7 +34,8 @@ import {
 import { DEFAULT_CURVE_TOL_MM, floorCircleRing, floorRingOfEdges, tessellateLoops } from "../curves.js";
 import { assetFor, handedAt, isHandedAsset } from "../mesh/t0.js";
 import { um, umPoint } from "../units.js";
-import { inRing, type Point, wallOwnership } from "../walls/ownership.js";
+import { inRing, measureJoints, type MixedHeightJoint, type Point, wallOwnership } from "../walls/ownership.js";
+import { roofJoints } from "../walls/roof-joints.js";
 import { groundZOf } from "./ground.js";
 import { roofOf } from "./roof.js";
 import { FLOOR_OVERLAP_MIN_UM2, floorLifts, floorOverlaps, overlapArea } from "./overlap.js";
@@ -645,6 +646,15 @@ function levelOf(
 
 /** Resolved storeys (lowest first) → a Scene3D v1. */
 export function buildScene3D(storeys: readonly Storey[], opts: BuildOptions): Scene3D {
+  return assembleScene(storeys, opts);
+}
+
+/** Collect adapter warnings during assembly so they use the same roof cuts as the walls. */
+export function assembleScene(
+  storeys: readonly Storey[],
+  opts: BuildOptions,
+  joints?: Array<MixedHeightJoint & { level: number }>,
+): Scene3D {
   const first = storeys[0];
   if (!first) throw new Error("buildScene3D needs at least one storey");
   const tol = opts.curveTolMm ?? DEFAULT_CURVE_TOL_MM;
@@ -681,6 +691,12 @@ export function buildScene3D(storeys: readonly Storey[], opts: BuildOptions): Sc
     if (onto.carried) onto.carried.push(record);
     else onto.carried = [record];
   }
+  levels.forEach((lv, i) => {
+    const walls = (storeys[i] as Storey).ir.walls;
+    const measure = roofJoints(lv, levels, walls, tol, ledger);
+    if (joints)
+      for (const joint of measureJoints(wallOwnership(walls), measure)) joints.push({ ...joint, level: lv.level });
+  });
   const groundZ = groundZOf(first.ir, levels, opts.datumLevel, ledger);
   return {
     version: 1,

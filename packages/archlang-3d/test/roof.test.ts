@@ -283,6 +283,56 @@ describe("turned and mirrored plans build the same roof (no `place`: the core ke
     });
 });
 
+describe("a point in the middle of a straight outline edge changes no plane and no board", () => {
+  // The core joins outline edges that run on in one line, so one plane's eave lies over two of them.
+  const turns = [
+    ["as drawn", (x: number, y: number) => [x, y], "x"],
+    ["mirrored", (x: number, y: number) => [-x, y], "x"],
+    ["turned", (x: number, y: number) => [-y, x], "y"],
+  ] as const;
+  for (const [turn, at, ridge] of turns)
+    for (const [form, middles, roof] of [
+      ["ridge on a polygon", [[6000, 0]], `ridge ${ridge} pitch 40 eaves 2500`],
+      [
+        "ridge, two points",
+        [
+          [4000, 0],
+          [9000, 0],
+        ],
+        `ridge ${ridge} pitch 40 eaves 2500`,
+      ],
+      ["hips round a wall", [[6000, 0]], "pitch 40 eaves 2500"],
+    ] as const)
+      it(`${form}, ${turn}`, () => {
+        const house = (extra: readonly (readonly [number, number])[]) => {
+          const pts = (inset: number): string =>
+            [[0, 0], ...extra, [12000, 0], [12000, 8000], [0, 8000]]
+              .map(([x, y]) => {
+                const in1 = (v: number, max: number): number => (v === 0 ? inset : v === max ? max - inset : v);
+                return `(${at(in1(x as number, 12000), in1(y as number, 8000)).join(",")})`;
+              })
+              .join(" ");
+          const words = Array.from({ length: 4 + extra.length }, () => "eave").join(" ");
+          const line =
+            form === "hips round a wall"
+              ? `roof overhang 400 wall shell edges ${words} ${roof}`
+              : `roof polygon ${pts(0)} ${roof}`;
+          return built(`plan "Split eave" {
+  units mm
+  wall id=shell exterior thickness 200 { ${pts(500)} close }
+  ${line}
+}`);
+        };
+        const [plain, split] = [house([]), house(middles)];
+        const planes = split.scene.levels[0]?.roofs[0]?.planes ?? [];
+        const eaves = planes.flatMap((q) => q.edges).filter((e) => e === "eave");
+        expect(eaves).toHaveLength(form === "hips round a wall" ? 4 : 2);
+        expect(planes).toEqual(plain.scene.levels[0]?.roofs[0]?.planes);
+        const roofs = (m: Mesh3D) => m.nodes.filter((n) => n.kind === "roof").map((n) => [n.key, n.shells]);
+        expect(roofs(split.mesh)).toEqual(roofs(plain.mesh));
+      });
+});
+
 describe("the viewer's payload keeps the roof apart (RM-D197: hidden until asked for)", () => {
   const { mesh, svg } = built(COTTAGE);
 

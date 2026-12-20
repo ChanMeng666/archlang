@@ -74,7 +74,11 @@ const once = new Map<string, Drawn>();
 function drawn(name: string): Drawn {
   const had = once.get(name);
   if (had) return had;
-  const src = readFileSync(PLANS[name] as string, "utf8");
+  const out = drawSource(readFileSync(PLANS[name] as string, "utf8"));
+  once.set(name, out);
+  return out;
+}
+function drawSource(src: string): Drawn {
   const a = adaptPlan(src, { world: WORLD });
   if (!a.ok) throw new Error(a.refusal.code);
   const rp = roofPlan(a.scene);
@@ -82,9 +86,7 @@ function drawn(name: string): Drawn {
   if ("tooLarge" in rp) throw new Error("too large");
   const d = drawView(src, { kind: "roof-plan" }, { world: WORLD });
   if (!d.ok) throw new Error(`${d.refusal.code}: ${d.refusal.message}`);
-  const out = { src, scene: a.scene, zero: zeroOf(a.scene, a.storeys), rp, d };
-  once.set(name, out);
-  return out;
+  return { src, scene: a.scene, zero: zeroOf(a.scene, a.storeys), rp, d };
 }
 
 // ---- The oracle: the sheet against the data, sharing nothing with the layout. -----------------------------------
@@ -325,6 +327,10 @@ describe("the sheet says what the data says", () => {
     expect(kinds(outside)).toEqual(["frame"]);
     const doubled = svg.replace(/<text [^>]*>Main gable with a wing<\/text>/, "$&$&");
     expect(kinds(doubled)).toEqual(["overlap"]);
+    const ridge = readSheet(svg).lines.find((l) => l.name === "ridge" && l.y0 === l.y1);
+    if (!ridge) throw new Error("missing horizontal ridge");
+    const through = svg.replace(/(<text x="[^"]+" y=")[^"]+("[^>]*>\+4\.249<)/, `$1${ridge.y0}$2`);
+    expect(faultsOf(through, x)).toEqual([["overlap", "+4.249 on a ridge line"]]);
     // A dashed line drawn solid.
     const solid = svg.replace(/(class="wall-face" d="[^"]*" stroke-width="[^"]*") stroke-dasharray="[^"]*"/, "$1");
     expect(solid).not.toBe(svg);
@@ -354,6 +360,19 @@ describe("the sheet says what the data says", () => {
   });
 });
 
+function placedSheet(source: string, transform: string) {
+  const world = makeVirtualWorld({ "fixture.arch": source });
+  const r = drawRoofPlan(
+    `plan "Placed" { units mm
+    import "fixture.arch" as m
+    place m() as g at (0,0) ${transform}
+  }`,
+    { world },
+  );
+  if (!r.ok) throw new Error(r.refusal.message);
+  return { sheet: readSheet(r.svg), ledger: r.assumptions };
+}
+
 describe("labels on their own surfaces", () => {
   const narrow = `plan "Narrow strip" {
     units mm
@@ -362,6 +381,53 @@ describe("labels on their own surfaces", () => {
     roof polygon (-4000,-3000) (6000,-3000) (6000,0) (-4000,0) rise up pitch 5 eaves 2500
     roof polygon (-500,50) (6500,50) (6500,3500) (-500,3500) rise down pitch 45 eaves 2943
   }`;
+
+  it.each(["", "mirror x", "rotate 90"])(
+    "side canopy %s: the high side never labels the house",
+    (transform) => {
+      const { sheet, ledger } = placedSheet(
+        `plan "Side canopy" { units mm
+      wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+      roof polygon (0,0) (20000,0) (20000,14000) (0,14000) rise up pitch 10 eaves 4000
+      roof polygon (20000,3000) (20900,3000) (20900,10000) (20000,10000) rise left pitch 10 eaves 2400
+    }`,
+        transform,
+      );
+      expect(sheet.denom).toBe(100);
+      const t = sheet.texts.find((t) => t.text === "+2.559");
+      if (transform === "rotate 90") {
+        if (!t) throw new Error("missing level on turned canopy");
+        const bottom = Math.max(...sheet.lines.filter((l) => l.name === "roof-outline").flatMap((l) => [l.y0, l.y1]));
+        expect(rectOf(t)[1]).toBeGreaterThan(bottom - 900 / sheet.denom);
+        expect(rectOf(t)[3]).toBeLessThan(bottom);
+      } else {
+        expect(t).toBeUndefined();
+        expect(ledger).toContainEqual(
+          expect.objectContaining({
+            rule: "roof-plan-text-omitted",
+            value: expect.objectContaining({ text: "+2.559" }),
+          }),
+        );
+      }
+    },
+    30_000,
+  );
+
+  it("slides past the first clear centre when the left corners are on the higher slope", () => {
+    const source = narrow
+      .replaceAll(",50)", ",15)")
+      .replaceAll("6500", "6000")
+      .replace("rise down pitch 45 eaves 2943", "rise left pitch 45 eaves 10");
+    const r = drawRoofPlan(source);
+    if (!r.ok) throw new Error(r.refusal.message);
+    const sheet = readSheet(r.svg);
+    const t = sheet.texts.find((t) => t.text === "+3.000");
+    if (!t) throw new Error("missing eave");
+    const right = Math.max(...sheet.lines.filter((l) => l.name === "roof-outline").flatMap((l) => [l.x0, l.x1]));
+    // At x=3010 mm the 45° roof is at +3.000. Further right it is lower
+    // everywhere, even at the bottom of the word.
+    expect(rectOf(t)[0]).toBeGreaterThan(right - (6000 - 3010) / sheet.denom);
+  }, 30_000);
 
   it("the +3.000 centre stays in the visible strip below the +2.500 roof", () => {
     const r = drawView(narrow, { kind: "roof-plan" });
@@ -389,6 +455,33 @@ describe("labels on their own surfaces", () => {
     );
   });
 
+  it.each(["", "mirror x", "rotate 90"])(
+    "blank paper excludes outline-only roofs and wall tops %s",
+    (transform) => {
+      for (const obstacle of [
+        "roof polygon (-500,-4000) (6500,-4000) (6500,0) (-500,0)",
+        "wall id=block partition thickness 2000 height 5000 { (0,-1000) (6000,-1000) }",
+      ]) {
+        const { sheet, ledger } = placedSheet(
+          `plan "Narrow canopy" { units mm
+        wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+        ${obstacle}
+        roof polygon (0,0) (6000,0) (6000,160) (0,160) rise up pitch 5 eaves 2400
+      }`,
+          transform,
+        );
+        // 160 mm at 5° adds 14 mm at the obstructed side. The eave still fits.
+        expect(sheet.texts.map((t) => t.text)).toContain("+2.400");
+        expect(sheet.texts.map((t) => t.text)).not.toContain("+2.414");
+        expect(ledger.filter((a) => a.rule === "roof-plan-text-omitted" && a.field === "level")).toMatchObject([
+          { value: { text: "+2.414", of: "high side" } },
+        ]);
+        expect(sheet.texts.some((t) => t.text.includes("Labels omitted for lack of space: 2."))).toBe(true);
+      }
+    },
+    30_000,
+  );
+
   it("puts the short ends' eaves on blank paper outside the hip roof", () => {
     const r = drawView(
       `plan "Shallow ends" {
@@ -407,7 +500,20 @@ describe("labels on their own surfaces", () => {
     expect(eaves.some((box) => box[0] > Math.max(...xs))).toBe(true);
   });
 
-  it.each(["courtyard", "set-back", "mono-canopy", "veranda", "hip-four", "hip-point", "hip-rotated", "hip-covered"])(
+  it.each([
+    "courtyard",
+    "set-back",
+    "mono-canopy",
+    "veranda",
+    "entry-canopy",
+    "measured-living-room",
+    "roof-on-wall-face",
+    "flush-pair",
+    "hip-four",
+    "hip-point",
+    "hip-rotated",
+    "hip-covered",
+  ])(
     "%s: every figure and pitch is over its own visible plane",
     (name) => {
       const { d, scene, zero, rp } = drawn(name);
@@ -554,6 +660,121 @@ describe("#1734's main gable with a wing, on the sheet (§ 5's table)", () => {
 });
 
 describe("roof window outlines", () => {
+  const adjacent = () =>
+    drawn("window-mono").src.replace(
+      /}\s*$/,
+      "roof_window id=next at (5200,3500) width 1000 length 1600 roof roof_1\n}",
+    );
+  const separate = () =>
+    adjacent()
+      .replace(/ {2}roof polygon .*/, "$&\n$&")
+      .replace(/roof roof_1\n}$/, "roof roof_2\n}");
+  const onRidge = () => drawn("window-gable").src.replace("2800,1900", "2800,3600");
+
+  it.each(["", "mirror x", "rotate 90"])(
+    "shared window ink occurs once %s",
+    (transform) => {
+      const length = (sheet: Sheet, name: string) =>
+        sheet.lines
+          .filter((l) => l.name === name)
+          .reduce((sum, l) => sum + Math.hypot(l.x1 - l.x0, l.y1 - l.y0) * sheet.denom, 0);
+      const pair = placedSheet(adjacent(), transform).sheet;
+      // Two 1,000 × 800 projections, their common edge 600 mm long.
+      expect(length(pair, "roof-window")).toBeCloseTo(6600, 5);
+      const other = placedSheet(separate(), transform).sheet;
+      expect(length(other, "roof-window")).toBeCloseTo(6600, 5);
+      // A 3:4 turn. Offsetting the centres 1000 along the eave and 200
+      // uphill leaves 600 mm in common, with independently rounded ends.
+      const turned = drawn("window-rotated")
+        .src.replace("length 1600", "length 1600.004")
+        .replace(/}\s*$/, "roof_window id=next at (2740,4680) width 1000 length 1600.006 roof roof_1\n}");
+      expect(length(placedSheet(turned, transform).sheet, "roof-window")).toBeCloseTo(6600, 2);
+      const ridge = placedSheet(onRidge(), transform).sheet;
+      expect(length(ridge, "roof-window")).toBeCloseTo(6200, 5);
+      expect(length(ridge, "ridge")).toBeCloseTo(12000, 5);
+    },
+    30_000,
+  );
+
+  it("charges both the touching pair and the clipping of a partly covered window", () => {
+    expect(drawSource(adjacent()).rp.looks).toBe(472);
+    expect(drawn("window-covered").rp.looks).toBe(5886);
+  });
+
+  it.each(["", "mirror x", "rotate 90"])(
+    "only visible glass blocks arrows and pitches %s",
+    (transform) => {
+      const partial = drawn("window-covered")
+        .src.replaceAll("9000,", "3800,")
+        .replace("3000,1900", "3000,2900")
+        .replace(/^ *roof_window id=hidden.*$/m, "");
+      const wide = partial
+        .replace("3000,2900", "3000,3100")
+        .replace("width 1000 length 1600", "width 1600 length 2400");
+      for (const src of [partial, wide]) {
+        const { sheet } = placedSheet(src, transform);
+        expect(sheet.lines.filter((l) => l.name === "arrows")).toHaveLength(9);
+        expect(
+          sheet.texts
+            .filter((t) => PITCH.test(t.text))
+            .map((t) => t.text)
+            .sort(),
+        ).toEqual(["10°", "60°", "60°"]);
+        expect(sheet.lines.some((l) => l.name === "roof-window")).toBe(true);
+      }
+    },
+    30000,
+  );
+
+  it("the independent outline check catches a second stroke along a window", () => {
+    for (const source of [adjacent(), onRidge()]) {
+      const x = drawSource(source);
+      expect(faultsOf(x.d.svg, x)).toEqual([]);
+      const doubled = x.d.svg.replace(/(<path class="roof-window" d=")(M[^M"]+)/, "$1$2$2");
+      expect(faultsOf(doubled, x).map(([kind]) => kind)).toEqual(["line"]);
+    }
+  }, 30_000);
+
+  it.each(["", "mirror x", "rotate 90"])(
+    "a window is clear inside the outline too %s",
+    (transform) => {
+      const mono = placedSheet(drawn("window-mono").src.replace("4200,3300", "6000,400"), transform);
+      const sides = mono.sheet.lines.filter((l) => l.name === "roof-window");
+      expect(sides).toHaveLength(3);
+      const xs = sides.flatMap((l) => [l.x0, l.x1]),
+        ys = sides.flatMap((l) => [l.y0, l.y1]);
+      const high = mono.sheet.texts.find((t) => t.text === "+16.356");
+      if (high) {
+        const [a, b, c, d] = rectOf(high);
+        expect(a >= Math.max(...xs) || c <= Math.min(...xs) || b >= Math.max(...ys) || d <= Math.min(...ys)).toBe(true);
+      } else
+        expect(mono.ledger).toContainEqual(
+          expect.objectContaining({
+            rule: "roof-plan-text-omitted",
+            value: expect.objectContaining({ text: "+16.356" }),
+          }),
+        );
+
+      const gable = placedSheet(drawn("window-gable").src.replace("2800,1900", "6000,700"), transform);
+      const arrows = gable.sheet.lines.filter((l) => l.name === "arrows");
+      expect(arrows).toHaveLength(3);
+      expect(gable.ledger.filter((a) => a.rule === "roof-plan-arrow-omitted")).toMatchObject([
+        { value: { why: "crosses a roof window" } },
+      ]);
+      const panes = gable.sheet.lines.filter((l) => l.name === "roof-window");
+      expect(panes).toHaveLength(8);
+      for (const i of [0, 4]) {
+        const box = panes.slice(i, i + 4);
+        const x = box.flatMap((l) => [l.x0, l.x1]),
+          y = box.flatMap((l) => [l.y0, l.y1]);
+        expect(arrows.some((l) => touches(l, [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)]))).toBe(
+          false,
+        );
+      }
+    },
+    30_000,
+  );
+
   it("keeps the core's projected corners in order on both slopes and after a turn", () => {
     // All in mm. 1600 cos 60° = 800 in plan, half extents (500,400).
     // Gable centres (2800,1900), (8700,6100) give x 2300..3300, 8200..9200
@@ -834,6 +1055,24 @@ describe("no roof planes: refused, with a line that draws", () => {
     if (!pasted.ok) throw new Error(pasted.refusal.message);
     expect(readSheet(pasted.svg).lines.some((l) => l.name === "roof-outline")).toBe(true);
   });
+  it("checks the paste inside the top storey even with braces in trailing comments", () => {
+    const source = drawn("set-back").src.replace(/^ *roof .*$/gm, "") + "\n# }";
+    const r = drawRoofPlan(source);
+    if (r.ok) throw new Error("unexpected sheet");
+    expect(r.refusal.message).toContain("level 2");
+    const line = r.refusal.message.split("\n").at(-1)?.trim();
+    expect(line).toMatch(/^roof .*wall up /);
+    expect(drawRoofPlan(source.replace(/(door id=inner[^\n]*)/, `$1\n    ${line}`)).ok).toBe(true);
+  }, 30_000);
+  it("a closing brace in a comment cannot swallow the suggestion", () => {
+    const source =
+      'plan "家" { units mm\n wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }\n} # }\n# }';
+    const r = drawRoofPlan(source);
+    if (r.ok) throw new Error("unexpected sheet");
+    const line = /: (roof .*)$/.exec(r.refusal.message)?.[1];
+    expect(line).toBeDefined();
+    expect(drawRoofPlan(source.replace("} #", `${line}\n} #`)).ok).toBe(true);
+  }, 30_000);
   it("no paste-in line when a roof cannot go in the plan body", () => {
     const src = drawn("set-back").src.replace(/^ *roof .*$/gm, "");
     const r = drawView(src, { kind: "roof-plan" });
@@ -841,6 +1080,10 @@ describe("no roof planes: refused, with a line that draws", () => {
     expect(r.refusal.code).toBe("E3D_NO_ROOF");
     expect(r.refusal.message).toContain("no suitable roof line");
     expect(r.refusal.message).not.toMatch(/: roof /);
+    const line = r.refusal.message.split("\n").at(-1)?.trim();
+    expect(line).toMatch(/^roof .*wall up /);
+    expect(drawRoofPlan(src.replace(/}\s*$/, `${line}\n}`)).ok).toBe(false);
+    expect(drawRoofPlan(src.replace(/(door id=inner[^\n]*)/, `$1\n    ${line}`)).ok).toBe(true);
   });
   it("a plan with a closed rectangular outer wall is given `roof overhang … wall <id>`, and an outline roof alone is no roof plan", () => {
     const room = (roof: string): string => `plan "R" { units mm
@@ -889,6 +1132,58 @@ describe("bounds on a roof plan", () => {
       expect(measured(readFileSync(PLANS[name] ?? join(ROOFS, "crowded.arch"), "utf8")).ok).toBe(true);
     },
     30_000,
+  );
+
+  it("the omission row moves the same footprint from A4 to A3 and is counted just once", () => {
+    const dense = readFileSync(join(ROOFS, "crowded.arch"), "utf8").replaceAll("4000", "10200");
+    const sparse = dense.replace(/^ {2}roof polygon \((?!1000).*$/gm, "");
+    const a = measured(sparse),
+      b = measured(dense);
+    if (!a.ok || !b.ok) throw new Error("no sheet");
+    expect(a.sheet.paper).toBe("A4 portrait");
+    expect(b.sheet.paper).toBe("A3 landscape");
+    const sheet = readSheet(b.svg);
+    const missing = 15 - sheet.texts.filter((t) => FIGURE.test(t.text) || PITCH.test(t.text)).length;
+    expect(missing).toBeGreaterThan(0);
+    expect(b.assumptions.filter((a) => a.rule === "roof-plan-text-omitted")).toHaveLength(missing);
+    expect(sheet.texts.filter((t) => t.text.includes(`Labels omitted for lack of space: ${missing}.`))).toHaveLength(1);
+  }, 30_000);
+
+  it("an arrow without visible depth also accounts for its unwritten pitch", () => {
+    const source = drawn("window-mono")
+      .src.replace("pitch 60", "pitch 0.000001")
+      .replace(/^ *roof_window.*$/gm, "");
+    const result = measured(source);
+    if (!result.ok) throw new Error(result.refusal.message);
+    expect(readSheet(result.svg).texts.some((t) => PITCH.test(t.text))).toBe(false);
+    expect(result.assumptions.filter((a) => a.rule === "roof-plan-text-omitted")).toMatchObject([
+      { field: "pitch", value: { text: "0°" } },
+    ]);
+    expect(result.notes.map((n) => n.en)).toContain("Labels omitted for lack of space: 1.");
+  }, 30_000);
+
+  it.each([false, true])(
+    "500 separated panes fit on a plain roof or beside a wing and chimney (%s)",
+    (wing) => {
+      const windows = Array.from(
+        { length: 500 },
+        (_, i) => `roof_window id=w${i} at (${(i + 1) * 1000},4000) width 500 length 800`,
+      );
+      const result = measured(`plan "Windows" { units mm
+      wall id=s exterior thickness 200 { (500,500) (500500,500) (500500,7500) (500,7500) close }
+      ${
+        wing
+          ? `wall id=ch partition thickness 120 height 9000 { (2000,1200) (2600,1200) (2600,1800) (2000,1800) close }
+      roof polygon (1000,6500) (9000,6500) (9000,12000) (1000,12000) rise left pitch 15 eaves 4000`
+          : ""
+      }
+      roof polygon (0,0) (501000,0) (501000,8000) (0,8000) rise up pitch 30 eaves 2500
+      ${windows.join("\n")}
+    }`);
+      if (!result.ok) throw new Error(result.refusal.message);
+      expect(readSheet(result.svg).lines.filter((l) => l.name === "roof-window")).toHaveLength(2000);
+    },
+    30000,
   );
 
   it("thirty separate gables draw all thirty ridges", () => {

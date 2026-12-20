@@ -14,6 +14,7 @@
 import {
   BACK_CUSHION,
   bevel,
+  bevelRun,
   clamp,
   dome,
   HEMI,
@@ -179,6 +180,8 @@ export const T0_LIVING: Readonly<Record<string, T0Family>> = {
       const s = Math.min(W, D);
       const leg = clamp(s * 0.07, 20, 38);
       const seat = 450;
+      // Leave room for both the taper and the rounded front post at the end of the rail.
+      const outer = -hw + 4 + leg * 0.09;
       return [
         // The back legs run up into the back posts; the backrest is the core's back bar.
         ...pair(P("wood", -hw, -hw + leg, -hd, -hd + leg, 0, 880, { radius: leg * 0.3, loft: [{ width: 0.74 }] })),
@@ -187,7 +190,7 @@ export const T0_LIVING: Readonly<Record<string, T0Family>> = {
         ),
         // The stretchers enter the tapered posts rather than ending at their original faces.
         ...pair(
-          P("wood", -hw + 4, -hw + 4 + leg * 0.6, -hd + leg * 0.8, hd - leg * 0.8, 150, 170, {
+          P("wood", outer, outer + leg * 0.6, -hd + leg * 0.8, hd - leg * 0.8, 150, 170, {
             axis: "z",
             round: true,
           }),
@@ -253,16 +256,36 @@ export const T0_LIVING: Readonly<Record<string, T0Family>> = {
       const zm = -hd + D * 0.12;
       const mw = Math.min(560, W * 0.6);
       const mz = -hd + D * 0.15;
+      // Trim only the unsupported edges. Keep the screen, stem and working gap fixed.
+      const flat = hd - bevelRun(W, D);
       return [
         ...pair(P("wood", -hw + 20, -hw + 20 + panel, -hd + 30, hd - 30, 0, top - 28)),
         P("wood", -hw + 20 + panel, hw - 20 - panel, zm - 9, zm + 9, 380, top - 28),
         P("wood", -hw, hw, -hd, hd, top - 28, top, bevel(W, D, 28, clamp(Math.min(W, D) * 0.015, 3, 12))),
-        P("metal", -Math.min(110, mw * 0.3), Math.min(110, mw * 0.3), mz - 60, mz + 70, top, top + 10, { radius: 20 }),
+        P(
+          "metal",
+          -Math.min(110, mw * 0.3),
+          Math.min(110, mw * 0.3),
+          Math.max(-flat, mz - 60),
+          Math.min(flat, mz + 70),
+          top,
+          top + 10,
+          { radius: 20 },
+        ),
         P("metal", -22, 22, mz - 14, mz + 4, top + 10, H - 270),
         P("screen", -mw / 2, mw / 2, mz + 4, mz + 26, H - 330, H, { axis: "z", radius: 8 }),
-        P("appliance", -Math.min(220, W * 0.2), Math.min(220, W * 0.2), mz + 150, mz + 290, top, top + 14, {
-          radius: 6,
-        }),
+        P(
+          "appliance",
+          -Math.min(220, W * 0.2),
+          Math.min(220, W * 0.2),
+          mz + 150,
+          Math.min(flat, mz + 290),
+          top,
+          top + 14,
+          {
+            radius: 6,
+          },
+        ),
       ];
     },
   },
@@ -389,7 +412,7 @@ export const T0_LIVING: Readonly<Record<string, T0Family>> = {
             { height: 0.8125, width: 31 / 32 },
             { height: 0.921875, width: 27 / 32 },
             { height: 0.984375, width: 20 / 32 },
-            { width: 0.4 },
+            { width: 0 },
           ],
         }),
         ...tops.map(([a, b]) => P("cushion", a, b, s0, s1, seat, seat + 180, { axis: "x", squareness: 4 })),

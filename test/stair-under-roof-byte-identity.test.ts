@@ -43,41 +43,57 @@ const BASELINE: [string, string][] = [
   ["examples/accessible.arch", "2c14a8fa27a30a54d3193d7e8427aa69ea927903fe4827a47bf1a9d59481eae1"],
   ["examples/aquarium.arch", "bdc0620165e3917bb3404a41fdf0e89951d40c7d241ada1eea43773ef6d3bef9"],
   ["examples/attached.arch", "351e1f233db3dea739d85a9c5d029b6188bb8e00299847245b8b8b22f461983e"],
-  ["examples/bungalow.arch", "9972c649106f7d89c51948963b00666454d26e75572e9ff284084a4d61245346"],
+  // RM9.299: fridge redrawn (was 9972c649) — lint work on the new marks 5769 → 5808
+  ["examples/bungalow.arch", "a6b41bef6c9e166625ced2e7c87db89674b27f230480a3158b8d8b2a2ecf8b6e"],
   ["examples/classroom-block.arch", "b91177dba50c86318a450b3c4fdb1a66a285063bbbd76e1fc9a07413100a53d6"],
   ["examples/clinic.arch", "4b01d88462c55ed7d9a46a4d4499f6d494159d519b90d02049a9dde9558210c3"],
-  ["examples/corner-cafe.arch", "83441bd6d3b2d1a0cfe44080a075a975f8ab45c7cfc42e460bf0f9d81b104c59"],
-  ["examples/courtyard-family.arch", "f11e589b6afacd290acb0a40c2b344a73ea2d8db402b6e1ac30f2c91d1ebb786"], // RM9.299: bunk_bed and crib redrawn (was b5a0fd53)
-  ["examples/courtyard-house.arch", "f3d6ea5f78a9f26ebbbee762bf5a90de585ac8964dc576525e4f2313eff54ce6"],
-  ["examples/furnished-flat.arch", "3c252a2142c914a2617e714fbf5d5afeeb71291296087c4de52c646e6feb392d"], // RM9.299: vanity redrawn (was ac07cb50); RM9.299: the bidet redrawn (was c33ace06)
+  // RM9.299: fridge redrawn (was 83441bd6) — lint work on the new marks 3374 → 3381
+  ["examples/corner-cafe.arch", "976188b785ba1098e5b5e8f77bf841f7cd1f21f2b63678e769cd0aee3e90154d"],
+  ["examples/courtyard-family.arch", "c306fb6eef2447807557e53bee9e716a59c0a4536384d5d6d127826b59e02bf6"], // RM9.299: fridge redrawn (was f11e589b) — lint work on the new marks 8726 → 8754. RM9.299: bunk_bed and crib redrawn (was b5a0fd53)
+  // RM9.299: fridge redrawn (was f3d6ea5f) — lint work on the new marks 6056 → 6094
+  ["examples/courtyard-house.arch", "305a1d90dfe267927ddbf0f25d0680b87770577c9cb1043df0bbc8243e086ec8"],
+  ["examples/furnished-flat.arch", "5ce7b3f0ae93e2051f572cf1bb874579b81d3fbb79ddedea5690b8fc5916ab84"], // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 3c252a21) — lint work on the new marks 4999 → 4998. RM9.299: vanity redrawn (was ac07cb50); RM9.299: the bidet redrawn (was c33ace06)
   ["examples/gallery-l.arch", "278e66da76b201d7d6cb072d05379a6266028332378676538ac8b5efcf8ac33e"],
-  ["examples/garden-house.arch", "a22be6d910d580fec62f2672826aa2742b7311d299748d831eb8aaa1f2104f48"], // RM9.299: the bicycle redrawn (was 1bef36de)
-  ["examples/garden-loft.arch", "3ce7c1a53cbdeb6c4c12514c8d5a7613870a038bc9ac1327166cab501644adb5"],
+  ["examples/garden-house.arch", "0731eb94199e4e0e63ddc14fa09135a738932ecb58ee04eab74aa8742321307f"], // RM9.299: dryer, fridge redrawn (was a22be6d9) — lint work on the new marks 14605 → 14614. RM9.299: the bicycle redrawn (was 1bef36de)
+  // RM9.299: fridge redrawn (was 3ce7c1a5) — lint work on the new marks 3152 → 3121
+  ["examples/garden-loft.arch", "75cb61ec8ccb99fcee73cc2a908e21ea3a532da55cb0c71fad1602e35636a277"],
   ["examples/hexagon-pavilion.arch", "848edfc64561d381c09b55610c0fcb8a2dd658c7957def23d9e9fc3c4b5fdecd"],
-  ["examples/hillside-villa.arch", "a1c3842ce557329ca8d8b87e218faa30777e432230fcca6d22343b2ada175f0d"],
+  // RM9.299: dishwasher, dryer, fridge redrawn (was a1c3842c) — lint work on the new marks 14239 → 14231
+  ["examples/hillside-villa.arch", "742778c46e1ef39e9670da5b7626074f95f93668d9ad9f0fe27dcc78c91691e2"],
   ["examples/imports.arch", "0d6e470b94e921870ed529f3d190cd6f50a1e235f07fe9d0a039ec8930e4149c"],
   ["examples/knob-flat.arch", "933918f9eb8723250b796fb07fcb7af8c64d963facd6f56cb18f1f06b718fd04"],
-  ["examples/laneway-house.arch", "1fd9021818878bfd34aee62259e9b1da578b4aa8d6909e7793e3ac31c8644be6"],
-  ["examples/library.arch", "88d300424ae55c7663b1dd0681c11c717045523fe3b9ea314fadfe7e3d45ea40"],
+  // RM9.299: fridge redrawn (was 1fd90218) — lint work on the new marks 2103 → 2139
+  ["examples/laneway-house.arch", "a726597b1d5d5c3f423721eed1774ce057cf0ce83539aacf8d451ab9db05ba79"],
+  // RM9.299: fridge redrawn (was 88d30042) — lint work on the new marks 7431 → 7541
+  ["examples/library.arch", "2023cea31a015206d9214298c58de384bf3a07a46d3b51df5377341d6a55d969"],
   ["examples/materials.arch", "22684d75b139e909c192622b28ccecf154598fddfd211d6f561535a717e315b8"],
   ["examples/museum-wing.arch", "d1f084134b53bcaf8485d2786c13fa7e3cd5d4fce307b339c580ba8a480a48c8"],
   ["examples/museum-wings.arch", "398434401fb5c4986ab1ebc4c1f2aa872b1f675f739116aba83ec812ee02002b"],
   ["examples/museum.arch", "570fba947b55a58b58028f19d357a2c68d15268ac471e5a6d5c25dc06e300f73"],
   ["examples/one-room.arch", "57acd334259281617f6d33ff232d116d544f6d0285bc817582ced5ae9e5f3086"],
   ["examples/parametric.arch", "e792a361cacdea2658991ad78930ee92a6dede5a50f23f5cac295f0928e9bd01"],
-  ["examples/practice-office.arch", "fc94c116d7c069924168bc549e9400aab7c6be67b6737596303aef871d75db80"],
-  ["examples/relational.arch", "8e16d3e34af5ae18c864e31b0960d731254a78b0c72ceb6b6fed23ab65fed5a5"],
-  ["examples/remodel.arch", "d65e0c51401efd06d14b9ce149aad8899b6b7bc2d5f6806090af5fa86b16a259"],
+  // RM9.299: fridge redrawn (was fc94c116) — lint work on the new marks 5563 → 5586
+  ["examples/practice-office.arch", "a534371103777db36fa4bb375a1482c1e39a01d9b88fdbc0303911eea4700be6"],
+  // RM9.299: fridge redrawn (was 8e16d3e3) — lint work on the new marks 1833 → 1827
+  ["examples/relational.arch", "801a813cfc280b14aff0200d7fd277a7a72310f6792c3b2f59d837b04d74ad64"],
+  // RM9.299: fridge redrawn (was d65e0c51) — lint work on the new marks 1816 → 1832
+  ["examples/remodel.arch", "1825f64ae808f8521e7bc45a3fdbb0d593601a4e46424e2837c547f3ec652911"],
   ["examples/sheet-notes.arch", "9396334c806c1a7a9eb4aae41af2e2fdc69cae0b911c491ba9da17036584c6a4"],
-  ["examples/studio.arch", "e76cbdc872ef9b0ed012c1325466c7f05ac74ddc17c0fabafce6af002dd6654c"],
-  ["examples/terrace-row.arch", "856a397087064797caa90f8e3e9cc56d0f870f1c90e3f35b915d72a49eaf8168"],
+  // RM9.299: fridge redrawn (was e76cbdc8)
+  ["examples/studio.arch", "b76d31108a36d527f1004ff9eae999e1bac6c7ccd9937f4978b07985516a1806"],
+  // RM9.299: fridge redrawn (was 856a3970) — lint work on the new marks 6394 → 6385
+  ["examples/terrace-row.arch", "756ab4e13e4cf680d06dcd4d91e809c5e8efa4da021e53652d4fe35938c99e1b"],
   ["examples/themed.arch", "de96a131cac1e48f114354b8dcf0a3be336e94bab4dc27f200ac4a96edf70482"],
-  ["examples/tiny-house.arch", "9e7f91ae46f8d27861abe4aed1b4e7cb0fcc8e4156ca5a657fc5b4f6aa4fc574"],
-  ["examples/townhouse.arch", "583b5f6af68917bc95f484f6f3a03491e0230f1c9f57395872d5385ec7239235"],
+  // RM9.299: fridge redrawn (was 9e7f91ae) — lint work on the new marks 570 → 585
+  ["examples/tiny-house.arch", "5ae03abde977ed0ba3acf34b5b43d8ba985c9187bc3283d12bbae99922b4a49a"],
+  // RM9.299: fridge redrawn (was 583b5f6a) — lint work on the new marks 5233 → 5213
+  ["examples/townhouse.arch", "b76b23020c1ca72da00b850acafbd402b27b0cbc88a2f405db226ca2cf5fce66"],
   ["examples/transit-hall.arch", "61aab48d98f8ce760c76e56cbee120dd8a54bc6081627ae495d200320dccf0de"],
   ["examples/turning-stair.arch", "74ece5db0365583485ad3787f6b9535de9c047f5724250b040a832339f353c09"],
-  ["examples/two-bed.arch", "3de41e726c6d4c8f4addf11ed1998cf4b17077abcc854aaa24d4308cf8d8e5b2"],
-  ["examples/two-storey.arch", "6a0a81f6b145fe8bbae65fe8097b088958c94727a4a28a15ab97207425572b34"],
+  // RM9.299: fridge redrawn (was 3de41e72) — lint work on the new marks 2690 → 2708
+  ["examples/two-bed.arch", "e0ab97d3030f9eaf939b5bfb5f62ed7dd63cfa96a45d900c48b9bc08b80c0aa4"],
+  // RM9.299: fridge redrawn (was 6a0a81f6) — lint work on the new marks 4091 → 4110
+  ["examples/two-storey.arch", "9b6166341a7fce71aa026f1a61eede07609c9928524231de4a10f9eddc3b304c"],
   ["inline:gable-attic", "1bd6df5d3c2f9eb2215561eafcdcb683091a04c822f284e1305d5cfa668ca11f"],
   ["inline:wing-attic", "7c1a0e73fccc089d6facf509eaa10ce95603d39dfce4cd29c3e0f5bc862902f7"],
   ["inline:section-attic", "46da5eaaf750b3ae8647c20dece00904e44efb702974ba5c6201338b712c9bdb"],

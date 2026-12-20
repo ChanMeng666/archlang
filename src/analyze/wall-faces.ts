@@ -250,7 +250,10 @@ function maxPerCell(boxes: readonly GridBox[], cell: number, limit: number): num
 const piecesBound = (c: number): number => c + 2 * c * Math.max(0, c - 1);
 
 /** The cover elements a face is measured against: anything with a room's shape fields. */
-export type FaceRoom = Pick<RRoom, "id" | "at" | "size" | "poly" | "circle" | "edges">;
+export type FaceRoom = Pick<RRoom, "id" | "at" | "size" | "poly" | "circle" | "edges"> & {
+  /** Parts of a roof strip under another roof. Only the strip outside their union assigns floor. */
+  except?: readonly Point[][];
+};
 
 /**
  * The walled faces of a storey, or `null` when there is nothing to read (no wall, or no wall
@@ -361,6 +364,7 @@ export function wallFaces(
   const faceCurves = faceCurveCounts.reduce((a, b) => a + b, 0);
   if (faceCurves > FACE_BUDGET_CAPS.faceCurves) return { refused: "too-many-face-curves", count: faceCurves };
   const coverBoxes = cover.map(roomExtent);
+  const coverCounts = cover.map((r) => roomCurveCount(r) + (r.except?.reduce((n, p) => n + p.length, 0) ?? 0));
   let faceRooms = 0;
   // Each measurement probes both sides of every piece it walks (2 × pieces), and each probe
   // costs the loops it can meet (`loopsPerCell`, per point test) plus a walk over the ring
@@ -371,11 +375,11 @@ export function wallFaces(
     let meet = 0;
     let curves = faceCurveCounts[k]!;
     let vertices = 0;
-    cover.forEach((r, q) => {
+    coverCounts.forEach((count, q) => {
       if (boxesMeet(coverBoxes[q]!, boxes[i]!, 0)) {
         meet++;
-        curves += roomCurveCount(r);
-        vertices += roomCurveCount(r);
+        curves += count;
+        vertices += count;
       }
     });
     faceRooms += meet;
@@ -450,7 +454,17 @@ export function faceCover(
   const regions: Array<{ k: number; reg: RoomRegion }> = [];
   rooms.forEach((r, k) => {
     const reg = roomRegion(r);
-    if (reg.gross > 0 && boxesMeet(reg.box, f.box, 0)) regions.push({ k, reg });
+    if (!(reg.gross > 0 && boxesMeet(reg.box, f.box, 0))) return;
+    if (r.except?.length) {
+      const cuts = r.except.map((poly) => roomRegion({ at: r.at, size: r.size, poly }));
+      const inside = reg.inside;
+      reg.inside = (p) => inside(p) && !cuts.some((cut) => cut.inside(p));
+      for (const cut of cuts) {
+        reg.insideCost += cut.insideCost;
+        for (const c of cut.curves) reg.curves.push(c);
+      }
+    }
+    regions.push({ k, reg });
   });
   const curves = [...f.curves];
   const owner: number[] = f.curves.map(() => -1);

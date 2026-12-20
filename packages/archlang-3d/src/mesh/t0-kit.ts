@@ -59,6 +59,7 @@ export interface Part extends SectionShape {
    * A named first ring starts from the full box at the bottom: [{ width: 0.7 }] is a straight
    * taper. The original [height, scale] rows still repeat the first scale at the bottom, so a
    * dome can widen above its foot. A ring including its offsets must fit the box.
+   * A final ring with both scales zero closes to a single vertex.
    */
   loft?: ReadonlyArray<readonly [height: number, scale: number] | LoftRing>;
 }
@@ -149,9 +150,12 @@ export function pair(p: Part): Part[] {
   return [p, other];
 }
 
+/** Inset of the flat face from the slab edge, also the clearance for anything resting on it. */
+export const bevelRun = (w: number, d: number): number => Math.min(7, w / 8, d / 8);
+
 /** Ease the upper edge of a slab with a 45° bevel. On narrow pieces leave at least 3/4 flat. */
 export function bevel(w: number, d: number, thickness: number, radius: number): Pick<Part, "loft" | "radius"> {
-  const run = Math.min(7, w / 8, d / 8);
+  const run = bevelRun(w, d);
   return {
     radius,
     loft: [
@@ -175,7 +179,8 @@ export function upholstered(W: number, D: number, arm: number, seats?: number): 
   const n = seats ?? clamp(Math.round((2 * inner) / (0.62 * Math.min(D, 1000))), 1, 4);
   const cushions = span(n, inner - 6, 12);
   const backCush = clamp((hd * 2 - back) * 0.24, 90, 200);
-  // Across the middle 20/32 of the arm, its n=4 underside rises by at most 540/64 mm.
+  // Across the middle 20/32 of the arm, its n=4 underside rises by at most
+  // 1/64 of its height (arm top minus legH), from the lowest chord of the section.
   // Keep the feet under that span even on wide arms, and bury their tops by extending 10 mm.
   const bearing = (arm * 20) / 32;
   const leg = Math.min(40, bearing);
