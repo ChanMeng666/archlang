@@ -865,15 +865,15 @@ const at = (p: Point): Point => ({
 });
 
 /** Only a printable total gets a reason. Two slivers may print together even if neither prints alone. */
-function uncovered({ uncoveredMm2, junctionMm2 = 0 }: HeadroomMeasure): Pick<
-  HeadroomRoom,
-  "uncovered_m2" | "uncovered_reason" | "uncovered_by_reason_m2"
-> {
+function uncovered({
+  uncoveredMm2,
+  junctionMm2 = 0,
+}: HeadroomMeasure): Pick<HeadroomRoom, "uncovered_m2" | "uncovered_reason" | "uncovered_by_reason_m2"> {
   const total = m2(uncoveredMm2!);
   if (total <= 0) return {};
   const junction = m2(junctionMm2);
   const noLining = m2(uncoveredMm2! - junctionMm2);
-  if ((junction > 0) !== (noLining > 0))
+  if (junction > 0 !== noLining > 0)
     return { uncovered_m2: total, uncovered_reason: junction > 0 ? "roof-junction" : "no-lining" };
   return {
     uncovered_m2: total,
