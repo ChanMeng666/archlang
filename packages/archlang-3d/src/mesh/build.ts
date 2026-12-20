@@ -1179,7 +1179,7 @@ function levelNodes(
   /** Whether a wall follows the roof, and the ledger's row where it keeps its height and meets one. */
   const followsRoof = (w: Level["walls"][number], polys: readonly Polygon[], built: number, ring?: Stack): boolean => {
     if (!field) return false;
-    if (wallFollows(field, w, polys)) return true;
+    if (w.followsRoof ?? wallFollows(field, w, polys)) return true;
     const ranges = ring && new Map<Roof, Underside>();
     const under = field.underside(polys, ranges);
     if (!under) return false;
@@ -1248,10 +1248,10 @@ function levelNodes(
         following.set(w.id, to);
         const solid = (x: Piece) => field.solid(x.poly, 0, e, x.stop ? underSlab : to);
         const tops = [...bodyOf(w), ...cut.flatMap(cutOf)].map(solid);
-        const high = Math.max(...tops.map((t) => t.high));
+        const high = Math.max(0, ...tops.map((t) => t.high));
         if (stop && high === ceiling) stopLedger("wall", w.id);
         if (parted.get(w.id)?.body.some((x) => x.stop && solid(x).high === ceiling)) partLedger();
-        followLedger("wall", w.id, Math.min(...tops.map((t) => t.low)), high);
+        followLedger("wall", w.id, Math.min(high, ...tops.map((t) => t.low)), high);
         for (const o of cut) {
           const low = Math.min(...cutOf(o).map((x) => solid(x).low));
           topOver.set(o.id, low);

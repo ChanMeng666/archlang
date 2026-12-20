@@ -102,7 +102,12 @@ export function roofJoints(
       if (!footprint || !body) return unresolved(w);
       restored.set(w, { footprint, body });
     }
-    for (const [wall, parts] of restored) Object.assign(wall, parts);
+    // Giving up or gaining even one leg of a flue can cross the half-coverage
+    // threshold in either direction. Preserve the decision through Scene3D round trips.
+    lv.walls.forEach((wall, i) => {
+      const parts = restored.get(wall);
+      if (parts) Object.assign(wall, parts, { followsRoof: following.has(i) });
+    });
   }
   // Measure the pair's loss at the joint itself. A wall can meet two others
   // at different heights, or lose only the far end of a single crossing.
@@ -119,6 +124,9 @@ export function roofJoints(
     const empty: Polygon[] = [];
     const outside = (following.has(lower.index) ? lower : taller).wall.height * 1000;
     for (const p of joint) high = Math.max(high, field.solid(p, 0, 0, { outside, empty }).high);
+    // The pair alone includes cells owned by a third wall. Those cells never
+    // entered vacant, but a joint wholly below the floor still has no notch.
+    if (high === 0) return { area: 0, height: 0 };
     // A narrow notch may itself fall below the roof overlap tolerance. When
     // the owner follows the roof, use the very cells it gave up above.
     const gone = following.has(lower.index)

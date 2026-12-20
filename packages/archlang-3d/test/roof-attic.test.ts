@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, drawView, type Mesh3D, type MeshNode, validateScene3D } from "../src/index.js";
+import * as slab from "../src/mesh/slab.js";
 import { checkShells } from "../src/node.js";
 import { attic, house, inset, orientations, strip, wing } from "./attic-plans.js";
 import { area, facing, inside } from "./probe.js";
@@ -10,7 +11,7 @@ function built(src: string) {
   expect(validateScene3D(r.scene)).toEqual([]);
   const mesh = buildMesh(r.scene);
   expect(checkShells(mesh).failures).toEqual([]);
-  return { mesh, warnings: r.warnings };
+  return { mesh, scene: r.scene, warnings: r.warnings };
 }
 
 function node(mesh: Mesh3D, key: string): MeshNode {
@@ -128,6 +129,57 @@ describe("wall joints after the roof cut", () => {
       expect([Math.min(...ys), Math.max(...ys)]).toEqual([6340, 7060]);
       expect(warnings).toEqual([]);
     });
+
+  for (const [name, turn] of orientations)
+    it(`the original wall decides which side of half coverage it stands on, ${name}`, () => {
+      // x = -200 to 19300, covered up to 9600: 9800 of 19500 mm.
+      // Giving up 2 × 120 × 260 to the flue takes the share below half.
+      const run = south.replace("9000", "19100");
+      const cut = built(attic(turn, run + chimney));
+      expect(areas(node(cut.mesh, "L3/wall:s"))).toEqual([(19300 - 9600) * 400]);
+      // Conversely a thicker crossing owns 600 × 400, so the original
+      // share is 9200 of 18900. Regaining it must not shorten the wall.
+      const cross = "wall id=c exterior thickness 600 { (4500,6600) (4500,7300) }";
+      const full = built(attic(turn, run + cross));
+      expect(areas(node(full.mesh, "L3/wall:s"))).toEqual([19500 * 400]);
+      expect(full.mesh.nodes.some((n) => n.key === "L3/wall:c")).toBe(false);
+      for (const { scene, mesh } of [cut, full]) {
+        expect(buildMesh(JSON.parse(JSON.stringify(scene)))).toEqual(mesh);
+        // A returned joint belongs to exactly one wall, even in the
+        // Scene3D footprint and body before zero-height solids disappear.
+        const walls = scene.levels[1]!.walls;
+        for (const field of ["footprint", "body"] as const) {
+          const released = walls.find((w) => w.id === (mesh === cut.mesh ? "s" : "c"))!;
+          const original = mesh === cut.mesh ? 19500 * 400 : 600 * 1300;
+          const returned = mesh === cut.mesh ? 2 * 260 * 120 : 600 * 400;
+          expect(slab.planArea(released[field]) / 1e6).toBe(original - returned);
+        }
+      }
+    });
+
+  const third = "wall id=t exterior thickness 600 height 2100 { (3900,7000) (4100,7000) }";
+  for (const run of [south, south.replace("(0,7000)", "(0,7000) arc (4500,7000) radius 50000")])
+    it(`a third owner cannot make a zero-height ${run.includes("arc") ? "curved" : "straight"} wall warn`, () => {
+      const { mesh, warnings } = built(attic(plain, gables + run + chimney + "\n" + third));
+      expect(mesh.nodes.some((n) => n.key === "L3/wall:s")).toBe(false);
+      expect(areas(node(mesh, "L3/wall:t"))).toEqual([800 * 600]);
+      expect(warnings).toEqual([]);
+    });
+
+  it("retains the entire plan join and reports it if the new join fails", () => {
+    const src = attic(plain, gables + south + chimney);
+    const before = built(attic(plain, gables + south + chimney, 2620));
+    const cut = vi.spyOn(slab, "cutUnder").mockReturnValueOnce(null);
+    try {
+      const { mesh, scene } = built(src);
+      expect(scene.levels[1]!.walls).toEqual(before.scene.levels[1]!.walls);
+      expect(mesh.assumptions.filter((a) => a.rule === "roof-joint-cut-unresolved")).toMatchObject([
+        { id: "ch", value: "plan ownership retained" },
+      ]);
+    } finally {
+      cut.mockRestore();
+    }
+  });
 
   it("even a low wall keeps both joints where it stands", () => {
     const { mesh, warnings } = built(attic(plain, gables + south + chimney, 2620));
