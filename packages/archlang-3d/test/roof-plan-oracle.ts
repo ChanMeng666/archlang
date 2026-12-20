@@ -2,15 +2,22 @@
  * An oracle for the roof plan (card DS23, `docs/plans/drawing-set/design/roof-plan.md` § 9) that shares no code
  * with `src/roofplan/`: it reads the core's own roof surfaces (`resolvePlan`, millimetres, never the Scene3D's
  * micrometre planes), with its own point-in-polygon (a ray cast) and its own plane through three of a surface's
- * points. Only the tops of walls with their own height, which the core gives as no surface, are read off the
- * Scene3D as data.
+ * points. Only the tops of walls with their own height, which the core gives as no surface, and the building's
+ * outer wall rings are read off the Scene3D as data.
  *
  * - Every drawn roof line, sampled every 50 mm, lies on an edge of some surface, and no surface stands higher
  *   there with the point strictly inside it.
  * - Every stretch of a surface's edge that is not drawn has a higher surface over its middle, or another surface's
  *   edge as high or higher along it (the one line drawn once).
  * - Every arrow lies on its plane with its tail above its head, pointing straight down the slope; every pitch is
- *   the core plane's, to one decimal; every eaves level is the core's `datum.z`, on its `datum.line`.
+ *   the core plane's, to one decimal; every eaves level is the core's `datum.z`, on its `datum.line`; every mark
+ *   lies on its own plane (a wall top's on its wall's ring), a ridge's and a high side's at the plane's height.
+ * - A roof is `hidden` only if every point of a 50 mm grid inside each of its planes has a higher surface over it,
+ *   and something is named as hiding it.
+ * - The outer wall face, sampled every 50 mm, is drawn exactly where no other wall ring lies just outside it and no
+ *   drawn wall top runs along it, `under` exactly where a roof's outline holds the point just inside the building.
+ * - Two roofs with planes whose outlines share a grid point have a meeting whose extent holds every such point, and
+ *   whose `above` says which stands higher at some of them.
  */
 import { resolvePlan, type World } from "@chanmeng666/archlang";
 import type { Scene3D } from "../src/index.js";
@@ -81,11 +88,24 @@ function threePoint(r: readonly P[], z: readonly number[]): { z: Surface["z"]; s
 }
 
 /** The core's roof planes of every storey, in micrometres and absolute heights, and the Scene3D's wall tops. */
-export function surfacesOf(source: string, world: World, scene: Scene3D): Surface[] {
+/** A roof's outline, every roof's whether it declares planes or not. */
+interface Outline {
+  key: string;
+  ring: P[];
+}
+/** What the oracle reads: the surfaces, every roof's outline, and the building's outer wall rings. */
+export interface Read {
+  surfaces: Surface[];
+  outlines: Outline[];
+  footprints: P[][];
+}
+
+export function surfacesOf(source: string, world: World, scene: Scene3D): Read {
   const res = resolvePlan(source, { world });
   const storeys =
     res.levels.length > 0 ? res.levels.map((l) => ({ level: l.level, ir: l.ir })) : [{ level: 1, ir: res.ir }];
   const out: Surface[] = [];
+  const outlines: Outline[] = [];
   for (const { level, ir } of storeys) {
     if (!ir) continue;
     const up = ir.elevation * 1000;
@@ -93,6 +113,7 @@ export function surfacesOf(source: string, world: World, scene: Scene3D): Surfac
     roofs.forEach((roof, n) => {
       if (roof.kind !== "roof") return;
       const outline = roof.ring.map((p): P => [p.x * 1000, p.y * 1000]);
+      outlines.push({ key: `${level}#${n}`, ring: outline });
       (roof.surfaces ?? [])
         .filter((s) => s.kind === "roof")
         .forEach((s, plane) => {
@@ -125,7 +146,7 @@ export function surfacesOf(source: string, world: World, scene: Scene3D): Surfac
       for (const f of w.footprint)
         out.push({ key: `wall:${l.level}:${w.id}`, plane: 0, rings: [f.outer, ...(f.holes ?? [])], z: () => top });
     }
-  return out;
+  return { surfaces: out, outlines, footprints: scene.levels.flatMap((l) => l.footprint) };
 }
 
 const keyOf = (r: { level: number; roof: number }): string => `${r.level}#${r.roof}`;
@@ -138,10 +159,12 @@ const pointsAlong = (a: P, b: P): P[] => {
   });
 };
 
+const CHECKS = ["lines", "undrawn", "arrows", "pitches", "eaves", "marks", "hidden", "wallFaces", "meetings"] as const;
+type Check = (typeof CHECKS)[number];
 export interface Verdict {
   /** How many points or records each check looked at. */
-  counts: { lines: number; undrawn: number; arrows: number; pitches: number; eaves: number };
-  wrong: { lines: string[]; undrawn: string[]; arrows: string[]; pitches: string[]; eaves: string[] };
+  counts: Record<Check, number>;
+  wrong: Record<Check, string[]>;
 }
 
 /** Whether a point of surface `self`'s own height `h` is the highest there: nothing strictly over it stands higher. */
@@ -149,10 +172,11 @@ const highest = (p: P, h: number, all: readonly Surface[], self?: Surface): bool
   !all.some((s) => s !== self && strictlyIn(p, s) && s.z(p[0], p[1]) > h + TOL);
 
 /** The oracle's verdict on a roof plan of the plan the surfaces were read from. */
-export function check(rp: RoofPlan, all: readonly Surface[]): Verdict {
+export function check(rp: RoofPlan, read: Read): Verdict {
+  const all = read.surfaces;
   const v: Verdict = {
-    counts: { lines: 0, undrawn: 0, arrows: 0, pitches: 0, eaves: 0 },
-    wrong: { lines: [], undrawn: [], arrows: [], pitches: [], eaves: [] },
+    counts: Object.fromEntries(CHECKS.map((c) => [c, 0])) as Verdict["counts"],
+    wrong: Object.fromEntries(CHECKS.map((c) => [c, []])) as unknown as Verdict["wrong"],
   };
   const planes = all.filter((s) => s.at);
   const planeOf = (r: { level: number; roof: number }, plane: number): Surface | undefined =>
@@ -262,10 +286,117 @@ export function check(rp: RoofPlan, all: readonly Surface[]): Verdict {
     else if (near(m.at, d.line[0], d.line[1]) > ON)
       v.wrong.eaves.push(`${keyOf(m.roof as { level: number; roof: number })} plane ${m.plane}: written off its line`);
   }
+
+  // Every mark on its own plane (a wall top's on its wall's ring); a ridge's and a high side's at the plane's height.
+  for (const m of rp.marks) {
+    v.counts.marks++;
+    const say = `${m.kind} mark at ${m.at}`;
+    if (m.wall) {
+      const key = `wall:${m.wall.level}:${m.wall.id}`;
+      if (!all.some((s) => s.key === key && onEdgeOf(m.at, s))) v.wrong.marks.push(`${say}: off its wall's top`);
+      continue;
+    }
+    const s = planeOf(m.roof as { level: number; roof: number }, m.plane as number);
+    if (!s || !(within(m.at, s.rings[0] as P[]) || onEdgeOf(m.at, s))) v.wrong.marks.push(`${say}: off its plane`);
+    else if ((m.kind === "ridge" || m.kind === "high") && Math.abs(s.z(m.at[0], m.at[1]) - m.z) > TOL)
+      v.wrong.marks.push(`${say}: ${m.z}, the plane ${s.z(m.at[0], m.at[1])} there`);
+  }
+
+  // A hidden roof: every grid point inside each of its planes has a higher surface over it.
+  for (const h of rp.hidden) {
+    const key = keyOf(h.roof);
+    if (h.by.length === 0) v.wrong.hidden.push(`${key}: hidden by nothing`);
+    for (const s of planes.filter((x) => x.key === key))
+      for (const p of grid(s.rings[0] as P[])) {
+        v.counts.hidden++;
+        if (
+          highest(
+            p,
+            s.z(p[0], p[1]),
+            all.filter((o) => o.key !== key),
+          )
+        )
+          v.wrong.hidden.push(`${key} plane ${s.plane} at ${p.map(Math.round)}: seen, yet the roof is hidden`);
+      }
+  }
+
+  // The outer wall face: drawn where no wall ring lies just outside it and no drawn top runs along it.
+  const tops = drawn.filter((l) => l.key.startsWith("wall:"));
+  for (const ring of read.footprints) {
+    const turn = Math.sign(area(ring));
+    for (const [a, b] of edges(ring)) {
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      // The normal pointing out of this ring, `PROBE` long.
+      const out: P = [((b[1] - a[1]) / len) * turn * PROBE, (-(b[0] - a[0]) / len) * turn * PROBE];
+      for (const p of pointsAlong(a, b)) {
+        v.counts.wallFaces++;
+        const [o, i]: P[] = [
+          [p[0] + out[0], p[1] + out[1]],
+          [p[0] - out[0], p[1] - out[1]],
+        ];
+        const outer = !read.footprints.some((r) => within(o, r) || (r !== ring && within(p, r) && !onRing(p, r)));
+        const face = outer && !tops.some((l) => near(p, l.a, l.b) <= ON);
+        const got = rp.wallFaces.filter((f) => near(p, f.a, f.b) <= ON);
+        const say = `the wall face at ${p.map(Math.round)}`;
+        if (face !== got.length > 0) v.wrong.wallFaces.push(`${say}: ${face ? "not drawn" : "drawn"}`);
+        const under = read.outlines.some((r) => within(i, r.ring));
+        if (got.some((f) => f.under !== under))
+          v.wrong.wallFaces.push(`${say}: under ${!under}, its roofs say ${under}`);
+      }
+    }
+  }
+
+  // Two roofs with planes whose outlines share grid points: a meeting holding them, `above` from their heights.
+  const keys = [...new Set(planes.map((s) => s.key))];
+  const heightAt = (key: string, p: P): number =>
+    Math.max(
+      ...planes
+        .filter((s) => s.key === key && (within(p, s.rings[0] as P[]) || onEdgeOf(p, s)))
+        .map((s) => s.z(p[0], p[1])),
+    );
+  for (let x = 0; x < keys.length; x++)
+    for (let y = x + 1; y < keys.length; y++) {
+      const [k1, k2] = [keys[x] as string, keys[y] as string];
+      const [r1, r2] = [read.outlines.find((o) => o.key === k1), read.outlines.find((o) => o.key === k2)];
+      if (!r1 || !r2) continue;
+      const shared = grid(r1.ring).filter((p) => within(p, r2.ring) && !onRing(p, r2.ring));
+      const m = rp.meetings.find((g) => g.roofs.map(keyOf).join() === [k1, k2].join());
+      if (shared.length === 0) continue;
+      v.counts.meetings += shared.length;
+      if (!m) {
+        v.wrong.meetings.push(`${k1} and ${k2}: they overlap, and no meeting says so`);
+        continue;
+      }
+      const [x0, y0, x1, y1] = m.box;
+      if (shared.some(([px, py]) => px < x0 - ON || px > x1 + ON || py < y0 - ON || py > y1 + ON))
+        v.wrong.meetings.push(`${k1} and ${k2}: the overlap runs outside ${m.box}`);
+      const d = shared.map((p) => heightAt(k1, p) - heightAt(k2, p));
+      const [first, second] = [d.some((e) => e > TOL), d.some((e) => e < -TOL)];
+      const want = first && second ? "both" : first ? "first" : second ? "second" : "neither";
+      if (m.above !== want) v.wrong.meetings.push(`${k1} and ${k2}: above ${m.above}, their heights say ${want}`);
+    }
   return v;
 }
 
-/** The four faults § 9 plants, each in a roof plan's data (or, for the hiding, in the Scene3D it is worked from). */
+/** How far (µm) off a wall face the oracle looks for what lies outside or inside it. */
+const PROBE = 10;
+/** Twice a ring's signed area (the shoelace). */
+const area = (r: readonly P[]): number => edges(r).reduce((s, [a, b]) => s + a[0] * b[1] - b[0] * a[1], 0);
+/** The points of a `STEP` grid strictly inside a ring, farther than {@link ON} from its edges. */
+function grid(r: readonly P[]): P[] {
+  const xs = r.map((p) => p[0]);
+  const ys = r.map((p) => p[1]);
+  const out: P[] = [];
+  for (let x = Math.min(...xs) + STEP / 2; x < Math.max(...xs); x += STEP)
+    for (let y = Math.min(...ys) + STEP / 2; y < Math.max(...ys); y += STEP)
+      if (within([x, y], r) && !onRing([x, y], r)) out.push([x, y]);
+  return out;
+}
+
+/**
+ * The four faults § 9 plants, each in a roof plan's data (or, for the hiding, in the Scene3D it is worked from), and
+ * one for each check the review of the first step added.
+ */
 export const FAULTS = {
   /** Every arrow turned round: its head where its tail was. */
   arrowsReversed: (rp: RoofPlan): RoofPlan => ({
@@ -306,5 +437,28 @@ export const FAULTS = {
       ...f,
       pitch: Math.round((Math.atan(f.slope * Math.abs(f.up?.[0] ?? 0)) * 1800) / Math.PI) / 10,
     })),
+  }),
+  /** A roof seen from above said to be hidden, by the roof written after it. */
+  seenRoofHidden: (rp: RoofPlan, roof: RoofPlan["hidden"][number]["roof"]): RoofPlan => ({
+    ...rp,
+    hidden: [...rp.hidden, { roof, by: [{ roof: { ...roof, roof: roof.roof + 1 } }] }],
+  }),
+  /** Every stretch of the outer wall face said to be under a roof where it is not, and the other way round. */
+  wallFacesFlipped: (rp: RoofPlan): RoofPlan => ({
+    ...rp,
+    wallFaces: rp.wallFaces.map((f) => ({ ...f, under: !f.under })),
+  }),
+  /** Every meeting's two roofs swapped in its `above`. */
+  meetingsSwapped: (rp: RoofPlan): RoofPlan => ({
+    ...rp,
+    meetings: rp.meetings.map((m) => ({
+      ...m,
+      above: m.above === "first" ? "second" : m.above === "second" ? "first" : m.above,
+    })),
+  }),
+  /** Every mark written 100 m east of where it belongs. */
+  marksMoved: (rp: RoofPlan): RoofPlan => ({
+    ...rp,
+    marks: rp.marks.map((m) => ({ ...m, at: [m.at[0] + 100_000_000, m.at[1]] })),
   }),
 };

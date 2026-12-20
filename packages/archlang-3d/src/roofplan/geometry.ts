@@ -4,6 +4,7 @@
  * stretches of a segment that lie inside a ring. Plan axes, micrometres; no clock, no randomness.
  */
 import type { Pt, Um } from "../scene3d/types.js";
+import { roundUm } from "../units.js";
 
 /** A point nearer a ring's edge than this (µm) is on it: the edges come from integer micrometres. */
 export const ON_EDGE_UM = 0.5;
@@ -53,17 +54,19 @@ export function sideOf(ring: readonly Pt[], x: number, y: number): -1 | 0 | 1 {
   for (let i = 0; i < n; i++) {
     const [ax, ay] = ring[i] as Pt;
     const [bx, by] = ring[(i + 1) % n] as Pt;
-    if (nearSegment(x, y, ax, ay, bx, by)) return 0;
+    if (onSegment(x, y, ax, ay, bx, by)) return 0;
     if (ay > y !== by > y && x < ax + ((y - ay) * (bx - ax)) / (by - ay)) inside = !inside;
   }
   return inside ? 1 : -1;
 }
 
-function nearSegment(x: number, y: number, ax: number, ay: number, bx: number, by: number): boolean {
+/** Whether a point lies on segment `a`→`b`, within {@link ON_EDGE_UM} (squared distances: no square root decides it). */
+export function onSegment(x: number, y: number, ax: number, ay: number, bx: number, by: number): boolean {
   const [dx, dy] = [bx - ax, by - ay];
   const len2 = dx * dx + dy * dy;
   const t = len2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2)) : 0;
-  return Math.hypot(x - (ax + t * dx), y - (ay + t * dy)) <= ON_EDGE_UM;
+  const [ox, oy] = [x - (ax + t * dx), y - (ay + t * dy)];
+  return ox * ox + oy * oy <= ON_EDGE_UM * ON_EDGE_UM;
 }
 
 /** Twice the signed area of a ring: positive when it turns counter-clockwise in plan axes (x right, y down). */
@@ -140,23 +143,30 @@ export function unionOf(spans: readonly Span[]): Span[] {
   return out;
 }
 
-/** What is left of `[0, 1]` without `spans` (merged and sorted), stretches shorter than `min` (parameter) dropped. */
+/**
+ * What is left of `[0, 1]` without `spans` (merged and sorted), stretches shorter than `min` (parameter) dropped;
+ * with `min` 0, every stretch of some length.
+ */
 export function rest(spans: readonly Span[], min: number): Span[] {
   const out: Span[] = [];
   let at = 0;
+  const keep = (t0: number, t1: number): boolean => (min > 0 ? t1 - t0 >= min : t1 > t0);
   for (const [t0, t1] of spans) {
-    if (t0 - at > min) out.push([at, t0]);
+    if (keep(at, t0)) out.push([at, t0]);
     at = Math.max(at, t1);
   }
-  if (1 - at > min) out.push([at, 1]);
+  if (keep(at, 1)) out.push([at, 1]);
   return out;
 }
 
-/** The point at parameter `t` of `a`→`b`, in whole micrometres (the ends exactly). */
+/**
+ * The point at parameter `t` of `a`→`b`, in whole micrometres rounded as the Scene3D rounds ({@link roundUm}: half
+ * away from zero, so a plan mirrored about an axis gives every point mirrored); the ends exactly.
+ */
 export function pointAt(a: Pt, b: Pt, t: number): Pt {
   if (t === 0) return [a[0], a[1]];
   if (t === 1) return [b[0], b[1]];
-  return [Math.round(a[0] + t * (b[0] - a[0])), Math.round(a[1] + t * (b[1] - a[1]))];
+  return [roundUm(a[0] + t * (b[0] - a[0])), roundUm(a[1] + t * (b[1] - a[1]))];
 }
 
 /** A plan box `[x0, y0, x1, y1]`. */

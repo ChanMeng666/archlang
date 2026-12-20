@@ -3,17 +3,39 @@
  * above of the roofs the plan declares. No style, no annotation and no drawing.
  *
  * Seen from above every declared roof plane is a plan polygon whose height is an affine function of the point, so
- * what hides what is a plan problem (§ 5): a point of a line is hidden when it lies strictly inside another
- * surface's polygon (on its edge is not inside) and that surface stands more than {@link HIDE_UM} higher there.
- * Only the planes of different roofs, and a wall's own top (a wall whose `height` the plan writes) and a plane,
- * are compared; two planes of one roof only share edges. Heights are absolute: the storey's elevation plus the
- * plane's own `z`. A roof without planes (an outline) hides nothing and nothing hides it.
+ * what hides what is a plan problem (§ 5). Only the planes of different roofs, and a wall's own top (a wall whose
+ * `height` the plan writes) and a plane, are compared; two planes of one roof only share edges. Heights are
+ * absolute: the storey's elevation plus the plane's own `z`. A roof without planes (an outline) hides nothing and
+ * nothing hides it.
+ *
+ * - A point strictly inside another surface's polygon (on its edge is not inside) is hidden where that surface
+ *   stands more than {@link HIDE_UM} higher there.
+ * - A stretch two surfaces' edges share is one line, drawn once: by the higher of the two, decided once for the
+ *   pair from both fitted planes at the same two points (the stretch's ends), with no margin. Where they stand
+ *   exactly level, the surface written first keeps it. The lower surface is hidden beside that line only where the
+ *   higher one's inside lies on its own side; where it lies on the far side, the lower surface is seen up to it.
+ * - A plane is seen where a stretch of its own edges is seen, or else where a line that bounds what covers it is
+ *   seen inside it: a higher surface's edge, or the line along which a candidate passes up through it. A roof none
+ *   of whose planes is seen is `hidden`.
+ *
+ * Every comparison that decides a line works on IEEE doubles made by `+ − × ÷` and `Math.sqrt` alone, which
+ * ECMAScript rounds exactly, so every machine decides alike; `Math.atan` gives only the pitch's figure.
+ *
+ * The count (§ 8). One look is one elementary test: two boxes compared, a vertex taken into a box, a height or a
+ * side, or a point or a segment placed against one edge of a ring (crossing it, lying on it, or the edge found that
+ * a stretch lies along). `looksOf` adds up, before any stretch is worked out, an upper bound on the looks of every
+ * loop below: building the surfaces, comparing every pair of boxes, then for each pair whose boxes meet each
+ * segment's test against the other's rings ({@link sharedCost}, the cut points then each piece placed), the twin
+ * search, the fallback a plane needs when none of its own edges or eaves is seen, the outer wall face against the
+ * rings and the wall-top lines it may lie under, and the roofs' overlaps. A loop over what a counted step produced
+ * (its pieces, sorted or merged) is that step's. Past the limit nothing is worked out.
  *
  * Every length is whole micrometres on the Scene3D's axes; heights are on its z (above the lowest storey's floor;
  * ±0 is the drawing's). A position comes from the shape (an edge's stretch, a declared line), never from a box.
  */
 import { MAX_VIEW_LOOKS } from "../section/draw.js";
 import type { Level, Pt, Roof, RoofDatumSource, RoofEdge, Scene3D, Um } from "../scene3d/types.js";
+import { roundUm } from "../units.js";
 import {
   type Box,
   boxesMeet,
@@ -24,6 +46,7 @@ import {
   heightOf,
   insideSpans,
   MIN_PIECE_UM,
+  onSegment,
   pointAt,
   rest,
   type Span,
@@ -32,7 +55,10 @@ import {
   unionOf,
 } from "./geometry.js";
 
-/** How much higher (µm) a surface must stand over a point to hide it (§ 5); two flush roofs hide nothing. */
+/**
+ * How much higher (µm) a surface must stand over a point strictly inside it to hide that point (§ 5): two roofs
+ * that overlap level within it hide nothing of each other. Along a shared edge the heights decide with no margin.
+ */
 export const HIDE_UM = 1;
 
 /** A roof: its storey (`Level.level`), its place among that storey's `roofs`, and its id (two storeys may share one). */
@@ -84,16 +110,23 @@ export interface RoofFace {
   /** The uphill direction in plan, a unit vector; absent on a level plane. */
   up?: [number, number];
   /**
-   * The arrow, pointing downhill: its head the middle of the longest visible stretch of the plane's eaves, its tail
-   * up the slope from it by half of `reach`, the plane's depth along that line that is seen. A drawing may shorten
-   * it from the tail; both ends lie on the visible part of this plane.
+   * The arrow, pointing downhill. Its head is the middle of the longest stretch of the plane's eaves that is seen;
+   * with none seen, the middle of the seen line the plane rises from over the widest front (the width across the
+   * fall: its length times the cosine between the fall and the line's normal into the plane), a stretch of one of
+   * the plane's own edges or of a line that bounds what covers it. Its tail is up the slope from the head by half
+   * of `reach`, the plane's depth along that line that is seen. A drawing may shorten it from the tail; both ends
+   * lie on the seen part of this plane.
    */
   arrow?: { head: Pt; tail: Pt; reach: Um };
-  /** Why there is no arrow: a level plane, no stretch of eaves seen, or no depth seen past it. */
+  /** Why there is no arrow: a level plane, no seen line the plane rises from, or no depth seen past it. */
   noArrow?: "level" | "no-eaves-seen" | "no-depth-seen";
 }
 
-/** A height to write (§ 4.4), on the Scene3D's z, at a point of the line it belongs to. */
+/**
+ * A height to write (§ 4.4), on the Scene3D's z, at the middle of the longest stretch of its own line (a ridge, a
+ * high side, the declared eaves line, a wall's top) beside which its plane, or the wall's top, is seen. A plane seen
+ * with none of its eaves line seen gets no eaves level: the height belongs to that line.
+ */
 export interface LevelMark {
   kind: "ridge" | "eaves" | "high" | "wall-top";
   z: Um;
@@ -105,7 +138,11 @@ export interface LevelMark {
   source?: RoofDatumSource;
 }
 
-/** A stretch of the building's outer wall face (§ 4.5): `under` a roof (dashed) or with no roof written over it. */
+/**
+ * A stretch of the building's outer wall face (§ 4.5): `under` a roof (dashed) where a roof's outline lies over the
+ * building beside it (strictly inside the outline, or on it with the roof's inside on the building's side), or with
+ * no roof written over it.
+ */
 export interface WallFaceLine {
   a: Pt;
   b: Pt;
@@ -126,12 +163,21 @@ export interface OutlineLine {
   b: Pt;
 }
 
-/** Two roofs with planes whose outlines overlap: where (a box of the overlap), and which hides some of the other. */
+/**
+ * Two roofs with planes whose outlines overlap. `box` is the extent of the overlap, for a ledger's wording, never a
+ * position. `above` says which stands more than {@link HIDE_UM} higher than the other somewhere they both cover: the
+ * first, the second, each somewhere, or neither (level within it). It is read where each roof's edges lie strictly
+ * inside the other or along its edge with both insides on one side: where one stands higher over a stretch of the
+ * overlap, it does so at some such edge, since a plane's height is affine and the overlap is bounded by those edges.
+ */
 export interface RoofMeeting {
   roofs: [RoofRef, RoofRef];
   box: Box;
   above: "first" | "second" | "both" | "neither";
 }
+
+/** What hides some of a roof: another roof, or the top of a wall with its own height. */
+export type Cover = { roof: RoofRef } | { wall: WallRef };
 
 export interface RoofPlan {
   lines: RoofLine[];
@@ -141,10 +187,10 @@ export interface RoofPlan {
   wallFaces: WallFaceLine[];
   wallTops: WallTopLine[];
   outlines: OutlineLine[];
-  /** Roofs with planes of which nothing is seen, each with the roofs that hide some of it. */
-  hidden: Array<{ roof: RoofRef; by: RoofRef[] }>;
+  /** Roofs with planes of which nothing is seen, each with what hides it (never empty): roofs first, then walls. */
+  hidden: Array<{ roof: RoofRef; by: Cover[] }>;
   meetings: RoofMeeting[];
-  /** Roofs that declare no planes: outline only. */
+  /** Roofs drawn as their outline: they declare no planes, or none with an area in plan. */
   outlineOnly: RoofRef[];
   /** Some of the outer wall face lies under no roof. */
   noRoofWritten: boolean;
@@ -159,7 +205,7 @@ export interface RoofPlanTooLarge {
 
 /** A surface that can hide: a declared plane, or the top of a wall with its own height. */
 interface Hider {
-  /** Its place among the hiders: of two level lines that are one in plan, the first is drawn. */
+  /** Its place among the hiders: where two surfaces stand exactly level along a line they share, the first keeps it. */
   order: number;
   /** Its roof's place in `roofs` (planes), absent for a wall top. */
   roof?: number;
@@ -167,6 +213,8 @@ interface Hider {
   wall?: WallRef;
   /** Outer ring first; a wall top's holes after it. */
   rings: Pt[][];
+  /** For each ring, the side of its edges the surface lies on: `1` left of each edge's direction, `-1` right. */
+  solid: Array<1 | -1>;
   height: Height;
   /** Its rings' box, a plane's with its declared line in it. */
   box: Box;
@@ -182,13 +230,15 @@ interface RoofSlot {
   level: Level;
 }
 
+/** The side of its edges a ring's inside lies on: `1` left, `-1` right (the sign of its signed area). */
+const insideOf = (ring: readonly Pt[]): 1 | -1 => (signedArea2(ring) > 0 ? 1 : -1);
 const ringLength = (h: { rings: Pt[][] }): number => h.rings.reduce((s, r) => s + r.length, 0);
 /**
  * What testing one segment against rings of `n` edges in all costs: `n` to find where it crosses them, and at most
  * `2n + 1` stretches, each placed against the `n` edges.
  */
 const segmentCost = (n: number): number => n + (2 * n + 1) * n;
-/** The same where a stretch may also be laid along an edge it shares, against the `n` edges once more. */
+/** The same where a stretch may also lie along an edge, found against the `n` edges once more. */
 const sharedCost = (n: number): number => n + (2 * n + 1) * 2 * n;
 
 const comparable = (a: Hider, b: Hider): boolean =>
@@ -214,6 +264,7 @@ function hidersOf(scene: Scene3D, slots: readonly RoofSlot[]): Hider[] {
         roof: k,
         plane: j,
         rings: [p.ring],
+        solid: [insideOf(p.ring)],
         height,
         box: boxOf(line ? [p.ring, line] : [p.ring]),
         z,
@@ -231,6 +282,8 @@ function hidersOf(scene: Scene3D, slots: readonly RoofSlot[]): Hider[] {
           order: out.length,
           wall: { level: level.level, id: w.id },
           rings,
+          // A hole's inside is the wall's outside: the wall lies on the other side of its edges.
+          solid: rings.map((r, i) => (i === 0 ? insideOf(r) : (-insideOf(r) as 1 | -1))),
           height: { gx: 0, gy: 0, c: level.elevation + w.height },
           box: boxOf(rings),
         });
@@ -242,56 +295,103 @@ function hidersOf(scene: Scene3D, slots: readonly RoofSlot[]): Hider[] {
 /** The building's outer wall rings, every storey's, in storey order. */
 const footprintsOf = (scene: Scene3D): Pt[][] => scene.levels.flatMap((l) => l.footprint);
 
-/** The ring tested against a wall-face ring: another footprint, a roof's outline, or a wall top's ring. */
+/** What a wall-face ring is tested against: another footprint, a roof's outline, and wall tops (hider indices). */
 interface FaceCandidates {
   others: number[];
   roofs: number[];
-  tops: Pt[][];
+  tops: number[];
+}
+
+interface Counted {
+  hiders: readonly Hider[];
+  looks: number;
+  cand: number[][];
+  faceCand: FaceCandidates[];
+  faceBoxes: Box[];
+  faceInside: Array<1 | -1>;
+  roofInside: Array<1 | -1>;
+  meet: Array<[number, number]>;
 }
 
 /**
- * What the roof plan costs (§ 8), before any stretch is worked out: every box compared, then, for each pair whose
- * boxes meet, each segment tested against the other's rings ({@link segmentCost}). When the boxes alone are past
- * `limit`, it stops there and compares none.
+ * What the roof plan costs (§ 8), before any stretch is worked out (the module's head comment says what one look
+ * is). When the surfaces and the boxes alone are past `limit`, it stops there and compares none.
  */
-function looksOf(
-  hiders: readonly Hider[],
-  faces: readonly Pt[][],
-  slots: readonly RoofSlot[],
-  limit: number,
-): { looks: number; cand: number[][]; faceCand: FaceCandidates[]; meet: Array<[number, number]> } {
-  const tops = hiders.filter((h) => h.wall).flatMap((h) => h.rings);
+function looksOf(hiders: readonly Hider[], faces: readonly Pt[][], slots: readonly RoofSlot[], limit: number): Counted {
+  const tops = hiders.flatMap((h, i) => (h.wall ? [i] : []));
   const planed = slots.flatMap((s, k) => (s.roof.planes ? [k] : []));
-  const P = hiders.length;
-  const G = faces.length;
-  let looks = P * (P - 1) + G * (G - 1 + slots.length + tops.length) + (planed.length * (planed.length - 1)) / 2;
-  const cand: number[][] = [];
-  const faceCand: FaceCandidates[] = [];
-  const meet: Array<[number, number]> = [];
-  if (looks > limit) return { looks, cand, faceCand, meet };
+  const [P, G, R, W, K] = [hiders.length, faces.length, slots.length, tops.length, planed.length];
+  const sum = (xs: readonly number[]): number => xs.reduce((s, x) => s + x, 0);
+  // Building: a surface's height (two passes), box and sides, and a declared line into its box; every face ring's
+  // and roof outline's box and side. Then every pair of boxes, once.
+  let looks =
+    sum(hiders.map((h) => 4 * ringLength(h) + 2)) +
+    2 * sum(faces.map((r) => r.length)) +
+    2 * sum(slots.map((s) => s.roof.ring.length)) +
+    P * (P - 1) +
+    G * (G - 1 + R + W) +
+    (K * (K - 1)) / 2;
+  const out: Counted = {
+    hiders,
+    looks,
+    cand: [],
+    faceCand: [],
+    faceBoxes: [],
+    faceInside: [],
+    roofInside: [],
+    meet: [],
+  };
+  if (looks > limit) return out;
+  const { cand, faceCand, meet } = out;
+  const faceBoxes = faces.map((r) => boxOf([r]));
+  const roofBoxes = slots.map((s) => boxOf([s.roof.ring]));
+  out.faceBoxes = faceBoxes;
+  out.faceInside = faces.map(insideOf);
+  out.roofInside = slots.map((s) => insideOf(s.roof.ring));
+  /** `S[i]`: one segment of surface `i` tested against all its candidates. */
+  const S: number[] = [];
   hiders.forEach((a) => {
     const mine = hiders.flatMap((b, j) => (comparable(a, b) && boxesMeet(a.box, b.box) ? [j] : []));
     cand.push(mine);
-    // Its edges, and a plane's declared line and arrow, each against every candidate; the arrow against its own ring.
-    const subjects = ringLength(a) + (a.wall ? 0 : 2);
-    for (const j of mine) looks += subjects * segmentCost(ringLength(hiders[j] as Hider));
-    if (!a.wall) looks += segmentCost((a.rings[0] as Pt[]).length);
+    S.push(sum(mine.map((j) => sharedCost(ringLength(hiders[j] as Hider)))));
   });
-  const roofBoxes = slots.map((s) => boxOf([s.roof.ring]));
-  const topBoxes = tops.map((r) => boxOf([r]));
+  hiders.forEach((a, i) => {
+    const s = S[i] as number;
+    const n = ringLength(a);
+    if (a.wall) {
+      looks += n * s;
+      return;
+    }
+    // Its edges, its declared line and its arrow, each against every candidate; the arrow against its own ring, with
+    // the ring's box; each join against the edges of the roof's earlier planes.
+    const earlier = sum(
+      ((slots[a.roof as number] as RoofSlot).roof.planes ?? []).slice(0, a.plane).map((p) => p.ring.length),
+    );
+    looks += (n + 2) * s + segmentCost(n) + n + n * earlier;
+    // The fallback: each candidate's edges, and the line where each candidate passes up through it, each against its
+    // ring and against every other candidate; the ring's box once.
+    const mine = cand[i] as number[];
+    looks += (sum(mine.map((j) => ringLength(hiders[j] as Hider))) + mine.length) * (segmentCost(n) + s) + n;
+  });
+  // The outer wall face: each edge against the near rings (footprints, roof outlines, wall tops), each stretch then
+  // placed against them once more, and on an edge of each of a wall top's rings against that edge's seen pieces: at
+  // most `Q`, one more than the stretches the top's candidates can hide of one segment.
+  const Q = (w: number): number => 1 + sum((cand[w] as number[]).map((j) => 2 * ringLength(hiders[j] as Hider) + 1));
   faces.forEach((ring, i) => {
-    const box = boxOf([ring]);
+    const box = faceBoxes[i] as Box;
     const c: FaceCandidates = {
-      others: faces.flatMap((r, j) => (j !== i && boxesMeet(box, boxOf([r])) ? [j] : [])),
+      others: faces.flatMap((_, j) => (j !== i && boxesMeet(box, faceBoxes[j] as Box) ? [j] : [])),
       roofs: slots.flatMap((_, k) => (boxesMeet(box, roofBoxes[k] as Box) ? [k] : [])),
-      tops: tops.filter((_, k) => boxesMeet(box, topBoxes[k] as Box)),
+      tops: tops.filter((w) => boxesMeet(box, (hiders[w] as Hider).box)),
     };
     faceCand.push(c);
-    const S =
-      c.others.reduce((s, j) => s + (faces[j] as Pt[]).length, 0) +
-      c.roofs.reduce((s, k) => s + (slots[k] as RoofSlot).roof.ring.length, 0) +
-      c.tops.reduce((s, r) => s + r.length, 0);
-    looks += ring.length * sharedCost(S);
+    const near =
+      sum(c.others.map((j) => (faces[j] as Pt[]).length)) +
+      sum(c.roofs.map((k) => (slots[k] as RoofSlot).roof.ring.length)) +
+      sum(c.tops.map((w) => ringLength(hiders[w] as Hider)));
+    looks +=
+      ring.length *
+      (sharedCost(near) + (2 * near + 1) * sum(c.tops.map((w) => Q(w) * (hiders[w] as Hider).rings.length)));
   });
   for (let x = 0; x < planed.length; x++)
     for (let y = x + 1; y < planed.length; y++) {
@@ -301,51 +401,76 @@ function looksOf(
       const [ri, rj] = [(slots[i] as RoofSlot).roof.ring, (slots[j] as RoofSlot).roof.ring];
       looks += ri.length * sharedCost(rj.length) + rj.length * sharedCost(ri.length);
     }
-  return { looks, cand, faceCand, meet };
+  out.looks = looks;
+  return out;
 }
 
 /** The roof plan's cost in looks (§ 8), the count a drawing is refused on; past `limit` on its boxes alone, the boxes' count. */
-export function roofPlanLooks(scene: Scene3D, limit = Number.POSITIVE_INFINITY): number {
+export function roofPlanLooks(scene: Scene3D, limit = MAX_VIEW_LOOKS): number {
   const slots = slotsOf(scene);
   return looksOf(hidersOf(scene, slots), footprintsOf(scene), slots, limit).looks;
 }
 
+/** A stretch of a segment along an edge of a surface, and the side of the segment the surface lies on there. */
+interface Along {
+  span: Span;
+  solid: 1 | -1;
+}
+
 /**
  * The stretches of `a`→`b` strictly inside `h` (its rings a polygon with holes, outer first), and those that run
- * along one of its edges.
+ * along one of its edges, each with the side of `a`→`b` that `h` lies on.
  */
-function against(a: Pt, b: Pt, h: Hider): { inside: Span[]; along: Span[] } {
+function against(a: Pt, b: Pt, h: Hider): { inside: Span[]; along: Along[] } {
   const ts =
     h.rings.length === 1
       ? cutsOf(a, b, h.rings[0] as Pt[])
       : [...new Set(h.rings.flatMap((r) => cutsOf(a, b, r)))].sort((x, y) => x - y);
   const inside: Span[] = [];
-  const along: Span[] = [];
-  const add = (out: Span[], t0: number, t1: number): void => {
-    const last = out[out.length - 1];
-    if (last && last[1] === t0) last[1] = t1;
-    else out.push([t0, t1]);
-  };
+  const along: Along[] = [];
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
   for (let k = 0; k + 1 < ts.length; k++) {
     const [t0, t1] = [ts[k] as number, ts[k + 1] as number];
     const m = (t0 + t1) / 2;
-    const [x, y] = [a[0] + m * (b[0] - a[0]), a[1] + m * (b[1] - a[1])];
+    const [x, y] = [a[0] + m * dx, a[1] + m * dy];
     const sides = h.rings.map((r) => sideOf(r, x, y));
-    if (sides.some((s) => s === 0)) add(along, t0, t1);
-    else if (sides[0] === 1 && sides.slice(1).every((s) => s === -1)) add(inside, t0, t1);
+    const on = sides.indexOf(0);
+    if (on >= 0) {
+      // The edge it lies along: its direction against this segment's, and its ring's side, give `h`'s side.
+      const ring = h.rings[on] as Pt[];
+      const e = ring.findIndex((c, i) => {
+        const d = ring[(i + 1) % ring.length] as Pt;
+        return onSegment(x, y, c[0], c[1], d[0], d[1]);
+      });
+      const c = ring[e] as Pt;
+      const d = ring[(e + 1) % ring.length] as Pt;
+      const same = (d[0] - c[0]) * dx + (d[1] - c[1]) * dy > 0;
+      const solid = (same ? h.solid[on] : -(h.solid[on] as number)) as 1 | -1;
+      const last = along[along.length - 1];
+      if (last && last.span[1] === t0 && last.solid === solid) last.span[1] = t1;
+      else along.push({ span: [t0, t1], solid });
+    } else if (sides[0] === 1 && sides.slice(1).every((s) => s === -1)) {
+      const last = inside[inside.length - 1];
+      if (last && last[1] === t0) last[1] = t1;
+      else inside.push([t0, t1]);
+    }
   }
   return { inside, along };
 }
 
-/** Where along `a`→`b` (heights `za`, `zb`) surface `h` stands more than `by` higher: one stretch or none. */
-function higherSpan(a: Pt, b: Pt, za: number, zb: number, h: Height, by: number): Span | undefined {
-  const f0 = heightAt(h, a[0], a[1]) - za - by;
-  const f1 = heightAt(h, b[0], b[1]) - zb - by;
+/** Where along `a`→`b` the value going from `f0` (at `a`) to `f1` (at `b`) is above 0: one stretch or none. */
+function positiveSpan(f0: number, f1: number): Span | undefined {
   if (f0 > 0 && f1 > 0) return [0, 1];
   if (f0 <= 0 && f1 <= 0) return undefined;
   const t = f0 / (f0 - f1);
   return f0 > 0 ? [0, t] : [t, 1];
 }
+/** Where along `a`→`b` (heights `za`, `zb`) surface `h` stands more than `by` higher: one stretch or none. */
+const higherSpan = (a: Pt, b: Pt, za: number, zb: number, h: Height, by: number): Span | undefined =>
+  positiveSpan(heightAt(h, a[0], a[1]) - za - by, heightAt(h, b[0], b[1]) - zb - by);
+/** Where along `a`→`b` (heights `za`, `zb`) the line stands more than `by` above surface `h`. */
+const lowerSpan = (a: Pt, b: Pt, za: number, zb: number, h: Height, by: number): Span | undefined =>
+  positiveSpan(za - heightAt(h, a[0], a[1]) - by, zb - heightAt(h, b[0], b[1]) - by);
 
 const meet = (spans: readonly Span[], up: Span | undefined, out: Span[]): boolean => {
   let any = false;
@@ -360,34 +485,109 @@ const meet = (spans: readonly Span[], up: Span | undefined, out: Span[]): boolea
   return any;
 };
 
+/** The parameter along `a`→`b` of a point on it. */
+const paramOf = (a: Pt, b: Pt, p: Pt): number => {
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+  return ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy);
+};
+
 /**
- * The stretches of a segment of surface `self` hidden by the candidates, and which of them hid any. Inside a
- * candidate, it hides where it stands more than {@link HIDE_UM} higher. Along a candidate's edge the two lines are
- * one line in plan, drawn once (§ 4.1, § 5): the higher keeps it, and where they are level within
- * {@link HIDE_UM}, the first surface.
+ * Where on stretch `span` of `a`→`b`, which surfaces `self` and `other` share, `other` is the higher: decided once
+ * for the pair, whichever of them asks. Both fitted planes are read at the stretch's two ends, in plan order, the
+ * surface written first minus the other (`d`); the first keeps the line where `d ≥ 0`, the other where `d < 0`, so
+ * the two answers are complements. Where `d` changes sign the stretch is split at the point it is 0, rounded to a
+ * whole micrometre.
  */
-function hiddenOf(
+function otherWins(self: Hider, other: Hider, a: Pt, b: Pt, [t0, t1]: Span): Span | undefined {
+  const [p, q] = [pointAt(a, b, t0), pointAt(a, b, t1)];
+  const flip = p[0] > q[0] || (p[0] === q[0] && p[1] > q[1]);
+  const [u, v] = flip ? [q, p] : [p, q];
+  const [first, second] = self.order < other.order ? [self, other] : [other, self];
+  const d = (r: Pt): number => heightAt(first.height, r[0], r[1]) - heightAt(second.height, r[0], r[1]);
+  const [du, dv] = [d(u), d(v)];
+  const [dp, dq] = flip ? [dv, du] : [du, dv];
+  let firstKeeps: Span | undefined;
+  if (dp >= 0 && dq >= 0) firstKeeps = [t0, t1];
+  else if (dp < 0 && dq < 0) firstKeeps = undefined;
+  else {
+    const l = du / (du - dv);
+    const x: Pt = [roundUm(u[0] + l * (v[0] - u[0])), roundUm(u[1] + l * (v[1] - u[1]))];
+    const tx = Math.min(t1, Math.max(t0, paramOf(a, b, x)));
+    firstKeeps = dp >= 0 ? [t0, tx] : [tx, t1];
+  }
+  if (other === first) return firstKeeps;
+  // The second keeps the rest of the stretch.
+  if (!firstKeeps) return [t0, t1];
+  if (firstKeeps[0] > t0) return [t0, firstKeeps[0]];
+  if (firstKeeps[1] < t1) return [firstKeeps[1], t1];
+  return undefined;
+}
+
+/** What a test of one segment found: the stretches not drawn, those beside which the surface is not seen, and who. */
+interface Looked {
+  /** Hidden from drawing: strictly under a higher surface, or a line a higher surface shares and draws. */
+  drawn: Span[];
+  /** Hidden from sight on the side asked about: strictly under a higher surface, or beside one whose inside is there. */
+  seen: Span[];
+  /** The surfaces that hid it from sight. */
+  hit: Hider[];
+  /**
+   * The surfaces it stands more than {@link HIDE_UM} above where both cover the plan (strictly inside the other, or
+   * along its edge with both insides on the side asked about), and those that stand so over it.
+   */
+  over: Hider[];
+  under: Hider[];
+}
+
+/**
+ * Segment `a`→`b` of surface `self` (heights `za`, `zb` on it) against the candidates `by` (all but `skip`), seen
+ * from `side`: `1` the surface lies left of it, `-1` right, `0` on both sides (a line inside the surface).
+ */
+function look(
   a: Pt,
   b: Pt,
   za: number,
   zb: number,
   self: Hider,
+  side: -1 | 0 | 1,
   by: readonly Hider[],
-): { spans: Span[]; hit: Hider[] } {
-  const spans: Span[] = [];
-  const hit: Hider[] = [];
+  skip?: Hider,
+): Looked {
+  const r: Looked = { drawn: [], seen: [], hit: [], over: [], under: [] };
   for (const h of by) {
+    if (h === skip) continue;
     const { inside, along } = against(a, b, h);
-    const under = meet(inside, higherSpan(a, b, za, zb, h.height, HIDE_UM), spans);
-    const beside = meet(along, higherSpan(a, b, za, zb, h.height, h.order < self.order ? -HIDE_UM : HIDE_UM), spans);
-    if (under || beside) hit.push(h);
+    const covered: Span[] = [];
+    const under = meet(inside, higherSpan(a, b, za, zb, h.height, HIDE_UM), covered);
+    if (under) r.under.push(h);
+    if (meet(inside, lowerSpan(a, b, za, zb, h.height, HIDE_UM), [])) r.over.push(h);
+    let beside = false;
+    for (const { span, solid } of along) {
+      // Both insides on one side: the two cover the plan together beside it, so which stands higher there counts.
+      const both = side !== 0 && solid === side;
+      if (both && meet([span], higherSpan(a, b, za, zb, h.height, HIDE_UM), []) && !r.under.includes(h))
+        r.under.push(h);
+      if (both && meet([span], lowerSpan(a, b, za, zb, h.height, HIDE_UM), []) && !r.over.includes(h)) r.over.push(h);
+      const w = otherWins(self, h, a, b, span);
+      if (!w || !(w[1] > w[0])) continue;
+      r.drawn.push(w);
+      if (both) {
+        r.seen.push(w);
+        beside = true;
+      }
+    }
+    r.drawn.push(...covered);
+    r.seen.push(...covered);
+    if (under || beside) r.hit.push(h);
   }
-  return { spans: unionOf(spans), hit };
+  r.drawn = unionOf(r.drawn);
+  r.seen = unionOf(r.seen);
+  return r;
 }
 
-const lengthOf = (a: Pt, b: Pt): number => Math.hypot(b[0] - a[0], b[1] - a[1]);
+const lengthOf = (a: Pt, b: Pt): number => Math.sqrt((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2);
 
-/** The stretches of `a`→`b` left seen, as parameters, each at least {@link MIN_PIECE_UM} long. */
+/** The stretches of `a`→`b` left, as parameters, each at least {@link MIN_PIECE_UM} long. */
 function seenOf(a: Pt, b: Pt, hidden: readonly Span[]): Span[] {
   const len = lengthOf(a, b);
   return len > 0 ? rest(hidden, MIN_PIECE_UM / len) : [];
@@ -400,11 +600,78 @@ function middleOfLongest(a: Pt, b: Pt, seen: readonly Span[]): Pt | undefined {
   return best ? pointAt(a, b, (best[0] + best[1]) / 2) : undefined;
 }
 
-const zAlong = (za: number, zb: number, t: number): Um =>
-  t === 0 ? za : t === 1 ? zb : Math.round(za + t * (zb - za));
+const zAlong = (za: number, zb: number, t: number): Um => (t === 0 ? za : t === 1 ? zb : roundUm(za + t * (zb - za)));
 
 /** The degrees of a slope, to one decimal. */
 const pitchOf = (slope: number): number => Math.round(((Math.atan(slope) * 180) / Math.PI) * 10) / 10;
+
+/** A seen stretch that bounds what is seen of a plane, with the side of `a`→`b` the plane is seen on. */
+interface Front {
+  a: Pt;
+  b: Pt;
+  span: Span;
+  side: 1 | -1;
+}
+
+/**
+ * The lines a plane none of whose own edges (or eaves) is seen may be seen beside, each tested at the plane's own
+ * height against the other candidates: the stretches of a candidate's edges strictly inside the plane where the
+ * candidate stands higher (the plane is seen on its far side), and, strictly inside the candidate too, the line
+ * along which the candidate passes up through the plane, {@link HIDE_UM} above it (seen on the side it is lower).
+ */
+function frontsInside(h: Hider, by: readonly Hider[], hits: Set<Hider>): Front[] {
+  const ring = h.rings[0] as Pt[];
+  const at = (p: Pt): number => heightAt(h.height, p[0], p[1]);
+  const out: Front[] = [];
+  const keep = (a: Pt, b: Pt, side: 1 | -1, where: readonly Span[], c: Hider): void => {
+    const r = look(a, b, at(a), at(b), h, side, by, c);
+    for (const x of r.hit) hits.add(x);
+    for (const span of seenOf(a, b, unionOf([...rest(unionOf(where), 0), ...r.seen]))) out.push({ a, b, span, side });
+  };
+  for (const c of by) {
+    c.rings.forEach((r, ri) => {
+      r.forEach((p, e) => {
+        const q = r[(e + 1) % r.length] as Pt;
+        const pieces: Span[] = [];
+        if (!meet(insideSpans(p, q, ring), higherSpan(p, q, at(p), at(q), c.height, HIDE_UM), pieces)) return;
+        keep(p, q, -(c.solid[ri] as number) as 1 | -1, pieces, c);
+      });
+    });
+  }
+  const [x0, y0, x1, y1] = boxOf([ring]);
+  const [mx, my] = [(x0 + x1) / 2, (y0 + y1) / 2];
+  const half = Math.sqrt((x1 - x0) ** 2 + (y1 - y0) ** 2) + 1;
+  for (const c of by) {
+    // c − h − HIDE_UM = A·x + B·y + K, zero on the line; the plane is seen left of the direction (−B, A).
+    const [A, B] = [c.height.gx - h.height.gx, c.height.gy - h.height.gy];
+    if (A === 0 && B === 0) continue;
+    const K = c.height.c - h.height.c - HIDE_UM;
+    const n2 = A * A + B * B;
+    const f = (A * mx + B * my + K) / n2;
+    const foot: Pt = [mx - f * A, my - f * B];
+    const [ux, uy] = [-B / Math.sqrt(n2), A / Math.sqrt(n2)];
+    const a: Pt = [foot[0] - ux * half, foot[1] - uy * half];
+    const b: Pt = [foot[0] + ux * half, foot[1] + uy * half];
+    // Only where it bounds what the candidate covers: strictly inside the plane and the candidate both.
+    const pieces: Span[] = [];
+    for (const span of against(a, b, c).inside) meet(insideSpans(a, b, ring), span, pieces);
+    if (pieces.length > 0) keep(a, b, 1, pieces, c);
+  }
+  return out;
+}
+
+/** The arrow's head where no eaves are seen: the middle of the front the plane rises from over the widest width. */
+function headOf(fronts: readonly Front[], h: Hider): Pt | undefined {
+  const { gx, gy } = h.height;
+  let best: { f: Front; w: number } | undefined;
+  for (const f of fronts) {
+    const [dx, dy] = [f.b[0] - f.a[0], f.b[1] - f.a[1]];
+    // The length times the cosine between the uphill direction and the front's normal into the plane, unscaled.
+    const w = (f.span[1] - f.span[0]) * f.side * (gy * dx - gx * dy);
+    if (w > 0 && (!best || w > best.w)) best = { f, w };
+  }
+  return best ? pointAt(best.f.a, best.f.b, (best.f.span[0] + best.f.span[1]) / 2) : undefined;
+}
 
 /** The roof plan of `scene`, or the count that refuses it when it is past `limit` (nothing is worked out then). */
 export function roofPlan(scene: Scene3D, limit = MAX_VIEW_LOOKS): RoofPlan | RoofPlanTooLarge {
@@ -413,16 +680,21 @@ export function roofPlan(scene: Scene3D, limit = MAX_VIEW_LOOKS): RoofPlan | Roo
   const faces = footprintsOf(scene);
   const counted = looksOf(hiders, faces, slots, limit);
   if (counted.looks > limit) return { tooLarge: true, looks: counted.looks, limit };
-  const { cand, faceCand, meet } = counted;
+  const { cand, meet: meeting } = counted;
 
   const lines: RoofLine[] = [];
   const joinsNotDrawn: JoinNotDrawn[] = [];
   const roofFaces: RoofFace[] = [];
   const marks: LevelMark[] = [];
   const wallTops: WallTopLine[] = [];
-  /** `hits[i]`: the roofs that hid some of roof `i`'s lines. */
-  const hits = slots.map(() => new Set<number>());
+  /** `topPieces[i][ring][edge]`: the seen pieces of that edge of wall top `i`. */
+  const topPieces = hiders.map((h) => h.rings.map((r) => r.map((): Array<[Pt, Pt]> => [])));
+  /** `hits[k]`: what hid some of roof `k` from sight. */
+  const hits = slots.map(() => new Set<Hider>());
+  /** `above[i]` holds `j` when roof `i` stands more than {@link HIDE_UM} above roof `j` somewhere strictly inside it. */
+  const above = slots.map(() => new Set<number>());
   const seenAny = slots.map(() => false);
+  const planed = slots.map(() => false);
 
   hiders.forEach((h, i) => {
     const by = (cand[i] as number[]).map((j) => hiders[j] as Hider);
@@ -430,33 +702,46 @@ export function roofPlan(scene: Scene3D, limit = MAX_VIEW_LOOKS): RoofPlan | Roo
       // A wall's top: each of its rings' edges, level at its top.
       const z = h.height.c;
       let best: { at: Pt; len: number } | undefined;
-      for (const ring of h.rings)
+      h.rings.forEach((ring, ri) => {
         ring.forEach((a, e) => {
           const b = ring[(e + 1) % ring.length] as Pt;
-          const seen = seenOf(a, b, hiddenOf(a, b, z, z, h, by).spans);
+          const seen = seenOf(a, b, look(a, b, z, z, h, 0, by).drawn);
           for (const [t0, t1] of seen) {
-            wallTops.push({ wall: h.wall as WallRef, a: pointAt(a, b, t0), b: pointAt(a, b, t1), z });
+            const piece: [Pt, Pt] = [pointAt(a, b, t0), pointAt(a, b, t1)];
+            wallTops.push({ wall: h.wall as WallRef, a: piece[0], b: piece[1], z });
+            topPieces[i]?.[ri]?.[e]?.push(piece);
             const len = (t1 - t0) * lengthOf(a, b);
             if (!best || len > best.len) best = { at: pointAt(a, b, (t0 + t1) / 2), len };
           }
         });
+      });
       if (best) marks.push({ kind: "wall-top", z, at: best.at, wall: h.wall });
       return;
     }
     const k = h.roof as number;
+    planed[k] = true;
     const slot = slots[k] as RoofSlot;
     const ring = h.rings[0] as Pt[];
     const z = h.z as Um[];
     const words = h.edges as RoofEdge[];
+    const side = h.solid[0] as 1 | -1;
+    const record = (r: Looked): void => {
+      for (const x of r.hit) hits[k]?.add(x);
+      for (const x of r.under) if (x.roof !== undefined) above[x.roof]?.add(k);
+      for (const x of r.over) if (x.roof !== undefined) above[k]?.add(x.roof);
+    };
     let planeSeen = false;
     let eaves: { at: Pt; len: number } | undefined;
+    const fronts: Front[] = [];
     ring.forEach((a, e) => {
       const b = ring[(e + 1) % ring.length] as Pt;
       const [za, zb] = [z[e] as number, z[(e + 1) % ring.length] as number];
-      const { spans, hit } = hiddenOf(a, b, za, zb, h, by);
-      for (const x of hit) if (x.roof !== undefined) hits[k]?.add(x.roof);
-      const seen = seenOf(a, b, spans);
+      const r = look(a, b, za, zb, h, side, by);
+      record(r);
+      const seen = seenOf(a, b, r.seen);
+      const drawn = seenOf(a, b, r.drawn);
       if (seen.length > 0) planeSeen = true;
+      for (const span of seen) fronts.push({ a, b, span, side });
       const word = words[e] as RoofEdge;
       if (word === "eave")
         for (const [t0, t1] of seen) {
@@ -470,7 +755,7 @@ export function roofPlan(scene: Scene3D, limit = MAX_VIEW_LOOKS): RoofPlan | Roo
         joinsNotDrawn.push({ roof: slot.ref, plane: h.plane as number, edge: e, kind: kind as "ridge" | "hip", a, b });
         return;
       }
-      for (const [t0, t1] of seen)
+      for (const [t0, t1] of drawn)
         lines.push({
           kind: kind as RoofLineKind,
           roof: slot.ref,
@@ -486,45 +771,59 @@ export function roofPlan(scene: Scene3D, limit = MAX_VIEW_LOOKS): RoofPlan | Roo
         if (at) marks.push({ kind, z: za, at, roof: slot.ref, plane: h.plane as number });
       }
     });
+    if (!planeSeen || !eaves) {
+      const more = frontsInside(h, by, hits[k] as Set<Hider>);
+      if (more.length > 0) planeSeen = true;
+      fronts.push(...more);
+    }
     if (!planeSeen) return;
     seenAny[k] = true;
     // The eaves' height where the plan states it, at the middle of the longest stretch of its line that is seen.
     const d = h.datum;
     if (d?.line) {
       const [a, b] = d.line;
-      const at = middleOfLongest(a, b, seenOf(a, b, hiddenOf(a, b, d.z, d.z, h, by).spans));
+      const at = middleOfLongest(a, b, seenOf(a, b, look(a, b, d.z, d.z, h, 0, by).seen));
       if (at) marks.push({ kind: "eaves", z: d.z, at, roof: slot.ref, plane: h.plane as number, source: d.source });
     }
-    roofFaces.push(faceOf(h, slot.ref, eaves?.at, by));
+    roofFaces.push(faceOf(h, slot.ref, eaves?.at ?? headOf(fronts, h), by));
   });
 
-  const hidden = slots.flatMap((s, k) =>
-    s.roof.planes && !seenAny[k]
-      ? [
-          {
-            roof: s.ref,
-            by: [...(hits[k] as Set<number>)].sort((x, y) => x - y).map((j) => (slots[j] as RoofSlot).ref),
-          },
-        ]
-      : [],
-  );
-  const meetings = meet.flatMap(([i, j]): RoofMeeting[] => {
-    const box = overlapBox((slots[i] as RoofSlot).roof.ring, (slots[j] as RoofSlot).roof.ring);
+  const order = (x: Hider, y: Hider): number => x.order - y.order;
+  const hidden = slots.flatMap((s, k) => {
+    if (!planed[k] || seenAny[k]) return [];
+    const found = [...(hits[k] as Set<Hider>)].sort(order);
+    const roofs = [...new Set(found.flatMap((x) => (x.roof === undefined ? [] : [x.roof])))].sort((x, y) => x - y);
+    const walls = found.flatMap((x) => (x.wall ? [x.wall] : []));
+    const by: Cover[] = [
+      ...roofs.map((j) => ({ roof: (slots[j] as RoofSlot).ref })),
+      ...walls
+        .filter((w, n) => walls.findIndex((v) => v.level === w.level && v.id === w.id) === n)
+        .map((wall) => ({ wall })),
+    ];
+    return [{ roof: s.ref, by }];
+  });
+  const meetings = meeting.flatMap(([i, j]): RoofMeeting[] => {
+    const box = overlapBox(
+      (slots[i] as RoofSlot).roof.ring,
+      counted.roofInside[i] as 1 | -1,
+      (slots[j] as RoofSlot).roof.ring,
+      counted.roofInside[j] as 1 | -1,
+    );
     if (!box) return [];
-    const [iHidesJ, jHidesI] = [hits[j]?.has(i) ?? false, hits[i]?.has(j) ?? false];
-    const above = iHidesJ && jHidesI ? "both" : iHidesJ ? "first" : jHidesI ? "second" : "neither";
-    return [{ roofs: [(slots[i] as RoofSlot).ref, (slots[j] as RoofSlot).ref], box, above }];
+    const [iOver, jOver] = [above[i]?.has(j) ?? false, above[j]?.has(i) ?? false];
+    const which = iOver && jOver ? "both" : iOver ? "first" : jOver ? "second" : "neither";
+    return [{ roofs: [(slots[i] as RoofSlot).ref, (slots[j] as RoofSlot).ref], box, above: which }];
   });
   const outlines: OutlineLine[] = [];
   const outlineOnly: RoofRef[] = [];
-  for (const s of slots) {
-    if (s.roof.planes) continue;
+  slots.forEach((s, k) => {
+    if (planed[k]) return;
     outlineOnly.push(s.ref);
     s.roof.ring.forEach((a, e) => {
       outlines.push({ roof: s.ref, edge: e, a, b: s.roof.ring[(e + 1) % s.roof.ring.length] as Pt });
     });
-  }
-  const wallFaces = wallFacesOf(faces, faceCand, slots);
+  });
+  const wallFaces = wallFacesOf(faces, counted, slots, topPieces);
   return {
     lines,
     joinsNotDrawn,
@@ -552,48 +851,50 @@ function twinBefore(roof: Roof, plane: number, a: Pt, b: Pt): boolean {
   );
 }
 
-/** A plane's pitch, worked out from the plane, and its arrow from the middle of its longest visible eaves. */
-function faceOf(h: Hider, roof: RoofRef, eaves: Pt | undefined, by: readonly Hider[]): RoofFace {
+/** A plane's pitch, worked out from the plane, and its arrow up the slope from `head`. */
+function faceOf(h: Hider, roof: RoofRef, head: Pt | undefined, by: readonly Hider[]): RoofFace {
   const { gx, gy } = h.height;
-  const slope = Math.hypot(gx, gy);
+  const slope = Math.sqrt(gx * gx + gy * gy);
   const face: RoofFace = { roof, plane: h.plane as number, pitch: pitchOf(slope), slope };
   if (slope === 0) return { ...face, noArrow: "level" };
   const up: [number, number] = [gx / slope, gy / slope];
   face.up = up;
-  if (!eaves) return { ...face, noArrow: "no-eaves-seen" };
-  // Up the slope from the eaves, as far as the plane goes before it first leaves it, and as far as that is seen.
+  if (!head) return { ...face, noArrow: "no-eaves-seen" };
+  // Up the slope from the head, as far as the plane goes before it first leaves it, and as far as that is seen.
   const ring = h.rings[0] as Pt[];
   const [x0, y0, x1, y1] = boxOf([ring]);
-  const far = Math.hypot(x1 - x0, y1 - y0) + 1;
-  const end: Pt = [Math.round(eaves[0] + up[0] * far), Math.round(eaves[1] + up[1] * far)];
-  const first = insideSpans(eaves, end, ring)[0];
+  const far = Math.sqrt((x1 - x0) ** 2 + (y1 - y0) ** 2) + 1;
+  const end: Pt = [roundUm(head[0] + up[0] * far), roundUm(head[1] + up[1] * far)];
+  const first = insideSpans(head, end, ring)[0];
   if (!first || first[0] * far > MIN_PIECE_UM) return { ...face, noArrow: "no-depth-seen" };
-  const out = pointAt(eaves, end, first[1]);
+  const out = pointAt(head, end, first[1]);
   const zOf = (p: Pt): number => heightAt(h.height, p[0], p[1]);
-  const seen = seenOf(eaves, out, hiddenOf(eaves, out, zOf(eaves), zOf(out), h, by).spans)[0];
+  const seen = seenOf(head, out, look(head, out, zOf(head), zOf(out), h, 0, by).seen)[0];
   if (!seen || seen[0] > 0) return { ...face, noArrow: "no-depth-seen" };
-  const reach = Math.round(seen[1] * lengthOf(eaves, out));
-  return { ...face, arrow: { head: eaves, tail: pointAt(eaves, out, seen[1] / 2), reach } };
+  const reach = roundUm(seen[1] * lengthOf(head, out));
+  return { ...face, arrow: { head, tail: pointAt(head, out, seen[1] / 2), reach } };
 }
 
-/** Whether a stretch of ring `ring`'s edge `p`→`q` at `m` is shared with an edge of `other` whose inside is on the same side. */
+/**
+ * Whether stretch `m` of edge `p`→`q` (of a ring whose inside lies on side `inside` of its edges) lies along an edge
+ * of `other` (inside on side `otherInside`), and whether the two insides are then on the same side of it.
+ */
 function sharedSide(
-  ring: readonly Pt[],
   p: Pt,
   q: Pt,
+  inside: 1 | -1,
   other: readonly Pt[],
+  otherInside: 1 | -1,
   m: [number, number],
 ): "same" | "opposite" | "none" {
   const [dx, dy] = [q[0] - p[0], q[1] - p[1]];
-  const sa = Math.sign(signedArea2(ring));
-  const sb = Math.sign(signedArea2(other));
   for (let i = 0; i < other.length; i++) {
     const c = other[i] as Pt;
     const d = other[(i + 1) % other.length] as Pt;
     const [ex, ey] = [d[0] - c[0], d[1] - c[1]];
     if (dx * ey - dy * ex !== 0) continue;
-    if (sideOf([c, d, c], m[0], m[1]) !== 0) continue;
-    return (dx * ex + dy * ey) * sa * sb > 0 ? "same" : "opposite";
+    if (!onSegment(m[0], m[1], c[0], c[1], d[0], d[1])) continue;
+    return (dx * ex + dy * ey) * inside * otherInside > 0 ? "same" : "opposite";
   }
   return "none";
 }
@@ -601,23 +902,31 @@ function sharedSide(
 /**
  * The building's outer wall face (§ 4.5): the outer edge of every storey's wall rings taken together. A stretch of a
  * ring inside another is left out; one it shares with another is drawn once, by the first, or not at all where
- * their insides are on its two sides. A stretch on a wall top's ring is the top's. It is `under` a roof where it lies
- * strictly inside any roof's outline, planes or not.
+ * their insides are on its two sides. A stretch under a seen line of a wall's top is that top's. It is `under` a
+ * roof where it lies strictly inside any roof's outline, planes or not, or on one with the roof's inside on the
+ * building's side.
  */
 function wallFacesOf(
   faces: readonly Pt[][],
-  faceCand: readonly FaceCandidates[],
+  counted: Counted,
   slots: readonly RoofSlot[],
+  topPieces: ReadonlyArray<ReadonlyArray<ReadonlyArray<ReadonlyArray<[Pt, Pt]>>>>,
 ): WallFaceLine[] {
   const out: WallFaceLine[] = [];
   faces.forEach((ring, i) => {
-    const c = faceCand[i] as FaceCandidates;
-    const roofs = c.roofs.map((k) => (slots[k] as RoofSlot).roof.ring);
-    const near = c.tops;
+    const c = counted.faceCand[i] as FaceCandidates;
+    const inside = counted.faceInside[i] as 1 | -1;
+    const tops = c.tops.map((w) => counted.hiders[w] as Hider);
     ring.forEach((p, e) => {
       const q = ring[(e + 1) % ring.length] as Pt;
       const ts = [
-        ...new Set([...c.others.map((j) => faces[j] as Pt[]), ...roofs, ...near].flatMap((r) => cutsOf(p, q, r))),
+        ...new Set(
+          [
+            ...c.others.map((j) => faces[j] as Pt[]),
+            ...c.roofs.map((k) => (slots[k] as RoofSlot).roof.ring),
+            ...tops.flatMap((w) => w.rings),
+          ].flatMap((r) => cutsOf(p, q, r)),
+        ),
       ].sort((x, y) => x - y);
       const len = lengthOf(p, q);
       let open: { t0: number; t1: number; under: boolean } | undefined;
@@ -630,25 +939,54 @@ function wallFacesOf(
         const [t0, t1] = [ts[k] as number, ts[k + 1] as number];
         const tm = (t0 + t1) / 2;
         const m: [number, number] = [p[0] + tm * (q[0] - p[0]), p[1] + tm * (q[1] - p[1])];
-        const kept =
-          c.others.every((j) => {
-            const other = faces[j] as Pt[];
-            const side = sideOf(other, m[0], m[1]);
-            if (side === 1) return false;
-            if (side === -1) return true;
-            const shared = sharedSide(ring, p, q, other, m);
-            return shared === "none" || (shared === "same" && j > i);
-          }) && near.every((r) => sideOf(r, m[0], m[1]) !== 0);
+        const kept = c.others.every((j) => {
+          const other = faces[j] as Pt[];
+          const side = sideOf(other, m[0], m[1]);
+          if (side === 1) return false;
+          if (side === -1) return true;
+          const shared = sharedSide(p, q, inside, other, counted.faceInside[j] as 1 | -1, m);
+          return shared === "none" || (shared === "same" && j > i);
+        });
         if (!kept) {
           close();
           continue;
         }
-        const under = roofs.some((r) => sideOf(r, m[0], m[1]) === 1);
-        if (open && open.under === under && open.t1 === t0) open.t1 = t1;
-        else {
-          close();
-          open = { t0, t1, under };
+        // On a wall top's edge, the stretches under its seen pieces are the top's.
+        const covered: Span[] = [];
+        c.tops.forEach((w, n) => {
+          (tops[n] as Hider).rings.forEach((r, ri) => {
+            if (sideOf(r, m[0], m[1]) !== 0) return;
+            const at = r.findIndex((u, x) => {
+              const v = r[(x + 1) % r.length] as Pt;
+              return onSegment(m[0], m[1], u[0], u[1], v[0], v[1]);
+            });
+            for (const [a, b] of topPieces[w]?.[ri]?.[at] ?? []) {
+              const [s0, s1] = [paramOf(p, q, a), paramOf(p, q, b)].sort((x, y) => x - y) as Span;
+              if (Math.min(s1, t1) > Math.max(s0, t0)) covered.push([Math.max(s0, t0), Math.min(s1, t1)]);
+            }
+          });
+        });
+        const parts: Span[] = [];
+        let from = t0;
+        for (const [s0, s1] of unionOf(covered)) {
+          if (s0 > from) parts.push([from, s0]);
+          from = Math.max(from, s1);
         }
+        if (t1 > from) parts.push([from, t1]);
+        const under = c.roofs.some((k2) => {
+          const r = (slots[k2] as RoofSlot).roof.ring;
+          const side = sideOf(r, m[0], m[1]);
+          return (
+            side === 1 || (side === 0 && sharedSide(p, q, inside, r, counted.roofInside[k2] as 1 | -1, m) === "same")
+          );
+        });
+        for (const [s0, s1] of parts)
+          if (open && open.under === under && open.t1 === s0) open.t1 = s1;
+          else {
+            close();
+            open = { t0: s0, t1: s1, under };
+          }
+        if (parts[parts.length - 1]?.[1] !== t1) close();
       }
       close();
     });
@@ -656,13 +994,13 @@ function wallFacesOf(
   return out;
 }
 
-/** A box of where two outlines overlap (their insides share area), or `undefined` when they do not. */
-function overlapBox(a: readonly Pt[], b: readonly Pt[]): Box | undefined {
+/** The extent of where two outlines overlap (their insides share area), or `undefined` when they do not. */
+function overlapBox(a: readonly Pt[], aInside: 1 | -1, b: readonly Pt[], bInside: 1 | -1): Box | undefined {
   const points: Pt[] = [];
   let shares = false;
-  for (const [ring, other] of [
-    [a, b],
-    [b, a],
+  for (const [ring, inside, other, otherInside] of [
+    [a, aInside, b, bInside],
+    [b, bInside, a, aInside],
   ] as const)
     ring.forEach((p, e) => {
       const q = ring[(e + 1) % ring.length] as Pt;
@@ -673,7 +1011,7 @@ function overlapBox(a: readonly Pt[], b: readonly Pt[]): Box | undefined {
         const m: [number, number] = [p[0] + tm * (q[0] - p[0]), p[1] + tm * (q[1] - p[1])];
         const side = sideOf(other, m[0], m[1]);
         // Inside the other, or along its edge with both insides on one side: the two share area there.
-        if (side === 1 || (side === 0 && sharedSide(ring, p, q, other, m) === "same")) {
+        if (side === 1 || (side === 0 && sharedSide(p, q, inside, other, otherInside, m) === "same")) {
           shares = true;
           points.push(pointAt(p, q, t0), pointAt(p, q, t1));
         }
