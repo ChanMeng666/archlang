@@ -25,11 +25,7 @@ for (const [form, prefix, suffix] of [
     " # 3000 x 3000\r\n  x # 3000\r\n  h\r\n}\r\n",
   ],
   ["height reference", 'plan "Edit" { let h=3000 room id=room_3 at (0,0) size ', " x h }"],
-  [
-    "second room",
-    'plan "Edit" { room id=Room_3 at (0,0) size 3000x4000 room id=room_3 at (0,4000) size ',
-    "x4m }",
-  ],
+  ["second room", 'plan "Edit" { room id=Room_3 at (0,0) size 3000x4000 room id=room_3 at (0,4000) size ', "x4m }"],
 ] as const) {
   it(`edits the ${form} width and reverses it in parent UTF-8 bytes`, () => {
     const source = prefix + "3000" + suffix;
@@ -87,7 +83,10 @@ for (const [body, id, reason, code] of targets) {
 
 it("refuses via on a literal, other paths, unchanged widths and out-of-range widths", () => {
   rejected(edit(parent, parent, { ...request, via: "p" }), "unexpected-via");
-  rejected(edit(parent, parent, { ...request, set: "size.h=3200" }), "unsupported-field");
+  // Both the width and the right height as the old number: neither may read as a changed one.
+  for (const old of ["3000", "4000"]) {
+    rejected(edit(parent, parent, { ...request, old, set: "size.h=3200" }), "unsupported-field");
+  }
   rejected(edit(parent, parent, { ...request, set: "size.w=3000" }), "unchanged");
   rejected(edit(parent, parent, { ...request, set: "size.w=03000" }), "unchanged");
   rejected(edit(parent, parent, { ...request, set: `size.w=${MODEL_RANGE_MM + 1}` }), "out-of-range");

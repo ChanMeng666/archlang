@@ -105,9 +105,16 @@ function locate(source: string, id: string, side: Side): Location | Refusal {
   chargeSteps(ast.body.length);
   if (ast.body.some((s) => s.kind === "level")) return fail("levels");
   if (errors.length) {
-    chargeSteps(2 * diagnostics.length);
-    if (diagnostics.some((d) => d.code === "E_DUP_ID")) return fail("room-id");
-    if (diagnostics.some((d) => d.code === "E_DUP_CLAUSE")) return fail("duplicate-clause");
+    // Blame the room only for a fault that is its own. The same error elsewhere is the plan's.
+    chargeSteps(ast.body.length * (id.length + 1) + diagnostics.length * (id.length + 1));
+    const own = ast.body.filter((s) => s.kind === "room" && s.id === id);
+    const clash = `Duplicate id "${id}"`;
+    if (diagnostics.some((d) => d.code === "E_DUP_ID" && d.message === clash)) {
+      return fail(!own.length && nestedRoom(ast, id) ? "not-root" : "room-id");
+    }
+    const inside = (d: Span) => own.some(({ span: s }) => s && d.start >= s.start && d.end <= s.end);
+    chargeSteps(diagnostics.length * own.length);
+    if (diagnostics.some((d) => d.code === "E_DUP_CLAUSE" && d.span && inside(d.span))) return fail("duplicate-clause");
     return fail("compile-error");
   }
 
@@ -157,7 +164,10 @@ function locate(source: string, id: string, side: Side): Location | Refusal {
     chargeSteps(tokens.length + t.value.length);
     if (!tokens.some((h) => h.end === end)) return fail("expression");
     if (t.type === "ident" && size.w.t === "ref" && t.value === size.w.name) {
-      return { ...fail("parameter"), parameter: t.value };
+      // An axis is one word too, and so is a built-in name. Only a `let` can be named as a parameter.
+      chargeSteps(ast.body.length * (t.value.length + 1));
+      const named = ast.body.some((s) => s.kind === "let" && s.name === t.value);
+      return named ? { ...fail("parameter"), parameter: t.value } : fail("expression");
     }
     if (t.type !== "number") return fail("expression");
   }
@@ -171,6 +181,8 @@ function attempt(current: string, expected: string, request: EditRequest): EditR
   const { room, old, set, via } = request;
   chargeSteps(current.length + room.length + old.length + set.length + (via?.length ?? 0));
   if ([current, room, old, set, via ?? ""].some((s) => /[\uD800-\uDFFF]/u.test(s))) return refuse("invalid-text");
+  // Before the old number: `old` for another field would otherwise read as a changed width.
+  if (!set.startsWith("size.w=")) return refuse("unsupported-field");
   const before = locate(current, room, "parent");
   if (!before.ok) return before;
   const { start, end } = before.span;
@@ -178,7 +190,6 @@ function attempt(current: string, expected: string, request: EditRequest): EditR
   if (current.slice(start, end) !== old) return before.fail("changed-number");
   if (via !== undefined) return before.fail("unexpected-via");
   chargeSteps(3 * set.length + 2 * old.length);
-  if (!set.startsWith("size.w=")) return before.fail("unsupported-field");
   const replacement = set.slice("size.w=".length);
   const w = Number(old);
   const next = Number(replacement);
