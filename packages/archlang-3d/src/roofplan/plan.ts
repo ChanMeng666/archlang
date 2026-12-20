@@ -739,7 +739,17 @@ function look(
       for (const edge of along) if (edge.solid === -side) roofCover.push(edge.span);
     }
     const covered: Span[] = [];
-    const under = meet(inside, higherSpan(a, b, za, zb, h.height, HIDE_UM), covered);
+    // A verge may start at a common eave and then run strictly inside a
+    // wider roof. When it rises above the verge from a tied endpoint,
+    // the margin must not leave an exposed stub there either.
+    const da = heightAt(h.height, ...a) - za;
+    const db = heightAt(h.height, ...b) - zb;
+    const fromTie =
+      side !== 0 &&
+      !skip &&
+      !self.wall &&
+      ((da >= 0 && da <= HIDE_UM && db > HIDE_UM) || (db >= 0 && db <= HIDE_UM && da > HIDE_UM));
+    const under = meet(inside, fromTie ? [0, 1] : positiveSpan(da - HIDE_UM, db - HIDE_UM), covered);
     // Whether `h` stands above this line, or under it, where both cover the plan: `h` is added once, here.
     let isUnder = under;
     let isOver = meet(inside, lowerSpan(a, b, za, zb, h.height, HIDE_UM), []);
@@ -792,7 +802,7 @@ function seenOf(a: Pt, b: Pt, hidden: readonly Span[]): Span[] {
 }
 
 // Prefer the lower midpoint on a tie, then north, then west.
-// Compare positions on the grid, independently of the order of candidates.
+// Compare positions independently of the order of candidates.
 function earlier(a: Pt, b: Pt, h?: Height): boolean {
   const uphill = h ? (a[0] - b[0]) * h.gx + (a[1] - b[1]) * h.gy : 0;
   return uphill < 0 || (uphill === 0 && (a[1] < b[1] || (a[1] === b[1] && a[0] < b[0])));

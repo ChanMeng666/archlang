@@ -1053,6 +1053,7 @@ describe("roofs rising from the same eave", () => {
   }`;
   const covered = pair(full(30), full(10));
   const overlap = pair(partial, full(20));
+  const wider = pair("roof polygon (-1,0) (12001,0) (12001,6000) (-1,6000) rise up pitch 30 eaves 3000", full(10));
   it.each(transforms)(
     "%s: the flatter arrow uses a clear end in either order",
     (_, move) => {
@@ -1067,6 +1068,12 @@ describe("roofs rising from the same eave", () => {
         const rp = planOf(moved(sceneOf(src), move));
         expect(rp.faces.map((f) => f.pitch)).toEqual([30]);
         expect(rp.hidden.map((h) => h.roof.roof)).toEqual([src === covered ? 1 : 0]);
+      }
+      // The lower verges now run inside the higher roof instead of sharing its edges.
+      for (const src of [wider, swapRoofs(wider)]) {
+        const rp = planOf(moved(sceneOf(src), move));
+        expect(rp.faces.map((f) => f.pitch)).toEqual([30]);
+        expect(rp.hidden.map((h) => h.roof.roof)).toEqual([src === wider ? 1 : 0]);
       }
     },
     30000,
