@@ -85,6 +85,7 @@ export const headroomLineType = (t: number): LineType => (t === 0 ? "continuous"
 
 /** Why a left-out room has no lines, after "the headroom is not drawn in <room>: "; `roof-outline` names its statements. */
 const WHY: Record<Exclude<HeadroomOmitted, "no-lining" | "roof-outline">, string> = {
+  "roof-not-carried": "a lower storey's roof reaches this floor, but only rectangular patches can be carried up",
   "curved-room": "it is round or has an arc edge, which the headroom is not measured over",
   "curved-wall": "a curved wall runs over it, which the headroom is not measured past",
   "overlapping-ceilings": "two roofs' linings cover the same floor in it",
@@ -182,19 +183,17 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
         if (!linings.some((l) => boxesMeet(box, l))) return;
       }
       const outlined = m.omitted === "roof-outline";
-      const related = outlined
-        ? m.outlines!.flatMap(({ roof }) =>
-            roof.span
-              ? [
-                  {
-                    span: roof.span,
-                    message: "this roof has no planes",
-                    ...(roof._file !== undefined ? { file: roof._file } : {}),
-                  },
-                ]
-              : [],
-          )
-        : [];
+      const related = (m.outlines ?? (m.notCarried ? [{ roof: m.notCarried }] : [])).flatMap(({ roof }) =>
+        roof.span
+          ? [
+              {
+                span: roof.span,
+                message: outlined ? "this roof has no planes" : "this roof has a nonrectangular patch",
+                ...(roof._file !== undefined ? { file: roof._file } : {}),
+              },
+            ]
+          : [],
+      );
       diagnostics.push({
         severity: "warning",
         message: `The headroom is not drawn in ${nameOf(room)}: ${

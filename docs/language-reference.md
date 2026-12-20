@@ -2899,11 +2899,13 @@ bands ([Analysis § Headroom](analysis.md#headroom--floor-by-clear-height-under-
 which the opt-in `headroom` overlay draws on the plan ([`overlays`](#compilation-result)), or the
 opt-in `woflv` fact: the same bands and the area WoFlV §4 counts of them
 ([Analysis § WoFlV](analysis.md#woflv--the-counted-floor-area-under-a-sloped-ceiling)). For both,
-a `roof overhang` is also the ceiling of the storeys above its own, where they write no roof over the room
+a `roof overhang` with axis-aligned rectangular patches is also the ceiling of the storeys above its own, where they write no roof over the room
 and every storey between writes its `height`
 ([Analysis § An attic under a lower storey's roof](analysis.md#an-attic-under-a-lower-storeys-roof)), and
 `lint` reports a room there that runs past the line where the roof meets its floor
-([`W_ROOM_PAST_ROOF`](error-codes.md#w_room_past_roof)). The clauses:
+([`W_ROOM_PAST_ROOF`](error-codes.md#w_room_past_roof)). A hip or other roof with a nonrectangular
+patch that would reach the room instead gives `roof-not-carried` in both facts and
+`W_HEADROOM_NOT_DRAWN` on the headroom overlay. There is no carried floor line for lint to check.
 
 ```
 roof overhang <mm> [wall <id>] (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]
@@ -2965,6 +2967,9 @@ roof polygon (x,y) … edges eave|verge|wall … pitch <deg> [eaves <mm>]
 - Give one word per wall segment for `overhang`, or per polygon point, on the roof's line.
   Start at the ring's first point and follow its written direction back to the start. A turn or
   mirror carries each word with its segment. A straight wall split into two segments takes two words.
+  Repeating the first point before `close` takes no extra word. Straightness is decided on the
+  wall before offsetting, using the shortest decimal that reproduces each resolved coordinate
+  after grid snapping. Adjacent eaves on a straight run share one plane.
 - An `eave` carries a face. A `verge` (gable or open side) and a `wall` (where the roof meets a
   wall) only bound the faces.
 - On `overhang`, `eaves` is measured at the outer wall face. The plane continues down to the
@@ -5270,9 +5275,9 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
   symbols, the ridge and the other headroom lines; a line too short for its label, or with no such place, is
   drawn without one. In DXF the lines and labels sit on the layer `A-CLNG-HGHT`, a 1.00 m line in the
   `CENTER` linetype, a 2.00 m line in `HIDDEN` and a 0.00 m line in `CONTINUOUS`. A room the measurement
-  leaves out (its `omitted` in `describe`, but `no-lining`; for `roof-outline`, with the roof statement
-  that has no planes in a note), or draws with its 0.00 m lines only (its `unlined`), is named by
-  [`W_HEADROOM_NOT_DRAWN`](error-codes.md#w_headroom_not_drawn). The drawn content is otherwise
+  leaves out (any `omitted` in `describe` except `no-lining`), or draws with its 0.00 m lines only
+  (its `unlined`), is named by [`W_HEADROOM_NOT_DRAWN`](error-codes.md#w_headroom_not_drawn).
+  For `roof-outline` and `roof-not-carried`, a note points to the roof. The drawn content is otherwise
   unchanged (only a DXF's handle seed and layer count, and a PDF's font subset and offsets, follow
   the new content), and `describe()` and `lint()` never learn the option. The lines and labels join
   the drawing budget; more than 10,000 lines in one plan is

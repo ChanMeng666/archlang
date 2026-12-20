@@ -1,6 +1,15 @@
 /** Wall-derived hips, measured at the wall faces and on the finished floor. */
 import { describe, expect, it } from "vitest";
-import { compile, describe as describePlan, format, makeVirtualWorld, resolvePlan, type RRoof } from "../src/index.js";
+import {
+  carriedRoofs,
+  compile,
+  describe as describePlan,
+  format,
+  lint,
+  makeVirtualWorld,
+  resolvePlan,
+  type RRoof,
+} from "../src/index.js";
 
 const box = "(0,0) (9000,0) (9000,7000) (0,7000)";
 const ell = "(0,0) (9000,0) (9000,3000) (4500,3000) (4500,7000) (0,7000)";
@@ -33,6 +42,145 @@ function facts(src: string) {
 }
 
 describe("overhang edges", () => {
+  const line = (threshold_mm: number, x: number, y: number, x1: number, y1 = y) => ({
+    threshold_mm,
+    from: { x, y },
+    to: { x: x1, y: y1 },
+  });
+
+  it("draws a whole contour through the arms of a T and another exactly on the cut across its stem", () => {
+    const tee = "(0,0) (9000,0) (9000,3000) (6000,3000) (6000,7000) (3000,7000) (3000,3000) (0,3000)";
+    const src = plan(
+      "edges eave wall wall wall wall wall wall wall",
+      tee,
+      `polygon ${tee}`,
+      400,
+      400,
+      "37 eaves 1250 ceiling 700 slope 1/2",
+    );
+    for (const collar of ["", " flat 2000"]) {
+      const s = src.replace("1/2", "1/2" + collar);
+      expect(facts(s)[0].rooms[0]).toMatchObject({
+        bands: { from_2_m2: 10.4, from_1_to_2_m2: 17.2, under_1_m2: 5.16 },
+        lines: [line(1000, 200, 800, 8800), line(2000, 3200, 2800, 5800)],
+      });
+      const nodes = compile(s, { overlays: ["headroom"] }).scene!.nodes;
+      expect(nodes.filter((n) => n.layerName === "A-CLNG-HGHT" && n.prim.t === "line")).toHaveLength(2);
+    }
+    const gap = src.replace("  roof", "  void at (5000,600) size 400x400\n  roof");
+    expect(facts(gap)[0].rooms[0]!.lines).toEqual([
+      line(1000, 200, 800, 5000),
+      line(1000, 5400, 800, 8800),
+      line(2000, 3200, 2800, 5800),
+    ]);
+    const notch = "(0,0) (9000,0) (9000,7000) (6000,7000) (6000,2200) (3000,2200) (3000,7000) (0,7000)";
+    const u = src.replaceAll(tee, notch);
+    expect(facts(u)[0].rooms[0]!.lines).toEqual([
+      line(1000, 200, 800, 8800),
+      line(2000, 200, 2800, 2800),
+      line(2000, 6200, 2800, 8800),
+    ]);
+  });
+
+  // The 8.6 by 6.6 m floor shrinks on the eave sides only. For a knee at 0.5 m
+  // and a 1:2 rise the setbacks are 1 and 3 m. At 0.8 m and 3:4 they are 4/15 and 1.6 m.
+  it.each([
+    [hip, "500 slope 1/2", 1000, 3000],
+    [hip, "800 slope 3/4 flat 2000", 800 / 3, 1600],
+    ["edges eave verge eave wall", "500 slope 1/2", 1000, 3000],
+  ] as const)("measures nested rectangles independently for %s %s", (form, knee, one, two) => {
+    const [h, w] = facts(plan(form, box, undefined, 400, 400, "45 eaves 1250 ceiling " + knee));
+    const round = (v: number) => Math.round(v * 100) / 100;
+    const area = (d: number) => ((8600 - (form === hip ? 2 * d : 0)) * (6600 - 2 * d)) / 1e6;
+    const contour = (t: number, d: number) => {
+      const [a, b, c] = [round(200 + d), round(8800 - d), round(6800 - d)];
+      return form === hip
+        ? [line(t, a, a, b), line(t, a, a, a, c), line(t, a, c, b), line(t, b, a, b, c)]
+        : [line(t, 200, a, 8800), line(t, 200, c, 8800)];
+    };
+    const bands = {
+      from_2_m2: round(area(two)),
+      from_1_to_2_m2: round(area(one) - area(two)),
+      under_1_m2: round(area(0) - area(one)),
+    };
+    expect(h.rooms[0]!.lines).toEqual([...contour(1000, one), ...contour(2000, two)]);
+    expect(h.rooms[0]!.bands).toEqual(bands);
+    expect(w.totals).toEqual({ ...bands, counted_m2: round((area(one) + area(two)) / 2) });
+  });
+
+  it("keeps split oblique walls on one plane, including decimal coordinates", () => {
+    for (const [start, middle, end] of [
+      ["(4500,-1000)", "(6750,1250)", "(9000,3500) (4500,8000) (0,3500)"],
+      ["(0.1,0.2)", "(1500.2,500.3)", "(6000.5,2000.6) (2000.5,14000.6) (-3999.9,12000.2)"],
+      ["(0,0)", "(2500,1000)", "(10000,4000) (8000,9000) (-2000,5000)"],
+    ] as const) {
+      const whole = roof(plan(hip, start + " " + end));
+      const split = roof(plan(hip + " eave", [start, middle, end].join(" ")));
+      expect(split.surfaces).toEqual(whole.surfaces);
+      expect(split.hips).toEqual(whole.hips);
+      if (start !== "(4500,-1000)") expect(split.surfaces!.filter((s) => s.ridge)).toHaveLength(2);
+    }
+    const dent = plan(hip + " eave", "(0,0) (5000,1) (10000,0) (10000,7000) (0,7000)");
+    expect(compile(dent).diagnostics.find((d) => d.code === "E_ROOF_EDGES")?.message).toContain("valley");
+  });
+
+  it("counts the closing segment once and checks a polygon's pitch before its word count", () => {
+    const repeated = plan(hip, box + " (0,0)");
+    expect(roof(repeated).surfaces).toEqual(roof(plan()).surfaces);
+    const bad = `plan "Pitch" {\n units mm\n roof polygon ${box} edges eave pitch 99\n}`;
+    expect(compile(bad).diagnostics.map((d) => d.code)).toEqual(["E_ROOF_PITCH"]);
+  });
+
+  it("explains a hip over the attic without carrying its bounding box", () => {
+    const src = `plan "Levels" {
+      units mm
+      level 1 "G" height 2570 {
+        wall id=s exterior thickness 400 { ${box} close }
+        roof overhang 400 wall s ${hip} pitch 37 eaves 1250 ceiling 1340
+      }
+      level 2 "A" height 2400 {
+        room id=attic at (0,0) size 9000x7000 uses bedroom
+        room id=away at (10000,0) size 3000x3000 uses bedroom
+      }
+    }`;
+    const upper = (s: string) => describePlan(s, { facts: ["headroom", "woflv"] }).levels![1]!;
+    expect(carriedRoofs(resolvePlan(src).levels.map((l) => l.ir))).toEqual([]);
+    expect(upper(src).headroom!.rooms).toEqual([
+      { id: "attic", omitted: "roof-not-carried" },
+      { id: "away", omitted: "no-lining" },
+    ]);
+    expect(upper(src).woflv!.rooms[0]).toMatchObject({ withheld: "coverage", withheld_by: ["roof-not-carried"] });
+    const drawn = compile(src, { overlays: ["headroom", "woflv"] });
+    const warnings = drawn.diagnostics.filter((d) => d.code === "W_HEADROOM_NOT_DRAWN");
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]!.hints?.[0]).toContain("roof-not-carried");
+    expect(warnings[0]!.relatedSpans?.[0]?.span.start).toBe(src.indexOf("roof overhang"));
+    expect(drawn.pages![1]!.scene.nodes.some((n) => n.layerName === "A-AREA-WOFL")).toBe(false);
+    for (const s of [src.replace("2570", "5500"), src.replace(" height 2570", "")])
+      expect(upper(s).headroom!.rooms[0]!.omitted).toBe("no-lining");
+    expect(upper(src.replace(hip, "edges eave verge eave wall")).headroom!.rooms[0]!.bands).toBeDefined();
+  });
+
+  it("checks a window head against the hip lining and the exterior plane", () => {
+    const src = plan(hip, box, undefined, 400, 400, "45 eaves 1250 ceiling 500 slope 1/2");
+    const codes = (head: number) =>
+      lint(src.replace("  roof", `  window id=v at (4500,0) width 1000 sill 300 head ${head}\n  roof`))
+        .filter((d) => d.code?.startsWith("W_OPENING_ABOVE"))
+        .map((d) => d.code);
+    expect(codes(500)).toEqual([]);
+    expect(codes(800)).toEqual(["W_OPENING_ABOVE_LINING"]);
+    expect(codes(2000)).toEqual(["W_OPENING_ABOVE_LINING", "W_OPENING_ABOVE_ROOF"]);
+  });
+
+  it("charges the second envelope for the lining", () => {
+    const ring = Array.from({ length: 350 }, (_, i) => {
+      const a = (2 * Math.PI * i) / 350;
+      return `(${Math.round(50000 * Math.cos(a))},${Math.round(50000 * Math.sin(a))})`;
+    }).join(" ");
+    const src = plan("edges " + "eave ".repeat(350), ring, undefined, 400, 400, "15 eaves 1250");
+    expect(compile(src).errors).toEqual([]);
+    expect(compile(src.replace("1250", "1250 ceiling 900")).diagnostics.map((d) => d.code)).toEqual(["E_STEP_LIMIT"]);
+  });
   // The first two start along x, the others along y. Cover both windings and a new first corner.
   it.each([
     [box, "at (0,0) size 9000x7000", 400, 400, "37 eaves 1250 ceiling 1340 flat 2240", "x", "y"],
@@ -188,6 +336,7 @@ describe("overhang edges", () => {
     // Two arms 8.6 × 2.6 and 4.1 × 4.0. The low strip spans the full 8.6 m.
     expect(facts(src)[0].rooms[0]).toMatchObject({
       floor_m2: 38.76,
+      lines: [line(2000, 200, 1075.85, 8800)],
       bands: { from_2_m2: 31.23, from_1_to_2_m2: 7.53, under_1_m2: 0 },
     });
     const split = plan(hip + " eave", box.replace("(9000,0)", "(3000,0) (9000,0)"));

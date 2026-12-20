@@ -25,7 +25,8 @@
  *
  * A room is measured or omitted with its reason, never given zeros: `no-lining` (no patch over it),
  * `roof-outline` (no patch over it, and a roof with no planes, of its own storey or one between, keeps a roof
- * below from being carried over it: `src/analyze/carried-roof.ts`, `settledOver`), `curved-room` (a circle or
+ * below from being carried over it: `src/analyze/carried-roof.ts`, `settledOver`), `roof-not-carried`
+ * (a nonrectangular roof patch prevents that carry), `curved-room` (a circle or
  * an arc edge), `curved-wall` (a wall with an arc near it),
  * `overlapping-ceilings` (two roofs' patches over the same floor), `out-of-range` (a figure past
  * `MODEL_RANGE_MM`) or `budget`. Floor no patch covers is `uncovered_m2`, beside the bands: `no-lining`, or
@@ -60,6 +61,7 @@ export const HEADROOM_THRESHOLDS_MM: readonly number[] = [1000, 2000];
 export type HeadroomOmitted =
   | "no-lining"
   | "roof-outline"
+  | "roof-not-carried"
   | "curved-room"
   | "curved-wall"
   | "overlapping-ceilings"
@@ -89,6 +91,8 @@ export interface HeadroomMeasure {
   /** On a `roof-outline` room: the outlines that settle it, nearest first, and the roofs they keep from it. */
   outlines?: readonly Outline[];
   hidden?: readonly CarriedRoof[];
+  /** Lower roof that reaches this storey but has a nonrectangular patch. */
+  notCarried?: RRoof;
   /** Floor past a carried roof's line, where it is below the floor, mm². */
   noHeadroomMm2?: number;
   /** The part of {@link uncoveredMm2} where another roof stands against the carried one's eaves, mm². */
@@ -309,18 +313,35 @@ function bothSides(l: SlabEdge[], r: SlabEdge[], groups: number, c: number): [nu
   return meetIntervals(a, sideCover(r, groups, c, 1));
 }
 
-/** Sweep perpendicular to the height lines. An orthonormal change of basis preserves area.
- * At a threshold exactly on a collar, read the high side from its level piece. */
+type Subject = { p: Patch; s: Point[] };
+
+/** Sweep all clipped parts of one face in one frame. Their edges have the same subject
+ * winding, so a triangulation cut cancels even when a threshold lies on it. A collar
+ * supplies the high side at its exact height, only within the same roof. */
 function sweepFace(
-  face: RRoofSurface,
-  s: Point[],
+  patch: Patch,
   cut: Point[][][],
   cap: number,
   bands: number[],
   lines: NonNullable<HeadroomMeasure["lines"]>,
-  subs: { p: Patch; s: Point[] }[],
+  subs: Subject[],
 ) {
-  charge(8 * face.ring.length + 2 * subs.length + 2 * s.length);
+  charge(5 * subs.length);
+  const face = patch.face!;
+  const sameRoof = subs.filter(({ p }) => p.roof === patch.roof);
+  // A placed component transforms each copy of a datum independently.
+  const parts = sameRoof.filter(({ p }) => {
+    const line = p.face!.datum.line;
+    return (
+      line === face.datum.line ||
+      line?.every((a, i) => {
+        const b = face.datum.line?.[i];
+        return a.x === b?.x && a.y === b.y;
+      })
+    );
+  });
+  if (parts[0]!.p !== patch) return;
+  charge(parts.reduce((n, { p, s }) => n + 8 * p.face!.ring.length + 2 * s.length, 0));
   const { gx, gy, o, z0 } = planeOf(face)!;
   const k = Math.hypot(gx, gy);
   const x = k ? gx / k : 1,
@@ -328,12 +349,14 @@ function sweepFace(
   const u = (a: number, b: number) => x * (a - o.x) + y * (b - o.y);
   const v = (a: number, b: number) => x * (b - o.y) - y * (a - o.x);
   const groups = cut.length + 1;
-  const low = Math.min(...face.z),
-    high = Math.max(...face.z);
+  const z = parts.flatMap(({ p }) => p.face!.z);
+  const low = Math.min(...z),
+    high = Math.max(...z);
   const thresholds = HEADROOM_THRESHOLDS_MM.filter((t) => k && t <= cap && low < t && t <= high);
   const at = (t: number) => (t - z0) / k;
-  const project = (r: Point[]) => {
-    const es = edges(r, cut, false);
+  const project = (pieces: Subject[]) => {
+    charge(pieces.length);
+    const es = pieces.flatMap(({ s }, i) => edges(s, i ? [] : cut, false));
     charge(es.length * 2);
     // A cut vertex on the collar must reach its threshold exactly after rotation.
     const snap = (a: number) => {
@@ -348,32 +371,43 @@ function sweepFace(
       g,
     }));
   };
-  const e = project(s);
-  const us = s.map((p) => u(p.x, p.y));
-  area(
-    e,
-    groups,
-    Math.min(...us),
-    Math.max(...us),
-    thresholds.map(at),
-    (c) => bandNear(Math.min(cap, z0 + k * c), 0),
-    bands,
-  );
+  const e = project(parts);
+  // A room clipped to many parts can have more vertices than a single argument list holds.
+  let left = Infinity,
+    right = -Infinity;
+  for (const { s } of parts)
+    for (const p of s) {
+      const a = u(p.x, p.y);
+      left = Math.min(left, a);
+      right = Math.max(right, a);
+    }
+  area(e, groups, left, right, thresholds.map(at), (c) => bandNear(Math.min(cap, z0 + k * c), 0), bands);
   for (const t of thresholds) {
     const c = at(t);
     const point = (d: number) => ({
       x: atDblDig(o.x + x * c - y * d),
       y: atDblDig(o.y + y * c + x * d),
     });
-    const draw = (other: SlabEdge[]) => {
-      for (const [lo, hi] of bothSides(e, other, groups, c)) {
+    const draw = (other: SlabEdge[], split: boolean) => {
+      const runs = bothSides(e, other, groups, c);
+      charge(2 * runs.length);
+      for (let i = 0; i < runs.length; i++) {
+        const [lo, end] = runs[i]!;
+        // The same cut is interpolated in opposite directions on adjacent parts.
+        // Drop only roundoff at a shared endpoint, before rounding for print.
+        let hi = end;
+        while (split && i + 1 < runs.length && runs[i + 1]![0] - hi < 1e-7) hi = runs[++i]![1];
         const a = point(lo),
           b = point(hi);
         lines.push(a.x > b.x || (a.x === b.x && a.y > b.y) ? { t, a: b, b: a } : { t, a, b });
       }
     };
-    if (t < high) draw(e);
-    else for (const sub of subs) if (sub.p.face?.source === "flat" && sub.p.face.datum.z === t) draw(project(sub.s));
+    if (t < high) draw(e, parts.length > 1);
+    else {
+      charge(sameRoof.length);
+      const collar = sameRoof.filter(({ p }) => p.face!.source === "flat" && p.face!.datum.z === t);
+      if (collar.length) draw(project(collar), parts.length > 1 || collar.length > 1);
+    }
   }
 }
 
@@ -385,7 +419,7 @@ function measureRoom(room: RRoom, st: Storey, over: readonly CarriedRoof[]): Hea
   const xs = ring.map((p) => p.x);
   const ys = ring.map((p) => p.y);
   const box: PlanBox = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-  const subs: { p: Patch; s: Point[] }[] = [];
+  const subs: Subject[] = [];
   charge(st.patches.length);
   for (const p of st.patches) {
     if (!meets([p.x0, p.y0, p.x1, p.y1], box)) continue;
@@ -427,7 +461,7 @@ function measureRoom(room: RRoom, st: Storey, over: readonly CarriedRoof[]): Hea
   const { cap } = st;
   const sides = subs.map(({ p, s }) => {
     if (p.face) {
-      sweepFace(p.face, s, cut, cap, bandsMm2, lines, subs);
+      sweepFace(p, cut, cap, bandsMm2, lines, subs);
       return [];
     }
     const f = frameOf(p);
@@ -595,7 +629,7 @@ export function measureHeadroom(
   plans: readonly ResolvedPlan[],
   caps: readonly (number | undefined)[] = [],
 ): HeadroomMeasure[][] {
-  const onto = carrier(plans);
+  const onto = carrier(plans, true);
   return plans.map((ir, i) => {
     const out: HeadroomMeasure[] = [];
     // One meter per storey: a figure never depends on what another storey holds.
@@ -612,8 +646,12 @@ export function measureHeadroom(
             if (!read) layers = onto(i);
             read = true;
             st ??= storeyOf(ir, caps[i] ?? Number.POSITIVE_INFINITY, layers !== undefined);
-            const { over, outlines, hidden } = layers ? settledOver(layers, roomRing(room)) : { over: [] };
+            const { over, outlines, hidden, notCarried } = layers ? settledOver(layers, roomRing(room)) : { over: [] };
             const m = measureRoom(room, over.length > 0 ? carriedStorey(st, ir, over) : st, over);
+            if (notCarried && m.omitted === "no-lining") {
+              out.push({ id: room.id, omitted: "roof-not-carried", notCarried });
+              continue;
+            }
             // No lining, and an outline keeps the roof below from it: that is the reason.
             const outlined =
               outlines && m.omitted === "no-lining" ? { omitted: "roof-outline" as const, outlines, hidden } : {};
