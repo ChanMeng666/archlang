@@ -149,6 +149,18 @@ export function pair(p: Part): Part[] {
   return [p, other];
 }
 
+/** Ease the upper edge of a slab with a 45° bevel. On narrow pieces leave at least 3/4 flat. */
+export function bevel(w: number, d: number, thickness: number, radius: number): Pick<Part, "loft" | "radius"> {
+  const run = Math.min(7, w / 8, d / 8);
+  return {
+    radius,
+    loft: [
+      { height: 1 - run / thickness, width: 1 },
+      { width: 1 - (2 * run) / w, depth: 1 - (2 * run) / d },
+    ],
+  };
+}
+
 /**
  * The sofa's body (V3) with arms `arm` wide and `seats` cushions (by default one per 0.62 depths of
  * seat, `[1, 4]`, as the plan's `drawSofa`): the sofa, the loveseat (two) and the armchair (one,
@@ -158,25 +170,29 @@ export function upholstered(W: number, D: number, arm: number, seats?: number): 
   const [hw, hd] = [W / 2, D / 2];
   const back = clamp(D * 0.18, 110, 220);
   const legH = 80;
-  const seat = 280;
+  const seat = 250;
   const inner = hw - arm;
   const n = seats ?? clamp(Math.round((2 * inner) / (0.62 * Math.min(D, 1000))), 1, 4);
   const cushions = span(n, inner - 6, 12);
   const backCush = clamp((hd * 2 - back) * 0.24, 90, 200);
-  const leg = 40;
+  // Across the middle 20/32 of the arm, its n=4 underside rises by at most 540/64 mm.
+  // Keep the feet under that span even on wide arms, and bury their tops by extending 10 mm.
+  const bearing = (arm * 20) / 32;
+  const leg = Math.min(40, bearing);
+  const inset = clamp(30, (arm - bearing) / 2, (arm - leg) / 2);
   const legs = [-hd + 30, hd - 30 - leg].flatMap((z) =>
-    pair(P("wood_dark", -hw + 30, -hw + 30 + leg, z, z + leg, 0, legH)),
+    pair(P("wood_dark", -hw + inset, -hw + inset + leg, z, z + leg, 0, legH + 10, { loft: [{ width: 0.76 }] })),
   );
   return [
     ...legs,
-    P("fabric", -inner, inner, -hd, hd - 10, legH, seat),
-    ...pair(P("fabric", -hw, -inner, -hd, hd, legH, 620, { axis: "z", radius: Math.min(arm * 0.45, 70) })),
+    P("fabric", -inner, inner, -hd, hd - 40, legH, seat),
+    ...pair(P("fabric", -hw, -inner, -hd, hd, legH, 620, { axis: "z", squareness: 4 })),
     P("fabric", -inner, inner, -hd, -hd + back, legH, 800, { axis: "x", radius: Math.min(back * 0.45, 70) }),
     ...cushions.map(([a, b]) =>
-      P("cushion", a, b, -hd + back + 4, hd - 4, seat, seat + 150, { axis: "x", radius: 50 }),
+      P("cushion", a, b, -hd + back + 4, hd - 4, seat, seat + 180, { axis: "x", squareness: 4 }),
     ),
     ...cushions.map(([a, b]) =>
-      P("cushion", a, b, -hd + back, -hd + back + backCush, seat + 150, 760, {
+      P("cushion", a, b, -hd + back, -hd + back + backCush, seat + 180, 760, {
         axis: "x",
         profile: BACK_CUSHION,
       }),
