@@ -45,12 +45,16 @@ const BASELINE: [string, string][] = [
   ["99d88f74540cba67bbc81b2a83c1583ea776eddfc8fdf94ef695ffbe836d536c", "examples/classroom-block.arch"],
   ["f1544fcb815d57b85c8f9d3152404b636cf60bc0787e703d5b4eb1b2f724496e", "examples/clinic.arch"],
   ["d740f0f9e85fc3b2f0fb70d3a272f0024c4a9c1c2aa177b2670fa740886bcca5", "examples/corner-cafe.arch"],
-  ["0710ea72a064a70ac63f44676b95e8e3d929ab318fa75c5b57a105699fa03698", "examples/courtyard-family.arch"],
+  // RM9.299: bunk_bed and crib redrawn (was 0710ea72)
+  ["651f25bcc5d51363fecfc53abe81c1439f5eed8311700ef03cabeef3ce12fc86", "examples/courtyard-family.arch"],
   ["889ec701d81f90d3fad9089c7377599cd7ececf05dc69c370b524a52a7775bd4", "examples/courtyard-house.arch"],
-  ["18632c5a7219450529ac019c69a41506f081a57982810797bc63a3a96c411e0c", "examples/furnished-flat.arch"],
+  // RM9.299: the bidet redrawn (was 18632c5a)
+  // RM9.299: vanity redrawn (was 22ab6bd0)
+  ["a6c9de10cf823ac8362c6ec4129556787d6b171da153db9bb42a56296c0867cd", "examples/furnished-flat.arch"],
   ["18a96064fb9da89162e146ddd18b316cb6db1b548a6eff89f186ba4ae1037bfa", "examples/gallery-l.arch"],
   // RM9.133: balcony rail written out on its three free sides, none along the door (was d8193e1c)
-  ["b23e8fb4d94992822a95c2e79398625046d8139a3ce148419f6578ab90706d1a", "examples/garden-house.arch"],
+  // RM9.299: the bicycle redrawn (was b23e8fb4)
+  ["0a246a2eebd367cd5d6a70affe9a0e044f35c7868491f32519ba454f21534490", "examples/garden-house.arch"],
   ["0e156cc7ab88b8f6b0643e0dae1b7370dd2fc5eb7241ed361b3a088ca57a2507", "examples/garden-loft.arch"],
   ["5e14cae9d49296087e534749c1c5af2058ab88f0e5807c9837a508f2c0955112", "examples/hexagon-pavilion.arch"],
   ["bc081e81d20e024212d58801a2f53f6234771cb06ede97aa14b0b1fb683c21cc", "examples/hillside-villa.arch"],

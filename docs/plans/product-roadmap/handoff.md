@@ -11,20 +11,20 @@
 
 ## 2. 下一步
 
-核对 `main`、开放 PR 与已发布版本。[取卡顺序](v3.md#next-work) · [取舍](rulings.md#rm-d296) · 证据在 archlang-lab 索引搜 `roadmap-coverage`。
+核对主线、PR 和发布版。[取卡](v3.md#next-work) · [AI 本位](design/ai-native.md)（[RM-D349](rulings.md#rm-d349)）· [AF52–63](v3.md#agent-design) · [扩展 AF64–73](v3.md#extension-work)。lab 搜 `ai-native`、`roadmap-coverage`。
 
 **派工**　先用 `gh pr list` 排重，文件互斥（RM-D194）。
 
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
 | 云 M、云 D、云 R（RM-D258） | Claude 云端 | M：AF32，AF28–AF31 已合；D 的两张已合，[RM9.287](cards.md#rm9-287) 主项（#1921）与 RM9.283 第二项（#1919）也已合；R 的四张已合。EMB.3 等外部触发 | M：`src/plan-json/`、intent 与 starter；D：`tools/editor-host`，其后是插件解析 | 见 `cloud.md`，high 交本地列车 |
-| 视觉（[RM-D330](rulings.md#rm-d330)） | Codex 云端 | 3D：RM8.12 → RM8.14 串行，先读 [RM9.301](cards.md#rm9-301)；2D：[RM9.299](cards.md#rm9-299) 第一步已合，所有者已挑图，重画所动的图片基准可重取（[RM-D337](rulings.md#rm-d337)） | `mesh/t0*.ts`、`materials.ts`、RM8.14 的查看器；`src/elements/glyphs-*.ts` | 本地评审，本地列车 |
+| 视觉（[RM-D330](rulings.md#rm-d330)） | Codex 云端 | 3D：RM8.13 已合，做 RM8.14，再做余项 RM9.316、RM9.320；2D：[RM9.299](cards.md#rm9-299) 一次一张（#1934 待本地补资源与第 2 轮），余项 RM9.318、RM9.319；全部视觉可重画，所动基准可重取（[RM-D347](rulings.md#rm-d347)、RM-D348） | `mesh/t0*.ts`、`materials.ts`、RM8.14 的查看器；`src/elements/glyphs-*.ts` | 本地评审，本地列车 |
 
 **本地协调者：** Claude 插件被自动审查拒绝，已申诉（RM-D322）：用 Chrome 看插件页；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。
 
-**本地核心**　RM9.78 已定（RM-D341–345），取 RM9.312；评审余项是 RM9.286、RM9.293、RM9.296、RM9.302–RM9.305、RM9.307、RM9.310。`spec.llm.md` 离上限 4 字，加语法先腾位；spec 文字随 PR（[RM-D303](rulings.md#rm-d303)）。再按 v3 §3 取卡。AF43 第 4 步等审核，RM9.159 的 stdio 源码上限、RM9.136 (2) 与 RM9.138 (1) 归所有者。RM9.94 (1)、RM9.109 (3) 另余。
+**本地核心**　RM9.78 已定（RM-D341–345），取 RM9.312；评审余项是 RM9.286、RM9.293、RM9.296、RM9.302–RM9.305、RM9.307、RM9.310、RM9.317。`spec.llm.md` 离上限 4 字，加语法先腾位；spec 文字随 PR（[RM-D303](rulings.md#rm-d303)）。再按 v3 §3 取卡。AF43 第 4 步等审核，RM9.159 的 stdio 源码上限、RM9.136 (2) 与 RM9.138 (1) 归所有者。RM9.94 (1)、RM9.109 (3) 另余。
 
-**本地剖面**　DS13 已完成，命令是 `archlang3d section|elevation`。DS15 已完成；RM9.77 的跨层部分已合（#1914）；现在做 [DS23](../drawing-set/design/roof-plan.md)（[RM-D335](rulings.md#rm-d335)），四张 PR；BW12 另出稿（RM-D286、RM-D293）。楼梯画好前不在公共页面宣传剖面立面。余项 RM9.288、RM9.291、RM9.295、RM9.297。
+**本地剖面**　DS13 已完成，命令是 `archlang3d section|elevation`。DS15 已完成；RM9.77 的跨层部分已合（#1914）；现在做 [DS23](../drawing-set/design/roof-plan.md)（[RM-D335](rulings.md#rm-d335)），四张 PR，第一张已合，第二张 #1940 待评审；BW12 另出稿（RM-D286、RM-D293）。楼梯画好前不在公共页面宣传剖面立面。余项 RM9.288、RM9.291、RM9.295、RM9.297。
 
 **第二执行位的空档**　可视化展示（[RM-D317](rulings.md#rm-d317)）一轮已做完（RM9.241–RM9.250、RM9.261–RM9.269）。只剩 RM9.270 的一句注释和外部的事：Claude 目录的图在审核（[RM9.247](cards.md#rm9-247)）；缺编辑器诊断图，随下次扩展发布。做法见 `.claude/rules/docs-pictures.md`。其后先接剖面线（[RM-D318](rulings.md#rm-d318)、[RM-D321](rulings.md#rm-d321)）。公共页面改版（RM-D312）余下 [RM9.236](cards.md#rm9-236)–[RM9.238](cards.md#rm9-238)、[RM9.240](cards.md#rm9-240) → RM9.223 → [RM9.227](cards.md#rm9-227)。不与剖面、查看器各开一组。
 
@@ -73,7 +73,7 @@
 ## 4. 只有所有者能做的事，与仍等所有者的裁定
 
 - 下一次发布的决定（每次一决）；放宽检查或抬体积上限（每个 PR 各问一次；只有三条路径上限按规则往下重取已由 RM-D83 交协调者，`viewBudget`、`growthBudget` 不在内）；RM1.1b 付费运行；AF9 阶段 B（RM-D70）；RM9.67 阶段 B 的 2.0 决定；登录/2FA、站点权限、新账号、条款（Marketplace 与 OpenAI 目录的发布归代理，RM-D41，新声明先交所有者；Cloudflare 见 `docs/seo.md` § 8）；Docker 的 docker/mcp-registry#6704 等 Docker 合并。
-- ADR 0036（Proposed）的第 1 至 3 条仍是所有者没裁定的提案；HX.4 第二步的 `server.json` 随下一次发布经 `release:pin`；DNS、Workers 计划、`cpu_ms` 或体积上限的改动仍归所有者。
+- ADR 0036 正文仍为提案，执行见 [RM-D352](rulings.md#rm-d352)；HX.4 第二步的 `server.json` 随下一次发布经 `release:pin`；DNS、Workers 计划、`cpu_ms` 或体积上限的改动仍归所有者。
 - 留给所有者：Claude 插件"收集或传输用户数据"开关（审核后再定）；审核员问本地 CLI 时的回答（RM-D277）。
 - 等所有者的裁定：暂无。
 - `rulings.md` 里标着“受托”的裁定都可由所有者一句话推翻。
