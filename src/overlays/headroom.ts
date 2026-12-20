@@ -56,6 +56,7 @@ import { roomRing } from "../geometry/room-ring.js";
 import { pointInPolygon } from "../geometry/polygon.js";
 import { arcSteps } from "../geometry/arc.js";
 import { roofLine } from "../elements/roof.js";
+import { STAIR_LAYER } from "../elements/vertical-glyphs.js";
 import { LABEL_CLEAR, labelPrim } from "../elements/route.js";
 import { primBBox, wallBands } from "../label-placement.js";
 import { segmentEntersRing } from "../label-fit.js";
@@ -130,7 +131,7 @@ function whyOutlined(m: HeadroomMeasure, i: number, levelAt: (storey: number) =>
 }
 
 /** The draw {@link StoreyLayer} of `overlays: ["headroom"]`. */
-export const headroomLayer: StoreyLayer = (storeys, span) => {
+export const headroomLayer: StoreyLayer = (storeys, span, spare) => {
   const irs = storeys.map((s) => s.ir);
   // Under a carried roof's outer surface the 1.00 m and 2.00 m lines are not a finished ceiling's: only 0 is drawn.
   const measured = measureHeadroom(irs, headroomCaps(irs)).map((rooms) =>
@@ -232,7 +233,7 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
     ),
   ]);
   return {
-    // A stroke and at most one label per line; one stroke per ridge.
+    // One stroke per ridge up front. Only the placed text can tell how many more pieces it needs.
     units: ridges.reduce((n, r) => n + r.length, 2 * count),
     diagnostics,
     draw: (i, scene) => {
@@ -247,9 +248,57 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
       };
       // Every line of the storey, which a label must not straddle.
       const all = [...measured[i]!.flatMap((m): { a: Point; b: Point }[] => m.lines ?? []), ...ridges[i]!];
-      // Built only once a label is to be placed: the obstacles already on the page.
+      // A ridge needs the text even where there are no contours to label. Keep stair pieces
+      // separate so a turning stair never masks the room inside its turn.
       let fixed: Box[] | undefined;
       let taken: Box[] | undefined;
+      const lettering = () =>
+        scene.nodes.flatMap((n) => (n.prim.t === "text" ? [textBox(n.prim, symbolExtent(n.prim).w).box] : []));
+      const strokes: SceneNode[] = [];
+      const limit = () => {
+        if (spare)
+          spare.error = {
+            severity: "error",
+            code: "E_DRAWING_LIMIT",
+            message: "Breaking the ridges around labels exceeds the drawing budget; split the plan or omit the headroom overlay",
+            ...(span ? { span } : {}),
+          };
+      };
+      if (ridges[i]!.length) {
+        if (!spend(scene.nodes.length * 2)) return limit();
+        taken = lettering();
+        const obstacles = taken.concat(
+          scene.nodes.flatMap((n) => (n.layerName === STAIR_LAYER && n.prim.t === "polygon" ? [boxOf(n.prim.pts)] : [])),
+        );
+        for (const { a, b } of ridges[i]!) {
+          if (!spend(obstacles.length + 1)) return limit();
+          const horizontal = a.y === b.y;
+          const axis = horizontal ? "x" : "y";
+          const line = boxOf([a, b]);
+          const gaps: [number, number][] = [];
+          for (const box of obstacles) {
+            if (boxesMeet(line, box)) gaps.push(horizontal ? [box.minX, box.maxX] : [box.minY, box.maxY]);
+          }
+          if (!spend(gaps.length * (2 + Math.ceil(Math.log2(gaps.length + 1))))) return limit();
+          const reverse = a[axis] > b[axis];
+          let start = Math.min(a[axis], b[axis]);
+          const end = Math.max(a[axis], b[axis]);
+          let first = true;
+          for (const [lo, hi] of gaps.sort((p, q) => p[0] - q[0]).concat([[end, end]])) {
+            if (lo > start) {
+              if (!first && spare && --spare.remaining < 0) return limit();
+              first = false;
+              const p = { ...a, [axis]: start };
+              const q = { ...b, [axis]: lo };
+              strokes.push({
+                ...roofLine({ t: "line", a: reverse ? q : p, b: reverse ? p : q }, theme, sizes),
+                overlay: true,
+              });
+            }
+            start = Math.max(start, hi);
+          }
+        }
+      }
       const nodes: SceneNode[] = [];
       measured[i]!.forEach((m, k) => {
         if (!m.lines?.length) return;
@@ -286,9 +335,7 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
               else if (n.prim.t === "line") fixed.push(boxOf([n.prim.a, n.prim.b]));
             }
             // Each text at the wider of its estimate and its ink, as `W_ANNOTATION_OVERLAP` reads it.
-            taken = scene.nodes.flatMap((n) =>
-              n.prim.t === "text" ? [textBox(n.prim, symbolExtent(n.prim).w).box] : [],
-            );
+            taken ??= lettering();
           }
           if (!near) {
             if (!spend(all.length)) continue;
@@ -307,9 +354,8 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
           });
         }
       });
-      for (const { a, b } of ridges[i]!)
-        nodes.push({ ...roofLine({ t: "line", a: { ...a }, b: { ...b } }, theme, sizes), overlay: true });
       for (const n of nodes) scene.nodes.push(n);
+      for (const n of strokes) scene.nodes.push(n);
     },
   };
 };

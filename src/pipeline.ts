@@ -144,6 +144,7 @@ export function compileWork(source: string, opts: CompileOptions = {}): CompileW
 export type StoreyLayer = (
   storeys: readonly { ir: ResolvedPlan; level?: number }[],
   span: Span | undefined,
+  spare?: { remaining: number; error?: Diagnostic },
 ) => { units: number; diagnostics: Diagnostic[]; draw?: (i: number, scene: Scene) => void };
 
 /**
@@ -191,12 +192,13 @@ export function compileUncachedWithoutErrorCard(
   const themeWord = plan ? unknownThemeDiagnostic(plan, runtime.themes) : undefined;
   if (themeWord) all.push(themeWord);
   let draw: ((i: number, scene: Scene) => void) | undefined;
+  const spare: { remaining: number; error?: Diagnostic } = { remaining: 0 };
   // The drawing budget, before anything is drawn: estimated over every storey, and only for a
   // plan that would otherwise be drawn (an error already draws nothing).
   if (plan && resolved && !all.some((d) => d.severity === "error")) {
     const storeys = resolved.levels.length > 0 ? resolved.levels : [{ ir: resolved.ir }];
-    const extra = layer?.(storeys, plan.headerSpan);
-    const over = drawBudgetDiagnostic(storeys, registry, plan.headerSpan, extra?.units);
+    const extra = layer?.(storeys, plan.headerSpan, spare);
+    const over = drawBudgetDiagnostic(storeys, registry, plan.headerSpan, extra?.units, spare);
     if (over) all.push(over);
     else if (extra) {
       all.push(...extra.diagnostics);
@@ -262,7 +264,9 @@ export function compileUncachedWithoutErrorCard(
   // The room-label relocation the drawing counted, to where it stopped (`MAX_LABEL_WORK`), noted in
   // steps for `reroll()`, whose every proof compiles its twin again.
   noteAnalysisSteps(labelSteps(metered.used[3]!));
-  if (metered.signal) {
+  if (spare.error) {
+    all.push(spare.error);
+  } else if (metered.signal) {
     // Work the estimate cannot see crossed a storey's cap, or the whole compile's (card RM9.129), while
     // drawing: nothing is drawn or counted. Either way the storey being drawn is named; past the whole
     // compile's cap the message also says what the storeys before it counted.
@@ -286,6 +290,8 @@ export function compileUncachedWithoutErrorCard(
       ...(plan?.headerSpan ? { span: plan.headerSpan } : {}),
       ...(level === undefined ? {} : { level }),
     });
+  }
+  if (spare.error || metered.signal) {
     diagnostics = capDiagnostics(all, source.length);
     errs = diagnostics.filter((d) => d.severity === "error");
     svg = "";

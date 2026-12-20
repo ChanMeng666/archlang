@@ -185,6 +185,7 @@ export function drawBudgetDiagnostic(
   registry: Registry,
   headerSpan: Span | undefined,
   overlay = 0,
+  spare?: { remaining: number },
 ): Diagnostic | undefined {
   // The NOTES table's own bound, checked first: its width is fixed and each note wraps to it,
   // so authored text grows it only downward — and that is capped here, so a pasted essay is
@@ -212,6 +213,8 @@ export function drawBudgetDiagnostic(
     if (over === undefined && total > MAX_DRAW_UNITS) over = { level: s.level };
   }
   total += overlay;
+  // Splitting an overlay stroke around lettering can only be priced once the text is placed.
+  if (spare) spare.remaining = MAX_DRAW_UNITS - total;
   if (over === undefined && total > MAX_DRAW_UNITS) over = { overlay: true };
   if (over === undefined) return undefined;
   const { el, level } = over;

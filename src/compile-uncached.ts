@@ -45,8 +45,8 @@ export function compileUncached(source: string, opts: CompileOptions, work?: Com
 
 /** Several {@link StoreyLayer}s as one: their units summed, their diagnostics in order, each drawn in turn. */
 function both(layers: readonly StoreyLayer[]): StoreyLayer {
-  return (storeys, span) => {
-    const each = layers.map((l) => l(storeys, span));
+  return (storeys, span, spare) => {
+    const each = layers.map((l) => l(storeys, span, spare));
     return {
       units: each.reduce((n, e) => n + e.units, 0),
       diagnostics: each.flatMap((e) => e.diagnostics),
