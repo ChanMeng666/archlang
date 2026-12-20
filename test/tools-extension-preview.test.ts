@@ -1,5 +1,4 @@
 /** The one-shot extension preview retires old drawings before reading and rejects late results. */
-import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -7,6 +6,7 @@ import { expect, it } from "vitest";
 import { preview } from "../tools/extend-without-fork/preview.mjs";
 // @ts-expect-error copyable JavaScript example outside the TypeScript program
 import { compileWithMarkers } from "../tools/extend-without-fork/survey_marker.mjs";
+import { sha256 } from "./helpers/digest.js";
 import { withTmpDir } from "./helpers/tmp.js";
 
 const plan = readFileSync("tools/extend-without-fork/example/markers.arch", "utf8").replace("Studio", "工作室");
@@ -31,12 +31,12 @@ it("ties the drawing to the actual bytes and replaces it on a syntax or read fai
   await withTmpDir(async (dir) => {
     const { file, save, svg, run, logs, errors } = project(dir);
     expect(await run()).toBe(0);
-    const sha256 = createHash("sha256").update(plan).digest("hex");
+    const digest = sha256(plan);
     const { run: id, ...info } = JSON.parse(logs[0]!);
     expect(info).toMatchObject({ input: file, resolved: "src/index.ts", version: "test" });
-    expect(JSON.parse(logs[1]!)).toEqual({ run: id, bytes: Buffer.byteLength(plan), sha256 });
+    expect(JSON.parse(logs[1]!)).toEqual({ run: id, bytes: Buffer.byteLength(plan), sha256: digest });
     expect(svg()).toContain(id);
-    expect(svg()).toContain(sha256);
+    expect(svg()).toContain(digest);
     expect(svg()).toContain('points="-600,-850 -350,-600 -600,-350 -850,-600"');
 
     save(broken);
