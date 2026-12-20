@@ -137,6 +137,7 @@ export const CODE_TOPICS: Readonly<Record<string, readonly string[]>> = {
   W_OPENING_OVERLAP: ["door", "window", "opening"],
   W_OPENING_PAST_WALL_END: ["door", "window", "opening"],
   W_OUTDOOR_OVERLAPS_ROOM: ["outdoor"],
+  W_ROOF_CONFLICT: ["roof"],
   W_ROOM_DISCONNECTED: ["room"],
   W_ROOM_LABEL_OUTSIDE: ["room"],
   W_ROOM_MISSING_DEFINING: ["room"],
