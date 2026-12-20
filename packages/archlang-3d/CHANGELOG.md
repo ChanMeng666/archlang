@@ -242,6 +242,13 @@
 
 ### Fixed
 
+- At a full inside corner between a counter, kitchen sink, stove or dishwasher and another
+  of these units, the two 6 × 6 mm worktop bevels now meet on a diagonal (RM9.320). The
+  covered 6.25 mm strip rises from 894 to 900 mm at its front beyond the first 6 mm of the
+  joint. The 0.25 mm flat, 870 mm underside, exposed bevels, openings, overall heights,
+  footprints and orientations stay in place. Partial contacts, gaps and miniature units with
+  steeper bevels keep separate edges.
+
 - The assumed flat roof now covers a wing to the ends of walls that keep the storey height.
   A porch overlapping just the wall leaves the slab whole. Under declared planes, including
   those carried from below, the slab leaves rooms, gables cut to the roof and walls with a
