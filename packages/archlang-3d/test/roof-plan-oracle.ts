@@ -203,8 +203,33 @@ export function visibleDetails(read: Read): Detail[] {
     if (!s.at) continue;
     const others = read.surfaces.filter((o) => o.key !== s.key);
     const candidates: Detail[] = [];
-    for (const w of read.windows)
-      if (w.face === s) for (const [a, b] of edges(w.ring)) candidates.push(["roof-window", a, b]);
+    // Sample the intervals between corners of adjacent panes. A point on a
+    // host edge belongs to the roof, one on a previous outline to that pane.
+    const prior: P[][] = [
+      s.rings[0] as P[],
+      ...result.flatMap(([kind, a, b]) => (kind === "roof-window" ? [[a, b]] : [])),
+    ];
+    for (const w of read.windows) {
+      if (w.face !== s) continue;
+      for (const [a, b] of edges(w.ring)) {
+        const length = (p: P) => Math.hypot(p[0] - a[0], p[1] - a[1]);
+        const cuts = [a, ...prior.flat().filter((p) => near(p, a, b) <= ON), b].sort((p, q) => length(p) - length(q));
+        let start: P | undefined;
+        for (let i = 1; i < cuts.length; i++) {
+          const left = cuts[i - 1] as P,
+            right = cuts[i] as P;
+          if (length(right) - length(left) <= ON) continue;
+          const sample: P = [(left[0] + right[0]) / 2, (left[1] + right[1]) / 2];
+          if (!prior.some((r) => onRing(sample, r))) start ??= left;
+          else if (start) {
+            candidates.push(["roof-window", start, left]);
+            start = undefined;
+          }
+        }
+        if (start) candidates.push(["roof-window", start, b]);
+      }
+      prior.push(w.ring);
+    }
     for (const [i, [a, b]] of edges(s.rings[0] as P[]).entries()) {
       if (s.outline?.[i]) continue;
       const kind = ridgeHeight(s, i) === undefined ? "hip" : "ridge";

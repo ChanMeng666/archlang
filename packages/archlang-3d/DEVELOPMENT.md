@@ -92,10 +92,11 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   the plane's declared `datum` line), the outer wall face under a roof or not, and the count
   (`roofPlanLooks`, the geometry subtotal before clipping). The view limit also covers label
   placement. Each search reserves frame, ink, surface and ring tests before scanning. A second
-  layout spends the same remaining budget even though it replaces the first layout's ledger. A rise into an `edges` plane counts as a valley only
-  beyond what micrometre rounding of its ring and of the join explains. An apparent rise reserves a further ring scan.
+  layout spends what remains after the first pass even though it replaces the first pass's ledger.
+  A rise into an `edges` plane counts as a valley only beyond what micrometre rounding of its
+  ring and of the join explains. An apparent rise reserves a further ring scan.
   Stroke ownership at equal height follows source order. Both surfaces remain visible within
-  the 1 µm height margin. For equal arrow fronts prefer the lower midpoint, then north, then west.
+  the 1 µm height margin. For equal arrow fronts prefer the lower midpoint, then smaller y, then smaller x.
   Where an exterior wall top replaces the facade, check coverage up to its inner face.
   Pitch uses the engine's approximate `Math.atan` only for the printed tenth of a degree. Of 79
   visible faces on the 28 pinned sheets, the nearest to a rounding boundary is mono-canopy
@@ -105,15 +106,18 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   level. A sloping return shorter than that step stays a hip, as on the veranda.
   Each window edge pays for two endpoint heights and the host plane's candidate tests before clipping. Each window
   also reserves the search for a stretch open to the sky inside an outline that is wholly covered.
+  Each window edge reserves one comparison per host edge and possible visible piece of earlier panes.
+  The roof keeps shared strokes, then the first window keeps any common stretch. Window interiors
+  also exclude labels. Test the shaft and both barbs before drawing an arrow and ledger a conflict.
   Visible stretches use the solid `edge` pen on the `roof` layer and keep labels clear. A fully hidden
   outline gets one `roof-plan-window-hidden` row with its id and host, with no sheet text.
   `test/roof-plan-oracle.ts` checks the visible ridges, hips and window outlines independently from the
   core's own surfaces and shares no code with it. `draw.ts`: `drawRoofPlan` (`drawView`'s `roof-plan`), the
-  data on a sheet: pens by what a line is, an arrow and the pitch a plane, the levels, the north point, the
+  data on a sheet: pens by line kind, arrows and pitches where space permits, the levels, the north point, the
   sentences and ledger rows, words tried beside the stretch or arrow they label until one place is clear
   (else a `roof-plan-text-omitted` row), and `E3D_NO_ROOF`. Labels prefer all four corners on their own
-  visible plane, then the centre on it, then blank paper clear of roof planes, outline-only roofs and solid wall tops. Each placement
-  scan reserves its work before it starts, sharing the remaining geometry budget across both passes.
+  visible plane, then the centre on it, then blank paper clear of roof planes, outline-only roofs
+  and solid wall tops.
   `test/roof-plan-drawing.test.ts` reads the sheet back against the data.
 - `src/drawing/`: the sheet, with nothing of a section in it (DS15 and DS23 draw on it too). `style.ts`:
   pens by what a line is, text sizes and widths; `svg.ts`: marks in millimetres to SVG, one number

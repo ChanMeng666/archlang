@@ -919,8 +919,10 @@ describe("a roof plan after a turn or reflection", () => {
     ${low}
     ${roofs.join("\n")}
   }`);
+  let hipWindow: Scene3D;
   let crossing: Scene3D, duplicate: Scene3D, gap: Scene3D, split: Scene3D, tie: Scene3D[];
   beforeAll(() => {
+    hipWindow = sceneOf(readFileSync(join(ROOFS, "window-hip.arch"), "utf8"));
     crossing = under(
       over + "up pitch 11.309932474 eaves 2000.001",
       over + "down pitch 26.565051177 eaves 1300",
@@ -991,6 +993,25 @@ describe("a roof plan after a turn or reflection", () => {
     expect(rp.noRoofWritten).toBe(true);
     expect(planOf(moved(built("parapet").scene, move)).noRoofWritten).toBe(false);
   });
+  it.each(transforms)("%s: a diagonal pane on a hip leaves the hip intact", (_, move) => {
+    const scene = structuredClone(hipWindow);
+    const w = scene.levels[0]?.roofWindows?.[0];
+    if (!w) throw new Error("missing window");
+    // The first side lies on the north-west hip, x=y, from 1 to 2 m.
+    w.footprint = [
+      [1000000, 1000000],
+      [2000000, 2000000],
+      [2500000, 1500000],
+      [1500000, 500000],
+    ];
+    const rp = planOf(moved(scene, move));
+    expect(rp.windows).toHaveLength(3);
+    const origin = move([0, 0]);
+    const corner = move([4000000, 4000000]);
+    const ends = rp.lines.filter((l) => l.kind === "hip").map((l) => [l.a, l.b]);
+    expect(ends).toContainEqual(expect.arrayContaining([origin, corner]));
+  });
+
   it.each(transforms)("%s: every veranda arrow follows its slope to the micrometre", (_, move) => {
     const { scene, rp } = built("veranda");
     const changed = planOf(moved(scene, move));

@@ -124,7 +124,8 @@ npx archlang3d roof-plan plan.arch -o roof-plan.svg
 The roof plan shows all declared roofs on one SVG sheet, seen from above in the plan's orientation.
 It draws outlines and level ridges in solid lines. On an `edges` roof, thinner solid lines show
 the hips. Each `roof_window` appears as a thin solid outline at its projected size. Higher roofs
-and wall tops hide the parts beneath them. Labels stay clear of the visible outline.
+and wall tops hide the parts beneath them. Labels and arrows stay clear of the window opening.
+A shared edge appears once, with the roof line taking precedence.
 Where space allows, a downhill arrow shows the fall and a figure gives the pitch in degrees
 (rounded to one decimal). A short slope can carry the figure alone. The JSON ledger records
 omitted arrows and each missing label, including a pitch without a visible place to anchor it.

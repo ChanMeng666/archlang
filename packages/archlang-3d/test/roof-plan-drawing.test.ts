@@ -74,7 +74,11 @@ const once = new Map<string, Drawn>();
 function drawn(name: string): Drawn {
   const had = once.get(name);
   if (had) return had;
-  const src = readFileSync(PLANS[name] as string, "utf8");
+  const out = drawSource(readFileSync(PLANS[name] as string, "utf8"));
+  once.set(name, out);
+  return out;
+}
+function drawSource(src: string): Drawn {
   const a = adaptPlan(src, { world: WORLD });
   if (!a.ok) throw new Error(a.refusal.code);
   const rp = roofPlan(a.scene);
@@ -82,9 +86,7 @@ function drawn(name: string): Drawn {
   if ("tooLarge" in rp) throw new Error("too large");
   const d = drawView(src, { kind: "roof-plan" }, { world: WORLD });
   if (!d.ok) throw new Error(`${d.refusal.code}: ${d.refusal.message}`);
-  const out = { src, scene: a.scene, zero: zeroOf(a.scene, a.storeys), rp, d };
-  once.set(name, out);
-  return out;
+  return { src, scene: a.scene, zero: zeroOf(a.scene, a.storeys), rp, d };
 }
 
 // ---- The oracle: the sheet against the data, sharing nothing with the layout. -----------------------------------
@@ -658,6 +660,85 @@ describe("#1734's main gable with a wing, on the sheet (§ 5's table)", () => {
 });
 
 describe("roof window outlines", () => {
+  const adjacent = () =>
+    drawn("window-mono").src.replace(
+      /}\s*$/,
+      "roof_window id=next at (5200,3500) width 1000 length 1600 roof roof_1\n}",
+    );
+  const separate = () =>
+    adjacent()
+      .replace(/ {2}roof polygon .*/, "$&\n$&")
+      .replace(/roof roof_1\n}$/, "roof roof_2\n}");
+  const onRidge = () => drawn("window-gable").src.replace("2800,1900", "2800,3600");
+
+  it.each(["", "mirror x", "rotate 90"])(
+    "shared window ink occurs once %s",
+    (transform) => {
+      const length = (sheet: Sheet, name: string) =>
+        sheet.lines
+          .filter((l) => l.name === name)
+          .reduce((sum, l) => sum + Math.hypot(l.x1 - l.x0, l.y1 - l.y0) * sheet.denom, 0);
+      const pair = placedSheet(adjacent(), transform).sheet;
+      // Two 1,000 × 800 projections, their common edge 600 mm long.
+      expect(length(pair, "roof-window")).toBeCloseTo(6600, 5);
+      const other = placedSheet(separate(), transform).sheet;
+      expect(length(other, "roof-window")).toBeCloseTo(6600, 5);
+      const ridge = placedSheet(onRidge(), transform).sheet;
+      expect(length(ridge, "roof-window")).toBeCloseTo(6200, 5);
+      expect(length(ridge, "ridge")).toBeCloseTo(12000, 5);
+    },
+    30_000,
+  );
+
+  it("the independent outline check catches a second stroke along a window", () => {
+    for (const source of [adjacent(), onRidge()]) {
+      const x = drawSource(source);
+      expect(faultsOf(x.d.svg, x)).toEqual([]);
+      const doubled = x.d.svg.replace(/(<path class="roof-window" d=")(M[^M"]+)/, "$1$2$2");
+      expect(faultsOf(doubled, x).map(([kind]) => kind)).toEqual(["line"]);
+    }
+  }, 30_000);
+
+  it.each(["", "mirror x", "rotate 90"])(
+    "a window is clear inside the outline too %s",
+    (transform) => {
+      const mono = placedSheet(drawn("window-mono").src.replace("4200,3300", "6000,400"), transform);
+      const sides = mono.sheet.lines.filter((l) => l.name === "roof-window");
+      expect(sides).toHaveLength(3);
+      const xs = sides.flatMap((l) => [l.x0, l.x1]),
+        ys = sides.flatMap((l) => [l.y0, l.y1]);
+      const high = mono.sheet.texts.find((t) => t.text === "+16.356");
+      if (high) {
+        const [a, b, c, d] = rectOf(high);
+        expect(a >= Math.max(...xs) || c <= Math.min(...xs) || b >= Math.max(...ys) || d <= Math.min(...ys)).toBe(true);
+      } else
+        expect(mono.ledger).toContainEqual(
+          expect.objectContaining({
+            rule: "roof-plan-text-omitted",
+            value: expect.objectContaining({ text: "+16.356" }),
+          }),
+        );
+
+      const gable = placedSheet(drawn("window-gable").src.replace("2800,1900", "6000,700"), transform);
+      const arrows = gable.sheet.lines.filter((l) => l.name === "arrows");
+      expect(arrows).toHaveLength(3);
+      expect(gable.ledger.filter((a) => a.rule === "roof-plan-arrow-omitted")).toMatchObject([
+        { value: { why: "crosses a roof window" } },
+      ]);
+      const panes = gable.sheet.lines.filter((l) => l.name === "roof-window");
+      expect(panes).toHaveLength(8);
+      for (const i of [0, 4]) {
+        const box = panes.slice(i, i + 4);
+        const x = box.flatMap((l) => [l.x0, l.x1]),
+          y = box.flatMap((l) => [l.y0, l.y1]);
+        expect(arrows.some((l) => touches(l, [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)]))).toBe(
+          false,
+        );
+      }
+    },
+    30_000,
+  );
+
   it("keeps the core's projected corners in order on both slopes and after a turn", () => {
     // All in mm. 1600 cos 60° = 800 in plan, half extents (500,400).
     // Gable centres (2800,1900), (8700,6100) give x 2300..3300, 8200..9200
