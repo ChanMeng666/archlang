@@ -1484,7 +1484,8 @@ function roofWords(
  *
  * **Where a roof closes the ring.** On a storey under the roof of a storey below, a gap whose ends both reach
  * the line where that roof meets this floor is no gap, when the walls and the line leave no room out.
- * An end between two such enclosed rooms is then internal and needs no roof contact
+ * An end between two such enclosed rooms, with no open-air ground on its wall's line, is then internal and
+ * needs no roof contact
  * ({@link ringByRoof}); else every warning stays, and says how far an end stops inside the line. Where the roofs
  * or the second reading of the walls pass their budget nothing is dropped, and the coverage report says so.
  *

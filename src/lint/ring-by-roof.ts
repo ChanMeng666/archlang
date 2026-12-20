@@ -78,7 +78,8 @@ export interface EndAtRoof {
 export interface RingByRoof {
   /** The ends that reach a line or stop short of one, by {@link endKey}. */
   ends: ReadonlyMap<string, EndAtRoof>;
-  /** Ends strictly inside the shared edge of two indoor rooms. Only relevant once both are enclosed. */
+  /** Ends strictly inside the shared edge of two indoor rooms, no open-air ground on the wall's line. Only
+   *  relevant once both are enclosed. */
   interior: ReadonlySet<string>;
   /** The walls and the lines between them leave no room out. */
   closed: boolean;
@@ -166,7 +167,8 @@ function crossing({ wall, at: end, which }: ShellEnd, { axis, at, up }: FloorLin
 
 /** A free end on a straight cross wall can face another such end inside the house.
  *  Require indoor floor on both sides of its entire cap, on the actual common edge
- *  of two rectangles, with no open-air ground over that edge: the gap would lead onto it.
+ *  of two rectangles, with no open-air ground on the wall's line or within {@link MEETS_ROOF_MM}
+ *  of its faces: the gap could lead onto it.
  *  This supplies no wall and closes no room. */
 function betweenRooms({ at, wall }: ShellEnd, rooms: readonly RRoom[], air: readonly Point[][]): boolean {
   if (wall.points.length !== 2 || wall.arcs?.[0]) return false;
@@ -184,19 +186,18 @@ function betweenRooms({ at, wall }: ShellEnd, rooms: readonly RRoom[], air: read
     const lo = ring[0]!;
     const hi = ring[2]!;
     if (lo[o] >= at[o] - h || hi[o] <= at[o] + h) continue;
-    const above = lo[axis] === at[axis] && hi[axis] > at[axis] + h;
-    const below = hi[axis] === at[axis] && lo[axis] < at[axis] - h;
-    if (!above && !below) continue;
-    const [from, to] = [at[axis] - h, at[axis] + h];
-    const edge: PlanBox = axis === "x" ? [from, lo.y, to, hi.y] : [lo.x, from, hi.x, to];
-    for (const open of air) {
-      charge(4 * (open.length + 4));
-      if (Math.abs(ringArea2(clipToBox(open, ...edge))) > 1) return false;
-    }
-    if (above) after = true;
-    else before = true;
+    if (lo[axis] === at[axis] && hi[axis] > at[axis] + h) after = true;
+    if (hi[axis] === at[axis] && lo[axis] < at[axis] - h) before = true;
   }
-  return before && after;
+  if (!before || !after) return false;
+  // The gap runs on from this end along the wall's line, past the rooms read here.
+  const reach = h + MEETS_ROOF_MM;
+  const [from, to] = [at[axis] - reach, at[axis] + reach];
+  const line: PlanBox = axis === "x" ? [from, -Infinity, to, Infinity] : [-Infinity, from, Infinity, to];
+  return !air.some((ring) => {
+    charge(4 * (ring.length + 4));
+    return Math.abs(ringArea2(clipToBox(ring, ...line))) > 1;
+  });
 }
 
 /** Steps 1 and 2: the ends against the lines, onto `ends`; the pieces of wall the roofs stand for. */

@@ -97,6 +97,26 @@ suite("the ring closed by the roof", () => {
     expect(of(divided(true))).toEqual([]);
   }, 60_000);
 
+  it("a deck in the gap, over no room, or up to the wall's face, keeps the warning in every frame", () => {
+    const cross = [gable(0, 1552, 5448), gable(4500, 1552, 3000), gable(4500, 3900, 5448), gable(9000, 1552, 5448)];
+    const a = 'room id=a at (0,1552) size 4500x3896 label "A" uses storage';
+    const [a1, a2] = ["a1 at (0,1552) size 4500x1748", "a2 at (0,3600) size 4500x1848"].map(
+      (r) => `room id=${r} uses storage`,
+    );
+    const right = ["b1 at (4500,1552) size 4500x1748", "b2 at (4500,3600) size 4500x1848"].map(
+      (r) => `room id=${r} uses storage`,
+    );
+    const plans = [
+      [...cross, a1!, a2!, ...right, "outdoor deck at (0,3300) size 9000x300"],
+      [...cross, a, ...right, "outdoor deck at (4700,3300) size 4300x300"],
+    ];
+    for (const lines of plans)
+      for (const [rotate, mirror] of FRAMES) {
+        const { src: turned, modules } = placed(atticOf(...lines), rotate, mirror);
+        expect(of(turned, modules).some((d) => d.message.includes("900 mm apart"))).toBe(true);
+      }
+  }, 60_000);
+
   it("changes only this warning: the summary still says no exterior ring closes, and gives no area", () => {
     const src = rowOf("gables on the line");
     expect(of(src)).toEqual([]);
