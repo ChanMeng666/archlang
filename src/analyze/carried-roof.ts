@@ -328,7 +328,8 @@ export function settledOver(
       if (r.notCarried) missing ??= r.roof;
       return r.roof.surfaces;
     });
-    if (missing && outlines.length === 0) return { over: [], notCarried: missing };
+    // An outline explains a lost carry only if removing it would let the roof through.
+    if (missing) return { over: [], notCarried: missing };
     if (outlines.length === 0 && planed.length > 0) return { over: o.flatMap((r) => r.carried ?? []) };
     if (planed.length > 0) {
       const hidden = planed.flatMap((r) => r.carried ?? []);

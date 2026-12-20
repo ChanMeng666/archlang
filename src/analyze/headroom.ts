@@ -106,6 +106,8 @@ export interface HeadroomMeasure {
   hidden?: readonly CarriedRoof[];
   /** Lower roof that reaches this storey but has a nonrectangular patch. */
   notCarried?: RRoof;
+  /** The budget ran out within reach of several refused roofs, with no single roof to name. */
+  possibleRoof?: true;
   /** Floor past a carried roof's line, where it is below the floor, mm². */
   noHeadroomMm2?: number;
   /** The part of {@link uncoveredMm2} where another roof stands against the carried one's eaves, mm². */
@@ -763,13 +765,32 @@ const carriedAs = (over: readonly CarriedRoof[]): Pick<HeadroomMeasure, "carried
  * Whether a carried roof reaches a room left unread by a spent budget: by the box round all of them, read once,
  * so the room is named rather than passed over. When the budget went before they were read, they may.
  */
-function reaching(layers: RoofLayers | undefined, read: boolean): (room: RRoom) => Pick<HeadroomMeasure, "carried"> {
+function reaching(
+  layers: RoofLayers | undefined,
+  read: boolean,
+): (room: RRoom) => Pick<HeadroomMeasure, "carried" | "notCarried" | "possibleRoof"> {
   if (!read) return () => ({ carried: "lined" });
-  const all = (layers ?? []).flatMap((l) => l.flatMap((s) => s.carried ?? []));
-  const [x0, y0] = [0, 1].map((i) => Math.min(...all.map((c) => c.box[i]!))) as [number, number];
-  const [x1, y1] = [2, 3].map((i) => Math.max(...all.map((c) => c.box[i]!))) as [number, number];
+  // Keep separate envelopes so a refusal neither invents a carry nor widens a real one's reach.
+  const all: CarriedRoof[] = [];
+  const refused: { roof: RRoof; box: PlanBox }[] = [];
+  for (const layer of layers ?? [])
+    for (const s of layer) {
+      if (s.carried) all.push(s.carried);
+      else if (s.notCarried) refused.push(s);
+    }
+  const reaches = (roofs: { box: PlanBox }[]) => {
+    const [x0, y0] = [0, 1].map((i) => Math.min(...roofs.map((c) => c.box[i]!))) as [number, number];
+    const [x1, y1] = [2, 3].map((i) => Math.max(...roofs.map((c) => c.box[i]!))) as [number, number];
+    return ({ at: p, size }: RRoom) => p.x < x1 && x0 < p.x + size.w && p.y < y1 && y0 < p.y + size.h;
+  };
+  const carried = reaches(all);
+  const missing = reaches(refused);
   const as = carriedAs(all);
-  return ({ at: p, size }) => (p.x < x1 && x0 < p.x + size.w && p.y < y1 && y0 < p.y + size.h ? as : {});
+  return (room) => {
+    if (carried(room)) return as;
+    if (!missing(room)) return {};
+    return refused.length === 1 ? { notCarried: refused[0]!.roof } : { possibleRoof: true };
+  };
 }
 
 /**
@@ -809,8 +830,8 @@ export function measureHeadroom(
             st ??= storeyOf(ir, caps[i] ?? Number.POSITIVE_INFINITY, layers);
             const { over, outlines, hidden, notCarried } = layers ? settledOver(layers, roomRing(room)) : { over: [] };
             const m = measureRoom(room, over.length > 0 ? carriedStorey(st, ir, over) : st, over);
-            if (notCarried && m.omitted === "no-lining") {
-              out.push({ id: room.id, omitted: "roof-not-carried", notCarried });
+            if (notCarried && m.omitted) {
+              out.push({ ...m, omitted: m.omitted === "no-lining" ? "roof-not-carried" : m.omitted, notCarried });
               continue;
             }
             // No lining, and an outline keeps the roof below from it: that is the reason.

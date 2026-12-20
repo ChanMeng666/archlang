@@ -177,7 +177,7 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
       const room = elements[k]!;
       // A curved room, and a room past a spent budget, is read before its lining is: named only where
       // a lining reaches its box, or a carried roof it, so a plan's round room with no roof over it stays quiet.
-      if (!m.carried && (m.omitted === "curved-room" || m.omitted === "budget")) {
+      if (!m.carried && !m.notCarried && !m.possibleRoof && (m.omitted === "curved-room" || m.omitted === "budget")) {
         linings ??= ceilingBoxes(ir);
         const box = boxOf(roomRing(room));
         if (!linings.some((l) => boxesMeet(box, l))) return;
@@ -374,14 +374,14 @@ export function liningReaches(ir: ResolvedPlan): (room: RRoom) => boolean {
   };
 }
 
-/** The ridge of a `ridge x|y` roof; an `edges` roof's is among the hips it draws itself. */
+/** An edge gable draws its own ridge among the hips, but only on its own storey. */
 const ridgeOf = (roof: RRoof): [Point, Point] | undefined =>
-  roof.hips ? undefined : roof.surfaces?.find((s) => s.kind === "roof" && s.ridge)?.ridge;
+  roof.surfaces?.find((s) => s.kind === "roof" && s.ridge)?.ridge;
 
 /** The ridge of every `ridge x|y` roof on the storey. */
 function ridgesOf(ir: ResolvedPlan): { a: Point; b: Point }[] {
   return ir.elements.flatMap((e) => {
-    const ridge = e.kind === "roof" ? ridgeOf(e as RRoof) : undefined;
+    const ridge = e.kind === "roof" && !(e as RRoof).hips ? ridgeOf(e as RRoof) : undefined;
     return ridge ? [{ a: ridge[0], b: ridge[1] }] : [];
   });
 }

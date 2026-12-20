@@ -7,9 +7,13 @@ import {
   format,
   lint,
   makeVirtualWorld,
+  type Point,
   resolvePlan,
   type RRoof,
+  type RRoom,
 } from "../src/index.js";
+import { measureHeadroom } from "../src/analyze/headroom.js";
+import { headroomLayer } from "../src/overlays/headroom.js";
 
 const box = "(0,0) (9000,0) (9000,7000) (0,7000)";
 const ell = "(0,0) (9000,0) (9000,3000) (4500,3000) (4500,7000) (0,7000)";
@@ -40,6 +44,111 @@ function facts(src: string) {
   expect(d.headroom!.rooms[0]!.omitted).toBeUndefined();
   return [d.headroom!, d.woflv!] as const;
 }
+
+describe("a lower hip and a gable over the same attic", () => {
+  const attic = (form: string, extra = "", room = "at (0,0) size 9000x7000", second = "") => `plan "Upper" {
+    units mm
+    level 1 "G" height 2570 {
+      wall id=s exterior thickness 400 { ${box} close }
+      roof overhang 400 wall s ${form} pitch 37 eaves 1250 ceiling 1340
+      ${second}
+    }
+    level 2 "A" height 2400 {
+      room id=attic ${room} uses bedroom
+      ${extra}
+    }
+  }`;
+  const outline = "roof polygon (-400,-400) (9400,-400) (9400,7400) (-400,7400)";
+  const arc = "wall id=c partition thickness 100 { (1000,1000)\n arc (3000,1000) radius 1500 }";
+  const second = "roof overhang 300 wall s ridge x pitch 35 eaves 1500 ceiling 1400";
+  const refused = "roof-not-carried";
+
+  it.each([
+    ["plain", attic(hip), undefined, refused],
+    ["away", attic(hip, "", "at (20000,0) size 3000x3000"), "no-lining", "no-lining"],
+    ["outline", attic(hip, outline), "roof-outline", refused],
+    ["round", attic(hip, "", "circle at (4500,3500) radius 1500"), "curved-room", "curved-room"],
+    ["arc", attic(hip, arc), "curved-wall", refused],
+    ["two roofs", attic(hip, "", undefined, second), "overlapping-ceilings", refused],
+  ] as const)("%s reports the reason and warns only under a roof", (_, src, gable, hipped) => {
+    for (const [s, reason] of [
+      [src.replace(hip, "ridge x"), gable],
+      [src, hipped],
+    ] as const) {
+      const upper = describePlan(s, { facts: ["headroom", "woflv"] }).levels![1]!;
+      expect(upper.headroom!.rooms[0]!.omitted).toBe(reason);
+      const warnings = compile(s, { overlays: ["headroom"] }).diagnostics.filter(
+        (d) => d.code === "W_HEADROOM_NOT_DRAWN",
+      );
+      if (!reason || reason === "no-lining") {
+        expect(warnings).toHaveLength(0);
+        continue;
+      }
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]!.hints![0]).toContain(reason);
+      if (s === src) expect(warnings[0]!.relatedSpans![0]!.span.start).toBe(s.indexOf("roof overhang"));
+      if (s.includes(outline)) expect(upper.woflv!.rooms[0]!.withheld_by).toEqual([reason]);
+    }
+  });
+
+  it.each(["ridge x", hip])("keeps warning after the meter is spent under %s", (form) => {
+    const src = attic(form);
+    const [low, high] = resolvePlan(src).levels.map((l) => l.ir);
+    const room = high!.elements.find((e): e is RRoom => e.kind === "room")!;
+    const poly = [
+      ...Array.from({ length: 12001 }, (_, i) => ({ x: (9000 * i) / 12000, y: i % 2 ? 2000 : 1900 })),
+      { x: 9000, y: 5000 },
+      { x: 0, y: 5000 },
+    ];
+    const rooms = [
+      { ...room, poly },
+      { ...room, id: "after" },
+      { ...room, id: "away", at: { x: 40000, y: 0 } },
+    ];
+    const plans = [low!, { ...high!, elements: rooms }];
+    expect(measureHeadroom(plans)[1]!.map((m) => m.omitted)).toEqual(["budget", "budget", "budget"]);
+    const warnings = headroomLayer(
+      plans.map((ir) => ({ ir })),
+      undefined,
+    ).diagnostics;
+    expect(warnings).toHaveLength(2);
+    expect(warnings[1]!.hints![0]).toContain("after");
+    if (form === hip)
+      for (const w of warnings) expect(w.relatedSpans![0]!.span.start).toBe(src.indexOf("roof overhang"));
+  });
+
+  it.each(["ridge x", hip])("checks range only after a surface can be carried from %s", (form) => {
+    // A source coordinate this far out would be rejected before measurement. Translate the resolved floor.
+    const [low, high] = resolvePlan(attic(form)).levels.map((l) => l.ir);
+    const move = (p: Point) => ({ ...p, x: p.x + 40000000 });
+    const room = high!.elements.find((e): e is RRoom => e.kind === "room")!;
+    const roof = low!.elements.find((e): e is RRoof => e.kind === "roof")!;
+    const walls = low!.walls.map((w) => ({ ...w, points: w.points.map(move) }));
+    const surfaces = roof.surfaces!.map((s) => ({ ...s, ring: s.ring.map(move) }));
+    const plans = [
+      { ...low!, walls, elements: [...walls, { ...roof, ring: roof.ring.map(move), surfaces }] },
+      { ...high!, elements: [{ ...room, at: move(room.at) }] },
+    ];
+    expect(measureHeadroom(plans)[1]![0]!.omitted).toBe(form === hip ? refused : "out-of-range");
+    expect(
+      headroomLayer(
+        plans.map((ir) => ({ ir })),
+        undefined,
+      ).diagnostics,
+    ).toHaveLength(1);
+  });
+
+  it("draws the edge gable's ridge upstairs without doubling the downstairs hip", () => {
+    const ridges = (form: string) =>
+      compile(attic(form), { overlays: ["headroom"] }).pages!.map((p) =>
+        p.scene.nodes.filter((n) => n.overlay && n.layerName === "A-ROOF" && n.prim.t === "line").map((n) => n.prim),
+      );
+    const edge = ridges("edges eave verge eave verge");
+    expect(edge[0]).toEqual([]);
+    expect(edge[1]).toEqual([{ t: "line", a: { x: 0, y: 3500 }, b: { x: 9000, y: 3500 } }]);
+    expect(edge[1]).toEqual(ridges("ridge x")[1]);
+  });
+});
 
 describe("overhang edges", () => {
   const line = (threshold_mm: number, x: number, y: number, x1: number, y1 = y) => ({
