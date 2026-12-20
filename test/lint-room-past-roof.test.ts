@@ -313,6 +313,26 @@ describe("what is not judged", () => {
     expect(run(MAX_EVAL_STEPS)).toMatchObject({ found: 0, reasons: ["roof-line-budget"] });
   });
 
+  it("keeps the proof even when the meter cannot finish checking dormer coverage", () => {
+    const reasons: string[] = [];
+    const read = (start: number, end: number, used = 0) => {
+      const ctx = contextOf(dormerPlan("plain", start, end), reasons);
+      ctx.building.roofs!();
+      return countAnalysisSteps(() => roomPastRoofMetered(ctx, used));
+    };
+    // Same two lines and four corners. The quiet room spends only the steps to judge both lines.
+    const quiet = read(1552, 5448);
+    expect(quiet.value).toEqual([]);
+    for (const extra of [0, 1]) {
+      const { value } = read(0, 7000, MAX_EVAL_STEPS - quiet.steps - extra);
+      expect(value.map((d) => d.code)).toEqual([CODE]);
+      expect(value[0]!.message).toContain("1551.7");
+      expect(value[0]!.message).not.toContain("no headroom");
+      expect(value[0]!.fixes).toBeUndefined();
+    }
+    expect(reasons).toEqual(["roof-line-budget", "roof-line-budget"]);
+  });
+
   it("roofs past the budget: neither rule guesses", () => {
     const src = ringed("at (0,2600) size 9000x2848");
     const reasons: string[] = [];

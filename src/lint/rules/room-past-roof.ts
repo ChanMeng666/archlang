@@ -353,7 +353,7 @@ function lineWords({ axis, at, runs }: FloorLine): string {
   return `${axis} ${fmt2(at)} (${axis === "y" ? "x" : "y"} ${along})`;
 }
 
-/** The warning onto `out`, and then its fix: the meter running out in the fix loses the fix alone. */
+/** Expand the first finding with all lines and advice, then try its fix. Each can exhaust the meter. */
 function report(
   ctx: LintContext,
   room: RRoom,
@@ -404,7 +404,7 @@ function report(
         : []),
     ],
   };
-  out.push(d);
+  out[out.length - 1] = d;
   const fix = fixOf(ctx, room, ring, past, over, roofs);
   // Written with its code, which is how the fix inventory reads whose fix this is.
   if (fix) out[out.length - 1] = { ...d, code: "W_ROOM_PAST_ROOF", fixes: [fix] };
@@ -433,7 +433,22 @@ function readRooms(ctx: LintContext, roofs: RoofsAbove, out: Diagnostic[]): void
       ctx.skip("overlapping-roofs", room);
       continue;
     }
-    const past = lines.filter(({ roof, line }) => runsPast(roof, line, ring));
+    const past: Past[] = [];
+    for (const p of lines) {
+      if (!runsPast(p.roof, p.line, ring)) continue;
+      // The next run, the cut-back or the search for another roof can exhaust the meter.
+      // Record the first proof now, without assuming anything about headroom under another roof.
+      if (!past.length) {
+        out.push({
+          severity: "warning",
+          code: "W_ROOM_PAST_ROOF",
+          ...ctx.at(room),
+          message: `${capFirst(ctx.nameOf(room))} runs past the line where the roof of level ${roofs.levelOf(p.roof)} meets this floor at ${p.line.axis} ${fmt2(p.line.at)}.`,
+          hints: [`Check the floor beyond ${targets([p])} for coverage by another roof before moving the edge.`],
+        });
+      }
+      past.push(p);
+    }
     if (past.length > 0) report(ctx, room, ring, past, over, roofs, out);
   }
 }
