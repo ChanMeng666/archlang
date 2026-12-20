@@ -14,6 +14,12 @@ import { candidate, check, request, startingPlan } from "./shared-wall.mjs";
 
 const files = ({ source, imports = {} }) => ({ source, imports });
 
+// Read a draft once. A getter could hand the check one text and the write another.
+function take(draft) {
+  const { source, imports } = files(draft ?? {});
+  return Object.freeze({ source, imports: Object.freeze({ ...imports }) });
+}
+
 // Keep the actual reads as well as the file table. Changing an import path can leave
 // the table unchanged. Changing a file can leave the entry text unchanged.
 function read({ source, imports = {} }) {
@@ -57,7 +63,7 @@ function inspect(original, draft, grant) {
     if (!drawing.svg || errors.length)
       return unknown(errors.some((d) => d.code === "E_IMPORT_NOT_FOUND") ? "unreadable-import" : "cannot-compile", {
         side,
-        errors,
+        errors: structuredClone(errors),
       });
     if (drawing.pages?.length > 1) return unknown("multiple-storeys", { side });
   }
@@ -89,7 +95,9 @@ function inspect(original, draft, grant) {
   }
   // A translation can also change thickness. impact still calls that wall "moved".
   for (const wall of delta.walls ?? []) {
-    if (wall.thicknessBeforeMm !== wall.thicknessAfterMm) return refuse("wall-thickness", { wall });
+    // An added or removed wall has one thickness only: that is the scope check's.
+    const both = wall.thicknessBeforeMm != null && wall.thicknessAfterMm != null;
+    if (both && wall.thicknessBeforeMm !== wall.thicknessAfterMm) return refuse("wall-thickness", { wall });
     if (!wall.derived || wall.category !== grant.scope.wall || !same(wall.follows, grant.scope.rooms))
       return refuse("outside-scope", { wall });
   }
@@ -144,17 +152,18 @@ export function openGrant(original, { trial = true, choose = "never", write = fa
     if (trial !== true) return deny("no-trial");
     if (!Number.isSafeInteger(tries) || used >= tries) return deny("tries-exhausted");
     used++;
-    if (typeof base.source !== "string" || typeof draft?.source !== "string")
-      return { ...deny("missing-source"), answer: "unknown" };
+    const checked = take(draft);
+    if (typeof checked.source !== "string") return { ...deny("missing-source"), answer: "unknown" };
     for (const field of ["grant", "allowed", "approved"]) {
       if (Object.hasOwn(draft, field)) return deny("candidate-claim", { field });
     }
-    const result = inspect(base, draft, kept);
+    // From here on only the kept original and the text taken above. The answer carries that text.
+    const result = { ...inspect(parent, checked, kept), draft: checked };
     const answer = (value, code, mayWrite = false) => ({ ...result, answer: value, reason: { code }, used, mayWrite });
     if (result.answer) return { ...result, used, mayWrite: false };
     if (choose === "auto") return answer("next-draft", "host-choice", write === true);
     if (choose !== "each") return answer("try-only", "no-choice");
-    if (!same(yes, [parent, files(draft)])) return answer("needs-yes", "per-draft");
+    if (!same(yes, [parent, checked])) return answer("needs-yes", "per-draft");
     return answer("next-draft", "exact-yes", write === true);
   }
   return { grant: structuredClone(kept), decide, approve };

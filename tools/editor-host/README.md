@@ -333,13 +333,17 @@ Three hosts try the same wall position in memory. One may try it and stop.
 One may use it as the next draft. One needs a yes for each draft.
 None may write the file or send anything. The example does neither.
 
-`openGrant()` keeps a copy of the original and the terms. The host records
-who supplied the goal, limits, suggestions and preference. It sets the scope,
-try count, expiry and separate rights to try, choose and write.
+`openGrant()` keeps a copy of the original and the terms. This example writes
+the goal, limits, suggestions, preference and scope in the function, each with
+who supplied it. The caller sets the try count, the expiry and the separate
+rights to try, choose and write.
 `decide(grant, original, draft, now)` takes time from the caller.
 Each trial counts, including a repeat or a failed check.
 The host can use `approve(original, draft)` to record a yes before a trial.
 It covers those exact source texts and import tables. It gives no extra write right.
+Just the last yes is kept, and the next `decide()` after it counts as a try.
+The answer returns the text it checked as `draft`. Use that text, not the
+object the candidate came in.
 A grant checked in the same process is a convention between honest parts.
 It is not a security boundary.
 

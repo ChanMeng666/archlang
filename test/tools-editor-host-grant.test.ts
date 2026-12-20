@@ -1,7 +1,7 @@
 /**
  * One shared-wall edit under three host grants. Each inspection compiles each side
- * directly and via impact. Nine of the twenty inspections also reach the shared-wall
- * check (one compile and another impact). That makes 20 × 4 + 9 × 3 = 107 compiles.
+ * directly and via impact. Thirteen of the 27 inspections also reach the shared-wall
+ * check (one compile and another impact). That makes 27 × 4 + 13 × 3 = 147 compiles.
  */
 import { expect, it } from "vitest";
 // @ts-expect-error plain repository example outside the TypeScript program
@@ -61,6 +61,54 @@ it("binds the host's yes to both texts, even with equal measurements", () => {
   expect(original.source).toBe(startingPlan());
 }, 30_000);
 
+it("reads a draft once, and answers for the text it read", () => {
+  let reads = 0;
+  const short = candidate(original.source, 3950).source as string;
+  const shifting = {
+    get source() {
+      return ++reads === 1 ? short : draft.source;
+    },
+  };
+  const asked = openGrant(original, { choose: "each", write: true, expires: 10 });
+  asked.approve(original, draft);
+  expect(asked.decide(asked.grant, original, shifting, 1)).toMatchObject({
+    answer: "needs-yes",
+    mayWrite: false,
+    draft: { source: short },
+  });
+  expect(reads).toBe(1);
+
+  const { grant, decide } = openGrant(original, { ...automatic, write: true });
+  const later = { source: draft.source };
+  const row = decide(grant, original, later, 1);
+  later.source = draft.source.replace("1200 from start", "1400 from start");
+  expect(row).toMatchObject({ answer: "next-draft", mayWrite: true, draft: { source: draft.source } });
+  expect(Object.isFrozen(row.draft)).toBe(true);
+}, 30_000);
+
+it("writes only with both rights, and never for a truthy word", () => {
+  for (const [choose, write, answer] of [
+    ["never", true, "try-only"],
+    ["auto", "yes", "next-draft"],
+  ]) {
+    const { grant, decide } = openGrant(original, { choose, write, expires: 10 });
+    expect(decide(grant, original, draft, 1)).toMatchObject({ answer, mayWrite: false });
+  }
+}, 30_000);
+
+it("a grant with no expiry, or a missing time, allows nothing", () => {
+  const open = openGrant(original, { choose: "auto" });
+  expect(open.decide(open.grant, original, draft, 1)).toMatchObject({ answer: "refused", reason: { code: "expired" } });
+  const { grant, decide } = openGrant(original, automatic);
+  expect(decide(grant, original, draft)).toMatchObject({ answer: "refused", reason: { code: "expired" }, used: 0 });
+  expect(decide(grant, original, {}, 1)).toMatchObject({
+    answer: "unknown",
+    reason: { code: "missing-source" },
+    used: 1,
+  });
+  expect(decide(grant, original, undefined, 1)).toMatchObject({ answer: "unknown", mayWrite: false, used: 2 });
+}, 10_000);
+
 it("stops before a trial on expiry, missing trial rights or a changed grant", () => {
   const { grant, decide } = openGrant(original, automatic);
   expect(decide(grant, original, draft, 10)).toMatchObject({
@@ -94,6 +142,7 @@ it.each(["grant", "allowed", "approved"])(
       answer: "refused",
       reason: { code: "candidate-claim", field },
       mayWrite: false,
+      used: 1,
     });
   },
   10_000,
@@ -106,6 +155,11 @@ it.each([
     "partition 100",
     "partition 120",
     { code: "wall-thickness", wall: { change: "moved", thicknessBeforeMm: 100, thicknessAfterMm: 120 } },
+  ],
+  [
+    "  keep min clear living",
+    "  wall id=stub partition thickness 100 { (6000,0) (6000,3000) }\n  keep min clear living",
+    { code: "outside-scope", wall: { change: "added" } },
   ],
   ["living 3800", "living 3700", { code: "limit-changed", id: "living" }],
   ["keep min clear living 3800", "", { code: "limit-deleted", id: "living" }],
@@ -143,6 +197,8 @@ it("retains the text on a parse failure and both object rows on a lost identity"
     mayWrite: false,
   });
   expect(broken.difference.text).toContain("+bad");
+  broken.reason.errors[0].severity = "warning";
+  expect(decide(grant, original, { source: draft.source + "bad" }, 1).reason.code).toBe("cannot-compile");
   const renamed = decide(grant, original, { source: draft.source.replace("id=inner", "id=passage") }, 1);
   expect(renamed).toMatchObject({ answer: "unknown", reason: { code: "unpaired", id: "inner" }, mayWrite: false });
   expect(renamed.difference.report.changed).toEqual(
