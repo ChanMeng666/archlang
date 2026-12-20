@@ -542,9 +542,9 @@ export function drawBicycle(r: Rect, g: GlyphCtx): SceneNode[] {
   const thickness = S * 0.052;
   const sweep = S * 0.155;
   const stem = grip + sweep - thickness / 2;
+  // The top tube ends under the saddle and under the centre of the bar.
   g.seg(at(0.3, 0), axisPt(r, stem, 0));
 
-  // The top tube ends under the saddle and under the centre of the bar.
   const flare = Math.min(S * 0.118, L * 0.042);
   const rearL = axisPt(r, L * 0.277, -flare);
   const rearR = axisPt(r, L * 0.277, flare);
