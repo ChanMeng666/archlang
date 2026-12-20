@@ -1,4 +1,5 @@
-/** Movement phrases shared by impact and its lock, and the lock-only geometry comparison. */
+/** Movement phrases shared by impact and its lock, and the lock-only geometry comparison, which charges
+ *  the step meter for the segments and jambs it reads before walking them. */
 import type { Point } from "./ast.js";
 import type { WallChange } from "./diff.js";
 import { chargeSteps } from "./expr.js";
