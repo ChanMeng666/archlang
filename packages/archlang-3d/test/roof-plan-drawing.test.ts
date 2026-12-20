@@ -410,7 +410,8 @@ describe("north point and letter", () => {
     const [a, b, x, y] = rectOf(letters[0] as SvgText);
     expect(Math.hypot(Math.max(a - c.x, 0, c.x - x), Math.max(b - c.y, 0, c.y - y))).toBeGreaterThan(c.r);
     const angle = (Math.atan2((a + x) / 2 - c.x, c.y - (b + y) / 2) * 180) / Math.PI;
-    expect((angle + 360) % 360).toBeCloseTo(degrees, 1);
+    // The signed turn between the two, so a bearing of 0 and one a rounding short of 360 are the same.
+    expect(((angle - degrees + 540) % 360) - 180).toBeCloseTo(0, 1);
   });
   it.each(["north hidden", "north 30 hidden"])("%s reserves no column", (setting) => {
     expect(sheetOf(setting)).toBe(sheetOf(""));
