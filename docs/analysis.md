@@ -1338,9 +1338,16 @@ Opt-in like `stairs`; without `--facts` the key is absent and every other byte o
 `--overlay headroom` (`compile(src, { overlays: ["headroom"] })`) draws its `lines[]` on each
 storey's plan, labelled, and the roof's ridge (on each storey above that the roof covers too, over the
 rooms read under it). It names omitted and `unlined` rooms with `W_HEADROOM_NOT_DRAWN` and changes no figure here.
-For `no-lining`, it warns only if another room on that storey was measured under a roof lining, so an entry canopy alone leaves the hall unmeasured without a warning. It stays silent on a room that reads as open to the sky (a terrace, a deck). A known `clear_height` does not silence it, because that one figure does not say that the storey's flat ceiling covers the room; a hint quotes it.
-Like every storey fact it
-is absent from a plan that does not resolve (any error).
+For `no-lining`, the overlay names the room if another room on its storey was measured under a finished roof lining.
+It also names each `no-lining` room if no room has measured bands and the storey has a standing roof plane
+of its own or carried up to a room from below. Even an entrance canopy with a pitched face is enough for the
+overlay to warn that the hall is unmeasured. An eaves outline alone is insufficient. The overlay skips rooms
+that read as open to the sky (a terrace, a deck). A hint quotes a known `clear_height` because that figure
+alone cannot tell you whether the storey's flat ceiling covers the room.
+
+Once the measurement runs out of steps, the remaining rooms read `budget`. The overlay warns about the budget
+where a lining's box or a lower roof may reach the room. It cannot tell which of those rooms lack a lining.
+Like every storey fact, `headroom` is absent from a plan that does not resolve (any error).
 
 On a hip roof, each sloping lining ends at its actual hips or flat collar. The room is clipped
 to those edges and measured perpendicular to the contour lines. The headroom overlay and

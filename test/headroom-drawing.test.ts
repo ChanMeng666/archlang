@@ -73,7 +73,7 @@ import type { RRoom } from "../src/ir.js";
 import { dxfDeclaredLayers, dxfEntities, dxfTableRows, groupOf } from "./helpers/dxf.js";
 import { headroomLawRows } from "./helpers/headroom-law.js";
 import { runArch } from "./helpers/cli.js";
-import { WING_ATTIC } from "./tables/roof-storeys-plans.js";
+import { STAIRS_ATTIC, WING_ATTIC } from "./tables/roof-storeys-plans.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const GABLE = readFileSync(join(ROOT, "test/fixtures/roof-planes/gable-room.arch"), "utf8").replace(/\r\n/g, "\n");
@@ -629,11 +629,75 @@ suite("RM-D242: a room left out is named, only with the option", () => {
     expect(warned(plan(SHELL + house + wing + ROOF))[0]!.hints).toHaveLength(2);
   });
 
-  it("known limit: an entry canopy has a plane but no room measured under a lining, so Hall stays silent", () => {
+  const missing = (room: string, id: string, start: number, end: number) => ({
+    severity: "warning",
+    code: "W_HEADROOM_NOT_DRAWN",
+    message: `The headroom is not drawn in room ${room}: no finished roof lining covers it, so its headroom is unmeasured`,
+    hints: [
+      `The room is \`${id}\`; \`describe --facts headroom\` reports it with \`omitted: "no-lining"\`.`,
+      "If a roof covers the room, write `ceiling <mm>` on it; if none is drawn there, declare one. Otherwise treat its headroom as unmeasured.",
+    ],
+    span: { start, end },
+  });
+
+  it("an entry canopy has a plane but no room measured under a lining, so the overlay names Hall", () => {
     const src = readFileSync(join(ROOT, "test/fixtures/roof-planes/entry-canopy.arch"), "utf8");
     expect(describe(src, { facts: ["headroom"] }).headroom!.rooms).toEqual([{ id: "hall", omitted: "no-lining" }]);
     expect(compile(src, ON).errors).toEqual([]);
-    expect(warned(src)).toEqual([]);
+    expect(compile(src, ON).diagnostics).toEqual([missing('"Hall"', "hall", 406, 467)]);
+    expect(compile(src).diagnostics).toEqual([]);
+  });
+
+  it("the mono-pitch polygon leaves Main unmeasured", () => {
+    const src = headroomLawRows(ROOT).find((r) => r.name === "inline:polygon-rise")!.src;
+    expect(compile(src, ON).diagnostics).toEqual([missing('"Main"', "main", 114, 175)]);
+    expect(compile(src).diagnostics).toEqual([]);
+  });
+
+  it("three stairs: Living gains a warning beside the existing outer-surface warning one level up", () => {
+    const living = missing('"Living" on level 2', "living", 194, 259);
+    expect(compile(STAIRS_ATTIC, ON).diagnostics).toEqual([
+      {
+        ...living,
+        level: 2,
+        hints: [
+          ...living.hints,
+          "The storey's clear height is 2350 mm: that is the room's headroom only where the storey's flat ceiling covers it.",
+        ],
+      },
+      {
+        severity: "warning",
+        code: "W_HEADROOM_NOT_DRAWN",
+        level: 3,
+        message:
+          'The headroom is not drawn in room "Attic" on level 3: the roof of a storey below covers it, but no lining of that roof rises above this floor, so only the line where the roof meets the floor can be drawn',
+        hints: [
+          "The room is `attic`; `describe --facts headroom` reports its bands under the roof's outer surface, with `unlined: true`.",
+          "That roof declares no finished lining: where one runs on up past this floor, write its `ceiling <mm>` on the roof.",
+        ],
+        span: { start: 750, end: 816 },
+      },
+    ]);
+    expect(compile(STAIRS_ATTIC).diagnostics).toEqual([]);
+  });
+
+  it("names both rooms on a blank storey and only the wing once the house has a lining", () => {
+    const bare = plan(SHELL + house + wing + ROOF.replace(" ceiling 500", ""));
+    const lined = plan(SHELL + house + wing + ROOF);
+    const rooms = (src: string) => warned(src).map((d) => src.slice(d.span!.start, d.span!.end));
+    expect(rooms(bare)).toEqual([house.trim(), wing.trim()]);
+    expect(rooms(lined)).toEqual([wing.trim()]);
+    expect(rooms(bare.replace("Wing", "Roof terrace"))).toEqual([house.trim()]);
+    expect(compile(bare).diagnostics).toEqual([]);
+  });
+
+  it("a carried plane reaches a round room but neither room has bands", () => {
+    const tub = "  room id=tub circle at (3000,2000) radius 1000\n";
+    const src = plan(`level 1 height 2400 {\n${SHELL}${house}${ROOF}}\nlevel 2 {\n${tub}${wing}}\n`);
+    expect(warned(src).map((d) => [d.level, src.slice(d.span!.start, d.span!.end), d.hints![0]])).toEqual([
+      [2, tub.trim(), expect.stringContaining('omitted: "curved-room"')],
+      [2, wing.trim(), expect.stringContaining('omitted: "no-lining"')],
+    ]);
   });
 
   it("a level height, a plain outline and a demolished roof supply no lining", () => {

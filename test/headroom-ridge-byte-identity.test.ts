@@ -19,7 +19,7 @@
  * floor, so `floor_m2` and the band under 1 m lose 0.18 m², in the facts and in the table drawn. Before:
  * - ON `9feb208c553f718bb9892ce4e0fa88c72f59be7aab029f16d6aeda9a13257c11`;
  * - WITHOUT_RIDGES `5f3dad6390749e12ea69ac84b605710e0d569ceed27cbce7021343f47e1ca29d`, the tree before the ridge;
- *   the value now is this tree's, the one row that table holds which that tree did not give.
+ *   that row and the later diagnostic change for `stairs-attic` below are exceptions to the original measurement.
  */
 
 import { describe as suite, expect, it } from "vitest";
@@ -47,7 +47,8 @@ const ON: [string, string][] = [
   ["inline:wing-attic", "3a0657aa014dc9dfa3ba49ce5781129c53a1797939b85d3d61ef47b6aad3a525"],
   ["inline:section-attic", "89c9e5e282c6452c13723b3d31ff452ff9162334e40b18a486a76a9f9e0233ec"],
   ["inline:low-attic", "7db56388b0a6cc392b03ec6e398bc55a581c6a6f17fa475b1e21c013bd7b63bf"],
-  ["inline:stairs-attic", "f0da94766148031db6578dd88111d02ca26eaf1ae3f4d0c792f6e163f716ee2c"],
+  // RM9.200 wide rule: each unlined room on a storey with no measured headroom is named (was f0da9476)
+  ["inline:stairs-attic", "206c4213d6f724a2a6e8716d6130ca6b1b197635778042cde3042d4c0ad9bb2c"],
 ];
 
 /** `[plan, digest of that surface less the attic page's ridge strokes]`, measured on the tree before the ridge was carried. */
@@ -57,7 +58,8 @@ const WITHOUT_RIDGES: [string, string][] = [
   ["inline:wing-attic", "9c3dd931216f22787c42e9323a26b6ee1c002070f041d447356237d452ef92fe"],
   ["inline:section-attic", "9b0231e5a4777bd4d0358f2864f52f0d1421458f960cd15f225ea5f9ef7d184a"],
   ["inline:low-attic", "bb354cd2f5174242c609b58b2dab3cf26ecf4d297a5e10822b51663071e49a50"],
-  ["inline:stairs-attic", "af0af36d90883e81dbedd20e22db3f04673f92a7b164b247a83a5445ae4fc813"],
+  // RM9.200 wide rule: each unlined room on a storey with no measured headroom is named (was af0af36d)
+  ["inline:stairs-attic", "14167322ae79ac80d8f33957129ce57dab0abaf1896e8e93bd16498bc9e24a6b"],
 ];
 
 suite("the ridge carried onto an attic page — the byte-identity law", () => {
