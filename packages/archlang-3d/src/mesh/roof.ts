@@ -684,6 +684,7 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
     return best;
   };
   const ringsOf = (among: readonly Cover[]) => among.flatMap((c) => c.faces.map((f) => f.ring));
+  const bounds = new Map<Polygon, ReturnType<typeof box>>();
   /** A gable belongs to its room across the full wall thickness. A continuous
    * wall can meet both rooms: cut its cells at the room edges. On the outside
    * half of the wall use the nearer floor edge, as for a post past the eave. */
@@ -691,6 +692,24 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
     covers.flatMap((c): Cover[] => {
       if (c.faces.reduce((s, f) => s + overlapArea(poly, { outer: [...f.ring] }), 0) <= OVERLAP_MIN_UM2) return [];
       if (!c.rooms) return [c];
+      // Keep face contacts within the same rounding tolerance as sharesFace.
+      const wall = box(poly.outer);
+      const nearby = (room: Polygon) => {
+        let b = bounds.get(room);
+        if (!b) {
+          b = box(room.outer);
+          bounds.set(room, b);
+        }
+        return (
+          wall.x0 <= b.x1 + ON_LINE_UM &&
+          b.x0 <= wall.x1 + ON_LINE_UM &&
+          wall.y0 <= b.y1 + ON_LINE_UM &&
+          b.y0 <= wall.y1 + ON_LINE_UM
+        );
+      };
+      const masked = c.rooms.outlined.filter(nearby);
+      if (!masked.length) return [{ ...c, rooms: undefined }];
+      const exposed = c.rooms.other.filter(nearby);
       // A long contact can clear the area threshold yet be too narrow to stand.
       // Keep the wall together on the side with real contact in that case.
       const meets = (p: Polygon) => {
@@ -698,11 +717,11 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
         const split = cutUnder(poly, [p], "roof");
         return !split || split.under.some((q) => areaOf(q) > OVERLAP_MIN_UM2 && !thinStrip(q));
       };
-      let outlined = c.rooms.outlined.filter(meets);
-      let other = c.rooms.other.filter(meets);
+      let outlined = masked.filter(meets);
+      let other = exposed.filter(meets);
       if (!outlined.length && !other.length) {
-        outlined = c.rooms.outlined.filter((p) => sharesFace(poly, p));
-        other = c.rooms.other.filter((p) => sharesFace(poly, p));
+        outlined = masked.filter((p) => sharesFace(poly, p));
+        other = exposed.filter((p) => sharesFace(poly, p));
       }
       if (!outlined.length) return [{ ...c, rooms: undefined }];
       if (!other.length || onBoundary(poly, outlined, other)) return [];
