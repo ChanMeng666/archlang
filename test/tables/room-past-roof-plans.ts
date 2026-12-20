@@ -32,7 +32,13 @@ const FULL = "at (0,0) size 9000x7000";
 const CUT = "at (0,1552) size 9000x3896";
 /** A 37° gable, mirrored across its ridge or turned a quarter turn about the origin.
  * Coordinates below are in the original frame, where the lines round to 1552 and 5448. */
-export function dormerPlan(frame: "plain" | "mirror" | "turn", start: number, end: number, bay = false): string {
+export function dormerPlan(
+  frame: "plain" | "mirror" | "turn",
+  start: number,
+  end: number,
+  bay = false,
+  inset = 0,
+): string {
   const point = (x: number, y: number) =>
     frame === "turn" ? `(${-y},${x})` : `(${x},${frame === "mirror" ? 7000 - y : y})`;
   const rect = (x: number, y: number, w: number, h: number) =>
@@ -47,7 +53,7 @@ export function dormerPlan(frame: "plain" | "mirror" | "turn", start: number, en
   level 3 {
     wall exterior thickness 400 { ${ring} close }
     roof polygon ${point(3000, -300)} ${point(6000, -300)} ${point(6000, 3000)} ${point(3000, 3000)}
-    room id=attic ${rect(0, start, 9000, end - start)} label "Attic" uses storage
+    room id=attic ${rect(inset, start, 9000 - 2 * inset, end - start)} label "Attic" uses storage
     ${bay ? `room id=bay ${rect(3000, 0, 3000, 1552)} label "Bay" uses storage` : ""}
   }
 }

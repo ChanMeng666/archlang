@@ -391,8 +391,10 @@ function report(
     hints: [
       some
         ? `End the room at ${targets(past)}, the first ${grid > 0 ? `multiple of \`grid ${fmt3(grid)}\`` : "whole millimetre"} under the roof${whole ? "" : ", along the stretch given; beside it another roof stands against this one"}${roofed ? ", except where the other roof covers the floor" : ""}.`
-        : "None of the room is under the roof: take it out, or move it to where the roof is above this floor.",
-      roofed
+        : roofed
+          ? "Keep the part under the other roof and trim the room to that roof's outline."
+          : "None of the room is under the roof: take it out, or move it to where the roof is above this floor.",
+      roofed && some
         ? "Draw the floor under that other roof as a room of its own, or give this `level` its own `roof` over the whole room: a storey's own roof is read first."
         : "If this storey stands up through the roof below, give this `level` its own `roof`: a storey's own roof is read first.",
       ...(unlined

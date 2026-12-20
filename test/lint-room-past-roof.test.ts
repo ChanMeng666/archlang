@@ -385,6 +385,16 @@ describe("W_FLOOR_UNASSIGNED beside the line", () => {
   });
 
   for (const frame of ["plain", "mirror", "turn"] as const) {
+    it(`a room wholly past the line has 3 of its 3.6 metres under a dormer (${frame})`, () => {
+      const src = dormerPlan(frame, 0, 1500, false, 2700);
+      const [d, ...more] = of(src);
+      expect(more).toEqual([]);
+      expect(d!.message).toContain("only what the other roof drawn over it covers can have headroom");
+      expect(d!.hints![0]).toContain("Keep the part under the other roof");
+      expect(d!.hints!.join(" ")).not.toMatch(/None of the room|take it out/);
+      expect(d!.fixes).toBeUndefined();
+    });
+
     it(`a dormer at one edge leaves the fix at the other edge safe (${frame})`, () => {
       const src = dormerPlan(frame, 1552, 7000, true);
       const found = of(src);
