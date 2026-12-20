@@ -1,0 +1,322 @@
+// Copy beside installed_proof.mjs. Supply trusted definitions by ordinary local import.
+import { isDeepStrictEqual as same } from "node:util";
+import { deskpad, installation, isDirectRun, loadHost } from "./installed_proof.mjs";
+
+// The tree diamond with a written id, a radius expression and a refusal.
+const tree = {
+  kind: "tree",
+  keyword: "tree",
+  idPrefix: () => "tree",
+  parse(c) {
+    c.eatKeyword("tree");
+    const id = c.parseIdOpt();
+    const at = c.parsePoint();
+    c.eatKeyword("r");
+    return { kind: "tree", id, at, r: c.parseExpr() };
+  },
+  reads: (n) => ({ exprs: [n.at.x, n.at.y, n.r] }),
+  resolve(n, c) {
+    const at = c.snapPt(c.evalPt(n.at));
+    const r = c.snap(c.evaluate(n.r));
+    if (r <= 0) c.diag({ severity: "error", code: "TREE_SIZE", message: "Use a positive radius", span: n.span });
+    return { kind: "tree", id: c.id, span: n.span, at, r };
+  },
+  transform: (e, t) => ({ ...e, id: t.id, at: t.point(e.at) }),
+  bounds: ({ at: { x, y }, r }) => [
+    { x: x - r, y: y - r },
+    { x: x + r, y: y + r },
+  ],
+  measures: (e) => [e.r],
+  drawCost: () => 1,
+  render({ at: { x, y }, r }) {
+    const pts = [
+      { x, y: y - r },
+      { x: x + r, y },
+      { x, y: y + r },
+      { x: x - r, y },
+    ];
+    return [
+      { layer: "furniture", prim: { t: "polygon", pts }, paint: { fill: "#2e7d32", stroke: "#1b5e20", width: 10 } },
+    ];
+  },
+};
+
+const plan = (body) => `plan "Probe" { units mm ${body} }`;
+const desk = (w) => plan(`deskpad id=mine at (600,800) wide ${w} deep 700`);
+const grove = (r) => plan(`let P = ${r} tree id=tree_1 (1000,1000) r P`);
+const record = { host: "1.74.1", licence: "MIT", uninstall: "omit definition: E_PARSE, remove statement: compiles" };
+
+export const samples = [
+  {
+    ...record,
+    element: deskpad,
+    version: "example-1",
+    id: "mine",
+    success: desk(1400),
+    refusal: desk(0),
+    error: "DESKPAD_SIZE",
+    plain: plan(""),
+    points: "600,800 2000,800 2000,1500 600,1500",
+    edit: desk(1600),
+    moved: "600,800 2200,800 2200,1500 600,1500",
+    placed: plan(
+      "component bay() { deskpad id=mine at (0,0) wide 1400 deep 700 } place bay() as a at (3000,1200) rotate 90",
+    ),
+    turned: "3000,1200 3000,2600 2300,2600 2300,1200",
+  },
+  {
+    ...record,
+    element: tree,
+    version: "example-1",
+    id: "tree_1",
+    success: grove(400),
+    refusal: grove(0),
+    error: "TREE_SIZE",
+    plain: plan("let P = 400"),
+    points: "1000,600 1400,1000 1000,1400 600,1000",
+    edit: grove(500),
+    moved: "1000,500 1500,1000 1000,1500 500,1000",
+    param: "P",
+    placed: plan("component grove() { tree (1000,500) r 300 } place grove() as a at (20000,0) mirror x"),
+    turned: "19000,200 19300,500 19000,800 18700,500",
+  },
+];
+
+const errors = (r) => r.diagnostics.filter((d) => d.severity === "error").map((d) => d.code);
+// Everything the element drew, read from annotate's element tags. Only a furniture polygon is
+// measured. Anything else is listed by layer and shape, so the row cannot pass without it.
+// Walls and elements an element derives draw under other tags, so their hooks alone fail the rows.
+const drawn = (r, element) => [
+  ...["yieldsWalls", "yieldsElements"].filter((k) => typeof element[k] === "function").map((k) => `unmeasured ${k}`),
+  ...r.scene.nodes
+    .filter((n) => n.elementKind === element.kind)
+    .map((n) =>
+      n.prim.t === "polygon" && n.layer === "furniture"
+        ? n.prim.pts.map((p) => `${p.x},${p.y}`).join(" ")
+        : `unmeasured ${n.layer} ${n.prim.t}`,
+    ),
+];
+
+// These single-outline plans export one A-FURN LINE per edge. DXF y is up.
+function edges(dxf) {
+  const entities = dxf.replaceAll("\r", "").split("\nENTITIES\n")[1].split("\n0\nENDSEC")[0];
+  return entities
+    .split(/(?:^|\n)0\nLINE\n/)
+    .slice(1)
+    .flatMap((line) => {
+      const fields = line.split("\n");
+      const codes = new Map();
+      for (let i = 0; i < fields.length && fields[i] !== "0"; i += 2) codes.set(fields[i], fields[i + 1]);
+      return codes.get("8") === "A-FURN"
+        ? [`${codes.get("10")},${-codes.get("20")}>${codes.get("11")},${-codes.get("21")}`]
+        : [];
+    });
+}
+
+// Compare inputs before byKeyword loses shadowed definitions. Only an explicit,
+// same-kind replacement of the named definition is intentional here.
+function registration(host, plugins, element, replaces) {
+  const seen = new Set(host.createRegistry().order);
+  const registry = host.createRegistry(plugins);
+  if (!plugins.includes(element)) return ["definition missing"];
+  const conflicts = [];
+  let replaced = false;
+  for (const def of plugins) {
+    host.registerElement(def);
+    if (seen.has(def)) continue;
+    for (const prior of seen) {
+      if (prior.keyword !== def.keyword && prior.kind !== def.kind) continue;
+      if (
+        def === element &&
+        prior === replaces &&
+        prior.kind === def.kind &&
+        prior.keyword === def.keyword &&
+        registry.byKeyword.get(def.keyword) === def
+      ) {
+        replaced = true;
+        continue;
+      }
+      conflicts.push(
+        `${def.keyword}: ${prior.kind} vs ${def.kind}, selected ${registry.byKeyword.get(def.keyword)?.kind}`,
+      );
+    }
+    seen.add(def);
+  }
+  if (replaces && !replaced) conflicts.push("replacement mismatch");
+  return conflicts;
+}
+
+function recorder(host, rows) {
+  return function probe(check, api, declared, expected, read, skip) {
+    const missing = api.split(" ").filter((k) => typeof host[k] !== "function");
+    const row = { check, api, available: !missing.length, declared, expected };
+    rows.push(row);
+    if (missing.length) return Object.assign(row, { status: "not supported", reason: "missing " + missing.join(", ") });
+    if (skip) return Object.assign(row, { status: "not run", reason: skip });
+    try {
+      row.actual = read() ?? null;
+      row.status = same(row.actual, expected) ? "verified" : "failed";
+    } catch (e) {
+      row.status = "failed";
+      row.reason = String(e);
+    }
+    return row;
+  };
+}
+
+export function check(host, sample) {
+  const { element, id, success, refusal, points, edit, moved, param, placed, turned, plain } = sample;
+  const opts = { plugins: sample.plugins ?? [element] };
+  // Tags change the SVG, so only the drawing rows compile with them. SVG and DXF read the plain result.
+  const tagged = { ...opts, annotate: true };
+  const rows = [];
+  const probe = recorder(host, rows);
+  const hook = (name) => typeof element[name] === "function";
+  const target = (e) => e.id === id && e.kind === element.kind;
+  const register = () => registration(host, opts.plugins, element, sample.replaces);
+  const mode = sample.replaces ? "replacement" : "registration";
+  const reg = probe(mode, "registerElement createRegistry", true, [], register);
+  const blocked = reg.status !== "verified" && "registration not verified";
+  let result;
+  function compile() {
+    result = host.compile(success, opts);
+    return errors(result);
+  }
+  function identity() {
+    const e = host.resolvePlan(success, opts).ir.elements.find(target);
+    return e && [e.kind, e.id];
+  }
+  function outline(source) {
+    const r = host.compile(source, tagged);
+    return errors(r).length ? errors(r) : drawn(r, element);
+  }
+  function dependencies() {
+    const { ok, depends } = host.describe(success, { ...opts, facts: ["depends"] });
+    if (!ok || !depends) return "no dependency facts";
+    return depends.unknown?.find(target)?.reason ?? depends.elements.find(target)?.params;
+  }
+  function lockOn(after) {
+    const { ok, lock } = host.impact(success, after, { ...opts, lock: [id] });
+    if (!ok || !lock?.checked || !same(lock.locked, [id]) || lock.refused.length || lock.ok !== (after === success))
+      return lock?.refused?.length ? lock.refused.map((r) => r.code) : lock;
+    return lock.violations.map((v) => (target(v) && !["appeared", "vanished"].includes(v.change) ? v.code : v));
+  }
+  function projection() {
+    const a = host.planToJson(success, opts);
+    const b = host.planToJson(plain, opts);
+    if (!a.json || !b.json || errors(a).length || errors(b).length) return "invalid projection";
+    const loss = a.dropped?.find((d) => d.clause === "extension" && d.text === element.keyword && d.ids?.includes(id));
+    return [same(a.json, b.json) ? "same document" : "different", loss ? id : "unreported"];
+  }
+  const svg = () =>
+    [...result.svg.matchAll(/<polygon points="([^"]+)"/g)].find((m) => m[1] === points)?.[1] ?? "missing outline";
+  const dxf = () => edges(host.toDxf(result.scene));
+  const loop = points.split(" ").map((v, i, vs) => v + ">" + vs[(i + 1) % vs.length]);
+  const lint = () => host.lint(success, opts).map((d) => d.code);
+  const omit = () => [errors(host.compile(success)), errors(host.compile(plain))];
+  const reject = () => errors(host.compile(refusal, opts));
+  const compiled = probe("compile", "compile", !!success, [], compile, blocked);
+  const stop = compiled.status !== "verified" && "success plan did not compile";
+  probe("parse", "resolvePlan", hook("parse"), [element.kind, id], identity, stop);
+  probe("refusal", "compile", !!refusal, [sample.error], reject, blocked || (!refusal && "no refusal"));
+  probe("lint", "lint", true, sample.lint ?? [], lint, stop);
+  const draw = probe("draw", "compile", hook("render"), [points], () => outline(success), stop);
+  // A placement that leaves the outline where it was cannot show that transform ran.
+  const placement =
+    blocked || (!placed && "no placement") || (turned === points && "placement does not move the outline");
+  probe("transform", "compile", hook("transform"), [turned], () => outline(placed), placement);
+  const change = probe("edit", "compile", !!edit, [moved], () => outline(edit), blocked || (!edit && "no edit"));
+  const noChange =
+    (draw.status !== "verified" || change.status !== "verified" || moved === points) && "no verified geometry change";
+  const noParam = noChange || (!param && hook("reads") && "no parameter edit");
+  const reads = probe("reads", "describe", hook("reads"), param ? [param] : "reads-undeclared", dependencies, noParam);
+  if (!hook("reads") && reads.actual === "reads-undeclared") reads.status = "not supported";
+  const lock = () => [success, edit].map(lockOn);
+  probe("lock", "impact", !!id, [[], ["E_LOCKED_ELEMENT_CHANGED"]], lock, noChange);
+  probe("SVG", "compile", !!points, points, svg, stop);
+  probe("DXF", "toDxf", !!points, loop, dxf, stop);
+  const noTwin = stop || (!plain && "no plain twin");
+  probe("projection loss", "planToJson", !!plain, ["same document", id], projection, noTwin);
+  probe("omit plugin", "compile", !!plain, [["E_PARSE"], []], omit, noTwin);
+  return rows;
+}
+
+export function styles(host) {
+  const rows = [];
+  const probe = recorder(host, rows);
+  const wall = "wall exterior thickness 200";
+  const line = "{ (0,0) (4000,0) }";
+  probe("theme", "registerTheme compile", true, [[], false, true], () => {
+    const source = plan(`theme neon {} ${wall} ${line}`);
+    const theme = host.registerTheme("neon", { bg: "#00ff88" });
+    const r = host.compile(source, { themes: [theme] });
+    return [errors(r), host.compile(source).svg.includes("#00ff88"), r.svg.includes("#00ff88")];
+  });
+  let calls = 0;
+  const fill = probe("fill", "registerHatch compile", true, [[], true, true], () => {
+    const hatch = host.registerHatch("weave", {
+      natural: 0,
+      dxfPattern: "ANSI31",
+      build(id) {
+        calls++;
+        return `<pattern id="${id}" width="8" height="8"><path stroke="#abcdef" d="M0 0L8 8"/></pattern>`;
+      },
+    });
+    const r = host.compile(plan(`${wall} material weave ${line}`), { hatches: [hatch] });
+    return [r.diagnostics.map((d) => d.code), calls > 0, r.svg.includes("#abcdef")];
+  });
+  if (!calls && fill.actual?.[0].includes("W_UNKNOWN_MATERIAL")) fill.status = "not supported";
+  return rows;
+}
+
+export function report(host, info, examples = samples) {
+  const pairs = examples.map(({ element, version, host, licence, uninstall, success, refusal }) => ({
+    kind: element.kind,
+    keyword: element.keyword,
+    hooks: Object.keys(element).filter((k) => typeof element[k] === "function"),
+    version,
+    host,
+    hostMatches: host === info.version,
+    licence,
+    uninstall,
+    success,
+    refusal,
+  }));
+  const rows = examples.flatMap((s, i) => check(host, s).map((row) => ({ sample: pairs[i].kind, ...row })));
+  rows.push(...styles(host).map((row) => ({ sample: "wall", ...row })));
+  return { ...info, pairs, rows };
+}
+
+export function table({ resolved, version, pairs, rows }) {
+  return [
+    `@chanmeng666/archlang ${version}  ${resolved}`,
+    ...pairs.map((p) => "Author record " + JSON.stringify(p)),
+    "sample | check | API | available | declared | status | expected | observed or reason",
+    ...rows.map((r) =>
+      [
+        r.sample,
+        r.check,
+        r.api,
+        r.available,
+        r.declared,
+        r.status,
+        JSON.stringify(r.expected),
+        r.reason ?? JSON.stringify(r.actual),
+      ].join(" | "),
+    ),
+  ].join("\n");
+}
+
+if (isDirectRun(import.meta.url)) {
+  try {
+    const info = installation();
+    if (!info.version) throw new Error("Installed version not proved: " + JSON.stringify(info));
+    const data = report(await loadHost(), info);
+    console.log(process.argv.includes("--json") ? JSON.stringify(data, null, 2) : table(data));
+    process.exitCode =
+      data.pairs.every((p) => p.hostMatches) && data.rows.every((r) => r.status === "verified") ? 0 : 1;
+  } catch (e) {
+    console.error(String(e));
+    process.exitCode = 2;
+  }
+}

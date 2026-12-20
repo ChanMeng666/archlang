@@ -616,7 +616,10 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
         exampleCount: 0,
         hero: HERO,
       });
-      expect(md.split(`\n  ${c.noPicture}`).length - 1, "the home tile and the /extend card").toBe(2);
+      // Each entry without a picture, the planted one and any real one, reads it twice.
+      const without = planted.community.filter((e) => !e.picture).length;
+      expect(without).toBeGreaterThan(0);
+      expect(md.split(`\n  ${c.noPicture}`).length - 1, "the home tile and the /extend card").toBe(2 * without);
       // The home tile still carries its caption under the words.
       const caption = pictureCaption(c, gone);
       expect(caption).toContain("arch_new_tools");

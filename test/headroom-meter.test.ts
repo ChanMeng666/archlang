@@ -49,7 +49,8 @@ vi.mock("../src/geometry/slab-area.js", async (importOriginal) => {
 
 import { resolvePlan } from "../src/index.js";
 import { measureHeadroom } from "../src/analyze/headroom.js";
-import { headroomLayer } from "../src/overlays/headroom.js";
+import { headroomLayer, headroomWarningScope } from "../src/overlays/headroom.js";
+import { MAX_EVAL_STEPS } from "../src/expr.js";
 import type { ResolvedPlan, RRoom } from "../src/ir.js";
 import { GABLE_ATTIC, WING_ATTIC } from "./tables/roof-storeys-plans.js";
 
@@ -126,6 +127,18 @@ suite("headroom — charged before it works", () => {
     ]);
     expect(spy.calls.map((c) => c.name)).not.toContain("slabAreas");
     chargedBefore();
+  });
+
+  it("drops the storey warning when the separate scan cannot afford to look for roof planes", () => {
+    const ir = withRooms([{ ...ROOM, at: { x: 9000, y: 0 } }]);
+    const rooms = measureHeadroom([ir])[0]!;
+    expect(rooms).toEqual([{ id: "attic", omitted: "no-lining" }]);
+    expect(headroomWarningScope(ir, rooms)).toBe("unmeasured");
+    // The room has already cost a step. A sparse tail makes the element scan exceed the meter
+    // without allocating millions of elements or spending the measurement's own budget.
+    const elements = [...ir.elements];
+    elements[MAX_EVAL_STEPS - 1] = ROOM;
+    expect(headroomWarningScope({ ...ir, elements }, rooms)).toBeUndefined();
   });
 
   it("beside a measured room, the overlay keeps the budget reason and never guesses a missing lining", () => {

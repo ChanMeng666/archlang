@@ -111,6 +111,9 @@ What the community projects make, one picture each:
 <td width="50%" align="center" valign="top"><a href="https://archlang.uk/community/two-storey-section.svg"><img src="./docs-site/public/community/two-storey-section.svg" width="100%" alt="The ground floor of ArchLang's two-storey example beside a section through its stair from archlang-section, an independent community tool by gerontec (not reviewed by ArchLang's maintainers). The section is not a compliance check." /></a><br><sub>archlang-section by gerontec · MIT licence · independent tool, not reviewed by ArchLang's maintainers</sub></td>
 <td width="50%" align="center" valign="top"><a href="https://archlang.uk/community/two-storey-roof.svg"><img src="./docs-site/public/community/two-storey-roof.svg" width="100%" alt="The first floor of ArchLang's two-storey example beside a timber roof frame and cut list from archlang-roof, an independent community package by gerontec (not reviewed by ArchLang's maintainers). The frame is not a structural design or a compliance check." /></a><br><sub>archlang-roof by gerontec · MIT licence · independent package, not reviewed by ArchLang's maintainers</sub></td>
 </tr>
+<tr>
+<td width="50%" align="center" valign="top">No picture yet.<br><sub>hausverwaltung by gerontec · MIT licence · independent tool, not reviewed by ArchLang's maintainers</sub></td>
+</tr>
 </table>
 
 **Official**, maintained in this repository:
@@ -132,6 +135,7 @@ What the community projects make, one picture each:
 | [@webwriter/floor-plan](https://www.npmjs.com/package/@webwriter/floor-plan) | webwriter-app | A WebWriter widget to draw and furnish a measured floor plan, powered by ArchLang. | `npm install @webwriter/floor-plan` | npm, [source](https://github.com/webwriter-app/floor-plan) | independent tool, not reviewed | MIT |
 | [archlang-section](https://github.com/gerontec/archlang-section) | gerontec | Rudimentary building sections (Schnitte) for ArchLang floor plans as SVG, PNG and DXF, read from ArchLang's exports; also a stair check. | `git clone https://github.com/gerontec/archlang-section` | GitHub, [source](https://github.com/gerontec/archlang-section) | independent tool, not reviewed | MIT |
 | [archlang-roof](https://www.npmjs.com/package/archlang-roof) | gerontec | A timber roof frame (ridge beam, rafters, headers round chimneys and roof windows) for an ArchLang plan and a PV module layout for its gable roof, with a framing plan, a cut list and an optional preliminary design for the structural engineer (EN 1995-1-1 with the German National Annex). Not a structural proof, and not an electrical or fire-safety design. | `npx archlang-roof plan.arch --config roof.json` | npm, [source](https://github.com/gerontec/archlang-section/tree/main/roof) | independent package, not reviewed | MIT |
+| [hausverwaltung](https://github.com/gerontec/hausverwaltung) | gerontec | Property and facility management for residential buildings (PHP and MariaDB, German user interface). It attaches ArchLang's exported PDF, SVG, PNG and DXF files to flats and properties as links, so a new export shows at once. It does not read what is in them. | `git clone https://github.com/gerontec/hausverwaltung` | GitHub, [source](https://github.com/gerontec/hausverwaltung) | independent tool, not reviewed | MIT |
 
 Independent projects by other people. ArchLang's maintainers have not reviewed them, listing is not an endorsement, and none of them is a compliance check. [Listing criteria](https://archlang.uk/reference#community-packages).
 
