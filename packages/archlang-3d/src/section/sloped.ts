@@ -194,11 +194,9 @@ interface Poly {
 interface Context {
   faces: Face[];
   spans: Span[];
-  /** Raw places of every mark, sorted. */
-  marks: number[];
-  /** Corners: the faces' ends and the plane's crossings, by u; and their places along the view alone. */
+  /** One mark per corner, including repeats where several have the same u. */
   corners: Pt[];
-  cornerUs: number[];
+  marks: number[];
   /** Faces by `u0`, and the most `u1` over each block of them (an interval tree laid flat). */
   byStart: Face[];
   starts: number[];
@@ -220,29 +218,17 @@ const fold = (xs: readonly number[]): number[] => {
 
 /** `seen`: the corners of what stands still as it is seen, where it changes from one face to another. */
 function contextOf(faces: Face[], spans: Span[], seen: readonly Pt[]): Context {
-  const marks: number[] = [];
-  const corners: Pt[] = [];
-  for (const p of seen) {
-    marks.push(p[0]);
-    corners.push(p);
-  }
-  for (const f of faces) {
-    marks.push(f.u0, f.u1);
-    corners.push([f.u0, depthOf(f, f.u0)], [f.u1, depthOf(f, f.u1)]);
-  }
-  for (const c of spans) {
-    marks.push(c.u0, c.u1);
-    corners.push([c.u0, 0], [c.u1, 0]);
-  }
-  marks.sort((x, y) => x - y);
+  const corners: Pt[] = [...seen];
+  for (const f of faces) corners.push([f.u0, depthOf(f, f.u0)], [f.u1, depthOf(f, f.u1)]);
+  for (const c of spans) corners.push([c.u0, 0], [c.u1, 0]);
   corners.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
   const byStart = [...faces].sort((f, g) => f.u0 - g.u0 || f.u1 - g.u1);
-  const ends = faces.map((f) => f.u1).sort((x, y) => x - y);
+  const ends = faces.map((f) => f.u1);
   for (const c of spans) ends.push(c.u1);
   ends.sort((x, y) => x - y);
   const starts = [...faces.map((f) => f.u0), ...spans.map((c) => c.u0)].sort((x, y) => x - y);
-  const cornerUs = corners.map((c) => c[0]);
-  return { faces, spans, marks, corners, cornerUs, byStart, starts, ends, maxEnd: fold(byStart.map((f) => f.u1)) };
+  const marks = corners.map((c) => c[0]);
+  return { faces, spans, marks, corners, byStart, starts, ends, maxEnd: fold(byStart.map((f) => f.u1)) };
 }
 
 /** A face's depth at `u` on its own line, not rounded and not held at its ends. */
@@ -334,7 +320,7 @@ function pairsOf(ctx: Context, polys: readonly Poly[], section: boolean): number
   }
   for (const [a, b] of movingEdges) {
     const [lo, hi] = spread(a, b);
-    n += countIn(ctx.cornerUs, lo, hi) + (section ? countIn(ctx.marks, lo, hi) : 0);
+    n += countIn(ctx.marks, lo, hi) * (section ? 2 : 1);
   }
   // Every edge is walked against every corner, moving or not.
   return n + all.length * edges.length * (section ? 2 : 1);
@@ -406,7 +392,7 @@ function events(z0: Um, z1: Um, ctx: Context, polys: readonly Poly[], section: b
     const [lo, hi] = spread(e.a, e.b);
     if (moving) {
       // A corner that stands still on a moving edge; in a section, the edge's crossing of the plane passing a mark.
-      for (let n = below(ctx.cornerUs, lo); n < ctx.corners.length; n++) {
+      for (let n = below(ctx.marks, lo); n < ctx.corners.length; n++) {
         const c = ctx.corners[n] as Pt;
         if (c[0] > hi) break;
         tally.work++;
@@ -915,11 +901,9 @@ function pieceLooks(plan: Plan, ctx: Context, statics: number, moving: readonly 
 }
 
 /** The pieces of band `k` that moves, low to high, each worked out and read at both ends. */
-function movingBand(plan: Plan, band: BandAt, splits: readonly number[]): RawBand[] {
-  const statics = band.stills.flatMap((x) => x.faces.filter((f) => f.i0 < f.i1));
-  const cuts = band.stills.flatMap((x) => x.spans.filter((c) => c.i0 < c.i1));
+function movingBand(plan: Plan, band: BandAt, ctx: Context, heights: readonly number[]): RawBand[] {
+  const { faces: statics, spans: cuts } = ctx;
   const snapStill = snapper(plan.grid, plan.ends);
-  const heights = [band.z0, ...splits, band.z1];
   const out: RawBand[] = [];
   for (let n = 0; n + 1 < heights.length; n++) {
     const [z0, z1] = [heights[n] as number, heights[n + 1] as number];
@@ -928,22 +912,28 @@ function movingBand(plan: Plan, band: BandAt, splits: readonly number[]): RawBan
     const movedCuts = edges.flatMap((e) => e.spans);
     const marks = [...moved.flatMap((f) => [f.u0, f.u1]), ...movedCuts.flatMap((c) => [c.u0, c.u1])];
     const g = piecesGrid(plan.grid, plan.ends, marks);
-    const here: Array<Face & { src?: Face }> = [
-      ...statics.map((f) => ({ ...f, i0: g.still[f.i0] as number, i1: g.still[f.i1] as number, src: f })),
-      ...moved.map((f) => ({ ...f, i0: g.of.get(f.u0) as number, i1: g.of.get(f.u1) as number, src: f })),
-    ].filter((f) => f.i0 < f.i1);
-    const cut: Array<Span & { src?: Span }> = [
-      ...cuts.map((c) => ({ ...c, i0: g.still[c.i0] as number, i1: g.still[c.i1] as number, src: c })),
-      ...movedCuts.map((c) => ({ ...c, i0: g.of.get(c.u0) as number, i1: g.of.get(c.u1) as number, src: c })),
-    ].filter((c) => c.i0 < c.i1);
+    // Only the grid indices change. Keep the end geometry on the source and build
+    // each working list in one pass, in the same order for ties in solve.
+    const here: Array<Face & { src: Face }> = [];
+    const cut: Array<Span & { src: Span }> = [];
+    const addFace = (src: Face, i0: number, i1: number): void => {
+      if (i0 < i1) here.push({ a: src.a, b: src.b, u0: src.u0, u1: src.u1, solid: src.solid, i0, i1, src });
+    };
+    const addCut = (src: Span, i0: number, i1: number): void => {
+      if (i0 < i1) cut.push({ u0: src.u0, u1: src.u1, solid: src.solid, i0, i1, src });
+    };
+    for (const f of statics) addFace(f, g.still[f.i0] as number, g.still[f.i1] as number);
+    for (const f of moved) addFace(f, g.of.get(f.u0) as number, g.of.get(f.u1) as number);
+    for (const c of cuts) addCut(c, g.still[c.i0] as number, g.still[c.i1] as number);
+    for (const c of movedCuts) addCut(c, g.of.get(c.u0) as number, g.of.get(c.u1) as number);
     const mids = solve(g.grid, g.ends, here, cut);
     if (mids.length === 0) continue;
     // At each breakpoint, the first face or cut that moves and starts or ends there: what a boundary with no
     // face of its own is read off. Made once a piece, from the faces and cuts the piece is worked out over.
     const third = new Map<number, { x: Face | Span; right: boolean }>();
     for (const x of [...here, ...cut]) {
-      if (!("end" in (x.src as object))) continue;
-      for (const i of [x.i0, x.i1]) if (!third.has(i)) third.set(i, { x: x.src as Face | Span, right: x.i1 === i });
+      if (!("end" in x.src)) continue;
+      for (const i of [x.i0, x.i1]) if (!third.has(i)) third.set(i, { x: x.src, right: x.i1 === i });
     }
 
     /** A face as it is at end `e`: one that stands still is itself. */
@@ -1162,8 +1152,8 @@ export function footedEnvelope(solids: readonly Solid[], view: View): RawEnvelop
       still(band.z0, band.z1, stillBand(plan, band));
       continue;
     }
-    const ready = prepareBand(plan, band, () => true, meter);
-    for (const b of movingBand(plan, band, (ready as { heights: number[] }).heights.slice(1, -1))) {
+    const { ctx, heights } = prepareBand(plan, band, () => true, meter) as { ctx: Context; heights: number[] };
+    for (const b of movingBand(plan, band, ctx, heights)) {
       // Where nothing with a foot shows and every piece is as it was at the band's foot, the band is the band of
       // prisms there would be, and is written as one.
       const top = b.top as Piece[];
