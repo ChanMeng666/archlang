@@ -230,7 +230,7 @@ function fixOf(
   if (!statements || !room.span || room._file !== undefined || room._instance !== undefined) return undefined;
   const [roof] = over;
   if (over.length !== 1 || !roof || isWetRoom(room)) return undefined;
-  if (!roof.strips.every((b) => !(b[0] < b[2] && b[1] < b[3]) || roofs.past.includes(b))) return undefined;
+  if (!roof.strips.every((b) => !(b[0] < b[2] && b[1] < b[3]) || roofs.past.get(b)?.length === 0)) return undefined;
   if (ring.some((p, i) => p.x !== ring[(i + 1) % ring.length]!.x && p.y !== ring[(i + 1) % ring.length]!.y))
     return undefined;
 

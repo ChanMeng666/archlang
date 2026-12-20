@@ -827,8 +827,8 @@ function nonRoomCover(ctx: LintContext): FaceRoom[] {
   // Floor past the line where the roof of a storey below meets this one: no headroom, so no room's to claim.
   const roofs = ctx.building.roofs?.();
   if (roofs && roofs !== "budget")
-    for (const [x0, y0, x1, y1] of roofs.past)
-      out.push({ id: "", at: { x: x0, y: y0 }, size: { w: x1 - x0, h: y1 - y0 } });
+    for (const [[x0, y0, x1, y1], except] of roofs.past)
+      out.push({ id: "", at: { x: x0, y: y0 }, size: { w: x1 - x0, h: y1 - y0 }, except });
   return out;
 }
 

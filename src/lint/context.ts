@@ -135,7 +135,7 @@ export type RoofReader = (levels: readonly ResolvedLevel[]) => (i: number) => Ro
 export interface RoofsAbove {
   layers: RoofLayers;
   /** The floor past their lines with no headroom for certain (`floorPastRoofs`). */
-  past: readonly PlanBox[];
+  past: ReadonlyMap<PlanBox, Point[][]>;
   /** The number of the storey a carried roof is written on. */
   levelOf: (c: CarriedRoof) => number;
   /**

@@ -31,7 +31,7 @@ import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import { roofsAbove } from "../src/lint/roofs-above.js";
 import { lintStoreys } from "../src/lint/storeys.js";
 import { makeVirtualWorld } from "../src/world.js";
-import { attic, edited, FIX_TABLE, ringed } from "./tables/room-past-roof-plans.js";
+import { attic, dormerPlan, edited, FIX_TABLE, ringed } from "./tables/room-past-roof-plans.js";
 import { GABLE_ATTIC, LOW_ATTIC, SECTION_ATTIC, TWO_OWN_ROOFS, WING_ATTIC } from "./tables/roof-storeys-plans.js";
 
 const CODE = "W_ROOM_PAST_ROOF";
@@ -364,13 +364,39 @@ describe("W_FLOOR_UNASSIGNED beside the line", () => {
     expect(d!.message).toContain("9.02 m²");
   });
 
-  it("a strip another roof stands over part of is not assigned; one it only touches is", () => {
+  it("a strip another roof covers in full is not assigned; one it only touches is", () => {
     const own = (y0: number, y1: number) =>
-      ringed("at (0,1552) size 9000x3896", `    roof polygon (3000,${y0}) (6000,${y0}) (6000,${y1}) (3000,${y1})\n`);
+      ringed("at (0,1552) size 9000x3896", `    roof polygon (0,${y0}) (9000,${y0}) (9000,${y1}) (0,${y1})\n`);
     // The south strip inside the walls: 8600 × 1352, up to the room.
     expect(of(own(-300, 3000), EMPTY).map((d) => /[\d.]+ m²/.exec(d.message)![0])).toEqual(["11.63 m²"]);
     expect(of(own(1552, 3000), EMPTY)).toEqual([]);
   });
+
+  it("cuts out a triangle by its outline and two overlapping dormers by their union", () => {
+    const area = (...rings: string[]) =>
+      of(ringed("at (0,1552) size 9000x3896", rings.map((r) => `    roof polygon ${r}\n`).join("")), EMPTY).map(
+        (d) => /[\d.]+ m²/.exec(d.message)![0],
+      );
+    // Half of 3000 × 1352, then two 2000 × 1352 roofs sharing a metre.
+    expect(area("(3000,200) (6000,200) (4500,1552)")).toEqual(["2.03 m²"]);
+    expect(
+      area("(3000,200) (5000,200) (5000,1552) (3000,1552)", "(4000,200) (6000,200) (6000,1552) (4000,1552)"),
+    ).toEqual(["4.06 m²"]);
+  });
+
+  for (const frame of ["plain", "mirror", "turn"] as const) {
+    it(`only the dormer needs a room after following the hint (${frame})`, () => {
+      const start = dormerPlan(frame, 0, 7000);
+      expect(of(start).map((d) => d.hints![1])).toEqual([expect.stringContaining("room of its own")]);
+      const cut = dormerPlan(frame, 1552, 5448);
+      // 3 m wide, from the inner face at 200 to the roof line at 1551.70,
+      // plus the two rounding gaps of 0.30 mm across the whole face.
+      expect(of(cut, EMPTY).map((d) => d.message)).toEqual([expect.stringContaining("4.06 m²")]);
+      const split = dormerPlan(frame, 1552, 5448, true);
+      expect([...of(split), ...of(split, EMPTY)]).toEqual([]);
+      expect(skipsOf(split)).toEqual([]);
+    });
+  }
 
   it("beside a valley the floor is not assigned", () => {
     const ring = "    wall id=up exterior thickness 420 { (0,4400) (11500,4400) (11500,11940) (0,11940) close }\n";
