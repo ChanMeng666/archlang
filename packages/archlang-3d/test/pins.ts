@@ -56,5 +56,11 @@ export const PIN_TOOL = { archlang3d: PIN_VERSION, archlang: PIN_VERSION } as co
  * so the stove has a worktop abutting each side; a new `furniture:counter_15` node, and the stove
  * and sink nodes moved along the run. The writer is unchanged: the base source reproduces 4ed1ffaa…
  * exactly on this tree.
+ *
+ * RM8.12 (was fe3207f7…): the bed, sofa, two chairs, table and wardrobe change the vertex
+ * and index data. The writer and PIN_GENERATOR are unchanged. Restoring the six previous
+ * sets of shells reproduces the old GLB, including the header and material bindings.
+ * Round 1 (was 3782713d…): the two pillows return to 120 mm and the four sofa feet
+ * extend into the arms. Only their vertices move from 2bab91f9f. The generator stays fixed.
  */
-export const LANEWAY_GLB_SHA256 = "fe3207f72a71b3bd572e8303b812aebe07ca183fe91240126cb1696c57825264";
+export const LANEWAY_GLB_SHA256 = "9c6d4c7513a766ad2eb1826853a9ba5804f12c9eb15db8018530eb95c8feb0d6";

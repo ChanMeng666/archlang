@@ -13,6 +13,7 @@
  */
 import {
   BACK_CUSHION,
+  bevel,
   clamp,
   dome,
   HEMI,
@@ -180,12 +181,23 @@ export const T0_LIVING: Readonly<Record<string, T0Family>> = {
       const seat = 450;
       return [
         // The back legs run up into the back posts; the backrest is the core's back bar.
-        ...pair(P("wood", -hw, -hw + leg, -hd, -hd + leg, 0, 880, { radius: leg * 0.3 })),
-        ...pair(P("wood", -hw + 4, -hw + 4 + leg, hd - leg, hd, 0, seat - 25, { radius: leg * 0.3 })),
-        ...pair(P("wood", -hw + 4, -hw + 4 + leg * 0.6, -hd + leg, hd - leg, 150, 170, { axis: "z", round: true })),
+        ...pair(P("wood", -hw, -hw + leg, -hd, -hd + leg, 0, 880, { radius: leg * 0.3, loft: [{ width: 0.74 }] })),
+        ...pair(
+          P("wood", -hw + 4, -hw + 4 + leg, hd - leg, hd, 0, seat - 25, { radius: leg * 0.3, loft: [{ width: 0.74 }] }),
+        ),
+        // The stretchers enter the tapered posts rather than ending at their original faces.
+        ...pair(
+          P("wood", -hw + 4, -hw + 4 + leg * 0.6, -hd + leg * 0.8, hd - leg * 0.8, 150, 170, {
+            axis: "z",
+            round: true,
+          }),
+        ),
         P("wood", -hw, hw, -hd, hd, seat - 25, seat, { radius: clamp(s * 0.05, 5, 30) }),
-        P("fabric", -hw + 15, hw - 15, -hd + leg + 10, hd - 12, seat, seat + 35, { radius: clamp(s * 0.08, 5, 50) }),
-        P("wood", -hw + leg, hw - leg, -hd + 4, -hd + 4 + clamp(D * 0.05, 15, 25), 620, 860, {
+        P("fabric", -hw + 15, hw - 15, -hd + leg + 10, hd - 12, seat, seat + 35, {
+          radius: clamp(s * 0.08, 5, 50),
+          loft: [{ height: 0.55, width: 1 }, { height: 0.88, width: 0.94 }, { width: 0.72 }],
+        }),
+        P("wood", -hw + leg * 0.8, hw - leg * 0.8, -hd + 4, -hd + 4 + clamp(D * 0.05, 15, 25), 620, 860, {
           axis: "z",
           radius: 40,
         }),
@@ -224,7 +236,7 @@ export const T0_LIVING: Readonly<Record<string, T0Family>> = {
       return [
         ...pair(P("wood_dark", -hw + inset, -hw + inset + t, -hd + 20, hd - 20, 0, 410)),
         P("wood_dark", -hw + inset + t, hw - inset - t, -15, 15, 250, 290),
-        P("wood", -hw, hw, -hd, hd, 410, 450, { radius: clamp(Math.min(W, D) * 0.04, 4, 20) }),
+        P("wood", -hw, hw, -hd, hd, 410, 450, bevel(W, D, 40, clamp(Math.min(W, D) * 0.04, 4, 20))),
       ];
     },
   },
@@ -244,7 +256,7 @@ export const T0_LIVING: Readonly<Record<string, T0Family>> = {
       return [
         ...pair(P("wood", -hw + 20, -hw + 20 + panel, -hd + 30, hd - 30, 0, top - 28)),
         P("wood", -hw + 20 + panel, hw - 20 - panel, zm - 9, zm + 9, 380, top - 28),
-        P("wood", -hw, hw, -hd, hd, top - 28, top, { radius: clamp(Math.min(W, D) * 0.015, 3, 12) }),
+        P("wood", -hw, hw, -hd, hd, top - 28, top, bevel(W, D, 28, clamp(Math.min(W, D) * 0.015, 3, 12))),
         P("metal", -Math.min(110, mw * 0.3), Math.min(110, mw * 0.3), mz - 60, mz + 70, top, top + 10, { radius: 20 }),
         P("metal", -22, 22, mz - 14, mz + 4, top + 10, H - 270),
         P("screen", -mw / 2, mw / 2, mz + 4, mz + 26, H - 330, H, { axis: "z", radius: 8 }),
@@ -336,7 +348,7 @@ export const T0_LIVING: Readonly<Record<string, T0Family>> = {
       const R = Math.min(D * 0.56, W * 0.35);
       const back = clamp(R * 0.2, 90, 200);
       const arm = R * 0.18;
-      const [legH, seat] = [80, 280];
+      const [legH, seat] = [80, 250];
       const L = (u: number, v: number): Array<readonly [number, number]> => [
         [0, 0],
         [1, 0],
@@ -366,27 +378,37 @@ export const T0_LIVING: Readonly<Record<string, T0Family>> = {
         P("fabric", -hw, hw, -hd, hd, legH, seat, { profile: L(R / W, R / D) }),
         P("fabric", -hw, hw - arm, -hd, -hd + back, legH, 800, { axis: "x", radius: Math.min(back * 0.45, 70) }),
         P("fabric", -hw, -hw + back, -hd + back, hd - arm, legH, 800, { axis: "z", radius: Math.min(back * 0.45, 70) }),
-        P("fabric", hw - arm, hw, -hd, -hd + R, legH, 620, { axis: "z", radius: Math.min(arm * 0.45, 70) }),
-        P("fabric", -hw, -hw + R, hd - arm, hd, legH, 620, { axis: "x", radius: Math.min(arm * 0.45, 70) }),
+        P("fabric", hw - arm, hw, -hd, -hd + R, legH, 620, { axis: "z", squareness: 4 }),
+        P("fabric", -hw, -hw + R, hd - arm, hd, legH, 620, { axis: "x", squareness: 4 }),
         // Seats: the square corner seat, the back run's, the return's.
-        P("cushion", r0, r1, s0, s1, seat, seat + 150, { radius: 50 }),
-        ...tops.map(([a, b]) => P("cushion", a, b, s0, s1, seat, seat + 150, { axis: "x", radius: 50 })),
-        ...rets.map(([a, b]) => P("cushion", r0, r1, a, b, seat, seat + 150, { axis: "z", radius: 50 })),
+        P("cushion", r0, r1, s0, s1, seat, seat + 180, {
+          radius: 50,
+          // Match the side cushions' n=4 section in both directions at the turn.
+          loft: [
+            { height: 0.5, width: 1 },
+            { height: 0.8125, width: 31 / 32 },
+            { height: 0.921875, width: 27 / 32 },
+            { height: 0.984375, width: 20 / 32 },
+            { width: 0.4 },
+          ],
+        }),
+        ...tops.map(([a, b]) => P("cushion", a, b, s0, s1, seat, seat + 180, { axis: "x", squareness: 4 })),
+        ...rets.map(([a, b]) => P("cushion", r0, r1, a, b, seat, seat + 180, { axis: "z", squareness: 4 })),
         // Back cushions: the corner's pinwheel (along the back into the corner, then down the
         // left below it), then one behind every run seat.
-        P("cushion", -hw + back, -hw + R, -hd + back, -hd + back + backCush, seat + 150, 760, {
+        P("cushion", -hw + back, -hw + R, -hd + back, -hd + back + backCush, seat + 180, 760, {
           axis: "x",
           profile: BACK_CUSHION,
         }),
-        P("cushion", -hw + back, -hw + back + backCush, -hd + back + backCush, -hd + R, seat + 150, 760, {
+        P("cushion", -hw + back, -hw + back + backCush, -hd + back + backCush, -hd + R, seat + 180, 760, {
           axis: "z",
           profile: BACK_CUSHION,
         }),
         ...tops.map(([a, b]) =>
-          P("cushion", a, b, -hd + back, -hd + back + backCush, seat + 150, 760, { axis: "x", profile: BACK_CUSHION }),
+          P("cushion", a, b, -hd + back, -hd + back + backCush, seat + 180, 760, { axis: "x", profile: BACK_CUSHION }),
         ),
         ...rets.map(([a, b]) =>
-          P("cushion", -hw + back, -hw + back + backCush, a, b, seat + 150, 760, { axis: "z", profile: BACK_CUSHION }),
+          P("cushion", -hw + back, -hw + back + backCush, a, b, seat + 180, 760, { axis: "z", profile: BACK_CUSHION }),
         ),
       ];
     },
