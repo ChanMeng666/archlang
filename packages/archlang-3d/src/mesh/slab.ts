@@ -363,15 +363,15 @@ export const planArea = (polys: readonly Polygon[]): number =>
  * {@link SNAP_UM} of the straight line, as a point rounded to the micrometre on a slanted wall is.
  * Both outlines are first split at one set of points, and a side is read off the outlines so split,
  * so no gap between them is ever read two ways. A clear piece no wider than {@link SLIVER_UM} goes
- * with the part under the slab. For a roof opening keep even narrow strips (a board at a chimney),
- * and bound the crossings before stretching the edges.
+ * with the part under the slab. Roof cuts keep even narrow strips. For a chimney opening
+ * also bound the crossings before stretching the edges.
  * `null` when the pieces do not add up to `poly` (never a guess: the
  * caller keeps it whole and ledgers it).
  */
 export function cutUnder(
   poly: Polygon,
   region: readonly Polygon[],
-  mode: "slab" | "roof-opening" = "slab",
+  mode: "slab" | "roof" | "roof-opening" = "slab",
 ): SlabSplit | null {
   const rings = tidyRings(poly);
   if (!rings) return null;
@@ -467,7 +467,7 @@ export function cutUnder(
   };
   let [u, c] = [pieces(under), pieces(clear)];
   if (!u || !c) return null;
-  const slivers = mode === "roof-opening" ? [] : c.filter(isSliver);
+  const slivers = mode === "slab" ? c.filter(isSliver) : [];
   if (u.length > 0 && slivers.length > 0) {
     // Joined to the part under the slab: the edges the two share, written once each way, go.
     const edges = [...u, ...slivers].flatMap((p) => [p.outer, ...(p.holes ?? [])].flatMap(edgesOf));

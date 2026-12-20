@@ -108,9 +108,13 @@ part that breaks that part's conditions, or two stairs that overlap in plan wher
 and the sheet names each and why. Not drawn yet: pitched roofs. Under a pitched roof the walls, posts, doors and windows stop at
 one height, the lowest the roof comes over the outer walls, so a gable is drawn without its triangle. A
 wall whose `height` the plan writes keeps that height, and so does one with half or less of its plan under
-the roof. A top storey with no roof written gets a flat one, and the sheet says it is assumed. Any other part
-with no written roof and no storey over it is drawn open, and the sheet names its storey. Whatever stands
-between a raised floor slab and the ground is not drawn.
+the roof. The sheet assumes a flat roof over the top storey's wall footprint when there is no roof over it.
+When at least one roof has planes and the roofs together cover less than half the footprint, the assumed
+flat roof covers the footprint outside those planes and stays over walls that keep the storey height.
+Under a declared plane, including one carried from below, the flat roof leaves rooms, walls cut by the
+slope and walls with a written height clear. Any other part with no written roof and no storey over it
+is drawn open, and the sheet names its storey. The sheet omits whatever stands between a raised floor
+slab and the ground.
 Furniture is left out on purpose, and nothing is hatched by material. The sheet names what is missing,
 the command prints the same, and `--json` lists all of it under `assumptions`. The line weights and marks
 are this project's own; no drafting standard is claimed.
