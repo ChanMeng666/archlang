@@ -1338,9 +1338,23 @@ Opt-in like `stairs`; without `--facts` the key is absent and every other byte o
 `--overlay headroom` (`compile(src, { overlays: ["headroom"] })`) draws its `lines[]` on each
 storey's plan, labelled, and the roof's ridge (on each storey above that the roof covers too, over the
 rooms read under it). It names omitted and `unlined` rooms with `W_HEADROOM_NOT_DRAWN` and changes no figure here.
-For `no-lining`, it warns only if another room on that storey was measured under a roof lining, so an entry canopy alone leaves the hall unmeasured without a warning. It stays silent on a room that reads as open to the sky (a terrace, a deck). A known `clear_height` does not silence it, because that one figure does not say that the storey's flat ceiling covers the room; a hint quotes it.
-Like every storey fact it
-is absent from a plan that does not resolve (any error).
+For `no-lining`, the overlay skips rooms that read as open to the sky (a terrace, a deck). It names the
+others if another room on the storey was measured under a finished roof lining, even within a single
+height band. A hint quotes a known `clear_height` because that figure alone cannot tell you whether the
+storey's flat ceiling covers the room.
+
+If no room was measured under a finished lining, the overlay still warns when the storey has a standing
+roof plane of its own or a roof carried up to a room from below. Bands under a carried roof's outer
+surface give only upper limits, so this rule still applies. Even a pitched entrance canopy is enough
+to warn that the hall is unmeasured. An eaves outline alone is insufficient. Alongside the `no-lining`
+warnings, every round room or room with an arc edge that is not open air is named for its shape (`curved-room`).
+Otherwise a curved room is named only where a lining's box or a lower roof reaches it.
+
+Once the measurement runs out of steps, the remaining rooms read `budget`. The overlay warns about the budget
+where a lining's box or a lower roof may reach the room. It cannot tell which of those rooms lack a lining.
+If the separate scan for measured rooms and roof planes runs out of steps, the overlay skips the
+storey-wide warnings. Warnings based on a roof reaching an individual room still apply.
+Like every storey fact, `headroom` is absent from a plan that does not resolve (any error).
 
 On a hip roof, each sloping lining ends at its actual hips or flat collar. The room is clipped
 to those edges and measured perpendicular to the contour lines. The headroom overlay and

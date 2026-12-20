@@ -279,14 +279,16 @@ const BASELINE: [string, string][] = [
 /** `[row, digest of the clear-height surfaces]`, including the carried attics without a flue. */
 // biome-ignore format: a row stays alone on its line, the one shape the secret scan reads as a digest row.
 const CLEAR_HEIGHT: [string, string][] = [
-  ["test/fixtures/roof-planes/entry-canopy.arch", "c7c7d5a222aa8d342f9d0f8b1c44bec4641d9da42470974b62d72ab3cac384bc"],
+  // RM9.200 wide rule: each room with no lining on a storey with no measured headroom is named (was c7c7d5a2)
+  ["test/fixtures/roof-planes/entry-canopy.arch", "7fbfe11edcddbf22e95921b4986b0653dbfeba52b4643a94091b2b80d17d05b4"],
   ["test/fixtures/roof-planes/gable-room.arch", "9b754de2ab55068b6417184d6f52fbd7cfea8f6942caefaeb1fe56d734a571be"],
   ["test/fixtures/roof-planes/measured-living-room.arch", "1f1e84e3e7ebf33586e10378d82d9e7dfa4a2830a5d913066af0764869d7a219"],
   ["inline:gable-ceiling", "abfaf894b269dca7aac51df34cbd061e430eea6b040d58f8303b8a232927f8d8"],
   ["inline:gable-ceiling-flat", "35deba3fd26f5ee571f2980999e10981a8cc13d7244ae0885bdd98f6153f9c1f"],
   ["inline:mono-ceiling-flat", "472fd692aaa3dab6ed9ab38f5a685cb13a50f8281b58dc85e5b2e1247f3cf789"],
   ["inline:constructed-section-degrees", "7900dfb06b7a60809ce8f5b93bafc4282d88e32ae05dd1f621f4957177628595"],
-  ["inline:polygon-rise", "0781dd0504c88941cc3ca1a67bf7ff2ec03fc0c5c4b11af17a7f39eab3535326"],
+  // RM9.200 wide rule: each room with no lining on a storey with no measured headroom is named (was 0781dd05)
+  ["inline:polygon-rise", "5b5402831650568b3d2eb937c09a0d25ac28e0d5b3133f275e52848dd8dec9ad"],
   ["inline:refused-kneewall", "b7adaa6550e5a51e8c3a270a07e5e21d1beeed66d6a44d4b12995b2952b41f41"],
   ["inline:refused-collar", "3d9daee19c698638272440f149baef2852482b16b9a8cc11e959338859d6de24"],
   ["inline:slope-as-names", "5b0eff456a420d9bbcb1635582ed22edbb2ca7d82b6fdb78ae8828cc6369d240"],
@@ -328,7 +330,8 @@ const CLEAR_HEIGHT: [string, string][] = [
   ["inline:woflv-pile-400", "91c9eeb6d4773874bf5fc65a67204f2d6e02ebdc27a5889e35985849c820cae6"],
   ["inline:woflv-pile-720", "58d9f07bab544eb44b8aefcf8906017ad11047d99453b85085da969282a44813"],
   ["inline:woflv-turning-stair-roof", "07e0a540a3aea32d0612a1497cb461230676732ee6c511210eaf8878d40b98a5"],
-  ["inline:stairs-attic", "f0da94766148031db6578dd88111d02ca26eaf1ae3f4d0c792f6e163f716ee2c"],
+  // RM9.200 wide rule: each room with no lining on a storey with no measured headroom is named (was f0da9476)
+  ["inline:stairs-attic", "206c4213d6f724a2a6e8716d6130ca6b1b197635778042cde3042d4c0ad9bb2c"],
 ];
 
 const GABLE = "inline:gable-attic";
