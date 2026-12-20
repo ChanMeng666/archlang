@@ -1,14 +1,14 @@
 /**
  * `W_ROOM_PAST_ROOF`: a room's floor runs past the line where the roof of a storey below meets this
  * storey's finished floor (the design `docs/plans/product-roadmap/design/roof-across-storeys.md`, § "The
- * warning and its fix"). Past that line the roof is under the floor: there is no headroom at all.
+ * warning and its fix"). Past that line the roof is under the floor. Only another roof can give headroom.
  *
  * **What is read.** The carried record the clear-height facts read (`src/analyze/carried-roof.ts`), handed
  * over by the building context, so the line here and the 0.00 m line of `describe --facts headroom` and the
  * `headroom` overlay are one line. A room is judged by the roofs that record gives it (`carriedOver`): its own
- * storey's roof, when one is over it, settles it and nothing is reported. More than 1 mm past a line (`runsPast`)
- * is reported, once per room, every such line named; a stretch another roof stands against (a valley) is no
- * line. A room with a curved edge, and one two roofs are carried over, is a coverage skip.
+ * storey's roof, when one is over it, settles it and nothing is reported. The warning names each line with
+ * floor more than 1 mm past it outside the other roofs' footprints (`runsPast`). A valley has no line.
+ * A room with a curved edge, and one two roofs are carried over, is a coverage skip.
  *
  * **The fix** moves the room's edge to the line, rounded into the room: the next whole millimetre, or the
  * next multiple of the plan's `grid`. It moves nothing but the room ({@link isRead}), and {@link fixOf} lists
@@ -49,8 +49,9 @@ import { wordSpanOf } from "../../id-spans.js";
 import type { RRoom } from "../../ir.js";
 import { capFirst } from "../../naming.js";
 import { fmt2, fmt3 } from "../../num-format.js";
+import { pluginDefOf } from "../../registry.js";
 import { piecesOf } from "../../vertical.js";
-import type { BuildingContext, LintContext, LintRule, RoofsAbove } from "../context.js";
+import type { LintContext, LintRule, RoofsAbove } from "../context.js";
 import { landingDepth } from "../stair-facts.js";
 import { roomAreaFloor } from "./per-room.js";
 
@@ -120,7 +121,7 @@ function statementOf(body: readonly Statement[], span: Span): RoomNode | undefin
  * which follows every room. A quoted text names nothing, nor does a room's `uses`. A bare call draws in the
  * storey's own ids, so a storey with one has every component read, those of its modules too, whichever it calls.
  */
-function isRead({ statements, components }: BuildingContext, own: RoomNode, id: string): boolean {
+function isRead({ building: { statements, components }, runtime }: LintContext, own: RoomNode, id: string): boolean {
   const todo: unknown[] = [];
   const add = (x: unknown): void => {
     chargeSteps(1);
@@ -136,8 +137,15 @@ function isRead({ statements, components }: BuildingContext, own: RoomNode, id: 
     } else if (v instanceof Map) {
       if (!scopes.has(v)) v.forEach(add);
       scopes.add(v);
-    } else if (typeof v === "object" && v !== null && v !== own) {
+    } else if (typeof v === "object" && v !== null) {
       const { kind } = v as Partial<Statement>;
+      // An opaque resolver may read ctx.rooms without naming any room in its statement.
+      if (runtime && kind) {
+        chargeSteps(1);
+        const plugin = pluginDefOf(runtime.registry, kind);
+        if (plugin && !plugin.reads) return true;
+      }
+      if (v === own) continue;
       if (kind === "walls") return true;
       if (kind === "instance") add(components);
       const text = (v as Partial<Expr>).t === "str";
@@ -230,7 +238,6 @@ function fixOf(
   if (!statements || !room.span || room._file !== undefined || room._instance !== undefined) return undefined;
   const [roof] = over;
   if (over.length !== 1 || !roof || isWetRoom(room)) return undefined;
-  if (!roof.strips.every((b) => !(b[0] < b[2] && b[1] < b[3]) || roofs.past.includes(b))) return undefined;
   if (ring.some((p, i) => p.x !== ring[(i + 1) % ring.length]!.x && p.y !== ring[(i + 1) % ring.length]!.y))
     return undefined;
 
@@ -263,8 +270,23 @@ function fixOf(
   if (room.labelAt && !pointInPolygon(room.labelAt.x, room.labelAt.y, next)) return undefined;
   if (isHeld(ctx, gone) || gone.some((b) => roofedOver(roofs.layers, roof, b))) return undefined;
 
+  // Only the floor this edit takes must count as assigned. A dormer on the far side is irrelevant.
+  // Check the exact cuts too: roofedOver allows a touch, including at the rounded edge.
+  charge(gone.length * roof.strips.length);
+  for (const box of gone) {
+    for (const b of roof.strips) {
+      const cuts = roofs.past.get(b);
+      if (!cuts) {
+        if (areaOf(within(ring, meet(box, b))) > SLIVER) return undefined;
+      } else {
+        charge(cuts.length);
+        if (cuts.some((cut) => areaOf(within(cut, box)) > SLIVER)) return undefined;
+      }
+    }
+  }
+
   const node = statementOf(statements, room.span);
-  if (!node || isRead(ctx.building, node, room.id.split(".").at(-1)!)) return undefined;
+  if (!node || isRead(ctx, node, room.id.split(".").at(-1)!)) return undefined;
   const edits = editsOf(ctx, room, node, past);
   if (!edits) return undefined;
   return {
@@ -339,7 +361,7 @@ function lineWords({ axis, at, runs }: FloorLine): string {
   return `${axis} ${fmt2(at)} (${axis === "y" ? "x" : "y"} ${along})`;
 }
 
-/** The warning onto `out`, and then its fix: the meter running out in the fix loses the fix alone. */
+/** Expand the first finding with all lines and advice, then try its fix. Each can exhaust the meter. */
 function report(
   ctx: LintContext,
   room: RRoom,
@@ -377,8 +399,10 @@ function report(
     hints: [
       some
         ? `End the room at ${targets(past)}, the first ${grid > 0 ? `multiple of \`grid ${fmt3(grid)}\`` : "whole millimetre"} under the roof${whole ? "" : ", along the stretch given; beside it another roof stands against this one"}${roofed ? ", except where the other roof covers the floor" : ""}.`
-        : "None of the room is under the roof: take it out, or move it to where the roof is above this floor.",
-      roofed
+        : roofed
+          ? "Keep the part under the other roof and trim the room to that roof's outline."
+          : "None of the room is under the roof: take it out, or move it to where the roof is above this floor.",
+      roofed && some
         ? "Draw the floor under that other roof as a room of its own, or give this `level` its own `roof` over the whole room: a storey's own roof is read first."
         : "If this storey stands up through the roof below, give this `level` its own `roof`: a storey's own roof is read first.",
       ...(unlined
@@ -388,7 +412,7 @@ function report(
         : []),
     ],
   };
-  out.push(d);
+  out[out.length - 1] = d;
   const fix = fixOf(ctx, room, ring, past, over, roofs);
   // Written with its code, which is how the fix inventory reads whose fix this is.
   if (fix) out[out.length - 1] = { ...d, code: "W_ROOM_PAST_ROOF", fixes: [fix] };
@@ -417,7 +441,22 @@ function readRooms(ctx: LintContext, roofs: RoofsAbove, out: Diagnostic[]): void
       ctx.skip("overlapping-roofs", room);
       continue;
     }
-    const past = lines.filter(({ roof, line }) => runsPast(roof, line, ring));
+    const past: Past[] = [];
+    for (const p of lines) {
+      if (!runsPast(p.roof, p.line, ring, roofs.past)) continue;
+      // The next run, the cut-back or the search for another roof can exhaust the meter.
+      // Record the first proof now, without assuming anything about headroom under another roof.
+      if (!past.length) {
+        out.push({
+          severity: "warning",
+          code: "W_ROOM_PAST_ROOF",
+          ...ctx.at(room),
+          message: `${capFirst(ctx.nameOf(room))} runs past the line where the roof of level ${roofs.levelOf(p.roof)} meets this floor at ${p.line.axis} ${fmt2(p.line.at)}.`,
+          hints: [`Check the floor beyond ${targets([p])} for coverage by another roof before moving the edge.`],
+        });
+      }
+      past.push(p);
+    }
     if (past.length > 0) report(ctx, room, ring, past, over, roofs, out);
   }
 }
