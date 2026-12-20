@@ -54,6 +54,21 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `void … rail` rails, on the hole's side as the core draws it, from the Scene3D's `voidRails`,
   `voidRailPieces`; every default ledgered); `earcut`
   (ISC) for caps.
+  A chimney cut needs an authored height, one owned wall footprint with one inner loop,
+  no openings and no room enclosed. Exterior walls and rings enclosing a roof are excluded.
+  On the same cells that give `wall-through-roof`, `roofField` measures the least and greatest
+  underside of each roof, including overlapping roofs. The wall must clear the greatest height
+  plus the vertical build-up. A partial penetration, an exterior ring inside the shell or a
+  second stack closed by the first stack's wall stays closed (`roof-chimney-closed`).
+  Once every storey has been measured, `openRoofs` rebuilds each pierced roof on its own
+  storey, cutting the slab and boards along the wall's outer face (`roof-opened-for-chimney`).
+  The preview omits flashing, fire clearance and the interior lining (`roof-lining-not-shown`).
+  `RoofCuts` filters by plan extent and passes all nearby outlines together to `cutUnder` once
+  per slab or board. It keeps narrow offcuts. Each mesh allows eight million units for scans,
+  room and neighbour checks and squared local edge counts. A refused charge spends nothing.
+  A split allows two crossings per nearby flue edge, enough to enter and leave a convex part.
+  If a cut exceeds the allowance or fails the polygon checks, the complete original roof
+  stays in place and the ledger records `roof-chimney-cut-unresolved` for each affected ring.
   A wall-hung family hangs at a ledgered mount (`T0_MOUNT_MM`; a television by its top,
   `T0_HUNG_FROM_TOP`); a piece taller than its storey's walls (a tree) is built at its default
   height and ledgered (`furniture-above-walls`, `furniture-hung-above-walls`); a handed one
@@ -84,12 +99,19 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `roofPlan`, each plane's edges less what a higher surface of another roof (or a wall's own top)
   hides, the kind of each line, one downhill arrow and the pitch per plane, the levels (the eaves at
   the plane's declared `datum` line), the outer wall face under a roof or not, and the count
-  (`roofPlanLooks`, before any stretch is worked out). `test/roof-plan-oracle.ts` checks it from the
+  (`roofPlanLooks`, before any stretch is worked out). A rise into an `edges` plane counts as a valley only
+  beyond what micrometre rounding of its ring and of the join explains. An apparent rise reserves a further ring scan.
+  A level join is a ridge. For runs of at least 1 mm a difference of up to 1 mm between
+  ends also counts as level (`LEVEL_STEP_UM`, the last digit printed). Mark the higher end's
+  level. A sloping return shorter than that step stays a hip, as on the veranda.
+  `test/roof-plan-oracle.ts` checks the visible ridges and hips independently from the
   core's own surfaces and shares no code with it. `draw.ts`: `drawRoofPlan` (`drawView`'s `roof-plan`), the
   data on a sheet: pens by what a line is, an arrow and the pitch a plane, the levels, the north point, the
   sentences and ledger rows, words tried beside the stretch or arrow they label until one place is clear
-  (else a `roof-plan-text-omitted` row), and `E3D_NO_ROOF`. `test/roof-plan-drawing.test.ts` reads the
-  sheet back against the data.
+  (else a `roof-plan-text-omitted` row), and `E3D_NO_ROOF`. Labels prefer all four corners on their own
+  visible plane, then the centre on it, then blank paper clear of all roof planes. Each placement
+  scan reserves its work before it starts, sharing the remaining geometry budget across both passes.
+  `test/roof-plan-drawing.test.ts` reads the sheet back against the data.
 - `src/drawing/`: the sheet, with nothing of a section in it (DS15 and DS23 draw on it too). `style.ts`:
   pens by what a line is, text sizes and widths; `svg.ts`: marks in millimetres to SVG, one number
   formatter, one escape; `sheet.ts`: a scale and a paper off the core's tables; `annotate.ts`: ground

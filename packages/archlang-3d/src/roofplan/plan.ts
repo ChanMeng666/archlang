@@ -63,6 +63,15 @@ import {
  */
 export const HIDE_UM = 1;
 
+/** One last digit of a printed level, in µm. */
+const LEVEL_STEP_UM = 1000;
+
+/** A non-level return shorter than one printed step cannot establish a near-horizontal run. */
+function joinKind(a: Pt, b: Pt, za: Um, zb: Um): "ridge" | "hip" {
+  if (za === zb) return "ridge";
+  return lengthOf(a, b) >= LEVEL_STEP_UM && Math.abs(za - zb) <= LEVEL_STEP_UM ? "ridge" : "hip";
+}
+
 /** A roof: its storey (`Level.level`), its place among that storey's `roofs`, and its id (two storeys may share one). */
 export interface RoofRef {
   level: number;
@@ -75,8 +84,8 @@ export interface WallRef {
   id: string;
 }
 
-/** What a visible stretch of a roof plane's edge is (§ 4): its outline (`eave`, `verge`, `high`, `wall`) or a ridge. */
-export type RoofLineKind = "eave" | "verge" | "high" | "wall" | "ridge";
+/** What a visible stretch of a roof plane's edge is (§ 4): its outline (`eave`, `verge`, `high`, `wall`) or a ridge or hip. */
+export type RoofLineKind = "eave" | "verge" | "high" | "wall" | "ridge" | "hip";
 
 /** A visible stretch of a declared plane's edge (edge `edge` of plane `plane`), with its height at each end. */
 export interface RoofLine {
@@ -88,17 +97,6 @@ export interface RoofLine {
   b: Pt;
   za: Um;
   zb: Um;
-}
-
-/** An edge two planes of one roof share that this plan does not draw: an `edges` roof's (card DS23's third step). */
-export interface JoinNotDrawn {
-  roof: RoofRef;
-  plane: number;
-  edge: number;
-  /** `ridge` when its two ends are level, else `hip`. */
-  kind: "ridge" | "hip";
-  a: Pt;
-  b: Pt;
 }
 
 /** The fall of one visible plane (§ 4.3): its pitch, worked out from the plane, and where its arrow goes. */
@@ -183,7 +181,6 @@ export type Cover = { roof: RoofRef } | { wall: WallRef };
 
 export interface RoofPlan {
   lines: RoofLine[];
-  joinsNotDrawn: JoinNotDrawn[];
   faces: RoofFace[];
   marks: LevelMark[];
   wallFaces: WallFaceLine[];
@@ -198,6 +195,11 @@ export interface RoofPlan {
   noRoofWritten: boolean;
   /** What the plan cost, in looks (§ 8), counted before any stretch was worked out. */
   looks: number;
+}
+export interface InvalidJoin {
+  invalidJoin: true;
+  looks: number;
+  message: string;
 }
 export interface RoofPlanTooLarge {
   tooLarge: true;
@@ -304,7 +306,15 @@ interface FaceCandidates {
   tops: number[];
 }
 
+interface RisingJoin {
+  h: Hider;
+  a: Pt;
+  b: Pt;
+  rise: number;
+}
+
 interface Counted {
+  rising: RisingJoin[];
   hiders: readonly Hider[];
   looks: number;
   cand: number[][];
@@ -334,6 +344,7 @@ function looksOf(hiders: readonly Hider[], faces: readonly Pt[][], slots: readon
     G * (G - 1 + R + W) +
     (K * (K - 1)) / 2;
   const out: Counted = {
+    rising: [],
     hiders,
     looks,
     cand: [],
@@ -366,9 +377,25 @@ function looksOf(hiders: readonly Hider[], faces: readonly Pt[][], slots: readon
     }
     // Its edges, its declared line and its arrow, each against every candidate; the arrow against its own ring, with
     // the ring's box; each join against the edges of the roof's earlier planes.
-    const earlier = sum(
-      ((slots[a.roof as number] as RoofSlot).roof.planes ?? []).slice(0, a.plane).map((p) => p.ring.length),
-    );
+    const roof = (slots[a.roof as number] as RoofSlot).roof;
+    const earlier = sum((roof.planes ?? []).slice(0, a.plane).map((p) => p.ring.length));
+    // Check the slope into each side of an edges join before suppressing its twin.
+    if (roof.form === "edges") {
+      looks += n;
+      const ring = a.rings[0] as Pt[];
+      const { gx, gy } = a.height;
+      for (let e = 0; e < n; e++) {
+        if (a.edges?.[e] !== "join") continue;
+        const p = ring[e] as Pt;
+        const q = ring[(e + 1) % n] as Pt;
+        const rise = (a.solid[0] as number) * ((q[0] - p[0]) * gy - (q[1] - p[1]) * gx);
+        if (rise > 0) {
+          // Only an apparent rise needs a further ring scan. Reserve it before clipping.
+          looks += n;
+          out.rising.push({ h: a, a: p, b: q, rise });
+        }
+      }
+    }
     looks += (n + 2) * s + segmentCost(n) + n + n * earlier;
     // The fallback: each candidate's edges, and the line where each candidate passes up through it, each against its
     // ring and against every other candidate; the ring's box once.
@@ -684,17 +711,43 @@ function headOf(fronts: readonly Front[], h: Hider): Pt | undefined {
   return best ? pointAt(best.f.a, best.f.b, (best.f.span[0] + best.f.span[1]) / 2) : undefined;
 }
 
-/** The roof plan of `scene`, or the count that refuses it when it is past `limit` (nothing is worked out then). */
-export function roofPlan(scene: Scene3D, limit = MAX_VIEW_LOOKS): RoofPlan | RoofPlanTooLarge {
+/** The roof plan of `scene`, or a refusal before clipping for too much work or invalid join data. */
+export function roofPlan(scene: Scene3D, limit = MAX_VIEW_LOOKS): RoofPlan | RoofPlanTooLarge | InvalidJoin {
   const slots = slotsOf(scene);
   const hiders = hidersOf(scene, slots);
   const faces = footprintsOf(scene);
   const counted = looksOf(hiders, faces, slots, limit);
   if (counted.looks > limit) return { tooLarge: true, looks: counted.looks, limit };
+  // Check both incident planes, even if the join will be hidden or its twin suppressed.
+  for (const { h, a, b, rise } of counted.rising) {
+    const length = lengthOf(a, b);
+    let perimeter = 0;
+    let twice = 0;
+    let last = h.rings[0]?.at(-1) as Pt;
+    for (const p of h.rings[0] as Pt[]) {
+      perimeter += lengthOf(last, p);
+      twice += (last[0] - a[0]) * (p[1] - a[1]) - (last[1] - a[1]) * (p[0] - a[0]);
+      last = p;
+    }
+    // How steeply rounding alone can make the plane rise away from the join, to first order.
+    // On a 1 µm grid x, y and z each round by at most ½ µm, so a vertex leaves its true plane by at most
+    // off = (1 + |gx| + |gy|)/2. Two causes then tilt the fall away from the join:
+    //   - the fitted gradient: the ring's normal moves by at most off · perimeter, and its z is the area;
+    //   - the join's direction: its ends move by at most √½ µm each, which turns it by √2 / length.
+    const { gx, gy } = h.height;
+    const off = (1 + Math.abs(gx) + Math.abs(gy)) / 2;
+    const tilt = (2 * off * perimeter) / Math.abs(twice) + Math.sqrt(2 * (gx * gx + gy * gy)) / length;
+    if (rise / length <= tilt) continue;
+    const slot = slots[h.roof as number] as RoofSlot;
+    return {
+      invalidJoin: true,
+      looks: counted.looks,
+      message: `Invalid roof data for ${slot.ref.id} on level ${slot.ref.level}: plane ${h.plane} rises away from a join (valley).`,
+    };
+  }
   const { cand, meet: meeting } = counted;
 
   const lines: RoofLine[] = [];
-  const joinsNotDrawn: JoinNotDrawn[] = [];
   const roofFaces: RoofFace[] = [];
   const marks: LevelMark[] = [];
   const wallTops: WallTopLine[] = [];
@@ -761,14 +814,10 @@ export function roofPlan(scene: Scene3D, limit = MAX_VIEW_LOOKS): RoofPlan | Roo
         }
       // An edge two planes share is drawn once, from the first of them.
       if (word === "join" && twinBefore(slot.roof, h.plane as number, a, b)) return;
-      const kind: RoofLineKind | "hip" = word === "join" ? (za === zb ? "ridge" : "hip") : word;
-      if (word === "join" && (slot.roof.form === "edges" || kind === "hip")) {
-        joinsNotDrawn.push({ roof: slot.ref, plane: h.plane as number, edge: e, kind: kind as "ridge" | "hip", a, b });
-        return;
-      }
+      const kind: RoofLineKind = word === "join" ? joinKind(a, b, za, zb) : word;
       for (const [t0, t1] of drawn)
         lines.push({
-          kind: kind as RoofLineKind,
+          kind,
           roof: slot.ref,
           plane: h.plane as number,
           edge: e,
@@ -779,7 +828,14 @@ export function roofPlan(scene: Scene3D, limit = MAX_VIEW_LOOKS): RoofPlan | Roo
         });
       if (kind === "ridge" || kind === "high") {
         const at = middleOfLongest(a, b, seen);
-        if (at) marks.push({ kind, z: za, at, roof: slot.ref, plane: h.plane as number });
+        if (at)
+          marks.push({
+            kind,
+            z: kind === "ridge" ? Math.max(za, zb) : za,
+            at,
+            roof: slot.ref,
+            plane: h.plane as number,
+          });
       }
     });
     if (!planeSeen || !eaves) {
@@ -843,7 +899,6 @@ export function roofPlan(scene: Scene3D, limit = MAX_VIEW_LOOKS): RoofPlan | Roo
   const wallFaces = wallFacesOf(faces, counted, slots, topPieces);
   return {
     lines,
-    joinsNotDrawn,
     faces: roofFaces,
     marks,
     wallFaces,
