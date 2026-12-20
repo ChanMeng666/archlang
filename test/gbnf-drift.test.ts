@@ -561,6 +561,13 @@ const AGREEMENT: [string, string][] = [
   ["roof overhang + wall", P(`  roof overhang 600 wall w1`)],
   ["roof overhang expression", P(`  let eave = 300\n  roof overhang eave * 2`)],
   ["roof polygon", P(`  roof polygon (0,0) (9000,0) (9000,6000) (0,6000)`)],
+  ["roof overhang + status", P(`  roof overhang 600 wall w1 status existing`)],
+  [
+    "roof polygon + ridge + status",
+    P(`  roof polygon (0,0) (9000,0) (9000,6000) (0,6000) ridge x pitch 30 status new`),
+  ],
+  ["roof status, another word", P(`  roof overhang 600 status old`)],
+  ["roof status before the planes", P(`  roof overhang 600 status new ridge x pitch 30`)],
   // …and the four shapes neither the parser nor a decoder may produce. `roof` takes no
   // `id=` (the shape word leads, as after `room`), the ring needs three points, and the
   // two spellings do not concatenate.

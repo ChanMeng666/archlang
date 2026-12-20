@@ -94,8 +94,10 @@ export interface RBase {
    * Set (only then) on an element a plugin's def resolved or yielded, whatever kind it resolved
    * to (`pluginDefOf`: a new kind, or a built-in kind replaced with its own `resolve`): its shape
    * is the plugin's, so `describe --facts depends` proves nothing about it without its statement
-   * (RM9.287). Internal, like `_file`: a plan with no such plugin carries no new key. Never set on
-   * an object the plugin froze or sealed: writing to it would throw.
+   * (RM9.287). Internal, like `_file`: a plan with no such plugin carries no new key. An element a
+   * plugin's own `transform` builds anew keeps the mark. Not set on an object the plugin froze
+   * or sealed (writing to it would throw): that one is listed in `frozenPluginElements` instead,
+   * and `isPluginElement` (`src/ir/side-tables.ts`) reads both.
    */
   _plugin?: true;
 }
@@ -841,6 +843,8 @@ export interface RRoof extends RBase {
    * eaves), each once. Drawn dashed and thin on the roof layer, like the outline; they lie inside it.
    */
   hips?: [Point, Point][];
+  /** `status existing|demolish|new`, present only when written. Data: draws nothing. */
+  status?: WallStatus;
 }
 
 /**
@@ -951,6 +955,8 @@ export interface RRoofWindow extends RBase {
   /** The plane's height at the window's lower and upper edge, mm above the storey's finished floor. */
   sill: number;
   head: number;
+  /** `status existing|demolish|new`, present only when written. Data only. */
+  status?: WallStatus;
 }
 
 /**

@@ -2,7 +2,7 @@
  * The Scene3D v1 validator: zero dependencies, so it runs in the browser bundle. It checks what
  * `scene3d.schema.json` states (shapes, integer micrometres, enums, no unknown keys) and what a
  * JSON Schema cannot (ids unique per collection and level, each opening's host a wall of its
- * level, each wall's `cuts` an opening of its level). `test/scene3d-schema.test.ts` holds this
+ * level, each wall's `cuts` an opening of its level, each carried roof a pitched roof of a storey below). `test/scene3d-schema.test.ts` holds this
  * validator and the schema to the same verdicts on the corpus and on planted faults.
  */
 
@@ -85,6 +85,10 @@ const slabUm: Check = (v, p, out) => {
 };
 const treadCount: Check = (v, p, out) => {
   if (!Number.isInteger(v) || (v as number) < 1) fail(out, p, "must be an integer of at least 1");
+};
+/** A place in a collection: a whole number, at least 0. */
+const index: Check = (v, p, out) => {
+  if (!Number.isInteger(v) || (v as number) < 0) fail(out, p, "must be an integer of at least 0");
 };
 const pt = array(integer, 2, 2);
 const ring = array(pt, 3);
@@ -185,6 +189,7 @@ const level = object(
     slab: slabUm,
     demolished: array(wall),
     voidRails: array(object({ id, source, ring, edges: array(integer, 1) })),
+    carried: array(object({ level: integer, roof: index, drop: slabUm, box: array(integer, 4, 4) }), 1),
     axes: array(object({ axis: oneOf("x", "y"), pos: integer, label: id })),
   },
 );
@@ -264,6 +269,14 @@ function references(v: Obj, out: ValidationIssue[]): void {
           if (Array.isArray(p[k]) && p[k].length !== p.ring.length)
             fail(out, `${at}/planes/${j}/${k}`, `must have one entry per ring vertex (${p.ring.length})`);
       });
+    });
+    // A carried roof is a pitched roof of a storey below this one (card RM9.77).
+    (Array.isArray(lv.carried) ? lv.carried : []).forEach((c, i) => {
+      if (!isObj(c)) return;
+      const from = levels.slice(0, li).find((l) => isObj(l) && l.level === c.level);
+      const roof = isObj(from) && Array.isArray(from.roofs) ? from.roofs[c.roof as number] : undefined;
+      if (!isObj(roof) || !Array.isArray(roof.planes))
+        fail(out, `/levels/${li}/carried/${i}`, "names no pitched roof of a storey below");
     });
     (Array.isArray(lv.walls) ? lv.walls : []).forEach((w, i) => {
       if (!isObj(w) || !Array.isArray(w.cuts)) return;

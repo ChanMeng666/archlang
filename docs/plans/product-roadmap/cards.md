@@ -1975,7 +1975,7 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 <a id="rm9-77"></a>
 
-### RM9.77 · 下游坡屋顶预览与山墙顶 — `todo`（单层部分已由 #1839 交付，列车 #1848，余项 [RM9.280](#rm9-280)；跨层部分的前置 RM9.199 已完成，可以开工） · 4–7 日 · 中档 · 依赖 RM9.72、RM9.199（只对 #1731 第 1 点）、[3D.4 设计门](../../backlog.md#3d4--pitched-roofs-in-the-3d-preview-design-first--todo)
+### RM9.77 · 下游坡屋顶预览与山墙顶 — `done`（单层部分 #1839，余项 [RM9.280](#rm9-280)；跨层部分 #1914，余项 [RM9.310](#rm9-310)） · 4–7 日 · 中档 · 依赖 RM9.72、RM9.199（只对 #1731 第 1 点）、[3D.4 设计门](../../backlog.md#3d4--pitched-roofs-in-the-3d-preview-design-first--todo)
 
 在下游以声明的坡面生成双坡和单坡屋顶，裁出山墙顶，验证隐藏屋顶、回放和数据来源。逐项解释 GLB 摘要变化。剖面扩展待 [DS12、DS13](../drawing-set/cards.md) 后另估；平面净高线不等剖面。
 
@@ -2260,6 +2260,8 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 **不许：** 改 `compile()` 输出或语法；默认覆盖用户的文件；声称 GitHub 原生支持 `arch` 代码块。上架 GitHub Marketplace、发布 npm 包和发版另问所有者：固定到版本号的写法要等下一次发布才对外可用。
 
 **评审余项（#1887 两轮红队，未在该 PR 做）：** (1) 同一目录下主名相同的两份文档（`README.md` 与 `README.markdown`、`x.md` 与 `x.mdx`）写同名图，互相覆盖，带 `commit` 时每次推送都提交；要么在 action 里查重，要么在文档写明。(2) action 的提交路径在 CI 里没跑过：自测只用 `commit: "false"`；游离 HEAD 的拒绝、`git add` 绝对路径、仓库忽略了 `*.svg` 时 `git add` 以 git 的报错退出，都未覆盖；推送前不 rebase，两次快速推送时后一个非快进失败。(3) `--expected-hash` 只测了读时已过期；渲染与写之间的复查（`writeGuardSeam`）没有进程内测试。(4) 行尾混用的文件，折叠行写成 LF；以四格缩进代码块展示的 ```` ```arch ```` 示例也被当作代码块折叠（`extractArchBlocks` 原有行为）；带标题的图片行或 `<img>` 不认作本块的图，会在其下另插一行（之后稳定）；`--keep-source` 与 `--in-place` 同用时被默默隐含。
+
+**评审余项（#1887 同步后复评，未推）：** `md --help` 里 `--expected-hash` 沿用共用文案，提到 `md` 没有的 `--dry-run`，而带 `-o` 时 `md` 会拒绝该参数；action README 示例的 `actions/checkout`、`actions/setup-node` 用 `@v5`，自测钉的是 `@v7`。
 
 <a id="emb-2"></a>
 
@@ -2877,9 +2879,9 @@ RM9.150 的计步顺序测试另查到四处计在工作之后：`src/label-plac
 <a id="rm9-205"></a>
 ### RM9.205 · 完整展示基于 ArchLang 的外部包与工具（RM-D288） — `todo`（#1738 已合并，余首页入口和上下文） · 1–1.5 日 · opus · 依赖无
 
-车道：本地文档（不碰核心车道的文件）。类别：公开入口。观察：只有 `archlang-mep` 列在 README、文档站 /extend 与 `llms.txt`；`gerontec/archlang-section`（Python 剖面、楼梯检查，MIT，只在 GitHub）、`archlang-roof`（木屋架、光伏排布，gerontec；npm 上只有 `0.0.0-stage`，源在 archlang-section 的 `roof/`）、`@webwriter/floor-plan`（WebWriter 的平面编辑组件，MIT，npm 1.0.1）都没列。AI 读仓库也找不到它们。要做：(1) 逐个核对许可、维护者、最近更新、README 的独立声明、所依赖的 ArchLang 版本；(2) 收录条件改成两层（RM-D288），写在语言参考 § Community packages；(3) 文档站 /extend 与 README 各加一张醒目的表（名称、作者、做什么、安装或链接、许可、标注），`llms.txt` 与 `archlang context` 能读到的一处列出，再给一个由单一来源生成的机器可读清单（如 `community.json`；生成器从清单派生各处，不重打）；(4) 演练场或文档站首页给一个入口。木屋架照 RM-D245 不进核心，此处只链接。不写"首个/唯一"，不写对方没说过的功能。证明：生成后无漂移；每条都带独立标注；`docs:build` 通过；链接全部可达。
+车道：本地文档（不碰核心车道的文件）。类别：公开入口。观察：只有 `archlang-mep` 列在 README、文档站 /extend 与 `llms.txt`；`gerontec/archlang-section`（Python 剖面、楼梯检查，MIT，只在 GitHub）、`archlang-roof`（木屋架、光伏排布，gerontec；源在 archlang-section 的 `roof/`）、`@webwriter/floor-plan`（WebWriter 的平面编辑组件，MIT，npm 1.0.1）都没列。AI 读仓库也找不到它们。要做：(1) 逐个核对许可、维护者、最近更新、README 的独立声明、所依赖的 ArchLang 版本；(2) 收录条件改成两层（RM-D288），写在语言参考 § Community packages；(3) 文档站 /extend 与 README 各加一张醒目的表（名称、作者、做什么、安装或链接、许可、标注），`llms.txt` 与 `archlang context` 能读到的一处列出，再给一个由单一来源生成的机器可读清单（如 `community.json`；生成器从清单派生各处，不重打）；(4) 演练场或文档站首页给一个入口。木屋架照 RM-D245 不进核心，此处只链接。不写"首个/唯一"，不写对方没说过的功能。证明：生成后无漂移；每条都带独立标注；`docs:build` 通过；链接全部可达。
 
-已做（第 1、2 步与第 3 步的表和 JSON）：单一来源 `site-shared/community.json`（官方 6 项、社区 4 项，社区每条带作者与层级），`npm run gen:doors` 写进 README、`docs-site/extend.md`、`llms.txt` 的 `community` 标记块，并输出 `docs-site/public/community.json`（`https://archlang.uk/community.json`）；`test/site-community.test.ts` 钉住。语言参考 § Community packages 改两层：`package`（npm，原条件）与 `tool`（公开仓库 + OSI 许可，由我们的列表写独立标注）。`@webwriter/floor-plan` 虽在 npm，README 没写独立声明，故列为 `tool`（RM-D288 补充）。入口：文档站导航与侧栏原已链到 /extend。余项：第 3 步 `archlang context` 能读到的一处（核心输出与 spec 字节，先问所有者）；第 4 步演练场或文档站首页的入口（导航已链 /extend，不算）。
+已做（第 1、2 步与第 3 步的表和 JSON）：单一来源 `site-shared/community.json`（官方 6 项、社区 4 项，社区每条带作者与层级），`npm run gen:doors` 写进 README、`docs-site/extend.md`、`llms.txt` 的 `community` 标记块，并输出 `docs-site/public/community.json`（`https://archlang.uk/community.json`）；`test/site-community.test.ts` 钉住。语言参考 § Community packages 改两层：`package`（npm，原条件）与 `tool`（公开仓库 + OSI 许可，由我们的列表写独立标注）。`@webwriter/floor-plan` 虽在 npm，README 没写独立声明，故列为 `tool`（RM-D288 补充）。入口：文档站导航与侧栏原已链到 /extend。余项：第 3 步 `archlang context` 能读到的一处（核心输出与 spec 字节，先问所有者）；第 4 步演练场或文档站首页的入口（导航已链 /extend，不算）。`archlang-roof` 已按 [RM-D338](rulings.md#rm-d338) 改列 `package`，待作者在 README 补一句不核合规（#1608）。
 
 <a id="rm9-206"></a>
 ### RM9.206 · 3D 网格：部分在上层楼板下的墙不截短，与楼板重叠（DS12 评审） — `done` · 1 日 · opus · 依赖无
@@ -3365,11 +3367,13 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 只在 `packages/archlang-3d`。观察：`roof_window` 的平面画法、`describe()` 与报错已由 #1787 交付，3D 里屋面仍是整块。要做：按 [roof-window.md](design/roof-window.md) 的 3D 一节在坡面上开洞、装框和玻璃，随屋面一起隐藏与显示。证明：洞的四角落在声明的坡面上，没有屋面窗的模型逐字节不变，关键帧不动。#1608 交付后关；先与报告人确认是否愿意提 PR。
 
 <a id="rm9-283"></a>
-### RM9.283 · 预览诊断清单的评审余项（RM9.215） — `todo` · 0.5 日 · opus · 依赖 RM9.215
+### RM9.283 · 预览诊断清单的评审余项（RM9.215） — `done`（#1884、#1919，余项在卡内） · 0.5 日 · opus · 依赖 RM9.215
 
 只在 `tools/editor-host` 与它的测试。一、原本就不满足的 `keep` 在改动后又多一扇门不满足：`impact` 只把它计入 `keeps.unchanged_count`，预览不提示且仍可确认。例：`independent.arch` 加一扇 1400 的 `d_back` 和 `keep equal width d_inner d_front d_back soft`，`front_w` 由 900 改 1000。先写会失败的测试，再拦下。二、文字没变而问题变重（门扇又碰到第二件家具，警告只写第一件）仍算未变；要先让规则报出全部碰到的物件，不能在宿主里猜。三、由房间推出的开口，`impact` 的名字与宿主用的编号不同，可能多拒一次。四、已写明编号的元素不再查重编号；`E_OUT_OF_RANGE` 也被说成检查中途停下。
 
-进展（云 D 分支 `claude/rm9-283-editor-host-residue`）：一、三、四在宿主里做完，先提交会失败的测试。一用 `describe()` 的 `keeps[].residuals` 逐目标比两稿，原本就不满足且残差变动即 `keep-still-broken`；三按 `impact()` 的命名（`opening between a and b`）认对象；四对写明的编号按语句位置跨改动窗口比对，`E_OUT_OF_RANGE` 改记 `out-of-range`（数值被拒，不是计数截断）。**二停下没做**：`W_SWING_OBSTRUCTED`（`src/lint/rules/doors.ts`）只写第一件碰到的物件；在语料（`corpusFiles()` 808 份加文档代码块）上插桩实测，56 次碰到家具，其中 1 次碰到不止一件：`examples/showcase/city-apartment.arch` 的 `d_bath` 在第 4 层碰到 3 件，`--profile accessibility-advisory` 下报出（默认规则集不报）。让规则写出全部物件会移动这条 `lint()` 语料输出，按规定交所有者裁定后再做。评审余项：一个编号在一稿由作者写明、另一稿由解析器分配（如作者写 `id=room_3` 与分配的 `room_3` 相撞），两种重编号检查都不看它。
+进展（云 D 分支 `claude/rm9-283-editor-host-residue`）：一、三、四在宿主里做完，先提交会失败的测试。一用 `describe()` 的 `keeps[].residuals` 逐目标比两稿，原本就不满足且残差变动即 `keep-still-broken`；三按 `impact()` 的命名（`opening between a and b`）认对象；四对写明的编号按语句位置跨改动窗口比对，`E_OUT_OF_RANGE` 改记 `out-of-range`（数值被拒，不是计数截断）。**二停下没做**：`W_SWING_OBSTRUCTED`（`src/lint/rules/doors.ts`）只写第一件碰到的物件；在语料（`corpusFiles()` 808 份加文档代码块）上插桩实测，56 次碰到家具，其中 1 次碰到不止一件：`examples/showcase/city-apartment.arch` 的 `d_bath` 在第 4 层碰到 3 件，`--profile accessibility-advisory` 下报出（默认规则集不报）。让规则写出全部物件会移动这条 `lint()` 语料输出，按规定交所有者裁定后再做。**裁定（[RM-D332](rulings.md#rm-d332)）：批准写全**，只碰一件时消息不变，宿主随后把问题变重算作变化。评审余项：一个编号在一稿由作者写明、另一稿由解析器分配（如作者写 `id=room_3` 与分配的 `room_3` 相撞），两种重编号检查都不看它。
+
+**第二项（[RM-D332](rulings.md#rm-d332)，#1919）的评审余项：** 双扇门只列第一扇受阻门扇碰到的物件；门对门只列一扇；消息没有长度上限（加上限与“全部列出”相冲，要改先问所有者）；keep 基线的文件头写“只有 `lint()` 移动”，实际 `validate --json` 同移。钉值随 #1919 按 RM-D332 重取：`legend-all` REST 7b806852→29f061ca（city-apartment `d_bath`，a11y），keep 弱律两行（first-contact `rerun-row6/2-house` 5c042dda、`rerun-arm1/2-house` a899cb33，默认 lint，不在 808 份语料内）；协调者认定三处同属这条规则的直接后果。
 
 <a id="rm9-284"></a>
 ### RM9.284 · 净高与 WoFlV 的按需计算移出演示页的编译器块（RM9.199 设计稿的备选卡） — `done` · 0.5 日 · opus · 依赖无
@@ -3393,11 +3397,13 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 （第一、四条与第五条的名单已随 #1858、#1874 做完。）二、`carriedRoofs()` 分不清“超出预算”和“没有屋面”。三、`uncovered_reason` 有两个原因时不分各占多少面积。五、`playground/e2e/preview3d.spec.ts` 的块内标记加上净地面环的读取器。六、CHANGELOG 里 #1850 的体积数是合并前量的，低 366–588 B；#1813（RM9.56）没有 CHANGELOG 条目。
 
 <a id="rm9-287"></a>
-### RM9.287 · 插件替换内置元素时 `lint`、`impact`、`compile` 会抛异常 — `parked`（主项等所有者：新目录码需抬 `NOT_REPRODUCED` 上限 69 或换出一条；AF27 两条余项见 #1898） · 1 日 · opus · 依赖 AF27
+### RM9.287 · 插件替换内置元素时 `lint`、`impact`、`compile` 会抛异常 — `done`（主项 #1921，按 [RM-D331](rulings.md#rm-d331) 上限抬到 70；AF27 两条余项 #1898；余项 [RM9.311](#rm9-311)） · 1 日 · opus · 依赖 AF27
 
 观察（main ca3b3b8bf 上已复现）：插件用自己的 `resolve` 替换 `furniture`、结果没有 `size` 时，`lint()` 与 `impact()` 在 `src/analyze/rooms.ts:22` 抛 `TypeError`；替换 `wall`、结果没有 `points` 时，`compile()` 在 `src/ir.ts:1562` 抛。用户源码的错误应以 `Diagnostic` 返回；插件作者的错误也不该以读不到字段的异常出现。先定界线：核心读内置形状的规则不看插件解析的同名元素，或在注册、解析时校验形状并给出诊断。AF27 的 PR（#1824）评审还留下两条，AF27 合入后在本卡做，不归云端那张：没有源位置、却解析成内置种类的元素得到空行；插件的 `ids`、`exprs` 不计步。不许：默认输出移动一个字节。
 
 进展（云 D，#1898）：主项停下，界线两条都走不通。给诊断要新的目录码：没有现成码合用（`E_INSTANCE_NO_TRANSFORM` 是现成的模板，`src/frame.ts` 与 `src/ir.ts` 在沿用的内置动作读不了插件形状时 try 住并拒绝，但它的名字只说 `place` 的实例，平面级借用会贴错标签）；插件才触发的码进不了 `.arch` 例子，只能进 `test/error-catalog-examples.test.ts` 的 `NOT_REPRODUCED`，该表已 69 条、上限 69。所有者可选：抬到 70，或让某条 `FRAGMENT` 例子能复现、换出一个位置（这也可能算放宽，归所有者）。只跳过形状不符的同名元素而不报，是静默吞掉作者的错；整类都不看，会破坏依赖形状正确的插件墙和柱的现有测试（`retaining-band`、`plugins`、`transform-seam`）。实测：把每种内置种类换成 `resolve` 只返回 `{ kind, id, span }` 的插件，在 `examples/`、`examples/showcase/` 里写了该关键字的例子上，`compile`、`lint`、`describe` 对 15 种全抛（wall、walls、room、door、window、opening、furniture、stair、roof、void、outdoor、fence、section、elevator、escalator）；一类是核心解析器读形状（墙的 `points`、房间的 `size`），一类是插件沿用的内置 `bounds`、`measures` 在范围与绘制预算检查里读不到自己的形状。AF27 两条余项在 #1898 做完：插件 `reads` 声明的 `ids`、表达式节点、字符串的 `parts` 与函数字面量的 `params` 都先计步再读（各 5,000,001 条由过放变为 `E_STEP_LIMIT`），`walkExprs` 不再在每层函数字面量复制已绑定的名字；新种类插件解析成内置种类且无源位置的元素，`describe --facts depends` 由空行改列 `unknown`（`no-statement`），靠解析时盖上的 `_plugin`。评审余项：插件自己的 `transform` 若新建对象（不展开 `el`），`place` 后的元素丢了 `_plugin`，无源位置时又出空行（`src/ir.ts` 在 `tryTransformElement` 后可补盖）；插件冻结或封住的结果不盖 `_plugin`（写入会抛），同样可能出空行，没有测试钉住。
+
+**主项（[RM-D331](rulings.md#rm-d331)，#1921）的评审余项（三轮红队，超出两轮上限一轮，第三轮修掉嵌套 `place` 抛异常）：** 被拒房间被别的语句引用时报 unknown；冻结插件元素仍会被核心写 `_zone`、`_file`、`_placement`（main 原有）；`column`、`dim`、`route`、`roof_window` 不检查（无 `size` 的圆柱是已测用法）；数组与 `host` 只查一层；`E_PLUGIN_SHAPE` 按实例重复报；实例内被拒 id 的祖先 `keep` 看不见；被拒插件墙之后读墙的第二个坏插件元素被静默丢弃；`test/plugins.test.ts` 的圆家具测试现带完整形状，应换到不检查的种类以保住原性质。
 
 <a id="rm9-288"></a>
 ### RM9.288 · 3D：楼梯栏杆伸进上层楼板 — `todo` · 0.5 日 · opus · 依赖 RM9.206
@@ -3504,7 +3510,7 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 
 只在 `packages/archlang-3d`。一、射线检验在扇步处仍信图纸：`test/section-oracle.ts` 放过一个点的条件之一是“图纸把它画在这部楼梯的格子里”；更要紧的是板底在两次读数之间画高了它看不出来（那里的点无论图对不对都被放过），现在只靠 `section-foot.test.ts` 的合成扇面与 `haus_winders` 的两个面兜着。改成只放过离真实扇面（`footHeight`）不超过 35 mm 的点，不看图纸。二、三分之一毫米那个测试只断言“没有错点”，没有样本数下限，也没有放过数的上限；两例是同一个转向，补另一手。三、§ 9.3 的两个面的测试在一个点都没量到时也会过：断言量到的点数大于 0。四、检验器找扇步内角的办法在一、两个扇步时仍靠踏步环的顺序。五、用时：接入楼梯后 `section.test.ts` 在列车的 Node 20 机器上共 47 秒，`haus_winders` 的 T2 6.5 秒、T3 5.2 秒（Node 22 上 2.8、2.5 秒）；T2、T7 与扇步台账那条已写 60 秒时限（列车 #1912 因 T2 超默认 5 秒而红）。先量每个视图的计数与用时，再看能不能少算。六、移动的带里，剖到的墙写成四角多边形，偶有 0.005 mm 的细条：像素相同，SVG 多了碎片。七、不合条件而没画的楼梯在每张图上都点名，立面里本来看不见的也是。
 
-**留给所有者：** 扇步板底在剖切面紧贴扇步与梯段的交线时差 34.1 mm（1:50 上 0.68 mm），离交线超过 20 mm 的所测面最多 9.3 mm（[§ 9.3](../drawing-set/design/section.md)，已由测试钉住上界）。画法照设计没有改（受托）；在交线处多读一个高度可以压下去，代价是数量：`showcase/ferry-terminal` 现在的余量是 1.60 倍（上限 200 万不变）。
+**已定（[RM-D336](rulings.md#rm-d336)）：** 扇步板底在剖切面紧贴扇步与梯段的交线时差 34.1 mm（1:50 上 0.68 mm），离交线超过 20 mm 的所测面最多 9.3 mm（[§ 9.3](../drawing-set/design/section.md)，已由测试钉住上界）。画法不改，不加第五次读数；`showcase/ferry-terminal` 的数量余量是 1.60 倍（上限 200 万不变）。
 
 <a id="rm9-305"></a>
 ### RM9.305 · 阁楼页屋脊的评审余项（RM9.300，#1908） — `todo` · 0.5–1 日 · opus · 依赖 RM9.300
@@ -3512,10 +3518,43 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 一、屋脊线穿过文字：`A-ROOF` 的线对文字没有任何避让，屋面本层自 #1823 起就如此；对称的双坡阁楼里房间名正落在屋脊线上，看起来像删除线，楼梯的走向箭头也会被压住。在两种页上都绕开已占的文字框（`taken` 已经收集），并考虑阁楼页的屋脊止于墙内皮而不是墙中线。二、阁楼房间的一条边正好在屋脊线上、且只有较小一侧的房间读在屋面下时，屋脊不画（已复现：`at (0,1552) size 9000x1948`）。三、`describe --facts stairs` 的说明有两处还没提 `under_roof`：`src/manifest.ts` 约 338 行那一句（进 `llms-full*.txt`：动之前核对会不会带动 `plugins/`、`skills/`）和 `docs/analysis.md` 约 2176 行。四、`test/tables/roof-storeys-plans.ts` 的 `SECTION_ATTIC` 仍按 `D` 2550 写，设计稿已改成 2570；改它会动已钉的摘要，要所有者同意。五、翼部的屋面被带到一个没有房间的楼层时那里不画屋脊；翼部屋脊伸进主屋面的那一段等 RM9.78。
 
 <a id="rm9-306"></a>
-### RM9.306 · `roof` 与 `roof_window` 的 `status`（gerontec 的 #1906） — `parked`（等所有者：收不收这个语言形式，动不动 `spec.llm.md`） · 评审 0.5 日 · opus · 依赖无
+### RM9.306 · `roof` 与 `roof_window` 的 `status`（gerontec 的 #1906） — `done`（#1906，RM-D333；余项 RM9.307） · 评审 0.5 日 · opus · 依赖无
 
-外部 PR，给 `roof`、`roof_window` 加 `status existing|demolish|new`，供下游按现状与新建分别出屋架。是新的语言形式，并改 `spec.llm.md`：净增 12 个字符，改后离 30,000 的上限只剩 1 个，还改写了屋面那一行。没有合并，没有留言。
+外部 PR，给 `roof`、`roof_window` 加 `status existing|demolish|new`，供下游按现状与新建分别出屋架。只是数据：画法、尺寸、边界都不变，不写 `status` 的方案逐字节不变。维护者在作者分支上补了三处：GBNF 语法与对照表收这个子句；拆除的屋面只收拆除的窗，随旧屋面拆掉的天窗按旧坡面算窗台与窗头，也不会落进新建的屋面；spec 的屋面行从 `main` 原文重新删减，保留“1 m/2 m”。
 
-一次新上下文评审（Opus，读的是 cb948b147，之后作者又推了提交，未读）：移动过的函数体与原文逐行相同，不写 `status` 的方案不变。必须改：(1) `scripts/gen-gbnf.ts` 的 `roof-stmt` 没加这个子句，受语法约束的写作永远写不出它，`test/gbnf-drift.test.ts` 的对照表也没加行；(2) 写了 `status demolish` 的屋面窗按位置被放进新屋面，窗台与窗头按新坡面算，`describe` 报它在新屋面里，没有诊断，点名旧屋面则报 `E_ROOF_WINDOW_HOST`：随旧屋面拆掉的天窗写不出来，要么允许拆除的窗待在拆除的屋面里，要么拒绝；(3) spec 把“1 m/2 m 净高线”缩成“1/2 m”，读成半米。其余（措辞丢了意思的三处、错误目录没提拆除、一条空转的测试、`fmt` 往返少三种写法）在评审稿里。
+<a id="rm9-307"></a>
+### RM9.307 · 屋面的读取者认 `status`（RM9.306 的余项） — `todo` · 1–1.5 日 · opus · 依赖 RM9.306、RM9.77 的跨层部分（改同几个文件）
 
-接受这个形式之后的后续，不归那张 PR：净高、`W_ROOM_PAST_ROOF`、洞口高出屋面的规则与 3D 预览都不认 `status`，把一拆一建读成两片屋面（两片都写 `ceiling` 时阁楼读成 `overlapping-ceilings`）；墙的 `status` 当初是逐个读者处理的，屋面照做。
+**观察（在 #1906 上实测）。** 26° 拆、30° 建，两片都写 `ceiling 900`：`describe --facts headroom` 对阁楼答 `overlapping-ceilings`，单写新屋面时有 7.72 m² 在 2 m 以上。只写一片 `status demolish` 的屋面，净高照样按它算。
+
+**要做。** 照墙的做法逐个读者处理：净高与净高线、`carriedRoofs()`、`W_ROOM_PAST_ROOF`、洞口高出屋面的规则、WoFlV 表、3D 预览，都不把拆除的屋面当作顶面。先列出全部读者，每个写明读或不读及理由。拆除的屋面在平面上怎么画（墙是虚线空心）是画法问题，先出对照图问所有者。
+
+**3D 预览现在怎么读（#1914 第二轮评审读代码所得）。** 核心把 `status` 当数据留着，`carried-roof.ts` 的 `roofsOn` 取每一片屋面；3D 包的 `levelOf`、`roofOf` 也不看它，Scene3D 的 `Roof` 没有这个字段。所以写了 `status demolish` 的屋面照常建成本层的屋面节点（默认隐藏）、把本层的墙切到它的坡面，被带到上层后同样把上层的墙切到坡面，台账记 `roof-over-storey-above` 而不提 `status`，剖面立面也把它算作“写了屋面”。同一轮廓上再写一片 `status new`，两片都建；每一点先到先得：先本层自己的屋面，再按核心带上来的次序。
+
+**证明。** 一拆一建与只写新屋面的净高、检查结果相同；不写 `status` 的方案逐字节不变。语言参考 “Status in a remodel” 里“还没读”的那一段随本卡删去。
+
+<a id="rm9-308"></a>
+### RM9.308 · 比较两份图时覆盖屋面与屋面窗（#1909，RM-D334） — `todo` · 1.5–2 日 · opus · 依赖 RM9.306
+
+**观察。** `diffPlans` 与 `impact --against` 比较房间、门窗、墙和家具，不读屋面。报告人的改建里，旧脊檩正在新屋面下 24 mm，手写的状态把它标成新建，比较两份图才发现。他的两份图里屋面都没写 `id`，各三片，书写顺序相同；保留的两片改了外轮廓（一片北边从 y = −1340 移到 0，另一片南边从 −140 移到 0），第三片没动。
+
+**要做。** `PlanDiff` 追加 `roofs`，比较外轮廓、坡向、坡度、檐口与屋脊高度；屋面窗比较宿主、位置与尺寸。只追加字段，已有字段不改（冻结的公开形状）。按几何配对，自动编号变了不算构件变了；一条外边移动一米多的屋面仍应配成一对、报轮廓变化，所以轮廓不能只按比较容差要求相等，配对规则先写明再写代码。容差只用来判断配上的一对有没有变。配不出唯一一对时如实报增删，不硬配。`impact` 用同一套词报告。只比最低一层的限制照旧写明，跨层归 RM2.3；屋面多在顶层，开工先用报告人那样的多层方案核对这条限制会不会让屋面根本比不到，比不到就停下，把依赖改成 RM2.3 再排。不加语法，不动 spec。
+
+**证明。** `diff(a,a)` 为空，两个方向互为反向；坡度、檐高、轮廓、平移、增删各一例；上面报告人的三片屋面配成三对，报两处轮廓变化；在前面插入一片屋面不误报其余屋面；没有屋面的方案输出只多一个空列表或不多，按现有追加字段的惯例定。
+
+**不许。** 报告构件级的结论（椽、檩、利用率归社区包，RM-D245）；输出建议。
+
+<a id="rm9-309"></a>
+### RM9.309 · 设计稿：由现状图推导 `status`（#1909，RM-D334） — `todo` · 设计 1 日 · opus · 依赖 RM9.308
+
+只写设计稿，不写代码，写完交所有者定。要答的问题：推导结果放在哪里，是比较报告的一栏，还是进 `compile`、`describe()` 与 Plan JSON 并标明 `declared`／`derived`；`compile()` 纯函数下第二份源怎么传入；只在现状图里的构件怎样画进新图，它的编号与尺寸链归谁；移动在容差内的构件算“现状，已调整”还是只报位移，容差取多少（报告人的例子是 24 mm，现有边界容差是 10 mm，他的 `archlang-roof` 配构件时高度方向默认放 50 mm，平面两个方向是 60 与 40 mm）；手写 `status` 与比较结果矛盾时的警告，怎样避免对故意的声明反复报；多楼层；spec 字节。每种做法给出代价，并列一个“不做推导、由下游读 RM9.308 的结果”的选项。已知事实（报告人在 #1909 的答复）：新建图是从现状图的副本改出来的，两边各由三个同名文件组成，现状图里手写的 `id` 在新建图里全部保留、没有挪用，新增的只有两根柱；屋面没有 `id`；`walls from rooms` 推出的墙只有由房间对得来的内部名，房间改名它们就跟着变。所以有 `id` 的构件可先按 `id` 配，屋面与推出的墙只能按几何。稿成后在 #1909 贴链接。
+
+<a id="rm9-310"></a>
+### RM9.310 · 跨层屋面进 3D 预览的评审余项（RM9.77，#1914） — `todo` · 1–1.5 日 · opus · 依赖 RM9.77
+
+只在 `packages/archlang-3d`，除第二项要核心加一个导出。一、上层自己写了没有坡面的屋面（`roof polygon`）时，3D 包按整层放弃带上来的屋面；核心是按房间读的（`overOf`：轮廓屋面只定住它完全盖住的房间）。轮廓只盖住一部分的楼层因此整层退回旧画法。坡面全部退化的屋面在 3D 里也被当作轮廓，核心仍当它有坡面。二、3D 包会收下核心定读后并不适用的带上来的记录：`measured-living-room` 的二层整个在自己的屋面下，几何没错，但台账多出 `roof_1 over(L2)` 与 `slab cut(L2)`；两层之间隔着一片有坡面的屋面时完全没查。要核心把定读后的结果作为增量导出（ADR 0031）。三、屋面带过两层、而最上层因轮廓屋面退回旧画法时，`roof-over-storey-above-not-read` 只写给紧挨的上一层，最上层没有任何台账行（例：测试里“三层”的方案给第三层加 `roof polygon (0,500) (8000,500) (8000,5500) (0,5500)`，下层屋面穿过它的墙和它自己的平屋面，无记录）。四、被屋面盖住的楼层的楼板没有按屋面切：#1731 的方案在檐口两端各露出一小块，最多高出屋面上皮 150 mm（台账已记 `slab-not-cut-under-carried-roof`）。切它要核心给出 0 m 线与条带，3D 包不自己求平面。五、剖面与立面不画坡屋面（已知），带上来的屋面下的阁楼只画楼板与穿出屋面的烟囱，山墙与其中的窗按“一个高度”规则略去并写明；楼板因此悬在下层墙顶之上。六、测试：`roof-storeys.test.ts` 从 3D 包的测试里引了仓库根的 `test/helpers/digest.js`，而 `test/no-duplicate-helpers.test.ts` 的理由写着工作区包的测试引不了它（另有六个 3D 测试文件因此在允许清单里）：二选一，把这份也列进清单，或改掉那句理由并把那六个迁过去。第三项用的网格摘要 `b0c88f97…` 是在本地把 `carriedRoofs` 藏起来取的，仓库里复现不了：改成在 `roof-storeys-older-core.test.ts` 的旧核心模拟下建同一份源，直接比两份网格。
+
+<a id="rm9-311"></a>
+### RM9.311 · 插件形状诊断的评审余项（RM9.287，#1921） — `todo` · 1 日 · opus · 依赖 RM9.287
+
+云端线程自评所列，未在 #1921 里做：被拒绝的房间若被别的语句点名，报成 unknown；冻结的插件元素仍被核心写上逐元素字段（主干原本如此）；`column`、`dim`、`route`、`roof_window` 四种没有校验；数组与宿主的校验只下一层；`E_PLUGIN_SHAPE` 每个实例各报一次；实例内被拒绝的编号，祖先的 `keep` 看不到；一堵插件墙被拒绝之后，第二个读了墙的畸形插件元素被丢掉而没有自己的报告；`test/plugins.test.ts` 的圆形家具现在带全了形状，要换到一个不校验的种类才保得住它原来要证的性质。

@@ -361,7 +361,8 @@ export function statementText(s: LeafStatement): Doc {
           ? `roof polygon ${s.polygon.map(ptStr).join(" ")}`
           : `roof overhang ${exprStr(s.overhang!)}${s.wall ? ` wall ${s.wall}` : ""}`) +
         roofEdgesStr(s.edges) +
-        roofSlopeStr(s.slope)
+        roofSlopeStr(s.slope) +
+        (s.status !== undefined ? ` status ${s.status}` : "")
       );
     case "void": {
       // Both spellings and the `rail` clause come back as written (edge numbers through
@@ -415,7 +416,7 @@ export function statementText(s: LeafStatement): Doc {
       return `route ${id}${s.routeKind} ${s.points.map(ptStr).join(" ")}${label}`;
     }
     case "roof_window":
-      return `roof_window ${id}at ${ptStr(s.at)} width ${exprStr(s.width)} length ${exprStr(s.length)}${s.roof !== undefined ? ` roof ${s.roof}` : ""}`;
+      return `roof_window ${id}at ${ptStr(s.at)} width ${exprStr(s.width)} length ${exprStr(s.length)}${s.roof !== undefined ? ` roof ${s.roof}` : ""}${s.status !== undefined ? ` status ${s.status}` : ""}`;
     case "let":
       return s.value.t === "fnlit"
         ? `let ${s.name}(${s.value.params.join(", ")}) = ${exprStr(s.value.body)}`

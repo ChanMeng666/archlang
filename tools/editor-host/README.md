@@ -251,10 +251,13 @@ list is never a pass.
   (`W_NO_ENTRANCE`); it is still listed, with no object, and the list still stands.
 
 **What the list does not see.** It pairs nothing itself, so what `impact()` keys as the same is
-the same here unless its text differs. A finding can grow without its text changing (a second chair
-moved into a door's swing, while `W_SWING_OBSTRUCTED` goes on naming the first), and that is counted
-as unchanged; so is a finding with no span that moved, which `impact()` pairs by code alone (cards
-RM9.215 and RM2.3).
+the same here unless its text differs. A finding that changes without its text changing is counted
+as unchanged. Since RM-D332 a second chair moved into a door's swing is not such a case:
+`W_SWING_OBSTRUCTED` names every piece the leaf meets, so its text changes and the list gives
+`finding-changed`, as it does for any change of text, a piece leaving the swing included. A `double`
+door's warning still names only the pieces of its first obstructed leaf, so a piece moved into the
+other leaf's swing reads as unchanged. So does a finding with no span that moved, which `impact()`
+pairs by code alone (cards RM9.215, RM9.283 and RM2.3).
 
 **Across storeys** (`example/changes/shaft.arch`, card RM2.3). Moving the ground floor's flight of
 a stair that runs through two storeys changes the stair on the lowest storey, which is all

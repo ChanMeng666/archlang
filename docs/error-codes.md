@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**185 errors** · **127 warnings**
+**186 errors** · **127 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -119,6 +119,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`E_PARTITION_TOO_SHORT`](#e_partition_too_short) | error | `walls from rooms`, or a `wall … between`, meets a shared edge shorter than the wall's thickness. |
 | [`E_PLACE_POLY`](#e_place_poly) | error | A placement clause aimed at a polygon room that has no one edge or corner to stand on. |
 | [`E_PLACE_REF`](#e_place_ref) | error | Furniture placed in an unknown or unplaced room. |
+| [`E_PLUGIN_SHAPE`](#e_plugin_shape) | error | A plugin resolved a statement to a built-in kind without that kind's shape. |
 | [`E_PNG_DEPENDENCY`](#e_png_dependency) | error | PNG/PDF export needs an optional dependency that is not installed. |
 | [`E_RANGE_LIMIT`](#e_range_limit) | error | Range too large. |
 | [`E_RATE_LIMITED`](#e_rate_limited) | error | This address sent more requests than the host answers per minute. |
@@ -2242,6 +2243,18 @@ room id=bedrm at (0,0) size 4000x4000
 furniture bed in bedrm centered size 1500x2000   # fixed: the room exists
 ```
 
+## E_PLUGIN_SHAPE
+
+*error* — A plugin resolved a statement to a built-in kind without that kind's shape.
+
+**Cause.** A third-party `ElementDef` passed through `compile(src, { plugins })` resolves its statements with its own `resolve`, and may return an element whose `kind` is a built-in one (`wall`, `walls`, `room`, `door`, `window`, `opening`, `furniture`, `stair`, `roof`, `void`, `outdoor`, `fence`, `section`, `elevator` or `escalator`): a plugin that replaces a built-in kind, or a new kind that stands for one. The core then reads it as that kind, so it must carry the fields that kind's resolved type declares required (a wall's `points`, a room's or a piece's `at` and `size`, a door's `host`, …). One missing, or holding the wrong kind of value, is reported at the statement, naming every such field, and the element is left out of the plan rather than read half-formed.
+
+**Fix.** Return the built-in kind's whole resolved shape from the plugin's `resolve` (calling the built-in `resolve` and adding to its result is the simplest way), or give the element a kind of the plugin's own.
+
+```arch static
+furniture at (1000,1000) r 400   # `furniture` replaced by a plugin whose resolve returns no `size`: error
+```
+
 ## E_PNG_DEPENDENCY
 
 *error* — PNG/PDF export needs an optional dependency that is not installed.
@@ -2557,9 +2570,9 @@ roof_window at (3000,1000) width 780 length 1180   # fixed: inside the north fac
 
 *error* — A `roof_window` has no roof with declared planes to sit in.
 
-**Cause.** A roof window sits in a declared exterior plane of a `roof` on its own storey (`ridge`, `rise` or `edges` declare them). With no `roof <id>`, its host is the one roof whose declared face contains its centre `at`. No such roof, two of them, a named roof that is not on this storey, or a roof with only an outline (no planes) has no plane to put the window in, so the window is refused rather than placed in a plane nobody declared.
+**Cause.** A roof window sits in a declared exterior plane of a `roof` on its own storey (`ridge`, `rise` or `edges` declare them). With no `roof <id>`, its host is the one roof whose declared face contains its centre `at`. No such roof, two of them, a named roof that is not on this storey, or a roof with only an outline (no planes) has no plane to put the window in, so the window is refused rather than placed in a plane nobody declared. In a remodel, a `status demolish` roof hosts only a `status demolish` window, and such a window never sits in a `status new` roof.
 
-**Fix.** Write the window on the storey of a roof that declares planes (`ridge`, `rise` or `edges`), and where two roofs overlap name its host with `roof <id>`.
+**Fix.** Write the window on the storey of a roof that declares planes (`ridge`, `rise` or `edges`), and where two roofs overlap name its host with `roof <id>`. A window that comes out with its roof is `status demolish`, as the roof is.
 
 ```arch static
 roof polygon (0,0) (6000,0) (6000,4000) (0,4000)
@@ -5907,7 +5920,7 @@ level 2 "1" { stair id=s at (0,0) size 900x2600 dir down }   # fixed: "s" on bot
 
 *warning* — Door swing is obstructed.
 
-**Cause.** The quarter-circle a door leaf sweeps overlaps a piece of furniture/fixture or another door's swing, so the door cannot open fully. Two swings that meet in a single point are clear: a double door's leaves, meeting only at their shared closed jamb, do not obstruct each other. The warning states the clear radius the swing needs, what it actually has, and the shortfall.
+**Cause.** The quarter-circle a door leaf sweeps overlaps a piece of furniture/fixture or another door's swing, so the door cannot open fully. Two swings that meet in a single point are clear: a double door's leaves, meeting only at their shared closed jamb, do not obstruct each other. The warning states the clear radius the swing needs, what it actually has, and the shortfall; when the leaf meets more than one piece it names every one, in source order, each with its distance from the hinge and its shortfall.
 
 **Fix.** Hang the leaf on the other jamb (`hinge left|right`) — a machine-applicable fix when the flipped swing is proved clear; or open it the other way (`swing in|out`), move the door along its wall, move the obstruction (`archlang repair`), narrow the leaf to the width the warning quotes (never below the minimum passable width — that relocates the problem into `W_DOOR_CLEARANCE`), hang no swinging leaf at all (a `sliding`, `pocket` or `barn` door sweeps nothing, so this rule cannot apply to it), or make it a leafless `opening`.
 
