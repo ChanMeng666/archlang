@@ -34,7 +34,7 @@ import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import { roofsAbove } from "../src/lint/roofs-above.js";
 import { lintStoreys } from "../src/lint/storeys.js";
 import { makeVirtualWorld } from "../src/world.js";
-import { attic, dormerPlan, edited, FIX_TABLE, ringed } from "./tables/room-past-roof-plans.js";
+import { attic, dormerEdits, dormerPlan, edited, FIX_TABLE, ringed } from "./tables/room-past-roof-plans.js";
 import { GABLE_ATTIC, LOW_ATTIC, SECTION_ATTIC, TWO_OWN_ROOFS, WING_ATTIC } from "./tables/roof-storeys-plans.js";
 
 const CODE = "W_ROOM_PAST_ROOF";
@@ -398,6 +398,18 @@ describe("what is not judged", () => {
     expect(reasons).toEqual(["roof-line-budget", "roof-line-budget"]);
   });
 
+  it("does not report a crossing while the meter is still checking the roof footprints", () => {
+    // Mirrored so the covered bay is on the last line read.
+    const reasons: string[] = [];
+    const ctx = contextOf(dormerEdits("mirror").extended, reasons);
+    ctx.building.roofs!();
+    const whole = countAnalysisSteps(() => roomPastRoofMetered(ctx, 0));
+    expect(whole.value).toEqual([]);
+    expect(reasons).toEqual([]);
+    expect(roomPastRoofMetered(ctx, MAX_EVAL_STEPS - whole.steps + 1)).toEqual([]);
+    expect(reasons).toEqual(["roof-line-budget"]);
+  });
+
   it("roofs past the budget: neither rule guesses", () => {
     const src = ringed("at (0,2600) size 9000x2848");
     const reasons: string[] = [];
@@ -469,7 +481,63 @@ describe("W_FLOOR_UNASSIGNED beside the line", () => {
     ).toEqual(["4.06 m²"]);
   });
 
+  it("the sloping edges of a dormer leave the corners of a rectangular bay uncovered", () => {
+    const roof = "    roof polygon (3000,1552) (4500,200) (6000,1552)\n";
+    const bay = (tip: string) =>
+      ringed(`polygon (0,1552) (3000,1552) ${tip} (6000,1552) (9000,1552) (9000,5448) (0,5448)`, roof);
+    expect(of(bay("(3000,200) (6000,200)")).map((d) => d.fixes)).toEqual([undefined]);
+    const trimmed = bay("(4500,200)");
+    expect([...of(trimmed), ...of(trimmed, EMPTY), ...skipsOf(trimmed)]).toEqual([]);
+  });
+
+  it("a nearer roof can cover a whole strip without covering the whole room", () => {
+    const src = ringed("at (0,0) size 9000x5448", "    roof polygon (0,0) (9000,0) (9000,2000) (0,2000)\n");
+    expect([...of(src), ...of(src, EMPTY), ...skipsOf(src)]).toEqual([]);
+  });
+
   for (const frame of ["plain", "mirror", "turn"] as const) {
+    const plans = dormerEdits(frame);
+    const quiet = (src: string) => {
+      expect([...of(src), ...of(src, EMPTY)]).toEqual([]);
+      expect(skipsOf(src)).toEqual([]);
+    };
+
+    for (const [name, before, after, hint] of [
+      ["extend the attic into the bay", plans.cut, plans.extended, 'Extend "Attic"'],
+      ["draw a bay under the lower storey's dormer", plans.lower, plans.below, "draw a room"],
+      ["extend under a dormer on a storey between", plans.middle, plans.above, 'Extend "Attic"'],
+      ["draw a single bay under two overlapping roofs", plans.two, plans.split, "draw a room"],
+    ] as const) {
+      it(`${name} (${frame})`, () => {
+        expect(of(before)).toEqual([]);
+        expect(of(before, EMPTY).map((d) => d.hints![0])).toEqual([expect.stringContaining(hint)]);
+        quiet(after);
+      });
+    }
+
+    it(`trim a room wholly past the line to the dormer outline (${frame})`, () => {
+      expect(of(plans.whole).map((d) => d.hints![0])).toEqual([expect.stringContaining("trim the room")]);
+      quiet(plans.trimmed);
+    });
+
+    it(`one millimetre wider than the cover still warns, even where the roofs overlap (${frame})`, () => {
+      for (const [wide, trimmed] of [
+        [plans.wide, plans.extended],
+        [plans.overwide, plans.split],
+      ] as const) {
+        expect(of(wide).map((d) => d.fixes)).toEqual([undefined]);
+        quiet(trimmed);
+      }
+    });
+
+    it(`only the uncovered line is named when the attic crosses both (${frame})`, () => {
+      const [d, ...more] = of(plans.far);
+      expect(more).toEqual([]);
+      expect(linesIn(d!)).toHaveLength(1);
+      expect(d!.message).toContain(frame === "mirror" ? "y 1551.7" : frame === "turn" ? "x -5448.3" : "y 5448.3");
+      quiet(plans.extended);
+    });
+
     it(`a room wholly past the line has 3 of its 3.6 metres under a dormer (${frame})`, () => {
       const src = dormerPlan(frame, 0, 1500, false, 2700);
       const [d, ...more] = of(src);
