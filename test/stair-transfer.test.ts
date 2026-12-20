@@ -83,8 +83,8 @@ suite("changing straight flights", () => {
     ).toEqual([3]);
     expect(findings(divided)).toEqual([]);
     const unreachable = defect.replace(
-      'room id=h2 at (100,100) size 5750x7800 label "Landing"',
-      'room id=h2 at (100,100) size 2100x7800 label "West"\n    room id=h2b at (2300,100) size 3550x7800 label "East"',
+      'room id=h2 at (100,100) size 5800x7800 label "Landing"',
+      'room id=h2 at (100,100) size 2100x7800 label "West"\n    room id=h2b at (2300,100) size 3600x7800 label "East"',
     );
     expect(lint(unreachable).some((d) => d.level === 2 && d.code === "W_ROOM_UNREACHABLE")).toBe(true);
     expect(findings(unreachable)).toEqual([]);

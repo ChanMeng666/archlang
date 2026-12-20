@@ -375,7 +375,7 @@ suite("a roof carried across storeys — the byte-identity law", () => {
   });
 
   it("pins every roof plane except the gable with flues, plus the original refusals", () => {
-    expect(allRows.size).toBe(608);
+    expect(allRows.size).toBe(610); // RM9.226: the next-flight pair (was 608)
     const due = [...allRows.keys()].filter(planedOrRefused);
     expect(CLEAR_HEIGHT.map(([name]) => name)).toEqual(due.filter((name) => name !== GABLE));
     expect(due.filter((name) => !CLEAR.has(name))).toEqual([GABLE]);

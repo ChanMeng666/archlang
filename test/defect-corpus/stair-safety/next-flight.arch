@@ -15,8 +15,8 @@ plan "Two flights" {
   }
   level 2 {
     wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,8000) (0,8000) close }
-    room id=h2 at (100,100) size 5750x7800 label "Landing" uses hall
-    room id=store at (5950,100) size 1950x7800 label "Store"
+    room id=h2 at (100,100) size 5800x7800 label "Landing" uses hall
+    room id=store at (5900,100) size 2000x7800 label "Store"
     wall id=q partition thickness 100 { (5900,100) (5900,7900) }
     door at (5900,4000) width 900 wall q
     stair id=s1 at (1000,3000) size 1000x3000 dir down
@@ -26,8 +26,8 @@ plan "Two flights" {
   }
   level 3 {
     wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,8000) (0,8000) close }
-    room id=h3 at (100,100) size 5750x7800 label "Attic" uses hall
-    room id=store at (5950,100) size 1950x7800 label "Store"
+    room id=h3 at (100,100) size 5800x7800 label "Attic" uses hall
+    room id=store at (5900,100) size 2000x7800 label "Store"
     wall id=q partition thickness 100 { (5900,100) (5900,7900) }
     door at (5900,4000) width 900 wall q
     stair id=s2 at (2500,3000) size 1000x3000 dir down

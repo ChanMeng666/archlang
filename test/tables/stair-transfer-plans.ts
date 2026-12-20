@@ -4,7 +4,7 @@ const file = "test/defect-corpus/stair-safety/next-flight";
 export const defect = readFileSync(file + ".arch", "utf8");
 // Remove the adjoining store for the one-room probes.
 export const split = defect.replaceAll(
-  /5750x7800 label "([^"]+)" uses hall\s+room id=store[^\n]+\s+wall id=q[^\n]+\s+door [^\n]+/g,
+  /5800x7800 label "([^"]+)" uses hall\s+room id=store[^\n]+\s+wall id=q[^\n]+\s+door [^\n]+/g,
   '7800x7800 label "$1"',
 );
 export const door = readFileSync(file + ".clean.arch", "utf8");
