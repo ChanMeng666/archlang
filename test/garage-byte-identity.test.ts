@@ -199,7 +199,7 @@ const BASELINE: Readonly<Record<string, string>> = {
   // 50 mm nib beside the partition, so only the SVG moved; the previous SVG with the new
   // describe() + lint() reproduces the previous row (./byte-identity-baseline.ts, "Six examples").
   // Re-measured 2026-10-20 (PS2.19): "Utility" now classifies as `utility`; see `byte-identity-baseline.ts`.
-  "furnished-flat.arch": "6f971ca68c728608ff9ab12fe18b3cb205a2592ce2577a87343cb805141b8ca4", // RM9.299: the bidet redrawn (was 39dbfdb7); net room stamps and basis note (was 5417f38a); CV11-examples (was 52b8bee1): example source edited (hob landings added)
+  "furnished-flat.arch": "1529ade5ed798d6f5dc978188baf8ee02a8dc78c179a2647fc49eccd54905577", // RM9.299: vanity redrawn (was 6f971ca6); RM9.299: the bidet redrawn (was 39dbfdb7); net room stamps and basis note (was 5417f38a); CV11-examples (was 52b8bee1): example source edited (hob landings added)
   // Re-measured 2026-10-18 (PS0.7): "Kitchen / Living" now classifies as `kitchen living`, so
   // `describe()` moves (uses + room_type) and nothing else; see ./byte-identity-baseline.ts,
   // "the label classifier emits living", for the swap-back proof. Re-measured again the same day

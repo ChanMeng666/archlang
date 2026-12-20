@@ -11,7 +11,7 @@
 
 ## 2. 下一步
 
-核对 `main`、开放 PR 与已发布版本。[取卡顺序](v3.md#next-work) · [取舍](rulings.md#rm-d296) · 证据在 archlang-lab 索引搜 `roadmap-coverage`。
+核对主线、PR 和发布版。[取卡](v3.md#next-work) · [AI 本位](design/ai-native.md)（[RM-D349](rulings.md#rm-d349)）· [AF52–63](v3.md#agent-design)。lab 搜 `ai-native`、`roadmap-coverage`。
 
 **派工**　先用 `gh pr list` 排重，文件互斥（RM-D194）。
 
