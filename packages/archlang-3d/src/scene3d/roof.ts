@@ -28,6 +28,34 @@ const distanceToSegment = (p: P, a: P, b: P): number => {
 };
 
 /**
+ * The outline edge that the plane edge a–b lies on, or -1. Usually both its ends lie on one. The core
+ * joins outline edges that run on in one line (a straight wall written with a point in its middle), so a
+ * plane's edge may also cover several: then they cover all of its length, and the one over its middle answers.
+ */
+function outlineEdge(a: P, b: P, ring: readonly P[]): number {
+  const next = (k: number): P => ring[(k + 1) % ring.length] as P;
+  const one = ring.findIndex(
+    (p, k) => distanceToSegment(a, p, next(k)) <= NEAR_MM && distanceToSegment(b, p, next(k)) <= NEAR_MM,
+  );
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  if (one >= 0 || len <= NEAR_MM) return one;
+  const along = (p: P): number => ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / len;
+  const off = (p: P): number => Math.abs((p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x)) / len;
+  let covered = 0;
+  let middle = -1;
+  ring.forEach((p, k) => {
+    const q = next(k);
+    if (off(p) > NEAR_MM || off(q) > NEAR_MM) return;
+    const from = Math.max(0, Math.min(along(p), along(q)));
+    const to = Math.min(len, Math.max(along(p), along(q)));
+    if (to <= from) return;
+    covered += to - from;
+    if (middle < 0 && from <= len / 2 && len / 2 <= to) middle = k;
+  });
+  return covered >= len - 2 * NEAR_MM ? middle : -1;
+}
+
+/**
  * What the edge from vertex `i` to the next is. With `edges`, the word the plan writes on the outline
  * edge it lies on; else read off the plane: a level edge at its foot is the `eave`, a level one above
  * it `high` (a mono-pitch's upper side), a sloping one a `verge`. An edge the plane shares with
@@ -37,10 +65,7 @@ function edgeOf(s: Surface, i: number, r: RRoof): RoofEdge {
   const n = s.ring.length;
   const j = (i + 1) % n;
   const [a, b] = [s.ring[i] as P, s.ring[j] as P];
-  const on = r.ring.findIndex((p, k) => {
-    const q = r.ring[(k + 1) % r.ring.length] as P;
-    return distanceToSegment(a, p, q) <= NEAR_MM && distanceToSegment(b, p, q) <= NEAR_MM;
-  });
+  const on = outlineEdge(a, b, r.ring);
   if (on < 0) return "join";
   const word = r.edges?.[on];
   if (word) return word;
