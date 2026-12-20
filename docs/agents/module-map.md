@@ -155,6 +155,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | Module | Summary | Budget |
 | --- | --- | --- |
 | `ownership.ts` | Per-wall ownership (H1): the region of the joined wall solid each wall owns, from the core's one joinery. `joinWallSet(walls, groups, { faceOf, faces })` partitions every group's fill by face; with one face per wall the partition IS the… | none |
+| `roof-joints.ts` | A roof can remove a joint even when both wall centrelines still meet in the plan. Keep the core's join everywhere above the floor. In cells of zero height, the core joins the walls that keep their height, in their original order. | none |
 
 ## `packages/markdown/src/`
 
