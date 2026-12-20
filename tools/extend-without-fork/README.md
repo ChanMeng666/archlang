@@ -4,6 +4,8 @@ Four small programs that build on ArchLang from outside the repository: no fork,
 compiler, and no import from anywhere but the package root. The page that walks through them is
 [Packages built on ArchLang](../../docs-site/extend.md) (published at https://archlang.uk/extend).
 
+For strict TypeScript, [build the desk and hand it to a separate receiver](strict/README.md).
+
 Checked against `@chanmeng666/archlang` 1.74.1. Copy a file into your own project and install the
 package beside it:
 
