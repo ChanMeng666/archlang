@@ -19,7 +19,7 @@ import { footHeight } from "../src/section/foot.js";
 import { footedEnvelope } from "../src/section/sloped.js";
 import { sectionView } from "../src/section/view.js";
 import { EXAMPLES_LIST, REPO, STRESS_PLANS, WORLD } from "./corpus.js";
-import { check, FAULTS, unlikeItsShell } from "./section-oracle.js";
+import { check, FAULTS, stairBodies, unlikeItsShell } from "./section-oracle.js";
 
 const ROOFS = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "roofs");
 const roofed = (name: string): string => readFileSync(join(ROOFS, `${name}.arch`), "utf8");
@@ -693,10 +693,9 @@ const NEAR_SLOPE: Readonly<Record<string, number>> = { "haus_winders 5": 4 };
 /**
  * The points T3 does not ask about between two readings of a winder's fan (`Report.between`, § 9.3: there the
  * drawing's side is straight, the fan's is not), by plan and view: as measured, and never more. The check aims 8 by 8
- * points over each fan's body; one is passed over only where the fan is the first thing its sight line meets or the
- * cells give it to the stair. Only the section across haus_winders' middle cuts its fans (243 of them there); in
- * every other view a fan stands behind a wall, and those points are asked. A check that began to pass over more of the
- * stair, or the walls before and behind it, would say so here.
+ * points over each fan's body. Only a point within 35 mm vertically of the visible fan surface can pass.
+ * The middle section of haus_winders now passes over 95, within the original bound. In every other view
+ * a wall hides the fans.
  */
 const BETWEEN: Readonly<Record<string, number>> = { "haus_winders 5": 243 };
 
@@ -817,6 +816,33 @@ describe("a winder stair on thirds of a millimetre, both ways round", () => {
     }`,
     ],
   ];
+  it("finds the inside corner even when the opposite corner comes first in the rings", () => {
+    const s = sceneOf(thirds((CASES[0] as readonly [string, string])[1].replace("winders 3", "winders 2")));
+    const { mesh } = collectMesh(s);
+    const landing = s.levels[0]?.stairs[0]?.landings?.[0];
+    if (!landing?.winders) throw new Error("missing winders");
+    // East then south: the bottom left touches both flights. Start each ring at
+    // the other end of the shared diagonal. Also try one undivided tread in Scene3D.
+    const [a, b] = landing.winders as [Pt[], Pt[]];
+    const corner = () =>
+      stairBodies(s, mesh, { kind: "elevation", look: "right" }).flatMap(({ fan }) =>
+        fan?.foot.kind === "fan" ? [fan.foot.apex] : [],
+      );
+    landing.winders = [[...a].reverse(), [...b.slice(1), b[0] as Pt]];
+    // Looking right, (u, depth) = (y, x).
+    const inside = [4_333_333, 6_666_667];
+    expect(corner()).toEqual([inside, inside]);
+    landing.winders = [
+      [
+        [7_666_667, 3_333_333],
+        [7_666_667, 4_333_333],
+        [6_666_667, 4_333_333],
+        [6_666_667, 3_333_333],
+      ],
+    ];
+    expect(corner()).toEqual([inside]);
+  });
+
   it.each(CASES.map(([feet]) => feet))(
     "feet %s: drawn, the check agrees, its soffit climbs without a break",
     (feet) => {

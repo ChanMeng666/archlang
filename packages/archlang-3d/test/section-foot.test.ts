@@ -904,6 +904,23 @@ describe("footed solids that overlap (`Foot`)", () => {
 
 describe("a fan between its readings (§ 9.3)", () => {
   const fan = (L_STAIR[1] as Solid).foot as Foot;
+  it("finds a soffit raised between readings even where the ray is inside the true fan", () => {
+    // At y = 500 the entire width is cut from z = 1733 1/3 up. Lose just that strip
+    // up to the next reading. The 8 by 8 scatter includes z = 1740 (top 1920):
+    // at x = 2062.5 the true soffit is at 1622 2/9, well outside the allowance.
+    const solids = [{ ...(L_STAIR[1] as Solid), z1: 1920 * MM }];
+    const v = section("up", 500);
+    const bands = bandsOf(rawEnvelope(solids, v));
+    const rays = (bs: Band[]) => checkSolids(solids, v, bs, 0).aimed;
+    const clean = rays(bands);
+    expect(clean.wrong).toEqual([]);
+    expect(rays(bands.filter((b) => b.z0 !== 1_733_333)).wrong.length).toBeGreaterThan(0);
+    // Giving the whole bottom band to the stair must buy it no extra forgiveness.
+    const full = (bands[bands.length - 1] as Band).cells;
+    const filled = bands.map((b) => (b.z0 === 1600 * MM ? { ...b, cells: full } : b));
+    expect(rays(filled).between).toBe(clean.between);
+  });
+
   /** Every sloping cut line over the winder in sections every 20 mm across it, both ways. */
   const cuts = () => {
     const out: Array<{ p: (u: number) => Pt; l: ViewLine }> = [];
