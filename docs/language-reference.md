@@ -3035,8 +3035,9 @@ outline and the planes, on the roof's line. A `status demolish` roof stays in th
 the resolved plan. It supplies no ceiling on its own storey or above. Headroom, its contour
 lines and the WoFlV table use the roofs that remain. The checks for rooms, stairs, wall
 openings and the exterior wall ring use those same roofs. A roof marked `existing` or `new`
-counts just like one with no status. If both have a lining over the same floor, the room
-still reads `overlapping-ceilings`.
+counts just like one with no status. Where an existing and a new roof both have a lining over
+the same floor, the room still reads `overlapping-ceilings`. The 3D preview and the roof plan
+do not read the status yet: they show both roofs.
 
 A `status demolish` roof
 hosts only a [roof window](#roof-window--a-window-in-the-roof-plane) that is `status demolish`
