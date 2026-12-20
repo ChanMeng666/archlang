@@ -24,6 +24,7 @@ import {
   type RFurniture,
   type ROpening,
   type ROutdoor,
+  type RRoof,
   type RRoofSurface,
   type RRoom,
   type RStair,
@@ -550,6 +551,7 @@ function slabOf(level: number, slab: number, ledger: Assumption[]): Um {
 
 function levelOf(
   s: Storey,
+  standing: readonly RRoof[],
   ledger: Assumption[],
   tol: number,
   mirrored: ReadonlySet<string> | null,
@@ -594,7 +596,7 @@ function levelOf(
   // The core names the roof, not the plane. Locate the centre on the unrounded surfaces
   // retained by roofOf, so a dropped plane never shifts a later window's index.
   const retained = new Map<string, RRoofSurface[]>();
-  const roofs = of("roof").map((r): Roof => {
+  const roofs = standing.map((r): Roof => {
     const planes: RRoofSurface[] = [];
     retained.set(r.id, planes);
     return roofOf(r, source(r), ledger, planes);
@@ -647,9 +649,26 @@ function levelOf(
   };
 }
 
-/** An outline between a roof and the receiving floor, including that floor's own. */
-export function hasOutline(storeys: readonly Storey[], { from, onto }: CoreCarriedRoof): boolean {
-  return storeys.slice(from + 1, onto + 1).some(({ ir }) => ir.elements.some((e) => e.kind === "roof" && !e.surfaces));
+/** Keep the core objects and ids. Carries name the object, windows name its id. */
+function standingRoofs({ level, ir }: Storey, ledger: Assumption[]): RRoof[] {
+  return ir.elements.filter((e): e is RRoof => {
+    if (e.kind !== "roof") return false;
+    if (!("status" in e) || e.status !== "demolish") return true;
+    ledger.push({
+      kind: "roof",
+      id: e.id,
+      field: `status(L${level})`,
+      value: "Roof marked for demolition. The roof and its skylights are omitted.",
+      provenance: "authored",
+      rule: "roof-demolish-omitted",
+    });
+    return false;
+  });
+}
+
+/** Include the receiving floor. A plane lost to rounding is still a declared plane in the core. */
+function hasOutline(roofs: readonly RRoof[][], { from, onto }: CoreCarriedRoof): boolean {
+  return roofs.slice(from + 1, onto + 1).some((rs) => rs.some((r) => !r.surfaces));
 }
 
 /** Resolved storeys (lowest first) → a Scene3D v1. */
@@ -660,7 +679,7 @@ export function buildScene3D(storeys: readonly Storey[], opts: BuildOptions): Sc
 /** Collect adapter warnings during assembly so they use the same roof cuts as the walls. */
 export function assembleScene(
   storeys: readonly Storey[],
-  opts: BuildOptions,
+  opts: BuildOptions & { readHeadroom?: () => BuildOptions["headroom"] },
   joints?: Array<MixedHeightJoint & { level: number }>,
 ): Scene3D {
   const first = storeys[0];
@@ -676,20 +695,24 @@ export function assembleScene(
       rule: "curve-tol",
     },
   ];
+  const standing = storeys.map((s) => standingRoofs(s, ledger));
   const levels = storeys.map((s, i) =>
-    levelOf(s, ledger, tol, opts.mirrored?.[i] ?? null, opts.slabs?.[i], opts.heightAuthored),
+    levelOf(s, standing[i]!, ledger, tol, opts.mirrored?.[i] ?? null, opts.slabs?.[i], opts.heightAuthored),
   );
+  let headroom = opts.headroom;
   // The core settles rooms before it rounds heights for print. Use that verdict, never
   // infer containment from the rounded Scene3D outlines or from the surviving planes.
   for (const c of opts.carried ?? []) {
     const [from, onto] = [storeys[c.from], levels[c.onto]];
-    const roof = from ? from.ir.elements.filter((e) => e.kind === "roof").indexOf(c.roof) : -1;
+    const roof = standing[c.from]?.indexOf(c.roof) ?? -1;
     if (!from || !onto || roof < 0 || !levels[c.from]?.roofs[roof]?.planes) continue;
     const box = c.box.map(um) as [number, number, number, number];
     const outlinedRooms: string[] = [];
-    if (hasOutline(storeys, c)) {
+    if (hasOutline(standing, c)) {
+      // Ask only once and only if a standing outline can mask a carry.
+      headroom ??= opts.readHeadroom?.() ?? [];
       // Without room facts (including a bare buildScene3D call), retain the old fallback.
-      const rooms = opts.headroom?.[c.onto]?.rooms;
+      const rooms = headroom[c.onto]?.rooms;
       if (!rooms) continue;
       const [x, y, u, v] = box;
       const plan: Polygon = {

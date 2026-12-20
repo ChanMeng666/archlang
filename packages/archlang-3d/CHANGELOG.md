@@ -240,6 +240,10 @@
 
 ### Fixed
 
+- The 3D preview, GLB, sections, elevations and roof plan omit a roof marked `status demolish`
+  and its skylights. Only the remaining roofs trim walls, columns and openings or receive
+  chimney cuts. The preview assumes its usual flat roof when the top storey has no roof left.
+  The scene ledger records each omitted roof once (`roof-demolish-omitted`).
 - The ledger reports each higher storey where a pitched roof rises past the floor
   over its wall footprint and the preview does not use that roof.
 - An outline roof over part of an attic leaves the gables of the other rooms under
