@@ -5279,7 +5279,8 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
   leaves out (`omitted` in `describe`), or draws with its 0.00 m lines only
   (its `unlined`), is named by [`W_HEADROOM_NOT_DRAWN`](error-codes.md#w_headroom_not_drawn).
   For `no-lining`, this requires another room on the same storey measured under a finished roof lining,
-  even one carried up from below or high enough that no contour crosses the room. A level height alone does not count.
+  even one carried up from below or high enough that no contour crosses the room. A level height alone does not count. A terrace or another open-air room is not named, nor is any
+  `no-lining` room on a storey whose clear height is known and at least 2.00 m.
   For `roof-outline` and `roof-not-carried`, a note points to the roof. The drawn content is otherwise
   unchanged (only a DXF's handle seed and layer count, and a PDF's font subset and offsets, follow
   the new content), and `describe()` and `lint()` never learn the option. The lines and labels join

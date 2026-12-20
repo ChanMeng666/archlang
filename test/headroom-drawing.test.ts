@@ -554,7 +554,7 @@ suite("RM-D242: a room left out is named, only with the option", () => {
   const wing = '  room id=annex at (6100,-100) size 3000x4200 label "Wing"\n';
 
   it("names each unmeasured room beside the gable once, even before the measured room in source order", () => {
-    const deck = '  room id=outside at (9100,-100) size 2000x4200 label "Deck"\n';
+    const deck = '  room id=outside at (9100,-100) size 2000x4200 label "Shed"\n';
     const src = plan(SHELL + wing + house + deck + ROOF);
     const on = compile(src, ON);
     expect(on.errors).toEqual([]);
@@ -563,11 +563,11 @@ suite("RM-D242: a room left out is named, only with the option", () => {
     const w = warned(src);
     expect(w).toHaveLength(2);
     expect(w[0]!.message).toContain('room "Wing"');
-    expect(w[0]!.message).toContain("without a finished lining");
+    expect(w[0]!.message).toContain("no finished roof lining covers it");
     expect(w[0]!.message).not.toContain("annex");
     expect(w[0]!.hints![0]).toContain('omitted: "no-lining"');
     expect(w[0]!.hints![1]).toMatch(/roof.*ceiling.*unmeasured/);
-    expect(w[1]!.message).toContain('room "Deck"');
+    expect(w[1]!.message).toContain('room "Shed"');
     expect(w.map((d) => src.slice(d.span!.start, d.span!.end))).toEqual([wing.trim(), deck.trim()]);
     expect(on.diagnostics.filter((d) => d.code !== "W_HEADROOM_NOT_DRAWN")).toEqual(compile(src).diagnostics);
     expect(withoutHeadroomGroup(on.svg)).toBe(compile(src).svg);
@@ -598,6 +598,15 @@ suite("RM-D242: a room left out is named, only with the option", () => {
       { omitted: "no-lining" },
     ]);
     expect(warned(outer).map((d) => d.message)).toEqual([expect.stringContaining('room "House" on level 2')]);
+  });
+
+  it("an open-air room and a storey whose clear height is known to be 2 m or more miss nothing", () => {
+    expect(warned(plan(SHELL + house + wing.replace("Wing", "Roof terrace") + ROOF))).toEqual([]);
+    const one = (head: string) => plan(`level 1 ${head} {\n${SHELL}${house}${wing}${ROOF}}\n`);
+    expect(warned(one("height 2700 clear 2400"))).toEqual([]);
+    expect(warned(one("height 2700 clear 2000"))).toEqual([]);
+    for (const head of ["height 2700", "height 2700 clear 1999"])
+      expect(warned(one(head)).map((d) => d.message)).toEqual([expect.stringContaining('room "Wing"')]);
   });
 
   it("known limit: an entry canopy has a plane but no room measured under a lining, so Hall stays silent", () => {

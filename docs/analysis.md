@@ -1338,7 +1338,7 @@ Opt-in like `stairs`; without `--facts` the key is absent and every other byte o
 `--overlay headroom` (`compile(src, { overlays: ["headroom"] })`) draws its `lines[]` on each
 storey's plan, labelled, and the roof's ridge (on each storey above that the roof covers too, over the
 rooms read under it). It names omitted and `unlined` rooms with `W_HEADROOM_NOT_DRAWN` and changes no figure here.
-For `no-lining`, it warns only if another room on that storey was measured under a roof lining, so an entry canopy alone leaves the hall unmeasured without a warning.
+For `no-lining`, it warns only if another room on that storey was measured under a roof lining, so an entry canopy alone leaves the hall unmeasured without a warning. It stays silent on a room that reads as open to the sky (a terrace, a deck) and on a storey whose `clear_height` is known and at least 2.00 m.
 Like every storey fact it
 is absent from a plan that does not resolve (any error).
 
