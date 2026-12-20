@@ -12,6 +12,9 @@
  *
  * Taken: RM9.299, d5157ce83 on 919a525a2. Only examples/furnished-flat.arch moves. The bidet gains an integrated tap shelf and paired valves.
  * Putting the previous SVG back recovers the old digest. The evaluation steps are unchanged.
+ * Earlier: RM-D332 (RM9.283 item 2): `W_SWING_OBSTRUCTED` lists every piece the leaf meets, the first worded as before; only lint() moves, on the two rows whose leaf meets two pieces under the default ruleset, measured on c53a24b plus that rule edit.
+ * test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/2-house.arch — RM-D332: its swing warning also names "basin" (was 5c042dda).
+ * test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/2-house.arch — RM-D332: its swing warning also names "dryer" (was a899cb33).
  * Earlier: RM9.133: examples/garden-house.arch writes its balcony's rail out (`rail bottom left right`): the slab stands 50 mm off the shell's outer face, so the derived rail also ran along the door; measured on 192c64018 plus the example edits. One row moved:
  * examples/garden-house.arch — RM9.133: balcony rail written out on its three free sides, none along the door (was f829e4a8).
  * Earlier: RM-D228 examples/parametric.arch gains `paper A4 landscape` (RM9.124 item 4, PR B), measured on 5216c4cb8 plus that line. One row moved, proved by parts: describe() gains only `sheet`, lint() and validate --json lose only W_SCALE_WITHOUT_PAPER (later offsets +21), impact counts one unchanged diagnostic fewer, the SVG changes only by the operative 1:100 on A4 landscape; steps unchanged. The generator records row history here:
@@ -1668,7 +1671,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/2-house.arch",
-    "5c042ddaa357385453627f221d6bd78f975c4d3c693cec2a0211f5f680d93f64",
+    "915c39b807d8813a3c714219f87fb5250e0c8c8f7840505b20eb2c9102f8c154",
     4049,
   ],
   [
@@ -1728,7 +1731,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/2-house.arch",
-    "a899cb33ef31bb78e742af4604a4435098f006a5854e8dd6f880e000e2e93cd3",
+    "aefa14bce8515c16705866cc5443a1d7b130277a489bccf6b5feef4caaddab39",
     4837,
   ],
   [

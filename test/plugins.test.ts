@@ -976,7 +976,9 @@ describe("AF27 — a plugin element's dependencies and edit preview", () => {
   });
 
   it("the dependency facts never read a replaced built-in's resolved shape: no throw, no contacts", () => {
-    /** A round piece of furniture (`furniture at (x,y) r <n>`): no `size`, declaring its reads. */
+    /** A round piece of furniture (`furniture at (x,y) r <n>`), declaring its reads. Since RM-D331 it
+     *  carries the fields the core reads for a piece (`category`, `size`: `E_PLUGIN_SHAPE` refuses one
+     *  without, `test/plugin-shape.test.ts`); its own `r` is still a field the facts never read. */
     const roundFurniture = registerElement({
       ...makeTreePlugin(),
       kind: "furniture",
@@ -990,11 +992,14 @@ describe("AF27 — a plugin element's dependencies and edit preview", () => {
       },
       idPrefix: () => "furniture",
       resolve(node: any, ctx: ResolveCtx) {
+        const r = ctx.snap(ctx.evaluate(node.r));
         return {
           kind: "furniture",
           id: ctx.id,
+          category: "table",
           at: ctx.snapPt(ctx.evalPt(node.at)),
-          r: ctx.snap(ctx.evaluate(node.r)),
+          size: { w: 2 * r, h: 2 * r },
+          r,
           span: node.span,
         } as any;
       },
