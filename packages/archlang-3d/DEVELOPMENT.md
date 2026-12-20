@@ -68,6 +68,25 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   The ledger records omitted offcuts of 1 cm² or less or narrower than 1 mm (`roof-default-sliver`)
   and failed cuts (`roof-default-cut-unresolved`). A section or elevation names a room whose
   coverage it cannot resolve in `section-room-roof-cut-unresolved`.
+  When an outline could hide a carried roof, the adapter asks for the core's headroom facts.
+  A room marked `roof-outline` keeps its wall pieces (including the outer half of a gable)
+  and posts at their usual height. For a straight partition, the two faces are a wall
+  thickness apart, even beside a door. Join the room edges along each side before
+  testing the span, allowing for end caps. Rooms may meet within the wall or end
+  at its faces. Wherever one side is outlined, it owns the full thickness. A
+  change to open rooms on both sides cuts across the wall at the change, regardless
+  of room order, wall direction or triangulation.
+  A wall crossing the boundary or wrapping both rooms still splits at the room edge.
+  Its outer half follows the nearer floor edge. A sheltered piece follows a local
+  plane only where that plane reaches it. A canopy over a wall alone settles no room.
+  A mixed storey keeps these floor ids on the carry as `outlinedRooms`. A lower outline
+  can leave a top room exposed even when the carried roof spans most of the storey.
+  The assumed flat slab covers that room first. Below half coverage it also covers
+  the remaining footprint outside the planes and above standing walls, even over
+  other rooms. At or above half it adds only exposed wall caps. Sections
+  count the actual slab and only planes applicable to each room. Without a measured
+  room, or if any touched room lacks a measurement or an explicit `roof-outline`
+  verdict, the preview retains the previous fallback for that carry.
   The site (`outdoor.ts`:
   each `outdoor` surface a 50 mm slab at its storey's floor level, coloured from the core's theme;
   each `fence` its style's posts, rails and pickets; a balcony's railing on each side the core

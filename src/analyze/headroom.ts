@@ -45,6 +45,7 @@
 
 import type { Point } from "../ast.js";
 import { StepLimitSignal, withStepMeter } from "../expr.js";
+import { standingRoof } from "../elements/roof.js";
 import { axisRectangle, planeOf, zAt } from "../geometry/roof-plane.js";
 import { clipToConvex, polygonsOverlap, rectRing, VERTEX_EPS } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
@@ -378,8 +379,8 @@ function storeyOf(ir: ResolvedPlan, cap: number, layers?: RoofLayers): Storey {
   const followed = new Set<string>();
   charge(ir.elements.length);
   for (const e of ir.elements) {
-    if (e.kind === "roof") {
-      const roof = e as RRoof;
+    if (standingRoof(e)) {
+      const roof = e;
       if (roof._follows !== undefined) followed.add(roof._follows);
       else bearings.push(roof.ring);
       const byWall = roof._follows !== undefined && roof.edges !== undefined;

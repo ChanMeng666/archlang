@@ -5,11 +5,11 @@
  * here from each plan's own numbers or read off the mesh's triangles (`section-oracle.ts`), never from
  * the envelope.
  */
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { sha256 } from "../../../test/helpers/digest.js";
 import { adaptPlan, buildMesh, type MeshNode, prism } from "../src/index.js";
 import { type CollectedMesh, collectMesh } from "../src/mesh/build.js";
 import { type Solid, split } from "../src/mesh/solids.js";
@@ -981,12 +981,12 @@ describe("T7: one digest on every machine", () => {
     "%s",
     (name, want) => {
       const c = plan(name);
-      const h = createHash("sha256");
+      const parts: string[] = [];
       for (const v of viewsOf(c)) {
         const { bands, lines } = sectionView(c, v);
-        h.update(JSON.stringify([bands, lines]));
+        parts.push(JSON.stringify([bands, lines]));
       }
-      expect(h.digest("hex")).toBe(want);
+      expect(sha256(parts.join(""))).toBe(want);
     },
     60_000,
   );

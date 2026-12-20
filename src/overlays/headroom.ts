@@ -55,7 +55,7 @@ import type { ResolvedPlan, RRoof, RRoom } from "../ir.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { pointInPolygon } from "../geometry/polygon.js";
 import { arcSteps } from "../geometry/arc.js";
-import { roofLine } from "../elements/roof.js";
+import { roofLine, standingRoof } from "../elements/roof.js";
 import { LABEL_CLEAR, labelPrim } from "../elements/route.js";
 import { primBBox, wallBands } from "../label-placement.js";
 import { segmentEntersRing } from "../label-fit.js";
@@ -378,7 +378,7 @@ export function liningReaches(ir: ResolvedPlan): (room: RRoom) => boolean {
 const ridgeOf = (roof: RRoof): [Point, Point] | undefined =>
   roof.surfaces?.find((s) => s.kind === "roof" && s.ridge)?.ridge;
 
-/** The ridge of every `ridge x|y` roof on the storey. */
+/** The ridge of every `ridge x|y` roof drawn on its own storey, including demolition work. */
 function ridgesOf(ir: ResolvedPlan): { a: Point; b: Point }[] {
   return ir.elements.flatMap((e) => {
     const ridge = e.kind === "roof" && !(e as RRoof).hips ? ridgeOf(e as RRoof) : undefined;
@@ -444,12 +444,10 @@ function carriedRidges(measured: readonly HeadroomMeasure[], rooms: readonly RRo
   return out;
 }
 
-/** The boxes of every roof's ceiling lining on the storey. */
+/** The boxes of the ceiling linings that stay on the storey. */
 function ceilingBoxes(ir: ResolvedPlan): Box[] {
   return ir.elements.flatMap((e) =>
-    e.kind === "roof"
-      ? ((e as RRoof).surfaces ?? []).flatMap((s) => (s.kind === "ceiling" ? [boxOf(s.ring)] : []))
-      : [],
+    standingRoof(e) ? (e.surfaces ?? []).flatMap((s) => (s.kind === "ceiling" ? [boxOf(s.ring)] : [])) : [],
   );
 }
 

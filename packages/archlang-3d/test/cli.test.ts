@@ -5,11 +5,11 @@
  * that build, validate or launch a browser are exercised in `e2e/glb.e2e.ts` (`npm run check:3d`);
  * `section` and `elevation` need neither and are run here.
  */
-import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { sha256 } from "../../../test/helpers/digest.js";
 import { parseFlags } from "../src/cli/commands.js";
 import { buildManifest, COMMANDS } from "../src/cli/manifest.js";
 import { main, VIEW_USAGE } from "../src/cli/run.js";
@@ -179,7 +179,7 @@ describe("archlang3d section and elevation (card DS13)", () => {
             path: expect.stringContaining(file),
             format: "svg",
             bytes: Buffer.byteLength(svg),
-            sha256: createHash("sha256").update(svg).digest("hex"),
+            sha256: sha256(svg),
           },
         ]);
         expect(report.assumptions.length).toBeGreaterThan(0);

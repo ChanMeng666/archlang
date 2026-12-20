@@ -45,6 +45,7 @@ import { noteAnalysisSteps } from "../../analysis-steps.js";
 import { pointInRoomBox } from "../../analyze.js";
 import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
+import { standingRoof } from "../../elements/roof.js";
 import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../../expr.js";
 import { pointInPolygon, RING_READS_PER_STEP, VERTEX_EPS } from "../../geometry/polygon.js";
 import { distPointToWallSegment, segmentsOfWall, type WallSegment } from "../../geometry.js";
@@ -272,9 +273,8 @@ const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 function compareHeads(ctx: LintContext, out: Diagnostic[]): void {
   const { elements } = ctx.ir;
   charge(elements.length);
-  const covers = elements.flatMap((e): Cover[] => {
-    if (e.kind !== "roof" || (e as RRoof).ring.length < 3) return [];
-    const roof = e as RRoof;
+  const covers = elements.flatMap((roof): Cover[] => {
+    if (!standingRoof(roof) || roof.ring.length < 3) return [];
     const of = (kind: "roof" | "ceiling") => (roof.surfaces ?? []).filter((s) => s.kind === kind);
     const [planes, linings] = [of("roof"), of("ceiling")];
     const vertices = roof.ring.length + [...planes, ...linings].reduce((k, s) => k + s.ring.length, 0);
@@ -518,7 +518,7 @@ export const openingHeadSlope: LintRule = {
  *  @internal Exported for the skip-reason test, which starts it near the limit. */
 export function openingHeadMetered(ctx: LintContext, used: number): Diagnostic[] {
   // A storey that declares no plane has nothing to compare with, and spends nothing.
-  if (!ctx.ir.elements.some((e) => e.kind === "roof" && (e as RRoof).surfaces)) return [];
+  if (!ctx.ir.elements.some((e) => standingRoof(e) && e.surfaces)) return [];
   // Past the budget the openings not yet compared are not judged; the warnings already found stand.
   const out: Diagnostic[] = [];
   const run = withStepMeter(used, () => compareHeads(ctx, out));

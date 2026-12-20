@@ -40,7 +40,7 @@ Totals: 733 exports (247 values, 486 types), 459 flagged (75 values).
 | `AnalyzeOptions` | type | none |
 | `MainEntranceBasis` | type | none |
 | `MainEntranceFact` | type | none |
-| `resolvePlan` | value | `packages/archlang-3d`, `packages/mcp`, `test`, `tools` |
+| `resolvePlan` | value | `packages/archlang-3d`, `packages/mcp`, `scripts`, `test`, `tools` |
 | `roomSchedule` | value | `test` |
 
 ## `src/analyze/carried-roof.ts`
@@ -89,7 +89,7 @@ Totals: 733 exports (247 values, 486 types), 459 flagged (75 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `HeadroomFacts` | type | `test` |
+| `HeadroomFacts` | type | `packages/archlang-3d`, `test` |
 | `HeadroomLine` | type | none |
 | `HeadroomOmitted` | type | none |
 | `HeadroomRoom` | type | `test` |
@@ -1319,4 +1319,4 @@ Totals: 733 exports (247 values, 486 types), 459 flagged (75 values).
 | `NULL_WORLD` | value | `test` |
 | `World` | type | `dataset`, `packages/archlang-3d`, `playground`, `src/cli`, `test` |
 | `WorldRefusal` | type | none |
-| `makeVirtualWorld` | value | `packages/archlang-3d`, `src/cli`, `test` |
+| `makeVirtualWorld` | value | `packages/archlang-3d`, `scripts`, `src/cli`, `test` |
