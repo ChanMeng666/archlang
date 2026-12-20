@@ -1245,7 +1245,7 @@ Totals: 733 exports (247 values, 486 types), 459 flagged (75 values).
 | `CompileError` | type | none |
 | `CompileOptions` | type | `playground`, `test` |
 | `CompilePage` | type | none |
-| `CompileResult` | type | `test` |
+| `CompileResult` | type | `scripts`, `test` |
 | `CompileWarning` | type | none |
 
 ## `src/unified-diff.ts`
