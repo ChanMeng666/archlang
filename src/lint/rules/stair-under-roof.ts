@@ -30,7 +30,7 @@ import { arrivalsOn, type StairArrival, type StairUnderRoof } from "../../analyz
 import type { FloorLine } from "../../analyze/carried-roof.js";
 import type { RStair } from "../../ir.js";
 import { capFirst } from "../../naming.js";
-import { fmt2, plainDigits } from "../../num-format.js";
+import { atDblDig, fmt2, plainDigits } from "../../num-format.js";
 import type { LintContext, LintRule, RoofsAbove } from "../context.js";
 import { cite } from "../rule-ref.js";
 import { stairName } from "./stairs.js";
@@ -48,17 +48,24 @@ function lineWords({ axis, at, runs }: FloorLine): string {
 const lineNames = (ls: readonly FloorLine[]): string =>
   `${ls.length > 1 ? "the lines" : "the line"} ${listOf(ls.map(({ axis, at }) => `${axis} ${fmt2(at)}`))}`;
 
+/** A height within 1e-6 mm of a hundredth is that hundredth: the rest is float noise (1306.0000000000002). */
+const settled = (h: number): number => {
+  const nearest = Math.round(h * 100) / 100;
+  return Math.abs(nearest - h) < 1e-6 ? nearest : h;
+};
+
 /**
  * Give a hundredth below the limit. Prefer the upper endpoint for an unlined roof. If only the lower
  * endpoint fits, the caller must use the strict limit itself for the upper bound.
  */
-export function heightWords(h: number, upper: boolean, limit: number): string {
+export function heightWords(head: number, upper: boolean, limit: number): string {
   // Compare in mm: even an exact hundredth like 1.1 can land just above an integer when scaled.
+  const h = settled(head);
   const n = Math.round(h * 100);
   const nearest = n / 100;
   const up = nearest < h ? (n + 1) / 100 : nearest;
   if (upper && up < limit) return fmt2(up);
-  return fmt2(nearest > h ? (n - 1) / 100 : nearest);
+  return fmt2(nearest > h || nearest >= limit ? (n - 1) / 100 : nearest);
 }
 
 const UNLINED =
@@ -99,13 +106,14 @@ function pastRoof(ctx: LintContext, v: RStair, r: StairUnderRoof, level: number)
   };
 }
 
-function headroomLow(ctx: LintContext, v: RStair, r: StairUnderRoof, level: number, limit: number): Diagnostic {
+function headroomLow(ctx: LintContext, v: RStair, r: StairUnderRoof, level: number, ruleLimit: number): Diagnostic {
   const unlined = r.roof.unlined;
+  const limit = atDblDig(ruleLimit);
   const height = heightWords(r.head, unlined, limit);
   const below = `less than ${plainDigits(limit)} mm`;
   const head = "of headroom at its head, where its top step meets this floor";
   const reading =
-    unlined && Number(height) < r.head
+    unlined && Number(height) < settled(r.head)
       ? `${below} ${head}.`
       : `${unlined ? "at most " : ""}${height} mm ${head}: ${below}.`;
   return cite(ctx.rules, "stairHeadroomMm", {

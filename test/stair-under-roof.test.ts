@@ -464,8 +464,9 @@ suite("the printed height", () => {
         for (const h of [edge - delta, edge, edge + delta]) {
           const low = Number(heightWords(h, false, 2000));
           const high = Number(heightWords(h, true, 2000));
-          expect(low).toBeLessThanOrEqual(h);
-          expect(high).toBeGreaterThanOrEqual(h);
+          // Within 1e-6 mm of a hundredth the rest is float noise.
+          expect(low).toBeLessThanOrEqual(h + 1e-6);
+          expect(high).toBeGreaterThanOrEqual(h - 1e-6);
           expect(h - low).toBeLessThan(0.01);
           expect(high - h).toBeLessThan(0.01);
         }
@@ -501,6 +502,31 @@ suite("the printed height", () => {
     // 1.1 × 100 and 1.13 × 100 are 110.00000000000001 and 112.99999999999999 in floats.
     expect(heightWords(1.1, true, 2000)).toBe("1.1");
     expect(heightWords(1.13, false, 2000)).toBe("1.13");
+    // What a product and a difference leave in the last digits of a height.
+    expect(heightWords(1306.0000000000002, true, 2000)).toBe("1306");
+    expect(heightWords(3000.1 - 2570, false, 2000)).toBe("430.1");
+    // A hair under the limit is still under it.
+    expect(heightWords(2000 - 1e-9, false, 2000)).toBe("1999.99");
+    expect(heightWords(2000 - 1e-9, true, 2000)).toBe("1999.99");
+  });
+
+  it("drops the float noise of a whole plan's height and of a computed limit from the sentence", () => {
+    const plan = (cy: number) => `plan "P" {
+  units mm
+  level 1 "Upper" height 2600 {
+    wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+    stair id=s at (3000,${cy}) size 3000x900 dir up
+    roof overhang 500 wall w ridge x pitch 45 eaves 1600
+  }
+  level 2 "Attic" {
+    stair id=s at (3000,${cy}) size 3000x900 dir down
+    void at (3000,${cy}) size 3000x900
+  }
+}`;
+    // 45°, so every height is a whole number; at this place the reading is 1306.0000000000002.
+    expect(ofCodes(plan(2206))[0]!.message).toContain("with at most 1306 mm of headroom");
+    const [low] = ofCodes(plan(2206), { ruleset: { stairHeadroomMm: 78 * 25.4 } });
+    expect(low!.message).toContain("less than 1981.2 mm.");
   });
 });
 

@@ -1878,8 +1878,8 @@ skipped), `skipped` (every rule of the family declined the whole plan, on every 
 
 The `stairs` family can read `partial` even when every other stair rule skipped the plan.
 If no stair arrives under a lower storey's roof, the roof rule has nothing to measure and
-files no skip. Coverage counts that rule as having run. The listed reasons tell you which
-checks were skipped.
+files no skip. Coverage counts that rule as having run. The listed reasons say why
+the other checks were skipped.
 
 A skip names its rooms the way a message does,
 by label, with the ids in `roomIds`; an id appears in the names only where a room has no
