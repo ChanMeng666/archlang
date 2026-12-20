@@ -706,7 +706,13 @@ export function assembleScene(
         if (overlapArea(f.polygon, plan) <= FLOOR_OVERLAP_MIN_UM2) continue;
         const fact = facts.get(f.id);
         if (fact?.omitted === "roof-outline") outlinedRooms.push(f.id);
-        else if (fact && !fact.omitted) read = true;
+        else if (fact?.bands && fact.omitted === undefined) read = true;
+        else {
+          // Only a measured room or an explicit outline settles this question.
+          // Any other omission (or missing fact) vetoes this carry, in either room order.
+          read = false;
+          break;
+        }
       }
       if (!read) continue;
     }

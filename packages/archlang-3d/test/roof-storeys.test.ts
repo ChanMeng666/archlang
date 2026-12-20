@@ -254,6 +254,43 @@ describe("a storey above a roof the core does not carry stands as it did", () =>
 
 describe("an outline settles whole rooms", () => {
   for (const [orientation, transform] of orientations) {
+    const coords = (s: string) =>
+      s.replace(/\((-?\d+),(-?\d+)\)/g, (_, x, y) => "(" + transform(Number(x), Number(y)) + ")");
+    const one = outlined(transform, outlines.one);
+
+    it(`${orientation}, an unmeasured round room keeps both gables at storey height`, () => {
+      const src = one.replace(/room id=a .* label/, coords("room id=a circle at (2000,3000) radius 1900 label"));
+      const { scene, mesh } = built(src);
+      expect(scene.levels[1]?.carried).toBeUndefined();
+      for (const id of ["tw", "te"]) expect(span(nodeOf(mesh, "L2/wall:" + id), 2400)).toEqual([0, 2000]);
+    }, 60_000);
+
+    it(`${orientation}, a missing or exhausted verdict also vetoes a carry after a measured room`, () => {
+      const r = adaptPlan(one.replace(/(room id=a .*)\s+(room id=b .*)/, "$2\n      $1"));
+      if (!r.ok) throw new Error(r.refusal.message);
+      const facts = describePlan(one, { facts: ["headroom"] }).levels?.[1]?.headroom;
+      const b = facts?.rooms.find((room) => room.id === "b");
+      if (!facts || !b) throw new Error("missing room facts");
+      const carried = carriedRoofs(r.storeys.map((s) => s.ir));
+      for (const omitted of [
+        undefined,
+        "budget",
+        "out-of-range",
+        "curved-wall",
+        "overlapping-ceilings",
+        "roof-not-carried",
+        "no-lining",
+      ] as const) {
+        const rooms = omitted ? [b, { id: "a", omitted }] : [b];
+        const scene = buildScene3D(r.storeys, {
+          coreVersion: "unknown",
+          carried,
+          headroom: [undefined, { ...facts, rooms }],
+        });
+        expect(scene.levels[1]?.carried, omitted).toBeUndefined();
+      }
+    }, 60_000);
+
     it.each([
       ["one", ["a"], 2000, 2950],
       ["wall", [], 2950, 2950],
