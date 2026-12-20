@@ -41,6 +41,7 @@ Floor plans as code. Your AI writes ArchLang; the compiler draws a precise, dime
 ## Packages and extensions
 
 The packages and tools built on ArchLang that we know of, also as JSON: https://archlang.uk/community.json
+[Write your first extension](https://archlang.uk/extend#without-a-fork) online. Offline, see “First extension” in the installed @chanmeng666/archlang README.md.
 
 Official (maintained in this repository):
 - [@chanmeng666/archlang](https://archlang.uk/start): The compiler and the `archlang` CLI: `.arch` source to SVG, PNG, DXF and PDF, with `describe`, `lint` and fixes. Start: `npx -y @chanmeng666/archlang compile plan.arch`. Licence MIT.

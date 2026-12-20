@@ -35,9 +35,11 @@ A plan with an error gives its diagnostics (a code, a message and a byte span), 
 Run `node installed_proof.mjs` from the directory containing the copied script and a direct
 `node_modules/@chanmeng666/archlang` install (Node 20.6 or later). The script uses its own
 one-storey plan and makes no network requests. Check the resolved path in its JSON output.
-npm and pnpm installs both work. These stop with `not proved` before any check: a package found in a
-parent folder, a link that leaves the project's `node_modules` (a pnpm workspace member, `npm link`)
-and the repository's self-reference. Yarn Plug'n'Play has no `node_modules`, so nothing is proved there.
+Use a real `node_modules` directory in the project. A symlink or junction for that directory,
+a package found in a parent folder, and the repository's self-reference stop with `not proved`.
+The package itself can link to a pnpm virtual store inside that directory. A link outside it
+(including a pnpm store outside the project, a workspace package or `npm link`) gets `not proved`
+before the package loads. Yarn Plug'n'Play has no `node_modules`, so nothing is proved there.
 
 Each check prints `proved` for the expected observation, `not proved` for missing or different
 evidence, or `failed` for an exception. Exit 0 requires all of them. For example, a proved

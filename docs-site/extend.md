@@ -66,22 +66,163 @@ Every package above in two tables, with how to start each one and its licence. T
 
 ## For developers
 
-The rest of this page is for programmers who use ArchLang from their own code.
-
-The [JavaScript library](/javascript) lets your own program read a plan's facts and add element
-types to a single compile, with no fork of ArchLang. Checked against `@chanmeng666/archlang`
+Both [JavaScript library](/javascript) examples below use the same build. Checked against `@chanmeng666/archlang`
 %ARCHLANG_VERSION%; import only from the package root, `@chanmeng666/archlang`.
+For a new project, install that release with `npm install @chanmeng666/archlang@%ARCHLANG_VERSION%`.
+If your package differs, start with its `README.md`. Two builds can have the same version.
+
+### Without a fork
+
+<!-- extension:start -->
+- **I want to read facts or check a plan.** Use the JavaScript library directly. No registration needed.
+- **I need a statement of my own that draws.** Register an element and pass it to each compile that needs it.
+
+Both programs use Node.js 18 or later and the package root. Each includes its own plan.
+Save either block in your project beside `node_modules`. The installed README contains both
+blocks, so you can work offline even if the release tag lacks the examples.
+
+#### Check a window
+
+Save as `window.mjs` and run `node window.mjs`. Expect `light 1200 mm`, then
+`1000 pass` and `1400 reject`. The minimum is your rule. Both verdicts are expected.
+A source error prints its diagnostic and exits 1. If the window cannot be attributed
+to the workshop, the check stops with `unknown`.
+
+```js
+import { compile, describe, formatDiagnostic } from "@chanmeng666/archlang";
+
+const workshop = (statement = "") => `plan "Workshop" {
+  units mm
+  grid 50
+  room id=shop at (0,0) size 4000x3000 label "Workshop"
+  walls from rooms exterior 200 partition 100
+  window id=light on shop.top width 1200
+  ${statement}
+}`;
+
+const source = workshop();
+for (const d of compile(source).diagnostics) {
+  if (d.severity === "error") {
+    console.error(formatDiagnostic(source, d));
+    process.exit(1);
+  }
+}
+const light = describe(source).windows.find((w) => w.id === "light" && w.room === "shop");
+if (!light) {
+  console.error("unknown");
+  process.exit(1);
+}
+console.log(light.id, light.width, "mm");
+for (const minimum of [1000, 1400]) {
+  console.log(minimum, light.width >= minimum ? "pass" : "reject");
+}
+```
+
+#### Draw a desk
+
+Save as `desk.mjs` and run `node desk.mjs` in a fresh directory with the package installed.
+It writes and prints `desk.svg` and `wider.svg`. Open them to see the blue outline widen
+from 1400 to 1600 mm. Its right edge moves from 2000 to 2200 mm and its bottom stays at 1500.
+The script then omits the definition (expect `E_PARSE`) and removes the statement
+(expect `plain.svg`, the original workshop). Unexpected results exit 1.
+Try changing `wide 1400` to `wide 0` to see `DESKPAD_SIZE`.
+Only run definitions you trust. They execute as JavaScript in your process.
+
+```js
+import { writeFileSync } from "node:fs";
+import { compile, registerElement } from "@chanmeng666/archlang";
+
+const workshop = (statement = "") => `plan "Workshop" {
+  units mm
+  grid 50
+  room id=shop at (0,0) size 4000x3000 label "Workshop"
+  walls from rooms exterior 200 partition 100
+  window id=light on shop.top width 1200
+  ${statement}
+}`;
+
+// Deliberately no reads declaration. The host should say whose dependencies it cannot prove.
+const deskpad = {
+  kind: "deskpad",
+  keyword: "deskpad",
+  idPrefix: () => "deskpad",
+  parse(ctx) {
+    ctx.eatKeyword("deskpad");
+    const id = ctx.parseIdOpt();
+    ctx.eatKeyword("at");
+    const at = ctx.parsePoint();
+    ctx.eatKeyword("wide");
+    const wide = ctx.parseExpr();
+    ctx.eatKeyword("deep");
+    return { kind: "deskpad", id, at, wide, deep: ctx.parseExpr() };
+  },
+  resolve(node, ctx) {
+    const { x, y } = ctx.snapPt(ctx.evalPt(node.at));
+    const w = ctx.snap(ctx.evaluate(node.wide));
+    const h = ctx.snap(ctx.evaluate(node.deep));
+    if (!(w > 0 && h > 0)) {
+      ctx.diag({
+        severity: "error",
+        code: "DESKPAD_SIZE",
+        message: `deskpad "${ctx.id}" needs positive dimensions`,
+        span: node.span,
+      });
+    }
+    const points = [
+      { x, y },
+      { x: x + w, y },
+      { x: x + w, y: y + h },
+      { x, y: y + h },
+    ];
+    return { kind: "deskpad", id: ctx.id, span: node.span, points, w, h };
+  },
+  transform: (e, t) => ({ ...e, id: t.id, points: e.points.map((p) => t.point(p)) }),
+  bounds: (e) => e.points,
+  measures: (e) => [e.w, e.h],
+  drawCost: () => 1,
+  render: (e) => [
+    {
+      layer: "furniture",
+      prim: { t: "polygon", pts: e.points },
+      paint: { fill: "none", stroke: "#1565c0", width: 20 },
+    },
+  ],
+};
+
+const statement = "deskpad id=mine at (600,800) wide 1400 deep 700";
+const before = workshop(statement);
+
+function draw(file, source, plugins = []) {
+  const { svg, diagnostics } = compile(source, { plugins });
+  const error = diagnostics.find((d) => d.severity === "error");
+  if (error) throw new Error(error.code + " " + error.message);
+  writeFileSync(file, svg);
+  console.log(file);
+}
+
+const plugins = [registerElement(deskpad)];
+draw("desk.svg", before, plugins);
+const wider = before.replace("wide 1400", "wide 1600");
+draw("wider.svg", wider, plugins);
+const missing = compile(wider).diagnostics.find((d) => d.severity === "error");
+if (missing?.code !== "E_PARSE") throw new Error("Expected E_PARSE without deskpad");
+console.log(missing.code);
+draw("plain.svg", workshop());
+```
+
+The package omits the longer examples, sample files and installed-host check in
+[`tools/extend-without-fork`](https://github.com/ChanMeng666/archlang/tree/main/tools/extend-without-fork).
+That link needs a connection and follows the development branch.
+<!-- extension:end -->
+
+#### More library examples
 
 To check a plan and write a DXF for a CAD colleague from your own program, follow route 2 of
 [Check a plan, then hand it to a CAD colleague](/floor-plan-tools-for-ai-agents#route-2-the-library-in-your-own-program)
 on the Floor-plan tools for AI agents page. Route 1 in the same section does the task through the
 hosted server and shows where it stops: its `compile` tool returns no DXF.
 
-### Without a fork
-
-Four complete programs are in the repository's
-[`tools/extend-without-fork`](https://github.com/ChanMeng666/archlang/tree/main/tools/extend-without-fork)
-folder. Copy a file into your project and run `npm install @chanmeng666/archlang` beside it.
+For the repository examples, copy the program and its input files into your project.
 
 **Room statistics.** `describe()` returns each room's uses and area, so counting them is ordinary
 JavaScript. A multi-storey plan lists each storey under `levels`; `room_stats.mjs` counts them all.
@@ -156,7 +297,9 @@ Copy [installed_proof.mjs](https://github.com/ChanMeng666/archlang/blob/main/too
 to the project root and run `node installed_proof.mjs` there with Node 20.6 or later.
 It prints the resolved package path and version and tests one local element, `deskpad id=mine`.
 It needs an npm or pnpm install in that project's own `node_modules` and exits 1 if any check
-is missing or fails. A pnpm workspace member and Yarn Plug'n'Play do not qualify. Two builds can carry the same version. On the npm build checked
+is missing or fails. A linked `node_modules` directory or a pnpm package link to a store
+outside it gets `not proved`. A pnpm workspace member and Yarn Plug'n'Play do not qualify.
+Two builds can carry the same version. On the npm build checked
 (1.74.1), `impact()` threw and Plan JSON silently lost `mine`.
 
 For an edit on the lowest storey, keep the original source and use the same package, plugin
@@ -167,8 +310,10 @@ definition and options on both sides.
    vertices against the intended edit. Without the definition, this example gets `E_PARSE`.
 2. Call `impact(before, after, { plugins, lock: ["mine"] })` once. Omit the lock if you
    intend to change the desk. Require `ok`, which says only that both drafts resolved. Also
-   require no error in `diagnostics.broke`: a drawing over its size limit resolves but draws
-   nothing. Read `keeps.broke` if the plan has `keep` lines. Inspect `changed` and read `unknown` for the
+   require no error in `diagnostics.broke`. This lists only new errors. Run
+   `compile(after, { plugins })` and require no errors there too. A draft already over
+   the drawing budget can resolve on both sides and still draw nothing.
+   Read `keeps.broke` if the plan has `keep` lines. Inspect `changed` and read `unknown` for the
    id on either side. If the desk must stay, require `lock.checked`, `mine` in
    `lock.locked` and `lock.ok`. A wider desk and a removed desk both
    give successful analysis and a lock violation on a host that detects them.

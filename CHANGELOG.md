@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The installed README and [extension guide](https://archlang.uk/extend#without-a-fork) now share two offline programs. Check a window width, then draw and resize a desk and return to the plain plan. The installed-host check now runs through a preserved main-script link and refuses a linked `node_modules` directory.
+
 - `roof overhang` now accepts `edges eave|verge|wall …`, one word per wall segment from the ring's first point. Hips draw as thin dashed lines. A declared ceiling rises from the inner wall faces, with optional `slope` and `flat`. The headroom contours and WoFlV areas follow the lining up to each hip. Valleys remain unsupported.
 
 - Intent `roomDimensions[].clearSpanMm` checks the shorter clear span between wall faces independently of any `keep`. Existing dimensions still read centrelines. A missing side or skipped wall leaves the span unmeasured.
