@@ -962,6 +962,27 @@ describe("a roof plan after a turn or reflection", () => {
     expect(arrow?.head).toEqual(move([4000000, 1333333]));
     expect(arrow?.reach).toBeGreaterThan(1600000);
   });
+  it.each(transforms)("%s: clip from the unrounded oblique crossing", (_, move) => {
+    const scene = structuredClone(crossing);
+    const roofs = scene.levels[0]?.roofs;
+    if (!roofs) throw new Error("missing roofs");
+    roofs.splice(4);
+    const heights = [
+      (x: number) => 4700001 - 0.4 * x,
+      (x: number, y: number) => 3000000 + y / 10 + 1.25 * (x - 4000000),
+      (_x: number, y: number) => 3000001 + y / 10 + (y - 3000000),
+    ];
+    heights.forEach((height, i) => {
+      const plane = roofs[i + 1]?.planes?.[0];
+      if (!plane) throw new Error("missing cover");
+      plane.z = plane.ring.map(([x, y]) => height(x, y));
+    });
+    // 4x+y=17,000,000, from x=4,000,000.8 to y=3,000,000. The midpoint
+    // rounds down 0.4 on each axis, two micrometres short along +y.
+    const arrow = planOf(moved(scene, move)).faces.find((f) => f.roof.roof === 0)?.arrow;
+    expect(arrow?.head).toEqual(move([3750000, 1999998]));
+    expect(arrow?.reach).toBeGreaterThan(1000000);
+  });
   it.each(transforms)("%s: equal planes share the ink and both remain visible", (_, move) => {
     const rp = planOf(moved(duplicate, move));
     expect(rp.hidden).toEqual([]);
@@ -1019,4 +1040,60 @@ describe("a roof plan after a turn or reflection", () => {
       r.faces.map((f) => f.arrow && [map(f.arrow.head), map(f.arrow.tail), f.arrow.reach]);
     expect(JSON.stringify(arrows(changed, (p) => p))).toBe(JSON.stringify(arrows(rp, move)));
   });
+});
+
+describe("roofs rising from the same eave", () => {
+  const full = (pitch: number) =>
+    `roof polygon (0,0) (12000,0) (12000,6000) (0,6000) rise up pitch ${pitch} eaves 3000`;
+  const partial = "roof polygon (3000,3000) (9000,3000) (9000,6000) (3000,6000) rise up pitch 40 eaves 3000";
+  const pair = (a: string, b: string) => `plan "Shared" { units mm
+    wall id=shell exterior thickness 200 { (500,500) (11500,500) (11500,5500) (500,5500) close }
+    ${a}
+    ${b}
+  }`;
+  const covered = pair(full(30), full(10));
+  const overlap = pair(partial, full(20));
+  it.each(transforms)(
+    "%s: the flatter arrow uses a clear end in either order",
+    (_, move) => {
+      for (const src of [overlap, swapRoofs(overlap)]) {
+        const rp = planOf(moved(sceneOf(src), move));
+        const low = rp.faces.find((f) => f.pitch === 20)?.arrow;
+        expect([move([1500000, 6000000]), move([10500000, 6000000])]).toContainEqual(low?.head);
+        expect(low?.reach).toBe(6000000);
+        expect(rp.faces.find((f) => f.pitch === 40)?.arrow?.head).toEqual(move([6000000, 6000000]));
+      }
+      for (const src of [covered, swapRoofs(covered)]) {
+        const rp = planOf(moved(sceneOf(src), move));
+        expect(rp.faces.map((f) => f.pitch)).toEqual([30]);
+        expect(rp.hidden.map((h) => h.roof.roof)).toEqual([src === covered ? 1 : 0]);
+      }
+    },
+    30000,
+  );
+  it("catches a short arrow planted back at the covered middle of a partly visible eave", () => {
+    const scene = sceneOf(overlap);
+    const rp = planOf(scene);
+    const read = surfacesOf(overlap, WORLD, scene);
+    expect(check(rp, read).wrong.arrows).toEqual([]);
+    const planted = rp.faces.map((f) =>
+      f.pitch === 20
+        ? { ...f, arrow: { head: [6000000, 6000000] as XY, tail: [6000000, 5999999] as XY, reach: 2 } }
+        : f,
+    );
+    expect(check({ ...rp, faces: planted }, read).wrong.arrows).toHaveLength(1);
+  }, 30000);
+  it("the independent grid catches the lost hidden row even with a spurious face", () => {
+    const scene = sceneOf(covered);
+    const read = surfacesOf(covered, WORLD, scene);
+    const rp = planOf(scene);
+    expect(check(rp, read).wrong.hidden).toEqual([]);
+    const lost = { ...rp, hidden: [] };
+    expect(check(lost, read).wrong.hidden).toHaveLength(1);
+    const duplicate = planOf(sceneOf(pair(full(10), full(10))));
+    const flat = duplicate.faces[1];
+    if (!flat) throw new Error("missing second face");
+    const fake = { ...flat, arrow: { head: [6000000, 6000000] as XY, tail: [6000000, 5999999] as XY, reach: 2 } };
+    expect(check({ ...lost, faces: [...rp.faces, fake] }, read).wrong.hidden).toHaveLength(1);
+  }, 30000);
 });

@@ -10,10 +10,9 @@
  *
  * - A point strictly inside another surface's polygon (on its edge is not inside) is hidden where that surface
  *   stands more than {@link HIDE_UM} higher there.
- * - A stretch two surfaces' edges share is one line, drawn once: by the higher of the two, decided once for the
- *   pair from both fitted planes at the same two points (the stretch's ends), with no margin. Where they stand
- *   exactly level, the surface written first keeps it. The lower surface is hidden beside that line only where the
- *   higher one's inside lies on its own side; where it lies on the far side, the lower surface is seen up to it.
+ * - A shared stroke belongs to the higher fitted plane, with source order breaking exact ties. Visibility is
+ *   separate. Opposite interiors both reach the line. On the same side, planes level along the edge are ordered
+ *   by their rise into that side. Coincident planes remain visible even when they yield the stroke.
  * - A plane is seen where a stretch of its own edges is seen, or else where a line that bounds what covers it is
  *   seen inside it: a higher surface's edge, or the line along which a candidate passes up through it. A roof none
  *   of whose planes is seen is `hidden`.
@@ -59,8 +58,8 @@ import {
 } from "./geometry.js";
 
 /**
- * How much higher (µm) a surface must stand over a point strictly inside it to hide that point (§ 5): two roofs
- * that overlap level within it hide nothing of each other. Along a shared edge the heights decide with no margin.
+ * How much higher (µm) a surface must stand over a point strictly inside it to hide that point (§ 5): the margin
+ * absorbs height rounding. It must not create a visible strip along a common line of equality.
  */
 export const HIDE_UM = 1;
 
@@ -576,7 +575,7 @@ const paramOf = (a: Pt, b: Pt, p: Pt): number => {
  * the two answers are complements. Where `d` changes sign the stretch is split at the point it is 0, rounded to a
  * whole micrometre.
  */
-function otherWins(self: Hider, other: Hider, a: Pt, b: Pt, [t0, t1]: Span): Span | undefined {
+function sharedEdge(self: Hider, other: Hider, a: Pt, b: Pt, [t0, t1]: Span) {
   const [p, q] = [pointAt(a, b, t0), pointAt(a, b, t1)];
   const flip = p[0] > q[0] || (p[0] === q[0] && p[1] > q[1]);
   const [u, v] = flip ? [q, p] : [p, q];
@@ -588,9 +587,9 @@ function otherWins(self: Hider, other: Hider, a: Pt, b: Pt, [t0, t1]: Span): Spa
   if (dp >= 0 && dq >= 0) firstKeeps = [t0, t1];
   else if (dp < 0 && dq < 0) firstKeeps = undefined;
   else {
-    // Intersect the supporting line with the two planes' equality line directly.
-    // y = m*x + k (swap axes on a steep line) has the same coefficients for
-    // both directions and for a merged edge and any of its collinear pieces.
+    // Intersect the supporting line with the equality line before rounding the split.
+    // Use the larger run as divisor. The intercept uses the original endpoints, so
+    // reversing a segment negates both numerator and denominator.
     const dx = b[0] - a[0],
       dy = b[1] - a[1];
     const steep = Math.abs(dy) > Math.abs(dx);
@@ -606,12 +605,15 @@ function otherWins(self: Hider, other: Hider, a: Pt, b: Pt, [t0, t1]: Span): Spa
     const tx = Math.min(t1, Math.max(t0, paramOf(a, b, x)));
     firstKeeps = dp >= 0 ? [t0, tx] : [tx, t1];
   }
-  if (other === first) return firstKeeps;
-  // The second keeps the rest of the stretch.
-  if (!firstKeeps) return [t0, t1];
-  if (firstKeeps[0] > t0) return [t0, firstKeeps[0]];
-  if (firstKeeps[1] < t1) return [firstKeeps[1], t1];
-  return undefined;
+  const level = Math.abs(dp) <= HIDE_UM && Math.abs(dq) <= HIDE_UM;
+  const otherKeeps: Span | undefined = !firstKeeps
+    ? [t0, t1]
+    : firstKeeps[0] > t0
+      ? [t0, firstKeeps[0]]
+      : firstKeeps[1] < t1
+        ? [firstKeeps[1], t1]
+        : undefined;
+  return { level, won: other === first ? firstKeeps : otherKeeps };
 }
 
 /** What a test of one segment found: the stretches not drawn, those beside which the surface is not seen, and who. */
@@ -642,8 +644,7 @@ function look(
   self: Hider,
   side: -1 | 0 | 1,
   by: readonly Hider[],
-  skip?: Hider,
-  roofCover?: Span[],
+  { skip, roofCover, equalEdges }: { skip?: Hider; roofCover?: Span[]; equalEdges?: Set<Hider> } = {},
 ): Looked {
   const r: Looked = { drawn: [], seen: [], hit: [], over: [], under: [] };
   for (const h of by) {
@@ -663,13 +664,26 @@ function look(
     for (const { span, solid } of along) {
       // Both insides on one side: the two cover the plan together beside it, so which stands higher there counts.
       const both = side !== 0 && solid === side;
-      // Ownership of the stroke has no margin. Visibility beside it has the same
-      // margin as the interior, so a coplanar neighbour never erases this face.
-      if (both && meet([span], higherSpan(a, b, za, zb, h.height, HIDE_UM), r.seen)) {
-        isUnder = true;
+      const { level, won: w } = sharedEdge(self, h, a, b, span);
+      if (both) {
+        if (level) {
+          // At a common eave the height on the line alone cannot say which surface is exposed.
+          const rise =
+            side * ((b[0] - a[0]) * (h.height.gy - self.height.gy) - (b[1] - a[1]) * (h.height.gx - self.height.gx));
+          if (rise !== 0) equalEdges?.add(h);
+          if (rise > 0) {
+            r.seen.push(span);
+            isUnder = true;
+          } else if (rise < 0) isOver = true;
+        } else {
+          // A verge running up from the tie has no visible strip at its foot.
+          if (w && w[1] > w[0]) {
+            r.seen.push(w);
+            isUnder = true;
+          }
+          if (!w || w[0] > span[0] || w[1] < span[1]) isOver = true;
+        }
       }
-      if (both && !isOver && meet([span], lowerSpan(a, b, za, zb, h.height, HIDE_UM), [])) isOver = true;
-      const w = otherWins(self, h, a, b, span);
       if (!w || !(w[1] > w[0])) continue;
       r.drawn.push(w);
     }
@@ -732,12 +746,12 @@ interface Front {
  * candidate stands higher (the plane is seen on its far side), and, strictly inside the candidate too, the line
  * along which the candidate passes up through the plane, {@link HIDE_UM} above it (seen on the side it is lower).
  */
-function frontsInside(h: Hider, by: readonly Hider[], hits: Set<Hider>): Front[] {
+function frontsInside(h: Hider, by: readonly Hider[], hits: Set<Hider>, equalEdges: ReadonlySet<Hider>): Front[] {
   const ring = h.rings[0] as Pt[];
   const at = (p: Pt): number => heightAt(h.height, p[0], p[1]);
   const out: Front[] = [];
   const keep = (a: Pt, b: Pt, side: 1 | -1, where: readonly Span[], c: Hider): void => {
-    const r = look(a, b, at(a), at(b), h, side, by, c);
+    const r = look(a, b, at(a), at(b), h, side, by, { skip: c });
     for (const x of r.hit) hits.add(x);
     for (const span of seenOf(a, b, unionOf([...rest(unionOf(where), 0), ...r.seen]))) out.push({ a, b, span, side });
   };
@@ -758,7 +772,8 @@ function frontsInside(h: Hider, by: readonly Hider[], hits: Set<Hider>): Front[]
     // c − h − HIDE_UM = A·x + B·y + K, zero on the line; the plane is seen left of the direction (−B, A).
     const [A, B] = [c.height.gx - h.height.gx, c.height.gy - h.height.gy];
     if (A === 0 && B === 0) continue;
-    const K = c.height.c - h.height.c - HIDE_UM;
+    // A crossing already on a shared boundary must not reappear just inside it.
+    const K = c.height.c - h.height.c - (equalEdges.has(c) ? 0 : HIDE_UM);
     const n2 = A * A + B * B;
     const f = (A * mx + B * my + K) / n2;
     const foot: Pt = [mx - f * A, my - f * B];
@@ -783,7 +798,10 @@ function headOf(fronts: readonly Front[], h: Hider): Pt | undefined {
     // The length times the cosine between the uphill direction and the front's normal into the plane, unscaled.
     const w = (f.span[1] - f.span[0]) * f.side * (gy * dx - gx * dy);
     if (w <= 0) continue;
-    const at = pointAt(f.a, f.b, (f.span[0] + f.span[1]) / 2);
+    // Keep the exact start for clipping. A sub-grid displacement across an
+    // oblique front may take many micrometres along the fall to recover.
+    const t = (f.span[0] + f.span[1]) / 2;
+    const at: Pt = [f.a[0] + dx * t, f.a[1] + dy * t];
     if (!best || w > best.w || (w === best.w && earlier(at, best.at, h.height))) best = { at, w };
   }
   return best?.at;
@@ -858,7 +876,7 @@ export function roofPlan(scene: Scene3D, limit = MAX_VIEW_LOOKS): RoofPlan | Roo
           const b = ring[(e + 1) % ring.length] as Pt;
           const cover: Span[] | undefined = ri && roofed ? [] : undefined;
           const side = h.solid[ri] as 1 | -1;
-          const seen = seenOf(a, b, look(a, b, z, z, h, side, by, undefined, cover).drawn);
+          const seen = seenOf(a, b, look(a, b, z, z, h, side, by, { roofCover: cover }).drawn);
           if (cover) {
             for (const outline of outlinesWithoutPlanes) {
               const spans = against(a, b, { ...h, rings: [outline.ring], solid: [outline.inside] });
@@ -898,10 +916,11 @@ export function roofPlan(scene: Scene3D, limit = MAX_VIEW_LOOKS): RoofPlan | Roo
       const prior = priorWindows.length;
       const ref = { id: w.id, roof: slot.ref, plane: w.plane };
       const inside = insideOf(w.footprint);
+      const equalEdges = new Set<Hider>();
       let open = false;
       w.footprint.forEach((a, e) => {
         const b = w.footprint[(e + 1) % w.footprint.length] as Pt;
-        const r = look(a, b, heightAt(h.height, ...a), heightAt(h.height, ...b), h, inside, by);
+        const r = look(a, b, heightAt(h.height, ...a), heightAt(h.height, ...b), h, inside, by, { equalEdges });
         if (seenOf(a, b, r.seen).length > 0) open = true;
         // Retain the uncovered part of a shared side even on a partial overlap.
         // Do this after deciding visibility: losing a stroke cannot hide a pane.
@@ -931,15 +950,16 @@ export function roofPlan(scene: Scene3D, limit = MAX_VIEW_LOOKS): RoofPlan | Roo
       });
       // Another surface can draw the whole outline, or cover it, and leave the window open to the sky: a kerb round it.
       const pane: Hider = { ...h, rings: [w.footprint], solid: [inside] };
-      if (!open && frontsInside(pane, by, new Set()).length === 0) hiddenWindows.push(ref);
+      if (!open && frontsInside(pane, by, new Set(), equalEdges).length === 0) hiddenWindows.push(ref);
     }
+    const equalEdges = new Set<Hider>();
     let planeSeen = false;
     let eaves: { at: Pt; len: number } | undefined;
     const fronts: Front[] = [];
     ring.forEach((a, e) => {
       const b = ring[(e + 1) % ring.length] as Pt;
       const [za, zb] = [z[e] as number, z[(e + 1) % ring.length] as number];
-      const r = look(a, b, za, zb, h, side, by);
+      const r = look(a, b, za, zb, h, side, by, { equalEdges });
       record(r);
       const seen = seenOf(a, b, r.seen);
       const drawn = seenOf(a, b, r.drawn);
@@ -979,7 +999,7 @@ export function roofPlan(scene: Scene3D, limit = MAX_VIEW_LOOKS): RoofPlan | Roo
       }
     });
     if (!planeSeen || !eaves) {
-      const more = frontsInside(h, by, hits[k] as Set<Hider>);
+      const more = frontsInside(h, by, hits[k] as Set<Hider>, equalEdges);
       if (more.length > 0) planeSeen = true;
       fronts.push(...more);
     }
@@ -1084,10 +1104,13 @@ function faceOf(h: Hider, roof: RoofRef, head: Pt | undefined, by: readonly Hide
   const out = pointAt(head, end, first[1]);
   const zOf = (p: Pt): number => heightAt(h.height, p[0], p[1]);
   const seen = seenOf(head, out, look(head, out, zOf(head), zOf(out), h, 0, by).seen)[0];
-  // Rounding a crossing to the grid can put the head just inside the cover.
+  // A rounded eave can start just inside the cover.
   if (!seen || seen[0] * lengthOf(head, out) > MIN_PIECE_UM) return { ...face, noArrow: "no-depth-seen" };
   const reach = roundUm(seen[1] * lengthOf(head, out));
-  return { ...face, arrow: { head, tail: pointAt(head, out, seen[1] / 2), reach } };
+  return {
+    ...face,
+    arrow: { head: [roundUm(head[0]), roundUm(head[1])], tail: pointAt(head, out, seen[1] / 2), reach },
+  };
 }
 
 /**
