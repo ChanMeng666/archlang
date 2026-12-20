@@ -43,8 +43,8 @@ function limit(summary, room) {
   return rows.length === 1 ? rows[0] : null;
 }
 
-// A min-clear residual is the signed margin, even when the keep holds.
-const minimum = (row) => row.measured_mm - row.residual_mm;
+// A min-clear residual is the signed margin, even when the keep holds. Both are decimals: drop the float noise.
+const minimum = (row) => Math.round((row.measured_mm - row.residual_mm) * 1000) / 1000;
 
 export function check(original, { x, source }, brief = request) {
   const drawing = compile(source);
@@ -88,7 +88,9 @@ export function check(original, { x, source }, brief = request) {
     // The candidate supplies a reading, never the requested minimum. A deleted
     // keep leaves no reading. Do not fill the gap with a centreline or the hand calculation.
     const { minMm, measure } = brief[room];
-    const mm = measure === clear && after.totals.gross_internal_area_m2 != null ? row?.measured_mm : undefined;
+    // A wall that stops inside the room is left out of the reading, and counted in `skipped_walls`.
+    const whole = after.totals.gross_internal_area_m2 != null && !row?.skipped_walls;
+    const mm = measure === clear && whole ? row?.measured_mm : undefined;
     spans[room] = mm ?? null;
     if (mm == null) reasons.push(`${room} ${measure} not checked`);
     else if (mm < minMm) reasons.push(`${room} ${mm} < ${minMm}`);

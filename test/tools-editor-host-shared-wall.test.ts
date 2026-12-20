@@ -1,7 +1,7 @@
 /**
- * The editor-host shared wall. Compare every compiled position with the two inside
+ * The editor-host shared wall compares every compiled position with the two inside
  * faces worked out on paper. Changing the drawing must not change the request.
- * 23 + 23 positions, four single faults, one unsupported measure. Each check calls
+ * 23 + 23 positions, seven single faults, one position off the whole millimetre, one unsupported measure. Each check calls
  * compile once and impact once (two more compiles, one per side).
  */
 import { readFileSync } from "node:fs";
@@ -137,6 +137,34 @@ it("deleting the inner door disconnects the study", () => {
   const row = plant(4100, "door id=inner between living and study at center width 900 swing into study", "");
   expect(row.faults).toEqual(["inner door: W_ROOM_DISCONNECTED"]);
   expect(row.reasons).toEqual(row.faults);
+}, 15_000);
+
+it("an inner door moved to an outside wall leaves the two rooms unconnected", () => {
+  const row = plant(4100, "id=inner between living and study at center", "id=inner on study.bottom at center");
+  expect(row.diagnostics.map((d) => d.code)).not.toContain("W_ROOM_DISCONNECTED");
+  expect(row.faults).toEqual(["inner door: no connection"]);
+  expect(row.reasons).toEqual(row.faults);
+}, 15_000);
+
+it("softening a limit trips its own check though the number stays", () => {
+  const row = plant(4100, "min clear study 3300", "min clear study 3300 soft");
+  expect(row.faults).toEqual(["study limit changed from 3300 to 3300 (soft)"]);
+  expect(row.reasons).toEqual(row.faults);
+}, 15_000);
+
+it("a wall that stops inside the study leaves its clear span unchecked", () => {
+  const stub = "  wall id=stub partition thickness 100 { (6000,0) (6000,3000) }\n";
+  const row = plant(4100, "  keep min clear living", `${stub}  keep min clear living`);
+  expect(row.faults).toEqual([]);
+  expect(row.spans).toEqual({ living: 3950, study: null });
+  expect(row.reasons).toEqual(["study shorter clear span between wall faces not checked"]);
+}, 15_000);
+
+it("a position off the whole millimetre does not read as a changed limit", () => {
+  const original = startingPlan({ width: 8200, exterior: 240, partition: 120 });
+  const row: Row = check(original, candidate(original, 4280.1));
+  expect(row.faults).toEqual([]);
+  expect(row.qualifies).toBe(true);
 }, 15_000);
 
 it("a short side cannot stand in for a requested direction", () => {

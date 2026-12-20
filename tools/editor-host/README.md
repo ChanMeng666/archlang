@@ -7,7 +7,7 @@ revision, and it must not answer them wrong: **can it be drawn**, **did the chec
 and keeps each revision's source, compile, drawing and check results together. The design case it
 follows is [editing a door in a document](../../docs/plans/product-roadmap/design/agent-design.md#editor-host).
 
-Written against this repository's source after `@chanmeng666/archlang` 1.74.1; it uses only
+Written against this repository's source after `@chanmeng666/archlang` 1.74.1; `host.mjs` uses only
 `compile()` and `lint()`. Copy `host.mjs` into your own project and install the package beside it:
 
 ```sh
@@ -306,7 +306,11 @@ with the drawing's own limits that leaves nine positions. Six meet the request.
 The study falls short at 4250, 4300 and 4350. Each rejected row shows why.
 If `intent.roomDimensions` gains a clear span check, it can take over the independent
 size check. Today a missing reading or a request for a particular clear direction
-gets “not checked”. A shorter side gives no direction.
+gets “not checked”. So does a room with a wall that stops inside it, because the
+reading leaves that wall out. A shorter side gives no direction.
+
+The check does not limit what else a candidate changes, such as a wall's thickness.
+Of the new lint warnings it refuses just a disconnected room.
 
 `by-hand.mjs` works from lengths alone. Each room loses half an outside wall and
 half the partition. Here the shorter sides are horizontal, so the living room has
@@ -314,8 +318,8 @@ x − 150 clear and the study has 7850 − x. The command compares both readings
 both decisions at every position. It picks no winner.
 
 `test/tools-editor-host-shared-wall.test.ts` also changes the width and wall thicknesses.
-It tries a lower limit, a deleted limit, a moved entrance and a missing inner door
-one at a time. These files stay in the repository, outside the npm package.
+It tries a lower, softer or deleted limit, a moved entrance, a missing or moved inner door
+and an extra wall, one at a time. These files stay in the repository, outside the npm package.
 
 ## What the door editor does not do
 
