@@ -166,6 +166,10 @@ export async function writeGlb(mesh: Mesh3D, opts: { generator?: string } = {}):
   // Creases need extra vertices. Share equal streams within this document so a row of
   // chairs need only store one set of positions, normals and indices. Keys are exact:
   // integer µm, fixed-point normals or indices, in order. Node identities stay separate.
+  // RM8.14, row-houses with NORMAL: independent world-space streams cost 4,020,068 B.
+  // Sharing alone still costs 2,364,832 B. Shared streams and furniture translations
+  // bring it to 1,573,964 B within the 2,000,000 B site limit. A direct POSITION reader
+  // must apply the node transform (add its translation) for world coordinates in metres.
   const streams = new Map<string, Accessor>();
   function accessor(kind: "POSITION" | "NORMAL" | "indices", data: number[]) {
     const key = kind + data.join(",");

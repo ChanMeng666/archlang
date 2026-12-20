@@ -103,7 +103,7 @@ const GLASS = m("#bcd6e0", 0.05, 0, 0.4);
 export const KIND_PALETTE = {
   slab: m("#bdb6ab", 0.9),
   column: m("#e6e1d8", 0.85),
-  wall: m("#f5f2eb", 0.9),
+  wall: m("#fffdf8", 0.9),
   door: DOOR_OAK,
   "window:frame": FRAME_BRONZE,
   "window:glass": GLASS,
@@ -249,8 +249,8 @@ export type FloorFinish = (typeof FLOOR_FINISHES)[number];
  * and a polished concrete grey of its own.
  */
 export const FINISH_PALETTE: Readonly<Record<FloorFinish, SlotMaterial>> = {
-  timber: m("#dec4a4", 0.6),
-  tile: m("#bccdd1", 0.35),
+  timber: m("#d7b995", 0.6),
+  tile: m("#d5d6d6", 0.35),
   neutral: m("#d2cec4", 0.9),
   carpeting: PALETTE.wool,
   stone: PALETTE.stone,
@@ -395,7 +395,7 @@ export const GROUND_PLANE = { light: "#e2ddd3", dark: "#16293d", marginMm: 6000 
 
 /**
  * An `outdoor` or `fence` colour under a replay theme: its own on the light theme; on the dark one,
- * 60% of the way to `toward` (the theme's floor colour), as for floor finishes.
+ * 60% of the way to `toward` (the theme's floor colour).
  */
 export function siteColour(own: string, theme: "light" | "dark", toward: string): string {
   return theme === "light" ? own : tint(own, toward, 0.4);
@@ -435,11 +435,22 @@ export function slotColour(slot: Exclude<MaterialSlot, "body">, theme: "light" |
 }
 
 /**
- * A floor finish's viewer colour under a replay theme: the finish itself on the light theme; on the
- * dark one, 60% of the way to the theme's floor colour, as for site surfaces.
+ * In the dark theme keep timber, neutral flooring and tile on separate steps of lightness.
+ * Mix tile towards a grey of the floor tint so it stays distinct from water. Explicit site
+ * finishes such as paving keep the same mix inside and outside.
  */
 export function finishColour(finish: FloorFinish, theme: "light" | "dark", floor: string): string {
   const own = FINISH_PALETTE[finish].srgb;
+  if (theme === "light") return own;
+  if (finish === "tile") {
+    const channels = [1, 3, 5].map((i) => Number.parseInt(floor.slice(i, i + 2), 16));
+    const grey = Math.round(channels.reduce((sum, c) => sum + c, 0) / 3)
+      .toString(16)
+      .padStart(2, "0");
+    return tint(own, `#${grey.repeat(3)}`, 0.47);
+  }
+  if (finish === "timber") return tint(own, floor, 0.43);
+  if (finish === "neutral") return tint(own, floor, 0.44);
   return siteColour(own, theme, floor);
 }
 
@@ -460,8 +471,7 @@ export function slotGroups(shells: readonly Shell[]): Array<{ slot: MaterialSlot
 type Vec = [number, number, number];
 
 const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const unit = (v: Vec): Vec => {
-  const length = Math.sqrt(dot(v, v));
+const unit = (v: Vec, length = Math.sqrt(dot(v, v))): Vec => {
   return length ? [v[0] / length, v[1] / length, v[2] / length] : [0, 0, 0];
 };
 const cross = (a: Vec, b: Vec): Vec => [
@@ -475,7 +485,7 @@ const cross = (a: Vec, b: Vec): Vec => [
  * The common scale cancels. Weighting by angle keeps a quad's diagonal from biasing a cylinder
  * towards the face with two incident triangles. No engine-dependent trigonometry in the GLB.
  */
-function weight(a: Vec, b: Vec): number {
+function angleWeight(a: Vec, b: Vec): number {
   const cosine = dot(unit(a), unit(b));
   const half = Math.sqrt(Math.max(0, 2 + 2 * cosine));
   return Math.sqrt(Math.max(0, 2 - Math.sqrt(2 + half)));
@@ -516,12 +526,17 @@ export function shadedGeometry(positions: readonly number[], indices: readonly n
     return i;
   };
   for (let t = 0; t < count; t += 3) {
-    const normal = unit(cross(side(t, t + 1), side(t, t + 2)));
+    // A narrow fillet has almost the same corner angle as the broad panel beside it.
+    // Weight by triangle area too, so the fillet cannot bow the shading across the panel.
+    // The cross product gives twice the area. Its common factor cancels on normalisation.
+    const areaVector = cross(side(t, t + 1), side(t, t + 2));
+    const twiceArea = Math.sqrt(dot(areaVector, areaVector));
+    const normal = unit(areaVector, twiceArea);
     faces.push(normal);
     for (let i = t; i < t + 3; i++) parent[i] = i;
     for (let i = t; i < t + 3; i++) {
       const j = next(i);
-      weights[i] = weight(side(i, j), side(i, next(j)));
+      weights[i] = twiceArea * angleWeight(side(i, j), side(i, next(j)));
       const a = indices[i]!,
         b = indices[j]!;
       const other = edges.get(b * stride + a);

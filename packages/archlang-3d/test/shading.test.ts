@@ -1,5 +1,6 @@
 /** RM8.14. Measure the viewer buffers and the decoded GLB, using the solid as the reference. */
 import { WebIO } from "@gltf-transform/core";
+import { Triangle, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { type Mesh3D, partShell, type Shell, t0LocalParts } from "../src/index.js";
 import { writeGlb } from "../src/glb/write.js";
@@ -8,6 +9,52 @@ import { replayGeometry } from "../src/replay/batches.js";
 const box = { x0: -150, x1: 150, z0: -150, z1: 150, y0: 0, y1: 210 };
 
 describe("corner normals", () => {
+  for (const [family, width, depth, slot, panels] of [
+    ["fridge", 600, 600, "appliance", 2],
+    ["bed", 1500, 2000, "wood", 1],
+  ] as const) {
+    it(`${family}: the wide front panels stay flat up to their rounded edges`, () => {
+      // Find the large vertical rectangles by their actual spans and winding. The
+      // foremost ones are the two doors or the face of the headboard towards the pillows.
+      const faces: { z: number; angles: number[] }[] = [];
+      for (const part of t0LocalParts(family, width, depth)!) {
+        if (part.mat !== slot) continue;
+        const s = partShell(part)!;
+        const geo = replayGeometry(s.positions, s.indices, 0);
+        const p = geo.getAttribute("position"),
+          normals = geo.getAttribute("normal");
+        const index = geo.getIndex()!;
+        for (let i = 0; i < index.count; i += 3) {
+          const vertices = [index.getX(i), index.getX(i + 1), index.getX(i + 2)] as const;
+          const point = (v: number) => new Vector3().fromBufferAttribute(p, v);
+          const tri = new Triangle(point(vertices[0]), point(vertices[1]), point(vertices[2]));
+          const span = (k: "x" | "y") =>
+            Math.max(tri.a[k], tri.b[k], tri.c[k]) - Math.min(tri.a[k], tri.b[k], tri.c[k]);
+          if (tri.a.z !== tri.b.z || tri.a.z !== tri.c.z || span("x") < width / 2 || span("y") < width / 2) continue;
+          const face = tri.getNormal(new Vector3());
+          if (face.z <= 0) continue;
+          faces.push({
+            z: tri.a.z,
+            angles: vertices.map((v) => (face.angleTo(new Vector3().fromBufferAttribute(normals, v)) * 180) / Math.PI),
+          });
+        }
+      }
+      const front = Math.max(...faces.map((f) => f.z));
+      const angles = faces.filter((f) => f.z === front).flatMap((f) => f.angles);
+      expect(angles).toHaveLength(6 * panels);
+      // At 0.15° a unit normal leans less than 0.00262 sideways. Even opposing
+      // tilts at that angle give <1% linear variation on these south-facing panels.
+      expect(Math.max(...angles)).toBeLessThanOrEqual(0.15);
+    });
+  }
+
+  it("an isolated zero-area triangle still has a finite upward unit normal at every corner", () => {
+    const geo = replayGeometry([0, 0, 0, 1000, 0, 0, 2000, 0, 0], [0, 1, 2], 0);
+    const n = geo.getAttribute("normal");
+    expect(geo.getIndex()!.count).toBe(3);
+    expect(Array.from(n.array)).toEqual([0, 1, 0, 0, 1, 0, 0, 1, 0]);
+  });
+
   for (const loft of [
     undefined,
     [

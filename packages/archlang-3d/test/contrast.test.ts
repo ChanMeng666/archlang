@@ -8,6 +8,8 @@ type Direction = readonly [number, number, number];
 const up: Direction = [0, 1, 0];
 const west: Direction = [-1, 0, 0];
 const east: Direction = [1, 0, 0];
+const south: Direction = [0, 0, 1];
+const orientations = [up, west, east, south];
 
 function channel(rgb: number, shift: number) {
   const c = ((rgb >>> shift) & 255) / 255;
@@ -62,7 +64,39 @@ for (const theme of ["light", "dark"] as const) {
       }
     });
 
-    it("separates adjacent materials under the same illumination on all three faces", () => {
+    it("keeps the west and south faces seen together by the default camera distinct", () => {
+      // END_AZIMUTH puts the eye west (−X) and south (+Z) of its target.
+      for (const [name, hex] of Object.entries(swatches)) {
+        expect(luminance(hex, west) / luminance(hex, south), name).toBeGreaterThanOrEqual(1.5);
+      }
+    });
+
+    it("keeps tile close to grey before the warm key and cool fill colour it", () => {
+      const tile = Number.parseInt(swatches.tile.slice(1), 16);
+      const channels = [16, 8, 0].map((shift) => channel(tile, shift));
+      // Allow a slight cool or warm cast, at most two points of linear reflectance.
+      expect(Math.max(...channels) - Math.min(...channels)).toBeLessThanOrEqual(0.02);
+    });
+
+    it("only the two named panel neighbours rely on hue at equal orientation", () => {
+      // outdoor.test.ts locks the source colours. At equal orientation we rely on hue
+      // alone here. Minimum linear light/dark ratios: lawn–panel 1.008/1.017,
+      // paving–panel 1.174/1.112. Report a new exception even on a single face.
+      const exceptions: string[] = [];
+      for (const ground of ["lawn", "paving"] as const) {
+        for (const style of ["picket", "post", "panel"] as const) {
+          const ratios = orientations.map((face) => {
+            const x = luminance(swatches[ground], face),
+              y = luminance(swatches[style], face);
+            return Math.max(x, y) / Math.min(x, y);
+          });
+          if (Math.min(...ratios) < 1.2) exceptions.push(`site.${ground} / fence.${style}`);
+        }
+      }
+      expect(exceptions).toEqual(["site.lawn / fence.panel", "site.paving / fence.panel"]);
+    });
+
+    it("separates adjacent materials under the same illumination on all four faces", () => {
       const pairs: [keyof typeof swatches, keyof typeof swatches, number][] = [
         ["wood", "fabric", 1.6],
         ["wood", "cushion", 1.25],
@@ -72,6 +106,8 @@ for (const theme of ["light", "dark"] as const) {
         ["wall", "timber", 1.5],
         ["wall", "tile", 1.45],
         ["wall", "neutral", 1.4],
+        ["timber", "tile", 1.2],
+        ["timber", "neutral", 1.15],
         ["timber", "lawn", 1.2],
         ["timber", "paving", 1.35],
         ["tile", "paving", 1.4],
@@ -84,7 +120,7 @@ for (const theme of ["light", "dark"] as const) {
         ["driveway", "panel", 1.3],
       ];
       for (const [a, b, minimum] of pairs) {
-        for (const face of [up, west, east]) {
+        for (const face of orientations) {
           const x = luminance(swatches[a], face),
             y = luminance(swatches[b], face);
           expect(Math.max(x, y) / Math.min(x, y), `${a} and ${b} on ${face}`).toBeGreaterThanOrEqual(minimum);

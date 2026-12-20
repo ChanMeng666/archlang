@@ -69,5 +69,8 @@ export const PIN_TOOL = { archlang3d: PIN_VERSION, archlang: PIN_VERSION } as co
  * NORMAL and crease vertices, shared accessors, local furniture coordinates with node translations,
  * and new wall, floor and fixture colours. Mesh3D is byte-identical. Writing it with the writer
  * and palette from 71772438c and the same PIN_GENERATOR recovers the previous digest.
+ * RM8.14 review 1 (was 96177f35737a08b6f11e1719d0f076a4b83dd2b713c51d1e668a380dd5911e75):
+ * area-weighted corner normals and the revised wall, timber and tile colours change the GLB.
+ * The main digest above still reproduces from these shells with the main writer and palette.
  */
-export const LANEWAY_GLB_SHA256 = "96177f35737a08b6f11e1719d0f076a4b83dd2b713c51d1e668a380dd5911e75";
+export const LANEWAY_GLB_SHA256 = "2b7c1f6f567cd46f33ac063e1a91d213c62fadec74af50a343ae52d4ce71be84";
