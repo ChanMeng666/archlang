@@ -39,7 +39,9 @@ async function replace(output, svg, current = () => true) {
         mkdirSync(lock);
         break;
       } catch (e) {
-        if (e.code !== "EEXIST" || i === 200) throw e;
+        if (e.code !== "EEXIST") throw e;
+        // A killed run can leave the lock behind. Say where it is rather than wait forever.
+        if (i === 200) throw new Error(`${lock} is still there. If no other preview is running, remove it.`);
         await delay(10);
       }
     }
@@ -75,7 +77,15 @@ export async function preview(file, { host = installedHost, compile = draw, io =
   const pending = `<svg xmlns="http://www.w3.org/2000/svg" width="440" height="70">
 <text x="10" y="25">No current preview</text><text x="10" y="50">Run ${run}</text></svg>`;
   try {
-    await replace(output, pending);
+    try {
+      await replace(output, pending);
+    } catch (e) {
+      // Without the card, at least take the previous drawing away.
+      try {
+        unlinkSync(output);
+      } catch {}
+      throw e;
+    }
     io.log(JSON.stringify({ run, input, output, ...host() }));
     const start = revision(input);
     const bytes = readFileSync(input);

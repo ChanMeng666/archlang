@@ -107,3 +107,15 @@ it("refuses a changed input even before the next command starts", async () => {
     expect(svg()).not.toContain("<polygon");
   });
 }, 15000);
+
+it("names a lock left by a killed run and takes the previous drawing away", async () => {
+  await withTmpDir(async (dir) => {
+    const { file, svg, run, errors } = project(dir);
+    expect(await run()).toBe(0);
+    expect(svg()).toContain("<polygon");
+    mkdirSync(file + ".preview.svg.lock");
+    expect(await run()).toBe(1);
+    expect(errors.join("\n")).toContain(file + ".preview.svg.lock is still there");
+    expect(() => svg()).toThrow();
+  });
+}, 15000);

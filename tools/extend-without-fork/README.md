@@ -39,7 +39,9 @@ then restore it. Diagnostics include the source range when available (JavaScript
 offsets). To use your own trusted extension, change the import and call in `draw`.
 
 Reserve `markers.arch.preview.svg` for this command and reopen it after each run.
-Each run replaces it with “No current preview” before reading. Only the latest run to
+Each run replaces it with “No current preview” before reading, or deletes it if that fails.
+If a killed run left `markers.arch.preview.svg.lock`, the next run names it; remove it when no
+preview is running. Only the latest run to
 claim the path can publish. Match its SVG comment to the printed run ID and input
 SHA-256. Keep the logged package version and path with your code. Exit 1 means no
 preview for that run. Remove both marker lines in a copy for `archlang watch plain.arch`.
