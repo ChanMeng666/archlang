@@ -83,6 +83,17 @@ export const readers = [
   ["let", "let q=p", null],
   ["assign", "let q=1 q=p", null],
   ["set", "set window(sill: (p))", null],
+  // Fields no walk reads: the name is still written there, so the edit is refused.
+  [
+    "unknown",
+    "room id=b polygon (5000,0) (14000,0) (14000,6500) arc (9500,2000) radius (p + 1500) arc (5000,6500) radius 4500",
+    "room",
+  ],
+  [
+    "unknown",
+    "wall id=w1 exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close } roof overhang 400 wall w1 edges eave eave eave eave pitch 37 eaves 1250 ceiling 800 slope 3/4 flat p - 760",
+    "roof",
+  ],
   ["instance", "component c(q) { column id=b at (q,0) size 200x200 } c(p)", "column"],
   ["place", "component c() { column id=b at (0,0) size 200x200 } place c() as b at (p,0)", "column"],
   ["keep", "keep min clear r p", null],

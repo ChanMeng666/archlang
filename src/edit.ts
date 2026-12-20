@@ -27,7 +27,8 @@ interface ParameterRead {
   /** Half-open UTF-8 bytes in the parent, including inside interpolated strings. */
   span: Span;
   line: number;
-  kind: Statement["kind"] | "axes" | "site" | "height" | "clear";
+  /** `unknown`: the name is written there, but no walk of the syntax tree reached it. */
+  kind: Statement["kind"] | "axes" | "site" | "height" | "clear" | "unknown";
   /** Eligible for an element row in impact.changed/held. A particular change may still be silent. */
   reported: boolean;
 }
@@ -161,6 +162,7 @@ function parameterReads(
   ir: ResolvedPlan,
   binding: LetNode,
   widthStart: number,
+  tokens: Token[],
 ): ParameterRead[] | undefined {
   chargeSteps(2 * (ir.elements.length + ir.walls.length));
   const rows = new Map<number, string>();
@@ -245,6 +247,19 @@ function parameterReads(
     if (s.kind === "strip") for (const r of s.rooms) floor(r.floor);
   });
   if (ambiguous || !uses.has(widthStart)) return;
+
+  // Fail closed: the walk is only as complete as the field lists it reads. Every word spelling
+  // the name outside its own `let` must be a read the walk found, or it is listed as unknown.
+  chargeSteps(tokens.length);
+  let own = false;
+  for (const t of tokens) {
+    if (t.type !== "ident" || t.value !== binding.name) continue;
+    if (!own && binding.span && t.start >= binding.span.start && t.end <= binding.span.end) {
+      own = true;
+      continue;
+    }
+    if (!uses.has(t.start)) uses.set(t.start, { kind: "unknown", reported: false });
+  }
 
   // Cursor order can differ from source order. One forward pass orders the
   // reads and counts lines and bytes, with disjoint slices even for many uses.
@@ -353,7 +368,7 @@ function locate(source: string, id: string, side: Side, via?: string): Location 
       const number = bindingNumber(source, tokens, binding);
       if (!number || !binding.span || binding.span.end > span.start) return fail("expression");
       if (lostExpression(tokens, diagnostics, via)) return fail("ambiguous-parameter");
-      const reads = parameterReads(source, ast, ir, binding, start);
+      const reads = parameterReads(source, ast, ir, binding, start, tokens);
       if (!reads) return fail("ambiguous-parameter");
       chargeSteps(reads.length);
       const hidden = reads.find((r) => !r.reported);
