@@ -782,7 +782,7 @@ bobsch-io 在 #362–#370、#405 里明说未做的项（排序依据就是这�
 
 <a id="rm8-13"></a>
 
-### RM8.13 · 厨卫家具细部 — `todo` · 3 日（主会话估） · opus · 依赖 RM8.12
+### RM8.13 · 厨卫家具细部 — `done`（#1936，余项 RM9.320） · 3 日（主会话估） · opus · 依赖 RM8.12
 
 挑选依据同上：`wc` 49、`basin` 47、`counter` 40、`stove` 22、`kitchen_sink` 22、`fridge` 21、`shower` 18、`bathtub` 7。
 
@@ -3481,7 +3481,7 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 
 **第一步已合（#1888）：** [评审稿](design/symbol-review.md)列出 24 个建议；对照图已整理成挑图页交所有者；所有者全选了 24 项（[RM-D346](rulings.md#rm-d346)）。
 
-**第二步：分批重画，一个 `glyphs-*.ts` 文件一张 PR，一次只开一张。** 先做评审稿的 24 项；其余家族也可以重画，不必先给所有者看图（[RM-D347](rulings.md#rm-d347)）。已合：`bidet`（#1917，余项 RM9.318）。动了 `examples/furnished-flat.arch` 里出现的符号，要用 `tools/compose-mep-example.mjs` 的 `composePanel` 重出 `docs-site/public/community/furnished-flat-mep.svg` 里 ArchLang 那一格（`test/site-markdown.test.ts`）。会动的 SVG 摘要逐条写明理由，随 PR 给前后对照图；所有者对那批图的同意就是重取这些摘要的授权，范围之外一条也不动。目录小图要 Chromium，由本地补跑。
+**第二步：分批重画，一个 `glyphs-*.ts` 文件一张 PR，一次只开一张。** 先做评审稿的 24 项；其余家族也可以重画，不必先给所有者看图（[RM-D347](rulings.md#rm-d347)）。已合：`bidet`（#1917，余项 RM9.318）、`bicycle`（#1918，余项 RM9.319）。动了 `examples/furnished-flat.arch` 里出现的符号，要用 `tools/compose-mep-example.mjs` 的 `composePanel` 重出 `docs-site/public/community/furnished-flat-mep.svg` 里 ArchLang 那一格（`test/site-markdown.test.ts`）。会动的 SVG 摘要逐条写明理由，随 PR 给前后对照图；所有者对那批图的同意就是重取这些摘要的授权，范围之外一条也不动。目录小图要 Chromium，由本地补跑。
 
 **不变：** `describe()`、`lint()`、诊断逐字节不变；符号不新增左右手性，去掉手性要进 `LOST_HANDEDNESS` 并写理由；墨线不出占地；不加阴影、底色、位图，不加主题键；`furnitureStroke`、`furnitureFill` 默认值不动；`test/fixture-byte-identity.test.ts` 第 1 组永不重取。重画的家族重取 `docs-site/public/catalogue/<family>.png`。
 
@@ -3594,4 +3594,14 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 <a id="rm9-318"></a>
 ### RM9.318 · 重画符号的评审余项（RM9.299，#1917 坐浴盆） — `todo` · 0.5 日 · opus · 依赖 RM9.299
 
-一、`drawBidet` 的头注释说“坐浴盆在坐便器的座圈开口处是一条喷水线”，其实两者同一位置都有内圈椭圆，喷水线对应的是坐便器的铰链短线；“内缩 3.5%”要写明是短边的 3.5%。二、结构测试的题目说喷水线“通到排水口”，断言的却是排水口在喷水线末端之外：改题目。三、`test/byte-identity-baseline.ts` 与 `test/while-byte-identity-baseline.ts` 各有一行重取理由还写着第一稿的“tap shelf”。四、五张不写逐行理由的表（`opening-head`、`roof-status`、`roof-window`、`slide-both`、`stair-under-roof`）的表头仍说每一行都量自旧提交：补一句重取说明。五、给“平背”钉一条测试（机身上沿至少一半宽是直线），免得以后画回坐便器那样的椭圆；结构测试现在只在 400×700 上跑，改成扫几种占地。六、`playground/public/community/furnished-flat-mep.webp` 是对照图的 720 像素缩略图，没有随符号重出。七、给 `tools/compose-mep-example.mjs` 加一个只重出 ArchLang 那一格的用法，免得每次手写拼接脚本。
+一、`drawBidet` 的头注释说“坐浴盆在坐便器的座圈开口处是一条喷水线”，其实两者同一位置都有内圈椭圆，喷水线对应的是坐便器的铰链短线；“内缩 3.5%”要写明是短边的 3.5%。二、结构测试的题目说喷水线“通到排水口”，断言的却是排水口在喷水线末端之外：改题目。三、已随 #1918 改完。四、五张表（`opening-head`、`roof-status`、`roof-window`、`slide-both`、`stair-under-roof`）的逐行理由已随 #1918 补上，表头仍说每一行都量自旧提交：补一句重取说明。五、给“平背”钉一条测试（机身上沿至少一半宽是直线），免得以后画回坐便器那样的椭圆；结构测试现在只在 400×700 上跑，改成扫几种占地。六、`playground/public/community/furnished-flat-mep.webp` 是对照图的 720 像素缩略图，没有随符号重出。七、给 `tools/compose-mep-example.mjs` 加一个只重出 ArchLang 那一格的用法，免得每次手写拼接脚本。
+
+<a id="rm9-319"></a>
+### RM9.319 · 自行车符号的评审余项（RM9.299，#1918） — `todo` · 0.5–1 日 · opus · 依赖 RM9.299
+
+只在 `src/elements/glyphs-outdoor.ts` 与它的测试；动到的摘要逐行写理由和旧值。一、车把的内缘是外弧整体后移一个厚度，垂直于边量，两端只剩约 0.78 个厚度，端头方切、转角约 51°：内缘改成同心弧（半径减一个厚度），端头收圆。二、脚踏没有与曲柄分开，脚踏内缘正落在曲柄端点（±0.2S）；[评审稿](design/symbol-review.md)第 24 项要求分开。三、评审稿第 24 项的成对后叉这次没画：1:100 下 600 mm 宽的车只有 6 mm，两根并成一条线并在后轴处出尖。定一下是保留单根上管并改评审稿，还是换一种画得清的画法。四、鞍座后缘的圆弧没有测试：把 `sign` 翻过来后缘变凹，现有断言仍过。五、结构测试注释里的“厚度均匀”只在沿走向量时成立，随第一项改；600×600 的用例与长条走同一分支，换成看得出长宽比的断言或删掉。
+
+<a id="rm9-320"></a>
+### RM9.320 · 厨卫家具细部的评审余项（RM8.13，#1936） — `todo` · 0.5–1 日 · opus · 依赖 RM8.13
+
+只在 `packages/archlang-3d`，家具高度不变；动到的 Mesh3D 与 GLB 钉值逐条写旧值与原因，关键帧照 CI 打印的哈希重钉。一、浴缸外壁在 `Math.max(W, D) <= 8 * Math.min(s, 1000)` 处换形（`t0-utility.ts`），门槛只在一侧有测试，`s > 1000` 那一支从未测过：在门槛两侧各加一对尺寸，量外壁轮廓断言得到的是哪种形状，不重算模块自己的条件。二、台面是一块板加一条带倒角的前沿，接缝只在进深 600 上钉了值；进深为奇数微米时两边各自取整可能差 1 µm（评审未核实）：扫几种进深，有差就改成同一次取整。三、洗手盆的盆体比开口大出的量，卡上写每个方向 10 mm，两条超椭圆只在轴上做得到，离轴最小 9.905 mm：按现状接受；现有测试比的是外接尺寸，补一条“开口轮廓的每个顶点都在盆体轮廓内至少 9.9 mm”。四、接缝在端面与底面的样子没有出图看过：各渲染一张。五、每件台面各自给整条前沿倒角，不知道相邻的件：L 形转角处，转过来那件的端头顶着带倒角的前沿，沿接缝留下一道 6×6 mm 的 V 形槽，旁边还露出一个倒角端头的三角。示例里有没有这样的转角，评审未核实：先找一个或写一个夹具看图，再定怎么收。六、评审时的尺寸扫查只留在临时目录，没有进测试；有几条断言只是重述常量，换成量几何的断言。

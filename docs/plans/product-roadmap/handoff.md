@@ -18,13 +18,13 @@
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
 | 云 M、云 D、云 R（RM-D258） | Claude 云端 | M：AF32，AF28–AF31 已合；D 的两张已合，[RM9.287](cards.md#rm9-287) 主项（#1921）与 RM9.283 第二项（#1919）也已合；R 的四张已合。EMB.3 等外部触发 | M：`src/plan-json/`、intent 与 starter；D：`tools/editor-host`，其后是插件解析 | 见 `cloud.md`，high 交本地列车 |
-| 视觉（[RM-D330](rulings.md#rm-d330)） | Codex 云端 | 3D：RM8.12 已合，RM8.13 → RM8.14 串行；2D：[RM9.299](cards.md#rm9-299) 一次一张；全部 2D、3D 视觉都可重画（[RM-D347](rulings.md#rm-d347)） | `mesh/t0*.ts`、`materials.ts`、RM8.14 的查看器；`src/elements/glyphs-*.ts` | 本地评审，本地列车 |
+| 视觉（[RM-D330](rulings.md#rm-d330)） | Codex 云端 | 3D：RM8.13 已合，做 RM8.14，再做余项 RM9.316、RM9.320；2D：[RM9.299](cards.md#rm9-299) 一次一张（#1934 待本地补资源与第 2 轮），余项 RM9.318、RM9.319；全部视觉可重画，所动基准可重取（[RM-D347](rulings.md#rm-d347)、RM-D348） | `mesh/t0*.ts`、`materials.ts`、RM8.14 的查看器；`src/elements/glyphs-*.ts` | 本地评审，本地列车 |
 
 **本地协调者：** Claude 插件被自动审查拒绝，已申诉（RM-D322）：用 Chrome 看插件页；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。
 
-**本地核心**　RM9.78 已定（RM-D341–345），取 RM9.312；评审余项是 RM9.286、RM9.293、RM9.296、RM9.302–RM9.305、RM9.307、RM9.310、RM9.316–RM9.318。`spec.llm.md` 离上限 4 字，加语法先腾位；spec 文字随 PR（[RM-D303](rulings.md#rm-d303)）。再按 v3 §3 取卡。AF43 第 4 步等审核，RM9.159 的 stdio 源码上限、RM9.136 (2) 与 RM9.138 (1) 归所有者。RM9.94 (1)、RM9.109 (3) 另余。
+**本地核心**　RM9.78 已定（RM-D341–345），取 RM9.312；评审余项是 RM9.286、RM9.293、RM9.296、RM9.302–RM9.305、RM9.307、RM9.310、RM9.317。`spec.llm.md` 离上限 4 字，加语法先腾位；spec 文字随 PR（[RM-D303](rulings.md#rm-d303)）。再按 v3 §3 取卡。AF43 第 4 步等审核，RM9.159 的 stdio 源码上限、RM9.136 (2) 与 RM9.138 (1) 归所有者。RM9.94 (1)、RM9.109 (3) 另余。
 
-**本地剖面**　DS13 已完成，命令是 `archlang3d section|elevation`。DS15 已完成；RM9.77 的跨层部分已合（#1914）；现在做 [DS23](../drawing-set/design/roof-plan.md)（[RM-D335](rulings.md#rm-d335)），四张 PR，第一张已合；BW12 另出稿（RM-D286、RM-D293）。楼梯画好前不在公共页面宣传剖面立面。余项 RM9.288、RM9.291、RM9.295、RM9.297。
+**本地剖面**　DS13 已完成，命令是 `archlang3d section|elevation`。DS15 已完成；RM9.77 的跨层部分已合（#1914）；现在做 [DS23](../drawing-set/design/roof-plan.md)（[RM-D335](rulings.md#rm-d335)），四张 PR，第一张已合，第二张 #1940 待评审；BW12 另出稿（RM-D286、RM-D293）。楼梯画好前不在公共页面宣传剖面立面。余项 RM9.288、RM9.291、RM9.295、RM9.297。
 
 **第二执行位的空档**　可视化展示（[RM-D317](rulings.md#rm-d317)）一轮已做完（RM9.241–RM9.250、RM9.261–RM9.269）。只剩 RM9.270 的一句注释和外部的事：Claude 目录的图在审核（[RM9.247](cards.md#rm9-247)）；缺编辑器诊断图，随下次扩展发布。做法见 `.claude/rules/docs-pictures.md`。其后先接剖面线（[RM-D318](rulings.md#rm-d318)、[RM-D321](rulings.md#rm-d321)）。公共页面改版（RM-D312）余下 [RM9.236](cards.md#rm9-236)–[RM9.238](cards.md#rm9-238)、[RM9.240](cards.md#rm9-240) → RM9.223 → [RM9.227](cards.md#rm9-227)。不与剖面、查看器各开一组。
 
