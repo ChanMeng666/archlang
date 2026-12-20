@@ -4123,3 +4123,13 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 ### RM9.334 · 3D 与屋顶平面图认天窗的 `status demolish`（RM9.307 第二部分的评审余项） — `todo` · 0.5 日 · opus · 依赖 RM9.307
 
 屋面保留、只拆一扇 `roof window` 时，3D 与屋顶平面图仍把它画成正常的天窗（`packages/archlang-3d/src/scene3d/build.ts` 不读天窗的 `status`；在 RM9.307 之前就是这样）。做法与拆除的屋面一致：不画，账本与图上各说一次。先定一点：拆掉天窗后屋面板是封上还是留洞；写了替换的新天窗时，以新的为准。没有写 `status` 的图逐字节不变。
+
+<a id="rm9-335"></a>
+### RM9.335 · 自动编号变化的评审余项（AF14 的 #1995） — `todo` · 0.5 日 · opus · 依赖 #1995
+
+一、插件元素的值带循环引用、又在上层时，`impact()` 抛 `RangeError`（`src/id-deltas.ts` 的 `reserveValue` 不查循环，最低层在 AF14 之前就这样）：改成有界的拒答。二、重读组件调用时，参数名每个只扣一步，却比较整串：按长度扣。三、以下几种是宁可多报的“未定”，要收窄先证明不会漏：组件里只有普通语句的 `place` 被移动；不同作用域里同名的 `let`；同一文件换一个整份导入的别名。收窄不得让任何一例反例（`test/tables/id-deltas.ts` 的 `disputes`、`imported`）变成不提示。
+
+<a id="rm9-336"></a>
+### RM9.336 · 净高提示与扩展起点的评审余项（RM9.200 的 #1993，AF80 的 #1997） — `todo` · 0.5 日 · sonnet · 依赖 #1993、#1997
+
+一、`W_HEADROOM_NOT_DRAWN` 的说明里“That room can lie entirely within one height band”紧跟在露天房间后面，容易读错：改成“A measured room counts even when it lies entirely within one height band”，再重新生成。二、前面的房间用完本层的计步预算时，没有衬面的房间不再提示，文档没说：写明，或改成提示“没量完”。三、露天的判断只看标签，“Winter garden”会被当成露天而不提示。四、扩展起点页面上的改图步骤没有测试钉住；打包测试最坏约 55 秒，离 60 秒上限很近：拆开，不抬上限。五、`window.mjs` 有一个没用到的 `statement` 参数。
