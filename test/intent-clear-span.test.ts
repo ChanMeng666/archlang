@@ -1,5 +1,5 @@
 /** A brief can require the shorter clear span independently of the drawing's keeps. */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -14,8 +14,9 @@ import {
   validateIntent,
 } from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
+import { SHARED_PARTITION } from "./tables/clear-span-plans.js";
 
-const lounge = readFileSync("test/plans/intent-clear-span/lounge.arch", "utf8");
+const lounge = SHARED_PARTITION;
 const clearSpanMm = { min: 3600, source: "at least 3.6 m clear across the shorter side" };
 const widthMm = { min: 3600, source: "at least 3.6 m wide on centrelines" };
 const brief = { roomDimensions: [{ room: "lounge", clearSpanMm }] };

@@ -142,7 +142,7 @@ export const COMPILE_WARNING_STAGES: Readonly<Record<string, AuthoringStage>> = 
  * The intent blame codes (`validate --intent`), each at the earliest stage its predicate can be
  * judged. A violation carries its predicate, and {@link predicateStage} is what `--stage` reads;
  * this table only answers for a bare code. `E_INTENT_UNMEASURED` comes from a room dimension
- * (`rooms`) or the gross internal area (`walls`), so the bare code answers `rooms`.
+ * (`rooms`; a clear span `walls`) or the gross internal area (`walls`), so the bare code answers `rooms`.
  */
 export const INTENT_CODE_STAGES: Readonly<Record<string, AuthoringStage>> = /* @__PURE__ */ Object.freeze({
   E_INTENT_INFEASIBLE: "brief",

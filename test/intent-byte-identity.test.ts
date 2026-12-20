@@ -3,13 +3,20 @@ import { expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { feedbackForResult, type Intent, intentScope, validateIntent } from "../src/index.js";
 import { sha256 } from "./helpers/digest.js";
+import { SHARED_PARTITION } from "./tables/clear-span-plans.js";
 
 const read = (path: string) => readFileSync(path, "utf8").replace(/\r\n/g, "\n");
-const cases = JSON.parse(read("eval/corpus.json")) as { id: string; golden: string; expect: Intent }[];
+const cases = JSON.parse(read("eval/corpus.json")) as {
+  id: string;
+  golden: string;
+  source?: string;
+  expect: Intent;
+}[];
 // The public corpus predates room dimensions. Pin a mixed pass/miss and a refusal too.
 cases.push({
   id: "shared-partition",
-  golden: "test/plans/intent-clear-span/lounge.arch",
+  golden: "",
+  source: SHARED_PARTITION,
   expect: {
     roomDimensions: [
       {
@@ -59,6 +66,6 @@ const expected = new Map<string, string>([
 it("preserves the intent contract over the public corpus and centreline dimensions", () => {
   expect([...expected.keys()]).toEqual(cases.map((entry) => entry.id));
   for (const entry of cases) {
-    expect(digest(read(entry.golden), entry.expect), entry.id).toBe(expected.get(entry.id));
+    expect(digest(entry.source ?? read(entry.golden), entry.expect), entry.id).toBe(expected.get(entry.id));
   }
 }, 60000);

@@ -2308,7 +2308,7 @@ proportion spreads through everything drawn after it:
 |---|---|---|
 | `brief` | the "does it parse" stage: the frame (`plan`, units, `site`, `level`s, `let`s, `keep`s) | the language's own errors and warnings; no lint code |
 | `rooms` | rooms placed and sized (the room graph and its zoning are one act in ArchLang), stairs, voids, outdoor surfaces | `W_ROOM_TOO_SMALL`, `W_ROOM_OVERLAP`, `W_STAIR_UNMATCHED`; intent room count, areas, sizes |
-| `walls` | the walls, derived (`walls from rooms`) or written | `W_BOUNDARY_NO_WALL`, `W_ROOM_NOT_ENCLOSED`, `W_ROOM_TOO_NARROW` (clear width); intent gross internal area |
+| `walls` | the walls, derived (`walls from rooms`) or written | `W_BOUNDARY_NO_WALL`, `W_ROOM_NOT_ENCLOSED`, `W_ROOM_TOO_NARROW` (clear width); intent gross internal area, clear span |
 | `openings` | doors, windows, cased openings: everything that reads the door graph | `W_NO_ENTRANCE`, `W_ROOM_UNREACHABLE`, `W_FLOOR_UNASSIGNED`; intent adjacency, windows; `--graph` |
 | `fixtures` | fixtures and furniture | `W_FIXTURE_FLOATING`, `W_DOORWAY_BLOCKED`, `W_ROOM_NO_CLEAR_PATH` |
 | `drafting` | the sheet | the drafting layer; everything else; taste |

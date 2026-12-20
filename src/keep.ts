@@ -1636,7 +1636,7 @@ export function storeyClearSpans(ir: ResolvedPlan) {
     if (!s.xCuts.length && !s.yCuts.length)
       return "no spanning walls reach inside the room's outline (a wall that only touches its edge is not read)";
     if (!bounded(s.xCuts, s.X0, s.X1) || !bounded(s.yCuts, s.Y0, s.Y1))
-      return "the room is open on at least one side (missing spanning wall)";
+      return "the room is open on at least one side (no spanning wall there, or one that only touches the room's edge)";
     return mmNumber(s.clear);
   };
 }
