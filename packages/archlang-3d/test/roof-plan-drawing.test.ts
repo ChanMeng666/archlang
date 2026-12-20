@@ -2,36 +2,46 @@
  * The roof plan's sheet (card DS23, `docs/plans/drawing-set/design/roof-plan.md` §§ 2, 4, 6, 9): the sheet read back
  * off its SVG (`drawing-oracle.ts`) against what `roofPlan` says is seen, with no code of the layout's: every seen
  * line once with its pen and dash, every arrow downhill, every level figure the data's own near its mark, nothing
- * past the sheet's frame and no text on another or on a line. Six faults planted in a sheet are each found, and
+ * past the sheet's frame and no text on another or on a line. Nine faults planted in a sheet are each found, and
  * only that one. Then issue #1734's plan against § 5's table, the sentences and the ledger, the refusal, the CLI,
  * and one digest a plan.
  */
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SHEET_MM } from "@chanmeng666/archlang";
 import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, drawView, type DrawnView, MAX_VIEW_LOOKS } from "../src/index.js";
+import * as adapter from "../src/adapter/adapt.js";
 import { buildManifest } from "../src/cli/manifest.js";
 import { main } from "../src/cli/run.js";
 import { widthOf } from "../src/drawing/style.js";
-import { planExtent } from "../src/roofplan/draw.js";
+import { drawRoofPlan, planExtent } from "../src/roofplan/draw.js";
 import { type RoofPlan, roofPlan } from "../src/roofplan/plan.js";
 import type { Pt, Scene3D } from "../src/scene3d/types.js";
 import { levelFigure, zeroOf } from "../src/section/draw.js";
+import { surfacesOf, visibleJoins } from "./roof-plan-oracle.js";
 import { REPO, WORLD } from "./corpus.js";
 import { readSheet, type Sheet, type SvgLine, type SvgText } from "./drawing-oracle.js";
 
 const ROOFS = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "roofs");
 const CORE = join(REPO, "test", "fixtures", "roof-planes");
-/** Every plan that declares roof planes: § 9's seven, `gable-attic`, and the six the review of the geometry added. */
+/** Every plan that declares roof planes: § 9's seven, `gable-attic`, the six added in geometry review and the hip roofs. */
 const PLANS: Readonly<Record<string, string>> = {
   "main-and-wing": join(ROOFS, "main-and-wing.arch"),
   "gable-cottage": join(ROOFS, "gable-cottage.arch"),
   "mono-canopy": join(ROOFS, "mono-canopy.arch"),
   veranda: join(ROOFS, "veranda.arch"),
+  "hip-four": join(ROOFS, "hip-four.arch"),
+  "hip-point": join(ROOFS, "hip-point.arch"),
+  "hip-rotated": join(ROOFS, "hip-rotated.arch"),
+  "hip-covered": join(ROOFS, "hip-covered.arch"),
+  "hip-wall": join(ROOFS, "hip-wall.arch"),
+  "hip-shared": join(ROOFS, "hip-shared.arch"),
+  "hip-25": join(ROOFS, "hip-25.arch"),
+  "hip-10": join(ROOFS, "hip-10.arch"),
   "entry-canopy": join(CORE, "entry-canopy.arch"),
   "gable-room": join(CORE, "gable-room.arch"),
   "measured-living-room": join(CORE, "measured-living-room.arch"),
@@ -62,6 +72,7 @@ function drawn(name: string): Drawn {
   const a = adaptPlan(src, { world: WORLD });
   if (!a.ok) throw new Error(a.refusal.code);
   const rp = roofPlan(a.scene);
+  if ("invalidJoin" in rp) throw new Error(rp.message);
   if ("tooLarge" in rp) throw new Error("too large");
   const d = drawView(src, { kind: "roof-plan" }, { world: WORLD });
   if (!d.ok) throw new Error(`${d.refusal.code}: ${d.refusal.message}`);
@@ -79,6 +90,7 @@ const PEN: Readonly<Record<string, { width: number; dashed: boolean }>> = {
   "wall-face-open": { width: OUTLINE, dashed: false },
   "outline-only": { width: SHEET_MM.thin, dashed: false },
   "roof-outline": { width: OUTLINE, dashed: false },
+  hip: { width: SHEET_MM.thin, dashed: false },
   ridge: { width: OUTLINE, dashed: false },
   "wall-top": { width: OUTLINE, dashed: false },
   arrows: { width: SHEET_MM.thin, dashed: false },
@@ -141,7 +153,10 @@ function faultsOf(svg: string, x: Drawn): Array<[Fault, string]> {
   const data: Array<[string, Pt, Pt]> = [
     ...rp.wallFaces.map((f): [string, Pt, Pt] => [f.under ? "wall-face" : "wall-face-open", f.a, f.b]),
     ...rp.outlines.map((l): [string, Pt, Pt] => ["outline-only", l.a, l.b]),
-    ...rp.lines.map((l): [string, Pt, Pt] => [l.kind === "ridge" ? "ridge" : "roof-outline", l.a, l.b]),
+    ...visibleJoins(surfacesOf(x.src, WORLD, x.scene)),
+    ...rp.lines
+      .filter((l) => l.kind !== "hip" && l.kind !== "ridge")
+      .map((l): [string, Pt, Pt] => ["roof-outline", l.a, l.b]),
     ...rp.wallTops.map((l): [string, Pt, Pt] => ["wall-top", l.a, l.b]),
   ];
   const drawnLines = s.lines.filter((l) => l.layer === "below" || l.layer === "roof");
@@ -160,6 +175,7 @@ function faultsOf(svg: string, x: Drawn): Array<[Fault, string]> {
     const i = left.findIndex(
       (l) =>
         l.name === cls &&
+        (cls !== "hip" || l.layer === "roof") &&
         ((near([l.x0, l.y0], p) && near([l.x1, l.y1], q)) || (near([l.x0, l.y0], q) && near([l.x1, l.y1], p))),
     );
     if (i < 0) out.push(["line", `${cls} ${a}–${b} not drawn`]);
@@ -272,6 +288,25 @@ describe("the sheet says what the data says", () => {
     30_000,
   );
 
+  it.each(["hip-25", "hip-10"])("%s prints one ridge and its level", (name) => {
+    const s = readSheet(drawn(name).d.svg);
+    expect(s.lines.filter((l) => l.name === "ridge")).toHaveLength(1);
+    expect(s.texts.filter((t) => t.text === "+6.500")).toHaveLength(1);
+  });
+
+  it("one missing, dashed or doubled hip is found independently of the layout", () => {
+    const x = drawn("hip-four");
+    const svg = x.d.svg;
+    const fault = (bad: string) => faultsOf(bad, x).map(([kind]) => kind);
+    // Split out just the first subpath, leaving the other three and their pen alone.
+    const first = /(<path class="hip" d=")(M[^M"]+)(M[^"]*)(" stroke-width="[^"]+")\/>/;
+    expect(fault(svg)).toEqual([]);
+    expect(fault(svg.replace(first, "$1$3$4/>"))).toEqual(["line"]);
+    expect(fault(svg.replace(first, '$1$2$4 stroke-dasharray="2 1"/>$1$3$4/>'))).toEqual(["pen"]);
+    expect(fault(svg.replace(first, "$1$2$2$3$4/>"))).toEqual(["line"]);
+    expect(fault(svg)).toEqual([]);
+  }, 30_000);
+
   it("the faults found are real: each fault planted in a sheet is found, and only that one", () => {
     const x = drawn("main-and-wing");
     const svg = x.d.svg;
@@ -313,7 +348,59 @@ describe("the sheet says what the data says", () => {
 });
 
 describe("labels on their own surfaces", () => {
-  it.each(["courtyard", "set-back", "mono-canopy", "veranda"])(
+  const narrow = `plan "Narrow strip" {
+    units mm
+    wall id=shell exterior thickness 200 { (-9000,9000) (-6000,9000) (-6000,11000) (-9000,11000) close }
+    roof polygon (0,0) (6000,0) (6000,3000) (0,3000) rise down pitch 10 eaves 3000
+    roof polygon (-4000,-3000) (6000,-3000) (6000,0) (-4000,0) rise up pitch 5 eaves 2500
+    roof polygon (-500,50) (6500,50) (6500,3500) (-500,3500) rise down pitch 45 eaves 2943
+  }`;
+
+  it("the +3.000 centre stays in the visible strip below the +2.500 roof", () => {
+    const r = drawView(narrow, { kind: "roof-plan" });
+    if (!r.ok) throw new Error(r.refusal.message);
+    const s = readSheet(r.svg);
+    const t = s.texts.find((x) => x.text === "+3.000");
+    if (!t) throw new Error("missing eave");
+    const top = Math.min(...s.lines.filter((l) => l.name === "roof-outline").map((l) => l.y0));
+    const centre = (rectOf(t)[1] + rectOf(t)[3]) / 2;
+    // The third slope overtakes the first between 129 and 130 mm from the eave.
+    expect((centre - top) * s.denom).toBeGreaterThan(3000);
+    expect((centre - top) * s.denom).toBeLessThan(3130);
+  });
+
+  it("omits the figure when only the neighbouring roofs have room", () => {
+    const r = drawView(narrow.replace("2943", "2999"), { kind: "roof-plan" });
+    if (!r.ok) throw new Error(r.refusal.message);
+    expect(readSheet(r.svg).texts.map((t) => t.text)).not.toContain("+3.000");
+    expect(r.assumptions).toContainEqual(
+      expect.objectContaining({
+        rule: "roof-plan-text-omitted",
+        id: "roof_1",
+        value: expect.objectContaining({ text: "+3.000" }),
+      }),
+    );
+  });
+
+  it("puts the short ends' eaves on blank paper outside the hip roof", () => {
+    const r = drawView(
+      `plan "Shallow ends" {
+      units mm
+      wall id=shell exterior thickness 200 { (5000,5000) (8000,5000) (8000,8000) (5000,8000) close }
+      roof polygon (0,0) (3000,0) (3000,700) (0,700) edges eave eave eave eave pitch 10 eaves 2500
+    }`,
+      { kind: "roof-plan" },
+    );
+    if (!r.ok) throw new Error(r.refusal.message);
+    const s = readSheet(r.svg);
+    const xs = s.lines.filter((l) => l.name === "roof-outline").flatMap((l) => [l.x0, l.x1]);
+    const eaves = s.texts.filter((t) => t.text === "+2.500").map(rectOf);
+    expect(eaves).toHaveLength(4);
+    expect(eaves.some((box) => box[2] < Math.min(...xs))).toBe(true);
+    expect(eaves.some((box) => box[0] > Math.max(...xs))).toBe(true);
+  });
+
+  it.each(["courtyard", "set-back", "mono-canopy", "veranda", "hip-four", "hip-point", "hip-rotated", "hip-covered"])(
     "%s: every figure and pitch is over its own visible plane",
     (name) => {
       const { d, scene, zero, rp } = drawn(name);
@@ -339,11 +426,21 @@ describe("labels on their own surfaces", () => {
           const index = labels.findIndex((t) => {
             if (t.text !== text) return false;
             const [x0, y0, x1, y1] = rectOf(t);
-            const p: Pt = [ox + (scale * (x0 + x1)) / 2, oy + (scale * (y0 + y1)) / 2];
             const own = surfaces.find((s) => s.ring === ring);
-            if (!own || !within(ring, p)) return false;
-            const z = heightOn(ring, own.z, p);
-            return surfaces.every((s) => !within(s.ring, p) || heightOn(s.ring, s.z, p) <= z + 1);
+            if (!own) return false;
+            const samples: Pt[] = [
+              [(x0 + x1) / 2, (y0 + y1) / 2],
+              [x0, y0],
+              [x0, y1],
+              [x1, y0],
+              [x1, y1],
+            ];
+            return samples.every(([x, y]) => {
+              const p: Pt = [ox + scale * x, oy + scale * y];
+              if (!within(ring, p)) return false;
+              const z = heightOn(ring, own.z, p);
+              return surfaces.every((s) => !within(s.ring, p) || heightOn(s.ring, s.z, p) <= z + 1);
+            });
           });
           expect(index, `${f.roof.id} ${text}`).toBeGreaterThanOrEqual(0);
           labels.splice(index, 1);
@@ -351,6 +448,7 @@ describe("labels on their own surfaces", () => {
       }
       expect(labels).toEqual([]);
     },
+    30_000,
   );
   it("a pitch beside the last 20 mm of visible eave stays on its side of a shared verge", () => {
     const src = `plan "Close roofs" {
@@ -478,7 +576,9 @@ describe("what the sheet and the ledger say", () => {
     expect(english("entry-canopy")).toContain(
       "Roof roof_1 declares no planes: its outline only, with no fall or level, and it hides nothing.",
     );
-    expect(english("veranda")).toContain("Not drawn: the hips of roof roof_1.");
+    expect(english("veranda").join(" ")).not.toMatch(/hips/i);
+    expect(rules("veranda")).not.toContain("roof-plan-omits-hips");
+    expect(readSheet(drawn("veranda").d.svg).lines.filter((l) => l.name === "hip")).toHaveLength(3);
     for (const name of ["veranda", "mono-canopy"])
       expect(english(name)).toContain(
         "The plan writes no roof over part of the building: its outer walls are drawn solid there.",
@@ -498,6 +598,26 @@ describe("what the sheet and the ledger say", () => {
   it("no north point where the plan writes no `north`", () => {
     expect(readSheet(drawn("gable-room").d.svg).circles).toEqual([]);
   });
+});
+
+it("draws two eaves almost in line after rounding the join to micrometres", () => {
+  const r = drawView(
+    `plan "Kink" {
+    units mm
+    wall id=shell exterior thickness 200 { (2000,2000) (6000,2000) (6000,6000) (2000,6000) close }
+    roof polygon (0,0) (5000,1) (9999,2) (9999,8000) (0,8000) edges eave eave verge verge verge pitch 45 eaves 2500
+  }`,
+    { kind: "roof-plan" },
+  );
+  if (!r.ok) throw new Error(r.refusal.message);
+  expect(readSheet(r.svg).lines.filter((l) => l.name === "hip")).toHaveLength(1);
+});
+
+it("draws a pitch whose whole height rounds to the eaves", () => {
+  const src = drawn("hip-point").src.replace("pitch 45", "pitch 0.000001");
+  const r = drawView(src, { kind: "roof-plan" });
+  if (!r.ok) throw new Error(r.refusal.message);
+  expect(readSheet(r.svg).lines.filter((l) => l.name === "ridge")).toHaveLength(4);
 });
 
 describe("no roof planes: refused, with a line that draws", () => {
@@ -561,6 +681,77 @@ describe("no roof planes: refused, with a line that draws", () => {
 });
 
 describe("bounds on a roof plan", () => {
+  // Count visits as they happen. A later reservation must never pay for an earlier visit.
+  function measured(src: string) {
+    const a = adaptPlan(src, { world: WORLD });
+    if (!a.ok) throw new Error(a.refusal.message);
+    const geometry = roofPlan(a.scene, MAX_VIEW_LOOKS).looks;
+    let visits = 0;
+    const count = {
+      charged: 0,
+      get done() {
+        return visits;
+      },
+      set done(n: number) {
+        if (n > this.charged) throw new Error("placement ran ahead of its charge");
+        visits = n;
+      },
+    };
+    const result = drawRoofPlan(src, { world: WORLD }, count);
+    expect(count.done).toBeGreaterThan(0);
+    expect(count.charged).toBeGreaterThanOrEqual(count.done);
+    expect(geometry + count.charged).toBeLessThanOrEqual(MAX_VIEW_LOOKS);
+    return result;
+  }
+
+  it.each([...Object.keys(PLANS), "crowded"])(
+    "%s pays for the searches it actually makes",
+    (name) => {
+      expect(measured(readFileSync(PLANS[name] ?? join(ROOFS, "crowded.arch"), "utf8")).ok).toBe(true);
+    },
+    30_000,
+  );
+
+  it("thirty separate gables draw all thirty ridges", () => {
+    const roofs = Array.from({ length: 30 }, (_, i) => {
+      const x = (i % 6) * 10000;
+      const y = Math.floor(i / 6) * 8000;
+      return `wall id=w${i} exterior thickness 200 { (${x},${y}) (${x + 6000},${y}) (${x + 6000},${y + 4000}) (${x},${y + 4000}) close }
+      roof overhang 400 wall w${i} ridge x pitch 35 eaves 3000`;
+    });
+    const result = measured(`plan "Many roofs" { units mm
+      ${roofs.join("\n")}
+    }`);
+    if (!result.ok) throw new Error(result.refusal.message);
+    expect(readSheet(result.svg).lines.filter((l) => l.name === "ridge")).toHaveLength(30);
+  }, 30_000);
+
+  it("eight by six small slopes with 20 mm gaps force a second placement pass", () => {
+    const roofs = Array.from({ length: 48 }, (_, i) => {
+      const x = 1000 + (i % 8) * 320;
+      const y = 2000 + Math.floor(i / 8) * 370;
+      return `roof polygon (${x},${y}) (${x + 300},${y}) (${x + 300},${y + 350}) (${x},${y + 350}) rise up pitch 10 eaves 3000`;
+    });
+    const result = measured(`plan "Many roofs" { units mm
+      wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+      ${roofs.join("\n")}
+    }`);
+    if (!result.ok) throw new Error(result.refusal.message);
+    expect(result.assumptions.some((a) => a.rule === "roof-plan-text-omitted")).toBe(true);
+  }, 30_000);
+
+  it("suggests reducing overlap on a geometry refusal", () => {
+    const src = `plan "Stack" { units mm
+      wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+      ${Array.from({ length: 40 }, () => "roof polygon (0,0) (6000,0) (6000,4000) (0,4000) rise down pitch 10 eaves 2500").join("\n")}
+    }`;
+    const r = drawView(src, { kind: "roof-plan" });
+    expect(r).toMatchObject({
+      ok: false,
+      refusal: { code: "E3D_VIEW_TOO_LARGE", message: expect.stringContaining("or fewer that overlap") },
+    });
+  }, 30_000);
+
   it("one long outline has no argument-count limit", () => {
     const roof = { level: 1, roof: 0, id: "roof" };
     const outlines = Array.from({ length: 100_000 }, (_, edge) => ({
@@ -575,7 +766,7 @@ describe("bounds on a roof plan", () => {
       y0: -99_999,
       y1: 1,
     });
-  });
+  }, 30_000);
   it("separated roofs fit the geometry budget but not the label searches", () => {
     const roofs = Array.from({ length: 1100 }, (_, i) => {
       const x = (i % 40) * 3000;
@@ -592,7 +783,10 @@ describe("bounds on a roof plan", () => {
     const result = drawView(src, { kind: "roof-plan" });
     expect(result).toMatchObject({ ok: false, refusal: { code: "E3D_VIEW_TOO_LARGE" } });
     expect(result).not.toHaveProperty("svg");
-  });
+    expect(measured(src)).toEqual(result);
+    if (!result.ok) expect(result.refusal.message).toContain("at least");
+    if (!result.ok) expect(result.refusal.message).toContain("labels and lines");
+  }, 30_000);
 });
 
 describe("archlang3d roof-plan", () => {
@@ -613,6 +807,49 @@ describe("archlang3d roof-plan", () => {
       e.mockRestore();
     }
   }
+
+  it("draws a kinked eave whose join is far shorter than its slopes", () => {
+    // The hip is 1.5 m long and rounds 0.15 mm sideways. Over the 10 m of slope beside it, that
+    // and the fitted plane's own rounding add up to an apparent rise of 2.7 µm.
+    const r = drawView(
+      `plan "Long kink" {
+        units mm
+        wall id=shell exterior thickness 200 { (0,2000) (20000,2000) (20000,6000) (0,6000) close }
+        roof polygon (0,0) (10000,1) (19999,2) (19999,1505) (0,1505) edges eave eave verge wall verge pitch 45 eaves 2500
+      }`,
+      { kind: "roof-plan" },
+    );
+    expect(r).toMatchObject({ ok: true });
+  });
+
+  it("refuses a valley from the adapter with the same code and reason on both paths", async () => {
+    // The language cannot declare a valley. Supply a shallow inverted pyramid at the Scene3D seam.
+    // Its 4 µm are the least rise that rounding cannot explain here (roof-plan.test.ts works out 3.41).
+    const src = drawn("hip-point").src;
+    const a = adaptPlan(src);
+    if (!a.ok) throw new Error(a.refusal.message);
+    for (const p of a.scene.levels[0]?.roofs[0]?.planes ?? [])
+      p.z = p.z.map((z) => (z === 6500000 ? 2500000 : 2500004));
+    const spy = vi.spyOn(adapter, "adaptPlan").mockReturnValue(a);
+    const dir = mkdtempSync(join(tmpdir(), "archlang3d-valley-"));
+    const file = join(dir, "out.svg");
+    try {
+      const r = drawView(src, { kind: "roof-plan" });
+      expect(r).toMatchObject({
+        ok: false,
+        refusal: { code: "E3D_PLAN_ERRORS", message: expect.stringContaining("rises away from a join (valley)") },
+      });
+      const run = await cli(["roof-plan", PLANS["hip-point"] as string, "-o", file, "--json"]);
+      expect(run.code).toBe(2);
+      expect(JSON.parse(run.out)).toEqual(r);
+      expect(run.err).toContain("E3D_PLAN_ERRORS: Invalid roof data for roof_1");
+      expect(run.err).toContain("rises away from a join (valley)");
+      expect(existsSync(file)).toBe(false);
+    } finally {
+      spy.mockRestore();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
 
   it("counts missing labels from the five mono roofs and the sheet, including repeated figures", async () => {
     const dir = mkdtempSync(join(tmpdir(), "archlang3d-crowded-"));
@@ -636,7 +873,22 @@ describe("archlang3d roof-plan", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
+
+  it("reports the veranda without any hip omission on the sheet, stderr, JSON or manifest", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "archlang3d-hips-"));
+    try {
+      const file = join(dir, "out.svg");
+      const r = await cli(["roof-plan", PLANS.veranda as string, "-o", file, "--json"]);
+      expect(r.code, r.err).toBe(0);
+      const svg = readFileSync(file, "utf8");
+      expect(readSheet(svg).lines.filter((l) => l.name === "hip")).toHaveLength(3);
+      for (const text of [svg, r.err, r.out, JSON.stringify(buildManifest())])
+        expect(text).not.toMatch(/未画斜脊|not drawn: the hips|omits-hips|joins_not_drawn/i);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
 
   it("writes the sheet and reports it; the notes on stderr; laneway refused, exit 2, nothing written", async () => {
     const dir = mkdtempSync(join(tmpdir(), "archlang3d-roof-plan-"));
@@ -678,12 +930,21 @@ describe("archlang3d roof-plan", () => {
  * reason in the commit. The north column moved main-and-wing, gable-attic and measured-living-room.
  * Placing labels on their own slope moved measured-living-room, mono-canopy, entry-canopy, veranda,
  * courtyard, set-back, roof-on-wall-face and flush-pair. Courtyard also names the missing crossing lines.
+ * Veranda now draws its three hip stretches and loses the omission note and ledger row.
  */
 const PINS: ReadonlyArray<readonly [plan: string, sha256: string]> = [
   ["main-and-wing", "67db4df6e7a73c7c6d3ea33581e708639bb0d226b57fe5f9914b95bcd79f0944"],
   ["gable-cottage", "7ccdc7c26d7daf4028d566695c743a146dd489b228703373702e227cdf57768b"],
   ["mono-canopy", "807d6555878587a6a4aa16be9e1c996101c2605bd187ef499a45930fb40b0dff"],
-  ["veranda", "983d7b8908a630f80ce8ba887b78aae162e789c7b87a1729d537f82b247c6a3d"],
+  ["veranda", "4bc3cf589acd130d731b423202b08127b343e710c3949e076031c504e12dce23"],
+  ["hip-four", "c778c440786fc905422c9105de79769fa99b0dc7cde2655850e7a2c1d6642284"],
+  ["hip-point", "ad9253e4b2e0512e8d34039db6ddd59eb72d9822cd5d5eb3b9c180a6802d0092"],
+  ["hip-rotated", "80d67c10045a8d46f9ee34fc7b025c81445be8b7a7fdd1e7a2f69ee3de5de21b"],
+  ["hip-covered", "f91a6b11e088e51f3323ca1158e8603eb2336c3de3b349b60398c365529a92be"],
+  ["hip-wall", "f940a1ce4287a9a38eb416f78b3f638bde6f407292ad1e7265f000e13f822b62"],
+  ["hip-shared", "1cc067452b8a45cf00597aa3faa5724f93fa87b44b02b783908c5d35236789c5"],
+  ["hip-25", "361ae62c7b53538d898d8c4809b80164454e594ecefd500055dec5557fc3903f"],
+  ["hip-10", "78b99fd4e96c8d5694d8805365b9b9d2a61b1cc61cbc5015601306aa530a3406"],
   ["entry-canopy", "2c57b25f98115ab130e8d331d59fa4d806e32d519a14ae07aec2f4e7ad2b9a50"],
   ["gable-room", "f6c475b3c43c848d798f9f3de67918283517efa2da01431d41437b55716fd42b"],
   ["measured-living-room", "18ca64dd742017f157a9f58ae90e9216f7ea9935c8396cf8424b72db0063adb3"],

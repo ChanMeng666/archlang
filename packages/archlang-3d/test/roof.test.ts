@@ -112,9 +112,13 @@ describe("a gable cottage: ridge along x, 37°, eaves left to the storey's 2600 
     const roofs = mesh.nodes.filter((n) => n.kind === "roof");
     expect(roofs).toHaveLength(4); // and no flat roof beside the declared one
     expect(roofs.every((n) => n.hidden === true)).toBe(true);
-    // The slabs and boards together are the outline times 150 mm: none overlaps another.
-    const volume = roofs.flatMap((n) => n.shells).reduce((v, s) => v + signedVolume(s), 0) / 1e9;
+    // The slabs and boards fill the outline when the chimney ends below them. Raising it
+    // removes exactly its 600 mm square plus half the 120 mm wall on either side.
+    const below = built(COTTAGE.replace("height 5600", "height 1800")).mesh;
+    const volumeOf = (ns: MeshNode[]) => ns.flatMap((n) => n.shells).reduce((v, s) => v + signedVolume(s), 0) / 1e9;
+    const volume = volumeOf(below.nodes.filter((n) => n.kind === "roof"));
     expect(Math.abs(volume / (9300 * 7300 * 150) - 1)).toBeLessThan(1e-6);
+    expect(volume - volumeOf(roofs)).toBeCloseTo(720 * 720 * 150, 2);
     // Its own thickness row, never the flat slab's.
     expect(rules(mesh, "roof-pitched-buildup-default")).toHaveLength(1);
     expect(rules(mesh, "roof-flat-150")).toHaveLength(0);

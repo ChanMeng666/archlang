@@ -19,6 +19,7 @@ import {
 import type { Mesh3D, MeshNode } from "../mesh/types.js";
 import { KIND_PALETTE } from "../materials.js";
 import type { Box, Vec3 } from "./camera.js";
+import { replayGeometry } from "./batches.js";
 import { kept, type Section, sectionFaces } from "./section.js";
 
 export interface InspectionState {
@@ -70,16 +71,8 @@ export function inspectionLayer(
     for (const node of mesh.nodes) {
       if (node.kind !== "roof") continue;
       for (const shell of node.shells) {
-        const geo = new BufferGeometry();
-        geo.setAttribute(
-          "position",
-          new Float32BufferAttribute(
-            shell.positions.map((x) => x / 1000),
-            3,
-          ),
-        );
-        geo.setIndex(shell.indices);
-        const roof = new Mesh(geo, new MeshLambertMaterial({ color: KIND_PALETTE.roof.srgb, flatShading: true }));
+        const geo = replayGeometry(shell.positions, shell.indices, 0);
+        const roof = new Mesh(geo, new MeshLambertMaterial({ color: KIND_PALETTE.roof.srgb }));
         roof.name = node.key;
         additions.add(roof);
         roofs.push(roof);

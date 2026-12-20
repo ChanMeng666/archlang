@@ -4,14 +4,24 @@
 
 ### Added
 
+- A chimney opens each pitched roof whose top face it clears across the entire wall, including
+  a roof carried from below. The wall must have a written `height`, one independent closed loop,
+  no door or window and no room inside. Exterior walls and rings surrounding the roof are excluded.
+  The cut follows the outside wall face through the slopes, fascia and verge boards
+  (`roof-opened-for-chimney`). The ledger explains partial penetrations, a second flue that
+  shares a side with the first and nested exterior rings (`roof-chimney-closed`). A chimney joined
+  to a house wall does not open the roof and has the `wall-through-roof` row alone. If the cut
+  fails, the whole roof stays in place (`roof-chimney-cut-unresolved`). The preview omits flashing
+  and fire clearance.
 - `archlang3d roof-plan <plan.arch>` (card DS23) writes one SVG sheet of the roofs the plan declares, seen
   from above: each roof's outline and ridge, the outer wall face dashed under a roof and solid where none is
   written, the top of a wall whose `height` the plan writes, one downhill arrow a plane with its pitch in
   degrees (one decimal, from the plane), the levels of ridges, eaves (at the outer wall face for `roof overhang`,
   at the outline's edge for `roof polygon`), high sides and wall tops from ±0.000 in metres, a north point
   for a visible `north` setting, and the fixed words 示意，非施工图 / Schematic, not for construction.
-  Where roofs overlap only the higher is drawn. Their intersection line, valleys, a roof wholly under
-  another, the hips of an `edges` roof and roof windows are omitted. The sheet, stderr and `--json`
+  On an `edges` roof, a thin solid line marks each visible hip. A valley in the declared faces
+  is refused as invalid roof data. Where roofs overlap only the higher is drawn. Their undeclared
+  intersection line, a roof wholly under another and roof windows are omitted. The sheet, stderr and `--json`
   report these omissions (`roof-plan-*` rows in `assumptions`). A plan that
   declares no roof planes is refused, `E3D_NO_ROOF`, exit 2, with a paste-in `roof` line only when it has
   been checked on that plan. The sheet, stderr and JSON notes count labels that did not fit. Flags `-o`,
@@ -156,6 +166,23 @@
   limits line under every 3D preview no longer says "balcony railings yet".
 
 ### Changed
+
+- The 3D preview and GLB share smooth corner normals on curved and lofted parts (RM8.14).
+  Weighting by triangle area as well as corner angle keeps narrow fillets from shading the
+  full fridge door or headboard. A 30° crease keeps caps, bevels and square edges crisp.
+  With `NORMAL`, independent world-space buffers would take 4,020,068 bytes in Row Houses.
+  Sharing accessors alone takes 2,364,832. Sharing and translating furniture nodes brings
+  that to 1,573,964 under the 2,000,000-byte limit. Readers of `POSITION` must add the
+  furniture node's translation to get world coordinates in metres.
+  Mesh3D, dimensions (including every component height), footprints and orientation are unchanged.
+  Upholstery is now eucalyptus green against oak, with warmer linen, cooler porcelain and darker
+  steel. In light and blueprint themes, the same-facing linear luminance ratios for pale grey
+  tile over timber are 1.30 and 1.43 respectively, and for neutral flooring over timber
+  1.20 and 1.18 (minima over four orientations). The blueprint theme retains 60% of each
+  fixture colour (was 40%). Timber, neutral flooring and tile retain 43%, 44% and 47%,
+  respectively, with tile mixed towards grey to distinguish it from water. Both themes have
+  new outlines and wall caps. The same three lights use less ambient fill, a higher key and
+  a slightly stronger opposing fill for clearer top, lit and shaded faces.
 
 - Eight kitchen and bathroom families gain shaped ceramic profiles or a bevel on the stone
   front (card RM8.13). Footprints, orientation, handedness, overall heights and every

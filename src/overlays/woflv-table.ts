@@ -9,7 +9,7 @@
  * heading, TOTAL, the decimal mark) are its words.
  *
  * A withheld figure prints empty but for a short marker, and a footnote line under the table says what
- * each marker used means: `(u)` the room's use, `(d)` something WoFlV §3 may deduct on its floor, `(c)`
+ * each marker used means: `(u)` the room's use, `(d)` an unsettled WoFlV §3 deduction, `(c)`
  * its floor not all measured, `(b)` the step budget (before the room was measured, or, on a total, before
  * the overlap test could tell); on a total, `(o)` overlapping rooms, `(t)` a total that needs a withheld
  * figure (the fact's `totals_withheld`). A storey prints a table when a lining reaches one of its rooms:
@@ -100,9 +100,17 @@ export const WOFLV_NOTES = {
 } as const;
 
 /** The footnote lines the markers used call for, in the order the table prints them. */
-function notesFor(used: ReadonlySet<Mark>): string[] {
+function notesFor(used: ReadonlySet<Mark>, enclosure: boolean, objects: boolean): string[] {
   const out: string[] = [];
-  for (const m of ["use", "deduction", "coverage"] as const) if (used.has(m)) out.push(WOFLV_NOTES[m]);
+  for (const m of ["use", "deduction", "coverage"] as const)
+    if (used.has(m))
+      out.push(
+        m === "deduction" && enclosure
+          ? objects
+            ? WOFLV_NOTES.deduction + ". Check closed wall rings too"
+            : "(d) check WoFlV §3 deductions for closed wall rings"
+          : WOFLV_NOTES[m],
+      );
   const room = used.has("budgetRoom");
   const total = used.has("budget");
   if (room || total)
@@ -155,6 +163,8 @@ function cellsOf(
     ir.elements.filter((e): e is RRoom => e.kind === "room").map((r) => [r.id, r.label ?? r.id] as const),
   );
   const used = new Set<Mark>();
+  let enclosure = false;
+  let objects = false;
   const mark = (m: Mark): string => {
     used.add(m);
     return WOFLV_MARKERS[m];
@@ -165,6 +175,13 @@ function cellsOf(
     // A room left out for the budget says so, not that its floor is uncovered.
     const why: Mark | undefined =
       !unlined && r.withheld === "coverage" && r.withheld_by?.includes("budget") ? "budgetRoom" : r.withheld;
+    if (why === "deduction") {
+      const rings = new Set(measured[i]!.enclosures?.map((e) => e.id));
+      for (const id of r.withheld_by!) {
+        if (rings.has(id)) enclosure = true;
+        else objects = true;
+      }
+    }
     return [
       clip(names.get(r.id) ?? r.id, charsIn(COL_NAME)),
       ...(r.bands && !unlined
@@ -183,7 +200,7 @@ function cellsOf(
     t.under_1_m2 !== undefined ? num(t.under_1_m2) : missing(),
     t.counted_m2 !== undefined ? num(t.counted_m2) : missing(),
   ];
-  return { headings: [text.word("name"), ...WOFLV_HEADINGS], rooms, total, notes: notesFor(used) };
+  return { headings: [text.word("name"), ...WOFLV_HEADINGS], rooms, total, notes: notesFor(used, enclosure, objects) };
 }
 
 /** Rows: the caption, the headings, one per room, the TOTAL and one per footnote. */

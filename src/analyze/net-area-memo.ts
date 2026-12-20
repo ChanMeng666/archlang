@@ -60,7 +60,7 @@ interface RoomEntry {
   charges: readonly number[];
 }
 
-const bandsMemo = new Map<string, NetAreaBand[]>();
+const bandsMemo = new Map<string, ReturnType<typeof netAreaBands>>();
 const roomMemo = new WeakMap<readonly NetAreaBand[], Map<string, RoomEntry>>();
 /** The wall key each memoised band set was built from, so a meter can name a storey by content. */
 const bandsKeyOf = new WeakMap<readonly NetAreaBand[], string>();
@@ -214,7 +214,7 @@ export function storeyFigureAdmit(): NetAreaAdmit | undefined {
 }
 
 /** {@link netAreaBands}, once per distinct set of walls. */
-export function storeyNetAreaBands(walls: readonly BandWall[]): NetAreaBand[] {
+export function storeyNetAreaBands(walls: readonly BandWall[]): ReturnType<typeof netAreaBands> {
   const key = wallKey(walls);
   const hit = bandsMemo.get(key);
   if (hit) return hit;

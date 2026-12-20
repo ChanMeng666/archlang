@@ -82,15 +82,19 @@ export interface NetAreaRoom {
   edges?: EdgeLoop;
 }
 
+/** Position survives skipped empty bands. Keep wall ids, openings and heights out of the geometry memo. */
+type IndexedBand = NetAreaBand & { wallIndex: number };
+
 /** The bands of every wall of a storey, built once and shared by every room measured. */
-export function netAreaBands(walls: readonly BandWall[]): NetAreaBand[] {
+export function netAreaBands(walls: readonly BandWall[]): IndexedBand[] {
   const intern = new PointInterner();
-  const out: NetAreaBand[] = [];
-  for (const w of walls) {
+  const out: IndexedBand[] = [];
+  for (const [wallIndex, w] of walls.entries()) {
     const loops = wallBand(w, intern);
     if (loops.length === 0) continue;
     const boxes = loops.map(loopBBox);
     out.push({
+      wallIndex,
       loops,
       box: {
         minX: Math.min(...boxes.map((b) => b.minX)),

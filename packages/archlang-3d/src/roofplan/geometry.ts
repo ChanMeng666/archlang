@@ -23,10 +23,11 @@ export interface Height {
  * a planar ring, whatever its shape), its offset the mean over the vertices. `undefined` when the ring stands on
  * its edge in plan (no area).
  */
-export function heightOf(ring: readonly Pt[], z: readonly Um[]): Height | undefined {
+export function heightOf(ring: readonly Pt[], z: readonly Um[], visit?: () => void): Height | undefined {
   let [nx, ny, nz] = [0, 0, 0];
   const n = ring.length;
   for (let i = 0; i < n; i++) {
+    visit?.();
     const j = (i + 1) % n;
     const [xi, yi] = ring[i] as Pt;
     const [xj, yj] = ring[j] as Pt;
@@ -39,6 +40,7 @@ export function heightOf(ring: readonly Pt[], z: readonly Um[]): Height | undefi
   const [gx, gy] = [-nx / nz, -ny / nz];
   let c = 0;
   for (let i = 0; i < n; i++) {
+    visit?.();
     const [x, y] = ring[i] as Pt;
     c += (z[i] as number) - gx * x - gy * y;
   }
@@ -48,10 +50,11 @@ export function heightOf(ring: readonly Pt[], z: readonly Um[]): Height | undefi
 export const heightAt = (h: Height, x: number, y: number): number => h.gx * x + h.gy * y + h.c;
 
 /** Where a point stands against a ring: `1` inside, `0` on an edge (within {@link ON_EDGE_UM}), `-1` outside. */
-export function sideOf(ring: readonly Pt[], x: number, y: number): -1 | 0 | 1 {
+export function sideOf(ring: readonly Pt[], x: number, y: number, visit?: () => void): -1 | 0 | 1 {
   const n = ring.length;
   let inside = false;
   for (let i = 0; i < n; i++) {
+    visit?.();
     const [ax, ay] = ring[i] as Pt;
     const [bx, by] = ring[(i + 1) % n] as Pt;
     if (onSegment(x, y, ax, ay, bx, by)) return 0;

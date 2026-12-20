@@ -122,8 +122,9 @@ npx archlang3d roof-plan plan.arch -o roof-plan.svg
 ```
 
 The roof plan shows all declared roofs on one SVG sheet, seen from above in the plan's orientation.
-It draws outlines and ridges, with a downhill arrow and pitch in degrees (rounded to one decimal)
-for each visible slope. Levels are in metres from ±0.000 for ridges, eaves, mono-pitch high sides
+It draws outlines and level ridges in solid lines. On an `edges` roof, thinner solid lines show
+the hips. Each visible slope has a downhill arrow and a pitch in degrees (rounded to one decimal).
+Levels are in metres from ±0.000 for ridges, eaves, mono-pitch high sides
 and the tops of walls with a written `height`. Eaves levels are taken at the outer wall face for
 `roof overhang` and at the outline's edge for `roof polygon`. The outer wall face is dashed under a
 roof and solid elsewhere. A visible `north` setting adds a north point. The sheet always says
@@ -131,7 +132,7 @@ roof and solid elsewhere. A visible `north` setting adds a north point. The shee
 
 Where roofs overlap, the higher one at each point hides the other. The sheet explains when the
 meeting is undeclared. If the roofs cross, the line where they cross is not drawn. The sheet also
-reports wholly hidden roofs, omitted hips of an `edges` roof, roof windows and the number of labels
+reports wholly hidden roofs, omitted roof windows and the number of labels
 that did not fit. A roof without planes contributes its outline and nothing else. The `--json` assumptions
 list further omissions including gutters and downpipes, tiles and membranes, rafters and purlins,
 dormers and parapets.

@@ -140,6 +140,8 @@ suite("the design's hand table", () => {
     zero: [number, number];
     one?: [number, number];
     ridge: number;
+    /** The inside of a sealed chimney is off the floor, and stays in the net area. */
+    floor: number;
     net: number;
     /** From 2 m, 1 to 2 m, under 1 m. */
     bands: [number, number, number];
@@ -158,8 +160,9 @@ suite("the design's hand table", () => {
         zero: [1551.7, 5448.3],
         one: [2878.74, 4121.26],
         ridge: 1468.15,
+        floor: 33.06,
         net: 33.24,
-        bands: [0, 10.69, 22.56],
+        bands: [0, 10.69, 22.37],
       },
     ],
     [
@@ -173,6 +176,7 @@ suite("the design's hand table", () => {
         zero: [5941.7, 10398.3],
         one: [7268.74, 9071.26],
         ridge: 1679.15,
+        floor: 43.66,
         net: 43.66,
         bands: [0, 19.97, 23.68],
         short: true,
@@ -189,6 +193,7 @@ suite("the design's hand table", () => {
         zero: [1515.16, 6024.84],
         one: [2842.2, 4697.8],
         ridge: 1699.15,
+        floor: 38.68,
         net: 38.68,
         bands: [0, 15.92, 22.76],
       },
@@ -204,6 +209,7 @@ suite("the design's hand table", () => {
         faces: [-200, 7200],
         zero: [2255.03, 4744.97],
         ridge: 938.15,
+        floor: 21.4,
         net: 21.4,
         bands: [0, 0, 21.4],
       },
@@ -226,7 +232,7 @@ suite("the design's hand table", () => {
     expect(figures(r)).toEqual({
       id: "attic",
       unlined: true,
-      floor_m2: want.net,
+      floor_m2: want.floor,
       bands: { from_2_m2: want.bands[0], from_1_to_2_m2: want.bands[1], under_1_m2: want.bands[2] },
     });
     expect(levelOf(summary(src)).rooms[0]!.net_area_m2).toBe(want.net);
@@ -241,6 +247,10 @@ suite("the design's hand table", () => {
     // none of it stands where the height is over 1 m. The room is 3896 deep between gable faces 8600 apart.
     expect(r2(((4121.26 - 2878.74) * 8600) / 1e6)).toBe(10.69);
     expect(r2((3896 * 8600 - (720 * 620 - 480 * 380)) / 1e6)).toBe(33.24);
+    // The floor and the band under 1 m leave out the flue too (card RM9.312; owner ruling RM-D353). With its
+    // inside counted they were 33.24 and 22.56 here, and in the tests below 24.08 and 22.56 with the lining
+    // that runs on, 33.25 in the full plan and 33.24 under a ceiling cap.
+    expect(r2((3896 * 8600 - 720 * 620) / 1e6)).toBe(33.06);
     // The wing plan's attic: 3940 deep between gable faces 11080 apart.
     expect(r2((3940 * 11080) / 1e6)).toBe(43.66);
     expect(r2(((9071.26 - 7268.74) * 11080) / 1e6)).toBe(19.97);
@@ -313,11 +323,11 @@ suite("the design's hand table", () => {
     const r = roomOf(src);
     expect(figures(r)).toEqual({
       id: "attic",
-      // 8600 × (4915.60 − 2084.40), less the chimney's 0.26.
-      floor_m2: 24.08,
+      // 8600 × (4915.60 − 2084.40), less the chimney's 0.45.
+      floor_m2: 23.9,
       // 8600 × (3588.55 − 3411.45).
-      bands: { from_2_m2: 0, from_1_to_2_m2: 1.52, under_1_m2: 22.56 },
-      // 33.24 less 24.08.
+      bands: { from_2_m2: 0, from_1_to_2_m2: 1.52, under_1_m2: 22.38 },
+      // 33.06 less 23.90.
       no_headroom_m2: 9.16,
     });
     expect(heightsOf(r)).toEqual([
@@ -336,8 +346,8 @@ suite("the design's hand table", () => {
     // end reaches 200 past its last point, 1552, so 199.70 past the line.
     expect(r2((2 * 1551.7 * 9000 - 4 * 200 * 199.7) / 1e6)).toBe(27.77);
     expect(r.no_headroom_m2).toBe(27.77);
-    // 33.24 and the two strips 0.30 mm deep that the cut room leaves out.
-    expect(r.floor_m2).toBe(33.25);
+    // 33.06 and the two strips 0.30 mm deep that the cut room leaves out.
+    expect(r.floor_m2).toBe(33.06);
     expect(linesOf(r).slice(0, 2)).toEqual(["0@200,1551.7-8800,1551.7", "0@200,5448.3-8800,5448.3"]);
   });
 
@@ -418,7 +428,7 @@ suite("which storeys", () => {
   });
 
   it("`clear` caps the surface, written on the top storey or derived from the slab above it", () => {
-    const capped = { from_2_m2: 0, from_1_to_2_m2: 0, under_1_m2: 33.24 };
+    const capped = { from_2_m2: 0, from_1_to_2_m2: 0, under_1_m2: 33.06 };
     const written = roomOf(edit(GABLE_ATTIC, ["slab 220 {", "slab 220 clear 900 {"]));
     expect(written.bands).toEqual(capped);
     expect(written.lines!.map((l) => l.threshold_mm)).toEqual([0, 0]);
@@ -741,7 +751,7 @@ suite("what the overlays draw and name", () => {
       rooms: [
         {
           id: "attic",
-          bands: { from_2_m2: 0, from_1_to_2_m2: 10.69, under_1_m2: 22.56 },
+          bands: { from_2_m2: 0, from_1_to_2_m2: 10.69, under_1_m2: 22.37 },
           withheld: "coverage",
           withheld_by: ["unlined"],
         },
