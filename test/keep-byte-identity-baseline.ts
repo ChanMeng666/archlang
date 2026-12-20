@@ -10,7 +10,10 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM-D332 (RM9.283 item 2): `W_SWING_OBSTRUCTED` lists every piece the leaf meets, the first worded as before; only lint() moves, on the two rows whose leaf meets two pieces under the default ruleset, measured on c53a24b plus that rule edit.
+ * Taken: RM9.299 at 0137f9430 on c8b5c949a. Only bedroom drawings change. Restoring the previous SVG recovers both old digests at identical evaluation step counts.
+ * examples/courtyard-family.arch — RM9.299: bunk_bed, crib redrawn (was 8e59ec73)
+ * examples/furnished-flat.arch — RM9.299: vanity redrawn (was e3b0956b)
+ * Earlier: RM-D332 (RM9.283 item 2): `W_SWING_OBSTRUCTED` lists every piece the leaf meets, the first worded as before; only lint() moves, on the two rows whose leaf meets two pieces under the default ruleset, measured on c53a24b plus that rule edit.
  * test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/2-house.arch — RM-D332: its swing warning also names "basin" (was 5c042dda).
  * test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/2-house.arch — RM-D332: its swing warning also names "dryer" (was a899cb33).
  * Earlier: RM9.133: examples/garden-house.arch writes its balcony's rail out (`rail bottom left right`): the slab stands 50 mm off the shell's outer face, so the derived rail also ran along the door; measured on 192c64018 plus the example edits. One row moved:
@@ -114,7 +117,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/courtyard-family.arch",
-    "8e59ec73336e96ab922e995b3dd480b7816707a9311d6527a825e68625b83138",
+    "93fc54cc2ba0075f114512ab63cb0fba53225d036b8d9ce575e694986eebd359",
     9450,
   ],
   [
@@ -124,7 +127,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/furnished-flat.arch",
-    "e3b0956b53d47f99ca90d0c7f7d8a4c2aa251281b4d212a3ef7df940240809ee",
+    "7b408208d1ae84f25271298cae4016fa53741d5241f56b3d339205a829bd3805",
     997,
   ],
   [

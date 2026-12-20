@@ -26,9 +26,11 @@ const pins = [
   ["examples/classroom-block.arch", "99d88f74540cba67bbc81b2a83c1583ea776eddfc8fdf94ef695ffbe836d536c"],
   ["examples/clinic.arch", "f1544fcb815d57b85c8f9d3152404b636cf60bc0787e703d5b4eb1b2f724496e"],
   ["examples/corner-cafe.arch", "d740f0f9e85fc3b2f0fb70d3a272f0024c4a9c1c2aa177b2670fa740886bcca5"],
-  ["examples/courtyard-family.arch", "0710ea72a064a70ac63f44676b95e8e3d929ab318fa75c5b57a105699fa03698"],
+  // RM9.299: bunk_bed, crib redrawn (was 0710ea72)
+  ["examples/courtyard-family.arch", "7d6bce86fc9114e4b0c831c74a2eee4963ebb9c50fdfa3ffec0381d9aa5e3cb6"],
   ["examples/courtyard-house.arch", "889ec701d81f90d3fad9089c7377599cd7ececf05dc69c370b524a52a7775bd4"],
-  ["examples/furnished-flat.arch", "18632c5a7219450529ac019c69a41506f081a57982810797bc63a3a96c411e0c"],
+  // RM9.299: vanity redrawn (was 18632c5a)
+  ["examples/furnished-flat.arch", "17ba47317951a44831984a04141bdab34d172d36159b705a4bfb184a384fa746"],
   ["examples/gallery-l.arch", "18a96064fb9da89162e146ddd18b316cb6db1b548a6eff89f186ba4ae1037bfa"],
   // RM9.133: balcony rail written out on its three free sides, none along the door (was d8193e1c)
   ["examples/garden-house.arch", "b23e8fb4d94992822a95c2e79398625046d8139a3ce148419f6578ab90706d1a"],
@@ -53,8 +55,10 @@ const pins = [
   ["examples/remodel.arch", "793b30901ac8d35a4aea4be5db314ae59e55dc8ee97badf0b36e657f0ff37263"],
   ["examples/sheet-notes.arch", "4b57206ddc28314545753b20e4a1b560f48de9d4d613d29a90de924b66b34f7f"],
   ["examples/showcase/cafe-bakery.arch", "fa34161fe761a6a0b1e942a8301d5f50b8b182b8154ba3423d40f21381b99a30"],
-  ["examples/showcase/city-apartment.arch", "ce3110e0e7ecf9203d1200c1a2d1bfe62b64ebe1671bef90363dd5e7f8705328"],
-  ["examples/showcase/courtyard-home.arch", "310ea14886b6979f8457d33be7aab67fb7830125bd572470266b98b21f819e9c"],
+  // RM9.299: vanity redrawn (was ce3110e0)
+  ["examples/showcase/city-apartment.arch", "c293dc04a4238374133f0b803fd97ce0010d0ff7f835a3d79ebed24727b3a605"],
+  // RM9.299: bunk_bed, crib redrawn (was 310ea148)
+  ["examples/showcase/courtyard-home.arch", "ee470dea32bfcb901c05a1b9b6c46f086d4ebe0562fafcdc7f856a8319a375f9"],
   ["examples/showcase/drafting-sheets.arch", "91c3a002f4b6042b31c5bb58267716e4bda0465b80c053bb73b5021ac6baeff6"],
   [
     "examples/showcase/drafting-sheets.blueprint.arch",

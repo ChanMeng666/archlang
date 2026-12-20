@@ -68,8 +68,10 @@ const BASELINE: [string, string, string][] = [
   ],
   [
     "examples/courtyard-family.arch",
-    "e50ba60142562364a28cc614b6398d4cf23e2e42954dec7a8520cb9cf6453668",
-    "1f6235e130f119af0575c5819c10c2b83de5deef84762a7c7e95602ad8458496",
+    // RM9.299: bunk_bed, crib redrawn (was e50ba601) — DXF
+    "7168bcc043d8ff1767bed5aa61e215deec5f4af734ceccda21603f2b312c3da6",
+    // RM9.299: bunk_bed, crib redrawn (was 1f6235e1) — PDF
+    "e13cff46d556ac50860c5d2f29a206ef948df4f85564a5db8146b5b0f036154c",
   ],
   [
     "examples/courtyard-house.arch",
@@ -78,8 +80,10 @@ const BASELINE: [string, string, string][] = [
   ],
   [
     "examples/furnished-flat.arch",
-    "9fcf88d71a291e83f7f19144257ed65933d024004cda7f3ba6a44fa1a84e82ed",
-    "8eaec7df873703e697bcf69a1386ced93c8604ca1d2b27f3f0c0f0ba896a9ed0",
+    // RM9.299: vanity redrawn (was 9fcf88d7) — DXF
+    "46ed1175633f170ecbe9e3da35b1c2afefefdcbe937123065365ae4be51339cb",
+    // RM9.299: vanity redrawn (was 8eaec7df) — PDF
+    "b82c089728fd0c77eb3286fe03bfad74b5eb5a80b5b0e255dfb370bb6a32dffe",
   ],
   [
     "examples/gallery-l.arch",

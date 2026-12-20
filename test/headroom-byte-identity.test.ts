@@ -36,9 +36,11 @@ const BASELINE: [string, string][] = [
   ["dd094d6b27db962905bbab38938e96a6fd1faf18827ef6b4f6af19939f71fd43", "examples/classroom-block.arch"],
   ["598648f948802be6e284e902322cf385c7636fa36451a8bfcb4c6e6bd9970206", "examples/clinic.arch"],
   ["924c0e21b82b90c24f62ffb9705731dfe13fd3dce3b05392a266e5d4ff0d3bfb", "examples/corner-cafe.arch"],
-  ["5b8a15c3477023b4aea7e05277543e07618909607bc93d15375b1c79a82875c0", "examples/courtyard-family.arch"],
+  // RM9.299: bunk_bed, crib redrawn (was 5b8a15c3)
+  ["f634734ec9b0bba73b39378d1712047321de20ed06ea8a9010bda889010b4e7c", "examples/courtyard-family.arch"],
   ["e6a8bce6da3e0df06945baefacf2254102ce6cd17d5101e116f17d165d01afae", "examples/courtyard-house.arch"],
-  ["0e77c20c1f74eb02fcc4cf8ebdcab559fd69fdb9fc3c95535bde812f9229b5e2", "examples/furnished-flat.arch"],
+  // RM9.299: vanity redrawn (was 0e77c20c)
+  ["2bfb8bdd1273f8071929320bfbe1f5426b60ee28f3b1a31d34ff115e4a5101a0", "examples/furnished-flat.arch"],
   ["22949af166f83c1bb014792294aa7bef1e930e9a3dfcb704f61901c3f9972650", "examples/gallery-l.arch"],
   ["95168debf7171dc7649925ffef9889799ba13e1ae3a3c5b2adbe45145f42b93c", "examples/garden-house.arch"],
   ["e31bd732518ef31610fae4feda1a04c81cac6786384b8efb351d09033f173c10", "examples/garden-loft.arch"],
