@@ -194,6 +194,28 @@ export const RING_TABLE: readonly RingRow[] = [
 
 /** Beside the table: what else the roof closes. */
 export const ALSO_CLOSED: readonly RingRow[] = [
+  {
+    name: "a full width gable with a return past each line",
+    src: atticOf(run("(600,0) (0,0) (0,7000) (600,7000)"), gable(9000, 1552, 5448), CUT),
+    open: 0,
+    bare: 1,
+  },
+  {
+    name: "an oblique gable crossing both lines",
+    src: atticOf(
+      run("(1400,0) (0,7000)", 200),
+      gable(9000, 1552, 5448),
+      'room id=a polygon (1089,1555) (9000,1555) (9000,5445) (311,5445) label "A" uses storage',
+    ),
+    open: 0,
+    bare: 2,
+  },
+  {
+    name: "a gap in an interior cross wall between enclosed rooms",
+    src: divided(true),
+    open: 0,
+    bare: 4,
+  },
   { name: "a room between the wings of a terrace", src: wings("room", true), open: 0, bare: 2 },
   { name: "a room between the wings of a deck", src: wings("outdoor", true), open: 0, bare: 2 },
   { name: "a slanted gable carried to the line", src: slanted("900,1552"), open: 0, bare: 2 },
@@ -209,6 +231,30 @@ export const ALSO_CLOSED: readonly RingRow[] = [
 
 /** Plans with a real opening, or one nobody can rule out: every warning stays. */
 export const STILL_OPEN: readonly RingRow[] = [
+  {
+    name: "a cross wall whose ends extend beyond the shared room edge",
+    src: atticOf(
+      gable(0, 1552, 5448),
+      gable(4500, 1852, 5148, 100),
+      gable(9000, 1552, 5448),
+      room("a", "0,1952", "4500x3096"),
+      room("b", "4500,1952", "4500x3096"),
+    ),
+    open: 2,
+    bare: 2,
+  },
+  {
+    name: "a return past each line with a hole in the opposite gable",
+    src: atticOf(run("(600,0) (0,0) (0,7000) (600,7000)"), gable(9000, 1552, 3000), gable(9000, 3900, 5448), CUT),
+    open: 1,
+    bare: 1,
+  },
+  {
+    name: "an interior cross wall with a gable missing",
+    src: divided(false),
+    open: 2,
+    bare: 2,
+  },
   { name: "a side wall missing between terrace wings", src: wings("room", false), open: 2, bare: 2 },
   { name: "a balcony cut into the roof with no wall round it", src: cutIn(BALCONY), open: 2, bare: 2 },
   { name: "a terrace written as a room, with no wall round it", src: cutIn(TERRACE), open: 2, bare: 2 },
@@ -300,6 +346,17 @@ export const STILL_OPEN: readonly RingRow[] = [
     bare: 2,
   },
 ];
+
+function divided(both: boolean): string {
+  return atticOf(
+    gable(0, 1552, 5448),
+    gable(4500, 1552, 3000),
+    gable(4500, 3900, 5448),
+    ...(both ? [gable(9000, 1552, 5448)] : []),
+    room("a", "0,1552", "4500x3896"),
+    room("b", "4500,1552", "4500x3896"),
+  );
+}
 
 /** Two houses side by side, a roof on each: the gables of the attic over the second stop 500.3 mm inside its
  *  line, y 8551.70, and stand far past the first one's, y 5448.30, which room `a` has read. */

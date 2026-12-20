@@ -1483,7 +1483,8 @@ function roofWords(
  * A `demolish` wall is not in `ir.walls`: it closes nothing, so a shell it leaves open is named.
  *
  * **Where a roof closes the ring.** On a storey under the roof of a storey below, a gap whose ends both reach
- * the line where that roof meets this floor is no gap, when the walls and the line leave no room out
+ * the line where that roof meets this floor is no gap, when the walls and the line leave no room out.
+ * An end between two such enclosed rooms is then internal and needs no roof contact
  * ({@link ringByRoof}); else every warning stays, and says how far an end stops inside the line. Where the roofs
  * or the second reading of the walls pass their budget nothing is dropped, and the coverage report says so.
  *
@@ -1534,7 +1535,8 @@ export const exteriorRingOpen: LintRule = {
     if (met === "budget") ctx.skip("roof-line-budget");
     else if (met && "refused" in met) skipRefused(ctx, met);
     const roof = met === "budget" || (met && "refused" in met) ? undefined : met;
-    const open = (...es: ShellEnd[]): boolean => !roof?.closed || es.some((e) => !roof.ends.get(endKey(e))?.reaches);
+    const open = (...es: ShellEnd[]): boolean =>
+      !roof?.closed || es.some((e) => !roof.ends.get(endKey(e))?.reaches && !roof.interior.has(endKey(e)));
     if (gaps.length === 0) {
       return alone
         .filter((end) => open(end))
