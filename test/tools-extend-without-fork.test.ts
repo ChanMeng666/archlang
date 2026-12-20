@@ -12,7 +12,8 @@
  * README's facts table names a public read path or says it is a gap.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, lint, resolvePlan, toScene } from "../src/index.js";
 // @ts-expect-error a plain .mjs recipe, outside the TypeScript program on purpose
@@ -20,7 +21,10 @@ import { formatStats, main as roomStatsMain, roomStats } from "../tools/extend-w
 // @ts-expect-error a plain .mjs recipe, outside the TypeScript program on purpose
 import { engineFacts, main as engineMain } from "../tools/extend-without-fork/engine_facts.mjs";
 // @ts-expect-error a plain .mjs recipe, outside the TypeScript program on purpose
+import { exitCode, inspect, loadHost } from "../tools/extend-without-fork/installed_proof.mjs";
+// @ts-expect-error a plain .mjs recipe, outside the TypeScript program on purpose
 import { compileWithMarkers, main as markerMain, surveyMarker } from "../tools/extend-without-fork/survey_marker.mjs";
+import { withTmpDir } from "./helpers/tmp.js";
 
 const dir = new URL("../tools/extend-without-fork/", import.meta.url);
 const read = (f: string): string => readFileSync(new URL(f, dir), "utf8");
@@ -399,4 +403,179 @@ suite("the recipes import only the package root and Node's modules", () => {
       for (const s of specifiers) expect(s === "@chanmeng666/archlang" || s!.startsWith("node:"), s).toBe(true);
     });
   }
+});
+
+suite("installed_proof.mjs", () => {
+  it("resolves and loads only the same package root", () => {
+    const source = read("installed_proof.mjs");
+    expect([...source.matchAll(/\bimport(?:\.meta\.resolve)?\(([^)]+)\)/g)].map((m) => m[1])).toEqual([
+      '"@chanmeng666/archlang"',
+      '"@chanmeng666/archlang"',
+    ]);
+    for (const m of source.matchAll(/^import[^"]*"([^"]+)"/gm)) expect(m[1]).toMatch(/^node:/);
+  });
+
+  it("checks the four edits against independent vertices and a lock on mine", async () => {
+    const checks = inspect(await loadHost());
+    expect(exitCode(checks)).toBe(0);
+    expect(checks.error.actual).toMatchObject([{ code: "DESKPAD_SIZE", message: expect.stringContaining('"mine"') }]);
+    expect(checks.missingDefinition.actual).toEqual([["E_PARSE", "deskpad"]]);
+    expect(checks.depends.actual).toMatchObject([{ id: "mine", kind: "deskpad", reason: "reads-undeclared" }]);
+    expect(checks.projection.actual).toEqual({
+      sameDocument: true,
+      dropped: [{ clause: "extension", text: "deskpad", count: 1, ids: ["mine"] }],
+    });
+    // x = 600 + 1400 (or 1600), y = 800 + 700. The other edit changes only the window.
+    const original = [
+      [
+        [600, 800],
+        [2000, 800],
+        [2000, 1500],
+        [600, 1500],
+      ],
+    ];
+    const wide = [
+      [
+        [600, 800],
+        [2200, 800],
+        [2200, 1500],
+        [600, 1500],
+      ],
+    ];
+    for (const [edit, geometry, changed, violation, side] of [
+      ["none", original, [], null, "after"],
+      ["wider", wide, [["mine", "deskpad", "changed"]], "changed", "after"],
+      ["window", original, [["light", "window", "resized"]], null, "after"],
+      ["removed", [], [["mine", "deskpad", "removed"]], "vanished", "before"],
+    ] as const) {
+      expect(checks[`${edit}.geometry`].actual).toEqual(geometry);
+      expect(checks[`${edit}.diff`].actual.summary).toEqual(
+        edit === "window" ? ["window light width 1200 mm → 1400 mm"] : [],
+      );
+      expect(checks[`${edit}.impact`].actual).toEqual({ ok: true, changed });
+      expect(checks[`${edit}.unknown`].actual).toMatchObject([
+        { id: "mine", kind: "deskpad", reason: "reads-undeclared", side },
+      ]);
+      expect(checks[`${edit}.lock`].actual).toMatchObject({
+        checked: true,
+        locked: ["mine"],
+        ok: violation === null,
+        refused: [],
+        violations: violation
+          ? [{ id: "mine", kind: "deskpad", code: "E_LOCKED_ELEMENT_CHANGED", change: violation }]
+          : [],
+      });
+    }
+  }, 15000);
+
+  it("keeps a throwing host separate from an omitted result and continues after the throw", async () => {
+    const throwing = () => {
+      throw new TypeError("handler is not a function");
+    };
+    const checks = inspect({ ...(await loadHost()), describe: throwing, impact: throwing });
+    expect(exitCode(checks)).toBe(1);
+    expect(checks.depends.status).toBe("failed");
+    for (const edit of ["none", "wider", "window", "removed"]) {
+      for (const part of ["impact", "unknown", "lock"]) {
+        expect(checks[`${edit}.${part}`]).toEqual({ status: "failed", error: "TypeError: handler is not a function" });
+      }
+    }
+    expect(checks["removed.geometry"].status).toBe("proved");
+  }, 15000);
+
+  it("rejects even one silent loss when everything else works", async () => {
+    const host = await loadHost();
+    const checks = inspect({
+      ...host,
+      planToJson(...args: unknown[]) {
+        const result = host.planToJson(...args);
+        return { json: result.json, diagnostics: result.diagnostics };
+      },
+    });
+    expect(checks.projection).toEqual({ status: "not proved", actual: { sameDocument: true, dropped: null } });
+    expect(exitCode(checks)).toBe(1);
+    const omitted = inspect({
+      ...host,
+      resolvePlan: () => ({ ir: { elements: [] }, diagnostics: [] }),
+      describe: () => ({ ok: true, depends: { unknown: [] } }),
+      impact: () => ({
+        ok: true,
+        changed: [],
+        lock: { checked: true, locked: ["mine"], ok: true, violations: [], refused: [] },
+      }),
+    });
+    for (const key of [
+      "depends",
+      "none.geometry",
+      "removed.geometry",
+      "none.unknown",
+      "none.lock",
+      "wider.impact",
+      "removed.impact",
+      "wider.lock",
+      "removed.lock",
+    ]) {
+      expect(omitted[key].status, key).toBe("not proved");
+    }
+    expect(exitCode(omitted)).toBe(1);
+  }, 15000);
+
+  it("refuses a package found above the author's directory before loading it", async () => {
+    await withTmpDir((root) => {
+      const cwd = join(root, "author");
+      const pkg = join(root, "node_modules", "@chanmeng666", "archlang");
+      mkdirSync(cwd);
+      mkdirSync(pkg, { recursive: true });
+      writeFileSync(join(pkg, "package.json"), JSON.stringify({ exports: "./index.mjs" }));
+      writeFileSync(join(pkg, "index.mjs"), 'throw new Error("must not be loaded")');
+      copyFileSync(recipe("installed_proof.mjs"), join(cwd, "installed_proof.mjs"));
+      const run = spawnSync(process.execPath, ["installed_proof.mjs"], { cwd, encoding: "utf8" });
+      expect(run.status, run.stderr).toBe(1);
+      expect(JSON.parse(run.stdout)).toEqual({
+        status: "not proved",
+        resolved: join(pkg, "index.mjs"),
+        expected: join(cwd, "node_modules", "@chanmeng666", "archlang"),
+      });
+    });
+  }, 15000);
+
+  it("loads a package linked to the project's own store, and no link that leaves the project", async () => {
+    await withTmpDir((root) => {
+      const run = (name: string, store: string[]) => {
+        const cwd = join(root, name);
+        const pkg = join(root, ...store);
+        const scope = join(cwd, "node_modules", "@chanmeng666");
+        mkdirSync(scope, { recursive: true });
+        mkdirSync(pkg, { recursive: true });
+        writeFileSync(join(pkg, "package.json"), JSON.stringify({ version: "9.8.7", exports: "./index.mjs" }));
+        writeFileSync(join(pkg, "index.mjs"), 'throw new Error("loaded")');
+        symlinkSync(pkg, join(scope, "archlang"), "junction");
+        copyFileSync(recipe("installed_proof.mjs"), join(cwd, "installed_proof.mjs"));
+        const r = spawnSync(process.execPath, ["installed_proof.mjs"], { cwd, encoding: "utf8" });
+        expect(r.status, r.stderr).toBe(1);
+        return JSON.parse(r.stdout);
+      };
+      // The stand-in throws when it is loaded, so "loaded" shows that its place was accepted.
+      expect(run("pnpm", ["pnpm", "node_modules", ".pnpm", "archlang"])).toMatchObject({
+        status: "failed",
+        version: "9.8.7",
+        error: "Error: loaded",
+      });
+      expect(run("linked", ["elsewhere", "archlang"])).toMatchObject({ status: "not proved" });
+    });
+  }, 15000);
+
+  it("does not accept a host that reports another object in place of mine", async () => {
+    const host = await loadHost();
+    const rename = (v: unknown) => JSON.parse(JSON.stringify(v).replaceAll('"mine"', '"other"'));
+    const checks = inspect({
+      ...host,
+      describe: (...args: unknown[]) => rename(host.describe(...args)),
+      impact: (...args: unknown[]) => rename(host.impact(...args)),
+    });
+    for (const key of ["depends", "none.unknown", "none.lock", "wider.impact", "wider.lock", "removed.impact"]) {
+      expect(checks[key].status, key).toBe("not proved");
+    }
+    expect(exitCode(checks)).toBe(1);
+  }, 15000);
 });
