@@ -207,7 +207,8 @@ suite("the 6 m × 4 m renovation pair, read back from the SVG", () => {
       expect(svgLines(svg).map((l) => l.slice(l.indexOf("dash")))).toEqual(
         labels.map((v) => (v === "1.00 m" ? one : two)),
       );
-      expect(withoutHeadroomGroup(svg, ridgesOf(scene).length)).toBe(compile(PAPER(src), { noCache: true }).svg);
+      expect(ridgesOf(scene)).toHaveLength(3);
+      expect(withoutHeadroomGroup(svg, 3)).toBe(compile(PAPER(src), { noCache: true }).svg);
     }
   });
 
@@ -572,7 +573,8 @@ suite("RM-D242: a room left out is named, only with the option", () => {
     expect(w[1]!.message).toContain('room "Shed"');
     expect(w.map((d) => src.slice(d.span!.start, d.span!.end))).toEqual([wing.trim(), deck.trim()]);
     expect(on.diagnostics.filter((d) => d.code !== "W_HEADROOM_NOT_DRAWN")).toEqual(compile(src).diagnostics);
-    expect(withoutHeadroomGroup(on.svg, ridgesOf(on.scene!).length)).toBe(compile(src).svg);
+    expect(ridgesOf(on.scene!)).toHaveLength(3);
+    expect(withoutHeadroomGroup(on.svg, 3)).toBe(compile(src).svg);
   });
 
   it("counts a lining entirely above 2 m even though neither room has a contour", () => {
@@ -907,6 +909,25 @@ suite("#1734: the ridge is drawn with them", () => {
     expect(ridge(GABLE.replace(ROOF, "roof overhang 500"))).toEqual([]);
   });
 
+  it("crosses both faces of the exterior wall from the polygon eaves and stops at the inner face", () => {
+    const src = `plan "Overhang" {
+  units mm
+  wall id=shell exterior thickness 400 { (0,0) (8000,0) (8000,5000) (0,5000) close }
+  roof polygon (-600,-600) (8600,-600) (8600,5600) (-600,5600) ridge x pitch 30 eaves 2400
+}`;
+    const separate = src.replace(
+      "(0,0) (8000,0) (8000,5000) (0,5000) close",
+      "(0,0) (0,5000) }\n  wall id=east exterior thickness 400 { (8000,0) (8000,5000)",
+    );
+    for (const plan of [src, separate])
+      expect(ridge(plan)).toEqual([
+        [
+          { x: 200, y: 2500 },
+          { x: 7800, y: 2500 },
+        ],
+      ]);
+  });
+
   it("an `edges` roof keeps the lines it draws without the option, and gains none", () => {
     const src = GABLE.replace(
       ROOF,
@@ -940,6 +961,98 @@ suite("#1734: the ridge is drawn with them", () => {
     expect(units(GABLE.replace(" ceiling 500", ""))).toBe(1);
     expect(units(GABLE)).toBe(9);
     expect(units(GABLE.replace(ROOF, "roof overhang 500"))).toBe(0);
+  });
+
+  it("cuts through turned shapes at the ridge and omits a sub-hundredth gap between them", () => {
+    const src = GABLE.replace(" ceiling 500", "");
+    const scene = compile(src, { noCache: true }).scene!;
+    // At x = 3000 the 45° text spans 900–1100. The off-centre diamond spans
+    // 1100.005–1300.005 there, its top and bottom vertices a further 100 mm away.
+    scene.nodes = [
+      {
+        layer: "annotations",
+        layerName: "A-ANNO-TEXT",
+        paint: {},
+        prim: {
+          t: "text",
+          at: { x: 3000, y: 1000 },
+          value: "Turned",
+          size: 100 * Math.SQRT2,
+          anchor: "middle",
+          baseline: "central",
+          rotate: 45,
+        },
+      },
+      {
+        layer: "furniture",
+        layerName: "A-FLOR-STRS",
+        paint: {},
+        prim: {
+          t: "polygon",
+          pts: [
+            { x: 2900, y: 1200.005 },
+            { x: 3100, y: 1000.005 },
+            { x: 3300, y: 1200.005 },
+            { x: 3100, y: 1400.005 },
+          ],
+        },
+      },
+    ];
+    headroomLayer([{ ir: resolvePlan(src).ir! }], undefined).draw!(0, scene);
+    const drawn = ridgesOf(scene);
+    expect(drawn).toHaveLength(2);
+    expect(drawn[0]!.b.y).toBeCloseTo(900, 8);
+    expect(drawn[1]!.a.y).toBeCloseTo(1300.005, 8);
+  });
+
+  it("charges only the two extra strokes and refuses the last when only one fits", () => {
+    const src = GABLE.replace(" ceiling 500", "");
+    const ir = resolvePlan(src).ir!;
+    for (const remaining of [2, 1]) {
+      const spare: NonNullable<Parameters<typeof headroomLayer>[2]> = { remaining };
+      const layer = headroomLayer([{ ir }], undefined, spare);
+      const scene = compile(src, { noCache: true }).scene!;
+      expect(layer.units).toBe(1);
+      layer.draw!(0, scene);
+      if (remaining === 2) {
+        expect(ridgesOf(scene)).toHaveLength(3);
+        expect(spare.remaining).toBe(0);
+        expect(spare.error).toBeUndefined();
+      } else expect(spare.error?.code).toBe("E_DRAWING_LIMIT");
+    }
+  });
+
+  it("a roof following one ring does not pay to intersect unrelated walls", () => {
+    const src = GABLE.replace(" ceiling 500", "");
+    const ir = resolvePlan(src).ir!;
+    const roof = ir.elements.find((e) => e.kind === "roof")!;
+    const base = compile(src, { noCache: true }).scene!;
+    const name = base.nodes.find((n) => n.prim.t === "text" && n.prim.value === "Attic")!;
+    const walls = [...ir.walls, ...Array.from({ length: 1000 }, (_, i) => ({ ...ir.walls[0]!, id: `other${i}` }))];
+    const scene = { ...base, nodes: [name] };
+    const spare = { remaining: 100 };
+    headroomLayer([{ ir: { ...ir, walls, elements: Array(100).fill(roof) } }], undefined, spare).draw!(0, scene);
+    expect(ridgesOf(scene)).toHaveLength(200);
+    expect(spare.remaining).toBe(0);
+  });
+
+  it("keeps every ridge when the label search runs out, charging only the splits it drew", () => {
+    const src = GABLE.replace(" ceiling 500", "");
+    const ir = resolvePlan(src).ir!;
+    const roof = ir.elements.find((e) => e.kind === "roof")!;
+    const base = compile(src, { noCache: true }).scene!;
+    const name = base.nodes.find((n) => n.prim.t === "text" && n.prim.value === "Attic")!;
+    // Exercise the layer alone. Each copy crosses the same name, so at most one extra stroke each.
+    const count = 1100;
+    const scene = { ...base, nodes: Array<SceneNode>(count).fill(name) };
+    const spare: NonNullable<Parameters<typeof headroomLayer>[2]> = { remaining: count };
+    const layer = headroomLayer([{ ir: { ...ir, elements: Array(count).fill(roof) } }], undefined, spare);
+    layer.draw!(0, scene);
+    const drawn = ridgesOf(scene);
+    expect(spare.error).toBeUndefined();
+    expect(drawn.length).toBeGreaterThan(count);
+    expect(drawn).toHaveLength(count + (count - spare.remaining));
+    expect(drawn.at(-1)).toMatchObject({ a: { x: 3000, y: -700 }, b: { x: 3000, y: 4700 } });
   });
 
   it("turned and mirrored with a placed import", () => {

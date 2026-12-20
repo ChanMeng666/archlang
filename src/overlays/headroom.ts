@@ -43,7 +43,9 @@
  * (`drawBudgetDiagnostic`). Each label place tested is charged its reads against
  * {@link MAX_HEADROOM_LABEL_WORK} (shared out by storey) before it is tested, as are the obstacles
  * gathered first (each wall band piece, an arc's tessellation piece by piece, and each node on the
- * page); past it the storey's later lines are drawn unlabelled. Every drawn point lies inside a room, at most
+ * page). Trimming and splitting ridges spends the same allowance. Past it, draw the remaining ridges
+ * whole and the contours unlabelled. Only strokes beyond the first spend additional drawing units.
+ * Every drawn point lies inside a room, at most
  * 1 mm outside one (a 0.00 m line, drawn at its true place where the room stops that near it) or on a ridge
  * inside its roof's outline on its own storey, so inside the drawing's bounds and their margin.
  */
@@ -52,7 +54,7 @@ import type { Point } from "../ast.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { chargeSteps, withStepMeter } from "../expr.js";
 import { headroomCaps, measureHeadroom, type HeadroomMeasure, type HeadroomOmitted } from "../analyze/headroom.js";
-import type { ResolvedPlan, RRoof, RRoom } from "../ir.js";
+import type { ResolvedPlan, RRoof, RRoom, RWall } from "../ir.js";
 import { isOpenAir } from "../analyze/rooms.js";
 import { ceilingOf } from "../ir/side-tables.js";
 import { fmtMessage } from "../num-format.js";
@@ -281,65 +283,43 @@ export const headroomLayer: StoreyLayer = (storeys, span, spare) => {
       // separate so a turning stair never masks the room inside its turn.
       let fixed: Box[] | undefined;
       let taken: Box[] | undefined;
-      const lettering = () =>
-        scene.nodes.flatMap((n) => (n.prim.t === "text" ? [textBox(n.prim, symbolExtent(n.prim).w).box] : []));
-      const strokes: SceneNode[] = [];
-      const limit = () => {
-        if (spare)
-          spare.error = {
-            severity: "error",
-            code: "E_DRAWING_LIMIT",
-            message:
-              "Breaking the ridges around labels exceeds the drawing budget; split the plan or omit the headroom overlay",
-            ...(span ? { span } : {}),
-          };
+      const lettering = (obstacles?: Point[][]) => {
+        const boxes: Box[] = [];
+        for (const n of scene.nodes) {
+          if (n.prim.t === "text") {
+            const { box, rect } = textBox(n.prim, symbolExtent(n.prim).w);
+            boxes.push(box);
+            obstacles?.push(rect);
+          } else if (n.layerName === STAIR_LAYER && n.prim.t === "polygon") obstacles?.push(n.prim.pts);
+        }
+        return boxes;
       };
+      const strokes: SceneNode[] = [];
       if (ridges[i]!.length) {
-        if (!spend(scene.nodes.length * 2)) return limit();
-        taken = lettering();
-        const obstacles = taken.concat(
-          scene.nodes.flatMap((n) =>
-            n.layerName === STAIR_LAYER && n.prim.t === "polygon" ? [boxOf(n.prim.pts)] : [],
-          ),
-        );
-        if (!spend(wallPieces(ir) + ir.walls.length)) return limit();
-        const intern = new PointInterner();
-        const bands = ir.walls.map((w) => ({ id: w.id, loops: wallBand(w, intern) }));
-        const edges = bands.reduce((n, w) => w.loops.reduce((m, loop) => m + loop.length, n + 1), 0);
+        const obstacles: Point[][] = [];
+        const bands = new Map<string, RidgeBand>();
+        if (spend(scene.nodes.length + ir.walls.length)) {
+          taken = lettering(obstacles);
+          for (const wall of ir.walls) bands.set(wall.id, { wall });
+        }
         for (const ridge of ridges[i]!) {
-          // One crossing pass and at most two winding tests per band.
-          if (!spend(edges * 3 + obstacles.length + 1)) return limit();
-          const { a, b } = ridge;
-          const horizontal = a.y === b.y;
-          const axis = horizontal ? "x" : "y";
-          const reverse = a[axis] > b[axis];
-          const [loEnd, hiEnd] = reverse ? [b, a] : [a, b];
-          const [begin, end] = ridgeEnds(loEnd, hiEnd, axis, ridge.follows, bands);
-          let start = begin;
-          if (start >= end) continue;
-          const line = boxOf([
-            { ...a, [axis]: start },
-            { ...b, [axis]: end },
-          ]);
-          const gaps: [number, number][] = [];
-          for (const box of obstacles) {
-            if (boxesMeet(line, box)) gaps.push(horizontal ? [box.minX, box.maxX] : [box.minY, box.maxY]);
+          // Finish the search before spending drawing units. On exhaustion the original
+          // stroke is already paid for, even if we never got as far as gathering obstacles.
+          const pieces = ridgePieces(ridge, bands, obstacles, spend) ?? [ridge];
+          const extra = Math.max(0, pieces.length - 1);
+          if (spare && extra > spare.remaining) {
+            spare.error = {
+              severity: "error",
+              code: "E_DRAWING_LIMIT",
+              message:
+                "Breaking the ridges around labels exceeds the drawing budget; split the plan or omit the headroom overlay",
+              ...(span ? { span } : {}),
+            };
+            return;
           }
-          if (!spend(gaps.length * (2 + Math.ceil(Math.log2(gaps.length + 1))))) return limit();
-          let first = true;
-          for (const [lo, hi] of gaps.sort((p, q) => p[0] - q[0]).concat([[end, end]])) {
-            if (lo > start) {
-              if (!first && spare && --spare.remaining < 0) return limit();
-              first = false;
-              const p = { ...a, [axis]: start };
-              const q = { ...b, [axis]: lo };
-              strokes.push({
-                ...roofLine({ t: "line", a: reverse ? q : p, b: reverse ? p : q }, theme, sizes),
-                overlay: true,
-              });
-            }
-            start = Math.max(start, hi);
-          }
+          if (spare) spare.remaining -= extra;
+          for (const { a, b } of pieces)
+            strokes.push({ ...roofLine({ t: "line", a, b }, theme, sizes), overlay: true });
         }
       }
       const nodes: SceneNode[] = [];
@@ -467,43 +447,131 @@ interface Ridge {
   a: Point;
   b: Point;
   follows?: string;
+  polygon?: boolean;
+}
+
+interface RidgeBand {
+  wall: RWall;
+  loops?: EdgeLoop[];
+}
+
+/** Intersect the ridge with each turned text rectangle and each stair piece separately.
+ * Both shapes are convex. A ridge tangent to a side never enters the shape. */
+function ridgePieces(
+  ridge: Ridge,
+  bands: Map<string, RidgeBand>,
+  obstacles: readonly Point[][],
+  spend: (n: number) => boolean,
+): Ridge[] | undefined {
+  if (!spend(1)) return undefined;
+  const { a, b, follows } = ridge;
+  const axis = a.y === b.y ? "x" : "y";
+  const across = axis === "x" ? "y" : "x";
+  const at = a[across];
+  const reverse = a[axis] > b[axis];
+  const [loEnd, hiEnd] = reverse ? [b, a] : [a, b];
+  const own = follows === undefined ? undefined : bands.get(follows);
+  const walls = follows === undefined ? bands.values() : own ? [own] : [];
+  const ends = ridgeEnds(loEnd, hiEnd, axis, ridge, walls, spend);
+  if (!ends) return undefined;
+  const [begin, end] = ends;
+  const gaps: [number, number][] = [];
+  for (const ring of obstacles) {
+    if (!spend(ring.length)) return undefined;
+    let lo = Infinity;
+    let hi = -Infinity;
+    let below = false;
+    let above = false;
+    for (let i = 0; i < ring.length; i++) {
+      const p = ring[i]!;
+      const q = ring[(i + 1) % ring.length]!;
+      if (p[across] < at) below = true;
+      if (p[across] > at) above = true;
+      if (p[across] > at === q[across] > at) continue;
+      const hit = p[axis] + ((at - p[across]) * (q[axis] - p[axis])) / (q[across] - p[across]);
+      lo = Math.min(lo, hit);
+      hi = Math.max(hi, hit);
+    }
+    if (below && above && hi > begin && lo < end) gaps.push([lo, hi]);
+  }
+  if (!spend(gaps.length * (2 + Math.ceil(Math.log2(gaps.length + 1))))) return undefined;
+  let start = begin;
+  const pieces: Ridge[] = [];
+  for (const [lo, hi] of gaps.sort((p, q) => p[0] - q[0]).concat([[end, end]])) {
+    if (lo - start >= 0.01) {
+      const p = { ...a, [axis]: start };
+      const q = { ...b, [axis]: lo };
+      pieces.push(reverse ? { a: q, b: p } : { a: p, b: q });
+    }
+    start = Math.max(start, hi);
+  }
+  return pieces;
 }
 
 /**
- * Follow the wall's uncut band through doors and windows. An overhang runs past both
- * faces of its own ring, so intersect the inner loop only. On a carried span (or a
- * polygon roof), trim only ends in a wall: the first open piece from either end
- * tells which side of the crossing is solid. A partition in the middle cannot
- * shorten the span. Leave the original ridge in the contour label exclusions.
+ * Intersect the uncut faces through doors and windows. A roof following a ring needs
+ * only that ring's inner face. A polygon can also start out in the air beyond both
+ * faces. On a carried span trim only ends in solid wall, never a band running all
+ * the way along the ridge. Leave the original ridge in the contour label exclusions.
  */
 function ridgeEnds(
   a: Point,
   b: Point,
   axis: "x" | "y",
-  follows: string | undefined,
-  bands: readonly { id: string; loops: EdgeLoop[] }[],
-): [number, number] {
+  ridge: Ridge,
+  bands: Iterable<RidgeBand>,
+  spend: (n: number) => boolean,
+): [number, number] | undefined {
   const run = { t: "line" as const, a, b, box: lineBox(a, b) };
   let start = a[axis];
   let end = b[axis];
-  for (const { id, loops } of bands) {
-    if (follows !== undefined && id !== follows) continue;
-    const inner = follows !== undefined ? loops[1] : undefined;
+  let innerStart = Infinity;
+  let innerEnd = -Infinity;
+  for (const band of bands) {
+    if (!spend(1)) return undefined;
+    const { wall } = band;
+    if (!band.loops) {
+      if (!spend(wall.points.length)) return undefined;
+      band.loops = wallBand(wall, new PointInterner());
+    }
+    const loops = band.loops;
+    const inner = ridge.follows !== undefined || (ridge.polygon && wall.category === "exterior") ? loops[1] : undefined;
+    const faces = inner ? [inner] : loops;
+    const edges = faces.reduce((n, loop) => n + loop.length, 0);
+    if (!spend(edges)) return undefined;
     const hits: Split[] = [];
-    for (const loop of inner ? [inner] : loops) {
+    for (const loop of faces) {
       for (const edge of curvesOfLoop(loop)) curveCrossings(run, edge, hits, []);
     }
+    if (!hits.length) continue;
     let first = b[axis];
     let last = a[axis];
     for (const { p } of hits) {
       first = Math.min(first, p[axis]);
       last = Math.max(last, p[axis]);
     }
-    if (inner) return [first, last];
-    if (loopsContain(loops, { ...a, [axis]: (a[axis] + first) / 2 })) start = Math.max(start, first);
-    if (loopsContain(loops, { ...b, [axis]: (last + b[axis]) / 2 })) end = Math.min(end, last);
+    if (inner && ridge.follows !== undefined) return [first, last];
+    if (!spend(2 * edges)) return undefined;
+    const atStart = loopsContain(faces, { ...a, [axis]: (a[axis] + first) / 2 });
+    const atEnd = loopsContain(faces, { ...b, [axis]: (last + b[axis]) / 2 });
+    if (inner) {
+      // Take the extent across all crossed exterior rings. Either end can already
+      // be inside the shell, including an end exactly on the inner face.
+      innerStart = Math.min(innerStart, atStart ? a[axis] : first);
+      innerEnd = Math.max(innerEnd, atEnd ? b[axis] : last);
+    } else {
+      // A pair of separate gable walls can also bound a polygon roof. Across each
+      // complete band the far crossing faces in from the start, the near one from
+      // the end. A lone crossing pair cannot bound a span on its own.
+      if (ridge.polygon && wall.category === "exterior" && !atStart && !atEnd && first < last) {
+        innerStart = Math.min(innerStart, last);
+        innerEnd = Math.max(innerEnd, first);
+      }
+      if (atStart) start = Math.max(start, first);
+      if (atEnd) end = Math.min(end, last);
+    }
   }
-  return [start, end];
+  return innerStart < innerEnd ? [Math.max(start, innerStart), Math.min(end, innerEnd)] : [start, end];
 }
 
 /** An edge gable draws its own ridge among the hips, but only on its own storey. */
@@ -516,7 +584,7 @@ function ridgesOf(ir: ResolvedPlan): Ridge[] {
     if (e.kind !== "roof") return [];
     const roof = e as RRoof;
     const ridge = !roof.hips && ridgeOf(roof);
-    return ridge ? [{ a: ridge[0], b: ridge[1], follows: roof._follows }] : [];
+    return ridge ? [{ a: ridge[0], b: ridge[1], follows: roof._follows, polygon: roof._follows === undefined }] : [];
   });
 }
 

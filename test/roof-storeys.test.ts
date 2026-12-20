@@ -981,6 +981,11 @@ suite("#1734: the ridge on every storey the roof covers", () => {
       'room id=attic at (0,1552) size 9000x1948 label "Attic"\n    room id=loft at (0,3500) size 9000x1948 label "Loft"',
     ]);
     expect(ridgesOn(along)).toEqual([[200, 3500, 8800, 3500]]);
+    const divided = edit(along, [
+      ATTIC_WINDOW,
+      `    wall id=sp partition thickness 100 { (0,3500) (9000,3500) }\n${ATTIC_WINDOW}`,
+    ]);
+    expect(ridgesOn(divided)).toEqual([[200, 3500, 8800, 3500]]);
     const across = edit(GABLE_ATTIC, [
       ROOM,
       'room id=attic at (0,1552) size 4500x3896 label "Attic"\n    room id=loft at (4500,1552) size 4500x3896 label "Loft"',

@@ -8,10 +8,8 @@
  * - {@link ON}: the two clear-height facts, every page as drawn with both overlays, and `compile().diagnostics`
  *   (`clearHeightDigest`, `test/helpers/roof-storeys-law.ts`), as this tree gives them;
  * - {@link WITHOUT_RIDGES}: the same with every page as its scene and the ridge strokes taken off the attic's
- *   page (`withoutRidgesDigest`), which the tree from before the ridge was carried gave for each plan, measured
- *   by a probe on that tree with this very body.
- * So the change drew the ridge on the attic page and nothing else, and the attic storey writes no roof of its
- * own, so every ridge stroke on it is a carried one.
+ *   page (`withoutRidgesDigest`). The original rows came from running this probe before the ridge was carried.
+ * The attic storey writes no roof of its own, so every ridge stroke on it is a carried one.
  *
  * A digest here moving is a finding to explain before it is a diff to re-measure.
  *
@@ -19,8 +17,9 @@
  * floor, so `floor_m2` and the band under 1 m lose 0.18 m², in the facts and in the table drawn. Before:
  * - ON `9feb208c553f718bb9892ce4e0fa88c72f59be7aab029f16d6aeda9a13257c11`;
  * - WITHOUT_RIDGES `5f3dad6390749e12ea69ac84b605710e0d569ceed27cbce7021343f47e1ca29d`, the tree before the ridge;
- *   the value after RM9.312 is recorded at the row below.
- * RM9.305 also changes the lower page's ridge, retained in both tables.
+ *   the value now is this tree's, the one row that table holds which that tree did not give.
+ * That comparison describes the table at RM9.312. RM9.305 then changed every lower page's ridge, retained
+ * in both tables. All five WITHOUT_RIDGES rows now measure those revised lower pages.
  */
 
 import { describe as suite, expect, it } from "vitest";
