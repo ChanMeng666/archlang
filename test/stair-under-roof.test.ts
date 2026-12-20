@@ -24,6 +24,7 @@ import {
   resolvePlan,
   type StairUnderRoofFact,
 } from "../src/index.js";
+import { countAnalysisSteps } from "../src/analysis-steps.js";
 import { carrier } from "../src/analyze/carried-roof.js";
 import { stairArrivalsByStorey, stairsUnderRoof, stairUnderRoofFacts } from "../src/analyze/stair-headroom.js";
 import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
@@ -457,6 +458,40 @@ suite("which stairs arrive", () => {
 });
 
 suite("the printed height", () => {
+  it("bounds the reading on both sides of a hundredth and the former thousandth rounding steps", () => {
+    for (const edge of [1.1, 1.13, 229.27, 1999.98]) {
+      for (const delta of [Number.EPSILON * edge, 0.00049, 0.0005, 0.00051, 0.00499, 0.005, 0.00501]) {
+        for (const h of [edge - delta, edge, edge + delta]) {
+          const low = Number(heightWords(h, false, 2000));
+          const high = Number(heightWords(h, true, 2000));
+          // Within 1e-6 mm of a hundredth the rest is float noise.
+          expect(low).toBeLessThanOrEqual(h + 1e-6);
+          expect(high).toBeGreaterThanOrEqual(h - 1e-6);
+          expect(h - low).toBeLessThan(0.01);
+          expect(high - h).toBeLessThan(0.01);
+        }
+      }
+    }
+  });
+
+  it("rounds the outer surface up even a fraction of a thousandth above a hundredth", () => {
+    const src = only("b").replaceAll("1200,5000", "1200,4994");
+    expect(above(5894)).toBeGreaterThan(236.43);
+    expect(above(5894)).toBeLessThan(236.4305);
+    expect(ofCodes(src)[0]!.message).toContain("with at most 236.44 mm of headroom");
+  });
+
+  it("uses the strict limit when no hundredth can give a safe upper bound below it", () => {
+    for (const stairHeadroomMm of [229.2797, 229.28]) {
+      const [low] = ofCodes(only("b"), { ruleset: { stairHeadroomMm } });
+      expect(low!.message).toContain(`with less than ${stairHeadroomMm} mm of headroom`);
+      expect(low!.message).not.toContain("at most");
+    }
+    const [low] = ofCodes(only("b"), { ruleset: { stairHeadroomMm: 229.281 } });
+    expect(low!.message).toContain("with at most 229.28 mm of headroom");
+    expect(low!.message).toContain("less than 229.281 mm.");
+  });
+
   it("is never at or above the limit it is compared with, and float noise does not move its last digit", () => {
     expect(heightWords(229.2796703724725, true, 2000)).toBe("229.28");
     expect(heightWords(229.2716, false, 2000)).toBe("229.27");
@@ -467,10 +502,63 @@ suite("the printed height", () => {
     // 1.1 × 100 and 1.13 × 100 are 110.00000000000001 and 112.99999999999999 in floats.
     expect(heightWords(1.1, true, 2000)).toBe("1.1");
     expect(heightWords(1.13, false, 2000)).toBe("1.13");
+    // What a product and a difference leave in the last digits of a height.
+    expect(heightWords(1306.0000000000002, true, 2000)).toBe("1306");
+    expect(heightWords(3000.1 - 2570, false, 2000)).toBe("430.1");
+    // A hair under the limit is still under it.
+    expect(heightWords(2000 - 1e-9, false, 2000)).toBe("1999.99");
+    expect(heightWords(2000 - 1e-9, true, 2000)).toBe("1999.99");
+  });
+
+  it("drops the float noise of a whole plan's height and of a computed limit from the sentence", () => {
+    const plan = (cy: number) => `plan "P" {
+  units mm
+  level 1 "Upper" height 2600 {
+    wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+    stair id=s at (3000,${cy}) size 3000x900 dir up
+    roof overhang 500 wall w ridge x pitch 45 eaves 1600
+  }
+  level 2 "Attic" {
+    stair id=s at (3000,${cy}) size 3000x900 dir down
+    void at (3000,${cy}) size 3000x900
+  }
+}`;
+    // 45°, so every height is a whole number; at this place the reading is 1306.0000000000002.
+    expect(ofCodes(plan(2206))[0]!.message).toContain("with at most 1306 mm of headroom");
+    const [low] = ofCodes(plan(2206), { ruleset: { stairHeadroomMm: 78 * 25.4 } });
+    expect(low!.message).toContain("less than 1981.2 mm.");
   });
 });
 
 suite("the step meter", () => {
+  it("reuses only the last arrivals table on this storey in this reading", () => {
+    const { levels } = resolvePlan(THREE_STAIRS);
+    const arriving = stairArrivalsByStorey(levels.map((l) => l.ir))[1]!;
+    const a = arriving.slice(0, 1);
+    const b = arriving.slice(1, 2);
+    const reader = () => {
+      const roofs = roofsAbove(levels)(1);
+      if (!roofs || roofs === "budget") throw new Error("expected the attic roof");
+      return (table: typeof arriving) => {
+        const { value, steps } = countAnalysisSteps(() => roofs.stairs(table));
+        if (value === "budget") throw new Error("expected a stair reading");
+        return { ids: [...value.keys()].map((v) => v.id), steps };
+      };
+    };
+    const read = reader();
+    const first = read(a);
+    expect(first.ids).toEqual(["a"]);
+    expect(first.steps).toBeGreaterThan(0);
+    expect(read(a)).toEqual({ ids: ["a"], steps: 0 });
+    const second = read(b);
+    expect(second.ids).toEqual(["b"]);
+    expect(second.steps).toBeGreaterThan(0);
+    expect(read(b)).toEqual({ ids: ["b"], steps: 0 });
+    expect(read(a)).toEqual(first);
+    expect(reader()(a)).toEqual(first);
+    expect(read([]).ids).toEqual([]);
+  });
+
   it("every reading is charged before it runs: a meter one step from its end stops it", () => {
     const { levels } = resolvePlan(THREE_STAIRS);
     const storeys = levels.map((l) => l.ir);

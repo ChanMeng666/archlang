@@ -135,7 +135,16 @@ import {
   type VoidRailBand,
   voidRailPieces,
 } from "./outdoor.js";
-import { isHung, T0_DEFAULTS, T0_HEIGHT_MM, T0_HUNG_FROM_TOP, T0_MATERIALS, T0_MOUNT_MM, t0Shells } from "./t0.js";
+import {
+  fittedFurniture,
+  isHung,
+  T0_DEFAULTS,
+  T0_HEIGHT_MM,
+  T0_HUNG_FROM_TOP,
+  T0_MATERIALS,
+  T0_MOUNT_MM,
+  t0Shells,
+} from "./t0.js";
 import {
   areaUnder,
   coversRoom,
@@ -1720,8 +1729,9 @@ function levelNodes(
   // The tallest wall as built (a wall stopped under the slab above stands at the underside): the line
   // a piece is checked against, so the ledger's "above walls" means above what is drawn.
   const tallestBuilt = lv.walls.reduce((m, w) => Math.max(m, wallHeight.get(w.id) ?? w.height), 0) || lv.storeyHeight;
+  const fitted = fittedFurniture(lv.furniture, floorTop);
   lv.furniture.forEach((f, i) => {
-    const parts = t0Shells(f, floorTop);
+    const parts = fitted[i];
     const family = parts ? f.asset.slice("t0:".length) : undefined;
     const h = family ? (T0_HEIGHT_MM[family] ?? 0) : (FURNITURE_HEIGHT_MM[f.category] ?? FURNITURE_DEFAULT_MM);
     if (!defaulted.has(f.category)) {

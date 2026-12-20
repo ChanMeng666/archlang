@@ -1698,26 +1698,33 @@ low ceiling alone is the clear-height rules' to report. Under a roof 2553.20 mm 
 the height is an upper limit, so a figure under the limit is under it for certain; a figure over it says
 nothing, and nothing is said. The headroom over the flight on the storey it climbs from is not read here.
 
-`W_ROOM_PAST_ROOF` fires when a room goes more than 1 mm past the 0 m line of
-[a lower storey's roof](#an-attic-under-a-lower-storeys-roof), once per room, and gives the coordinate
-of every line it passes. It reads the record `describe --facts headroom` reads, so a storey with a roof of
-its own over the room gets no finding, and neither does floor beside another roof at the eaves, which has no
-line. Its fix ends the room at the line, rounded into the room: the next whole millimetre, or the next
-multiple of the plan's `grid`. Where another roof (a `roof polygon` of the storey itself, of a storey
-between, or of the lower one) covers part of the floor past the line, the message says so, there is no fix,
-and `W_FLOOR_UNASSIGNED` does not count that strip as assigned. There is no fix either when:
+`W_ROOM_PAST_ROOF` fires when a room has floor more than 1 mm past the 0 m line of
+[a lower storey's roof](#an-attic-under-a-lower-storeys-roof) that no other roof covers. It reports the
+room once and gives the coordinate of each such line. It reads the same roof as `describe --facts headroom`.
+A roof of the room's own storey over the whole room settles it. At a valley there is no line.
+
+Beyond the line, `W_FLOOR_UNASSIGNED` counts the strip as assigned except where another roof covers it.
+For example, a dormer's `roof polygon` can be on the room's storey, on a storey between, or beside the
+main roof on the lower storey. The floor under the dormer still needs a room. Extend the attic over it
+or draw the bay as a separate room. Either clears both warnings for that floor, even when two roofs
+together cover the bay. Where only part of the room beyond the line is covered, keep that part and
+trim the rest.
+
+The fix ends the room at the next whole millimetre inside the line, or the next multiple of the plan's
+`grid`. A dormer at one edge still lets the fix trim the opposite edge. There is no fix when:
 
 - the room is not written as `at (x,y) size <w>x<h>` or a `polygon` in plain numbers with square edges, or is
   placed against another room, imported, drawn by a component, or inside a `for` or an `if`;
-- its floor runs on past the roof's walls or into another roof at the eaves, or two roofs stand over it side
-  by side;
+- the cut would take floor under another roof, beyond the roof's walls or in a valley, or two roofs
+  stand over the room side by side;
 - cutting it would leave nothing, two pieces, less than `minPathClearWidthMm` (700 mm) between its own edges,
   less than its use's least area, or its pinned label outside, or a coarse `grid` would leave floor a person
   could stand on in no room;
 - it is a bath or WC, whose new edge would have no wall;
 - a door, window, opening, stair (with its landing), void or piece of furniture stands on the removed floor or
   on its edge;
-- anything else on the storey takes its position from the room, in a component called without `place` too.
+- anything else on the storey takes its position from the room, including in a component called without `place`;
+- a plugin statement has no declared `reads`, so it may use the room's position without naming the room.
 
 Walls, columns, outdoor surfaces and written `dim`s stay where they are. The fix does not measure the way
 left between the new edge and a piece of furniture, nor the areas and widths a residential-advisory profile
@@ -1874,7 +1881,14 @@ errors, because no rule ran. In the library it is `lintCoverage(src)` (or
 
 Every family is listed once, in the order its first rule runs. `status` is `ran` (nothing
 skipped), `skipped` (every rule of the family declined the whole plan, on every storey) or
-`partial` (some rooms, or some of its rules). A skip names its rooms the way a message does,
+`partial` (some rooms, or some of its rules).
+
+The `stairs` family can read `partial` even when every other stair rule skipped the plan.
+If no stair arrives under a lower storey's roof, the roof rule has nothing to measure and
+files no skip. Coverage counts that rule as having run. The listed reasons say why
+the other checks were skipped.
+
+A skip names its rooms the way a message does,
 by label, with the ids in `roomIds`; an id appears in the names only where a room has no
 label, as in every lint message. The reasons:
 
