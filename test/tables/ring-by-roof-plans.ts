@@ -54,6 +54,22 @@ const BALCONY = "outdoor balcony at (3000,1552) size 3000x1448";
 const TERRACE = 'room id=t at (3000,1552) size 3000x1448 label "Terrace"';
 const CHEEKS = run("(3000,1552) (3000,3000) (6000,3000) (6000,1552)", 200);
 
+/** The terrace meets the eaves at x 2000–3500 and 5500–7000. The room between its wings
+ *  needs the intervening 2 m of roof to complete its three walls. */
+function wings(air: "room" | "outdoor", walled: boolean): string {
+  const outline =
+    "polygon (2000,1552) (3500,1552) (3500,3200) (5500,3200) (5500,1552) (7000,1552) (7000,4100) (2000,4100)";
+  return atticOf(
+    gable(0, 1552, 5448),
+    gable(9000, 1552, 5448),
+    run("(2000,1552) (2000,4100) (7000,4100) (7000,1552)", 200),
+    run(`${walled ? "(3500,1552) " : ""}(3500,3200) (5500,3200) (5500,1552)`, 200),
+    air === "room" ? `room id=t ${outline} label "Terrace"` : `outdoor deck ${outline}`,
+    room("a", "3500,1552", "2000x1648"),
+    'room id=b polygon (0,1552) (2000,1552) (2000,4100) (7000,4100) (7000,1552) (9000,1552) (9000,5448) (0,5448) label "B" uses storage',
+  );
+}
+
 /** One plan: how many gaps the rule reports, with the roof read and (`bare`) with none carried. */
 export interface RingRow {
   name: string;
@@ -178,6 +194,8 @@ export const RING_TABLE: readonly RingRow[] = [
 
 /** Beside the table: what else the roof closes. */
 export const ALSO_CLOSED: readonly RingRow[] = [
+  { name: "a room between the wings of a terrace", src: wings("room", true), open: 0, bare: 2 },
+  { name: "a room between the wings of a deck", src: wings("outdoor", true), open: 0, bare: 2 },
   { name: "a slanted gable carried to the line", src: slanted("900,1552"), open: 0, bare: 2 },
   {
     name: "a canopy of the attic's own inside the room, clear of the line",
@@ -191,6 +209,7 @@ export const ALSO_CLOSED: readonly RingRow[] = [
 
 /** Plans with a real opening, or one nobody can rule out: every warning stays. */
 export const STILL_OPEN: readonly RingRow[] = [
+  { name: "a side wall missing between terrace wings", src: wings("room", false), open: 2, bare: 2 },
   { name: "a balcony cut into the roof with no wall round it", src: cutIn(BALCONY), open: 2, bare: 2 },
   { name: "a terrace written as a room, with no wall round it", src: cutIn(TERRACE), open: 2, bare: 2 },
   {

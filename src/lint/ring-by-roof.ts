@@ -39,7 +39,7 @@ import type { Point } from "../ast.js";
 import { outdoorRing } from "../elements/outdoor.js";
 import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../expr.js";
 import { roomRing } from "../geometry/room-ring.js";
-import { clipToBox, ringArea2 } from "../geometry/slab-area.js";
+import { clipToBox, edgesOf, ringArea2, sideCover } from "../geometry/slab-area.js";
 import type { RRoom, RWall } from "../ir.js";
 import type { LintContext, RoofsAbove } from "./context.js";
 
@@ -102,16 +102,26 @@ function edgeFloor({ box: [x0, y0, x1, y1] }: CarriedRoof, { axis, at, up }: Flo
 /** The stretches of `line`, along it, that open-air ground is written over, at the floor {@link edgeFloor} reads. */
 function openAirOver(air: readonly Point[][], roof: CarriedRoof, line: FloorLine): [number, number][] {
   const box = edgeFloor(roof, line);
-  const o = line.axis === "y" ? "x" : "y";
-  return air
-    .flatMap((ring): [number, number][] => {
-      charge(4 * (ring.length + 4));
-      const over = clipToBox(ring, ...box);
-      if (Math.abs(ringArea2(over)) <= 1) return [];
-      const along = over.map((p) => p[o]);
-      return [[along.reduce((m, u) => Math.min(m, u)), along.reduce((m, u) => Math.max(m, u))]];
-    })
-    .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const [lo, hi] = line.axis === "y" ? [box[1], box[3]] : [box[0], box[2]];
+  const cuts: [number, number][] = [];
+  for (const ring of air) {
+    charge(4 * (ring.length + 4));
+    const over = clipToBox(ring, ...box);
+    if (Math.abs(ringArea2(over)) <= 1) continue;
+    // Look across the strip from its lower coordinate. Every covered column either
+    // starts on that face or crosses a real edge in the strip. Clipping can join
+    // disconnected wings with a zero-width bridge on either face: sideCover cancels
+    // its two passes, and neither face contributes an interior edge.
+    charge(over.length * (4 + Math.ceil(Math.log2(over.length))));
+    const edges = edgesOf(over, [], line.axis === "y");
+    for (const interval of sideCover(edges, 1, lo, 1)) cuts.push(interval);
+    for (const { ax, ay, bx, by } of edges) {
+      if (ay === by || (ax === bx && (ax === lo || ax === hi))) continue;
+      cuts.push([Math.min(ay, by), Math.max(ay, by)]);
+    }
+  }
+  if (cuts.length) charge(cuts.length * (2 + Math.ceil(Math.log2(cuts.length))));
+  return cuts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
 }
 
 /** The carried roofs that are the ceiling of every room left outside over their ring, each with half the
