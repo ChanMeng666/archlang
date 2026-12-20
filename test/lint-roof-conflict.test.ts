@@ -107,7 +107,7 @@ suite("two roofs over one ring", () => {
     }
   });
 
-  it("separates remodel states, even though headroom still sees both linings", () => {
+  it("separates remodel states; headroom still sees both linings unless one is demolished", () => {
     for (const [a, b] of [
       ["existing", "new"],
       ["existing", "demolish"],
@@ -115,7 +115,8 @@ suite("two roofs over one ring", () => {
     ]) {
       const src = room(`${GABLE} ceiling 1100 status ${a}`, `${MONO} status ${b}`);
       expect(conflicts(src)).toEqual([]);
-      expect(facts(src).omitted).toBe("overlapping-ceilings");
+      // Since RM9.307 headroom reads no demolished roof, so only existing + new still overlap.
+      expect(facts(src).omitted).toBe(a !== "demolish" && b !== "demolish" ? "overlapping-ceilings" : undefined);
     }
     expect(conflicts(over(`${GABLE} status new`, `${MONO} status new`))).toHaveLength(1);
     // A roof without a status is an existing one.
