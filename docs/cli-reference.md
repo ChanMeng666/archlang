@@ -166,6 +166,8 @@ render every ```arch block in a Markdown file and rewrite to image links
 | `--out, -o <out.md\|->` | rewritten Markdown file, or '-' for stdout (default: &lt;name&gt;.out.md) |
 | `--format, -f <svg\|png>` | image format for the blocks (default svg) |
 | `--keep-source` | keep each rendered block's source after its image, folded in a &lt;details&gt; element |
+| `--in-place` | update the file itself: each block stays, folded, under its image (&lt;name&gt;-&lt;n&gt;.&lt;ext&gt;); a rerun changes only images whose plan changed |
+| `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock |
 | `--width, -w <px>` | page width hint in pixels |
 | `--scale, -s <n>` | raster scale for the PNG backend (ignored by the non-raster formats) |
 | `--overlay <circulation\|headroom\|woflv>[,…]` | draw opt-in overlays, as a comma list or the flag repeated: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT), woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); an unknown name is a usage error; default output is unchanged |
@@ -189,6 +191,9 @@ $ archlang md doc.md -f png --error-svg --json
 
 # each image followed by its source, folded, so readers can copy the plan
 $ archlang md doc.md --keep-source
+
+# show each plan in the README itself, its source kept below; rerun after editing a block
+$ archlang md README.md --in-place
 ```
 
 ### `archlang preview`
@@ -293,7 +298,7 @@ $ archlang watch plan.arch -o plan.svg
 
 parse + resolve + lint, no render (is it valid & sound?)
 
-**Input:** `<file.arch|->` · **Output:** diagnostics (plus a graph{} report with --graph and an intent{ ok, satisfied, total, subscores, violations, measures? } block with --intent; `measures` lists each brief-bound size with its measured value and signed residual), then `keeps` when the plan declares one (each { keep, grade, level?, holds, residual_mm, at?, measured_mm?, span }), then `next`: the one item to fix first { tier, code, message, span?, hint?, see? } or null (tiers: error, warning, validity, drafting, intent, profile, taste, info; at --stage drafting, a plan that writes no `north` gets an info item with code null, ranked above taste and info; `see` names the spec topics that teach its code, for `context --for`). Each diagnostic and intent violation carries its authoring `stage`; with --stage, an `at_stage` { stage, held_back, clean } block precedes `keeps`
+**Input:** `<file.arch|->` · **Output:** diagnostics (plus a graph{} report with --graph and an intent{ ok, satisfied, total, subscores, violations, measures?, feedback?, scope? } block with --intent; `measures` lists each brief-bound size with its measured value and signed residual; `scope` { checked, satisfied, holds, unmet, unmeasured, coverage, bases } says what was checked apart from the score: `holds` is false on an empty brief, `coverage` of the original brief is always unknown, `bases` say what each area or size band reads; not under --stage), then `keeps` when the plan declares one (each { keep, grade, level?, holds, residual_mm, at?, measured_mm?, span }), then `next`: the one item to fix first { tier, code, message, span?, hint?, see? } or null (tiers: error, warning, validity, drafting, intent, profile, taste, info; at --stage drafting, a plan that writes no `north` gets an info item with code null, ranked above taste and info; `see` names the spec topics that teach its code, for `context --for`). Each diagnostic and intent violation carries its authoring `stage`; with --stage, an `at_stage` { stage, held_back, clean } block precedes `keeps`
 
 | Flag | Does |
 | --- | --- |
@@ -344,7 +349,7 @@ semantic facts: rooms, areas, adjacency, what doors connect
 | `--zone <path[,path…]>` | keep only the rooms declared in these `zone` blocks (nested zones roll up; paths are dotted, e.g. west.galleries) — a DISPLAY filter: `ok` and the exit code still weigh the whole plan |
 | `--select <key[,key…]>` | emit only these top-level keys of the --json object (rooms, doors, totals, access, circulation, freedom, …); the ok/plan/units/diagnostics envelope is always kept |
 | `--level <n>` | report this storey of a multi-storey plan as the top-level facts (a DISPLAY filter — `ok` and the exit code still weigh the whole plan) |
-| `--facts <symmetry\|syntax\|depends\|clearances\|quantities\|stairs\|headroom\|woflv[,…]>` | also compute these opt-in facts: `symmetry` (the plan's symmetry group per layer — shell, rooms, full — and its repeated rooms), `syntax` (space-syntax depth, mean depth, RA, integration and control on the access graph), `depends` (per element, the ids it derives from and the `let`/parameter names it reads) and `clearances` (what each clearance rule measured, per storey under the default ruleset: a WC's sides, a tall unit's and a hob's cover of a window, a hob's nearest tall unit, a doorway's clear width and approach, a stair's run and landings) and `quantities` (per storey, geometry only: wall length per category on the centreline and on the faces, room perimeters on the centreline and net, the net floor area, door and window counts by kind and width, wall face areas when the plan authors heights) and `stairs` (per storey, each stair's drawn treads and risers per flight, the risers across each landing and a winder's going on the walking line, and the riser on the storey height when the plan authors heights) and `headroom` (per storey, each room's floor between finished faces under a declared roof lining by clear height — from 2 m, 1–2 m, under 1 m — the lines between those bands and any floor no lining covers, or why the room is not measured) and `woflv` (per storey, the same bands per room and the area WoFlV §4 counts of them — from 2 m in full, 1–2 m half — with column totals, withheld with the reason where the room's use, a deduction or its coverage is not known); absent by default |
+| `--facts <symmetry\|syntax\|depends\|clearances\|quantities\|stairs\|headroom\|woflv[,…]>` | also compute these opt-in facts: `symmetry` (the plan's symmetry group per layer — shell, rooms, full — and its repeated rooms), `syntax` (space-syntax depth, mean depth, RA, integration and control on the access graph), `depends` (per element, the ids it derives from and the `let`/parameter names it reads) and `clearances` (what each clearance rule measured, per storey under the default ruleset: a WC's sides, a tall unit's and a hob's cover of a window, a hob's nearest tall unit, a doorway's clear width and approach, a stair's run and landings; and the front clearance the catalogue lists for each piece of furniture) and `quantities` (per storey, geometry only: wall length per category on the centreline and on the faces, room perimeters on the centreline and net, the net floor area, door and window counts by kind and width, wall face areas when the plan authors heights) and `stairs` (per storey, each stair's drawn treads and risers per flight, the risers across each landing and a winder's going on the walking line, and the riser on the storey height when the plan authors heights) and `headroom` (per storey, each room's floor between finished faces under a declared roof lining by clear height — from 2 m, 1–2 m, under 1 m — the lines between those bands and any floor no lining covers, or why the room is not measured) and `woflv` (per storey, the same bands per room and the area WoFlV §4 counts of them — from 2 m in full, 1–2 m half — with column totals, withheld with the reason where the room's use, a deduction or its coverage is not known); absent by default |
 | `--waste <pct>` | with the `quantities` fact, also report `floor_area_with_waste_m2` = the net floor area × (1 + pct/100), pct from 0 to 100; absent unless given |
 | `--import-root <dir>` | read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read |
 | `--json` | structured result on stdout, messages on stderr |
@@ -380,7 +385,7 @@ $ archlang describe plan.arch --facts depends --json --select depends
 # wall lengths, room perimeters, net floor area (and with 10% waste), door and window counts — geometry only
 $ archlang describe plan.arch --facts quantities --waste 10 --json --select quantities
 
-# each stair's drawn treads and risers per flight, a winder's going on the walking line, and the riser when the plan authors heights
+# each stair's drawn treads and risers per flight, a winder's going on the walking line, and the riser when the plan authors heights; a stair arriving under a lower storey's roof also carries `under_roof`
 $ archlang describe house.arch --facts stairs --json --select stairs
 
 # each room's floor from 2 m, 1–2 m and under 1 m of clear height under a declared roof lining, and the lines between them
@@ -391,11 +396,11 @@ $ archlang describe attic.arch --facts headroom --json --select headroom
 
 quantities as csv or md
 
-**Input:** `<file.arch|->` · **Output:** the table on stdout, or with --json { ok, plan, units, quantities, levels?: [{ level, name?, quantities }], diagnostics }. All formats add area_centreline_m2 to the quantity room rows (exit 2 when the plan does not resolve)
+**Input:** `<file.arch|->` · **Output:** the table on stdout, or with --json { ok, plan, units, quantities, levels?: [{ level, name?, quantities }], diagnostics }. All formats add area_centreline_m2 to room rows. If any wall declares status, every storey splits wall categories by status (existing, demolish, new). Status comes last. Demolition reports count and centreline only (exit 2 when the plan does not resolve)
 
 | Flag | Does |
 | --- | --- |
-| `--format, -f <csv\|md>` | csv: one row per figure (`level,section,item,width_mm,field,value`); md: one table per section and storey (default md). Both report room area to wall centrelines (area_centreline_m2) and net floor area (area_net_m2) when available |
+| `--format, -f <csv\|md>` | csv: one row per figure (`level,section,item,width_mm,field,value`, plus a final `status` if any wall declares one); md: one table per section and storey (default md). Both report room area to wall centrelines (area_centreline_m2) and net floor area (area_net_m2) when available |
 | `--waste <pct>` | with the `quantities` fact, also report `floor_area_with_waste_m2` = the net floor area × (1 + pct/100), pct from 0 to 100; absent unless given |
 | `--import-root <dir>` | read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read |
 | `--json` | structured result on stdout, messages on stderr |
@@ -415,7 +420,7 @@ $ archlang takeoff plan.arch --waste 10
 
 continuous intent satisfaction (satisfied/total) as data — the refine-loop reward — or, with --taste, the plan's taste score. Measures, never gates (validate --intent is the gate).
 
-**Input:** `<file.arch|->` · **Output:** --brief: { ok, satisfied, total, score, subscores, violations, measures? }; --taste: { profile, ok, score, uncapped, capped, validity, advisory, coverage, subscores, criteria } (exit 0 on a successful measurement, whatever the score)
+**Input:** `<file.arch|->` · **Output:** --brief: { ok, satisfied, total, score, subscores, violations, measures?, scope } (`scope` as in validate --intent: an empty brief scores 1 but `holds` false); --taste: { profile, ok, score, uncapped, capped, validity, advisory, coverage, subscores, criteria } (exit 0 on a successful measurement, whatever the score)
 
 | Flag | Does |
 | --- | --- |
@@ -739,8 +744,8 @@ print the full bundled agent context (spec + workflow + CLI + errors)
 
 | Flag | Does |
 | --- | --- |
-| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 193 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 193 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 42 KB; errors = the diagnostic catalog, 86 KB) |
+| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 198 KB bundle (default, unchanged) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 198 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 43 KB; errors = the diagnostic catalog, 90 KB) |
 | `--for <topic,…>` | print only these parts of the spec (at most 8, comma-separated): a section (rules, start, structure, clauses, scripting, keywords, cli, examples) or one Elements line by its keyword (door, furniture, …); an unknown name lists every topic and the nearest spelling |
 | `--json` | structured result on stdout, messages on stderr |
 
@@ -753,7 +758,7 @@ $ archlang context
 # one screen for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes
 $ archlang context --level starter
 
-# just the diagnostic catalog (86 KB) — read one section instead of paying for the whole 193 KB bundle
+# just the diagnostic catalog (90 KB) — read one section instead of paying for the whole 198 KB bundle
 $ archlang context --section errors
 
 # just the door and furniture lines of the spec, when a plan needs them and the starter does not say

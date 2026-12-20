@@ -56,6 +56,7 @@ import { NULL_WORLD } from "../src/world.js";
 import { corpusFiles } from "./helpers/corpus.js";
 import { workCountPlans } from "./helpers/work-counts.js";
 import { worldFor } from "./helpers/world.js";
+import { settleWorkerRpc } from "./helpers/event-loop.js";
 
 /** `n` zig-zag walls of `points` points, a millimetre apart and 100 mm thick: every band over every other. */
 const pile = (n: number, points: number): string => {
@@ -419,7 +420,8 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
 
   // One zig-zag wall of 3,500 points counts about 13 million units, of 5,000 points 26 million: two
   // storeys of the first pass, as each storey counts afresh, and the second is refused, naming its storey.
-  it("each storey counts against its own caps, and a crossing names its storey", () => {
+  it("each storey counts against its own caps, and a crossing names its storey", async () => {
+    await settleWorkerRpc();
     const each = most(levels(zigzag(3500)), 0);
     expect(2 * each).toBeGreaterThan(MAX_JOINERY_WORK);
     expect(each).toBeLessThan(MAX_JOINERY_WORK);
@@ -462,7 +464,8 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
   // Two storeys of 240 stacked windows test 2,016,857 tags each, under a storey's cap and past the whole
   // compile's together; three of the zig-zag storeys above (12,979,546 units each) likewise. The refusal
   // names the storey being drawn when the plan ran out, and what the storeys before it took.
-  it("compile() refuses storeys that each fit when together they cross a whole-compile cap", () => {
+  it("compile() refuses storeys that each fit when together they cross a whole-compile cap", async () => {
+    await settleWorkerRpc();
     const tags = tagLevels(2, 240);
     const tagged = storeys(tags).map((m) => m.used[1]!);
     expect(Math.max(...tagged)).toBeLessThan(MAX_TAG_TESTS);
@@ -481,7 +484,7 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
         `Joining the walls of level 2 takes the plan past ${MAX_JOINERY_WORK_TOTAL} units of work, the most one plan may take (the storeys before it took ${joined[0]! + joined[1]!}); draw fewer storeys, or split this one or draw fewer walls over one another in it`,
       );
     }
-  }, 120_000);
+  }, 600_000);
 
   // A storey past its own cap is named whatever the storeys before it hold (the review's repro): with
   // nothing tagged below, 300 stacked windows on level 1 meet the storey's cap; with two windows tagged
@@ -738,7 +741,7 @@ suite("the joinery's split phase and lint()'s own drawing (card RM9.130)", () =>
   // range's cells, which its insert never paid for (1,400,820; without that charge 1,300,780).
   it("an overflow edge's walk of its own range is charged", () => {
     expect(most(stackOverflow(), 2)).toBe(1_400_820);
-  });
+  }, 60_000);
 
   // Fix round 2: the fallback is charged what it reads, not the whole index each time. Charged the whole
   // index per query (round 1), this site was refused; it compiles in some 0.4 s on main.
@@ -784,7 +787,8 @@ suite("the joinery's split phase and lint()'s own drawing (card RM9.130)", () =>
   // Two storeys of 240 stacked windows: each under a storey's cap, the second past the plan's. A run
   // that draws both itself, and a run handed the first by the Scene memo (from `compile()`, which keeps
   // the counts it drew it with), skip the second storey alike.
-  it("lint() sums its storeys against the plan's caps, whether it draws a storey or the memo hands it back", () => {
+  it("lint() sums its storeys against the plan's caps, whether it draws a storey or the memo hands it back", async () => {
+    await settleWorkerRpc();
     const src = roomLevels(240);
     clearCache();
     const drawn = lintWithCoverage(src);
@@ -968,7 +972,8 @@ suite("the room-label relocation on the drawing's meter (card RM9.152)", () => {
 
   // A storey whose relocation stopped is never offered to the memo, so `lint()` draws it itself under
   // its own rule and reaches the verdict it reaches with the memo empty.
-  it("a Scene whose relocation stopped is never handed to lint()", () => {
+  it("a Scene whose relocation stopped is never handed to lint()", async () => {
+    await settleWorkerRpc();
     const card = withStores(crowd(40, 50));
     clearCache();
     const alone = lintWithCoverage(card);

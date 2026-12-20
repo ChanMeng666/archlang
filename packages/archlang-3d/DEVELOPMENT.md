@@ -6,7 +6,7 @@ A downstream reader of a resolved ArchLang plan. ArchLang itself draws plans; th
 ([ADR 0030](../../docs/adr/0030-3d-as-downstream-package.md)) and reads the core only through its public
 seam ([ADR 0031](../../docs/adr/0031-core-exports-for-downstream-consumers.md)).
 
-It adapts a `.arch` source to a plan-aligned **Scene3D v0** (or refuses by name), and builds from it
+It adapts a `.arch` source to a plan-aligned **Scene3D v1** (or refuses by name), and builds from it
 the one **Mesh3D** both the viewer and the GLB read (milestone M1a):
 
 ```ts
@@ -26,8 +26,10 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   z; unwritten, it is `ground 0`, the datum storey's elevation, ledgered `ground-z-default-0` (or
   `ground-z-terrain-not-read` when the site has a terrain); both rows stay out of the Mesh3D.
 - `src/curves.ts`: arcs to a chord tolerance (default 2 mm).
-- `src/mesh/`: Mesh3D — slab (rooms ∪ wall outline less voids, `slab.ts`), floors, columns, walls
-  (body + sill + lintel per opening, meeting vertex to vertex), demolished walls as translucent
+- `src/mesh/`: Mesh3D — slab (rooms ∪ wall outline less voids, `slab.ts`; as thick as the storey's
+  `level … slab`, `Level.slab`, else 200 mm ledgered `slab-default-200`), floors, columns, walls
+  (body + sill + lintel per opening, meeting vertex to vertex; cut along the edge of the slab above,
+  `cutUnder`, so the part under it stops at its underside), demolished walls as translucent
   ghosts (`wall:<id>:demolish`), closed door leaves (a `glazed_sliding` leaf as glass in a frame,
   `door:<id>:glass`/`:frame`), window frame and glass kept inside the cut,
   the openings' trim (`openings.ts`: a doorway's lining and casing, a window's reveal, exterior
@@ -41,7 +43,11 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   with open risers, two stringers a flight, each landing a box (a `winders` landing its tapered
   treads, one riser each, cut on the core's `winderTreads` lines), a balustrade on each edge with no
   wall past it, from the Scene3D's `flights` and `landings`, which carry the core's
-  `treadCount`; built once per climb, on the storey it climbs from), a hidden flat roof, and the site (`outdoor.ts`:
+  `treadCount`; built once per climb, on the storey it climbs from), a hidden roof (`roof.ts`:
+  the planes the plan declares, as 150 mm slabs with fascia and verge boards, and the wall, lintel and
+  post tops that follow their underside; a roof the core carries onto a storey above its own,
+  `Level.carried`, is that storey's too, its planes lowered by the core's `drop`, `roofsOver`; a flat one on
+  the wall footprint of the top storey when the roofs over it cover less than half of it), and the site (`outdoor.ts`:
   each `outdoor` surface a 50 mm slab at its storey's floor level, coloured from the core's theme;
   each `fence` its style's posts, rails and pickets; a balcony's railing on each side the core
   rails, `balconyRailPieces`, its posts on the core's post ticks; the same railing on each edge a
@@ -54,6 +60,29 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   (`T0_HANDED`: L-sofa, chaise, grand piano, reception desk; a bicycle or a motorcycle laid along
   its width, `handedAt`) is built reflected when the core's Plan JSON says the plan reflects it
   (`Furniture.mirror`, read by `adaptPlan` through `planToJson`).
+- `src/mesh/solids.ts` (card DS13): the vertical prisms the mesh is built of, kept beside each shell by
+  `collectMesh` (`build.ts`; the Mesh3D is `buildMesh`'s, byte for byte) for a section to read; a
+  shell not kept (furniture's, a sloped roof's) is counted in `leftOut`. A stair is kept as the closed
+  solids a section draws it as (`stairParts`, card DS15), each over a `Foot`, not as its shells. Under a
+  sloped roof everything that follows it stops at one height a roof (`roofStops`), resolved once the
+  storey's nodes are all in; a wall under several roofs is split at their edges (`split`), and one that
+  cannot be cut stops at the lowest of them.
+- `src/section/`: one axis-aligned section or elevation (card DS13;
+  `docs/plans/drawing-set/design/section.md`). `envelope.ts`: between two neighbouring
+  heights the view is one plan problem, the nearest face or the cut solid along each sight line;
+  `foot.ts` and `sloped.ts`: the same where a solid's foot slopes (card DS15, § 9);
+  `lines.ts`: a line where two cells differ; `view.ts`: `sectionView`, with what it leaves out (a
+  stair whose parts break `Foot`'s conditions, sloped roofs and the tops under them, furniture) and
+  the stair waist it assumes in its ledger; `draw.ts`: `drawView`, from source to
+  SVG or a named refusal: the side or the mark, the count limit (`viewLooks`, before any band is worked
+  out), the crop at the ground, and the notes a reader is told. `test/section-oracle.ts` checks the
+  cells with rays through the mesh's triangles, and through closed stairs of its own built from the
+  Scene3D's flights, and shares no code with them.
+- `src/drawing/`: the sheet, with nothing of a section in it (DS15 and DS23 draw on it too). `style.ts`:
+  pens by what a line is, text sizes and widths; `svg.ts`: marks in millimetres to SVG, one number
+  formatter, one escape; `sheet.ts`: a scale and a paper off the core's tables; `annotate.ts`: ground
+  line, level marks, storey heights, axes, title, the fixed words, notes. `test/drawing-oracle.ts` reads
+  the SVG back for `drawing.test.ts`.
 - `src/materials.ts`: the material slots and the ONE palette the GLB writer and the viewer both
   read (a T0 piece stays one node; one primitive or mesh per slot), the building's kind colours
   (`KIND_PALETTE`) and the floor finishes (`FINISH_PALETTE`; a room's from its authored `floor`
@@ -65,12 +94,13 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `mountReplay(canvas, payload)` → `seek`/`frameHash`; with `interactive: true` the free camera,
   three.js's `OrbitControls`, → `view`), `wall-lines.ts` (the walls' and columns' outlines, worked
   out across each storey so a seam between two flat pieces draws no line, and their faces without
-  the ones two pieces share: inside one node always, between nodes once the nodes meeting there are
+  the ones two pieces share, level tops and tops that slope under a roof plane alike: inside one node always, between nodes once the nodes meeting there are
   all up, so every frame of the rise is closed; pure, browser-safe), `floor-lines.ts` (the floors' and
   site surfaces' outlines, without the seam where two of one finish meet at one height, drawn until
   both stand; their shared sides are left out by `wallFaces` too; every other node keeps three.js's `EdgesGeometry`), `camera.ts`
   (the end camera and the stops, and the free camera's presets and limits, `presetCamera`, all pure), `view-dom.ts` (the presets', Reset's and
-  the storeys' buttons, `viewToolbar`), `viewer.ts` (the HTML's host:
+  the storeys' buttons, and the Roof button, `viewToolbar`; the roofs travel as the payload's `roofs`,
+  apart from `nodes`, so no frame or camera reads them until they are shown), `viewer.ts` (the HTML's host:
   `__seek`/`__frameHash`), `viewer-bundle.ts` (`viewer.ts` plus three.js as one script), `html.ts`
   (one offline file), `video.ts` (Playwright's Chromium on SwiftShader + ffmpeg; `supersample`, off
   by default, anti-aliases the generated posters and videos: each frame is the mean of k × k

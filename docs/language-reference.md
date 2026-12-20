@@ -2023,7 +2023,7 @@ strip down at (4000,0) gap 0 width 3000 {
 ### Door
 
 ```
-door [id=<id>] [<kind>] at (x,y) width <mm> [wall <ref>] [hinge left|right|near start|end] [swing in|out|inward|outward|into <room>] [slide left|right] [open <0..1>]
+door [id=<id>] [<kind>] at (x,y) width <mm> [wall <ref>] [hinge left|right|near start|end] [swing in|out|inward|outward|into <room>] [slide left|right|both] [open <0..1>]
 door [id=<id>] [<kind>] on <wall> at <pos> width <mm> [hinge …] [swing …] [slide …] [open …]
 ```
 
@@ -2152,6 +2152,30 @@ correctly with no flip). Default `left`. **`open <0..1>`** is how far the panel 
 nothing else: no measurement, no lint rule and no `describe --json` field reads it,
 so a door cannot be made to satisfy a check by being drawn ajar. Outside `[0,1]` it
 is [`E_DOOR_OPEN_RANGE`](error-codes.md#e_door_open_range) with a clamping fix.
+
+**`slide both`** parts a `barn` or `pocket` door into **two leaves of `width/2`**, one parking
+past each jamb, as a pair of sliding doors that open from the middle. Each leaf is the kind's
+one-leaf drawing for a door of `width/2`: a `barn` pair hangs on its `swing` face from a dashed
+track running from the centre to one leaf width past each jamb, and its closed panels meet at the
+centre (`swing into <room>` puts both leaves and the track
+in that room), and a `pocket` pair runs into a dashed cavity `width/2` long past each jamb. `open`
+moves each leaf by that fraction of its own travel. `width` is still the one structural opening,
+and both leaves park clear, so lint reads the whole `width`; `describe --json` reports
+`slide: "both"` on such a door (and no `slide` on any other). A `pocket` pair needs half its width
+plus end clearance past **each** jamb, or one [`W_POCKET_RUN`](error-codes.md#w_pocket_run) per
+short side. A `sliding` or `glazed_sliding` door's bypass panels never leave the reveal, and
+`bifold` does not take it for now, so `slide both` there is
+[`E_DOOR_KIND_CLAUSE`](error-codes.md#e_door_kind_clause) at the word `both`.
+
+```arch
+plan "Slide both" {
+  units mm
+  wall id=w1 interior thickness 150 { (0,0) (7000,0) }
+  room id=living at (0,-3500) size 7000x3500 label "Living"
+  room id=bedroom at (0,0) size 7000x3500 label "Bedroom"
+  door barn on w1 at 50% width 2000 slide both swing into bedroom open 1
+}
+```
 
 **A `garage` door takes no clause at all**, and each refusal is its own argument. `hinge`
 and `slide` because the leaf travels **up**, not around a jamb and not along the wall.
@@ -2866,14 +2890,20 @@ it draws on the storey it is declared in.
 
 **Declared planes.** A rectangular roof can state its pitched planes and the finished ceiling
 under them. They are data for downstream readers (clear height, the 3D preview), exported as
-`resolvePlan()`'s `RRoof.surfaces`. They draw nothing, and `describe()` and `lint()` read the
-same with or without them, unless `describe` is asked for the opt-in `headroom` fact: each room's
+`resolvePlan()`'s `RRoof.surfaces`. They draw nothing without the opt-in `headroom` overlay. `lint()`
+compares each opening's written `head` with them ([`W_OPENING_ABOVE_LINING`](error-codes.md#w_opening_above_lining),
+[`W_OPENING_ABOVE_ROOF`](error-codes.md#w_opening_above_roof)), and `describe()` reads the
+same with or without them, unless it is asked for the opt-in `headroom` fact: each room's
 floor by clear height under the lining, from 2 m, 1–2 m and under 1 m, and the lines between those
 bands ([Analysis § Headroom](analysis.md#headroom--floor-by-clear-height-under-a-sloped-ceiling)),
 which the opt-in `headroom` overlay draws on the plan ([`overlays`](#compilation-result)), or the
 opt-in `woflv` fact: the same bands and the area WoFlV §4 counts of them
-([Analysis § WoFlV](analysis.md#woflv--the-counted-floor-area-under-a-sloped-ceiling)). The
-clauses:
+([Analysis § WoFlV](analysis.md#woflv--the-counted-floor-area-under-a-sloped-ceiling)). For both,
+a `roof overhang` is also the ceiling of the storeys above its own, where they write no roof over the room
+and every storey between writes its `height`
+([Analysis § An attic under a lower storey's roof](analysis.md#an-attic-under-a-lower-storeys-roof)), and
+`lint` reports a room there that runs past the line where the roof meets its floor
+([`W_ROOM_PAST_ROOF`](error-codes.md#w_room_past_roof)). The clauses:
 
 ```
 roof overhang <mm> [wall <id>] (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]
@@ -2924,6 +2954,52 @@ plan "Gable room" {
 }
 ```
 
+**Faces by edge.** A `polygon` roof of any simple outline can name what each of its edges is, and
+ArchLang derives the faces: a canopy wrapped round a corner, a hip roof, a lean-to against two walls.
+
+```
+roof polygon (x,y) … edges eave|verge|wall … pitch <deg> [eaves <mm>]
+```
+
+- One word per written point, on the roof's line: edge *i* runs from point *i* to the next, the
+  last back to the first. `eave` is a face's low edge, at `eaves` along its length; `verge` is a
+  gable or open side and `wall` the line where the roof meets a wall: neither carries a face of
+  its own, they only bound the faces (they differ downstream, in 3D).
+- Every eave carries a plane rising inward at `pitch` from `eaves` (the storey height when left
+  out). With one pitch and one eaves height the faces meet on the bisectors of the outline, so a
+  convex corner between two eaves gives a **hip** and two parallel eaves a **ridge**. Where two
+  eaves are on one line they rise as one face.
+- The faces are `RRoof.surfaces` of kind `roof`, each any simple polygon in plan, clockwise on the
+  page from its least-y (then least-x) corner, with its height at every vertex and its datum on
+  its eave. `RRoof.edges` keeps the words, `RRoof.hips` every segment two faces share.
+- Unlike the rectangle's planes, the hips are **drawn**: dashed and thin like the outline. They
+  are outline geometry, which depends on no pitch and no height; the plan draws no height. A roof
+  without `edges` draws as before. `describe()` reads the same with or without them; `lint()` reads the
+  faces where it compares an opening's written `head` with the roof over it
+  ([`W_OPENING_ABOVE_ROOF`](error-codes.md#w_opening_above_roof)).
+- Only hips are built. [`E_ROOF_EDGES`](error-codes.md#e_roof_edges) at the `edges` clause
+  refuses, rather than approximates: a word count that differs from the point count, no `eave`, a
+  reflex corner between two eaves (a valley), an outline point outside an eave's line (an eave
+  behind another's), an eave running straight on into a `verge` or `wall`, an edge of no length,
+  and a face that comes apart in pieces. A `pitch` outside 0–90° is `E_ROOF_PITCH` and a
+  `ceiling` is `E_ROOF_CEILING`, both at their clause; a face rising past 100 m is
+  `E_HEIGHT_RANGE` at the `pitch`. `edges` and `ridge`/`rise` are two ways to declare planes: write one.
+
+```arch
+plan "Veranda" {
+  units mm
+  wall id=house exterior thickness 280 { (-140,8000) (-140,13140) (5020,13140) }
+  roof polygon (5020, 13140) (5020, 17140) (-1797, 17140) (-4140, 14797) (-4140, 12740) (-140, 12740) (-140, 13140) edges verge eave eave eave verge wall wall pitch 7 eaves 2500
+  column id=vp1 at (4900, 17080) size 120x120
+  column id=vp3 at (-1770, 17080) size 120x120
+  column id=vp5 at (-4080, 12800) size 120x120
+}
+```
+
+Here the south, the chamfer and the west eave each carry a face; the three hips meet 0.35 mm off
+the house corner, because the chamfer's rounded points put it 4000.1 mm from the corner and the
+other two eaves 4000 mm. Along both walls the faces stand at `2500 + 4000 · tan 7°` ≈ 2991.1 mm.
+
 `roof` is a plan-level (or `level`-level) statement. Inside a `component` it is
 [`E_ROOF_PLACEMENT`](error-codes.md#e_roof_placement): a roof belongs to a building, not to a
 reusable part of one, and two `place`d copies would each derive an outline and draw two roofs.
@@ -2938,6 +3014,89 @@ plan "Bungalow" {
   door id=front on shell at 4500 width 900
 
   roof overhang 600
+}
+```
+
+#### Status in a remodel
+
+A roof takes the [wall](#wall)'s `status existing|demolish|new` as its last clause, after the
+outline and the planes, on the roof's line: what becomes of the roof in a
+remodel. It is data for the tools that read the plan, a roof framing tool among them (which
+members are there and which are to be made): the roof draws, measures and bounds exactly as it
+does without it, and only `fmt` and the resolved plan carry the word. A `status demolish` roof
+hosts only a [roof window](#roof-window--a-window-in-the-roof-plane) that is `status demolish`
+too. Found by its point, such a window sits in the roof that comes out, or in the roof that stays
+when none over it comes out, and never in a `status new` roof; every other window keeps off the
+roof that comes out. A window with no such roof over it, or that names the wrong one, is refused
+with [`E_ROOF_WINDOW_HOST`](error-codes.md#e_roof_window_host).
+Without the clause nothing changes.
+
+The other readers of a roof do not read its status yet: the clear heights, the lint rules that
+compare a plan with its roof and the 3D preview take an old roof and its replacement as two
+roofs. Where both write `ceiling`, `describe --facts headroom` leaves the room out with the reason
+`overlapping-ceilings`.
+
+```arch
+plan "Roof in a remodel" {
+  units mm
+  height 2600
+
+  wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }
+  room id=attic at (100,100) size 7800x4800 label "Attic" uses bedroom
+
+  roof polygon (-600,-600) (8600,-600) (8600,5600) (-600,5600) ridge x pitch 26 status demolish
+  roof polygon (-600,-600) (8600,-600) (8600,5600) (-600,5600) ridge x pitch 30 status new
+  roof_window id=rw1 at (4200,1500) width 780 length 1180 status new
+  roof_window id=rw0 at (2000,1500) width 780 length 980 status demolish
+}
+```
+
+### Roof window — a window in the roof plane
+
+```
+roof_window [id=<id>] at (x,y) width <mm> length <mm> [roof <id>] [status existing|demolish|new]
+```
+
+A window set into a declared roof plane (card RM9.146). `at` is its centre on the plan, `width`
+runs along the plane's level line and `length` up the slope, both as the product is sized
+(a 780 × 1180 window is `width 780 length 1180`). Its roof is the one named with `roof <id>`,
+or else the one roof of its storey whose planes lie over `at`. The window draws one thin
+dashed rectangle on the roof's layer (`A-ROOF`): its footprint, the length foreshortened by
+the slope (`length · cos(pitch)`), so on a 26° slope a 1180 mm window is 1060.58 mm deep on
+the plan. Nothing else is cut or drawn. Under `grid`, `at` and `width` snap as a window's do;
+`length` does not, since it is measured up the slope.
+
+The roof has to have planes: a `ridge`, `rise` or `edges` roof does, a bare `roof overhang`
+does not. With no such roof over `at`, with two, or with a `roof <id>` that names no roof
+with planes, the window is refused with
+[`E_ROOF_WINDOW_HOST`](error-codes.md#e_roof_window_host) (two roofs over `at`: name one). The
+footprint has to lie within one face of that roof: across a ridge, a hip or a valley, or past
+the roof's outline, the window is refused with
+[`E_ROOF_WINDOW_FACE`](error-codes.md#e_roof_window_face), as is a `width` or `length` of
+zero or less. A refused window draws nothing. A `roof_window` belongs to its storey; inside a
+`component` it is refused as a roof is ([`E_ROOF_PLACEMENT`](error-codes.md#e_roof_placement)),
+and a placed whole-file import carries it, turned and mirrored with the rest.
+
+A roof window does not change the roof: the planes, the lining, `describe --facts headroom`
+and the `--overlay headroom` lines are the same with it and without it. `describe --json` lists
+it under `roof_windows`, with its roof, centre and size; when the plan states a height, as for a
+door's head, it adds `sill` and `head`, the heights of its lower and upper edge on the plane
+(`z(at) ∓ length/2 · sin(pitch)`). A written `status` (a wall's vocabulary, the
+last clause) is listed as `status`; like a roof's, it draws nothing. It also says which roof hosts
+the window where [one roof replaces another](#status-in-a-remodel).
+When the plan writes `legend`, a plan with a drawn roof window gains one row, its swatch the
+dashed line; the row's words are the `sheet text` key `roof_window`.
+
+```arch
+plan "Attic window" {
+  units mm
+  height 2600
+
+  wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }
+  room id=attic at (100,100) size 7800x4800 label "Attic" uses bedroom
+
+  roof overhang 600 ridge x pitch 26
+  roof_window id=rw1 at (4200,1500) width 780 length 1180
 }
 ```
 
@@ -3242,7 +3401,7 @@ cascade — the radius would otherwise be read as the next vertex.)
 
 `examples/garden-house.arch` uses both of the styles that read at a domestic scale: a `panel`
 enclosure round the pool — which is the drawing saying what the model does not, since ground
-obstructs nothing, water included — and a `picket` street frontage that stops either side of
+obstructs nothing, water included — and a `picket` street frontage that stops short of
 the path and the drive.
 
 ### Route — a way across the site
@@ -3768,6 +3927,7 @@ authored window kind or `glazed_sliding` stands alone in the legend, where the E
 | `area_basis` | `Room areas net of walls (* room outline)` | One note per sheet, including DXF, when a wall deduction changes a printed figure or a stamp carries an asterisk. An asterisk identifies an outline measurement where exact net area is unavailable |
 | `net` `up` `down` `north` | `net` `UP` `DN` `N` | In the drawing: the net stamp's word, a stair's or escalator's word, the north arrow's letter |
 | `route_ped` `route_veh` `route_fire` `route_service` | `pedestrian route` `vehicle route` `fire access route` `service route` | The legend's row for each route kind the plan shows |
+| `roof_window` | `roof window` | The legend's row when the plan draws a roof window |
 
 The door and window tags (`D01`, `W01`), the axis bubbles and `m²` are handles and units, and have
 no key. What you wrote yourself, such as a room's `label`, a `notes` line or a title value, is
@@ -3936,6 +4096,7 @@ no ground, because it ignores keys it does not know.
 | `axes`, `site boundary`, `schedule rooms`, `schedule openings`, `schedule outdoor`, `legend`, `notes` | the statement |
 | `theme`, `style` | paint |
 | `accTitle`, `accDescr` | the accessible title and description |
+| `extension` | an element of a plugin's own kind (`planToJson(src, { plugins })`): one row per kind and storey, `text` its keyword, `ids` its elements; the document has no row for it. A plugin that replaces a built-in kind is treated as that kind: reported under its row when the kind is not projected, otherwise projected from the built-in's resolved shape, which only a replacement that keeps the built-in's `resolve` is sure to have |
 
 **Where a keep may stand.** In the plan or a `level` block, inside `for`, `if` and `zone`. Not
 inside a `component` (it would be checked once per instance, in its own frame): `E_KEEP_PLACEMENT`.
@@ -4910,7 +5071,7 @@ are pure serializers of the same `scene`:
 | Format | API | CLI | Dependency |
 |--------|-----|-----|------------|
 | SVG | `compile().svg` | `archlang compile p.arch` | none (default) |
-| DXF | `toDxf(scene)` | `archlang compile p.arch -f dxf` | none (zero-dep) |
+| DXF | `toDxf(scene, { roomAreas: true })` | `archlang compile p.arch -f dxf` | none (zero-dep) |
 | TXT | `renderAscii(scene)` | `archlang compile p.arch -f txt` | none (zero-dep ASCII plan) |
 | JSON | `planToJson(source)` | `archlang compile p.arch -f json` | none (the Plan JSON `--from-json` reads; the plan's model, not a drawing of the scene) |
 | PDF | `toPdf(scene)` | `archlang compile p.arch -f pdf` | optional `pdfkit` (vector, text selectable) |
@@ -4933,6 +5094,14 @@ no embedded font can draw still renders as an empty box, and the CLI names it wi
 warning: `W_CJK_FONT_MISSING` when the CJK package was left out (e.g.
 `--omit=optional`), `W_GLYPH_UNSUPPORTED` for any other script (Thai, Arabic, …).
 SVG output is unaffected either way: it uses the viewer's own fonts.
+
+**Room outlines in DXF.** CLI and Playground plan exports put one closed `LWPOLYLINE` per
+room on the non-plotting layer `A-AREA`. Measure this layer alone for centreline areas. The
+drawing keeps its separate `A-FLOR` lines. Curves use DXF bulges. Join the group 1000 strings
+in each entity's `ARCHLANG` XDATA in order and parse the JSON pair `[id, label]`. An unnamed
+room has an empty label. Library callers can opt in on the original scene from `compile` or
+`toScene`. The one-argument call keeps the original drawing, and copied or deserialized scenes
+lack the room geometry. A measurement that exceeds the work limit omits the area layer.
 
 **DXF units and layers.** The DXF is ASCII, headed AutoCAD 2000 (`AC1015`), and declares
 its unit: `$INSUNITS` 4 (millimetres) and `$MEASUREMENT` 1 (metric), so a CAD program
@@ -4969,8 +5138,8 @@ another angle or a curved one the block is drawn as the plan has it. Every `dim`
 is a rotated `DIMENSION` that measures along its own line, with an anonymous `*D` block holding what the
 drawing drew. Its `R`, `φ` or `text` is an override, and so is a figure that is not a whole number of
 millimetres; any other figure is the reader's own measure. A cased `opening` and an uncatalogued
-`furniture` word stay plain entities. Exploding the file gives the same entities as a flat export, and
-the check is [ezdxf](https://ezdxf.mozman.at/), an independent reader, run in CI. The file is a
+`furniture` word stay plain entities. Apart from the room loops on `A-AREA`, exploding
+the file gives the same entities as a flat export, and the check is [ezdxf](https://ezdxf.mozman.at/), an independent reader, run in CI. The file is a
 complete AutoCAD 2000 one: every object has a handle and an owner, and the file holds the tables, the
 two reserved blocks and the OBJECTS section the format requires. A hatch that is not solid names its
 standard pattern (`ANSI31`, `AR-B816`, …) and carries that pattern's definition lines, so a reader
@@ -4989,7 +5158,8 @@ where the optional renderer is absent it reports the catalogued `E_PNG_DEPENDENC
 (with a `fix`), or fetches it with `--install`. Render many files at once with
 `archlang batch …`, and embed plans in Markdown with `archlang md doc.md` (renders each
 fenced `arch` block to an image link; `--keep-source` keeps each block's source after its
-image, folded). `archlang manifest --json` prints this whole CLI
+image, folded; `--in-place` updates the file itself, each block kept folded under its image, and a
+rerun changes only the images whose plan changed). `archlang manifest --json` prints this whole CLI
 surface — commands, flags, formats, lint profiles, error codes — as structured data.
 
 To read that surface rather than parse it: `archlang help` lists every command,
@@ -5082,14 +5252,20 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
   also via `archlang compile --overlay circulation`. `["headroom"]` draws the clear-height lines
   under a declared roof lining on each storey's page: where the clear height crosses 1.00 m and
   2.00 m, the lines the opt-in `headroom` fact of `describe` reports (above, under **Declared
-  planes**). Each is a thin dashed line: a 1.00 m line chain-dashed (long and short dashes), a
+  planes**), and on a storey under the roof of a storey below, the 0.00 m line where that roof meets the
+  floor. Each is a thin line: a 0.00 m line solid, a 1.00 m line chain-dashed (long and short dashes), a
   2.00 m line in short dashes, so an unlabelled line still says its height, and both apart from the
-  eaves line's longer dashes. Each is labelled with its height beside it ("1.00 m", with the plan's
-  decimal mark), inside its room and clear of the walls, the text on the page, furniture and fixture
-  symbols and the other headroom lines; a line too short for its label, or with no such place, is
+  eaves line's longer dashes. The ridge of a `ridge x|y` roof is drawn with them, with or without a
+  lining, on `A-ROOF` in the eaves line's own dashes, as the ridge of an `edges` roof always is; on a
+  storey above that the roof covers, over the rooms read under it. Each
+  clear-height line is labelled with its height beside it ("1.00 m", with the plan's
+  decimal mark), a 0.00 m line on the side with headroom, inside its room and clear of the walls, the
+  text on the page, furniture and fixture
+  symbols, the ridge and the other headroom lines; a line too short for its label, or with no such place, is
   drawn without one. In DXF the lines and labels sit on the layer `A-CLNG-HGHT`, a 1.00 m line in the
-  `CENTER` linetype and a 2.00 m line in `HIDDEN`. A room the measurement leaves out (its `omitted`
-  in `describe`, but `no-lining`) is named by
+  `CENTER` linetype, a 2.00 m line in `HIDDEN` and a 0.00 m line in `CONTINUOUS`. A room the measurement
+  leaves out (its `omitted` in `describe`, but `no-lining`; for `roof-outline`, with the roof statement
+  that has no planes in a note), or draws with its 0.00 m lines only (its `unlined`), is named by
   [`W_HEADROOM_NOT_DRAWN`](error-codes.md#w_headroom_not_drawn). The drawn content is otherwise
   unchanged (only a DXF's handle seed and layer count, and a PDF's font subset and offsets, follow
   the new content), and `describe()` and `lint()` never learn the option. The lines and labels join
@@ -5361,6 +5537,66 @@ untransformed). The inherited action assumes the built-in's resolved shape, so a
 replacement whose `resolve` returns a different shape must provide its own
 `transform`.
 
+**`reads` — what the element depends on.** The core cannot read a plugin's
+node when the plugin adds a new kind, or replaces a built-in with its own
+`resolve`. A wrapper that keeps the built-in's `resolve` (`{ ...builtin, render }`)
+resolves the built-in's node, so the core reads it as it reads the built-in, and
+never calls its `reads`; which it is follows from the identity of `resolve`. For
+the others, `describe(src, { plugins, facts: ["depends"] })`, `impact()`, the
+editor's rename and the resolver's sweep of what an error value takes learn what
+a statement reads from `reads(node)`. `node` is the shared parse node: read it,
+never change it. It returns `{ exprs, ids? }`: every expression the statement
+evaluates, in source order, and the element ids it names outside an expression,
+as written. An `undefined` entry in `exprs` (an optional clause not written) is
+skipped, and a repeated one read once. The expressions are read as a built-in's
+are: the names they read become the element's `params`, a datum's room (`a.cx`)
+its `on`, an axis its `axes`; the `ids` go to `on`. Given, `reads` is the whole
+truth for the statement.
+
+Without a usable `reads`, nothing proves what the element depends on. It gets no
+row in `depends.elements` (no empty lists that would read as "depends on
+nothing"), the sweep takes nothing from it, and a rename of a name written
+anywhere in its statement, a string's `{…}` included, is refused. It is listed in
+`depends.unknown`, and in `impact()`'s `unknown` with the `side` it was read on
+(one unknown on both sides is listed once, as the after side reads it), under one
+of three reasons:
+
+- `reads-undeclared`: the plugin declares no `reads`.
+- `reads-invalid`: the declaration is malformed. An entry of `exprs` is not an
+  expression tree as the parser builds one (a node missing a field, a node reached
+  twice, as in a cycle), an id is not a string or names no element of the storey,
+  or `reads` threw. Checking it never throws. The sweep takes nothing from such an
+  element. The editor, which does not resolve, treats an id that no statement of
+  the plan writes as naming nothing, and also treats as malformed an expression
+  whose span lies outside its statement, so it never edits there.
+- `no-statement`: the resolved element carries no span that finds its statement
+  (its `resolve` dropped `span`), so the entry has no `span` either.
+
+The other two carry the statement's byte `span`. The `impact()` summary lists
+these elements under `Unknown dependencies (n)`. Their own statement gives them
+no dependency, and one unknown after the edit is not given what it read before
+it either, so outside a `place` they are never `held`, and a change of one ends
+with an empty `why`. Inside a `place`, the names the instance's `at (x, y)`
+reads still reach them. A lock on such an element is still checked. For any
+element of a plugin's def (unknown or not), `impact()` compares every resolved
+field the plugin wrote: only the core's own bookkeeping is left out (a `span`
+key, or one ending in `Span`, that holds a span; the `_zone`, `_file`,
+`_instance`, `_component`, `_placement`, `_idAuthored`, `_unplaced` and
+`_errorValue` stamps). A `clearSpan` of 400 or a `_w` is a value, and a `Map` or
+`Set` is compared by its entries, so a change to any of them is a change, and a
+violation of a lock on the element.
+
+The dependency facts do not read a plugin's element as a built-in's either: a
+replaced `furniture` or `wall` gets no `hostWallId` and no `contacts` from the
+core, and a replaced `room` is no room the contacts are measured against.
+
+**`lint()` with plugins.** `lint(src, { plugins })` draws the plan with the
+plugins' elements, as `compile()` does. The drafting rules that read the drawn
+sheet (`W_ANNOTATION_OVERLAP`, `W_DIM_THICKNESS_UNPLACED`, and the drawing budget
+they check first) measure and draw a plugin's element with its own def. Before,
+they drew with the built-in elements, so a replaced kind was drawn from the
+built-in's shape and could throw.
+
 ### Community packages
 
 The [package list](../docs-site/extend.md#community-packages) names the packages and tools built on
@@ -5377,5 +5613,8 @@ A community entry is listed in one of two tiers:
 - **tool**: a public source repository under an OSI-approved licence that reads or writes ArchLang
   plans or their exports, whether or not it is also on npm. The list itself carries the independence
   and no-compliance marking.
+
+A new entry comes with one picture of what it produces, or names an example we can run to make one; an
+entry without a picture is listed as having none.
 
 We remove entries that stop meeting these conditions.

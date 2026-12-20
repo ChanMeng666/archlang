@@ -1,7 +1,7 @@
 ---
 paths:
   - "docs/**/*.md"
-  - "README.md"
+  - "scripts/templates/*.md"
   - "CONTRIBUTING.md"
 ---
 
@@ -21,3 +21,5 @@ paths:
 - A docs example never names a new fixture family (`.claude/rules/glyphs.md` § Traps): show it in prose.
 - **`docs-site/sync-docs.mjs` copies `docs/*.md` and root artifacts into the site** (gitignored
   there). Edit the repo-root source, never the copy.
+- A page's figures are placed by the text of one of its lines (`PAGE_PICTURES`, `docs-site/page-pictures.mjs`).
+  When the docs build names a figure after you edit that line or heading, update the row's `at`/`section`.

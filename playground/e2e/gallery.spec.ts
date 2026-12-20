@@ -166,6 +166,21 @@ test.describe("plan gallery", () => {
     await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/^#z=[A-Za-z0-9_-]+$/);
   });
 
+  // Card RM9.265: the fade's animation does not run under reduced motion, so its end never came and
+  // the class stayed on the drawing for good.
+  test("under reduced motion a plan picked here carries no fade class", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await waitForPlan(page);
+    const before = await page.locator(".pz-stage svg").innerHTML();
+    await openGallery(page);
+    await planCard(page, "Two-bed flat").click();
+    await expect
+      .poll(async () => (await page.locator(".pz-stage svg").innerHTML()) !== before, { timeout: 5000 })
+      .toBe(true);
+    await expect(page.locator(".pz-stage svg")).not.toHaveClass(/\bpg-fade-in\b/);
+  });
+
   // Card SR8.2 (SR7.41): a plan that `import`s its parts from examples/showcase/lib/ compiles here,
   // against the library the playground bundles (src/libs.ts), from a pick and from a shared link.
   test("kit-of-parts, which imports its parts, opens and draws its rooms, from a pick and from its link", async ({
@@ -228,6 +243,9 @@ test.describe("plan gallery", () => {
       .locator("#gallery .gal-card")
       .evaluateAll((cs) => cs.filter((c) => (c as HTMLElement).tabIndex === 0).length);
     expect(stops, "one tab stop in the grid").toBe(1);
+    // From the first card: the default need not be it (card RM9.232).
+    await page.keyboard.press("Home");
+    await expect(planCard(page, ROWS[0]!.label)).toBeFocused();
     await page.keyboard.press("ArrowRight");
     await expect(planCard(page, ROWS[1]!.label)).toBeFocused();
     // Down moves to the next row of cards, Up back to the row above.

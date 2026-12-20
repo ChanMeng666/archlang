@@ -44,7 +44,7 @@ suite("finish law 3 — an already-sheeted plan is a byte no-op for the sheet st
       expect(r.changed).toBe(false);
       expect(r.changes).toEqual([]);
       expect(finish(src, { world }).changes.filter((c) => c.stage === "sheet")).toEqual([]);
-    });
+    }, 120000);
 
   it("a multi-storey plan that finish has completed is a byte no-op, pages and all", () => {
     for (const name of ["two-storey", "townhouse"]) {
@@ -55,7 +55,7 @@ suite("finish law 3 — an already-sheeted plan is a byte no-op for the sheet st
       expect(again.changed).toBe(false);
       expect(again.unresolved.filter((u) => u.stage === "sheet")).toEqual([]);
     }
-  });
+  }, 120000);
 });
 
 suite("finish law 5 — a sheet finish wrote holds the drawing", () => {

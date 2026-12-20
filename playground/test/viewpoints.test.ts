@@ -8,6 +8,7 @@ const stair: Shot = {
   view: {
     camera: "walk",
     storeys: "all",
+    roof: true,
     pose: { position: [1000, 3200, 3100], yaw: 1, pitch: -0.56, level: 2, fov: 63, stair: { id: "s", from: 1, to: 2 } },
   },
 };
@@ -20,6 +21,7 @@ describe("visitor cameras", () => {
     expect(list[0]).toEqual({ ...stair, name: "楼梯" });
   });
   it("rejects malformed bookmarks and links before a camera receives them", () => {
+    expect(readShot({ ...stair, view: { ...stair.view, roof: "false" } })).toBeUndefined();
     expect(readBookmarks("[null,{}]")).toEqual([]);
     expect(readBookmarks("{")).toEqual([]);
     expect(readShot({ ...stair, eye: Infinity })).toBeUndefined();

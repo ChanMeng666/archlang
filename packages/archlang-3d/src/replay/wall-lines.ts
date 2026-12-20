@@ -19,6 +19,11 @@
  * wall) nothing is drawn, as `EdgesGeometry`'s 30° threshold did. The true inside corners at a T or
  * an X junction stay (README §6.3 of the product roadmap).
  *
+ * A top that follows a declared roof plane (card RM9.77) is neither vertical nor horizontal. Its rim is
+ * drawn by the wall faces under it, whose slanted top edge the vertical plane's sum leaves uncancelled,
+ * so the face itself adds a line only where it meets another such face at 30° or more (the ridge across
+ * a gable wall's top), never the seams of its own triangles.
+ *
  * The faces two prisms share are left out of what is drawn (`wallFaces`): drawn, they leak through
  * a flat face seen at a grazing angle along the very seams the outline no longer draws. Inside one
  * node (a lintel's end on its jamb) always, since a node rises as one piece. Between two nodes (a
@@ -275,6 +280,18 @@ export function sweep<T extends { t0: number; t1: number }>(
   }
 }
 
+const COS_30 = Math.sqrt(3) / 2;
+const dot = (p: readonly number[], q: readonly number[]): number =>
+  (p[0] as number) * (q[0] as number) + (p[1] as number) * (q[1] as number) + (p[2] as number) * (q[2] as number);
+/** The unit normal of triangle `abc`. */
+function unitNormal(a: readonly number[], b: readonly number[], c: readonly number[]): number[] {
+  const u = b.map((x, i) => x - (a[i] as number)) as [number, number, number];
+  const v = c.map((x, i) => x - (a[i] as number)) as [number, number, number];
+  const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]] as const;
+  const len = Math.hypot(...n) || 1;
+  return n.map((x) => x / len);
+}
+
 function storeyLines(
   nodes: readonly LineSource[],
   members: readonly number[],
@@ -288,6 +305,9 @@ function storeyLines(
   const dirs = new Map<string, [number, number]>();
   /** A vertical face's slanted edges (a side quad's diagonal): cancelled end to end, in their plane. */
   const pairs = new Map<string, { a: number[]; b: number[]; net: number; nodes: number[] }>();
+
+  /** Every edge of a face that is neither vertical nor horizontal, with the faces on it. */
+  const tilted = new Map<string, { a: number[]; b: number[]; faces: Array<{ node: number; normal: number[] }> }>();
 
   const push = (plane: string, line: string, e: Edge): void => {
     const key = `${plane}|${line}`;
@@ -359,8 +379,15 @@ function storeyLines(
       const flatInPlan =
         det((b[0] as number) - ax, (b[2] as number) - az, (c[0] as number) - ax, (c[2] as number) - az) === 0;
       if (!flatInPlan) {
-        // Neither vertical nor horizontal: a prism builds none. Outlined whole, as a face of its own.
-        for (const [p, q] of sides) (segs[ni] as Seg[]).push([...p, ...q] as Seg);
+        // Neither vertical nor horizontal: a top under a roof plane (card RM9.77).
+        const normal = unitNormal(a, b, c);
+        for (const [p, q] of sides) {
+          const [u, v] = lexLess(p, q) < 0 ? [p, q] : [q, p];
+          const key = `${u.join(",")}|${v.join(",")}`;
+          const was = tilted.get(key);
+          if (was) was.faces.push({ node: ni, normal });
+          else tilted.set(key, { a: u, b: v, faces: [{ node: ni, normal }] });
+        }
         continue;
       }
       const far = a[0] !== b[0] || a[2] !== b[2] ? b : c;
@@ -437,6 +464,17 @@ function storeyLines(
       };
       (segs[r.node] as Seg[]).push([...end(r.t0), ...end(r.t1)]);
     }
+  }
+
+  for (const key of sortedKeys(tilted)) {
+    const { a, b, faces } = tilted.get(key) as NonNullable<ReturnType<typeof tilted.get>>;
+    const sharp = faces.some((f, i) => faces.slice(i + 1).some((g) => dot(f.normal, g.normal) <= COS_30));
+    if (!sharp) continue;
+    const node = lastRaised(
+      faces.map((f) => f.node),
+      rank,
+    );
+    (segs[node] as Seg[]).push([...a, ...b] as Seg);
   }
 
   for (const key of sortedKeys(pairs)) {
@@ -581,6 +619,49 @@ export function withFaces(
   return { positions: parts.positions, indices: parts.base.concat(mode === "joined" ? parts.joined : parts.alone) };
 }
 
+/**
+ * Whether a triangle belongs to the cut top of a wall's part under the slab above, `cutTop` µm up (card
+ * RM9.206): level there and looking up, so an opening's lintel that starts at that height is none.
+ * `undefined` for a wall with no such part.
+ */
+export function steppedTop(n: {
+  positions: readonly number[];
+  indices: readonly number[];
+  cutTop?: number;
+}): ((tri: readonly number[]) => boolean) | undefined {
+  if (n.cutTop === undefined) return undefined;
+  const at = (v: number): number[] => [0, 1, 2].map((k) => n.positions[3 * v + k] as number);
+  return (tri) => {
+    const [a, b, c] = tri.map(at) as [number[], number[], number[]];
+    return [a, b, c].every((p) => p[1] === n.cutTop) && (unitNormal(a, b, c)[1] as number) > 0;
+  };
+}
+
+/**
+ * Whether a triangle belongs to the cut top of a wall that follows a roof plane (card RM9.77), which
+ * slopes: a face looking up that is not level, or a level one no lower than those (where a slab or the
+ * wall's own height cuts the slope off). `undefined` for a wall with no such face.
+ */
+export function slopedTop(n: {
+  positions: readonly number[];
+  indices: readonly number[];
+}): ((tri: readonly number[]) => boolean) | undefined {
+  const at = (v: number): number[] => [0, 1, 2].map((k) => n.positions[3 * v + k] as number);
+  const up = (tri: readonly number[]): boolean => {
+    const [a, b, c] = tri.map(at) as [number[], number[], number[]];
+    // A wall face's normal is level; a roof plane's is at least this far from it (89.4°).
+    return (unitNormal(a, b, c)[1] as number) > 0.01;
+  };
+  const foot = (tri: readonly number[]): number => Math.min(...tri.map((v) => at(v)[1] as number));
+  let low = Infinity;
+  for (let i = 0; i + 2 < n.indices.length; i += 3) {
+    const tri = n.indices.slice(i, i + 3);
+    const ys = tri.map((v) => at(v)[1]);
+    if ((ys[0] !== ys[1] || ys[1] !== ys[2]) && up(tri)) low = Math.min(low, foot(tri));
+  }
+  return low === Infinity ? undefined : (tri) => up(tri) && foot(tri) >= low;
+}
+
 /** A triangle of a vertical plane: its node, its number in the node's `indices`, corners, facing, places along. */
 interface PlaneTri {
   node: number;
@@ -612,6 +693,99 @@ function contested(tris: readonly PlaneTri[]): boolean {
     (b.f > 0 ? up : down).push(b);
   }
   return false;
+}
+
+/** Two heights this near (µm) on one line of a plane are one: each wall rounds the roof over itself. */
+const ONE_Y_UM = 5;
+
+/** One wall's boundary edge along a plane, from `s0` to `s1` (s0 < s1): `up` is +1 where its face lies below it. */
+interface RimEdge {
+  node: number;
+  s0: number;
+  s1: number;
+  y0: number;
+  y1: number;
+  up: number;
+}
+
+/**
+ * Each node's own boundary edges in one vertical plane but the vertical ones (which the others imply),
+ * and whether any of them slants: only a top under a roof plane does (card RM9.77), since a prism's
+ * side has slanted edges only inside it (a quad's diagonal), which cancel here.
+ */
+function rimEdges(tris: readonly PlaneTri[]): { edges: RimEdge[]; slanted: boolean } {
+  const nets = new Map<string, RimEdge>();
+  for (const t of tris)
+    for (let k = 0; k < 3; k++) {
+      const j = (k + 1) % 3;
+      const [sp, sq] = [t.s[k] as number, t.s[j] as number];
+      if (sp === sq) continue;
+      const [yp, yq] = [(t.p[k] as number[])[1] as number, (t.p[j] as number[])[1] as number];
+      const e = sp < sq ? { s0: sp, y0: yp, s1: sq, y1: yq, up: -1 } : { s0: sq, y0: yq, s1: sp, y1: yp, up: 1 };
+      const key = `${t.node}|${e.s0},${e.y0}|${e.s1},${e.y1}`;
+      const was = nets.get(key);
+      if (was) was.up += e.up;
+      else nets.set(key, { node: t.node, ...e });
+    }
+  const edges = [...nets.values()].filter((e) => e.up !== 0);
+  return { edges, slanted: edges.some((e) => e.y0 !== e.y1) };
+}
+
+/**
+ * The visible part of a contested plane in which some wall's top slants (card RM9.77): the same answer
+ * as the grid of {@link storeyFaces}, cell by cell, on strips between the places where an edge starts,
+ * ends or crosses another, each cut by the edges over it into trapezoids. `put` takes each cell: its
+ * two places, its foot and its head at each, and the windings of the nodes over it.
+ */
+function slantedCells(
+  edges: readonly RimEdge[],
+  put: (s: [number, number], foot: [number, number], head: [number, number], over: Array<[number, number]>) => void,
+): void {
+  const yAt = (e: RimEdge, s: number): number =>
+    s === e.s0 ? e.y0 : s === e.s1 ? e.y1 : e.y0 + ((e.y1 - e.y0) * (s - e.s0)) / (e.s1 - e.s0);
+  const places = edges.flatMap((e) => [e.s0, e.s1]);
+  edges.forEach((e, i) => {
+    for (let j = i + 1; j < edges.length; j++) {
+      const g = edges[j] as RimEdge;
+      const [a, b] = [Math.max(e.s0, g.s0), Math.min(e.s1, g.s1)];
+      if (!(b > a) || (e.y0 === e.y1 && g.y0 === g.y1)) continue;
+      const [da, db] = [yAt(e, a) - yAt(g, a), yAt(e, b) - yAt(g, b)];
+      if (da * db < 0) places.push(Math.round(a + ((b - a) * da) / (da - db)));
+    }
+  });
+  const S = sortedUnique(places);
+  const on = (s0: number, s1: number): RimEdge[] => edges.filter((e) => e.s0 <= s0 && e.s1 >= s1);
+  const strips = S.slice(0, -1).map((s0, i) => on(s0, S[i + 1] as number));
+  // The heights met at each place, near ones as one, the same for the strips on both its sides.
+  const levels = S.map((s, i) => {
+    const ys = [...(strips[i - 1] ?? []), ...(strips[i] ?? [])].map((e) => yAt(e, s)).sort((a, b) => a - b);
+    const out: Array<{ from: number; y: number }> = [];
+    let last = -Infinity;
+    for (const y of ys) {
+      if (y - last > ONE_Y_UM) out.push({ from: y, y: Math.round(y) });
+      last = y;
+    }
+    return out;
+  });
+  const level = (i: number, y: number): number => {
+    let at = y;
+    for (const l of levels[i] as Array<{ from: number; y: number }>) if (l.from <= y) at = l.y;
+    return at;
+  };
+  strips.forEach((list, i) => {
+    const [s0, s1] = [S[i] as number, S[i + 1] as number];
+    const rows = list
+      .map((e) => ({ e, y0: level(i, yAt(e, s0)), y1: level(i + 1, yAt(e, s1)) }))
+      .sort((a, b) => b.y0 + b.y1 - (a.y0 + a.y1) || b.y0 - a.y0 || a.e.node - b.e.node);
+    const wind = new Map<number, number>();
+    rows.forEach(({ e, y0, y1 }, k) => {
+      wind.set(e.node, (wind.get(e.node) ?? 0) + e.up);
+      const next = rows[k + 1];
+      if (!next || (next.y0 === y0 && next.y1 === y1)) return;
+      const over = [...wind].filter(([, w]) => w !== 0).sort((a, b) => a[0] - b[0]);
+      if (over.length > 0) put([s0, s1], [next.y0, next.y1], [y0, y1], over);
+    });
+  });
 }
 
 function storeyFaces(
@@ -662,6 +836,44 @@ function storeyFaces(
   for (const key of sortedKeys(planes)) {
     const { tris } = planes.get(key) as { pl: PlanLine; tris: PlaneTri[] };
     if (!contested(tris)) continue;
+    const rim = rimEdges(tris);
+    if (rim.slanted) {
+      // A top under a roof plane (card RM9.77): the grid below has no slanting cell.
+      const at = new Map<number, number[]>();
+      for (const t of tris) for (let k = 0; k < 3; k++) at.set(t.s[k] as number, t.p[k] as number[]);
+      const [first, last] = extent([...at.keys()]);
+      const [pa, pb] = [at.get(first) as number[], at.get(last) as number[]];
+      /** The point at place `s` (a corner's, or on the line between the plane's two ends) and height `y`. */
+      const point = (s: number, y: number): number[] => {
+        const q = at.get(s);
+        if (q) return [q[0] as number, y, q[2] as number];
+        const f = (s - first) / (last - first);
+        const mix = (k: number): number => Math.round((pa[k] as number) + ((pb[k] as number) - (pa[k] as number)) * f);
+        return [mix(0), y, mix(2)];
+      };
+      slantedCells(rim.edges, ([s0, s1], foot, head, over) => {
+        const [p00, p10, p11, p01] = [point(s0, foot[0]), point(s1, foot[1]), point(s1, head[1]), point(s0, head[0])];
+        const cell = (to: number[], facing: number): void => {
+          if (head[1] > foot[1]) to.push(...(facing > 0 ? [p00, p10, p11] : [p00, p11, p10]).flat());
+          if (head[0] > foot[0]) to.push(...(facing > 0 ? [p00, p11, p01] : [p00, p01, p11]).flat());
+        };
+        const [lone] = over as [[number, number]];
+        if (over.length === 1) {
+          cell((out[lone[0]] as FaceFix).add, lone[1]);
+          return;
+        }
+        for (const [o, w] of over) {
+          cell((out[o] as FaceFix).alone, w);
+          shared.add(o);
+          join(o, lone[0]);
+        }
+        const sum = over.reduce((n, [, w]) => n + w, 0);
+        const owner = over.find(([, w]) => Math.sign(w) === Math.sign(sum));
+        if (sum !== 0 && owner) cell((out[owner[0]] as FaceFix).joined, sum);
+      });
+      for (const t of tris) (out[t.node] as FaceFix).hide.push(t.tri);
+      continue;
+    }
 
     // The plane's grid: every place along it and every height its corners have.
     const S = sortedUnique(tris.flatMap((t) => t.s));

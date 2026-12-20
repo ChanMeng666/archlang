@@ -12,8 +12,10 @@
  * nothing on it that WoFlV §3 may deduct first. Otherwise the room keeps the bands it has and its counted
  * area is withheld, never guessed, with the reason:
  *
- * - `coverage`: the room is not measured (`withheld_by` is the headroom fact's `omitted` reason), or
- *   floor of it no lining covers, as much as the headroom fact prints as `uncovered_m2` (`uncovered`);
+ * - `coverage`: the room is not measured (`withheld_by` is the headroom fact's `omitted` reason), it is
+ *   measured under the outer surface of a roof carried up from a storey below, no finished lining being
+ *   declared there (`unlined`: its bands are upper limits), or floor of it no lining covers, as much as the
+ *   headroom fact prints as `uncovered_m2` (`uncovered`);
  * - `use`: the room is not known to be an ordinary room of the dwelling: its uses (`uses …`, else its
  *   label or id) are none (`withheld_by` empty), or one is outside {@link WOFLV_ORDINARY_USES} (those
  *   listed), or it is open to the sky (`open-air`; WoFlV §4 Nr. 3–4 weigh winter gardens and balconies
@@ -31,7 +33,7 @@
  * object on less withholds nothing.
  *
  * A total is the unrounded sum over the storey's rooms, rounded once, and is absent when a room it
- * needs is missing: the band totals when a room has no bands, the counted total when a room's counted
+ * needs is missing: the band totals when a room has no bands or is `unlined`, the counted total when a room's counted
  * area is withheld; `withheld_rooms` then names those rooms, never a sum over a subset. When rooms of the
  * storey overlap (as `W_ROOM_OVERLAP` finds them), their floors would be counted twice, so every total
  * is absent and `overlapping_rooms` names them; each room keeps its own figures. Whenever a total is
@@ -44,8 +46,8 @@
  * runs; past the budget every later room of that storey is withheld as `coverage` with `withheld_by`
  * `["budget"]`, and every total
  * the overlap test did not finish for is absent. The deduction test cuts each piece by the storey's
- * wall bands and voids, the floor the headroom bands leave out, so a column inside a wall withholds
- * nothing.
+ * wall bands and voids and by the strips past a carried roof's line, the floor the headroom bands leave
+ * out, so a column inside a wall, or where that roof is under the floor, withholds nothing.
  */
 
 import type { Point, UseKind } from "../ast.js";
@@ -167,9 +169,9 @@ const meets = (a: BBox, b: BBox): boolean =>
   a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h;
 
 /**
- * The floor of `ring` under `piece` that the headroom bands hold, mm²: floor no wall band and no void takes
- * out. Exact (slab areas), charged before each step. A candidate stands on floor when its pieces' sum is
- * floor by {@link isFloorMm2}.
+ * The floor of `ring` under `piece` that the headroom bands hold, mm²: floor no wall band, no void and no strip
+ * past a carried roof's line takes out. Exact (slab areas), charged before each step. A candidate stands on
+ * floor when its pieces' sum is floor by {@link isFloorMm2}.
  */
 function floorUnder(ring: readonly Point[], piece: BBox, cutters: Storey["cutters"]): number {
   const [x0, y0, x1, y1] = [piece.x, piece.y, piece.x + piece.w, piece.y + piece.h];
@@ -205,6 +207,7 @@ function floorUnder(ring: readonly Point[], piece: BBox, cutters: Storey["cutter
 /** Why `room`, measured as `m`, has no counted area; empty when it has one. */
 function withheldOf(room: RRoom, m: HeadroomMeasure, st: Storey): Pick<WoflvRoom, "withheld" | "withheld_by"> {
   if (m.omitted) return { withheld: "coverage", withheld_by: [m.omitted] };
+  if (m.carried === "unlined") return { withheld: "coverage", withheld_by: ["unlined"] };
   if (isFloorMm2(m.uncoveredMm2!)) return { withheld: "coverage", withheld_by: ["uncovered"] };
   if (isOpenAir(room)) return { withheld: "use", withheld_by: ["open-air"] };
   const uses = [...roomUses(room)];
@@ -212,9 +215,16 @@ function withheldOf(room: RRoom, m: HeadroomMeasure, st: Storey): Pick<WoflvRoom
   if (uses.length === 0 || other.length > 0) return { withheld: "use", withheld_by: other };
   charge(3 * (room.poly?.length ?? 4));
   const ring = roomRing(room);
-  charge(st.candidates.length);
+  // Floor past the line where a carried roof meets it is in no band either.
+  const past = (m.under ?? []).flatMap((c) => c.strips);
+  charge(st.candidates.length + (past.length > 0 ? st.cutters.length + 5 * past.length : 0));
+  const strips = past.map(([x, y, x1, y1]) => {
+    const box = { x, y, w: x1 - x, h: y1 - y };
+    return { rings: [rectRing(box)], box };
+  });
+  const cutters = past.length > 0 ? [...st.cutters, ...strips] : st.cutters;
   const by = st.candidates
-    .filter((c) => isFloorMm2(c.pieces.reduce((n, p) => n + floorUnder(ring, p, st.cutters), 0)))
+    .filter((c) => isFloorMm2(c.pieces.reduce((n, p) => n + floorUnder(ring, p, cutters), 0)))
     .map((c) => c.id);
   return by.length > 0 ? { withheld: "deduction", withheld_by: by } : {};
 }
@@ -258,7 +268,7 @@ export function woflvFacts(plans: readonly ResolvedPlan[], measured: readonly He
     const out = rooms.map((room, k): WoflvRoom => {
       const m = ms[k]!;
       const w = why[k] ?? { withheld: "coverage", withheld_by: ["budget"] };
-      if (!m.bandsMm2) bandsWhole = false;
+      if (!m.bandsMm2 || m.carried === "unlined") bandsWhole = false;
       if (w.withheld) {
         countedWhole = false;
         left.push(room.id);

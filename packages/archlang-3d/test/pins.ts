@@ -6,7 +6,10 @@
  * leaves the pin alone and a moved digest always means moved geometry or a changed writer. A real GLB
  * names the package's version (`GLB_GENERATOR`; `test/glb.test.ts` says so).
  */
-export const PIN_GENERATOR = "archlang-3d 0.0.0";
+export const PIN_VERSION = "0.0.0";
+export const PIN_GENERATOR = `archlang-3d ${PIN_VERSION}`;
+/** A Scene3D's `meta.tool` as a pin hashes it: both versions `PIN_VERSION`, so a bump of either moves no pin. */
+export const PIN_TOOL = { archlang3d: PIN_VERSION, archlang: PIN_VERSION } as const;
 
 /**
  * laneway-house's GLB, SHA-256, written with `PIN_GENERATOR`. Taken on Windows / Node 24 at the commit

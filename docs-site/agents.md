@@ -1,8 +1,14 @@
+<script setup>
+import SimDemo from "./.vitepress/theme/components/SimDemo.vue";
+</script>
+
 # Use ArchLang from an AI agent
 
 ArchLang is built to be driven by an AI agent end-to-end — **through its CLI**, with no server and
 nothing to configure. An agent can learn the whole language, author a plan, render it, and **verify
 it matches intent without ever looking at an image** — token-cheap and in any harness.
+
+<SimDemo which="cli" />
 
 ## No install
 

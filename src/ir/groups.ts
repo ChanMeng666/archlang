@@ -34,8 +34,9 @@ export interface ResolveGroup {
 export interface PlacedGroup {
   /** Every diagnostic the group raised, in the order it raised them. */
   diagnostics: Diagnostic[];
-  /** Each entry's element in the instance's LOCAL frame, parallel to the group's entries. */
-  local: ResolvedElement[];
+  /** Each entry's element in the instance's LOCAL frame, parallel to the group's entries;
+   *  `undefined` where a plugin's result was refused at resolve (`E_PLUGIN_SHAPE`). */
+  local: (ResolvedElement | undefined)[];
   /** The elements carried into plan coordinates, in entry order (dropped ones absent). */
   carried: ResolvedElement[];
 }
@@ -103,6 +104,8 @@ export function descendantView(
     if (!rel) continue;
     const derived: RWall[] = [];
     for (const local of done.local) {
+      // Refused at resolve (`E_PLUGIN_SHAPE`): the descendant's own pass reported it.
+      if (local === undefined) continue;
       const def = registry.byKind.get(local.kind);
       if (local.kind !== "wall" && local.kind !== "room" && !def?.yieldsWalls) continue;
       const v = tryTransformElement(rel, local, def);
@@ -332,6 +335,7 @@ export function markPlacement(r: ResolvedElement, node: AstElement, fromStrip: b
     case "walls":
     case "section":
     case "route":
+    case "roof_window":
       return;
     default: {
       // A new element kind with no case fails the typecheck here.

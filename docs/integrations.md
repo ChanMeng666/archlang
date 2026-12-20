@@ -79,6 +79,8 @@ unpinned: Cursor users keep PNG output and offline use, and nothing is sent.
 
 `https://mcp.archlang.uk/mcp` is the same tool set over Streamable HTTP, with no sign-in
 ([ADR 0026](adr/0026-hosted-mcp-worker.md)). claude.ai takes it as a custom connector; it is listed in the Claude Connectors Directory, and `compile` renders as an MCP App card.
+The directory's carousel loads its pictures from `docs-site/public/claude-directory/`, so those files stay
+where they are: the hosted viewer page with real results from the hosted compiler, not screenshots of Claude.
 
 ## Submission
 
@@ -115,6 +117,17 @@ branch by hand.
 - The portal can tie a refusal to the original submission, and then a new commit may not clear it;
   its remedy for a plugin that was never live is to withdraw (Settings; this closes any open appeal)
   and submit again. Submitting the same repository and path again reopens the same submission.
+- A passed scan can still be followed by an automatic refusal after publishing was requested.
+  `Review didn't finish` (`AUTO_REFUSED`) names no fault in the plugin. "Submit latest version"
+  scans the same commit again; the one time this was tried, the finding came back. The options then
+  are to rescan later or to appeal.
+- Each decision can be appealed once
+  ([directory docs](https://claude.com/docs/plugins/submit)), from the plugin page's Review tab;
+  replies show on the case page linked there. A new version closes an open appeal unless it is
+  refused for the same reasons, so the hold above also applies until the appeal is closed.
+- The [directory docs](https://claude.com/docs/directory/submission-status) give
+  `directory@anthropic.com` for questions about a plugin submission. The owner approves the exact
+  text of an appeal or an email before it is sent.
 
 ### OpenAI plugin directory (Codex and ChatGPT)
 

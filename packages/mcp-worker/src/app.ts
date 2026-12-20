@@ -7,6 +7,10 @@
  *   GET  /v/<render>/svg/<p>    the same drawing pinned to one compiler: the only immutable path
  *   POST /check                 a plan linted: the `arch lint --json` document (card CR10)
  *   GET  /                      the `read_me` text
+ *   GET  /.well-known/openai-apps-challenge   OpenAI's domain-verification token as text; 404 while unset
+ *
+ * `npm run gen:mcp-http-contract` reads these routes from `route()` below, and this table for their
+ * summaries, into the OpenAPI contract `packages/mcp-worker/http-contract.openapi.json` (card AF49).
  *
  * Bounded before any compile work, by counts, never by a clock: a body over
  * {@link BODY_CAP_BYTES}, a JSON-RPC batch over {@link MAX_BATCH_MESSAGES}, or any tool argument
@@ -67,7 +71,7 @@ const CORS: Record<string, string> = {
   "access-control-allow-methods": "GET, HEAD, POST, OPTIONS",
   "access-control-allow-headers":
     "content-type, accept, if-none-match, mcp-protocol-version, mcp-session-id, last-event-id",
-  "access-control-expose-headers": "etag, content-location",
+  "access-control-expose-headers": "etag, content-location, x-archlang-check-scope",
   "access-control-max-age": "86400",
 };
 
@@ -686,10 +690,30 @@ export function checkRequest(
 }
 
 /**
+ * What a `/check` report vouches for, sent with each report as its `x-archlang-check-scope` header,
+ * a structured-field dictionary (RFC 9651). `checked` is what ran: `lint`. `unchecked` lists what the
+ * report cannot vouch for: `compile`, the errors and warnings only compiling raises (two overlapping
+ * rooms, `W_ROOM_OVERLAP`, and the drawing budget, `E_DRAWING_LIMIT`, among them); `keep`, whether
+ * the plan holds its `keep` conditions; and `intent`, whether it meets a brief. `tools` names the MCP
+ * tools at `/mcp` that check them: `validate` with `strict: true` reports what only compiling raises,
+ * a broken hard keep included (the default grade, `W_KEEP_VIOLATED`), and checks the brief given as
+ * its `intent`; it does not report a broken soft keep, so `describe` gives `holds` for each keep of
+ * any grade.
+ */
+export const CHECK_SCOPE = "checked=lint, unchecked=(compile keep intent), tools=(validate describe)";
+
+/**
  * `POST /check`: the plan linted, answered with the document `arch lint --json` prints for it
  * (`lintReport`, the same keys and bytes; `rule` on each warning a ruleset number drives, card
  * RM1.6b). A checked plan is a 200 whatever it holds: `ok` says whether it passed. Imports are not
- * read (no World), so each `import` is `E_IMPORT_NOT_FOUND`, as the CLI reports a missing module.
+ * read (the hosted server reads no files), so each `import` is `E_IMPORT_NOT_FOUND`, as the CLI
+ * reports a missing module. It is lint alone: `ok` says the lint passed, not that the plan compiles
+ * clean, holds its `keep` conditions or meets a brief. The report leaves out the errors and warnings
+ * only compiling raises (`W_ROOM_OVERLAP`, the drawing budget's `E_DRAWING_LIMIT` and a broken hard
+ * keep's `W_KEEP_VIOLATED` among them), and no intent is read (a JSON body's other keys are ignored).
+ * For those, call the MCP tool `validate` at `/mcp` with `strict: true` and the brief as its
+ * `intent`. It reports a broken hard keep (the default grade) but not a soft one: `describe` gives
+ * `holds` for each keep of any grade. The report's `x-archlang-check-scope` header says so.
  */
 async function handleCheck(req: Request, url: URL, env: Env): Promise<Response> {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
@@ -719,7 +743,9 @@ async function handleCheck(req: Request, url: URL, env: Env): Promise<Response> 
   } catch {
     /* telemetry never fails a request */
   }
-  return jsonResponse(lintReport(ask.source, { profile: ask.profile, strict: ask.strict }), 200);
+  return jsonResponse(lintReport(ask.source, { profile: ask.profile, strict: ask.strict }), 200, {
+    "x-archlang-check-scope": CHECK_SCOPE,
+  });
 }
 
 // ---------------------------------------------------------------------------

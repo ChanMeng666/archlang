@@ -1,0 +1,298 @@
+# editor-host
+
+A minimal host for an editor that embeds ArchLang: a document whose source the author keeps
+changing, a drawing beside it, and a check. The host has three questions to answer for each
+revision, and it must not answer them wrong: **can it be drawn**, **did the check finish**, and
+**what is left to handle**. `host.mjs` answers them from the public `compile()` and `lint()` alone,
+and keeps each revision's source, compile, drawing and check results together. The design case it
+follows is [editing a door in a document](../../docs/plans/product-roadmap/design/agent-design.md#editor-host).
+
+Written against this repository's source after `@chanmeng666/archlang` 1.74.1; it uses only
+`compile()` and `lint()`. Copy `host.mjs` into your own project and install the package beside it:
+
+```sh
+npm install @chanmeng666/archlang
+node host.mjs example/1-valid.arch example/2-unclosed.arch example/3-empty.arch example/4-notes.arch
+node host.mjs --no-check example/1-valid.arch
+node host.mjs --locale zh example/names/habitacion.arch
+```
+
+Each file is the next revision of one document. The command prints one line per revision and exits
+0 only when the last one is `clean`. What it prints is in `example/session.txt` and
+`example/session-no-check.txt`.
+
+## The four states
+
+| State | When | What the editor shows |
+|---|---|---|
+| `cannot-draw` | `compile()` returned an error, or no SVG | The last drawing, marked with the revision it came from, as a reference only. The new source stays in the editor to copy out |
+| `unchecked` | Drawn, but the check did not run: none is available, or it failed part way | The drawing; no pass |
+| `needs-attention` | Drawn and checked, and the compiler or the check returned a diagnostic | The drawing, and each diagnostic's code, byte span, storey and file |
+| `clean` | Drawn and checked, and neither returned anything | The drawing |
+
+The state is read from each diagnostic's `severity` and from whether a step ran, never from a
+message's words: messages are prose and change between releases. The host keeps each diagnostic
+whole, as returned. Its list of what to handle names the `code`, `severity`, byte `span`, `level`
+(a multi-storey plan reports a shared problem once per storey) and `file` (set when the span is in
+an imported file, not in the editor's buffer: never paint it over the editor's text).
+
+**`clean` means `lint()` returned nothing, not that every rule applied.** A rule about bedrooms
+judges only a room whose use is known. A room whose label names no use, and that writes no `uses`,
+is outside those rules, and `lint()` says nothing about it (see the name table below). `lint()`
+does not report what it skipped; `lintWithCoverage()` does, but this example keeps to `compile()`
+and `lint()`.
+
+## Traps this host avoids
+
+- **`lint()` returns `[]` for a plan that does not resolve.** It checked nothing, so that empty
+  list is not a pass. The host does not run the check on a revision that cannot be drawn, and
+  records `check.ran: false`, `diagnostics: null`, never `[]`.
+- **An empty plan draws.** `plan "x" {}` compiles with `W_EMPTY_PLAN` and `lint()` returns `[]`.
+  The compile warning stays in the list of what to handle; the check's empty list does not erase
+  it. An empty file cannot be drawn (`E_PARSE`), and it keeps its `W_EMPTY_PLAN` too.
+- **A stale drawing is not the new draft.** When a revision cannot be drawn, `viewOf()` still
+  returns the last drawing, with `fromRevision` and `current: false`, so the screen can say so.
+- **Nothing throws a draft away.** A broken or empty source, a check that throws, or a `compile`
+  the host passes in that throws, each give a record with the source kept as it was typed. (The
+  command itself still fails on a file it cannot read, or a package that does not load.)
+
+## A room with no window, under different names
+
+The check reads a room's use from its label when the plan does not say it with `uses`. Only the
+name changes in `example/names/`; the room has no window in all four.
+
+| File | Label | What `lint()` returns |
+|---|---|---|
+| `room.arch` | `Room` | nothing: no use is read from the name |
+| `habitacion.arch` | `Habitación` | `W_BEDROOM_NO_WINDOW` and `W_ALIAS_MATCH`: read as a bedroom, and flagged as a guess |
+| `estancia.arch` | `Estancia` | nothing: no use is read from the name |
+| `estancia-uses-bedroom.arch` | `Estancia`, `uses bedroom` | `W_BEDROOM_NO_WINDOW` only |
+
+The host shows the difference as returned. `Room` and `Estancia` read `clean` because no rule
+about bedrooms looked at them, not because the room passed one. The use guessed for `Habitación`
+is kept: `W_ALIAS_MATCH` carries a fix that writes `uses bedroom`. To get the same answer for every
+name, the author writes the use; the host does not hide the bedroom warnings to make the rows
+agree.
+Switching the host's own language (`--locale`) changes only its state words: the source, the codes,
+the spans and the state are the same in every language.
+
+## Changing one door's width
+
+`edit.mjs` adds one narrow edit to the same host: set one number, see what it reaches, then cancel,
+confirm or take it back. It uses the public `applyLetOverride()` to make the candidate and
+`impact()` to compare it with the original, and `host.mjs`'s `runRevision()` to draw each side.
+
+```sh
+node edit.mjs --set front_w=1000 --target d_front --protect d_inner example/doors/independent.arch
+```
+
+The command previews each file and never writes; `example/doors/session.txt` is what it prints for
+the six files there. Writing is `openEditor(store)`'s, over a store the host owns
+(`{ read(), write(text) }`): `preview(request)`, `view("original" | "candidate")`, `cancel()`,
+`confirm()` and `revert()`. Only `confirm()` and `revert()` write, once each.
+
+**What it can write.** One door's width, set by one top-level `let` whose value is one numeric
+literal, which that door alone reads. The door changes by its width only: `impact()` calls it a
+resize, its `describe()` row keeps every other field, and its drawn opening widens by the same
+amount at both jambs, so it does not move. The jambs are read off the opening's shape (the scene
+node `compile(…, { annotate: true })` tags with the door's id as its primary shape): on a straight
+wall it is a rectangle whose two short edges are the jambs, measured along the wall, not its
+bounding box. `impact()` calls a door whose position reads the width (`at (600 + front_w / 2)
+from start`) a resize all the same; the jambs tell it apart. Every protected element is checked by
+`impact()`'s lock and unchanged; nothing else changes or holds still; no `keep` that held breaks,
+none that still holds names the door, and none appears or vanishes; and neither `impact()` nor the candidate's own compile and check report
+anything new. The source then differs from the original only in that number.
+
+**How it finds the number.** `applyLetOverride()` returns the new text and the old and new value,
+but no offset. The host compares the original and the candidate: their common start and common end
+bound a window, and only the placements of the old value that this window allows are tried, each
+checked against both whole texts. A placement that is not unique is refused. The old and the new
+value must hold no blank and no comment (the override's own check lets a comment through, since
+the lexer drops it), and the override must take the old value back as a numeric literal, giving
+the original byte for byte. In `example/doors/independent.arch`, the first of two 900 mm doors
+becomes 1000 mm and the second stays 900 mm, in LF or CRLF; a Chinese comment and the same number
+in other text stand ahead of the parameter, so a search for the first `900` would edit a comment.
+
+**What it will not write**, and why (`REASONS` in `edit.mjs`, read from codes, ids and grades,
+never from a message's words). Each leaves the document untouched:
+
+- `shared.arch`, where both doors read `front_w`: `also-changes d_inner`, and
+  `protected-changed d_inner` when it is protected.
+- `reassigned.arch`, a name that is not a top-level `let`, or a value that is not a number:
+  `not-a-parameter`, with `applyLetOverride()`'s `E_SET_OVERRIDE`.
+- The value the parameter already has: `no-change`.
+- `comment-in-value.arch` (a comment between `=` and the number), an expression (`2 * 450`,
+  `2*450`), or a new value given with a comment (`1000 # x`): `not-only-the-number`.
+- A width the wall cannot take (`4000`): `candidate-cannot-draw` and `new-diagnostics`, with
+  `E_OPENING_NIB`.
+- `kept-equal.arch` (`keep equal width d_front d_inner`): `keep-broken`, and for a hard keep also
+  `new-findings W_KEEP_VIOLATED`. A soft or advisory keep is refused too: `impact()` reports a
+  broken keep under `keeps`, not under `diagnostics`. A keep that still holds but names the door
+  is `keep-touched`. A keep broken before and after is `keep-still-broken` when what it misses by
+  moved (`describe()`'s per-target `residuals`): with `d_back` 1400 wide and
+  `keep equal width d_inner d_front d_back soft`, `front_w` 1000 takes `d_front` off it too, while
+  `impact()`, which keys a broken keep by its largest residual (500 mm at `d_back` both times),
+  counts it unchanged.
+- An element that reads the parameter but holds still (a window `max(front_w, 1200)` wide):
+  `scope-unproven`.
+- A parameter read anywhere besides the door's width, such as a grid axis, the site boundary or a
+  demolished wall (in a component too): `scope-unproven` too. `impact()` has no row for these, so
+  when nothing else blocked the edit the host counts the reads in the plan's parsed form and wants
+  exactly one. The same door's `head` changes its `describe()` row, so it gets `not-a-door-width`
+  first; a position that reads the width gets `door-moved`, and a `keep` inside an `if` that reads
+  it `keep-added-or-removed`.
+- A parameter the target does not read: `target-unchanged`. A target that is not a door, or that
+  changes other than by its width: `not-a-door-width` (`fields` names a `describe()` field that
+  moved, such as a `between` door's `centreline_at`). A door that moves as it widens:
+  `door-moved`. A door on a curved wall, whose opening is the cut's annular sector with no two
+  straight jambs to measure: `door-shape-unread`, so whether it moved is not known.
+- A `keep` inside an `if` that reads the parameter, so the edit adds or removes it:
+  `keep-added-or-removed`.
+- A request with no target, a target that is also protected, or a `protect` that is not a list of
+  ids: `request`.
+- An original that does not draw: `original-cannot-draw`. `two-storey.arch`: `multi-storey`.
+- The document changed after the preview, even with the same widths, or after the confirm:
+  `stale`, and the later text stays.
+
+**View-only plans.** A plan the host can draw but not write in is still shown: one that has
+`level` blocks (`impact()` compares the lowest storey only, so it cannot show that the upper door
+reads the same parameter), one whose door width is not a top-level numeric `let`, or one where the
+number cannot be replaced alone. This is an example of one narrow edit, not an editor for the
+whole language.
+
+**Getting the original back.** Every preview keeps the original verbatim (`preview.original`, and
+the `original` side of `view()`). After a confirm, `revert()` writes it back byte for byte, from
+the editor's own copy (not the object `confirm()` returned, which the host may change), but only
+while the document still holds what the confirm wrote; if it has changed since, `revert()` writes
+nothing and returns the original to copy out. A missing or malformed preview or commit is refused
+(`nothing-to-confirm`, `nothing-to-revert`), never thrown.
+
+## What an edit does to the diagnostics
+
+Before a confirm, every preview with a candidate carries `preview.diagnostics`, the list
+`changes.mjs` makes (`diagnosticList(original, candidate)`; `presentDiagnostics()` gives its lines,
+and `node edit.mjs --list …` prints them under each file; `example/changes/session.txt`). It
+pairs nothing itself: its entries are `impact()`'s own `diagnostics`, and what is unchecked is
+each draft's own `lintWithCoverage()` coverage.
+
+- **New**: `impact()`'s `broke`, each in the candidate draft, with the object (room, door, …) it
+  names and its storey.
+- **Fixed**: `impact()`'s `healed`, each in the original draft.
+- **Unchanged**: a count only. `impact()` reports how many, not which, so no code is listed.
+- **Unchecked**: per draft, the rule families that did not fully run and why, and the rooms with
+  no use.
+
+In `example/changes/two-bedrooms.arch`, moving the window from Bedroom A to Bedroom B lists
+`W_BEDROOM_NO_WINDOW` once as new (Bedroom A, in the candidate) and once as fixed (Bedroom B, in
+the original). Both drafts hold the same codes the same number of times, so a count by code would
+see nothing; the list does not net them out.
+
+When the list cannot say that much, it says why (`NOTES` in `changes.mjs`), keeps both drafts'
+compile and check results as returned (`raw`), and lists nothing as new, fixed or unchanged
+(`null`, never an empty list). The preview is then refused (`diagnostics-not-compared`): an empty
+list is never a pass.
+
+- `not-resolved`: a draft does not parse or resolve (a width the wall cannot take).
+- `out-of-range`: a draft's compile files `E_OUT_OF_RANGE` (`RANGE_CODES`; `cause` is the code):
+  a coordinate, length or setting outside the modelling range was refused, a value and not a
+  count or a cap that stopped the check part way. (`E_RULESET_VALUE` is `lint()`'s, and its check
+  reports no coverage: `coverage-missing`. `E_INPUT_TOO_LARGE` and `E_RATE_LIMITED` are a hosted
+  server's and never reach a compile.)
+- `check-skipped`: a draft's check did not run. `check-truncated`: it threw or returned no list
+  (`cause: "failed"`); its coverage files a skip that is not one of `PLAN_SKIPS` (what the plan
+  lacks: no site, no use, one storey, no entrance); or its compile files a code of the
+  catalogue's limits family other than `RANGE_CODES` (`LIMIT_CODES`: `W_DIAGNOSTIC_LIMIT`,
+  `W_LABEL_LIMIT`, the other `E_*` limits; `cause` is the code). Every other skip is a count or a cap that cut a rule family short
+  (`annotation-budget`, `stair-budget`, `enclosure-budget`, …), or a rule passing over one
+  element it does not measure (`curved-window-host`, `curved-wc-wall`, `curved-landing-wall`,
+  `unsupported-host-geometry`, `wide-wc-pan`, `no-roof-plane`, `roof-junction`,
+  `curved-opening-host`, `curved-room-under-roof`, `overlapping-roofs`, `stair-roof-unclear`); `cause` names it, with its `family`. Those last
+  are filed once per storey, so a window that moves onto a curved wall beside another leaves the
+  coverage as it was, and the tall unit it no longer stands over would read as fixed. The
+  package exports its skip reasons as a type only, so the host cannot read the list: a reason
+  added later counts as a cut, which refuses an edit rather than passing one.
+- `coverage-missing`: a draft's check ran but reported no coverage (a plain `lint()`,
+  `cause: "none"`) or coverage the host cannot read (`cause: "malformed"`).
+- `rules-differ`: the drafts' checks carry different rule labels, or a label other than
+  `"default"`, the one `impact()` compares with (a host that kept the original's result from an
+  older release). It compares labels only: no ruleset version or digest is exposed, so a check
+  labelled `"default"` is taken at its word.
+- `coverage-changed`: the drafts' checks skipped different things, so a finding that came or went
+  may be a rule that stopped or started judging. With the front door switched off by an `if`, the
+  candidate has no way in, the privacy rules skip it (`no-entrance`), and `W_ROOM_VIA_PRIVATE` at
+  Bedroom B goes: that is not listed as fixed.
+- `finding-changed`: both drafts hold a finding under one code at one object, and its text differs.
+  `impact()` pairs by code and object, so a door that already swung into a chair and now swings
+  further into it would read as unchanged. The host does not judge which text is worse; it refuses.
+- `fixed-or-skipped`: a finding is gone, and the candidate's check skipped rooms (`no-uses`,
+  `non-rectangular-room`, `no-kitchen-fixtures`, …). The coverage names such a room once however many
+  objects stand in it, so a WC moved into an L-shaped bathroom that already holds one leaves the
+  coverage as it was, and `W_FIXTURE_BACK_TO_ROOM` goes because nothing judged it there. The package
+  does not export which rule family a code belongs to, so a skip in any family counts. The one
+  exception is an edit the preview has shown to change one door's width in place and nothing else:
+  it carries nothing into another room, so what it cures is listed as fixed.
+- `unpairable`: a diagnostic cannot be tied to one object. `shared-statement`: its innermost
+  statement makes several elements, read over the same elements `impact()` names diagnostics by
+  (`resolvePlan()`'s, walls included): `example/changes/row.arch`, two bedrooms from one `for`,
+  and `example/changes/partitions.arch`, two partitions from one `for`, one of which stops 80 mm
+  short of the shell (`W_WALL_END_SHORT`); `impact()` names both copies by the statement, so a
+  move from one to the other reads as unchanged. The walls of `walls from rooms` share their
+  statement too. `same-span`: its draft returns it twice at one span. `renumbered`: an id the
+  resolver assigned names a different statement in each draft (read from the statement's text):
+  `room_3` moves to another room when a room written ahead of it appears or goes, and
+  `impact()`, which pairs by id, would list the same warning as fixed on one id and new on
+  another. An id written in its statement (`id=bed_b`) is the author's, so a change to that
+  statement's own text is not a renumbering; but one id written in both branches of an `if` moves
+  to the other statement when the edit flips the branch, with a warning that reads the same, so a
+  written id is read from where its statements stand, carried across the edit: each one outside
+  the edited text must stand where a statement with that id stands in the other draft.
+  A finding is tied to its object as `impact()` names it: an opening `open between a and b`
+  derives is `opening between a and b`, not its resolved id `a|b:open`. `no-element`: a diagnostic with no span
+  (`W_NO_ENTRANCE`); it is still listed, with no object, and the list still stands.
+
+**What the list does not see.** It pairs nothing itself, so what `impact()` keys as the same is
+the same here unless its text differs. A finding that changes without its text changing is counted
+as unchanged. Since RM-D332 a second chair moved into a door's swing is not such a case:
+`W_SWING_OBSTRUCTED` names every piece the leaf meets, so its text changes and the list gives
+`finding-changed`, as it does for any change of text, a piece leaving the swing included. A `double`
+door's warning still names only the pieces of its first obstructed leaf, so a piece moved into the
+other leaf's swing reads as unchanged. So does a finding with no span that moved, which `impact()`
+pairs by code alone (cards RM9.215, RM9.283 and RM2.3).
+
+**Across storeys** (`example/changes/shaft.arch`, card RM2.3). Moving the ground floor's flight of
+a stair that runs through two storeys changes the stair on the lowest storey, which is all
+`impact()` compares, but every warning it raises is filed on the upper storey's copy:
+`W_SHAFT_FOOTPRINT_MISMATCH`, `W_STAIR_NO_LANDING` (twice, at one span) and `W_STAIR_NO_VOID`, all
+on level 2. The list refuses it (`same-span`), and a warning on level 2 cannot be traced to the
+level 1 statement that caused it; the host does not try. Such a plan is view-only in `edit.mjs`
+(`multi-storey`) anyway.
+
+**Keeps** are listed apart (`keeps`): `impact()` takes a broken hard keep's `W_KEEP_VIOLATED` out
+of its diagnostics once both sides resolve, and a soft or advisory keep is never a diagnostic, so
+the list names each keep that broke or healed, or that the edit makes appear or vanish, with the
+draft it stands in (`kept-equal.arch`: `keep broken, in the candidate: equal width d_front
+d_inner`).
+
+A check is `{ rules, run(source) }` per draft (`previewEdit(source, request, { checks })`,
+`openEditor(store, { checks })`); absent, it is the package's `lintWithCoverage()`; `null` means
+none.
+
+## What this does not do
+
+- It does not edit anything but one top-level number, as above.
+- It does not check that a brief's requirements are met; that is another report.
+- Imports come from `@chanmeng666/archlang` only: `host.mjs` takes `compile` and `lint`,
+  `edit.mjs` takes `applyLetOverride`, `compile`, `describe` and `impact` (and `host.mjs` and
+  `changes.mjs`), and `changes.mjs` takes `compile`, `impact`, `lintWithCoverage` and
+  `resolvePlan`. No editor,
+  no reformatting of the plan, no Plan JSON.
+
+`test/tools-editor-host.test.ts` holds the session output, the four states, the stale-drawing
+reference, the traps above, records with a failure cleared (each caught by an independent run of
+`compile()` and `lint()`), messages that are never read, storey levels, the name table and the
+language switch; `test/tools-editor-host-edit.test.ts` holds the edit above, and
+`test/tools-editor-host-changes.test.ts` the list of what it does to the diagnostics. Under
+vitest the package name resolves to `src/index.ts`. The case that runs `host.mjs` as a process
+needs a build (`dist/`) and is skipped without one; the case that runs `edit.mjs` as a process
+runs the source through tsx, so it needs no build. Nothing here is part of the npm package, and
+the core never reads it.

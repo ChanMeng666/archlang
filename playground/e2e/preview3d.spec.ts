@@ -45,7 +45,7 @@ const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 const LABEL =
   "Same source, plan and 3D preview. The 3D preview is extruded from the same .arch file by the separate archlang-3d package, and checked against the plan: every 3D element comes from the plan's elements, and every solid is closed.";
 const LIMITS =
-  "3D preview: walls, openings, floors, stairs, furniture, outdoor surfaces and fences in plain colours; the ground is the viewer's, not part of the building and not in the file; no pitched roofs yet, and no sections, elevations or BIM.";
+  "3D preview: walls, openings, floors, stairs, furniture, outdoor surfaces and fences in plain colours; the ground is the viewer's, not part of the building and not in the file; the viewer hides the roof until you show it, and it is pitched where the plan declares its slopes; no sections, elevations or BIM.";
 
 interface Handle {
   seek: (t: number) => void;
@@ -245,6 +245,30 @@ async function open3d(page: Page): Promise<void> {
 }
 
 test.describe("3D preview tab follows the editor", () => {
+  test("a Riverside link keeps the view flags, and All copies 3D without a storey", async ({ page }) => {
+    const src = readFileSync(new URL("../../examples/showcase/riverside-house.arch", import.meta.url), "utf8");
+    const hash = await shareHash(src);
+    await page.goto(`/${hash}&level=2&3d&edit`);
+    await waitFor3d(page);
+    expect(new URL(page.url()).hash).toBe(`${hash}&3d&edit`);
+    await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "L2");
+    await page.locator("#tab-preview").click();
+    await expect(page.locator('#storeys button[aria-pressed="true"]')).toHaveText("L2");
+    await open3d(page);
+    await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "L2");
+    // "All" recompiles, then rebuilds the combined building on the page's thread. On CI's software GL
+    // that took about 5.5 s for Riverside (260 lines, two storeys) in both attempts of
+    // run 50296715177 (the trace has data-view="all" landing after the default 5 s ran out). So this
+    // waits as long as the view-mode storey test's rebuilds and `waitFor3d` (15 s).
+    await page.locator('#storeys button[data-level="all"]').click();
+    await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "all", { timeout: 15_000 });
+    await openShare(page);
+    await expect(page.locator("#linkLevel")).toContainText("all storeys");
+    await page.evaluate(() => navigator.clipboard.writeText(""));
+    await chooseLink(page, "full");
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/#z=[A-Za-z0-9_-]+&3d$/);
+  });
+
   test("the storey switcher drives it: no selection is all storeys, L2 is storey 2 alone", async ({ page }) => {
     await page.goto("/#edit");
     await waitForPlan(page);
@@ -792,6 +816,22 @@ test.describe("3D preview tab: the free camera", () => {
     expect(new Set([end, ground, two]).size).toBe(3);
     await show(3);
     expect(await current(page), "every storey shown again is the end frame").toBe(end);
+  });
+
+  // Card RM9.77 (ruling RM-D197): the roof is hidden until the toolbar's button shows it.
+  test("the Roof button shows the roof and hides it again", async ({ page }) => {
+    await page.goto(`/${await shareHash(SIMPLE_PLAN)}`);
+    await waitForPlan(page);
+    await open3d(page);
+    await expect(page.locator('#preview3d [data-role="scrub"]')).toHaveValue("1");
+    const end = await hashAt(page, 1);
+    const roof = page.locator("#preview3d").getByRole("button", { name: "Show the roof" });
+    await expect(roof).toHaveAttribute("aria-pressed", "false");
+    await roof.click();
+    await expect(roof).toHaveAttribute("aria-pressed", "true");
+    expect(await current(page), "the roof is drawn").not.toBe(end);
+    await roof.click();
+    expect(await current(page), "hidden again: the end frame, pixel for pixel").toBe(end);
   });
 
   test("an edit keeps the view the user chose", async ({ page }) => {
@@ -2060,6 +2100,9 @@ test.describe("startup chunks", () => {
       ["src/lint/rules/circulation-facts.ts", "the bottleneck is the", lintReach, firstUseAndEmbed],
       ["src/lint/rules/doors.ts", "Pocket door has nowhere to slide", lintReach, firstUseAndEmbed],
       ["src/plan-json/to-json.ts", "Plan JSON carries one body per component", reach([lazy3d]), firstUseAndEmbed],
+      // The readers of describe()'s opt-in clear-height facts, which the door's `describe` leaves out.
+      ["src/analyze/headroom.ts", "uncovered_reason", reach([editor]), firstUseAndEmbed],
+      ["src/analyze/woflv.ts", "open-air", reach([editor]), firstUseAndEmbed],
     ];
     for (const [src, sentinel, consumer, kept] of sentinels) {
       expect(

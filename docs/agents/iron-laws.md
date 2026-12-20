@@ -116,7 +116,8 @@ listed in the stage report (`docs/plans/plan-soundness/README.md` D18).
   Both are off by default, preserving the existing bytes. With either option on, only the selected
   contours, their labels and the selected schedule cells may change. Everything else stays
   byte-identical. Drawing options never change analytical facts. Sections, elevations, roof views and 3D meshes stay downstream.
-  The contours are `overlays: ["headroom"]`. RM-D241: with it on the drawn content is identical; only
+  The contours are `overlays: ["headroom"]`, which also draws the ridge of a `roof … ridge x|y` on
+  `A-ROOF` (owner, #1734 point 1), and no other roof line. RM-D241: with it on the drawn content is identical; only
   container bookkeeping may move (DXF handles, `$HANDSEED`, table counts; PDF font subset, glyph ids,
   `/W`, ToUnicode, offsets), kept small: its DXF handles follow every other, its PDF operators come
   last. RM-D242: on, a room the measurement leaves out warns (`W_HEADROOM_NOT_DRAWN`). Held by

@@ -12,6 +12,7 @@ import type {
   DoorSwingBuilding,
   DoorSwingDir,
   RetainingSide,
+  RoofEdgeWord,
   TitleField,
   WallStatus,
   WindowKind,
@@ -77,7 +78,8 @@ export type ElementKind =
   | "fence"
   | "walls"
   | "section"
-  | "route";
+  | "route"
+  | "roof_window";
 
 /** Fields every element AST node carries. */
 export interface NodeBase {
@@ -881,6 +883,38 @@ export interface RoofNode extends NodeBase {
    * side. Absent = the outline alone, as before. Data only: they draw nothing.
    */
   slope?: RoofSlope;
+  /**
+   * The faces of a `polygon` roof by edge (card RM9.140, `edges eave|verge|wall … pitch <deg>
+   * [eaves <mm>]`): one word per written point, edge `i` running from point `i` to `i + 1`. Absent =
+   * no such faces. Never together with {@link slope}. Data, plus the hips drawn dashed.
+   */
+  edges?: RoofEdges;
+  /**
+   * `status existing|demolish|new`, the statement's last clause: what becomes of the
+   * roof in a remodel, as a wall's {@link WallNode.status}. Absent unless written. Data: it draws
+   * nothing; a `demolish` roof hosts only a `demolish` `roof_window`.
+   */
+  status?: WallStatus;
+}
+
+/** The clauses after `roof polygon … edges`, in their one written order. */
+export interface RoofEdges {
+  /** One word per written outline point, edge `i` from point `i` to `i + 1`. */
+  words: RoofEdgeWord[];
+  /** The `edges` clause, word to its last edge word: its `E_ROOF_EDGES` points here. */
+  span: Span;
+  /** Degrees from horizontal, `0 < pitch < 90`, one for every eave. */
+  pitch: Expr;
+  /** Where {@link pitch} was written: `E_ROOF_PITCH` and a derived height's `E_HEIGHT_RANGE` point here. */
+  pitchSpan?: Span;
+  /** The height along every eave, mm above this storey's finished floor. Absent = the storey height. */
+  eaves?: Expr;
+  /** The `eaves` clause, word to value, for its `E_HEIGHT_RANGE`. */
+  eavesSpan?: Span;
+  /** A `ceiling`, read only to be refused (`E_ROOF_CEILING`): a `polygon` has no wall to stand on. */
+  ceiling?: Expr;
+  /** The `ceiling` clause, word to value. */
+  ceilingSpan?: Span;
 }
 
 /** The clauses after `roof … ridge x|y` / `rise <side>`, in their one written order. */
@@ -1073,6 +1107,23 @@ export const ROUTE_KINDS = Object.freeze(["ped", "veh", "fire", "service"] as co
 export type RouteKind = (typeof ROUTE_KINDS)[number];
 
 /**
+ * `roof_window [id=…] at (x,y) width <mm> length <mm> [roof <id>]` — a window in a declared roof
+ * plane (RM9.146): `at` its centre in plan, `width` along the plane's level line, `length` up the
+ * slope as true length in the plane, `roof` the host when written.
+ */
+export interface RoofWindowNode extends NodeBase {
+  kind: "roof_window";
+  at: ExprPoint;
+  width: Expr;
+  length: Expr;
+  /** `roof <id>`: the host roof, when written. */
+  roof?: string;
+  roofSpan?: Span;
+  /** `status existing|demolish|new`, the last clause. Absent unless written. Data only. */
+  status?: WallStatus;
+}
+
+/**
  * `route [id=…] <ped|veh|fire|service> (x,y) (x,y) … [label "…"]` — a route across the plan
  * (DS16; RM9.79). Hidden by default: it draws only when the plan writes `show route <kind>` for
  * its kind ({@link PlanNode.showRoutes}), and `describe().routes[]` reports it either way. It is
@@ -1239,7 +1290,8 @@ export type AstElement =
   | FenceNode
   | WallsFromRoomsNode
   | SectionNode
-  | RouteNode;
+  | RouteNode
+  | RoofWindowNode;
 
 /**
  * `section <id|int> (x,y)->(x,y) look <compass>` — a plan's section mark (RM6.1; design

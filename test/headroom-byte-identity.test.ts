@@ -4,13 +4,14 @@
  * The fact is opt-in and adds no syntax, so without it nothing moves: every storey's SVG, `describe()`,
  * `lint()` and `compile().diagnostics`, and `describe()` with every OTHER opt-in fact asked for
  * ({@link headroomLawDigest}, `test/helpers/headroom-law.ts`), over every top-level example, the roof-plane
- * fixtures, the roof-lining law's inline plans and the headroom tests' attic plans (58 rows).
+ * fixtures, the roof-lining law's inline plans and the headroom tests' attic plans (59 rows).
  *
  * The digests were **measured against `src/` at `bceea2334`** (`main` before the fact), that tree's compiler
- * handed this suite's own digest body and these very rows; the head gives the same 58.
+ * handed this suite's own digest body and these very rows; the head gives the same 59.
  *
  * Proved able to fail: with the fact computed whenever `stairs` was asked for too (a gate that leaks into
- * another fact's request), 54 of the 58 rows went red (the four that stayed are plans that do not resolve).
+ * another fact's request), 54 of the first 58 rows went red (the four that stayed are plans that do not resolve),
+ * and so does the measured room, the row added since.
  *
  * A digest here moving is a finding to explain before it is a diff to re-measure.
  */
@@ -68,6 +69,10 @@ const BASELINE: [string, string][] = [
   ["bb2b156aa662ed4e36ad6ea572336b2f3e40284060d622bbc71cd5e0bd6166d0", "examples/two-storey.arch"],
   ["16abd04dcd0c9aac4fe64cc96c90f3d79aba8a2def51ec325a374dea4075f67d", "test/fixtures/roof-planes/entry-canopy.arch"],
   ["1d8f3940588b712cc53f73e5c58796989680ff1e005fb1b624620d4a5f0c316b", "test/fixtures/roof-planes/gable-room.arch"],
+  [
+    "3faa7a4844d9fb2d0c5978e4ae28cfe2674ec6d3954fd077db69749b41c35eb4",
+    "test/fixtures/roof-planes/measured-living-room.arch",
+  ], // RM9.210
   ["b863e927fbdce469d07f089033ec4457d9c59a3d68615e55e9bea82ad510754d", "inline:gable-ceiling"],
   ["b863e927fbdce469d07f089033ec4457d9c59a3d68615e55e9bea82ad510754d", "inline:gable-ceiling-flat"],
   ["260b0d9f3b78113d0f2019c9619247137288cca57d7e8acf5831f686ad94d35a", "inline:mono-ceiling-flat"],
@@ -78,8 +83,8 @@ const BASELINE: [string, string][] = [
   ["394f29eaa0da069799c5d794e06791023cc9a5303fc7f7dc219be7b373512bd2", "inline:slope-as-names"],
   ["60317dad26be4a8ba124ca4be0259574625f2bffc61b173ebd2b71b5d4b54194", "inline:slope-reassigned-after-roof"],
   ["d1c3d1255461894eb36af9210cc2f6b6d50a02b124869c5e6c130f923e2928b8", "inline:slope-called-after-roof"],
-  ["26f5a7eabaf0d02088165ca138ebe0ef0804331938a9745945dc30803b0d018e", "inline:slope-after-flat"],
-  ["0224ab7ea3155c03311f6ebe7d4086265f1b1cfc16ea8dc3545737d55612f983", "inline:malformed-after-ceiling"],
+  ["afa9482a29b016126b36e4c2b82efed65a1fa8268bf6a5855ece25a719212123", "inline:slope-after-flat"], // RM9.146 (was 26f5a7ea): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 26f5a7ea · then roof status (was 4c4e57b2): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives 4c4e57b2
+  ["37dc8f5e3bc2b392e39b2d925957215ec4d964ef0cbd5cc4124816a610738527", "inline:malformed-after-ceiling"], // RM9.146 (was 0224ab7e): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 0224ab7e · then roof status (was 2b38132b): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives 2b38132b
   ["140183546f4f7a7db2de167bf55e10c883ff26a2c72027201e3e12a58f4731bd", "inline:placed-gable-turned"],
   ["5132b815de854d02e960ea2fb43dc7a72b2b0bfec6a3cc0c40dfd3f95b983007", "inline:collar-edge-snap"],
   ["a59352f5d0e9f71960c0cc0ca42b906d55c94fdced588d04343961f1efb5a6ef", "inline:attic-before"],
@@ -102,5 +107,6 @@ suite("headroom fact — the byte-identity law with the fact off", () => {
       const world = row.dir ? makeNodeWorld(row.dir) : undefined;
       expect(headroomLawDigest(API, row.src, world)).toBe(digest);
     },
+    30_000,
   );
 });

@@ -45,6 +45,8 @@ function readPose(s: unknown): WalkPose | undefined {
 function readCamera(s: unknown): ViewState | undefined {
   if (!object(s)) return;
   const { camera, storeys } = s;
+  if (s.roof !== undefined && typeof s.roof !== "boolean") return;
+  const roof = s.roof === undefined ? {} : { roof: s.roof };
   if (storeys !== "all" && !(integer(storeys) && storeys > 0)) return;
   switch (camera) {
     case "replay":
@@ -54,17 +56,17 @@ function readCamera(s: unknown): ViewState | undefined {
     case "east":
     case "south":
     case "west":
-      return { camera, storeys };
+      return { camera, storeys, ...roof };
     case "walk": {
       const pose = readPose(s.pose);
-      if (pose) return { camera, storeys, pose };
+      if (pose) return { camera, storeys, pose, ...roof };
       break;
     }
     case "free": {
       const { target, position, fov } = s;
       if (!vector(target) || !vector(position) || !range(fov, 1, 120)) return;
       if (Math.hypot(...target.map((x, i) => x - position[i])) < 1) return;
-      return { camera, storeys, position, target, fov };
+      return { camera, storeys, position, target, fov, ...roof };
     }
   }
 }

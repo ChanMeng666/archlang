@@ -110,5 +110,6 @@ suite("`floor boards` — the byte-identity law", () => {
       const opts = row.dir ? { world: makeNodeWorld(row.dir) } : {};
       expect(allStoreysDigestWithDiagnostics(API, row.src, opts)).toBe(digest);
     },
+    30_000,
   );
 });

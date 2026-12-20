@@ -36,7 +36,7 @@ import type { CompileClient, CompileRequest, CompileResult, DrawingFrame } from 
 import type { ChecksPanel } from "./checks-panel.js";
 import type { EditMode } from "./edit-mode.js";
 import { createPreview } from "./preview.js";
-import { type LevelPage, selectPage } from "./levels.js";
+import { type LevelPage, levelFromHash, linkLevel, linkLevelNote, selectPage, withLinkLevel } from "./levels.js";
 import { mountLevelSwitcher } from "./level-switcher.js";
 import { renderFacts } from "./facts-strip.js";
 import { mountKnobsPanel } from "./knobs-panel.js";
@@ -58,6 +58,7 @@ import { mountShell } from "./shell.js";
 import { fillGlbNote } from "./glb-note.js";
 import { sparesData } from "./save-data.js";
 import { builtInNameFor, sourceDigest } from "./source-digest.js";
+import type { MarkCtx, Marks } from "./mark-live.js";
 import { KEYS, readStr, writeStr } from "./storage.js";
 // Self-hosted brand fonts (no CDN) — shared with the docs site.
 import "@fontsource-variable/archivo/wdth.css";
@@ -238,7 +239,7 @@ for (const tab of tabs) {
       });
     // The switcher's underline follows what the tab now on screen shows (see `shownLevel`).
     // Over the 3D preview it also offers "All" (its combined view, card PG5b).
-    levelSwitch.set(lastPages, shownLevel(), in3d());
+    syncStoreys();
     // Into or out of the 3D preview's combined view: the facts line says what is on screen now.
     if (lastPages && selectedLevel === null && (from === "preview3d") !== in3d()) updateAnalysis();
     // The phone's switcher presses the view that shows this tab (a `&3d` link, leaving edit mode).
@@ -331,18 +332,14 @@ let lastRooms: RoomSummary[] = [];
 /** describe() of the storey on screen, at the last good compile (the room facts card reads it). */
 let lastSummary: SceneSummary | null = null;
 /**
- * The storey on screen for a multi-storey plan, or `null` for "the lowest one" — which
- * is also what a single-storey plan always has, since `compile().pages` does not exist
- * for it and nothing here ever runs.
- *
- * Deliberately NOT persisted (it is not in `storage.ts`): a saved storey number means
- * nothing once the source has changed, and restoring level 3 onto a plan that now has
- * two floors is a worse first frame than simply starting at the bottom. It resets to
- * `null` whenever the DOCUMENT is replaced — an example picked, a format/repair/fix
- * applied, a snapshot restored — but survives ordinary typing, so editing the top floor
- * does not throw you back to the ground one on every keystroke.
+ * The requested storey, initially from a full link or chosen on this document. Null lets
+ * Plan use the last pick or the lowest page, and 3D show All. Keep the request across typing,
+ * even if an edit temporarily removes that page. Only activeLevel follows the fallback page.
+ * Replacing the document clears the request. No storey is saved in browser storage.
  */
 let selectedLevel: number | null = null;
+/** Report a missing link target just once, on the first successful drawing of that document. */
+let pendingLinkLevel: number | null = null;
 /**
  * The storey last picked, kept when "All" (the 3D preview's combined view) clears the selection,
  * so the drawing, which is always one storey, stays on it (card PG5b). Reset with `selectedLevel`
@@ -525,9 +522,14 @@ function loadSource(src: string, refit = true) {
   // concerned — its level numbers may mean nothing here. Back to the lowest storey.
   selectedLevel = null;
   lastPicked = null;
+  pendingLinkLevel = null;
+  // Keep the switcher with the last good drawing until the replacement compiles.
+  lastPages = undefined;
+  syncLinkNote();
   // In edit mode the editor takes it as one undo step, and its change listener calls
-  // `onDocChanged`; with no editor, this does.
-  if (edit) edit.replaceDoc(src);
+  // `onDocChanged`; with no editor, this does. A re-fit is another plan (the gallery, a snapshot,
+  // the notice's Undo), which "Undo my last change" never goes back across (restore-point.ts).
+  if (edit) edit.replaceDoc(src, refit);
   else onDocChanged(src);
   void render(src, refit);
 }
@@ -536,6 +538,29 @@ function loadSource(src: string, refit = true) {
 function jumpToOffset(offset: number) {
   edit?.jumpToOffset(offset);
 }
+
+// ---- the marked statement (card RM9.64, mark-live.ts): banded in the source, outlined on the
+// drawing (a class on the live drawing only: every export reads `lastSvg`). Loaded on a click ----
+let marks: Marks | undefined;
+const markCtx: MarkCtx = {
+  // The built-in plan's text, until a render lands.
+  drawnSrc: () => shownOnStage?.source ?? (adoptedBuiltIn ? planData?.source : undefined),
+  currentSource,
+};
+/**
+ * A shape clicked: its statement is marked, in the editor too once there is one; not when another
+ * text was drawn before the chunk came (its spans are none of that text's).
+ */
+const pickSpan = (span: string) => {
+  const drawn = markCtx.drawnSrc();
+  void import("./mark-live.js").then(
+    (m) => {
+      marks = m.marks(markCtx);
+      if (markCtx.drawnSrc() === drawn) marks.pick(span);
+    },
+    () => undefined, // a failed chunk load marks nothing; the next click loads it again
+  );
+};
 
 /** Set the mode: the page layout (`html[data-mode]`), the Source toggle and the hash flag. */
 function setMode(on: boolean) {
@@ -590,6 +615,7 @@ function ensureEditor(rerender = true): Promise<EditMode | undefined> {
         gutterFor,
         sharedSrc: c.sharedSrc,
         builtIns: planData?.builtIns,
+        marks: markCtx,
       });
       if (rerender) void render(currentSource());
       return edit;
@@ -605,6 +631,7 @@ function ensureEditor(rerender = true): Promise<EditMode | undefined> {
 
 function enterEdit(): Promise<EditMode | undefined> {
   if (!editing) setMode(true);
+  standDownNudge("editor");
   // On a phone, Source is the code screen (the drawing is the other one).
   if (isNarrow()) mobileViews.show("code");
   return ensureEditor();
@@ -640,24 +667,29 @@ const shell = mountShell({
 // Share → Export → GLB's note, from the one home of its words.
 fillGlbNote(document.getElementById("glbNote")!);
 shell.setMode(editing);
-// The one quiet pointer at Make your own (nudge.ts), after the third plan switch or the first knob
-// let go; it stands down once the sheet has been opened.
-// It is the stage notice, with a "Make your own" action; opening the sheet another way takes it down.
+// The one quiet hint (nudge.ts), "Change a number and watch it redraw", after the third plan switch
+// or the first knob let go; it stands down once the sheet or the editor has been opened in this load
+// (a page opened on the editor included), and opening either takes down a hint on screen.
+// It is the stage notice, with an "Edit this plan" action.
 let nudgeAction: NoticeAction | undefined;
 const nudge = mountNudge(
-  () => void shell.openMakeOwn(),
+  () => void enterEdit(),
   (msg, action, ms) => {
     nudgeAction = action;
     flash(msg, { action, ms });
   },
 );
-shell.onMakeOwnOpen(() => {
-  nudge.sheetOpened();
+if (editing) nudge.editorOpened();
+/** The sheet or the editor opened: the hint stands down, and one on screen goes (nudge.ts). */
+function standDownNudge(by: "sheet" | "editor") {
+  if (by === "sheet") nudge.sheetOpened();
+  else nudge.editorOpened();
   if (flashOn && nudgeAction && flashAction === nudgeAction) {
     endFlash();
     paintStatus();
   }
-});
+}
+shell.onMakeOwnOpen(() => standDownNudge("sheet"));
 
 const previewCtl = createPreview({
   viewport: pzViewport,
@@ -667,6 +699,7 @@ const previewCtl = createPreview({
   getSummary: () => lastSummary,
   isEditing: () => editing && edit !== undefined,
   jumpToOffset,
+  pick: pickSpan,
   onPathsChange: () => redraw(),
 });
 /** What `#planData` holds (scripts/gen-static.mjs, card MP5), beside the built-in drawing. */
@@ -814,7 +847,19 @@ function updateAnalysis() {
  * is picked, so there, with no pick, "All" is pressed (`null`).
  */
 function shownLevel(): number | null {
-  return selectedLevel === null && preview3dEl.classList.contains("active") ? null : activeLevel;
+  return showingAll() ? null : activeLevel;
+}
+
+const previewLevel = () => (selectedLevel === null ? null : activeLevel);
+const getLinkLevel = () => linkLevel(lastPages, selectedLevel, lastPicked, in3d());
+function syncStoreys() {
+  levelSwitch.set(lastPages, shownLevel(), in3d());
+  syncLinkNote();
+}
+function syncLinkNote() {
+  const note = document.getElementById("linkLevel")!;
+  note.textContent = linkLevelNote(lastPages && lastPages.length > 1 ? shownLevel() : undefined);
+  note.hidden = !note.textContent;
 }
 
 /** The resting status of a plan that compiles: its warnings counted, else "ready". */
@@ -1025,15 +1070,6 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   // The 3D preview draws the core's light drawing: this compile is that drawing unless a theme
   // overrides it, so it is handed over and the tab does not compile the source a second time.
   lastDrawn = req.theme ? undefined : { source, drawn: { svg, pages, errors } };
-  // The 3D preview follows the editor only while its tab is open (and once loaded).
-  // The storey it shows is the switcher's explicit selection (none = the combined view). A new
-  // plan (a document replaced, `refit`: the gallery, a snapshot) opens on its end frame,
-  // as the tab does (card X5); an edit goes on from where the view was. A knob being dragged
-  // waits: the 3D preview is rebuilt once it is let go (`keepKnob`).
-  if (preview3d && in3d() && !knobMoving)
-    void preview3d.then((p) =>
-      refit ? p?.show(source, selectedLevel, drawnFor(source)) : p?.update(source, selectedLevel, drawnFor(source)),
-    );
   // `pages` exists ONLY for a plan with `level` blocks; a single-storey plan has no such
   // key, `selectPage` returns undefined for it, and everything below takes the exact
   // path it always took — the drawing, the exports and the panels are all unmoved.
@@ -1047,8 +1083,17 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   if (ok) {
     activeLevel = page?.level ?? null;
     lastPages = pages;
-    levelSwitch.set(pages, shownLevel(), in3d());
+    syncStoreys();
   }
+  // The 3D preview follows the editor only while its tab is open (and once loaded).
+  // The storey it shows is the switcher's explicit selection (none = the combined view). A new
+  // plan (a document replaced, `refit`: the gallery, a snapshot) opens on its end frame,
+  // as the tab does (card X5); an edit goes on from where the view was. A knob being dragged
+  // waits: the 3D preview is rebuilt once it is let go (`keepKnob`).
+  if (preview3d && in3d() && !knobMoving)
+    void preview3d.then((p) =>
+      refit ? p?.show(source, previewLevel(), drawnFor(source)) : p?.update(source, previewLevel(), drawnFor(source)),
+    );
   analysis = { source, ok, whole: result.whole, lint: result.lint };
   updateAnalysis();
   // Like the 3D preview, the takeoff follows the editor and the storey only while its tab is open.
@@ -1079,6 +1124,13 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   delete root.dataset.stale;
   // A plan that compiles is fine: the notice goes, and the live region keeps the verdict.
   setStatus("ok", okStatus(diagnostics.filter((d) => d.severity === "warning").length));
+  if (pendingLinkLevel !== null) {
+    if (pendingLinkLevel !== activeLevel)
+      flash(
+        `This link's storey L${pendingLinkLevel} isn't in this plan. Showing ${activeLevel === null ? "the only page" : `L${activeLevel}`}.`,
+      );
+    pendingLinkLevel = null;
+  }
   // The export SVG (lastSvg) is always overlay-free; the "Paths" toggle's drawing is a second
   // compile with the circulation overlay (made with this one) for the on-screen preview only, so
   // downloads/copies never carry it (matching how annotate is stripped for export).
@@ -1241,7 +1293,7 @@ document.getElementById("tab-preview3d")?.addEventListener("click", () => {
   void up().then(() => {
     const source = currentSource();
     void shown.then((p) => {
-      p?.show(source, selectedLevel, drawnFor(source));
+      p?.show(source, previewLevel(), drawnFor(source));
       const request = inspectRequest;
       inspectRequest = undefined;
       if (request && p && in3d() && !p.inspectSource(request.text, request.offset))
@@ -1280,6 +1332,7 @@ let debounce: ReturnType<typeof setTimeout>;
 let actions: ActionsHandle | undefined;
 function onDocChanged(source: string) {
   doc = source;
+  marks?.paint(); // the drawing is of the text before: no outline until it is of this one
   // The Finish log describes the document it ran on; any later change (an edit, an
   // undo, a new example) makes it stale. Finish re-shows it after its own edit.
   if (finishPanel) finishPanel.hidden = true;
@@ -1407,8 +1460,18 @@ interface Choice {
 
 /** First-load source precedence: shared URL hash → autosaved draft → the default example. */
 async function choose(): Promise<Choice> {
-  const read = await readHash();
+  const hash = location.hash;
+  const requested = levelFromHash(hash);
+  // Consume the link parameter before awaiting decompression. Keep the source and view flags.
+  const plain = withLinkLevel(location.href, null);
+  if (plain !== location.href) window.history.replaceState(window.history.state, "", plain);
+  const read = await readHash(hash);
   const sharedSrc = read && "src" in read ? read.src : null;
+  if (sharedSrc !== null) {
+    pendingLinkLevel = requested;
+    selectedLevel = requested;
+    lastPicked = selectedLevel;
+  }
   const tooLarge = read !== null && "refused" in read;
   const savedSrc = sharedSrc ? null : readStr(KEYS.source);
   // Restore persisted UI prefs (advisory — never block on storage). A saved theme makes the head
@@ -1621,6 +1684,7 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
     // the one compile output a render does not send from the worker.
     getScene: () => (lastGood && jobs ? jobs.sceneFor(lastGood.req, lastGood.level) : null),
     getLevel: () => activeLevel,
+    getLinkLevel,
     onExportError,
     working,
     isEditing: () => editing,

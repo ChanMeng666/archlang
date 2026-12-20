@@ -1,0 +1,9 @@
+# Revision 4: draws, and the check has something to say (the bedroom has no window).
+plan "Studio" {
+  units mm
+  room id=hall at (0,0) size 3000x3000 label "Hall" uses hall
+  room id=main at (3000,0) size 4000x3000 label "Bedroom"
+  walls from rooms exterior 200 partition 100
+  door on hall.bottom at center width 900 swing into hall
+  door between hall and main at center width 800 swing into main
+}

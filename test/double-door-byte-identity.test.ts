@@ -355,6 +355,12 @@ const MAIN_SOURCES: [path: string, payload: string, source: string, undo: [branc
     // the payload digest above is unchanged, so SVG, describe() and lint() did not move.
     "52ead9d18570bac87fba18b6171e4f544f3603cb44e839fdbbb22be54c79350a",
     [
+      // RM9.211: undo the header comment's correction (comment only, same bytes and lines), so the
+      // rows below rebuild the source this row's hash was taken on.
+      [
+        "# Default lint reports one W_SCALE_WITHOUT_PAPER (scale 1:50, no paper); `uk-residential-advisory`\n# adds W_ROOM_TOO_SMALL (the bedroom). The front door opens into the living room, a cased opening\n# joins it to the hall; bedroom and bath each have a door off the hall.",
+        "# Default lint reports no warning; `uk-residential-advisory` reports one W_ROOM_TOO_SMALL (the\n# bedroom). The front door opens into the living room, a cased opening joins it to the\n# hall; bedroom and bath each have a door off the hall. No door sweeps onto furniture.",
+      ],
       // CV11-examples: undo the hob-landing edits first, so the rows below rebuild the same source.
       [
         "  # Kitchen run along the north wall: sink · counter · stove · counter · fridge (drawn as symbols).",

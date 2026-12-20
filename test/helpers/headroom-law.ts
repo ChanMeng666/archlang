@@ -5,7 +5,9 @@
  * law's inline plans (`test/tables/roof-lining-plans.ts`) and the attic plans of the headroom tests.
  *
  * The fact is opt-in, so the payload is every surface WITHOUT it: the whole-surface payload (every storey's SVG,
- * `describe()`, `lint()`, `compile().diagnostics`), then `describe()` with every OTHER opt-in fact asked for.
+ * `describe()`, `lint()`, `compile().diagnostics`), then `describe()` with every OTHER opt-in fact asked for,
+ * minus the `clearances.furniture` rows added after the digests were measured (RM9.193;
+ * {@link withoutCatalogueFronts}).
  */
 
 import { readdirSync, readFileSync } from "node:fs";
@@ -79,9 +81,22 @@ export function headroomLawRows(root: string): LawRow[] {
   return [...examples, ...fixtures, ...inline];
 }
 
-/** SHA-256 over the whole-surface payload, then `describe()` with every other opt-in fact. */
+/**
+ * `describe()`'s answer without the rows card RM9.193 added to `clearances` after this law's digests were
+ * measured (`furniture`, the catalogue's front clearance per piece), on every storey: the digests stay the
+ * measured ones, and say that nothing else of the answer moved.
+ */
+export function withoutCatalogueFronts<T>(summary: T): T {
+  type Storey = { clearances?: { furniture?: unknown } };
+  const copy = structuredClone(summary) as Storey & { levels?: Storey[] };
+  for (const storey of [copy, ...(copy.levels ?? [])]) delete storey.clearances?.furniture;
+  return copy as T;
+}
+
+/** SHA-256 over the whole-surface payload, then `describe()` with every other opt-in fact
+ *  (its `clearances` {@link withoutCatalogueFronts}). */
 export function headroomLawDigest(api: CompilerApi, src: string, world: World | undefined): string {
   const opts = world ? { world } : {};
-  const others = JSON.stringify(api.describe(src, { ...opts, facts: OTHER_FACTS }));
+  const others = JSON.stringify(withoutCatalogueFronts(api.describe(src, { ...opts, facts: OTHER_FACTS })));
   return sha256([allStoreysDiagnosticsPayload(api, src, opts), others].join(" "));
 }

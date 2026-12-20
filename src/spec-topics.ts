@@ -17,7 +17,7 @@ export const SPEC_SECTION_TOPICS: readonly (readonly [string, string])[] = [
 ];
 
 /** The Elements block's lines, by leading keyword, in page order: one topic each. */
-export const SPEC_ELEMENT_TOPICS: readonly string[] = ["wall", "room", "door", "window", "opening", "furniture", "dim", "column", "stair", "elevator", "escalator", "roof", "void", "outdoor", "fence", "walls", "section", "route", "strip", "level", "zone", "place", "axes", "schedule", "legend", "site", "notes", "keep"];
+export const SPEC_ELEMENT_TOPICS: readonly string[] = ["wall", "room", "door", "window", "opening", "furniture", "dim", "column", "stair", "elevator", "escalator", "roof", "void", "outdoor", "fence", "walls", "section", "route", "roof_window", "strip", "level", "zone", "place", "axes", "schedule", "legend", "site", "notes", "keep"];
 
 /**
  * Each catalogued code with the element topics that teach it (`validate`'s `next.see`), from the
@@ -63,12 +63,15 @@ export const CODE_TOPICS: Readonly<Record<string, readonly string[]>> = {
   E_ROOF_AMBIGUOUS: ["roof"],
   E_ROOF_CEILING: ["roof"],
   E_ROOF_CURVED: ["roof"],
+  E_ROOF_EDGES: ["roof"],
   E_ROOF_OVERHANG: ["roof"],
   E_ROOF_PITCH: ["roof"],
   E_ROOF_PLACEMENT: ["roof"],
   E_ROOF_POLY_DEGENERATE: ["roof"],
   E_ROOF_SELF_INTERSECT: ["roof"],
   E_ROOF_WALL: ["roof"],
+  E_ROOF_WINDOW_FACE: ["roof"],
+  E_ROOF_WINDOW_HOST: ["roof"],
   E_ROOM_ALIGN: ["room"],
   E_ROOM_ALIGN_AXIS: ["room"],
   E_ROOM_ARC_RADIUS: ["room"],
@@ -125,6 +128,8 @@ export const CODE_TOPICS: Readonly<Record<string, readonly string[]>> = {
   W_FURN_CLEAR_FRONT: ["furniture"],
   W_FURN_CLEAR_SIDES: ["furniture"],
   W_KEEP_VIOLATED: ["keep"],
+  W_OPENING_ABOVE_LINING: ["door", "window", "opening"],
+  W_OPENING_ABOVE_ROOF: ["door", "window", "opening"],
   W_OPENING_AT_JUNCTION: ["door", "window", "opening"],
   W_OPENING_LONGER_THAN_WALL: ["door", "window", "opening"],
   W_OPENING_NOT_DIMENSIONED: ["door", "window", "opening"],
@@ -141,14 +146,17 @@ export const CODE_TOPICS: Readonly<Record<string, readonly string[]>> = {
   W_ROOM_NO_FIXTURE: ["room"],
   W_ROOM_OUTSIDE_SHELL: ["room"],
   W_ROOM_OVERLAP: ["room"],
+  W_ROOM_PAST_ROOF: ["room"],
   W_ROOM_TOO_NARROW: ["room"],
   W_ROOM_TOO_SMALL: ["room"],
   W_ROOM_UNREACHABLE: ["room"],
   W_ROOM_VIA_PRIVATE: ["room"],
   W_ROUTE_ZERO_LENGTH: ["route"],
+  W_STAIR_HEADROOM_LOW: ["stair"],
   W_STAIR_HEAD_VOID: ["stair"],
   W_STAIR_NO_LANDING: ["stair"],
   W_STAIR_NO_VOID: ["stair"],
+  W_STAIR_PAST_ROOF: ["stair"],
   W_STAIR_RISER_TOO_HIGH: ["stair"],
   W_STAIR_SIDE_ENTRY: ["stair"],
   W_STAIR_TOO_STEEP: ["stair"],

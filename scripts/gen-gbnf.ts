@@ -65,6 +65,7 @@ import {
   TITLE_FIELDS,
   WALL_STATUSES,
   RETAINING_SIDES,
+  ROOF_EDGE_WORDS,
   WINDOW_KINDS,
 } from "../src/grammar/tokens.js";
 import {
@@ -722,9 +723,18 @@ function rules(): [string, string][] {
      * file exists to make impossible. The ring is `point point point ( ws point )*`
      * rather than `( ws point ){3,}`, because three is a MINIMUM the parser enforces.
      */
-    ["roof-stmt", `"roof" rws ( roof-overhang | roof-polygon ) ( rws roof-slope )?`],
+    /*
+     * `edges` (card RM9.140) follows only the `polygon` ring, never `overhang`, and excludes
+     * `ridge`/`rise`: a split tail for the same reason as the split spelling above.
+     * `status` (card RM9.306) is the last clause of either spelling.
+     */
+    [
+      "roof-stmt",
+      `"roof" rws ( roof-overhang ( rws roof-slope )? | roof-polygon ( rws ( roof-edges | roof-slope ) )? ) ( rws wall-status )?`,
+    ],
     ["roof-overhang", `"overhang" ws expr ( rws "wall" rws ref )?`],
     ["roof-polygon", `"polygon" ws point ws point ws point ( ws point )*`],
+    ["roof-edges", `"edges" ( rws ( ${litAlt(ROOF_EDGE_WORDS)} ) )+ rws "pitch" ws expr ( rws "eaves" ws expr )?`],
     [
       "roof-slope",
       `( "ridge" rws ( "x" | "y" ) | "rise" rws ( "up" | "down" | "left" | "right" ) ) rws "pitch" ws expr ( rws "eaves" ws expr )? ( rws "ceiling" ws expr ( rws "slope" ws expr )? ( rws "flat" ws expr )? )?`,

@@ -79,9 +79,34 @@ was added.
 | `POST /mcp` | Streamable-HTTP MCP, stateless (no sign-in, no session), the npm server's tools plus `read_me` |
 | `GET /svg/<payload>` | the `#z=` payload compiled to `image/svg+xml`, `max-age=300` + `ETag`; `Content-Location` names the pinned copy |
 | `GET /v/<render version>/svg/<payload>` | the same drawing pinned to one compiler, the only `immutable` path; an older version 302s to `/svg/` |
-| `POST /check` | a plan linted: the document `arch lint --json` prints for it (`{ source, profile?, strict? }` as JSON, or the plain body); the public check set's hosted runner (`test/check-set/`) |
+| `POST /check` | a plan linted: the document `arch lint --json` prints for it (`{ source, profile?, strict? }` as JSON, or the plain body); the public check set's hosted runner (`test/check-set/`). Lint alone, as each report's `x-archlang-check-scope` header says: not what only compiling raises, the keeps or a brief, which the MCP `validate` (`strict: true`, with an `intent`) and `describe` (each keep's `holds`) check |
 | `GET /` | the `read_me` text |
 
+- **The routes as a machine-readable contract.** `npm run gen:mcp-http-contract` writes
+  [`packages/mcp-worker/http-contract.openapi.json`](../packages/mcp-worker/http-contract.openapi.json)
+  (OpenAPI 3.1), served by the docs site at `https://archlang.uk/mcp-http.openapi.json`: each route
+  with its methods, parameters, caps, rate binding, statuses and the shape of each refusal, for a
+  client that sends HTTP without an MCP client (card AF49). It is read from the code: `route()` and
+  the handlers it calls in `src/app.ts` (a branch that can fall through, such as the OpenAI
+  challenge path while its token is unset, with the 404 it falls to), the caps in `src/limits.ts`
+  (and `MAX_ARGUMENT_DEPTH`, which `src/app.ts` declares), the bindings in `wrangler.jsonc`, and, for
+  `POST /mcp`, the `Accept` requirement, the 406 and 415, the other refusals and the answer of the
+  MCP SDK transport the Worker imports, each under the content type the transport sends. The route table that opens `src/app.ts` supplies
+  only each route's summary, its first clause, and is cross-checked against `route()` both ways
+  (path and method). A reply, a `return` or a body the generator cannot read stops it.
+  `packages/mcp-worker/test/http-contract.test.ts` fails when these move and the file does not, and
+  sends the Worker a request built from the file for every status it states except the 500, which
+  is the Worker's own fault and never a reply to an input, and the transport's 404, which no request
+  reaches through a Worker that builds a fresh transport for each one, so the test takes it from a
+  closed transport. OpenAPI rather than a smaller JSON of our
+  own: a client author's tools read it (client generators, request builders, mock servers), so they
+  need neither our format nor an SDK, and what it has no field for (a byte cap, a rate binding, the
+  reply to an unlisted method or path) sits in `x-archlang-*` extensions. It is the larger file:
+  tens of KB as written, where a format of our own drafted for the comparison and not kept, listing
+  only routes, methods, statuses, caps and rates, was a few KB before any parameter or refusal
+  shape. But the file is a static asset of the docs Worker, outside the metered MCP Worker's
+  bundle, which gains no route for it, so size did not decide it. The zone WAF rule below is not in
+  it.
 - **Reached only at `https://mcp.archlang.uk`** (custom domain attached in the dashboard).
   `workers_dev: false` disables the alternate `*.workers.dev` hostname; the deploy job smoke-checks
   the custom domain. Do not hand-make the DNS record. A zone WAF rule on `archlang.uk`, `mcp abuse

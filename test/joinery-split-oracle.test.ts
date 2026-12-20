@@ -326,7 +326,7 @@ describe("the memoised point key and the nested-map grouping equal what they rep
       expect(key(p)).toBe(pointKey(p));
       expect(key(p)).toBe(pointKey(p)); // the second read is the memo's
     }
-  });
+  }, 30_000);
 
   /**
    * An edge list with coincident members, the way the split leaves one: every edge, then

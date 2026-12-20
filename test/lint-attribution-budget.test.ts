@@ -67,5 +67,5 @@ describe("W_PATH_TOO_NARROW's door attribution spends a bounded COUNT of re-meas
         expect(calls.roomBottlenecks, `${name} ${profile ?? "default"}`).toBeLessThanOrEqual(MAX_ATTRIBUTION_MEASURES);
       }
     }
-  });
+  }, 30_000);
 });

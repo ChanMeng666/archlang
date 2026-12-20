@@ -10,7 +10,8 @@
  *  - `W_ROOM_OUTSIDE_SHELL` — a room with at least `minOutsideShellM2` of its floor off every
  *    walled face and every wall: outside the building.
  *  - `W_EXTERIOR_RING_OPEN` — exterior walls that should enclose a room and do not, read end by end
- *    (`src/analyze/open-shell.ts`).
+ *    (`src/analyze/open-shell.ts`), the roof of a storey below closing the ring where it meets this floor
+ *    (`src/lint/ring-by-roof.ts`).
  *
  * **From the shapes.** The run two rooms share is read off their own rings: a pair of
  * parallel edges within `tolMm` of each other (the room-adjacency test), checked by probing
@@ -32,7 +33,9 @@
  * the missing wall is the design. A walled face with no door, cased opening or window into it
  * and no room bordering its empty floor is a sealed pocket (a duct, a spandrel behind a curved
  * wall), not floor anyone forgot: it is not reported. Floor under an `outdoor` surface, a `void`
- * or a stair, lift or escalator is assigned, though it is no room. `W_ROOM_OUTSIDE_SHELL` judges
+ * or a stair, lift or escalator is assigned, though it is no room; so is the floor past the line where the
+ * roof of a storey below meets this one, which has no headroom (`floorPastRoofs`,
+ * `src/analyze/carried-roof.ts`). `W_ROOM_OUTSIDE_SHELL` judges
  * only a room most of whose floor (an exact area) lies inside walled faces: anything else (no
  * closed face at all, a column ring or a closed WC box beside the room, a shell left open at its
  * door) gives it no shell to be outside of, and the rule refuses rather than guesses (ADR 0005).
@@ -63,6 +66,7 @@ import {
   isFreeWallEnd,
   isStraightRun,
   openShells,
+  type OpenShellsRefused,
   type ShellEnd,
   WALL_BODY_SLACK_MM,
 } from "../../analyze/open-shell.js";
@@ -101,6 +105,7 @@ import type { LintContext, LintRule } from "../context.js";
 import { capFirst } from "../../naming.js";
 import type { EnclosureBudgetCap } from "../coverage.js";
 import { mm } from "../measure.js";
+import { endKey, MEETS_ROOF_MM, type RingByRoof, ringByRoof } from "../ring-by-roof.js";
 import { cite } from "../rule-ref.js";
 
 /** Uses that make an open-plan pair: two rooms each with one of these need no wall between them. */
@@ -801,7 +806,8 @@ function roomsBeyond(ctx: LintContext, wf: WallFaces, fi: number): RRoom[] {
   return ctx.rooms.filter((r) => found.has(r.id));
 }
 
-/** Everything that assigns floor though it is no room: outdoor surfaces, voids and vertical runs. */
+/** Everything that assigns floor though it is no room: outdoor surfaces, voids, vertical runs, and the floor
+ *  past the line of a roof carried up from a storey below. */
 function nonRoomCover(ctx: LintContext): FaceRoom[] {
   const out: FaceRoom[] = [];
   for (const e of ctx.ir.elements) {
@@ -818,6 +824,11 @@ function nonRoomCover(ctx: LintContext): FaceRoom[] {
   for (const v of ctx.verticals) {
     for (const r of piecesOf(v)) out.push({ id: v.id, at: { x: r.x, y: r.y }, size: { w: r.w, h: r.h } });
   }
+  // Floor past the line where the roof of a storey below meets this one: no headroom, so no room's to claim.
+  const roofs = ctx.building.roofs?.();
+  if (roofs && roofs !== "budget")
+    for (const [x0, y0, x1, y1] of roofs.past)
+      out.push({ id: "", at: { x: x0, y: y0 }, size: { w: x1 - x0, h: y1 - y0 } });
   return out;
 }
 
@@ -839,6 +850,11 @@ export const floorUnassigned: LintRule = {
     if (ctx.rooms.length === 0) return [];
     const wf = facesOf(ctx);
     if (!wf || wf.faces.length === 0) return [];
+    // What the roofs below leave without headroom is not known, so no floor is called unassigned.
+    if (ctx.building.roofs?.() === "budget") {
+      ctx.skip("roof-line-budget");
+      return [];
+    }
     // Reported in SOURCE order of the element each warning sits on (a bordering room, else a
     // wall round the face), never the outline's order, which follows coordinates and so moves
     // under a turn or a mirror of the plan. Ties keep the measured areas' order.
@@ -1398,6 +1414,60 @@ function ringHints(walls: readonly RWall[]): string[] {
   ];
 }
 
+/** The walls a counted budget refused: the rule files the cap that tripped. */
+function skipRefused(ctx: LintContext, { refused: why }: OpenShellsRefused): void {
+  const cap: EnclosureBudgetCap =
+    why === "too-much-work" ? "regions" : why === "point-tests" ? "point-tests" : CAP_OF[why];
+  ctx.skip("enclosure-budget", undefined, cap);
+}
+
+/**
+ * What the roofs of the storeys below say about a gap that stays: for the message, how far each end stops inside
+ * the line where the roof meets this floor; for the hints, what closes the gap there.
+ */
+function roofWords(
+  ctx: LintContext,
+  ends: readonly ShellEnd[],
+  roof: RingByRoof | undefined,
+): { said: string; hints: string[] } {
+  const none = { said: "", hints: [] };
+  const roofs = ctx.building.roofs?.();
+  if (!roof || !roofs || roofs === "budget") return none;
+  const at = ends.flatMap((e) => {
+    const r = roof.ends.get(endKey(e));
+    return r ? [{ ...r, e }] : [];
+  });
+  if (at.length === 0) return none;
+  const short = at.filter((r) => r.short);
+  // The lines to name: those an end stops short of, else those the ends reach.
+  const named = short.length > 0 ? short : at;
+  const words = (r: (typeof at)[number]): string => `${r.line.axis} ${fmt2(r.line.at)}`;
+  const lines = [...new Set(named.map(words))];
+  const theLine = `the line${lines.length > 1 ? "s" : ""} ${listOf(lines)}`;
+  const level = listOf([...new Set(named.map((r) => roofs.levelOf(r.roof)))].sort((a, b) => a - b).map(String));
+  if (short.length === 0) {
+    // Only a gap along one line is one the roof stands in: between two lines a wall is missing, a gable.
+    if (ends.length < 2 || at.length < ends.length || lines.length > 1 || roof.closed) return none;
+    const rooms = listOf(roof.left.map((r) => `"${ctx.labelOf(r)}"`));
+    return {
+      said: "",
+      hints: [
+        `The roof of level ${level} meets this floor on ${theLine} and would close the gap there, but the walls still leave floor of ${rooms} outside: end the room at the line, or close the rest of its walls, round any open-air space on the line too.`,
+      ],
+    };
+  }
+  const stops = short.map(
+    (r) =>
+      `the end at (${mm(r.e.at.x)}, ${mm(r.e.at.y)}) stops ${fmt2(r.inside)} mm inside ${lines.length > 1 ? words(r) : "it"}`,
+  );
+  return {
+    said: ` The roof of level ${level} meets this floor on ${theLine}, and ${listOf(stops)}.`,
+    hints: [
+      `Carry the wall on to ${theLine}, where the roof comes down to the floor and closes the storey. A wall whose drawn end is within ${mm(MEETS_ROOF_MM)} mm of the line, or past it, counts as meeting the roof.`,
+    ],
+  };
+}
+
 /**
  * `W_EXTERIOR_RING_OPEN`: exterior walls that should enclose a room and do not, on the reading
  * `src/analyze/open-shell.ts` holds: which ends are a shell's, and how a shell is told from a garden
@@ -1411,6 +1481,11 @@ function ringHints(walls: readonly RWall[]): string[] {
  * exterior wall. An end `W_WALL_END_SHORT` measures: that slit is its finding, read through the
  * one {@link shortEnds} scan, so `wallGapMm: null` hands the slit to this rule rather than drop it.
  * A `demolish` wall is not in `ir.walls`: it closes nothing, so a shell it leaves open is named.
+ *
+ * **Where a roof closes the ring.** On a storey under the roof of a storey below, a gap whose ends both reach
+ * the line where that roof meets this floor is no gap, when the walls and the line leave no room out
+ * ({@link ringByRoof}); else every warning stays, and says how far an end stops inside the line. Where the roofs
+ * or the second reading of the walls pass their budget nothing is dropped, and the coverage report says so.
  *
  * One warning per gap, in source order, on the wall the gap's earlier end belongs to (one end with
  * no other end to pair it is named alone). The gap is quoted between centreline ends, the points
@@ -1436,10 +1511,7 @@ export const exteriorRingOpen: LintRule = {
     if ("refused" in read) {
       // Over a counted budget: this rule judges nothing on the storey, and says so in the coverage
       // report.
-      const why = read.refused;
-      const cap: EnclosureBudgetCap =
-        why === "too-much-work" ? "regions" : why === "point-tests" ? "point-tests" : CAP_OF[why];
-      ctx.skip("enclosure-budget", undefined, cap);
+      skipRefused(ctx, read);
       return [];
     }
     const shells = read.runs;
@@ -1455,29 +1527,43 @@ export const exteriorRingOpen: LintRule = {
     const straight = shells.map(isStraightRun);
     const level = levelWords(ctx);
     const gaps = gapsBetween(ends, straight);
+    const alone = gaps.length === 0 ? ends.filter((end) => !straight[end.shell]) : [];
+    if (gaps.length + alone.length === 0) return [];
+
+    const met = ringByRoof(ctx, read);
+    if (met === "budget") ctx.skip("roof-line-budget");
+    else if (met && "refused" in met) skipRefused(ctx, met);
+    const roof = met === "budget" || (met && "refused" in met) ? undefined : met;
+    const open = (...es: ShellEnd[]): boolean => !roof?.closed || es.some((e) => !roof.ends.get(endKey(e))?.reaches);
     if (gaps.length === 0) {
-      return ends
-        .filter((end) => !straight[end.shell])
-        .map((end) => ({
-          severity: "warning" as const,
-          code: "W_EXTERIOR_RING_OPEN",
-          ...ctx.at(end.wall),
-          message: `The exterior walls do not close: a run stops at (${mm(end.at.x)}, ${mm(end.at.y)})${level} with no wall to meet there, ${NO_SHELL}.`,
-          hints: ["Carry the wall on until it meets another wall.", ...ringHints([end.wall])],
-        }));
+      return alone
+        .filter((end) => open(end))
+        .map((end) => {
+          const { said, hints } = roofWords(ctx, [end], roof);
+          return {
+            severity: "warning" as const,
+            code: "W_EXTERIOR_RING_OPEN",
+            ...ctx.at(end.wall),
+            message: `The exterior walls do not close: a run stops at (${mm(end.at.x)}, ${mm(end.at.y)})${level} with no wall to meet there, ${NO_SHELL}.${said}`,
+            hints: [...hints, "Carry the wall on until it meets another wall.", ...ringHints([end.wall])],
+          };
+        });
     }
-    return gaps.map(([a, b]) => {
+    const left = gaps.filter((gap) => open(...gap));
+    return left.map(([a, b]) => {
       // West or north end first, so the quoted wall reads the way a person writes one.
       const [p, q] = [a.at, b.at].sort((m, k) => Math.round(m.x) - Math.round(k.x) || m.y - k.y) as [Point, Point];
       const span = Math.sqrt(squaredGap(p, q));
       const stmt = `wall exterior thickness ${mm(a.wall.thickness)} { (${mm(p.x)},${mm(p.y)}) (${mm(q.x)},${mm(q.y)}) }`;
       const axial = Math.abs(p.x - q.x) < EPS || Math.abs(p.y - q.y) < EPS;
+      const { said, hints } = roofWords(ctx, [a, b], roof);
       return {
         severity: "warning" as const,
         code: "W_EXTERIOR_RING_OPEN",
         ...ctx.at(a.wall),
-        message: `The exterior walls do not close: their ends stop ${mm(span)} mm apart ${runWords(p, q)}, centreline to centreline${level}. No wall joins them, ${NO_SHELL}.`,
+        message: `The exterior walls do not close: their ends stop ${mm(span)} mm apart ${runWords(p, q)}, centreline to centreline${level}. No wall joins them, ${NO_SHELL}.${said}`,
         hints: [
+          ...hints,
           axial
             ? `Draw the missing run, e.g. \`${stmt}\`, or carry one wall on to meet the other.`
             : "Carry the walls on until their ends meet.",

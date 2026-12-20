@@ -48,7 +48,7 @@ signal. An automated browser sends none, and the embedded drawing (`embed.html`,
 pages) counts nothing. Two things you ask for are counted whatever your browser sends: a short link
 and a contributed plan, below.
 
-The product film on the home page and on `/start` is a picture from this site until you press play.
+The product film on the home page and the how-to films on `/start` are pictures from this site until you press play.
 Only then does your browser load YouTube's player, from the privacy-enhanced `youtube-nocookie.com`
 address, under YouTube's own privacy policy.
 

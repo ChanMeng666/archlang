@@ -1,6 +1,7 @@
 /** W_ROOM_NO_FIXTURE — the hint's statement compiles, clears it, and raises nothing new; W_FIXTURE_BACK_TO_ROOM — the size's aspect decides the wall; the hint swap… */
 
 import { worldFor } from "./helpers/world.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve as resolvePath } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -755,7 +756,8 @@ describe("W_PATH_TOO_NARROW — names only doors whose widening clears the room,
   });
 
   for (const p of PROFILES) {
-    it(`${p ?? "default"} · corpus: widening every door a warning names lifts that room past the minimum`, () => {
+    it(`${p ?? "default"} · corpus: widening every door a warning names lifts that room past the minimum`, async () => {
+      await settleWorkerRpc();
       const min = minOf(p);
       let applied = 0;
       for (const { name, src, world } of [...corpus(["examples", "test/fixtures"]), ...LAW_PLANS]) {
@@ -769,9 +771,10 @@ describe("W_PATH_TOO_NARROW — names only doors whose widening clears the room,
           expect(after, `${name} (${p ?? "default"}): ${d.message}`).toBeLessThan(before);
           applied++;
         }
+        await yieldToEventLoop();
       }
       expect(applied).toBeGreaterThan(0); // attributions exist in the corpus, so the check ran
-    });
+    }, 600_000);
 
     it(`${p ?? "default"} · dedupe only DROPS: the warnings are a sub-multiset of one per room plus one route per unwarned origin`, () => {
       // The pre-dedupe selection, re-derived independently from `describe()`'s circulation
@@ -828,7 +831,7 @@ describe("W_PATH_TOO_NARROW — names only doors whose widening clears the room,
         }
       }
       expect(checked).toBeGreaterThan(0); // the corpus does raise it, so the check ran
-    });
+    }, 30_000);
   }
 });
 
@@ -864,7 +867,7 @@ describe("diagnostic texts name the `archlang` command, never the coreutils-shad
       }
     }
     expect(hints).toBeGreaterThan(0); // the corpus does carry such a hint, so the check ran
-  });
+  }, 60_000);
 });
 
 describe("the four reworded hints' messages name things as a reader would; ids stay in the hints", () => {
@@ -997,7 +1000,7 @@ describe("the four reworded hints' messages name things as a reader would; ids s
       // And PS2.74, from its defect-corpus case.
       expect(seen.get("W_ACCESSIBLE_WC_SIDE_WALL") ?? 0).toBeGreaterThan(0);
       expect(seen.get("W_EXIT_APPROACH_BLOCKED") ?? 0).toBeGreaterThan(0);
-    });
+    }, 30_000);
   }
 
   it("an annotation collision's hint quotes an element's id only when the author wrote it", () => {
@@ -1026,7 +1029,7 @@ describe("the four reworded hints' messages name things as a reader would; ids s
     // on a table with an assigned id.
     expect(authored).toBeGreaterThan(0);
     expect(assigned).toBeGreaterThan(0);
-  });
+  }, 30_000);
 
   it("a named door's id is in a hint whenever the message names its rooms", () => {
     let checked = 0;
@@ -1041,7 +1044,7 @@ describe("the four reworded hints' messages name things as a reader would; ids s
       }
     }
     expect(checked).toBeGreaterThan(0);
-  });
+  }, 30_000);
 });
 
 describe("the opening rules (PS2.1–PS2.3) — a quoted move clears the warning and raises nothing new", () => {

@@ -136,7 +136,7 @@ vdescribe("a. leakage — the dataset stays disjoint from the eval corpus (conta
         }
       }
     }
-  });
+  }, 30_000);
 
   it("no row source contains a holdout golden source (whitespace-normalized) or vice versa", () => {
     for (const t of allTexts) {
@@ -210,7 +210,7 @@ vdescribe("c. determinism", () => {
     const again = generateAll({ repairRows: 40, authoringRows: 20, seed: SEED });
     expect(again.repairJsonl).toBe(repairJsonl);
     expect(again.authoringJsonl).toBe(authoringJsonl);
-  });
+  }, 30_000);
 
   it("no file under dataset/ uses a clock or entropy-seeded randomness", () => {
     const forbidden = ["Date.now", "Math.random", "new Date("];

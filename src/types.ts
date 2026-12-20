@@ -60,7 +60,8 @@ export interface CompileOptions {
    * model (ADR 0008). `"headroom"` — the clear-height lines under a declared roof lining
    * (owner ruling RM-D188): on each storey's page, a thin short-dashed line where the clear
    * height crosses 1.00 m and 2.00 m, labelled with it, on the CAD layer `A-CLNG-HGHT`; the lines
-   * `describe(src, { facts: ["headroom"] })` reports, and nothing else on the page moves. `"woflv"` — a
+   * `describe(src, { facts: ["headroom"] })` reports (the solid 0.00 m line where the roof of a storey below
+   * meets a floor among them), with the ridge of a `ridge x|y` roof on `A-ROOF`, and nothing else on the page moves. `"woflv"` — a
    * separate "WoFlV AREAS" table at the end of each storey's table row (RM-D250, delegated by the owner): per room the
    * floor from 2 m, 1–2 m and under 1 m and the area WoFlV §4 counts, with the totals, as
    * `describe(src, { facts: ["woflv"] })` reports them, on the CAD layer `A-AREA-WOFL`; the room schedule

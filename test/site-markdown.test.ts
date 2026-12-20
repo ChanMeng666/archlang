@@ -6,16 +6,59 @@
  * real compiler and holds the contract: no throw, a real body, no markup left at a line start,
  * and the two pages whose copies once came out hollow keep their content.
  */
-import { readFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
-import { compile, describe } from "../src/index.js";
+import {
+  generatedNote,
+  FOLD_CLASS as LIST_FOLD_CLASS,
+  loadCommunity,
+  PAGE_SURFACES,
+  pictureCaption,
+  templatedPage,
+} from "../scripts/community-list.js";
+import {
+  applyLetOverride,
+  compile,
+  describe,
+  EXPORT_FORMATS,
+  extractArchBlocks,
+  FIXTURE_FAMILY_MATERIALS,
+  roomsMatchingConcept,
+  impact,
+  intentFromJson,
+  lint,
+  parse,
+  REL_DIRS,
+  repair,
+  THEMES,
+  validateIntent,
+} from "../src/index.js";
+import * as coreModule from "../src/index.js";
+import { runArch } from "./helpers/cli.js";
+import { mkTmp } from "./helpers/tmp.js";
+// The same, for demos.mjs.
+// @ts-expect-error plain .mjs module without declarations
+import * as demosModule from "../docs-site/demos.mjs";
+// Imported statically, not by a computed specifier like the two below, so that the local gate's
+// import graph runs this file when words.mjs changes; its export is typed where it is used.
+// @ts-expect-error plain .mjs module without declarations
+import * as wordsModule from "../docs-site/words.mjs";
+// The same, for features.mjs.
+// @ts-expect-error plain .mjs module without declarations
+import * as featuresModule from "../docs-site/features.mjs";
+// The same, for page-pictures.mjs.
+// @ts-expect-error plain .mjs module without declarations
+import * as pagePicturesModule from "../docs-site/page-pictures.mjs";
 
 // Plain `.mjs` modules (no declaration files): loaded by a computed specifier so the
 // typechecker does not need to resolve them.
 const SITE_MARKDOWN = "../docs-site/site-markdown.mjs";
 const PERMALINK = "../scripts/gen-permalink.mjs";
-const { siteMarkdown } = (await import(/* @vite-ignore */ SITE_MARKDOWN)) as {
+const { siteMarkdown, dropFolds, FOLD_CLASS } = (await import(/* @vite-ignore */ SITE_MARKDOWN)) as {
   siteMarkdown: (src: string, deps: object) => string;
+  dropFolds: (text: string, where?: string) => string;
+  FOLD_CLASS: string;
 };
 const { encodePlanHash } = (await import(/* @vite-ignore */ PERMALINK)) as {
   encodePlanHash: (source: string) => string;
@@ -44,7 +87,10 @@ const EXAMPLE_COUNT = readExampleRows(process.cwd()).length;
 suite("furnished flat community comparison", () => {
   const svg = readFileSync("docs-site/public/community/furnished-flat-mep.svg", "utf8");
 
-  it.each(["README.md", "docs-site/.vitepress/theme/IsIsntTable.vue", "docs-site/extend.md", "playground/index.html"])(
+  // The docs home (components/BuiltWith.vue) and /extend (components/PackageCards.vue) show the
+  // picture with the alt registered in site-shared/community.json (card RM9.241), which the README
+  // carries too; the playground keeps its own copy of the sentence.
+  it.each(["README.md", "site-shared/community.json", "playground/index.html"])(
     "%s credits the package and states its limits in the image alt text",
     (path) => {
       const page = readFileSync(path, "utf8");
@@ -53,7 +99,9 @@ suite("furnished flat community comparison", () => {
       );
       const alt = img
         ? /alt="([^"]+)"/.exec(img[0])?.[1]
-        : /!\[([^\]]+)\]\(\/community\/furnished-flat-mep\.svg\)/.exec(page)?.[1];
+        : (JSON.parse(page) as { community: { picture: { src: string; alt: string } | null }[] }).community.find(
+            (e) => e.picture?.src === "/community/furnished-flat-mep.svg",
+          )?.picture?.alt;
       for (const phrase of [
         "archlang-mep",
         "bytesCaleb",
@@ -105,6 +153,83 @@ const HERO = {
   link: "https://playground.archlang.uk/#z=stand-in",
 };
 
+/** The /words cards sync-docs injects, from the same derivation (docs-site/words.mjs) on this core. */
+type WordCard = {
+  word: string;
+  sentence: string;
+  alt: string;
+  show: string;
+  picture: { src: string };
+  source?: string;
+  message?: string;
+  formats?: Array<{ id: string; name: string }>;
+};
+const { wordsPage } = wordsModule as unknown as {
+  wordsPage: (repo: string, core: object) => { cards: WordCard[] };
+};
+const WORDS = wordsPage(process.cwd(), { compile, describe, lint, EXPORT_FORMATS });
+
+/** The /features tiles sync-docs injects, from the same derivation (docs-site/features.mjs) on this core. */
+type FeatureCard = {
+  title: string;
+  sentence: string;
+  link: { href: string; text: string };
+  pictures: Array<{ src: string; alt: string; caption?: string }>;
+  code?: { lang: string; text: string };
+  message?: string;
+  facts?: { rooms: Array<{ label: string; area: string }>; total: string; counts: string };
+  formats?: Array<{ id: string; name: string }>;
+  lines?: { lead: string; rest: string; limits: string };
+};
+const { featuresPage } = featuresModule as unknown as {
+  featuresPage: (repo: string, core: object) => { cards: FeatureCard[] };
+};
+const FEATURES = featuresPage(process.cwd(), {
+  compile,
+  describe,
+  lint,
+  parse,
+  repair,
+  extractArchBlocks,
+  EXPORT_FORMATS,
+  THEMES,
+  REL_DIRS,
+});
+
+/** The simulated demos sync-docs injects (docs-site/demos.mjs), the command line run in-process. */
+const { demosPage } = demosModule as unknown as {
+  demosPage: (
+    repo: string,
+    core: object,
+    run: (argv: string[], cwd: string) => Promise<{ status: number | null; stdout: string; stderr: string }>,
+  ) => Promise<{ demos: Record<string, { label: string }> }>;
+};
+const DEMOS = await demosPage(process.cwd(), coreModule, (argv, cwd) => runArch(argv, { cwd }));
+
+/** The content pages' figures sync-docs places, from the same derivation (docs-site/page-pictures.mjs). */
+type Figure = { id: string; pictures: Array<{ src: string; alt: string; caption?: string }>; caption?: string };
+const { pagePictures } = pagePicturesModule as unknown as {
+  pagePictures: (repo: string, core: object, features: object) => { figures: Figure[] };
+};
+const PAGE_PICTURES = pagePictures(
+  process.cwd(),
+  {
+    compile,
+    describe,
+    lint,
+    impact,
+    applyLetOverride,
+    validateIntent,
+    intentFromJson,
+    roomsMatchingConcept,
+    FIXTURE_FAMILY_MATERIALS,
+  },
+  FEATURES,
+);
+
+/** A name as Markdown text: its `_` and `*` are not emphasis. */
+const literal = (s: string): string => s.replace(/[\\*_`]/g, "\\$&");
+
 const render = (src: string, hero: typeof HERO | { [k: string]: unknown } = HERO): string =>
   siteMarkdown(src, {
     repo: process.cwd(),
@@ -115,6 +240,10 @@ const render = (src: string, hero: typeof HERO | { [k: string]: unknown } = HERO
     playground: "https://playground.archlang.uk",
     exampleCount: EXAMPLE_COUNT,
     hero,
+    words: WORDS,
+    features: FEATURES,
+    demos: DEMOS,
+    pagePictures: PAGE_PICTURES,
   });
 
 suite("siteMarkdown over every SITE_PAGES row", () => {
@@ -140,6 +269,14 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     const version = JSON.parse(readFileSync("package.json", "utf8")).version as string;
     expect(md).toContain(`https://cdn.jsdelivr.net/npm/@chanmeng666/archlang@${version}/+esm`);
     expect(md).not.toContain("%ARCHLANG_VERSION%");
+  });
+
+  it("the /embed copy carries the figure the page places, as a picture with its alt text", () => {
+    const md = render("docs-site/embed.md");
+    const fig = PAGE_PICTURES.figures.find((f) => f.id === "embed/element");
+    expect(fig?.pictures.length).toBeGreaterThan(0);
+    for (const p of fig?.pictures ?? []) expect(md).toContain(`![${p.alt}](${p.src})`);
+    expect(md).not.toContain("<PagePictures");
   });
 
   it("the home copy carries the hero, every section and the facts band, in the page's order", () => {
@@ -188,6 +325,31 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     expect(md).toMatch(
       /Draw \[stairs\]\([^)]+\) across \[several floors\]\([^)]+\) and enter lengths in \[feet and inches\]\([^)]+\)\./,
     );
+    // How: the four step tiles in HowSteps.vue's order, then the formats line with its PNG nuance.
+    const how = md.slice(md.indexOf("## How it works"), md.indexOf("## Built with ArchLang"));
+    const howVue = readFileSync("docs-site/.vitepress/theme/HowSteps.vue", "utf8");
+    const steps = [...howVue.matchAll(/title: "([^"]+)",\s*body: "([^"]+)",/g)].map((m) => m[1]!);
+    expect(steps).toHaveLength(4);
+    for (const [i, t] of steps.entries()) expect(how).toContain(`${i + 1}. **${t}.** `);
+    expect(how).toContain("or PNG with one optional download");
+    // The link line under the formats, to the words in pictures.
+    expect(how).toContain("[New to these words? See them in pictures →](/words)");
+    // And the one beside it, to what it can do in pictures.
+    expect(how).toContain("[See what it can do, in pictures →](/features)");
+    // Built with ArchLang: between How and the gallery, every community.json entry with its author,
+    // the note verbatim, and the listings.
+    const community = JSON.parse(readFileSync("site-shared/community.json", "utf8"));
+    const built = md.slice(md.indexOf("## Built with ArchLang"), md.indexOf("## Plans written in ArchLang"));
+    expect(built.length).toBeGreaterThan(0);
+    for (const e of community.community)
+      expect(built).toContain(`- [${literal(e.name)}](${e.page}) by ${literal(e.author)}: `);
+    expect(built).toContain(community.communityNote);
+    expect(built).toContain(`[Add your project](${community.criteria})`);
+    expect(built).toContain(`[ChatGPT](${file.doors.chatgpt.url})`);
+    expect(built).toMatch(/\[Open VSX\]\(https:\/\/open-vsx\.org\//);
+    // The picture appears once on the home copy: in the Built with band, no longer in is/isn't.
+    expect(md.split("(/community/furnished-flat-mep.svg)").length - 1).toBe(1);
+    expect(built).toContain("(/community/furnished-flat-mep.svg)");
     // The gallery's cards carry 3D posters, so its section ends on the 3D limits line (HomeGallery.vue).
     const gallery = md.slice(
       md.indexOf("## Plans written in ArchLang"),
@@ -248,6 +410,67 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     }
   });
 
+  it("the /features copy carries every tile as a heading, then its pictures, its sentence and its link", () => {
+    const md = render("docs-site/features.md");
+    const at = FEATURES.cards.map((c) => md.indexOf(`\n## ${c.title}\n`));
+    for (const [i, pos] of at.entries()) expect(pos, FEATURES.cards[i]!.title).toBeGreaterThan(0);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    for (const [i, c] of FEATURES.cards.entries()) {
+      const section = md.slice(at[i]!, at[i + 1] ?? md.length);
+      expect(section.split("![").length - 1, `${c.title}: its pictures`).toBe(c.pictures.length);
+      for (const p of c.pictures) expect(section).toContain(`![${p.alt}](${p.src})`);
+      const last = c.pictures[c.pictures.length - 1]!.src;
+      expect(section.indexOf(c.sentence), `${c.title}: the sentence after the pictures`).toBeGreaterThan(
+        section.indexOf(last),
+      );
+      expect(section).toContain(`[${c.link.text} →](${c.link.href})`);
+      if (c.code) expect(section).toContain(c.code.text);
+      if (c.message) expect(section).toContain(`> ${c.message}`);
+      for (const r of c.facts?.rooms ?? []) expect(section).toContain(`- ${r.label}: ${r.area}`);
+      if (c.facts) expect(section).toContain(c.facts.counts);
+      for (const f of c.formats ?? []) expect(section).toContain(`- ${f.id.toUpperCase()}: ${f.name}`);
+      if (c.lines) expect(section).toContain(c.lines.limits);
+    }
+    expect(md).not.toContain("<FeatureCards");
+    expect(md).toContain("[Get a floor plan from your AI →](/start)");
+    expect(md).toContain("](/extend)");
+  });
+
+  it("the /mcp, /vs-code and /agents copies carry their demo as text, labelled a demo, under the opening", () => {
+    for (const [src, key] of [
+      ["docs-site/mcp.md", "chat"],
+      ["docs-site/vs-code.md", "editor"],
+      ["docs-site/agents.md", "cli"],
+    ] as const) {
+      const md = render(src);
+      const at = md.indexOf(`**Demo: ${DEMOS.demos[key]!.label.toLowerCase()}.**`);
+      expect(at, src).toBeGreaterThan(0);
+      expect(md.indexOf("\n## "), src).toBeGreaterThan(at);
+      expect(md).not.toContain("<SimDemo");
+    }
+  });
+
+  it("the /words copy carries every word as a heading, then its picture and its sentence, in order", () => {
+    const md = render("docs-site/words.md");
+    const at = WORDS.cards.map((c) => md.indexOf(`\n## ${c.word}\n`));
+    for (const [i, pos] of at.entries()) expect(pos, WORDS.cards[i]!.word).toBeGreaterThan(0);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    for (const [i, c] of WORDS.cards.entries()) {
+      const section = md.slice(at[i]!, at[i + 1] ?? md.length);
+      expect(section.split("![").length - 1, `${c.word}: one picture`).toBe(1);
+      expect(section).toContain(`![${c.alt}](${c.picture.src})`);
+      expect(section.indexOf(c.sentence), `${c.word}: the sentence after the picture`).toBeGreaterThan(
+        section.indexOf(c.picture.src),
+      );
+      if (c.message) expect(section).toContain(`> ${c.message}`);
+      for (const f of c.formats ?? []) expect(section).toContain(`- ${f.id.toUpperCase()}: ${f.name}`);
+    }
+    // The source text once, on its own card; the compile card's copy of it is a picture.
+    const source = WORDS.cards.find((c) => c.show === "source")!.source!;
+    expect(md.split(`\`\`\`arch\n${source}\n\`\`\``).length - 1).toBe(1);
+    expect(md).toContain("[Get a floor plan from your AI →](/start)");
+  });
+
   it("the /examples copy carries every feature sheet, moved there from the home page", () => {
     const md = render("docs-site/examples.md");
     const cards = readFileSync("docs-site/.vitepress/theme/SheetGrid.vue", "utf8").match(/\bno: "A-\d+"/g) ?? [];
@@ -269,6 +492,158 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     expect(md).toContain(file.agentPrompt.join("\n"));
     expect(md).toContain(file.doors.vscode.marketplace);
     expect(md).toContain("https://youtu.be/");
+  });
+
+  it("the /extend copy carries every card's facts, the picture, both tables and the developer section", () => {
+    const md = render("docs-site/extend.md");
+    const c = JSON.parse(readFileSync("site-shared/community.json", "utf8"));
+    const cards = md.slice(md.indexOf("## Community packages"), md.indexOf("### The archlang-mep sheets"));
+    // Each card's own picture, linked to its full-size file, with how it was made.
+    for (const e of c.community) {
+      const p = e.picture;
+      expect(cards, e.name).toContain(p ? `\n  [![${p.alt}](${p.src})](${p.src})\n` : `\n  ${c.noPicture}`);
+      if (p) expect(cards, e.name).toContain(`How the picture was made: Made with ${p.made.with}.`);
+    }
+    for (const e of c.community) {
+      const line = cards
+        .split("\n")
+        .find((l: string) => l.startsWith(`- [${literal(e.name)}](${e.page}) by ${literal(e.author)}: `));
+      expect(line, e.name).toBeDefined();
+      const where =
+        e.page === e.source ? [`[Source code on ${e.on}](${e.source})`] : [`[${e.on}](${e.page})`, `(${e.source})`];
+      for (const v of [e.what, `Free to use (${e.licence} licence)`, ...where, c.entryNote, "How to start: "])
+        expect(line, `${e.name}: ${v}`).toContain(v);
+    }
+    const own = md.slice(md.indexOf("## ArchLang packages"), md.indexOf("## The full list"));
+    for (const e of c.official) expect(own, e.name).toContain(`- [${e.name}](${e.page}): ${e.what}`);
+    // The fold's chrome goes, both tables stay; the version is the core's, never the token.
+    expect(md).not.toMatch(/<\/?(details|summary)\b/);
+    expect(md).toContain("| Project | By | What it does | Start | Where | Listed as | Licence |");
+    expect(md).toContain("| Package | What it does | Start | Licence |");
+    const version = JSON.parse(readFileSync("package.json", "utf8")).version as string;
+    expect(md).toContain(`Checked against \`@chanmeng666/archlang\`\n${version};`);
+    expect(md).not.toContain("%ARCHLANG_VERSION%");
+    expect(md.indexOf("## For developers")).toBeGreaterThan(md.indexOf("## The full list"));
+    expect(md).toContain("### Without a fork");
+    // The generated page's first-line note is for editors: not in the copy.
+    expect(readFileSync("docs-site/extend.md", "utf8").startsWith("<!-- Generated by")).toBe(true);
+    expect(md).not.toContain("Generated by");
+  });
+
+  it("drops a generated page's note from the copy also where it follows frontmatter", () => {
+    // gen:doors puts the note after a leading frontmatter block (which must stay on line 1); the copy
+    // drops the frontmatter first, then the note. A page in a scratch repository with the data files
+    // siteMarkdown reads for every page.
+    const surface = PAGE_SURFACES[0]!;
+    const template = `---\ntitle: X\n---\n<script setup>\nimport A from "./a.vue";\n</script>\n\n# T\n\n<!-- community:start -->\n<!-- community:end -->\n\n## For developers\n`;
+    const page = templatedPage(surface, template, loadCommunity());
+    expect(page.startsWith(`---\ntitle: X\n---\n${generatedNote(surface.template)}\n<script setup>`)).toBe(true);
+    const repo = mkTmp("archlang-note-");
+    try {
+      for (const f of ["site-shared", "docs-site/.vitepress/theme/door-copy.json"]) {
+        mkdirSync(dirname(join(repo, f)), { recursive: true });
+        cpSync(f, join(repo, f), { recursive: true });
+      }
+      writeFileSync(join(repo, "package.json"), '{ "version": "0.0.0" }\n');
+      writeFileSync(join(repo, "page.md"), page);
+      const md = siteMarkdown("page.md", {
+        repo,
+        compile,
+        describe,
+        encodePlanHash,
+        levelSvgName: () => "",
+        playground: "",
+        exampleCount: 0,
+        hero: HERO,
+      });
+      expect(md).not.toContain("Generated by");
+      expect(md).not.toContain("title: X");
+      expect(md.trimStart().startsWith("# T\n")).toBe(true);
+    } finally {
+      rmSync(repo, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
+  it("the /index.md and /extend.md copies show each community picture once, with its registered alt", () => {
+    const c = loadCommunity();
+    const home = render("docs-site/index.md");
+    const extend = render("docs-site/extend.md");
+    const count = (text: string, needle: string) => text.split(needle).length - 1;
+    for (const e of c.community) {
+      const p = e.picture;
+      if (!p) continue;
+      for (const [route, md] of [
+        ["/index.md", home],
+        ["/extend.md", extend],
+      ] as const) {
+        expect(count(md, `![${p.alt}](${p.src})`), `${route}: ${e.name}`).toBe(1);
+        // Shown once: every other mention of the file is a link to it (/extend's full-size link).
+        expect(count(md, `](${p.src})`) - count(md, `)](${p.src})`), `${route}: ${e.name}`).toBe(1);
+      }
+      // The home tile's caption, worded as the README's, on the line under its picture.
+      expect(
+        count(home, `(/extend#community-packages)\n  ${literal(pictureCaption(c, e))}\n`),
+        `/index.md: ${e.name}`,
+      ).toBe(1);
+    }
+  });
+
+  it("a planted entry with no picture reads 'no picture' in both copies", () => {
+    const c = loadCommunity();
+    // Its name holds underscores, which Markdown could read as emphasis.
+    const gone = { ...c.community[1]!, name: "arch_new_tools" };
+    const planted = { ...c, community: c.community.map((e, i) => (i === 1 ? { ...gone, picture: null } : e)) };
+    const repo = mkTmp("archlang-no-picture-");
+    try {
+      for (const f of [
+        "site-shared",
+        "docs-site/.vitepress/theme/door-copy.json",
+        "docs-site/.vitepress/theme/components/BuiltWith.vue",
+      ]) {
+        mkdirSync(dirname(join(repo, f)), { recursive: true });
+        cpSync(f, join(repo, f), { recursive: true });
+      }
+      writeFileSync(join(repo, "site-shared/community.json"), JSON.stringify(planted));
+      writeFileSync(join(repo, "package.json"), '{ "version": "0.0.0" }\n');
+      writeFileSync(join(repo, "page.md"), '# T\n\n<BuiltWith />\n\n## Cards\n\n<PackageCards list="community" />\n');
+      const md = siteMarkdown("page.md", {
+        repo,
+        compile,
+        describe,
+        encodePlanHash,
+        levelSvgName: () => "",
+        playground: "",
+        exampleCount: 0,
+        hero: HERO,
+      });
+      expect(md.split(`\n  ${c.noPicture}`).length - 1, "the home tile and the /extend card").toBe(2);
+      // The home tile still carries its caption under the words.
+      const caption = pictureCaption(c, gone);
+      expect(caption).toContain("arch_new_tools");
+      expect(md).toContain(`\n  ${c.noPicture}\n  ${literal(caption)}\n`);
+      expect(md.split("- [arch\\_new\\_tools](").length - 1, "the home tile and the /extend card").toBe(2);
+      expect(md).not.toContain(gone.picture!.alt);
+      expect(md).toContain(`![${c.community[0]!.picture!.alt}](${c.community[0]!.picture!.src})`);
+    } finally {
+      rmSync(repo, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
+  it("drops only the full-list fold's chrome, so any other <details> stays balanced in a copy", () => {
+    expect(FOLD_CLASS).toBe(LIST_FOLD_CLASS);
+    const bare = "<details>\n<summary>More</summary>\n\nbody\n\n</details>\n";
+    const classed = '<details class="other">\n<summary>More</summary>\n\nbody\n\n</details>\n';
+    const fold = `<details class="${FOLD_CLASS}">\n<summary>Show the tables</summary>\n\n| a |\n\n</details>\n`;
+    expect(dropFolds(bare)).toBe(bare);
+    expect(dropFolds(classed)).toBe(classed);
+    expect(dropFolds(fold)).toBe("\n| a |\n\n\n");
+    const both = dropFolds(`intro\n\n${bare}\n${fold}\nend\n`);
+    expect(both).toBe(`intro\n\n${bare}\n\n| a |\n\n\n\nend\n`);
+    expect((both.match(/<details\b/g) ?? []).length).toBe((both.match(/<\/details>/g) ?? []).length);
+    // A fold with another <details> inside it is refused: its own </details> could not be told apart.
+    expect(() => dropFolds(`<details class="${FOLD_CLASS}">\n<summary>x</summary>\n${bare}\n</details>\n`)).toThrow(
+      /inside/,
+    );
   });
 
   it("the gallery copy keeps the provenance sentence and the drawings of every entry", () => {

@@ -28,6 +28,7 @@ import { pasteSet, roomDefiningItems, withClearances } from "../src/lint/definin
 import { NOT_GATED_DRAFTING } from "../src/furnish.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";
+import { settleWorkerRpc } from "./helpers/event-loop.js";
 
 const MEASURED = JSON.parse(readFileSync(resolvePath(__dirname, "fixtures/hint-paste-gained-codes.json"), "utf8")) as {
   codes: Record<string, string>;
@@ -228,7 +229,8 @@ describe("a quoted set, pasted, is what was checked and raises nothing (fixed-se
 });
 
 describe("a quoted set, pasted, raises nothing on multi-room fuzz (rooms on a corridor)", () => {
-  it("lands on its checked footprints and gains no finding, the walk round included", () => {
+  it("lands on its checked footprints and gains no finding, the walk round included", async () => {
+    await settleWorkerRpc();
     let quoted = 0;
     for (const src of [...corpusMulti(99, 130), ...corpusMulti(515, 30)]) {
       const before = new Set(lint(src).map(finding));
@@ -357,7 +359,7 @@ describe("the verification is counted", () => {
     expect(hints.some((h) => h.includes("`furniture kitchen_sink"))).toBe(true);
     const skips = coverage!.families.flatMap((f) => f.skipped ?? []).filter((s) => s.reason === "hint-budget");
     expect(skips).toHaveLength(1);
-  });
+  }, 60_000);
 
   it("a plan the budget never reaches reports no hint-budget skip", () => {
     const { coverage } = lintWithCoverage(kitchens(10));

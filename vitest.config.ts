@@ -1,3 +1,5 @@
+import { realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { defineConfig } from "vitest/config";
 import DurationSequencer from "./test/sequencer.js";
@@ -32,6 +34,12 @@ export default defineConfig({
       "@chanmeng666/archlang-3d": resolve(__dirname, "packages/archlang-3d/src/index.ts"),
     },
   },
+  // Vite 6.4.4+ loads a module only from a directory in `server.fs.allow` (Vitest adds the workspace
+  // root), so a test that writes a module to a scratch directory and imports it (`importSource` in
+  // `test/helpers/tmp.ts`, the 3D browser-safety bundle) failed with "Failed to load url". The run's temp
+  // root (`test/setup/temp-root.ts`) is made under this directory, after this config loads; its long
+  // form, because a module path is the long form and Vite refuses a Windows path with an 8.3 `~` segment.
+  server: { fs: { allow: [realpathSync.native(tmpdir())] } },
   test: {
     include: [
       "test/**/*.test.ts",
@@ -43,6 +51,7 @@ export default defineConfig({
     // Every run's fixtures go under one private temp folder that is deleted afterwards (header of the file).
     globalSetup: ["./test/setup/temp-root.ts"],
     // fast-check run policy: `FC_SCALE` scales every property's run count (header of the file).
+    // It also loads `test/setup/yield-between-tests.ts`: an event-loop turn after every test (its header).
     setupFiles: ["./test/setup/fast-check.ts"],
     // `--shard` balances by recorded duration, not by path hash (header of test/sequencer.ts).
     sequence: { sequencer: DurationSequencer },

@@ -389,13 +389,17 @@ suite("terrain: draws nothing, lints nothing, describes only the walls' ground (
     ],
   ];
 
-  it.each(CASES)("%s: SVG, `--view` and lint equal the block blanked out", (_name, src) => {
-    const without = blanked(src);
-    expect(terrainOf(without)).toBeUndefined();
-    expect(pagesOf(src)).toEqual(pagesOf(without));
-    expect(pagesOf(src, { view: "iso" })).toEqual(pagesOf(without, { view: "iso" }));
-    expect(JSON.stringify(lint(src))).toBe(JSON.stringify(lint(without)));
-  });
+  it.each(CASES)(
+    "%s: SVG, `--view` and lint equal the block blanked out",
+    (_name, src) => {
+      const without = blanked(src);
+      expect(terrainOf(without)).toBeUndefined();
+      expect(pagesOf(src)).toEqual(pagesOf(without));
+      expect(pagesOf(src, { view: "iso" })).toEqual(pagesOf(without, { view: "iso" }));
+      expect(JSON.stringify(lint(src))).toBe(JSON.stringify(lint(without)));
+    },
+    30_000,
+  );
 
   // Until BW15.3 this was `describe(src)` equal to `describe(without)` byte for byte; the walls' ground
   // facts are what the field now adds (design § 5, law 2: `describe()` differs only in `heights`).

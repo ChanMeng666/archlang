@@ -13,7 +13,7 @@ import { boxesMeet, inkExtent, textBox } from "../src/text-layout.js";
 import { inkWidth } from "../src/text-metrics.js";
 import { SHEET_WORDS } from "../src/sheet-text.js";
 import type { Scene } from "../src/scene.js";
-import { compile } from "../src/index.js";
+import { compile, describe as summary } from "../src/index.js";
 import { dxfPatternScale } from "../src/export/dxf-patterns.js";
 import { fmt4 } from "../src/num-format.js";
 import { LINE_WEIGHTS, RENDER_PASSES, aiaLayer, doorLeafPen, layerOf, weightWidth } from "../src/scene.js";
@@ -1180,5 +1180,90 @@ describe("DXF layer lineweights (group 370)", () => {
       "V-3D-FLOR": 18,
       "V-3D-GLAZ": 18,
     });
+  }, 30_000);
+});
+
+describe("DXF centreline measurements (RM9.47)", () => {
+  it("adds a closed A-AREA entity per room while retaining every existing entity", () => {
+    const src = `plan "Areas" {
+      units mm
+      room id=box at (0,0) size 3000x4000 label "厅"
+      room id=bow polygon (4000,0) (8000,0) arc (8000,4000) radius 2000 cw (4000,4000)
+      room id=round circle at (13000,3000) radius 1500
+    }`;
+    const scene = compile(src).scene!;
+    const rooms = summary(src).rooms;
+    const dxf = toDxf(scene, { roomAreas: true });
+    expect(dxfStructureProblems(dxf)).toEqual([]);
+    const old = dxfRecords(dxfSection(toDxf(scene), "ENTITIES"));
+    expect(dxfRecords(dxfSection(dxf, "ENTITIES")).filter((r) => groupOf(r, 8) !== "A-AREA")).toEqual(old);
+    const all = dxfEntities(dxf);
+    const areas = all.filter((e) => e.layer === "A-AREA");
+    expect(areas).toHaveLength(3);
+    expect(all.filter((e) => e.layer !== "A-AREA")).toEqual(dxfEntities(toDxf(scene)));
+    expect(all.some((e) => e.layer === "A-FLOR" && e.type === "LINE")).toBe(true);
+    expect(dxfDeclaredLayers(dxf)).toContain("A-AREA");
+    for (const [i, e] of areas.entries()) {
+      expect(e.type).toBe("LWPOLYLINE");
+      const values = (n: number) => e.body.filter(([code]) => code === n).map(([, v]) => v);
+      expect(values(70)).toEqual(["1"]);
+      expect(values(1001)).toEqual(["ARCHLANG"]);
+      expect(JSON.parse(values(1000).join(""))).toEqual([rooms[i]!.id, rooms[i]!.label ?? ""]);
+      const points: { x: number; y: number; bulge: number }[] = [];
+      for (const [code, value] of e.body) {
+        if (code === 10) points.push({ x: Number(value), y: 0, bulge: 0 });
+        if (code === 20) points.at(-1)!.y = Number(value);
+        if (code === 42) points.at(-1)!.bulge = Number(value);
+      }
+      expect(values(90)).toEqual([String(points.length)]);
+      let area = 0;
+      for (const [j, p] of points.entries()) {
+        const q = points[(j + 1) % points.length]!;
+        area += (p.x * q.y - p.y * q.x) / 2;
+        if (p.bulge) {
+          const sweep = 4 * Math.atan(p.bulge);
+          const radius = Math.hypot(p.x - q.x, p.y - q.y) / (2 * Math.sin(sweep / 2));
+          area += (radius ** 2 * (sweep - Math.sin(sweep))) / 2;
+        }
+      }
+      expect(Math.abs(area) / 1e6).toBeCloseTo(rooms[i]!.area_m2, 2);
+    }
   });
 });
+
+it("a long label's backslashes reach the file whole, and never as a DXF character code", () => {
+  const label = String.raw`A\\U+0041 \\ ${"long ".repeat(60)}end`;
+  const src = `plan "B" { room id=a at (0,0) size 3000x3000 label "${label}" }`;
+  const dxf = toDxf(compile(src).scene!, { roomAreas: true });
+  const area = dxfEntities(dxf).find((e) => e.layer === "A-AREA")!;
+  const raw = area.body.filter(([c]) => c === 1000).map(([, v]) => v);
+  expect(raw.length).toBeGreaterThan(1);
+  expect(raw.join("")).not.toContain("\\U+");
+  expect(JSON.parse(raw.join(""))).toEqual(["a", summary(src).rooms[0]!.label]);
+  expect(summary(src).rooms[0]!.label).toContain("\\U+0041");
+});
+
+it("keeps room, layer and APPID handles ahead of the headroom and WoFlV overlays", () => {
+  const source = readFileSync("test/fixtures/roof-planes/gable-room.arch", "utf8");
+  const records = (overlays: ("headroom" | "woflv")[]) => {
+    const dxf = toDxf(compile(source, { overlays }).scene!, { roomAreas: true });
+    expect(dxfStructureProblems(dxf)).toEqual([]);
+    const layer = dxfTableRows(dxf, "LAYER").find((r) => groupOf(r, 2) === "A-AREA")!;
+    expect(groupOf(layer, 290)).toBe("0");
+    const app = dxfTableRows(dxf, "APPID").find((r) => groupOf(r, 2) === "ARCHLANG")!;
+    const entities = dxfRecords(dxfSection(dxf, "ENTITIES"));
+    const rooms = entities.filter((r) => groupOf(r, 8) === "A-AREA");
+    expect(rooms.length).toBeGreaterThan(0);
+    for (const overlay of overlays) {
+      const name = overlay === "headroom" ? "A-CLNG-HGHT" : "A-AREA-WOFL";
+      const extra = entities.filter((r) => groupOf(r, 8) === name);
+      expect(extra.length).toBeGreaterThan(0);
+      expect(parseInt(groupOf(extra[0]!, 5)!, 16)).toBeGreaterThan(parseInt(groupOf(app, 5)!, 16));
+    }
+    return { rooms, layer, app };
+  };
+  const base = records([]);
+  expect(records(["headroom"])).toEqual(base);
+  expect(records(["woflv"])).toEqual(base);
+  expect(records(["headroom", "woflv"])).toEqual(base);
+}, 30_000);

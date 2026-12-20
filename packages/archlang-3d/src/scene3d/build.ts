@@ -1,5 +1,5 @@
 /**
- * Resolved storeys → Scene3D v0. A mapping of the core's resolved facts into micrometres and
+ * Resolved storeys → Scene3D v1. A mapping of the core's resolved facts into micrometres and
  * plan-aligned records: no geometry is built here beyond the core's own (wall ownership through
  * `joinWallSet`; arcs tessellated to a chord tolerance, `curves.ts`). Every value the plan did not state goes to the
  * assumption ledger.
@@ -10,6 +10,7 @@
 import { version } from "../../package.json";
 import * as core from "@chanmeng666/archlang";
 import {
+  type CarriedRoof as CoreCarriedRoof,
   doorLeaves,
   doorSwing,
   type EdgeLoop,
@@ -27,6 +28,7 @@ import {
   type RStair,
   type RStairPiece,
   type RVoid,
+  type RWall,
   type RWindow,
 } from "@chanmeng666/archlang";
 import { DEFAULT_CURVE_TOL_MM, floorCircleRing, floorRingOfEdges, tessellateLoops } from "../curves.js";
@@ -34,6 +36,7 @@ import { assetFor, handedAt, isHandedAsset } from "../mesh/t0.js";
 import { um, umPoint } from "../units.js";
 import { type Point, wallOwnership } from "../walls/ownership.js";
 import { groundZOf } from "./ground.js";
+import { roofOf } from "./roof.js";
 import { FLOOR_OVERLAP_MIN_UM2, floorLifts, floorOverlaps, overlapArea } from "./overlap.js";
 import type {
   Assumption,
@@ -55,6 +58,7 @@ import type {
   Stair,
   StairFlight,
   VoidRail,
+  Um,
   Wall,
 } from "./types.js";
 
@@ -85,6 +89,22 @@ export interface BuildOptions {
    * it from the core's parsed plan.
    */
   datumLevel?: number;
+  /**
+   * Per storey (in `storeys` order), its own `level … slab` in mm, or `undefined` where the plan
+   * writes none (card RM6.1b): `Level.slab`, the thickness the mesh lays. Omitted: no storey writes
+   * one, and every slab is the default. `adaptPlan` fills it from the core's `describe()`.
+   */
+  slabs?: ReadonlyArray<number | undefined>;
+  /**
+   * Whether the plan writes this wall's own `height` (card RM9.77): `Wall.heightAuthored`. Omitted: a
+   * wall whose height is not its storey's. `adaptPlan` fills it from the core's parsed plan.
+   */
+  heightAuthored?: (w: RWall, storeyHeight: number) => boolean;
+  /**
+   * The core's roofs carried onto a storey above their own (card RM9.77, `carriedRoofs` over `storeys`):
+   * `Level.carried`. Omitted: none is, as on a core too old to say. `adaptPlan` fills it.
+   */
+  carried?: readonly CoreCarriedRoof[];
 }
 
 const ring = (r: readonly Point[]): Ring3 => r.map(umPoint);
@@ -379,6 +399,7 @@ function wallsAndOpenings(
   ir: ResolvedPlan,
   byId: ReadonlyMap<string, ResolvedElement>,
   tol: number,
+  authored: (w: RWall) => { heightAuthored?: true },
 ): { walls: Wall[]; openings: Opening[]; footprint: Ring3[] } {
   const own = wallOwnership(ir.walls, (loops) => tessellateLoops(loops, tol));
   const cutsOf = new Map<number, string[]>();
@@ -430,6 +451,7 @@ function wallsAndOpenings(
     footprint: o.pieces.map((p) => polygon(p.outer, p.holes)),
     body: o.body.map((p) => polygon(p.outer, p.holes)),
     height: um(o.wall.height),
+    ...authored(o.wall),
     thickness: um(o.wall.thickness),
     cuts: cutsOf.get(o.index) ?? [],
   }));
@@ -447,7 +469,13 @@ function wallsAndOpenings(
  * that corner; what it then overlaps of any standing wall is measured and ledgered
  * (`wall-demolish-overlap`), never guessed away.
  */
-function demolishedOf(ir: ResolvedPlan, standing: readonly Wall[], ledger: Assumption[], tol: number): Wall[] {
+function demolishedOf(
+  ir: ResolvedPlan,
+  standing: readonly Wall[],
+  ledger: Assumption[],
+  tol: number,
+  authored: (w: RWall) => { heightAuthored?: true },
+): Wall[] {
   const gone = (ir.drawn?.walls ?? []).filter((w) => w.status === "demolish");
   if (gone.length === 0) return [];
   const own = wallOwnership([...ir.walls, ...gone], (loops) => tessellateLoops(loops, tol));
@@ -478,6 +506,7 @@ function demolishedOf(ir: ResolvedPlan, standing: readonly Wall[], ledger: Assum
         footprint: pieces,
         body: pieces,
         height: um(o.wall.height),
+        ...authored(o.wall),
         thickness: um(o.wall.thickness),
         cuts: [],
       },
@@ -496,14 +525,43 @@ function jambsOf(at: Point, width: number, host: RDoor["host"]): [Pt, Pt] {
   return s ? [umPoint(s.hinge), umPoint(s.farJamb)] : [umPoint(at), umPoint(at)];
 }
 
-function levelOf(s: Storey, ledger: Assumption[], tol: number, mirrored: ReadonlySet<string> | null): Level {
+/**
+ * A written `level … slab` (mm) in micrometres (card RM6.1b). The core takes any positive value, so
+ * one under half a micrometre rounds to 0: it is laid 1 µm thick, the least the Scene3D holds, and
+ * ledgered `slab-rounded-up`, never replaced by the 200 mm default (that would guess).
+ */
+function slabOf(level: number, slab: number, ledger: Assumption[]): Um {
+  const v = um(slab);
+  if (v >= 1) return v;
+  ledger.push({
+    kind: "slab",
+    id: "slab",
+    field: `slab_um(L${level})`,
+    value: { written_mm: slab, built_um: 1 },
+    provenance: "derived",
+    rule: "slab-rounded-up",
+  });
+  return 1;
+}
+
+function levelOf(
+  s: Storey,
+  ledger: Assumption[],
+  tol: number,
+  mirrored: ReadonlySet<string> | null,
+  slab: number | undefined,
+  heightAuthored: BuildOptions["heightAuthored"],
+): Level {
   const { ir } = s;
   const els = ir.elements;
   const byId = new Map(els.map((e) => [e.id, e] as const));
   const of = <K extends ResolvedElement["kind"]>(k: K): Extract<ResolvedElement, { kind: K }>[] =>
     els.filter((e): e is Extract<ResolvedElement, { kind: K }> => e.kind === k);
-  const { walls, openings, footprint } = wallsAndOpenings(ir, byId, tol);
-  const demolished = demolishedOf(ir, walls, ledger, tol);
+  const ownHeight = heightAuthored ?? ((w: RWall, storey: number) => w.height !== storey);
+  const authored = (w: RWall): { heightAuthored?: true } =>
+    ownHeight(w, ir.storeyHeight) ? { heightAuthored: true } : {};
+  const { walls, openings, footprint } = wallsAndOpenings(ir, byId, tol, authored);
+  const demolished = demolishedOf(ir, walls, ledger, tol, authored);
   for (const w of demolished) {
     ledger.push({
       kind: "wall",
@@ -529,23 +587,7 @@ function levelOf(s: Storey, ledger: Assumption[], tol: number, mirrored: Readonl
     });
     return { ...f, lift };
   });
-  const roofs: Roof[] = of("roof").map((r: RRoof) => ({
-    id: r.id,
-    source: source(r),
-    form: "flat",
-    ring: ring(r.ring),
-    provenance: "default",
-  }));
-  for (const r of roofs) {
-    ledger.push({
-      kind: "roof",
-      id: r.id,
-      field: "form",
-      value: "flat",
-      provenance: "default",
-      rule: "roof-default-flat",
-    });
-  }
+  const roofs = of("roof").map((r: RRoof): Roof => roofOf(r, source(r), ledger));
   for (const k of ["elevator", "escalator"] as const) {
     for (const e of of(k)) {
       ledger.push({
@@ -564,6 +606,8 @@ function levelOf(s: Storey, ledger: Assumption[], tol: number, mirrored: Readonl
     ...(s.name ? { name: s.name } : {}),
     elevation: um(ir.elevation),
     storeyHeight: um(ir.storeyHeight),
+    // The storey's own `level … slab` (card RM6.1b); not written, no key.
+    ...(slab !== undefined ? { slab: slabOf(s.level, slab, ledger) } : {}),
     footprint,
     floors,
     walls,
@@ -586,7 +630,7 @@ function levelOf(s: Storey, ledger: Assumption[], tol: number, mirrored: Readonl
   };
 }
 
-/** Resolved storeys (lowest first) → a Scene3D v0. */
+/** Resolved storeys (lowest first) → a Scene3D v1. */
 export function buildScene3D(storeys: readonly Storey[], opts: BuildOptions): Scene3D {
   const first = storeys[0];
   if (!first) throw new Error("buildScene3D needs at least one storey");
@@ -601,10 +645,32 @@ export function buildScene3D(storeys: readonly Storey[], opts: BuildOptions): Sc
       rule: "curve-tol",
     },
   ];
-  const levels = storeys.map((s, i) => levelOf(s, ledger, tol, opts.mirrored?.[i] ?? null));
+  const levels = storeys.map((s, i) =>
+    levelOf(s, ledger, tol, opts.mirrored?.[i] ?? null, opts.slabs?.[i], opts.heightAuthored),
+  );
+  // Each roof the core carries onto a storey above its own, named by its storey and its place among that
+  // storey's roofs (`levelOf` keeps the core's order); one whose planes all dropped out here is no pitched
+  // roof, and is left out (card RM9.77). So is one under a roof with no planes, an outline, of the storey it is
+  // carried onto or of one between: the core reads that storey as standing up through the roof below
+  // (`settledOver` in the core's `src/analyze/carried-roof.ts`, room by room; here storey by storey, since the
+  // core's export does not say which rooms an outline settles), and it keeps the walls and the slab it had.
+  for (const c of opts.carried ?? []) {
+    const [from, onto] = [storeys[c.from], levels[c.onto]];
+    const roof = from ? from.ir.elements.filter((e) => e.kind === "roof").indexOf(c.roof) : -1;
+    if (!from || !onto || roof < 0 || !levels[c.from]?.roofs[roof]?.planes) continue;
+    if (levels.slice(c.from + 1, c.onto + 1).some((l) => l.roofs.some((r) => !r.planes))) continue;
+    const record = {
+      level: from.level,
+      roof,
+      drop: um(c.drop),
+      box: [um(c.box[0]), um(c.box[1]), um(c.box[2]), um(c.box[3])] as [number, number, number, number],
+    };
+    if (onto.carried) onto.carried.push(record);
+    else onto.carried = [record];
+  }
   const groundZ = groundZOf(first.ir, levels, opts.datumLevel, ledger);
   return {
-    version: 0,
+    version: 1,
     kind: "scene3d",
     meta: {
       name: first.ir.name,

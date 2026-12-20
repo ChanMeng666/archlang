@@ -4,11 +4,16 @@
 `.arch` source and is checked against the plan. ArchLang itself draws plans; this package leaves
 your source and the core's drawing as they are.
 
+<p align="center">
+  <img src="https://archlang.uk/feature-pictures/3d-preview.svg" alt="The floor plan of a furnished flat." width="380">
+  <img src="https://archlang.uk/3d/furnished-flat.poster.png" alt="The same flat as a 3D preview." width="380">
+</p>
+
 From a plan it writes a replay (one HTML file: the plan draws itself, then the walls rise) and a GLB
 for any glTF viewer. Same source, plan and 3D preview. The 3D preview is extruded from the same .arch file by the separate archlang-3d package, and checked against the plan: every 3D element comes from the plan's elements, and every solid is closed.
 
 3D preview: walls, openings, floors, stairs, furniture, outdoor surfaces and fences in plain colours;
-the ground is the viewer's, not part of the building and not in the file; no pitched roofs yet, and no sections, elevations or BIM.
+the ground is the viewer's, not part of the building and not in the file; the viewer hides the roof until you show it, and it is pitched where the plan declares its slopes; no sections, elevations or BIM.
 
 ## Install
 
@@ -72,8 +77,43 @@ closed unless you pass `--doors plan`. This is a preview of the plan, not a desi
 document.
 
 `npx archlang3d --version` prints the installed version. `npx archlang3d manifest --json` lists every command and flag, and `npx archlang3d schema scene3d`
-prints the Scene3D JSON Schema. Exit codes: `0` ok, `1` IO or environment, `2` the plan is refused or
-a check failed, `3` bad usage.
+prints the Scene3D JSON Schema. Exit codes: `0` ok, `1` IO or environment, `2` the plan is refused, the
+section or elevation cannot be drawn, or a check failed, `3` bad usage.
+
+## Sections and elevations
+
+```sh
+npx archlang3d section plan.arch --at A -o section.svg
+npx archlang3d elevation plan.arch --side south -o south.svg
+```
+
+Each writes one SVG sheet: what the plan's heights show from one side, or cut along a section line,
+with the ground line, level marks, storey heights, the plan's axes and a scale. Every sheet says
+示意，非施工图 / Schematic, not for construction, and no flag takes that away.
+
+`section` needs a section line in the plan, such as `section A (-1000,2000)->(7000,2000) look north`;
+on a plan with none it prints one you can paste. `--at` may be left out when there is one line. The cut
+runs through the whole building, even when the line is shorter.
+
+`--side` takes `north`, `south`, `east` or `west` when the plan's north is a whole quarter turn, and the
+plan sheet's own `top`, `bottom`, `left` or `right` on every plan.
+
+Without `-o` the file goes beside the plan, as `plan.section-A.svg` or `plan.elevation-south.svg`. An
+elevation's file takes the compass name when the plan has one, even when you asked for `bottom`. Of two
+section lines named `A` and `a`, the later one's file is `plan.section-a-2.svg`.
+
+Stairs are drawn solid, their steps over an assumed 150 mm waist, upright under each step's inner corner,
+and a landing as thick; handrails and balusters are not drawn, and the sheet says so. A stair with a sloping
+part that breaks that part's conditions, or two stairs that overlap in plan where they slope, are not drawn,
+and the sheet names each and why. Not drawn yet: pitched roofs. Under a pitched roof the walls, posts, doors and windows stop at
+one height, the lowest the roof comes over the outer walls, so a gable is drawn without its triangle. A
+wall whose `height` the plan writes keeps that height, and so does one with half or less of its plan under
+the roof. A top storey with no roof written gets a flat one, and the sheet says it is assumed. Any other part
+with no written roof and no storey over it is drawn open, and the sheet names its storey. Whatever stands
+between a raised floor slab and the ground is not drawn.
+Furniture is left out on purpose, and nothing is hatched by material. The sheet names what is missing,
+the command prints the same, and `--json` lists all of it under `assumptions`. The line weights and marks
+are this project's own; no drafting standard is claimed.
 
 ## Library
 
@@ -107,7 +147,7 @@ unused Node reader removed, so the entry imports no Node module and no other pac
 
 | Entry | For | Holds |
 |---|---|---|
-| `@chanmeng666/archlang-3d` | Node and browsers | `adaptPlan`, Scene3D, `buildMesh`, the replay's timeline |
+| `@chanmeng666/archlang-3d` | Node and browsers | `adaptPlan`, Scene3D, `buildMesh`, `drawView` (the SVG of a section or an elevation), the replay's timeline |
 | `@chanmeng666/archlang-3d/browser` | browsers, with three.js | `mountReplay(canvas, payload)`, `replayPayload` |
 | `@chanmeng666/archlang-3d/glb` | Node and browsers (0.9.0 and later) | `writeGlb` (the GLB's bytes) and its node names |
 | `@chanmeng666/archlang-3d/node` | Node | `makeNodeWorld`, `replayHtml`, `renderReplay`, `writeGlb`, the checks |

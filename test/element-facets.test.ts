@@ -90,6 +90,8 @@ describe("element facets (src/elements/facets.ts)", () => {
       "section",
       // RM9.79: nor for a route (or `show route`); an export lists it under `dropped`.
       "route",
+      // RM9.146: nor for a roof window, as for the roof it sits in.
+      "roof_window",
     ]);
     expect(kindsWith("opening"), `src/plan-json/from-json.ts OPENING_KINDS: ${CHANGED}`).toEqual([
       "door",

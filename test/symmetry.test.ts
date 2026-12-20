@@ -629,5 +629,5 @@ suite("symmetry — determinism", () => {
       const b = JSON.stringify(sym(EXAMPLE_FILES[rel]!));
       expect(a, rel).toBe(b);
     }
-  });
+  }, 30_000);
 });

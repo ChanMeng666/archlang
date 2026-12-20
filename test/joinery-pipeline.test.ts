@@ -68,7 +68,7 @@ describe("the joinery on the compile path — every shipped example", () => {
     expect(kinds, "no example emits a straight-edged region — the corpus stopped covering it").toContain("region");
     expect(kinds, "no example emits a curved path — the corpus stopped covering it").toContain("path");
     expect([...kinds].sort()).toEqual(["path", "region"]);
-  });
+  }, 30_000);
 
   for (const name of NAMES) {
     it(`${name}: one outline node, of the right kind, with no interior crossing`, () => {

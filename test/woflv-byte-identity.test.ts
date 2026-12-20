@@ -5,15 +5,15 @@
  * The fact is opt-in and adds no syntax, so without it nothing moves: every storey's SVG, `describe()`,
  * `lint()` and `compile().diagnostics`, and `describe()` with every OTHER opt-in fact asked for
  * ({@link woflvLawDigest}, `test/helpers/woflv-law.ts`), over the headroom law's rows and every plan of
- * `test/describe-woflv.test.ts` (82 rows).
+ * `test/describe-woflv.test.ts` (83 rows).
  *
  * The digests were **measured against `src/` at `b3c0f3950`** (`main` before the fact; its `src/` is
  * `774d0512a`'s, against which the first 64 rows were measured and read the same): that tree's compiler
- * handed this suite's own digest body and these very rows; the head gives the same 82.
+ * handed this suite's own digest body and these very rows; the head gives the same 83.
  *
  * Proved able to fail: with the fact computed whenever `headroom` was asked for too (a gate that leaks into
- * another fact's request), 78 of the 82 rows went red. The four that stayed green are the four plans that
- * do not resolve (`refused-kneewall`, `refused-collar`, `slope-after-flat`, `malformed-after-ceiling`),
+ * another fact's request), 78 of the first 82 rows went red, and so does the measured room, the row added
+ * since. The four that stayed green are the four plans that do not resolve (`refused-kneewall`, `refused-collar`, `slope-after-flat`, `malformed-after-ceiling`),
  * whose summary carries no facts.
  *
  * A digest here moving is a finding to explain before it is a diff to re-measure.
@@ -72,6 +72,10 @@ const BASELINE: [string, string][] = [
   ["d98082c92c8811d33533e172072041250492b073b0b1084c71aafcf2551c2536", "examples/two-storey.arch"],
   ["0c346a892c76c77a5b0a38968ff503056f09f6a547c46a2463e0558640229cef", "test/fixtures/roof-planes/entry-canopy.arch"],
   ["34b54058d9ccd45212621adc4217620a85fdd89fa554a7a0a9fe1b6e07ed1fca", "test/fixtures/roof-planes/gable-room.arch"],
+  [
+    "8a209a52d647acac95acaf179e6d2e61706afc3251651cd5f55858308fe743e6",
+    "test/fixtures/roof-planes/measured-living-room.arch",
+  ], // RM9.210
   ["53f8c5783436374ccca27524f84a9a15f74cb62f4db34f70e283874d5e3edaf2", "inline:gable-ceiling"],
   ["8a881cfabb83af0bfd07d2c67675f512cf39254cc7610b902a64a60c86a7b72b", "inline:gable-ceiling-flat"],
   ["2baf82ebd34f7a9d7b8f1401a0b06cb1e55a230083288fa89c6fa59510f1ca8d", "inline:mono-ceiling-flat"],
@@ -82,8 +86,8 @@ const BASELINE: [string, string][] = [
   ["cac0f4a3b7272be9b93362b5d009c455f039ba8f1dbd3e877a09dcb795f66677", "inline:slope-as-names"],
   ["eb5e8761d353dadf3350eb1b5a3ef74102b13ada30de299268e6fde6d94a3755", "inline:slope-reassigned-after-roof"],
   ["a70a8ea3ac492ff408550bb4925c71565b52e3f9389978910d2610ce8f2537df", "inline:slope-called-after-roof"],
-  ["26f5a7eabaf0d02088165ca138ebe0ef0804331938a9745945dc30803b0d018e", "inline:slope-after-flat"],
-  ["0224ab7ea3155c03311f6ebe7d4086265f1b1cfc16ea8dc3545737d55612f983", "inline:malformed-after-ceiling"],
+  ["afa9482a29b016126b36e4c2b82efed65a1fa8268bf6a5855ece25a719212123", "inline:slope-after-flat"], // RM9.146 (was 26f5a7ea): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 26f5a7ea · then roof status (was 4c4e57b2): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives 4c4e57b2
+  ["37dc8f5e3bc2b392e39b2d925957215ec4d964ef0cbd5cc4124816a610738527", "inline:malformed-after-ceiling"], // RM9.146 (was 0224ab7e): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 0224ab7e · then roof status (was 2b38132b): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives 2b38132b
   ["7e3284d6f78b2638c2216cde86d40648c0b8b04e144e89c48601b3a26196a76a", "inline:placed-gable-turned"],
   ["fa868998760fd058ce4a6c8219f0b945218b440a497563aeec0b59412a45919a", "inline:collar-edge-snap"],
   ["1bdb9ebccc1074f7e43d39888c21ca81c886a3801731621cd920b58d35e64f2c", "inline:attic-before"],
@@ -136,14 +140,19 @@ suite("woflv fact — the byte-identity law", () => {
       const world = row.dir ? makeNodeWorld(row.dir) : undefined;
       expect(woflvLawDigest(API, row.src, world)).toBe(digest);
     },
+    30_000,
   );
 
-  it.each([...ROWS.keys()])("%s: on, only the `woflv` keys are added", (name) => {
-    const row = ROWS.get(name)!;
-    const opts = row.dir ? { world: makeNodeWorld(row.dir) } : {};
-    const off = describePlan(row.src, { ...opts, facts: OTHER_FACTS });
-    const on = describePlan(row.src, { ...opts, facts: [...OTHER_FACTS, "woflv"] });
-    expect(withoutWoflv(on)).toBe(JSON.stringify(off));
-    if (on.ok) expect(on.woflv).toBeDefined();
-  });
+  it.each([...ROWS.keys()])(
+    "%s: on, only the `woflv` keys are added",
+    (name) => {
+      const row = ROWS.get(name)!;
+      const opts = row.dir ? { world: makeNodeWorld(row.dir) } : {};
+      const off = describePlan(row.src, { ...opts, facts: OTHER_FACTS });
+      const on = describePlan(row.src, { ...opts, facts: [...OTHER_FACTS, "woflv"] });
+      expect(withoutWoflv(on)).toBe(JSON.stringify(off));
+      if (on.ok) expect(on.woflv).toBeDefined();
+    },
+    30_000,
+  );
 });

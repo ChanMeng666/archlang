@@ -10,6 +10,7 @@
 // with a hole in it.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { demoMarkdown } from "./demos.mjs";
 import { HOME_3D_PLAN, pageOrder, previewLines, sizeLabel, threeDAssets, VIEW3D_PARAM } from "./three-d.mjs";
 import { standaloneFile } from "../playground/scripts/example-rows.mjs";
 
@@ -58,6 +59,15 @@ function pull(src, re, what) {
 const textFence = (body) => `\`\`\`text\n${body}\n\`\`\``;
 
 /**
+ * A film's length or a position in it as the player shows it (68 → "1:08"): the theme's
+ * `clock` in films.ts, which a plain `.mjs` cannot import. test/site-films.test.ts holds the
+ * two equal.
+ */
+export function filmClock(seconds) {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+/**
  * One door's way in, as markdown — the same values DoorBody.vue renders, from doors.json.
  * @param {any} file the parsed `site-shared/doors.json`
  * @param {string} id a key of `file.doors`
@@ -98,6 +108,42 @@ export function doorMarkdown(file, id) {
 }
 
 /**
+ * The fold `gen:doors` writes /extend's full list in (`FOLD_CLASS` in scripts/community-list.ts, held
+ * equal by test/site-markdown.test.ts).
+ */
+export const FOLD_CLASS = "full-list";
+
+/**
+ * `text` without the chrome of each `<details class="full-list">` fold: its opening line, its
+ * one-line `<summary>` and its own closing `</details>` go, its content stays. Any other `<details>`
+ * is left whole, so the copy stays balanced. Sliced with indexOf, not a lazy pattern.
+ */
+export function dropFolds(text, where = "page") {
+  const opening = `<details class="${FOLD_CLASS}">\n<summary>`;
+  const closing = "\n</details>";
+  let out = text;
+  for (let at = out.indexOf(opening); at >= 0; at = out.indexOf(opening, at)) {
+    if (at > 0 && out[at - 1] !== "\n") {
+      at += opening.length;
+      continue;
+    }
+    const summaryEnd = out.indexOf("</summary>\n", at);
+    const close = summaryEnd < 0 ? -1 : out.indexOf(closing, summaryEnd);
+    const inner = close < 0 ? -1 : out.indexOf("<details", summaryEnd);
+    if (close < 0 || out.slice(at + opening.length, summaryEnd).includes("\n"))
+      throw new Error(`${where}: a <details class="${FOLD_CLASS}"> without a one-line <summary> and its </details>`);
+    // Its own `</details>` is the first one only when no other fold opens inside it.
+    if (inner >= 0 && inner < close) throw new Error(`${where}: a <details> inside a <details class="${FOLD_CLASS}">`);
+    out =
+      out.slice(0, at) + out.slice(summaryEnd + "</summary>\n".length, close + 1) + out.slice(close + closing.length);
+  }
+  return out;
+}
+
+/** `s` as Markdown text: a name with `_` or `*` in it is not emphasis. */
+const literal = (s) => s.replace(/[\\*_`]/g, "\\$&");
+
+/**
  * @param {string} src repo-relative path of the page (e.g. `docs-site/guide.md`)
  * @param {{
  *   repo: string,
@@ -108,14 +154,39 @@ export function doorMarkdown(file, id) {
  *   playground: string,
  *   exampleCount: number,
  *   hero: { id: string, model: string | null, brief: string | null, source: string, link: string },
+ *   words?: { cards: Array<{ word: string, sentence: string, alt: string, picture: { src: string }, source?: string, message?: string, formats?: Array<{ id: string, name: string }> }> },
+ *   features?: { cards: Array<{ title: string, sentence: string, link: { href: string, text: string }, pictures: Array<{ src: string, alt: string, caption?: string }>, code?: { lang: string, text: string }, message?: string, facts?: { rooms: Array<{ label: string, area: string }>, total: string, counts: string }, formats?: Array<{ id: string, name: string }>, lines?: { lead: string, rest: string, limits: string }, demo?: string }> },
+ *   demos?: { demos: Record<string, object> },
+ *   pagePictures?: { figures: Array<{ id: string, pictures: Array<{ src: string, alt: string, caption?: string }>, messages?: string[], caption?: string }> },
  * }} deps `exampleCount` is how many example plans the build compiled (the home proof line's N);
- *   `hero` is the plan sync-docs chose for the home hero (HOME_PROOFS.hero)
+ *   `hero` is the plan sync-docs chose for the home hero (HOME_PROOFS.hero); `words` is the /words
+ *   page's cards as sync-docs computed them (`wordsPage()` in words.mjs), `features` the /features
+ *   page's tiles (`featuresPage()` in features.mjs), `demos` the simulated demos (`demosPage()` in
+ *   demos.mjs), `pagePictures` the content pages' figures (`pagePictures()` in page-pictures.mjs)
  */
 export function siteMarkdown(src, deps) {
-  const { repo, compile, describe, encodePlanHash, levelSvgName, playground, exampleCount, hero } = deps;
+  const {
+    repo,
+    compile,
+    describe,
+    encodePlanHash,
+    levelSvgName,
+    playground,
+    exampleCount,
+    hero,
+    words,
+    features,
+    demos,
+    pagePictures,
+  } = deps;
   const read = (...p) => readFileSync(join(repo, ...p), "utf8").replace(/\r\n/g, "\n");
   const raw = withVersion(read(src), JSON.parse(read("package.json")).version);
   let text = raw.replace(/^---\n[\s\S]*?\n---\n/, "").replace(/<script setup>[\s\S]*?<\/script>\n?/, "");
+  // A one-line HTML comment opening the page, or opening it right after the frontmatter dropped
+  // above, is a note to editors (gen:doors names a generated page's template there,
+  // scripts/community-list.ts `generatedNote`); the site does not render it, nor does the copy.
+  const noteEnd = text.startsWith("<!--") ? text.indexOf("-->\n") : -1;
+  if (noteEnd > 0 && !text.slice(0, noteEnd).includes("\n")) text = text.slice(noteEnd + "-->\n".length);
   const alias = {}; // `const hero = EXAMPLES["one-room"]` in the page's own script
   for (const m of raw.matchAll(/const (\w+) = EXAMPLES\["([^"]+)"\]/g)) alias[m[1]] = m[2];
   // A top-level example, or a showcase plan as the widget compiles it (its import-free twin; card SR2).
@@ -163,23 +234,116 @@ export function siteMarkdown(src, deps) {
 
   text = text.replace(/^<img src="([^"]+)" alt="([^"]*)"[^>]*\/>$/gm, "![$2]($1)");
 
-  // /start: every door from doors.json in `order.start`, worded by door-copy.json — the two
-  // files StartDoors.vue and DoorBody.vue render from.
+  // /start: every door from doors.json in `order.start`, worded by door-copy.json and shown by
+  // its short film from films.json — the three files StartDoors.vue and DoorBody.vue render from.
   const theme = join("docs-site", ".vitepress", "theme");
   const doorsFile = JSON.parse(read("site-shared", "doors.json"));
   const doorCopy = JSON.parse(read(theme, "door-copy.json"));
+  const films = JSON.parse(read("site-shared", "films.json"));
+  const clock = filmClock;
+  const filmLink = (f) => `[Film: ${f.title} (${clock(f.seconds)}, YouTube)](https://youtu.be/${f.id})`;
   text = text.replace(/^<StartDoors \/>$/m, () =>
     doorsFile.order.start
       .map((id, i) =>
-        [`## ${i + 1} ${doorCopy[id].heading}`, doorCopy[id].body, doorMarkdown(doorsFile, id)].join("\n\n"),
+        [
+          `## ${i + 1} ${doorCopy[id].heading}`,
+          doorCopy[id].body,
+          doorMarkdown(doorsFile, id),
+          filmLink(films.shorts[id]),
+        ].join("\n\n"),
       )
       .join("\n\n"),
   );
-  text = text.replace(/^<FilmFacade poster="([^"]+)" \/>$/m, () => {
-    const vue = read(theme, "components", "FilmFacade.vue");
-    const id = pull(vue, /const FILM_ID = "([^"]+)"/, "FilmFacade's FILM_ID")[1];
-    const title = pull(vue, /const FILM_TITLE = "([^"]+)"/, "FilmFacade's FILM_TITLE")[1];
-    return `[${title} (YouTube)](https://youtu.be/${id})`;
+  text = text.replace(/^<TutorialFilm \/>$/m, () =>
+    [
+      filmLink(films.tutorial),
+      films.tutorial.chapters
+        .map((c) => `- [${clock(c.at)} ${c.title}](https://youtu.be/${films.tutorial.id}?t=${c.at})`)
+        .join("\n"),
+    ].join("\n\n"),
+  );
+  text = text.replace(/^<MoreFilms \/>$/m, () =>
+    films.more.map((f) => `- ${filmLink(f)}${f.page ? ` · [the page on this](${f.page})` : ""}`).join("\n"),
+  );
+
+  // /words (components/WordCards.vue): each word as a heading, then its picture and its sentence, as
+  // the component renders the cards sync-docs computed; the source text beside the drawing on the
+  // source card (the compile card's small copy of it is a picture, hidden from screen readers too),
+  // the finding the check card quotes and the formats the export card lists.
+  text = text.replace(/^<WordCards \/>$/m, () => {
+    if (!words) throw new Error(`${src}: <WordCards /> needs the cards sync-docs computed (deps.words)`);
+    return words.cards
+      .map((c) =>
+        [
+          `## ${c.word}`,
+          c.source && c.show === "source" ? fence(c.source) : "",
+          `![${c.alt}](${c.picture.src})`,
+          c.message ? `> ${c.message}` : "",
+          c.formats ? c.formats.map((f) => `- ${f.id.toUpperCase()}: ${f.name}`).join("\n") : "",
+          c.sentence,
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+      )
+      .join("\n\n");
+  });
+
+  // /features (components/FeatureCards.vue): each tile's title as a heading, then what its figure
+  // holds, in the component's order (the line of source or HTML, each picture with its caption, the
+  // finding, the areas and counts, the formats, the 3D preview's two lines), its sentence and its link.
+  text = text.replace(/^<FeatureCards \/>$/m, () => {
+    if (!features) throw new Error(`${src}: <FeatureCards /> needs the tiles sync-docs computed (deps.features)`);
+    // A block that holds a fence itself (the Markdown tile's) is fenced with one backtick more.
+    const fenced = ({ lang, text: body }) => {
+      const ticks = body.includes("```") ? "````" : "```";
+      return `${ticks}${lang}\n${body}\n${ticks}`;
+    };
+    return features.cards
+      .map((c) =>
+        [
+          `## ${c.title}`,
+          c.code ? fenced(c.code) : "",
+          c.pictures.map((p) => `![${p.alt}](${p.src})${p.caption ? `\n${p.caption}` : ""}`).join("\n\n"),
+          c.message ? `> ${c.message}` : "",
+          c.facts
+            ? [
+                ...c.facts.rooms.map((r) => `- ${r.label}: ${r.area}`),
+                `- ${c.facts.totalLabel}: ${c.facts.total}`,
+                "",
+                c.facts.counts,
+              ].join("\n")
+            : "",
+          c.formats ? c.formats.map((f) => `- ${f.id.toUpperCase()}: ${f.name}`).join("\n") : "",
+          c.lines ? `**${c.lines.lead}** ${c.lines.rest}\n\n${c.lines.limits}` : "",
+          c.sentence,
+          `[${c.link.text} →](${c.link.href})`,
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+      )
+      .join("\n\n");
+  });
+
+  // A simulated demo (components/SimDemo.vue, card RM9.244): what it shows, in order, as plain text
+  // with its "Demo" label (`demoMarkdown()` in demos.mjs, from the demos sync-docs computed).
+  text = text.replace(/^<SimDemo which="([a-z]+)" \/>$/gm, (_, key) => {
+    const demo = demos?.demos?.[key];
+    if (!demo) throw new Error(`${src}: <SimDemo which="${key}"> needs the demos sync-docs computed (deps.demos)`);
+    return demoMarkdown(demo);
+  });
+
+  // A figure a hand-written page places (components/PagePictures.vue, page-pictures.mjs): each
+  // picture as a Markdown image with its caption, the findings it quotes, then the figure's caption.
+  text = text.replace(/^<PagePictures id="([^"]+)" \/>$/gm, (_, id) => {
+    const fig = pagePictures?.figures?.find((f) => f.id === id);
+    if (!fig) throw new Error(`${src}: <PagePictures id="${id}"> needs that figure from sync-docs (deps.pagePictures)`);
+    return [
+      ...fig.pictures.map((p) => `![${p.alt}](${p.src})${p.caption ? `\n${p.caption}` : ""}`),
+      ...(fig.messages ?? []).map((m) => `> ${m}`),
+      fig.caption ?? "",
+    ]
+      .filter(Boolean)
+      .join("\n\n");
   });
 
   // The 3D preview (card X6): its lines (PreviewLine.vue), the home band (SameSource.vue) and the
@@ -262,6 +426,8 @@ export function siteMarkdown(src, deps) {
     const eyebrow = plain(pull(vue, /<p class="facts__eyebrow">([\s\S]*?)<\/p>/, "FactsSection's eyebrow")[1]);
     const title = plain(pull(vue, /<h2 class="facts__title">([\s\S]*?)<\/h2>/, "FactsSection's title")[1]);
     const lede = plain(pull(vue, /<p class="facts__lede">([\s\S]*?)<\/p>/, "FactsSection's lede")[1]);
+    // The longer sentence, in the band's fold on the page.
+    const detail = plain(pull(vue, /<p class="facts__detail">([\s\S]*?)<\/p>/, "FactsSection's detail")[1]);
     const source = example(plan);
     const facts = describe(source);
     const rows = facts.rooms.map(
@@ -273,6 +439,7 @@ export function siteMarkdown(src, deps) {
         `## ${title}`,
         `*${eyebrow}*`,
         lede,
+        detail,
         `The room schedule below is \`describe()\` on [\`${standaloneFile(repo, plan)}\`](${playgroundLink(source)}), the plan drawn at \`/examples/${plan}.svg\`:`,
         [
           "| Room | Use | Area | Adj. |",
@@ -312,8 +479,22 @@ export function siteMarkdown(src, deps) {
     const vue = read(theme, "HowSteps.vue");
     const heading = plain(pull(vue, /<h2 id="how-title"[^>]*>([\s\S]*?)<\/h2>/, "HowSteps' heading")[1]);
     const steps = [...vue.matchAll(/title: "([^"]+)",\s*body: "([^"]+)",/g)];
-    if (steps.length !== 3)
-      throw new Error(`site-markdown: parsed ${steps.length} of 3 HowSteps — the STEPS table changed shape`);
+    if (steps.length !== 4)
+      throw new Error(`site-markdown: parsed ${steps.length} of 4 HowSteps — the STEPS table changed shape`);
+    // The formats, in small print under the tiles.
+    const note = pull(vue, /const NOTE =\s*"([^"]+)";/, "HowSteps' NOTE")[1];
+    // The link line under it, to the words in pictures.
+    const [, wordsHref, wordsLabel] = pull(
+      vue,
+      /<p class="how__words"><a href="([^"]+)">([^<]+)<\/a><\/p>/,
+      "HowSteps' words link",
+    );
+    // And the one beside it, to what it can do in pictures.
+    const [, featuresHref, featuresLabel] = pull(
+      vue,
+      /<p class="how__features"><a href="([^"]+)">([^<]+)<\/a><\/p>/,
+      "HowSteps' features link",
+    );
     const film = read(theme, "components", "FilmFacade.vue");
     const filmId = pull(film, /const FILM_ID = "([^"]+)"/, "FilmFacade's FILM_ID")[1];
     const filmTitle = pull(film, /const FILM_TITLE = "([^"]+)"/, "FilmFacade's FILM_TITLE")[1];
@@ -324,11 +505,97 @@ export function siteMarkdown(src, deps) {
       [
         `## ${heading}`,
         steps.map(([, t, b], i) => `${i + 1}. **${t}.** ${b}`).join("\n"),
+        note,
+        `[${plain(wordsLabel)}](${wordsHref})`,
+        `[${plain(featuresLabel)}](${featuresHref})`,
         ...doors,
         `[${filmTitle} (YouTube)](https://youtu.be/${filmId})`,
       ].join("\n\n") + "\n\n"
     );
   });
+  // Built with ArchLang (components/BuiltWith.vue): community.json's entries, each with its picture
+  // (registered there, linked where the tile links it) or the no-picture words, its note, and the
+  // listings it links, read the way it reads them.
+  text = text.replace(/^<BuiltWith \/>\n*/m, () => {
+    const vue = read(theme, "components", "BuiltWith.vue");
+    const heading = plain(pull(vue, /<h2 id="built-with-title"[^>]*>([\s\S]*?)<\/h2>/, "BuiltWith's heading")[1]);
+    const picHref = pull(
+      vue,
+      /<a v-if="e\.picture" class="built-with__picture" href="([^"]+)"/,
+      "BuiltWith's picture",
+    )[1];
+    const c = JSON.parse(read("site-shared", "community.json"));
+    // The caption line under each picture, as the component words it, its fields filled in.
+    const captionOf = pull(vue, /<p class="built-with__caption">([^<]+)<\/p>/, "BuiltWith's caption")[1];
+    const caption = (e) =>
+      captionOf.replace(/\{\{ (e\.)?(\w+) \}\}/g, (m, entry, key) => {
+        const v = entry ? e[key] : c[key];
+        if (typeof v !== "string") throw new Error(`site-markdown: BuiltWith's caption names ${m}, which has no text`);
+        return literal(v);
+      });
+    const { softwareSameAs } = JSON.parse(read("site-shared", "identity.json"));
+    const chatgpt = pull(vue, /\{ label: "([^"]+)", url: doors\.chatgpt\.url \}/, "BuiltWith's ChatGPT listing")[1];
+    const listed = [
+      ...pull(vue, /const LISTED = \[([\s\S]*?)\] as const;/, "BuiltWith's LISTED")[1].matchAll(
+        /\{ host: "([^"]+)", label: "([^"]+)" \}/g,
+      ),
+    ].map(([, host, label]) => {
+      const url = softwareSameAs.find((u) => new URL(u).host === host);
+      if (!url) throw new Error(`site-markdown: identity.json's softwareSameAs has no ${host} listing`);
+      return `[${label}](${url})`;
+    });
+    if (listed.length === 0) throw new Error("site-markdown: parsed no BuiltWith listings");
+    const add = plain(pull(vue, /<a :href="criteria">([^<]+)<\/a>/, "BuiltWith's criteria link")[1]);
+    const also = plain(
+      pull(vue, /<span class="built-with__listed-label">([^<]+)<\/span>/, "BuiltWith's listed label")[1],
+    );
+    return (
+      [
+        `## ${heading}`,
+        c.community
+          .map(
+            (e) =>
+              `- [${literal(e.name)}](${e.page}) by ${literal(e.author)}: ${e.what}\n  ${e.picture ? `[![${e.picture.alt}](${e.picture.src})](${picHref})` : c.noPicture}\n  ${caption(e)}`,
+          )
+          .join("\n"),
+        `${c.communityNote} [${add}](${c.criteria})`,
+        `${also}: ${[`[${chatgpt}](${doorsFile.doors.chatgpt.url})`, ...listed].join(" · ")}`,
+      ].join("\n\n") + "\n\n"
+    );
+  });
+  // The /extend page's cards (components/PackageCards.vue): every field a community card shows, read
+  // from community.json as the component reads it (its one-entry marking included), each card's
+  // picture linked to its full-size file with how it was made, or the no-picture words; then
+  // ArchLang's own packages as the official tiles show them. A start line that is a command is code,
+  // as the full list's tables write it.
+  const startLine = (use) => (/^(npx|npm|git|claude)\b/.test(use) ? `\`${use}\`` : use);
+  /** Where a card says to get the project and its source: one link when they are the same page. */
+  const getIt = (e) =>
+    e.page === e.source
+      ? `[Source code on ${e.on}](${e.source}).`
+      : `Get it on [${e.on}](${e.page}), [source code](${e.source}).`;
+  /** A card's picture as the card shows it, its "How the picture was made" fold opened. */
+  const cardPicture = (c, p) => {
+    if (!p) return c.noPicture;
+    const command = p.made.command ? ` Command: ${p.made.command}.` : "";
+    return `[![${p.alt}](${p.src})](${p.src})\n  How the picture was made: Made with ${p.made.with}. Input: ${p.made.input}.${command} Changes: ${p.made.changes}`;
+  };
+  text = text.replace(/^<PackageCards list="community" \/>$/m, () => {
+    const c = JSON.parse(read("site-shared", "community.json"));
+    return c.community
+      .map(
+        (e) =>
+          `- [${literal(e.name)}](${e.page}) by ${literal(e.author)}: ${e.what} Free to use (${e.licence} licence). ${getIt(e)} ${c.entryNote} How to start: ${startLine(e.use)}\n  ${cardPicture(c, e.picture)}`,
+      )
+      .join("\n");
+  });
+  if (text.includes('<PackageCards list="community">'))
+    throw new Error(`${src}: <PackageCards list="community"> takes no content now; write it self-closing`);
+  text = text.replace(/^<PackageCards list="official" \/>$/m, () => {
+    const c = JSON.parse(read("site-shared", "community.json"));
+    return c.official.map((e) => `- [${e.name}](${e.page}): ${e.what}`).join("\n");
+  });
+  text = dropFolds(text, src);
   text = text.replace(/^<HomeGallery \/>\n*/m, () => {
     const vue = read(theme, "HomeGallery.vue");
     const heading = plain(pull(vue, /<h2 id="home-gallery-title"[^>]*>([\s\S]*?)<\/h2>/, "HomeGallery's heading")[1]);

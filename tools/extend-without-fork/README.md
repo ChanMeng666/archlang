@@ -45,7 +45,7 @@ takes `world`, or it gives `E_IMPORT_NOT_FOUND`; the `node engine_facts.mjs` com
 | Storeys | `describe().levels[].level`, `.name`; `resolvePlan().levels[].level`, `.ir` | has it |
 | Room floor, to wall centrelines | `describe().rooms[].floor_polygon`; a round room has `[]` there and its circle in `.floor_circle`; curved edges are in `.floor_arcs`; also `.uses`, `.area_m2` | has it |
 | Room clear floor area | `describe().rooms[].net_area_m2`; `describe(src, { facts: ["quantities"] }).quantities.rooms[].perimeter_net_mm` | has it |
-| Room clear floor ring (inside the wall faces) | none | gap: no field gives the ring |
+| Room clear floor ring (inside the wall faces) | `describe(src, { facts: ["quantities"], netFloorRings: true }).quantities.rooms[].net_floor_rings`; `net_floor_rings_omitted` when they cannot be traced | has it |
 | Walls: centreline, thickness, height | `ir.walls[].points`, `.closed`, `.thickness`, `.height`; a curved segment's arc in `ir.walls[].arcs[k]` (`center`, `r`, `sweep`) | has it, `walls from rooms` included; the id of a wall `walls from rooms` derived (`exterior`, `living\|bed`) is an internal name no `.arch` text can spell |
 | Walls: type | `ir.walls[].category`: the author's word (`walls from rooms` writes `exterior` and `partition`; a `wall` takes any word) | has it as a word; the core gives no word a structural meaning |
 | Walls: joined outline | `joinWallSet(ir.walls, [])?.result.outline` (`null` when no wall), as polygons through `loopsToPolygons()` | has it (ADR 0031) for the standing walls; doorways are cut through it, so its holes are not one per room |
@@ -57,16 +57,16 @@ takes `world`, or it gives `E_IMPORT_NOT_FOUND`; the `node engine_facts.mjs` com
 | Cased openings | `describe().openings[].between`; `ir.elements` with `kind: "opening"` | has it |
 | Furniture: footprint | `ir.elements` with `kind: "furniture"`: `at` and `size` (plan axes, already turned), `rotate`, `category`, `room` | has it (`describe().furniture[]` has no footprint) |
 | Furniture: declared clearance | `describe().furniture[].clear` (`clear front\|sides`, declared and measured) | has it |
-| Furniture: measured clearances | `describe(src, { facts: ["clearances"] }).clearances`: `wcs`, `tall_units`, `hobs`, `doorways`, `stairs` | has it, for those rules |
-| Furniture: the catalogue's clearance in front of each fixture | none (only as prose: the editor hover text and the `W_FURN_CLEARANCE` message) | gap: no field gives it |
+| Furniture: measured clearances | `describe(src, { facts: ["clearances"] }).clearances`: `wcs`, `tall_units`, `low_units`, `hobs`, `doorways`, `stairs` | has it, for those rules |
+| Furniture: the catalogue's clearance in front of each fixture | `describe(src, { facts: ["clearances"] }).clearances.furniture[].catalogue_front_mm`: what the catalogue lists for the category, absent where it lists none | has it (the number can be read; whether the space is free, nothing here says: `W_FURN_CLEARANCE` reports only another freestanding piece in that depth, never a fixture that needs a wall (a WC, basin, sink, counter, stove or fridge), a rug, a wall or a door leaf, so no warning is not a clear floor; a declared `clear front` at least as deep takes its place, see the declared clearance above) |
 | Voids | `describe().voids[]`: `at`, `size`, `room`; a polygon void's ring in `.polygon` (its `at`/`size` are the ring's bounding box) | has it |
 | Stairs and lifts | `describe().verticals[]`; a turning stair's `.flights[]` and `.landings[]` (its `.bbox` holds floor that is no stair); across storeys `describe().vertical.connections[]` | has it |
 | Columns | `ir.elements` with `kind: "column"`: `at`, `size` | has it |
 | Fireplaces | a `fireplace` furniture piece | has it as furniture |
 | Shafts, chimneys, drain stacks, water and drain points | none | gap: the language has no element for them; a field cannot report what a plan cannot say |
 
-The two field gaps (the clear ring, and each fixture's catalogued front clearance) are core work
-that only adds fields: roadmap cards RM9.192 and RM9.193. The last row would
+The two field gaps (the clear ring, and each fixture's catalogued front clearance) were core work
+that only added fields: roadmap cards RM9.192 and RM9.193. The shafts row would
 need a new language form, which is a decision for the project's owner, not a field. `describe
 --facts walls` (#681) is a separate, older card; until it lands, `ir.walls` is the wall geometry.
 

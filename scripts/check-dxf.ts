@@ -1,16 +1,19 @@
 /**
  * The DXF through an independent reader: `npm run check:dxf`, the driver of `e2e/dxf_check.py`.
  *
- * Every example, every storey, and a plan that holds each door and window kind, are written twice:
- * as the file `toDxf` writes, and with no blocks, which is what a Scene with no `parts` writes. ezdxf
- * reads both and has to explode the first into the second. What the plan holds comes from
+ * Every example, every storey, and a plan that holds each door and window kind, are written three
+ * times: as the file `toDxf` writes, with no blocks, which is what a Scene with no `parts` writes, and
+ * with the room loops the CLI and the playground add. ezdxf has to explode the first into the second, and
+ * each loop in the third has to enclose its room's area. What the plan holds comes from
  * `describe()`, never from the file or the Scene, so the check cannot agree with itself.
  *
  * Before anything else it proves it can fail: a file with one INSERT removed or moved, and an audit
- * fix planted in the file and in the flat file, each have to be refused with its own message.
+ * fix planted in the file and in the flat file, and a room loop lost, opened or given a wrong bulge, each
+ * have to be refused with its own message.
  *
  * Then the read-back (`e2e/dxf_readback.py`): every page of every example, showcase plan and case, and
- * a kilometre-scale plan, as a strict CAD reader takes it (an audit with nothing to fix, valid layer
+ * a kilometre-scale plan, each in both forms (`toDxf(scene)`, what `archlang compile -f dxf` writes,
+ * and with the room-area loops), as a strict CAD reader takes it (an audit with nothing to fix, valid layer
  * lineweights, `$LWDISPLAY`, layer 0 and every layer declared, pattern HATCH with their definition
  * lines and their own 370, none drawing more short lines than `MAX_HATCH_SEGMENTS`). It proves it can fail too: each of those faults, planted on one page, has
  * to be refused with its own message. Locally, with PyMuPDF installed (`e2e/requirements-render.txt`;
@@ -71,6 +74,8 @@ interface Row {
   name: string;
   dxf: string;
   flat: string;
+  areas: string;
+  rooms: Facts["rooms"];
   inserts: number;
   dimensions: number;
 }
@@ -336,7 +341,7 @@ function main(): number {
     ): void => {
       const slug = `${pages.length}-${name.replace(".arch", "").replace(/[^A-Za-z0-9]+/g, "-")}`;
       const file = dxf ?? join(dir, `page-${pages.length}.dxf`);
-      if (!dxf) writeFileSync(file, toDxf(scene));
+      if (!dxf) writeFileSync(file, toDxf(scene, { roomAreas: true }));
       const svgFile = join(report, `${slug}.svg`);
       writeFileSync(svgFile, svg);
       const page = {
@@ -350,13 +355,15 @@ function main(): number {
       };
       pages.push(nameOnly ? { ...page, name_only: nameOnly } : page);
     };
-    const add = (name: string, scene: Scene, facts: Pick<Facts, "doors" | "windows" | "furniture">): void => {
+    const add = (name: string, scene: Scene, facts: Pick<Facts, "doors" | "windows" | "furniture" | "rooms">): void => {
       const dxf = join(dir, `${rows.length}.dxf`);
       const flat = join(dir, `${rows.length}.flat.dxf`);
       writeFileSync(dxf, toDxf(scene));
       writeFileSync(flat, toDxf({ ...scene }));
       const dimensions = scene.parts?.filter((p) => p.t === "dimension").length ?? 0;
-      rows.push({ name, dxf, flat, inserts: blockCount(facts), dimensions });
+      const areas = join(dir, `${rows.length}.areas.dxf`);
+      writeFileSync(areas, toDxf(scene, { roomAreas: true }));
+      rows.push({ name, dxf, flat, areas, rooms: facts.rooms, inserts: blockCount(facts), dimensions });
     };
     const world = makeNodeWorld("examples");
     const plans = readdirSync("examples")
@@ -376,14 +383,18 @@ function main(): number {
       const errors = c.diagnostics.filter((d) => d.severity === "error");
       if (errors.length > 0) throw new Error(`${name}: ${errors[0]?.code} ${errors[0]?.message}`);
       const facts = describe(src, { world });
+      // Both outputs go through the strict read-back: `toDxf(scene)`, what `archlang compile -f dxf`
+      // writes by default, and the one with the room-area loops (RM9.289 item 1).
       if (c.pages)
         for (const p of c.pages) {
           add(`${name} L${p.level}`, p.scene, facts.levels![c.pages.indexOf(p)]!);
-          addPage(`${name} L${p.level}`, p.scene, p.svg, facts, rows.at(-1)!.dxf);
+          addPage(`${name} L${p.level}`, p.scene, p.svg, facts, rows.at(-1)!.areas);
+          addPage(`${name} L${p.level} (default)`, p.scene, p.svg, facts, rows.at(-1)!.dxf);
         }
       else {
         add(name, c.scene!, facts);
-        addPage(name, c.scene!, c.svg, facts, rows.at(-1)!.dxf);
+        addPage(name, c.scene!, c.svg, facts, rows.at(-1)!.areas);
+        addPage(`${name} (default)`, c.scene!, c.svg, facts, rows.at(-1)!.dxf);
       }
     }
     // The showcase is read back too; the block check above has every case its plans could add.
@@ -403,9 +414,20 @@ function main(): number {
       const errors = c.diagnostics.filter((d) => d.severity === "error");
       if (errors.length > 0) throw new Error(`${name}: ${errors[0]?.code} ${errors[0]?.message}`);
       const facts = describe(src, { world: showcaseWorld });
-      if (c.pages) for (const p of c.pages) addPage(`${name} L${p.level}`, p.scene, p.svg, facts, undefined, nameOnly);
-      else addPage(name, c.scene!, c.svg, facts, undefined, nameOnly);
+      // Each page in both forms, as the examples are: with the room-area loops, and the default.
+      const both = (page: string, scene: Scene, svg: string): void => {
+        addPage(page, scene, svg, facts, undefined, nameOnly);
+        const dxf = join(dir, `page-${pages.length}.default.dxf`);
+        writeFileSync(dxf, toDxf(scene));
+        addPage(`${page} (default)`, scene, svg, facts, dxf, nameOnly);
+      };
+      if (c.pages) for (const p of c.pages) both(`${name} L${p.level}`, p.scene, p.svg);
+      else both(name, c.scene!, c.svg);
     }
+    // Every page is read in both forms: a lost `(default)` call would leave the default output unread.
+    const defaults = pages.filter((p) => p.name.endsWith(" (default)")).length;
+    if (defaults * 2 !== pages.length)
+      throw new Error(`${defaults} of ${pages.length / 2} pages have their default DXF in the read-back`);
 
     /**
      * A plant: `row` (with a planted file) run through `runner`, which has to print a FAIL line that
@@ -459,6 +481,29 @@ function main(): number {
     ];
     for (const [label, row, expected] of blockPlants) if (!plant(label, runCheck, row, expected)) return 1;
 
+    // Prove the reader can distinguish lost, open and geometrically wrong
+    // room loops. A named example with a real arc, so changing its bulge changes the area; named,
+    // so a new example sorting ahead of it cannot move the plant onto a loop it does not suit.
+    const CURVED = "aquarium.arch";
+    const curved = rows.find((r) => r.name === CURVED);
+    if (!curved) throw new Error(`${CURVED} is not among the DXF rows: the bulge plant names it`);
+    if (
+      !(() => {
+        const text = readFileSync(curved.areas, "utf8").split("\n");
+        return recordsOf(text, "ENTITIES", "LWPOLYLINE").some((at) => groupIn(text, at, "42"));
+      })()
+    )
+      throw new Error(`${CURVED} has no circular room edge to plant on`);
+    const areaText = readFileSync(curved.areas, "utf8").split("\n");
+    const loop = recordsOf(areaText, "ENTITIES", "LWPOLYLINE").find((at) => groupIn(areaText, at, "42"))!;
+    for (const [label, text, expected] of [
+      ["lost-loop", [...areaText.slice(0, loop), ...areaText.slice(nextEntity(areaText, loop))], "missing room loops"],
+      ["open-loop", setGroup(areaText, loop, "70", "0"), "open room"],
+      ["wrong-bulge", setGroup(areaText, loop, "42", "0"), "wrong centreline area"],
+    ] as const) {
+      if (!plant(label, runCheck, { ...curved, areas: plantFile(label, text) }, expected)) return 1;
+    }
+
     const manifest = join(dir, "manifest.json");
     writeFileSync(manifest, JSON.stringify(rows));
     const r = run(manifest);
@@ -470,7 +515,9 @@ function main(): number {
     const readback = (...args: string[]) =>
       spawnSync(python, ["-I", READBACK, ...args], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
     const runReadback = (list: string): string => readback("check", list).stdout;
-    const target = pages.find((p) => !p.name_only && bareHatch(readFileSync(p.dxf, "utf8").split("\n")))!;
+    const target = pages.find(
+      (p) => !p.name_only && !p.name.endsWith(" (default)") && bareHatch(readFileSync(p.dxf, "utf8").split("\n")),
+    )!;
     const targetLines = readFileSync(target.dxf, "utf8").split("\n");
     const lost = unweighted(targetLines);
     const bare = bareHatch(targetLines)!;
@@ -511,6 +558,18 @@ function main(): number {
       ["lwdisplay-0", setHeader(targetLines, "$LWDISPLAY", "0"), "$LWDISPLAY is 0, not 1"],
       ["audit-fix", badColour(targetLines), "fixes a reader has to make"],
     ];
+    // And one on a default-output page, so its read-back is proved able to fail too.
+    const targetDefault = pages.find((p) => p.name === `${target.name} (default)`)!;
+    const defaultLines = readFileSync(targetDefault.dxf, "utf8").split("\n");
+    if (
+      !plant(
+        "read-back-default-audit-fix",
+        runReadback,
+        { ...targetDefault, dxf: plantFile("read-back-default-audit-fix", badColour(defaultLines)) },
+        "fixes a reader has to make",
+      )
+    )
+      return 1;
     for (const [label, text, expected] of pagePlants)
       if (
         !plant(`read-back-${label}`, runReadback, { ...target, dxf: plantFile(`read-back-${label}`, text) }, expected)

@@ -335,7 +335,7 @@ const FACTS_FLAG: ManifestFlag = /* @__PURE__ */ pure(() => ({
   flag: "--facts",
   arg: `<${DESCRIBE_FACTS.join("|")}[,…]>`,
   description:
-    "also compute these opt-in facts: `symmetry` (the plan's symmetry group per layer — shell, rooms, full — and its repeated rooms), `syntax` (space-syntax depth, mean depth, RA, integration and control on the access graph), `depends` (per element, the ids it derives from and the `let`/parameter names it reads) and `clearances` (what each clearance rule measured, per storey under the default ruleset: a WC's sides, a tall unit's and a hob's cover of a window, a hob's nearest tall unit, a doorway's clear width and approach, a stair's run and landings) and `quantities` (per storey, geometry only: wall length per category on the centreline and on the faces, room perimeters on the centreline and net, the net floor area, door and window counts by kind and width, wall face areas when the plan authors heights) and `stairs` (per storey, each stair's drawn treads and risers per flight, the risers across each landing and a winder's going on the walking line, and the riser on the storey height when the plan authors heights) and `headroom` (per storey, each room's floor between finished faces under a declared roof lining by clear height — from 2 m, 1–2 m, under 1 m — the lines between those bands and any floor no lining covers, or why the room is not measured) and `woflv` (per storey, the same bands per room and the area WoFlV §4 counts of them — from 2 m in full, 1–2 m half — with column totals, withheld with the reason where the room's use, a deduction or its coverage is not known); absent by default",
+    "also compute these opt-in facts: `symmetry` (the plan's symmetry group per layer — shell, rooms, full — and its repeated rooms), `syntax` (space-syntax depth, mean depth, RA, integration and control on the access graph), `depends` (per element, the ids it derives from and the `let`/parameter names it reads) and `clearances` (what each clearance rule measured, per storey under the default ruleset: a WC's sides, a tall unit's and a hob's cover of a window, a hob's nearest tall unit, a doorway's clear width and approach, a stair's run and landings; and the front clearance the catalogue lists for each piece of furniture) and `quantities` (per storey, geometry only: wall length per category on the centreline and on the faces, room perimeters on the centreline and net, the net floor area, door and window counts by kind and width, wall face areas when the plan authors heights) and `stairs` (per storey, each stair's drawn treads and risers per flight, the risers across each landing and a winder's going on the walking line, and the riser on the storey height when the plan authors heights) and `headroom` (per storey, each room's floor between finished faces under a declared roof lining by clear height — from 2 m, 1–2 m, under 1 m — the lines between those bands and any floor no lining covers, or why the room is not measured) and `woflv` (per storey, the same bands per room and the area WoFlV §4 counts of them — from 2 m in full, 1–2 m half — with column totals, withheld with the reason where the room's use, a deduction or its coverage is not known); absent by default",
 }));
 /** `--waste <pct>`: a parameter the author passes, never a default (preview-and-remodel D9). */
 const WASTE_FLAG: ManifestFlag = /* @__PURE__ */ pure(() => ({
@@ -564,6 +564,12 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
         flag: "--keep-source",
         description: "keep each rendered block's source after its image, folded in a <details> element",
       },
+      {
+        flag: "--in-place",
+        description:
+          "update the file itself: each block stays, folded, under its image (<name>-<n>.<ext>); a rerun changes only images whose plan changed",
+      },
+      EXPECTED_HASH_FLAG,
       WIDTH_FLAG,
       SCALE_FLAG,
       OVERLAY_FLAG,
@@ -590,6 +596,10 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       {
         cmd: "archlang md doc.md --keep-source",
         note: "each image followed by its source, folded, so readers can copy the plan",
+      },
+      {
+        cmd: "archlang md README.md --in-place",
+        note: "show each plan in the README itself, its source kept below; rerun after editing a block",
       },
     ],
   },
@@ -715,7 +725,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     ],
     input: "<file.arch|->",
     output:
-      "diagnostics (plus a graph{} report with --graph and an intent{ ok, satisfied, total, subscores, violations, measures? } block with --intent; `measures` lists each brief-bound size with its measured value and signed residual), then `keeps` when the plan declares one (each { keep, grade, level?, holds, residual_mm, at?, measured_mm?, span }), then `next`: the one item to fix first { tier, code, message, span?, hint?, see? } or null (tiers: error, warning, validity, drafting, intent, profile, taste, info; at --stage drafting, a plan that writes no `north` gets an info item with code null, ranked above taste and info; `see` names the spec topics that teach its code, for `context --for`). Each diagnostic and intent violation carries its authoring `stage`; with --stage, an `at_stage` { stage, held_back, clean } block precedes `keeps`",
+      "diagnostics (plus a graph{} report with --graph and an intent{ ok, satisfied, total, subscores, violations, measures?, feedback?, scope? } block with --intent; `measures` lists each brief-bound size with its measured value and signed residual; `scope` { checked, satisfied, holds, unmet, unmeasured, coverage, bases } says what was checked apart from the score: `holds` is false on an empty brief, `coverage` of the original brief is always unknown, `bases` say what each area or size band reads; not under --stage), then `keeps` when the plan declares one (each { keep, grade, level?, holds, residual_mm, at?, measured_mm?, span }), then `next`: the one item to fix first { tier, code, message, span?, hint?, see? } or null (tiers: error, warning, validity, drafting, intent, profile, taste, info; at --stage drafting, a plan that writes no `north` gets an info item with code null, ranked above taste and info; `see` names the spec topics that teach its code, for `context --for`). Each diagnostic and intent violation carries its authoring `stage`; with --stage, an `at_stage` { stage, held_back, clean } block precedes `keeps`",
     examples: [
       {
         cmd: "archlang validate plan.arch --strict --json",
@@ -799,7 +809,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       },
       {
         cmd: "archlang describe house.arch --facts stairs --json --select stairs",
-        note: "each stair's drawn treads and risers per flight, a winder's going on the walking line, and the riser when the plan authors heights",
+        note: "each stair's drawn treads and risers per flight, a winder's going on the walking line, and the riser when the plan authors heights; a stair arriving under a lower storey's roof also carries `under_roof`",
       },
       {
         cmd: "archlang describe attic.arch --facts headroom --json --select headroom",
@@ -816,7 +826,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
         alias: "-f",
         arg: "<csv|md>",
         description:
-          "csv: one row per figure (`level,section,item,width_mm,field,value`); md: one table per section and storey (default md). Both report room area to wall centrelines (area_centreline_m2) and net floor area (area_net_m2) when available",
+          "csv: one row per figure (`level,section,item,width_mm,field,value`, plus a final `status` if any wall declares one); md: one table per section and storey (default md). Both report room area to wall centrelines (area_centreline_m2) and net floor area (area_net_m2) when available",
       },
       WASTE_FLAG,
       IMPORT_ROOT_FLAG,
@@ -825,7 +835,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     ],
     input: "<file.arch|->",
     output:
-      "the table on stdout, or with --json { ok, plan, units, quantities, levels?: [{ level, name?, quantities }], diagnostics }. All formats add area_centreline_m2 to the quantity room rows (exit 2 when the plan does not resolve)",
+      "the table on stdout, or with --json { ok, plan, units, quantities, levels?: [{ level, name?, quantities }], diagnostics }. All formats add area_centreline_m2 to room rows. If any wall declares status, every storey splits wall categories by status (existing, demolish, new). Status comes last. Demolition reports count and centreline only (exit 2 when the plan does not resolve)",
     examples: [
       {
         cmd: "archlang takeoff plan.arch --format csv > takeoff.csv",
@@ -844,7 +854,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     flags: [BRIEF_FLAG, TASTE_FLAG, IMPORT_ROOT_FLAG, JSON_FLAG, QUIET_FLAG],
     input: "<file.arch|->",
     output:
-      "--brief: { ok, satisfied, total, score, subscores, violations, measures? }; --taste: { profile, ok, score, uncapped, capped, validity, advisory, coverage, subscores, criteria } (exit 0 on a successful measurement, whatever the score)",
+      "--brief: { ok, satisfied, total, score, subscores, violations, measures?, scope } (`scope` as in validate --intent: an empty brief scores 1 but `holds` false); --taste: { profile, ok, score, uncapped, capped, validity, advisory, coverage, subscores, criteria } (exit 0 on a successful measurement, whatever the score)",
     examples: [
       {
         cmd: "archlang score plan.arch --brief brief.json --json",

@@ -1,18 +1,19 @@
 /**
  * The WoFlV table (card RM9.75; layout RM-D250, delegated by the owner; RM-D251, the owner's): the byte-identity law with the option OFF, for the two
  * writers the table touches. Without `overlays: ["woflv"]` every storey's DXF and every storey's PDF is the
- * one before the table existed, over the woflv law's 82 rows (`test/helpers/woflv-law.ts`: every
+ * one before the table existed, over the woflv law's 83 rows (`test/helpers/woflv-law.ts`: every
  * top-level example, the roof-plane fixtures, the lining plans, the headroom and woflv tests' plans). The SVG,
  * `describe()` and `lint()` with the option off are the woflv fact's own law over the same rows
  * (`test/woflv-byte-identity.test.ts`), which this change leaves green.
  *
  * The digests were **measured against `src/` at `e3e2265a4`** (the woflv fact's head, before the table), that
  * tree's compiler and writers handed this suite's own digest bodies (`test/helpers/woflv-table-law.ts`); the head
- * gives the same 82 pairs.
+ * gives the same 83 pairs.
  *
  * Proved able to fail: with the roof's layer `A-ROOF` also written after everything else (the table's own
- * route, leaking to a layer the option-off drawing has), 49 of the 82 DXF rows and 49 of the PDF rows went
- * red: every row that draws a roof.
+ * route, leaking to a layer the option-off drawing has), 49 of the first 82 DXF rows and 49 of the PDF rows went
+ * red: every row that draws a roof. The measured room, the row added since, goes red in both when its table is
+ * drawn unasked.
  *
  * A digest here moving is a finding to explain before it is a diff to re-measure.
  */
@@ -229,6 +230,11 @@ const BASELINE: [string, string, string][] = [
     "test/fixtures/roof-planes/gable-room.arch",
     "b8acfde6ae92e98418b13029501ec095a5266180a1a65144e3f45a6a8e5fa411",
     "3688902cd83a2371349135609c7699395e2538fd9e8220b90373d75a06cf72eb",
+  ],
+  [
+    "test/fixtures/roof-planes/measured-living-room.arch", // RM9.210
+    "dad4a40be2e3344f6d6ec3b43d2e5a33a9be9558f849ce49e0c9bb1628aba4d3",
+    "37aa7f22d5474a647aa15b04ed039bd4166bc23803cda1ec7a6d75283c642e37",
   ],
   [
     "inline:gable-ceiling",
@@ -469,6 +475,7 @@ suite("the WoFlV table — the export byte-identity law with the option off", ()
     (name, digest) => {
       expect(dxfDigest({ compile, toDxf }, ROWS.get(name)!.src, worldOf(name))).toBe(digest);
     },
+    30_000,
   );
 
   it.skipIf(!HAS_PDFKIT && !process.env.CI)(

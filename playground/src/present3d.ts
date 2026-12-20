@@ -241,6 +241,7 @@ export function presentationTools(
     if (dissolve) fade();
     if (shot.view.camera === "walk") {
       if (!walk.restore(shot.view.pose, shot.eye)) return false;
+      if (shot.view.roof !== undefined && shot.view.roof !== binding.view.roof) binding.view.showRoof(shot.view.roof);
     } else {
       binding.view.restore(shot.view);
       binding.view.at(1);

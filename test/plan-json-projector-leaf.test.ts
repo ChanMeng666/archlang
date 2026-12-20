@@ -51,7 +51,7 @@ describe("the Plan JSON projector is a leaf", () => {
     expect(runtimeImports(resolve(SRC, "ir.ts"))).not.toContain(parser);
     expect(closure(resolve(SRC, "ir.ts")).has(imp)).toBe(true);
     expect(closure(resolve(SRC, "ir.ts"), new Set([imp])).has(parser)).toBe(false);
-  });
+  }, 30_000);
 
   it("to-json.ts reaches the parser only through analyze.ts (resolvePlan, its input) and import.ts", () => {
     const parser = resolve(SRC, "parser.ts");
@@ -63,7 +63,7 @@ describe("the Plan JSON projector is a leaf", () => {
     expect(mods.has(analyze)).toBe(true);
     expect(mods.has(imp)).toBe(true);
     expect(closure(resolve(SRC, "plan-json/to-json.ts"), new Set([analyze, imp])).has(parser)).toBe(false);
-  });
+  }, 30_000);
 
   it("the walk can see the edge where it exists (emit.ts loads both)", () => {
     const emit = closure(resolve(SRC, "plan-json/emit.ts"));

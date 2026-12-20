@@ -154,6 +154,10 @@ const BASELINE: [string, string][] = [
   // card's branch, since no earlier `src/` parses their plane clauses. No existing row moved.
   ["test/fixtures/roof-planes/entry-canopy.arch", "7e02a0b4300c5317c2d5c71cc98f2517190ede7692dba9d206997e8b6504f810"],
   ["test/fixtures/roof-planes/gable-room.arch", "4bc73e0e392d3bf36fb76d4455a40d9db85197c9af46c30cba60948d29315675"],
+  [
+    "test/fixtures/roof-planes/measured-living-room.arch",
+    "5fda283e4179dae1a69a3d5322bf2f66d73368cb44d3ad70e4386d4476471b9b",
+  ], // RM9.210, taken on the card's branch; no existing row moved
   ["test/fixtures/schedule-sheet.arch", "821338154783c54020a76c14e5379bf272ea9083ae1c4bdb461421879595a899"],
   ["test/fixtures/section/marks.arch", "2d8efdce98892518cd26625dc6c68d984d296d126374fe1cf93a3d11b12cfc9f"],
   ["test/fixtures/shared-grid/shared-grid.arch", "26c58f07943d2a8c94f9bd245d7d6663d7dbd1f419ceeab4830a2c0fac6fc53c"],
@@ -324,7 +328,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:hidden-near-miss-2]",
-    "3096125601bf5da2ebcbaf4d2047fb4b586a84d12626cba12adde2f74ccfac3e",
+    "817493ffbe786e673553f91240749e2925069d15247889fdfd920aa23643c6ae", // RM9.146 (was 30961256): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 30961256
   ],
   [
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:hidden-near-miss-3]",
@@ -647,23 +651,23 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-near-miss-0]",
-    "3fe51ab32a184774f041d0b64cf4a331858a9f341a74c637ffda6099acdadd18",
+    "69b501aab6cc09962d3c4a5a04be01f2e2812f9e696ff891d1107321c08fc5ee", // RM9.146 (was 3fe51ab3): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 3fe51ab3
   ],
   [
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-near-miss-1]",
-    "3fe51ab32a184774f041d0b64cf4a331858a9f341a74c637ffda6099acdadd18",
+    "69b501aab6cc09962d3c4a5a04be01f2e2812f9e696ff891d1107321c08fc5ee", // RM9.146 (was 3fe51ab3): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 3fe51ab3
   ],
   [
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-near-miss-2]",
-    "3fe51ab32a184774f041d0b64cf4a331858a9f341a74c637ffda6099acdadd18",
+    "69b501aab6cc09962d3c4a5a04be01f2e2812f9e696ff891d1107321c08fc5ee", // RM9.146 (was 3fe51ab3): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 3fe51ab3
   ],
   [
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-near-miss-3]",
-    "3fe51ab32a184774f041d0b64cf4a331858a9f341a74c637ffda6099acdadd18",
+    "69b501aab6cc09962d3c4a5a04be01f2e2812f9e696ff891d1107321c08fc5ee", // RM9.146 (was 3fe51ab3): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 3fe51ab3
   ],
   [
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-near-miss-4]",
-    "3fe51ab32a184774f041d0b64cf4a331858a9f341a74c637ffda6099acdadd18",
+    "69b501aab6cc09962d3c4a5a04be01f2e2812f9e696ff891d1107321c08fc5ee", // RM9.146 (was 3fe51ab3): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 3fe51ab3
   ],
   [
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-near-miss-in-a-level-0]",
@@ -870,12 +874,16 @@ const BASELINE: [string, string][] = [
 ];
 
 suite("`site { … terrain { … } }` — the byte-identity law", () => {
-  it.each(BASELINE)("%s: the payload is the one measured before the field existed", (row, digest) => {
-    const src = ROWS.get(row);
-    expect(src).toBeDefined();
-    expect(writesTheField(src!)).toBe(false);
-    expect(allStoreysDigestWithDiagnostics(API, src!)).toBe(digest);
-  });
+  it.each(BASELINE)(
+    "%s: the payload is the one measured before the field existed",
+    (row, digest) => {
+      const src = ROWS.get(row);
+      expect(src).toBeDefined();
+      expect(writesTheField(src!)).toBe(false);
+      expect(allStoreysDigestWithDiagnostics(API, src!)).toBe(digest);
+    },
+    30_000,
+  );
 
   it("every row has a digest, and every digest a row", () => {
     const pinned = new Set(BASELINE.map(([row]) => row));

@@ -7,13 +7,18 @@
  * reference search). Pure and zero-dependency — reuses the `span` fields the
  * parser already records and {@link exprSpan}. Consumed by the LSP (T5.3) and
  * `explain` (T5.5). Borrows Typst `typst-syntax`'s `LinkedNode` cursor idea.
+ *
+ * Charges the step meter for one thing only: what a plugin's `ElementDef.reads` declares, one
+ * step per declared id and expression node, read during a resolution's error-value sweep
+ * (`statementReads`, RM9.287). Outside a resolution no meter runs.
  */
 
-import type { ComponentDef, ExprPoint, OpeningAttach, PlanNode, Statement } from "./ast.js";
+import type { AstElement, ComponentDef, ExprPoint, OpeningAttach, PlanNode, Statement } from "./ast.js";
 import { nonElementKind } from "./elements/facets.js";
 import type { Span } from "./diagnostics.js";
 import type { Expr } from "./expr.js";
-import { exprSpan } from "./expr.js";
+import { StepLimitSignal, chargeSteps, exprSpan } from "./expr.js";
+import type { ElementDef } from "./registry.js";
 import { siteBlock } from "./site-block.js";
 
 /** Inclusive containment: `offset` lies within `[span.start, span.end]`. */
@@ -168,6 +173,8 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
     for (const p of s.polygon ?? []) pt(out, p);
     const sl = s.slope;
     if (sl) for (const e of [sl.pitch, sl.eaves, sl.ceiling, sl.slope, sl.flat]) if (e) out.push(e);
+    const ed = s.edges;
+    if (ed) for (const e of [ed.pitch, ed.eaves, ed.ceiling]) if (e) out.push(e);
   },
   void: (s, out) => {
     // Exactly one of the two spellings is present; the `rail` edges are words and literal
@@ -203,6 +210,10 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
   route: (s, out) => {
     for (const p of s.points) pt(out, p);
     if (s.label) out.push(s.label);
+  },
+  roof_window: (s, out) => {
+    pt(out, s.at);
+    out.push(s.width, s.length);
   },
   strip: (s, out) => {
     pt(out, s.at);
@@ -246,26 +257,99 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
   },
 };
 
-/** The expression-bearing fields of a statement, in the grammar's own left-to-right
- *  order — see the {@link STATEMENT_EXPRS} table's doc comment for the one named
- *  exception (a `dim radius|diameter` call-out's placeholder `from`/`to`). */
-export function statementExprs(s: Statement): Expr[] {
-  const out: Expr[] = [];
-  const handler = STATEMENT_EXPRS[s.kind] as (s: Statement, out: ExprSink) => void;
-  handler(s, out);
-  return out;
+/** What one statement reads (AF27): its expressions, and the element ids a plugin declares it
+ *  names outside them (always empty for the core's own kinds, which name theirs in the AST). */
+export interface StatementReads {
+  exprs: Expr[];
+  ids: readonly string[];
 }
 
 /**
- * Every expression a statement READS, for `describe --facts depends`: {@link statementExprs}.
- * The furniture clauses PS3.7 added (`against <room>.<edge> offset <mm>`, `clear front|sides
- * <mm>`) were once read here only, outside {@link STATEMENT_EXPRS}, so the LSP's rename and
- * references missed a `let` used in them. They joined the table when the shipped examples first
- * wrote `against <room>.<edge> offset` (PS2.11a), which `test/cursor-exhaustive.test.ts` reads.
+ * Every expression a statement READS, in the grammar's own left-to-right order (see the
+ * {@link STATEMENT_EXPRS} table's doc comment for the one named exception, a `dim
+ * radius|diameter` call-out's placeholder `from`/`to`), for `describe --facts depends`, the
+ * resolver's error-value sweep and the LSP. `plugin` is the def of a statement kind whose node
+ * the core cannot read (`pluginDefOf`, `src/registry.ts`: a new kind, or a built-in kind
+ * replaced with its own `resolve`): its declared `reads` is the whole truth (`undefined`
+ * entries dropped: an optional clause not written; a repeated entry once), checked before
+ * anything walks it ({@link wellFormed}; malformed, or throwing, this is `null`: invalid,
+ * nothing it declared is used), and without one the plugin's node is opaque, so this is
+ * `undefined`: unknown, never an empty list. So is a kind with no row and no plugin. The
+ * furniture clauses PS3.7 added (`against <room>.<edge> offset <mm>`,
+ * `clear front|sides <mm>`) were once read here only, outside {@link STATEMENT_EXPRS}, so the
+ * LSP's rename and references missed a `let` used in them. They joined the table when the
+ * shipped examples first wrote `against <room>.<edge> offset` (PS2.11a), which
+ * `test/cursor-exhaustive.test.ts` reads.
  */
-export function statementReads(s: Statement): Expr[] {
-  return statementExprs(s);
+export function statementReads(s: Statement, plugin?: ElementDef): StatementReads | null | undefined {
+  if (plugin) {
+    if (!plugin.reads) return undefined;
+    try {
+      const r = plugin.reads(s as AstElement);
+      // What the plugin declared is its own to build, but every walk over it is the core's: one
+      // step per declared expression and id, charged before either is copied or checked, and one
+      // per node `wellFormed` visits (RM9.287). Outside a resolution no meter runs and this is free.
+      const ids = r.ids ?? [];
+      chargeSteps((Array.isArray(r.exprs) ? r.exprs.length : 0) + (Array.isArray(ids) ? ids.length : 0));
+      const exprs = [...new Set(r.exprs.filter((e) => e !== undefined))];
+      if (Array.isArray(ids) && ids.every((i) => typeof i === "string") && wellFormed(exprs)) return { exprs, ids };
+    } catch (e) {
+      // The plan's budget ran out: that is the resolution's to report, not a malformed `reads`.
+      if (e instanceof StepLimitSignal) throw e;
+      // A `reads` that throws, or data that does when walked, declared nothing usable.
+    }
+    return null;
+  }
+  if (!hasStatementRow(s.kind)) return undefined;
+  const exprs: Expr[] = [];
+  (STATEMENT_EXPRS[s.kind] as (s: Statement, out: ExprSink) => void)(s, exprs);
+  return { exprs, ids: [] };
 }
+
+/**
+ * Whether a plugin's declared expressions are what every walker of them assumes (AF27): each
+ * node an object, its children nodes, a `ref` with a string name, a `call` with a string callee
+ * and an argument list, a `fnlit` with a parameter list, and the whole a tree as the parser
+ * makes it: a node reached twice (a cycle, or a shared subtree a walk would repeat), or a hole
+ * in a child list, fails it. Each node visited, and each child list before it is copied, is
+ * charged to the step meter (RM9.287). A throw while checking is the caller's to catch. Spans are the
+ * editor's to check (`src/lsp.ts`): nothing else reads a plugin expression's span.
+ */
+function wellFormed(exprs: readonly unknown[]): boolean {
+  const seen = new Set<unknown>();
+  const ok = (e: Expr): boolean => {
+    if (seen.has(e) || typeof e?.t !== "string") return false;
+    chargeSteps(1);
+    seen.add(e);
+    // The lists read before the children: a string's parts and a function literal's parameters,
+    // each charged by its length before it is walked or copied.
+    if (e.t === "str") {
+      if (!Array.isArray(e.parts)) return false;
+      chargeSteps(e.parts.length);
+    }
+    if (e.t === "fnlit") {
+      if (!Array.isArray(e.params)) return false;
+      chargeSteps(e.params.length);
+      if (!e.params.every((p) => typeof p === "string")) return false;
+    }
+    const kids = exprChildren(e);
+    if (typeof (e.t === "ref" ? e.name : e.t === "call" ? e.callee : "") !== "string" || !Array.isArray(kids))
+      return false;
+    chargeSteps(kids.length);
+    return [...kids].every(ok);
+  };
+  return exprs.every((e) => ok(e as Expr));
+}
+
+/** The core's reading of a statement's expressions ({@link statementReads}); none for a kind it
+ *  does not read (a plugin's), which the walkers built on this (the cursor, {@link eachExpr})
+ *  step over without throwing. The LSP reads a plugin's through its `reads` (AF27). */
+export function statementExprs(s: Statement): Expr[] {
+  return statementReads(s)?.exprs ?? [];
+}
+
+/** Whether the core reads a statement of this kind itself: false for a plugin's own kind. */
+export const hasStatementRow = (kind: string): boolean => Object.hasOwn(STATEMENT_EXPRS, kind);
 
 /** The nested statement blocks of a control-flow statement (empty otherwise). */
 export function statementBodies(s: Statement): Statement[][] {
@@ -303,6 +387,7 @@ export function statementBodies(s: Statement): Statement[][] {
     case "walls":
     case "section":
     case "route":
+    case "roof_window":
       return [];
     default:
       nonElementKind(s.kind);
@@ -409,8 +494,13 @@ export function eachStatement(plan: PlanNode, visit: (s: Statement) => void): vo
 
 /** Visit every expression (and sub-expression) in the plan, INCLUDING the plan-level
  *  settings (`height`, `axes { … }`, `site { … boundary … }`) that carry one — none
- *  of these are a statement, so `statementExprs` cannot see them. */
-export function eachExpr(plan: PlanNode, visit: (e: Expr) => void): void {
+ *  of these are a statement, so `statementExprs` cannot see them. `exprsOf` gives a
+ *  statement's expressions (the LSP's reads a plugin's through its `reads`, AF27). */
+export function eachExpr(
+  plan: PlanNode,
+  visit: (e: Expr) => void,
+  exprsOf: (s: Statement) => readonly Expr[] = statementExprs,
+): void {
   const goExpr = (e: Expr): void => {
     visit(e);
     for (const c of exprChildren(e)) goExpr(c);
@@ -429,6 +519,6 @@ export function eachExpr(plan: PlanNode, visit: (e: Expr) => void): void {
     }
   }
   eachStatement(plan, (s) => {
-    for (const e of statementExprs(s)) goExpr(e);
+    for (const e of exprsOf(s)) goExpr(e);
   });
 }

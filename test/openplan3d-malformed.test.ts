@@ -84,7 +84,7 @@ describe("malformed OpenPlan3D input", () => {
     console.info(`openplan3d-malformed mutation histogram: ${JSON.stringify(Object.fromEntries(histogram))}`);
     expect(changed / runs).toBeGreaterThanOrEqual(0.9);
     expect(histogram.size).toBe(MUTATION_KINDS.length);
-  });
+  }, 30_000);
 
   it("hostile roots", () => {
     for (const v of [

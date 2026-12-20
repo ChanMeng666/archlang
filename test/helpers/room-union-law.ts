@@ -3,7 +3,8 @@
  * path and restore the cached storeys before the next compiler surface reads. */
 import type { ResolvedPlan } from "../../src/ir/types.js";
 import { resolvePlan } from "../../src/analyze.js";
-import { describe, type DescribeOptions } from "../../src/describe.js";
+import type { DescribeOptions } from "../../src/describe.js";
+import { describe } from "../../src/describe-full.js";
 
 export function describeWithRowSums(src: string, opts?: DescribeOptions): ReturnType<typeof describe> {
   const { ir, levels } = resolvePlan(src, opts);

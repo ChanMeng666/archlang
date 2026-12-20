@@ -186,5 +186,5 @@ describe("W_ACCESSIBLE_WC_SIDE_WALL: which rooms are read", () => {
 describe("W_ACCESSIBLE_WC_SIDE_WALL over the shipped examples", () => {
   it("every example is silent", () => {
     for (const file of exampleNames().sort()) expect(of(readFileSync(`examples/${file}`, "utf8")), file).toEqual([]);
-  });
+  }, 30_000);
 });

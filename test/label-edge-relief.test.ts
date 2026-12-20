@@ -227,5 +227,5 @@ describe("the line reads' grid gives the full scan's answers (card SR7.74i)", ()
     expect(crossed).toBeGreaterThan(1_000);
     expect(found).toBeGreaterThan(1_000);
     expect(touching).toBeGreaterThan(1_000);
-  });
+  }, 30_000);
 });

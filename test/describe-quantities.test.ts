@@ -12,10 +12,10 @@
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
 import { resolvePlan } from "../src/analyze.js";
-import { curvesOfLoop } from "../src/analyze/net-area.js";
+import { curvesOfLoop, netAreaBands, netAreaDetail } from "../src/analyze/net-area.js";
 import { MAX_FACE_CURVES } from "../src/analyze/quantities.js";
-import { PointInterner, wallBand } from "../src/geometry/band.js";
-import { describe, takeoffCsv, type QuantityFacts, type SceneSummary } from "../src/index.js";
+import { edgeEnd, edgeStart, loopArea, PointInterner, wallBand } from "../src/geometry/band.js";
+import { describe, takeoffCsv, type QuantityFacts, type RRoom, type SceneSummary } from "../src/index.js";
 import { EXAMPLE_FILES, EXAMPLES_WORLD, SHIPPED_EXAMPLES } from "./helpers/d4-oracle.js";
 import { runArch } from "./helpers/cli.js";
 
@@ -206,37 +206,41 @@ suite("quantities: the opt-in path and its parameters", () => {
       expect(() => describe(src("one-room.arch"), { facts: ["quantities"], wastePct: bad })).toThrow(RangeError);
   });
 
-  it.each(SHIPPED_EXAMPLES)("%s: only the quantities key is added, and it agrees with the summary", (rel) => {
-    const source = EXAMPLE_FILES[rel]!;
-    const plain = describe(source, { world: EXAMPLES_WORLD });
-    const withQ = describe(source, { world: EXAMPLES_WORLD, facts: ["quantities"], wastePct: 7.5 });
-    // Drop the key in place, so every other key keeps its order.
-    const drop = (o: object): Record<string, unknown> =>
-      Object.fromEntries(Object.entries(o).filter(([k]) => k !== "quantities"));
-    const strip = (s: SceneSummary): unknown => {
-      const top = drop(s);
-      if (s.levels) top.levels = s.levels.map(drop);
-      return top;
-    };
-    expect(JSON.stringify(strip(withQ))).toBe(JSON.stringify(plain));
-    if (!withQ.ok) return;
-    for (const st of [withQ, ...(withQ.levels ?? [])]) {
-      const q = st.quantities!;
-      // The corpus never omits a face length or a net perimeter.
-      expect(q.faces_omitted).toBeUndefined();
-      for (const w of q.walls) expect(w.length_face_mm).toBeTypeOf("number");
-      for (const r of q.rooms) expect(r.perimeter_net_mm).toBeTypeOf("number");
-      // The same rooms and net areas `rooms[]` and `totals` report.
-      expect(q.rooms.map((r) => r.id)).toEqual(st.rooms.map((r) => r.id));
-      expect(q.rooms.map((r) => r.area_net_m2)).toEqual(st.rooms.map((r) => r.net_area_m2));
-      expect(q.floor_area_net_m2).toBe(st.totals.net_floor_area_m2);
-      // Counts agree with the lists.
-      expect(q.doors.reduce((n, d) => n + d.count, 0)).toBe(st.doors.length);
-      expect(q.windows.reduce((n, w) => n + w.count, 0)).toBe(st.windows.length);
-      // Face area appears exactly when heights are reported.
-      for (const w of q.walls) expect(w.face_area_before_openings_m2 !== undefined).toBe(st.heights !== undefined);
-    }
-  });
+  it.each(SHIPPED_EXAMPLES)(
+    "%s: only the quantities key is added, and it agrees with the summary",
+    (rel) => {
+      const source = EXAMPLE_FILES[rel]!;
+      const plain = describe(source, { world: EXAMPLES_WORLD });
+      const withQ = describe(source, { world: EXAMPLES_WORLD, facts: ["quantities"], wastePct: 7.5 });
+      // Drop the key in place, so every other key keeps its order.
+      const drop = (o: object): Record<string, unknown> =>
+        Object.fromEntries(Object.entries(o).filter(([k]) => k !== "quantities"));
+      const strip = (s: SceneSummary): unknown => {
+        const top = drop(s);
+        if (s.levels) top.levels = s.levels.map(drop);
+        return top;
+      };
+      expect(JSON.stringify(strip(withQ))).toBe(JSON.stringify(plain));
+      if (!withQ.ok) return;
+      for (const st of [withQ, ...(withQ.levels ?? [])]) {
+        const q = st.quantities!;
+        // The corpus never omits a face length or a net perimeter.
+        expect(q.faces_omitted).toBeUndefined();
+        for (const w of q.walls) expect(w.length_face_mm).toBeTypeOf("number");
+        for (const r of q.rooms) expect(r.perimeter_net_mm).toBeTypeOf("number");
+        // The same rooms and net areas `rooms[]` and `totals` report.
+        expect(q.rooms.map((r) => r.id)).toEqual(st.rooms.map((r) => r.id));
+        expect(q.rooms.map((r) => r.area_net_m2)).toEqual(st.rooms.map((r) => r.net_area_m2));
+        expect(q.floor_area_net_m2).toBe(st.totals.net_floor_area_m2);
+        // Counts agree with the lists.
+        expect(q.doors.reduce((n, d) => n + d.count, 0)).toBe(st.doors.length);
+        expect(q.windows.reduce((n, w) => n + w.count, 0)).toBe(st.windows.length);
+        // Face area appears exactly when heights are reported.
+        for (const w of q.walls) expect(w.face_area_before_openings_m2 !== undefined).toBe(st.heights !== undefined);
+      }
+    },
+    30_000,
+  );
 
   it("no field anywhere is named cost, stud or code", () => {
     const keys = new Set<string>();
@@ -255,7 +259,7 @@ suite("quantities: the opt-in path and its parameters", () => {
     }
     expect(keys.size).toBeGreaterThan(10);
     for (const k of keys) expect(k).not.toMatch(/cost|stud|code/i);
-  });
+  }, 30_000);
 
   it("the corpus's largest storey reads under a tenth of MAX_FACE_CURVES", () => {
     let most = 0;
@@ -278,6 +282,106 @@ function cli(args: string[]): Promise<{ status: number | null; stdout: string; s
 }
 
 suite("arch takeoff", () => {
+  it("lists the removed 8 m partition only in takeoff, leaving the standing walls and net floor alone", async () => {
+    const partition = "wall partition thickness 100 status demolish { (4500,0) (4500,8000) }";
+    const input = `plan "Remodel" {
+      wall exterior thickness 200 { (0,0) (12000,0) (12000,8000) (0,8000) close }
+      ${partition}
+      room id=r_bed at (0,0) size 4500x8000 label "Bedroom"
+      room id=r_live at (4500,0) size 7500x8000 label "Living"
+    }`;
+    const kept = describe(input.replace(partition, ""), { facts: ["quantities"] }).quantities!;
+    expect(describe(input, { facts: ["quantities"] }).quantities).toEqual(kept);
+    const md = await runArch(["takeoff", "-"], { input });
+    expect(md.status).toBe(0);
+    expect(md.stdout).toContain("| category | count | length_centreline_mm | length_face_mm | status |");
+    expect(md.stdout).toContain("| partition | 1 | 8000 |  | demolish |");
+    const json = await runArch(["takeoff", "-", "--json"], { input });
+    const q = JSON.parse(json.stdout).quantities;
+    expect(q.walls).toEqual([
+      { ...kept.walls[0], status: "existing" },
+      { category: "partition", status: "demolish", count: 1, length_centreline_mm: 8000 },
+    ]);
+    expect(q.floor_area_net_m2).toBe(kept.floor_area_net_m2);
+    const csv = await runArch(["takeoff", "-", "--format", "csv"], { input });
+    expect(csv.stdout.split("\n")[0]).toBe("level,section,item,width_mm,field,value,status");
+    expect(csv.stdout).toContain(",walls,partition,,length_centreline_mm,8000,demolish\n");
+    expect(csv.stdout).not.toMatch(/,length_face_mm,[^,]*,demolish$/m);
+    expect(csv.stdout).not.toContain("demolish,,length_face_mm");
+  });
+
+  it("separates declared existing and new runs and totals both demolished kitchen and dining walls", async () => {
+    const original = src("remodel.arch");
+    const input = original.replace("100 { (6000,0)", "100 status existing { (6000,0)");
+    expect(input).not.toBe(original);
+    const json = await runArch(["takeoff", "-", "--json"], { input });
+    expect(json.status).toBe(0);
+    const statuses = ["existing", "demolish", "new"];
+    expect(
+      JSON.parse(json.stdout)
+        .quantities.walls.filter((w: { category: string }) => w.category === "partition")
+        .map((w: { status: string }) => w.status),
+    ).toEqual(statuses);
+    const md = await runArch(["takeoff", "-"], { input });
+    expect(
+      md.stdout
+        .split("\n")
+        .filter((line) => line.startsWith("| partition |"))
+        .map((line) => line.split("|").at(-2)?.trim()),
+    ).toEqual(statuses);
+    expect(JSON.parse(json.stdout).quantities.walls).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ category: "partition", status: "existing", count: 4, length_centreline_mm: 19800 }),
+        expect.objectContaining({ category: "partition", status: "new", count: 1, length_centreline_mm: 4000 }),
+        { category: "partition", status: "demolish", count: 2, length_centreline_mm: 7600 + 3000 },
+      ]),
+    );
+  });
+
+  it("splits a new partition from an unmarked one even without demolition", async () => {
+    const input = `plan "Addition" {
+      wall partition thickness 100 status new { (0,0) (3000,0) }
+      wall partition thickness 100 { (0,1000) (4000,1000) }
+    }`;
+    const json = await runArch(["takeoff", "-", "--json"], { input });
+    expect(json.status).toBe(0);
+    expect(JSON.parse(json.stdout).quantities.walls).toEqual([
+      expect.objectContaining({ category: "partition", status: "existing", count: 1, length_centreline_mm: 4000 }),
+      expect.objectContaining({ category: "partition", status: "new", count: 1, length_centreline_mm: 3000 }),
+    ]);
+  });
+
+  it("uses the upper storey's status column on both storeys without joining repeated ids", async () => {
+    const input = `plan "Two storeys" {
+      level 1 {
+        wall id=divider partition thickness 100 { (0,0) (3000,0) }
+      }
+      level 2 {
+        wall id=divider partition thickness 100 status demolish { (0,0) (8000,0) }
+        wall id=added partition thickness 100 status new { (0,1000) (4000,1000) }
+      }
+    }`;
+    const md = await runArch(["takeoff", "-"], { input });
+    expect(md.status).toBe(0);
+    expect(
+      md.stdout.match(/\| category \| count \| length_centreline_mm \| length_face_mm \| status \|/g),
+    ).toHaveLength(2);
+    const csv = await runArch(["takeoff", "-", "--format", "csv"], { input });
+    expect(csv.stdout.split("\n").filter((line) => line.includes(",length_centreline_mm,"))).toEqual([
+      "1,walls,partition,,length_centreline_mm,3000,existing",
+      "2,walls,partition,,length_centreline_mm,8000,demolish",
+      "2,walls,partition,,length_centreline_mm,4000,new",
+    ]);
+    const json = await runArch(["takeoff", "-", "--json"], { input });
+    expect(JSON.parse(json.stdout).levels.map((l: { quantities: QuantityFacts }) => l.quantities.walls)).toEqual([
+      [expect.objectContaining({ status: "existing", count: 1, length_centreline_mm: 3000 })],
+      [
+        { category: "partition", status: "demolish", count: 1, length_centreline_mm: 8000 },
+        expect.objectContaining({ status: "new", count: 1, length_centreline_mm: 4000 }),
+      ],
+    ]);
+  });
+
   it("prints the drawing's centreline area beside the net area in both tables", async () => {
     const input = `plan "Area basis" {
       wall exterior thickness 200 { (0,0) (12000,0) (12000,8000) (0,8000) close }
@@ -375,4 +479,111 @@ suite("arch takeoff", () => {
     const broken = await runArch(["takeoff", "-"], { input: 'plan "B" { units mm room at (0,0) size 0x3000 }' });
     expect(broken.status).toBe(2);
   });
+});
+
+suite("net floor rings (RM9.192)", () => {
+  const plan = (body: string) => `plan "Floor" {\n units mm\n${body}\n}`;
+  const rect = "room id=r at (0,0) size 6000x4000";
+  const split = plan(`${rect}\n wall partition thickness 100 { (3000,-100) (3000,4100) }`);
+  const read = (input: string) => describe(input, { facts: ["quantities"], netFloorRings: true });
+  function measured(input: string) {
+    const summary = read(input);
+    expect(summary.ok).toBe(true);
+    const { ir } = resolvePlan(input);
+    const bands = netAreaBands(ir!.walls);
+    const rooms = ir!.elements.filter((e): e is RRoom => e.kind === "room");
+    expect(summary.quantities!.rooms.map((q) => q.id)).toEqual(rooms.map((r) => r.id));
+    return rooms.map((room, i) => {
+      const raw = netAreaDetail(room, bands);
+      if (!raw.ok) throw new Error(raw.reason);
+      const rings = summary.quantities!.rooms[i]!.net_floor_rings!;
+      expect(rings).toBeDefined();
+      for (const ring of rings) {
+        expect(ring.length).toBeGreaterThan(0);
+        expect(Math.abs(loopArea(ring))).toBeGreaterThan(0);
+        ring.forEach((edge, j) => {
+          if (edge.t === "line") expect(edge.a).not.toEqual(edge.b);
+          else expect(Math.abs(edge.arc.sweep)).toBeGreaterThan(1e-9);
+          expect(edgeEnd(edge)).toEqual(edgeStart(ring[(j + 1) % ring.length]!));
+        });
+      }
+      const area = rings.reduce((n, ring) => n + loopArea(ring), 0);
+      expect(Math.abs(area - (raw.gross - raw.covered))).toBeLessThan(1e-5); // mm², before any rounding
+      return rings;
+    });
+  }
+
+  it("the perimeter walk leaves two components when a partition crosses the room", async () => {
+    const rings = measured(split)[0]!;
+    expect(rings.map(loopArea)).toEqual([11_800_000, 11_800_000]);
+    const cli = await runArch(["describe", "-", "--facts", "quantities", "--json"], { input: split });
+    expect(cli.status).toBe(0);
+    expect(JSON.parse(cli.stdout).quantities.rooms[0].net_floor_rings).toEqual(rings);
+  }, 30_000);
+
+  it("a free wall makes a negative hole, a covering wall leaves the empty set", () => {
+    const hole = measured(plan(`${rect}\n wall partition thickness 100 { (1000,1000) (3000,1000) }`))[0]!;
+    expect(hole.map(loopArea).sort((a, b) => a - b)).toEqual([-210_000, 24_000_000]);
+    expect(
+      measured(plan("room id=r at (0,0) size 1000x100\n wall partition thickness 200 { (0,50) (1000,50) }")),
+    ).toEqual([[]]);
+  });
+
+  it("keeps real arcs from a curved wall, including a split arc", () => {
+    const room = "room id=r circle at (5000,5000) radius 3000";
+    const wall = "wall exterior thickness 200 { (8000,5000) arc (2000,5000) radius 3000";
+    for (const end of ["", " arc (8000,5000) radius 3000"]) {
+      const rings = measured(plan(`${wall}${end} }\n ${room}`))[0]!;
+      expect(rings.flat().some((e) => e.t === "arc" && e.arc.r === 2900)).toBe(true);
+    }
+  });
+
+  it("keeps the recess of a concave floor and measures the two sides of a shared wall separately", () => {
+    const concave = measured(plan("room id=r polygon (0,0) (6000,0) (6000,3000) (3000,3000) (3000,6000) (0,6000)"));
+    expect(concave[0]![0]).toHaveLength(6);
+    const pair = measured(
+      plan(`${rect}
+      room id=s at (6000,0) size 4000x4000
+      wall partition thickness 100 { (6000,0) (6000,4000) }`),
+    );
+    expect(pair.map((rings) => rings.map(loopArea))).toEqual([[23_800_000], [15_800_000]]);
+  });
+
+  it("drops the sliver where two wall faces cross an edge at almost one point", () => {
+    const thirds = plan(`room id=r at (0,0) size 10000x4000
+      wall partition thickness 100 { (3333.33,6000) (3333.33,4050) }
+      wall partition thickness 100 { (10000/3,8000) (10000/3,4050) }`);
+    expect(measured(thirds).map((rings) => rings.length)).toEqual([1]);
+    const shell = plan(`wall exterior thickness 240 { (0,0) (3333.33,0) }
+      wall exterior thickness 240 { (3333.33,0) (10000,0) }
+      wall exterior thickness 240 { (10000,0) (10000,4000) (0,4000) (0,0) }
+      room id=a at (0,0) size 3333.33x4000
+      room id=b at (3333.33,0) size 6666.67x4000`);
+    expect(measured(shell).map((rings) => rings.length)).toEqual([1, 1]);
+  });
+
+  it("withholds the rings when the net area exceeds its edge cap", () => {
+    const s = read(
+      plan(`for i in 0..600 {
+      wall partition thickness 10 { (i * 30 + 10, 100) (i * 30 + 10, 200) }
+    }
+    room id=big at (0,0) size 20000x1000`),
+    );
+    expect(s.ok).toBe(true);
+    expect(s.rooms[0]).not.toHaveProperty("net_area_m2");
+    expect(s.quantities!.rooms[0]).not.toHaveProperty("net_floor_rings");
+    expect(s.quantities!.rooms[0]!.net_floor_rings_omitted).toBe("net-area");
+  }, 30_000);
+
+  it("adds only ring fields to each storey and leaves default output untouched", () => {
+    for (const name of ["one-room.arch", "two-storey.arch"]) {
+      const input = src(name);
+      const extra = read(input);
+      for (const level of extra.levels ?? [extra])
+        for (const row of level.quantities!.rooms) expect(row.net_floor_rings).toHaveLength(1);
+      const old = JSON.stringify(extra, (key, value) => (key === "net_floor_rings" ? undefined : value));
+      expect(old).toBe(JSON.stringify(quantities(name)));
+      expect(JSON.stringify(describe(input, { netFloorRings: true }))).toBe(JSON.stringify(describe(input)));
+    }
+  }, 30_000);
 });

@@ -18,6 +18,7 @@ import {
   diagnosticToJson,
   checkGraph,
   validateIntent,
+  intentScope,
   intentFromJson,
   feedbackForResult,
   impact,
@@ -38,6 +39,7 @@ import type {
   World,
   Intent,
   IntentCheckResult,
+  IntentScope,
   GraphCheck,
   SceneSummary,
   FreedomElement,
@@ -49,7 +51,7 @@ import type {
 } from "../index.js";
 import { keepResultsOf } from "../ir.js";
 import { withSee } from "../spec-reference.js";
-import { cell, takeoffCsv, takeoffStoreys } from "../analyze/takeoff.js";
+import { cell, takeoffCsv, takeoffStoreys, takeoffSummary } from "../analyze/takeoff.js";
 import { MAX_WASTE_PCT } from "../describe.js";
 import type { QuantityFacts } from "../index.js";
 import { diagnosticsSummary, plural, validateSummary } from "./summary.js";
@@ -180,6 +182,8 @@ export const DESCRIBE_KEYS: readonly string[] = [
   "fences",
   // The routes (RM9.79): present only on a storey that writes one.
   "routes",
+  // The roof windows (RM9.146): present only on a storey that draws one.
+  "roof_windows",
   // The plan's section marks (RM6.1): present only on a plan that marks one.
   "sections",
   // The vertical datum. Conditional like `voids` — present only when the plan
@@ -375,6 +379,7 @@ export function cmdDescribe(args: Args, io: CliIo): number {
   return withSource(io, args, (source, input) => {
     const full = describe(source, {
       captionAreaBasis: args.json,
+      netFloorRings: args.json && facts.includes("quantities"),
       world: makeNodeWorld(baseDirOf(io, input)),
       ...(facts.length > 0 ? { facts: facts as DescribeFact[] } : {}),
       ...(args.waste !== undefined ? { wastePct: args.waste } : {}),
@@ -507,13 +512,13 @@ function factLines(s: SceneSummary): string[] {
       (e) => e.on.length > 0 || e.params.length > 0 || e.axes.length > 0 || e.hostWallId !== undefined,
     ).length;
     out.push(
-      `depends: ${linked} of ${s.depends.elements.length} element(s) depend on another id, a name, an axis or a host wall; ${s.depends.derived_walls.length} derived wall(s) (--json for the lists)`,
+      `depends: ${linked} of ${s.depends.elements.length} element(s) depend on another id, a name, an axis or a host wall; ${s.depends.derived_walls.length} derived wall(s)${s.depends.unknown ? `; ${s.depends.unknown.length} element(s) whose dependencies are unknown (depends.unknown gives why)` : ""} (--json for the lists)`,
     );
   }
   if (s.clearances) {
     const c = s.clearances;
     out.push(
-      `clearances: ${c.wcs.length} WC(s), ${c.tall_units.length} tall unit(s), ${c.low_units ? `${c.low_units.length} low unit(s) against a floor-length window, ` : ""}${c.hobs.length} hob(s), ${c.doorways.length} doorway(s), ${c.stairs === null ? "stairs not measured (budget)" : `${c.stairs.length} stair(s)`} measured (--json for the figures)`,
+      `clearances: ${c.wcs.length} WC(s), ${c.tall_units.length} tall unit(s), ${c.low_units ? `${c.low_units.length} low unit(s) against a floor-length window, ` : ""}${c.hobs.length} hob(s), ${c.doorways.length} doorway(s), ${c.stairs === null ? "stairs not measured (budget)" : `${c.stairs.length} stair(s)`} measured${c.furniture ? `; ${c.furniture.length} piece(s) of furniture, each with the catalogue's front clearance where it lists one (a listed number, not a measure)` : ""} (--json for the figures)`,
     );
   }
   if (s.quantities) {
@@ -596,9 +601,13 @@ function takeoffMd(plan: string, storeys: ReadonlyArray<{ title?: string; q: Qua
     "",
     "Geometric quantities measured from the plan; each column's convention is in its name.",
   ];
+  const split = storeys.some(({ q }) => q.walls.some((w) => w.status !== undefined));
   for (const { title, q } of storeys) {
     const h = title ? `## ${title}: ` : "## ";
-    out.push("", `${h}walls`, "", ...mdTable(columnsOf(q.walls), q.walls as unknown as Record<string, number>[]));
+    // A demolition row can precede the first row with a face length or area.
+    const wallCols = columnsOf(q.walls).filter((c) => c !== "status");
+    if (split) wallCols.push("status");
+    out.push("", `${h}walls`, "", ...mdTable(wallCols, q.walls as unknown as Record<string, number | string>[]));
     if (q.faces_omitted) out.push("", `Face lengths omitted: ${q.faces_omitted}.`);
     out.push("", `${h}rooms`, "", ...mdTable(columnsOf(q.rooms), q.rooms as unknown as Record<string, number>[]));
     const floor = {
@@ -642,11 +651,7 @@ export function cmdTakeoff(args: Args, io: CliIo): number {
     if (bad) return usageErrorFor(io, "takeoff", bad);
   }
   return withSource(io, args, (source, input) => {
-    const s = describe(source, {
-      world: makeNodeWorld(baseDirOf(io, input)),
-      facts: ["quantities"],
-      ...(args.waste !== undefined ? { wastePct: args.waste } : {}),
-    });
+    const s = takeoffSummary(source, { world: makeNodeWorld(baseDirOf(io, input)), wastePct: args.waste });
     if (!s.ok || !s.quantities) {
       if (args.json)
         emitJson(io, { ok: false, plan: s.plan, diagnostics: s.diagnostics.map((d) => diagnosticToJson(source, d)) });
@@ -1129,10 +1134,14 @@ function reportWithChecks(
   let graph: GraphCheck | undefined = loaded;
 
   let intentResult: IntentCheckResult | undefined;
+  // What the check covered (AF31), read off the whole result; not under `--stage`, whose block
+  // holds some assertions back, so its counts would not be this block's.
+  let scope: IntentScope | undefined;
   if (args.intent !== undefined) {
     const it = loadIntent(io, args.intent, "--intent", args);
     if (isCheckError(it)) return it.exit;
     intentResult = validateIntent(source, it, { world });
+    if (stages.stage === undefined) scope = intentScope(source, it, intentResult, { world });
   }
 
   // PS7.1 `--stage`: the stage's view of everything measured; errors always stay. A `--graph`
@@ -1199,6 +1208,8 @@ function reportWithChecks(
         ...measuresJson(intentResult),
       };
       if (feedback) block.feedback = feedback;
+      // AF31: appended last, so every byte before it is what it was.
+      if (scope) block.scope = scope;
       o.intent = block;
     }
     if (at) o.at_stage = atStageJson(at);
@@ -1263,7 +1274,8 @@ export function cmdScore(args: Args, io: CliIo): number {
   return withSource(io, args, (source, input) => {
     const it = loadIntent(io, args.brief!, "--brief", args);
     if (isCheckError(it)) return it.exit;
-    const result = validateIntent(source, it, { world: makeNodeWorld(baseDirOf(io, input)) });
+    const world = makeNodeWorld(baseDirOf(io, input));
+    const result = validateIntent(source, it, { world });
     // score = fraction of assertions satisfied (an empty intent scores a perfect 1),
     // rounded to 4 decimals so the meter is deterministic across runs.
     const score = result.total === 0 ? 1 : Math.round((result.satisfied / result.total) * 10000) / 10000;
@@ -1276,6 +1288,8 @@ export function cmdScore(args: Args, io: CliIo): number {
         subscores: result.subscores,
         violations: result.violations.map(violationJson),
         ...measuresJson(result),
+        // AF31: what was checked, apart from the score; last, so every byte before it is unchanged.
+        scope: intentScope(source, it, result, { world }),
       });
     } else if (!args.quiet) {
       const pct = Math.round(score * 100);

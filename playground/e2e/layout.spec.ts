@@ -202,12 +202,14 @@ test.describe("phone layout", () => {
     await expect(page.locator("#checksView")).toBeVisible();
     await expect(page.locator("#lintOutput")).toBeVisible();
     await expect(page.locator(".out-tabs")).toBeHidden();
-    await errors.locator(".diag-head code").first().tap();
+    // The row's message (card RM9.232: the code is in its Details now), which opens the Details.
+    await errors.locator(".diag-head").first().tap();
+    await expect(errors.locator(".diagrow").first()).toHaveClass(/open/);
     await expectNoClippedRow(page);
     await expectLastLineReachable(errors);
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
 
-    // Its line:col goes to the source.
+    // Its line:col, in the opened Details, goes to the source.
     await errors.locator(".diag-loc").first().tap();
     await expect(page.locator(".mview[data-mview=code]")).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator(".cm-content")).toBeInViewport();

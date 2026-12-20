@@ -26,7 +26,7 @@ import type {
   ResolvedElement,
 } from "../ir.js";
 import { drawnView, instanceBodiesOf, keepResultsOf } from "../ir.js";
-import { BUILTIN_REGISTRY } from "../registry.js";
+import { BUILTIN_REGISTRY, createRegistry, type Registry } from "../registry.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { DOOR_KIND_CLAUSES, TITLE_FIELDS } from "../grammar/tokens.js";
 import {
@@ -41,7 +41,7 @@ import {
 import { SHEET_DECIMAL_KEY } from "../sheet-text.js";
 import { DEFAULT_MATERIAL } from "../hatches.js";
 import { openRunsOf } from "../analyze.js";
-import { type KindsWith, kindsWith } from "../elements/facets.js";
+import { facetsOf, type KindsWith, kindsWith } from "../elements/facets.js";
 import type { Arc } from "../geometry/arc.js";
 import { edgeStart } from "../geometry/band.js";
 import { rectRing } from "../geometry/polygon.js";
@@ -488,7 +488,9 @@ export type PlanJsonDroppedClause =
   | "theme"
   | "style"
   | "accTitle"
-  | "accDescr";
+  | "accDescr"
+  /** A plugin's own element kind (`opts.plugins`), one row per kind; `text` is its keyword. */
+  | "extension";
 
 /** One line of what a Plan JSON export left out (see {@link planToJson}). */
 export interface PlanJsonDropped {
@@ -511,11 +513,16 @@ export interface PlanJsonDropped {
 const ID_AUTHORED_KINDS: ReadonlySet<string> = /* @__PURE__ */ new Set(["wall", "room", "door", "window", "furniture"]);
 
 /** What one storey holds and its document cannot carry. `level` is absent on a single-storey plan. */
-function droppedFromStorey(storey: ResolvedPlan, level: number | undefined, carried: boolean): PlanJsonDropped[] {
+function droppedFromStorey(
+  storey: ResolvedPlan,
+  level: number | undefined,
+  carried: boolean,
+  registry: Registry,
+): PlanJsonDropped[] {
   const rows: PlanJsonDropped[] = [];
   const on = level !== undefined ? { level } : {};
-  const add = (clause: PlanJsonDroppedClause, count: number, ids: string[]): void => {
-    if (count > 0) rows.push({ clause, count, ids: [...new Set(ids)], ...on });
+  const add = (clause: PlanJsonDroppedClause, count: number, ids: string[], text?: string): void => {
+    if (count > 0) rows.push({ clause, count, ids: [...new Set(ids)], ...(text !== undefined ? { text } : {}), ...on });
   };
   // The walls and elements `resolvedToJson` lists, a demolished wall among them.
   const { walls, elements } = drawnView(storey);
@@ -567,10 +574,23 @@ function droppedFromStorey(storey: ResolvedPlan, level: number | undefined, carr
     .map((e) => e.id);
   add("auto id", autoIds.length, autoIds);
   for (const kind of UNPROJECTED_KINDS) {
-    // Named as the author names them: the id, or a kind's own name (a `section` mark's `A`).
-    const nameOf = BUILTIN_REGISTRY.byKind.get(kind)?.nameOf;
+    // Named as the author names them: the id, or a kind's own name (a `section` mark's `A`), by the
+    // plan's own registry, so a plugin that replaces the kind names its elements its own way
+    // (RM6.1d item 6).
+    const nameOf = registry.byKind.get(kind)?.nameOf;
     const ids = elements.filter((e) => e.kind === kind).map((e) => nameOf?.(e) ?? e.id);
     add(kind, ids.length, ids);
+  }
+  // A plugin's own kind (AF28): `KIND_FACETS` has no row for it, so `resolvedToJson` writes no row
+  // or statement for it. One `extension` row per kind, in registry order, its `text` the keyword the
+  // source writes; never folded into `furniture` or any other built-in row. A plugin that replaces
+  // a built-in kind is not one of these: an unprojected kind is reported above, and a projected one
+  // goes through that kind's projection, which reads the built-in's resolved shape (right for a
+  // wrapper that keeps the built-in `resolve`; an opaque replacement is the AF28 card's leftover).
+  for (const def of registry.order) {
+    if (facetsOf(def.kind) !== undefined) continue;
+    const ids = elements.filter((e) => e.kind === def.kind).map((e) => def.nameOf?.(e) ?? e.id);
+    add("extension", ids.length, ids, def.keyword);
   }
   // A `place` the document does not carry as `components`/`instances` (PS3.9) is exported
   // flattened, its rows under dotted ids that no source can declare, so the composition does not
@@ -692,6 +712,9 @@ export function planToJson(
 } {
   const { ir, diagnostics, levels, plan } = resolvePlan(source, opts);
   if (!ir) return { diagnostics };
+  // The registry `resolvePlan` resolved with (the built-ins, or the built-ins and `opts.plugins`),
+  // so a plugin's elements are named and reported by their own defs (AF28).
+  const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
   // A storey whose `place`d component derives its walls carries its components and instances
   // (PS3.9): the statement sits in the component's body, never the walls it derives (ADR 0028
   // §3). What that record cannot carry is refused, naming the instance, never dropped.
@@ -713,9 +736,9 @@ export function planToJson(
             text: `level ${num(l.level)}${l.name !== undefined ? ` ${q(l.name)}` : ""}${ceilingText(l.ir._ceiling)}`,
             level: l.level,
           },
-          ...droppedFromStorey(l.ir, l.level, carriedOf.get(l.ir) !== undefined),
+          ...droppedFromStorey(l.ir, l.level, carriedOf.get(l.ir) !== undefined, registry),
         ])
-      : droppedFromStorey(ir, undefined, carriedOf.get(ir) !== undefined)),
+      : droppedFromStorey(ir, undefined, carriedOf.get(ir) !== undefined, registry)),
     // A single-storey plan's `height … clear <mm>` (RM-D17): no field carries it yet (RM3.1).
     ...(levels.length === 0 && ir._ceiling?.source === "authored"
       ? [{ clause: "clear height" as const, count: 1, text: `clear ${num(ir._ceiling.clearHeight!)}` }]

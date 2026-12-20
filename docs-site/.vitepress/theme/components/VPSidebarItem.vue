@@ -2,19 +2,24 @@
   ArchLang override of VitePress 1.6.4's VPSidebarItem.vue (aliased in config.ts, the
   "Overriding Internal Components" route VitePress documents). Upstream gives every sidebar group
   heading role="button" and tabindex="0" whether or not the group can collapse, and answers Enter
-  only. This site's groups never collapse (no `collapsed` key in config.ts), so each heading was a
-  Tab stop that did nothing: a role with no behaviour (axe/a11y-loop role-button-keyboard-activation,
-  WCAG SC 2.1.1 and 4.1.2). Here:
+  only. When this site's groups could not collapse, each heading was a Tab stop that did nothing: a
+  role with no behaviour (axe/a11y-loop role-button-keyboard-activation, WCAG SC 2.1.1 and 4.1.2).
+  Since card RM9.231 every top-level group is folded (`collapsed: true` in config.ts) and opens on a
+  click, Enter or Space; the one holding the current page opens by itself. Here:
 
   - a group heading is a button only when the group is collapsible, and then it answers Enter and
     Space and reports aria-expanded;
-  - the caret (a collapsible linked group) answers Space as well as Enter and reports aria-expanded.
+  - the caret (a collapsible linked group) answers Space as well as Enter and reports aria-expanded;
+  - the caret of a group whose heading is the button is hidden from assistive technology, so the
+    heading is the one control (upstream nests a second role="button" inside the first);
+  - the group holding the current page is open in the server render too, not only after hydration;
+  - a folded group that held the current page folds again when a client-side move leaves it.
 
   Everything else is the upstream file. Re-copy it when VitePress is upgraded.
 -->
 <script setup lang="ts">
 import { VPLink, type DefaultTheme } from 'vitepress/theme'
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useSidebarControl } from 'vitepress/dist/client/theme-default/composables/sidebar.js'
 
 const props = defineProps<{
@@ -31,6 +36,21 @@ const {
   hasChildren,
   toggle
 } = useSidebarControl(computed(() => props.item))
+
+// Upstream opens the group holding the current page in a post-flush effect, which never runs in the
+// server render: the static HTML had every group folded and the page's own group sprang open on
+// hydration. Opening it here, during setup, renders it open on the server and on the client alike.
+if (isActiveLink.value || hasActiveLink.value) collapsed.value = false
+
+// Upstream never folds a group again, so after a client-side move to another group's page the old
+// group stayed open beside the new one. A group configured folded folds again when the current page
+// leaves it; a group the reader opened by hand and never held the page stays as they left it.
+watch(
+  () => isActiveLink.value || hasActiveLink.value,
+  (holds, held) => {
+    if (held && !holds && props.item.collapsed) collapsed.value = true
+  }
+)
 
 const sectionTag = computed(() => (hasChildren.value ? 'section' : `div`))
 
@@ -110,8 +130,17 @@ function onCaretClick() {
       </VPLink>
       <component v-else :is="textTag" class="text" v-html="item.text" />
 
+      <!-- A heading that is itself the toggle keeps its caret as a picture only: a second button
+           nested in the first would be one Tab stop too many (axe nested-interactive). -->
       <div
-        v-if="item.collapsed != null && item.items && item.items.length"
+        v-if="item.collapsed != null && item.items && item.items.length && isToggle"
+        class="caret"
+        aria-hidden="true"
+      >
+        <span class="vpi-chevron-right caret-icon" />
+      </div>
+      <div
+        v-else-if="item.collapsed != null && item.items && item.items.length"
         class="caret"
         role="button"
         aria-label="toggle section"

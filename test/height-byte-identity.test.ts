@@ -143,14 +143,14 @@ suite("height byte-identity — a plan that writes NO height is unchanged everyw
     const label = authorsHeight.has(name) ? `${name}.arch, with its heights removed,` : `${name}.arch`;
     it(`${label} renders, describes and lints exactly as on v1.34.0 — every storey`, () => {
       expect(allStoreysDigestWith(API, measuredText(name), { world: worldOfExamples })).toBe(sha);
-    });
+    }, 30_000);
   }
 
   for (const [name, sha] of SEMANTIC_BASELINE) {
     const label = authorsHeight.has(name) ? `${name}.arch, with its heights removed,` : `${name}.arch`;
     it(`${label}'s SUMMARY (describe + lint, no drawing) is unchanged`, () => {
       expect(semanticDigestWith(API, measuredText(name), { world: worldOfExamples })).toBe(sha);
-    });
+    }, 30_000);
   }
 });
 

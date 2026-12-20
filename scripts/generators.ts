@@ -8,7 +8,7 @@
 
 import { PLUGIN_MANIFEST, allPluginSkillFiles } from "./gen-plugin.js";
 import { allOutputs } from "./gen-agent-manifests.js";
-import { DOORS_ARTIFACTS } from "./gen-doors.js";
+import { DOORS_ARTIFACTS, DOORS_PARTIAL } from "./gen-doors.js";
 import { DRAWING_SVGS, README_SVGS, VIEW_SVGS, drawingSvgPath, svgPath } from "./gen-example-svgs.js";
 import { CATALOG_FIXES_PATH, INTENT_CATALOG_FIXES_PATH } from "./gen-error-codes.js";
 
@@ -75,11 +75,16 @@ export const GENERATORS: readonly {
   { script: "gen:agent-manifests", artifacts: allOutputs() },
   // The `<arch-plan>` element the docs site serves, built by packages/web-component/scripts/build.ts.
   { script: "gen:arch-plan", artifacts: ["docs-site/public/arch-plan.js"] },
-  // The "Try it" doors and the package list (site-shared/doors.json, site-shared/community.json).
-  { script: "gen:doors", artifacts: DOORS_ARTIFACTS, partial: true },
+  // The "Try it" doors and the package list (site-shared/doors.json, site-shared/community.json). Partial
+  // only where it rewrites a block: the docs site's /extend page (from its template) and the served
+  // community.json are whole files.
+  { script: "gen:doors", artifacts: DOORS_ARTIFACTS, partial: DOORS_PARTIAL },
   // The `archlang://capabilities` MCP resource, from the tool registry, the CLI manifest, EXPORT_FORMATS and
   // the fix producers' FIX_PRODUCERS (src/fixable-codes.ts).
   { script: "gen:mcp-capabilities", artifacts: ["packages/mcp/capabilities.md"] },
+  // The hosted Worker's HTTP contract (OpenAPI), read from route() and its handlers in its app.ts, its
+  // limits.ts and wrangler.jsonc's rate bindings (card AF49); the docs site serves it (ROOT_COPIES).
+  { script: "gen:mcp-http-contract", artifacts: ["packages/mcp-worker/http-contract.openapi.json"] },
   // The public-surface map: every export of `src/index.ts`, its declaring module and in-repo consumers.
   { script: "gen:surface", artifacts: ["docs/agents/public-surface.md"] },
   // The bundled plan names `example_open` may carry, from EXAMPLE_ROWS and SAMPLES (card RM9.120): the

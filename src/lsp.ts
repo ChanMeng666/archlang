@@ -14,12 +14,12 @@
 
 import type { PlanNode, Statement } from "./ast.js";
 import type { FixEdit, Span } from "./diagnostics.js";
-import type { Expr } from "./expr.js";
+import { type Expr, exprSpan } from "./expr.js";
 import type { ParamDoc, Registry } from "./registry.js";
-import { BUILTIN_REGISTRY } from "./registry.js";
+import { BUILTIN_REGISTRY, pluginDefOf } from "./registry.js";
 import { lex, type Token } from "./lexer.js";
 import { parse } from "./parser.js";
-import { eachExpr, eachStatement, statementBodies } from "./cursor.js";
+import { eachExpr, eachStatement, exprChildren, statementBodies, statementExprs, statementReads } from "./cursor.js";
 import { resolvePlan } from "./analyze.js";
 import { diagnosticToJson, type DiagnosticJson } from "./diagnostic-json.js";
 import { rankFixes } from "./fix-apply.js";
@@ -210,16 +210,21 @@ interface Ref {
   span: Span;
 }
 
-/** Every name *use* in the plan: variable refs, component calls, function calls. */
-function collectRefs(plan: PlanNode, tokens: Token[]): Ref[] {
+/** Every name *use* in the plan: variable refs, component calls, function calls; a plugin
+ *  statement's through its declared `reads` (`exprsOf`, AF27). */
+function collectRefs(plan: PlanNode, tokens: Token[], exprsOf: (s: Statement) => readonly Expr[]): Ref[] {
   const refs: Ref[] = [];
-  eachExpr(plan, (e: Expr) => {
-    if (e.t === "ref" && e.span) refs.push({ name: e.name, span: e.span });
-    if (e.t === "call" && e.span) {
-      const s = findNameSpan(tokens, e.span.start, e.callee);
-      if (s) refs.push({ name: e.callee, span: s });
-    }
-  });
+  eachExpr(
+    plan,
+    (e: Expr) => {
+      if (e.t === "ref" && e.span) refs.push({ name: e.name, span: e.span });
+      if (e.t === "call" && e.span) {
+        const s = findNameSpan(tokens, e.span.start, e.callee);
+        if (s) refs.push({ name: e.callee, span: s });
+      }
+    },
+    exprsOf,
+  );
   eachStatement(plan, (s) => {
     if (s.kind === "instance") {
       const sp = findNameSpan(tokens, s.span!.start, s.name);
@@ -238,13 +243,50 @@ interface Analysis {
   tokens: Token[];
   bindings: Binding[];
   refs: Ref[];
+  /** The spans of the plugin statements whose expressions are unknown (no `reads`, a malformed
+   *  one, one naming an id no statement of the plan writes, or one with a span outside its
+   *  statement, which an edit must never reach): a rename whose name is written in one is
+   *  refused (AF27). */
+  opaque: Span[];
 }
+
+/** Whether every span in `e`, a checked plugin expression (`statementReads`), lies in `sp`,
+ *  and a `ref`'s span holds its name as written in `source` (an edit replaces exactly that). */
+const within = (e: Expr, sp: Span, source: string): boolean => {
+  const x = exprSpan(e);
+  return (
+    (!x ||
+      (Number.isInteger(x.start) &&
+        Number.isInteger(x.end) &&
+        sp.start <= x.start &&
+        x.start <= x.end &&
+        x.end <= sp.end &&
+        (e.t !== "ref" || source.slice(x.start, x.end) === e.name))) &&
+    exprChildren(e).every((c) => within(c, sp, source))
+  );
+};
 
 function analyze(source: string, registry: Registry): Analysis | undefined {
   const { plan } = parse(source, registry);
   if (!plan) return undefined;
   const tokens = lex(source).tokens;
-  return { plan, tokens, bindings: collectBindings(plan, tokens), refs: collectRefs(plan, tokens) };
+  const ids = new Set<unknown>();
+  eachStatement(plan, (s) => ids.add((s as { id?: unknown }).id));
+  // A plugin statement's expressions are read through its `reads` (`pluginDefOf`), and none of
+  // an opaque one's are: its span is refused instead (`rename`).
+  const plugged = new Map<Statement, readonly Expr[]>();
+  const opaque: Span[] = [];
+  eachStatement(plan, (s) => {
+    const p = pluginDefOf(registry, s.kind);
+    if (!p) return;
+    const r = statementReads(s, p);
+    const sp = s.span;
+    const ok = r && sp && !r.ids.some((id) => !ids.has(id)) && r.exprs.every((e) => within(e, sp, source));
+    plugged.set(s, ok ? r.exprs : []);
+    if (!ok && sp) opaque.push(sp);
+  });
+  const exprsOf = (s: Statement): readonly Expr[] => plugged.get(s) ?? statementExprs(s);
+  return { plan, tokens, bindings: collectBindings(plan, tokens), refs: collectRefs(plan, tokens, exprsOf), opaque };
 }
 
 // ---- element signature synthesis (from the param schema) ----
@@ -715,6 +757,11 @@ export function rename(
   if (!tok) return null;
   const target = resolveBinding(a.bindings, tok.value, offset);
   if (!target) return null;
+  // The name written anywhere in a plugin statement whose expressions are unknown (a string's
+  // `{…}` included) may be a use that cannot be edited: refuse the whole rename rather than
+  // leave one bound to nothing (AF27). An identifier is word characters, so `\b` bounds it.
+  const word = new RegExp(`\\b${target.name}\\b`);
+  if (a.opaque.some((sp) => word.test(source.slice(sp.start, sp.end)))) return null;
 
   const spans: Span[] = [target.nameSpan];
   for (const r of a.refs) {

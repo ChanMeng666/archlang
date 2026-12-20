@@ -183,7 +183,19 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
   { form: "void", status: "dropped", dropped: ["void"], note: "not projected" },
   { form: "section", status: "dropped", dropped: ["section"], note: "a drawing mark (RM6.1)" },
   { form: "route", status: "dropped", dropped: ["route"], note: "not projected, nor `show route` (RM9.79)" },
+  {
+    form: "roof_window",
+    status: "dropped",
+    dropped: ["roof_window"],
+    note: "not projected, as its roof is not (RM9.146)",
+  },
   { form: "hidden (any sheet mark)", status: "dropped", dropped: ["hidden"], note: "sheet layer" },
+  {
+    form: "a plugin's own element kind (`opts.plugins`)",
+    status: "dropped",
+    dropped: ["extension"],
+    note: "no row for it; reported per kind and storey, its keyword as `text` (AF28)",
+  },
   {
     form: "a wall, room, door, window or piece with no `id=` (an auto id)",
     status: "partial",

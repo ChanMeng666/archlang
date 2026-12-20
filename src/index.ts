@@ -181,7 +181,7 @@ export type {
 // Semantic summary: pure source→facts. `describe(source)` returns rooms
 // (areas, bboxes, adjacency), doors (what they connect), windows, and totals —
 // the channel a text-only agent uses to verify a plan without rendering it.
-export { describe } from "./describe.js";
+export { describe } from "./describe-full.js";
 // `describeLevel(summary, n)` narrows a multi-storey summary to ONE storey — that
 // level's facts become the top-level ones. A DISPLAY filter: `ok`/`diagnostics` stay
 // whole-plan. Exported because `arch describe --level` and the playground's storey
@@ -190,9 +190,8 @@ export { describe } from "./describe.js";
 export { describeLevel, PER_STOREY_OPTIONAL_KEYS } from "./describe.js";
 // The opt-in derived facts `describe(src, { facts })` can add (`symmetry`, `syntax`).
 export { DESCRIBE_FACTS, MAX_WASTE_PCT } from "./describe.js";
-// The CSV `arch takeoff --format csv` writes, from a summary read with the `quantities` fact, so
-// the Playground's Takeoff tab exports the same bytes.
-export { takeoffCsv } from "./analyze/takeoff.js";
+// The CLI and Playground use the same takeoff summary and CSV, including demolition rows.
+export { takeoffCsv, takeoffSummary } from "./analyze/takeoff.js";
 // An instance's rigid map as one canonical D4 value: `mirror y` and `rotate 180 mirror x`
 // describe differently (the summary echoes the spelling) and compare equal here.
 export { instanceTransform } from "./describe.js";
@@ -232,6 +231,7 @@ export type {
   FenceSummary,
   SectionSummary,
   RouteSummary,
+  RoofWindowSummary,
   RoomSummary,
   FloorArcSummary,
   DoorSummary,
@@ -287,6 +287,7 @@ export type {
   KeepFact,
   KeepRedundancy,
   DependsEntry,
+  DependsUnknown,
   ContactFact,
   RoomEdge,
   DerivedWallDepends,
@@ -295,6 +296,7 @@ export type {
   ClearanceFacts,
   ClearanceObstacle,
   DoorwayFact,
+  FurnitureFact,
   HobFact,
   HobWindowFact,
   LandingFact,
@@ -312,14 +314,19 @@ export type {
   StairStepFact,
   StairStepFlight,
   StairStepLanding,
+  StairUnderRoofFact,
   HeadroomFacts,
   HeadroomLine,
   HeadroomOmitted,
   HeadroomRoom,
+  HeadroomUncovered,
   WoflvFacts,
   WoflvRoom,
   WoflvWithheld,
 } from "./describe.js";
+// A roof carried up to the storeys above its own, as the surface over them.
+export { carriedRoofs } from "./analyze/carried-roof.js";
+export type { CarriedRoof, FloorLine, PlanBox } from "./analyze/carried-roof.js";
 // Structured JSON I/O: the machine-native RPLAN/DStruct2Design plan shape.
 // `planFromJson` builds a PlanNode from JSON (catalogued E_JSON_* on bad shape),
 // `planToJson` projects a resolved plan OUT with enrichments (area/floor_polygon/
@@ -391,6 +398,7 @@ export {
   validateIntent,
   intentFromJson,
   feedbackForResult,
+  intentScope,
   compileIntent,
   checkPredicates,
   projectSubscores,
@@ -409,6 +417,10 @@ export type {
   IntentMeasure,
   IntentMeasureReading,
   IntentUnmeasuredReason,
+  AdjacencyContact,
+  IntentScope,
+  IntentBasis,
+  NetVerdict,
 } from "./intent.js";
 export type { GrossAreaReason } from "./analyze/gross-area.js";
 export type { ClearHeightOmitted } from "./datum.js";
@@ -447,6 +459,7 @@ export type {
   ImpactReport,
   ImpactStep,
   ImpactTotals,
+  ImpactUnknown,
   KeepImpact,
   LetOverride,
 } from "./impact.js";
@@ -651,6 +664,7 @@ export type {
   RFence,
   RSection,
   RRoute,
+  RRoofWindow,
 } from "./ir.js";
 // Scene IR (the backend-neutral drawing target) + its builder. Backends consume
 // a Scene: `toDxf(scene)` / `toPdf(scene)`; build one with `toScene(ir)` or read
@@ -784,6 +798,7 @@ export type {
   ThemePlugin,
   HatchPlugin,
   HatchMetaInput,
+  ElementReads,
 } from "./registry.js";
 export type { SheetText, SheetTextEntry } from "./sheet-text.js";
 // World seam: the compiler's window onto its environment (import reads,

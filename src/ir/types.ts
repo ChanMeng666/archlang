@@ -35,6 +35,7 @@ import type {
   DoorSwingBuilding,
   DoorSwingDir,
   RetainingSide,
+  RoofEdgeWord,
   WallStatus,
   WindowKind,
 } from "../grammar/tokens.js";
@@ -89,6 +90,16 @@ export interface RBase {
    * `_` prefix keeps it out), so a plan with no `import` is byte-identical everywhere.
    */
   _file?: string;
+  /**
+   * Set (only then) on an element a plugin's def resolved or yielded, whatever kind it resolved
+   * to (`pluginDefOf`: a new kind, or a built-in kind replaced with its own `resolve`): its shape
+   * is the plugin's, so `describe --facts depends` proves nothing about it without its statement
+   * (RM9.287). Internal, like `_file`: a plan with no such plugin carries no new key. An element a
+   * plugin's own `transform` builds anew keeps the mark. Not set on an object the plugin froze
+   * or sealed (writing to it would throw): that one is listed in `frozenPluginElements` instead,
+   * and `isPluginElement` (`src/ir/side-tables.ts`) reads both.
+   */
+  _plugin?: true;
 }
 
 /**
@@ -482,6 +493,10 @@ export interface RDoor extends RBase {
    * `0` by definition (you walk through it), so there is no `sill` here.
    */
   head: number;
+  /** The `head` clause's height as written, before the host wall's height clamps {@link RDoor.head}.
+   *  Absent when the statement writes none. Internal: the lint rule comparing heads with roof slopes
+   *  reads it. */
+  _head?: number;
 }
 /** A window run out to a corner of two walls (`at corner <room>.<edge>`): its span ends on the
  *  other wall's outer face, so with the window on that wall no wall stands at the corner. */
@@ -532,6 +547,10 @@ export interface RWindow extends RBase {
   /** Top of the glazing, in mm — the authored `head` or
    *  {@link import("./datum.js").WINDOW_HEAD}. Always above {@link RWindow.sill}. */
   head: number;
+  /** The `head` clause's height as written, before the host wall's height clamps {@link RWindow.head}.
+   *  Absent when the statement writes none. Internal: the lint rule comparing heads with roof slopes
+   *  reads it. */
+  _head?: number;
 }
 export interface ROpening extends RBase {
   kind: "opening";
@@ -563,6 +582,10 @@ export interface ROpening extends RBase {
    * falling back to the storey height when the opening sits on no wall at all.
    */
   head: number;
+  /** The `head` clause's height as written, before the host wall's height clamps {@link ROpening.head}.
+   *  Absent when the statement writes none. Internal: the lint rule comparing heads with roof slopes
+   *  reads it. */
+  _head?: number;
 }
 export interface RFurniture extends RBase {
   kind: "furniture";
@@ -801,14 +824,27 @@ export interface RRoof extends RBase {
   kind: "roof";
   ring: Point[];
   /** The `overhang` form: the id of the closed wall ring it follows, named or inferred.
-   *  Read only by `describe --facts depends`. Internal. */
+   *  Read by `describe --facts depends` and by the lint rule `opening-head-slope`. Internal. */
   _follows?: string;
   /**
    * The declared planes (`roof … ridge|rise … pitch …`), present only when the statement
    * declares them: the exterior planes first, then the interior ceiling's patches. Data for
-   * downstream readers (clear height, the 3D preview); nothing draws them.
+   * downstream readers (clear height, the 3D preview); only the opt-in overlays read them for the sheet.
    */
   surfaces?: RRoofSurface[];
+  /**
+   * `roof polygon … edges …` (card RM9.140): what each edge of {@link ring} is, edge `i` from
+   * `ring[i]` to `ring[i + 1]`. A `place` frame carries the ring vertex by vertex, so each word stays
+   * with its edge. Present only when the faces were derived.
+   */
+  edges?: RoofEdgeWord[];
+  /**
+   * `roof polygon … edges …`: every segment two faces share (a hip, or a ridge between two parallel
+   * eaves), each once. Drawn dashed and thin on the roof layer, like the outline; they lie inside it.
+   */
+  hips?: [Point, Point][];
+  /** `status existing|demolish|new`, present only when written. Data: draws nothing. */
+  status?: WallStatus;
 }
 
 /**
@@ -900,6 +936,30 @@ export interface RFence extends RBase {
 }
 
 /**
+ * A resolved `roof_window` (RM9.146): a window in a declared exterior face of `roof`. A refused one
+ * has an empty {@link RRoofWindow.footprint} and `roof` "": it draws, bounds and reports nothing.
+ */
+export interface RRoofWindow extends RBase {
+  kind: "roof_window";
+  /** The centre in plan, mm, as written. */
+  at: Point;
+  /** Along the plane's level line, mm. */
+  width: number;
+  /** Up the slope, true length in the plane, mm. */
+  length: number;
+  /** The host roof's id. */
+  roof: string;
+  /** The plan footprint, `width × length · cos(pitch)`: clockwise on the page, its least-y, then
+   *  least-x, corner first. */
+  footprint: Point[];
+  /** The plane's height at the window's lower and upper edge, mm above the storey's finished floor. */
+  sill: number;
+  head: number;
+  /** `status existing|demolish|new`, present only when written. Data only. */
+  status?: WallStatus;
+}
+
+/**
  * A resolved `route` (DS16; RM9.79): a polyline of plan points with a kind and an optional label.
  * Not drawn, and kept out of the drawing's extent, unless the plan shows its kind
  * ({@link RRoute._shown}); `describe().routes[]` reports it either way.
@@ -933,7 +993,8 @@ export type ResolvedElement =
   | RFence
   | RWallsFromRooms
   | RSection
-  | RRoute;
+  | RRoute
+  | RRoofWindow;
 
 /** One `describe().derived_walls[]` row: a derived wall before coexistence (ADR 0028 §6). */
 export interface DerivedWallRow {
@@ -1138,6 +1199,12 @@ export interface ResolvedPlan {
    * Internal: never serialized into the Scene/SVG/exports.
    */
   _heightsAuthored: boolean;
+  /**
+   * The storey has a written, accepted `height`, its own `level` header's or the plan's: {@link storeyHeight}
+   * is then no default, so the storey above may be measured from a surface below it
+   * (`src/analyze/carried-roof.ts`). Internal: never serialized into the Scene/SVG/exports.
+   */
+  _heightWritten?: true;
   /**
    * This storey's `slab` and clear height (MF-D1, RM-D17), present only when the plan writes a
    * `slab` or a `clear` somewhere: what `describe().heights` reports beside the storey height.

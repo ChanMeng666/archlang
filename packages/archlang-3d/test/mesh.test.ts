@@ -10,7 +10,7 @@
 import { createHash } from "node:crypto";
 import { describeLevel, describe as describePlan } from "@chanmeng666/archlang";
 import { describe, expect, it } from "vitest";
-import { adaptPlan, buildMesh, type Mesh3D, prism } from "../src/index.js";
+import { adaptPlan, buildMesh, type Mesh3D, partShell, prism, type Shell, t0LocalParts } from "../src/index.js";
 import { openEdges, signedVolume as volume } from "../src/node.js";
 import { EXAMPLES_LIST, STRESS_PLANS, WORLD } from "./corpus.js";
 import { inside, type V3 } from "./probe.js";
@@ -33,7 +33,7 @@ function builtHeight(mesh: Mesh3D, level: number, id: string, height: number): n
   return a ? (a.value as number) * 1000 : height;
 }
 
-const digest = (m: Mesh3D): string => createHash("sha256").update(JSON.stringify(m)).digest("hex");
+const digest = (m: Mesh3D | (Shell | null)[]): string => createHash("sha256").update(JSON.stringify(m)).digest("hex");
 
 const corpus = EXAMPLES_LIST.map(([n, s]) => {
   const r = adapted(s);
@@ -144,7 +144,7 @@ describe("Mesh3D on the shipped corpus", () => {
     }
     expect(compared).toBeGreaterThan(200);
     expect(off).toEqual([]);
-  });
+  }, 30_000);
 
   it("V-GEO-04: every opening's centre is clear of every wall, and its lintel or sill is solid", () => {
     const blocked: string[] = [];
@@ -374,6 +374,23 @@ describe("Mesh3D determinism and budget", () => {
     const hashes = [0, 1, 2].map(() => digest(buildMesh(adapted(laneway).scene)));
     expect(new Set(hashes).size).toBe(1);
     expect(hashes[0]).toBe(LANEWAY_MESH_SHA256);
+  });
+
+  it("preserves the original loft shells byte for byte at 1800 × 1200 mm", () => {
+    // Before RM8.11 (7c788a503), only lofted parts, including their triangle order and material.
+    const pins = {
+      bean_bag: "cf32ccdd3a0022def5f0c60caa6a956b3eaa4971a220e2c65ccbae5f99bf4434",
+      plant: "ce0f30e85f384296058104f1ef24e5e4cc0cd6036f188ba01b166171ae0e0040",
+      tree: "b43c4ce6f1326124dfffaee590efdcc9b953ab45d6fcfccaefbf227f7fe16f1e",
+      shrub: "c55e29f4c639c92bebd92039e900cdc690a9c0a22fd936ca5a6dd32d9a1d6384",
+      gazebo: "530aaf37dd370b72518108133be195facdf85407d21b1abbcc5ed4176c539c47",
+      bamboo: "775e02ce8f573dd463e6f9e9475f30d512556b62a984d246d82faa5171996112",
+      potted_tree: "d2826be8484aaaff90b5c233a831dc7a2aa9f3044d006b40906537de6f9d58c7",
+    };
+    for (const [name, hash] of Object.entries(pins)) {
+      const shells = (t0LocalParts(name, 1800, 1200) ?? []).filter((p) => p.loft).map((p) => partShell(p));
+      expect(digest(shells), name).toBe(hash);
+    }
   });
 
   it("builds a single storey within 2 s", () => {

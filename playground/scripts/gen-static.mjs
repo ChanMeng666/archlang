@@ -71,6 +71,7 @@ import { parseViewBox, stageBox, stageFrame } from "../src/stage-size.js";
 import {
   exampleFile,
   playgroundLibs,
+  readDefaultExampleRow,
   readExampleRows,
   rowNeighbours,
   SHOWCASE_LIB_DIR,
@@ -102,6 +103,15 @@ const IDENTITY = JSON.parse(readFileSync(join(repo, "site-shared", "identity.jso
 function readRows() {
   try {
     return readExampleRows(repo);
+  } catch (err) {
+    fail(err instanceof Error ? err.message : String(err));
+  }
+}
+
+/** The row a first visit opens (`DEFAULT_EXAMPLE_NAME`), read the same way; a lost name stops the build. */
+function readDefaultRow() {
+  try {
+    return readDefaultExampleRow(repo);
   } catch (err) {
     fail(err instanceof Error ? err.message : String(err));
   }
@@ -1081,7 +1091,7 @@ const LIVE_RENDER = { annotate: true, accessible: false };
  *
  * The playground is a module-script page, so without this its first paint has no drawing, and
  * a visit with JavaScript off — every crawler — has none at all. The plan is `EXAMPLE_ROWS`'
- * FIRST row, the one a first visit opens (src/examples.ts `DEFAULT_EXAMPLE`), compiled by the
+ * row a first visit opens (src/examples.ts `DEFAULT_EXAMPLE_NAME`, card RM9.232), compiled by the
  * same built core as the pages above, with the options the app's own render uses (`LIVE_RENDER`),
  * so the bytes are a function of the source alone and equal what the app would draw. A visit on
  * this plan therefore does not compile at boot (card MP5, ruling MP-D4): the drawing, the facts
@@ -1105,7 +1115,7 @@ const LIVE_RENDER = { annotate: true, accessible: false };
  * so none is fetched before the gallery first opens. No `tabindex` here: without script every
  * card is a tab stop; gallery.ts makes the grid one stop.
  */
-function prerenderIndex(rows, thumbs) {
+function prerenderIndex(rows, row, thumbs) {
   const file = join(outDir, "index.html");
   const html = readFileSync(file, "utf8");
   for (const slot of [PLAN_SLOT, NAME_SLOT, GALLERY_SLOT, COUNT_SLOT, FACTS_SLOT, DATA_SLOT]) {
@@ -1115,7 +1125,6 @@ function prerenderIndex(rows, thumbs) {
       );
     }
   }
-  const row = rows[0];
   const source = readFileSync(join(repo, exampleFile(repo, row.name)), "utf8");
   const result = compile(source, LIVE_RENDER);
   const whole = describe(source);
@@ -1354,7 +1363,7 @@ writeFileSync(
   "utf8",
 );
 writeFileSync(join(outDir, "sitemap.xml"), sitemap(rows, dates), "utf8");
-const prerendered = prerenderIndex(rows, thumbs);
+const prerendered = prerenderIndex(rows, readDefaultRow(), thumbs);
 
 // /llms.txt for THIS host: a pointer, not a copy. The agent-facing context lives once, on the
 // docs site (`llms.txt`, `llms-full.txt`, `/agents`); duplicating it here would be a second

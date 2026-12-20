@@ -173,7 +173,7 @@ export function roomsAtPoint(p: Point, roomRects: Map<string, RoomBox>, tol: num
 /**
  * The one or two spaces a door connects: room ids, and/or the literal `"exterior"`
  * when the door sits on an outer wall with open space on one side. This is the
- * adjacency-via-doors edge that both {@link import("./describe.js").describe} (for its
+ * adjacency-via-doors edge that both {@link import("../describe-full.js").describe} (for its
  * `between` field) and the connectivity lint rules build their room graph from.
  */
 export function doorConnections(

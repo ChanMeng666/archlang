@@ -4,6 +4,90 @@
 
 ### Added
 
+- `archlang3d section <plan.arch> [--at <mark>]` and `archlang3d elevation <plan.arch> --side <side>`
+  (card DS13) write one SVG sheet each: the view's lines, the cut structure filled, the ground line, a
+  level mark a storey and one at the top, the storey heights, the plan's axes, a title with the scale,
+  and the fixed words 示意，非施工图 / Schematic, not for construction. `--side` takes a compass side when
+  the plan's `north` is a whole quarter turn and the sheet's `top`, `right`, `bottom` or `left` always.
+  Pitched roofs are not drawn yet; what stands under a pitched roof stops at one height, the
+  lowest its underside gets over the outer walls, under several roofs each part at its own, and a wall
+  that writes a `height` keeps it. The sheet, stderr and `--json` (`notes`, `assumptions`) say what is
+  missing: a part with no storey and no written or assumed roof over it (`section-no-roof-written`) and the gap between a raised slab
+  and the ground (`section-omits-below-slab`) too. The default file takes the compass name where there is
+  one, and `-2` for a mark that differs from an earlier one only in case. New refusals, exit 2: `E3D_NO_SECTION`, `E3D_SECTION_CHOICE`,
+  `E3D_SIDE_NOT_SQUARE`, `E3D_VIEW_TOO_LARGE` (a count, `MAX_VIEW_LOOKS`) and `E3D_VIEW_EMPTY`.
+  `drawView` does the same from code, in Node and in a browser. No Mesh3D or GLB moves.
+- Sections and elevations draw stairs (card DS15): closed steps on the plan's own equal risers
+  (`stairRisers`), over a 150 mm waist measured upright under each step's inner corner
+  (`section-stair-waist-default`, ledgered where a stair shows), a level landing as thick, the flight
+  below going on one going under it, and winders over a soffit that turns about their shared corner.
+  A stair stands on the drawn floor, so its top step is one riser under the floor above. Stairs are
+  structure: cut ones are filled. Handrails and balusters are not drawn, and the sheet says so. A stair
+  whose sloping parts overlap another's in plan, or break a sloping part's conditions, is not drawn at
+  all; the sheet and `section-omits-stairs` name it and say why, and nothing is refused. No Mesh3D or
+  GLB moves.
+- Declared roof planes are built in 3D (card RM9.77, issue #1603), on a storey with nothing above the
+  roof. A `roof` that writes `ridge`, `rise` or `edges` becomes the core's own planes, each a 150 mm
+  slab (measured vertically, ledgered `roof-pitched-buildup-default`) whose top face is the plane,
+  with 25 mm fascia boards on its eaves and verge boards on its verges (`roof-edge-board-default`),
+  none on a `wall` edge or a mono-pitch's high side. No pitch is inferred: a roof that declares no
+  planes stays the flat slab. A wall at its storey's height follows the underside, a gable wall to its
+  peak, its lintels and posts (`column`) with it (`top-follows-roof`, `head-at-roof`). A wall that
+  writes a `height` keeps it: it stands through the roof (`wall-through-roof`) or short of it
+  (`wall-below-roof`), with no warning. Under several roofs a wall follows each over its own part. The
+  default flat roof is still added when the top storey declares planes and its roofs together cover less
+  than half of the walls, so a canopy does not take the house's roof away. A
+  `ceiling` (an interior lining) is not shown, ledgered `roof-lining-not-shown`.
+- A declared roof that rises past the floor of a storey above is that storey's roof too (card RM9.77,
+  issue #1731). The core says which storey it covers (`carriedRoofs`, read when the core has it), and the
+  Scene3D carries that on the storey as `Level.carried`: the roof's storey and its place among that
+  storey's `roofs`, how far its heights are lowered (`drop`, µm) and the centreline box it covers; absent
+  on every other storey. That storey's walls follow the roof's underside by the rule a roof of its own
+  sets (an attic's gables to the slope), its own roofs first and the carried one after them, and a wall
+  that writes a `height` keeps it (`wall-through-roof`). The roof counts with the storey's own roofs when
+  the top storey's default flat roof is decided: none when together they lie over at least half of its
+  wall footprint, the whole flat roof when less. The roof is built once, on its own storey, two storeys
+  up as well as one. The storey's floor slab is not cut to the roof, ledgered
+  `slab-not-cut-under-carried-roof`. The ledger says `roof-over-storey-above` where it said
+  `roof-over-storey-above-not-read`, which stays for a roof the core does not carry (a `roof polygon`, a
+  storey height left to its default, or a core without `carriedRoofs`) and for the storey directly above
+  when it writes a roof with no planes: the core reads such a storey as standing up through the roof below,
+  so it keeps its walls and its own roof, and so does a storey with one between it and the roof's storey
+  (that one gets no row). In a section or an elevation a storey a roof is carried onto
+  is under a roof (no `section-no-roof-written`), and its walls stop at one height by the rule its
+  own roof would set: an attic whose gables come down to its floor is drawn as its floor and what stands
+  through the roof (a chimney), and the sheet says that the walls, posts, doors and windows ending at the
+  roof are left out (`section-storey-inside-roof`, `section-omits-top-under-slope`). A plan with no carried
+  roof keeps its Scene3D, Mesh3D and GLB byte for byte.
+- The viewer shows the roof on request (card RM9.77): a "Roof" button in the replay page's toolbar
+  and in the playground's 3D tab, off by default, and `archlang3d view --roof` to start with it
+  shown, ledgered `roof-view-shown`; on a view with no roof (a lower storey on its own) it says so, the
+  report's `roof` is `none` and nothing is ledgered. `ReplayOptions.roof` and `MeshOptions.roofShown` do the same
+  from code; `ViewControl` gains `roofs`, `roof` and `showRoof`, and `ViewState` an optional `roof`.
+  With the roof hidden every frame is the frame it was.
+- The limits line (`PREVIEW_LIMITS`) says what the preview does with a roof: the viewer hides it until you
+  show it, and it is pitched where the plan declares its slopes (card RM9.77).
+- Scene3D is version 1 (was 0; card RM9.77). `Roof.form` takes `gable`, `mono` and `edges` beside
+  `flat`, with `planes` (`ring`, `z` in µm, `edges`) and the provenance of each field in `fields`; a
+  reader of version 0 could take every roof as flat. A Scene3D written by an earlier version of this
+  package (`version: 0`) no longer validates, against the schema or with `validateScene3D`: build it
+  again from its plan. `Wall.heightAuthored` is `true` on a wall whose
+  `height` the plan writes. A plan that declares no planes keeps its Mesh3D and GLB byte for byte.
+- The README shows the plan and its 3D preview side by side before the install section (card
+  RM9.242), both files the docs site serves. The npm page shows them once this change is in a
+  published version.
+- A storey that writes `level … slab <mm>` gets a 3D slab that thick (card RM6.1b). The adapter
+  reads the value from the core's public `describe()` (`heights.slab`), and only for a plan whose
+  `level` blocks write a `slab`; the Scene3D carries it as `Level.slab` (µm, absent when not
+  written; `BuildOptions.slabs`). The slab is [elevation − slab, elevation], its node's
+  `thickness_mm` the author's value, and a wall or column of the storey below stops under it
+  (`stops-under-slab-above`), so its top is the core's derived clear height. A storey that writes
+  none keeps the 200 mm default; the `slab-default-200` row is left out only when every storey
+  writes its own. A slab as thick as the storey below, or thicker (the core omits that storey's clear
+  height, `slab-above-too-thick`), is laid down to that storey's floor and ledgered under the same
+  name, and what stands under it stops there; a slab that rounds to 0 µm is laid 1 µm thick, ledgered
+  `slab-rounded-up` (`Level.slab` is at least 1). A plan that writes no `slab` builds the Scene3D,
+  Mesh3D and GLB it always did.
 - The Scene3D carries two facts a section reader needs (card DS12), both read from the
   core's public resolved plan and neither read by the mesh. `meta.groundZ`: the plan's
   `site { ground <mm> }` on the levels' z: measured from the floor of its `datum level`
@@ -51,6 +135,22 @@
 
 ### Fixed
 
+- A wall only part of which stands under the storey above no longer stands inside that storey's slab
+  (card RM9.206). It is cut along the slab's edge, its voids left out: the part under the slab stops at
+  the underside, the rest keeps its height, and an opening any of which lies under the slab has its head
+  cut there (`head-at-slab-above`). One ledger row a wall, `part-stops-under-slab-above`, gives the
+  height and the plan outline (mm) of the part that was shortened, and the wall's node carries
+  `top_under_slab_mm`, in the Mesh3D and in the GLB (`extras.archlang`), which the viewer reads
+  (`ReplayNode.cutTop`) to draw that part's top as a cut top. The cut draws no line below the
+  underside. An arc wall under the same arc above is cut with no strip left beside the slab. In the
+  examples this moves the ground-storey shells of `garden-house` and `hillside-villa` and nothing else.
+- A window whose sill is at the underside of the slab above, or at the roof over it, or leaves it less
+  room than its frame's two members (80 mm), is left out and the wall is solid there (card RM9.206);
+  it was built as two loose frame bars, one of them below its own sill. One ledger row says so,
+  `opening-omitted-at-slab-above` or `opening-omitted-at-roof`, with the sill and the top it met. No
+  example has one.
+- A door's casing that reaches past its cut to the slab above stops at the underside: that leg is cut
+  there (`casing_mm` gains `legs`) and no head piece runs over it (card RM9.206).
 - A plan with a storey below ground (`level -1 "Keller"`) now gets its GLB. The writer names that
   storey's group `level:L-1`, but the naming check (V-GLTF-02) accepted only `level:L` followed by
   digits, so `build` refused every plan with a basement with `E3D_VERIFY_FAILED`. The check now

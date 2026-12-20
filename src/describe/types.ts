@@ -130,6 +130,12 @@ export interface DoorSummary {
    */
   kind?: DoorKind;
   /**
+   * `"both"` on a `barn` or `pocket` door written `slide both` (card RM9.144): two leaves of
+   * `width/2`, one parking past each jamb. Absent otherwise — a one-leaf `slide left|right` is a
+   * drafting handedness and stays out, as above; `width` is still the one doorway.
+   */
+  slide?: "both";
+  /**
    * Top of the doorway above this storey's floor, in mm (the vertical datum).
    *
    * Present **only when the plan authored a height clause somewhere** — see
@@ -505,6 +511,27 @@ export interface RouteSummary {
 }
 
 /**
+ * One `roof_window` (RM9.146): its host roof, its centre and size as written, and, behind the heights
+ * gate a door's `head` uses, its sill and head: the plane's height at its lower and upper edge.
+ */
+export interface RoofWindowSummary {
+  id: string;
+  /** The host roof's id. */
+  roof: string;
+  /** The centre in plan, mm, as written. */
+  at: { x: number; y: number };
+  /** Along the plane's level line, mm. */
+  width: number;
+  /** Up the slope, true length in the plane, mm. */
+  length: number;
+  /** mm above the storey's finished floor; present when the plan authors heights. */
+  sill?: number;
+  head?: number;
+  /** `status existing|demolish|new`, present only when written. */
+  status?: WallStatus;
+}
+
+/**
  * One `section` mark (RM6.1): the cut line as written and the way it looks. Plan-wide, as the mark
  * is: present on the top-level summary only, whichever storey `describeLevel` narrows to.
  */
@@ -818,6 +845,8 @@ export interface SceneSummary {
   fences?: FenceSummary[];
   /** The storey's routes (RM9.79), shown or not. Absent when the storey writes none. */
   routes?: RouteSummary[];
+  /** The storey's roof windows (RM9.146). Absent when the storey draws none. */
+  roof_windows?: RoofWindowSummary[];
   /**
    * The walls `walls from rooms` derived (ADR 0028 §6): one row per derived wall, with its
    * internal name (`exterior`, `exterior#2`, `A|B`, `A|B#2`; never an id an author can type) and
@@ -1035,8 +1064,11 @@ export interface SceneSummary {
   /**
    * What each clearance rule measured on this storey, under the default ruleset: a WC's sides,
    * a tall unit's and a hob's cover of a window, a hob's nearest tall unit, a doorway's clear
-   * width and approach, a stair's run and landings (plan-soundness PS2.72). Read through the
-   * rules' own measures, so a warning, or its absence, can be checked here. Present **only when
+   * width and approach, a stair's run and landings (plan-soundness PS2.72), and the front
+   * clearance the catalogue lists for each piece of furniture. Read through the rules' own
+   * measures, so a warning, or its absence, can be checked here, except for the furniture rows,
+   * which carry the catalogue's number and no measured depth: they cannot show whether
+   * `W_FURN_CLEARANCE` would fire (a missing number says it cannot). Present **only when
    * requested** (`facts: ["clearances"]`). See {@link ClearanceFacts}.
    */
   clearances?: ClearanceFacts;
@@ -1053,6 +1085,8 @@ export interface SceneSummary {
    * This storey's stairs, each with the treads and risers its drawing climbs on: per flight, per
    * landing (a winder's going on the walking line), and the riser on the storey height where the
    * plan authors heights. The counts the drawing, the 3D preview and `W_STAIR_RISER_TOO_HIGH` read.
+   * On a storey of several, a stair that arrives under the roof of a storey below also carries
+   * `under_roof`, its least clear height there, which only a `describe()` with the clear-height readers gives.
    * Present **only when requested** (`facts: ["stairs"]`). See {@link StairStepFact}.
    */
   stairs?: StairStepFact[];

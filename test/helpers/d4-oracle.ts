@@ -121,6 +121,7 @@ import {
 } from "../../src/index.js";
 import { type BuildingContext, buildLintContext } from "../../src/lint/context.js";
 import { buildingContexts, LINT_RULES, reconcileSharedFixes } from "../../src/lint.js";
+import { roofsAbove } from "../../src/lint/roofs-above.js";
 import { lintStoreys } from "../../src/lint/storeys.js";
 import { parse } from "../../src/parser.js";
 
@@ -522,6 +523,11 @@ export const RULE_CLASS: Readonly<Record<string, RuleClass>> = {
   "wall-outside-shell": "invariant",
   "opening-longer-than-wall": "invariant",
   "opening-past-wall-end": "invariant",
+  "opening-head-slope": "invariant",
+  "room-past-roof": "invariant",
+  // RM9.298: a stair's pieces, its void and its head edge (`_tail` through `place`) against the carried roof's
+  // surfaces and lines, all turned or mirrored together; no compass, no sheet.
+  "stair-under-roof": "invariant",
 };
 
 /**
@@ -2148,7 +2154,7 @@ export function levelPlanOf(name: string, storeys: readonly string[]): string {
  */
 function buildingContextsOf(levels: readonly ResolvedLevel[], tol: number): Map<number, BuildingContext> {
   if (levels.length === 0) return buildingContexts(levels, tol);
-  return new Map(lintStoreys(levels[0]!.ir, levels, tol).map((s) => [s.level!, s.building!]));
+  return new Map(lintStoreys(levels[0]!.ir, levels, tol, { roofs: roofsAbove }).map((s) => [s.level!, s.building!]));
 }
 
 /**

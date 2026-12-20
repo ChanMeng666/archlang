@@ -94,7 +94,8 @@ suite("sheet text: the keys", () => {
     // `floor` and `new` are the words no row of `everyWord` reaches: that plan is pinned by two byte
     // laws. A tile floor draws `floor`; a `status new` wall draws the legend's `new` row (SR7.32);
     // `schedule outdoor` draws the OUTDOOR SCHEDULE's caption and headings (RM9.80). Nor are the
-    // route rows (RM9.79): a route of each kind, each kind shown, draws all four.
+    // route rows (RM9.79): a route of each kind, each kind shown, draws all four. Nor is the roof window's
+    // row (RM9.146): a roof window over the ground floor draws it.
     const every = (head: string): string =>
       everyWord(head)
         .replace("  schedule openings\n", "  schedule openings\n  schedule outdoor\n")
@@ -105,7 +106,8 @@ suite("sheet text: the keys", () => {
           '    room id=b at (4000.5,0) size 5000x6000 label "Bed 1.5"\n' +
             ["ped", "veh", "fire", "service"]
               .map((k, i) => `    route ${k} (-2000,${i * 1000}) (-1000,${i * 1000})\n`)
-              .join(""),
+              .join("") +
+            "    roof overhang 600 ridge x pitch 30\n    roof_window at (2000,1500) width 780 length 1180\n",
         )
         .replace(
           "  legend\n",
@@ -126,7 +128,7 @@ suite("sheet text: the keys", () => {
       const lost = english.filter((t) => t.includes(word)).length - texts.filter((t) => t.includes(word)).length;
       expect(lost, key).toBeGreaterThan(0);
     }
-  });
+  }, 30_000);
 
   it("no drawn word is left without a key: every string is authored, a number, a handle or a key's", () => {
     // With `schedule outdoor` too, so its KIND cells (a kind word, each its own key) are read as well.

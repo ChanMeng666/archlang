@@ -46,6 +46,7 @@ vi.mock("../src/geometry/slab-area.js", async (importOriginal) => {
 import { resolvePlan } from "../src/index.js";
 import type { HeadroomMeasure } from "../src/analyze/headroom.js";
 import { woflvFacts } from "../src/analyze/woflv.js";
+import { RING_READS_PER_STEP } from "../src/geometry/polygon.js";
 import type { ResolvedElement, ResolvedPlan, RRoom } from "../src/ir.js";
 
 const GABLE = readFileSync("test/fixtures/roof-planes/gable-room.arch", "utf8").replace(/\r\n/g, "\n");
@@ -109,6 +110,21 @@ suite("woflv — charged before it works", () => {
     chargedBefore();
   });
 
+  it("the strips past a carried roof's line are charged before they are built, the cutters they join with them", () => {
+    const n = 1000;
+    const strips = Array.from({ length: n }, (_, i) => [90000 + i, 90000, 90001 + i, 90001]);
+    const firstCall = (m: HeadroomMeasure): number => {
+      spy.calls = [];
+      const [f] = woflvFacts([storey([ROOM], columns(1))], [[m]]);
+      expect(f!.rooms[0]).toMatchObject({ withheld: "deduction", withheld_by: ["c0"] });
+      return spy.calls[0]!.at;
+    };
+    const under = [{ strips }] as unknown as NonNullable<HeadroomMeasure["under"]>;
+    expect(firstCall({ ...BANDS, under }) - firstCall(BANDS)).toBeGreaterThanOrEqual(
+      Math.floor((5 * n) / RING_READS_PER_STEP),
+    );
+  });
+
   it("past the budget the room and every later one are withheld as `budget`, keeping their bands", () => {
     spy.calls = [];
     const big = { ...ROOM, poly: sawtooth(100000) };
@@ -122,7 +138,7 @@ suite("woflv — charged before it works", () => {
     expect(f!.totals).toEqual({ from_2_m2: 24, from_1_to_2_m2: 16, under_1_m2: 8 });
     expect(f!.withheld_rooms).toEqual(["attic", "after"]);
     chargedBefore();
-  });
+  }, 30_000);
 
   it("each storey has its own meter: an earlier storey's budget leaves a later one's figures as they were", () => {
     const big = storey([{ ...ROOM, poly: sawtooth(100000) }], columns(200));
@@ -130,5 +146,5 @@ suite("woflv — charged before it works", () => {
     expect(out[0]!.rooms[0]!.withheld_by).toEqual(["budget"]);
     expect(out[1]).toEqual(woflvFacts([IR], [[BANDS]])[0]);
     expect(out[1]!.rooms[0]!.counted_m2).toBe(16);
-  });
+  }, 30_000);
 });

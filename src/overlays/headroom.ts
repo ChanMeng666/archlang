@@ -6,7 +6,17 @@
  * `describe(src, { facts: ["headroom"] })` reports: the one measurement {@link measureHeadroom} with
  * the same storey caps ({@link headroomCaps}), so a roof edit moves the line and the number together.
  *
- * Only these lines and their labels are drawn; nothing else moves. They are appended after every node
+ * Where a roof of a storey below is carried up to a room (`src/analyze/carried-roof.ts`) and meets its floor,
+ * that line is drawn too: the 0.00 m line, solid, since it is the edge of the space, its label on the side
+ * with headroom. Under such a roof's outer surface, no lining being declared there, it is the only one: the
+ * 1.00 m and 2.00 m lines are measured from finished surfaces (RM-D188).
+ *
+ * The ridge of a `ridge x|y` roof is drawn with them: the line its two planes share, in the roof's own
+ * pen on `A-ROOF`, as an `edges` roof draws its hips without the option. It is a fact of the declared heights, so it
+ * waits for the same opt-in (RM-D188), lining or no lining; no headroom label stands across it. On a storey above
+ * that the roof is carried up to, it is drawn too, over the rooms read under that roof.
+ *
+ * Only the headroom lines, their labels and the ridges are drawn; nothing else moves. They are appended after every node
  * of a storey's Scene, once its page is laid out, so the page, the chrome and every other label stand
  * where they stood (the opt-in overlay discipline of ADR 0008), and the Scene `lint()` reads is offered
  * before they are drawn. `describe()` and `lint()` never learn the option.
@@ -17,31 +27,35 @@
  * (`hidden`). A label reads along its line, beside it as a shown route's label does (`labelPrim`,
  * `src/elements/route.ts`), at the first of six places that stays inside its room and clear of every
  * wall band, every text already on the page, every furniture and fixture symbol, every other headroom
- * line and every label placed before it; a line with no such place, or too short to hold its label,
+ * line, every ridge and every label placed before it; a line with no such place, or too short to hold its label,
  * is drawn without one.
  *
  * A room the measurement leaves out (a curved wall, overlapping linings, a figure out of range, the
- * step budget; a curved room or a spent budget only where a lining reaches it) is drawn without lines
- * and named by one `W_HEADROOM_NOT_DRAWN` (RM-D242), so an empty room under a roof is never read as
+ * step budget; a curved room or a spent budget only where a lining or a carried roof reaches it; a roof with no
+ * planes that keeps a lower roof from it, the statement named in a note) is drawn
+ * without lines, and one under a carried roof's outer surface without its 1.00 m and 2.00 m lines; each is
+ * named by one `W_HEADROOM_NOT_DRAWN` (RM-D242), so an empty room under a roof is never read as
  * one with full headroom. With the option off nothing here runs.
  *
  * Bounded: the lines are what the measurement's step meter allowed (`src/analyze/headroom.ts`); more
  * than {@link MAX_HEADROOM_LINES} over the plan is one `E_DRAWING_LIMIT` before anything is drawn,
- * and the strokes and labels (at most one each per line) join the drawing budget's estimate
+ * and the strokes and labels (at most one each per line, and one ridge per roof) join the drawing budget's estimate
  * (`drawBudgetDiagnostic`). Each label place tested is charged its reads against
  * {@link MAX_HEADROOM_LABEL_WORK} (shared out by storey) before it is tested, as are the obstacles
  * gathered first (each wall band piece, an arc's tessellation piece by piece, and each node on the
- * page); past it the storey's later lines are drawn unlabelled. Every drawn point lies inside a room,
- * so inside the drawing's bounds.
+ * page); past it the storey's later lines are drawn unlabelled. Every drawn point lies inside a room, at most
+ * 1 mm outside one (a 0.00 m line, drawn at its true place where the room stops that near it) or on a ridge
+ * inside its roof's outline on its own storey, so inside the drawing's bounds and their margin.
  */
 
 import type { Point } from "../ast.js";
 import type { Diagnostic } from "../diagnostics.js";
-import { headroomCaps, measureHeadroom, type HeadroomOmitted } from "../analyze/headroom.js";
+import { headroomCaps, measureHeadroom, type HeadroomMeasure, type HeadroomOmitted } from "../analyze/headroom.js";
 import type { ResolvedPlan, RRoof, RRoom } from "../ir.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { pointInPolygon } from "../geometry/polygon.js";
 import { arcSteps } from "../geometry/arc.js";
+import { roofLine } from "../elements/roof.js";
 import { LABEL_CLEAR, labelPrim } from "../elements/route.js";
 import { primBBox, wallBands } from "../label-placement.js";
 import { segmentEntersRing } from "../label-fit.js";
@@ -64,23 +78,63 @@ export const MAX_HEADROOM_LABEL_WORK = 1_000_000;
 
 /**
  * The line type of a threshold's lines: chain (`center`) at 1.00 m, short dashes (`hidden`) at
- * 2.00 m and any other. The SVG and the PDF draw each by its name, the DXF names `CENTER` or `HIDDEN`.
+ * 2.00 m and any other but 0, solid. The SVG and the PDF draw each by its name, the DXF names `CENTER`,
+ * `HIDDEN` or `CONTINUOUS`.
  */
-export const headroomLineType = (t: number): LineType => (t === 1000 ? "center" : "hidden");
+export const headroomLineType = (t: number): LineType => (t === 0 ? "continuous" : t === 1000 ? "center" : "hidden");
 
-/** Why a left-out room has no lines, after "the headroom is not drawn in <room>: ". */
-const WHY: Record<Exclude<HeadroomOmitted, "no-lining">, string> = {
+/** Why a left-out room has no lines, after "the headroom is not drawn in <room>: "; `roof-outline` names its statements. */
+const WHY: Record<Exclude<HeadroomOmitted, "no-lining" | "roof-outline">, string> = {
   "curved-room": "it is round or has an arc edge, which the headroom is not measured over",
   "curved-wall": "a curved wall runs over it, which the headroom is not measured past",
   "overlapping-ceilings": "two roofs' linings cover the same floor in it",
   "out-of-range": "one of its figures falls outside the model range",
   budget: "the measurement ran out of its step budget before it",
 };
+const WHY_TWO_BELOW = "two roofs of a storey below cover the same floor in it";
+const WHY_UNLINED =
+  "the roof of a storey below covers it, but no lining of that roof rises above this floor, so only the line where the roof meets the floor can be drawn";
+
+/** What gives a room under `roof`'s outer surface a lining, by what the roof declares. */
+function liningHint(roof: RRoof): string {
+  const lining = roof.surfaces!.filter((s) => s.kind === "ceiling");
+  if (lining.length === 0)
+    return "That roof declares no finished lining: where one runs on up past this floor, write its `ceiling <mm>` on the roof.";
+  if (lining.some((s) => s.source === "flat"))
+    return "Where the lining runs on up past this floor, end the lower storey's flat ceiling with `clear <mm>` on its `level` instead of the roof's `flat <mm>`.";
+  return "The lining that roof declares ends below this floor: where the finished one runs on higher, correct the roof's `ceiling <mm>` or `slope <rise/run>`.";
+}
+
+const OUTLINE_HINT =
+  "A roof with no planes says that its storey stands up through the roof below. Where that roof is this room's ceiling, take the outline out; where the outline is the storey's own roof, give it its planes and its `ceiling <mm>`.";
+
+/** Why a `roof-outline` room has no lines: the outlines over it, by their spelling and storey, and the roofs they hide. */
+function whyOutlined(m: HeadroomMeasure, i: number, levelAt: (storey: number) => number | undefined): string {
+  const named = [
+    ...new Set(
+      m.outlines!.map(
+        ({ roof, down }) =>
+          `the \`roof ${roof._follows === undefined ? "polygon" : "overhang"}\` on level ${levelAt(i - down)}`,
+      ),
+    ),
+  ];
+  const below = [...new Set(m.hidden!.map((c) => levelAt(c.from)))];
+  const several = m.hidden!.length > 1;
+  // The verb agrees with the statements named: two outlines of one spelling on one storey are named once.
+  const many = named.length > 1;
+  return (
+    `${named.join(" and ")} ${many ? "have" : "has"} no pitched face and ${many ? "stand" : "stands"} over it, ` +
+    `so the ${several ? "roofs" : "roof"} of level ${below.join(" and ")} ${several ? "are" : "is"} not read as its ceiling`
+  );
+}
 
 /** The draw {@link StoreyLayer} of `overlays: ["headroom"]`. */
 export const headroomLayer: StoreyLayer = (storeys, span) => {
   const irs = storeys.map((s) => s.ir);
-  const measured = measureHeadroom(irs, headroomCaps(irs));
+  // Under a carried roof's outer surface the 1.00 m and 2.00 m lines are not a finished ceiling's: only 0 is drawn.
+  const measured = measureHeadroom(irs, headroomCaps(irs)).map((rooms) =>
+    rooms.map((m) => (m.carried === "unlined" && m.lines ? { ...m, lines: m.lines.filter((l) => l.t === 0) } : m)),
+  );
   const count = measured.reduce((n, rooms) => rooms.reduce((m, r) => m + (r.lines?.length ?? 0), n), 0);
   if (count > MAX_HEADROOM_LINES)
     return {
@@ -117,20 +171,52 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
       return naming.phrase(nameableOf(r, usesOf(r)));
     };
     rooms.forEach((m, k) => {
-      if (m.omitted === undefined || m.omitted === "no-lining") return;
+      const unlined = m.omitted === undefined && m.carried === "unlined";
+      if (!unlined && (m.omitted === undefined || m.omitted === "no-lining")) return;
       const room = elements[k]!;
       // A curved room, and a room past a spent budget, is read before its lining is: named only where
-      // a lining reaches its box, so a plan's round room with no roof over it stays quiet.
-      if (m.omitted === "curved-room" || m.omitted === "budget") {
+      // a lining reaches its box, or a carried roof it, so a plan's round room with no roof over it stays quiet.
+      if (!m.carried && (m.omitted === "curved-room" || m.omitted === "budget")) {
         linings ??= ceilingBoxes(ir);
         const box = boxOf(roomRing(room));
         if (!linings.some((l) => boxesMeet(box, l))) return;
       }
+      const outlined = m.omitted === "roof-outline";
+      const related = outlined
+        ? m.outlines!.flatMap(({ roof }) =>
+            roof.span
+              ? [
+                  {
+                    span: roof.span,
+                    message: "this roof has no planes",
+                    ...(roof._file !== undefined ? { file: roof._file } : {}),
+                  },
+                ]
+              : [],
+          )
+        : [];
       diagnostics.push({
         severity: "warning",
-        message: `The headroom is not drawn in ${nameOf(room)}: ${WHY[m.omitted]}`,
+        message: `The headroom is not drawn in ${nameOf(room)}: ${
+          unlined
+            ? WHY_UNLINED
+            : outlined
+              ? whyOutlined(m, i, (s) => storeys[s]!.level)
+              : m.carried && m.omitted === "overlapping-ceilings"
+                ? WHY_TWO_BELOW
+                : WHY[m.omitted as keyof typeof WHY]
+        }`,
         code: "W_HEADROOM_NOT_DRAWN",
-        hints: [`The room is \`${m.id}\`; \`describe --facts headroom\` reports it with \`omitted: "${m.omitted}"\`.`],
+        hints: unlined
+          ? [
+              `The room is \`${m.id}\`; \`describe --facts headroom\` reports its bands under the roof's outer surface, with \`unlined: true\`.`,
+              liningHint(m.under!.find((c) => c.unlined)!.roof),
+            ]
+          : [
+              `The room is \`${m.id}\`; \`describe --facts headroom\` reports it with \`omitted: "${m.omitted}"\`.`,
+              ...(outlined ? [OUTLINE_HINT] : []),
+            ],
+        ...(related.length > 0 ? { relatedSpans: related } : {}),
         // A room placed from an imported file: its span is in that file's bytes, so the file is named.
         ...(room.span ? { span: room.span } : {}),
         ...(room._file !== undefined ? { file: room._file } : {}),
@@ -139,9 +225,16 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
     });
   });
   const share = MAX_HEADROOM_LABEL_WORK / storeys.length;
+  const ridges = irs.map((ir, i) => [
+    ...ridgesOf(ir),
+    ...carriedRidges(
+      measured[i]!,
+      ir.elements.filter((e): e is RRoom => e.kind === "room"),
+    ),
+  ]);
   return {
-    // A stroke and at most one label per line.
-    units: 2 * count,
+    // A stroke and at most one label per line; one stroke per ridge.
+    units: ridges.reduce((n, r) => n + r.length, 2 * count),
     diagnostics,
     draw: (i, scene) => {
       const ir = irs[i]!;
@@ -154,7 +247,7 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
         return left >= 0;
       };
       // Every line of the storey, which a label must not straddle.
-      const all = measured[i]!.flatMap((m) => m.lines ?? []);
+      const all = [...measured[i]!.flatMap((m): { a: Point; b: Point }[] => m.lines ?? []), ...ridges[i]!];
       // Built only once a label is to be placed: the obstacles already on the page.
       let fixed: Box[] | undefined;
       let taken: Box[] | undefined;
@@ -165,7 +258,7 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
         // The storey's lines that reach the room, found once the room has a label to place.
         let near: { a: Point; b: Point }[] | undefined;
         for (const line of m.lines) {
-          const { t, a, b } = line;
+          const { t, a, b, up } = line;
           const lineType = headroomLineType(t);
           nodes.push({
             layer: "annotations",
@@ -204,7 +297,7 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
             near = all.filter((l) => boxesMeet(boxOf([l.a, l.b]), box));
           }
           const others = near.filter((l) => l !== line);
-          const placed = place(value, ink, a, b, sizes, ring, [...fixed, ...taken!], others, spend);
+          const placed = place(value, ink, a, b, sizes, ring, [...fixed, ...taken!], others, spend, up);
           if (!placed) continue;
           taken!.push(textBox(placed, ink).box);
           nodes.push({
@@ -215,6 +308,8 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
           });
         }
       });
+      for (const { a, b } of ridges[i]!)
+        nodes.push({ ...roofLine({ t: "line", a: { ...a }, b: { ...b } }, theme, sizes), overlay: true });
       for (const n of nodes) scene.nodes.push(n);
     },
   };
@@ -223,7 +318,8 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
 /**
  * The first of a label's six places (above the line as it reads, then below; centred, then at its
  * start, then at its end) whose box stays inside `ring`, off every box of `boxes` and off every line
- * of `lines`; each charged before it is tested. `undefined` when none is clear or the work is spent.
+ * of `lines`, and, given `up`, on that side of the line (one along x or y; `1`: the larger coordinate);
+ * each charged before it is tested. `undefined` when none is clear or the work is spent.
  */
 function place(
   value: string,
@@ -235,14 +331,16 @@ function place(
   boxes: readonly Box[],
   lines: readonly { a: Point; b: Point }[],
   spend: (n: number) => boolean,
+  up?: 1 | -1,
 ): ReturnType<typeof labelPrim> | undefined {
+  const axis = a.y === b.y ? "y" : "x";
   for (const side of [1, -1])
     for (const end of [0, -1, 1]) {
       if (!spend(4 * ring.length + boxes.length + 7 * lines.length)) return undefined;
       const prim = labelPrim(value, a, b, sizes, side, end);
       const { rect, box } = textBox(prim, ink);
       if (
-        rect.every((p) => pointInPolygon(p.x, p.y, ring)) &&
+        rect.every((p) => pointInPolygon(p.x, p.y, ring) && (up === undefined || (p[axis] - a[axis]) * up > 0)) &&
         !boxes.some((o) => boxesMeet(box, o)) &&
         !lines.some((l) => segmentEntersRing(l.a, l.b, rect))
       )
@@ -275,6 +373,76 @@ export function liningReaches(ir: ResolvedPlan): (room: RRoom) => boolean {
     const box = boxOf(roomRing(room));
     return linings.some((l) => boxesMeet(box, l));
   };
+}
+
+/** The ridge of a `ridge x|y` roof; an `edges` roof's is among the hips it draws itself. */
+const ridgeOf = (roof: RRoof): [Point, Point] | undefined =>
+  roof.hips ? undefined : roof.surfaces?.find((s) => s.kind === "roof" && s.ridge)?.ridge;
+
+/** The ridge of every `ridge x|y` roof on the storey. */
+function ridgesOf(ir: ResolvedPlan): { a: Point; b: Point }[] {
+  return ir.elements.flatMap((e) => {
+    const ridge = e.kind === "roof" ? ridgeOf(e as RRoof) : undefined;
+    return ridge ? [{ a: ridge[0], b: ridge[1] }] : [];
+  });
+}
+
+/**
+ * The ridge of each roof of a storey below carried up to this one, over the floor of every room the measurement
+ * read under it (`under`), joined where two rooms meet: so it is drawn on each storey the roof covers, and only
+ * inside rooms, which the page holds. A carried plane is a rectangle, so its ridge runs along x or y; each room
+ * covers its line by the even-odd rule, an edge on the line counting for the room on its greater side, so a
+ * ridge along two rooms' shared edge is drawn once. It stops where the carried surface does, at the ring's
+ * centreline box, not at the eaves outline its own storey draws it to: past that box the measurement has no surface.
+ * A room past the measurement's budget is not read under a roof, so the work here is that of rooms the
+ * measurement charged, one pass over each ring.
+ */
+function carriedRidges(measured: readonly HeadroomMeasure[], rooms: readonly RRoom[]): { a: Point; b: Point }[] {
+  const by = new Map<RRoof, { along: "x" | "y"; at: number; spans: [number, number][] }>();
+  measured.forEach((m, k) => {
+    for (const { roof, box } of m.under ?? []) {
+      const ridge = ridgeOf(roof);
+      if (!ridge) continue;
+      const [a, b] = ridge;
+      const along = a.y === b.y ? "x" : a.x === b.x ? "y" : undefined;
+      if (!along) continue;
+      const across = along === "x" ? "y" : "x";
+      const at = a[across];
+      const ax = along === "x" ? 0 : 1;
+      const lo = Math.max(Math.min(a[along], b[along]), box[ax]!);
+      const hi = Math.min(Math.max(a[along], b[along]), box[ax + 2]!);
+      const ring = roomRing(rooms[k]!);
+      const cuts: number[] = [];
+      ring.forEach((p, i) => {
+        const q = ring[(i + 1) % ring.length]!;
+        if (p[across] > at !== q[across] > at)
+          cuts.push(p[along] + ((at - p[across]) * (q[along] - p[along])) / (q[across] - p[across]));
+      });
+      cuts.sort((u, v) => u - v);
+      const held = by.get(roof) ?? { along, at, spans: [] };
+      by.set(roof, held);
+      for (let j = 0; j + 1 < cuts.length; j += 2) {
+        const [u, v] = [Math.max(cuts[j]!, lo), Math.min(cuts[j + 1]!, hi)];
+        if (v > u) held.spans.push([u, v]);
+      }
+    }
+  });
+  const out: { a: Point; b: Point }[] = [];
+  for (const { along, at, spans } of by.values()) {
+    spans.sort((p, q) => p[0] - q[0]);
+    const joined = spans.reduce<[number, number][]>((acc, s) => {
+      const last = acc[acc.length - 1];
+      if (last && s[0] <= last[1]) last[1] = Math.max(last[1], s[1]);
+      else acc.push([...s]);
+      return acc;
+    }, []);
+    for (const [u, v] of joined)
+      if (v - u >= 0.01)
+        out.push(
+          along === "x" ? { a: { x: u, y: at }, b: { x: v, y: at } } : { a: { x: at, y: u }, b: { x: at, y: v } },
+        );
+  }
+  return out;
 }
 
 /** The boxes of every roof's ceiling lining on the storey. */

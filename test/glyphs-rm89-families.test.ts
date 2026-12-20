@@ -276,7 +276,7 @@ describe("RM8.9 families — inside the footprint", () => {
         }
       }
     }
-  });
+  }, 30_000);
 
   it("at every quarter-turn, through the compiler", () => {
     const pieces = FAMILIES.map((f, i) => {

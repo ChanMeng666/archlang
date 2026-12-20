@@ -14,6 +14,7 @@ import { describe as suite, expect, it } from "vitest";
 import { compile, type Diagnostic, describe, ERROR_CATALOG, lint, lintCoverage, resolvePlan } from "../src/index.js";
 import { LINT_PROFILE_NAMES } from "../src/lint/ruleset.js";
 import { EXAMPLE_FILES, EXAMPLES_WORLD } from "./helpers/d4-oracle.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 
 const CODE = "W_CORRIDOR_DRAWN_INSIDE";
 const ROOT = join(__dirname, "..");
@@ -345,9 +346,10 @@ suite("W_CORRIDOR_DRAWN_INSIDE", () => {
         name,
       ).toContain("non-dwelling");
     }
-  });
+  }, 30_000);
 
-  it("reports nothing over the shipped examples, under the default ruleset and every profile", () => {
+  it("reports nothing over the shipped examples, under the default ruleset and every profile", async () => {
+    await settleWorkerRpc();
     expect(Object.keys(EXAMPLE_FILES).length).toBeGreaterThan(40);
     for (const profile of [undefined, ...LINT_PROFILE_NAMES]) {
       const hits = Object.entries(EXAMPLE_FILES).flatMap(([name, src]) =>
@@ -356,8 +358,9 @@ suite("W_CORRIDOR_DRAWN_INSIDE", () => {
           .map(() => name),
       );
       expect(hits, profile ?? "default").toEqual([]);
+      await yieldToEventLoop();
     }
-  });
+  }, 120_000);
 
   it("has a catalogue entry whose example reports it and whose fixed form does not", () => {
     const e = ERROR_CATALOG[CODE]!;

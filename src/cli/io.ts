@@ -123,6 +123,8 @@ export interface Args {
   errorSvg?: boolean;
   /** `--keep-source`: (md) keep each rendered block's source after its image, folded. */
   keepSource?: boolean;
+  /** `--in-place`: (md) update the Markdown file itself: each block keeps its source, its image above it. */
+  inPlace?: boolean;
   /** `--accessible`: emit <title>/<desc>/role/aria accessibility metadata into the SVG. */
   accessible?: boolean;
   /** `--acc-id-prefix <p>`: with `--accessible`, the `<title>`/`<desc>` id prefix. */
@@ -288,6 +290,7 @@ export const FLAG_KEYS: Record<string, FlagSpec> = {
   "--force": { key: "force", kind: "boolean" },
   "--error-svg": { key: "errorSvg", kind: "boolean" },
   "--keep-source": { key: "keepSource", kind: "boolean" },
+  "--in-place": { key: "inPlace", kind: "boolean" },
   "--accessible": { key: "accessible", kind: "boolean" },
   "--acc-id-prefix": { key: "accIdPrefix", kind: "string" },
   "--strict": { key: "strict", kind: "boolean" },
@@ -746,11 +749,13 @@ export function resolveView(
     };
   }
   if (args.overlay !== undefined) {
+    const parsed = parseOverlays(args.overlay);
+    const shown = "overlays" in parsed ? parsed.overlays.join(",") : args.overlay;
     return {
       code: usageErrorFor(
         io,
         command,
-        `--view cannot be combined with --overlay ${args.overlay} — an overlay draws a measurement on the floor plan (routes and bottlenecks, or headroom lines), and a projection draws nothing measured`,
+        `--view cannot be combined with --overlay ${shown} — an overlay draws a measurement on the floor plan (circulation routes and bottlenecks, headroom lines, or the woflv table), and a projection draws nothing measured`,
       ),
     };
   }

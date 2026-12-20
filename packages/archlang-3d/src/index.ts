@@ -90,6 +90,16 @@ export {
   voidRailPieces,
 } from "./mesh/outdoor.js";
 export type { FenceProfile, VoidRailBand } from "./mesh/outdoor.js";
+export { drawView, MAX_VIEW_LOOKS, SIDES } from "./section/draw.js";
+export type {
+  DrawnView,
+  DrawOptions,
+  DrawRefusal,
+  DrawRefusalCode,
+  DrawResult,
+  Side,
+  ViewAsk,
+} from "./section/draw.js";
 export { FLOOR_LIFT_UM, FLOOR_OVERLAP_MIN_UM2, floorLifts, floorOverlaps, overlapArea } from "./scene3d/overlap.js";
 export type { FloorOverlap } from "./scene3d/overlap.js";
 export type { Mesh3D, MeshNode, NodeKind, Shell, Stage } from "./mesh/types.js";

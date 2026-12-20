@@ -5,7 +5,7 @@
       "name": "studio",
       "source": {
         "path": "examples/studio.arch",
-        "sha256": "ea8d0c55ef9832b31502ad50d128425cb38c28475e8cb30725ee3a0d5d24d8e6"
+        "sha256": "afd9d663cded0bd501669bccacce28357c0c5038e89b32662420836125009664"
       },
       "posters": [
         {
@@ -64,9 +64,9 @@
         },
         {
           "path": "studio.replay.mp4",
-          "bytes": 450077,
-          "archlang": "1.69.0",
-          "archlang3d": "0.10.0"
+          "bytes": 450753,
+          "archlang": "1.74.1",
+          "archlang3d": "0.12.0"
         },
         {
           "path": "studio.glb",
@@ -694,7 +694,7 @@
           "t": 1,
           "theme": "light",
           "supersample": 3,
-          "frameSha256": "537a275fc49d998a507c855ddc95fe33dfe1de4e2188ba645763fc62548851c3",
+          "frameSha256": "2d0984507b8dff979621dea84726f6bbe133987334992431b5be5940467f3551",
           "webpQuality": 0.9,
           "environment": {
             "platform": "win32",
@@ -710,7 +710,7 @@
           "t": 1,
           "theme": "light",
           "supersample": 3,
-          "frameSha256": "a2986e75fcb4e23592c29b8b433d26b5b147c6efe0efa048ff2bfb781f063291",
+          "frameSha256": "369d3dea02277567336df67a4130362e326802b15554d2841438f48f91a12e02",
           "webpQuality": 0.9,
           "environment": {
             "platform": "win32",
@@ -720,8 +720,8 @@
         }
       ],
       "glb": {
-        "sha256": "0b8f3812af177db3e53cdc446e20191e5b79e7cd17fcf1fc0f7547d975343180",
-        "contentSha256": "1f63e41c535023216ee8ab2d656c702dac4327870aa73b3c6f78bcd7b35c2ee3",
+        "sha256": "f98902b43c60c83268bc923eb2df73b45fab092499b3bae5e1b70beb0d813cb8",
+        "contentSha256": "fb0991509bbf6c43e668560b0eae77f2b956ad9ec605a04c3bbf254d87337b5f",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -739,33 +739,33 @@
       "files": [
         {
           "path": "hillside-villa.poster.webp",
-          "bytes": 56754,
-          "archlang": "1.70.0",
-          "archlang3d": "0.11.0"
+          "bytes": 57224,
+          "archlang": "1.74.1",
+          "archlang3d": "0.12.0"
         },
         {
           "path": "hillside-villa.poster.png",
-          "bytes": 214014,
-          "archlang": "1.70.0",
-          "archlang3d": "0.11.0"
+          "bytes": 215762,
+          "archlang": "1.74.1",
+          "archlang3d": "0.12.0"
         },
         {
           "path": "hillside-villa.poster-full.webp",
-          "bytes": 54762,
-          "archlang": "1.70.0",
-          "archlang3d": "0.11.0"
+          "bytes": 55356,
+          "archlang": "1.74.1",
+          "archlang3d": "0.12.0"
         },
         {
           "path": "hillside-villa.poster-full.png",
-          "bytes": 207344,
-          "archlang": "1.70.0",
-          "archlang3d": "0.11.0"
+          "bytes": 206941,
+          "archlang": "1.74.1",
+          "archlang3d": "0.12.0"
         },
         {
           "path": "hillside-villa.glb",
-          "bytes": 702728,
-          "archlang": "1.70.0",
-          "archlang3d": "0.11.0"
+          "bytes": 703092,
+          "archlang": "1.74.1",
+          "archlang3d": "0.12.0"
         },
         {
           "path": "hillside-villa.plan.png",

@@ -1,15 +1,16 @@
 /**
- * `archlang3d` (cards A3, A4; archlang-3d plan §7): `build`, `check`, `manifest`, `schema` and
- * `doctor` live in `commands.ts` (their flags in `manifest.ts`); `view` is here:
+ * `archlang3d` (cards A3, A4, DS13; archlang-3d plan §7): `build`, `check`, `section`, `elevation`,
+ * `manifest`, `schema` and `doctor` live in `commands.ts` (their flags in `manifest.ts`); `view` is here:
  *
  *   archlang3d view <plan.arch|-> --replay -o plan.html [--video out.mp4] [--seconds 15] [--fps 30]
  *                   [--size 1920x1080] [--theme light|dark] [--storey <n>|all] [--curve-tol <mm>]
- *                   [--doors closed|plan] [--json]
+ *                   [--doors closed|plan] [--roof] [--json]
  *
  * `--storey all` (the default) replays the storeys combined; `--storey <n>` (1-based, lowest first)
  * replays storey n on its own over its own page of the core's drawing. `--doors plan` swings each
  * hinged or double leaf to the pose the plan draws (Q11: closed by default; `mesh/build.ts`); the
- * timing is the same either way, since the event table reads no geometry. With `--json` the report
+ * timing is the same either way, since the event table reads no geometry. `--roof` starts with the roof
+ * shown (card RM9.77; hidden by default, with a "Roof" button in the page), ledgered `roof-view-shown`. With `--json` the report
  * carries the key frames of EVERY view (`views`), the rendered one's also at the top level.
  *
  * Exit codes as the core's (ADR 0015, plan §7.3): 0 ok · 2 the plan is refused (`E3D_*`, with the
@@ -21,7 +22,8 @@ import { dirname, resolve } from "node:path";
 import { compile } from "@chanmeng666/archlang";
 import { writeArtifact } from "../artifact.js";
 import { adaptPlan } from "../adapter/adapt.js";
-import { buildMesh, type DoorPose } from "../mesh/build.js";
+import { buildMesh, type DoorPose, ROOF_VIEW_SHOWN_RULE } from "../mesh/build.js";
+import type { Mesh3D } from "../mesh/types.js";
 import { makeNodeWorld } from "../node.js";
 import { replayFacts } from "../replay/facts.js";
 import { replayHtml } from "../replay/html.js";
@@ -33,8 +35,8 @@ import { ARCHLANG_3D_VERSION } from "../scene3d/build.js";
 import { doorPose, HANDLERS, parseFlags, Usage } from "./commands.js";
 
 export const VIEW_USAGE =
-  "usage: archlang3d view <plan.arch|-> --replay -o <out.html> [--video <out.mp4>] [--seconds <n>] [--fps <n>] [--size <W>x<H>] [--theme light|dark] [--storey <n>|all] [--curve-tol <mm>] [--doors closed|plan] [--json]";
-const USAGE = `usage: archlang3d <build|check|view|manifest|schema|doctor> … (archlang3d manifest --json lists every flag)\n${VIEW_USAGE}\n       archlang3d --version | -V`;
+  "usage: archlang3d view <plan.arch|-> --replay -o <out.html> [--video <out.mp4>] [--seconds <n>] [--fps <n>] [--size <W>x<H>] [--theme light|dark] [--storey <n>|all] [--curve-tol <mm>] [--doors closed|plan] [--roof] [--json]";
+const USAGE = `usage: archlang3d <build|check|view|section|elevation|manifest|schema|doctor> … (archlang3d manifest --json lists every flag)\n${VIEW_USAGE}\n       archlang3d --version | -V`;
 
 interface Args {
   input: string;
@@ -48,6 +50,7 @@ interface Args {
   storey: ReplayView;
   curveTol?: number;
   doors: DoorPose;
+  roof: boolean;
   json: boolean;
 }
 
@@ -62,6 +65,7 @@ function parse(argv: string[]): Args {
     theme: "light",
     storey: "all",
     doors: "closed",
+    roof: false,
     json: false,
   };
   const num = (flag: string, v: string | undefined): number => {
@@ -79,6 +83,7 @@ function parse(argv: string[]): Args {
     else if (f === "--fps") a.fps = num(f, v());
     else if (f === "--curve-tol") a.curveTol = num(f, v());
     else if (f === "--json") a.json = true;
+    else if (f === "--roof") a.roof = true;
     else if (f === "--doors") a.doors = doorPose(v() ?? true);
     else if (f === "--storey") {
       const t = v();
@@ -126,6 +131,12 @@ export async function main(argv: string[]): Promise<number> {
   }
 }
 
+/** What a view says of its roof: `none` when it has none (a storey with another over it), whatever `--roof` asks. */
+export function roofOfView(mesh: Mesh3D, view: ReplayView, asked: boolean): "shown" | "hidden" | "none" {
+  if (!viewMesh(mesh, view).nodes.some((n) => n.kind === "roof")) return "none";
+  return asked ? "shown" : "hidden";
+}
+
 async function view(args: Args): Promise<number> {
   const say = (s: string) => process.stderr.write(`${s}\n`);
   let source: string;
@@ -142,14 +153,21 @@ async function view(args: Args): Promise<number> {
     say(`archlang3d: ${r.refusal.code}: ${r.refusal.message}`);
     return 2;
   }
-  const mesh = buildMesh(r.scene, { doors: args.doors });
-  const storeys = storeysOf(mesh);
+  const built = buildMesh(r.scene, { doors: args.doors, roofShown: args.roof });
+  const storeys = storeysOf(built);
   if (args.storey !== "all" && args.storey > storeys.length) {
     process.stderr.write(
       `archlang3d: --storey ${args.storey}: the plan has ${storeys.length} ${storeys.length === 1 ? "storey" : "storeys"}\n${VIEW_USAGE}\n`,
     );
     return 3;
   }
+  const roof = roofOfView(built, args.storey, args.roof);
+  // Nothing is shown, so nothing is ledgered as shown.
+  const mesh =
+    roof === "shown"
+      ? built
+      : { ...built, assumptions: built.assumptions.filter((a) => a.rule !== ROOF_VIEW_SHOWN_RULE) };
+  if (args.roof && roof === "none") say("archlang3d: --roof: this view has no roof to show");
   const compiled = compile(source, { world });
   // A storey's own page of the core's drawing, matched by level; the combined view draws page 1.
   const svgOf = (view: ReplayView): string =>
@@ -177,6 +195,7 @@ async function view(args: Args): Promise<number> {
       height: args.height,
       seconds: args.seconds,
       theme: args.theme,
+      roof: args.roof,
       ...facts(view),
       notices: noticesOf(view),
     });
@@ -238,6 +257,7 @@ async function view(args: Args): Promise<number> {
         rendered: false,
         view: viewLabel(args.storey),
         doors: args.doors,
+        roof,
         storeys: storeys.length,
         warnings: r.warnings.map((w) => ({ code: w.code, level: w.level, message: w.message })),
         assumptions: mesh.assumptions.length,
@@ -256,6 +276,7 @@ async function view(args: Args): Promise<number> {
     size: [video.width, video.height],
     view: viewLabel(args.storey),
     doors: args.doors,
+    roof,
     storeys: storeys.length,
     keyFrames: video.keyFrames,
     ...(video.strips ? { strips: video.strips } : {}),

@@ -28,7 +28,16 @@ export type TitleField = (typeof TITLE_FIELDS)[number];
  * A roof's plane clauses, in their one written order: read only on a `roof` statement's line after its
  * outline, so the parser offers one as a did-you-mean only on such a line.
  */
-export const ROOF_CLAUSE_WORDS = ["ridge", "rise", "pitch", "eaves", "ceiling", "slope", "flat"] as const;
+export const ROOF_CLAUSE_WORDS = ["ridge", "rise", "edges", "pitch", "eaves", "ceiling", "slope", "flat"] as const;
+
+/**
+ * What one outline edge of `roof polygon … edges …` is (card RM9.140), the words read after `edges`:
+ * `eave` a face's low edge, `verge` a gable or open side, `wall` the line where the roof meets a wall.
+ * Read only there, by value, so none is a keyword: `room id=eave` and `let verge = 1` keep parsing.
+ */
+export const ROOF_EDGE_WORDS = ["eave", "verge", "wall"] as const;
+/** One of {@link ROOF_EDGE_WORDS}. */
+export type RoofEdgeWord = (typeof ROOF_EDGE_WORDS)[number];
 
 /**
  * Setting / attribute keywords → `keyword.other`, CM `propertyName`: the words that lead a clause
@@ -149,7 +158,7 @@ export const ATTRIBUTE_KEYWORDS = [
   "levels",
   "fixed",
   // `wall … status existing|demolish|new` and `walls from rooms … status <s>` (preview-and-remodel
-  // B3a): leads the clause; its values (`WALL_STATUSES`) are in `enum`.
+  // B3a), and the last clause of `roof` and `roof_window` (RM9.306): leads the clause; its values (`WALL_STATUSES`) are in `enum`.
   "status",
   // `sheet text { … }`: read only when `text {` follows it, so never a `STATEMENT_STARTS` word and
   // not a `control` one: `room id=sheet` keeps parsing. `text` is already here.
@@ -180,7 +189,8 @@ export const ATTRIBUTE_KEYWORDS = [
   "terrain",
   "tri",
   // `roof … ridge x|y | rise <side> pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]`: the declared
-  // planes (sloped-ceilings design), clauses read only after a roof's outline.
+  // planes (sloped-ceilings design), clauses read only after a roof's outline; `roof polygon … edges <word>…
+  // pitch <deg> [eaves <mm>]` (RM9.140) names each edge instead.
   ...ROOF_CLAUSE_WORDS,
 ] as const;
 
@@ -248,6 +258,9 @@ export const KEYWORDS = {
     // `route [id=…] <kind> (x,y) (x,y) … [label "…"]` (RM9.79). Contextual like `section`: read only
     // before a kind word or `id=`, so `room id=route` keeps parsing.
     "route",
+    // `roof_window [id=…] at (x,y) width <mm> length <mm> [roof <id>]` (RM9.146). Contextual like
+    // `route`: read only before `at` or `id=`, so `let roof_window = 1` keeps parsing.
+    "roof_window",
   ],
   /** Setting / attribute keywords → `keyword.other`, CM `propertyName` ({@link ATTRIBUTE_KEYWORDS}). */
   attribute: ATTRIBUTE_KEYWORDS,
@@ -259,6 +272,8 @@ export const KEYWORDS = {
     "right",
     "in",
     "out",
+    // `slide both` (DOOR_ENUMS.slide): two leaves, one past each jamb.
+    "both",
     // `swing inward|outward` (DOOR_SWING_BUILDING): the building-relative swing values.
     "inward",
     "outward",
@@ -434,8 +449,16 @@ export type RetainingSide = (typeof RETAINING_SIDES)[number];
 export const DOOR_ENUMS = {
   hinge: ["left", "right"],
   swing: ["in", "out"],
-  slide: ["left", "right"],
+  slide: ["left", "right", "both"],
 } as const;
+
+/**
+ * The kinds that take `slide both` (card RM9.144, ruling RM-D246): two leaves of `width/2`, one
+ * parking past each jamb. A `barn` pair hangs on its `swing` face, a `pocket` pair runs into the
+ * wall. A `sliding` or `glazed_sliding` door's bypass panels never leave the reveal, and `bifold`
+ * does not take it for now, so on those it is `E_DOOR_KIND_CLAUSE` at the word `both`.
+ */
+export const DOOR_SLIDE_BOTH_KINDS = ["barn", "pocket"] as const;
 
 /**
  * `hinge near start|end` — the same clause addressed by wall VERTEX instead of by
@@ -565,7 +588,7 @@ export type DoorEnumClause = keyof typeof DOOR_ENUMS;
 export type DoorHinge = (typeof DOOR_ENUMS.hinge)[number];
 /** `swing in|out`, relative to the host wall's normal. */
 export type DoorSwingDir = (typeof DOOR_ENUMS.swing)[number];
-/** `slide left|right`, relative to the host wall's traversal direction (like `hinge`). */
+/** `slide left|right|both`, relative to the host wall's traversal direction (like `hinge`); `both` parts two leaves. */
 export type DoorSlideDir = (typeof DOOR_ENUMS.slide)[number];
 /** `swing inward|outward`, relative to the face of the host wall that has floor. */
 export type DoorSwingBuilding = (typeof DOOR_SWING_BUILDING)[number];
@@ -684,11 +707,11 @@ export const RULES = {
  *
  * Nor are four older clause words (RM9.111): `datum` (a plan setting read only before `level` and a
  * number, and a `site` field), `ground` (a `site` field), `sheet` (read only before `text {`) and
- * `status` (a wall clause). So
+ * `status` (a wall or roof clause). So
  * `room id status at …` gets the missing-`=` fix, and the importer keeps an id spelled as one of
  * them, which it renamed before (`w_status`).
  *
- * Nor are a roof's plane clauses (`ridge`, `rise`, `pitch`, `eaves`, `ceiling`, `slope`, `flat`), read only on a
+ * Nor are a roof's plane clauses (`ridge`, `rise`, `edges`, `pitch`, `eaves`, `ceiling`, `slope`, `flat`), read only on a
  * `roof` statement's line after its outline and never before `=` or `(`, so a plan that names a room or a
  * binding `flat`, or reassigns or calls one on the next line, parses as it did before them. Being
  * keywords, they can be a misspelt word's did-you-mean (`flt` → `flat`) where none was offered before, but
@@ -701,6 +724,7 @@ export const UNRESERVED_KEYWORDS: readonly string[] = [
   "sand",
   "soil",
   "route",
+  "roof_window",
   "show",
   "ped",
   "veh",

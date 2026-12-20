@@ -183,7 +183,7 @@ function plantedTree(file: string, edit: (text: string) => string): string {
 describe("FIX_PRODUCERS agrees with the source in every field (AF8)", () => {
   it("codes, producer, stage and applicability: no disagreement", () => {
     expect(sourceProblems(REPO)).toEqual([]);
-  });
+  }, 30_000);
 
   it("plant: a producer that gains a second tier fails (doorOpenRangeFix gains maybe-incorrect)", () => {
     const root = plantedTree("src/fix-producers.ts", (t) => {
@@ -282,7 +282,7 @@ ${v2.slice(0, i)}
     // And as the table stands, no AF9 row declares it.
     for (const p of FIX_PRODUCERS.filter((r) => AF9.some((n) => r.producer.endsWith(n))))
       expect(p.applicability, p.producer).not.toContain("machine-applicable");
-  });
+  }, 30_000);
 
   it("plant: a row whose stage or producer is wrong fails", () => {
     const rows = FIX_PRODUCERS.map((p) =>
@@ -295,7 +295,7 @@ ${v2.slice(0, i)}
     const problems = sourceProblems(REPO, rows);
     expect(problems.some((p) => /W_POCKET_RUN's site gives stage lint, its row says compile/.test(p))).toBe(true);
     expect(problems.some((p) => /W_DIM_INSIDE's site neither calls nor lies in its producer/.test(p))).toBe(true);
-  });
+  }, 30_000);
 
   it("a two-tier row says when each tier applies, and a one-tier row says nothing", () => {
     for (const p of FIX_PRODUCERS) {

@@ -22,6 +22,7 @@ import type {
   KeepRef,
   OpeningAttach,
   OpeningBetween,
+  RoofEdges,
   RoofSlope,
   RoomRel,
   Statement,
@@ -210,6 +211,13 @@ function roofSlopeStr(sl: RoofSlope | undefined): string {
   return ` ${word} ${sl.dir} pitch ${exprStr(sl.pitch)}${opt("eaves", sl.eaves)}${opt("ceiling", sl.ceiling)}${opt("slope", sl.slope)}${opt("flat", sl.flat)}`;
 }
 
+/** A `polygon` roof's faces by edge (RM9.140), in their one written order; nothing when it names none. */
+function roofEdgesStr(ed: RoofEdges | undefined): string {
+  if (!ed) return "";
+  const opt = (w: string, e: Expr | undefined) => (e ? ` ${w} ${exprStr(e)}` : "");
+  return ` edges ${ed.words.join(" ")} pitch ${exprStr(ed.pitch)}${opt("eaves", ed.eaves)}${opt("ceiling", ed.ceiling)}`;
+}
+
 /**
  * Print one non-block statement, canonically. `format.ts` embeds the result directly
  * into its wider Doc tree (so a `wall`'s point list still wraps at the pretty-printer's
@@ -351,7 +359,10 @@ export function statementText(s: LeafStatement): Doc {
       return (
         (s.polygon
           ? `roof polygon ${s.polygon.map(ptStr).join(" ")}`
-          : `roof overhang ${exprStr(s.overhang!)}${s.wall ? ` wall ${s.wall}` : ""}`) + roofSlopeStr(s.slope)
+          : `roof overhang ${exprStr(s.overhang!)}${s.wall ? ` wall ${s.wall}` : ""}`) +
+        roofEdgesStr(s.edges) +
+        roofSlopeStr(s.slope) +
+        (s.status !== undefined ? ` status ${s.status}` : "")
       );
     case "void": {
       // Both spellings and the `rail` clause come back as written (edge numbers through
@@ -404,6 +415,8 @@ export function statementText(s: LeafStatement): Doc {
       const label = s.label ? ` label ${exprStr(s.label)}` : "";
       return `route ${id}${s.routeKind} ${s.points.map(ptStr).join(" ")}${label}`;
     }
+    case "roof_window":
+      return `roof_window ${id}at ${ptStr(s.at)} width ${exprStr(s.width)} length ${exprStr(s.length)}${s.roof !== undefined ? ` roof ${s.roof}` : ""}${s.status !== undefined ? ` status ${s.status}` : ""}`;
     case "let":
       return s.value.t === "fnlit"
         ? `let ${s.name}(${s.value.params.join(", ")}) = ${exprStr(s.value.body)}`

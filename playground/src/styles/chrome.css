@@ -1523,7 +1523,8 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
 
 /* ── Make your own — a paper sheet over the page ─────────────────────────── */
 .mo {
-  width: min(600px, calc(100vw - 32px));
+  /* Wide enough that each way in is one line on a laptop (card RM9.232). */
+  width: min(680px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
   padding: 0;
   border: 1px solid var(--hairline);
@@ -1595,7 +1596,7 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 .mo-door,
 .mo-ask {
@@ -1610,9 +1611,101 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
   background: var(--paper);
 }
 .mo-ask {
+  margin-top: 8px;
+}
+/* A way in opens as one line (card RM9.232): its name over one sentence, its one action beside
+   them, and "More" at the line's end, over the rest, which unfolds under the line, full width. */
+.mo-door {
+  --mo-more: 64px;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0 12px;
+}
+.mo-line {
+  min-width: 0;
+}
+.mo-say {
+  margin: 1px 0 0;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: var(--ink-muted);
+}
+.mo-act {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 30px;
+}
+.mo-door:has(> .mo-more) > .mo-act {
+  margin-right: var(--mo-more);
+}
+.mo-act > .mo-copy {
+  flex: 1;
+}
+.mo-more {
+  grid-column: 1 / -1;
+}
+.mo-more > summary {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  box-sizing: border-box;
+  width: calc(var(--mo-more) - 8px);
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 1px solid var(--hairline);
+  border-radius: 3px;
+  font-size: 0.85rem;
+  color: var(--ink);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.mo-more > summary::-webkit-details-marker {
+  display: none;
+}
+.mo-more > summary::after {
+  content: "▸";
+  font-size: 0.7rem;
+  color: var(--ink-muted);
+}
+.mo-more[open] > summary::after {
+  content: "▾";
+}
+.mo-more > summary:hover {
+  border-color: var(--redline-ink);
+}
+.mo-more > summary:focus-visible {
+  outline: 2px solid var(--redline-ink);
+  outline-offset: 2px;
+}
+.mo-more-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 0;
   margin-top: 10px;
 }
-.mo-door > span,
+/* A phone: the action goes under the name and sentence, which leave room for "More". */
+@media (max-width: 560px) {
+  .mo-door {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 6px;
+  }
+  .mo-door:has(> .mo-more) > .mo-line {
+    padding-right: var(--mo-more);
+  }
+  .mo-door:has(> .mo-more) > .mo-act {
+    margin-right: 0;
+  }
+}
+.mo-more-body > span,
 .mo-cap,
 .mo-note {
   margin: 0;
@@ -1746,7 +1839,7 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 18px;
-  margin: 12px 0 0;
+  margin: 10px 0 0;
   font-size: 0.9rem;
   font-weight: 600;
 }

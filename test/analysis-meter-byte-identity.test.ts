@@ -55,6 +55,7 @@ import {
 } from "./helpers/analysis-meter-law.js";
 import { worldFor } from "./helpers/world.js";
 import type { CompilerApi } from "./helpers/byte-identity-payload.js";
+import { settleWorkerRpc } from "./helpers/event-loop.js";
 
 const PINNED: [string, string][] = [
   ["examples/accessible.arch", "90db6dadceeb4c8ebda69435201a449aedb02e64e060f3a18b7c80b3b4cd9789"],
@@ -162,6 +163,10 @@ const PINNED: [string, string][] = [
   ["test/fixtures/off-path-bypass.arch", "f934032f9bbe548604eb56b70e9471d09c91c0647207d3514c53d72d7c00fe9c"],
   ["test/fixtures/roof-planes/entry-canopy.arch", "7e02a0b4300c5317c2d5c71cc98f2517190ede7692dba9d206997e8b6504f810"],
   ["test/fixtures/roof-planes/gable-room.arch", "4bc73e0e392d3bf36fb76d4455a40d9db85197c9af46c30cba60948d29315675"],
+  [
+    "test/fixtures/roof-planes/measured-living-room.arch",
+    "5fda283e4179dae1a69a3d5322bf2f66d73368cb44d3ad70e4386d4476471b9b",
+  ], // RM9.210, taken on the card's branch; no existing row moved
   ["test/fixtures/schedule-sheet.arch", "821338154783c54020a76c14e5379bf272ea9083ae1c4bdb461421879595a899"],
   ["test/fixtures/section/marks.arch", "2d8efdce98892518cd26625dc6c68d984d296d126374fe1cf93a3d11b12cfc9f"],
   ["test/fixtures/shared-grid/shared-grid.arch", "26c58f07943d2a8c94f9bd245d7d6663d7dbd1f419ceeab4830a2c0fac6fc53c"],
@@ -291,7 +296,8 @@ const enclosureSteps = (src: string, world: World = NULL_WORLD): number => {
 };
 
 describe("analysis-meter byte-identity law (room adjacency metered)", () => {
-  it("every corpus plan, and overlapping circles under the budget, is unchanged", () => {
+  it("every corpus plan, and overlapping circles under the budget, is unchanged", async () => {
+    await settleWorkerRpc();
     let costliest = 0;
     let lintCostliest = 0;
     const omitted: string[] = [];

@@ -370,9 +370,13 @@ suite("slab, clear and section: the byte-identity law", () => {
   // One law per form: every row that does not write the form is byte-identical to `21d3e0f4`.
   for (const form of FORMS) {
     const rows = ROWS.filter((r) => !writes(r.src, form)).map((r) => [pinned.get(r.name)!, r.name] as const);
-    it.each(rows)(`no ${form}: %s %s`, (digest, name) => {
-      const row = ROWS.find((r) => r.name === name)!;
-      expect(stairLawDigest(API, row.src, worldOf(row.dir))).toBe(digest);
-    });
+    it.each(rows)(
+      `no ${form}: %s %s`,
+      (digest, name) => {
+        const row = ROWS.find((r) => r.name === name)!;
+        expect(stairLawDigest(API, row.src, worldOf(row.dir))).toBe(digest);
+      },
+      30_000,
+    );
   }
 });

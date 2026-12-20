@@ -87,7 +87,36 @@ def unmatched(got, want):
     return missing
 
 
+def check_room_areas(row, fails):
+    """Read the extra entities separately so the original flat and block checks still run."""
+    doc = ezdxf.readfile(row["areas"])
+    audit = doc.audit()
+    if audit.errors or audit.fixes:
+        fails.append(f"{row['name']}: room export needs repair")
+    rooms = {r["id"]: r for r in row["rooms"]}
+    for line in doc.modelspace().query('LWPOLYLINE[layer=="A-AREA"]'):
+        key, label = json.loads("".join(tag.value for tag in line.get_xdata("ARCHLANG")))
+        room = rooms.pop(key, None)
+        if not room or room.get("label", "") != label or not line.closed:
+            fails.append(f"{row['name']}: unexpected, repeated, mislabelled or open room {key}")
+            continue
+        # Green integral over ezdxf's decoded vertices and circular segments.
+        points = list(line.get_points("xyb"))
+        area = 0
+        for (x, y, bulge), (u, v, _) in zip(points, points[1:] + points[:1]):
+            area += (x * v - y * u) / 2
+            if bulge:
+                sweep = 4 * math.atan(bulge)
+                radius = math.hypot(u - x, v - y) / (2 * math.sin(sweep / 2))
+                area += radius ** 2 * (sweep - math.sin(sweep)) / 2
+        if abs(abs(area) / 1e6 - room["area_m2"]) > 0.005000001:
+            fails.append(f"{row['name']}: wrong centreline area for {key}")
+    if rooms:
+        fails.append(f"{row['name']}: missing room loops {sorted(rooms)}")
+
+
 def check(row, fails):
+    check_room_areas(row, fails)
     name = row["name"]
     doc = ezdxf.readfile(row["dxf"])
     audit = doc.audit()

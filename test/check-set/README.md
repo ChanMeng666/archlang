@@ -37,8 +37,9 @@ number its finding cites (the `rule` field of `lint --json`), or by none.
   `accessibility-advisory`), each naming the ruleset key that decides it. Every such key is graded
   `V` (the official text was read) or `S-full` (the full text was read in a third-party copy). On
   these plans the default ruleset does not report the case's code, and these numbers stay out of it: they apply only
-  under the profile. `us-residential-advisory` has no case, because each of its numbers was read
-  second-hand (`S-secondary`). A finding must cite its case's key in `rule`, except in a row
+  under the profile. `us-residential-advisory` has no case yet: its one `V` number,
+  `stairHeadroomMm`, has no plan in the column, and its other numbers were read second-hand
+  (`S-secondary`). A finding must cite its case's key in `rule`, except in a row
   marked `"joint": true`: there the key holds the code together with another number (a stair's
   pitch limit with its riser limit), so lint cites neither, and the test proves both that the key
   decides the case and that the finding cites nothing.
@@ -126,6 +127,14 @@ are skipped, and the `coverage` block of `lint --json` names each skip with its 
   `W_SHAFT_FOOTPRINT_MISMATCH`) do not judge it (`single-storey`).
 - **No `height`.** A flight is not judged against a storey height the plan never states, so
   `W_STAIR_TOO_STEEP` and `W_STAIR_RISER_TOO_HIGH` stay quiet (`no-storey-height`).
+- **What only compiling raises, the keeps and a brief.** Lint, and so the hosted `POST /check`,
+  leaves out the errors and warnings only compiling raises (overlapping rooms, `W_ROOM_OVERLAP`; the
+  drawing budget, `E_DRAWING_LIMIT`; a broken hard keep, `W_KEEP_VIOLATED`) and reads no brief, so a
+  clean report does not say that a plan holds its `keep` conditions. `validate --strict` and the MCP
+  `validate` tool report overlapping rooms and a broken hard keep; the drawing budget needs
+  `compile` or the MCP tool, since the CLI's `validate` does not draw. `describe` gives `holds` for a
+  keep of any grade, a soft one included. Each `/check` report says what it leaves out in its
+  `x-archlang-check-scope` header.
 
 ## Adding a case
 

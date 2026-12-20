@@ -36,6 +36,14 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs module without declarations
 import { adrFiles } from "../docs-site/adr-pages.mjs";
+// @ts-expect-error plain .mjs module without declarations
+import { DEMO_PICTURES } from "../docs-site/demos.mjs";
+// @ts-expect-error plain .mjs module without declarations
+import { PICTURE_ROUTE as FEATURE_PICTURES } from "../docs-site/features.mjs";
+// @ts-expect-error plain .mjs module without declarations
+import { PICTURE_ROUTE } from "../docs-site/words.mjs";
+// @ts-expect-error plain .mjs module without declarations
+import { PICTURE_ROUTE as PAGE_PICTURE_ROUTE } from "../docs-site/page-pictures.mjs";
 
 const SYNC = "docs-site/sync-docs.mjs";
 const GALLERY_PAGE = "docs-site/examples.md";
@@ -176,6 +184,18 @@ describe("no sync-docs output is tracked by git", () => {
       "docs-site/.vitepress/theme/home-data.js",
       "docs-site/.vitepress/theme/three-d-data.js",
       "docs-site/.vitepress/theme/example-pages-data.js",
+      // The /words page's cards and pictures (docs-site/words.mjs).
+      "docs-site/.vitepress/theme/words-data.js",
+      `docs-site/public${PICTURE_ROUTE}/house.svg`,
+      // The /features page's tiles and pictures (docs-site/features.mjs).
+      "docs-site/.vitepress/theme/features-data.js",
+      `docs-site/public${FEATURE_PICTURES}/dimensions.svg`,
+      // The content pages' figures and pictures (docs-site/page-pictures.mjs).
+      "docs-site/.vitepress/theme/page-pictures-data.js",
+      `docs-site/public${PAGE_PICTURE_ROUTE}/check-a-floor-plan/no-door.svg`,
+      // The simulated demos' data and pictures (docs-site/demos.mjs).
+      "docs-site/.vitepress/theme/demos-data.js",
+      `docs-site/public${DEMO_PICTURES}/chat.draft.svg`,
     ];
   }
 

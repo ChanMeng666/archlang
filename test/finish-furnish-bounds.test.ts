@@ -20,6 +20,7 @@ import { ADVISORY_CODE_PROFILES } from "../src/lint.js";
 import type { World } from "../src/world.js";
 import { countsByClass, GATED, sweep } from "../scripts/probe-finish-wet-rooms.js";
 import { floorAt, runs } from "./setup/fast-check.js";
+import { settleWorkerRpc } from "./helpers/event-loop.js";
 import {
   world,
   NAMES,
@@ -71,6 +72,96 @@ suite("furnish law — bounded: the compile checks are linear in the rooms", () 
   it("is deterministic", () => {
     expect(finish(FLAT)).toEqual(finish(FLAT));
   });
+
+  // RM9.234: a room left empty before a later room was furnished is judged again, a round at a time,
+  // and only while the bound pays a whole judgement (MAX_CHECKS_PER_ROOM) for every room of the round.
+  // The bound's leading 1 is the opening measure, which `checks` does not count, so the rounds share
+  // `rooms × MAX_CHECKS_PER_ROOM`. Each case sits one check past that line for the next round, where a
+  // guard that let `checks` reach the whole bound would start it (one compile over the bound).
+  suite("the rounds that judge a room again stay inside the bound (RM9.234)", () => {
+    const row = (uses: readonly string[]): string => {
+      const w = 3600;
+      const total = w * uses.length;
+      const lines = [
+        `plan "Row" {`,
+        "  units mm",
+        `  wall id=shell exterior thickness 200 { (0,0) (${total},0) (${total},5100) (0,5100) close }`,
+        `  wall id=spine partition thickness 100 { (0,3600) (${total},3600) }`,
+        `  room id=hall at (0,3600) size ${total}x1500 label "Hall" uses hall`,
+        "  door id=front on shell at 62% width 1000 swing in",
+      ];
+      uses.forEach((u, i) => {
+        const x = i * w;
+        if (i > 0) lines.push(`  wall id=p${i} partition thickness 100 { (${x},0) (${x},3600) }`);
+        lines.push(`  room id=r${i} at (${x},0) size ${w}x3600 uses ${u}`);
+        lines.push(`  door id=d${i} on spine at ${x + 600} width 800 swing into r${i}`);
+        lines.push(`  window id=g${i} on shell at ${x + w / 2} width 900`);
+      });
+      return `${lines.join("\n")}\n}\n`;
+    };
+    /** The room of each `furniture` statement of `s`, in source order (the word after its first `in`). */
+    const furnitureRooms = (s: string): string[] =>
+      s
+        .split("\n")
+        .map((l) => l.trim().split(" "))
+        .filter((w) => w[0] === "furniture" && w.includes("in"))
+        .map((w) => w[w.indexOf("in") + 1]!);
+    /** The stage's pieces in `room` that `s` holds beyond the plan's own. */
+    const pieces = (src: string, s: string, room: string): number =>
+      furnitureRooms(s).filter((r) => r === room).length - furnitureRooms(src).filter((r) => r === room).length;
+    /** The stage under a stub measure: `refuse` decides each candidate; every call is counted, the
+     *  opening one included, with the room whose piece the candidate adds last. */
+    const stub = (src: string, refuse: (s: string) => boolean) => {
+      const judged: string[] = [];
+      const r = furnishStage(src, {}, (s) => {
+        const added = furnitureRooms(s);
+        judged.push(s === src ? "-" : (added[added.length - 1] ?? "-"));
+        return { errors: false, codes: new Map(refuse(s) ? [["W_TEST_BLOCK", 1]] : []) };
+      });
+      return { r, calls: judged.length, judged };
+    };
+
+    it("a round the bound cannot pay for is not begun: the refused rooms keep their first judgement", () => {
+      // r0 (a bath) and r1 (a WC) take at most one piece, which no set of their use is: each is left
+      // empty after 9 checks. r2 is furnished on its first proposal: 19 checks, and r0 and r1 are now
+      // stale. A second round would cost 2 × 18 more: 19 + 36 = 55 is over 3 × 18 = 54.
+      const src = row(["bath", "wc", "bedroom"]);
+      const { r, calls, judged } = stub(src, (s) => pieces(src, s, "r0") > 1 || pieces(src, s, "r1") > 1);
+      expect(r.rooms).toBe(3);
+      expect(r.checks).toBe(19);
+      expect(calls).toBeLessThanOrEqual(furnishCheckBound(r.rooms));
+      expect(r.changes.every((c) => c.room === "r2")).toBe(true);
+      // No call judges r0 or r1 after the first that adds r2's piece.
+      const first = judged.indexOf("r2");
+      expect(first).toBeGreaterThan(0);
+      expect(judged.slice(first).filter((room) => room === "r0" || room === "r1")).toEqual([]);
+      // Each refused room has the one note its only judgement gave.
+      expect(r.unresolved.filter((u) => u.room === "r0" || u.room === "r1").map((u) => u.room)).toEqual(["r0", "r1"]);
+    });
+
+    it("a round the bound pays for is begun, and the next it cannot pay for is not", () => {
+      // r0 (a bath) takes at most one piece: 9 checks a judgement, never furnished. r1 (a bath) is
+      // refused while r2 holds no piece (8 checks), r2 is furnished (1), r3 (a WC) takes at most one
+      // piece (9): 27. Round two judges r0 and r1 again (27 + 36 = 63 ≤ 72): r0 is refused (9) and r1
+      // is furnished on its first proposal (1): 37. That makes r0 and r3 stale, and a third round
+      // would cost 37 + 36 = 73, over 4 × 18 = 72.
+      const src = row(["bath", "bath", "bedroom", "wc"]);
+      const { r, calls, judged } = stub(
+        src,
+        (s) =>
+          pieces(src, s, "r0") > 1 ||
+          (pieces(src, s, "r1") > 0 && pieces(src, s, "r2") === 0) ||
+          pieces(src, s, "r3") > 1,
+      );
+      expect(r.rooms).toBe(4);
+      expect(r.checks).toBe(37);
+      expect(calls).toBeLessThanOrEqual(furnishCheckBound(r.rooms));
+      expect([...new Set(r.changes.map((c) => c.room))]).toEqual(["r2", "r1"]);
+      // r3 is judged once, in the first round; r0 twice.
+      expect(judged.filter((room) => room === "r3").length).toBe(9);
+      expect(judged.filter((room) => room === "r0").length).toBe(18);
+    });
+  });
 });
 
 suite("furnish law — generated rows of rooms: fixpoint, never worse, pure insertion", () => {
@@ -111,7 +202,8 @@ suite("furnish law — generated rows of rooms: fixpoint, never worse, pure inse
       return `${lines.join("\n")}\n}\n`;
     });
 
-  it("holds every law, and reaches rooms it furnishes and rooms it refuses", () => {
+  it("holds every law, and reaches rooms it furnishes and rooms it refuses", async () => {
+    await settleWorkerRpc();
     let furnished = 0;
     let leftEmpty = 0;
     fc.assert(

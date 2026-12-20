@@ -156,7 +156,32 @@ export type LintSkipReason =
    *  and `outdoor` labels would pass their own count (`readChainLines`, `src/lint/rules/annotations.ts`,
    *  card SR7.74g): no chain line on the storey is reported, and every other `W_ANNOTATION_OVERLAP`
    *  report stands. */
-  | "chain-line-budget";
+  | "chain-line-budget"
+  /** Some of an opening's width stands under no declared roof or ceiling plane, on a storey that
+   *  declares some, so its written head is compared over the rest only (`opening-head-slope`). */
+  | "no-roof-plane"
+  /** Two roofs stand over one opening and do not agree, or it leads into a wing, or stands in a wing's
+   *  own wall, whose junction with the roof is not declared, so the plane over it is not known (`opening-head-slope`). */
+  | "roof-junction"
+  /** An opening on a curved wall, whose span the roof planes are not read along (`opening-head-slope`). */
+  | "curved-opening-host"
+  /** Comparing the storey's opening heads with its roof planes passed the step budget: the openings
+   *  not yet compared are not judged (`opening-head-slope`). */
+  | "slope-budget"
+  /** A round room, or one with a curved edge, under a roof carried up from a storey below that meets the
+   *  floor there: how far the room runs past that line is not measured (`room-past-roof`). */
+  | "curved-room-under-roof"
+  /** Two roofs of one storey below are carried over the same floor of a room, so which of them is its
+   *  ceiling is not known (`room-past-roof`). */
+  | "overlapping-roofs"
+  /** Reading the roofs carried onto the storey, or the rooms against their lines, passed the step budget:
+   *  what was not yet read is not judged (`room-past-roof`, `floor-unassigned`), and the ends of the exterior
+   *  walls are reported as if no roof met them (`exterior-ring-open`). */
+  | "roof-line-budget"
+  /** A stair arrives where two roofs of the storeys below stand over it, or where some of it has no single
+   *  roof over it (outside the roof's ring, by another roof's eaves or under another roof), so the clear
+   *  height over it is not measured (`stair-under-roof`). */
+  | "stair-roof-unclear";
 
 /** What each family checks, as the human coverage line names it. */
 export const FAMILY_NOUN: Readonly<Record<LintFamily, string>> = {
@@ -217,6 +242,17 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
     "the empty floor of a walled region could not be split into pieces, so only the share the rooms cover was judged",
   "chain-line-budget":
     "the dimension chains' lines are too much work to read against the symbols, section marks and ground labels, so no chain line is reported; the other collision checks still run",
+  "no-roof-plane": "part of an opening's width stands under no declared roof plane to compare its head with",
+  "roof-junction":
+    "two roofs, or a roof and an undeclared wing, meet over an opening, so which plane is over it is not known",
+  "curved-opening-host": "an opening stands on a curved wall, whose head is not compared with the roof planes",
+  "slope-budget": "too many openings and roof planes on the storey to compare",
+  "curved-room-under-roof":
+    "a room with a curved edge under the roof of a storey below is not measured against the line where that roof meets the floor",
+  "overlapping-roofs": "two roofs of a storey below stand over the same floor of a room, so its ceiling is not known",
+  "roof-line-budget": "too much roof, room and wall geometry to read the roof of the storeys below against this floor",
+  "stair-roof-unclear":
+    "a stair arrives where two roofs of the storeys below, or the edge of one, stand over it, so the headroom over it is not measured",
 };
 
 /**

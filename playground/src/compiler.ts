@@ -12,13 +12,15 @@
  * catalogue's fix column it prints. For every call that does not ask for the card it is `compile()`;
  * no playground module imports the other one (playground/test/core-files.test.ts), and the embed,
  * the one page that shows the card, draws it on a broken plan with `renderErrorSvg`, which that
- * plan loads (error-card.ts). Read from the build entry itself (`archlang/compile-path`,
- * vite.config.js), since `dist/index.js` does not export that function.
+ * plan loads (error-card.ts). Its `describe` is the core's `describeWithoutClearHeights`:
+ * `describe()` without the readers of the opt-in `headroom`, `woflv` and `stairs` facts and net floor
+ * rings, which no page asks for (its option type refuses them). Both are read from the build entry itself
+ * (`archlang/compile-path`, vite.config.js), since `dist/index.js` exports neither.
  */
 export {
   compileWithoutErrorCard as compile,
-  describe,
   describeLevel,
+  describeWithoutClearHeights as describe,
   makeVirtualWorld,
   THEMES,
 } from "archlang/compile-path";

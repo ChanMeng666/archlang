@@ -769,6 +769,7 @@ export function mountPreview3d(
         }),
       );
       if (keep && keep.camera !== "walk") next.view?.restore(keep);
+      if (keep?.camera === "walk" && keep.roof) next.view?.showRoof(true);
       views.replaceChildren(
         ...(next.view
           ? [viewToolbar(next.view, { buttonClass: "p3d-btn", hintId: "p3d-hint", compact: true, storeys: false })]

@@ -618,6 +618,9 @@ test.describe("downloads", () => {
     // A DXF is group-code/value pairs; every file opens with `0 / SECTION`.
     expect(text.replace(/\r\n/g, "\n").startsWith("0\nSECTION")).toBe(true);
     expect(text).toContain("ENTITIES");
+    expect(text).toContain("LWPOLYLINE");
+    expect(text.replace(/\r\n/g, "\n")).toContain("8\nA-AREA\n100\nAcDbPolyline\n");
+    expect(text.replace(/\r\n/g, "\n")).toContain("1001\nARCHLANG\n1000\n");
     expect(text.replace(/\r\n/g, "\n")).toContain("0\nEOF");
   });
 
@@ -760,8 +763,8 @@ test.describe("Share: one menu for the links, Embed and every export (ruling PG-
     await expect(share.locator("#shareNote")).toHaveText(
       "A short link stores this plan on archlang.uk's server; the full link does not.",
     );
-    for (const id of ["#copyShortLink", "#copyLink"])
-      await expect(share.locator(id)).toHaveAttribute("aria-describedby", "shareNote");
+    await expect(share.locator("#copyShortLink")).toHaveAttribute("aria-describedby", "shareNote");
+    await expect(share.locator("#copyLink")).toHaveAttribute("aria-describedby", "shareNote linkLevel");
     expect(
       await share
         .locator(".tools-panel button")

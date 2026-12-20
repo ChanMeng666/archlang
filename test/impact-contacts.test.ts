@@ -18,6 +18,7 @@ import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
 import { MAX_CONTACTS_LISTED } from "../src/analyze/contacts.js";
 import { applyLetOverride, type DependsEntry, describe, impact, type ImpactReport } from "../src/index.js";
+import { settleWorkerRpc } from "./helpers/event-loop.js";
 
 const plan = (body: string, grid = "grid 50"): string => `plan "t" {\n  units mm\n  ${grid}\n${body}\n}\n`;
 
@@ -233,7 +234,8 @@ suite("PS4.5 — what is and is not a contact", () => {
     expect(JSON.stringify(facts(rev))).toBe(JSON.stringify(f));
   }, 120_000);
 
-  it("past the probe budget: `depends.contacts_truncated`, and `impact` says held may be incomplete", () => {
+  it("past the probe budget: `depends.contacts_truncated`, and `impact` says held may be incomplete", async () => {
+    await settleWorkerRpc();
     // 1,000 coincident rooms and 1,001 walls on their top line that start where the rooms end:
     // no wall touches a room past a corner, so no element reaches the 64 cap, but each probe
     // walks every coincident edge of its length class (a pile is the one case length classes do

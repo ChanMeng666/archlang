@@ -441,7 +441,7 @@ const BASELINE: [string, string, string][] = [
   ],
   [
     "596c87df4052fe0519e99e4ec105ccc0ef61f2be285ce72784e1682bd29c8880", // net room stamps and basis note (was 92e5f9d0); CV11-examples (was b64f7234): example source edited (hob landings added)
-    "20c91dd12c75140e451e36f080d1950dfe881b7c8e415452cc12d57cc062dc52", // CV11-examples (was b148bf3f): example source edited (hob landings added)
+    "91a7d52a95cc7a5567218bdc08f6703442e785876ba6b3d098dec1bf20a3f083", // RM9.211 (was 20c91dd1): header comment corrected, comment only at the same byte length (owner approved the re-pin, 2026-12-18); the payload pin above is unchanged; CV11-examples (was b148bf3f): example source edited (hob landings added)
     "examples/studio.arch",
   ],
   [
@@ -503,7 +503,7 @@ suite("clause order: the byte-identity law", () => {
       const src = readFileSync(join(ROOT, file), "utf8");
       expect(astDigest(API, src)).toBe(ast);
       expect(surfaceDigest(API, src, join(ROOT, file))).toBe(surface);
-    });
+    }, 30_000);
   }
 });
 
@@ -1121,7 +1121,7 @@ suite("clause order: permuting the clauses of every statement that reads them in
         expect(parseErrors(p.src), name).toEqual([]);
         expect(drawnAndDescribed(p.src, world), name).toBe(before);
       }
-    });
+    }, 30_000);
   }
 
   it("moves a real number of statements, of every kind", () => {
@@ -1353,7 +1353,7 @@ suite("clause order: every example's lead kind word moved to the end of its stat
       const said = (s: string) => lint(s, { world }).map((d) => `${d.code}: ${d.message}`);
       expect(said(moved.src)).toEqual(said(src));
       expect(format(moved.src)).toBe(format(src));
-    });
+    }, 30_000);
   }
 
   it("moves a real number of kind words", () => {

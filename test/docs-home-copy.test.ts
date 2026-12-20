@@ -231,6 +231,7 @@ describe("the copy keeps the guardrails", () => {
     `${THEME}/PreviewLine.vue`,
     `${THEME}/WhyCards.vue`,
     `${THEME}/HowSteps.vue`,
+    `${THEME}/components/BuiltWith.vue`,
     `${THEME}/HomeGallery.vue`,
     `${THEME}/IsIsntTable.vue`,
     `${THEME}/FactsSection.vue`,
@@ -240,9 +241,26 @@ describe("the copy keeps the guardrails", () => {
     `${THEME}/components/DoorBody.vue`,
     `${THEME}/components/StartDoors.vue`,
     `${THEME}/components/FilmFacade.vue`,
+    `${THEME}/components/ClipFacade.vue`,
+    `${THEME}/components/TutorialFilm.vue`,
+    `${THEME}/components/MoreFilms.vue`,
     `${THEME}/TitleBlockFooter.vue`,
     "docs-site/index.md",
     "docs-site/start.md",
+    // The words in pictures (card RM9.235): its page, its cards' words and its component.
+    "docs-site/words.md",
+    "docs-site/words.mjs",
+    `${THEME}/components/WordCards.vue`,
+    // What it can do, in pictures (card RM9.243): its page, its tiles' words and its component.
+    "docs-site/features.md",
+    "docs-site/features.mjs",
+    `${THEME}/components/FeatureCards.vue`,
+    // The simulated demos (card RM9.244): their script, their component and the editor's page.
+    "docs-site/demos.mjs",
+    `${THEME}/components/SimDemo.vue`,
+    "docs-site/vs-code.md",
+    // The film and chapter titles /start shows.
+    "site-shared/films.json",
   ];
   const PAGES = ["docs-site/guide.md", "docs-site/examples.md", "docs-site/gallery.md", "docs-site/3d.md"];
 
@@ -255,7 +273,9 @@ describe("the copy keeps the guardrails", () => {
       .replace("only what depends on it moves", "")
       .replace(/plan drawings only/gi, "")
       // CSS that survives in a component's inline style values.
-      .replace(/inline-block|display: block|title block/g, "");
+      .replace(/inline-block|display: block|title block/g, "")
+      // A file name features.mjs reads a plan from, not copy (the showcase's "first room" plan).
+      .replace("examples/showcase/first-room.arch", "");
 
   for (const f of HOME_COPY) {
     it(f, () => {

@@ -25,6 +25,7 @@ import { cmdValidate } from "../src/cli/commands-analyze.js";
 import { nodeIo, parseArgs } from "../src/cli/io.js";
 import { DECIDED } from "./tables/stage-decisions.js";
 import { runValidate, withoutStageKeys } from "./helpers/validate-json-run.js";
+import { settleWorkerRpc } from "./helpers/event-loop.js";
 
 /**
  * Stages as a first-class idea (plan-soundness PS7.1): the ladder, every rule's stage, and
@@ -91,8 +92,10 @@ describe("the stage ladder and the per-rule table", () => {
     // `W_SEAT_FACING_WALL` at fixtures, as `W_SEAT_FACING_AWAY`; its `W_CORRIDOR_DRAWN_INSIDE` at openings,
     // as `W_ENTRANCE_INTO_PRIVATE`; SR7.8's `W_SEAT_DRAWN_TWICE` at fixtures, as `W_SEAT_FACING_AWAY`;
     // RM9.6's `W_HOB_NO_LANDING` at fixtures, as `W_HOB_FRIDGE_GAP`; RM9.95's `W_OPENING_PAST_WALL_END` at
-    // openings, as `W_OPENING_LONGER_THAN_WALL`.
-    expect(counts).toEqual({ brief: 0, rooms: 10, walls: 8, openings: 30, fixtures: 28, drafting: 8 });
+    // openings, as `W_OPENING_LONGER_THAN_WALL`; RM9.76's `W_OPENING_ABOVE_LINING` and `W_OPENING_ABOVE_ROOF` there too;
+    // RM9.199's `W_ROOM_PAST_ROOF` at walls, as `W_ROOM_OUTSIDE_SHELL`; RM9.298's `W_STAIR_PAST_ROOF` and
+    // `W_STAIR_HEADROOM_LOW` at rooms, as `W_STAIR_TOO_STEEP`.
+    expect(counts).toEqual({ brief: 0, rooms: 12, walls: 9, openings: 32, fixtures: 28, drafting: 8 });
   });
 
   it("the drafting layer is exactly the drafting stage, and no lint code is a brief finding", () => {
@@ -260,7 +263,8 @@ describe("validate --stage <s> over every example, at every stage", () => {
     // The per-example table the as-built note quotes (`--stage rooms`: shown / held back).
     if (process.env.PS71_COUNTS) console.log(counts.join("\n"));
   });
-  it("shows exactly the errors and the warnings of stage ≤ s, and held_back counts the rest", () => {
+  it("shows exactly the errors and the warnings of stage ≤ s, and held_back counts the rest", async () => {
+    await settleWorkerRpc();
     for (const f of EXAMPLES) {
       const all = run([f, "--json"]).out.diagnostics;
       const row: string[] = [];

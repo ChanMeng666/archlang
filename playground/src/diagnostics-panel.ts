@@ -1,11 +1,16 @@
 /**
- * Render the compiler diagnostics into the `#errors` panel as clickable rows:
- * the catalogued remedy (`fix`) shows inline under each row so the fix is visible
- * without a click; clicking a row jumps the editor caret to the diagnostic's
- * source span and a disclosure reveals the fuller error-catalog context (cause /
- * example) — the same self-correcting context `arch explain <CODE>` gives an
- * agent. Errors first, then warnings; the panel hides when the plan is clean. The
- * click wiring lives in main.ts (it needs the editor's jump-to-source).
+ * Render the compiler diagnostics into the `#errors` panel as clickable rows, written for a person
+ * first (card RM9.232): each row opens on the compiler's own message in plain type, then its
+ * buttons, "Undo my last change" on the first error when a source without errors came before it in
+ * this session (edit-mode.ts keeps it) and "Apply fix" on a row with a machine-applicable fix. The
+ * parts written for a tool, the code, the line:col, the catalogued remedy (`fix`) and the fuller
+ * error-catalog context (cause / example, what `arch explain <CODE>` gives an agent), wait behind
+ * the row's closed "Details". Clicking a row jumps the editor caret to the diagnostic's source span
+ * and opens its Details. Errors first, then warnings; the panel hides when the plan is clean. The
+ * click wiring lives in edit-mode.ts (it needs the editor's jump-to-source).
+ *
+ * Only this rendering is the person's: the diagnostics, their JSON, `describe()`, `lint()` and the
+ * LLM prompt (llm-prompt.ts) are what they were.
  */
 import { escapeHtml } from "./escape.js";
 import { diagnosticFix, offsetToLineCol, rankFixes, type Diagnostic } from "archlang";
@@ -13,29 +18,53 @@ import { diagnosticFix, offsetToLineCol, rankFixes, type Diagnostic } from "arch
 // mode), not with every first compile (card RM0.7; vite.config.js says why).
 import { ERROR_CATALOG } from "archlang/error-catalog";
 
-/**
- * Render the panel and return the rows in display order — `data-i` on each row indexes
- * into the returned array, so the caller can resolve a click back to its diagnostic
- * (and its `fixes`) without re-deriving the sort.
- */
-export function renderDiagnostics(el: HTMLElement, diagnostics: Diagnostic[], source: string): Diagnostic[] {
-  const rows = diagnostics
+/** What the panel offers besides the diagnostics themselves. */
+export interface DiagnosticsOptions {
+  /**
+   * There is a source that compiled without errors earlier in this session, so the first error
+   * row offers "Undo my last change" (it puts that source back). Without one, no such button.
+   */
+  undo?: boolean;
+  /** The rows (their {@link rowKeys}) whose Details the reader has open: they are drawn open. */
+  open?: ReadonlySet<string>;
+}
+
+/** The label of the one button that puts back the last source without errors. */
+export const UNDO_LABEL = "Undo my last change";
+
+/** The rows the panel shows, in display order: errors first, then warnings. */
+export function diagnosticRows(diagnostics: Diagnostic[]): Diagnostic[] {
+  return diagnostics
     .filter((d) => d.severity === "error" || d.severity === "warning")
     .sort((a, b) => (a.severity === b.severity ? 0 : a.severity === "error" ? -1 : 1));
-  if (rows.length === 0) {
-    el.classList.remove("show");
-    el.innerHTML = "";
-    return rows;
-  }
-  el.classList.add("show");
-  el.innerHTML = rows
+}
+
+/**
+ * A name for each row that outlives a re-render: its code, message and hints (a message can leave
+ * out which piece it is about), and which one of its like it is. Not its place in the text, which moves as the reader types above it.
+ */
+export function rowKeys(rows: Diagnostic[]): string[] {
+  const seen = new Map<string, number>();
+  return rows.map((d) => {
+    const what = JSON.stringify([d.severity, d.code ?? "", d.message, d.hints ?? []]);
+    const nth = seen.get(what) ?? 0;
+    seen.set(what, nth + 1);
+    return `${what}#${nth}`;
+  });
+}
+
+/** The panel's markup for `rows` (from {@link diagnosticRows}): `data-i` on a row indexes into them. */
+export function diagnosticsHtml(rows: Diagnostic[], source: string, opts: DiagnosticsOptions = {}): string {
+  const keys = opts.open?.size ? rowKeys(rows) : [];
+  return rows
     .map((d, i) => {
+      const open = opts.open?.has(keys[i] ?? "") ?? false;
       const offset = d.span ? d.span.start : null;
       const loc = offset != null ? offsetToLineCol(source, offset) : null;
       const locText = loc ? `${loc.line}:${loc.col}` : "";
       const cat = d.code ? (ERROR_CATALOG[d.code] ?? null) : null;
       // Prefer the diagnostic's own fix, else the catalog's (or, for one that names a `cause`, the
-      // root-first fix, RM9.4); shown inline (always visible) so the remedy needs no click.
+      // root-first fix, RM9.4): the remedy's words, in Details.
       const fix = (d as { fix?: string }).fix ?? diagnosticFix(d, () => cat?.fix) ?? d.hints?.[0] ?? "";
       // A machine-applicable fix (ADR 0011) can be applied for real, not just read.
       // `rankFixes` picks the same best candidate `arch fix` would take, so the button
@@ -44,30 +73,65 @@ export function renderDiagnostics(el: HTMLElement, diagnostics: Diagnostic[], so
       const applyBtn = best
         ? `<button class="diag-apply" type="button" data-i="${i}" title="${escapeHtml(best.title)}">Apply fix</button>`
         : "";
-      const fixRow = fix
-        ? `<div class="diag-fix"><b>Fix</b> ${escapeHtml(fix)}${applyBtn}</div>`
-        : applyBtn
-          ? `<div class="diag-fix">${applyBtn}</div>`
+      // The first row is the first error when there is one (errors sort first).
+      const undoBtn =
+        opts.undo && i === 0 && d.severity === "error"
+          ? `<button class="diag-undo" type="button">${UNDO_LABEL}</button>`
           : "";
-      // The disclosure carries the fuller catalog context (cause + example); the
-      // fix already sits inline above, so it isn't repeated here.
-      const hasDetail = cat && (cat.cause || cat.example);
-      const detail = hasDetail
-        ? `<div class="diag-detail">` +
-          (cat.cause ? `<p><b>Cause</b> ${escapeHtml(cat.cause)}</p>` : "") +
-          (cat.example ? `<pre>${escapeHtml(cat.example)}</pre>` : "") +
-          `</div>`
-        : "";
-      return (
-        `<div class="diagrow diag-${d.severity}" data-i="${i}"${offset != null ? ` data-offset="${offset}"` : ""}>` +
-        `<div class="diag-head">` +
-        `<code>${escapeHtml(d.code ?? d.severity)}</code>` +
-        `<span class="diag-msg">${escapeHtml(d.message)}</span>` +
+      const actions = undoBtn || applyBtn ? `<div class="diag-actions">${undoBtn}${applyBtn}</div>` : "";
+      const details =
+        `<details class="diag-more"${open ? " open" : ""}><summary>Details</summary>` +
+        `<div class="diag-meta"><code>${escapeHtml(d.code ?? d.severity)}</code>` +
         (locText ? `<span class="diag-loc">${locText}</span>` : "") +
-        (detail ? `<span class="diag-toggle" aria-hidden="true">▸</span>` : "") +
-        `</div>${fixRow}${detail}</div>`
+        `</div>` +
+        (fix ? `<div class="diag-fix"><b>Fix</b> ${escapeHtml(fix)}</div>` : "") +
+        (cat?.cause || cat?.example
+          ? `<div class="diag-detail">` +
+            (cat.cause ? `<p><b>Cause</b> ${escapeHtml(cat.cause)}</p>` : "") +
+            (cat.example ? `<pre>${escapeHtml(cat.example)}</pre>` : "") +
+            `</div>`
+          : "") +
+        `</details>`;
+      return (
+        `<div class="diagrow diag-${d.severity}${open ? " open" : ""}" data-i="${i}"${offset != null ? ` data-offset="${offset}"` : ""}>` +
+        `<div class="diag-head"><span class="diag-msg">${escapeHtml(d.message)}</span></div>` +
+        `${actions}${details}</div>`
       );
     })
     .join("");
+}
+
+/** The rows each panel shows now, to read back which of them are open. */
+const shownRows = new WeakMap<HTMLElement, Diagnostic[]>();
+
+/**
+ * Render the panel and return the rows in display order — `data-i` on each row indexes
+ * into the returned array, so the caller can resolve a click back to its diagnostic
+ * (and its `fixes`) without re-deriving the sort.
+ *
+ * A row the reader opened stays open while its finding is still there: a compile that ends late (the
+ * first render, a lint profile, a storey) must not close it under the reader's finger (card RM9.268).
+ */
+export function renderDiagnostics(
+  el: HTMLElement,
+  diagnostics: Diagnostic[],
+  source: string,
+  opts: DiagnosticsOptions = {},
+): Diagnostic[] {
+  const rows = diagnosticRows(diagnostics);
+  const before = rowKeys(shownRows.get(el) ?? []);
+  const open = new Set<string>();
+  for (const more of el.querySelectorAll(".diag-more[open]")) {
+    const key = before[Number(more.closest<HTMLElement>(".diagrow")?.dataset.i)];
+    if (key !== undefined) open.add(key);
+  }
+  shownRows.set(el, rows);
+  if (rows.length === 0) {
+    el.classList.remove("show");
+    el.innerHTML = "";
+    return rows;
+  }
+  el.classList.add("show");
+  el.innerHTML = diagnosticsHtml(rows, source, { ...opts, open });
   return rows;
 }

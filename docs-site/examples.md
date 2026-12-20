@@ -1,4 +1,5 @@
 <script setup>
+import PagePictures from "./.vitepress/theme/components/PagePictures.vue";
 import { EXAMPLES } from "./.vitepress/theme/examples-sources.js";
 </script>
 
@@ -9,6 +10,8 @@ Every complete plan in the repository's
 **live and editable** — edit the source on the left and the SVG on the right recompiles
 instantly (client-side, deterministic, no server). Hit **Open in Playground** to keep
 going with the full editor.
+
+<PagePictures id="examples/three" />
 
 They are ordered as a tour rather than an inventory: a plan you can read in one screen
 first, then houses, then the large public buildings, then the drawings that exist to
@@ -211,7 +214,7 @@ as it would be at 1:50. Two
 [`fence`](/reference#fence-—-a-boundary-line-on-the-ground-v1-31) runs post the lot: a
 `panel` enclosure round the pool — which is the drawing saying what the model does not,
 since ground obstructs nothing, water included — and a `picket` street frontage that
-stops either side of the path and the drive.
+stops short of the path and the drive.
 
 The garage is the other track meeting the first. `room … uses garage` classifies it and
 `W_GARAGE_TOO_NARROW` measures it (5.5 m across, against the 2.7 m one parked `car`

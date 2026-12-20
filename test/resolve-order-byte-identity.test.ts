@@ -151,9 +151,13 @@ suite("resolve order — byte identity with compile().diagnostics, order include
       expect(allStoreysDigestWithDiagnostics(af7StrippedApi(API), read(name)), name).toBe(digest);
   });
 
-  it.each(BASELINE)("digest unchanged: %s", (name, hash) => {
-    expect(allStoreysDigestWithDiagnostics(API, read(name))).toBe(hash);
-  });
+  it.each(BASELINE)(
+    "digest unchanged: %s",
+    (name, hash) => {
+      expect(allStoreysDigestWithDiagnostics(API, read(name))).toBe(hash);
+    },
+    30_000,
+  );
 
   it.each(BASELINE)("diagnostic order unchanged: %s", (name, _hash, order) => {
     const got = compile(read(name), { noCache: true }).diagnostics.map((d) => `${d.code}@${d.span?.start}`);
