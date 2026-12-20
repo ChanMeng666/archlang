@@ -3,12 +3,12 @@
  * a pure function of time, and the single-file HTML is offline and labelled. The heavy half (a
  * browser, key-frame pixels, the MP4) is `e2e/replay.e2e.ts` under `npm run check:3d`.
  */
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compile } from "@chanmeng666/archlang";
 import { describe, expect, it } from "vitest";
+import { sha256 } from "../../../test/helpers/digest.js";
 import { PerspectiveCamera, Vector3 } from "three";
 import {
   adaptPlan,
@@ -145,7 +145,7 @@ describe("replay timeline (D3)", () => {
 
   it("pins laneway-house's event table (a replay order change is a decision, not drift)", () => {
     const ev = timeline(meshOf("laneway-house.arch").mesh);
-    const digest = createHash("sha256").update(JSON.stringify(ev)).digest("hex");
+    const digest = sha256(JSON.stringify(ev));
     expect(digest).toBe(LANEWAY_EVENTS_SHA256);
     expect(keyFrames(ev).map((k) => k.label)).toEqual([
       "stage:brief",

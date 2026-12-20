@@ -300,6 +300,8 @@ describe("Scene3D v1: the schema and the validator agree", () => {
     expect(schemaValid(sc) ? [] : schemaValid.errors).toEqual([]);
     const plants: Array<[string, (c: any, s: any) => void, boolean]> = [
       ["a millimetre float drop", (c) => Object.assign(c, { drop: 2570.5 }), true],
+      ["empty room list", (c) => Object.assign(c, { outlinedRooms: [] }), true],
+      ["unknown room", (c) => Object.assign(c, { outlinedRooms: ["missing"] }), false],
       ["no drop", (c) => Object.assign(c, { drop: 0 }), true],
       ["a box of three", (c) => c.box.pop(), true],
       ["a negative roof index", (c) => Object.assign(c, { roof: -1 }), true],

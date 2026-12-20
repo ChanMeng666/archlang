@@ -73,7 +73,7 @@ import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "
 import type { RenderSizes, SceneNode } from "../scene.js";
 import { weightWidth } from "../scene.js";
 import type { Theme } from "../theme.js";
-import type { RRoof, RRoofSurface, RWall } from "../ir.js";
+import type { ResolvedElement, RRoof, RRoofSurface, RWall } from "../ir.js";
 import { MAX_HEIGHT, heightRangeDiagnostic, isDrawableHeight } from "../datum.js";
 import { chargeSteps } from "../expr.js";
 import { axisRectangle } from "../geometry/roof-plane.js";
@@ -101,6 +101,12 @@ import { parseWallStatus } from "./wall.js";
  * them at once. One name, read in both places, rather than a string typed twice.
  */
 export const ROOF_LAYER = "A-ROOF";
+
+/** Only these roofs can stand overhead, even as outlines. Keep every roof in the resolved
+ * plan for drawing and for the windows that come out with it. */
+export function standingRoof(e: ResolvedElement): e is RRoof {
+  return e.kind === "roof" && e.status !== "demolish";
+}
 
 /**
  * One dashed line of a roof: its outline, a hip, or the ridge `src/overlays/headroom.ts` draws. The fields

@@ -38,7 +38,7 @@ export function roofJoints(
     following.add(i);
     // The same snapped cells the mesher tests at the wall's foot. A positive
     // cap above the floor cannot turn a standing cell into an empty one.
-    for (const p of plan) field.solid(p, 0, 0, { outside: w.height, empty: vacant });
+    for (const p of plan) field.solid(p, 0, 0, { outside: w.height, empty: vacant, thickness: w.thickness });
   });
   if (!following.size) return;
   if (vacant.length && following.size < walls.length) {

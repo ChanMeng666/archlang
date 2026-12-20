@@ -59,6 +59,28 @@ function brief(d: Diagnostic): string {
 }
 const briefs = (src: string, modules?: Record<string, string>) => read(src, modules).found.map(brief);
 
+describe("openings after a roof replacement", () => {
+  const old = "  roof overhang 500 ridge y pitch 26 eaves 900 ceiling 600 status demolish";
+  const body = `${SHELL}\n${top(1500, 1000, 2600)}`;
+
+  it("checks both heights on the new slope without a junction or an extra skip", () => {
+    const next = `${body}\n${GABLE} status new`;
+    const only = read(plan(next));
+    expect(only.found.map((d) => d.code)).toEqual([LINING, ROOF]);
+    expect(only.skips).toEqual([]);
+    expect(read(plan(`${next}\n${old}`))).toEqual(only);
+  });
+
+  it("spends no slope steps when the only roof and its skylight come out", () => {
+    const src = plan(
+      `  height 2600\n${body}\n${old}\n  roof_window at (1500,2000) width 680 length 980 status demolish`,
+    );
+    expect(read(src)).toEqual({ found: [], skips: [] });
+    const ctx = buildLintContext(resolvePlan(src).ir!, DEFAULT_RULESET, LINT_RULES);
+    expect(countAnalysisSteps(() => openingHeadMetered(ctx, 0)).steps).toBe(0);
+  });
+});
+
 describe("the lining on the room side", () => {
   it("one jamb too high and the other fine: the low jamb is found, not the centre", () => {
     // Jambs at x 1000 and 2000: the lining is 2000 and 3000 there, 2500 at the centre, against a 2100 head.

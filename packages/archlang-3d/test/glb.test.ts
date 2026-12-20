@@ -5,10 +5,10 @@
  * platforms (V-DET-02's start). glTF-Validator, three-run SHA-256 over the corpus (V-DET-01) and the
  * CLI are the heavy half, `e2e/glb.e2e.ts` under `npm run check:3d`.
  */
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { compile } from "@chanmeng666/archlang";
 import { describe, expect, it } from "vitest";
+import { sha256 } from "../../../test/helpers/digest.js";
 import {
   adaptPlan,
   buildMesh,
@@ -41,7 +41,6 @@ const meshOf = (name: string) => {
   if (!r.ok) throw new Error(r.refusal.code);
   return { src, mesh: buildMesh(r.scene) };
 };
-const sha = (b: Uint8Array): string => createHash("sha256").update(b).digest("hex");
 
 /** `a` less `b`, both ways: empty diffs mean equal sets. */
 const diff = (a: Iterable<string>, b: Iterable<string>) => {
@@ -223,7 +222,9 @@ describe("GLB from Mesh3D", () => {
 
   it("V-DET-01/02: three writes, one SHA-256, pinned for laneway-house", async () => {
     const hashes = await Promise.all(
-      [0, 1, 2].map(async () => sha(await writeGlb(meshOf("laneway-house.arch").mesh, { generator: PIN_GENERATOR }))),
+      [0, 1, 2].map(async () =>
+        sha256(await writeGlb(meshOf("laneway-house.arch").mesh, { generator: PIN_GENERATOR })),
+      ),
     );
     expect(new Set(hashes).size).toBe(1);
     expect(hashes[0]).toBe(LANEWAY_GLB_SHA256);

@@ -35,7 +35,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { compile, describe, SHEET_MM, type Scene, toDxf } from "../src/index.js";
+import { compile, type CompileResult, describe, SHEET_MM, type Scene, toDxf } from "../src/index.js";
 import { makeNodeWorld } from "../src/cli/io.js";
 import { type DxfPatternLine, hatchSegments, MAX_HATCH_SEGMENTS } from "../src/export/dxf-patterns.js";
 import type { Point } from "../src/ast.js";
@@ -313,6 +313,23 @@ function nudged(lines: readonly string[], at: number): string[] {
   throw new Error("an INSERT with no position");
 }
 
+/** Take one room-area file and one default file per compiled page, in any order. */
+function pairingError(expected: readonly string[], pages: readonly Page[]): string | undefined {
+  const remaining = new Set<string>();
+  for (const { name } of pages) {
+    if (remaining.has(name)) return `duplicate DXF in the read-back: ${name}`;
+    remaining.add(name);
+  }
+  for (const name of expected) {
+    if (name.endsWith(" (default)")) return `ambiguous DXF page name: ${name}`;
+    const areas = remaining.delete(name);
+    const standard = remaining.delete(`${name} (default)`);
+    if (!areas && !standard) return `${name}: both DXFs missing from the read-back`;
+    if (!areas || !standard) return `${name}: ${areas ? "default" : "room-area"} DXF missing from the read-back`;
+  }
+  if (remaining.size) return `unexpected DXF in the read-back: ${[...remaining].join(", ")}`;
+}
+
 function main(): number {
   const python = findReader();
   if (!python) {
@@ -328,6 +345,12 @@ function main(): number {
   try {
     const rows: Row[] = [];
     const pages: Page[] = [];
+    // Count from the compiler, independently of the calls that enqueue either file for reading.
+    const expectedPages: string[] = [];
+    const expectPages = (name: string, c: CompileResult): void => {
+      if (c.pages) for (const p of c.pages) expectedPages.push(`${name} L${p.level}`);
+      else expectedPages.push(name);
+    };
     const report = freshReportDir();
 
     /** A page for the read-back; `dxf` is the file already written for it, if any. */
@@ -382,6 +405,7 @@ function main(): number {
       const c = compile(src, { noCache: true, world });
       const errors = c.diagnostics.filter((d) => d.severity === "error");
       if (errors.length > 0) throw new Error(`${name}: ${errors[0]?.code} ${errors[0]?.message}`);
+      expectPages(name, c);
       const facts = describe(src, { world });
       // Both outputs go through the strict read-back: `toDxf(scene)`, what `archlang compile -f dxf`
       // writes by default, and the one with the room-area loops (RM9.289 item 1).
@@ -413,6 +437,7 @@ function main(): number {
       const c = compile(src, { noCache: true, world: showcaseWorld });
       const errors = c.diagnostics.filter((d) => d.severity === "error");
       if (errors.length > 0) throw new Error(`${name}: ${errors[0]?.code} ${errors[0]?.message}`);
+      expectPages(name, c);
       const facts = describe(src, { world: showcaseWorld });
       // Each page in both forms, as the examples are: with the room-area loops, and the default.
       const both = (page: string, scene: Scene, svg: string): void => {
@@ -424,16 +449,21 @@ function main(): number {
       if (c.pages) for (const p of c.pages) both(`${name} L${p.level}`, p.scene, p.svg);
       else both(name, c.scene!, c.svg);
     }
-    // Every page is read in both forms: a lost `(default)` call would leave the default output unread.
-    const defaults = pages.filter((p) => p.name.endsWith(" (default)")).length;
-    if (defaults * 2 !== pages.length)
-      throw new Error(`${defaults} of ${pages.length / 2} pages have their default DXF in the read-back`);
+    const error = pairingError(expectedPages, pages);
+    if (error) throw new Error(error);
+
+    const refusals: string[] = [];
+    // Losing both files leaves the totals balanced. The check must name the missing page.
+    const omitted = expectedPages[0]!;
+    const incomplete = pages.filter((p) => p.name !== omitted && p.name !== `${omitted} (default)`);
+    const missing = pairingError(expectedPages, incomplete);
+    if (!missing?.includes(omitted)) throw new Error(`the missing DXF pair plant did not name ${omitted}`);
+    refusals.push(`plant missing DXF pair refused: ${missing}`);
 
     /**
      * A plant: `row` (with a planted file) run through `runner`, which has to print a FAIL line that
      * holds `expected`. A refusal is a FAIL line naming the fault, never a crash or another FAIL.
      */
-    const refusals: string[] = [];
     const plant = (label: string, runner: (list: string) => string, row: object, expected: string): boolean => {
       const list = join(dir, `plant-${label}.json`);
       writeFileSync(list, JSON.stringify([row]));

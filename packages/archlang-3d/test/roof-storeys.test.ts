@@ -10,11 +10,13 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { carriedRoofs, describe as describePlan } from "@chanmeng666/archlang";
 import { describe, expect, it } from "vitest";
 import { sha256 } from "../../../test/helpers/digest.js";
 import {
   adaptPlan,
   buildMesh,
+  buildScene3D,
   drawView,
   type Mesh3D,
   type MeshNode,
@@ -22,9 +24,11 @@ import {
   validateScene3D,
 } from "../src/index.js";
 import { collectMesh, roofsOver } from "../src/mesh/build.js";
-import { checkNaming, openEdges, readGlbNodes, signedVolume, writeGlb } from "../src/node.js";
+import { checkNaming, checkShells, openEdges, readGlbNodes, signedVolume, writeGlb } from "../src/node.js";
 import { sectionView } from "../src/section/view.js";
 import { EXAMPLES_LIST, REPO, STRESS_PLANS, WORLD } from "./corpus.js";
+import { orientations } from "./attic-plans.js";
+import { boundaries, boundaryPlans, outlined, outlinedAttic, outlines, wrapped } from "./outline-plans.js";
 import { PIN_GENERATOR, PIN_TOOL } from "./pins.js";
 
 const DIR = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "roofs");
@@ -232,10 +236,7 @@ describe("a storey above a roof the core does not carry stands as it did", () =>
     // The core: a storey's own outline roof says that storey stands up through the roof below (`settledOver`,
     // `src/analyze/carried-roof.ts`). So the attic keeps its 1500 mm walls and its own flat slab, the roof below
     // stays not read over it, and nothing of it is cut: the mesh this plan had before the carried roof was read.
-    const src = ATTIC.replace(
-      '    room id=attic at (0,1552) size 9000x3896 label "Attic" uses storage\n',
-      '    room id=attic at (0,1552) size 9000x3896 label "Attic" uses storage\n    roof polygon (0,1552) (9000,1552) (9000,5448) (0,5448)\n',
-    );
+    const src = outlinedAttic(ATTIC);
     expect(src).toContain("roof polygon");
     const { scene, mesh } = built(src);
     expect(scene.levels.some((l) => "carried" in l)).toBe(false);
@@ -247,9 +248,232 @@ describe("a storey above a roof the core does not carry stands as it did", () =>
     ]);
     expect(rules(mesh, "roof-over-storey-above")).toEqual([]);
     expect(rules(mesh, "slab-not-cut-under-carried-roof")).toEqual([]);
-    // Taken with this worktree's core with `carriedRoofs` hidden, the package's path before the roof was carried.
-    expect(sha256(JSON.stringify(mesh))).toBe("b0c88f97d6edd56ee8ebe920ffaa2b3b66bdf96c8013192e76ef4a89ca3a3f7b");
+    // roof-storeys-older-core.test.ts compares the entire mesh with the older core's.
   }, 60_000);
+});
+
+describe("an outline settles whole rooms", () => {
+  for (const [orientation, transform] of orientations) {
+    const coords = (s: string) =>
+      s.replace(/\((-?\d+),(-?\d+)\)/g, (_, x, y) => "(" + transform(Number(x), Number(y)) + ")");
+    const one = outlined(transform, outlines.one);
+
+    it(`${orientation}, an unmeasured round room keeps both gables at storey height`, () => {
+      const src = one.replace(/room id=a .* label/, coords("room id=a circle at (2000,3000) radius 1900 label"));
+      const { scene, mesh } = built(src);
+      expect(scene.levels[1]?.carried).toBeUndefined();
+      for (const id of ["tw", "te"]) expect(span(nodeOf(mesh, "L2/wall:" + id), 2400)).toEqual([0, 2000]);
+    }, 60_000);
+
+    it(`${orientation}, a missing or exhausted verdict also vetoes a carry after a measured room`, () => {
+      const r = adaptPlan(one.replace(/(room id=a .*)\s+(room id=b .*)/, "$2\n      $1"));
+      if (!r.ok) throw new Error(r.refusal.message);
+      const facts = describePlan(one, { facts: ["headroom"] }).levels?.[1]?.headroom;
+      const b = facts?.rooms.find((room) => room.id === "b");
+      if (!facts || !b) throw new Error("missing room facts");
+      const carried = carriedRoofs(r.storeys.map((s) => s.ir));
+      for (const omitted of [
+        undefined,
+        "budget",
+        "out-of-range",
+        "curved-wall",
+        "overlapping-ceilings",
+        "roof-not-carried",
+        "no-lining",
+      ] as const) {
+        const rooms = omitted ? [b, { id: "a", omitted }] : [b];
+        const scene = buildScene3D(r.storeys, {
+          coreVersion: "unknown",
+          carried,
+          headroom: [undefined, { ...facts, rooms }],
+        });
+        expect(scene.levels[1]?.carried, omitted).toBeUndefined();
+      }
+    }, 60_000);
+
+    const line = coords("roof polygon " + outlines.one);
+    const middle = outlined(transform, outlines.one, true)
+      .replace(line, "")
+      .replace("wall id=fw", line + "\n      wall id=fw")
+      .replace(
+        "north up",
+        "north up\n    section A " +
+          coords("(2000,-1000)->(2000,7000) look ") +
+          (orientation === "turned" ? "south" : "east"),
+      );
+    const along = ([x, y]: number[]) =>
+      (orientation === "turned" ? y : orientation === "mirrored" ? -Number(x) : x) as number;
+
+    for (const kind of boundaries) {
+      it(`${orientation}, ${kind} in both wall directions and declaration orders`, () => {
+        for (const plan of boundaryPlans(transform, kind)) {
+          const { mesh } = built(plan);
+          expect(checkShells(mesh).failures).toEqual([]);
+          if (kind === "wide") {
+            const roof = nodeOf(mesh, "L3/roof:roof");
+            expect(span(roof, 4800)).toEqual([2000, 2150]);
+            // The 20.2 × 5.2 m rectangle includes the standing wall caps.
+            // Only the clear strip between A and the verge stays under the pitch.
+            const areas = roof.shells.map((s) => Math.round(signedVolume(s) / 1e9 / 150));
+            const a = 4000 * 5000;
+            expect(areas).toEqual([a, 20200 * 5200 - (8400 - 4000) * 4800 - a]);
+            for (const y of [600, 5400]) expect(pointsOf(roof, 4800)).toContainEqual([...transform(8400, y), 2150]);
+            expect(rules(mesh, "roof-default-cut-unresolved")).toEqual([]);
+            continue;
+          }
+
+          const wall = nodeOf(mesh, "L2/wall:slit");
+          const volume = wall.shells.reduce((v, s) => v + signedVolume(s), 0) / 1e9;
+          const pts = pointsOf(wall, 2400);
+          const x = kind === "offset" ? 4005 : 4000;
+          const change = kind.startsWith("change");
+          // End caps add 100 at each end. At 45°, the ridge rises 3100
+          // above the eaves, and the far end is 2100 from the ridge.
+          const ridge = 3100 - 150;
+          const end = ridge - 2100;
+          const opening = kind === "door" ? 800 * 1900 : 0;
+          // At the faces the change lies 400 mm before the ridge. The
+          // wall must step there even without a bend in the roof.
+          const divide = kind === "change at faces" ? 2600 : 3000;
+          const rise = 3000 - divide;
+          const slope = rise * (ridge - rise / 2) + (2100 * (ridge + end)) / 2;
+          const profile = change ? (divide - 900) * 2000 + slope : 4200 * 2000 - opening;
+          expect(Math.round(volume)).toBe(200 * profile);
+          expect(wall.shells).toHaveLength(change ? 2 : kind === "door" ? 3 : 1);
+          expect(rules(mesh, "wall-through-roof").filter((r) => r.id === "slit")).toEqual([]);
+          for (const face of [x - 100, x + 100]) {
+            expect(pts).toContainEqual([...transform(face, 900), 2000]);
+            expect(pts).toContainEqual([...transform(face, 5100), change ? end : 2000]);
+            if (change) {
+              for (const z of [2000, ridge - rise]) expect(pts).toContainEqual([...transform(face, divide), z]);
+            }
+          }
+        }
+      }, 60_000);
+    }
+
+    it(`${orientation}, a lower outline leaves a flat roof over A alone, including its outside wall`, () => {
+      const { mesh } = built(middle);
+      const roof = nodeOf(mesh, "L3/roof:roof");
+      expect(span(roof, 4800)).toEqual([2000, 2150]);
+      expect(Math.max(...pointsOf(roof, 4800).map(along))).toBe(4000);
+      // Room A plus the 200 × 5200 gable, less the 100 × 5000 shared strip, in mm².
+      const area = roof.shells.reduce((v, shell) => v + signedVolume(shell), 0) / 1e9 / 150;
+      expect(area).toBeCloseTo(4000 * 5000 + 200 * 5200 - 100 * 5000);
+      expect(roof.shells).toHaveLength(2);
+      for (const shell of roof.shells) expect(openEdges(shell)).toBe(0);
+      const view = drawView(middle, { kind: "section" });
+      if (!view.ok) throw new Error(view.refusal.message);
+      expect(view.notes.some((n) => n.en.includes("flat roof is assumed"))).toBe(true);
+      expect(view.assumptions.filter((a) => a.rule === "section-no-roof-written")).toEqual([]);
+    }, 60_000);
+
+    it(`${orientation}, without a top-storey default the section names the exposed room`, () => {
+      const src =
+        middle.slice(0, middle.lastIndexOf("}")) +
+        coords('level 4 "Tower" height 2000 { wall id=t exterior thickness 200 { (7000,500) (7000,5500) } } }');
+      const view = drawView(src, { kind: "section" });
+      if (!view.ok) throw new Error(view.refusal.message);
+      expect(
+        view.assumptions.filter((a) => a.rule === "section-no-roof-written" && a.field === "roof(L3)"),
+      ).toMatchObject([{ value: { none_over: ["a"] } }]);
+    }, 60_000);
+
+    it(`${orientation}, a small canopy cannot lower the remote sides of a wrapped wall`, () => {
+      const canopy =
+        coords("roof polygon (-1000,2000) (500,2000) (500,4000) (-1000,4000) ridge ") +
+        (orientation === "turned" ? "x" : "y") +
+        " pitch 30";
+      const { mesh } = built(wrapped(transform).replace(line, canopy + "\n      " + line));
+      const wall = nodeOf(mesh, "L2/wall:tw");
+      const pts = pointsOf(wall, 2400);
+      // The sheltered half reaches the junction on both faces of both runs.
+      for (const y of [400, 600, 5400, 5600]) expect(pts).toContainEqual([...transform(4000, y), 2000]);
+      expect(Math.max(...pts.filter((p) => along(p) === 8100).map((p) => Number(p[2])))).toBe(2950);
+      for (const shell of wall.shells) expect(openEdges(shell)).toBe(0);
+    }, 60_000);
+
+    it(`${orientation}, the partition on the common edge has one flat top in either order`, () => {
+      for (const reverse of [false, true]) {
+        const run = reverse ? "(4000,5000) (4000,1000)" : "(4000,1000) (4000,5000)";
+        const src = one.replace(/wall id=slit .*/, coords("wall id=slit partition thickness 200 { " + run + " }"));
+        const { mesh } = built(reverse ? src.replace(/(room id=a .*)\s+(room id=b .*)/, "$2\n      $1") : src);
+        const wall = nodeOf(mesh, "L2/wall:slit");
+        expect(wall.shells).toHaveLength(1);
+        expect([...new Set(pointsOf(wall, 2400).map((p) => p[2]))].sort()).toEqual([0, 2000]);
+        for (const x of [3900, 4100])
+          for (const y of [900, 5100]) expect(pointsOf(wall, 2400)).toContainEqual([...transform(x, y), 2000]);
+      }
+    }, 60_000);
+
+    it(`${orientation}, rooms drawn to the inner faces still own their gables`, () => {
+      const src = one
+        .replace(/room id=a .* label/, coords("room id=a polygon (100,500) (4000,500) (4000,5500) (100,5500) label"))
+        .replace(/room id=b .* label/, coords("room id=b polygon (4000,500) (7900,500) (7900,5500) (4000,5500) label"));
+      const { mesh } = built(src);
+      expect(span(nodeOf(mesh, "L2/wall:tw"), 2400)).toEqual([0, 2000]);
+      expect(span(nodeOf(mesh, "L2/wall:te"), 2400)).toEqual([0, 2950]);
+    }, 60_000);
+
+    it.each([
+      ["one", ["a"], 2000, 2950],
+      ["wall", [], 2950, 2950],
+      ["all", ["a", "b"], 2000, 2000],
+      ["none", [], 2950, 2950],
+    ] as const)(`${orientation}, %s`, (which, settled, west, east) => {
+      const src = outlined(transform, outlines[which]);
+      const rooms = describePlan(src, { facts: ["headroom"] }).levels?.[1]?.headroom?.rooms;
+      expect(rooms?.filter((r) => r.omitted === "roof-outline").map((r) => r.id)).toEqual(settled);
+      const { scene, mesh } = built(src);
+      // The 45° pitch rises 3100 mm from the outer face to the ridge, less 150 mm of slab.
+      expect(span(nodeOf(mesh, "L2/wall:tw"), 2400)).toEqual([0, west]);
+      expect(span(nodeOf(mesh, "L2/wall:te"), 2400)).toEqual([0, east]);
+      expect(span(nodeOf(mesh, "L2/column:post"), 2400)).toEqual([0, west]);
+      // 0.5 mm of the partition laps room A. No upright fin along that edge.
+      const partition = nodeOf(mesh, "L2/wall:slit");
+      expect(span(partition, 2400)).toEqual([0, east]);
+      expect(partition.shells).toHaveLength(1);
+      expect(scene.levels[1]?.carried?.[0]?.outlinedRooms).toEqual(which === "one" ? ["a"] : undefined);
+      expect(buildMesh(JSON.parse(JSON.stringify(scene)))).toEqual(mesh);
+      for (const n of mesh.nodes)
+        for (const shell of n.shells) {
+          expect(openEdges(shell), n.key).toBe(0);
+          expect(signedVolume(shell), n.key).toBeGreaterThan(0);
+        }
+    });
+
+    it(`${orientation}, one wall wraps both rooms`, () => {
+      const { mesh } = built(wrapped(transform));
+      const wall = nodeOf(mesh, "L2/wall:tw");
+      for (const [x, height] of [
+        [-100, 2000],
+        [8100, 2950],
+      ] as const) {
+        const [u, v] = transform(x, 0);
+        const tops = pointsOf(wall, 2400)
+          .filter(([a, b]) => (u === 0 ? b === v : a === u))
+          .map((p) => p[2] as number);
+        expect(Math.max(...tops)).toBe(height);
+      }
+      for (const shell of wall.shells) {
+        expect(openEdges(shell)).toBe(0);
+        expect(signedVolume(shell)).toBeGreaterThan(0);
+      }
+    });
+
+    it(`${orientation}, dropping a canopy's last plane does not turn it into a blocking outline`, () => {
+      const r = adaptPlan(outlined(transform, outlines.none + " ridge x pitch 30"));
+      if (!r.ok) throw new Error(r.refusal.message);
+      const storeys = structuredClone(r.storeys);
+      const roof = storeys[1]?.ir.elements.find((e) => e.kind === "roof");
+      if (roof?.kind !== "roof" || !roof.surfaces) throw new Error("missing canopy");
+      for (const p of roof.surfaces) for (const q of p.ring) q.y *= 1e-8;
+      const scene = buildScene3D(storeys, { coreVersion: "unknown", carried: carriedRoofs(storeys.map((s) => s.ir)) });
+      const mesh = buildMesh(scene);
+      expect(rules(mesh, "roof-plane-degenerate")).toMatchObject([{ value: 2 }]);
+      expect(span(nodeOf(mesh, "L2/wall:te"), 2400)).toEqual([0, 2950]);
+    });
+  }
 });
 
 describe("a storey's own roof comes first, a carried one after it", () => {
@@ -296,6 +520,30 @@ describe("a roof the core carries two storeys up", () => {
   }
 }
 `;
+  for (const [orientation, transform] of orientations) {
+    it.each([
+      ["one", ["over(L2)", "over(L3)"], []],
+      ["wall", ["over(L2)", "over(L3)"], []],
+      ["all", ["over(L2)"], ["over(L3)"]],
+      ["none", ["over(L2)", "over(L3)"], []],
+    ] as const)(`${orientation}, ledger for %s`, (which, read, missed) => {
+      const { mesh } = built(outlined(transform, outlines[which], true));
+      expect(rules(mesh, "roof-over-storey-above").map((a) => a.field)).toEqual(read);
+      expect(rules(mesh, "roof-over-storey-above-not-read").map((a) => a.field)).toEqual(missed);
+    });
+  }
+
+  it("reports every missed floor and skips a footprint entirely down at the eaves", () => {
+    const src = PLAN.replace("roof overhang 300 wall g", "roof polygon (0,0) (8000,0) (8000,6000) (0,6000)");
+    const missed = (plan: string) => rules(built(plan).mesh, "roof-over-storey-above-not-read").map((a) => a.field);
+    expect(missed(src)).toEqual(["over(L2)", "over(L3)"]);
+    // At y 1100 the roof is still below +4800, although its ridge is far above.
+    const top = src.indexOf('level 3 "Top"');
+    expect(
+      missed(src.slice(0, top) + src.slice(top).replaceAll("5500", "1000").replace("8000x5000", "8000x500")),
+    ).toEqual(["over(L2)"]);
+  });
+
   const T60 = tan(60);
   const underOver = (drop: number) => (y: number) => 2400 + (y + 100) * T60 - BUILDUP - drop;
 
