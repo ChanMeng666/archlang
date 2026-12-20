@@ -15,7 +15,7 @@
       "stage:openings": "a7ecb1876fbfd4250812195e9fadfc531742d881270bc9b9bb1a4faf9172edd2",
       "stage:fixtures": "067872cb1324e7d9b57cb5752f0a8f85a34adaad3dd1258c4d7a46ce74643748",
       "tilted": "bf86a6131f2cf976ee4ea46a248bfdb5d05a959abc5d6fe8113c1ceaaa8c3cad",
-      "end": "819677f27c69370a8b5deef294dd8b6ddd2057e7febf1babcc45ba43fb31688a"
+      "end": "9720c6dd53c0082ef1fceaf318c67a05f1ae5b230812a74e47476edab4dfe18f"
     },
     "two-storey.arch": {
       "stage:brief": "81f9acfd0706792f84121b5261bece104e63aa7d319a70295bbb12a2f74043eb",
@@ -26,12 +26,12 @@
       "stop:1": "d21165804bec97eb9ebe6274c7e0336ea6b87ee651e433a6fa884ca1b6661ad3",
       "tilted": "5faae6f9f68c3e448676536ccd9054837e9ce2f72e3bae1d3ea857a2ee9c4183",
       "storey:2": "62cfede1a1f30c05f34368c1235cc7ce88f278aa1012d709ba23418768e3a7c2",
-      "stop:2": "86bd3d030e1793f034baa00cf7c4c106090921200ad0541abc10262d26dbd4df",
-      "end": "773ad1a262c95d980ef2c4ed2595e53bd076bcd39596009f63e601c6b2f5415f"
+      "stop:2": "ece7c5406ec775f9f745887231ae9aba8cd06688389e1ddf93a41124ad62ddfb",
+      "end": "b493ac301f8932aa80490559aaa8e40db8fbfbd919447316ef34e128997dd491"
     },
     "courtyard-house.arch": {
       "tilted": "97fa120db6f9f88a0aecb5ad963ec40cb2aa6da1d563b9b0a446b8eb3140af22",
-      "end": "e0eeb0ef2554b93bc25b209d2914cecea3b36673eab276435a82e72debf9ce09"
+      "end": "3f408d1fbf0567f0725825279ea223b02b0e8d05ebf37ef1c812c43c859272a5"
     }
   }
 }
