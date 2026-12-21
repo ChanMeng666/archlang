@@ -117,12 +117,12 @@ test.describe("one view switch (PG-D3)", () => {
     await expect(summary).toHaveAccessibleName("More");
     await openMore(page);
     const panel = page.locator("#more .tools-panel");
-    // Three groups, nothing else (ruling PG-D5).
-    expect(await panel.evaluate((p) => [...p.children].map((c) => c.querySelector(".tools-h")?.textContent))).toEqual([
-      "Edit",
-      "View",
-      "Links",
-    ]);
+    // Three groups, nothing else (ruling PG-D5): Edit first (primary), View, Links in a disclosure (RM9.354).
+    expect(
+      await panel.evaluate((p) =>
+        [...p.children].map((c) => (c.querySelector(".tools-h") ?? c.querySelector("summary"))?.textContent?.trim()),
+      ),
+    ).toEqual(["Edit", "View", "Links"]);
     expect(await panel.locator("button").evaluateAll((bs) => bs.map((b) => b.id))).toEqual([
       "formatSrc",
       "finishSrc",
@@ -132,6 +132,10 @@ test.describe("one view switch (PG-D3)", () => {
       "theme",
       "accessible",
     ]);
+    // Links stay closed until opened so Edit / View stay effortless (RM9.354).
+    const links = panel.locator("details.tools-links");
+    await expect(links).not.toHaveAttribute("open", "");
+    await links.locator("summary").click();
     expect(await panel.locator("a").evaluateAll((as) => as.map((a) => a.textContent?.trim()))).toEqual([
       "Agents ↗",
       "Docs ↗",

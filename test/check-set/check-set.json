@@ -334,6 +334,15 @@
       "twin": "../defect-corpus/stair-safety/foot-against-partition.clean.arch"
     },
     {
+      "id": "stair-safety/next-flight",
+      "column": "default",
+      "profile": null,
+      "expect": "W_STAIR_NO_TRANSFER",
+      "rule": null,
+      "plan": "../defect-corpus/stair-safety/next-flight.arch",
+      "twin": "../defect-corpus/stair-safety/next-flight.clean.arch"
+    },
+    {
       "id": "stair-safety/no-void-at-head",
       "column": "default",
       "profile": null,

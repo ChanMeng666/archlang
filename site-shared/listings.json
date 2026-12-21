@@ -1,0 +1,36 @@
+{
+  "_": "Listings and coverage a reader can open and check (RM-D315, card RM9.237). BuiltWith.vue and site-markdown.mjs read this file; labels are never retyped elsewhere. Only verified human pages: the MCP Registry API JSON endpoint stays in identity.json softwareSameAs and is not listed here. Show HN carries no score. Press articles are omitted until a stable public URL is verified.",
+  "alsoListed": [
+    {
+      "label": "ChatGPT",
+      "urlFrom": "doors.chatgpt"
+    },
+    {
+      "label": "Claude directory",
+      "url": "https://claude.ai/directory/archlang"
+    },
+    {
+      "label": "Visual Studio Marketplace",
+      "urlFrom": "identity",
+      "host": "marketplace.visualstudio.com"
+    },
+    {
+      "label": "Open VSX",
+      "urlFrom": "identity",
+      "host": "open-vsx.org"
+    },
+    {
+      "label": "MCP on Glama",
+      "url": "https://glama.ai/mcp/servers/ChanMeng666/archlang"
+    },
+    {
+      "label": "Show HN",
+      "url": "https://news.ycombinator.com/item?id=50706368"
+    },
+    {
+      "label": "Zenodo preprint",
+      "url": "https://doi.org/10.5281/zenodo.22950936",
+      "note": "Not peer-reviewed"
+    }
+  ]
+}

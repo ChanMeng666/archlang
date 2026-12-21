@@ -95,7 +95,8 @@ const BASELINE: [string, string][] = [
   // RM9.299: fridge redrawn (was 6a0a81f6) — lint work on the new marks 4091 → 4110
   ["examples/two-storey.arch", "9b6166341a7fce71aa026f1a61eede07609c9928524231de4a10f9eddc3b304c"],
   ["inline:gable-attic", "1bd6df5d3c2f9eb2215561eafcdcb683091a04c822f284e1305d5cfa668ca11f"],
-  ["inline:wing-attic", "7c1a0e73fccc089d6facf509eaa10ce95603d39dfce4cd29c3e0f5bc862902f7"],
+  // RM9.208: the roof conflict check reads both roofs of the wing (was 7c1a0e73) — lint work 955 → 1041, no drawn byte moved. Owner ruling RM-D361.
+  ["inline:wing-attic", "3ab8bdbe44637df726541539a8988405e3c729e995f748ba9897dc5493876721"],
   ["inline:section-attic", "46da5eaaf750b3ae8647c20dece00904e44efb702974ba5c6201338b712c9bdb"],
   ["inline:low-attic", "f60d68e306cd4e5a0fa614fc888a6375ced2006686303c04144bdbb0d04ab4d3"],
   ["inline:two-own-roofs", "6d6b27a3e3861c6ee7b760a50aaaf644f0c9fd0dab6169f6e03ec7c6077c8a3d"],

@@ -822,6 +822,42 @@ not an arrival: with `s1` joining levels 1–2 and `s2` levels 2–3, level 3 is
 through level 2, so nobody arrives on level 2 by `s2` — it is boarded there, and level 2 is
 walked from `s1` alone. (The arrival rooms `W_ROOM_UNREACHABLE` starts from are unchanged.)
 
+**Changing straight flights.** A room counts as one node even when a partition cuts it in two.
+For example, `vertical.reachable_levels` can list all three levels and level 2 can have
+`circulation.entranceId` equal to `s1` whether or not a door connects the two landings.
+`W_STAIR_NO_TRANSFER` on level 2 means the walls and runs separate the edge where you step
+off `s1` from the edge where you board `s2`. Check the warning alongside the graph.
+
+This check needs a single arrival from below and just one other run, climbing on, with
+matching straight stairs at both ends of each two-stop shaft, all on non-negative levels.
+It leaves a storey with its own way in from the ground alone. Both rooms must already be
+reachable and both landings clear. A short landing or a room the graph cannot reach keeps
+its own report.
+
+The arriving stairwell blocks its whole footprint. If the drawn `void` opens only part of it, there
+is floor over the flight's low end to walk on and the check says nothing. It says nothing either
+about a flight narrower than its box. The next flight blocks only the part
+with less than 2 m of headroom, using the storey's `height` (3000 mm by default). You can
+walk under its high end but still board at the foot.
+
+Only horizontal and vertical wall segments at least 2100 mm tall count as barriers.
+As in the open-shell check, a wall below a standard door head could be a parapet.
+For each door or cased opening, including one made by `open between`, the check leaves
+out every segment its cut touches, even where walls overlap. A window leaves the barrier in place.
+For a slanted or curved opening the check uses the box enclosing its cut.
+
+The check lets a point walk even outside the rooms and round the building. Every distinct
+wall face and stair edge divides the floor, so any positive gap leaves a strip to walk through.
+Furniture and body clearance play no part. A route through an omitted wall or beyond the
+drawn floor can hide a break.
+
+A missing navigation grid or exhausted budget gives no transfer warning. The check has
+5 million steps per storey. The cost grows with the number of distinct face coordinates
+on both axes and the number of barriers. In a square hall with a full partition and two
+flights, adding 98 staggered wall segments still gives a warning (103 segments in all).
+Adding one more gives a `stair-budget` skip. Walls that share coordinates can fit many
+more segments into the same budget.
+
 The edge stepped off at is the **head of the flight from the arrival side**: arriving from
 below, the end opposite where the storey below boards that run (its arrow's tail), and
 likewise from above. It is not this storey's own tail: on a middle storey whose flight
@@ -1338,9 +1374,23 @@ Opt-in like `stairs`; without `--facts` the key is absent and every other byte o
 `--overlay headroom` (`compile(src, { overlays: ["headroom"] })`) draws its `lines[]` on each
 storey's plan, labelled, and the roof's ridge (on each storey above that the roof covers too, over the
 rooms read under it). It names omitted and `unlined` rooms with `W_HEADROOM_NOT_DRAWN` and changes no figure here.
-For `no-lining`, it warns only if another room on that storey was measured under a roof lining, so an entry canopy alone leaves the hall unmeasured without a warning. It stays silent on a room that reads as open to the sky (a terrace, a deck). A known `clear_height` does not silence it, because that one figure does not say that the storey's flat ceiling covers the room; a hint quotes it.
-Like every storey fact it
-is absent from a plan that does not resolve (any error).
+For `no-lining`, the overlay skips rooms that read as open to the sky (a terrace, a deck). It names the
+others if another room on the storey was measured under a finished roof lining, even within a single
+height band. A hint quotes a known `clear_height` because that figure alone cannot tell you whether the
+storey's flat ceiling covers the room.
+
+If no room was measured under a finished lining, the overlay still warns when the storey has a standing
+roof plane of its own or a roof carried up to a room from below. Bands under a carried roof's outer
+surface give only upper limits, so this rule still applies. Even a pitched entrance canopy is enough
+to warn that the hall is unmeasured. An eaves outline alone is insufficient. Alongside the `no-lining`
+warnings, every round room or room with an arc edge that is not open air is named for its shape (`curved-room`).
+Otherwise a curved room is named only where a lining's box or a lower roof reaches it.
+
+Once the measurement runs out of steps, the remaining rooms read `budget`. The overlay warns about the budget
+where a lining's box or a lower roof may reach the room. It cannot tell which of those rooms lack a lining.
+If the separate scan for measured rooms and roof planes runs out of steps, the overlay skips the
+storey-wide warnings. Warnings based on a roof reaching an individual room still apply.
+Like every storey fact, `headroom` is absent from a plan that does not resolve (any error).
 
 On a hip roof, each sloping lining ends at its actual hips or flat collar. The room is clipped
 to those edges and measured perpendicular to the contour lines. The headroom overlay and
@@ -1544,7 +1594,9 @@ the root plan's top-level `let NAME` with a numeric literal (`4500`, which is mi
 plan's units are always mm, or `4.5m`); any other name, a
 value-function, a `let` declared twice or reassigned, or a value that is not one number is
 refused with `E_SET_OVERRIDE` (exit 2). `--against` compares the input (the new version) with an
-older file. The report is a measurement: it exits 0 whatever broke.
+older file. By default the report exits 0 even when the edit breaks a check.
+With `--lock shell`, a change to the named wall's line, thickness or height exits 2, even a
+move of 10 mm or less that leaves no wall row in `changed[]`. Its material and `status` are not read.
 
 It is built on two existing facts: `diffPlans`' room, opening and wall deltas, and the `depends`
 rows above. The main sections are listed below.
@@ -1698,7 +1750,7 @@ partial list replacement or several coordinates edited together can stay undecid
 | Furniture / fixtures | `W_FIXTURE_FLOATING`, `W_FIXTURE_BACK_TO_ROOM`, `W_FIXTURE_WRONG_ROOM`, `W_FURNITURE_OVERLAP`, `W_FURN_CLEARANCE`, `W_WC_SIDE_CLEARANCE`, `W_ACCESSIBLE_WC_SIDE_WALL`, `W_FURNITURE_OVER_WINDOW`, `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP`, `W_HOB_NO_LANDING`, `W_FOOTPRINT_TRANSPOSED`, `W_BED_UNDERSIZED`, `W_FURNITURE_ON_STAIR`, `W_FURNITURE_ON_VOID`, `W_SEAT_FACING_WALL`, `W_SEAT_DRAWN_TWICE` |
 | Circulation quality | `W_ROOM_NO_CLEAR_PATH`, `W_PATH_TOO_NARROW`, `W_CIRCUITOUS_PATH` |
 | Circulation and privacy | `W_ROOM_VIA_PRIVATE`, `W_WET_ROOM_DOOR`, `W_ENTRANCE_INTO_PRIVATE`, `W_CORRIDOR_DRAWN_INSIDE` |
-| Enclosure | `W_BOUNDARY_NO_WALL`, `W_FLOOR_UNASSIGNED`, `W_ROOM_OUTSIDE_SHELL`, `W_ROOM_PAST_ROOF`, `W_WALL_OUTSIDE_SHELL` |
+| Enclosure | `W_BOUNDARY_NO_WALL`, `W_FLOOR_UNASSIGNED`, `W_ROOF_CONFLICT`, `W_ROOM_OUTSIDE_SHELL`, `W_ROOM_PAST_ROOF`, `W_WALL_OUTSIDE_SHELL` |
 | Annotation | `W_DIM_INSIDE`, `W_DIM_OVERLAP`, `W_DIM_TEXT_MISMATCH`, `W_OPENING_NOT_DIMENSIONED`, `W_DIM_THICKNESS_UNPLACED`, `W_SCALE_WITHOUT_PAPER` |
 
 Every code is documented — with cause, fix, and example — in the
@@ -1761,6 +1813,14 @@ low ceiling alone is the clear-height rules' to report. Under a roof 2553.20 mm 
 2100 mm high under a 220 mm slab reads 1880 mm in `under_roof`, and no warning is given. Under a roof with no declared lining
 the height is an upper limit, so a figure under the limit is under it for certain; a figure over it says
 nothing, and nothing is said. The headroom over the flight on the storey it climbs from is not read here.
+
+`W_ROOF_CONFLICT` points to the second of two roofs on the same storey that follow the same
+wall or trace the same outline and give different outer heights somewhere over their shared
+area. It compares roofs with matching `status`; a roof without one counts as `existing`. A different
+starting corner, winding or extra point on a straight edge makes no difference. Two roofs
+can share a wall and have different overhangs. A wing that overlaps only part of the main
+roof is outside this check. The warning says which roof supplies a ceiling lining for
+clear heights on this storey. A room where two linings overlap is omitted.
 
 `W_ROOM_PAST_ROOF` fires when a room has floor more than 1 mm past the 0 m line of
 [a lower storey's roof](#an-attic-under-a-lower-storeys-roof) that no other roof covers. It reports the
@@ -1977,6 +2037,7 @@ label, as in every lint message. The reasons:
 | `roof-junction` | opening checks | an opening's `head` is above one roof's plane but not settled by it: another roof stands over the opening and disagrees or declares no plane, or the opening leads into a wing, or stands in the wing's own wall, whose junction with that roof is not declared |
 | `curved-opening-host` | opening checks | an opening that writes a `head` stands on a curved wall, on a storey whose roofs declare planes |
 | `slope-budget` | opening checks | comparing the storey's written heads with its roof planes would pass the step budget, so the openings not yet compared are not judged |
+| `roof-conflict-budget` | enclosure checks | the step budget ran out while comparing roofs on this storey. Warnings already proved stand and the remaining pairs are unchecked |
 | `curved-room-under-roof` | enclosure checks | a round room, or one with a curved edge, stands under the roof of a storey below that meets its floor: `W_ROOM_PAST_ROOF` does not measure how far past the line it goes |
 | `overlapping-roofs` | enclosure checks | two roofs of one storey below stand over the same floor of a room, so which of them is its ceiling is not known and `W_ROOM_PAST_ROOF` judges neither |
 | `roof-line-budget` | enclosure checks | reading the roofs of the storeys below against this floor, or the rooms against their lines, passed the step budget: `W_ROOM_PAST_ROOF` does not judge the rooms not yet read, `W_FLOOR_UNASSIGNED` nothing on the storey when the roofs themselves passed it, and `W_EXTERIOR_RING_OPEN` keeps every warning; filed by the stair checks too, when the stairs under those roofs were not read |

@@ -57,6 +57,7 @@
  */
 
 // Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
+import { TRANSFER_ROWS } from "./stair-transfer-digests.js";
 import { af7StrippedApi } from "./helpers/af7-notes.js";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, lint } from "../src/index.js";
@@ -272,6 +273,7 @@ const BASELINE: [string, string][] = [
     "ddc14db77ae347ea4efa41bd39fb9b1a5739b2b67c805826c326fa2a70ef1826", // net room stamps and basis note (was cdb61413); RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 7f034ceb)
     "test/defect-corpus/stair-safety/head-against-wall.clean.arch",
   ],
+  ...TRANSFER_ROWS,
   [
     "c0047dddd7923f1d870f659c222753e8a45ec562efdbafa3ac247b9a432aa27e", // net room stamps and basis note (was 62fd398e); RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 353f6241)
     "test/defect-corpus/stair-safety/riser-too-high.arch",

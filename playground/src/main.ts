@@ -53,6 +53,7 @@ import {
 import { createSharedNotice, shouldShowSharedNotice } from "./shared-notice.js";
 import { mountGallery } from "./gallery.js";
 import { mountNudge } from "./nudge.js";
+import type { KnobsTip } from "./knobs-tip.js";
 import { compileErrorStatus, failedToLoad, type FlashOpts, type NoticeAction, noticeMs } from "./notice-core.js";
 import { mountShell } from "./shell.js";
 import { fillGlbNote } from "./glb-note.js";
@@ -680,10 +681,13 @@ const nudge = mountNudge(
   },
 );
 if (editing) nudge.editorOpened();
+/** First-visit knobs tip (RM9.238): wired in `start` once eligibility is known. */
+let knobsTip: KnobsTip | undefined;
 /** The sheet or the editor opened: the hint stands down, and one on screen goes (nudge.ts). */
 function standDownNudge(by: "sheet" | "editor") {
   if (by === "sheet") nudge.sheetOpened();
   else nudge.editorOpened();
+  knobsTip?.dismiss();
   if (flashOn && nudgeAction && flashAction === nudgeAction) {
     endFlash();
     paintStatus();
@@ -771,7 +775,10 @@ function keepKnob(source: string, final: boolean) {
   // plan before it must neither redraw nor save over it.
   clearTimeout(debounce);
   docRenders++;
-  if (final) nudge.knobReleased();
+  if (final) {
+    nudge.knobReleased();
+    knobsTip?.dismiss();
+  }
   if (edit) {
     if (final) edit.setDoc(source);
     return;
@@ -1167,6 +1174,8 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   lastGood = { req, level: activeLevel };
   // The knobs read the parse's top-level statements and grid, which is all `knobPlan` carries.
   knobsPanel.sync(source, result.knobPlan as PlanNode | undefined, result.whole);
+  // A plan that already has knobs needs no tip pointing at them (RM9.238).
+  if (result.knobPlan) knobsTip?.dismiss();
   return true;
 }
 
@@ -1433,6 +1442,7 @@ function pickExample(label: string) {
 function switchPlan(label: string) {
   pickExample(label);
   nudge.planSwitched();
+  knobsTip?.dismiss();
 }
 // The gallery's cards and thumbnails are in the served page (gen-static.mjs): nothing here waits
 // for the example sources to mark or move through them.
@@ -1522,6 +1532,24 @@ let readyP: Promise<void> | undefined;
 // drawing is already on screen then, and nothing is waiting.
 let busyTimer: ReturnType<typeof setTimeout> | undefined;
 const chosen = choose();
+// First-visit knobs tip (RM9.238): a plain visit never calls start() until the first compile
+// (`importWhenIdle` only warms modules), so the tip is mounted as soon as the visit is known —
+// otherwise Try / Dismiss would sit in the served HTML with no handler. Dynamic import keeps
+// the module off the compilerPath startup walk.
+const tipReady = chosen
+  .then(async ({ sharedSrc, savedSrc }) => {
+    const { mountKnobsTip } = await import("./knobs-tip.js");
+    knobsTip = mountKnobsTip({
+      el: document.getElementById("knobsTip"),
+      openPlan: (label) => switchPlan(label),
+      eligible: !editing && sharedSrc === null && savedSrc === null,
+    });
+    if (knobsTip.visible()) document.documentElement.classList.remove("pg-knobs-tip-spent");
+    else document.documentElement.classList.add("pg-knobs-tip-spent");
+  })
+  .catch(() => {
+    document.getElementById("knobsTip")?.setAttribute("hidden", "");
+  });
 /**
  * Set by the reload a failed boot asks for (`up`): the new page boots at once, and never reloads
  * itself again.
@@ -1618,6 +1646,7 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
   const examples = await loadExamples();
   const { DEFAULT_EXAMPLE, EXAMPLES } = examples;
   fillGallery(examples);
+  await tipReady;
   // A link inflating past the cap was refused unread: say so above the stage (it is not a shared plan).
   if (tooLarge && !document.querySelector(".shared-notice")) {
     stageSwitchRow.before(createSharedNotice(LINK_TOO_LARGE_NOTICE, document, leaveStrip));
@@ -1751,7 +1780,7 @@ const IDLE_FALLBACK_MS = 3000;
 function importWhenIdle() {
   if (sparesData(navigator)) return;
   const warm = () =>
-    void Promise.all([loadCore(), loadExamples(), loadJobs(), loadActions()]).then(
+    void Promise.all([loadCore(), loadExamples(), loadJobs(), loadActions(), tipReady]).then(
       ([, examples]) => {
         // The gallery's samples group is data, not a compile: it joins the gallery now, as at boot.
         fillGallery(examples);

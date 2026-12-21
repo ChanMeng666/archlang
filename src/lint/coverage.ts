@@ -127,8 +127,8 @@ export type LintSkipReason =
    *  `W_SWING_OVER_STAIR` do not measure (PS2.11e), nor `W_FURNITURE_ON_STAIR` (issue #364): that
    *  landing is not judged. */
   | "curved-landing-wall"
-  /** The stair rules' counted work on the storey (`MAX_STAIR_WORK`, `src/lint/stair-facts.ts`,
-   *  charged before the work) would pass its cap: no stair on the storey is judged. */
+  /** The storey's stair measurements or the separate step meter for the walk between flights
+   *  would pass their cap. The affected check declines the storey. */
   | "stair-budget"
   /** A garage has no `door garage` on its perimeter, so `W_GARAGE_TOO_NARROW` has no vehicle
    *  door to measure its depth from (PS2.70); its width is still judged. */
@@ -181,7 +181,9 @@ export type LintSkipReason =
   /** A stair arrives where two roofs of the storeys below stand over it, or where some of it has no single
    *  roof over it (outside the roof's ring, by another roof's eaves or under another roof), so the clear
    *  height over it is not measured (`stair-under-roof`). */
-  | "stair-roof-unclear";
+  | "stair-roof-unclear"
+  /** The storey's roof pairs still to compare when the step meter ran out. */
+  | "roof-conflict-budget";
 
 /** What each family checks, as the human coverage line names it. */
 export const FAMILY_NOUN: Readonly<Record<LintFamily, string>> = {
@@ -253,6 +255,7 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "roof-line-budget": "too much roof, room and wall geometry to read the roof of the storeys below against this floor",
   "stair-roof-unclear":
     "a stair arrives where two roofs of the storeys below, or the edge of one, stand over it, so the headroom over it is not measured",
+  "roof-conflict-budget": "too many roof faces or pairs to compare on this storey",
 };
 
 /**

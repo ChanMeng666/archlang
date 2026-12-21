@@ -240,7 +240,7 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
     "wheel",
     (e) => {
       // The knobs and Checks panels scroll their own lists; the drawing does not zoom under them.
-      if ((e.target as Element | null)?.closest(".knobs, .checks")) return;
+      if ((e.target as Element | null)?.closest(".knobs, .checks, .knobs-tip")) return;
       e.preventDefault();
       settle();
       const rect = viewport.getBoundingClientRect();
@@ -256,7 +256,8 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
 
   const onDown = (e: PointerEvent) => {
     // Ignore clicks that originate on the floating toolbar buttons.
-    if ((e.target as Element | null)?.closest(".pz-toolbar, .room-card, .room-index, .knobs, .checks")) return;
+    if ((e.target as Element | null)?.closest(".pz-toolbar, .room-card, .room-index, .knobs, .checks, .knobs-tip"))
+      return;
     settle();
     viewport.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });

@@ -562,6 +562,8 @@
   width: 100%;
   margin: 0;
   accent-color: var(--redline);
+  /* Drag discoverability (RM9.238): the control looks grabable. */
+  cursor: ew-resize;
 }
 .knob input[type="range"]:focus-visible {
   outline: 2px solid var(--plum-deep);
@@ -626,6 +628,15 @@
   font-size: 12px;
   color: var(--ink);
   border-top: 1px solid var(--hairline);
+}
+/* 320 px first-use (RM9.227): keep the area readout at body size without zooming the SVG. */
+@media (max-width: 360px) {
+  .knobs-delta,
+  .knobs-delta-head,
+  .knobs-delta li {
+    font-size: 14px;
+    line-height: 1.45;
+  }
 }
 .knobs-delta[hidden] {
   display: none;
@@ -1045,7 +1056,9 @@
   margin: 0;
 }
 
-/* diagnostics drawer — paper with a redline top rule */
+/* diagnostics drawer — paper with a redline top rule.
+   Enter/exit: opacity only (RM9.354), with allow-discrete display so the flex layout can settle
+   without animating height. Reduced motion zeroes the durations. */
 #errors {
   padding: 8px 10px;
   border-top: 2px solid var(--redline);
@@ -1055,9 +1068,26 @@
   overflow: auto;
   flex-direction: column;
   gap: 6px;
+  opacity: 0;
 }
 #errors.show {
   display: flex;
+  opacity: 1;
+  transition:
+    opacity var(--dur-base) var(--ease-out),
+    overlay var(--dur-base) allow-discrete,
+    display var(--dur-base) allow-discrete;
+}
+@starting-style {
+  #errors.show {
+    opacity: 0;
+  }
+}
+#errors:not(.show) {
+  transition:
+    opacity var(--dur-base-out) var(--ease-in),
+    overlay var(--dur-base-out) allow-discrete,
+    display var(--dur-base-out) allow-discrete;
 }
 
 /* the Checks view's clean-plan line (phone layout only; chrome.css shows it) */
@@ -1780,7 +1810,7 @@
   border: 0;
 }
 
-/* Top-right: ⟲ Reset, View ▾ (its popover under it). */
+/* Top-right: Reset view, View ▾ (its popover under it). */
 .p3d-top {
   top: 10px;
   right: 10px;

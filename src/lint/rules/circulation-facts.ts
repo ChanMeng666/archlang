@@ -63,6 +63,9 @@ const nearestCache = new WeakMap<LintContext, CirculationModel | null>();
 /** The one nav grid both models of a storey share: they differ only in their seeds. */
 const gridCache = new WeakMap<LintContext, NavCache>();
 
+/** The transfer check runs after the walk. Only grid availability matters, never its eroded cells. */
+export const hasWalkGrid = (ctx: LintContext): boolean => !!gridCache.get(ctx)?.grid;
+
 /**
  * Which access graph a judgement reads (PS0.10): the WALK view — the ways in the main entrance
  * keeps (`LintContext.walkAccess()`), judged from the front door — or the FULL view, every way

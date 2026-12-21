@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**186 errors** · **127 warnings**
+**186 errors** · **129 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -272,6 +272,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_PATH_TOO_NARROW`](#w_path_too_narrow) | warning | The walk to a room squeezes below a passable width. |
 | [`W_POCKET_RUN`](#w_pocket_run) | warning | A pocket door has no wall to slide into. |
 | [`W_REASSIGN_DEPRECATED`](#w_reassign_deprecated) | warning | Reassignment (`NAME = expr`) is deprecated and will be removed in a future major version. |
+| [`W_ROOF_CONFLICT`](#w_roof_conflict) | warning | Two roofs give different heights over the same wall ring or outline. |
 | [`W_ROOM_DISCONNECTED`](#w_room_disconnected) | warning | Room has no door — it can't be entered. |
 | [`W_ROOM_LABEL_OUTSIDE`](#w_room_label_outside) | warning | A room's explicit label anchor falls outside the room. |
 | [`W_ROOM_MISSING_DEFINING`](#w_room_missing_defining) | warning | A furnished room is missing the piece that defines it. |
@@ -299,6 +300,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_STAIR_HEADROOM_LOW`](#w_stair_headroom_low) | warning | A stair arrives under the roof of a storey below with too little headroom at its head. |
 | [`W_STAIR_HEAD_VOID`](#w_stair_head_void) | warning | A void opens on the landing at the head of a flight. |
 | [`W_STAIR_NO_LANDING`](#w_stair_no_landing) | warning | A flight has no landing at its foot or head, or a landing between two flights is too short. |
+| [`W_STAIR_NO_TRANSFER`](#w_stair_no_transfer) | warning | No path connects the top of one straight stair to the foot of the next. |
 | [`W_STAIR_NO_VOID`](#w_stair_no_void) | warning | The floor of a storey covers the head of a flight that climbs to it from the storey below. |
 | [`W_STAIR_PAST_ROOF`](#w_stair_past_roof) | warning | A stair, or the void over it, runs past the line where the roof of a storey below meets the floor. |
 | [`W_STAIR_RISER_TOO_HIGH`](#w_stair_riser_too_high) | warning | A stair's drawn treads climb its storey on risers that are too high. |
@@ -4738,7 +4740,7 @@ wall exterior thickness 200 material brick scale 1 { (0,0) (1,0) }   # fixed: a 
 
 *warning* — A room is missing some or all of its headroom lines.
 
-**Cause.** Raised only by `compile()` with the opt-in `headroom` overlay (`--overlay headroom`), once per room the headroom measurement leaves out, naming the room (its id in the hint), why, and its span on the room: a curved wall runs over it, two roofs' linings cover the same floor in it, one of its figures falls outside the model range, or the measurement ran out of its step budget before it (as `describe --facts headroom` reports the room's `omitted`); a round room or one with an arc edge, and a room past a spent budget, only when a lining's box, or a lower storey's roof, reaches it. Raised too for a room under the roof of a storey below when no lining of that roof rises above this floor: only the 0.00 m line, where the roof meets the floor, is drawn, because the roof's outer surface says where the floor ends but not how high the finished ceiling is. Raised too for a room that a roof with no planes (an eaves outline) of its own storey, or of one between, keeps from the roof of a storey below that would otherwise be its ceiling (`omitted: "roof-outline"`), with that `roof` statement in a note. A lower roof that reaches this storey but has a nonrectangular patch also raises the warning (`omitted: "roof-not-carried"`), with that roof in a note. Without it, an empty room under a roof would read as one with full headroom. For `no-lining`, the warning requires another room on the same storey measured under a finished roof lining, including one carried up from below. A room open to the sky is not named. That room can lie entirely within one height band. `describe()` and `lint()` never raise it, and without the overlay nothing does.
+**Cause.** With the `headroom` overlay (`--overlay headroom`), `compile()` names each affected room once, gives the reason and points to the room's span. The hint gives its id and the corresponding `describe --facts headroom` result. Reasons include a curved wall over the room, overlapping linings and a figure outside the model range. A room left unread when the measurement runs out of steps is named only where a lining's box or a lower roof may reach it. When a lower roof covers the room but its lining does not rise above this floor, the overlay draws only the 0.00 m line where the roof meets the floor. Bands under the outer surface give only upper limits. A note points to any eaves outline that blocks a lower roof (`omitted: "roof-outline"`) or a lower roof whose nonrectangular patch prevents carrying it up (`omitted: "roof-not-carried"`). For `no-lining`, the overlay skips rooms that read as open to the sky. It names the others if another room on the same storey was measured under a finished roof lining, including one carried up from below. A measured room counts even when it lies entirely within one height band. If no room was measured under a finished lining but the storey has a standing roof plane or a roof carried up to a room from below, the overlay names both the rooms missing a lining and every round room or room with an arc edge that is not open air. It gives the shape as the reason for the latter (`curved-room`). Otherwise a curved room is named only where a lining's box or a lower roof reaches it. `describe()` and `lint()` never raise it, and without the overlay nothing does.
 
 **Fix.** For `no-lining`, write `ceiling <mm>` on the roof that covers the room, or declare that roof. For geometry problems, draw the room straight-edged, keep curved walls and other roofs' linings off it, or read its headroom from the section instead. Under a lower storey's roof, declare the lining that runs on up past this floor: `ceiling <mm>` on that roof and, if it has a `flat <mm>`, `clear <mm>` on its `level` in place of that. The rest of the plan's lines are drawn either way.
 
@@ -5218,6 +5220,27 @@ total = total + 100   # warning: deprecated reassignment; bind a new name instea
 ```arch static
 let total = 0
 let total2 = total + 100   # fixed: a new name
+```
+
+## W_ROOF_CONFLICT
+
+*warning* — Two roofs give different heights over the same wall ring or outline.
+
+**Cause.** On one storey, two roofs follow the same wall or have the same outline. Their outer planes differ in height somewhere by more than 0.000001 mm. Only roofs with matching `status` are compared, and a roof without one counts as `existing`. A partial overlap with a wing is allowed. In rooms with no other roof above them, clear heights on this storey use the declared ceiling lining. Rooms where two linings overlap are omitted.
+
+**Fix.** Keep the intended roof and put its ceiling on that declaration. For a replacement, mark the old roof `status demolish` and its replacement `status new`.
+
+```arch static
+wall id=main exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+roof overhang 400 wall main ridge x pitch 37 eaves 1250
+roof overhang 400 wall main rise up pitch 37 eaves 1250 ceiling 1340 flat 2240
+```
+
+**Fixed.**
+
+```arch static
+wall id=main exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+roof overhang 400 wall main ridge x pitch 37 eaves 1250 ceiling 1340 flat 2240
 ```
 
 ## W_ROOM_DISCONNECTED
@@ -5765,6 +5788,59 @@ stair id=s at (500,200) size 900x2350 dir up   # lint: the partition stands 400 
 ```arch static
 wall id=p partition thickness 100 { (0,3600) (4000,3600) }
 stair id=s at (500,200) size 900x2350 dir up   # fixed: 1000 mm past the bottom step
+```
+
+## W_STAIR_NO_TRANSFER
+
+*warning* — No path connects the top of one straight stair to the foot of the next.
+
+**Cause.** The room graph reaches both stairs, but walls cut off the walk between their landings. A room can span both sides of a partition. The check blocks the arriving stairwell and only the part of the next flight with less than 2 m of headroom. It allows any gap and skips low walls and every segment a door or opening cuts.
+
+**Fix.** Put a door or opening through the partition or move a stair to leave a path between the landings.
+
+```arch static
+level 1 {
+  wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,8000) (0,8000) close }
+  room id=h1 at (100,100) size 7800x7800 label "Hall"
+  door at (6000,8000) width 1000 wall w hinge left swing in
+  stair id=s1 at (1000,3000) size 1000x3000 dir up
+}
+level 2 {
+  wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,8000) (0,8000) close }
+  room id=h2 at (100,100) size 7800x7800 label "Landing"
+  stair id=s1 at (1000,3000) size 1000x3000 dir down
+  stair id=s2 at (2500,3000) size 1000x3000 dir up
+  wall id=p partition thickness 100 { (2250,100) (2250,7900) }
+}
+level 3 {
+  wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,8000) (0,8000) close }
+  room id=h3 at (100,100) size 7800x7800 label "Attic"
+  stair id=s2 at (2500,3000) size 1000x3000 dir down
+}
+```
+
+**Fixed.**
+
+```arch static
+level 1 {
+  wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,8000) (0,8000) close }
+  room id=h1 at (100,100) size 7800x7800 label "Hall"
+  door at (6000,8000) width 1000 wall w hinge left swing in
+  stair id=s1 at (1000,3000) size 1000x3000 dir up
+}
+level 2 {
+  wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,8000) (0,8000) close }
+  room id=h2 at (100,100) size 7800x7800 label "Landing"
+  stair id=s1 at (1000,3000) size 1000x3000 dir down
+  stair id=s2 at (2500,3000) size 1000x3000 dir up
+  wall id=p partition thickness 100 { (2250,100) (2250,7900) }
+  door at (2250,1000) width 900 wall p
+}
+level 3 {
+  wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,8000) (0,8000) close }
+  room id=h3 at (100,100) size 7800x7800 label "Attic"
+  stair id=s2 at (2500,3000) size 1000x3000 dir down
+}
 ```
 
 ## W_STAIR_NO_VOID

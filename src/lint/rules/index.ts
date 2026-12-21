@@ -61,6 +61,8 @@ import { corridorDrawnInside, entranceIntoPrivate, roomViaPrivate, wetRoomDoor }
 import { reachability } from "./reachability.js";
 import { roomPastRoof } from "./room-past-roof.js";
 import { stairUnderRoof } from "./stair-under-roof.js";
+import { roofConflict } from "./roof-conflict.js";
+import { stairNoTransfer } from "./stair-transfer.js";
 import { habitableNoWindow, labelPieceMissing, roomMissingDefining, tableNoSeat } from "./room-contents.js";
 import { balconyNoDoor, outdoorOverlapsRoom } from "./outdoor.js";
 import { roomNotEquatorFacing } from "./site.js";
@@ -265,6 +267,8 @@ export const LINT_RULES: readonly LintRule[] = [
   // too little headroom at its head. Appended LAST, so no existing diagnostic moves within the array; silent
   // on a storey no roof is carried onto.
   stairUnderRoof,
+  roofConflict,
+  stairNoTransfer,
 ];
 
 export type { LintContext, LintRule } from "../context.js";

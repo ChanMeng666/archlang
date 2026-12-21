@@ -14,6 +14,8 @@ export const KEYS = {
   lintProfile: PREFIX + "lintProfile",
   /** Set once the Make-your-own nudge has been shown (nudge.ts): it is never shown again. */
   nudged: PREFIX + "nudged",
+  /** Set once the first-visit knobs tip has been shown or dismissed (knobs-tip.ts, RM9.238). */
+  knobsTip: PREFIX + "knobsTip",
 };
 
 export function readStr(key: string): string | null {

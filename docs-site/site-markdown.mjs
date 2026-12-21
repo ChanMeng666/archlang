@@ -533,16 +533,19 @@ export function siteMarkdown(src, deps) {
         if (typeof v !== "string") throw new Error(`site-markdown: BuiltWith's caption names ${m}, which has no text`);
         return literal(v);
       });
+    // Listings from site-shared/listings.json (RM9.237), resolved the way BuiltWith.vue resolves them.
     const { softwareSameAs } = JSON.parse(read("site-shared", "identity.json"));
-    const chatgpt = pull(vue, /\{ label: "([^"]+)", url: doors\.chatgpt\.url \}/, "BuiltWith's ChatGPT listing")[1];
-    const listed = [
-      ...pull(vue, /const LISTED = \[([\s\S]*?)\] as const;/, "BuiltWith's LISTED")[1].matchAll(
-        /\{ host: "([^"]+)", label: "([^"]+)" \}/g,
-      ),
-    ].map(([, host, label]) => {
-      const url = softwareSameAs.find((u) => new URL(u).host === host);
-      if (!url) throw new Error(`site-markdown: identity.json's softwareSameAs has no ${host} listing`);
-      return `[${label}](${url})`;
+    const listingsFile = JSON.parse(read("site-shared", "listings.json"));
+    const listed = (listingsFile.alsoListed ?? []).map((row) => {
+      let url;
+      if (row.urlFrom === "doors.chatgpt") url = doorsFile.doors.chatgpt.url;
+      else if (row.urlFrom === "identity") {
+        url = softwareSameAs.find((u) => new URL(u).host === row.host);
+        if (!url) throw new Error(`site-markdown: identity.json's softwareSameAs has no ${row.host} listing`);
+      } else if (typeof row.url === "string") url = row.url;
+      else throw new Error("site-markdown: listings.json row has no resolvable URL");
+      const note = row.note ? ` (${row.note})` : "";
+      return `[${row.label}](${url})${note}`;
     });
     if (listed.length === 0) throw new Error("site-markdown: parsed no BuiltWith listings");
     const add = plain(pull(vue, /<a :href="criteria">([^<]+)<\/a>/, "BuiltWith's criteria link")[1]);
@@ -559,7 +562,7 @@ export function siteMarkdown(src, deps) {
           )
           .join("\n"),
         `${c.communityNote} [${add}](${c.criteria})`,
-        `${also}: ${[`[${chatgpt}](${doorsFile.doors.chatgpt.url})`, ...listed].join(" · ")}`,
+        `${also}: ${listed.join(" · ")}`,
       ].join("\n\n") + "\n\n"
     );
   });

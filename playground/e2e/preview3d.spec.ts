@@ -1074,7 +1074,7 @@ test.describe("Plan | 3D on the stage (card X5)", () => {
     await mounted(page);
     const knobs = page.locator("#preview3d details.knobs");
     await expect(knobs).toBeVisible();
-    await expect(knobs.locator("summary")).toHaveText("Knobs (3)");
+    await expect(knobs.locator("summary")).toHaveText("Knobs (3) · drag a number");
     await markOld(page);
     await knobs.locator('input[type="range"][data-knob="LIVING"]').fill("6000");
     await mounted(page, true);
@@ -1164,13 +1164,13 @@ test.describe("Plan | 3D on the stage (card X5)", () => {
     await expect(page.locator("#preview3d .p3d-top")).not.toContainText("GLB");
     await openShare(page);
     const note = page.locator("#share #glbNote");
-    await expect(note).toBeVisible();
-    await expect(note).toContainText("not validated here");
+    await expect(note.locator(".tools-note-lead")).toContainText("not validated here");
+    await note.locator("summary").click();
     await expect(note.locator("code")).toHaveText("npx -y @chanmeng666/archlang-3d build plan.arch -o plan.glb");
     const button = page.locator("#share").getByRole("button", { name: "Download GLB" });
     await expect(button).toHaveAttribute("aria-describedby", "glbNote");
     await expect(button).toHaveAccessibleDescription(
-      "The whole plan as a GLB, written in your browser and not validated here. npx -y @chanmeng666/archlang-3d build plan.arch -o plan.glb writes the same file and checks it with the Khronos glTF validator.",
+      /The whole plan as a GLB, written in your browser and not validated here[\s\S]*npx -y @chanmeng666\/archlang-3d build plan\.arch -o plan\.glb/,
     );
     expect(glbChunks, "the GLB writer is not fetched before the click").toEqual([]);
 

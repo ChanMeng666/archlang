@@ -177,7 +177,7 @@ function factsFor(ctx: LintContext): StoreyStairs | null {
  * to stands in the way whole. That is how a landing at half a storey, with under 2 m beneath it, is
  * all in the way, and the last flight's high end is passed under.
  */
-function lowParts(f: StairFacts, height: number, ctx: LintContext): Array<BBox | null> {
+export function lowParts(f: StairFacts, height: number, ctx: LintContext): Array<BBox | null> {
   const v = f.v;
   if (f.well) return piecesOf(v);
   const len = runLength(v);

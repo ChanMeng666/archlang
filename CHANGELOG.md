@@ -7,7 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Playground 3D Inspect / Present floating cards, Present status/alert bars, and the Walk map / route bar share the 3px control radius (RM-D371..RM-D374); docs `BuiltWith` and `/extend` cards without a picture use a drafting-grid preview (tier + start command + `noPicture`) instead of an empty framed placeholder.
+- Playground and docs Priority 3 UX (cards RM9.238, RM9.227, RM9.236, RM9.237; standing RM-D371..RM-D374): a first-visit tip points at Knobs and opens Resizable Flat; knob sliders carry a drag affordance; edit mode hides the duplicate plan Walk so Walk lives once per mode; Checks softly suggests `residential-basic` from dwelling traits without overriding a saved profile; the 320 px knobs readout stays body-size page text; docs `BuiltWith` listing arrows use a non-breaking space, listings come from `site-shared/listings.json`, and the home How/gallery bands pack tighter on wide screens.
+- Playground UX polish (RM9.354): Share groups Links vs Export & download and tucks the GLB CLI
+  validator behind a disclosure; More puts Edit first and Related sites behind Links; static example
+  “Open in the editor” opens with `&edit`; gallery cards use Docs-style border hover (no lift);
+  Source mount and hash-nav blanks fade quietly; error notice and diagnostics drawer enter/exit on
+  motion tokens; undo clears stale lint marks and fixes RM9.240 gallery/history and mobile Checks
+  focus edges. Docs ArchLive moves SOURCE/.ARCH into a header strip and says when the previous plan
+  is shown.
+
 ### Added
+
+- The list of packages and tools built on ArchLang now includes the community tool `hausverwaltung` by gerontec (#1985): property and facility management that attaches ArchLang's exported PDF, SVG, PNG and DXF files to flats and properties as links, without reading what is in them. It is in the README, the docs site's /extend page, `llms.txt` and `https://archlang.uk/community.json`, all written by `npm run gen:doors` from `site-shared/community.json`, marked independent and not reviewed, and listed without a picture.
+- Lint warning `W_ROOF_CONFLICT` names two roofs that give different heights over the same wall ring or outline. It points to the second roof and explains how their ceiling linings affect clear heights on that storey.
+- `lint` warns with `W_STAIR_NO_TRANSFER` when walls cut off the walk between straight flights on an intermediate floor, even when the room graph reaches both. The check allows passage under the high end of the next flight and through every wall a door or opening cuts. It leaves out walls below 2,100 mm.
+- The [extension guide](https://archlang.uk/extend#check-a-tarball-before-use) shows how to check a local ArchLang tarball offline, from installation through removal.
+- The [local extension preview](https://archlang.uk/extend#preview-a-local-edit) example marks failed reads and compiles in the SVG and keeps late runs from overwriting newer previews.
+- The [author check](https://archlang.uk/extend#check-your-element) compares an extension's declared hooks with observations from sample plans, including SVG and DXF geometry.
+
+- The [strict TypeScript example](https://archlang.uk/extend#write-the-desk-in-strict-typescript) checks a custom desk element using public types and shows how to compile a separate receiver.
 
 - The installed README and [extension guide](https://archlang.uk/extend#without-a-fork) now share two offline programs. Check a window width, then draw and resize a desk and return to the plain plan. The installed-host check `installed_proof.mjs` now refuses a linked `node_modules` directory, and started with `--preserve-symlinks-main` it runs its checks instead of exiting 0 without them. The steps for accepting an edit also ask that the new draft compiles without errors.
 
@@ -88,6 +109,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The playground's 3D Inspect, Present and Walk surfaces share one motion language and clearer controls (card RM9.353): Inspect floats over the stage instead of squeezing the canvas; Present keeps a stable panel height across Look / Views / Export; Reset controls name their target (`Reset view`, `Clear inspection`, `Reset appearance`, `Reset settings`); section cuts read as Across / Height / Along; Walk shows a short cue with a `?` keyboard disclosure instead of a dense one-line legend. Appear/disappear and presses use the shared duration tokens and honour reduced motion. Startup and compiler-path bundles are unchanged.
 - Five kitchen and utility symbols read more clearly at 1:100 (card RM9.299). Footprints, heights, orientations and handedness stay the same. Below, width, depth and short side are W, D and S. Depths run from the wall to the front.
   - `dishwasher` replaces two lines at 30% and 50% D with a plate rack. Four teeth centred at offsets of ±9% and ±27% S run from 20% to 65% D, crossing rails 70% S wide at 29% and 56% D. The bar (28% W at 93% D) becomes a recess (44% W by 7% D, centre at 91.5% D, radius 3.5% S).
   - `fridge` adds five rear vents at 10% S pitch from 8.5% to 21.5% S. The bar (32% W at 93% D) becomes a straight recess (48% S by 4.4% S with fully rounded ends). The door face, vertical split and pull centre stay in place.
@@ -132,10 +154,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The blanket seam of a `crib` and the mirror edges of a `vanity` draw as straight lines when the arc could leave the model range (a very wide, shallow piece, or one placed near the edge of the range) or when DXF rounding could shift its ends by more than its rise (card RM9.325). A `crib` 10000 mm by 10 mm drew an arc of radius 35,697,145 mm. Usual sizes are byte-identical.
+- `impact --lock` now reports wall moves of 10 mm or less, height changes and other geometry edits omitted from the ordinary change rows.
+
 - In an attic, `W_FLOOR_UNASSIGNED` now leaves only the dormer's footprint for a room to claim beyond the roof line. Extending the attic over that floor or drawing a separate bay clears both warnings, even when two roofs cover the bay together. `W_ROOM_PAST_ROOF` can still trim the opposite edge. A proved warning survives the analysis limit, and a plugin statement without `reads` prevents an automatic edit (card RM9.293).
 - In an attic, a terrace or deck that reaches the eaves in two separate places now leaves the roof line intact between them. A room there with walls on its other three sides no longer gets `W_EXTERIOR_RING_OPEN`. The check also follows a gable past a short return to where it crosses the roof line and recognizes a wall end shared by two enclosed rooms (card RM9.296).
 - Headroom now excludes the inside of a sealed chimney in one room. The WoFlV table withholds the counted area if the chimney is too low or too small. It also withholds for a flue that crosses a room boundary. `--facts woflv` names the wall. Room net area still excludes only the brickwork (card RM9.312).
-- `--overlay headroom` now warns once for each room without a lining when another room on the same storey was measured under a finished roof lining. An empty wing can otherwise look like it has full headroom. A terrace gets no warning. The drawing stays the same (card RM9.200).
+- `--overlay headroom` warns once per room without a lining beside a room measured under a finished roof lining, skipping open-air rooms. When no room has a measured lining, a roof plane on the storey or a roof carried up to a room from below triggers the same warnings and names curved rooms for their shape. Bands under the outer surface alone give only upper limits. The drawing stays the same (card RM9.200).
 - A plugin's `ElementDef.reads` is charged to the step meter, and a spanless element a plugin resolves under a built-in kind proves nothing (card RM9.287): the error-value sweep pays for every declared id, expression node, string part and function parameter before it reads them, so a declaration longer than the plan's budget ends in `E_STEP_LIMIT` instead of an unbounded walk; and `describe --facts depends` lists such an element under `unknown` (`no-statement`) instead of an empty row. Plans without such a plugin are byte-identical.
 - A roof marked `status demolish` no longer supplies a ceiling on its storey or above (card RM9.307). With a replacement roof, headroom contours, the WoFlV table and checks for rooms, stairs, wall openings and the exterior ring now read the replacement alone. The old roof and its skylights stay on the floor plan. The 3D preview, roof plan, sections and elevations omit them. Each sheet and stderr report the omission once. If no roof remains after demolition, the drawings explain the assumed flat roof and the roof plan is refused with that reason.
 - Removing a chair with no written id now shows one removal in `impact` (card RM9.56). Other furniture that only changed number stays off the list of changes.

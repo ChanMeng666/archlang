@@ -6,7 +6,8 @@
 // require), where to get it and its source (one link when the two are the same page), community.json's
 // own marking for one entry (`entryNote`, never retyped) and its start line in a fold. Each card shows
 // its entry's own picture (card RM9.241): community.json's `picture`, registered once there with its
-// alt and how it was made, linked to the full-size file; an entry with none says `noPicture` in words.
+// alt and how it was made, linked to the full-size file; an entry with none keeps a drafting-grid
+// preview (tier badge + start command + `noPicture`), never an empty framed box.
 // `list="official"`: ArchLang's own packages as plain tiles. site-markdown.mjs writes both for
 // /extend.md.
 import { community, entryNote, noPicture, official } from "../../../../site-shared/community.json";
@@ -28,7 +29,11 @@ defineProps<{ list: "community" | "official" }>();
           loading="lazy"
           decoding="async"
       /></a>
-      <p v-else class="package-cards__picture package-cards__picture--none">{{ noPicture }}</p>
+      <p v-else class="package-cards__picture package-cards__picture--none">
+        <span class="package-cards__none-kind">{{ e.tier }}</span>
+        <code class="package-cards__none-use">{{ e.use }}</code>
+        <span class="package-cards__none-label">{{ noPicture }}</span>
+      </p>
       <div class="package-cards__text">
         <PackageCard :name="e.name" :page="e.page" :author="e.author" :what="e.what" />
         <p class="package-cards__where">
@@ -125,14 +130,50 @@ defineProps<{ list: "community" | "official" }>();
   width: 100%;
   height: auto;
 }
-/* No picture yet: the words in the picture's place, at the pictures' proportions. */
+/* No picture yet: a deliberate drafting-grid preview at the pictures' proportions (RM-D366). */
 .package-cards__picture--none {
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
   aspect-ratio: 5 / 3;
-  font-size: 0.85rem;
+  box-sizing: border-box;
+  padding: 14px 16px;
+  background:
+    repeating-linear-gradient(0deg, var(--grid-line) 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(90deg, var(--grid-line) 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(0deg, var(--grid-line) 0 1px, transparent 1px 40px),
+    repeating-linear-gradient(90deg, var(--grid-line) 0 1px, transparent 1px 40px);
+  background-color: var(--paper);
   color: var(--ink-muted);
+}
+.package-cards__none-kind {
+  font-family: var(--font-display);
+  font-variation-settings: "wdth" 88;
+  font-weight: 600;
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.package-cards__none-use {
+  display: block;
+  max-width: 100%;
+  margin: auto 0;
+  padding: 8px 10px;
+  border: 1px solid var(--hairline);
+  border-radius: 3px;
+  background: var(--src-surface);
+  color: var(--src-fg);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.package-cards__none-label {
+  font-size: 0.78rem;
+  line-height: 1.4;
 }
 .package-cards__where,
 .package-cards__note {

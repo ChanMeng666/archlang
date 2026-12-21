@@ -3052,6 +3052,9 @@ with [`E_ROOF_WINDOW_HOST`](error-codes.md#e_roof_window_host).
 The window that comes out keeps its sill and head on the old slope in `describe`.
 The opening height check compares only doors, windows and openings in walls.
 
+[`W_ROOF_CONFLICT`](error-codes.md#w_roof_conflict) compares roofs only when their statuses
+match, a roof without `status` counting as `existing`.
+
 ```arch
 plan "Roof in a remodel" {
   units mm
@@ -5282,9 +5285,13 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
   `CENTER` linetype, a 2.00 m line in `HIDDEN` and a 0.00 m line in `CONTINUOUS`. A room the measurement
   leaves out (`omitted` in `describe`), or draws with its 0.00 m lines only
   (its `unlined`), is named by [`W_HEADROOM_NOT_DRAWN`](error-codes.md#w_headroom_not_drawn).
-  For `no-lining`, this requires another room on the same storey measured under a finished roof lining,
-  even one carried up from below or high enough that no contour crosses the room. A level height alone does not count. A terrace or another open-air room is not named. Where the
-  storey's clear height is known, a hint quotes it.
+  For `no-lining`, the overlay skips rooms that read as open to the sky. It warns if another room on the
+  storey was measured under a finished roof lining, even if no contour crosses that room. A hint quotes
+  the storey's clear height when known. If no room was measured under a lining, the overlay names each
+  `no-lining` room and each `curved-room` that is not open air when a standing roof has planes on the storey or a roof is
+  carried up to a room from below. Bands under the outer surface alone give only upper limits.
+  A level height or eaves outline alone does not count. On a storey with a measured lining, a curved
+  room is named only where a lining's box or a lower roof reaches it.
   For `roof-outline` and `roof-not-carried`, a note points to the roof. The drawn content is otherwise
   unchanged (only a DXF's handle seed and layer count, and a PDF's font subset and offsets, follow
   the new content), and `describe()` and `lint()` never learn the option. The lines and labels join

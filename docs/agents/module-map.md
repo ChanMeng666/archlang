@@ -242,6 +242,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `knob-delta.ts` | What a knob changed, in areas (card RM9.49): the readout under the knobs, and the check on a value typed beside a slider. | none |
 | `knob-extras.ts` | The knobs panel's exact-value input and area readout (card RM9.49), loaded on its own, off the page's startup path (index chunk, which holds knobs-panel.ts, carries only the hooks). The panel asks for it whenever it builds its rows, which… | none |
 | `knobs-panel.ts` | The Knobs panel: one slider per knob of the plan on screen (knobs.ts), in the drawing's lower-left corner (a bottom sheet on a phone). A native `<details>`, so it folds with a click or the keyboard; each slider is a native `<input… | none |
+| `knobs-tip.ts` | First-visit tip pointing at draggable numbers (card RM9.238): the half of RM9.232 that never shipped. The built-in plan has no top-level `let`, so the knobs panel is empty on a plain visit; this quiet chip (not the stage `#status` notice)… | none |
 | `knobs.ts` | Knobs (card P4, PS-D4): a slider for each plain number a plan names at its top level. | none |
 | `lazy-once.ts` | A lazy load that runs once and is shared: every call before it settles gets the same promise, and every call after it resolves gets the same value. A rejected load is forgotten, so the next call tries again, which retries the chunk on the… | none |
 | `level-switcher.ts` | The storey switcher — one `L<n>` button per `level` block of a multi-storey plan. | none |
@@ -250,6 +251,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `libs.ts` | The playground's `World` (card SR8.2): what an `import` in a plan opened here resolves to. | none |
 | `lint-core.ts` | `lint`, which no view-mode render runs (card 3.19b; edit mode, the Checks overlay, a press of Format, Finish or Repair and the DXF and TXT downloads load its chunk): the door edit mode imports statically, and the module the compile job… | none |
 | `lint-panel.ts` | The Lint section of the Checks tab — architectural soundness warnings (habitability rules) for the current plan, under the chosen advisory profile. The repair-button visibility (keyed off the same diagnostics) is wired in actions.ts. | none |
+| `lint-profile-suggest.ts` | Soft lint-profile recommendation from the plan on screen (Priority 3 UX): infer a sensible profile from room uses and storey count so Checks does not leave a first-time visitor guessing. Never picks a jurisdiction profile… | none |
 | `llm-prompt.ts` | Assemble a single paste-ready prompt for an AI assistant from the current plan: an intro line, the source in an ```arch fence, the compact `describe()` facts (rooms/areas/adjacency + an access summary), the diagnostics with line/col/fix… | none |
 | `main.ts` | The playground's startup module: the view path. It shows the drawing (the one built into the page first, then the compiled one), pans and zooms it, reports its facts, switches storeys and plans (the plan gallery in the header) and runs… | none |
 | `make-own.ts` | The Make-your-own sheet: every way to get a plan of your own, at equal weight, in the order `site-shared/doors.json` gives the playground (`order.playground`: "edit this plan here" first, the one way in that needs nothing else, card… | none |
@@ -260,6 +262,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `notice-core.ts` | The stage notice's two pure rules (main.ts `flash`): how long a message stays, and the "undo" suffix an action that rewrites the source says, and the sentence-and-button a view that did not load shows. Part of the startup chunk. | none |
 | `nudge.ts` | The one quiet hint: "Change a number and watch it redraw", the stage notice (main.ts `flash`) with an "Edit this plan" action that opens the source beside the drawing (card RM9.232; it pointed at Make your own before, whose first way in… | none |
 | `pan-zoom.ts` | Pan / zoom / fit for the SVG preview — a tiny zero-dependency controller. | none |
+| `panel-motion.ts` | Appear / disappear for lazy 3D panels (Present, Inspect, Walk options / map). Enter: opacity + translate at --dur-base on --ease-out. Exit: --dur-base-out on --ease-in, then `hidden` (CSS `.is-closing`). Under reduced motion every… | none |
 | `plan3d.ts` | The 3D preview's one way from a plan's source to its Mesh3D (card X5), apart from the DOM so a Node test runs it exactly as the page does (`playground/test/glb-export.test.ts`): what the 3D preview shows and what Download GLB writes both… | none |
 | `present3d.ts` | On-demand presentation tools shared by orbit and walk. | none |
 | `press-core.ts` | The core functions the header actions run only when a button is pressed (card 3.18): Format, Finish, Repair furniture and the DXF and TXT downloads. actions.ts reaches them through one dynamic import of this door (`loadActionsCore`), so a… | none |
@@ -344,6 +347,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `doc.ts` | A tiny Wadler/Prettier "Doc" intermediate representation and printer. | none |
 | `draw-budget.ts` | The drawing budget: before `toScene()` runs, the primitives a plan will draw are estimated over EVERY storey (a multi-storey compile holds all its pages at once), and a plan past {@link MAX_DRAW_UNITS} is one `E_DRAWING_LIMIT` instead of… | none |
 | `draw-meter.ts` | The drawing's meter (card RM9.123 (c), RM-D227; ADR 0022, third addendum): work `compile()` does WHILE it draws, which the drawing budget's estimate (`MAX_DRAW_UNITS`, `src/draw-budget.ts`, made from the IR before anything is drawn)… | none |
+| `edit.ts` | Replace a root room's literal width or its named integer binding, checking both drafts against the compiler. The edit's step meter pays for text passes, copies, tokens and node visits before the work. | charges the step meter |
 | `error-catalog-fixes-intent.ts` | GENERATED by scripts/gen-error-codes.ts from src/error-catalog.ts — do not edit by hand. Run `npm run gen:errors`. | none |
 | `error-catalog-fixes.ts` | GENERATED by scripts/gen-error-codes.ts from src/error-catalog.ts — do not edit by hand. Run `npm run gen:errors`. | none |
 | `error-catalog.ts` | The ArchLang diagnostic catalog: every `E_*` / `W_*` code with its cause, fix, and a tiny example. One source for `arch explain <CODE>` and the generated `docs/error-codes.md` (see `scripts/gen-error-codes.ts`). The codes themselves are… | none |
@@ -370,6 +374,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `id-deltas.ts` | Shared comparison of resolved elements. Never change a resolver id or a lock key. The step meter pays for pairing, declaration and storey indexes and shared candidate lists before allocation. | charges the step meter |
 | `id-spans.ts` | The byte span of an element statement's `id=<name>` name, and of the one word a did-you-mean fix rewrites (AF2), kept beside the AST. A leaf: the parser records spans here and the resolver reads them, so reading one never loads the parser. | none |
 | `identity.ts` | Process-local stable identity tokens for cache keying. | none |
+| `impact-geometry.ts` | Movement phrases shared by impact and its lock, and the lock-only geometry comparison, which charges the step meter for the segments and jambs it reads before walking them. | charges the step meter |
 | `impact.ts` | `impact(before, after)` (plan-soundness card PS4.2): change one number, see what follows, what stays put, and what breaks. The executable answer to "what changes, what must not". | none |
 | `import.ts` | Module linking — the `import` system. | none |
 | `index.ts` | ArchLang — compile declarative floor-plan source to a professional SVG. | none |
@@ -710,9 +715,11 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `per-room.ts` | The per-room checks, run as one order-preserving composite: for each room (in source order) TOO_SMALL → DISCONNECTED → NO_WINDOW → NOT_ENCLOSED → NO_FIXTURE → GARAGE_TOO_NARROW → ROOM_TOO_NARROW → GARAGE_TOO_NARROW's depth finding… | none |
 | `privacy.ts` | Circulation and privacy: four advisory rules that read the access graph (`describe().access`, the same `"probe"` graph `reachability.ts` walks). | none |
 | `reachability.ts` | Room-graph reachability: builds the room-connectivity graph from doors/openings (rooms + the literal "exterior") once, then — per room, in source order — emits W_BATH_VIA_BEDROOM and W_ROOM_UNREACHABLE, preserving the historical… | none |
+| `roof-conflict.ts` | Contradictory exterior heights over one wall ring or one outline, on a single storey. | charges the step meter |
 | `room-contents.ts` | Room-contents advisories (plan-soundness PS2.8, PS2.9): a habitable room with no window, and a furnished room missing the piece that defines it; and (product roadmap RM1.2c) a room whose label names a catalogued piece it does not hold.… | none |
 | `room-past-roof.ts` | `W_ROOM_PAST_ROOF`: a room's floor runs past the line where the roof of a storey below meets this storey's finished floor (the design `docs/plans/product-roadmap/design/roof-across-storeys.md`, § "The warning and its fix"). Past that line… | charges the step meter |
 | `site.ts` | `W_ROOM_NOT_EQUATOR_FACING` — the site layer's one advisory rule. | none |
+| `stair-transfer.ts` | A room may straddle a solid partition. The building graph can then relay an arrival to the next flight even though the two landings are on separate pieces of floor. Only judge an unambiguous change of stairs. Neither a missing circulation… | charges the step meter |
 | `stair-under-roof.ts` | A stair that arrives under the roof of a storey below (product roadmap RM9.298): one finding per stair, read on the storey where it arrives. | none |
 | `stairs.ts` | Stair safety (plan-soundness PS2.11e, the stair bullets, and PS2.34): a door swinging over a flight or its landing, a flight with no landing at its foot or head, a doorway onto a flight's side, a void where a flight arrives, a flight too… | none |
 | `vertical.ts` | `W_STAIR_UNMATCHED` — a run of vertical circulation that connects nothing. | none |

@@ -9,18 +9,19 @@
  * (PS0.23), so a lock on it could follow another element. Such a lock, and one naming no
  * element `impact` compares, is refused with `E_LOCK_UNNAMED`, and the hint says to write `id=`.
  *
- * **What a violation is.** The lock reads `impact`'s own `changed[]` (pairing by resolved id,
- * on top of `diffPlans`), so it sees exactly the change classes that report sees on the lowest
- * storey: `moved` (also an opening slid along an unchanged wall), `resized` (a wall's length,
- * a room's edges, an opening's width), `rehosted` (another wall, relation or joined spaces),
- * `rethickened`, `vanished`/`appeared`, a door's `swing` (its hinge side or swing direction),
- * and `changed` (any other resolved field: a door's kind, a window's sill, a 10 mm nudge below
- * `diffPlans`' tolerance). A relabel is not a violation: a label is not geometry. Each violation
- * is `E_LOCKED_ELEMENT_CHANGED` with the element's span on each side it exists on.
+ * **What a violation is.** Use the lowest storey's non-derived change row when present.
+ * A relabel alone is harmless. With no actionable row, impact checks the locked geometry
+ * itself: a wall can move within diff's tolerance or change height, a relabel can hide a
+ * room edit, and an opening or a placed element can turn in place. Hosted openings are
+ * separate from their wall. Each violation carries the spans on the sides that exist.
  *
- * Pure, synchronous, deterministic; one map lookup per locked id.
+ * Pure, synchronous, deterministic. After indexing the rows, each locked id costs map
+ * lookups and at most a linear comparison of that element's geometry.
  */
 
+import { withStepMeter } from "./expr.js";
+import { geometryChange } from "./impact-geometry.js";
+import type { ResolvedElement } from "./ir.js";
 import type { Span } from "./diagnostics.js";
 
 /** Where an element's statement stands on one side: its byte span, in `file` when imported. */
@@ -61,7 +62,7 @@ export interface LockRefusal {
 export interface ImpactLock {
   /** Checked, with no violation and no refusal. */
   ok: boolean;
-  /** Both sides resolved, so the lock was compared at all. */
+  /** Both sides resolved and the comparison completed within its step budget. */
   checked: boolean;
   /** The locked ids, deduplicated, in the order given. */
   locked: string[];
@@ -84,6 +85,15 @@ export interface LockElement {
 export interface LockSide {
   elements: ReadonlyMap<string, LockElement>;
   upper: ReadonlySet<string>;
+}
+
+/** @internal Only impact has resolved bodies. The public row-only check still accepts plain sides. */
+export interface ResolvedLockElement extends LockElement {
+  resolved?: ResolvedElement;
+}
+
+export interface ResolvedLockSide extends LockSide {
+  elements: ReadonlyMap<string, ResolvedLockElement>;
 }
 
 /** The part of an `ImpactChange` the lock reads. */
@@ -116,6 +126,17 @@ export function checkLocks(
   ids: readonly string[],
   before: LockSide | null,
   after: LockSide | null,
+  changed: readonly ChangeLike[],
+): ImpactLock {
+  // An independent meter for the extra geometry scans. Never certify a partial comparison.
+  const result = withStepMeter(0, () => compareLocks(ids, before, after, changed));
+  return "value" in result ? result.value : compareLocks(ids, null, null, []);
+}
+
+function compareLocks(
+  ids: readonly string[],
+  before: ResolvedLockSide | null,
+  after: ResolvedLockSide | null,
   changed: readonly ChangeLike[],
 ): ImpactLock {
   const locked = [...new Set(ids)];
@@ -159,8 +180,14 @@ export function checkLocks(
       });
       continue;
     }
-    const c = byId.get(id);
-    if (!c || c.change === "relabeled") continue;
+    const row = byId.get(id);
+    const c =
+      row && row.change !== "relabeled"
+        ? row
+        : a?.resolved && b?.resolved
+          ? geometryChange(a.resolved, b.resolved)
+          : undefined;
+    if (!c) continue;
     const kind = word((b ?? a)!.kind);
     const swung = a?.swing !== undefined && b?.swing !== undefined && a.swing !== b.swing;
     const swingPhrase = swung ? `swing ${a!.swing} → ${b!.swing}` : "";

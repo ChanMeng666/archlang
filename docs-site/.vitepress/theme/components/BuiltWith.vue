@@ -1,15 +1,16 @@
 <script setup lang="ts">
 // Built with ArchLang: the community projects, read from site-shared/community.json, the one list
-// every surface shares (RM-D288), and the listings a reader can open and check (RM-D315). It names
-// no project that is not in community.json (others add themselves through the criteria), and it
-// shows no star, download, install or score number. Nothing here retypes a name, an author or a
-// URL: the cards are community.json's entries, the listing links are identity.json's
-// `softwareSameAs` (chosen by host) and doors.json's ChatGPT app. One tile per entry (card RM9.241),
-// each with the entry's own picture as community.json registers it (file, size and the alt that
-// credits its author), lazy, with its width and height set so nothing shifts; an entry with none
-// says `noPicture` in words. Under it one quiet line names the entry, its author, its licence and its
-// marking, worded as the README's caption (`pictureCaption` in scripts/community-list.ts).
-// site-markdown.mjs reads this component for /index.md.
+// every surface shares (RM-D288), and the listings a reader can open and check (RM-D315, RM9.237).
+// It names no project that is not in community.json (others add themselves through the criteria),
+// and it shows no star, download, install or score number. Nothing here retypes a name, an author
+// or a URL: the cards are community.json's entries; the listing links are site-shared/listings.json
+// (ChatGPT from doors.json, Marketplace/Open VSX from identity.json by host, the rest as verified
+// URLs). One tile per entry (card RM9.241), each with the entry's own picture as community.json
+// registers it (file, size and the alt that credits its author), lazy, with its width and height
+// set so nothing shifts; an entry with none keeps a drafting-grid preview (tier badge + start
+// command + `noPicture`), never an empty framed box. Under it one quiet line names the entry,
+// its author, its licence and its marking, worded as the README's caption (`pictureCaption` in
+// scripts/community-list.ts). site-markdown.mjs reads this component for /index.md.
 import {
   community,
   communityNote,
@@ -18,24 +19,30 @@ import {
   pictureNote,
 } from "../../../../site-shared/community.json";
 import { softwareSameAs } from "../../../../site-shared/identity.json";
+import listings from "../../../../site-shared/listings.json";
 import { doors } from "../doors";
 // The tile itself is shared with the /extend page's cards (PackageCards.vue).
 import PackageCard from "./PackageCard.vue";
 
-/** The listings shown, by the host of an identity.json `softwareSameAs` URL, and what each is. */
-const LISTED = [
-  { host: "marketplace.visualstudio.com", label: "Visual Studio Marketplace" },
-  { host: "open-vsx.org", label: "Open VSX" },
-] as const;
+type ListingRow =
+  | { label: string; urlFrom: "doors.chatgpt" }
+  | { label: string; urlFrom: "identity"; host: string }
+  | { label: string; url: string; note?: string };
 
-const listings = [
-  { label: "ChatGPT", url: doors.chatgpt.url },
-  ...LISTED.map(({ host, label }) => {
-    const url = softwareSameAs.find((u) => new URL(u).host === host);
-    if (!url) throw new Error(`BuiltWith: identity.json's softwareSameAs has no ${host} listing`);
-    return { label, url };
-  }),
-];
+const rows = listings.alsoListed as ListingRow[];
+
+const resolved = rows.map((row) => {
+  if ("urlFrom" in row && row.urlFrom === "doors.chatgpt") {
+    return { label: row.label, url: doors.chatgpt.url };
+  }
+  if ("urlFrom" in row && row.urlFrom === "identity") {
+    const url = softwareSameAs.find((u) => new URL(u).host === row.host);
+    if (!url) throw new Error(`BuiltWith: identity.json's softwareSameAs has no ${row.host} listing`);
+    return { label: row.label, url };
+  }
+  if ("url" in row) return { label: row.label, url: row.url, note: row.note };
+  throw new Error("BuiltWith: listings.json row has no resolvable URL");
+});
 </script>
 
 <template>
@@ -53,7 +60,11 @@ const listings = [
               loading="lazy"
               decoding="async"
           /></a>
-          <p v-else class="built-with__picture built-with__picture--none">{{ noPicture }}</p>
+          <p v-else class="built-with__picture built-with__picture--none">
+            <span class="built-with__none-kind">{{ e.tier }}</span>
+            <code class="built-with__none-use">{{ e.use }}</code>
+            <span class="built-with__none-label">{{ noPicture }}</span>
+          </p>
           <p class="built-with__caption">{{ e.name }} by {{ e.author }} · {{ e.licence }} licence · independent {{ e.tier }}, {{ pictureNote }}</p>
           <PackageCard :name="e.name" :page="e.page" :author="e.author" :what="e.what" />
         </li>
@@ -63,9 +74,11 @@ const listings = [
       </p>
       <p class="built-with__listed">
         <span class="built-with__listed-label">Also listed in</span>
-        <template v-for="(l, i) in listings" :key="l.url"
+        <template v-for="(l, i) in resolved" :key="l.url"
           ><template v-if="i > 0"> · </template
-          ><a :href="l.url" target="_blank" rel="noopener">{{ l.label }} ↗</a></template
+          ><a :href="l.url" target="_blank" rel="noopener"
+            >{{ l.label }}&nbsp;↗</a
+          ><template v-if="l.note"> ({{ l.note }})</template></template
         >
       </p>
     </div>
@@ -74,7 +87,7 @@ const listings = [
 
 <style scoped>
 .built-with {
-  padding-block: clamp(72px, 10vw, 128px) 0;
+  padding-block: clamp(48px, 7vw, 96px) 0;
 }
 .built-with__inner {
   max-width: 1152px;
@@ -82,7 +95,7 @@ const listings = [
   padding-inline: 24px;
 }
 .built-with__title {
-  margin: 0 0 clamp(20px, 3vw, 32px);
+  margin: 0 0 clamp(16px, 2.5vw, 28px);
   border: 0;
   padding: 0;
   font-family: var(--font-display);
@@ -95,7 +108,7 @@ const listings = [
 .built-with__tiles {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(32px, 4vw, 56px) clamp(20px, 3vw, 40px);
+  gap: clamp(24px, 3vw, 40px) clamp(16px, 2.5vw, 32px);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -134,14 +147,50 @@ const listings = [
   line-height: 1.45;
   color: var(--ink-muted);
 }
-/* No picture yet: the words in the picture's place, at the pictures' proportions. */
+/* No picture yet: a deliberate drafting-grid preview at the pictures' proportions (RM-D366). */
 .built-with__picture--none {
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
   aspect-ratio: 5 / 3;
-  font-size: 0.85rem;
+  box-sizing: border-box;
+  padding: 14px 16px;
+  background:
+    repeating-linear-gradient(0deg, var(--grid-line) 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(90deg, var(--grid-line) 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(0deg, var(--grid-line) 0 1px, transparent 1px 40px),
+    repeating-linear-gradient(90deg, var(--grid-line) 0 1px, transparent 1px 40px);
+  background-color: var(--paper);
   color: var(--ink-muted);
+}
+.built-with__none-kind {
+  font-family: var(--font-display);
+  font-variation-settings: "wdth" 88;
+  font-weight: 600;
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.built-with__none-use {
+  display: block;
+  max-width: 100%;
+  margin: auto 0;
+  padding: 8px 10px;
+  border: 1px solid var(--hairline);
+  border-radius: 3px;
+  background: var(--src-surface);
+  color: var(--src-fg);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.built-with__none-label {
+  font-size: 0.78rem;
+  line-height: 1.4;
 }
 .built-with__note,
 .built-with__listed {

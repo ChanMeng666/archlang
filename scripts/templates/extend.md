@@ -124,6 +124,29 @@ The package omits the longer examples, sample files and installed-host check in
 That link needs a connection and follows the development branch.
 <!-- extension:end -->
 
+#### Preview a local edit
+
+From the folder above, copy `preview.mjs`, `survey_marker.mjs` and `example/markers.arch` beside
+`node_modules`. Run `node preview.mjs markers.arch` with Node 20.6 or later after each plan or
+code edit. Reopen `markers.arch.preview.svg`. A failed read or compile leaves a “No current
+preview” card. Use `archlang watch` for plain plans without the marker statements.
+
+#### Write the desk in strict TypeScript
+
+Compile the [TypeScript desk](https://github.com/ChanMeng666/archlang/tree/main/tools/extend-without-fork/strict)
+and its receiver separately. `ElementDef.kind` accepts a new name, but the return types of
+`parse` and `resolve` only allow built-in kinds. The example checks the kind at run time and
+makes one local type assertion. It requires `drawCost` even though ArchLang allows omitting it.
+On npm 1.74.1 the desk draws, but requesting dependency facts for it throws even with `reads`.
+The development build uses `reads` for those facts.
+
+#### Check your element
+
+Run the [author check](https://github.com/ChanMeng666/archlang/tree/main/tools/extend-without-fork#check-your-element)
+offline with your installed package and sample plans. It compares drawn and exported vertices,
+tests a lock and distinguishes skipped lint from zero findings. On npm 1.74.1 and the development
+build, a named theme works but a registered wall hatch still gives `W_UNKNOWN_MATERIAL`.
+
 #### More library examples
 
 To check a plan and write a DXF for a CAD colleague from your own program, follow route 2 of
@@ -199,6 +222,13 @@ What is not supported:
 - Paths inside the package (`@chanmeng666/archlang/dist/…`) are not public and can move in any
   release.
 - A plugin's own diagnostic codes are not in ArchLang's [error catalogue](/errors).
+
+### Check a tarball before use
+
+With the [receiver script and instructions](https://github.com/ChanMeng666/archlang/tree/main/tools/extend-without-fork#check-a-tarball),
+check a trusted local ArchLang archive against the sender's npm preview. One offline command
+tests the installed root, TypeScript, peer resolution, CLI and sample, then removes the packages.
+You need both the ArchLang and TypeScript archives in advance.
 
 ### Can I accept an edit to a plugin plan?
 
