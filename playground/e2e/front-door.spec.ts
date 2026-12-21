@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { expectReadableControls } from "../../e2e/control-contrast.js";
 import { DEFAULT_PLAN, enterEdit, expectPlanNamed, waitForPlan, watchStatus } from "./fixtures.js";
 
 /**
@@ -20,6 +21,17 @@ const headerControls = (page: Page) =>
   );
 
 test.describe("front door", () => {
+  for (const width of [390, 1440]) {
+    test(`view and edit controls stay readable at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/");
+      await waitForPlan(page);
+      await expectReadableControls(page);
+      await enterEdit(page);
+      await expectReadableControls(page);
+    });
+  }
+
   for (const width of [390, 800]) {
     test(`the page never scrolls sideways at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });

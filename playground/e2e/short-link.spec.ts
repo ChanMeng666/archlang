@@ -1,7 +1,9 @@
 import { expect, type Page, test } from "@playwright/test";
 import type * as Core from "../../dist/index.js";
+import { expectReadableAtBothWidths } from "../../e2e/control-contrast.js";
 import { decodePlanHash } from "../../src/cli/share-codec.mjs";
 import { makeShareWorker } from "../worker/app.js";
+import { shareKey } from "../worker/share-core.js";
 import type { Env, ShareMeta } from "../worker/types.js";
 import {
   ARC_RADIUS_ERROR_PLAN,
@@ -12,6 +14,7 @@ import {
   openShare,
   SIMPLE_PLAN,
   setEditorSource,
+  shareHash,
   waitForPlan,
   watchStatus,
 } from "./fixtures.js";
@@ -36,7 +39,7 @@ import {
  */
 async function serveShortLinks(
   page: Page,
-  events?: Array<{ blobs?: string[] }>,
+  { events, pauseRedirect }: { events?: Array<{ blobs?: string[] }>; pauseRedirect?: boolean } = {},
 ): Promise<Map<string, { value: string; metadata: ShareMeta | null }>> {
   const store = new Map<string, { value: string; metadata: ShareMeta | null }>();
   const env: Env = {
@@ -70,7 +73,11 @@ async function serveShortLinks(
       );
       await route.fulfill({
         status: res.status,
-        headers: Object.fromEntries(res.headers),
+        headers: {
+          ...Object.fromEntries(res.headers),
+          // Keep the fallback link on screen without changing the Worker's HTML or styles.
+          ...(pauseRedirect ? { "content-security-policy": "script-src 'none'" } : {}),
+        },
         body: Buffer.from(await res.arrayBuffer()),
       });
     },
@@ -80,6 +87,19 @@ async function serveShortLinks(
 
 test.describe("short links", () => {
   test.skip(!!process.env.E2E_BASE_URL, "drives the Worker's handler through local routing");
+
+  test("the stored and missing plan pages have readable fallback links", async ({ page }) => {
+    const store = await serveShortLinks(page, { pauseRedirect: true });
+    const hash = await shareHash(SIMPLE_PLAN);
+    store.set(shareKey("abcdefgh"), { value: hash.slice("#z=".length), metadata: null });
+    expect((await page.goto("/s/abcdefgh"))?.status()).toBe(200);
+    await expect(page.getByRole("link")).toHaveAttribute("href", `/${hash}`);
+    await expectReadableAtBothWidths(page);
+
+    expect((await page.goto("/s/zzzzzzzz"))?.status()).toBe(404);
+    await expect(page.getByRole("link")).toHaveAttribute("href", "/");
+    await expectReadableAtBothWidths(page);
+  });
 
   test("Copy short link → open /s/<id> → the editor holds the plan byte for byte", async ({ page }) => {
     const store = await serveShortLinks(page);
@@ -150,7 +170,7 @@ test.describe("short links", () => {
   // and the Worker's own handler marks it with the id it minted. The page sends no event for it.
   test("Send this plan to improve ArchLang: nothing until confirmed, then a short link", async ({ page }) => {
     const points: Array<{ blobs?: string[] }> = [];
-    const store = await serveShortLinks(page, points);
+    const store = await serveShortLinks(page, { events: points });
     const shares: string[] = [];
     const events: string[] = [];
     page.on("request", (r) => {

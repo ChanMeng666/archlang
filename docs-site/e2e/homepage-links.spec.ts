@@ -18,6 +18,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { controlContrast } from "../../e2e/control-contrast.js";
 // The playground's canonical decoder, run here in Node (Node ≥ 21.2 for deflate-raw; the
 // e2e-docs CI job pins Node 22).
 import { srcFromHash } from "../../playground/src/share.js";
@@ -240,6 +241,18 @@ async function bottomOf(page: Page, selector: string): Promise<number> {
   expect(box, `${selector} must render`).not.toBeNull();
   return box!.y + box!.height;
 }
+
+test("the contrast check reads the nested label on a filled home action", async ({ page }) => {
+  await page.goto("/");
+  const label = page.locator(".primary--chatgpt .primary__go");
+  await expect(label).toBeVisible();
+  const fill = await label.evaluate((el) => getComputedStyle(el).backgroundColor);
+  await page.addStyleTag({ content: `a.primary--chatgpt:visited .primary__go { color: ${fill} }` });
+  const { failures } = await page.evaluate(controlContrast);
+  expect(failures.filter((f) => f.state === "visited")).toEqual([
+    expect.objectContaining({ control: expect.stringContaining("primary--chatgpt"), ratio: "1.00" }),
+  ]);
+});
 
 test.describe("home above the fold", () => {
   for (const [width, height] of [
