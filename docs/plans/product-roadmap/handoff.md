@@ -26,7 +26,7 @@
 
 **本地剖面**　DS13、DS15、RM9.77 已合。[DS23](../drawing-set/design/roof-plan.md) 已合；BW12 另出稿（RM-D286、RM-D293）。楼梯画好前不在公共页面宣传剖面立面。余项 RM9.288、RM9.291、RM9.295、RM9.297。
 
-**第二执行位的空档**　可视化展示（[RM-D317](rulings.md#rm-d317)）已做完（余项 RM9.270、[RM9.247](cards.md#rm9-247)）。其后先接剖面线（[RM-D318](rulings.md#rm-d318)、[RM-D321](rulings.md#rm-d321)）。公共页面改版（RM-D312）余下 [RM9.236](cards.md#rm9-236)–[RM9.238](cards.md#rm9-238)、[RM9.240](cards.md#rm9-240) → RM9.223 → [RM9.227](cards.md#rm9-227)。UX/动效第二轮（[RM-D371](rulings.md#rm-d371)–[RM-D374](rulings.md#rm-d374)）：[RM9.353](cards.md#rm9-353) → [RM9.354](cards.md#rm9-354)，与改版余项同区串行。不与剖面、查看器各开一组。
+**第二执行位的空档**　可视化展示（[RM-D317](rulings.md#rm-d317)）已做完（余项 RM9.270、[RM9.247](cards.md#rm9-247)）。其后先接剖面线（[RM-D318](rulings.md#rm-d318)、[RM-D321](rulings.md#rm-d321)）。**本轮已合且线上核过：** [RM9.353](cards.md#rm9-353)（#2023）、[RM9.354](cards.md#rm9-354)（#2025）、[RM9.236](cards.md#rm9-236)/[RM9.237](cards.md#rm9-237)/[RM9.238](cards.md#rm9-238)/[RM9.227](cards.md#rm9-227)（#2026），以及 3D HUD 3px 与 `BuiltWith` drafting-grid 抛光（#2027 与本 wrap-up）。**下一轮再做：** [RM9.240](cards.md#rm9-240) 第 (4)–(11) 项、[RM9.236](cards.md#rm9-236) 余项、[RM9.223](cards.md#rm9-223)。`compilerPath` 现余 29 B（`npm run size:embed`：350,971 / 351,000）；新代码继续进懒加载/子模块 chunk，不抬上限（[RM-D373](rulings.md#rm-d373)）。不与剖面、查看器各开一组。
 
 **本地视觉车道（独占 `packages/mcp-worker/src/viewer/`）：** EMB.8、EMB.10–12 与 RM9.163–166 按依赖开，EMB.13 只按触发；合并即部署托管 worker。
 

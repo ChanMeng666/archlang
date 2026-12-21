@@ -1370,5 +1370,5 @@ RM-D289 由所有者在决策卡上选定（选项原文如下）；RM-D290 是�
 |---|---|---|
 | <a id="rm-d371"></a>RM-D371 | 本轮 UX/动效卡怎么交付与合并 | **独立分支与独立 PR；本地只跑 `npm run check:quick`（动到 docs 再加 `npm run docs:build`）；按风险档做独立评审（需要时走 `REVIEW.md`）；CI 绿后 `npm run train` 合并，并核对 docs 与 playground 两站都部署成功。** 不把本轮塞进别的功能列车，也不用本地重命令代替 CI 作为合并证据。 |
 | <a id="rm-d372"></a>RM-D372 | 本轮能不能引入暗色或 `.dark` | **严格照 ADR 0014：站点只亮色，`color-scheme: only light`，不加 `.dark`。** 与 #1041 同一约束；主题切换文案若出现，仍只描述现有可访问 SVG / 对比度选项，不暗示暗色主题。 |
-| <a id="rm-d373"></a>RM-D373 | 3D/编辑器的 UX 与动效代码能不能抬启动体积上限 | **不许抬。** 尤其 `compilerPath` 现余约 221 B（[RM9.240](cards.md#rm9-240) 第 (12) 项）；本轮新代码进懒加载/子模块 chunk，不进启动路径。超了就停下来问所有者（RM-D83）；不重取 `playground/e2e/startup-chunks.baseline.json` 除非另有所有者批准。 |
+| <a id="rm-d373"></a>RM-D373 | 3D/编辑器的 UX 与动效代码能不能抬启动体积上限 | **不许抬。** 尤其 `compilerPath` 现余约 221 B（[RM9.240](cards.md#rm9-240) 第 (12) 项）；本轮新代码进懒加载/子模块 chunk，不进启动路径。超了就停下来问所有者（RM-D83）；不重取 `playground/e2e/startup-chunks.baseline.json` 除非另有所有者批准。**补记（2026-12-21）：** 本轮合入后 `npm run size:embed` 量得 `compilerPath` 350,971 / 351,000（余 29 B）。纪律不变：仍不抬上限、新代码进懒加载/子模块 chunk；余量更紧，更要守住。 |
 | <a id="rm-d374"></a>RM-D374 | 合并前要不要独立的 UX/动效评审与真机核对 | **每个 PR 合并前做一次独立评审：UX 八条原则 + Motion 七条标准（含状态变化审计），并在真浏览器里手测。** 评审判“改后合并”或阻塞项修完再合；减少动效（`prefers-reduced-motion: reduce`）与默认动效都要过一遍。 |

@@ -322,7 +322,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.237 | 首页补全“收录与报道”一行，并把步骤段与画廊排紧 | `done` | 依赖无 | RM-D315 | 从首次修改到下游复核 | [↗](cards.md#rm9-237) |
 | RM9.238 | 演练场首次打开时指向可拖数字的提示 | `done` | 依赖 RM9.232 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-238) |
 | RM9.239 | mcp 部署后冒烟在渲染版本变化时读到未固定副本 | `done` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-239) |
-| RM9.240 | 演练场两轮改动的评审余项，与墙语句的高亮 | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-240) |
+| RM9.240 | 演练场两轮改动的评审余项，与墙语句的高亮 | `todo` | 依赖无 | RM-D373 | 从首次修改到下游复核 | [↗](cards.md#rm9-240) |
 | RM9.241 | 社区包每个一张真实成果图，出处只登记一次 | `done` | 依赖无 | RM-D288 RM-D317 | 从首次修改到下游复核 | [↗](cards.md#rm9-241) |
 | RM9.242 | 各个包的 npm 页首图 | `done` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-242) |
 | RM9.243 | “功能图鉴”页：一个功能一格，一张图加一句话 | `done` | 依赖无 | RM-D312 RM-D314 | 从首次修改到下游复核 | [↗](cards.md#rm9-243) |
@@ -425,8 +425,8 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.349 | DXF 真标注与中性面积口径图签的显式回读断言（出自竞品调研第 8 轮；`floorplan-cad` 对标） | `todo` | 依赖 RM9.47 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-349) |
 | RM9.350 | IFC4 最小交付 Spike 与边界评估（出自竞品调研第 8 轮；`floorplan-cad` 对标） | `parked` | 依赖 RM7.2 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-350) |
 | RM9.351 | 非法几何硬拦截与跨格式改图一致性回归探针（出自竞品调研第 8 轮） | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-351) |
-| RM9.353 | 3D 面的 UX 与动效统一（Inspect、Present、Walk） | `todo` | 依赖无 | RM-D371 RM-D372 RM-D373 RM-D374 | 从首次修改到下游复核 | [↗](cards.md#rm9-353) |
-| RM9.354 | 2D 演练场、静态示例与文档 live 小窗的 UX/动效收尾 | `todo` | 依赖 RM9.353 | RM-D371 RM-D372 RM-D373 RM-D374 | 从首次修改到下游复核 | [↗](cards.md#rm9-354) |
+| RM9.353 | 3D 面的 UX 与动效统一（Inspect、Present、Walk） | `done` | 依赖无 | RM-D371 RM-D372 RM-D373 RM-D374 | 从首次修改到下游复核 | [↗](cards.md#rm9-353) |
+| RM9.354 | 2D 演练场、静态示例与文档 live 小窗的 UX/动效收尾 | `done` | 依赖 RM9.353 | RM-D371 RM-D372 RM-D373 RM-D374 | 从首次修改到下游复核 | [↗](cards.md#rm9-354) |
 | RM9.355 | 阁楼楼梯检查的四处提示（#1878 余项，SunboX） | `todo` | 依赖 无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-355) |
 
 ## Closed cards (tombstones)

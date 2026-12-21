@@ -3577,21 +3577,21 @@ Playground 前端。依 [RM-D312](rulings.md#rm-d312)、[RM-D314](rulings.md#rm-
 
 #1782（[RM9.233](cards.md#rm9-233)）留下的，改在所有者个人资料库的生成器里：(12) 3D 帧的过期检查只比对图的哈希与 3D 包版本，不比对核心版本。(13) 代码行截断时可能把 `5800x4200` 这样的尺寸从中间切开。(14) 3D 那一幕左栏约 80 个词，停 12 秒，偏多。(15) 把“字号下限”一条移植到技能仓的指南；`GlyphSet.measure` 的回退参数也要同步到该技能仓。
 
-**完成：** Priority 3 UX PR。本仓可做项：(1) §4 编号清单与修订说明对齐；(2) `↗` 前改用不换行空格；(3) How 正文进 markdown 测试；(4) 滑块守卫比 `areaText` 串；(6) `.github/readme/README.md` 写明 tutorial.webp 出处；(7) 图片改为装饰、只留文字链。**余项：** (5) 已有 films 测试覆盖，未改 gen:doors；(8)(9)(10)(11)(16)(17) 与 (12)–(15)（个人资料库）未动。
+**完成：** #2026（`8b4e80a05`）。本仓可做项：(1) §4 编号清单与修订说明对齐；(2) `↗` 前改用不换行空格；(3) How 正文进 markdown 测试；(4) 滑块守卫比 `areaText` 串；(6) `.github/readme/README.md` 写明 tutorial.webp 出处；(7) 图片改为装饰、只留文字链。(5) 已有 films 测试覆盖，未改 gen:doors。**下一轮再做：** 本仓余项 (8)–(11)、(16)–(17)；个人资料库余项 (12)–(15)。
 
 <a id="rm9-237"></a>
 ### RM9.237 · 首页补全“收录与报道”一行，并把步骤段与画廊排紧 — `done` · 1 日 · opus · 依赖无
 
 文档站。依 [RM-D315](rulings.md#rm-d315)。(1) “Also listed in” 现在只有三项。补上 RM-D315 允许、但公开数据文件里还没有可读地址的几项：Claude 目录页、MCP Registry 面向人的页面（`identity.json` 里的是接口地址，打开是 JSON）、Show HN 讨论帖（只放链接，不放分数）与报道。地址进一个单一数据源并由测试把住不重敲；每个地址先核实能打开、标签与内容相符，核实不了的不放。(2) 首页实测仍约 11 屏：步骤、入口卡与影片叠成 1.9 屏，画廊 1.5 屏。在不动 PS §4 小节顺序的前提下排紧（例如影片与入口卡并排、画廊收成一行），改前改后各量一次屏数与可见词数。
 
-**完成：** Priority 3 UX PR。`site-shared/listings.json` 为单一数据源：ChatGPT、Claude 目录、Marketplace、Open VSX、Glama（面向人的 MCP 页）、Show HN、Zenodo 预印本（注明未经同行评审）；报道 URL 未核实故未放；PulseMCP 对爬虫 403 未放。How 宽屏下入口卡与影片并排，画廊宽屏收成一行六卡、收短上下边距。屏数请在预览上量一次。
+**完成：** #2026（`8b4e80a05`）。`site-shared/listings.json` 为单一数据源：ChatGPT、Claude 目录、Marketplace、Open VSX、Glama（面向人的 MCP 页）、Show HN、Zenodo 预印本（注明未经同行评审）；报道 URL 未核实故未放；PulseMCP 对爬虫 403 未放。How 宽屏下入口卡与影片并排；线上 `archlang.uk` 桌面画廊已是单行六卡，上下边距已收紧。
 
 <a id="rm9-238"></a>
 ### RM9.238 · 演练场首次打开时指向可拖数字的提示 — `done` · 1 日 · opus · 依赖 RM9.232
 
 Playground 前端。[RM9.232](cards.md#rm9-232) 第 (1) 项没有交付的一半。现状：`gen-static` 拒绝带顶层 `let` 的默认示例，所以首次打开的图（Laneway House）没有滑块；改过文案的提示仍在第三次切换示例时才出现，且多个启动测试要求普通访问时不显示提示条。先出方案再动手，二选一或另提：(a) 允许默认示例带一个滑块，并说明预渲染页如何在不编译的前提下画出它；(b) 在预渲染 HTML 里放一行不依赖脚本的静态提示。两种都要先量启动 chunk：`compilerPath` 在 #1777 后是 343,612 / 344,000，只剩 388 字节，调高预算须所有者决定。
 
-**完成：** Priority 3 UX PR，选 (b)：`index.html` 里静态 tip（不经 `#status`），Try 打开 Resizable Flat；滑块加 drag 提示与 `ew-resize`。未改默认示例 / `gen-static`（避与 #2025 冲突）。启动预算另量。
+**完成：** #2026（`8b4e80a05`），选 (b)：`index.html` 里静态 tip（不经 `#status`），Try 打开 Resizable Flat；滑块加 drag 提示与 `ew-resize`。未改默认示例 / `gen-static`（避与 #2025 冲突）。`npm run size:embed` 量得 `compilerPath` 350,971 / 351,000（余 29 B），仍在上限内。
 
 <a id="rm9-239"></a>
 ### RM9.239 · mcp 部署后冒烟在渲染版本变化时读到未固定副本 — `done` · 0.5 日 · sonnet · 依赖无
@@ -3603,9 +3603,9 @@ Playground 前端。[RM9.232](cards.md#rm9-232) 第 (1) 项没有交付的一半
 <a id="rm9-240"></a>
 ### RM9.240 · 演练场两轮改动的评审余项，与墙语句的高亮 — `todo` · 1.5 日 · opus · 依赖无
 
-Playground 前端；第 (7) 项要动核心。#1777（[RM9.232](cards.md#rm9-232)）第二轮评审留下的：(1) 选了画廊里的图之后按 Ctrl+Z 再点“撤销这次改动”，载入的是画廊那张图。(2) 撤销按钮在显示的是已编译文本时出现，动的却是文档。(3) 手机上在 Checks 视图里点撤销后的焦点落点。(4) 画廊选图取景测试的最后一步太松。(5) 两条启动测试每次都被跳过。(6) 没有测试钉住重新取景与换图之间的接线。
+Playground 前端；第 (7) 项要动核心。#1777（[RM9.232](cards.md#rm9-232)）第二轮评审留下的：(1)–(3) 已由 #2025（`84f061db`，[RM9.354](cards.md#rm9-354)）收掉。(4) 画廊选图取景测试的最后一步太松。(5) 两条启动测试每次都被跳过。(6) 没有测试钉住重新取景与换图之间的接线。
 
-#1784（[RM9.64](cards.md#rm9-64)）留下的：(7) 墙语句不标。先在核心给墙图形加 `data-span`（墙由 `walls from rooms` 一条语句生成多段，区间怎么给要先出方案；编译输出会变，走黄金文件与字节同一性的规矩），再让演练场标出。(8) `src/types.ts` 里 `data-span` 的注释写“字节偏移”，实际是 UTF-16 码元。(9) 带 `import` 的图点导入图形时，光标仍按库文件的偏移跳（旧行为）。(10) 首次打开后的第一次点击量到过一次 279 ms 才描边，原因未查明，之后是 27 ms 与 4 ms。(11) 390 px 版面、Firefox 与 WebKit 上的高亮没有核对。(12) `compilerPath` 余量 221 字节：下一个动到这条路径的改动先量体积。
+#1784（[RM9.64](cards.md#rm9-64)）留下的，下一轮再做：(7) 墙语句不标。先在核心给墙图形加 `data-span`（墙由 `walls from rooms` 一条语句生成多段，区间怎么给要先出方案；编译输出会变，走黄金文件与字节同一性的规矩），再让演练场标出。(8) `src/types.ts` 里 `data-span` 的注释写“字节偏移”，实际是 UTF-16 码元。(9) 带 `import` 的图点导入图形时，光标仍按库文件的偏移跳（旧行为）。(10) 首次打开后的第一次点击量到过一次 279 ms 才描边，原因未查明，之后是 27 ms 与 4 ms。(11) 390 px 版面、Firefox 与 WebKit 上的高亮没有核对。(12) `compilerPath` 现余 29 B（`npm run size:embed`：350,971 / 351,000）；下一个动到这条路径的改动先量体积，不抬上限（[RM-D373](rulings.md#rm-d373)）。
 
 <a id="rm9-241"></a>
 ### RM9.241 · 社区包每个一张真实成果图，出处只登记一次 — `done` · 1.5 日 · opus · 依赖无
@@ -4280,7 +4280,7 @@ RM9.325 第一项：一、`bandSagitta` 上限里 |cx| 那一半只在草稿的 
 **停止条件：** 若严格校验误伤任何几何无缺陷的合法既有示例，则停止并收窄校验边界，不放宽“禁止静默夹值”原则。
 
 <a id="rm9-353"></a>
-### RM9.353 · 3D 面的 UX 与动效统一（Inspect、Present、Walk） — `todo` · 2–2.5 日 · opus · 依赖无
+### RM9.353 · 3D 面的 UX 与动效统一（Inspect、Present、Walk） — `done` · 2–2.5 日 · opus · 依赖无
 
 Playground 前端（3D 子模块）。依 [RM-D371](rulings.md#rm-d371)–[RM-D374](rulings.md#rm-d374)。接 #1041 已统一的 2D 动效令牌，覆盖 12-18–20 落地的 3D 面。与 [RM9.240](cards.md#rm9-240)、[RM9.238](cards.md#rm9-238)、[RM9.227](cards.md#rm9-227) 同区，串行；不重复已开卡的项。本卡是本轮 Priority 1 / 第一张独立 PR。
 
@@ -4292,8 +4292,10 @@ Playground 前端（3D 子模块）。依 [RM-D371](rulings.md#rm-d371)–[RM-D3
 
 **边界：** 只动 Playground 的 3D/前端；不改 `compile()`、`describe()`、`lint()` 与语料金标；不抬启动体积（[RM-D373](rulings.md#rm-d373)）；不加暗色主题（[RM-D372](rulings.md#rm-d372)）。合并前按 [RM-D374](rulings.md#rm-d374) 做独立 UX/Motion 评审与真浏览器手测。
 
+**完成：** #2023（`d295a439`）交付 Inspect/Present/Walk 的 UX 与动效统一；#2027（`322f71de`）把 3D HUD 圆角统一为 3px。已在 `playground.archlang.uk` 真浏览器核过。
+
 <a id="rm9-354"></a>
-### RM9.354 · 2D 演练场、静态示例与文档 live 小窗的 UX/动效收尾 — `todo` · 2 日 · opus · 依赖 RM9.353
+### RM9.354 · 2D 演练场、静态示例与文档 live 小窗的 UX/动效收尾 — `done` · 2 日 · opus · 依赖 RM9.353
 
 Playground 前端与文档站。依 [RM-D371](rulings.md#rm-d371)–[RM-D374](rulings.md#rm-d374)。本卡是本轮 Priority 2 / 第二张独立 PR；与 [RM9.236](cards.md#rm9-236)、[RM9.237](cards.md#rm9-237)、[RM9.238](cards.md#rm9-238)、[RM9.240](cards.md#rm9-240)、[RM9.227](cards.md#rm9-227) 交叉处只引用不重开，能并进本卡的 undo/错误条动效在本卡做完并在 [RM9.240](cards.md#rm9-240) 相应项旁注明。
 
@@ -4306,6 +4308,8 @@ Playground 前端与文档站。依 [RM-D371](rulings.md#rm-d371)–[RM-D374](ru
 **(4) 文档 `/examples` 的 live 小窗。** 窄栏（约 325 px）里 `SOURCE / .ARCH` 徽章不再盖住滚上去的源码；出错时与演练场对齐：淡化上一份有效平面，并写清“正在显示上一份平面”。
 
 **边界：** 不抬启动体积（[RM-D373](rulings.md#rm-d373)）；不加暗色主题（[RM-D372](rulings.md#rm-d372)）；网址契约与门数不变。合并前按 [RM-D374](rulings.md#rm-d374) 评审与真浏览器手测；动到 docs 时本地加跑 `npm run docs:build`。
+
+**完成：** #2025（`84f061db`）交付 Share/More、静态示例、错误/撤销与 ArchLive；#2027（`322f71de`）给无图的 `BuiltWith` 卡片加 drafting-grid 预览。已在 `playground.archlang.uk` 与 `archlang.uk` 真浏览器核过。
 
 <a id="rm9-355"></a>
 ### RM9.355 · 阁楼楼梯检查的四处提示（#1878 余项，SunboX） — `todo` · 1 日 · opus · 依赖 无

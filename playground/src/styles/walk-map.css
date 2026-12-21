@@ -261,7 +261,7 @@
   transform: translateX(-50%);
   padding: 5px 6px 5px 12px;
   max-width: calc(100% - 420px);
-  border-radius: 6px;
+  border-radius: 3px;
   background: var(--ink);
   color: var(--paper);
   font-size: 13px;
