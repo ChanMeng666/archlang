@@ -4268,3 +4268,31 @@ RM9.325 第一项：一、`bandSagitta` 上限里 |cx| 那一半只在草稿的 
 **最小验证：** 新增自动化测试覆盖 T1（12×8 m）→ T2（隔墙 4.5 m → 5.0 m）四格式面积一致断言，以及 P2/P3 探针诊断码断言，全量通过且不修改任何既有金标。
 
 **停止条件：** 若严格校验误伤任何几何无缺陷的合法既有示例，则停止并收窄校验边界，不放宽“禁止静默夹值”原则。
+
+<a id="rm9-353"></a>
+### RM9.353 · 3D 面的 UX 与动效统一（Inspect、Present、Walk） — `todo` · 2–2.5 日 · opus · 依赖无
+
+Playground 前端（3D 子模块）。依 [RM-D371](rulings.md#rm-d371)–[RM-D374](rulings.md#rm-d374)。接 #1041 已统一的 2D 动效令牌，覆盖 12-18–20 落地的 3D 面。与 [RM9.240](cards.md#rm9-240)、[RM9.238](cards.md#rm9-238)、[RM9.227](cards.md#rm9-227) 同区，串行；不重复已开卡的项。本卡是本轮 Priority 1 / 第一张独立 PR。
+
+**(1) Inspect 与 Present 的呈现与用词。** 打开 Inspect 时去掉画布突然被挤窄的跳变（改成叠层或预留宽度，避免整栏重排硬切）；Present 在 `Look / Views / Export` 之间切换时面板高度稳定；3D 工具栏的「Reset」（复位相机）与 Inspect 头上的「Reset」分清文案与职责；关闭按钮的语义与文案两边一致；Section 轴标（现为 `X / Height / Z`）改成非技术访客也读得懂的说法。
+
+**(2) 把 3D 面接入统一动效令牌（`playground/src/styles/tokens.css`）。** Present、Inspect、Walk 的选项/地图/钉住（现有约 4.2 s 隐藏）去掉 `panel.hidden` 硬切，改用 `@starting-style` + `opacity`/`translate`，时长与曲线用 `--dur-base` / `--dur-base-out` / `--dur-fast-out` 与 `--ease-out` / `--ease-in`，并尊重 `prefers-reduced-motion: reduce`。Present 与 Inspect 里 `replaceChildren()` 换页要平滑。`present.css`、`inspect.css`、`walk-map.css`、`walk3d.css` 的悬停/按下补上 `--dur-press`，按钮圆角统一（现状混用 4px / 3px / 2px）。`stage3d.ts` 的 420 ms / 320 ms、`walk3d.css` 的 180 ms / 110 ms、`preview3d.ts` 的 400 ms 计时与共享节奏对齐，并保留现有 `reducedMotion()` 路径。
+
+**(3) Walk 底栏与入口。** 底栏那一行密密的快捷键说明改成按情境逐步出现的提示；查看模式与编辑模式下进入 3D / Walk 的入口位置与文案对齐。
+
+**边界：** 只动 Playground 的 3D/前端；不改 `compile()`、`describe()`、`lint()` 与语料金标；不抬启动体积（[RM-D373](rulings.md#rm-d373)）；不加暗色主题（[RM-D372](rulings.md#rm-d372)）。合并前按 [RM-D374](rulings.md#rm-d374) 做独立 UX/Motion 评审与真浏览器手测。
+
+<a id="rm9-354"></a>
+### RM9.354 · 2D 演练场、静态示例与文档 live 小窗的 UX/动效收尾 — `todo` · 2 日 · opus · 依赖 RM9.353
+
+Playground 前端与文档站。依 [RM-D371](rulings.md#rm-d371)–[RM-D374](rulings.md#rm-d374)。本卡是本轮 Priority 2 / 第二张独立 PR；与 [RM9.236](cards.md#rm9-236)、[RM9.237](cards.md#rm9-237)、[RM9.238](cards.md#rm9-238)、[RM9.240](cards.md#rm9-240)、[RM9.227](cards.md#rm9-227) 交叉处只引用不重开，能并进本卡的 undo/错误条动效在本卡做完并在 [RM9.240](cards.md#rm9-240) 相应项旁注明。
+
+**(1) Share 与 More 去杂。** Share：链接与导出格式分组；CLI 的 `npx … glTF validator` 说明收进信息展开，不占主菜单。More：高频编辑动作与约十条外链分开。顶栏仍不超过五个控件（`.claude/rules/sites.md`）。
+
+**(2) 静态示例（`playground/scripts/gen-static.mjs`）。** 「Open in the editor」落到编辑模式（`&edit`）；去掉卡片 2px 上浮与阴影（`.2s` 字面量），悬停改成与文档 `/examples` 一样的描边色变化（`--dur-press`）；Source 编辑器约 0.5 s 空白与哈希导航后画布约 1 s 空白，用轻量加载/淡入消掉。
+
+**(3) 编辑模式的错误与撤销。** `Ctrl+Z` 撤销后清掉错误抽屉里过期的行高亮；错误横幅/抽屉进出加平滑动效。能并进本卡的 undo 边角（[RM9.240](cards.md#rm9-240) 第 (1)–(3) 项）一并收掉并在原卡注明；墙语句 `data-span` 等要动核心的项仍留在 [RM9.240](cards.md#rm9-240)。
+
+**(4) 文档 `/examples` 的 live 小窗。** 窄栏（约 325 px）里 `SOURCE / .ARCH` 徽章不再盖住滚上去的源码；出错时与演练场对齐：淡化上一份有效平面，并写清“正在显示上一份平面”。
+
+**边界：** 不抬启动体积（[RM-D373](rulings.md#rm-d373)）；不加暗色主题（[RM-D372](rulings.md#rm-d372)）；网址契约与门数不变。合并前按 [RM-D374](rulings.md#rm-d374) 评审与真浏览器手测；动到 docs 时本地加跑 `npm run docs:build`。
