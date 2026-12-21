@@ -389,3 +389,4 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D378 | tsdraft 调研如何进入产品计划 | 所有者同意调研建议，要求“已有的任务补充完善，缺失的新增任务卡，合理安排优先级和依赖关系”。逐项对照补八张原卡，新增 RM9.367–37… | §6.139 |  |  | [↗](rulings.md#rm-d378) |
 | RM-D379 | 谁先展示怎样用 ArchLang 开发独立专业工具 | 维护者亲自做可供社区接手、改写的独立示范工具。 | §6.140 |  |  | [↗](rulings.md#rm-d379) |
 | RM-D380 | 专业工具由谁开发，放在哪里 | 所有者方向。 | §6.141 |  |  | [↗](rulings.md#rm-d380) |
+| RM-D381 | 3D 和 Kitchen 都读核心的公开接口，是否都要独立建仓 | 所有者方向。 | §6.142 |  |  | [↗](rulings.md#rm-d381) |

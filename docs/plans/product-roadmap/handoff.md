@@ -15,6 +15,8 @@
 
 [厨卫净空与外部反馈](v3.md#fixture-feedback)（RM9.376–385） · [八个独立开源工具 AF89–96](v3.md#specialist-tools)（[RM-D380](rulings.md#rm-d380)）
 
+[三层生态与 3D 同仓解耦 RM9.386–392](v3.md#3d-package-work)
+
 [3D 可选展示](v3.md#presentation-3d)（[RM-D376](rulings.md#rm-d376)、[RM-D377](rulings.md#rm-d377)）：只落档，暂不实施。先守网站快载、低端电脑与手机流畅操作，再提画质。
 
 核主线和 PR。[取卡与分工](v3.md#scope-work) · [AI 本位](design/ai-native.md) · [AF52–63](v3.md#agent-design) · [AF64–79](design/extension-scope.md) · [第三方模组开发 AF80–88](design/extension-author.md)。已完成只另开卡。

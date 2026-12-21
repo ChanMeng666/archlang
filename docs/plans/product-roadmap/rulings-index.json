@@ -380,6 +380,7 @@
     {"id":"RM-D377","question":"可选展示的画质与加载、流畅度、设备覆盖如何取舍","ruling":"快速加载、流畅操作、低端电脑和手机可用是每一步的交付前提。","section":"§6.138","anchor":"rm-d377","supersedes":[],"supersededBy":[]},
     {"id":"RM-D378","question":"tsdraft 调研如何进入产品计划","ruling":"所有者同意调研建议，要求“已有的任务补充完善，缺失的新增任务卡，合理安排优先级和依赖关系”。逐项对照补八张原卡，新增 RM9.367–375。排期为本次规划判断。先复现缺陷和交付损失，再验证可读性、定位和跨图一致性。此次决定限于归档与规划。语法、金标、对外契约和已暂停工作仍按各自门槛执行。","section":"§6.139","anchor":"rm-d378","supersedes":[],"supersededBy":[]},
     {"id":"RM-D379","question":"谁先展示怎样用 ArchLang 开发独立专业工具","ruling":"维护者亲自做可供社区接手、改写的独立示范工具。","section":"§6.140","anchor":"rm-d379","supersedes":[],"supersededBy":[]},
-    {"id":"RM-D380","question":"专业工具由谁开发，放在哪里","ruling":"所有者方向。","section":"§6.141","anchor":"rm-d380","supersedes":[],"supersededBy":[]}
+    {"id":"RM-D380","question":"专业工具由谁开发，放在哪里","ruling":"所有者方向。","section":"§6.141","anchor":"rm-d380","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D381","question":"3D 和 Kitchen 都读核心的公开接口，是否都要独立建仓","ruling":"所有者方向。","section":"§6.142","anchor":"rm-d381","supersedes":[],"supersededBy":[]}
   ]
 }
