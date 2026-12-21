@@ -7,10 +7,10 @@
 // (ChatGPT from doors.json, Marketplace/Open VSX from identity.json by host, the rest as verified
 // URLs). One tile per entry (card RM9.241), each with the entry's own picture as community.json
 // registers it (file, size and the alt that credits its author), lazy, with its width and height
-// set so nothing shifts; an entry with none says `noPicture` in words. Under it one quiet line
-// names the entry, its author, its licence and its marking, worded as the README's caption
-// (`pictureCaption` in scripts/community-list.ts). site-markdown.mjs reads this component for
-// /index.md.
+// set so nothing shifts; an entry with none keeps a drafting-grid preview (tier badge + start
+// command + `noPicture`), never an empty framed box. Under it one quiet line names the entry,
+// its author, its licence and its marking, worded as the README's caption (`pictureCaption` in
+// scripts/community-list.ts). site-markdown.mjs reads this component for /index.md.
 import {
   community,
   communityNote,
@@ -60,7 +60,11 @@ const resolved = rows.map((row) => {
               loading="lazy"
               decoding="async"
           /></a>
-          <p v-else class="built-with__picture built-with__picture--none">{{ noPicture }}</p>
+          <p v-else class="built-with__picture built-with__picture--none">
+            <span class="built-with__none-kind">{{ e.tier }}</span>
+            <code class="built-with__none-use">{{ e.use }}</code>
+            <span class="built-with__none-label">{{ noPicture }}</span>
+          </p>
           <p class="built-with__caption">{{ e.name }} by {{ e.author }} · {{ e.licence }} licence · independent {{ e.tier }}, {{ pictureNote }}</p>
           <PackageCard :name="e.name" :page="e.page" :author="e.author" :what="e.what" />
         </li>
@@ -143,14 +147,50 @@ const resolved = rows.map((row) => {
   line-height: 1.45;
   color: var(--ink-muted);
 }
-/* No picture yet: the words in the picture's place, at the pictures' proportions. */
+/* No picture yet: a deliberate drafting-grid preview at the pictures' proportions (RM-D366). */
 .built-with__picture--none {
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
   aspect-ratio: 5 / 3;
-  font-size: 0.85rem;
+  box-sizing: border-box;
+  padding: 14px 16px;
+  background:
+    repeating-linear-gradient(0deg, var(--grid-line) 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(90deg, var(--grid-line) 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(0deg, var(--grid-line) 0 1px, transparent 1px 40px),
+    repeating-linear-gradient(90deg, var(--grid-line) 0 1px, transparent 1px 40px);
+  background-color: var(--paper);
   color: var(--ink-muted);
+}
+.built-with__none-kind {
+  font-family: var(--font-display);
+  font-variation-settings: "wdth" 88;
+  font-weight: 600;
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.built-with__none-use {
+  display: block;
+  max-width: 100%;
+  margin: auto 0;
+  padding: 8px 10px;
+  border: 1px solid var(--hairline);
+  border-radius: 3px;
+  background: var(--src-surface);
+  color: var(--src-fg);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.built-with__none-label {
+  font-size: 0.78rem;
+  line-height: 1.4;
 }
 .built-with__note,
 .built-with__listed {

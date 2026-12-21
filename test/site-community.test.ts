@@ -457,8 +457,11 @@ describe("community pictures", () => {
       ])
         expect(occurrences(vue, bind), `${file}: ${bind}`).toBe(1);
       expect(vue, file).toContain('loading="lazy"');
-      // An entry without a picture says so in words.
-      expect(vue, file).toMatch(/<p v-else class="[^"]*">\{\{ noPicture \}\}<\/p>/);
+      // An entry without a picture keeps a drafting-grid preview that still binds `noPicture`.
+      expect(vue, file).toMatch(/<p v-else class="[^"]*picture--none[^"]*">/);
+      expect(vue, file).toContain("{{ noPicture }}");
+      expect(vue, file).toContain("{{ e.tier }}");
+      expect(vue, file).toContain("{{ e.use }}");
       for (const e of pictured) {
         expect(vue, `${file}: ${e.picture.src} typed in`).not.toContain(e.picture.src);
         expect(vue, `${file}: ${e.name}'s alt typed in`).not.toContain(e.picture.alt);

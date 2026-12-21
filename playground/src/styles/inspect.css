@@ -25,7 +25,7 @@
   max-height: calc(100% - var(--p3d-foot) - var(--p3d-foot-h, 32px) - 36px);
   border: 1px solid var(--hairline);
   background: var(--paper-panel);
-  border-radius: 8px;
+  border-radius: 3px;
   box-shadow: 0 5px 24px color-mix(in srgb, var(--ink) 13%, transparent);
   font: 13px / 1.45 var(--font-body);
   color: var(--ink);

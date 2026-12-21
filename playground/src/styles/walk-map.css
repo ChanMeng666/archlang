@@ -15,7 +15,7 @@
   background: var(--paper-panel);
   color: var(--ink);
   border: 1px solid var(--hairline);
-  border-radius: 6px;
+  border-radius: 3px;
   box-shadow: 0 2px 12px color-mix(in srgb, var(--ink) 10%, transparent);
   font-size: 12px;
   overflow: hidden;
