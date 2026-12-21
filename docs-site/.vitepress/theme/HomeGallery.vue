@@ -108,7 +108,8 @@ const PLANS: ReadonlyArray<{ example: ExampleName; caption: string }> = [
 
 <style scoped>
 .home-gallery {
-  padding-block: clamp(72px, 10vw, 128px) 0;
+  /* Tighter gallery band (RM9.237): same six cards, less vertical padding and art height. */
+  padding-block: clamp(48px, 7vw, 96px) 0;
 }
 .home-gallery__inner {
   max-width: 1152px;
@@ -127,17 +128,24 @@ const PLANS: ReadonlyArray<{ example: ExampleName; caption: string }> = [
 }
 .home-gallery__note {
   max-width: 68ch;
-  margin: 8px 0 clamp(20px, 3vw, 28px);
+  margin: 8px 0 clamp(14px, 2vw, 20px);
   font-size: 14px;
   color: var(--ink-muted);
 }
 .home-gallery__grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(14px, 2vw, 24px);
+  /* Six cards in one denser row on a wide screen (RM9.237); wrap below. */
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: clamp(10px, 1.5vw, 16px);
   margin: 0;
   padding: 0;
   list-style: none;
+}
+@media (max-width: 1100px) {
+  .home-gallery__grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(12px, 2vw, 20px);
+  }
 }
 @media (max-width: 900px) {
   .home-gallery__grid {
@@ -178,9 +186,15 @@ const PLANS: ReadonlyArray<{ example: ExampleName; caption: string }> = [
 .home-gallery__art > img {
   display: block;
   width: 100%;
-  height: 180px;
-  padding: 10px;
+  height: 140px;
+  padding: 8px;
   object-fit: contain;
+}
+@media (max-width: 1100px) {
+  .home-gallery__art > img {
+    height: 160px;
+    padding: 10px;
+  }
 }
 /* The 3D poster lies over the drawing: shown on hover or focus of the card's link, or while the
    badge is pressed. */

@@ -1074,7 +1074,7 @@ test.describe("Plan | 3D on the stage (card X5)", () => {
     await mounted(page);
     const knobs = page.locator("#preview3d details.knobs");
     await expect(knobs).toBeVisible();
-    await expect(knobs.locator("summary")).toHaveText("Knobs (3)");
+    await expect(knobs.locator("summary")).toHaveText("Knobs (3) · drag a number");
     await markOld(page);
     await knobs.locator('input[type="range"][data-knob="LIVING"]').fill("6000");
     await mounted(page, true);

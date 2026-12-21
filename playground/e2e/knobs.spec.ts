@@ -37,11 +37,28 @@ test.describe("knobs", () => {
     await expect(panel(page)).toBeHidden();
   });
 
+  // RM9.238: first-visit tip points at draggable numbers; Try opens Resizable Flat.
+  test("first visit shows the knobs tip; Try opens Resizable Flat with knobs", async ({ page }) => {
+    await page.goto("/");
+    await waitForPlan(page);
+    const tip = page.locator("#knobsTip");
+    await expect(tip).toBeVisible();
+    await expect(tip).toContainText("Drag a number under Knobs");
+    await tip.getByRole("button", { name: "Try Resizable Flat" }).click();
+    await expectPlanNamed(page, "Resizable Flat (knobs)");
+    await expect(panel(page)).toBeVisible();
+    await expect(knob(page, "LIVING")).toBeVisible();
+    await expect(tip).toBeHidden();
+    await page.reload();
+    await waitForPlan(page);
+    await expect(page.locator("#knobsTip")).toBeHidden();
+  });
+
   test("parametric gets a slider per plain-number let, each with its label", async ({ page }) => {
     await page.goto(`/${await shareHash(example("parametric"))}`);
     await waitForPlan(page);
     await expect(panel(page)).toBeVisible();
-    await expect(panel(page).locator("summary")).toHaveText("Knobs (6)");
+    await expect(panel(page).locator("summary")).toHaveText("Knobs (6) · drag a number");
     // A native range input, named by its label (the `let`'s trailing comment).
     await expect(page.getByRole("slider", { name: /unit width/ })).toHaveAttribute("data-knob", "W");
     await expect(knob(page, "COUNT")).toHaveAttribute("step", "1");
@@ -54,7 +71,7 @@ test.describe("knobs", () => {
     await page.goto(`/${await shareHash(src)}`);
     await waitForPlan(page);
     await expect(panel(page)).toBeVisible();
-    await expect(panel(page).locator("summary")).toHaveText("Knobs (3)");
+    await expect(panel(page).locator("summary")).toHaveText("Knobs (3) · drag a number");
     const width = await viewBoxWidth(page);
     const facts = await page.locator("#facts").innerText();
 
@@ -457,6 +474,28 @@ test.describe("knobs: exact value and area readout", () => {
         expect(await px(all.nth(i)), `${sel} #${i}`).toBeGreaterThanOrEqual(12);
       }
     }
+  });
+
+  // RM9.227: at 320 px the changed size must be page text (RM9.49 readout), keyboard-reachable.
+  test("320 px: after a width change the new size is page text at body size", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await openFlat(page);
+    await panel(page).locator("summary").click();
+    await num(page, "LIVING").focus();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("5000");
+    await page.keyboard.press("Enter");
+    await expect(readout(page)).toBeVisible();
+    await expect(readout(page)).toContainText("62.25");
+    const box = (await readout(page).boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(320 + 1);
+    expect(box.y + box.height).toBeLessThanOrEqual(568 + 1);
+    const px = await readout(page).evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize));
+    expect(px).toBeGreaterThanOrEqual(14);
+    expect(
+      await num(page, "LIVING").evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize)),
+    ).toBeGreaterThanOrEqual(16);
   });
 
   test("release to a readable result: timed and reported (no bound asserted)", async ({ page }) => {

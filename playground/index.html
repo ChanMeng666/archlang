@@ -39,6 +39,11 @@
           } catch (e) {}
         }
         if (other) root.classList.add("pg-other");
+        // First-visit knobs tip (RM9.238): hide before paint when already spent, so a return
+        // visit never flashes the chip.
+        try {
+          if (localStorage.getItem("archlang.pg.knobsTip") !== null) root.classList.add("pg-knobs-tip-spent");
+        } catch (e) {}
       })();
     </script>
     <!-- One URL, one page. The `#z=` permalink fragment never reaches the server, so every
@@ -329,11 +334,22 @@
             <button type="button" id="viewPlan" aria-pressed="true" title="Show the drawing">Plan</button>
             <button type="button" id="view3d" aria-pressed="false" title="Show the 3D preview, from the same source">3D</button>
           </div>
+          <!-- Walk from the plan (view mode only): place a visitor, then the 3D tab's Walk enters
+               first person. Edit mode hides this button — its tabs already expose 3D, and the 3D
+               panel's Walk is the one entry there (Priority 3 UX; keep off walk3d.ts). -->
           <button id="walkFromPlan" type="button" aria-pressed="false" title="Pick a position on the plan and drag to face a direction">Walk</button>
           <span class="lv-group" id="storeys" role="group" aria-label="Storey" hidden></span>
         </div>
         <div id="preview" class="tabview active" role="tabpanel" aria-labelledby="tab-preview">
           <div class="pz-viewport">
+            <!-- First-visit knobs tip (RM9.238): served bytes inside the viewport (positioned).
+                 main.ts's knobs-tip.ts hides it when spent, shared, saved, or editing; Try opens
+                 Resizable Flat. Not the stage `#status` notice (plain-visit and nudge tests). -->
+            <p class="knobs-tip" id="knobsTip" role="status">
+              <span class="knobs-tip-text">Drag a number under Knobs to redraw the plan.</span>
+              <button type="button" id="knobsTipTry">Try Resizable Flat</button>
+              <button type="button" class="knobs-tip-x" id="knobsTipDismiss" aria-label="Dismiss this tip">×</button>
+            </p>
             <div class="pz-stage"><!--prerender:plan--></div>
             <div class="pz-toolbar">
               <button data-pz="out" type="button" title="Zoom out" aria-label="Zoom out">−</button>
