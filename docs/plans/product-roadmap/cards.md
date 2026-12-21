@@ -262,6 +262,8 @@ RM8.1 是查看器缺陷修复，冻结期允许合并；但海报要在 Show HN
 
 不许：给 Plan JSON 加任何 3D 字段；在页里写"checks other formats"或把 ArchLang 说成检查别家格式的工具（A3：OAS 发布且往返指标通过之前不说）；在核心里读像素。
 
+第 8 轮竞品对标（2026-12-21，见 [competitor-cycle8-2026-12-21.md](design/competitor-cycle8-2026-12-21.md)）：推进往返与机器可读错误时，可对照 PlanDL 1.0 JSON 的 RFC 7396 Merge Patch 与 JSON Pointer 诊断体验；但必须保留 `.arch` 作为主语法（避免纯 JSON 约 1.83× 格式化 token 膨胀与 diff 退化），且任一既有基准样例往返出现偏差即停止。
+
 <a id="cr11b-rm3-2"></a>
 
 ### CR11b + RM3.2 · `lang-1.0`、SBOM、继任 — `todo` · 2 日 · sonnet · 依赖 CR11a
@@ -1183,6 +1185,8 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 **局部编辑验收。** 复用[改一间房](../../edit-one-room.md)的平面：先记下要加宽的房间、宽度按净面还是中线量，以及要保护的具名房间和窗。走 CLI 和 MCP 各做一次同样的修改，在修改前后核对所选口径的宽度、相邻房间让出的尺寸与 `archlang impact --lock` 的结果。再用已过期的旧值请求编辑，确认操作被拒、源码保持原样。锁验收使用底层显式 id，报告分列已核对、发生改变和无法核对的对象。 共享定义与实例对照由 [AF35](#af35) 验，勿在此重复实现。
 
 **受托验收（[RM-D349](rulings.md#rm-d349)）**　把“可尝试”和“可写回”拆开验。允许共墙与内门联动，入口和窗固定。同一动作改成整间客厅锁定时应拒绝。对照两个父稿，即使旧数值相同也不能覆盖已换稿的对象。旧值或范围失败不消耗原件。
+
+**第 8 轮竞品对标（2026-12-21，见 [competitor-cycle8-2026-12-21.md](design/competitor-cycle8-2026-12-21.md)）。** 参考 `floorplan-cad` v0.3.6 变更工具内联返回错误摘要与 PlanDL 1.0 JSON 的 Pointer 定位，评估在 MCP `edit` 回包中附带精简诊断摘要（例如前 5 条错误与行列号），压缩代理“修改→另调检查”的轮数（PlanDL 评测中 ArchLang 为 25 轮 vs 11 轮）；不放进 `compile()`，若未能显著减少轮数或单次响应膨胀超 2 KB 则停止。
 
 <a id="af14"></a>
 
@@ -2830,7 +2834,7 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 | 卡 | 触发 |
 |---|---|
-| IFC 下游包（archlang-3d M5） | 三个外部用户在格式之前先要它，或 Show HN 评论要它；先过 M5 spike 判据；RM7.2 先于它 |
+| IFC 下游包（archlang-3d M5，见 [RM9.350](#rm9-350)） | 三个外部用户在格式之前先要它，或 Show HN 评论要它；先过 M5 spike 判据；RM7.2 先于它 |
 | DS10–DS15 剖面立面 | N10 读过（记为受干扰即可；D3）。~~+ Show HN 之后~~（RM-D43 作废） |
 | 3D 能力 M2+ | 由 `packages/archlang-3d` 的维护自定节奏（`../archlang-3d/` 计划已归档）；N10 读数的结论不挡它 |
 | RM3.3 mask 导入 | 第二个独立样本 |
@@ -4184,3 +4188,83 @@ AF85 第二轮：替换失败后的删除在锁外进行（Windows 的 EPERM/EBU
 RM9.325 第一项：一、`bandSagitta` 上限里 |cx| 那一半只在草稿的 `validate.mts` 里查过，没有提交的旋转例：在 x 上限附近加 `crib … rotate 90`。二、`bandSagitta` 的前提（水平、弦居中、顶点在 h/2 以内）没写明，`glyph-lib.test.ts` 没有直接的单元测试。三、画法取决于离范围边缘的位置（|cx| 项）：阈值上镜像的一对可能画得不同，DXF 会多出第二个块；DXF 按块内坐标，用不着位置项。四、退回直线是一跳，不像 `ovalPath` 那样连续收口。五、圆心在占地之外的其他符号圆弧（自行车）在平面导出里也可能超出范围。RM9.331 第一项（只在 `packages/archlang-3d`）：六、`byRoom` 让有遮罩楼层上其后的每道墙都改用网格单元，墙顶取网格最低的顶（封顶并吸附），而不是屋面底面；没有一张图在有遮罩的阁楼上面还有楼层（62 个示例都没有遮罩楼层）。七、跨两间房的窗整扇被截短，全高山墙上留下一个空洞（台账有报）。八、混合墙每个 earcut 三角形一个实体：有弧墙的遮罩楼层送进 `MAX_VIEW_LOOKS` 的量更大。九、空的过梁登记（`[[]]`）会跳过拆分退路（`solids.ts:273` 的 `??`）。RM9.200 的 #2012：十、楼板下的底层，若唯一的屋面平面是一片不相干的门廊屋面，这一层每间没有衬面的房间（现在连每间圆形房间）都被提示去声明屋面：问所有者，一片够不着任何房间的平面算不算。
 
 第 23 趟列车（#2017）合并读出的两处旧注释：`test/lint-furniture-on-void.test.ts` 第 249 行的注释漏了 `roof-conflict`；`src/lint/rules/index.ts` 里 `stairUnderRoof` 上方仍写“Appended LAST”，后面已有 `roofConflict`、`stairNoTransfer`，给这两条各加一行注释。
+
+<a id="rm9-346"></a>
+### RM9.346 · 多楼层合并预览图可选参数（出自竞品调研第 8 轮；PlanDL 对比评测） — `todo` · 1 日 · opus · 依赖无
+
+**归档说明（2026-12-21）：** 以下 RM9.346–RM9.351 经所有者于 2026-12-21 裁定采纳（未改动 `v3.md` §3 排期）。起草时暂用 RM9.338–RM9.343，后避让 `origin/main` `baad873e8`（RM9.338–RM9.343）与开放 PR `#2018`（RM9.344–RM9.345）定号为 RM9.346–RM9.351；编号对照与 `origin/main` `62f4eb5f1` 源码复核见 [competitor-cycle8-2026-12-21.md](design/competitor-cycle8-2026-12-21.md)。
+
+**背景与来源（[competitor-cycle8-2026-12-21.md](design/competitor-cycle8-2026-12-21.md) §1）：** PlanDL 2026-12-18《PlanDL or ArchLang》实测指出，ArchLang 对多楼层计划固定按层输出单张图（`<stem>.L<level>.<ext>`），导致代理在完成两层住宅后被迫自行安装第三方库拼图；PlanDL 则由单条 `plandl png` 直接把两层绘在同一张图上。
+
+**目标：** 在 CLI 渲染/预览路径（`src/cli/commands-render.ts` / `preview`）新增 opt-in 参数（例如 `--combine-levels` 或 `--all-levels-sheet`，具体旗标按 `new-cli-flag` 规范定），单条命令将多楼层方案的各层平面并排或按网格拼成一张预览 SVG/PNG（带楼层标题与比例一致），供代理与用户一次看全上下层关系。
+
+**反例与边界：** 默认单层施工图输出必须逐字节保持不变，绝不默认把所有楼层强行拼成一张图纸（会破坏单层施工图习惯与既有金标）；不进 `compile()` 纯核心，也不影响 `describe()`/`lint()`。
+
+**最小验证：** 对 10×10 m 两层住宅样例执行单条 CLI 命令，验证输出为单张包含 L0 与 L1 的 SVG/PNG，代理无需安装任何外部拼图库；不传该参数时多楼层输出与现有文件逐字节一致。
+
+**停止条件：** 若合并预览被迫引入完整多页排版引擎，或导致单层图面文字/尺寸标注可读性下降，则停止并退回简单等比拼接。
+
+<a id="rm9-347"></a>
+### RM9.347 · 床头靠窗检查（出自竞品调研第 8 轮；PlanDL 对比评测） — `todo` · 0.5–1 日 · opus · 依赖无
+
+**背景与来源（[competitor-cycle8-2026-12-21.md](design/competitor-cycle8-2026-12-21.md) §1）：** 《PlanDL or ArchLang》评测任务明确要求“No bed has its head against a window”；PlanDL 事后新增了 `BED_HEAD_AT_WINDOW` 检查。核查 ArchLang 主线：`W_FURNITURE_OVER_WINDOW`（`src/error-catalog/furniture-checks.ts`）仅检查 `tall` 类家具或 `sill 0` 落地窗，普通床（`bed`/`double_bed`）贴靠默认 `sill 900` 窗台时完全不告警。
+
+**目标：** 在家具检查中补齐床头靠窗告警（例如 `W_BED_HEAD_AT_WINDOW`，或扩展窗前家具规则并单列明确诊断码与修复提示），利用床符号已知的床头边（`head`）与窗洞投影几何直接判定（不取包围盒），在床头紧贴含窗外墙且与窗洞横向重叠时发出警告。
+
+**反例与边界：** 窗台高度不低于高窗阈值（如 `sill >= 1500`，床头上方高窗）或床仅侧边靠窗而非床头靠窗时不得误报；不把该规则升级为硬错误，保持顾问/警告层；不突破 `spec.llm.md` 字节上限。
+
+**最小验证：** 新增最小正反夹具（床头正对 `sill 900` 窗触发警告；床头对实墙、床侧靠窗、床头对 `sill 1600` 高窗均不触发），并对现有全部示例跑一遍确认无意外误报。
+
+**停止条件：** 若该规则在现有合法住宅示例上触发误报且无法用窗台高度/床头朝向干净区分，或需要改动既有家具语法，则停止并收窄判定条件。
+
+<a id="rm9-348"></a>
+### RM9.348 · 代理终稿收尾引导 `score --taste` 与角房双面采光评估（出自竞品调研第 8 轮；PlanDL 对比评测） — `todo` · 0.5 日 · sonnet · 依赖无
+
+**背景与来源（[competitor-cycle8-2026-12-21.md](design/competitor-cycle8-2026-12-21.md) §1）：** 《PlanDL or ArchLang》实测中，ArchLang 主线已具备 `score --taste`（含 R20 卫浴叠放 `A_WET_UNSTACKED` 与 R7 采光比），但代理全程未调用该命令，导致未叠放卫浴（0/1）与单面采光问题在终稿中未被发现。
+
+**目标：** （1）在不违反 `PS7.5`（D20，taste 移出写作主循环）与 `spec.llm.md` 字节上限的前提下，于 `context --for rules,start` 的终稿交付自检步骤及 `skills/archlang/SKILL.md` 中明确写出一行按需收尾建议（在 `lint` 清零后、最终交付前对多楼层或住宅方案跑一次 `archlang score --taste`）；（2）评估是否在 `src/taste/criteria.ts` 增加角房卧室双面采光（拥有两面外墙却仅开一面窗）的顾问项。
+
+**反例与边界：** 绝不把 `score --taste` 塞回 `compile()` 或默认 `lint()` 主循环（避免拖慢修错循环或破坏已有 digest 稳定性）；若改写任何既有 taste 提示文案会大面积移动 digest 行，必须先评估收益再动。
+
+**最小验证：** 核查 `context --for rules,start` 输出与 `llm-spec-drift` 全绿；用 10×10 m 两层样例验证 `score --taste` 能直接报告卫浴未叠放（R20）并给出可操作提示。
+
+**停止条件：** 若引入新味觉项导致 `spec.llm.md` 超限或破坏既有 taste-digest 基准且无明显收益，则仅保留收尾步骤引导并停止扩展规则。
+
+<a id="rm9-349"></a>
+### RM9.349 · DXF 真标注与中性面积口径图签的显式回读断言（出自竞品调研第 8 轮；`floorplan-cad` 对标） — `todo` · 0.5–1 日 · sonnet · 依赖 RM9.47
+
+**背景与来源（[competitor-cycle8-2026-12-21.md](design/competitor-cycle8-2026-12-21.md) §2）：** `floorplan-cad` v0.3.6 实测输出带 12 个真 `DIMENSION` 与清晰净面积图签的 AC1032 DXF。核查 ArchLang `src/export/dxf.ts` 确认主线已输出真 `DIMENSION`（`AcDbDimension`）、`$INSUNITS=4`、`HATCH`、`A-AREA` 闭环与 `AREA_BASIS_NOTE`（格式 `AC1015`），但 `e2e/dxf_readback.py` 尚未把真 `DIMENSION` 实体数量、`$INSUNITS` 有效值与图签面积口径一致性写成显式断言。
+
+**目标：** 在 `scripts/check-dxf.ts` / `e2e/dxf_readback.py` 中补齐三项显式回读断言：（1）启用尺寸标注的方案中 `DIMENSION` 实体数 > 0；（2）`$INSUNITS` 与声明单位一致（mm=4）；（3）`AREA_BASIS_NOTE` 与 `A-AREA` 闭合房间多段线面积同 `describe()` 误差 < 0.1%。同时记录 `AC1015` 与 `AC1027+` 的 CAD 兼容性评估结论。
+
+**反例与边界：** 不盲目把默认 DXF 版本从 `AC1015` 抬到 `AC1032`（避免破坏旧版 CAD/LibreCAD 兼容）；绝不照搬 `floorplan-cad` 在图签里硬编码地区 FSI/覆盖率法规公式，图签只写中性几何事实；不改默认 `toDxf(scene)` 字节。
+
+**最小验证：** 对 12×8 m 标准样例与现有 `examples/` 跑通 `npm run check:dxf`，并植入缺失 `DIMENSION` 与面积偏差故障用例确认回读脚本能可靠拦截。
+
+**停止条件：** 若抬高 DXF 版本会破坏 AutoCAD/QCAD/LibreCAD 既有版面或需要硬编码地区法规公式，则保持 `AC1015` 仅保留回读断言与中性图签校验。
+
+<a id="rm9-350"></a>
+### RM9.350 · IFC4 最小交付 Spike 与边界评估（出自竞品调研第 8 轮；`floorplan-cad` 对标） — `parked`（遵循“等待触发”表：三个外部用户先要或 Show HN 评论要，且 RM7.2 先于它） · 2–3 日 · opus · 依赖 RM7.2
+
+**背景与来源（[competitor-cycle8-2026-12-21.md](design/competitor-cycle8-2026-12-21.md) §2）：** `floorplan-cad` v0.3.6 实测证明开源 MCP 工具可直接输出 `IFC4 DesignTransferView`（`IFCWALL`、`IFCPROPERTYSET`、`IFCEXTRUDEDAREASOLID`），抬高了开源 CAD/BIM 交付底线；而 ArchLang 当前核心与 `packages/archlang-3d` 均无 IFC 导出能力。
+
+**目标：** 当触发条件满足后，在下游包（`packages/archlang-3d` 或独立导出包）完成 IFC4 最小 Spike：以 `describe()` / 3D 几何 IR 为输入，导出包含单/双层墙体（`IFCWALL`）、楼板（`IFCSLAB`）、门窗洞口（`IFCOPENINGELEMENT`/`IFCDOOR`/`IFCWINDOW`）与房间空间（`IFCSPACE`）的合法 `IFC4` STEP 文件，并用独立校验器（`IfcOpenShell`）读回验证。
+
+**反例与边界：** IFC 导出绝不进入零依赖纯核心 `@chanmeng666/archlang`，也不改动 `compile()` 纯函数边界；在触发条件满足前保持 `parked`，不抢占 `v3.md` 主线排期。
+
+**最小验证：** 对 12×8 m 两房样例导出 `.ifc`，由 `IfcOpenShell` 无报错加载，断言 `IFCWALL`、`IFCDOOR`、`IFCSPACE` 数量与 `describe()` 100% 匹配，且外轮廓尺寸误差 < 1 mm。
+
+**停止条件：** 若零/轻依赖 STEP 写出无法通过 `IfcOpenShell` 严格校验，或外部需求仍集中在 DXF/SVG/GLB，则保持 `parked` 或转向社区下游包模式。
+
+<a id="rm9-351"></a>
+### RM9.351 · 非法几何硬拦截与跨格式改图一致性回归探针（出自竞品调研第 8 轮） — `todo` · 0.5–1 日 · sonnet · 依赖无
+
+**背景与来源（[competitor-cycle8-2026-12-21.md](design/competitor-cycle8-2026-12-21.md) §3）：** 第 8 轮实测暴露三类高频竞品失效模式：（1）PlanDL 1.0 JSON 静默接受负坐标（P3）；（2）DrawFloor 与 OpenPlan3D 将超长门宽或越界坐标静默夹值/放行（P2/P3）；（3）OpenPlan3D 在 5.0 m 单墙改图后，DXF 面积更新为 40/56 m²，但导出 JSON 仍残留旧缓存 36/60 m²。
+
+**目标：** 新增一组竞品防退化回归测试，钉死 ArchLang 的三项核心保证：（1）P2 超大洞口（门宽大于宿主墙长）与越界/非法几何在 `compile()`/`lint()` 中硬报错或明确告警，绝不静默夹值或静默放行；（2）对 12×8 m 样例将中隔墙从 4.5 m 改为 5.0 m 后，`describe()`、Plan JSON、SVG 面积标注与 DXF `A-AREA` 闭环面积 100% 同步一致（误差 < 0.01 m²）；（3）所有错误均以带行列/span 的 `Diagnostic` 返回，不抛未捕获异常。
+
+**反例与边界：** 仅在编译与导出层保证严格校验；未来交互式前端（如 ArchCanvas）在拖拽光标预览阶段可做 UI 视觉限位，但提交到底层编译器的源码与数据绝不静默改写用户数值。
+
+**最小验证：** 新增自动化测试覆盖 T1（12×8 m）→ T2（隔墙 4.5 m → 5.0 m）四格式面积一致断言，以及 P2/P3 探针诊断码断言，全量通过且不修改任何既有金标。
+
+**停止条件：** 若严格校验误伤任何几何无缺陷的合法既有示例，则停止并收窄校验边界，不放宽“禁止静默夹值”原则。

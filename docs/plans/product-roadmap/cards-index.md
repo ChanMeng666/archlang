@@ -419,6 +419,12 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.343 | 本地门禁用的 vitest 与锁文件不符 | `todo` | 依赖 无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-343) |
 | RM9.344 | RM9.305 屋脊线的收尾 | `todo` | 依赖 无 | RM-D362 | 从首次修改到下游复核 | [↗](cards.md#rm9-344) |
 | RM9.345 | 符号圆弧、3D 山墙与整层净高提示的评审余项（RM9.325 的 #2011，RM9.331 的 #2013，RM9.200 的 #2012） | `todo` | 依赖 无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-345) |
+| RM9.346 | 多楼层合并预览图可选参数（出自竞品调研第 8 轮；PlanDL 对比评测） | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-346) |
+| RM9.347 | 床头靠窗检查（出自竞品调研第 8 轮；PlanDL 对比评测） | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-347) |
+| RM9.348 | 代理终稿收尾引导 `score --taste` 与角房双面采光评估（出自竞品调研第 8 轮；PlanDL 对比评测） | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-348) |
+| RM9.349 | DXF 真标注与中性面积口径图签的显式回读断言（出自竞品调研第 8 轮；`floorplan-cad` 对标） | `todo` | 依赖 RM9.47 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-349) |
+| RM9.350 | IFC4 最小交付 Spike 与边界评估（出自竞品调研第 8 轮；`floorplan-cad` 对标） | `parked` | 依赖 RM7.2 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-350) |
+| RM9.351 | 非法几何硬拦截与跨格式改图一致性回归探针（出自竞品调研第 8 轮） | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-351) |
 
 ## Closed cards (tombstones)
 
