@@ -77,7 +77,10 @@ defineProps<{ list: "community" | "official" }>();
     >
       <a v-if="e.external && e.picture" class="package-cards__picture" :href="e.picture.src">
         <img
-          v-bind="{ src: e.picture.src, alt: e.picture.alt, width: e.picture.width, height: e.picture.height }"
+          :src="e.picture.src"
+          :alt="e.picture.alt"
+          :width="e.picture.width"
+          :height="e.picture.height"
           loading="lazy"
           decoding="async"
         />

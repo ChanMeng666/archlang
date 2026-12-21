@@ -38,6 +38,7 @@ import { headingIds } from "../docs-site/link-rewrite.mjs";
 
 const read = (p: string): string => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
 const c = loadCommunity();
+const examples = c.official.flatMap((e) => (e.external ? [e] : []));
 const doors = loadDoors();
 
 describe("community.json", () => {
@@ -75,7 +76,6 @@ describe("community.json", () => {
     expect(c.official.find((e) => e.name === "@chanmeng666/archlang-mcp")?.use).toBe(doors.doors.agent.claudeCodeLocal);
   });
 
-  const examples = c.official.flatMap((e) => (e.external ? [e] : []));
   it("keeps separately hosted maintainer tools discoverable without third-party markings", () => {
     expect(examples.length).toBeGreaterThan(0);
     const served = JSON.parse(read(SERVED)) as Community;
@@ -220,7 +220,9 @@ describe("community pictures", () => {
       if (p.made.command !== undefined) expect(p.made.command.trim(), `${e.name}: made.command`).not.toBe("");
     }
     for (const e of pictured)
-      expect(e.picture.alt, `${e.name}: the alt says it is not reviewed`).toContain("not reviewed by ArchLang's maintainers");
+      expect(e.picture.alt, `${e.name}: the alt says it is not reviewed`).toContain(
+        "not reviewed by ArchLang's maintainers",
+      );
     expect(c.noPicture.trim()).not.toBe("");
     expect(c.pictureNote.trim()).not.toBe("");
   });
@@ -500,14 +502,14 @@ describe("community pictures", () => {
         ':width="e.picture.width"',
         ':height="e.picture.height"',
       ])
-        expect(occurrences(vue, bind), `${file}: ${bind}`).toBe(1);
+        expect(occurrences(vue, bind), `${file}: ${bind}`).toBe(file.endsWith("PackageCards.vue") ? 2 : 1);
       expect(vue, file).toContain('loading="lazy"');
       // An entry without a picture keeps a drafting-grid preview that still binds `noPicture`.
       expect(vue, file).toMatch(/<p v-else class="[^"]*picture--none[^"]*">/);
       expect(vue, file).toContain("{{ noPicture }}");
       expect(vue, file).toContain("{{ e.tier }}");
       expect(vue, file).toContain("{{ e.use }}");
-      for (const e of pictured) {
+      for (const e of allPictured) {
         expect(vue, `${file}: ${e.picture.src} typed in`).not.toContain(e.picture.src);
         expect(vue, `${file}: ${e.name}'s alt typed in`).not.toContain(e.picture.alt);
       }

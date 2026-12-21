@@ -58,7 +58,7 @@
     {
       "name": "ArchLang Kitchen",
       "what": "Compare dishwasher positions, check the space in front of a sink and save the chosen `.arch` plan. An external example by Chan Meng in its own repository.",
-      "use": "[Download the ZIP](https://github.com/ChanMeng666/archlang-kitchen/archive/refs/heads/main.zip), unzip it and open `index.html`",
+      "use": "[Download the ZIP](https://github.com/ChanMeng666/archlang-kitchen/archive/57fac24c27ee1f734886ddc593cc75b9bd1348bf.zip), unzip it and open `index.html`",
       "page": "https://github.com/ChanMeng666/archlang-kitchen",
       "source": "https://github.com/ChanMeng666/archlang-kitchen",
       "licence": "MIT",
