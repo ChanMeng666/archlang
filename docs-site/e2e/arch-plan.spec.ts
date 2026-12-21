@@ -18,6 +18,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { expectReadableAtBothWidths } from "../../e2e/control-contrast.js";
 import { ROOT } from "./fixtures.js";
 
 const VERSION: string = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).version;
@@ -65,6 +66,7 @@ test.describe("the <arch-plan> element", () => {
     });
     await page.goto("/arch-plan-demo.html");
     await expectDemo(page);
+    await expectReadableAtBothWidths(page);
     expect(
       core.filter((u) => u === `${CDN}+esm`),
       "one import of the pinned +esm URL, shared",

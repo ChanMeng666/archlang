@@ -10,6 +10,7 @@
  * only once the branch that adds it has been deployed.
  */
 import { expect, test } from "@playwright/test";
+import { controlContrast, expectReadableControls } from "../../e2e/control-contrast.js";
 import { readRepoFile } from "./fixtures.js";
 
 const ENTRIES = JSON.parse(readRepoFile("docs/gallery/gallery.json")) as Array<{ id: string; model: string }>;
@@ -78,6 +79,25 @@ test.describe("the agent gallery", () => {
       await expect(open).toContainClass("plan-open");
     }
     await expect(page.getByText("These are examples, not a benchmark.")).toBeVisible();
+  });
+
+  test("the contrast check catches a global visited rule even with plan-open intact", async ({ page }) => {
+    await page.goto("/gallery");
+    const buttons = page.locator(".agent-plan-open a.plan-open");
+    await expect(buttons).toHaveCount(ENTRIES.length);
+    await expectReadableControls(page);
+
+    // Simulate a prose rule reaching the controls again, at the original specificity (0,4,1).
+    const fill = await buttons.first().evaluate((a) => getComputedStyle(a).backgroundColor);
+    await page.addStyleTag({ content: `:root .vp-doc a[href]:visited { color: ${fill} }` });
+    const { failures } = await page.evaluate(controlContrast);
+    const visited = failures.filter((f) => f.state === "visited");
+    expect(visited).toHaveLength(ENTRIES.length);
+    for (const failure of visited) {
+      expect(failure.control.split(" ")).toContain("plan-open");
+      expect(failure.ratio).toBe("1.00");
+    }
+    expect(failures.filter((f) => f.state === "link")).toEqual([]);
   });
 
   test("does not scroll sideways at phone width", async ({ page }) => {

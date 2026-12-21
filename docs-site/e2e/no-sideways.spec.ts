@@ -23,8 +23,9 @@
  *
  * Each test gets a fresh page, but every page of one worker opens in the same browser context, so
  * the site's hashed (immutable) assets load once per worker rather than once per page: a cold
- * context per page cost ~3.5 s a route locally, a warm one ~1 s. The pages only navigate and read,
- * so sharing the HTTP cache is all they share. A failure still keeps its trace and screenshot as
+ * context per page cost ~3.5 s a route locally, a warm one ~1 s. Reuse both settled layouts to check
+ * control text contrast. The state replay is confined to that page and restores its styles before
+ * the next resize. A failure still keeps its trace and screenshot as
  * playwright.config.ts asks (`trace: "retain-on-failure"`, `screenshot: "only-on-failure"`): the
  * runner's artifact recorder starts a trace chunk at each test on EVERY open context, a
  * worker-scoped one included, stops it when the test ends, and on a failure screenshots every
@@ -37,6 +38,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type BrowserContext, test as base, expect, type Page } from "@playwright/test";
+import { expectReadableAtBothWidths, expectReadableControls } from "../../e2e/control-contrast.js";
 import { DOC_PAGES, ROOT } from "./fixtures.js";
 
 /** `page` from one context per worker (see above), made with the project's own options. */
@@ -243,6 +245,7 @@ test("a route the site does not publish trips both of the sweep's page checks", 
     await openUnpublished(page, "/no-sideways-not-a-page"),
     `a check in openUnpublished no longer fires on a missing page (or ${NOT_FOUND} no longer marks the 404 page)`,
   ).toEqual(["answered 404, not 200", "rendered the site's 404 page"]);
+  await expectReadableAtBothWidths(page);
 });
 
 test("a page that reloads itself while settling fails the settle, though it then settles", async ({ page }) => {
@@ -309,13 +312,14 @@ test("/furniture: the catalogue tables scroll in their column at 1024px and 1440
 });
 
 for (const { route, source } of DOC_PAGES) {
-  test(`${route}: no sideways scroll at 390px, code scrolls in its column at 1440px`, async ({ page }) => {
+  test(`${route}: readable controls and contained code at 390px and 1440px`, async ({ page }) => {
     if (liveWidgets(source) >= HEAVY_WIDGETS) test.setTimeout(HEAVY_TIMEOUT_MS);
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await openUnpublished(page, route), `${route} is not a published page`).toEqual([]);
     const phone = await page.evaluate(sideways);
     expect(phone.over, `${route} is ${phone.over}px wider than a 390px phone`).toBeLessThanOrEqual(0);
     expect(phone.escaped, `${route} at 390px`).toEqual([]);
+    await expectReadableControls(page);
 
     // Taller too, so a widget can enter the hydration margin: settle again before measuring.
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -323,5 +327,6 @@ for (const { route, source } of DOC_PAGES) {
     const desk = await page.evaluate(sideways);
     expect(desk.over, `${route} overflows a 1440px window by ${desk.over}px`).toBeLessThanOrEqual(0);
     expect(desk.escaped, `${route} at 1440px: code runs out of the text column`).toEqual([]);
+    await expectReadableControls(page);
   });
 }
