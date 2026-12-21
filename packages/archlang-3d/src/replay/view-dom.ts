@@ -37,7 +37,7 @@ export interface ToolbarOptions {
   hintId?: string;
   /**
    * The compact form, for a host that lays the toolbar over its canvas (playground card PG1): Reset
-   * first ("⟲ Reset"), then a "View ▾" button whose popover holds the preset buttons, then the
+   * first ("Reset view"), then a "View ▾" button whose popover holds the preset buttons, then the
    * storeys and the hint. Every button keeps its text, accessible name, `data-*` and `aria-pressed`;
    * only where the presets sit changes. Off by default: the row the replay HTML shows.
    */
@@ -92,7 +92,7 @@ export function viewToolbar(view: ViewControl, opts: ToolbarOptions = {}): HTMLE
   const resetLabel = "Reset the view: the replay's own camera, every storey shown";
   if (opts.compact) {
     bar.classList.add("archlang-views-compact");
-    bar.append(button("⟲ Reset", resetLabel, () => view.reset()));
+    bar.append(button("Reset view", resetLabel, () => view.reset()));
     const wrap = document.createElement("span");
     wrap.className = "archlang-views-menu";
     const pop = document.createElement("span");
@@ -137,7 +137,7 @@ export function viewToolbar(view: ViewControl, opts: ToolbarOptions = {}): HTMLE
     bar.append(wrap);
   } else {
     bar.append(...presetButtons.map(([, b]) => b));
-    bar.append(button("Reset", resetLabel, () => view.reset()));
+    bar.append(button("Reset view", resetLabel, () => view.reset()));
   }
 
   if (view.storeys > 1 && opts.storeys !== false) {

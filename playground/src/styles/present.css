@@ -22,6 +22,25 @@
   color: var(--ink);
   font: 13px / 1.45 var(--font-body);
   overflow: hidden;
+  opacity: 1;
+  translate: 0 0;
+  transition:
+    opacity var(--dur-base) var(--ease-out),
+    translate var(--dur-base) var(--ease-out);
+}
+.present-panel.is-closing {
+  opacity: 0;
+  translate: 0 8px;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-base-out) var(--ease-in),
+    translate var(--dur-base-out) var(--ease-in);
+}
+@starting-style {
+  .present-panel:not([hidden]) {
+    opacity: 0;
+    translate: 0 8px;
+  }
 }
 .present-row,
 .present-tabs {
@@ -41,10 +60,15 @@
   background: var(--paper-panel);
   border: 1px solid var(--hairline);
   color: inherit;
-  border-radius: 4px;
+  border-radius: 3px;
   cursor: pointer;
   min-width: 0;
   padding: 6px 9px;
+  transition:
+    background-color var(--dur-press) var(--ease-out),
+    border-color var(--dur-press) var(--ease-out),
+    color var(--dur-press) var(--ease-out),
+    scale var(--dur-press) var(--ease-out);
 }
 .present-panel .p3d-icon,
 .present-panel .present-small {
@@ -68,6 +92,10 @@
   border-radius: 0;
   color: var(--ink-muted);
   padding: 10px 0;
+  transition:
+    background-color var(--dur-press) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-press) var(--ease-out);
 }
 .present-tabs button[aria-pressed="true"] {
   border-bottom-color: var(--redline);
@@ -89,6 +117,13 @@
   flex-direction: column;
   gap: 12px;
   padding: 16px;
+  /* Anchor tab switches so Look / Views / Export do not jump the card or foot controls. */
+  min-height: 248px;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.present-body.is-switching {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-in);
 }
 .present-body > * {
   flex: none;
@@ -214,6 +249,14 @@
   border-radius: 6px;
   max-width: calc(100% - 20px);
   box-shadow: 0 2px 12px color-mix(in srgb, var(--ink) 10%, transparent);
+  opacity: 1;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+@starting-style {
+  .present-bar:not([hidden]),
+  .present-alert:not([hidden]) {
+    opacity: 0;
+  }
 }
 .present-alert:not([hidden]) {
   bottom: 22%;
@@ -253,6 +296,16 @@
 .present-panel button:hover:not(:disabled) {
   color: var(--redline-ink);
   background: color-mix(in srgb, var(--paper-panel), var(--redline) 8%);
+}
+@media (pointer: fine) {
+  .present-panel button:active:not(:disabled, [aria-pressed="true"]) {
+    scale: var(--press-scale);
+  }
+  .present-tabs button:active:not([aria-pressed="true"]),
+  .present-modes button:active:not([aria-pressed="true"]) {
+    scale: none;
+    background-color: color-mix(in srgb, var(--ink) 10%, transparent);
+  }
 }
 @container (max-width: 880px) {
   .p3d-stage[data-walk] :is(.walk-hint, .walk-touch-hint) {
@@ -298,6 +351,9 @@
   .present-panel:not([hidden]) {
     bottom: 10px;
     max-height: calc(100% - 20px);
+  }
+  .present-body {
+    min-height: 160px;
   }
   .p3d-stage[data-present] :is(.walk-stick, .p3d-foot, .walk-atlas, .p3d-scrub) {
     visibility: hidden;

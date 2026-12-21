@@ -101,6 +101,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The playground's 3D Inspect, Present and Walk surfaces share one motion language and clearer controls (card RM9.353): Inspect floats over the stage instead of squeezing the canvas; Present keeps a stable panel height across Look / Views / Export; Reset controls name their target (`Reset view`, `Clear inspection`, `Reset appearance`, `Reset settings`); section cuts read as Across / Height / Along; Walk shows a short cue with a `?` keyboard disclosure instead of a dense one-line legend. Appear/disappear and presses use the shared duration tokens and honour reduced motion. Startup and compiler-path bundles are unchanged.
 - Five kitchen and utility symbols read more clearly at 1:100 (card RM9.299). Footprints, heights, orientations and handedness stay the same. Below, width, depth and short side are W, D and S. Depths run from the wall to the front.
   - `dishwasher` replaces two lines at 30% and 50% D with a plate rack. Four teeth centred at offsets of ±9% and ±27% S run from 20% to 65% D, crossing rails 70% S wide at 29% and 56% D. The bar (28% W at 93% D) becomes a recess (44% W by 7% D, centre at 91.5% D, radius 3.5% S).
   - `fridge` adds five rear vents at 10% S pitch from 8.5% to 21.5% S. The bar (32% W at 93% D) becomes a straight recess (48% S by 4.4% S with fully rounded ends). The door face, vertical split and pull centre stay in place.

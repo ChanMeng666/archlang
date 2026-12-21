@@ -4,6 +4,15 @@ import { resolutionGovernor } from "./walk-motion.js";
 export const motionPreference = window.matchMedia?.("(prefers-reduced-motion: reduce)");
 export const reducedMotion = () => motionPreference?.matches === true;
 
+/** Read a CSS duration token in ms; 0 under reduced motion or when unavailable. */
+function durationMs(token: string, fallback: number): number {
+  if (reducedMotion() || typeof getComputedStyle !== "function") return reducedMotion() ? 0 : fallback;
+  const v = getComputedStyle(document.documentElement).getPropertyValue(token).trim();
+  const n = Number.parseFloat(v);
+  if (!(n > 0)) return 0;
+  return v.endsWith("ms") ? n : n * 1000;
+}
+
 export function icon(path: string) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("aria-hidden", "true");
@@ -123,10 +132,12 @@ export function stageTools(stage: HTMLElement, canvas: HTMLCanvasElement, top: H
     finish?.();
     resetResolution();
     if (reducedMotion()) return paint(1);
+    // Align with --dur-slow (camera A→B flights); drag/orbit/wheel stay 1:1 elsewhere.
+    const span = durationMs("--dur-slow", 380) || 380;
     const start = performance.now();
     let frame = requestAnimationFrame(tick);
     function tick(now: number) {
-      const k = Math.max(0, (now - start) / 420);
+      const k = Math.max(0, (now - start) / span);
       if (k >= 1) return finish?.();
       paint(k * k * (3 - 2 * k));
       frame = requestAnimationFrame(tick);
@@ -155,8 +166,8 @@ export function stageTools(stage: HTMLElement, canvas: HTMLCanvasElement, top: H
     previous = before;
     canvas.after(before);
     const animation = before.animate([{ opacity: 1 }, { opacity: 0 }], {
-      duration: 320,
-      easing: "ease-in-out",
+      duration: durationMs("--dur-base", 240) || 240,
+      easing: "cubic-bezier(0.65, 0, 0.35, 1)",
       fill: "forwards",
     });
     animation.onfinish = animation.oncancel = () => {
