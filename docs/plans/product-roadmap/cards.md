@@ -702,9 +702,11 @@ bobsch-io 在 #362–#370、#405 里明说未做的项（排序依据就是这�
 
 所有者 2026-11-27 批准（`rulings.md` §6.40）：把最常见的家具做得更精致，并调整材质与光照。建模思路借鉴 sand3d（Apache-2.0，Python 加 Blender `bpy`）的 `programs/tufted_chair.py`：截面是超椭圆；坐垫由逐层内收的截面放样而成（`upholstered_seat` 的 `crown` 表）；腿有收分。只借思路，不逐行移植代码，不加依赖，也不引入任何第三方模型。ADR 0030 决定 9 的 CC0 资源包现在不做。
 
-**状态：可以开工（[RM-D330](rulings.md#rm-d330)），由 Codex 云端按顺序做。** 云端跑不了关键帧与视频：Mesh3D、GLB 的钉子在 PR 里带理由移动，关键帧按 CI 打印的哈希重钉，`gen:3d-assets -- --videos` 由本地协调者补跑。2D 符号另见 [RM9.299](#rm9-299)；同一个家族不要同时在两条线上改，因为两边都会重取目录小图。
+**本阶段已完成。** [RM-D330](rulings.md#rm-d330) 的四张 3D 卡已按顺序合入主干，放样工具 #1886、起居与卧室 #1916、厨卫 #1936、材质与明暗 #1943。两轮细部修正也已合入，见 [RM9.316](#rm9-316)（#1958）和 [RM9.320](#rm9-320)（#1975）。
 
-顺序：RM8.11 → RM8.12 → RM8.13 → RM8.14，每张卡依赖前一张，一张卡一个 PR。RM8.12 与 RM8.13 都会移动钉子和关键帧，依次做可以避免两个 PR 互相冲掉对方的重钉。RM8.14 在定下来的几何上调明暗。代码只改 `packages/archlang-3d`。包外会动的只有重生成的资产（`docs-site/public/3d/`），以及 RM8.14 若改 `PREVIEW_LIMITS` 时的各个公开面。不碰 `src/` 或 2D 符号，所以 SVG、`describe()`、`lint()` 逐字节不变。
+按 [RM-D370](rulings.md#rm-d370) 暂缓[放样工具余项](#rm9-301)与[明暗、家具余项](#rm9-323)。台面多件交接、取整和接缝测试留在 [RM9.331](#rm9-331) 第四、五、七项。2D 进度和候选图见 [RM9.299](#rm9-299)。
+
+以下保留原验收要求。每张卡依赖前一张，一张卡一个 PR。3D 代码限于 `packages/archlang-3d`，包外只更新站点生成资产及 `PREVIEW_LIMITS` 如有变动时的公开说明。站点资源、视频和关键帧由本地补跑。同一家族的 2D 和 3D 改动分开做，避免重复更新目录小图。
 
 **RM8.12…RM8.14 共用的门槛**（RM8.11 不移动任何钉子，见它自己的律）
 - 不改的：占地贴合、四分之一转、整数 µm、每个壳体封闭（V-GEO-02）。对称跟核心走（`T0_HANDED`、`handedAt`），只由一个细节决定方向的家族不画那个细节。高度不改。
@@ -805,9 +807,9 @@ bobsch-io 在 #362–#370、#405 里明说未做的项（排序依据就是这�
 
 <a id="rm8-14"></a>
 
-### RM8.14 · 材质与明暗（RM-D94） — `todo` · 3 日（主会话估） · opus · 依赖 RM8.13
+### RM8.14 · 材质与明暗（RM-D94） — `done`（#1943，余项 RM9.323） · 3 日（主会话估） · opus · 依赖 RM8.13
 
-今天：查看器的实体网格用 `MeshLambertMaterial` 加 `flatShading: true`（`src/replay/mount.ts`），所以圆的、放样的部件看起来是一圈棱面。接触阴影层是 `MeshBasicMaterial`。灯是三盏：半球光、主光、补光（`mount.ts` 里模块私有的 `LIGHT`），加 `NeutralToneMapping`。颜色的来源：
+在 #1943 之前，查看器的实体网格用 `MeshLambertMaterial` 加 `flatShading: true`（`src/replay/mount.ts`），所以圆的、放样的部件看起来是一圈棱面。接触阴影层是 `MeshBasicMaterial`。灯是三盏：半球光、主光、补光（`mount.ts` 里模块私有的 `LIGHT`），加 `NeutralToneMapping`。颜色的来源：
 - `materials.ts` 的表：`PALETTE`（材质槽）、`KIND_PALETTE`（墙、楼板等种类）、`FINISH_PALETTE`（楼面饰面）、`SITE_PALETTE`、`FENCE_PALETTE`、`GROUND_SPLITS`（六种室外地面），GLB 与查看器都读。另有只给查看器的 `GROUND_PLANE`（背景地面）与 `WALL_CAP_SRGB`（墙顶；GLB 不画墙顶）。
 - 草坪、铺地、水面、露台、阳台等其余室外地面：取核心 `DEFAULT_THEME` 的色调，按 `GROUND_WASH`（`materials.ts`，一个记账的默认值）淡化（`mesh/outdoor.ts` 的 `groundColour`、`outdoorColour`）。`test/finish.test.ts` 钉住 `FINISH_PALETTE.paving` 必须等于 `groundColour("paving")`，所以这两个只能一起动。不碰 `src/`，所以这些地面能动的只有 `GROUND_WASH` 和新增的 `GROUND_SPLITS` 行。
 - 查看器自己的字面量：`mount.ts` 里两种主题的背景色与描边色，以及暗主题的墙顶色。
@@ -3947,7 +3949,7 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 **交付（#1891）：** `W_STAIR_PAST_ROOF`、`W_STAIR_HEADROOM_LOW`，`describe --facts stairs` 的 `under_roof`，规则集键 `stairHeadroomMm`。issue 的方案：`a` 屋面最高 2553.20 mm 不报，`b` 最高 229.28 mm 报净高，`c` 越线 407.61 mm。限值读过原文才引用（受托）：默认 2000 mm 出自 Approved Document K（2013）1.11 与图 1.3；`us-residential-advisory` 用 2032 mm，出自 IRC 2021 R311.7.2；阁楼改建的 1.9 m、1.8 m（1.13 与图 1.4）只记出处不启用；DIN 18065 读不到原文，不引用。默认开，照 `stairDrawnMaxRiseMm` 的先例。规则判的是屋面自己在梯口的高度，层高封顶另归净高规则。
 
 <a id="rm9-299"></a>
-### RM9.299 · 2D 家具、家电与物件符号的审美复查与重画 — `todo` · 设计 1–2 日，重画每批 1–2 日 · 依赖无
+### RM9.299 · 2D 家具、家电与物件符号的审美复查与重画 — `parked`（24 个家族已合 10 个，余下 14 个按 RM-D370 暂缓） · 设计 1–2 日，重画每批 1–2 日 · 依赖无
 
 所有者 2026-12-20 点名要做，派给 Codex 云端（[RM-D330](rulings.md#rm-d330)）。3D 那一半是 RM8.11–RM8.14。画法以 [ADR 0023](../../adr/0023-plan-symbol-drawing-language.md) 和 `.claude/rules/glyphs.md` 为准，本卡不改画法，只把画得粗糙、难认、比例不对的符号画好。
 
@@ -3955,7 +3957,24 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 
 **第一步已合（#1888）：** [评审稿](design/symbol-review.md)列出 24 个建议；对照图已整理成挑图页交所有者；所有者全选了 24 项（[RM-D346](rulings.md#rm-d346)）。
 
-**第二步：分批重画，一个 `glyphs-*.ts` 文件一张 PR，一次只开一张。** 先做评审稿的 24 项；其余家族也可以重画，不必先给所有者看图（[RM-D347](rulings.md#rm-d347)）。已合：`bidet`（#1917，余项 RM9.318）、`bicycle`（#1918，余项 RM9.319）、卧室一批（#1934）与厨房一批（#1950，两批余项 RM9.325）。动了 `examples/furnished-flat.arch` 里出现的符号，要用 `tools/compose-mep-example.mjs` 的 `composePanel` 重出 `docs-site/public/community/furnished-flat-mep.svg` 里 ArchLang 那一格（`test/site-markdown.test.ts`）。会动的 SVG 摘要逐条写明理由，随 PR 给前后对照图；所有者对那批图的同意就是重取这些摘要的授权，范围之外一条也不动。目录小图要 Chromium，由本地补跑。
+**第二步已合 10 个家族。** #1917 的 `bidet`、#1918 的 `bicycle`、#1934 的 `crib`、`bunk_bed`、`vanity`，以及 #1950 的 `dishwasher`、`fridge`、`dryer`、`condenser`、`laundry_sink`。
+
+**余下 14 个按 [RM-D370](rulings.md#rm-d370) 暂缓。** 后续阶段重开时，从当时的主干取基点，按下表顺序一个文件一张 PR，前一张合并后再开下一张。
+
+| 绘制文件 | 评审稿编号与家族 | 交接 |
+|---|---|---|
+| `glyphs-living.ts` | 06–11 · `chair`、`sofa`、`armchair`、`loveseat`、`daybed`、`bench` | #2014 只归档。保留[候选代码与测试](https://github.com/ChanMeng666/archlang/commit/a02bf22ff923678ba5197db40be1fe8c0c10be20)和[六主题对照图](https://github.com/ChanMeng666/archlang/tree/233780de64845417762ca0a0b9d744a2a1f6b7ad)，主干沿用原图。 |
+| `glyphs-misc.ts` | 04、12、16–20 · `desk`、`office_chair`、`bookshelf`、`locker`、`server_rack`、`treadmill`、`printer` | 仅有评审稿。 |
+| `glyphs-bedroom.ts` | 03 · `wardrobe` | #1934 未重画衣柜。 |
+
+**起居批次先处理两处结构断言。** 基点 `8c3fb8d95` 与候选 `a02bf22ff` 的实测如下。重取摘要的许可不涵盖 `test/glyphs-living.test.ts` 的结构断言，重开时先确认画法与断言如何兼容。
+
+- 450 × 450 mm 的单椅靠背厚度仍为 54 mm。弯木中线弓高 62.55 mm，前后总深 116.55 mm。原测试要求总深 54 mm，全部圆弧半径 27 mm。候选只有端帽满足该半径，内外弧半径分别约为 317.66 和 371.66 mm。
+- 1500 × 400 mm 的长凳原有三条 1500 mm 通缝。候选的三块长板由两条 1236 mm 板缝分开，接到两条 400 mm 横档，图元从 4 个变为 5 个。原测试还限制竖放时的方向和极端比例下的根数。
+
+候选在当时的 68 份示例上有 53 份 SVG 变化，`check:quick` 在 24 份生成图的漂移检查处退出。重开时重新量受影响的方案、图元和导出摘要。每行保留旧理由，在前面写本次家族、原因和主干旧值。图片和导出按 [RM-D348](rulings.md#rm-d348)、[RM-D358](rulings.md#rm-d358) 核对。涉及 `examples/furnished-flat.arch` 时，用 `tools/compose-mep-example.mjs` 的 `composePanel` 只重出 `docs-site/public/community/furnished-flat-mep.svg` 的 ArchLang 格。PR 附 1:50、1:100 同视角前后图。目录小图和回放留给本地。
+
+24 项之后还有[坐浴盆](#rm9-318)、[自行车](#rm9-319)和[卧室、厨房](#rm9-325)第二至五项。婴儿床的长宽比修复已合入 #2011，后续范围检查见 [RM9.345](#rm9-345)。[RM-D347](rulings.md#rm-d347) 允许的名单外重画同样暂缓。
 
 **不变：** `describe()`、`lint()`、诊断逐字节不变；符号不新增左右手性，去掉手性要进 `LOST_HANDEDNESS` 并写理由；墨线不出占地；不加阴影、底色、位图，不加主题键；`furnitureStroke`、`furnitureFill` 默认值不动；`test/fixture-byte-identity.test.ts` 第 1 组永不重取。重画的家族重取 `docs-site/public/catalogue/<family>.png`。
 
@@ -3965,9 +3984,9 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 一、阁楼那一页有 0 m 线，却没有屋脊：开着 `--overlay headroom` 时，屋脊应画在屋面盖到的每一层（#1734）。二、阁楼自己写了一条不带坡面的 `roof polygon` 时，`describe --facts headroom` 仍只说 `no-lining`，看不出是这条外轮廓挡住了下层屋面：给一个单独的原因，点名那条语句（#1733）。三、[跨层设计稿](design/roof-across-storeys.md)的表里，“#1370 house”一列的 `D` 应是 2570，不是 2550，重核该列其余的数。关着这些选项时逐字节不变。
 
 <a id="rm9-301"></a>
-### RM9.301 · T0 放样工具的评审余项（RM8.11） — `todo` · 0.5 日 · opus · 依赖 RM8.11
+### RM9.301 · T0 放样工具的评审余项（RM8.11） — `parked`（RM-D370） · 0.5 日 · opus · 依赖 RM8.11
 
-只在 `packages/archlang-3d/src/mesh/t0*.ts` 与它的测试；RM8.12 用到毫米偏移之前先做第一项。一、放样环的毫米偏移（`dx`、`dz`）在占地裁剪之后才加，小尺寸家具上会伸出占地，`buildMesh` 就抛异常：改成按比例给，或给每个用到偏移的家族加一遍小尺寸扫描（450×500、600×600）。二、场景里的顶高没有下限。三、单件的 `initial` 三角形数只作记录，没有断言与实测相等。四、退化的放样表（少于两行、高度不增）整件消失，不出诊断。五、`flipZ`、`longFrame.part` 不镜像新加的放样字段。六、公开的 `Part` 用到未导出的 `LoftRing`。
+只在 `packages/archlang-3d/src/mesh/t0*.ts` 与它的测试。重开时先复测第一项。一、放样环的毫米偏移（`dx`、`dz`）在占地裁剪之后才加，小尺寸家具上会伸出占地，`buildMesh` 就抛异常：改成按比例给，或给每个用到偏移的家族加一遍小尺寸扫描（450×500、600×600）。二、场景里的顶高没有下限。三、单件的 `initial` 三角形数只作记录，没有断言与实测相等。四、退化的放样表（少于两行、高度不增）整件消失，不出诊断。五、`flipZ`、`longFrame.part` 不镜像新加的放样字段。六、公开的 `Part` 用到未导出的 `LoftRing`。
 
 评审时核过（#1886）：61 份能出网格的示例与 468 个“家族×尺寸”的网格摘要，在合并基点与 PR 头上逐个相同；18 个单件的三角形数与所钉读数一致。
 
@@ -4070,12 +4089,12 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 只在 `packages/archlang-3d/src/roofplan/` 与它的测试。一、退路箭头的起点被亚微米取整盖住：`headOf` 落在穿越线上时 `pointAt` 的取整可把箭头头部移到被盖一侧不到 1 µm，于是报 `no-depth-seen`；照同函数另一处的写法容许这一小段，并加一个只从穿越线看得见的坡面夹具。二、两片完全等高、重叠的屋面（同一个 `roof polygon` 写两遍）会把后写的记成全遮，与设计稿 §5“等高不遮”不符：给沿边的规则加上内部规则的 1 µm 余量，或写明并加夹具。三、`headOf` 与最长段的并列按书写顺序定，换两个 `roof` 的顺序箭头会动：改由形状定。四、平齐屋面的分界点从坐标较小的一端算，镜像后可能差 1 µm；合并过的段与逐边的段也可能各算出差 1 µm 的分界点：改成与端点次序无关。五、坡度的数字经 `Math.atan`，各引擎只保证近似：定一下要修还是只写明。六、`noRoofWritten` 只看画出来的外墙段，外墙全被看得见的墙顶替掉（女儿墙）时读成 `false`：改看屋面对建筑的覆盖。七、测试：镜像检查加上 `veranda`（那里出现过 1 µm 的移动），并故意把 `pointAt` 换回 `Math.round` 证明它会红；新加的几组把 `built()` 挪进 `beforeAll` 并写字面时限，在 Windows 分片上看耗时。
 
 <a id="rm9-318"></a>
-### RM9.318 · 重画符号的评审余项（RM9.299，#1917 坐浴盆） — `todo` · 0.5 日 · opus · 依赖 RM9.299
+### RM9.318 · 重画符号的评审余项（RM9.299，#1917 坐浴盆） — `parked`（RM-D370） · 0.5 日 · opus · 依赖 RM9.299
 
 一、`drawBidet` 的头注释说“坐浴盆在坐便器的座圈开口处是一条喷水线”，其实两者同一位置都有内圈椭圆，喷水线对应的是坐便器的铰链短线；“内缩 3.5%”要写明是短边的 3.5%。二、结构测试的题目说喷水线“通到排水口”，断言的却是排水口在喷水线末端之外：改题目。三、已随 #1918 改完。四、五张表（`opening-head`、`roof-status`、`roof-window`、`slide-both`、`stair-under-roof`）的逐行理由已随 #1918 补上，表头仍说每一行都量自旧提交：补一句重取说明。五、给“平背”钉一条测试（机身上沿至少一半宽是直线），免得以后画回坐便器那样的椭圆；结构测试现在只在 400×700 上跑，改成扫几种占地。六、`playground/public/community/furnished-flat-mep.webp` 是对照图的 720 像素缩略图，没有随符号重出。七、给 `tools/compose-mep-example.mjs` 加一个只重出 ArchLang 那一格的用法，免得每次手写拼接脚本。
 
 <a id="rm9-319"></a>
-### RM9.319 · 自行车符号的评审余项（RM9.299，#1918） — `todo` · 0.5–1 日 · opus · 依赖 RM9.299
+### RM9.319 · 自行车符号的评审余项（RM9.299，#1918） — `parked`（RM-D370） · 0.5–1 日 · opus · 依赖 RM9.299
 
 只在 `src/elements/glyphs-outdoor.ts` 与它的测试；动到的摘要逐行写理由和旧值。一、车把的内缘是外弧整体后移一个厚度，垂直于边量，两端只剩约 0.78 个厚度，端头方切、转角约 51°：内缘改成同心弧（半径减一个厚度），端头收圆。二、脚踏没有与曲柄分开，脚踏内缘正落在曲柄端点（±0.2S）；[评审稿](design/symbol-review.md)第 24 项要求分开。三、评审稿第 24 项的成对后叉这次没画：1:100 下 600 mm 宽的车只有 6 mm，两根并成一条线并在后轴处出尖。定一下是保留单根上管并改评审稿，还是换一种画得清的画法。四、鞍座后缘的圆弧没有测试：把 `sign` 翻过来后缘变凹，现有断言仍过。五、结构测试注释里的“厚度均匀”只在沿走向量时成立，随第一项改；600×600 的用例与长条走同一分支，换成看得出长宽比的断言或删掉。
 
@@ -4095,7 +4114,7 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 一、`roof overhang … edges` 的一条直边上先写 `wall` 再写 `verge` 时，核心把它们并成一条（`roof-edges.ts`），3D 取正中间那个词用于全长：墙环 (0,0)(2000,0)(6000,0)(6000,2000)(0,2000)、`edges wall verge verge eave verge` 的后边 7000 mm 全读成 `verge`，靠房子的 2500 mm 上多出一块封檐板。在词变的地方断开。二、四坡屋面不带到上一层（台账说 `roof-not-carried`）；墙在直线中间多一点时，用 `edges` 写的单坡也不带上去（`carried-roof.ts` 只认四个点）。3D 文档没说四坡屋面上的阁楼没有带上来的屋面。三、斜墙上算出的坐标（10000/3 的小数）仍可能被当成天沟拒绝，今天只写明规则。四、支承环的内缩没记进计步器（`roof.ts`，线性，量小）。五、缺测试：一个四坡屋面下两个房间；烟囱压在折角边上；四个坡面各一个屋面窗；直线中间的点落在 `verge`、`high` 边上；带点与不带点的屋顶平面图相等。
 
 <a id="rm9-323"></a>
-### RM9.323 · 3D 明暗与家具的评审余项（RM8.14 #1943，RM9.316 #1958） — `todo` · 1 日 · opus · 依赖 RM9.316、RM9.320
+### RM9.323 · 3D 明暗与家具的评审余项（RM8.14 #1943，RM9.316 #1958） — `parked`（RM-D370） · 1 日 · opus · 依赖 RM9.316、RM9.320
 
 只在 `packages/archlang-3d`；关键帧照 CI 打印的哈希重钉。一、深色主题下木地板偏蓝灰、瓷砖偏暖灰，冷暖与以前相反（对比度合格，属于观感）。二、瓷砖与普通地面的对比只有 1.085，既没有测试，也没有写成有名字的例外。三、两片三角形的顶盖不参加平整处理（`materials.ts`）：凉亭 144 mm 的顶（坡度 16°）四角法线仍约斜 15°，左右不对称（评审手算，未核实）；“三片以上才算平顶”这条规则没有直接测试。四、进深小于 140 mm 的书桌，显示器支柱悬出底座 3–6 mm；进深 200 时键盘只剩 13 mm 一条：给一个最小可用进深。五、懒人沙发顶上可能有一小块平面，重画时看图。六、其他光照模式不在对比度规则之内；弧墙在门窗洞边有台阶。
 
