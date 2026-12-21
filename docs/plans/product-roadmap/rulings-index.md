@@ -379,3 +379,7 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D368 | #1731 的回复 | 所有者把九个待决问题交给协调者定（“请你帮我做出最佳决策”，2026-12-21），以下各条均按协调者的建议。 按草稿回复 #1964 的… | §6.134 |  |  | [↗](rulings.md#rm-d368) |
 | RM-D369 | AF13 第五步给 `spec.llm.md` 加一条命令 | 所有者把九个待决问题交给协调者定（“请你帮我做出最佳决策”，2026-12-21），以下各条均按协调者的建议。 同意加，不抬上限；设计测算… | §6.134 |  |  | [↗](rulings.md#rm-d369) |
 | RM-D370 | Codex 云端停止，余下的美观项暂缓 | 所有者同意（“我同意”，2026-12-21）。 | §6.134 |  |  | [↗](rulings.md#rm-d370) |
+| RM-D371 | 本轮 UX/动效卡怎么交付与合并 | 独立分支与独立 PR；本地只跑 `npm run check:quick`（动到 docs 再加 `npm run docs:build`… | §6.135 |  |  | [↗](rulings.md#rm-d371) |
+| RM-D372 | 本轮能不能引入暗色或 `.dark` | 严格照 ADR 0014：站点只亮色，`color-scheme: only light`，不加 `.dark`。 | §6.135 |  |  | [↗](rulings.md#rm-d372) |
+| RM-D373 | 3D/编辑器的 UX 与动效代码能不能抬启动体积上限 | 不许抬。 | §6.135 |  |  | [↗](rulings.md#rm-d373) |
+| RM-D374 | 合并前要不要独立的 UX/动效评审与真机核对 | 每个 PR 合并前做一次独立评审：UX 八条原则 + Motion 七条标准（含状态变化审计），并在真浏览器里手测。 | §6.135 |  |  | [↗](rulings.md#rm-d374) |
