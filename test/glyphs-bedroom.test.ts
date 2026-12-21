@@ -26,6 +26,7 @@
 import { describe, expect, it } from "vitest";
 import { compile } from "../src/index.js";
 import { resolve } from "../src/ir.js";
+import { MODEL_RANGE_MM } from "../src/num-format.js";
 import { parse } from "../src/parser.js";
 import { toScene } from "../src/scene-build.js";
 import type { GlyphCtx, Rect } from "../src/elements/glyph-lib.js";
@@ -54,6 +55,13 @@ const ctx = (): GlyphCtx => glyphCtx(BASE.theme, BASE.sizes);
 
 type Draw = (r: Rect, g: GlyphCtx) => SceneNode[];
 const draw = (fn: Draw, r: Rect): SceneNode[] => fn(r, ctx());
+
+/** Include construction data (especially path radii and centres) that ink extents cannot see. */
+function maxMagnitude(value: unknown): number {
+  if (typeof value === "number") return Math.abs(value);
+  if (!value || typeof value !== "object") return 0;
+  return Math.max(0, ...Object.values(value).map(maxMagnitude));
+}
 
 /**
  * Every point that bounds `nodes`, as a CONSERVATIVE cover: a circle and an arc each
@@ -493,12 +501,15 @@ describe("bedroom glyphs — the v1.32 families draw what they claim", () => {
         [1200, 500],
         [10000, 10],
         [10, 10000],
+        [100000, 100],
+        [20000000, 2000000],
       ] as const) {
-        for (const offset of [0, 100, 1000]) {
+        for (const offset of [0, 100, 1000, -MODEL_RANGE_MM, MODEL_RANGE_MM - Math.max(w, h)]) {
           const R = { x: offset, y: offset, w, h };
           const nodes = draw(fn, R);
           const label = `${name} ${w}x${h} at ${offset}`;
           expectInside(nodes, R, label);
+          expect(maxMagnitude(nodes), label).toBeLessThanOrEqual(MODEL_RANGE_MM);
           // The outline reaches all four edges. At 1 mm the usual float allowance is too large.
           const pts = coverPoints(nodes);
           for (const [axis, length] of [
@@ -512,6 +523,15 @@ describe("bedroom glyphs — the v1.32 families draw what they claim", () => {
         }
       }
     }
+  });
+
+  it("draws the long blanket seam and both dashed mirror edges straight on a shallow footprint", () => {
+    const R = rect(10000, 10);
+    const fold = draw(drawCrib, R)[3]!.prim;
+    const mirror = draw(drawVanity, R).find((n) => n.lineType === "dashed")!.prim;
+    if (fold.t !== "path" || mirror.t !== "path") throw new Error("expected two bands");
+    expect(fold.loops[0]!.edges.map((e) => e.t)).toEqual(["line", "arc", "line", "line", "line", "arc"]);
+    expect(mirror.loops[0]!.edges.map((e) => e.t)).toEqual(["line", "line", "line", "line"]);
   });
 
   it.each(F2_CASES)("%s uses both pen weights, outlined in thin", (name, fn, R) => {
