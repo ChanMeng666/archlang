@@ -258,14 +258,12 @@ function pictureGrid(c: Community): string {
 }
 
 /** A separately hosted maintainer example keeps its credit, outside the third-party picture grid. */
-function externalExamples(c: Community, style: "readme" | "llms"): string[] {
-  return c.official.flatMap((e) => {
-    if (!e.external) return [];
-    const p = e.picture;
-    const credit = `[${e.name}](${e.source}) by ${e.author} · ${e.licence} licence · separate ${e.on} repository`;
-    if (style === "llms") return [`  - ${credit}. ![${p.alt}](${pictureUrl(c, p)}) ${madeLine(p)}`];
-    return [`[![${p.alt}](${pictureFile(p)})](${e.page})`, "", credit, ""];
-  });
+function externalExample(c: Community, e: OfficialEntry, style: "readme" | "llms"): string[] {
+  if (!e.external) return [];
+  const p = e.picture;
+  const credit = `[${e.name}](${e.source}) by ${e.author} · ${e.licence} licence · separate ${e.on} repository`;
+  if (style === "llms") return [`  - ${credit}. ![${p.alt}](${pictureUrl(c, p)}) ${madeLine(p)}`];
+  return [`[![${p.alt}](${pictureFile(p)})](${e.page})`, "", credit, ""];
 }
 
 /** The block for one surface, markers included. */
@@ -280,8 +278,7 @@ export function renderBlock(c: Community, style: Style): string {
       `${start} online. Offline, releases after 1.74.1 carry it in the package's README.md, under “First extension”.`,
       "",
       "Official packages and examples by the ArchLang maintainers",
-      ...c.official.map((e) => listLine(e)),
-      ...externalExamples(c, style),
+      ...c.official.flatMap((e) => [listLine(e), ...externalExample(c, e, style)]),
       "",
       `Community: ${c.communityNote}`,
       ...c.community.flatMap((e) => [listLine(e, e.author), llmsPicture(c, e)]),
@@ -300,7 +297,7 @@ export function renderBlock(c: Community, style: Style): string {
       "",
       officialTable(c),
       "",
-      ...externalExamples(c, style),
+      ...c.official.flatMap((e) => externalExample(c, e, style)),
       "**Community**, built by others:",
       "",
       communityTable(c),

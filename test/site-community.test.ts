@@ -75,8 +75,8 @@ describe("community.json", () => {
     expect(c.official.find((e) => e.name === "@chanmeng666/archlang-mcp")?.use).toBe(doors.doors.agent.claudeCodeLocal);
   });
 
+  const examples = c.official.flatMap((e) => (e.external ? [e] : []));
   it("keeps separately hosted maintainer tools discoverable without third-party markings", () => {
-    const examples = c.official.filter((e) => e.external);
     expect(examples.length).toBeGreaterThan(0);
     const served = JSON.parse(read(SERVED)) as Community;
     for (const e of examples) {
@@ -91,6 +91,12 @@ describe("community.json", () => {
       expect(e.picture.src).toMatch(/^\/community\//);
       expect(existsSync(pictureFile(e.picture))).toBe(true);
       const absolute = pictureUrl(c, e.picture);
+      // A new package can follow the example. Its credit must stay with the example.
+      const reordered = { ...c, official: [e, ...c.official.filter((other) => other !== e)] };
+      const lines = renderBlock(reordered, "llms").split("\n");
+      const index = lines.findIndex((line) => line.startsWith(`- [${e.name}](${e.page})`));
+      expect(index).toBeGreaterThan(0);
+      expect(lines[index + 1]).toContain(`![${e.picture.alt}](${absolute})`);
       expect(served.official.find((item) => item.name === e.name)).toEqual({
         ...e,
         picture: { ...e.picture, src: absolute },
@@ -139,7 +145,7 @@ describe("community.json", () => {
       "AGPL-3.0-only",
       "AGPL-3.0-or-later",
     ];
-    for (const e of c.community)
+    for (const e of [...c.community, ...examples])
       expect(
         OSI,
         `${e.name}: licence ${e.licence} is not in this list of OSI-approved licences; the listing criteria (docs/language-reference.md § Community packages) require one, and the /extend card calls it "Free to use"`,
@@ -194,11 +200,12 @@ describe("community.json", () => {
 describe("community pictures", () => {
   const PUBLIC = "docs-site/public";
   const pictured = c.community.filter((e): e is CommunityEntry & { picture: Picture } => e.picture !== null);
+  const allPictured = [...pictured, ...examples];
   const occurrences = (text: string, needle: string): number => text.split(needle).length - 1;
 
   it("every community entry has a picture or null; a picture is a real file with its size, credit and provenance", () => {
     expect(pictured.length).toBeGreaterThan(0);
-    for (const e of c.community) {
+    for (const e of [...c.community, ...examples]) {
       expect(Object.hasOwn(e, "picture"), `${e.name}: picture (an object or null)`).toBe(true);
       if (e.picture === null) continue;
       const p = e.picture;
@@ -208,11 +215,12 @@ describe("community pictures", () => {
       expect(Number.isInteger(p.height) && p.height > 0, `${e.name}: height`).toBe(true);
       expect(p.alt, `${e.name}: the alt names the author`).toContain(e.author);
       expect(p.alt, `${e.name}: the alt names the entry`).toContain(e.name);
-      expect(p.alt, `${e.name}: the alt says it is not reviewed`).toContain("not reviewed by ArchLang's maintainers");
       for (const k of ["with", "input", "changes"] as const)
         expect(p.made[k].trim(), `${e.name}: made.${k}`).not.toBe("");
       if (p.made.command !== undefined) expect(p.made.command.trim(), `${e.name}: made.command`).not.toBe("");
     }
+    for (const e of pictured)
+      expect(e.picture.alt, `${e.name}: the alt says it is not reviewed`).toContain("not reviewed by ArchLang's maintainers");
     expect(c.noPicture.trim()).not.toBe("");
     expect(c.pictureNote.trim()).not.toBe("");
   });
@@ -229,7 +237,7 @@ describe("community pictures", () => {
   ];
 
   it("every picture string is one line with no [, ] or |, so no Markdown image, list or table breaks", () => {
-    for (const e of pictured)
+    for (const e of allPictured)
       for (const [k, v] of pictureStrings(e.picture)) expect(breaksASurface(v), `${e.name}: ${k}: ${v}`).toBe(false);
     for (const k of ["noPicture", "pictureNote"] as const) expect(breaksASurface(c[k]), k).toBe(false);
     // Canaries: each breaking character is caught.
@@ -328,7 +336,7 @@ describe("community pictures", () => {
   ];
 
   it("no registered picture string carries a machine path", () => {
-    for (const e of pictured) expect(registeredMachinePaths(e.picture), e.name).toEqual([]);
+    for (const e of allPictured) expect(registeredMachinePaths(e.picture), e.name).toEqual([]);
     // Canaries: a machine path planted in a registered command is caught.
     const p = pictured[0]!.picture;
     for (const command of [
