@@ -1238,6 +1238,11 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
     padding: 0 8px;
     font-size: 14px;
   }
+  /* Nested disclosures (GLB CLI, More → Links): 44 px hit area on a finger (RM9.354). */
+  .tools-panel summary {
+    min-height: 44px;
+    min-width: 44px;
+  }
   /* Edit mode's output tabs (the phone hides them; a touch tablet taps them). */
   .tab {
     min-width: 44px;
@@ -1500,6 +1505,8 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
   /* No text under 12 px on a phone (ruling MP-D2): the micro-labels of the desktop chrome. */
   .tb-brand .badge,
   .tools-h,
+  .tools-links > summary,
+  .tools-tech > summary,
   .tools-sub,
   .tools-code,
   .pane h2,
