@@ -383,3 +383,4 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D372 | 本轮能不能引入暗色或 `.dark` | 严格照 ADR 0014：站点只亮色，`color-scheme: only light`，不加 `.dark`。 | §6.135 |  |  | [↗](rulings.md#rm-d372) |
 | RM-D373 | 3D/编辑器的 UX 与动效代码能不能抬启动体积上限 | 不许抬。 | §6.135 |  |  | [↗](rulings.md#rm-d373) |
 | RM-D374 | 合并前要不要独立的 UX/动效评审与真机核对 | 每个 PR 合并前做一次独立评审：UX 八条原则 + Motion 七条标准（含状态变化审计），并在真浏览器里手测。 | §6.135 |  |  | [↗](rulings.md#rm-d374) |
+| RM-D375 | 如何借鉴交互示例的即时反馈与中断恢复 | 受托规划。先统一出图与检查的依赖，再让选中问题进入可见区域。 | §6.136 |  |  | [↗](rulings.md#rm-d375) |
