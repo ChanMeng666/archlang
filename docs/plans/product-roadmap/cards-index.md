@@ -428,6 +428,9 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.353 | 3D 面的 UX 与动效统一（Inspect、Present、Walk） | `done` | 依赖无 | RM-D371 RM-D372 RM-D373 RM-D374 | 从首次修改到下游复核 | [↗](cards.md#rm9-353) |
 | RM9.354 | 2D 演练场、静态示例与文档 live 小窗的 UX/动效收尾 | `done` | 依赖 RM9.353 | RM-D371 RM-D372 RM-D373 RM-D374 | 从首次修改到下游复核 | [↗](cards.md#rm9-354) |
 | RM9.355 | 阁楼楼梯检查的四处提示（#1878 余项，SunboX） | `todo` | 依赖 无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-355) |
+| RM9.356 | 二维 Checks 与主图读取同一套组件库 | `todo` | 依赖无 | RM-D375 | 从首次修改到下游复核 | [↗](cards.md#rm9-356) |
+| RM9.357 | 选中 Checks 条目后看得见相关部位 | `todo` | 依赖 [RM9.356](cards.md#rm9-356) | RM-D375 | 从首次修改到下游复核 | [↗](cards.md#rm9-357) |
+| RM9.358 | 在出口受阻的检查项中说明哪里被挡 | `parked` | 依赖 [RM9.357](cards.md#rm9-357)、PS-F1 误判证据与可核对的规则几何 | RM-D375 | 从首次修改到下游复核 | [↗](cards.md#rm9-358) |
 
 ## Closed cards (tombstones)
 
