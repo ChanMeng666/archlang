@@ -29,7 +29,7 @@ With Node.js 20 or later, run `npx archlang-mep plan.arch`. [Source and MIT lice
 
 ## ArchLang packages
 
-Made and kept up to date in the ArchLang repository.
+The ArchLang maintainers build these packages and examples. External examples have their own repositories.
 
 <PackageCards list="official" />
 
@@ -51,7 +51,7 @@ Every package above in two tables, with how to start each one and its licence. T
 | [archlang-roof](https://www.npmjs.com/package/archlang-roof) | gerontec | A timber roof frame (ridge beam, rafters, headers round chimneys and roof windows) for an ArchLang plan and a PV module layout for its gable roof, with a framing plan, a cut list and an optional preliminary design for the structural engineer (EN 1995-1-1 with the German National Annex). Not a structural proof, and not an electrical or fire-safety design. | `npx archlang-roof plan.arch --config roof.json` | npm, [source](https://github.com/gerontec/archlang-section/tree/main/roof) | independent package, not reviewed | MIT |
 | [hausverwaltung](https://github.com/gerontec/hausverwaltung) | gerontec | Property and facility management for residential buildings (PHP and MariaDB, German user interface). It attaches ArchLang's exported PDF, SVG, PNG and DXF files to flats and properties as links, so a new export shows at once. It does not read what is in them. | `git clone https://github.com/gerontec/hausverwaltung` | GitHub, [source](https://github.com/gerontec/hausverwaltung) | independent tool, not reviewed | MIT |
 
-**ArchLang packages**, maintained in the ArchLang repository:
+**Packages and examples by the ArchLang maintainers**
 
 | Package | What it does | Start | Licence |
 |---|---|---|---|
@@ -61,6 +61,7 @@ Every package above in two tables, with how to start each one and its licence. T
 | [@chanmeng666/arch-plan](https://archlang.uk/embed) | The `<arch-plan>` web component: compiles a plan in the browser and shows the drawing or its diagnostics. | `npm install @chanmeng666/arch-plan` | MIT |
 | [@chanmeng666/archlang-font-cjk](https://www.npmjs.com/package/@chanmeng666/archlang-font-cjk) | The optional font for Chinese, Japanese and Korean labels in PDF and PNG exports. | `npm install @chanmeng666/archlang-font-cjk` | OFL-1.1 |
 | [ArchLang for VS Code](https://marketplace.visualstudio.com/items?itemName=ChanMeng.archlang) | Highlighting, live diagnostics, hover, completion, rename and formatting for `.arch` files. | From the [Marketplace](https://marketplace.visualstudio.com/items?itemName=ChanMeng.archlang) or [Open VSX](https://open-vsx.org/extension/ChanMeng/archlang) | MIT |
+| [ArchLang Kitchen](https://github.com/ChanMeng666/archlang-kitchen) | Compare dishwasher positions, check the space in front of a sink and save the chosen `.arch` plan. An external example by Chan Meng in its own repository. | [Download the ZIP](https://github.com/ChanMeng666/archlang-kitchen/archive/refs/heads/main.zip), unzip it and open `index.html` | MIT |
 
 </details>
 <!-- community:end -->

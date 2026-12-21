@@ -75,6 +75,43 @@ describe("community.json", () => {
     expect(c.official.find((e) => e.name === "@chanmeng666/archlang-mcp")?.use).toBe(doors.doors.agent.claudeCodeLocal);
   });
 
+  it("keeps separately hosted maintainer tools discoverable without third-party markings", () => {
+    const examples = c.official.filter((e) => e.external);
+    expect(examples.length).toBeGreaterThan(0);
+    const served = JSON.parse(read(SERVED)) as Community;
+    for (const e of examples) {
+      if (!e.external) throw new Error("Expected a maintainer example");
+      expect(e.tier).toBe("tool");
+      expect(e.on).toBe("GitHub");
+      expect(e.source).toMatch(/^https:\/\/github\.com\/[^/]+\/[^/]+$/);
+      expect(c.community.some((other) => other.source === e.source)).toBe(false);
+      expect(e.picture.alt).toContain(e.author);
+      expect(e.picture.alt).toContain(e.name);
+      expect(e.picture.made.with).toMatch(/\b[0-9a-f]{40}\b/);
+      expect(e.picture.src).toMatch(/^\/community\//);
+      expect(existsSync(pictureFile(e.picture))).toBe(true);
+      const absolute = pictureUrl(c, e.picture);
+      expect(served.official.find((item) => item.name === e.name)).toEqual({
+        ...e,
+        picture: { ...e.picture, src: absolute },
+      });
+      for (const s of SURFACES) {
+        const block = renderBlock(c, s.style);
+        if (s.style === "extend") {
+          // The Vue card, not the Markdown table, owns the image on this surface.
+          expect(block).toContain(e.use);
+          expect(block).not.toContain(e.picture.src);
+        } else {
+          expect(block).toContain(s.style === "llms" ? absolute : pictureFile(e.picture));
+          expect(block).toContain(e.picture.alt);
+          expect(block).toContain(`[${e.name}](${e.source}) by ${e.author} · ${e.licence} licence`);
+        }
+        expect(block).not.toContain("maintained in this repository");
+        expect(block).not.toContain("maintained in the ArchLang repository");
+      }
+    }
+  });
+
   it("gives every community entry an author, a tier, a licence and a source link", () => {
     expect(c.community.length).toBeGreaterThan(0);
     for (const e of c.community) {

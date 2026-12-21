@@ -13,6 +13,8 @@
 
 [制图先查 RM9.367](v3.md#drafting-delivery) · [对照](design/tsdraft.md)
 
+[厨卫净空与外部反馈](v3.md#fixture-feedback)（RM9.376–385） · [八个独立开源工具 AF89–96](v3.md#specialist-tools)（[RM-D380](rulings.md#rm-d380)）
+
 [3D 可选展示](v3.md#presentation-3d)（[RM-D376](rulings.md#rm-d376)、[RM-D377](rulings.md#rm-d377)）：只落档，暂不实施。先守网站快载、低端电脑与手机流畅操作，再提画质。
 
 核主线和 PR。[取卡与分工](v3.md#scope-work) · [AI 本位](design/ai-native.md) · [AF52–63](v3.md#agent-design) · [AF64–79](design/extension-scope.md) · [第三方模组开发 AF80–88](design/extension-author.md)。已完成只另开卡。
@@ -56,12 +58,12 @@
 
 | issue | 卡 | 关闭条件 |
 |---|---|---|
-| [#1788 `describe()` 移出嵌入页](https://github.com/ChanMeng666/archlang/issues/1788) | RM9.284、RM9.285 | RM9.285 落地并重取嵌入预算后关；报告人不做，归我们 |
-| [#1605 双扇推拉门、3D 停开推拉门](https://github.com/ChanMeng666/archlang/issues/1605) | RM9.144、RM9.145、RM-D243 | 双扇都滑由 #1783 交付；3D 停开做完后关 |
-| [#1608 斜屋面窗、木屋架](https://github.com/ChanMeng666/archlang/issues/1608) | RM9.146、RM-D244、RM-D245 | 平面由 #1787 交付；3D 的洞与框（RM9.282）做完后关。屋架留社区 |
-| #1731 跨层屋面与烟囱 | RM9.312 | 修正已合；回复报告人后关 |
-| #1732 不对称双坡 | RM9.207、RM9.208 | 依 RM-D292、RM-D295 核两侧、山墙挑出与矛盾输入 |
-| #1909 与现状图比较 | RM9.308、RM9.309 | 屋面比较落地、设计稿定案后关 |
+| #1788 嵌入页首载 | RM9.284、RM9.285 | 由我们移出 `describe()` 并重取预算 |
+| #1605 双扇推拉门 | RM9.144、RM9.145、RM-D243 | 双扇已合，等 3D 停开 |
+| #1608 屋面窗与屋架 | RM9.146、RM9.282、RM-D244、RM-D245 | 等 3D 洞与框，屋架留社区 |
+| #1731 跨层屋面 | RM9.312、RM9.314、RM9.380 | 烟囱已验，等谷线，核楼板与饰层穿出 |
+| #1732 不对称双坡 | RM9.207、RM9.208 | 矛盾警告已验，依 RM-D292、RM-D295 先核衬面，再核两坡和山墙挑出 |
+| #1909 现状比较 | RM9.308、RM9.309、RM9.381 | 屋面比较落地、设计定案，说明上层漏比 |
 | #1980 工业提升门 | RM9.340 | 按 RM-D367 写设计稿 |
 
 ## 3. 日历

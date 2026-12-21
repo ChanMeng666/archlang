@@ -28,7 +28,7 @@ With Node.js 20 or later, run `npx archlang-mep plan.arch`. [Source and MIT lice
 
 ## ArchLang packages
 
-Made and kept up to date in the ArchLang repository.
+The ArchLang maintainers build these packages and examples. External examples have their own repositories.
 
 <PackageCards list="official" />
 

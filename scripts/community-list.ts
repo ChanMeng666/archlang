@@ -29,6 +29,10 @@ export interface Entry {
   source: string;
   licence: string;
 }
+/** Ownership and repository location are independent. An external example can be first-party. */
+type OfficialEntry = Entry &
+  ({ external?: false } | { external: true; author: string; tier: "tool"; on: "GitHub"; picture: Picture });
+
 export interface CommunityEntry extends Entry {
   author: string;
   /**
@@ -64,7 +68,7 @@ export interface Community {
   noPicture: string;
   /** The marking a picture's caption ends with, after "independent <tier>" ({@link pictureCaption}). */
   pictureNote: string;
-  official: Entry[];
+  official: OfficialEntry[];
   community: CommunityEntry[];
 }
 
@@ -187,6 +191,9 @@ export const loadCommunity = (): Community => JSON.parse(readFileSync(resolve(RO
 export function servedJson(raw: string): string {
   const { $comment: _drop, ...data } = JSON.parse(raw) as Record<string, unknown> & Community;
   // A picture's address is absolute here, so a reader of the file alone can open it.
+  data.official = data.official.map((e) =>
+    e.external ? { ...e, picture: { ...e.picture, src: pictureUrl(data, e.picture) } } : e,
+  );
   data.community = data.community.map((e) => ({
     ...e,
     picture: e.picture === null ? null : { ...e.picture, src: pictureUrl(data, e.picture) },
@@ -250,6 +257,17 @@ function pictureGrid(c: Community): string {
   return ["<table>", ...rows, "</table>"].join("\n");
 }
 
+/** A separately hosted maintainer example keeps its credit, outside the third-party picture grid. */
+function externalExamples(c: Community, style: "readme" | "llms"): string[] {
+  return c.official.flatMap((e) => {
+    if (!e.external) return [];
+    const p = e.picture;
+    const credit = `[${e.name}](${e.source}) by ${e.author} · ${e.licence} licence · separate ${e.on} repository`;
+    if (style === "llms") return [`  - ${credit}. ![${p.alt}](${pictureUrl(c, p)}) ${madeLine(p)}`];
+    return [`[![${p.alt}](${pictureFile(p)})](${e.page})`, "", credit, ""];
+  });
+}
+
 /** The block for one surface, markers included. */
 export function renderBlock(c: Community, style: Style): string {
   let body: string;
@@ -261,8 +279,9 @@ export function renderBlock(c: Community, style: Style): string {
       `The packages and tools built on ArchLang that we know of, also as JSON: ${c.json}`,
       `${start} online. Offline, releases after 1.74.1 carry it in the package's README.md, under “First extension”.`,
       "",
-      "Official (maintained in this repository):",
+      "Official packages and examples by the ArchLang maintainers",
       ...c.official.map((e) => listLine(e)),
+      ...externalExamples(c, style),
       "",
       `Community: ${c.communityNote}`,
       ...c.community.flatMap((e) => [listLine(e, e.author), llmsPicture(c, e)]),
@@ -277,10 +296,11 @@ export function renderBlock(c: Community, style: Style): string {
       "",
       pictureGrid(c),
       "",
-      "**Official**, maintained in this repository:",
+      "**Official packages and examples by the ArchLang maintainers**",
       "",
       officialTable(c),
       "",
+      ...externalExamples(c, style),
       "**Community**, built by others:",
       "",
       communityTable(c),
@@ -305,7 +325,7 @@ export function renderBlock(c: Community, style: Style): string {
       "",
       communityTable(c),
       "",
-      "**ArchLang packages**, maintained in the ArchLang repository:",
+      "**Packages and examples by the ArchLang maintainers**",
       "",
       officialTable(c),
       "",

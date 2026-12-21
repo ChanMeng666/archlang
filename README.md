@@ -117,7 +117,7 @@ What the community projects make, one picture each:
 </tr>
 </table>
 
-**Official**, maintained in this repository:
+**Official packages and examples by the ArchLang maintainers**
 
 | Package | What it does | Start | Licence |
 |---|---|---|---|
@@ -127,6 +127,11 @@ What the community projects make, one picture each:
 | [@chanmeng666/arch-plan](https://archlang.uk/embed) | The `<arch-plan>` web component: compiles a plan in the browser and shows the drawing or its diagnostics. | `npm install @chanmeng666/arch-plan` | MIT |
 | [@chanmeng666/archlang-font-cjk](https://www.npmjs.com/package/@chanmeng666/archlang-font-cjk) | The optional font for Chinese, Japanese and Korean labels in PDF and PNG exports. | `npm install @chanmeng666/archlang-font-cjk` | OFL-1.1 |
 | [ArchLang for VS Code](https://marketplace.visualstudio.com/items?itemName=ChanMeng.archlang) | Highlighting, live diagnostics, hover, completion, rename and formatting for `.arch` files. | From the [Marketplace](https://marketplace.visualstudio.com/items?itemName=ChanMeng.archlang) or [Open VSX](https://open-vsx.org/extension/ChanMeng/archlang) | MIT |
+| [ArchLang Kitchen](https://github.com/ChanMeng666/archlang-kitchen) | Compare dishwasher positions, check the space in front of a sink and save the chosen `.arch` plan. An external example by Chan Meng in its own repository. | [Download the ZIP](https://github.com/ChanMeng666/archlang-kitchen/archive/refs/heads/main.zip), unzip it and open `index.html` | MIT |
+
+[![ArchLang Kitchen by Chan Meng. The dishwasher has moved 800 mm to the right of its dashed outline, leaving the full 1000 mm working area in front of the sink.](./docs-site/public/community/archlang-kitchen.webp)](https://github.com/ChanMeng666/archlang-kitchen)
+
+[ArchLang Kitchen](https://github.com/ChanMeng666/archlang-kitchen) by Chan Meng · MIT licence · separate GitHub repository
 
 **Community**, built by others:
 

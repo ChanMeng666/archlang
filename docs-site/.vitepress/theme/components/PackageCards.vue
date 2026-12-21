@@ -8,7 +8,7 @@
 // its entry's own picture (card RM9.241): community.json's `picture`, registered once there with its
 // alt and how it was made, linked to the full-size file; an entry with none keeps a drafting-grid
 // preview (tier badge + start command + `noPicture`), never an empty framed box.
-// `list="official"`: ArchLang's own packages as plain tiles. site-markdown.mjs writes both for
+// `list="official"`: plain package tiles and separate repositories with a real example. site-markdown.mjs writes both for
 // /extend.md.
 import { community, entryNote, noPicture, official } from "../../../../site-shared/community.json";
 import { textParts } from "../package-text";
@@ -69,8 +69,42 @@ defineProps<{ list: "community" | "official" }>();
     </li>
   </ul>
   <ul v-else class="package-cards package-cards--official">
-    <li v-for="e in official" :key="e.name" class="package-cards__item">
-      <PackageCard :name="e.name" :page="e.page" :what="e.what" />
+    <li
+      v-for="e in official"
+      :key="e.name"
+      class="package-cards__item"
+      :class="{ 'package-cards__item--pictured': e.external }"
+    >
+      <a v-if="e.external && e.picture" class="package-cards__picture" :href="e.picture.src">
+        <img
+          v-bind="{ src: e.picture.src, alt: e.picture.alt, width: e.picture.width, height: e.picture.height }"
+          loading="lazy"
+          decoding="async"
+        />
+      </a>
+      <div v-if="e.external && e.picture" class="package-cards__text">
+        <PackageCard :name="e.name" :page="e.page" :what="e.what" />
+        <p class="package-cards__where">
+          {{ e.licence }} licence ·
+          <a :href="e.source" target="_blank" rel="noopener">Source on {{ e.on }} ↗</a>
+        </p>
+        <p class="package-cards__where">
+          <template v-for="(p, j) in textParts(e.use)" :key="j"
+            ><code v-if="p.kind === 'code'">{{ p.text }}</code
+            ><a v-else-if="p.kind === 'link'" :href="p.href" target="_blank" rel="noopener">{{ p.text }} ↗</a
+            ><template v-else>{{ p.text }}</template></template
+          >
+        </p>
+        <details class="package-cards__start">
+          <summary>How the picture was made</summary>
+          <p>
+            Made with {{ e.picture.made.with }}. Input: {{ e.picture.made.input }}.
+            <template v-if="e.picture.made.command">Command: {{ e.picture.made.command }}. </template>
+            Changes: {{ e.picture.made.changes }}
+          </p>
+        </details>
+      </div>
+      <PackageCard v-else :name="e.name" :page="e.page" :what="e.what" />
     </li>
   </ul>
 </template>
