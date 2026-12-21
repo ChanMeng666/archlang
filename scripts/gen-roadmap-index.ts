@@ -1,5 +1,6 @@
 /**
- * Generate `docs/plans/product-roadmap/cards-index.md` and `rulings-index.md`: one row per card of
+ * Generate `docs/plans/product-roadmap/cards-index.md` and `rulings-index.md` (plus the same rows as
+ * `cards-index.json` and `rulings-index.json`): one row per card of
  * `cards.md` and per ruling (RM-D) of `rulings.md`, each linked to the stable `<a id>` anchor its source
  * carries, so an agent finds what is open and what governs it without paging ~470 KB of prose.
  * No totals or counts: a row comes from its own heading or table row, as in `gen-backlog-index.ts`.
@@ -27,6 +28,9 @@ export const CARDS = `${DIR}/cards.md`;
 export const RULINGS = `${DIR}/rulings.md`;
 export const CARDS_INDEX = `${DIR}/cards-index.md`;
 export const RULINGS_INDEX = `${DIR}/rulings-index.md`;
+/** The same rows as JSON, one record per line, for `jq` and scripts (agents query these, not the tables). */
+export const CARDS_JSON = `${DIR}/cards-index.json`;
+export const RULINGS_JSON = `${DIR}/rulings-index.json`;
 
 /**
  * The closed status vocabulary of a card heading. `todo`: not started, or some parts done and nobody on
@@ -34,7 +38,13 @@ export const RULINGS_INDEX = `${DIR}/rulings-index.md`;
  * until a named trigger or owner word. `dropped`: closed without being done (withdrawn, or folded into
  * another card; the note says which ruling or card).
  */
-export const CARD_STATUSES = ["todo", "doing", "done", "parked", "dropped"] as const;
+export const CARD_STATUSES = [
+  "todo",
+  "doing",
+  "done",
+  "parked",
+  "dropped",
+] as const;
 export type CardStatus = (typeof CARD_STATUSES)[number];
 
 export interface Card {
@@ -96,7 +106,8 @@ function short(s: string, n: number): string {
   const cps = Array.from(s);
   if (cps.length <= n) return s;
   let out = `${cps.slice(0, n - 1).join("")}`;
-  if ((out.match(/`/g) ?? []).length % 2 === 1) out = out.slice(0, out.lastIndexOf("`"));
+  if ((out.match(/`/g) ?? []).length % 2 === 1)
+    out = out.slice(0, out.lastIndexOf("`"));
   return `${out.trimEnd()}…`;
 }
 
@@ -109,24 +120,32 @@ function splitNote(rest: string): { note: string; after: string } {
   for (let i = 0; i < rest.length; i++) {
     const c = rest.charAt(i);
     if (c === "（") depth++;
-    else if (c === "）" && --depth === 0) return { note: rest.slice(0, i + 1), after: rest.slice(i + 1) };
+    else if (c === "）" && --depth === 0)
+      return { note: rest.slice(0, i + 1), after: rest.slice(i + 1) };
   }
   return { note: rest, after: "" };
 }
 
 const rulingIds = (text: string): string[] =>
-  [...new Set([...text.matchAll(/RM-D(\d+)/g)].map((m) => Number(m[1])))].sort((a, b) => a - b).map((n) => `RM-D${n}`);
+  [...new Set([...text.matchAll(/RM-D(\d+)/g)].map((m) => Number(m[1])))]
+    .sort((a, b) => a - b)
+    .map((n) => `RM-D${n}`);
 
 /** The previous non-blank line before index `i`, or "". */
 function prevNonBlank(lines: readonly string[], i: number): string {
-  for (let j = i - 1; j >= 0; j--) if ((lines[j] ?? "").trim() !== "") return lines[j] ?? "";
+  for (let j = i - 1; j >= 0; j--)
+    if ((lines[j] ?? "").trim() !== "") return lines[j] ?? "";
   return "";
 }
 
-const linesOf = (src: string): string[] => src.replace(/\r\n/g, "\n").split("\n");
+const linesOf = (src: string): string[] =>
+  src.replace(/\r\n/g, "\n").split("\n");
 
 /** Every card and tombstone of `cards.md`, in file order; throws on a malformed heading or anchor. */
-export function parseCards(src: string): { cards: Card[]; tombstones: Tombstone[] } {
+export function parseCards(src: string): {
+  cards: Card[];
+  tombstones: Tombstone[];
+} {
   const lines = linesOf(src);
   const cards: Card[] = [];
   const tombstones: Tombstone[] = [];
@@ -136,7 +155,10 @@ export function parseCards(src: string): { cards: Card[]; tombstones: Tombstone[
   let group = "";
   let fenced = false;
   let body: string[] | null = null;
-  const topic = () => [short(plain(section), 40), group ? short(plain(group), 40) : ""].filter(Boolean).join(" / ");
+  const topic = () =>
+    [short(plain(section), 40), group ? short(plain(group), 40) : ""]
+      .filter(Boolean)
+      .join(" / ");
   const closeBody = () => {
     const card = cards[cards.length - 1];
     if (body && card) card.rulings = rulingIds(body.join("\n"));
@@ -150,7 +172,8 @@ export function parseCards(src: string): { cards: Card[]; tombstones: Tombstone[
     }
     const a = ANCHOR_LINE.exec(line);
     if (a) {
-      if (anchors.has(a[1] as string)) throw new Error(`${CARDS}:${i + 1}: anchor ${a[1]} repeats`);
+      if (anchors.has(a[1] as string))
+        throw new Error(`${CARDS}:${i + 1}: anchor ${a[1]} repeats`);
       anchors.add(a[1] as string);
       return;
     }
@@ -175,10 +198,21 @@ export function parseCards(src: string): { cards: Card[]; tombstones: Tombstone[
           `${CARDS}:${i + 1}: a \`### \` line is a card and reads \`### <id> · <title> — \`<status>\` …\`; write a group heading as \`#### \`: ${line}`,
         );
       }
-      const [, id, title, status, rest] = m as unknown as [string, string, string, string, string];
-      if (!CARD_ID.test(id)) throw new Error(`${CARDS}:${i + 1}: \`${id}\` is not a card id: ${line}`);
+      const [, id, title, status, rest] = m as unknown as [
+        string,
+        string,
+        string,
+        string,
+        string,
+      ];
+      if (!CARD_ID.test(id))
+        throw new Error(
+          `${CARDS}:${i + 1}: \`${id}\` is not a card id: ${line}`,
+        );
       if (!(CARD_STATUSES as readonly string[]).includes(status)) {
-        throw new Error(`${CARDS}:${i + 1}: ${id} has status \`${status}\`; allowed: ${CARD_STATUSES.join(", ")}`);
+        throw new Error(
+          `${CARDS}:${i + 1}: ${id} has status \`${status}\`; allowed: ${CARD_STATUSES.join(", ")}`,
+        );
       }
       const { after } = splitNote(rest);
       if (after !== "" && !/^ ?·/.test(after)) {
@@ -186,25 +220,42 @@ export function parseCards(src: string): { cards: Card[]; tombstones: Tombstone[
           `${CARDS}:${i + 1}: ${id}: after the status comes a （note） or \` · \`, not \`${short(after, 30)}\``,
         );
       }
-      if (ids.has(id)) throw new Error(`${CARDS}:${i + 1}: duplicate card id ${id}`);
+      if (ids.has(id))
+        throw new Error(`${CARDS}:${i + 1}: duplicate card id ${id}`);
       ids.add(id);
       const anchor = cardAnchor(id);
       if (prevNonBlank(lines, i) !== `<a id="${anchor}"></a>`) {
-        throw new Error(`${CARDS}:${i + 1}: ${id} needs \`<a id="${anchor}"></a>\` on the line above its heading`);
+        throw new Error(
+          `${CARDS}:${i + 1}: ${id} needs \`<a id="${anchor}"></a>\` on the line above its heading`,
+        );
       }
       const depends = after
         .split("·")
         .map((s) => s.trim())
         .filter((s) => s.startsWith("依赖"))
         .join("; ");
-      cards.push({ id, title, status: status as CardStatus, depends, rulings: [], topic: topic(), anchor });
+      cards.push({
+        id,
+        title,
+        status: status as CardStatus,
+        depends,
+        rulings: [],
+        topic: topic(),
+        anchor,
+      });
       body = [line];
       return;
     }
     const t = TOMBSTONE.exec(line);
     if (t) {
-      const [, id, title, closed] = t as unknown as [string, string, string, string];
-      if (ids.has(id)) throw new Error(`${CARDS}:${i + 1}: duplicate card id ${id}`);
+      const [, id, title, closed] = t as unknown as [
+        string,
+        string,
+        string,
+        string,
+      ];
+      if (ids.has(id))
+        throw new Error(`${CARDS}:${i + 1}: duplicate card id ${id}`);
       ids.add(id);
       const anchor = cardAnchor(id);
       const linked = prevNonBlank(lines, i) === `<a id="${anchor}"></a>`;
@@ -225,8 +276,10 @@ function cells(row: string): string[] {
     .map((c) => c.replace(/\\\|/g, "|").trim());
 }
 
-const SUPERSEDES = /(?<![不可])(?:推翻|取代|作废)了?\s*(?:所有者的\s*)?RM-D(\d+)/g;
-const SUPERSEDED_BY = /(?:已由|已被|由|被)\s*(?:所有者的\s*)?RM-D(\d+)(?:（[^）]*）)?\s*(?:推翻|取代|作废)/g;
+const SUPERSEDES =
+  /(?<![不可])(?:推翻|取代|作废)了?\s*(?:所有者的\s*)?RM-D(\d+)/g;
+const SUPERSEDED_BY =
+  /(?:已由|已被|由|被)\s*(?:所有者的\s*)?RM-D(\d+)(?:（[^）]*）)?\s*(?:推翻|取代|作废)/g;
 
 /** Every ruling of `rulings.md`, ascending; throws unless RM-D1…RM-Dmax each have exactly one anchor. */
 export function parseRulings(src: string): Ruling[] {
@@ -247,16 +300,31 @@ export function parseRulings(src: string): Ruling[] {
       const n = /^rm-d(\d+)$/.exec(own[1] as string);
       if (!n) return;
       const next = lines.slice(i + 1).find((l) => l.trim() !== "") ?? "";
-      if (!next.startsWith("### ")) throw new Error(`${RULINGS}:${i + 1}: ${own[1]} stands above no \`### \` heading`);
-      add(Number(n[1]), plain(next.slice(4).replace(/^\d+(?:\.\d+)? /, "")), "", next.slice(4), "", i);
+      if (!next.startsWith("### "))
+        throw new Error(
+          `${RULINGS}:${i + 1}: ${own[1]} stands above no \`### \` heading`,
+        );
+      add(
+        Number(n[1]),
+        plain(next.slice(4).replace(/^\d+(?:\.\d+)? /, "")),
+        "",
+        next.slice(4),
+        "",
+        i,
+      );
       return;
     }
     const legacy = /<a name="(rm-d\d+)">/.exec(line);
-    if (legacy) throw new Error(`${RULINGS}:${i + 1}: write ${legacy[1]} as \`<a id="${legacy[1]}"></a>\`, once`);
+    if (legacy)
+      throw new Error(
+        `${RULINGS}:${i + 1}: write ${legacy[1]} as \`<a id="${legacy[1]}"></a>\`, once`,
+      );
     if (!line.startsWith("|")) {
       const stray = /<a id="(rm-d\d+)"><\/a>/.exec(line);
       if (stray)
-        throw new Error(`${RULINGS}:${i + 1}: anchor ${stray[1]} is neither a table row's first cell nor its own line`);
+        throw new Error(
+          `${RULINGS}:${i + 1}: anchor ${stray[1]} is neither a table row's first cell nor its own line`,
+        );
       return;
     }
     const cs = cells(line);
@@ -266,7 +334,9 @@ export function parseRulings(src: string): Ruling[] {
     }
     if (/^\|\s*:?-{3,}/.test(line)) return;
     const first = cs[0] ?? "";
-    const anchored = [...first.matchAll(/<a id="rm-d(\d+)"><\/a>/g)].map((m) => Number(m[1]));
+    const anchored = [...first.matchAll(/<a id="rm-d(\d+)"><\/a>/g)].map((m) =>
+      Number(m[1]),
+    );
     const named = [...first.matchAll(/RM-D(\d+)/g)].map((m) => Number(m[1]));
     for (const n of named) {
       const r = byId.get(n);
@@ -275,7 +345,9 @@ export function parseRulings(src: string): Ruling[] {
         r.text += `\n${line}`;
         continue;
       }
-      throw new Error(`${RULINGS}:${i + 1}: RM-D${n} is defined here without \`<a id="${rulingAnchor(n)}"></a>\``);
+      throw new Error(
+        `${RULINGS}:${i + 1}: RM-D${n} is defined here without \`<a id="${rulingAnchor(n)}"></a>\``,
+      );
     }
     // The question is the 问题 (or 依据, 内容) column; the ruling is the 裁定 or 决定 column, cut to its
     // first bold phrase. A table with no such column (`| # | 内容 | 状态 |`) states the ruling as its 内容.
@@ -284,11 +356,20 @@ export function parseRulings(src: string): Ruling[] {
     const r = col(/^(裁定|决定)/);
     const decision = r === -1 ? "" : (cs[r] ?? "");
     const ruling = /\*\*(.+?)\*\*/.exec(decision)?.[1] ?? decision;
-    for (const n of anchored) add(n, plain(cs[q] ?? ""), plain(ruling), section, line, i);
+    for (const n of anchored)
+      add(n, plain(cs[q] ?? ""), plain(ruling), section, line, i);
   });
 
-  function add(n: number, question: string, ruling: string, sec: string, text: string, i: number): void {
-    if (byId.has(n)) throw new Error(`${RULINGS}:${i + 1}: RM-D${n} has a second anchor`);
+  function add(
+    n: number,
+    question: string,
+    ruling: string,
+    sec: string,
+    text: string,
+    i: number,
+  ): void {
+    if (byId.has(n))
+      throw new Error(`${RULINGS}:${i + 1}: RM-D${n} has a second anchor`);
     const s = /^(\d+(?:\.\d+)?)\.? /.exec(sec)?.[1];
     byId.set(n, {
       id: `RM-D${n}`,
@@ -302,7 +383,10 @@ export function parseRulings(src: string): Ruling[] {
     });
   }
 
-  const max = Math.max(0, ...[...src.matchAll(/RM-D(\d+)/g)].map((m) => Number(m[1])));
+  const max = Math.max(
+    0,
+    ...[...src.matchAll(/RM-D(\d+)/g)].map((m) => Number(m[1])),
+  );
   const missing: string[] = [];
   for (let n = 1; n <= max; n++) if (!byId.has(n)) missing.push(`RM-D${n}`);
   if (missing.length > 0) {
@@ -332,9 +416,16 @@ export function parseRulings(src: string): Ruling[] {
     });
 }
 
-const HEADER = (src: string) => `<!-- GENERATED by \`npm run gen:roadmap-index\` from ${src}; do not edit -->`;
+const HEADER = (src: string) =>
+  `<!-- GENERATED by \`npm run gen:roadmap-index\` from ${src}; do not edit -->`;
 
-export function renderCardsIndex({ cards, tombstones }: { cards: Card[]; tombstones: Tombstone[] }): string {
+export function renderCardsIndex({
+  cards,
+  tombstones,
+}: {
+  cards: Card[];
+  tombstones: Tombstone[];
+}): string {
   return [
     "# Card index (product roadmap)",
     "",
@@ -368,6 +459,53 @@ export function renderCardsIndex({ cards, tombstones }: { cards: Card[]; tombsto
   ].join("\n");
 }
 
+/** A JSON array with one record per line: valid for `jq`, readable by line, and diffable. */
+function jsonLines(note: string, key: string, rows: readonly object[]): string {
+  const body = rows.map((r) => `    ${JSON.stringify(r)}`).join(",\n");
+  return `{\n  "generated": ${JSON.stringify(note)},\n  "${key}": [\n${body}\n  ]\n}\n`;
+}
+
+/** The card index as JSON. A tombstone is a `done` record with `archived: true` (its body is in the lab). */
+export function renderCardsJson({
+  cards,
+  tombstones,
+}: {
+  cards: Card[];
+  tombstones: Tombstone[];
+}): string {
+  return jsonLines(
+    "npm run gen:roadmap-index from docs/plans/product-roadmap/cards.md; do not edit",
+    "cards",
+    [
+      ...cards.map((c) => ({
+        id: c.id,
+        title: c.title,
+        status: c.status,
+        depends: c.depends,
+        rulings: c.rulings,
+        topic: c.topic,
+        anchor: c.anchor,
+      })),
+      ...tombstones.map((t) => ({
+        id: t.id,
+        title: t.title,
+        status: "done",
+        archived: true,
+        closed: t.closed,
+        ...(t.anchor ? { anchor: t.anchor } : {}),
+      })),
+    ],
+  );
+}
+
+export function renderRulingsJson(rulings: readonly Ruling[]): string {
+  return jsonLines(
+    "npm run gen:roadmap-index from docs/plans/product-roadmap/rulings.md; do not edit",
+    "rulings",
+    rulings,
+  );
+}
+
 export function renderRulingsIndex(rulings: readonly Ruling[]): string {
   return [
     "# Ruling index (RM-D)",
@@ -394,14 +532,18 @@ export function renderRulingsIndex(rulings: readonly Ruling[]): string {
  * in `rulings.md`, into the first cell of the first table row naming an unanchored RM-D id, or above the
  * first `### ` heading naming one that no row defines. Returns the new texts (unchanged when complete).
  */
-export function withAnchors(cardsSrc: string, rulingsSrc: string): { cards: string; rulings: string } {
+export function withAnchors(
+  cardsSrc: string,
+  rulingsSrc: string,
+): { cards: string; rulings: string } {
   const eol = cardsSrc.includes("\r\n") ? "\r\n" : "\n";
   const out: string[] = [];
   const cl = linesOf(cardsSrc);
   let fenced = false;
   cl.forEach((line, i) => {
     if (/^```/.test(line)) fenced = !fenced;
-    const m = !fenced && line.startsWith("### ") ? /^### (.+?) · /.exec(line) : null;
+    const m =
+      !fenced && line.startsWith("### ") ? /^### (.+?) · /.exec(line) : null;
     if (m) {
       const want = `<a id="${cardAnchor(m[1] as string)}"></a>`;
       if (prevNonBlank(cl, i) !== want) out.push(want, "");
@@ -410,24 +552,37 @@ export function withAnchors(cardsSrc: string, rulingsSrc: string): { cards: stri
   });
 
   const rl = linesOf(rulingsSrc);
-  const has = new Set([...rulingsSrc.matchAll(/<a id="rm-d(\d+)"><\/a>/g)].map((m) => Number(m[1])));
+  const has = new Set(
+    [...rulingsSrc.matchAll(/<a id="rm-d(\d+)"><\/a>/g)].map((m) =>
+      Number(m[1]),
+    ),
+  );
   const rows = new Set<number>();
   for (const l of rl)
-    if (l.startsWith("|")) for (const m of (cells(l)[0] ?? "").matchAll(/RM-D(\d+)/g)) rows.add(Number(m[1]));
+    if (l.startsWith("|"))
+      for (const m of (cells(l)[0] ?? "").matchAll(/RM-D(\d+)/g))
+        rows.add(Number(m[1]));
   const rout: string[] = [];
   for (const line of rl) {
     if (line.startsWith("|")) {
       const first = cells(line)[0] ?? "";
-      const add = [...new Set([...first.matchAll(/RM-D(\d+)/g)].map((m) => Number(m[1])))].filter((n) => !has.has(n));
+      const add = [
+        ...new Set([...first.matchAll(/RM-D(\d+)/g)].map((m) => Number(m[1]))),
+      ].filter((n) => !has.has(n));
       if (add.length > 0) {
         for (const n of add) has.add(n);
-        rout.push(line.replace(/^\| ?/, `| ${add.map((n) => `<a id="${rulingAnchor(n)}"></a>`).join("")}`));
+        rout.push(
+          line.replace(
+            /^\| ?/,
+            `| ${add.map((n) => `<a id="${rulingAnchor(n)}"></a>`).join("")}`,
+          ),
+        );
         continue;
       }
     } else if (line.startsWith("### ")) {
-      const add = [...new Set([...line.matchAll(/RM-D(\d+)/g)].map((m) => Number(m[1])))].filter(
-        (n) => !has.has(n) && !rows.has(n),
-      );
+      const add = [
+        ...new Set([...line.matchAll(/RM-D(\d+)/g)].map((m) => Number(m[1]))),
+      ].filter((n) => !has.has(n) && !rows.has(n));
       for (const n of add) {
         has.add(n);
         rout.push(`<a id="${rulingAnchor(n)}"></a>`, "");
@@ -450,6 +605,8 @@ export function main(argv: readonly string[] = []): void {
   const rulings = parseRulings(read(RULINGS));
   writeFileSync(resolve(ROOT, CARDS_INDEX), renderCardsIndex(parsed));
   writeFileSync(resolve(ROOT, RULINGS_INDEX), renderRulingsIndex(rulings));
+  writeFileSync(resolve(ROOT, CARDS_JSON), renderCardsJson(parsed));
+  writeFileSync(resolve(ROOT, RULINGS_JSON), renderRulingsJson(rulings));
   process.stdout.write(
     `✓ generated ${parsed.cards.length + parsed.tombstones.length} rows in ${CARDS_INDEX}, ${rulings.length} in ${RULINGS_INDEX}\n`,
   );
