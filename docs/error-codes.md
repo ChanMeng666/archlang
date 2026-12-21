@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**186 errors** · **128 warnings**
+**186 errors** · **129 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |

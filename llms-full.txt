@@ -843,7 +843,7 @@ from a file or stdin (`-`). This CLI is the primary agent interface; an optional
 ## 4. Diagnostic catalog
 
 Every diagnostic carries a stable code and a `fix`. Look one up with `archlang explain <CODE>`.
-**186 errors** (abort rendering) · **128 warnings** (advisory; `validate --strict` fails on them too).
+**186 errors** (abort rendering) · **129 warnings** (advisory; `validate --strict` fails on them too).
 
 ### Errors
 
