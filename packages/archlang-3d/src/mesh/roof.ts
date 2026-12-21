@@ -506,8 +506,18 @@ export function roofParts(roof: Roof, e: number, cuts?: RoofCuts, openings: read
   };
 }
 
+/** One part of a wall as extruded, with absolute top heights and no roof on the sheltered part. */
+export interface WallPart {
+  poly: Polygon;
+  roof: Roof | undefined;
+  low: number;
+  high: number;
+}
+
 /** How a top follows the roof: up to `cap` (µm over the storey's floor) at most, when there is one. */
 export interface Follow {
+  /** Where an outline takes precedence, keep the wall's actual roof assignments for sections. */
+  parts?: WallPart[];
   /** Distance between the faces of a wall, including over an opening. */
   thickness?: number;
   /** Collect the cells with no height for joint ownership, without triangulating shells. */
@@ -918,10 +928,22 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
             g.top.set(i, meet(i, f ? snap(f.under(pts.at[i] as Pt)) : Math.max(bottom, to.outside ?? bottom)));
       }
       const out: FollowedSolid = { shells: [], low: Infinity, high: -Infinity };
-      for (const [, g] of [...groups].sort((a, b) => a[0] - b[0])) {
+      for (const [key, g] of [...groups].sort((a, b) => a[0] - b[0])) {
         for (const z of g.top.values()) {
           out.low = Math.min(out.low, z);
           out.high = Math.max(out.high, z);
+        }
+        if (to.parts) {
+          // Keep an unbroken footprint when every cell has the same owner.
+          // Otherwise use the mesh cuts across both faces of the wall.
+          const roof = roofs[key];
+          if (groups.size === 1) to.parts.push({ poly, roof, low: e + out.low, high: e + out.high });
+          else
+            for (const cell of g.cells) {
+              const outer = cell.map((i) => pts.at[i] as Pt);
+              const heights = cell.map((i) => e + (g.top.get(i) as number));
+              to.parts.push({ poly: { outer }, roof, low: Math.min(...heights), high: Math.max(...heights) });
+            }
         }
         if (to.empty) {
           for (const c of g.cells)

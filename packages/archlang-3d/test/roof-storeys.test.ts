@@ -24,6 +24,7 @@ import {
   validateScene3D,
 } from "../src/index.js";
 import { collectMesh, roofsOver } from "../src/mesh/build.js";
+import { where } from "../src/mesh/extrude.js";
 import { checkNaming, checkShells, openEdges, readGlbNodes, signedVolume, writeGlb } from "../src/node.js";
 import { sectionView } from "../src/section/view.js";
 import { EXAMPLES_LIST, REPO, STRESS_PLANS, WORLD } from "./corpus.js";
@@ -441,6 +442,68 @@ describe("an outline settles whole rooms", () => {
           expect(signedVolume(shell), n.key).toBeGreaterThan(0);
         }
     });
+
+    it(`${orientation}, a wrapped wall keeps the outline room's gable and window in elevation`, () => {
+      const src = wrapped(transform)
+        .replace("sill 400", "sill 800")
+        .replace(/      (wall id=slit|column id=post).*\n/g, "");
+      const { scene, mesh } = built(src);
+      const wall = pointsOf(nodeOf(mesh, "L2/wall:tw"), 2400);
+      expect(wall).toContainEqual([...transform(-100, 2700), 2000]);
+      expect(wall).toContainEqual([...transform(8100, 3000), 2950]);
+      const glass = "L2/window:west:glass";
+      expect(span(nodeOf(mesh, glass), 2400)).toEqual([800, 1400]);
+
+      const c = collectMesh(scene);
+      expect(c.mesh).toEqual(mesh);
+      const top = (x: number, y: number) => {
+        const p = transform(x * 1000, y * 1000);
+        return Math.max(
+          ...c.solids
+            .filter((s) => s.key === "L2/wall:tw" && where(p, s.rings[0] ?? []) !== false)
+            .map((s) => s.z1 / 1000 - 2400),
+        );
+      };
+      // Both faces of the same run change at the room edge. At the outer eave
+      // y = 400 the 45° underside stands 500 mm above the floor less 150 mm of slab.
+      for (const y of [410, 590, 5410, 5590]) {
+        expect(top(3990, y)).toBe(2000);
+        expect(top(4010, y)).toBe(350);
+      }
+      expect(top(0, 1800)).toBe(2000);
+      expect(top(0, 3000)).toBe(2000);
+      expect(top(8000, 3000)).toBe(350);
+
+      const look = orientation === "turned" ? "down" : orientation === "mirrored" ? "left" : "right";
+      const view = sectionView(c, { kind: "elevation", look });
+      const throughWindow = view.bands.find((b) => b.z0 < 3_500_000 && b.z1 > 3_500_000);
+      expect(throughWindow?.cells.map((cell) => cell.key)).toContain(glass);
+      expect(view.assumptions.filter((a) => a.rule === "section-omits-opening-under-slope")).toEqual([]);
+      expect(view.assumptions.filter((a) => a.rule === "section-omits-top-under-slope" && a.id === "tw")).toMatchObject(
+        [{ value: { omitted: "the part above", from: 2750, to: 5350 } }],
+      );
+    }, 60_000);
+
+    it(`${orientation}, only the pitched end of the same wall loses its window and upper wall`, () => {
+      const src = wrapped(transform)
+        .replace("pitch 45", "pitch 30")
+        .replace("room id=a", "window id=east on tw at 15500 width 600 sill 800 head 1400\n      room id=a");
+      const { scene } = built(src);
+      const c = collectMesh(scene);
+      expect(c.solids.filter((s) => s.key.endsWith(":glass")).map((s) => s.id)).toEqual(["west"]);
+      const { assumptions } = sectionView(c, { kind: "elevation", look: "up" });
+      expect(assumptions.filter((a) => a.rule === "section-omits-opening-under-slope").map((a) => a.id)).toEqual([
+        "east",
+      ]);
+      // This ridge is lower than the west wall. The omitted range ends at
+      // the east ridge's underside, never at the west wall's 4400 mm.
+      const ridge = 2400 + Math.round(3100 * tan(30) * 1000) / 1000 - 150;
+      expect(assumptions.find((a) => a.id === "tw" && a.rule === "section-omits-top-under-slope")?.value).toMatchObject(
+        {
+          to: ridge,
+        },
+      );
+    }, 60_000);
 
     it(`${orientation}, one wall wraps both rooms`, () => {
       const { mesh } = built(wrapped(transform));
