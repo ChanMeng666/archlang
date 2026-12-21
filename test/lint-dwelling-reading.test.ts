@@ -226,7 +226,8 @@ describe("the non-dwelling reason", () => {
     // PS2.74 `wide-wc-pan`, H10 `outdoor-budget`, RM1.3b `net-area-cap` and `net-area-budget`, ARC3 `enclosure-pieces`,
     // SR7.74g `chain-line-budget`, RM9.76 `no-roof-plane`, `roof-junction`, `curved-opening-host` and `slope-budget`,
     // RM9.199 `curved-room-under-roof`, `overlapping-roofs` and `roof-line-budget`, RM9.298 `stair-roof-unclear`.
-    expect(reasons.slice(-23)).toEqual([
+    // The roof pair comparison adds roof-conflict-budget.
+    expect(reasons.slice(-24)).toEqual([
       "non-dwelling",
       "annotation-budget",
       "no-bed",
@@ -250,6 +251,7 @@ describe("the non-dwelling reason", () => {
       "overlapping-roofs",
       "roof-line-budget",
       "stair-roof-unclear",
+      "roof-conflict-budget",
     ]);
     expect(reasons).toContain("no-dwelling"); // PS2.14's reserved reason, still distinct
     expect(SKIP_WHY["non-dwelling"]).toBe("the plan reads as non-residential");

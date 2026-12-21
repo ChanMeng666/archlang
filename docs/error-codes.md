@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**186 errors** · **127 warnings**
+**186 errors** · **129 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -272,6 +272,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_PATH_TOO_NARROW`](#w_path_too_narrow) | warning | The walk to a room squeezes below a passable width. |
 | [`W_POCKET_RUN`](#w_pocket_run) | warning | A pocket door has no wall to slide into. |
 | [`W_REASSIGN_DEPRECATED`](#w_reassign_deprecated) | warning | Reassignment (`NAME = expr`) is deprecated and will be removed in a future major version. |
+| [`W_ROOF_CONFLICT`](#w_roof_conflict) | warning | Two roofs give different heights over the same wall ring or outline. |
 | [`W_ROOM_DISCONNECTED`](#w_room_disconnected) | warning | Room has no door — it can't be entered. |
 | [`W_ROOM_LABEL_OUTSIDE`](#w_room_label_outside) | warning | A room's explicit label anchor falls outside the room. |
 | [`W_ROOM_MISSING_DEFINING`](#w_room_missing_defining) | warning | A furnished room is missing the piece that defines it. |
@@ -299,6 +300,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_STAIR_HEADROOM_LOW`](#w_stair_headroom_low) | warning | A stair arrives under the roof of a storey below with too little headroom at its head. |
 | [`W_STAIR_HEAD_VOID`](#w_stair_head_void) | warning | A void opens on the landing at the head of a flight. |
 | [`W_STAIR_NO_LANDING`](#w_stair_no_landing) | warning | A flight has no landing at its foot or head, or a landing between two flights is too short. |
+| [`W_STAIR_NO_TRANSFER`](#w_stair_no_transfer) | warning | No path connects the top of one straight stair to the foot of the next. |
 | [`W_STAIR_NO_VOID`](#w_stair_no_void) | warning | The floor of a storey covers the head of a flight that climbs to it from the storey below. |
 | [`W_STAIR_PAST_ROOF`](#w_stair_past_roof) | warning | A stair, or the void over it, runs past the line where the roof of a storey below meets the floor. |
 | [`W_STAIR_RISER_TOO_HIGH`](#w_stair_riser_too_high) | warning | A stair's drawn treads climb its storey on risers that are too high. |
@@ -5220,6 +5222,27 @@ let total = 0
 let total2 = total + 100   # fixed: a new name
 ```
 
+## W_ROOF_CONFLICT
+
+*warning* — Two roofs give different heights over the same wall ring or outline.
+
+**Cause.** On one storey, two roofs follow the same wall or have the same outline. Their outer planes differ in height somewhere by more than 0.000001 mm. Only roofs with matching `status` are compared, and a roof without one counts as `existing`. A partial overlap with a wing is allowed. In rooms with no other roof above them, clear heights on this storey use the declared ceiling lining. Rooms where two linings overlap are omitted.
+
+**Fix.** Keep the intended roof and put its ceiling on that declaration. For a replacement, mark the old roof `status demolish` and its replacement `status new`.
+
+```arch static
+wall id=main exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+roof overhang 400 wall main ridge x pitch 37 eaves 1250
+roof overhang 400 wall main rise up pitch 37 eaves 1250 ceiling 1340 flat 2240
+```
+
+**Fixed.**
+
+```arch static
+wall id=main exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+roof overhang 400 wall main ridge x pitch 37 eaves 1250 ceiling 1340 flat 2240
+```
+
 ## W_ROOM_DISCONNECTED
 
 *warning* — Room has no door — it can't be entered.
@@ -5765,6 +5788,59 @@ stair id=s at (500,200) size 900x2350 dir up   # lint: the partition stands 400 
 ```arch static
 wall id=p partition thickness 100 { (0,3600) (4000,3600) }
 stair id=s at (500,200) size 900x2350 dir up   # fixed: 1000 mm past the bottom step
+```
+
+## W_STAIR_NO_TRANSFER
+
+*warning* — No path connects the top of one straight stair to the foot of the next.
+
+**Cause.** The room graph reaches both stairs, but walls cut off the walk between their landings. A room can span both sides of a partition. The check blocks the arriving stairwell and only the part of the next flight with less than 2 m of headroom. It allows any gap and skips low walls and every segment a door or opening cuts.
+
+**Fix.** Put a door or opening through the partition or move a stair to leave a path between the landings.
+
+```arch static
+level 1 {
+  wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,8000) (0,8000) close }
+  room id=h1 at (100,100) size 7800x7800 label "Hall"
+  door at (6000,8000) width 1000 wall w hinge left swing in
+  stair id=s1 at (1000,3000) size 1000x3000 dir up
+}
+level 2 {
+  wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,8000) (0,8000) close }
+  room id=h2 at (100,100) size 7800x7800 label "Landing"
+  stair id=s1 at (1000,3000) size 1000x3000 dir down
+  stair id=s2 at (2500,3000) size 1000x3000 dir up
+  wall id=p partition thickness 100 { (2250,100) (2250,7900) }
+}
+level 3 {
+  wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,8000) (0,8000) close }
+  room id=h3 at (100,100) size 7800x7800 label "Attic"
+  stair id=s2 at (2500,3000) size 1000x3000 dir down
+}
+```
+
+**Fixed.**
+
+```arch static
+level 1 {
+  wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,8000) (0,8000) close }
+  room id=h1 at (100,100) size 7800x7800 label "Hall"
+  door at (6000,8000) width 1000 wall w hinge left swing in
+  stair id=s1 at (1000,3000) size 1000x3000 dir up
+}
+level 2 {
+  wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,8000) (0,8000) close }
+  room id=h2 at (100,100) size 7800x7800 label "Landing"
+  stair id=s1 at (1000,3000) size 1000x3000 dir down
+  stair id=s2 at (2500,3000) size 1000x3000 dir up
+  wall id=p partition thickness 100 { (2250,100) (2250,7900) }
+  door at (2250,1000) width 900 wall p
+}
+level 3 {
+  wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,8000) (0,8000) close }
+  room id=h3 at (100,100) size 7800x7800 label "Attic"
+  stair id=s2 at (2500,3000) size 1000x3000 dir down
+}
 ```
 
 ## W_STAIR_NO_VOID

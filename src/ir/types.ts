@@ -824,7 +824,7 @@ export interface RRoof extends RBase {
   kind: "roof";
   ring: Point[];
   /** The `overhang` form: the id of the closed wall ring it follows, named or inferred.
-   *  Read by `describe --facts depends` and by the lint rule `opening-head-slope`. Internal. */
+   *  Read by `describe --facts depends` and by the lint rules `opening-head-slope` and `roof-conflict`. Internal. */
   _follows?: string;
   /**
    * The declared planes (`roof … ridge|rise|edges … pitch …`), present only when the statement
