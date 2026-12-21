@@ -16,7 +16,7 @@
  */
 import type { Level, Polygon, Pt, Roof, Um } from "../scene3d/types.js";
 import { tidyRings } from "./extrude.js";
-import { areaUnder, OVERLAP_MIN_UM2, type RoofField, roofField } from "./roof.js";
+import { areaUnder, type Overhead, OVERLAP_MIN_UM2, type RoofField, roofField, type WallPart } from "./roof.js";
 import { cutUnder, planArea } from "./slab.js";
 import type { StairPart } from "./stair.js";
 import type { MeshNode, NodeKind, Shell } from "./types.js";
@@ -97,10 +97,12 @@ interface Made {
 interface Piece {
   poly: Polygon;
   roofs: number[];
+  low?: Um;
+  high?: Um;
 }
 
 interface Cover {
-  id: string;
+  roof: Roof;
   field: RoofField;
   region: Polygon[];
 }
@@ -125,10 +127,24 @@ export class SolidSink {
   /** The nodes of a storey with a sloped roof, until it ends: its roofs' heights need every one of them. */
   private held: MeshNode[] = [];
   private sloped = false;
+  private readonly parts = new WeakMap<Polygon, WallPart[]>();
+  private readonly lintels = new Map<string, WallPart[][]>();
+  private byRoom = false;
 
   /** What follows is `lv`'s, up to {@link endStorey}, under `roofs` (its own, and those carried onto it, `roofsOver`). */
-  storey(lv: Level, roofs: readonly Roof[] = lv.roofs): void {
+  storey(lv: Level, roofs: readonly Overhead[] = lv.roofs): void {
     this.sloped = roofs.some((r) => r.planes);
+    this.byRoom = roofs.some((r) => r.rooms);
+    this.lintels.clear();
+  }
+
+  /** The same cells as the wall mesh, even over a cut where the lintel has zero height. */
+  wallParts(poly: Polygon, opening?: string): WallPart[] | undefined {
+    if (!this.byRoom) return undefined;
+    const parts: WallPart[] = [];
+    this.parts.set(poly, parts);
+    if (opening !== undefined) this.lintels.set(opening, [...(this.lintels.get(opening) ?? []), parts]);
+    return parts;
   }
 
   /** `shell` is the prism over `poly` from `z0` to `z1`. */
@@ -179,13 +195,21 @@ export class SolidSink {
     this.sloped = false;
     const covers: Cover[] = roofs.flatMap((r) => {
       const field = roofField([r]);
-      return field ? [{ id: r.id, field, region: (r.planes ?? []).map((p) => ({ outer: p.ring })) }] : [];
+      return field ? [{ roof: r, field, region: (r.planes ?? []).map((p) => ({ outer: p.ring })) }] : [];
     });
+    // A carried roof can have the same id as a local one. Use the actual roof from the mesh field.
+    const index = new Map(covers.map((c, i) => [c.roof, i] as const));
+    const owner = (p: WallPart) => {
+      const i = p.roof && index.get(p.roof);
+      return i === undefined ? [] : [i];
+    };
     const regions = covers.map((c) => c.region);
     const follower = (n: MeshNode): Made[] => this.known(n).filter((m) => m.follows);
     const standing = nodes.filter((n) => n.extras.status !== "demolish" && follower(n).length > 0);
     /** A post belongs whole to the roof its centre is under, as the mesh builds it; a wall is cut where roofs end. */
     const piecesOf = (n: MeshNode, poly: Polygon): Piece[] => {
+      const parts = this.parts.get(poly);
+      if (parts?.length) return parts.map((p) => ({ ...p, roofs: owner(p) }));
       if (n.kind !== "column") return split(poly, regions);
       const xs = poly.outer.map((p) => p[0]);
       const ys = poly.outer.map((p) => p[1]);
@@ -198,8 +222,12 @@ export class SolidSink {
     for (const n of standing) {
       const at = covers.map(() => Number.POSITIVE_INFINITY);
       for (const m of follower(n))
-        for (const { poly, roofs } of piecesOf(n, m.poly))
+        for (const { poly, roofs, low: built } of piecesOf(n, m.poly))
           for (const roof of roofs) {
+            if (built !== undefined) {
+              at[roof] = Math.min(at[roof] as number, built);
+              continue;
+            }
             // A post's outer half may stand past the roof's edge, still in its plane: the mesh's own lowest top.
             const under = n.kind === "column" ? undefined : covers[roof]?.field.underside([poly]);
             const low = n.kind === "column" ? m.follows?.low : under && lv.elevation + Math.max(0, under.low);
@@ -229,7 +257,9 @@ export class SolidSink {
     for (const n of nodes) {
       if (lows.has(n.key)) {
         const at = limits(n);
-        this.keep(n, (m) => piecesOf(n, m.poly).map(({ poly, roofs }) => ({ poly, at: lowest(at, roofs) })));
+        this.keep(n, (m) =>
+          piecesOf(n, m.poly).map(({ poly, roofs, high }) => ({ poly, at: lowest(at, roofs), high })),
+        );
         continue;
       }
       const o = OPENINGS.has(n.kind) ? openings.get(n.id) : undefined;
@@ -239,7 +269,9 @@ export class SolidSink {
         continue;
       }
       // What fills an opening stops where the wall round it does, its casing past the cut too.
-      const over = split({ outer: o.cut }, regions).flatMap((p) => p.roofs);
+      const over =
+        this.lintels.get(o.id)?.flatMap((parts) => parts.flatMap(owner)) ??
+        split({ outer: o.cut }, regions).flatMap((p) => p.roofs);
       const at = lowest(host, over);
       this.keep(n, (m) => [{ poly: m.poly, at }]);
     }
@@ -247,7 +279,7 @@ export class SolidSink {
     covers.forEach((c, k) => {
       const at = stops[k] as number;
       if (at < Number.POSITIVE_INFINITY)
-        this.roofStops.push({ level: lv.level, roof: c.id, at, inside: !left && at === lv.elevation });
+        this.roofStops.push({ level: lv.level, roof: c.roof.id, at, inside: !left && at === lv.elevation });
     });
   }
 
@@ -262,7 +294,7 @@ export class SolidSink {
    * `n`'s prisms, each in the pieces `cut` gives (none: whole) and up to the piece's own height at the
    * most (none: as high as it is); what they stop short of is counted.
    */
-  private keep(n: MeshNode, cut: (m: Made) => Array<{ poly: Polygon; at: number | undefined }>): void {
+  private keep(n: MeshNode, cut: (m: Made) => Array<{ poly: Polygon; at: number | undefined; high?: Um }>): void {
     const left = (why: LeftOutWhy, shells: number, range?: { from: Um; to: Um }): void => {
       const { key, level, kind, id, part } = n;
       this.leftOut.push({ key, level, kind, id, ...(part ? { part } : {}), why, shells, ...range });
@@ -277,9 +309,11 @@ export class SolidSink {
     for (const m of this.known(n)) {
       const pieces = cut(m);
       let short = false;
-      for (const { poly, at } of pieces.length > 0 ? pieces : [{ poly: m.poly, at: undefined }]) {
-        // Past the roof's edge a wall keeps its own level top; under it, the one height.
-        const top = at === undefined && m.follows?.outside !== undefined ? Math.min(m.z1, m.follows.outside) : m.z1;
+      if (pieces.length === 0) pieces.push({ poly: m.poly, at: undefined });
+      for (const { poly, at, high } of pieces) {
+        // Charge only the height this piece loses. A sheltered gable can be taller than the ridge.
+        const outside = at === undefined ? m.follows?.outside : undefined;
+        const top = Math.min(m.z1, high ?? outside ?? m.z1);
         const z1 = Math.min(top, at ?? top);
         const rings = z1 > m.z0 ? tidyRings(poly) : null;
         if (rings) this.solids.push({ key: n.key, level: n.level, kind: n.kind, id: n.id, rings, z0: m.z0, z1 });
