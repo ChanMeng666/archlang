@@ -3949,6 +3949,8 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 
 评审时核过（#1886）：61 份能出网格的示例与 468 个“家族×尺寸”的网格摘要，在合并基点与 PR 头上逐个相同；18 个单件的三角形数与所钉读数一致。
 
+第一项的抛错在 `8c3fb8d95` 上复现不出，见 [RM-D370](rulings.md#rm-d370)；本卡随之暂缓，不是不做。重开时先用该处的扫法复测。
+
 <a id="rm9-302"></a>
 ### RM9.302 · 楼梯与下层屋面比较的评审余项（RM9.298） — `done`（#1968，余项 RM9.329） · 0.5 日 · opus · 依赖 RM9.298
 
@@ -4268,3 +4270,36 @@ RM9.325 第一项：一、`bandSagitta` 上限里 |cx| 那一半只在草稿的 
 **最小验证：** 新增自动化测试覆盖 T1（12×8 m）→ T2（隔墙 4.5 m → 5.0 m）四格式面积一致断言，以及 P2/P3 探针诊断码断言，全量通过且不修改任何既有金标。
 
 **停止条件：** 若严格校验误伤任何几何无缺陷的合法既有示例，则停止并收窄校验边界，不放宽“禁止静默夹值”原则。
+
+<a id="rm9-353"></a>
+### RM9.353 · 3D 面的 UX 与动效统一（Inspect、Present、Walk） — `todo` · 2–2.5 日 · opus · 依赖无
+
+Playground 前端（3D 子模块）。依 [RM-D371](rulings.md#rm-d371)–[RM-D374](rulings.md#rm-d374)。接 #1041 已统一的 2D 动效令牌，覆盖 12-18–20 落地的 3D 面。与 [RM9.240](cards.md#rm9-240)、[RM9.238](cards.md#rm9-238)、[RM9.227](cards.md#rm9-227) 同区，串行；不重复已开卡的项。本卡是本轮 Priority 1 / 第一张独立 PR。
+
+**(1) Inspect 与 Present 的呈现与用词。** 打开 Inspect 时去掉画布突然被挤窄的跳变（改成叠层或预留宽度，避免整栏重排硬切）；Present 在 `Look / Views / Export` 之间切换时面板高度稳定；3D 工具栏的「Reset」（复位相机）与 Inspect 头上的「Reset」分清文案与职责；关闭按钮的语义与文案两边一致；Section 轴标（现为 `X / Height / Z`）改成非技术访客也读得懂的说法。
+
+**(2) 把 3D 面接入统一动效令牌（`playground/src/styles/tokens.css`）。** Present、Inspect、Walk 的选项/地图/钉住（现有约 4.2 s 隐藏）去掉 `panel.hidden` 硬切，改用 `@starting-style` + `opacity`/`translate`，时长与曲线用 `--dur-base` / `--dur-base-out` / `--dur-fast-out` 与 `--ease-out` / `--ease-in`，并尊重 `prefers-reduced-motion: reduce`。Present 与 Inspect 里 `replaceChildren()` 换页要平滑。`present.css`、`inspect.css`、`walk-map.css`、`walk3d.css` 的悬停/按下补上 `--dur-press`，按钮圆角统一（现状混用 4px / 3px / 2px）。`stage3d.ts` 的 420 ms / 320 ms、`walk3d.css` 的 180 ms / 110 ms、`preview3d.ts` 的 400 ms 计时与共享节奏对齐，并保留现有 `reducedMotion()` 路径。
+
+**(3) Walk 底栏与入口。** 底栏那一行密密的快捷键说明改成按情境逐步出现的提示；查看模式与编辑模式下进入 3D / Walk 的入口位置与文案对齐。
+
+**边界：** 只动 Playground 的 3D/前端；不改 `compile()`、`describe()`、`lint()` 与语料金标；不抬启动体积（[RM-D373](rulings.md#rm-d373)）；不加暗色主题（[RM-D372](rulings.md#rm-d372)）。合并前按 [RM-D374](rulings.md#rm-d374) 做独立 UX/Motion 评审与真浏览器手测。
+
+<a id="rm9-354"></a>
+### RM9.354 · 2D 演练场、静态示例与文档 live 小窗的 UX/动效收尾 — `todo` · 2 日 · opus · 依赖 RM9.353
+
+Playground 前端与文档站。依 [RM-D371](rulings.md#rm-d371)–[RM-D374](rulings.md#rm-d374)。本卡是本轮 Priority 2 / 第二张独立 PR；与 [RM9.236](cards.md#rm9-236)、[RM9.237](cards.md#rm9-237)、[RM9.238](cards.md#rm9-238)、[RM9.240](cards.md#rm9-240)、[RM9.227](cards.md#rm9-227) 交叉处只引用不重开，能并进本卡的 undo/错误条动效在本卡做完并在 [RM9.240](cards.md#rm9-240) 相应项旁注明。
+
+**(1) Share 与 More 去杂。** Share：链接与导出格式分组；CLI 的 `npx … glTF validator` 说明收进信息展开，不占主菜单。More：高频编辑动作与约十条外链分开。顶栏仍不超过五个控件（`.claude/rules/sites.md`）。
+
+**(2) 静态示例（`playground/scripts/gen-static.mjs`）。** 「Open in the editor」落到编辑模式（`&edit`）；去掉卡片 2px 上浮与阴影（`.2s` 字面量），悬停改成与文档 `/examples` 一样的描边色变化（`--dur-press`）；Source 编辑器约 0.5 s 空白与哈希导航后画布约 1 s 空白，用轻量加载/淡入消掉。
+
+**(3) 编辑模式的错误与撤销。** `Ctrl+Z` 撤销后清掉错误抽屉里过期的行高亮；错误横幅/抽屉进出加平滑动效。能并进本卡的 undo 边角（[RM9.240](cards.md#rm9-240) 第 (1)–(3) 项）一并收掉并在原卡注明；墙语句 `data-span` 等要动核心的项仍留在 [RM9.240](cards.md#rm9-240)。
+
+**(4) 文档 `/examples` 的 live 小窗。** 窄栏（约 325 px）里 `SOURCE / .ARCH` 徽章不再盖住滚上去的源码；出错时与演练场对齐：淡化上一份有效平面，并写清“正在显示上一份平面”。
+
+**边界：** 不抬启动体积（[RM-D373](rulings.md#rm-d373)）；不加暗色主题（[RM-D372](rulings.md#rm-d372)）；网址契约与门数不变。合并前按 [RM-D374](rulings.md#rm-d374) 评审与真浏览器手测；动到 docs 时本地加跑 `npm run docs:build`。
+
+<a id="rm9-355"></a>
+### RM9.355 · 阁楼楼梯检查的四处提示（#1878 余项，SunboX） — `todo` · 1 日 · opus · 依赖 无
+
+报告者在 #1878（2026-12-19、12-20 两条评论）与 #1908 里提出，本卡四项都在 `daff9557e` 上用 #1878 的方案复现过。一、阁楼自己那层写了无坡面的 `roof polygon`（只为檐线）时，楼梯不再与下层屋面比较：`W_STAIR_PAST_ROOF`、`W_STAIR_HEADROOM_LOW` 都不报，`describe --facts stairs` 没有 `under_roof`，覆盖仍说 `stairs` 族 `ran`。复现：#1878 的方案在 level 3 加 `roof polygon (-600,-600) (9600,-600) (9600,7600) (-600,7600)`，原方案报两条，加后零条。`headroom` 已给出理由 `roof-outline`（RM9.300，#1908）：楼梯事实与覆盖也要给同一理由，而不是静默。二、整层都低于限值的阁楼（屋脊离地板不足 `stairHeadroomMm`），`W_STAIR_HEADROOM_LOW` 的修法仍叫人把楼梯挪到屋面更高处，而这样的位置不存在：这种情形要换一句话。三、`W_STAIR_PAST_ROOF` 只印线的位置，不印越过多少（#1878 的楼梯 `c` 越过 407.61 mm，输出与 `under_roof` 里都没有）：消息或事实给出这个距离。四、`stairHeadroomMm` 只能经库调用设（`lint(source, { ruleset: { stairHeadroomMm: null } })`），`archlang lint` 没有对应参数，而警告的说明叫人去设它：要么给 CLI 一条路，要么说明里写清只有库能设。每项改动前读 [RM9.329](#rm9-329)，避免与它的文字改动打架。

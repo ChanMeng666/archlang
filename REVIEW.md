@@ -49,6 +49,44 @@ most), and hypothetical hardening the change does not need.
 Two review rounds at most; the second reads only the new diff. Every finding is fixed or answered with
 a reason. The tier comes from `node scripts/risk-tier.mjs` (`docs/agents/commands.md` § Merging a PR).
 
+## RM9.353 — independent UX (8) + Motion (7) check
+
+Self-check of the Playground 3D Inspect / Present / Walk surfaces (medium tier). Honest pass/fail;
+a fresh red-team still reviews the diff against the sections above before merge.
+
+### UX — 8 principles
+
+1. **Clarity** — Pass. Section axes read as Across / Height / Along with spatial cues; Reset controls
+   name their target (`Reset view`, `Clear inspection`, `Reset appearance`, `Reset settings`).
+2. **Deference** — Pass. Inspect no longer steals canvas width; both Inspect and Present float over
+   the stage so the building stays the subject.
+3. **Consistency** — Pass. Present and Inspect share card chrome, close icon, appear/disappear, and
+   press language; Walk stays the single first-person entry on the 3D toolbar in view and edit.
+4. **Feedback** — Pass. Open/close and tab swaps use opacity + translate; press uses `--dur-press`
+   colour (and scale on boxed buttons).
+5. **Direct manipulation** — Pass. Orbit, drag, wheel, pinch and section-handle drags stay 1:1 with
+   no easing; Walk sticks unchanged.
+6. **User control** — Pass. Escape and outside-press close panels; mid-close reopen reverses from
+   the current frame; Walk `?` discloses shortcuts instead of forcing a dense legend.
+7. **Forgiveness** — Pass. Clear / Reset appearance / Reset settings / Reset view are distinct and
+   reversible; pin and coach fades use exit tokens rather than hard snaps.
+8. **Accessibility** — Pass. Light-only; `prefers-reduced-motion` zeroes durations; close and reset
+   controls keep explicit `aria-label`s; Walk help is a labelled disclosure.
+
+### Motion — 7 standards (tokens.css / panels.css language)
+
+1. **Enter** `--ease-out` at `--dur-*` — Pass (panels `@starting-style`, tab reveal).
+2. **Exit** `--ease-in` at matching `--dur-*-out` — Pass (`is-closing` + `panel-motion.ts`).
+3. **A→B** `--ease-in-out` — Pass (`stage3d` cross-fade uses the in-out curve; flights use `--dur-slow`).
+4. **Press** boxed `--press-scale`; chips/tabs tint only — Pass (Present, Inspect, Walk map/hint).
+5. **Opacity / transform only** — Pass (no width/height/top/left; no `transition: all`).
+6. **Reduced motion zeroes every duration** — Pass (CSS tokens + JS `panelCloseMs` / `durationMs`).
+7. **Gestures never animate** — Pass (camera drag/orbit/wheel/pinch and stick input unchanged).
+
+**Residual risk:** narrow Inspect/Present overlays still hide the foot row (same as Present before);
+verify on a phone that Walk and Inspect are not opened together in a way that traps focus. Startup /
+`compilerPath` untouched (lazy 3D modules + CSS only).
+
 ## RM9.354 author self-check (medium · UX + motion)
 
 Independent pass against this PR's surfaces (2D Playground Share/More, error/undo, static examples,

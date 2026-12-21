@@ -4,8 +4,15 @@ import type { Inspection, Sample, Section, ViewControl } from "@chanmeng666/arch
 import { atSource, bounds, type Catalogue, distance, type Element3d, kinds, mm, type Span } from "./inspect-data.js";
 import type { Finding } from "./inspect-checks.js";
 import { inspectOverlay } from "./inspect-overlay.js";
-import { icon } from "./stage3d.js";
+import { closePanel, openPanel, shutPanel, swapPanelBody } from "./panel-motion.js";
+import { icon, iconButton } from "./stage3d.js";
 import "./styles/inspect.css";
+
+const AXIS_CUT = [
+  { name: "Across", cue: "Vertical · X", detail: "Vertical cut across the plan", short: "Across · plan X" },
+  { name: "Height", cue: "Through floors", detail: "Horizontal cut through the building", short: "Height · elevation" },
+  { name: "Along", cue: "Vertical · Y", detail: "Vertical cut along the plan", short: "Along · plan Y" },
+] as const;
 
 const tools = {
   Select: "M4 3l16 9-7 2-2 7z",
@@ -68,7 +75,7 @@ export function inspectionDock(
   links: InspectLinks,
   settle: () => void,
 ) {
-  const launch = button("Inspect", () => open(), "p3d-btn inspect-launch");
+  const launch = button("Inspect", () => (active ? close(true) : open()), "p3d-btn inspect-launch");
   launch.title = "Inspect elements, measure and cut the building";
   launch.setAttribute("aria-expanded", "false");
   launch.setAttribute("aria-controls", "inspect-dock");
@@ -76,10 +83,13 @@ export function inspectionDock(
   const panel = el("aside", "", "inspect-dock");
   panel.id = "inspect-dock";
   panel.setAttribute("aria-label", "3D inspection");
-  const closeBtn = button("×", () => close(true), "inspect-close");
-  closeBtn.setAttribute("aria-label", "Close inspection");
-  const resetBtn = button("Reset", reset, "inspect-reset");
-  resetBtn.title = "Reset inspection and camera";
+  panel.hidden = true;
+  const { button: closeBtn } = iconButton("Close inspection", "M6 6l12 12M18 6L6 18");
+  closeBtn.classList.add("inspect-close");
+  closeBtn.onclick = () => close(true);
+  const resetBtn = button("Clear", reset, "inspect-reset");
+  resetBtn.title = "Clear inspection picks, measures and the cut; reset the camera";
+  resetBtn.setAttribute("aria-label", "Clear inspection");
   const header = group(el("strong", "Inspect"), resetBtn, closeBtn);
   const nav = el("div", "", "inspect-nav");
   const tabs = new Map<Tool, HTMLButtonElement>();
@@ -156,16 +166,27 @@ export function inspectionDock(
     binding?.view.reset();
     render();
   }
-  function close(focus = false) {
-    if (!active) return;
+  function teardown(immediate: boolean, focus = false) {
+    if (!active && panel.hidden) return;
     active = false;
     clear();
-    stage.removeAttribute("data-inspect");
     launch.setAttribute("aria-expanded", "false");
     overlay.mark([], undefined, focusFinding);
-    content.replaceChildren();
     binding?.api.apply();
-    if (focus) launch.focus({ preventScroll: true });
+    const done = () => {
+      stage.removeAttribute("data-inspect");
+      content.replaceChildren();
+      if (focus) launch.focus({ preventScroll: true });
+    };
+    if (immediate) {
+      shutPanel(panel);
+      done();
+      return;
+    }
+    closePanel(panel, done);
+  }
+  function close(focus = false) {
+    teardown(false, focus);
   }
   function open() {
     if (!binding || stage.hasAttribute("data-walk") || stage.hasAttribute("data-lost")) return;
@@ -173,6 +194,7 @@ export function inspectionDock(
     data ??= binding.read();
     active = true;
     stage.setAttribute("data-inspect", "");
+    openPanel(panel);
     launch.setAttribute("aria-expanded", "true");
     switchTo("Select");
     apply();
@@ -198,7 +220,6 @@ export function inspectionDock(
     apply();
     render();
     cancelAnimationFrame(focusFrame);
-    // Wait for the dock's layout and the canvas ResizeObserver to settle first.
     focusFrame = requestAnimationFrame(() => {
       if (active) binding?.api.focus(bounds(items));
     });
@@ -206,9 +227,8 @@ export function inspectionDock(
   function source(span: Span) {
     if (binding) links.source(binding.source, span);
   }
-  function render() {
+  function fill() {
     if (!data || !active) return;
-    for (const [key, b] of tabs) pressed(b, key === tool);
     content.replaceChildren();
     content.scrollTop = 0;
     readout = undefined;
@@ -230,6 +250,11 @@ export function inspectionDock(
     if (tool === "Section") section();
     if (tool === "Layers") layers();
     if (tool === "Checks") checks();
+  }
+  function render() {
+    if (!data || !active) return;
+    for (const [key, b] of tabs) pressed(b, key === tool);
+    swapPanelBody(content, fill);
     overlay.mark(tool === "Checks" ? (findings ?? []) : [], chosen, focusFinding);
     paint();
   }
@@ -370,17 +395,15 @@ export function inspectionDock(
     cut.at = Math.min(data.box.hi[cut.axis], Math.max(data.box.lo[cut.axis], Math.round(at)));
     value.value = range.value = String(cut.at);
     const text = content.querySelector(".cut-coordinate");
-    if (text)
-      text.textContent =
-        ["X · plan x", "Y · elevation", "Z · plan y"][cut.axis] + (cut.reverse ? " ≥ " : " ≤ ") + mm(cut.at);
+    if (text) text.textContent = AXIS_CUT[cut.axis].short + (cut.reverse ? " ≥ " : " ≤ ") + mm(cut.at);
     cancelAnimationFrame(cutFrame);
     cutFrame = requestAnimationFrame(apply);
   }
   function section() {
-    const controls = group();
-    for (const [i, name] of ["X", "Height", "Z"].entries()) {
+    const controls = el("div", "", "inspect-axes");
+    for (const [i, axisInfo] of AXIS_CUT.entries()) {
       const axis = i as Section["axis"];
-      const b = button(name, () => {
+      const b = button(axisInfo.name, () => {
         const { lo, hi } = data!.box;
         // Mid-height can land inside a slab in an even number of storeys.
         const floor = data!.elements.find((e) => e.kind === "floor" && e.level === (selected[0]?.level ?? e.level));
@@ -389,6 +412,9 @@ export function inspectionDock(
         render();
         apply();
       });
+      b.title = axisInfo.detail;
+      b.setAttribute("aria-label", axisInfo.name);
+      b.append(el("small", axisInfo.cue));
       pressed(b, cut?.axis === axis);
       controls.append(b);
     }
@@ -396,7 +422,10 @@ export function inspectionDock(
     if (!cut) {
       content.append(
         el("h3", "Cut through the building"),
-        el("p", "Height cuts horizontally. X and Z make vertical cuts along the two plan axes."),
+        el(
+          "p",
+          "Height slices floors horizontally. Across and Along make vertical cuts that follow the two plan directions.",
+        ),
       );
       return;
     }
@@ -427,11 +456,7 @@ export function inspectionDock(
         }),
       ),
       range,
-      el(
-        "code",
-        ["X · plan x", "Y · elevation", "Z · plan y"][axis] + (cut.reverse ? " ≥ " : " ≤ ") + mm(cut.at),
-        "cut-coordinate",
-      ),
+      el("code", AXIS_CUT[axis].short + (cut.reverse ? " ≥ " : " ≤ ") + mm(cut.at), "cut-coordinate"),
       el("p", "Drag the plane handle or use the slider. The cut stays in place when you change tools."),
       button("Remove cut", () => {
         cut = undefined;
@@ -617,12 +642,23 @@ export function inspectionDock(
       paint();
     } else close(true);
   });
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (!active || panel.hidden) return;
+      const t = e.target as Node;
+      if (panel.contains(t) || launch.contains(t) || canvas.contains(t)) return;
+      if ((t as Element).closest?.(".inspect-overlay")) return;
+      close();
+    },
+    true,
+  );
   return {
     paint,
     close,
     bind(model?: Binding) {
       const reopen = active && !!model;
-      close();
+      teardown(true);
       data = undefined;
       findings = undefined;
       failed = loading = false;

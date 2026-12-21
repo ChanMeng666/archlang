@@ -29,7 +29,7 @@
  * drawing size following the box it sits in (`ResizeObserver`, CSS size × device pixels, capped;
  * the package's `resize`), and every control floats over it, dimmed until the pointer or the focus
  * is on it: Replay, the caption's lead and its ⓘ bottom-left, the scrubber a thin line along the
- * foot, ⟲ Reset and `View ▾` (the package's compact toolbar) top-right. The
+ * foot, Reset view and `View ▾` (the package's compact toolbar) top-right. The
  * ⓘ card holds the PS-D12 line, the limits line and the link (`PREVIEW_LABEL`, `PREVIEW_LIMITS`);
  * every word stays in the page, only its place changed. The facts the replay HTML lays over its
  * canvas are not laid over this one: the page's own facts line says them.
@@ -248,7 +248,7 @@ export function mountPreview3d(
   // It takes the pointer and keys (the free camera, card CR4), so it is an application, not an image.
   canvas.setAttribute("role", "application");
 
-  // ---- top-right: ⟲ Reset and View ▾ (the package's compact toolbar) ----
+  // ---- top-right: Reset view and View ▾ (the package's compact toolbar) ----
   // (The GLB is Share → Export → GLB since card PG4, ruling PG-D5: one home for every export.)
   const top = document.createElement("div");
   top.className = "p3d-float p3d-top";
@@ -360,7 +360,10 @@ export function mountPreview3d(
       coach.hidden = true;
     };
     coach.addEventListener("transitionend", gone, { once: true });
-    setTimeout(gone, reducedMotion() ? 0 : 400);
+    // Match --dur-slow-out (panels.css .p3d-coach-gone); tokens zero under reduced motion.
+    const out = getComputedStyle(document.documentElement).getPropertyValue("--dur-slow-out").trim();
+    const ms = reducedMotion() ? 0 : out.endsWith("ms") ? Number.parseFloat(out) || 260 : 260;
+    setTimeout(gone, ms);
   };
   const showCoach = (): void => {
     if (stored("localStorage", COACH_KEY) || !coach.hidden) return;
