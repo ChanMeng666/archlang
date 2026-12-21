@@ -100,7 +100,8 @@ test.describe("editing recompiles", () => {
     // reader never takes it for the source in front of them: the error's line says why, with its
     // code and place, as the CLI prints it.
     const error = widget.locator(".archlive-error.is-shown");
-    await expect(error).toHaveText(/^E_[A-Z_]+ .+ \d+:\d+$/);
+    // Diagnostic line, then "Showing the previous plan." when a last good drawing is kept (RM9.354).
+    await expect(error).toHaveText(/^E_[A-Z_]+ .+ \d+:\d+\. Showing the previous plan\.$/);
     await expect(widget.locator(".archlive-svg.is-stale svg")).toHaveCount(1);
     // …and the widget does not change height under the reader.
     expect((await widget.boundingBox())!.height).toBe(height);

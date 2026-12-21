@@ -681,6 +681,7 @@ describe("the two hosts link each example plan both ways", () => {
         EXAMPLES_TS,
         "scripts/gen-permalink.mjs",
         "src/cli/share-codec.mjs",
+        "src/cli/share-codec.web.mjs",
       ].sort(),
     );
     // The permalink input is the module the generator really imports its encoder from, and that

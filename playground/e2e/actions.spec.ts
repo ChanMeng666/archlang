@@ -731,9 +731,9 @@ test.describe("jsPDF loads only for a PDF", () => {
   });
 });
 
-/** The GLB note, word for word (glb-note.ts): what the browser writes, and that it does not check it. */
-const GLB_NOTE =
-  "The whole plan as a GLB, written in your browser and not validated here. npx -y @chanmeng666/archlang-3d build plan.arch -o plan.glb writes the same file and checks it with the Khronos glTF validator.";
+/** The GLB note lead (glb-note.ts): the CLI command waits in a disclosure (RM9.354). */
+const GLB_NOTE_LEAD = "The whole plan as a GLB, written in your browser and not validated here.";
+const GLB_COMMAND = "npx -y @chanmeng666/archlang-3d build plan.arch -o plan.glb";
 
 /** A GLB's header and JSON chunk, read from its bytes; the glTF node names. */
 function glbNodes(bytes: Buffer): string[] {
@@ -758,7 +758,8 @@ test.describe("Share: one menu for the links, Embed and every export (ruling PG-
     await waitForPlan(page);
     await openShare(page);
     const share = page.locator("#share");
-    await expect(share.locator(".tools-h")).toHaveText(["Link", "Export"]);
+    // Links vs Export & download (RM9.354): two groups, CLI tucked in a disclosure.
+    await expect(share.locator(".tools-h")).toHaveText(["Links", "Export & download"]);
     // ADR 0034's note, word for word, describes both link buttons.
     await expect(share.locator("#shareNote")).toHaveText(
       "A short link stores this plan on archlang.uk's server; the full link does not.",
@@ -783,14 +784,15 @@ test.describe("Share: one menu for the links, Embed and every export (ruling PG-
       "Download TXT",
       "Download GLB",
     ]);
-    // GLB's note is visible subtext, and the button's description.
+    // GLB's short lead stays visible; the CLI command opens on demand (RM9.354).
     const note = share.locator("#glbNote");
-    await expect(note).toBeVisible();
-    await expect(note).toHaveText(GLB_NOTE);
-    await expect(note.locator("code")).toHaveText("npx -y @chanmeng666/archlang-3d build plan.arch -o plan.glb");
+    await expect(note.locator(".tools-note-lead")).toHaveText(GLB_NOTE_LEAD);
+    await expect(note.locator(".tools-tech")).not.toHaveAttribute("open", "");
+    await note.locator("summary").click();
+    await expect(note.locator("code")).toHaveText(GLB_COMMAND);
     const glb = share.getByRole("button", { name: "Download GLB" });
     await expect(glb).toHaveAttribute("aria-describedby", "glbNote");
-    await expect(glb).toHaveAccessibleDescription(GLB_NOTE);
+    await expect(glb).toHaveAccessibleDescription(new RegExp(`${GLB_NOTE_LEAD}.*${GLB_COMMAND}`));
     // Escape closes it; Share and More are never open together.
     await page.keyboard.press("Escape");
     await expect(share.locator(".tools-panel")).toBeHidden();
