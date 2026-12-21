@@ -529,6 +529,7 @@ export const RULE_CLASS: Readonly<Record<string, RuleClass>> = {
   // surfaces and lines, all turned or mirrored together; no compass, no sheet.
   "stair-under-roof": "invariant",
   "roof-conflict": "invariant",
+  "stair-no-transfer": "invariant",
 };
 
 /**

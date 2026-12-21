@@ -8,6 +8,25 @@
 import { LEVEL_MIX_FIX } from "../level-mix-fix.js";
 import { defineEntries, e, w } from "./entry.js";
 
+const changeOfFlights = `level 1 {
+  wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,8000) (0,8000) close }
+  room id=h1 at (100,100) size 7800x7800 label "Hall"
+  door at (6000,8000) width 1000 wall w hinge left swing in
+  stair id=s1 at (1000,3000) size 1000x3000 dir up
+}
+level 2 {
+  wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,8000) (0,8000) close }
+  room id=h2 at (100,100) size 7800x7800 label "Landing"
+  stair id=s1 at (1000,3000) size 1000x3000 dir down
+  stair id=s2 at (2500,3000) size 1000x3000 dir up
+  wall id=p partition thickness 100 { (2250,100) (2250,7900) }
+}
+level 3 {
+  wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,8000) (0,8000) close }
+  room id=h3 at (100,100) size 7800x7800 label "Attic"
+  stair id=s2 at (2500,3000) size 1000x3000 dir down
+}`;
+
 export const VERTICAL_ENTRIES = defineEntries({
   E_VERT_SIZE: e(
     "Vertical circulation must have a positive size.",
@@ -92,6 +111,13 @@ export const VERTICAL_ENTRIES = defineEntries({
     "Move the stair, shorten it, or move the wall until the quoted depth stands clear beyond the end. There is no machine-applicable fix: moving a stair moves the rooms around it.",
     "wall id=p partition thickness 100 { (0,3000) (4000,3000) }\nstair id=s at (500,200) size 900x2350 dir up   # lint: the partition stands 400 mm past the bottom step, where 900 mm is needed",
     "wall id=p partition thickness 100 { (0,3600) (4000,3600) }\nstair id=s at (500,200) size 900x2350 dir up   # fixed: 1000 mm past the bottom step",
+  ),
+  W_STAIR_NO_TRANSFER: w(
+    "No path connects the top of one straight stair to the foot of the next.",
+    "The room graph reaches both stairs, but walls cut off the walk between their landings. A room can span both sides of a partition. The check blocks the arriving stairwell and only the part of the next flight with less than 2 m of headroom. It allows any gap and skips low walls and every segment a door or opening cuts.",
+    "Put a door or opening through the partition or move a stair to leave a path between the landings.",
+    changeOfFlights,
+    changeOfFlights.replace("(2250,7900) }", "(2250,7900) }\n  door at (2250,1000) width 900 wall p"),
   ),
   W_STAIR_SIDE_ENTRY: w(
     "A doorway opens onto the side of a flight.",

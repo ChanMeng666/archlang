@@ -127,8 +127,8 @@ export type LintSkipReason =
    *  `W_SWING_OVER_STAIR` do not measure (PS2.11e), nor `W_FURNITURE_ON_STAIR` (issue #364): that
    *  landing is not judged. */
   | "curved-landing-wall"
-  /** The stair rules' counted work on the storey (`MAX_STAIR_WORK`, `src/lint/stair-facts.ts`,
-   *  charged before the work) would pass its cap: no stair on the storey is judged. */
+  /** The storey's stair measurements or the separate step meter for the walk between flights
+   *  would pass their cap. The affected check declines the storey. */
   | "stair-budget"
   /** A garage has no `door garage` on its perimeter, so `W_GARAGE_TOO_NARROW` has no vehicle
    *  door to measure its depth from (PS2.70); its width is still judged. */

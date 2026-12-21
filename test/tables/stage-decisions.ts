@@ -61,6 +61,7 @@ export const DECIDED: Record<AuthoringStage, string[]> = {
     "W_ROOM_NOT_EQUATOR_FACING",
     "W_ROOM_UNREACHABLE",
     "W_ROOM_VIA_PRIVATE",
+    "W_STAIR_NO_TRANSFER",
     "W_STAIR_SIDE_ENTRY",
     "W_SWING_OBSTRUCTED",
     "W_SWING_OVER_STAIR",

@@ -822,6 +822,42 @@ not an arrival: with `s1` joining levels 1–2 and `s2` levels 2–3, level 3 is
 through level 2, so nobody arrives on level 2 by `s2` — it is boarded there, and level 2 is
 walked from `s1` alone. (The arrival rooms `W_ROOM_UNREACHABLE` starts from are unchanged.)
 
+**Changing straight flights.** A room counts as one node even when a partition cuts it in two.
+For example, `vertical.reachable_levels` can list all three levels and level 2 can have
+`circulation.entranceId` equal to `s1` whether or not a door connects the two landings.
+`W_STAIR_NO_TRANSFER` on level 2 means the walls and runs separate the edge where you step
+off `s1` from the edge where you board `s2`. Check the warning alongside the graph.
+
+This check needs a single arrival from below and just one other run, climbing on, with
+matching straight stairs at both ends of each two-stop shaft, all on non-negative levels.
+It leaves a storey with its own way in from the ground alone. Both rooms must already be
+reachable and both landings clear. A short landing or a room the graph cannot reach keeps
+its own report.
+
+The arriving stairwell blocks its whole footprint. If the drawn `void` opens only part of it, there
+is floor over the flight's low end to walk on and the check says nothing. It says nothing either
+about a flight narrower than its box. The next flight blocks only the part
+with less than 2 m of headroom, using the storey's `height` (3000 mm by default). You can
+walk under its high end but still board at the foot.
+
+Only horizontal and vertical wall segments at least 2100 mm tall count as barriers.
+As in the open-shell check, a wall below a standard door head could be a parapet.
+For each door or cased opening, including one made by `open between`, the check leaves
+out every segment its cut touches, even where walls overlap. A window leaves the barrier in place.
+For a slanted or curved opening the check uses the box enclosing its cut.
+
+The check lets a point walk even outside the rooms and round the building. Every distinct
+wall face and stair edge divides the floor, so any positive gap leaves a strip to walk through.
+Furniture and body clearance play no part. A route through an omitted wall or beyond the
+drawn floor can hide a break.
+
+A missing navigation grid or exhausted budget gives no transfer warning. The check has
+5 million steps per storey. The cost grows with the number of distinct face coordinates
+on both axes and the number of barriers. In a square hall with a full partition and two
+flights, adding 98 staggered wall segments still gives a warning (103 segments in all).
+Adding one more gives a `stair-budget` skip. Walls that share coordinates can fit many
+more segments into the same budget.
+
 The edge stepped off at is the **head of the flight from the arrival side**: arriving from
 below, the end opposite where the storey below boards that run (its arrow's tail), and
 likewise from above. It is not this storey's own tail: on a middle storey whose flight

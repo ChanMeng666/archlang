@@ -240,6 +240,10 @@
 
 ### Fixed
 
+- Sections and elevations keep the full wall height and windows of a room with an outline roof
+  when the same wall wraps a neighbouring room under a pitched roof carried from below. Only the
+  part under the pitch is cut short and reported in the ledger. A window that straddles the two
+  rooms is still cut short as a whole, and the ledger reports it.
 - The 3D preview, GLB, sections, elevations and roof plan omit a roof marked `status demolish`
   and its skylights. Only the remaining roofs trim walls, columns and openings or receive
   chimney cuts. The preview assumes its usual flat roof when the top storey has no roof left.

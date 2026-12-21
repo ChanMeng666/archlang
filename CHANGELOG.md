@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Lint warning `W_ROOF_CONFLICT` names two roofs that give different heights over the same wall ring or outline. It points to the second roof and explains how their ceiling linings affect clear heights on that storey.
+- `lint` warns with `W_STAIR_NO_TRANSFER` when walls cut off the walk between straight flights on an intermediate floor, even when the room graph reaches both. The check allows passage under the high end of the next flight and through every wall a door or opening cuts. It leaves out walls below 2,100 mm.
+- The [extension guide](https://archlang.uk/extend#check-a-tarball-before-use) shows how to check a local ArchLang tarball offline, from installation through removal.
+- The [local extension preview](https://archlang.uk/extend#preview-a-local-edit) example marks failed reads and compiles in the SVG and keeps late runs from overwriting newer previews.
 - The [author check](https://archlang.uk/extend#check-your-element) compares an extension's declared hooks with observations from sample plans, including SVG and DXF geometry.
 
 - The [strict TypeScript example](https://archlang.uk/extend#write-the-desk-in-strict-typescript) checks a custom desk element using public types and shows how to compile a separate receiver.
@@ -137,6 +140,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The blanket seam of a `crib` and the mirror edges of a `vanity` draw as straight lines when the arc could leave the model range (a very wide, shallow piece, or one placed near the edge of the range) or when DXF rounding could shift its ends by more than its rise (card RM9.325). A `crib` 10000 mm by 10 mm drew an arc of radius 35,697,145 mm. Usual sizes are byte-identical.
 - `impact --lock` now reports wall moves of 10 mm or less, height changes and other geometry edits omitted from the ordinary change rows.
 
 - In an attic, `W_FLOOR_UNASSIGNED` now leaves only the dormer's footprint for a room to claim beyond the roof line. Extending the attic over that floor or drawing a separate bay clears both warnings, even when two roofs cover the bay together. `W_ROOM_PAST_ROOF` can still trim the opposite edge. A proved warning survives the analysis limit, and a plugin statement without `reads` prevents an automatic edit (card RM9.293).
