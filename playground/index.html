@@ -124,6 +124,89 @@
         ]
       }
     </script>
+    <!-- Knobs tip dress (RM9.238): kept out of the imported CSS chunks so compilerPath stays under
+         budget; hide rules for spent/other/edit live in chrome.css. Token colours only. -->
+    <style>
+      .knobs-tip {
+        position: absolute;
+        z-index: 7;
+        left: 10px;
+        bottom: 12px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 10px;
+        max-width: min(420px, calc(100% - 24px));
+        margin: 0;
+        padding: 8px 10px;
+        border: 1px solid var(--hairline);
+        border-radius: 3px;
+        background: color-mix(in srgb, var(--paper-panel) 94%, transparent);
+        backdrop-filter: blur(6px);
+        box-shadow: 0 1px 6px rgb(28 36 48 / 0.1);
+        font-size: 12.5px;
+        line-height: 1.4;
+        color: var(--ink);
+      }
+      .knobs-tip-text {
+        flex: 1 1 12rem;
+      }
+      .knobs-tip #knobsTipTry {
+        font-family: var(--font-display);
+        font-variation-settings: "wdth" 88, "wght" 600;
+        font-size: 11px;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        height: 28px;
+        padding: 0 10px;
+        border: 1px solid var(--hairline);
+        border-radius: 3px;
+        background: var(--ink);
+        color: var(--paper);
+        cursor: pointer;
+      }
+      .knobs-tip #knobsTipTry:hover {
+        background: var(--redline-ink);
+        border-color: var(--redline-ink);
+      }
+      .knobs-tip #knobsTipTry:focus-visible,
+      .knobs-tip-x:focus-visible {
+        outline: 2px solid var(--redline-ink);
+        outline-offset: 1px;
+      }
+      .knobs-tip-x {
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        border: 0;
+        border-radius: 3px;
+        background: transparent;
+        color: var(--ink-muted);
+        cursor: pointer;
+        font-size: 16px;
+        line-height: 1;
+      }
+      .knobs-tip-x:hover {
+        color: var(--ink);
+        background: color-mix(in srgb, var(--redline) 12%, transparent);
+      }
+      @media (max-width: 900px) {
+        .knobs-tip {
+          left: 8px;
+          right: 8px;
+          bottom: 8px;
+          max-width: none;
+        }
+        .knobs-tip #knobsTipTry {
+          min-height: 44px;
+          padding: 0 14px;
+        }
+        .knobs-tip-x {
+          width: 44px;
+          height: 44px;
+        }
+      }
+    </style>
   </head>
   <body>
     <!-- Header = source-world chrome (cool grey), one row (ruling PG-D6): the brand, which is the

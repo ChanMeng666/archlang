@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Playground and docs Priority 3 UX (cards RM9.238, RM9.227, RM9.236, RM9.237; standing RM-D371..RM-D374): a first-visit tip points at Knobs and opens Resizable Flat; knob sliders carry a drag affordance; edit mode hides the duplicate plan Walk so Walk lives once per mode; Checks softly suggests `residential-basic` from dwelling traits without overriding a saved profile; the 320 px knobs readout stays body-size page text; docs `BuiltWith` listing arrows use a non-breaking space, listings come from `site-shared/listings.json`, and the home How/gallery bands pack tighter on wide screens.
+
 ### Added
 
 - The list of packages and tools built on ArchLang now includes the community tool `hausverwaltung` by gerontec (#1985): property and facility management that attaches ArchLang's exported PDF, SVG, PNG and DXF files to flats and properties as links, without reading what is in them. It is in the README, the docs site's /extend page, `llms.txt` and `https://archlang.uk/community.json`, all written by `npm run gen:doors` from `site-shared/community.json`, marked independent and not reviewed, and listed without a picture.

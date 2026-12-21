@@ -53,7 +53,7 @@ import {
 import { createSharedNotice, shouldShowSharedNotice } from "./shared-notice.js";
 import { mountGallery } from "./gallery.js";
 import { mountNudge } from "./nudge.js";
-import { mountKnobsTip, type KnobsTip } from "./knobs-tip.js";
+import type { KnobsTip } from "./knobs-tip.js";
 import { compileErrorStatus, failedToLoad, type FlashOpts, type NoticeAction, noticeMs } from "./notice-core.js";
 import { mountShell } from "./shell.js";
 import { fillGlbNote } from "./glb-note.js";
@@ -1628,14 +1628,18 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
   const examples = await loadExamples();
   const { DEFAULT_EXAMPLE, EXAMPLES } = examples;
   fillGallery(examples);
-  // First-visit knobs tip (RM9.238): plain open on the built-in plan only.
-  knobsTip = mountKnobsTip({
-    el: document.getElementById("knobsTip"),
-    openPlan: (label) => switchPlan(label),
-    eligible: !editing && sharedSrc === null && savedSrc === null,
-  });
-  if (knobsTip.visible()) document.documentElement.classList.remove("pg-knobs-tip-spent");
-  else document.documentElement.classList.add("pg-knobs-tip-spent");
+  // First-visit knobs tip (RM9.238): plain open on the built-in plan only. Its module is a
+  // dynamic import so it stays off the compilerPath startup walk (size:embed).
+  {
+    const { mountKnobsTip } = await import("./knobs-tip.js");
+    knobsTip = mountKnobsTip({
+      el: document.getElementById("knobsTip"),
+      openPlan: (label) => switchPlan(label),
+      eligible: !editing && sharedSrc === null && savedSrc === null,
+    });
+    if (knobsTip.visible()) document.documentElement.classList.remove("pg-knobs-tip-spent");
+    else document.documentElement.classList.add("pg-knobs-tip-spent");
+  }
   // A link inflating past the cap was refused unread: say so above the stage (it is not a shared plan).
   if (tooLarge && !document.querySelector(".shared-notice")) {
     stageSwitchRow.before(createSharedNotice(LINK_TOO_LARGE_NOTICE, document, leaveStrip));

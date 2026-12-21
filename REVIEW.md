@@ -48,3 +48,45 @@ most), and hypothetical hardening the change does not need.
 
 Two review rounds at most; the second reads only the new diff. Every finding is fixed or answered with
 a reason. The tier comes from `node scripts/risk-tier.mjs` (`docs/agents/commands.md` § Merging a PR).
+
+## Priority 3 UX (RM9.238 / RM9.227 / RM9.236 / RM9.237) — independent UX (8) + Motion (7)
+
+Self-check of the Playground shell (first-visit knobs tip, Walk entry unification, lint Profile
+suggest, 320 px readout) and docs home / README residue. Surfaces intentionally avoid PR #2023's
+3D panel files and PR #2025's Share/More / ArchLive / gen-static. Honest pass/fail; a fresh red-team
+still reviews the diff against the sections above before merge.
+
+### UX — 8 principles
+
+1. **Clarity** — Pass. First visit shows a static tip naming Knobs and "Drag a number"; knobs carry
+   an explicit drag title/`aria-description`; Checks captions name the soft `residential-basic`
+   suggestion and why.
+2. **Deference** — Pass. Tip sits in a corner of the viewport, dismissable, and stays off shared /
+   saved / edit / other-plan visits; Walk in edit mode no longer duplicates the 3D tab's Walk.
+3. **Consistency** — Pass. View mode keeps `#walkFromPlan` beside Plan|3D; edit mode uses only the
+   3D Walk. External listing arrows use `&nbsp;↗` like the rest of the docs site.
+4. **Feedback** — Pass. Tip Try opens Resizable Flat (knobs appear); drag redraws the plan; lint
+   caption updates when the suggested profile is selected or overridden.
+5. **Direct manipulation** — Pass. Knob drag stays 1:1 with the number input / range (no eased
+   value tween); tip itself is not animated into place.
+6. **User control** — Pass. Tip dismiss / Try both mark the tip spent in storage; a saved lint
+   profile is never overwritten; suggestion is soft and override is one select change.
+7. **Forgiveness** — Pass. Dismissed tip does not return on the same browser; leaving edit restores
+   view-mode Walk without trapping focus on a hidden control.
+8. **Accessibility** — Pass. Light-only; tip is `role="status"` with labelled dismiss; 320 px
+   readout stays ≥14 px page text / ≥16 px number inputs; keyboard and screen-reader reachable.
+
+### Motion — 7 standards (tokens.css / panels.css language)
+
+1. **Enter** — Pass (no new enter animation on the tip; dress is static HTML/CSS).
+2. **Exit** — Pass (tip hides via `[hidden]` / class, no exit tween required).
+3. **A→B** — Pass (no cross-fade added on this surface).
+4. **Press** — Pass (Try / dismiss use existing focus ring and hover tint only; no scale thrash).
+5. **Opacity / transform only** — Pass (no layout-property animation; no `transition: all`).
+6. **Reduced motion zeroes every duration** — Pass (no new timed motion; existing tokens untouched).
+7. **Gestures never animate** — Pass (knob drag / Walk placement unchanged as gestures).
+
+**Residual risk:** `compilerPath` headroom is tight (~140 B after lazy tip module + tip dress in
+`index.html`); the next change on that walk must re-measure before landing. Listing URLs in
+`site-shared/listings.json` were verified as openable at authoring time — re-check before a future
+regeneration. Screen-count reduction on the docs home still needs a human measure on preview.
