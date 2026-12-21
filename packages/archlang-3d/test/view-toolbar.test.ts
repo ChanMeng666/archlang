@@ -186,7 +186,7 @@ describe("viewToolbar's default form (the replay HTML's row)", () => {
     expect(outline(bar)).toEqual([
       "DIV .archlang-views [3D view]",
       ...presets,
-      `BUTTON .b "Reset" [${RESET}]`,
+      `BUTTON .b "Reset view" [${RESET}]`,
       "SPAN .archlang-views-storeys [Storeys shown]",
       'BUTTON .b "1" [Show storeys 1 to 1, hide the ones above] data-storeys=1 pressed=false',
       'BUTTON .b "All" [Show every storey] data-storeys=2 pressed=true',
@@ -257,7 +257,7 @@ describe("viewToolbar's default form (the replay HTML's row)", () => {
     ).toBe("true");
     bar
       .all()
-      .find((e) => e.textContent === "Reset")
+      .find((e) => e.textContent === "Reset view")
       ?.click();
     expect(view.calls).toEqual(["preset:top", "reset"]);
     // One storey: nothing to hide.
@@ -279,14 +279,14 @@ describe("viewToolbar's compact form (playground card PG1)", () => {
     };
   };
 
-  it("keeps every button, moving the presets into a closed View ▾ popover after ⟲ Reset", () => {
+  it("keeps every button, moving the presets into a closed View ▾ popover after Reset view", () => {
     const { bar, toggle, pop } = compact(2);
     const presets = PRESET_LABELS.map(
       ([n, text, label]) => `BUTTON .b "${text}" [${label}] data-preset=${n} pressed=false`,
     );
     expect(outline(bar)).toEqual([
       "DIV .archlang-views archlang-views-compact [3D view]",
-      `BUTTON .b "⟲ Reset" [${RESET}]`,
+      `BUTTON .b "Reset view" [${RESET}]`,
       "SPAN .archlang-views-menu",
       'BUTTON .b "View ▾" [View presets: iso, top, and from north, east, south and west]',
       "SPAN .archlang-views-presets [Preset views] hidden",
