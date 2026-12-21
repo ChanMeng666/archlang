@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
+import { expectReadableAtBothWidths } from "../../e2e/control-contrast.js";
 import { readExampleRows, rowNeighbours } from "../scripts/example-rows.mjs";
 import { CONSTRUCTS, REFERENCE_URL } from "../scripts/plan-constructs.mjs";
 import { watchForProblems } from "./fixtures.js";
@@ -177,6 +178,14 @@ test.describe("static example pages", { tag: "@prod" }, () => {
 test.describe("static example pages follow EXAMPLE_ROWS", () => {
   const hrefs = (html: string, re: RegExp) => [...html.matchAll(re)].map((m) => m[1]!);
   const published = new Set(ROWS.map((r) => `/examples/${r.name}.html`));
+
+  for (const route of ["/examples/", ...published]) {
+    test(`${route}: control labels stay readable`, async ({ page }) => {
+      expect((await page.goto(route))?.status()).toBe(200);
+      if (published.has(route)) await expect(page.locator("a.cta")).toBeVisible();
+      await expectReadableAtBothWidths(page);
+    });
+  }
 
   test("each page links its table neighbours and its group, and only pages that exist", async ({ request }) => {
     expect(ROWS.length).toBeGreaterThan(20);
