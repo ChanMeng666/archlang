@@ -3,7 +3,8 @@
  * shipped. The built-in plan has no top-level `let`, so the knobs panel is empty on a plain visit;
  * this quiet chip (not the stage `#status` notice) says so once and offers Resizable Flat, whose
  * three knobs are the interactive handle. Spent in localStorage; a shared link, a saved draft, or
- * `&edit` never shows it. Part of the startup chunk: no compiler.
+ * `&edit` never shows it. Mounted from main.ts on a dynamic import (plain visits never call
+ * `start()` until the first compile). No compiler.
  */
 import { KEYS, readStr, writeStr } from "./storage.js";
 

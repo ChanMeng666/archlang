@@ -1532,6 +1532,24 @@ let readyP: Promise<void> | undefined;
 // drawing is already on screen then, and nothing is waiting.
 let busyTimer: ReturnType<typeof setTimeout> | undefined;
 const chosen = choose();
+// First-visit knobs tip (RM9.238): a plain visit never calls start() until the first compile
+// (`importWhenIdle` only warms modules), so the tip is mounted as soon as the visit is known —
+// otherwise Try / Dismiss would sit in the served HTML with no handler. Dynamic import keeps
+// the module off the compilerPath startup walk.
+const tipReady = chosen
+  .then(async ({ sharedSrc, savedSrc }) => {
+    const { mountKnobsTip } = await import("./knobs-tip.js");
+    knobsTip = mountKnobsTip({
+      el: document.getElementById("knobsTip"),
+      openPlan: (label) => switchPlan(label),
+      eligible: !editing && sharedSrc === null && savedSrc === null,
+    });
+    if (knobsTip.visible()) document.documentElement.classList.remove("pg-knobs-tip-spent");
+    else document.documentElement.classList.add("pg-knobs-tip-spent");
+  })
+  .catch(() => {
+    document.getElementById("knobsTip")?.setAttribute("hidden", "");
+  });
 /**
  * Set by the reload a failed boot asks for (`up`): the new page boots at once, and never reloads
  * itself again.
@@ -1628,18 +1646,7 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
   const examples = await loadExamples();
   const { DEFAULT_EXAMPLE, EXAMPLES } = examples;
   fillGallery(examples);
-  // First-visit knobs tip (RM9.238): plain open on the built-in plan only. Its module is a
-  // dynamic import so it stays off the compilerPath startup walk (size:embed).
-  {
-    const { mountKnobsTip } = await import("./knobs-tip.js");
-    knobsTip = mountKnobsTip({
-      el: document.getElementById("knobsTip"),
-      openPlan: (label) => switchPlan(label),
-      eligible: !editing && sharedSrc === null && savedSrc === null,
-    });
-    if (knobsTip.visible()) document.documentElement.classList.remove("pg-knobs-tip-spent");
-    else document.documentElement.classList.add("pg-knobs-tip-spent");
-  }
+  await tipReady;
   // A link inflating past the cap was refused unread: say so above the stage (it is not a shared plan).
   if (tooLarge && !document.querySelector(".shared-notice")) {
     stageSwitchRow.before(createSharedNotice(LINK_TOO_LARGE_NOTICE, document, leaveStrip));
@@ -1773,7 +1780,7 @@ const IDLE_FALLBACK_MS = 3000;
 function importWhenIdle() {
   if (sparesData(navigator)) return;
   const warm = () =>
-    void Promise.all([loadCore(), loadExamples(), loadJobs(), loadActions()]).then(
+    void Promise.all([loadCore(), loadExamples(), loadJobs(), loadActions(), tipReady]).then(
       ([, examples]) => {
         // The gallery's samples group is data, not a compile: it joins the gallery now, as at boot.
         fillGallery(examples);
