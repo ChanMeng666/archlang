@@ -172,7 +172,7 @@ interface InteractOpts {
 }
 
 /** Floating controls over the drawing that are not the drawing: no tooltip, no click-through. */
-const OVERLAY = ".pz-toolbar, .room-card, .room-index, .knobs, .checks";
+const OVERLAY = ".pz-toolbar, .room-card, .room-index, .knobs, .checks, .knobs-tip";
 
 export function mountInteract({ viewport, stage, getRooms, pick, onRoomClick }: InteractOpts): void {
   const tip = document.createElement("div");

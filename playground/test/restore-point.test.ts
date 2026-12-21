@@ -41,4 +41,18 @@ describe("the restore point", () => {
     r.compiled(A_TYPO, false, A_TYPO);
     expect(r.offer(A_TYPO)).toBe(B);
   });
+
+  it("forgets the restore point after Undo across a plan replacement (RM9.240 (1))", () => {
+    // Gallery pick B (planReplaced, then B compiles clean), Ctrl+Z back to A (planReplaced again
+    // from edit-mode's onSetByHistory): "Undo my last change" must not offer B over A.
+    const r = restorePoint();
+    r.compiled(A, true, A);
+    r.planReplaced();
+    r.compiled(B, true, B);
+    r.planReplaced(); // history undo across the gallery replace
+    expect(r.offer(A)).toBeUndefined();
+    r.compiled(A, true, A);
+    r.compiled(A_TYPO, false, A_TYPO);
+    expect(r.offer(A_TYPO)).toBe(A);
+  });
 });

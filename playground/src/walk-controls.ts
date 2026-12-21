@@ -1,4 +1,5 @@
 /** View preferences, relative mouse input and two independent touch sticks. */
+import { closePanel, isPanelClosing, openPanel, shutPanel } from "./panel-motion.js";
 import { icon, iconButton, motionPreference, reducedMotion } from "./stage3d.js";
 import { stickVector } from "./walk-motion.js";
 
@@ -45,9 +46,10 @@ export function walkSettings(
   line.append(assist, "Assist stair turns");
   const reset = document.createElement("button");
   reset.type = "button";
-  reset.textContent = "Reset";
+  reset.textContent = "Reset settings";
   reset.className = "p3d-btn";
   reset.setAttribute("aria-label", "Reset walk settings");
+  reset.title = "Reset eye height, field of view and assist";
   const lock = document.createElement("button");
   lock.className = "p3d-btn walk-lock";
   lock.type = "button";
@@ -110,22 +112,31 @@ export function walkSettings(
     applyHeight(previous);
   });
   function show(on: boolean, focus = true) {
-    panel.hidden = !on;
     button.setAttribute("aria-expanded", String(on));
-    if (on) update();
+    if (on) {
+      openPanel(panel);
+      update();
+    } else closePanel(panel);
     if (focus) (on ? height.input : canvas).focus({ preventScroll: true });
   }
-  button.addEventListener("click", () => show(panel.hidden));
+  button.addEventListener("click", () => show(panel.hidden || isPanelClosing(panel)));
   close.addEventListener("click", () => show(false));
   document.addEventListener(
     "pointerdown",
     (e) => {
-      if (!panel.hidden && !panel.contains(e.target as Node) && !button.contains(e.target as Node)) show(false, false);
+      if (
+        !panel.hidden &&
+        !isPanelClosing(panel) &&
+        !panel.contains(e.target as Node) &&
+        !button.contains(e.target as Node)
+      )
+        show(false, false);
     },
     true,
   );
   document.addEventListener("focusin", (e) => {
-    if (!panel.hidden && !panel.contains(e.target as Node) && e.target !== button) show(false, false);
+    if (!panel.hidden && !isPanelClosing(panel) && !panel.contains(e.target as Node) && e.target !== button)
+      show(false, false);
   });
   let timer = 0;
   function message(text: string) {
@@ -183,12 +194,13 @@ export function walkSettings(
       return assist.checked;
     },
     get open() {
-      return !panel.hidden;
+      return !panel.hidden && !isPanelClosing(panel);
     },
     close: () => show(false),
     hide() {
       release();
-      show(false, false);
+      button.setAttribute("aria-expanded", "false");
+      shutPanel(panel);
       status.textContent = "";
     },
   };

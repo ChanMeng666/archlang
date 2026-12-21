@@ -13,6 +13,7 @@ import type { Presentation, ViewControl, ViewState } from "@chanmeng666/archlang
 import { walkMap } from "./walk-map.js";
 import { walkSettings, stick } from "./walk-controls.js";
 import { rotate, walkMotion } from "./walk-motion.js";
+import { closePanel, isPanelClosing, openPanel, panelSlowOutMs, shutPanel } from "./panel-motion.js";
 import { reducedMotion } from "./stage3d.js";
 import "./styles/walk3d.css";
 
@@ -50,11 +51,53 @@ export function mountWalk(
   const hint = document.createElement("span");
   hint.className = "walk-hint";
   hint.id = "walk-hint";
-  hint.textContent = "Click floor to walk · WASD · Drag to look · L free look · M map · Esc exit";
+  const hintText = document.createElement("span");
+  hintText.textContent = "Click floor to walk · Esc exits";
+  const hintHelp = document.createElement("button");
+  hintHelp.type = "button";
+  hintHelp.className = "walk-hint-help";
+  hintHelp.textContent = "?";
+  hintHelp.title = "Keyboard shortcuts";
+  hintHelp.setAttribute("aria-label", "Show walk keyboard shortcuts");
+  hintHelp.setAttribute("aria-expanded", "false");
+  hintHelp.setAttribute("aria-controls", "walk-hint-keys");
+  hint.append(hintText, hintHelp);
+  const hintKeys = document.createElement("div");
+  hintKeys.id = "walk-hint-keys";
+  hintKeys.className = "walk-hint-keys";
+  hintKeys.hidden = true;
+  hintKeys.setAttribute("role", "note");
+  const hintKeysTitle = document.createElement("strong");
+  hintKeysTitle.textContent = "Walk shortcuts";
+  hintKeys.append(
+    hintKeysTitle,
+    document.createTextNode(
+      "WASD or arrows to move · Drag to look · L free look · M map · Shift hurry · Space precision · Esc exit",
+    ),
+  );
   const touchHint = document.createElement("span");
   touchHint.className = "walk-touch-hint";
   touchHint.textContent = "Left to move · Right to look";
   foot.prepend(hint, touchHint);
+  stage.append(hintKeys);
+  function showHintKeys(on: boolean) {
+    hintHelp.setAttribute("aria-expanded", String(on));
+    if (on) openPanel(hintKeys);
+    else closePanel(hintKeys);
+  }
+  hintHelp.addEventListener("click", (e) => {
+    e.stopPropagation();
+    showHintKeys(hintKeys.hidden || isPanelClosing(hintKeys));
+  });
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (hintKeys.hidden || isPanelClosing(hintKeys)) return;
+      if (hintKeys.contains(e.target as Node) || hintHelp.contains(e.target as Node)) return;
+      showHintKeys(false);
+    },
+    true,
+  );
 
   rooms.title = "Jump to a room. Open Map for walking directions.";
   const map = walkMap(stage, canvas, travel, overview);
@@ -267,6 +310,8 @@ export function mountWalk(
     if (!active) {
       settings.hide();
       map.expand(false, false);
+      hintHelp.setAttribute("aria-expanded", "false");
+      shutPanel(hintKeys);
     }
     onMode(active);
   }
@@ -307,19 +352,30 @@ export function mountWalk(
     }
     camera.preset("iso");
     clearTimeout(pinTimer);
+    pin.classList.remove("is-closing");
     const start = performance.now();
     function mark() {
       if (camera !== view || session || camera.camera !== "iso") return;
       const p = camera.project(pose.position);
       if (p) {
         pin.hidden = false;
+        pin.classList.remove("is-closing");
         pin.style.left = p[0] * 100 + "%";
         pin.style.top = p[1] * 100 + "%";
       }
       if (performance.now() - start < 460) requestAnimationFrame(mark);
       else
         pinTimer = window.setTimeout(() => {
-          pin.hidden = true;
+          const fade = panelSlowOutMs();
+          if (fade === 0) {
+            pin.hidden = true;
+            return;
+          }
+          pin.classList.add("is-closing");
+          pinTimer = window.setTimeout(() => {
+            pin.hidden = true;
+            pin.classList.remove("is-closing");
+          }, fade);
         }, 4200);
     }
     requestAnimationFrame(mark);

@@ -231,34 +231,31 @@ pre-JS h1 and lede; the shared-plan attribution strip; `/s/<id>` and its PNG pre
 
 ### Docs home
 
-1. **Hero:**
-   - The h1, the sub-line and the canonical line.
-   - Two equal primaries: **Use it in ChatGPT** and **Copy the prompt for your agent** (a copy box).
-   - A text link to the playground.
-   - Right: the compile seam (ADR 0010 §5), retold as brief (a chat bubble from a real gallery
-     pair) → source streaming → sheet. It finishes in ≤ 8 s, its final state is server-rendered,
-     and it has Replay.
-2. **Why:** the three PS-D1 cards, each with a small real visual: dimension callouts, a one-number
-   before/after, and a review ring raised and cleared.
-3. **How:** ask your AI → it writes ArchLang and checks it → SVG, PDF, DXF or PNG. Then the doors
-   card (tabs) and the YouTube film.
-4. **Gallery:** 6–8 furnished plans (`finish` output), ≤ 20-word captions, noted as "selected
-   examples, not a benchmark". Each has Open in playground.
-5. **What it is / what it isn't:** a table from `category.md` §5 plus the honest limits, and a
-   link to `/vs-mermaid`. There is **no** comparison table against AI images or CAD.
-6. **Reads its own plans** (shortened), **For agents** (keeps the sentence "An interface, not just
-   an image."), and a **Topics** row.
+1. **Hero:** the h1, the sub-line and the canonical line; two equal primaries (ChatGPT and the
+   agent prompt); a text link to the playground; the compile seam (brief → source → sheet).
+2. **Same source, plan and 3D preview:** the 3D band (PS-D11), immediately under the hero.
+3. **Why:** the three PS-D1 cards, each with a real demo (Exact slider, Change-one-line switch,
+   Checks switch); the PS-D1 sentences sit in a fold under each card.
+4. **How:** four caption tiles ([RM-D313](../product-roadmap/rulings.md#rm-d313)), then the doors
+   card and the film (side by side on a wide screen); links to `/words` and `/features`.
+5. **Built with ArchLang:** community packages and the “Also listed in” row
+   ([RM-D315](../product-roadmap/rulings.md#rm-d315)).
+6. **Gallery:** six furnished plans, ≤ 20-word captions, “selected examples, not a benchmark”.
+7. **What it is / what it isn't**, **Reads its own plans**, **For agents**, and a **Topics** row —
+   each heading open with one line; tables, drawings and long sentences in folds.
 
-Revised 2026-12-18 (card RM9.229). The owner asked for pages that show before they tell
-([RM-D312](../product-roadmap/rulings.md#rm-d312)); commands, codes and function names sit one
-layer down ([RM-D314](../product-roadmap/rulings.md#rm-d314)). Open on the page: the hero, the 3D
-band, each Why card's title with a demo (a slider, two switches), four How tiles
-([RM-D313](../product-roadmap/rulings.md#rm-d313): a caption, not a slogan), a **Built with
+Revised 2026-12-18 (card RM9.229); list aligned 2026-12-21 (RM9.236 (1)). The owner asked for pages
+that show before they tell ([RM-D312](../product-roadmap/rulings.md#rm-d312)); commands, codes and
+function names sit one layer down ([RM-D314](../product-roadmap/rulings.md#rm-d314)). Open on the
+page: the hero, the 3D band, each Why card's title with a demo (a slider, two switches), four How
+tiles ([RM-D313](../product-roadmap/rulings.md#rm-d313): a caption, not a slogan), a **Built with
 ArchLang** band after How ([RM-D315](../product-roadmap/rulings.md#rm-d315)), the gallery, and each
 later section's heading with one line. In a fold on the same page: each Why card's PS-D1 sentence
 and proof, the language paragraph, the is/isn't table and its links, the facts band's drawing and
 schedule, and the agents band's long sentence and terminal sample. Reworded, not kept: the three
-How steps' titles and bodies, and the facts band's eyebrow.
+How steps' titles and bodies, and the facts band's eyebrow. The numbered list above matches that
+live order (the revision note is not a rewrite of the How bodies — they moved into smaller print
+on the tiles).
 
 New page **/start**, titled "Get a floor plan from your AI in 60 seconds": the doors by friction,
 one screen each with a real capture of the result.

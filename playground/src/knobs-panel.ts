@@ -119,7 +119,8 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
   function build() {
     list.replaceChildren();
     rows.clear();
-    summary.textContent = `Knobs (${knobs.length})`;
+    // Count plus a quiet drag cue so a first open of a knobs plan is self-explaining (RM9.238).
+    summary.textContent = `Knobs (${knobs.length}) · drag a number`;
     for (const k of knobs) {
       const id = `knob-${k.name}`;
       const row = document.createElement("div");
@@ -147,6 +148,9 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
       input.step = String(k.step);
       input.value = String(k.value);
       input.dataset.knob = k.name;
+      // Drag discoverability (RM9.238): a clear handle cue on every slider.
+      input.title = "Drag to change this number and watch the plan redraw";
+      input.setAttribute("aria-description", "Draggable. Drag to change this number and watch the plan redraw.");
       const out = document.createElement("output");
       out.className = "knob-value";
       out.htmlFor = id;

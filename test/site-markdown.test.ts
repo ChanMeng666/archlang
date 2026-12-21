@@ -325,12 +325,15 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     expect(md).toMatch(
       /Draw \[stairs\]\([^)]+\) across \[several floors\]\([^)]+\) and enter lengths in \[feet and inches\]\([^)]+\)\./,
     );
-    // How: the four step tiles in HowSteps.vue's order, then the formats line with its PNG nuance.
+    // How: the four step tiles in HowSteps.vue's order (titles and bodies, RM9.236 (3)), then the
+    // formats line with its PNG nuance.
     const how = md.slice(md.indexOf("## How it works"), md.indexOf("## Built with ArchLang"));
     const howVue = readFileSync("docs-site/.vitepress/theme/HowSteps.vue", "utf8");
-    const steps = [...howVue.matchAll(/title: "([^"]+)",\s*body: "([^"]+)",/g)].map((m) => m[1]!);
+    const steps = [...howVue.matchAll(/title: "([^"]+)",\s*body: "([^"]+)",/g)].map((m) => [m[1]!, m[2]!]);
     expect(steps).toHaveLength(4);
-    for (const [i, t] of steps.entries()) expect(how).toContain(`${i + 1}. **${t}.** `);
+    for (const [i, [t, b]] of steps.entries()) {
+      expect(how).toContain(`${i + 1}. **${t}.** ${b}`);
+    }
     expect(how).toContain("or PNG with one optional download");
     // The link line under the formats, to the words in pictures.
     expect(how).toContain("[New to these words? See them in pictures →](/words)");
@@ -347,6 +350,11 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
     expect(built).toContain(`[Add your project](${community.criteria})`);
     expect(built).toContain(`[ChatGPT](${file.doors.chatgpt.url})`);
     expect(built).toMatch(/\[Open VSX\]\(https:\/\/open-vsx\.org\//);
+    // RM9.237 listings: Claude directory, Glama MCP, Show HN, Zenodo preprint.
+    expect(built).toContain("[Claude directory](https://claude.ai/directory/archlang)");
+    expect(built).toContain("[MCP on Glama](https://glama.ai/mcp/servers/ChanMeng666/archlang)");
+    expect(built).toContain("[Show HN](https://news.ycombinator.com/item?id=50706368)");
+    expect(built).toContain("[Zenodo preprint](https://doi.org/10.5281/zenodo.22950936) (Not peer-reviewed)");
     // The picture appears once on the home copy: in the Built with band, no longer in is/isn't.
     expect(md.split("(/community/furnished-flat-mep.svg)").length - 1).toBe(1);
     expect(built).toContain("(/community/furnished-flat-mep.svg)");

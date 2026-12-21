@@ -2,6 +2,7 @@
 import type { Daylight, Presentation, ViewControl } from "@chanmeng666/archlang-3d/browser";
 import type { mountWalk } from "./walk3d.js";
 import { icon, iconButton } from "./stage3d.js";
+import { closePanel, isPanelClosing, openPanel, shutPanel, swapPanelBody } from "./panel-motion.js";
 import { sourceDigest } from "./source-digest.js";
 import { bytesToB64url, b64urlToBytes, encodeSrc, LINK_INFLATE_CAP_BYTES } from "./share.js";
 import { type Bookmark, type Shot, MAX_VIEWS, modes, readBookmarks, readShot } from "./viewpoints.js";
@@ -54,7 +55,11 @@ export function presentationTools(
   let storageKey = "",
     currentSource: string | undefined;
   let pending = readLink();
-  const launch = button("Present", () => (panel.hidden ? open() : close(true)), "p3d-btn present-launch");
+  const launch = button(
+    "Present",
+    () => (panel.hidden || isPanelClosing(panel) ? open() : close(true)),
+    "p3d-btn present-launch",
+  );
   launch.setAttribute("aria-expanded", "false");
   launch.setAttribute("aria-controls", "present3d");
   foot.insertBefore(launch, foot.querySelector(".p3d-lead"));
@@ -102,9 +107,7 @@ export function presentationTools(
     btn.prepend(icon(path).svg);
     tabs.append(btn);
   }
-  function render() {
-    for (const [i, b] of Array.from(tabs.children).entries())
-      b.setAttribute("aria-pressed", String(sections[i][0] === tab));
+  function fill() {
     body.replaceChildren();
     status.textContent = "";
     if (tab === "Look") look();
@@ -112,18 +115,30 @@ export function presentationTools(
     if (tab === "Export") exports();
     body.scrollTop = 0;
   }
-  function close(focus = false) {
-    panel.hidden = true;
+  function render() {
+    for (const [i, b] of Array.from(tabs.children).entries())
+      b.setAttribute("aria-pressed", String(sections[i][0] === tab));
+    swapPanelBody(body, fill);
+  }
+  function close(focus = false, immediate = false) {
     launch.setAttribute("aria-expanded", "false");
-    stage.removeAttribute("data-present");
-    if (focus) canvas.focus({ preventScroll: true });
+    const done = () => {
+      stage.removeAttribute("data-present");
+      if (focus) canvas.focus({ preventScroll: true });
+    };
+    if (immediate) {
+      shutPanel(panel);
+      done();
+      return;
+    }
+    closePanel(panel, done);
   }
   function open() {
     if (!binding) return;
     settle();
     walk.stop();
-    panel.hidden = false;
     stage.setAttribute("data-present", "");
+    openPanel(panel);
     launch.setAttribute("aria-expanded", "true");
     render();
     tabs.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
@@ -222,6 +237,7 @@ export function presentationTools(
           render();
         },
         "present-small",
+        "Reset appearance: Architectural light and open-doors default",
       ),
     );
   }
@@ -504,13 +520,13 @@ export function presentationTools(
       binding = next;
       launch.hidden = !next;
       if (!next) {
-        close();
+        close(false, true);
         tour.stop();
         stopRecording();
         return;
       }
       if (next.source !== currentSource) {
-        close();
+        close(false, true);
         tour.stop();
         stopRecording();
         currentSource = next.source;
@@ -550,7 +566,7 @@ export function presentationTools(
     },
     hide() {
       tour.stop();
-      close();
+      close(false, true);
       stopRecording();
     },
   };

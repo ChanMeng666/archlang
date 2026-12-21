@@ -84,7 +84,8 @@ const NOTE =
 
 <style scoped>
 .how {
-  padding-block: clamp(72px, 10vw, 128px) 0;
+  /* Tighter band (RM9.237): keep PS §4 order, shorten the stack with doors+film side by side. */
+  padding-block: clamp(48px, 7vw, 96px) 0;
 }
 .how__inner {
   max-width: 1152px;
@@ -210,11 +211,24 @@ const NOTE =
 .how__doors {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: clamp(20px, 3vw, 32px);
+  gap: clamp(16px, 2.5vw, 28px);
+  align-items: start;
+}
+@media (min-width: 900px) {
+  /* Doors card beside the film: one denser band instead of a stacked 1.9 screens (RM9.237). */
+  .how__doors {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: clamp(20px, 3vw, 36px);
+  }
 }
 .how__doors :deep(.film) {
   width: 100%;
   max-width: 720px;
   margin: 0;
+}
+@media (min-width: 900px) {
+  .how__doors :deep(.film) {
+    max-width: none;
+  }
 }
 </style>

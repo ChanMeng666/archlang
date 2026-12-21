@@ -1,42 +1,54 @@
-/* Keep all camera and annotation coordinates in the unobscured part of the stage. */
+/* Floating inspection card — overlays the stage; never resizes the canvas (RM9.353). */
 .inspect-launch {
   font-weight: 600;
+}
+.inspect-launch[aria-expanded="true"] {
+  background: var(--ink);
+  color: var(--paper-panel);
+  border-color: var(--ink);
 }
 .inspect-dock,
 .inspect-overlay,
 .p3d-stage[data-walk] .inspect-launch,
-.p3d-stage[data-inspect] :is(.p3d-foot, .p3d-scrub, .knobs, [data-roof]),
+.p3d-stage[data-inspect] :is(.p3d-scrub, .knobs, [data-roof]),
 .p3d-stage[data-lost] :is(.inspect-overlay, .inspect-dock) {
   display: none;
 }
-.p3d-stage[data-inspect] :is(.p3d-canvas, .inspect-overlay, .inspect-dock, .p3d-top, .p3d-notice) {
-  --rail: clamp(290px, 25cqw, 346px);
-  --tray: 0px;
-}
-.p3d-stage[data-inspect] :is(.p3d-canvas, .inspect-overlay) {
-  width: calc(100% - var(--rail));
-  height: calc(100% - var(--tray));
-}
-.p3d-stage[data-inspect] .p3d-top {
-  right: calc(var(--rail) + 10px);
-  max-width: calc(100% - var(--rail) - 142px);
-}
-.p3d-stage[data-inspect] .p3d-notice {
-  bottom: calc(var(--tray) + 8px);
-  max-width: calc(100% - var(--rail) - 20px);
-  max-height: 16%;
-}
-.p3d-stage[data-inspect]:not([data-lost]) .inspect-dock {
+.p3d-stage[data-inspect]:not([data-lost]) .inspect-dock:not([hidden]) {
   position: absolute;
-  inset: 0 0 0 auto;
-  width: var(--rail);
+  z-index: 10;
   display: flex;
   flex-direction: column;
-  border-left: 1px solid var(--hairline);
+  top: 10px;
+  right: 10px;
+  width: min(334px, calc(100% - 20px));
+  max-height: calc(100% - var(--p3d-foot) - var(--p3d-foot-h, 32px) - 36px);
+  border: 1px solid var(--hairline);
   background: var(--paper-panel);
+  border-radius: 3px;
+  box-shadow: 0 5px 24px color-mix(in srgb, var(--ink) 13%, transparent);
   font: 13px / 1.45 var(--font-body);
   color: var(--ink);
-  z-index: 4;
+  overflow: hidden;
+  opacity: 1;
+  translate: 0 0;
+  transition:
+    opacity var(--dur-base) var(--ease-out),
+    translate var(--dur-base) var(--ease-out);
+}
+.inspect-dock.is-closing {
+  opacity: 0;
+  translate: 8px 0;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-base-out) var(--ease-in),
+    translate var(--dur-base-out) var(--ease-in);
+}
+@starting-style {
+  .p3d-stage[data-inspect]:not([data-lost]) .inspect-dock:not([hidden]) {
+    opacity: 0;
+    translate: 8px 0;
+  }
 }
 .inspect-row {
   display: flex;
@@ -57,11 +69,16 @@
   border: 1px solid var(--hairline);
   background: var(--paper-panel);
   color: var(--ink);
-  border-radius: 4px;
+  border-radius: 3px;
   padding: 6px 9px;
   min-height: 32px;
   max-width: 100%;
   cursor: pointer;
+  transition:
+    background-color var(--dur-press) var(--ease-out),
+    border-color var(--dur-press) var(--ease-out),
+    color var(--dur-press) var(--ease-out),
+    scale var(--dur-press) var(--ease-out);
 }
 .inspect-dock :is(.inspect-reset, .inspect-close) {
   border-color: transparent;
@@ -89,6 +106,10 @@
   border: none;
   border-bottom: 2px solid transparent;
   color: var(--ink-muted);
+  transition:
+    background-color var(--dur-press) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-press) var(--ease-out);
 }
 .inspect-nav svg {
   width: 19px;
@@ -112,6 +133,12 @@
   flex-direction: column;
   gap: 12px;
   overflow-wrap: anywhere;
+  min-height: 200px;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.inspect-content.is-switching {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-in);
 }
 .inspect-content > * {
   margin: 0;
@@ -193,6 +220,26 @@
   border-color: var(--redline);
   color: var(--ink);
 }
+.inspect-axes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.inspect-axes button {
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  text-align: center;
+  line-height: 1.25;
+  white-space: normal;
+  min-height: 44px;
+  padding: 6px 4px;
+}
+.inspect-axes small {
+  color: inherit;
+  font-weight: 450;
+  opacity: 0.78;
+}
 .inspect-layers {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -258,7 +305,7 @@
   border: 2px solid var(--paper-panel);
   border-radius: 50%;
   font: 600 12px var(--font-mono);
-  box-shadow: 0 1px 5px rgb(28 36 48 / 24%);
+  box-shadow: 0 1px 5px color-mix(in srgb, var(--ink) 24%, transparent);
 }
 .inspect-overlay button {
   width: 29px;
@@ -282,7 +329,7 @@
   transform: translate(-50%, -130%);
   padding: 4px 7px;
   white-space: nowrap;
-  border-radius: 4px;
+  border-radius: 3px;
   background: var(--ink);
   border: none;
 }
@@ -296,22 +343,35 @@
   background: var(--paper);
   border-color: var(--redline);
 }
-@container (max-width: 580px) or ((max-width: 770px) and (min-height: 441px)) {
-  .p3d-stage[data-inspect] :is(.p3d-canvas, .inspect-overlay, .inspect-dock, .p3d-top, .p3d-notice) {
-    --rail: 0px;
-    --tray: 43cqh;
+@media (pointer: fine) {
+  .inspect-dock :is(button, select):active:not(:disabled, [aria-pressed="true"]) {
+    scale: var(--press-scale);
   }
-  .p3d-stage[data-inspect]:not([data-lost]) .inspect-dock {
-    inset: auto 0 0;
-    width: 100%;
-    height: var(--tray);
-    border-left: 0;
-    border-top: 1px solid var(--hairline);
+  .inspect-nav button:active:not([aria-pressed="true"]) {
+    scale: none;
+    background-color: color-mix(in srgb, var(--ink) 10%, transparent);
   }
 }
-@container (min-width: 581px) and (max-width: 770px) and (max-height: 440px) {
-  .p3d-stage[data-inspect] :is(.p3d-canvas, .inspect-overlay, .inspect-dock, .p3d-top, .p3d-notice) {
-    --rail: min(46cqw, 268px);
+@container (max-height: 540px) or (max-width: 600px) {
+  .p3d-stage[data-inspect]:not([data-lost]) .inspect-dock:not([hidden]) {
+    top: auto;
+    bottom: 10px;
+    right: 10px;
+    left: 10px;
+    width: auto;
+    max-height: calc(100% - 20px);
+  }
+  .p3d-stage[data-inspect] :is(.p3d-foot, .p3d-scrub, .walk-atlas) {
+    visibility: hidden;
+  }
+  @starting-style {
+    .p3d-stage[data-inspect]:not([data-lost]) .inspect-dock:not([hidden]) {
+      opacity: 0;
+      translate: 0 12px;
+    }
+  }
+  .inspect-dock.is-closing {
+    translate: 0 12px;
   }
 }
 @container (max-width: 770px) or (max-height: 440px) {
@@ -321,14 +381,9 @@
   .inspect-content {
     padding: 10px;
     gap: 9px;
+    min-height: 140px;
   }
   .inspect-nav button {
     padding: 3px 0 5px;
-  }
-  .p3d-stage[data-inspect] .walk-toggle {
-    display: none;
-  }
-  .p3d-stage[data-inspect] .p3d-views {
-    flex-basis: auto;
   }
 }

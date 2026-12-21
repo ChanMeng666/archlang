@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { expectReadableAtBothWidths } from "../../e2e/control-contrast.js";
 import { BROKEN_PLAN, SIMPLE_PLAN, embedHash, waitForPlan, watchForProblems } from "./fixtures.js";
 
 /**
@@ -20,6 +21,12 @@ import { BROKEN_PLAN, SIMPLE_PLAN, embedHash, waitForPlan, watchForProblems } fr
  * depends on persisted state must never be tagged.
  */
 test.describe("embed page", () => {
+  test("embed controls stay readable", async ({ page }) => {
+    await page.goto(`/embed.html${await embedHash(SIMPLE_PLAN)}`);
+    await waitForPlan(page);
+    await expectReadableAtBothWidths(page);
+  });
+
   test("renders a plan from a #z= link", { tag: "@prod" }, async ({ page }) => {
     await page.goto(`/embed.html${await embedHash(SIMPLE_PLAN)}`);
     await waitForPlan(page);

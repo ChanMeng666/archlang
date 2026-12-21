@@ -7,8 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Playground 3D Inspect / Present floating cards, Present status/alert bars, and the Walk map / route bar share the 3px control radius (RM-D371..RM-D374); docs `BuiltWith` and `/extend` cards without a picture use a drafting-grid preview (tier + start command + `noPicture`) instead of an empty framed placeholder.
+- Playground and docs Priority 3 UX (cards RM9.238, RM9.227, RM9.236, RM9.237; standing RM-D371..RM-D374): a first-visit tip points at Knobs and opens Resizable Flat; knob sliders carry a drag affordance; edit mode hides the duplicate plan Walk so Walk lives once per mode; Checks softly suggests `residential-basic` from dwelling traits without overriding a saved profile; the 320 px knobs readout stays body-size page text; docs `BuiltWith` listing arrows use a non-breaking space, listings come from `site-shared/listings.json`, and the home How/gallery bands pack tighter on wide screens.
+- Playground UX polish (RM9.354): Share groups Links vs Export & download and tucks the GLB CLI
+  validator behind a disclosure; More puts Edit first and Related sites behind Links; static example
+  “Open in the editor” opens with `&edit`; gallery cards use Docs-style border hover (no lift);
+  Source mount and hash-nav blanks fade quietly; error notice and diagnostics drawer enter/exit on
+  motion tokens; undo clears stale lint marks and fixes RM9.240 gallery/history and mobile Checks
+  focus edges. Docs ArchLive moves SOURCE/.ARCH into a header strip and says when the previous plan
+  is shown.
+
 ### Added
 
+- The list of packages and tools built on ArchLang now includes the community tool `hausverwaltung` by gerontec (#1985): property and facility management that attaches ArchLang's exported PDF, SVG, PNG and DXF files to flats and properties as links, without reading what is in them. It is in the README, the docs site's /extend page, `llms.txt` and `https://archlang.uk/community.json`, all written by `npm run gen:doors` from `site-shared/community.json`, marked independent and not reviewed, and listed without a picture.
 - Lint warning `W_ROOF_CONFLICT` names two roofs that give different heights over the same wall ring or outline. It points to the second roof and explains how their ceiling linings affect clear heights on that storey.
 - `lint` warns with `W_STAIR_NO_TRANSFER` when walls cut off the walk between straight flights on an intermediate floor, even when the room graph reaches both. The check allows passage under the high end of the next flight and through every wall a door or opening cuts. It leaves out walls below 2,100 mm.
 - The [extension guide](https://archlang.uk/extend#check-a-tarball-before-use) shows how to check a local ArchLang tarball offline, from installation through removal.
@@ -96,6 +109,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The playground's 3D Inspect, Present and Walk surfaces share one motion language and clearer controls (card RM9.353): Inspect floats over the stage instead of squeezing the canvas; Present keeps a stable panel height across Look / Views / Export; Reset controls name their target (`Reset view`, `Clear inspection`, `Reset appearance`, `Reset settings`); section cuts read as Across / Height / Along; Walk shows a short cue with a `?` keyboard disclosure instead of a dense one-line legend. Appear/disappear and presses use the shared duration tokens and honour reduced motion. Startup and compiler-path bundles are unchanged.
 - Five kitchen and utility symbols read more clearly at 1:100 (card RM9.299). Footprints, heights, orientations and handedness stay the same. Below, width, depth and short side are W, D and S. Depths run from the wall to the front.
   - `dishwasher` replaces two lines at 30% and 50% D with a plate rack. Four teeth centred at offsets of ±9% and ±27% S run from 20% to 65% D, crossing rails 70% S wide at 29% and 56% D. The bar (28% W at 93% D) becomes a recess (44% W by 7% D, centre at 91.5% D, radius 3.5% S).
   - `fridge` adds five rear vents at 10% S pitch from 8.5% to 21.5% S. The bar (32% W at 93% D) becomes a straight recess (48% S by 4.4% S with fully rounded ends). The door face, vertical split and pull centre stay in place.

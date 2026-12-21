@@ -18,7 +18,8 @@ ArchLang is an open-source (MIT) DSL for floor plans that compiles `.arch` sourc
 <!-- doors:start -->
 <!-- doors:end -->
 
-<a href="https://youtu.be/29oJ8GRLVBQ"><img src="./.github/readme/tutorial.webp" width="420" alt="The beginner tutorial on YouTube: text goes into the compiler and a drawing comes out" /></a>
+<!-- Image is decorative under the one text link (RM9.236 (7)): one destination, one announcement. -->
+<img src="./.github/readme/tutorial.webp" width="420" alt="" />
 
 [Follow the beginner tutorial on YouTube](https://youtu.be/29oJ8GRLVBQ). Pick the chapter for the AI tool you use, then try drawing your first room.
 

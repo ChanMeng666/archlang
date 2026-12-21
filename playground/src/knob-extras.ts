@@ -146,6 +146,9 @@ export function mountExtras(panel: HTMLElement, commit: (name: string, value: nu
       }
       readout.replaceChildren(head, list);
       readout.hidden = false;
+      // RM9.227: at a short phone height the sheet can sit below the fold; bring the new size
+      // into the viewport as page text (instant, no motion). jsdom has no scrollIntoView.
+      readout.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     },
   };
 }
