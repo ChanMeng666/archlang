@@ -42,6 +42,7 @@ import { renderSuggest } from "./suggest-panel.js";
 import { undoable } from "./notice-core.js";
 import { restorePoint } from "./restore-point.js";
 import { KEYS, readStr, writeStr } from "./storage.js";
+import { suggestLintProfile } from "./lint-profile-suggest.js";
 
 export interface EditCtx {
   /** The document the editor opens on (the plan on screen). */
@@ -134,10 +135,28 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     o.textContent = name;
     lintProfileSelect.appendChild(o);
   }
+  /** Soft suggestion from the plan's traits (Priority 3 UX); never a jurisdiction profile. */
+  let suggestedProfile: ReturnType<typeof suggestLintProfile> = null;
+  /** True once we have applied an automatic pre-select for this editor mount (no saved preference). */
+  let appliedSuggestion = false;
   function syncLintCaption() {
-    lintCaptionEl.textContent = LINT_PROFILE_CAPTIONS[lintProfileSelect.value] ?? "";
+    const base = LINT_PROFILE_CAPTIONS[lintProfileSelect.value] ?? "";
+    const tip =
+      suggestedProfile && lintProfileSelect.value !== suggestedProfile.profile
+        ? ` ${suggestedProfile.reason}`
+        : suggestedProfile && lintProfileSelect.value === suggestedProfile.profile
+          ? ` ${suggestedProfile.reason}`
+          : "";
+    lintCaptionEl.textContent = (base + tip).trim();
   }
   syncLintCaption();
+  /** Mark the suggested option in the selector; clear older marks. */
+  function paintSuggestionMarks() {
+    for (const o of lintProfileSelect.options) {
+      const bare = o.value === "" ? "default" : o.value;
+      o.textContent = suggestedProfile && o.value === suggestedProfile.profile ? `${bare} · suggested` : bare;
+    }
+  }
 
   /** A problem must outlive this, with no change to the document, before the drawer opens for it. */
   const DRAWER_AFTER_MS = 700;
@@ -174,8 +193,9 @@ export function mountEditMode(ctx: EditCtx): EditMode {
 
   // Restore the persisted lint profile (advisory — never block on storage).
   const savedProfile = readStr(KEYS.lintProfile);
-  if (savedProfile && [...lintProfileSelect.options].some((o) => o.value === savedProfile)) {
-    lintProfileSelect.value = savedProfile;
+  const hadSavedProfile = !!savedProfile && [...lintProfileSelect.options].some((o) => o.value === savedProfile);
+  if (hadSavedProfile) {
+    lintProfileSelect.value = savedProfile!;
     syncLintCaption();
   }
 
@@ -440,6 +460,24 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     updatePanels(source, ok, summary, activeLevel, given) {
       const { diagnostics: _d, ...facts } = summary;
       renderDescribe(describeEl, facts, ok);
+
+      // Soft profile recommendation from the plan's rooms (Priority 3 UX). Pre-select once when
+      // there was no saved preference; always mark the option and refresh the caption. Manual
+      // override stays a single select change.
+      suggestedProfile = suggestLintProfile({
+        rooms: summary.rooms.map((r) => ({ uses: r.uses, label: r.label })),
+        storeys: summary.levels,
+      });
+      paintSuggestionMarks();
+      if (!hadSavedProfile && !appliedSuggestion && suggestedProfile) {
+        const opt = [...lintProfileSelect.options].find((o) => o.value === suggestedProfile!.profile);
+        if (opt) {
+          lintProfileSelect.value = suggestedProfile.profile;
+          appliedSuggestion = true;
+          // Do not write storage until the visitor chooses: a soft default stays soft.
+        }
+      }
+      syncLintCaption();
 
       // Lint — architectural soundness warnings (habitability rules), under the chosen
       // advisory profile. Run over the WHOLE plan, always: `ok`, the status text and the

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Playground and docs Priority 3 UX (cards RM9.238, RM9.227, RM9.236, RM9.237; standing RM-D371..RM-D374): a first-visit tip points at Knobs and opens Resizable Flat; knob sliders carry a drag affordance; edit mode hides the duplicate plan Walk so Walk lives once per mode; Checks softly suggests `residential-basic` from dwelling traits without overriding a saved profile; the 320 px knobs readout stays body-size page text; docs `BuiltWith` listing arrows use a non-breaking space, listings come from `site-shared/listings.json`, and the home How/gallery bands pack tighter on wide screens.
 - Playground UX polish (RM9.354): Share groups Links vs Export & download and tucks the GLB CLI
   validator behind a disclosure; More puts Edit first and Related sites behind Links; static example
   “Open in the editor” opens with `&edit`; gallery cards use Docs-style border hover (no lift);

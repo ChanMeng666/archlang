@@ -520,6 +520,7 @@ test.describe("phone layout", () => {
     await waitForPlan(page);
     expect((await visible("button")).filter((t) => t === "Plan" || t === "3D")).toEqual(["Plan", "3D"]);
     await expect(page.locator(".stage-switch")).toBeVisible();
+    await expect(page.locator("#walkFromPlan")).toBeVisible();
     await page.goto("about:blank");
     await page.goto("/#edit");
     await waitForPlan(page);
@@ -534,6 +535,9 @@ test.describe("phone layout", () => {
       "Facts",
       "Checks",
     ]);
+    // Priority 3 UX: Walk from the plan is view-mode only; edit mode uses the 3D panel's Walk.
+    await page.locator('.mview[data-mview="plan"]').tap();
+    await expect(page.locator("#walkFromPlan")).toBeHidden();
     // Each view opens its tab, and the switcher follows a tab opened another way.
     for (const [view, tab] of [
       ["3d", "preview3d"],

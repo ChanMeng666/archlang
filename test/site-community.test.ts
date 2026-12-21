@@ -673,6 +673,9 @@ describe("the docs home's Built with band", () => {
   const identity = JSON.parse(read("site-shared/identity.json")) as { softwareSameAs: string[] };
   /** Every name, author, URL, picture or alt the component would be retyping, found in `src`. */
   const retyped = (src: string): string[] => {
+    const listings = JSON.parse(read("site-shared/listings.json")) as {
+      alsoListed: Array<{ url?: string }>;
+    };
     const values = [
       ...c.community.flatMap((e) => [e.name, e.author, e.page, e.source]),
       ...c.community.flatMap((e) => (e.picture ? [e.picture.src, e.picture.alt] : [])),
@@ -684,6 +687,7 @@ describe("the docs home's Built with band", () => {
       c.communityNote,
       ...identity.softwareSameAs,
       doors.doors.chatgpt.url,
+      ...listings.alsoListed.map((r) => r.url).filter((u): u is string => typeof u === "string"),
     ];
     return [...new Set(values)].filter((v) => src.includes(v));
   };
@@ -708,7 +712,7 @@ describe("the docs home's Built with band", () => {
     expect(caption(vue.replace(", {{ pictureNote }}", ""), e)).not.toBe(pictureCaption(c, e));
   });
 
-  it("reads community.json, identity.json and the doors, and shows the note", () => {
+  it("reads community.json, identity.json, listings.json and the doors, and shows the note", () => {
     const imported = /import \{([^}]+)\} from "\.\.\/\.\.\/\.\.\/\.\.\/site-shared\/community\.json";/.exec(vue)?.[1];
     expect(
       imported
@@ -717,6 +721,7 @@ describe("the docs home's Built with band", () => {
         .filter(Boolean),
     ).toEqual(["community", "communityNote", "criteria", "noPicture", "pictureNote"]);
     expect(vue).toMatch(/import \{ softwareSameAs \} from "\.\.\/\.\.\/\.\.\/\.\.\/site-shared\/identity\.json";/);
+    expect(vue).toMatch(/import listings from "\.\.\/\.\.\/\.\.\/\.\.\/site-shared\/listings\.json";/);
     expect(vue).toMatch(/import \{ doors \} from "\.\.\/doors";/);
     expect(vue).toContain('v-for="e in community"');
     expect(vue).toContain("{{ communityNote }}");
@@ -735,14 +740,20 @@ describe("the docs home's Built with band", () => {
     expect(planted(first.alt)).toContain(first.alt);
   });
 
-  it("links only listings identity.json holds, and prints no counts", () => {
-    const hosts = [...vue.matchAll(/\{ host: "([^"]+)", label: "([^"]+)" \}/g)].map((m) => m[1]!);
-    expect(hosts.length).toBeGreaterThan(0);
-    for (const h of hosts) {
-      expect(
-        identity.softwareSameAs.some((u) => new URL(u).host === h),
-        `${h} is not a softwareSameAs host`,
-      ).toBe(true);
+  it("resolves listings.json without retyping hosts, and prints no counts", () => {
+    const listings = JSON.parse(read("site-shared/listings.json")) as {
+      alsoListed: Array<{ urlFrom?: string; host?: string; url?: string; label: string }>;
+    };
+    expect(listings.alsoListed.length).toBeGreaterThan(0);
+    expect(vue).toContain("&nbsp;↗");
+    for (const row of listings.alsoListed) {
+      if (row.urlFrom === "identity" && row.host) {
+        expect(
+          identity.softwareSameAs.some((u) => new URL(u).host === row.host),
+          `${row.host} is not a softwareSameAs host`,
+        ).toBe(true);
+      }
+      if (row.url) expect(vue.includes(row.url), `retyped ${row.url}`).toBe(false);
     }
     expect(vue).not.toMatch(/\b\d[\d,.]*\s*(stars?|downloads?|installs?|points?)\b/i);
   });

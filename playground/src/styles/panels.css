@@ -562,6 +562,8 @@
   width: 100%;
   margin: 0;
   accent-color: var(--redline);
+  /* Drag discoverability (RM9.238): the control looks grabable. */
+  cursor: ew-resize;
 }
 .knob input[type="range"]:focus-visible {
   outline: 2px solid var(--plum-deep);
@@ -626,6 +628,15 @@
   font-size: 12px;
   color: var(--ink);
   border-top: 1px solid var(--hairline);
+}
+/* 320 px first-use (RM9.227): keep the area readout at body size without zooming the SVG. */
+@media (max-width: 360px) {
+  .knobs-delta,
+  .knobs-delta-head,
+  .knobs-delta li {
+    font-size: 14px;
+    line-height: 1.45;
+  }
 }
 .knobs-delta[hidden] {
   display: none;

@@ -778,8 +778,11 @@ const framedOn = (window, svg, fail) => {
   if (runs.length === values.length) {
     // The page opens on the plan as it is written, and every step moves the room's area.
     if (at < 0) fail(`none of ${values.join(", ")} is the value the plan writes`);
-    if (runs.some((x, i) => i > 0 && x.net === runs[i - 1].net))
-      fail(`a step leaves ${room}'s net area, the figure shown, as it was`);
+    // Compare the string the page shows (WhyCards via facts-text areaText), not the raw net alone
+    // (RM9.236 (4)): a step that moves axis but not net must still fail when the UI string is unchanged.
+    const shown = (x) => (x.net !== undefined && x.net !== null ? `${x.net} m² (net)` : `${x.area_m2} m² (centreline)`);
+    if (runs.some((x, i) => i > 0 && shown(x) === shown(runs[i - 1])))
+      fail(`a step leaves ${room}'s shown area text, the figure on the page, as it was`);
     const window = unionWindow(runs.map((x) => x.svg));
     if (!window) fail("a drawing has no viewBox on its root to frame");
     home.exact.knob = { let: knob, ...HOME_PROOFS.words.exact, room: runs[0].label, at };
