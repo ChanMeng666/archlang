@@ -316,6 +316,13 @@ What is not supported:
   release.
 - A plugin's own diagnostic codes are not in ArchLang's [error catalogue](/errors).
 
+### Check a tarball before use
+
+With the [receiver script and instructions](https://github.com/ChanMeng666/archlang/tree/main/tools/extend-without-fork#check-a-tarball),
+check a trusted local ArchLang archive against the sender's npm preview. One offline command
+tests the installed root, TypeScript, peer resolution, CLI and sample, then removes the packages.
+You need both the ArchLang and TypeScript archives in advance.
+
 ### Can I accept an edit to a plugin plan?
 
 Copy [installed_proof.mjs](https://github.com/ChanMeng666/archlang/blob/main/tools/extend-without-fork/installed_proof.mjs)
