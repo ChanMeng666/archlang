@@ -425,6 +425,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.349 | DXF 真标注与中性面积口径图签的显式回读断言（出自竞品调研第 8 轮；`floorplan-cad` 对标） | `todo` | 依赖 RM9.47 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-349) |
 | RM9.350 | IFC4 最小交付 Spike 与边界评估（出自竞品调研第 8 轮；`floorplan-cad` 对标） | `parked` | 依赖 RM7.2 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-350) |
 | RM9.351 | 非法几何硬拦截与跨格式改图一致性回归探针（出自竞品调研第 8 轮） | `todo` | 依赖无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-351) |
+| RM9.352 | 短链与地址栏刷新都保留所选楼层（延伸并修订 RM9.213） | `todo` | 依赖 RM9.213 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-352) |
 | RM9.353 | 3D 面的 UX 与动效统一（Inspect、Present、Walk） | `done` | 依赖无 | RM-D371 RM-D372 RM-D373 RM-D374 | 从首次修改到下游复核 | [↗](cards.md#rm9-353) |
 | RM9.354 | 2D 演练场、静态示例与文档 live 小窗的 UX/动效收尾 | `done` | 依赖 RM9.353 | RM-D371 RM-D372 RM-D373 RM-D374 | 从首次修改到下游复核 | [↗](cards.md#rm9-354) |
 | RM9.355 | 阁楼楼梯检查的四处提示（#1878 余项，SunboX） | `todo` | 依赖 无 |  | 从首次修改到下游复核 | [↗](cards.md#rm9-355) |
