@@ -155,7 +155,8 @@ const isShownMenu = (menu: Locator): Promise<boolean> =>
 /** Open a header menu (a no-op when it is open), and wait for its panel. */
 async function openMenu(page: Page, id: "share" | "more"): Promise<void> {
   const menu = page.locator(`#${id}`);
-  if (!(await isShownMenu(menu))) await menu.locator("summary").click();
+  // Nested disclosures (GLB CLI, More → Links) have their own <summary>; the trigger is the child.
+  if (!(await isShownMenu(menu))) await menu.locator(":scope > summary").click();
   await expect(menu).not.toHaveClass(/is-closing/);
   await expect(menu.locator(".tools-panel")).toBeVisible();
 }

@@ -24,6 +24,7 @@ import { lint, LINT_URL } from "./lint-core.js";
 // A plan that imports reads the bundled library modules (libs.ts, card SR8.2), as its render did.
 import { worldFor } from "./lib-world.js";
 import { isolateHistory } from "@codemirror/commands";
+import { forceLinting } from "@codemirror/lint";
 import { EditorView } from "@codemirror/view";
 import { createEditor } from "./editor-setup.js";
 import { mountSourceMark } from "./source-mark.js";
@@ -164,8 +165,10 @@ export function mountEditMode(ctx: EditCtx): EditMode {
    *  keep the caret's line in view (the editor's visible bottom just moved). */
   function paintDrawer(source: string, diagnostics: Diagnostic[]) {
     const before = errorsEl.offsetHeight;
+    // The button puts back via `offer(currentSource())` (the click handler): show it against the
+    // document, never the compiled text alone (RM9.240 (2) — a knob mid-drag must not disagree).
     lastDiagRows = renderDiagnostics(errorsEl, diagnostics, source, {
-      undo: restore.offer(source) !== undefined,
+      undo: restore.offer(currentSource()) !== undefined,
     });
     // A plan with an error or a warning here may be sent to improve ArchLang, if the user says so
     // in the dialog the offer opens (contribute.ts, ruling RM-D87).
@@ -213,7 +216,13 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       marks.paint(); // the drawing is of the text before: no outline until it is of this one
     },
     onUserEdit: firsts.userEdit,
-    onSetByHistory: firsts.replaced,
+    onSetByHistory: (text) => {
+      // Undo/Redo across a document set from outside (gallery, snapshot, Format): the restore
+      // point was that other plan's, so forget it (RM9.240 (1) — Ctrl+Z then "Undo my last change"
+      // must not reload the gallery plan over the restored draft).
+      restore.planReplaced();
+      firsts.replaced(text);
+    },
     diagnosticsOf: ctx.gutterFor,
   });
   const currentSource = () => view.state.doc.toString();
@@ -369,7 +378,9 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       const back = restore.offer(currentSource());
       if (back === undefined) return;
       setDoc(back);
-      // The button goes with the error: the focus goes where the text is.
+      // On a phone the Checks view hides the editor: take the focus to Code, where the text is
+      // (RM9.240 (3)). Desktop keeps the editor focused in place.
+      if (isNarrow()) mobileViews.show("code");
       view.focus();
       flash(undoable("Back to your last version without errors"));
       return;
@@ -517,6 +528,9 @@ export function mountEditMode(ctx: EditCtx): EditMode {
         drawerTimer = setTimeout(() => {
           if (currentSource() === source) paintDrawer(source, diagnostics);
         }, wait);
+      // A clean compile: ask the lint gutter now, so red markers and squiggles clear with the
+      // drawer instead of lingering for the linter's 250 ms delay after Ctrl+Z (RM9.354).
+      if (count === 0) forceLinting(view);
       // Keep an already-run intent verdict live as the source changes (but don't run it
       // unprompted — an untouched Intent tab stays empty until you ask).
       if (intentOutput.innerHTML) renderIntent(intentOutput, source, intentSrc.value);

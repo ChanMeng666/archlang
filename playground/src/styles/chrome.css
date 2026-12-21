@@ -276,25 +276,71 @@ header {
   outline: 2px solid var(--plum-deep);
   outline-offset: 1px;
 }
-/* the related sites: one wrapping row across the whole panel */
+/* More is one column (RM9.354): Edit, then View, then Links — high-frequency actions on top. */
+#more .tools-panel {
+  grid-template-columns: minmax(0, 1fr);
+  width: min(320px, calc(100vw - 28px));
+}
+/* the related sites: a disclosure across the whole panel, closed until needed (RM9.354) */
 .tools-links {
   grid-column: 1 / -1;
+  padding-top: 10px;
+  border-top: 1px solid var(--src-border);
+}
+.tools-links > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-family: var(--font-display);
+  font-variation-settings:
+    "wdth" 85,
+    "wght" 600;
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--src-muted);
+}
+.tools-links > summary::-webkit-details-marker {
+  display: none;
+}
+.tools-links > summary::after {
+  content: "▸";
+  font-size: 9px;
+  letter-spacing: 0;
+  text-transform: none;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.tools-links[open] > summary::after {
+  transform: rotate(90deg);
+}
+.tools-links-body {
+  display: flex;
   flex-direction: row;
   flex-wrap: wrap;
   align-items: baseline;
   column-gap: 2px;
-  padding-top: 10px;
-  border-top: 1px solid var(--src-border);
-}
-.tools-links .tools-h {
-  margin-right: 6px;
+  margin-top: 8px;
 }
 .tools-links a {
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  text-decoration: none;
+  padding: 5px 6px;
+  border-radius: 2px;
   padding-block: 3px;
   color: var(--src-muted);
 }
 .tools-links a:hover {
   color: var(--src-fg);
+  background: color-mix(in srgb, var(--plum) 8%, transparent);
+}
+.tools-links a:focus-visible {
+  outline: 2px solid var(--plum-deep);
+  outline-offset: 1px;
 }
 .tools-links .community-link {
   display: grid;
@@ -307,6 +353,38 @@ header {
 .community-link img {
   width: min(100%, 360px);
   height: auto;
+}
+/* Share → GLB: short lead visible; CLI validator tucked in a disclosure (RM9.354). */
+.tools-tech {
+  margin: 2px 0 0;
+}
+.tools-tech > summary {
+  list-style: none;
+  cursor: pointer;
+  font-family: var(--font-body);
+  font-size: 11.5px;
+  color: var(--src-muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.tools-tech > summary::-webkit-details-marker {
+  display: none;
+}
+.tools-tech > summary:hover {
+  color: var(--src-fg);
+}
+.tools-tech[open] > summary {
+  margin-bottom: 4px;
+  text-decoration: none;
+}
+.tools-note-lead,
+.tools-note-tech {
+  margin: 0;
+}
+.tools-note-tech {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--src-muted);
 }
 /* More's summary is the ⋯ glyph alone (its name is "More"): a square control. */
 #more > summary {
@@ -653,9 +731,10 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
   color: var(--ink);
   font-size: 12.5px;
   line-height: 1.35;
+  /* Enter --dur-base / --ease-out; exit --dur-base-out / --ease-in (RM9.354 motion polish). */
   transition:
-    opacity var(--dur-fast) var(--ease-out),
-    translate var(--dur-fast) var(--ease-out),
+    opacity var(--dur-base) var(--ease-out),
+    translate var(--dur-base) var(--ease-out),
     visibility 0s,
     color var(--dur-fast) var(--ease-out),
     border-color var(--dur-fast) var(--ease-out);
@@ -673,9 +752,9 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
   translate: 0 -4px;
   pointer-events: none;
   transition:
-    opacity var(--dur-fast-out) var(--ease-in),
-    translate var(--dur-fast-out) var(--ease-in),
-    visibility 0s linear var(--dur-fast-out);
+    opacity var(--dur-base-out) var(--ease-in),
+    translate var(--dur-base-out) var(--ease-in),
+    visibility 0s linear var(--dur-base-out);
 }
 @media (min-width: 900.02px) {
   html[data-mode="edit"] .stage-status {
@@ -863,6 +942,22 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
 }
 .pg-other .facts-line[data-prerendered] {
   visibility: hidden;
+}
+/* SPA / hash visit opening another plan: the stage is blank until the compile lands (~1 s).
+   Soften the empty paper with a quiet pulse while booting or rendering (RM9.354); opacity only. */
+@media (prefers-reduced-motion: no-preference) {
+  .pg-other[data-booting] .pz-viewport,
+  .pg-other[data-rendering] .pz-viewport:not(:has(.pz-stage > svg:not([data-prerendered]))) {
+    animation: pg-stage-wait var(--dur-slow) var(--ease-in-out) infinite alternate;
+  }
+}
+@keyframes pg-stage-wait {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.72;
+  }
 }
 
 /* ── The plan gallery (ruling PG-D2) — the header's one way to choose a plan ──
@@ -1143,6 +1238,11 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
     padding: 0 8px;
     font-size: 14px;
   }
+  /* Nested disclosures (GLB CLI, More → Links): 44 px hit area on a finger (RM9.354). */
+  .tools-panel summary {
+    min-height: 44px;
+    min-width: 44px;
+  }
   /* Edit mode's output tabs (the phone hides them; a touch tablet taps them). */
   .tab {
     min-width: 44px;
@@ -1405,6 +1505,8 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
   /* No text under 12 px on a phone (ruling MP-D2): the micro-labels of the desktop chrome. */
   .tb-brand .badge,
   .tools-h,
+  .tools-links > summary,
+  .tools-tech > summary,
   .tools-sub,
   .tools-code,
   .pane h2,

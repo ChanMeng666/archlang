@@ -266,17 +266,18 @@
                it is chosen here; the full one carries the plan after the #, which no browser
                sends to a server. The note says so next to the two buttons. -->
           <div class="tools-group" role="group" aria-labelledby="shareLinks">
-            <p class="tools-h" id="shareLinks">Link</p>
+            <p class="tools-h" id="shareLinks">Links</p>
             <p id="shareNote" class="tools-note">A short link stores this plan on archlang.uk's server; the full link does not.</p>
             <button id="copyShortLink" type="button" class="tb-primary" aria-describedby="shareNote" disabled>Copy short link</button>
             <button id="copyLink" type="button" aria-describedby="shareNote linkLevel" disabled>Copy full link</button>
             <p id="linkLevel" class="tools-note" hidden></p>
             <button id="embed" type="button" data-close disabled title="Copy an iframe snippet to embed this plan">Embed</button>
           </div>
-          <!-- Export: the drawing on screen (the storey selected), copied or downloaded. GLB is the
-               whole plan, written in the page; its note says the browser does not validate it. -->
+          <!-- Export / Download: the drawing on screen (the storey selected), copied or downloaded.
+               GLB is the whole plan, written in the page; its short note stays visible, and the CLI
+               validator command waits in a disclosure (RM9.354). -->
           <div class="tools-group" role="group" aria-labelledby="shareExport">
-            <p class="tools-h" id="shareExport">Export</p>
+            <p class="tools-h" id="shareExport">Export &amp; download</p>
             <div class="tools-row">
               <button id="copySvg" type="button" data-close disabled title="Copy the SVG markup">Copy SVG</button>
               <button id="copyPng" type="button" data-close disabled title="Copy a PNG image">Copy PNG</button>
@@ -293,8 +294,8 @@
               <button type="button" data-download="txt" data-close disabled aria-label="Download TXT">TXT</button>
               <button type="button" data-download="glb" data-close disabled aria-label="Download GLB" aria-describedby="glbNote">GLB</button>
             </div>
-            <!-- Filled at startup from glb-note.ts, the one home of the words (main.ts). -->
-            <p id="glbNote" class="tools-note"></p>
+            <!-- Filled at startup from glb-note.ts: a short lead, then the CLI check in <details>. -->
+            <div id="glbNote" class="tools-note"></div>
           </div>
         </div>
       </details>
@@ -304,7 +305,9 @@
         <div class="tools-panel">
           <!-- Edit: Format and Finish change the source, so they open the editor first (`data-edit`);
                Saved opens its list where it is, and a restore works with or without the editor. -->
-          <div class="tools-group" role="group" aria-labelledby="moreEdit">
+          <!-- Edit first and full-width (RM9.354): Format / Finish / Saved are the high-frequency
+               actions; View and the external links sit below so they do not compete. -->
+          <div class="tools-group tools-primary" role="group" aria-labelledby="moreEdit">
             <p class="tools-h" id="moreEdit">Edit</p>
             <button id="formatSrc" type="button" data-edit data-close disabled aria-describedby="formatNote">Format</button>
             <p id="formatNote" class="tools-note">Tidies the source's layout.</p>
@@ -335,23 +338,26 @@
             </label>
             <p id="accessibleNote" class="tools-note">Adds a title and description to the SVG, in exports too.</p>
           </div>
-          <nav class="tools-group tools-links" aria-label="Related sites">
-            <p class="tools-h">Links</p>
-            <a href="https://archlang.uk/agents" target="_blank" rel="noopener" title="Use ArchLang from an agent: CLI, MCP server, skill, llms.txt">Agents ↗</a>
-            <a href="https://archlang.uk" target="_blank" rel="noopener">Docs ↗</a>
-            <a href="https://archlang.uk/guide" target="_blank" rel="noopener">Guide ↗</a>
-            <a href="https://archlang.uk/reference" target="_blank" rel="noopener">Language reference ↗</a>
-            <a href="https://archlang.uk/spec" target="_blank" rel="noopener">One-page spec ↗</a>
-            <a href="/examples/"><!--prerender:count--> example plans</a>
-            <a href="https://www.npmjs.com/package/@chanmeng666/archlang" target="_blank" rel="noopener">npm ↗</a>
-            <a href="https://github.com/ChanMeng666/archlang" target="_blank" rel="noopener">GitHub ↗</a>
-            <a href="https://archcanvas.uk" target="_blank" rel="noopener">ArchCanvas, the AI architectural designer ↗</a>
-            <a class="community-link" href="https://archlang.uk/extend#community-packages" target="_blank" rel="noopener">
-              <img src="/community/furnished-flat-mep.webp" width="720" height="432" loading="lazy" alt="The furnished ArchLang flat beside preliminary electrical and plumbing sheets from archlang-mep, an independent community package by bytesCaleb (not reviewed by ArchLang's maintainers). The sheets are not a compliance check." />
-              <span>Electrical and plumbing sheets by archlang-mep ↗</span>
-            </a>
-            <p class="tools-note">By bytesCaleb (MIT). An independent community package. ArchLang's maintainers have not reviewed it. Its sheets are not a compliance check.</p>
-          </nav>
+          <!-- Related sites stay out of the way until opened (RM9.354): Edit / View stay effortless. -->
+          <details class="tools-group tools-links">
+            <summary class="tools-h">Links</summary>
+            <nav class="tools-links-body" aria-label="Related sites">
+              <a href="https://archlang.uk/agents" target="_blank" rel="noopener" title="Use ArchLang from an agent: CLI, MCP server, skill, llms.txt">Agents ↗</a>
+              <a href="https://archlang.uk" target="_blank" rel="noopener">Docs ↗</a>
+              <a href="https://archlang.uk/guide" target="_blank" rel="noopener">Guide ↗</a>
+              <a href="https://archlang.uk/reference" target="_blank" rel="noopener">Language reference ↗</a>
+              <a href="https://archlang.uk/spec" target="_blank" rel="noopener">One-page spec ↗</a>
+              <a href="/examples/"><!--prerender:count--> example plans</a>
+              <a href="https://www.npmjs.com/package/@chanmeng666/archlang" target="_blank" rel="noopener">npm ↗</a>
+              <a href="https://github.com/ChanMeng666/archlang" target="_blank" rel="noopener">GitHub ↗</a>
+              <a href="https://archcanvas.uk" target="_blank" rel="noopener">ArchCanvas, the AI architectural designer ↗</a>
+              <a class="community-link" href="https://archlang.uk/extend#community-packages" target="_blank" rel="noopener">
+                <img src="/community/furnished-flat-mep.webp" width="720" height="432" loading="lazy" alt="The furnished ArchLang flat beside preliminary electrical and plumbing sheets from archlang-mep, an independent community package by bytesCaleb (not reviewed by ArchLang's maintainers). The sheets are not a compliance check." />
+                <span>Electrical and plumbing sheets by archlang-mep ↗</span>
+              </a>
+              <p class="tools-note">By bytesCaleb (MIT). An independent community package. ArchLang's maintainers have not reviewed it. Its sheets are not a compliance check.</p>
+            </nav>
+          </details>
         </div>
       </details>
       <button id="makeOwn" class="hd-btn hd-primary" type="button" aria-haspopup="dialog">Make your own</button>
