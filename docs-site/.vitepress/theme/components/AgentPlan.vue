@@ -56,7 +56,7 @@ const highlighted = computed(() => (plan.value ? highlightArch(plan.value.source
       <label v-if="mounted"><input v-model="rendered" type="checkbox" /> Show the drawing in the rendered colours</label>
     </p>
     <p class="agent-plan-open">
-      <a class="agent-plan-open__btn" :href="plan.link" target="_blank" rel="noopener">Open in Playground ↗</a>
+      <a class="agent-plan-open__btn plan-open" :href="plan.link" target="_blank" rel="noopener">Open in Playground ↗</a>
     </p>
     <p class="agent-plan-by">
       Written by <strong>{{ plan.model }}</strong>, then completed with <code>arch finish</code>.
