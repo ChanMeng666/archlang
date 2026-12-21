@@ -20,7 +20,7 @@
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
 | 云 M、云 D、云 R（RM-D258） | Claude 云端 | M：AF32，AF28–AF31 已合；D、R 都已合完。AF52、AF53 由本地做。EMB.3 等外部触发 | M：`src/plan-json/`、intent 与 starter；D：`tools/editor-host`，其后是插件解析 | 见 `cloud.md`，high 交本地列车 |
-| 视觉（[RM-D330](rulings.md#rm-d330)） | 云端接续已停（[RM-D370](rulings.md#rm-d370)） | 3D 四卡及两张细部修正已合。2D 已合 10/24，[余下 14 个与 #2014 候选图](cards.md#rm9-299)留待后续阶段。放样与明暗余项见 [RM9.301](cards.md#rm9-301)、[RM9.323](cards.md#rm9-323)。RM9.325、RM9.331 第一项已合。 | `mesh/t0*.ts`、`materials.ts`、查看器、`src/elements/glyphs-*.ts` | 本地评审，本地列车 |
+| 视觉（[RM-D330](rulings.md#rm-d330)） | 云端已停（[RM-D370](rulings.md#rm-d370)） | 3D 四卡已合，RM9.301、RM9.323 暂缓。2D 已合 10/24，[余下 14 项与候选图](cards.md#rm9-299)暂缓。 | `mesh/t0*.ts`、`materials.ts`、查看器、`src/elements/glyphs-*.ts` | 本地评审，本地列车 |
 
 **本地协调者：** Claude 插件审查被拒，已申诉（RM-D322，CASE-341598A0）：用 Chrome 查看；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。
 
