@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The list of packages and tools built on ArchLang now includes the community tool `hausverwaltung` by gerontec (#1985): property and facility management that attaches ArchLang's exported PDF, SVG, PNG and DXF files to flats and properties as links, without reading what is in them. It is in the README, the docs site's /extend page, `llms.txt` and `https://archlang.uk/community.json`, all written by `npm run gen:doors` from `site-shared/community.json`, marked independent and not reviewed, and listed without a picture.
 - The [extension guide](https://archlang.uk/extend#check-a-tarball-before-use) shows how to check a local ArchLang tarball offline, from installation through removal.
 - The [local extension preview](https://archlang.uk/extend#preview-a-local-edit) example marks failed reads and compiles in the SVG and keeps late runs from overwriting newer previews.
 - The [author check](https://archlang.uk/extend#check-your-element) compares an extension's declared hooks with observations from sample plans, including SVG and DXF geometry.

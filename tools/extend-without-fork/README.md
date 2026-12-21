@@ -2,7 +2,7 @@
 
 Small programs that build on ArchLang from outside the repository: no fork, no edit to the
 compiler, and no import from anywhere but the package root (`author_check.mjs` also imports its
-sibling `installed_proof.mjs`). The page that walks through them is
+sibling `installed_proof.mjs`, and `preview.mjs` its sibling `survey_marker.mjs`). The page that walks through them is
 [Packages built on ArchLang](../../docs-site/extend.md) (published at https://archlang.uk/extend).
 
 For strict TypeScript, [build the desk and hand it to a separate receiver](strict/README.md).
@@ -34,7 +34,8 @@ node installed_proof.mjs
 | `example/engine.arch` | the plan `engine_facts.mjs` reads |
 | `example/engine.json` | what `engine_facts.mjs` prints for it |
 
-The three commands that take a plan file print errors with `formatDiagnostic` and exit 1.
+The four commands that take a plan file print errors with `formatDiagnostic` and exit 1, or 2 on a
+usage error.
 
 ## Preview a local edit
 
