@@ -2,27 +2,25 @@
  * First-visit knobs tip (knobs-tip.ts, card RM9.238): shown once on a plain visit, never the
  * stage `#status` notice, spent in storage.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { JSDOM } from "jsdom";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { KNOBS_TIP_ACTION, KNOBS_TIP_PLAN, KNOBS_TIP_TEXT, mountKnobsTip } from "../src/knobs-tip.js";
 import { KEYS } from "../src/storage.js";
+import { installLocalStorage } from "./helpers.js";
 
-const store = new Map<string, string>();
+let store: Map<string, string>;
+let dom: JSDOM;
 
-afterEach(() => {
-  store.clear();
-  document.body.replaceChildren();
+beforeEach(() => {
+  store = installLocalStorage();
+  dom = new JSDOM("<!doctype html><html><body></body></html>");
+  (globalThis as { document: Document }).document = dom.window.document;
+  (globalThis as { HTMLElement: typeof HTMLElement }).HTMLElement = dom.window.HTMLElement;
 });
 
-function fakeStorage() {
-  Object.defineProperty(globalThis, "localStorage", {
-    configurable: true,
-    value: {
-      getItem: (k: string) => store.get(k) ?? null,
-      setItem: (k: string, v: string) => void store.set(k, v),
-      removeItem: (k: string) => void store.delete(k),
-    },
-  });
-}
+afterEach(() => {
+  dom.window.close();
+});
 
 function chip(): HTMLElement {
   const el = document.createElement("p");
@@ -34,7 +32,6 @@ function chip(): HTMLElement {
 
 describe("knobs tip (RM9.238)", () => {
   it("shows once when eligible, then stays spent", () => {
-    fakeStorage();
     const el = chip();
     const opened: string[] = [];
     const tip = mountKnobsTip({ el, openPlan: (l) => opened.push(l), eligible: true });
@@ -50,7 +47,6 @@ describe("knobs tip (RM9.238)", () => {
   });
 
   it("stays hidden when the visit is not eligible", () => {
-    fakeStorage();
     const el = chip();
     const tip = mountKnobsTip({ el, openPlan: () => {}, eligible: false });
     expect(tip.visible()).toBe(false);
@@ -59,7 +55,6 @@ describe("knobs tip (RM9.238)", () => {
   });
 
   it("dismiss spends storage without opening a plan", () => {
-    fakeStorage();
     const el = chip();
     const opened: string[] = [];
     const tip = mountKnobsTip({ el, openPlan: (l) => opened.push(l), eligible: true });
