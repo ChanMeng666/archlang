@@ -389,7 +389,7 @@ describe("the build scripts read the one playground origin (src/cli/share-codec.
     ["docs-site/sync-docs.mjs", 'import { encodePlanHash, PLAYGROUND_ORIGIN } from "../scripts/gen-permalink.mjs";'],
     [
       "playground/scripts/gen-static.mjs",
-      'import { encodePlanHash, PLAYGROUND_ORIGIN } from "../../scripts/gen-permalink.mjs";',
+      'import { encodePlanHash, PLAYGROUND_EDIT_FLAG, PLAYGROUND_ORIGIN } from "../../scripts/gen-permalink.mjs";',
     ],
     ["playground/scripts/example-rows.mjs", 'import { PLAYGROUND_ORIGIN } from "../../scripts/gen-permalink.mjs";'],
   ] as const;

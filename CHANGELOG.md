@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Playground UX polish (RM9.354): Share groups Links vs Export & download and tucks the GLB CLI
+  validator behind a disclosure; More puts Edit first and Related sites behind Links; static example
+  “Open in the editor” opens with `&edit`; gallery cards use Docs-style border hover (no lift);
+  Source mount and hash-nav blanks fade quietly; error notice and diagnostics drawer enter/exit on
+  motion tokens; undo clears stale lint marks and fixes RM9.240 gallery/history and mobile Checks
+  focus edges. Docs ArchLive moves SOURCE/.ARCH into a header strip and says when the previous plan
+  is shown.
+
 ### Added
 
 - The list of packages and tools built on ArchLang now includes the community tool `hausverwaltung` by gerontec (#1985): property and facility management that attaches ArchLang's exported PDF, SVG, PNG and DXF files to flats and properties as links, without reading what is in them. It is in the README, the docs site's /extend page, `llms.txt` and `https://archlang.uk/community.json`, all written by `npm run gen:doors` from `site-shared/community.json`, marked independent and not reviewed, and listed without a picture.

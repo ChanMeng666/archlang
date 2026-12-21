@@ -86,3 +86,41 @@ a fresh red-team still reviews the diff against the sections above before merge.
 **Residual risk:** narrow Inspect/Present overlays still hide the foot row (same as Present before);
 verify on a phone that Walk and Inspect are not opened together in a way that traps focus. Startup /
 `compilerPath` untouched (lazy 3D modules + CSS only).
+
+## RM9.354 author self-check (medium · UX + motion)
+
+Independent pass against this PR's surfaces (2D Playground Share/More, error/undo, static examples,
+docs ArchLive). Not a substitute for a fresh-context review.
+
+### UX (8)
+
+1. **Clarity** — Share splits Links vs Export & download; More puts Edit first; GLB CLI and Related
+   sites wait in disclosures. ArchLive error line names the diagnostic and that the previous plan is
+   shown.
+2. **Deference** — Technical CLI note and external links no longer compete with Format / Finish /
+   Saved or Copy short link.
+3. **Depth** — Stage notice and diagnostics drawer keep existing layering; SOURCE/.ARCH is a header
+   strip, not a floating chip over code.
+4. **Consistency** — Static gallery hover matches Docs `/examples` (border-color + `--dur-press` /
+   `--ease-out`); ArchLive stale dimming stays aligned with playground `data-stale`.
+5. **Feedback** — Undo clears lint markers immediately (`forceLinting`); drawer and stage notice
+   fade; Source mount and hash-nav blank stages show quiet loading cues.
+6. **User control** — Undo still one editor history step; mobile Checks undo moves to Code before
+   focus; gallery Ctrl+Z no longer reloads the gallery via “Undo my last change” (RM9.240 (1)).
+7. **Forgiveness** — Restore-point offer is keyed to the document, not a mid-drag compile (RM9.240
+   (2)); Open-in-the-editor lands in `&edit`.
+8. **Aesthetic integrity** — Light-only, token colours only, no new dark rules; brand tokens
+   untouched (lockstep block unchanged).
+
+### Motion (7)
+
+1. **Enter** — Drawer / status / ArchLive error / editor mount use `--ease-out` at `--dur-base` or
+   `--dur-fast`.
+2. **Exit** — Matching `--ease-in` at `--dur-*-out`.
+3. **A→B** — Stage wait pulse uses `--ease-in-out` (opacity only).
+4. **Press** — Existing press tokens unchanged; gallery hover is border tint, not lift.
+5. **Reduced motion** — Durations already zero under `prefers-reduced-motion`; new animations are
+   gated with `no-preference` where they loop or enter.
+6. **No layout thrash** — No `transition: all`; no animated `width`/`height`/`top`/`left`; drawer
+   uses opacity + `allow-discrete` display.
+7. **Transform/opacity only** — Editor fade, stage pulse, status translate, ArchLive error opacity.

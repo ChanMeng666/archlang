@@ -64,7 +64,7 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { encodePlanHash, PLAYGROUND_ORIGIN } from "../../scripts/gen-permalink.mjs";
+import { encodePlanHash, PLAYGROUND_EDIT_FLAG, PLAYGROUND_ORIGIN } from "../../scripts/gen-permalink.mjs";
 import { factsLine } from "../src/facts-line.js";
 import { cardText, splitLabel } from "../src/plan-label.js";
 import { parseViewBox, stageBox, stageFrame } from "../src/stage-size.js";
@@ -181,6 +181,7 @@ const PAGE_INPUTS = [
   "playground/src/examples.ts",
   "scripts/gen-permalink.mjs",
   "src/cli/share-codec.mjs",
+  "src/cli/share-codec.web.mjs", // PLAYGROUND_EDIT_FLAG for Open-in-the-editor &edit
 ];
 
 /**
@@ -619,15 +620,14 @@ ${TOKEN_BLOCK}
     display: grid; gap: clamp(var(--s4), 2.4vw, var(--s6));
     grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   }
+  /* Match Docs /examples: border-color only, --dur-press + --ease-out (RM9.354). No lift, no shadow. */
   .card {
     display: flex; flex-direction: column; overflow: hidden;
     background: var(--paper-panel); border: var(--rule); border-radius: 2px;
-    transition: border-color .2s, box-shadow .2s, transform .2s;
+    transition: border-color var(--dur-press) var(--ease-out);
   }
   .card:hover {
-    border-color: var(--redline);
-    box-shadow: 0 16px 34px -26px color-mix(in oklab, var(--ink) 55%, transparent);
-    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--redline) 45%, var(--hairline));
   }
   .card__link { display: block; text-decoration: none; color: inherit; }
   .card__link:focus-visible { outline: 2px solid var(--src-fg); outline-offset: -2px; }
@@ -787,7 +787,9 @@ function examplePage(row, source, result, d, ctx) {
   const title = `${row.label} — an ArchLang floor plan example`;
   const description = row.blurb;
   const pages = Array.isArray(result.pages) ? result.pages.length : 1;
-  const permalink = `${ORIGIN}/#z=${encodePlanHash(source)}`;
+  // `&edit`: "Open in the editor" lands in edit mode (source beside the drawing), as the docs
+  // ArchLive "Open in Playground" link does (RM9.354; sites.md hash flags).
+  const permalink = `${ORIGIN}/#z=${encodePlanHash(source)}&${PLAYGROUND_EDIT_FLAG}`;
 
   const jsonLd = {
     "@context": "https://schema.org",
