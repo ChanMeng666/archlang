@@ -71,9 +71,11 @@ test.describe("the agent gallery", () => {
         `missing a part: ${order}`,
       ).toBe(true);
       expect([...order].sort((a, b) => a - b)).toEqual(order);
-      expect(await plan.locator(".agent-plan-open a").getAttribute("href")).toMatch(
-        /^https:\/\/playground\.archlang\.uk\/#z=/,
-      );
+      const open = plan.locator(".agent-plan-open a");
+      expect(await open.getAttribute("href")).toMatch(/^https:\/\/playground\.archlang\.uk\/#z=/);
+      // Browsers hide visited colours from getComputedStyle. This marker keeps the
+      // prose :visited rule in doc-pages.css from painting red text on the red button.
+      await expect(open).toContainClass("plan-open");
     }
     await expect(page.getByText("These are examples, not a benchmark.")).toBeVisible();
   });
