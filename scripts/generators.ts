@@ -37,18 +37,12 @@ export const GENERATORS: readonly {
       "docs-site/.vitepress/theme/arch-highlight.js",
     ],
   },
-  {
-    script: "gen:errors",
-    artifacts: ["docs/error-codes.md", CATALOG_FIXES_PATH, INTENT_CATALOG_FIXES_PATH],
-  },
+  { script: "gen:errors", artifacts: ["docs/error-codes.md", CATALOG_FIXES_PATH, INTENT_CATALOG_FIXES_PATH] },
   // The spec and its reference-topic table (card AF43), cut from the same render.
   { script: "gen:spec", artifacts: ["spec.llm.md", "src/spec-topics.ts"] },
   // `gen:llms` also measures the bundle into `src/context-size.ts`, which the manifest's
   // `context` help states, so `gen:cli` (rendered from that manifest) runs after it.
-  {
-    script: "gen:llms",
-    artifacts: ["llms-full.txt", "llms-full.mcp.txt", "src/context-size.ts"],
-  },
+  { script: "gen:llms", artifacts: ["llms-full.txt", "llms-full.mcp.txt", "src/context-size.ts"] },
   { script: "gen:cli", artifacts: ["docs/cli-reference.md"] },
   { script: "gen:gbnf", artifacts: ["grammars/archlang.gbnf"] },
   { script: "gen:plan-schema", artifacts: ["schemas/plan.schema.json"] },
@@ -68,11 +62,7 @@ export const GENERATORS: readonly {
     partial: [PLUGIN_MANIFEST],
   },
   // The per-route `.md` Content-Type rules, derived from the PAGES + SITE_PAGES tables in docs-site/sync-docs.mjs.
-  {
-    script: "gen:docs-headers",
-    artifacts: ["docs-site/public/_headers"],
-    partial: true,
-  },
+  { script: "gen:docs-headers", artifacts: ["docs-site/public/_headers"], partial: true },
   // The topmost-`todo` finder for the /loop driver, derived from the `### ` headings of docs/backlog.md.
   { script: "gen:backlog-index", artifacts: ["docs/backlog-index.md"] },
   // The card and ruling indexes of the product roadmap, from the card headings and the ruling anchors.
@@ -96,16 +86,10 @@ export const GENERATORS: readonly {
   { script: "gen:doors", artifacts: DOORS_ARTIFACTS, partial: DOORS_PARTIAL },
   // The `archlang://capabilities` MCP resource, from the tool registry, the CLI manifest, EXPORT_FORMATS and
   // the fix producers' FIX_PRODUCERS (src/fixable-codes.ts).
-  {
-    script: "gen:mcp-capabilities",
-    artifacts: ["packages/mcp/capabilities.md"],
-  },
+  { script: "gen:mcp-capabilities", artifacts: ["packages/mcp/capabilities.md"] },
   // The hosted Worker's HTTP contract (OpenAPI), read from route() and its handlers in its app.ts, its
   // limits.ts and wrangler.jsonc's rate bindings (card AF49); the docs site serves it (ROOT_COPIES).
-  {
-    script: "gen:mcp-http-contract",
-    artifacts: ["packages/mcp-worker/http-contract.openapi.json"],
-  },
+  { script: "gen:mcp-http-contract", artifacts: ["packages/mcp-worker/http-contract.openapi.json"] },
   // The public-surface map: every export of `src/index.ts`, its declaring module and in-repo consumers.
   { script: "gen:surface", artifacts: ["docs/agents/public-surface.md"] },
   // The bundled plan names `example_open` may carry, from EXAMPLE_ROWS and SAMPLES (card RM9.120): the
@@ -119,10 +103,7 @@ export const GENERATORS: readonly {
   // and links to the manifest).
   { script: "gen:showcase", artifacts: ["docs/showcase.md"] },
   // The workspace seam table, from `ALLOW` in test/workspace-seams.allow.ts.
-  {
-    script: "gen:workspace-seams",
-    artifacts: ["docs/agents/workspace-seams.md"],
-  },
+  { script: "gen:workspace-seams", artifacts: ["docs/agents/workspace-seams.md"] },
   // This table itself, as JSON for the local-gate hook's generated-file rule (it lists its own path).
   { script: "gen:generated-artifacts", artifacts: [GENERATED_ARTIFACTS_JSON] },
 ];

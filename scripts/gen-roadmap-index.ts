@@ -1,5 +1,5 @@
 /**
- * Generate `docs/plans/product-roadmap/cards-index.md` and `rulings-index.md` (plus the same rows as
+ * Generate `docs/plans/product-roadmap/cards-index.md` and `rulings-index.md` (and the same rows as
  * `cards-index.json` and `rulings-index.json`): one row per card of
  * `cards.md` and per ruling (RM-D) of `rulings.md`, each linked to the stable `<a id>` anchor its source
  * carries, so an agent finds what is open and what governs it without paging ~470 KB of prose.
@@ -130,10 +130,7 @@ function prevNonBlank(lines: readonly string[], i: number): string {
 const linesOf = (src: string): string[] => src.replace(/\r\n/g, "\n").split("\n");
 
 /** Every card and tombstone of `cards.md`, in file order; throws on a malformed heading or anchor. */
-export function parseCards(src: string): {
-  cards: Card[];
-  tombstones: Tombstone[];
-} {
+export function parseCards(src: string): { cards: Card[]; tombstones: Tombstone[] } {
   const lines = linesOf(src);
   const cards: Card[] = [];
   const tombstones: Tombstone[] = [];
@@ -204,15 +201,7 @@ export function parseCards(src: string): {
         .map((s) => s.trim())
         .filter((s) => s.startsWith("依赖"))
         .join("; ");
-      cards.push({
-        id,
-        title,
-        status: status as CardStatus,
-        depends,
-        rulings: [],
-        topic: topic(),
-        anchor,
-      });
+      cards.push({ id, title, status: status as CardStatus, depends, rulings: [], topic: topic(), anchor });
       body = [line];
       return;
     }
@@ -505,7 +494,7 @@ export function main(argv: readonly string[] = []): void {
   writeFileSync(resolve(ROOT, CARDS_JSON), renderCardsJson(parsed));
   writeFileSync(resolve(ROOT, RULINGS_JSON), renderRulingsJson(rulings));
   process.stdout.write(
-    `✓ generated ${parsed.cards.length + parsed.tombstones.length} rows in ${CARDS_INDEX}, ${rulings.length} in ${RULINGS_INDEX}\n`,
+    `✓ generated ${parsed.cards.length + parsed.tombstones.length} rows in ${CARDS_INDEX}, ${rulings.length} in ${RULINGS_INDEX}, and their .json twins\n`,
   );
 }
 

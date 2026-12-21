@@ -1,6 +1,7 @@
 /**
  * The product roadmap keeps a card's status only in its heading, from a closed vocabulary, and its two
- * generated indexes (`cards-index.md`, `rulings-index.md`) list exactly the cards and RM-D rulings, each
+ * generated indexes (`cards-index.md`, `rulings-index.md`, and their `.json` twins) list exactly the
+ * cards and RM-D rulings, each
  * linked to an `<a id>` anchor that exists (context-governance cards KS4, KS5). Staleness of the indexes is
  * also `check:drift`'s job; this suite proves the grammar guards are not vacuous and that every link into
  * `cards.md` or `rulings.md` from `docs/plans/` lands on an anchor or a heading.
@@ -192,7 +193,7 @@ describe("the generated indexes", () => {
     expect(read(RULINGS_JSON)).toBe(renderRulingsJson(parseRulings(rulings)));
   });
 
-  it("carry the same ids as JSON as the tables, each id once", () => {
+  it("list in JSON every parsed card, tombstone and ruling once, in source order", () => {
     const parsed = parseCards(cards);
     const json = JSON.parse(read(CARDS_JSON)) as { cards: { id: string }[] };
     const ids = json.cards.map((c) => c.id);
