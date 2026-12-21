@@ -246,6 +246,8 @@ opt-in。不动居中和锚定，21 个示例带 `paper`，改了金样全动。
 
 ### DS19 · `pack()`、`toPdfSet`、`arch pack` — `parked`（保留原估算，须重新评估） · 5 日 · opus · 依赖 DS8、DS17
 
+[RM9.373](../product-roadmap/cards.md#rm9-373) 只在宿主验证三页的目录和链接落点，不以本卡为前置，不修改本卡的暂停条件。
+
 **[本轮分工](../product-roadmap/design/extension-scope.md)**　先由宿主组装已有输出，目录、图号和编排策略归宿主。只有跨页复现同一比例或导出缺口才评估可选官方工具，不能倒逼 DS17。下文保留早期设想，不能直接据此开工。
 
 纯函数，形态同 `finish()`。目录固定 sheet 0，一遍完成，不迭代。行来自 `title`。读 `src/export/pdf.ts` 全文确认无全局状态。图号校验按 `research/2026-11-02-views-and-sheet-sets.md` §4.3 的三段式。立面和剖面由 CLI 调 3D 包是可选；core 不依赖它。
