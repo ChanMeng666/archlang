@@ -1,5 +1,6 @@
 /* Eye-level controls, loaded with the 3D preview. Leave the stage's own storey switcher in place. */
-.p3d-stage:not([data-walk]) :is(.walk-atlas, .walk-rooms, .walk-hint, .walk-touch-hint, .walk-stick, .walk-settings),
+.p3d-stage:not([data-walk])
+  :is(.walk-atlas, .walk-rooms, .walk-hint, .walk-touch-hint, .walk-stick, .walk-settings, .walk-hint-keys),
 .p3d-stage[data-walk] :is(.p3d-views, .p3d-scrub, .knobs, .p3d-lead strong),
 .walk-touch-hint,
 .walk-stick {
@@ -7,6 +8,10 @@
 }
 .p3d-stage[data-walk]:not([data-refused]) {
   --p3d-foot: 0px;
+}
+.p3d-stage .p3d-float,
+.pane:has(#preview3d.active) .stage-switch-row {
+  transition: opacity var(--dur-base) var(--ease-out);
 }
 .p3d-stage[data-walk] .p3d-float {
   opacity: 1;
@@ -38,6 +43,8 @@
 }
 .walk-hint,
 .walk-touch-hint {
+  align-items: center;
+  gap: 6px;
   padding: 7px 10px;
   font-size: 12px;
   color: var(--ink);
@@ -45,6 +52,81 @@
   border: 1px solid var(--hairline);
   border-radius: 3px;
   pointer-events: none;
+  opacity: 1;
+  transition: opacity var(--dur-base) var(--ease-out);
+}
+.p3d-stage[data-walk] .walk-hint {
+  display: inline-flex;
+}
+@starting-style {
+  .walk-hint,
+  .walk-touch-hint {
+    opacity: 0;
+  }
+}
+.walk-hint-help {
+  pointer-events: auto;
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+  padding: 0;
+  border-radius: 3px;
+  border: 1px solid var(--hairline);
+  background: var(--paper);
+  color: var(--ink-muted);
+  font: 650 12px var(--font-body);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-press) var(--ease-out),
+    border-color var(--dur-press) var(--ease-out),
+    color var(--dur-press) var(--ease-out),
+    scale var(--dur-press) var(--ease-out);
+}
+.walk-hint-help:hover,
+.walk-hint-help[aria-expanded="true"] {
+  color: var(--redline-ink);
+  border-color: var(--redline);
+  background: color-mix(in srgb, var(--redline) 8%, var(--paper-panel));
+}
+.walk-hint-keys:not([hidden]) {
+  position: absolute;
+  z-index: 8;
+  left: 10px;
+  bottom: calc(var(--p3d-foot) + var(--p3d-foot-h, 32px) + 52px);
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  max-width: min(280px, calc(100% - 20px));
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  background: var(--paper-panel);
+  box-shadow: 0 4px 20px color-mix(in srgb, var(--ink) 12%, transparent);
+  color: var(--ink-muted);
+  font-size: 12px;
+  line-height: 1.45;
+  opacity: 1;
+  translate: 0 0;
+  transition:
+    opacity var(--dur-base) var(--ease-out),
+    translate var(--dur-base) var(--ease-out);
+}
+.walk-hint-keys.is-closing {
+  opacity: 0;
+  translate: 0 6px;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-base-out) var(--ease-in),
+    translate var(--dur-base-out) var(--ease-in);
+}
+@starting-style {
+  .walk-hint-keys:not([hidden]) {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+.walk-hint-keys strong {
+  color: var(--ink);
+  font-weight: 650;
 }
 .p3d-stage[data-walk] :is(.p3d-foot, .p3d-notice) {
   max-width: calc(100% - 210px);
@@ -113,7 +195,7 @@
   top: 20%;
   left: 50%;
   transform: translateX(-50%);
-  border-radius: 4px;
+  border-radius: 3px;
   background: var(--ink);
   color: var(--paper);
   padding: 9px 14px;
@@ -121,9 +203,16 @@
   pointer-events: none;
   text-align: center;
   z-index: 7;
+  opacity: 1;
+  transition: opacity var(--dur-fast) var(--ease-out);
 }
 .walk-status:empty {
   display: none;
+}
+@starting-style {
+  .walk-status:not(:empty) {
+    opacity: 0;
+  }
 }
 #walk-options:not([hidden]) {
   position: absolute;
@@ -145,6 +234,25 @@
   color: var(--ink);
   font-size: 13px;
   z-index: 10;
+  opacity: 1;
+  translate: 0 0;
+  transition:
+    opacity var(--dur-base) var(--ease-out),
+    translate var(--dur-base) var(--ease-out);
+}
+#walk-options.is-closing {
+  opacity: 0;
+  translate: 0 -6px;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-base-out) var(--ease-in),
+    translate var(--dur-base-out) var(--ease-in);
+}
+@starting-style {
+  #walk-options:not([hidden]) {
+    opacity: 0;
+    translate: 0 -6px;
+  }
 }
 #walk-options .p3d-icon {
   justify-self: end;
@@ -178,15 +286,12 @@
   color: var(--ink-muted);
   grid-column: 1 / -1;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .walk-stick:not([data-held]) .walk-thumb {
-    transition: transform 110ms ease-out;
-  }
-  .p3d-stage .p3d-float,
-  .pane:has(#preview3d.active) .stage-switch-row,
-  .walk-hint,
-  .walk-touch-hint {
-    transition: opacity 180ms ease;
+.walk-stick:not([data-held]) .walk-thumb {
+  transition: transform var(--dur-press) var(--ease-out);
+}
+@media (pointer: fine) {
+  .walk-hint-help:active {
+    scale: var(--press-scale);
   }
 }
 .pane[data-tools-hidden]:has(#preview3d.active) :is(.stage-switch-row, .p3d-top, .p3d-scrub, .p3d-foot) {
@@ -215,7 +320,11 @@
     display: none;
   }
   .walk-touch-hint {
-    display: block;
+    display: inline-flex;
+  }
+  .walk-hint-help,
+  .walk-hint-keys {
+    display: none;
   }
   .walk-stick {
     position: absolute;
