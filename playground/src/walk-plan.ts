@@ -81,7 +81,7 @@ export function placeVisitor(button: HTMLElement, level: number | null, enter: (
     "pointerdown",
     (e) => {
       if (!plan.isConnected || !plan.getScreenCTM()) return cancel();
-      if ((e.target as Element).closest(".pz-toolbar,.knobs,.room-card,.checks")) return cancel();
+      if ((e.target as Element).closest(".pz-toolbar,.knobs,.room-card,.checks,.knobs-tip")) return cancel();
       e.stopImmediatePropagation();
       e.preventDefault();
       if (drag || e.button !== 0) return;
