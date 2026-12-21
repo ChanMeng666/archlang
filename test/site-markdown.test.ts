@@ -523,7 +523,15 @@ suite("siteMarkdown over every SITE_PAGES row", () => {
         expect(line, `${e.name}: ${v}`).toContain(v);
     }
     const own = md.slice(md.indexOf("## ArchLang packages"), md.indexOf("## The full list"));
-    for (const e of c.official) expect(own, e.name).toContain(`- [${e.name}](${e.page}): ${e.what}`);
+    for (const e of c.official) {
+      expect(own, e.name).toContain(`- [${e.name}](${e.page}): ${e.what}`);
+      if (e.external) {
+        expect(own).toContain(`![${e.picture.alt}](${e.picture.src})`);
+        expect(own).toContain(e.picture.made.with);
+        expect(own).toContain(e.use);
+        expect(own).not.toContain(c.entryNote);
+      }
+    }
     // The fold's chrome goes, both tables stay; the version is the core's, never the token.
     expect(md).not.toMatch(/<\/?(details|summary)\b/);
     expect(md).toContain("| Project | By | What it does | Start | Where | Listed as | Licence |");

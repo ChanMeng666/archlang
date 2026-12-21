@@ -54,6 +54,30 @@
       "page": "https://marketplace.visualstudio.com/items?itemName=ChanMeng.archlang",
       "source": "https://github.com/ChanMeng666/archlang/tree/main/editors/vscode",
       "licence": "MIT"
+    },
+    {
+      "name": "ArchLang Kitchen",
+      "what": "Compare dishwasher positions, check the space in front of a sink and save the chosen `.arch` plan. An external example by Chan Meng in its own repository.",
+      "use": "[Download the ZIP](https://github.com/ChanMeng666/archlang-kitchen/archive/57fac24c27ee1f734886ddc593cc75b9bd1348bf.zip), unzip it and open `index.html`",
+      "page": "https://github.com/ChanMeng666/archlang-kitchen",
+      "source": "https://github.com/ChanMeng666/archlang-kitchen",
+      "licence": "MIT",
+      "external": true,
+      "author": "Chan Meng",
+      "tier": "tool",
+      "on": "GitHub",
+      "picture": {
+        "src": "/community/archlang-kitchen.webp",
+        "width": 774,
+        "height": 405,
+        "alt": "ArchLang Kitchen by Chan Meng. The dishwasher has moved 800 mm to the right of its dashed outline, leaving the full 1000 mm working area in front of the sink.",
+        "made": {
+          "with": "ArchLang Kitchen at commit 57fac24c27ee1f734886ddc593cc75b9bd1348bf",
+          "input": "galley.arch and a connection at x = 3100 mm",
+          "command": "npm run demo, then open index.html in English and choose Balanced",
+          "changes": "Chromium screenshot of the clearance view at a 1340 × 962 viewport. WebP colour profile removed without re-encoding the image."
+        }
+      }
     }
   ],
   "community": [

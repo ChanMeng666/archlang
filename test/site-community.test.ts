@@ -38,6 +38,7 @@ import { headingIds } from "../docs-site/link-rewrite.mjs";
 
 const read = (p: string): string => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
 const c = loadCommunity();
+const examples = c.official.flatMap((e) => (e.external ? [e] : []));
 const doors = loadDoors();
 
 describe("community.json", () => {
@@ -75,6 +76,48 @@ describe("community.json", () => {
     expect(c.official.find((e) => e.name === "@chanmeng666/archlang-mcp")?.use).toBe(doors.doors.agent.claudeCodeLocal);
   });
 
+  it("keeps separately hosted maintainer tools discoverable without third-party markings", () => {
+    expect(examples.length).toBeGreaterThan(0);
+    const served = JSON.parse(read(SERVED)) as Community;
+    for (const e of examples) {
+      if (!e.external) throw new Error("Expected a maintainer example");
+      expect(e.tier).toBe("tool");
+      expect(e.on).toBe("GitHub");
+      expect(e.source).toMatch(/^https:\/\/github\.com\/[^/]+\/[^/]+$/);
+      expect(c.community.some((other) => other.source === e.source)).toBe(false);
+      expect(e.picture.alt).toContain(e.author);
+      expect(e.picture.alt).toContain(e.name);
+      expect(e.picture.made.with).toMatch(/\b[0-9a-f]{40}\b/);
+      expect(e.picture.src).toMatch(/^\/community\//);
+      expect(existsSync(pictureFile(e.picture))).toBe(true);
+      const absolute = pictureUrl(c, e.picture);
+      // A new package can follow the example. Its credit must stay with the example.
+      const reordered = { ...c, official: [e, ...c.official.filter((other) => other !== e)] };
+      const lines = renderBlock(reordered, "llms").split("\n");
+      const index = lines.findIndex((line) => line.startsWith(`- [${e.name}](${e.page})`));
+      expect(index).toBeGreaterThan(0);
+      expect(lines[index + 1]).toContain(`![${e.picture.alt}](${absolute})`);
+      expect(served.official.find((item) => item.name === e.name)).toEqual({
+        ...e,
+        picture: { ...e.picture, src: absolute },
+      });
+      for (const s of SURFACES) {
+        const block = renderBlock(c, s.style);
+        if (s.style === "extend") {
+          // The Vue card, not the Markdown table, owns the image on this surface.
+          expect(block).toContain(e.use);
+          expect(block).not.toContain(e.picture.src);
+        } else {
+          expect(block).toContain(s.style === "llms" ? absolute : pictureFile(e.picture));
+          expect(block).toContain(e.picture.alt);
+          expect(block).toContain(`[${e.name}](${e.source}) by ${e.author} · ${e.licence} licence`);
+        }
+        expect(block).not.toContain("maintained in this repository");
+        expect(block).not.toContain("maintained in the ArchLang repository");
+      }
+    }
+  });
+
   it("gives every community entry an author, a tier, a licence and a source link", () => {
     expect(c.community.length).toBeGreaterThan(0);
     for (const e of c.community) {
@@ -102,7 +145,7 @@ describe("community.json", () => {
       "AGPL-3.0-only",
       "AGPL-3.0-or-later",
     ];
-    for (const e of c.community)
+    for (const e of [...c.community, ...examples])
       expect(
         OSI,
         `${e.name}: licence ${e.licence} is not in this list of OSI-approved licences; the listing criteria (docs/language-reference.md § Community packages) require one, and the /extend card calls it "Free to use"`,
@@ -157,11 +200,12 @@ describe("community.json", () => {
 describe("community pictures", () => {
   const PUBLIC = "docs-site/public";
   const pictured = c.community.filter((e): e is CommunityEntry & { picture: Picture } => e.picture !== null);
+  const allPictured = [...pictured, ...examples];
   const occurrences = (text: string, needle: string): number => text.split(needle).length - 1;
 
   it("every community entry has a picture or null; a picture is a real file with its size, credit and provenance", () => {
     expect(pictured.length).toBeGreaterThan(0);
-    for (const e of c.community) {
+    for (const e of [...c.community, ...examples]) {
       expect(Object.hasOwn(e, "picture"), `${e.name}: picture (an object or null)`).toBe(true);
       if (e.picture === null) continue;
       const p = e.picture;
@@ -171,11 +215,14 @@ describe("community pictures", () => {
       expect(Number.isInteger(p.height) && p.height > 0, `${e.name}: height`).toBe(true);
       expect(p.alt, `${e.name}: the alt names the author`).toContain(e.author);
       expect(p.alt, `${e.name}: the alt names the entry`).toContain(e.name);
-      expect(p.alt, `${e.name}: the alt says it is not reviewed`).toContain("not reviewed by ArchLang's maintainers");
       for (const k of ["with", "input", "changes"] as const)
         expect(p.made[k].trim(), `${e.name}: made.${k}`).not.toBe("");
       if (p.made.command !== undefined) expect(p.made.command.trim(), `${e.name}: made.command`).not.toBe("");
     }
+    for (const e of pictured)
+      expect(e.picture.alt, `${e.name}: the alt says it is not reviewed`).toContain(
+        "not reviewed by ArchLang's maintainers",
+      );
     expect(c.noPicture.trim()).not.toBe("");
     expect(c.pictureNote.trim()).not.toBe("");
   });
@@ -192,7 +239,7 @@ describe("community pictures", () => {
   ];
 
   it("every picture string is one line with no [, ] or |, so no Markdown image, list or table breaks", () => {
-    for (const e of pictured)
+    for (const e of allPictured)
       for (const [k, v] of pictureStrings(e.picture)) expect(breaksASurface(v), `${e.name}: ${k}: ${v}`).toBe(false);
     for (const k of ["noPicture", "pictureNote"] as const) expect(breaksASurface(c[k]), k).toBe(false);
     // Canaries: each breaking character is caught.
@@ -291,7 +338,7 @@ describe("community pictures", () => {
   ];
 
   it("no registered picture string carries a machine path", () => {
-    for (const e of pictured) expect(registeredMachinePaths(e.picture), e.name).toEqual([]);
+    for (const e of allPictured) expect(registeredMachinePaths(e.picture), e.name).toEqual([]);
     // Canaries: a machine path planted in a registered command is caught.
     const p = pictured[0]!.picture;
     for (const command of [
@@ -455,14 +502,14 @@ describe("community pictures", () => {
         ':width="e.picture.width"',
         ':height="e.picture.height"',
       ])
-        expect(occurrences(vue, bind), `${file}: ${bind}`).toBe(1);
+        expect(occurrences(vue, bind), `${file}: ${bind}`).toBe(file.endsWith("PackageCards.vue") ? 2 : 1);
       expect(vue, file).toContain('loading="lazy"');
       // An entry without a picture keeps a drafting-grid preview that still binds `noPicture`.
       expect(vue, file).toMatch(/<p v-else class="[^"]*picture--none[^"]*">/);
       expect(vue, file).toContain("{{ noPicture }}");
       expect(vue, file).toContain("{{ e.tier }}");
       expect(vue, file).toContain("{{ e.use }}");
-      for (const e of pictured) {
+      for (const e of allPictured) {
         expect(vue, `${file}: ${e.picture.src} typed in`).not.toContain(e.picture.src);
         expect(vue, `${file}: ${e.name}'s alt typed in`).not.toContain(e.picture.alt);
       }

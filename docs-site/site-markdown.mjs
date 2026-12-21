@@ -596,7 +596,13 @@ export function siteMarkdown(src, deps) {
     throw new Error(`${src}: <PackageCards list="community"> takes no content now; write it self-closing`);
   text = text.replace(/^<PackageCards list="official" \/>$/m, () => {
     const c = JSON.parse(read("site-shared", "community.json"));
-    return c.official.map((e) => `- [${e.name}](${e.page}): ${e.what}`).join("\n");
+    return c.official
+      .map((e) => {
+        const row = `- [${e.name}](${e.page}): ${e.what}`;
+        if (!e.external) return row;
+        return `${row}\n  ${cardPicture(c, e.picture)}\n  ${e.licence} licence · ${getIt(e)} ${startLine(e.use)}`;
+      })
+      .join("\n");
   });
   text = dropFolds(text, src);
   text = text.replace(/^<HomeGallery \/>\n*/m, () => {
