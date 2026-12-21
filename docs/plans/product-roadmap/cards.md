@@ -3949,6 +3949,8 @@ ChatGPT 应用目录、Claude 目录、VS Code Marketplace、Open VSX、MCP Regi
 
 评审时核过（#1886）：61 份能出网格的示例与 468 个“家族×尺寸”的网格摘要，在合并基点与 PR 头上逐个相同；18 个单件的三角形数与所钉读数一致。
 
+第一项的抛错在 `8c3fb8d95` 上复现不出，见 [RM-D370](rulings.md#rm-d370)；本卡随之暂缓，不是不做。重开时先用该处的扫法复测。
+
 <a id="rm9-302"></a>
 ### RM9.302 · 楼梯与下层屋面比较的评审余项（RM9.298） — `done`（#1968，余项 RM9.329） · 0.5 日 · opus · 依赖 RM9.298
 
@@ -4296,3 +4298,8 @@ Playground 前端与文档站。依 [RM-D371](rulings.md#rm-d371)–[RM-D374](ru
 **(4) 文档 `/examples` 的 live 小窗。** 窄栏（约 325 px）里 `SOURCE / .ARCH` 徽章不再盖住滚上去的源码；出错时与演练场对齐：淡化上一份有效平面，并写清“正在显示上一份平面”。
 
 **边界：** 不抬启动体积（[RM-D373](rulings.md#rm-d373)）；不加暗色主题（[RM-D372](rulings.md#rm-d372)）；网址契约与门数不变。合并前按 [RM-D374](rulings.md#rm-d374) 评审与真浏览器手测；动到 docs 时本地加跑 `npm run docs:build`。
+
+<a id="rm9-355"></a>
+### RM9.355 · 阁楼楼梯检查的四处提示（#1878 余项，SunboX） — `todo` · 1 日 · opus · 依赖 无
+
+报告者在 #1878（2026-12-19、12-20 两条评论）与 #1908 里提出，本卡四项都在 `daff9557e` 上用 #1878 的方案复现过。一、阁楼自己那层写了无坡面的 `roof polygon`（只为檐线）时，楼梯不再与下层屋面比较：`W_STAIR_PAST_ROOF`、`W_STAIR_HEADROOM_LOW` 都不报，`describe --facts stairs` 没有 `under_roof`，覆盖仍说 `stairs` 族 `ran`。复现：#1878 的方案在 level 3 加 `roof polygon (-600,-600) (9600,-600) (9600,7600) (-600,7600)`，原方案报两条，加后零条。`headroom` 已给出理由 `roof-outline`（RM9.300，#1908）：楼梯事实与覆盖也要给同一理由，而不是静默。二、整层都低于限值的阁楼（屋脊离地板不足 `stairHeadroomMm`），`W_STAIR_HEADROOM_LOW` 的修法仍叫人把楼梯挪到屋面更高处，而这样的位置不存在：这种情形要换一句话。三、`W_STAIR_PAST_ROOF` 只印线的位置，不印越过多少（#1878 的楼梯 `c` 越过 407.61 mm，输出与 `under_roof` 里都没有）：消息或事实给出这个距离。四、`stairHeadroomMm` 只能经库调用设（`lint(source, { ruleset: { stairHeadroomMm: null } })`），`archlang lint` 没有对应参数，而警告的说明叫人去设它：要么给 CLI 一条路，要么说明里写清只有库能设。每项改动前读 [RM9.329](#rm9-329)，避免与它的文字改动打架。
