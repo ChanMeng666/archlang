@@ -58,6 +58,8 @@
     "docs/backlog-index.md": "gen:backlog-index",
     "docs/plans/product-roadmap/cards-index.md": "gen:roadmap-index",
     "docs/plans/product-roadmap/rulings-index.md": "gen:roadmap-index",
+    "docs/plans/product-roadmap/cards-index.json": "gen:roadmap-index",
+    "docs/plans/product-roadmap/rulings-index.json": "gen:roadmap-index",
     "test/INDEX.md": "gen:test-index",
     "plugins/archlang/plugin.json": "gen:agent-manifests",
     "plugins/archlang/mcp.json": "gen:agent-manifests",

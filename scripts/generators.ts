@@ -68,7 +68,12 @@ export const GENERATORS: readonly {
   // The card and ruling indexes of the product roadmap, from the card headings and the ruling anchors.
   {
     script: "gen:roadmap-index",
-    artifacts: ["docs/plans/product-roadmap/cards-index.md", "docs/plans/product-roadmap/rulings-index.md"],
+    artifacts: [
+      "docs/plans/product-roadmap/cards-index.md",
+      "docs/plans/product-roadmap/rulings-index.md",
+      "docs/plans/product-roadmap/cards-index.json",
+      "docs/plans/product-roadmap/rulings-index.json",
+    ],
   },
   // What each test file is for and what each test file and helper imports, from the test headers and imports.
   { script: "gen:test-index", artifacts: ["test/INDEX.md"] },

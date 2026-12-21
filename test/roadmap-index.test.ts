@@ -1,6 +1,7 @@
 /**
  * The product roadmap keeps a card's status only in its heading, from a closed vocabulary, and its two
- * generated indexes (`cards-index.md`, `rulings-index.md`) list exactly the cards and RM-D rulings, each
+ * generated indexes (`cards-index.md`, `rulings-index.md`, and their `.json` twins) list exactly the
+ * cards and RM-D rulings, each
  * linked to an `<a id>` anchor that exists (context-governance cards KS4, KS5). Staleness of the indexes is
  * also `check:drift`'s job; this suite proves the grammar guards are not vacuous and that every link into
  * `cards.md` or `rulings.md` from `docs/plans/` lands on an anchor or a heading.
@@ -14,13 +15,17 @@ import {
   CARD_STATUSES,
   CARDS,
   CARDS_INDEX,
+  CARDS_JSON,
   cardAnchor,
   parseCards,
   parseRulings,
   RULINGS,
   RULINGS_INDEX,
+  RULINGS_JSON,
   renderCardsIndex,
+  renderCardsJson,
   renderRulingsIndex,
+  renderRulingsJson,
   withAnchors,
 } from "../scripts/gen-roadmap-index.js";
 import { records } from "../scripts/lookup.js";
@@ -184,6 +189,18 @@ describe("the generated indexes", () => {
   it("equal the generator output (run `npm run gen:roadmap-index`)", () => {
     expect(read(CARDS_INDEX)).toBe(renderCardsIndex(parseCards(cards)));
     expect(read(RULINGS_INDEX)).toBe(renderRulingsIndex(parseRulings(rulings)));
+    expect(read(CARDS_JSON)).toBe(renderCardsJson(parseCards(cards)));
+    expect(read(RULINGS_JSON)).toBe(renderRulingsJson(parseRulings(rulings)));
+  });
+
+  it("list in JSON every parsed card, tombstone and ruling once, in source order", () => {
+    const parsed = parseCards(cards);
+    const json = JSON.parse(read(CARDS_JSON)) as { cards: { id: string }[] };
+    const ids = json.cards.map((c) => c.id);
+    expect(ids).toEqual([...parsed.cards, ...parsed.tombstones].map((c) => c.id));
+    expect(new Set(ids).size).toBe(ids.length);
+    const r = JSON.parse(read(RULINGS_JSON)) as { rulings: { id: string }[] };
+    expect(r.rulings.map((x) => x.id)).toEqual(parseRulings(rulings).map((x) => x.id));
   });
 
   it("link every row to an anchor the source carries", () => {

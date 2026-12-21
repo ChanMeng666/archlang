@@ -1,5 +1,6 @@
 /**
- * Generate `docs/plans/product-roadmap/cards-index.md` and `rulings-index.md`: one row per card of
+ * Generate `docs/plans/product-roadmap/cards-index.md` and `rulings-index.md` (and the same rows as
+ * `cards-index.json` and `rulings-index.json`): one row per card of
  * `cards.md` and per ruling (RM-D) of `rulings.md`, each linked to the stable `<a id>` anchor its source
  * carries, so an agent finds what is open and what governs it without paging ~470 KB of prose.
  * No totals or counts: a row comes from its own heading or table row, as in `gen-backlog-index.ts`.
@@ -27,6 +28,9 @@ export const CARDS = `${DIR}/cards.md`;
 export const RULINGS = `${DIR}/rulings.md`;
 export const CARDS_INDEX = `${DIR}/cards-index.md`;
 export const RULINGS_INDEX = `${DIR}/rulings-index.md`;
+/** The same rows as JSON, one record per line, for `jq` and scripts (agents query these, not the tables). */
+export const CARDS_JSON = `${DIR}/cards-index.json`;
+export const RULINGS_JSON = `${DIR}/rulings-index.json`;
 
 /**
  * The closed status vocabulary of a card heading. `todo`: not started, or some parts done and nobody on
@@ -368,6 +372,43 @@ export function renderCardsIndex({ cards, tombstones }: { cards: Card[]; tombsto
   ].join("\n");
 }
 
+/** A JSON array with one record per line: valid for `jq`, readable by line, and diffable. */
+function jsonLines(note: string, key: string, rows: readonly object[]): string {
+  const body = rows.map((r) => `    ${JSON.stringify(r)}`).join(",\n");
+  return `{\n  "generated": ${JSON.stringify(note)},\n  "${key}": [\n${body}\n  ]\n}\n`;
+}
+
+/** The card index as JSON. A tombstone is a `done` record with `archived: true` (its body is in the lab). */
+export function renderCardsJson({ cards, tombstones }: { cards: Card[]; tombstones: Tombstone[] }): string {
+  return jsonLines("npm run gen:roadmap-index from docs/plans/product-roadmap/cards.md; do not edit", "cards", [
+    ...cards.map((c) => ({
+      id: c.id,
+      title: c.title,
+      status: c.status,
+      depends: c.depends,
+      rulings: c.rulings,
+      topic: c.topic,
+      anchor: c.anchor,
+    })),
+    ...tombstones.map((t) => ({
+      id: t.id,
+      title: t.title,
+      status: "done",
+      archived: true,
+      closed: t.closed,
+      ...(t.anchor ? { anchor: t.anchor } : {}),
+    })),
+  ]);
+}
+
+export function renderRulingsJson(rulings: readonly Ruling[]): string {
+  return jsonLines(
+    "npm run gen:roadmap-index from docs/plans/product-roadmap/rulings.md; do not edit",
+    "rulings",
+    rulings,
+  );
+}
+
 export function renderRulingsIndex(rulings: readonly Ruling[]): string {
   return [
     "# Ruling index (RM-D)",
@@ -450,8 +491,10 @@ export function main(argv: readonly string[] = []): void {
   const rulings = parseRulings(read(RULINGS));
   writeFileSync(resolve(ROOT, CARDS_INDEX), renderCardsIndex(parsed));
   writeFileSync(resolve(ROOT, RULINGS_INDEX), renderRulingsIndex(rulings));
+  writeFileSync(resolve(ROOT, CARDS_JSON), renderCardsJson(parsed));
+  writeFileSync(resolve(ROOT, RULINGS_JSON), renderRulingsJson(rulings));
   process.stdout.write(
-    `✓ generated ${parsed.cards.length + parsed.tombstones.length} rows in ${CARDS_INDEX}, ${rulings.length} in ${RULINGS_INDEX}\n`,
+    `✓ generated ${parsed.cards.length + parsed.tombstones.length} rows in ${CARDS_INDEX}, ${rulings.length} in ${RULINGS_INDEX}, and their .json twins\n`,
   );
 }
 

@@ -91,7 +91,7 @@ the checkout and changed files, evidence, open decisions and which delivery step
 - **Run cards whose files are disjoint in parallel**; cards that re-pin the same goldens stay serial.
 - **Take new card and ruling ids from `origin/main`**, never from the primary checkout, which lags. When
   another session is live (ListAgents), claim the ids by message before writing them. A rebase that
-  conflicts in `cards-index.md` or `rulings-index.md` takes main's side and reruns `npm run gen:roadmap-index`.
+  conflicts in `cards-index.md`, `rulings-index.md` or their `.json` twins takes main's side and reruns `npm run gen:roadmap-index`.
 - **Reproduce a reporter's claim on a fresh build**: a worktree's own `npm run build`, not the primary's
   `dist/`, which can predate the syntax the issue uses.
 - **How a day's work continues**: take the first `todo` card of the lowest open wave, honour
