@@ -155,6 +155,7 @@ export const CODE_TOPICS: Readonly<Record<string, readonly string[]>> = {
   W_STAIR_HEADROOM_LOW: ["stair"],
   W_STAIR_HEAD_VOID: ["stair"],
   W_STAIR_NO_LANDING: ["stair"],
+  W_STAIR_NO_TRANSFER: ["stair"],
   W_STAIR_NO_VOID: ["stair"],
   W_STAIR_PAST_ROOF: ["stair"],
   W_STAIR_RISER_TOO_HIGH: ["stair"],

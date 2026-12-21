@@ -1,0 +1,36 @@
+# class: stair-safety
+# origin: RM9.226 with a door across the landing
+# expect: none
+# twin-of: next-flight
+# fact: A 900 mm door at y 1000 connects the two sides of the partition.
+plan "Two flights" {
+  units mm
+  level 1 {
+    wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,8000) (0,8000) close }
+    room id=h1 at (100,100) size 7800x7800 label "Living" uses living
+    window at (4000,0) width 5000 wall w
+    door at (6000,8000) width 1000 wall w hinge left swing in
+    stair id=s1 at (1000,3000) size 1000x3000 dir up
+  }
+  level 2 {
+    wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,8000) (0,8000) close }
+    room id=h2 at (100,100) size 5800x7800 label "Landing" uses hall
+    room id=store at (5900,100) size 2000x7800 label "Store"
+    wall id=q partition thickness 100 { (5900,100) (5900,7900) }
+    door at (5900,4000) width 900 wall q
+    stair id=s1 at (1000,3000) size 1000x3000 dir down
+    stair id=s2 at (2500,3000) size 1000x3000 dir up
+    void id=well at (1000,3000) size 1000x3000
+    wall id=p partition thickness 100 { (2250,100) (2250,7900) }
+    door at (2250,1000) width 900 wall p hinge left swing in
+  }
+  level 3 {
+    wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,8000) (0,8000) close }
+    room id=h3 at (100,100) size 5800x7800 label "Attic" uses hall
+    room id=store at (5900,100) size 2000x7800 label "Store"
+    wall id=q partition thickness 100 { (5900,100) (5900,7900) }
+    door at (5900,4000) width 900 wall q
+    stair id=s2 at (2500,3000) size 1000x3000 dir down
+    void id=well at (2500,3000) size 1000x3000
+  }
+}

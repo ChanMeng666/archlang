@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `lint` warns with `W_STAIR_NO_TRANSFER` when walls cut off the walk between straight flights on an intermediate floor, even when the room graph reaches both. The check allows passage under the high end of the next flight and through every wall a door or opening cuts. It leaves out walls below 2,100 mm.
 - The [extension guide](https://archlang.uk/extend#check-a-tarball-before-use) shows how to check a local ArchLang tarball offline, from installation through removal.
 - The [local extension preview](https://archlang.uk/extend#preview-a-local-edit) example marks failed reads and compiles in the SVG and keeps late runs from overwriting newer previews.
 - The [author check](https://archlang.uk/extend#check-your-element) compares an extension's declared hooks with observations from sample plans, including SVG and DXF geometry.
