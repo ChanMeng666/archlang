@@ -9,21 +9,11 @@
 import { PLUGIN_MANIFEST, allPluginSkillFiles } from "./gen-plugin.js";
 import { allOutputs } from "./gen-agent-manifests.js";
 import { DOORS_ARTIFACTS, DOORS_PARTIAL } from "./gen-doors.js";
-import {
-  DRAWING_SVGS,
-  README_SVGS,
-  VIEW_SVGS,
-  drawingSvgPath,
-  svgPath,
-} from "./gen-example-svgs.js";
-import {
-  CATALOG_FIXES_PATH,
-  INTENT_CATALOG_FIXES_PATH,
-} from "./gen-error-codes.js";
+import { DRAWING_SVGS, README_SVGS, VIEW_SVGS, drawingSvgPath, svgPath } from "./gen-example-svgs.js";
+import { CATALOG_FIXES_PATH, INTENT_CATALOG_FIXES_PATH } from "./gen-error-codes.js";
 
 /** Where `npm run gen:generated-artifacts` writes this table for `.claude/hooks/local-gate.mjs`. */
-export const GENERATED_ARTIFACTS_JSON =
-  ".claude/hooks/generated-artifacts.json";
+export const GENERATED_ARTIFACTS_JSON = ".claude/hooks/generated-artifacts.json";
 
 /**
  * Each generator with the exact files it writes (verified against every
@@ -49,11 +39,7 @@ export const GENERATORS: readonly {
   },
   {
     script: "gen:errors",
-    artifacts: [
-      "docs/error-codes.md",
-      CATALOG_FIXES_PATH,
-      INTENT_CATALOG_FIXES_PATH,
-    ],
+    artifacts: ["docs/error-codes.md", CATALOG_FIXES_PATH, INTENT_CATALOG_FIXES_PATH],
   },
   // The spec and its reference-topic table (card AF43), cut from the same render.
   { script: "gen:spec", artifacts: ["spec.llm.md", "src/spec-topics.ts"] },
@@ -72,11 +58,7 @@ export const GENERATORS: readonly {
   // The drawing-only README pictures (card SR4c.6) are listed from the generator's own list too.
   {
     script: "gen:example-svgs",
-    artifacts: [
-      ...README_SVGS.map(svgPath),
-      ...DRAWING_SVGS.map(drawingSvgPath),
-      ...VIEW_SVGS.map((v) => v.dest),
-    ],
+    artifacts: [...README_SVGS.map(svgPath), ...DRAWING_SVGS.map(drawingSvgPath), ...VIEW_SVGS.map((v) => v.dest)],
   },
   // The skill copies (both plugin folders) are whole files; the manifest keeps its hand-written
   // fields and gets only `version` and the hosted MCP server rewritten (`pluginManifest()`).
