@@ -26,7 +26,7 @@
 
 **本地剖面**　DS13、DS15、RM9.77 已合。[DS23](../drawing-set/design/roof-plan.md) 已合；BW12 另出稿（RM-D286、RM-D293）。楼梯画好前不在公共页面宣传剖面立面。余项 RM9.288、RM9.291、RM9.295、RM9.297。
 
-**第二执行位的空档**　可视化展示（[RM-D317](rulings.md#rm-d317)）一轮已做完（RM9.241–RM9.250、RM9.261–RM9.269）。只剩 RM9.270 的一句注释和外部的事：Claude 目录的图在审核（[RM9.247](cards.md#rm9-247)）；缺编辑器诊断图，随下次扩展发布。做法见 `.claude/rules/docs-pictures.md`。其后先接剖面线（[RM-D318](rulings.md#rm-d318)、[RM-D321](rulings.md#rm-d321)）。公共页面改版（RM-D312）余下 [RM9.236](cards.md#rm9-236)–[RM9.238](cards.md#rm9-238)、[RM9.240](cards.md#rm9-240) → RM9.223 → [RM9.227](cards.md#rm9-227)。**UX/动效第二轮（[RM-D371](rulings.md#rm-d371)–[RM-D374](rulings.md#rm-d374)）：** [RM9.353](cards.md#rm9-353)（3D 面 Inspect/Present/Walk）→ [RM9.354](cards.md#rm9-354)（2D 演练场、静态示例与文档 live 小窗）；与上列改版余项同区串行，能并进的 undo/错误条动效收进 RM9.354 并在 RM9.240 旁注明。不与剖面、查看器各开一组。
+**第二执行位的空档**　可视化展示（[RM-D317](rulings.md#rm-d317)）已做完（余项 RM9.270、[RM9.247](cards.md#rm9-247)）。其后先接剖面线（[RM-D318](rulings.md#rm-d318)、[RM-D321](rulings.md#rm-d321)）。公共页面改版（RM-D312）余下 [RM9.236](cards.md#rm9-236)–[RM9.238](cards.md#rm9-238)、[RM9.240](cards.md#rm9-240) → RM9.223 → [RM9.227](cards.md#rm9-227)。UX/动效第二轮（[RM-D371](rulings.md#rm-d371)–[RM-D374](rulings.md#rm-d374)）：[RM9.353](cards.md#rm9-353) → [RM9.354](cards.md#rm9-354)，与改版余项同区串行。不与剖面、查看器各开一组。
 
 **本地视觉车道（独占 `packages/mcp-worker/src/viewer/`）：** EMB.8、EMB.10–12 与 RM9.163–166 按依赖开，EMB.13 只按触发；合并即部署托管 worker。
 
@@ -76,7 +76,6 @@
 - ADR 0036 正文仍为提案，执行见 [RM-D352](rulings.md#rm-d352)；HX.4 第二步的 `server.json` 随下一次发布经 `release:pin`；DNS、Workers 计划、`cpu_ms` 或体积上限的改动仍归所有者。
 - 留给所有者：Claude 插件"收集或传输用户数据"开关（审核后再定）；审核员问本地 CLI 时的回答（RM-D277）。
 - 所有者已裁定这四件：[RM-D361](rulings.md#rm-d361)–[RM-D363](rulings.md#rm-d363)、[RM-D368](rulings.md#rm-d368)。
-- 本轮 UX/动效常设边界已定：[RM-D371](rulings.md#rm-d371)–[RM-D374](rulings.md#rm-d374)（交付与合并、只亮色、不抬启动预算、合并前独立 UX/Motion 评审）。
 - `rulings.md` 里标着“受托”的裁定都可由所有者一句话推翻。
 
 ## 5. 怎样合并
