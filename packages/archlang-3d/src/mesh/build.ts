@@ -1399,9 +1399,19 @@ function levelNodes(
       : splits;
     if (field && to) {
       const follow = (x: Piece): Follow => (x.stop ? { ...underSlab, thickness: w.thickness } : to);
-      const built = bodyOf(w).map((x) =>
-        underRoof(x.poly, 0, field.solid(x.poly, 0, e, follow(x), splitsHere), follow(x).outside),
-      );
+      const buildPart = (x: Piece, bottom: number, opening?: string) => {
+        const parts = sink?.wallParts(x.poly, opening);
+        const top = follow(x);
+        const solid = field.solid(
+          x.poly,
+          bottom,
+          e,
+          parts ? { ...top, parts } : top,
+          opening === undefined || split ? splitsHere : undefined,
+        );
+        return underRoof(x.poly, bottom, solid, top.outside);
+      };
+      const built = bodyOf(w).map((x) => buildPart(x, 0));
       const shells = built.flatMap((b) => b.shells);
       holesLeftOut += bodyOf(w).reduce((s, x) => s + degenerateHoles(x.poly), 0);
       for (const id of w.cuts) {
@@ -1411,8 +1421,7 @@ function levelNodes(
         for (const x of cutOf(o)) {
           if (Math.min(o.sill, low) > 0) shells.push(prism(x.poly, e, e + Math.min(o.sill, low)));
           const from = Math.min(o.head, low);
-          const solid = field.solid(x.poly, from, e, follow(x), split && splitsHere);
-          const lintel = underRoof(x.poly, from, solid, follow(x).outside);
+          const lintel = buildPart(x, from, o.id);
           shells.push(...lintel.shells);
           built.push(lintel);
         }
