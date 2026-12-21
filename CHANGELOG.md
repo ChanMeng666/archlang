@@ -88,13 +88,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Six living-room plan symbols now show how the seats are built (RM9.299). Their footprints, heights, orientations, handedness and 3D models stay the same. W, D and S are width, depth and the shorter side. Positions run from the back to the front.
-  - The freestanding `chair` bends its 12% D backrest around the seat, with a centre-line rise of 13.9% S and the same round ends. The seat’s rear and front corner radii go from 12% S to 31% and 15% S. Chairs tucked under tables keep their drawing.
-  - The `sofa`, `loveseat` and `armchair` get separate rounded cushions. The back pads move from 5–20% D to 7.9–23.2% D and the seats from 20% D plus 1.8% S through 95.5% D to 31.4–93.8% D. The long edges bow out by up to 2.1% and 1.8% S respectively. The corner radii rise from 3.5% and 4.5% S to at most 5% S. Seams widen from 1.8% to 3.2% S. The gap beside a full-depth arm grows from 1.8% to 3.6% S.
-  - The `armchair` shell radius grows from 7% to 11.9% S. Each full-depth arm becomes a pad centred in the same 16% W band, 57% of the band wide and running from 24.6% to 91.1% D. Its ends round to at most 5.2% S. Seat and back each leave 1.6% S inside the band boundary.
-  - At 2000 × 900 mm the `daybed` replaces two 140 × 900 arms (56 mm corners) with 208 × 627.3 round-ended bolsters (104 mm radius) centred at 12.7% and 87.3% W, starting at 20.3% D. The back shrinks from 2000 × 180 (72 mm corners) to 1576 × 58.5 with semicircular ends, starting at 3.5% D. The mattress moves from (158, 198) to (212, 121.5), changes from 1684 × 684 to 1576 × 738 and rounds its corners from 36 to 76.5 mm.
-  - The `bench` replaces two to five full-length joints with two seams between three boards. They stop at rails set 8.8% of the length in from either end.
-
 - Five kitchen and utility symbols read more clearly at 1:100 (card RM9.299). Footprints, heights, orientations and handedness stay the same. Below, width, depth and short side are W, D and S. Depths run from the wall to the front.
   - `dishwasher` replaces two lines at 30% and 50% D with a plate rack. Four teeth centred at offsets of ±9% and ±27% S run from 20% to 65% D, crossing rails 70% S wide at 29% and 56% D. The bar (28% W at 93% D) becomes a recess (44% W by 7% D, centre at 91.5% D, radius 3.5% S).
   - `fridge` adds five rear vents at 10% S pitch from 8.5% to 21.5% S. The bar (32% W at 93% D) becomes a straight recess (48% S by 4.4% S with fully rounded ends). The door face, vertical split and pull centre stay in place.
