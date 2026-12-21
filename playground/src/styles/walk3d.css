@@ -55,8 +55,11 @@
   opacity: 1;
   transition: opacity var(--dur-base) var(--ease-out);
 }
-.p3d-stage[data-walk] .walk-hint {
-  display: inline-flex;
+/* The desktop Walk cue is a mouse-and-hover control; touch screens use the thumb-pad hint. */
+@media (pointer: fine) and (hover: hover) {
+  .p3d-stage[data-walk] .walk-hint {
+    display: inline-flex;
+  }
 }
 @starting-style {
   .walk-hint,
@@ -315,16 +318,15 @@
 }
 @media (pointer: coarse), (hover: none) {
   .walk-hint,
+  .p3d-stage[data-walk] .walk-hint,
   .walk-keys,
-  .walk-lock {
+  .walk-lock,
+  .walk-hint-help,
+  .walk-hint-keys {
     display: none;
   }
   .walk-touch-hint {
     display: inline-flex;
-  }
-  .walk-hint-help,
-  .walk-hint-keys {
-    display: none;
   }
   .walk-stick {
     position: absolute;
