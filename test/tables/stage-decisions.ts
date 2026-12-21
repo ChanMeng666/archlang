@@ -23,6 +23,7 @@ export const DECIDED: Record<AuthoringStage, string[]> = {
   walls: [
     "W_BOUNDARY_NO_WALL",
     "W_EXTERIOR_RING_OPEN",
+    "W_ROOF_CONFLICT",
     "W_ROOM_NOT_ENCLOSED",
     "W_ROOM_OUTSIDE_SHELL",
     "W_ROOM_PAST_ROOF",
@@ -60,6 +61,7 @@ export const DECIDED: Record<AuthoringStage, string[]> = {
     "W_ROOM_NOT_EQUATOR_FACING",
     "W_ROOM_UNREACHABLE",
     "W_ROOM_VIA_PRIVATE",
+    "W_STAIR_NO_TRANSFER",
     "W_STAIR_SIDE_ENTRY",
     "W_SWING_OBSTRUCTED",
     "W_SWING_OVER_STAIR",
