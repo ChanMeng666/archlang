@@ -528,6 +528,7 @@ export const RULE_CLASS: Readonly<Record<string, RuleClass>> = {
   // RM9.298: a stair's pieces, its void and its head edge (`_tail` through `place`) against the carried roof's
   // surfaces and lines, all turned or mirrored together; no compass, no sheet.
   "stair-under-roof": "invariant",
+  "roof-conflict": "invariant",
   "stair-no-transfer": "invariant",
 };
 

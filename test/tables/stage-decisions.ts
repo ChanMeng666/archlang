@@ -23,6 +23,7 @@ export const DECIDED: Record<AuthoringStage, string[]> = {
   walls: [
     "W_BOUNDARY_NO_WALL",
     "W_EXTERIOR_RING_OPEN",
+    "W_ROOF_CONFLICT",
     "W_ROOM_NOT_ENCLOSED",
     "W_ROOM_OUTSIDE_SHELL",
     "W_ROOM_PAST_ROOF",

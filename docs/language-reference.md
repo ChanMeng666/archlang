@@ -3052,6 +3052,9 @@ with [`E_ROOF_WINDOW_HOST`](error-codes.md#e_roof_window_host).
 The window that comes out keeps its sill and head on the old slope in `describe`.
 The opening height check compares only doors, windows and openings in walls.
 
+[`W_ROOF_CONFLICT`](error-codes.md#w_roof_conflict) compares roofs only when their statuses
+match, a roof without `status` counting as `existing`.
+
 ```arch
 plan "Roof in a remodel" {
   units mm
