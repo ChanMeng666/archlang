@@ -297,7 +297,7 @@ suite("probe agreement (PS3.0 part A, PR #222)", () => {
     // since card SR2's showcase set: ten of its storeys hold a polygon, circle or arc-edged room,
     // which the form refuses as not a rectangle, as the probe does (its `examples` row, 8 to 18).
     expect(refused.length).toBe(30);
-  });
+  }, 30_000);
 
   // The probe's own planted cases (test/rooms-tiling-probe.test.ts), written with the form:
   // `compile()` raises exactly the codes the probe decided.

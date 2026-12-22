@@ -39,7 +39,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           check-latest: true
@@ -50,6 +50,70 @@ jobs:
 
       - name: Playground
         run: node scripts/smoke.mjs --site playground --base https://playground.archlang.uk
+
+  # ---------------------------------------------------------------------------
+  # Community package compatibility (advisory, RM-D186). This runs third-party
+  # code against the checkout. A break alerts the owner for release review.
+  # ---------------------------------------------------------------------------
+  community-canary:
+    name: Community canary (archlang-mep)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 15
+    outputs:
+      result: ${{ steps.canary.outcome }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          check-latest: true
+          package-manager-cache: false
+
+      - run: npm ci --ignore-scripts && npm rebuild esbuild
+      - id: canary
+        run: npm run canary:community
+
+  # ---------------------------------------------------------------------------
+  # The 3D package's tarball beside cores FROM npm: the newest one and its peer floor. CI resolves the
+  # core from the workspace, so a published type that names an unreleased core export passes there and
+  # fails here (1.75.0's release found one on release day). A peer floor npm does not have yet (raised
+  # for the next core) is skipped with a notice.
+  # ---------------------------------------------------------------------------
+  pack-3d:
+    name: 3D package beside published cores
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          check-latest: true
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build
+      - name: Prove the tarball beside the peer floor and the newest core
+        run: |
+          floor=$(node -p "require('./packages/archlang-3d/package.json').peerDependencies['@chanmeng666/archlang'].replace(/^\^/, '')")
+          # A lookup that fails is a red job, never "no such version".
+          versions=$(npm view @chanmeng666/archlang versions --json)
+          if ! grep -qF "\"$floor\"" <<< "$versions"; then
+            echo "::notice::npm has no core $floor yet; nothing to prove against."
+            exit 0
+          fi
+          for core in "$floor" latest; do
+            npm -w packages/archlang-3d run prove:pack -- --dir "$RUNNER_TEMP/prove-$core" --core "$core"
+          done
 
   # ---------------------------------------------------------------------------
   # Dependency advisories + registry signatures. Report-only by design: an advisory
@@ -65,7 +129,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           check-latest: true
@@ -119,10 +183,28 @@ jobs:
   secrets:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest
+    env:
+      # The action's own default, written out so its scan and the self-test below run one version.
+      GITLEAKS_VERSION: "8.24.3"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+
+      # `.gitleaks.toml`'s one exception must still hide a digest row and nothing else under this
+      # gitleaks: planted probes, values made at run time. A red here means delete the exception
+      # and return to fingerprints only, not widen it.
+      - name: Self-test the digest-row exception
+        run: |
+          d="$RUNNER_TEMP/gitleaks-bin"
+          mkdir -p "$d"
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL --retry 3 -o "$d/$tarball" "$base/$tarball"
+          curl -fsSL --retry 3 -o "$d/checksums.txt" "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          (cd "$d" && grep " ${tarball}\$" checksums.txt | sha256sum -c -)
+          tar -xzf "$d/$tarball" -C "$d" gitleaks
+          bash scripts/gitleaks-selftest.sh "$d/gitleaks" .gitleaks.toml
 
       - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
@@ -130,10 +212,11 @@ jobs:
           # Free for individual accounts and public repos; a GITLEAKS_LICENSE is only
           # required for repos owned by a GitHub *organization*. Left unset on purpose.
           #
-          # There is deliberately NO config file: verified false positives are excluded one
-          # fingerprint at a time in `.gitleaksignore`, which gitleaks reads by default, so a
-          # bare `gitleaks detect` on a laptop and this job see exactly the same exclusions.
-          # Read that file's header before adding to it.
+          # No config is passed: gitleaks reads `.gitleaks.toml` (the default rules plus one
+          # exception for measured digest rows) and `.gitleaksignore` (single verified false
+          # positives, one fingerprint each) from the checkout by default, so a bare
+          # `gitleaks detect` on a laptop and this job see exactly the same exclusions.
+          # Read both files' headers before adding to either.
 
   # ---------------------------------------------------------------------------
   # Deliberately redundant with ci.yml's push run on `main`. Node 18, Node 20 and Windows
@@ -161,7 +244,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
           check-latest: true
@@ -207,7 +290,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           check-latest: true
@@ -242,15 +325,29 @@ jobs:
   # write the pinned issue. Read it in the run's job summary and the `coverage-summary`
   # artifact. See `docs/testing.md` §1.
   # ---------------------------------------------------------------------------
+  # Three shards, then one merge: the instrumented suite outgrew one 90-minute job. Each shard
+  # writes a vitest blob: its results and its coverage, already converted from v8 to an istanbul
+  # map, written whether or not a test failed. `coverage-report` merges the maps and always writes
+  # the report (vitest's merge has no failure gate, so `reportOnFailure` would do nothing there).
+  # A shard that never finished leaves its part out: the merge records how many of the three it
+  # has in the step summary and in `coverage-shards.json` of the `coverage-summary` artifact, and
+  # with fewer than three the totals are partial and the zero-coverage report is skipped (a module
+  # only the missing shard reaches would read as never entered). Shards balance by uninstrumented
+  # durations (`test/sequencer.ts`); the first run's three took 25.5, 30.4 and 34.1 min (RM9.275),
+  # well inside the 90-minute limit, so they are left as they are.
   coverage:
-    name: Coverage (report-only)
+    name: Coverage shard ${{ matrix.shard }}/3 (report-only)
     runs-on: ubuntu-latest
     continue-on-error: true
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           check-latest: true
@@ -259,11 +356,63 @@ jobs:
       - run: npm ci
 
       - name: Test (+ coverage, report-only)
-        run: npm run test:coverage
+        run: npm run test:coverage -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default --reporter=blob
+
+      - name: Upload the shard's blob
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-blob-${{ matrix.shard }}
+          path: .vitest-reports/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  coverage-report:
+    name: Coverage (report-only)
+    needs: coverage
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 20
+    env:
+      # The number of `coverage` shards: the length of its `matrix.shard` (a matrix cannot read env).
+      SHARD_TOTAL: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          check-latest: true
+          cache: npm
+
+      - run: npm ci
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-blob-*
+          path: .vitest-reports
+          merge-multiple: true
+
+      - name: Merge the shards
+        if: ${{ !cancelled() }}
+        run: |
+          shopt -s nullglob
+          blobs=(.vitest-reports/blob-*.json)
+          n=${#blobs[@]}
+          echo "SHARDS_MERGED=${n}" >> "$GITHUB_ENV"
+          echo "Coverage shards merged: ${n} of ${SHARD_TOTAL}" | tee -a "$GITHUB_STEP_SUMMARY"
+          # The count is written first, so the artifact carries it even when no shard arrived and
+          # the merge below cannot run (`--merge-reports` does not clean `coverage/`).
+          mkdir -p coverage
+          printf '{"shards_merged":%d,"shards_total":%d}\n' "${n}" "${SHARD_TOTAL}" > coverage/coverage-shards.json
+          npx vitest run --merge-reports --coverage
 
       - name: Coverage summary
+        if: ${{ !cancelled() }}
         run: |
-          node --input-type=commonjs -e '
+          node --input-type=commonjs >> "$GITHUB_STEP_SUMMARY" <<'NODE'
           const t = JSON.parse(require("node:fs").readFileSync("coverage/coverage-summary.json", "utf8")).total;
           const rows = ["lines", "statements", "functions", "branches"].map(
             (k) => "| " + k + " | " + t[k].pct + "% | " + t[k].covered + " / " + t[k].total + " |",
@@ -272,12 +421,19 @@ jobs:
             [
               "## Coverage — `src/` (report-only, never gates)",
               "",
+              ...(process.env.SHARDS_MERGED === process.env.SHARD_TOTAL
+                ? []
+                : [
+                    "**Partial: " + (process.env.SHARDS_MERGED || "0") + " of " + process.env.SHARD_TOTAL +
+                      " shards merged.** These totals leave out the missing shards' tests, so they read low.",
+                    "",
+                  ]),
               "| Metric | % | Covered / Total |",
               "| --- | --- | --- |",
               ...rows,
             ].join("\n"),
           );
-          ' >> "$GITHUB_STEP_SUMMARY"
+          NODE
 
       # The totals above cannot show a module that fell to ZERO — it is one row among 111
       # in the `text` reporter and invisible in a four-line total. This names them. It is
@@ -285,13 +441,19 @@ jobs:
       # errors, including a missing coverage file). No thresholds are added — see
       # `docs/testing.md` §1 (coverage is report-only).
       - name: Zero-coverage modules (advisory)
+        if: ${{ !cancelled() }}
+        env:
+          SHARDS_MERGED: ${{ env.SHARDS_MERGED || '0' }}
         run: node scripts/coverage-zero-report.mjs >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload coverage summary
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-summary
-          path: coverage/coverage-summary.json
+          path: |
+            coverage/coverage-summary.json
+            coverage/coverage-shards.json
           if-no-files-found: error
 
   # ---------------------------------------------------------------------------
@@ -313,7 +475,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           check-latest: true
@@ -369,7 +531,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # Node 22, matching ci.yml's e2e-docs leg: archlive.spec.ts imports the
           # playground's `#z=` decoder, which needs `DecompressionStream("deflate-raw")`
@@ -484,7 +646,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           check-latest: true
@@ -562,7 +724,7 @@ jobs:
   # ---------------------------------------------------------------------------
   report:
     name: Report
-    needs: [prod-smoke, audit, secrets, full-matrix, fuzz-deep, e2e-prod, cross-engine]
+    needs: [prod-smoke, audit, secrets, full-matrix, fuzz-deep, e2e-prod, cross-engine, community-canary, pack-3d]
     if: always()
     runs-on: ubuntu-latest
     permissions:
@@ -581,7 +743,7 @@ jobs:
             const { owner, repo } = context.repo;
 
             const failed = Object.entries(needs)
-              .filter(([name, job]) => name !== 'cross-engine' && job.result !== 'success' && job.result !== 'skipped')
+              .filter(([name, job]) => !['cross-engine', 'community-canary'].includes(name) && job.result !== 'success' && job.result !== 'skipped')
               .map(([name, job]) => `- \`${name}\` — **${job.result}**`);
             const advisories = needs.audit?.outputs?.status === 'advisories';
             // ADVISORY signal, treated like the audit's: a divergence writes/updates the issue but
@@ -590,12 +752,16 @@ jobs:
             // show in the body when the issue is written anyway.
             const engines = needs['cross-engine']?.outputs?.status || 'unknown';
             const diverged = engines === 'diverged';
+            const canary = needs['community-canary'].outputs?.result || 'incomplete';
+            const canaryHeading = 'Community package canary (advisory)';
+            await core.summary.addHeading(canaryHeading, 2).addRaw(canary, true).write();
+            const ciRed = failed.length > 0 || advisories || diverged;
             const run = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
 
-            // A fully green night (no failed job, no advisory, no divergence) closes the open
+            // A fully green night (no failed job, no advisory, no divergence, canary green) closes the open
             // issue, so it never outlives the problem it reported. The next bad night opens a
             // fresh one through the path below, which this branch never reaches.
-            if (failed.length === 0 && !advisories && !diverged) {
+            if (!ciRed && canary === 'success') {
               const open = (
                 await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: 'open', per_page: 100 })
               ).find((i) => !i.pull_request && (i.body ?? '').includes(marker));
@@ -625,7 +791,7 @@ jobs:
               marker,
               `_Updated by the [nightly workflow](${run}) — ${new Date().toISOString()}._`,
               '',
-              failed.length > 0 ? `## Failed jobs\n\n${failed.join('\n')}` : '## Failed jobs\n\nNone — every job passed.',
+              failed.length > 0 ? `## Failed jobs\n\n${failed.join('\n')}` : '## Failed jobs\n\nNone.',
               '',
               advisories
                 ? `## Dependency advisories\n\n${needs.audit.outputs.report}`
@@ -633,7 +799,9 @@ jobs:
               '',
               '## Cross-engine determinism (advisory)\n\n`' + engines + '` — see the `engine-digests-report` artifact of [this run](' + run + '). A divergence (not `incomplete`) opens or updates this issue; it never fails the night.',
               '',
-              'Advisories alone never fail the workflow; a failed job does. Close this issue once triaged — the next bad night opens a fresh one.',
+              `## ${canaryHeading}\n\n${canary}`,
+              '',
+              'Advisories and the community package canary never fail the workflow; any other failed job does. A canary result other than success (including skipped or incomplete) keeps this issue open: check its job log. Close this issue once triaged — the next bad night opens a fresh one.',
             ].join('\n');
 
             const issues = await github.paginate(github.rest.issues.listForRepo, {
@@ -646,16 +814,20 @@ jobs:
 
             // `ci-red` is what a session checks first (`gh issue list -l ci-red`). Editing the body
             // notifies nobody, so every red night also posts a comment.
-            await github.rest.issues.createLabel({ owner, repo, name: 'ci-red', color: 'b60205', description: 'CI or nightly is red' }).catch(() => {});
+            if (ciRed) await github.rest.issues.createLabel({ owner, repo, name: 'ci-red', color: 'b60205', description: 'CI or nightly is red' }).catch(() => {});
             const names = failed.length > 0 ? failed.map((f) => f.split('`')[1]).join(', ') : 'none (advisory only)';
-            const comment = `Red nightly: ${run}\nFailed jobs: ${names}`;
+            const comment = ciRed ? `Red nightly: ${run}\nFailed jobs: ${names}` : `${canaryHeading}: ${canary}. ${run}`;
             if (existing) {
               await github.rest.issues.update({ owner, repo, issue_number: existing.number, title, body });
-              await github.rest.issues.addLabels({ owner, repo, issue_number: existing.number, labels: ['ci-red'] });
+              if (ciRed) {
+                await github.rest.issues.addLabels({ owner, repo, issue_number: existing.number, labels: ['ci-red'] });
+              } else if (existing.labels.some(label => label.name === 'ci-red')) {
+                await github.rest.issues.removeLabel({ owner, repo, issue_number: existing.number, name: 'ci-red' });
+              }
               await github.rest.issues.createComment({ owner, repo, issue_number: existing.number, body: comment });
               core.info(`updated #${existing.number}`);
             } else {
-              const { data } = await github.rest.issues.create({ owner, repo, title, body, labels: ['ci-red'] });
+              const { data } = await github.rest.issues.create({ owner, repo, title, body, labels: ciRed ? ['ci-red'] : [] });
               await github.rest.issues.createComment({ owner, repo, issue_number: data.number, body: comment });
               core.info(`created #${data.number}`);
             }

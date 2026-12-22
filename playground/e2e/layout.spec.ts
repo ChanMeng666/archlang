@@ -202,12 +202,14 @@ test.describe("phone layout", () => {
     await expect(page.locator("#checksView")).toBeVisible();
     await expect(page.locator("#lintOutput")).toBeVisible();
     await expect(page.locator(".out-tabs")).toBeHidden();
-    await errors.locator(".diag-head code").first().tap();
+    // The row's message (card RM9.232: the code is in its Details now), which opens the Details.
+    await errors.locator(".diag-head").first().tap();
+    await expect(errors.locator(".diagrow").first()).toHaveClass(/open/);
     await expectNoClippedRow(page);
     await expectLastLineReachable(errors);
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
 
-    // Its line:col goes to the source.
+    // Its line:col, in the opened Details, goes to the source.
     await errors.locator(".diag-loc").first().tap();
     await expect(page.locator(".mview[data-mview=code]")).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator(".cm-content")).toBeInViewport();
@@ -221,9 +223,9 @@ test.describe("phone layout", () => {
   // checkbox (its label is the target) are not measured; neither is the Intent text box.
   test("controls are touch-sized: 44 × 44 at least", async ({ page }) => {
     const CONTROLS = [
-      "header button, header select, header summary, .mview, .stage-switch button, .lv-btn, .pz-toolbar button",
+      "header button, header select, #gallery > summary, #share > summary, #more > summary, .mview, .stage-switch button, .lv-btn, .pz-toolbar button",
       "#preview3d button, .knobs-head, #statusDismiss, #statusAction, .checks button",
-      ".tools-panel button, .tools-panel select, .tools-panel .tb-check, .tools-panel a",
+      ".tools-panel button, .tools-panel select, .tools-panel .tb-check, .tools-panel a, .tools-panel summary",
       ":is(#factsView, #checksView) :is(button, select, summary, input:not([type=checkbox]))",
       "#errors button",
     ].join(", ");
@@ -242,7 +244,7 @@ test.describe("phone layout", () => {
       );
     await page.goto(`/${await shareHash(TOWNHOUSE)}`);
     await waitForPlan(page);
-    await expect(page.locator("header summary")).toHaveCount(3);
+    await expect(page.locator("#gallery > summary, #share > summary, #more > summary")).toHaveCount(3);
     await expect(page.locator(".lv-btn")).toHaveCount(3);
     await expect(page.locator(".pz-viewport .knobs-head")).toBeVisible();
     expect(await tooSmall(), "view mode, the drawing").toEqual([]);
@@ -255,7 +257,19 @@ test.describe("phone layout", () => {
     for (const id of ["#share", "#more"]) {
       await page.locator(`${id} > summary`).tap();
       await expect(page.locator(`${id} .tools-panel`)).toBeVisible();
+      if (id === "#more") {
+        // Related sites (and the community preview) wait behind Links (RM9.354).
+        await page.locator("#more details.tools-links > summary").tap();
+        await expect(page.locator("#more details.tools-links")).toHaveAttribute("open", "");
+      }
       expect(await tooSmall(), `view mode, ${id} open`).toEqual([]);
+      if (id === "#more") {
+        const preview = page.locator("#more .community-link img");
+        await preview.scrollIntoViewIfNeeded();
+        await expect(preview).toBeInViewport({ ratio: 1 });
+        const panel = page.locator("#more .tools-panel");
+        expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      }
       await page.locator(`${id} > summary`).tap();
       await expect(page.locator(`${id} .tools-panel`)).toBeHidden();
     }
@@ -485,7 +499,7 @@ test.describe("phone layout", () => {
       });
     expect(await rendered()).toBe("rendered");
     await setEditorSource(page, BROKEN_PLAN);
-    await expect(live).toHaveText(/^\d+ errors?$/);
+    await expect(live).toHaveText(/^\d+ errors?\.\s+Showing the previous plan\.$/);
     expect(await rendered(), "still drawn while it speaks").toBe("rendered");
     // It mirrors the stage's notice word for word.
     await expect(page.locator("#statusText")).toHaveText((await live.textContent()) ?? "");
@@ -506,6 +520,7 @@ test.describe("phone layout", () => {
     await waitForPlan(page);
     expect((await visible("button")).filter((t) => t === "Plan" || t === "3D")).toEqual(["Plan", "3D"]);
     await expect(page.locator(".stage-switch")).toBeVisible();
+    await expect(page.locator("#walkFromPlan")).toBeVisible();
     await page.goto("about:blank");
     await page.goto("/#edit");
     await waitForPlan(page);
@@ -520,6 +535,9 @@ test.describe("phone layout", () => {
       "Facts",
       "Checks",
     ]);
+    // Priority 3 UX: Walk from the plan is view-mode only; edit mode uses the 3D panel's Walk.
+    await page.locator('.mview[data-mview="plan"]').tap();
+    await expect(page.locator("#walkFromPlan")).toBeHidden();
     // Each view opens its tab, and the switcher follows a tab opened another way.
     for (const [view, tab] of [
       ["3d", "preview3d"],
@@ -735,6 +753,10 @@ test.describe("the phone page is one screen (card MP1)", () => {
           await page.locator(`${id} > summary`).tap();
           await expect(page.locator(id)).toHaveAttribute("open", "");
           if (id === "#gallery") await expect(page.locator("#galleryPanel .gal-card").first()).toBeVisible();
+          if (id === "#more") {
+            await page.locator("#more details.tools-links > summary").tap();
+            await expect(page.locator("#more details.tools-links")).toHaveAttribute("open", "");
+          }
           expect(await tooSmall(page), `view mode, ${id} open`).toEqual({ text: [], fields: [] });
           await page.locator(`${id} > summary`).tap();
           await expect(page.locator(id)).not.toHaveAttribute("open", "");
@@ -776,9 +798,9 @@ test.describe("a touch tablet at 1024x768 (card MP1)", () => {
 
   test("every visible control is touch-sized", async ({ page }) => {
     const CONTROLS = [
-      "header button, header select, header summary, .stage-switch button, .lv-btn, .pz-toolbar button, .tab",
+      "header button, header select, #gallery > summary, #share > summary, #more > summary, .stage-switch button, .lv-btn, .pz-toolbar button, .tab",
       "#preview3d button, .knobs-head, #statusDismiss, .checks button",
-      ".tools-panel button, .tools-panel select, .tools-panel .tb-check, .tools-panel a",
+      ".tools-panel button, .tools-panel select, .tools-panel .tb-check, .tools-panel a, .tools-panel summary",
       ":is(#factsView, #checksView) :is(button, select, summary, input:not([type=checkbox]))",
       "#errors button",
     ].join(", ");
@@ -798,7 +820,7 @@ test.describe("a touch tablet at 1024x768 (card MP1)", () => {
     expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches), "a touch screen").toBe(true);
     await page.goto(`/${await shareHash(TOWNHOUSE)}`);
     await waitForPlan(page);
-    await expect(page.locator("header summary")).toHaveCount(3);
+    await expect(page.locator("#gallery > summary, #share > summary, #more > summary")).toHaveCount(3);
     await expect(page.locator(".lv-btn")).toHaveCount(3);
     await expect(page.locator(".pz-viewport .knobs-head")).toBeVisible();
     expect(await tooSmall(), "view mode, the drawing").toEqual([]);
@@ -815,6 +837,10 @@ test.describe("a touch tablet at 1024x768 (card MP1)", () => {
     for (const id of ["#share", "#more"]) {
       await page.locator(`${id} > summary`).tap();
       await expect(page.locator(`${id} .tools-panel`)).toBeVisible();
+      if (id === "#more") {
+        await page.locator("#more details.tools-links > summary").tap();
+        await expect(page.locator("#more details.tools-links")).toHaveAttribute("open", "");
+      }
       expect(await tooSmall(), `view mode, ${id} open`).toEqual([]);
       await page.locator(`${id} > summary`).tap();
       await expect(page.locator(`${id} .tools-panel`)).toBeHidden();

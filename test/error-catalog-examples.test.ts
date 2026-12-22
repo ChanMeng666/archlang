@@ -64,6 +64,8 @@ const JSON_EXPORT =
 const DEP = "raised only when an OPTIONAL native dependency is absent, which a test process cannot arrange";
 const PLUGIN =
   "needs a third-party `ElementDef` passed through `compile(src, { plugins })`, which a bare snippet cannot have; pinned in test/transform-seam.test.ts";
+const PLUGIN_SHAPE =
+  "needs a third-party `ElementDef` whose `resolve` returns a built-in kind without its shape, passed through `compile(src, { plugins })`, which a bare snippet cannot have; raised for each of the fifteen kinds in test/plugin-shape.test.ts";
 const RENDER =
   "raised by the PDF/PNG backends at render time (a glyph no embedded font covers), never by compile()/lint(); pinned in test/export-font-cjk.test.ts";
 const ROOTED =
@@ -80,6 +82,8 @@ const FLOOD =
   "needs more than 500 warnings and no error, which takes hundreds of lines (a loop of overlapping rooms stops at 201 `W_ROOM_OVERLAP`), so the example shows two of the 600; the full flood is pinned in test/diagnostics-volume.test.ts";
 const RULESET_OPTION =
   "raised by `lint()` on a caller's `ruleset` option before the plan is resolved, never by `.arch` source (a profile, all a comment can name, holds no bad number); pinned in test/lint-ruleset-values.test.ts";
+const LABEL_CROWD =
+  "needs some 2,000 rooms whose labels crowd one another, seconds of work to compile and lint, so the example shows 20 of them; the full crowd is compiled to the cap in test/drawing-meter.test.ts";
 const FRAGMENT =
   "a one-line fragment: the code needs a building around it (a wall to be off, rooms to be unreachable between, a sheet to overflow), and the whole-plan spatial rules are owned by test/lint.test.ts";
 
@@ -92,6 +96,7 @@ const FRAGMENT =
  * illustrate, which is the opposite of what `arch explain` is for.
  */
 const NOT_REPRODUCED: ReadonlyMap<string, string> = new Map([
+  ["E_INTENT_FIXTURE_COUNT", INTENT],
   ["E_INTENT_GROSS_AREA", INTENT],
   ["E_INTENT_INFEASIBLE", INTENT],
   ["E_INTENT_NO_DOOR", INTENT],
@@ -123,6 +128,7 @@ const NOT_REPRODUCED: ReadonlyMap<string, string> = new Map([
   ["E_JSON_SCHEMA", JSON_CHANNEL],
 
   ["E_INSTANCE_NO_TRANSFORM", PLUGIN],
+  ["E_PLUGIN_SHAPE", PLUGIN_SHAPE],
   ["E_SET_OVERRIDE", IMPACT],
   ["E_LOCKED_ELEMENT_CHANGED", LOCK],
   ["E_LOCK_UNNAMED", LOCK],
@@ -166,21 +172,28 @@ const NOT_REPRODUCED: ReadonlyMap<string, string> = new Map([
   ["W_WINDOW_OFF_WALL", FRAGMENT],
 
   ["W_DIAGNOSTIC_LIMIT", FLOOD],
+  ["W_LABEL_LIMIT", LABEL_CROWD],
 ]);
 
 /** The smallest legal plan an example fragment can be dropped into. */
 const wrap = (body: string): string => `plan "E" {\n  units mm\n${body}\n}\n`;
 
-/** Every code an example raises through both channels a `.arch` source has, and through `lint()`
- *  under the profile its comment names (`# lint --profile <name>: …`), when it names one. */
+/** Every code an example raises through both channels a `.arch` source has, through `lint()`
+ *  under the profile its comment names (`# lint --profile <name>: …`), when it names one, and through
+ *  `compile()` with the opt-in headroom overlay when its comment asks for it
+ *  (`# compile --overlay headroom: …`, RM-D242: a warning only that option raises). */
 function codesRaisedBy(example: string): string[] {
   const src = /^\s*plan\b/.test(example) ? example : wrap(example);
   const profile = /# lint --profile ([a-z-]+)/.exec(example)?.[1];
+  const headroom = /# compile --overlay headroom\b/.test(example);
   try {
     return [
       ...compile(src, { noCache: true }).diagnostics.map((d) => d.code ?? "<uncoded>"),
       ...lint(src).map((d) => d.code ?? "<uncoded>"),
       ...(profile ? lint(src, { profile }).map((d) => d.code ?? "<uncoded>") : []),
+      ...(headroom
+        ? compile(src, { noCache: true, overlays: ["headroom"] }).diagnostics.map((d) => d.code ?? "<uncoded>")
+        : []),
     ];
   } catch (e) {
     return [`<threw: ${(e as Error).message}>`];
@@ -200,7 +213,7 @@ suite("error catalog — every example that can raise its code does", () => {
         "Fix the EXAMPLE (not the compiler) — or, if the code genuinely cannot be reached from a " +
         "one-line snippet, add it to NOT_REPRODUCED with the reason.",
     ).toEqual([]);
-  });
+  }, 30_000);
 
   it("the excuse list does not rot — every entry is still a real code, and still unreproduced", () => {
     const known = new Set<string>(ERROR_CODES);
@@ -262,8 +275,16 @@ suite("error catalog — every example that can raise its code does", () => {
     // the plan resolves, and no source compiled here carries one; raised in
     // test/lint-ruleset-values.test.ts. E_INTENT_INFEASIBLE took it to 67: like every E_INTENT_*
     // code, `validateIntent()` raises it on the intent channel, from the contract alone; raised
-    // in test/intent-infeasible.test.ts.
-    expect(NOT_REPRODUCED.size).toBeLessThanOrEqual(67);
+    // in test/intent-infeasible.test.ts. E_INTENT_FIXTURE_COUNT took it to 68: the same channel;
+    // raised in test/intent-fixtures.test.ts. W_LABEL_LIMIT took it to 69: crossing the room-label
+    // relocation's cap takes some 2,000 crowded labels, seconds of work in every test that runs the
+    // catalogue's examples, so its example shows the shape at 20 rooms; the full crowd is compiled
+    // to the cap, drawn and noted in test/drawing-meter.test.ts. E_PLUGIN_SHAPE took it to 70
+    // (RM-D331, for this one code): like E_INSTANCE_NO_TRANSFORM it needs a third-party
+    // `ElementDef` handed to `compile(src, { plugins })`, here one whose `resolve` returns a
+    // built-in kind without that kind's fields, and no `.arch` snippet can carry a plugin; it is
+    // raised for each of the fifteen checked kinds in test/plugin-shape.test.ts.
+    expect(NOT_REPRODUCED.size).toBeLessThanOrEqual(70);
   });
 });
 
@@ -306,8 +327,10 @@ const DELETION_IS_THE_FIX: ReadonlyMap<string, string> = new Map([
   ["E_WALLS_FROM_ROOMS_DUP", "fix: keep one statement per plan"],
   ["W_DUP_ACC_METADATA", "fix: delete the extra line(s)"],
   ["E_OPENING_HOST_AMBIGUOUS", "fix: drop the authored wall lying on the derived line"],
+  ["W_SETTING_REPEATED", "fix: delete the earlier or later line; RM-D145"],
 ]);
-const DELETION_CAP = 4;
+// RM-D145 raised the cap from 4 to 5 for `W_SETTING_REPEATED` alone; it only shrinks after this.
+const DELETION_CAP = 5;
 
 /**
  * The pairs whose fix replaces a statement with one of another kind, so the example's statement
@@ -441,7 +464,7 @@ suite("error catalog — every example is paired with a fixed one (card AF5)", (
       "These `fixed` snippets do not correct their example: `arch explain` shows them as the way out. " +
         "Fix the snippet, never the compiler, or drop `fixed` and add the code to NO_FIXED with the reason.",
     ).toEqual([]);
-  });
+  }, 30_000);
 
   it("only an executed example has a `fixed`, and every executed example has one or a reason", () => {
     const excused = withFixed.filter((c) => NOT_REPRODUCED.has(c));

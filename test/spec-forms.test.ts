@@ -149,6 +149,15 @@ const POSITIVE: Snippet[] = [
   },
   {
     keyword: "wall",
+    // BW15.4: an annotation of the side earth lies on, after `status`, before the point body.
+    note: "`retaining left|right` after `status`, and alone",
+    src: plan(
+      `  wall id=t garden thickness 300 status new retaining right { (0,6000) (6000,6000) }\n` +
+        `  wall id=u garden thickness 300 retaining left { (0,7000) (6000,7000) }`,
+    ),
+  },
+  {
+    keyword: "wall",
     note: "the pairwise forms (ADR 0028 §4): `between <A> and <B>`, `around [<A> …]`",
     src: plan(
       `  room id=a at (0,0) size 4000x5000\n  room id=b at (4000,0) size 4000x5000\n` +
@@ -174,6 +183,14 @@ const POSITIVE: Snippet[] = [
     note: "polygonal ring with a label override",
     src: plan(
       `  room id=p polygon (0,0) (6000,0) (6000,4000) (3000,4000) (3000,2000) (0,2000) label "L" at (1500,1000)`,
+    ),
+  },
+  {
+    keyword: "room",
+    note: "floor boards with every clause: joint, along by axis and by angle, origin",
+    src: plan(
+      `  room id=a at (0,0) size 4000x3000 floor boards 240x7000 joint 1 along y origin (1845,0)\n` +
+        `  room id=b at (4000,0) size 3000x3000 floor boards 180x2000 along 30`,
     ),
   },
   {
@@ -259,6 +276,13 @@ const POSITIVE: Snippet[] = [
     note: "every kind, with the clauses each one accepts",
     src: plan(
       `${BOX}\n  door hinged on w1 at 5% width 900 hinge right\n  door sliding on w1 at 15% width 900 slide left open 0.5\n  door barn on w1 at 25% width 900 swing out slide right\n  door bifold on w1 at 35% width 900 swing in\n  door pocket on w1 at 45% width 900 slide left\n  door garage on w1 at 60% width 2400`,
+    ),
+  },
+  {
+    keyword: "door",
+    note: "barn/pocket `slide both` = two leaves of width/2, one per jamb",
+    src: plan(
+      `${BOX}\n  door barn on w1 at 25% width 1600 swing in slide both open 0.5\n  door pocket on w1 at 75% width 1200 slide both`,
     ),
   },
   {
@@ -433,6 +457,17 @@ const POSITIVE: Snippet[] = [
     src: plan(`  let h = 3200\n  height h\n  room id=r1 at (0,0) size 4000x3000`),
   },
   {
+    keyword: "level",
+    // BW11: `datum level <n>`, taught on the `level` line; the upper storey is ±0, so the lower one
+    // reports a negative elevation.
+    note: "`datum level <n>` names a declared storey, beside the `level` blocks",
+    src: plan(
+      `  datum level 1
+  level 0 "Basement" { room id=r0 at (0,0) size 4000x3000 }
+  level 1 "Ground" { room id=r1 at (0,0) size 4000x3000 }`,
+    ),
+  },
+  {
     keyword: "accTitle",
     note: "plan-level accessible name",
     src: plan(`  accTitle "Studio"\n  room id=r1 at (0,0) size 4000x3000`),
@@ -549,6 +584,13 @@ const POSITIVE: Snippet[] = [
     ),
   },
   {
+    keyword: "schedule",
+    note: "`outdoor` subject, beside `rooms` and `openings`: named surfaces grouped by zone",
+    src: plan(
+      `  paper A3\n  schedule outdoor\n  schedule rooms\n  room id=r1 at (0,0) size 4000x3000 label "Hall"\n  zone u8 "Unit 8" {\n    outdoor paving at (0,4000) size 2500x5000 label "S12"\n  }\n  outdoor driveway id=aisle at (2500,4000) size 6000x5000`,
+    ),
+  },
+  {
     keyword: "notes",
     note: "one or more strings; repeats append",
     src: plan(
@@ -569,10 +611,39 @@ const POSITIVE: Snippet[] = [
   },
   {
     keyword: "site",
-    note: "street required, hemisphere optional",
+    note: "every field optional, at least one written (RM-D144): a street and its hemisphere",
     src: plan(`  site { street north hemisphere south }\n  room id=r1 at (0,0) size 4000x3000`),
   },
+  {
+    keyword: "site",
+    // RM-D144: a site with no street, only its lot and ground.
+    note: "no street: a `boundary` and a `ground` alone",
+    src: plan(
+      `  site { boundary (-1000,-1000) (5000,-1000) (5000,4000) (-1000,4000) ground -300 }\n  room id=r1 at (0,0) size 4000x3000`,
+    ),
+  },
   { keyword: "site", note: "street alone (hemisphere defaults)", src: plan(`  site { street west }`) },
+  {
+    keyword: "site",
+    // BW11: one constant outdoor ground level, relative to the datum, signed.
+    note: "`ground <mm>` below ±0",
+    src: plan(`  site { street south ground -450 }
+  room id=r1 at (0,0) size 4000x3000`),
+  },
+  {
+    keyword: "site",
+    // BW15.1: ±0's absolute elevation and its vertical datum's name, a label.
+    note: '`datum <mm> "<system>"` alone',
+    src: plan(`  site { datum 680960 "DHHN2016" }
+  room id=r1 at (0,0) size 4000x3000`),
+  },
+  {
+    keyword: "site",
+    // BW15.2: the ground as surveyed triangles, whole mm, z against ±0; two faces sharing an edge.
+    note: "`terrain { tri (x,y,z) (x,y,z) (x,y,z) … }` alone",
+    src: plan(`  site { terrain { tri (0,0,0) (4000,0,0) (0,3000,-120) tri (4000,0,0) (4000,3000,0) (0,3000,-120) } }
+  room id=r1 at (0,0) size 4000x3000`),
+  },
   {
     keyword: "place",
     note: "as + at required; rotate and mirror",
@@ -596,6 +667,35 @@ const POSITIVE: Snippet[] = [
     keyword: "roof",
     note: "the explicit ring — no wall needed at all",
     src: plan(`  roof polygon (0,0) (9000,0) (9000,6000) (0,6000)`),
+  },
+  {
+    keyword: "roof",
+    note: "declared planes: a gable `ridge x|y` with every optional clause (`eaves`, `ceiling`, `flat`)",
+    src: plan(`${BOX}\n  roof overhang 600 ridge x pitch 35 eaves 2400 ceiling 900 flat 2200`),
+  },
+  {
+    keyword: "roof",
+    note: "…the lining at its own rise over run (`slope`, after `ceiling`), exact as written",
+    src: plan(`${BOX}\n  roof overhang 600 ridge x pitch 45 eaves 2400 ceiling 900 slope 3/4 flat 2200`),
+  },
+  {
+    keyword: "roof",
+    note: "…a mono-pitch `rise`, on the explicit ring (no `ceiling` there)",
+    src: plan(`  roof polygon (0,0) (9000,0) (9000,6000) (0,6000) rise left pitch 15`),
+  },
+  {
+    keyword: "roof",
+    note: "…faces by wall segment, with a lined hip roof and a collar",
+    src: plan(
+      `${BOX}\n  roof overhang 400 wall w1 edges eave eave eave eave pitch 37 eaves 1250 ceiling 800 slope 3/4 flat 2240`,
+    ),
+  },
+  {
+    keyword: "roof",
+    note: "…faces by edge on the explicit ring (`edges eave|verge|wall`, one word per point), hips drawn dashed",
+    src: plan(
+      `  roof polygon (5020, 13140) (5020, 17140) (-1797, 17140) (-4140, 14797) (-4140, 12740) (-140, 12740) (-140, 13140) edges verge eave eave eave verge wall wall pitch 7 eaves 2500`,
+    ),
   },
   // --- void ------------------------------------------------------------------
   {
@@ -704,6 +804,28 @@ const POSITIVE: Snippet[] = [
       `  room id=a at (0,0) size 6000x4000\n  section B (2000,-1000)->(2000,5000) look west\n  section 2 (-1000,1000)->(7000,1000) look south`,
     ),
   },
+  // --- route (RM9.79) ----------------------------------------------------------
+  {
+    keyword: "route",
+    note: "the id, a kind word, a point list and a label; drawn by `show route <kind>`",
+    src: plan(
+      `  room id=a at (0,0) size 6000x4000\n  route id=t service (0,5000) (6000,5000) (6000,6000) label "Trench"\n  show route service`,
+    ),
+  },
+  {
+    keyword: "route",
+    note: "the other three kinds, hidden: no `show`",
+    src: plan(
+      `  room id=a at (0,0) size 6000x4000\n  route ped (0,-500) (6000,-500)\n  route veh (0,-1000) (6000,-1000)\n  route fire (0,-1500) (6000,-1500)`,
+    ),
+  },
+  {
+    keyword: "roof_window",
+    note: "in a gable's plane, found by its centre; and one naming its roof",
+    src: plan(
+      `${BOX}\n  roof overhang 600 ridge x pitch 35\n  roof_window id=rw1 at (2000,1200) width 780 length 1180\n  roof_window at (6000,3800) width 680 length 980 roof roof_1 status new`,
+    ),
+  },
   // --- site boundary ---------------------------------------------------------
   {
     keyword: "site",
@@ -762,6 +884,52 @@ const NEGATIVE: Negative[] = [
     channel: "compile",
     note: "a `clear` on a multi-storey plan's `height` line (RM-D17): each storey writes its own",
     src: plan(`  height 3000 clear 2400\n  level 1 { room id=r1 at (0,0) size 4000x3000 }`),
+  },
+  {
+    code: "E_DATUM_LEVEL",
+    channel: "compile",
+    note: "a `datum level` that names no declared storey (BW11)",
+    src: plan(`  datum level 3
+  level 1 { room id=r1 at (0,0) size 4000x3000 }`),
+  },
+  {
+    code: "E_GROUND_RANGE",
+    channel: "compile",
+    note: "a site `ground` more than 100 m from the datum (BW11)",
+    src: plan(`  site { street south ground -450000 }`),
+  },
+  {
+    code: "E_SITE_DATUM",
+    channel: "compile",
+    note: "a site `datum` with no vertical datum named (BW15.1): the spec's `<system>` is not optional",
+    src: plan(`  site { datum 680960 }`),
+  },
+  {
+    code: "E_TERRAIN_POINT",
+    channel: "compile",
+    note: "a terrain point written in metres (BW15.2): the spec says whole mm",
+    src: plan(`  site { terrain { tri (0,0,0) (4,0,0) (0,3,0.12) } }`),
+  },
+  {
+    code: "E_TERRAIN_OVERLAP",
+    channel: "compile",
+    note: "two terrain faces over the same ground (BW15.2): they are surveyed faces, one surface",
+    src: plan(`  site { terrain { tri (0,0,0) (4000,0,0) (0,3000,0) tri (100,100,0) (5000,100,0) (100,5000,0) } }`),
+  },
+  {
+    code: "E_RETAINING_SIDE",
+    channel: "compile",
+    note: "`retaining` with no side (BW15.4): the spec's `left|right` is not optional",
+    src: plan(`  wall id=t garden thickness 300 retaining { (0,6000) (6000,6000) }`),
+  },
+  {
+    code: "E_RETAINING_SIDE",
+    channel: "compile",
+    note: "`retaining` on a pairwise wall (BW15.4): its direction comes from the rooms",
+    src: plan(
+      `  room id=a at (0,0) size 4000x5000\n  room id=b at (4000,0) size 4000x5000\n` +
+        `  wall id=p partition thickness 100 retaining left between a and b`,
+    ),
   },
   {
     code: "W_CLEAR_HEIGHT_MISMATCH",
@@ -885,6 +1053,12 @@ const NEGATIVE: Negative[] = [
   {
     code: "E_DOOR_KIND_CLAUSE",
     channel: "compile",
+    note: "`slide both` is barn/pocket only: bypass panels never leave the reveal",
+    src: plan(`${BOX}\n  door sliding on w1 at 50% width 1600 slide both`),
+  },
+  {
+    code: "E_DOOR_KIND_CLAUSE",
+    channel: "compile",
     note: "`hinge` is hinged-only",
     src: plan(`${BOX}\n  door pocket on w1 at 50% width 900 hinge left`),
   },
@@ -985,7 +1159,7 @@ const NEGATIVE: Negative[] = [
   {
     code: "E_SITE_NO_STREET",
     channel: "compile",
-    note: "`street` is required — never a silent default",
+    note: "an empty `site` says nothing — never a silent default (RM-D144)",
     src: plan(`  site { }`),
   },
   {
@@ -1073,6 +1247,18 @@ const NEGATIVE: Negative[] = [
     src: plan(`${ROOM}\n  roof overhang 600`),
   },
   {
+    code: "E_ROOF_WINDOW_HOST",
+    channel: "compile",
+    note: "a roof window sits in a declared plane: an outline alone has none",
+    src: plan(`${BOX}\n  roof overhang 600\n  roof_window at (4000,1200) width 780 length 1180`),
+  },
+  {
+    code: "E_ROOF_WINDOW_FACE",
+    channel: "compile",
+    note: "the footprint must stay in one face: this one crosses the ridge",
+    src: plan(`${BOX}\n  roof overhang 600 ridge x pitch 35\n  roof_window at (4000,2300) width 780 length 1180`),
+  },
+  {
     code: "E_ROOF_WALL",
     channel: "compile",
     note: "an open polyline is not a ring — an overhang is offset from a loop",
@@ -1104,6 +1290,18 @@ const NEGATIVE: Negative[] = [
     channel: "compile",
     note: "a component has no building-scale wall ring to offset from",
     src: plan(`  component wing() { roof overhang 600 }\n  wing()`),
+  },
+  {
+    code: "E_ROOF_PITCH",
+    channel: "compile",
+    note: "declared planes need a rectangle (the spec's `Pitch (rectangle; …)`)",
+    src: plan(`  roof polygon (0,0) (6000,0) (6000,3000) (3000,3000) (3000,5000) (0,5000) rise up pitch 20`),
+  },
+  {
+    code: "E_ROOF_CEILING",
+    channel: "compile",
+    note: "`ceiling` is `overhang` only: a `polygon` has no wall face to measure the kneewall from",
+    src: plan(`  roof polygon (0,0) (9000,0) (9000,6000) (0,6000) ridge x pitch 30 ceiling 800`),
   },
   {
     code: "E_VOID_SIZE",
@@ -1269,7 +1467,7 @@ const PARSE_ERRORS: { note: string; src: string }[] = [
     src: plan(`  furniture bed size 1600x2000 at (0,0)`),
   },
   {
-    note: "`rooms` is the only `schedule` subject",
+    note: "`schedule` takes only its closed subjects (`rooms`, `openings`, `outdoor`)",
     src: plan(`  schedule doors`),
   },
   {
@@ -1508,6 +1706,8 @@ describe("spec.llm.md — the gate is not vacuous", () => {
     // The leading keyword itself is dropped; a DIFFERENT keyword would not be.
     expect(clauseAtoms("widget foo bar", "widget")).toEqual(["foo", "bar"]);
     expect(clauseAtoms("widget foo bar", "gadget")).toEqual(["widget", "foo", "bar"]);
+    // A 3D point template is a coordinate template too; its clause word is not.
+    expect(clauseAtoms("widget { tri (x,y,z) (x, y, z) … }", "widget")).toEqual(["tri"]);
   });
 
   it("a planted new clause with no snippet is actually caught", () => {
@@ -1625,12 +1825,24 @@ describe("spec.llm.md — the lead example and every fence", () => {
   });
 
   it("every ```arch fence on the page compiles with no error", () => {
-    const fences = archFences(specText());
-    expect(fences.length).toBe(2 + SPEC_EXAMPLES.length);
-    // The Structure fence is a skeleton with `…` placeholders, not a plan; every other fence compiles.
-    const plans = fences.filter((f) => !f.includes("# … elements and scripting …"));
-    expect(plans.length).toBe(fences.length - 1);
-    expect(plans.map((f) => errorsOf(f).map((d) => d.message))).toEqual(plans.map(() => []));
+    const doc = specText();
+    const fences = archFences(doc);
+    expect(fences.length).toBe(1 + SPEC_EXAMPLES.length);
+    // The Structure fence is a skeleton with `…` placeholders, not a plan, so it is `arch static`:
+    // the docs site publishes this page as /spec, where a plain `arch` fence becomes a live widget,
+    // and the skeleton rendered an empty plan there (W_EMPTY_PLAN). Every plain fence compiles.
+    expect(fences.some((f) => f.includes("# … elements and scripting …"))).toBe(false);
+    const lf = doc.replace(/\r\n/g, "\n");
+    const skeleton = lf.indexOf('\n```arch static\nplan "Title" {\n');
+    expect(skeleton, "the Structure skeleton is an `arch static` fence").toBeGreaterThan(0);
+    const placeholder = lf.indexOf("# … elements and scripting …", skeleton);
+    expect(placeholder).toBeGreaterThan(skeleton);
+    const close = lf.indexOf("\n```\n", skeleton + 1);
+    expect(placeholder, "the placeholder sits inside that fence").toBeLessThan(close);
+    // Static on the site, still concrete: its setting forms compile, with no error.
+    const body = lf.slice(lf.indexOf("\n", skeleton + 1) + 1, close);
+    expect(errorsOf(body).map((d) => d.message)).toEqual([]);
+    expect(fences.map((f) => errorsOf(f).map((d) => d.message))).toEqual(fences.map(() => []));
   });
 
   it("skills/archlang/SKILL.md leads with the same example, verbatim", () => {

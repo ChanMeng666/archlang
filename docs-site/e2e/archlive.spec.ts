@@ -53,7 +53,9 @@ test.describe("the widget hydrates into a live compiler", { tag: "@prod" }, () =
     expect(ssr, "the no-JS fallback must be in the SSR HTML").toContain("archlive-fallback");
 
     // 2. The same page, hydrated: the fallback is gone and a real editor + drawing is there.
+    // A widget mounts only when it is near the window (`hydrateOnVisible` in the theme), so go to it.
     await page.goto(FENCE_PAGE);
+    await page.locator(".archlive, .archlive-fallback").first().scrollIntoViewIfNeeded();
     await expect(page.locator(".archlive").first()).toBeVisible();
     await expect(page.locator(".archlive-fallback")).toHaveCount(0);
     const editors = page.locator(".archlive-editor textarea");
@@ -98,7 +100,8 @@ test.describe("editing recompiles", () => {
     // reader never takes it for the source in front of them: the error's line says why, with its
     // code and place, as the CLI prints it.
     const error = widget.locator(".archlive-error.is-shown");
-    await expect(error).toHaveText(/^E_[A-Z_]+ .+ \d+:\d+$/);
+    // Diagnostic line, then "Showing the previous plan." when a last good drawing is kept (RM9.354).
+    await expect(error).toHaveText(/^E_[A-Z_]+ .+ \d+:\d+\. Showing the previous plan\.$/);
     await expect(widget.locator(".archlive-svg.is-stale svg")).toHaveCount(1);
     // …and the widget does not change height under the reader.
     expect((await widget.boundingBox())!.height).toBe(height);
@@ -312,4 +315,35 @@ test.describe("the rendered colour scheme is a per-widget checkbox", () => {
     const rowBox = (await page.locator(".archlive-themerow").first().boundingBox())!;
     expect(rowBox.y, "the checkbox row is outside the bar").toBeLessThan(barBox.y);
   });
+});
+
+test.describe("the bar's links keep their width", () => {
+  // SR6.6: on /examples the bar holds the facts and two links in half a doc column, and
+  // "Plan and source →" was squeezed to 35 px, one word a line. It keeps its own width now
+  // (the links take a line of their own when they do not fit beside the facts).
+  for (const width of [1440, 390]) {
+    test(`"Plan and source" keeps its one-line width at ${width}px`, async ({ page }) => {
+      // /examples hydrates dozens of widgets; homepage-links.spec.ts gives it the same budget.
+      test.setTimeout(60_000);
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/examples");
+      const link = page.locator(".archlive-page").first();
+      await expect(link).toBeVisible();
+      const m = await link.evaluate((a) => {
+        const range = document.createRange();
+        range.selectNodeContents(a);
+        const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+        const bar = a.closest(".archlive-bar")!;
+        return {
+          lines,
+          width: a.getBoundingClientRect().width,
+          text: range.getBoundingClientRect().width,
+          barOverflow: bar.scrollWidth - bar.clientWidth,
+        };
+      });
+      expect(m.lines, "one line").toBe(1);
+      expect(m.width, "the link is at least as wide as its text").toBeGreaterThanOrEqual(m.text - 0.5);
+      expect(m.barOverflow, "nothing runs out of the bar").toBeLessThanOrEqual(0);
+    });
+  }
 });

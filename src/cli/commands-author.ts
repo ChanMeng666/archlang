@@ -14,8 +14,9 @@ import {
   FINISH_STAGES,
   FINISH_STAGES_AVAILABLE,
   applyFixes,
+  explainUnfixed,
   rankFixes,
-  reroll,
+  rerollChecked,
   suggestTopology,
   astToJson,
   completion,
@@ -29,6 +30,7 @@ import { parse } from "../parser.js";
 // `fmt` needs to know when the formatter refused a source (AF6); `format()` on the public
 // surface returns the text alone, so the CLI reaches for the checked form directly.
 import { formatChecked } from "../format.js";
+import { repairErrors } from "../repair-check.js";
 // The W7 `while`→`for` fix is proved OUTSIDE `compile()` (see `src/while-fix.ts`'s
 // header) — `arch fix` is its one caller, on the public surface or not.
 import { proveWhileFixes } from "../while-fix.js";
@@ -186,7 +188,32 @@ export function cmdRepair(args: Args, io: CliIo): number {
       return EXIT.OK;
     }
     const target = args.o;
-    if (target && target !== "-") {
+    // Compile in the output file's import context: relocating even an unchanged
+    // plan can break a relative import. JSON above is a report and writes no plan.
+    const fileOutput = target && target !== "-";
+    const inputDir = baseDirOf(io, input);
+    const outputDir = fileOutput ? baseDirOf(io, target) : inputDir;
+    const world = makeNodeWorld(outputDir);
+    const errors = compile(r.source, { world, noCache: true }).diagnostics.filter((d) => d.severity === "error");
+    if (errors.length) {
+      if (!fileOutput) io.stdout.write(source);
+      if (!args.quiet) {
+        const inputErrors =
+          !r.changed && inputDir === outputDir ? errors : repairErrors(source, makeNodeWorld(inputDir)).errors;
+        const inputError = inputErrors[0];
+        if (inputError) {
+          io.stderr.write(`  the input does not compile: ${inputError.code} — ${inputError.message}\n`);
+        } else {
+          const step =
+            inputDir !== outputDir ? "writing at the destination" : `moving ${r.changes.map((c) => c.id).join(", ")}`;
+          io.stderr.write(`  ${step} would produce ${errors[0]!.code} — ${errors[0]!.message}\n`);
+        }
+        emitDiagnosticsHuman(io, r.source, errors, args.quiet);
+        for (const u of r.unresolved) io.stderr.write(`  ⚠ ${u.id}: ${u.reason}\n`);
+      }
+      return EXIT.USER;
+    }
+    if (fileOutput) {
       const w = writeBack({ io, args, read, target, bytes: r.source });
       if ("code" in w) return w.code;
       if (!args.quiet)
@@ -281,9 +308,12 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
   let current = source;
   let passes = 0;
   let stopReason: string | undefined;
+  let lastDiags: Diagnostic[] = [];
+  const declined = new Map<FixSuggestion, string>();
 
   for (let pass = 0; pass < MAX_PASSES; pass++) {
     const diagnostics = diagsOf(current);
+    lastDiags = diagnostics;
     const fixes: FixSuggestion[] = [];
     const codeOf = new Map<FixSuggestion, string | undefined>();
     for (const d of diagnostics) {
@@ -302,7 +332,10 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     // A pass where every fix is skipped is precisely the case an author most needs the
     // reason for — "this fix belongs to imported module X, edit that file" — and reporting
     // it only on a productive pass swallowed it exactly then.
-    for (const s of report.skipped) skipped.push({ code: codeOf.get(s.suggestion), reason: s.reason });
+    for (const s of report.skipped) {
+      skipped.push({ code: codeOf.get(s.suggestion), reason: s.reason });
+      declined.set(s.suggestion, s.reason);
+    }
     if (report.applied.length === 0) break; // zero progress (all skipped/placeholders)
 
     const errBefore = diagnostics.filter((d) => d.severity === "error").length;
@@ -329,7 +362,10 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
 
   // Residue: distinct codes of remaining problems the loop could not clear (errors,
   // or diagnostics that still carry a fix it declined to auto-apply).
-  const finalDiags = diagsOf(current);
+  const finalDiags = applied.length ? diagsOf(current) : lastDiags;
+  const unfixedWarnings = applied.length
+    ? []
+    : explainUnfixed(finalDiags, { declined, unsafe: !!args.unsafe, stopReason });
   const unresolved = [
     ...new Set(
       finalDiags.filter((d) => d.severity === "error" || d.fixes?.length).flatMap((d) => (d.code ? [d.code] : [])),
@@ -368,6 +404,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     if (wrote && target !== "-") out.written_hash = sha256Hex(current);
     // The fixed text's own revision (what `diff` produces): `written_hash` when it was written here.
     out.output_hash = sha256Hex(current);
+    if (unfixedWarnings.length) out.unfixedWarnings = unfixedWarnings;
     emitJson(io, out);
   } else {
     if (target === "-" && !args.dryRun) io.stdout.write(current);
@@ -377,8 +414,11 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
       for (const s of skipped) io.stderr.write(`  skipped${s.code ? ` [${s.code}]` : ""}: ${s.reason}\n`);
       if (stopReason) io.stderr.write(`  ⚠ ${stopReason}\n`);
       if (backup) io.stderr.write(`  backup: ${backup}\n`);
-      if (applied.length === 0) io.stderr.write("  (no fixes applied)\n");
-      else if (args.dryRun) io.stderr.write("  (dry run — nothing written)\n");
+      if (applied.length === 0) {
+        io.stderr.write("  (no fixes applied)\n");
+        for (const w of unfixedWarnings)
+          io.stderr.write(`  [${w.code}] ${w.file ? w.file + ": " : ""}${w.message} — ${w.reason}\n`);
+      } else if (args.dryRun) io.stderr.write("  (dry run — nothing written)\n");
       else if (wrote && target !== "-")
         io.stderr.write(
           `✓ ${input} → ${target} (${applied.length} fix${applied.length === 1 ? "" : "es"}, ${passes} pass${passes === 1 ? "" : "es"})\n`,
@@ -506,10 +546,12 @@ function compiledPages(source: string, world: ReturnType<typeof makeNodeWorld>):
  * per-suggestion proof, never a substitute for it. Never rewrites silently
  * (ADR 0005): with no `--write`, this only prints what it found.
  *
- * JSON shape is `{ ok, wrote, target, applied, skipped }` for `--write` (the
+ * A plan with an error diagnostic is refused: `ok:false`, its `diagnostics` (no `error_kind`, as `fmt`'s refusal), exit 2.
+ *
+ * JSON shape is `{ ok, wrote, target, applied, skipped, complete }` for `--write` (the
  * `wrote`/`target` names match `arch fix`'s; `applied`/`skipped` are COUNTS
  * here, not arrays — a reroll suggestion has no diagnostic code to report per
- * item), and `{ ok, suggestions }` without it (see `docs/cli-reference.md`).
+ * item), and `{ ok, suggestions, complete }` without it (`complete` is `rerollChecked()`'s: `false` when the work budget ran out first) (see `docs/cli-reference.md`).
  * Unlike `arch fix`, this has no `--dry-run` or `--backup`: every suggestion
  * is already proven byte-for-byte equivalent before it is offered, so there
  * is no partial/uncertain result worth previewing, and a failed re-verify
@@ -523,7 +565,34 @@ export function cmdReroll(args: Args, io: CliIo): number {
     // be proven (the proof obligation resolves the same modules `compile`
     // would).
     const world = makeNodeWorld(baseDirOf(io, input));
-    const suggestions = reroll(source, { world });
+    const { suggestions, complete, diagnostics } = rerollChecked(source, { world });
+    const budgetNote = () =>
+      io.stderr.write("  ⚠ reroll stopped at its work budget: later candidates were not tried (complete: false)\n");
+
+    // A plan with an error diagnostic is refused, never answered with an all-clear (RM9.179, as the
+    // MCP `reroll` does, RM-D270): `ok:false`, the errors in `diagnostics`, exit 2.
+    if (diagnostics?.length) {
+      if (args.json) {
+        const refusal = {
+          ok: false,
+          complete,
+          diagnostics: diagnostics.map((d) => diagnosticToJson(source, d)),
+          source_hash: read.hash,
+        };
+        emitJson(
+          io,
+          args.write && input !== "-"
+            ? { ...refusal, wrote: false, target: resolvePath(input), applied: 0, skipped: 0 }
+            : { ...refusal, suggestions: [] },
+        );
+      } else if (!args.quiet) {
+        const n = diagnostics.filter((d) => d.severity === "error").length;
+        io.stderr.write(
+          `✗ ${input === "-" ? "stdin" : input} not rerolled: ${n} error${n === 1 ? "" : "s"}, nothing is offered against a broken plan (\`archlang validate\` lists them)\n`,
+        );
+      }
+      return EXIT.USER;
+    }
 
     if (args.write && input !== "-") {
       const fixes: FixSuggestion[] = suggestions.map((s) => ({
@@ -558,10 +627,12 @@ export function cmdReroll(args: Args, io: CliIo): number {
           target: resolvePath(input),
           applied: verified ? report.applied.length : 0,
           skipped: report.skipped.length,
+          complete,
           source_hash: read.hash,
           ...(wrote ? { written_hash: sha256Hex(report.output) } : {}),
         });
       } else if (!args.quiet) {
+        if (!complete) budgetNote();
         if (!verified) io.stderr.write("  ⚠ combined result failed re-verification — nothing written\n");
         else if (!wrote) io.stdout.write(`${input}: no reroll suggestions\n`);
         else
@@ -573,8 +644,9 @@ export function cmdReroll(args: Args, io: CliIo): number {
     }
 
     if (args.json) {
-      emitJson(io, { ok: true, suggestions, source_hash: read.hash });
+      emitJson(io, { ok: true, suggestions, complete, source_hash: read.hash });
     } else if (!args.quiet) {
+      if (!complete) budgetNote();
       if (suggestions.length === 0) io.stdout.write("no reroll suggestions\n");
       for (const s of suggestions) {
         io.stdout.write(

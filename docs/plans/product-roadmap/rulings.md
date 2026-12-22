@@ -1,10 +1,10 @@
 # 产品规划的裁定（RM-D）
 
-从 [`README.md`](README.md) §6 原样拆出，标题与编号不变，`README.md` §6.n 的引用都指这里的同号小节。本文件里不带文件名的 §0–§5、§7 指 `README.md`。
+从 [`README.md`](README.md) §6 原样拆出，标题与编号不变。本文件里不带文件名的 §0–§5、§7 指 `README.md`。
 
 ## 6. 需要所有者裁定的事
 
-**发布决定：** 1.59.0 的发布已由所有者 2026-11-11 决定（协调者转述原话"我同意发布"）；代理在约 11-21 的切点跑发布链含 tag，见 `handoff.md` §1.4。1.61.0 仍要所有者的决定；1.60.0 已由受托裁定 RM-D33（§6.7）决定。（RM-D27 之后：11-21 是参考日期；1.59.0 的决定不变，切点由协调者按线上卡的实际进度定。1.60.0 起的每一次发布，日期仍是提给所有者的建议，没有所有者对那一次的决定就不切。）
+**发布决定：** 1.59.0 的发布已由所有者 2026-11-11 决定（协调者转述原话"我同意发布"）；代理在约 11-21 的切点跑发布链含 tag，切点与发布读数在私有研究库 archlang-lab 的 `plans/product-roadmap/handoff-history.md`。1.61.0 仍要所有者的决定；1.60.0 已由受托裁定 RM-D33（§6.7）决定。（RM-D27 之后：11-21 是参考日期；1.59.0 的决定不变，切点由协调者按线上卡的实际进度定。1.60.0 起的每一次发布，日期仍是提给所有者的建议，没有所有者对那一次的决定就不切。）
 
 已在 backlog 顶部的：M.8、M.9、M.14、D.7、3.1(b)，仍等所有者（CI 吞吐 E/F 已由 RM-D37 裁定不做，§6.9）。O.10 列的 #119、#121 与后继的 #206–#208 都已关闭；RM0.1 核对过，唯一还开着的主版本升级是 #603（RM-D19 已裁），所以 O.10 已关闭。
 
@@ -12,14 +12,14 @@
 
 | # | 问题 | 裁定（2026-11-06，受托） | 理由 |
 |---|---|---|---|
-| Q1 → RM-D1 | "检查器 + 编辑模型"是否与"代理写的格式"并列为开发室主线 | **是，合成一句**："代理用它写平面，也用它核对平面"。标题仍是 floor plans as code，检查器是证明句，不是第二个标题 | Worker 基线 `validate` 114 > `compile` 88；06-synthesis 把检查器角度打分最高；同一套代码。落地：growth `positioning.md` 开发室段 + 一条决策记录（另一仓库） |
-| Q2 → RM-D2 | 是否采纳 2027-01-31 的继续/收缩判据 | **采纳为收缩触发，不是停止。** 四项：≥3 个外部仓库或工具使用 ArchLang 或其检查器；≥1 篇论文、基准或工具作者的引用或对话；**Worker 某周总调用 ≥ 2026-11-02 基线（389）的 2 倍**；1 次入站集成询问。到 2027-01-31 不足两项：暂停新语法，收缩到轨 1、4、7，直到有信号 | 所有者 2026-11-01："想建的东西，不是需求判断"，所以不设停止。原判据"compile ≥ validate"与 RM-D1 矛盾，换掉。写成 growth 决策记录，与 agent-reach 读数并列 |
-| Q3 → RM-D3 | 是否公开首次接触复测的覆盖数字 | **允许，措辞与位置受限。** 固定句："六份 brief 写成的平面里有 N 个缺陷，最终 lint 报出 k 个。"不提模型名。只出现在 check suite 发布说明和"编译器说不"页；永不进标题、README 徽章、首页、包描述。缺陷语料的 77/84 只在 suite README 里标注为"规则对着写的夹具"，不与前者并排 | 它量的是检查器；但首次接触的图是模型写的，并排或进标题就会被读成模型分数（positioning 规则 5） |
-| Q4 → RM-D4 | RM3.1 Plan JSON 无损进波次 0 | **是。** 顺序调整：RM5.1 排到 RM3.1 之前，因为 RM5.1 的 MCP 版本 bump 必须搭 11-21 的 minor。（主裁定已由 RM-D10 推翻，所有者 2026-11-11；顺序调整的那一半由 v2 的阶段 B 保留） | schema 修复不是新语法，冻结规则允许；RM3.1 是最大的卡，不能压住小而必须发布的卡 |
-| Q5 → RM-D5 | 作者自报的退界/覆盖率/容积率 | **允许，但不加 `site` 字段，走 `keep`。** 写法 `keep site setback front 5m side 1.5m rear 3m`、`keep site coverage max 40%`、`keep site far max 1.2`；默认 advisory 等级；触发现有 `W_KEEP_VIOLATED`，不新开 W 码族。度量进 PS4.9（"keep 的更多度量"）的卡位。事实模块仍与 DS3 共用 | 作者声明的不变量、只检查不求解，正是 `keep` 的定义（ADR 0033）。D4 不动（不开新顶层形式），D5 不动（它说派生指标不判限值；`keep` 判的是作者自己的数）。drawing-set 仍加一条 D 记录说明边界 |
-| Q6 → RM-D6 | 六个被打包的待裁项 | PS0.16：**W 现在，2.0 升 E**。PS0.20：**W**，消息说明哪个 `swing` 被画出。PS0.21：**做**，可选新键不破坏，按 CR11 政策记录。U.4：**不加诊断**；label 是数据不是图，确保 `describe().furniture[].label` 与 `schedule fixtures` 带出它，`docs/furniture.md` 写明。U.7：导入时**确定性改名加后缀** + 一条 W 列出改名（`W_IMPORT_DROPPED` 同族）。PS3.13：**并入 RM3.1**，往返律即证明；证明写不出就把 `place` 标 `dropped` | 原则 2（Show HN 前只加 W）；AGENTS.md"画出的符号忽略 label"是设计，不是缺陷；导入的名字冲突与丢弃同类 |
-| Q7 → RM-D7 | growth `category.md`、`master-plan.md` 刷新稿 | **是，代理起草，所有者审。** 已开 growth PR #56 | 两份是 living 文档，growth 自己的规则要求"写现在为真的事"；过期的边界表会让公开文案低估已发布的事实 |
-| （新）RM-D8 | 外部 PR #533 的 `winders` 子句与 preview-and-remodel D41 的"no winders" | **接受该形式**（记为 preview-and-remodel D46；所有者 2026-11-06 当天批准）：D24 的触发已到（真实的、平台顶替不了的楼梯）；D41 的"残缺形式更糟"用几何回答：lint 只按行走线弧长能容纳的级数记梯级，`min(n, floor(arc / going))`，不引任何 DIN 数字。合并前提：评审的四项修改 + CI 绿 | 不读标准就不写标准数字（D13/D25 的做法）；几何记法让 `winders 8` 无法让 `W_STAIR_TOO_STEEP` 沉默，评审已实测这一漏洞 |
+| <a id="rm-d1"></a>Q1 → RM-D1 | "检查器 + 编辑模型"是否与"代理写的格式"并列为开发室主线 | **是，合成一句**："代理用它写平面，也用它核对平面"。标题仍是 floor plans as code，检查器是证明句，不是第二个标题 | Worker 基线 `validate` 114 > `compile` 88；06-synthesis 把检查器角度打分最高；同一套代码。落地：growth `positioning.md` 开发室段 + 一条决策记录（另一仓库） |
+| <a id="rm-d2"></a>Q2 → RM-D2 | 是否采纳 2027-01-31 的继续/收缩判据 | **采纳为收缩触发，不是停止。** 四项：≥3 个外部仓库或工具使用 ArchLang 或其检查器；≥1 篇论文、基准或工具作者的引用或对话；**Worker 某周总调用 ≥ 2026-11-02 基线（389）的 2 倍**；1 次入站集成询问。到 2027-01-31 不足两项：暂停新语法，收缩到轨 1、4、7，直到有信号 | 所有者 2026-11-01："想建的东西，不是需求判断"，所以不设停止。原判据"compile ≥ validate"与 RM-D1 矛盾，换掉。写成 growth 决策记录，与 agent-reach 读数并列 |
+| <a id="rm-d3"></a>Q3 → RM-D3 | 是否公开首次接触复测的覆盖数字 | **允许，措辞与位置受限。** 固定句："六份 brief 写成的平面里有 N 个缺陷，最终 lint 报出 k 个。"不提模型名。只出现在 check suite 发布说明和"编译器说不"页；永不进标题、README 徽章、首页、包描述。缺陷语料的 77/84 只在 suite README 里标注为"规则对着写的夹具"，不与前者并排 | 它量的是检查器；但首次接触的图是模型写的，并排或进标题就会被读成模型分数（positioning 规则 5） |
+| <a id="rm-d4"></a>Q4 → RM-D4 | RM3.1 Plan JSON 无损进波次 0 | **是。** 顺序调整：RM5.1 排到 RM3.1 之前，因为 RM5.1 的 MCP 版本 bump 必须搭 11-21 的 minor。（主裁定已由 RM-D10 推翻，所有者 2026-11-11；顺序调整的那一半由 v2 的阶段 B 保留） | schema 修复不是新语法，冻结规则允许；RM3.1 是最大的卡，不能压住小而必须发布的卡 |
+| <a id="rm-d5"></a>Q5 → RM-D5 | 作者自报的退界/覆盖率/容积率 | **允许，但不加 `site` 字段，走 `keep`。** 写法 `keep site setback front 5m side 1.5m rear 3m`、`keep site coverage max 40%`、`keep site far max 1.2`；默认 advisory 等级；触发现有 `W_KEEP_VIOLATED`，不新开 W 码族。度量进 PS4.9（"keep 的更多度量"）的卡位。事实模块仍与 DS3 共用 | 作者声明的不变量、只检查不求解，正是 `keep` 的定义（ADR 0033）。D4 不动（不开新顶层形式），D5 不动（它说派生指标不判限值；`keep` 判的是作者自己的数）。drawing-set 仍加一条 D 记录说明边界 |
+| <a id="rm-d6"></a>Q6 → RM-D6 | 六个被打包的待裁项 | PS0.16：**W 现在，2.0 升 E**。PS0.20：**W**，消息说明哪个 `swing` 被画出。PS0.21：**做**，可选新键不破坏，按 CR11 政策记录。U.4：**不加诊断**；label 是数据不是图，确保 `describe().furniture[].label` 与 `schedule fixtures` 带出它，`docs/furniture.md` 写明。U.7：导入时**确定性改名加后缀** + 一条 W 列出改名（`W_IMPORT_DROPPED` 同族）。PS3.13：**并入 RM3.1**，往返律即证明；证明写不出就把 `place` 标 `dropped` | 原则 2（Show HN 前只加 W）；AGENTS.md"画出的符号忽略 label"是设计，不是缺陷；导入的名字冲突与丢弃同类 |
+| <a id="rm-d7"></a>Q7 → RM-D7 | growth `category.md`、`master-plan.md` 刷新稿 | **是，代理起草，所有者审。** 已开 growth PR #56 | 两份是 living 文档，growth 自己的规则要求"写现在为真的事"；过期的边界表会让公开文案低估已发布的事实 |
+| <a id="rm-d8"></a>（新）RM-D8 | 外部 PR #533 的 `winders` 子句与 preview-and-remodel D41 的"no winders" | **接受该形式**（记为 preview-and-remodel D46；所有者 2026-11-06 当天批准）：D24 的触发已到（真实的、平台顶替不了的楼梯）；D41 的"残缺形式更糟"用几何回答：lint 只按行走线弧长能容纳的级数记梯级，`min(n, floor(arc / going))`，不引任何 DIN 数字。合并前提：评审的四项修改 + CI 绿 | 不读标准就不写标准数字（D13/D25 的做法）；几何记法让 `winders 8` 无法让 `W_STAIR_TOO_STEEP` 沉默，评审已实测这一漏洞 |
 
 ### 6.1 v2 的裁定（RM-D9…D16，所有者 2026-11-11 批准）
 
@@ -27,14 +27,14 @@
 
 | # | 问题 | 裁定 |
 |---|---|---|
-| RM-D9 | 现在发 1.58.0 吗；`arch impact` 遇到无法解析的方案退出码改为 2（#648，CHANGELOG 已标 breaking）能不能放进 minor | **发；放进 minor**，CHANGELOG 显著标出。它修的是"解析失败却以 0 退出"。CLI 退出码在 minor 里改没有先例（类型层面有过一次，v1.27.0）；另一种做法是这次发布先回退它、留到 2.0，代价是脚本继续拿到错的 0 |
-| RM-D10 | **推翻 RM-D4 的主裁定**：RM3.1 不进冻结前，前半进批次 C′ 线上、后半线下；CR9、CR12、RM2.2 移到波次 2′ 线下 | **同意。** v1 排了 14.5 日对 17 天，现在冻结前只剩 9 天，RM3.1 一张就要 6 日；硬塞进去会挤掉 RM1.3a 与 RM5.1 |
-| RM-D11 | #680–#682 的分诊（growth 决策要求所有者在冻结前做）；#683、#684 一并处理 | #680 接受，分两段（RM1.6a、RM1.6b）；#681 接受，改形态与时间（RM-D12）；#682 接受（RM4.3，批次 C′ 线下）；#683 现在改注释（RM0.2）；#684 先读官方原文（RM1.8） |
-| RM-D12 | #681 做成什么、算哪一轨、什么时候做 | **opt-in 的 `describe --facts walls`，不拼接，不进默认输出；算第 7 轨**（RM-D2 收缩时不暂停）。注意：一个新的 `describe` 事实按内容属于第 3 轨，这样归类会让 #681 不受 RM-D2 收缩的约束。排在 CRF1 之后，因为 CRF1 会改变墙段的切分：CRF1 → RM7.2 在波次 2′ 线下首位，赶得上就进 1.61.0，否则进下一个 minor。它没有具名的读者，排进来是因为 growth 决策把它定为 IFC 的前置 |
-| RM-D13 | RM6.1 的时间 | **维持批次 D 首位（MF-D1 不改），批次 D 起点定为 2027-01-10**；设计稿在冻结期写好（实际已在 RM-D27 之后于 2026-11-11 提前写成；MF-D11 已由 RM-D17 受托裁定，见 §6.2）。报告 A、B、C 都建议不提前。若所有者想更早给 gerontec 这两个事实，说一句，它会占 CRF1 → RM7.2 在波次 2′ 线下首位的位置，或按所有者的话放到线上 |
-| RM-D14 | §4 新增的九行"不做" | **同意。** 其中建筑标志一行是挂起 |
-| RM-D15 | 单一队列：排期与恢复点只在本计划；public-surfaces、playground-minimal、playground-mobile-perf、visual-assets、ci-throughput 关闭；drawing-set、preview-and-remodel、plan-soundness 搁置并写明门；math-foundations 与 checker-reach 的卡按本计划的阶段取用；残留卡见 §7 的表 | **同意。** 各计划的 README、裁定与门原样保留（含 CR-D2 的 Tier B 等 N10、D29 的 wave 4 与 6 等 N10） |
-| RM-D16 | 无宿主的门和洞口要不要现在升为 E | **不升，维持 RM-D6**（1.x 只加 W，2.0 升 E）。要把警告当失败的人用 `validate --strict` |
+| <a id="rm-d9"></a>RM-D9 | 现在发 1.58.0 吗；`arch impact` 遇到无法解析的方案退出码改为 2（#648，CHANGELOG 已标 breaking）能不能放进 minor | **发；放进 minor**，CHANGELOG 显著标出。它修的是"解析失败却以 0 退出"。CLI 退出码在 minor 里改没有先例（类型层面有过一次，v1.27.0）；另一种做法是这次发布先回退它、留到 2.0，代价是脚本继续拿到错的 0 |
+| <a id="rm-d10"></a>RM-D10 | **推翻 RM-D4 的主裁定**：RM3.1 不进冻结前，前半进批次 C′ 线上、后半线下；CR9、CR12、RM2.2 移到波次 2′ 线下 | **同意。** v1 排了 14.5 日对 17 天，现在冻结前只剩 9 天，RM3.1 一张就要 6 日；硬塞进去会挤掉 RM1.3a 与 RM5.1 |
+| <a id="rm-d11"></a>RM-D11 | #680–#682 的分诊（growth 决策要求所有者在冻结前做）；#683、#684 一并处理 | #680 接受，分两段（RM1.6a、RM1.6b）；#681 接受，改形态与时间（RM-D12）；#682 接受（RM4.3，批次 C′ 线下）；#683 现在改注释（RM0.2）；#684 先读官方原文（RM1.8） |
+| <a id="rm-d12"></a>RM-D12 | #681 做成什么、算哪一轨、什么时候做 | **opt-in 的 `describe --facts walls`，不拼接，不进默认输出；算第 7 轨**（RM-D2 收缩时不暂停）。注意：一个新的 `describe` 事实按内容属于第 3 轨，这样归类会让 #681 不受 RM-D2 收缩的约束。排在 CRF1 之后，因为 CRF1 会改变墙段的切分：CRF1 → RM7.2 在波次 2′ 线下首位，赶得上就进 1.61.0，否则进下一个 minor。它没有具名的读者，排进来是因为 growth 决策把它定为 IFC 的前置 |
+| <a id="rm-d13"></a>RM-D13 | RM6.1 的时间 | **维持批次 D 首位（MF-D1 不改），批次 D 起点定为 2027-01-10**；设计稿在冻结期写好（实际已在 RM-D27 之后于 2026-11-11 提前写成；MF-D11 已由 RM-D17 受托裁定，见 §6.2）。报告 A、B、C 都建议不提前。若所有者想更早给 gerontec 这两个事实，说一句，它会占 CRF1 → RM7.2 在波次 2′ 线下首位的位置，或按所有者的话放到线上 |
+| <a id="rm-d14"></a>RM-D14 | §4 新增的九行"不做" | **同意。** 其中建筑标志一行是挂起 |
+| <a id="rm-d15"></a>RM-D15 | 单一队列：排期与恢复点只在本计划；public-surfaces、playground-minimal、playground-mobile-perf、visual-assets、ci-throughput 关闭；drawing-set、preview-and-remodel、plan-soundness 搁置并写明门；math-foundations 与 checker-reach 的卡按本计划的阶段取用；残留卡见 §7 的表 | **同意。** 各计划的 README、裁定与门原样保留（含 CR-D2 的 Tier B 等 N10、D29 的 wave 4 与 6 等 N10） |
+| <a id="rm-d16"></a>RM-D16 | 无宿主的门和洞口要不要现在升为 E | **不升，维持 RM-D6**（1.x 只加 W，2.0 升 E）。要把警告当失败的人用 `validate --strict` |
 
 ### 6.2 受托裁定（2026-11-11）
 
@@ -42,10 +42,10 @@
 
 | # | 问题 | 裁定（2026-11-11，受托） | 理由 |
 |---|---|---|---|
-| RM-D17 = MF-D11 | 顶层与单层平面的天花从哪里来 | 一个 `level` 可以写一个净高值，作者写了就用作者的值；中间层没写的，取本层层高减上一层写的楼板；顶层或单层没有作者值的，什么也不报，并给出 coverage 原因；作者的值与推算值不一致时出一条诊断。拼写由 `gen:*` 闭集定，在冻结期的设计稿 `slab-and-section.md` 里定下。它是 RM6.1 之外的第三个 `[语法]` 形式，带自己的字节恒等律 | #532 的房子自己写了顶层净高（2.34 m），作者直接知道这个数；"没写就不报"守住 MF-D1 不猜的规则。不改任何铁律 |
-| RM-D18 | 对外回复 | **gerontec：** 1.58.0 发布后，在 #544 回复一次：`winders` 已发布；两个事实排在批次 D 首位，2027-01-10 起，设计稿在冻结期写；欢迎他为 ST.2 提 PR；`archlang-section` 已列进 docs。（更新 2026-11-11：发出的 #544 回复写的是"the last week of November"；设计稿在 RM-D27 之后提前写成，`design/slab-and-section.md`。）**bobsch-io：** 1.58.0 发布后，在他自己的 #362 下告知一次，只写事实（非直跑楼梯以 `winders` 在 1.58.0 发布），不含任何问题。两条都由主会话按本受托裁定起草并发出。不承诺 IFC，不承诺剖面进核心 | growth `AGENTS.md` 禁止发出所有者拿着的后续问题，也禁止按它的答复排期；一条只讲交付的事实说明两样都不碰 |
-| RM-D19 | Dependabot #603（`@modelcontextprotocol/ext-apps` 1.7.5 → 2.0.4，主版本，CI 在 "Workspace builds" 上红） | Show HN 之前不合并；PR 保持打开；2026-12-02 之后成为迁移卡 RM5.4，在阶段 D 线下，与 RM1.6b 共用一次 `packages/mcp` bump。（日期条件已由所有者的 RM-D27 作废，§6.5；主版本仍等所有者） | 它动的是 ChatGPT app 的 UI 层，离一次公开发布只有三周。**RM-D43（2026-11-15）作废了“Show HN 之前不合并”，所有者同意现在迁移，见 §6.14** |
-| RM-D20 | `origin/ChanMeng666-patch-1`（所有者 2026-11-08 网页上改的 README 影片链接，一行，commit `6c86203a`，没有 PR） | 落地：RM0.5 先确认新的资源 URL 能打开，再把这次改动 cherry-pick 到一个从 `main` 新建的分支上，经 PR 合并 | 这是所有者自己说过的改动，只是没走 PR |
+| <a id="rm-d17"></a>RM-D17 = MF-D11 | 顶层与单层平面的天花从哪里来 | 一个 `level` 可以写一个净高值，作者写了就用作者的值；中间层没写的，取本层层高减上一层写的楼板；顶层或单层没有作者值的，什么也不报，并给出 coverage 原因；作者的值与推算值不一致时出一条诊断。拼写由 `gen:*` 闭集定，在冻结期的设计稿 `slab-and-section.md` 里定下。它是 RM6.1 之外的第三个 `[语法]` 形式，带自己的字节恒等律 | #532 的房子自己写了顶层净高（2.34 m），作者直接知道这个数；"没写就不报"守住 MF-D1 不猜的规则。不改任何铁律 |
+| <a id="rm-d18"></a>RM-D18 | 对外回复 | **gerontec：** 1.58.0 发布后，在 #544 回复一次：`winders` 已发布；两个事实排在批次 D 首位，2027-01-10 起，设计稿在冻结期写；欢迎他为 ST.2 提 PR；`archlang-section` 已列进 docs。（更新 2026-11-11：发出的 #544 回复写的是"the last week of November"；设计稿在 RM-D27 之后提前写成，`design/slab-and-section.md`。）**bobsch-io：** 1.58.0 发布后，在他自己的 #362 下告知一次，只写事实（非直跑楼梯以 `winders` 在 1.58.0 发布），不含任何问题。两条都由主会话按本受托裁定起草并发出。不承诺 IFC，不承诺剖面进核心 | growth `AGENTS.md` 禁止发出所有者拿着的后续问题，也禁止按它的答复排期；一条只讲交付的事实说明两样都不碰 |
+| <a id="rm-d19"></a>RM-D19 | Dependabot #603（`@modelcontextprotocol/ext-apps` 1.7.5 → 2.0.4，主版本，CI 在 "Workspace builds" 上红） | Show HN 之前不合并；PR 保持打开；2026-12-02 之后成为迁移卡 RM5.4，在阶段 D 线下，与 RM1.6b 共用一次 `packages/mcp` bump。（日期条件已由所有者的 RM-D27 作废，§6.5；主版本仍等所有者） | 它动的是 ChatGPT app 的 UI 层，离一次公开发布只有三周。**RM-D43（2026-11-15）作废了“Show HN 之前不合并”，所有者同意现在迁移，见 §6.14** |
+| <a id="rm-d20"></a>RM-D20 | `origin/ChanMeng666-patch-1`（所有者 2026-11-08 网页上改的 README 影片链接，一行，commit `6c86203a`，没有 PR） | 落地：RM0.5 先确认新的资源 URL 能打开，再把这次改动 cherry-pick 到一个从 `main` 新建的分支上，经 PR 合并 | 这是所有者自己说过的改动，只是没走 PR |
 
 另外仍等所有者、不由本计划代裁的：
 
@@ -63,9 +63,9 @@
 
 | # | 内容 | 状态 |
 |---|---|---|
-| RM-D21 | 增设第 8 轨"视觉质感"；§4 第 1 行改写中"现在允许"的三项（让 3D 画出平面里已经写了的东西；已有构件的几何细部；资产的抗锯齿） | 所有者 2026-11-11 的方向（原话见上） |
-| RM-D22 | 视觉轨作为第二条车道，由第二个执行者并行；一次一个重命令的规则对两条车道合起来生效，重的门禁交给 CI | **所有者 2026-11-11 批准**（"RM-D22 和 RM-D23 我都同意，T 字内侧转角线保留。"）。理由：视觉卡只动 3D 包、资产与文档，和核心卡不抢文件；engineering-health 的 EH-D1 有"至多两个执行者"的先例；没有第二车道时，RM8.1 会把 RM1.4 挤到线下，冻结前没有余量 |
-| RM-D23 | §4 第 1 行里放开"由几何确定性烘焙的接触阴影与环境遮蔽" | **所有者 2026-11-11 批准**（原话同上）。理由：它是"质感"里代价最低的一项，不是实时阴影图，不碰 PBR 与照片级；前提是有帧时间预算，且公开面那句 "in flat colours" 同步改。它只在 3D 包里，2D 符号的"无阴影"（ADR 0023 决定 5）不动。放开的只有这一项：漫游、PBR 与位图纹理、照片级、实时阴影图、AI 图像、让物体发光仍然不做 |
+| <a id="rm-d21"></a>RM-D21 | 增设第 8 轨"视觉质感"；§4 第 1 行改写中"现在允许"的三项（让 3D 画出平面里已经写了的东西；已有构件的几何细部；资产的抗锯齿） | 所有者 2026-11-11 的方向（原话见上） |
+| <a id="rm-d22"></a>RM-D22 | 视觉轨作为第二条车道，由第二个执行者并行；一次一个重命令的规则对两条车道合起来生效，重的门禁交给 CI | **所有者 2026-11-11 批准**（"RM-D22 和 RM-D23 我都同意，T 字内侧转角线保留。"）。理由：视觉卡只动 3D 包、资产与文档，和核心卡不抢文件；engineering-health 的 EH-D1 有"至多两个执行者"的先例；没有第二车道时，RM8.1 会把 RM1.4 挤到线下，冻结前没有余量 |
+| <a id="rm-d23"></a>RM-D23 | §4 第 1 行里放开"由几何确定性烘焙的接触阴影与环境遮蔽" | **所有者 2026-11-11 批准**（原话同上）。理由：它是"质感"里代价最低的一项，不是实时阴影图，不碰 PBR 与照片级；前提是有帧时间预算，且公开面那句 "in flat colours" 同步改。它只在 3D 包里，2D 符号的"无阴影"（ADR 0023 决定 5）不动。放开的只有这一项：漫游、PBR 与位图纹理、照片级、实时阴影图、AI 图像、让物体发光仍然不做 |
 
 **设计上的默认**（主会话定，所有者 2026-11-11 同日确认保留）：T 形交接处保留真实的阴角线，只去掉平面上的假缝。若所有者要连阴角线也不画，那是另一种线稿风格（只画外轮廓和凸折角），另开卡，不在 RM8.1 里。
 
@@ -81,9 +81,9 @@
 
 | # | 问题 | 裁定（2026-11-11，受托） | 理由 |
 |---|---|---|---|
-| RM-D24 | 发布 1.58.0 的 `v1.58.0` tag 由谁在什么条件下推 | **代理推了 `v1.58.0` tag**（在 `e68fd576`），条件是全部满足之后：发布评审没有 blocker；发布 PR #689 的所有检查全绿，含不是必需检查的 `check:3d`；`prove:pack --core 1.57.0` 通过；最新的 nightly 绿 | 所有者已经决定发布（RM-D9）；`docs/agents/iron-laws.md` § Owner policies写道："The release chain (version-bump PR, tag, `release.yml`, proofs, hand publishes, listings) runs end to end by the agent. The owner pauses it only for OTP/2FA, logins, account/token/secret creation, acceptance of terms and attestations, and native file pickers."，所以决定之后的发布链归代理。所有者已在 2026-11-11 定了措辞：发布的决定归所有者，决定之后发布链含 tag 由代理执行（`docs/agents/iron-laws.md` § Owner policies 已改） |
-| RM-D25 | 发布评审发现的第二个破坏性变更（CLI 拒绝落在 import root 与方案自身目录之外的 `import`、不是 `.arch` 的模块、超过 1 MiB 的模块）放进 1.58.0 这个 minor，还是退回 | **放进 1.58.0 的 minor**，与 `arch impact` 的退出码（RM-D9）一样；CHANGELOG 的 Breaking 一节两条都写明 | 它是安全修复：以前 `import` 写出的任何路径都会被读；`--import-root <dir>` 可以把根放宽，仍要读那个目录的脚本有一条路 |
-| RM-D26 | `@chanmeng666/arch-plan` 随本次发布升到 0.1.2，虽然卡没有要求 | **升到 0.1.2** | 元素现在先把 SVG 过一遍净化器再放上页面（0.1.1 直接设 `innerHTML`）；npm 用户只有升版本才拿得到这个改动 |
+| <a id="rm-d24"></a>RM-D24 | 发布 1.58.0 的 `v1.58.0` tag 由谁在什么条件下推 | **代理推了 `v1.58.0` tag**（在 `e68fd576`），条件是全部满足之后：发布评审没有 blocker；发布 PR #689 的所有检查全绿，含不是必需检查的 `check:3d`；`prove:pack --core 1.57.0` 通过；最新的 nightly 绿 | 所有者已经决定发布（RM-D9）；`docs/agents/iron-laws.md` § Owner policies写道："The release chain (version-bump PR, tag, `release.yml`, proofs, hand publishes, listings) runs end to end by the agent. The owner pauses it only for OTP/2FA, logins, account/token/secret creation, acceptance of terms and attestations, and native file pickers."，所以决定之后的发布链归代理。所有者已在 2026-11-11 定了措辞：发布的决定归所有者，决定之后发布链含 tag 由代理执行（`docs/agents/iron-laws.md` § Owner policies 已改） |
+| <a id="rm-d25"></a>RM-D25 | 发布评审发现的第二个破坏性变更（CLI 拒绝落在 import root 与方案自身目录之外的 `import`、不是 `.arch` 的模块、超过 1 MiB 的模块）放进 1.58.0 这个 minor，还是退回 | **放进 1.58.0 的 minor**，与 `arch impact` 的退出码（RM-D9）一样；CHANGELOG 的 Breaking 一节两条都写明 | 它是安全修复：以前 `import` 写出的任何路径都会被读；`--import-root <dir>` 可以把根放宽，仍要读那个目录的脚本有一条路 |
+| <a id="rm-d26"></a>RM-D26 | `@chanmeng666/arch-plan` 随本次发布升到 0.1.2，虽然卡没有要求 | **升到 0.1.2** | 元素现在先把 SVG 过一遍净化器再放上页面（0.1.1 直接设 `innerHTML`）；npm 用户只有升版本才拿得到这个改动 |
 
 三项的出处是 CHANGELOG 的 1.58.0 一节与发布 PR #689。
 
@@ -95,7 +95,7 @@
 
 | # | 内容 | 状态 |
 |---|---|---|
-| RM-D27 | **阶段日期和 11-24 → 12-01 的冻结期不再挡任何卡的开工或合并。** 一张卡在它的真实依赖满足时开工：设计稿已写、前置卡已合并、`[语法]` 卡等 PS7.9 先合并。冻结期内也照常合并功能代码与语言形式。各阶段、`handoff.md` §3 的日历都改为参考日期，只用来排顺序和估量 | **所有者裁定**（原话见上，所有者在会话里说的，由协调者转述） |
+| <a id="rm-d27"></a>RM-D27 | **阶段日期和 11-24 → 12-01 的冻结期不再挡任何卡的开工或合并。** 一张卡在它的真实依赖满足时开工：设计稿已写、前置卡已合并、`[语法]` 卡等 PS7.9 先合并。冻结期内也照常合并功能代码与语言形式。各阶段、`handoff.md` §3 的日历都改为参考日期，只用来排顺序和估量 | **所有者裁定**（原话见上，所有者在会话里说的，由协调者转述） |
 
 **仍然成立的**（RM-D27 不动它们）：
 
@@ -112,11 +112,11 @@
 
 | # | 问题 | 裁定（2026-11-12，受托） | 理由 |
 |---|---|---|---|
-| RM-D28 | `rendered` 主题下，作者写了 `timber`、`carpeting`、`stone` 的房间楼面用同名材质的浅色（`design/visual-language.md` §3.3，ADR 0023） | **批准，附一条硬条件：** 地面浅色必须使地面图案线（`pocheHatch`）对它的对比不低于 **2.0:1**（今天 `pocheHatch` 在 `roomFill` 上是 2.28:1；设计稿草案里的三个色值只给 1.66–1.87:1，所以不能直接用，要另调一组更浅的地面色，由一条测试按 WCAG 相对亮度守住）。只在 `rendered` 下；默认与其他主题逐字节不变。ADR 0023 加 2026-11-12 修订记录这一条 | 浅色只出现在作者写了地面词的房间，所以不暗示一个源码里没有说出的材料（ADR 的第一条反对理由）；对比下限回答第二条"与地面图案争抢" |
-| RM-D29 | 绿植提案（`design/visual-language.md` §4.3） | **四个全批准：** `climber`（别名 `climbing_plant`）、`bamboo`、`potted_tree`（别名 `indoor_tree`）、`stepping_stones`；spec 15 单位；并入 RM8.9 的清单（十二个变十六个） | 缺口真实（垂直绿化、成排竹丛、可变高度的室内树、踏步石），都只用现有材质、都对称，成本 15 放得进 PS7.9 之后的余量 |
-| RM-D30 | CR11a 的公开 schema 政策（`design/schema-policy.md` §3） | **照建议采纳：** 旧主版本的 schema 文件留在原 URL、永不删除；字段弃用至少经过一个 minor；命名空间 `archlang.uk/schemas/<name>/v<n>`；**现有两个 `$id`（Plan JSON、Intent）不改。** 由 CR11a 的 PR 写进 `GOVERNANCE.md` | 这是对外承诺，但与已有的两个公开 URL 一致，且不删除任何已发布的文件 |
-| RM-D31 | 关闭 PS0.18 | **关闭，已由 `78e0b7f9` 修掉**（`label "Hall"` 回程不写 `uses`，`test/plan-json-uses-roundtrip.test.ts:37` 钉住） | 缺陷已不存在；卡只是没人关 |
-| RM-D32 | RM8.10（两种墙高的 T 形交接，ADR 0030） | **选 (a)：** 保持 ADR 0030 决定 5（报 `W3D_MIXED_HEIGHT_JOINT`，从不静默修补）；卡改成"在回放 HTML 与 playground 的 3D 页签里显示这条警告，夹具上有测试"，不再有设计裁定的前置 | (b) 与 ADR 0030 决定 3、5 冲突；(c) 是核心行为变更、会动 SVG；今天没有任何已发布示例触发它 |
+| <a id="rm-d28"></a>RM-D28 | `rendered` 主题下，作者写了 `timber`、`carpeting`、`stone` 的房间楼面用同名材质的浅色（`design/visual-language.md` §3.3，ADR 0023） | **批准，附一条硬条件：** 地面浅色必须使地面图案线（`pocheHatch`）对它的对比不低于 **2.0:1**（今天 `pocheHatch` 在 `roomFill` 上是 2.28:1；设计稿草案里的三个色值只给 1.66–1.87:1，所以不能直接用，要另调一组更浅的地面色，由一条测试按 WCAG 相对亮度守住）。只在 `rendered` 下；默认与其他主题逐字节不变。ADR 0023 加 2026-11-12 修订记录这一条 | 浅色只出现在作者写了地面词的房间，所以不暗示一个源码里没有说出的材料（ADR 的第一条反对理由）；对比下限回答第二条"与地面图案争抢" |
+| <a id="rm-d29"></a>RM-D29 | 绿植提案（`design/visual-language.md` §4.3） | **四个全批准：** `climber`（别名 `climbing_plant`）、`bamboo`、`potted_tree`（别名 `indoor_tree`）、`stepping_stones`；spec 15 单位；并入 RM8.9 的清单（十二个变十六个） | 缺口真实（垂直绿化、成排竹丛、可变高度的室内树、踏步石），都只用现有材质、都对称，成本 15 放得进 PS7.9 之后的余量 |
+| <a id="rm-d30"></a>RM-D30 | CR11a 的公开 schema 政策（`design/schema-policy.md` §3） | **照建议采纳：** 旧主版本的 schema 文件留在原 URL、永不删除；字段弃用至少经过一个 minor；命名空间 `archlang.uk/schemas/<name>/v<n>`；**现有两个 `$id`（Plan JSON、Intent）不改。** 由 CR11a 的 PR 写进 `GOVERNANCE.md` | 这是对外承诺，但与已有的两个公开 URL 一致，且不删除任何已发布的文件 |
+| <a id="rm-d31"></a>RM-D31 | 关闭 PS0.18 | **关闭，已由 `78e0b7f9` 修掉**（`label "Hall"` 回程不写 `uses`，`test/plan-json-uses-roundtrip.test.ts:37` 钉住） | 缺陷已不存在；卡只是没人关 |
+| <a id="rm-d32"></a>RM-D32 | RM8.10（两种墙高的 T 形交接，ADR 0030） | **选 (a)：** 保持 ADR 0030 决定 5（报 `W3D_MIXED_HEIGHT_JOINT`，从不静默修补）；卡改成"在回放 HTML 与 playground 的 3D 页签里显示这条警告，夹具上有测试"，不再有设计裁定的前置 | (b) 与 ADR 0030 决定 3、5 冲突；(c) 是核心行为变更、会动 SVG；今天没有任何已发布示例触发它 |
 
 **不能代裁的（记在这里）：** OpenAI 插件目录的每次提交要接受条款，所以仍是所有者的事；代理把提交材料准备到最后一步，最后的提交由所有者点。
 
@@ -127,8 +127,8 @@
 
 | # | 问题 | 裁定（2026-11-12，受托） | 理由 |
 |---|---|---|---|
-| RM-D33 | 1.60.0 是否发布、何时切 | **发布，在所有者 2026-12-01 发 Show HN 之前。** 切点按内容：RM6.1（#721）、RM0.9（带标签联合的兼容检查，PR 待开）、RM8.6（#729）合并之后；切点时已绿的视觉卡（如 RM8.8）搭车，不等任何卡。**最晚 2026-11-24**（Show HN 前留一周浸泡，也留出 1.60.1 的余地）；到那天没合并的卡进 1.61.0。tag 的两道门：版本号提交的 CI 绿（release-guard），且最近一次夜间检查绿。代理跑整条发布链含 tag；OpenAI 插件目录的声明、登录、2FA 仍由所有者亲自做 | 1.59.0 之后线上已有多张完成的卡；Show HN 读者看到的应是新版而不是积压；一周浸泡比临场切更稳。发布本身属所有者，所以这是受托并可一句话推翻 |
-| RM-D34 | #603（`@modelcontextprotocol/ext-apps` 1.7.5 → 2.0.4，主版本） | **现在不合并。** 它在 CI 的 `Workspace builds` 上红（主版本弄坏了 `packages/mcp-worker`），而推送 `main` 会部署 ChatGPT/OpenAI 在用的托管 MCP Worker，所以 Show HN 之前不做主版本迁移。**2026-12-01 之后**由卡 RM5.4 出迁移 PR：把 Worker 适配到 2.x、在 ChatGPT 里测托管工具、对抗评审。#603 保持打开作提醒。**例外：** 若出现针对 1.7.x 的安全公告，则提前 | 风险全在托管面上，收益在 Show HN 前为零；1.7.x 在用、无已知公告 |
+| <a id="rm-d33"></a>RM-D33 | 1.60.0 是否发布、何时切 | **发布，在所有者 2026-12-01 发 Show HN 之前。** 切点按内容：RM6.1（#721）、RM0.9（带标签联合的兼容检查，PR 待开）、RM8.6（#729）合并之后；切点时已绿的视觉卡（如 RM8.8）搭车，不等任何卡。**最晚 2026-11-24**（Show HN 前留一周浸泡，也留出 1.60.1 的余地）；到那天没合并的卡进 1.61.0。tag 的两道门：版本号提交的 CI 绿（release-guard），且最近一次夜间检查绿。代理跑整条发布链含 tag；OpenAI 插件目录的声明、登录、2FA 仍由所有者亲自做 | 1.59.0 之后线上已有多张完成的卡；Show HN 读者看到的应是新版而不是积压；一周浸泡比临场切更稳。发布本身属所有者，所以这是受托并可一句话推翻 |
+| <a id="rm-d34"></a>RM-D34 | #603（`@modelcontextprotocol/ext-apps` 1.7.5 → 2.0.4，主版本） | **现在不合并。** 它在 CI 的 `Workspace builds` 上红（主版本弄坏了 `packages/mcp-worker`），而推送 `main` 会部署 ChatGPT/OpenAI 在用的托管 MCP Worker，所以 Show HN 之前不做主版本迁移。**2026-12-01 之后**由卡 RM5.4 出迁移 PR：把 Worker 适配到 2.x、在 ChatGPT 里测托管工具、对抗评审。#603 保持打开作提醒。**例外：** 若出现针对 1.7.x 的安全公告，则提前 | 风险全在托管面上，收益在 Show HN 前为零；1.7.x 在用、无已知公告 |
 
 **夜间检查 / #717：** 不是裁定。协调者查下一次夜间检查：绿则 #717 自动更新或关闭；红则分诊，真缺陷开卡并挡住 1.60.0 的 tag。
 
@@ -140,18 +140,18 @@
 
 | # | 问题 | 裁定（2026-11-14，受托） | 理由 |
 |---|---|---|---|
-| RM-D35 | RM1.2c："Desk Nook" 不触发任何规则：加词表行，还是加规则 | **加一条新的 W 规则"标签点名了房间没有的家具"：** 房间标签含某个 `CATALOG` 家族名或别名、而房间里没有该家族的夹具时触发。不加词表行，`DEFINING.office` 不动。按 §0 规则卡门禁（夹具对加留出对，`message` 里不引条文号），并量编译器路径字节 | 词表行只修一个词；规则把同一类缺口一次推广 |
-| RM-D36 | RM1.2g：winder 的 2D 规则与 3D 不一致 | **`archlang-3d` 把 winder 平台建成 n 级渐缩台阶，使 3D 与 2D 图一致；** 2D 的 `W_STAIR_RISER_TOO_HIGH` 仍不设上限（winder 多出 n−1 级） | 给 2D 规则封顶，是为了迁就 3D 的缺口而扭曲一条正确的规则 |
+| <a id="rm-d35"></a>RM-D35 | RM1.2c："Desk Nook" 不触发任何规则：加词表行，还是加规则 | **加一条新的 W 规则"标签点名了房间没有的家具"：** 房间标签含某个 `CATALOG` 家族名或别名、而房间里没有该家族的夹具时触发。不加词表行，`DEFINING.office` 不动。按 §0 规则卡门禁（夹具对加留出对，`message` 里不引条文号），并量编译器路径字节 | 词表行只修一个词；规则把同一类缺口一次推广 |
+| <a id="rm-d36"></a>RM-D36 | RM1.2g：winder 的 2D 规则与 3D 不一致 | **`archlang-3d` 把 winder 平台建成 n 级渐缩台阶，使 3D 与 2D 图一致；** 2D 的 `W_STAIR_RISER_TOO_HIGH` 仍不设上限（winder 多出 n−1 级） | 给 2D 规则封顶，是为了迁就 3D 的缺口而扭曲一条正确的规则 |
 
 **#603：** ~~RM-D34 不变（2026-12-01 Show HN 之后由 RM5.4 迁移，#603 保持打开）。~~ RM-D43（2026-11-15，§6.14）：RM5.4 现在迁移。
 
 ### 6.9 受托裁定：CI 吞吐（RM-D37，2026-11-14）
 
-所有者 2026-11-14 就 `../ci-throughput-research.md` 说"里面每一项都要你来定，或者排进路线图"。只对这份研究、这一次；所有者一句话可推翻。不改任何铁律，也不改 AGENTS.md 的硬规则。逐项裁定、理由与重开条件在 `../ci-throughput-research.md` §10。
+所有者 2026-11-14 就 `archlang-lab/plans/ci-throughput-research.md` 说"里面每一项都要你来定，或者排进路线图"。只对这份研究、这一次；所有者一句话可推翻。不改任何铁律，也不改 AGENTS.md 的硬规则。逐项裁定、理由与重开条件在 `archlang-lab/plans/ci-throughput-research.md` §10。
 
 | # | 问题 | 裁定（2026-11-14，受托） | 理由 |
 |---|---|---|---|
-| RM-D37 | CI 吞吐研究的 P0–P2 各项，以及 backlog 里一直等所有者的 CI throughput E（merge queue）与 F（changelog 碎片） | **做：** P0-1 同步脚本（TP1，含 P1-4：给重新红队的重点清单）、P0-3 的 Playground 一半与 P1-3 主线三条腿分片（TP2）、P0-4（工作规则，`handoff.md` §5）、P2-3（TP3）。**暂缓：** P2-2 自动回滚（TP4）。**不做：** P0-2 关 strict、E（迁到组织 + merge queue，也不用第三方队列）、F、P2-1、P2-4、`finish.test.ts` 拆分与 Docs E2E 分片（各自的重开条件见 §10）。`ci-throughput.md` §2 的三条律都不变：同步后的头仍然每次重新红队，TP1 只给出重点 | 瓶颈是串行同步，不是 runner：strict 之后每个合并的 PR 平均同步 1.37 次，排队时间最多 10 秒。迁组织会断掉绑在 `ChanMeng666` 上的 MCP registry 名字、npm 可信发布与各处上架；F 的冲突由 TP1 的 union 合并解掉，不必改规则；按文件重叠跳过复审挡不住 `doorSwing()` 那一类事故 |
+| <a id="rm-d37"></a>RM-D37 | CI 吞吐研究的 P0–P2 各项，以及 backlog 里一直等所有者的 CI throughput E（merge queue）与 F（changelog 碎片） | **做：** P0-1 同步脚本（TP1，含 P1-4：给重新红队的重点清单）、P0-3 的 Playground 一半与 P1-3 主线三条腿分片（TP2）、P0-4（工作规则，`handoff.md` §5）、P2-3（TP3）。**暂缓：** P2-2 自动回滚（TP4）。**不做：** P0-2 关 strict、E（迁到组织 + merge queue，也不用第三方队列）、F、P2-1、P2-4、`finish.test.ts` 拆分与 Docs E2E 分片（各自的重开条件见 §10）。`archlang-lab/plans/ci-throughput.md` §2 的三条律都不变：同步后的头仍然每次重新红队，TP1 只给出重点 | 瓶颈是串行同步，不是 runner：strict 之后每个合并的 PR 平均同步 1.37 次，排队时间最多 10 秒。迁组织会断掉绑在 `ChanMeng666` 上的 MCP registry 名字、npm 可信发布与各处上架；F 的冲突由 TP1 的 union 合并解掉，不必改规则；按文件重叠跳过复审挡不住 `doorSwing()` 那一类事故 |
 
 ### 6.10 受托裁定（2026-11-14/15，第四场）
 
@@ -171,8 +171,8 @@
 
 | # | 问题 | 裁定（所有者，2026-11-14） | 原话（会话里说的，由协调者转述） |
 |---|---|---|---|
-| RM-D40 | 1.61.0 是否发布 | **发布。** 切点：`main` 的 `057ae80f`（1.60.0 之后的全部，加 RM1.6b 与 RM8.7b；RM1.2c 不在其中）。tag 为 `v1.61.0`，各渠道见 `handoff.md` §1.2 | "1.61.0 我同意发布" |
-| RM-D41 | VS Code Marketplace 与 OpenAI 目录的发布由谁做 | **代理在每次发布时发布这两处，含以后的版本。** 只在登录、2FA、站点权限授予、新账号处停下；新的或改变的声明先交所有者；发布决定本身仍每次由所有者定 | "VS Code Marketplace我授权你帮我发布，包括以后的版本；OpenAI 目录我也授权你帮我发布，包括以后的版本。" |
+| <a id="rm-d40"></a>RM-D40 | 1.61.0 是否发布 | **发布。** 切点：`main` 的 `057ae80f`（1.60.0 之后的全部，加 RM1.6b 与 RM8.7b；RM1.2c 不在其中）。tag 为 `v1.61.0`，各渠道见 `handoff.md` §1.2 | "1.61.0 我同意发布" |
+| <a id="rm-d41"></a>RM-D41 | VS Code Marketplace 与 OpenAI 目录的发布由谁做 | **代理在每次发布时发布这两处，含以后的版本。** 只在登录、2FA、站点权限授予、新账号处停下；新的或改变的声明先交所有者；发布决定本身仍每次由所有者定 | "VS Code Marketplace我授权你帮我发布，包括以后的版本；OpenAI 目录我也授权你帮我发布，包括以后的版本。" |
 
 RM-D38、RM-D39 属于另一场的裁定（winder 台阶可到达、楼梯建造器检查仍留在下游），不在本节。
 
@@ -182,21 +182,21 @@ RM-D38、RM-D39 属于另一场的裁定（winder 台阶可到达、楼梯建造
 
 | # | 问题 | 裁定 | 理由（所有者原话） |
 |---|---|---|---|
-| RM-D38 | 块式楼梯能否结束在带 `winders` 的四分之一转平台上（到 1.61.0 仍报 `E_STAIR_PIECES` "must end on a flight"） | **能，进核心。** 取最后一级 winder 的后缘作到达边；不用此写法的平面逐字节不变。gerontec（#533 的作者）若愿意可提 PR，否则排进下一批并在 #532 贴链接。夹具：`gerontec/archlang-section` 的 `example/haus_winders.arch`（MIT），去掉其中 560 mm 的替身梯段。卡 ST.4（`cards.md`） | "`winderGoings` already counts winders as steps, so lint needs no new idea, and plans without it stay byte-identical." |
-| RM-D39 | gerontec 的木匠式 winder 检查（`stair_check.py`）进不进核心 | **不进，留在 `archlang-section`。** docs 在 section 工具旁把它链接为下游检查。核心若将来画出跨几级的渐变锥度，在 #532 重开。"一级 winder 配三级踏步"的木匠经验作为 docs 示例的说明，不设代码默认值 | "Its warning needs a stated minimum for the inner going, and that is a standard figure, which the core keeps out"；"the core would be checking a stair it does not draw." |
+| <a id="rm-d38"></a>RM-D38 | 块式楼梯能否结束在带 `winders` 的四分之一转平台上（到 1.61.0 仍报 `E_STAIR_PIECES` "must end on a flight"） | **能，进核心。** 取最后一级 winder 的后缘作到达边；不用此写法的平面逐字节不变。gerontec（#533 的作者）若愿意可提 PR，否则排进下一批并在 #532 贴链接。夹具：`gerontec/archlang-section` 的 `example/haus_winders.arch`（MIT），去掉其中 560 mm 的替身梯段。卡 ST.4（`cards.md`） | "`winderGoings` already counts winders as steps, so lint needs no new idea, and plans without it stay byte-identical." |
+| <a id="rm-d39"></a>RM-D39 | gerontec 的木匠式 winder 检查（`stair_check.py`）进不进核心 | **不进，留在 `archlang-section`。** docs 在 section 工具旁把它链接为下游检查。核心若将来画出跨几级的渐变锥度，在 #532 重开。"一级 winder 配三级踏步"的木匠经验作为 docs 示例的说明，不设代码默认值 | "Its warning needs a stated minimum for the inner going, and that is a standard figure, which the core keeps out"；"the core would be checking a stair it does not draw." |
 
 ### 6.13 所有者裁定：发布 1.62.0（RM-D42，2026-11-15）
 
 | # | 问题 | 裁定 | 原话 |
 |---|---|---|---|
-| RM-D42 | 1.62.0 发不发、何时发 | **发，立即，由代理跑完整条发布链**（切点由协调者定：1.61.0 之后 `main` 上的全部）。1.63.0 要另一次决定 | "1.62.0 要发布，现在帮我自动实施" |
+| <a id="rm-d42"></a>RM-D42 | 1.62.0 发不发、何时发 | **发，立即，由代理跑完整条发布链**（切点由协调者定：1.61.0 之后 `main` 上的全部）。1.63.0 要另一次决定 | "1.62.0 要发布，现在帮我自动实施" |
 
 ### 6.14 所有者裁定：Show HN 不是门；OpenAI 发布全由代理做（RM-D43、RM-D44，2026-11-15）
 
 | # | 问题 | 裁定 | 原话 |
 |---|---|---|---|
-| RM-D43 | 计划里"Show HN 之前不…""Show HN 之后再…""按 Show HN 评论重排后再开工"一类条件 | **全部作废。** 不把 Show HN 当作节点，不因它推迟应尽快做的任务。按真实依赖与价值排序；Show HN 的评论只给还没开工的卡重排，不挡任何卡。仍然成立：`main` 一直保持绿（这本来就是规矩，不因 Show HN）；不是日期的证据触发条件（D3 的 N10 读数、"第二个人的提问"等）不变。逐项重评见 `handoff.md` §2 | "不要把Show HN看作一个重大节点而试图跳过那些应该尽快实施的任务"；对 #603："请你评估#603是否需要现在尽快实施，如果是，那就现在实施" |
-| RM-D44 | OpenAI 目录的提交与发布由谁点 | **以后全部由代理自动做，含 Submit for review 与 Publish version**（补充 RM-D41）。1.62.0 那一次是所有者手动点的 | "这次是我手动操作鼠标进行了发布，不过以后的发布还是由你来全权自动实施" |
+| <a id="rm-d43"></a>RM-D43 | 计划里"Show HN 之前不…""Show HN 之后再…""按 Show HN 评论重排后再开工"一类条件 | **全部作废。** 不把 Show HN 当作节点，不因它推迟应尽快做的任务。按真实依赖与价值排序；Show HN 的评论只给还没开工的卡重排，不挡任何卡。仍然成立：`main` 一直保持绿（这本来就是规矩，不因 Show HN）；不是日期的证据触发条件（D3 的 N10 读数、"第二个人的提问"等）不变。逐项重评见 `handoff.md` §2 | "不要把Show HN看作一个重大节点而试图跳过那些应该尽快实施的任务"；对 #603："请你评估#603是否需要现在尽快实施，如果是，那就现在实施" |
+| <a id="rm-d44"></a>RM-D44 | OpenAI 目录的提交与发布由谁点 | **以后全部由代理自动做，含 Submit for review 与 Publish version**（补充 RM-D41）。1.62.0 那一次是所有者手动点的 | "这次是我手动操作鼠标进行了发布，不过以后的发布还是由你来全权自动实施" |
 
 ### 6.15 所有者裁定：T3 仅运行一次（RM-D45，2026-11-15）
 
@@ -204,7 +204,7 @@ RM-D38、RM-D39 属于另一场的裁定（winder 台阶可到达、楼梯建造
 
 | # | 问题 | 裁定 | 原话 | 反转条件 |
 |---|---|---|---|---|
-| RM-D45 | T3（诊断反馈循环对等预算重采样的实测，`eval/l2.ts`、`eval/l2-run.ts`）是否运行 | **运行一次，只此一次，在以下边界内**：① 只跑一次，模型为 `claude-sonnet-5-5` 与 `claude-haiku-5-5`（提供方 `anthropic`，本地运行；`eval-l2.yml` 永不触发），费用记在 Anthropic 促销额度上；② 分析与判定规则在运行前预注册，写在 `eval/live-runs/2026-11-t3-preregistration.md`；③ 结果无论如何都发布，记录放在 `eval/live-runs/`；④ 发布前不对循环增益或其缺失下任何结论；发布的记录是结果的唯一陈述，其他任何结论（无论哪个方向）都要所有者另行裁定；⑤ L3–L5 永久不建，意图通道的邻接/可达断言永久保持 `gate: false`（T4 的门控提升钩子关闭），不再提议；⑥ 数据集不加入多轮的模型修复轨迹；⑦ 不变：eval 语料是公开夹具，永不称为留出集；数据集金丝雀永不重新生成；seed-`20260712` 的字节不动。第二次运行、重跑或换模型都不再提议 | "同意开启 T3，仅此一次，按上面的边界执行" | 无自动反转。若这次运行未能完成（例如额度用尽或调用失败），已写下的记录照样发布，标明不完整；任何重跑或第二次运行要所有者新的原话裁定 |
+| <a id="rm-d45"></a>RM-D45 | T3（诊断反馈循环对等预算重采样的实测，`eval/l2.ts`、`eval/l2-run.ts`）是否运行 | **运行一次，只此一次，在以下边界内**：① 只跑一次，模型为 `claude-sonnet-5-5` 与 `claude-haiku-5-5`（提供方 `anthropic`，本地运行；`eval-l2.yml` 永不触发），费用记在 Anthropic 促销额度上；② 分析与判定规则在运行前预注册，写在 `eval/live-runs/2026-11-t3-preregistration.md`；③ 结果无论如何都发布，记录放在 `eval/live-runs/`；④ 发布前不对循环增益或其缺失下任何结论；发布的记录是结果的唯一陈述，其他任何结论（无论哪个方向）都要所有者另行裁定；⑤ L3–L5 永久不建，意图通道的邻接/可达断言永久保持 `gate: false`（T4 的门控提升钩子关闭），不再提议；⑥ 数据集不加入多轮的模型修复轨迹；⑦ 不变：eval 语料是公开夹具，永不称为留出集；数据集金丝雀永不重新生成；seed-`20260712` 的字节不动。第二次运行、重跑或换模型都不再提议 | "同意开启 T3，仅此一次，按上面的边界执行" | 无自动反转。若这次运行未能完成（例如额度用尽或调用失败），已写下的记录照样发布，标明不完整；任何重跑或第二次运行要所有者新的原话裁定 |
 
 ### 6.16 所有者裁定：fidelity 切片的付费实测（RM-D46，2026-11-15）
 
@@ -212,7 +212,7 @@ RM-D38、RM-D39 属于另一场的裁定（winder 台阶可到达、楼梯建造
 
 | # | 问题 | 裁定 | 原话 | 反转条件 |
 |---|---|---|---|---|
-| RM-D46 | fidelity 切片（`eval/fidelity.ts`、`eval/corpus-fidelity.json`）的实测路径 `eval:fidelity-live`（`eval/fidelity-live.ts`）是否建、是否付费运行 | **建，并付费运行**：① 费用记在 Anthropic 促销额度上；② 模型为 `claude-haiku-5-5`、`claude-sonnet-5-5`、`claude-opus-5-5`、`claude-fable-5-2`，每个模型 k = 5、只跑一次（每个模型一个进程，一对结果文件，结果永不覆盖）；③ 提示词、回复解析、评分与 `FIDELITY_VERSION` 不变（提示词就是尺子）；④ 结果发布在 `eval/live-runs/`；⑤ 数字单独报告，永不与 `eval:ci`、L0 基线（`eval/live-baseline.json`）或离线 fidelity 计分卡比较 | 所有者在促销额度方案中的选择："P3 fidelity 实测" | 无自动反转。若某个模型的运行未能完成（额度用尽、连续调用失败而 `aborted`、预算熔断），已写下的记录照样发布，标明不完整；重跑、加模型或改 k 要所有者新的裁定 |
+| <a id="rm-d46"></a>RM-D46 | fidelity 切片（`eval/fidelity.ts`、`eval/corpus-fidelity.json`）的实测路径 `eval:fidelity-live`（`eval/fidelity-live.ts`）是否建、是否付费运行 | **建，并付费运行**：① 费用记在 Anthropic 促销额度上；② 模型为 `claude-haiku-5-5`、`claude-sonnet-5-5`、`claude-opus-5-5`、`claude-fable-5-2`，每个模型 k = 5、只跑一次（每个模型一个进程，一对结果文件，结果永不覆盖）；③ 提示词、回复解析、评分与 `FIDELITY_VERSION` 不变（提示词就是尺子）；④ 结果发布在 `eval/live-runs/`；⑤ 数字单独报告，永不与 `eval:ci`、L0 基线（`eval/live-baseline.json`）或离线 fidelity 计分卡比较 | 所有者在促销额度方案中的选择："P3 fidelity 实测" | 无自动反转。若某个模型的运行未能完成（额度用尽、连续调用失败而 `aborted`、预算熔断），已写下的记录照样发布，标明不完整；重跑、加模型或改 k 要所有者新的裁定 |
 
 ### 6.17 所有者裁定：数据集的 model-authoring 配置（RM-D47，2026-11-15）
 
@@ -220,7 +220,7 @@ RM-D38、RM-D39 属于另一场的裁定（winder 台阶可到达、楼梯建造
 
 | # | 问题 | 裁定 | 原话 | 反转条件 |
 |---|---|---|---|---|
-| RM-D47 | HF 数据集 `ChanMeng666/archlang-repair-trajectories` 是否加一个新配置 `model-authoring`（真实模型按程序化 brief 一次性写 `.arch`，再由确定性工具 `fix` + `repair` 修复；生成器在 `dataset/model-authoring/`），以及其许可证 | **建，付费运行后发布到 HF**：① 费用记在 Anthropic 促销额度上，`submit` 只由所有者运行，由 `--max-usd` 封顶（按估算的上限）；② 只做一次性作答，不加多轮的模型修复轨迹（RM-D45 ⑥）；③ brief 用独立的种子 `20261115`，与两个 eval 语料及已上传的 `repair`/`authoring` 文件去重；金丝雀原样复用；seed-`20260712` 的字节不动；④ 许可证为 CC0，附来源说明：卡片写明每行回复由 Anthropic 的 Claude 模型经 Anthropic API 生成，逐行写出模型 id，使用者自行负责遵守 Anthropic 的条款；不把这个配置宣传为 SFT、微调或训练数据；现有 `default` 配置的 CC0 文本不变；⑤ 配置上传前 `dataset/CARD.md` 不变，卡片文本在 `dataset/CARD.model-authoring.draft.md`，上传时一并合入 | 选择 P4："P4 新数据集发到 HF"；许可证："CC0 + 来源说明" | 若 Anthropic 的条款或所有者的判断不允许以 CC0 发布模型输出，则不上传（已上传的则撤下该配置），许可证另行裁定；重跑、加模型或改 brief 数要所有者新的裁定 |
+| <a id="rm-d47"></a>RM-D47 | HF 数据集 `ChanMeng666/archlang-repair-trajectories` 是否加一个新配置 `model-authoring`（真实模型按程序化 brief 一次性写 `.arch`，再由确定性工具 `fix` + `repair` 修复；生成器在 `dataset/model-authoring/`），以及其许可证 | **建，付费运行后发布到 HF**：① 费用记在 Anthropic 促销额度上，`submit` 只由所有者运行，由 `--max-usd` 封顶（按估算的上限）；② 只做一次性作答，不加多轮的模型修复轨迹（RM-D45 ⑥）；③ brief 用独立的种子 `20261115`，与两个 eval 语料及已上传的 `repair`/`authoring` 文件去重；金丝雀原样复用；seed-`20260712` 的字节不动；④ 许可证为 CC0，附来源说明：卡片写明每行回复由 Anthropic 的 Claude 模型经 Anthropic API 生成，逐行写出模型 id，使用者自行负责遵守 Anthropic 的条款；不把这个配置宣传为 SFT、微调或训练数据；现有 `default` 配置的 CC0 文本不变；⑤ 配置上传前 `dataset/CARD.md` 不变，卡片文本在 `dataset/CARD.model-authoring.draft.md`，上传时一并合入 | 选择 P4："P4 新数据集发到 HF"；许可证："CC0 + 来源说明" | 若 Anthropic 的条款或所有者的判断不允许以 CC0 发布模型输出，则不上传（已上传的则撤下该配置），许可证另行裁定；重跑、加模型或改 brief 数要所有者新的裁定 |
 
 2026-11-16：卡片文本已合入 `dataset/CARD.md`（PR #814）；上传在合并后进行。
 
@@ -228,11 +228,11 @@ RM-D38、RM-D39 属于另一场的裁定（winder 台阶可到达、楼梯建造
 
 ### 6.18 受托裁定：合并列车、已证明的 push、更短的运行（RM-D48，2026-11-15）
 
-所有者 2026-11-15：“我希望能够尽可能的提高速度，让我能够更快的发布功能特性…你可以自由使用各种cli、api、mcp server、skills、claude in chrome、联网搜索等等任何手段”，随后：“当前本地计算机也可以分担一些CI/CD的任务…只要能实现开发效率的提高，我都同意的。前提是要留一部分内存给浏览器的运行”。以下由协调者在这些话之下裁定，所有者一句话可推翻。不改任何铁律或 `AGENTS.md` 的硬规则；`ci-throughput.md` §2 的三条律与严格保护、`.claude/settings.json` 对直接推 `main` 的禁止都保留。记录与数字见 `../ci-throughput-research.md` §12。
+所有者 2026-11-15：“我希望能够尽可能的提高速度，让我能够更快的发布功能特性…你可以自由使用各种cli、api、mcp server、skills、claude in chrome、联网搜索等等任何手段”，随后：“当前本地计算机也可以分担一些CI/CD的任务…只要能实现开发效率的提高，我都同意的。前提是要留一部分内存给浏览器的运行”。以下由协调者在这些话之下裁定，所有者一句话可推翻。不改任何铁律或 `AGENTS.md` 的硬规则；`archlang-lab/plans/ci-throughput.md` §2 的三条律与严格保护、`.claude/settings.json` 对直接推 `main` 的禁止都保留。记录与数字见 `archlang-lab/plans/ci-throughput-research.md` §12。
 
 | # | 问题 | 裁定（2026-11-15，受托） | 理由 |
 |---|---|---|---|
-| RM-D48 | 怎样让所有者更快发布功能，包括本机是否分担 CI | **做：** ① 仓库内的合并列车（`npm run train`，FT2 #788）：经一个普通 PR 用 `--match-head-commit` 合并，所以不违反直接推 `main` 的禁止，也不是 RM-D37 拒绝的组织 + merge queue 或第三方队列；② 律 1 的 `reviewed <sha>` 评论现在同时是机器门（首行恰为 `reviewed <40 位十六进制>`，由 OWNER 或 COLLABORATOR 发），含义是“批准在此 SHA 合并”；③ 律 3 对两种列车豁免：只有一个成员且列车的树等于该成员已评审的树，以及只含低层级成员的列车；④ 已证明的 push（FT1 #785）；⑤ 更多分片与显式规格列表（FT3a #794），`finish` 测试拆分（FT3c #798，RM-D37 曾拒绝，直到出现长杆，它成了 Node 22 的地板）；⑥ TP5 由 TR6 取代。**不做：** 本机 CI runner；本地门禁里的 `typecheck:all`（FT4 #795 建过又按证据去掉）。RM-D37 里“组织 + merge queue”与第三方队列、“PR 上的受影响测试”、`isolate: false`、changelog 碎片仍然拒绝 | 序列化同步是瓶颈（RM-D37）；列车把一次完整 CI 摊给几个 PR，已证明的 push 让合并到部署 2 分 5 秒；本机 runner 被拒：runner 排队约 3 秒，所有者笔记本 15.3 GB 只剩 2.1 GB 空闲且有 19 个 node 进程，GitHub 不建议在公开仓库用自托管 runner；`typecheck:all` 的红有 11/13 来自同一个 Dependabot PR。反转：所有者一句话 |
+| <a id="rm-d48"></a>RM-D48 | 怎样让所有者更快发布功能，包括本机是否分担 CI | **做：** ① 仓库内的合并列车（`npm run train`，FT2 #788）：经一个普通 PR 用 `--match-head-commit` 合并，所以不违反直接推 `main` 的禁止，也不是 RM-D37 拒绝的组织 + merge queue 或第三方队列；② 律 1 的 `reviewed <sha>` 评论现在同时是机器门（首行恰为 `reviewed <40 位十六进制>`，由 OWNER 或 COLLABORATOR 发），含义是“批准在此 SHA 合并”；③ 律 3 对两种列车豁免：只有一个成员且列车的树等于该成员已评审的树，以及只含低层级成员的列车；④ 已证明的 push（FT1 #785）；⑤ 更多分片与显式规格列表（FT3a #794），`finish` 测试拆分（FT3c #798，RM-D37 曾拒绝，直到出现长杆，它成了 Node 22 的地板）；⑥ TP5 由 TR6 取代。**不做：** 本机 CI runner；本地门禁里的 `typecheck:all`（FT4 #795 建过又按证据去掉）。RM-D37 里“组织 + merge queue”与第三方队列、“PR 上的受影响测试”、`isolate: false`、changelog 碎片仍然拒绝 | 序列化同步是瓶颈（RM-D37）；列车把一次完整 CI 摊给几个 PR，已证明的 push 让合并到部署 2 分 5 秒；本机 runner 被拒：runner 排队约 3 秒，所有者笔记本 15.3 GB 只剩 2.1 GB 空闲且有 19 个 node 进程，GitHub 不建议在公开仓库用自托管 runner；`typecheck:all` 的红有 11/13 来自同一个 Dependabot PR。反转：所有者一句话 |
 
 后续卡 TR1–TR11 在 `cards.md` 第 9 轨。文档同步（#805、#806，列车 #808）已落地，留给所有者的四件由 RM-D49（§6.19）裁定。
 
@@ -242,7 +242,7 @@ RM-D38、RM-D39 属于另一场的裁定（winder 台阶可到达、楼梯建造
 
 | # | 问题 | 裁定（2026-11-16，受托） | 理由 |
 |---|---|---|---|
-| RM-D49 ① | #807：`docs/agents/iron-laws.md` 里 "set auto-merge" 一句 | **改，措辞并入 #811，#807 作为被 #811 取代而关闭。** 句尾改为 "then push and start the next item; the coordinator lands it, by train or a pinned direct merge, once it, or its train, is green and, if its tier needs it, `reviewed <sha>` (`docs/agents/commands.md` § Merging a PR; product-roadmap RM-D49)"。所有者 2026-11-16 的话是针对这一件点名给的（交给所有者的清单写明了 #807 与拟议的措辞），所以这句由那次授权认可，作为该文件"所有者用话认可"惯常流程的例外；改的只是一句已经不实的流程从句，律本身没变 | 合并已改为钉住的合并与列车，"set auto-merge" 不再属实；新鲜上下文的评审只在换一种措辞时批准；这条律本身（完整测试只在 GitHub CI 上跑，本地门禁是 `check:quick`，CI 的红读 CI 的日志）一字不改 |
+| <a id="rm-d49"></a>RM-D49 ① | #807：`docs/agents/iron-laws.md` 里 "set auto-merge" 一句 | **改，措辞并入 #811，#807 作为被 #811 取代而关闭。** 句尾改为 "then push and start the next item; the coordinator lands it, by train or a pinned direct merge, once it, or its train, is green and, if its tier needs it, `reviewed <sha>` (`docs/agents/commands.md` § Merging a PR; product-roadmap RM-D49)"。所有者 2026-11-16 的话是针对这一件点名给的（交给所有者的清单写明了 #807 与拟议的措辞），所以这句由那次授权认可，作为该文件"所有者用话认可"惯常流程的例外；改的只是一句已经不实的流程从句，律本身没变 | 合并已改为钉住的合并与列车，"set auto-merge" 不再属实；新鲜上下文的评审只在换一种措辞时批准；这条律本身（完整测试只在 GitHub CI 上跑，本地门禁是 `check:quick`，CI 的红读 CI 的日志）一字不改 |
 | RM-D49 ② | archcanvas #295：`AGENTS.md` 的跨仓库交接指针 | **合并（受托）**，指针改指 `docs/plans/product-roadmap/handoff.md`。#295 已于 2026-11-15T13:48:54Z 合并（squash，`d974d9e2`）；生产部署 run 43720962301 于 13:56:59Z 成功，之后站点返回 200 | 该仓库 `main` 合并即部署生产，但只改文档的合并此前已部署过两次 |
 | RM-D49 ③ | TR9：合并机器的风险层级 | **做，收窄：** `scripts/ci-proven.mjs`、`merge-train.mjs`、`sync-main.mjs`、`gate-select.mjs`、`nearest-tests.mjs`、`workspaces.mjs` 与 `test/sequencer.ts` 升为 high；`test/.durations.json` 与这些脚本的测试文件不升；发布与夜间的同类脚本留给 TR11 | 它们决定 CI 跳过什么、什么合并与删除、本地门禁跑哪些测试（`nearest-tests.mjs` 供 `gate-select.mjs` 与 `sync-main.mjs` 的重审重点使用，`workspaces.mjs` 由已是 high 的 `scripts/check-quick.mjs` 导入）、每个测试文件进哪个分片（分片错会悄悄丢测试）；时长表只改平衡不改正确性，夜间刷新不该每次要评审；测试文件照现有惯例是 medium |
 | RM-D49 ④ | TR10：列车与同步命令的许可 | **做一半：** `.claude/settings.json` 的 allow 加 `Bash(npm run sync:main)` 与 `Bash(npm run sync:main -- *)`；`npm run train` 不加；deny、ask 规则与钩子不变 | 参数只放在 `--` 之后，npm 自己的选项（`--node-options=…`、`--script-shell=…`、`--prefix …`）不会被放行；`train --land` 合并进 `main`，不在 bypass 模式时保留人的确认；所有者默认的 `bypassPermissions` 模式下两者都不弹 |
@@ -255,7 +255,7 @@ RM-D38、RM-D39 属于另一场的裁定（winder 台阶可到达、楼梯建造
 
 | # | 问题 | 裁定（2026-11-16，受托） | 理由 |
 |---|---|---|---|
-| RM-D50 | RM-D47 的反转条件写明“重跑、加模型或改 brief 数要所有者新的裁定”；而 `claude-fable-5-2` 的一批已在任何裁定之前跑完：提交自仓库提交 `2a210589`，取同一 390 个 brief 的前 200 个（`--briefs 200`，brief 行与前 200 行逐字节相同）。这一批发布吗 | **发布，作为同一 `one_shot` 切分的第二个数据文件**（`model-authoring-fable.jsonl`，附报告 `model-authoring-fable-report.json`）。这是对 RM-D47 反转条件的**一次性、受托的例外，只针对这 200 行**；该条件其余不变，以后任何重跑、加模型或改 brief 数都要**所有者**新的裁定。CC0 与来源说明按 RM-D47 ④ 不变；卡片写明 Fable 只覆盖 390 个 brief 中的前 200 个。**越界事实（代理的错误，如实记录，不作先例）：** 先跑后裁；用的是促销密钥，`--max-usd 80`，最坏情况上限 $75.61，实际费用约 $8（Console 余额运行前 $121.41），批 `msgbatch_01AoABziCC3QHKG8S3Noj8Us` | 生成器、提交、版本 `1.62.0`、种子 `20261115`、去重与修复都与 HF 提交 `d13e4b2d`（2026-11-16）上已上传的三个模型相同，只有模型不同；费用已经花掉，不发布只是浪费 |
+| <a id="rm-d50"></a>RM-D50 | RM-D47 的反转条件写明“重跑、加模型或改 brief 数要所有者新的裁定”；而 `claude-fable-5-2` 的一批已在任何裁定之前跑完：提交自仓库提交 `2a210589`，取同一 390 个 brief 的前 200 个（`--briefs 200`，brief 行与前 200 行逐字节相同）。这一批发布吗 | **发布，作为同一 `one_shot` 切分的第二个数据文件**（`model-authoring-fable.jsonl`，附报告 `model-authoring-fable-report.json`）。这是对 RM-D47 反转条件的**一次性、受托的例外，只针对这 200 行**；该条件其余不变，以后任何重跑、加模型或改 brief 数都要**所有者**新的裁定。CC0 与来源说明按 RM-D47 ④ 不变；卡片写明 Fable 只覆盖 390 个 brief 中的前 200 个。**越界事实（代理的错误，如实记录，不作先例）：** 先跑后裁；用的是促销密钥，`--max-usd 80`，最坏情况上限 $75.61，实际费用约 $8（Console 余额运行前 $121.41），批 `msgbatch_01AoABziCC3QHKG8S3Noj8Us` | 生成器、提交、版本 `1.62.0`、种子 `20261115`、去重与修复都与 HF 提交 `d13e4b2d`（2026-11-16）上已上传的三个模型相同，只有模型不同；费用已经花掉，不发布只是浪费 |
 
 ### 6.21 受托裁定：`eval/live-baseline.json` 暂不重设基线（RM-D51，2026-11-16）
 
@@ -263,15 +263,15 @@ RM-D38、RM-D39 属于另一场的裁定（winder 台阶可到达、楼梯建造
 
 | # | 问题 | 裁定（2026-11-16，受托） | 理由 |
 |---|---|---|---|
-| RM-D51 | gpt-5.5 在 `2a210589`（CO-1 + CO-2 之后）三次运行得 valid 22/22/18、intent 10/9/7；七月基线（一次运行）为 valid 23、intent 14。是否据此重设 `eval/live-baseline.json` | **暂不重设，保留七月基线。** 先用已存的逐 brief 结果离线诊断这个差距（不花 API 费用，backlog 卡 EV.1，只限诊断）。**重设 `eval/live-baseline.json` 本身要所有者的裁定**；诊断之后，按 3 次运行的中位数重设只是所有者可以选的一种做法，任何新运行都是付费、仅限所有者的 `eval:live` | intent 的差距尚无解释。把基线下调到它，可能掩盖一次真实的退步，与“为变绿而认可 golden”是同一类错误 |
+| <a id="rm-d51"></a>RM-D51 | gpt-5.5 在 `2a210589`（CO-1 + CO-2 之后）三次运行得 valid 22/22/18、intent 10/9/7；七月基线（一次运行）为 valid 23、intent 14。是否据此重设 `eval/live-baseline.json` | **暂不重设，保留七月基线。** 先用已存的逐 brief 结果离线诊断这个差距（不花 API 费用，backlog 卡 EV.1，只限诊断）。**重设 `eval/live-baseline.json` 本身要所有者的裁定**；诊断之后，按 3 次运行的中位数重设只是所有者可以选的一种做法，任何新运行都是付费、仅限所有者的 `eval:live` | intent 的差距尚无解释。把基线下调到它，可能掩盖一次真实的退步，与“为变绿而认可 golden”是同一类错误 |
 
 ### 6.22 受托裁定：`eval/live-baseline.json` 重设基线（RM-D52，2026-11-16）
 
-所有者 2026-11-16：“关于‘等你决定：我没有改 live-baseline.json……’请你帮我做出最佳决策，然后实施”。以下由协调者在这句话之下裁定，只对这一件（不是长期授权），所有者一句话可推翻。不改任何铁律，不跑任何付费评测；结论汇总见 `2026-11-test-findings.md`。
+所有者 2026-11-16：“关于‘等你决定：我没有改 live-baseline.json……’请你帮我做出最佳决策，然后实施”。以下由协调者在这句话之下裁定，只对这一件（不是长期授权），所有者一句话可推翻。不改任何铁律，不跑任何付费评测；结论汇总见 `archlang-lab/plans/product-roadmap/evidence/2026-11-test-findings.md`。
 
 | # | 问题 | 裁定（2026-11-16，受托） | 理由 |
 |---|---|---|---|
-| RM-D52 | EV.1（#837）诊断完 gpt-5.5 的 intent 差距之后，是否重设 `eval/live-baseline.json` | **重设，用已有的三次运行，不新跑。** 取 `2a210589` 上三次运行（43727485853 / 43727489713 / 43727493307）中 valid 与 intent 居中的运行 43727489713：L0 valid 22、intent 9、sound 1（共 26；三次为 valid 22/22/18、intent 10/9/7、sound 0/1/0；逐项中位数是 22/9/0，所以这次的 sound 与 L1 都是三次里最高的），L1 intent 16 只作参考。七月基线（valid 23、intent 14、sound 3）作为历史写进 `note` 与 `eval/README.md`，**两条基线之间不比较任何比率** | RM-D51 担心的风险（下调基线可能掩盖一次真实退步）**没有被 EV.1 排除，而是被接受**：EV.1（对照的是 07-11 那次运行，07-12 的逐 brief 结果已不存在）只能部分区分原因，失分全是物理 lint（19 次里都有 `W_DOORWAY_BLOCKED`）或编译报错（7 次中 6 次是七月之后才有的开口放置拒绝），逐 brief 的计数与一个统一比率一致，而 lint 规则、编译几何、提示词与模型之间分不开；裁定的依据是另一点：七月之后作者提示词 241 行里改了 146 行，lint 与编译检查也变了，旧基线量的已不是同一把尺子。`2a210589` 到本次合并 `spec.llm.md` 与 `eval/corpus.json` 逐字节不变，三次运行就是当前提示词下的测量；再跑一次是付费的 `eval:live`，只为确认一个已经有三次测量的数，不值得。基线是"以后的运行与它比"的参照，不是成绩；记下它为什么低，比留一个量错了尺子的高数更诚实 |
+| <a id="rm-d52"></a>RM-D52 | EV.1（#837）诊断完 gpt-5.5 的 intent 差距之后，是否重设 `eval/live-baseline.json` | **重设，用已有的三次运行，不新跑。** 取 `2a210589` 上三次运行（43727485853 / 43727489713 / 43727493307）中 valid 与 intent 居中的运行 43727489713：L0 valid 22、intent 9、sound 1（共 26；三次为 valid 22/22/18、intent 10/9/7、sound 0/1/0；逐项中位数是 22/9/0，所以这次的 sound 与 L1 都是三次里最高的），L1 intent 16 只作参考。七月基线（valid 23、intent 14、sound 3）作为历史写进 `note` 与 `eval/README.md`，**两条基线之间不比较任何比率** | RM-D51 担心的风险（下调基线可能掩盖一次真实退步）**没有被 EV.1 排除，而是被接受**：EV.1（对照的是 07-11 那次运行，07-12 的逐 brief 结果已不存在）只能部分区分原因，失分全是物理 lint（19 次里都有 `W_DOORWAY_BLOCKED`）或编译报错（7 次中 6 次是七月之后才有的开口放置拒绝），逐 brief 的计数与一个统一比率一致，而 lint 规则、编译几何、提示词与模型之间分不开；裁定的依据是另一点：七月之后作者提示词 241 行里改了 146 行，lint 与编译检查也变了，旧基线量的已不是同一把尺子。`2a210589` 到本次合并 `spec.llm.md` 与 `eval/corpus.json` 逐字节不变，三次运行就是当前提示词下的测量；再跑一次是付费的 `eval:live`，只为确认一个已经有三次测量的数，不值得。基线是"以后的运行与它比"的参照，不是成绩；记下它为什么低，比留一个量错了尺子的高数更诚实 |
 
 ### 6.23 受托裁定：EV.2 的方案源码与 EV.6 的数据集卡片（RM-D53、RM-D54，2026-11-16）
 
@@ -279,8 +279,8 @@ RM-D38、RM-D39 属于另一场的裁定（winder 台阶可到达、楼梯建造
 
 | # | 问题 | 裁定（2026-11-16，受托） | 理由 |
 |---|---|---|---|
-| RM-D53 | EV.2：live 运行把每个 brief 抽出的 `.arch` 方案源码存进 workflow artifact，而本仓库公开，artifact 谁都能下载。可以吗 | **可以，只限抽出的方案源码**：放进现有的 `eval-results-live` artifact，不进仓库、不上 HF、不进任何带日期的记录；**原始回复（含模型的说明文字）仍不发布**——`extractArch`（`eval/run.ts`）找不到完整的代码块时会退回整段回复，这种情况下只存一个"未抽出"标记，不存文本；本地运行只写进 git 忽略的目录。保留期按 GitHub 默认（约 90 天），**接受这个限制**：要在更久之后诊断，须在保留期内由所有者批准另存。记录可以引用 artifact 里的源码，但不转载 | 同一 artifact 早已公开逐 brief 的结果与报错文字（`compile:`、`physical:` 两类说明）；语料是公开的回归夹具，不是留出集，没有污染可言；方案源码是从这些已公开的结果往前多走一步，而不是模型的整段回复（artifact 默认是 OpenAI 的 gpt-5.5，RM-D47 的来源说明只覆盖 Anthropic，所以不以它为先例）；没有源码，EV.1 那样的诊断永远分不开原因（`2026-11-test-findings.md` § 3） |
-| RM-D54 | EV.6：已发布的 `dataset/CARD.md` 的 Baseline context 引用七月基线；改它要重新上传 HF 的卡片 | **改。** 仓库里的卡片把七月数字标为"2026-07-12 的基线"，并列出 RM-D52 的当前基线（`2a210589`，也正是本数据集 model-authoring 配置的生成提交），不作比较。**重新上传仍是所有者的步骤**（RM-D47 与 `.claude/rules/eval-dataset.md` 不变）：只传卡片一个文件、不动任何数据行；由所有者自己上传（`dataset/README.md` 的 `hf upload` 命令），或在对话里逐次明确指示协调者代传这一次——那是所有者对一次动作的指示，不是本受托裁定授予的权限 | 卡片是数据集的公开说明，引用一个已被取代、量法不同的基线会误导读者；上传归所有者是铁律层面的边界，受托裁定不越过它（RM-D50 那次越界已记录为不作先例） |
+| <a id="rm-d53"></a>RM-D53 | EV.2：live 运行把每个 brief 抽出的 `.arch` 方案源码存进 workflow artifact，而本仓库公开，artifact 谁都能下载。可以吗 | **可以，只限抽出的方案源码**：放进现有的 `eval-results-live` artifact，不进仓库、不上 HF、不进任何带日期的记录；**原始回复（含模型的说明文字）仍不发布**——`extractArch`（`eval/run.ts`）找不到完整的代码块时会退回整段回复，这种情况下只存一个"未抽出"标记，不存文本；本地运行只写进 git 忽略的目录。保留期按 GitHub 默认（约 90 天），**接受这个限制**：要在更久之后诊断，须在保留期内由所有者批准另存。记录可以引用 artifact 里的源码，但不转载 | 同一 artifact 早已公开逐 brief 的结果与报错文字（`compile:`、`physical:` 两类说明）；语料是公开的回归夹具，不是留出集，没有污染可言；方案源码是从这些已公开的结果往前多走一步，而不是模型的整段回复（artifact 默认是 OpenAI 的 gpt-5.5，RM-D47 的来源说明只覆盖 Anthropic，所以不以它为先例）；没有源码，EV.1 那样的诊断永远分不开原因（`archlang-lab/plans/product-roadmap/evidence/2026-11-test-findings.md` § 3） |
+| <a id="rm-d54"></a>RM-D54 | EV.6：已发布的 `dataset/CARD.md` 的 Baseline context 引用七月基线；改它要重新上传 HF 的卡片 | **改。** 仓库里的卡片把七月数字标为"2026-07-12 的基线"，并列出 RM-D52 的当前基线（`2a210589`，也正是本数据集 model-authoring 配置的生成提交），不作比较。**重新上传仍是所有者的步骤**（RM-D47 与 `.claude/rules/eval-dataset.md` 不变）：只传卡片一个文件、不动任何数据行；由所有者自己上传（`dataset/README.md` 的 `hf upload` 命令），或在对话里逐次明确指示协调者代传这一次——那是所有者对一次动作的指示，不是本受托裁定授予的权限 | 卡片是数据集的公开说明，引用一个已被取代、量法不同的基线会误导读者；上传归所有者是铁律层面的边界，受托裁定不越过它（RM-D50 那次越界已记录为不作先例） |
 
 ### 6.24 所有者裁定：HF 上传交给代理（RM-D55，2026-11-16）
 
@@ -288,7 +288,7 @@ RM-D38、RM-D39 属于另一场的裁定（winder 台阶可到达、楼梯建造
 
 | 编号 | 问题 | 裁定 | 理由 |
 |---|---|---|---|
-| RM-D55 | `.claude/rules/eval-dataset.md` 规定 HF 上传归所有者，RM-D50 与 RM-D54 的两次上传都是例外 | **上传交给代理，长期有效**：代理用所有者已登录的 `hf` CLI 上传数据集仓库 `ChanMeng666/archlang-repair-trajectories` 的数据文件、报告与卡片，传完重新下载、比对 SHA-256（不一致就停下报告）；只在登录、2FA、令牌创建等必须本人操作的一步停下，指导所有者做完再继续；令牌不进仓库、不进聊天。**不变的：** 上传什么仍由原规则定——替换已发布的数据文件（核心升级后的重新生成、新行：重跑、加模型、改 brief 数）先要所有者的裁定（RM-D47），没有裁定只传卡片，`dataset:model-authoring -- submit` 花钱，仍归所有者；种子 `20260712` 的数据字节不动 | 所有者的原话；此前两次上传都做了哈希核对，没有出错；剩下要本人做的只有登录与令牌 |
+| <a id="rm-d55"></a>RM-D55 | `.claude/rules/eval-dataset.md` 规定 HF 上传归所有者，RM-D50 与 RM-D54 的两次上传都是例外 | **上传交给代理，长期有效**：代理用所有者已登录的 `hf` CLI 上传数据集仓库 `ChanMeng666/archlang-repair-trajectories` 的数据文件、报告与卡片，传完重新下载、比对 SHA-256（不一致就停下报告）；只在登录、2FA、令牌创建等必须本人操作的一步停下，指导所有者做完再继续；令牌不进仓库、不进聊天。**不变的：** 上传什么仍由原规则定——替换已发布的数据文件（核心升级后的重新生成、新行：重跑、加模型、改 brief 数）先要所有者的裁定（RM-D47），没有裁定只传卡片，`dataset:model-authoring -- submit` 花钱，仍归所有者；种子 `20260712` 的数据字节不动 | 所有者的原话；此前两次上传都做了哈希核对，没有出错；剩下要本人做的只有登录与令牌 |
 
 ### 6.25 受托裁定：CO.1、嵌入路径上限、新卡顺序（RM-D56…D58，2026-11-17）
 
@@ -296,9 +296,9 @@ RM-D38、RM-D39 属于另一场的裁定（winder 台阶可到达、楼梯建造
 
 | 编号 | 问题 | 裁定 | 理由 |
 |---|---|---|---|
-| RM-D56 | CO.1：`grid` 下不写 `size` 的 `against` 家具静默吸附；修它会让语料里 31 行字节恒等摘要各多 1–5 条警告（约 63 条，按正则估计），要重量、重钉 | **做，带四个条件。** (1) **证明方法**（`docs/testing.md` 的"重量字节恒等摘要"做法）：每一行移动的摘要，SVG 与 `lint()` 不动，`describe().diagnostics` 和 `compile().diagnostics` 只多出新增的 `W_GRID_SNAPPED`；把这些新增条目从两处都去掉、用该套件自己的摘要函数，要复现旧摘要；原因写进各基线文件头；做完 (3) 之后，`test/footprint-any-placement.test.ts` 基线里那 7 个示例行应当原样复现、不重钉，(1) 用于其他套件里的约 24 行。(2) **某边吸成 0 不变成错误**：`against` 下吸成 0 的一边报 `W_GRID_SNAPPED`（指名那一边），不报 `E_FURN_SIZE`，今天能编译的方案仍能编译（不能照原样走会报错的 `noteDefaultSize`）；与 `at`/`in` 及写明尺寸的 `against` 的差异写进参考文档，新增的 `FORMS` 行要含一个吸成 0 的边（照 RM1.4"只加警告、不加错误"的先例）。(3) **示例保持无警告**（#704 的裁定）：受影响的 7 个示例改写成显式、已对齐网格的 `size`，图的字节不变，用那条做法里"只动 span"的重量方式。(4) **`finish` 的输出不动**：家具补全在网格下写的不带 `size` 的 `against` 家具，修后会多出警告、被"不变差"门挡下；若任何钉住的 `finish` 输出因此移动，停下报告，不重钉。一个 PR、高风险层、新上下文红队、CHANGELOG 记一行 | 静默吸附是缺陷：作者写的位置被改了却没有一句话；这些行多出的是真实的警告，正是那条做法允许重量的"已解释的编译器变化"。证明可以失败（去掉新增条目复现不了旧摘要就停），不是"为了变绿而重钉"；(2)–(4) 让修复不把现有方案、示例和 `finish` 变坏 |
-| RM-D57 | playground 嵌入路径的 gzip 上限 351,000 B 要不要抬（P7 两次逼近，现在约剩 418 B） | **现在不抬。** 改编译器路径的 PR 在说明里写嵌入路径的前后数字；体积测量脚本进仓库（新卡 EB.1），执行者不必各自重写。以后某张卡确实需要字节、又证明不能更便宜地削掉时，单独开一个"重取"PR，按 `embedPathBudgetWhy` 自己的规则（量出的路径 ×1.025 向上取到千位，余量仍小于最小的懒加载大件 glTF-Transform 约 19,900 B），前后数字写进 `embedPathBudgetWhy`。**这样的重取由协调者在新上下文评审后自行合并：所有者 2026-11-17 以原话确认（"我授权你自动实施合并"），这条长期规则已生效；不照这条规则的抬高仍归所有者**（`REVIEW.md`：放宽上限）。只适用于 `embedPathBudget`，不适用于同文件里的其他上限 | #890 证明了削减往往比抬上限便宜（比 main 少 405 B）；上限的用处是抓住大件泄漏，重取规则本身保住了这一点；每次重取都要单开 PR、写明原因，不会悄悄放宽 |
-| RM-D58 | P7 新卡 RR.19–RR.24、EV.7、EB.1 的先后 | 1. **RR.24**：先查是否真有未计费的重印；2. **EB.1**：后面几张都改编译器路径，要先有量体积的脚本；3. **RR.9**：步数计量的有界性（`compile()` 有界是硬规则）；4. **EV.7**：任何下一次 live 评测之前做，并按它的门写明对分数的影响；5. **CO.1**（RM-D56）；6. RR.19–RR.23 不排序 | 有界性是硬规则；EV.7 影响测量本身；EB.1 让其后的编译器改动能自证体积；RR.19–RR.23 是范围小的修补（提示、格式化、PDF、计数脚本、评测注释） |
+| <a id="rm-d56"></a>RM-D56 | CO.1：`grid` 下不写 `size` 的 `against` 家具静默吸附；修它会让语料里 31 行字节恒等摘要各多 1–5 条警告（约 63 条，按正则估计），要重量、重钉 | **做，带四个条件。** (1) **证明方法**（`docs/testing.md` 的"重量字节恒等摘要"做法）：每一行移动的摘要，SVG 与 `lint()` 不动，`describe().diagnostics` 和 `compile().diagnostics` 只多出新增的 `W_GRID_SNAPPED`；把这些新增条目从两处都去掉、用该套件自己的摘要函数，要复现旧摘要；原因写进各基线文件头；做完 (3) 之后，`test/footprint-any-placement.test.ts` 基线里那 7 个示例行应当原样复现、不重钉，(1) 用于其他套件里的约 24 行。(2) **某边吸成 0 不变成错误**：`against` 下吸成 0 的一边报 `W_GRID_SNAPPED`（指名那一边），不报 `E_FURN_SIZE`，今天能编译的方案仍能编译（不能照原样走会报错的 `noteDefaultSize`）；与 `at`/`in` 及写明尺寸的 `against` 的差异写进参考文档，新增的 `FORMS` 行要含一个吸成 0 的边（照 RM1.4"只加警告、不加错误"的先例）。(3) **示例保持无警告**（#704 的裁定）：受影响的 7 个示例改写成显式、已对齐网格的 `size`，图的字节不变，用那条做法里"只动 span"的重量方式。(4) **`finish` 的输出不动**：家具补全在网格下写的不带 `size` 的 `against` 家具，修后会多出警告、被"不变差"门挡下；若任何钉住的 `finish` 输出因此移动，停下报告，不重钉。一个 PR、高风险层、新上下文红队、CHANGELOG 记一行 | 静默吸附是缺陷：作者写的位置被改了却没有一句话；这些行多出的是真实的警告，正是那条做法允许重量的"已解释的编译器变化"。证明可以失败（去掉新增条目复现不了旧摘要就停），不是"为了变绿而重钉"；(2)–(4) 让修复不把现有方案、示例和 `finish` 变坏 |
+| <a id="rm-d57"></a>RM-D57 | playground 嵌入路径的 gzip 上限 351,000 B 要不要抬（P7 两次逼近，现在约剩 418 B） | **现在不抬。** 改编译器路径的 PR 在说明里写嵌入路径的前后数字；体积测量脚本进仓库（新卡 EB.1），执行者不必各自重写。以后某张卡确实需要字节、又证明不能更便宜地削掉时，单独开一个"重取"PR，按 `embedPathBudgetWhy` 自己的规则（量出的路径 ×1.025 向上取到千位，余量仍小于最小的懒加载大件 glTF-Transform 约 19,900 B），前后数字写进 `embedPathBudgetWhy`。**这样的重取由协调者在新上下文评审后自行合并：所有者 2026-11-17 以原话确认（"我授权你自动实施合并"），这条长期规则已生效；不照这条规则的抬高仍归所有者**（`REVIEW.md`：放宽上限）。只适用于 `embedPathBudget`，不适用于同文件里的其他上限 | #890 证明了削减往往比抬上限便宜（比 main 少 405 B）；上限的用处是抓住大件泄漏，重取规则本身保住了这一点；每次重取都要单开 PR、写明原因，不会悄悄放宽 |
+| <a id="rm-d58"></a>RM-D58 | P7 新卡 RR.19–RR.24、EV.7、EB.1 的先后 | 1. **RR.24**：先查是否真有未计费的重印；2. **EB.1**：后面几张都改编译器路径，要先有量体积的脚本；3. **RR.9**：步数计量的有界性（`compile()` 有界是硬规则）；4. **EV.7**：任何下一次 live 评测之前做，并按它的门写明对分数的影响；5. **CO.1**（RM-D56）；6. RR.19–RR.23 不排序 | 有界性是硬规则；EV.7 影响测量本身；EB.1 让其后的编译器改动能自证体积；RR.19–RR.23 是范围小的修补（提示、格式化、PDF、计数脚本、评测注释） |
 
 ### 6.26 受托裁定：发布 1.63.0（RM-D59，2026-11-17）
 
@@ -306,7 +306,7 @@ RM-D38、RM-D39 属于另一场的裁定（winder 台阶可到达、楼梯建造
 
 | 编号 | 问题 | 裁定 | 理由 |
 |---|---|---|---|
-| RM-D59 | 发不发、发什么 | **发，立即：核心 1.63.0 + `archlang-3d` 0.9.0，切点 `5b251cfc`（1.62.0 之后的全部），由代理跑完整条发布链** | `archlang-3d` 只随核心 tag 发布，它的 `[Unreleased]` 有 `./glb` 新入口（次版本）；1.62.0 之后已攒 68 次合并的用户可见改动；`main` 与夜间都绿；节奏与前三次发布一致。结果见 `handoff.md` §1.2 |
+| <a id="rm-d59"></a>RM-D59 | 发不发、发什么 | **发，立即：核心 1.63.0 + `archlang-3d` 0.9.0，切点 `5b251cfc`（1.62.0 之后的全部），由代理跑完整条发布链** | `archlang-3d` 只随核心 tag 发布，它的 `[Unreleased]` 有 `./glb` 新入口（次版本）；1.62.0 之后已攒 68 次合并的用户可见改动；`main` 与夜间都绿；节奏与前三次发布一致。结果见 `handoff.md` §1.2 |
 
 ### 6.27 受托裁定：AI 优先语言调研的四个问题（RM-D60…D63），与所有者的调研阶段（RM-D64，2026-11-18）
 
@@ -314,11 +314,11 @@ RM-D38、RM-D39 属于另一场的裁定（winder 台阶可到达、楼梯建造
 
 | 编号 | 问题 | 裁定 | 理由 |
 |---|---|---|---|
-| RM-D60 | lint 的可信度分类；是否允许在源码里豁免某条警告 | **分两步做。** (1) **类别（AF11）**：分四类，`correctness`、`suspicious`、`style`、`pedantic`，每条规则自己声明。`LintLayer` 只有两个值（`validity`、`drafting`，`src/lint/context.ts:247`），只能给默认值，归类主要靠每条规则的声明。只是元数据：进 `explain`、capabilities 和文档，**不进 `lint()` 的序列化**，语料字节不动。每条规则的归类在 AF11 的 PR 里逐条列出，经新上下文评审。(2) **源内豁免（AF12）**：做，但很窄。只有 `expect <CODE> reason "…"`，必须写理由，没有不带理由的 `allow`。先写 ADR。被期望的警告照算、带标记、不删除；期望落空另报一条 W。`correctness` 类和一切错误都不能豁免。`--strict` 与 `next` 跳过被期望的警告，但**评测的 sound 与 `score` 的上限照样把它算作已报**。它是新语言形式，所以带字节恒等律，并且要先确认 spec 的余量（2026-11-18：29,629 个 UTF-16 单位，上限 30,000，余 371）。AF12 依赖 AF11 | 今天的 `family`、`layer`、`stage` 都不回答代理最想知道的"这条规则有多可信"；Clippy 用类别回答了这个问题（`declare_clippy_lint/src/lib.rs:156-274`）。Rust 的 `#[expect]` 必须带理由、落空还会报（RFC 2383），比静默的 `allow` 诚实。需求是真的：设计上就没有窗的储藏室，会一直推着代理去改一张本来就对的图。评测与评分不认豁免，所以豁免刷不出 sound；类别不进序列化，所以不碰铁律 |
-| RM-D61 | 要不要给 `.arch` 加语言版本标记；2.0 移除哪些写法 | **采纳设计，现在不建。** 版本头（AF15）只随 2.0 一起实现，而且是可选的：不写就是当前版本，现有文件的字节不变。edition 管的是 2.0 里**所有会让今天能编译的源码不再编译的改动**，也就是 backlog 已有的"2.0 bucket"（`docs/backlog.md`：所有者 RM-D6、RM-D16 裁定的 `W_SET_VALUE_WORD` 与无宿主门窗警告升为错误，V.5、V.6、6.7），再加两个已弃用的形式：`while`（`W_WHILE_DEPRECATED`）和重新赋值 `NAME = expr`（`W_REASSIGN_DEPRECATED`）。**本裁定不新增也不删减任何一项。** 每项都配一条 compat lint 和能证明的最强修复。今天只有 `while` 有修复，而且只覆盖规范形状的计数循环，在组件里是 maybe-incorrect（`src/while-fix.ts:2-33`）；`W_REASSIGN_DEPRECATED` 只有提示。`--view` 是 CLI 选项，不是源码形式，按 ADR 0021 在 2.0 移除，不归 edition 管。2.0 发不发、何时发，是所有者对那一次发布的决定 | edition 只有在出现破坏性变更时才有回报（`edition-guide/src/editions/index.md:13-27`），而所有破坏性变更已经集中在 2.0 bucket 里，按 backlog 的规则"2.0 定了再一起做"。现在先建一个没有内容的版本头，只会白占 spec 的 371 个单位余量 |
-| RM-D62 | 改用按内容生成的 id，或给 `describe` 加"元素是怎么定位的"字段（都会让语料上的 `describe()` 移动） | **内容 id：不做。** 自动 id 移位的问题由两样东西解决：AF14 的 `id_deltas`（`impact`/`diff` 新增的键），以及 spec 已有的规则 6"只给要引用的东西命名"。**放置出处（AF17）：做，但只走可选入口**（例如 `describe --provenance`）；默认的 `describe()` 字节不动，新入口带字节恒等律。两项都不改铁律，所以都在这次委托的范围之内 | 内容 id 会让语料上的全部 `describe()` 移动，还会改掉作者看到的名字，是铁律级的改动；而它的收益用 `id_deltas` 就能拿到，D2 的 `MoveIDDeltas`、`RenameIDDeltas` 正是这种做法（`d2oracle/edit.go:2778, 3163`）。出处对代理有用（KCL 的 Free/Fixed/Conflict；LLM4CAD-Editor，arXiv 2606.20607）。按"可选输出不动默认字节"（`docs/agents/architecture.md`）走，既拿到收益又守住默认输出 |
-| RM-D63 | 付费的规格书消融实验（示例对规则散文；starter、spec、全量 bundle 三档）值不值得做 | **现在不做**（AF23 `parked`）。先做免费、离线的 AF21（外来语法按来源语言分类）和 AF22（每张 brief 到达 lint 全过所需的 token 数）。**以下四条全部满足才重新提给所有者：** (a) AF21、AF22 已合并；(b) AF21 归入"spec 形态能回答"的类别（外来语法、签名误读）的失败，占失败的 20% 以上；(c) EV.7 已做（RM-D58：它排在任何 live 评测之前）；(d) 有预注册的设计、花费上限，以及按同一提交多次运行估出的方差。满足了，花钱也仍要所有者对那一次的明确同意（付费评测归所有者）。本裁定只定"现在不做"和"什么时候值得再问"，对 T3 不作任何解读 | 噪声大：同一提交上三次 gpt-5.5 运行有 15/26 张 brief 结果不一致（EV.1），26 张 brief 的消融分辨不出小效应。免费数据也许已经能回答这个问题。促销额度已停用（2026-11-17） |
-| RM-D64 | 第 10 轨现在能做什么（所有者本人的话，见上） | **调研阶段。** 第 10 轨的卡入队，但不开工改产品代码。现在可以做的只有：AF21、AF22（离线测量，产物是写进文档的报告，脚本放 scratch 或 `archlang-lab`，不进 `src/`；输入与排除见卡）、AF9 的设计稿（EV.5 的门本来就是先写设计稿）、AF12 的 ADR 草稿，以及 AF26（只产出文档的语法审计，同日补档时加：它是分析，属于所有者说的"调研、分析"）。AF15 随 2.0、AF23 按 RM-D63，都是 `parked`；其余卡都标 `blocked`，等所有者一句"开工"。所有者开工之后，按 `cards.md` 第 10 轨的顺序做 | 所有者原话 |
+| <a id="rm-d60"></a>RM-D60 | lint 的可信度分类；是否允许在源码里豁免某条警告 | **分两步做。** (1) **类别（AF11）**：分四类，`correctness`、`suspicious`、`style`、`pedantic`，每条规则自己声明。`LintLayer` 只有两个值（`validity`、`drafting`，`src/lint/context.ts:247`），只能给默认值，归类主要靠每条规则的声明。只是元数据：进 `explain`、capabilities 和文档，**不进 `lint()` 的序列化**，语料字节不动。每条规则的归类在 AF11 的 PR 里逐条列出，经新上下文评审。(2) **源内豁免（AF12）**：做，但很窄。只有 `expect <CODE> reason "…"`，必须写理由，没有不带理由的 `allow`。先写 ADR。被期望的警告照算、带标记、不删除；期望落空另报一条 W。`correctness` 类和一切错误都不能豁免。`--strict` 与 `next` 跳过被期望的警告，但**评测的 sound 与 `score` 的上限照样把它算作已报**。它是新语言形式，所以带字节恒等律，并且要先确认 spec 的余量（2026-11-18：29,629 个 UTF-16 单位，上限 30,000，余 371）。AF12 依赖 AF11 | 今天的 `family`、`layer`、`stage` 都不回答代理最想知道的"这条规则有多可信"；Clippy 用类别回答了这个问题（`declare_clippy_lint/src/lib.rs:156-274`）。Rust 的 `#[expect]` 必须带理由、落空还会报（RFC 2383），比静默的 `allow` 诚实。需求是真的：设计上就没有窗的储藏室，会一直推着代理去改一张本来就对的图。评测与评分不认豁免，所以豁免刷不出 sound；类别不进序列化，所以不碰铁律 |
+| <a id="rm-d61"></a>RM-D61 | 要不要给 `.arch` 加语言版本标记；2.0 移除哪些写法 | **采纳设计，现在不建。** 版本头（AF15）只随 2.0 一起实现，而且是可选的：不写就是当前版本，现有文件的字节不变。edition 管的是 2.0 里**所有会让今天能编译的源码不再编译的改动**，也就是 backlog 已有的"2.0 bucket"（`docs/backlog.md`：所有者 RM-D6、RM-D16 裁定的 `W_SET_VALUE_WORD` 与无宿主门窗警告升为错误，V.5、V.6、6.7），再加两个已弃用的形式：`while`（`W_WHILE_DEPRECATED`）和重新赋值 `NAME = expr`（`W_REASSIGN_DEPRECATED`）。**本裁定不新增也不删减任何一项。** 每项都配一条 compat lint 和能证明的最强修复。今天只有 `while` 有修复，而且只覆盖规范形状的计数循环，在组件里是 maybe-incorrect（`src/while-fix.ts:2-33`）；`W_REASSIGN_DEPRECATED` 只有提示。`--view` 是 CLI 选项，不是源码形式，按 ADR 0021 在 2.0 移除，不归 edition 管。2.0 发不发、何时发，是所有者对那一次发布的决定 | edition 只有在出现破坏性变更时才有回报（`edition-guide/src/editions/index.md:13-27`），而所有破坏性变更已经集中在 2.0 bucket 里，按 backlog 的规则"2.0 定了再一起做"。现在先建一个没有内容的版本头，只会白占 spec 的 371 个单位余量 |
+| <a id="rm-d62"></a>RM-D62 | 改用按内容生成的 id，或给 `describe` 加"元素是怎么定位的"字段（都会让语料上的 `describe()` 移动） | **内容 id：不做。** 自动 id 移位的问题由两样东西解决：AF14 的 `id_deltas`（`impact`/`diff` 新增的键），以及 spec 已有的规则 6"只给要引用的东西命名"。**放置出处（AF17）：做，但只走可选入口**（例如 `describe --provenance`）；默认的 `describe()` 字节不动，新入口带字节恒等律。两项都不改铁律，所以都在这次委托的范围之内 | 内容 id 会让语料上的全部 `describe()` 移动，还会改掉作者看到的名字，是铁律级的改动；而它的收益用 `id_deltas` 就能拿到，D2 的 `MoveIDDeltas`、`RenameIDDeltas` 正是这种做法（`d2oracle/edit.go:2778, 3163`）。出处对代理有用（KCL 的 Free/Fixed/Conflict；LLM4CAD-Editor，arXiv 2606.20607）。按"可选输出不动默认字节"（`docs/agents/architecture.md`）走，既拿到收益又守住默认输出 |
+| <a id="rm-d63"></a>RM-D63 | 付费的规格书消融实验（示例对规则散文；starter、spec、全量 bundle 三档）值不值得做 | **现在不做**（AF23 `parked`）。先做免费、离线的 AF21（外来语法按来源语言分类）和 AF22（每张 brief 到达 lint 全过所需的 token 数）。**以下四条全部满足才重新提给所有者：** (a) AF21、AF22 已合并；(b) AF21 归入"spec 形态能回答"的类别（外来语法、签名误读）的失败，占失败的 20% 以上；(c) EV.7 已做（RM-D58：它排在任何 live 评测之前）；(d) 有预注册的设计、花费上限，以及按同一提交多次运行估出的方差。满足了，花钱也仍要所有者对那一次的明确同意（付费评测归所有者）。本裁定只定"现在不做"和"什么时候值得再问"，对 T3 不作任何解读 | 噪声大：同一提交上三次 gpt-5.5 运行有 15/26 张 brief 结果不一致（EV.1），26 张 brief 的消融分辨不出小效应。免费数据也许已经能回答这个问题。促销额度已停用（2026-11-17） |
+| <a id="rm-d64"></a>RM-D64 | 第 10 轨现在能做什么（所有者本人的话，见上） | **调研阶段。** 第 10 轨的卡入队，但不开工改产品代码。现在可以做的只有：AF21、AF22（离线测量，产物是写进文档的报告，脚本放 scratch 或 `archlang-lab`，不进 `src/`；输入与排除见卡）、AF9 的设计稿（EV.5 的门本来就是先写设计稿）、AF12 的 ADR 草稿，以及 AF26（只产出文档的语法审计，同日补档时加：它是分析，属于所有者说的"调研、分析"）。AF15 随 2.0、AF23 按 RM-D63，都是 `parked`；其余卡都标 `blocked`，等所有者一句"开工"。所有者开工之后，按 `cards.md` 第 10 轨的顺序做 | 所有者原话 |
 
 ### 6.28 所有者裁定：ArchLang 开工（RM-D65，2026-11-18）
 
@@ -326,7 +326,7 @@ RM-D38、RM-D39 属于另一场的裁定（winder 台阶可到达、楼梯建造
 
 | 编号 | 问题 | 裁定 | 理由 |
 |---|---|---|---|
-| RM-D65 | RM-D64 的调研阶段何时结束；`v3.md` §6 第 1 问 | **ArchLang 开工**，按 `v3.md` §3 的顺序：先做 v2 的尾巴（RM-D58），再做阶段 1 和阶段 2。第 10 轨和第 11 轨里标着 `blocked`（RM-D64）的卡，都按这个顺序解锁。所有者不在时，协调者自行作出裁定，在 PR 里写明理由，所有者一句话可以推翻。**不变的：** 每次发布要所有者对那一次的决定（1.64.0 也是）；付费评测、改铁律、npmjs 账号归所有者；RM-D65 只说了 ArchLang，ArchCanvas 的开工仍待所有者 | 所有者原话 |
+| <a id="rm-d65"></a>RM-D65 | RM-D64 的调研阶段何时结束；`v3.md` §6 第 1 问 | **ArchLang 开工**，按 `v3.md` §3 的顺序：先做 v2 的尾巴（RM-D58），再做阶段 1 和阶段 2。第 10 轨和第 11 轨里标着 `blocked`（RM-D64）的卡，都按这个顺序解锁。所有者不在时，协调者自行作出裁定，在 PR 里写明理由，所有者一句话可以推翻。**不变的：** 每次发布要所有者对那一次的决定（1.64.0 也是）；付费评测、改铁律、npmjs 账号归所有者；RM-D65 只说了 ArchLang，ArchCanvas 的开工仍待所有者 | 所有者原话 |
 
 ### 6.29 所有者裁定：发布下一版；受托裁定版本号与切点（RM-D66，2026-11-18）
 
@@ -334,7 +334,7 @@ RM-D38、RM-D39 属于另一场的裁定（winder 台阶可到达、楼梯建造
 
 | 编号 | 问题 | 裁定 | 理由 |
 |---|---|---|---|
-| RM-D66 | 版本号；切点；渠道 | **核心 1.64.0，次版本，CHANGELOG 带 Breaking 一节**（`arch fmt` 拒绝时退出码由 0 改为 2，AF6 #946）。**切点在 RM9.2 #950 合并之后**（`b36f6995`，包括 RM9.3 #948）；AF3 #951 不进本版，tag 打出之前不合并。**随版发出：** `archlang-mcp` 0.2.47、VS Code 扩展 0.52.0；`archlang-3d` 0.9.0、`arch-plan` 0.1.2、`font-cjk` 1.0.0 都不变。**渠道：** 按 `.claude/commands/release-check.md` 走完全部：npm（tag 触发 OIDC 发布）、MCP 注册表、VS Code Marketplace（经 Chrome 上传）、Open VSX、OpenAI 目录（Submit 与 Publish 按 RM-D44 由代理做）、ClawHub、Docker 注册表的提交钉 | 有先例：1.58.0 按 RM-D25 把破坏性变更放进次版本；2.0 留给 2.0 bucket（RM-D61）。EV.8、RM9.1、RM9.2 正是下游应用升级编译器在等的改动 |
+| <a id="rm-d66"></a>RM-D66 | 版本号；切点；渠道 | **核心 1.64.0，次版本，CHANGELOG 带 Breaking 一节**（`arch fmt` 拒绝时退出码由 0 改为 2，AF6 #946）。**切点在 RM9.2 #950 合并之后**（`b36f6995`，包括 RM9.3 #948）；AF3 #951 不进本版，tag 打出之前不合并。**随版发出：** `archlang-mcp` 0.2.47、VS Code 扩展 0.52.0；`archlang-3d` 0.9.0、`arch-plan` 0.1.2、`font-cjk` 1.0.0 都不变。**渠道：** 按 `.claude/commands/release-check.md` 走完全部：npm（tag 触发 OIDC 发布）、MCP 注册表、VS Code Marketplace（经 Chrome 上传）、Open VSX、OpenAI 目录（Submit 与 Publish 按 RM-D44 由代理做）、ClawHub、Docker 注册表的提交钉 | 有先例：1.58.0 按 RM-D25 把破坏性变更放进次版本；2.0 留给 2.0 bucket（RM-D61）。EV.8、RM9.1、RM9.2 正是下游应用升级编译器在等的改动 |
 
 ### 6.30 所有者裁定：发布 1.65.0（RM-D67，2026-11-18）
 
@@ -342,7 +342,7 @@ RM-D38、RM-D39 属于另一场的裁定（winder 台阶可到达、楼梯建造
 
 | 编号 | 问题 | 裁定 | 理由 |
 |---|---|---|---|
-| RM-D67 | 版本号；切点；渠道 | **核心 1.65.0，次版本，没有 Breaking**（新的 `W_DIM_THICKNESS_UNPLACED`、新的导出 `diagnosticOverprint`、`historicalNorth` 等，以及 26 个改为运行时导出的值）。**切点在 AL3b #969 合并之后**（`c1d133c4`），即 1.64.0 之后的全部：AF3 #951、AL6 #957、AL1 #958、AL5 #959、AL4 #961、AL3w #962、AL3a #964、#968、AL3b #969。**随版发出：** `archlang-mcp` 0.2.48、VS Code 扩展 0.53.0；`archlang-3d` 0.9.0、`arch-plan` 0.1.2、`font-cjk` 1.0.0 都不变（1.64.0 以来三个包没有改动，`archlang-3d` 也不需要新的核心导出）。**渠道：** 同 RM-D66，按 `.claude/commands/release-check.md` 走完全部 | 新的 `W_` 码与公开导出按 `release-check.md` 至少是次版本。AL6、AL5 正是下游应用的 AC-3 和墙厚数字压字在等的改动。AL2、AL6b、AL7、AL8 不在这次批准里，下一次发布要所有者另作决定 |
+| <a id="rm-d67"></a>RM-D67 | 版本号；切点；渠道 | **核心 1.65.0，次版本，没有 Breaking**（新的 `W_DIM_THICKNESS_UNPLACED`、新的导出 `diagnosticOverprint`、`historicalNorth` 等，以及 26 个改为运行时导出的值）。**切点在 AL3b #969 合并之后**（`c1d133c4`），即 1.64.0 之后的全部：AF3 #951、AL6 #957、AL1 #958、AL5 #959、AL4 #961、AL3w #962、AL3a #964、#968、AL3b #969。**随版发出：** `archlang-mcp` 0.2.48、VS Code 扩展 0.53.0；`archlang-3d` 0.9.0、`arch-plan` 0.1.2、`font-cjk` 1.0.0 都不变（1.64.0 以来三个包没有改动，`archlang-3d` 也不需要新的核心导出）。**渠道：** 同 RM-D66，按 `.claude/commands/release-check.md` 走完全部 | 新的 `W_` 码与公开导出按 `release-check.md` 至少是次版本。AL6、AL5 正是下游应用的 AC-3 和墙厚数字压字在等的改动。AL2、AL6b、AL7、AL8 不在这次批准里，下一次发布要所有者另作决定 |
 
 ### 6.31 受托裁定：房间词的语言（RM-D68，2026-11-19，NR.16）
 
@@ -350,7 +350,7 @@ RM-D65 授权协调者在所有者不在时自行裁定，所有者一句话可�
 
 | 编号 | 问题 | 裁定 | 理由 |
 |---|---|---|---|
-| RM-D68 | NR.16 的 (a) 小的多语词表，还是 (b) 声明 `uses` 是语言中立的通道并加一条 lint | **(a)**：概念表（`src/intent-concepts.ts`）和标签分类（`src/vocabulary.ts` 的 `USE_VOCABULARY`）加一份小的西语、葡语词表，匹配时忽略重音（只在比较时折叠，`normalizeLabel` 的公开输出不变）。词表仍是闭集，按词元边界匹配，每种语言每个概念一条测试。**同时写明** `uses` 是语言中立的通道：标签词只是便利，任何语言都可以靠 `uses` 精确表达。**不加** "房间没有 `uses`" 的 lint。其他语言等有来源带样本来问时再加 | (b) 的 lint 会在几乎每个语料平面上报出，`lint()` 在语料上大面积移动，也把负担推给每个作者；(a) 不动任何英文标签的结果（语料没有西语、葡语标签时，`describe()`/`lint()` 字节不动，由执行者证明），并直接修好下游应用的真实失败。闭集与词元边界不变，所以误匹配的风险与今天的英文词相同 |
+| <a id="rm-d68"></a>RM-D68 | NR.16 的 (a) 小的多语词表，还是 (b) 声明 `uses` 是语言中立的通道并加一条 lint | **(a)**：概念表（`src/intent-concepts.ts`）和标签分类（`src/vocabulary.ts` 的 `USE_VOCABULARY`）加一份小的西语、葡语词表，匹配时忽略重音（只在比较时折叠，`normalizeLabel` 的公开输出不变）。词表仍是闭集，按词元边界匹配，每种语言每个概念一条测试。**同时写明** `uses` 是语言中立的通道：标签词只是便利，任何语言都可以靠 `uses` 精确表达。**不加** "房间没有 `uses`" 的 lint。其他语言等有来源带样本来问时再加 | (b) 的 lint 会在几乎每个语料平面上报出，`lint()` 在语料上大面积移动，也把负担推给每个作者；(a) 不动任何英文标签的结果（语料没有西语、葡语标签时，`describe()`/`lint()` 字节不动，由执行者证明），并直接修好下游应用的真实失败。闭集与词元边界不变，所以误匹配的风险与今天的英文词相同 |
 
 **执行（#973，2026-11-19）：** 只做了标签分类那一半。概念表那一半会改评测的表，要所有者批准的 `SYNONYMS_VERSION` bump（`docs/agents/iron-laws.md`，同 M.20），仍归所有者，记为 backlog M.20a；NR.16 因此仍是 `todo`。
 
@@ -360,13 +360,13 @@ RM-D65 授权协调者在所有者不在时自行裁定，所有者一句话可�
 
 | 编号 | 问题 | 裁定 | 理由 |
 |---|---|---|---|
-| RM-D69 | 只多了一个键或一条注记的改动，让钉住的摘要行移动了，能不能重量 | **能，逐行有条件。为 #977（AF7）裁定的条件正好四条（#977 正文原话）：** "every row is proven strip==old by a committed check; each touched table carries a header note; SVG, `lint()`, steps and parse stay unmoved; no other digest is touched."（每一行都由提交进仓库的检查证明"去掉本卡加的东西 = `main` 的旧字节"；动到的每张表有表头注释；SVG、`lint()`、步数、解析都不动；别的摘要一行都不动。#977 的检查是 `test/helpers/af7-notes.ts` 与各表的 `AF7_MAIN` 测试。）**#987（AF4）与 #992（AF9 阶段 A）实际的做法，超出这四条的地方：** (1) 两者的换回证明都在 scratch 里跑，没有提交进仓库（PR 正文写了脚本：#987 是 AF2 的两棵树扫描，#992 是 `swapback*.mts`）；(2) 两者都没有写表头注释，改在每个重钉的行上写注释（`// AF4 (was …)`、`// AF9 (was …)`）；(3) #987 移动了解析摘要：2,324 个仓库平面里 728 个，在 `describe` + `diag` + `parse` 上，都是失败的平面，因为 E_PARSE 多了 `expected` 键；其中一行还要放回 `main` 的 `span` 才复现（`test/gbnf-drift.test.ts` 的 "bad enum value (hinge)"，现在是 `[43,51]`，原来是 `[52,53]`）；(4) #992 动了步数，只在拒绝路径上，这是 #992 自己定的范围，不是 #977 的条件：`inline:door-refusals` 1035 → 1081（PR 正文）→ 1084（合并后的钉值注释），`test/opening-host-on-edge.test.ts` 每面远墙的拒绝成本 4 → 6 步；(5) #992 改了重钉行上已有的提示文字（F1：平手时列出两个位置；F2：套口开口给出齐平门框的位置；C-ext：窗的 `E_OPENING_NO_SHARED_WALL` 不再提示 `between`），换回时放回 `main` 的提示与步数；(6) #992 在报出 `W_DOORWAY_BLOCKED` 的行上移动了 `lint()`（警告多了一个门道移动的修复）；(7) #992 让 K1 的 17 个摘要因目录的修复文字移动，其中 3 个只换回目录文字不能复现（它们的 `lint()` 也多了门道移动）；(8) #992 让子句顺序律的 32 个解析摘要移动，只因解析多记了 `posSpan`、`wallSpan` 两个键，去掉这两个键，32 行都复现 `main`。协调者把这些按实际做法接受了（两个 PR 都由协调者评审后合并），没有另立裁定；所有者一句话可以推翻 | 这是只增不删的 JSON（`CompileResult` 只增不删）碰上把诊断也算进摘要的律（`describe()` 带诊断）：不重量，任何新键都加不进去；有了换回证明，重量的只是本卡说明的那一项，不是给金样祝福 |
-| RM-D70（修订版） | AF9 做到哪一步（`../ai-first-language/af9-design.md` §10 的八问） | **只做阶段 A：** 占位符骨架与 maybe-incorrect 的移动，没有 machine-applicable 的修复，所以不改 ADR，L1 不会动，也不报 L1 数字。阶段 B 不排；要做得有所有者的话，并修订 ADR 0011、0028。MCP `fix` 与 L1 调 `rankFixes` 另立小卡（backlog SR.17）。逐问的裁定在设计稿 §12 | ADR 0011："一有选择就是 maybe-incorrect"；ADR 0028 §5：nib 只拦不滑；红队找到了唯一最近却仍然错的移动。离线 L1 不存在（`--l1` 要 `--live`，付费、归所有者） |
-| RM-D71 | `repair()` 遇到两个都合法的家具位置怎么选（RM9.11） | **按一张公开的全序取舍：** 吸附取最近的墙面，再取尺寸能靠上的墙，再取落点空着的，再取最小的墙 id（数字段按数值比），再取先写的那段，最后按边序（上、下、左、右）；转角只在尺寸能靠上的墙里按最近、墙 id、先写的段、边序取。`reason` 写出决定胜负的那一项。no-worse 检查不放行：压到别的家具、压到楼梯、进墙、到没有房间的地面。离开楼梯的推移不排序，平手就拒绝并报告。写进 ADR 0006 的附录 | 下游应用要确定的答案，"拒绝"让平面原样坏着；全序保证每个平手都有一个答案，又不越过 ADR 0011 的线（这是审过的修正器在选，不是 machine-applicable 的 lint 修复） |
-| RM-D72（两次修订） | 楼上开向外面的门什么时候报（RM9.10） | **`W_EXTERIOR_DOOR_ONTO_ROOF`：** 门（或通往外面的门洞）外侧一点（离墙中心一个墙厚）落在下面某层的房间上，或落在那层闭合外墙圈内（按奇偶规则，内院是洞，边界算在内），而本层那里没有画 `outdoor`。只有本层另有到达方式（一扇外侧不在下层占地上的门，或从这样落地的楼层上来的竖井）时，它才不算入口，也只报这样的门；否则照 `main` 的读法。消息是有条件的："如果那是屋顶，就没人从这里进来"。初版是 `cfce7cc4` 上的 `W_EXTERIOR_DOOR_ABOVE_ENTRANCE`，两轮红队后改成这样 | 按 #990 最后一轮评审的 M2：桥、没有楼梯的楼上住户、压在更大的没有门的地下室上的首层，那扇门是这一层唯一的到达方式，`lint()` 与 `describe()` 都照 `main` 读（已钉）。走出式楼层与房下车库在下层更深时**会**报这条警告（接受），但没有房间被读成到不了（已钉）。单层平面与示例一行不动（`examples/**` 报 0 条） |
-| RM-D73 | 一条新规则在已发布的示例上报出（RM9.6 的 CV13，#993），怎么合 | **拆开：** 先开一个只改示例的绘图改动 PR（照这条规则把缺的东西补进示例），在空闲的机器上、在主检出里重新生成全部资产，逐行写出每个移动行的源改动理由；然后规则 PR 变基到它上面，只动规则自己的行。#993 保持草稿。RM9.6 里会落在示例上的 CV08、CV14 也这样做 | #993 给九个示例补椅子，约 400 个钉值移动，其中有 3D 的 GLB、网格与资产钉值，junction 过去的 worktree 里不能如实重取（`docs/agents/gotchas.md`）；混在一起，规则的行和示例的行分不开 |
-| RM-D74 | #992 量到 AF9 设计稿自己的停止条件（"任何一条路径的增长超过它在 PR 底上余量的一半就停下报告"，`../ai-first-language/af9-design.md`）在三条路径上都触发了，怎么办 | **这条停止条件由 playground 的体积上限本身取代**：三条都过就可以合。#992 最终量的（底 `c749ac4e` → 头 `1babd94d`，gzip）：编译器路径 330,147 → 332,209 B，上限 333,000（余约 0.8 KB）；embed 318,401 / 319,000；首次使用 466,271 / 468,000。**同时**把编译器路径的体积回收排成下一场的第一张卡（backlog 3.19），在它之前不再开动编译器路径的卡；抬上限仍归所有者 | AF9 本身的增长与对 `4e514311` 量的差不多（编译器路径 +2,062 B，当时 +1,861 B），变的是底：AF4（#987）、RM9.10（#990）与 AF7（#977）用掉了余量。上限是真正的门；停止条件只是设计稿给自己定的提醒，它已经起了作用：余量见底，回收先做 |
-| RM-D75（补记） | #976（3.18 + NR.10）让首次使用路径少了约 28.5 KB 之后，体积上限要不要跟着往下重取 | **#976 第一轮评审：** 协调者裁定三条上限都按 baseline 文件自己的"实测 × 1.025"规则往下重取：编译器路径 333,000 → 332,000，embed 319,000 → 318,000，首次使用预计 467,000（按那一轮实测的头算出 468,000）。**第二轮之后**只留下 `firstUsePathBudget` 486,000 → 468,000 B（456,244 × 1.025 → 468,000）；合并 `main` 之后，同一规则给编译器路径与 embed 的正是 `main` 现有的值，所以这两条恢复原值。#976 在 2026-11-19 合并 | `REVIEW.md` 第 25–26 行原文："**CI or a check got weaker.** A skipped or deleted assertion, a narrowed test glob, a relaxed workflow, a lowered budget or cap, a widened `.gitleaksignore`. Blocker unless the owner approved it." "往下重取是收紧，不是这一行说的放松"是**协调者的读法**（体积上限是天花板，上限越低门越早红；RM0.7、RM0.7f、EB.2 都在做出削减的 PR 里往下重取过），**要所有者确认**；所有者一句话可以推翻 |
+| <a id="rm-d69"></a>RM-D69 | 只多了一个键或一条注记的改动，让钉住的摘要行移动了，能不能重量 | **能，逐行有条件。为 #977（AF7）裁定的条件正好四条（#977 正文原话）：** "every row is proven strip==old by a committed check; each touched table carries a header note; SVG, `lint()`, steps and parse stay unmoved; no other digest is touched."（每一行都由提交进仓库的检查证明"去掉本卡加的东西 = `main` 的旧字节"；动到的每张表有表头注释；SVG、`lint()`、步数、解析都不动；别的摘要一行都不动。#977 的检查是 `test/helpers/af7-notes.ts` 与各表的 `AF7_MAIN` 测试。）**#987（AF4）与 #992（AF9 阶段 A）实际的做法，超出这四条的地方：** (1) 两者的换回证明都在 scratch 里跑，没有提交进仓库（PR 正文写了脚本：#987 是 AF2 的两棵树扫描，#992 是 `swapback*.mts`）；(2) 两者都没有写表头注释，改在每个重钉的行上写注释（`// AF4 (was …)`、`// AF9 (was …)`）；(3) #987 移动了解析摘要：2,324 个仓库平面里 728 个，在 `describe` + `diag` + `parse` 上，都是失败的平面，因为 E_PARSE 多了 `expected` 键；其中一行还要放回 `main` 的 `span` 才复现（`test/gbnf-drift.test.ts` 的 "bad enum value (hinge)"，现在是 `[43,51]`，原来是 `[52,53]`）；(4) #992 动了步数，只在拒绝路径上，这是 #992 自己定的范围，不是 #977 的条件：`inline:door-refusals` 1035 → 1081（PR 正文）→ 1084（合并后的钉值注释），`test/opening-host-on-edge.test.ts` 每面远墙的拒绝成本 4 → 6 步；(5) #992 改了重钉行上已有的提示文字（F1：平手时列出两个位置；F2：套口开口给出齐平门框的位置；C-ext：窗的 `E_OPENING_NO_SHARED_WALL` 不再提示 `between`），换回时放回 `main` 的提示与步数；(6) #992 在报出 `W_DOORWAY_BLOCKED` 的行上移动了 `lint()`（警告多了一个门道移动的修复）；(7) #992 让 K1 的 17 个摘要因目录的修复文字移动，其中 3 个只换回目录文字不能复现（它们的 `lint()` 也多了门道移动）；(8) #992 让子句顺序律的 32 个解析摘要移动，只因解析多记了 `posSpan`、`wallSpan` 两个键，去掉这两个键，32 行都复现 `main`。协调者把这些按实际做法接受了（两个 PR 都由协调者评审后合并），没有另立裁定；所有者一句话可以推翻 | 这是只增不删的 JSON（`CompileResult` 只增不删）碰上把诊断也算进摘要的律（`describe()` 带诊断）：不重量，任何新键都加不进去；有了换回证明，重量的只是本卡说明的那一项，不是给金样祝福 |
+| <a id="rm-d70"></a>RM-D70（修订版） | AF9 做到哪一步（`../ai-first-language/af9-design.md` §10 的八问） | **只做阶段 A：** 占位符骨架与 maybe-incorrect 的移动，没有 machine-applicable 的修复，所以不改 ADR，L1 不会动，也不报 L1 数字。阶段 B 不排；要做得有所有者的话，并修订 ADR 0011、0028。MCP `fix` 与 L1 调 `rankFixes` 另立小卡（backlog SR.17）。逐问的裁定在设计稿 §12 | ADR 0011："一有选择就是 maybe-incorrect"；ADR 0028 §5：nib 只拦不滑；红队找到了唯一最近却仍然错的移动。离线 L1 不存在（`--l1` 要 `--live`，付费、归所有者） |
+| <a id="rm-d71"></a>RM-D71 | `repair()` 遇到两个都合法的家具位置怎么选（RM9.11） | **按一张公开的全序取舍：** 吸附取最近的墙面，再取尺寸能靠上的墙，再取落点空着的，再取最小的墙 id（数字段按数值比），再取先写的那段，最后按边序（上、下、左、右）；转角只在尺寸能靠上的墙里按最近、墙 id、先写的段、边序取。`reason` 写出决定胜负的那一项。no-worse 检查不放行：压到别的家具、压到楼梯、进墙、到没有房间的地面。离开楼梯的推移不排序，平手就拒绝并报告。写进 ADR 0006 的附录 | 下游应用要确定的答案，"拒绝"让平面原样坏着；全序保证每个平手都有一个答案，又不越过 ADR 0011 的线（这是审过的修正器在选，不是 machine-applicable 的 lint 修复） |
+| <a id="rm-d72"></a>RM-D72（两次修订） | 楼上开向外面的门什么时候报（RM9.10） | **`W_EXTERIOR_DOOR_ONTO_ROOF`：** 门（或通往外面的门洞）外侧一点（离墙中心一个墙厚）落在下面某层的房间上，或落在那层闭合外墙圈内（按奇偶规则，内院是洞，边界算在内），而本层那里没有画 `outdoor`。只有本层另有到达方式（一扇外侧不在下层占地上的门，或从这样落地的楼层上来的竖井）时，它才不算入口，也只报这样的门；否则照 `main` 的读法。消息是有条件的："如果那是屋顶，就没人从这里进来"。初版是 `cfce7cc4` 上的 `W_EXTERIOR_DOOR_ABOVE_ENTRANCE`，两轮红队后改成这样 | 按 #990 最后一轮评审的 M2：桥、没有楼梯的楼上住户、压在更大的没有门的地下室上的首层，那扇门是这一层唯一的到达方式，`lint()` 与 `describe()` 都照 `main` 读（已钉）。走出式楼层与房下车库在下层更深时**会**报这条警告（接受），但没有房间被读成到不了（已钉）。单层平面与示例一行不动（`examples/**` 报 0 条） |
+| <a id="rm-d73"></a>RM-D73 | 一条新规则在已发布的示例上报出（RM9.6 的 CV13，#993），怎么合 | **拆开：** 先开一个只改示例的绘图改动 PR（照这条规则把缺的东西补进示例），在空闲的机器上、在主检出里重新生成全部资产，逐行写出每个移动行的源改动理由；然后规则 PR 变基到它上面，只动规则自己的行。#993 保持草稿。RM9.6 里会落在示例上的 CV08、CV14 也这样做 | #993 给九个示例补椅子，约 400 个钉值移动，其中有 3D 的 GLB、网格与资产钉值，junction 过去的 worktree 里不能如实重取（`docs/agents/gotchas.md`）；混在一起，规则的行和示例的行分不开 |
+| <a id="rm-d74"></a>RM-D74 | #992 量到 AF9 设计稿自己的停止条件（"任何一条路径的增长超过它在 PR 底上余量的一半就停下报告"，`../ai-first-language/af9-design.md`）在三条路径上都触发了，怎么办 | **这条停止条件由 playground 的体积上限本身取代**：三条都过就可以合。#992 最终量的（底 `c749ac4e` → 头 `1babd94d`，gzip）：编译器路径 330,147 → 332,209 B，上限 333,000（余约 0.8 KB）；embed 318,401 / 319,000；首次使用 466,271 / 468,000。**同时**把编译器路径的体积回收排成下一场的第一张卡（backlog 3.19），在它之前不再开动编译器路径的卡；抬上限仍归所有者 | AF9 本身的增长与对 `4e514311` 量的差不多（编译器路径 +2,062 B，当时 +1,861 B），变的是底：AF4（#987）、RM9.10（#990）与 AF7（#977）用掉了余量。上限是真正的门；停止条件只是设计稿给自己定的提醒，它已经起了作用：余量见底，回收先做 |
+| <a id="rm-d75"></a>RM-D75（补记） | #976（3.18 + NR.10）让首次使用路径少了约 28.5 KB 之后，体积上限要不要跟着往下重取 | **#976 第一轮评审：** 协调者裁定三条上限都按 baseline 文件自己的"实测 × 1.025"规则往下重取：编译器路径 333,000 → 332,000，embed 319,000 → 318,000，首次使用预计 467,000（按那一轮实测的头算出 468,000）。**第二轮之后**只留下 `firstUsePathBudget` 486,000 → 468,000 B（456,244 × 1.025 → 468,000）；合并 `main` 之后，同一规则给编译器路径与 embed 的正是 `main` 现有的值，所以这两条恢复原值。#976 在 2026-11-19 合并 | `REVIEW.md` 第 25–26 行原文："**CI or a check got weaker.** A skipped or deleted assertion, a narrowed test glob, a relaxed workflow, a lowered budget or cap, a widened `.gitleaksignore`. Blocker unless the owner approved it." "往下重取是收紧，不是这一行说的放松"是**协调者的读法**（体积上限是天花板，上限越低门越早红；RM0.7、RM0.7f、EB.2 都在做出削减的 PR 里往下重取过），**要所有者确认**；所有者一句话可以推翻 |
 
 **仍归所有者：** NR.16 概念表那一半的 `SYNONYMS_VERSION` bump（M.20a）；AF9 的阶段 B。
 
@@ -376,7 +376,7 @@ RM-D65 授权协调者在所有者不在时自行裁定，所有者一句话可�
 
 | 编号 | 问题 | 决定 | 理由 |
 |---|---|---|---|
-| RM-D76 | 1.65.0 之后 `main` 上积累的用户可见改动（NR.16、AF2/4/5/7/8、AF9 阶段 A、RM9.4/9.5/9.10/9.11、3.18）要不要现在发布 | **发布 1.66.0**（minor：新码 `W_EXTERIOR_DOOR_ONTO_ROOF`、新公开字段 `expected`/`cause`、新导出 `diagnosticFix`；没有破坏性改动）。`archlang-mcp` 0.2.49、VS Code 扩展 0.54.0；`archlang-3d` 0.9.0、`arch-plan` 0.1.2、`font-cjk` 1.0.0 不变 | 所有者原话（2026-11-21，所有者那边的日期）："关于下一次发布，如果现在就有必要做，那就自动实施"。协调者判断有必要：两项下游诉求（NR.16 分类器那一半、RM9.11 的 repair）只有发布后 ArchCanvas 才拿得到；用 `npx` 的智能体要发布后才拿到 AF2/AF4/AF9 的修复；不发布换不来任何东西（3.19、#993 都不等发布）。`main` 在 #992 合并后的 push run 上等变性模糊测试报出一个 `NEW`（backlog E.18），1.65.0 已有同样的行为，不是这批改动带来的，所以不挡发布 |
+| <a id="rm-d76"></a>RM-D76 | 1.65.0 之后 `main` 上积累的用户可见改动（NR.16、AF2/4/5/7/8、AF9 阶段 A、RM9.4/9.5/9.10/9.11、3.18）要不要现在发布 | **发布 1.66.0**（minor：新码 `W_EXTERIOR_DOOR_ONTO_ROOF`、新公开字段 `expected`/`cause`、新导出 `diagnosticFix`；没有破坏性改动）。`archlang-mcp` 0.2.49、VS Code 扩展 0.54.0；`archlang-3d` 0.9.0、`arch-plan` 0.1.2、`font-cjk` 1.0.0 不变 | 所有者原话（2026-11-21，所有者那边的日期）："关于下一次发布，如果现在就有必要做，那就自动实施"。协调者判断有必要：两项下游诉求（NR.16 分类器那一半、RM9.11 的 repair）只有发布后 ArchCanvas 才拿得到；用 `npx` 的智能体要发布后才拿到 AF2/AF4/AF9 的修复；不发布换不来任何东西（3.19、#993 都不等发布）。`main` 在 #992 合并后的 push run 上等变性模糊测试报出一个 `NEW`（backlog E.18），1.65.0 已有同样的行为，不是这批改动带来的，所以不挡发布 |
 
 ### 6.34 受托裁定：`W_TABLE_NO_SEAT` 的读法（RM-D77，2026-11-21，UTC）
 
@@ -384,7 +384,7 @@ RM-D65 授权协调者在所有者不在时自行裁定，所有者一句话可�
 
 | 编号 | 问题 | 决定 | 理由 |
 |---|---|---|---|
-| RM-D77 | `W_TABLE_NO_SEAT`（#993）：(a) `residential-basic` 要不要判非住宅平面；(b) 一张 `table` 的标签怎样决定读不读 | (a) **照旧判**，和其他住宅规则一样：`residential-basic` 把每份平面当住宅判，只判起居、餐厅、厨房这类日间房；默认 profile 下 `examples/**` 报 0 个，`residential-basic` 下 4 个非住宅示例报 20 个。(b) **有餐桌词就一定读**（dining、dinner、dine、eat、breakfast）；否则标签写了别的家具的 `table` 不读：整词 desk、island、nightstand、bedside、dressing、console、coffee，或词组 side table、end table、TV table、TV stand | (a) profile 的意思就是"当住宅判"，为这一条规则开例外会让 profile 的语义变成每条规则各说各话。(b) 餐桌词优先避免漏报（"Dining Island"、"TV dinner table"）；封闭名单里的词来自两轮红队的探测，语料里只出现过一个 "Island"（`docs/gallery/family-of-four`）；其余的误报标签留给 backlog SR.18（标签读法的扩展） |
+| <a id="rm-d77"></a>RM-D77 | `W_TABLE_NO_SEAT`（#993）：(a) `residential-basic` 要不要判非住宅平面；(b) 一张 `table` 的标签怎样决定读不读 | (a) **照旧判**，和其他住宅规则一样：`residential-basic` 把每份平面当住宅判，只判起居、餐厅、厨房这类日间房；默认 profile 下 `examples/**` 报 0 个，`residential-basic` 下 4 个非住宅示例报 20 个。(b) **有餐桌词就一定读**（dining、dinner、dine、eat、breakfast）；否则标签写了别的家具的 `table` 不读：整词 desk、island、nightstand、bedside、dressing、console、coffee，或词组 side table、end table、TV table、TV stand | (a) profile 的意思就是"当住宅判"，为这一条规则开例外会让 profile 的语义变成每条规则各说各话。(b) 餐桌词优先避免漏报（"Dining Island"、"TV dinner table"）；封闭名单里的词来自两轮红队的探测，语料里只出现过一个 "Island"（`docs/gallery/family-of-four`）；其余的误报标签留给 backlog SR.18（标签读法的扩展） |
 
 ### 6.35 受托裁定：体积上限往下重取、repair 转座椅、AF10 的范围、R20 计分（RM-D78…D82，2026-11-21…22，UTC）
 
@@ -392,11 +392,11 @@ RM-D65 授权协调者在所有者不在时自行裁定，所有者一句话可�
 
 | 编号 | 问题 | 决定 | 理由 |
 |---|---|---|---|
-| RM-D78 | 3.19（#1002）把编译器路径减了 19,874 B、embed 减了 18,706 B 之后，上限怎么办 | `compilerPathBudget` 333,000 → 321,000、`embedPathBudget` 319,000 → 308,000，按 baseline 文件自己的规则（实测 × 1.025，进到千）往下重取；`firstUsePathBudget` 不动（规则会把它抬高） | 协调者读作收紧，不是放松（同 RM-D75；这一读法要所有者确认，`REVIEW.md` 把降低的上限也列为要批准的项）；留在 333,000 时 glTF-Transform 约 19,900 B 的泄漏不再能单独触发编译器路径的门 |
-| RM-D79 | 3.19b（#1005）把首次使用减了 54,963 B 之后 | `firstUsePathBudget` 468,000 → 423,000，同一条规则 | 同上：留在 468,000 时 lint（约 55,000 B）或 glTF-Transform 漏回首次使用都触发不了它 |
-| RM-D80 | `W_SEAT_FACING_WALL`（#1001）：repair 把穿墙的座椅推到墙面上，正面正好贴墙，于是 repair 自己制造了这条警告 | repair 推完后若直排座椅的正面落在那面墙上，就转半圈（占地不变），作为一条单独的改动写出理由；L 形沙发、仍在墙里的、`rotate` 是表达式的、用 `facing` 的、两墙夹住的不转，写进 `unresolved` 并说明原因 | 转半圈只改朝向不改占地；不转的情况如实报告，不让"修复后再 lint"的循环不收敛 |
-| RM-D81 | AF10 第一步要一个"尺寸大得离谱"的阈值，阈值要 `V` 或 `S-full` 的出处 | 第一步关闭：查不到住宅或房间尺寸上限的可用出处（IRC R304 只有下限；GB 50016 的防火分区不是房间尺寸），现有诊断里也没有能挂提示的；#1006 的 `W_AREA_AS_LENGTH`（一个名字乘自己当长度用）不读任何数，所以原则 10 不要求出处，它算第二步（把面积当长度用）的第一片 | 原则 10 管的是进规则的数；没有数的规则不欠出处；把它标成第一步会让卡的状态失真 |
-| RM-D82 | RM1.2b 第 2 条要一行 `A_*` 建议；#1007 做成了计分的 R20 | 保留计分，权重 1 | `A_*` 码只作为某个判据的 `TASTE_ADVICE` 行存在，没有别的出口；权重 0 没有先例，也会让分离律分不出这一对夹具；代价是判得到的平面总分会动（hillside-villa 0.926 → 0.826），`validate --taste` 的 `next` 也会变，CHANGELOG 已写明 |
+| <a id="rm-d78"></a>RM-D78 | 3.19（#1002）把编译器路径减了 19,874 B、embed 减了 18,706 B 之后，上限怎么办 | `compilerPathBudget` 333,000 → 321,000、`embedPathBudget` 319,000 → 308,000，按 baseline 文件自己的规则（实测 × 1.025，进到千）往下重取；`firstUsePathBudget` 不动（规则会把它抬高） | 协调者读作收紧，不是放松（同 RM-D75；这一读法要所有者确认，`REVIEW.md` 把降低的上限也列为要批准的项）；留在 333,000 时 glTF-Transform 约 19,900 B 的泄漏不再能单独触发编译器路径的门 |
+| <a id="rm-d79"></a>RM-D79 | 3.19b（#1005）把首次使用减了 54,963 B 之后 | `firstUsePathBudget` 468,000 → 423,000，同一条规则 | 同上：留在 468,000 时 lint（约 55,000 B）或 glTF-Transform 漏回首次使用都触发不了它 |
+| <a id="rm-d80"></a>RM-D80 | `W_SEAT_FACING_WALL`（#1001）：repair 把穿墙的座椅推到墙面上，正面正好贴墙，于是 repair 自己制造了这条警告 | repair 推完后若直排座椅的正面落在那面墙上，就转半圈（占地不变），作为一条单独的改动写出理由；L 形沙发、仍在墙里的、`rotate` 是表达式的、用 `facing` 的、两墙夹住的不转，写进 `unresolved` 并说明原因 | 转半圈只改朝向不改占地；不转的情况如实报告，不让"修复后再 lint"的循环不收敛 |
+| <a id="rm-d81"></a>RM-D81 | AF10 第一步要一个"尺寸大得离谱"的阈值，阈值要 `V` 或 `S-full` 的出处 | 第一步关闭：查不到住宅或房间尺寸上限的可用出处（IRC R304 只有下限；GB 50016 的防火分区不是房间尺寸），现有诊断里也没有能挂提示的；#1006 的 `W_AREA_AS_LENGTH`（一个名字乘自己当长度用）不读任何数，所以原则 10 不要求出处，它算第二步（把面积当长度用）的第一片 | 原则 10 管的是进规则的数；没有数的规则不欠出处；把它标成第一步会让卡的状态失真 |
+| <a id="rm-d82"></a>RM-D82 | RM1.2b 第 2 条要一行 `A_*` 建议；#1007 做成了计分的 R20 | 保留计分，权重 1 | `A_*` 码只作为某个判据的 `TASTE_ADVICE` 行存在，没有别的出口；权重 0 没有先例，也会让分离律分不出这一对夹具；代价是判得到的平面总分会动（hillside-villa 0.926 → 0.826），`validate --taste` 的 `next` 也会变，CHANGELOG 已写明 |
 
 ### 6.36 所有者裁定：往下重取体积上限成为常设授权、1.67.0 的发布（RM-D83、RM-D84，2026-11-22，UTC）
 
@@ -404,10 +404,10 @@ RM-D65 授权协调者在所有者不在时自行裁定，所有者一句话可�
 
 | 编号 | 问题 | 所有者原话 | 决定 |
 |---|---|---|---|
-| RM-D83 | 协调者能不能自己按 baseline 文件的规则把体积上限往下重取（RM-D75、RM-D78、RM-D79 一直写着"要所有者确认"） | "我同意授权" | **常设授权**：量出削减之后，由协调者（不是执行者自己）按 `playground/e2e/startup-chunks.baseline.json` 里三条路径上限（`compilerPathBudget`、`embedPathBudget`、`firstUsePathBudget`）自己的规则（实测路径 × 1.025，进到千）往下重取，不必再问，数字写进该上限的 `…Why` 字段和 PR。不包括 `viewBudget`（PS-D5 的上限）、`growthBudget`（是增量）和 `gzip` 基线。往上抬、或不按这条规则重取，仍归所有者（`embedPathBudget` 的 RM-D57 例外照旧）。写进 `docs/agents/iron-laws.md` § Owner policies 与 `REVIEW.md`；RM-D75、RM-D78、RM-D79 的那一读法从此不再待确认 |
-| RM-D84 | 1.66.0 之后 `main` 上攒的改动要不要现在发布 | "如果你认为有必要现在就发布新版本，那就发布" | 协调者判断有必要：用 `npx` 的作者和 VS Code、MCP 的用户只有发布后才拿到这些改动，修正（SR.15 折行名的文本、E.18 的引出线、`W_STAIR_NO_LANDING` 的贴边洞口）越晚发越久地留在已发布版本里，等下去也换不来什么。内容以 `CHANGELOG.md` 的 `[Unreleased]` 为准，其中有四条新 W 码（`W_TABLE_NO_SEAT`、`W_SEAT_FACING_WALL`、`W_STAIR_NO_VOID`、`W_AREA_AS_LENGTH`）；按 release-check 第 1 条是次版本，定为 **1.67.0**。只对这一次；再下一次发布要所有者对那一次的决定 |
+| <a id="rm-d83"></a>RM-D83 | 协调者能不能自己按 baseline 文件的规则把体积上限往下重取（RM-D75、RM-D78、RM-D79 一直写着"要所有者确认"） | "我同意授权" | **常设授权**：量出削减之后，由协调者（不是执行者自己）按 `playground/e2e/startup-chunks.baseline.json` 里三条路径上限（`compilerPathBudget`、`embedPathBudget`、`firstUsePathBudget`）自己的规则（实测路径 × 1.025，进到千）往下重取，不必再问，数字写进该上限的 `…Why` 字段和 PR。不包括 `viewBudget`（PS-D5 的上限）、`growthBudget`（是增量）和 `gzip` 基线。往上抬、或不按这条规则重取，仍归所有者（`embedPathBudget` 的 RM-D57 例外照旧）。写进 `docs/agents/iron-laws.md` § Owner policies 与 `REVIEW.md`；RM-D75、RM-D78、RM-D79 的那一读法从此不再待确认 |
+| <a id="rm-d84"></a>RM-D84 | 1.66.0 之后 `main` 上攒的改动要不要现在发布 | "如果你认为有必要现在就发布新版本，那就发布" | 协调者判断有必要：用 `npx` 的作者和 VS Code、MCP 的用户只有发布后才拿到这些改动，修正（SR.15 折行名的文本、E.18 的引出线、`W_STAIR_NO_LANDING` 的贴边洞口）越晚发越久地留在已发布版本里，等下去也换不来什么。内容以 `CHANGELOG.md` 的 `[Unreleased]` 为准，其中有四条新 W 码（`W_TABLE_NO_SEAT`、`W_SEAT_FACING_WALL`、`W_STAIR_NO_VOID`、`W_AREA_AS_LENGTH`）；按 release-check 第 1 条是次版本，定为 **1.67.0**。只对这一次；再下一次发布要所有者对那一次的决定 |
 
-| RM-D85 | OpenAI 插件目录的"提交审核"含代所有者作的政策声明，1.66.0、1.67.0 都留给了所有者 | "请你从现在开始，自动实施这个步骤，也就是由你全权负责the OpenAI plugin directory发布的全流程"（2026-11-22） | **常设授权**：每次发布由代理走完 OpenAI 目录的全流程（`npm run build:openai-plugin` → "Create draft from ZIP" → 等扫描 → "Submit for review" 并如实勾选政策声明 → 通过后 "Publish"）；某一项声明不能如实勾选时停下来问；登录、2FA、站点权限仍是所有者的。1.67.0 当天按此提交、通过并发布 |
+| <a id="rm-d85"></a>RM-D85 | OpenAI 插件目录的"提交审核"含代所有者作的政策声明，1.66.0、1.67.0 都留给了所有者 | "请你从现在开始，自动实施这个步骤，也就是由你全权负责the OpenAI plugin directory发布的全流程"（2026-11-22） | **常设授权**：每次发布由代理走完 OpenAI 目录的全流程（`npm run build:openai-plugin` → "Create draft from ZIP" → 等扫描 → "Submit for review" 并如实勾选政策声明 → 通过后 "Publish"）；某一项声明不能如实勾选时停下来问；登录、2FA、站点权限仍是所有者的。1.67.0 当天按此提交、通过并发布 |
 
 ### 6.37 受托裁定：数据飞轮的两项与 1.68.0 的内容（RM-D86…D88，2026-11-22，UTC）
 
@@ -415,9 +415,9 @@ RM-D65 授权协调者在所有者不在时自行裁定，所有者一句话可�
 
 | 编号 | 问题 | 决定 | 理由 |
 |---|---|---|---|
-| RM-D86 | playground 页面要不要记录事件（FW4；推翻 2026-11-07 的"页面代码里不加埋点"） | **记录，只记封闭列表，不记内容。** 页面经 `navigator.sendBeacon` 把事件发到 playground Worker 的 `POST /api/event`，写进 Analytics Engine 数据集 `archlang_playground`（保留三个月）。只收事件名（`compile`、`export`、`view_3d`、`share`、`fix_applied`、`contribute` 之类的封闭列表）、诊断码（目录里的 `E_*`/`W_*`，最多 20 个，排序去重）、导出格式和日期；不收源码、标签、id、cookie、IP（IP 只作限流键，不存）。浏览器发出 `navigator.globalPrivacyControl` 或 `doNotTrack === "1"` 时不发。隐私页在同一个 PR 里改 | 飞轮要的是"模型和人在哪些码上失败"，这些不含内容也能拿到；2026-11-07 的顾虑是页面变重和隐私，这里一次 beacon 不过几百字节，内容一字不收 |
-| RM-D87 | 能不能让用户自愿把失败的 plan 发给我们（FW5） | **可以，逐次自愿，建在短链接上。** 编译失败或有警告时，"Send this plan to improve ArchLang" 按钮先弹出说明：会发送什么（plan 全文和诊断码）、会变成一个短链接（与 **Copy short link** 一样，任何拿到链接的人都能打开）、只用于改进 ArchLang（spec、错误目录、修复、lint，以及私有的评测语料），绝不公开发布、绝不交给第三方训练，可凭链接要求删除。点确认后才调用现有的 `POST /api/share`，再写一个 `contribute` 事件（带短链接 id，这是唯一带 id 的事件）。不新开存储 | 复用已审过的短链接存储和限流，不增加新的数据面；短链接本来就是用户主动交出的源码，口径不变 |
-| RM-D88 | 弧边房间（ARC2）进哪个版本 | **1.68.0（minor）**：与 ARC1、ARC3、FW1、FW4、FW5 同发。若到 2026-11-29（UTC）ARC2 仍未合并，就把已合并的发成 1.68.0，ARC2 进下一个 minor，不为它拖住其他修复。所有者的话含发布授权：条件满足时由代理走完发布链（tag 在内，`.claude/commands/release-check.md`） | 新语言外形是 minor（RM0.9）；ArchCanvas 首页的两个现象要 ARC1 和 ARC2 都发布才都消失，同发少走一次多渠道发布；限期是为了不让窗子的修复干等 |
+| <a id="rm-d86"></a>RM-D86 | playground 页面要不要记录事件（FW4；推翻 2026-11-07 的"页面代码里不加埋点"） | **记录，只记封闭列表，不记内容。** 页面经 `navigator.sendBeacon` 把事件发到 playground Worker 的 `POST /api/event`，写进 Analytics Engine 数据集 `archlang_playground`（保留三个月）。只收事件名（`compile`、`export`、`view_3d`、`share`、`fix_applied`、`contribute` 之类的封闭列表）、诊断码（目录里的 `E_*`/`W_*`，最多 20 个，排序去重）、导出格式和日期；不收源码、标签、id、cookie、IP（IP 只作限流键，不存）。浏览器发出 `navigator.globalPrivacyControl` 或 `doNotTrack === "1"` 时不发。隐私页在同一个 PR 里改 | 飞轮要的是"模型和人在哪些码上失败"，这些不含内容也能拿到；2026-11-07 的顾虑是页面变重和隐私，这里一次 beacon 不过几百字节，内容一字不收 |
+| <a id="rm-d87"></a>RM-D87 | 能不能让用户自愿把失败的 plan 发给我们（FW5） | **可以，逐次自愿，建在短链接上。** 编译失败或有警告时，"Send this plan to improve ArchLang" 按钮先弹出说明：会发送什么（plan 全文和诊断码）、会变成一个短链接（与 **Copy short link** 一样，任何拿到链接的人都能打开）、只用于改进 ArchLang（spec、错误目录、修复、lint，以及私有的评测语料），绝不公开发布、绝不交给第三方训练，可凭链接要求删除。点确认后才调用现有的 `POST /api/share`，再写一个 `contribute` 事件（带短链接 id，这是唯一带 id 的事件）。不新开存储 | 复用已审过的短链接存储和限流，不增加新的数据面；短链接本来就是用户主动交出的源码，口径不变 |
+| <a id="rm-d88"></a>RM-D88 | 弧边房间（ARC2）进哪个版本 | **1.68.0（minor）**：与 ARC1、ARC3、FW1、FW4、FW5 同发。若到 2026-11-29（UTC）ARC2 仍未合并，就把已合并的发成 1.68.0，ARC2 进下一个 minor，不为它拖住其他修复。所有者的话含发布授权：条件满足时由代理走完发布链（tag 在内，`.claude/commands/release-check.md`） | 新语言外形是 minor（RM0.9）；ArchCanvas 首页的两个现象要 ARC1 和 ARC2 都发布才都消失，同发少走一次多渠道发布；限期是为了不让窗子的修复干等 |
 
 ### 6.38 受托裁定：弧墙上门的测量位置、ArchCanvas #405（RM-D89、RM-D90，2026-11-23，UTC）
 
@@ -425,17 +425,17 @@ RM-D65 授权协调者在所有者不在时自行裁定，所有者一句话可�
 
 | 编号 | 问题 | 决定 | 理由 |
 |---|---|---|---|
-| RM-D89 | ARC1（#1019）按 Ruling A 只改了画法：弧墙上的门扇画在切口的门框上，而模型的开启扇（`doorSwing`/`doorLeaves`，lint、`describe --facts symmetry`、`repair()`、3D 包都读它）仍是门洞处切线的构造，画出的门扇与测量的开启扇在已发布的平面上差到 62.5 mm（门轴）/ 65.1 mm（扇尖，`aquarium` 8 m 鼓墙上的双开门）。要不要改模型（ARC1b） | **改模型，画法与模型合成一个构造。** 弧墙上 `doorSwing`/`doorLeaves` 把每扇门挂在切口的门框上（`arcCutJambs`，`src/geometry.ts`，与画法同一组点），删掉 `door.ts` 里只给画法用的副本；`describe` 的对称事实里弧墙上窗和洞口的门框（`symmetry.ts` 的 `jambs()`）同样移到切口上；3D 包读 `doorSwing` 取门框，所以弧墙上的门、窗、洞口在 3D 里也随之移到切口上（只有门的网格动，窗和洞口的饰件网格不动）。字节恒等：弧墙上没有门、窗、洞口的平面，SVG、`describe()`（全部 facts）、`lint()`（全部 profile）、`compile().diagnostics`、Plan JSON、DXF、ASCII、步数和 3D 输出一律不动；有的平面，`describe()`/`lint()`/对称事实/3D 可以动，每一个在 PR 里列出并写明理由；对称事实里的数可以动，因为它们由修正后的坐标量出：`centre`，以及点合理地离开半毫米格点时的精确标记（`full.exact`）；对称群、对称轴（反射线）、元素列表和每件的 `hand` 不许动（评审第一轮后细化：鼓墙上镜像的一对门窗，`centre` 回到鼓墙的真圆心）。标签按 #1019 的 Ruling B 不动：注记各遍仍读冻结的切线足迹（`annotationFootprint`、`tangentDoorLeaves`），由 ARC1c 统一。记入 ADR 0023 的修订"a model correction is not a redraw" | 画出来的就该是被测量的；两套构造并存会让 lint 的净空判断和读者看到的门扇对不上。限定"只动所纠正的平面、群、轴、元素和 hand 不动"，让这次修正可以逐平面核对，也不给以后的画法改动开口子 |
-| RM-D90 | ArchCanvas PR #405 能不能合并（所有者同一天交出） | **合并。** /privacy 的措辞获批：只记录检查项的名称，不记录细节。合并前按 archcanvas `docs/OPERATIONS.md` 推送生产库 schema：预览恰好是两条 `ADD COLUMN`，备份运行 45081386581 为绿，在一个事务里执行并设 `lock_timeout` 5s，执行后核验，再预览为 "No changes detected"。以 da913b01 合并，并在线上核验 | 生产库改动按运维手册一步一步走、每步留证据，才能在无人值守时动生产库；隐私页只写检查项名称，与只收名称不收内容的口径一致 |
+| <a id="rm-d89"></a>RM-D89 | ARC1（#1019）按 Ruling A 只改了画法：弧墙上的门扇画在切口的门框上，而模型的开启扇（`doorSwing`/`doorLeaves`，lint、`describe --facts symmetry`、`repair()`、3D 包都读它）仍是门洞处切线的构造，画出的门扇与测量的开启扇在已发布的平面上差到 62.5 mm（门轴）/ 65.1 mm（扇尖，`aquarium` 8 m 鼓墙上的双开门）。要不要改模型（ARC1b） | **改模型，画法与模型合成一个构造。** 弧墙上 `doorSwing`/`doorLeaves` 把每扇门挂在切口的门框上（`arcCutJambs`，`src/geometry.ts`，与画法同一组点），删掉 `door.ts` 里只给画法用的副本；`describe` 的对称事实里弧墙上窗和洞口的门框（`symmetry.ts` 的 `jambs()`）同样移到切口上；3D 包读 `doorSwing` 取门框，所以弧墙上的门、窗、洞口在 3D 里也随之移到切口上（只有门的网格动，窗和洞口的饰件网格不动）。字节恒等：弧墙上没有门、窗、洞口的平面，SVG、`describe()`（全部 facts）、`lint()`（全部 profile）、`compile().diagnostics`、Plan JSON、DXF、ASCII、步数和 3D 输出一律不动；有的平面，`describe()`/`lint()`/对称事实/3D 可以动，每一个在 PR 里列出并写明理由；对称事实里的数可以动，因为它们由修正后的坐标量出：`centre`，以及点合理地离开半毫米格点时的精确标记（`full.exact`）；对称群、对称轴（反射线）、元素列表和每件的 `hand` 不许动（评审第一轮后细化：鼓墙上镜像的一对门窗，`centre` 回到鼓墙的真圆心）。标签按 #1019 的 Ruling B 不动：注记各遍仍读冻结的切线足迹（`annotationFootprint`、`tangentDoorLeaves`），由 ARC1c 统一。记入 ADR 0023 的修订"a model correction is not a redraw" | 画出来的就该是被测量的；两套构造并存会让 lint 的净空判断和读者看到的门扇对不上。限定"只动所纠正的平面、群、轴、元素和 hand 不动"，让这次修正可以逐平面核对，也不给以后的画法改动开口子 |
+| <a id="rm-d90"></a>RM-D90 | ArchCanvas PR #405 能不能合并（所有者同一天交出） | **合并。** /privacy 的措辞获批：只记录检查项的名称，不记录细节。合并前按 archcanvas `docs/OPERATIONS.md` 推送生产库 schema：预览恰好是两条 `ADD COLUMN`，备份运行 45081386581 为绿，在一个事务里执行并设 `lock_timeout` 5s，执行后核验，再预览为 "No changes detected"。以 da913b01 合并，并在线上核验 | 生产库改动按运维手册一步一步走、每步留证据，才能在无人值守时动生产库；隐私页只写检查项名称，与只收名称不收内容的口径一致 |
 
 
 ### 6.39 所有者裁定：发布 1.68.1 与 1.68.2、ArchCanvas 升级的付费定价跑（RM-D91…D93，2026-11-23…24，UTC）
 
 | 编号 | 问题 | 所有者原话 | 决定 |
 |---|---|---|---|
-| RM-D91 | ARC1b（#1027）合并后要不要现在发布 | "现在就发布，请你自动实施发布操作" | 发布 1.68.1（补丁：无新语法、码或公开字段），代理走完发布链（#1028，tag `v1.68.1` 在 `5359a332`）；OpenAI 目录的提交与发布由所有者手动完成 |
-| RM-D92 | ArchCanvas 从 1.64 升到 1.68.1 要先付费定价（ArchCanvas AGENTS.md：每次升级编译器都要所有者先看到花费） | 选择"Yes, cap $5"（同意上限 5 美元，结果不退步就合并） | 26 条 brief 两臂（1.64 对 1.68.1）实花 $3.638；终检 26/26 对 26/26，首稿无阻断 15→20/26，轮数 39→34，花费 0.93×，结论 BUMP（`archcanvas-lab/specs/2026-11-23-core-1681-pricing-run-result.md`）；ArchCanvas #406 合并为 `7cf12c75` 并上线，首页 bay-bungalow 的起居室已是弧边。多层扩展（约 $6.90）不在批准范围内，未跑 |
-| RM-D93 | #1029（弧边房间的总尺寸 12858.81→12250、楼层词重复）要不要发布 1.68.2，并让 ArchCanvas 采用 | "release" | 发布 1.68.2（补丁，#1031，tag 在 main 的 push CI 绿后推）；ArchCanvas #411 升到 ^1.68.2，不再付费定价：1.68.1 与 1.68.2 注入提示词的 `spec.llm.md`、`llms-full.txt`、`skills/` 字节相同，只有编译结果不同；首页已上线 12250 |
+| <a id="rm-d91"></a>RM-D91 | ARC1b（#1027）合并后要不要现在发布 | "现在就发布，请你自动实施发布操作" | 发布 1.68.1（补丁：无新语法、码或公开字段），代理走完发布链（#1028，tag `v1.68.1` 在 `5359a332`）；OpenAI 目录的提交与发布由所有者手动完成 |
+| <a id="rm-d92"></a>RM-D92 | ArchCanvas 从 1.64 升到 1.68.1 要先付费定价（ArchCanvas AGENTS.md：每次升级编译器都要所有者先看到花费） | 选择"Yes, cap $5"（同意上限 5 美元，结果不退步就合并） | 26 条 brief 两臂（1.64 对 1.68.1）实花 $3.638；终检 26/26 对 26/26，首稿无阻断 15→20/26，轮数 39→34，花费 0.93×，结论 BUMP（`archcanvas-lab/specs/2026-11-23-core-1681-pricing-run-result.md`）；ArchCanvas #406 合并为 `7cf12c75` 并上线，首页 bay-bungalow 的起居室已是弧边。多层扩展（约 $6.90）不在批准范围内，未跑 |
+| <a id="rm-d93"></a>RM-D93 | #1029（弧边房间的总尺寸 12858.81→12250、楼层词重复）要不要发布 1.68.2，并让 ArchCanvas 采用 | "release" | 发布 1.68.2（补丁，#1031，tag 在 main 的 push CI 绿后推）；ArchCanvas #411 升到 ^1.68.2，不再付费定价：1.68.1 与 1.68.2 注入提示词的 `spec.llm.md`、`llms-full.txt`、`skills/` 字节相同，只有编译结果不同；首页已上线 12250 |
 
 后续：所有者 2026-11-24 回答“release”，#1029 作为 1.68.2 发布（RM-D93），ArchCanvas #411 升到 ^1.68.2（无新付费跑：注入提示词的 spec 字节相同），首页总尺寸读 12250。
 
@@ -443,32 +443,32 @@ RM-D65 授权协调者在所有者不在时自行裁定，所有者一句话可�
 
 | 编号 | 问题 | 所有者原话 | 决定 |
 |---|---|---|---|
-| RM-D94 | sand3d 这类开源 3D 建模库或第三方模型，要不要加进 ArchLang 的 3D | 只选"建模思路"这一点借鉴；CC0 资源包"这个现在不做"；材质光照的优化与家具细部"这些我同意实施"；把细部升级写成任务卡"我同意实施"；随后"目前先确保开发计划已经准确完整地落档，暂时不实施" | 只借鉴 sand3d（Apache-2.0）的建模思路：命名部件、截面、放样。不逐行移植代码，不加依赖，不引入第三方模型。ADR 0030 决定 9 的 CC0 资源包暂不做。新开卡 RM8.11…RM8.14（`cards.md` 第 8 轨阶段 G），状态 `parked`，等所有者说开工。§4 第 1 行加上 RM-D94 放开的三项：已有家具的几何细部、曲面的平滑法线、调色与调灯（不加灯）。PBR 着色、位图纹理、照片级、实时阴影图仍然不做 |
+| <a id="rm-d94"></a>RM-D94 | sand3d 这类开源 3D 建模库或第三方模型，要不要加进 ArchLang 的 3D | 只选"建模思路"这一点借鉴；CC0 资源包"这个现在不做"；材质光照的优化与家具细部"这些我同意实施"；把细部升级写成任务卡"我同意实施"；随后"目前先确保开发计划已经准确完整地落档，暂时不实施" | 只借鉴 sand3d（Apache-2.0）的建模思路：命名部件、截面、放样。不逐行移植代码，不加依赖，不引入第三方模型。ADR 0030 决定 9 的 CC0 资源包暂不做。新开卡 RM8.11…RM8.14（`cards.md` 第 8 轨阶段 G），状态 `parked`，等所有者说开工。§4 第 1 行加上 RM-D94 放开的三项：已有家具的几何细部、曲面的平滑法线、调色与调灯（不加灯）。PBR 着色、位图纹理、照片级、实时阴影图仍然不做 |
 
 ### 6.41 所有者裁定：按 AI 产品经理清单复核的建议实施，先落档（RM-D95，2026-11-27）
 
 | 编号 | 问题 | 所有者原话 | 决定 |
 |---|---|---|---|
-| RM-D95 | 用所有者自己的 AI 产品经理 skill（公开仓库 `chanmeng-ai-product-manager`）复核 ArchLang 与 ArchCanvas 之后，提出的几项要不要做 | "我同意按照你的建议进行实施"；同时要求"先记录到对应的开发路线文档当中，本次对话不做具体开发任务" | ArchLang 这边新开三张卡，`cards.md` 第 11 轨：RM9.16（检查召回率要有独立的标注，接在 RM1.1b 之后）、RM9.17（`spec.llm.md` 作为上下文的审计，只出文档）、RM9.18（MCP 工具描述与错误的核对）。状态 `todo`，按 `v3.md` §3 的顺序排。另在 `v3.md` §7 记一条两边的耦合：下游应用的"首图通过检查的比例"由本编译器的检查打分，升级编译器会让这个比例变化而方案质量不变，所以下游每次读数都写明编译器版本。ArchCanvas 那边的各项在它的私有规划里，这里不写它的数字 |
+| <a id="rm-d95"></a>RM-D95 | 用所有者自己的 AI 产品经理 skill（公开仓库 `chanmeng-ai-product-manager`）复核 ArchLang 与 ArchCanvas 之后，提出的几项要不要做 | "我同意按照你的建议进行实施"；同时要求"先记录到对应的开发路线文档当中，本次对话不做具体开发任务" | ArchLang 这边新开三张卡，`cards.md` 第 11 轨：RM9.16（检查召回率要有独立的标注，接在 RM1.1b 之后）、RM9.17（`spec.llm.md` 作为上下文的审计，只出文档）、RM9.18（MCP 工具描述与错误的核对）。状态 `todo`，按 `v3.md` §3 的顺序排。另在 `v3.md` §7 记一条两边的耦合：下游应用的"首图通过检查的比例"由本编译器的检查打分，升级编译器会让这个比例变化而方案质量不变，所以下游每次读数都写明编译器版本。ArchCanvas 那边的各项在它的私有规划里，这里不写它的数字 |
 
 ### 6.42 受托裁定：开覆盖率基准与开放数据集转换的卡（RM-D96，2026-11-28）
 
 | 编号 | 问题 | 所有者原话 | 决定 |
 |---|---|---|---|
-| RM-D96 | 用真实专业平面图检验 ArchLang、并把真实建筑转成 `.arch` 语料，要不要开卡 | 先问"拿真实的专业平面图让 ArchLang 复刻，看能做到哪一步……这样的构想和计划合理吗"，协调者调研并跑了一次 HABS 探针之后，所有者说"请你帮我做出最佳决策"，并要求把调研结论与建议完整、准确地记到相关文档（2026-11-28，原话为中文） | 开五张卡，`cards.md` 第 11 轨：RM9.28（HABS 公有领域住宅测绘图覆盖率基准，20 张）、RM9.29（开放数据集转换器，先做 Modified Swiss Dwellings，先核许可，依赖 RM9.28）、RM9.30（现状记录读法，只出设计稿，守 ADR 0004/0005）、RM9.31（疑似误报先最小复现）、RM9.32（缺口清单分诊）。状态 `todo`，排期按 `v3.md` §3。不用 Reddit 等许可不明的来源。依据：探针中 11 个房间净面积偏差都在 3.1 % 以内，但 `E_OPENING_NIB` 拒绝了 8 扇真实存在的贴角门、留下 13 条警告（[`2026-11-habs-probe.md`](2026-11-habs-probe.md)）。所有者可一句话推翻。**推翻条件：** RM9.28 显示典型住宅图纸大部分做不到，则 RM9.29 等待；数据集许可不允许再发布衍生作品，则 RM9.29 关闭。同日在增长仓库另有两项受托裁定（访谈改为异步取证、ArchCanvas 押信任与交付层），记录在该仓库 `strategy/decisions/2026-11-28-async-evidence-trust-layer-and-coverage-benchmark.md`，这里不写它的数字 |
+| <a id="rm-d96"></a>RM-D96 | 用真实专业平面图检验 ArchLang、并把真实建筑转成 `.arch` 语料，要不要开卡 | 先问"拿真实的专业平面图让 ArchLang 复刻，看能做到哪一步……这样的构想和计划合理吗"，协调者调研并跑了一次 HABS 探针之后，所有者说"请你帮我做出最佳决策"，并要求把调研结论与建议完整、准确地记到相关文档（2026-11-28，原话为中文） | 开五张卡，`cards.md` 第 11 轨：RM9.28（HABS 公有领域住宅测绘图覆盖率基准，20 张）、RM9.29（开放数据集转换器，先做 Modified Swiss Dwellings，先核许可，依赖 RM9.28）、RM9.30（现状记录读法，只出设计稿，守 ADR 0004/0005）、RM9.31（疑似误报先最小复现）、RM9.32（缺口清单分诊）。状态 `todo`，排期按 `v3.md` §3。不用 Reddit 等许可不明的来源。依据：探针中 11 个房间净面积偏差都在 3.1 % 以内，但 `E_OPENING_NIB` 拒绝了 8 扇真实存在的贴角门、留下 13 条警告（`archlang-lab/plans/product-roadmap/evidence/2026-11-habs-probe.md`）。所有者可一句话推翻。**推翻条件：** RM9.28 显示典型住宅图纸大部分做不到，则 RM9.29 等待；数据集许可不允许再发布衍生作品，则 RM9.29 关闭。同日在增长仓库另有两项受托裁定（访谈改为异步取证、ArchCanvas 押信任与交付层），记录在该仓库 `strategy/decisions/2026-11-28-async-evidence-trust-layer-and-coverage-benchmark.md`，这里不写它的数字 |
 
 ### 6.43 受托裁定：Wikidata 继续搁置；HOL 不认领（RM-D97、RM-D98，2026-11-28）
 
 | 编号 | 问题 | 所有者原话 | 决定 |
 |---|---|---|---|
-| RM-D97 | MeltFlex 的实测文章（2026-11-15）够不够解除 Wikidata 搁置 | 协调者把这条列为"所有者决定"之后，所有者说"请你帮我做出最佳决策，然后记录下来"（2026-11-28，原话为中文） | **继续搁置，ArchLang 与 ArchCanvas 都不建条目。** Wikidata 收录标准第 2 条要求条目能用"serious and publicly available references"描述，最终由社区决定；增长仓库 `marketing/launches/runbook-2026-09.md` §F 把解锁条件定为一份"严肃、独立"的描述（行业或技术刊物、论文、书，或与项目无关者的实质报道），并说明删除讨论比没有条目更糟。MeltFlex 文章做了实测，作者写明与维护者"no relationship"，但它是 MeltFlex s. r. o. 的公司内容营销博客：MeltFlex 卖 AI 家装工具，自家技能在同一篇里排名，文中自述"MeltFlex AI, its skills, MCP server and API are ours"。它算独立，不算严肃刊物；而且 2026-11-28 我们已给 MeltFlex 发邮件（E1），此后它的报道不再是未经联系的。**解锁条件（不变，写得更准）：** 出现一份有编辑部的行业或技术刊物（例如 Hackaday、Console.dev、AEC Magazine 的正文报道），或一篇引用 ArchLang 的论文；届时 MeltFlex 作辅助引用。解锁后只先建 ArchLang，由所有者本人在自己的账号里建，按 runbook §F 先在用户页公开利益关系。GEO 能见度不构成建条目的理由。所有者可一句话推翻 |
-| RM-D98 | 是否认领 HOL（hol.org）上的 ArchLang 条目 | 同上 | **不认领。** awesome-codex-plugins #810 下 HOL 机器人自己写明认领"None of them affects this review"，所以它不影响 #810 收录。认领要用所有者的 GitHub OAuth 授权 `read:user` 和 `user:email`，把所有者邮箱交给一家卖付费认证（HOL Blue/Gold）的公司；换来的只是认证徽章、仪表盘里替 README 加徽章的 PR，以及"故事"发布，对 ArchLang 的收录、排名和引用都没有作用（机器人自述付费不改变 trust score 或排名）。README 不加第三方徽章。机器人的认领提醒照常忽略。**重新考虑的条件：** HOL 上的条目信息出错且只有认领者能改；或某个目录把认领设为收录前提 |
+| <a id="rm-d97"></a>RM-D97 | MeltFlex 的实测文章（2026-11-15）够不够解除 Wikidata 搁置 | 协调者把这条列为"所有者决定"之后，所有者说"请你帮我做出最佳决策，然后记录下来"（2026-11-28，原话为中文） | **继续搁置，ArchLang 与 ArchCanvas 都不建条目。** Wikidata 收录标准第 2 条要求条目能用"serious and publicly available references"描述，最终由社区决定；增长仓库 `marketing/launches/runbook-2026-09.md` §F 把解锁条件定为一份"严肃、独立"的描述（行业或技术刊物、论文、书，或与项目无关者的实质报道），并说明删除讨论比没有条目更糟。MeltFlex 文章做了实测，作者写明与维护者"no relationship"，但它是 MeltFlex s. r. o. 的公司内容营销博客：MeltFlex 卖 AI 家装工具，自家技能在同一篇里排名，文中自述"MeltFlex AI, its skills, MCP server and API are ours"。它算独立，不算严肃刊物；而且 2026-11-28 我们已给 MeltFlex 发邮件（E1），此后它的报道不再是未经联系的。**解锁条件（不变，写得更准）：** 出现一份有编辑部的行业或技术刊物（例如 Hackaday、Console.dev、AEC Magazine 的正文报道），或一篇引用 ArchLang 的论文；届时 MeltFlex 作辅助引用。解锁后只先建 ArchLang，由所有者本人在自己的账号里建，按 runbook §F 先在用户页公开利益关系。GEO 能见度不构成建条目的理由。所有者可一句话推翻 |
+| <a id="rm-d98"></a>RM-D98 | 是否认领 HOL（hol.org）上的 ArchLang 条目 | 同上 | **不认领。** awesome-codex-plugins #810 下 HOL 机器人自己写明认领"None of them affects this review"，所以它不影响 #810 收录。认领要用所有者的 GitHub OAuth 授权 `read:user` 和 `user:email`，把所有者邮箱交给一家卖付费认证（HOL Blue/Gold）的公司；换来的只是认证徽章、仪表盘里替 README 加徽章的 PR，以及"故事"发布，对 ArchLang 的收录、排名和引用都没有作用（机器人自述付费不改变 trust score 或排名）。README 不加第三方徽章。机器人的认领提醒照常忽略。**重新考虑的条件：** HOL 上的条目信息出错且只有认领者能改；或某个目录把认领设为收录前提 |
 
 ### 6.44 所有者裁定：发布 1.69.0（RM-D99，2026-11-28）
 
 | 编号 | 问题 | 所有者原话 | 决定 |
 |---|---|---|---|
-| RM-D99 | 要不要现在发布，让 archlang-3d 可选的 playwright-core peer（#1058）到达用户 | "playwright-core 那项改动要发版才对用户生效：我同意发版。" | 发布 1.69.0（次版本：#1045 加了公开的 `ResolveCtx.evaluate`，并弃用 `ResolveCtx.eval`）、archlang-3d 0.10.0（0.x 里的 Breaking 按 0.5.0 的先例走次版本）、archlang-mcp 0.2.54、VS Code 0.56.3。发布 PR #1060（合并 `878dc85f`）；tag `v1.69.0` 在 main 对 `878dc85f` 的 push CI 每一条腿（含 Node 18、Node 20、Windows）都绿之后才推。在此之前 main 的 Windows 腿自 #1045 起一直红（8.3 短临时路径 `RUNNER~1` 被编码成 `%7E`），由 #1061 修复，经列车 #1062（`6cae4fee`）合入。渠道：npm core 1.69.0、3d 0.10.0、mcp 0.2.54（OIDC）；MCP 注册表 0.2.54；MCPB 已附；VS Code Marketplace 0.56.3（Chrome 上传）；Open VSX 0.56.3；ClawHub 1.69.0 已提交（扫描待出）；Docker 目录 PR #6704，钉在 `878dc85f`。OpenAI 目录没有更新：按 release-check，skills 与 `spec.llm.md` 自 1.68.2 起没变。`spec.llm.md`、`llms-full.txt`、`skills/` 与 1.68.2 字节相同，所以 ArchCanvas 跟进不需要付费定价跑。之后的发布要所有者对那一次的决定 |
+| <a id="rm-d99"></a>RM-D99 | 要不要现在发布，让 archlang-3d 可选的 playwright-core peer（#1058）到达用户 | "playwright-core 那项改动要发版才对用户生效：我同意发版。" | 发布 1.69.0（次版本：#1045 加了公开的 `ResolveCtx.evaluate`，并弃用 `ResolveCtx.eval`）、archlang-3d 0.10.0（0.x 里的 Breaking 按 0.5.0 的先例走次版本）、archlang-mcp 0.2.54、VS Code 0.56.3。发布 PR #1060（合并 `878dc85f`）；tag `v1.69.0` 在 main 对 `878dc85f` 的 push CI 每一条腿（含 Node 18、Node 20、Windows）都绿之后才推。在此之前 main 的 Windows 腿自 #1045 起一直红（8.3 短临时路径 `RUNNER~1` 被编码成 `%7E`），由 #1061 修复，经列车 #1062（`6cae4fee`）合入。渠道：npm core 1.69.0、3d 0.10.0、mcp 0.2.54（OIDC）；MCP 注册表 0.2.54；MCPB 已附；VS Code Marketplace 0.56.3（Chrome 上传）；Open VSX 0.56.3；ClawHub 1.69.0 已提交（扫描待出）；Docker 目录 PR #6704，钉在 `878dc85f`。OpenAI 目录没有更新：按 release-check，skills 与 `spec.llm.md` 自 1.68.2 起没变。`spec.llm.md`、`llms-full.txt`、`skills/` 与 1.68.2 字节相同，所以 ArchCanvas 跟进不需要付费定价跑。之后的发布要所有者对那一次的决定 |
 
 ### 6.45 受托裁定：2026-11-29 一场的十四项（RM-D100…RM-D113）
 
@@ -476,32 +476,32 @@ RM-D65 授权协调者在所有者不在时自行裁定，所有者一句话可�
 
 | 编号 | 问题 | 依据 | 决定 |
 |---|---|---|---|
-| RM-D100 | CV11（灶台两侧落脚台面）的规则何时落地 | 受托（见上）；RM-D73 定了"示例先、规则后" | **推迟，先做前置卡 CV-F1。** 规则在 `examples/*.arch` 的 21 份平面、24 个灶台里，让其中 17 份平面的 20 个灶台不通过（#1082 的数），`finish` 与提示又与它冲突。顺序：CV-F1、示例 PR（#1082）、规则 PR |
-| RM-D101 | CV10（`W_WC_FRONT_CLEARANCE`）做不做 | 同上 | **搁置，理由同 RM-D100。** 出处读到 V 级（ADM 第 1 卷图 2.5）；只按英国或无障碍档位报的做法留给所有者选 |
-| RM-D102 | CV16 取哪个选项 | 同上 | **取 (a)，报警告。** (b) 会移动别的规则的输出（RM-D56）。商店词过滤留在这条规则本地（#1069） |
-| RM-D103 | OpenAI 插件 ZIP 对 archlang-3d 怎么处理 | 同上 | **ZIP 钉住 archlang-3d 的版本**，不记例外（#1068） |
-| RM-D104 | CV-F1 的定律 | 同上 | 逐房间：分支的 `finish` 放出的件是 main 的多重集超集，main 摆了家具的房间不会变空，不新增 lint 代码；升级只在第一份提案被接受时跑；提示保持 main 的集合、词与预算。接受的残留：图纸阶段之后的 `W_ANNOTATION_OVERLAP`（700 份语料外平面里 4 份，语料内 0 份）；接近 `E_STEP_LIMIT` 时房间为空（#1073） |
-| RM-D105 | RM9.28 的 h18 能不能留 | 同上 | **换成 h23（Pearlman Cabin，HABS CA-50）。** h18（Riddell Fish House）的公有领域依据只能从年代推断（#1075） |
-| RM-D106 | RM9.20 怎么读"意图" | 同上 | 通过平面标签（`uses living entry`）读。taste 没有意图输入；简报层面的静默要新增 Intent 字段，记为残留（#1076） |
-| RM-D107 | RM9.20（R38）读哪些门 | 同上 | (a) `describe().access.mainEntrance` 在任一层点名了一扇门，就只取那扇门（最低的、点名了的那一层）；(b) 否则取入户候选（`entranceCandidates`）与并列的门，范围是通行基准不是 `upper-storey` 的每一层；(c) 不取 `buildingGround().notWayIn` 排除的门（通往下层屋顶的门），也不取通向 `outdoor balcony` 的门；(d) (a)(b) 都没有就不判（`no-main-entrance`）；(b) 读的某一层若由 cased opening（无门扇的门洞，主入口的选择从不点名）进入，也不判（t6，第 2 轮加的一句）。f2（落地下沉的低地层有一扇花园门进家庭室，街面的前门进上面的门厅）两层都没有主入口事实，都是候选而读得不同，所以不判；协调者第 2 轮接受（#1076） |
-| RM-D108 | RM9.37 先发哪个版本 | 同上 | **发不依赖分组的版本，编译器路径 +104 B（320,863 到 320,967），排在 SR.26 之前。** 理由照 #1078 所写：RM9.37 修的是一个明显印错的尺寸，所以先用余量；SR.26 自己找字节或等；第 1 轮的版本在部分平面上比 main 退步，不能发。新的定律测试允许比绘出的轮廓在 2° 下短至多 1.25 mm（最坏 0.72° 处 1.227 mm，修剪过的斜接）。PDF 的改动已撤回，`src/export/pdf.ts` 与其测试回到 main 的样子（#1078；该 PR 只写"已撤回"，没有写别的理由） |
-| RM-D109 | SR.26 的体积从哪里回收 | 同上 | 把三个重复的鞋带公式助手并入 `polygonSignedArea2`；`projectedArea2` 作为弃用的公开函数保留（#1077） |
-| RM-D110 | CV11 示例 PR 改什么 | 同上 | 改已发布的平面、文档围栏、孪生文件与 playground 示例；`docs/gallery`（agent 输出，从不手改）、HABS h12 记录、eval 金标与测试夹具留给规则 PR。tiny-house 的 450/350 mm 平台按规则原文通过：一侧至少 305，另一侧至少 381（#1082） |
-| RM-D111 | RM9.21 的编译器路径 +5 B | 同上 | 来自分块哈希改名，不是代码（编译器块字节相同；余量 main 12 B、该头 7 B）；接受（#1085） |
-| RM-D112 | BND.1 一轮评审就合并 | 同上 | 修复提交只是评审者核对过的改写，加一条仅测试的守卫与措辞（#1081） |
-| RM-D113 | TR14 是否关闭 | 同上 | **仍是 `doing`。** 缓存读数 10.71 GB，高于 8 GB 目标 |
+| <a id="rm-d100"></a>RM-D100 | CV11（灶台两侧落脚台面）的规则何时落地 | 受托（见上）；RM-D73 定了"示例先、规则后" | **推迟，先做前置卡 CV-F1。** 规则在 `examples/*.arch` 的 21 份平面、24 个灶台里，让其中 17 份平面的 20 个灶台不通过（#1082 的数），`finish` 与提示又与它冲突。顺序：CV-F1、示例 PR（#1082）、规则 PR |
+| <a id="rm-d101"></a>RM-D101 | CV10（`W_WC_FRONT_CLEARANCE`）做不做 | 同上 | **搁置，理由同 RM-D100。** 出处读到 V 级（ADM 第 1 卷图 2.5）；只按英国或无障碍档位报的做法留给所有者选 |
+| <a id="rm-d102"></a>RM-D102 | CV16 取哪个选项 | 同上 | **取 (a)，报警告。** (b) 会移动别的规则的输出（RM-D56）。商店词过滤留在这条规则本地（#1069） |
+| <a id="rm-d103"></a>RM-D103 | OpenAI 插件 ZIP 对 archlang-3d 怎么处理 | 同上 | **ZIP 钉住 archlang-3d 的版本**，不记例外（#1068） |
+| <a id="rm-d104"></a>RM-D104 | CV-F1 的定律 | 同上 | 逐房间：分支的 `finish` 放出的件是 main 的多重集超集，main 摆了家具的房间不会变空，不新增 lint 代码；升级只在第一份提案被接受时跑；提示保持 main 的集合、词与预算。接受的残留：图纸阶段之后的 `W_ANNOTATION_OVERLAP`（700 份语料外平面里 4 份，语料内 0 份）；接近 `E_STEP_LIMIT` 时房间为空（#1073） |
+| <a id="rm-d105"></a>RM-D105 | RM9.28 的 h18 能不能留 | 同上 | **换成 h23（Pearlman Cabin，HABS CA-50）。** h18（Riddell Fish House）的公有领域依据只能从年代推断（#1075） |
+| <a id="rm-d106"></a>RM-D106 | RM9.20 怎么读"意图" | 同上 | 通过平面标签（`uses living entry`）读。taste 没有意图输入；简报层面的静默要新增 Intent 字段，记为残留（#1076） |
+| <a id="rm-d107"></a>RM-D107 | RM9.20（R38）读哪些门 | 同上 | (a) `describe().access.mainEntrance` 在任一层点名了一扇门，就只取那扇门（最低的、点名了的那一层）；(b) 否则取入户候选（`entranceCandidates`）与并列的门，范围是通行基准不是 `upper-storey` 的每一层；(c) 不取 `buildingGround().notWayIn` 排除的门（通往下层屋顶的门），也不取通向 `outdoor balcony` 的门；(d) (a)(b) 都没有就不判（`no-main-entrance`）；(b) 读的某一层若由 cased opening（无门扇的门洞，主入口的选择从不点名）进入，也不判（t6，第 2 轮加的一句）。f2（落地下沉的低地层有一扇花园门进家庭室，街面的前门进上面的门厅）两层都没有主入口事实，都是候选而读得不同，所以不判；协调者第 2 轮接受（#1076） |
+| <a id="rm-d108"></a>RM-D108 | RM9.37 先发哪个版本 | 同上 | **发不依赖分组的版本，编译器路径 +104 B（320,863 到 320,967），排在 SR.26 之前。** 理由照 #1078 所写：RM9.37 修的是一个明显印错的尺寸，所以先用余量；SR.26 自己找字节或等；第 1 轮的版本在部分平面上比 main 退步，不能发。新的定律测试允许比绘出的轮廓在 2° 下短至多 1.25 mm（最坏 0.72° 处 1.227 mm，修剪过的斜接）。PDF 的改动已撤回，`src/export/pdf.ts` 与其测试回到 main 的样子（#1078；该 PR 只写"已撤回"，没有写别的理由） |
+| <a id="rm-d109"></a>RM-D109 | SR.26 的体积从哪里回收 | 同上 | 把三个重复的鞋带公式助手并入 `polygonSignedArea2`；`projectedArea2` 作为弃用的公开函数保留（#1077） |
+| <a id="rm-d110"></a>RM-D110 | CV11 示例 PR 改什么 | 同上 | 改已发布的平面、文档围栏、孪生文件与 playground 示例；`docs/gallery`（agent 输出，从不手改）、HABS h12 记录、eval 金标与测试夹具留给规则 PR。tiny-house 的 450/350 mm 平台按规则原文通过：一侧至少 305，另一侧至少 381（#1082） |
+| <a id="rm-d111"></a>RM-D111 | RM9.21 的编译器路径 +5 B | 同上 | 来自分块哈希改名，不是代码（编译器块字节相同；余量 main 12 B、该头 7 B）；接受（#1085） |
+| <a id="rm-d112"></a>RM-D112 | BND.1 一轮评审就合并 | 同上 | 修复提交只是评审者核对过的改写，加一条仅测试的守卫与措辞（#1081） |
+| <a id="rm-d113"></a>RM-D113 | TR14 是否关闭 | 同上 | **仍是 `doing`。** 缓存读数 10.71 GB，高于 8 GB 目标 |
 
 ### 6.46 所有者裁定：重取 playground 体积上限一次（RM-D114，2026-11-29）
 
 | 编号 | 问题 | 所有者原话 | 决定 |
 |---|---|---|---|
-| RM-D114 | 三条 playground 路径上限（编译器、embed、首次使用）紧到放不下新功能，能不能往上抬 | "请你帮我做出最佳决策，如果你认为有必要抬上限，那么我同意你的决策。" | **按文件自己的规则往上重取一次：** 实测值 × 1.025，向上取整到千，在 #1082 与 #1085 合并后的 main 上量。泄漏仍必须触发它（glTF-Transform 约 19,900 B）。另开回收卡（backlog 3.20，由 #1094 加入）。**只管这一次重取，不是长期授权；往下重取仍长期有效（RM-D83）** |
+| <a id="rm-d114"></a>RM-D114 | 三条 playground 路径上限（编译器、embed、首次使用）紧到放不下新功能，能不能往上抬 | "请你帮我做出最佳决策，如果你认为有必要抬上限，那么我同意你的决策。" | **按文件自己的规则往上重取一次：** 实测值 × 1.025，向上取整到千，在 #1082 与 #1085 合并后的 main 上量。泄漏仍必须触发它（glTF-Transform 约 19,900 B）。另开回收卡（backlog 3.20，由 #1094 加入）。**只管这一次重取，不是长期授权；往下重取仍长期有效（RM-D83）**（对编译器与首次使用两个预算，“只此一次”已被 RM-D165 取代）|
 
 ### 6.47 所有者批准的改动，当天撤回（RM-D115，2026-11-29）
 
 | 编号 | 问题 | 所有者原话 | 决定 |
 |---|---|---|---|
-| RM-D115 | `.claude/settings.json` 里 `git -C * push origin main*` 与 `git -C * push origin HEAD:main*` 两条拒绝规则连私有的 archlang-lab 也推不了，能不能收窄 | "我同意，帮我把规则收窄" | **批准了，做了，又撤回了。** 收窄后的 16 条按路径写的规则发到了工作副本，archlang-lab 就是用它推的（`6a0cf03`）。评审随后证明路径规则削弱了 archlang 自己的保护：原来的宽规则会拒绝的这些 `-C` 推送，路径规则放过了：仓库外的 worktree、`..` 与其他相对路径、`$PWD` 与 `$REPO`、大小写变体、路径与 `push` 之间多一个选项、对 lab 的 `--force`；其中两条规则还因 `\*` 转义而根本不生效。路径清单列不全所有写法。协调者当天把宽规则恢复了，本 PR 不改这个文件。**以后推 lab：** 用不带 `origin main` 的 `git -C D:/github_repository/archlang-lab push`（推上游的 main），拒绝规则没有点名它。**评审记下的、基线上就有的缺口（不是本次引入）：** PowerShell 的 `-C` 写法；`push -u origin main`、`refs/heads/main`、`HEAD:refs/heads/main`、`+main`、`feat/x:main`；`--git-dir=`；不带参数的 `push`。**GitHub 上 archlang 的 main 没有服务端保护：** 没有必需评审，`enforce_admins` 为 false，没有 ruleset。**给所有者的建议（要所有者决定，没有做）：** 在 archlang 的 main 上开分支保护或 ruleset，这才是真正的后盾；可选地让 PreToolUse 钩子 `.claude/hooks/local-gate.mjs` 解析推送目标的远端与分支。卡：backlog SR.44 |
+| <a id="rm-d115"></a>RM-D115 | `.claude/settings.json` 里 `git -C * push origin main*` 与 `git -C * push origin HEAD:main*` 两条拒绝规则连私有的 archlang-lab 也推不了，能不能收窄 | "我同意，帮我把规则收窄" | **批准了，做了，又撤回了。** 收窄后的 16 条按路径写的规则发到了工作副本，archlang-lab 就是用它推的（`6a0cf03`）。评审随后证明路径规则削弱了 archlang 自己的保护：原来的宽规则会拒绝的这些 `-C` 推送，路径规则放过了：仓库外的 worktree、`..` 与其他相对路径、`$PWD` 与 `$REPO`、大小写变体、路径与 `push` 之间多一个选项、对 lab 的 `--force`；其中两条规则还因 `\*` 转义而根本不生效。路径清单列不全所有写法。协调者当天把宽规则恢复了，本 PR 不改这个文件。**以后推 lab：** 用不带 `origin main` 的 `git -C <archlang-lab 工作副本> push`（推上游的 main），拒绝规则没有点名它。**评审记下的、基线上就有的缺口（不是本次引入）：** PowerShell 的 `-C` 写法；`push -u origin main`、`refs/heads/main`、`HEAD:refs/heads/main`、`+main`、`feat/x:main`；`--git-dir=`；不带参数的 `push`。**GitHub 上 archlang 的 main 没有服务端保护：** 没有必需评审，`enforce_admins` 为 false，没有 ruleset。**给所有者的建议（要所有者决定，没有做）：** 在 archlang 的 main 上开分支保护或 ruleset，这才是真正的后盾；可选地让 PreToolUse 钩子 `.claude/hooks/local-gate.mjs` 解析推送目标的远端与分支。卡：backlog SR.44 |
 
 ---
 
@@ -509,7 +509,7 @@ RM-D65 授权协调者在所有者不在时自行裁定，所有者一句话可�
 
 | 编号 | 问题 | 所有者原话 | 决定 |
 |---|---|---|---|
-| RM-D116 | RM-D115 之后 archlang 的 `main` 在 GitHub 上没有服务端保护（`enforce_admins` 为 false，不要求 PR），推送 deny 列表是唯一的防线，而写法列不全 | "帮我开分支保护" | 协调者当天开启：`main` 只能经 PR 改动（要求 0 个批准，单人的列车流程不变），规则对管理员同样生效（`enforce_admins: true`），所以任何令牌都不能直推 `main`，也不能绕过 CI 合并。原有的 10 项必需检查（strict）、禁止强推、禁止删除不变。动手前核对过：没有工作流推 `main`（`release.yml` 只推 `v*` 标签），`scripts/merge-train.mjs` 本来就拒绝 `gh --admin` 与 `--auto`。archlang-lab 不受影响，仍可直推。卡：backlog SR.44（已完成） |
+| <a id="rm-d116"></a>RM-D116 | RM-D115 之后 archlang 的 `main` 在 GitHub 上没有服务端保护（`enforce_admins` 为 false，不要求 PR），推送 deny 列表是唯一的防线，而写法列不全 | "帮我开分支保护" | 协调者当天开启：`main` 只能经 PR 改动（要求 0 个批准，单人的列车流程不变），规则对管理员同样生效（`enforce_admins: true`），所以任何令牌都不能直推 `main`，也不能绕过 CI 合并。原有的 10 项必需检查（strict）、禁止强推、禁止删除不变。动手前核对过：没有工作流推 `main`（`release.yml` 只推 `v*` 标签），`scripts/merge-train.mjs` 本来就拒绝 `gh --admin` 与 `--auto`。archlang-lab 不受影响，仍可直推。卡：backlog SR.44（已完成） |
 
 ### 6.49 受托裁定：托管服务器的 DXF 下载地址，公开描述先改（RM-D117、RM-D118，2026-11-30）
 
@@ -517,8 +517,8 @@ RM-D65 授权协调者在所有者不在时自行裁定，所有者一句话可�
 
 | 编号 | 问题 | 所有者原话 | 决定 |
 |---|---|---|---|
-| RM-D117 | HX.1：只用托管服务器的用户拿不到 DXF，做不做、怎么做 | “请你帮我做出最佳决策，然后记录下来，本次对话不做具体的开发，仅做开发规划。”（2026-11-30，中文原话） | **做，只做 DXF。** 托管服务器加 `GET /dxf/<payload>`，仿 `GET /svg/<payload>`：同一个 payload、同样的上限、固定版本路径与缓存与 ETag、未命中时按地址限流、有错的平面 422；响应是文件下载（DXF 内容类型加 `Content-Disposition: attachment` 与文件名）。不选：DXF 文本放进 `compile` 的结果（词元成本与已返回的 SVG 同量级，用户仍没有文件）、短链 `.dxf`（要存平面，而 `link` 按设计不联网）、给 stdio 服务器加 DXF（本地代理有 CLI，ADR 0012、0015）。URL 怎样告诉代理是这张卡的一部分，`link` 的承诺（`playground` 与 `embed` 的平面留在 `#` 之后）必须保持为真，下载地址的平面在路径里、打开时到托管服务器，描述、`read_me`、`archlang-export` 技能、`docs/integrations.md`、`docs-site/privacy.md` 与生成的 `capabilities.md` 都要写明。开放点留给实现评审，证据写在计划 § 2：URL 放在 `link`、托管的 `compile` 结果还是两处；层选择（`/svg/` 只出最低一层）；内容类型与文件名；限流绑定；`resource_link` 与 `downloadFile` 只在宿主支持查清之后；很长的 URL 在宿主里的表现。验收清单与估算（约 3 日，±50%，依据是 `/svg/` 路由约 125 行、测试约 140 行（14 个测试））见计划 § 3。HX.2（托管矢量 PDF）排在其后，是 0.5 日的限时试验（时限 1 日），停止条件见计划 § 6。卡：RM9.39、RM9.40；backlog HX.1、HX.2 |
-| RM-D118 | HX.4：几处公开描述写得像 MCP 工具能出 DXF 和 PDF，怎么办 | 同上 | **先改措辞，不等 HX.1。** 理由：公开描述应当在被读到的那天为真，不能取决于还没发的东西；而且 HX.1 之后 PDF 那一半仍不真（PDF 仍走 CLI 和 playground）。清点（2026-11-30，逐处、行号、原句、判定）与替换措辞（今天为真的、HX.1 之后为真的两版）在计划 § 4：四处读起来像是（`packages/mcp/server.json:5`、`docs-site/mcp.md:3-5`、`.claude-plugin/marketplace.json:12`、`llms-install.md:3-4`），两处准确但含糊，其余准确。两步：(a) 不钉版本的先走纯文档 PR（RM9.38），高层级的 `.claude-plugin/marketplace.json` 单独一个小 PR；(b) 钉版本的 `packages/mcp/server.json`（描述至多 100 个字符）与从它复制描述的 `.mcpb` 清单（那个包跑的是本地 stdio 服务器，没有 DXF 链接），随下一次发布经 `release:pin`，发布是所有者的决定。这两处只有一版措辞，今天与 HX.1 之后都为真（97 个字符：描述两个服务器的工具返回 SVG、ASCII、Plan JSON，DXF 与 PDF 交给 CLI），没有“HX.1 之后”的变体；只讲托管服务器的事实（DXF 下载地址）只写在只描述托管服务器的面上。外部目录（MCP 注册表、Docker 目录、OpenAI 目录、awesome 列表、Glama）只在各自下一次发布或重新提交时才变。卡：RM9.38；backlog HX.4 |
+| <a id="rm-d117"></a>RM-D117 | HX.1：只用托管服务器的用户拿不到 DXF，做不做、怎么做 | “请你帮我做出最佳决策，然后记录下来，本次对话不做具体的开发，仅做开发规划。”（2026-11-30，中文原话） | **做，只做 DXF。** 托管服务器加 `GET /dxf/<payload>`，仿 `GET /svg/<payload>`：同一个 payload、同样的上限、固定版本路径与缓存与 ETag、未命中时按地址限流、有错的平面 422；响应是文件下载（DXF 内容类型加 `Content-Disposition: attachment` 与文件名）。不选：DXF 文本放进 `compile` 的结果（词元成本与已返回的 SVG 同量级，用户仍没有文件）、短链 `.dxf`（要存平面，而 `link` 按设计不联网）、给 stdio 服务器加 DXF（本地代理有 CLI，ADR 0012、0015）。URL 怎样告诉代理是这张卡的一部分，`link` 的承诺（`playground` 与 `embed` 的平面留在 `#` 之后）必须保持为真，下载地址的平面在路径里、打开时到托管服务器，描述、`read_me`、`archlang-export` 技能、`docs/integrations.md`、`docs-site/privacy.md` 与生成的 `capabilities.md` 都要写明。开放点留给实现评审，证据写在计划 § 2：URL 放在 `link`、托管的 `compile` 结果还是两处；层选择（`/svg/` 只出最低一层）；内容类型与文件名；限流绑定；`resource_link` 与 `downloadFile` 只在宿主支持查清之后；很长的 URL 在宿主里的表现。验收清单与估算（约 3 日，±50%，依据是 `/svg/` 路由约 125 行、测试约 140 行（14 个测试））见计划 § 3。HX.2（托管矢量 PDF）排在其后，是 0.5 日的限时试验（时限 1 日），停止条件见计划 § 6。卡：RM9.39、RM9.40；backlog HX.1、HX.2 |
+| <a id="rm-d118"></a>RM-D118 | HX.4：几处公开描述写得像 MCP 工具能出 DXF 和 PDF，怎么办 | 同上 | **先改措辞，不等 HX.1。** 理由：公开描述应当在被读到的那天为真，不能取决于还没发的东西；而且 HX.1 之后 PDF 那一半仍不真（PDF 仍走 CLI 和 playground）。清点（2026-11-30，逐处、行号、原句、判定）与替换措辞（今天为真的、HX.1 之后为真的两版）在计划 § 4：四处读起来像是（`packages/mcp/server.json:5`、`docs-site/mcp.md:3-5`、`.claude-plugin/marketplace.json:12`、`llms-install.md:3-4`），两处准确但含糊，其余准确。两步：(a) 不钉版本的先走纯文档 PR（RM9.38），高层级的 `.claude-plugin/marketplace.json` 单独一个小 PR；(b) 钉版本的 `packages/mcp/server.json`（描述至多 100 个字符）与从它复制描述的 `.mcpb` 清单（那个包跑的是本地 stdio 服务器，没有 DXF 链接），随下一次发布经 `release:pin`，发布是所有者的决定。这两处只有一版措辞，今天与 HX.1 之后都为真（97 个字符：描述两个服务器的工具返回 SVG、ASCII、Plan JSON，DXF 与 PDF 交给 CLI），没有“HX.1 之后”的变体；只讲托管服务器的事实（DXF 下载地址）只写在只描述托管服务器的面上。外部目录（MCP 注册表、Docker 目录、OpenAI 目录、awesome 列表、Glama）只在各自下一次发布或重新提交时才变。卡：RM9.38；backlog HX.4 |
 
 ### 6.50 受托裁定：借鉴 archify 与 archlang-section 的四问（RM-D119…RM-D122，2026-12-02）
 
@@ -526,10 +526,10 @@ RM-D65 授权协调者在所有者不在时自行裁定，所有者一句话可�
 
 | 编号 | 问题 | 所有者原话 | 决定 |
 |---|---|---|---|
-| RM-D119 | BW7：CLI 能不能主动联网查新版本 | 同上 | **不能。** CLI 跑在 CI、沙箱与代理里，静默联网有超时、隐私与确定性的代价，`npx -y` 本来就取最新版。BW7 并入 U.15（RM5.2），做成显式的 `doctor --check-updates`（只在用户调用时联网，与 `--install` 同类），加上技能版本对 `archlang --version` 的本地比对 |
-| RM-D120 | BW18：单文件离线 HTML 要不要成为新的公开输出格式 | 同上 | **暂缓，也不出稿。** 没有用户要它；2026-12-21 读需求证据时如有“能发给别人看的一个文件”的需求再评。BW5 的回执先做 |
-| RM-D121 | 要不要以本仓名义联系 gerontec | 同上；发出前所有者另说“发回复” | **是，只在 #1106 回一条（已发）：** 更正 `north <deg>`（指北针按角度画，窗的 `facing` 取最近的正方向），指出原生 `section`/`slab`/`clear`，请他看 BW11、BW13 的形状，问 `haus_winders.arch` 与 DXF 样例能否作夹具。不承诺日期，不主动给他的仓库发 PR |
-| RM-D122 | BW 卡怎么排进 v3 | 同上 | 波次 A（BW1 先做，因为回复说了会改 spec；再 BW3、BW4、BW2）随时穿插；BW5 排在 RM9.43 之后、复用 `compile --strict`；BW8 是独立的卡（RM9.51 是纯文档卡，不收代码）；BW6、BW7 并入已有的 U.15（RM5.2）；BW17 撤销，由已有的 RM2.2 照原样做（它不许给 diff 配色）；RM7.2 **不提前**（作者墙已在 Plan JSON `walls[]`，对 archlang-section 不急需，且依赖 CRF1）；BW11、BW13 等 gerontec 回复定形状，两周不回按设计稿默认；剖面车道 DS12/DS13/DS15 **不提前**（10 日以上，下游已能画剖面，先给齐事实再评）；BW12、BW15、BW16 只出设计稿，排在以上之后。初稿曾把 RM7.2 提前、把 BW5/BW8 并入 RM9.43/RM9.51，第 1 轮红队指出作者墙已在 Plan JSON、RM9.51 不收代码、`diff`/`doctor` 已有卡，合并前更正 |
+| <a id="rm-d119"></a>RM-D119 | BW7：CLI 能不能主动联网查新版本 | 同上 | **不能。** CLI 跑在 CI、沙箱与代理里，静默联网有超时、隐私与确定性的代价，`npx -y` 本来就取最新版。BW7 并入 U.15（RM5.2），做成显式的 `doctor --check-updates`（只在用户调用时联网，与 `--install` 同类），加上技能版本对 `archlang --version` 的本地比对 |
+| <a id="rm-d120"></a>RM-D120 | BW18：单文件离线 HTML 要不要成为新的公开输出格式 | 同上 | **暂缓，也不出稿。** 没有用户要它；2026-12-21 读需求证据时如有“能发给别人看的一个文件”的需求再评。BW5 的回执先做 |
+| <a id="rm-d121"></a>RM-D121 | 要不要以本仓名义联系 gerontec | 同上；发出前所有者另说“发回复” | **是，只在 #1106 回一条（已发）：** 更正 `north <deg>`（指北针按角度画，窗的 `facing` 取最近的正方向），指出原生 `section`/`slab`/`clear`，请他看 BW11、BW13 的形状，问 `haus_winders.arch` 与 DXF 样例能否作夹具。不承诺日期，不主动给他的仓库发 PR |
+| <a id="rm-d122"></a>RM-D122 | BW 卡怎么排进 v3 | 同上 | 波次 A（BW1 先做，因为回复说了会改 spec；再 BW3、BW4、BW2）随时穿插；BW5 排在 RM9.43 之后、复用 `compile --strict`；BW8 是独立的卡（RM9.51 是纯文档卡，不收代码）；BW6、BW7 并入已有的 U.15（RM5.2）；BW17 撤销，由已有的 RM2.2 照原样做（它不许给 diff 配色）；RM7.2 **不提前**（作者墙已在 Plan JSON `walls[]`，对 archlang-section 不急需，且依赖 CRF1）；BW11、BW13 等 gerontec 回复定形状，两周不回按设计稿默认；剖面车道 DS12/DS13/DS15 **不提前**（10 日以上，下游已能画剖面，先给齐事实再评）；BW12、BW15、BW16 只出设计稿，排在以上之后。初稿曾把 RM7.2 提前、把 BW5/BW8 并入 RM9.43/RM9.51，第 1 轮红队指出作者墙已在 Plan JSON、RM9.51 不收代码、`diff`/`doctor` 已有卡，合并前更正 |
 
 ### 6.51 受托裁定：BW 卡进 v3 §3（RM-D123，2026-12-02）
 
@@ -537,7 +537,7 @@ RM-D65 授权协调者在所有者不在时自行裁定，所有者一句话可�
 
 | 编号 | 问题 | 所有者原话 | 决定 |
 |---|---|---|---|
-| RM-D123 | BW 卡怎样进 v3 §3（取代 RM-D122 里的先后） | 同上 | **进，但不挤占已排的卡。** BW5 进阶段 3，`--strict` 复用已有的 `validate --strict`，不依赖未排期的 RM9.43；BW11、BW13 进阶段 4，与 CRF1 → RM7.2 同一处，拼写等 #1106 的回复，最晚 2026-12-16 按设计稿默认开工；BW9 进阶段 4；BW1 先做（#1106 的回复说了会改 spec），BW2、BW3、BW4 作线下文档卡随时穿插；BW8 进第 9 轨的空档；BW6、BW7 随 U.15（RM5.2）；BW12、BW15、BW16 只出设计稿，排在阶段 4 之后；BW18 照 RM-D120 暂缓。理由：线下文档卡便宜、互不依赖；BW11、BW13 只加 opt-in 或闸门后的 `describe()` 事实，给一位已经在用的下游读者；BW5 不改 `compile` 的默认，所以不碰 RM9.43 等所有者定的那一问。“自动实施”只覆盖这些卡的实施，不覆盖发版、对外发言与铁律 |
+| <a id="rm-d123"></a>RM-D123 | BW 卡怎样进 v3 §3（取代 RM-D122 里的先后） | 同上 | **进，但不挤占已排的卡。** BW5 进阶段 3，`--strict` 复用已有的 `validate --strict`，不依赖未排期的 RM9.43；BW11、BW13 进阶段 4，与 CRF1 → RM7.2 同一处，拼写等 #1106 的回复，最晚 2026-12-16 按设计稿默认开工；BW9 进阶段 4；BW1 先做（#1106 的回复说了会改 spec），BW2、BW3、BW4 作线下文档卡随时穿插；BW8 进第 9 轨的空档；BW6、BW7 随 U.15（RM5.2）；BW12、BW15、BW16 只出设计稿，排在阶段 4 之后；BW18 照 RM-D120 暂缓。理由：线下文档卡便宜、互不依赖；BW11、BW13 只加 opt-in 或闸门后的 `describe()` 事实，给一位已经在用的下游读者；BW5 不改 `compile` 的默认，所以不碰 RM9.43 等所有者定的那一问。“自动实施”只覆盖这些卡的实施，不覆盖发版、对外发言与铁律 |
 
 ### 6.52 受托裁定：`spec.llm.md` 的尺寸上限（RM-D124，2026-12-02）
 
@@ -545,7 +545,7 @@ RM-D65 授权协调者在所有者不在时自行裁定，所有者一句话可�
 
 | 编号 | 问题 | 所有者原话 | 决定 |
 |---|---|---|---|
-| RM-D124 | `spec.llm.md` 离上限只剩 22 个单位，要不要现在提上限或先删 | 同上 | **都不做，上限不动。** 眼下没有一张卡要加 spec 的行，按铁律（`docs/agents/iron-laws.md`）提上限只能在删掉可证明的重复之后，并且要逐项写明新语法花了多少；预先提是为了让以后的红灯变绿，正是规则不许的。预先删也不做：改 spec 的字节会改下游代理写出的东西，按下游的规矩要先定价。改为把 RM9.17（只出设计稿的审计）排成下一个空档里最先做的线下文档卡，先把可删、可改为按需读取的段落和释放的余量写出来；下一张加 spec 行的语法卡照现行规则，先用这份设计稿删，删不够再带着逐项的成本请所有者提上限 |
+| <a id="rm-d124"></a>RM-D124 | `spec.llm.md` 离上限只剩 22 个单位，要不要现在提上限或先删 | 同上 | **都不做，上限不动。** 眼下没有一张卡要加 spec 的行，按铁律（`docs/agents/iron-laws.md`）提上限只能在删掉可证明的重复之后，并且要逐项写明新语法花了多少；预先提是为了让以后的红灯变绿，正是规则不许的。预先删也不做：改 spec 的字节会改下游代理写出的东西，按下游的规矩要先定价。改为把 RM9.17（只出设计稿的审计）排成下一个空档里最先做的线下文档卡，先把可删、可改为按需读取的段落和释放的余量写出来；下一张加 spec 行的语法卡照现行规则，先用这份设计稿删，删不够再带着逐项的成本请所有者提上限 |
 
 ### 6.53 受托裁定：等所有者的各问一并裁定（RM-D125…RM-D138，2026-12-02）
 
@@ -553,20 +553,22 @@ RM-D65 授权协调者在所有者不在时自行裁定，所有者一句话可�
 
 | 编号 | 问题（出处） | 决定 |
 |---|---|---|
-| RM-D125 | RM9.41 的默认：没有 `paper` 时印 "NOT TO SCALE"，还是自动选图幅（竞品第 3 轮 §5） | **印 "NOT TO SCALE"，加起草层警告 `W_SCALE_WITHOUT_PAPER`，`summary` 只增不改地说明比例是否为真。** 不自动选图幅。理由：错的比例让下游把面积量错约 311 倍，是会算错数的缺陷；"NOT TO SCALE" 改动最小、立刻为真；自动图幅改变每张没有 `paper` 的图的页面与字节，收益只是好看。9 个示例的 SVG 会变：在 PR 里逐个解释，不是重钉了事；`describe()` 不动；`lint()` 只多这条起草层规则（ADR 0032 允许） |
-| RM-D126 | RM9.42 的严重度（同上） | **只做 `W_*`。** 升 `E_*` 会让今天能编译的平面失败，进 RM-D16 的 2.0 一桶，与"无宿主门洞升 E"同桶，到 2.0 时一起裁 |
-| RM-D127 | `compile` 遇警告是否默认失败（同上） | **默认不变，只加显式 `compile --strict`（RM9.43）。** 改默认是破坏性改动；BW5 的 `deliver --strict` 复用同一语义 |
-| RM-D128 | 公开"裸模型 vs ArchLang"基准（同上） | **不做。** 要付费 live 运行（所有者的钱），T3 已用掉，铁律不许声明 loop 增益。公开证据改用已有的、不花钱的：离线的 HABS 覆盖率基准（RM9.28）与独立第三方实测（RM9.27） |
-| RM-D129 | RM9.55：`compile -f txt\|json` 不带 `-o` 的去向（影片发现 §6 第 1 点） | **方案 A：支持 `-o -` 写 stdout，帮助与消息写明默认写在源文件旁。** 方案 B（文本格式默认写 stdout）进 2.0 一桶 |
-| RM-D130 | RM9.53：VS Code README 先改窄还是等补齐（同上第 2 点） | **先改窄，当天做（第一步拆成纯文档卡），再补 lint 进 Problems 与房间 id 补全（第二步）。** 公开文字应在被读到的那天为真（与 RM-D118 同理）；第三步（房间 id 跳转与重命名）单独评估 |
-| RM-D131 | RM9.57：接受警告的写法进不进语言（同上第 3 点） | **不另起语法，并入 AF12（RM-D60 已定的 `expect <CODE> reason "…"`）；RM9.57 作为证据并入 AF12，自身关闭。** 顺序 AF11 → AF12，且排在 RM9.17 的审计放出 spec 余量之后（RM-D124）；被接受的警告仍在 `lint --json` 里、标为已期望，没有理由时报错 |
-| RM-D132 | RM9.58 要所有者登录 Codex 与 ChatGPT 桌面应用（同上第 4 点） | **不排期，等所有者有十分钟时登录；登录后代理一次做完。** 文档只写实测过的，不先写 Copilot 或桌面应用的未测说明 |
-| RM-D133 | RM9.27 要所有者看过措辞 | **做，措辞用协调者 2026-12-02 在对话里给出的那一句（独立实测、对方销售 3D 工具、与本项目无关、不转述星数与费用、不用 best/first/only）；所有者在对话里点头后开工。** |
-| RM-D134 | ADR 0036 的第 1 至 3 条（不做本地桥接；三个代理入口不变；复制引用先搁置） | **采纳，ADR 0036 改为 Accepted。** 计划里的托管 DXF（第 4 条，RM-D117）不变；HX.3 仍 `parked` |
-| RM-D135 | backlog“Awaiting an owner decision”与几条 `decision` | **3.1(b)：**继续等条目写的四个触发，不提前升 `vitest` 大版本。**M.9：**采纳"向远离零舍入"（格点吸附与 `fmt2` 奇对称），由 RM1.5b 实施；语料上 `describe()`/`lint()` 若有移动就停下逐图报告，不重钉。**M.14：**屋檐锐角用斜接上限（超过檐宽 4 倍时切角，与 SVG 默认 `miterlimit` 同值），排在第 8 轨，阶段 4 之后。**D.7：**不单独做；并进下一次本来就要移动图框金图的视觉卡。**FW5b：**不放宽短链存储；解析不过的平面不收集。**VA.3：**标签永远不选地面（与 RM-D6"标签是数据不是图"一致），条目关闭 |
-| RM-D136 | M.20 与 M.20a 的 `SYNONYMS_VERSION` bump | **做，合成一次 bump，排在 RM1.1b（2027-01-06）之前。** 先加 M.20a 记下的假朋友守卫（pt-PT "Quarto de banho principal"、"Suíte"）；bump 前后的评测率按铁律永不相比 |
-| RM-D137 | §4 里更早的几问 | **RM1.3c：**选在分析里认出一对门扇（同一宿主、相邻、各铰在外侧门框），不等 M.16；线下小卡。**MF-D7（RCP）：**不做（v1 roadmap §4 不做照明）。**MF-D3(b)：**搁置到 RM9.17 之后，要 spec 余量。**AF9 阶段 B：**不开，RM1.1b 的证据再评。**TP4：**撤销（分支保护 RM-D116 与列车已挡住红 `main`）。**TR5：**继续等触发。**AL-D1：**维持"先不做"。当前 backlog 里找不到"M.8"与"仓库根 `.mcp.json`"的开放条目，视为已失效，再出现时另裁 |
-| RM-D138 | 开着的 Dependabot PR（所有者 2026-11-16 曾说"暂时不管"） | **#842（codeql-action 次版本）与 #1059（若组内全是补丁/次版本）按铁律的规则合：`@dependabot rebase`、CI 绿。** 大版本：#845 `@types/node` 26 关闭（类型跟最低支持的 Node）；#844 TypeScript 7 等 tsup 与 biome 支持再评；#846 `vscode-languageclient` 11、#847 `@vscode/vsce` 4 随 RM9.53 第二步一起做 |
+| <a id="rm-d125"></a>RM-D125 | RM9.41 的默认：没有 `paper` 时印 "NOT TO SCALE"，还是自动选图幅（竞品第 3 轮 §5） | **印 "NOT TO SCALE"，加起草层警告 `W_SCALE_WITHOUT_PAPER`，`summary` 只增不改地说明比例是否为真。** 不自动选图幅。理由：错的比例让下游把面积量错约 311 倍，是会算错数的缺陷；"NOT TO SCALE" 改动最小、立刻为真；自动图幅改变每张没有 `paper` 的图的页面与字节，收益只是好看。9 个示例的 SVG 会变：在 PR 里逐个解释，不是重钉了事；`describe()` 不动；`lint()` 只多这条起草层规则（ADR 0032 允许） |
+| <a id="rm-d126"></a>RM-D126 | RM9.42 的严重度（同上） | **只做 `W_*`。** 升 `E_*` 会让今天能编译的平面失败，进 RM-D16 的 2.0 一桶，与"无宿主门洞升 E"同桶，到 2.0 时一起裁 |
+| <a id="rm-d127"></a>RM-D127 | `compile` 遇警告是否默认失败（同上） | **默认不变，只加显式 `compile --strict`（RM9.43）。** 改默认是破坏性改动；BW5 的 `deliver --strict` 复用同一语义 |
+| <a id="rm-d128"></a>RM-D128 | 公开"裸模型 vs ArchLang"基准（同上） | **不做。** 要付费 live 运行（所有者的钱），T3 已用掉，铁律不许声明 loop 增益。公开证据改用已有的、不花钱的：离线的 HABS 覆盖率基准（RM9.28）与独立第三方实测（RM9.27） |
+| <a id="rm-d129"></a>RM-D129 | RM9.55：`compile -f txt\|json` 不带 `-o` 的去向（影片发现 §6 第 1 点） | **方案 A：支持 `-o -` 写 stdout，帮助与消息写明默认写在源文件旁。** 方案 B（文本格式默认写 stdout）进 2.0 一桶 |
+| <a id="rm-d130"></a>RM-D130 | RM9.53：VS Code README 先改窄还是等补齐（同上第 2 点） | **先改窄，当天做（第一步拆成纯文档卡），再补 lint 进 Problems 与房间 id 补全（第二步）。** 公开文字应在被读到的那天为真（与 RM-D118 同理）；第三步（房间 id 跳转与重命名）单独评估 |
+| <a id="rm-d131"></a>RM-D131 | RM9.57：接受警告的写法进不进语言（同上第 3 点） | **不另起语法，并入 AF12（RM-D60 已定的 `expect <CODE> reason "…"`）；RM9.57 作为证据并入 AF12，自身关闭。** 顺序 AF11 → AF12，且排在 RM9.17 的审计放出 spec 余量之后（RM-D124）；被接受的警告仍在 `lint --json` 里、标为已期望，没有理由时报错 |
+| <a id="rm-d132"></a>RM-D132 | RM9.58 要所有者登录 Codex 与 ChatGPT 桌面应用（同上第 4 点） | **不排期，等所有者有十分钟时登录；登录后代理一次做完。** 文档只写实测过的，不先写 Copilot 或桌面应用的未测说明 |
+| <a id="rm-d133"></a>RM-D133 | RM9.27 要所有者看过措辞 | **做，措辞用协调者 2026-12-02 在对话里给出的那一句（独立实测、对方销售 3D 工具、与本项目无关、不转述星数与费用、不用 best/first/only）；所有者在对话里点头后开工。** |
+| <a id="rm-d134"></a>RM-D134 | ADR 0036 的第 1 至 3 条（不做本地桥接；三个代理入口不变；复制引用先搁置） | **采纳，ADR 0036 改为 Accepted。** 计划里的托管 DXF（第 4 条，RM-D117）不变；HX.3 仍 `parked` |
+| <a id="rm-d135"></a>RM-D135 | backlog“Awaiting an owner decision”与几条 `decision` | **3.1(b)：**继续等条目写的四个触发，不提前升 `vitest` 大版本。**M.9：**采纳"向远离零舍入"（格点吸附与 `fmt2` 奇对称），由 RM1.5b 实施；语料上 `describe()`/`lint()` 若有移动就停下逐图报告，不重钉。**M.14：**屋檐锐角用斜接上限（超过檐宽 4 倍时切角，与 SVG 默认 `miterlimit` 同值），排在第 8 轨，阶段 4 之后。**D.7：**不单独做；并进下一次本来就要移动图框金图的视觉卡。**FW5b：**不放宽短链存储；解析不过的平面不收集。**VA.3：**标签永远不选地面（与 RM-D6"标签是数据不是图"一致），条目关闭 |
+| <a id="rm-d136"></a>RM-D136 | M.20 与 M.20a 的 `SYNONYMS_VERSION` bump | **做，合成一次 bump，排在 RM1.1b（2027-01-06）之前。** 先加 M.20a 记下的假朋友守卫（pt-PT "Quarto de banho principal"、"Suíte"）；bump 前后的评测率按铁律永不相比 |
+| <a id="rm-d137"></a>RM-D137 | §4 里更早的几问 | **RM1.3c：**选在分析里认出一对门扇（同一宿主、相邻、各铰在外侧门框），不等 M.16；线下小卡。**MF-D7（RCP）：**不做（v1 roadmap §4 不做照明）。**MF-D3(b)：**搁置到 RM9.17 之后，要 spec 余量。**AF9 阶段 B：**不开，RM1.1b 的证据再评。**TP4：**撤销（分支保护 RM-D116 与列车已挡住红 `main`）。**TR5：**继续等触发。**AL-D1：**维持"先不做"。当前 backlog 里找不到"M.8"与"仓库根 `.mcp.json`"的开放条目，视为已失效，再出现时另裁 |
+| <a id="rm-d138"></a>RM-D138 | 开着的 Dependabot PR（所有者 2026-11-16 曾说"暂时不管"） | **#842（codeql-action 次版本）与 #1059（若组内全是补丁/次版本）按铁律的规则合：`@dependabot rebase`、CI 绿。** 大版本：#845 `@types/node` 26 关闭（类型跟最低支持的 Node）；#844 TypeScript 7 等 tsup 与 biome 支持再评；#846 `vscode-languageclient` 11、#847 `@vscode/vsce` 4 随 RM9.53 第二步一起做 |
+
+<a id="rm-d139"></a>
 
 ### 6.54 受托裁定：未排期卡进 v3 §3（RM-D139，2026-12-02）
 
@@ -578,9 +580,9 @@ RM-D65 授权协调者在所有者不在时自行裁定，所有者一句话可�
 
 | 编号 | 问题 | 所有者原话 | 决定 |
 |---|---|---|---|
-| RM-D140 | 阶段 1b 的 P1 四张（RM9.41、RM9.54、RM9.42、RM9.43）合并后发 1.70.0 | "我同意" | **发布 1.70.0，只此一次。** 切点：这四张都合并、`main` 的 push CI 全绿之后；HX.4 第二步的 `packages/mcp/server.json` 与 `.mcpb` 描述随本次经 `release:pin`。tag 与发布链由代理按 `.claude/commands/release-check.md` 跑；之后的下一次发布仍要所有者另说 |
-| RM-D141 | RM9.27 的那一句措辞 | "我确认" | 用这一句："An independent test by MeltFlex (November 2026) ran the same brief through ArchLang; its author sells a 3D design tool and is not affiliated with this project."，后附原文链接。RM9.27 不再等所有者 |
-| RM-D142 | 独立 OpenAI 项目、合并的付费评测、RM9.58 的登录、人工目测 | "这些都先搁置不做" | 全部搁置，不排期；RM-D132 的 RM9.58 照旧不排 |
+| <a id="rm-d140"></a>RM-D140 | 阶段 1b 的 P1 四张（RM9.41、RM9.54、RM9.42、RM9.43）合并后发 1.70.0 | "我同意" | **发布 1.70.0，只此一次。** 切点：这四张都合并、`main` 的 push CI 全绿之后；HX.4 第二步的 `packages/mcp/server.json` 与 `.mcpb` 描述随本次经 `release:pin`。tag 与发布链由代理按 `.claude/commands/release-check.md` 跑；之后的下一次发布仍要所有者另说 |
+| <a id="rm-d141"></a>RM-D141 | RM9.27 的那一句措辞 | "我确认" | 用这一句："An independent test by MeltFlex (November 2026) ran the same brief through ArchLang; its author sells a 3D design tool and is not affiliated with this project."，后附原文链接。RM9.27 不再等所有者 |
+| <a id="rm-d142"></a>RM-D142 | 独立 OpenAI 项目、合并的付费评测、RM9.58 的登录、人工目测 | "这些都先搁置不做" | 全部搁置，不排期；RM-D132 的 RM9.58 照旧不排 |
 
 ### 6.56 受托裁定：厚墙端头凸出薄墙外侧（RM-D143，2026-12-02）
 
@@ -588,4 +590,864 @@ RM-D65 授权协调者在所有者不在时自行裁定，所有者一句话可�
 
 | 编号 | 问题 | 决定 |
 |---|---|---|
-| RM-D143 | 墙的端头落在另一道更薄的墙中段（T 形）时，按 ADR 0027 的方头规则伸出自身半厚，凸出那道墙的外侧面（200 mm 的墙碰 100 mm 的墙凸出 50 mm，平面的填充与 3D 预览都一样）。维持还是改 | **改，范围限定。** 规则按几何定义：端头落在某一道墙的**连续段内部**（不在它的端点上）时，这一端的墙体被那道墙远侧的面（直墙是偏移线，弧墙是同心弧）裁掉，越过的部分不画也不算；只认端头所在连续段的那道墙，其他墙在同一点的端点不参与。由此偏心 T、斜交 T、弧墙上的 T 都不凸出；正交且端头在对方中线上时，等价于方头取自身半厚与对方半厚中较小者。**不在范围内**：自由端、L 形转角、共线变厚与多墙端点汇交处仍按 ADR 0027 的方头（例如 `materials` 的 `p_spine` 在 (12000,5800) 的汇交、`w_north` 与 `w_west`/`w_east` 的 L 角），它们要先定"凸出的那块该归谁"，另记 backlog FS.4，不在本裁定里。理由：(1) 凸出的那块在真实建造里不存在，平面与 3D 都画成墙伸进隔壁房间，是看得见的错；(2) 影响可证且小：按上述定义，38 个示例里只有 `townhouse` 有这种接头（`spine` 200 mm 碰 `w_back` 100 mm，每层一处，凸出 50 mm）；(3) 改后的数更真（`r_kitchen`、`r_bed2`、`r_master` 由 17.14 变 17.15 m²，那 0.01 m² 本是房间里的地面）。**铁律归类：**这是墙体模型的改动，不是"只改画法"：画法、净面积、工程量与 3D 都从同一个墙体来，铁律"画法改动不得移动 `describe()`/`lint()`"管的是后者；先例是 ADR 0027 自己换墙带规则时重量了 `townhouse` 等平面。若所有者不同意这一归类，一句话推翻，本卡即退回等所有者。**实施门禁：**`wallBand` 的六个使用者（净面积、工程量、墙的 `bounds()`、立面、墙体拼接、3D 读的拼接结果）必须拿到同一个裁过的墙体，不得只改一处；除 `townhouse` 外示例的 SVG、`describe()`、`lint()` 字节不变并由测试钉住，任何别的示例一动就停下逐个报告；`townhouse` 的变化（面积、`--facts quantities` 与 `takeoff` 的面长与净周长、每层净面积合计）在 PR 里逐处解释，不是重钉了事；同一 PR 修订 ADR 0027 的决定第 1 条与推论，`docs/analysis.md` 里"自由端方头"的两处说明同步改，`CHANGELOG.md` 的 Changed 写明面积变化。仍不在委托里：若实施把体积上限顶破，抬上限要所有者。下游（ArchCanvas）随编译器升级读到。排在 `v3.md` §3 阶段 1b 的核心车道、1.70.0 之后；卡是 backlog FS.1 |
+| <a id="rm-d143"></a>RM-D143 | 墙的端头落在另一道更薄的墙中段（T 形）时，按 ADR 0027 的方头规则伸出自身半厚，凸出那道墙的外侧面（200 mm 的墙碰 100 mm 的墙凸出 50 mm，平面的填充与 3D 预览都一样）。维持还是改 | **改，范围限定。** 规则按几何定义：端头落在某一道墙的**连续段内部**（不在它的端点上）时，这一端的墙体被那道墙远侧的面（直墙是偏移线，弧墙是同心弧）裁掉，越过的部分不画也不算；只认端头所在连续段的那道墙，其他墙在同一点的端点不参与。由此偏心 T、斜交 T、弧墙上的 T 都不凸出；正交且端头在对方中线上时，等价于方头取自身半厚与对方半厚中较小者。**不在范围内**：自由端、L 形转角、共线变厚与多墙端点汇交处仍按 ADR 0027 的方头（例如 `materials` 的 `p_spine` 在 (12000,5800) 的汇交、`w_north` 与 `w_west`/`w_east` 的 L 角），它们要先定"凸出的那块该归谁"，另记 backlog FS.4，不在本裁定里。理由：(1) 凸出的那块在真实建造里不存在，平面与 3D 都画成墙伸进隔壁房间，是看得见的错；(2) 影响可证且小：按上述定义，38 个示例里只有 `townhouse` 有这种接头（`spine` 200 mm 碰 `w_back` 100 mm，每层一处，凸出 50 mm）；(3) 改后的数更真（`r_kitchen`、`r_bed2`、`r_master` 由 17.14 变 17.15 m²，那 0.01 m² 本是房间里的地面）。**铁律归类：**这是墙体模型的改动，不是"只改画法"：画法、净面积、工程量与 3D 都从同一个墙体来，铁律"画法改动不得移动 `describe()`/`lint()`"管的是后者；先例是 ADR 0027 自己换墙带规则时重量了 `townhouse` 等平面。若所有者不同意这一归类，一句话推翻，本卡即退回等所有者。**实施门禁：**`wallBand` 的六个使用者（净面积、工程量、墙的 `bounds()`、立面、墙体拼接、3D 读的拼接结果）必须拿到同一个裁过的墙体，不得只改一处；除 `townhouse` 外示例的 SVG、`describe()`、`lint()` 字节不变并由测试钉住，任何别的示例一动就停下逐个报告；`townhouse` 的变化（面积、`--facts quantities` 与 `takeoff` 的面长与净周长、每层净面积合计）在 PR 里逐处解释，不是重钉了事；同一 PR 修订 ADR 0027 的决定第 1 条与推论，`docs/analysis.md` 里"自由端方头"的两处说明同步改，`CHANGELOG.md` 的 Changed 写明面积变化。仍不在委托里：若实施把体积上限顶破，抬上限要所有者。下游（ArchCanvas）随编译器升级读到。排在 `v3.md` §3 阶段 1b 的核心车道、1.70.0 之后；卡是 backlog FS.1 |
+
+### 6.57 受托裁定：BW19 `site` 的字段都可选、BW20 重复设置的警告（RM-D144…RM-D146，2026-12-05）
+
+所有者 2026-12-05 在对话里就这两问说："请你帮我做出最佳决策，能立刻实施的就立刻实施，不能立刻实施的就开任务卡。"（中文原话）。BW20 卡（`main@dc5ef61a` 的原文）写明它要动诊断目录的上限、须所有者裁定，所有者就是对这一问作出的委托。只对这两件；协调者受托，可一句话推翻。
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d144"></a>RM-D144 | `site` 必须写 `street`（E_SITE_NO_STREET）；只想写室外地坪（BW11 的 `ground`）或宗地线的作者也得编一个朝向 | **改：`site` 的四个字段（`street`、`hemisphere`、`boundary`、`ground`）都可选，只是块里至少写一个**；空块仍是 E_SITE_NO_STREET（代码名不变，说明与例子改写：今天的例子 `site { hemisphere south }` 将变为合法）。代码里的事实：`hemisphere` 只决定 `equator_side`（`src/site.ts` 的 `equatorSide`），`sunrise_side`/`sunset_side` 是常数，只有 `street` 与 `back` 来自 `street`；`W_ROOM_NOT_EQUATOR_FACING` 与 taste R12 读 `equator_side`/`hemisphere`，不读 `street`。所以：**朝向由 `street` 或 `hemisphere` 写出**；两者都没写（只有 `boundary`/`ground`）就没有朝向事实，朝向规则不跑；只写 `hemisphere` 时有 `equator_side` 与日照两侧、规则照跑，没有 `street`/`back`。公开输出不放宽：`describe().site` 的类型是导出的 `SiteFacts`（各名字必有），它保持今天的形状，**只在写了 `street` 时出现**；没有 `street` 时，`ground` 照旧在 `heights.ground`，宗地线的事实若在 `SiteFacts` 之外照旧报告、若在其上则只以兼容检查放行的新增可选键报告，否则停下回报；只写 `hemisphere` 时朝向规则在内部照跑，`describe()` 不报朝向名字（文档写明）。**Plan JSON 已定，不是条件句：**schema 不改（`street` 仍必填），没有 `street` 的 `site` 在 `planToJson` 里整块不出，丢掉的内容在 `dropped` 里如实列出（`site boundary`、`site ground`，必要时 `site hemisphere`），由 `test/plan-json-dropped.test.ts` 钉住；`planToJson` 的输出必须能再解析。**门禁：**读 `site` 的每一处都要处理新情形并各有测试：规则本身 `src/lint/rules/site.ts`（`equatorSide` 对非 `north` 的值都返回 `N`，只有 `boundary`/`ground` 的场地绝不能带着未设的半球走到它）、`src/describe.ts`、`src/analyze/entrance.ts`、`src/taste/criteria.ts`、`src/intent.ts`（意图断言的名字在场地上不存在时，与没有 `site` 报同一条诊断，不许静默漏判）、`src/format.ts`（`fmt` 往返）、`src/plan-json/to-json.ts` 与 `emit.ts`，以及搜出的其他读者；写了 `site` 的图今天都写了 `street`（没写的编译不过），所以今天能编译的图 SVG、`describe()`、`lint()` 一字节不动，由字节恒等律钉住；`spec.llm.md` 离 30,000 字符上限只剩约 80，`site` 一行的改动必须在上限内（RM-D124），不抬上限。立即实施，卡 BW19 |
+| <a id="rm-d145"></a>RM-D145 | 第二个 `datum` 静默取代第一个；`height`、`north`、`grid`、`paper` 与 `site` 块里重复的字段也一样 | **加一条警告 `W_SETTING_REPEATED`，后写的照旧生效。** 覆盖每一个"整图只取一个值、后写覆盖"的设置与 `site` 块里的字段，名单从解析器取（每个单值槽位），不手抄；`accTitle`/`accDescr` 除外，它们已有 `W_DUP_ACC_METADATA`，不重复报。消息点名设置，位置在后写的那一处，`related` 指向被覆盖的那一处。用 `W_` 不用 `E_`：今天重复写设置的图不应因此编译失败；`E_SITE_DUP`（整块重复）不变。**诊断目录：**它的修法就是删掉多余的那行，所以进 `test/error-catalog-examples.test.ts` 的 `DELETION_IS_THE_FIX`，该表上限由 4 改为 5，只为这一条，注释写明本裁定。这个上限是诊断目录的质量约束，不是体积或文件上限，也不在铁律里；按 `REVIEW.md`，放宽检查要所有者同意；所有者对这一问的委托就是那句话。之后仍"只减不增"。**门禁：**示例与夹具里若有重复设置，新警告会改变它们的诊断，逐个列出并说明（新规则带来的变化，不是画法改动；评审只按行首的设置词粗扫过 603 个 `.arch`，没见到，`site` 字段、`title`/`dims` 一类与测试里的内联源码仍要执行者逐一列出）；没有重复设置的图 SVG、`describe()`、`lint()` 字节不变。立即实施，在 BW19 之后（两者都改 `site` 的解析），卡 BW20 |
+| <a id="rm-d146"></a>RM-D146 | BW20 的评审发现同一个 `theme { }` 或 `style` 块里重复的键也是静默的后写生效，与 `title`/`site` 块里重复的字段同形，但 RM-D145 只说了整图设置与 `site` 字段 | **也报 `W_SETTING_REPEATED`。** 属于同一问的委托：所有者回答的 BW20 卡（`main@dc5ef61a` 的原文）提议的就是"一条覆盖全部重复设置的 `W_`"，而 `theme`、`style` 都在 `PLAN_SETTING_KEYWORDS` 里。同一块里重复的键报，后写的照旧生效；两个块之间的合并照旧不报。不新开代码，不动 `DELETION_IS_THE_FIX`。卡 BW21，排在 BW20 合并之后 |
+
+仍不在委托里：再抬 `DELETION_IS_THE_FIX` 或任何别的上限；`spec.llm.md` 的字符上限。
+
+### 6.58 所有者裁定：服务管线（MEP）不进核心；社区包可链接；CLI 不加 `--plugin`（RM-D147、RM-D148，2026-12-07）
+
+起因：外部贡献者在 issue #1263 里用公开的 `registerElement` 做了一个初步的电气与给排水图叠加包（新西兰、澳大利亚、美国、中国四套规则），打算作为独立社区包发布，并问三件事：文档能否链接它；能否给 CLI 加 `--plugin <module>`；插件 API 里哪些不该依赖。所有者 2026-12-07 在对话里对前两问各选了协调者的建议项，下表"所有者原话"一列是所选选项的原文。第三问是事实问题，按 `src/index.ts` 只增不删与 `ElementDef` 的契约在 issue 里答复，不是裁定。`README.md` §4 早已把电气布置列为 overlay、不进核心；RM-D147 确认这一条，并把给排水与暖通也算进去。
+
+| 编号 | 问题 | 所有者原话 | 决定 |
+|---|---|---|---|
+| <a id="rm-d147"></a>RM-D147 | backlog UF.7 的 MEP 一半（电气、给排水、暖通）进不进核心；第三方 MEP 包能否从文档链接 | 选"发布后可链接"："包上了 npm 之后，在文档里放一个短的'社区包'列表并链接它，注明非官方、未经审核、不做合规检查。UF.7 同时记为：MEP 不进核心，作为下游叠加层。" | **不进核心，作为下游叠加层。** 服务管线由核心之外的包画，经公开的扩展面（`compile(src, { plugins })`、`registerElement`）接入，和 `packages/archlang-3d` 一样不成为核心的依赖。社区包上了 npm 之后从文档链接，放在一个短的"社区包"列表里，注明不属于 ArchLang、未经审查、不做合规检查（等待触发见 `cards.md`）。`cards.md` 里等待触发的"电气布置 overlay"若开工，也只能是核心之外的包，开工前先看社区包是否已经覆盖。UF.7 的结构（框架）一半不在这次裁定里，仍等所有者 |
+| <a id="rm-d148"></a>RM-D148 | CLI（与 playground）要不要能加载第三方元素，例如 `compile --plugin <module>` | 选"暂不接受，包自带 CLI"："回复说明：所有导出函数都公开，他的包可以自带命令行；CLI 加载任意模块是新的执行面，需要先有设计（describe/lint 是否也要认、MCP 和 playground 永远不加载第三方代码），这次不收。" | **暂不加。** `compile`、`toScene`、`toDxf`、`toPdf`、`renderPng` 都是公开导出，第三方包可以自带命令行做出同样的输出，核心不用改。CLI 加载任意模块是新的执行面，要先有设计：CLI 的 `describe`/`lint` 子命令是否也认插件（库层的 `describe()`/`lint()` 已经接受 `plugins`），以及 MCP 与 playground 永远不加载第三方代码。**重新考虑的条件（协调者补充，所有者未表态）：** 不止一个第三方包需要它，并且有人在 issue 里写出这份设计 |
+
+### 6.59 受托裁定：英制字面量逐个舍入，先诊断与写文档，不改语义（RM-D149，2026-12-07）
+
+所有者 2026-12-07 就 issue #1273（backlog UF.13）请协调者"妥善处理"，即代为决定。只对这一件；协调者受托，可一句话推翻。
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d149"></a>RM-D149 | 每个英制字面量各自舍入到整毫米（参考手册 § Imperial input），`24ft` = 7315，`12ft` + `12ft` = 3658 + 3658 = 7316。外壳画到 `24ft`、两间 `12ft` 的房间叠起来时，房间边离墙 1 mm，边上的门报 `E_OPENING_NO_SHARED_WALL`，消息只给出 y 7316，看不出原因。issue 列了三个选项：(1) 诊断，(2) 写文档，(3) 改语义（保留精确值到 resolve 时只舍入一次） | **做 (1) 与 (2)，不改语义。** (1) 词法器数出源码（`link` 之后加上它导入的模块）里英制字面量的个数；相对开洞（`on <room>.<edge>` 与 `between`）所在的线上没有墙、而有一道平行且与之重叠的墙离这条线不超过"每个字面量 0.5 mm、最多 5 mm"（`min(5, 0.5 × 个数)`，个数为 0 时从不触发）时，`E_OPENING_NO_SHARED_WALL` 的第一条提示写出边的坐标、墙的坐标与相差几毫米，并**以条件句**说明可能是逐个舍入（"如果这些长度是英制字面量的和或倍数，它们各自舍入……"），再给出两条出路：每个长度只写一次再在其上运算（`let H = 12ft`，然后 `2 * H`），或把墙画到房间的基准（`b.bottom`；`between` 时是第一间房在这条线上的那条边，如 `a.right`）。拆除（`status demolish`）的墙不算；边需要外墙时，不把隔墙说成那道近墙。消息本身不变。上限 5 mm：一个字面量最多偏 0.5 mm，5 mm 是十个字面量最坏情况的累积（十个 `1in` 是 250，`10in` 是 254，差 4 mm），任何墙的半厚都远大于它。**提示只能用条件句：**个数是整张图的，证明不了线上这两个长度真由英制字面量算出，所以别种几毫米的错（例如一张公制图只在门宽里写了一个 `3ft`）仍可能被提到；按个数收紧的界限让这种情形少很多（一个字面量只覆盖 0.5 mm，整毫米的差都不提），但不能排除，故不下断语。没有英制字面量的平面不扫描、不计步、提示不变，公制平面连步数都一字节不动；英制平面走到这条拒绝路径时，扫描的步数照计（即使最后没有新提示，步数也会动）。**遗留（记在 UF.13，未排期）：**房间边离墙而边上没有开洞时什么也不报，要报就得新开一条 lint 规则；两间房因舍入相差 1 mm（`26ft - 13ft` 对 `13ft`）报 `E_WALL_BETWEEN_NOT_ADJACENT`，不提舍入；超过 5 mm 的累积（二十个 `1in` 对 `20in`，差 8 mm）与乘法（`n * H`）不在界限里；`arch fmt` 与 Plan JSON 把字面量写成毫米，经过它们的图不再得到这条提示（接受的例外，写进参考手册与 `test/fmt-lossless.test.ts` 的头注，不改 `fmt`）。(2) 参考手册 § Imperial input 已写了这个陷阱，`docs/common-mistakes.md` 补一行同样的出路。**(3) 不做**，作为待定的设计问题挂在 RM9.8（英尺英寸作为真正的单位）下。理由：(3) 会移动每个现有英制平面的字节、改掉成文的规则，需要所有者的 ADR；(1)、(2) 现在就消除困惑，风险几乎为零。**门禁：**`compile()` 仍纯、同步、确定；新扫描在分配前计步，只在英制平面的这条拒绝路径上跑；全部受跟踪的 `.arch` 与文档里的 `arch` 代码块，诊断、`describe()`、`lint()`、SVG 与步数只在新提示适用处、以及走到这条拒绝路径的英制平面的步数上移动（逐行列在 PR 里）；`size:embed` 不超 `playground/e2e/startup-chunks.baseline.json` 的预算，超了停下回报，抬预算要所有者。卡是 backlog UF.13 |
+
+### 6.60 所有者裁定：`finish` 的"不变差"为 `W_HOB_NO_LANDING` 开一个点名例外；受托裁定：CV11 的余项与 docs 站点等 npm 再部署（RM-D150…RM-D152，2026-12-08）
+
+RM-D150 是所有者在对话里对协调者所列选项的选择（"Approve the exception (Recommended)"）；RM-D151、RM-D152 是所有者"妥善处理"的委托，只对这几件，所有者一句话可推翻。
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d150"></a>RM-D150 | #1092 第 2 轮红队：极窄的厨房里没有一种布局能让灶台两侧都有台面，`finish` 放下灶台后成品多出 `W_HOB_NO_LANDING`，违反"`finish` 从不添加平面原本没有的诊断"（ADR 0024、0025 §7、`iron-laws.md`） | **批准一个点名例外。** `finish` 只有在 `unresolved` 里为那个房间点名这个码时，才可以留下它；仍放灶台，告诉作者哪间房要补台面。与已有的 `W_ROOM_MISSING_DEFINING` 豁免同理。另两项（坚持绝对、不放灶台；搁置 #1092）落选：前者让厨房缺灶台，后者放弃一条真实缺陷的检查。ADR 0024/0025、`iron-laws.md`、参考手册与 `docs/furniture.md` 已随 #1092 修订；测试的豁免只认被点名的房间 |
+| <a id="rm-d151"></a>RM-D151 | CV11 的余项：(a) 第 1 轮之后 main 新加的 13 个 showcase 示例会报这条规则；(b) 岛台上画出的灶面判不判；(c) 只为让灶台落台而放的第 9 件 | (a) **照 RM-D73 先改示例、后合规则**：#1279 给 13 个示例补台面（renovation 冰箱与水槽 700→600，garden-cottage 水槽 800，cafe-bakery 的灶台移到烤箱组西端以免挡送货门），规则 PR 的示例检查回到"一条不报"，不留报警名单。(b) **不判**：岛台本身是它的落台面；窄缺口（岛长约 0.92–1.04 m 时远侧 305–381 mm，短于约 0.92 m 时两侧都不足 305 mm）记在 backlog SR.37。(c) **接受**：有界，测试钉住"只在能落台时才放第 9 件" |
+| <a id="rm-d152"></a>RM-D152 | 1.72.1 的版本提交在 11:40Z 到达 `main` 并部署了站点，npm 到 12:54Z 才有这个版本；其间 archlang.uk 上的嵌入加载不到编译器，nightly 的 e2e-prod 也因此变红（#1282） | **站点等 npm，而不是靠人及时打 tag。** `deploy.yml` 的 docs 一行先问 npm 注册表这个核心版本在不在：只有 404 才挂起（线上保留上一版），其他回答照常部署；挂起是警告，版本提交超过 6 小时仍挂起则变红。`release.yml` 新增 `redeploy`：核心上了 npm、且 `main` 顶端的 push CI 为绿时，按那个 SHA 派发 `deploy.yml`。另一个做法（只在 release-check 里要求更快打 tag）落选：人或代理仍会迟到。#1284 |
+
+### 6.61 所有者裁定与受托裁定：开发搬到云端；连接器发布、插件申诉、Marketplace 无 token 发布、不加 tag 规则集（RM-D153…RM-D159，2026-12-08）
+
+RM-D153…RM-D155 与 RM-D158 是所有者在对话里的话（原话照录在“依据”一列）；RM-D156、RM-D157、RM-D159 是所有者“请你帮我做出最佳决策”“帮我妥善处理”的委托，只对这几件，所有者一句话可推翻。
+
+| 编号 | 依据 | 决定 |
+|---|---|---|
+| <a id="rm-d153"></a>RM-D153 | “发布连接器。” | Claude 连接器目录里已批准的 ArchLang 条目由协调者经 Claude in Chrome 点 Publish，原样发布（发布前改条目会退回草稿重审）。已上线：https://claude.ai/directory/archlang |
+| <a id="rm-d154"></a>RM-D154 | “帮我自动实施。”（插件两步走） | Claude 插件目录从 v1.68.2 起每个版本都被 `Runs an npx or uvx package` 自动拒绝，而 #1124 早已去掉 npx；结论随最初的提交沿用。先就 v1.72.1 申诉（CASE-E4AEBBE0，已发）；约 2026-12-22 仍无回复，就撤回提交（会关闭申诉）并重交同一仓库、路径 `plugins/archlang`。“收集或传输用户数据”开关不动，等申诉结果由所有者定 |
+| <a id="rm-d155"></a>RM-D155 | “帮我自动实施。”（Marketplace） | VS Code Marketplace 改用 Trusted Publishing：协调者在发布者 `ChanMeng` 下建策略（仓库 `ChanMeng666/archlang`、工作流 `publish-openvsx.yml`、不设环境；状态 Active）；#1289 让同一工作流用 `vsce publish --oidc` 先发 Marketplace 再发 Open VSX，已在商店的版本跳过，发布后读回商店核对（vsce 可能误报成功）。Chrome 上传只作后备 |
+| <a id="rm-d156"></a>RM-D156 | “请你帮我做出最佳决策”（`v*` tag 规则集） | **不加。** `scripts/release-guard.sh` 只接受与 `package.json` 一致、且所有必需检查为绿的提交上的 tag，误打的 tag 发不出新东西；云端 thread 用所有者的 GitHub 身份，规则集分不出两者，不留豁免就得每次发版手动开关；剩下的窗口（发版 PR 已合并、tag 未打）由“云端不合并发版 PR”堵上（`docs/agents/cloud.md` § Releases） |
+| <a id="rm-d157"></a>RM-D157 | “帮我妥善处理。”（4 个旧定时任务） | 删除 archcanvas 的 4 个云端定时任务（7 月建、一直停用、从未运行，指令会直接推 archcanvas-growth 的 `main`）。删除前备份了提示词与配置，现存 archcanvas-growth `ops/email-newsletter-stack.md` |
+| <a id="rm-d158"></a>RM-D158 | 所有者转来 Anthropic MCP 目录的两封邮件（“社区连接器”，附两条建议） | 两条都照做（#1291）：服务器说明只讲 MCP 工具与创作循环，不叫助手跑 `npx` 或 CLI；托管版 `compile` 不再提供 `png` 与 `width`，npm 版保留。线上读回核对过；OpenAI 门户 Rescan 后缓存的定义也已更新（O.11 关闭）。`spec.llm.md` 里的 shell 指引另立 HX.5。不回邮件 |
+| <a id="rm-d159"></a>RM-D159 | 所有者要把开发放到云端、本地尽量不开（并已自己开了桌面 App 的 Remote Control） | 云端为主、本地为辅：日常卡在云端 thread 做；发版、合并列车、要登录或 2FA 的门户、Claude in Chrome 的事在所有者机器上的 thread 做。云端缺的护栏写成规则，见 `docs/agents/cloud.md`；项目只挂本仓库，私有仓库按需加到单个 thread。用量约束（所有者要求防止隐性消耗时定下）：同时最多 3 个 thread；一张卡一个 thread，PR 合并或关闭后不再盯；闲置超过一小时的新任务开新 thread；审查子代理用 Opus（所有者 2026-12-05 的裁定）（“用 Opus”一句已被 RM-D171 取代：只是不用 Fable，其余按最便宜且真能审的模型） |
+
+### 6.62 所有者裁定：竞品对照后的五项进路线；承重墙只出设计稿，铁律 D25 不动（RM-D160、RM-D161）
+
+RM-D160 是所有者在对话里的话（原话照录在“依据”一列）。RM-D161 是对 D25 的处理，列在这里是因为 D25 写明“改它只能所有者亲口批准”；它不是新裁定，而是留给所有者的问题。
+
+| 编号 | 依据 | 决定 |
+|---|---|---|
+| <a id="rm-d160"></a>RM-D160 | 竞品对照的结果里，所有者对“承重墙、英制输入、光标到预览的高亮、按卷尺量的净尺寸写房间、按房间类型的检查”这五项答：“要进路线图。” | 五项都进 `v3.md` §3：承重墙 → RM9.63（阶段 0，只出设计稿）；英制输入 → 已有的 RM9.8（阶段 4），不另立卡，UF.13 的一次舍入裁定一并定；光标高亮 → RM9.64（UF.2，阶段 4）；净尺寸写房间 → RM9.65（UF.5，阶段 0 先出设计稿）；按房间类型的检查 → RM9.66（阶段 2，先审计再补缺口）。下游应用一侧的对应项记在下游仓库自己的待办里 |
+| <a id="rm-d161"></a>RM-D161 | `docs/agents/iron-laws.md` D25：“墙没有结构属性、没有承重检查”，`README.md` §4 同一行写“改它只能所有者亲口批准”。上一条的“要进路线图”批准的是排期，不是改 D25 | **D25 与 §4 的“不做”行不变。** RM9.63 只出设计稿，不加墙上的结构属性，不加承重检查，不改 spec 与 lint。**问题留给所有者：** 读过设计稿后，是改 D25、维持 D25，还是只走 `keep` 的形式？答复之前，代码卡不开。**已由所有者亲口答复：批准纯标注的 `load_bearing`（§6.64，RM-D163）** |
+
+### 6.63 受托决定：房间重叠分两步处理（RM-D162）
+
+所有者对"房间重叠要不要单独开一张路线图卡片"答"请你帮我做出最佳决策"，由代理受托决定。只对这一件，所有者一句话可推翻。
+
+| 编号 | 依据 | 决定 |
+|---|---|---|
+| <a id="rm-d162"></a>RM-D162 | "请你帮我做出最佳决策"（房间重叠）。今天重叠只是警告，caption 会重复计入重叠的面积 | 新卡 **RM9.67**，分两步。**阶段 A**（阶段 1b 核心车道 6b）：面积总数对重叠的区域只算一次，caption 不能大于占地；`validate --strict` 与 RM9.43 的 `compile --strict` 下重叠升为错误；默认仍是警告。**阶段 B**（阶段 5）：下一个大版本里重叠默认是错误，作者显式允许时才放行；理由是不让已有的下游应用用户文件突然编译不过。编译器升级的付费评测仍由所有者按每一次发布决定。下游一侧的对应项记在下游仓库自己的待办里 |
+
+### 6.64 所有者裁定（亲口）：批准纯标注的承重墙标记；铁律 D25 开一个例外（RM-D163）
+
+RM-D163 是所有者在对话里亲口答复 RM-D161 留下的问题，不是委托。答复之前，协调者向所有者通俗说明了批准的含义：墙上可以写一个 `load_bearing` 标记，这面墙画得和别的墙不一样，图例多一行，DXF 里可以单独放一个图层；没有结构语义、没有检查、没有声明；文档写明这只是标注，不代表经过结构校核。
+
+| 编号 | 依据 | 决定 |
+|---|---|---|
+| <a id="rm-d163"></a>RM-D163 | 协调者说明纯标注的承重墙标记是什么、批准后会怎样之后，所有者答：“我选择批准。” | **批准墙上的纯标注 `load_bearing` 标记。** 铁律 D25 改为：墙仍然没有结构属性、不做承重检查，唯一例外是这个只影响画法、图例和可选 DXF 图层的标注；编译器不从它推断、也不声称任何结构含义；文档和输出写明它是标注，不是结构校核；`shear`、`fire-rated` 仍然不做。`README.md` §4 的“不做”行收窄到这个例外之外。RM-D161 的问题就此答复。RM9.63 从设计稿升为可排期的卡，放在 `v3.md` §3 阶段 4。批准只是让卡可以排期：发版、以及下游应用升级编译器要不要付费评测，仍由所有者对每一次单独决定 |
+
+### 6.65 受托决定：吞吐一轮留给所有者的五问（RM-D164…D168，2026-12-10）
+
+所有者对这五问答“请你帮我做出最佳决策，然后实施”，由协调者受托决定。RM-D165 与 RM-D166 改的是所有者保留的规则，已由所有者批准（2026-12-10，RM-D175）；其余三条仍是受托，可一句话推翻。每条决定的“反向条件”一格写明什么时候回头。
+
+| 编号 | 问题 | 所有者原话 | 决定 |
+|---|---|---|---|
+| <a id="rm-d164"></a>RM-D164 | TR3：只含记录的 push 到 `main`，可否略去 Node 18、Node 20、Windows 三条腿 | "请你帮我做出最佳决策，然后实施" | **可以。** 记录类 push 略去 Node 18、Node 20、Windows（连同 E2E、3D、工作区构建、bench），Node 22 一腿整条照跑。条件：范围判定出错时退回完整运行；Node 22 腿里加可移植路径检查（名字在 Windows 合法，没有两条被追踪的路径只差大小写），因为记录改动弄坏平台腿的唯一办法就是它；发布守卫只认其自身 push 运行是完整运行或列车证明过的提交上的标签；记录运行在结尾重读其直接 `before` 那次运行，变红就不报绿（失败即关）；它不沿记录运行的链回到最后一次完整运行（完整运行在记录运行倚靠它之后被重跑成红，由那次重跑自己的红结果和夜间运行看到，后来的记录运行看不到），沿链是一张卡（TR26）；让红 `main` 门理解重跑的那次尝试已撤回，因为它在一次普通的失败作业重跑之后把 `main` 读成红；夜间的完整矩阵不变。理由：25 天里 117 个记录合并各跑了一遍完整矩阵（约十分钟、四十多个作业），代码树没动。**反向条件：** 记录改动造成的平台故障到了发布标签，或在 `main` 上一天以上无人发现 |
+| <a id="rm-d165"></a>RM-D165 | playground 的 `compilerPathBudget`、`firstUsePathBudget` 余量只有 2.5 %，日常增长约每十天用完，之后无关 PR 红到所有者回答 | 同上 | **这两个预算得到嵌入上限已有的常设重取规则**（`iron-laws.md` § Owner policies）：单独的重取 PR、新上下文评审、需要这些字节的卡、没有更便宜的削减、走过的路径上没有重量级标记、按文件自己的规则（实测路径 × 1.025，向上取整到千）、数字写进 `…Why` 字段；**评审还须把自上次重取以来的每一个字节归到具名的卡，归因按各卡的 PR 写明的路径前后字节算（动编译器路径的 PR 本来就要写明），没人写明的余数不重取，那是要去找的部分。** **新界：** 重取后任一预算超过今天值的 110 %（编译器 339,000 → 372,900 B；首次使用 446,000 → 490,600 B）就回到所有者。取代 RM-D114 与 SR-D11、SR-D12 里“只管这一次”的一句，仅对这两个预算；不动 `viewBudget`、`growthBudget`、`gzip` 与 `compilerGzip` 基线，嵌入上限仍用自己的规则。理由：余量被普通增长用完后，无关 PR 一直红（抽样 20 次 E2E 失败里 12 次）。泄漏检测并不靠所有者逐次作答（此前两次重取都交回协调者）；真正起作用的是每个 PR 都跑的标记检查、单独的重取 PR 与上面的归因条件、以及 110 % 的界。最小的具名重量级（glTF-Transform，约 19,900 B）约是编译器路径余量（约 8,300 B）的 2.4 倍、首次使用路径余量（约 11,800 B）的 1.7 倍，泄漏也可以落在余量之内（lint 出处表的那次是 +3,868 B），所以标记检查（`playground/e2e/preview3d.spec.ts`）不可或缺。**反向条件：** 发现按本规则的某次重取测量路径时，`main` 的那个提交上已经带着泄漏（重量级标记，或事后查出本不该在路径上的模块带来的字节）；或碰到 110 % 的界（所有者再定下一个界）。**已由所有者批准（2026-12-10，RM-D175）** |
+| <a id="rm-d166"></a>RM-D166 | 合并定律 3：与 `main` 同步后，每次都让红队再读合并后的头 | 同上 | **合并后的头，仅当两个条件同时成立，不需要新的评审：（1）`main` 带来的（从合并基到并入的 `main` 提交）只含低档路径；（2）合并后的头的树与评审所钉的树只在低档路径上不同：** 单独一条什么都证明不了（合并可能丢掉 `main` 的代码，而树仍与所钉的一样）；这放宽了已有的“其树就是列车的树的那一个成员”的免读；成员多于一个，或两条里任何一条的差异有非低档路径（代码、非低档的生成物、改名、删除），仍要读；由脚本判断（它的 `law 3:` 行），推不出的事实按需要评审处理；合并头上的 CI 从不免。它覆盖原本想覆盖的情形：`main` 只被记录合并挪动（占 `main` 挪动的 38 %）。最初的形式（两边相遇才读：共同的非低档文件、手工解决的冲突、import 链接、高档成员或路径）已实现并撤回：两轮评审各找到一个被错免的情形（同步冲突解决时暂存的代码改动；经低档出口的同一件事），对最近 30 次合并、`main` 领先两次合并的回放，9 个中档 PR 只免了 1 个。第一个树比较形式（只有条件 2）也因同一原因在评审中被抓出。理由：每个产品 PR 约 1.25 次同步。**反向条件：** 某个修 `main` 或列车上故障的 PR 把成因写成某个合并头，而脚本当时免了那次评审。**已由所有者批准（2026-12-10，RM-D175）** |
+| <a id="rm-d167"></a>RM-D167 | 记录挪动 `main`：每张卡一个文件，还是每场会话一个记录 PR 的钩子，还是照旧 | 同上 | **现在不加新结构：** `cards.md` 仍是一个文件，不加每场会话的钩子。理由：RM-D164 与 RM-D166 已去掉记录合并的大部分代价（`main` 上的完整矩阵，和每个被它落在后面、而合并后的头与其钉住的树只在低档路径上不同的 PR 的再评审）；按卡拆文件要一个索引（又一个整树生成物，正是刚去掉的那种），还要改动每个读 `cards.md` 的地方；按 TR25 的数字再定。**反向条件：** TR25 读到每个产品 PR 的同步仍多于一次，或一列车因记录合并挪了 `main` 而重建，则先上强制每场会话一个记录 PR 的钩子，再考虑按卡拆分 |
+| <a id="rm-d168"></a>RM-D168 | Dependabot 版本更新：留、忽略两个大版本、还是只留安全更新 | 同上 | **留着，减少流量：** `dependabot.yml` 里 npm 与 github-actions 都改月更、关自动变基；npm 忽略 TypeScript 与 @types/node 的大版本，因为这两个每次都红、本就是迁移；只列这两个、不用 `"*"`，因为资料对 `ignore` 是否影响安全更新说法不一（GitHub 选项参考说可能影响，dependabot-core 对安全更新不看 `update-types`），限在这两个名字上，别的依赖不论哪种说法对都不受牵连；关自动变基的代价（安全更新 PR 也不再变基，lockfile 与 `main` 冲突的 PR 不会刷新）用 `@dependabot recreate` 补。绿的补丁/次版本 Dependabot PR 按档位随会话的列车合并，不再干等（`commands.md` § Merging a PR）。**不改 `iron-laws.md` 里 Dependabot 的既有政策：大版本仍等所有者。**理由：25 天 156 次 CI 运行，一个没合；两个大版本每次都红；多数运行是 `main` 挪动后的变基。**反向条件：** 一个月里有 Dependabot PR 开着而一个都没合，则只留安全更新 |
+
+### 6.66 受托决定：Dependabot 的两个大版本（RM-D169，2026-12-10）
+
+所有者把 #846、#847 两个大版本 PR 的决定交给协调者；`iron-laws.md` “大版本等所有者”的政策不变，这条是所有者对这两个的委托答复，已由所有者批准（2026-12-10，RM-D175）。
+
+| 编号 | 问题 | 所有者原话 | 决定 |
+|---|---|---|---|
+| <a id="rm-d169"></a>RM-D169 | #847 `@vscode/vsce` 3→4、#846 `vscode-languageclient` 9→12：合还是不合 | "请你帮我做出最佳决策，然后实施" | **vsce：采纳。** `publish-openvsx.yml` 早已用 `@vscode/vsce@4.1.1` 发布（`vsce publish --oidc` 要 ≥ 4.1.0），却用工作区的开发依赖（锁在 3.9.2）打包，一次发布由两个大版本一前一后经手；4.1.1 要 Node ≥ 22（3.9.2 为 ≥ 20）；没有 CI 作业跑 `vsce package`。证据：同一棵树用 3.9.2 与 4.1.1 各打一次包，14 个条目名单相同，除 `extension/package.json` 里 vsce 那一行（`^3.2.1` → `^4.1.1`，改依赖本身所致）外逐字节相同，`extension.vsixmanifest` 与 `[Content_Types].xml` 也相同。依赖 `^4.1.1`。**LSP：不收单独的 client 大版本。** `vscode-languageclient@12.0.0` 声明 `engines.vscode ^1.91.0` 并依赖协议 3.18.7，扩展声明 `^1.75.0`，`vscode-languageserver@9.0.1` 把协议钉在 3.17.5；client、server、协议、`@types/vscode`、`engines.vscode` 是一组，一起动，所以 `dependabot.yml` 在已忽略协议与 `@types/vscode` 之外再忽略 `vscode-languageclient`、`vscode-languageserver` 的大版本；整组迁移是卡 TR32。**反向条件：** vsce——某次发布，打出的扩展与 3.x 的在用户看得见的地方不同（文件、清单、激活失败）；LSP——TR32 的触发（扩展要用 LSP 3.18 的特性、9.x 线上出了安全公告、编辑器下限因别的原因要抬），或所有者决定抬下限。**已由所有者批准（2026-12-10，RM-D175）** |
+
+### 6.67 受托决定：Playwright 退出 Dependabot（RM-D170，2026-12-10）
+
+所有者把处理全部开着的 PR 交给协调者；这条是 `commands.md` 既有规则的一次适用，不改 `iron-laws.md`；是受托的，已由所有者批准（2026-12-10，RM-D175）。
+
+| 编号 | 问题 | 所有者原话 | 决定 |
+|---|---|---|---|
+| <a id="rm-d170"></a>RM-D170 | dev-dependencies 组 PR（#1341，前一组 #1281 同）因 Playwright 1.64.1 → 1.65.2 变红：留在组里、单独成 PR，还是移出 Dependabot | "请你把 https://github.com/ChanMeng666/archlang/pulls 当中的PR全部妥善处理掉，尽量不要拖延"（2026-12-10） | **移出。** `@playwright/test` 与 `playwright-core` 的所有版本（补丁也算）进 `dependabot.yml` 的 `ignore`，改由卡 TR33 迁移；组里其余五个包照常合并。这是在用 `commands.md` 已有的规则：“one red on two runs is closed with a card”（`docs/agents/commands.md` § Merging a PR 里“一次红两次运行就用一张卡关掉”的那一句）；该组在 #1281 与 #1341 上都因这一对而红，`ignore` 条目让同一个红 PR 不再每月重开。事实（CI 运行 48408885551）：`packages/archlang-3d/test/licences.test.ts` 失败，因为 `licences.json` 把 `playwright-core` 允许在恰好 1.64.1（附带源码核查），`packages/archlang-3d/package.json` 也钉 `"playwright-core": "1.64.1"`，`THIRD_PARTY_NOTICES` 由它生成；`e2e/keyframes.e2e.ts` 失败，因为关键帧像素基线按 Chromium 构建钉（`keyframe-baseline.json`），1.65 带的是 Chromium 159.0.8154.6，基线只有 156.0.8078.4；补丁版本也可能换 Chromium（1.65.0 → 1.65.1 换过）。此外本仓库的 Dependabot 警报关着（API 回 403 “Dependabot alerts are disabled”），安全更新（`dependabot_security_updates`）为 `disabled`，夜间审计跑 `npm audit --omit=dev`（`nightly.yml`），而这两个包在 lockfile 里都是 `"dev": true`，所以没有任何自动信号会报 Playwright 的公告。受托。**反向条件：** 带开发依赖的 `npm audit` 列出 `playwright`、`playwright-core` 或 `@playwright/test`（在重测公告一节时跑，卡 TR34，并在每次发布前跑）；或 Dependabot 对这几个包发出警报（警报自 RM-D173 起开着）；或卡 TR33 做出了不必手工重取基线就能升 Playwright 的办法。**已由所有者批准（2026-12-10，RM-D175）**。协调者注（批准之后、不在批准范围内）：Dependabot 警报已由 RM-D173 打开，所以上文“没有任何自动信号”一句自那以后不再成立 |
+
+### 6.68 所有者的澄清与受托决定：红队模型；三个生成索引；Dependabot 警报；子代理派发；批准（RM-D171…RM-D175，2026-12-10）
+
+RM-D171 与 RM-D175 是所有者自己的话（W1、W3），不是受托；RM-D172…RM-D174 是所有者对“请你帮我做出最佳决策”的委托（W2），可一句话推翻。本地设置的两件事不是仓库改动：Context7 在开发者本机的 Claude Code 设置里对本项目关了；`audio-hooks` 保持原样。
+
+| 编号 | 问题 | 所有者原话 | 决定 |
+|---|---|---|---|
+| <a id="rm-d171"></a>RM-D171 | 红队与审查子代理的模型：RM-D159 里“用 Opus”是什么意思（**所有者的裁定，不是受托**） | W1："关于"红队用 Opus"的规则，我当时是想要将红队改为除了Fable之外的其他便宜模型，不一定非要是opus模型，只要能够让红队真正满足需求，调用比opus模型更便宜的其他模型是没问题的。" | **审查与红队子代理不用 Fable；用最便宜且真能把审查做好的模型。** 取代 RM-D159 里“审查子代理用 Opus”一句。协调者的适用（受托，可逆）：机械核对用 Sonnet（列车头等于其已评审的成员、只动 lockfile 的补丁升级、记录的 diff）；对代码、工作流、合并与 CI 证明脚本、规则改动的对抗式评审，以及便宜评审漏过东西之后的第二轮，用 Opus。协调者的做法：`reviewed <完整 sha>` 评论的第一行保持原样，后面另起一行写审查所用的模型，漏掉的缺陷才能追到模型。**反向条件：** 一个 Sonnet 读过却漏掉的缺陷进了 `main`（追查看那条评论的模型行）：那一类评审回到 Opus |
+| <a id="rm-d172"></a>RM-D172 | 三个生成索引（`docs/agents/module-map.md`、`test/INDEX.md`、`docs/backlog-index.md`）每次改动都让 `check:drift` 红，留不留 | W2："请你帮我做出最佳决策。" | **留在仓库里，现在不改。** 2026-12-10 的审计，数字来自基线（窗口 2026-11-16 至 12-10，全部 `ci.yml` 运行）：32 次 PR 运行因漂移红，在 32 个 PR 上，其中 17 次是所有者账号的 PR 的第一次运行；被点名的产物是 `module-map.md` 15、`backlog-index.md` 12、`test/INDEX.md` 11（这三个数是基线表里的，留存的日志里只有 3 条点名了文件，所以按文件的数不能从留存日志重算）；它们只有代理在读；没有找到一例它们的漂移抓到过缺陷；稳定索引的改动当天才落地，效果还没量。留在仓库因为云端 thread 或新 worktree 读它们不需要 `node_modules`；现在不动，好让稳定索引的效果可量。TR25 复测时，若这三个仍让首次运行变红，则它们在 PR 上改为不挡合并，由列车的 `gen:all` 在落地时刷新（那是另一个 PR，高档）。**反向条件 / 触发：** TR25 报的这个数 |
+| <a id="rm-d173"></a>RM-D173 | Dependabot 警报与安全更新 | W2 | **警报打开，安全更新 PR 仍关。** 2026-12-10 在本仓库设置里打开警报（核实：`vulnerability-alerts` 回 204；`dependabot_security_updates` 为 `disabled`）。安全更新 PR 会在月更节奏与 7 天冷却之外开 PR，所以不开。这给 RM-D170 的反向条件与卡 TR33、TR34 一个自动信号（夜间审计仍不含开发依赖）。**反向条件：** 所有者不想要的警报噪音（一个设置） |
+| <a id="rm-d174"></a>RM-D174 | 子代理派发要不要设门槛 | W2 | **不设门槛；所有者的规则“主会话规划与评审，子代理执行”不变。** 实情：2026-12-10 一个 9 行的记录 PR 花了执行者约 57k 个 token、7 分钟，但绝大部分分钟是新 worktree 里的 `npm ci`、`npm run build` 与两遍 `check:quick`，协调者自己做也要付；模型之间的 token 价比没有测。补救是卡 TR38，不是门槛 |
+| <a id="rm-d175"></a>RM-D175 | RM-D165、RM-D166、RM-D169、RM-D170 的批准（**所有者自己的话，不是受托**） | W3："我同意，全部批准。"（答协调者的“四条都按现文继续生效，我建议你全部批准。”） | **所有者批准 RM-D165、RM-D166、RM-D169、RM-D170 的现文。** 范围：这四条在 `main` 上的现文，加上本 PR 对 RM-D170 反向条件的一处补充（Dependabot 对这几个包发出警报）；RM-D169 与 RM-D170 仍只是对各自点名的包的决定，不是别的大版本或别的包的通行证。下面是批准时已知的 RM-D166 第一天的证据：`law 3:` 行要读过四次（列车 #1347、#1348、#1352、#1353：两个多成员列车，两个 `main` 带来非低档路径之后的单成员列车），四次读到的都没发现问题；它打印 RM-D166 的新免读一次（#1343 在一次记录合并之后与 `main` 同步：“no new review needed (main brought only low-tier paths, and the merged head differs … only in low-tier paths)”；这一行是同步脚本在终端的输出，协调者看到过，没有留在 PR 上，PR 上查不到），那个 PR 之后又因别的原因重新评审过；列车 #1344 的免读是旧的单成员规则，不是 RM-D166 的 |
+
+### 6.69 受托决定：夜间密钥扫描对摘要行的形状例外（RM-D176，2026-12-10）
+
+按下面所引的原话受托作出；它改的是 `REVIEW.md` 留给所有者的一条规则（更弱的检查），所以已生效，已由所有者批准（2026-12-10，RM-D178）；它不是其他更弱检查的先例。
+
+| 编号 | 问题 | 所有者原话 | 决定 |
+|---|---|---|---|
+| <a id="rm-d176"></a>RM-D176 | 夜间密钥扫描把测得的 SHA-256 摘要行（以名字含 "access" 的方案为键）报成 `generic-api-key`（30 天窗口里 12 次夜间失败中的 9 次）；`.gitleaksignore` 只许指纹（“never a regex allowlist”），`REVIEW.md` 把更弱的检查留给所有者：只用指纹，还是放行这个行形状？（**受托；已由所有者批准（2026-12-10，RM-D178）**） | 答协调者的“仍等你决定：是否批准用这条收紧后的形状放行取代"只用指纹"。不批准我就关掉它。”，所有者写道：“帮我做出最佳决策。”（2026-12-10） | **采纳 `.gitleaks.toml` 里的一个形状例外，以下条件须同时成立：** 只对规则 `generic-api-key`；只在顶层 `test/*.ts`；整行就是一个表格行（一个带引号、含 `access` 的方案键，一个带引号的 64 位小写十六进制）；由 `test/opaque-literal-guard.test.ts` 按行为守住；每晚真扫描之前由埋设的探针自测（`scripts/gitleaks-selftest.sh`）；现有指纹全部保留，所以删掉 `.gitleaks.toml` 就原样回到旧状态。仍被藏住的（实测，gitleaks 8.24.3）：顶层 `test/*.ts` 里任何一整行只有 `["access…", "<64 位小写十六进制>"],` 的行，不论值是什么，都对 `generic-api-key` 隐身；守卫测试只查键是不是真实方案，不查值，所以挂在真实方案名下、至多 32 字节的十六进制编码密钥，扫描与该守卫都看不到。拦得住的是：行所在的表若有断言，断言该行值的字节同一性测试；以及 PR 上的 GitGuardian 检查。理由：一道常因已知噪音而红的门（窗口里 12 次夜间失败有 9 次是它，2026-11-29 至 12-07 的 8 次定时运行里 7 次红在它上面），会把真正的发现埋在同一份报告里；上一次尝试被撤回是因为键名拼错（`matchCondition`），不是原则问题，而键名 `condition` 已在钉住的版本上证明。**不采纳：** 改写测试表格让扫描器不触发（为躲扫描器而扭曲表格）。**反向条件：** 夜间自测失败（例如 gitleaks 升版之后），或被例外藏住的某一行原来不是测得的摘要：删掉 `.gitleaks.toml`，回到只用指纹 |
+
+### 6.70 受托决定：评审的产出先测，再动层级（RM-D177，2026-12-10）
+
+按下面所引的原话受托作出；一句话可推翻，不是所有者的批准。
+
+| 编号 | 问题 | 所有者原话 | 决定 |
+|---|---|---|---|
+| <a id="rm-d177"></a>RM-D177 | 评审（红队轮次）拉长一个改动：是否下调部分文件的风险档，或把“合并后重读”再缩减？（**受托，不是所有者的批准**） | 所有者把协调者列的“仍需你决定的 … 2. 是否下调部分文件的风险档，以及是否进一步缩减"合并后重读"。… 3. 是否把主检出快进到最新。”贴来，写道：“请你帮我做出最佳决策，然后实施。”同日早些时候所有者问：“你似乎很喜欢派出红队，这样开发时长直接被拉长了，开发效率也会降低，请问派红队是有必要的吗？” | **不下调任何层级，定律 3 现在不改；先测评审的产出。** 2026-12-10 一天一场会话的事实：约 12 轮评审；边界类改动（扫描配置、门禁钩子、CI 动作、依赖升级）的每个第一轮都找到了落到 `main` 之前必须修的东西；合并后对列车头的 4 次重读都没发现问题；30 天窗口里 `redteam` 是该会话计数的子代理派发中最大的单一类型（544 次）。评审加的时间多半是它引出的修复回路（重过门、推送、再等 CI），不是读本身。一天、四次空读，不足以改所有者同日批准的规则（RM-D166、RM-D175）。现在只在协调者自己的做法里改三处：(a) 动边界（钩子、扫描或放行配置、合并或 CI 证明脚本）的改动，执行者的简报把对抗用例表当完成条件：每个用例新旧判定各一列，每处变宽松的判定都标明是有意的；(b) 机械检查（列车头等于其已评审的成员、修复所列发现的增量）用 Sonnet（RM-D171）；(c) 记录 PR 不带更高层级的文件。 **反向条件 / 触发：** 卡 TR25 按层级与评审种类（第一轮、后几轮、合并头重读）报评审产出（返回必修发现的轮数 ÷ 轮数），读自会话记录与 `reviewed` 评论的模型行；某一种评审在至少 20 轮里没有必修发现，就向所有者提议取消或改成更便宜的形式；经被砍掉的那种漏到 `main` 的缺陷，把它恢复 |
+
+### 6.71 所有者裁定（亲口）：批准密钥扫描的摘要行形状例外（RM-D178，2026-12-10）
+
+所有者自己的话，不是受托。
+
+| 编号 | 问题 | 所有者原话 | 决定 |
+|---|---|---|---|
+| <a id="rm-d178"></a>RM-D178 | RM-D176 的批准（**所有者自己的话，不是受托**） | 所有者把协调者的一段话贴来：“1. RM-D176（密钥扫描例外）：维持生效，我建议批准，但批准要你自己说。这一条和上午那四条一样：REVIEW.md 把削弱检查留给你，而"帮我决定"是委托，不是批准。我不能替你写这句话。它现在以"受托"状态完整生效，你回一句"批准 RM-D176"我就记进去；不回也不影响使用。”，写道：“我批准实施。”（2026-12-10） | **所有者批准 RM-D176 在 `main` 上的现文**（含该行里按测得写出的残余，那是后续记录改的）。范围：只是这一个形状例外，连同它的条件与反向条件；它不是任何其他更弱检查的先例，那些仍由所有者按 `REVIEW.md` 决定 |
+
+### 6.72 受托裁定：#1263、#1323、#684 与 Show HN / PlanDL 的余项（RM-D179…RM-D182，2026-12-10）
+
+起因：所有者请协调者“妥善处理”这批 issue 与反馈。以下四条由协调者受托裁定，所有者一句话即可推翻。
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d179"></a>RM-D179 | #1263 的 MEP 包发布后，核心和文档各做什么？ | **维持 RM-D147、RM-D148。** 电气、给排水、暖通与 `packages/archlang-3d` 一样留在核心之外。各地法规会变，核心无法为规则包背书（ADR 0005）。单人维护还受零运行时依赖和 spec 篇幅限制。npm 上的 `archlang-mep` 0.2.0（MIT）以 `@chanmeng666/archlang` 的 `^1.72.1` 为 peer 依赖，只从包根导入。它用 `compile(src, { plugins })` 和自带 CLI 出图，证实公开扩展面足以做这个叠加包。README 注明输出是讨论用的初稿，不作设计或合规检查，包独立于 ArchLang，未经维护者审查。**社区包列表已触发。** 收录须在 npm 发布、采用 OSI 认可的许可证、只从包根或文档列出的子路径导入。README 须说明上述独立性及审查状态，涉及规范时还须声明不做合规检查。收录不等于背书，失去资格即移除。RM7.2 仍没有具名读者。#1263 的 MEP 包现在从 `resolvePlan` 取得数据来布管线，issue 未请求墙段事实。沿墙布管线是推测的第二个用途，排期照旧。`--plugin` 仍不收；重议条件沿用 RM-D148（多个第三方包有需要，且有人在 issue 写出设计）。列表进 `main` 后，在 #1263 留链接并关闭。 |
+| <a id="rm-d180"></a>RM-D180 | #1323 能否用真实板宽放线，跨房间对缝？ | **作为核心的房间地面写法接收。** 饰面已贯穿填充表、图例、DXF `HATCH` 和 3D 饰面；插件若要改房间地面，须替换整个 `room` 种类。沿用贡献者的 `floor boards <w>x<l> [joint <mm>] [along x\|y\|<deg>] [origin (x,y)]`。原点在板中心线上，节距为板宽加缝宽，每条纵缝画一条线。长度是图例里的备料长度，端缝与错缝留给后续卡。两房规格与原点相同即对缝；`place` 旋转或镜像时由 `transform` 同时带走原点和方向。SVG/PNG 按模型尺寸铺纹；DXF 写原生 `HATCH`，以 `LINE` 定义节距、角度和基点，过密就报带源码区间的诊断，不抽稀。原生 PDF 用平涂，3D 映射为木地板。用关闭图例、有无 `boards` 的同图验证 `describe()`、`lint()` 字节相同。图例新增行时，按 SR-D10 核对 `describe().sheet` 与图纸适配判定允许的变化。旧图由字节恒等律守住。 `spec.llm.md` 的房间行 `floor` 列表新增 `boards …` 形式，距 30,000 个 UTF-16 码元上限约 5 个（`test/llm-spec-drift.test.ts`），须先按 RM9.17 的设计删减以腾出这段语法所需的余量（RM-D124），仍不足则逐项列出新语法的码元成本，由所有者决定是否提高上限。**RM9.68，中档，独立评审。** 欢迎 fork PR，来稿再审，不挤占 v3 §3 已排卡。开工前请贡献者确认放线口径（原点 1845 在板中心，240 mm 不含 1 mm 缝，节距 241 mm，两侧缝线在 1724.5 和 1965.5 mm），给一张含 1800 mm 洞口的两房小图，并说明原生 PDF 是否必须印出缝线。 |
+| <a id="rm-d181"></a>RM-D181 | #684 的 WC 和卫浴默认面积要不要改？ | **RM1.8 研究已完，在 issue 引原文回答后关闭，本次不改代码。** GB 55038-2025 §4.1.6 的 2.5 m² 使用面积适用于便器、洗浴器、洗面器同室；未给单便器或两件组合另定面积。住建部公告 2025 年第 39 号废止了 GB 50096-2011 §5.4.4，未废止 §§5.4.1–5.4.2。保留 WC 1.1 m²、卫浴 2.0 m² 两项默认值。**RM1.8b** 在任一车道空档补 `src/lint/ruleset.ts` 与 `src/lint/provenance.ts` 的引文：默认值引旧规 §5.4.2 [S]，三件同室引新规 §4.1.6 [V]。`cn-residential-advisory` 的卧室 5 m² 改引 §4.1.1(1)，按 §4.1.1(3) 加净短边 1800 mm，按 §4.1.4 将厨房 4 改为 3.5 m²，带边界夹具，仅作建议。卧室兼起居室的 9 m²（§4.1.1(2)）另案待定，现按起居室 10 m² 检查。出处见 RM1.8。 |
+| <a id="rm-d182"></a>RM-D182 | Show HN 与 PlanDL 的余项是否排期？第三方 3D 家具资源包放在哪里？ | **登记证据，不排期。** `docs/backlog.md` 的 UF.5、UF.14–UF.16、P2-10、CP.1–CP.4 以后与其他待办按证据争取空档。路线图 `README.md` §4 排除漫游、照片级与 PBR 资产。glTF 家具包由下游查看器自行选择。核心与 `archlang-3d` 不接第三方家具资源包，继续用平面自带的目录绘制家具。 |
+
+### 6.73 所有者裁定（亲口）：社区包在 README、文档站与 playground 露出（RM-D183，2026-12-10）
+
+| 编号 | 问题 | 所有者原话 | 决定 |
+|---|---|---|---|
+| <a id="rm-d183"></a>RM-D183 | 已收录的电气、给排水社区包应在哪里介绍？ | “电气/给排水叠加包…应该在各个公开页面（包括 README、docs 网站、playground 网站）中体现出来，不然用户根本不知道有这个新增的功能特性。” | 将 RM-D147 的露出范围从文档列表扩至 README、文档站首页与 playground。每处介绍都须写明该包独立于 ArchLang、未经 ArchLang 维护者审查、其输出不作合规检查。可简写为 “independent community package, not reviewed by us, not a compliance check”。沿用 RM-D148：playground 只链接到列表（RM-D184 修订），不加载社区包。 |
+
+### 6.74 所有者裁定（亲口）：社区包的示例图上公开页面；RM9.69 后暂不重测（RM-D184、RM-D185，2026-12-10）
+
+| 编号 | 问题 | 所有者原话 | 决定 |
+|---|---|---|---|
+| <a id="rm-d184"></a>RM-D184 | 访客如何在公开页面看见社区包画出的图？ | “你只是把文字内容展示出来，访客和潜在用户仍然无法直观地看到各个公开页面中的示例设计图里展示这个新特性，人类是视觉先行的生物，没人有耐心看文字介绍，必须在各个公共页面中展示示例设计图。” | 修订 RM-D183 的“playground 只链接到列表”：链接旁可展示静态样图。README、文档首页、扩展页和 playground 都使用提交到仓库的静态样图。电气、给排水图署名 archlang-mep、bytesCaleb（MIT）。图旁写明包独立于 ArchLang、未经 ArchLang 维护者审查、图纸不作合规检查。RM-D148 继续有效：playground 不加载或运行第三方代码。 |
+| <a id="rm-d185"></a>RM-D185 | RM9.69 删减 spec 后是否立即复测 eval？ | “暂不重新测试”；同日就本次发布说：“现在就可以发版”。 | RM9.69 后暂不复测 eval，由所有者决定何时再测。本次发布无需等待新读数。 |
+
+### 6.75 所有者裁定（亲口，选项）：archlang-mep 兼容哨兵与接管条件（RM-D186，2026-12-10）
+
+| 编号 | 问题 | 所有者原话与选项 | 决定 |
+|---|---|---|---|
+| <a id="rm-d186"></a>RM-D186 | 核心更新后，怎样发现社区包不兼容？何时接管？ | “为什么不把独立社区包直接吸纳进archlang名下，或者我自己弄一个完全掌握在我手中的类似的独立包？…万一我更新了archlang，而这些第三方包并没有及时跟上archlang的更新节奏，那该怎么办？” 选择 “Canary + takeover trigger”。 | 每晚 CI 用刚构建的核心运行固定版本的 archlang-mep。发布检查读取提示性结果（CP.5 / RM9.70，#1374）。若不兼容持续超过 30 天（只按包的最新发布版计算），或作者放弃维护，则保留 MIT 署名，派生到 `@chanmeng666` 名下，像 archlang-3d 一样随核心同步维护。新 npm 包的首次发布与 trusted publisher 注册仍由所有者操作。 |
+
+未选立即吸纳或派生，也未选从头重写。bytesCaleb 是 ArchLang 的外部贡献者，仍在积极维护该包。现在接手会把不同司法辖区的电气和给排水规则放在所有者名下。按 RM-D147，这些专业规则留在核心之外。
+
+### 6.76 所有者裁定（亲口）：README 首图换成主页同款动图（RM-D187，2026-12-11）
+
+| 编号 | 问题 | 所有者原话 | 决定 |
+|---|---|---|---|
+| <a id="rm-d187"></a>RM-D187 | README 首图是否换成主页同款动图？ | “我发现 @README.md 当中的SVG宣传图还是旧版，完全没有像上述新构建的SVG宣传图（展示在我个人数据库ChanMeng666项目的README当中）那样丰富的内容，请你替换archlang本项目仓库中README里的SVG动图。” | `.github/readme/card.svg` 逐字节复制个人主页的 ArchLang 卡片。该版本为 630,082 字节，每轮 43 秒。社区电气和给排水场景的替代文本注明 `archlang-mep` 由 bytesCaleb 开发（MIT），是独立社区包，未经 ArchLang 维护者审查，图纸不作合规检查。所有者取消 PS-D8 对这张卡的 220 KB 和 24 秒限制。主页卡片在 GitHub 上验证过的 619 KiB 上限仍适用。 |
+
+<a id="rm-d188"></a>
+
+### 6.77 所有者裁定（亲口，选项）：坡屋顶下净高分界线与分段面积（#1370，RM-D188，2026-12-11）
+
+**问题。** Issue #1370 (pitched roofs): the reporter's top request is dashed 1.0 m / 2.0 m clear-height lines drawn ON the floor plan (German attic-plan convention). ArchLang's iron law says 'plan-first: 2D plans only; heights are data, never a drawing', so drawing these lines needs your ruling. … How should the lines be handled?
+
+**所有者选择 “Narrow amendment, opt-in”。** 所选选项原文：
+
+> Heights stay data. Only on explicit request, a floor plan may draw labelled 2D boundaries between chosen clear-height bands (e.g. 1.00/2.00 m), derived from finished floor and ceiling surfaces; a selected room schedule may print band areas and a named profile's counted area (WoFlV). Off by default: everything else byte-identical. Sections, elevations, roof views, 3D stay downstream. One roof edit moves line and number together.
+
+**决定。** 高度仍是数据。显式请求时，核心可在平面图上绘制所选净高区间之间的二维分界线并标注净高。依据是该层的完成地面与顶棚完成面。显式选用的房间表可列出相应区间的水平投影面积，以及具名测量规则的计入面积。授权限于这些线、标注和表格单元。剖面、立面、屋顶视图和三维网格留在下游。两项均关闭时沿用原高度出图规则，默认输出逐字节恒等。出图选项永不改变分析事实。
+
+> Heights remain data. On explicit request, a core floor plan may draw labelled 2D boundaries between selected clear-height bands, derived from finished floor and ceiling surfaces on that storey. An explicitly selected room schedule may print the corresponding horizontal areas and a named measurement profile’s counted area. These permissions apply only to those contours, their labels and the selected schedule cells. Everything else stays byte-identical. Sections, elevations, roof views and 3D meshes remain downstream. Without either selection the existing height drawing law holds. Draw options do not change analytical facts.
+
+本次在根指令、铁律和 ADR 0021 记下已批准的例外。RM9.74 将这项修订落实到出图规则，实施卡须同时提交对应的字节恒等测试；RM9.75 对表格单元另作同样的证明。[测量口径与验收样例](design/sloped-ceilings.md)
+
+<a id="rm-d189"></a>
+
+### 6.78 所有者裁定（亲口）：WoFlV 计入面积由 `describe()` 提供（RM-D189，2026-12-11）
+
+**所有者原话（2026-12-11，对话）：** “One decision is yours before RM9.75 starts: does the WoFlV counted area come from describe(), behind an analysis option, or only from the schedule? I recommend describe(), because the law says a drawing option must not change analytical results.”按照你的推荐进行落档。
+
+**决定。** 各净高区间面积与具名计量规则（首个为 WoFlV）的计入面积，都是 `describe()` 在显式分析选项下给出的事实；房间表只打印这些值，自己不计算。分析选项不改变图面；画图选项（RM-D188 的净高线和房间表单元）不改变分析事实。未选分析选项时 `describe()` 输出逐字节不变。RM9.75 按此实施，本条解决 RM9.75 开工前的待裁定问题。
+
+### 6.79 受托裁定：#1382 平面路线、#1383 室外面积表与 #1323 洞口铺板（RM-D190…RM-D192，2026-12-11）
+
+本轮 issue 分诊的三条决定由协调者代理受托裁定，所有者一句话即可推翻。
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d190"></a>RM-D190 | #1382 怎样在普通平面图画出场地管线沟？ | **RM9.79 交付 DS16 首片。** `route` 默认不画，平面级 `show route <kind>` 按种类显示，DS17 在 `diagram` 内复用同一写法。`service` 用虚线且无箭头，其余按 DS16 画箭头。标签沿最长段，等长取第一段。每种单列图例与 DXF 图层。显示开关只影响图纸，路线事实由 `describe()` 始终提供。不从路线推断地役权、容量等事实。 |
+| <a id="rm-d191"></a>RM-D191 | #1383 怎样把分区的室外面积交给下游？ | **RM9.80 加独立的 `schedule outdoor`。** 列有作者所写 id 或标签的室外面，按最内层作者声明的区分组并小计，末尾列总计。室外表能与房间表和开口表共存，不计入楼面总面积，也不推断停车位。RM9.80b 先设计分区着色再单独交 PR。#1382、#1383 和 #1106 来自同一位报告人、同一巴伐利亚三栋住宅地块，不能计作第二个独立来源。 |
+| <a id="rm-d192"></a>RM-D192 | #1323 的两房木板怎样跨洞口续缝？ | **两侧房间的 `floor boards` 规格完全相同（尺寸、缝宽、方向和原点）时，洞口门槛条也铺板。** 其余情况沿用原画法。贡献者已确认放线、提供两房样图，并接受 SVG、DXF 出缝线和原生 PDF 平涂。验收见[地板纵缝设计稿](design/floor-boards.md)。 |
+
+### 6.80 受托裁定：claude.ai 连接器步骤跟随帮助中心现行文字（RM-D193，2026-12-11）
+
+所有者说“请你帮我做出最佳决策”，协调者受托裁定，所有者一句话即可推翻。
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d193"></a>RM-D193 | `test/site-doors.test.ts` 钉着两次 Continue 和 "No sign in"，而 Anthropic 帮助中心现行的 Pro/Max 步骤只有一次 Continue（填入 URL 之后），无认证选项写作 "No sign-in"，名称由 Claude 自动填入。`site-shared/doors.json` 为了过测试写了含糊的步骤。 | **测试跟随来源页面改钉，不算放宽检查。** 步骤按帮助中心现行顺序重写（URL → Continue → 核对自动填入的名称并在 Sign-in method 选 No sign-in → Add）；测试仍钉来源页面的确切拼写与 Continue 的确切次数（改为 1），并新增“最后一步是 Add”。检查的对象与严格度不变，变的只是被检查的事实。理由：这条测试的本意是“步骤与帮助页一致”，页面改版后旧钉子反而迫使公开文字偏离来源。**反向条件：** 帮助页再改版时照同样做法改钉，不放宽为模糊匹配。 |
+
+### 6.81 所有者裁定（亲口）：云端与本地分工，多排卡并行（RM-D194，2026-12-11）
+
+所有者原话：“请你合理规划，后续的开发任务有些如果能够直接在claude project云端开发的，那就在云端开发……有些需要在计算机本地开发的，那就在计算机本地开发（claude code opus5.5指挥codex进行开发）。多安排一些任务卡片，提高项目开发的效率。”
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d194"></a>RM-D194 | 阶段 1b 写着“同时至多两个执行者”（RM-D139），能否多开？ | **本地与云端分开计。** 本地机器：Opus 协调，Codex 实施，同时至多两个 Codex 执行者，重命令一次一个（RM-D22 不变）。云端：Claude Project 的 thread 在各自的 VM 上跑，不占本机内存，同时至多 3 个（`docs/agents/cloud.md` 的用量约束）。两边合计不超过 5 个执行者。两边都不改同一个文件：派工表按文件划车道（handoff §2），跨车道的改动先合并的一方为准，后者同步。云端做不了的留本地：列车、发版、登录与 Chrome、私有仓库、fork PR 的处理。 |
+
+<a id="rm-d195"></a>
+
+### 6.82 受托裁定 · SVG 组合与改图解释（RM-D195）
+
+所有者委托整合调研、去重并决定优先级与验收条件。本条只决定开发规划，可由所有者修订。执行顺序见 [v3 §3](v3.md#svg-work)。
+
+| 问题 | 决定 | 何时改变决定 |
+|---|---|---|
+| 同页多图相互影响 | 归 SR7.66。把宿主实例、模型对象、跨版本配对分开处理。优先隔离宿主，保持默认单图与自动编号不变（RM-D62） | 真实使用必须在同树内联且宿主隔离失败，才评估可选的资源命名方案 |
+| 修改后如何知道什么跟着变了 | RM9.46 供数，RM9.49 先显示口径明确的读数。RM9.56、AF14、RM2.2、RM2.3 分担配对与定位。复用 PS-F1、PS-F2 验证理解与可读性 | 能读数仍误判时才触发 RM9.49a。先比较静态方案，按正确性、漏警、定位耗时与恢复能力决定是否保留 |
+| 是否把宣传动画移进语言和交付文件 | 真实编译状态、完整静止态、嵌入与减少运动检查可以复用。通用动画语法、特效框架、自动回放、独立分享卡与教学动画不排期。检查局部沿用 Checks 和 `preview --review` | 有独立任务证据再评。宣传卡的 RM-D187 不扩大到图纸，BW17 仍撤销，BW18 仍依 RM-D120 暂缓 |
+
+### 6.83 受托裁定：RM9.8 英尺英寸、3D.4 坡屋顶预览、RM9.30 竣工记录、RM9.23 C2 门厅家具不加、RM9.53 改名不碰标签（RM-D196…RM-D200，2026-12-11）
+
+所有者原话（2026-12-11，对协调者“有几项决定等你有空时定，不急。”）：“请你帮我做出最佳决策。”五条都是受托，所有者一句话即可推翻。没有一条改铁律、抬预算（spec 的 30,000 上限与 RM9.68 的 150 码元预留、`size:embed` 预算都不动）或要付费评测与发版；碰到这些的地方写成“停下回报”。（RM-D195 已由 #1446 占用，本节从 RM-D196 起编。）
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d196"></a>RM-D196 | RM9.8 草拟 ADR（[`design/adr-draft-feet-and-inches.md`](design/adr-draft-feet-and-inches.md)）的 D0–D7：精确做法要把平面单位定为 1/16 in，估 10–15 天，卡上写 4 天；做不做，怎么做？ | **D0 选 (a)，按草案拆成两张卡。** 英制已由所有者留在路线上（RM-D160），卡又禁止“换算成毫米再舍入后存储”，设计稿 §2.1 证明毫米模型做不到相加精确，所以没有更便宜而精确的做法；(b) 只是把 UF.13 的缺陷永久化。**RM9.8a：** 只做接缝，不加语法（测试用的单位因子，公制语料逐字节不变，静态门，并先完成设计稿 §9 的第 1、2、5 项：几何路径上的数值字面量清单、1/1024 格点上 `orient2d` 的精确性、逐处证明接缝调用落在现有预算内）。**RM9.8b：** 语法与显示，依赖 RM9.8a。排期不变（`v3.md` §3 阶段 4），不插队。**D1–D7 全按草案推荐：** D1 `units imperial`；D2 先 (a)（拒绝整槽或整坐标的裸非零字面量并给修复），AF10 落地后改 (b)；D3 整平方英尺，合计先不舍入、最后舍入一次；D4 `describe()`、Plan JSON、lint 仍报毫米与 m²，英制平面只加一个 `display_units` 键，`units: "mm"` 及其 schema `const` 不动；D5 自动比例用 1:48、1:96、1:192，印作 `1/4" = 1'-0"`；D6 `units mm` 平面里的英制字面量保持逐个舍入，RM-D149 的提示加“或写 `units imperial`”；D7 模块的 `units` 与根不同时报一次，按根读。实施 PR 把草案转为正式 ADR（去掉卡号、裁定号与私有路径）。**停下回报：** RM9.8a 的字面量清单显示总量明显超过 15 天；`size:embed` 要抬预算；spec 在 RM9.8b 与 RM9.86 中后落地的一方先做删减卡（RM-D124）后仍放不下；或模型范围要放宽（铁律：2^25 mm 不为输入放宽）。理由：一致满足 RM-D160 与卡的禁令，同时把最大的风险（漏掉的常数差 1.5875 倍）放到没有语法、可用公制语料逐字节验证的第一步里 |
+| <a id="rm-d197"></a>RM-D197 | 3D.4 坡屋顶预览（[`design/pitched-roofs-3d-preview.md`](design/pitched-roofs-3d-preview.md) §9）的 R1–R4 | **R1 否：** 3D 不设自己的坡度参数，只读核心声明的屋面（一个屋顶真相；否则 RM-D188 的净高线、计入面积与 3D 会各说各的，且无人报告）。**R2 选 (A)：** 坡屋顶像今天的平屋顶一样默认隐藏，工具栏加一个默认关闭的 “Roof” 开关；结束帧与 laneway 的全部钉子不动，开关关闭时相机取景与 `__frameHash` 不变。**R3：** 措辞要点定为“只在平面声明屋面处出现坡屋顶，形式为双坡与单坡”，并保留“3D preview”的叫法（`docs/plans/public-surfaces/3d.md`）；最终句子由 RM9.77 的 PR 按该文件起草，因是公开文字，合并前交所有者过目一句；所有生成副本经生成器改。**R4 否（第一步）：** 室内斜顶棚不进 3D，留给净高线与剖面。另记：`RRoof.surfaces` 的导出应写进 RM9.72 卡（由下一次 `cards.md` 记录 PR 补），RM9.77 在导出存在前不开工。理由：(A) 不改公开的结束帧、不动现有钉子，且预览的用途是看清平面，屋顶盖住的正是平面内容 |
+| <a id="rm-d198"></a>RM-D198 | 竣工记录读法（[`design/as-built-reading.md`](design/as-built-reading.md) §6）：要不要 `record as-built` 语言形式？§1 的观察/完整性划分对不对？记录里 `E_OPENING_NIB` 是否降级？ | **1. 采纳 `record as-built [surveyed "<text>"]` 作为目标形式**（平面级、至多一次；只把 §1 观察列里的发现标 `"reading": "as-built"` 并让 `--strict` 不因它们失败；`describe()` 只在写了该语句时加 `record` 键；只在写了 `title` 时标题栏加一行）。它是唯一能让“这是记录”随文件走的形状。实施卡需 ADR 与新形式的字节恒等律，**等两件事：** 一张按 RM-D124 的删减卡腾出约 150 码元（RM9.17 已完成且只出文档，不再是余量来源，`cards.md` 的 spec 余量段；今天 RM9.68 预留之外只剩约 91，其它 `[语法]` 卡也在排队），以及 RM9.29 转换器作为第一个使用者；不抬上限。**2. §1 的划分照原文接受**（含 `W_PATH_TOO_NARROW`：每处收窄都是画出的门洞时算观察，家具造成时算完整性；`W_OPENING_OVERLAP`：薄墩算观察，跨度重叠算完整性）；未列的代码不变，日后在规则表的一列里逐条复审。**3. `E_OPENING_NIB` 在记录里仍是拒绝**，不取 §4 的降级选项：手放形式（`door at (x,y) … wall <id\|category>`）已只报 `W_OPENING_AT_JUNCTION`，`compile()` 不读任何设置来分支，ADR 0028 §5 不改。**反向条件：** RM9.29 的真实语料显示手放写法成为负担时，再议降级 |
+| <a id="rm-d199"></a>RM-D199 | RM9.23 C2（[`design/drawing-presentation-audit.md`](design/drawing-presentation-audit.md) §4）：`finish` 的家具表加不加 `entry` 行（`shoe_cabinet`、`coat_rack`）？ | **不加，`entry` 仍无行。** 审计稿说“门厅是住宅房间”，但 ADR 0025 第 4 条把表限于住宅房间，并因“标签不说是洗衣房，机房也用它”而不给 `utility` 行；`entry` 同理：语料里诊所、事务所、教学楼、健康中心、工作室把接待/入口标成 `entry`（`examples/clinic.arch`、`practice-office.arch`、`classroom-block.arch`、`showcase/health-centre.arch`、`showcase/studio-office.arch`），`library`、`museum`、`aquarium` 的入口超过 100 m²。加行会让 `finish` 往诊所接待处放鞋柜，并把这些大入口从带范围的 `outside-table` 说明改成不带范围的“大于 100 m²”说明，消费者会把已完成的平面读成仍有活。另外，全可选的行在放不下时不留任何说明，违背 ADR 0025 §3 与 Named 定律（Opus 复核核实，`src/furnish.ts` 只对必需件记缺失）。“没地方放外套”仍由作者自己写 `coat_rack`/`shoe_cabinet` 解决，门厅照旧报为 `outside-table`。**反向条件：** 语言有了区分住宅平面的办法（平面级的建筑类型或住宅专用的入口用途）时再议，届时那张卡须带：只对住宅生效、放不下时留说明的红转绿测试、逐条说明移动的 `FINISH_DIGESTS` 行。C1 不受影响，照审计稿做 |
+| <a id="rm-d200"></a>RM-D200 | RM9.53 第三步（[`design/rm9.53-id-navigation.md`](design/rm9.53-id-navigation.md) §6）：房间/墙 id 改名时，要不要连 `label "…"` 字符串和注释里提到的 id 一起改？ | **不改。** 改名只改解析器引用索引记录下来的引用；`label`、`notes`、`title` 等字符串与注释是画出的文字或说明，不是引用，原样保留，也不在改名结果里列出。理由：只改有解析依据的位置，改名才可证明（设计稿 §4 的语料改名律）；对自由文本做文字替换会误改恰好同名的词（如 id `hall` 与标签 “Hall cupboard”）。**反向条件：** 有用户报告需要时，另开卡以“列出疑似出现处、由用户确认”的方式做，不自动替换 |
+
+### 6.84 所有者裁定 · 分发轨：让图出现在别人写文档的地方（RM-D201，2026-12-11）
+
+所有者原话（2026-12-11，对协调者的分发分析）：“我同意，请你妥善记录到开发规划文档中，进行排期。”这是所有者本人的决定。
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d201"></a>RM-D201 | 是否把"宿主嵌入"作为一条开发线：README 自动生成 SVG 的 GitHub Action、Markdown 站点插件、Obsidian 社区插件、分享图带署名与"打开编辑"？ | **是，排为分发轨四张卡，顺序 EMB.4 → EMB.1 → EMB.2 → EMB.3**（[`v3.md`](v3.md) §3 分发轨，[`cards.md`](cards.md#emb)），放在云 A 文档车道当前卡之后，不挤占核心车道。都不改 `compile()` 输出、不加语法；CLI、库、PDF、DXF 的默认输出不加品牌。**判据：** 到 2027-03-11 至少一个与本项目无关的公开仓库或笔记库用上其中一个入口，并在下一个版本发布后仍在用；达不到就停在已做的卡。**仍要所有者逐次决定：** 新建公开仓库、向 GitHub Marketplace 或 Obsidian 插件目录提交、发布新的 npm 包。分析与证据在内部研究库（archcanvas-growth 的 12-11 采用研究，Mermaid 源码审计一节）。 |
+
+### 6.85 所有者裁定（亲口）：#1399 只标宽度；房间标签默认印净面积（RM-D202、RM-D203，2026-12-11）
+
+两条都是所有者本人的决定。
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d202"></a>RM-D202 | 外部贡献 #1399（门窗编号旁的尺寸标注）标什么？ | **只标宽度。** 所有者在协调者的选择题里选了“Width only (Recommended)”。高度留给日后有来源时另议；随 RM9.81（#1417）合并，贡献者的提交保留署名。 |
+| <a id="rm-d203"></a>RM-D203 | RM9.45 第 4 项：图上房间标签印哪种面积？ | **选 (d)，对齐量测惯例：默认印净面积（墙面之间），图上写明口径。** 所有者原话（2026-12-11，对协调者的 (d) 方案）：“我同意，请你自动实施。”DIN 277 的 NRF、RICS IPMS 3、ANSI/BOMA 都量到墙的内表面，并要求写明口径。做法：标签印 `net_area_m2`；当扣墙改变了印出的数字或有 `*`（净面积无法精确时印外廓数并加星号）时，图纸加一行可翻译的说明；中心线面积仍在房间表、`takeoff` 与 `describe().rooms[].area_m2`；不声称符合任何标准。随 #1454、#1456 合并，ADR 0027 有对应修订。“请你自动实施”也覆盖了随之而来的快照与 PNG 金样的限定范围更新（逐份读过差异）。 |
+
+另：所有者 2026-12-12 确认，ADR 0025 的修订（#1451）写的“所有者裁定、已接受”是本人批准的。
+
+
+### 6.86 所有者裁定（亲口，选项）：BW15 地形与挡土墙现在出设计稿（#1106，RM-D204，2026-12-12）
+
+| 编号 | 问题 | 所有者原话与选项 | 决定 |
+|---|---|---|---|
+| <a id="rm-d204"></a>RM-D204 | BW15（地形与挡土墙，#1106）按 RM-D123 排在阶段 4 之后；要不要现在开工？ | 所有者在协调者的选择题里选了 “Start BW15 now”。 | **现在出设计稿**（[`design/terrain-and-retaining.md`](design/terrain-and-retaining.md)），取代 RM-D123 对 BW15 "排在阶段 4 之后" 的安排。范围只是设计稿：实现卡等所有者读过设计稿再排。BW12、BW16 仍按 RM-D123。 |
+
+### 6.87 BW15 设计稿的四个问题：所有者裁定（亲口，选项）RM-D205；受托裁定 RM-D206…RM-D209（2026-12-12）
+
+| 编号 | 问题 | 所有者原话与选项 | 决定 |
+|---|---|---|---|
+| <a id="rm-d205"></a>RM-D205 | D25：`wall … retaining [left\|right]` 按纯标注收（不做结构验算，编译器不从它推出任何东西），写了侧向就画那一侧的土壤带，可以吗？ | 所有者亲口（2026-12-12，协调者的选择题，题面写明上述内容）：选 “Approve (Recommended)”（选项原文：annotation only, like `load_bearing`; the soil band draws only on the side the author writes; the docs say it is no structural check）。 | **批准，范围以题面为限。** D25 在 `load_bearing` 之外再开第二个只作标注的例外：`wall … retaining left\|right`，侧向必填，只标"土在这一侧"这个场地事实。允许的效果只有三样：`describe()` 回报写出的侧向；那一侧的土壤带（SVG、DXF、PDF）；写错或写错位置时的解析诊断。不收不带侧向的 `retaining`，不加读它的 lint，导入器不写它（题面都没有问到）。它不是结构验算，也不是挡土承载力检查，编译器不从它推出任何东西；土壤带只画在作者写出的那一侧。文档与输出必须明说这一点。`docs/agents/iron-laws.md` 已同步。BW15.4、BW15.5 解除阻塞。 |
+| <a id="rm-d206"></a>RM-D206 | spec 余量差约 242 个单位（设计稿 §7）：抬上限，还是先删？ | 所有者说“请你帮我做出最佳决策”（受托裁定，一次性，不是常设授权）。 | **现在不抬上限。** (1) 先按 RM9.69 的做法第二轮删去能证明重复的 spec 文字（RM9.106）。(2) BW15 的 spec 行也要写得尽量紧凑。(3) 实现 BW15.2 时，若删减之后实测仍有缺口，由协调者带着实测数字再问所有者；抬上限仍只属所有者。RM9.105 据此关闭。 |
+| <a id="rm-d207"></a>RM-D207 | 平面图上要不要印点高程（如 +1.04）？ | 受托裁定（同上，一次性）。 | **不印。** RM-D188 的铁律不变：高度只画在显式开启的等高线和表格单元里。墙的地面事实只进 `describe()`，供下游工具（如剖面工具）去画。**反向条件：** 有用户带来需要印标高的样图时再议。 |
+| <a id="rm-d208"></a>RM-D208 | BW15.6（点高程加精确 Delaunay）是否继续停放？ | 受托裁定（同上，一次性）。 | **继续停放。** **反向条件：** 有用户手里只有点高程、没有测量师的三角网。理由（设计稿的实测）：对 #1106 的测量重新三角化，地面最多移动 206.5 mm，所以测量师给的三角网才是可信的输入。 |
+| <a id="rm-d209"></a>RM-D209 | 设计稿的四问答完后，BW15 的实现卡什么时候做？（RM-D204 只提前了设计稿） | 受托裁定（同上，一次性；所有者要求"做出决策，然后实施"）。 | **进阶段 4 的空档，不挤占已排的卡。** BW15.1、BW15.4 不依赖 spec 余量，随时可以穿插；BW15.2 等 RM9.106 合并后量余量（不够按 RM-D206 再问所有者）；BW15.3、BW15.5 按设计稿 §9 的依赖。BW12、BW16 仍按 RM-D123。 |
+
+### 6.88 两车道一轮的收尾：所有者裁定（亲口）RM-D213、RM-D214；受托裁定 RM-D210…RM-D212、RM-D215（2026-12-13）
+
+协调者在两车道一轮结束时列出五项待定。所有者答："我同意发版；gerontec的内容都可以使用；其他事项请你帮我做出最佳决策，然后实施。"
+
+| 编号 | 问题 | 所有者原话与选项 | 决定 |
+|---|---|---|---|
+| <a id="rm-d210"></a>RM-D210 | 标了 `retaining` 的墙处于拆除状态时，土壤带画不画？（设计稿 §3.4 没写） | 受托裁定（一次性，不是常设授权）。 | **不画。** 墙拆了就不再挡土；`describe()` 照旧报 `retaining` 的侧向。既有墙与新建墙照画。只少画、不多画，不越出 RM-D205 的三项效果。随 RM9.113 实施。 |
+| <a id="rm-d211"></a>RM-D211 | RM9.113 第 (1) 项（弧边内角处两侧的带整条不画）先修还是带着发版？ | 受托裁定（同上）。 | **发版前修。** 这是一个现实的弧形挡土墙就会碰到的漏画；文档已写明限制，但不应作为已发布的行为。 |
+| <a id="rm-d212"></a>RM-D212 | 嵌入路径只剩约 766 B：要不要先重定预算？ | 受托裁定（同上）。 | **不提前重定。** 照 RM-D57 的规则：哪张卡需要这些字节、又没有更省的删法，就为它单独开一个重定的 PR。 |
+| <a id="rm-d213"></a>RM-D213 | 下一次发版 | 所有者亲口（2026-12-13）："我同意发版"。 | **发一次版。** 这句话只覆盖一次发版，用完即止；在 RM9.113 与 RM9.114 第 (1) 项合并后发。发版照 `.claude/commands/release-check.md`；ArchCanvas 升级仍暂缓。 |
+| <a id="rm-d214"></a>RM-D214 | gerontec 在 #1106、#1381、#1382、#1383 提供的样例（测量三角网、场地停车平面及其渲染图）能否进仓库作测试或示例？ | 所有者亲口（2026-12-13）："gerontec的内容都可以使用"。 | **可以用。** 来源仓库 gerontec/archlang-section 是 MIT 许可：进仓库的文件在头部保留版权声明并注明出处。先作测试夹具；放进 `examples/` 或文档站另走卡。 |
+| <a id="rm-d215"></a>RM-D215 | 图例行写材料词 `tarmac`，进度表的 KIND 栏写类别词 `driveway`：只翻译 `driveway` 的平面，图例里仍是 "tarmac"（#1383，RM9.114 第 (1) 项）。改行为，还是改文字？ | 受托裁定（同上，一次性，不是常设授权）。 | **读法 B：行为不动，改文字。** 图例按画出的填充图案各出一行，以材料命名（`outdoor.ts` 的注释写明"图例名材料，不名地点"；铺装与庭院共用一行），类别词键只服务进度表的 KIND 栏。语言参考「Sheet text」一段改成说明每类键到哪张表；要两处都译，写 `driveway "Zufahrt"` 与 `tarmac "Asphalt"`。没有源码改动，SVG、`describe()`、`lint()` 不动。#1495（train #1496）。 |
+
+### 6.89 首次编辑与落点的计数：所有者裁定（亲口，选项）RM-D216、RM-D217；PS-F1 继续停放（2026-12-13）
+
+growth 的 `strategy/viability.md` 给 ArchLang 定了 L1–L5（2027-03-11 复核），L4、L5 要在 2027-01-28 前有基线。协调者用选择题问了三件事。
+
+| 编号 | 问题 | 所有者原话与选项 | 决定 |
+|---|---|---|---|
+| <a id="rm-d216"></a>RM-D216 | RM9.117：playground 加两个只计总数的事件，"打开示例"与"首次编辑编译通过"，不带 id、源码、cookie，GPC 或 DNT 时不发，隐私页同 PR 改，可以吗？ | 所有者亲口（2026-12-13，协调者的选择题，题面写明上述内容）：选 "Approve (Recommended)"（选项原文：Build it now so a baseline exists before 2027-01-28）。 | **批准，范围以题面与卡的"不许"为限。** 在 RM-D86 的封闭列表里加 `example_open`、`edit_ok`；`edit_ok` 带来源词作 L5 的代理。不加任何能把两次加载连到同一个人的东西。 |
+| <a id="rm-d217"></a>RM-D217 | RM9.118：文档站在静态资源前加一个小 Worker，按日计数带白名单 `ref` 的访问，不存 cookie 与 IP，可以吗？ | 所有者亲口（同日，同一组选择题）：选 "Approve (Recommended)"（选项原文：Build it in late December, in place before the earliest burst date (2027-01-05)）。 | **批准，范围以题面为限。** 计数结果不上公开页面；DNS、Workers 计划、`cpu_ms` 上限的改动仍归所有者，卡里需要时再问。 |
+
+PS-F1 的真人观察：所有者选 "Keep parked (Recommended)"（选项原文：Rely on RM9.117's aggregate counts; revisit if they show a problem）。PS-F1 继续停放；RM9.117 的计数显示首次编辑有问题时再提。
+
+### 6.90 受托裁定：RM9.117、RM9.49 的编译器路径字节，RM9.118 的落点做法，RM9.119 的替代做法（RM-D218…D221，2026-12-13）
+
+所有者读了本轮报告后说："上述那些需要我决定的事项，请你帮我做出最佳决策，然后实施。请你继续实施后续的开发任务。"（2026-12-13）受托，不是常设授权；铁律不在受托范围内（`iron-laws.md` 只认所有者亲口）。
+
+| 编号 | 问题 | 决定 | 理由 | 反转条件 |
+|---|---|---|---|---|
+| <a id="rm-d218"></a>RM-D218 | RM9.117（#1526）让 playground 编译器路径 +41 B，本轮原定"不碰编译器路径" | **合并。** 不抬任何预算，路径仍在 336,000 之内 | L4 基线要在 2027-01-28 前量到，合并即上线；+41 B 只是 `main.ts` 把状态交给懒加载块 | 合并后编译器路径的余量挡住一张更急的卡时，先找能削的字节，再按 RM-D165 重定 |
+| <a id="rm-d219"></a>RM-D219 | RM9.49（#1525）+187 B，压不到 0；RM9.116 (4) 说下一张动编译器路径的卡先按 RM-D165 重定 | **评审通过后合并，不先重定。** #1525（train #1530）落地后编译器路径约 335,263 B（#1526 后 335,080 B，#1525 +183 B），余约 737 B，没有卡越过上限；RM-D165 的重定留到真有卡要越过上限时做，按其归因条件把本轮两张卡的字节写明 | 重定要单开 high 层级 PR 与逐字节归因；没有卡被挡时做它只是提前抬上限 | 余量低于 300 B，或下一张卡会越过上限时，先单开重定 PR |
+| <a id="rm-d220"></a>RM-D220 | RM9.118 用哪种落点：A3（文档 Worker 只对 `/r/*` 跑脚本，要改铁律"文档 Worker 没有 `main` 脚本"）或 B（playground Worker 已有 `/api/*` 下的 `/api/r/<ref>`） | **B。** 文档站不加脚本，`run_worker_first` 不变；白名单行 `{ref, to}` 决定落点，没有 `to` 参数 | 受托不能改铁律；B 不动任何铁律与 ADR 0034 的路由表，文档站逐字节不变；代价是链接在 playground 域名下、多一跳 | 所有者亲口批准修改该铁律时，可改成 A3（`archlang.uk/r/<ref>`），旧链接由 B 继续跳转 |
+| <a id="rm-d221"></a>RM-D221 | RM9.119：`@webwriter/floor-plan` 把 ArchLang 1.70.0 打进 `dist/`，替代做法是在哨兵里用 esbuild 重打它的源码 | **不做，卡保持停放。** | 要动第三方的构建，与卡的"不许替对方修代码"相抵；测到的也不是它发布的产物 | 对方发布把核心作外部依赖的版本时恢复原卡 |
+
+### 6.91 受托裁定：小比例可读性设计稿的三问（RM-D222…D224，2026-12-14）
+
+设计稿 [`design/small-scale-legibility.md`](design/small-scale-legibility.md)（#1536）留下三问。所有者答："这三项你帮我做最佳决策，然后继续实施"（2026-12-14）。受托，不是常设授权；`src/theme.ts` 里"三种，不是十一种"只是代码注释，不是铁律或 ADR。
+
+| 编号 | 问题 | 决定 | 理由 | 反转条件 |
+|---|---|---|---|---|
+| <a id="rm-d222"></a>RM-D222 | 沥青要不要单独一种底色？ | **暂不加。** 先做 RM9.114 (2)：PDF 画出填充图案 | 区分靠图案；加底色动主题表与语料字节，收益未证 | 下次发版后 SVG/PNG 仍分不清沥青与铺装时再议 |
+| <a id="rm-d223"></a>RM-D223 | 要不要新语法 `label "…" at <线段>`？ | **不加。** 重定预算后做自动放置（RM9.114 (3)，#1549） | 不加语言形式就不用新的逐字节律；作者不必懂线段编号 | 自动放置清不掉真实的例子时再议 |
+| <a id="rm-d224"></a>RM-D224 | gerontec 的停车平面要不要进 `examples/`？ | **不进，留作测试夹具** `test/site-fixtures/parking-1383.arch`（头部保留 MIT 声明与出处，RM-D214） | 进 `examples/` 会动语料各表与画廊；作测试已够 | 画廊要一个场地例子时，带出处升格 |
+
+设计稿 §2.3 建议"先 A 再 C"；C（找不到空位时报 `W_ANNOTATION_OVERLAP`）与 `show route` 的钉住断言冲突（`lint()` 显示与隐藏都相同，`test/route-byte-identity.test.ts`），#1549 只做 A；放宽那条断言归所有者，见 [RM9.122](cards.md#rm9-122) (4)。
+
+### 6.92 发版 1.74.1（所有者亲口 RM-D226）；RM9.122 (4) 受托裁定 RM-D225（2026-12-14）
+
+所有者读了本轮报告后答："RM9.122 第 (4) 项你帮我做最佳决策。我同意发版。"（2026-12-14）
+
+| 编号 | 问题 | 所有者原话与选项 | 决定 |
+|---|---|---|---|
+| <a id="rm-d225"></a>RM-D225 | 路线标签找不到空位时要不要报 `W_ANNOTATION_OVERLAP`（要报就得放宽"`show route` 显示与隐藏 `lint()` 相同"这条钉住的断言） | 受托裁定（一次性，不是常设授权）。 | **不报，断言不放宽。** `lint()` 不随画图开关变，是全语料钉住的律，下游按 `lint()` 做 CI 的不应因显示设置得到不同结果；自动放置后停车平面的真实例子都找得到空位，没有证据要这条警告。找不到空位的标签留在原处（语言参考已写明）。**反向条件：** 有用户报来放置后仍压字的真实例子。 |
+| <a id="rm-d226"></a>RM-D226 | 下一次发版 | 所有者亲口（2026-12-14）："我同意发版"。 | **发一次版，已用完。** 核心 1.74.1（补丁：没有新的导出、代码、关键字或字段）、MCP 0.2.62、VS Code 0.60.1；发版 PR #1552（train #1553，`d18fa504d`），标签 `v1.74.1`。已发：npm（带 SLSA 来源证明）、MCP 注册表 0.2.62、`.mcpb`、jsDelivr、Marketplace 与 Open VSX 0.60.1、ClawHub 1.74.1（待安全扫描），Docker #6704 的 `source.commit` 移到 `d18fa504d`；技能未变，OpenAI 不出新 ZIP。下一次发版要所有者新的决定。 |
+
+### 6.93 RM9.123 (c) 与 RM9.124 (4) 受托裁定 RM-D227、RM-D228（2026-12-14）
+
+所有者读了本轮报告后答："请你帮我做出最佳决策，然后实施。"（2026-12-14，针对报告里"等你决定"的两项）
+
+| 编号 | 问题 | 所有者原话与选项 | 决定 |
+|---|---|---|---|
+| <a id="rm-d227"></a>RM-D227 | 绘图阶段不计步的超线性工作（墙体接合分类读、`compile()` 内放置开口标签）要不要记进预算；记进去会让原本能编译的平面改报错 | 受托裁定（一次性，不是常设授权）。 | **要记，按计数，且先提速再记。** 顺序：(a) 输出逐字节不变的提速（空间索引剪枝）；(b) `CompileWork` 加计数并钉进工作量表；(c) 把剩下的工作在做之前记进现有的绘图预算（`E_DRAWING_LIMIT`，不新设诊断码），新项的上限取 (a) 之后全语料（examples、showcase、fixtures、测试内联源）实测最大值的至少 10 倍，取整到千位。理由：绘图时步数表不在运行，绘图预算本就是绘图阶段的界；计数不计时，结果确定。语料的 SVG、`describe()`、`lint()` 必须逐字节不变；新报错的只能是构造的病态输入，在 PR 里逐个列出。这个新常数此后的上调归所有者，按规则下调归协调者（RM-D83）。**反向条件：** 有真实用户平面撞上这一项。 |
+| <a id="rm-d228"></a>RM-D228 | `W_SCALE_WITHOUT_PAPER` 提示改措辞、`examples/parametric.arch` 的 spec 示例补 `paper`，都会动写死的摘要表 `KEEP_WEAK_BASELINE`（等） | 受托裁定（一次性，不是常设授权）。 | **允许重取，只限这两处改动带动的行，且逐行说明。** 提示措辞与示例各一张 PR。每张 PR 先证明每个变动行的载荷差异只来自该处改动（新旧载荷逐字比对），再用生成器带理由重取（`npx tsx test/keep-weak-law-gen.ts "<理由>"`；其他摘要表与金样用各自的限定更新命令），提交说明写清每行为何动；有任何一行的差异解释不了就停下。不许整批重新认可，不许顺带重取别的行。 |
+
+### 6.94 ADR 0022 与绘图内计数上限、嵌入路径腾字节、#1370/#1106 分诊、首次使用路径预算重取（RM-D229…D232，2026-12-15）
+
+RM-D229 是受托裁定；RM-D230…D232 是所有者亲口选的选项。
+
+| 编号 | 问题 | 所有者原话与选项 | 决定 |
+|---|---|---|---|
+| <a id="rm-d229"></a>RM-D229 | ADR 0022 §4 要不要为绘图内的计数上限补条（所有者没有回答 12-14 约 20:00Z 的 AskUserQuestion，超时） | 受托裁定（一次性，不是常设授权）。所有者说："请你帮我做出最佳决策，然后实施"。 | **补，补第三条纯事实的附记，放进 #1578，让文字、代码和最终数字一起落地。** 附记写明：按楼层、按计数、在绘图时记账，报 `E_DRAWING_LIMIT`，每个上限不低于全语料最大值的 10 倍。上调任一上限归所有者，下调按常设规则。已知缺口在附记里点名：拆分阶段、整次编译的上限、索引的按量计步。协调者接受把"矩形边的恶意堆"（测试自己称为 hostile，仍比上限低 2.4 倍）排除在语料最大值之外。理由：代码已按所有者的 RM-D227 走，ADR 不能写成与 `main` 不同的样子；附记与代码同一张 PR，文字与数字才一致。**反向条件：** 有真实用户平面撞上一个上限。 |
+| <a id="rm-d230"></a>RM-D230 | RM9.72 把嵌入路径推过 329,000 达 627 B（编译器分块 +1,461 B）；加上 #1578 的 +568 B，实际缺口约 1,190 B | 所有者选"Free bytes first (Recommended)" | **先腾字节，不抬预算。** 开 RM9.127，在不改行为的前提下从嵌入路径腾出不少于 1,400 B（gzip）；RM9.72 在现有预算下合并。结果：−7,441 B（#1584）。RM9.72 随后合并（#1588，`8ba3a21ac`），嵌入路径 323,598 / 329,000。 |
+| <a id="rm-d231"></a>RM-D231 | 12-14 的 issue/PR 分诊 | 所有者选各项：#1381 我们自己修了合并；#1106 本轮开卡、做完关；#1370 "不等了，按设计稿默认口径开工" | **#1381：** 我们自己修并合并（`d1ec18b1`）。**#1106：** 开 RM9.125，做完关 issue。BW16 当初写的是"本期不做…以后有需求再开"；协调者的关闭留言写成了"不计划"，说重了，12-15 已公开更正（BW16 是推迟、不是否决，RM-D123 仍成立）。**#1370：** RM9.71 到 RM9.75 不等报告人的实测剖面就开工。**已关：** #1508、#344、#405、#681。 |
+| <a id="rm-d232"></a>RM-D232 | 首次使用路径的预算重取 | 所有者亲口："按 RM-D165 重取 (Recommended)" | **445,000 → 456,000**，实测 444,736 × 1.025 向上取整（#1572，`e955899de`），基线的 Why 里逐个合并归因。 |
+
+### 6.95 核心车道一轮：整次上限、阳台示例、顶棚坡度先做、3D 洞口栏杆、ADR 0022 附记事实更新、#1603 与 #1605 开卡、净高线的字节读法与警告；净高地面口径与新拒绝输入受托（RM-D233…D243，2026-12-15～16）
+
+RM-D233…D235、RM-D237 的前半、RM-D238、RM-D240…D243 是所有者亲口选的选项（AskUserQuestion）；RM-D236、RM-D239 与 RM-D237 的后半是受托裁定。
+
+| 编号 | 问题 | 所有者原话与选项 | 决定 |
+|---|---|---|---|
+| <a id="rm-d233"></a>RM-D233 | RM9.129 的整次编译上限会拒绝今天能编译的构造平面（两层以上各近每层上限），RM-D227 的反向观察 | 所有者："收，按 10 倍" | **收。** 整次上限取全语料最大整张平面的 10 倍：接合 34,913,000，标签 2,960,000（等于每层上限，整次不低于每层）；#1595。 |
+| <a id="rm-d234"></a>RM-D234 | RM9.133：阳台门那一边画了栏杆，是示例错还是默认规则错 | 所有者："显式写 rail 三边" | **改示例，不改核心默认。** 查明核心规则正确，garden-house 偏离外墙面 50 mm，kit-of-parts 被 `grid 50` 推离墙带；示例显式写 `rail` 三边，59 行摘要与 K1 逐行重钉、3 张 PNG 黄金图重拍（所有者同意），#1594。默认规则加余量（选项 B）转 RM9.138，归所有者。 |
+| <a id="rm-d235"></a>RM-D235 | RM9.73 之前要不要先做 RM9.131（独立顶棚坡度，用 spec 余量） | 所有者："先做 RM9.131" | **先做，spec 余量给，超过 93 单位就停。** 实用 77 单位（子句 52，`ridge`/`rise` 说明 25），余 16；#1597。 |
+| <a id="rm-d236"></a>RM-D236 | RM9.73：房间的分段面积量哪块地面 | 受托裁定（照设计稿 C2"在完成面之间量"执行） | **扣除内隔墙。** 房间裁到顶棚面后减去墙带（重叠先并）与洞口，弧墙给原因 `curved-wall`，不写零；#1602。 |
+| <a id="rm-d237"></a>RM-D237 | RM9.134：3D 洞口栏杆与下层楼梯扶手穿插（每个洞口 5–7 处，已发布资产可见） | 所有者："先修穿插再合"；后半受托 | **本 PR 修好再合。** 第一版把楼梯段整段去掉，终审发现护栏高度上留下敞口（row-houses 每户一条边无栏杆）；协调者按所有者"已发布资产不出现穿插"的本意改为：楼梯段只省立柱、栏杆与下横杆，顶扶手连续。5 个平面穿插 0、1040 mm 处无防护长度 0；#1599。 |
+| <a id="rm-d238"></a>RM-D238 | ADR 0022 第三条附记随 RM9.128–RM9.130 过时 | 所有者："更新，只改事实" | **只改事实**：索引插入按格子计、拆分阶段上限、整次上限、`lint()` 的计量、已知缺口与内存读数；不重开上面的裁定。随本轮记录 PR 落地。 |
+| <a id="rm-d239"></a>RM-D239 | RM9.128、RM9.130 新拒绝了 `main` 能编译的输入 | 受托裁定（按 RM-D227：新拒绝的只能是构造输入，并列出） | **接受构造输入，拒绝合理输入。** RM9.128 的 `kink(1000)`、RM9.130 的 1 mm 墙 100 mm 段 304 起、一处叠放 935–1,280 扇窗、稀疏形状 m ≥ 20 均列在 CHANGELOG。RM9.130 第二轮曾误拒一张 1,409 面墙的大场地平面，按本条退回重做（按实际读取量计步），合并前该平面只用上限的 27.7%。**反向条件：** 有真实用户平面被拒。 |
+| <a id="rm-d240"></a>RM-D240 | #1603（gerontec）：给 `roof polygon` 加坡面，逐边类型推斜脊 | 所有者选"开卡先出设计 (Recommended)" | **开 RM9.140，先出设计稿再定语法与 spec 字节（问所有者）；回复报告人方向，请他等设计稿再开 PR；issue 保持开着。** |
+| <a id="rm-d241"></a>RM-D241 | RM9.74 净高线开启时，DXF 句柄编号与图层表计数、PDF 字体子集与字形编号会变（画出的内容一致）；RM-D188 写"其余逐字节不变" | 所有者选"内容不变即可，先压小漂移 (Recommended)" | **读法：开启时画出的内容逐一致；容器内部编号（DXF 句柄、`$HANDSEED`、表计数；PDF 字体子集、字形编号、`/W`、ToUnicode、偏移）可变。** 仍要压小：DXF 新句柄接在原有之后，PDF 净高内容放在最后；REVIEW、iron-laws 与 CHANGELOG 按此写清。 |
+| <a id="rm-d242"></a>RM-D242 | RM9.74 净高线开启时，测不了的房间（弧墙、超预算等）既不画线也不报 | 所有者选"开启时加警告 (Recommended)" | **只在选项开启时报一条带房间与原因的 `W_` 警告**；关闭时诊断不变，`describe()`/`lint()` 不受影响；视为 RM-D188 允许的变化。 |
+| <a id="rm-d243"></a>RM-D243 | #1605（gerontec）：双扇对开推拉门（`slide both`）与 3D 里推拉门按 `open` 停开，问欢不欢迎 PR | 所有者选"3D 现在接，语法先设计 (Recommended)" | **第 2 部分（只动 3D 包）现在请他开 PR，评审后合并（RM9.145）；第 1 部分开 RM9.144 先出设计稿，先删重复腾 spec，定语法与 spec 字节时再问所有者，之后请他开 PR。issue 保持开着。** |
+
+### 6.96 #1608 斜屋面窗与木屋架（RM-D244、RM-D245，2026-12-16）
+
+两条都是所有者亲口选的选项（AskUserQuestion）。
+
+| 编号 | 问题 | 所有者原话与选项 | 决定 |
+|---|---|---|---|
+| <a id="rm-d244"></a>RM-D244 | #1608（gerontec）第 1 部分：斜屋面窗，归停放的 RM9.78，其触发条件（单屋面验收、交接处实测剖面）未满足 | 所有者选"先出设计稿 (Recommended)" | **从 RM9.78 拆出 RM9.146，先出设计稿**，与 RM-D240、RM-D243 同样做法；定语法与 spec 字节时再问所有者，之后请报告人开 PR。issue 保持开着。 |
+| <a id="rm-d245"></a>RM-D245 | #1608 第 2、3 部分：椽子、脊檩、遇烟囱与屋面窗自动生成的 `Wechsel`、窗宽过椽距的 lint；backlog UF.7 的结构框架一半一直待所有者定 | 所有者选"不进核心，欢迎做社区包 (Recommended)" | **屋架不进核心，也不进 `packages/archlang-3d`**；按 RM-D147（MEP）的先例，欢迎报告人在自己的仓库基于公开接口做；上了 npm 后可按社区清单标准在文档链接，标明不属于 ArchLang、未经维护者评审、不是结构校核。UF.7 的结构框架一半由此定案，铁律 D25 不变。 |
+
+### 6.97 设计稿与 WoFlV 表的裁定（RM-D246–RM-D258，2026-12-16）
+
+RM-D246–RM-D249、RM-D251、RM-D252 由所有者裁定；RM-D250、RM-D253–RM-D258 是所有者交协调者的受托裁定，可由所有者一句话推翻。
+
+| 编号 | 问题 | 所有者原话与选项 | 决定 |
+|---|---|---|---|
+| <a id="rm-d246"></a>RM-D246 | RM9.144、RM9.145（#1605）设计稿的两个选项 | 设计稿四项都按推荐来，spec 删减全部批准 | **RM9.144 取选项 A：双扇推拉门两扇都滑动；RM9.145 的 3D 推拉门停在墙内口袋或谷仓式的墙面上。** 语法与 spec 字节随实现 PR 落地。 |
+| <a id="rm-d247"></a>RM-D247 | RM9.140（#1603）设计稿的选项 | 设计稿四项都按推荐来，spec 删减全部批准 | **取选项 A 加 H1。** |
+| <a id="rm-d248"></a>RM-D248 | RM9.146（#1608）设计稿的选项 | 设计稿四项都按推荐来，spec 删减全部批准 | **取选项 A：`roof_window`，`describe()` 带它。** |
+| <a id="rm-d249"></a>RM-D249 | 为设计稿腾 spec 字节的删减 | 设计稿四项都按推荐来，spec 删减全部批准 | **C1–C3、C6a–C6c 全部批准**，已合并（#1630）。 |
+| <a id="rm-d250"></a>RM-D250 | RM9.75：WoFlV 面积怎样上页 | 请你帮我做出最佳决策（受托） | **布局 B：单独的"WoFlV areas"表。** 房间表与其他各表逐字节不变；只有选项开启时页面才可变大。 |
+| <a id="rm-d251"></a>RM-D251 | RM9.75 与 RM-D188 的"其余逐字节不变" | Yes, amend as described (Recommended) | **`--overlay woflv` 开启时，该表、页面尺寸、背景矩形与锚在页面上的页脚可以变化**；关闭时一切不变。 |
+| <a id="rm-d252"></a>RM-D252 | C6 注释删减让 `examples/parametric.arch` 的摘要行变了（连带四个以它为唯一变化输入的全语料摘要） | Re-bless only that row (Recommended) | **一次性重新钉住，不是先例。** |
+| <a id="rm-d253"></a>RM-D253 | `--overlay woflv` 要不要写进 spec | 如果还有什么事项需要我确认或者决定的，请你全部帮我做出最佳决策，然后实施（受托） | **不写。** spec 余量留给语法；命令行帮助、清单与文档说明它。 |
+| <a id="rm-d254"></a>RM-D254 | ADR 0026 查看器一段把 lint 的取用写错了 | 如果还有什么事项需要我确认或者决定的，请你全部帮我做出最佳决策，然后实施（受托） | **只改那一个事实**：查看器只对与其调用的原稿配对的结果取 lint（EMB.5），且只在宿主允许应用调用工具时；`plan_json` 调用或未配对的结果只列编译诊断。 |
+| <a id="rm-d255"></a>RM-D255 | AF25 的 `reroll` 工具（#1615） | 如果还有什么事项需要我确认或者决定的，请你全部帮我做出最佳决策，然后实施（受托） | **停放，PR 保持开着。** 托管最坏情形 12.5 s、7.5 s、4.4 s，对 `cpu_ms` 5000；等核心给出只降不升的步数预算选项，且标签挪位计量之后再合（RM9.152、RM9.154）。（"只降选项"那一半已由 RM-D256 作废；停放与等 RM9.152 保留） |
+| <a id="rm-d256"></a>RM-D256 | RM-D255 的"只降选项"与所有者 2026-12-15 对 AF25 的定（不加 MCP 上限、不做仅 stdio）冲突 | 如果还有什么事项需要我确认或者决定的，请你全部帮我做出最佳决策，然后实施（受托） | **作废 RM-D255 的"只降选项、由托管传更低预算"。** `reroll` 的界限只来自核心：RM9.154 把偏低的计费按实测调高，使 `MAX_REROLL_PROOF_STEPS` 用满时在托管 `cpu_ms` 内；不给 MCP 另设上限。把核心上限降到 riverside-house 所需的约 2,400 万步以下会删掉它的建议，须所有者另定。 |
+| <a id="rm-d257"></a>RM-D257 | MCP `ast` 工具 4 MiB 的回答上限（`AST_RESPONSE_CAP_BYTES`，#1642）是否违反所有者 2026-12-15 对 AF25 的定（不加 MCP 上限、不做仅 stdio） | 请你帮我做出最佳决策（受托） | **不违反，保留。** 协调者记下的那句裁定在 AF25 卡的 `reroll` 一段里（提交 `eae1e7531`，标题注"owner, 2026-12-15"；仓库里没有所有者逐字原文："`reroll` 草稿 #1615，等本地核心车道给核心 `reroll()` 加步数预算……所有者 2026-12-15 定：不加 MCP 上限、不做仅 stdio"），管的是 `reroll` 的耗时界限从哪来；`fmt`、`ast` 是同一卡另一句（等导出 `parse`、`formatChecked`）。`ast` 的上限按字节计回答大小，挡的是内存与传输，不是耗时；CLI 不受限。RM9.159（本地核心）让 stdio 提早停下，上限数值不变；抬高或取消归所有者。若所有者当时的意思包括 `ast`，一句话推翻。 |
+| <a id="rm-d258"></a>RM-D258 | 本地核心车道排了约 30 张卡，云车道停着 | 请你帮我做出最佳决策（受托） | **重开云车道，两个 thread（RM-D194 云端至多 3 个）：** 云 M 做 RM9.160（只动 `packages/mcp*/`，handoff 已把它列给云车道）；云 D 做 AF38，不改 `src/index.ts`，要改的状态注释报给本地核心车道。RM9.159（可能要动核心 `src/plan-json/`）、RM9.161、RM9.162（要动 `scripts/gen-llms-full.ts`、`test/llm-spec-drift.test.ts`）留本地核心。#1615 也改 `packages/mcp/src/tools.ts`：按 RM-D194 先合并的一方为准，后者同步。 |
+
+协调者另定（不另立编号）：新语法的 spec 文字随各实现 PR 落地；HX.6 保留共享 skill 里的命令式 CLI 步骤，另立卡处理。
+
+### 6.98 代理上下文卡的排序（RM-D259，2026-12-16）
+
+受托裁定，可由所有者一句话推翻。
+
+| 编号 | 问题 | 所有者原话与选项 | 决定 |
+|---|---|---|---|
+| <a id="rm-d259"></a>RM-D259 | AF43–AF46（#1667）排在哪里，AF43 是否先于 AF18 | 请你帮我做出最佳决策，并且落档（受托） | **AF43 先于 AF18**，进本地核心车道，排在合 #1615 之后、RM9.148 起的余卡之前；AF18 之后只换主题内容，入口不变。云车道停着，AF43 在核心车道期间独占 `packages/mcp*/`，与 #1615 先合者优先（RM-D258）。AF43 合并后，云 M 依次取 **AF45**（技能与宿主入口文件）和 **AF44 第 1、2 步**（字节报告与棘轮；`compile` 只回诊断的可选参数，默认回答不变）。**AF44 第 3 步**改所有在线客户端收到的默认回答字节，仍归所有者。所有改 MCP 说明与工具描述的卡都守现有测试：900 字符上限、不写 shell 或 npx（目录审核的规则）。**AF46** 只出报告，作空档卡。spec 字节与上限不动。 |
+
+### 6.99 本地核心车道一轮的裁定（RM-D260–RM-D271，2026-12-16 至 2026-12-17）
+
+全部由所有者裁定（提问时选项，所有者原话如下）。
+
+| 编号 | 问题 | 所有者原话与选项 | 决定 |
+|---|---|---|---|
+| <a id="rm-d260"></a>RM-D260 | RM9.154 把偏低的计费调高后，riverside-house 可能超上限或少了建议，怎么办 | 停下来再问我 | **若 riverside-house 会失去建议或超过上限，停下来问所有者。** 未触发：RM9.154 合并后它仍是 3 条建议、`complete`，25,847,019 步（#1669）。 |
+| <a id="rm-d261"></a>RM-D261 | RM9.168：`compile()` 是否接受以 BOM 开头的源码 | 接受并去掉 BOM | **接受并去掉开头的 U+FEFF**，与 CLI 一致，不写 spec 文字；其余位置的 U+FEFF 仍是 `E_PARSE`（#1656）。backlog NR.8（#946）由此关闭。 |
+| <a id="rm-d262"></a>RM-D262 | RM9.176：vitest 大版本升级何时做 | 这一轮做，单独一趟列车 | **单独一趟列车，手工升级并守 7 天冷却。** 本轮没做到：一轮在 2026-12-17 收口（RM-D271），留到下一阶段。 |
+| <a id="rm-d263"></a>RM-D263 | RM9.76、RM9.77、RM9.146 在计量卡之后是否继续 | 接着做，余量不够再问 | **计量卡之后接着做；spec 余量不够时停下来问所有者。** 本轮没做到，留到下一阶段。 |
+| <a id="rm-d264"></a>RM-D264 | RM9.152 的两个新上限取多少 | 收，按 10 倍 | **`MAX_LABEL_WORK` 147,002,000 每层，`MAX_LABEL_WORK_TOTAL` 742,112,000 每次运行**，各取语料最大值（`comb(200)` 的一层、24 层塔楼的一次运行）的十倍（#1663）。抬高归所有者。 |
+| <a id="rm-d265"></a>RM-D265 | `compile()` 的标签挪位超限后怎么办 | 超限后其余标签不挪位 | **超限后其余标签停在默认位置，加一条提示，不拒绝方案。** 成为新卡 RM9.178，带 `W_LABEL_LIMIT`（#1666）。 |
+| <a id="rm-d266"></a>RM-D266 | #1657（gerontec，RM9.140）让嵌入路径多约 533 B，超余量 | 先请贡献者削字节 | **请贡献者先削字节；仍超再带数字问所有者。** 抬上限仍是所有者的。 |
+| <a id="rm-d267"></a>RM-D267 | #1615（AF25 `reroll` 工具）何时合并，多层方案的耗时怎么处理 | 做完 RM9.154 就合 #1615 | **RM9.154 一做完就合 #1615**；单层形状约 4 s 内。多层大方案可能像 `compile`、`lint` 一样超托管 `cpu_ms`，交 RM9.151。RM-D255 的停放条件已满足；#1615 已合并。 |
+| <a id="rm-d268"></a>RM-D268 | ADR 0022 第三附录的计数与已知缺口需不需要更新 | 可以，只改事实 | **只改事实、不立新决定：** 三项计数改为四项（加标签挪位），已知缺口记 `lint` 按每次运行计、`compile()` 的标签上限现为 `W_LABEL_LIMIT`。随本次记录 PR 改。 |
+| <a id="rm-d269"></a>RM-D269 | #1666 的 `NOT_REPRODUCED` 守卫要放宽吗（新目录码 `W_LABEL_LIMIT`） | 上限 68→69 | **守卫上限 68 改 69**（所有者对 #1666 的一次批准；以后再放宽仍每个 PR 各问）。 |
+| <a id="rm-d270"></a>RM-D270 | AF25 `reroll` 工具在带错误的方案上的回答与 CLI 不同 | 批准 MCP 例外，另开卡改 CLI | **批准 AF25 "新工具行为与 CLI 不同"一条的例外：** MCP `reroll` 对有错误的方案答 `ok:false`、`error_kind` "source"；CLI `reroll --json` 仍答 `ok:true` 与 `[]`，另开卡（RM9.179）对齐。 |
+| <a id="rm-d271"></a>RM-D271 | 本轮收口：剩余卡片怎么办 | 继续实施当前正在执行的同一批次开发任务直到结束，然后将剩余任务卡片留到下一阶段开发再进行 | **本轮只做完在途批次（#1683、#1685），余卡留到下一阶段**，顺序见 `handoff.md` §2。 |
+
+### 6.100 issue #1682 的两问（RM-D272、RM-D273，2026-12-17）
+
+全部由所有者裁定（提问时选项，所有者原话如下）。起因：外部贡献者在 #1682 提议社区优化引擎（家具、厨房、卫浴、暖通），问核心能否给 (a) 机器可读的事实导出（`facts --json`），(b) 一个 `suggestion` 块显示未采纳的方案。
+
+| 编号 | 问题 | 所有者原话与选项 | 决定 |
+|---|---|---|---|
+| <a id="rm-d272"></a>RM-D272 | #1682 (a)：要不要做 `facts --json` 导出 | 先做缺口核对 | **先核对缺口，不新增命令。** 开卡 RM9.191：逐项对照他要的事实与现有 `describe --json`（含 `--facts`）和公开的 `resolvePlan`，写一份引擎读数配方并列出缺口；缺口只用加字段补（另开核心卡）；结果回复在 issue 里。 |
+| <a id="rm-d273"></a>RM-D273 | #1682 (b)：要不要加 `suggestion` 块（新语法） | 暂不加语法，先用替代做法 | **暂不加语法。** 回复时推荐两种不动语法的做法：像 `reroll` 那样返回"位置 + 替换文本"的建议；每个备选方案存一个 `.arch` 文件，分别编译并排比较。有引擎真正发布、且有人在 issue 里写出设计时再议；新语法与 spec 字节仍归所有者。 |
+
+### 6.101 Claude 插件目录重交（RM-D274–RM-D279，2026-12-17）
+
+全部由所有者裁定（提问时选项，所有者原话如下）。RM-D274 执行了 RM-D154 的后备方案。
+
+| 编号 | 问题 | 所有者原话与选项 | 决定 |
+|---|---|---|---|
+| <a id="rm-d274"></a>RM-D274 | 申诉 CASE-E4AEBBE0 在插件页上没有任何记录，9 天无回复；是否不等到约 12-22 | 现在撤回并重交 (Recommended) | **现在撤回并重交。** 撤回会关闭申诉；重交同一仓库与路径会重新打开同一个提交（id 不变）。 |
+| <a id="rm-d275"></a>RM-D275 | 从 `main` 重交时校验报 "Repository too large to download"（上限压缩 50 MiB；`main` 的归档约 59 MB）；插件从哪里提交 | archlang 里建孤儿分支 (Recommended) | **从 archlang 仓库的孤儿分支 `claude-plugin` 提交**，分支只含 `plugins/archlang/`，路径不变。不新建公开仓库。 |
+| <a id="rm-d276"></a>RM-D276 | 提交表"数据处理"一步的保留期 | Longer (Recommended) | **保留期答 Longer**（托管 `/svg/` 的边缘缓存最长保留一年）；个人数据、发往声明连接器以外的服务、面向未成年人都答 No。 |
+| <a id="rm-d277"></a>RM-D277 | 提交表"合规"一步的四项声明，含"不在声明的 MCP 服务器之外执行代码"（skill 会在本地跑 `archlang` CLI，是灰区） | 授权，勾选并提交 | **四项都勾，代理提交。** 审核员若问起本地 CLI，回答交所有者定。 |
+| <a id="rm-d278"></a>RM-D278 | 去掉"添加未声明的 MCP 服务器"的文字后扫描通过，是否申请发布 | 点 Request publishing (Recommended) | **申请发布**；等 Anthropic 审核员。 |
+| <a id="rm-d279"></a>RM-D279 | `claude-plugin` 分支以后怎样跟上 `main` | 开 PR 把改动带回 main + 自动同步 (Recommended) | **#1689（列车 #1690）把文字删除带回 `main`，加回潮守卫，并加 `plugin-branch-mirror.yml`：只在 `plugins/archlang/` 的树变化时推到 `claude-plugin`。** 每次推送都是目录里的一个新版本，可能顶替审核中的版本：审核结束前不改任何会进 `plugins/archlang/` 的源（`skills/`、根 `LICENSE` 与 `SECURITY.md`、`src/manifest.ts`、发版的版本号）。 |
+
+### 6.102 本地核心车道第二轮（RM-D280–RM-D283，2026-12-17）
+
+全部由所有者裁定（提问时选项，所有者原话如下）。
+
+| 编号 | 问题 | 所有者原话与选项 | 决定 |
+|---|---|---|---|
+| <a id="rm-d280"></a>RM-D280 | AF43 设计稿第 4 步改技能第 1 步那句，会进 `plugins/archlang/`，撞上插件审核期的冻结（RM-D279） | Hold the skill step (Recommended) | **AF43 不做第 4 步，等插件审核结束。** `src/manifest.ts` 可以改，条件是 `gen:all` 之后 `plugins/archlang/` 逐字节不变；RM9.179 同此。AF43 已合并（#1697，列车 #1706）。 |
+| <a id="rm-d281"></a>RM-D281 | RM9.176 只许动依赖文件，但 vitest 3 要求改 `scripts/digest-preview/vitest-shim.ts` 的 Error 比较 | Allow it in the PR (Recommended) | **垫片改动随依赖 PR 一起。** 协调者据此另放行 `test/durations-reporter.ts` 的纯类型改动；规则：不改任何断言、金样本或钉住值。 |
+| <a id="rm-d282"></a>RM-D282 | vitest 4 要求去掉 Node 18 | Keep Node 18, record why (Recommended) | **保留 Node 18，升到 vitest 3；** 只有 vitest 4 能修的告警留开（8 条）。去掉 Node 18 仍归所有者。 |
+| <a id="rm-d283"></a>RM-D283 | #1694 在 CI 上红：vitest 3 让跑过 5 s 的同步测试失败，Linux 上 `/tmp` 导入失败 | Pause; plan it next round (Recommended) | **暂停，#1694 转草稿，下一轮按 RM9.176 卡末的清单重做。** |
+
+### 6.103 #1370 收尾、RM9.78 不再等实测、剖面车道开工、屋面窗与外部包（RM-D284–RM-D288，2026-12-17）
+
+由所有者裁定（提问时选项，或所有者原话如下）；RM-D287 是所有者交给协调者的一次性受托裁定。
+
+| 编号 | 问题 | 所有者原话与选项 | 决定 |
+|---|---|---|---|
+| <a id="rm-d284"></a>RM-D284 | #1370 的主体（RM9.71–RM9.75、RM9.131）已合并，报告人 12-16 在 `main` 上回测全部对上，另提五点反馈；余项 RM9.76、RM9.77、RM9.146 在排，RM9.78 停放。issue 怎么处理 | 修小 bug 后关闭 (Recommended) | **先修反馈第 1 点（`--overlay` 列表与未知名，#1718），合并后留言、以 completed 关闭 #1370。** 第 2–5 点开 RM9.199–RM9.202。留言逐项写出余项的卡号与顺序，不写"不做"；各项落地时仍回原 issue 留言。取代 handoff 原写的关闭条件（全部交付或明确不做）。 |
+| <a id="rm-d285"></a>RM-D285 | RM9.78 的触发条件是"单屋面已验收且收到交接处实测剖面"，报告人说还没有实测剖面 | "能否不再等待报告人提供信息，我自己进行功能开发？" | **RM9.78 取消停放，免去实测剖面这一条**（单屋面验收已由报告人 12-16 的回测满足），与 RM-D231 同样做法。先出设计稿：默认口径用 #1370 正文的照片尺寸（主屋约 37°，翼部约 20°、檐口高约 1.3 m、两条谷线），在稿里标明来自照片，实测剖面到了再校准。语法与 spec 字节仍逐项问所有者；屋面窗仍归 RM9.146。排在 RM9.76 之后。 |
+| <a id="rm-d286"></a>RM-D286 | 剖面车道 DS12 → RM6.1b → DS13 → DS15 按 BW 计划 §5 Q4 第 5 条"不提前"，排在 v3 阶段 4 | "我希望尽快开工。" | **剖面车道现在开工，取代"不提前"。** 剖面只在 `packages/archlang-3d`（铁律）；核心只加 DS12 的纯数据导出（ADR 0031）。从 `gerontec/archlang-section` 借思路，不搬代码（MIT 的 Python；核心零运行时依赖）：`haus_winders.arch` 作 DS13、DS15 的验收夹具（作者已同意，见 BW 计划 §5）；楼梯剖面按工匠作图；楼板分层先由 BW12 出稿。剖面里的屋顶线等 RM9.77。 |
+| <a id="rm-d287"></a>RM-D287 | RM9.146 屋面窗的实现卡住：语法与 spec 删减已由 RM-D248、RM-D249 批准；#1608 公开说过先由维护者合 spec 文字与删减，再请报告人开 PR，这张维护者 PR 一直没做，#1657（RM9.140）也在等它 | "请你帮我做出最佳决策。"（所有者把这一次的决定交给协调者） | **受托裁定（一次性）：先做维护者 spec PR（RM9.204），一次合入 RM9.140、RM9.144、RM9.146 三份设计的 spec 文字与已批删减，排在本地核心车道最前。** 之后照 #1608 的公开邀请，`roof_window` 的代码由报告人开 PR；spec PR 合并一周内报告人没开，就由本地核心车道自己实现，并在 #1608 说明。不改已批的语法与删减。 |
+| <a id="rm-d288"></a>RM-D288 | 文档站只列已上 npm 的 `archlang-mep`；`gerontec/archlang-section`（剖面）、`archlang-roof`（木屋架与光伏，npm 上只有占位版本）、`@webwriter/floor-plan` 都没列，用户和他们的 AI 都找不到 | "既然已经有了社区包，那就应该在archlang的各个公开页面和相关文档中列出来，我希望完整地展示各种外部包……应该全部高亮展示。" | **完整展示所有基于 ArchLang 的外部包与工具（RM9.205）。** 每处公开入口（README、文档站 /extend、语言参考 § Community packages、`llms.txt`、演练场）都列出，并给 AI 一个机器可读的清单。收录条件分两层：已上 npm 的照原条件；只在 GitHub 的工具另列一层，要求公开仓库加 OSI 许可，由我们的列表写明"独立、未经维护者审查、不是合规检查"。列出不等于背书。补充（RM9.205 评审后所有者选定 "List as tool (Recommended)"）：在 npm 上但 README 没写独立声明的（`@webwriter/floor-plan`），列在 `tool` 层；`tool` 层即公开仓库加 OSI 许可，不论是否也在 npm。 |
+
+### 6.104 云车道 M：AF44（RM-D289、RM-D290，2026-12-17）
+
+RM-D289 由所有者在决策卡上选定（选项原文如下）；RM-D290 是所有者委托的决定（受托），所有者一句话可推翻。
+
+| 编号 | 问题 | 所有者原话与选项 | 决定 |
+|---|---|---|---|
+| <a id="rm-d289"></a>RM-D289 | AF44 第 1 步：工具描述里的示例和"何时用别的工具"要删吗（`capabilities.md` 其实没有这些示例与互指；RM9.18 的清单要求它们，测试钉住） | 保留，只做报告与棘轮 (Recommended) | **保留示例与互指；第 1 步只做每会话字节报告和只降不升的棘轮**（#1721）。删减另开卡。 |
+| <a id="rm-d290"></a>RM-D290 | AF44 第 3 步：`describe`、`lint`、`validate`、`impact` 的默认回答要不要改紧凑 JSON（改所有在线客户端收到的字节，RM-D259 原归所有者） | 请你帮我做出最佳决策（受托） | **四个工具的每个回答（成功与失败；`internal` 故障与托管服务器自己的拒绝除外，同 `ast`）都改为紧凑 JSON，值与键序不变，`compile` 等其余工具不动。** 量法：`examples/` 里不含 `import` 的 35 个平面，同一调用的漂亮打印与紧凑字节：`describe` 938,949 → 516,759（省 45.0%，每次约 26.8 KB → 14.8 KB），`impact`（自比）省 27.3%，`lint` 省 12.3%，`validate` 省 12.0%；`compile` 只省 0.04%，不改。理由：回答进模型上下文，`describe` 的回答最大；宿主按 JSON 解析，值不变就不破坏任何客户端；`ast` 已是紧凑先例。不加开关（开关加模式字节，代理也少用）。不动工具名与模式，`source_hash` 照旧是最后一个键。可由所有者一句话推翻。 |
+
+### 6.105 #1731–#1734 屋面反馈分诊（RM-D291–RM-D293，2026-12-17）
+
+全部由所有者在提问时选定（选项原文如下）。另一问"先开文档 PR、合并后逐个回复四个 issue 并保持开着"，所有者选 Yes, PR then replies (Recommended)。
+
+| 编号 | 问题 | 所有者原话与选项 | 决定 |
+|---|---|---|---|
+| <a id="rm-d291"></a>RM-D291 | #1731：RM9.77 设计稿 §4 把所有高出屋面的墙截到屋面下并报 `W3D_WALL_ABOVE_ROOF`，报告人用写了 `height` 的闭合墙画烟囱，RM9.77 落地后会被截掉，要等 RM9.78 | Authored height wins (Recommended) | **写了 `height` 的墙保持全高穿出屋面，入台账，不报警告；屋面开洞归 RM9.78。** 默认高度的墙仍截到屋面下。不加 `through roof` 语法。设计稿 §4 与 RM9.77 已改。 |
+| <a id="rm-d292"></a>RM-D292 | #1732：双坡两侧不同的衬面、檐高、坡度与山墙挑出 `verge` 是新语法 | Design card, syntax later (Recommended) | **开设计卡 RM9.207（先每侧衬面，后 `verge`），语法与 spec 字节回所有者定。** 另开不需语法的诊断卡 RM9.208：同一圈墙上两个矛盾的屋面今天不报。 |
+| <a id="rm-d293"></a>RM-D293 | #1734：从声明坡面画屋顶平面图，作为 `packages/archlang-3d` 的新图，与 DS13 的剖面立面并列 | Card after DS13 (Recommended) | **开 DS23，排在 DS13 之后，先双坡单坡，天沟等 RM9.78；** backlog M.16 的屋顶平面图以此为消费者。平面图上的屋脊（第 1 点）随 RM9.140。 |
+
+### 6.106 #1733 的做法与 #1732 的语法（RM-D294、RM-D295，2026-12-17，受托）
+
+所有者原话："请你帮我做出最佳决策。"（对象：RM9.199 的 #1733 部分是否改铁律；RM9.207 的语法与 spec 字节。）两条都是这一次的受托裁定，不是常设授权，所有者一句话可推翻。相关的既有裁定：RM-D188（高度只画选用的等高线与表格单元）、RM-D242、RM-D263（spec 余量不够先问）、RM-D284（RM9.199–202 的语法归所有者）、RM-D292；没有与下列决定冲突的所有者原话。
+
+| 编号 | 问题 | 所有者原话与选项 | 决定 |
+|---|---|---|---|
+| <a id="rm-d294"></a>RM-D294 | #1733：阁楼房间到屋面交线为止、面积随屋面变、交线算围合，要不要为此修改"高度只画选用的等高线"的铁律 | "请你帮我做出最佳决策。" | **不改铁律。** 前提是 RM9.199 先让下层声明的屋面成为阁楼的衬面（做法 (a) 不需新语法；新写法仍按 RM-D284 问所有者）。交线就是净高 0 m 的等高线，按 RM-D188 作为 `headroom` 叠加层画出；房间轮廓仍由作者写，房间伸到 0 m 线外时报警告并给 fix；`W_EXTERIOR_RING_OPEN` 读声明的屋面判定围合（分析结果，先例是楼梯净空规则）；默认面积仍按作者写的轮廓算，不随屋面变。fix 向房间内取整到整毫米，容差 1 mm，fix 后再 lint 不再报。理由：三项需求都能在现有铁律内满足；默认房间边线随高度画出，会违反"高度只画选用的等高线与表格单元"，并让语料字节随屋面变，代价大于收益。推翻条件：报告人或真实用户证明 fix 流程不够用（例如屋面常改、作者反复手改）时，再提修订。 |
+| <a id="rm-d295"></a>RM-D295 | #1732：RM9.207 的语法与 spec 字节 | "请你帮我做出最佳决策。" | **采用报告人的写法**：`roof overhang … ridge x\|y` 后方向词带 `pitch`/`eaves`/`ceiling` 覆盖该侧，新增 `verge <mm>`（缺省等于 `overhang`）；方向词只收与屋脊垂直的两侧，其他报目录内新 `E_` 编码；`verge` 与 RM9.204 的 `edges` 边类型指同一种边，分属 `roof overhang` 与 `roof polygon`，不同句出现。不让 `roof polygon` 收 `ceiling`。先每侧衬面、后 `verge`。spec 字节在 RM9.204 之后量，只靠可证明是重复的删减腾（RM-D206），不抬上限，不够就停下问所有者。理由：复用已有方向词和子句、只多一个词，轮廓仍跟墙，不写新子句的方案逐字节不变。推翻条件：设计稿发现其他歧义或冲突。 |
+
+### 6.107 从接入、实测到第二次修改（RM-D296–RM-D302，受托）
+
+所有者原话（2026-12-18）：“对于那些尚未有定论、需要我决策的问题和开发路线，都按照你的检查结果和思考来帮我做出最佳决策。”本节是协调者在该范围内的决定，所有者可以推翻。它不批准发布、付费评测或豁免、发信、数据收集、新包、语法或 spec 字节、ADR、铁律、基线、权限或基础设施变更。历史证据与反例的索引在相邻库 archlang-lab 的 `2026-12-18-roadmap-coverage`。执行条件见 [v3 §3](v3.md#next-work)。
+
+| 编号 | 要解决的问题 | 决定与改判条件 |
+|---|---|---|
+| <a id="rm-d296"></a>RM-D296 | 一般代理能写图，为什么接入 ArchLang，先服务谁 | **先服务把检查接进代理或设计工具的开发者，用实测改建检验接手质量。** 人能从原约定看出尺寸口径、未检查项、改坏了哪里，能带走同一份源再修改。按原稿、首改、第二次选择、下游读回四步验收。若现有脚本或收件方原工具在相同输入、同等正确性下更少返工，保留最小接法，停掉多余界面。暂不建通用生成器、全功能画布或收费托管层。 |
+| <a id="rm-d297"></a>RM-D297 | 怎样认定有人采用、改对和回来继续改 | **按加载的代理量、真人任务、可核验的复用分别记。** 保留 RM-D216 的基线：L4 用示例来源的首次成功编辑加载比，L5 用分享来源的 `edit_ok` 作代理，不等 PS-F1。两者不能证明同一个人回访。另按 growth 的研究口径记获准的 PS-F1 同任务尝试、同人或同文件的后续修改与回访作者，未观察到就报缺口。L1 核首见与独立性，L2 核具体嵌入入口跨版留用，L3 固定无品牌面板。基线缺失按缺口处理，不改阈值。获客优先修可运行入口，真实任务仍卡住才改导航。 |
+| <a id="rm-d298"></a>RM-D298 | 网友想拖动家具、重开同层、自动排房或从照片还原 | **先看清原稿、保住选择、预览一个可撤销的改动。** UF.10 不做任意拖放，等 AF13、AF35、AF48 证明可定位、可拒绝和可撤销，且有实际任务被参数输入挡住再议。UF.6 只做 AF37 的有界离线比较。图像按 RM3.3，仅在有独立样本时试代理层。普通重载不跨图记层。无解析结果不新增共享存储（FW5b）。 |
+| <a id="rm-d299"></a>RM-D299 | 实测、测量漂移和法规问题由谁判断 | **保留可对照的外部测量，先用现有事实核对。** CP.3 不向注释写第二本账，RM9.216、AF36 用故意改错的面积与约定验证。UF.8 只接 RM9.9 的有出处建议，地块来源或方向不足就明报未知。未说明用途的房间保持中性（VA.3）。FS.4 不泛化 FS.1 的 T 接头裁法，等具体角点有可复算内外轮廓与量差。D.7 保留现有线宽，等可复现的打印误读。 |
+| <a id="rm-d300"></a>RM-D300 | 哪些格式、估算和专业能力进入核心 | **交付以接收者能独立读回为准。** 优先核对 DXF、源文件、分层数量和损失。UF.15 的采购与装配、UF.9 的游戏输出、UF.7 的结构与机电留在下游。开放导入先报比例、对象和丢失，BW16 按测量师样例只做设计。IFC 仍按三个独立明确请求触发，具名接收端回读走 AF42。只有某个真实读取方缺少可验证事实才开上游字段卡。 |
+| <a id="rm-d301"></a>RM-D301 | 接入样例、生态扩张和商业化怎样排序 | **先让独立宿主用固定版本完成一次检查和升级复验。** 接入、安装、供最终用户使用、重复使用、愿付费分别判断。AF41 若证明本地回归足够，就不做托管替代。只有互不相关的使用方反复需要同一项运维且有真实重复购买，才重议服务。社区走已有接口、贡献入口和可退出的样例，保持 MIT 与本地工作流。不给猜测的格式、语言地区或收费能力开实现卡。 |
+| <a id="rm-d302"></a>RM-D302 | 发现场景与现有排期冲突时先做什么 | **先解已答应的外部阻塞和有界性问题，再补改图所需事实。** RM9.204 与冻结规则不变。RM9.199 的跨层数据在 RM9.77 的跨层画法之前。先落实 #1682 有具体读者的 RM9.192、RM9.193，再扩通用建议。优先接现有卡，关闭重复工作。英制依 RM-D196 分两步，现状记录依 RM-D198，门厅不补默认摆设依 RM-D199，改名依 RM-D200。时间估算服从复现、依赖和旧裁定。 |
+
+### 6.108 RM9.204 只保留余量（RM-D303，2026-12-18）
+
+由所有者裁定（提问时选项）。
+
+| 编号 | 问题 | 所有者原话与选项 | 决定 |
+|---|---|---|---|
+| <a id="rm-d303"></a>RM-D303 | RM9.204 动手时查到：已批删减 C1、C2、C3、C6a–c 早已随 #1630 合入（余 286 码元，三段文字加完余 13，与 `design/roof-window.md` 的测量一致）；而维护者单独的 spec PR 过不了生成器：`slide both` 由 `DOOR_ENUMS.slide` 派生、`roof_window` 行要求 `ELEMENT_GRAMMAR` 与 `KEYWORDS.element` 相等，硬塞就是手打清单或放宽守卫（`REVIEW.md` 阻断），只放散文又会先公开写出不能编译的形式 | 选项 (b)「只保留余量」，未选 (a) 先合三段散文、(c) 为未实现形式另设机制 | **RM9.204 以已合入的删减交付，不另开维护者 spec PR。** 各贡献 PR（RM9.140 `edges`、RM9.144 `slide both`、RM9.146 `roof_window`）连同 token 与 `test/spec-forms.test.ts` 一起加本设计已批的 spec 文字，按设计稿测量的字节，合计不超 13 码元余量；不改已批语法与删减。#1657 不再等维护者 PR。取代 RM-D287 中"先做维护者 spec PR"一句，RM-D287 其余部分照旧。 |
+
+### 6.109 三份产品分析对照排期后的缺口（RM-D304–RM-D307，2026-12-18，受托）
+
+所有者原话：“请你帮我做出最佳决策。”（对象：四张候选卡是否入排期；intent 是否加净宽口径；PS-F1 的真人观察与 320 px 的实测缺陷；评测基准。）四条都是这一次的受托裁定，不是常设授权，所有者一句话可推翻。它们不批准发布、付费评测、发信或招募、数据收集、新包、`.arch` 语法或 spec 字节、ADR、铁律、基线或预算上调、权限或基础设施变更。三份分析的其余建议已由 RM-D296–RM-D302 接到既有卡。证据索引在相邻库 archlang-lab 的 `2026-12-18-mermaid-api` 与 `2026-12-16-agent-design`。相关的既有裁定：RM-D201、RM-D296、RM-D297、RM-D300、RM-D301、RM-D302；没有与下列决定冲突的所有者原话。
+
+| 编号 | 要解决的问题 | 决定与改判条件 |
+|---|---|---|
+| <a id="rm-d304"></a>RM-D304 | 托管端没有机器可读的 HTTP 契约，`/check` 的回复读不出它只做了 lint，出图成功后没有通向接入的下一步 | **开 [AF49](cards.md#af49) → [AF50](cards.md#af50)，[EMB.14](cards.md#emb-14) 只出设计稿。** 契约从实现派生，只描述已有路由，不加托管能力，随既有的合并即部署上线。`/check` 的正文不变。v3 §3 的顺序不变，三张卡接在各自车道的现有卡之后。入口的实现等 EMB.12 的记录和另一次裁定。改判条件：契约要靠手写清单才能与实现一致，就退回文档说明。 |
+| <a id="rm-d305"></a>RM-D305 | intent 的 `roomDimensions` 只按中心线量，出图前的净宽要求写不进独立的原约定 | **加可选的净跨口径（[AF51](cards.md#af51)），排在 AF31 之后。** 理由：`keep` 写在会被改的源里，出图之前没有源；独立的 intent 能在第一稿之前记下要求。量法复用 `keep`，不写口径的条目行为不变，不加 `.arch` 语法。改判条件：公开夹具证明不了缺口，或体积要抬上限。 |
+| <a id="rm-d306"></a>RM-D306 | PS-F1 没有真人样本，320 px 下改后尺寸的文字框高 5 px | **不以受托裁定授权招募或联络观察对象，PS-F1 保持 `parked`。** 这条观察线索单开 [RM9.227](cards.md#rm9-227)，不等走查。理由：5 px 低于任何正文字号，卡只复用已有读数把一个数值写成页面文字，不改版面。首次使用记录没有量可读性，PS-F2 的改版仍只按 PS-F1 定位的阻塞做。若 RM9.49 的读数已把新值写成页面文字，RM9.227 只补回归。 |
+| <a id="rm-d307"></a>RM-D307 | 是否建设跨工具的开放评测基准 | **已由 RM-D383 推翻。** [现行决定](#rm-d383)。原裁定如下。**不启动。** 评测受 `docs/agents/iron-laws.md` § Eval & dataset 约束，受托裁定不改铁律，也不新增任何关于结果的说法。RM9.217、RM9.218 的同任务对照继续按原卡做。要做基准，需所有者亲口决定范围、费用和上限。 |
+
+### 6.110 本轮合并中的所有者决定（RM-D308–RM-D311，2026-12-18）
+
+由所有者裁定（提问时选项）。
+
+| 编号 | 问题 | 所有者原话与选项 | 决定 |
+|---|---|---|---|
+| <a id="rm-d308"></a>RM-D308 | RM9.176 重做：vitest 3 的工作进程对主进程消息有 60 s 固定超时，同步跑超过 60 s 的测试文件报错，超出 RM-D281 的放行范围 | 选项「放行测试侧让步」，未选上 vitest 4 弃 Node 18、再暂停 | **仍用 vitest 3、保留 Node 18。** 允许一个 setup 文件在测试之间让出事件循环、单个超过 60 s 的同步测试内部让步或拆分、`vitest.config.ts` 的 `server.fs.allow` 一行；不改断言、金样本、钉住值，不抬全局 `testTimeout`。 **2026-12-18 延伸：** `test/fuzz.test.ts` 在 SLOW_ALLOWED 加一行，三个性质（finish 不动点、finish 不变差、repair 幂等）字面 300 s；不在分支上手动触发夜间，合并后第一次定时夜间为证。 **2026-12-19 延伸（所有者）：** 夜间覆盖率插桩下要 121～290 秒的 7 个测试，字面时限改为 600 s，所在的 5 个文件在 SLOW_ALLOWED 各加一行（`test/finish-sheet-degrade.test.ts` 已有）；覆盖率作业拆成 3 片再合并。断言不动。 同日再延伸（所有者）：只给 `test:coverage` 这一条命令把默认时限调到 30 s，因为插桩下三片共 153 个文件有用例跑到 2.5–5.2 s；普通测试仍是 5 s，`vitest.config.ts` 不动。 |
+| <a id="rm-d309"></a>RM-D309 | RM9.203（#1753）给 MCP `compile` 加 `overlays` 参数，每会话工具字节基线要抬 | 「批准 +180 B」 | **stdio 与托管两份基线各 +180 B**（35,034 / 35,087），仅此一次。 |
+| <a id="rm-d310"></a>RM-D310 | RM9.211（#1754）更正 `examples/studio.arch` 头注释，只回显源码的四处摘要（clause-order、finish-furnish、repair、fix）随之移动；SVG、`describe()`、`lint()` 载荷不动 | 「是，我批准过（或现在批准）」 | **批准这几处回显摘要重钉。** |
+| <a id="rm-d311"></a>RM-D311 | 外部 PR #1657 嵌入路径约超上限 533 B，抬上限归所有者 | 选项「先让贡献者削字节」 | **暂不抬上限**；贡献者削减后按实测数再问所有者，抬上限另开 PR。 |
+
+### 6.111 公共页面改版：先看图，再读字（RM-D312–RM-D316，2026-12-18，受托）
+
+所有者原话：“请你帮我做出最佳决策。”（对象：是否为这次改版解除先走查再改页面的门槛；是否设第二条公开口号；ArchLang 页面是否面向零基础访客；成就一栏放什么、点名谁；八条入门短片能否用。）同一条消息给了设计要求：“archlang各个公共页面应该是极简风格的，排版和布局务必增加呼吸感，能用SVG动图/仿真组件加模拟演示/图片/视觉资源/动态交互等等解释清楚的东西，就不要展示大段的文字描述，要极致降低访客的阅读负担和认知负担。”随后说：“开始实际的实施”。五条都是这一次的受托裁定，不是常设授权，所有者一句话可推翻。它们不批准发布、付费评测、发信或招募、数据收集、新包、`.arch` 语法或 spec 字节、ADR、铁律、基线或预算上调、权限或基础设施变更，也不放宽 [PS-D1](../public-surfaces/README.md) 的禁语和文档站的把关测试。相关的既有裁定：PS-D1–PS-D11、RM-D187、RM-D288、RM-D296、RM-D297、RM-D306。
+
+| 编号 | 要解决的问题 | 决定与改判条件 |
+|---|---|---|
+| <a id="rm-d312"></a>RM-D312 | PS-F2 与 RM-D306 规定页面只按 PS-F1 定位的阻塞改，而真人样本仍为 0 | **只为这一次改版解除门槛。** 依据换成所有者上面的设计要求，不是首次使用记录。范围：文案、排版、视觉和新增内容；不动功能，不改网址契约（PS-D9）。六张卡：[RM9.228](cards.md#rm9-228)–[RM9.233](cards.md#rm9-233)。PS-F1 仍 `parked`，改版不替代真人走查。改判条件：某一批上线后的首个完整 UTC 周，RM9.223 的两个计数比上线前一周变差，就退回那一批。 |
+| <a id="rm-d313"></a>RM-D313 | 是否加一句大白话作为第二条公开口号 | **不设第二条口号。** `site-shared/doors.json` 的规范句与被测试钉住的首页 h1 不动。“你说 → AI 写 → ArchLang 画并检查 → 你决定”只作首页一组分步画面的图注，不进 `<title>`、README 标题或卡片标识行。 |
+| <a id="rm-d314"></a>RM-D314 | 页面是否改为面向零基础访客 | **受众不变，阅读难度降到最低。** ArchLang 仍是开发者的房间（PS-D1），不写“设计”“布置”“排布”，成品设计只在一行生态链接里指向 ArchCanvas。第一屏的每句话要让没有技术背景的人读懂；命令、诊断代码和函数名移到下一层，内容不删。 |
+| <a id="rm-d315"></a>RM-D315 | 成就与外部采用怎么展示 | **只放能点开核对的收录与报道，只点名 `site-shared/community.json` 里的包。** 可放：ChatGPT 应用目录、Claude 连接器目录、官方 MCP Registry、VS Code Marketplace、Open VSX、App Developer Magazine 与 Freewares 的报道、Show HN 讨论帖链接、Zenodo 预印本（注明未经同行评审）。不放：星标数、下载量、Show HN 分数、评测数字、没有公开出处的事项。其余外部项目不点名，由作者经收录流程自己提交。“列出不等于背书”和独立声明照旧（RM-D288）。 |
+| <a id="rm-d316"></a>RM-D316 | 所有者个人频道上的教程与入门短片能否放进公共页面 | **可以。** 教程正片、预告片与八条入门短片都已公开；编号、时长和章节只写在 `site-shared/films.json`。封面用影片自己的画面并由本站提供，点击后才加载 `youtube-nocookie.com` 的播放器。不链接影片的私有源码库。 |
+
+### 6.112 可视化展示：没有画面的功能，访客当它不存在（RM-D317–RM-D319，2026-12-19，受托）
+
+所有者原话：“请你帮我做出最佳决策。”（对象：社区包展示图怎么来；要不要自研替代品；README 动图能否不带身份面板。）此前一条消息：“我授权你自动下载和验证，在我们自己的本机跑，不要去跟这些作者沟通拉扯，那样效率太低了。”对第三版计划：“可以开始了。”三条都是受托裁定，所有者一句话可推翻。
+
+| 编号 | 要解决的问题 | 决定与改判条件 |
+|---|---|---|
+| <a id="rm-d317"></a>RM-D317 | 四个社区条目里只有 `archlang-mep` 有成果图，其余三个只有名字；图用作者仓库里的，还是我们自己出 | **钉住版本，在本机用我们自己的示例出图。** 每个条目的图片、替代文字与出处（仓库、提交或 npm 版本、输入示例、命令）只登记在 `site-shared/community.json`，各处公开入口由生成器写出。图是提交进仓库的成品；CI 不为出图下载或运行社区代码，夜间金丝雀仍只跑 `archlang-mep`。剖面工具的页脚会印出运行者的本机路径，出图后去掉页脚并写进出处；德文标注照工具原样保留。每张图下写作者、许可与 RM-D288 的独立声明。不为图片去联系作者。收录条件加一条：新条目附一张成果图，或给出我们能照跑的示例；没有图的条目在页面上写明。改判条件：作者要求撤图或换图，照办。 |
+| <a id="rm-d318"></a>RM-D318 | 本机试跑之后，要不要自研替代品，把生态握在自己手里 | **不自研水电、屋架与编辑器。** [RM-D300](#rm-d300) 把结构与机电留在下游，只有所有者能推翻，这里不动。剖面本来就在我们的路线图里（RM-D286，只在 `packages/archlang-3d`），第二执行位空出时先接剖面线，再做公共页面的收尾项。本机试跑的事实：四个条目都能出图；没有一个示例能走完全部工具（屋架工具要多层图，水电工具要单层图）。改判条件：某个条目停更，且有读者明确要这项能力，再问所有者。 |
+| <a id="rm-d319"></a>RM-D319 | [RM9.233](cards.md#rm9-233) 的 README 动图把整幅画面给了演示，违反所有者个人资料库指南“每张卡片都有身份面板” | **只为这一张卡片破例。** 末帧底部保留一行标语与许可证；个人资料页里卡片正上方就是带链接的 “ArchLang” 标题，本仓 README 里它在标题与徽标下方，名称不丢。其余卡片照指南保留面板。 |
+
+### 6.113 外部 PR #1657 的演练场体积预算（RM-D320，2026-12-19，所有者决定）
+
+| 编号 | 问题 | 所有者原话与选项 | 决定 |
+|---|---|---|---|
+| <a id="rm-d320"></a>RM-D320 | [RM9.140](cards.md#rm9-140) 的外部 PR #1657 与 main（9b7695caa）合并后，embed 路径 331,854 / 329,000（超 2,854 B），compilerPath 346,639 / 344,000（超 2,639 B）；特性本身约 2.95 KB gzip，贡献者已削 93 B；main 上两条路径只剩几百字节，远不够它（按 [RM-D311](#rm-d311) 带实测数再问） | 「两项预算各加 3,500 B（推荐）」；未选各加 3,000 B、请贡献者继续削、先放着 | **`embedPathBudget` 329,000 → 332,500，`compilerPathBudget` 344,000 → 347,500**，单独一个重取 PR，先于 #1657 合并；不按文件的 ×1.025 规则，也不动 `firstUsePathBudget`、`viewBudget`、`growthBudget` 与 `gzip` 基线。 |
+
+### 6.114 社区包要不要自研：逐个判断（RM-D321，2026-12-19，所有者决定）
+
+所有者原话：“先按照你的建议‘逐个判断要不要自研’进行，你上述的分析和思考要完整落档。”这把 [RM-D318](#rm-d318) 的受托裁定确认为所有者的决定。“先”是眼下的做法，所有者可随时重开。
+
+| 编号 | 问题 | 决定与改判条件 |
+|---|---|---|
+| <a id="rm-d321"></a>RM-D321 | 协调者问：要不要推翻 [RM-D300](#rm-d300)，把屋架或水电纳入自研，免得以后催社区作者更新 | **不推翻，逐个判断。** 剖面：自研，只在 `packages/archlang-3d`（RM-D286）；它是平面图之后最自然的一张图，不带地区规则。社区的剖面工具照旧列在清单里。屋架：不自研；[RM-D245](#rm-d245) 已请报告人做成社区包，报告人正按这个分工做（屋面几何走核心的 #1657、#1787，屋架在报告人自己的仓库）。水电：不自研；地区规则要长期维护并担专业责任，而它是四个条目里唯一进了夜间金丝雀的。编辑器：不做成 ArchLang 的包，给最终用户改图不是这个仓库的事。不靠自研也握得住：四个条目都是 MIT 许可，成果图按钉住的版本由我们自己出（[RM-D317](#rm-d317)），页面上每张图都带独立声明。改判条件：某个条目长期不更新，且有读者明确要这项能力，协调者带证据再问所有者（分叉、自研或不管）；这一条不授权任何动作。试跑事实与完整分析存 archlang-lab `plans/product-roadmap/evidence/2026-12-19-community-packages/`。 |
+
+### 6.115 Claude 插件目录的第二次申诉（RM-D322，2026-12-19，所有者决定）
+
+| 编号 | 问题 | 所有者原话与选项 | 决定 |
+|---|---|---|---|
+| <a id="rm-d322"></a>RM-D322 | [RM-D278](#rm-d278) 申请发布后，v1.74.1（`claude-plugin` 的 `4dce243`）被自动审查拒绝，唯一阻断项是 "Review didn't finish"：平台没审完，没有指出文件或政策问题；校验通过（有警告），安全扫描通过。按页面提示点 "Submit latest version" 重扫同一提交，结果相同。每个决定只能申诉一次，现在用不用 | 「同意，原样发送 (Recommended)」；未选隔天再重扫一次、暂不处理 | **现在申诉，所有者确认的英文已原样发出，案号 CASE-341598A0**；表单的理由由代理勾 "Something else"。请平台审完这一版，或说明卡在哪里。结案前沿用 [RM-D279](#rm-d279) 的冻结：新版本会关闭申诉，除非它因同样原因被拒。[RM-D280](#rm-d280) 随之继续等。写信给目录支持邮箱要所有者另行确认原文。 |
+
+### 6.116 外部 PR #1783 与 #1787 的体积预算与基线（RM-D323、RM-D324，2026-12-19，所有者决定）
+
+| 编号 | 问题 | 所有者原话与选项 | 决定 |
+|---|---|---|---|
+| <a id="rm-d323"></a>RM-D323 | [RM9.144](cards.md#rm9-144)（#1783）与 [RM9.146](cards.md#rm9-146)（#1787）和 main（1e80c1e6b）合并后，embed 路径 334,202 / 332,500（超 1,702 B），compilerPath 348,994 / 347,500（超 1,494 B），firstUse 455,867 / 456,000（剩 133 B）；屋脊线与 #1810 还要各占几十到一百多字节 | 「前两个各 +3,500，firstUse +3,000 (Recommended)」；未选只抬到刚好够、先做 #1788 减体积 | **`embedPathBudget` 332,500 → 336,000，`compilerPathBudget` 347,500 → 351,000，`firstUsePathBudget` 456,000 → 459,000**，单独一个重取 PR，先于两个功能 PR 合并，取代 #1790；不动 `viewBudget`、`growthBudget` 与 `gzip` 基线。#1788（把 `describe()` 移出 embed 路径）照旧开着。 |
+| <a id="rm-d324"></a>RM-D324 | #1787 的新关键字 `roof_window` 让 MCP 工具说明多 13 B，并移动 10 个逐字节测试文件的摘要钉值；206 份测试平面与 main 比对，196 份相同，其余 10 份只有报错的 `expected` 列表多出该词，去掉后逐字节相同 | 「两类都批准 (Recommended)」；未选只批准摘要钉值、都不批准 | **MCP 工具说明基线 stdio 35,034 → 35,047、hosted 35,087 → 35,100；摘要钉值重取。** 两类都随 #1787 走，钉值旁写明旧值与原因。 |
+
+### 6.117 3D 预览的公开说明怎么写屋顶（RM-D325，2026-12-19，所有者授权协调者决定）
+
+| 编号 | 问题 | 所有者原话 | 决定 |
+|---|---|---|---|
+| <a id="rm-d325"></a>RM-D325 | [RM9.77](cards.md#rm9-77) 的单层坡屋面合并后，公开页面上的 “no pitched roofs yet” 不再成立，按 [RM-D197](#rm-d197) 这句话要所有者过目 | 「请你帮我做出最佳决策」 | **限制说明的结尾改为 “the viewer hides the roof until you show it, and it is pitched where the plan declares its slopes; no sections, elevations or BIM.”，随功能 PR 一起改掉所有现行副本。** 协调者原拟 “pitched only where…”，而提到 3D 的说明行不许用 “only” 与 “first”（`test/readme-3d.test.ts`），改的是句子，不放宽检查。原拟 “the roof is hidden” 对 GLB 也不成立：glTF 没有通用的隐藏标记，别的查看器会画出屋顶，所以写成“查看器隐藏”，`/3d` 页另行写明。对照表删去坡屋顶一项，只留 “no sections or elevations”。已发布的 CHANGELOG 条目不改。 |
+
+### 6.118 下层屋面成为阁楼顶面的四个问题（RM-D326–RM-D329，2026-12-19，所有者决定）
+
+所有者原话：「六件事全都按你推荐的做」。设计稿 [`design/roof-across-storeys.md`](design/roof-across-storeys.md)（#1842），做法 (a)：下层的 `roof overhang` 自动成为上面各层的顶面，不加新语法、不占 spec 字节（RM-D294 已预见）。同一句话还同意了两件事：`AGENTS.md` 的高度规则补上已获批的选用屋脊线（规则不变）；夜间覆盖率命令的默认时限（记在 [RM-D308](#rm-d308)）。
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d326"></a>RM-D326 | 下层衬面停在阁楼地面以下时，用什么作顶面 | **用屋面外表面，标明 `unlined`，图上只画 0 m 线。** 只有这样得到报告人的 1552 与 33.2 m²；若屋面里其实有平行衬面，线偏外 533 mm（1551.70 对 2084.40）。WoFlV 计入面积照旧不给。 |
+| <a id="rm-d327"></a>RM-D327 | 墙端离 0 m 线多远仍算接上屋面 | **墙端画出的端头之外，停在线内侧不超过 100 mm 仍算接上。** 这是外墙围合规则自己的常数，不用 `wallGapMm`。RM-D294 的 1 mm 只管房间。报告人第二例停在内侧 48 mm。 |
+| <a id="rm-d328"></a>RM-D328 | 0 m 线以外的地面是否算未分配 | **`W_FLOOR_UNASSIGNED` 把它当作已分配。** 否则 RM-D294 要求安静的修复会引出这条警告。天沟一侧不算在内。 |
+| <a id="rm-d329"></a>RM-D329 | 报告人 2026-12-18 希望山墙只画到线以内，是否重开 RM-D294 | **先不改。** 山墙按全宽写就能通过检查，不用重算；代价是默认图每端约有 1.55 m 的墙画在屋面之外。若用户表明全宽写法不够用，先考虑一个同时移动墙端、保持洞口位置的修复，它不需要改规则。 |
+
+### 6.119 家具与物件的视觉优化开工，交给 Codex 云端（RM-D330，2026-12-20，所有者决定）
+
+| 编号 | 问题 | 所有者原话 | 决定 |
+|---|---|---|---|
+| <a id="rm-d330"></a>RM-D330 | RM-D94 的四张 3D 家具卡一直停放，等所有者说开工；2D 符号没有对应的卡 | 「codex云端开发应该把“优化archlang现有的2D建筑设计图中的各种家具/家电/物品，以及优化archlang现有的3D建筑设计图中的各种家具/家电/物品”这些已经记录在archlang任务列表中的任务也安排上，充分利用gpt-6.3 astra的审美能力和设计能力来优化archlang的各种视觉资源。」 | **RM8.11–RM8.14 开工，由 Codex 云端做；2D 新开 [RM9.299](cards.md#rm9-299)，同样归它。** RM-D94 的边界不变：只借建模思路，不进第三方模型、位图纹理、PBR、实时阴影。2D 先出对照图给所有者看，点头后才重画，因为重画要重取 SVG 摘要，那是所有者的决定。 |
+
+### 6.120 插件形状诊断的目录位置与门扇警告列全部物件（RM-D331、RM-D332，2026-12-19，所有者授权协调者决定）
+
+所有者原话：「请你帮我做出最佳决策。」
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d331"></a>RM-D331 | [RM9.287](cards.md#rm9-287) 主项要一个新目录码（插件解析出的内置种类缺形状），只有插件能触发，进不了 `.arch` 例子；`NOT_REPRODUCED` 已 69/69 | **上限 69 → 70，只为这一个码。** 照 `E_INSTANCE_NO_TRANSFORM` 等前例：上限旁的注释写明这个码为何进不了例子、在哪个测试里真正报出；“多数已复现”那条断言不动。不换出 `FRAGMENT`：让另一条码的例子复现是无关的活，混进来更难评审。形状在解析的汇合处按种类校验，内置结果全部通过、缺形状的插件结果一律得诊断不抛异常，两头都钉测试；默认输出逐字节不变（示例语料 compile、describe、lint 的 SHA-256 写进 PR）；要改 `spec.llm.md` 字节就停下。 |
+| <a id="rm-d332"></a>RM-D332 | [RM9.283](cards.md#rm9-283) 第二项：`W_SWING_OBSTRUCTED` 只写第一件碰到的物件，写全会移动 `lint()` 输出 | **批准写全。** 只碰一件时消息逐字节不变；碰到多件时按确定的次序全部列出。实测 808 份语料 56 次碰家具、1 次多件（`city-apartment.arch` 的 `d_bath`，只在 `accessibility-advisory` 下报），默认规则集的语料输出不动。若有钉值因此移动，随该 PR 重取，钉值旁写旧值与原因，只限这一处。这是检查规则的修正，不是画法改动，不触 ADR 0032。宿主再据此把“问题变重”算作变化。 |
+
+### 6.121 屋面的改建状态与现状图比较（RM-D333、RM-D334，2026-12-20，所有者决定）
+
+| 编号 | 问题 | 所有者所选 | 决定 |
+|---|---|---|---|
+| <a id="rm-d333"></a>RM-D333 | #1906（gerontec）：`roof`、`roof_window` 收不收 `status existing\|demolish\|new`，`spec.llm.md` 动不动 | “收，我来补齐后合并 (Recommended)” | **收这个语言形式，只作数据。** 维护者在作者分支上补 GBNF、拆除的天窗留在拆除的屋面里、恢复“1 m/2 m”，spec 字节从同一行删重复腾出，不抬 30,000 的上限。其余读者认 `status` 另立 [RM9.307](cards.md#rm9-307)。 |
+| <a id="rm-d334"></a>RM-D334 | #1909（gerontec）：拿现状图推导状态（`compile --against`），并让比较覆盖屋面 | “先比较屋面，推导另出设计 (Recommended)” | **先让现有比较覆盖屋面与屋面窗（[RM9.308](cards.md#rm9-308)，不加语法）；推导状态只写设计稿（[RM9.309](cards.md#rm9-309)），稿成后再问所有者。** issue 保持开着。 |
+
+### 6.122 屋顶平面图的五项与扇步在剖面里的误差（RM-D335、RM-D336，2026-12-20，所有者授权协调者决定）
+
+所有者原话：「请你帮我做出最佳决策。」
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d335"></a>RM-D335 | [DS23](../drawing-set/cards.md) 设计稿 [§ 12](../drawing-set/design/roof-plan.md) 留给所有者的五项 | **五项都照设计稿的建议，DS23 可以开工。** 一、对外叫“屋顶平面图 / roof plan”，3D 包可以有这张叫 plan 的图。二、`archlang3d` 加 `roof-plan` 命令和 `ViewAsk` 的一种。三、屋面重叠的方案（主屋加翼部）照常出图并在图上写明翼部止于自己的轮廓，但在天沟画出来（RM9.78）之前不进站点与公开说明，同 D14 对楼梯的做法。四、坡度写一位小数的度数，由坡面求；不为逐字显示 `pitch` 加核心导出。五、檐口标高标在外墙外皮（等于作者写的 `eaves`），图上写明口径。 |
+| <a id="rm-d336"></a>RM-D336 | DS15 的扇步板底：剖切面紧贴扇步与梯段的交线时差 34.1 mm（1:50 上 0.68 mm），离交线超过 20 mm 的所测面最多 9.3 mm（[§ 9.3](../drawing-set/design/section.md)） | **画法不改，不加第五次读数。** 上界已由测试钉住；有人报告看得出来，或数量余量宽裕（`showcase/ferry-terminal` 现为 1.60 倍）时再议。检验器那几条余项仍在 [RM9.304](cards.md#rm9-304)。 |
+
+### 6.123 重画符号与家具所动的图片基准可以重取（RM-D337，2026-12-20，所有者决定）
+
+所有者原话：对“允许重取这些图片基准吗？”答「我同意。」
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d337"></a>RM-D337 | [RM9.299](cards.md#rm9-299) 只写明所有者点头即可重取 SVG 摘要；重画必然移动含该符号的示例页 PNG 基准，RM8.12 的家具移动关键帧摘要、站点 GLB 与海报，云端按规定停在基准前 | **可以重取，只限所有者点过头的重画所动的那些。** 当时点名的是坐浴盆 2 页、自行车 3 页，与 RM8.12 的 8 个关键帧摘要、23 份站点 GLB、2 张海报；同一批点头的其余家族照此办。先量后取：差异页不在 PR 点名之内，或差异像素落在重画的符号之外，就停下报告。`test/fixture-byte-identity.test.ts` 第 1 组仍然永不重取，预算、上限与时限不在此列。 |
+
+### 6.124 会出设计数值的社区包怎样收录（RM-D338，2026-12-20，受托）
+
+所有者把两个选项（写明它会出初步设计，或改列 `package` 但介绍不提设计）交回，原话：“请你帮我做出最佳决策”。
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d338"></a>RM-D338 | #1608：`archlang-roof` 已上 npm，并会按 EN 1995-1-1 与德国国家附录出初步结构设计；原介绍写“不是结构设计”，已不准确 | **改列 `package`，介绍写明它会出初步设计，也写明不是结构证明。** 不写，用户就不知道那些数字从哪来、能不能用。**有一条没有字面满足，这里明文放行：** `package` 一档要求 README 写明不核合规，它只写“不是结构证明”、须由结构工程师核对签字，而它确实按 EN 1995-1-1 算利用率并选截面。放行的理由是它的 README 与我们的介绍都写明这不是结构证明，README 还写明须由工程师核对签字，读者不会把它当作合规结论。清单总注“都不是合规检查”对这一项只在这个意义上成立。已请作者在 README 补上这句，跟进记在 [RM9.205](cards.md#rm9-205)。收录条件不改，以后的包不援引此例。收录不等于认可；屋架仍不进核心（[RM-D245](rulings.md#rm-d245)）。 |
+
+### 6.125 重画符号所动的 DXF 与 PDF 导出摘要可以重取（RM-D339，2026-12-20，所有者决定）
+
+所有者原话：对“允许重取这两张 PR 的 DXF 和 PDF 导出摘要吗？”答「我允许」。
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d339"></a>RM-D339 | [RM-D337](#rm-d337) 点名的是图片基准；#1917（坐浴盆）与 #1918（自行车）还各剩 `test/woflv-table-byte-identity.test.ts` 的 DXF 与 PDF 导出摘要，云端按授权范围停下 | **可以重取，只限这两张 PR 里含重画符号的示例。** 先证明把符号换回主干的画法后这些摘要回到原值，再重取，钉值旁写旧值与原因。同一批点过头的其余家族遇到同一张表照此办；别的导出摘要、预算、上限与时限不在此列。 |
+
+### 6.126 屋面坡面加檐口基准所动的一行钉值可以重取（RM-D340，2026-12-20，所有者决定）
+
+所有者原话：对“允许重取 gable-attic.arch 的场景摘要这一行钉子吗？”答「允许」。
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d340"></a>RM-D340 | DS23 第一张 PR 给 Scene3D 的每片坡面加可选的 `datum`（檐口基准），`packages/archlang-3d/test/roof-storeys.test.ts` 里阁楼方案的 `scene` 钉值随之变（`362a7e78` → `ba03b664`）；设计稿写的时候这份夹具还不存在 | **只重取这一行。** 钉值旁写旧值、原因，以及把 `datum` 从每片坡面删掉即回到旧值；同一方案的网格、GLB、视图三行不动。别的既有钉值变动仍要先问。 |
+
+### 6.127 组合屋面与穿透部件的五项（RM-D341–RM-D345，2026-12-20，所有者决定）
+
+设计稿：[rm9.78-combined-roofs.md](design/rm9.78-combined-roofs.md) §10。协调者的建议是“第 1、3、5 项可以同意；第 2 项等 spec 腾出位置再说；第 4 项先不做，spec 放不下”；所有者原话：「按照你的建议进行。」
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d341"></a>RM-D341 | 四坡屋面怎么写 | **同意设计稿的做法**：`roof overhang` 接受已有的 `edges` 后面那三个词（`eave`、`verge`、`wall`），不加新词。spec 文字随 PR（[RM-D303](#rm-d303)），字节恒等律一条。实施卡 [RM9.313](cards.md#rm9-313)。 |
+| <a id="rm-d342"></a>RM-D342 | 半四坡的逐边檐高（`eave <mm>`，spec +19） | **等 spec 腾出位置再做，不是否决。** 与 RM9.207 争同一批码元；腾位按 RM-D206。腾出之前 RM9.313 只做四坡。 |
+| <a id="rm-d343"></a>RM-D343 | 主屋与翼部的两条谷线 | **同意设计稿的做法**：不加写法，由核心对两片已声明的坡面求交，3D、屋顶平面图和净高读同一个结果；核心加增量导出（ADR 0031）。带翼部的现有方案含义随之变，它们的净高、检查、3D 与屋顶平面图钉值可以重取：只限带翼部的方案，逐条写旧值与原因，`test/fixture-byte-identity.test.ts` 第 1 组不在内。带翼部的屋顶平面图能否对外，做完后另问（[RM-D335](#rm-d335) 第 3 项照旧）。实施卡 [RM9.314](cards.md#rm9-314)。 |
+| <a id="rm-d344"></a>RM-D344 | 老虎窗子句（spec 约 +131，现余 4） | **先不做，不是否决。** spec 放不下；设计留在设计稿 §6，腾出位置后再问。不开实施卡。 |
+| <a id="rm-d345"></a>RM-D345 | 烟囱占地算不算面积 | **同意设计稿的做法**：封闭墙环之内不算地面，WoFlV 表按 §3(3) 第 1 项扣。报告人的面积数字会变，对外的说明先给所有者看英文原文。屋面为烟囱开洞同卡做。实施卡 [RM9.312](cards.md#rm9-312)。 |
+
+### 6.128 视觉重画的范围（RM-D346、RM-D347，2026-12-20，所有者决定）
+
+所有者原话：一、「我当时在挑图页面中全选的，也就是说，我希望尽可能广地重新设计和优化这些2D视觉资源和3D视觉资源。」二、对“24 项之外是否也可以直接重画、不必再看图”答「24 项之外也可以直接重画、不必再看图。是的，只要是archlang当中的所有2D视觉资源和3D视觉资源，都可以优化。」
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d346"></a>RM-D346 | [RM9.299](cards.md#rm9-299) 第二步“只动所有者点过头的家族”，名单此前只告诉了 Codex 云端，仓库里没有 | **名单是[评审稿](design/symbol-review.md)的全部 24 项。** [RM-D337](#rm-d337) 的图片基准与 [RM-D339](#rm-d339) 的 DXF、PDF 导出摘要，对这 24 项都适用。 |
+| <a id="rm-d347"></a>RM-D347 | 24 项之外的符号，以及 3D 预览的其余家具、材质与明暗，要不要先出对照图给所有者挑 | **不必。ArchLang 的全部 2D 符号与 3D 预览都可以重画优化，取消“所有者看图点头后才重画”这一步。** 每张 PR 仍由本地先渲染看图再评代码，2D 一次只开一张。被重画的家族所移动的图片基准与 DXF、PDF 导出摘要可以重取，逐条写理由和旧值（[RM-D348](#rm-d348)）。不变：`describe()`、`lint()`、诊断逐字节不变；不新增左右手性；墨线不出占地；家具高度不变；`test/fixture-byte-identity.test.ts` 第 1 组永不重取；预算、基线、上限与 spec 字节不在内；`brand/archlang-logo-master.svg` 不在内。 |
+
+### 6.129 重画所动的基准（RM-D348，2026-12-20，受托）
+
+协调者把 [RM-D347](#rm-d347) 里自己推出来的一句交所有者确认，所有者答：「请你帮我做出最佳决策。」
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d348"></a>RM-D348 | RM-D347 把重画放开到全部 2D 符号与 3D 预览，但所有者的原话没说重画所动的图片基准与 DXF、PDF 导出摘要能不能重取 | **受托：可以重取，范围与 [RM-D337](#rm-d337)、[RM-D339](#rm-d339) 相同。** 只限被重画的家族所移动的行，逐条写理由和旧值。理由：不重取，24 项之外的重画一张也合不进来；RM-D347 列的不变项仍然挡住画法之外的变化。所有者一句话可推翻。 |
+
+### 6.130 代理自主改图与独立接手（RM-D349，2026-12-20，所有者决定）
+
+所有者明确同意 AI 本位的分析、建议和第七节的全部路线图优化，要求修改已有任务并主动补卡。新增卡的拆分、工作量和实验方法是执行设计。跨越现有边界的架构变化另行裁定。
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d349"></a>RM-D349 | 无人逐步指挥时，谁可发起、选稿和继续下一次平面修改 | **代理是直接操作者。允许宿主按已明确的目标、权限、偏好和预算自主探索、选定可回退的下一稿并交给其他程序。** 可由上游事件发起。拒绝坏候选后继续在范围内尝试。只有缺失信息会改变必要决定时才补问。保留人工干预和逐稿确认，独立复查原约定。对 [RM-D296](#rm-d296) 的第二次选择补充代理路径，保留接入者、可查验、替代对照和停手条件。[RM-D298](#rm-d298) 的离线原型扩为受托选稿与接手示例。选择不授予覆盖、发送或实施权限。沿用 [RM-D301](#rm-d301)、[RM-D307](#rm-d307)、[RM-D322](#rm-d322) 及全部原有门禁。**后注。** 此处 RM-D307 是历史引用，行业评测现按 [RM-D383](#rm-d383) 启动。七组卡与补充任务见 [v3 §3](v3.md#agent-design)。 |
+
+### 6.131 已交付任务的后续工作与 AI 本位的边界（RM-D350–RM-D352，2026-12-20）
+
+所有者要求保留已完成任务的历史，后续优化另开卡，并委托按上轮建议决定五项边界。社区模组是本次提出的研究问题。具体试验、卡号与估时是执行设计，不构成对新产品或公开接口的批准。
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d350"></a>RM-D350 | 新定位提高了已完成功能的要求，是否重写旧卡 | **所有者决定：完成记录原样保留。** 先检查在途卡，已覆盖则引用。新增缺口另开编号，注明前身、新反例、可复查验收及依赖。归档短行也不改。第一批见 [AF64–AF73](v3.md#extension-work)。 |
+| <a id="rm-d351"></a>RM-D351 | [RM-D349](#rm-d349) 的投资和实施边界 | **受托：现在不新建公共任务协议或独立包。保持核心纯、同步、确定、有界。先做合成反例与确定性对照，不启动付费评测。下游应用保持维护定位及现有生产写回、收费和增长边界。** 独立宿主反复遇到同一缺口再带证据重议。发布、评测、外发及改动铁律仍逐项按现有门禁办理。 |
+| <a id="rm-d352"></a>RM-D352 | [RM-D134](#rm-d134) 与 ADR 0036 正文状态不一致，是否借扩展改变代理入口 | **受托：沿用现有方向。** 不建本地桥或守护进程，保留客户端中立的 CLI、stdio MCP、托管 MCP，HX.3 继续搁置。RM-D134 已记受托采纳，ADR 文件仍是 Proposed。本轮保留正文状态，等新任务出现只能配对的宿主、无法用文本传递的必要状态或重复的指向需求再复议，正式修改 ADR 另走所有者门禁。第 4 条仍按 RM-D117。社区程序可自带入口，沿用 [RM-D148](#rm-d148)。 |
+
+### 6.132 屋面与材质各卡重取的钉值，和两处判断标准（RM-D353–RM-D356，2026-12-20）
+
+前两条由所有者逐项批准，只放行列出的行：每行旁边写旧值和原因，别的行或别的数字要再问。后两条受托。
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d353"></a>RM-D353 | [RM9.312](cards.md#rm9-312) 让 `gable-attic` 的屋面开洞、烟囱之内不算地面，哪些钉值可以重取 | **所有者同意（“按照你的建议进行”），只限以下各行。** 第一部分：`packages/archlang-3d/test/roof-storeys.test.ts` 的 `mesh`（`efbdd4ba` → `09760b89`）与 `glb`（`32b2116e` → `e2cae10a`）。第二部分：`test/roof-storeys.test.ts` 的 33.24 → 33.06、22.56 → 22.37、24.08 → 23.90、22.56 → 22.38、33.25 → 33.06，`net_area_m2` 的 33.24 不变；`test/headroom-ridge-byte-identity.test.ts` 的 `9feb208c` → `febf7909`、`5f3dad63` → `c511c50d`。RM8.14 按 [RM-D348](#rm-d348) 也重取同一行 `glb`，两者合并后的值在合并树上重算，各自的旧值都写在旁边。 |
+| <a id="rm-d354"></a>RM-D354 | 屋顶平面图画出斜脊（DS23），`veranda` 的两处钉值能不能动 | **所有者同意（“我同意”），只限这两处。** 图纸摘要 `983d7b89` → `4bc3cf58`，几何计算次数 4459 → 4472：多画三段斜脊，去掉“未画斜脊”的说明。 |
+| <a id="rm-d355"></a>RM-D355 | 屋顶平面图上，两端高度因整毫米取整而略有差别的交线，算屋脊还是斜脊 | **受托：两端高差不超过 1 mm 算屋脊，标较高一端的标高。** 1 mm 是图上标高的最后一位。房子转过任意角度后，屋脊两端常差零点几毫米，按原来的“同一个整数微米”会被画成没有标高的斜脊。平面上短于 1 mm 的交线仍算斜脊（`veranda` 有一段 0.352 mm），已告知所有者。 |
+| <a id="rm-d356"></a>RM-D356 | [RM-D345](#rm-d345) 说封闭墙环之内不算地面，贴着外墙的封闭内衬算不算烟囱 | **受托：外轮廓占到所在房间一半以上的墙环不算烟囱。** 环内照旧算地面，WoFlV 的计入面积不给，并写明墙名。照字面执行会让整间房变成 0 m² 而没有提示。 |
+
+### 6.133 按开放生态审查既有开发范围（RM-D357，2026-12-20，所有者定方向）
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d357"></a>RM-D357 | 开放社区创作后，如何取舍正在排队的工作 | **所有者同意开放模组生态的分析与建议，要求全面审查本体、外部分工和不再开发项。已完成任务的优化另开卡。** 继续执行 [RM-D350](#rm-d350) 至 [RM-D352](#rm-d352)。[分工实验](design/extension-scope.md)、[停排与合并](v3.md#scope-work)、AF74–79 及估时是本轮执行设计。已发布契约、现有缺陷与原批准范围照旧维护。未授权拆除接口、改铁律或 ADR、创建包、接管第三方、自动加载、联系作者或发布。 |
+
+### 6.134 重画符号的 DXF 摘要、默认平屋面的范围与 #1734 的对外说明（RM-D358–RM-D360，2026-12-21）
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d358"></a>RM-D358 | 按 [RM-D347](#rm-d347) 重画符号时，`woflv-table` 以外的 DXF 导出摘要能不能重取（[RM-D339](#rm-d339) 把其他导出摘要排除在外） | **所有者同意（“我同意”）。** 只限方案里含有重画符号的行；先证明换回旧画法能得到旧值，每行旁边写理由和旧值。其他导出、预算、基线与上限不在内。第一次用在 #1950 的 15 行。 |
+| <a id="rm-d359"></a>RM-D359 | 已声明的屋面只盖住一部分楼层时，默认平屋面还铺在哪里（#1731） | **受托，已告知所有者，可推翻：** 照旧铺在立到本层全高的墙上；只让开已声明坡面之下的房间、被坡面切低的墙和写了 `height` 的墙。 |
+| <a id="rm-d360"></a>RM-D360 | 屋顶平面图（DS23）验收与 #1734 | **所有者接受（“我接受”），并同意按给出的英文原文回复（“可以发”），#1734 已关。** 回复只有文字、没有图，是对 [RM-D335](#rm-d335) 第 3 项的一次例外；带翼部的图能否对外，仍等 RM9.314 做完再问。 |
+| <a id="rm-d361"></a>RM-D361 | RM9.208 重取 `inline:wing-attic` 一行 | 所有者把九个待决问题交给协调者定（“请你帮我做出最佳决策”，2026-12-21），以下各条均按协调者的建议。 只因屋面冲突检查要读翼部两块屋面，lint 计步 955 → 1041，图与 `describe()` 不动，`7c1a0e73` → `3ab8bdbe`，旧值写在行旁。只此一行。 |
+| <a id="rm-d362"></a>RM-D362 | RM9.305 重取屋脊图层的行 | 所有者把九个待决问题交给协调者定（“请你帮我做出最佳决策”，2026-12-21），以下各条均按协调者的建议。 屋脊虚线在文字处断开，并止于墙的内侧，两件一次做完。可重取的只有屋脊与净高图层的行（实测 44 行），同一原因移动的同类图层行另行列出；每行写理由和旧值。别的行、`describe()`/`lint()`、3D 或计步一动就停下来问。 |
+| <a id="rm-d363"></a>RM-D363 | 退进屋檐线、四周无墙的露台 | 所有者把九个待决问题交给协调者定（“请你帮我做出最佳决策”，2026-12-21），以下各条均按协调者的建议。 现在不报。离屋檐线多远说明不了有没有围护，另开 [RM9.339](cards.md#rm9-339) 改查室内与露台交界处有没有墙或门窗。 |
+| <a id="rm-d364"></a>RM-D364 | 整层都没量出净高时逐间提示 | 所有者把九个待决问题交给协调者定（“请你帮我做出最佳决策”，2026-12-21），以下各条均按协调者的建议。 净高图层开着而整层没有一间量出净高时，每间空白的房间都要说明，免得读者当成处处全高（RM9.200 的宽规则）。可重取的只有 5 行：`entry-canopy` 1、`polygon-rise` 1、`stairs-attic` 3，图形逐字节不变，每行写理由和旧值；别的行一动就停。 |
+| <a id="rm-d365"></a>RM-D365 | 待拆的屋面在 3D 里不画 | 所有者把九个待决问题交给协调者定（“请你帮我做出最佳决策”，2026-12-21），以下各条均按协调者的建议。 3D 与屋顶平面图都不画待拆的屋面，只在图上和账本里各写明一次（RM9.307 已这样做）。淡色轮廓或红色半透明都会和新屋面叠在一起。天窗同理见 [RM9.334](cards.md#rm9-334)。 |
+| <a id="rm-d366"></a>RM-D366 | #1985 收录 hausverwaltung | 所有者把九个待决问题交给协调者定（“请你帮我做出最佳决策”，2026-12-21），以下各条均按协调者的建议。 公开仓库，MIT，只把导出的图纸文件挂到房屋上，不读图纸内容，符合工具一档的条件。按回复里的说法收录，无图；回复已发。 |
+| <a id="rm-d367"></a>RM-D367 | #1980 工业提升门 | 所有者把九个待决问题交给协调者定（“请你帮我做出最佳决策”，2026-12-21），以下各条均按协调者的建议。 在范围内：给现有的门加一个可选子句，不新增种类。先由我们写设计稿（[RM9.340](cards.md#rm9-340)），定稿后欢迎报告人提 PR；回复已发。 |
+| <a id="rm-d368"></a>RM-D368 | #1731 的回复 | 所有者把九个待决问题交给协调者定（“请你帮我做出最佳决策”，2026-12-21），以下各条均按协调者的建议。 按草稿回复 #1964 的两处修正和余下两处限制；已发。 |
+| <a id="rm-d369"></a>RM-D369 | AF13 第五步给 `spec.llm.md` 加一条命令 | 所有者把九个待决问题交给协调者定（“请你帮我做出最佳决策”，2026-12-21），以下各条均按协调者的建议。 同意加，不抬上限；设计测算净增 3 个单位、剩 1 个。动手时核对确切字节，超出测算就停下来再问。第四步的工具说明字节仍须所有者另行批准。 |
+| <a id="rm-d370"></a>RM-D370 | Codex 云端停止，余下的美观项暂缓 | **所有者同意（“我同意”，2026-12-21）。** RM9.299 第二步余下 14 个家族的 2D 重画（起居 06–11、`glyphs-misc.ts` 的 04、12、16–20、衣柜 03）、[RM9.318](cards.md#rm9-318)、[RM9.319](cards.md#rm9-319)、[RM9.323](cards.md#rm9-323)、[RM9.301](cards.md#rm9-301)，以及 [RM-D347](#rm-d347) 放行的 24 个家族以外的重画，都暂缓，不是不做：卡片与评审稿保留，以后可以重开。真错误改由本机执行：[RM9.325](cards.md#rm9-325) 第一项（婴儿床 `10000x10` 画出约 3,570 万 mm，超出 `MODEL_RANGE_MM`）与 [RM9.331](cards.md#rm9-331) 第一项（山墙与窗在 3D 里消失）。RM9.301 第一项（小尺寸家具使 3D 抛错）在 `8c3fb8d95` 上复现不出（全部家族、100–10000 mm 共 1,071 次建模无一抛错），随其余项暂缓。 |
+
+### 6.135 演练场 UX 与动效统一第二轮（接 #1041；覆盖 12-18–20 的 3D 面）（RM-D371–RM-D374，2026-12-21，所有者决定）
+
+所有者原话授权本轮开工，并定下四条常设边界（对象：在 2026-11-27 #1041 已统一 2D 演练场与文档站动效令牌之后，把 12-18–20 落地的 3D 面与其余高影响 UX/动效缺口收进同一套语言）。四条只约束本轮两张卡及其拆出的 PR，不是常设授权抬预算、加语法、改 ADR 或铁律。相关既有裁定：ADR 0014、RM-D57、RM-D83、RM-D312、[RM9.236](cards.md#rm9-236)–[RM9.238](cards.md#rm9-238)、[RM9.240](cards.md#rm9-240)、[RM9.227](cards.md#rm9-227)。卡号从 [RM9.353](cards.md#rm9-353) 起；RM9.352 留给开着的短链楼层卡（#2020），本轮不占用。
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d371"></a>RM-D371 | 本轮 UX/动效卡怎么交付与合并 | **独立分支与独立 PR；本地只跑 `npm run check:quick`（动到 docs 再加 `npm run docs:build`）；按风险档做独立评审（需要时走 `REVIEW.md`）；CI 绿后 `npm run train` 合并，并核对 docs 与 playground 两站都部署成功。** 不把本轮塞进别的功能列车，也不用本地重命令代替 CI 作为合并证据。 |
+| <a id="rm-d372"></a>RM-D372 | 本轮能不能引入暗色或 `.dark` | **严格照 ADR 0014：站点只亮色，`color-scheme: only light`，不加 `.dark`。** 与 #1041 同一约束；主题切换文案若出现，仍只描述现有可访问 SVG / 对比度选项，不暗示暗色主题。 |
+| <a id="rm-d373"></a>RM-D373 | 3D/编辑器的 UX 与动效代码能不能抬启动体积上限 | **不许抬。** 尤其 `compilerPath` 现余约 221 B（[RM9.240](cards.md#rm9-240) 第 (12) 项）；本轮新代码进懒加载/子模块 chunk，不进启动路径。超了就停下来问所有者（RM-D83）；不重取 `playground/e2e/startup-chunks.baseline.json` 除非另有所有者批准。**补记（2026-12-21）：** 本轮合入后 `npm run size:embed` 量得 `compilerPath` 350,971 / 351,000（余 29 B）。纪律不变：仍不抬上限、新代码进懒加载/子模块 chunk；余量更紧，更要守住。 |
+| <a id="rm-d374"></a>RM-D374 | 合并前要不要独立的 UX/动效评审与真机核对 | **每个 PR 合并前做一次独立评审：UX 八条原则 + Motion 七条标准（含状态变化审计），并在真浏览器里手测。** 评审判“改后合并”或阻塞项修完再合；减少动效（`prefers-reduced-motion: reduce`）与默认动效都要过一遍。 |
+
+### 6.136 二维检查与选稿一致性（受托规划）
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d375"></a>RM-D375 | 如何借鉴交互示例的即时反馈与中断恢复 | **受托规划。先统一出图与检查的依赖，再让选中问题进入可见区域。**只有能定位仍读错、且规则提供可核对的几何时，才试单稿出口示意。多份方案同样达标也须保留选中原件和未授权改动的边界。复用 [RM-D349](#rm-d349) 与 [RM-D195](#rm-d195)，不另开动画、寻路、画风或游戏化项目。保持编译、导出和预算边界。 |
+
+### 6.137 3D 预览的可选展示模式（所有者，2026-12-21）
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d376"></a>RM-D376 | 可选展示模式能否使用 PBR、位图纹理和实时阴影，现在是否开工 | 所有者原话：“我同意你的建议，允许 PBR、位图纹理和实时阴影进入可选展示模式。” “暂时不实施。” **仅在主动选择的 Presentation 中放开这三项，只落档，暂不开工。** [RM-D21](#rm-d21)、[RM-D23](#rm-d23)、[RM-D94](#rm-d94)、[RM-D330](#rm-d330) 对这三项的排除在此范围内由本条更新。默认预览、标准导出、核心、预算和公开用词不变。[RM-D182](#rm-d182) 的第三方家具边界和 [RM-D370](#rm-d370) 的暂缓继续生效。沿用现有下游包和一套几何的[开发建议](design/3d-presentation.md)另列，未批准新包、变更 ADR、引入具体资源或依赖、重取基准、发布或部署。[接续条件](v3.md#presentation-3d)。 |
+
+### 6.138 3D 增强的性能前提（所有者，2026-12-21）
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d377"></a>RM-D377 | 可选展示的画质与加载、流畅度、设备覆盖如何取舍 | 所有者原话：“我希望在优化archlang 3D扩展包的同时，要保持网站运行的高性能，实现快速加载、流畅查看、丝滑运行，还要适配低端电脑和手机端，绝对不能像示例项目这样加载很长时间。” **快速加载、流畅操作、低端电脑和手机可用是每一步的交付前提。** 网站、打开 3D、开始操作和持续查看分别验收。若增强拖慢使用，先降画质、延后或撤掉该项，保留轻量可交互预览。[RM-D376](#rm-d376) 仍只许可选展示，暂不实施。[RM-D373](#rm-d373) 预算不抬。**同日补充，所有者确认“我同意你的建议”，并重申“暂时不实施。”** [验收目标](design/3d-presentation.md#performance)为网站启动因 3D 增强增加 0 B、首次点击打开 ≤2 秒、再次打开 ≤0.5 秒、操作响应 ≤100 ms、常规电脑接近 60 FPS、低端电脑和手机稳定约 30 FPS 或以上。分设备实测后才能判断达标，不放宽原有门禁。 |
+
+### 6.139 专业制图与交付的十二项借鉴（所有者，2026-12-21）
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d378"></a>RM-D378 | tsdraft 调研如何进入产品计划 | 所有者同意调研建议，要求“已有的任务补充完善，缺失的新增任务卡，合理安排优先级和依赖关系”。[逐项对照](design/tsdraft.md)补八张原卡，新增 RM9.367–375。[排期](v3.md#drafting-delivery)为本次规划判断。先复现缺陷和交付损失，再验证可读性、定位和跨图一致性。此次决定限于归档与规划。语法、金标、对外契约和已暂停工作仍按各自门槛执行。 |
+
+### 6.140 由维护者给专业工具作者打样（所有者方向，2026-12-22）
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d379"></a>RM-D379 | 谁先展示怎样用 ArchLang 开发独立专业工具 | 所有者提出这类工具“也应该由我来开发”，给潜在开发者和贡献者打样。**维护者亲自做可供社区接手、改写的独立示范工具。** [RM-D318](#rm-d318) 对自研的限制在示范范围内按本条执行，已有社区工具仍由各自作者维护。[RM-D300](#rm-d300) 的核心分工不变。[AF89](cards.md#af89) 的厨房选题及次序是执行建议。未决定重做整套水电、屋架或编辑器，也未授权建公开仓库、发包、发布或更改收录规则。 |
+
+### 6.141 八个独立开源的专业工具（所有者方向与执行判断，2026-12-22）
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d380"></a>RM-D380 | 专业工具由谁开发，放在哪里 | **所有者方向。** 所有者同意八项建议，要求“每个工具都应该有独立的开源仓库，方便社区开发者学习、使用和贡献”，并指定首个示范工具（Kitchen）“请你创建对应的GitHub公开仓库，然后作为外部包展示到archlang项目中。”**Kitchen、Furnish、Heating、Structure、Estimate、Accessibility、Solar、MEP 均纳入规划，每项一个独立开源仓库。** **执行判断（非所有者裁定）。** 按 [AF89–96](cards.md#af89) 与[分批顺序](v3.md#specialist-tools)执行。此范围更新 [RM-D318](#rm-d318)、[RM-D379](#rm-d379) 的自研取舍，保留 RM-D300 的核心分工。维护者开发、独立托管的示例在官方清单中标明外部来源，RM-D288 的第三方标记只给第三方。其余七库的创建、发布包、发版与部署分开办理。 |
+
+### 6.142 三层生态架构与 3D 包的仓库边界（所有者，2026-12-22）
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d381"></a>RM-D381 | 3D 和 Kitchen 都读核心的公开接口，是否都要独立建仓 | **所有者方向。** “我同意你的建议，请把这个三层生态架构记录到archlang的开发规划中，并且把逐步消除3D包与主仓库的工程耦合、为将来独立拆仓做准备的工作纳入开发任务卡，合理安排优先级和依赖关系。” 采用[语言与编译器核心、官方基础扩展、独立专业设计工具](design/extension-scope.md#ecosystem-layers)三层分工。3D 保留同仓的独立下游包，逐步消除工程耦合。Kitchen 等八项沿用 [RM-D380](#rm-d380)。**执行安排。** [RM9.386–392](v3.md#3d-package-work) 只准备和复议。实际迁仓、建库、改变 ADR 或发布流程及发版均未授权。可选展示仍按 [RM-D376](#rm-d376)、[RM-D377](#rm-d377) 暂缓。 |
+
+### 6.143 官方基础扩展的工程边界与独立行业评测（所有者，2026-12-22）
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d382"></a>RM-D382 | 其他四个官方基础扩展是否也准备独立维护 | **所有者要求“把这四个官方基础扩展的工程解耦工作纳入ArchLang的开发规划”。** 在 [RM-D381](#rm-d381) 的第二层，MCP（含 Worker）、VS Code、Web Component、Markdown 分别证明可以脱离主仓库源码构建、验证和回退。**执行安排。** [RM9.386、RM9.393–400](v3.md#extension-isolation-work) 复用 3D 的检查方法。保留正常的公开依赖、同仓联调和发行约定。逐项复议，不预定拆仓，不改变托管、发布权限或可见性。 |
+| <a id="rm-d383"></a>RM-D383 | 是否启动独立开放的跨工具行业评测 | **推翻 RM-D307，正式启动独立开放的行业 Benchmark。** 所有者要求“优先开展调研、标准设计和离线原型工作，暂不进行付费评测”。**执行安排。** [RM9.401–408](v3.md#open-benchmark) 以独立项目承载任务、标准、判定器和治理。ArchLang 作为潜在参评者适用同一规则。首期仅用可追溯的自造样例和本地离线工具，评测支出为零。保留 [RM-D3](#rm-d3)、[RM-D185](#rm-d185) 与既有评测铁律。既有内部数据不改称行业基准，不复跑 T3，不作竞品优劣结论。**所有者后续授权。** 创建 [Plan Handoff Bench](https://github.com/ChanMeng666/plan-handoff-bench) 独立公开仓库。发布评测结果、榜单或未来付费另行决定。 |
+
+### 6.144 云端作业（所有者，2026-12-22）
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d384"></a>RM-D384 | 本机不再开发之后，各车道、列车与发版怎么走 | **所有者决定（2026-12-22）：ArchLang 的全部工作改在云端代理上做，本机不再开发。** 取代 [RM-D194](#rm-d194) 的本地一半和“云端做不了的留本地”一句：Claude 云端是协调者与主车道并做全部钉住评审；Codex 云端是并行实施车道（`codex/` 分支），`@codex review` 只是额外的 P0/P1 网；Grok Build 做调研与浏览器视觉检查（`grok/` 分支）；Grok Bot 做同步与登录态的浏览器工作；GitHub Actions 是确定性骨干（必需检查、列车工作流、定时任务）；所有者只做批准。列车改由 GitHub Actions 运行（`train.yml`，所有者建好令牌后生效，之前逐个合并）；发版按 `docs/agents/cloud.md` § Releases，所有者每次一决。**沿用：** Claude thread 同时至多 3 个，Codex 执行者至多 2 个，各平台合计至多 5 个执行者；文件按车道划分，跨车道先合并者为准。（Codex、Grok Build、Grok Bot 的分工由 [RM-D388](#rm-d388) 取代。）细则见 `docs/agents/cloud.md`。 |
+
+### 6.145 室外台阶纳入范围（所有者，2026-12-22）
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d385"></a>RM-D385 | 讨论 #1587（gerontec）：建筑外、同一层上的几级台阶，要不要纳入 ArchLang 的范围 | 所有者答“要”。**在范围内。** **执行安排。** 先写设计稿 [RM9.410](cards.md#rm9-410)，比较三种写法，稿成后语法与 spec 字节再交所有者定。高度仍只作数据，图上不印高程（[RM-D207](#rm-d207)）。同时设[沟通台账](feedback.md)，记水位线与每个外部线程的状态。 |
+
+### 6.146 发版提速（所有者，2026-12-23）
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d386"></a>RM-D386 | 发版流程约 35 分钟，其中 20 到 30 分钟是在一台机器上重跑提交上已经通过的整套测试，能否省去并把其余步骤并行 | **所有者对五项提案答“我全部同意，请你开始优化发版速度”。** 一、`release.yml` 发布核心时不再重跑整套测试，只跑依赖构建产物的 `test:dist`，因为发版守卫已要求该提交的 CI 各平台全绿。手动发布的 `prepublishOnly` 保持整套测试不变，`docs/agents/iron-laws.md` § Releases 相应改写。二、`release/` 分支的 PR 跑全部平台，合并后即视为已证明。三、注册表、`arch-plan`、3D 与 MCPB 各自成任务并行。四、VS Code 扩展由标签直接触发发布，走同一守卫。五、3D 包对已发布核心的安装验证进入每晚任务，`npm run release:prepare` 一条命令完成版本、变更日志与生成文件。**撤回条件：** 若有缺陷只会被发版时的整套测试发现，恢复第一项。 |
+
+### 6.147 发布 1.75.0 与暂停插件镜像（所有者，2026-12-22）
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d387"></a>RM-D387 | 是否发布新版本；插件申诉未结案时发版会不会顶掉申诉 | **所有者：“请你帮我自动跑发版全流程，发布新版本”，只管这一次，已用于 1.75.0。** 版本号变动会经镜像进入 `claude-plugin` 分支并生成新的目录版本，可能关闭申诉 CASE-341598A0；所有者选“暂停镜像，照常发版”。`plugin-branch-mirror.yml` 自 2026-12-22 停用，申诉结案后恢复。 |
+
+### 6.148 云端各平台的分工（所有者，2026-12-23）
+
+| 编号 | 问题 | 决定 |
+|---|---|---|
+| <a id="rm-d388"></a>RM-D388 | 各云端平台各做什么 | **所有者决定（2026-12-23）：Claude 云端和 Codex 云端是主力开发平台；Grok Build 只做特别简单的卡；Grok Bot 只做定时、日常与营销增长任务。** 只取代 RM-D384 里 Codex、Grok Build、Grok Bot 三条车道的分工。据此安排：已部署站点的浏览器视觉检查归 Claude 与 Codex，growth 仓库里的调研与竞品归 Grok Bot，同步与登录态浏览器工作（含 OpenAI 目录上传）仍归它。**沿用：** 钉住评审与合并只由 Claude 做，执行者数量上限，只归所有者的事项，同步、登录态浏览器工作与对外发送须按所有者的安排和批准的原文。细则见 `docs/agents/cloud.md`。 |

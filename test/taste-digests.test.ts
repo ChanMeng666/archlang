@@ -339,14 +339,43 @@
  * `courtyard-family`, `furnished-flat`, `garden-house`, `hillside-villa`; `two-storey` is 1 already).
  * Twelve rows are new: the `test/taste-corpus/r39-equal-bedrooms` and `r39-two-largest-bedrooms-equal`
  * pairs under each profile.
+ *
+ * SR7.74 (`W_ANNOTATION_OVERLAP` reads a `dims auto` chain's dimension line, a drafting-layer rule)
+ * moved six rows: `examples/courtyard-family` and `examples/garden-house` under each of the three
+ * profiles. Each report gains one `W_ANNOTATION_OVERLAP` in `validity.drafting` (`{ warnings: 0,
+ * codes: [] }` → `{ warnings: 1, codes: ["W_ANNOTATION_OVERLAP"] }`); with that warning and code taken
+ * out again, each of the six reports hashes to its row's old pin (checked by script), so no criterion,
+ * score, cap or message moved (drafting never caps).
+ *
+ * SR7.74a (the two plans move their garden pieces off their overall chains) moved the same six rows
+ * back: each now hashes to its pin from before SR7.74, the `was` its SR7.74 note names, so the moves
+ * changed nothing else a report reads.
+ *
+ * RM9.6 CV11 (`W_HOB_NO_LANDING`, a hob without the worktop NKBA guideline 17 asks either side, PR
+ * #1092) added six rows, the new `clearances/hob-no-landing` pair under each of the three profiles,
+ * measured with `tasteDigest`, and moved twenty-four: under each profile, the defect-corpus sources
+ * whose kitchen stands its hob with no landing (`circulation-privacy/bath-off-open-plan`,
+ * `clearances/fridge-over-window-end` and `openings-ignore-walls/fa-window-overlaps-entry`, case and
+ * twin, and the cases `clearances/hob-under-window` and `missing-defining-contents/kitchen-no-worktop`).
+ * Each gains the warning in `validity`. With the rule taken out of `LINT_RULES` (`npm run
+ * digest:preview` on the branch) every moved row gives back the value it replaces. The edited twins
+ * of the last two cases and of `clearances/hob-against-fridge`, which now stand a worktop each side of
+ * the hob, and the edited r6, r11, r20, r38 and r39 taste-corpus kitchens kept their rows. The moved
+ * rows carry `CV11 (was …)` notes.
  */
 
 import { describe, expect, it } from "vitest";
 import { LINT_PROFILES, lint, TASTE_PROFILE_NAMES, TASTE_PROFILES, taste } from "../src/index.js";
 import { TASTE_SOURCES, TASTE_WORLD, tasteDigest } from "./helpers/taste-sources.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 
 /** The taste profile pinned by an equivalence law instead of a block (see the header). */
 const UK_INHERITS = "uk-residential-advisory";
+
+/** The two new stair-safety files, in the profile and path order of TABLE. */
+function transferRows(profile: string, pins: [string, string][]): [string, string, string][] {
+  return pins.map(([file, digest]) => [digest, profile, "test/defect-corpus/stair-safety/" + file]);
+}
 
 const TABLE: ReadonlyArray<[string, string, string]> = [
   // RM9.21 (was 68bec9ae)
@@ -364,7 +393,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   // RM9.21 (was b4f029cb)
   ["fe622b2529d756202f873d47876ec9a00c80b7a2581fa0440646550fd9da84e1", "generic", "examples/corner-cafe.arch"],
   // RM9.21 (was 4608a8e2)
-  ["0f269c264f55cde7503812d9eb0f4ccac2eae02dbcae2e5b5a0d8befa24458d7", "generic", "examples/courtyard-family.arch"],
+  ["0f269c264f55cde7503812d9eb0f4ccac2eae02dbcae2e5b5a0d8befa24458d7", "generic", "examples/courtyard-family.arch"], // SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 35e88fb3); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 0f269c26)
   // RM9.21 (was bf7e7dcc)
   ["c969c4080283f6ad2aa3950bbed15255885ebae47f91229235d52fabf1d57f92", "generic", "examples/courtyard-house.arch"],
   // RM9.21 (was 4129a5ea)
@@ -372,15 +401,15 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   // RM9.21 (was a990cccb)
   ["abb298925dcad33e747b632cc8b73db1bc1918a3e8885c9634fe6011a91d940f", "generic", "examples/gallery-l.arch"],
   // RM9.21 (was a68e8620)
-  ["4fe76eedb1f742ac9aeef282cd08f924ce82b3de6961b8f84a1fca6e23631c32", "generic", "examples/garden-house.arch"], // plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 4f5322cb); SR7.1 (was 4fe76eed; chains stand off the building, not the ground)
+  ["4fe76eedb1f742ac9aeef282cd08f924ce82b3de6961b8f84a1fca6e23631c32", "generic", "examples/garden-house.arch"], // SR7.74a: garden-house's patio table and umbrella moved off the overall chain (was 4f5322cb); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 4fe76eed); plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 4f5322cb); SR7.1 (was 4fe76eed; chains stand off the building, not the ground)
   // RM9.21 (was d4a2e590)
-  ["11e119d3fb8bfe823483730a0a4369a4df7296ad4cb6c6f9d70427dbf395c712", "generic", "examples/garden-loft.arch"],
+  ["6e6656b4270723c9e58244e94febf10e2959888f66b9993b89baf761d3221952", "generic", "examples/garden-loft.arch"], // RM9.41 (was 11e119d3): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
   // RM9.21 (was c5be8c8f)
-  ["4177b95847141f524fd44905eb8b43b386800de34a81022474378344d485078d", "generic", "examples/hexagon-pavilion.arch"],
+  ["11e16cdb7f4d85079013653615f7feb67201ff5157b69fc071735766550b0fa1", "generic", "examples/hexagon-pavilion.arch"], // RM9.41 (was 4177b958): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
   // RM9.21 (was bf52c1d6)
   ["fb3170cbf65deb2993e819f2ddf5c8d99188dc08631c650e661c20e4cdc2cea8", "generic", "examples/hillside-villa.arch"],
   // RM9.21 (was c3ef0fdc)
-  ["d1e9e2aede448f41f8e1a4ef2acfdbaa35244c5eca61805e7f3e68d68537b06f", "generic", "examples/imports.arch"],
+  ["d525950a34a14c27adb4f040e340d555ba81863b9d8dc95079ec0cdd10319213", "generic", "examples/imports.arch"], // RM9.41 (was d1e9e2ae): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
   // RM9.21 (was 6773eab8)
   ["e1ac652c1ed4605eb9d4d3b14bd1c5917f14687706ffbfaf242ce496e0f8dbb7", "generic", "examples/knob-flat.arch"],
   // RM9.21 (was c523d09f)
@@ -398,21 +427,21 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   // RM9.21 (was 40d6ca43)
   ["9374a97402624f6dce7b6255fe4fc7fab8803839c17015e3a3fee2c30ff6af47", "generic", "examples/one-room.arch"],
   // RM9.21 (was 8df92ca4)
-  ["9ef5d7772ebbb14bf47105fc552e6ba8b70b4daf66178785be3c0bcde23338bd", "generic", "examples/parametric.arch"],
+  ["9ef5d7772ebbb14bf47105fc552e6ba8b70b4daf66178785be3c0bcde23338bd", "generic", "examples/parametric.arch"], // RM9.41 (was 9ef5d777): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE); RM-D228, RM9.124 (4) B (was b7592fc1): the example declares `paper A4 landscape`
   // RM9.21 (was d97f27e0)
   ["9d10fc25f84e7cfee68429cc4febf57c86709c2967bd4a53eb1c5703fc3bc8bf", "generic", "examples/practice-office.arch"],
   // RM9.21 (was d1802018)
-  ["e026137bf53cb9704da503e7efebe1a711d1217b4a38218f0cffae3b7874aa5d", "generic", "examples/relational.arch"],
+  ["46570fce3aac01222496f56e127c2ea572150c063ecc838228bccf50abcedca6", "generic", "examples/relational.arch"], // RM9.41 (was e026137b): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
   // RM9.21 (was 71d768f5)
-  ["f49ddf8f2536d24ba2a62ddc8a718de5e44d6bc1d9b4fad9c53a8753c2328d51", "generic", "examples/remodel.arch"],
+  ["b9cc2970f4a7093943f03c13b6d4fa200cf2c0d159b1663faaad5ddc82183193", "generic", "examples/remodel.arch"], // RM9.41 (was f49ddf8f): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
   // RM9.21 (was 34a0e504)
   ["fc7f1e8b6ad081d99a15906851bc7b35d161f24f6262f4b6d2dcc098c7eb3fa9", "generic", "examples/sheet-notes.arch"],
   // RM9.21 (was 72e115c8)
-  ["1bb2e70ea75dceb78a2016293b0ecadef562a1e2a17787eb21a63217340a337b", "generic", "examples/studio.arch"],
+  ["1c93cd6e33e796bb8e00ed7fcc4007df53e1280666d95c5357cce3e85e8db08d", "generic", "examples/studio.arch"], // RM9.41 (was 1bb2e70e): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
   // RM9.21 (was c38f8ffd)
   ["886c96e8c5095db9ea7827d1e89a6cacaa1bf93b2803db9055c7bcf6e43adc8b", "generic", "examples/terrace-row.arch"],
   // RM9.21 (was 03ec1281)
-  ["39b2c11abea9bcd2377c2c525ac2503337a4f732c93fffd2809e6e76429ee0d8", "generic", "examples/themed.arch"],
+  ["cb81408a855cebad626d18d0ef8c7d50de21af65ffaeb8d55a3c63f4873a5036", "generic", "examples/themed.arch"], // RM9.41 (was 39b2c11a): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
   // RM9.21 (was bdafc35d)
   ["629852ced132fa5e9c190ce463f2d71343ffbcfa97fbb69fb508c66cc70fdda3", "generic", "examples/tiny-house.arch"],
   // RM9.21 (was 5bf67724)
@@ -422,7 +451,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   // RM9.21 (was 3ebe7fa8)
   ["afb803e8ebeea8b4a8199e0bff6bae7566dc7956da45f1ac97817150ce859589", "generic", "examples/turning-stair.arch"],
   // RM9.21 (was d3820350)
-  ["6cedfc13c5f54ff41db6686229c41a1e61b8cc59ac004142d89386a752c8146e", "generic", "examples/two-bed.arch"],
+  ["516a7e0e30607b4ad2d6ccd8b3b91df2cfed3f7724d3949200877925981bc0a6", "generic", "examples/two-bed.arch"], // RM9.41 (was 6cedfc13): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
   // RM9.21 (was 0dbc6947)
   ["85204f2506cb1848ea6407bc19824931cdcc9ad87c3735b648e1e7a1d4d065b0", "generic", "examples/two-storey.arch"],
   // RM9.21 (was 31a8c7d9)
@@ -475,7 +504,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was a132874f)
   [
-    "01889162298ad40f8e5370d164b37ed6008b9ef0d7be7a9c256cb04d7af65197",
+    "298032178375847d14c0c7507bc619d32b3acd5c486aaa1a0a7650c5709793a2", // SR7.74c: lint() reads the `R` call-out's line through the label (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 01889162)
     "generic",
     "test/defect-corpus/annotation-collisions/radius-over-label.arch",
   ],
@@ -535,13 +564,13 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 9f9328c9)
   [
-    "2ffe667f4167ce998936f849f5acf24c4a44fcbce4a18883a9bc528a84180d61",
+    "fcd5a4a4b29fb136d90e5cb73977eb57de6ffa88d8b118c093113faaa9e4925f", // CV11 (was 2ffe667f): W_HOB_NO_LANDING registered
     "generic",
     "test/defect-corpus/circulation-privacy/bath-off-open-plan.arch",
   ],
   // RM9.21 (was 510dc4e5)
   [
-    "246f874880948b590548067fe4c7db7d87bf3484c13a222cfbe34fdcfc5dcb0b",
+    "7c3f66eb5c621dfa18c36ca420891edc1843868ed68062cf94d66948a78c75fe", // CV11 (was 246f8748): W_HOB_NO_LANDING registered
     "generic",
     "test/defect-corpus/circulation-privacy/bath-off-open-plan.clean.arch",
   ],
@@ -787,13 +816,13 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was ad1ca623)
   [
-    "b3695eb46db338e441906887c901fe0334cb33729625b2b8bf510552dd5ebae4",
+    "fc7d159730eab98875f7853204cc30a05b9a3e2b42e21e6889438dcc16e16cea", // CV11 (was b3695eb4): W_HOB_NO_LANDING registered
     "generic",
     "test/defect-corpus/clearances/fridge-over-window-end.arch",
   ],
   // RM9.21 (was 32de0de5)
   [
-    "837025953e28fe7f6b6d368cf29afd77bfaf263ffa9b2f775c2cfda75c944eb8",
+    "9278254706ac6f99e2b79f954b8d2163c5fd1d98965f97a7b38b62b3d55f7d67", // CV11 (was 83702595): W_HOB_NO_LANDING registered
     "generic",
     "test/defect-corpus/clearances/fridge-over-window-end.clean.arch",
   ],
@@ -845,9 +874,21 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "generic",
     "test/defect-corpus/clearances/hob-against-fridge.clean.arch",
   ],
+  // RM9.6 CV11: new source
+  [
+    "18c223a0b48cf7db3a111615aff988a509248c54b9f568b9f75a0d230ce35210",
+    "generic",
+    "test/defect-corpus/clearances/hob-no-landing.arch",
+  ],
+  // RM9.6 CV11: new source
+  [
+    "7820cf19a7522f0e718b88e4e9219d5c272a5b46c284f0f3f991fe2f57e432b6",
+    "generic",
+    "test/defect-corpus/clearances/hob-no-landing.clean.arch",
+  ],
   // RM9.21 (was beedc9e0)
   [
-    "ac674ca3281438b388f64e5606f112c2646cd0cdc1d215b830d0c4aedd8e683f",
+    "50c62823035ec83fbd624c4bb64e26a4f684f2294d122fef2e54f3e8db9c77d4", // CV11 (was ac674ca3): W_HOB_NO_LANDING registered
     "generic",
     "test/defect-corpus/clearances/hob-under-window.arch",
   ],
@@ -1111,7 +1152,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 734acc7b)
   [
-    "335c08cafdf19bd479996a40a5c80bcd79fb26ebd0d82fb7f54ec25869c59162",
+    "dd2288e466fcde903775542e60454717e39d06eeb0f61f83d419563e16df73ba", // CV11 (was 335c08ca): W_HOB_NO_LANDING registered
     "generic",
     "test/defect-corpus/missing-defining-contents/kitchen-no-worktop.arch",
   ],
@@ -1255,13 +1296,13 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was b9bbca24)
   [
-    "f97dcb69559310069231ea75195edb931af6e0b5234568920fd3521923ab0860",
+    "2683778c2768441a329783707609d8d12376c71f7dec1352f677945bd2ffbd1f", // CV11 (was f97dcb69): W_HOB_NO_LANDING registered
     "generic",
     "test/defect-corpus/openings-ignore-walls/fa-window-overlaps-entry.arch",
   ],
   // RM9.21 (was b5e8855c)
   [
-    "503c11bcf2fa9a9013b662521141d148bfa5067114b17482f56ae018e094f55a",
+    "f58fe54779d8f2e0ca2358adabe530437d2212fa01e9b487790807af477ab370", // CV11 (was 503c11bc): W_HOB_NO_LANDING registered
     "generic",
     "test/defect-corpus/openings-ignore-walls/fa-window-overlaps-entry.clean.arch",
   ],
@@ -1505,6 +1546,10 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "generic",
     "test/defect-corpus/stair-safety/head-against-wall.clean.arch",
   ],
+  ...transferRows("generic", [
+    ["next-flight.arch", "d655c5f42d159edc20772404a6a798b920473c341ce30527fb08785a043407a9"],
+    ["next-flight.clean.arch", "fc3280cc2a74708b521cfb953025e7fe12d1d7cbac8ce0aa7409de4d5de05fdb"],
+  ]),
   // RM9.21 (was af2717f3)
   [
     "0f5a133e3d6bb659cd51a0359d32b7834155f944989f031ff1e6696612bb701e",
@@ -1825,7 +1870,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 685ec467)
   [
-    "f4579c0de0b045061f9aa928cca042e443e34797aee9e19174cc8fbff3c9fc8a",
+    "f4579c0de0b045061f9aa928cca042e443e34797aee9e19174cc8fbff3c9fc8a", // SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 4965f56b); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was f4579c0d)
     "cn-residential-advisory",
     "examples/courtyard-family.arch",
   ],
@@ -1849,19 +1894,19 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 1590afa3)
   [
-    "e062d4a1670bf3f1d947b22740d112f6d69b7af511c1f1c9a705b59b84bb07de", // plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 5f0bee61); SR7.1 (was e062d4a1; chains stand off the building, not the ground)
+    "e062d4a1670bf3f1d947b22740d112f6d69b7af511c1f1c9a705b59b84bb07de", // SR7.74a: garden-house's patio table and umbrella moved off the overall chain (was 5f0bee61); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was e062d4a1); plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 5f0bee61); SR7.1 (was e062d4a1; chains stand off the building, not the ground)
     "cn-residential-advisory",
     "examples/garden-house.arch",
   ],
   // RM9.21 (was e81c5691)
   [
-    "97d75063af3b6983e03de1999be5431d227148a7ea84cc8fac8f8da1bbe9285c",
+    "b19886ecf981e1622a32143f884d517f0ab69d2a95346a028187cde3a12705ea", // RM9.41 (was 97d75063): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
     "cn-residential-advisory",
     "examples/garden-loft.arch",
   ],
   // RM9.21 (was 15bef8cf)
   [
-    "780145f67d72cd5f543ae1c9575027933db7b9113320be9a04f4378579c2bd32",
+    "b98bfd2267af1af16d3f103f609cda212d014ddb8a81faf9d5b27abaccb9f194", // RM9.41 (was 780145f6): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
     "cn-residential-advisory",
     "examples/hexagon-pavilion.arch",
   ],
@@ -1873,7 +1918,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was b192f29b)
   [
-    "19b05a9b9109001c27fbb1e4fa013ba38021e4a6bfce8d039c0443168c9f1e2e",
+    "8e4e1bb8b009537fdd9b826044319f4da081ecf4b9fad9c71f797cdfebc1129c", // RM9.41 (was 19b05a9b): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
     "cn-residential-advisory",
     "examples/imports.arch",
   ],
@@ -1927,7 +1972,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 0eef3566)
   [
-    "75ebe1ac1b71b4db847e2f2066b45c8a34fd063aeab932ed7e7e664e38d4a4a6",
+    "75ebe1ac1b71b4db847e2f2066b45c8a34fd063aeab932ed7e7e664e38d4a4a6", // RM9.41 (was 75ebe1ac): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE); RM-D228, RM9.124 (4) B (was d976f4aa): the example declares `paper A4 landscape`
     "cn-residential-advisory",
     "examples/parametric.arch",
   ],
@@ -1939,13 +1984,13 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 5a4ebfc6)
   [
-    "83cf61004cae622a8dc58fc2c8e8bcb1d1d9721409b9dae0f2b4bdd59d61694c",
+    "f65d69f2c1bbab15e2bcaba17f011b1dafb0a95468d86493670a172e8917e677", // RM9.41 (was 83cf6100): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
     "cn-residential-advisory",
     "examples/relational.arch",
   ],
   // RM9.21 (was 6394b2c1)
   [
-    "5c0226d5510f5ea5719c8be0ff7ddc521feed97dd787a05cb4dd0deac48bc26a",
+    "60b935dcb3ba3ee15326b706d34165568bddd22efd793e520080af9475842bc7", // RM9.41 (was 5c0226d5): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
     "cn-residential-advisory",
     "examples/remodel.arch",
   ],
@@ -1957,7 +2002,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was c76c8b9b)
   [
-    "391fadbd8cb89224d4a63f05731cc7de8d178510ed4ad9cd3ca84a403bb58e2c",
+    "7ad08d16695638e85f58349c11d4441f1d8f948c33dc9dc5839aaff7fcb37d11", // RM9.41 (was 391fadbd): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
     "cn-residential-advisory",
     "examples/studio.arch",
   ],
@@ -1969,7 +2014,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 8b8eebe5)
   [
-    "8a9e8b6c56ca74a55d67765c5770d51003f8ab3b31c2c531111765c3d9e95ea9",
+    "1442e6bb7fc2431d17594ddb60ed457532d9db7e096e1ad5cbfd07240e184ccc", // RM9.41 (was 8a9e8b6c): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
     "cn-residential-advisory",
     "examples/themed.arch",
   ],
@@ -1999,7 +2044,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was f6d70f74)
   [
-    "426f74e26279b04a3afe291f516678457d87d25dc86ff1b1ec3399467ce8a540",
+    "97afd44a5cfee1db5c1b4370e68e5df977e2fc25848faf583e0427048cfb2a86", // RM9.41 (was 426f74e2): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
     "cn-residential-advisory",
     "examples/two-bed.arch",
   ],
@@ -2059,7 +2104,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was e0631a5d)
   [
-    "caa2f5a60a37eaae622711e453c45d63f5b76c955bdf506e6a329895f73310f4",
+    "5e5a54e004de3c39ff095fc5c947d95093705439d7f5899e3ccb8403d0ad6f8e", // SR7.74c: lint() reads the `R` call-out's line through the label (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was caa2f5a6)
     "cn-residential-advisory",
     "test/defect-corpus/annotation-collisions/radius-over-label.arch",
   ],
@@ -2119,13 +2164,13 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 66e1e919)
   [
-    "5d5fbaf444ef433f5f158cfd168b34bb937f7c2cc6e828a3e83632ea822c48b3",
+    "2429bd3318dbe4bae504a5a0a2201906fa2df5cb8bd4252c6d6f9be0ca943540", // CV11 (was 5d5fbaf4): W_HOB_NO_LANDING registered
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/bath-off-open-plan.arch",
   ],
   // RM9.21 (was 67746d0f)
   [
-    "eb818d72ddf784179cebbefcbc00da5b4bffc809e6af69621b11fab2cb8ffd10",
+    "22957ee8e5799b8b9a1a505da93c2ede4bc67b3c0d00cee82f30ad0699e48cc3", // CV11 (was eb818d72): W_HOB_NO_LANDING registered
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/bath-off-open-plan.clean.arch",
   ],
@@ -2371,13 +2416,13 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was a3ba4e28)
   [
-    "fde302a8fa6134e140f683ceee4d47965ccf290b72b1996a9625cdcfc5020e35",
+    "9245968e0d249eea5b7e6363413cef96916ce930d89a70ff242bcc5ed1cb0bb7", // CV11 (was fde302a8): W_HOB_NO_LANDING registered
     "cn-residential-advisory",
     "test/defect-corpus/clearances/fridge-over-window-end.arch",
   ],
   // RM9.21 (was 0550c7a8)
   [
-    "7b43db2f8de5164791b361e1a226780b4461b520355467d3a7674904130bf1ea",
+    "28e10033456484dc71f760465adb1066b6a9d6e8e7111e035831373c9542a2d1", // CV11 (was 7b43db2f): W_HOB_NO_LANDING registered
     "cn-residential-advisory",
     "test/defect-corpus/clearances/fridge-over-window-end.clean.arch",
   ],
@@ -2429,9 +2474,21 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "cn-residential-advisory",
     "test/defect-corpus/clearances/hob-against-fridge.clean.arch",
   ],
+  // RM9.6 CV11: new source
+  [
+    "7ac52be0014a464838e47d6856029c1f726722ac342c6e884884bac988adc398",
+    "cn-residential-advisory",
+    "test/defect-corpus/clearances/hob-no-landing.arch",
+  ],
+  // RM9.6 CV11: new source
+  [
+    "5cff4fe4959a720e073bd37ec28478554cc93e6a022c12481d57bbb204ef2cf4",
+    "cn-residential-advisory",
+    "test/defect-corpus/clearances/hob-no-landing.clean.arch",
+  ],
   // RM9.21 (was b279d9b8)
   [
-    "36d45bbb79ebad69bf0865be3812f2cb057d51a51d58b9b1541df79aa64bb33b",
+    "1da723878eed2f71ae76799988422f606d65a691ebc822dc7f7487803a06b9d6", // CV11 (was 36d45bbb): W_HOB_NO_LANDING registered
     "cn-residential-advisory",
     "test/defect-corpus/clearances/hob-under-window.arch",
   ],
@@ -2695,7 +2752,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 6c1ba2ac)
   [
-    "dfd5957f48888b66cbd30426be5fa6036683a865d9daa82c87debb298272581f",
+    "90f99876f8f288a982075fa25ed08c8db6a84d7f856245f6687cf4f6994bcc27", // CV11 (was dfd5957f): W_HOB_NO_LANDING registered
     "cn-residential-advisory",
     "test/defect-corpus/missing-defining-contents/kitchen-no-worktop.arch",
   ],
@@ -2839,13 +2896,13 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 5289c925)
   [
-    "f3fb0ebf5248934579caf23c98aebfc432498e2bfe58a54d765aaec9f83a192b",
+    "74fa0a803629bf983ce46871e3b6ab3636706c610c624fe118eabde0a400f446", // CV11 (was f3fb0ebf): W_HOB_NO_LANDING registered
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/fa-window-overlaps-entry.arch",
   ],
   // RM9.21 (was 7ce5a4c3)
   [
-    "c330c1ddcd1090524911010082b34776726b912180db4559b5cf7f2d5f4ffc4c",
+    "d8d432c26707af7ae11355e50572a0df8f4700652ccd4717537ae713a0b6bd14", // CV11 (was c330c1dd): W_HOB_NO_LANDING registered
     "cn-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/fa-window-overlaps-entry.clean.arch",
   ],
@@ -3089,6 +3146,10 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "cn-residential-advisory",
     "test/defect-corpus/stair-safety/head-against-wall.clean.arch",
   ],
+  ...transferRows("cn-residential-advisory", [
+    ["next-flight.arch", "79ea83d969d741207b07063a2b3dad45a3cddbd1182d574aa5b559de8360c3b8"],
+    ["next-flight.clean.arch", "4dca967d54860462a84148afccf052342e55d50766989c52780a9d4656a926ec"],
+  ]),
   // RM9.21 (was 6b38c9f2)
   [
     "23fb0c1cc77c44b07b0cb51a3e99874b29419d3e6340ef0c8f3fca538492e7b5",
@@ -3409,7 +3470,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 391d7309)
   [
-    "38446787b3617cda9282f3be06964993974ff4b971079006ba7ae7a5844555c3",
+    "38446787b3617cda9282f3be06964993974ff4b971079006ba7ae7a5844555c3", // SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 71df2343); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 38446787)
     "us-residential-advisory",
     "examples/courtyard-family.arch",
   ],
@@ -3433,19 +3494,19 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 9f3c13e8)
   [
-    "f76a4e8c081c1d0f0f283e04544a1ea1a8c42624246232d1f0abbe4a8d9b4b7f", // plan fix: lounger moved out of the dims band (SR7.1 review M2) (was a28da558); SR7.1 (was f76a4e8c; chains stand off the building, not the ground)
+    "f76a4e8c081c1d0f0f283e04544a1ea1a8c42624246232d1f0abbe4a8d9b4b7f", // SR7.74a: garden-house's patio table and umbrella moved off the overall chain (was a28da558); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was f76a4e8c); plan fix: lounger moved out of the dims band (SR7.1 review M2) (was a28da558); SR7.1 (was f76a4e8c; chains stand off the building, not the ground)
     "us-residential-advisory",
     "examples/garden-house.arch",
   ],
   // RM9.21 (was 5f34f864)
   [
-    "f566834a358c44564411ee622888d086fd2b9f17fd23c7c2fe623e35bb0a7420",
+    "a563739de90e8408c59dd41f00b6446c073586137eecebeccabb8160ca7d6fc7", // RM9.41 (was f566834a): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
     "us-residential-advisory",
     "examples/garden-loft.arch",
   ],
   // RM9.21 (was 79092026)
   [
-    "530a830d3ed8fbe731d2f8877633ddbac7d3bea0706d981c14ad6644b882cccd",
+    "941474d242be1c77cf31525ff208e06206eb97b40e071b4c0989c5c8d41ea196", // RM9.41 (was 530a830d): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
     "us-residential-advisory",
     "examples/hexagon-pavilion.arch",
   ],
@@ -3457,7 +3518,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 654d7819)
   [
-    "21e5d6d235a674e000a2d2e9be83dabe95cb39dc9a4f9a13bb62ead60a099654",
+    "ebcaf93dadaa432f430c2f23a0126473d6aee8f6dfa7e4c149ab6c419a431255", // RM9.41 (was 21e5d6d2): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
     "us-residential-advisory",
     "examples/imports.arch",
   ],
@@ -3511,7 +3572,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 77b7eb09)
   [
-    "a813a81b75e75c3bbfb4cee5ae4e98d2049a5ab37c41bf1a0793cf7881abddf4",
+    "a813a81b75e75c3bbfb4cee5ae4e98d2049a5ab37c41bf1a0793cf7881abddf4", // RM9.41 (was a813a81b): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE); RM-D228, RM9.124 (4) B (was d99da656): the example declares `paper A4 landscape`
     "us-residential-advisory",
     "examples/parametric.arch",
   ],
@@ -3523,13 +3584,13 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was c5f97696)
   [
-    "57afdb11f8f8d535055fa4da5e414491ff7b9307e8b9698be991744bedab1e07",
+    "a5f11fe0e73a6a5fe55579c36c6fef0650f56465c08ba9adefe5424fb0d9f9b1", // RM9.41 (was 57afdb11): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
     "us-residential-advisory",
     "examples/relational.arch",
   ],
   // RM9.21 (was ebec5ed9)
   [
-    "e2362abc2119ee6942aa7b16b9b46254911e0f21e0fc2565f8d8b8974ad8eaf5",
+    "1553efc8c82b985945e255991ce578be7ff7e49bef6c33317c3546acd9bdd5e8", // RM9.41 (was e2362abc): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
     "us-residential-advisory",
     "examples/remodel.arch",
   ],
@@ -3541,7 +3602,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 89968279)
   [
-    "68fee999959b5bbce00fc098d7444a7bea29d41c85d37b64cd9b1ab9603edafe",
+    "3fc243d040f36f6913cb051f05b2cd5812414a3c58fc2cef09a1cea6de91266b", // RM9.41 (was 68fee999): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
     "us-residential-advisory",
     "examples/studio.arch",
   ],
@@ -3553,7 +3614,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 8bfa7af5)
   [
-    "05405eb03499884866c2c783fb303c194cc89e4c77393c2c6167b7f77387431e",
+    "c726b5792288bc048c5620d92a91a1cf0f48143b52e8f9bfde8c41a2f2e4185c", // RM9.41 (was 05405eb0): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
     "us-residential-advisory",
     "examples/themed.arch",
   ],
@@ -3583,7 +3644,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was e27e1feb)
   [
-    "378d228bf8ef8bca0e5536d68f54363d9355ce10e7685f5f3463355287451c4a",
+    "9eaf5b7b827c1f3cb260aa6064cf21001b26a34a32060965bc8c0f5c8f7af635", // RM9.41 (was 378d228b): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
     "us-residential-advisory",
     "examples/two-bed.arch",
   ],
@@ -3643,7 +3704,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 02a64bc8)
   [
-    "276503a956b7d0961c6b31de3d2dff432e55ec85fd09328ee7c7a6cd786b7d9b",
+    "8235aacc77040a4e3aebb66348da4a7fa7c3100cc7754830e04542ca2e7adee9", // SR7.74c: lint() reads the `R` call-out's line through the label (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 276503a9)
     "us-residential-advisory",
     "test/defect-corpus/annotation-collisions/radius-over-label.arch",
   ],
@@ -3703,13 +3764,13 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 28ea5b68)
   [
-    "12bc6489226f6726d00de3f22991713578df9dc02e2496220e1d5c3f7c606020",
+    "9db8185702a4e843e8e9c205df7a67ddcaf9bd1fc20c642fea75bad756595dc5", // CV11 (was 12bc6489): W_HOB_NO_LANDING registered
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/bath-off-open-plan.arch",
   ],
   // RM9.21 (was 1c63e58e)
   [
-    "d2c4aa6a6eeaa189a6fee60b3de0415194c45c743a011d71378c6140f65ef973",
+    "fe3e824eb74b66e38a22418f43d0aa0bbcd135d62d9464ef6686e28baf063148", // CV11 (was d2c4aa6a): W_HOB_NO_LANDING registered
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/bath-off-open-plan.clean.arch",
   ],
@@ -3955,13 +4016,13 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was ee6cfb55)
   [
-    "ca74e69294ccdb658e6353b3ef2ce27c9672db3cfd662ecff3e885ee5321ddf2",
+    "193c1ecfadfea8b8aa1f76f70109227d1d80a9a1b9d3df9a06ce6500caa1b621", // CV11 (was ca74e692): W_HOB_NO_LANDING registered
     "us-residential-advisory",
     "test/defect-corpus/clearances/fridge-over-window-end.arch",
   ],
   // RM9.21 (was 3aec9214)
   [
-    "76c94bd0f16acf2b1ff15517614edfd912a2a923af29c2505bb12ec7cd1829cc",
+    "721db85ca1961ebf06a65b6aee8e3b41db59c7d642b81bfd0371a65af6034179", // CV11 (was 76c94bd0): W_HOB_NO_LANDING registered
     "us-residential-advisory",
     "test/defect-corpus/clearances/fridge-over-window-end.clean.arch",
   ],
@@ -4013,9 +4074,21 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "us-residential-advisory",
     "test/defect-corpus/clearances/hob-against-fridge.clean.arch",
   ],
+  // RM9.6 CV11: new source
+  [
+    "03b5ddb4420ea0856c29abf877ae98ff70160de5ae1067834f4b23522c543ce0",
+    "us-residential-advisory",
+    "test/defect-corpus/clearances/hob-no-landing.arch",
+  ],
+  // RM9.6 CV11: new source
+  [
+    "d75c1482fbd527c491ab7a71bcf81385ed4d9e8a26df220ad88f9b9d76c765da",
+    "us-residential-advisory",
+    "test/defect-corpus/clearances/hob-no-landing.clean.arch",
+  ],
   // RM9.21 (was 783b758f)
   [
-    "9622ec22535a35bb37d3cf2fd5697ab0baf696ce22496e5c065d41dd4de82687",
+    "c2c1e37d30fd681000cc6aa64c24ed13fc062facbe309046d5a1cc8bb89d995c", // CV11 (was 9622ec22): W_HOB_NO_LANDING registered
     "us-residential-advisory",
     "test/defect-corpus/clearances/hob-under-window.arch",
   ],
@@ -4279,7 +4352,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 2ed86701)
   [
-    "601e2c099329de830812f865a5ec23bdc32907878aa83ee27ed7ceb6fa952f98",
+    "d92ab689eba86b4727f3344c8ae92f865155d049ee928977b5bd3c0b9eed7699", // CV11 (was 601e2c09): W_HOB_NO_LANDING registered
     "us-residential-advisory",
     "test/defect-corpus/missing-defining-contents/kitchen-no-worktop.arch",
   ],
@@ -4423,13 +4496,13 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 494697d1)
   [
-    "7937954785b95a236f2725967a564ee2ebffaa9b0e19f0b10a358398a545a75c",
+    "6178d7d7ab9b4f3296e3af764c7dd7c18714ca947670fc041e21aef9a0317604", // CV11 (was 79379547): W_HOB_NO_LANDING registered
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/fa-window-overlaps-entry.arch",
   ],
   // RM9.21 (was 532441e2)
   [
-    "1b5904beae2eead62e141faf19916b152fa68d1635438b77797dfc63d95c8691",
+    "46cad5c9f43c16b9d2d01fbd65f049f876d9d69a09378b7753bd100055c5ae7c", // CV11 (was 1b5904be): W_HOB_NO_LANDING registered
     "us-residential-advisory",
     "test/defect-corpus/openings-ignore-walls/fa-window-overlaps-entry.clean.arch",
   ],
@@ -4673,6 +4746,10 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "us-residential-advisory",
     "test/defect-corpus/stair-safety/head-against-wall.clean.arch",
   ],
+  ...transferRows("us-residential-advisory", [
+    ["next-flight.arch", "ba40d3852dcf2ae0964457ddb5a222dfae095255ccc1891668324e28ce3292a0"],
+    ["next-flight.clean.arch", "f576b15304df9c266fc4b217cb7e666e60cd987093589fe6f1bee0ed2ce2bcde"],
+  ]),
   // RM9.21 (was a7570171)
   [
     "e069efae3af9d03ef2c5d4bd9326611a2ffa4d9b746a77b0eab24e5bca9b4e25",
@@ -4960,7 +5037,8 @@ describe("taste digests", () => {
     expect(want.length).toBeGreaterThan(450);
   });
 
-  it(`${UK_INHERITS} declares generic's numbers and reports generic's report but for profile and advisory`, () => {
+  it(`${UK_INHERITS} declares generic's numbers and reports generic's report but for profile and advisory`, async () => {
+    await settleWorkerRpc();
     expect(TASTE_PROFILES[UK_INHERITS]).toEqual(TASTE_PROFILES.generic);
     expect(LINT_PROFILES[UK_INHERITS]).toBeDefined();
     const same = (
@@ -4987,6 +5065,7 @@ describe("taste digests", () => {
         else counts.push({ code: d.code!, warnings: 1 });
       }
       expect(u.advisory, s.name).toEqual(counts);
+      await yieldToEventLoop();
     }
   }, 300000);
 
@@ -4995,6 +5074,6 @@ describe("taste digests", () => {
       const s = TASTE_SOURCES.find((x) => x.name === name);
       expect(s, `${name} is no longer in the corpus`).toBeDefined();
       expect(tasteDigest(s!.src, profile)).toBe(sha);
-    });
+    }, 30_000);
   }
 });

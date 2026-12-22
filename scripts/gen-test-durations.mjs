@@ -13,9 +13,16 @@
 // the old table override the new rows. A vitest JSON report (`--reporter=json`) is refused: its per-file span
 // is first test start to last test end, without import and collect time, so its rows would not compare.
 // Not a drift artifact: a stale table costs balance, never correctness.
+// Writing the repo's own table (`-o test/.durations.json`) then checks that check:quick's budget picks
+// (`BUDGET_PICKS`, scripts/gate-select.mjs) still fit on the real tree, at the table and 1.3 times it, and exits 1
+// naming each pick that no longer does: the table is written, and the budget is the owner's call.
+// `--check` alone runs that check on the current table and writes nothing.
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { BUDGET_PICKS, budgetMisses } from "./gate-select.mjs";
+import { nearestTests } from "./nearest-tests.mjs";
 
 const usable = (s) => typeof s === "number" && Number.isFinite(s) && s >= 0;
 
@@ -81,20 +88,59 @@ export function readRun(path) {
   return run;
 }
 
+/**
+ * Check the budget picks on the tree at `root` with `table`: 0 and one line when all fit, else 1 and a line
+ * per pick that no longer fits.
+ */
+function budgetCheck(root, table) {
+  const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 1 << 26,
+  })
+    .split("\n")
+    .map((f) => f.trim().replace(/\\/g, "/"))
+    .filter(Boolean);
+  const misses = budgetMisses({
+    ROOT: root,
+    files,
+    durations: table,
+    related: nearestTests(root, [BUDGET_PICKS.pinsFrom]),
+  });
+  if (misses.length === 0) {
+    console.log("budget check: every BUDGET_PICKS pick fits, at the table and 1.3 times it");
+    return 0;
+  }
+  for (const m of misses) console.error(`budget check: ${m}`);
+  console.error(
+    "budget check: the table is written, but check:quick would cut the picks above. Raising a budget in " +
+      "scripts/gate-select.mjs is the owner's call; bring them this list.",
+  );
+  return 1;
+}
+
 function main(argv) {
   let out;
   let useMedian = false;
+  let check = false;
   const inputs = [];
   const drop = [];
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "-o" || argv[i] === "--out") out = argv[++i];
     else if (argv[i] === "--median") useMedian = true;
     else if (argv[i] === "--drop") drop.push(argv[++i]);
+    else if (argv[i] === "--check") check = true;
     else inputs.push(argv[i]);
   }
-  if (!out || inputs.length === 0 || drop.some((d) => !d)) {
+  const root = process.cwd();
+  const repoTable = resolve(root, "test", ".durations.json");
+  if (check && !out && inputs.length === 0 && drop.length === 0) {
+    return budgetCheck(root, JSON.parse(readFileSync(repoTable, "utf8")));
+  }
+  if (check || !out || inputs.length === 0 || drop.some((d) => !d)) {
     console.error(
-      "usage: gen-test-durations.mjs -o <table.json> [--median] [--drop <file>]... <map.json | run dir>...",
+      "usage: gen-test-durations.mjs -o <table.json> [--median] [--drop <file>]... <map.json | run dir>...\n" +
+        "       gen-test-durations.mjs --check",
     );
     return 2;
   }
@@ -113,13 +159,12 @@ function main(argv) {
   try {
     old = JSON.parse(readFileSync(out, "utf8"));
   } catch {}
-  const root = process.cwd();
   const exists = (f) => existsSync(resolve(root, f));
   const { table, rows, kept, dropped } = mergeTables({ old, runs, useMedian, exists, drop });
   writeFileSync(out, `${JSON.stringify(table, null, 2)}\n`);
   console.log(`${runs.length} run(s)${useMedian ? ", median" : ""}: ${rows} rows, ${kept} kept, ${dropped} dropped`);
   console.log(`${Object.keys(table).length} files -> ${out}`);
-  return 0;
+  return resolve(out) === repoTable ? budgetCheck(root, table) : 0;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))

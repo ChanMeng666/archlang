@@ -14,6 +14,7 @@ import {
   VERSION,
   allowedFlags,
   parseArgs,
+  parseOverlays,
   setImportRoot,
   usageError,
   usageErrorFor,
@@ -107,6 +108,12 @@ async function dispatch(argv: readonly string[], io: CliIo): Promise<CommandResu
   // through `makeNodeWorld` (EH-D7). A missing directory is a usage error, before anything runs.
   const rootError = setImportRoot(args.importRoot);
   if (rootError) return usageErrorFor(io, command.name, rootError);
+
+  // 8. `--overlay`: every name it lists must be one the CLI draws, before anything renders.
+  if (args.overlay !== undefined) {
+    const parsed = parseOverlays(args.overlay);
+    if ("error" in parsed) return usageErrorFor(io, command.name, parsed.error);
+  }
 
   switch (cmd) {
     case "compile":

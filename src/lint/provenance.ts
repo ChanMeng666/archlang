@@ -61,14 +61,22 @@ const conv = (note: string): RuleConvention => ({ verification: "convention", no
 
 // --- the documents, one place each --------------------------------------------------------------
 
-/** GB 50096-2011, read in full in a university-hosted PDF (`archlang-lab` prior-art.md §3.1). */
+/** GB 50096-2011, read in full in a university-hosted PDF. */
 const gb50096 = (clause: string): RuleSource => ({
   document: "GB 50096-2011 住宅设计规范 (Design code for residential buildings)",
   clause,
   edition: "2011",
   verification: "S-full",
-  note: "full text read in a third-party copy, not the publisher's; partly superseded by GB 55038-2025, not yet read",
+  note: "Full text read in a university-hosted copy. GB 55038-2025 partly supersedes this standard.",
 });
+const gb55038 = (clause: string): RuleSource => ({
+  document: "GB 55038-2025 住宅项目规范 (Residential project code)",
+  clause,
+  edition: "2025",
+  verification: "V",
+  note: "Ministry text republished by the Pingliang housing bureau, PDF p. 12.",
+});
+const gbBathRepeal = "MOHURD Announcement 2025 No. 39 [V] repealed §5.4.4 and left §§5.4.1–5.4.2 in place.";
 /** GB 50096-2011 5.7.4, read only in an article quoting it. */
 const gb50096Stair = (clause: string): RuleSource => ({
   ...gb50096(clause),
@@ -98,7 +106,7 @@ const adk = (clause: string): RuleSource => ({
   edition: "2013",
   verification: "V",
 });
-/** The IRC: the ICC text was not readable (`prior-art.md` §3.2); each row's note says what was read instead. */
+/** The IRC: the ICC text was not readable (prior-art survey §3.2); each row's note says what was read instead. */
 const irc = (clause: string, note: string, edition = "2021"): RuleSource => ({
   document: "International Residential Code",
   clause,
@@ -141,7 +149,7 @@ const NO_PASSAGE_AREA = /* @__PURE__ */ pure(() =>
   conv("exempt, no floor: a passage is judged by its width, never its area"),
 );
 const OFF = /* @__PURE__ */ pure(() => conv("off by default; a profile sets it"));
-/** IRC R304, as read: a forum quote of the 2012 text (`prior-art.md` §3.2, `design-taste.md` §2.5). */
+/** IRC R304, as read: a forum quote of the 2012 text (prior-art survey §3.2, taste notes §2.5). */
 const R304_NOTE = "second-hand: a forum quote of the 2012 text (thebuildingcodeforum.com); the 2021 text was not read";
 const R311_6_NOTE = "second-hand, the source not named in the research record; the ICC text was not read";
 const R311_3_NOTE = "read verbatim in two state training copies (Indiana DHS, Montana DLI), not the ICC text";
@@ -180,8 +188,14 @@ const DEFAULTS: Readonly<Record<string, RuleProvenance>> = /* @__PURE__ */ pure(
     "A standing person's footprint as a circle 600 mm across; ArchLang's own figure, read from no source.",
   ),
   minOutsideShellM2: CONVENTION,
-  "minRoomAreaByUseM2.wc": gb50096("5.4.2 item 5"),
-  "minRoomAreaByUseM2.bath": gb50096("5.4.2 items 2 and 3"),
+  "minRoomAreaByUseM2.wc": {
+    ...gb50096("5.4.2(5)"),
+    note: `A toilet alone. ${gbBathRepeal}`,
+  },
+  "minRoomAreaByUseM2.bath": {
+    ...gb50096("5.4.2(2)–(3)"),
+    note: `A bathing fixture paired with a toilet or washbasin. GB 55038-2025 §4.1.6 [V] gives 2.50 m² when all three share a room, as does GB 50096-2011 §5.4.1 [S-full]. ${gbBathRepeal}`,
+  },
   "minRoomAreaByUseM2.storage": NO_STORE_AREA,
   "minRoomAreaByUseM2.utility": NO_STORE_AREA,
   "minRoomAreaByUseM2.hall": NO_PASSAGE_AREA,
@@ -208,12 +222,23 @@ const DEFAULTS: Readonly<Record<string, RuleProvenance>> = /* @__PURE__ */ pure(
   stairMinGoingMm: adk("Table 1.1, private stair"),
   stairMaxPitchRatio: conv("no pitch cap by default; a profile sets one"),
   stairDrawnMaxRiseMm: adk("Table 1.1, private stair"),
+  stairHeadroomMm: {
+    ...adk("1.11 and Diagram 1.3"),
+    note: "1.13 and Diagram 1.4 accept less for a loft conversion in a dwelling where there is not room for 2 m: 1.9 m at the centre of the stair's width, 1.8 m at its side",
+  },
   hobLandingMm: {
     document: "NKBA Kitchen Planning Guidelines with Access Standards",
     clause: "guideline 17",
     edition: null,
     verification: "V",
     note: "12 in (305 mm), the lesser of its two landing figures; read in NKBA's own PDF (kb.nkba.org, uploaded 2022-05), which names no edition",
+  },
+  hobLandingLongMm: {
+    document: "NKBA Kitchen Planning Guidelines with Access Standards",
+    clause: "guideline 17",
+    edition: null,
+    verification: "V",
+    note: '15 in (381 mm), the greater of its two landing figures, from the same sentence as hobLandingMm\'s: "a minimum of 12" of landing area on one side of a cooking surface and 15" on the other side"; read in NKBA\'s own PDF (kb.nkba.org, uploaded 2022-05), which names no edition',
   },
   maxHingedLeafMm: {
     document: "International Building Code",
@@ -259,11 +284,12 @@ const PROFILES: Readonly<Record<string, Readonly<Record<string, RuleProvenance>>
     ),
   },
   "cn-residential-advisory": {
-    roomAreaMeasure: gb50096("5.2-5.4 (使用面积)"),
-    "minRoomAreaByUseM2.bedroom": gb50096("5.2.1"),
+    roomAreaMeasure: { ...gb55038("4.1.1, 4.1.4, 4.1.6 (使用面积)"), also: [gb50096("5.2–5.4 (使用面积)")] },
+    "minRoomAreaByUseM2.bedroom": gb55038("4.1.1(1)"),
     "minRoomAreaByUseM2.living": gb50096("5.2.2"),
-    "minRoomAreaByUseM2.kitchen": gb50096("5.3.1"),
-    minDoubleBedroomAreaM2: gb50096("5.2.1"),
+    "minRoomAreaByUseM2.kitchen": gb55038("4.1.4"),
+    "minRoomShortSideByUseMm.bedroom": gb55038("4.1.1(3)"),
+    minDoubleBedroomAreaM2: gb50096("5.2.1(1)"),
     minEntryPassageWidthMm: gb50096("5.7.1"),
     "minPathClearWidthByUseMm.bedroom": gb50096("5.7.1"),
     "minPathClearWidthByUseMm.living": gb50096("5.7.1"),
@@ -311,6 +337,10 @@ const PROFILES: Readonly<Record<string, Readonly<Record<string, RuleProvenance>>
     wcSideClearanceMm: irc("P2705.1", P2705_NOTE),
     stairMaxRiseMm: irc("R311.7.5.1", R311_7_NOTE),
     stairMinGoingMm: irc("R311.7.5.2", R311_7_NOTE),
+    stairHeadroomMm: {
+      ...irc("R311.7.2", "read in the ICC's own text (codes.iccsafe.org), 6 ft 8 in"),
+      verification: "V",
+    },
     exitApproachMm: irc("R311.3", R311_3_NOTE),
   },
 }));

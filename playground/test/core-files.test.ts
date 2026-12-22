@@ -215,6 +215,20 @@ describe("coreFiles (vite.config.js's compiler chunk)", () => {
       expect(names(readFileSync(join(SRC, f), "utf8"), String.raw`\./compiler\.js`), f).toContain("compile");
   });
 
+  it("the modules a first use loads take describe() from the door, which serves the one without the clear-height readers", () => {
+    // `describe` from `archlang` is the one that reads the opt-in `headroom` and `woflv` facts, and
+    // with them their readers; the door's is `describeWithoutClearHeights`. The next test holds
+    // every module those two import statically to the same.
+    const SRC = join(REPO, "playground/src");
+    const DESCRIBES = /^(?:import|export)\s*\{[^}]*\bdescribe\b[^}]*\}\s*from\s*"([^"]+)";?$/gm;
+    const from = (text: string) => [...text.matchAll(DESCRIBES)].map((m) => m[1]);
+    for (const f of ["actions.ts", "compile-worker.ts"])
+      expect(from(readFileSync(join(SRC, f), "utf8")), f).toEqual(["./compiler.js"]);
+    expect(from(readFileSync(join(SRC, "compiler.ts"), "utf8"))).toEqual(["archlang/compile-path"]);
+    // The probe is live.
+    expect(from('import { describe, diagnosticToJson } from "archlang";')).toEqual(["archlang"]);
+  });
+
   it("src/first-use-path.ts names exactly what the header actions and the compile job take from the core beyond the door", () => {
     // Card EB.2: a name the actions or the compile worker import from `archlang` without the entry
     // would sit in a core chunk with edit mode's code, which a first use would then load with them
@@ -249,6 +263,8 @@ describe("coreFiles (vite.config.js's compiler chunk)", () => {
     const used = [...new Set([...reached].flatMap(imported))];
     const entry = reexported(readFileSync(join(REPO, "src/first-use-path.ts"), "utf8"));
     expect(used).toContain("diagnosticToJson");
+    // The door's names are subtracted below, so the other `describe` would pass there unseen.
+    expect(used, "describe comes from the door, never from archlang").not.toContain("describe");
     // Card 3.18: what the actions run only on a press comes through their lazy door, never here.
     expect(reached.has("press-core.ts"), "press-core.ts is imported dynamically only").toBe(false);
     expect(used).not.toContain("finish");

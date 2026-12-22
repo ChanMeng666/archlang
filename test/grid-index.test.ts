@@ -1,10 +1,29 @@
-/** GridIndex; room-overlap grid ≡ O(n²) (T3.7); room-overlap listing cap; GridIndex extreme extents; overlapIndex ≡ a full scan. */
+/** GridIndex; room-overlap grid ≡ O(n²) (T3.7); room-overlap listing cap; GridIndex extreme extents, `cellsSpanned`, `cellsFilled`, `overflows`, `rangeCells` and the fallback's `pay`; overlapIndex ≡ a full scan; costedOverlapIndex pays each walked cell (RM9.147) and prices its fallback (RM9.148). */
 
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import { compile } from "../src/index.js";
-import { boxesMeet, GridIndex, overlapIndex } from "../src/geometry/grid-index.js";
+import {
+  boxesMeet,
+  cellsFilled,
+  cellsSpanned,
+  CELL_FILL_READS,
+  CELL_WALK_READS,
+  costedOverlapIndex,
+  GridIndex,
+  MAX_CELLS_PER_BOX,
+  overflows,
+  overlapIndex,
+} from "../src/geometry/grid-index.js";
 import { resolvePlan } from "../src/analyze.js";
+import { buildLintContext } from "../src/lint/context.js";
+import { boundaryNoWall } from "../src/lint/rules/enclosure.js";
+import { LINT_RULES } from "../src/lint/rules/index.js";
+import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
+import { lintStoreys } from "../src/lint/storeys.js";
+import { countAnalysisSteps } from "../src/analysis-steps.js";
+import { MAX_EVAL_STEPS } from "../src/expr.js";
+import { RING_READS_PER_STEP } from "../src/geometry/polygon.js";
 import { MAX_OVERLAP_PAIRS_LISTED, type RRoom } from "../src/ir.js";
 import { roomOverlapNamer } from "../src/naming.js";
 import { classifyLabelUses } from "../src/vocabulary.js";
@@ -190,6 +209,148 @@ describe("GridIndex extreme extents", () => {
     const huge = { minX: -1e12, minY: -1e12, maxX: 1e12, maxY: 1e12 };
     expect(a.queryBox(huge)).toEqual(b.queryBox(small));
   });
+
+  // Card RM9.128: the cells an insert fills, known before it fills them. A point query visits an item once
+  // per cell it was bucketed into, so walking every cell of the box counts them; an overflowed item is
+  // visited once, from the overflow list, and counts as the cap.
+  it("cellsSpanned is the cells insert buckets a box into, capped, and 0 for a dropped box", () => {
+    const filled = (box: { minX: number; minY: number; maxX: number; maxY: number }, cell: number): number => {
+      const g = new GridIndex<number>(cell);
+      g.insert(box, 0);
+      let n = 0;
+      g.forEach(box, () => n++);
+      return n;
+    };
+    for (const [box, cell] of [
+      [{ minX: 0, minY: 0, maxX: 250, maxY: 50 }, 100],
+      [{ minX: -0.5, minY: -0.5, maxX: 0.5, maxY: 0.5 }, 1],
+      [{ minX: 0, minY: 0, maxX: 700, maxY: 700 }, 6.47],
+      [{ minX: -1e3, minY: 3, maxX: 1e3, maxY: 3 }, 7],
+    ] as const) {
+      expect(cellsSpanned(box, cell), JSON.stringify(box)).toBe(filled(box, cell));
+    }
+    expect(cellsSpanned({ minX: 0, minY: 0, maxX: 700, maxY: 700 }, 6.47)).toBe(109 * 109);
+    // Past the cap, and a box that cannot be bucketed: the overflow list, charged as the cap.
+    expect(filled({ minX: 0, minY: 0, maxX: 1e12, maxY: 200 }, 100)).toBe(1);
+    expect(cellsSpanned({ minX: 0, minY: 0, maxX: 1e12, maxY: 200 }, 100)).toBe(MAX_CELLS_PER_BOX);
+    expect(cellsSpanned({ minX: Number.NaN, minY: 0, maxX: 10, maxY: 10 }, 100)).toBe(MAX_CELLS_PER_BOX);
+    expect(cellsSpanned({ minX: 0, minY: 0, maxX: Infinity, maxY: 10 }, 100)).toBe(MAX_CELLS_PER_BOX);
+    expect(cellsSpanned({ minX: 500, minY: 0, maxX: 10, maxY: 10 }, 100)).toBe(0);
+    // Asked in `insert`'s order: an infinite extent overflows even when the box is also inverted, and a
+    // one-cell box whose indices are past stepping (2^60) overflows however few cells it spans.
+    for (const box of [
+      { minX: 0, minY: 0, maxX: -Infinity, maxY: 10 },
+      { minX: 2 ** 60, minY: 0, maxX: 2 ** 60, maxY: 10 },
+    ]) {
+      expect(cellsSpanned(box, 100), JSON.stringify(box)).toBe(MAX_CELLS_PER_BOX);
+      const g = new GridIndex<string>(100);
+      g.insert(box, "x");
+      expect(g.queryBox({ minX: 5e5, minY: 5e5, maxX: 5e5 + 1, maxY: 5e5 + 1 }), JSON.stringify(box)).toEqual(["x"]);
+    }
+  });
+
+  // Card RM9.130: what the joinery's split phase charges an insert. A bucketed box fills its cells, the
+  // cap's worth included; a box past the cap or that cannot be bucketed is one overflow entry.
+  it("cellsFilled is the cells insert fills: cellsSpanned when bucketed, one for an overflow entry", () => {
+    const filled = (box: { minX: number; minY: number; maxX: number; maxY: number }, cell: number): number => {
+      const g = new GridIndex<number>(cell);
+      g.insert(box, 0);
+      let n = 0;
+      g.forEach(box, () => n++);
+      return n;
+    };
+    for (const [box, cell] of [
+      [{ minX: 0, minY: 0, maxX: 250, maxY: 50 }, 100],
+      [{ minX: 0, minY: 0, maxX: 700, maxY: 700 }, 6.47],
+      [{ minX: 0, minY: 0, maxX: 12_799, maxY: 12_799 }, 100],
+    ] as const) {
+      expect(cellsFilled(box, cell), JSON.stringify(box)).toBe(filled(box, cell));
+      expect(cellsFilled(box, cell)).toBe(cellsSpanned(box, cell));
+    }
+    expect(cellsFilled({ minX: 0, minY: 0, maxX: 12_799, maxY: 12_799 }, 100)).toBe(MAX_CELLS_PER_BOX);
+    for (const box of [
+      { minX: 0, minY: 0, maxX: 12_799, maxY: 12_800 },
+      { minX: 0, minY: 0, maxX: 1e12, maxY: 200 },
+      { minX: Number.NaN, minY: 0, maxX: 10, maxY: 10 },
+      { minX: 0, minY: 0, maxX: Infinity, maxY: 10 },
+      { minX: 0, minY: 0, maxX: -Infinity, maxY: 10 },
+      { minX: 2 ** 60, minY: 0, maxX: 2 ** 60, maxY: 10 },
+    ]) {
+      expect(cellsFilled(box, 100), JSON.stringify(box)).toBe(1);
+    }
+    expect(cellsFilled({ minX: 500, minY: 0, maxX: 10, maxY: 10 }, 100)).toBe(0);
+  });
+
+  // Card RM9.130 fix rounds 1 and 2: what a query walks, known before it walks, and which boxes overflow.
+  it("rangeCells is the cells a query's range walks off the fallback; overflows is insert's verdict", () => {
+    const g = new GridIndex<number>(100);
+    g.insert({ minX: 0, minY: 0, maxX: 250, maxY: 50 }, 0); // 3 cells
+    g.insert({ minX: 0, minY: 0, maxX: 50, maxY: 50 }, 1); // 1 cell, shared
+    g.insert({ minX: 0, minY: 0, maxX: 1e12, maxY: 50 }, 2); // overflow
+    expect(g.overflowSize).toBe(1);
+    const near = { minX: 0, minY: 0, maxX: 150, maxY: 150 };
+    expect(g.takesFallback(near)).toBe(false);
+    expect(g.rangeCells(near)).toBe(4);
+    // A range past the buckets (3) plus 64 cells takes the fallback.
+    expect(g.takesFallback({ minX: -10_000, minY: -10_000, maxX: 10_000, maxY: 10_000 })).toBe(true);
+    expect(g.rangeCells({ minX: 500, minY: 0, maxX: 10, maxY: 10 })).toBe(0);
+    for (const [box, over] of [
+      [{ minX: 0, minY: 0, maxX: 250, maxY: 50 }, false],
+      [{ minX: 0, minY: 0, maxX: 12_799, maxY: 12_799 }, false],
+      [{ minX: 0, minY: 0, maxX: 12_799, maxY: 12_800 }, true],
+      [{ minX: Number.NaN, minY: 0, maxX: 10, maxY: 10 }, true],
+      [{ minX: 0, minY: 0, maxX: -Infinity, maxY: 10 }, true],
+      [{ minX: 2 ** 60, minY: 0, maxX: 2 ** 60, maxY: 10 }, true],
+      [{ minX: 500, minY: 0, maxX: 10, maxY: 10 }, false],
+    ] as const) {
+      expect(overflows(box, 100), JSON.stringify(box)).toBe(over);
+      const h = new GridIndex<number>(100);
+      h.insert(box, 0);
+      expect(h.overflowSize, JSON.stringify(box)).toBe(over ? 1 : 0);
+    }
+  });
+
+  // Card RM9.130 fix round 2: on the fallback, `pay` hears of each read before it is made: the column
+  // count before the column keys, a column's row count before its rows, a bucket's length before its
+  // items. A `pay` that throws ends the walk; off the fallback it is never called.
+  it("forEach's pay is told each fallback read before it is made, and a throw stops the walk", () => {
+    const g = new GridIndex<string>(100);
+    g.insert({ minX: 0, minY: 0, maxX: 50, maxY: 150 }, "a"); // column 0, rows 0 and 1
+    g.insert({ minX: 0, minY: 0, maxX: 50, maxY: 50 }, "b"); // column 0, row 0
+    g.insert({ minX: 900, minY: 0, maxX: 950, maxY: 50 }, "c"); // column 9, row 0
+    g.insert({ minX: 0, minY: 0, maxX: 1e12, maxY: 50 }, "o"); // overflow
+    const far = { minX: -10_000, minY: -10_000, maxX: 10_000, maxY: 10_000 };
+    expect(g.takesFallback(far)).toBe(true);
+    const log: string[] = [];
+    g.forEach(
+      far,
+      (item) => log.push(item),
+      (n) => log.push(`pay ${n}`),
+    );
+    // The columns (2), column 0 (2 rows), column 9 (1 row); then each bucket before its items.
+    expect(log).toEqual(["pay 2", "pay 2", "pay 1", "pay 2", "a", "b", "pay 1", "a", "pay 1", "c", "o"]);
+    // A throw at the third report, column 9's row count: its rows are not read, nothing is visited.
+    const seen: string[] = [];
+    let calls = 0;
+    expect(() =>
+      g.forEach(
+        far,
+        (item) => seen.push(item),
+        () => {
+          if (++calls === 3) throw new Error("over");
+        },
+      ),
+    ).toThrow("over");
+    expect(seen).toEqual([]);
+    // Off the fallback, never called.
+    const near: string[] = [];
+    g.forEach(
+      { minX: 0, minY: 0, maxX: 150, maxY: 150 },
+      (item) => near.push(item),
+      () => near.push("pay"),
+    );
+    expect(near).toEqual(["a", "b", "a", "o"]);
+  });
 });
 
 describe("overlapIndex ≡ a full scan (EH2.10: the lint rules' leaf and boundary queries)", () => {
@@ -226,4 +387,152 @@ describe("overlapIndex ≡ a full scan (EH2.10: the lint rules' leaf and boundar
     ]);
     expect(query({ minX: 10, minY: 10, maxX: 10, maxY: 10 })).toEqual([0, 1]);
   });
+});
+
+// Card RM9.147: a query's cell walk is paid CELL_WALK_READS a cell, as an insert's fill is paid
+// CELL_FILL_READS, before the walk; it was one read a cell, about a twentieth of what it costs.
+describe("costedOverlapIndex pays each cell a query walks", () => {
+  it("charges the build, then rangeCells × CELL_WALK_READS before the first entry is visited", () => {
+    const pays: number[] = [];
+    const query = costedOverlapIndex(
+      [
+        { minX: 0, minY: 0, maxX: 100, maxY: 100 },
+        { minX: 0, minY: 0, maxX: 100, maxY: 100 },
+        { minX: 1000, minY: 0, maxX: 1100, maxY: 100 },
+      ],
+      (n) => pays.push(n),
+    );
+    // Build at a 100 mm cell: 3 extents and their sort (3 + 3·2), a read a box to count its cells,
+    // then the 4 + 4 + 4 cells the inserts fill.
+    expect(pays).toEqual([9, 3, 12 * CELL_FILL_READS]);
+    pays.length = 0;
+    // Columns 0 to 4 of row 0, off the fallback (8 buckets): 5 cells, then the empty overflow list,
+    // one batch of 16 visits ahead of the first, and the two matches' filter and sort (2 + 2·1).
+    expect(query({ minX: 0, minY: 0, maxX: 450, maxY: 50 })).toEqual([0, 1]);
+    expect(pays).toEqual([5 * CELL_WALK_READS, 0, 16, 4]);
+    expect(CELL_WALK_READS).toBe(18);
+  });
+
+  // Card RM9.148: on the fallback the costed index prices what it reads before it reads it: each column
+  // key, the sort of the columns in range, each such column and its row keys, then the sort of its rows in
+  // range and each of them. It paid one read a key and nothing for the sorts or the columns themselves.
+  it("prices a fallback query's keys, sorts, columns and rows before each is read", () => {
+    const pays: number[] = [];
+    const query = costedOverlapIndex(
+      [
+        { minX: 0, minY: 0, maxX: 100, maxY: 100 },
+        { minX: 0, minY: 0, maxX: 100, maxY: 100 },
+        { minX: 1000, minY: 0, maxX: 1100, maxY: 100 },
+      ],
+      (n) => pays.push(n),
+    );
+    pays.length = 0;
+    // Row 0 of columns 0 to 100: 101 cells, more than the 8 buckets and 64, so the fallback.
+    expect(query({ minX: 0, minY: 0, maxX: 10_000, maxY: 50 })).toEqual([0, 1, 2]);
+    // Priced at 3 reads a key and a comparison, 120 a column and 40 a row in range: the empty overflow
+    // list; the 4 column keys (4·3) and their sort (4·2 comparisons, ·3); each column in range with its
+    // 2 row keys (120 + 2·3), then its 1 row in range (40, no comparison); then each bucket's entries (a
+    // batch of 16 ahead of the first) and the 3 matches' filter and sort (3 + 3·2).
+    expect(pays).toEqual([0, 12, 24, 126, 40, 126, 40, 126, 40, 126, 40, 2, 16, 2, 1, 1, 9]);
+  });
+});
+
+describe("W_BOUNDARY_NO_WALL storey whose queries walk many small cells (RM9.147)", () => {
+  // Card RM9.147: a query's cell walk paid one read a cell, about a twentieth of what it costs. Tiny
+  // walls set a 113 mm cell; 72 long walls fill 1,147,070 buckets in one-row columns; each of 120
+  // 60 km rooms meets the next along a run whose query walks 530,974 cells, each a cache-missing
+  // lookup. Paid one read a cell, the storey walked 50,973,504 cells (9.3 s measured) before the
+  // budget; paid CELL_WALK_READS, it stops after 2,654,870 (0.4 s).
+  it("a storey whose run queries walk many cells of a small cell stops within the budget, each cell paid before it is walked", () => {
+    const src = `plan "r" {
+  units mm
+  for i in 0..80 { wall partition thickness 10 { (i * 113, -9000) (i * 113 + 1, -9000) } }
+  for k in 0..72 { wall partition thickness 10 { (k * 900000 - 32400000, 0) (k * 900000 - 31500000, 0) } }
+  for i in 0..120 { room at (-30000000, 1000 + i * 1000) size 60000000x1000 }
+}
+`;
+    const { ir, levels } = resolvePlan(src);
+    const storey = lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm)[0]!;
+    const skips: unknown[] = [];
+    const ctx = buildLintContext(storey.ir, DEFAULT_RULESET, LINT_RULES, storey.building, (reason, _room, cap) =>
+      skips.push({ reason, cap }),
+    );
+    let walked = 0;
+    const forEach = GridIndex.prototype.forEach;
+    // A hand-rolled wrapper, restored below, counts the cells each non-fallback walk visits.
+    GridIndex.prototype.forEach = function (this: GridIndex<number>, b, v, pay) {
+      if (!this.takesFallback(b)) walked += this.rangeCells(b);
+      forEach.call(this, b, v, pay);
+    };
+    try {
+      const { value, steps } = countAnalysisSteps(() => boundaryNoWall.check(ctx));
+      expect(value.length).toBeGreaterThan(0);
+      // The crossing is inside a run's wall-index query (its cell walk), so the cap is the index's (RM9.149).
+      expect(skips).toEqual([{ reason: "enclosure-budget", cap: "wall-index" }]);
+      expect(steps).toBe(MAX_EVAL_STEPS);
+    } finally {
+      GridIndex.prototype.forEach = forEach;
+    }
+    // Every cell walked was paid CELL_WALK_READS out of the storey's budget, so no more are walked than it buys.
+    expect(walked).toBeGreaterThan(0);
+    expect(walked).toBeLessThanOrEqual((MAX_EVAL_STEPS * RING_READS_PER_STEP) / CELL_WALK_READS);
+  }, 120_000);
+
+  // Card RM9.148: the same storey with 32 long walls instead of 72, 510,024 buckets in two-row columns,
+  // fewer than a run's 530,974 cells, so each run's query takes the fallback: every column key read and
+  // sorted, and each of the 255,012 columns in range read. Paid a read a key, the storey read 4,105,595
+  // columns (16 such queries and part of a 17th; 2.5 s measured) before the budget; priced, 260,079
+  // (0.4 s), stopping in the second query.
+  it("a storey whose run queries take the fallback over many columns stops within the budget, each column paid before it is read", () => {
+    const src = `plan "r" {
+  units mm
+  for i in 0..80 { wall partition thickness 10 { (i * 113, -9000) (i * 113 + 1, -9000) } }
+  for k in 0..32 { wall partition thickness 10 { (k * 1800000 - 28800000, 0) (k * 1800000 - 27900000, 0) } }
+  for i in 0..120 { room at (-30000000, 1000 + i * 1000) size 60000000x1000 }
+}
+`;
+    const { ir, levels } = resolvePlan(src);
+    const storey = lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm)[0]!;
+    const skips: unknown[] = [];
+    const ctx = buildLintContext(storey.ir, DEFAULT_RULESET, LINT_RULES, storey.building, (reason, _room, cap) =>
+      skips.push({ reason, cap }),
+    );
+    // Hand-rolled wrappers, restored below: a metered fallback query reads its column keys with one
+    // `keys()` and each column in range with one more; count those past one a query.
+    let queries = 0;
+    let keyLists = 0;
+    let inFallback = false;
+    const forEach = GridIndex.prototype.forEach;
+    const keys = Map.prototype.keys;
+    GridIndex.prototype.forEach = function (this: GridIndex<number>, b, v, pay) {
+      if (!pay || !this.takesFallback(b)) return forEach.call(this, b, v, pay);
+      queries++;
+      inFallback = true;
+      try {
+        forEach.call(this, b, v, pay);
+      } finally {
+        inFallback = false;
+      }
+    };
+    Map.prototype.keys = function (this: Map<unknown, unknown>) {
+      if (inFallback) keyLists++;
+      return keys.call(this);
+    };
+    try {
+      const { value, steps } = countAnalysisSteps(() => boundaryNoWall.check(ctx));
+      expect(value.length).toBeGreaterThan(0);
+      // Measured (RM9.149): the wall index spent 5,407,649 steps (its queries, the fallback's column reads) of
+      // the 5,408,235 charged at the crossing, the pairs 586, so the cap is the index's.
+      expect(skips).toEqual([{ reason: "enclosure-budget", cap: "wall-index" }]);
+      expect(steps).toBe(MAX_EVAL_STEPS);
+    } finally {
+      GridIndex.prototype.forEach = forEach;
+      Map.prototype.keys = keys;
+    }
+    // Every column read was paid 120 reads out of the storey's budget first, so no more are
+    // read than it buys.
+    const columns = keyLists - queries;
+    expect(columns).toBeGreaterThan(0);
+    expect(columns).toBeLessThanOrEqual((MAX_EVAL_STEPS * RING_READS_PER_STEP) / 120);
+  }, 120_000);
 });

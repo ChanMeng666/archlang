@@ -10,7 +10,17 @@
  *  carries its exact edges beside its tessellation, whose vertices it charges to the step meter
  *  (one step each) before it builds them. */
 
-import type { ExprPoint, FloorClause, Point, RelAlign, RelDir, RoomNode, UseKind, WallArcNode } from "../ast.js";
+import type {
+  ExprPoint,
+  FloorBoards,
+  FloorClause,
+  Point,
+  RelAlign,
+  RelDir,
+  RoomNode,
+  UseKind,
+  WallArcNode,
+} from "../ast.js";
 import {
   AXIS_ALIGNS,
   REL_ALIGNS,
@@ -27,7 +37,7 @@ import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "
 import { failExpected, failNear, missingClause, readClauses, type TailClause } from "../clause-order.js";
 import { PLAIN_SHEET_TEXT } from "../sheet-text.js";
 import type { SceneNode } from "../scene.js";
-import type { RelConstraint, RRoom } from "../ir.js";
+import type { RBoards, RelConstraint, RRoom } from "../ir.js";
 import { chargeSteps, closest } from "../expr.js";
 import { fixesFrom, roomAlignAxisFix, roomAlignFix } from "../fix-producers.js";
 import { recordWordSpan, wordSpanOf } from "../id-spans.js";
@@ -46,7 +56,6 @@ import {
   ringArcVertexCount,
   ringOfCircle,
   ringOfEdges,
-  roomAreaMm2,
   roomRing,
 } from "../geometry/room-ring.js";
 import { ROOM_CONTAINMENT_SLACK_MM } from "../analyze/rooms.js";
@@ -58,15 +67,39 @@ import {
   polygonLabelPoint,
   polygonSelfIntersects,
 } from "../geometry/polygon.js";
-import { fmt3, fmtMessage, fmtTenthsOf2dp } from "../num-format.js";
+import { roomStamp } from "../room-stamp.js";
+import { fmt3, fmtMessage, MODEL_RANGE_MM, outOfRangeDiagnostic } from "../num-format.js";
 import { noteMetres, noteSnap, noteSquare, roomSizeLooksMetric } from "../ir/silent-accepts.js";
-import { FLOOR_MATERIALS, type FloorMaterial, floorHatch, hatchId, isFloorMaterial } from "../hatches.js";
+import {
+  BOARDS_CLAUSE_WORDS,
+  BOARDS_MATERIAL,
+  BOARDS_SIZE_STOP_WORDS,
+  boardsPatternId,
+  boardsPitchPrints,
+  boardsSeamCount,
+  boardsSeamPoint,
+  FLOOR_MATERIALS,
+  type FloorMaterial,
+  floorHatch,
+  hatchId,
+  isFloorMaterial,
+  MAX_HATCH_SEGMENTS,
+  MIN_BOARDS_PITCH_MM,
+} from "../hatches.js";
 import { LABEL_AREA_DROP, LABEL_NAME_RISE } from "../text-layout.js";
 import type { Theme } from "../theme.js";
 import type { FixtureMaterial } from "./fixtures-glyphs.js";
 import { parseHexColor } from "./glyph-lib.js";
 
 const REL_DIRS: ReadonlySet<string> = new Set<RelDir>(REL_DIR_LIST);
+
+/** A point of a room's shape, its written span kept beside it: what a lint fix rewrites to move an edge. */
+function shapePoint(ctx: ParseCtx): ExprPoint {
+  const { start } = ctx.peek();
+  const p = ctx.parsePoint();
+  recordWordSpan(p, ctx.spanFrom(start));
+  return p;
+}
 
 /**
  * The material whose tint a room's floor is washed in when its author wrote one of these floor
@@ -333,9 +366,76 @@ export function floorClause(ctx: ParseCtx, rank: number, node: { floor?: FloorCl
     read(keep) {
       ctx.next();
       const value = ctx.next();
-      if (keep) node.floor = { word: value.value, span: { start: value.start, end: value.end } };
+      const boards = value.value === "boards" && boardsSizeAt(ctx, value.line) ? readBoards(ctx) : undefined;
+      if (keep)
+        node.floor = { word: value.value, span: { start: value.start, end: value.end }, ...(boards ? { boards } : {}) };
     },
   };
+}
+
+/**
+ * `floor boards` goes on with a board size on its own line: a number, a `WxL` literal, a
+ * parenthesised or negated expression, or a name that is no clause word, no statement keyword and
+ * not the start of an assignment. Anything else leaves `boards` the bare word it always was (an
+ * unknown floor, `W_UNKNOWN_MATERIAL`), so `… floor boards room id=b …` still reads two rooms.
+ */
+function boardsSizeAt(ctx: ParseCtx, line: number): boolean {
+  const t = ctx.peek();
+  if (t.line !== line) return false;
+  if (t.type === "number" || t.type === "dimension" || t.type === "lparen" || t.type === "minus") return true;
+  return (
+    t.type === "ident" &&
+    !BOARDS_SIZE_STOP_WORDS.has(t.value) &&
+    !ctx.isStatementStart(t.value) &&
+    ctx.peek(1).type !== "equals"
+  );
+}
+
+/** `<w>x<l> [joint <gap>] [along x|y|<degrees>] [origin (x,y)]`, the cursor on the size. */
+function readBoards(ctx: ParseCtx): FloorBoards {
+  const sizeStart = ctx.peek().start;
+  const size = ctx.parseDimensions();
+  const out: FloorBoards = { size, sizeSpan: ctx.spanFrom(sizeStart) };
+  const first = new Map<string, Span>();
+  for (;;) {
+    const kw = ctx.peek();
+    const word = BOARDS_CLAUSE_WORDS.find((w) => ctx.isKeyword(w));
+    if (word === undefined) return out;
+    ctx.next();
+    const valueStart = ctx.peek().start;
+    let along: FloorBoards["along"];
+    let joint: Expr | undefined;
+    let origin: ExprPoint | undefined;
+    if (word === "joint") joint = ctx.parseExpr();
+    else if (word === "origin") origin = ctx.parsePoint();
+    else if (ctx.isKeyword("x") || ctx.isKeyword("y")) along = ctx.next().value as "x" | "y";
+    else along = ctx.parseExpr();
+    const valueSpan = ctx.spanFrom(valueStart);
+    const span = { start: kw.start, end: ctx.peek(-1).end };
+    const firstSpan = first.get(word);
+    if (firstSpan !== undefined) {
+      ctx.diag({
+        severity: "error",
+        code: "E_DUP_CLAUSE",
+        message: `\`${word}\` is written twice on this floor: each clause is written once`,
+        span,
+        relatedSpans: [{ span: firstSpan, message: `\`${word}\` first written here` }],
+        hints: ["delete one of the two"],
+      });
+      continue;
+    }
+    first.set(word, span);
+    if (joint !== undefined) {
+      out.joint = joint;
+      out.jointSpan = valueSpan;
+    } else if (origin !== undefined) {
+      out.origin = origin;
+      out.originSpan = valueSpan;
+    } else if (along !== undefined) {
+      out.along = along;
+      out.alongSpan = valueSpan;
+    }
+  }
 }
 
 /**
@@ -360,8 +460,12 @@ function noteRoomSize(
 }
 
 /** A room's `floor` word held to the patterns; another is `W_UNKNOWN_MATERIAL` and draws none. */
-function floorOf(n: RoomNode, ctx: ResolveCtx): Pick<RRoom, "floor"> {
+function floorOf(n: RoomNode, ctx: ResolveCtx): Pick<RRoom, "floor" | "boards"> {
   if (n.floor === undefined) return {};
+  if (n.floor.boards !== undefined) {
+    const boards = boardsOf(n.floor.boards, ctx);
+    return boards ? { boards } : {};
+  }
   if (isFloorMaterial(n.floor.word)) return { floor: n.floor.word };
   const hint = closest(n.floor.word, [...FLOOR_MATERIALS]);
   ctx.diag({
@@ -372,6 +476,98 @@ function floorOf(n: RoomNode, ctx: ResolveCtx): Pick<RRoom, "floor"> {
     ...(hint ? { hints: [`Did you mean "${hint}"?`] } : {}),
   });
   return {};
+}
+
+/**
+ * A `floor boards` field's measures, evaluated and held to their domains: a positive width and
+ * length, a joint of zero or more, a finite direction. A measure out of its domain is
+ * `E_FLOOR_BOARDS` at its own span, and the room then draws no boards. The origin's range is
+ * the room's {@link RoomDef.measures}, so `checkNumberDomain` holds it with every other point.
+ */
+function boardsOf(b: FloorBoards, ctx: ResolveCtx): RBoards | undefined {
+  const width = ctx.evaluate(b.size.w);
+  const length = ctx.evaluate(b.size.h);
+  const joint = b.joint === undefined ? 0 : ctx.evaluate(b.joint);
+  const along = b.along === undefined ? 0 : b.along === "x" ? 0 : b.along === "y" ? 90 : ctx.evaluate(b.along);
+  const origin = b.origin === undefined ? { x: 0, y: 0 } : ctx.evalPt(b.origin);
+  const bad = (what: string, value: number, span: Span): undefined => {
+    ctx.diag({
+      severity: "error",
+      code: "E_FLOOR_BOARDS",
+      message: `Floor boards: ${what} is ${fmtMessage(value)}`,
+      span,
+    });
+    return undefined;
+  };
+  const limit = MODEL_RANGE_MM;
+  if (!(width > 0 && width <= limit)) return bad("the board width, which must be positive,", width, b.sizeSpan);
+  if (!(length > 0 && length <= limit)) return bad("the board length, which must be positive,", length, b.sizeSpan);
+  if (!(joint >= 0 && joint <= limit))
+    return bad("the joint, which must be zero or more,", joint, b.jointSpan ?? b.sizeSpan);
+  if (!Number.isFinite(along))
+    return bad("the direction, which must be a finite angle,", along, b.alongSpan ?? b.sizeSpan);
+  // A pitch the SVG's two or the DXF's four decimals print as 0 draws no field.
+  if (!boardsPitchPrints(width + joint))
+    return bad(`the pitch, which must be at least ${MIN_BOARDS_PITCH_MM} mm to print,`, width + joint, b.sizeSpan);
+  // A half-turn draws the same parallel lines: one angle in [0, 180).
+  const angle = ((along % 180) + 180) % 180;
+  // The origin, and the seam the DXF lays its lines from half a pitch off it, stay in the range
+  // here, in the room's own frame: a component placed back into range does not excuse them.
+  const seam = boardsSeamPoint({ angle, origin }, width + joint);
+  const inRange = (p: Point): boolean => Math.abs(p.x) <= limit && Math.abs(p.y) <= limit;
+  if (!inRange(origin) || !inRange(seam)) {
+    const off = [origin.x, origin.y, seam.x, seam.y].reduce((m, v) => (Math.abs(v) > Math.abs(m) ? v : m), 0);
+    ctx.diag(
+      outOfRangeDiagnostic(
+        `Floor boards: the origin, or the seam half a pitch beside it, reaches ${fmt3(off)} mm, outside the modelling range of ±${fmt3(limit)} mm`,
+        b.originSpan ?? b.sizeSpan,
+      ),
+    );
+    return undefined;
+  }
+  return { width, length, joint, angle, origin };
+}
+
+/**
+ * A board field that would draw more seams over its room than a DXF reader takes in one HATCH
+ * (`MAX_HATCH_SEGMENTS`) is refused, `E_FLOOR_BOARDS` at its size, never thinned: the room then draws
+ * no boards. The count is the ring's extent across the boards over the pitch, so a relational room,
+ * whose corner is not yet known, is counted the same. Returns the room it was given.
+ */
+function boardsWithinBound(room: RRoom, n: RoomNode, ctx: ResolveCtx): RRoom {
+  const b = room.boards;
+  if (b === undefined) return room;
+  const pitch = b.width + b.joint;
+  const ring = roomRing(room);
+  // The count reads every vertex of the ring: charged to the step meter before it runs.
+  chargeSteps(ring.length);
+  const seams = boardsSeamCount(b, ring);
+  if (seams <= MAX_HATCH_SEGMENTS) return room;
+  ctx.diag({
+    severity: "error",
+    code: "E_FLOOR_BOARDS",
+    message: `Floor boards: a pitch of ${fmtMessage(pitch)} mm draws about ${fmtMessage(Math.ceil(seams))} seams over room "${room.id}", more than the ${MAX_HATCH_SEGMENTS} one hatch may hold`,
+    span: n.floor?.boards?.sizeSpan ?? n.span,
+  });
+  delete room.boards;
+  return room;
+}
+
+/**
+ * A board direction (degrees clockwise from +x, y down) carried through a frame: the frame's linear
+ * part read off two unit steps (a frame is an integer isometry, so they are exact), the direction's
+ * cosine and sine exact on the quarter turns, and the image back in [0, 180).
+ */
+function boardsAngleThrough(angle: number, t: TransformCtx): number {
+  const o = t.point({ x: 0, y: 0 });
+  const ex = t.point({ x: 1, y: 0 });
+  const ey = t.point({ x: 0, y: 1 });
+  const q = ((angle % 360) + 360) % 360;
+  const [c, s] = q === 0 ? [1, 0] : q === 90 ? [0, 1] : [Math.cos((q * Math.PI) / 180), Math.sin((q * Math.PI) / 180)];
+  const dx = c * (ex.x - o.x) + s * (ey.x - o.x);
+  const dy = c * (ex.y - o.y) + s * (ey.y - o.y);
+  const deg = dy === 0 ? 0 : dx === 0 ? 90 : (Math.atan2(dy, dx) * 180) / Math.PI;
+  return ((deg % 180) + 180) % 180;
 }
 
 /** A room's resolved relational clause, its reference id's span kept beside it (AF2), so the
@@ -447,7 +643,7 @@ export const room: ElementDef = {
       const arcs: Array<WallArcNode | undefined> = [];
       while (ctx.isType("lparen") || ctx.isKeyword("arc")) {
         if (ctx.isType("lparen")) {
-          polygon.push(ctx.parsePoint());
+          polygon.push(shapePoint(ctx));
           continue;
         }
         const { to, arc } = readArcClause(ctx, polygon.length === 0);
@@ -477,7 +673,7 @@ export const room: ElementDef = {
     }
     if (ctx.isKeyword("at")) {
       ctx.eatKeyword("at");
-      at = ctx.parsePoint();
+      at = shapePoint(ctx);
     } else {
       // Relational clause: DIR REF [align EDGE] [gap EXPR].
       const dirTok = ctx.next();
@@ -565,6 +761,7 @@ export const room: ElementDef = {
         ...floorOf(n, ctx),
         span: n.span,
       };
+      boardsWithinBound(room, n, ctx);
       // The floor is known right here, so the advisory is raised at resolve like the
       // other two shapes' — and, being a resolve diagnostic, it gets `file` provenance.
       const outside = rectLabelOutsideDiag(room);
@@ -638,18 +835,22 @@ export const room: ElementDef = {
     // once it has computed this room's real `at`, which is why `_labelAtSpan` travels
     // with it (a diagnostic raised there must still blame the `at (x,y)` clause).
     const labelAt = n.labelAt ? ctx.snapPt(ctx.evalPt(n.labelAt)) : undefined;
-    return {
-      kind: "room",
-      id,
-      at: { x: 0, y: 0 },
-      size,
-      ...(labelAt ? { labelAt, _labelAtSpan: n.labelAtSpan } : {}),
-      label: n.label !== undefined ? ctx.evalStr(n.label) : undefined,
-      ...(n.uses ? { uses: n.uses } : {}),
-      ...floorOf(n, ctx),
-      span: n.span,
-      _rel: relConstraint(rel, gap, n.span),
-    };
+    return boardsWithinBound(
+      {
+        kind: "room",
+        id,
+        at: { x: 0, y: 0 },
+        size,
+        ...(labelAt ? { labelAt, _labelAtSpan: n.labelAtSpan } : {}),
+        label: n.label !== undefined ? ctx.evalStr(n.label) : undefined,
+        ...(n.uses ? { uses: n.uses } : {}),
+        ...floorOf(n, ctx),
+        span: n.span,
+        _rel: relConstraint(rel, gap, n.span),
+      },
+      n,
+      ctx,
+    );
   },
 
   bounds(resolved): Point[] {
@@ -659,12 +860,18 @@ export const room: ElementDef = {
     return roomRing(r);
   },
 
-  /** Its authored label anchor, the one coordinate a room carries outside its floor, and each
-   *  arc edge's centre and radius, which no drawn point carries. */
+  /** Its authored label anchor, the one coordinate a room carries outside its floor, each arc
+   *  edge's centre and radius, which no drawn point carries, and a board field's origin and pitch. */
   measures(resolved): number[] {
     const r = resolved as RRoom;
     const out = r.labelAt ? [r.labelAt.x, r.labelAt.y] : [];
     for (const e of r.edges ?? []) if (e.t === "arc") out.push(e.arc.center.x, e.arc.center.y, e.arc.r);
+    // A board field's origin need not lie on the floor, and its pitch is a length no point carries.
+    // The seam the DXF lays its lines from is a point the field writes, half a pitch off the origin.
+    if (r.boards) {
+      const seam = boardsSeamPoint(r.boards, r.boards.width + r.boards.joint);
+      out.push(r.boards.origin.x, r.boards.origin.y, seam.x, seam.y, r.boards.width + r.boards.joint);
+    }
     return out;
   },
 
@@ -677,7 +884,7 @@ export const room: ElementDef = {
   drawCost: (resolved) => {
     const r = resolved as RRoom;
     const leader = r.label && r.labelAt === undefined ? 2 : 0;
-    return (r.floor ? 4 : 3) + leader;
+    return (r.floor || r.boards ? 4 : 3) + leader;
   },
 
   render(resolved, ctx: RenderCtx): SceneNode[] {
@@ -715,6 +922,23 @@ export const room: ElementDef = {
         paint: { fill: `url(#${hatchId(spec)})`, fillRule: "nonzero" },
       });
     }
+    // `floor boards …`: the seams, from the same ring, in a pattern laid in plan mm.
+    if (r.boards) {
+      const { width, joint, angle, origin } = r.boards;
+      const boards = { width, joint, angle, origin: { x: origin.x, y: origin.y } };
+      nodes.push({
+        layer: "floor",
+        prim: {
+          t: "hatch",
+          region: [roomRing(r).map((p) => ({ ...p }))],
+          material: BOARDS_MATERIAL,
+          scale: 1,
+          angle,
+          boards,
+        },
+        paint: { fill: `url(#${boardsPatternId(boards)})`, fillRule: "nonzero" },
+      });
+    }
 
     // Label/area anchor: the room centre for a rectangle, the circle's centre, the area
     // CENTROID for a polygon (closed form) — or, for the concave ring whose centroid lands
@@ -724,21 +948,12 @@ export const room: ElementDef = {
     const centre = roomLabelAnchor(r);
     const cx = centre.x;
     const cy = centre.y;
-    // The rectangle keeps its OWN expression, written out rather than routed through one
-    // helper: its `(w/1000)*(h/1000)` differs from an `area/1e6` rewrite by an ulp, and an
-    // ulp at a `.x5` boundary flips `toFixed(1)` — so a "tidier" single expression would
-    // silently move an existing drawing's bytes. A circle is πR², exact — never the 48-gon
-    // the grid layer uses (0.29% short). A circle and a polygon (its shoelace) were always
-    // `area/1e6`, so they read the exact area through the room-ring seam (`roomAreaMm2`).
-    const areaM2 =
-      r.circle || r.poly ? (roomAreaMm2(r) / 1_000_000).toFixed(1) : ((r.size.w / 1000) * (r.size.h / 1000)).toFixed(1);
-    // `schedule rooms net`: the schedule's own net figure (two decimals, as it is tabulated),
-    // read to one decimal and named, so a reader cannot take it for the centreline area. A room
-    // with no net figure keeps the centreline stamp, unsuffixed.
     const net = ctx.netAreaOf?.(r.id);
     const text = ctx.text ?? PLAIN_SHEET_TEXT;
-    const stamp =
-      net !== undefined ? `${text.num(fmtTenthsOf2dp(net))} m² ${text.word("net")}` : `${text.num(areaM2)} m²`;
+    const suffix = ctx.areaSuffixOf?.(r.id) ?? (net === undefined ? "" : ` ${text.word("net")}`);
+    // The figure is `roomStamp` (`src/room-stamp.ts`): net where a wall was deducted, else the outline. A
+    // circle's outline is πR², exact, never the 48-gon the grid layer uses (0.29% short).
+    const stamp = `${text.num(roomStamp(r, net))} m²${suffix}`;
     // The name, then the area figure: `wrapLabels` (`src/label-placement.ts`) reads a
     // room's two text nodes in this order when the name is too wide for one line.
     if (r.label) {
@@ -792,6 +1007,12 @@ export const room: ElementDef = {
     // the radius carries over untouched and the area stays EXACTLY πR².
     if (el.circle) out.circle = { c: t.point(el.circle.c), r: el.circle.r };
     if (el.labelAt) out.labelAt = t.point(el.labelAt);
+    // A board field's origin goes where its point goes, and its direction turns and mirrors with the
+    // frame, so a placed component's seams are its own seams, moved.
+    if (el.boards) {
+      const o = el.boards.origin;
+      out.boards = { ...el.boards, origin: t.point(o), angle: boardsAngleThrough(el.boards.angle, t) };
+    }
     // The relational constraint is DISCHARGED by the instance's own placement pass
     // (which ran in the local frame, where `right-of` means the component's right).
     // Keeping it would let the plan-level pass re-place the room in global terms.
@@ -833,20 +1054,24 @@ function resolveCircle(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
   if (labelAt && rr > 0 && Math.hypot(labelAt.x - c.x, labelAt.y - c.y) > rr) {
     ctx.diag(labelOutsideDiag(id, labelAt, n.labelAtSpan ?? n.span));
   }
-  return {
-    kind: "room",
-    id,
-    at: { x: c.x - rr, y: c.y - rr },
-    size: { w: 2 * rr, h: 2 * rr },
-    circle: { c, r: rr },
-    // Its 48-gon from the ring seam, the points an arc-edged room along the same circle stands on.
-    poly: ringOfCircle(c, rr),
-    ...(labelAt ? { labelAt } : {}),
-    label,
-    ...(n.uses ? { uses: n.uses } : {}),
-    ...floorOf(n, ctx),
-    span: n.span,
-  };
+  return boardsWithinBound(
+    {
+      kind: "room",
+      id,
+      at: { x: c.x - rr, y: c.y - rr },
+      size: { w: 2 * rr, h: 2 * rr },
+      circle: { c, r: rr },
+      // Its 48-gon from the ring seam, the points an arc-edged room along the same circle stands on.
+      poly: ringOfCircle(c, rr),
+      ...(labelAt ? { labelAt } : {}),
+      label,
+      ...(n.uses ? { uses: n.uses } : {}),
+      ...floorOf(n, ctx),
+      span: n.span,
+    },
+    n,
+    ctx,
+  );
 }
 
 /**
@@ -892,20 +1117,24 @@ function resolvePolygon(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
   if (labelAt && effective.length >= 3 && !pointInPolygon(labelAt.x, labelAt.y, effective)) {
     ctx.diag(labelOutsideDiag(id, labelAt, n.labelAtSpan ?? n.span));
   }
-  return {
-    kind: "room",
-    id,
-    at: { x: bbox.x, y: bbox.y },
-    size: { w: bbox.w, h: bbox.h },
-    poly,
-    ...(curved ? { edges: curved.edges } : {}),
-    ...(ringRefused ? { _ringRefused: true as const } : {}),
-    ...(labelAt ? { labelAt } : {}),
-    label,
-    ...(n.uses ? { uses: n.uses } : {}),
-    ...floorOf(n, ctx),
-    span: n.span,
-  };
+  return boardsWithinBound(
+    {
+      kind: "room",
+      id,
+      at: { x: bbox.x, y: bbox.y },
+      size: { w: bbox.w, h: bbox.h },
+      poly,
+      ...(curved ? { edges: curved.edges } : {}),
+      ...(ringRefused ? { _ringRefused: true as const } : {}),
+      ...(labelAt ? { labelAt } : {}),
+      label,
+      ...(n.uses ? { uses: n.uses } : {}),
+      ...floorOf(n, ctx),
+      span: n.span,
+    },
+    n,
+    ctx,
+  );
 }
 
 /** The `{x, y, w, h}` box of an exact boundary (`loopBBox`: a bulge's closed-form extremes). */
@@ -915,7 +1144,7 @@ function edgeLoopBounds(edges: EdgeLoop): { x: number; y: number; w: number; h: 
 }
 
 /**
- * A `room polygon` ring with `arc` edges (card ARC2, `docs/plans/arc2-room-arcs.md` §4): its exact
+ * A `room polygon` ring with `arc` edges (card ARC2): its exact
  * boundary `edges` (one per edge, closing edge last) and its discretised ring `poly` (every vertex
  * plus each arc's canonical interior points, `ringOfEdges` in `src/geometry/room-ring.ts`: at the
  * absolute angles k·7.5° about its centre, so rooms sharing a curve share its vertices), or

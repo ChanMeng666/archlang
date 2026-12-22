@@ -168,12 +168,12 @@ plan "Garden House" {
     # Fourteen of the twenty-one outdoor families. Nothing here is `requiresWall`: outdoors
     # the wall is the exception, and a fixture standing in the middle of a lawn is the
     # normal arrangement rather than a floating one.
-    furniture outdoor_table at (2700,14400) size 1600x900
-    furniture umbrella      at (4900,14400) size 900x900
+    furniture outdoor_table at (3200,15500) size 1600x900
+    furniture umbrella      at (5400,15500) size 900x900
     furniture bbq           at (6000,13900) size 700x600
 
-    furniture sun_lounger at (9400,15750) size 1900x700
-    furniture sun_lounger at (11500,15750) size 1900x700
+    furniture sun_lounger at (9400,15750) size 1900x700 rotate 90
+    furniture sun_lounger at (11500,15750) size 1900x700 rotate 90
 
     furniture shed        at (2900,19100) size 2400x1700
     furniture bin         at (2800,17600) size 600x600
@@ -224,11 +224,11 @@ plan "Garden House" {
     door id=d_bath on w_h2 at 1800 width 800 swing into r_bath
     door id=d_bed1 on w_h2 at 6800 width 800 swing into r_bed1
 
-    # THE BALCONY, and the door that keeps it legal. An `outdoor balcony` rails every edge
-    # with no wall one thickness behind it — here the three free sides, derived at each
-    # edge's own midpoint — and `W_BALCONY_NO_DOOR` fires on a balcony with no opening
-    # within a wall thickness of it. This sliding leaf is that opening. It also sits over
-    # the ground floor's `deck`, which is what a balcony usually is.
+    # THE BALCONY, and the door that keeps it legal. An `outdoor balcony` with no `rail`
+    # rails every edge whose midpoint is farther than half a wall thickness (+ 1 mm) from a
+    # wall's centreline, and `W_BALCONY_NO_DOOR` fires on a balcony with no opening within a
+    # wall thickness of it. This sliding leaf is that opening. It also sits over the ground
+    # floor's `deck`, which is what a balcony usually is.
     door id=d_balcony sliding on shell at 23500 width 1800 slide right
 
     window id=win_study on shell at 1700  width 1600
@@ -236,7 +236,9 @@ plan "Garden House" {
     window id=win_bed2  on shell at 29900 width 1600
     window id=win_bed1  on shell at 21500 width 1200
 
-    outdoor id=g_balcony balcony at (9300,13700) size 4200x1800 label "Balcony"
+    # The slab stands 50 mm off the shell's outer face (13650), outside that band, so its
+    # rail is written out: the three free sides, none along the door.
+    outdoor id=g_balcony balcony at (9300,13700) size 4200x1800 label "Balcony" rail bottom left right
 
     stair id=st at (7600,5600) size 800x3200 dir down
     # The stairwell: this floor stops over the flight that climbs to it from below.

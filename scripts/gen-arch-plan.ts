@@ -10,10 +10,16 @@ import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildArchPlan } from "../packages/web-component/scripts/build.js";
+import { isDirectRun } from "./direct-run.js";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 const SERVED_ARCH_PLAN = "docs-site/public/arch-plan.js";
 
-const text = await buildArchPlan("cdn");
-writeFileSync(resolve(ROOT, SERVED_ARCH_PLAN), text);
-process.stdout.write(`✓ generated ${SERVED_ARCH_PLAN} (${Buffer.byteLength(text)} bytes)\n`);
+/** Build and write the served file (`npm run gen:arch-plan`; `check:drift` calls it in process). */
+export async function main(): Promise<void> {
+  const text = await buildArchPlan("cdn");
+  writeFileSync(resolve(ROOT, SERVED_ARCH_PLAN), text);
+  process.stdout.write(`✓ generated ${SERVED_ARCH_PLAN} (${Buffer.byteLength(text)} bytes)\n`);
+}
+
+if (isDirectRun(import.meta.url)) await main();

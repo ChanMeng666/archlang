@@ -130,13 +130,15 @@
   transform-origin: 0 0;
   will-change: transform;
 }
-/* the compiled plan floats as a sheet: white ground, hairline edge, small shadow */
+/* the compiled plan lies on the grid as a sheet: white ground, hairline edge. No shadow and no
+   filter: the svg is laid out at up to 8,192 px a side (stage-size.js) inside a scaled
+   `will-change` layer, and WebKit blurred a shadow there at that size for 2 to 6 s a paint on
+   CI (card SR6.17; playground/test/stage-paint.test.ts). */
 .pz-stage svg {
   display: block;
   max-width: none;
   max-height: none;
   border: 1px solid var(--hairline);
-  box-shadow: 0 3px 12px rgb(28 36 48 / 0.14);
   background: #fff;
 }
 .pz-viewport:fullscreen {
@@ -300,13 +302,26 @@
   display: none;
 }
 /* The facts line (card P3): one plain sentence, figures in the mono face's tabular digits. */
+/* One row, whatever the plan (ruling PG-D6): a long line (a storey's "· level 1" at a phone's
+   width, card SR4c) is cut at its end with an ellipsis instead of wrapping, so the stage's foot,
+   and the stage above it, keep their height from plan to plan. The end is the storey, which the
+   storey switcher also shows; the whole line is still the element's text. */
+.facts {
+  min-width: 0;
+  max-width: 100%;
+}
 .facts .facts-line {
+  min-width: 0;
+  max-width: 100%;
   padding: 8px 10px;
   font-family: var(--font-mono);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   line-height: 1.5;
   color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* A room's facts card (room-card.ts): a sheet-world card in the drawing's top-left corner,
@@ -547,6 +562,8 @@
   width: 100%;
   margin: 0;
   accent-color: var(--redline);
+  /* Drag discoverability (RM9.238): the control looks grabable. */
+  cursor: ew-resize;
 }
 .knob input[type="range"]:focus-visible {
   outline: 2px solid var(--plum-deep);
@@ -561,6 +578,77 @@
   text-align: right;
   font-family: var(--font-mono);
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+/* The exact value beside a slider (knob-extras.ts), its refusal, and the area readout. */
+.knob-numbox {
+  grid-column: 1 / -1;
+  justify-self: end;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+.knob-num {
+  width: 8ch;
+  padding: 2px 4px;
+  border: 1px solid var(--hairline);
+  border-radius: 3px;
+  background: var(--paper-panel);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.knob-num:focus-visible {
+  outline: 2px solid var(--plum-deep);
+  outline-offset: 1px;
+}
+.knob-num[aria-invalid="true"] {
+  border-color: var(--redline);
+}
+.knob-num:disabled {
+  opacity: 0.5;
+}
+.knob-unit {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.knob-err {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 12px;
+  color: var(--redline-ink);
+}
+.knob-err[hidden] {
+  display: none;
+}
+.knobs-delta {
+  padding: 0 12px 10px;
+  font-size: 12px;
+  color: var(--ink);
+  border-top: 1px solid var(--hairline);
+}
+/* 320 px first-use (RM9.227): keep the area readout at body size without zooming the SVG. */
+@media (max-width: 360px) {
+  .knobs-delta,
+  .knobs-delta-head,
+  .knobs-delta li {
+    font-size: 14px;
+    line-height: 1.45;
+  }
+}
+.knobs-delta[hidden] {
+  display: none;
+}
+.knobs-delta-head {
+  margin: 6px 0 2px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.knobs-delta ul {
+  margin: 0;
+  padding-left: 14px;
   font-variant-numeric: tabular-nums;
 }
 @media (max-width: 900px) {
@@ -582,6 +670,14 @@
   }
   .knob input[type="range"] {
     min-height: 32px;
+  }
+  .knobs-delta {
+    padding: 0 16px 14px;
+  }
+  .knob-num {
+    min-height: 32px;
+    font-size: 16px;
+    width: 9ch;
   }
 }
 
@@ -960,7 +1056,9 @@
   margin: 0;
 }
 
-/* diagnostics drawer — paper with a redline top rule */
+/* diagnostics drawer — paper with a redline top rule.
+   Enter/exit: opacity only (RM9.354), with allow-discrete display so the flex layout can settle
+   without animating height. Reduced motion zeroes the durations. */
 #errors {
   padding: 8px 10px;
   border-top: 2px solid var(--redline);
@@ -970,9 +1068,26 @@
   overflow: auto;
   flex-direction: column;
   gap: 6px;
+  opacity: 0;
 }
 #errors.show {
   display: flex;
+  opacity: 1;
+  transition:
+    opacity var(--dur-base) var(--ease-out),
+    overlay var(--dur-base) allow-discrete,
+    display var(--dur-base) allow-discrete;
+}
+@starting-style {
+  #errors.show {
+    opacity: 0;
+  }
+}
+#errors:not(.show) {
+  transition:
+    opacity var(--dur-base-out) var(--ease-in),
+    overlay var(--dur-base-out) allow-discrete,
+    display var(--dur-base-out) allow-discrete;
 }
 
 /* the Checks view's clean-plan line (phone layout only; chrome.css shows it) */
@@ -1067,8 +1182,58 @@
   font-size: 12.5px;
   line-height: 1.5;
 }
-.diagrow.open .diag-detail {
+.diagrow.open .diag-detail,
+.diag-more[open] .diag-detail {
   display: block;
+}
+/* Card RM9.232: the row's buttons under its message (Undo my last change, Apply fix), then the
+   parts written for a tool (the code, line:col, the remedy, cause and example) behind "Details". */
+.diag-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 10px 8px;
+}
+.diag-actions .diag-apply {
+  margin-left: 0;
+}
+.diag-undo {
+  font: inherit;
+  font-size: 12.5px;
+  padding: 3px 10px;
+  border: 1px solid var(--redline-ink);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--redline-ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+.diag-undo:hover {
+  background: color-mix(in srgb, var(--redline) 8%, transparent);
+}
+.diag-more > summary {
+  padding: 0 10px 7px;
+  cursor: pointer;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  user-select: none;
+}
+.diag-more > summary:hover {
+  color: var(--ink);
+}
+.diag-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0 10px 6px;
+}
+.diag-meta code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--redline-ink);
+}
+.diag-warning .diag-meta code {
+  color: var(--warn-ink);
 }
 .diag-detail p {
   margin: 4px 0;
@@ -1314,6 +1479,32 @@
 }
 .embed-open:hover {
   text-decoration: underline;
+}
+
+/* Image to share (social-png.ts, card EMB.4): the preview, the credit switch, the note. */
+.image-preview {
+  display: block;
+  max-width: calc(100% - 36px);
+  max-height: 50dvh;
+  margin: 14px 18px 0;
+  border: 1px solid var(--hairline);
+  object-fit: contain;
+}
+.embed-box .image-credit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-transform: none;
+  letter-spacing: 0;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--ink);
+}
+.image-note {
+  margin: 8px 18px 0;
+  font-size: 12px;
+  color: var(--ink-muted);
 }
 
 /* saved-snapshots popover — paper-panel card */
@@ -1619,7 +1810,7 @@
   border: 0;
 }
 
-/* Top-right: ⟲ Reset, View ▾ (its popover under it). */
+/* Top-right: Reset view, View ▾ (its popover under it). */
 .p3d-top {
   top: 10px;
   right: 10px;
@@ -2326,6 +2517,8 @@ html:not([data-mode="edit"]) .p3d-stage > .knobs {
   .lint-controls label,
   .lintrow code,
   .diag-head code,
+  .diag-meta code,
+  .diag-more > summary,
   .diag-loc,
   .diag-toggle,
   .diag-fix b,
@@ -2401,11 +2594,18 @@ html:not([data-mode="edit"]) .p3d-stage > .knobs {
     height: 44px;
   }
   .diag-apply,
+  .diag-undo,
   .contrib-open,
   .contrib-dialog button {
     min-height: 44px;
     min-width: 44px;
     padding: 0 12px;
+  }
+  .diag-more > summary {
+    min-height: 44px;
+    line-height: 44px;
+    padding-top: 0;
+    padding-bottom: 0;
   }
   .lint-controls select,
   .repair-btn,

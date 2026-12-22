@@ -25,6 +25,7 @@ import { cmdValidate } from "../src/cli/commands-analyze.js";
 import { nodeIo, parseArgs } from "../src/cli/io.js";
 import { DECIDED } from "./tables/stage-decisions.js";
 import { runValidate, withoutStageKeys } from "./helpers/validate-json-run.js";
+import { settleWorkerRpc } from "./helpers/event-loop.js";
 
 /**
  * Stages as a first-class idea (plan-soundness PS7.1): the ladder, every rule's stage, and
@@ -89,8 +90,13 @@ describe("the stage ladder and the per-rule table", () => {
     // RM9.10's `W_EXTERIOR_DOOR_ONTO_ROOF` at openings, as `W_NO_ENTRANCE`; RM9.6's `W_TABLE_NO_SEAT` at
     // fixtures, as `W_SEAT_FACING_AWAY`; RM9.6's `W_STAIR_NO_VOID` at rooms, as `W_STAIR_HEAD_VOID`; and its
     // `W_SEAT_FACING_WALL` at fixtures, as `W_SEAT_FACING_AWAY`; its `W_CORRIDOR_DRAWN_INSIDE` at openings,
-    // as `W_ENTRANCE_INTO_PRIVATE`; SR7.8's `W_SEAT_DRAWN_TWICE` at fixtures, as `W_SEAT_FACING_AWAY`.
-    expect(counts).toEqual({ brief: 0, rooms: 10, walls: 7, openings: 28, fixtures: 27, drafting: 7 });
+    // as `W_ENTRANCE_INTO_PRIVATE`; SR7.8's `W_SEAT_DRAWN_TWICE` at fixtures, as `W_SEAT_FACING_AWAY`;
+    // RM9.6's `W_HOB_NO_LANDING` at fixtures, as `W_HOB_FRIDGE_GAP`; RM9.95's `W_OPENING_PAST_WALL_END` at
+    // openings, as `W_OPENING_LONGER_THAN_WALL`; RM9.76's `W_OPENING_ABOVE_LINING` and `W_OPENING_ABOVE_ROOF` there too;
+    // RM9.199's `W_ROOM_PAST_ROOF` at walls, as `W_ROOM_OUTSIDE_SHELL`; RM9.298's `W_STAIR_PAST_ROOF` and
+    // `W_STAIR_HEADROOM_LOW` at rooms, as `W_STAIR_TOO_STEEP`.
+    // W_ROOF_CONFLICT adds one enclosure check at walls; RM9.226 adds the transfer between flights once the openings are known.
+    expect(counts).toEqual({ brief: 0, rooms: 12, walls: 10, openings: 33, fixtures: 28, drafting: 8 });
   });
 
   it("the drafting layer is exactly the drafting stage, and no lint code is a brief finding", () => {
@@ -123,11 +129,17 @@ describe("the stage ladder and the per-rule table", () => {
       W_SET_VALUE_WORD: "brief",
       // RM6.1: the storey heights, slabs and clear heights are the brief's.
       W_CLEAR_HEIGHT_MISMATCH: "brief",
+      // RM9.125: a terrain or datum measured from a basement's floor; the storeys are the brief's.
+      W_DATUM_LOWEST_STOREY: "brief",
       W_GRID_SNAPPED: "rooms",
       // EH-D8's cap: about the whole report, a budget like `E_STEP_LIMIT` (brief), so every stage shows it.
       W_DIAGNOSTIC_LIMIT: "brief",
+      // RM-D145: a setting written twice is the brief's frame, like `site` and `units`.
+      W_SETTING_REPEATED: "brief",
       W_KEEP_VIOLATED: "brief",
       W_ROOM_OVERLAP: "rooms",
+      // BW15.3: a terrain no wall point lies on, judged on the walls' points.
+      W_TERRAIN_MISSES_PLAN: "walls",
       W_DOOR_OFF_WALL: "openings",
       W_WINDOW_OFF_WALL: "openings",
       W_OPENING_OFF_WALL: "openings",
@@ -144,6 +156,12 @@ describe("the stage ladder and the per-rule table", () => {
       W_UNKNOWN_THEME: "drafting",
       W_ROOM_LABEL_OUTSIDE: "drafting",
       W_DIM_NO_WALL: "drafting",
+      // RM9.103: a route's zero-length segment, a line on the sheet like a dimension's.
+      W_ROUTE_ZERO_LENGTH: "drafting",
+      // RM9.74 (RM-D242): a room the opt-in headroom lines leave out; about the drawing.
+      W_HEADROOM_NOT_DRAWN: "drafting",
+      // RM9.178: the room labels' relocation stopped at its cap; about the drawing, as the headroom lines.
+      W_LABEL_LIMIT: "drafting",
       W_SCALE_OVERFLOW: "drafting",
       W_DRAWING_OVERFLOW: "drafting",
     });
@@ -246,7 +264,8 @@ describe("validate --stage <s> over every example, at every stage", () => {
     // The per-example table the as-built note quotes (`--stage rooms`: shown / held back).
     if (process.env.PS71_COUNTS) console.log(counts.join("\n"));
   });
-  it("shows exactly the errors and the warnings of stage ≤ s, and held_back counts the rest", () => {
+  it("shows exactly the errors and the warnings of stage ≤ s, and held_back counts the rest", async () => {
+    await settleWorkerRpc();
     for (const f of EXAMPLES) {
       const all = run([f, "--json"]).out.diagnostics;
       const row: string[] = [];
@@ -400,6 +419,20 @@ describe("intent, --graph and taste under --stage", () => {
     expect(walls.intent.measures.map((m) => m.path)).toEqual(["/grossInternalAreaM2", "/roomDimensions/0/widthMm"]);
     expect(walls.at_stage.intent).toEqual({ satisfied: 0, total: 2 });
     expect(Object.keys(plain)).not.toContain("at_stage");
+  });
+
+  it("a clear span is due at walls, a centreline width at rooms", () => {
+    const plan = file("c.arch", 'plan "T" {\n units mm\n room id=lounge at (0,0) size 3600x4200\n}\n');
+    const band = { min: 3000, source: "brief" };
+    const brief = file(
+      "c.json",
+      JSON.stringify({ roomDimensions: [{ room: "lounge", widthMm: band, clearSpanMm: band }] }),
+    );
+    type M = Out & { intent: Out["intent"] & { measures: Array<{ path: string }> } };
+    const paths = (s: string) =>
+      (run([plan, "--json", "--intent", brief, "--stage", s]).out as M).intent.measures.map((m) => m.path);
+    expect(paths("rooms")).toEqual(["/roomDimensions/0/widthMm"]);
+    expect(paths("walls")).toEqual(["/roomDimensions/0/widthMm", "/roomDimensions/0/clearSpanMm"]);
   });
 
   it("the text report always says the stage, with --intent or --graph too", () => {

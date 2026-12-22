@@ -89,6 +89,16 @@ const EXPECTED_ORDER = [
   "seat-facing-wall",
   "corridor-drawn-inside",
   "seat-drawn-twice",
+  "hob-no-landing",
+  "scale-without-paper",
+  "wall-outside-shell",
+  "opening-longer-than-wall",
+  "opening-past-wall-end",
+  "opening-head-slope",
+  "room-past-roof",
+  "stair-under-roof",
+  "roof-conflict",
+  "stair-no-transfer",
 ];
 
 const decidedCodes = new Set(Object.values(DECIDED).flat());

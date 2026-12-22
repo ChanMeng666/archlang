@@ -69,21 +69,28 @@ import materials from "../../examples/materials.arch?raw";
 // Group order and item order are the gallery's order, and the labels are what the
 // gallery opens a plan by (a trailing parenthetical becomes a small tag under the name,
 // `src/plan-label.js`): the Playwright specs pick a plan by label, so a label is a
-// small public surface. Reorder deliberately, if at all. The FIRST row is the plan a first
-// visit opens, so it must be lint-clean (`arch lint --json` returns no diagnostics).
+// small public surface. Reorder deliberately, if at all. The plan a first visit opens is the
+// row `DEFAULT_EXAMPLE_NAME` names (below the table), so it must be lint-clean (`arch lint
+// --json` returns no diagnostics).
 // ───────────────────────────────────────────────────────────────────────────────
 const EXAMPLE_ROWS = [
   [
-    "laneway-house",
-    "Laneway House",
-    "Start here",
-    "A 49 m² one-bedroom cottage where nothing is positioned by hand: every opening and fixture resolves against a wall or a room.",
+    "riverside-house",
+    "Riverside House (2 levels)",
+    "Showcase",
+    "A two-storey family house on a riverside lot with a double-height living room, a turning stair with winders and a pool terrace.",
   ],
   [
     "first-room",
     "First Room",
     "Start here",
     "Your first plan: one furnished bedroom whose walls are derived from the room, short enough to read top to bottom.",
+  ],
+  [
+    "laneway-house",
+    "Laneway House",
+    "Start here",
+    "A 49 m² one-bedroom cottage where nothing is positioned by hand: every opening and fixture resolves against a wall or a room.",
   ],
   [
     "one-room",
@@ -107,19 +114,13 @@ const EXAMPLE_ROWS = [
     "studio",
     "Studio (1BR)",
     "Start here",
-    "The canonical example: a compact studio flat. No warning under the default lint rules; the bath opens off the hall, not through the bedroom.",
-  ],
-  [
-    "riverside-house",
-    "Riverside House (2 levels)",
-    "Showcase",
-    "A two-storey family house on a riverside lot with a double-height living room, a turning stair with winders and a pool terrace.",
+    "The canonical example: a compact studio flat. Default lint reports only that its scale has no paper; the bath opens off the hall, not through the bedroom.",
   ],
   [
     "hillside-villa",
     "Hillside Villa",
     "Showpiece",
-    "A two-storey villa with an attached garage on one A2 sheet — the whole language in a single plan.",
+    "A two-storey villa with an attached garage on one A1 sheet — the whole language in a single plan.",
   ],
   [
     "city-apartment",
@@ -246,6 +247,12 @@ const EXAMPLE_ROWS = [
     "Library Pavilion (2 levels)",
     "Public buildings",
     "A two-storey corner library round a double-height circular reading room ringed by eight columns that carry the gallery above.",
+  ],
+  [
+    "ferry-terminal",
+    "Ferry Terminal (2 levels)",
+    "Public buildings",
+    "A two-storey ferry terminal: escalators rise through the concourse to a departures hall that opens onto a timber deck over a paved quayside loggia.",
   ],
   [
     "museum",
@@ -494,6 +501,11 @@ export function exampleNameFor(src: string): string | undefined {
   return undefined;
 }
 
+/** The picker label of the preset named `name` (its `examples/` basename), if there is one. */
+export function exampleLabelForName(name: string): string | undefined {
+  return EXAMPLE_ROWS.find(([n]) => n === name)?.[1];
+}
+
 /** The picker label of the preset whose source is exactly `src`, if `src` is an unedited preset. */
 export function exampleLabelFor(src: string): string | undefined {
   const name = exampleNameFor(src);
@@ -515,8 +527,16 @@ export async function exampleSource(label: string): Promise<string | undefined> 
   return LOADED[name];
 }
 
-/** The preset a first, unshared, unsaved visit loads: the table's first row. */
-export const DEFAULT_EXAMPLE: string = EXAMPLE_ROWS[0][1];
+/**
+ * The row a first, unshared, unsaved visit opens, by name (card RM9.232): a small plan of three
+ * rooms that reads top to bottom, not the showcase's first row. A literal on one line, because
+ * gen-static and the e2e read it from this file's text (scripts/example-rows.mjs
+ * `parseDefaultExampleRow`): the built-in drawing is this plan's.
+ */
+const DEFAULT_EXAMPLE_NAME = "laneway-house";
+
+/** The preset a first, unshared, unsaved visit loads: the label of the row {@link DEFAULT_EXAMPLE_NAME} names. */
+export const DEFAULT_EXAMPLE: string = EXAMPLE_ROWS.find(([name]) => name === DEFAULT_EXAMPLE_NAME)![1];
 
 // Dev-time integrity checks. A duplicate label would silently shadow a preset in
 // EXAMPLES (and make a gallery card's label ambiguous), and a row whose basename has

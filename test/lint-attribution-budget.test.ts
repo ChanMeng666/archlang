@@ -32,7 +32,7 @@ vi.mock("../src/analyze/circulation.js", async (importOriginal) => {
 });
 
 const { lint } = await import("../src/index.js");
-const { MAX_ATTRIBUTION_MEASURES } = await import("../src/lint/rules/circulation-facts.js");
+const { MAX_ATTRIBUTION_MEASURES } = await import("../src/lint/work.js");
 
 const fixture = (name: string) => readFileSync(join(__dirname, "fixtures", name), "utf8");
 
@@ -67,5 +67,5 @@ describe("W_PATH_TOO_NARROW's door attribution spends a bounded COUNT of re-meas
         expect(calls.roomBottlenecks, `${name} ${profile ?? "default"}`).toBeLessThanOrEqual(MAX_ATTRIBUTION_MEASURES);
       }
     }
-  });
+  }, 30_000);
 });

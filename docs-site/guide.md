@@ -66,7 +66,7 @@ archlang fix plan.arch --dry-run                     # preview the machine-appli
 archlang fmt plan.arch --write                       # format in place
 ```
 
-That is a slice — the CLI has 20 commands. Ask it about any one of them with **`archlang <cmd> --help`**
+Use **`archlang <cmd> --help`** for any command
 (flags and worked examples for that command); `archlang help` lists them all and `archlang --version` prints
 the version. The full, always-current list (every flag, format and exit code) is the
 **[CLI reference](/cli)**, generated from the same manifest that `archlang manifest --json` serves — the
@@ -92,6 +92,8 @@ your own parameters.
   against a wall, and the fixture symbol catalogue.
 - [Analysis: describe & lint](/analysis) explains the semantic summary, the access
   graph, and the soundness rules — the channel an AI agent uses to verify a plan.
+- [Find and repair a disconnected room](/repair-a-room) follows one plan through three saves:
+  a lost door, the warning that finds it, and the fix.
 - The [error catalog](/errors) documents every diagnostic with a cause and a fix.
 - [Examples](/examples) shows complete plans and their rendered output.
 - [The MCP server](/mcp) connects ArchLang to Claude, Cursor, VS Code and other MCP hosts.

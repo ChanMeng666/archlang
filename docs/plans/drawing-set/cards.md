@@ -57,6 +57,8 @@
 
 ### DS3 · `describe --facts indicators` — `todo` · 2 日 · opus · 依赖 DS1
 
+**[本轮分工](../product-roadmap/design/extension-scope.md)**　只提取可按同一口径复算的基础量，区分测量值、作者声明与缺项。地区系数和达标判断交外部。
+
 opt-in 事实，走 `DESCRIBE_FACTS`（`src/describe.ts:200`）。默认 `describe` 字节不动，这是强制的：带 `site boundary` 的示例多一个 key 就违法。
 
 字段：`site_area_m2`、`footprint_outer_m2`、`gross_floor_area_outer_m2`、`plot_ratio`、`site_coverage`、`green_area_m2`、`green_ratio`、`track_area_m2`（DS6 后）、`max_height_mm`（只有 authored heights 时）、`parking_spaces.car_fixtures`、`omitted{}`。基底外环用 `joinWallSet` 的 `result.outline`，先例 `src/analyze/gross-area.ts:121-126`。`GROUND` 表加 `green: boolean`，`water` 不算绿地，写明这是约定。
@@ -70,6 +72,8 @@ opt-in 事实，走 `DESCRIBE_FACTS`（`src/describe.ts:200`）。默认 `descri
 不许：判限值；发合规类警告；从 `garage` 面积推断车位；声称符合 GB 50352。
 
 ### DS4 · `tools/` 无语法场地草图 — `todo` · 0.5 日 · sonnet · 依赖无
+
+**[本轮分工](../product-roadmap/design/extension-scope.md)**　保留最小公开调用示例，地块生成器与方案搜索由使用者实现。
 
 把调研探针 `site-proto` 的思路落到 `tools/`：用公开 API 算外环、任意角度旋转、生成 `roof polygon` + `outdoor` + `site boundary`。只用公开导出。图上已证实 17°、−33°、41° 都能画。
 
@@ -98,6 +102,8 @@ opt-in 事实，走 `DESCRIBE_FACTS`（`src/describe.ts:200`）。默认 `descri
 ## 波次 2 · 学校与总图
 
 ### DS6 · `outdoor` 弧边和 `track` — `todo` · 4–5 日 · opus · 依赖 DS1
+
+**[本轮分工](../product-roadmap/design/extension-scope.md)**　曲线边界能影响量测时核几何，跑道排布先用外部模板，分别举出缺口。
 
 `outdoor [id=] <kind> polygon (x,y) (x,y) arc (x,y) radius <mm> [cw|ccw] [major] …`，解析复用 `wall` 的 arc。沿用 `room circle` 三视图先例（`src/elements/room.ts:514`）：`ROutdoor.poly` 存细分环，其他读者不改；新增 `arcs` 供精确面积和真弧绘制。`track` 追加到 `OUTDOOR_KINDS`，`green: false`。
 
@@ -131,7 +137,9 @@ opt-in 事实，走 `DESCRIBE_FACTS`（`src/describe.ts:200`）。默认 `descri
 
 不许：在本卡打印高度；手填值。
 
-### DS9 · `uses classroom` 和 `cn-school-advisory` — `todo` · 3–4 日 · opus · 依赖 DS1
+### DS9 · `uses classroom` 和 `cn-school-advisory` — `parked`（保留原估算，须重新评估） · 3–4 日 · opus · 依赖 DS1
+
+**[本轮分工](../product-roadmap/design/extension-scope.md)**　把用途事实与学校标准分开。只在已有项目无法表达用途时复议共用分类。地方阈值、例外与选校判断留在可选规则中。下文保留早期设想，不能直接据此开工。
 
 `USE_KINDS` 末尾追加（`src/ast.ts:266`），`USE_PHRASE`、`USE_TO_ROOM_TYPE`（映射 `StudyRoom`）、`USE_PRIORITY`、`src/analyze/dwelling.ts:40`（强证据非住宅）、`HABITABLE_USES`。`garage` 的提交 `4c1f67b6` 是完整先例。
 
@@ -161,11 +169,17 @@ opt-in 事实，走 `DESCRIBE_FACTS`（`src/describe.ts:200`）。默认 `descri
 
 **2026-11-12（RM6.1，PR #721）：对 DS5 的依赖作废。** 剖切符号由 RM6.1 提前落地，按 `../product-roadmap/design/slab-and-section.md` §2：`section` 只能写在 plan 层，任何 `level` 体内（含 DS5 日后的区间层）都报 `E_SECTION_SCOPE`，区间展开碰不到它，编号由 `E_SECTION_DUP` 全图查重。DS5 落地时只需在它的测试里加一例"区间层体内的 `section` 照样报 `E_SECTION_SCOPE`"。另：`sections` 进了 `describe` 主体（只在写了时出现），不是 opt-in 事实（设计稿 §2.2）。本卡余下的只有 3D 包读同一声明。
 
-### DS12 · Scene3D 补缺 — `todo` · 3 日 · opus
+### DS12 · Scene3D 补缺 — `done` · PR #1724（余项转 RM9.206）· 3 日 · opus
 
 经 additive 导出（ADR 0031）：`axes`（`RAxis`，只画声明过的，不猜）、`meta.groundZ` 默认 0 入台账、`flights/landings`。修 `slab-below-floor`，或明确放弃并改 `V-GEO-08`。必须先判断它是否动 laneway 的 Mesh3D/GLB 固定哈希，动了要写原因。
 
-### DS13 · Band Envelope：`archlang3d section|elevation` — `todo` · 6–8 日 · opus · 依赖 DS12
+**2026-12-17 状态。** 四项逐一核对 `main`：`flights/landings` 早已进 Scene3D（`Stair.flights`/`landings`）；`slab-below-floor` 早已在网格里做（`mesh/build.ts` 的楼层接缝，台账 `stops-under-slab-above`，提交 `31739be3d`），`V-GEO-08` 不在本仓库，无可改；`axes` 与 `meta.groundZ` 由 #1724 补上，只动 3D 包，核心不动。`Level.axes` 取核心的 `ResolvedPlan.axes`（位置换成 µm，标签照核心），没声明就没有该键。`meta.groundZ` 是 `site { ground }` 加 `datum level` 那层（没写则最低层）的标高；没写 `ground` 按 `ground 0` 算，即基准层地面，入台账 `ground-z-default-0`（字段 `ground_above_datum_mm`）；写了 `terrain` 而没写 `ground` 另记 `ground-z-terrain-not-read`，地形尚未读进 Scene3D。这两行只留在 Scene3D 的台账里，不进 Mesh3D，所以 laneway 的 Mesh3D 与 GLB 固定哈希不动：语料 38 个示例加 11 个压力方案，Mesh3D 与 GLB 前后逐字节相同。
+
+**余项：** 网格的楼层接缝只截短整段都在上层楼板下的墙（`coveredBy`）；部分在楼板下的墙保持全高，与上层楼板重叠。语料里：`garden-house` 一层 `shell`、`hillside-villa` 一层 `shell`（墙高 3000，楼板底 2800）；`hillside-villa` 一层的 `w_wing_n`、`w_wing_s`、`w_util` 也超过楼板底且未截，各有 1–2 个顶点落在上层轮廓内，是否真重叠待量。RM9.206（#1855）已修：两处 `shell` 的重叠归零；另外三道墙只碰到楼板边，不重叠。DS13 的剖面按 `cover[i] > 0` 求包络，对这处重叠天然免疫（`research/2026-11-02-section-elevation.md` §4.4）。
+
+### DS13 · Band Envelope：`archlang3d section|elevation` — `done`（#1866、#1879；余项 [RM9.295](../product-roadmap/cards.md#rm9-295)、[RM9.297](../product-roadmap/cards.md#rm9-297)） · 6–8 日 · opus · 依赖 DS12
+
+分两张 PR：第 1 张是设计稿、棱柱收集器与 `envelope.ts` 的几何（不画图）；第 2 张是线型、标注、SVG 与 CLI。
 
 起点 `spike/band-envelope.mjs.txt`，重写，不复制。模块：棱柱收集器（在 `mesh/build.ts:242` 的 `prism` 外加旁路，Mesh3D 字节不变）、`envelope.ts`、`lines.ts`、`style.ts`、`annotate.ts`、`svg.ts`、CLI。估算约 850 行加 700 行测试。
 
@@ -182,15 +196,29 @@ opt-in 事实，走 `DESCRIBE_FACTS`（`src/describe.ts:200`）。默认 `descri
 
 不许：`src/view/` 取代码；三角形反推棱柱；新依赖；像素外的“看起来对”。
 
+**RM-D286 加：** 验收夹具用已入库的 `test/stair-facts-fixtures/haus_winders.arch`（BW13 时取自 `gerontec/archlang-section` 提交 `2c5a72a1`，作者已同意，MIT；见 `../borrow-archify-section/README.md` §5）。楼板按 BW12 定下的分层画；BW12 未定时画一个总厚并标注。剖面里的屋顶线等 RM9.77 接收声明的屋面，此卡不画坡屋顶。只借思路，不搬代码。
+
 ### DS14 · 打印派生高度 — `todo` · 2 日 · opus · 依赖 DS7、DS8
 
-D9 已批准。`schedule indicators` 和 `building` 标注加层数、高度；同一 PR 改 `AGENTS.md`（注意字节上限）、`docs/agents/iron-laws.md`、新 ADR，并给 `test/height-byte-identity.test.ts` 加例外：只有用到这些表或标注时才变，几何不变。高度算法读 GB 55037-2022 后确定，不是 `storeys × height`。验收：16 层宿舍是否跨 50 m。
+D9 已批准。改写“高度不产生几何”时须保留 RM-D188（所有者裁定，2026-12-11）允许的显式净高分界线及其标注和房间表单元格。`schedule indicators` 和 `building` 标注加层数、高度；同一 PR 改 `AGENTS.md`（注意字节上限）、`docs/agents/iron-laws.md`、新 ADR，并给 `test/height-byte-identity.test.ts` 加例外：只有用到这些表或标注时才变，几何不变。高度算法读 GB 55037-2022 后确定，不是 `storeys × height`。验收：16 层宿舍是否跨 50 m。
 
-### DS15 · 楼梯进剖面 — `todo` · 4–5 日 · opus · 依赖 DS12、DS13
+### DS15 · 楼梯进剖面 — `done`（#1893、#1907；设计见 [design/section.md](design/section.md) § 9，余项 RM9.304） · 4–5 日 · opus · 依赖 DS12、DS13
 
-横向棱柱：沿梯宽拉伸的侧面轮廓。踏步高按层高推导，入台账。只支持轴对齐两种情形。T1 明确放宽。
+楼梯画成封闭踏步加梯板，斜的板底是棱柱的一种底面。踏步数与高度照平面图，不另推导。只支持轴对齐的梯段。分两张 PR：先给包络加斜底，一个钉子都不动；再把楼梯接进去。
+
+**RM-D286 加（借 `archlang-section` 的画法，不搬代码）：** 按工匠作图：踢面全部等高，数目照平面图（原写的“不超过 180 mm”早于平面图的梯段数据，照它画会和自己的平面图对不上）；每个踏步在平面上是一块面积，剖切线穿过的踏步从底面画到踏面并填充；扇步按实际不等的进深画，底面随之弯曲；剖切面后的楼梯只画朝向观者的边并消隐。验收夹具同 DS13（`haus_winders.arch`），并用该仓库的 `stair_quarter_turn.py` 输出作独立对照（只作说明，不进测试）。
 
 **没有这张卡，剖面穿不过楼梯间，不能宣称完成。**
+
+**进展：** 第 1 张 PR 已合（#1893）：斜底（斜面或扇面）进了包络、出线、填充与射线检验，现有钉子一行未动。移动的带只在楼梯扫过的水平范围内求静止部分的交点，全部先计数。用成品代码预估接入楼梯后的余量（上限 200 万不变）：`garden-house` 10.4 倍、`hillside-villa` 5.3 倍、`haus_winders` 2.7 倍、`two-storey` 35.7 倍、`showcase/ferry-terminal` 1.52 倍。第 1 张的评审余项并入第 2 张开头：计数里仍有未计的扫描（去掉这部分工作，不多计）；带斜底的实体不得重叠要对所有实体成立并检查；`footFault` 的凸性漏洞，原因要上图；扇步误差的测试界限按区域给。**扇步误差（受托）：** [§ 9.3](design/section.md) 写“离内角 100 mm 以外最多差 5.8 mm”，手工实体上实测贴扇面边 10 mm 处差 30.9 mm，离两边与内角 100 mm 以外 8.3 mm，500 mm 以外 5.0 mm；这是“每个踢面读 4 个高度、其间取直”固有的。画法照设计不变，第 2 张在真实方案上实测后改写该数；要更准得加读数，归所有者。
+
+**第 2 张已合（#1907）：** 楼梯画进剖面与立面，只重取了设计允许的四份方案的八行钉子。实测余量（上限 200 万不变）：`garden-house` 10.5 倍、`hillside-villa` 5.3 倍、`haus_winders` 3.2 倍、`two-storey` 38.3 倍、`showcase/ferry-terminal` 1.60 倍。扇步误差按实测写进了 § 9.3（紧贴交线 34.1 mm，离交线超过 20 mm 最多 9.3 mm），由测试钉住上界。
+
+### DS23 · 屋顶平面图（Dachaufsicht）：`archlang3d` 的一种新图（#1734 第 2 点，RM-D293） — `done`（#1929、#1940、#1953、#1955，余项 RM9.327；谷线归 RM9.314） · 3–4 日 · opus · 依赖 DS13（烟囱画法参照 RM9.77）
+
+只用声明的坡面（RM9.72），不推断屋脊；只在 `packages/archlang-3d`，核心不加语言形式。画：各屋面合在一起的外轮廓，屋脊、斜脊、天沟；每片坡面一个排水方向箭头和坡度；屋脊与檐口标高；外墙外皮虚线；烟囱（写了 `height` 的闭合墙，见 RM9.77）与屋面窗（RM9.146 之后）。先做双坡与单坡，天沟等 RM9.78。线型、比例与图框沿用 DS13 的出图。backlog M.16 的"屋顶平面图"以此为消费者。证明：#1734 的主屋加翼部例子出图，屋脊位置与标高与手算一致；没有声明屋面的方案报一句"无屋面"，不出空图。
+
+设计稿见 [design/roof-plan.md](design/roof-plan.md)；留给所有者的五项已定（[RM-D335](../product-roadmap/rulings.md#rm-d335)），按稿内 § 10 的四张 PR 做。第一张（几何，纯数据）已合（#1929，余项 [RM9.317](../product-roadmap/cards.md#rm9-317)）。第二张（出图与 `archlang3d roof-plan`）是 #1940，待评审；第三张画斜脊，第四张画屋面窗。
 
 ---
 
@@ -200,21 +228,33 @@ D9 已批准。`schedule indicators` 和 `building` 标注加层数、高度；�
 
 `src/elements/route.ts`，照 `fence`。类别是数据：`ped|veh|fire|service`。默认不画；未选中的 route 不进 `drawingBounds`。箭头方向取折线段。扫一遍对 `ir.elements` 通用遍历的 lint 规则。
 
-### DS17 · `diagram` 语句 — `todo` · 5 日 · opus · 依赖 DS16
+DS16 的首片由 RM9.79（#1382）交付。DS17 在 `diagram` 内复用 `show route <kind>`。
+
+### DS17 · `diagram` 语句 — `parked`（保留原估算，须重新评估） · 5 日 · opus · 依赖 DS16
+
+**[本轮分工](../product-roadmap/design/extension-scope.md)**　专题图叠绘与配色交外部，已有 route 输出保持。多宿主重现同一坐标或图层信息缺口才回流，先验证 AF76。下文保留早期设想，不能直接据此开工。
 
 `diagram fire "消防分析" { show route fire  mute rooms  step "车道" { … } }`，`CompileOptions.diagram?: string`。在 `src/scene-build.ts:1072` 同一阶段追加，不动页面。图例同时进 `planTableRows`。全局语义色表，冲突报诊断。先验证 SVG、PDF、DXF 的底图降调；DXF 无透明，要定降级方案。
 
 不许：叫 `view`；复制 plan 再改；每图重排。
 
-### DS18 · `frame` 图框 — `todo` · 1–2 日 · sonnet
+### DS18 · `frame` 图框 — `parked`（保留原估算，须重新评估） · 1–2 日 · sonnet
+
+**[本轮分工](../product-roadmap/design/extension-scope.md)**　企业图框与地区制图习惯交外部。只有现有纸张、比例或定位事实不足且影响多个输出时才复议。下文保留早期设想，不能直接据此开工。
 
 opt-in。不动居中和锚定，21 个示例带 `paper`，改了金样全动。GB/T 50001 数字读过才写。
 
-### DS19 · `pack()`、`toPdfSet`、`arch pack` — `todo` · 5 日 · opus · 依赖 DS8、DS17
+### DS19 · `pack()`、`toPdfSet`、`arch pack` — `parked`（保留原估算，须重新评估） · 5 日 · opus · 依赖 DS8、DS17
+
+[RM9.373](../product-roadmap/cards.md#rm9-373) 只在宿主验证三页的目录和链接落点，不以本卡为前置，不修改本卡的暂停条件。
+
+**[本轮分工](../product-roadmap/design/extension-scope.md)**　先由宿主组装已有输出，目录、图号和编排策略归宿主。只有跨页复现同一比例或导出缺口才评估可选官方工具，不能倒逼 DS17。下文保留早期设想，不能直接据此开工。
 
 纯函数，形态同 `finish()`。目录固定 sheet 0，一遍完成，不迭代。行来自 `title`。读 `src/export/pdf.ts` 全文确认无全局状态。图号校验按 `research/2026-11-02-views-and-sheet-sets.md` §4.3 的三段式。立面和剖面由 CLI 调 3D 包是可选；core 不依赖它。
 
-### DS20 · `building from` — `todo` · 5–7 日 · opus · 依赖 DS7
+### DS20 · `building from` — `parked`（保留原估算，须重新评估） · 5–7 日 · opus · 依赖 DS7
+
+**[本轮分工](../product-roadmap/design/extension-scope.md)**　先用多源独立编译和宿主对齐验证实例、来源与预算。确有跨楼语义损失再按旧前置复议。下文保留早期设想，不能直接据此开工。
 
 `import "a.arch" as a`，link 阶段走 World。子建筑解析共用 `stepsBefore`。**真冲突：** `compile()` 今天不跑 joinery，这里必须先用 `MAX_FACE_WALL_SEGMENTS` 计费。角度量化到 0.01°，四则级数 sin/cos，90/180/270 走 D4 表，四舍五入到 0.001 mm。上层悬挑：取最低层外环，精确或省略。要 ADR。
 
@@ -223,5 +263,7 @@ opt-in。不动居中和锚定，21 个示例带 `paper`，改了金样全动。
 等 GB 7793-2025 和 GB 50180。放 3D 包，不进 `compile()`。Meeus 公式自行重写（ladybug 系是 AGPL，只看思路）。输出到分钟，距门槛 3 分钟内判“不可判定”。必须披露：非 GB/T 50947 软件、只算方案内遮挡、无满窗定义、采样参数、经纬度和北向来源。
 
 ### DS22 · 验收方案 — `todo` · 3 日 · opus · 依赖波次 3、4
+
+**[本轮分工](../product-roadmap/design/extension-scope.md)**　验收分开记录标准图与附加图层、分册的结论。等待外部能力的项目不得记为通过，也不阻塞基础图复核。
 
 README §7。

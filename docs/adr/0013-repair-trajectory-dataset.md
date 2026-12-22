@@ -8,12 +8,11 @@
 
 ## Context
 
-The round-2 research (`archcanvas-growth/archive/archlang/docs-archive/research/2026-07-roadmap-proposal.md`, deep-dive H4) asked whether
+The round-2 research (internal planning notes) asked whether
 ArchLang should invest in fine-tuning or RLVR to lift what was then believed to be a single-digit
 one-shot **intent** number (later shown to be mostly a judge-v1 measurement artifact — the
 calibrated judge-v2 rate is 54%; the honest-eval read that recorded this has since been archived
-out of `AGENTS.md` to `archcanvas-growth/archive/archlang/docs-archive/agents-status-history-2026-07.md`
-in the private growth repository, and the live number is
+out of `AGENTS.md` to internal planning notes, and the live number is
 `eval/live-baseline.json`. The two rates are **not comparable** — the judge changed between them;
 see `docs/agents/iron-laws.md`).
 The verdict was **no training now**: a deployment mismatch (the shipped value is a zero-dependency
@@ -84,7 +83,7 @@ reproducible byte-for-byte from the seed.
 **Pros.**
 
 - A reproducible, self-verifying corpus that any downstream training effort can trust and re-check —
-  cheap reversal ammunition for the H4 "not now" decision, priced as an option premium.
+  cheap reversal ammunition for the "not now" decision, priced as an option premium.
 - Publishing the generator and card **recruits** community training instead of gatekeeping it —
   adoption over moat, the win condition for an open-source language.
 - The holdout's integrity is **machine-enforced**, not merely promised: contamination becomes a CI
@@ -105,7 +104,7 @@ reproducible byte-for-byte from the seed.
 Full operational detail lives in [`dataset/README.md`](../../dataset/README.md) (regeneration,
 upload, invariants) and [`dataset/CARD.md`](../../dataset/CARD.md) (the HF consumer view); the
 holdout's side of the law is in [`eval/README.md`](../../eval/README.md)'s contamination warning; the
-motivation is `archcanvas-growth/archive/archlang/docs-archive/research/2026-07-roadmap-proposal.md` → Tranche 5 (deep-dive H4).
+motivation is in internal planning notes (Tranche 5).
 
 ## Amendment 2026-11-15: one ratified T3 run
 
@@ -126,7 +125,7 @@ the seed-`20260712` bytes stay untouched. The text above is kept as it was decid
 ## Amendment 2026-11-15: the model-authoring config
 
 The owner approved a second config of the same Hugging Face dataset, `model-authoring`, on
-2026-11-15 (product-roadmap RM-D47), and ruled on its license the same day. Its rows are model
+2026-11-15, and ruled on its license the same day. Its rows are model
 output, so the decisions above apply to it with these differences:
 
 - **Provenance.** Real models (Anthropic Claude models, through the Message Batches API) author
@@ -149,5 +148,5 @@ output, so the decisions above apply to it with these differences:
 - **Unchanged.** One-shot only, with no multi-turn model-repair trajectories (the amendment
   above). There is no loop-gain claim either way, the eval corpora are never called held-out, the
   canary is never regenerated, and the seed-`20260712` bytes are untouched. `dataset/CARD.md`
-  carries the config's section and `configs:` entry (the upload itself is the owner's step; since 2026-11-16 the agent's, under product-roadmap
-  `RM-D55`, with replacing a published data file still needing an owner ruling).
+  carries the config's section and `configs:` entry (the upload itself is the owner's step; since 2026-11-16 the agent's,
+  with replacing a published data file still needing an owner ruling).

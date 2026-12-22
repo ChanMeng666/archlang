@@ -7,7 +7,7 @@
 
 import { readFileSync } from "node:fs";
 import { join, resolve as resolvePath } from "node:path";
-import { NOT_GATED_DRAFTING } from "../../src/furnish.js";
+import { NAMED_NOT_GATED, NOT_GATED_DRAFTING } from "../../src/furnish.js";
 import { compile, lint } from "../../src/index.js";
 import type { World } from "../../src/world.js";
 import { exampleNames } from "./corpus.js";
@@ -35,10 +35,65 @@ export function codes(src: string, w: World | undefined = world): Map<string, nu
     out.set(d.code ?? "", (out.get(d.code ?? "") ?? 0) + 1);
   return out;
 }
-export const gainedBy = (before: string, after: string, w?: World): string[] => {
+/** A note of `finish`'s `unresolved`, as far as the named-code exemption reads it. */
+export type NamedNote = { room?: string; level?: number; codes?: string[] };
+
+/**
+ * The `W_HOB_NO_LANDING` reports of `src` under each of `profiles` (`undefined`: the default ruleset),
+ * keyed `<profile>|<level>|<room>`: the room is the one the hob's statement names (`in <room>`, every
+ * statement `finish` writes names one), `?` for a statement that names none.
+ */
+export function hobReportsByRoom(
+  src: string,
+  w: World | undefined = world,
+  profiles: readonly (string | undefined)[] = [undefined],
+): Map<string, number> {
+  const out = new Map<string, number>();
+  const env = w ? { world: w } : {};
+  for (const profile of profiles)
+    for (const d of lint(src, profile ? { ...env, profile } : env)) {
+      if (d.code !== NAMED_NOT_GATED) continue;
+      const stmt = d.span ? src.slice(d.span.start, d.span.end) : "";
+      const key = `${profile ?? ""}|${d.level ?? ""}|${/ in ([A-Za-z_][\w-]*)/.exec(stmt)?.[1] ?? "?"}`;
+      out.set(key, (out.get(key) ?? 0) + 1);
+    }
+  return out;
+}
+
+/**
+ * The rooms (`<profile>|<level>|<room>`) that report `W_HOB_NO_LANDING` more often after `finish` than
+ * before and whose `unresolved` note does NOT name the code: the one exception to never-worse (owner
+ * ruling RM-D150) holds only for a room whose note names it, so each key here is a broken law.
+ */
+export function unnamedHobGains(
+  before: string,
+  after: string,
+  unresolved: readonly NamedNote[],
+  w: World | undefined = world,
+  profiles: readonly (string | undefined)[] = [undefined],
+): string[] {
+  const named = new Set(
+    unresolved.filter((u) => u.room && u.codes?.includes(NAMED_NOT_GATED)).map((u) => `${u.level ?? ""}|${u.room}`),
+  );
+  const was = hobReportsByRoom(before, w, profiles);
+  return [...hobReportsByRoom(after, w, profiles)]
+    .filter(([k, n]) => n > (was.get(k) ?? 0) && !named.has(k.slice(k.indexOf("|") + 1)))
+    .map(([k]) => k);
+}
+
+/**
+ * The codes `after` gained over `before`, those the law exempts aside: the drafting-layer codes
+ * (`NOT_GATED_DRAFTING`, ADR 0032) and `W_HOB_NO_LANDING` (`NAMED_NOT_GATED`, RM-D150), the latter
+ * only in a room whose note in `unresolved` names it ({@link unnamedHobGains}). With no `unresolved`
+ * the code is counted like any other.
+ */
+export const gainedBy = (before: string, after: string, w?: World, unresolved?: readonly NamedNote[]): string[] => {
   const was = codes(before, w);
-  // The drafting-layer codes the law exempts (`NOT_GATED_DRAFTING`, ADR 0032).
-  return [...codes(after, w)].filter(([c, n]) => !NOT_GATED_DRAFTING.has(c) && n > (was.get(c) ?? 0)).map(([c]) => c);
+  const out = [...codes(after, w)]
+    .filter(([c, n]) => !NOT_GATED_DRAFTING.has(c) && !(unresolved && c === NAMED_NOT_GATED) && n > (was.get(c) ?? 0))
+    .map(([c]) => c);
+  if (unresolved && unnamedHobGains(before, after, unresolved, w).length > 0) out.push(NAMED_NOT_GATED);
+  return out;
 };
 export const errorsOf = (src: string): string[] =>
   compile(src, { world, noCache: true })

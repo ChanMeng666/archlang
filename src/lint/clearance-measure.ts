@@ -1,9 +1,8 @@
 /**
- * The measures behind the clearance family of plan-soundness PS2.11 (`rules/clearances.ts`):
- * a WC's two side strips, and the band a window's span makes on its host wall. Stated once here
- * so the rules and the placement check every quoted position passes (`placementClear`,
- * `fixture-paste.ts`) read the same geometry: a hint never quotes a WC into a corner or a fridge
- * in front of a window that the rule would then report.
+ * Shared clearance measures for WC side strips, window spans and doorway approaches.
+ * The clearance rules and placementClear use the same WC and window geometry to check a proposed
+ * fixture position. blockedApproach measures a doorway's clear landing depth for W_DOORWAY_BLOCKED
+ * and `describe --facts clearances`.
  *
  * Shapes, never bounding boxes: a piece's footprint is a quarter-turned rectangle, so its
  * rectangle is its shape; a wall is its straight body; a window is its span on its host.
@@ -13,6 +12,7 @@ import { backEdgeOfDeg } from "../algebra/d4.js";
 import type { Point } from "../ast.js";
 import { DOOR_HEAD } from "../datum.js";
 import { canonicalFixture } from "../elements/fixtures-glyphs.js";
+import { drawnHobPlate } from "../elements/furniture.js";
 import { cutPlaneLayer, isTallUnit } from "../fixtures-catalog.js";
 import {
   area2,
@@ -25,12 +25,41 @@ import {
 } from "../furniture-relation.js";
 import type { WallSegment } from "../geometry.js";
 import { type Arc, arcContainsRay, distPointToArc } from "../geometry/arc.js";
-import type { BBox } from "../geometry/rect.js";
-import { pointInRoomBox } from "../analyze.js";
-import type { RFurniture, RRoom, RWindow } from "../ir.js";
+import { type BBox, doorLandingRect, rectsOverlap } from "../geometry/rect.js";
+import { pointInRoomBox, rectOf } from "../analyze.js";
+import type { RDoor, RFurniture, ROpening, RRoom, RWindow } from "../ir.js";
 import type { LintContext } from "./context.js";
-import { WALL_COLLISION_SLACK_MM } from "./measure.js";
+import { approachGapMm, shortfall, WALL_COLLISION_SLACK_MM } from "./measure.js";
 import { rectRing } from "../geometry/polygon.js";
+
+/** What stands in a doorway's approach: the first piece whose footprint overlaps the landing,
+ *  the clear depth it leaves (from the wall's face on its side) and the shortfall; `null` when
+ *  the approach is clear or not measured (the skip is filed then). */
+export function blockedApproach(
+  d: RDoor | ROpening,
+  { furniture, rules, skip }: LintContext,
+  counts: (f: RFurniture) => boolean = () => true,
+): { blocker: RFurniture; depth: number; gap: number; short: number } | null {
+  const depth = rules.doorwayLandingMm;
+  const landing = doorLandingRect(d, depth);
+  if (!landing) {
+    // No host (`W_DOOR_OFF_WALL`'s or `W_OPENING_OFF_WALL`'s report), or an angled or curved
+    // host: not measured.
+    if (d.host) skip("unsupported-host-geometry");
+    return null;
+  }
+  const blocker = furniture.find((f) => counts(f) && rectsOverlap(landing, rectOf(f)));
+  if (!blocker) return null;
+  const br = rectOf(blocker);
+  // The host is orthogonal (a landing exists at all only then — see `doorLandingRect`), so the
+  // approach runs across the wall on one axis, measured from the face on the blocker's side.
+  const horiz = d.host!.a.y === d.host!.b.y;
+  const half = d.host!.thickness / 2;
+  const gap = horiz
+    ? approachGapMm(d.at.y, half, br.y, br.y + br.h, depth)
+    : approachGapMm(d.at.x, half, br.x, br.x + br.w, depth);
+  return { blocker, depth, gap, short: shortfall(depth, gap) };
+}
 
 /** Is this category a WC (the `wc` family: `wc`, `toilet`)? */
 export const isWc = (category: string): boolean => canonicalFixture(category) === "wc";
@@ -44,6 +73,28 @@ export const isServiceCounter = (category: string): boolean => {
 
 /** Is this category a cooking surface (the `stove` family: `stove`, `hob`, `cooktop`)? */
 export const isCookingSurface = (category: string): boolean => canonicalFixture(category) === "stove";
+
+/** What {@link hobRect} reads off a piece: its word, footprint, turn and reflection. */
+export type HobSource = Pick<RFurniture, "category" | "at" | "size" | "rotate" | "_mirror">;
+
+/**
+ * The rectangle piece `f` cooks on, which the kitchen rules measure (`W_HOB_UNDER_WINDOW`,
+ * `W_HOB_FRIDGE_GAP`, the hob facts, {@link clearancesClear}): a cooking surface's whole footprint
+ * ({@link isCookingSurface}); the hob plate a long `island` draws into itself, where it draws it
+ * (`drawnHobPlate`: the one rectangle the drawing and the lint share, carried by the piece's turn
+ * and mirror); `null` for any other piece. The shape, never a bounding box: every one is a
+ * quarter-turned rectangle.
+ */
+export function hobRect(f: HobSource): BBox | null {
+  return isCookingSurface(f.category) ? rectOf(f) : drawnHobPlate(f);
+}
+
+/** Does piece `f` cook ({@link hobRect})? */
+export const cooksOn = (f: HobSource): boolean => hobRect(f) !== null;
+
+/** A cooking surface's name in a message: its label or word, or "<island>'s hob" for a drawn plate. */
+export const hobName = (f: Pick<RFurniture, "category" | "label">): string =>
+  isCookingSurface(f.category) ? (f.label ?? f.category) : `${f.label ?? f.category}'s hob`;
 
 /** The room a piece stands in: its declared room, else the first room whose floor holds the
  *  footprint's centre; `null` when none does. */
@@ -347,11 +398,27 @@ export function windowCover(band: WindowBand, r: BBox, tol: number): WindowCover
  * corner in its band, is beside that window, not under it. The side is the footprint's, not the
  * `rotate` back edge: an unturned stove on a side wall, or a corner stove whose side stands
  * against the window wall, is as near the curtain as one backing onto it.
+ *
+ * `body` is the unit the hob is set in, the one that stands against the wall: the footprint itself
+ * for a cooking surface; for a hob drawn into a piece ({@link pieceHobCover}) the piece's footprint,
+ * while the cover is the plate's.
  */
-export function hobWindowCover(band: WindowBand, r: BBox, tol: number): WindowCover | null {
+export function hobWindowCover(band: WindowBand, r: BBox, tol: number, body: BBox = r): WindowCover | null {
   const cover = windowCover(band, r, tol);
   if (cover === null) return null;
-  return hobNearHost(band, r) <= band.w.host!.thickness / 2 + WALL_COLLISION_SLACK_MM ? cover : null;
+  return hobNearHost(band, body) <= band.w.host!.thickness / 2 + WALL_COLLISION_SLACK_MM ? cover : null;
+}
+
+/**
+ * Does the hob piece `f` cooks on ({@link hobRect}) stand under the window ({@link hobWindowCover})?
+ * The span covered is the hob's (a stove's footprint, an island's drawn plate); the side against the
+ * host is the piece's footprint, the unit standing at the wall, as a hob let into a worktop sits a
+ * margin in from the wall the worktop stands against. `null` when `f` does not cook. For a stove the
+ * two rectangles are one, so this is {@link hobWindowCover} of its footprint.
+ */
+export function pieceHobCover(band: WindowBand, f: HobSource, tol: number): WindowCover | null {
+  const hob = hobRect(f);
+  return hob === null ? null : hobWindowCover(band, hob, tol, rectOf(f));
 }
 
 /** Does this window reach the floor? `sill 0` can only be authored: the default is 900 mm. */
@@ -362,7 +429,10 @@ export const isFloorLength = (w: RWindow): boolean => w.sill === 0;
  * and this needs none: nothing stands lower than a sill at the floor, so every piece at the cut
  * plane counts whatever its height. Not a rug or an overhead piece ({@link cutPlaneLayer}), neither
  * of which stands in front of the glass; not a tall unit, read against every window; not a cooking
- * surface, which `W_HOB_UNDER_WINDOW` reports under the same window.
+ * surface, whose hob is its whole footprint, so every window it stands against is one its hob stands
+ * under, which `W_HOB_UNDER_WINDOW` reports. A long `island`, which draws a hob plate into itself,
+ * is one: its outline against the glass is read here, whether or not its plate is under that window
+ * too (the hob rule then reports the plate as well; the two cover different spans).
  */
 export const isLowUnit = (category: string): boolean =>
   cutPlaneLayer(category) === "body" && !isTallUnit(category) && !isCookingSurface(category);
@@ -401,8 +471,16 @@ export function clearancesClear(
 ): boolean {
   const need = ctx.rules.wcSideClearanceMm;
   const others = ctx.furniture.filter((f) => f !== self);
+  // The piece as it would stand: a moved piece keeps its reflection, which places an island's plate.
+  const probe = {
+    at: { x: fr.x, y: fr.y },
+    size: { w: fr.w, h: fr.h },
+    rotate,
+    category,
+    ...(self?._mirror ? { _mirror: true as const } : {}),
+  } as RFurniture;
+  const hob = hobRect(probe);
   if (need !== null) {
-    const probe = { at: { x: fr.x, y: fr.y }, size: { w: fr.w, h: fr.h }, rotate, category } as RFurniture;
     if (isWc(category)) {
       const m = measureWcSides(fr, rotate, need, wcWorld(others, ctx), probe);
       if (m?.sides.some((s) => isShort(s, m.depth))) return false;
@@ -425,8 +503,8 @@ export function clearancesClear(
   if (isTallUnit(category)) {
     if (windowBands(ctx.windows).some((b) => windowCover(b, fr, tol) !== null)) return false;
   }
-  if (isCookingSurface(category)) {
-    if (windowBands(ctx.windows).some((b) => hobWindowCover(b, fr, tol) !== null)) return false;
+  if (hob !== null) {
+    if (windowBands(ctx.windows).some((b) => pieceHobCover(b, probe, tol) !== null)) return false;
   }
   if (isLowUnit(category)) {
     if (windowBands(ctx.windows.filter(isFloorLength)).some((b) => lowUnitCover(b, fr, tol) !== null)) return false;
@@ -435,14 +513,12 @@ export function clearancesClear(
   // tall unit standing inside a hob's.
   const landing = ctx.rules.hobLandingMm;
   if (landing !== null) {
-    const probe = { at: { x: fr.x, y: fr.y }, size: { w: fr.w, h: fr.h }, rotate, category } as RFurniture;
-    if (isCookingSurface(category)) {
+    if (hob !== null) {
       const tall = others.filter((f) => isTallUnit(f.category));
       if (tall.length > 0 && hobSideGap(ctx, probe, tall, landing) !== null) return false;
     }
     if (isTallUnit(category)) {
-      for (const hob of others)
-        if (isCookingSurface(hob.category) && hobSideGap(ctx, hob, [probe], landing) !== null) return false;
+      for (const other of others) if (cooksOn(other) && hobSideGap(ctx, other, [probe], landing) !== null) return false;
     }
   }
   return true;
@@ -452,10 +528,12 @@ export function clearancesClear(
 export type HobWorldSource = WcWorldSource;
 
 /**
- * The nearest tall unit standing inside either side strip of cooking surface `f`, `need` deep,
- * and its gap from the hob's side face, or `null` when neither side has one (`W_HOB_FRIDGE_GAP`
- * and the placement check above read this one measure). Each strip runs along the hob's wall line
- * over the hob's depth, so only a unit beside it on its run is read, and is measured against the
+ * The nearest tall unit standing inside either side strip of the hob piece `f` cooks on
+ * ({@link hobRect}: a cooking surface's footprint, an island's drawn plate), `need` deep, and its
+ * gap from the hob's side face, or `null` when neither side has one or `f` does not cook
+ * (`W_HOB_FRIDGE_GAP` and the placement check above read this one measure). The sides are the two
+ * edges beside the piece's back (its `rotate`; an island's plate keeps the island's back). Each
+ * strip runs along the hob's wall line over the hob's depth, so only a unit beside it on its run is read, and is measured against the
  * straight wall bodies as well ({@link cutSegments}, doorways and openings cut out), so a fridge
  * behind a partition is not beside the hob: the wall is the nearer obstacle and is not this
  * measure's. Rooms do not enter it: across an `open between` join there is no wall, and a dining
@@ -470,9 +548,9 @@ export function hobSideGap(
   need: number,
 ): { piece: RFurniture; gap: number } | null {
   const mine = tall.filter((t) => t !== f);
-  if (mine.length === 0) return null;
+  const rect = hobRect(f);
+  if (mine.length === 0 || rect === null) return null;
   const world: ClearWorld = { furniture: mine, segments: cutSegments(src), swings: [] };
-  const rect = { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h };
   let best: { piece: RFurniture; gap: number } | null = null;
   for (const s of clearStrips(rect, f.rotate, "sides", need)) {
     const m = measureStrip(s, world, f);

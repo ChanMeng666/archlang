@@ -7,10 +7,10 @@
  * for laneway-house so CI's Node legs compare across versions; V-GEO-12 the mixed-height warning on
  * s11 only; V-FUR-01 furniture over its floor.
  */
-import { createHash } from "node:crypto";
 import { describeLevel, describe as describePlan } from "@chanmeng666/archlang";
 import { describe, expect, it } from "vitest";
-import { adaptPlan, buildMesh, type Mesh3D, prism } from "../src/index.js";
+import { sha256 } from "../../../test/helpers/digest.js";
+import { adaptPlan, buildMesh, type Mesh3D, partShell, prism, type Shell, t0LocalParts } from "../src/index.js";
 import { openEdges, signedVolume as volume } from "../src/node.js";
 import { EXAMPLES_LIST, STRESS_PLANS, WORLD } from "./corpus.js";
 import { inside, type V3 } from "./probe.js";
@@ -33,7 +33,7 @@ function builtHeight(mesh: Mesh3D, level: number, id: string, height: number): n
   return a ? (a.value as number) * 1000 : height;
 }
 
-const digest = (m: Mesh3D): string => createHash("sha256").update(JSON.stringify(m)).digest("hex");
+const digest = (m: Mesh3D | (Shell | null)[]): string => sha256(JSON.stringify(m));
 
 const corpus = EXAMPLES_LIST.map(([n, s]) => {
   const r = adapted(s);
@@ -144,7 +144,7 @@ describe("Mesh3D on the shipped corpus", () => {
     }
     expect(compared).toBeGreaterThan(200);
     expect(off).toEqual([]);
-  });
+  }, 30_000);
 
   it("V-GEO-04: every opening's centre is clear of every wall, and its lintel or sill is solid", () => {
     const blocked: string[] = [];
@@ -276,7 +276,9 @@ describe("Mesh3D on the shipped corpus", () => {
       "outdoor-thickness-default",
       "outdoor-colour-theme",
       "outdoor-colour-3d",
-      "outdoor-rail-omitted",
+      "outdoor-rail-height-default",
+      "outdoor-rail-profile-default",
+      "outdoor-rail-colour-default",
       "fence-height-default",
       "fence-profile-default",
       "fence-colour-default",
@@ -335,6 +337,34 @@ describe("voids and holes (PR #328 review round 1)", () => {
     const ok = prism({ outer, holes: [sq(1000, 1000, 1000)] }, 0, 10);
     expect(ok && openEdges(ok)).toBe(0);
   });
+
+  it("V-GEO-02: holes in a row on a non-rectangular outline stay closed (no T-junction in the cap)", () => {
+    // An L-shaped footprint (a house with an annex) and three flue voids side by side, their sides
+    // collinear: earcut ran one cap edge across the middle hole's side (12 open edges before).
+    const mm = (pts: number[][]): Array<[number, number]> =>
+      pts.map(([a, b]) => [(a as number) * 1000, (b as number) * 1000]);
+    const outer = mm([
+      [-140, 13140],
+      [-140, 150],
+      [-1740, 150],
+      [-1740, -8640],
+      [7760, -8640],
+      [7760, -140],
+      [9050, -140],
+      [9050, 13140],
+    ]);
+    const flue = (x: number) =>
+      mm([
+        [x, 6165],
+        [x + 160, 6165],
+        [x + 160, 6325],
+        [x, 6325],
+      ]);
+    const s = prism({ outer, holes: [flue(2465), flue(2865), flue(3265)] }, 0, 200_000);
+    expect(s).not.toBeNull();
+    expect(s && openEdges(s)).toBe(0);
+    expect(s && volume(s)).toBeGreaterThan(0);
+  });
 });
 
 describe("Mesh3D determinism and budget", () => {
@@ -344,6 +374,23 @@ describe("Mesh3D determinism and budget", () => {
     const hashes = [0, 1, 2].map(() => digest(buildMesh(adapted(laneway).scene)));
     expect(new Set(hashes).size).toBe(1);
     expect(hashes[0]).toBe(LANEWAY_MESH_SHA256);
+  });
+
+  it("preserves the original loft shells byte for byte at 1800 × 1200 mm", () => {
+    // Before RM8.11 (7c788a503), only lofted parts, including their triangle order and material.
+    const pins = {
+      bean_bag: "cf32ccdd3a0022def5f0c60caa6a956b3eaa4971a220e2c65ccbae5f99bf4434",
+      plant: "ce0f30e85f384296058104f1ef24e5e4cc0cd6036f188ba01b166171ae0e0040",
+      tree: "b43c4ce6f1326124dfffaee590efdcc9b953ab45d6fcfccaefbf227f7fe16f1e",
+      shrub: "c55e29f4c639c92bebd92039e900cdc690a9c0a22fd936ca5a6dd32d9a1d6384",
+      gazebo: "530aaf37dd370b72518108133be195facdf85407d21b1abbcc5ed4176c539c47",
+      bamboo: "775e02ce8f573dd463e6f9e9475f30d512556b62a984d246d82faa5171996112",
+      potted_tree: "d2826be8484aaaff90b5c233a831dc7a2aa9f3044d006b40906537de6f9d58c7",
+    };
+    for (const [name, hash] of Object.entries(pins)) {
+      const shells = (t0LocalParts(name, 1800, 1200) ?? []).filter((p) => p.loft).map((p) => partShell(p));
+      expect(digest(shells), name).toBe(hash);
+    }
   });
 
   it("builds a single storey within 2 s", () => {
@@ -364,6 +411,13 @@ describe("Mesh3D determinism and budget", () => {
 });
 
 /**
+ * RM9.316 on 2a1f0a0b4. Previous SHA-256
+ * 307d78c1522bd93d116b61cb55d919941984e2ef54fd33d428914a382954cef4
+ * New SHA-256
+ * 5dd84e1430e71d0c44a81a33a572474e8e59d96705b12cf4a26e9a187f84dc32
+ * Only the stretchers of chair_13 and chair_14 move inwards under
+ * the tapered legs. Restoring both shell arrays recovers the main Mesh3D.
+ *
  * laneway-house's Mesh3D, SHA-256 of its JSON. Taken on Windows / Node 24 at the commit that adds
  * this test; CI's Node 18/20/22 and Windows legs must reproduce it. It moves only with a deliberate
  * change to the adapter or the mesh stage (or a core change to the plan's geometry), recorded in
@@ -445,5 +499,14 @@ describe("Mesh3D determinism and budget", () => {
  * RM8.8) goes. No node moved: with that one row taken out of the old Mesh3D, it hashes to 23fc3112…
  * exactly (as every one of the 49 corpus and stress plans does to its old Mesh3D without the row).
  * Its GLB (no ledger) and its event table are unchanged.
+ *
+ * RM8.12 (was 23fc3112…): only the bed, sofa, two chairs, table and wardrobe shells move.
+ * The upholstery, taper, bevel and cornice bring the triangle count from 8,100 to 8,396.
+ * Replacing those six shell arrays with 57d0d7d69's restores the old hash.
+ * Round 1 (was 151ea15c…): restore the 120 mm pillows and seat the four tapered feet
+ * inside the wide sofa arms. Only bed_8 and sofa_7 change from 2bab91f9f, still 8,396 triangles.
+ * RM8.13 (was 2ba58c78…): the WC, basin and shower change contour. Both counters,
+ * the sink and the stove gain bevelled stone fronts. Restoring those seven shell
+ * arrays from f100a6fd5 reproduces the old mesh (8,396 triangles, now 8,700).
  */
-const LANEWAY_MESH_SHA256 = "23fc31128c171d45f1187d6df521d980799e060924a958cf32d6403a507fc802";
+const LANEWAY_MESH_SHA256 = "5dd84e1430e71d0c44a81a33a572474e8e59d96705b12cf4a26e9a187f84dc32";

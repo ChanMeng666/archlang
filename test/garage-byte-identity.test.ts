@@ -73,6 +73,7 @@
  * `chrome.north`, and this body reproduces every old digest; the new ones are this body on the branch.
  */
 
+// Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -184,11 +185,11 @@ const ROOT = join(HERE, "..");
 // Re-measured 2026-10-26 (PS2.11e/PS2.46, BASELINE only): all five examples fixed for a hob under a window or beside a fridge, furniture moved along its run (and studio's stove and counter swapped); SEMANTIC_BASELINE did not move (`describe()` carries no furniture coordinate and `lint()` was clean before and after); why, in `test/byte-identity-baseline.ts`'s header.
 const BASELINE: Readonly<Record<string, string>> = {
   // PS4.4: every row whose plan resolves re-measured once for the new totals key (gross internal area); see test/byte-identity-baseline.ts.
-  "studio.arch": "2b2bd28cebf7ba08012041cb3dabd1976cf9c01355f43dc46ff94aa8cb4a0b05", // CV11-examples (was c1b79a49): example source edited (hob landings added)
+  "studio.arch": "590b85bc1e34382abafec99e5ce473e5e3dac6e0365d04480773108bd8c9c21c", // RM9.299: fridge redrawn (was 6801857b). net room stamps and basis note (was 47a9cb18); CV11-examples (was c1b79a49): example source edited (hob landings added)
   // laneway-house, bungalow and two-bed re-measured 2026-10-20 (PS2.17), a worktop in each kitchen;
   // see `byte-identity-baseline.ts`, "a worktop in every example kitchen", for the swap-back proof.
-  "laneway-house.arch": "50a5c5f01c9a51932d89e66b56ca4d66e59ede9367bff3c3aaeda274f6934f1a", // CV13 (was 8ede769d): example source edited (chairs added); CV11-examples (was eb03b3f2): example source edited (hob landings added)
-  "bungalow.arch": "92c55f5e21bef163554462a7590908ef3d26f34a85ad53c26d778de30f3c60b2", // CV13 (was ee5c6944): example source edited (chairs added); CV11-examples (was 4fd27a7c): example source edited (hob landings added)
+  "laneway-house.arch": "a5241e3b2f210020672f06e9b5a5d41e7f612a35a87a6b9a1c8cd6c074d60b3c", // RM9.299: fridge redrawn (was a75d1945). net room stamps and basis note (was 50a5c5f0); CV13 (was 8ede769d): example source edited (chairs added); CV11-examples (was eb03b3f2): example source edited (hob landings added)
+  "bungalow.arch": "fbff4f1c7e75c5690b4e6e17952f8989aa44c8b6dfb34fca602cd0711fffcd88", // RM9.299: fridge redrawn (was 87ffab36). net room stamps and basis note (was 92c55f5e); CV13 (was ee5c6944): example source edited (chairs added); CV11-examples (was 4fd27a7c): example source edited (hob landings added)
   // Re-measured for the `overhead` flag. Its SOURCE gained two statements —
   // a `range_hood` over the stove and a `mirror` over the basin, the two correct drawings
   // the missing flag had kept out of the flagship — so this plan is a different building
@@ -198,12 +199,12 @@ const BASELINE: Readonly<Record<string, string>> = {
   // 50 mm nib beside the partition, so only the SVG moved; the previous SVG with the new
   // describe() + lint() reproduces the previous row (./byte-identity-baseline.ts, "Six examples").
   // Re-measured 2026-10-20 (PS2.19): "Utility" now classifies as `utility`; see `byte-identity-baseline.ts`.
-  "furnished-flat.arch": "5417f38afd929ffa2a8105bc6734f10d18025def82944a4c8616b2e728513c04", // CV11-examples (was 52b8bee1): example source edited (hob landings added)
+  "furnished-flat.arch": "9a90a85d2a02c1b76e813578071fd33d3123582e2bece54999acb70648aefffa", // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 1529ade5). RM9.299: vanity redrawn (was 6f971ca6); RM9.299: the bidet redrawn (was 39dbfdb7); net room stamps and basis note (was 5417f38a); CV11-examples (was 52b8bee1): example source edited (hob landings added)
   // Re-measured 2026-10-18 (PS0.7): "Kitchen / Living" now classifies as `kitchen living`, so
   // `describe()` moves (uses + room_type) and nothing else; see ./byte-identity-baseline.ts,
   // "the label classifier emits living", for the swap-back proof. Re-measured again the same day
   // (PS2.5): `lint()` gains three W_ROOM_VIA_PRIVATE; see "the circulation-and-privacy rules".
-  "two-bed.arch": "a441aa25d72ea54bdf0266c0338961c73c36d1d48140554173f834c837460918", // PS3.6 source rewrite, see ./byte-identity-baseline.ts; `centreline_at`, see ./byte-identity-baseline.ts; CV13 (was 21101fea): example source edited (chairs added); CV11-examples (was 4235a55f): example source edited (hob landings added)
+  "two-bed.arch": "0616456043c084f2270299c3471ec3397b8ffa9b6ca9f45d34cffab61bc88ff3", // RM9.299: fridge redrawn (was f3582aed). net room stamps and basis note (was 572b427b); PS3.6 source rewrite, see ./byte-identity-baseline.ts; `centreline_at`, see ./byte-identity-baseline.ts; CV13 (was 21101fea): example source edited (chairs added); CV11-examples (was 4235a55f): example source edited (hob landings added)
 };
 
 /**
@@ -215,7 +216,7 @@ const BASELINE: Readonly<Record<string, string>> = {
  */
 const SEMANTIC_BASELINE: Readonly<Record<string, string>> = {
   // PS4.4: every row whose plan resolves re-measured once for the new totals key (gross internal area); see test/byte-identity-baseline.ts.
-  "studio.arch": "b37613ed733198eab9c1aca2ef3b9ca6d694a3afd6fa3c16390a89aee1404a4a", // CV11-examples (was 8ec08c91): example source edited (hob landings added)
+  "studio.arch": "6509e91238c9700df2f7f66be02dff2a62421390d53f2e28ca77a172c725dcdb", // CV11-examples (was 8ec08c91): example source edited (hob landings added); RM9.41 (was b37613ed): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
   // laneway-house, bungalow and two-bed re-measured 2026-10-20 (PS2.17), as above.
   "laneway-house.arch": "2a39a820248883d090b38472ec9821a0aef85ae7d38c0861dce24f847ddc9b38", // CV13 (was 55f68cc6): example source edited (chairs added); CV11-examples (was 505ec5dc): example source edited (hob landings added)
   "bungalow.arch": "cd54c7e9af68c1fa969297dc5cd827ff5a88d058f1bfd634021aa64ddacf4602", // CV13 (was 54cc6ddd): example source edited (chairs added); CV11-examples (was 3460c52b): example source edited (hob landings added)
@@ -237,7 +238,7 @@ const SEMANTIC_BASELINE: Readonly<Record<string, string>> = {
   // Re-measured 2026-10-20 (PS2.19), `describe()` only: see `byte-identity-baseline.ts`.
   "furnished-flat.arch": "86466c8f99ed79d6c9a91caa4fb262ef7da9da538783030ba710505f50b839e7", // CV11-examples (was d4f5194c): example source edited (hob landings added)
   // Re-measured 2026-10-18 (PS0.7, then PS2.5), the same causes as BASELINE's two-bed row.
-  "two-bed.arch": "9321189971eca10c27fc7cf5587f6725fc153f44f0c9bbb379427ef77bbfcc4f", // PS3.6 source rewrite, see ./byte-identity-baseline.ts; `centreline_at`, see ./byte-identity-baseline.ts; CV13 (was 436fadba): example source edited (chairs added); CV11-examples (was 51c6bbc0): example source edited (hob landings added)
+  "two-bed.arch": "93e0733cee217e74061257ca7223510031dce878d94b0d534ce9ef150ca88103", // PS3.6 source rewrite, see ./byte-identity-baseline.ts; `centreline_at`, see ./byte-identity-baseline.ts; CV13 (was 436fadba): example source edited (chairs added); CV11-examples (was 51c6bbc0): example source edited (hob landings added); RM9.41 (was 93211899): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
 };
 
 suite("the outdoor tranche — the byte-identity law", () => {

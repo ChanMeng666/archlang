@@ -29,6 +29,7 @@ import { parse } from "../src/parser.js";
 import { toScene } from "../src/scene-build.js";
 import type { PathLoop, Scene, SceneNode } from "../src/scene.js";
 import { rotateNode } from "../src/elements/furniture.js";
+import { dxfEntities } from "./helpers/dxf.js";
 
 async function hasPdfkit(): Promise<boolean> {
   try {
@@ -143,9 +144,18 @@ describe("the `path` primitive", () => {
     expect(arcEntity).toContain("A-WALL");
     expect(arcEntity).toContain("\n10\n1000\n20\n-1000\n");
     expect(arcEntity).toContain("\n40\n600\n");
-    // The two straight edges are there with their own exact endpoints.
-    expect(dxf).toContain("\n0\nLINE\n8\nA-WALL\n10\n1000\n20\n-1000\n11\n1600\n21\n-1000\n");
-    expect(dxf).toContain("\n0\nLINE\n8\nA-WALL\n10\n1000\n20\n-1600\n11\n1000\n21\n-1000\n");
+    // The two straight edges are there with their own exact endpoints: a LINE on A-WALL whose
+    // subclass marker is followed by exactly these four groups.
+    const lines = dxfEntities(dxf)
+      .filter((e) => e.type === "LINE" && e.layer === "A-WALL")
+      .map((e) =>
+        e.body
+          .filter(([c]) => c !== 100)
+          .map(([c, v]) => `${c}:${v}`)
+          .join(" "),
+      );
+    expect(lines).toContain("10:1000 20:-1000 11:1600 21:-1000");
+    expect(lines).toContain("10:1000 20:-1600 11:1000 21:-1000");
   });
 
   it("ASCII rasterises it without throwing, and draws something the base does not", () => {

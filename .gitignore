@@ -3,6 +3,8 @@ dist/
 *.log
 .DS_Store
 coverage/
+# Vitest blob reports (`--reporter=blob`, the nightly coverage shards), merged and uploaded per run.
+.vitest-reports/
 playground/dist/
 playground/node_modules/
 # Playwright E2E artifacts (traces, screenshots, HTML report) — per-run, never committed.
@@ -47,3 +49,6 @@ dataset/out/
 .superpowers/
 .agents/
 .codex/
+
+# Python bytecode (the DXF read-back scripts under e2e/)
+__pycache__/

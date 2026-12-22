@@ -24,6 +24,7 @@ export function astToJson(ast: PlanNode): object {
     ...(ast.scale !== undefined ? { scale: ast.scale } : {}),
     north: ast.north,
     ...(ast.site ? { site: ast.site } : {}),
+    ...(ast.siteWithoutStreet ? { siteWithoutStreet: ast.siteWithoutStreet } : {}),
     ...(ast.autoDims !== undefined ? { autoDims: ast.autoDims } : {}),
     ...(ast.accTitle !== undefined ? { accTitle: ast.accTitle } : {}),
     ...(ast.accDescr !== undefined ? { accDescr: ast.accDescr } : {}),

@@ -326,11 +326,17 @@ describe("fix and repair", () => {
         `${SHELL}  room id=a at (0,0) size 6000x4000\n  door id=d at (3000,600) width 900 wall shell\n  keep offset d from a.top 600`,
       ),
     );
-    const applied = async (extra: string[]) =>
-      (JSON.parse((await runArch(["fix", file, "--dry-run", "--json", ...extra])).stdout) as { applied: unknown[] })
-        .applied.length;
-    expect(await applied([])).toBe(0);
-    expect(await applied(["--force"])).toBe(1);
+    const report = async (extra: string[]) =>
+      JSON.parse((await runArch(["fix", file, "--dry-run", "--json", ...extra])).stdout);
+    const rollback = await report([]);
+    expect(rollback.applied).toHaveLength(0);
+    expect(rollback.unfixedWarnings).toContainEqual(
+      expect.objectContaining({
+        code: "W_DOOR_OFF_WALL",
+        reason: expect.stringContaining("pass 1 would break a hard keep"),
+      }),
+    );
+    expect((await report(["--force"])).applied).toHaveLength(1);
   });
 
   it("closes: repair --out, repair --quiet — the repaired source goes to --out, the summary to stderr unless quiet", async () => {

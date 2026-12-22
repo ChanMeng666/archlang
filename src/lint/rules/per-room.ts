@@ -199,11 +199,17 @@ export function pasteFailureWhy(ctx: LintContext, failure: PasteFailure): string
         ? "the placement found would squeeze the walk below its minimum clear width (`W_PATH_TOO_NARROW`), so make room first"
         : failure === "raises"
           ? "the placement found would raise another finding, so place it by hand"
-          : failure === "unverified"
-            ? "this lint run has checked as many quoted placements as it may (`hint-budget` in the coverage report), so none is quoted; place it by hand"
-            : failure === "no-wall"
-              ? "it has no straight wall running square to the page for one to back onto, so give it one or place the fixture with `at (x,y)` and `rotate`"
-              : "no wall of it has a run clear of its doors and furniture for one, so make room first";
+          : failure === "no-landing"
+            ? "the placement found would leave the hob without the worktop NKBA guideline 17 asks either side (`W_HOB_NO_LANDING`), and no run here stands a worktop each side of it, so make room first or place them by hand"
+            : failure === "landing-unverified"
+              ? "the placement found would leave the hob without the worktop NKBA guideline 17 asks either side (`W_HOB_NO_LANDING`), and this lint run has checked as many landed sets as it may, so none is quoted; place them by hand"
+              : failure === "landing-refused"
+                ? "the placement found would leave the hob without the worktop NKBA guideline 17 asks either side (`W_HOB_NO_LANDING`), and the set that stands a worktop each side of it would raise another finding here or change a piece, so place them by hand"
+                : failure === "unverified"
+                  ? "this lint run has checked as many quoted placements as it may (`hint-budget` in the coverage report), so none is quoted; place it by hand"
+                  : failure === "no-wall"
+                    ? "it has no straight wall running square to the page for one to back onto, so give it one or place the fixture with `at (x,y)` and `rotate`"
+                    : "no wall of it has a run clear of its doors and furniture for one, so make room first";
 }
 
 /** What a room held to a per-use floor is called in the `W_ROOM_TOO_SMALL` message. */
@@ -429,8 +435,8 @@ function mainDoubleOf(ctx: LintContext, beds: ReadonlyMap<string, BedReading>): 
 /** The source line of a per-use floor's hint, for the floors `DEFAULT_RULESET` sets. A floor a
  *  profile or ruleset sets has no source the rule can name, and gets none. */
 const USE_FLOOR_SOURCE: Partial<Record<UseKind, string>> = {
-  wc: "GB 50096-2011 5.4.2 (read as advice) asks at least 1.10 m² for a room with a WC alone.",
-  bath: "GB 50096-2011 5.4.2 (read as advice) asks at least 2.00 m² for a WC or a basin with a shower or bath, and 5.4.1 asks 2.50 m² for all three.",
+  wc: "GB 50096-2011 §5.4.2(5) (read as advice) asks at least 1.10 m² for a room with a WC alone.",
+  bath: "GB 50096-2011 §5.4.2(2)–(3) (read as advice) gives 2.00 m² for a bathing fixture with a toilet or washbasin. GB 55038-2025 §4.1.6 gives 2.50 m² when all three share a room.",
 };
 
 /**

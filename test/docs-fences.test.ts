@@ -32,6 +32,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { compile } from "../src/index.js";
+import { splitInfo, takesFence } from "../packages/markdown/src/render.js";
 // @ts-expect-error plain .mjs module without declarations
 import { fenceStep } from "../docs-site/link-rewrite.mjs";
 
@@ -172,6 +173,21 @@ describe("every live ```arch fence on the public docs site compiles", () => {
     ).toEqual([]);
   });
 
+  it("no live fence renders an empty plan (W_EMPTY_PLAN) to the reader", () => {
+    // A header-only snippet (`plan "House" { paper A3 }`) compiles with no error, so the case
+    // above passes it, but the live widget shows a blank sheet, a W_EMPTY_PLAN warning and an
+    // "Open in Playground" link to an empty plan: two on /reference and the /spec skeleton did.
+    const empty = archFences
+      .filter((f) => isLive(f.info))
+      .filter((f) => compile(f.body, { noCache: true }).diagnostics.some((d) => d.code === "W_EMPTY_PLAN"))
+      .map((f) => `${f.file}:${f.line}`);
+    expect(
+      empty,
+      `These \`\`\`arch fences are LIVE <ArchLive> widgets that draw nothing (W_EMPTY_PLAN). Give each ` +
+        `a room or a wall, or mark it \`\`\`arch static if it only illustrates a header or a clause.`,
+    ).toEqual([]);
+  });
+
   it("the live/static convention is still what config.ts implements", () => {
     // This gate re-implements the fence rule in `isLive()`. If the rule's convention ever
     // changes, that copy silently starts checking the wrong fences — so pin the rule's own
@@ -183,9 +199,25 @@ describe("every live ```arch fence on the public docs site compiles", () => {
       `\`static\` token opts out of the live <ArchLive> rewrite. If the convention changed on ` +
       `purpose, update \`isLive()\` and the fence info strings across docs/ + docs-site/ in the ` +
       `same commit — otherwise this gate quietly stops checking anything.`;
-    expect(src, why).toMatch(/const attrs = info\.split\(\/\\s\+\/\)\.slice\(1\);/);
-    expect(src, why).toMatch(/const lang = info\.split\(\/\\s\+\/\)\[0\]/);
-    expect(src, why).toMatch(/if \(lang !== "arch" \|\| attrs\.includes\("static"\)\) return highlighted;/);
+    // The rule lives in `@chanmeng666/archlang-markdown` (card EMB.2); config.ts uses it with its
+    // default languages, so pin that use and the package's own decision on every info string.
+    expect(src, why).toMatch(/md\.use\(archMarkdownIt, \{\n\s*render\(/);
+    const use = src.slice(src.indexOf("md.use(archMarkdownIt"));
+    expect(use.slice(0, use.indexOf("\n      });")), why).not.toMatch(/languages:/);
+    for (const info of [
+      "arch",
+      "arch static",
+      "arch static twoslash",
+      "arch-static",
+      "static arch",
+      "archlang",
+      "ARCH",
+      " arch ",
+      "js",
+    ]) {
+      const { lang, flags } = splitInfo(info);
+      expect(takesFence(lang, flags), `${why} (info "${info}")`).toBe(isLive(info));
+    }
   });
 
   it("recognises the live form, the escape hatch, and every near-miss spelling", () => {

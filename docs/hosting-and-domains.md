@@ -43,6 +43,7 @@ two entries.
 | `GET /s/<id>.png` | the 1200×630 card image (`og:image`): the plan as `compile()` draws it, rasterised by `@resvg/resvg-wasm` with the core's Roboto; edge-cached, `immutable` |
 | `GET /s/<unknown>` | a 404 HTML page linking to the playground |
 | `POST /api/event` | one page event (≤ 1 KiB, a name from the closed list in `playground/worker/event-core.ts`) → 204; anything else (a `contribute` or an `id` among it) 400, another site 403, over the rate 429, each writing nothing; a request with `Sec-GPC: 1` or `DNT: 1` gets 204 and writes nothing (ruling RM-D86) |
+| `GET /api/r/<ref>` | a counted landing: a `ref` listed in `playground/worker/landing-refs.ts` (rows `{ ref, to }`, one value added per PR) answers 302 to its row's `to`, a page on `https://archlang.uk` or the playground's front page `https://playground.archlang.uk/` (never another playground path, which could be this route or a short link), and writes one `LANDINGS` point (after the redirect has left, through `waitUntil`); any other `ref` answers 302 to `https://archlang.uk/` and writes nothing. The request never names the destination (its query is ignored), so there is no open redirect. `no-store`, `noindex`. A HEAD, a request with `Sec-GPC: 1` or `DNT: 1`, and an address over `RATE_LANDING` get the same 302 and write nothing; another method is 405 (ruling RM-D217) |
 
 | Binding | What |
 |---------|------|
@@ -53,6 +54,8 @@ two entries.
 | `SHARE_ANALYTICS` | Analytics Engine dataset `archlang_share`: one point per create and resolve, `[event, id, day]` |
 | `RATE_EVENT` | rate limit, `namespace_id` 2606: 120 page events per address per 60 s |
 | `EVENTS` | Analytics Engine dataset `archlang_playground`: one point per page event, `[event, outcome or format or link kind, codes, day]`, and one per contributed plan, `[contribute, id, codes, day]`, written by `POST /api/share`; index the event; created on the first write |
+| `RATE_LANDING` | rate limit, `namespace_id` 2607: 10 counted landings per address per 60 s; over it the redirect still answers, uncounted |
+| `LANDINGS` | Analytics Engine dataset `archlang_landing`: one point per counted landing, `[ref, human or bot, day]`, index the ref; `bot` is a best-effort guess from request headers (Cloudflare's verified-bot flag where present, a crawler, link-preview or HTTP-library user agent, none at all, or a browser's that sends no `Sec-Fetch-Mode`), since the zone has no Bot Management. No address, cookie, user agent, referrer or id. Read only into the private growth repository, never shown on a public page |
 
 Workers Logs are on with invocation logs off: the script logs an internal error's name and nothing
 else, and invocation logs would record request metadata. A removal request is answered with
@@ -76,15 +79,40 @@ was added.
 | `POST /mcp` | Streamable-HTTP MCP, stateless (no sign-in, no session), the npm server's tools plus `read_me` |
 | `GET /svg/<payload>` | the `#z=` payload compiled to `image/svg+xml`, `max-age=300` + `ETag`; `Content-Location` names the pinned copy |
 | `GET /v/<render version>/svg/<payload>` | the same drawing pinned to one compiler, the only `immutable` path; an older version 302s to `/svg/` |
-| `POST /check` | a plan linted: the document `arch lint --json` prints for it (`{ source, profile?, strict? }` as JSON, or the plain body); the public check set's hosted runner (`test/check-set/`) |
+| `POST /check` | a plan linted: the document `arch lint --json` prints for it (`{ source, profile?, strict? }` as JSON, or the plain body); the public check set's hosted runner (`test/check-set/`). Lint alone, as each report's `x-archlang-check-scope` header says: not what only compiling raises, the keeps or a brief, which the MCP `validate` (`strict: true`, with an `intent`) and `describe` (each keep's `holds`) check |
 | `GET /` | the `read_me` text |
 
-- **Reached at `https://mcp.archlang.uk`** (custom domain attached in the dashboard) and at
-  `https://archlang-mcp.chanmeng-dev.workers.dev` (`workers_dev: true`, no `routes`, no `account_id`
-  in the file). Do not hand-make the DNS record. A zone WAF rule on `archlang.uk`, `mcp abuse guard`
-  (100 requests per 10 s per IP to every path on `mcp.archlang.uk`, block 10 s), is the precise guard;
-  it is dashboard state, not in the repository (ADR 0026, "Addendum: production"), and the owner edits
-  it by hand (agents cannot act in the dashboard; policy in `docs/seo.md` section 8).
+- **The routes as a machine-readable contract.** `npm run gen:mcp-http-contract` writes
+  [`packages/mcp-worker/http-contract.openapi.json`](../packages/mcp-worker/http-contract.openapi.json)
+  (OpenAPI 3.1), served by the docs site at `https://archlang.uk/mcp-http.openapi.json`: each route
+  with its methods, parameters, caps, rate binding, statuses and the shape of each refusal, for a
+  client that sends HTTP without an MCP client (card AF49). It is read from the code: `route()` and
+  the handlers it calls in `src/app.ts` (a branch that can fall through, such as the OpenAI
+  challenge path while its token is unset, with the 404 it falls to), the caps in `src/limits.ts`
+  (and `MAX_ARGUMENT_DEPTH`, which `src/app.ts` declares), the bindings in `wrangler.jsonc`, and, for
+  `POST /mcp`, the `Accept` requirement, the 406 and 415, the other refusals and the answer of the
+  MCP SDK transport the Worker imports, each under the content type the transport sends. The route table that opens `src/app.ts` supplies
+  only each route's summary, its first clause, and is cross-checked against `route()` both ways
+  (path and method). A reply, a `return` or a body the generator cannot read stops it.
+  `packages/mcp-worker/test/http-contract.test.ts` fails when these move and the file does not, and
+  sends the Worker a request built from the file for every status it states except the 500, which
+  is the Worker's own fault and never a reply to an input, and the transport's 404, which no request
+  reaches through a Worker that builds a fresh transport for each one, so the test takes it from a
+  closed transport. OpenAPI rather than a smaller JSON of our
+  own: a client author's tools read it (client generators, request builders, mock servers), so they
+  need neither our format nor an SDK, and what it has no field for (a byte cap, a rate binding, the
+  reply to an unlisted method or path) sits in `x-archlang-*` extensions. It is the larger file:
+  tens of KB as written, where a format of our own drafted for the comparison and not kept, listing
+  only routes, methods, statuses, caps and rates, was a few KB before any parameter or refusal
+  shape. But the file is a static asset of the docs Worker, outside the metered MCP Worker's
+  bundle, which gains no route for it, so size did not decide it. The zone WAF rule below is not in
+  it.
+- **Reached only at `https://mcp.archlang.uk`** (custom domain attached in the dashboard).
+  `workers_dev: false` disables the alternate `*.workers.dev` hostname; the deploy job smoke-checks
+  the custom domain. Do not hand-make the DNS record. A zone WAF rule on `archlang.uk`, `mcp abuse
+  guard` (100 requests per 10 s per IP to every path on `mcp.archlang.uk`, block 10 s), is the precise
+  guard; it is dashboard state, not in the repository (ADR 0026, "Addendum: production"), and the
+  owner edits it by hand (agents cannot act in the dashboard; policy in `docs/seo.md` section 8).
 - **It is metered.** Every request runs the script, so it counts against the plan's daily requests
   and per-request CPU limit, unlike the sites. ADR 0026 has the per-tool measurement and why it
   points at Workers Paid. A request that runs out of CPU fails with the platform's 5xx; inputs that
@@ -295,6 +323,14 @@ builds the **core first**, then the site) → `wrangler deploy` from the site's 
 unchanged `scripts/smoke.mjs` check against the live origin. Merging a PR to `main` is what ships
 new site content. A branch push deploys nothing.
 
+The docs row waits for npm: while package.json's core version is not on the registry (a release's
+version bump reaches `main` before its tag publishes it, and the docs site pins that version on
+jsDelivr), the docs deploy is held and the live site keeps the previous version; the hold turns into
+a red run after 6 hours. The release workflow's `redeploy` job deploys `main` again once the version
+is published, by sending the `deploy-main` repository dispatch. The workflow has no manual run and
+no `sha` input: its `authorize` job deploys only a commit on `main` whose push CI run passed (for a
+`deploy-main` dispatch, `main`'s tip at that moment).
+
 Three things about it that are load-bearing:
 
 - **`actions/checkout` uses `fetch-depth: 0`.** `docs-site/.vitepress/config.ts` sets
@@ -310,7 +346,14 @@ Three things about it that are load-bearing:
 
 Two repository secrets are required: `CLOUDFLARE_API_TOKEN` (Workers Scripts:Edit + Workers
 Routes:Edit + Workers KV Storage:Edit on the account, DNS:Edit + Zone:Read on the zone) and
-`CLOUDFLARE_ACCOUNT_ID`.
+`CLOUDFLARE_ACCOUNT_ID`. Only the `deploy` and `deploy-mcp` jobs read them, and both run in the `production`
+GitHub Environment (deployment branches: `main` only; no required reviewers, no environment
+secrets). The paid eval workflows run in an `eval` Environment of the same shape, and their
+`OPENAI_API_KEY` is a repository secret too. By owner decision (2026-12-17) every key stays a
+repository secret while the owner is the only collaborator; when a collaborator is added, move the
+Cloudflare secrets into `production` and `OPENAI_API_KEY` into `eval`, and give each Environment
+required reviewers. `test/deploy-workflow-trust.test.ts`, `test/eval-workflow-security.test.ts` and
+`test/release-authorization.test.ts` pin the workflow side.
 
 ### `_headers` and `_redirects`, and why each rule exists
 

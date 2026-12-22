@@ -276,25 +276,115 @@ header {
   outline: 2px solid var(--plum-deep);
   outline-offset: 1px;
 }
-/* the related sites: one wrapping row across the whole panel */
+/* More is one column (RM9.354): Edit, then View, then Links — high-frequency actions on top. */
+#more .tools-panel {
+  grid-template-columns: minmax(0, 1fr);
+  width: min(320px, calc(100vw - 28px));
+}
+/* the related sites: a disclosure across the whole panel, closed until needed (RM9.354) */
 .tools-links {
   grid-column: 1 / -1;
+  padding-top: 10px;
+  border-top: 1px solid var(--src-border);
+}
+.tools-links > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-family: var(--font-display);
+  font-variation-settings:
+    "wdth" 85,
+    "wght" 600;
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--src-muted);
+}
+.tools-links > summary::-webkit-details-marker {
+  display: none;
+}
+.tools-links > summary::after {
+  content: "▸";
+  font-size: 9px;
+  letter-spacing: 0;
+  text-transform: none;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.tools-links[open] > summary::after {
+  transform: rotate(90deg);
+}
+.tools-links-body {
+  display: flex;
   flex-direction: row;
   flex-wrap: wrap;
   align-items: baseline;
   column-gap: 2px;
-  padding-top: 10px;
-  border-top: 1px solid var(--src-border);
-}
-.tools-links .tools-h {
-  margin-right: 6px;
+  margin-top: 8px;
 }
 .tools-links a {
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  text-decoration: none;
+  padding: 5px 6px;
+  border-radius: 2px;
   padding-block: 3px;
   color: var(--src-muted);
 }
 .tools-links a:hover {
   color: var(--src-fg);
+  background: color-mix(in srgb, var(--plum) 8%, transparent);
+}
+.tools-links a:focus-visible {
+  outline: 2px solid var(--plum-deep);
+  outline-offset: 1px;
+}
+.tools-links .community-link {
+  display: grid;
+  gap: 4px;
+  flex-basis: 100%;
+  min-width: 0;
+  padding-block: 8px;
+  border-top: 1px solid var(--src-border);
+}
+.community-link img {
+  width: min(100%, 360px);
+  height: auto;
+}
+/* Share → GLB: short lead visible; CLI validator tucked in a disclosure (RM9.354). */
+.tools-tech {
+  margin: 2px 0 0;
+}
+.tools-tech > summary {
+  list-style: none;
+  cursor: pointer;
+  font-family: var(--font-body);
+  font-size: 11.5px;
+  color: var(--src-muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.tools-tech > summary::-webkit-details-marker {
+  display: none;
+}
+.tools-tech > summary:hover {
+  color: var(--src-fg);
+}
+.tools-tech[open] > summary {
+  margin-bottom: 4px;
+  text-decoration: none;
+}
+.tools-note-lead,
+.tools-note-tech {
+  margin: 0;
+}
+.tools-note-tech {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--src-muted);
 }
 /* More's summary is the ⋯ glyph alone (its name is "More"): a square control. */
 #more > summary {
@@ -641,9 +731,10 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
   color: var(--ink);
   font-size: 12.5px;
   line-height: 1.35;
+  /* Enter --dur-base / --ease-out; exit --dur-base-out / --ease-in (RM9.354 motion polish). */
   transition:
-    opacity var(--dur-fast) var(--ease-out),
-    translate var(--dur-fast) var(--ease-out),
+    opacity var(--dur-base) var(--ease-out),
+    translate var(--dur-base) var(--ease-out),
     visibility 0s,
     color var(--dur-fast) var(--ease-out),
     border-color var(--dur-fast) var(--ease-out);
@@ -652,20 +743,24 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
   border-color: var(--redline);
   color: var(--redline-ink);
 }
+.stage-status.err #statusText {
+  white-space: pre-line;
+}
 .stage-status:not(.show) {
   opacity: 0;
   visibility: hidden;
   translate: 0 -4px;
   pointer-events: none;
   transition:
-    opacity var(--dur-fast-out) var(--ease-in),
-    translate var(--dur-fast-out) var(--ease-in),
-    visibility 0s linear var(--dur-fast-out);
+    opacity var(--dur-base-out) var(--ease-in),
+    translate var(--dur-base-out) var(--ease-in),
+    visibility 0s linear var(--dur-base-out);
 }
 @media (min-width: 900.02px) {
   html[data-mode="edit"] .stage-status {
+    --output-width: calc(100% - var(--split, 50%));
     left: calc(var(--split, 50%) + (100% - var(--split, 50%)) / 2);
-    max-width: min(460px, calc(100% - var(--split, 50%) - 300px));
+    max-width: clamp(min(220px, var(--output-width) - 16px), var(--output-width) - 300px, 460px);
   }
 }
 /* The notice's one action (Show in source, Undo, Copy, Make your own): a text button in its colour. */
@@ -819,26 +914,50 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
 }
 
 /* The drawing built into the page: no JavaScript has sized it yet, so CSS fits it to the
-   viewport exactly as pan-zoom.ts's fit() will (centred, FIT_PAD = 94 % of the limiting
-   side), and main.ts's adopt() hands it over without a jump. `--ar` is its width ÷ height,
-   written by scripts/gen-static.mjs. A visit that opens another plan (`pg-other`, set by the
-   head script) hides it, and the facts line built in with it, until that plan is compiled. */
+   viewport exactly as pan-zoom.ts's first fit will (centred, FIT_PAD = 94 % of the limiting
+   side), and main.ts's adopt() hands it over without a jump. What it fits is the frame: the
+   drawing of a plan on `paper` (card SR4c), else the whole viewBox. scripts/gen-static.mjs writes
+   the viewBox's size (`--vw`, `--vh`) and the frame (`--fx`, `--fy` from the viewBox's corner,
+   `--fw`, `--fh`), all in viewBox units; `--s` is the px per unit that fits the frame. A visit that opens another plan (`pg-other`, set by the
+   head script) hides it, and the facts line built in with it, until that plan is compiled. The
+   drawing takes no part in the layout (the stage fills the viewport either way), so it is not
+   laid out at all (`display: none`): a sheet with masks and patterns is costly to lay out and
+   is never shown on such a visit (card SR4c). The facts line keeps its row (`visibility`). */
 .pz-viewport {
   container-type: size;
 }
 .pz-stage:has(> svg[data-prerendered]) {
   inset: 0;
-  display: grid;
-  place-items: center;
 }
 .pz-stage > svg[data-prerendered] {
-  width: min(94cqw, calc(94cqh * var(--ar, 1.4142)));
-  height: auto;
-  aspect-ratio: var(--ar, 1.4142);
+  --s: min(calc(94cqw / var(--fw)), calc(94cqh / var(--fh)));
+  position: absolute;
+  left: calc(50cqw - (var(--fx) + var(--fw) / 2) * var(--s));
+  top: calc(50cqh - (var(--fy) + var(--fh) / 2) * var(--s));
+  width: calc(var(--vw) * var(--s));
+  height: calc(var(--vh) * var(--s));
 }
-.pg-other .pz-stage > svg[data-prerendered],
+.pg-other .pz-stage > svg[data-prerendered] {
+  display: none;
+}
 .pg-other .facts-line[data-prerendered] {
   visibility: hidden;
+}
+/* SPA / hash visit opening another plan: the stage is blank until the compile lands (~1 s).
+   Soften the empty paper with a quiet pulse while booting or rendering (RM9.354); opacity only. */
+@media (prefers-reduced-motion: no-preference) {
+  .pg-other[data-booting] .pz-viewport,
+  .pg-other[data-rendering] .pz-viewport:not(:has(.pz-stage > svg:not([data-prerendered]))) {
+    animation: pg-stage-wait var(--dur-slow) var(--ease-in-out) infinite alternate;
+  }
+}
+@keyframes pg-stage-wait {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.72;
+  }
 }
 
 /* ── The plan gallery (ruling PG-D2) — the header's one way to choose a plan ──
@@ -1119,6 +1238,11 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
     padding: 0 8px;
     font-size: 14px;
   }
+  /* Nested disclosures (GLB CLI, More → Links): 44 px hit area on a finger (RM9.354). */
+  .tools-panel summary {
+    min-height: 44px;
+    min-width: 44px;
+  }
   /* Edit mode's output tabs (the phone hides them; a touch tablet taps them). */
   .tab {
     min-width: 44px;
@@ -1381,6 +1505,8 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
   /* No text under 12 px on a phone (ruling MP-D2): the micro-labels of the desktop chrome. */
   .tb-brand .badge,
   .tools-h,
+  .tools-links > summary,
+  .tools-tech > summary,
   .tools-sub,
   .tools-code,
   .pane h2,
@@ -1499,7 +1625,8 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
 
 /* ── Make your own — a paper sheet over the page ─────────────────────────── */
 .mo {
-  width: min(600px, calc(100vw - 32px));
+  /* Wide enough that each way in is one line on a laptop (card RM9.232). */
+  width: min(680px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
   padding: 0;
   border: 1px solid var(--hairline);
@@ -1571,7 +1698,7 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 .mo-door,
 .mo-ask {
@@ -1586,9 +1713,101 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
   background: var(--paper);
 }
 .mo-ask {
+  margin-top: 8px;
+}
+/* A way in opens as one line (card RM9.232): its name over one sentence, its one action beside
+   them, and "More" at the line's end, over the rest, which unfolds under the line, full width. */
+.mo-door {
+  --mo-more: 64px;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0 12px;
+}
+.mo-line {
+  min-width: 0;
+}
+.mo-say {
+  margin: 1px 0 0;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: var(--ink-muted);
+}
+.mo-act {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 30px;
+}
+.mo-door:has(> .mo-more) > .mo-act {
+  margin-right: var(--mo-more);
+}
+.mo-act > .mo-copy {
+  flex: 1;
+}
+.mo-more {
+  grid-column: 1 / -1;
+}
+.mo-more > summary {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  box-sizing: border-box;
+  width: calc(var(--mo-more) - 8px);
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 1px solid var(--hairline);
+  border-radius: 3px;
+  font-size: 0.85rem;
+  color: var(--ink);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.mo-more > summary::-webkit-details-marker {
+  display: none;
+}
+.mo-more > summary::after {
+  content: "▸";
+  font-size: 0.7rem;
+  color: var(--ink-muted);
+}
+.mo-more[open] > summary::after {
+  content: "▾";
+}
+.mo-more > summary:hover {
+  border-color: var(--redline-ink);
+}
+.mo-more > summary:focus-visible {
+  outline: 2px solid var(--redline-ink);
+  outline-offset: 2px;
+}
+.mo-more-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 0;
   margin-top: 10px;
 }
-.mo-door > span,
+/* A phone: the action goes under the name and sentence, which leave room for "More". */
+@media (max-width: 560px) {
+  .mo-door {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 6px;
+  }
+  .mo-door:has(> .mo-more) > .mo-line {
+    padding-right: var(--mo-more);
+  }
+  .mo-door:has(> .mo-more) > .mo-act {
+    margin-right: 0;
+  }
+}
+.mo-more-body > span,
 .mo-cap,
 .mo-note {
   margin: 0;
@@ -1722,7 +1941,7 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 18px;
-  margin: 12px 0 0;
+  margin: 10px 0 0;
   font-size: 0.9rem;
   font-weight: 600;
 }
@@ -1737,4 +1956,65 @@ html:not([data-mode="edit"]) .pane:has(#storeys:not([hidden])) .room-card {
   margin: 8px 0 0;
   font-size: 0.85rem;
   color: var(--ink-muted);
+}
+
+/* Walk placement on the active drawing — view mode only. Edit mode uses the 3D tab's Walk
+   (Priority 3 UX): one Walk entry per mode, no duplicate beside PLAN/3D/FACTS/CHECKS. */
+#walkFromPlan {
+  display: none;
+  position: absolute;
+  top: 10px;
+  left: 124px;
+  background: var(--paper-panel);
+  color: var(--ink);
+  border: 1px solid var(--hairline);
+  border-radius: 3px;
+  height: 34px;
+  padding: 0 12px;
+  cursor: pointer;
+  font-size: 12px;
+}
+html:not([data-mode="edit"]) .pane:has(#preview.active) #walkFromPlan {
+  display: block;
+}
+html[data-mode="edit"] #walkFromPlan {
+  display: none;
+}
+
+/* First-visit knobs tip (RM9.238): hide rules only — visual dress is inline in index.html so it
+   stays off the startup CSS chunk (compilerPath budget). */
+.knobs-tip[hidden],
+html.pg-other .knobs-tip,
+html.pg-knobs-tip-spent .knobs-tip,
+html[data-mode="edit"] .knobs-tip {
+  display: none;
+}
+#walkFromPlan[aria-pressed="true"] {
+  color: var(--paper);
+  background: var(--ink);
+}
+.walk-plan-tip {
+  position: absolute;
+  bottom: 16%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 85%;
+  border-radius: 5px;
+  background: var(--ink);
+  color: var(--paper);
+  padding: 9px 14px;
+  pointer-events: none;
+  font-size: 13px;
+}
+.pz-viewport:has(.walk-plan-tip),
+.pz-viewport:has(.walk-plan-tip) .pz-stage svg [data-span] {
+  cursor: crosshair;
+}
+@media (max-width: 900px) {
+  #walkFromPlan {
+    left: auto;
+    right: 10px;
+    height: 48px;
+  }
 }

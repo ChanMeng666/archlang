@@ -1,7 +1,6 @@
 /**
  * **`sheet text { … }`** — the words a sheet draws, and the decimal mark of its numbers, as the plan
- * writes them (issue #403). The design and what was rejected:
- * `archlang-lab/plans/preview-and-remodel/research/2026-11-02-sheet-text.md`.
+ * writes them (issue #403).
  *
  * Authored, never shipped: the core holds no translation, only the English words a sheet has always
  * drawn ({@link SHEET_WORDS}). A key the plan does not write keeps its English word, so a plan with no
@@ -19,6 +18,7 @@
 
 import type { Span } from "./diagnostics.js";
 import { DOOR_KINDS, WINDOW_KINDS } from "./grammar/tokens.js";
+import { OUTDOOR_KINDS } from "./ast.js";
 import { FIXTURE_CATEGORIES } from "./elements/fixtures-glyphs.js";
 import { FLOOR_PATTERNS, GROUND_MATERIALS, KNOWN_MATERIALS } from "./hatches.js";
 import { type DecimalMark, drawnDecimal, fmt2, plainDecimal } from "./num-format.js";
@@ -38,6 +38,7 @@ export const SHEET_WORDS = {
   number: "DRAWING NO.",
   revision: "REVISION",
   scale: "SCALE",
+  not_to_scale: "NOT TO SCALE",
   level: "LEVEL",
   room_schedule: "ROOM SCHEDULE",
   no: "NO.",
@@ -53,6 +54,9 @@ export const SHEET_WORDS = {
   width: "WIDTH",
   type: "TYPE",
   hand: "HAND",
+  outdoor_schedule: "OUTDOOR SCHEDULE",
+  kind: "KIND",
+  outdoor_area: "AREA (m²)",
   left: "left",
   right: "right",
   exterior: "exterior",
@@ -62,10 +66,16 @@ export const SHEET_WORDS = {
   new: "new",
   floor: "floor",
   notes: "NOTES",
+  area_basis: "Room areas net of walls (* room outline)",
   net: "net",
   up: "UP",
   down: "DN",
   north: "N",
+  route_ped: "pedestrian route",
+  route_veh: "vehicle route",
+  route_fire: "fire access route",
+  route_service: "service route",
+  roof_window: "roof window",
 } as const;
 
 /** The entry that sets the decimal mark rather than a word. */
@@ -78,7 +88,11 @@ export const MAX_SHEET_WORD = 40;
 const SHORT_WORDS: ReadonlySet<string> = new Set(["north", "up", "down"]);
 const MAX_SHORT_WORD = 6;
 
-/** The closed words of the language that a sheet also draws: each is its own key. */
+/**
+ * The closed words of the language that a sheet also draws: each is its own key. An `outdoor` kind
+ * is drawn in the OUTDOOR SCHEDULE's KIND column; most are already ground materials, so only the
+ * others are added, and a word such as `deck` stays one key wherever it is drawn.
+ */
 const vocabularyKeys = (): readonly string[] => [
   ...DOOR_KINDS,
   ...WINDOW_KINDS,
@@ -86,6 +100,7 @@ const vocabularyKeys = (): readonly string[] => [
   ...GROUND_MATERIALS,
   ...FLOOR_PATTERNS,
   ...FIXTURE_CATEGORIES,
+  ...OUTDOOR_KINDS.filter((k) => !(GROUND_MATERIALS as readonly string[]).includes(k)),
 ];
 
 /** Every key a `sheet text` block may write. A function, for the load order: see `parser.ts`. */

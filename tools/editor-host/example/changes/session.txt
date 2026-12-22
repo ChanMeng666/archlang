@@ -1,0 +1,16 @@
+two-bedrooms.arch · win_x=6500 for w1 · 3500 → 6500 at 241-245 · changes w1 (re-hosted: joins bed_a → bed_b) · blocked: new-diagnostics W_BEDROOM_NO_WINDOW; not-a-door-width window rehosted
+  new in the candidate: W_BEDROOM_NO_WINDOW at bed_a
+  fixed, was in the original: W_BEDROOM_NO_WINDOW at bed_b
+  unchanged: 1
+  unchecked in the original: orientation skipped (no-site)
+  unchecked in the candidate: orientation skipped (no-site)
+row.arch · win_x=6500 for w1 · 3500 → 6500 at 215-219 · changes w1 (re-hosted: joins room_2 → room_3) · blocked: not-a-door-width window rehosted; diagnostics-not-compared unpairable
+  not compared; kept as returned: original 2 diagnostics, candidate 2
+  unchecked in the original: orientation skipped (no-site)
+  unchecked in the candidate: orientation skipped (no-site)
+  note: unpairable (shared-statement) in the original: W_BEDROOM_NO_WINDOW at 304-376 (room_2, room_3)
+  note: unpairable (shared-statement) in the original: W_ROOM_VIA_PRIVATE at 304-376 (room_2, room_3)
+  note: unpairable (shared-statement) in the candidate: W_BEDROOM_NO_WINDOW at 304-376 (room_2, room_3)
+  note: unpairable (shared-statement) in the candidate: W_ROOM_VIA_PRIVATE at 304-376 (room_2, room_3)
+  why unpairable: this diagnostic cannot be tied to one object, so impact() may pair the wrong copies, and a move from one copy to another reads as unchanged
+  why shared-statement: its statement makes several elements (a `for` loop's body, or `walls from rooms`), walls included, listed by id

@@ -4,7 +4,7 @@
  * face; with one face per wall the partition IS the ownership, so the 3D package never derives a
  * second footprint (ADR 0018, ADR 0031).
  *
- * Two rules from the spike (`archlang-lab/plans/archlang-3d/research/02-wall-geometry.md`):
+ * Two rules from the wall-geometry spike:
  *  1. one solid per CONNECTED PIECE: a wall can own several pieces (a thinner wall split by a
  *     thicker one), and two pieces touching at a point are separate solids;
  *  2. an opening's cut is removed from EVERY piece it covers, not only its host's.
@@ -182,14 +182,22 @@ const NOTCH_MIN_MM2 = 1;
  * core's ownership, as drawn.
  */
 export function mixedHeightJoints(own: Ownership): MixedHeightJoint[] {
+  return measureJoints(own);
+}
+
+/** The 3D adapter can restrict the pair's notch to the part left standing by the roof. */
+export function measureJoints(
+  own: Ownership,
+  standing?: (
+    lower: OwnedWall,
+    taller: OwnedWall,
+    alone: OwnedWall,
+    kept: OwnedWall,
+  ) => { area: number; height: number } | undefined,
+): MixedHeightJoint[] {
   const out: MixedHeightJoint[] = [];
   const { owned } = own;
-  const solo = new Map<number, number>();
-  const soloArea = (w: OwnedWall): number => {
-    const v = solo.get(w.index) ?? wallOwnership([w.wall]).owned[0]?.area ?? 0;
-    solo.set(w.index, v);
-    return v;
-  };
+  const solo = new Map<number, OwnedWall>();
   for (let i = 0; i < owned.length; i++) {
     for (let j = i + 1; j < owned.length; j++) {
       const a = owned[i] as OwnedWall;
@@ -199,16 +207,22 @@ export function mixedHeightJoints(own: Ownership): MixedHeightJoint[] {
       const [lower, taller] = a.wall.height < b.wall.height ? [a, b] : [b, a];
       // The pair alone, in the drawing's order (a before b): the taller wall's share of it.
       const pair = wallOwnership(a.index < b.index ? [a.wall, b.wall] : [b.wall, a.wall]);
-      const kept = pair.owned.find((o) => o.wall === taller.wall)?.area ?? 0;
-      const lost = soloArea(taller) - kept;
+      const kept = pair.owned.find((o) => o.wall === taller.wall);
+      const alone = solo.get(taller.index) ?? wallOwnership([taller.wall]).owned[0];
+      if (!alone || !kept) continue;
+      solo.set(taller.index, alone);
+      if (!(alone.area - kept.area > NOTCH_MIN_MM2)) continue;
+      const measured = standing?.(lower, taller, alone, kept);
+      const lost = measured?.area ?? alone.area - kept.area;
+      const height = measured?.height ?? lower.wall.height;
       if (!(lost > NOTCH_MIN_MM2)) continue;
       out.push({
         code: "W3D_MIXED_HEIGHT_JOINT",
-        owner: { id: lower.wall.id, height: lower.wall.height },
+        owner: { id: lower.wall.id, height },
         notched: { id: taller.wall.id, height: taller.wall.height },
         lostMm2: Math.round(lost),
         message:
-          `Wall ${lower.wall.id} (${lower.wall.height} mm high) owns ${Math.round(lost)} mm² of the taller wall ` +
+          `Wall ${lower.wall.id} (${height} mm high) owns ${Math.round(lost)} mm² of the taller wall ` +
           `${taller.wall.id}'s footprint (${taller.wall.height} mm), so the taller wall is notched where they meet.`,
       });
     }

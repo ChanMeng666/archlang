@@ -15,12 +15,15 @@
 
 import type {
   ExprPoint,
+  FloorClause,
   FurnitureNode,
   FurniturePlace,
   KeepNode,
   KeepRef,
   OpeningAttach,
   OpeningBetween,
+  RoofEdges,
+  RoofSlope,
   RoomRel,
   Statement,
   StairNode,
@@ -52,6 +55,43 @@ function sizeStr(size: { w: Expr; h: Expr }): string {
   // A `WxH` literal when both are plain numbers; `<expr> x <expr>` otherwise.
   if (size.w.t === "num" && size.h.t === "num") return `${numStr(size.w.value)}x${numStr(size.h.value)}`;
   return `${exprStr(size.w)} x ${exprStr(size.h)}`;
+}
+
+/**
+ * A board size, with any width that is not a plain number kept in parentheses
+ * (`floor boards (BW) x 7000`), so the printed size reads back as the size. The parser takes a size
+ * only from a number, `(`, `-` or a name that is no clause word, no statement keyword of the registry
+ * in use and no assignment (`boardsSizeAt`, `src/elements/room.ts`); a parenthesised width always
+ * reads back, whatever its first token and whatever the registry.
+ */
+function boardsSizeStr(size: { w: Expr; h: Expr }): string {
+  if (size.w.t === "num") return sizeStr(size);
+  return `(${exprStr(size.w)}) x ${exprStr(size.h)}`;
+}
+
+/**
+ * A board `along`: the axis word or a plain number bare, any other angle in parentheses. The parser
+ * reads a leading `x` or `y` as the axis (`along (y - 15)` printed bare would read as `along y`), so
+ * an expression never prints bare.
+ */
+function boardsAlongStr(along: Expr | "x" | "y"): string {
+  if (typeof along === "string") return along;
+  return along.t === "num" ? exprStr(along) : `(${exprStr(along)})`;
+}
+
+/**
+ * A room's `floor` clause with its leading space, or nothing: the word, and for `floor boards` its
+ * measures in the canonical order `<w>x<l> joint along origin`.
+ */
+function floorStr(f: FloorClause | undefined): string {
+  if (f === undefined) return "";
+  const b = f.boards;
+  if (b === undefined) return ` floor ${f.word}`;
+  let out = ` floor ${f.word} ${boardsSizeStr(b.size)}`;
+  if (b.joint !== undefined) out += ` joint ${exprStr(b.joint)}`;
+  if (b.along !== undefined) out += ` along ${boardsAlongStr(b.along)}`;
+  if (b.origin !== undefined) out += ` origin ${ptStr(b.origin)}`;
+  return out;
 }
 
 /** A fixture's wall-anchored clause: `against wall <id> [segment n] [offset d] [side l|r]`. */
@@ -129,7 +169,7 @@ function stripRoomStr(r: StripRoomChild): string {
   }
   const label = r.label ? ` label ${exprStr(r.label)}` : "";
   const uses = r.uses?.length ? ` uses ${r.uses.join(" ")}` : "";
-  return `room ${id}size ${size}${label}${uses}${r.floor ? ` floor ${r.floor.word}` : ""}`;
+  return `room ${id}size ${size}${label}${uses}${floorStr(r.floor)}`;
 }
 
 /** A room's relational placement clause: `DIR ref [align E] [gap n]`.
@@ -163,6 +203,15 @@ function heightsStr(s: { sill?: Expr; head?: Expr }): string {
   return `${s.sill !== undefined ? ` sill ${exprStr(s.sill)}` : ""}${s.head !== undefined ? ` head ${exprStr(s.head)}` : ""}`;
 }
 
+/** A roof's declared planes, in their one written order; nothing when it declares none. */
+function roofSlopeStr(sl: RoofSlope | RoofEdges | undefined): string {
+  if (!sl) return "";
+  const form =
+    "words" in sl ? `edges ${sl.words.join(" ")}` : `${sl.dir === "x" || sl.dir === "y" ? "ridge" : "rise"} ${sl.dir}`;
+  const opt = (w: string, e: Expr | undefined) => (e ? ` ${w} ${exprStr(e)}` : "");
+  return ` ${form} pitch ${exprStr(sl.pitch)}${opt("eaves", sl.eaves)}${opt("ceiling", sl.ceiling)}${opt("slope", sl.slope)}${opt("flat", sl.flat)}`;
+}
+
 /**
  * Print one non-block statement, canonically. `format.ts` embeds the result directly
  * into its wider Doc tree (so a `wall`'s point list still wraps at the pretty-printer's
@@ -187,6 +236,8 @@ export function statementText(s: LeafStatement): Doc {
       // `status` (B3a) follows `height`, as the parser reads it; dropping it would return a
       // demolished wall as a standing one.
       if (s.status !== undefined) head += ` status ${s.status}`;
+      // `retaining` (BW15.4) follows `status`, as the parser reads it.
+      if (s.retaining !== undefined) head += ` retaining ${s.retaining.side}`;
       // A pairwise form (ADR 0028 §4) stands where the point list would.
       if (s.relation) {
         return s.relation.kind === "between"
@@ -219,7 +270,7 @@ export function statementText(s: LeafStatement): Doc {
           ? `circle at ${ptStr(s.circle.c)} radius ${exprStr(s.circle.r)}`
           : `${s.at ? `at ${ptStr(s.at)}` : relStr(s.rel!)} size ${sizeStr(s.size!)}`;
       const label = s.label ? ` label ${exprStr(s.label)}${s.labelAt ? ` at ${ptStr(s.labelAt)}` : ""}` : "";
-      return `room ${id}${shape}${label}${s.uses?.length ? ` uses ${s.uses.join(" ")}` : ""}${s.floor ? ` floor ${s.floor.word}` : ""}`;
+      return `room ${id}${shape}${label}${s.uses?.length ? ` uses ${s.uses.join(" ")}` : ""}${floorStr(s.floor)}`;
     }
     case "door": {
       // The KIND word leads the placement (`door id=d pocket on w1 …`) and the
@@ -299,9 +350,13 @@ export function statementText(s: LeafStatement): Doc {
       // instead would freeze a plan's outline against later edits to the wall it follows,
       // and dropping the `wall` clause would silently re-point the roof at whichever ring
       // the inference picks.
-      return s.polygon
-        ? `roof polygon ${s.polygon.map(ptStr).join(" ")}`
-        : `roof overhang ${exprStr(s.overhang!)}${s.wall ? ` wall ${s.wall}` : ""}`;
+      return (
+        (s.polygon
+          ? `roof polygon ${s.polygon.map(ptStr).join(" ")}`
+          : `roof overhang ${exprStr(s.overhang!)}${s.wall ? ` wall ${s.wall}` : ""}`) +
+        roofSlopeStr(s.edges ?? s.slope) +
+        (s.status !== undefined ? ` status ${s.status}` : "")
+      );
     case "void": {
       // Both spellings and the `rail` clause come back as written (edge numbers through
       // `fmtSource`, so `fmt` re-parses to the same edges).
@@ -349,6 +404,12 @@ export function statementText(s: LeafStatement): Doc {
       }
     case "section":
       return `section ${s.name} ${ptStr(s.from)}->${ptStr(s.to)} look ${s.look}`;
+    case "route": {
+      const label = s.label ? ` label ${exprStr(s.label)}` : "";
+      return `route ${id}${s.routeKind} ${s.points.map(ptStr).join(" ")}${label}`;
+    }
+    case "roof_window":
+      return `roof_window ${id}at ${ptStr(s.at)} width ${exprStr(s.width)} length ${exprStr(s.length)}${s.roof !== undefined ? ` roof ${s.roof}` : ""}${s.status !== undefined ? ` status ${s.status}` : ""}`;
     case "let":
       return s.value.t === "fnlit"
         ? `let ${s.name}(${s.value.params.join(", ")}) = ${exprStr(s.value.body)}`

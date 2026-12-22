@@ -101,7 +101,7 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
     applicability: [MA, MI],
     codes: { E_PARSE: "spelling" },
     when: {
-      [MA]: "the word is none the language or the plan knows and one word of a closed list alone is within the distance limit",
+      [MA]: "either the word is none the language or the plan knows and one word of a closed list alone is within the distance limit or a room's `id` is followed by its name with no `=`",
       [MI]: "the position expected one word or the word is one the language or the plan knows or another candidate is within the limit or the word is a closed-list word glued to the number after it",
     },
   },
@@ -226,6 +226,12 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
     stage: "lint",
     applicability: [MI],
     codes: { W_FOOTPRINT_TRANSPOSED: "footprint-transposed" },
+  },
+  {
+    producer: "src/lint/rules/room-past-roof.ts",
+    stage: "lint",
+    applicability: [MA],
+    codes: { W_ROOM_PAST_ROOF: "room-past-roof" },
   },
   {
     producer: "src/lint/rules/furniture-relations.ts",

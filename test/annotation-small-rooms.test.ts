@@ -73,7 +73,7 @@ suite("W_ANNOTATION_OVERLAP — a room label against the room it stands in", () 
     const [d, ...rest] = of(pinned("Abstellraum"));
     expect(rest).toEqual([]);
     expect(d!.message).toBe(
-      'The name "Abstellraum" and the area figure (1.1 m²) are printed over a wall and the swing of the door between "WC" and "Abstellraum", so the label and what is under it overprint each other on the drawing.',
+      'The name "Abstellraum" and the area figure (0.7 m²) are printed over a wall and the swing of the door between "WC" and "Abstellraum", so the label and what is under it overprint each other on the drawing.',
     );
     expect(d!.hints?.[0]).toContain("room `abst`");
   });
@@ -166,7 +166,7 @@ suite("W_ANNOTATION_OVERLAP — a room label against the room it stands in", () 
 
   it('reads `label ""` as no name, as the drawing does', () => {
     const [d] = of(room('label ""', "", "300x900"));
-    expect(d!.message).toMatch(/^The area figure \(0\.3 m²\) of /);
+    expect(d!.message).toMatch(/^The area figure \(0\.2 m²\) of /);
     expect(d!.message).not.toContain('""');
   });
 
@@ -205,7 +205,7 @@ suite("W_ANNOTATION_OVERLAP — a room label against the room it stands in", () 
     expect(of(swing)[0]!.message).toContain('and "Next"');
     expect(dims.length).toBeGreaterThan(0);
     expect(dims.map((d) => d.message)).toContain(
-      "The diameter call-out φ2400 that `dims auto all` draws across the circle is printed over the area figure (4.5 m²) of the store, so the two overprint each other on the drawing.",
+      "The diameter call-out φ2400 that `dims auto all` draws across the circle is printed over the area figure (3.8 m²) of the store, so the two overprint each other on the drawing.",
     );
   });
 

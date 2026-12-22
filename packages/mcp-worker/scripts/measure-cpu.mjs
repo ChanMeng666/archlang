@@ -9,7 +9,8 @@
 // during pure computation the header reads ~0, so the client-side wall time of the same request
 // is recorded too and the table says which one it used. Local `wrangler dev` runs the same workerd
 // as production on a different CPU: treat the numbers as a ranking and an order of magnitude,
-// and confirm on workers.dev with the dashboard's CPU-time percentiles before choosing a plan.
+// and confirm on mcp.archlang.uk (workers.dev is off) with the dashboard's CPU-time percentiles
+// before choosing a plan.
 //
 // Zero dependencies; it never prints a source.
 import { readdirSync, readFileSync } from "node:fs";
@@ -67,8 +68,12 @@ const FLOODS = [
   flood('unclosed zone "a" {', 'zone "a" {\n'),
   flood("let a = 1 (E_REDEF)", "let a = 1\n"),
   flood("1 / 0 in a loop", "for i in 0..600 { let x = 1 / 0 }\n"),
+  // `ast`: depth multiplies a tree's size (response cap, AST_RESPONSE_CAP_BYTES).
+  flood("250-deep nested list (ast size)", `let b = ${"[".repeat(250)}1${"]".repeat(250)}\n`),
+  flood("250-term sum (ast size)", `let b = ${"1+".repeat(250)}1\n`),
+  flood("120-deep nested if (ast size)", `${"if true { ".repeat(120)}${"}".repeat(120)}\n`),
 ];
-const FLOOD_TOOLS = ["compile", "describe", "lint", "validate"];
+const FLOOD_TOOLS = ["compile", "describe", "lint", "validate", "fmt", "ast"];
 
 const HEADERS = { "content-type": "application/json", accept: "application/json, text/event-stream" };
 let nextId = 1;
@@ -102,6 +107,10 @@ const TOOLS = {
   suggest: (s) => call("suggest", { source: s }),
   complete: (s) => call("complete", { source: s, at: Math.floor(s.length / 2) }),
   link: (s) => call("link", { source: s }),
+  impact: (s) => call("impact", { source: s, against: s }),
+  reroll: (s) => call("reroll", { source: s }),
+  fmt: (s) => call("fmt", { source: s }),
+  ast: (s) => call("ast", { source: s }),
 };
 
 const samples = {}; // key -> [{ms, source}]

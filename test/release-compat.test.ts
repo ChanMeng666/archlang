@@ -54,12 +54,15 @@ const compat = compatModule as {
   parseWaiver: (line: string) => { surface: string; all: boolean; items: string[] } | null;
   applyOverrides: (f: Finding[], lines: string[]) => { failures: Finding[]; accepted: (Finding & { by: string })[] };
   formatFinding: (f: Finding) => string;
+  symbolKeyName: (name: string) => string;
+  normType: (s: string) => string;
   typeSurface: (entry: string) => Record<string, Record<string, string>>;
   compareTypeSurfaces: (o: unknown, n: unknown) => Finding[];
   compareMcpTools: (o: unknown, n: unknown) => Finding[];
   compareJsonSchemas: (o: unknown, n: unknown, opts: { surface: string; name: string; path?: string }) => Finding[];
   compareErrorCodes: (o: readonly string[], n: readonly string[]) => Finding[];
   unwrapParens: (s: string) => string;
+  compatible: (oldT: string, newT: string, role: "input" | "output") => boolean;
 };
 
 const TIMEOUT = 180_000;
@@ -142,6 +145,47 @@ describe("release compatibility (against the last published release)", () => {
 });
 
 describe("release compatibility: the comparisons are not vacuous", () => {
+  it("an array of inline objects is compared member by member, as an object outside an array is", () => {
+    // `{…}[]` prints without parentheses; read as one opaque string, an optional member added to the
+    // element (an intent's `roomsInclude[].fixtures`) was reported as a narrowed input.
+    const old = "undefined | {concept: string; windows?: undefined | {min?: number | undefined;};}[]";
+    const added =
+      "undefined | {concept: string; windows?: undefined | {min?: number | undefined;}; fixtures?: Fx[] | undefined;}[]";
+    expect(compat.compatible(old, added, "input")).toBe(true);
+    expect(compat.compatible("{a: string;}", "{a: string; b?: number | undefined;}", "input")).toBe(true);
+    // Not vacuous: a member made required, retyped, or dropped from an output still fails.
+    expect(compat.compatible("{a: string;}[]", "{a: string; b: number;}[]", "input")).toBe(false);
+    expect(compat.compatible("{a: string;}[]", "{a: number;}[]", "input")).toBe(false);
+    expect(compat.compatible("readonly {a: string;}[]", "{a: string;}[]", "input")).toBe(false);
+    expect(compat.compatible("{a: string; b: number;}[]", "{a: string;}[]", "output")).toBe(false);
+    // An input member dropped from the element (the element is judged with no extra members allowed),
+    // and an enum narrowed inside an input element, still fail.
+    expect(compat.compatible("{a: string; b?: number | undefined;}[]", "{a: string;}[]", "input")).toBe(false);
+    expect(compat.compatible('{k: "a" | "b";}[]', '{k: "a";}[]', "input")).toBe(false);
+  });
+
+  it("the inline-object array form is one object: an intersection with an array is not read as an element", () => {
+    // `{a: T;} & {b: U;}[]` is an object intersected with an array. The element pattern must not
+    // span `} & {`; such a type is compared as an opaque string, so any change to it is reported.
+    const base = "{a: string;} & {b: string;}[]";
+    expect(compat.compatible(base, base, "input")).toBe(true);
+    expect(compat.compatible(base, "{a: string;} & {b: string; c?: number | undefined;}[]", "input")).toBe(false);
+    expect(compat.compatible("{a: string;}[]", "{a: string; c?: number | undefined;}[]", "input")).toBe(true);
+  });
+
+  it("symbol-keyed member names drop the per-program symbol id, underscores and all", () => {
+    // `AREA_BASIS_NOTE` is a `unique symbol` export; its checker id (`@5685`) differs between the
+    // published .d.ts program and the source build, so the same member read as removed.
+    expect(compat.symbolKeyName("__@AREA_BASIS_NOTE@5685")).toBe(compat.symbolKeyName("__@AREA_BASIS_NOTE@17"));
+    expect(compat.symbolKeyName("__@AREA_BASIS_NOTE@5685")).toBe("[Symbol.AREA_BASIS_NOTE]");
+    expect(compat.symbolKeyName("__@iterator@12")).toBe("[Symbol.iterator]");
+    expect(compat.symbolKeyName("plain_name")).toBe("plain_name");
+    expect(compat.normType("{ [__@AREA_BASIS_NOTE@5685]?: string }")).toBe(
+      compat.normType("{ [__@AREA_BASIS_NOTE@17]?: string }"),
+    );
+    expect(compat.normType("() => __@iterator@12")).toBe("() => [Symbol.iterator]");
+  });
+
   const dir = mkdtempSync(join(tmpdir(), "archlang-compat-"));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 

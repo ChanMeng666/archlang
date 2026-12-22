@@ -25,6 +25,7 @@ import { FLOOR_PATTERNS, GROUND_MATERIALS, KNOWN_MATERIALS } from "../src/hatche
 import { fmt2, drawnDecimal, plainDecimal } from "../src/num-format.js";
 import { MAX_SHEET_WORD, PLAIN_SHEET_TEXT, SHEET_WORDS, sheetText, sheetTextKeys } from "../src/sheet-text.js";
 import { inkWidth } from "../src/text-metrics.js";
+import { dxfPairs, dxfRecords, groupOf } from "./helpers/dxf.js";
 import { everyWord } from "./tables/sheet-text-plans.js";
 
 const FIXTURE = readFileSync("test/fixtures/sheet-text/sheet-text.arch", "utf8");
@@ -47,6 +48,18 @@ function drawn(src: string): string[] {
   );
 }
 
+/** Read every TEXT record, including the labels inside CAD blocks. */
+function dxfWords(src: string, render: (scene: Scene) => string = toDxf): string[] {
+  const c = compile(src, { noCache: true });
+  return (c.pages ?? [c]).flatMap((p) =>
+    dxfRecords(dxfPairs(render(p.scene!)))
+      .filter((r) => r.type === "TEXT")
+      .map((r) =>
+        groupOf(r, 1)!.replace(/\\U\+([0-9A-F]{4})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16))),
+      ),
+  );
+}
+
 /** A plan's SVGs with every text's content taken out, so only geometry and paint are left. */
 function emptied(src: string): string {
   const o = compile(src, { noCache: true });
@@ -66,17 +79,47 @@ const parseErrors = (src: string) => compile(src, { noCache: true }).diagnostics
 const inPlan = (body: string): string => `plan "T" {\n  units mm\n${body}\n}\n`;
 
 suite("sheet text: the keys", () => {
+  it("translating the basis note replaces exactly one SVG text and one CAD note", () => {
+    const room = "wall partition thickness 200 { (0,0) (900,0) } room at (0,0) size 3000x3000";
+    const plain = inPlan(room);
+    const translated = inPlan(`${block('area_basis "Room outlines"')}\n${room}`);
+    expect(dxfWords(translated)).toContain("Room outlines");
+    expect(dxfWords(plain)).toContain(SHEET_WORDS.area_basis);
+    expect(compile(translated).svg.replace(">Room outlines</text>", `>${SHEET_WORDS.area_basis}</text>`)).toBe(
+      compile(plain).svg,
+    );
+  });
+
   it("every fixed word draws: a key that drew nothing would be a promise the sheet breaks", () => {
     // `floor` and `new` are the words no row of `everyWord` reaches: that plan is pinned by two byte
-    // laws. A tile floor draws `floor`; a `status new` wall draws the legend's `new` row (SR7.32).
+    // laws. A tile floor draws `floor`; a `status new` wall draws the legend's `new` row (SR7.32);
+    // `schedule outdoor` draws the OUTDOOR SCHEDULE's caption and headings (RM9.80). Nor are the
+    // route rows (RM9.79): a route of each kind, each kind shown, draws all four. Nor is the roof window's
+    // row (RM9.146): a roof window over the ground floor draws it.
     const every = (head: string): string =>
       everyWord(head)
+        .replace("  schedule openings\n", "  schedule openings\n  schedule outdoor\n")
         .replace('label "Living"', 'label "Living" floor tile')
-        .replace("wall id=pa partition thickness 100 {", "wall id=pa partition thickness 100 status new {");
-    const english = drawn(every(""));
+        .replace("wall id=pa partition thickness 100 {", "wall id=pa partition thickness 100 status new {")
+        .replace(
+          '    room id=b at (4000.5,0) size 5000x6000 label "Bed 1.5"\n',
+          '    room id=b at (4000.5,0) size 5000x6000 label "Bed 1.5"\n' +
+            ["ped", "veh", "fire", "service"]
+              .map((k, i) => `    route ${k} (-2000,${i * 1000}) (-1000,${i * 1000})\n`)
+              .join("") +
+            "    roof overhang 600 ridge x pitch 30\n    roof_window at (2000,1500) width 780 length 1180\n",
+        )
+        .replace(
+          "  legend\n",
+          `  legend\n${["ped", "veh", "fire", "service"].map((k) => `  show route ${k}\n`).join("")}`,
+        );
+    const svgEnglish = drawn(every(""));
     for (const [key, word] of Object.entries(SHEET_WORDS)) {
       const sentinel = "Q@Q";
-      const texts = drawn(every(block(`${key} "${sentinel}"`)));
+      const source = every(block(`${key} "${sentinel}"`));
+      const cad = (s: string) => dxfWords(s.replace("schedule rooms net", "schedule rooms"));
+      const texts = key === "area_basis" ? cad(source) : drawn(source);
+      const english = key === "area_basis" ? cad(every("")) : svgEnglish;
       expect(
         texts.some((t) => t.includes(sentinel)),
         key,
@@ -85,10 +128,11 @@ suite("sheet text: the keys", () => {
       const lost = english.filter((t) => t.includes(word)).length - texts.filter((t) => t.includes(word)).length;
       expect(lost, key).toBeGreaterThan(0);
     }
-  });
+  }, 30_000);
 
   it("no drawn word is left without a key: every string is authored, a number, a handle or a key's", () => {
-    const words = drawn(everyWord(""));
+    // With `schedule outdoor` too, so its KIND cells (a kind word, each its own key) are read as well.
+    const words = drawn(everyWord("").replace("  schedule openings\n", "  schedule openings\n  schedule outdoor\n"));
     const authored = new Set([
       ..."Lawn Living Upper P D R A-1.5 2026-11-02".split(" "),
       "Bed 1.5",
@@ -107,6 +151,20 @@ suite("sheet text: the keys", () => {
     const number = /^(?:[A-Z]\d+|\d+\.|\d+(?:\.\d+)?(?: m²(?: net)?| m)?|1:[\d.]+)$/;
     const rest = words.filter((t) => !authored.has(t) && !keyed.has(t) && !number.test(t));
     expect(rest).toEqual(["brick x1.5 @22.5°", "casement window"]);
+    const unknown = (t: string) => !authored.has(t) && !keyed.has(t) && !number.test(t) && !rest.includes(t);
+    const cad = [
+      ...dxfWords(everyWord("")),
+      ...dxfWords(everyWord("").replace("schedule rooms net", "schedule rooms")),
+    ];
+    expect(cad.filter(unknown)).toEqual([]);
+    const area = dxfWords(inPlan("room at (0,0) size 900x900")).find((t) => /^\d+\.\d m²$/.test(t))!;
+    expect(area).toBeDefined();
+    expect([`${area} centreline`].filter(unknown)).toEqual([`${area} centreline`]);
+    // Put the old suffix back into an actual room TEXT entity, then read the file through the same guard.
+    const old = dxfWords(inPlan("  room at (0,0) size 900x900"), (scene) =>
+      toDxf(scene).replace("\n1\n0.8 m\\U+00B2\n", "\n1\n0.8 m\\U+00B2 centreline\n"),
+    );
+    expect(old.filter(unknown)).toEqual(["0.8 m² centreline"]);
   });
 
   it("each kind, material and fixture category is its own key", () => {
@@ -333,6 +391,7 @@ suite("sheet text: the decimal mark", () => {
     // Nothing the plan did not write still has a point in a number.
     const rest = b.filter((t) => /\d\.\d/.test(t) && !authored.some((s) => t.includes(s)));
     expect(rest).toEqual([]);
+    expect(drawn(COMMA.replace("  scale 1:12.5", "  paper A0\n  scale 1:12.5"))).toContain("1:12,5");
     // Every site is in this plan: stamps, cells, dims, the scale row, the legend, the width cell.
     for (const t of [
       "3,6 m²",
@@ -342,7 +401,7 @@ suite("sheet text: the decimal mark", () => {
       "1000,5",
       "300,5",
       "900,5",
-      "1:12,5",
+      "NOT TO SCALE",
       "brick x1,5 @22,5°",
     ])
       expect(b, t).toContain(t);
@@ -399,14 +458,13 @@ suite("sheet text: what it never reaches", () => {
   it("lint messages stay English, and every code holds on this plan", () => {
     const strip = (src: string) => lint(src).map(({ span: _span, fixes: _fixes, ...d }) => d);
     expect(JSON.stringify(strip(FIXTURE))).toBe(JSON.stringify(strip(TWIN)));
-    // The fixture lints clean, so that line compares nothing. With its stair in the doors' way this
-    // plan has warnings to compare, and none of them reads the sheet.
+    // Move the stair into the doorway to compare geometry warnings alongside the paperless scale.
     const warned = stairAt("at (3500,500) size 1000x2400");
     expect(
       strip(warned)
         .map((d) => d.code)
         .sort(),
-    ).toEqual(["W_STAIR_NO_LANDING", "W_STAIR_SIDE_ENTRY", "W_SWING_OVER_STAIR"]);
+    ).toEqual(["W_SCALE_WITHOUT_PAPER", "W_STAIR_NO_LANDING", "W_STAIR_SIDE_ENTRY", "W_SWING_OVER_STAIR"]);
     expect(JSON.stringify(strip(warned))).toBe(JSON.stringify(strip(withoutBlock(warned))));
   });
 
@@ -456,6 +514,8 @@ ${entries}
         .map((x) => x.message),
     ).toEqual([
       'The radius call-out R3000.5 that `dims auto overall` draws from the arc\'s centre is printed over the area figure (26.4 m² net) of "Pavilion", so the two overprint each other on the drawing.',
+      // Card SR7.74c: the call-out's line, from the centre to the arc, runs through the pinned label too.
+      'The line of the radius call-out R3000.5 that `dims auto overall` draws from the arc\'s centre runs through the name "Pavilion" and the area figure (26.4 m² net) of "Pavilion", so they overprint each other on the drawing.',
     ]);
   });
 

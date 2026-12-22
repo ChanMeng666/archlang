@@ -76,7 +76,7 @@ and circulation.
 This ADR governs the v1.4+ roadmap (furniture-vs-wall and doorway-clearance lint, the
 circulation flood-fill, `arch validate --strict`, and the `arch repair` transform).
 
-## Addendum (2026-11-20, RM9.11, ruling RM-D71): ties are resolved by a stated order
+## Addendum (2026-11-20): ties are resolved by a stated order
 
 `arch repair` used to refuse two furniture choices that have more than one valid answer: a wall
 fixture floating equally far from two walls, and a fixture in a corner with its back to the room.

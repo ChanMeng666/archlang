@@ -21,6 +21,7 @@ import { segmentsOfWall } from "../geometry.js";
 import type { RWall, RRoom, RDoor, RWindow, ROpening, ResolvedElement, ResolvedPlan } from "./types.js";
 import type { Entry, ElementBudget } from "./expand.js";
 import { MAX_ELEMENTS, stampProvenance } from "./expand.js";
+import { elementFrames } from "../expr.js";
 
 /** One resolution group: the entries of a single coordinate frame. */
 export interface ResolveGroup {
@@ -33,8 +34,9 @@ export interface ResolveGroup {
 export interface PlacedGroup {
   /** Every diagnostic the group raised, in the order it raised them. */
   diagnostics: Diagnostic[];
-  /** Each entry's element in the instance's LOCAL frame, parallel to the group's entries. */
-  local: ResolvedElement[];
+  /** Each entry's element in the instance's LOCAL frame, parallel to the group's entries;
+   *  `undefined` where a plugin's result was refused at resolve (`E_PLUGIN_SHAPE`). */
+  local: (ResolvedElement | undefined)[];
   /** The elements carried into plan coordinates, in entry order (dropped ones absent). */
   carried: ResolvedElement[];
 }
@@ -102,12 +104,17 @@ export function descendantView(
     if (!rel) continue;
     const derived: RWall[] = [];
     for (const local of done.local) {
+      // Refused at resolve (`E_PLUGIN_SHAPE`): the descendant's own pass reported it.
+      if (local === undefined) continue;
       const def = registry.byKind.get(local.kind);
       if (local.kind !== "wall" && local.kind !== "room" && !def?.yieldsWalls) continue;
       const v = tryTransformElement(rel, local, def);
       // A refusal is neither a wall nor a room: the descendant's own pass already dropped
       // and reported it.
       if (typeof v === "string") continue;
+      // A budget crossed while this instance reads the copy (a plugin measuring a wall's bounds)
+      // names the descendant it came from, as its copy in plan coordinates does (RM9.122 (2)).
+      elementFrames.set(v, d.frame);
       if (v.kind === "wall") {
         if (v.points.length > 0) walls.push(v);
         else refusedWalls.push(v.id);
@@ -327,6 +334,8 @@ export function markPlacement(r: ResolvedElement, node: AstElement, fromStrip: b
     case "fence":
     case "walls":
     case "section":
+    case "route":
+    case "roof_window":
       return;
     default: {
       // A new element kind with no case fails the typecheck here.

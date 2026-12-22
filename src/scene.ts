@@ -16,8 +16,9 @@
  * Deliberately small: poché stays an SVG `<pattern>` fill string, and page chrome
  * (north arrow, scale bar, title block) stays in the backends.
  *
- * A hatch prim's `origin`/`zoom` re-frame one region's tile and are honoured by SVG (and so PNG)
- * only; the legend's ground swatches set them (`hatches.ts` `groundSwatchFrame`, `sheet-tables.ts`).
+ * A hatch prim's `origin`/`zoom` re-frame one region's tile and are honoured by SVG (and so PNG),
+ * DXF (the pattern's origin and scale) and PDF (its tiling pattern's frame); the legend's ground
+ * swatches set them (`hatches.ts` `groundSwatchFrame`, `sheet-tables.ts`).
  */
 
 import type { NorthDir, Point, TitleNode } from "./ast.js";
@@ -25,7 +26,7 @@ import type { NorthDir, Point, TitleNode } from "./ast.js";
 import type { ChromeLayout } from "./chrome-layout.js";
 import type { Span } from "./diagnostics.js";
 import type { Bounds } from "./geometry.js";
-import type { HatchSpec } from "./hatches.js";
+import type { BoardsField, HatchSpec } from "./hatches.js";
 import type { ResolvedSheet } from "./sheet.js";
 import type { Theme } from "./theme.js";
 
@@ -97,6 +98,16 @@ export function weightWidth(w: LineWeight, sizes: RenderSizes): number {
 
 /** `extraThin` / `thin` as an exact fraction: the ISO 128 pens 0.13 mm / 0.18 mm. */
 export const EXTRA_THIN_RATIO: readonly [number, number] = [13, 18];
+
+/**
+ * The door-leaf pen: an open leaf's slab (`elements/door.ts`) and a sliding, folding or glazed
+ * panel (`elements/door-panels.ts`) are stroked at 1.3 × `thin`, between `thin` and `medium`, so
+ * the leaf reads over the swing arc's `extraThin` and under the cut wall. One function so the DXF
+ * `A-DOOR` lineweight reads the very pen the drawing uses (`src/export/dxf.ts`).
+ */
+export function doorLeafPen(sizes: RenderSizes): number {
+  return sizes.thin * 1.3;
+}
 
 /** Named line types (dash conventions). `continuous` is the default solid line. */
 export const LINE_TYPES = ["continuous", "dashed", "center", "hidden"] as const;
@@ -238,7 +249,17 @@ export type ScenePrim =
    * one shared `<pattern>` for a single region (a legend swatch) without a second pattern —
    * and a node that sets neither draws exactly as it always has.
    */
-  | { t: "hatch"; region: Point[][]; material: string; scale: number; angle: number; origin?: Point; zoom?: number }
+  | {
+      t: "hatch";
+      region: Point[][];
+      material: string;
+      scale: number;
+      angle: number;
+      origin?: Point;
+      zoom?: number;
+      /** A `floor boards` field (material `boards`): its seams in plan mm. */
+      boards?: BoardsField;
+    }
   /** A text label. `value` is the raw (unescaped) string; backends escape on emit. */
   | {
       t: "text";
@@ -305,12 +326,20 @@ export function aiaLayer(pass: RenderPass): string {
  * layer (AIA) the node belongs to. All are additive: a node that sets none
  * renders exactly as before. */
 export interface SceneNode {
+  /** This opening tag frame contributes to page-margin reach. */
+  sizedTagFrame?: true;
+  /** This text's ink, by its turned box at the width it draws, contributes to page-margin reach
+   *  (a shown route's label, which can run past the points that bound the drawing). */
+  marginInk?: true;
   layer: RenderPass;
   prim: ScenePrim;
   paint: Paint;
   lineWeight?: LineWeight;
   lineType?: LineType;
   layerName?: string;
+  /** Drawn by an opt-in overlay on a layer the plan itself also draws on (a gable's ridge on `A-ROOF`):
+   *  the DXF and the PDF write it after everything else, so it renumbers and moves nothing (RM-D241). */
+  overlay?: true;
   span?: Span;
   /** Resolved element id (e.g. "room_1", user-provided via `id=`). Annotate mode only. */
   elementId?: string;
@@ -361,6 +390,9 @@ export function layerOf(node: SceneNode): string {
   return node.layerName ?? aiaLayer(node.layer);
 }
 
+/** Sheet export metadata: a spread keeps it, while the serialized drawing stays byte-identical. */
+export const AREA_BASIS_NOTE = Symbol("area basis note");
+
 /**
  * A complete, backend-neutral drawing. `nodes` is the geometry; the remaining
  * fields are the page-level context backends need (viewBox sizing, theme colours
@@ -368,6 +400,8 @@ export function layerOf(node: SceneNode): string {
  * into node paint already — it is carried here only for the page chrome.
  */
 export interface Scene {
+  /** Translated basis for the room stamps on this storey. */
+  [AREA_BASIS_NOTE]?: string;
   /** Padded page width/height in mm (drawing extent + annotation margin — or the
    *  sheet, when {@link sheet} is set). */
   width: number;
@@ -400,6 +434,8 @@ export interface Scene {
   caption?: string;
   /** Distinct hatch specs in use (stable order), so the SVG backend can emit a `<pattern>` per spec. */
   hatches: HatchSpec[];
+  /** Distinct `floor boards` fields in use (first appearance), one `<pattern>` each. Absent when none. */
+  boards?: BoardsField[];
   /**
    * Page-chrome layout computed by `toScene` (the margins already shape
    * `width`/`height`). Backends use it when present instead of re-running

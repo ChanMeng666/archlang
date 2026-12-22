@@ -909,6 +909,64 @@ describe("glyphs-outdoor — the pieces that read off their own long axis", () =
     expectInside(draw(drawBicycle, r), r, "bicycle 600x600");
   });
 
+  it("tapers the bicycle's saddle to its nose, sweeps the bar's ends back and runs the frame from the saddle into the bar", () => {
+    for (const r of [LONG, { x: 0, y: 0, w: 600, h: 600 }, TALL] as Rect[]) {
+      const at = `${r.w}x${r.h}`;
+      const nodes = draw(drawBicycle, r);
+      // The drawing's own frame: `a` along the run from its start, `b` across from the centre line.
+      const horizontal = r.w >= r.h;
+      const frameOf = (p: Point) =>
+        horizontal ? { a: p.x - r.x, b: p.y - (r.y + r.h / 2) } : { a: p.y - r.y, b: p.x - (r.x + r.w / 2) };
+      const saddle = pathExtentPoints(pathOf(nodes[3]!)).map(frameOf);
+      const bar = pathExtentPoints(pathOf(nodes[4]!)).map(frameOf);
+      const as = (pts: { a: number }[]) => pts.map((p) => p.a);
+      const bs = (pts: { b: number }[]) => pts.map((p) => p.b);
+      const spanB = (pts: { b: number }[]) => Math.max(...bs(pts)) - Math.min(...bs(pts));
+      // A loop repeats its start vertex as its last point: count positions, not points.
+      const distinct = (xs: number[]) =>
+        [...xs].sort((u, v) => u - v).filter((x, i, all) => i === 0 || x - all[i - 1]! > 1e-9);
+      // The saddle: on the centre line, its back (the rear half) at least twice as wide as its nose.
+      const mid = (Math.min(...as(saddle)) + Math.max(...as(saddle))) / 2;
+      expect(Math.min(...bs(saddle)) + Math.max(...bs(saddle)), `${at} saddle on the centre line`).toBeCloseTo(0, 9);
+      expect(spanB(saddle.filter((p) => p.a <= mid)), `${at} a broad back`).toBeGreaterThanOrEqual(
+        2 * spanB(saddle.filter((p) => p.a >= mid)),
+      );
+      // The bar: a crescent of even thickness. Its ends are cut square across the run, so the width of an end
+      // along the run is the bar's thickness; the outer edge's tip and the inner edge's apex both stand on the
+      // centre line, the apex one thickness behind the tip and ahead of both ends — a lens (the inner edge
+      // bowed the other way) puts the apex behind the ends.
+      const sideLo = Math.min(...bs(bar));
+      const sideHi = Math.max(...bs(bar));
+      const endLo = distinct(bar.filter((p) => Math.abs(p.b - sideLo) < 1e-9).map((p) => p.a));
+      const endHi = distinct(bar.filter((p) => Math.abs(p.b - sideHi) < 1e-9).map((p) => p.a));
+      expect(endLo, `${at} a square end on each side`).toHaveLength(2);
+      expect(endHi).toHaveLength(2);
+      const thick = Math.max(...endLo) - Math.min(...endLo);
+      expect(Math.max(...endHi) - Math.min(...endHi), `${at} both ends the same thickness`).toBeCloseTo(thick, 9);
+      expect(thick).toBeGreaterThan(0);
+      const onAxis = distinct(bar.filter((p) => Math.abs(p.b) < 1e-9).map((p) => p.a));
+      expect(onAxis, `${at} the outer tip and the inner apex on the centre line`).toHaveLength(2);
+      const tip = Math.max(...onAxis);
+      const apex = Math.min(...onAxis);
+      expect(tip, `${at} the tip is the bar's foremost point`).toBeCloseTo(Math.max(...as(bar)), 9);
+      expect(tip - apex, `${at} an even crescent: the apex one thickness behind the tip`).toBeCloseTo(thick, 9);
+      expect(apex, `${at} the ends sweep back behind the apex`).toBeGreaterThan(Math.max(...endLo, ...endHi));
+      // The frame: one tube on the centre line, from under the saddle into the bar's middle.
+      expect(nodes[2]!.prim.t).toBe("line");
+      const line = nodes[2]!.prim as Extract<SceneNode["prim"], { t: "line" }>;
+      const [from, to] = [frameOf(line.a), frameOf(line.b)].sort((p, q) => p.a - q.a) as [
+        { a: number; b: number },
+        { a: number; b: number },
+      ];
+      expect(from.b).toBeCloseTo(0, 9);
+      expect(to.b).toBeCloseTo(0, 9);
+      expect(from.a, `${at} the tube starts under the saddle`).toBeGreaterThanOrEqual(Math.min(...as(saddle)));
+      expect(from.a).toBeLessThanOrEqual(Math.max(...as(saddle)));
+      expect(to.a, `${at} the tube reaches into the bar`).toBeGreaterThan(apex);
+      expect(to.a, `${at} and stops inside it`).toBeLessThan(tip);
+    }
+  });
+
   it("draws the motorcycle's tyres first and its body over them, widest at the tank", () => {
     const nodes = draw(drawMotorcycle, LONG);
     expect(nodes.slice(0, 3).map((n) => n.prim.t)).toEqual(["path", "path", "path"]);

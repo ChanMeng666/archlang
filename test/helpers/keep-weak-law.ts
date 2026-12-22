@@ -165,6 +165,32 @@ export function withoutContactHeld(stdout: string): string {
   return `${exit}${JSON.stringify(j, null, 2)}\n`;
 }
 
+/**
+ * `impact --json` less RM9.46's additive areas, as it printed before them: `totals`, and each
+ * changed row's `area_m2` and `net_area_m2` (deleted in place, so every other key keeps its
+ * order). The text `summary` never carried them. A report that is not JSON or has none of them
+ * comes back byte for byte.
+ */
+export function withoutImpactAreas(stdout: string): string {
+  const nl = stdout.indexOf("\n");
+  const exit = stdout.slice(0, nl + 1);
+  const body = stdout.slice(nl + 1);
+  let j: { totals?: unknown; changed?: Array<{ area_m2?: unknown; net_area_m2?: unknown }> };
+  try {
+    j = JSON.parse(body);
+  } catch {
+    return stdout;
+  }
+  const rows = (j.changed ?? []).filter((c) => c.area_m2 !== undefined || c.net_area_m2 !== undefined);
+  if (j.totals === undefined && rows.length === 0) return stdout;
+  delete j.totals;
+  for (const c of rows) {
+    delete c.area_m2;
+    delete c.net_area_m2;
+  }
+  return `${exit}${JSON.stringify(j, null, 2)}\n`;
+}
+
 /** The weak law's payload for one file (see the header). */
 export function keepWeakLawPayload(file: string): string {
   const src = readFileSync(file, "utf8");
@@ -174,8 +200,10 @@ export function keepWeakLawPayload(file: string): string {
     allStoreysDiagnosticsPayload(API, src, { world }),
     JSON.stringify(withoutContacts(describe(src, { world, facts: ["depends"] }))),
     runCli(cmdValidate, [file, "--json"], true),
-    withoutContactHeld(runCli(cmdImpact, [file, "--json", "--against", file])),
-    bump !== undefined ? withoutContactHeld(runCli(cmdImpact, [file, "--json", "--set", bump])) : "",
+    withoutImpactAreas(withoutContactHeld(runCli(cmdImpact, [file, "--json", "--against", file]))),
+    bump !== undefined
+      ? withoutImpactAreas(withoutContactHeld(runCli(cmdImpact, [file, "--json", "--set", bump])))
+      : "",
   ].join(" ");
 }
 

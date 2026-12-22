@@ -4,6 +4,7 @@ import { srcFromHash } from "../src/share.js";
 import {
   AUTOSAVE_KEY,
   chooseLink,
+  DEFAULT_PLAN,
   downloadFromShare,
   gotoEdit,
   openMakeOwn,
@@ -191,18 +192,36 @@ test.describe("header actions", () => {
   });
 
   test("Finish is its own undo step even straight after typing", async ({ page }) => {
-    // CodeMirror merges adjacent changes made within 500 ms into one undo step. Typing
-    // and then pressing Finish at once must still undo Finish ALONE, keeping the typing
-    // — which only `isolateHistory` on the replacement guarantees.
+    // CodeMirror's history merges a change into the step before it when it comes less than
+    // `newGroupDelay` (500 ms) after the previous change. Typing and then pressing Finish at once
+    // must still undo Finish ALONE, keeping the typing — which only `isolateHistory` on the
+    // replacement guarantees. The gap that counts is from the LAST key to Finish, measured below.
+    const NEW_GROUP_DELAY_MS = 500;
     await gotoEdit(page);
     await setEditorSource(page, SIMPLE_PLAN);
     const editor = page.locator(".cm-content");
     await editor.click();
     await page.keyboard.press("ControlOrMeta+End");
-    await page.keyboard.type("\n# typed");
-    // Pressed from the page in the same breath as the typing: a Playwright click waits
-    // for actionability and could land past the 500 ms window, making the test vacuous.
-    await page.evaluate(() => document.getElementById("finishSrc")?.click());
+    // A key every 30 ms, more than a frame apart: CodeMirror reads some keystrokes into its state
+    // on the next animation frame, and keys sent with no gap at all were applied out of order now
+    // and then ("# typde", "# tpedy"), before Finish was pressed.
+    await page.evaluate(() => {
+      const w = window as unknown as { __lastKeyAt?: number };
+      document.addEventListener("keydown", () => (w.__lastKeyAt = performance.now()), true);
+    });
+    await page.keyboard.type("\n# typed", { delay: 30 });
+    // Pressed from the page in the same breath as the typing: a Playwright click waits for
+    // actionability and could land past the window, making the test vacuous. The gap from the
+    // last key to the press is measured in the page, and a slow runner that let it reach the
+    // window fails here, loudly, rather than passing without testing the isolation.
+    const gap = await page.evaluate(() => {
+      const at = (window as unknown as { __lastKeyAt?: number }).__lastKeyAt ?? Number.NaN;
+      document.getElementById("finishSrc")?.click();
+      return performance.now() - at;
+    });
+    expect(gap, `last key to Finish, ms (CodeMirror's newGroupDelay is ${NEW_GROUP_DELAY_MS})`).toBeLessThan(
+      NEW_GROUP_DELAY_MS,
+    );
     await expect(editor).toContainText("dims auto all");
     await editor.click();
     await page.keyboard.press("ControlOrMeta+z");
@@ -224,18 +243,19 @@ test.describe("header actions", () => {
   });
 
   test("Finish that declines says so, opens Checks, and offers Reissue sheet", async ({ page }) => {
-    // The flagship on its old A2 sheet (it is issued on A1 since fix/examples-sound) is too
-    // small at 1:50: finish adds nothing and says why, and only a reissue may replace the
-    // paper (the `arch finish --reissue` rule). The villa's halls and stores it leaves empty are
-    // information, so the paper is the one note counted as unresolved here.
-    const villaOnA2 = readFileSync(new URL("../../examples/hillside-villa.arch", import.meta.url), "utf8");
-    expect(villaOnA2.split("  paper A1 landscape").length, "the villa's sheet line, once").toBe(2);
+    // The flagship two sizes down, on A3 (it is issued on A1 since fix/examples-sound; since card
+    // SR7.1e its old A2 holds it at 1:50), is too small at 1:50: finish adds nothing and says why,
+    // and only a reissue may replace the paper (the `arch finish --reissue` rule), with A2. The
+    // villa's halls and stores it leaves empty are information, so the paper is the one note
+    // counted as unresolved here.
+    const villa = readFileSync(new URL("../../examples/hillside-villa.arch", import.meta.url), "utf8");
+    expect(villa.split("  paper A1 landscape").length, "the villa's sheet line, once").toBe(2);
     await gotoEdit(page);
-    await setEditorSource(page, villaOnA2.replace("  paper A1 landscape", "  paper A2 landscape"));
+    await setEditorSource(page, villa.replace("  paper A1 landscape", "  paper A3 landscape"));
     // The editor draws only the lines in view: bring the sheet settings at the top into it.
     await page.locator(".cm-content").click();
     await page.keyboard.press("Control+Home");
-    await expect(page.locator(".cm-content")).toContainText("paper A2 landscape");
+    await expect(page.locator(".cm-content")).toContainText("paper A3 landscape");
     const status = await watchStatus(page);
 
     await openMore(page);
@@ -249,7 +269,7 @@ test.describe("header actions", () => {
 
     await panel.getByRole("button", { name: "Reissue sheet" }).click();
     await status.expectFlash(await undone(page, "Finished: 1 change"));
-    await expect(page.locator(".cm-content")).toContainText("paper A1 landscape");
+    await expect(page.locator(".cm-content")).toContainText("paper A2 landscape");
     await expect(panel).toContainText("replaced");
     await expect(panel.getByRole("button", { name: "Reissue sheet" })).toHaveCount(0);
   });
@@ -339,14 +359,11 @@ test.describe("header actions", () => {
     await context.route(/^https:\/\/(claude\.ai|chatgpt\.com)\//, (route) =>
       route.fulfill({ contentType: "text/plain", body: "stub" }),
     );
-    // Laneway House is the default; no hash in the URL yet.
+    // The default plan (`DEFAULT_PLAN`); no hash in the URL yet.
     await page.goto("/");
     await waitForPlan(page);
     expect(await page.evaluate(() => location.hash)).toBe("");
-    const defaultPlan = readFileSync(new URL("../../examples/laneway-house.arch", import.meta.url), "utf8").replace(
-      /\r\n?/g,
-      "\n",
-    );
+    const defaultPlan = DEFAULT_PLAN.source.replace(/\r\n?/g, "\n");
     await openMakeOwn(page);
     await chatLinkReady(page, "Open in Claude ↗");
     const [popup] = await Promise.all([
@@ -601,6 +618,9 @@ test.describe("downloads", () => {
     // A DXF is group-code/value pairs; every file opens with `0 / SECTION`.
     expect(text.replace(/\r\n/g, "\n").startsWith("0\nSECTION")).toBe(true);
     expect(text).toContain("ENTITIES");
+    expect(text).toContain("LWPOLYLINE");
+    expect(text.replace(/\r\n/g, "\n")).toContain("8\nA-AREA\n100\nAcDbPolyline\n");
+    expect(text.replace(/\r\n/g, "\n")).toContain("1001\nARCHLANG\n1000\n");
     expect(text.replace(/\r\n/g, "\n")).toContain("0\nEOF");
   });
 
@@ -610,6 +630,35 @@ test.describe("downloads", () => {
     const bytes = await payload(download);
     expect(bytes.length).toBeGreaterThan(0);
     expect(bytes.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a"); // PNG magic
+  });
+
+  // Card EMB.4: the PNG made to post shows its credit line before it is saved, and the switch
+  // turns it off; turned off, the image is the plain raster (the plain PNG above never has one).
+  test("Image to share previews a credit line that can be turned off before saving", async ({ page }) => {
+    await openShare(page);
+    await page.locator("#imageToShare").click();
+    const dialog = page.locator("dialog.image-dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator(".image-note")).toContainText("not the plan's source");
+    const preview = dialog.locator(".image-preview");
+    const size = () => preview.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight]);
+    await expect(preview).toHaveAttribute("data-credit", "on");
+    await expect.poll(async () => (await size())[0]).toBeGreaterThan(0);
+    const [w, withCredit] = await size();
+    const credit = dialog.getByRole("checkbox", { name: /Credit line/ });
+    await expect(credit).toBeChecked();
+    await credit.uncheck();
+    await expect(preview).toHaveAttribute("data-credit", "off");
+    await expect.poll(async () => (await size())[1]).toBeLessThan(withCredit);
+    const [plainW, plainH] = await size();
+    expect(plainW).toBe(w);
+
+    const [download] = await Promise.all([page.waitForEvent("download"), dialog.locator(".image-save").click()]);
+    expect(download.suggestedFilename()).toBe("floorplan.png");
+    const bytes = await payload(download);
+    expect(bytes.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a"); // PNG magic
+    expect(bytes.readUInt32BE(20), "saved without the credit band: the plain raster's height").toBe(plainH);
+    await expect(dialog).toHaveCount(0);
   });
 
   test("PDF downloads non-empty document bytes (smoke)", async ({ page }) => {
@@ -682,9 +731,9 @@ test.describe("jsPDF loads only for a PDF", () => {
   });
 });
 
-/** The GLB note, word for word (glb-note.ts): what the browser writes, and that it does not check it. */
-const GLB_NOTE =
-  "The whole plan as a GLB, written in your browser and not validated here. npx -y @chanmeng666/archlang-3d build plan.arch -o plan.glb writes the same file and checks it with the Khronos glTF validator.";
+/** The GLB note lead (glb-note.ts): the CLI command waits in a disclosure (RM9.354). */
+const GLB_NOTE_LEAD = "The whole plan as a GLB, written in your browser and not validated here.";
+const GLB_COMMAND = "npx -y @chanmeng666/archlang-3d build plan.arch -o plan.glb";
 
 /** A GLB's header and JSON chunk, read from its bytes; the glTF node names. */
 function glbNodes(bytes: Buffer): string[] {
@@ -709,13 +758,14 @@ test.describe("Share: one menu for the links, Embed and every export (ruling PG-
     await waitForPlan(page);
     await openShare(page);
     const share = page.locator("#share");
-    await expect(share.locator(".tools-h")).toHaveText(["Link", "Export"]);
+    // Links vs Export & download (RM9.354): two groups, CLI tucked in a disclosure.
+    await expect(share.locator(".tools-h")).toHaveText(["Links", "Export & download"]);
     // ADR 0034's note, word for word, describes both link buttons.
     await expect(share.locator("#shareNote")).toHaveText(
       "A short link stores this plan on archlang.uk's server; the full link does not.",
     );
-    for (const id of ["#copyShortLink", "#copyLink"])
-      await expect(share.locator(id)).toHaveAttribute("aria-describedby", "shareNote");
+    await expect(share.locator("#copyShortLink")).toHaveAttribute("aria-describedby", "shareNote");
+    await expect(share.locator("#copyLink")).toHaveAttribute("aria-describedby", "shareNote linkLevel");
     expect(
       await share
         .locator(".tools-panel button")
@@ -726,6 +776,7 @@ test.describe("Share: one menu for the links, Embed and every export (ruling PG-
       "Embed",
       "Copy SVG",
       "Copy PNG",
+      "Image to share…",
       "Download SVG",
       "Download PNG",
       "Download PDF",
@@ -733,14 +784,15 @@ test.describe("Share: one menu for the links, Embed and every export (ruling PG-
       "Download TXT",
       "Download GLB",
     ]);
-    // GLB's note is visible subtext, and the button's description.
+    // GLB's short lead stays visible; the CLI command opens on demand (RM9.354).
     const note = share.locator("#glbNote");
-    await expect(note).toBeVisible();
-    await expect(note).toHaveText(GLB_NOTE);
-    await expect(note.locator("code")).toHaveText("npx -y @chanmeng666/archlang-3d build plan.arch -o plan.glb");
+    await expect(note.locator(".tools-note-lead")).toHaveText(GLB_NOTE_LEAD);
+    await expect(note.locator(".tools-tech")).not.toHaveAttribute("open", "");
+    await note.locator("summary").click();
+    await expect(note.locator("code")).toHaveText(GLB_COMMAND);
     const glb = share.getByRole("button", { name: "Download GLB" });
     await expect(glb).toHaveAttribute("aria-describedby", "glbNote");
-    await expect(glb).toHaveAccessibleDescription(GLB_NOTE);
+    await expect(glb).toHaveAccessibleDescription(new RegExp(`${GLB_NOTE_LEAD}.*${GLB_COMMAND}`));
     // Escape closes it; Share and More are never open together.
     await page.keyboard.press("Escape");
     await expect(share.locator(".tools-panel")).toBeHidden();

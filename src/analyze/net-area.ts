@@ -82,15 +82,19 @@ export interface NetAreaRoom {
   edges?: EdgeLoop;
 }
 
+/** Position survives skipped empty bands. Keep wall ids, openings and heights out of the geometry memo. */
+type IndexedBand = NetAreaBand & { wallIndex: number };
+
 /** The bands of every wall of a storey, built once and shared by every room measured. */
-export function netAreaBands(walls: readonly BandWall[]): NetAreaBand[] {
+export function netAreaBands(walls: readonly BandWall[]): IndexedBand[] {
   const intern = new PointInterner();
-  const out: NetAreaBand[] = [];
-  for (const w of walls) {
+  const out: IndexedBand[] = [];
+  for (const [wallIndex, w] of walls.entries()) {
     const loops = wallBand(w, intern);
     if (loops.length === 0) continue;
     const boxes = loops.map(loopBBox);
     out.push({
+      wallIndex,
       loops,
       box: {
         minX: Math.min(...boxes.map((b) => b.minX)),
@@ -298,7 +302,7 @@ function paramOn(c: Curve, p: Point): number | null {
 }
 
 /** Record every crossing of curves `i` and `j` on both curves' split lists. */
-function cross(ci: Curve, cj: Curve, ti: Split[], tj: Split[]): void {
+export function curveCrossings(ci: Curve, cj: Curve, ti: Split[], tj: Split[], coincidentMm = ON_MM): void {
   if (ci.t === "line" && cj.t === "line") {
     const d = { x: ci.b.x - ci.a.x, y: ci.b.y - ci.a.y };
     const e = { x: cj.b.x - cj.a.x, y: cj.b.y - cj.a.y };
@@ -320,7 +324,10 @@ function cross(ci: Curve, cj: Curve, ti: Split[], tj: Split[]): void {
   if (ci.t === "arc" && cj.t === "arc") {
     const a = ci.arc;
     const b = cj.arc;
-    if (Math.hypot(a.center.x - b.center.x, a.center.y - b.center.y) <= ON_MM && Math.abs(a.r - b.r) <= ON_MM) {
+    if (
+      Math.hypot(a.center.x - b.center.x, a.center.y - b.center.y) <= coincidentMm &&
+      Math.abs(a.r - b.r) <= coincidentMm
+    ) {
       overlapEnds(ci, cj, ti, tj);
       return;
     }
@@ -345,6 +352,15 @@ function cross(ci: Curve, cj: Curve, ti: Split[], tj: Split[]): void {
     addT(tl, s, p);
     addT(ta, u, p);
   }
+}
+
+/** Split one wall centreline only where it intersects the finite shell edges. */
+export function shellCrossings(run: Curve, outline: readonly Curve[]): number[] {
+  const hits: Split[] = [];
+  for (const edge of outline) {
+    if (boxesMeet(run.box, edge.box, ON_MM)) curveCrossings(run, edge, hits, []);
+  }
+  return [0, ...hits.map((s) => s.t).sort((a, b) => a - b), 1];
 }
 
 /** Two curves on one line or one circle: each is split where the other ends. */
@@ -462,7 +478,7 @@ export function splitCurves(curves: readonly Curve[]): Split[][] {
   for (let i = 0; i < curves.length; i++) {
     for (let j = i + 1; j < curves.length; j++) {
       if (!boxesMeet(curves[i]!.box, curves[j]!.box, ON_MM)) continue;
-      cross(curves[i]!, curves[j]!, splits[i]!, splits[j]!);
+      curveCrossings(curves[i]!, curves[j]!, splits[i]!, splits[j]!);
     }
   }
   return splits;

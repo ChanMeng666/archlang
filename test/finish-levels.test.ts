@@ -8,12 +8,20 @@ import { describe as suite, expect, it } from "vitest";
 import { resolvePlan } from "../src/analyze.js";
 import type { LevelNode } from "../src/ast.js";
 import { codesOf, STRICTER_PROFILES } from "../src/finish.js";
-import { type FurnishCodes, furnishCheckBound, furnishStage, gainedCodes, NOT_GATED_DRAFTING } from "../src/furnish.js";
+import {
+  type FurnishCodes,
+  furnishCheckBound,
+  furnishStage,
+  gainedCodes,
+  NAMED_NOT_GATED,
+  NOT_GATED_DRAFTING,
+} from "../src/furnish.js";
 import { rectsOverlap } from "../src/geometry/rect.js";
 import { compile, finish, lint } from "../src/index.js";
 import type { RFurniture, RRoom } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import type { World } from "../src/world.js";
+import { type NamedNote, unnamedHobGains } from "./helpers/finish-furnish-shared.js";
 import { runs } from "./setup/fast-check.js";
 
 /**
@@ -86,14 +94,25 @@ function perStorey(src: string, w?: World): Map<string, Map<string, number>> {
   for (const profile of STRICTER_PROFILES) add(profile, lint(src, { ...env, profile }));
   return out;
 }
-/** What `after` gained over `before` on any one storey, the codes the law exempts aside. */
-function gainedPerStorey(before: string, after: string, w?: World): string[] {
+/**
+ * What `after` gained over `before` on any one storey, the codes the law exempts aside;
+ * `W_HOB_NO_LANDING` (`NAMED_NOT_GATED`, RM-D150) only in a room whose note in `unresolved` names it
+ * ({@link unnamedHobGains}), under the default ruleset and every stricter profile.
+ */
+function gainedPerStorey(before: string, after: string, unresolved: readonly NamedNote[], w?: World): string[] {
   const was = perStorey(before, w);
   const out: string[] = [];
   for (const [key, now] of perStorey(after, w))
     for (const [code, n] of now)
-      if (!NOT_GATED_DRAFTING.has(code) && code !== "W_ROOM_MISSING_DEFINING" && n > (was.get(key)?.get(code) ?? 0))
+      if (
+        !NOT_GATED_DRAFTING.has(code) &&
+        code !== "W_ROOM_MISSING_DEFINING" &&
+        code !== NAMED_NOT_GATED &&
+        n > (was.get(key)?.get(code) ?? 0)
+      )
         out.push(`${key} ${code}`);
+  for (const k of unnamedHobGains(before, after, unresolved, w, [undefined, ...STRICTER_PROFILES]))
+    out.push(`${k} ${NAMED_NOT_GATED} (not named)`);
   return out;
 }
 
@@ -130,7 +149,7 @@ suite("finish on `level` blocks — the issue's plans", () => {
     expect(linesIn(r.source, 0)).toEqual(["    furniture sofa in liv anchor right flush size 900x2000 rotate 90"]);
     expect(linesIn(r.source, 1).map((l) => l.trim().split(" ")[1])).toEqual(["bed", "wardrobe"]);
     expect(errorsOf(r.source)).toEqual([]);
-    expect(gainedPerStorey(ISSUE, r.source)).toEqual([]);
+    expect(gainedPerStorey(ISSUE, r.source, r.unresolved)).toEqual([]);
   });
 
   it("writes on a storey what the same storey alone is given as a single-storey plan", () => {
@@ -154,7 +173,7 @@ suite("finish on `level` blocks — the issue's plans", () => {
     expect(new Set(r.changes.map((c) => c.stage))).toEqual(new Set(["furnish", "sheet"]));
     expect(r.changes.map((c) => c.stage).join(" ")).toMatch(/^(furnish )+sheet( sheet)*$/);
     expect(linesIn(r.source, 1)).toHaveLength(2);
-    expect(gainedPerStorey(ISSUE, r.source)).toEqual([]);
+    expect(gainedPerStorey(ISSUE, r.source, r.unresolved)).toEqual([]);
   });
 
   it("the workaround's root plan, whose rooms are all placed, stays as it is, and says what to do", () => {
@@ -541,15 +560,19 @@ suite("finish on `level` blocks — what each storey holds", () => {
     expect(furnish(done).changed).toBe(false);
   });
 
-  it("a relational room on a level is reported as on a single-storey plan", () => {
+  it("a relational room on a level is furnished in its own `level` block, as on a single-storey plan (SR4b.1)", () => {
     const src = two(
       shell(0, "a", "storage", '    room id=b right-of a size 3000x5000 label "Bedroom" uses bedroom\n', true),
       shell(1, "c", "storage", ""),
     );
     expect(errorsOf(src)).toEqual([]);
-    const note = furnish(src).unresolved.find((u) => u.room === "b")!;
-    expect(note.level).toBe(0);
-    expect(note.reason).toContain('"b" (level 0) was not furnished — a relational room has no fixed `at`');
+    const r = furnish(src);
+    expect(r.unresolved.find((u) => u.room === "b")).toBeUndefined();
+    const mine = r.changes.filter((c) => c.room === "b");
+    expect(mine.some((c) => c.text.startsWith("furniture bed in b anchor "))).toBe(true);
+    expect(mine.map((c) => c.level)).toEqual(mine.map(() => 0));
+    expect(linesIn(r.source, 0).filter((l) => l.includes(" in b "))).toHaveLength(mine.length);
+    expect(errorsOf(r.source)).toEqual([]);
   });
 
   it("a plan that does not compile comes back untouched", () => {
@@ -722,7 +745,7 @@ suite("finish on `level` blocks — the shipped multi-storey examples", () => {
       const src = srcOf(name);
       const r = furnish(src, world);
       expect(errorsOf(r.source, world)).toEqual([]);
-      expect(gainedPerStorey(src, r.source, world)).toEqual([]);
+      expect(gainedPerStorey(src, r.source, r.unresolved, world)).toEqual([]);
       const again = furnish(r.source, world);
       expect(again.source).toBe(r.source);
       expect(again.changed).toBe(false);
@@ -778,7 +801,7 @@ suite("finish on `level` blocks — generated storeys", () => {
         const r = furnish(src);
         const again = furnish(r.source);
         expect(again.source, `not a fixpoint:\n${src}`).toBe(r.source);
-        expect(gainedPerStorey(src, r.source), `worse:\n${src}\n→\n${r.source}`).toEqual([]);
+        expect(gainedPerStorey(src, r.source, r.unresolved), `worse:\n${src}\n→\n${r.source}`).toEqual([]);
         expect(r.changes.reduce((s, c) => s.replace(`    ${c.text}\n`, ""), r.source)).toBe(src);
         for (const c of r.changes) expect(blocks(r.source).get(c.level!)).toContain(c.text);
         for (const l of resolvePlan(r.source).levels) {

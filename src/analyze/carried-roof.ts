@@ -1,0 +1,485 @@
+/**
+ * The roof of a storey as the ceiling surface of the storeys above it (card RM9.199; the design is
+ * `docs/plans/product-roadmap/design/roof-across-storeys.md`): one record per roof and storey it is
+ * carried onto, read by the clear-height measurement (`src/analyze/headroom.ts`) and, through
+ * {@link carriedRoofs}, by a reader outside the core; `lint()` reads it through `src/lint/roofs-above.ts`
+ * for `W_ROOM_PAST_ROOF` and `W_FLOOR_UNASSIGNED`.
+ *
+ * Which roofs: a `roof overhang` with declared planes. It names the closed wall ring it covers
+ * (`RRoof._follows`), and it is carried over exactly that ring's centreline box. A `roof polygon` names no
+ * ring (it may be a canopy) and is never carried. The surface is lowered by the difference of the two
+ * storeys' elevations, so every storey between the roof and the room must have a written `height`
+ * (`ResolvedPlan._heightWritten`): the default would be a guess about a real floor.
+ *
+ * Which surface: the declared lining when some of it is above the upper floor, prolonged from the inner
+ * wall faces to the centrelines; else the exterior planes, cut back to them, and the record is `unlined`:
+ * nobody declared how thick the roof is, so that surface is an upper limit. A roof with neither above the
+ * floor is not carried.
+ *
+ * Where the surface meets the floor ({@link FloorLine}) it is split: the part above is `surfaces`, the part
+ * below `strips`, floor with no headroom at all. Where another roof of the same storey stands against the
+ * eaves edge, the space past the line may be open into it, so that stretch is a `junction` instead, floor
+ * nothing is said about. It does when it rises above the upper floor (or has no planes to tell), its outer
+ * outline reaches the eaves' outer wall face within 1 mm from outside, and its wall centrelines cover more
+ * than 1 mm of the edge; the stretch runs to its outer faces.
+ *
+ * Which room: the search is per room, its own storey first, then down; the first storey with a roof over
+ * the room settles it ({@link carriedOver}), and a storey's own roof is not carried, so the room then reads
+ * as it does without this module. A `roof overhang` is over a room when its wall ring covers some of it,
+ * its eaves outline never counting; a `roof polygon` when it covers all of it. When only outlines settle it
+ * (roofs with no planes), {@link settledOver} also says which roof below they keep from it.
+ *
+ * Step meter: a storey's roofs are read under the meter of the storey that asks, one step per 64 elements
+ * scanned and one per roof kept (with its ring's reads), charged before anything is built; each ring read
+ * of a pair of roofs and of a room against a roof is charged as the clear-height measurement charges its
+ * own (`src/analyze/charged-slabs.ts`). Every coordinate is a wall centreline's, a roof plane's or lies
+ * between two of them.
+ */
+
+import type { Point } from "../ast.js";
+import { axisRectangle } from "../geometry/roof-plane.js";
+import { offsetRingOutward, standingRoof } from "../elements/roof.js";
+import { chargeSteps, withStepMeter } from "../expr.js";
+import { RING_READS_PER_STEP } from "../geometry/polygon.js";
+import { clipToBox, ringArea2, sideCover } from "../geometry/slab-area.js";
+import type { ResolvedPlan, RRoof, RWall } from "../ir.js";
+import { area, charge, edges } from "./charged-slabs.js";
+
+/** A box in plan, mm: `x0, y0, x1, y1`. */
+export type PlanBox = [number, number, number, number];
+
+/** A line where a carried surface meets the upper storey's finished floor. */
+export interface FloorLine {
+  /** The axis {@link at} is measured on: `y` for a line that runs along x. */
+  axis: "x" | "y";
+  at: number;
+  /** The side with headroom: `1` toward the larger coordinate. */
+  up: 1 | -1;
+  /** The stretches along the line, mm, ascending; a stretch another roof stands against is left out. */
+  runs: [number, number][];
+}
+
+/** One roof carried onto one storey above its own. */
+export interface CarriedRoof {
+  roof: RRoof;
+  /** The index, in the storeys given, of the storey that writes the roof. */
+  from: number;
+  /** The index of the storey it is carried onto. */
+  onto: number;
+  /** How far the surface is lowered: that storey's elevation above the roof's own, mm. */
+  drop: number;
+  /** The surface is the roof's outer one: no declared lining rises above the upper floor. */
+  unlined: boolean;
+  /** The centreline box of the wall ring the roof covers. */
+  box: PlanBox;
+  /** The surface above the upper floor: rectangles, each corner's height in mm above that floor. */
+  surfaces: { ring: Point[]; z: number[] }[];
+  /** The floor past a {@link lines} line, where the surface is below the floor; of no depth when the line is on the ring. */
+  strips: PlanBox[];
+  /** The floor past a line where another roof stands against the eaves. */
+  junctions: PlanBox[];
+  lines: FloorLine[];
+}
+
+/** A roof on its own storey: the ring it counts by, its outer outline and, once carried, the record. */
+interface Standing {
+  roof: RRoof;
+  /** The `overhang` form's wall ring. */
+  wall?: RWall;
+  ring: readonly Point[];
+  box: PlanBox;
+  /** Half the wall's thickness, and the ring at its outer faces (a `polygon`'s own outline, 0). */
+  half: number;
+  outer: readonly Point[];
+  /** The highest any plane of it stands above its own storey's floor; `Infinity` with none to tell. */
+  top: number;
+  carried?: CarriedRoof;
+  /** Rises above this floor, but cannot be represented by the rectangular strip reader. */
+  notCarried?: true;
+}
+
+/** The roofs a storey's rooms are settled by, nearest storey first: its own, then each storey's below. */
+export type RoofLayers = readonly (readonly Standing[])[];
+
+/** How near the eaves face another roof must reach, and how much of the edge it must cover, mm. */
+const REACH = 1;
+
+/** A height above the floor this near 0 is on it: float noise, mm. */
+const LEVEL = 1e-6;
+
+const boxOf = (ps: readonly Point[]): PlanBox => {
+  const xs = ps.map((p) => p.x);
+  const ys = ps.map((p) => p.y);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+};
+
+const corners = ([x0, y0, x1, y1]: PlanBox): Point[] => [
+  { x: x0, y: y0 },
+  { x: x1, y: y0 },
+  { x: x1, y: y1 },
+  { x: x0, y: y1 },
+];
+
+/** The roofs that stay, collected once for every storey above and charged to each, before that. */
+function roofsOn(ir: ResolvedPlan, read: Map<ResolvedPlan, Standing[]>): Standing[] {
+  chargeSteps(1 + Math.ceil(ir.elements.length / 64));
+  const held = read.get(ir);
+  if (held) {
+    charge(held.reduce((n, s) => n + RING_READS_PER_STEP + 2 * s.ring.length, 0));
+    return held;
+  }
+  const out: Standing[] = [];
+  let walls: Map<string, RWall> | undefined;
+  for (const roof of ir.elements) {
+    if (!standingRoof(roof) || roof.ring.length < 3) continue;
+    walls ??= new Map(ir.walls.map((w) => [w.id, w]));
+    const wall = roof._follows === undefined ? undefined : walls.get(roof._follows);
+    const ring = wall ? wall.points : roof.ring;
+    chargeSteps(1);
+    const z = roof.surfaces?.flatMap((s) => s.z);
+    charge(2 * ring.length + (z?.length ?? 0));
+    const top = z ? z.reduce((m, v) => Math.max(m, v), 0) : Number.POSITIVE_INFINITY;
+    const half = wall ? wall.thickness / 2 : 0;
+    const outer = wall ? offsetRingOutward(ring, half) : ring;
+    out.push({ roof, ...(wall ? { wall } : {}), ring, box: boxOf(ring), half, outer, top });
+  }
+  read.set(ir, out);
+  return out;
+}
+
+/** The stretches of an eaves edge that other roofs of the storey stand against, ascending and apart. */
+function valleys(
+  self: Standing,
+  on: readonly Standing[],
+  drop: number,
+  swap: boolean,
+  face: number,
+  up: 1 | -1,
+  lo: number,
+  hi: number,
+): [number, number][] {
+  charge(on.length);
+  const out: [number, number][] = [];
+  for (const o of on) {
+    if (o === self || o.top <= drop) continue;
+    const e = edges(o.outer, [], swap);
+    charge(2 * e.length);
+    for (const [a, b] of sideCover(e, 1, face - up * REACH, -up as 1 | -1))
+      if (Math.min(b - o.half, hi) - Math.max(a + o.half, lo) > REACH) out.push([Math.max(a, lo), Math.min(b, hi)]);
+  }
+  out.sort((p, q) => p[0] - q[0]);
+  return out.reduce<[number, number][]>((m, s) => {
+    const last = m[m.length - 1];
+    if (last && s[0] <= last[1]) last[1] = Math.max(last[1], s[1]);
+    else m.push(s);
+    return m;
+  }, []);
+}
+
+/** `self` carried `drop` mm up, a refusal for nonrectangular patches above that floor,
+ * or undefined when there is no surface to carry. */
+function carry(
+  self: Standing,
+  on: readonly Standing[],
+  from: number,
+  onto: number,
+  drop: number,
+): CarriedRoof | "roof-not-carried" | undefined {
+  const { roof, wall, box } = self;
+  if (!wall || !roof.surfaces) return undefined;
+  // Carry extends rectangular strips to the wall centreline. A hip's box would invent floor in the corners.
+  if (roof.edges) charge(5 * roof.surfaces.length);
+  if (roof.edges && roof.surfaces.some((s) => !axisRectangle(s.ring)))
+    return self.top > drop ? "roof-not-carried" : undefined;
+  const lining = roof.surfaces.filter((s) => s.kind === "ceiling");
+  const unlined = !lining.some((s) => s.z.some((z) => z > drop));
+  const of = unlined ? roof.surfaces.filter((s) => s.kind === "roof") : lining;
+  const all = boxOf(of.flatMap((s) => s.ring));
+  const out: CarriedRoof = { roof, from, onto, drop, unlined, box, surfaces: [], strips: [], junctions: [], lines: [] };
+  for (const { ring, z } of of) {
+    const b = boxOf(ring);
+    // An outer edge moves to the ring's centreline (a plane cut back, a lining prolonged); an inner one stays.
+    const n = b.map((v, i) => (v === all[i] ? box[i] : v)) as PlanBox;
+    // The corners run clockwise from the least x and y (`RRoofSurface.ring`); `k`: the axis the height varies along.
+    const k = z[0] === z[1] ? 1 : 0;
+    const [lo, hi, zl, zh] = [b[k]!, b[k + 2]!, z[0]!, z[k ? 3 : 1]!];
+    const h = (u: number): number => {
+      const v = (u === lo ? zl : u === hi ? zh : zl + ((zh - zl) * (u - lo)) / (hi - lo)) - drop;
+      return Math.abs(v) < LEVEL ? 0 : v;
+    };
+    const [p, q, c0, c1] = [n[k]!, n[k + 2]!, n[1 - k]!, n[3 - k]!];
+    /** The part from `s` to `t` along the height's axis, from `u` to `v` across it. */
+    const part = (s: number, t: number, u = c0, v = c1): PlanBox => (k ? [u, s, v, t] : [s, u, t, v]);
+    const [hp, hq] = [h(p), h(q)];
+    const above = (s: number, t: number, hs: number, ht: number): void => {
+      out.surfaces.push({ ring: corners(part(s, t)), z: k ? [hs, hs, ht, ht] : [hs, ht, ht, hs] });
+    };
+    if (hp <= 0 && hq <= 0) out.strips.push(part(p, q));
+    else if (hp > 0 && hq > 0) above(p, q, hp, hq);
+    else {
+      // On the ring's own edge the line has nothing of the ring past it: a strip, or a junction, of no depth.
+      const at = hp === 0 ? p : hq === 0 ? q : lo + ((drop - zl) * (hi - lo)) / (zh - zl);
+      const up = zh > zl ? 1 : -1;
+      const past = (u: number, v: number): PlanBox => (up > 0 ? part(p, at, u, v) : part(at, q, u, v));
+      if (up > 0) above(at, q, 0, hq);
+      else above(p, at, hp, 0);
+      const face = (up > 0 ? p : q) - up * self.half;
+      const runs: [number, number][] = [];
+      let u = c0;
+      for (const [s, t] of valleys(self, on, drop, k === 1, face, up, c0, c1)) {
+        out.junctions.push(past(s, t));
+        if (s > u) runs.push([u, s]);
+        u = t;
+      }
+      if (c1 > u) runs.push([u, c1]);
+      for (const [s, t] of runs) out.strips.push(past(s, t));
+      out.lines.push({ axis: k ? "y" : "x", at, up, runs });
+    }
+  }
+  return out.surfaces.some((s) => s.z.some((v) => v > 0)) ? out : undefined;
+}
+
+/**
+ * The reader of the roofs carried onto each of `storeys` (lowest first): given a storey's index, the
+ * {@link RoofLayers} its rooms are settled by, or undefined when no roof is carried onto it. Built once per
+ * storey, under the caller's step meter. Only the headroom reader asks for layers
+ * with refusals alone. Other readers still see only actual carries.
+ */
+export function carrier(
+  storeys: readonly ResolvedPlan[],
+  reportOmissions = false,
+): (onto: number) => RoofLayers | undefined {
+  const read = new Map<ResolvedPlan, Standing[]>();
+  return (onto) => {
+    const layers: Standing[][] = [];
+    let any = false;
+    for (let j = onto - 1; j >= 0 && storeys[j]!._heightWritten; j--) {
+      const on = roofsOn(storeys[j]!, read);
+      const drop = storeys[onto]!.elevation - storeys[j]!.elevation;
+      layers.push(
+        on.map((s) => {
+          const carried = carry(s, on, j, onto, drop);
+          if (carried === "roof-not-carried") {
+            if (!reportOmissions) return s;
+            any = true;
+            return { ...s, notCarried: true as const };
+          }
+          any ||= carried !== undefined;
+          return carried ? { ...s, carried } : s;
+        }),
+      );
+    }
+    return any ? [roofsOn(storeys[onto]!, read), ...layers] : undefined;
+  };
+}
+
+/** The roofs of a layer over a room's floor `ring`, read layer by layer; charged for the ring once, then per layer. */
+function overOf(ring: readonly Point[], wholeOnly = false): (layer: readonly Standing[]) => Standing[] {
+  charge(3 * ring.length);
+  const b = boxOf(ring);
+  const whole = Math.abs(ringArea2(ring)) / 2;
+  return (layer) => {
+    charge(layer.length);
+    return layer.filter((r) => {
+      if (!(b[0] < r.box[2] && r.box[0] < b[2] && b[1] < r.box[3] && r.box[1] < b[3])) return false;
+      // The floor the ring leaves out; under a millionth of the room's is float noise, as in the measurement.
+      const left = [0];
+      area(edges(ring, [[r.ring]], false), 2, b[0], b[2], [], () => 0, left);
+      if (wholeOnly) return left[0] === 0;
+      return r.wall ? whole - left[0]! > 1e-6 * whole : left[0]! <= 1e-6 * whole;
+    });
+  };
+}
+
+/** The roofs carried over a room's floor `ring`; none when its own storey, or a nearer one, settles it. */
+export function carriedOver(layers: RoofLayers, ring: readonly Point[]): CarriedRoof[] {
+  const over = overOf(ring);
+  for (const layer of layers) {
+    const o = over(layer);
+    if (o.length > 0) return o.flatMap((r) => r.carried ?? []);
+  }
+  return [];
+}
+
+/** A roof with no planes, an outline, of the storey `down` storeys below the room's (0: its own). */
+export interface Outline {
+  roof: RRoof;
+  down: number;
+}
+
+/**
+ * {@link carriedOver}, and when only outlines settle the room (roofs with no planes, which say that the storey
+ * stands up through the roof below), whether a roof would be carried over it without them: then those outlines,
+ * nearest first, and that roof. Where {@link carriedOver} stops at the first layer with a roof over the room, this
+ * reads on past a layer of outlines only, to the first layer with a planed roof over it or to the last, each
+ * layer charged as {@link carriedOver} charges it: a room with no outline over it is charged exactly as there, and
+ * one with an outline over it is charged for more layers, whether or not a roof is hidden.
+ */
+export function settledOver(
+  layers: RoofLayers,
+  ring: readonly Point[],
+): { over: CarriedRoof[]; outlines?: Outline[]; hidden?: CarriedRoof[]; notCarried?: RRoof } {
+  const over = overOf(ring);
+  const outlines: Outline[] = [];
+  for (const [down, layer] of layers.entries()) {
+    const o = over(layer);
+    let missing: RRoof | undefined;
+    const planed = o.filter((r) => {
+      if (r.notCarried) missing ??= r.roof;
+      return r.roof.surfaces;
+    });
+    // An outline explains a lost carry only if removing it would let the roof through.
+    if (missing) return { over: [], notCarried: missing };
+    if (outlines.length === 0 && planed.length > 0) return { over: o.flatMap((r) => r.carried ?? []) };
+    if (planed.length > 0) {
+      const hidden = planed.flatMap((r) => r.carried ?? []);
+      return hidden.length > 0 ? { over: [], outlines, hidden } : { over: [] };
+    }
+    for (const r of o) outlines.push({ roof: r.roof, down });
+  }
+  return { over: [] };
+}
+
+/**
+ * Whether another roof than `c` stands over some of `box` (a touch is not an overlap): one of the storey `c` is
+ * carried onto or of a storey between, or one of its own storey that rises above that floor. A `polygon` over
+ * part of a room does not settle the room ({@link carriedOver}), but what is under it may have headroom.
+ */
+export function roofedOver(layers: RoofLayers, c: CarriedRoof, [x0, y0, x1, y1]: PlanBox): boolean {
+  return otherRoofs(layers, c, [x0 + REACH, y0 + REACH, x1 - REACH, y1 - REACH]);
+}
+
+/** Stop at the first overlap, or collect every footprint clipped to the exact strip for the face measurement. */
+function otherRoofs(layers: RoofLayers, c: CarriedRoof, b: PlanBox, cuts?: Point[][]): boolean {
+  if (!(b[0] < b[2] && b[1] < b[3])) return false;
+  const own = c.onto - c.from;
+  return layers.some((layer, k) => {
+    charge(layer.length);
+    return (
+      k <= own &&
+      layer.some((r) => {
+        if (r.carried === c || (k === own && r.top <= c.drop)) return false;
+        charge(4 * (r.ring.length + 4));
+        const ring = clipToBox(r.ring, ...b);
+        if (Math.abs(ringArea2(ring)) <= 1) return false;
+        if (!cuts) return true;
+        charge(1 + ring.length);
+        cuts.push(ring);
+        return false;
+      })
+    );
+  });
+}
+
+/**
+ * Floor with no headroom for certain. A nearer roof that covers a whole strip settles it outright.
+ * A partial footprint (even a wall ring, which would settle a room) only cuts out its own part.
+ * The face measurement takes the union of those cuts. A junction is never a strip.
+ */
+export function floorPastRoofs(layers: RoofLayers): Map<PlanBox, Point[][]> {
+  const past = new Map<PlanBox, Point[][]>();
+  for (const layer of layers)
+    for (const { carried } of layer) {
+      if (!carried) continue;
+      for (const b of carried.strips) {
+        if (!(b[0] < b[2] && b[1] < b[3])) continue;
+        const over = overOf(corners(b), true);
+        const first = layers.find((l) => over(l).length > 0);
+        if (first !== layer) continue;
+        const cuts: Point[][] = [];
+        otherRoofs(layers, carried, b, cuts);
+        past.set(b, cuts);
+      }
+    }
+  return past;
+}
+
+/** How far past a line floor may run unreported, mm. */
+const PAST_REACH = 1;
+/** Float noise on a coordinate, mm. */
+const NOISE = 1e-6;
+/** Float noise on an area, mm²: a real strip is at least a thousandth of a millimetre by a metre. */
+export const SLIVER = 0.5;
+
+/** The floor of `line`'s roof from the ring's edge up to `to`, along one of its runs. */
+export function stripUpTo(
+  { box }: CarriedRoof,
+  { axis, up }: FloorLine,
+  [u, v]: readonly [number, number],
+  to: number,
+): PlanBox {
+  const k = axis === "y" ? 1 : 0;
+  const [lo, hi] = up > 0 ? [box[k], to] : [to, box[k + 2]!];
+  return k ? [u, lo, v, hi] : [lo, u, hi, v];
+}
+
+/** `ring` inside `box`. Charged before it is cut. */
+export function ringWithin(ring: readonly Point[], box: PlanBox): Point[] {
+  if (!(box[0] < box[2] && box[1] < box[3])) return [];
+  charge(4 * (ring.length + 4));
+  return clipToBox(ring, ...box);
+}
+
+/**
+ * Whether the floor `ring` runs more than {@link PAST_REACH} mm past `line` of `c`, along one of its runs (a
+ * stretch another roof stands against is no run). Rooms pass the floor rule's strips so only floor
+ * outside the union of other roofs counts. Stairs and their voids read the crossing alone.
+ */
+export function runsPast(
+  c: CarriedRoof,
+  line: FloorLine,
+  ring: readonly Point[],
+  past?: ReadonlyMap<PlanBox, Point[][]>,
+): boolean {
+  return line.runs.some((r) => {
+    const box = stripUpTo(c, line, r, line.at - line.up * (PAST_REACH + NOISE));
+    const floor = ringWithin(ring, box);
+    const size = Math.abs(ringArea2(floor)) / 2;
+    if (size <= SLIVER) return false;
+    if (!past) return true;
+
+    // Match the unrounded strip, before the 1 mm allowance. A nearer roof can settle it in full.
+    charge(4 * c.strips.length);
+    const full = stripUpTo(c, line, r, line.at);
+    const strip = c.strips.find((b) => b.every((v, i) => v === full[i]));
+    if (!strip) return true;
+    const cuts = past.get(strip);
+    if (!cuts) return false;
+    if (!cuts.length) return true;
+
+    // A single smaller footprint proves a crossing even if the meter cannot afford the slab sweep.
+    if (cuts.length === 1) {
+      charge(cuts[0]!.length);
+      if (size - Math.abs(ringArea2(cuts[0]!)) / 2 > SLIVER) return true;
+    }
+    charge(cuts.length);
+    const left = [0];
+    const e = edges(
+      floor,
+      cuts.map((cut) => [cut]),
+      false,
+    );
+    area(e, cuts.length + 1, box[0], box[2], [], () => 0, left);
+    return left[0]! > SLIVER;
+  });
+}
+
+/**
+ * Every roof carried onto a storey above its own, by the storey it is carried onto, then the nearest
+ * roof's storey first: what a reader outside the core (the 3D preview) places an attic under without
+ * working out a plane of its own. `storeys` are a plan's resolved storeys, lowest first. Each storey is
+ * read under its own step meter. A storey that exhausts its budget contributes no records.
+ * `onBudget` receives its zero-based index in `storeys` once, in storey order, after the meter
+ * is restored. If the callback throws, the error propagates and the walk stops.
+ */
+export function carriedRoofs(storeys: readonly ResolvedPlan[], onBudget?: (index: number) => void): CarriedRoof[] {
+  const onto = carrier(storeys);
+  return storeys.flatMap((_, i) => {
+    const r = withStepMeter(0, () => onto(i));
+    if ("signal" in r) {
+      onBudget?.(i);
+      return [];
+    }
+    return (r.value ?? []).flatMap((l) => l.flatMap((s) => s.carried ?? []));
+  });
+}

@@ -1,0 +1,43 @@
+# Example survey log, all readings in mm. Keep the raw values for a return visit.
+# Tape between finished faces: west 2850, east 3850, both depths 3800.
+# Tape across reveals: west 200, east 200, divider 100, north 200, south 200.
+# Independent tape outside to outside: 7200 across, 4200 deep.
+# Unconfirmed: openings and services. This records the envelope and shared wall only.
+# Author's datum: west and north exterior centrelines meet at (0,0). x increases east.
+plan "Two measured rooms" {
+  units mm
+  grid 0
+  let west_clear = 2850
+  let east_clear = 3850
+  let depth_clear = 3800
+  let west_t = 200
+  let east_t = 200
+  let divider_t = 100
+  let end_t = 200  # Both end walls measured the same.
+  let outside_w = 7200
+  let outside_d = 4200
+
+  # Trial shift in mm, positive east. The readings above stay on record.
+  let shift = 0
+  let west_w = west_clear + (west_t + divider_t) / 2
+  let east_w = east_clear + (divider_t + east_t) / 2
+  let split = west_w + shift
+  let span = west_w + east_w
+  let depth = depth_clear + end_t
+
+  room id=west at (0,0) size split x depth label "West"
+  room id=east right-of west align top size (span - split) x depth label "East"
+  # A free square cap extends half its own thickness along the run. Set each
+  # end back that far from the outside face, even when the two walls differ.
+  let dw = (west_t - end_t) / 2
+  let de = (east_t - end_t) / 2
+  wall id=w exterior thickness west_t { (0,dw) (0,depth - dw) }
+  wall id=e exterior thickness east_t { (span,de) (span,depth - de) }
+  wall id=n exterior thickness end_t { (-dw,0) (span + de,0) }
+  wall id=s exterior thickness end_t { (-dw,depth) (span + de,depth) }
+  wall id=divider partition thickness divider_t between west and east
+
+  # Compare the outside readings on the same centrelines as the room edges.
+  keep fixed east.right at outside_w - (west_t + east_t) / 2
+  keep fixed east.bottom at outside_d - end_t
+}

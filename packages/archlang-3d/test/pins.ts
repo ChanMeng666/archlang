@@ -6,9 +6,20 @@
  * leaves the pin alone and a moved digest always means moved geometry or a changed writer. A real GLB
  * names the package's version (`GLB_GENERATOR`; `test/glb.test.ts` says so).
  */
-export const PIN_GENERATOR = "archlang-3d 0.0.0";
+export const PIN_VERSION = "0.0.0";
+export const PIN_GENERATOR = `archlang-3d ${PIN_VERSION}`;
+/** A Scene3D's `meta.tool` as a pin hashes it: both versions `PIN_VERSION`, so a bump of either moves no pin. */
+export const PIN_TOOL = { archlang3d: PIN_VERSION, archlang: PIN_VERSION } as const;
 
 /**
+ * RM9.316 on 2a1f0a0b4. Previous SHA-256
+ * 2b7c1f6f567cd46f33ac063e1a91d213c62fadec74af50a343ae52d4ce71be84
+ * New SHA-256
+ * 12ef84dd515e8b0db179943b6f7431f16c28d8aea444d34984d1aa391699d62d
+ * Both chair stretchers move inwards. The mattress of bed_8 and
+ * both chair seats shade their level caps as a single plane. Restoring the two
+ * chairs' shells and main's normal weights reproduces the original GLB.
+ *
  * laneway-house's GLB, SHA-256, written with `PIN_GENERATOR`. Taken on Windows / Node 24 at the commit
  * that adds the GLB writer (card A4); it moves with the Mesh3D (`LANEWAY_MESH_SHA256` in
  * `mesh.test.ts`) or the writer, and only with a reason recorded in the commit.
@@ -53,5 +64,21 @@ export const PIN_GENERATOR = "archlang-3d 0.0.0";
  * so the stove has a worktop abutting each side; a new `furniture:counter_15` node, and the stove
  * and sink nodes moved along the run. The writer is unchanged: the base source reproduces 4ed1ffaa…
  * exactly on this tree.
+ *
+ * RM8.12 (was fe3207f7…): the bed, sofa, two chairs, table and wardrobe change the vertex
+ * and index data. The writer and PIN_GENERATOR are unchanged. Restoring the six previous
+ * sets of shells reproduces the old GLB, including the header and material bindings.
+ * Round 1 (was 3782713d…): the two pillows return to 120 mm and the four sofa feet
+ * extend into the arms. Only their vertices move from 2bab91f9f. The generator stays fixed.
+ * RM8.13 (was 9c6d4c75…): the new WC, basin and tray sections and the four stone
+ * bevels move the vertex and index buffers. With those seven shell arrays from
+ * f100a6fd5 the same writer and PIN_GENERATOR recover the old bytes.
+ * RM8.14 (was 8bf4585ae131cc804a61014a2b6d14c507c633713dc31867312341e692af42f8):
+ * NORMAL and crease vertices, shared accessors, local furniture coordinates with node translations,
+ * and new wall, floor and fixture colours. Mesh3D is byte-identical. Writing it with the writer
+ * and palette from 71772438c and the same PIN_GENERATOR recovers the previous digest.
+ * RM8.14 review 1 (was 96177f35737a08b6f11e1719d0f076a4b83dd2b713c51d1e668a380dd5911e75):
+ * area-weighted corner normals and the revised wall, timber and tile colours change the GLB.
+ * The main digest above still reproduces from these shells with the main writer and palette.
  */
-export const LANEWAY_GLB_SHA256 = "fe3207f72a71b3bd572e8303b812aebe07ca183fe91240126cb1696c57825264";
+export const LANEWAY_GLB_SHA256 = "12ef84dd515e8b0db179943b6f7431f16c28d8aea444d34984d1aa391699d62d";

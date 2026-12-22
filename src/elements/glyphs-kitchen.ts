@@ -16,15 +16,18 @@
  * - **Dashes only for what is above the cut plane.** The overhead cabinet and the extract hood
  *   are dashed all the way round; nothing else here dashes anything.
  *
- * ## The one absolute in this file
+ * ## The three absolutes in this file
  *
  * Every measure below is a FRACTION of the footprint, so a symbol survives any size the
- * catalogue or an author gives it. {@link CABINET_PITCH_MM} is the single exception, and it
+ * catalogue or an author gives it. {@link CABINET_PITCH_MM} is the first exception, and it
  * has to be: base cabinets come in 600 mm units, and the division ticks that make a counter
  * read as cabinetry rather than a plank are spaced by that real-world module, not by a
  * fraction of however long the run happens to be. It is guarded — see {@link drawCounter} —
  * so a legend swatch or any run under two modules simply has no ticks, rather than a dense
- * hatch of them.
+ * hatch of them. The island's hob keeps the second, borrowed: the pan landing
+ * (`HOB_LANDING_MM`, the lint's own figure) at the island's end, guarded the same way
+ * ({@link hobEndGap}). The condenser's is the third: its intake lines keep a 30 mm pitch, so a
+ * narrow side gap takes fewer of them ({@link drawCondenser}).
  *
  * ## Handedness
  *
@@ -46,10 +49,12 @@
  */
 
 import type { Point } from "../ast.js";
+import { HOB_LANDING_MM } from "../fixtures-catalog.js";
 import { weightWidth } from "../scene.js";
 import type { SceneNode } from "../scene.js";
 import type { GlyphCtx, GlyphWeight, Rect } from "./glyph-lib.js";
 import {
+  bulgeArc,
   centerOf,
   clamp,
   clampCount,
@@ -63,7 +68,7 @@ import {
 } from "./glyph-lib.js";
 
 /**
- * The base-cabinet module, in millimetres — the one sanctioned absolute in this file.
+ * The base-cabinet module, in millimetres — one of the three sanctioned absolutes in this file.
  *
  * 600 mm is the near-universal carcass width (GB/T, DIN and the trade all land on it), and
  * a worktop's division ticks are only truthful at that pitch: they say "this run is five
@@ -278,13 +283,10 @@ export function drawStove(r: Rect, g: GlyphCtx): SceneNode[] {
 }
 
 /**
- * A fridge-freezer: the carcass, the door's face line near the front, and the handle bar.
- *
- * The door is the front band of the plan — a fridge's door face stands a few centimetres proud of
- * the carcass and carries the handle — so the symbol is a box with a line across its front and a
- * bar on that line. A compartment split is drawn only where the footprint says one is visible:
+ * A fridge-freezer with five ventilation slots behind the top and a recessed pull
+ * on the front. A compartment split appears only where the footprint supports it:
  * a **side-by-side** (aspect 1.4 or over, written `r.w * 10 >= r.h * 14`) is two doors, a freezer
- * a third of the width on the left and the fridge the rest, so a vertical split runs through the
+ * taking 30% of the width on the left and the fridge the rest. A vertical split runs through the
  * door band. The integer form is the one the basin's double-bowl rule uses, for the same reason:
  * `1.4 * h` is not representable, so the round number an author types at the boundary would fall
  * on the wrong side of its own rule. An upright fridge-freezer's freezer drawer is behind one
@@ -293,23 +295,31 @@ export function drawStove(r: Rect, g: GlyphCtx): SceneNode[] {
  * - **Carcass** (body fill, outline pen): corners eased 2% of the short side — the first node.
  * - **Door face** (detail pen): a line across the whole width at 86% of the depth.
  * - **Split** (detail pen): side-by-side only, from the door face to the front edge.
- * - **Handle** (outline pen): a bar over the front band, a third of the width, off-centre toward
- *   the opening side of a side-by-side's larger door.
+ * - **Handle** (detail pen): centred on the upright or offset on the larger leaf.
  *
- * Prim count: 3, or 4 when wide.
+ * Prim count: 8, or 9 when wide.
  */
 export function drawFridge(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
   g.path(roundedRectPath(r, s * 0.02), g.body);
   const faceY = r.y + r.h * 0.86;
   across(g, r, faceY);
-  const barY = r.y + r.h * 0.93;
-  if (r.w * 10 >= r.h * 14) {
+  const wide = r.w * 10 >= r.h * 14;
+  if (wide) {
     const x = r.x + r.w * 0.3;
     g.seg({ x, y: faceY }, { x, y: r.y + r.h });
-    g.seg({ x: r.x + r.w * 0.5, y: barY }, { x: r.x + r.w * 0.82, y: barY });
-  } else {
-    g.seg({ x: r.x + r.w * 0.34, y: barY }, { x: r.x + r.w * 0.66, y: barY });
+  }
+  // Leave room for the two strokes of the recess and for white on both sides.
+  const pull = {
+    x: r.x + r.w * (wide ? 0.66 : 0.5) - 0.24 * s,
+    y: r.y + r.h * 0.93 - 0.022 * s,
+    w: 0.48 * s,
+    h: 0.044 * s,
+  };
+  g.path(roundedRectPath(pull, pull.h / 2), g.blank, "extraThin");
+  for (const i of [-2, -1, 0, 1, 2]) {
+    const x = r.x + r.w / 2 + i * s * 0.1;
+    g.seg({ x, y: r.y + s * 0.085 }, { x, y: r.y + s * 0.215 }, "extraThin");
   }
   return g.nodes;
 }
@@ -360,13 +370,7 @@ export function drawOven(r: Rect, g: GlyphCtx): SceneNode[] {
 }
 
 /**
- * A dishwasher: the carcass, the tub's inset panel with its two rack rails, the control strip
- * and a handle bar across the front.
- *
- * It used to be a box with a dial in the middle of it, which is a washing machine's drawing
- * and not a dishwasher's — the two stand side by side under the same worktop. What separates them
- * is where the detail SITS: a dishwasher's is a panel with racks behind a door on the front edge,
- * a washer's is a drum about its own centre.
+ * A dishwasher with a four-tooth plate rack and a recessed pull.
  *
  * The door is on the FRONT (the bottom edge), which is the side a dishwasher opens to and
  * the opposite of the wall its services run in. Under this module's back-on-top convention
@@ -375,25 +379,29 @@ export function drawOven(r: Rect, g: GlyphCtx): SceneNode[] {
  *
  * - **Carcass** (body fill, outline pen): corners eased 2% of the short side — the first node.
  * - **Panel** (white, detail pen): the tub's top inset 8% of the short side, ending at 78%.
- * - **Rails** (detail pen): two lines across the panel at 30% and 50% of the depth.
+ * - **Plate rack** (detail pen): four upright teeth crossing two rails.
  * - **Control strip** (detail pen): a line across the door at 83% of the depth.
- * - **Handle** (outline pen): a bar centred on the front, 28% of the width.
+ * - **Pull** (detail pen): a broad recess centred in the front band.
  *
- * Prim count: 6.
+ * Prim count: 10.
  */
 export function drawDishwasher(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
   g.path(roundedRectPath(r, s * 0.02), g.body);
   const panel: Rect = { x: r.x + s * 0.08, y: r.y + s * 0.08, w: r.w - s * 0.16, h: r.h * 0.78 - s * 0.08 };
   g.path(roundedRectPath(panel, s * 0.02), g.basin, "extraThin");
-  for (const f of [0.3, 0.5]) {
-    const y = r.y + r.h * f;
-    g.seg({ x: r.x + r.w * 0.18, y }, { x: r.x + r.w * 0.82, y }, "extraThin");
+  const cx = r.x + r.w / 2;
+  for (const offset of [-0.27, -0.09, 0.09, 0.27]) {
+    const x = cx + offset * s;
+    g.seg({ x, y: r.y + r.h * 0.2 }, { x, y: r.y + r.h * 0.65 }, "extraThin");
+  }
+  for (const f of [0.29, 0.56]) {
+    const y = r.y + f * r.h;
+    g.seg({ x: cx - s * 0.35, y }, { x: cx + s * 0.35, y }, "extraThin");
   }
   across(g, r, r.y + r.h * 0.83);
-  const cx = r.x + r.w / 2;
-  const handleY = r.y + r.h * 0.93;
-  g.seg({ x: cx - r.w * 0.14, y: handleY }, { x: cx + r.w * 0.14, y: handleY });
+  const pull = { x: r.x + r.w * 0.28, y: r.y + r.h * 0.88, w: r.w * 0.44, h: r.h * 0.07 };
+  g.path(roundedRectPath(pull, s * 0.035), g.blank, "extraThin");
   return g.nodes;
 }
 
@@ -414,7 +422,8 @@ export function drawDishwasher(r: Rect, g: GlyphCtx): SceneNode[] {
  * - **Worktop** (body fill, outline pen): corners eased 1.5% of the short side — the first node.
  * - **Overhang line** (detail pen): across the whole width at 76% of the depth, the front of
  *   the cabinets under the top.
- * - **Hob** (detail pen), long: a plate and {@link drawBurners} (two rings each), left-hand end.
+ * - **Hob** (detail pen), long: a plate and {@link drawBurners} (two rings each), at the left-hand
+ *   end, a pan landing ({@link hobEndGap}) clear of it.
  * - **Bowl** (outline pen), compact: {@link sinkBowl} left of centre with its {@link tap}.
  *
  * **This symbol is not rotation-symmetric, and the catalog says so.** `island` used to carry
@@ -425,7 +434,9 @@ export function drawDishwasher(r: Rect, g: GlyphCtx): SceneNode[] {
  * trips `W_FIXTURE_BACK_TO_ROOM` — pinned by `test/fixture-orientation.test.ts`.
  *
  * The fitting it draws is a kitchen's sink or hob, so the lint credits it as one
- * ({@link islandFitting}, read by `W_ROOM_MISSING_DEFINING` through `drawnFittings`).
+ * ({@link islandFitting}, read by `W_ROOM_MISSING_DEFINING` through `drawnFittings`), and its hob
+ * is cooked on where it is drawn: the kitchen rules measure the plate ({@link islandHobPlate}), not
+ * the island.
  *
  * Prim count: 11 (long), 6 (compact).
  */
@@ -433,9 +444,8 @@ export function drawIsland(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
   g.path(roundedRectPath(r, s * 0.015), g.body);
   across(g, r, r.y + r.h * 0.76);
-  if (islandFitting(r) === "stove") {
-    const ah = r.h * 0.6;
-    const plate: Rect = { x: r.x + r.w * 0.06, y: r.y + r.h * 0.08, w: Math.min(r.w * 0.34, ah * 1.15), h: ah };
+  const plate = islandHobPlate(r);
+  if (plate !== null) {
     g.path(roundedRectPath(plate, s * 0.02), "none", "extraThin");
     drawBurners(g, insetRect(plate, 0.06), true);
   } else {
@@ -444,6 +454,37 @@ export function drawIsland(r: Rect, g: GlyphCtx): SceneNode[] {
     tap(g, { x: bowl.x + bowl.w / 2, y: r.y + r.h * 0.1 }, s * 0.03, bowl.y + bowl.h * 0.15);
   }
   return g.nodes;
+}
+
+/**
+ * The hob plate {@link drawIsland} draws into an island of footprint `r` (the frame the symbol is
+ * drawn in, before its turn or mirror), or `null` when the island draws a sink
+ * ({@link islandFitting}). The one rectangle the drawing and the kitchen rules share: the plate is
+ * the island's cooking surface, so `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP`, the hob facts and the
+ * placement check measure it (`drawnHobPlate`, `elements/furniture.ts`, carries it to the plan as
+ * the symbol is carried), never the island's whole footprint.
+ */
+export function islandHobPlate(r: Rect): Rect | null {
+  if (islandFitting(r) !== "stove") return null;
+  const ah = r.h * 0.6;
+  const pw = Math.min(r.w * 0.34, ah * 1.15);
+  return { x: r.x + hobEndGap(r.w, pw), y: r.y + r.h * 0.08, w: pw, h: ah };
+}
+
+/**
+ * How far (mm) {@link drawIsland}'s hob plate, `pw` long, stands from the island's end along its
+ * length `w`: 6% of the length, or the pan landing {@link HOB_LANDING_MM} where that is more (every
+ * island shorter than about 5.1 m), so a cook has worktop at the end to land a pan on. Only when the
+ * far side of the plate then still keeps MORE than that landing too: an island too short to hold a
+ * landing both sides of its hob (never one over about 0.92 m long: a legend swatch or a specimen
+ * rather than a kitchen's island) keeps the 6% gap, the guard {@link CABINET_PITCH_MM}'s
+ * ticks have, so the symbol degrades to its proportional drawing rather than centring the plate,
+ * which would also drop the end it says the hob is at. Strictly more, so the plate is never exactly
+ * centred and the symbol stays handed at every footprint.
+ */
+function hobEndGap(w: number, pw: number): number {
+  const end = Math.max(w * 0.06, HOB_LANDING_MM);
+  return w - pw - end > HOB_LANDING_MM ? end : w * 0.06;
 }
 
 /**
@@ -537,35 +578,34 @@ export function drawWasher(r: Rect, g: GlyphCtx): SceneNode[] {
 
 /**
  * A tumble dryer: the washer's carcass and control strip — with the dial on the centre line —
- * the drum with its door ring, and the lint-filter slot across the front.
- *
- * The two appliances are the same box at the same size and sit side by side in most utility
- * rooms, so they need to differ by SHAPE — a glyph carries no text (the fixture label is drawn by
- * the caller, and only when there is no symbol), so a letter is not available to tell them apart
- * even if it were good drafting. The dryer's tells are the centred dial, a drum that is an EMPTY
- * ring with a second ring close inside it (the washer's is a white disc), and the slot.
+ * an empty drum ring with a horizontal lint filter inside its lower rim.
  *
  * - **Carcass** (body fill, outline pen): corners eased 2% of the short side — the first node.
  * - **Strip** (white, detail pen): {@link controlStrip}, with one dial ring in its centre.
- * - **Drum** (outline pen + detail pen): a ring 29% of the short side in radius at 55% of the
- *   depth, and the gasket ring at 80% of it.
- * - **Filter slot** (detail pen): a short rounded slot centred on the front band, clear of the
- *   drum ring by at least 3% of the short side — at 93% of the depth, where the first draft's 92%
- *   left a 6 mm sliver between two lines.
+ * - **Drum** (outline pen): a ring 29% of the short side in radius at 55% of the depth.
+ * - **Filter** (detail pen): three horizontal slots, above the front service recess.
  *
- * Mirror-symmetric about the centre line. Prim count: 6.
+ * Mirror-symmetric about the centre line. Prim count: 8.
  */
 export function drawDryer(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
   g.path(roundedRectPath(r, s * 0.02), g.body);
 
   const strip = controlStrip(g, r);
-  g.ring({ x: r.x + r.w / 2, y: strip.y + strip.h / 2 }, Math.min(strip.h * 0.3, s * 0.04), "extraThin");
+  g.ring({ x: r.x + r.w / 2, y: strip.y + strip.h / 2 }, s * 0.04, "extraThin");
 
-  const drum = Math.min(s * 0.29, r.h * 0.3, r.w * 0.45);
+  const drum = s * 0.29;
   const c: Point = { x: r.x + r.w / 2, y: r.y + r.h * 0.55 };
   g.ring(c, drum);
-  g.ring(c, drum * 0.8, "extraThin");
+  // Three horizontal slots shorten towards the lower edge of the drum.
+  for (const [drop, half] of [
+    [0.055, 0.215],
+    [0.12, 0.185],
+    [0.185, 0.125],
+  ] as const) {
+    const y = c.y + drop * s;
+    g.seg({ x: c.x - half * s, y }, { x: c.x + half * s, y }, "extraThin");
+  }
   const slotW = r.w * 0.3;
   const slotH = s * 0.04;
   g.path(
@@ -584,20 +624,11 @@ export function drawDryer(r: Rect, g: GlyphCtx): SceneNode[] {
 // would put the two lists out of step for nothing.
 
 /**
- * A laundry tub: the slab, ONE deep bowl with its step and waste, and the tap with its spout.
+ * A laundry tub: one deep bowl with a tap, a waste and two wash ribs in front
+ * of the waste. The ribs replace the inset step so the drain is visible.
+ * The bowl stays 10% in from the sides, from 26% to 92% of the depth.
  *
- * The whole difference from {@link drawKitchenSink} is the count and the depth. A kitchen sink
- * has a drainer and may have two bowls; a laundry sink is one deep one, and the second line
- * inside it — the step down to the floor of the tub — is what says "deep" in a drawing that has
- * no elevation to say it in. Both take a tap at the back, because both are plumbed against a wall.
- *
- * - **Slab** (body fill, outline pen): the first node.
- * - **Bowl** (white, outline pen): {@link sinkBowl}, inset 10% from the sides, from 26% of the
- *   depth to 8% from the front.
- * - **Step** (white, detail pen): the bowl's floor, drawn in by 8% of its short side.
- * - **Tap** (detail pen): a ring and its spout at the back.
- *
- * Mirror-symmetric about the centre line. Prim count: 6.
+ * Mirror-symmetric about the centre line. Prim count: 7.
  */
 export function drawLaundrySink(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
@@ -606,8 +637,10 @@ export function drawLaundrySink(r: Rect, g: GlyphCtx): SceneNode[] {
 
   const bowl = insetRectSides(r, 0.1, 0.1, 0.26, 0.08);
   sinkBowl(g, bowl);
-  const step = insetRect(bowl, 0.08);
-  g.path(roundedRectPath(step, shortSide(step) * 0.08), g.basin, "extraThin");
+  for (const f of [0.7, 0.84]) {
+    const y = bowl.y + f * bowl.h;
+    g.seg({ x: bowl.x + bowl.w * 0.14, y }, { x: bowl.x + bowl.w * 0.86, y }, "extraThin");
+  }
   tap(g, { x: cx, y: r.y + r.h * 0.11 }, s * 0.035, bowl.y + shortSide(bowl) * 0.12);
   return g.nodes;
 }
@@ -839,12 +872,11 @@ export function drawWallAc(r: Rect, g: GlyphCtx): SceneNode[] {
 }
 
 /**
- * A condenser (an air conditioner's outdoor unit, a heat pump): the casing, the coil face along
- * its back, and the fan grille in the middle — a ring, four guard spokes on the diagonals and the
- * hub. The fan is drawn centred (a real unit's is often to one side, which would make the symbol
- * handed), so the symbol is its own mirror image; the coil line says which side is the back.
+ * A condenser. Four lenticular blades follow the two diagonals of the fan,
+ * reflected in pairs without a direction of rotation. The air intakes occupy
+ * the space between the fan and each end of the casing.
  *
- * Prim count: 8.
+ * Prim count: 8 to 14, including up to three intake lines on each side.
  */
 export function drawCondenser(r: Rect, g: GlyphCtx): SceneNode[] {
   const s = shortSide(r);
@@ -852,20 +884,25 @@ export function drawCondenser(r: Rect, g: GlyphCtx): SceneNode[] {
   across(g, r, r.y + r.h * 0.12);
   const c = centerOf(r);
   const fan = { x: c.x, y: r.y + r.h * 0.56 };
-  const rad = Math.max(0, Math.min(r.w * 0.4, r.h * 0.38));
+  const rad = Math.min(r.w * 0.4, r.h * 0.38);
   g.ring(fan, rad, "extraThin");
-  const d = rad * Math.SQRT1_2;
-  for (const [sx, sy] of [
-    [-1, -1],
-    [1, -1],
-    [-1, 1],
-    [1, 1],
-  ] as const) {
-    g.seg(
-      { x: fan.x + sx * d * 0.22, y: fan.y + sy * d * 0.22 },
-      { x: fan.x + sx * d, y: fan.y + sy * d },
-      "extraThin",
-    );
+  const gap = r.w / 2 - rad;
+  // Reserve one more interval than there are lines. A 30 mm pitch leaves
+  // 14.5 mm clear even beside the heavier casing at 1:100. The count is
+  // geometric, independent of the current sheet scale and pen settings.
+  const vents = clampCount(Math.floor(gap / 30) - 1, 0, 3);
+  for (const sx of [-1, 1]) {
+    for (const sy of [-1, 1]) {
+      const at = (d: number) => ({ x: fan.x + sx * d * rad, y: fan.y + sy * d * rad });
+      const a = at(0.1);
+      const b = at(0.59);
+      const bow = rad * 0.15;
+      g.path({ start: a, edges: [...bulgeArc(a, b, bow), ...bulgeArc(b, a, bow)] }, g.blank, "extraThin");
+    }
+    for (let i = 1; i <= vents; i++) {
+      const x = fan.x + sx * (rad + (gap * i) / (vents + 1));
+      g.seg({ x, y: fan.y - rad * 0.68 }, { x, y: fan.y + rad * 0.68 }, "extraThin");
+    }
   }
   g.dot(fan, rad * 0.16, g.fillFor(g.material?.secondary));
   return g.nodes;

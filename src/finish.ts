@@ -25,13 +25,17 @@
  *   2. **Never worse** — the result has no compile error and no diagnostic code (compile +
  *      lint under every profile, as a multiset, on each storey as well as over the plan) the
  *      input did not have, and no new hard furniture conflict. A statement that would break this is left out and reported in
- *      `unresolved`; the sheet stage writes the rest (see {@link sheetStage}).
+ *      `unresolved`; the sheet stage writes the rest (see {@link sheetStage}). One code is named
+ *      instead of refused: `W_HOB_NO_LANDING` (`NAMED_NOT_GATED`, `src/furnish.ts`), in a kitchen
+ *      where no layout the furnish stage tries stands a worktop each side of the hob; the kitchen
+ *      keeps its layout and its note in `unresolved` names the code (RM9.6, CV11).
  *   3. **A sheet finish chose fits** — whenever `paper` or `scale` was written the result
  *      raises neither `W_SCALE_OVERFLOW` nor `W_DRAWING_OVERFLOW`.
  *   4. **A source that does not compile is returned untouched.**
  *
- * The fit is decided with the compiler's own rule ({@link fitsOnSheet}, on
- * {@link sheetExtents}, {@link planTableRows} and {@link titleRows}) — the numbers
+ * The fit is decided with the compiler's own rule ({@link fitsOnSheet}, {@link tableRowOverrun} and
+ * {@link drawingOverrun}, on {@link sheetExtents}, {@link planTableRows}, {@link planTableWidth} and
+ * {@link titleRows}) — the numbers
  * `resolve()` decides `sheet.fits` with — never by reading a diagnostic's message.
  *
  * It runs the stages in `FINISH_STAGE_ORDER` until a round changes nothing; the sheet stage inserts
@@ -41,12 +45,21 @@
 
 import type { PlanNode, TitleNode } from "./ast.js";
 import { type AnalyzeOptions, resolvePlan } from "./analyze.js";
-import { titleRows } from "./chrome-layout.js";
+import { titleRowFits, titleRows, titleValueFits } from "./chrome-layout.js";
 import type { Span } from "./diagnostics.js";
 import { escapeStr } from "./expr-source.js";
+import { withStepMeter } from "./expr.js";
 import { Data } from "./fix-apply.js";
 import { type FurnishCodes, furnishStage, gainedCodes } from "./furnish.js";
-import { drawnView, type ResolvedPlan, type RFurniture, type ROutdoor, type RRoom, sheetExtents } from "./ir.js";
+import {
+  axesDrawn,
+  drawnView,
+  type ResolvedPlan,
+  type RFurniture,
+  type ROutdoor,
+  type RRoom,
+  sheetExtents,
+} from "./ir.js";
 import { lex, type Token } from "./lexer.js";
 import { ADVISORY_CODE_PROFILES, LINT_PROFILES, lint } from "./lint.js";
 import { fmt3 } from "./num-format.js";
@@ -56,14 +69,22 @@ import { BUILTIN_REGISTRY, createRegistry, type Registry } from "./registry.js";
 import { sourceConflicts } from "./repair.js";
 import {
   AUTO_SCALE_DENOMINATORS,
+  type DrawnAt,
+  type DrawnExtent,
+  drawingOverrun,
   fitsOnSheet,
+  tableRowOverrun,
   PAPER_ORIENTATIONS,
   PAPER_SIZES,
   type PaperSpec,
   paperMm,
   scaleDenominator,
+  SHEET_MM,
 } from "./sheet.js";
-import { planLegend, planTableRows } from "./sheet-tables.js";
+import { storeyStampAreas } from "./analyze/stamp-areas.js";
+import { planLegend, planTableRows, planTableWidth } from "./sheet-tables.js";
+import { exteriorDoorCells } from "./opening-schedule.js";
+import { PLAIN_SHEET_TEXT, sheetText } from "./sheet-text.js";
 
 /** The stages `finish` is made of, as `--only` names them. */
 export const FINISH_STAGES = ["sheet", "furnish"] as const;
@@ -117,7 +138,10 @@ export interface FinishNote {
   room?: string;
   /** The storey of {@link room} on a plan of several: the same id on two levels is two rooms. */
   level?: number;
-  /** The diagnostic codes furnishing that room, or writing that sheet statement, would have raised. */
+  /**
+   * The diagnostic codes furnishing that room, or writing that sheet statement, would have raised;
+   * or, on a `paper` note, `E_STEP_LIMIT` when the step budget stopped the stage choosing the sheet.
+   */
   codes?: string[];
   /**
    * Set on a note that declines nothing the plan needs: `outside-table` is a room the `furnish`
@@ -320,52 +344,144 @@ export function codesOf(source: string, env: AnalyzeOptions, memo: CodesMemo): C
   return out;
 }
 
-/** What the fit rule needs from the geometry: the largest extent over the storeys. */
+/** What the fit rule needs from the geometry: the largest building extent over the storeys,
+ *  and each storey's drawn extent at a denominator, which `resolve()` tests one by one
+ *  (`drawingOverrun`). */
 interface Measured {
   building: { w: number; h: number };
-  drawn: { w: number; h: number };
+  /** Each storey's drawn extent at a denominator, or null once {@link limited} is true. */
+  drawnAt: (denom: number) => readonly DrawnExtent[] | null;
+  /** Placing the sized opening tags at the scales tried has crossed the step budget. */
+  limited: () => boolean;
   storeys: ResolvedPlan[];
+  /** Each storey's exterior doors' ROOM(S) cells, derived once under its share of the building's
+   *  allowance (`exteriorDoorCells`); undefined where it could not pay or nothing asks for them. */
+  exteriorCells: (string[] | undefined)[];
   multiStorey: boolean;
+}
+
+/**
+ * The `paper` note of a sheet stage whose fit search {@link Measured.limited} stopped: a fresh object
+ * per call. It names only what the author left unwritten (what is written stays as it is), and points
+ * at the author's `paper`, else their `scale`, when there is one.
+ */
+const tagLimitNote = (plan: PlanNode): FinishNote => {
+  const missing = [...(plan.paper ? [] : ["`paper`"]), ...(plan.scale !== undefined ? [] : ["`scale`"])];
+  const span = plan.paperSpan ?? plan.scaleSpan;
+  const added =
+    missing.length === 0
+      ? "the authored `paper` and `scale` were kept"
+      : `${missing.join(" and ")} ${missing.length === 1 ? "was" : "were"} not added`;
+  // With a written `scale` the fit tries that one scale; without, every scale it may choose.
+  const where = plan.scale !== undefined ? "at the authored scale" : "at each scale the sheet fit tried";
+  return {
+    stage: "sheet",
+    statement: "paper",
+    codes: ["E_STEP_LIMIT"],
+    reason: `placing the sized opening tags ${where} crossed the evaluation step budget, so no sheet was chosen — ${added}`,
+    ...(span ? { span } : {}),
+  };
+};
+
+/**
+ * The drawn extents at a denominator, for a plan with `schedule openings sizes`. Each storey's sized
+ * tags are placed again at every denominator the fit rule tries, which `resolve()` never metered
+ * here. They are placed at most once per storey and denominator, on one evaluation-step meter for the
+ * whole stage that each placement charges before it inserts or probes (`tagsAt`, `src/ir/sheet.ts`).
+ * Past the budget it answers null from then on and places nothing more: no sheet is chosen.
+ */
+function meteredDrawnAt(extents: readonly ReturnType<typeof sheetExtents>[]): {
+  drawnAt: Measured["drawnAt"];
+  limited: Measured["limited"];
+} {
+  const placed = new Map<number, DrawnExtent[]>();
+  let used = 0;
+  let limited = false;
+  const drawnAt = (denom: number): readonly DrawnExtent[] | null => {
+    const hit = placed.get(denom);
+    if (hit || limited) return hit ?? null;
+    const row: DrawnExtent[] = [];
+    for (const e of extents) {
+      const run = withStepMeter(used, () => e.tagsAt(denom));
+      used = run.used;
+      if ("signal" in run) {
+        limited = true;
+        return null;
+      }
+      // The frames are cached at this denominator, so `drawn` places nothing again.
+      row.push(e.drawn(denom));
+    }
+    placed.set(denom, row);
+    return row;
+  };
+  return { drawnAt, limited: () => limited };
 }
 
 function measure(plans: ResolvedPlan[], multiStorey: boolean, registry: Registry): Measured {
   // The sheet is fitted to the storeys as drawn (B3a: a `status demolish` wall is drawn).
   const storeys = plans.map(drawnView);
   const building = { w: 0, h: 0 };
-  const drawn = { w: 0, h: 0 };
-  for (const ir of storeys) {
-    const e = sheetExtents(ir.elements, ir.walls, ir.siteBoundary, registry);
+  const extents: ReturnType<typeof sheetExtents>[] = [];
+  const drawn: ((denom: number) => DrawnExtent)[] = [];
+  for (const [i, ir] of storeys.entries()) {
+    // A `dims auto` this stage may add draws the curves' call-outs too: measured as if it did.
+    const e = sheetExtents(
+      ir.elements,
+      ir.walls,
+      ir.siteBoundary,
+      registry,
+      ir.sheetText,
+      ir.autoDims ?? "all",
+      ir.axes,
+      ir.openingScheduleSizes,
+      ir.schedule ? undefined : storeyStampAreas(plans[i]!),
+    );
     building.w = Math.max(building.w, e.building.w);
     building.h = Math.max(building.h, e.building.h);
-    drawn.w = Math.max(drawn.w, e.drawn.w);
-    drawn.h = Math.max(drawn.h, e.drawn.h);
+    extents.push(e);
+    drawn.push(e.drawn);
   }
-  return { building, drawn, storeys, multiStorey };
+  const plain: DrawnAt = (denom) => drawn.map((d) => d(denom));
+  const at = storeys.some((ir) => ir.openingScheduleSizes)
+    ? meteredDrawnAt(extents)
+    : { drawnAt: plain, limited: () => false };
+  const exteriorCells = storeys.map((ir) =>
+    exteriorDoorCells({ ...ir, text: sheetText(ir.sheetText?.entries) }, storeys.length),
+  );
+  return { building, ...at, storeys, exteriorCells, multiStorey };
 }
 
-/** The deepest margin-table band any storey would draw with these two tables on or off. */
-function tableRows(m: Measured, schedule: boolean, legend: boolean): number {
+/** The deepest margin-table band any storey would draw with these two tables on or off, and each
+ *  storey's row width (sheet mm, in storey order), as `resolve()` reserves and measures them. */
+function tableRows(m: Measured, schedule: boolean, legend: boolean): { tableRows: number; widths: number[] } {
   let rows = 0;
-  for (const ir of m.storeys)
-    rows = Math.max(
-      rows,
-      planTableRows({
-        schedule: schedule ? "rooms" : undefined,
-        legend,
-        // A `legend all` the plan writes; the `legend` this stage adds is the plain one.
-        legendAll: ir.legendAll,
-        rooms: ir.elements.filter((e): e is RRoom => e.kind === "room"),
-        zones: ir.zones,
-        walls: ir.walls,
-        furniture: ir.elements.filter((e): e is RFurniture => e.kind === "furniture"),
-        outdoor: ir.elements.filter((e): e is ROutdoor => e.kind === "outdoor"),
-        // Authored tables the drawing will carry in the same band, counted as `resolve()` counts them.
-        openingSchedule: ir.openingSchedule,
-        elements: ir.elements,
-        notes: ir.notes,
-      }),
+  const widths: number[] = [];
+  for (const [i, ir] of m.storeys.entries()) {
+    const tables = {
+      schedule: schedule ? ("rooms" as const) : undefined,
+      legend,
+      // A `legend all` the plan writes; the `legend` this stage adds is the plain one.
+      legendAll: ir.legendAll,
+      rooms: ir.elements.filter((e): e is RRoom => e.kind === "room"),
+      zones: ir.zones,
+      walls: ir.walls,
+      furniture: ir.elements.filter((e): e is RFurniture => e.kind === "furniture"),
+      outdoor: ir.elements.filter((e): e is ROutdoor => e.kind === "outdoor"),
+      // Authored tables the drawing will carry in the same band, counted as `resolve()` counts them.
+      openingSchedule: ir.openingSchedule,
+      outdoorSchedule: ir.outdoorSchedule,
+      elements: ir.elements,
+      notes: ir.notes,
+    };
+    rows = Math.max(rows, planTableRows(tables));
+    widths.push(
+      planTableWidth(
+        { ...tables, text: sheetText(ir.sheetText?.entries), exteriorCells: m.exteriorCells[i] },
+        SHEET_MM.ref,
+      ),
     );
-  return rows;
+  }
+  return { tableRows: rows, widths };
 }
 
 /**
@@ -407,6 +523,116 @@ function stringLiteral(s: string): string | null {
   return errors.length === 0 && tok?.type === "string" && tok.value === s && end?.type === "eof" ? text : null;
 }
 
+/** The mark a project value shortened to fit its row ends with. */
+const CUT_MARK = "…";
+/** What a shortened value never ends on before {@link CUT_MARK}: a space, or a joining mark. */
+const TRAILING = new Set([" ", "\t", ",", ";", ":", "(", "-", "–", "—", "/", "&"]);
+
+/**
+ * A combining mark (General_Category M): an accent, an enclosing mark, a vowel sign. Read from the
+ * runtime's own Unicode tables, so a mark assigned in a Unicode version newer than the runtime's
+ * reads there as a base character, and a cut may fall before it. Every mark the tests pin was
+ * assigned long before the oldest supported Node's Unicode version.
+ */
+const MARK = /^\p{M}$/u;
+/** ZERO WIDTH JOINER: an emoji sequence joins its parts with it. */
+const ZWJ = 0x200d;
+/** A regional indicator letter: two of them in a row spell one flag. */
+const isRegional = (c: number): boolean => c >= 0x1f1e6 && c <= 0x1f1ff;
+/**
+ * A code point that belongs to the character before it, written out as ranges so that no runtime's
+ * tables decide it: a variation selector (U+FE00–U+FE0F, U+E0100–U+E01EF, marks too), an emoji
+ * skin-tone modifier (U+1F3FB–U+1F3FF) or a tag character (U+E0020–U+E007F, which spells a
+ * subdivision flag such as England's).
+ */
+const isExtender = (c: number): boolean =>
+  (c >= 0xfe00 && c <= 0xfe0f) ||
+  (c >= 0xe0100 && c <= 0xe01ef) ||
+  (c >= 0x1f3fb && c <= 0x1f3ff) ||
+  (c >= 0xe0020 && c <= 0xe007f);
+
+/**
+ * Where a shortened value may end without splitting the sequences card SR4b.7 keeps whole: entry
+ * `k` is true when a cut between `chars[k - 1]` and `chars[k]` is allowed. Never before a combining
+ * mark ({@link MARK}) or an {@link isExtender}, never before a ZWJ or the code point after one, and
+ * never between the two regional indicators of a flag (paired from the start of their run, so a
+ * run of five is two flags and a lone letter). A small fixed rule, not `Intl.Segmenter`: it reads
+ * no locale, and only {@link MARK} depends on the runtime. It is not a full grapheme segmentation:
+ * it does not keep together a Hangul syllable written as conjoining jamo, a virama conjunct, a
+ * prepended mark, a spacing vowel Unicode does not class as a mark (Thai SARA AM) or CR LF. One
+ * pass over the name, so every later question is answered in O(1).
+ */
+function graphemeBoundaries(chars: readonly string[]): boolean[] {
+  const out: boolean[] = [true];
+  let regionals = 0;
+  for (let k = 1; k < chars.length; k++) {
+    const next = chars[k]!;
+    const c = next.codePointAt(0)!;
+    const before = chars[k - 1]!.codePointAt(0)!;
+    regionals = isRegional(before) ? regionals + 1 : 0;
+    out.push(
+      !(MARK.test(next) || isExtender(c) || c === ZWJ || before === ZWJ) && !(isRegional(c) && regionals % 2 === 1),
+    );
+  }
+  out.push(true);
+  return out;
+}
+
+/**
+ * The plan's name as the project value of the title block `finish` writes: the name itself when
+ * its row holds it, as `W_TITLE_OVERFLOW` judges a row (`titleValueFits`, and `titleRowFits` with
+ * the caption a `sheet text` writes, `src/chrome-layout.ts`); else its longest run of whole words
+ * the row holds with {@link CUT_MARK} after it; null when not even one character with the mark
+ * fits. A word is cut inside instead when the whole words would keep fewer than half the
+ * characters the row holds before the mark (card SR4b.8: a long first or second word would leave
+ * `A…`), and every cut falls where {@link graphemeBoundaries} allows (card SR4b.7). The title block
+ * neither wraps nor shrinks a value, so shortening is the one way a name over its row can be
+ * written and keep the finished plan clean under `--strict` (card SR4b.2). Bounded: the widths
+ * grow with the prefix, so the longest one is found by halving, O(n log n) characters measured.
+ */
+export function fittedProject(name: string, caption: string | null): string | null {
+  const fits = (v: string): boolean => titleValueFits(v) && (caption === null || titleRowFits(caption, v));
+  if (fits(name)) return name;
+  const chars = Array.from(name);
+  const boundary = graphemeBoundaries(chars);
+  /** Can a value end after `chars[n - 1]`: a boundary, and not on a space or a joining mark. */
+  const ends = (n: number): boolean => boundary[n]! && !TRAILING.has(chars[n - 1]!);
+  /** The longest prefix of at most `k` characters a value may end with; 0 when none. */
+  const kept = (k: number): number => {
+    let n = k;
+    while (n > 0 && !ends(n)) n--;
+    return n;
+  };
+  const cut = (k: number): string | null => {
+    const n = kept(k);
+    return n === 0 ? null : `${chars.slice(0, n).join("")}${CUT_MARK}`;
+  };
+  const ok = (k: number): boolean => {
+    const v = cut(k);
+    return v !== null && fits(v);
+  };
+  // The shortest prefix a value may end with; past it the cut only grows, so `ok` holds up to
+  // some length and fails for good after it: the longest prefix whose cut fits, by halving.
+  let lo = 1;
+  while (lo < chars.length && !ends(lo)) lo++;
+  if (lo >= chars.length || !ok(lo)) return null;
+  let hi = chars.length - 1;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (ok(mid)) lo = mid;
+    else hi = mid - 1;
+  }
+  // Back to the end of the last whole word, when the cut fell inside one, unless that keeps
+  // fewer than half of the characters that fit.
+  if (chars[lo] !== " " && chars[lo] !== "\t") {
+    let j = lo;
+    while (j > 0 && chars[j - 1] !== " " && chars[j - 1] !== "\t") j--;
+    const words = kept(j);
+    if (j > 0 && words > 0 && 2 * words >= kept(lo)) lo = j;
+  }
+  return cut(lo);
+}
+
 // ---------------------------------------------------------------------------
 // the sheet stage
 // ---------------------------------------------------------------------------
@@ -420,6 +646,11 @@ function stringLiteral(s: string): string | null {
  * that is not enough, the statements are tried one at a time in a fixed order and each one
  * that passes is kept. What was left out is reported in `unresolved`, with the codes it
  * would have raised.
+ *
+ * On a plan with `schedule openings sizes` the tag placements the fit rule asks for are held to
+ * one step budget ({@link meteredDrawnAt}). Past it no sheet is chosen, as when none holds the
+ * drawing: the `paper` and `scale` the author left unwritten are not added, with one `E_STEP_LIMIT` note, and the
+ * rest are written.
  */
 export function sheetStage(
   source: string,
@@ -444,8 +675,14 @@ export function sheetStage(
   const handDims = m.storeys.some((ir) => ir.elements.some((e) => e.kind === "dim"));
   const hasRooms = m.storeys.some((ir) => ir.elements.some((e) => e.kind === "room"));
   const name = plan.name.trim();
-  // The name as a string literal that lexes back to exactly the name, or null.
-  const project = stringLiteral(plan.name);
+  // The caption a `sheet text` writes for the project row, when it is not the English one: the
+  // row is then judged with it (`W_TITLE_OVERFLOW`).
+  const written = plan.sheetText ? sheetText(plan.sheetText.entries).word("project") : null;
+  const caption = written !== null && written !== PLAIN_SHEET_TEXT.word("project") ? written : null;
+  // The name as the row holds it (shortened when it does not), or null when nothing of it fits.
+  const shown = name === "" ? null : fittedProject(plan.name, caption);
+  // That value as a string literal that lexes back to exactly it, or null.
+  const project = shown === null ? null : stringLiteral(shown);
   const want: Extras = {
     dims: plan.autoDims === undefined && !handDims,
     title: plan.title === undefined && !plan.hide?.title && name !== "" && project !== null,
@@ -466,7 +703,16 @@ export function sheetStage(
       reason: "the plan has no name to put in a title block — name the plan, or write the `title` yourself",
     });
 
-  if (plan.title === undefined && !plan.hide?.title && name !== "" && project === null)
+  if (plan.title === undefined && !plan.hide?.title && name !== "" && shown === null)
+    unresolved.push({
+      stage: "sheet",
+      statement: "title",
+      reason:
+        caption === null
+          ? "the plan's name is wider than the title block's project row and has nothing to keep when shortened — write the `title` yourself"
+          : `no part of the plan's name fits the title block's project row beside the caption \`sheet text\` writes for it ("${caption}"), so no title block was added — shorten that caption, or write the \`title\` yourself`,
+    });
+  else if (plan.title === undefined && !plan.hide?.title && name !== "" && project === null)
     unresolved.push({
       stage: "sheet",
       statement: "title",
@@ -480,21 +726,32 @@ export function sheetStage(
     schedule: plan.schedule !== undefined,
     legend: plan.legend === true,
   };
-  const newTitle: TitleNode = { project: plan.name, line: 0 };
+  const newTitle: TitleNode = { project: shown ?? plan.name, line: 0 };
   const fits = (paper: PaperSpec, denom: number, add: Extras): boolean => {
     const { w, h } = paperMm(paper.size, paper.orientation);
     const title = plan.title ?? (add.title ? newTitle : undefined);
+    const row = tableRows(m, has.schedule || add.schedule, has.legend || add.legend);
     const input = {
-      autoDims: has.dims || add.dims,
+      autoDims: plan.autoDims ?? add.dims,
       // The same placeholder scale `resolve()` passes: a sheet always carries a SCALE row.
       titleRows: plan.hide?.title ? 0 : titleRows(title, "1:1", m.multiStorey ? { level: 0 } : undefined).length,
       ...(plan.hide?.scale ? { scaleBarHidden: true } : {}),
-      tableRows: tableRows(m, has.schedule || add.schedule, has.legend || add.legend),
+      ...axesDrawn(m.storeys.flatMap((ir) => ir.axes ?? [])),
+      tableRows: row.tableRows,
     };
-    // `drawn` contains `building`; both are asked so the two warnings are both ruled out.
+    // `drawn` contains `building`; both are asked so the two warnings are both ruled out, each
+    // with the rule `resolve()` decides it with (the drawing storey by storey).
+    const building = { ...input, extent: m.building };
+    // Each page's margin-table row across the paper beside its whole left margin, as `resolveSheetDrawn`
+    // asks it for `drawingFits` (`tableRowOverrun` with `ink`, which holds whenever its `fits` question does).
+    // Past the step budget nothing is measured, so nothing fits (`meteredDrawnAt`).
+    const extents = m.drawnAt(denom);
+    if (!extents) return false;
+    const drawn = extents.map((d, i) => (row.widths[i] ? { ...d, tableWidth: row.widths[i] } : d));
     return (
-      fitsOnSheet(w, h, denom, { ...input, extent: m.building }) &&
-      fitsOnSheet(w, h, denom, { ...input, extent: m.drawn })
+      fitsOnSheet(w, h, denom, building) &&
+      !drawingOverrun(w, h, denom, building, drawn) &&
+      !tableRowOverrun(w, h, denom, building, drawn, true)
     );
   };
   /** The smallest sheet that holds the drawing at `denom`: A4→A1 (or A0 alone), landscape first. */
@@ -521,6 +778,7 @@ export function sheetStage(
   const tiers: Extras[] = [want, { ...want, schedule: false, legend: false }, { ...none, title: want.title }, none];
 
   // --- decide ---------------------------------------------------------------
+  const decidedFrom = unresolved.length;
   const authoredDenom = scaleDenominator(plan.scale);
   let add: Extras = want;
   let paper: PaperSpec | undefined; // the paper to WRITE (added or replaced)
@@ -605,13 +863,28 @@ export function sheetStage(
       });
     }
   }
+  // The step budget stopped the fit search: no sheet was chosen, as when none holds the drawing.
+  // What the search concluded about `paper` and `scale` is replaced by that one note.
+  if (m.limited()) {
+    unresolved.length = decidedFrom;
+    add = want;
+    paper = undefined;
+    denom = undefined;
+    operative = authoredDenom ?? undefined;
+    unresolved.push(tagLimitNote(plan));
+  }
   if (denom !== undefined) operative = denom;
 
   // --- write: one candidate set of statements, as edits -------------------------
   const paperText = paper ? `paper ${paper.size} ${paper.orientation}` : "";
   const scaleText = denom !== undefined ? `scale 1:${denom}` : "";
-  const sheetWhy = (): string =>
-    `the finest standard scale that fits the smallest sheet: the drawing measures ${fmt3(m.drawn.w)}×${fmt3(m.drawn.h)} mm`;
+  const sheetWhy = (): string => {
+    // The largest drawn extent over the storeys, at the scale chosen (a hand `dim` draws at it).
+    // A chosen scale was measured (`fits`), so its extents are there.
+    const all = m.drawnAt(operative!) ?? [];
+    const [w, h] = (["w", "h"] as const).map((k) => Math.max(0, ...all.map((d) => d[k])));
+    return `the finest standard scale that fits the smallest sheet: the drawing measures ${fmt3(w!)}×${fmt3(h!)} mm`;
+  };
   const short = Math.min(m.building.w, m.building.h);
   /** The chains a candidate's `dims auto` draws: `all`, or `overall` on a short facade. */
   const dimsAt = (sheet: boolean): DimsPick => {
@@ -662,7 +935,9 @@ export function sheetStage(
     if (pick.title)
       edits.addTitle(
         `title { project ${project} }`,
-        "the sheet has no title block; the project is the plan's own name",
+        shown === plan.name
+          ? "the sheet has no title block; the project is the plan's own name"
+          : "the sheet has no title block; the project is the plan's own name, shortened to what its row holds (the title block neither wraps nor shrinks a value)",
       );
     return edits;
   };

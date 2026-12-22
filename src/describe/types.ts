@@ -8,7 +8,7 @@
  */
 
 import type { DerivedWallRow, RoomPlacement, OpeningPlacement, FurniturePlacement } from "../ir.js";
-import type { CompassWord, FenceStyle, OutdoorKind, Point, RailSide, VerticalDir } from "../ast.js";
+import type { CompassWord, FenceStyle, OutdoorKind, Point, RailSide, RouteKind, VerticalDir } from "../ast.js";
 import type { GrossAreaReason } from "../analyze/gross-area.js";
 import type { DoorKind, WallStatus, WindowKind } from "../grammar/tokens.js";
 import type { Diagnostic } from "../diagnostics.js";
@@ -18,13 +18,16 @@ import type { CirculationModel } from "../analyze/circulation.js";
 import type { SymmetryFacts } from "../analyze/symmetry.js";
 import type { SyntaxFacts } from "../analyze/syntax.js";
 import type { DependsFacts } from "../analyze/depends.js";
-import type { ScheduleRow } from "../sheet-tables.js";
-import type { SiteFacts } from "../site.js";
+import type { OutdoorScheduleRow, ScheduleRow } from "../sheet-tables.js";
+import type { SiteFacts, SiteLotFacts } from "../site.js";
 import type { StairTurn, VerticalConnection, VerticalKind } from "../vertical.js";
 import type { RectEdge } from "../fixture-orientation.js";
 import type { KeepSummary } from "../keep.js";
 import type { ClearanceFacts } from "../lint/clearance-facts.js";
 import type { QuantityFacts } from "../analyze/quantities.js";
+import type { StairStepFact } from "../lint/stair-step-facts.js";
+import type { HeadroomFacts } from "../analyze/headroom.js";
+import type { WoflvFacts } from "../analyze/woflv.js";
 
 export interface RoomSummary {
   id: string;
@@ -72,6 +75,12 @@ export interface RoomSummary {
   floor_arcs?: FloorArcSummary[];
   /** Ids of rooms whose edges touch this one (within the adjacency tolerance). */
   adjacent: string[];
+  /**
+   * Present only when {@link adjacent} was not measured: `budget`, the storey's adjacency reached
+   * its step budget (`MAX_EVAL_STEPS`) before this room, so `adjacent` is `[]` and says nothing.
+   * Rooms are measured in element order; every room before the first omitted one has its list.
+   */
+  adjacent_omitted?: "budget";
   /** The `place`d instance this room was drawn inside; absent at plan level. */
   instance?: string;
   /** The component {@link RoomSummary.instance} was made from. */
@@ -120,6 +129,12 @@ export interface DoorSummary {
    * and the second is purely how far the panel is drawn.
    */
   kind?: DoorKind;
+  /**
+   * `"both"` on a `barn` or `pocket` door written `slide both` (card RM9.144): two leaves of
+   * `width/2`, one parking past each jamb. Absent otherwise — a one-leaf `slide left|right` is a
+   * drafting handedness and stays out, as above; `width` is still the one doorway.
+   */
+  slide?: "both";
   /**
    * Top of the doorway above this storey's floor, in mm (the vertical datum).
    *
@@ -227,8 +242,9 @@ export interface OpeningSummary {
  * a 2200 mm parapet and has no other way to confirm it landed.
  *
  * The block is present **only when the source authored at least one `height`, `sill` or
- * `head` clause**, anywhere in the plan: a wall, a storey, an opening, an imported module.
- * That is the `doors[].kind` rule (present only when it is not the default) applied to a
+ * `head` clause**, anywhere in the plan: a wall, a storey, an opening, an imported module —
+ * or a `slab`, a `clear`, a `datum level` or a site's `ground` or `datum`, which open this block and
+ * nothing else. That is the `doors[].kind` rule (present only when it is not the default) applied to a
  * whole block, and it is what makes the byte-identity law total — every plan written
  * before this layer existed describes exactly as it did.
  *
@@ -248,20 +264,46 @@ export interface WallStatusFacts {
   walls: Array<{ id: string; category: string; status: WallStatus }>;
 }
 
+/** One row of {@link SceneSummary.retaining}: a wall's id and the side its marker names. */
+export interface RetainingWall {
+  id: string;
+  side: import("../grammar/tokens.js").RetainingSide;
+}
+
+/**
+ * One row of {@link HeightFacts.walls}. The ground keys appear only on a plan whose site writes a
+ * `terrain` the checks pass (BW15.3), sampled on the wall's centreline (the points as written, or as
+ * derived), in mm relative to ±0, each computed exactly and rounded half-to-even to 0.001 mm.
+ */
+export type WallHeightRow = HeightFacts["walls"][number];
+
 export interface HeightFacts {
   /** This storey's floor-to-floor height in mm: the `level`'s own `height`, else the
    *  plan's, else 3000. What a wall inherits when it declares none. */
   storey_height: number;
   /**
-   * This storey's floor above the building's LOWEST floor, in mm — `0` for a
-   * single-storey plan and for the ground storey of any plan.
+   * This storey's floor above the datum storey's floor, in mm. The datum is the storey the
+   * plan's `datum level <n>` names (BW11), else the LOWEST storey — so without a `datum` this is
+   * `0` for a single-storey plan and for the lowest storey of any plan, and the storey `datum`
+   * names reports `0`, those below it a negative elevation.
    *
-   * The sum of the heights of the storeys below, so a 3600 ground floor puts the first
+   * The sum of the heights of the storeys between, so a 3600 ground floor puts the first
    * floor at 3600 whatever the storeys above it declare. It is NOT `level ×
    * storey_height`, and a consumer that computes it that way will be wrong on exactly the
    * plans that bothered to declare per-storey heights.
    */
   elevation: number;
+  /** ±0's absolute elevation in mm, the site's `datum <mm> "<system>"` (BW15.1), the same on every
+   *  storey. Present only when written. A label: nothing in the summary is measured from it, and a
+   *  storey's absolute floor level is `datum_absolute + elevation`, for the consumer to add. */
+  datum_absolute?: number;
+  /** The vertical datum {@link datum_absolute} is measured in, as written (`"DHHN2016"`, an EPSG
+   *  code). Present exactly when {@link datum_absolute} is. */
+  datum_system?: string;
+  /** The site's one constant outdoor ground level, `site { … ground <mm> }` (BW11), in mm relative
+   *  to the datum storey's floor (up is positive), the same on every storey. Present only when
+   *  written; the storey's floor stands `elevation - ground` above the ground. */
+  ground?: number;
   /** The storey's own `level … slab <mm>`: the floor construction under its floor, finish
    *  included. The slab and clear-height keys appear only when the plan writes a `slab` or a
    *  `clear` somewhere (MF-D1, RM-D17). */
@@ -274,8 +316,30 @@ export interface HeightFacts {
   /** Why a storey of a multi-storey plan has no {@link clear_height}: `top-storey` (no `clear`
    *  written), `no-slab-above`, `default-storey-height` (no `height` written), `slab-above-too-thick`. */
   clear_height_omitted?: import("../datum.js").ClearHeightOmitted;
-  /** Every wall on this storey, in source order, with the height it resolved to. */
-  walls: { id: string; height: number }[];
+  /** Every wall on this storey, in source order, with the height it resolved to, and, on a plan whose
+   *  site writes a `terrain` (BW15.3), its ground facts: see {@link WallHeightRow}. The row is written
+   *  inline because the release-compatibility check (`scripts/compat-check.mjs`) compares a named
+   *  type only by its name: inline, it reads the row field by field against the published
+   *  `{ id; height }` row, which this one extends with optional fields. */
+  walls: {
+    id: string;
+    height: number;
+    /** The ground under each of the wall's distinct run points, in order: a closed wall's first point,
+     *  repeated at its start or end, is listed once, so index `i` is the `i`-th point listed, not the
+     *  `i`-th written (an interior zero-length edge is still listed twice). Present when the whole
+     *  route lies on the terrain. */
+    ground_at?: number[];
+    /** The highest ground along the whole route: at a point, or where the route crosses a triangle's
+     *  edge. Present with `ground_at` on a wall with no curved edge. */
+    ground_max?: number;
+    /** `max(0, ground_max − elevation)`: the most earth above this storey's floor along the wall.
+     *  Present exactly when `ground_max` is. The depth at a listed point is `ground_at[i] − elevation`. */
+    embedment?: number;
+    /** Why the row reports less: `outside-terrain` (part of the route lies off the terrain; no ground
+     *  key at all), `arc` (a curved edge: `ground_at` only) or `interior` (a room on both faces along
+     *  the whole wall, and no `retaining` mark: no ground key at all). */
+    ground_omitted?: import("../terrain.js").GroundOmitted;
+  }[];
 }
 
 export interface FurnitureSummary {
@@ -428,6 +492,43 @@ export interface FenceSummary {
   /** Total run length in mm, summed along the segments (plus the closing one). */
   length_mm: number;
   closed: boolean;
+}
+
+/**
+ * One `route` (RM9.79): its kind, its label, its points as written and its length. Every route is
+ * listed whether or not the plan shows its kind. A route states its line and nothing else: no
+ * easement, right of way or capacity is read from it.
+ */
+export interface RouteSummary {
+  id: string;
+  kind: RouteKind;
+  /** The `label "…"`, when written. */
+  label?: string;
+  /** The polyline's vertices in plan mm, as written (never grid-snapped). */
+  points: { x: number; y: number }[];
+  /** The polyline's length in mm, summed along its segments. */
+  length_mm: number;
+}
+
+/**
+ * One `roof_window` (RM9.146): its host roof, its centre and size as written, and, behind the heights
+ * gate a door's `head` uses, its sill and head: the plane's height at its lower and upper edge.
+ */
+export interface RoofWindowSummary {
+  id: string;
+  /** The host roof's id. */
+  roof: string;
+  /** The centre in plan, mm, as written. */
+  at: { x: number; y: number };
+  /** Along the plane's level line, mm. */
+  width: number;
+  /** Up the slope, true length in the plane, mm. */
+  length: number;
+  /** mm above the storey's finished floor; present when the plan authors heights. */
+  sill?: number;
+  head?: number;
+  /** `status existing|demolish|new`, present only when written. */
+  status?: WallStatus;
 }
 
 /**
@@ -594,7 +695,7 @@ export interface SheetSummary {
  * **summing `floor_area_m2` over `zones` double-counts** whenever zones nest, and it is
  * not the plan total. `totals.floor_area_m2` remains the one whole-plan figure. (The
  * drawn ROOM SCHEDULE groups by the *innermost* zone instead, so its subtotals do
- * partition the rooms and do add up to its TOTAL.)
+ * partition the rooms; floor shared by groups counts once in its TOTAL.)
  */
 export interface ZoneSummary {
   /** The zone's own id — the last segment of {@link path}. */
@@ -609,7 +710,7 @@ export interface ZoneSummary {
   /** Member room ids in source order — the zone's own rooms and every nested zone's. */
   rooms: string[];
   room_count: number;
-  /** Sum of the member rooms' (rounded) areas, in m². See the rollup caveat above. */
+  /** Outline area covered by the members, in m². See the rollup caveat above. */
   floor_area_m2: number;
 }
 
@@ -692,8 +793,17 @@ export interface SceneSummary {
    * measured daylight outcome.** They name an aspect, in closed form, from `street` and
    * `hemisphere` alone; no sun model, latitude or date is involved anywhere. See
    * [the site layer](../src/site.ts).
+   *
+   * Present only when the `site` block writes a `street`: a block without one (RM-D144) names
+   * no direction here, even with a `hemisphere` (the orientation rules still read that inside
+   * the compiler), and its lot, if it writes a `boundary`, is {@link lot}.
    */
   site?: SiteFacts;
+  /**
+   * The lot facts of a `site` that writes a `boundary` and no `street` (RM-D144), which has no
+   * {@link site} to carry them. A site with a `street` reports them on `site`, as it always did.
+   */
+  lot?: SiteLotFacts;
   /**
    * The `place`d component instances this drawing is made of, in source order:
    * where each one's local origin landed and the rigid transform it carries. Present only
@@ -733,6 +843,10 @@ export interface SceneSummary {
   /** The fence runs. Absent when the storey declares none. A fence is not a
    *  wall: it hosts nothing and joins no graph. */
   fences?: FenceSummary[];
+  /** The storey's routes (RM9.79), shown or not. Absent when the storey writes none. */
+  routes?: RouteSummary[];
+  /** The storey's roof windows (RM9.146). Absent when the storey draws none. */
+  roof_windows?: RoofWindowSummary[];
   /**
    * The walls `walls from rooms` derived (ADR 0028 §6): one row per derived wall, with its
    * internal name (`exterior`, `exterior#2`, `A|B`, `A|B#2`; never an id an author can type) and
@@ -763,6 +877,15 @@ export interface SceneSummary {
    * (`access.edges` carries the run, named by the wall's id).
    */
   wall_status?: WallStatusFacts;
+  /**
+   * `wall … retaining left|right` (BW15.4): each wall of the storey that writes the marker, in the
+   * order `describe` lists the storey's walls (as `wall_status` does: a placed component's walls come
+   * first, then the storey's own in source order), with the side as written: `left` or `right` of the wall's drawn direction (first point
+   * toward the next), the side earth lies on. A mirrored `place` reports the mirrored side. **An
+   * annotation, not a structural or retaining-capacity check**: nothing is inferred from it, and no
+   * other fact of the summary reads it. Absent unless a wall on the storey writes it.
+   */
+  retaining?: RetainingWall[];
   /**
    * The modeled access graph: entrances, room reachability/depth from the exterior,
    * and connector edges (doors and cased openings) with estimated clear widths.
@@ -851,10 +974,8 @@ export interface SceneSummary {
      */
     floor_area_all_levels_m2?: number;
     /**
-     * Sum of the rooms' {@link RoomSummary.net_area_m2}, rounded to 2 decimals — summed from
-     * the same rounded per-room figures, the way `floor_area_m2` is, so the total and the
-     * list never disagree by a rounding step. ABSENT when any room's net area is omitted:
-     * never a sum over a subset of the rooms.
+     * Net floor covered once. Disjoint rooms retain the sum of rounded rows.
+     * Absent when a net room or union measurement is omitted.
      */
     net_floor_area_m2?: number;
     /**
@@ -891,6 +1012,14 @@ export interface SceneSummary {
    * and the source.
    */
   schedule?: ScheduleRow[];
+  /**
+   * The OUTDOOR SCHEDULE exactly as the sheet draws it: `{ id, name, kind, area_m2, zone? }` per
+   * `outdoor` that has a written id or a label, in drawn (zone-grouped, then source) order. Present
+   * **only when the plan sets `schedule outdoor`**. `area_m2` matches {@link OutdoorSummary.area_m2};
+   * the drawn SUBTOTALs and TOTAL are these rows' areas summed and rounded to 2dp. Nothing here enters
+   * {@link schedule} or `totals.floor_area_m2`.
+   */
+  schedule_outdoor?: OutdoorScheduleRow[];
   /**
    * The plan's declared **zones** — wings, departments, phases — in
    * first-declaration order, with the rooms each groups. Present **only** when the plan
@@ -935,8 +1064,11 @@ export interface SceneSummary {
   /**
    * What each clearance rule measured on this storey, under the default ruleset: a WC's sides,
    * a tall unit's and a hob's cover of a window, a hob's nearest tall unit, a doorway's clear
-   * width and approach, a stair's run and landings (plan-soundness PS2.72). Read through the
-   * rules' own measures, so a warning, or its absence, can be checked here. Present **only when
+   * width and approach, a stair's run and landings (plan-soundness PS2.72), and the front
+   * clearance the catalogue lists for each piece of furniture. Read through the rules' own
+   * measures, so a warning, or its absence, can be checked here, except for the furniture rows,
+   * which carry the catalogue's number and no measured depth: they cannot show whether
+   * `W_FURN_CLEARANCE` would fire (a missing number says it cannot). Present **only when
    * requested** (`facts: ["clearances"]`). See {@link ClearanceFacts}.
    */
   clearances?: ClearanceFacts;
@@ -949,6 +1081,30 @@ export interface SceneSummary {
    * {@link QuantityFacts}.
    */
   quantities?: QuantityFacts;
+  /**
+   * This storey's stairs, each with the treads and risers its drawing climbs on: per flight, per
+   * landing (a winder's going on the walking line), and the riser on the storey height where the
+   * plan authors heights. The counts the drawing, the 3D preview and `W_STAIR_RISER_TOO_HIGH` read.
+   * On a storey of several, a stair that arrives under the roof of a storey below also carries
+   * `under_roof`, its least clear height there, which only a `describe()` with the clear-height readers gives.
+   * Present **only when requested** (`facts: ["stairs"]`). See {@link StairStepFact}.
+   */
+  stairs?: StairStepFact[];
+  /**
+   * This storey's rooms under a declared roof lining (`roof … ceiling`), each with its floor between
+   * finished faces by clear-height band (from 2 m, 1–2 m, under 1 m), the lines between the bands and
+   * any floor no lining covers; a room that cannot be measured names why. Present **only when
+   * requested** (`facts: ["headroom"]`). See {@link HeadroomFacts}.
+   */
+  headroom?: HeadroomFacts;
+  /**
+   * This storey's rooms with the floor under each clear-height band (as {@link headroom}) and the area
+   * the German Wohnflächenverordnung counts of it (WoFlV §4: from 2 m in full, 1–2 m half), with the
+   * column totals; where a room's use, a deduction or its coverage is not known, the counted area (and
+   * any total that needs it) is withheld with the reason. Present **only when requested**
+   * (`facts: ["woflv"]`). See {@link WoflvFacts}.
+   */
+  woflv?: WoflvFacts;
   /** All problems from parse/link/resolve, with byte spans and codes. */
   diagnostics: Diagnostic[];
   /**

@@ -3,8 +3,9 @@
  * written with glTF-Transform: one scene, one group node per storey (`level:L<n>`) and under it one
  * node per Mesh3D node, named `<kind>:<id>[:<part>]` (its Mesh3D key without the `L<n>/` prefix, so
  * the global key `L<n>/<name>` IS the Mesh3D key), carrying the node's facts in
- * `extras.archlang`. Each node's shells are one triangle primitive in metres (the µm integers ÷ 10⁶,
- * float32), in glTF axes already (X plan x, Y up, Z plan y). One material per kind, a floor's per
+ * `extras.archlang`. Each primitive has corner normals and float32 positions in metres
+ * (µm ÷ 10⁶, furniture relative to a node translation), already in glTF axes (X plan x, Y up,
+ * Z plan y). One material per kind, a floor's per
  * finish and a window's frame and glass apart (`bodyMaterialName`, visual-assets V9), an outdoor
  * surface's per kind and a fence's per style in the colour its node carries (card RM8.3); a T0 piece's
  * node keeps its one node and name but writes one primitive per material slot, material
@@ -29,9 +30,10 @@
  * (`playground/test/glb-export-random.test.ts`), and hold its bytes to the CLI's `build`
  * (`playground/test/glb-export.test.ts`).
  */
-import { Document, Logger, WebIO } from "@gltf-transform/core";
+import { type Accessor, Document, Logger, WebIO } from "@gltf-transform/core";
 import { version } from "../../package.json";
 import {
+  BALCONY_RAIL_PALETTE,
   FENCE_PALETTE,
   FINISH_PALETTE,
   FLOOR_FINISHES,
@@ -45,6 +47,7 @@ import {
   type MaterialSlot,
   PALETTE,
   type SlotMaterial,
+  shadedGeometry,
   slotGroups,
 } from "../materials.js";
 import type { Mesh3D, MeshNode } from "../mesh/types.js";
@@ -81,7 +84,9 @@ function bodyMaterial(name: string, n: MeshNode): SlotMaterial {
   if (n.kind === "outdoor" || n.kind === "fence") {
     const own =
       n.kind === "fence"
-        ? FENCE_PALETTE[String(n.extras.style) as keyof typeof FENCE_PALETTE]
+        ? n.extras.style === "balcony" || n.extras.style === "void"
+          ? BALCONY_RAIL_PALETTE
+          : FENCE_PALETTE[String(n.extras.style) as keyof typeof FENCE_PALETTE]
         : GROUND_SPLITS[String(n.extras.surface) as keyof typeof GROUND_SPLITS];
     const tint = GROUND_TINT[String(n.extras.surface) as keyof typeof GROUND_TINT] ?? "paving";
     const roughness = own?.roughness ?? (n.kind === "fence" ? FENCE_PALETTE.picket.roughness : GROUND_ROUGHNESS[tint]);
@@ -158,6 +163,29 @@ export async function writeGlb(mesh: Mesh3D, opts: { generator?: string } = {}):
     return m;
   };
 
+  // Creases need extra vertices. Share equal streams within this document so a row of
+  // chairs need only store one set of positions, normals and indices. Keys are exact:
+  // integer µm, fixed-point normals or indices, in order. Node identities stay separate.
+  // RM8.14, row-houses with NORMAL: independent world-space streams cost 4,020,068 B.
+  // Sharing alone still costs 2,364,832 B. Shared streams and furniture translations
+  // bring it to 1,573,964 B within the 2,000,000 B site limit. A direct POSITION reader
+  // must apply the node transform (add its translation) for world coordinates in metres.
+  const streams = new Map<string, Accessor>();
+  function accessor(kind: "POSITION" | "NORMAL" | "indices", data: number[]) {
+    const key = kind + data.join(",");
+    let a = streams.get(key);
+    if (!a) {
+      a = doc.createAccessor().setBuffer(buffer);
+      if (kind === "indices") {
+        a.setType("SCALAR").setArray(data.some((i) => i >= 0xffff) ? new Uint32Array(data) : new Uint16Array(data));
+      } else {
+        a.setType("VEC3").setArray(new Float32Array(kind === "POSITION" ? data.map((x) => x / 1e6) : data));
+      }
+      streams.set(key, a);
+    }
+    return a;
+  }
+
   const levels = new Map<number, ReturnType<Document["createNode"]>>();
   for (const n of mesh.nodes) {
     let group = levels.get(n.level);
@@ -168,6 +196,10 @@ export async function writeGlb(mesh: Mesh3D, opts: { generator?: string } = {}):
     }
     const name = glbNodeName(n);
     const gmesh = doc.createMesh(name);
+    // One anchor for the whole piece, including all its slots. Subtract in integer µm
+    // before converting to metres so translated copies have identical local coordinates.
+    const origin =
+      n.kind === "furniture" ? n.shells.find((s) => s.positions.length >= 3)?.positions.slice(0, 3) : undefined;
     // One primitive per material slot, `body` (the kind's material) first; a node without slotted
     // shells (everything but a T0 piece) is one primitive, as before.
     for (const g of slotGroups(n.shells)) {
@@ -175,23 +207,28 @@ export async function writeGlb(mesh: Mesh3D, opts: { generator?: string } = {}):
       const indices: number[] = [];
       for (const s of g.shells) {
         const base = positions.length / 3;
-        for (const v of s.positions) positions.push(v / 1e6);
+        for (const v of s.positions) positions.push(v);
         for (const i of s.indices) indices.push(base + i);
       }
-      const count = positions.length / 3;
-      const pos = doc.createAccessor().setType("VEC3").setArray(new Float32Array(positions)).setBuffer(buffer);
-      const idx = doc
-        .createAccessor()
-        .setType("SCALAR")
-        .setArray(count > 0xffff ? new Uint32Array(indices) : new Uint16Array(indices))
-        .setBuffer(buffer);
+      const draw = shadedGeometry(positions, indices);
+      if (origin) {
+        for (let i = 0; i < draw.positions.length; i++) draw.positions[i] = draw.positions[i]! - origin[i % 3]!;
+      }
       const mat = g.slot === "body" ? material(n) : slotMaterial(g.slot);
-      gmesh.addPrimitive(doc.createPrimitive().setAttribute("POSITION", pos).setIndices(idx).setMaterial(mat));
+      gmesh.addPrimitive(
+        doc
+          .createPrimitive()
+          .setAttribute("POSITION", accessor("POSITION", draw.positions))
+          .setAttribute("NORMAL", accessor("NORMAL", draw.normals))
+          .setIndices(accessor("indices", draw.indices))
+          .setMaterial(mat),
+      );
     }
     const node = doc
       .createNode(name)
       .setMesh(gmesh)
       .setExtras({ archlang: nodeExtras(n) });
+    if (origin) node.setTranslation([origin[0]! / 1e6, origin[1]! / 1e6, origin[2]! / 1e6]);
     group.addChild(node);
   }
   return new WebIO().writeBinary(doc);

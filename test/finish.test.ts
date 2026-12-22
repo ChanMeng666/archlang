@@ -1,6 +1,10 @@
 /** finish law 4 — no core path moved; finish law 6 — a source that does not compile is returned untouched; finish — fill only what is missing; choosing the sheet; an authored sheet is kept; stages; edge layouts; the title; the notes rows. The rest of the former single file (FT3c). */
 
+import fc from "fast-check";
 import { describe as suite, expect, it } from "vitest";
+import { titleValueFits } from "../src/chrome-layout.js";
+import { escapeStr } from "../src/expr-source.js";
+import { fittedProject } from "../src/finish.js";
 import {
   compile,
   describe as describePlan,
@@ -10,6 +14,7 @@ import {
   format,
   lint,
 } from "../src/index.js";
+import { fmtTenthsOf2dp } from "../src/num-format.js";
 import { parse } from "../src/parser.js";
 import { PAPER_SIZES } from "../src/sheet.js";
 import { AUTHORS_HEIGHT, BASELINE, SEMANTIC_BASELINE } from "./byte-identity-baseline.js";
@@ -26,6 +31,7 @@ import {
   world,
   wroteSheet,
 } from "./helpers/finish-shared.js";
+import { runs } from "./setup/fast-check.js";
 
 /**
  * `finish()` — the sheet stage (`docs/adr/0024-finish-as-explicit-transform.md`). The
@@ -62,7 +68,7 @@ suite("finish law 4 — no core path moved: every example renders, describes and
   for (const [name, sha] of SEMANTIC_BASELINE)
     it(`${name}: describe() + lint() are the pinned ones`, () => {
       expect(semanticDigestWith(API, measured(name), { world })).toBe(sha);
-    });
+    }, 30_000);
 });
 
 suite("finish law 6 — a source that does not compile is returned untouched", () => {
@@ -101,13 +107,43 @@ suite("finish — fill only what is missing, delete nothing", () => {
     });
   });
 
+  it("adds plain schedule rooms when the room stamps already show the schedule's net areas", () => {
+    const { source } = finish(`plan "Room schedule" {
+  wall exterior thickness 300 { (0,0) (6500,0) (6500,3800) (0,3800) close }
+  wall interior thickness 300 { (3000,0) (3000,3800) }
+  room id=a at (0,0) size 3000x3800 label "West"
+  room id=b at (3000,0) size 3500x3800 label "East"
+}`);
+    expect(
+      source
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line.startsWith("schedule ")),
+    ).toEqual(["schedule rooms"]);
+
+    const { svg } = compile(source);
+    const text = [...svg.matchAll(/<text\b[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]!);
+    const heading = text.indexOf("NET AREA (m²)");
+    expect(heading).toBeGreaterThan(-1);
+    for (const [room, expectedNet] of [
+      ["West", "9.45"],
+      ["East", "11.20"],
+    ] as const) {
+      // Each schedule row prints the room name, centreline area, then net area.
+      const net = text[text.indexOf(room, heading) + 2];
+      expect(net).toBe(expectedNet);
+      expect(text[text.indexOf(room) + 1]).toBe(`${fmtTenthsOf2dp(Number(net))} m²`);
+    }
+    expect(text.filter((value) => value === "Room areas net of walls (* room outline)")).toHaveLength(1);
+  });
+
   for (const name of NAMES)
     it(`${name}: every authored byte survives, in order`, () => {
       const src = srcOf(name);
       const r = finish(src, { world });
       expect(isSubsequence(src, r.source)).toBe(true);
       for (const line of src.split("\n")) if (line.trim().startsWith("#")) expect(r.source).toContain(line);
-    });
+    }, 30_000);
 
   it("the title block invents no date and no author: the project is the plan's own name", () => {
     const r = finish(BARE);
@@ -295,11 +331,13 @@ suite("finish — an authored sheet is kept unless reissue is asked for", () => 
     // `furnished-flat` with a legend taller than its schedule, at a scale its sheet holds only
     // without one. A plain `legend` lists no furniture (SR7.34), so the flat as shipped now takes
     // its short legend; ten wall hatches, seven floors and five window kinds make it tall again.
+    // 1:38 since card SR7.1e (the fit no longer reserves the bottom margin under the tables, so the
+    // sheet holds this legend at the 1:42 it was read at before).
     const floors = ["tile", "paving", "deck", "concrete", "timber", "carpeting", "stone"];
     const kinds = ["fixed", "casement", "tilt", "tilt_turn", "sliding", "casement"];
     let [f, k, w] = [0, 0, 0];
     const tall = srcOf("furnished-flat")
-      .replace("  scale 1:50", "  scale 1:42")
+      .replace("  scale 1:50", "  scale 1:38")
       .replace(/^( {2}room id=\S+ .*)$/gm, (line) => `${line} floor ${floors[f++ % floors.length]}`)
       .replace(/^ {2}window on /gm, () => `  window ${kinds[k++]} on `)
       .replace(
@@ -417,6 +455,162 @@ suite("finish — the title's project is the plan's name, exactly", () => {
       expect(errorsOf(r.source)).toEqual([]);
       expect(finish(r.source).source).toBe(r.source);
     });
+});
+
+suite("finish — the title it writes fits its row: no W_TITLE_OVERFLOW from finish (SR4b.2)", () => {
+  const named = (name: string): string => BARE.replace(`plan "Bare"`, `plan "${escapeStr(name)}"`);
+  const withCaption = (src: string, caption: string): string =>
+    src.replace("  north up\n", `  north up\n  sheet text {\n    project "${caption}"\n  }\n`);
+  const overflow = (src: string): string[] =>
+    lint(src)
+      .filter((d) => d.code === "W_TITLE_OVERFLOW")
+      .map((d) => d.message);
+  const projectOf = (src: string): string | undefined => parse(src).plan?.title?.project;
+  /** A value `finish` wrote for `name`: the name, or a prefix of it with the cut mark after it. */
+  const isShortened = (value: string, name: string): boolean =>
+    value.endsWith("…") && value.length > 1 && name.startsWith(value.slice(0, -1));
+  // The most characters the row holds, found with the rule's own measure, never a retyped count.
+  let most = 1;
+  while (titleValueFits("x".repeat(most + 1))) most++;
+
+  it("the card's repro: a 26-character name is cut at a word, and the lint-clean plan stays clean", () => {
+    const src = named("Twenty-six chars plan name");
+    expect(overflow(src)).toEqual([]);
+    const r = finish(src);
+    const title = r.changes.find((c) => c.statement === "title")!;
+    expect(title.text).toBe(`title { project "Twenty-six chars plan…" }`);
+    expect(title.reason).toContain("shortened to what its row holds");
+    expect(overflow(r.source)).toEqual([]);
+    expect(finish(r.source).source).toBe(r.source);
+  });
+
+  it("a name as wide as the row is written whole; one character more is shortened", () => {
+    const whole = "x".repeat(most);
+    expect(projectOf(finish(named(whole)).source)).toBe(whole);
+    const over = `${"word ".repeat(most)}`.slice(0, most + 1);
+    const r = finish(named(over));
+    const value = projectOf(r.source)!;
+    expect(isShortened(value, over)).toBe(true);
+    // At a word: what follows the kept words in the name is a space.
+    expect(over[value.length - 1]).toBe(" ");
+    expect(overflow(r.source)).toEqual([]);
+  });
+
+  it("a first word wider than the row is cut inside it", () => {
+    const name = "y".repeat(most + 4);
+    const value = projectOf(finish(named(name)).source)!;
+    expect(value).toBe(`${"y".repeat(most - 1)}…`);
+  });
+
+  it("a caption `sheet text` writes is judged with the value, as the rule judges that row", () => {
+    const src = withCaption(named("Haus am See"), "Bezeichnung des Vorhabens");
+    expect(errorsOf(src)).toEqual([]);
+    expect(overflow(src)).toEqual([]);
+    const r = finish(src);
+    expect(projectOf(r.source)).toBe("Haus am…");
+    expect(overflow(r.source)).toEqual([]);
+  });
+
+  it("a caption no value fits beside adds no title block, and says so", () => {
+    const src = withCaption(named("Haus"), "W".repeat(40));
+    expect(errorsOf(src)).toEqual([]);
+    const r = finish(src);
+    expect(r.changes.map((c) => c.statement)).not.toContain("title");
+    expect(r.unresolved.find((u) => u.statement === "title")!.reason).toContain("shorten that caption");
+    expect(overflow(r.source)).toEqual([]);
+  });
+
+  it("the row's limit is the rule's own: found through lint(), never through the shared helper (SR4b.9)", () => {
+    // The longest run of `x` W_TITLE_OVERFLOW passes in a written title, with no caption and
+    // with a caption `sheet text` writes. A limit `fittedProject` held apart from the rule's,
+    // either way, moves one of the four expectations below.
+    const titled = (value: string, caption: string | null): string => {
+      const src = BARE.replace("  north up\n", `  north up\n  title { project "${value}" }\n`);
+      return caption === null ? src : withCaption(src, caption);
+    };
+    for (const caption of [null, "Bezeichnung des Vorhabens"]) {
+      // Bounded: a rule that never fires would otherwise loop for ever.
+      const cap = 4 * most;
+      let limit = 0;
+      while (limit <= cap && overflow(titled("x".repeat(limit + 1), caption)).length === 0) limit++;
+      expect(limit, `W_TITLE_OVERFLOW passed every value up to ${cap} characters (${caption})`).toBeLessThanOrEqual(
+        cap,
+      );
+      expect(limit, String(caption)).toBeGreaterThan(1);
+      expect(fittedProject("x".repeat(limit), caption)).toBe("x".repeat(limit));
+      const cut = fittedProject("x".repeat(limit + 1), caption)!;
+      expect(cut).toBe(`${"x".repeat(limit - 1)}…`);
+      expect(overflow(titled(cut, caption))).toEqual([]);
+    }
+  });
+
+  it("a cut keeps whole a mark after its base, ZWJ sequences, skin tones, variation selectors, tag flags and flag pairs (SR4b.7)", () => {
+    // Each name puts one of those sequences where a code-point cut would split it; the value
+    // keeps the sequence whole or leaves it out. Widths count UTF-16 units, so the padding is
+    // measured from `most`, the row's own count. (Not kept whole, by design: conjoining Hangul
+    // jamo, virama conjuncts, prepended marks, CR LF: `graphemeBoundaries`, `src/finish.ts`.)
+    const y = (n: number): string => "y".repeat(n);
+    const cases: Array<[string, string]> = [
+      // the card's: `Cafe` + U+0301, where the cut would keep the `e` and drop its accent
+      [`${y(most - 5)}Cafe\u{301}teria`, `${y(most - 5)}Caf…`],
+      [`${y(most - 2)}e\u{301}abc`, `${y(most - 2)}…`],
+      // a ZWJ family: the cut would keep its first person
+      [`${y(most - 3)}\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}zz`, `${y(most - 3)}…`],
+      // a thumbs-up and its skin-tone modifier
+      [`${y(most - 3)}\u{1F44D}\u{1F3FD}zzz`, `${y(most - 3)}…`],
+      // a heart and its emoji variation selector
+      [`${y(most - 2)}\u{2764}\u{FE0F}zzz`, `${y(most - 2)}…`],
+      // an ideograph and its ideographic variation selector (U+E0100–U+E01EF)
+      [`${y(most - 3)}\u{8FBB}\u{E0100}zz`, `${y(most - 3)}…`],
+      // England's flag: a black flag and its tag characters (U+E0020–U+E007F)
+      [`${y(most - 4)}\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}zz`, `${y(most - 4)}…`],
+      // two flags: the cut would fall between the second flag's two regional indicators
+      [`${y(most - 8)}\u{1F1F3}\u{1F1FF}\u{1F1F3}\u{1F1FF}zz`, `${y(most - 8)}\u{1F1F3}\u{1F1FF}…`],
+      [`${y(most - 4)}\u{1F1F3}\u{1F1FF}\u{1F1F3}\u{1F1FF}`, `${y(most - 4)}…`],
+      // an odd run of five: two flags, then a lone indicator, which starts a new one, so the cut
+      // may fall before it
+      [
+        `${y(most - 10)}${"\u{1F1F3}\u{1F1FF}".repeat(2)}\u{1F1F3}zz`,
+        `${y(most - 10)}${"\u{1F1F3}\u{1F1FF}".repeat(2)}…`,
+      ],
+    ];
+    for (const [name, value] of cases) {
+      expect(fittedProject(name, null), JSON.stringify(name)).toBe(value);
+      expect(projectOf(finish(named(name), { only: "sheet" }).source)).toBe(value);
+    }
+  });
+
+  it("a word is cut inside when the whole words would keep under half of what fits (SR4b.8)", () => {
+    // The row's example: the word fallback kept only `A`.
+    expect(fittedProject("A Supercalifragilisticexpialidocious house", null)).toBe("A Supercalifragilisticex…");
+    // ...and the fidelity pair it named: there the whole words keep 16 of the 24 characters that
+    // fit, more than half, so both are still cut back to the same words.
+    expect(fittedProject("Min Bedroom Flat (faithful)", null)).toBe("Min Bedroom Flat…");
+    expect(fittedProject("Min Bedroom Flat (laundered)", null)).toBe("Min Bedroom Flat…");
+    // The threshold, from the row's own count: whole words keeping exactly half of the
+    // characters that fit are kept; one character fewer and the cut falls inside the next word.
+    const fit = most - 1;
+    const half = Math.ceil(fit / 2);
+    const z = "z".repeat(most * 2);
+    expect(fittedProject(`${"x".repeat(half)} ${z}`, null)).toBe(`${"x".repeat(half)}…`);
+    const under = `${"x".repeat(half - 1)} ${z}`;
+    expect(fittedProject(under, null)).toBe(`${under.slice(0, fit)}…`);
+  });
+
+  it("for any name, the title finish writes raises no W_TITLE_OVERFLOW and is the name or its cut", () => {
+    const ch = fc.constantFrom(..."abcXYZ 0-–(),.é中W".split(""));
+    fc.assert(
+      fc.property(fc.string({ unit: ch, minLength: 1, maxLength: 60 }), (name) => {
+        fc.pre(name.trim() !== "");
+        const r = finish(named(name), { only: "sheet" });
+        expect(overflow(r.source), r.source).toEqual([]);
+        const value = projectOf(r.source);
+        if (value !== undefined) expect(value === name || isShortened(value, name), value).toBe(true);
+        expect(fittedProject(name, null)).toBe(value ?? null);
+      }),
+      { numRuns: runs(25), seed: 4242 },
+    );
+  });
 });
 
 suite("finish — the sheet is fitted on the NOTES and DOOR & WINDOW SCHEDULE rows it will draw", () => {

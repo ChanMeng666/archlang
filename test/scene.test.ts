@@ -249,18 +249,19 @@ describe("Scene IR", () => {
     expect(a).toBe(b);
   });
 
-  it("annotates each distinct wall thickness once with `dims auto walls`", () => {
+  it("annotates each distinct wall thickness once with `dims auto all`", () => {
     // Exterior 200 + two 100 partitions: the thickness call-outs must be deduped to
     // one "200" and one "100" (not one per partition), each carrying the thickness.
+    // `all`, because under `walls` the walls chains already read both thicknesses here and
+    // no figure repeats them (`test/dims-auto-walls.test.ts` pins that).
     const src =
-      `plan "P" { units mm dims auto walls ` +
+      `plan "P" { units mm dims auto all ` +
       `wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close } ` +
       `wall partition thickness 100 { (3000,0) (3000,4000) } ` +
       `wall partition thickness 100 { (0,2000) (3000,2000) } ` +
       `room id=r at (0,0) size 3000x4000 label "R" }`;
     const scene = sceneOf(src);
-    // The thickness figures are the zero-offset dimensions; the rest are the walls chains along each
-    // facade (card SR7.1), which `test/dims-auto-walls.test.ts` pins.
+    // The thickness figures are the zero-offset dimensions; the rest are the facade chains.
     const ir = resolve(parse(src).plan!).ir;
     const texts = autoDimensions(ir, scene.sizes, BUILTIN_RUNTIME.registry)
       .filter((dm) => dm.offset === 0)

@@ -6,8 +6,8 @@
   malformed input, the geometric predicates that decide a diagnostic, multi-storey
   reachability and circulation, `diffPlans`, and the eval's statistics. Three new catalogued
   errors (`E_NON_FINITE`, `E_ELEMENT_LIMIT`, `E_LAYOUT_UNPLACED`) and, by the addenda,
-  `E_OUT_OF_RANGE`, `E_RUN_TOO_LONG`, `E_STEP_LIMIT` and `E_DRAWING_LIMIT`; no language syntax
-  change.
+  `E_OUT_OF_RANGE`, `E_RUN_TOO_LONG`, `E_STEP_LIMIT` and `E_DRAWING_LIMIT`, and the warning `W_LABEL_LIMIT`; no language
+  syntax change.
 
 ## Context
 
@@ -58,7 +58,7 @@ one, not by sampling and not by a tolerance chosen after the fact.
   (`arcRadiusCompare`, `src/geometry/arc.ts`). An exact tie is built as the exact semicircle.
   The `E_ARC_RADIUS` fix is solved for the endpoint as printed, so applying it always clears.
   Pinned by `test/arc-radius-exact.test.ts`.
-- **Door swings**: `swingsCollide` (`src/geometry.ts`) decides with the separating-axis test over
+- **Door swings**: `swingsCollide` (`src/geometry/swing-overlap.ts`) decides with the separating-axis test over
   the two sectors' finite candidate set (`sectorsObstruct`): a separating gap is clear, contact
   is measured only between collinear faces, and nothing is sampled. On axis-aligned whole-mm
   geometry the test is exact; on an oblique wall it reads within `VERTEX_EPS`, the vertex
@@ -380,7 +380,7 @@ is measured in the cited tests; the backlog holds the measurements.
 4. **One drawing budget over every storey, before rendering** (`MAX_DRAW_UNITS`, 300,000,
    `src/draw-budget.ts`; `E_DRAWING_LIMIT`, a new code because the total is across every kind,
    not one run), checked by `compile()` only: `describe()` and `lint()` draw nothing. The estimate
-   is a tight upper bound per kind: each `ElementDef` declares its `drawCost` (a room 3, a door 5; since card AL3b a named room whose label is not pinned 5, with a leader's line and dot,
+   is a tight upper bound per kind: each `ElementDef` declares its `drawCost` (a room 3, a door 5; since room-label leaders (ADR 0035) a named room whose label is not pinned 5, with a leader's line and dot,
    a run its treads, a fixture its own glyph, counted), plus one unit per point of its `bounds()`,
    plus each storey's plan-wide passes (`dims auto`, axes, the lot line, the tables); a kind with
    none is 72. A first version charged a flat 72 per element and refused real buildings, which is
@@ -392,9 +392,78 @@ is measured in the cited tests; the backlog holds the measurements.
 5. **Won't fix, recorded.** The total-area `E_NON_FINITE` branch stays as an unreachable
    backstop. `arch fmt`'s 0.001 mm canonical form below |n|·1000 ≤ 2^53 is the language's
    resolution (the lattice §1's arc check decides on), so a sub-micrometre literal printing 0 is by
-   design. *Amended (backlog M.8, card AF6, 2026-11):* that no longer holds for `arch fmt`. A literal
+   design. *Amended (backlog M.8, 2026-11):* that no longer holds for `arch fmt`. A literal
    off the lattice still resolves as written, so a 3 dp printer made a formatted plan draw, describe
    and lint differently (`1500.0049` printed as `1500.005`). `format()` now prints each literal
    losslessly (`fmtLiteral`, `src/num-format.ts`); a value with three decimals or fewer keeps its
    bytes. Annotation primitives (a door leaf, glazing, dimension ticks) may reach slightly past the
    range on an accepted plan; they are finite, and only bounds and measures are held.
+
+## Third addendum (2026-12-15): caps charged while drawing
+
+Delegated decision, 2026-12-14. This records what was built under that decision; it does not reopen the
+decisions above.
+
+1. **The drawing budget is unchanged.** Item 4 of the second addendum is still an estimate made
+   before anything is drawn, over every storey.
+2. **Four counts are charged while drawing, per storey, before each piece of work** (`src/draw-meter.ts`):
+   - the wall joinery's classification, at most 24,585,000 units per storey. A unit is one read of an
+     edge near a probe; each edge a containment test walks is an eighth of one, each group of
+     coincident edges read is forty, and each edge put in the joinery's index is the larger of forty
+     and the index cells it fills, charged before it is put there. The weights were measured so that a
+     unit takes about the same time (70 to 100 ns on the measuring machine) whatever the plan's shape:
+     a long wall wound edge by edge, walls piled over one another, or an ordinary building; an index
+     cell takes about twice a unit;
+   - the wall joinery's split phase, which cuts each wall edge where others cross it, at most 3,374,000
+     units per storey: a unit per index cell an edge fills, an eighth of one, rounded up, per edge's
+     candidate list, an eighth of one, rounded up per query, for each index cell, key or entry a query
+     reads past its own cells, and a unit per pair intersected, each before its work;
+   - the opening tags' placement, at most 2,960,000 obstacle cells and tests per storey, with or
+     without a sheet;
+   - the room-label relocation (`relocateLabels`), at most 147,002,000 reads per storey, charged at
+     the rate the step meter charges ring reads: each place scored, floor test, grid cell and box
+     its sums read is paid before it is done.
+
+   Each storey counts afresh, in the plan view and in the `--view` drawing. Each count is also summed
+   over every storey a compile draws and held to a whole-compile cap, at most 34,913,000 units of
+   joinery classification, 3,374,000 of the split phase and 2,960,000 tag tests per plan and 742,112,000 reads of label relocation per run, charged
+   before the work like the storey's. A storey or plan past any cap but the label relocation's is reported with the existing
+   `E_DRAWING_LIMIT` at the plan header, naming the storey being drawn when it ran out (and, for a
+   whole-compile cap, what the storeys before it counted), and nothing is drawn. Past the label
+   relocation's cap `compile()` is not refused: it stops moving labels, the labels it had not moved
+   stay at their default spot, and one `W_LABEL_LIMIT` warning is returned at the plan header for each
+   storey that met a storey's cap and once for the plan's cap, at the first storey that met it (owner ruling, 2026-12-16). `lint()` holds its own drawing to the label cap as to the
+   others. Which cap a storey
+   meets first can depend on the storeys before it; the storey named never does. `describe()` is not
+   held by them, as by item 4; `lint()` holds the storeys it draws for its annotation rules to the
+   same caps and skips those rules past one. The label cap is the same for `compile()` and
+   `lint()`, so a storey `compile()` draws whole is one `lint()`'s drawing, drawn with the same options, accepts.
+3. **Each cap is calibrated against the corpus, not derived from memory as item 4 is**: at least ten
+   times the largest storey over the examples, the showcase, the fixtures and the plans the tests
+   build, rounded up to thousands (the label relocation's largest storey, a living room 1.2 km long
+   with 200 bedrooms under it, reads 14,700,184; its largest whole plan, the 24-storey tower,
+   74,211,188). That largest storey counts 2,458,404 units of joinery and 295,996
+   tag tests, and 337,396 units of the split phase. The whole-compile caps follow the same rule over
+   the whole plan: the largest counts 3,491,280 units of joinery (a 24-storey tower of 200 flats a
+   floor); no plan's storeys sum past the corpus's largest single storey of tag tests or of the split
+   phase, so those two whole-compile caps are set equal to the storey caps (a whole-compile cap is
+   never lower than its storey cap). The one input left out of the joinery maximum is a hostile plan
+   a test builds to stop another budget (2,000 overlapping walls, 10,128,967 units); it stays under
+   the cap too. Only constructed inputs reach any cap, such as walls stacked a millimetre apart by
+   the hundred, one wall traced through about 5,000 or more points (the work grows with the points,
+   whatever the wall's shape), or hundreds of windows at one spot. Pinned by
+   `test/drawing-meter.test.ts`.
+4. **Raising any cap is the owner's call; lowering one follows the standing rule for budgets.** The
+   decision is reversed if a real user plan reaches any cap.
+5. **Known gaps.**
+   - Before the whole-compile caps, a compile was bounded only by storeys × cap (24 storeys just
+     under the joinery cap took about 100 s); constructed plans of two or more such storeys, which
+     compiled before, are now refused (owner ruling, 2026-12-15).
+   - The classification's cut index (openings) is not charged, and in the split phase a query that
+     shares several index cells with an entry visits it once per cell but is charged once: 600
+     identical walls stay under the split cap and take about 3.6 s.
+   - `lint()` holds the label total per run of its own drawing, not per rule. A plan of six storeys
+     each at the label cap still compiles in about 8 s, most of it label relocation up to the
+     run's cap, and lints in about 13 s, most of which is not.
+   - Memory at the caps is above the 512 MB item 4 states: about 0.6 to 0.8 GB at the split cap,
+     and about 3.3 GB at the classification cap.

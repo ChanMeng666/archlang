@@ -1,0 +1,8 @@
+plan "Roof window covered" {
+  units mm
+  wall id=shell exterior thickness 200 { (500,500) (11500,500) (11500,7500) (500,7500) close }
+  roof polygon (0,0) (12000,0) (12000,8000) (0,8000) ridge x pitch 60 eaves 2500
+  roof polygon (3000,0) (9000,0) (9000,3500) (3000,3500) rise up pitch 10 eaves 10500
+  roof_window id=partial at (3000,1900) width 1000 length 1600 roof roof_1
+  roof_window id=hidden at (7000,1900) width 1000 length 1600 roof roof_1
+}

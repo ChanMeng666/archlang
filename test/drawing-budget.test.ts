@@ -226,6 +226,10 @@ suite("the estimate is an upper bound on what is drawn", () => {
       `${shell}\n  door at (3000,0) width 900 wall w\n  window on w at 20% width 1200\n  window on w at 70% width 1200\n  dims auto`,
       `${shell}\n  room id=r2 at (0,0) size 4000x6000\n  window on w at 20% width 1200\n  dims auto all`,
       `  wall exterior thickness 200 { (0,0) arc (6000,0) radius 3000 (6000,4000) (0,4000) close }\n  room circle at (20000,0) radius 3000\n  dims auto all`,
+      // BW15.5: a `retaining` wall's soil band, two nodes per edge, straight and arc, open and closed.
+      "  wall id=w exterior thickness 300 retaining left { (0,0) (9000,0) (9000,6000) (0,6000) close }\n  room id=r at (0,0) size 9000x6000",
+      "  wall exterior thickness 200 retaining right { (0,0) arc (6000,0) radius 3000 (6000,4000) (0,4000) close }",
+      "  wall garden thickness 200 retaining left { (0,0) (4000,0) arc (8000,0) radius 2500 (8000,3000) }",
       `${shell}\n  furniture bed at (300,300) size 1500x2000\n  furniture upper_cabinet at (300,4000) size 3000x400\n  schedule rooms\n  legend`,
       `${shell}\n  zone a "A" { room id=z1 at (0,0) size 3000x3000 }\n  zone b "B" { room id=z2 at (3000,0) size 3000x3000 }\n  schedule rooms`,
     ];

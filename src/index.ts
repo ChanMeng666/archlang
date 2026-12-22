@@ -21,9 +21,10 @@
  *    resolves, everything else reads through accessors, and no serialisation can see them.
  *  - Internal IR facts: `_`-prefixed fields on the resolved IR types (`src/ir/types.ts`). They are
  *    not public API.
- *  - Global registries: `setGeometryBackend` (`src/geometry/backend.ts`), `registerElement`,
- *    `registerTheme`, `registerHatch` and `registerBackend` (`src/registry.ts`) mutate process-wide state. The per-call `plugins`,
- *    `hatches`, `themes` and `backend` options of {@link compile} do not; prefer them.
+ *  - Global registry: `setGeometryBackend` (`src/geometry/backend.ts`) mutates process-wide state.
+ *    `registerElement`, `registerTheme`, `registerHatch` and `registerBackend` (`src/registry.ts`)
+ *    only validate and return a value for the per-call `plugins`, `hatches`, `themes` and `backend`
+ *    options of {@link compile}; they install nothing.
  *  - A new internal fact: a side table keyed on the `ResolvedPlan` (ADR 0033's keep precedent),
  *    never a new `_` field and never a new global.
  */
@@ -36,7 +37,8 @@ import { clearCompileCache } from "./compile-memo.js";
 import { clearNetAreaMemo } from "./analyze/net-area-memo.js";
 import { clearLexCache } from "./lexer.js";
 import { clearLineTableCache } from "./diagnostics.js";
-import { clearParseCache } from "./parser.js";
+import { clearParseCache, parseUnmemoised, type ParseResult } from "./parser.js";
+import type { Registry } from "./registry.js";
 import { clearResolveCache } from "./ir.js";
 import { clearSceneMemo } from "./scene-memo.js";
 import { resetRerollCache } from "./reroll.js";
@@ -52,7 +54,7 @@ export type {
   Span,
   Severity,
 } from "./types.js";
-export { formatDiagnostic, offsetToLineCol } from "./diagnostics.js";
+export { formatDiagnostic, offsetToLineCol, strictDiagnostics } from "./diagnostics.js";
 // The remedy a diagnostic shows: its code's fix in the caller's table, or the root-first one when it
 // names a `cause` (RM9.4) — what the JSON, the CLI, the error cards and the playground panel show.
 export { diagnosticFix } from "./catalog-fix.js";
@@ -88,6 +90,8 @@ export { inputTooLarge, rateLimited, utf8ByteLength } from "./input-limit.js";
 export type { Applicability, FixEdit, FixSuggestion } from "./diagnostics.js";
 export { applyFixes, rankFixes } from "./fix-apply.js";
 export type { ApplyReport, ApplyFixesOptions } from "./fix-apply.js";
+// Why a `fix` run that applied nothing left each warning (the CLI's and MCP's `unfixedWarnings`).
+export { explainUnfixed, type UnfixedWarning } from "./fix-explain.js";
 export type * from "./ast.js";
 // Every value export of ast.ts is public API: the declaration bundler advertises each in the d.ts
 // (`export type *` above carries types only in the JS), so each is listed here by name and the
@@ -114,20 +118,42 @@ export {
   REL_ALIGN_CENTERS,
   REL_DIRS,
   REL_DIR_AXIS,
+  REPEATED_SETTING_SLOTS,
+  ROUTE_KINDS,
   SCHEDULE_SUBJECTS,
+  SITE_FIELDS,
   STRIP_DIRS,
   TITLE_FIELD_KEY,
   USE_KINDS,
   VERTICAL_DIRS,
   relAlignCounterpart,
 } from "./ast.js";
-// Source formatter: pure text→text, comment-preserving, idempotent.
-export { format } from "./format.js";
+// Source formatter: pure text→text, comment-preserving, idempotent. `formatChecked` also says
+// whether it refused a source that does not parse, with the parse diagnostics.
+export { format, formatChecked } from "./format.js";
+export type { FormatResult } from "./format.js";
 // `reroll`: detect ≥3 consecutive statements in arithmetic progression and offer
 // a proven-equivalent `for` loop (twin-compiled and byte-checked before it is
-// offered; ADR 0005 — never rewritten silently).
-export { reroll } from "./reroll.js";
-export type { RerollOptions, RerollSuggestion } from "./reroll.js";
+// offered; ADR 0005 — never rewritten silently). Bounded by a work budget;
+// `rerollChecked` also says whether it ran out.
+export { reroll, rerollChecked } from "./reroll.js";
+export type { RerollOptions, RerollResult, RerollSuggestion } from "./reroll.js";
+export type { ParseResult } from "./parser.js";
+
+/**
+ * Parse ArchLang source into its syntax tree, without linking imports or resolving anything.
+ * Returns `{ plan, diagnostics }`: `plan` is the parsed `PlanNode` (with an error, what the parser
+ * recovered around it) and `diagnostics` every lex and parse diagnostic, errors included; errors
+ * in the source come back as diagnostics, never thrown. `registry` adds plugin element keywords, as
+ * `createRegistry(plugins)` builds it (default: the built-in elements).
+ *
+ * Each call parses afresh and returns a tree and diagnostics no one else holds, so a caller may
+ * keep or change them: the tree `compile()` parses is memoised and shared between stages, and
+ * this never returns it nor enters its memo.
+ */
+export function parse(source: string, registry?: Registry): ParseResult {
+  return parseUnmemoised(source, registry);
+}
 // Vertical circulation: the shared semantics of `stair`/`elevator`/`escalator` —
 // which end a run is entered from, what it does to the nav grid, and (the part that only
 // exists across storeys) which shafts join which `level` blocks, and the lines a winder landing
@@ -155,7 +181,7 @@ export type {
 // Semantic summary: pure source→facts. `describe(source)` returns rooms
 // (areas, bboxes, adjacency), doors (what they connect), windows, and totals —
 // the channel a text-only agent uses to verify a plan without rendering it.
-export { describe } from "./describe.js";
+export { describe } from "./describe-full.js";
 // `describeLevel(summary, n)` narrows a multi-storey summary to ONE storey — that
 // level's facts become the top-level ones. A DISPLAY filter: `ok`/`diagnostics` stay
 // whole-plan. Exported because `arch describe --level` and the playground's storey
@@ -164,9 +190,8 @@ export { describe } from "./describe.js";
 export { describeLevel, PER_STOREY_OPTIONAL_KEYS } from "./describe.js";
 // The opt-in derived facts `describe(src, { facts })` can add (`symmetry`, `syntax`).
 export { DESCRIBE_FACTS, MAX_WASTE_PCT } from "./describe.js";
-// The CSV `arch takeoff --format csv` writes, from a summary read with the `quantities` fact, so
-// the Playground's Takeoff tab exports the same bytes.
-export { takeoffCsv } from "./analyze/takeoff.js";
+// The CLI and Playground use the same takeoff summary and CSV, including demolition rows.
+export { takeoffCsv, takeoffSummary } from "./analyze/takeoff.js";
 // An instance's rigid map as one canonical D4 value: `mirror y` and `rotate 180 mirror x`
 // describe differently (the summary echoes the spelling) and compare equal here.
 export { instanceTransform } from "./describe.js";
@@ -205,6 +230,8 @@ export type {
   OutdoorSummary,
   FenceSummary,
   SectionSummary,
+  RouteSummary,
+  RoofWindowSummary,
   RoomSummary,
   FloorArcSummary,
   DoorSummary,
@@ -213,8 +240,12 @@ export type {
   WindowSummary,
   OpeningSummary,
   HeightFacts,
+  WallHeightRow,
+  GroundOmitted,
   WallStatusFacts,
   WallStatus,
+  RetainingWall,
+  RetainingSide,
   FurnitureSummary,
   ClearFact,
   InstanceSummary,
@@ -226,6 +257,7 @@ export type {
   AxesSummary,
   AxisSummary,
   ScheduleRow,
+  OutdoorScheduleRow,
   ZoneSummary,
   FreedomReport,
   FreedomElement,
@@ -255,6 +287,7 @@ export type {
   KeepFact,
   KeepRedundancy,
   DependsEntry,
+  DependsUnknown,
   ContactFact,
   RoomEdge,
   DerivedWallDepends,
@@ -263,6 +296,7 @@ export type {
   ClearanceFacts,
   ClearanceObstacle,
   DoorwayFact,
+  FurnitureFact,
   HobFact,
   HobWindowFact,
   LandingFact,
@@ -277,7 +311,22 @@ export type {
   RoomQuantity,
   WallQuantity,
   WindowQuantity,
+  StairStepFact,
+  StairStepFlight,
+  StairStepLanding,
+  StairUnderRoofFact,
+  HeadroomFacts,
+  HeadroomLine,
+  HeadroomOmitted,
+  HeadroomRoom,
+  HeadroomUncovered,
+  WoflvFacts,
+  WoflvRoom,
+  WoflvWithheld,
 } from "./describe.js";
+// A roof carried up to the storeys above its own, as the surface over them.
+export { carriedRoofs } from "./analyze/carried-roof.js";
+export type { CarriedRoof, FloorLine, PlanBox } from "./analyze/carried-roof.js";
 // Structured JSON I/O: the machine-native RPLAN/DStruct2Design plan shape.
 // `planFromJson` builds a PlanNode from JSON (catalogued E_JSON_* on bad shape),
 // `planToJson` projects a resolved plan OUT with enrichments (area/floor_polygon/
@@ -349,6 +398,7 @@ export {
   validateIntent,
   intentFromJson,
   feedbackForResult,
+  intentScope,
   compileIntent,
   checkPredicates,
   projectSubscores,
@@ -367,6 +417,10 @@ export type {
   IntentMeasure,
   IntentMeasureReading,
   IntentUnmeasuredReason,
+  AdjacencyContact,
+  IntentScope,
+  IntentBasis,
+  NetVerdict,
 } from "./intent.js";
 export type { GrossAreaReason } from "./analyze/gross-area.js";
 export type { ClearHeightOmitted } from "./datum.js";
@@ -392,8 +446,10 @@ export { unifiedDiff } from "./unified-diff.js";
 // Change impact (plan-soundness PS4.2): twin-compile two sources (or one with a `let`
 // overridden) and report what changed and why (the `depends` chain), what held although a
 // dependency changed, and the diagnostics that broke or healed. `arch impact` prints it.
+export type { IdDeltas } from "./id-deltas.js";
 export { impact, applyLetOverride, MAX_WHY_DEPTH } from "./impact.js";
 export type {
+  ImpactAreaDelta,
   ImpactChange,
   ImpactContact,
   ImpactDiagnostic,
@@ -403,6 +459,8 @@ export type {
   ImpactOptions,
   ImpactReport,
   ImpactStep,
+  ImpactTotals,
+  ImpactUnknown,
   KeepImpact,
   LetOverride,
 } from "./impact.js";
@@ -480,6 +538,16 @@ export type {
 // compile warnings, validity, drafting, intent, profile, taste, info. Pure; reads results only.
 export { nextDiagnostic, NEXT_TIERS } from "./next.js";
 export type { NextInput, NextItem, NextTier } from "./next.js";
+// The language reference by topic (AF43): one slice of `spec.llm.md` (a section, or an Elements line)
+// per topic, cut from the spec text the caller passes; and the topics `next.see` names for a code.
+export {
+  lookupReference,
+  MAX_REFERENCE_TOPICS,
+  REFERENCE_TOPICS,
+  topicsForCode,
+  withSee,
+} from "./spec-reference.js";
+export type { ReferenceLookup, SpecTopic, UnknownTopic } from "./spec-reference.js";
 // Explicit opt-in source-to-source corrector (ADR 0006): never part of compile().
 export { repair } from "./repair.js";
 export type { RepairResult, RepairChange, RepairNote } from "./repair.js";
@@ -591,10 +659,13 @@ export type {
   RElevator,
   REscalator,
   RRoof,
+  RRoofSurface,
   RVoid,
   ROutdoor,
   RFence,
   RSection,
+  RRoute,
+  RRoofWindow,
 } from "./ir.js";
 // Scene IR (the backend-neutral drawing target) + its builder. Backends consume
 // a Scene: `toDxf(scene)` / `toPdf(scene)`; build one with `toScene(ir)` or read
@@ -633,7 +704,7 @@ export {
   toCompass,
   windowFacingPage,
 } from "./site.js";
-export type { CompassLetter, SiteFacts, SymbolicFacing } from "./site.js";
+export type { CompassLetter, SiteFacts, SiteLotFacts, SymbolicFacing } from "./site.js";
 export type {
   CadPart,
   CadTurn,
@@ -677,7 +748,8 @@ export type { PaperOrientation, PaperSize, PaperSpec, ResolvedSheet, SheetFitInp
 // Sheet tables: the `schedule rooms` room schedule and the `legend` derived from
 // the plan's hatches + fixture symbols. Exposed so a tool can render or audit the same
 // rows the drawing prints (`describe().schedule` is the schedule half as data).
-export { roomSchedule, legendEntries } from "./sheet-tables.js";
+export { roomSchedule } from "./analyze.js";
+export { legendEntries } from "./sheet-tables.js";
 export type { RoomSchedule, ScheduleGroup, LegendEntry } from "./sheet-tables.js";
 export { toDxf } from "./export/dxf.js";
 export { toPdf } from "./export/pdf.js";
@@ -727,6 +799,7 @@ export type {
   ThemePlugin,
   HatchPlugin,
   HatchMetaInput,
+  ElementReads,
 } from "./registry.js";
 export type { SheetText, SheetTextEntry } from "./sheet-text.js";
 // World seam: the compiler's window onto its environment (import reads,

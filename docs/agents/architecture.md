@@ -1,10 +1,10 @@
 # Architecture & conventions
 
-The pipeline and the rules that cross modules. Every module (what it is, what it charges, who
-imports it) is the generated [`module-map.md`](module-map.md) (`npm run gen:module-map`), built from
+The pipeline and the rules that cross modules. Every module (what it is, what it charges) is the
+generated [`module-map.md`](module-map.md) (`npm run gen:module-map`), built from
 each file's own header; the exports of `src/index.ts` are [`public-surface.md`](public-surface.md).
 A fact about one module lives in that module's header, not here. The workspace seam allow-list is
-[`workspace-seams.md`](workspace-seams.md).
+[`workspace-seams.md`](workspace-seams.md). Every id prefix (`RM`, `SR`, `PS` …) is registered in [`ids.md`](ids.md).
 
 
 ## Pipeline
@@ -61,8 +61,12 @@ source (.arch)
   theme draws outlines only, and its bytes never move with the tints.
 - **Opt-in output leaves the default byte-identical** (`annotate`, `accessible`, `--error-svg`,
   heights, `--view`); never emit annotation unconditionally.
-- **Heights draw nothing** (`src/datum.ts`): `describe()` and Plan JSON report them only when the
-  source authored one, gated by the single whole-plan flag `ResolvedPlan._heightsAuthored`.
+- **Heights draw nothing by default** (`src/datum.ts`). RM-D188 permits opt-in clear-height contours,
+  their labels and selected room schedule cells. The contours are `overlays: ["headroom"]`
+  (`src/overlays/headroom.ts`): `compileUncached` alone hands the pipeline that layer, which draws
+  describe's `headroom` lines and a `ridge x|y` roof's ridge after a storey's every node and after its Scene is offered to `lint()`;
+  the DXF numbers them and the PDF draws them after everything else (RM-D241). `describe()` and Plan JSON report heights only when
+  the source authored one, gated by the single whole-plan flag `ResolvedPlan._heightsAuthored`.
   Elevation accumulates the storeys below. **The view measures nothing**: `describe()` never
   imports `src/view/`, and `src/view/` uses no `Math.cos/sin/tan/atan` (not exactly rounded across
   platforms). A view refuses (exit 3) rather than falling back to the plan.

@@ -32,8 +32,10 @@ const planWith = (line: string): string => `plan "p" {\n  units mm\n  ${WALL}\n 
 const REPORTED = planWith("legend\n  axes { x at 0, 4000 y at 0 }");
 
 /** One line per clause: each is the only thing its plan drops. */
-const ONE_LINE: Array<[Exclude<PlanJsonDroppedClause, "keep" | "level">, string]> = [
+const ONE_LINE: Array<[Exclude<PlanJsonDroppedClause, "keep" | "level" | "datum">, string]> = [
   ["poche hatch", "wall id=h exterior thickness 200 material poche scale 2 { (0,4000) (4000,4000) }"],
+  // BW15.4: an annotation the document has no field for.
+  ["wall retaining", "wall id=k garden thickness 250 retaining left { (0,4000) (4000,4000) }"],
   ["circle", "room id=c circle at (9000,1500) radius 1000"],
   ["label at", 'room id=l at (5000,0) size 2000x2000 label "L" at (5500,500)'],
   ["column order", "column id=k at (5000,0) size 300x300\n  furniture id=b bed at (5500,0) size 1000x2000"],
@@ -50,9 +52,19 @@ const ONE_LINE: Array<[Exclude<PlanJsonDroppedClause, "keep" | "level">, string]
   ["zone", 'zone west "West" { room id=z at (5000,0) size 2000x2000 }'],
   ["axes", "axes { x at 0, 4000 y at 0 }"],
   ["site boundary", "site { street south boundary (0,0) (5000,0) (5000,4000) }"],
+  ["site ground", "site { street south ground -450 }"],
+  // BW15.1: ±0's absolute elevation and its vertical datum, a label the document has no field for.
+  ["site datum", 'site { street south datum 680960 "DHHN2016" }'],
+  // BW15.2: the ground's triangles, which the document has no field for.
+  ["site terrain", "site { street south terrain { tri (0,0,0) (4000,0,0) (0,3000,0) } }"],
+  // RM-D144: a site with no `street` is left out of the document, its `hemisphere` with it.
+  ["site hemisphere", "site { hemisphere south }"],
   ["schedule rooms", "schedule rooms"],
   ["schedule openings", "schedule openings"],
+  ["schedule outdoor", "schedule outdoor"],
   ["legend", "legend"],
+  // RM9.103: a plan-level drawing switch the document has no field for, reported with no route too.
+  ["show route", "show route ped"],
   ["hidden", "north hidden"],
   ["notes", 'notes "one" "two"'],
   ["sheet text", 'sheet text { total "SUMME" }'],
@@ -127,6 +139,29 @@ describe("every clause is reported on the plan that has it, and alone", () => {
     const r = await renderArtifact(planWith(stairs.join("\n  ")), "json", ARGS, ".", "all");
     expect(r.notes?.[0]).toContain("leaves out 7 stairs: s0, s1, s2, s3, s4 and 2 more (");
     expect(r.dropped?.[0]?.ids).toHaveLength(7);
+  });
+
+  // RM9.103: with no route in the plan the line used to vanish from the export without a word.
+  it("`show route` is reported by the kinds it names, with or without a route", async () => {
+    const bare = planToJson(planWith("show route ped\n  show route fire"));
+    expect(bare.dropped).toEqual([{ clause: "show route", count: 2, ids: ["ped", "fire"] }]);
+    // The report is beside the document: the line adds nothing to it.
+    expect(bare.json).toEqual(planToJson(planWith("")).json);
+    expect((await renderArtifact(planWith("show route ped"), "json", ARGS, ".", "all")).notes).toEqual([
+      "note: Plan JSON carries no `show route` switches; this export leaves out 1 kind shown by `show route`: ped (the .arch source still holds it)",
+    ]);
+    // The parser keeps a kind once, so a repeated line counts as one kind, in the order first written.
+    const repeated = planWith("show route ped\n  show route service\n  show route ped");
+    expect(planToJson(repeated).dropped).toEqual([{ clause: "show route", count: 2, ids: ["ped", "service"] }]);
+    expect((await renderArtifact(repeated, "json", ARGS, ".", "all")).notes).toEqual([
+      "note: Plan JSON carries no `show route` switches; this export leaves out 2 kinds shown by `show route`: ped, service (the .arch source still holds them)",
+    ]);
+    // With a route, the route and the switch are each their own row.
+    const routed = planToJson(planWith("route id=w ped (0,-500) (4000,-500)\n  show route ped"));
+    expect(routed.dropped).toEqual([
+      { clause: "route", count: 1, ids: ["w"] },
+      { clause: "show route", count: 1, ids: ["ped"] },
+    ]);
   });
 
   it("an empty block drops nothing, so it says nothing", () => {
@@ -210,6 +245,18 @@ describe("a multi-storey plan answers for the export in hand", () => {
   it("and the other storey the other way round", async () => {
     const one = await renderArtifact(TWO_STOREYS, "json", ARGS, ".", { level: 1 });
     expect(clauses(one.dropped)).toEqual(["level", "void", "legend"]);
+  });
+
+  it("a `datum level` is a plan-wide row, after the storeys' (BW11)", () => {
+    const withDatum = TWO_STOREYS.replace("  legend\n", "  legend\n  datum level 2\n");
+    expect(planToJson(withDatum).dropped).toEqual([
+      { clause: "level", count: 1, text: 'level 1 "Ground floor"', level: 1 },
+      { clause: "void", count: 1, ids: ["v"], level: 1 },
+      { clause: "level", count: 1, text: "level 2", level: 2 },
+      { clause: "stair", count: 1, ids: ["s"], level: 2 },
+      { clause: "datum", count: 1, text: "datum level 2" },
+      { clause: "legend", count: 1 },
+    ]);
   });
 });
 

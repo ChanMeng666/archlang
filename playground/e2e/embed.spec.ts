@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { expectReadableAtBothWidths } from "../../e2e/control-contrast.js";
 import { BROKEN_PLAN, SIMPLE_PLAN, embedHash, waitForPlan, watchForProblems } from "./fixtures.js";
 
 /**
@@ -20,6 +21,12 @@ import { BROKEN_PLAN, SIMPLE_PLAN, embedHash, waitForPlan, watchForProblems } fr
  * depends on persisted state must never be tagged.
  */
 test.describe("embed page", () => {
+  test("embed controls stay readable", async ({ page }) => {
+    await page.goto(`/embed.html${await embedHash(SIMPLE_PLAN)}`);
+    await waitForPlan(page);
+    await expectReadableAtBothWidths(page);
+  });
+
   test("renders a plan from a #z= link", { tag: "@prod" }, async ({ page }) => {
     await page.goto(`/embed.html${await embedHash(SIMPLE_PLAN)}`);
     await waitForPlan(page);
@@ -82,7 +89,7 @@ test.describe("embed page", () => {
     await page.locator("#embedSrc").fill(BROKEN_PLAN);
     // The error strip appears…
     await expect(page.locator("#embedErr")).toBeVisible();
-    await expect(page.locator("#embedErr")).toContainText(/error/i);
+    await expect(page.locator("#embedErr")).toHaveText(/^\d+ errors?: .+Showing the previous plan\.$/s);
     // …but the plan that already rendered stays on screen (the last-good latch).
     expect(await page.locator(".pz-stage svg").getAttribute("viewBox")).toBe(good);
   });
@@ -93,6 +100,7 @@ test.describe("embed page", () => {
     await page.goto(`/embed.html${await embedHash(BROKEN_PLAN)}`);
     // No good render to keep, so `onError: "svg"` renders the card instead of a blank box.
     await expect(page.locator("#embedErr")).toBeVisible();
+    await expect(page.locator("#embedErr")).not.toContainText("Showing the previous plan.");
     await expect(page.locator(".pz-stage svg")).toBeVisible();
     await expect(page.locator(".pz-stage svg")).toContainText(/error/i);
   });

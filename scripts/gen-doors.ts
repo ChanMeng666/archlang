@@ -7,11 +7,32 @@
  *
  * `site-shared/doors.json` holds every way in (ChatGPT app, claude.ai connector, agent prompt and
  * commands, VS Code, playground) with a per-surface order; both sites import it.
+ *
+ * It also owns the surfaces' playground permalinks (card SR7.1d): after the block, every stale `#z=`
+ * hash (the README's plan and 3D cells) is re-minted from the example it opens
+ * (`scripts/readme-permalinks.ts`), so editing a linked example needs only `npm run gen:doors`.
+ *
+ * It also writes the package list from `site-shared/community.json` (card RM9.205,
+ * `scripts/community-list.ts`): a block in `llms.txt`, the whole of `docs-site/extend.md` from its
+ * template `scripts/templates/extend.md`, and the served `docs-site/public/community.json`.
+ *
+ * The root README is written whole (card RM9.241) from its template `scripts/templates/README.md`,
+ * which holds the doors block and the package list empty: the local hook refuses a hand edit of any
+ * `gen:doors` artifact, hand-written part included, so the README's words live in the template.
  */
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { linkableExamples, refreshPermalinks } from "./readme-permalinks.js";
+import { isDirectRun } from "./direct-run.js";
+import {
+  BLOCK_SURFACES as COMMUNITY_BLOCK_SURFACES,
+  PAGE_SURFACES as COMMUNITY_PAGE_SURFACES,
+  SERVED as COMMUNITY_JSON,
+  SURFACES as COMMUNITY_SURFACES,
+  writeCommunity,
+} from "./community-list.js";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 
@@ -57,12 +78,28 @@ export const loadDoors = (): Doors =>
   JSON.parse(readFileSync(resolve(ROOT, "site-shared/doors.json"), "utf8")) as Doors;
 
 /** One surface: the file, its order key, and the heading to insert before on the first run. */
-export const SURFACES = [
-  { file: "README.md", order: "readme", anchor: "## What you get" },
+interface DoorsSurface {
+  file: string;
+  order: string;
+  anchor: string;
+}
+
+/**
+ * The root README (card RM9.241): written whole from its template `scripts/templates/README.md`, which
+ * holds this block and the package list empty; `writeCommunity` writes the file, with this block
+ * filled in first ({@link readmeFill}). The README is never read back.
+ */
+export const README_SURFACE: DoorsSurface = { file: "README.md", order: "readme", anchor: "## What you get" };
+
+/** The surfaces with a hand-written part: {@link main} reads each back and replaces only its block. */
+export const BLOCK_SURFACES: readonly DoorsSurface[] = [
   { file: "packages/mcp/README.md", order: "npmMcp", anchor: "## If your agent has a shell" },
   { file: "editors/vscode/README.md", order: "vscode", anchor: "## Features" },
   { file: "llms.txt", order: "llms", anchor: "## Key documents" },
-] as const;
+];
+
+/** Every surface the doors block goes in. */
+export const SURFACES: readonly DoorsSurface[] = [README_SURFACE, ...BLOCK_SURFACES];
 
 function bullet(d: Doors, key: string, compact: boolean): string {
   const x = d.doors;
@@ -92,13 +129,29 @@ function bullet(d: Doors, key: string, compact: boolean): string {
  * The coding-agent door as the root README shows it: the prompt to paste as a copyable block, then
  * the MCP commands and the skills listing. The README is the npm page and the one surface where a
  * developer with an agent lands first (PS-D2), so it gets the whole prompt rather than one line.
+ * The prompt and the commands sit in a `<details>` (GitHub and npm both render one, code block and
+ * all): the door stays first and one press away, and a reader who is just looking meets a
+ * short list instead of a wall of commands (RM-D312).
  */
 function agentPromptDoor(d: Doors): string {
   const a = d.doors.agent;
   const mcpLine = a.mcpJsonNote
     ? `Or add the MCP server: \`${a.claudeCodeHttp}\` (locally, \`${a.claudeCodeLocal}\`). The skills are listed on [skills.sh](${a.skills.url}). (${a.mcpJsonNote})`
     : `Or add the MCP server: \`${a.claudeCodeHttp}\` (locally, \`${a.claudeCodeLocal}\`). The skills are listed on [skills.sh](${a.skills.url}).`;
-  return [`**${a.label}:** paste this prompt.`, "", "```text", ...d.agentPrompt, "```", "", mcpLine].join("\n");
+  return [
+    `**${a.label}:** paste this prompt.`,
+    "",
+    "<details>",
+    "<summary>Show the prompt, and the MCP server commands</summary>",
+    "",
+    "```text",
+    ...d.agentPrompt,
+    "```",
+    "",
+    mcpLine,
+    "",
+    "</details>",
+  ].join("\n");
 }
 
 export function renderDoorsBlock(d: Doors, orderKey: string): string {
@@ -147,13 +200,71 @@ export function applyDoors(text: string, block: string, anchor: string): string 
   return `${text.slice(0, at + 1)}${b}${eol}${text.slice(at)}`;
 }
 
-function main(): void {
-  const d = loadDoors();
-  for (const s of SURFACES) {
-    const path = resolve(ROOT, s.file);
-    writeFileSync(path, applyDoors(readFileSync(path, "utf8"), renderDoorsBlock(d, s.order), s.anchor));
-    process.stdout.write(`✓ doors block in ${s.file}\n`);
-  }
+/** A template's text, refused unless it holds the doors block empty: words between its markers would never be published. */
+export function doorsTemplateText(text: string, template: string): string {
+  if (!text.includes(`${START}\n${END}`) && !text.includes(`${START}\r\n${END}`))
+    throw new Error(`${template}: keep the doors block empty (${START} then ${END} on the next line)`);
+  return text;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main();
+/** Keep the installed check self-contained and use its actual plan and element in both copyable programs. */
+function extensionExamples(text: string, proof: string): string {
+  return text.replace(/^%(workshop|deskpad)%$/gm, (_, name: string) => {
+    const part = proof.split(`// gen:doors ${name}\n`)[1]?.split(`\n// end ${name}`);
+    if (part?.length !== 2 || !part[0]) throw new Error(`installed_proof.mjs: missing ${name} example`);
+    return part[0];
+  });
+}
+
+/** Fill the extension page and the README from the same start, before the package lists go in. */
+export function readmeFill(
+  d: Doors,
+  examples: ReturnType<typeof linkableExamples>,
+  surfaces: readonly { file: string; template: string }[] = COMMUNITY_PAGE_SURFACES,
+): (file: string, text: string) => string {
+  const proof = readFileSync(resolve(ROOT, "tools/extend-without-fork/installed_proof.mjs"), "utf8");
+  return (file, text) => {
+    if (file === "docs-site/extend.md") return extensionExamples(text, proof);
+    if (file !== README_SURFACE.file) return text;
+    const s = README_SURFACE;
+    const template = surfaces.find((p) => p.file === file)?.template;
+    if (template === undefined) throw new Error(`${file}: no template row in scripts/community-list.ts PAGE_SURFACES`);
+    const doors = applyDoors(doorsTemplateText(text, template), renderDoorsBlock(d, s.order), s.anchor);
+    const extend = readFileSync(resolve(ROOT, "scripts/templates/extend.md"), "utf8");
+    const start = /<!-- extension:start -->\n([\s\S]+?)\n<!-- extension:end -->/.exec(extend)?.[1];
+    if (!start || !doors.includes("<!-- extension-start -->")) throw new Error("missing extension start markers");
+    return refreshPermalinks(doors, examples).replace("<!-- extension-start -->", () =>
+      extensionExamples(start, proof),
+    );
+  };
+}
+
+export function main(): void {
+  const d = loadDoors();
+  const examples = linkableExamples(ROOT);
+  for (const s of BLOCK_SURFACES) {
+    const path = resolve(ROOT, s.file);
+    const doors = applyDoors(readFileSync(path, "utf8"), renderDoorsBlock(d, s.order), s.anchor);
+    writeFileSync(path, refreshPermalinks(doors, examples));
+    process.stdout.write(`✓ doors block and permalinks in ${s.file}\n`);
+  }
+  // The root README is written whole from its template, doors block and permalinks included.
+  writeCommunity(readmeFill(d, examples));
+  process.stdout.write(`✓ doors block and permalinks in ${README_SURFACE.file}\n`);
+}
+
+/** Every file `gen:doors` writes (`scripts/generators.ts`). */
+export const DOORS_ARTIFACTS: readonly string[] = [
+  ...new Set([...SURFACES.map((s) => s.file), ...COMMUNITY_SURFACES.map((s) => s.file), COMMUNITY_JSON]),
+];
+
+/**
+ * The files `gen:doors` rewrites only in part (`partial` in `scripts/generators.ts`): every surface it
+ * reads back to keep what lies outside its block. The templated surfaces (`README.md`,
+ * `docs-site/extend.md`) and the served `community.json` are written whole from their sources.
+ */
+export const DOORS_PARTIAL: readonly string[] = [
+  ...new Set([...BLOCK_SURFACES.map((s) => s.file), ...COMMUNITY_BLOCK_SURFACES.map((s) => s.file)]),
+];
+
+if (isDirectRun(import.meta.url)) main();

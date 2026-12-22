@@ -22,7 +22,8 @@
  * ### Conservative by construction
  *
  * A label is relocated **only when its text box actually collides** — more than
- * {@link COLLIDE_MIN} of its own area buried in an obstacle or an already-placed label.
+ * {@link COLLIDE_MIN} of its own area buried in an obstacle or an already-placed label, or, for a
+ * ground surface's label, a chain's line or one of the surface's own edge lines run through it.
  * A plan whose labels are clear is not searched at all and its bytes are unchanged,
  * which is the property every drawing shipped before this pass relies on. And it never moves
  * further off its own floor than its anchor stands, read at the width drawn (`inkWidth`): a
@@ -31,7 +32,17 @@
  * this pass cannot clear goes to `fitLabels` (`src/label-fit.ts`), which runs next and may shrink
  * it, and whose leader step may then lead a label it still cannot clear off its floor (card AL3b,
  * ADR 0035); what is left over something after that is `W_ANNOTATION_OVERLAP`'s to report. That rule
- * reads rooms only, so an `outdoor` surface's label is not reported.
+ * never reports an `outdoor` surface's label as the text printed over something (it neither shrinks
+ * nor wraps); it names one only as what a `dims auto` number is printed over (card SR7.71), or what a
+ * chain's line or tick runs through (card SR7.74), where this pass found no clear ground for it. The
+ * numbers are boxes among the obstacles; a chain's line encloses no area, so a surface's label reads
+ * it by the rule's own line test instead (`offChains`, {@link ChainLines}, card SR7.74b), and is also
+ * tried in each cell the chains, their figures and ticks leave across its ground's bounding box, since
+ * their tiers stand a little more than a label's height apart, finer than the lattice below. The lines a
+ * surface draws of its own (its outline's edges and its railings) are read by the same line test
+ * (`edges`, card SR7.74k), apart from the score: a label one of them runs through moves only to a
+ * place none does that is no more crowded by every other measure, and stays where no such place
+ * is found. No rule reports them.
  *
  * ### Determinism, and the order of the source
  *
@@ -77,18 +88,30 @@
 
 import type { Point } from "./ast.js";
 import type { CompileWork } from "./compile-work.js";
-import { segmentRectangle, segmentsOfWall } from "./geometry.js";
+import { add, length, mul, segmentRectangle, segmentsOfWall, sub } from "./geometry.js";
 import { arcTessellate } from "./geometry/arc.js";
 import type { BBox } from "./geometry/rect.js";
 import { overlap1d } from "./geometry/rect.js";
-import { GridIndex } from "./geometry/grid-index.js";
-import { pointInPolygon, polygonBounds, rectAreaOutside, rectInsidePolygon } from "./geometry/polygon.js";
+import { CELL_FILL_READS, CELL_WALK_READS, cellsFilled, GridIndex, type GridBox } from "./geometry/grid-index.js";
+import { chargeDraw, LabelStopSignal } from "./draw-meter.js";
+import { convexMeet, pointInPolygon, polygonBounds, rectAreaOutside, rectInsidePolygon } from "./geometry/polygon.js";
 import { ROOF_LAYER } from "./elements/roof.js";
 import { OUTDOOR_LAYERS } from "./elements/outdoor.js";
-import type { ResolvedPlan } from "./ir.js";
+import { LABEL_CLEAR, ROUTE_LAYERS, routeLabelPlaces, routeLabelPrim, routeWings } from "./elements/route.js";
+import type { ResolvedPlan, RRoute } from "./ir.js";
 import type { RenderSizes, SceneNode, ScenePrim } from "./scene.js";
 import { textWidth } from "./text-metrics.js";
-import { balancedLines, fewestLines, inkExtent, LABEL_LINE_PITCH, symbolExtent, textExtent } from "./text-layout.js";
+import {
+  type Box,
+  balancedLines,
+  fewestLines,
+  grow,
+  inkExtent,
+  LABEL_LINE_PITCH,
+  symbolExtent,
+  textBox,
+  textExtent,
+} from "./text-layout.js";
 
 /**
  * One labelled area and the node range it contributed to the Scene. `toScene` records it
@@ -110,6 +133,19 @@ export interface LabelGroup {
   fixed: boolean;
   /** The name may wrap onto several lines ({@link wrapLabels}) — a room's, not a surface's. */
   wrap?: true;
+  /**
+   * The label keeps off the `dims auto` chains' lines and ticks ({@link ChainLines}) — a
+   * surface's, which stands on the ground those chains run across and which `W_ANNOTATION_OVERLAP`
+   * reads against them (card SR7.74b); not a room's, whose floor lies inside the outer faces the
+   * chains stand off.
+   */
+  offChains?: true;
+  /**
+   * The lines the surface draws of its own, its outline's edges and its railings (`edgeLines`,
+   * `src/label-fit.ts`), which its label is kept off where a place clear of them is no more crowded
+   * (card SR7.74k). Absent on a room's group, and on a surface that draws no line.
+   */
+  edges?: ChainLines;
   /** Index of the element's first node in the Scene's node list. */
   from: number;
   /** Index one past its last. */
@@ -154,6 +190,72 @@ const W_OBSTACLE = 250;
 const W_PLACED = 10_000;
 /** How far a candidate may be preferred away from the anchor (planscript's `·4`). */
 export const W_DISTANCE = 4;
+/**
+ * Score weight per `dims auto` chain span run through one of the label's texts (card SR7.74b): as
+ * bad as the text wholly buried in drawn geometry, since a line through a text is an overprint the
+ * reader has to untangle all the same, and still well short of {@link W_PLACED}.
+ */
+const W_CHAIN = W_OBSTACLE;
+
+/**
+ * The `dims auto` chains as the label placer reads them (card SR7.74b), built by `chainLines`
+ * (`src/label-fit.ts`) from the chains `toScene` drew and handed in by it, so this module reads the
+ * one test `W_ANNOTATION_OVERLAP` reports a chain's line by and does not copy it.
+ */
+export interface ChainLines {
+  /** How many chain spans run through a text as drawn: their line or a tick enters its ink box. */
+  through(prim: Extract<ScenePrim, { t: "text" }>): number;
+  /**
+   * Every chain span whose strokes meet `box`, in the order they are drawn: the extent of its
+   * dimension line, and of each of its strokes (the line and the tick at either end).
+   */
+  near(box: BBox): readonly { line: BBox; strokes: readonly BBox[] }[];
+}
+
+/**
+ * The most gaps one {@link gapCentres} call gives: between chains per axis, or runs along one gap.
+ * The first ones in order along the axis are kept, so on a band with more (a long balcony under a
+ * chain of many figures) only its left or top ones are tried (card SR7.74j).
+ */
+const MAX_CHAIN_GAPS = 8;
+
+/**
+ * Where a block `[lo, hi]` (its extent along one axis, as it is drawn now) is centred in each gap
+ * the boxes' extents leave along that axis within `[from, to]`, as a shift of the block: the places
+ * between two chains, or between a chain and an end of `[from, to]`, or along such a gap between
+ * what stands in it, that the block fits in with room to spare. The caller passes the extent of the
+ * ring's bounding box, not its outline (card SR7.74j): on a ground that does not fill its box (an L)
+ * a place centred in a gap can stand off the ground, and the filters every place passes then drop
+ * it. `across` gives the extent of a box along the axis, or `null` for a box that does not cut it.
+ * In order along the axis, at most {@link MAX_CHAIN_GAPS}.
+ */
+function gapCentres(
+  strokes: readonly BBox[],
+  across: (b: BBox) => [number, number] | null,
+  from: number,
+  to: number,
+  lo: number,
+  hi: number,
+): number[] {
+  const cuts: [number, number][] = [];
+  for (const b of strokes) {
+    const c = across(b);
+    if (c) cuts.push(c);
+  }
+  cuts.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  const out: number[] = [];
+  let at = from;
+  const gap = (end: number): void => {
+    if (end - at > hi - lo && out.length < MAX_CHAIN_GAPS) out.push((at + end) / 2 - (lo + hi) / 2);
+  };
+  for (const [c0, c1] of cuts) {
+    if (c0 > at) gap(Math.min(c0, to));
+    if (c1 > at) at = c1;
+    if (at >= to) return out;
+  }
+  gap(to);
+  return out;
+}
 
 /**
  * A labelled area's text as this pass reads it: its box at the wider of the shared estimate and the
@@ -304,11 +406,19 @@ export function primBBox(prim: ScenePrim): BBox | null {
  * stay finite (so that a zero factor never meets an infinite one): a box or query outside
  * {@link GRID_SAFE} is visited on every query, or answered by the plain loop.
  *
+ * `pay`, when given, is told the reads each step costs before it is taken (card RM9.152): a box pushed,
+ * each grid cell a box fills ({@link CELL_FILL_READS}), each cell a query walks
+ * ({@link CELL_WALK_READS}, as `costedOverlapIndex` pays one off the fallback; on the fallback, what the
+ * unpriced index reports), each bucket's entries before they are
+ * visited, and each term summed and the sort of the hits ({@link SUM_TERM_READS}). A `pay` that throws
+ * stops the work there, before anything unpaid is read or allocated. Without it nothing is counted.
+ *
  * Exported for that oracle only; not part of the public surface.
  */
 export class BoxSums {
   readonly boxes: BBox[] = [];
   private readonly cell: number;
+  private readonly pay: ((reads: number) => void) | undefined;
   /** Built on the first query that needs it (a small plan never does), then kept current. */
   private grid: GridIndex<number> | undefined;
   /** Boxes the grid cannot hold soundly: visited by every query. */
@@ -319,13 +429,35 @@ export class BoxSums {
   private seen = new Int32Array(64);
   private stamp = 0;
 
-  constructor(cell: number) {
+  constructor(cell: number, pay?: (reads: number) => void) {
     this.cell = cell;
+    this.pay = pay;
   }
 
   push(b: BBox): void {
+    this.pay?.(1 + (this.grid ? this.fillReads(b) : 0));
     this.boxes.push(b);
     if (this.grid) this.index(this.boxes.length - 1);
+  }
+
+  /** The reads indexing `b` costs: {@link CELL_FILL_READS} a cell it fills, one for a loose box. */
+  private fillReads(b: BBox): number {
+    return gridSafe(b) ? cellsFilled(gridBox(b), this.grid?.cellSize ?? this.cellSize()) * CELL_FILL_READS : 1;
+  }
+
+  /** The cell the grid is built with (`GridIndex` takes a cell of at most 0 as 1). */
+  private cellSize(): number {
+    return this.cell > 0 ? this.cell : 1;
+  }
+
+  /** Pay for a query's walk of `q` before it is made: its cells (or, on the fallback, what the walk
+   *  reports as it goes) and the loose boxes; each bucket's entries are paid before they are read. */
+  private payWalk(q: GridBox): ((reads: number) => void) | undefined {
+    const pay = this.pay;
+    if (!pay) return undefined;
+    if (!this.grid!.takesFallback(q)) pay(this.grid!.rangeCells(q) * CELL_WALK_READS);
+    pay(this.loose.length);
+    return pay;
   }
 
   private index(i: number): void {
@@ -338,20 +470,29 @@ export class BoxSums {
    *  order — the plain loop's running sum continued from where it stood after `from` boxes. */
   sum(rect: BBox, from = 0, base = 0): number {
     const boxes = this.boxes;
+    const pay = this.pay;
     let sum = base;
     // A short tail is cheaper to walk than to look up; either way the terms are the same.
     if (boxes.length - from <= DIRECT_TAIL || !gridSafe(rect)) {
+      pay?.((boxes.length - from) * SUM_TERM_READS);
       for (let i = from; i < boxes.length; i++) sum += overlapArea(rect, boxes[i]!);
       return sum;
     }
     if (!this.grid) {
+      if (pay) {
+        let fill = 0;
+        for (const b of boxes) fill += gridSafe(b) ? cellsFilled(gridBox(b), this.cellSize()) * CELL_FILL_READS : 1;
+        pay(boxes.length + fill);
+      }
       this.grid = new GridIndex<number>(this.cell);
       for (let i = 0; i < boxes.length; i++) this.index(i);
     }
     let n = 0;
     let hits = this.hits;
     if (this.seen.length < boxes.length) {
-      const grown = new Int32Array(Math.max(boxes.length, this.seen.length * 2));
+      const length = Math.max(boxes.length, this.seen.length * 2);
+      pay?.(length);
+      const grown = new Int32Array(length);
       grown.set(this.seen);
       this.seen = grown;
     }
@@ -372,16 +513,128 @@ export class BoxSums {
       }
       hits[n++] = i;
     };
-    this.grid.forEach({ minX: rect.x, minY: rect.y, maxX: rect.x + rect.w, maxY: rect.y + rect.h }, take);
+    const q: GridBox = gridBox(rect);
+    const walk = this.payWalk(q);
+    this.grid.forEachBucket(
+      q,
+      (bucket) => {
+        walk?.(entryReads(bucket.length));
+        for (const i of bucket) take(i);
+      },
+      walk,
+    );
     for (const i of this.loose) take(i);
     this.hits = hits;
+    pay?.(hitReads(n));
     for (const i of hits.subarray(0, n).sort()) sum += overlapArea(rect, boxes[i]!);
     return sum;
+  }
+
+  /**
+   * Every box that shares interior with `rect` (a nonzero term of {@link sum}), in index order:
+   * what a label is kept off along a row or a column between the chains (card SR7.74b). The grid
+   * answers when {@link sum} has built it; the set is the plain scan's either way.
+   */
+  meeting(rect: BBox): BBox[] {
+    const boxes = this.boxes;
+    const pay = this.pay;
+    if (!this.grid || !gridSafe(rect)) {
+      pay?.(boxes.length * SUM_TERM_READS);
+      return boxes.filter((b) => overlapArea(rect, b) > 0);
+    }
+    const q: GridBox = gridBox(rect);
+    const walk = this.payWalk(q);
+    const found = new Set<number>(this.loose);
+    this.grid.forEachBucket(
+      q,
+      (bucket) => {
+        walk?.(entryReads(bucket.length));
+        for (const i of bucket) found.add(i);
+      },
+      walk,
+    );
+    pay?.(hitReads(found.size));
+    return [...found].sort((p, q) => p - q).flatMap((i) => (overlapArea(rect, boxes[i]!) > 0 ? [boxes[i]!] : []));
   }
 }
 
 /** How many trailing boxes {@link BoxSums.sum} walks directly rather than through the grid. */
 const DIRECT_TAIL = 32;
+
+/*
+ * The reads of the room-label relocation (card RM9.152), each charged to the drawing's meter
+ * (`chargeDraw`, count 3, `src/draw-meter.ts`) before the work it pays for, at the rate the step
+ * meter's ring reads are (`RING_READS_PER_STEP`, `src/geometry/polygon.ts`: about 10 ns a read).
+ * Set by measurement (one machine, bundled), so that no shape built to load one charge costs more
+ * than that: 2,000 small rooms whose long names bury one another (the grid's entries and terms,
+ * 8 to 9.5 ns a read), 400 overlapping round rooms and 225 overlapping rooms of 160 vertices (the floor
+ * and fit tests, 10.9 and 7.5 ns), 240 labelled grounds under a facade's chains (8.1 ns), and a
+ * 1,200-room generated building (7.6 ns). A small plan reads at 12 to 20 ns, its fixed costs
+ * (closures, strings, the walls' bands) charged less finely, and counts under 550,000 reads a storey
+ * in the corpus, a 271st of the cap. Counts.
+ */
+/** A term summed (`overlapArea`) or a box filtered by it, outside the grid. */
+const SUM_TERM_READS = 1;
+/** The reads a bucket of `n` entries a query visits is charged, before they are visited: half a read
+ *  an entry (a stamp test and, for a new one, a store). */
+const entryReads = (n: number): number => Math.ceil(n / 2);
+
+/** The reads a query's `n` distinct hits are charged, before they are sorted and summed: a term each
+ *  ({@link SUM_TERM_READS}) and an eighth of one for each of the sort's `n·⌈log2 n⌉` comparisons (a
+ *  typed array's numeric sort). */
+const hitReads = (n: number): number => n * SUM_TERM_READS + (n > 1 ? Math.ceil((n * Math.ceil(Math.log2(n))) / 8) : 0);
+/** A place scored, besides its sums and its ring: the boxes, the score, the remembered probe. */
+const SCORE_READS = 24;
+/** Each vertex of the floor's ring a place's fit test reads (`rectInsidePolygon`: four corner
+ *  tests and the ring's edges against the box's). */
+const SCORE_RING_READS = 12;
+/** A place's floor test, besides its ring (`pointInPolygon` and the clip `rectAreaOutside` builds). */
+const FLOOR_READS = 24;
+/** Each vertex of the floor's ring the floor test reads, the clip's copies among them. */
+const FLOOR_RING_READS = 8;
+/** Each number of a group's signature (its box, its anchor and its ring's vertices) printed. */
+const SIG_READS = 8;
+/** A comparison of {@link plotOrder}'s sort. */
+const ORDER_READS = 8;
+
+/** The reads sorting `c` items is charged: half a read for each of a merge sort's `c·⌈log2 c⌉`
+ *  comparisons, as room adjacency charges its candidates' sort (`src/describe/adjacency.ts`). */
+const sortReads = (c: number): number => (c > 1 ? Math.ceil((c * Math.ceil(Math.log2(c))) / 2) : 0);
+
+/** The reads boxing a drawn primitive as an obstacle ({@link primBBox}) is charged: one, and one a point
+ *  it reads. */
+function primReads(prim: ScenePrim): number {
+  switch (prim.t) {
+    case "polygon":
+      return 1 + prim.pts.length;
+    case "region": {
+      let n = 1;
+      for (const lp of prim.loops) n += lp.length;
+      return n;
+    }
+    case "path": {
+      let n = 1;
+      for (const lp of prim.loops) n += 2 + 2 * lp.edges.length;
+      return n;
+    }
+    case "hatch": {
+      let n = 1;
+      for (const lp of prim.region) n += lp.length;
+      return n;
+    }
+    default:
+      return 1;
+  }
+}
+
+/** The reads measuring a text is charged: one a character (`textWidth` reads each). */
+const textChars = (prim: ScenePrim): number => (prim.t === "text" ? 1 + prim.value.length : 0);
+
+/** A box as the grid reads it. */
+const gridBox = (b: BBox): GridBox => ({ minX: b.x, minY: b.y, maxX: b.x + b.w, maxY: b.y + b.h });
+
+/** Charge `reads` of the room-label relocation to the drawing's meter, before the work. */
+const payLabels = (reads: number): void => chargeDraw(3, reads);
 
 /** Coordinates the grid argument in {@link BoxSums} holds for: finite, and small enough that
  *  the difference of two of them is finite too. */
@@ -451,19 +704,29 @@ function numKey(v: number): string {
  */
 export function wallBands(ir: ResolvedPlan, clear: number): BBox[] {
   const bands: BBox[] = [];
+  for (const q of wallQuads(ir)) {
+    const b = bboxOfPoints(q);
+    if (b) bands.push(inflate(b, clear));
+  }
+  return bands;
+}
+
+/**
+ * Every wall segment's band as the turned rectangle it is ({@link segmentRectangle}), in the order
+ * {@link wallBands} boxes them; what a route's label is read against (`placeRouteLabels`).
+ */
+export function wallQuads(ir: ResolvedPlan): Point[][] {
+  const quads: Point[][] = [];
   for (const w of ir.walls) {
     for (const s of segmentsOfWall(w)) {
       // A CURVED edge is banded along its own tessellation rather than boxed whole: one
       // box round a quarter arc would claim the entire square it turns through, most of
       // which is the room the label is trying to sit in.
       const run = s.arc ? arcTessellate(s.arc) : [s.a, s.b];
-      for (let k = 0; k + 1 < run.length; k++) {
-        const b = bboxOfPoints(segmentRectangle(run[k]!, run[k + 1]!, s.thickness));
-        if (b) bands.push(inflate(b, clear));
-      }
+      for (let k = 0; k + 1 < run.length; k++) quads.push(segmentRectangle(run[k]!, run[k + 1]!, s.thickness));
     }
   }
-  return bands;
+  return quads;
 }
 
 /**
@@ -620,6 +883,10 @@ export function wrapLabels(
  * is something a room name can collide with. The surfaces themselves ride the `floor` pass; the
  * last test catches the rails and the fences, which ride `furniture`.
  *
+ * A shown `route` (RM9.79) is read the same way, its label included: it is an overlay on the
+ * drawing, and showing it must not move a room's name (`show` moves no `lint()` fact but the
+ * sheet fit's).
+ *
  * Note what is NOT skipped: an `outdoor` LABEL, which rides `labels` like a room's. Two names
  * printed on top of each other is exactly the collision this pass exists for, so a room label
  * does move off a terrace's name.
@@ -627,7 +894,100 @@ export function wrapLabels(
 export function underLabels(n: SceneNode): boolean {
   if (n.layer === "floor" || n.layer === "wallFill" || n.layer === "wallFace") return true;
   if (n.layerName === ROOF_LAYER) return true;
+  if (n.layerName !== undefined && ROUTE_LAYERS.includes(n.layerName)) return true;
   return n.layer !== "labels" && n.layerName !== undefined && OUTDOOR_LAYERS.includes(n.layerName);
+}
+
+/** A text primitive. */
+type TextPrim = Extract<ScenePrim, { t: "text" }>;
+
+/** The tests {@link placeRouteLabels} may make over a whole plan, shared out by storey. */
+export const MAX_ROUTE_LABEL_WORK = 1_000_000;
+
+/**
+ * Move each shown route's label (RM9.114) off the walls and the rooms' and `outdoor` surfaces'
+ * names and area figures, as they finally stand. Every test reads turned rectangles, never their
+ * boxes: the label's ink rectangle, grown by `LABEL_CLEAR` all round, against each wall band's
+ * rectangle ({@link wallQuads}) and each name's ink rectangle. When the label where `routeLabelPrim`
+ * puts it meets one of them, it takes the first of its later places ({@link routeLabelPlaces}, a
+ * fixed list) whose grown rectangle meets none of them, crosses no shown route's line (its segments,
+ * not its arrowheads) and no other route's arrowhead wing ({@link routeWings}, RM9.122 (3): a wing
+ * reaches past the clearance kept from a line), meets no other route's label where it stands, and
+ * whose ink box stays inside `bounds` (the drawing's extent) grown by the first place's ink: what the page margin and
+ * the sheet fit already hold, so a move grows neither. A label already clear is not touched, so its
+ * plan keeps its bytes; one with no clear place stays where it was. Every test, and every later
+ * place, is counted against the storey's share of {@link MAX_ROUTE_LABEL_WORK} before it is made;
+ * each label's rectangle is built once, so beyond the count the pass does a fixed amount per
+ * label. Once the count runs out no place reads clear and no later place is built, so every label
+ * left stays where it is. Replaces the
+ * label's node, never edits it. Reported by no lint rule: `show route` is a drawing switch, and
+ * `lint()` is the same whether a route is shown or not (`test/route-byte-identity.test.ts`).
+ */
+export function placeRouteLabels(
+  nodes: SceneNode[],
+  drawn: readonly { el: { kind: string }; to: number }[],
+  ir: ResolvedPlan,
+  sizes: RenderSizes,
+  bounds: Box,
+): void {
+  let work = MAX_ROUTE_LABEL_WORK / (ir._storeyCount ?? 1);
+  const g = LABEL_CLEAR * sizes.dimFont;
+  const routes = drawn.filter((d) => d.el.kind === "route") as { el: RRoute; to: number }[];
+  // A route that draws a label draws it last.
+  const labelled = routes.filter((d) => routeLabelPrim(d.el, sizes));
+  if (!labelled[0]) return;
+  /** A text's ink rectangle (`w` its ink width), turned with it, grown by `d` all round. */
+  const quad = (p: TextPrim, d = 0, w = inkExtent(p).w): Point[] => {
+    const c = textBox(p, w).rect;
+    const u = mul(sub(c[1]!, c[0]!), d / length(sub(c[1]!, c[0]!)));
+    const v = mul(sub(c[3]!, c[0]!), d / length(sub(c[3]!, c[0]!)));
+    return c.map((k, i) => add(add(k, i % 3 ? u : mul(u, -1)), i < 2 ? mul(v, -1) : v));
+  };
+  const meets = (q: Point[], all: Point[][], skip?: number): boolean =>
+    all.some((o, i) => i !== skip && (--work < 0 || convexMeet(q, o)));
+  const blocks = wallQuads(ir);
+  for (const n of nodes) if (n.layer === "labels" && n.prim.t === "text") blocks.push(quad(n.prim));
+  const lines = routes.flatMap(({ el }) => (el._shown ? el.points.slice(1).map((b, i) => [el.points[i]!, b]) : []));
+  // The other routes' arrowhead wings, which reach half a text height off their lines, past the
+  // clearance a label keeps from a line (RM9.122 (3)); a route's own are left out, as its strokes are.
+  const wings: Point[][] = [];
+  const wingOf: RRoute[] = [];
+  for (const { el } of routes)
+    for (const w of routeWings(el, sizes)) {
+      wings.push(w);
+      wingOf.push(el);
+    }
+  /** Does `q` meet a wing of a route other than `own`? Every wing read is counted, its own included. */
+  const meetsWing = (q: Point[], own: RRoute): boolean =>
+    wings.some((o, k) => --work < 0 || (wingOf[k] !== own && convexMeet(q, o)));
+  // Each label's rectangle where it stands, built once and replaced when it moves.
+  const marks = labelled.map((d) => quad(nodes[d.to - 1]!.prim as TextPrim));
+  for (const [i, { el, to }] of labelled.entries()) {
+    const node = nodes[to - 1]!;
+    const today = node.prim as TextPrim;
+    // Every place has the same text, so one ink width serves them all.
+    const w = inkExtent(today).w;
+    if (!meets(quad(today, g, w), blocks) || work < 0) continue;
+    const t = textBox(today, w).box;
+    const hull = { ...bounds };
+    grow(hull, { x: t.minX, y: t.minY });
+    grow(hull, { x: t.maxX, y: t.maxY });
+    const places = routeLabelPlaces(el, sizes);
+    places.next();
+    // Each later place is counted before it is built.
+    while (--work >= 0) {
+      const { value: p, done } = places.next();
+      if (done) break;
+      const b = textBox(p, w).box;
+      if (b.minX < hull.minX || b.minY < hull.minY || b.maxX > hull.maxX || b.maxY > hull.maxY) continue;
+      const q = quad(p, g, w);
+      if (!meets(q, blocks) && !meets(q, lines) && !meetsWing(q, el) && !meets(q, marks, i)) {
+        nodes[to - 1] = { ...node, prim: p };
+        marks[i] = quad(p, 0, w);
+        break;
+      }
+    }
+  }
 }
 
 /**
@@ -641,6 +1001,31 @@ export function underLabels(n: SceneNode): boolean {
  *
  * `work`, when given, counts every place scored (`labelRelocations`, `src/compile-work.ts`); an
  * out-parameter only.
+ *
+ * Every read is charged to the drawing's meter before it is made (`chargeDraw`, count 3,
+ * `MAX_LABEL_WORK`, `src/draw-meter.ts`; card RM9.152): the nodes and texts read to set up, each place
+ * scored and its fit on the floor, each floor test, each sum's grid cells, entries and terms
+ * ({@link BoxSums}), each chain or edge span read (`src/label-fit.ts`) and the gaps the chains leave.
+ * `lint()`'s own drawing stops at the cap, and its annotation rules skip the storey. `compile()`'s
+ * relocation stops there (card RM9.178): the meter throws a `LabelStopSignal` before the read that
+ * would cross it, caught here, so every label not yet moved stays where it is drawn, its default
+ * spot, and the rest of the drawing is drawn as before. Labels take their turns in {@link plotOrder},
+ * and a group's texts move only once its turn is paid for in full, so which labels moved depends on
+ * the plan alone. A count, never a time.
+ *
+ * `chains`, when given, counts the `dims auto` chain spans run through a text (card SR7.74b). A
+ * group marked `offChains` then also moves when a chain's line or tick runs through one of its
+ * texts where it is drawn, and each place it tries pays {@link W_CHAIN} per span through each text
+ * there, so a place clear of every chain is found when the lattice, or a cell the chains leave on
+ * its ground (see the search below), holds one. A line is not an area,
+ * so it is no box among the obstacles (see {@link primBBox}); it is read by the line test itself, on
+ * each text as it would be drawn there. Every other group scores exactly as without it.
+ *
+ * A group's `edges` (a surface's own outline and railings, card SR7.74k) are read by the same line
+ * test, never scored: when one runs through a text where the search left the label, or where it is
+ * drawn when nothing else moved it, the label moves to the best-scored place none runs through that
+ * is no more crowded (see the relief below), if there is one. A group without `edges` places as
+ * without them.
  */
 export function relocateLabels(
   nodes: SceneNode[],
@@ -648,9 +1033,33 @@ export function relocateLabels(
   ir: ResolvedPlan,
   sizes: RenderSizes,
   work?: CompileWork,
+  chains?: ChainLines,
+): void {
+  try {
+    relocate(nodes, groups, ir, sizes, work, chains);
+  } catch (e) {
+    if (!(e instanceof LabelStopSignal)) throw e;
+  }
+}
+
+/** {@link relocateLabels}, unwound by a `LabelStopSignal` when `compile()`'s relocation reaches its cap. */
+function relocate(
+  nodes: SceneNode[],
+  groups: readonly LabelGroup[],
+  ir: ResolvedPlan,
+  sizes: RenderSizes,
+  work?: CompileWork,
+  chains?: ChainLines,
 ): void {
   if (groups.length === 0) return;
   const clear = sizes.roomFont * CLEARANCE;
+  const pay = payLabels;
+  // Every read below is charged before it is made (card RM9.152): here the groups' nodes, read three
+  // times over (their own set, their texts' boxes, the plot order's keys), and every node of the
+  // drawing; each node boxed as an obstacle and each text measured is charged as it is read.
+  let groupNodes = 0;
+  for (const g of groups) groupNodes += Math.max(0, g.to - g.from);
+  pay(3 * groupNodes + nodes.length + groups.length);
 
   // Nodes a room contributed are not obstacles to their own room; the label text is
   // tracked as a sequentially-placed rect below, and the floor fill is what the label
@@ -668,22 +1077,24 @@ export function relocateLabels(
     if (own.has(i)) continue;
     const n = nodes[i]!;
     if (underLabels(n)) continue;
+    pay(primReads(n.prim));
     const b = primBBox(n.prim);
     if (b) obstacleList.push(inflate(b, clear));
   }
 
-  const obstacles = new BoxSums(meanExtent(obstacleList));
+  const obstacles = new BoxSums(meanExtent(obstacleList), pay);
   for (const b of obstacleList) obstacles.push(b);
   // The placed labels' grid is sized from the label texts as drawn now (speed only).
   const labelBoxes: BBox[] = [];
   for (const g of groups) {
     for (let i = g.from; i < g.to; i++) {
       const n = nodes[i]!;
+      if (n.layer === "labels") pay(textChars(n.prim));
       const b = n.layer === "labels" && n.prim.t === "text" ? labelBox(n.prim) : null;
       if (b) labelBoxes.push(b);
     }
   }
-  const placed = new BoxSums(meanExtent(labelBoxes));
+  const placed = new BoxSums(meanExtent(labelBoxes), pay);
   const probes = new Map<string, Probe[]>();
   /** The fractions of `rect` buried in obstacles and in placed labels, the placed sum
    *  continued from where `probe` last stood. */
@@ -693,20 +1104,24 @@ export function relocateLabels(
     probe.placedN = placed.boxes.length;
     return { obstacles: buried(rect, probe.obstacles), placed: buried(rect, probe.placed) };
   };
+  pay(sortReads(groups.length) * ORDER_READS);
   const order = plotOrder(nodes, groups);
   // An authored label (`label "…" at (x,y)`) never moves, so it stands where it is drawn from the
   // first turn: a label that takes its turn before it must not be placed over it (card AL3a).
   for (const g of order) {
     if (!g.fixed) continue;
     let rect: BBox | null = null;
+    pay(1 + g.to - g.from);
     for (let i = g.from; i < g.to; i++) {
       const n = nodes[i]!;
+      if (n.layer === "labels") pay(textChars(n.prim));
       const b = n.layer === "labels" && n.prim.t === "text" ? labelBox(n.prim) : null;
       if (b) rect = rect ? unionBBox(rect, b) : b;
     }
     if (rect) placed.push(rect);
   }
   for (const g of order) {
+    pay(1 + Math.max(0, g.to - g.from));
     const texts: number[] = [];
     for (let i = g.from; i < g.to; i++) {
       const n = nodes[i]!;
@@ -714,6 +1129,10 @@ export function relocateLabels(
     }
     if (texts.length === 0) continue;
     let rect0: BBox | null = null;
+    // Each text measured: here, and once more for its ink if the label is searched.
+    let chars = 0;
+    for (const i of texts) chars += textChars(nodes[i]!.prim);
+    pay(chars);
     for (const i of texts) {
       const b = labelBox(nodes[i]!.prim);
       if (b) rect0 = rect0 ? unionBBox(rect0, b) : b;
@@ -728,6 +1147,7 @@ export function relocateLabels(
     if (g.fixed) continue;
 
     const { ring, anchor } = g;
+    pay((6 + 2 * ring.length) * SIG_READS);
     // Probe 0 is the trigger, 1 the incumbent, 2 + k the k-th lattice point.
     let sig = `${numKey(rect0.x)},${numKey(rect0.y)},${numKey(rect0.w)},${numKey(rect0.h)}|${numKey(anchor.x)},${numKey(anchor.y)}|`;
     for (const p of ring) sig += `${numKey(p.x)},${numKey(p.y)};`;
@@ -738,24 +1158,68 @@ export function relocateLabels(
     }
     const probe = (k: number): Probe => (mine[k] ??= { placed: 0, placedN: 0 });
 
+    // The chain spans through the group's texts moved by (dx, dy), each text moved as the move
+    // below draws it, so the place read is the place drawn (card SR7.74b).
+    const lines = g.offChains ? chains : undefined;
+    /** The spans of `reader` through the group's texts moved by (dx, dy). */
+    const through = (reader: ChainLines, dx: number, dy: number): number => {
+      let n = 0;
+      pay(texts.length);
+      for (const i of texts) {
+        const prim = nodes[i]!.prim;
+        if (prim.t !== "text") continue;
+        n += reader.through(dx === 0 && dy === 0 ? prim : { ...prim, at: { x: prim.at.x + dx, y: prim.at.y + dy } });
+      }
+      return n;
+    };
+    const crossed = (dx: number, dy: number): number => through(lines!, dx, dy);
+    // The surface's own edge lines through its texts (card SR7.74k): read apart from the score, so
+    // they move a label only to a place clear of them that is no more crowded (the relief below).
+    const edges = g.edges;
+    const onEdges = (dx: number, dy: number): number => through(edges!, dx, dy);
+
     const trigger = crowd(rect0, probe(0));
-    if (trigger.obstacles + trigger.placed <= COLLIDE_MIN) {
+    // Whether the lattice (and the chain gaps) are searched: the label is buried or a chain runs
+    // through it. A label clear of both but crossed by its own edge lines is only given the relief.
+    const searched = !(trigger.obstacles + trigger.placed <= COLLIDE_MIN && (!lines || crossed(0, 0) === 0));
+    if (!searched && (!edges || onEdges(0, 0) === 0)) {
       placed.push(rect0);
       continue;
     }
 
+    pay(ring.length + texts.length + chars);
     const bb = polygonBounds(ring);
     const diag = Math.max(1, Math.hypot(bb.w, bb.h));
     const rectAt = (p: Point): BBox => shiftBBox(rect0, p.x - anchor.x, p.y - anchor.y);
-    const score = (p: Point, preference: number, k: number): number => {
+    const score = (p: Point, preference: number, pr: Probe): number => {
       if (work) work.labelRelocations++;
+      pay(SCORE_READS + SCORE_RING_READS * ring.length);
       const rect = rectAt(p);
-      return preference + (rectInsidePolygon(rect, ring) ? 0 : W_OUTSIDE) + crowding(crowd(rect, probe(k)));
+      const c = crowd(rect, pr);
+      const outside = rectInsidePolygon(rect, ring) ? 0 : W_OUTSIDE;
+      const s = preference + outside + crowding(c);
+      lastCrowd = outside + crowding(c);
+      if (!lines) return s;
+      lastCrossed = crossed(p.x - anchor.x, p.y - anchor.y);
+      lastClear = lastCrossed === 0 && c.obstacles + c.placed <= COLLIDE_MIN;
+      lastCrowd += W_CHAIN * lastCrossed;
+      return s + W_CHAIN * lastCrossed;
     };
+    /** The chain spans through the texts at the place {@link score} read last, and whether that
+     *  place is clear (no chain through it, and under the trigger's share buried). */
+    let lastCrossed = 0;
+    let lastClear = false;
+    /** How crowded the place {@link score} read last is: its score but the distance preference. */
+    let lastCrowd = 0;
+    const preferenceAt = (p: Point): number => 1 + (Math.hypot(p.x - anchor.x, p.y - anchor.y) / diag) * W_DISTANCE;
 
     // The incumbent is candidate zero and carries preference 0, so it wins every tie.
     let best = anchor;
-    let bestScore = score(anchor, 0, 1);
+    let bestScore = score(anchor, 0, probe(1));
+    const anchorCrossed = lastCrossed;
+    let bestCrossed = lastCrossed;
+    let bestClear = lastClear;
+    let bestCrowd = lastCrowd;
     // How far off its floor the label already stands, the most a place may be. The slack is for
     // the clip's own rounding: two places the same distance off must read as equal. Every text
     // of a group is centred on one line, so the widest text is the block's width.
@@ -766,22 +1230,137 @@ export function relocateLabels(
     }
     const inkRect = inkOf(rect0, inkW);
     const offFloor = rectAreaOutside(inkRect, ring) + inkRect.w * inkRect.h * 1e-9;
-    let k = 2;
-    for (const fy of FRACTIONS) {
-      for (const fx of FRACTIONS) {
-        const p: Point = { x: bb.x + bb.w * fx, y: bb.y + bb.h * fy };
-        const slot = k++;
-        if (!pointInPolygon(p.x, p.y, ring) || rectAreaOutside(inkOf(rectAt(p), inkW), ring) > offFloor) continue;
-        const s = score(p, 1 + (Math.hypot(p.x - anchor.x, p.y - anchor.y) / diag) * W_DISTANCE, slot);
-        if (s < bestScore) {
-          bestScore = s;
-          best = p;
+    /** The place passes the filters every candidate does: on the ring, and no further off it than the label stands. */
+    const onFloor = (p: Point): boolean => {
+      pay(FLOOR_READS + FLOOR_RING_READS * ring.length);
+      return pointInPolygon(p.x, p.y, ring) && !(rectAreaOutside(inkOf(rectAt(p), inkW), ring) > offFloor);
+    };
+    /**
+     * Where the block is centred in each cell the given line spans leave across the ring's extent
+     * (`bb`, its bounding box, not its outline): in each gap between two horizontal lines (or a
+     * line and the extent's edge), centred in each run along it that no obstacle, placed label or
+     * stroke of the spans stands in; and the same down each gap between two vertical lines. At most
+     * {@link MAX_CHAIN_GAPS} gaps per axis and runs per gap, the first ones in order along the axis.
+     */
+    const cellPlaces = (spans: readonly { line: BBox; strokes: readonly BBox[] }[]): Point[] => {
+      let strokeCount = 0;
+      for (const s of spans) strokeCount += s.strokes.length;
+      pay(spans.length + strokeCount);
+      const strokes = spans.flatMap((s) => s.strokes);
+      const across = (band: BBox, alongX: boolean): ((b: BBox) => [number, number] | null) =>
+        alongX
+          ? (b) => (b.y < band.y + band.h && b.y + b.h > band.y ? [b.x, b.x + b.w] : null)
+          : (b) => (b.x < band.x + band.w && b.x + b.w > band.x ? [b.y, b.y + b.h] : null);
+      const inBand = (band: BBox): BBox[] => {
+        const met = [...obstacles.meeting(band), ...placed.meeting(band)];
+        pay(met.length + strokes.length);
+        return [...met, ...strokes];
+      };
+      const places: Point[] = [];
+      pay(2 * spans.length + sortReads(spans.length));
+      const rows = gapCentres(
+        spans.map((s) => s.line),
+        (b) => (b.w >= b.h ? [b.y, b.y + b.h] : null),
+        bb.y,
+        bb.y + bb.h,
+        rect0.y,
+        rect0.y + rect0.h,
+      );
+      for (const dy of rows) {
+        const band: BBox = { x: bb.x, y: rect0.y + dy, w: bb.w, h: rect0.h };
+        const inside = inBand(band);
+        pay(2 * inside.length + sortReads(inside.length));
+        const runs = gapCentres(inside, across(band, true), bb.x, bb.x + bb.w, rect0.x, rect0.x + rect0.w);
+        for (const dx of runs) places.push({ x: anchor.x + dx, y: anchor.y + dy });
+      }
+      pay(2 * spans.length + sortReads(spans.length));
+      const columns = gapCentres(
+        spans.map((s) => s.line),
+        (b) => (b.h > b.w ? [b.x, b.x + b.w] : null),
+        bb.x,
+        bb.x + bb.w,
+        rect0.x,
+        rect0.x + rect0.w,
+      );
+      for (const dx of columns) {
+        const band: BBox = { x: rect0.x + dx, y: bb.y, w: rect0.w, h: bb.h };
+        const inside = inBand(band);
+        pay(2 * inside.length + sortReads(inside.length));
+        const runs = gapCentres(inside, across(band, false), bb.y, bb.y + bb.h, rect0.y, rect0.y + rect0.h);
+        for (const dy of runs) places.push({ x: anchor.x + dx, y: anchor.y + dy });
+      }
+      return places;
+    };
+    if (searched) {
+      let k = 2;
+      for (const fy of FRACTIONS) {
+        for (const fx of FRACTIONS) {
+          const p: Point = { x: bb.x + bb.w * fx, y: bb.y + bb.h * fy };
+          const slot = k++;
+          if (!onFloor(p)) continue;
+          const s = score(p, preferenceAt(p), probe(slot));
+          if (s < bestScore) {
+            bestScore = s;
+            best = p;
+            bestCrossed = lastCrossed;
+            bestClear = lastClear;
+            bestCrowd = lastCrowd;
+          }
         }
       }
+      // A label a chain runs through, where it is drawn or at the best place so far, that the
+      // lattice left without a clear place (card SR7.74b). The chains stand in tiers a little more
+      // than a label's height apart, finer than the lattice's step, and their figures and ticks
+      // stand in the gaps between, so the label is also tried in each cell they leave
+      // ({@link cellPlaces}), by the same filters and the same score as the lattice.
+      if (lines && (anchorCrossed > 0 || bestCrossed > 0) && !bestClear) {
+        // These places depend on the labels placed so far, so they are not one group's places for
+        // another with its signature: each is summed afresh, never from a remembered probe.
+        for (const p of cellPlaces(lines.near(bb))) {
+          if (!onFloor(p)) continue;
+          const s = score(p, preferenceAt(p), { placed: 0, placedN: 0 });
+          if (s < bestScore) {
+            bestScore = s;
+            best = p;
+            bestCrowd = lastCrowd;
+          }
+        }
+      }
+    }
+    // The relief (card SR7.74k): a surface's own edge lines (its outline, its railings) still run
+    // through its label where the search left it. The label moves to the best-scored place, of the
+    // incumbent, the lattice and the cells the chains and its own lines leave together, that no
+    // edge line runs through and that is no more crowded than where it stands: no worse by the
+    // score but the distance preference (buried in what is drawn and in placed labels, off its
+    // floor, crossed by chains). With none, it stays.
+    if (edges && onEdges(best.x - anchor.x, best.y - anchor.y) > 0) {
+      const limit = bestCrowd;
+      let relief: Point | undefined;
+      let reliefScore = Infinity;
+      const tryPlace = (p: Point, preference: number, pr: Probe): void => {
+        const s = score(p, preference, pr);
+        if (!(lastCrowd <= limit && s < reliefScore) || onEdges(p.x - anchor.x, p.y - anchor.y) !== 0) return;
+        relief = p;
+        reliefScore = s;
+      };
+      tryPlace(anchor, 0, probe(1));
+      let k = 2;
+      for (const fy of FRACTIONS) {
+        for (const fx of FRACTIONS) {
+          const p: Point = { x: bb.x + bb.w * fx, y: bb.y + bb.h * fy };
+          const slot = k++;
+          if (onFloor(p)) tryPlace(p, preferenceAt(p), probe(slot));
+        }
+      }
+      for (const p of cellPlaces([...(lines ? lines.near(bb) : []), ...edges.near(bb)]))
+        if (onFloor(p)) tryPlace(p, preferenceAt(p), { placed: 0, placedN: 0 });
+      if (relief) best = relief;
     }
 
     const dx = best.x - anchor.x;
     const dy = best.y - anchor.y;
+    // The last charge of the turn, before the texts move: past the cap they stay where they are drawn.
+    placed.push(shiftBBox(rect0, dx, dy));
     if (dx !== 0 || dy !== 0) {
       for (const i of texts) {
         const n = nodes[i]!;
@@ -789,7 +1368,6 @@ export function relocateLabels(
         nodes[i] = { ...n, prim: { ...n.prim, at: { x: n.prim.at.x + dx, y: n.prim.at.y + dy } } };
       }
     }
-    placed.push(shiftBBox(rect0, dx, dy));
   }
 }
 

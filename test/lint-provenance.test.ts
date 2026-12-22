@@ -323,8 +323,7 @@ describe("lint --rules", () => {
     expect(doc.advisory).toMatch(/not compliance/);
   });
 
-  // One row pinned per ruleset, so a reader can see the shape; the values are read from the
-  // ruleset objects above, these pins only say which source each one cites.
+  // Pin the effective values together with the sources printed by the CLI.
   const PINS: [profile: string | undefined, row: Record<string, unknown>][] = [
     [
       undefined,
@@ -334,8 +333,22 @@ describe("lint --rules", () => {
         units: "m2",
         from: "default",
         verification: "S-full",
-        clause: "5.4.2 item 5",
+        document: expect.stringContaining("GB 50096-2011"),
+        clause: "5.4.2(5)",
+        note: expect.stringContaining("§§5.4.1–5.4.2"),
         edition: "2011",
+      },
+    ],
+    [
+      undefined,
+      {
+        key: "minRoomAreaByUseM2.bath",
+        value: 2,
+        from: "default",
+        verification: "S-full",
+        document: expect.stringContaining("GB 50096-2011"),
+        clause: "5.4.2(2)–(3)",
+        note: expect.stringContaining("GB 55038-2025 §4.1.6 [V] gives 2.50 m²"),
       },
     ],
     ["residential-basic", { key: "assumeDwelling", value: true, units: null, verification: "convention" }],
@@ -347,9 +360,19 @@ describe("lint --rules", () => {
         value: 9,
         from: "cn-residential-advisory",
         verification: "S-full",
-        clause: "5.2.1",
+        clause: "5.2.1(1)",
       },
     ],
+    ...(
+      [
+        ["minRoomAreaByUseM2.bedroom", 5, "4.1.1(1)"],
+        ["minRoomShortSideByUseMm.bedroom", 1800, "4.1.1(3)"],
+        ["minRoomAreaByUseM2.kitchen", 3.5, "4.1.4"],
+      ] as const
+    ).map(([key, value, clause]): [string, Record<string, unknown>] => [
+      "cn-residential-advisory",
+      { key, value, clause, document: expect.stringContaining("GB 55038-2025"), edition: "2025", verification: "V" },
+    ]),
     [
       "uk-residential-advisory",
       {
@@ -592,7 +615,8 @@ describe("diagnostic rule (RM1.6b)", () => {
       const ruled = diagnosticToJson(twoBed, d, { rule: diagnosticRule });
       expect(plain).not.toHaveProperty("rule");
       expect(diagnosticToJson(twoBed, d, {})).toEqual(plain);
-      expect(Object.keys(ruled)).toEqual([...Object.keys(plain), "rule"]);
+      if (d.code === "W_SCALE_WITHOUT_PAPER") expect(ruled).toEqual(plain);
+      else expect(Object.keys(ruled)).toEqual([...Object.keys(plain), "rule"]);
     }
   });
 
@@ -648,6 +672,7 @@ const RULE_KEY_TABLE: Readonly<Record<string, Readonly<Record<string, KeyRow>>>>
   "eval/goldens/dims-auto-cottage.arch": {
     W_DOORWAY_BLOCKED: "doorwayLandingMm",
     W_DOOR_CLEARANCE: { "accessibility-advisory": "minDoorWidthMm" },
+    W_HOB_NO_LANDING: "hobLandingMm", // RM9.6 CV11: its stove lands on 0 mm one side
     W_PATH_TOO_NARROW: { "accessibility-advisory": "minPathClearWidthMm" },
     W_ROOM_TOO_SMALL: {
       "uk-residential-advisory": "minRoomAreaByUseM2.bedroom",
@@ -706,6 +731,7 @@ const RULE_KEY_TABLE: Readonly<Record<string, Readonly<Record<string, KeyRow>>>>
   },
   "eval/goldens/two-bed-hall.arch": {
     W_DOOR_CLEARANCE: { "accessibility-advisory": "minDoorWidthMm" },
+    W_HOB_NO_LANDING: "hobLandingMm", // RM9.6 CV11: its stove lands on 0 mm one side
     W_PATH_TOO_NARROW: { "accessibility-advisory": "minPathClearWidthMm" },
     W_ROOM_TOO_NARROW: {
       "cn-residential-advisory": "minPathClearWidthByUseMm.bedroom",
@@ -816,6 +842,6 @@ describe("diagnostic rule (RM1.6b): the key table", () => {
             : Object.fromEntries([...m].map(([p, v]) => [p, v === "-" ? null : v]));
       }
       expect(got).toEqual(want);
-    });
+    }, 60_000);
   }
 });

@@ -609,7 +609,7 @@ function parseTemplate(raw: string, baseOffset: number, outer: ExprTokens): Expr
         parts.push(lit);
         lit = "";
       }
-      const lr = lex(inner);
+      const lr = lex(inner, true);
       // A lexical error with its own code (`E_NON_FINITE`, the literal already replaced by 0)
       // is reported like it is outside a string, at its span in the original source; any other
       // lexical error is fatal for the string.
@@ -828,6 +828,14 @@ export class StepLimitSignal {
   constructor(readonly at: StepSite) {}
 }
 
+/** An optional measurement may omit its figure before doing work it cannot afford. */
+export function tryChargeSteps(n: number): boolean {
+  if (!meter) return true;
+  if (n > meter.limit - meter.used) return false;
+  meter.used += n;
+  return true;
+}
+
 /** Charge `n` steps to the active meter; past its limit, unwind with a {@link StepLimitSignal}. */
 export function chargeSteps(n: number): void {
   if (meter === null) return;
@@ -858,6 +866,17 @@ export function stepSite(span: Span | undefined, file?: string, frame?: unknown)
     meter.file = file;
     meter.frame = frame;
   }
+}
+
+/** The `place` frame each instance element was expanded in, set by the resolver on the element in
+ *  every frame it is read in: its component-coordinate original, each ancestor's `descendantView`
+ *  copy (RM9.122 (2)) and its copy in plan coordinates. The walls a `walls from rooms` derives are
+ *  not recorded: they never hold soil, so nothing reads them under {@link elementSite}. */
+export const elementFrames = new WeakMap<object, unknown>();
+
+/** Record an element as the site: a crossing while testing it names its instance (RM9.116). */
+export function elementSite(el: { span?: Span; _file?: string }): void {
+  stepSite(el.span, el._file, elementFrames.get(el));
 }
 
 /**

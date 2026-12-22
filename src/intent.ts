@@ -9,8 +9,11 @@
  * whole pipeline (`describe` → compile → check) and returns typed, catalogued
  * {@link IntentViolation}s with Nickel-style blame messages.
  *
+ * Clear-span bands share a step meter across storeys. It charges the lookup of resolved
+ * rooms and the joined wall scans for the requested spans.
+ *
  * Gating mirrors judge v2: room count / existence / area / total-area / windows gate
- * (a real deliverable miss), and so do the brief-bound measures (a room's width, depth or
+ * (a real deliverable miss), and so do the brief-bound measures (a room's width, depth, clear span or
  * exact size, the gross internal area: PS4.4); adjacency and reachability score as subscores but never
  * gate — one-shot topology is what the LOOP tools (`archlang fix`/`suggest`/`validate
  * --graph`) address, not one-shot generation. Whether a diagnostic feedback loop beats
@@ -21,7 +24,7 @@
  */
 
 import type { Diagnostic } from "./diagnostics.js";
-import { describe } from "./describe.js";
+import { describe } from "./describe-full.js";
 import type { DescribeOptions, RoomSummary, SceneSummary, WindowSummary } from "./describe.js";
 import type { GrossAreaReason } from "./analyze/gross-area.js";
 import { polygonLabelPoint, ringWithArcs } from "./geometry/polygon.js";
@@ -29,7 +32,18 @@ import { isCirculationRoom, roomsMatchingConcept } from "./intent-concepts.js";
 import { type InfeasibilityProof, intentRequirements, proveInfeasible } from "./intent-feasibility.js";
 import { makeNaming, type NameableRoom, sizeWords } from "./naming.js";
 import { fmt2, plainDigits } from "./num-format.js";
+import { chargeSteps, withStepMeter } from "./expr.js";
+import { storeyClearSpans } from "./keep.js";
 import { pure } from "./pure.js";
+import { parse, parseUnmemoised } from "./parser.js";
+import { resolveParsed, resolvePlan } from "./analyze.js";
+import { levelBlocks, resolveAllUnmemoised } from "./ir.js";
+import { BUILTIN_REGISTRY, createRegistry, type Registry } from "./registry.js";
+import { lex } from "./lexer.js";
+import { NULL_WORLD, type World } from "./world.js";
+import { DEFAULT_TOL, pointInRoomBox, rectOf, roomBox } from "./analyze/rooms.js";
+import { canonicalFixture } from "./elements/fixtures-glyphs.js";
+import type { ResolvedPlan, RFurniture, RRoom } from "./ir/types.js";
 import { type CompassLetter, type SiteFacts, SYMBOLIC_FACINGS, type SymbolicFacing } from "./site.js";
 
 /** Bump when predicate kinds or their *corpus judgments* change (pinned by a test).
@@ -63,8 +77,9 @@ function isSymbolicFacing(f: IntentFacing): f is SymbolicFacing {
 }
 
 /** The letter a facing means for a given plan: itself when it is already a letter, else
- *  the site's value for that name — or `null` when the plan declares no `site`, which is
- *  the `E_INTENT_NO_SITE` condition. */
+ *  the site's value for that name — or `null` when the plan declares no `site`, or a `site`
+ *  with no `street` (RM-D144: `describe().site` is absent there), the `E_INTENT_NO_SITE`
+ *  condition, never a silent miss. */
 function facingLetter(f: IntentFacing, site: SiteFacts | undefined): CompassLetter | null {
   if (!isSymbolicFacing(f)) return f;
   return site ? site[f] : null;
@@ -108,6 +123,11 @@ export interface Intent {
      *  ({@link IntentFacing}); a symbolic name against a plan with no `site` is
      *  `E_INTENT_NO_SITE`. */
     windows?: { min?: number; max?: number; facing?: IntentFacing };
+    /** How many pieces of a furniture or fixture category the brief asks for in this concept's
+     *  room(s), summed over the rooms credited to the concept (gating). A category stands for its
+     *  family: `wc` counts a `toilet` too. A piece counts in the room it is declared `in`, else in
+     *  the room whose floor holds its footprint's centre. Assert only a number the brief states. */
+    fixtures?: IntentFixtureCount[];
   }[];
   /** Total floor-area band, summed over every storey — only where the brief states a number.
    *  At least one bound; an open top ("at least N m²") sets `min` alone. */
@@ -128,18 +148,28 @@ export interface Intent {
    * Room sizes the brief STATES, bound to one room each (PS4.4). `room` is the room's id or
    * its exact label. Widths and depths are on wall centrelines (the room's own `size`):
    * `widthMm` is its extent along the page's x axis, `depthMm` along y; `sizeMm` is an exact
-   * size, `w × h` in either orientation, within `tolerance` mm (default 0). A polygon or
-   * circular room has no single width and is refused, never approximated. Gating.
+   * size, `w × h` in either orientation, within `tolerance` mm (default 0). These also accept
+   * four-corner axis-aligned rectangles. `clearSpanMm` reads the shorter free span between
+   * wall faces in a rectangular `size` room, independently of any keep. Gating.
    */
   roomDimensions?: RoomDimensionIntent[];
 }
 
-/** One {@link Intent.roomDimensions} entry: at least one of the three measures. */
+/** One `roomsInclude[].fixtures` entry: a category and at least one bound. */
+export interface IntentFixtureCount {
+  category: string;
+  min?: number;
+  max?: number;
+}
+
+/** One {@link Intent.roomDimensions} entry: at least one of the measures. */
 export interface RoomDimensionIntent {
   /** The room's id, or its label exactly as written. */
   room: string;
   widthMm?: { min?: number; max?: number; source: string };
   depthMm?: { min?: number; max?: number; source: string };
+  /** Shorter clear span between wall faces, independent of page orientation. */
+  clearSpanMm?: { min?: number; max?: number; source: string };
   sizeMm?: { w: number; h: number; tolerance?: number; source: string };
 }
 
@@ -166,8 +196,11 @@ export interface IntentMeasureReading {
    * orientation that fits best). Absent when unmeasured.
    */
   residual?: number[];
-  /** Why there is no value. Present only then. */
+  /** Why there is no value. Present only then; a clear span the walls do not give says why in
+   *  `clearSpanIssue` instead. */
   reason?: IntentUnmeasuredReason;
+  /** Why the wall scan could not certify a clear span, when the room itself was found. */
+  clearSpanIssue?: string;
   /** The storey the measure reads (a bound room's, or the first storey with no gross internal
    *  area), present only on a multi-storey plan. */
   level?: number;
@@ -192,11 +225,15 @@ export type Predicate =
   | { kind: "adjacent"; a: string; b: string; source: string; gate: false }
   | { kind: "reachable"; gate: false }
   | { kind: "room-windows"; concept: string; min: number; max?: number; facing?: IntentFacing; gate: true }
+  | { kind: "room-fixtures"; concept: string; category: string; min: number; max?: number; gate: true }
   | { kind: "gross-area"; minM2: number; maxM2: number; source: string; gate: true }
   | {
       kind: "room-dimension";
       room: string;
-      axis: "width" | "depth";
+      /** `clear-span` is the shorter span between wall faces, whichever way it runs. */
+      axis: "width" | "depth" | "clear-span";
+      /** A direction was asked of a clear span, which takes none: the assertion is refused. */
+      directional?: true;
       minMm?: number;
       maxMm?: number;
       source: string;
@@ -214,7 +251,38 @@ export interface AssertionResult {
   /** What a brief-bound measure (`gross-area`, `room-dimension`, `room-size`) read; absent
    *  on every other kind, so their results are what they always were. */
   measure?: IntentMeasureReading;
+  /** A symbolic `windows.facing` the plan's `site` cannot name because the block writes no
+   *  `street` (RM-D144). Present only then, so every other result is what it always was. */
+  siteWithoutStreet?: true;
+  /** On a failing `adjacent` assertion only: what the rooms of the two concepts share, read off
+   *  the rooms' real geometry (AF30), so its correction prompt never asks for a door where no
+   *  wall is shared. Absent on every other result. NON-ENUMERABLE: `JSON.stringify` and a spread
+   *  leave it out, so a serialized result is byte for byte what it was; read it off the object. */
+  contact?: AdjacencyContact;
 }
+
+/**
+ * What the rooms of an unmet `adjacency` edge share (AF30), from `describe()`'s own facts: each
+ * room's `adjacent` (an edge shared within the adjacency tolerance), its `floor_polygon`, and the
+ * doors of `input_graph`. Never a bounding box. Rooms pair only on one storey.
+ */
+export type AdjacencyContact =
+  /** A pair shares a wall with no door through it (the first such pair). `door` is a statement the
+   *  resolver accepted when tried in the plan (no error the plan did not already have); `refused`
+   *  the first new error code when it did not; neither when no trial ran (the per-call cap). */
+  | { kind: "shared-wall"; a: string; b: string; level?: number; door?: string; refused?: string }
+  /** No pair shares a wall: the first pair, how their floors touch (`unmeasured` for a round or
+   *  curved floor, or rings too large to compare), and the rooms a door joins to both. */
+  | {
+      kind: "no-shared-wall";
+      a: string;
+      b: string;
+      level?: number;
+      touch: "corner" | "none" | "unmeasured";
+      via: string[];
+    }
+  /** A concept has no room yet, or a storey's adjacency was cut by its step budget. */
+  | { kind: "unknown"; reason: "no-room" | "budget" };
 
 /** The four scored dimensions. `rooms`/`labels` are always present (every brief pins a
  *  room count and named rooms); `area`/`adjacency` are `null` when the brief asserts
@@ -226,7 +294,7 @@ export interface Subscores {
   adjacency: number | null;
 }
 
-/** The thirteen catalogued blame codes {@link validateIntent} emits. */
+/** The fourteen catalogued blame codes {@link validateIntent} emits. */
 export type IntentCode =
   | "E_INTENT_INFEASIBLE"
   | "E_INTENT_ROOM_MISSING"
@@ -237,6 +305,7 @@ export type IntentCode =
   | "E_INTENT_NO_DOOR"
   | "E_INTENT_UNREACHABLE"
   | "E_INTENT_NO_WINDOW"
+  | "E_INTENT_FIXTURE_COUNT"
   | "E_INTENT_NO_SITE"
   | "E_INTENT_GROSS_AREA"
   | "E_INTENT_ROOM_DIMENSION"
@@ -269,7 +338,7 @@ export interface IntentCheckResult {
   assertions: AssertionResult[];
   /** The plan's compile diagnostics (empty when it compiles). */
   diagnostics: Diagnostic[];
-  /** One row per brief-bound measure (gross internal area, a room's width, depth or exact
+  /** One row per brief-bound measure (gross internal area, a room's width, depth, clear span or exact
    *  size), in assertion order: the value read and its residual, or why there is none.
    *  Present only when the intent asserts one, so every other result is unchanged. */
   measures?: IntentMeasure[];
@@ -342,6 +411,19 @@ function compileWithPaths(e: Intent): { predicates: Predicate[]; paths: string[]
         `/roomsInclude/${i}/windows`,
       );
     }
+    (inc.fixtures ?? []).forEach((f, j) => {
+      push(
+        {
+          kind: "room-fixtures",
+          concept: inc.concept,
+          category: f.category,
+          min: f.min ?? 0,
+          ...(f.max !== undefined ? { max: f.max } : {}),
+          gate: true,
+        },
+        `/roomsInclude/${i}/fixtures/${j}`,
+      );
+    });
   });
 
   if (e.totalAreaM2) {
@@ -375,19 +457,24 @@ function compileWithPaths(e: Intent): { predicates: Predicate[]; paths: string[]
     for (const [axis, b] of [
       ["width", d.widthMm],
       ["depth", d.depthMm],
+      ["clear-span", d.clearSpanMm],
     ] as const) {
       if (!b) continue;
+      // A structurally typed caller can still supply extra fields without using intentFromJson.
+      const clear = axis === "clear-span";
+      const directional = clear && [d, b].some((v) => "axis" in v || "direction" in v || "facing" in v);
       push(
         {
           kind: "room-dimension",
           room: d.room,
           axis,
+          ...(directional ? { directional } : {}),
           ...(b.min !== undefined ? { minMm: b.min } : {}),
           ...(b.max !== undefined ? { maxMm: b.max } : {}),
           source: b.source,
           gate: true,
         },
-        `${path}/${axis}Mm`,
+        `${path}/${clear ? "clearSpan" : axis}Mm`,
       );
     }
     if (d.sizeMm) {
@@ -507,6 +594,9 @@ function exactRoomArea(r: RoomSummary): number {
 /** The plan's exact total floor area in m²: every room's exact area summed, then rounded once to
  *  a whole mm²; or {@link totalFloorArea} when any figure is not reproduced (never a mix). */
 function exactTotalFloorArea(summary: SceneSummary): number {
+  // A union can round to the same hundredth as the sum. Recovering its area
+  // from separate rooms would count the intersection a second time.
+  if (summary.diagnostics.some((d) => d.code === "W_ROOM_OVERLAP")) return totalFloorArea(summary);
   let mm2 = 0;
   for (const s of storeysOf(summary)) {
     // `describe()` prints a storey's total as its rooms' printed areas summed, in this order.
@@ -540,10 +630,160 @@ function conceptsAdjacent(a: string, b: string, summary: SceneSummary): boolean 
   });
 }
 
+/** The door an unmet adjacency over a shared wall is tried with, between its two rooms' ids. */
+const adjacencyDoor = (a: string, b: string): string => `door between ${a} and ${b} at center width 800`;
+
+/** At most this many door trials (a full unmemoised resolve each) per `validateIntent` call. */
+export const MAX_ADJACENCY_DOOR_TRIALS = 4;
+
+/** Ring sizes past which a corner test (|a|·|b| vertex-to-edge distances) is not run: `unmeasured`. */
+const MAX_CORNER_PAIRS = 4096;
+
+/** How two floors that share no wall touch: a corner of one on the other's boundary within `tol`. */
+function touchOf(ra: RoomSummary, rb: RoomSummary, tol: number): "corner" | "none" | "unmeasured" {
+  const pa = ra.floor_polygon;
+  const pb = rb.floor_polygon;
+  if (ra.floor_circle || rb.floor_circle || ra.floor_arcs || rb.floor_arcs) return "unmeasured";
+  if (pa.length === 0 || pb.length === 0 || pa.length * pb.length > MAX_CORNER_PAIRS) return "unmeasured";
+  const onRing = (q: { x: number; y: number }, ring: readonly { x: number; y: number }[]): boolean =>
+    ring.some((u, k) => distToSegment(q, u, ring[(k + 1) % ring.length]!) <= tol);
+  return pa.some((q) => onRing(q, pb)) || pb.some((q) => onRing(q, pa)) ? "corner" : "none";
+}
+
+function distToSegment(q: { x: number; y: number }, u: { x: number; y: number }, v: { x: number; y: number }): number {
+  const dx = v.x - u.x;
+  const dy = v.y - u.y;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((q.x - u.x) * dx + (q.y - u.y) * dy) / len2));
+  return Math.hypot(q.x - (u.x + t * dx), q.y - (u.y + t * dy));
+}
+
+/**
+ * {@link AdjacencyContact} for an unmet edge: the first pair (storeys lowest first, rooms in element
+ * order) that shares a wall, else the first pair at all. `tryDoor` runs the resolver on the plan
+ * with the door statement added, or returns `undefined` when no trial may run.
+ */
+function adjacencyContact(
+  a: string,
+  b: string,
+  summary: SceneSummary,
+  tol: number,
+  tryDoor: (statement: string, level: number | undefined) => { refused?: string } | undefined,
+): AdjacencyContact {
+  const multi = (summary.levels?.length ?? 0) > 0;
+  let first: AdjacencyContact | undefined;
+  let budget = false;
+  for (const storey of storeysOf(summary)) {
+    const levelNo = multi ? (storey as { level?: number }).level : undefined;
+    const level = levelNo !== undefined ? { level: levelNo } : {};
+    const doors = (x: string, y: string): boolean =>
+      (storey.input_graph[x] ?? []).includes(y) || (storey.input_graph[y] ?? []).includes(x);
+    for (const ra of roomsMatchingConcept(a, storey.rooms))
+      for (const rb of roomsMatchingConcept(b, storey.rooms)) {
+        if (ra.id === rb.id) continue;
+        if (ra.adjacent_omitted || rb.adjacent_omitted) {
+          budget = true;
+          continue;
+        }
+        if (ra.adjacent.includes(rb.id) || rb.adjacent.includes(ra.id)) {
+          const door = adjacencyDoor(ra.id, rb.id);
+          const tried = tryDoor(door, levelNo);
+          const verdict = tried === undefined ? {} : tried.refused ? { refused: tried.refused } : { door };
+          return { kind: "shared-wall", a: ra.id, b: rb.id, ...level, ...verdict };
+        }
+        first ??= {
+          kind: "no-shared-wall",
+          a: ra.id,
+          b: rb.id,
+          ...level,
+          touch: touchOf(ra, rb, tol),
+          via: storey.rooms
+            .filter((r) => r.id !== ra.id && r.id !== rb.id && doors(r.id, ra.id) && doors(r.id, rb.id))
+            .map((r) => r.id),
+        };
+      }
+  }
+  if (budget) return { kind: "unknown", reason: "budget" };
+  return first ?? { kind: "unknown", reason: "no-room" };
+}
+
+/** What every door trial of one `validateIntent` call shares, built once on the first trial: the
+ *  registry, and where a statement goes (before the plan's own closing brace, a token of the
+ *  lexer, so a brace in a comment after the plan is never taken for it; before each level block's). */
+interface TrialPlan {
+  registry: Registry;
+  world: World;
+  planClose: number;
+  levelClose: Map<number, number>;
+}
+
+function trialPlanOf(source: string, opts: DescribeOptions): TrialPlan {
+  const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
+  const closes = lex(source).tokens.filter((t) => t.type === "rcurly");
+  // Unmemoised: with plugins the registry is new, so a memoised parse would add an entry per call.
+  const plan = parseUnmemoised(source, registry).plan;
+  const levelClose = new Map<number, number>();
+  for (const l of plan ? levelBlocks(plan) : []) {
+    const end = l.span?.end;
+    if (end !== undefined && source[end - 1] === "}") levelClose.set(l.level, end - 1);
+  }
+  const single = plan !== null && plan !== undefined && levelBlocks(plan).length === 0;
+  return {
+    registry,
+    world: opts.world ?? NULL_WORLD,
+    planClose: single && closes.length > 0 ? closes[closes.length - 1]!.start : -1,
+    levelClose,
+  };
+}
+
+/** `a` with {@link AssertionResult.contact} set NON-ENUMERABLE: read by {@link feedbackForResult}
+ *  and any caller holding the result, never serialized, so every result's JSON is byte for byte
+ *  what it was (the single-storey law in `test/intent-all-storeys.test.ts`). */
+function withContact(a: AssertionResult, contact: AdjacencyContact): AssertionResult {
+  const out = { ...a };
+  Object.defineProperty(out, "contact", { value: contact, enumerable: false });
+  return out;
+}
+
+/**
+ * The trial behind {@link AdjacencyContact}'s `door`: `source` with `statement` added as the last
+ * statement of the plan, or of the `level` block, parsed and resolved UNMEMOISED (a trial never
+ * enters the memo). The first error code the trial has beyond the plan's own errors, or none. A
+ * source the statement cannot be placed in is refused as `E_PARSE`.
+ */
+function trialDoor(
+  source: string,
+  statement: string,
+  level: number | undefined,
+  tp: TrialPlan,
+  baseline: readonly Diagnostic[],
+): { refused?: string } {
+  const { registry } = tp;
+  const at = level === undefined ? tp.planClose : (tp.levelClose.get(level) ?? -1);
+  if (at < 0) return { refused: "E_PARSE" };
+  const trial = `${source.slice(0, at)}\n  ${statement}\n${source.slice(at)}`;
+  const { diagnostics } = resolveParsed(
+    trial,
+    parseUnmemoised(trial, registry),
+    registry,
+    tp.world,
+    resolveAllUnmemoised,
+    parseUnmemoised,
+  );
+  const left = baseline.filter((d) => d.severity === "error").map((d) => d.code);
+  for (const d of diagnostics) {
+    if (d.severity !== "error") continue;
+    const k = left.indexOf(d.code);
+    if (k >= 0) left.splice(k, 1);
+    else return { refused: d.code ?? "error" };
+  }
+  return {};
+}
+
 /** Check one predicate that does NOT participate in the room assignment pool.
- *  (`room-exists`/`room-area`/`room-windows` are handled by their own checkers.) */
+ *  (`room-exists`/`room-area`/`room-windows`/`room-fixtures` are handled by their own checkers.) */
 function checkOne(
-  p: Exclude<Predicate, { kind: "room-exists" | "room-area" | "room-windows" | BriefMeasureKind }>,
+  p: Exclude<Predicate, { kind: "room-exists" | "room-area" | "room-windows" | "room-fixtures" | BriefMeasureKind }>,
   summary: SceneSummary,
 ): AssertionResult {
   switch (p.kind) {
@@ -806,9 +1046,19 @@ function checkRoomWindows(
   p: Extract<Predicate, { kind: "room-windows" }>,
   summary: SceneSummary,
   claims: Map<string, RoomSummary[]>,
+  siteWithoutStreet: boolean,
 ): AssertionResult {
   const assigned = new Set(claims.get(p.concept) ?? roomsMatchingConcept(p.concept, allRooms(summary)));
   const letter = p.facing === undefined ? undefined : facingLetter(p.facing, summary.site);
+  // A `site` with no `street` (RM-D144) is declared but names no direction: said so, not "none".
+  if (letter === null && siteWithoutStreet) {
+    return {
+      predicate: p,
+      pass: false,
+      detail: `windows: facing "${p.facing}" needs a \`street\` in the plan's \`site\` block — the site names none, so the direction has no value`,
+      siteWithoutStreet: true,
+    };
+  }
   if (letter === null) {
     return {
       predicate: p,
@@ -834,6 +1084,74 @@ function checkRoomWindows(
   const detail = pass
     ? `windows: concept "${p.concept}" ok (found ${count}${facing})`
     : `windows: only ${count} window(s)${facing} in room(s) matching "${p.concept}" (needed ${want})`;
+  return { predicate: p, pass, detail };
+}
+
+/**
+ * Each storey's furniture as a fixture count reads it, in {@link storeysOf}'s order: the piece's
+ * family (`canonicalFixture`, so `toilet` is `wc`) and the id of the room it counts in, or `null`
+ * when it stands in none. Built by {@link validateIntent} from the same resolve `describe()` read.
+ */
+export type StoreyPieces = readonly (readonly { family: string; room: string | null }[])[];
+
+/** A category's family: its canonical fixture name, or the category itself outside the families. */
+const familyOf = (category: string): string => canonicalFixture(category) ?? category;
+
+/** One storey's pieces: a piece declared `in` a room of this storey counts there; any other
+ *  counts in the first room, in element order, whose floor holds its footprint's centre, read off
+ *  the room's own shape (`roomBox`, the ring lint's `roomOf` reads: an arc edge's curve, not
+ *  its chord), never its bounding box. */
+function piecesOfStorey(ir: ResolvedPlan): { family: string; room: string | null }[] {
+  const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
+  const boxes = rooms.map((r) => [r.id, roomBox(r)] as const);
+  const ids = new Set(rooms.map((r) => r.id));
+  return ir.elements
+    .filter((e): e is RFurniture => e.kind === "furniture")
+    .map((f) => {
+      if (f.room !== undefined && ids.has(f.room)) return { family: familyOf(f.category), room: f.room };
+      const b = rectOf(f);
+      const c = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+      return { family: familyOf(f.category), room: boxes.find(([, box]) => pointInRoomBox(c, box))?.[0] ?? null };
+    });
+}
+
+/** The plan's {@link StoreyPieces}. `resolvePlan` hits the resolve cache `describe()` filled,
+ *  except for a plan with an `import`, whose link builds a new plan and so resolves once more
+ *  (deterministic, and bounded like any resolve). Storey `k` is `levels[k]`, the storey
+ *  `describe()`'s `levels[k]` summarises, so {@link storeysOf} lines up with it. */
+function storeyPieces(source: string, opts: DescribeOptions): StoreyPieces {
+  const { ir, levels } = resolvePlan(source, opts);
+  const irs = levels.length > 0 ? levels.map((l) => l.ir) : ir ? [ir] : [];
+  return irs.map(piecesOfStorey);
+}
+
+/** A `room-fixtures` check over a concept's ASSIGNED rooms (same claim pool as `room-windows`):
+ *  count the pieces of the category's family that stand in one of them, on each storey; pass
+ *  when the count is within `[min, max ?? ∞]`. With no pieces given (a caller of
+ *  {@link checkPredicates} that has no source) it fails and says it could not count. */
+function checkRoomFixtures(
+  p: Extract<Predicate, { kind: "room-fixtures" }>,
+  summary: SceneSummary,
+  claims: Map<string, RoomSummary[]>,
+  pieces: StoreyPieces | undefined,
+): AssertionResult {
+  if (pieces === undefined)
+    return {
+      predicate: p,
+      pass: false,
+      detail: `fixtures: "${p.category}" in room(s) matching "${p.concept}" not counted: no pieces were given`,
+    };
+  const assigned = new Set(claims.get(p.concept) ?? roomsMatchingConcept(p.concept, allRooms(summary)));
+  const family = familyOf(p.category);
+  const count = storeysOf(summary).reduce((n, storey, k) => {
+    const ids = new Set(storey.rooms.filter((r) => assigned.has(r)).map((r) => r.id));
+    return n + (pieces[k] ?? []).filter((x) => x.family === family && x.room !== null && ids.has(x.room)).length;
+  }, 0);
+  const pass = count >= p.min && (p.max === undefined || count <= p.max);
+  const want = p.max === undefined ? `at least ${p.min}` : p.max === p.min ? `${p.min}` : `${p.min}–${p.max}`;
+  const detail = pass
+    ? `fixtures: concept "${p.concept}" ok (found ${count} "${p.category}")`
+    : `fixtures: ${count} "${p.category}" in room(s) matching "${p.concept}" (needed ${want})`;
   return { predicate: p, pass, detail };
 }
 
@@ -1002,24 +1320,75 @@ const nameOfBound = (bound: ReturnType<typeof boundRoom>, index: RoomIndex): str
 const levelOf = (bound: ReturnType<typeof boundRoom>): { level?: number } =>
   "at" in bound && bound.at.level !== undefined ? { level: bound.at.level } : {};
 
-/** `room-dimension`: one room's centreline width (x extent) or depth (y extent) against the band. */
+/** Resolve only after a unique rectangle has been requested. Share one budget across
+ *  storeys and one reading across repeated bands on the same room. */
+function spanReader(source: string, opts: DescribeOptions) {
+  let resolved: ReturnType<typeof resolvePlan> | undefined;
+  let used = 0;
+  const scans = new Map<ResolvedPlan, ReturnType<typeof storeyClearSpans>>();
+  const readings = new Map<RoomSummary, number | string>();
+  return ({ room, level }: StoreyRoom): number | string => {
+    const cached = readings.get(room);
+    if (cached !== undefined) return cached;
+    resolved ??= resolvePlan(source, opts);
+    const plan = resolved;
+    const result = withStepMeter(used, () => {
+      chargeSteps(1 + plan.levels.length);
+      const ir = level === undefined ? plan.ir : plan.levels.find((l) => l.level === level)?.ir;
+      if (!ir) return "the storey could not be resolved";
+      chargeSteps(ir.elements.length);
+      const r = ir.elements.find((e): e is RRoom => e.kind === "room" && e.id === room.id);
+      if (!r) return "the room could not be resolved";
+      let scan = scans.get(ir);
+      if (!scan) {
+        scan = storeyClearSpans(ir);
+        scans.set(ir, scan);
+      }
+      return scan(r);
+    });
+    used = result.used;
+    const reading = "signal" in result ? UNMEASURED_TEXT["too-much-work"] : result.value;
+    readings.set(room, reading);
+    return reading;
+  };
+}
+
+/** A centreline dimension or the shorter clear span against its own band. */
 function checkRoomDimension(
   p: Extract<Predicate, { kind: "room-dimension" }>,
   summary: SceneSummary,
   index: RoomIndex,
+  readSpan?: ReturnType<typeof spanReader>,
 ): AssertionResult {
   const bound = boundRoom(p.room, summary, index);
-  const what = `${nameOfBound(bound, index)} ${p.axis}`;
+  const clear = p.axis === "clear-span";
+  const what = `${nameOfBound(bound, index)} ${clear ? "clear span" : p.axis}`;
   if ("reason" in bound) return unmeasured(p, what, "mm", bound.reason);
   if (!bound.rect) return unmeasured(p, what, "mm", "room-not-rectangular", levelOf(bound).level);
-  const v = r2(p.axis === "width" ? bound.rect.w : bound.rect.h);
+  const v = p.directional
+    ? "clearSpanMm measures the shorter span only and takes no direction"
+    : clear
+      ? (readSpan?.(bound.at) ?? "a summary alone has no resolved wall scan")
+      : r2(p.axis === "width" ? bound.rect.w : bound.rect.h);
+  if (typeof v === "string") {
+    return {
+      predicate: p,
+      pass: false,
+      detail: `size: cannot measure ${what}: ${v}`,
+      measure: { what, unit: "mm", clearSpanIssue: v, ...levelOf(bound) },
+    };
+  }
   const lo = p.minMm ?? 0;
   const hi = p.maxMm ?? INF;
-  const residual = r2(bandResidual(v, lo, hi));
+  const residual = clear ? spanResidual(v, lo, hi) : r2(bandResidual(v, lo, hi));
   const pass = v >= lo && v <= hi;
+  const reading = clear ? `${plainDigits(v)} mm between wall faces` : `${fmt2(v)} mm on centrelines`;
+  const miss = clear
+    ? `${plainDigits(Math.abs(residual))} mm ${residual < 0 ? "short" : "over"}`
+    : `residual ${signedText(residual)} mm`;
   const detail = pass
-    ? `size: ${what} ${fmt2(v)} mm on centrelines within ${band(lo, hi)} mm`
-    : `size: ${what} ${fmt2(v)} mm on centrelines outside ${band(lo, hi)} mm, residual ${signedText(residual)} mm (${p.source})`;
+    ? `size: ${what} ${reading} within ${band(lo, hi)} mm`
+    : `size: ${what} ${reading} outside ${band(lo, hi)} mm, ${miss} (${p.source})`;
   return {
     predicate: p,
     pass,
@@ -1080,7 +1449,19 @@ function checkRoomSize(
  * these read every storey ({@link storeysOf}), so a summary's `levels[]` outranks its
  * top-level `rooms`, `windows`, `totals` and `input_graph`.
  */
-export function checkPredicates(preds: Predicate[], summary: SceneSummary): AssertionResult[] {
+export function checkPredicates(
+  preds: Predicate[],
+  summary: SceneSummary,
+  plan: { siteWithoutStreet?: boolean; pieces?: StoreyPieces } = {},
+): AssertionResult[] {
+  return checkWithPlan(preds, summary, plan);
+}
+
+function checkWithPlan(
+  preds: Predicate[],
+  summary: SceneSummary,
+  plan: { siteWithoutStreet?: boolean; pieces?: StoreyPieces; readSpan?: ReturnType<typeof spanReader> },
+): AssertionResult[] {
   const assignment = assignRooms(preds, summary);
   const claims = new Map<string, RoomSummary[]>();
   // Built only when a room-bound measure asks for one.
@@ -1093,9 +1474,10 @@ export function checkPredicates(preds: Predicate[], summary: SceneSummary): Asse
   return preds.map((p, i) => {
     if (p.kind === "room-exists") return checkRoomExists(p, assignment.get(i) ?? [], claims);
     if (p.kind === "room-area") return checkRoomArea(p, summary, claims);
-    if (p.kind === "room-windows") return checkRoomWindows(p, summary, claims);
+    if (p.kind === "room-windows") return checkRoomWindows(p, summary, claims, plan.siteWithoutStreet === true);
+    if (p.kind === "room-fixtures") return checkRoomFixtures(p, summary, claims, plan.pieces);
     if (p.kind === "gross-area") return checkGrossArea(p, summary);
-    if (p.kind === "room-dimension") return checkRoomDimension(p, summary, index);
+    if (p.kind === "room-dimension") return checkRoomDimension(p, summary, index, plan.readSpan);
     if (p.kind === "room-size") return checkRoomSize(p, summary, index);
     return checkOne(p, summary);
   });
@@ -1114,7 +1496,7 @@ export function projectSubscores(results: AssertionResult[]): Subscores {
   const of = (k: Predicate["kind"]): AssertionResult[] => results.filter((r) => r.predicate.kind === k);
 
   const roomCount = of("room-count")[0];
-  const labelRs = [...of("room-exists"), ...of("room-windows")];
+  const labelRs = [...of("room-exists"), ...of("room-windows"), ...of("room-fixtures")];
   const areaRs = [
     ...of("room-area"),
     ...of("total-area"),
@@ -1138,7 +1520,7 @@ export function projectSubscores(results: AssertionResult[]): Subscores {
 
 /** Strip the dimension prefix (`rooms:`/`label:`/`area:`/…) from an assertion detail so
  *  it reads as a bare measured fact inside a blame message. */
-const DIMENSION_PREFIX = /^(?:rooms|label|area|adjacency|reachable|windows|size): /;
+const DIMENSION_PREFIX = /^(?:rooms|label|area|adjacency|reachable|windows|fixtures|size): /;
 const factOf = (detail: string): string => detail.replace(DIMENSION_PREFIX, "");
 
 /** Blame a failed assertion to a typed, catalogued {@link IntentViolation}. `reachable`
@@ -1167,6 +1549,8 @@ function makeViolation(a: AssertionResult, path: string, summary: SceneSummary):
       return predicate.facing !== undefined && facingLetter(predicate.facing, summary.site) === null
         ? { code: "E_INTENT_NO_SITE", message, gate, predicate }
         : { code: "E_INTENT_NO_WINDOW", message, gate, predicate };
+    case "room-fixtures":
+      return { code: "E_INTENT_FIXTURE_COUNT", message, gate, predicate };
     case "reachable":
       return summary.access.hasEntrance
         ? { code: "E_INTENT_UNREACHABLE", message, gate, predicate }
@@ -1176,7 +1560,8 @@ function makeViolation(a: AssertionResult, path: string, summary: SceneSummary):
     case "room-size":
       // Split by cause, like `room-windows`: a measure with no value is an unanswerable
       // question (`E_INTENT_UNMEASURED`), not a size that was read and found wrong.
-      if (a.measure?.reason !== undefined) return { code: "E_INTENT_UNMEASURED", message, gate, predicate };
+      if (a.measure?.reason !== undefined || a.measure?.clearSpanIssue !== undefined)
+        return { code: "E_INTENT_UNMEASURED", message, gate, predicate };
       return predicate.kind === "gross-area"
         ? { code: "E_INTENT_GROSS_AREA", message, gate, predicate }
         : { code: "E_INTENT_ROOM_DIMENSION", message, gate, predicate };
@@ -1220,6 +1605,17 @@ function decText(d: Dec): string {
   const whole = digits.slice(0, digits.length - d.scale);
   const frac = digits.slice(digits.length - d.scale).replace(/0+$/, "");
   return frac === "" ? whole : `${whole}.${frac}`;
+}
+
+/** Preserve even a half-lattice miss without printing floating-point subtraction noise. */
+function spanResidual(value: number, lo: number, hi: number): number {
+  if (value >= lo && value <= hi) return 0;
+  const bound = value < lo ? lo : hi;
+  // A caller that skips `intentFromJson` can pass a bound that is no number.
+  if (!Number.isFinite(bound)) return bandResidual(value, lo, hi);
+  const smaller = decOf(Math.min(value, bound));
+  const diff = decAdd(decOf(Math.max(value, bound)), { ...smaller, units: -smaller.units });
+  return (value < lo ? -1 : 1) * Number(decText(diff));
 }
 
 /** One summand of a capacity proof, as a person reads it: `3 "bedroom" × at least 12 m² = 36 m²`. */
@@ -1290,7 +1686,32 @@ export function validateIntent(source: string, intent: Intent, opts: DescribeOpt
   // cause of every band they make fail, so that violation leads the list.
   const infeasible = infeasibleViolation(proveInfeasible(intentRequirements(intent))[0], predicates, paths);
   const summary = describe(source, opts);
-  const assertions = checkPredicates(predicates, summary);
+  // A `site` with no `street` (RM-D144) names no direction, which its own wording says; read off the
+  // memoised parse `describe()` just used.
+  const siteWithoutStreet = parse(source).plan?.siteWithoutStreet !== undefined;
+  // Pieces are read only when the intent counts them, from the same memoised resolve.
+  const pieces = predicates.some((p) => p.kind === "room-fixtures") ? storeyPieces(source, opts) : undefined;
+  // An unmet adjacency carries what its rooms share (AF30), a door tried in the plan only where they
+  // share a wall, at most MAX_ADJACENCY_DOOR_TRIALS trials a call.
+  let trials = 0;
+  let tp: TrialPlan | undefined;
+  const tryDoor = (statement: string, level: number | undefined) => {
+    if (trials++ >= MAX_ADJACENCY_DOOR_TRIALS) return undefined;
+    tp ??= trialPlanOf(source, opts);
+    return trialDoor(source, statement, level, tp, summary.diagnostics);
+  };
+  const tol = opts.adjacencyTolMm ?? DEFAULT_TOL;
+  const assertions = checkWithPlan(predicates, summary, {
+    ...(siteWithoutStreet ? { siteWithoutStreet } : {}),
+    ...(pieces ? { pieces } : {}),
+    ...(predicates.some((p) => p.kind === "room-dimension" && p.axis === "clear-span")
+      ? { readSpan: spanReader(source, opts) }
+      : {}),
+  }).map((a) =>
+    a.pass || a.predicate.kind !== "adjacent"
+      ? a
+      : withContact(a, adjacencyContact(a.predicate.a, a.predicate.b, summary, tol, tryDoor)),
+  );
   const subscores = projectSubscores(assertions);
 
   const violations: IntentViolation[] = infeasible ? [infeasible] : [];
@@ -1348,7 +1769,7 @@ function feedbackForViolation(v: IntentViolation, result: IntentCheckResult): st
     case "E_INTENT_NOT_ADJACENT": {
       const a2 = p.kind === "adjacent" ? p.a : "";
       const b2 = p.kind === "adjacent" ? p.b : "";
-      return `Connect "${a2}" and "${b2}" with an interior door on their shared wall so the rooms are adjacent (${fact}).`;
+      return adjacencyFeedback(a2, b2, a?.contact, fact);
     }
     case "E_INTENT_NO_DOOR":
       return `Add an exterior entrance — a \`door\` on a perimeter wall — so the plan is enterable (${fact}).`;
@@ -1359,8 +1780,18 @@ function feedbackForViolation(v: IntentViolation, result: IntentCheckResult): st
       const facing = p.kind === "room-windows" && p.facing !== undefined ? ` facing ${p.facing}` : "";
       return `Add a window${facing} to the "${concept}" room — e.g. \`window on <wall> at <pos>\` (${fact}).`;
     }
+    case "E_INTENT_FIXTURE_COUNT": {
+      const concept = p.kind === "room-fixtures" ? p.concept : "";
+      const category = p.kind === "room-fixtures" ? p.category : "";
+      return `Add or remove \`furniture ${category}\` pieces in the "${concept}" room(s) to match the brief's count (${fact}).`;
+    }
     case "E_INTENT_NO_SITE": {
       const facing = p.kind === "room-windows" && p.facing !== undefined ? p.facing : "";
+      if (a?.siteWithoutStreet)
+        return (
+          `Name the street in the plan's \`site\` block so "${facing}" has a direction — add \`street north|south|east|west\` ` +
+          `inside the block it already has, or assert a plain compass letter instead (${fact}).`
+        );
       return (
         `Declare the plan's site so "${facing}" has a direction — add \`site { street north|south|east|west }\` ` +
         `(and \`hemisphere south\` below the equator), or assert a plain compass letter instead (${fact}).`
@@ -1369,13 +1800,49 @@ function feedbackForViolation(v: IntentViolation, result: IntentCheckResult): st
     case "E_INTENT_GROSS_AREA":
       return `Grow or shrink the shell so the floor inside the exterior walls' inner faces lands in the brief's band; the partitions inside it do not change this figure (${fact}).`;
     case "E_INTENT_ROOM_DIMENSION":
+      if (p.kind === "room-dimension" && p.axis === "clear-span")
+        return `Adjust the wall faces to meet the brief's shorter clear span (${fact}).`;
       return `Resize that room's \`size\` (on centrelines) to the dimension the brief states; every other number may flex around it (${fact}).`;
     case "E_INTENT_UNMEASURED":
+      if (p.kind === "room-dimension" && p.directional) return fact;
+      if (p.kind === "room-dimension" && p.axis === "clear-span")
+        return `Bind one rectangular room with spanning walls on all four sides and no skipped segments (${fact}).`;
       return (
         `The plan has no value for this brief-bound measure (${fact}). Bind a room by its id or a unique label, ` +
         `give it a rectangular \`size\`, or close the shell with one \`exterior\` wall ring (\`walls from rooms\` derives one).`
       );
   }
+}
+
+/**
+ * The correction prompt for an unmet `adjacency` edge (AF30): who is involved, what holds today
+ * and the next step, from {@link AdjacencyContact}. A door statement is offered only on a wall the
+ * two rooms share, long enough for it; rooms that share none are told so, with the way between
+ * them, and never handed a door that `E_WALL_BETWEEN_NOT_ADJACENT` would refuse. Advisory, as the
+ * edge is: nothing is applied and nothing gates.
+ */
+function adjacencyFeedback(a: string, b: string, contact: AdjacencyContact | undefined, fact: string): string {
+  const on = (c: { level?: number }): string => (c.level !== undefined ? ` on level ${c.level}` : "");
+  if (!contact || contact.kind === "unknown")
+    return contact?.reason === "budget"
+      ? `Whether "${a}" and "${b}" share a wall was not measured (the storey's adjacency reached its step budget); if they do, add a \`door between\` them (${fact}).`
+      : `Add a room for each of "${a}" and "${b}" first, placed so the two share a wall, then a \`door between\` them (${fact}).`;
+  const who = `"${a}" (${contact.a}) and "${b}" (${contact.b})`;
+  if (contact.kind === "shared-wall") {
+    if (contact.door) return `${who} share a wall${on(contact)} with no door: add \`${contact.door}\` (${fact}).`;
+    if (contact.refused)
+      return `${who} share a wall${on(contact)} with no door, but a centred 800 mm \`door between\` them is refused there (${contact.refused}); place one on that wall with \`door on <wall> at …\` or \`at (x,y)\` (${fact}).`;
+    return `${who} share a wall${on(contact)} with no door: add a \`door between\` them, and compile to check it stands (${fact}).`;
+  }
+  const touch =
+    contact.touch === "corner" ? " (they meet only at a corner" : contact.touch === "none" ? " (they do not touch" : "";
+  const via =
+    contact.via.length > 0 ? `${touch ? "; " : " ("}today a door joins each to ${contact.via.join(", ")}` : "";
+  const paren = touch || via ? `${touch}${via})` : "";
+  return (
+    `${who} share no wall${on(contact)}${paren}, so no door can join them directly. ` +
+    `Move or resize one so the two share a wall, then add a \`door between\` them; or, if the brief accepts the way${contact.via.length > 0 ? ` through ${contact.via.join(", ")}` : " between them"}, leave the plan as it is (${fact}).`
+  );
 }
 
 /** A deterministic, actionable correction prompt per violation (advisory data, ADR
@@ -1418,7 +1885,15 @@ function checkBand(
     return;
   }
   const allowed = new Set(["min", "max", ...(opts.requireSource ? ["source"] : []), ...(opts.extraKeys ?? [])]);
-  for (const k of Object.keys(v)) if (!allowed.has(k)) errs.push(`${path}/${k}`, "unknown key");
+  for (const k of Object.keys(v)) {
+    if (allowed.has(k)) continue;
+    errs.push(
+      `${path}/${k}`,
+      path.endsWith("/clearSpanMm")
+        ? "unknown key: clearSpanMm measures the shorter span only and takes no direction"
+        : "unknown key",
+    );
+  }
   const okNum = opts.integer ? isInt : isNum;
   const label = opts.integer ? "an integer" : "a number";
   let hasMin = false;
@@ -1444,7 +1919,7 @@ function checkBand(
 const FACING_VALUES: readonly string[] = ["N", "S", "E", "W", ...SYMBOLIC_FACINGS];
 const FACINGS = new Set(FACING_VALUES);
 
-const ROOMS_INCLUDE_KEYS = new Set(["concept", "count", "areaM2", "windows"]);
+const ROOMS_INCLUDE_KEYS = new Set(["concept", "count", "areaM2", "windows", "fixtures"]);
 /** `$schema`/`$id` are accepted (as strings) so an intent file can point an editor at
  *  `schemas/intent.schema.json`; they carry no meaning for the check. */
 const INTENT_KEYS = new Set([
@@ -1458,7 +1933,7 @@ const INTENT_KEYS = new Set([
   "grossInternalAreaM2",
   "roomDimensions",
 ]);
-const ROOM_DIMENSION_KEYS = new Set(["room", "widthMm", "depthMm", "sizeMm"]);
+const ROOM_DIMENSION_KEYS = new Set(["room", "widthMm", "depthMm", "sizeMm", "clearSpanMm"]);
 const SIZE_KEYS = new Set(["w", "h", "tolerance", "source"]);
 
 /**
@@ -1511,6 +1986,23 @@ export function intentFromJson(value: unknown): { intent: Intent | null; errors:
               errs.push(`${path}/windows/facing`, `expected one of ${FACING_VALUES.map((v) => `"${v}"`).join(", ")}`);
           }
         }
+        if (inc.fixtures !== undefined) {
+          if (!Array.isArray(inc.fixtures)) {
+            errs.push(`${path}/fixtures`, "expected an array");
+          } else {
+            inc.fixtures.forEach((f, j) => {
+              const fp = `${path}/fixtures/${j}`;
+              checkBand(f, fp, errs, {
+                integer: true,
+                requireSource: false,
+                requireOne: true,
+                extraKeys: ["category"],
+              });
+              if (isObj(f) && (!isStr(f.category) || f.category === ""))
+                errs.push(`${fp}/category`, 'expected a furniture category (e.g. "wc", "basin", "shower")');
+            });
+          }
+        }
       });
     }
   }
@@ -1560,7 +2052,7 @@ export function intentFromJson(value: unknown): { intent: Intent | null; errors:
         }
         for (const k of Object.keys(d)) if (!ROOM_DIMENSION_KEYS.has(k)) errs.push(`${path}/${k}`, "unknown key");
         if (!isStr(d.room) || d.room === "") errs.push(`${path}/room`, "expected a room id or label");
-        for (const k of ["widthMm", "depthMm"] as const)
+        for (const k of ["widthMm", "depthMm", "clearSpanMm"] as const)
           if (d[k] !== undefined)
             checkBand(d[k], `${path}/${k}`, errs, { integer: false, requireSource: true, requireOne: true });
         if (d.sizeMm !== undefined) {
@@ -1576,8 +2068,8 @@ export function intentFromJson(value: unknown): { intent: Intent | null; errors:
             if (!isStr(sz.source)) errs.push(`${path}/sizeMm/source`, "expected a string");
           }
         }
-        if (d.widthMm === undefined && d.depthMm === undefined && d.sizeMm === undefined)
-          errs.push(path, "expected at least one of widthMm/depthMm/sizeMm");
+        if (d.widthMm === undefined && d.depthMm === undefined && d.sizeMm === undefined && d.clearSpanMm === undefined)
+          errs.push(path, "expected at least one of widthMm/depthMm/sizeMm/clearSpanMm");
       });
     }
   }
@@ -1682,6 +2174,27 @@ export const INTENT_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
               },
             },
           },
+          fixtures: {
+            type: "array",
+            description:
+              'How many pieces of a furniture or fixture category the brief asks for in this concept\'s room(s) (GATING): "a bathroom with one WC", "a kitchen with two sinks". Summed over the rooms credited to the concept. A category stands for its family, so `wc` also counts a `toilet`. A piece counts in the room it is declared `in`, else in the room whose floor holds its footprint\'s centre. Assert only a number the brief states; a count is the brief\'s, so lint never judges it.',
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["category"],
+              anyOf: [{ required: ["min"] }, { required: ["max"] }],
+              properties: {
+                category: {
+                  type: "string",
+                  minLength: 1,
+                  description:
+                    'A furniture category, as a `furniture` statement writes it (e.g. "wc", "basin", "shower"). Any word the language accepts; a category no piece of the plan uses counts 0.',
+                },
+                min: { type: "integer", minimum: 0, description: "Minimum pieces of the category (default 0)." },
+                max: { type: "integer", minimum: 0, description: "Maximum pieces of the category." },
+              },
+            },
+          },
         },
       },
     },
@@ -1735,12 +2248,17 @@ export const INTENT_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
     roomDimensions: {
       type: "array",
       description:
-        'Room sizes the brief STATES, each bound to one room (GATING): "the living room at least 4 m wide", "a 3.2 × 3.6 m bedroom". Measured on wall centrelines from the room\'s own rectangle; every number the brief does not state is free to flex. A polygon or circular room has no single width and fails as E_INTENT_UNMEASURED, as does a selector that names no room or more than one. Assert only numbers the brief gives.',
+        "Room dimensions stated by the brief (GATING). widthMm, depthMm and sizeMm read wall centrelines on axis-aligned rectangles, including four-corner polygons. clearSpanMm reads between wall faces. An ambiguous or missing room or an unavailable measurement gives E_INTENT_UNMEASURED.",
       items: {
         type: "object",
         additionalProperties: false,
         required: ["room"],
-        anyOf: [{ required: ["widthMm"] }, { required: ["depthMm"] }, { required: ["sizeMm"] }],
+        anyOf: [
+          { required: ["widthMm"] },
+          { required: ["depthMm"] },
+          { required: ["sizeMm"] },
+          { required: ["clearSpanMm"] },
+        ],
         properties: {
           room: {
             type: "string",
@@ -1772,6 +2290,19 @@ export const INTENT_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
               source: { type: "string", description: "The brief phrase that licensed the band, quoted." },
             },
           },
+          clearSpanMm: {
+            type: "object",
+            additionalProperties: false,
+            required: ["source"],
+            anyOf: [{ required: ["min"] }, { required: ["max"] }],
+            description:
+              "Shorter clear span in mm between wall faces, measured as keep min clear independently of any keep. Requires a rectangular size room, four spanning sides and no skipped walls. Never use for a specified direction.",
+            properties: {
+              min: { type: "number", minimum: 0, description: "Lower bound (mm)." },
+              max: { type: "number", minimum: 0, description: "Upper bound (mm)." },
+              source: { type: "string", description: "The brief phrase that licensed the band, quoted." },
+            },
+          },
           sizeMm: {
             type: "object",
             additionalProperties: false,
@@ -1790,3 +2321,147 @@ export const INTENT_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
     },
   },
 }));
+
+// ---------------------------------------------------------------------------
+// intentScope — what a check covered, apart from how it scored (AF31).
+// ---------------------------------------------------------------------------
+
+/** How a net reading compares with a room-area band (AF31). `undetermined`: the printed net figure
+ *  (0.01 m²) is within its own rounding (0.005 m²) of a bound, so the rounding could hide either
+ *  side. */
+export type NetVerdict = "within" | "outside" | "undetermined" | "unmeasured";
+
+/** One checked number and what it reads (AF31): the band is judged on this basis only. */
+export interface IntentBasis {
+  /** The intent path of the assertion (`/roomsInclude/0/areaM2`). */
+  path: string;
+  /** What the number measures, in words. */
+  reads: string;
+  /** A room-area band only: each room of the concept on any storey, its net area (inside the wall
+   *  faces, as `describe()` prints it) and whether THAT figure is in the band. The verdict above it
+   *  stays the centreline one; this says what the band would say read net. */
+  net?: { room: string; net_m2?: number; verdict: NetVerdict }[];
+  /** A room-area band only: how many rooms the band needs within it (its `count.min`, default 1). */
+  needs?: number;
+  /** A total-area band only: the plan's net floor (`totals.net_floor_area_m2`, summed over the
+   *  storeys) and whether that figure is in the band. */
+  net_total?: { net_m2?: number; verdict: NetVerdict };
+}
+
+/** What a brief's check covered, kept apart from how it scored (AF31). The score's definition and
+ *  every field of {@link IntentCheckResult} are unchanged; this is read beside them. */
+export interface IntentScope {
+  /** The assertions checked: the denominator of `satisfied` (equal to `total`). */
+  checked: number;
+  /** Of them, how many hold. */
+  satisfied: number;
+  /** Something was checked, the plan compiles, every checked assertion holds (advisory ones
+   *  included), and every room-area and total-area band also holds on its NET basis: as many rooms
+   *  as it needs read `within` net (an `undetermined` or `unmeasured` figure proves nothing), and the
+   *  plan's net total reads `within`. A centreline pass alone is not "met". The other bands
+   *  (gross internal area, room sizes) are not read net; their `reads` says what they read.
+   *  Never true on an empty intent. */
+  holds: boolean;
+  /** Each assertion that does not hold, by intent path, with its own code; `gate: false` ones
+   *  leave `ok` true. */
+  unmet: { path: string; code: IntentCode; gate: boolean }[];
+  /** Intent paths the plan has no value for (`E_INTENT_UNMEASURED`): asked, never measured. */
+  unmeasured: string[];
+  /** How much of the ORIGINAL brief these assertions cover: always unknown, as the check never
+   *  sees the brief, only the assertions written from it. A requirement no assertion states is
+   *  not checked, whatever `holds` says. */
+  coverage: "unknown";
+  /** What each checked number reads (area and size bands only). */
+  bases: IntentBasis[];
+}
+
+/** The words for what each measured predicate kind reads. */
+const BASIS_WORDS: Partial<Record<Predicate["kind"], string>> = {
+  "room-area": "the room's floor to its wall centrelines (the exact figure `area_m2` prints rounded), not net_area_m2",
+  "total-area": "every room's floor to its wall centrelines (the exact total `totals.floor_area_m2` prints), not net",
+  "gross-area": "totals.gross_internal_area_m2: the floor inside the exterior walls' inner faces",
+  "room-dimension": "the room's size on wall centrelines, not its clear span",
+  "room-size": "the room's size on wall centrelines, not its clear span",
+};
+
+/** Half the 0.01 m² a net figure is printed to: a bound this near a printed figure is undecided. */
+const NET_PRINT_HALF_STEP = 0.005;
+
+/**
+ * A printed net figure against a band, never crediting one within its rounding of the minimum.
+ * The maximum is judged on the printed figure: net never exceeds the centreline area, so a band's
+ * ceiling the centreline figure met is met net too, and a figure near it is not held against it.
+ */
+function netVerdict(net: number | undefined, min: number | undefined, max: number | undefined): NetVerdict {
+  if (net === undefined) return "unmeasured";
+  if (min !== undefined && Math.abs(net - min) <= NET_PRINT_HALF_STEP) return "undetermined";
+  return (min === undefined || net > min) && (max === undefined || net <= max + NET_PRINT_HALF_STEP)
+    ? "within"
+    : "outside";
+}
+
+/**
+ * {@link IntentScope} for `result`, the {@link validateIntent} result of `intent` over `source`
+ * (the same `opts`). Pure. A room-area band reads the plan's rooms through `describe()` again
+ * (no memo: a second summary), only when the intent has one. `result` must be this intent's
+ * result as `validateIntent` returned it: assertions pair with the intent's paths by position.
+ */
+export function intentScope(
+  source: string,
+  intent: Intent,
+  result: IntentCheckResult,
+  opts: DescribeOptions = {},
+): IntentScope {
+  const { paths } = compileWithPaths(intent);
+  const pathOf = (a: AssertionResult): string => paths[result.assertions.indexOf(a)] ?? "";
+  // A violation's own code: never the leading `E_INTENT_INFEASIBLE`, which shares its predicate
+  // with the band it is judged against.
+  const codeOf = (a: AssertionResult): IntentCode =>
+    result.violations.find((x) => x.predicate === a.predicate && x.code !== "E_INTENT_INFEASIBLE")?.code ??
+    "E_INTENT_UNMEASURED";
+  const unmet = result.assertions
+    .filter((a) => !a.pass)
+    .map((a) => ({ path: pathOf(a), code: codeOf(a), gate: a.predicate.gate }));
+  const unmeasured = unmet.filter((u) => u.code === "E_INTENT_UNMEASURED").map((u) => u.path);
+  const needsFacts = result.assertions.some(
+    (a) => a.predicate.kind === "room-area" || a.predicate.kind === "total-area",
+  );
+  const summary = needsFacts ? describe(source, opts) : undefined;
+  const rooms = summary ? allRooms(summary) : [];
+  const bases: IntentBasis[] = [];
+  for (const a of result.assertions) {
+    const p = a.predicate;
+    const reads =
+      p.kind === "room-dimension" && p.axis === "clear-span"
+        ? "the shorter clear span between wall faces (keep min clear)"
+        : BASIS_WORDS[p.kind];
+    if (reads === undefined) continue;
+    const base: IntentBasis = { path: pathOf(a), reads };
+    if (p.kind === "room-area" && (p.minM2 !== undefined || p.maxM2 !== undefined)) {
+      base.net = roomsMatchingConcept(p.concept, rooms).map((r) => ({
+        room: r.id,
+        ...(r.net_area_m2 !== undefined ? { net_m2: r.net_area_m2 } : {}),
+        verdict: netVerdict(r.net_area_m2, p.minM2, p.maxM2 === INF ? undefined : p.maxM2),
+      }));
+      base.needs = p.min;
+    }
+    if (p.kind === "total-area" && summary) {
+      const storeys = storeysOf(summary);
+      const nets = storeys.map((st) => st.totals.net_floor_area_m2);
+      const net = nets.every((n) => n !== undefined) ? r2(nets.reduce((t, n) => t! + n!, 0)!) : undefined;
+      base.net_total = {
+        ...(net !== undefined ? { net_m2: net } : {}),
+        verdict: netVerdict(net, p.minM2 > 0 ? p.minM2 : undefined, p.maxM2 === INF ? undefined : p.maxM2),
+      };
+    }
+    bases.push(base);
+  }
+  const compiles = !result.diagnostics.some((d) => d.severity === "error");
+  const netShort = bases.some(
+    (b) =>
+      (b.net !== undefined && b.net.filter((n) => n.verdict === "within").length < (b.needs ?? 1)) ||
+      (b.net_total !== undefined && b.net_total.verdict !== "within"),
+  );
+  const holds = result.total > 0 && compiles && unmet.length === 0 && !netShort;
+  return { checked: result.total, satisfied: result.satisfied, holds, unmet, unmeasured, coverage: "unknown", bases };
+}

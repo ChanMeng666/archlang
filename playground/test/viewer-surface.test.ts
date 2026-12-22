@@ -31,7 +31,8 @@ describe("showSvgInStage", () => {
     expect(stage.querySelector("iframe")).toBeNull();
     expect(stage.innerHTML).not.toMatch(/script|iframe|onclick/i);
     expect(stage.firstElementChild?.getAttribute("width")).toBe("100");
-    expect(pz.setContent).toHaveBeenCalledWith(100, 50, true);
+    // No drawing before it, so no frame carried over (card SR4c): the whole drawing is fitted.
+    expect(pz.setContent).toHaveBeenCalledWith(100, 50, true, null);
   });
 
   it("shows nothing for text that is not an SVG", () => {

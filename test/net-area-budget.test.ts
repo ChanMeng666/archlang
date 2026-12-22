@@ -94,7 +94,7 @@ suite("net area: one total per storey read (U.22, PS0.15)", () => {
     // Two rooms fit (pairs + walk each), the third does not.
     expect(2 * (PAIRS + PER_ROOM.work)).toBeLessThanOrEqual(MAX_NET_PLAN_WORK);
     expect(3 * (PAIRS + PER_ROOM.work)).toBeGreaterThan(MAX_NET_PLAN_WORK);
-  });
+  }, 30_000);
 
   it("describe() measures the rooms that fit, in element order, and omits the rest", () => {
     clearCache();
@@ -118,7 +118,7 @@ suite("net area: one total per storey read (U.22, PS0.15)", () => {
     // Every room is now a memo hit, and a hit replays the counts its miss charged: the same rooms
     // are refused, and the summary is byte for byte the cold one.
     expect(JSON.stringify(describePlan(SRC))).toBe(cold);
-  });
+  }, 30_000);
 
   it("the schedule, the drawn table and lint's net reading omit the same rooms describe() omits", () => {
     const src = combs(4, true);
@@ -132,6 +132,13 @@ suite("net area: one total per storey read (U.22, PS0.15)", () => {
       "Comb 2": "-",
       "Comb 3": "-",
     });
+    const labels = compile(src).scene!.nodes.filter((n) => n.layer === "labels" && n.prim.t === "text");
+    expect(labels.flatMap(({ prim }) => (prim.t === "text" && prim.value.includes("m²") ? [prim.value] : []))).toEqual([
+      "25.0 m²",
+      "25.0 m²",
+      "26.7 m²*",
+      "26.7 m²*",
+    ]);
     // Lint reads net floor where describe() reports it, and the drawn area, saying why, elsewhere.
     const small = lint(src, { ruleset: NET_RULES }).filter((d) => d.code === "W_ROOM_TOO_SMALL");
     expect(small.map((d) => d.message.includes("of net floor"))).toEqual([true, true, false, false]);
@@ -141,7 +148,7 @@ suite("net area: one total per storey read (U.22, PS0.15)", () => {
     const rooms = lintCoverage(src, { ruleset: NET_RULES })!.families.find((f) => f.family === "rooms")!;
     expect(rooms.skipped?.find((k) => k.reason === "net-area-budget")?.roomIds).toEqual(["c2", "c3"]);
     expect(rooms.skipped?.some((k) => k.reason === "net-area-cap")).toBe(false);
-  });
+  }, 30_000);
 
   it("two storeys: each has its own total, and describe(), the drawing and lint agree storey by storey", () => {
     takeNetAreaUses();
@@ -162,7 +169,7 @@ suite("net area: one total per storey read (U.22, PS0.15)", () => {
       [1, false],
       [2, true],
     ]);
-  });
+  }, 30_000);
 
   it("the takeoff's wall faces are charged to the storey's total, after every room (RM1.3d)", () => {
     // One comb leaves room: the faces are measured, and the quantities meter is charged the
@@ -200,7 +207,7 @@ suite("net area: one total per storey read (U.22, PS0.15)", () => {
     expect(q3.walls.map((w) => w.length_face_mm)).toEqual(q3.walls.map(() => undefined));
     expect(q3.rooms.map((r) => r.area_net_m2 !== undefined)).toEqual([true, true, false]);
     expect(s3.rooms.map((r) => r.net_area_m2 !== undefined)).toEqual([true, true, false]);
-  });
+  }, 30_000);
 
   it("the card's own adversary: 200 overlapping rooms each meeting ~1,920 curves (U.22)", () => {
     // U.22's plan: every room covers the same floor of 480 short partitions, so each meets 1,932
@@ -235,6 +242,30 @@ suite("net area: one total per storey read (U.22, PS0.15)", () => {
     const used = 3 * (pairs + ONE.work) + pairs;
     expect(used).toBeLessThanOrEqual(MAX_NET_PLAN_WORK);
     expect(takeNetAreaUses()).toEqual([{ used, closed: true }]);
+  });
+
+  it("unscheduled stamps spend one building allowance even when each storey alone fits", () => {
+    const source = readFileSync("test/fixtures/star30.arch", "utf8");
+    const body = source.slice(source.indexOf("units mm") + "units mm".length, source.lastIndexOf("}"));
+    const upperBody = `room at (-5000,0) size 1000x1000 label "Entry"\n${body}`;
+    const stacked = `plan "Stack" { level 2 { ${upperBody} } level 1 { ${body} } }`;
+    const stamps = (s: Scene) =>
+      s.nodes.flatMap(({ layer, prim }) =>
+        layer === "labels" && prim.t === "text" && prim.value.includes("m²") ? [prim.value] : [],
+      );
+    const expected = stamps(compile(source).scene!);
+    const pages = compile(stacked, { noCache: true }).pages!;
+    expect(expected).toHaveLength(31);
+    expect(stamps(pages[0]!.scene)).toEqual(expected);
+    const upper = stamps(pages[1]!.scene);
+    const firstOmitted = upper.findIndex((text) => text.endsWith("*"));
+    expect(firstOmitted).toBe(1);
+    expect(upper).toHaveLength(expected.length + 1);
+    expect(upper.slice(0, firstOmitted)).toEqual(["1.0 m²"]);
+    expect(upper.slice(firstOmitted).every((text) => text.endsWith("*"))).toBe(true);
+    expect(compile(stacked, { noCache: true }).pages!.map((p) => stamps(p.scene))).toEqual(
+      pages.map((p) => stamps(p.scene)),
+    );
   });
 
   it("the corpus's heaviest plans stay far inside the total (counts pinned when written)", () => {

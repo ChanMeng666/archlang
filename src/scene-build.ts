@@ -18,6 +18,7 @@ import type { CompileOptions } from "./types.js";
 import type { CompileWork } from "./compile-work.js";
 import {
   drawnView,
+  openingTagsOf,
   type ResolvedPlan,
   type ROutdoor,
   type RRoom,
@@ -28,14 +29,22 @@ import {
 } from "./ir.js";
 import type { RenderCtx, Registry, Runtime } from "./registry.js";
 import { BUILTIN_RUNTIME } from "./registry.js";
-import type { RenderSizes, Scene, SceneNode, ScenePart, SceneSheet } from "./scene.js";
+import {
+  AREA_BASIS_NOTE,
+  type RenderSizes,
+  type Scene,
+  type SceneNode,
+  type ScenePart,
+  type SceneSheet,
+} from "./scene.js";
 import type { Bounds, Vec, WallSegment } from "./geometry.js";
 import { add, mul, normal, segmentsOfWall, sub, tangentDoorLeaves, unit } from "./geometry.js";
-import { arcPointAt, diameterText, radiusText } from "./geometry/arc.js";
 import type { Point } from "./ast.js";
 import { facetsOf } from "./elements/facets.js";
-import { floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
+import { boardsFieldsUsed, boardsLegendFields, floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
 import { attachSceneWalls, lowerWallSet } from "./wall-lowering.js";
+import { soilBandNodes } from "./elements/wall-soil-band.js";
+import { openBoundaryIds } from "./opening-junctions.js";
 import type { FacadeOpening, Side, SideGeom } from "./facade.js";
 import {
   SIDES,
@@ -46,6 +55,7 @@ import {
   openingsBySide,
   sideGeoms,
   wallChainTicks,
+  wallsMeetingFacade,
 } from "./facade.js";
 import {
   anchorChromeToSheet,
@@ -64,15 +74,17 @@ import { roomLabelAnchor } from "./elements/room.js";
 import { isUnderlay } from "./fixtures-catalog.js";
 import { type ArrivingRun, isVertical } from "./vertical.js";
 import { clippedArea, rectRing } from "./geometry/polygon.js";
-import { roomCorners, roomRing } from "./geometry/room-ring.js";
+import { roomAreaMm2, roomCorners, roomRing } from "./geometry/room-ring.js";
 import { CHAIN_BASE, CHAIN_STEP, DIM_TEXT_GAP, drawingBounds, renderSizes } from "./sheet.js";
 import { textWidth } from "./text-metrics.js";
 import { type Box, boxesMeet, type TextBox, textBox } from "./text-layout.js";
-import { dimTextPrim } from "./elements/dim.js";
+import { dimTextPrim, mkDim, synthCurveDims } from "./elements/dim.js";
 import type { LabelGroup } from "./label-placement.js";
 import type { ElementNodes } from "./label-fit.js";
 import {
+  chainLines,
   type DrawnLeader,
+  edgeLines,
   fitLabels,
   fitWork,
   isSymbolElement,
@@ -80,16 +92,34 @@ import {
   segmentEntersRing,
   shapesOf,
 } from "./label-fit.js";
-import { COLLIDE_MIN, meanExtent, relocateLabels, underLabels, wallBands, wrapLabels } from "./label-placement.js";
+import {
+  COLLIDE_MIN,
+  meanExtent,
+  placeRouteLabels,
+  relocateLabels,
+  underLabels,
+  wallBands,
+  wrapLabels,
+} from "./label-placement.js";
 import { GridIndex } from "./geometry/grid-index.js";
 import type { BBox } from "./geometry/rect.js";
-import { drawnLegend, legendEntries, roomSchedule, sheetTableNodes } from "./sheet-tables.js";
+import {
+  drawnLegend,
+  legendEntries,
+  measureRoomAreas,
+  outdoorSchedule,
+  roomScheduleFromAreas,
+  sheetTableNodes,
+} from "./sheet-tables.js";
 import { openingRows, openingTagNodes } from "./opening-schedule.js";
 import { circulationOverlayNodes } from "./overlays/circulation.js";
 import { captionForPlan } from "./describe.js";
 import type { RoomBox } from "./analyze.js";
 import { pointInRoomBox, roomBox } from "./analyze.js";
+import { stampNeedsBasis } from "./room-stamp.js";
+import { storeyStampAreas } from "./analyze/stamp-areas.js";
 import { withNetAreaBudget } from "./analyze/net-area-memo.js";
+import { r2 } from "./describe/shared.js";
 import { DEFAULT_THEME, THEMES, mergeTheme, sanitizeTheme, derivePoche } from "./theme.js";
 import type { Theme } from "./theme.js";
 
@@ -136,6 +166,9 @@ export function themeBaseLookup(name: string | undefined, runtime: Runtime): Par
   return reg ? reg.theme : (THEMES[name] ?? {});
 }
 
+/** No thickness a chain states: what every mode but `walls` passes {@link synthWallDims}. */
+const NO_THICKNESSES: ReadonlySet<number> = new Set();
+
 /**
  * Synthesize the dimension lines for `dims auto …` — the GB/T 50104 exterior
  * dimensioning convention: parallel CHAINS on the facades, all outside the
@@ -152,13 +185,16 @@ export function themeBaseLookup(name: string | undefined, runtime: Runtime): Par
 function synthDims(ir: ResolvedPlan, sizes: RenderSizes, registry: Registry = BUILTIN_RUNTIME.registry): LaidDims {
   const dims: RDim[] = [];
   let chained: ReadonlySet<Side>;
-  if (ir.autoDims === "walls") chained = synthWallChains(ir, sizes, dims);
+  // The thicknesses a walls chain already states: `walls` letters no figure for them.
+  let stated: ReadonlySet<number> = NO_THICKNESSES;
+  if (ir.autoDims === "walls") ({ sides: chained, stated } = synthWallChains(ir, sizes, dims));
   else {
     chained = synthGbChains(ir, sizes, dims);
     synthCurveDims(ir, dims);
   }
   const thickness: ThicknessFigure[] = [];
-  if (ir.autoDims === "walls" || ir.autoDims === "all") synthWallDims(ir, sizes, dims, registry, thickness, chained);
+  if (ir.autoDims === "walls" || ir.autoDims === "all")
+    synthWallDims(ir, sizes, dims, registry, thickness, chained, stated);
   return { dims, thickness };
 }
 
@@ -218,6 +254,10 @@ export interface DrawnAutoDims {
   /** The wall thicknesses whose figure was not drawn: what `W_DIM_THICKNESS_UNPLACED` reads. */
   unplaced: readonly UnplacedThickness[];
 }
+
+/** Exact floor shapes already collected by drawScene. Kept beside the original Scene. */
+const AREA_ROOMS = new WeakMap<Scene, readonly RRoom[]>();
+export const areaRooms = (scene: Scene): readonly RRoom[] | undefined => AREA_ROOMS.get(scene);
 
 /** {@link DrawnAutoDims} beside the Scene that drew them: data kept off the Scene, so its bytes are unchanged. */
 const DRAWN_AUTO_DIMS = new WeakMap<object, DrawnAutoDims>();
@@ -285,57 +325,6 @@ export function autoDimensions(ir: ResolvedPlan, sizes: RenderSizes, registry: R
 export function autoDimCount(ir: ResolvedPlan): number {
   return ir.autoDims ? synthDims(ir, renderSizes(ir.sheet, 1000, 1000, 1)).dims.length : 0;
 }
-
-/**
- * `dims auto` for CURVES — the GB/T 50104 convention for anything round: a linear chain
- * cannot describe an arc, so a curve is dimensioned by its RADIUS and a circle by its
- * DIAMETER.
- *
- * One `R<r>` leader per distinct arc edge, drawn from the centre out to the arc's
- * midpoint (so it reads as the radius it measures), and one `phi<d>` across every circular
- * room through its centre. Deduplicated by (centre, radius) so a full circle written as
- * two semicircles gets ONE call-out, not two. Presentation only — like every other
- * `dims auto` chain it never touches the IR, `describe()` or `lint()`, and a plan with no
- * curve emits nothing here.
- */
-function synthCurveDims(ir: ResolvedPlan, dims: RDim[]): void {
-  const { mm } = sheetText(ir.sheetText?.entries);
-  const seen = new Set<string>();
-  for (const w of ir.walls) {
-    for (const s of segmentsOfWall(w)) {
-      if (!s.arc) continue;
-      const key = `${fmtMm(s.arc.center.x)}|${fmtMm(s.arc.center.y)}|${fmtMm(s.arc.r)}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      dims.push(mkDim(s.arc.center, arcPointAt(s.arc, 0.5), 0, radiusText(s.arc.r, mm)));
-    }
-  }
-  for (const el of ir.elements) {
-    if (el.kind !== "room") continue;
-    // An arc-edged ring's curves (card ARC2): one `R<r>` leader per distinct (centre, radius),
-    // deduplicated with the walls' by the same key, so a room drawn on a curved wall's centreline
-    // adds none and one on another radius (a face, a second curve) gets its own.
-    for (const e of (el as RRoom).edges ?? []) {
-      if (e.t !== "arc") continue;
-      const key = `${fmtMm(e.arc.center.x)}|${fmtMm(e.arc.center.y)}|${fmtMm(e.arc.r)}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      dims.push(mkDim(e.arc.center, arcPointAt(e.arc, 0.5), 0, radiusText(e.arc.r, mm)));
-    }
-    const c = (el as RRoom).circle;
-    if (!c || !(c.r > 0)) continue;
-    dims.push(mkDim({ x: c.c.x - c.r, y: c.c.y }, { x: c.c.x + c.r, y: c.c.y }, 0, diameterText(c.r, mm)));
-  }
-}
-
-const mkDim = (from: Point, to: Point, offset: number, text?: string): RDim => ({
-  kind: "dim",
-  id: "",
-  from,
-  to,
-  offset,
-  text,
-});
 
 /** A point on a side's chain baseline, at along-axis coordinate `v`. */
 const sidePt = (s: SideGeom, v: number): Point => (s.axis === "h" ? { x: v, y: s.outer } : { x: s.outer, y: v });
@@ -522,30 +511,60 @@ function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): Set<
 }
 
 /**
+ * The walls `dims auto` dimensions: every wall of the storey except an `open between` boundary
+ * voided over its whole clear span ({@link openBoundaryIds}). Such a boundary is a wall only in
+ * the data: the drawing shows no wall there, so no walls-chain tick and no thickness figure may
+ * stand on it. A plan with none gets `ir.walls` itself back, so its layout is unchanged.
+ */
+function dimensionedWalls(ir: ResolvedPlan): ResolvedPlan["walls"] {
+  const open = openBoundaryIds(ir.walls);
+  return open.size === 0 ? ir.walls : ir.walls.filter((w) => !open.has(w.id));
+}
+
+/**
  * `dims auto walls` — one WALLS chain on each of the four facades, in the innermost slot: the
  * two outer corners and both faces of every wall that meets that facade
- * ({@link wallChainTicks}), so it reads each wall's thickness and the clear run between two
+ * ({@link wallChainTicks}; never a boundary {@link dimensionedWalls} leaves out), so it reads each
+ * wall's thickness and the clear run between two
  * walls along that face of the building. Like every chain it measures and stands off the
  * building alone (card SR7.1). A facade no wall meets carries none. The thickness figures
- * {@link synthWallDims} letters follow, as before, one per distinct thickness; a facade that
- * carries a chain keeps them off its band, so they stand on the floor side there.
+ * {@link synthWallDims} letters follow, one per distinct thickness that no chain drawn here
+ * already states (`stated`); a facade that carries a chain keeps them off its band, so they
+ * stand on the floor side there.
  *
- * Returns the facades a chain was drawn on.
+ * A chain STATES a thickness when one of its spans runs face to face across a wall of that
+ * thickness: both of the wall's faces are ticks of the chain as drawn, one after the other, at
+ * exactly the coordinates {@link wallChainTicks} pushed (a face {@link cleanTicks} merged into a
+ * neighbouring tick states nothing). That figure would only repeat the chain's own number.
+ *
+ * Returns the facades a chain was drawn on, and the thicknesses the drawn chains state.
  */
-function synthWallChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): Set<Side> {
+function synthWallChains(
+  ir: ResolvedPlan,
+  sizes: RenderSizes,
+  dims: RDim[],
+): { sides: Set<Side>; stated: Set<number> } {
   const sides = new Set<Side>();
+  const stated = new Set<number>();
   const ext = measureExtent(ir);
-  if (!ext) return sides;
+  if (!ext) return { sides, stated };
   const geoms = sideGeoms(ir, ext);
+  const walls = dimensionedWalls(ir);
   for (const side of SIDES) {
     const g = geoms[side];
-    const ticks = wallChainTicks(ir.walls, g);
+    const ticks = wallChainTicks(walls, g);
     if (!ticks) continue;
     const before = dims.length;
     emitChain(g, ticks, chainOffset(sizes, 0), sizes.dimFont, dims);
-    if (dims.length > before) sides.add(side);
+    if (dims.length === before) continue;
+    sides.add(side);
+    for (const { v, thickness } of wallsMeetingFacade(walls, g)) {
+      const h = thickness / 2;
+      const i = ticks.indexOf(v - h);
+      if (i >= 0 && ticks[i + 1] === v + h) stated.add(thickness);
+    }
   }
-  return sides;
+  return { sides, stated };
 }
 
 /**
@@ -846,8 +865,11 @@ function widestFreeRun(lo: number, hi: number, blocked: readonly { lo: number; h
 }
 
 /** One thickness call-out per distinct wall thickness (deduped so eight identical
- *  partitions show "100" once, not eight times). For each thickness, the longest
- *  axis-aligned segment carrying it is the representative — most room for a clean
+ *  partitions show "100" once, not eight times), except a thickness in `stated`: under
+ *  `dims auto walls`, one a drawn walls chain already reads ({@link synthWallChains}), whose
+ *  figure would only repeat it on a room floor. For each thickness, the longest
+ *  axis-aligned segment carrying it, on a wall the drawing shows ({@link dimensionedWalls}),
+ *  is the representative — most room for a clean
  *  annotation, chosen deterministically (max length, then source order). The dim
  *  runs face-to-face across the wall with the measured thickness as its text; its zero
  *  offset keeps it on the wall, and because the number is far wider than the wall the
@@ -869,9 +891,10 @@ function synthWallDims(
   registry: Registry,
   thickness: ThicknessFigure[],
   chained: ReadonlySet<Side>,
+  stated: ReadonlySet<number>,
 ): void {
   const repByThickness = new Map<number, ThicknessRun>();
-  for (const w of ir.walls) {
+  for (const w of dimensionedWalls(ir)) {
     for (const s of segmentsOfWall(w)) {
       if (s.arc) continue; // a curve's thickness call-out would sit on its chord, not on it
       const d = sub(s.b, s.a);
@@ -895,6 +918,8 @@ function synthWallDims(
   const openings = repByThickness.size > 0 ? facadeOpenings(ir) : [];
   const { mm } = sheetText(ir.sheetText?.entries);
   for (const t of [...repByThickness.keys()].sort((a, c) => a - c)) {
+    // `dims auto walls`: a thickness a drawn walls chain already reads gets no figure of its own.
+    if (stated.has(t)) continue;
     const rep = repByThickness.get(t)!;
     // How far off the centreline the number reaches, and how tall it is — the same two
     // numbers `outsideStations` places it with, so the clear run asked for is the clear
@@ -1168,7 +1193,7 @@ function extentOfRing(ring: readonly Point[]): Box {
  */
 function nextLongestRun(ir: ResolvedPlan, rep: WallSegment): ThicknessRun | undefined {
   let best: ThicknessRun | undefined;
-  for (const w of ir.walls) {
+  for (const w of dimensionedWalls(ir)) {
     for (const s of segmentsOfWall(w)) {
       if (s.arc || s.thickness !== rep.thickness) continue;
       if (s.wallId === rep.wallId && s.index === rep.index) continue;
@@ -1289,21 +1314,6 @@ export function drawScene(
    *  building (`levelCaptions`, RM9.2); absent, the storey's own caption. */
   caption?: string,
 ): Scene {
-  // One net-area total per storey drawn (U.22, `src/analyze/net-area-memo.ts`), fresh whoever
-  // draws it: a Scene is a function of its storey alone, so the Scene memo `lint()` reads can
-  // never hold a schedule other than the one a fresh drawing would.
-  return withNetAreaBudget(() => drawStorey(plan, opts, runtime, work, arrivals, caption));
-}
-
-/** {@link drawScene} under its net-area total. */
-function drawStorey(
-  plan: ResolvedPlan,
-  opts: CompileOptions,
-  runtime: Runtime,
-  work: CompileWork | undefined,
-  arrivals: readonly ArrivingRun[],
-  caption: string | undefined,
-): Scene {
   // The storey as drawn (B3a): every wall, a `status demolish` one included, which is lowered in
   // a call of its own and drawn dashed (B3b). What the sheet MEASURES (the room schedule's net
   // area, the circulation overlay) reads `plan`, the plan after the demolition, as describe() does.
@@ -1368,23 +1378,13 @@ function drawStorey(
     .filter((el): el is RRoom | RVoid => el.kind === "room" || el.kind === "void")
     .map(roomBox);
   const floorAt = (p: Point): boolean => floorBoxes.some((r) => pointInRoomBox(p, r));
-  // The schedule measures the plan after the demolition (`plan`, B3b), so its NET AREA and
-  // TOTAL are `describe().schedule`'s; with no demolished wall `plan` is `ir`'s very arrays.
-  // Derived before the elements are drawn because `schedule rooms net` stamps its figure.
-  const scheduleData =
-    ir.schedule === "rooms"
-      ? roomSchedule(
-          plan.elements.filter((e): e is RRoom => e.kind === "room"),
-          ir.zones,
-          plan.walls,
-        )
-      : null;
-  // A room whose net figure equals its centreline figure had nothing deducted (no wall on or in
-  // it): ` net` would claim a deduction that did not happen, so it keeps the bare stamp.
-  const netById =
-    ir.scheduleNet && scheduleData
-      ? new Map(scheduleData.rows.map((r) => [r.id, r.net_area_m2 === r.area_m2 ? undefined : r.net_area_m2]))
-      : null;
+  // Scheduled stamps reuse the table figures. Only additional stamp work uses the building-wide total.
+  const rooms = plan.elements.filter((e): e is RRoom => e.kind === "room");
+  const areas = plan.schedule ? withNetAreaBudget(() => measureRoomAreas(rooms, plan.walls)) : undefined;
+  const stampAreas = areas ? undefined : storeyStampAreas(plan)();
+  const netMm2 = (room: RRoom) => (areas ? areas.get(room) : stampAreas?.get(room.id));
+  let stampNeedsNote = false;
+  const roomsById = new Map(rooms.map((r) => [r.id, r]));
   const baseCtx: RenderCtx = {
     theme,
     sizes,
@@ -1392,7 +1392,20 @@ function drawStorey(
     fmt: wording.mm,
     openingsVoided: true,
     floorAt,
-    ...(netById ? { netAreaOf: (id: string) => netById.get(id) } : {}),
+    netAreaOf(id) {
+      const room = roomsById.get(id);
+      const mm2 = room && netMm2(room);
+      return mm2 === undefined ? undefined : mm2 / 1_000_000;
+    },
+    areaSuffixOf(id) {
+      const room = roomsById.get(id);
+      const mm2 = room && netMm2(room);
+      stampNeedsNote ||= !room || stampNeedsBasis(room, mm2);
+      if (!room || mm2 === undefined) return "*";
+      // The explicit schedule names a deduction when its two displayed cells differ.
+      const named = ir.scheduleNet && r2(mm2 / 1_000_000) !== r2(roomAreaMm2(room) / 1_000_000);
+      return named ? ` ${wording.word("net")}` : "";
+    },
     ...(wording !== PLAIN_SHEET_TEXT ? { text: wording } : {}),
   };
   const ctxFor = (kind: string): RenderCtx => {
@@ -1482,12 +1495,16 @@ function drawStorey(
     } else if (el.kind === "outdoor" && (el as ROutdoor).label !== undefined) {
       // Only a LABELLED surface: an unlabelled one draws no text, so it has nothing to
       // relocate and an empty group would only cost a scan. `outdoor` has no
-      // `label … at (x,y)` clause, so it is never `fixed`.
+      // `label … at (x,y)` clause, so it is never `fixed`. The lines it draws of its own, its
+      // outline's edges and its railings, are read by the relocation as its label's (card SR7.74k).
       const o = el as ROutdoor;
+      const edges = edgeLines(nodes, groupStart, nodes.length, work);
       labelGroups.push({
         ring: outdoorRing(o),
         anchor: outdoorLabelAnchor(o),
         fixed: false,
+        offChains: true,
+        ...(edges ? { edges } : {}),
         from: groupStart,
         to: nodes.length,
       });
@@ -1545,16 +1562,21 @@ function drawStorey(
     wallTheme && (wallTheme.pocheBase !== theme.pocheBase || wallTheme.pocheHatch !== theme.pocheHatch)
       ? { base: wallTheme.pocheBase, line: wallTheme.pocheHatch }
       : undefined;
-  const hatches = hatchesUsed(
-    hatched,
-    groundMaterialsUsed(outdoorEls),
-    floorMaterialsUsed(ir.elements.filter((e): e is RRoom => e.kind === "room")),
-    wallInk,
-  );
+  const ground = groundMaterialsUsed(outdoorEls);
+  const floors = floorMaterialsUsed(ir.elements.filter((e): e is RRoom => e.kind === "room"));
+  const hatches = hatchesUsed(hatched, ground, floors, wallInk);
+  // `floor boards` fields: their patterns are laid in plan mm, apart from `hatches`.
+  const boardFields = boardsFieldsUsed(ir.elements.filter((e): e is RRoom => e.kind === "room"));
   for (const pushed of lowerWallSet(demolished, [], ctxFor("wall"), "dashed", work)) {
     nodes.push({ ...pushed, layer: "wallFill" });
   }
   for (const pushed of lowerWallSet(standing, wallHatches, ctxFor("wall"), undefined, work)) nodes.push(pushed);
+  // A `retaining` wall's soil band (BW15.5), every marked wall in source order but a demolished one,
+  // which holds no soil (RM-D210). Its pattern is in the scene's list, so the SVG defines it, but not
+  // in the legend's: the band has no legend row (RM-D205).
+  const retaining = ir.walls.filter((w) => w.retaining !== undefined && w.status !== "demolish");
+  for (const w of retaining) for (const pushed of soilBandNodes(w, ctxFor("wall"), work)) nodes.push(pushed);
+  const sceneHatches = retaining.length > 0 ? hatchesUsed(hatched, [...ground, "soil"], floors, wallInk) : hatches;
 
   // `dims auto …` — synthesize dimension strings (presentation only; never touches
   // the IR, bounds, describe() or lint()). Every chain sits OUTSIDE the building,
@@ -1562,12 +1584,17 @@ function drawStorey(
   // through `dimReach` below.
   // How each wall-thickness figure was placed, for card AL5's re-station after the label passes.
   let thicknessLaid: ThicknessFigure[] = [];
+  // The chains as drawn, which an `outdoor` surface's label keeps off (card SR7.74b). Only the
+  // thickness figures are re-stationed after the labels, and they are no chain, so these are the
+  // chains `W_ANNOTATION_OVERLAP` reads.
+  let chains: ReturnType<typeof chainLines>;
   if (ir.autoDims) {
     const dimDef = registry.byKind.get("dim");
     if (dimDef) {
       const dimCtx = ctxFor("dim");
       const laid = synthDims(ir, sizes, runtime.registry);
       thicknessLaid = laid.thickness;
+      chains = chainLines(laid.dims, sizes, work);
       for (const dm of laid.dims) {
         const from = nodes.length;
         for (const pushed of dimDef.render(dm, dimCtx)) nodes.push(pushed);
@@ -1606,6 +1633,8 @@ function drawStorey(
         nodes,
         (e) => runtime.registry.byKind.get(e.kind)?.yieldsWalls?.(e),
         pinnedLabelNodes(nodes, labelGroups),
+        ir.openingScheduleSizes ? wording : undefined,
+        ir.sheet && ir.openingScheduleSizes ? (openingTagsOf(plan) ?? { bounds: b }) : undefined,
       ),
     );
 
@@ -1625,7 +1654,7 @@ function drawStorey(
   // lettering of that label alone, so it is measured after every other label has landed. It
   // reads the storey after the demolition, as `W_ANNOTATION_OVERLAP` does.
   wrapLabels(nodes, labelGroups, ir, sizes);
-  relocateLabels(nodes, labelGroups, ir, sizes, work);
+  relocateLabels(nodes, labelGroups, ir, sizes, work, chains);
   // A label the fit could not clear may leave its floor, with a leader (card AL3b), on a count of
   // its own; what it led is kept beside the Scene for the rule.
   const leaders: DrawnLeader[] = [];
@@ -1673,15 +1702,19 @@ function drawStorey(
     }
   }
 
+  // A shown route's label moves off the walls and the labels as they finally stand (RM9.114), last,
+  // so nothing above reads where it went; a plan with no labelled route shown is untouched.
+  placeRouteLabels(nodes, drawnElements, ir, sizes, b);
+
   // Opt-in sheet tables (`schedule rooms` / `legend`) — derived closed-form from the plan
   // (see `sheet-tables.ts`). Computed before chrome layout because the table heights are
   // what grow the bottom margin; a plan that opts into neither passes null and every
   // margin below reduces to the previous arithmetic, so its bytes are unchanged.
-  // (`scheduleData` itself is derived above, before the elements are drawn.)
   // `drawingOnly` (CompileOptions): the drawing without its sheet furniture. The title block, the
   // storey stamp, the tables and notes and the paper page are all left out, so the page is the
   // content box a plan without `paper` gets; absent, every expression below is what it was.
   const furnished = opts.drawingOnly !== true;
+  const areaNote = furnished && stampNeedsNote;
   // The `demolished` and `new` swatches are walls as drawn: in a `style wall { stroke }` pen, in
   // that pen (`ctxFor("wall")`). With no such style no entry carries a pen, so its bytes are unchanged.
   const wallPen = styledByKind.get("wall")?.wallStroke;
@@ -1699,6 +1732,7 @@ function drawStorey(
             wording,
             fresh,
             legendAll,
+            boardsLegendFields(ir.elements.filter((e): e is RRoom => e.kind === "room")),
           ).map((e) =>
             (e.kind === "demolished" || e.kind === "new") && wallPen !== undefined && wallPen !== theme.wallStroke
               ? { ...e, pen: wallPen }
@@ -1715,12 +1749,15 @@ function drawStorey(
     bounds: b,
     refDim,
     baseMargin: sizes.margin,
+    areaNote,
     nodes,
     title: furnished ? ir.title : undefined,
     scale: furnished ? ir.scale : undefined,
-    schedule: furnished ? scheduleData : null,
+    hasPaper: !!ir.sheet,
+    schedule: furnished && areas ? roomScheduleFromAreas(rooms, ir.zones, areas, plan._roomUnions) : null,
     legend: legendData,
     ...(furnished && ir.openingSchedule ? { openings: openingRows(ir.elements, wording) } : {}),
+    ...(furnished && ir.outdoorSchedule ? { outdoor: outdoorSchedule(ir.elements, ir.zones) } : {}),
     ...(furnished && ir.notes ? { notes: ir.notes } : {}),
     ...(wording !== PLAIN_SHEET_TEXT ? { text: wording } : {}),
     ...(ir.hide ? { hide: ir.hide } : {}),
@@ -1830,6 +1867,7 @@ function drawStorey(
     height: sheet ? sheet.page.h : content.h,
     bounds: b,
     nodes,
+    ...(areaNote ? { [AREA_BASIS_NOTE]: wording.word("area_basis") } : {}),
     theme,
     sizes,
     north: ir.north,
@@ -1840,7 +1878,8 @@ function drawStorey(
     scale: ir.scale,
     title: ir.title,
     name: ir.name,
-    hatches,
+    hatches: sceneHatches,
+    ...(boardFields.length > 0 ? { boards: boardFields } : {}),
     chrome,
     ...(sheet ? { sheet } : {}),
     // Opt-in accessibility metadata (ADR 0007 pattern): carry the accessible
@@ -1848,12 +1887,15 @@ function drawStorey(
     // them. An explicit `accTitle`/`accDescr` (plan-level keywords) overrides the
     // derived pair — the plan name for the title, the deterministic describe() caption
     // for the desc. Off by default → the Scene is byte-identical. Never read by geometry.
-    ...(opts.accessible ? { name: ir.accTitle ?? ir.name, caption: ir.accDescr ?? caption ?? captionForPlan(ir) } : {}),
+    ...(opts.accessible
+      ? { name: ir.accTitle ?? ir.name, caption: ir.accDescr ?? caption ?? captionForPlan(plan) }
+      : {}),
   };
   // Export metadata for the DXF wall-layer split (`Scene.walls`): the walls each lowering call
   // above was handed, in its order (the standing walls, then the demolished ones), projected
   // lazily. No backend draws it.
   attachSceneWalls(scene, demolished.length > 0 ? [...standing, ...demolished] : ir.walls);
+  if (rooms.length) AREA_ROOMS.set(scene, rooms);
   attachSceneParts(scene, drawnElements, autoDims, registry);
   DRAWN_AUTO_DIMS.set(scene, { dims: autoDims.map((e) => e.el as RDim), unplaced: unplacedThickness });
   DRAWN_LEADERS.set(scene, leaders);

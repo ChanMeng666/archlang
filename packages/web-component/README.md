@@ -5,10 +5,14 @@ the browser and draws it. The compiler is
 [`@chanmeng666/archlang`](https://www.npmjs.com/package/@chanmeng666/archlang), a peer dependency;
 this package adds the element and nothing else.
 
+<p align="center">
+  <img src="https://archlang.uk/feature-pictures/web-page.svg" alt="A bedroom with its furniture." width="600">
+</p>
+
 ```html
 <script type="module" src="https://archlang.uk/arch-plan.js"></script>
 
-<arch-plan src="https://archlang.uk/examples/studio.arch"></arch-plan>
+<arch-plan src="https://archlang.uk/examples/first-room.arch"></arch-plan>
 ```
 
 Full usage (attributes, inline source, errors, styling): <https://archlang.uk/embed>.

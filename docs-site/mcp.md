@@ -1,8 +1,14 @@
+<script setup>
+import SimDemo from "./.vitepress/theme/components/SimDemo.vue";
+</script>
+
 # Floor plan MCP server
 
 ArchLang is an open-source language for floor plans, created by
 [Chan Meng](https://github.com/ChanMeng666): you write `.arch` text and the MCP tools compile it to SVG
 (plus ASCII and Plan JSON), or use the CLI for DXF and PDF.
+
+<SimDemo which="chat" />
 
 ## No install
 
@@ -89,11 +95,16 @@ connector, with no authentication. In claude.ai, and other hosts that support MC
 | `suggest` | Door and window statements that would fix an unreachable room or a windowless bedroom. |
 | `complete` | Completion items at a position in the source. |
 | `explain` | What a diagnostic code means and how to fix it, with an example and the same example corrected. |
+| `reference` | One part of the language spec by topic (a section, or one statement's line such as `door`), instead of the whole page. |
 | `link` | A playground URL that opens the plan in a browser. |
+| `impact` | What an edit changes before you keep it: what moved and why, what held, what broke, each changed room's area before and after, and whether locked ids stayed put. |
+| `reroll` | A `for` loop, proven to draw the same plan, for each run of three or more statements that differ by a constant step; `complete:false` when a large plan ran out the core's work budget before every run was tried. |
+| `fmt` | The plan in its one canonical layout, with whether anything changed; a plan that does not parse is refused and returned as it was. |
+| `ast` | The plan's syntax tree with every node's byte span, from parsing alone; scripting stays as written. |
 
 The hosted server adds `read_me`, which says what the server is and what it keeps. Both servers
 also expose the language as resources: `archlang://spec` (the whole language on one page),
-`archlang://context`, the Plan JSON and intent schemas, the GBNF grammar, and
+`archlang://reference/{topic}` (one part of it, as `reference` returns it), `archlang://context`, the Plan JSON and intent schemas, the GBNF grammar, and
 `archlang://capabilities`, which lists every tool and CLI command and the export formats.
 
 ## An AI agent drawing a floor plan
@@ -135,7 +146,7 @@ Yes. `@chanmeng666/archlang-mcp` is an MCP server for ArchLang floor plans. Run 
 Yes, by writing it as text. The agent writes ArchLang source, the `compile` tool draws it as SVG,
 and `describe` and `lint` tell the agent the room areas, what each door connects and what is wrong,
 so it can check the plan against the brief without looking at the drawing. The
-[agent gallery](/gallery) shows plans agents wrote from one-paragraph briefs.
+[agent gallery](/gallery) shows plans an agent wrote from one-paragraph briefs.
 
 ### Does the hosted MCP server need an account or an API key?
 

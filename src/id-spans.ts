@@ -25,8 +25,9 @@ export function recordIdSpan(node: object, span: Span): void {
 
 /**
  * The byte span of the one word a did-you-mean fix rewrites (AF2), kept beside the AST for the
- * same reason: a furniture statement's kind word (keyed by its node) and a relational room's
- * reference id (keyed by its `rel`).
+ * same reason: a furniture statement's kind word (keyed by its node), a relational room's
+ * reference id (keyed by its `rel`), and each written point of a room's shape, its `at` or a vertex
+ * of its straight `polygon` edges (keyed by the point).
  */
 const WORD_SPANS = new WeakMap<object, Span>();
 

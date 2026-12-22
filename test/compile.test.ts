@@ -33,8 +33,8 @@ describe("compile — valid studio", () => {
 
   it("computes room area from dimensions", () => {
     const { svg } = compile(studio, { noCache: true });
-    // Living / Kitchen 4000x6000 mm = 24.0 m²
-    expect(svg).toContain("24.0 m²");
+    // Living / Kitchen measures 3850 × 5800 mm between the walls.
+    expect(svg).toContain("22.3 m²");
   });
 });
 

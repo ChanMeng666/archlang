@@ -1,6 +1,6 @@
 /**
  * ArchLang language server (LSP). Publishes diagnostics and provides hover,
- * completion, go-to-definition, rename, and signature help for open .arch
+ * completion, go-to-definition, rename, formatting, and signature help for open .arch
  * documents. Runs as a separate Node process spawned by the extension client
  * (node-IPC), and also speaks `--stdio` — `createConnection` picks the transport
  * off argv, which is what lets an integration test drive the real bundle.
@@ -37,23 +37,46 @@ function getHandlers(): Promise<Handlers> {
 const connection = createConnection(ProposedFeatures.all);
 const documents = new TextDocuments(TextDocument);
 
+/**
+ * The `archlang.lint.enabled` setting (RM9.53): whether Problems carries the lint warnings
+ * `archlang validate` reports, beside the compile's. On unless the client says otherwise: the
+ * extension sends it as `initializationOptions.lint` and then as `didChangeConfiguration`
+ * (`synchronize.configurationSection: "archlang"`), which re-publishes every open document.
+ */
+let lintEnabled = true;
+const lintSetting = (v: unknown): boolean => v !== false;
+
 // Synchronous on purpose: the capabilities are a static declaration, so the
 // handshake never waits on the core's dynamic import.
-connection.onInitialize(
-  (): InitializeResult => ({
+connection.onInitialize((params): InitializeResult => {
+  const opts = params.initializationOptions as { lint?: unknown } | undefined;
+  lintEnabled = lintSetting(opts?.lint);
+  return {
     capabilities: SERVER_CAPABILITIES,
     serverInfo: { name: "archlang-language-server", version: ARCHLANG_CORE_VERSION },
-  }),
-);
+  };
+});
+
+async function publish(doc: TextDocument): Promise<void> {
+  const h = await getHandlers();
+  connection.sendDiagnostics({
+    uri: doc.uri,
+    diagnostics: h.diagnostics(doc.getText(), doc.uri, { lint: lintEnabled }),
+  });
+}
 
 documents.onDidChangeContent((e) => {
-  void (async () => {
-    const h = await getHandlers();
-    connection.sendDiagnostics({
-      uri: e.document.uri,
-      diagnostics: h.diagnostics(e.document.getText(), e.document.uri),
-    });
-  })();
+  void publish(e.document);
+});
+
+connection.onDidChangeConfiguration((change) => {
+  const settings = change.settings as { archlang?: { lint?: { enabled?: unknown } } } | undefined;
+  // A notification without the section says nothing about it: keep the setting as it is.
+  if (settings?.archlang === undefined) return;
+  const next = lintSetting(settings.archlang.lint?.enabled);
+  if (next === lintEnabled) return;
+  lintEnabled = next;
+  for (const doc of documents.all()) void publish(doc);
 });
 
 /** Run `fn` against the open document's text, or return `fallback` if it is gone. */
@@ -74,6 +97,8 @@ connection.onDefinition((p) =>
 connection.onRenameRequest((p) =>
   withDoc(p.textDocument.uri, null, (h, t) => h.rename(t, p.textDocument.uri, p.position, p.newName)),
 );
+
+connection.onDocumentFormatting((p) => withDoc(p.textDocument.uri, [], (h, t) => h.formatting(t)));
 
 connection.onCodeAction((p) =>
   withDoc(p.textDocument.uri, [], (h, t) =>

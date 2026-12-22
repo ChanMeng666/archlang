@@ -1,9 +1,9 @@
 /**
  * Prisms: a plan polygon (with holes) between two heights → one closed triangle shell, in the
- * exporters' axes (X = plan x, Y = up, Z = plan y), integer micrometres. Caps are triangulated with
- * earcut (ISC), which adds no vertex, so the caps and the sides share every edge and the shell is
- * watertight whenever every hole lies strictly inside the outer ring and apart from the others
- * (checked; anything else returns null). Winding is decided numerically per face, never assumed: each face's
+ * exporters' axes (X = plan x, Y = up, Z = plan y), integer micrometres. Caps are earcut's (ISC)
+ * triangles after `splitTJunctions`; neither adds a vertex, so the caps and the sides share every
+ * edge and the shell is watertight whenever every hole lies strictly inside the outer ring and apart
+ * from the others (checked; anything else returns null). Winding is decided numerically per face, never assumed: each face's
  * normal is turned to point out of the solid.
  */
 import earcut from "earcut";
@@ -77,6 +77,73 @@ function holesApart(outer: readonly Pt[], holes: readonly Pt[][]): boolean {
 }
 
 /**
+ * earcut covers the polygon exactly but may run one triangle edge straight across a vertex that
+ * lies ON it: holes in a row whose sides line up (three flue voids side by side) get a cap edge
+ * from the first hole to the third over the middle hole's side. That side then has no cap edge of
+ * its own, the side faces meet the cap in a T-junction and the shell has open edges (V-GEO-02).
+ * Split every such triangle at the vertex on its edge until none is left. Plan coordinates are
+ * integer micrometres and the test is a zero cross product: exact while the products stay below
+ * 2^53 (spans under about 95 m); beyond that a truly collinear vertex still tests zero, so no split
+ * is missed. It adds no vertex, so the caps and the sides still share every edge.
+ */
+export function splitTJunctions(tris: readonly number[], flat: readonly number[]): number[] {
+  const n = flat.length / 2;
+  const x = (i: number): number => flat[2 * i] as number;
+  const y = (i: number): number => flat[2 * i + 1] as number;
+  /** A vertex other than `a`, `b` and the triangle's third `skip` strictly inside segment `ab`, or -1. */
+  const onEdge = (a: number, b: number, skip: number): number => {
+    const dx = x(b) - x(a);
+    const dy = y(b) - y(a);
+    const len = dx * dx + dy * dy;
+    for (let p = 0; p < n; p++) {
+      if (p === a || p === b || p === skip) continue;
+      if (dx * (y(p) - y(a)) - dy * (x(p) - x(a)) !== 0) continue;
+      const t = (x(p) - x(a)) * dx + (y(p) - y(a)) * dy;
+      if (t > 0 && t < len) return p;
+    }
+    return -1;
+  };
+  const out: number[] = [];
+  const work: Array<[number, number, number]> = [];
+  for (let t = tris.length - 3; t >= 0; t -= 3)
+    work.push([tris[t] as number, tris[t + 1] as number, tris[t + 2] as number]);
+  while (work.length) {
+    const [a, b, c] = work.pop() as [number, number, number];
+    let split = false;
+    for (const [u, v, w] of [
+      [a, b, c],
+      [b, c, a],
+      [c, a, b],
+    ] as const) {
+      const p = onEdge(u, v, w);
+      if (p >= 0) {
+        work.push([p, v, w], [u, p, w]);
+        split = true;
+        break;
+      }
+    }
+    if (!split) out.push(a, b, c);
+  }
+  return out;
+}
+
+/**
+ * A polygon's rings ready to triangulate: no repeated point, the outer one counter-clockwise and the
+ * holes clockwise in plan numbers, a degenerate hole left out (`degenerateHoles` counts those); `null`
+ * when the polygon is degenerate or a hole touches its outer ring or another hole.
+ */
+export function tidyRings(poly: Polygon): Pt[][] | null {
+  const outer = clean(poly.outer);
+  if (!outer) return null;
+  const rings: Pt[][] = [orient(outer, true)];
+  for (const h of poly.holes ?? []) {
+    const c = clean(h);
+    if (c) rings.push(orient(c, false));
+  }
+  return holesApart(rings[0] as Pt[], rings.slice(1)) ? rings : null;
+}
+
+/**
  * A closed prism over `poly` from `z0` to `z1` (µm, z0 < z1), or `null` when the polygon is
  * degenerate or a hole touches its outer ring or another hole (callers cut such voids exactly
  * instead; see `lessVoids` in `build.ts`). Outer ring counter-clockwise and holes clockwise in plan numbers, so the solid lies to
@@ -89,21 +156,15 @@ function holesApart(outer: readonly Pt[], holes: readonly Pt[][]): boolean {
  */
 export function prism(poly: Polygon, z0: number, z1: number, splits?: (p: Pt) => readonly number[]): Shell | null {
   if (!(z1 > z0)) return null;
-  const outer = clean(poly.outer);
-  if (!outer) return null;
-  const rings: Pt[][] = [orient(outer, true)];
-  for (const h of poly.holes ?? []) {
-    const c = clean(h);
-    if (c) rings.push(orient(c, false));
-  }
-  if (!holesApart(rings[0] as Pt[], rings.slice(1))) return null;
+  const rings = tidyRings(poly);
+  if (!rings) return null;
   const flat: number[] = [];
   const holes: number[] = [];
   rings.forEach((r, i) => {
     if (i > 0) holes.push(flat.length / 2);
     for (const p of r) flat.push(p[0], p[1]);
   });
-  const tris = earcut(flat, holes, 2);
+  const tris = splitTJunctions(earcut(flat, holes, 2), flat);
   const n = flat.length / 2;
   const positions: number[] = [];
   // Bottom layer (Y = z0) then top layer (Y = z1); vertex i of the plan is i (bottom), n + i (top).

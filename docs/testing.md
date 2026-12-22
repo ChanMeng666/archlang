@@ -16,19 +16,75 @@ say what it enforces; this file does not inventory them.
 | `npm run typecheck:all` | the only typecheck of `test/`, `eval/`, `dataset/`, `scripts/`, `bench/` and the workspaces. `npm run build` first |
 | `npm run docs:build` | the only thing that compiles the VitePress site |
 | `npm run e2e:playground` / `e2e:docs` | Playwright against the BUILT site: `npm run build && npm run playground:build:only` (or `docs:build:only`) first |
-| `npm run check:dxf` | the DXF through ezdxf, an independent reader (`e2e/dxf_check.py`, `scripts/check-dxf.ts`): blocks and dimensions exploded back to the flat file. Skips loudly with no reader, fails under `CI`. Set `ARCHLANG_DXF_PYTHON` to a Python with `e2e/requirements.txt` installed |
+| `npm run check:dxf` | the DXF through ezdxf, an independent reader (`e2e/dxf_check.py`, `scripts/check-dxf.ts`): blocks and dimensions exploded back to the flat file, with an audit that has nothing to fix; then every page of every example and showcase plan read back as a strict CAD reader takes it (`e2e/dxf_readback.py`, below). Skips loudly with no reader, fails under `CI`. Set `ARCHLANG_DXF_PYTHON` to a Python with `e2e/requirements.txt` installed (`e2e/requirements-render.txt` for the local-only render); `-- --report <dir>` names the report directory |
 | `npm run eval:ci` / `eval:fidelity` | offline eval gates; separate corpora, never compared. `eval:ci` fails only on a regression against `eval/judge-fixture.json`, never because a golden recorded as failing still fails |
 | `node scripts/compat-check.mjs` (`test/release-compat.test.ts`) | this checkout against the LAST PUBLISHED core and MCP shim (`npm pack <pkg>@latest`, cached in `node_modules/.cache/archlang-compat/`): public types (`dist/index.d.ts` of the tarball vs `src/index.ts`), every MCP tool's `inputSchema` and `outputSchema`, the Plan JSON schema, the `ERROR_CODES` set. Types by variance: what a caller builds (a parameter, an input type: one named `…Options`/`…Opts`/`…Input`/`…Params` or taken by an exported function) may only widen, what it reads (a return, any other type, a constant) may only narrow, and each finding prints the classification it used. A union of literals, an `as const` list and a tagged union (object variants told apart by a discriminant: a property every variant has with its own literal type, such as `kind`, refined by a second one where variants share a value) are enum-like sets in BOTH roles: a member may be added (a minor release, such as a new element kind; an exhaustive `switch` must handle unknown members), never removed (`enum member removed`, `variant removed`); a variant on both sides keeps the strict variance of its role. A union is read as tagged only as a type alias or an object member's type, spelled out member by member; one that is not cleanly discriminated, one in a function's parameter or return, and one that names another union (`Expr \| undefined`) are compared as printed. A constant typed by a mapped type whose keys come from a literal union (`Record<K, V>`, also under `Readonly<…>` or `Partial<…>`) is read one member per key, like an `as const` object: a key may be added, never removed, and its declared literal member types are compared; `Readonly<{ … }>` (`Object.freeze`) and `Readonly<SomeInterface>` are compared as printed. Schemas and codes are additive-only (bounds, `pattern`, `format` and a closed `additionalProperties` count as narrowing). Not compared: generic constraints, `readonly`, and a single literal on both sides of a constant not keyed by a set (its own value, or an inferred `as const` object's member). The published shim is exercised against the repo's current zod and MCP SDK; after a major bump of either, pin the old versions in the compat cache (card). Needs the npm registry: skips loudly offline, fails under `CI`. A deliberate break passes only with a waiver under CHANGELOG's `## [Unreleased]`: `BREAKING: <surface>: item, item` (`public-types`, `mcp-schemas`, `plan-schema`, `error-codes`; an export, tool, code or schema path) or `BREAKING: <surface> (all)`; prose naming a thing waives nothing. `--against <core> --against-mcp <shim>` compares an older pair |
-| `npm run test:coverage` | report-only v8 coverage over `src/`; no thresholds, nothing fails on a number. Runs nightly (`nightly.yml` `coverage`), not on PRs |
+| `npm run test:coverage` | report-only v8 coverage over `src/`; no thresholds, nothing fails on a number. Runs nightly (`nightly.yml` `coverage`, three shards merged by `coverage-report`), not on PRs |
 | Nightly mutants (report-only): `node scripts/mutants.mjs` | a seeded sample of mutation sites (40 a night, seed the UTC date) in `src/num-format.ts` and `src/expr.ts`, each run against its nearest tests (`nightly.yml` `mutants`; the operators and verdicts are in the script's header; `--dry-run` lists the sample and runs nothing). A survivor becomes either a new test or an allow-list row with a reason (`test/mutants.allow.json`); never gates merge. It rewrites the target files in place, restores them byte for byte, and refuses a target with uncommitted changes; it starts no run past `--budget-minutes` (85 nightly) and rewrites its report after every mutant, so a cancelled night keeps its verdicts |
+
+**The DXF in other CAD programs.** The read-back half of `check:dxf` proves, for every page, that
+ezdxf reads the file strictly and its audit has nothing to fix, that `recover` finds no error, that
+every LAYER carries a lineweight (group 370) a DXF accepts (`-3`, default, only on `0` and
+`Defpoints`), that the LAYER table declares `0` and every layer an entity names, that `$LWDISPLAY` is
+1, and that every pattern HATCH carries its definition lines (group 78 above 0, which a reader with no
+pattern library needs to draw anything) and a lineweight of its own. A hatch may go by name alone
+only on a page the driver names as expected to hold one (a drawing kilometres across, which the
+read-back includes), and only when its definition, recomputed from ezdxf's own pattern table at the
+hatch's scale and angle, would write a length past `MODEL_RANGE_MM`; anywhere else it fails, whatever
+its scale says. It reads the tables from the file's own groups, because ezdxf adds a missing layer `0`
+on load. Before trusting a green it plants each failure it looks for (an audit fix, in the file and in
+the flat file; a layer with no 370; a pattern HATCH with no definition lines, also with a scale past the
+range; a pattern HATCH by name alone on the one page that may hold one, though its definition fits the
+range; a pattern HATCH with no 370 of its own; a pattern HATCH a thousand times too fine; an entity on
+an undeclared layer; no layer `0`; `$LWDISPLAY` 0; a lost and a moved INSERT), and each must be refused
+with its own message.
+
+No pattern HATCH may draw more than `MAX_HATCH_SEGMENTS` short lines (`src/export/dxf-patterns.ts`),
+counted the writer's way from the file: the lines of each family across the boundary times the dashes
+and dots along each (gaps draw nothing). The bound is half the density at which Autodesk Viewer was
+seen to leave a hatch out; the writer scales a denser hatch by the smallest whole number that brings it
+within. The read-back names each page's densest pattern HATCH.
+
+**The render is local only.** With PyMuPDF and Pillow installed (`e2e/requirements-render.txt`), each
+page is drawn by ezdxf's drawing add-on, lineweights absolute, at the plan's scale (`describe()`'s
+`scale`; with none, the scale its pens are sized for), to PDF and PNG beside the compiler's SVG in
+`index.html` (`-- --report <dir>`, by default `archlang-dxf-report` in the OS temp directory, cleared
+before each run). The drawing is for a person to look at; it fails the check only if drawing throws.
+PyMuPDF is AGPL-3.0 (or commercial) and bundles MuPDF, and it stays out of CI (owner, 2026-12-07): CI
+installs only `e2e/requirements.txt` (wheels only), never imports PyMuPDF and prints `render skipped:
+never under CI (its AGPL licence is not cleared for CI)`; locally, without it, the check prints `render
+skipped: PyMuPDF not installed (local only; …)`. Either way it checks everything else. The render
+strokes a hatch's lines in chunks through ezdxf's undocumented `draw_solid_lines` and `finish_line`;
+with an ezdxf that lacks them it says so and draws with the stock backend.
+
+Two readers run only locally, because their licences are not cleared for CI; each is skipped with a
+line that says so: when its variable is unset, `*** SKIPPED … is not set (local only, docs/testing.md)
+***`, and always under `CI`, `skipped …: local only, never under CI`:
+
+- `ARCHLANG_ODA` names `ODAFileConverter.exe` (the ODA File Converter, AutoCAD's lineage of reader):
+  every DXF goes to DWG (ACAD2018) with its audit on, and back to DXF. A missing output or an error
+  line in its `.err` file fails (it exits 0 whatever happened); the round trip must keep every layer,
+  its lineweight and the count of every entity type in model space. ODA's audit may drop a hatch the
+  read-back allowed by name alone; the round trip says so rather than failing.
+- `ARCHLANG_ACCORECONSOLE` names `accoreconsole.exe` from Autodesk DWG TrueView (AutoCAD's own engine,
+  headless): every DXF is opened and regenerated; exit 0 and `Regenerating model.` pass, anything else
+  fails with the lines AutoCAD printed before `Invalid or incomplete DXF input`. A page that opens is
+  also plotted by AutoCAD to PDF ("DWG To PDF.pc3", the plan's scale, lineweights on), linked from the
+  report. TrueView's console has no AUDIT.
+
+A manual round, not in CI, for a change to the DXF writer: open a few examples' DXF in Autodesk DWG
+TrueView (free, Windows), turn on the lineweight display if it is off, look at the walls, hatches and
+text, and print one to PDF ("DWG To PDF.pc3", at the plan's scale, lineweights on); open the same
+files in Autodesk Viewer (in the browser) and note whether it shows the lineweights and the hatches.
+Record what you saw, with the PDF, in the PR.
 
 Locally: `check:quick`, plus `docs:build` for `docs/*.md`; then push. CI never runs the `check`
 script itself; it runs its parts, plus `check:drift`, `typecheck:all` and the E2E (Node 22 for the
 gating legs). Node 18, Node 20 and Windows run on train PRs, unproven pushes to `main` and nightly. The PR's CI green is
 the only merge evidence.
 
-**PR** (`ci.yml`, `codeql.yml`) and **nightly** (`nightly.yml`): the job map is in
-[`docs/agents/commands.md`](agents/commands.md). Red in nightly's `e2e-prod` means production is
+**PR** (`ci.yml`, `codeql.yml`) and **nightly** (`nightly.yml`): the job map is the workflow file
+itself (`.github/workflows/ci.yml`, its header and each job's comment). Red in nightly's `e2e-prod` means production is
 broken or stale, not that a PR is bad.
 
 ## 2. Goldens and snapshots
@@ -77,7 +133,8 @@ diff's bounding box lands where the geometry changed.
 **Re-measuring a byte-identity digest.** A prose edit to an example can move its digest without a
 compiler change: a diagnostic's `span` shifts by the bytes added above it. Diff the `lint()` payloads
 field by field — if only `span`s moved, uniformly, and the SVG did not, re-measure and record the
-reason in the baseline file's header. Anything else is a compiler change and must be explained. Copy
+reason in the row's comment and the commit message (`test/byte-identity-baseline.ts` § "The evidence a
+re-measure needs"; the file's header keeps only the rules). Anything else is a compiler change and must be explained. Copy
 the test's own `digest()` body verbatim for the baseline. A new height-authoring example goes in
 `AUTHORS_HEIGHT` only. A drawing change moves only the SVG part of a row: prove it by putting the
 old SVG back into the new payload and reproducing the old digest, then re-measure the row.
@@ -96,9 +153,11 @@ table literal. Record the measured tree and the patch in the baseline's header.
 - **A byte-identity law for every new language form**, and a cross-feature test whenever two
   branches edit a shared literal or predicate — with a control case on the identical geometry, so the
   test can tell "it works" from "the check never ran".
+- **Find a fixture folder.** `test/DATA.md` lists every data directory under `test/` with its README and readers; a new one is added there (`test/data-manifest.test.ts`).
 - **Find the test first, then use the shared helpers.** `test/INDEX.md` (generated; `npm run gen:test-index`) lists,
-  per `src` module, the tests that import it, and per test file its header's first sentence; the last section lists
-  the modules no test imports. A new test file starts with a header comment whose first sentence says what it pins
+  per test file, its header's first sentence and what it imports, and per helper what it imports: search it for a
+  module's path to find its tests (repeat for each helper line); `npm run gen:test-index -- --unimported` prints the
+  modules no test reaches. A new test file starts with a header comment whose first sentence says what it pins
   (the generator fails without one). Do not paste a local copy of what `test/helpers/` provides:
   `corpus.ts` (`corpusFiles()` returns the `.arch` files under `CORPUS_DIRS`; the § 5 sweep adds the Markdown
   fences, via `extractArchBlocks`; `exampleNames()` / `libNames()` the examples, `walkFiles()` the recursive listing), `world.ts` (`worldFor(dir)`, the on-disk World for imports), `digest.ts`
@@ -163,8 +222,20 @@ table literal. Record the measured tree and the patch in the baseline's header.
   it names them) or tests outside `test/`. It took 8.7 minutes in one process (one run) and 4.6–6.0 with
   `--jobs 2` (eight runs) on this laptop; `check:quick -- --digests` runs it last. It is a preview of CI, not a "before" side: a listed
   row is still a finding to explain.
+  Its stand-in has no `vi`: a test file in that reach cannot import `vi` (spies, mocks); wrap the function by
+  hand and restore it in `finally`, or put the test in a file without digest pins.
 - **Zero corpus movement is not evidence the new path ran.** Instrument it with a counter, show which
   examples reach it, then remove the counter.
+- **A clean corpus sweep still misses three kinds of guard** (the first two are not digests, so a clean
+  `digest:preview` misses them too); each went red in CI after a clean sweep:
+  - laws that assert a coordinate or a verdict rather than a hash (`test/witness-lines.test.ts`
+    pins aquarium's corner witness at y 40150 on purpose). Grep the tests for the numbers of each plan
+    a change moves, and run the changed and nearest test files (`npm run check:quick -- --max <n>`
+    when the default cut leaves a changed test out);
+  - laws over plans with an error (`test/error-value-law.test.ts`, AF3: no follow-on diagnostic);
+  - tests that compile an example with no World, so its `import` fails and what it imported is
+    missing (`examples/museum-wings.arch` in several byte-identity tables). A sweep that resolves
+    imports never sees that plan. Sweep once without a World as well.
 
 ## 6. Environment notes
 
@@ -174,8 +245,12 @@ table literal. Record the measured tree and the patch in the baseline's header.
 - Node below 21.2 has no `deflate-raw` in Web streams; the `#z=` codec falls back to `#src=`, so
   compressed expectations are capability-gated.
 - `test/roof.test.ts`'s PDF export (a dynamic `import("pdfkit")`) can time out under heavy parallel
-  load. Do not raise the global `testTimeout` (`docs/backlog.md` 4.10).
+  load. Do not raise the global `testTimeout` (`docs/backlog.md` 4.10). `npm run test:coverage` alone
+  passes 30 s on its command line, because instrumentation slows every test (RM-D308).
 - `npx vitest run --maxWorkers=N` alone errors before any test runs; add `--minWorkers=1`. Under
   heavy load visual/sheet/roof tests can time out: rerun the file alone first.
+- `playground/e2e/knobs.spec.ts`'s long-task case (Hillside Villa at 4× CPU, no task over 100 ms) goes red
+  now and then on changes that cannot reach it (102–126 ms): rerun the failed job. The fix is card RM9.198;
+  never a higher threshold, a lower throttle or retries (a weaker check is the owner's call).
 - `scripts/coverage-zero-report.mjs` lists modules at zero coverage; CLI modules appear there because
   `test/cli*.test.ts` spawn the real `arch` in a child process.

@@ -1,42 +1,52 @@
-plan "Narrow Plot House" {
+# Ground floor of a single-storey house on a narrow plot. The whole building
+# fits inside 5.5 m x 16 m to the outer faces of the walls (5.5 m x 12 m here).
+# The long sides are party walls, so every window is on a short end: the front
+# (top) holds the front door and the bedroom window; the back (bottom) the
+# living room and the kitchen beside it, each with its own window. The bathroom
+# sits in the middle, off the hall.
+plan "House on a narrow plot" {
   units mm
   grid 50
   north up
-  paper A2 portrait
+  paper A3 portrait
   scale 1:50
   dims auto all
   schedule rooms
   legend
 
-  wall id=w_n exterior thickness 200 { (100,100) (5400,100) }
-  wall id=w_e exterior thickness 200 { (5400,100) (5400,15900) }
-  wall id=w_s exterior thickness 200 { (5400,15900) (100,15900) }
-  wall id=w_w exterior thickness 200 { (100,15900) (100,100) }
-  wall id=w_liv partition thickness 100 { (100,5300) (5400,5300) }
-  wall id=w_col partition thickness 100 { (1300,5300) (1300,15900) }
-  wall id=w_k partition thickness 100 { (1300,8300) (5400,8300) }
-  wall id=w_b partition thickness 100 { (1300,10300) (5400,10300) }
+  room id=hall at (0,0) size 1300x5600 label "Hall" uses hall
+  room id=bedroom at (1300,0) size 4000x3400 label "Bedroom" uses bedroom
+  room id=bath at (1300,3400) size 4000x2200 label "Bathroom" uses bath
+  room id=living at (0,5600) size 3000x6200 label "Living room" uses living
+  room id=kitchen at (3000,5600) size 2300x6200 label "Kitchen" uses kitchen
+  walls from rooms exterior 200 partition 100
 
-  room id=r_living at (100,100) size 5300x5200 label "Living" uses living
-  room id=r_hall at (100,5300) size 1200x10600 label "Hall" uses hall
-  room id=r_kitchen at (1300,5300) size 4100x3000 label "Kitchen" uses kitchen
-  room id=r_bath at (1300,8300) size 4100x2000 label "Bath" uses bath
-  room id=r_bed at (1300,10300) size 4100x5600 label "Bedroom" uses bedroom
+  door on hall.top at center width 900 swing into hall
+  door between hall and bedroom at 2600 from start width 800 swing into bedroom
+  door between hall and bath at 1100 from start width 800 swing into bath
+  door between hall and living at center width 900 swing into living
+  opening between living and kitchen at 2000 from start width 1200
 
-  # front door on the south short end into the hall (hall is x100-1300)
-  door id=d_front on w_s at 4600 width 900 swing into r_hall
-  window on w_n at 50% width 2000
-  window on w_s at 1800 width 1600
-  door on w_liv at 700 width 900 swing into r_living
-  door on w_col at 1500 width 900 swing into r_kitchen
-  door on w_col at 4000 width 800 swing into r_bath
-  door on w_col at 8500 width 900 swing into r_bed
-  furniture kitchen_sink against wall w_e offset 6000 side left in r_kitchen
-  furniture counter against wall w_e offset 7300 side left in r_kitchen
-  furniture wc against wall w_e offset 8700 side left in r_bath
-  furniture basin against wall w_e offset 9600 side left in r_bath
-  furniture bed against wall w_s offset 1500 in r_bed
-  furniture sofa in r_living anchor right flush size 900x2000 rotate 90
-  furniture coffee_table in r_living anchor right flush inset 1300 size 600x1000 rotate 90
-  title { project "Narrow Plot House" }
+  window on bedroom.top width 2000
+  window on living.bottom width 1800
+  window on kitchen.bottom width 1200
+
+  # Kitchen: a galley along the party wall, a small table by the window.
+  furniture fridge against kitchen.right offset 400
+  furniture counter against kitchen.right offset 1150 size 900x600
+  furniture kitchen_sink against kitchen.right offset 2000
+  furniture counter against kitchen.right offset 2700 size 600x600
+  furniture stove against kitchen.right offset 3300
+  furniture counter against kitchen.right offset 3900 size 600x600
+  furniture dining_table in kitchen anchor bottom flush inset 500 size 900x900
+
+  # Bathroom.
+  furniture bathtub against bath.right
+  furniture wc against bath.bottom offset 1500
+  furniture basin against bath.top offset 1500
+  furniture bed in bedroom anchor bottom-right flush size 1500x2000 rotate 180
+  furniture wardrobe in bedroom anchor top-left flush size 600x1800 rotate 270
+  furniture sofa in living anchor left flush size 900x2000 rotate 270
+  furniture coffee_table in living anchor left flush inset 1300 size 600x1000 rotate 270
+  title { project "House on a narrow plot" }
 }

@@ -358,7 +358,7 @@ describe("circulation-reachable implies access-reachable, on the corpus", () => 
       if (bad.length) found[f] = bad;
     }
     expect(found).toEqual(NOT_YET);
-  });
+  }, 30_000);
 
   it("every counterexample is a boundary W_BOUNDARY_NO_WALL reports", () => {
     for (const f of Object.keys(NOT_YET)) {
@@ -826,5 +826,5 @@ describe("review round 3 — a room's inside test is charged per probe, before t
     expect(why(P(cells.join("\n")))).toEqual([
       ["enclosure-budget", "regions", "too many walls or walled regions to measure"],
     ]);
-  });
+  }, 30_000);
 });

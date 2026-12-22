@@ -64,7 +64,9 @@
  *  - the sheet fit (`sheet`, and the diagnostics anchored on the wrapper's `paper`/`scale`
  *    statements) — the sheet does not turn with the building, so compared only when the
  *    element keeps the axes; the operative `scale` (and the one lint rule measured in drawn
- *    sizes) whenever the element keeps the axes OR the plan fixes its scale.
+ *    sizes) whenever the element keeps the axes OR the plan fixes its scale; the drawing-fit
+ *    verdict (`drawing_fits`, `W_DRAWING_OVERFLOW`) only when the element keeps every side of
+ *    the page ({@link keepsSides}), the layout around the drawing not being symmetric.
  *
  * EXCLUDED, each for a stated reason (the exclusion IS the claim that the fact is not a
  * group-equivariant quantity, so each needs one):
@@ -98,6 +100,8 @@ import { verticalsOf } from "../../src/vertical.js";
 import { northQuarterTurns } from "../../src/describe.js";
 import type { Diagnostic, FixSuggestion, Span } from "../../src/diagnostics.js";
 import { formatPlan } from "../../src/format.js";
+import type { Expr } from "../../src/expr.js";
+import { exprToSource } from "../../src/expr-source.js";
 import { type Frame, det, makeFrame, tp, transformDeg, transformRect } from "../../src/frame.js";
 import {
   compile,
@@ -117,6 +121,7 @@ import {
 } from "../../src/index.js";
 import { type BuildingContext, buildLintContext } from "../../src/lint/context.js";
 import { buildingContexts, LINT_RULES, reconcileSharedFixes } from "../../src/lint.js";
+import { roofsAbove } from "../../src/lint/roofs-above.js";
 import { lintStoreys } from "../../src/lint/storeys.js";
 import { parse } from "../../src/parser.js";
 
@@ -255,6 +260,23 @@ export function frameFor(g: GroupElement, grid: number): Frame {
 
 /** Does the element's linear part swap the axes (a quarter-turn)? */
 export const swapsAxes = (f: Frame): boolean => f.b !== 0;
+
+/**
+ * Does the element keep every side of the page where it was (the identity, or a pure
+ * translation)? The DRAWING-fit gate: the drawing test reserves on each side what the page
+ * layout places there (card SR7.1e), and the layout is not symmetric (chrome below the
+ * drawing, a dimension's number upright), so a plan turned half round or flipped can fit its
+ * drawing where P₀ overruns. The rest of the sheet facts keep the {@link swapsAxes} gate.
+ */
+export const keepsSides = (f: Frame): boolean => f.a === 1 && f.b === 0 && f.c === 0 && f.d === 1;
+
+/** The drawing-fit verdict: `sheet.drawing_fits` and its `W_DRAWING_OVERFLOW` ({@link keepsSides}). */
+const DRAWING_FIT_CODE = "W_DRAWING_OVERFLOW";
+const withoutDrawingFit = (sheet: SceneSummary["sheet"]): unknown => {
+  if (!sheet) return null;
+  const { drawing_fits: _drawn, ...rest } = sheet;
+  return rest;
+};
 
 /** The linear part applied to a direction (no translation). */
 export const lin = (f: Frame, v: Point): Point => ({ x: f.a * v.x + f.b * v.y, y: f.c * v.x + f.d * v.y });
@@ -494,6 +516,20 @@ export const RULE_CLASS: Readonly<Record<string, RuleClass>> = {
   // SR7.8: a separate seat's footprint against the seats another piece's symbol draws, each built in
   // the symbol's frame and carried by the piece's own turn and mirror; no compass, no sheet.
   "seat-drawn-twice": "invariant",
+  // RM9.6 (CV11): a hob's side landings, counters abutting its side faces read off the footprints and
+  // the straight wall bodies turned or mirrored together; no compass, no sheet.
+  "hob-no-landing": "invariant",
+  "scale-without-paper": "invariant",
+  "wall-outside-shell": "invariant",
+  "opening-longer-than-wall": "invariant",
+  "opening-past-wall-end": "invariant",
+  "opening-head-slope": "invariant",
+  "room-past-roof": "invariant",
+  // RM9.298: a stair's pieces, its void and its head edge (`_tail` through `place`) against the carried roof's
+  // surfaces and lines, all turned or mirrored together; no compass, no sheet.
+  "stair-under-roof": "invariant",
+  "roof-conflict": "invariant",
+  "stair-no-transfer": "invariant",
 };
 
 /**
@@ -676,7 +712,7 @@ function keyed<T>(items: readonly T[] | undefined, idOf: (t: T) => string): [str
 export function summaryFacts(
   s: SceneSummary,
   src: string,
-  gate: { sheet: boolean; scale: boolean; entrance?: boolean } = { sheet: true, scale: true },
+  gate: { sheet: boolean; scale: boolean; entrance?: boolean; drawing?: boolean } = { sheet: true, scale: true },
 ): Facts {
   const f: Facts = new Map();
   const inv = (k: string, value: unknown): void => void f.set(k, { kind: "inv", value });
@@ -689,7 +725,8 @@ export function summaryFacts(
   // statements) legitimately change — `courtyard-house` fits A1 landscape at 1:100 and
   // overflows it turned. The auto-fit DENOMINATOR changes with them (`museum-wing` goes
   // 1:200 → 1:250), so the effective `scale` is gated separately: fixed unless auto-fit.
-  if (gate.sheet) inv("sheet", s.sheet ?? null);
+  // The drawing-fit verdict is gated tighter still ({@link keepsSides}).
+  if (gate.sheet) inv("sheet", gate.drawing === false ? withoutDrawingFit(s.sheet) : (s.sheet ?? null));
   if (gate.scale) inv("scale", s.scale ?? null);
   inv("accTitle", s.accTitle ?? null);
   inv("accDescr", s.accDescr ?? null);
@@ -843,7 +880,9 @@ export function summaryFacts(
   if (gate.sheet) {
     inv(
       "diagnostics.sheet",
-      s.diagnostics.filter(onSheet).map((d) => projectDiag(d, src)),
+      s.diagnostics
+        .filter((d) => onSheet(d) && (gate.drawing !== false || d.code !== DRAWING_FIT_CODE))
+        .map((d) => projectDiag(d, src)),
     );
   }
   return f;
@@ -1255,6 +1294,9 @@ export interface Comparison {
   compass: boolean;
   /** Compare the sheet-fit facts (the element keeps the axes)? */
   sheet: boolean;
+  /** Compare the drawing-fit verdict too (`drawing_fits`, `W_DRAWING_OVERFLOW`)? Only when the
+   *  element keeps every side ({@link keepsSides}). */
+  drawing?: boolean;
   /** Compare the operative scale and scale-class rules (fixed scale, or axes kept)? */
   scale: boolean;
   /** Compare the main-entrance facts and {@link ENTRANCE_RULES} whatever doors they name? The
@@ -1271,7 +1313,8 @@ export interface Comparison {
  * The gates for one element: raster facts when the lattice maps onto itself or the element
  * is a pure translation; compass facts when north co-rotates or the element is a pure
  * translation; sheet-fit facts whenever the element keeps the axes; the operative scale
- * whenever the element keeps the axes or the plan fixes its scale (`autoScale` false).
+ * whenever the element keeps the axes or the plan fixes its scale (`autoScale` false); the
+ * drawing-fit verdict only under the identity and a translation ({@link keepsSides}).
  */
 export function gateFor(
   g: GroupElement,
@@ -1282,6 +1325,7 @@ export function gateFor(
     raster: opts.aligned || g.translate === true,
     compass: opts.coNorth === true || g.translate === true,
     sheet: !swapsAxes(f),
+    drawing: keepsSides(f),
     scale: !swapsAxes(f) || opts.autoScale !== true,
     entrance: opts.site !== true || opts.coNorth === true || g.translate === true,
     translate: g.translate === true,
@@ -2000,6 +2044,13 @@ export interface StoreyWrapper {
  * `north`, when given, replaces the value of the plan's one `north` line (the co-rotated
  * variant); a diagnostic span into the root compares as line/column (`normSpan`), so the
  * edit moves no fact.
+ *
+ * The `axes` are the building's datum grid and stand where its storeys stand, so a translated
+ * building takes them along (card SR7.1i): under the translation the one `axes` block is
+ * blanked out in place, like a roof, and written again after the storeys with every position
+ * moved by `(t, t)`, its two ends mapped onto the block's in the source. A turn or a flip
+ * leaves the block as written. A plan that reads `axis.<label>` inside a storey would see its
+ * datum moved twice, so translating its axes is refused.
  */
 export function storeyWrapper(source: string, g: GroupElement | null, opts: { north?: NorthDir } = {}): StoreyWrapper {
   let src = source;
@@ -2021,6 +2072,19 @@ export function storeyWrapper(source: string, g: GroupElement | null, opts: { no
   let body = src;
   for (const r of cuts.flatMap((c) => c.roofs)) {
     body = body.slice(0, r.start) + body.slice(r.start, r.end).replace(/[^\n]/g, " ") + body.slice(r.end);
+  }
+  const axes = g?.translate ? parse(src).plan!.axes : undefined;
+  let movedAxes: { text: string; start: number; end: number } | undefined;
+  if (axes) {
+    if ((src.match(/^[ \t]*axes[ \t]*\{/gm) ?? []).length !== 1 || axes.span === undefined)
+      throw new Error("storeyWrapper: translating `axes` needs exactly one `axes` block");
+    if (/\baxis\.[0-9A-Za-z]/.test(src))
+      throw new Error("storeyWrapper: a plan that reads `axis.<label>` cannot have its `axes` translated");
+    const { start, end } = axes.span;
+    body = body.slice(0, start) + body.slice(start, end).replace(/[^\n]/g, " ") + body.slice(end);
+    const row = (k: "x" | "y", es: readonly Expr[]): string =>
+      es.length > 0 ? ` ${k} at ${es.map((e) => `(${exprToSource(e)}) + ${t}`).join(", ")}` : "";
+    movedAxes = { text: `axes {${row("x", axes.x)}${row("y", axes.y)} }`, start, end };
   }
   // Each copied chunk: the wrapper offset it starts at, and the source offset it came from.
   const chunks: { at: number; from: number }[] = [];
@@ -2049,6 +2113,16 @@ export function storeyWrapper(source: string, g: GroupElement | null, opts: { no
       out += r.text;
     }
     out += "\n  }\n";
+  }
+  if (movedAxes) {
+    out += "  ";
+    roofAt.push({
+      at: out.length,
+      end: out.length + movedAxes.text.length,
+      from: movedAxes.start,
+      fromEnd: movedAxes.end,
+    });
+    out += `${movedAxes.text}\n`;
   }
   copy(close, src.length);
   return {
@@ -2082,7 +2156,7 @@ export function levelPlanOf(name: string, storeys: readonly string[]): string {
  */
 function buildingContextsOf(levels: readonly ResolvedLevel[], tol: number): Map<number, BuildingContext> {
   if (levels.length === 0) return buildingContexts(levels, tol);
-  return new Map(lintStoreys(levels[0]!.ir, levels, tol).map((s) => [s.level!, s.building!]));
+  return new Map(lintStoreys(levels[0]!.ir, levels, tol, { roofs: roofsAbove }).map((s) => [s.level!, s.building!]));
 }
 
 /**
@@ -2160,7 +2234,7 @@ export const buildingScope = (building: string): string => `${building}@building
  * owns, the sheet's gated as in {@link summaryFacts}. All invariant: a shaft's `dir` is
  * authored per storey, and a stop's room is an id.
  */
-export function buildingFacts(obs: BuildingObservation, gate: { sheet: boolean }): Facts {
+export function buildingFacts(obs: BuildingObservation, gate: { sheet: boolean; drawing?: boolean }): Facts {
   const f: Facts = new Map();
   const s = obs.summary;
   const inv = (k: string, value: unknown): void => void f.set(k, { kind: "inv", value });
@@ -2186,7 +2260,9 @@ export function buildingFacts(obs: BuildingObservation, gate: { sheet: boolean }
   if (gate.sheet) {
     inv(
       "diagnostics.sheet",
-      unowned.filter(onSheet).map((d) => projectDiag(d, obs.src)),
+      unowned
+        .filter((d) => onSheet(d) && (gate.drawing !== false || d.code !== DRAWING_FIT_CODE))
+        .map((d) => projectDiag(d, obs.src)),
     );
   }
   return f;
@@ -2217,8 +2293,8 @@ export function compareBuildings(
     const vs = compareObservations(o0, oG, f, northG, gateFor(g, f, { ...gateFacts(o0), coNorth }));
     out.set(storeyScope(name, level), { vs, ctx: caseContext(o0, oG, g, f, vs) });
   }
-  const sheet = !swapsAxes(f);
-  const vs = diffFacts(expectFacts(buildingFacts(b0, { sheet }), f, northG), canonFacts(buildingFacts(bG, { sheet })));
+  const sheet = { sheet: !swapsAxes(f), drawing: keepsSides(f) };
+  const vs = diffFacts(expectFacts(buildingFacts(b0, sheet), f, northG), canonFacts(buildingFacts(bG, sheet)));
   out.set(buildingScope(name), { vs, ctx: caseContext(asObservation(b0), asObservation(bG), g, f, vs) });
   return out;
 }

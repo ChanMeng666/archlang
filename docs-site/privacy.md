@@ -26,9 +26,21 @@ The playground also counts a few things it is used for, to learn which errors pe
 hit. Each count goes to `playground.archlang.uk` and holds only an event from a fixed list: a
 compile (whether it had an error, and the catalogued diagnostic codes it raised, such as
 `E_PARSE` or `W_DOOR_CLEARANCE`), an export (its format: SVG, PNG, PDF, DXF, TXT, GLB, or a copied
-SVG or PNG), opening the 3D view, making a link (short, full or embed), applying a fix (its code),
-with the day. A compile is counted only once you stop typing, and the same result at most once in
-ten seconds. A count carries no plan text, label, room or element id, cookie or account. The
+SVG or PNG), opening the 3D preview, making a link (short, full or embed), applying a fix (its code),
+with the day. Cloudflare Analytics Engine also records when each of the playground's counts arrived
+(these and the ones below), as it does for every point it stores. A compile is counted only once you
+stop typing, and the same result at most once in ten seconds.
+
+Two more counts tell us how often a first edit works, each at most once per page load. One is
+opening a plan in the editor: the name of the bundled example, such as `first-room`, or just the
+word `share` for a plan from a link (a link whose plan is exactly a bundled example counts as that
+example's name). The other is the first time a change you typed in the source compiles without
+errors, with only where that source came from: `example`, `share`, or `blank` for anything else,
+such as a saved draft or a plan a knob, Format or a fix had already changed before you typed. They
+carry no link, link token or id, and nothing is stored in your browser for them, so two visits
+cannot be joined into one person.
+
+A count carries no plan text, label, room or element id, cookie or account. The
 sender's IP address is used transiently as a rate-limit key and not stored by us. Cloudflare
 Analytics Engine keeps the counts for three months. None of these counts is sent when your browser
 sends Global Privacy Control or Do Not Track, and our server drops any that arrive with either
@@ -36,9 +48,26 @@ signal. An automated browser sends none, and the embedded drawing (`embed.html`,
 pages) counts nothing. Two things you ask for are counted whatever your browser sends: a short link
 and a contributed plan, below.
 
-The product film on the home page and on `/start` is a picture from this site until you press play.
+The product film on the home page and the how-to films on `/start` are pictures from this site until you press play.
 Only then does your browser load YouTube's player, from the privacy-enhanced `youtube-nocookie.com`
 address, under YouTube's own privacy policy.
+
+## Links we post
+
+Some links we post elsewhere, such as in a README or a post, go through
+`playground.archlang.uk/api/r/<name>`, so we can count how many visits each place brings. The name
+comes from a fixed list kept in ArchLang's public repository, and each name leads to one fixed page
+on these sites; a name not on the list is not counted and leads to the documentation home. When you
+follow such a link, our server counts the name, the day, and a guess at whether the visit came from
+a person or a program (a search crawler, a link preview or a script). The guess is made from the
+browser description your browser sends (its user agent), whether it sends the headers a current
+browser sends when you open a page, and Cloudflare's own mark for a known, verified bot where
+Cloudflare gives one, and it can be wrong. Cloudflare Analytics Engine also
+records when each count arrived, and keeps the counts for three months. A count holds no IP
+address, cookie, user agent, referring page or id, so two visits cannot be joined into one person.
+The sender's IP address is used transiently as a rate-limit key and not stored by us. Nothing is
+counted when your browser sends Global Privacy Control or Do Not Track; the link takes you to its
+page all the same. The counts are for us only and are never shown on a public page.
 
 ## Short links
 

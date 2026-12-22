@@ -15,11 +15,13 @@ import type { ChromeHide, Point, TitleNode } from "./ast.js";
 import type { Bounds } from "./geometry.js";
 import type { BBox } from "./geometry/rect.js";
 import { primBBox } from "./label-placement.js";
-import type { SceneNode } from "./scene.js";
+import { AREA_BASIS_NOTE, type Scene, type SceneNode } from "./scene.js";
 import type { LegendEntry, RoomSchedule, SheetTables } from "./sheet-tables.js";
 import { layoutSheetTables, tableRowsHeight, translateSheetTables } from "./sheet-tables.js";
 import type { OpeningRow } from "./opening-schedule.js";
+import type { OutdoorSchedule } from "./sheet-tables.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
+import { inkExtent, textBox } from "./text-layout.js";
 import { inkWidth, textWidth } from "./text-metrics.js";
 
 /**
@@ -29,7 +31,7 @@ import { inkWidth, textWidth } from "./text-metrics.js";
  * In paper mode `refDim` is 100 mm of sheet × the scale denominator, so each fraction
  * reads directly as drafting millimetres (0.05 → a 5 mm gap, 0.046 → a 4.6 mm row).
  */
-const GAP_F = 0.05;
+export const GAP_F = 0.05;
 const SCALEBAR_HGT_F = 0.014;
 const SCALEBAR_FS_F = 0.02;
 const SCALEBAR_LABEL_F = 1.6;
@@ -51,6 +53,28 @@ export function titleBlockMetrics(refDim: number): { w: number; rowH: number; fs
   return { w, rowH: refDim * TITLE_ROW_F, fs: refDim * TITLE_FS_F, pad: w * 0.05 };
 }
 
+/**
+ * Does a title-block VALUE fit its row, as `W_TITLE_OVERFLOW` judges it: the shared width
+ * estimate ({@link textWidth}) at the value's size, against the row between the two side pads.
+ * Both scale with the drawing, so it is read at a reference dimension of 1 and holds on every
+ * sheet. The rule asks this, and so does `finish` before it writes a title (`src/finish.ts`), so
+ * the two can never disagree about how long a value may be.
+ */
+export function titleValueFits(value: string): boolean {
+  const { w, fs, pad } = titleBlockMetrics(1);
+  return !(textWidth(value, fs) > w - 2 * pad);
+}
+
+/**
+ * Do a row's CAPTION and value fit the row together, as `W_TITLE_OVERFLOW` judges a row whose
+ * caption `sheet text` writes: both on the faces' advances ({@link inkWidth}), the caption at
+ * `0.8 * fs`, against the row between the two side pads.
+ */
+export function titleRowFits(caption: string, value: string): boolean {
+  const { w, fs, pad } = titleBlockMetrics(1);
+  return !(inkWidth(caption, fs * 0.8) + inkWidth(value, fs) > w - 2 * pad);
+}
+
 /** Standard scale-bar lengths (mm); the bar shows the largest that fits the target. */
 const NICE_LENGTHS = [500, 1000, 2000, 5000, 10000, 20000, 50000, 100000];
 export function niceBarLength(target: number): number {
@@ -62,6 +86,65 @@ export function niceBarLength(target: number): number {
 export interface TitleRow {
   k: string;
   v: string;
+  /**
+   * The caption and the value are set one above the other, the caption in the row's upper part and
+   * the value in its lower part, because side by side they would print over each other
+   * ({@link titleRowStacks}). Absent on a row set side by side, as every row was before (card SR7.74d).
+   */
+  stacked?: true;
+}
+
+/** Where a stacked row sets its caption's and its value's centre lines, as fractions of the row's height. */
+const STACKED_CAPTION_F = 0.25;
+const STACKED_VALUE_F = 0.7;
+
+/**
+ * What the stacking test prices a character at, in ems, when neither face's table holds it nor is it
+ * CJK ({@link inkWidth}): 1, where the width estimate's 0.62 is an average that Roboto's "—" (0.78),
+ * "Ж" (0.91) and "Ш" (0.94) exceed. Roboto draws all but 48 of the 2772 characters it maps at most
+ * 1 em wide; the 48 (the two- and three-em dashes, some ligatures and Roman numerals among them) go
+ * up to 2.13 em.
+ */
+const UNMEASURED_EM = 1;
+
+/**
+ * Does a title row set its caption above its value (card SR7.74d)? Side by side, the caption stands
+ * at the left pad and the value ends at the right pad; when the two, at the widths they can draw,
+ * are wider than the row between the pads, the value starts left of the caption's end and prints
+ * over it. The widths are {@link titleRowFits}' (the faces' advances, the caption at `0.8 * fs`),
+ * except that a character neither table holds is priced at {@link UNMEASURED_EM}, so the test
+ * over-measures such a row rather than under-measure it. The row is then stacked, and the two never
+ * meet whatever their widths: the caption's centre line and the value's are apart by more than half
+ * the sum of their sizes ({@link titleRowLines}). A row left side by side fits whenever each of its
+ * characters draws no wider than that price: always in ASCII, Latin-1 and CJK, and in Roboto for all
+ * but the 48 characters {@link UNMEASURED_EM} names.
+ *
+ * Not a row that `W_TITLE_OVERFLOW` reports as printing over its caption: an authored value longer
+ * than its row holds ({@link titleValueFits}), or a value beside a caption `sheet text` writes that the
+ * two do not fit together. Such a row is longer than the block accepts; it keeps its place, and the
+ * warning says what it prints over. `english` is the row's English caption and `authored` whether
+ * the author wrote the value (every row but the stamped scale and storey). Both widths scale with the
+ * drawing, so the test holds on every sheet and at every scale.
+ */
+export function titleRowStacks(row: TitleRow, english: string, authored: boolean): boolean {
+  if (authored && !titleValueFits(row.v)) return false;
+  if (row.k !== english) return false;
+  const { w, fs, pad } = titleBlockMetrics(1);
+  return inkWidth(row.k, fs * 0.8, UNMEASURED_EM) + inkWidth(row.v, fs, UNMEASURED_EM) > w - 2 * pad;
+}
+
+/**
+ * The centre lines a title block's row `i` sets its caption and its value on: the row's middle for
+ * both, side by side, or, for a {@link TitleRow.stacked} row, a quarter of the way down for the
+ * caption and 70 % of the way down for the value. The one formula every backend draws the rows with.
+ */
+export function titleRowLines(tb: TitleBlockBox, i: number): { caption: number; value: number } {
+  const row = tb.rows[i]!;
+  if (!row.stacked) {
+    const ly = tb.y0 + tb.rowH * (i + 0.5);
+    return { caption: ly, value: ly };
+  }
+  return { caption: tb.y0 + tb.rowH * (i + STACKED_CAPTION_F), value: tb.y0 + tb.rowH * (i + STACKED_VALUE_F) };
 }
 
 export interface ScaleBarBox {
@@ -129,15 +212,21 @@ export interface ChromeInput {
   refDim: number;
   /** The symmetric page margin (`sizes.margin`); the bottom may grow beyond it. */
   baseMargin: number;
+  /** Reserve the bottom gutter below every text on a sheet with a room area note. */
+  areaNote?: boolean;
   nodes: readonly SceneNode[];
   title?: TitleNode;
   scale?: string;
+  /** Only a physical sheet makes its scale printable. */
+  hasPaper?: boolean;
   /** Room-schedule rows when the plan set `schedule rooms` (see `sheet-tables.ts`). */
   schedule?: RoomSchedule | null;
   /** Derived legend rows when the plan set `legend`. */
   legend?: readonly LegendEntry[] | null;
   /** DOOR & WINDOW SCHEDULE rows when the plan set `schedule openings`. */
   openings?: readonly OpeningRow[] | null;
+  /** The OUTDOOR SCHEDULE when the plan set `schedule outdoor`. */
+  outdoor?: OutdoorSchedule | null;
   /** The plan's `notes`, when it wrote any. */
   notes?: readonly string[] | null;
   /** Which storey this page draws, for a multi-storey plan (see {@link titleRows}). */
@@ -171,6 +260,7 @@ export function titleRows(
   scale: string | undefined,
   level?: LevelStamp,
   text: SheetText = PLAIN_SHEET_TEXT,
+  hasPaper = false,
 ): TitleRow[] {
   const rows: TitleRow[] = [];
   if (title?.project) rows.push({ k: text.word("project"), v: title.project });
@@ -179,7 +269,7 @@ export function titleRows(
   // The drawing's identity on a set: its number and revision, each a row only when written.
   if (title?.number) rows.push({ k: text.word("number"), v: title.number });
   if (title?.revision) rows.push({ k: text.word("revision"), v: title.revision });
-  if (scale) rows.push({ k: text.word("scale"), v: text.num(scale) });
+  if (scale) rows.push({ k: text.word("scale"), v: hasPaper ? text.num(scale) : text.word("not_to_scale") });
   if (level) {
     const stamp = text.num(String(level.level));
     rows.push({ k: text.word("level"), v: level.name ? `${stamp} — ${level.name}` : stamp });
@@ -200,14 +290,14 @@ export function titleRows(
  * that live outside the building — dimensions and the positioning-axis lines/bubbles
  * — so an axis tag grows the page exactly like a dimension does. Pass a narrower set
  * to measure one band on its own (`toScene` measures just `dims` to decide where the
- * axis bubbles go, before those bubbles exist).
+ * axis bubbles go, before those bubbles exist). The full page also measures sized tag frames.
  */
 const REACH_LAYERS: readonly SceneNode["layer"][] = ["dims", "axes"];
 
 export function dimReach(
   bounds: Bounds,
   nodes: readonly SceneNode[],
-  layers: readonly SceneNode["layer"][] = REACH_LAYERS,
+  layers?: readonly SceneNode["layer"][],
 ): PageMargins {
   let top = 0;
   let right = 0;
@@ -220,20 +310,59 @@ export function dimReach(
     left = Math.max(left, bounds.minX - x);
   };
   for (const n of nodes) {
-    if (!layers.includes(n.layer)) continue;
-    const p = n.prim;
-    if (p.t === "line") {
-      ext(p.a.x, p.a.y);
-      ext(p.b.x, p.b.y);
-    } else if (p.t === "text") {
-      ext(p.at.x - p.size, p.at.y - p.size);
-      ext(p.at.x + p.size, p.at.y + p.size);
-    } else if (p.t === "circle") {
-      ext(p.center.x - p.r, p.center.y - p.r);
-      ext(p.center.x + p.r, p.center.y + p.r);
-    }
+    if (!layers && n.sizedTagFrame && n.prim.t === "polygon") {
+      for (const p of n.prim.pts) ext(p.x, p.y);
+    } else if (!layers && n.marginInk && n.prim.t === "text") {
+      textInkPoints(n.prim, ext);
+    } else if ((layers ?? REACH_LAYERS).includes(n.layer)) reachPoints(n.prim, ext);
   }
   return { top: Math.max(0, top), right: Math.max(0, right), bottom: Math.max(0, bottom), left: Math.max(0, left) };
+}
+
+/**
+ * The points {@link dimReach} measures one primitive by, passed to `ext`: a line's two
+ * endpoints, a text's anchor inflated by its font size, a circle's centre ± radius. Also
+ * what the sheet fit measures a hand-written `dim`'s ink with (`sheetExtents`,
+ * `src/ir/sheet.ts`), so the page margin and the fit read one geometry.
+ */
+export function reachPoints(p: SceneNode["prim"], ext: (x: number, y: number) => void): void {
+  if (p.t === "line") {
+    ext(p.a.x, p.a.y);
+    ext(p.b.x, p.b.y);
+  } else if (p.t === "text") {
+    ext(p.at.x - p.size, p.at.y - p.size);
+    ext(p.at.x + p.size, p.at.y + p.size);
+  } else if (p.t === "circle") {
+    ext(p.center.x - p.r, p.center.y - p.r);
+    ext(p.center.x + p.r, p.center.y + p.r);
+  }
+}
+
+/**
+ * The four corners of the box a text's ink fills, turned with the text, passed to `ext`: what a
+ * {@link SceneNode.marginInk} node grows the page margin by in {@link dimReach}, and what the sheet
+ * fit measures a shown route's label with (`sheetExtents`, `src/ir/sheet.ts`), so both read one box.
+ * The fit reads a route's label at its first place (`routeLabelPrim`), the page where it is drawn;
+ * a label the drawing moved stays within the drawing's extent grown by that first box
+ * (`placeRouteLabels`), so the page never reaches past what the fit measured.
+ */
+export function textInkPoints(p: Extract<SceneNode["prim"], { t: "text" }>, ext: (x: number, y: number) => void): void {
+  for (const c of textBox(p, inkExtent(p).w).rect) ext(c.x, c.y);
+}
+
+/** The bottom gutter below the plan sheet's scale, title and tables. */
+export function areaNoteFooter(scene: Scene, margin = scene.chrome?.margin) {
+  const value = scene[AREA_BASIS_NOTE];
+  if (!value) return undefined;
+  const page = scene.sheet?.page ?? {
+    x: scene.bounds.minX - (margin?.left ?? scene.sizes.margin),
+    y: scene.bounds.minY - (margin?.top ?? scene.sizes.margin),
+    w: scene.width,
+    h: scene.height,
+  };
+  const gap = Math.min(scene.sizes.refDim * GAP_F, page.w / 4, page.h / 4);
+  const size = Math.min(scene.sizes.areaFont, gap / 2, (page.w - 2 * gap) / inkWidth(value, 1, 1));
+  return { value, size, x: page.x + gap, y: page.y + page.h - gap / 2 };
 }
 
 /**
@@ -262,7 +391,17 @@ export function layoutChrome(input: ChromeInput): ChromeLayout {
   if (input.hide?.scale) scaleBar.hidden = true;
   const scaleBottom = input.hide?.scale ? bandTop : bandTop + sHgt + sFs * SCALEBAR_LABEL_F;
 
-  const rows = input.hide?.title ? [] : titleRows(input.title, input.scale, input.level, text);
+  const drawnRows = input.hide?.title ? [] : titleRows(input.title, input.scale, input.level, text, input.hasPaper);
+  // A row whose caption and value would print over each other is stacked (card SR7.74d); the
+  // others, as every row before, are the very objects `titleRows` made.
+  const english =
+    text === PLAIN_SHEET_TEXT
+      ? drawnRows
+      : titleRows(input.title, input.scale, input.level, PLAIN_SHEET_TEXT, input.hasPaper);
+  const authored = titleRows(input.title, undefined).length;
+  const rows = drawnRows.map(
+    (r, i): TitleRow => (titleRowStacks(r, english[i]!.k, i < authored) ? { ...r, stacked: true } : r),
+  );
   let titleBlock: TitleBlockBox | null = null;
   let titleBottom = bandTop;
   if (rows.length > 0) {
@@ -293,17 +432,41 @@ export function layoutChrome(input: ChromeInput): ChromeLayout {
     schedule: input.schedule ?? null,
     legend: input.legend ?? null,
     openings: input.openings ?? null,
+    ...(input.outdoor ? { outdoor: input.outdoor } : {}),
     notes: input.notes ?? null,
     text,
   });
 
+  // Keep the note in the existing bottom gap. A label can be pinned anywhere, even
+  // below the building or its tables. Reserve the same gap below its actual ink.
+  const chromeBottom = tables ? tables.bottom : bandBottom;
+  let footerTop = chromeBottom;
+  if (input.areaNote) {
+    for (const { prim } of nodes) {
+      if (prim.t === "text") {
+        const bottom = textBox(prim, inkExtent(prim).w).box.maxY;
+        if (bottom > chromeBottom) footerTop = Math.max(footerTop, bottom + gap / 2);
+      }
+    }
+  }
   const margin: PageMargins = {
     top: Math.max(baseMargin, reach.top + gap),
     right: Math.max(baseMargin, Math.max(reach.right, tables ? tables.right - b.maxX : 0) + gap),
-    bottom: Math.max(baseMargin, Math.max(bandBottom, tables ? tables.bottom : bandBottom) - b.maxY + gap),
+    bottom: Math.max(baseMargin, footerTop - b.maxY + gap),
     left: Math.max(baseMargin, reach.left + gap),
   };
   return { margin, scaleBar, titleBlock, ...(tables ? { tables } : {}) };
+}
+
+/**
+ * The bottom of the scale bar and title block band as `chrome` lays it out (beside the drawing, or
+ * re-anchored to a sheet's corners): where {@link layoutChrome} starts the table row below it. Read by
+ * the opt-in WoFlV table (`src/overlays/woflv-table.ts`) on a page that has no table row of its own.
+ */
+export function chromeBandBottom(chrome: ChromeLayout): number {
+  const s = chrome.scaleBar;
+  const scaleBottom = s.hidden ? s.y0 : s.y0 + s.hgt + s.fs * SCALEBAR_LABEL_F;
+  return Math.max(scaleBottom, chrome.titleBlock ? chrome.titleBlock.y0 + chrome.titleBlock.h : s.y0);
 }
 
 /**
@@ -569,7 +732,7 @@ export function northArrowBox(input: NorthPlacementInput): { north: NorthArrowBo
   const historical = at(h.cx, h.cy, "historical");
   const clearOf = (box: BBox, layers: readonly SceneNode["layer"][] | null): boolean => {
     for (const n of nodes) {
-      if (layers && !layers.includes(n.layer)) continue;
+      if (layers && !layers.includes(n.layer) && !n.sizedTagFrame) continue;
       if (primInkInside(n.prim, box)) return false;
     }
     return true;

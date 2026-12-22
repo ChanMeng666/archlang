@@ -1,0 +1,5 @@
+plan "Hip turned 10 degrees" {
+  units mm
+  wall id=shell exterior thickness 200 { (2000,4000) (5000,4000) (5000,7000) (2000,7000) close }
+  roof polygon (0,0) (11819,2084) (10429,9962) (-1389,7878) edges eave eave eave eave pitch 45 eaves 2500
+}

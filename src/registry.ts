@@ -6,7 +6,7 @@
  */
 
 import type { Token } from "./lexer.js";
-import type { AstElement, ElementKind, ExprPoint, NorthDir, Point } from "./ast.js";
+import type { AstElement, ElementKind, ExprPoint, NorthDir, Point, RouteKind } from "./ast.js";
 import type { Expr, ParseExprOpts, Value } from "./expr.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import type { ResolvedElement, RWall, RRoom } from "./ir.js";
@@ -75,6 +75,11 @@ export interface ParseCtx {
   ): never;
   /** Report a catalogued diagnostic and keep parsing (a duplicate clause, `E_DUP_CLAUSE`). */
   diag(d: Diagnostic): void;
+  /** Is `word` a word of the language or of this registry: a keyword of any category, a statement
+   *  start, an element keyword (a contextual one included), a room use, a relational direction, a
+   *  furniture or fixture kind, a material? Optional, as `failNear` is: without it a caller reads
+   *  every word as one it knows (`wallClauseAt`, `src/attach.ts`). */
+  isLanguageWord?(word: string): boolean;
 }
 
 /** Semantic-analysis facade handed to `ElementDef.resolve`. */
@@ -190,11 +195,23 @@ export interface ResolveCtx {
    */
   north?: NorthDir;
   /**
+   * The route kinds the plan shows (`show route <kind>`, RM9.79), for a `route` that draws only
+   * when its kind is shown. Optional (append-only); absent means none.
+   */
+  shownRoutes?: readonly RouteKind[];
+  /**
    * The binding a length expression squares (`W*W`, or a name bound to a value `W*W` made), read
    * off the current environment without evaluating anything (`squaredName`, `src/expr.ts`); for
    * `W_AREA_AS_LENGTH` (AF10 step 2, first slice). Optional (append-only); absent means never.
    */
   squaredName?(e: Expr): string | undefined;
+  /**
+   * How many imperial literals (`12ft`, `6in`) the plan's source and the modules it imports hold,
+   * each rounded to a whole millimetre on its own: a relational opening's line that misses a wall by
+   * at most half a millimetre per literal (5 mm at most) is then said to be maybe that rounding
+   * (UF.13). Optional (append-only); absent means none.
+   */
+  imperial?: number;
 }
 
 /**
@@ -243,13 +260,10 @@ export interface RenderCtx {
    * nothing that depends on the answer.
    */
   floorAt?(p: Point): boolean;
-  /**
-   * `schedule rooms net`: the area figure a room's stamp prints, as the room schedule's NET AREA
-   * column holds it (m², two decimals), or `undefined` for a room with no net figure. Absent
-   * (every plan without the word) means the stamp is the centreline area, as it always was.
-   * Optional because this interface is append-only.
-   */
+  /** Net room area (m², before display rounding). Without a measurement the room draws its own outline area. */
   netAreaOf?(id: string): number | undefined;
+  /** The stamp's qualifier, including its spacing. An explicit net schedule retains its named stamps. */
+  areaSuffixOf?(id: string): string;
   /**
    * The plan's `sheet text`: the words and the decimal mark an element's drawn text takes. Absent
    * (a hand-built context) means the English, as `fmt` above carries the mark for a measured
@@ -308,6 +322,25 @@ export interface ParamDoc {
   default?: string;
   /** One-line human description. */
   doc: string;
+}
+
+/**
+ * What one statement of a plugin's element reads ({@link ElementDef.reads}, AF27), for the
+ * dependency facts (`describe(…, { facts: ["depends"] })`, `impact`) and the resolver's sweep
+ * of what an element dropped for an error value takes with it.
+ */
+export interface ElementReads {
+  /** Every expression the statement evaluates, in source order: the bound names they read
+   *  become its `params`, the rooms of the datums (`a.right`) its `on`, the axes its `axes`. An
+   *  `undefined` entry (an optional clause not written) is skipped, a repeated one read once.
+   *  Anything else that is not a well-formed expression tree as the parser builds it (a node
+   *  missing a field, a node reached twice, as in a cycle), or a `reads` that throws, makes the
+   *  whole declaration invalid (`reason: "reads-invalid"`). The editor also refuses to edit
+   *  through a statement whose expressions carry a span outside it. */
+  exprs: readonly (Expr | undefined)[];
+  /** The element ids it names outside an expression (a host, a reference), as written in its
+   *  frame. One that names no element of the storey makes the declaration invalid. */
+  ids?: readonly string[];
 }
 
 /**
@@ -401,6 +434,17 @@ export interface ElementDef {
   setWords?: Readonly<Record<string, readonly string[]>>;
   /** One-line summary of what the element draws (for hover). */
   doc?: string;
+  /**
+   * What a statement of this kind reads (AF27): its expressions and the ids it names. A plugin's
+   * node is opaque to the core, a built-in kind's replacement with its own `resolve` included, so
+   * a plugin without it depends on nothing anyone can prove: the dependency facts list it as
+   * unknown (`depends.unknown`, `impact`'s `unknown`), never with an empty dependency list, the
+   * LSP refuses a rename that could reach into it, and the error-value sweep takes nothing from
+   * it. Given, it is the whole truth for the statement. `node` is the shared parse node: read it,
+   * never mutate it. The core's own kinds, and a wrapper that keeps a built-in's `resolve`
+   * (`pluginDefOf`), are read by the core, which never calls this for them.
+   */
+  reads?(node: Readonly<AstElement>): ElementReads;
   /**
    * Carry a resolved element from a `place`d instance's local frame into plan
    * coordinates, returning a NEW element (never mutate `el`: a door's `host` aliases its
@@ -517,6 +561,18 @@ export function createRegistry(plugins: readonly ElementDef[] = []): Registry {
 export const BUILTIN_REGISTRY: Registry = createRegistry();
 
 /**
+ * The plugin def `registry` holds for `kind` whose statements the core cannot read itself (AF27):
+ * a new kind, or a built-in kind replaced by a def with its own `resolve`. A def that keeps the
+ * built-in's `resolve` (a wrapper such as `{ ...builtin, render }`) resolves the built-in's node,
+ * so it is read as the built-in is, and this is `undefined`, as for the core's own def and for a
+ * kind with no def. Decided by the identity of `resolve`, never by a list of kinds.
+ */
+export const pluginDefOf = (registry: Pick<Registry, "byKind">, kind: string): ElementDef | undefined => {
+  const d = registry.byKind.get(kind);
+  return d?.resolve === BUILTIN_REGISTRY.byKind.get(kind)?.resolve ? undefined : d;
+};
+
+/**
  * Per-call extension context threaded into scene-building. Bundles the element
  * {@link Registry} with optional per-call overrides (geometry backend; named
  * hatches/themes are consumed by later stages). All optional fields default to
@@ -552,12 +608,10 @@ export function registerElement(def: ElementDef): ElementDef {
   for (const m of ["parse", "idPrefix", "resolve", "bounds", "render"] as const) {
     if (typeof def[m] !== "function") throw new TypeError(`registerElement: def.${m} must be a function`);
   }
-  if (def.transform !== undefined && typeof def.transform !== "function")
-    throw new TypeError("registerElement: def.transform must be a function when given");
-  if (def.measures !== undefined && typeof def.measures !== "function")
-    throw new TypeError("registerElement: def.measures must be a function when given");
-  if (def.drawCost !== undefined && typeof def.drawCost !== "function")
-    throw new TypeError("registerElement: def.drawCost must be a function when given");
+  for (const m of ["transform", "measures", "drawCost", "reads"] as const) {
+    if (def[m] !== undefined && typeof def[m] !== "function")
+      throw new TypeError(`registerElement: def.${m} must be a function when given`);
+  }
   return def;
 }
 

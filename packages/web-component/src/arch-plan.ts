@@ -3,6 +3,7 @@
  *
  *     <arch-plan src="/plans/studio.arch"></arch-plan>
  *     <arch-plan level="2" theme="blueprint">plan "Hut" { … }</arch-plan>
+ *     <arch-plan src="/plans/studio.arch" credit></arch-plan>
  *
  * The source is the `src` attribute's URL (fetched with `fetch`) or, without `src`, the
  * element's own text content (a `<script type="text/plain">` child keeps `<` and `&` literal).
@@ -11,6 +12,10 @@
  * `level` or a core that will not load are all reported in that same `<pre>`. Changing an
  * attribute or the inline text re-renders, and a slow render that a newer one overtook is
  * dropped.
+ *
+ * `credit` (a boolean attribute, off unless present) adds one small "Drawn with ArchLang" link
+ * under a drawing. Without it the shadow root holds the style and the drawing and nothing else:
+ * the element never brands a page that did not ask (RM-D201, card EMB.4).
  *
  * The core is imported lazily, on the first render, from the bare specifier below. Each build
  * decides what that specifier becomes (`scripts/build.ts`): left bare for a bundler, rewritten
@@ -43,10 +48,19 @@ export interface ArchPlanRenderDetail {
   problems: string[];
 }
 
+/** Where the optional credit link goes, and what it says. */
+export const CREDIT_HREF = "https://archlang.uk";
+export const CREDIT_TEXT = "Drawn with ArchLang";
+
 const STYLE = `:host{display:block;color-scheme:only light}
 :host([hidden]){display:none}
 .plan svg{display:block;max-width:100%;height:auto}
 pre{margin:0;padding:12px 14px;background:#fff5f5;color:#7a1414;border:1px solid #e6b8b8;border-radius:4px;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}`;
+
+/** Added to the style only with `credit`, so an element without it renders exactly as before. */
+const CREDIT_STYLE = `
+.credit{display:block;margin-top:4px;text-align:right;font:11px/1.4 system-ui,sans-serif;color:#6b6b6b;text-decoration:none}
+.credit:hover{text-decoration:underline}`;
 
 type RenderOptions = { level?: string | null; theme?: string | null };
 
@@ -115,7 +129,7 @@ const Base: typeof HTMLElement =
 
 export class ArchPlanElement extends Base {
   static get observedAttributes(): string[] {
-    return ["src", "level", "theme"];
+    return ["src", "level", "theme", "credit"];
   }
 
   #root: ShadowRoot;
@@ -194,6 +208,17 @@ export class ArchPlanElement extends Base {
       const svg = sanitizeSvg(result.svg); // the compiler's own SVG, parsed again with nothing executable kept
       if (svg) plan.append(svg);
       this.#root.replaceChildren(style, plan);
+      if (this.hasAttribute("credit")) {
+        style.textContent += CREDIT_STYLE;
+        const credit = document.createElement("a");
+        credit.className = "credit";
+        credit.setAttribute("part", "credit");
+        credit.href = CREDIT_HREF;
+        credit.target = "_blank";
+        credit.rel = "noopener";
+        credit.textContent = CREDIT_TEXT;
+        this.#root.append(credit);
+      }
     } else {
       const pre = document.createElement("pre");
       pre.setAttribute("part", "diagnostics");

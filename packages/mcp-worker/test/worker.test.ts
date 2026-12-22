@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { encodePlanHash } from "../../../src/cli/share-codec.mjs";
 import { compile, ERROR_CATALOG } from "../../../src/index.js";
+import { HOSTED_REFUSAL_FIXES } from "../src/hosted-fixes.js";
 import { INSTRUCTIONS, RESOURCE_DEFS, TOOL_ANNOTATIONS } from "../../mcp/src/tools.js";
 import { connect } from "../../mcp/test/helpers.js";
 import { resourcePaths } from "../scripts/resource-paths.mjs";
@@ -31,6 +32,7 @@ import {
 import {
   BODY_CAP_BYTES,
   CHECK_PER_PERIOD,
+  MAX_BATCH_MESSAGES,
   MCP_PER_PERIOD,
   MCP_PAYLOAD_CAP_CHARS,
   RATE_PERIOD_SECONDS,
@@ -158,7 +160,12 @@ describe("hosted MCP over Streamable HTTP", () => {
     // Exact, not a subset: dropping the MIME type or the `_meta` a host reads must fail here.
     const contents = (await rpc("resources/read", { uri: VIEWER_URI })).contents;
     expect(contents).toStrictEqual([
-      { uri: VIEWER_URI, mimeType: "text/html;profile=mcp-app", text: VIEWER, _meta: { ui: { prefersBorder: true } } },
+      {
+        uri: VIEWER_URI,
+        mimeType: "text/html;profile=mcp-app",
+        text: VIEWER,
+        _meta: { ui: { prefersBorder: true, permissions: { clipboardWrite: {} } } },
+      },
     ]);
   });
 
@@ -166,24 +173,63 @@ describe("hosted MCP over Streamable HTTP", () => {
     expect(Object.keys(paths).sort()).toEqual(RESOURCE_DEFS.map(([n]) => n).sort());
   });
 
-  it('format "png" is refused with E_PNG_DEPENDENCY and a Worker-specific fix, never an exception', async () => {
-    const out = toolText(await rpc("tools/call", { name: "compile", arguments: { source: TINY, format: "png" } }));
-    expect(out).toMatchObject({ ok: false, format: "png", code: "E_PNG_DEPENDENCY", error: PNG_HOSTED });
-    // The catalogued code rides inside `diagnostics`, as on npm, but its `fix` is this host's own
-    // sentence: the catalogue's says to install a renderer, which nothing can do in a Worker.
-    const dep = out.diagnostics.find((d: { code: string }) => d.code === "E_PNG_DEPENDENCY");
-    expect(dep).toEqual({ code: "E_PNG_DEPENDENCY", severity: "error", message: PNG_HOSTED, fix: PNG_HOSTED });
-    expect(dep.fix).not.toBe(ERROR_CATALOG.E_PNG_DEPENDENCY!.fix);
-    // One storey of a multi-storey plan is refused the same way, and the description says so up front.
-    const two = toolText(
-      await rpc("tools/call", {
-        name: "compile",
-        arguments: { source: read("examples/two-storey.arch"), format: "png", level: 1 },
-      }),
-    );
-    expect(two).toMatchObject({ ok: false, code: "E_PNG_DEPENDENCY", error: PNG_HOSTED, level: 1 });
+  it("serves the same authoring resources as stdio and lists suggest in capabilities", async () => {
+    const stdio = await connect();
+    const suggest = (await stdio.listTools()).tools.find((t) => t.name === "suggest")!;
+    for (const uri of ["archlang://spec", "archlang://context", "archlang://capabilities"]) {
+      const hosted = await rpc("resources/read", { uri });
+      expect(hosted.contents).toEqual((await stdio.readResource({ uri })).contents);
+      if (uri === "archlang://capabilities") {
+        expect(hosted.contents[0].text.split(/\r?\n/)).toContain(`- \`suggest\`: ${suggest.title}`);
+      }
+    }
+    await stdio.close();
+  });
+
+  it('compile offers no "png" and no `width` here, and names no png; the stdio schema keeps both', async () => {
+    // MCP Directory review: a schema option the server always refuses is not offered at all.
     const def = (await rpc("tools/list")).tools.find((t: { name: string }) => t.name === "compile");
-    expect(def.description).toContain(PNG_HOSTED);
+    const stdio = (await (await connect()).listTools()).tools.find((t) => t.name === "compile")!;
+    const stdioProps = stdio.inputSchema.properties as Record<string, { enum?: string[] }>;
+    expect(stdioProps.format?.enum).toEqual(["svg", "txt", "json", "png"]);
+    expect(Object.keys(stdioProps)).toContain("width");
+    expect(def.inputSchema.properties.format.enum).toEqual(["svg", "txt", "json"]);
+    // Every other argument is the stdio one, in the same order, with the same schema.
+    expect(Object.keys(def.inputSchema.properties)).toEqual(Object.keys(stdioProps).filter((k) => k !== "width"));
+    for (const k of Object.keys(def.inputSchema.properties))
+      if (k !== "format") expect(def.inputSchema.properties[k], k).toEqual(stdioProps[k]);
+    expect(def.description).not.toMatch(/png|image/i);
+    expect(JSON.stringify(def.inputSchema)).not.toMatch(/png|width|image/i);
+    expect(def.description).not.toContain(PNG_HOSTED);
+    // A host that sends png anyway is refused by the schema as a tool error result, never a 5xx.
+    for (const args of [
+      { source: TINY, format: "png" },
+      { source: read("examples/two-storey.arch"), format: "png", level: 1 },
+    ]) {
+      const res = await rpc("tools/call", { name: "compile", arguments: args });
+      expect(res.isError).toBe(true);
+      expect(res.content[0].text).toMatch(/expected one of "svg"\|"txt"\|"json"/);
+    }
+  });
+
+  it("a `width` sent to the hosted compile is stripped by the schema and ignored, where stdio refuses it", async () => {
+    // The hosted schema has no `width`; the SDK's object schema strips an unknown key, so the
+    // handler never sees it and the call answers as if it were absent. The stdio server, whose
+    // schema has `width`, refuses it on any format but png.
+    const hosted = toolText(
+      await rpc("tools/call", { name: "compile", arguments: { source: TINY, format: "txt", width: 800 } }),
+    );
+    const plain = toolText(await rpc("tools/call", { name: "compile", arguments: { source: TINY, format: "txt" } }));
+    expect(hosted).toEqual(plain);
+    expect(hosted.ok).toBe(true);
+    const stdio = await (await connect()).callTool({
+      name: "compile",
+      arguments: { source: TINY, format: "txt", width: 800 },
+    });
+    expect(JSON.parse((stdio.content as Array<{ text: string }>)[0]!.text)).toMatchObject({
+      ok: false,
+      error: 'width applies only to format "png"; drop it for format "txt"',
+    });
   });
 
   it("link mints the same URLs the CLI does (one encoder)", async () => {
@@ -197,8 +243,28 @@ describe("hosted MCP over Streamable HTTP", () => {
     expect(typeof out.entry.fixed).toBe("string");
     expect(toolText(await rpc("tools/call", { name: "explain", arguments: { code: "W_NOPE" } }))).toEqual({
       ok: false,
+      error_kind: "arguments",
       code: "W_NOPE",
     });
+  });
+
+  it("reference cuts the bundled spec as the stdio server cuts its own, and reads as a resource (card AF43)", async () => {
+    const args = { topics: ["door", "rules"] };
+    const hosted = toolText(await rpc("tools/call", { name: "reference", arguments: args }));
+    const stdio = JSON.parse(
+      (
+        (await (await connect()).callTool({ name: "reference", arguments: args })) as {
+          content: Array<{ text: string }>;
+        }
+      ).content[0]!.text,
+    );
+    expect(hosted).toEqual(stdio);
+    expect(hosted.ok).toBe(true);
+    expect(hosted.topics.map((t: { topic: string }) => t.topic)).toEqual(["door", "rules"]);
+    const read = await rpc("resources/read", { uri: "archlang://reference/door" });
+    expect(read.contents[0].text).toBe(hosted.topics[0].text);
+    const wrong = toolText(await rpc("tools/call", { name: "reference", arguments: { topics: ["dorr"] } }));
+    expect(wrong).toMatchObject({ ok: false, error_kind: "arguments", reason: "unknown" });
   });
 
   it("read_me explains the server: its caps, its images, and what it keeps", async () => {
@@ -210,6 +276,28 @@ describe("hosted MCP over Streamable HTTP", () => {
     expect(text).toContain("E_RATE_LIMITED");
     expect(text).toContain("stores only the rendered SVG");
     expect(text).not.toMatch(/stores nothing|never changes \(the URL is the plan/);
+  });
+
+  it("read_me tells the assistant to run no shell command, CLI or npx, and offers no png (MCP Directory review)", async () => {
+    const text = (await rpc("tools/call", { name: "read_me", arguments: {} })).content[0].text as string;
+    const runs = (t: string): string[] =>
+      [/\bnpx\b/, /\bshell\b/i, /`(?:archlang|arch|node|npm)\s[^`]*`/, /format "png"/].flatMap((re) => {
+        const m = re.exec(t);
+        return m ? [m[0]] : [];
+      });
+    // The canaries: the lines this replaced.
+    expect(runs("The same tools as the npm server (`npx -y @chanmeng666/archlang-mcp`)")).toHaveLength(1);
+    expect(runs("It answers the JSON `archlang lint <file> --json` prints")).toHaveLength(1);
+    expect(runs("runs against it: `node test/check-set/run.mjs --url x` in the repository")).toHaveLength(1);
+    expect(runs('`compile` with format "png" is not available here')).toHaveLength(1);
+    expect(runs(text)).toEqual([]);
+    // The formats it names are the hosted compile's enum, every one and no other.
+    const def = (await rpc("tools/list")).tools.find((t: { name: string }) => t.name === "compile");
+    const formats: string[] = def.inputSchema.properties.format.enum;
+    const line = text.split("\n").find((l) => l.startsWith("- `compile` draws format "));
+    expect(line, "read_me has no line on compile's formats").toBeDefined();
+    const named = [...line!.slice(0, line!.indexOf(" here")).matchAll(/"([a-z]+)"/g)].map((m) => m[1]);
+    expect(named).toEqual(formats);
   });
 
   it("is stateless: GET and DELETE are 405, and no session id is issued", async () => {
@@ -243,7 +331,7 @@ describe("the input cap: a Diagnostic envelope before any compile work, never a 
         code: "E_INPUT_TOO_LARGE",
         severity: "error",
         message: `source is ${SOURCE_CAP_BYTES + 1} bytes; this host accepts at most ${SOURCE_CAP_BYTES}`,
-        fix: ERROR_CATALOG.E_INPUT_TOO_LARGE!.fix,
+        fix: HOSTED_REFUSAL_FIXES.E_INPUT_TOO_LARGE!.hosted,
       },
     ]);
   });
@@ -256,7 +344,20 @@ describe("the input cap: a Diagnostic envelope before any compile work, never a 
   });
 
   it("every tool taking a source is capped, and plan_json too", async () => {
-    for (const name of ["describe", "lint", "validate", "repair", "fix", "finish", "suggest", "link"]) {
+    for (const name of [
+      "describe",
+      "lint",
+      "validate",
+      "repair",
+      "fix",
+      "finish",
+      "suggest",
+      "link",
+      "impact",
+      "reroll",
+      "fmt",
+      "ast",
+    ]) {
       const out = toolText(await rpc("tools/call", { name, arguments: { source: over } }));
       expect(out.diagnostics[0].code, name).toBe("E_INPUT_TOO_LARGE");
     }
@@ -371,7 +472,7 @@ describe("the rate limit: E_RATE_LIMITED as data, before any work", () => {
         code: "E_RATE_LIMITED",
         severity: "error",
         message: `too many /mcp requests from this address: this host answers at most ${MCP_PER_PERIOD} every ${RATE_PERIOD_SECONDS} s`,
-        fix: ERROR_CATALOG.E_RATE_LIMITED!.fix,
+        fix: HOSTED_REFUSAL_FIXES.E_RATE_LIMITED!.hosted,
       },
     ]);
   });
@@ -401,6 +502,66 @@ describe("the rate limit: E_RATE_LIMITED as data, before any work", () => {
     };
     const res = await post({ jsonrpc: "2.0", id: 2, method: "ping", params: {} }, worker, { RATE_MCP: broken });
     expect(res.status).toBe(200);
+  });
+
+  it("rejects an over-cap batch before per-message accounting, telemetry or dispatch", async () => {
+    points.length = 0;
+    let charges = 0;
+    const recording: RateLimit = {
+      limit: async () => {
+        charges += 1;
+        return { success: true };
+      },
+    };
+    const batch = Array.from({ length: MAX_BATCH_MESSAGES + 1 }, (_, i) => i);
+    const res = await post(batch, worker, { ...env, RATE_MCP: recording });
+    expect(res.status).toBe(400);
+    expect((await res.json()) as Record<string, unknown>).toMatchObject({
+      error: {
+        code: -32600,
+        message: `Batch has ${MAX_BATCH_MESSAGES + 1} messages; this host accepts at most ${MAX_BATCH_MESSAGES} per request`,
+      },
+    });
+    expect(charges).toBe(1);
+    expect(points).toEqual([{ blobs: ["refused", "too-many messages"], indexes: ["refused"] }]);
+  });
+
+  it("accepts the batch boundary and charges every message to the same address", async () => {
+    const keys: string[] = [];
+    const recording: RateLimit = {
+      limit: async ({ key }) => {
+        keys.push(key);
+        return { success: true };
+      },
+    };
+    const batch = Array.from({ length: MAX_BATCH_MESSAGES }, (_, i) => ({
+      jsonrpc: "2.0",
+      id: i,
+      method: "ping",
+      params: {},
+    }));
+    const res = await post(batch, worker, { RATE_MCP: recording });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as Array<{ id: number }>).map((reply) => reply.id)).toEqual(
+      Array.from({ length: MAX_BATCH_MESSAGES }, (_, i) => i),
+    );
+    expect(keys).toEqual(Array.from({ length: MAX_BATCH_MESSAGES }, () => "unknown"));
+  });
+
+  it("stops a batch at a failed message charge before telemetry or dispatch", async () => {
+    points.length = 0;
+    let charges = 0;
+    const limited: RateLimit = {
+      limit: async () => ({ success: ++charges < 3 }),
+    };
+    const res = await post(
+      Array.from({ length: 3 }, (_, i) => ({ jsonrpc: "2.0", id: i, method: "ping", params: {} })),
+      worker,
+      { ...env, RATE_MCP: limited },
+    );
+    expect(res.status).toBe(429);
+    expect(charges).toBe(3);
+    expect(points).toEqual([{ blobs: ["refused", "rate-limited /mcp"], indexes: ["refused"] }]);
   });
 });
 
@@ -818,11 +979,11 @@ describe("configuration laws", () => {
     expect(w.main).toBe("dist/worker.js");
   });
 
-  it("carries no account id and no route: DNS and the custom domain are the owner's", () => {
+  it("carries no account id or route and disables the alternate workers.dev hostname", () => {
     expect(w.account_id).toBeUndefined();
     expect(w.routes).toBeUndefined();
     expect(w.route).toBeUndefined();
-    expect(w.workers_dev).toBe(true);
+    expect(w.workers_dev).toBe(false);
     expect(w.observability).toEqual({ enabled: false });
   });
 
@@ -845,5 +1006,59 @@ describe("configuration laws", () => {
       RATE_SVG: { limit: SVG_PER_PERIOD, period: RATE_PERIOD_SECONDS },
       RATE_CHECK: { limit: CHECK_PER_PERIOD, period: RATE_PERIOD_SECONDS },
     });
+  });
+});
+
+describe("the hosted wording of the shell fixes: no npx where there is no shell", () => {
+  const NPX = /\bnpx\b/;
+  const TOO_LARGE = HOSTED_REFUSAL_FIXES.E_INPUT_TOO_LARGE!.hosted;
+  const RATE = HOSTED_REFUSAL_FIXES.E_RATE_LIMITED!.hosted;
+
+  it("a refusal for size carries the hosted fix, in a tool result and in a 413", async () => {
+    const res = await rpc("tools/call", { name: "compile", arguments: { source: "x".repeat(SOURCE_CAP_BYTES + 1) } });
+    const fix = toolText(res).diagnostics[0].fix as string;
+    expect(fix).toBe(TOO_LARGE);
+    expect(fix).not.toMatch(NPX);
+    const big = await post({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "compile", arguments: { source: "\u0001".repeat(BODY_CAP_BYTES / 5) } },
+    });
+    expect(big.status).toBe(413);
+    const msg = (await big.json()) as Record<string, any>;
+    expect(msg.error.data.diagnostics[0].fix).toBe(TOO_LARGE);
+  });
+
+  it("a refusal for rate carries the hosted fix on /mcp and /svg/", async () => {
+    const mcp = await post({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }, worker, {
+      RATE_MCP: exhausted,
+    });
+    const msg = (await mcp.json()) as Record<string, any>;
+    expect(msg.error.data.diagnostics[0].fix).toBe(RATE);
+    const svg = await worker.fetch(
+      new Request(`${ORIGIN}/svg/${encodePlanHash(TINY)}`),
+      { RATE_SVG: exhausted } as never,
+      ctx,
+    );
+    expect(svg.status).toBe(429);
+    const out = (await svg.json()) as Record<string, any>;
+    expect(out.diagnostics[0].fix).toBe(RATE);
+    expect(JSON.stringify(msg) + JSON.stringify(out)).not.toMatch(NPX);
+  });
+
+  it("explain words the two refusals for the hosted surface and returns every other entry as catalogued", async () => {
+    for (const [code, row] of Object.entries(HOSTED_REFUSAL_FIXES)) {
+      const out = toolText(await rpc("tools/call", { name: "explain", arguments: { code } }));
+      expect(out.entry).toEqual({ ...ERROR_CATALOG[code], fix: row.hosted });
+      expect(JSON.stringify(out)).not.toMatch(NPX);
+    }
+    // Every catalogue code: no `npx` in what the hosted surface returns, and only the table's rows differ.
+    for (const code of Object.keys(ERROR_CATALOG)) {
+      if (Object.hasOwn(HOSTED_REFUSAL_FIXES, code)) continue;
+      const out = toolText(await rpc("tools/call", { name: "explain", arguments: { code } }));
+      expect(out.entry, code).toEqual(ERROR_CATALOG[code]);
+      expect(JSON.stringify(out.entry), code).not.toMatch(NPX);
+    }
   });
 });

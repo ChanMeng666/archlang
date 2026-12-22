@@ -13,6 +13,7 @@
       "!docs-site/.vitepress/theme/arch-highlight.js",
       "!spec.llm.md",
       "!src/context-size.ts",
+      "!src/spec-topics.ts",
       "!src/error-catalog-fixes.ts",
       "!src/error-catalog-fixes-intent.ts",
       "!docs/error-codes.md",
@@ -29,6 +30,9 @@
       // to the generated sources, so the formatter must not touch them either):
       "!docs-site/public/plan.schema.json",
       "!docs-site/public/intent.schema.json",
+      // The hosted Worker's HTTP contract (`npm run gen:mcp-http-contract`) and its docs-site copy.
+      "!packages/mcp-worker/http-contract.openapi.json",
+      "!docs-site/public/mcp-http.openapi.json",
       // The served <arch-plan> element (`npm run gen:arch-plan`, esbuild output).
       "!docs-site/public/arch-plan.js",
       // The 3D preview's assets' manifest (`npm run gen:3d-assets`, JSON.stringify's layout).
@@ -37,6 +41,8 @@
       "!tools/mask-to-plan/example/*.json",
       // The same for the Plan JSON → GeoJSON recipe (`tools/plan-to-geojson/README.md`).
       "!tools/plan-to-geojson/example/*.json",
+      // …and the layout-engine facts recipe (`tools/extend-without-fork/README.md`).
+      "!tools/extend-without-fork/example/*.json",
       // OpenPlan3D's own sample files, copied byte for byte (test/fixtures/openplan3d/README.md).
       "!test/fixtures/openplan3d/*.json",
       "!test/__snapshots__",

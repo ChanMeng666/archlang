@@ -1,9 +1,8 @@
 /**
  * Playground-only sample plans: plans the gallery offers that are NOT shipped examples.
  *
- * Every file in `examples/` stays warning-free (fix/examples-sound, 2026-10-27: a warned plan is a
- * test fixture, never a shipped example), so the plan that demonstrates Checks, which has to raise
- * a finding, lives here instead, beside the edit-one-room plan. They are offered in the gallery
+ * The plan that demonstrates Checks has a bedroom with a missing window. It lives here
+ * beside the edit-one-room plan. They are offered in the gallery
  * under their own group ("Try Checks"), as buttons, never as links: not in the static example pages
  * or the sitemap (those are `EXAMPLE_ROWS`'), and the Checks panel points at the Checks one when
  * the plan on screen has nothing to ring.
@@ -73,7 +72,6 @@ const EDIT_ONE_ROOM = `# Edit one room, keep the rest. Move the split knob (or c
 plan "Edit one room" {
   units mm
   grid 100
-  scale 1:50
   north up
 
   let w = 5400
@@ -96,16 +94,17 @@ plan "Edit one room" {
 }
 `;
 
-/** One sample: its gallery label and its source. */
+/** One sample: its gallery label, its name (the word a page event carries, card RM9.117) and its source. */
 export interface Sample {
   label: string;
+  name: string;
   source: string;
 }
 
 /** The samples, in gallery order. */
 export const SAMPLES: readonly Sample[] = [
-  { label: CHECKS_SAMPLE, source: FLAT_ONE_FIX },
-  { label: EDIT_ONE_ROOM_SAMPLE, source: EDIT_ONE_ROOM },
+  { label: CHECKS_SAMPLE, name: "flat-one-fix", source: FLAT_ONE_FIX },
+  { label: EDIT_ONE_ROOM_SAMPLE, name: "edit-one-room", source: EDIT_ONE_ROOM },
 ];
 
 /** The source of the sample labelled `label`, if there is one. */
@@ -113,6 +112,15 @@ export const sampleSource = (label: string): string | undefined => SAMPLES.find(
 
 /** The label of the sample whose source is exactly `src` (line ends aside), if `src` is an unedited sample. */
 export function sampleLabelFor(src: string): string | undefined {
+  return sampleFor(src)?.label;
+}
+
+/** The name of the sample whose source is exactly `src` (line ends aside), if `src` is an unedited sample. */
+export function sampleNameFor(src: string): string | undefined {
+  return sampleFor(src)?.name;
+}
+
+function sampleFor(src: string): Sample | undefined {
   const lf = (s: string) => s.replace(/\r\n?/g, "\n");
-  return SAMPLES.find((s) => lf(s.source) === lf(src))?.label;
+  return SAMPLES.find((s) => lf(s.source) === lf(src));
 }

@@ -208,7 +208,9 @@ onBeforeUnmount(() => clearTimeout(hrefTimer));
   <div v-if="hasFallback && !mounted" class="archlive-fallback"><slot name="fallback" /></div>
   <div v-else class="archlive">
     <div class="archlive-editor">
-      <span class="archlive-tab">SOURCE / .ARCH</span>
+      <!-- Header strip (RM9.354): the label lives outside the scrollable code, so it never
+           covers the first line when the reader scrolls in a narrow pane. -->
+      <div class="archlive-tabbar"><span class="archlive-tab">SOURCE / .ARCH</span></div>
       <div class="archlive-code">
         <!-- The colour layer. aria-hidden because the textarea beside it exposes the
              same text — a screen reader must not read the source twice. The v-html
@@ -241,8 +243,13 @@ onBeforeUnmount(() => clearTimeout(hrefTimer));
       </div>
       <div v-else class="archlive-svg is-stale"></div>
       <!-- The first error, while there is one: one line whose height is always kept, so the widget
-           never changes height while the reader types. -->
-      <p class="archlive-error" :class="{ 'is-shown': stale }" role="status">{{ stale ? errorMsg : "" }}</p>
+           never changes height while the reader types. When a previous plan is on screen, say so
+           (as the playground's stage notice does). -->
+      <p class="archlive-error" :class="{ 'is-shown': stale }" role="status">{{
+        stale
+          ? `${errorMsg}${shownGood || otherGood ? ". Showing the previous plan." : ""}`
+          : ""
+      }}</p>
       <!-- Its own row, apart from .archlive-bar, so the bar's layout is what it always was. The row
            is always rendered (the widget itself only appears on mount), so nothing shifts. -->
       <div class="archlive-themerow">
@@ -292,18 +299,24 @@ onBeforeUnmount(() => clearTimeout(hrefTimer));
 
 /* ── SOURCE world: the cool-grey editor pane ───────────────────────────── */
 .archlive-editor {
-  position: relative;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   /* the 2px seam: the compiler, drawn as a plum rule */
   border-right: 2px solid var(--plum);
   background: var(--src-surface);
 }
-.archlive-tab {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 2; /* above BOTH layers of .archlive-code (the textarea is z-index 1) */
+/* Non-scrolling header strip: label never overlaps scrolled code (RM9.354). */
+.archlive-tabbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  min-height: 26px;
   padding: 3px 10px 4px;
+  background: var(--src-bg);
+  border-bottom: 1px solid var(--src-border);
+}
+.archlive-tab {
   font-family: var(--font-display);
   font-variation-settings: "wdth" 85;
   font-weight: 600;
@@ -311,10 +324,6 @@ onBeforeUnmount(() => clearTimeout(hrefTimer));
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--plum-deep);
-  background: var(--src-bg);
-  border-right: 1px solid var(--src-border);
-  border-bottom: 1px solid var(--src-border);
-  border-radius: 0 0 3px 0;
   pointer-events: none;
 }
 /* ── The two-layer source pane ──────────────────────────────────────────────
@@ -330,6 +339,8 @@ onBeforeUnmount(() => clearTimeout(hrefTimer));
    coloured text sliding out from under the caret. */
 .archlive-code {
   position: relative;
+  flex: 1;
+  min-height: 0;
   /* The grabber moves off the textarea onto the WRAPPER, so a drag can never
      leave the two layers at different heights. `resize` needs a non-visible
      overflow to apply. */
@@ -342,7 +353,7 @@ onBeforeUnmount(() => clearTimeout(hrefTimer));
   width: 100%;
   margin: 0;
   border: 0;
-  padding: 30px 14px 12px; /* 30px top clears the absolutely-placed SOURCE/.ARCH chip */
+  padding: 12px 14px; /* label is in .archlive-tabbar — no top clearance needed */
   font-family: var(--font-mono);
   font-size: 12.5px;
   line-height: 1.6;
@@ -454,14 +465,24 @@ onBeforeUnmount(() => clearTimeout(hrefTimer));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  opacity: 0;
+  transition: opacity var(--dur-base-out) var(--ease-in);
+}
+.archlive-error.is-shown {
+  opacity: 1;
+  transition: opacity var(--dur-base) var(--ease-out);
 }
 
 /* ── micro title block ─────────────────────────────────────────────────── */
+/* `flex-wrap`: when the facts and the two links do not fit on one line (the preview is half a
+   doc column), the links move to a line of their own, right-aligned, rather than squeezing
+   "Plan and source →" to one word a line. */
 .archlive-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 6px 10px;
   padding: 7px 12px;
   border-top: 1px solid var(--hairline);
   background: var(--paper-panel);
@@ -497,8 +518,10 @@ onBeforeUnmount(() => clearTimeout(hrefTimer));
   display: inline-flex;
   align-items: center;
   gap: 12px;
+  margin-left: auto;
 }
 .archlive-page {
+  white-space: nowrap;
   font-family: var(--font-display);
   font-variation-settings: "wdth" 90;
   font-size: 11px;

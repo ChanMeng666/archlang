@@ -17,8 +17,8 @@
  *    and never mixed in.
  *  - **Not a wall or an obstacle.** It obstructs nothing. It contributes nothing to the
  *    nav grid or to the circulation flood fill. It is floor to one clearance measure: a stair
- *    landing off every room stands on walkable ground as deep as that ground covers it
- *    (`groundDepth`, `src/lint/rules/stairs.ts`, read by `W_STAIR_NO_LANDING` and the rules and
+ *    landing off every room stands on firm walkable ground as deep as that ground covers it
+ *    (`groundDepth`, `src/lint/stair-facts.ts`, read by `W_STAIR_NO_LANDING` and the rules and
  *    passes that share its landing facts). What it also decides
  *    is whether a door to the outside leads anywhere (backlog 4.5): the kind says whether
  *    the ground can be walked on (`groundWalkable`, every kind but `water`), and a door whose
@@ -27,10 +27,13 @@
  *    (`unwalkableGroundAt`, `src/analyze.ts`). The garden itself is not walked: the nav grid
  *    models the inside of the building only.
  *  - **It IS part of the drawing.** It joins {@link ElementDef.bounds}, so a plan's page
- *    (and, on a `paper` plan, its auto-fit scale) contains the ground. That is exactly
- *    what a `roof` already does, and the consequence is the same and is pinned by test: a
- *    plan with NO `paper` sizes every stroke from its own extent, so putting a garden
- *    round a house rescales the line weights. A site plan wants a `paper` declaration.
+ *    grows to contain the ground. On a `paper` plan the auto-fit scale is still chosen on
+ *    the building alone (`chooseScaleDenominator` measures the outer wall faces,
+ *    `src/sheet.ts`), and `W_DRAWING_OVERFLOW` reports when the ground then does not fit
+ *    the sheet (`ResolvedSheet.drawingFits` says why the ground stays out of the fit). That
+ *    is exactly what a `roof` already does, and the consequence is the same and is pinned
+ *    by test: a plan with NO `paper` sizes every stroke from its own extent, so putting a
+ *    garden round a house rescales the line weights. A site plan wants a `paper` declaration.
  *
  * ## Two spellings, one element
  *
@@ -134,8 +137,8 @@ export function outdoorRing(o: ROutdoor): Point[] {
  * One table, so nothing anywhere else switches on a kind. `material: null` means "no
  * hatch" — `balcony` only. `walkable: false` is `water` alone (backlog 4.5): a lawn, a planting
  * bed, gravel and every paved or decked surface can be stepped on. It is read ({@link groundWalkable})
- * by the access graph, for what a door opens onto, and by the stair landing measure, for the floor a
- * landing off every room stands on; it draws nothing.
+ * by the access graph, for what a door opens onto, and by the stair landing measure, which also takes out a
+ * planting bed and a lawn in the air (`softGround`, `src/lint/stair-facts.ts`); it draws nothing.
  */
 interface GroundSpec {
   material: string | null;
@@ -143,10 +146,10 @@ interface GroundSpec {
   layer: string;
   walkable: boolean;
   /**
-   * The flat stand-ins for its pattern (a PDF fill, a legend swatch) show the tint instead of
-   * covering it or leaving it out ({@link groundTintUnder}, card RM8.7b). Only the two kinds card
-   * RM8.7 added: an older kind keeps the stand-ins it has on `main` (poché base in a PDF, no tint
-   * under its swatch), which a later card may change for all of them at once.
+   * The legend swatch shows the tint under its pattern: the swatch's frame takes it as its fill
+   * ({@link groundTintUnder}, card RM8.7b). Only the two kinds card RM8.7 added: an older kind's
+   * swatch has no tint under its pattern. The PDF draws every kind's pattern, on the plan over its
+   * tint and in the swatch ({@link isGroundSurfacePattern}, card RM9.114 (2)).
    */
   keepsTint?: true;
 }
@@ -177,9 +180,11 @@ export function groundMaterial(kind: OutdoorKind): string | null {
 }
 
 /**
- * The tint a flat stand-in for the ground pattern `material` shows (card RM8.7b: the PDF and the
- * legend swatch), read off {@link GROUND}: `theme[tint]`, the colour `render` paints under the
- * pattern, of the kinds that fill with it, when every one of them keeps it
+ * The tint under the ground pattern `material` (card RM8.7b): a legend swatch's frame and a soil
+ * band's outline take it as their fill. The PDF draws the pattern itself (card RM9.114 (2)) and shows
+ * this tint bare, as a flat stand-in, only where its pattern reader declines a hatch (markup it
+ * refuses, an id the Scene lacks, an ink pdfkit cannot write). Read off {@link GROUND}: `theme[tint]`,
+ * the colour `render` paints under the pattern, of the kinds that fill with it, when every one of them keeps it
  * ({@link GroundSpec.keepsTint}); `undefined` when no kind fills with it, one does not keep it, or two
  * disagree on the tint. `render` paints that tint under every theme, so this holds under every theme.
  */
@@ -194,10 +199,33 @@ export function groundTintUnder(theme: Theme, material: string): string | undefi
   return tint === undefined ? undefined : theme[tint];
 }
 
+/**
+ * Is `node` an `outdoor` surface's own pattern on the plan? The built-in `render` always draws that
+ * hatch over the surface's tint (see "Tint UNDER hatch" above), on the `floor` pass and the kind's
+ * CAD layer, so the PDF draws it as the SVG's pattern over that tint, and where it cannot (an ink or
+ * markup it cannot read) leaves its fill out and the tint shows, rather than covering it with a
+ * flat poché base. Read off the node's shape, not its author: an
+ * extension element that draws a ground material on a ground layer on the `floor` pass is taken for
+ * one too, so it must paint its own tint under it. A legend swatch is not one (the `annotations`
+ * pass), nor a room's `floor paving` (no ground CAD layer).
+ */
+export function isGroundSurfacePattern(node: SceneNode): boolean {
+  const { prim } = node;
+  if (node.layer !== "floor" || prim.t !== "hatch") return false;
+  return OUTDOOR_KINDS.some((k) => GROUND[k].material === prim.material && GROUND[k].layer === node.layerName);
+}
+
 /** Can a person walk on this kind of ground? Only `water` says no (backlog 4.5). */
 export function groundWalkable(kind: OutdoorKind): boolean {
   return GROUND[kind].walkable;
 }
+
+/**
+ * A ground surface's own area in mm²: the exact shoelace of its ring, or `w x h` for a rectangle, never
+ * its bounding box. `describe().outdoor[].area_m2` and the `schedule outdoor` rows both read it, so the
+ * table and the JSON quote one figure.
+ */
+export const outdoorAreaMm2 = (o: ROutdoor): number => (o.poly ? polygonArea(o.poly) : o.size.w * o.size.h);
 
 /**
  * The distinct ground materials a set of surfaces uses, in first-appearance order.

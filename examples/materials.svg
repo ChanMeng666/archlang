@@ -181,13 +181,13 @@
 </g>
 <g id="A-ANNO-TEXT" inkscape:groupmode="layer" inkscape:label="A-ANNO-TEXT">
 <text x="6000" y="2765" font-size="175" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Workshop</text>
-<text x="6000" y="2957.5" font-size="125" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">96.0 m²</text>
+<text x="6000" y="2957.5" font-size="125" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">91.2 m²</text>
 <text x="12400" y="565" font-size="175" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Office</text>
-<text x="12400" y="757.5" font-size="125" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">12.0 m²</text>
+<text x="12400" y="757.5" font-size="125" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">10.6 m²</text>
 <text x="14000" y="4365" font-size="175" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Store</text>
-<text x="14000" y="4557.5" font-size="125" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">11.2 m²</text>
+<text x="14000" y="4557.5" font-size="125" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">10.2 m²</text>
 <text x="14000" y="6865" font-size="175" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">WC</text>
-<text x="14000" y="7057.5" font-size="125" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">8.8 m²</text>
+<text x="14000" y="7057.5" font-size="125" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">7.7 m²</text>
 </g>
 <g id="A-ANNO-DIMS" inkscape:groupmode="layer" inkscape:label="A-ANNO-DIMS">
 <line x1="-100" y1="8150" x2="-100" y2="8300" stroke="#0E5484" stroke-width="6.3"/>
@@ -480,4 +480,5 @@
 <g><polygon points="17390,-1672.5 17277.5,-1312.5 17390,-1391.25 17502.5,-1312.5" fill="#333333" transform="rotate(0 17390 -1447.5)"/><text x="17390" y="-1776.5" font-size="130" fill="#333333" text-anchor="middle" dominant-baseline="central">N</text></g>
 <g><rect x="-6092.5" y="14135" width="500" height="70" fill="#333333"/><rect x="-5592.5" y="14135" width="500" height="70" fill="none" stroke="#333333" stroke-width="9"/><text x="-6092.5" y="14305" font-size="100" fill="#333333" text-anchor="start" dominant-baseline="central">0</text><text x="-5092.5" y="14305" font-size="100" fill="#333333" text-anchor="middle" dominant-baseline="central">1 m</text></g>
 <g><rect x="20407.5" y="14135" width="1700" height="920" fill="none" stroke="#333333" stroke-width="9"/><text x="20492.5" y="14250" font-size="76" fill="#888888" dominant-baseline="central">PROJECT</text><text x="22022.5" y="14250" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">Maker-space workshop</text><text x="20492.5" y="14480" font-size="76" fill="#888888" dominant-baseline="central">DRAWN BY</text><text x="22022.5" y="14480" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">ArchLang</text><line x1="20407.5" y1="14365" x2="22107.5" y2="14365" stroke="#333333" stroke-width="4.5"/><text x="20492.5" y="14710" font-size="76" fill="#888888" dominant-baseline="central">DATE</text><text x="22022.5" y="14710" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">2026-08-16</text><line x1="20407.5" y1="14595" x2="22107.5" y2="14595" stroke="#333333" stroke-width="4.5"/><text x="20492.5" y="14940" font-size="76" fill="#888888" dominant-baseline="central">SCALE</text><text x="22022.5" y="14940" font-size="95" fill="#333333" text-anchor="end" dominant-baseline="central">1:50</text><line x1="20407.5" y1="14825" x2="22107.5" y2="14825" stroke="#333333" stroke-width="4.5"/></g>
+<text x="-6592.5" y="15680" font-size="125" fill="#333333" dominant-baseline="central">Room areas net of walls (* room outline)</text>
 </svg>

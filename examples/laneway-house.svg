@@ -43,7 +43,12 @@
 <line x1="3112.5" y1="5981" x2="3112.5" y2="6100" stroke="#a8a29a" stroke-width="8.9"/>
 <path d="M 100,3888 L 100,3312 A 12 12 0 0 1 112,3300 L 738,3300 A 12 12 0 0 1 750,3312 L 750,3888 A 12 12 0 0 1 738,3900 L 112,3900 A 12 12 0 0 1 100,3888 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="12.32"/>
 <line x1="659" y1="3900" x2="659" y2="3300" stroke="#a8a29a" stroke-width="8.9"/>
-<line x1="704.5" y1="3696" x2="704.5" y2="3504" stroke="#6c6864" stroke-width="12.32"/>
+<path d="M 691.3,3730.8 L 691.3,3469.2 A 13.2 13.2 0 0 1 704.5,3456 A 13.2 13.2 0 0 1 717.7,3469.2 L 717.7,3730.8 A 13.2 13.2 0 0 1 704.5,3744 A 13.2 13.2 0 0 1 691.3,3730.8 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="8.9"/>
+<line x1="151" y1="3720" x2="229" y2="3720" stroke="#a8a29a" stroke-width="8.9"/>
+<line x1="151" y1="3660" x2="229" y2="3660" stroke="#a8a29a" stroke-width="8.9"/>
+<line x1="151" y1="3600" x2="229" y2="3600" stroke="#a8a29a" stroke-width="8.9"/>
+<line x1="151" y1="3540" x2="229" y2="3540" stroke="#a8a29a" stroke-width="8.9"/>
+<line x1="151" y1="3480" x2="229" y2="3480" stroke="#a8a29a" stroke-width="8.9"/>
 <polygon points="100,1300 100,700 700,700 700,1300" fill="#f4f2ee" stroke="#6c6864" stroke-width="12.32"/>
 <path d="M 136,1249 L 136,751 A 15 15 0 0 1 151,736 L 529,736 A 15 15 0 0 1 544,751 L 544,1249 A 15 15 0 0 1 529,1264 L 151,1264 A 15 15 0 0 1 136,1249 Z" fill="none" stroke="#a8a29a" stroke-width="8.9"/>
 <circle cx="244.12" cy="1125.88" r="76.7" fill="none" stroke="#a8a29a" stroke-width="8.9"/>
@@ -176,11 +181,11 @@
 </g>
 <g id="A-ANNO-TEXT" inkscape:groupmode="layer" inkscape:label="A-ANNO-TEXT">
 <text x="2100" y="1253.8" font-size="231" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Living / Kitchen</text>
-<text x="2100" y="1507.9" font-size="169.4" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">27.3 m²</text>
+<text x="2100" y="1507.9" font-size="169.4" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">25.5 m²</text>
 <text x="5850" y="1203.8" font-size="231" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Bath</text>
-<text x="5850" y="1457.9" font-size="169.4" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">8.3 m²</text>
+<text x="5850" y="1457.9" font-size="169.4" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">7.4 m²</text>
 <text x="5850" y="5653.8" font-size="231" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Bedroom</text>
-<text x="5850" y="5907.9" font-size="169.4" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">13.2 m²</text>
+<text x="5850" y="5907.9" font-size="169.4" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">12.1 m²</text>
 </g>
 <g id="A-ANNO-DIMS" inkscape:groupmode="layer" inkscape:label="A-ANNO-DIMS">
 <line x1="-100" y1="6600" x2="-100" y2="6784.8" stroke="#0E5484" stroke-width="8.62"/>
@@ -363,4 +368,5 @@
 <g><polygon points="8916.7,-1329.69 8743.45,-775.29 8916.7,-896.56 9089.95,-775.29" fill="#333333" transform="rotate(0 8916.7 -983.19)"/><text x="8916.7" y="-1489.85" font-size="200.2" fill="#333333" text-anchor="middle" dominant-baseline="central">N</text></g>
 <g><rect x="-100" y="8109.2" width="1000" height="107.8" fill="#333333"/><rect x="900" y="8109.2" width="1000" height="107.8" fill="none" stroke="#333333" stroke-width="12.32"/><text x="-100" y="8371" font-size="154" fill="#333333" text-anchor="start" dominant-baseline="central">0</text><text x="1900" y="8371" font-size="154" fill="#333333" text-anchor="middle" dominant-baseline="central">2 m</text></g>
 <g><rect x="4982" y="8109.2" width="2618" height="1062.6" fill="none" stroke="#333333" stroke-width="12.32"/><text x="5112.9" y="8286.3" font-size="117.04" fill="#888888" dominant-baseline="central">PROJECT</text><text x="7469.1" y="8286.3" font-size="146.3" fill="#333333" text-anchor="end" dominant-baseline="central">Laneway House</text><text x="5112.9" y="8640.5" font-size="117.04" fill="#888888" dominant-baseline="central">DRAWN BY</text><text x="7469.1" y="8640.5" font-size="146.3" fill="#333333" text-anchor="end" dominant-baseline="central">ArchLang</text><line x1="4982" y1="8463.4" x2="7600" y2="8463.4" stroke="#333333" stroke-width="6.16"/><text x="5112.9" y="8994.7" font-size="117.04" fill="#888888" dominant-baseline="central">DATE</text><text x="7469.1" y="8994.7" font-size="146.3" fill="#333333" text-anchor="end" dominant-baseline="central">2026-08-16</text><line x1="4982" y1="8817.6" x2="7600" y2="8817.6" stroke="#333333" stroke-width="6.16"/></g>
+<text x="-1224.2" y="9364.3" font-size="169.4" fill="#333333" dominant-baseline="central">Room areas net of walls (* room outline)</text>
 </svg>

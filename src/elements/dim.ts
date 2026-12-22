@@ -2,7 +2,7 @@
  *  or `dim radius <wallId> [segment <n>]` / `dim diameter <roomId>` — a GB/T curve call-out
  *  whose geometry and text are DERIVED from the referenced element. */
 
-import type { DimNode, DimRef, ExprPoint, Point, SegmentSelect } from "../ast.js";
+import type { DimNode, DimRef, ExprPoint, Point, SegmentSelect, SheetTextNode } from "../ast.js";
 import { DIM_REFS } from "../ast.js";
 import type { Expr } from "../expr.js";
 import { standingWalls } from "../expr.js";
@@ -10,13 +10,14 @@ import { evaluateIn } from "../evaluator.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";
 import type { CadPart, SceneNode } from "../scene.js";
 import { DIM_TICK } from "../scene.js";
-import type { RDim } from "../ir.js";
+import type { RDim, ResolvedElement, RRoom, RWall } from "../ir.js";
 import { add, length, mul, normal, projectToWallFace, segmentsOfWall, sub, unit } from "../geometry.js";
 import { arcPointAt, diameterText, radiusText } from "../geometry/arc.js";
 import { printDoc } from "../doc.js";
 import { statementText } from "../statement-print.js";
 import { reprint } from "./reprint.js";
 import { fmt2 } from "../num-format.js";
+import { sheetText } from "../sheet-text.js";
 import { parseSegmentSelect, segmentSelectText } from "../segment-select.js";
 import { DIM_TEXT_GAP, textWidth } from "../text-metrics.js";
 
@@ -163,6 +164,67 @@ export function dimTextPrim(
     baseline: "central",
     rotate: angle,
   };
+}
+
+/** One straight stroke of a dimension, from `a` to `b`. */
+export interface DimStroke {
+  a: Point;
+  b: Point;
+}
+
+/**
+ * The STROKES a dimension draws, in the order {@link dim}'s `render` emits them: its two witness
+ * (extension) lines, none for a zero offset; the dimension line; and the tick at each end of it.
+ * Factored out, as {@link dimTextPrim} is for the number, so the annotation-collision lint
+ * (`src/lint/rules/annotations.ts`, card SR7.74) reads a `dims auto` chain's line where the
+ * drawing puts it, with this very arithmetic rather than a copy of it.
+ */
+export function dimStrokes(
+  dm: RDim,
+  sizes: RenderCtx["sizes"],
+): { witnesses: DimStroke[]; line: DimStroke; ticks: DimStroke[] } {
+  const dir = unit(sub(dm.to, dm.from));
+  const n = normal(dir);
+  const off = mul(n, dm.offset);
+  const p1 = add(dm.from, off);
+  const p2 = add(dm.to, off);
+  const tick = sizes.refDim * DIM_TICK;
+  // A zero offset puts the dimension line ON the measured segment, so both witness lines would be
+  // zero-length degenerate strokes — skipped (a wall-thickness call-out is the canonical
+  // zero-offset dim and legitimately has no witness lines).
+  //
+  // A witness line must END on the dimension line and START on the wall. For a written `dim` those
+  // are the same point, but a `dims auto` CHAIN measures along one straight baseline, so on a
+  // stepped or angled facade its endpoint is a projection and the wall is elsewhere; the
+  // synthesizer then supplies the true facade point in `witness` (`RDim.witness`) and only this
+  // start moves.
+  const witnesses: DimStroke[] =
+    dm.offset !== 0
+      ? [
+          { a: dm.witness?.from ?? dm.from, b: p1 },
+          { a: dm.witness?.to ?? dm.to, b: p2 },
+        ]
+      : [];
+  const ticks = [p1, p2].map((p) => ({
+    a: add(p, mul(unit({ x: dir.x + n.x, y: dir.y + n.y }), tick)),
+    b: add(p, mul(unit({ x: dir.x + n.x, y: dir.y + n.y }), -tick)),
+  }));
+  return { witnesses, line: { a: p1, b: p2 }, ticks };
+}
+
+/**
+ * The strokes of a `dims auto` CHAIN span that a label can be printed across: its dimension line
+ * and the tick at each end of it, from {@link dimStrokes}; `null` for a zero-offset call-out (a
+ * wall thickness, an `R`, a `φ`), whose line lies on the wall it measures or across the curve by
+ * convention. Not the witness lines: each starts on the facade point it measures, so it crosses
+ * whatever stands against the facade there by construction. The one source of what a chain's line
+ * is for the label placer, which keeps an `outdoor` surface's label off it (card SR7.74b), and for
+ * `W_ANNOTATION_OVERLAP`, which reports what is still printed across it (card SR7.74).
+ */
+export function chainStrokes(dm: RDim, sizes: RenderCtx["sizes"]): DimStroke[] | null {
+  if (dm.offset === 0) return null;
+  const s = dimStrokes(dm, sizes);
+  return [s.line, ...s.ticks];
 }
 
 export const dim: ElementDef = {
@@ -360,42 +422,14 @@ export const dim: ElementDef = {
   render(resolved, ctx: RenderCtx): SceneNode[] {
     const dm = resolved as RDim;
     const { theme, sizes, fmt } = ctx;
-    const dir = unit(sub(dm.to, dm.from));
-    const n = normal(dir);
-    const off = mul(n, dm.offset);
-    const p1 = add(dm.from, off);
-    const p2 = add(dm.to, off);
-    const tick = sizes.refDim * DIM_TICK;
+    const strokes = dimStrokes(dm, sizes);
     const thinPaint = { stroke: theme.dim, width: sizes.thin };
     const nodes: SceneNode[] = [];
-    // Extension (witness) lines (lighter), then the dimension line. A zero offset
-    // puts the dimension line ON the measured segment, so both witness lines would be
-    // zero-length degenerate strokes — skipped (a wall-thickness call-out is the
-    // canonical zero-offset dim and legitimately has no witness lines).
-    //
-    // A witness line must END on the dimension line and START on the wall. For a
-    // written `dim` those are the same point, but a `dims auto` CHAIN measures along
-    // one straight baseline, so on a stepped or angled facade its endpoint is a
-    // projection and the wall is elsewhere; the synthesizer then supplies the true
-    // facade point in `witness` (`RDim.witness`) and only this start moves.
-    if (dm.offset !== 0) {
-      nodes.push({
-        layer: "dims",
-        prim: { t: "line", a: dm.witness?.from ?? dm.from, b: p1 },
-        paint: { stroke: theme.dim, width: sizes.thin * 0.7 },
-      });
-      nodes.push({
-        layer: "dims",
-        prim: { t: "line", a: dm.witness?.to ?? dm.to, b: p2 },
-        paint: { stroke: theme.dim, width: sizes.thin * 0.7 },
-      });
-    }
-    nodes.push({ layer: "dims", prim: { t: "line", a: p1, b: p2 }, paint: thinPaint });
-    for (const p of [p1, p2]) {
-      const t1 = add(p, mul(unit({ x: dir.x + n.x, y: dir.y + n.y }), tick));
-      const t2 = add(p, mul(unit({ x: dir.x + n.x, y: dir.y + n.y }), -tick));
-      nodes.push({ layer: "dims", prim: { t: "line", a: t1, b: t2 }, paint: thinPaint });
-    }
+    // Extension (witness) lines (lighter), then the dimension line and its two ticks.
+    for (const w of strokes.witnesses)
+      nodes.push({ layer: "dims", prim: { t: "line", ...w }, paint: { stroke: theme.dim, width: sizes.thin * 0.7 } });
+    nodes.push({ layer: "dims", prim: { t: "line", ...strokes.line }, paint: thinPaint });
+    for (const t of strokes.ticks) nodes.push({ layer: "dims", prim: { t: "line", ...t }, paint: thinPaint });
     nodes.push({ layer: "dims", prim: dimTextPrim(dm, sizes, fmt), paint: { fill: theme.dim } });
     return nodes;
   },
@@ -511,3 +545,57 @@ function measureCurve(n: DimNode, ctx: ResolveCtx): { from: Point; to: Point; te
   const arc = seg.arc!;
   return { from: arc.center, to: arcPointAt(arc, 0.5), text: radiusText(arc.r, fmt2) };
 }
+
+/**
+ * `dims auto` for CURVES — the GB/T 50104 convention for anything round: a linear chain
+ * cannot describe an arc, so a curve is dimensioned by its RADIUS and a circle by its
+ * DIAMETER.
+ *
+ * One `R<r>` leader per distinct arc edge, drawn from the centre out to the arc's
+ * midpoint (so it reads as the radius it measures), and one `phi<d>` across every circular
+ * room through its centre. Deduplicated by (centre, radius) so a full circle written as
+ * two semicircles gets ONE call-out, not two. Presentation only — like every other
+ * `dims auto` chain it never touches the IR, `describe()` or `lint()`, and a plan with no
+ * curve emits nothing here.
+ */
+export function synthCurveDims(
+  ir: { walls: readonly RWall[]; elements: readonly ResolvedElement[]; sheetText?: SheetTextNode },
+  dims: RDim[],
+): void {
+  const { mm } = sheetText(ir.sheetText?.entries);
+  const seen = new Set<string>();
+  for (const w of ir.walls) {
+    for (const s of segmentsOfWall(w)) {
+      if (!s.arc) continue;
+      const key = `${fmt2(s.arc.center.x)}|${fmt2(s.arc.center.y)}|${fmt2(s.arc.r)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      dims.push(mkDim(s.arc.center, arcPointAt(s.arc, 0.5), 0, radiusText(s.arc.r, mm)));
+    }
+  }
+  for (const el of ir.elements) {
+    if (el.kind !== "room") continue;
+    // An arc-edged ring's curves (card ARC2): one `R<r>` leader per distinct (centre, radius),
+    // deduplicated with the walls' by the same key, so a room drawn on a curved wall's centreline
+    // adds none and one on another radius (a face, a second curve) gets its own.
+    for (const e of (el as RRoom).edges ?? []) {
+      if (e.t !== "arc") continue;
+      const key = `${fmt2(e.arc.center.x)}|${fmt2(e.arc.center.y)}|${fmt2(e.arc.r)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      dims.push(mkDim(e.arc.center, arcPointAt(e.arc, 0.5), 0, radiusText(e.arc.r, mm)));
+    }
+    const c = (el as RRoom).circle;
+    if (!c || !(c.r > 0)) continue;
+    dims.push(mkDim({ x: c.c.x - c.r, y: c.c.y }, { x: c.c.x + c.r, y: c.c.y }, 0, diameterText(c.r, mm)));
+  }
+}
+
+export const mkDim = (from: Point, to: Point, offset: number, text?: string): RDim => ({
+  kind: "dim",
+  id: "",
+  from,
+  to,
+  offset,
+  text,
+});

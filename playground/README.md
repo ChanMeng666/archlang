@@ -42,8 +42,8 @@ consumes the built core (`../dist/index.js`). Deployed at
   notice's text directly under `<body>`, so it is heard in every layout, the phone's Code view
   included.
 - **One menu per kind of action (ruling PG-D5):** **Share ▾** holds Copy short link and Copy full
-  link (with ADR 0034's note beside them), **Embed**, and **Export**: Copy SVG, Copy PNG and
-  Download SVG · PNG · PDF · DXF · TXT · GLB (GLB is the whole plan, written in the page with its
+  link (with ADR 0034's note beside them), **Embed**, and **Export**: Copy SVG, Copy PNG, Image to
+  share (card EMB.4) and Download SVG · PNG · PDF · DXF · TXT · GLB (GLB is the whole plan, written in the page with its
   note that the browser does not validate it; it works whether or not the 3D view was opened, and
   loads the 3D chunk and the writer on the first click, as PDF loads jsPDF). **⋯** (More) holds the
   render theme and a11y, **Format / Finish / Saved** (they open the editor first), and the links
@@ -64,9 +64,12 @@ consumes the built core (`../dist/index.js`). Deployed at
 - **IDE-parity actions:** **Format** (idempotent, comment-preserving source rewrite),
   **Repair furniture** (runs the deterministic `arch repair` corrector and shows the
   change log), and clickable diagnostics.
-- **Editor ↔ plan linking:** **click any element** in the preview to jump the caret to
-  its source (via `compile(..., { annotate: true })` → `data-span`), and **hover a room**
-  for an area/size tooltip (geometric hit-test against `describe()` bboxes).
+- **Editor ↔ plan linking:** **click any element** in the preview to mark its statement in the
+  source, centred, and jump the caret there; **put the caret on a statement** to outline what it
+  drew (both via `compile(..., { annotate: true })` → `data-span`; one marked statement, banded
+  in the source and outlined on the drawing; a wall, a comment or a plan that imports marks
+  nothing); and **hover a room** for an area/size tooltip (geometric hit-test against
+  `describe()` bboxes).
 - **Embed:** an **Embed** button builds an `<iframe>` snippet pointing at the
   chrome-less viewer page (`embed.html`), which reads a plan from the `#z=` hash.
 - **Persistence & sharing:** autosaved draft + named **snapshot history** in
@@ -74,8 +77,10 @@ consumes the built core (`../dist/index.js`). Deployed at
   on request a **short link** (`/s/<id>`, the plan stored on the server; ADR 0034) that opens the
   same permalink. `embed.html` reads `#s=<id>` too.
 - **Export (Share ▾):** **copy** SVG/PNG to the clipboard, or **download** SVG / PNG / PDF / DXF /
-  TXT / GLB. Exports strip the `data-span` annotations, so downloaded files stay clean.
-- **Layout:** draggable resizable split, 5 render themes, every lint profile `LINT_PROFILES` lists (`src/lint/ruleset.ts`); responsive —
+  TXT / GLB. Exports strip the `data-span` annotations, so downloaded files stay clean. **Image to
+  share** previews a PNG with one "Drawn with ArchLang" line added under the drawing, which the
+  user can turn off before saving; no other export carries a credit (RM-D201).
+- **Layout:** draggable resizable split, Default plus five named render themes, every lint profile `LINT_PROFILES` lists (`src/lint/ruleset.ts`); responsive —
   at ≤900px view mode is the drawing full screen, and edit mode shows one of
   **Code / Plan / 3D / Facts / Checks** at a time under a sticky switcher, its one view control
   there (Checks: the diagnostics over the Checks tab's content), with 44 px touch targets and no
@@ -129,6 +134,7 @@ The playground is TypeScript; every module below is `.ts` except the generated g
 | `arch-completion.ts` | CodeMirror `autocompletion` over the core `completion()` (hand-written) |
 | `preview.ts` / `pan-zoom.ts` | SVG preview + circulation Paths overlay; CSS-transform pan/zoom/fit controller |
 | `interact.ts` | hover-room tooltip + click-to-source (`data-span`) |
+| `source-mark.ts` / `mark-span.ts` / `mark-live.ts` | the marked statement: the editor's band and caret rule (lazy, with edit mode); the pure caret-to-span pick, import scan and line-ending map; and its one state, outline and width on the drawing (lazy: the first click on a shape, or edit mode) |
 | `actions.ts` | header actions: **Format**, **Finish** (core `finish()`, one undo step, log in the Checks tab's Lint section) and Saved (More); **Repair furniture**; Share's copy-link, **Embed**, Copy SVG / PNG and the downloads (GLB through the 3D chunk and `glb-export.ts`); the sheet's **Open in Claude / ChatGPT** and **Copy for LLM** |
 | `llm-prompt.ts` | builds the **Copy for LLM** payload (source + `describe()` facts + diagnostics) and the short chat prompt and chat-host URL of **Open in Claude / ChatGPT** |
 | `make-own.ts` | the Make-your-own sheet (lazy): the doors from `site-shared/doors.json`, "Continue this plan with your AI" (the chat links, their note, **Copy for LLM**), the two top asks |
@@ -139,6 +145,7 @@ The playground is TypeScript; every module below is `.ts` except the generated g
 | `mobile-views.ts` | the ≤900px Code / Plan / 3D / Facts / Checks view switcher of edit mode, which replaces the tab row there (`main[data-mview]`; each view but Code opens its tab) |
 | `share.ts` | `#z=` deflate-raw permalink encode/decode (reads legacy `#src=`), the `&edit` mode flag and the `&3d` view flag; asks the Worker for a short link and reads `#s=<id>` |
 | `preview3d.ts` / `plan3d.ts` / `glb-export.ts` | the 3D preview (lazy: three.js and archlang-3d), the plan → Mesh3D path it shares with Share → Download GLB, and the GLB writer (its own lazy chunk) |
+| `social-png.ts` | Share → Export → Image to share: the PNG with an optional credit band, previewed in a dialog (its own chunk) |
 | `raster-export.ts` | the PNG/PDF rasterising and the download helper behind Share → Export |
 | `snapshots.ts` / `storage.ts` | named snapshot history UI + defensive `localStorage` helpers |
 | `gallery.ts` / `plan-label.js` | the header's plan gallery (opens a plan in place, marks the current one, filters, keyboard), and the label → name + tag split it shares with `scripts/gen-static.mjs` |

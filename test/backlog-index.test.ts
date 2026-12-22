@@ -51,6 +51,13 @@ describe("docs/backlog.md", () => {
     expect(parseHeading("### X.2 · A done thing — `done` (doors)").archive).toBe(true);
   });
 
+  it("has no finished entry parked under a kept status", () => {
+    // A finished entry is retitled `— \`done\` by #N` and archived; "waiting to be archived" under `note` is the leak.
+    const stale = (text: string) => text.split("\n").filter((l) => /waiting to be archived/i.test(l));
+    expect(stale(backlog)).toEqual([]);
+    expect(stale(`${backlog}\nA body line: done by #1, waiting to be archived.\n`)).toHaveLength(1);
+  });
+
   it("repeats no id", () => {
     expect(() => parseEntries(`${backlog}\n### 3.1 · Again — \`todo\`\n`)).toThrow(/duplicate id 3\.1/);
   });
@@ -90,6 +97,16 @@ describe("docs/backlog-index.md", () => {
   it("links every row to a distinct heading anchor", () => {
     expect(new Set(rows.map((r) => r.anchor)).size).toBe(rows.length);
     for (const e of entries) expect(index).toContain(`(backlog.md#${e.anchor})`);
+  });
+
+  it("carries no totals: a status change moves that entry's row and nothing else", () => {
+    const src = "# B\n\n## S\n\n### A.1 · One — `todo`\n\n### A.2 · Two — `todo`\n";
+    const was = renderIndex(parseEntries(src)).split("\n");
+    const now = renderIndex(parseEntries(src.replace("Two — `todo`", "Two — `parked`"))).split("\n");
+    expect(now).toHaveLength(was.length);
+    expect(now.filter((l, i) => l !== was[i])).toEqual([
+      "| A.2 | Two | `parked` | S | [↗](backlog.md#a2--two--parked) |",
+    ]);
   });
 });
 

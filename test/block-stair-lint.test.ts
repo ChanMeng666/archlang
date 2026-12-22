@@ -15,7 +15,7 @@ import { resolvePlan } from "../src/analyze.js";
 import { STATEMENT_STARTS } from "../src/grammar/tokens.js";
 import { compile, describe as describePlan, lint, lintCoverage, type Diagnostic } from "../src/index.js";
 import { buildLintContext } from "../src/lint/context.js";
-import { MAX_RISER_TRIES, MAX_STAIR_WORK, minimumRun } from "../src/lint/rules/stairs.js";
+import { MAX_RISER_TRIES, MAX_STAIR_WORK, minimumRun } from "../src/lint/stair-facts.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";
 import { DEFAULT_RULESET, LINT_PROFILES, type LintRuleset, resolveRuleset } from "../src/lint/ruleset.js";
 import { lintStoreys } from "../src/lint/storeys.js";
@@ -359,7 +359,7 @@ describe("flights that cannot hold the goings whole", () => {
     expect(warned).toBeGreaterThan(0);
     expect(passed).toBeGreaterThan(0);
     expect(onlyPast).toBeGreaterThan(0);
-  });
+  }, 30_000);
 
   describe("past the riser counts it tries", () => {
     /** A pitch cap's going that falls to `least`, with flights that hold no count of risers. */

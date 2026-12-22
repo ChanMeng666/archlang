@@ -24,12 +24,12 @@ import { describe, expect, it } from "vitest";
 import { runs } from "../../../test/setup/fast-check.js";
 import { call, connect, TINY } from "./helpers.js";
 
-/** Bounded so the whole file stays well under ~30s: 12 tools × NUM_RUNS calls. */
+/** Bounded so the whole file stays well under ~30s: 17 tools × NUM_RUNS calls. */
 const NUM_RUNS = 25;
 
 /** Every tool the server registers, with the param names its schema declares. */
 const TOOLS: Array<{ name: string; params: string[] }> = [
-  { name: "compile", params: ["source", "plan_json", "format", "accessible", "overlay", "level"] },
+  { name: "compile", params: ["source", "plan_json", "format", "accessible", "overlay", "overlays", "level"] },
   { name: "describe", params: ["source"] },
   { name: "lint", params: ["source", "profile"] },
   { name: "validate", params: ["source", "strict", "graph", "intent", "profile", "taste"] },
@@ -40,7 +40,12 @@ const TOOLS: Array<{ name: string; params: string[] }> = [
   { name: "suggest", params: ["source"] },
   { name: "complete", params: ["source", "at"] },
   { name: "explain", params: ["code"] },
+  { name: "reference", params: ["topics"] },
   { name: "link", params: ["source"] },
+  { name: "impact", params: ["source", "against", "set", "lock"] },
+  { name: "reroll", params: ["source"] },
+  { name: "fmt", params: ["source"] },
+  { name: "ast", params: ["source"] },
 ];
 
 /**

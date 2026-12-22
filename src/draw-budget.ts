@@ -40,12 +40,13 @@ import {
   NOTE_LINE_CHARS,
   noteLineCount,
   notesRowCount,
-  roomSchedule,
+  outdoorSchedule,
+  roomScheduleFromAreas,
 } from "./sheet-tables.js";
 import { openingCount, TAG_PRIMITIVES } from "./opening-schedule.js";
 import { siteBoundaryNodes } from "./site.js";
 import { netAreaWorkUnits } from "./analyze/net-area.js";
-import { floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
+import { boardsLegendFields, floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
 import { PLAIN_SHEET_TEXT } from "./sheet-text.js";
 import { groundMaterialsUsed } from "./elements/outdoor.js";
 import { DEFAULT_THEME } from "./theme.js";
@@ -103,7 +104,7 @@ const AXIS_PRIMITIVES = 3;
  * `dim`, estimated as the `dim` kind is), the axis bubbles, the lot line and the margin
  * tables (`sheet-tables.ts`: a flat schedule is 11 + 4 per room, a grouped one adds 7 per
  * zone; a legend row is a rule, a swatch and a name, a fixture's swatch its glyph; the
- * opening tags and their schedule; the NOTES).
+ * opening tags and their schedule; the OUTDOOR SCHEDULE; the NOTES).
  */
 export function storeyPassUnits(plan: ResolvedPlan, registry: Registry): number {
   // The storey as drawn: a `status demolish` wall (B3a) is drawn, so it is charged.
@@ -123,7 +124,7 @@ export function storeyPassUnits(plan: ResolvedPlan, registry: Registry): number 
   if (ir.schedule) {
     // Rows only (no walls passed, so no net area is measured here), then the net-area work
     // the drawn table will do, charged as a count BEFORE any of it runs.
-    const s = roomSchedule(rooms, ir.zones);
+    const s = roomScheduleFromAreas(rooms, ir.zones, new Map());
     n += 16 + 5 * s.rows.length + 9 * s.groups.length;
     n += netAreaWorkUnits(rooms, ir.walls);
   }
@@ -149,6 +150,7 @@ export function storeyPassUnits(plan: ResolvedPlan, registry: Registry): number 
         PLAIN_SHEET_TEXT,
         hatched.length < standing.length,
         all,
+        boardsLegendFields(ir.elements.filter((e): e is RRoom => e.kind === "room")),
       ),
       all,
     );
@@ -160,6 +162,11 @@ export function storeyPassUnits(plan: ResolvedPlan, registry: Registry): number 
     const openings = openingCount(ir.elements);
     n += TAG_PRIMITIVES * openings + 13 + 6 * openings;
   }
+  if (ir.outdoorSchedule) {
+    // The OUTDOOR SCHEDULE (`outdoorTableNodes`): 15 + 4 per row + 7 per zone group.
+    const s = outdoorSchedule(ir.elements, ir.zones);
+    n += 15 + 4 * s.rows.length + 7 * s.groups.length;
+  }
   // The NOTES table: frame, caption and rule, then a number and a text per drawn line.
   if (ir.notes) n += 3 + 2 * notesRowCount(ir.notes);
   return n;
@@ -169,12 +176,15 @@ export function storeyPassUnits(plan: ResolvedPlan, registry: Registry): number 
  * `E_DRAWING_LIMIT` when the storeys, summed in drawing order (ascending storeys; each one's
  * elements in order, then its plan-wide passes), are estimated past {@link MAX_DRAW_UNITS}:
  * at the element whose estimate crosses it (tagged with its storey's level), or at the plan
- * header when a plan-wide pass crosses it. Undefined within the budget.
+ * header when a plan-wide pass crosses it. `overlay`, last, is what an opt-in overlay draws over
+ * every storey (`compileUncached`'s headroom lines), at the plan header too. Undefined within the
+ * budget.
  */
 export function drawBudgetDiagnostic(
   storeys: readonly { ir: ResolvedPlan; level?: number }[],
   registry: Registry,
   headerSpan: Span | undefined,
+  overlay = 0,
 ): Diagnostic | undefined {
   // The NOTES table's own bound, checked first: its width is fixed and each note wraps to it,
   // so authored text grows it only downward — and that is capped here, so a pasted essay is
@@ -192,7 +202,7 @@ export function drawBudgetDiagnostic(
     };
   }
   let total = 0;
-  let over: { el?: ResolvedElement; level?: number } | undefined;
+  let over: { el?: ResolvedElement; level?: number; overlay?: true } | undefined;
   for (const s of storeys) {
     for (const el of drawnView(s.ir).elements) {
       total += drawUnits(el, registry);
@@ -201,10 +211,16 @@ export function drawBudgetDiagnostic(
     total += storeyPassUnits(s.ir, registry);
     if (over === undefined && total > MAX_DRAW_UNITS) over = { level: s.level };
   }
+  total += overlay;
+  if (over === undefined && total > MAX_DRAW_UNITS) over = { overlay: true };
   if (over === undefined) return undefined;
   const { el, level } = over;
   const span = el ? (el as { span?: Span }).span : headerSpan;
-  const at = el ? `${el.kind} "${el.id}"` : "the plan-wide annotation (dims, axes, tables)";
+  const at = el
+    ? `${el.kind} "${el.id}"`
+    : over.overlay
+      ? "the overlay"
+      : "the plan-wide annotation (dims, axes, tables)";
   return {
     severity: "error",
     message:

@@ -78,6 +78,13 @@ export const ROOMS_ENTRIES = defineEntries({
     "room at (0,0) size 0x4000   # error: width is 0",
     "room at (0,0) size 3000x4000   # fixed: a positive width",
   ),
+  E_FLOOR_BOARDS: e(
+    "Floor boards need a positive size, a joint of zero or more, a finite direction and a pitch the drawing can hold.",
+    "A `floor boards <width>x<length>` measure evaluated out of its domain: a width or length of zero or less, a negative `joint`, or an `along` angle that is not a finite number; or the pitch (width plus joint) is so fine that the room would draw more seams than one DXF hatch holds (50,000). The room draws no boards: a field is refused, never thinned.",
+    "Give the boards a positive `<width>x<length>`, a `joint` of 0 or more, `along x`, `along y` or an angle in degrees, and a width in millimetres.",
+    "room at (0,0) size 4000x3000 floor boards 0x7000   # error: width is 0",
+    "room at (0,0) size 4000x3000 floor boards 240x7000 joint 1 along y   # fixed: a positive width",
+  ),
   W_ROOM_OVERLAP: w(
     "Rooms overlap.",
     "Two room rectangles intersect. At most the first 200 overlapping pairs are listed; one final warning counts the rest (`…and N more room pairs overlap`).",
@@ -148,7 +155,7 @@ export const ROOMS_ENTRIES = defineEntries({
   ),
   W_ROOM_TOO_NARROW: w(
     "A room is narrower than its profile asks of its use.",
-    "Raised only under a residential-advisory lint profile (`cn-`, `uk-`, `us-residential-advisory`); the default ruleset asks no room a width. A rectangular room's short side, measured CLEAR between the inner faces of the walls along it (the drawn edge where no wall backs it), is under the least width the profile gives: for a use (a bedroom 2150 mm under `uk`, a habitable room 2134 mm and a hall 914 mm under `us`), for a double bedroom (2550 mm under `uk`; one double bedroom of a home 2750 mm, held on the widest when none is that wide), or for a passage by the rooms it opens onto (under `cn`: 1200 mm for the entry passage, 1000 mm to a bedroom or living room, 900 mm to a kitchen, bathroom, WC or store). A bedroom is a double from its bed, never its label: a `double_bed`, a `bed` wider than 1200 mm, or two beds; a bedroom with no bed files a `no-bed` coverage skip. A polygon or circle room is not measured (`non-rectangular-room`). The figures are read from the sources each profile cites, as advice, never as compliance (ADR 0005).",
+    "Raised only under a residential-advisory lint profile (`cn-`, `uk-`, `us-residential-advisory`); the default ruleset asks no room a width. A rectangular room's short side, measured CLEAR between the inner faces of the walls along it (the drawn edge where no wall backs it), is under the least width the profile gives: for a use (a bedroom 1800 mm under `cn` or 2150 mm under `uk`, a habitable room 2134 mm and a hall 914 mm under `us`), for a double bedroom (2550 mm under `uk`; one double bedroom of a home 2750 mm, held on the widest when none is that wide), or for a passage by the rooms it opens onto (under `cn`: 1200 mm for the entry passage, 1000 mm to a bedroom or living room, 900 mm to a kitchen, bathroom, WC or store). A bedroom is a double from its bed, never its label: a `double_bed`, a `bed` wider than 1200 mm, or two beds; a bedroom with no bed files a `no-bed` coverage skip. A polygon or circle room is not measured (`non-rectangular-room`). The figures are read from the sources each profile cites, as advice, never as compliance (ADR 0005).",
     "Widen the room until the quoted width stands clear between the walls' inner faces; the drawn size runs to the wall centrelines, so add half of each wall's thickness.",
     'room id=b at (0,0) size 2100x4000 label "Bedroom" uses bedroom   # lint --profile uk-residential-advisory: 2100 mm, under the 2150 mm a bedroom is asked',
     'room id=b at (0,0) size 2200x4000 label "Bedroom" uses bedroom   # lint --profile uk-residential-advisory: fixed: 2200 mm',

@@ -70,7 +70,7 @@ export const KNOWN_CLASSES: Readonly<Record<ClassName, KnownClass>> = {
   "facing-tie": {
     status: "declared",
     law: "equivariance",
-    site: "src/site.ts:191,206 (ties resolve horizontal-first, then N/W)",
+    site: "src/site.ts:215-216,229,232-236 (ties resolve horizontal-first, then N/W)",
     summary:
       "a window on a room corner (equidistant from two edges) or on a wall at 45° is a TIE, and ties resolve N/S before E/W by stated convention — a page-order rule, so an axis swap changes the answer",
     covers: (v, c) => c.swaps && v.path === "windows[].facing" && windowOnTie(c.obs0, idOf(v.key)),
@@ -78,7 +78,7 @@ export const KNOWN_CLASSES: Readonly<Record<ClassName, KnownClass>> = {
   "float-translation": {
     status: "defect",
     law: "equivariance",
-    site: "src/lint/rules/doors.ts:180-185 (pocketRunMm `>=` / `<= 0`), and every exact comparison lint makes on a resolved coordinate",
+    site: "src/lint/rules/doors.ts:269-273,333 (pocketRunMm `>=` / `<= 0`), and every exact comparison lint makes on a resolved coordinate",
     summary:
       "lint compares resolved coordinates in ABSOLUTE floats, and P₀ carries geometry a translation re-rounds — an `at 12000 * 0.55` position resolved an ulp off its integer that 20 m of offset rounds back — so an exact threshold flips under a pure translation: a pocket door's `>= need`. (The circulation half is CLOSED: the nav grid samples in its extent's own frame, snapped to a dyadic lattice — see the closed-classes law.)",
     // No circulation fact moves under a translation: a raster change under `t` is NEW. Only
@@ -88,7 +88,7 @@ export const KNOWN_CLASSES: Readonly<Record<ClassName, KnownClass>> = {
   "dim-tick-hand": {
     status: "declared",
     law: "equivariance",
-    site: "src/elements/dim.ts:290-291 (each station tick is drawn along `dir + n`)",
+    site: "src/elements/dim.ts:209-210 (each station tick is drawn along `dir + n`)",
     summary:
       "a dimension's 45° station tick is a slash of fixed page sense relative to the line — a drafting convention like a hatch angle — so a reflected dim draws the other diagonal",
     covers: (v, c) => c.reflects && v.path === "scene.dim[].ticks",

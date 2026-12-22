@@ -24,6 +24,9 @@ import {
   waitForPlan,
 } from "./fixtures.js";
 
+// The temporary crossfade canvas is aria-hidden and never accepts input.
+const PREVIEW_CANVAS = "#preview3d canvas.p3d-canvas";
+
 /**
  * The "3D preview" tab (card A5): the separate archlang-3d package's replay of the editor's plan,
  * loaded on the tab's first open. Its frames are a function of the replay time (`seek(t)`), so two
@@ -45,7 +48,7 @@ const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 const LABEL =
   "Same source, plan and 3D preview. The 3D preview is extruded from the same .arch file by the separate archlang-3d package, and checked against the plan: every 3D element comes from the plan's elements, and every solid is closed.";
 const LIMITS =
-  "3D preview: walls, openings, floors, stairs, furniture, outdoor surfaces and fences in plain colours; the ground is the viewer's, not part of the building and not in the file; no pitched roofs or balcony railings yet, and no sections, elevations or BIM.";
+  "3D preview: walls, openings, floors, stairs, furniture, outdoor surfaces and fences in plain colours; the ground is the viewer's, not part of the building and not in the file; the viewer hides the roof until you show it, and it is pitched where the plan declares its slopes; no sections, elevations or BIM.";
 
 interface Handle {
   seek: (t: number) => void;
@@ -82,7 +85,7 @@ test.describe("3D preview tab", () => {
     await expect(page.locator("#preview3d .p3d-limits")).toHaveText(LIMITS);
     await expect(page.locator("#preview3d .p3d-label a")).toHaveAttribute("href", "https://archlang.uk/3d");
     await expect(page.locator("#preview3d .p3d-label a")).toHaveText("What it shows");
-    const canvas = page.locator("#preview3d canvas");
+    const canvas = page.locator(PREVIEW_CANVAS);
     await expect(canvas).toBeVisible();
     expect(chunks.length, "the 3D chunk loads on the first open").toBe(1);
 
@@ -108,7 +111,7 @@ test.describe("3D preview tab", () => {
     await expect(page.locator("#facts")).toContainText(/[\d.]+ m² \(net\)/);
     // The canvas drew something: not one flat colour.
     const colours = await page.evaluate(() => {
-      const c = document.querySelector("#preview3d canvas") as HTMLCanvasElement;
+      const c = document.querySelector("#preview3d canvas.p3d-canvas") as HTMLCanvasElement;
       const d = (c.getContext("2d") as CanvasRenderingContext2D).getImageData(0, 0, c.width, c.height).data;
       const seen = new Set<number>();
       for (let i = 0; i < d.length && seen.size < 50; i += 4 * 97)
@@ -140,7 +143,7 @@ test.describe("3D preview tab", () => {
     const a = await current(page);
     await expect.poll(() => current(page), { timeout: 10_000 }).not.toBe(a);
     // The first touch (a press on the canvas, no drag) stops it for good.
-    await page.locator("#preview3d canvas").click();
+    await page.locator(PREVIEW_CANVAS).click();
     const held = await current(page);
     for (let i = 0; i < 3; i++) {
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
@@ -189,7 +192,7 @@ test.describe("3D preview tab", () => {
     await expect(message).toBeVisible();
     await expect(message).toContainText("No 3D preview: The plan does not resolve");
     await expect(page.locator("#preview3d")).toContainText(LABEL);
-    await expect(page.locator("#preview3d canvas")).toBeHidden();
+    await expect(page.locator(PREVIEW_CANVAS)).toBeHidden();
     expect(errors).toEqual([]);
   });
 
@@ -245,6 +248,30 @@ async function open3d(page: Page): Promise<void> {
 }
 
 test.describe("3D preview tab follows the editor", () => {
+  test("a Riverside link keeps the view flags, and All copies 3D without a storey", async ({ page }) => {
+    const src = readFileSync(new URL("../../examples/showcase/riverside-house.arch", import.meta.url), "utf8");
+    const hash = await shareHash(src);
+    await page.goto(`/${hash}&level=2&3d&edit`);
+    await waitFor3d(page);
+    expect(new URL(page.url()).hash).toBe(`${hash}&3d&edit`);
+    await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "L2");
+    await page.locator("#tab-preview").click();
+    await expect(page.locator('#storeys button[aria-pressed="true"]')).toHaveText("L2");
+    await open3d(page);
+    await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "L2");
+    // "All" recompiles, then rebuilds the combined building on the page's thread. On CI's software GL
+    // that took about 5.5 s for Riverside (260 lines, two storeys) in both attempts of
+    // run 50296715177 (the trace has data-view="all" landing after the default 5 s ran out). So this
+    // waits as long as the view-mode storey test's rebuilds and `waitFor3d` (15 s).
+    await page.locator('#storeys button[data-level="all"]').click();
+    await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "all", { timeout: 15_000 });
+    await openShare(page);
+    await expect(page.locator("#linkLevel")).toContainText("all storeys");
+    await page.evaluate(() => navigator.clipboard.writeText(""));
+    await chooseLink(page, "full");
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/#z=[A-Za-z0-9_-]+&3d$/);
+  });
+
   test("the storey switcher drives it: no selection is all storeys, L2 is storey 2 alone", async ({ page }) => {
     await page.goto("/#edit");
     await waitForPlan(page);
@@ -252,7 +279,7 @@ test.describe("3D preview tab follows the editor", () => {
     await waitForPlan(page);
     await open3d(page);
     const tab = page.locator("#preview3d");
-    const canvas = page.locator("#preview3d canvas");
+    const canvas = page.locator(PREVIEW_CANVAS);
     await expect(tab).toHaveAttribute("data-view", "all");
     await expect(canvas).toHaveAttribute("aria-label", /\(all storeys\)/);
     // No storey picked: the 3D tab shows them all, so the switcher presses "All" (card PG5b), its
@@ -300,9 +327,12 @@ test.describe("3D preview tab follows the editor", () => {
     expect(on3d.y).toBe(onPlan.y);
     const sw = (await page.locator(".stage-switch").boundingBox())!;
     expect(on3d.y, "just under the switch").toBeGreaterThanOrEqual(sw.y + sw.height);
-    // L2 from the 3D view: storey 2 alone there…
+    // L2 from the 3D view: storey 2 alone there… The 3D view is rebuilt for the storey after a
+    // compile, which on CI's software GL took just over the default 5 s once the default plan became
+    // an A3 sheet (card SR4c: the facts already read "level 2" as the wait ran out), so this waits
+    // as long as the other 3D waits here (`waitFor3d`, 15 s).
     await storeys.getByRole("button", { name: /^level 2/ }).click();
-    await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "L2");
+    await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "L2", { timeout: 15_000 });
     // …and the drawing followed it: back on Plan, storey 2 is pressed and drawn.
     await page.locator("#viewPlan").click();
     await expect(storeys.locator('button[aria-pressed="true"]')).toHaveText("L2");
@@ -311,7 +341,7 @@ test.describe("3D preview tab follows the editor", () => {
     // L3 from the drawing: the 3D view follows when it comes back.
     await storeys.getByRole("button", { name: /^level 3/ }).click();
     await open3d(page);
-    await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "L3");
+    await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "L3", { timeout: 15_000 });
   });
 
   // Card PG5b: with the package's cut-away gone, the page's switcher brings the whole building back.
@@ -445,7 +475,7 @@ test.describe("3D preview tab follows the editor", () => {
     await expect(page.locator("#editor .cm-content")).toBeVisible();
     await page.locator("#tab-preview3d").click();
     const notice = page.locator("#preview3d .p3d-notice");
-    const canvas = page.locator("#preview3d canvas");
+    const canvas = page.locator(PREVIEW_CANVAS);
     await expect(notice).toBeVisible();
     await expect(notice.locator("code")).toHaveText("W3D_MIXED_HEIGHT_JOINT");
     // One storey: the warning's own words, no storey in front of them.
@@ -492,7 +522,7 @@ test.describe("3D preview tab follows the editor", () => {
     await storey(2).click();
     await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "L2");
     await expect(notice).toBeHidden();
-    await expect(page.locator("#preview3d canvas")).toHaveAttribute("aria-describedby", "p3d-hint");
+    await expect(page.locator(PREVIEW_CANVAS)).toHaveAttribute("aria-describedby", "p3d-hint");
     await storey(1).click();
     await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "L1");
     await expect(notice.locator("p")).toHaveText([`W3D_MIXED_HEIGHT_JOINT ${JOINT_MESSAGE}`]);
@@ -541,7 +571,7 @@ const presetBtn = (page: Page, name: string) => page.locator(`#preview3d [data-p
 
 /** Drag across the middle of the 3D canvas with the left button. */
 async function drag(page: Page, dx: number, dy: number): Promise<void> {
-  const box = await page.locator("#preview3d canvas").boundingBox();
+  const box = await page.locator(PREVIEW_CANVAS).boundingBox();
   if (!box) throw new Error("no canvas");
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
   await page.mouse.move(x, y);
@@ -549,6 +579,142 @@ async function drag(page: Page, dx: number, dy: number): Promise<void> {
   await page.mouse.move(x + dx, y + dy, { steps: 6 });
   await page.mouse.up();
 }
+
+test.describe("3D preview at eye level", () => {
+  test.use({ reducedMotion: "reduce" });
+  const pose = (page: Page) =>
+    page.evaluate(() => {
+      const state = window.__preview3d?.view?.state();
+      return state?.camera === "walk" ? state.pose : null;
+    });
+
+  test("walk, look and return to the same orbit with the doors closed", async ({ page }) => {
+    await page.goto(`/${await shareHash(SIMPLE_PLAN)}&3d`);
+    await waitFor3d(page);
+    await page.evaluate(() => window.__preview3d?.ready);
+    await drag(page, 80, 30);
+    const before = await current(page);
+    await page.getByRole("button", { name: "Walk in first person" }).click();
+    await expect(page.locator(PREVIEW_CANVAS)).toBeFocused();
+    await expect(page.getByRole("slider", { name: "Replay position" })).toBeHidden();
+    const start = await pose(page);
+    expect(start?.position[1]).toBe(1600);
+    expect(await current(page)).not.toBe(before);
+    await page.keyboard.press("w");
+    await expect.poll(async () => (await pose(page))?.position).not.toEqual(start?.position);
+    const moved = await pose(page);
+    await drag(page, 70, -50);
+    await expect.poll(async () => (await pose(page))?.pitch).toBeGreaterThan(moved!.pitch);
+    expect((await pose(page))?.yaw).toBeGreaterThan(moved!.yaw);
+    expect((await pose(page))?.position).toEqual(moved?.position);
+    await page.keyboard.press("Escape");
+    expect(await pose(page)).toBeNull();
+    expect(await current(page)).toBe(before);
+    await drag(page, -60, 0);
+    expect(await current(page)).not.toBe(before);
+  });
+
+  test("height, lens and fullscreen keep the current walk position", async ({ page }) => {
+    await page.goto(`/${await shareHash(SIMPLE_PLAN)}&3d`);
+    await waitFor3d(page);
+    await page.getByRole("button", { name: "Walk in first person" }).click();
+    const start = await pose(page);
+    await page.getByRole("button", { name: "Walk settings", exact: true }).click();
+    await expect(page.getByRole("checkbox", { name: "Assist stair turns" })).not.toBeChecked();
+    await page.getByRole("slider", { name: "Eye height" }).press("Home");
+    await page.getByRole("slider", { name: "Field of view" }).press("End");
+    expect((await pose(page))?.position).toEqual([start!.position[0], 900, start!.position[2]]);
+    expect((await pose(page))?.fov).toBe(95);
+    await page.getByRole("button", { name: "Reset walk settings" }).click();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".p3d-canvas")).toBeFocused();
+    expect(await pose(page)).toEqual(start);
+    await page.keyboard.press("f");
+    await expect(page.getByRole("button", { name: "Exit fullscreen" })).toBeVisible();
+    await page.keyboard.press("f");
+    await expect(page.getByRole("button", { name: "Enter fullscreen" })).toBeVisible();
+    expect(await pose(page)).toEqual(start);
+  });
+
+  test("room jumps and the storey switcher keep the visitor on the right floor", async ({ page }) => {
+    const src = readFileSync(new URL("../../examples/two-storey.arch", import.meta.url), "utf8");
+    await page.goto(`/${await shareHash(src)}&3d`);
+    await waitFor3d(page);
+    await page.getByRole("button", { name: "Walk in first person" }).click();
+    const rooms = page.getByRole("combobox", { name: "Go to a room" });
+    await rooms.selectOption({ label: "L2 · Bedroom 2" });
+    expect((await pose(page))?.position[1]).toBe(4300);
+    await page.locator('#storeys [data-level="1"]').click();
+    await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "L1");
+    await expect(rooms.locator("option")).toHaveText(["Living", "Hall", "Kitchen", "Stairs up to L2"]);
+    expect((await pose(page))?.position[1]).toBe(1600);
+    await page.getByRole("button", { name: "Exit walk" }).click();
+    await expect(rooms).toBeHidden();
+  });
+
+  test("the mini map leaves room selection and settings clickable in a short desktop window", async ({ page }) => {
+    await page.setViewportSize({ width: 760, height: 375 });
+    const src = readFileSync(new URL("../../examples/townhouse.arch", import.meta.url), "utf8");
+    await page.goto(`/${await shareHash(src)}&3d`);
+    await waitFor3d(page);
+    await page.getByRole("button", { name: "Walk in first person" }).click();
+    await page.getByRole("combobox", { name: "Go to a room" }).click({ trial: true });
+    await page.getByRole("button", { name: "Walk settings", exact: true }).click({ trial: true });
+    await page.locator(".atlas-open").click();
+    await expect(page.getByRole("searchbox", { name: "Search rooms" })).toBeVisible();
+  });
+
+  test("map search keeps Walk interruptible and Jump instant, with progress on both floors", async ({ page }) => {
+    const src = readFileSync(new URL("../../examples/showcase/riverside-house.arch", import.meta.url), "utf8");
+    await page.goto(`/${await shareHash(src)}&3d`);
+    await waitFor3d(page);
+    await page.getByRole("button", { name: "Walk in first person" }).click();
+    const open = page.locator(".atlas-open");
+    await expect(open).toContainText("1/16");
+    await open.click();
+    await page.getByRole("searchbox", { name: "Search rooms" }).fill("bedroom 2");
+    await page.getByRole("button", { name: "Walk to L2 · Bedroom 2" }).click();
+    await expect(page.locator(".atlas-path")).toHaveAttribute("d", /M/);
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".walk-route")).toBeHidden();
+    expect((await pose(page))?.level).toBe(1);
+    await open.click();
+    await page.getByRole("button", { name: "Jump to L2 · Bedroom 2" }).click();
+    expect((await pose(page))?.level).toBe(2);
+    await expect(open).toContainText("2/16");
+    await open.click();
+    await page.getByRole("button", { name: "Unvisited" }).click();
+    await expect(page.locator(".atlas-list > div")).toHaveCount(14);
+    await page.locator(".atlas-here").getByRole("button", { name: "Plan" }).click();
+    await expect(page.locator("#preview .walk-on-plan")).toHaveCount(1);
+    await expect(page.locator('#storeys [data-level="2"]')).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("a held key walks both ways without remounting at the storey boundary", async ({ page }) => {
+    const src = readFileSync(new URL("../../examples/two-storey.arch", import.meta.url), "utf8");
+    await page.goto(`/${await shareHash(src)}&3d`);
+    await waitFor3d(page);
+    await page.locator('#storeys [data-level="1"]').click();
+    await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "L1");
+    await page.getByRole("button", { name: "Walk in first person" }).click();
+    const rooms = page.getByRole("combobox", { name: "Go to a room" });
+    await rooms.selectOption({ label: "Stairs up to L2" });
+    const handle = await page.evaluateHandle(() => window.__preview3d);
+    await page.keyboard.down("w");
+    await expect(rooms.locator("option:checked")).toHaveText("Landing", { timeout: 15000 });
+    await page.keyboard.up("w");
+    expect((await pose(page))?.position[1]).toBe(4300);
+    await expect(page.locator('#storeys [data-level="2"]')).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.down("s");
+    await expect(rooms.locator("option:checked")).toHaveText("Hall", { timeout: 15000 });
+    await page.keyboard.up("s");
+    expect((await pose(page))?.position[1]).toBe(1600);
+    await expect(page.locator('#storeys [data-level="1"]')).toHaveAttribute("aria-pressed", "true");
+    expect(await handle.evaluate((h) => h === window.__preview3d)).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(rooms).toBeHidden();
+  });
+});
 
 /**
  * The free camera (card CR4, CR-D2): the view turns, zooms and pans after (or during) the replay;
@@ -569,7 +735,7 @@ test.describe("3D preview tab: the free camera", () => {
     const camera = () => page.evaluate(() => (window as Viewed).__preview3d?.view?.camera);
 
     // A plain click (no movement) takes nothing: the frame and the holder stay (red-team round 1).
-    await page.locator("#preview3d canvas").click();
+    await page.locator(PREVIEW_CANVAS).click();
     expect(await camera(), "a click is not a drag").toBe("replay");
     expect(await current(page)).toBe(end);
 
@@ -588,7 +754,7 @@ test.describe("3D preview tab: the free camera", () => {
     expect(await current(page), "Reset is the replay's own end frame").toBe(end);
 
     // The keyboard, on the focused canvas: an arrow turns, − zooms out.
-    await page.locator("#preview3d canvas").focus();
+    await page.locator(PREVIEW_CANVAS).focus();
     await page.keyboard.press("ArrowLeft");
     const turned = await current(page);
     expect(turned, "an arrow key turns the view").not.toBe(end);
@@ -597,7 +763,7 @@ test.describe("3D preview tab: the free camera", () => {
 
     // The wheel zooms; the presets are views of their own.
     await preset(page, "Iso view: the replay's end view");
-    const box = await page.locator("#preview3d canvas").boundingBox();
+    const box = await page.locator(PREVIEW_CANVAS).boundingBox();
     if (!box) throw new Error("no canvas");
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.wheel(0, -240);
@@ -667,6 +833,22 @@ test.describe("3D preview tab: the free camera", () => {
     expect(await current(page), "every storey shown again is the end frame").toBe(end);
   });
 
+  // Card RM9.77 (ruling RM-D197): the roof is hidden until the toolbar's button shows it.
+  test("the Roof button shows the roof and hides it again", async ({ page }) => {
+    await page.goto(`/${await shareHash(SIMPLE_PLAN)}`);
+    await waitForPlan(page);
+    await open3d(page);
+    await expect(page.locator('#preview3d [data-role="scrub"]')).toHaveValue("1");
+    const end = await hashAt(page, 1);
+    const roof = page.locator("#preview3d").getByRole("button", { name: "Show the roof" });
+    await expect(roof).toHaveAttribute("aria-pressed", "false");
+    await roof.click();
+    await expect(roof).toHaveAttribute("aria-pressed", "true");
+    expect(await current(page), "the roof is drawn").not.toBe(end);
+    await roof.click();
+    expect(await current(page), "hidden again: the end frame, pixel for pixel").toBe(end);
+  });
+
   test("an edit keeps the view the user chose", async ({ page }) => {
     await page.goto(`/${await shareHash(SIMPLE_PLAN)}&edit`);
     await waitForPlan(page);
@@ -734,7 +916,7 @@ test.describe("3D preview tab: grabbing the view", () => {
     await replay(page);
     const scrub = page.locator('#preview3d [data-role="scrub"]');
     await expect.poll(async () => Number(await scrub.inputValue()), { timeout: 10_000 }).toBeGreaterThan(0.05);
-    const box = await page.locator("#preview3d canvas").boundingBox();
+    const box = await page.locator(PREVIEW_CANVAS).boundingBox();
     if (!box) throw new Error("no canvas");
     const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
     await page.mouse.move(x, y);
@@ -835,7 +1017,7 @@ test.describe("Plan | 3D on the stage (card X5)", () => {
     await expect(threeBtn(page)).toHaveAttribute("aria-pressed", "true");
     await mounted(page);
     await atEndFrame(page);
-    await expect(page.locator("#preview3d canvas")).toHaveAttribute("aria-label", /^E2E/);
+    await expect(page.locator(PREVIEW_CANVAS)).toHaveAttribute("aria-label", /^E2E/);
     expect(await hash(page)).toMatch(/^#z=[A-Za-z0-9_-]+&3d$/);
   });
 
@@ -867,7 +1049,7 @@ test.describe("Plan | 3D on the stage (card X5)", () => {
       el.value = "0.3";
       el.dispatchEvent(new Event("input"));
     });
-    const canvas = page.locator("#preview3d canvas");
+    const canvas = page.locator(PREVIEW_CANVAS);
     const before = await canvas.getAttribute("aria-label");
     await markOld(page);
     const label = await page.locator("#gallery a.gal-card").first().getAttribute("data-label");
@@ -892,7 +1074,7 @@ test.describe("Plan | 3D on the stage (card X5)", () => {
     await mounted(page);
     const knobs = page.locator("#preview3d details.knobs");
     await expect(knobs).toBeVisible();
-    await expect(knobs.locator("summary")).toHaveText("Knobs (3)");
+    await expect(knobs.locator("summary")).toHaveText("Knobs (3) · drag a number");
     await markOld(page);
     await knobs.locator('input[type="range"][data-knob="LIVING"]').fill("6000");
     await mounted(page, true);
@@ -982,13 +1164,13 @@ test.describe("Plan | 3D on the stage (card X5)", () => {
     await expect(page.locator("#preview3d .p3d-top")).not.toContainText("GLB");
     await openShare(page);
     const note = page.locator("#share #glbNote");
-    await expect(note).toBeVisible();
-    await expect(note).toContainText("not validated here");
+    await expect(note.locator(".tools-note-lead")).toContainText("not validated here");
+    await note.locator("summary").click();
     await expect(note.locator("code")).toHaveText("npx -y @chanmeng666/archlang-3d build plan.arch -o plan.glb");
     const button = page.locator("#share").getByRole("button", { name: "Download GLB" });
     await expect(button).toHaveAttribute("aria-describedby", "glbNote");
     await expect(button).toHaveAccessibleDescription(
-      "The whole plan as a GLB, written in your browser and not validated here. npx -y @chanmeng666/archlang-3d build plan.arch -o plan.glb writes the same file and checks it with the Khronos glTF validator.",
+      /The whole plan as a GLB, written in your browser and not validated here[\s\S]*npx -y @chanmeng666\/archlang-3d build plan\.arch -o plan\.glb/,
     );
     expect(glbChunks, "the GLB writer is not fetched before the click").toEqual([]);
 
@@ -1043,7 +1225,7 @@ test.describe("Plan | 3D on the stage (card X5)", () => {
     await page.reload();
     await waitFor3d(page);
     await mounted(page);
-    await expect(page.locator("#preview3d canvas")).toHaveAttribute("aria-label", /One Room/);
+    await expect(page.locator(PREVIEW_CANVAS)).toHaveAttribute("aria-label", /One Room/);
     await expect(page.locator(".shared-notice")).toHaveCount(0);
   });
 
@@ -1063,7 +1245,7 @@ test.describe("Plan | 3D on the stage (card X5)", () => {
     await expect(message).toBeVisible();
     await expect(message).toContainText("No 3D preview: The plan has no walls");
     await expect(page.locator("#preview3d").getByRole("button", { name: /GLB/ })).toHaveCount(0);
-    await expect(page.locator("#preview3d canvas")).toBeHidden();
+    await expect(page.locator(PREVIEW_CANVAS)).toBeHidden();
     await expect(page.locator("details.knobs")).toBeHidden();
     // The caption and the limits line stay; the switch takes the visitor back to the drawing.
     await expect(page.locator("#preview3d")).toContainText(LABEL);
@@ -1148,9 +1330,9 @@ test.describe("Plan | 3D on a phone (card X5)", () => {
     await page.locator("#view3d").tap();
     await expect(page.locator("#preview3d")).toHaveClass(/active/);
     await page.waitForFunction(() => (window as W).__preview3d !== undefined);
-    await expect(page.locator("#preview3d canvas")).toBeVisible();
+    await expect(page.locator(PREVIEW_CANVAS)).toBeVisible();
     expect(await overflow(), "no sideways scroll on the 3D preview").toBeLessThanOrEqual(0);
-    const canvas = await page.locator("#preview3d canvas").boundingBox();
+    const canvas = await page.locator(PREVIEW_CANVAS).boundingBox();
     expect((canvas?.x ?? -1) >= 0 && (canvas?.x ?? 0) + (canvas?.width ?? 0) <= 375, "the canvas fits").toBe(true);
     // Everything floats over the canvas, and the switch overlaps none of it: the top-right group
     // starts right of it, the caption's lead sits at the foot.
@@ -1181,7 +1363,7 @@ test.describe("the 3D stage (card PG1)", () => {
     await waitFor3d(page);
     await page.waitForFunction(() => (window as W).__preview3d !== undefined);
     await expect(page.locator("html")).toHaveAttribute("data-mode", "view");
-    const box = await page.locator("#preview3d canvas").boundingBox();
+    const box = await page.locator(PREVIEW_CANVAS).boundingBox();
     if (!box) throw new Error("no canvas");
     const share = (box.width * box.height) / (1422 * 676);
     expect(share, `the canvas is ${Math.round(box.width)}×${Math.round(box.height)}`).toBeGreaterThanOrEqual(0.6);
@@ -1220,18 +1402,18 @@ test.describe("the 3D stage (card PG1)", () => {
     await expect(coach).toHaveAttribute("aria-hidden", "true");
     // The full hint stays the canvas's description, visually hidden.
     const hint = page.locator("#p3d-hint");
-    await expect(page.locator("#preview3d canvas")).toHaveAttribute("aria-describedby", "p3d-hint");
+    await expect(page.locator(PREVIEW_CANVAS)).toHaveAttribute("aria-describedby", "p3d-hint");
     await expect(hint).toContainText("arrow keys turn");
     expect((await hint.boundingBox())?.height ?? 0, "the hint is not a layout row").toBeLessThanOrEqual(1);
     // The coach mark never takes the pointer: a press on the canvas under it reaches the canvas.
-    await page.locator("#preview3d canvas").click();
+    await page.locator(PREVIEW_CANVAS).click();
     await expect(coach).toBeHidden();
 
     // Shown once: a later visit, or another plan, does not show it again.
     await page.reload();
     await waitFor3d(page);
     await page.waitForFunction(() => (window as W).__preview3d !== undefined);
-    await expect(page.locator("#preview3d canvas")).toBeVisible();
+    await expect(page.locator(PREVIEW_CANVAS)).toBeVisible();
     await page.waitForTimeout(300);
     await expect(coach).toBeHidden();
   });
@@ -1302,10 +1484,10 @@ test.describe("the 3D stage (card PG1)", () => {
     await expect(info).toBeFocused();
     await info.click();
     await expect(card).toBeVisible();
-    await page.locator("#preview3d canvas").click({ position: { x: 300, y: 200 } });
+    await page.locator(PREVIEW_CANVAS).click({ position: { x: 300, y: 200 } });
     await expect(card).toBeHidden();
     // No row under the canvas: the caption and the controls all lie over it.
-    const canvas = await page.locator("#preview3d canvas").boundingBox();
+    const canvas = await page.locator(PREVIEW_CANVAS).boundingBox();
     const host = await page.locator("#preview3d").boundingBox();
     expect(canvas?.height).toBeCloseTo(host?.height ?? 0, 0);
   });
@@ -1313,7 +1495,7 @@ test.describe("the 3D stage (card PG1)", () => {
   test("the canvas says it can be grabbed: grab, and grabbing while pressed", async ({ page }) => {
     await page.goto(`/${await shareHash(SIMPLE_PLAN)}&3d`);
     await waitFor3d(page);
-    const canvas = page.locator("#preview3d canvas");
+    const canvas = page.locator(PREVIEW_CANVAS);
     const cursor = () => canvas.evaluate((c) => getComputedStyle(c).cursor);
     expect(await cursor()).toBe("grab");
     const box = await canvas.boundingBox();
@@ -1344,7 +1526,7 @@ test.describe("the 3D stage (card PG1)", () => {
     const scrub = page.locator('#preview3d [data-role="scrub"]');
     await expect(scrub).toHaveAttribute("aria-label", "Replay position");
     const s = await scrub.boundingBox();
-    const c = await page.locator("#preview3d canvas").boundingBox();
+    const c = await page.locator(PREVIEW_CANVAS).boundingBox();
     if (!s || !c) throw new Error("missing a box");
     expect(s.height).toBeLessThanOrEqual(16);
     expect(Math.abs(s.y + s.height - (c.y + c.height))).toBeLessThanOrEqual(1);
@@ -1404,7 +1586,7 @@ test.describe("the 3D stage (card PG1)", () => {
     // Paint the visible canvas one flat colour: only a new frame takes it off.
     const paintOver = () =>
       page.evaluate(() => {
-        const c = document.querySelector("#preview3d canvas") as HTMLCanvasElement;
+        const c = document.querySelector("#preview3d canvas.p3d-canvas") as HTMLCanvasElement;
         const g = c.getContext("2d") as CanvasRenderingContext2D;
         g.fillStyle = "#f0f";
         g.fillRect(0, 0, c.width, c.height);
@@ -1413,7 +1595,7 @@ test.describe("the 3D stage (card PG1)", () => {
     await lose();
     await expect(lost).toBeVisible();
     // A mouse here (the touch words are the touch-screen spec's): it says what to do, and is a button.
-    await expect(lost).toHaveText("3D view paused. Click to draw it again.");
+    await expect(lost).toHaveText("3D preview paused. Click to draw it again.");
     await expect(lost).toHaveRole("button");
     await paintOver();
     const flat = await current(page);
@@ -1449,6 +1631,59 @@ test.describe("the 3D stage (card PG1)", () => {
 test.describe("the 3D stage on a touch screen (card MP2)", () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
 
+  test("a phone can move in first person and leave without a keyboard", async ({ page }) => {
+    await page.goto(`/${await shareHash(SIMPLE_PLAN)}&3d`);
+    await waitFor3d(page);
+    await page.getByRole("button", { name: "Walk in first person" }).tap();
+    const start = await current(page);
+    await page.getByRole("button", { name: "Move forward" }).tap();
+    await expect.poll(() => current(page)).not.toBe(start);
+    const moved = await current(page);
+    await page.getByRole("button", { name: "Look right" }).tap();
+    await expect.poll(() => current(page)).not.toBe(moved);
+    await page.getByRole("button", { name: "Exit walk" }).tap();
+    await expect(page.getByRole("button", { name: /^Reset the view/ })).toBeVisible();
+  });
+
+  test("a phone rotated during a walk keeps its lens, storeys, map and both thumb pads usable", async ({ page }) => {
+    const src = readFileSync(new URL("../../examples/townhouse.arch", import.meta.url), "utf8");
+    await page.goto(`/${await shareHash(src)}&3d`);
+    await waitFor3d(page);
+    await page.getByRole("button", { name: "Walk in first person" }).tap();
+    await page.getByRole("button", { name: "Walk settings", exact: true }).tap();
+    const lens = page.getByRole("slider", { name: "Field of view" });
+    await expect(lens).toHaveAttribute("aria-valuetext", /^Auto/);
+    const portrait = await lens.inputValue();
+    await page.setViewportSize({ width: 667, height: 375 });
+    await expect(lens).not.toHaveValue(portrait);
+    await page.getByRole("button", { name: "Close settings" }).tap();
+    for (const [width, height] of [
+      [667, 375],
+      [568, 320],
+      [500, 354],
+      [480, 320],
+      [320, 568],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      const overlaps = await page.evaluate(() => {
+        const controls = document.querySelectorAll(
+          "#storeys, .walk-stick, .walk-atlas, .walk-rooms, .walk-toggle, .p3d-foot",
+        );
+        const boxes = [...controls].map((el) => el.getBoundingClientRect());
+        return boxes.some((a, i) =>
+          boxes.slice(i + 1).some((b) => a.right > b.left && a.left < b.right && a.top < b.bottom && a.bottom > b.top),
+        );
+      });
+      expect(overlaps, `overlapping walk controls at ${width}×${height}`).toBe(false);
+      await page.locator(".atlas-open").tap();
+      await expect(page.locator(".atlas-list button").first()).toBeInViewport({ ratio: 0.95 });
+      const list = await page.locator(".atlas-list").boundingBox();
+      const here = await page.locator(".atlas-here").boundingBox();
+      expect(list && here && (list.y + list.height <= here.y || here.y + here.height <= list.y)).toBe(true);
+      await page.getByRole("button", { name: "Close map" }).tap();
+    }
+  });
+
   test("touch words, controls whole without hover, a 44 px scrubber with its handle", async ({ page }) => {
     await page.goto(`/${await shareHash(SIMPLE_PLAN)}&3d`);
     await waitFor3d(page);
@@ -1467,7 +1702,7 @@ test.describe("the 3D stage on a touch screen (card MP2)", () => {
 
     const scrub = page.locator('#preview3d [data-role="scrub"]');
     const s = await scrub.boundingBox();
-    const c = await page.locator("#preview3d canvas").boundingBox();
+    const c = await page.locator(PREVIEW_CANVAS).boundingBox();
     if (!s || !c) throw new Error("missing a box");
     expect(s.height, "a touch-sized press").toBeGreaterThanOrEqual(44);
     expect(Math.abs(s.width - c.width)).toBeLessThanOrEqual(1);
@@ -1554,7 +1789,7 @@ test.describe("3D draws only when someone can see it (card MP3)", () => {
     // (headed) the frames go on at once with no input (measured for card MP3), so this is the
     // renderer, not the pause. A pointer moving over the stage (not a press: the turntable stays) is
     // that input.
-    const box = await page.locator("#preview3d canvas").boundingBox();
+    const box = await page.locator(PREVIEW_CANVAS).boundingBox();
     if (!box) throw new Error("no canvas");
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     expect(await framesIn(page, 1000), "frames again once the gallery is shut").toBeGreaterThan(0);
@@ -1581,10 +1816,10 @@ test.describe("3D draws only when someone can see it (card MP3)", () => {
     expect(await framesIn(page, 1000), "frames again once the Embed sheet is shut").toBeGreaterThan(0);
 
     // Off screen: the canvas pushed 80 % out of its stage (which clips it), under half visible.
-    await page.addStyleTag({ content: "#preview3d canvas { translate: 0 80%; }" });
+    await page.addStyleTag({ content: "#preview3d canvas.p3d-canvas { translate: 0 80%; }" });
     await page.waitForTimeout(300);
     expect(await framesIn(page, 1000), "no frames with the canvas mostly off screen").toBe(0);
-    await page.addStyleTag({ content: "#preview3d canvas { translate: none; }" });
+    await page.addStyleTag({ content: "#preview3d canvas.p3d-canvas { translate: none; }" });
     await page.waitForTimeout(300);
     expect(await framesIn(page, 1000), "frames again once it is back").toBeGreaterThan(0);
   });
@@ -1600,7 +1835,7 @@ test.describe("3D draws only when someone can see it (card MP3)", () => {
     await waitFor3d(page);
     await page.waitForFunction(() => (window as W).__preview3d !== undefined);
     const [buffer, css] = await page
-      .locator("#preview3d canvas")
+      .locator(PREVIEW_CANVAS)
       .evaluate((c: HTMLCanvasElement) => [c.width, c.clientWidth]);
     expect(buffer, `buffer ${buffer} for ${css} CSS px`).toBe(Math.round(css! * 2));
     await context.close();
@@ -1616,7 +1851,7 @@ test.describe("a touch tablet's drawing buffer, wider than 900 px (card MP3)", (
     await waitFor3d(page);
     await page.waitForFunction(() => (window as W).__preview3d !== undefined);
     const [buffer, css, h, cssH] = await page
-      .locator("#preview3d canvas")
+      .locator(PREVIEW_CANVAS)
       .evaluate((c: HTMLCanvasElement) => [c.width, c.clientWidth, c.height, c.clientHeight]);
     expect(css!, "the desktop stage, wider than a phone's").toBeGreaterThan(900);
     expect(buffer, `buffer ${buffer} for ${css} CSS px`).toBeLessThanOrEqual(1.5 * css! + 1);
@@ -1639,7 +1874,7 @@ test.describe("a touch screen's drawing buffer (card MP3)", () => {
     await waitFor3d(page);
     await page.waitForFunction(() => (window as W).__preview3d !== undefined);
     const [buffer, css, h, cssH] = await page
-      .locator("#preview3d canvas")
+      .locator(PREVIEW_CANVAS)
       .evaluate((c: HTMLCanvasElement) => [c.width, c.clientWidth, c.height, c.clientHeight]);
     expect(buffer, `buffer ${buffer} for ${css} CSS px`).toBeLessThanOrEqual(1.5 * css! + 1);
     expect(h).toBeLessThanOrEqual(1.5 * cssH! + 1);
@@ -1911,17 +2146,26 @@ test.describe("startup chunks", () => {
     expect(imports(embedChunk, DYNAMIC), "the embed imports error-card.js dynamically").toContain(errorCard);
     expect(embedPath, "the error card is not on the embed path").not.toContain(errorCard);
     const cardReach = reach([errorCard]);
-    const CARD: [string, string, readonly string[]][] = [
-      ["src/backends/error-svg.ts", "could not render", [...compilerPath, ...embedPath, ...firstUsePath]],
-      ["src/error-catalog-fixes.ts", "alongside `units`/`north`", [...compilerPath, ...embedPath]],
+    const firstUseAndEmbed = [...firstUseOrBooted, ...embedPath];
+    // Check each string on the path that uses it too, so removing or renaming a marker fails.
+    const sentinels: [string, string, readonly string[], readonly string[]][] = [
+      ["src/backends/error-svg.ts", "could not render", cardReach, firstUseAndEmbed],
+      ["src/error-catalog-fixes.ts", "alongside `units`/`north`", cardReach, [...compilerPath, ...embedPath]],
+      ["src/lint/rules/circulation-facts.ts", "the bottleneck is the", lintReach, firstUseAndEmbed],
+      ["src/lint/rules/doors.ts", "Pocket door has nowhere to slide", lintReach, firstUseAndEmbed],
+      ["src/plan-json/to-json.ts", "Plan JSON carries one body per component", reach([lazy3d]), firstUseAndEmbed],
+      // The opt-in clear-height and net floor ring readers that the door's `describe` leaves out.
+      ["src/analyze/headroom.ts", "uncovered_reason", reach([editor]), firstUseAndEmbed],
+      ["src/analyze/woflv.ts", "open-air", reach([editor]), firstUseAndEmbed],
+      ["src/describe/net-floor.ts", "net_floor_rings:", reach([editor]), firstUseAndEmbed],
     ];
-    for (const [src, sentinel, kept] of CARD) {
+    for (const [src, sentinel, consumer, kept] of sentinels) {
       expect(
         readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "..", src), "utf8"),
         `the sentinel "${sentinel}" is in ${src}`,
       ).toContain(sentinel);
       const holds = (file: string) => readFileSync(join(DIST, file), "utf8").includes(sentinel);
-      expect(cardReach.filter(holds), `error-card.js reaches ${src}'s code`).not.toEqual([]);
+      expect(consumer.some(holds), `the lazy consumer reaches ${src}'s code`).toBe(true);
       for (const file of new Set(kept))
         expect(holds(file), `${file} carries ${src}'s code ("${sentinel}")`).toBe(false);
     }
@@ -2019,5 +2263,131 @@ test.describe("startup chunks", () => {
       total - base,
       `the compiler path ${total} B gzip vs the baseline's ${base} B (budget +${baseline.growthBudget} B)`,
     ).toBeLessThanOrEqual(baseline.growthBudget);
+  });
+});
+
+test.describe("3D inspection", () => {
+  test.use({ reducedMotion: "reduce" });
+  test("selects a room in the viewport, locates the source both ways and resets a cut", async ({ page }) => {
+    await page.goto(`/${await shareHash(SIMPLE_PLAN)}&3d`);
+    await waitFor3d(page);
+    await page.locator(".inspect-launch").click();
+    const dock = page.locator(".inspect-dock");
+    const tool = (name: string) => dock.getByRole("button", { name, exact: true });
+    await tool("Layers").click();
+    await dock.getByRole("button", { name: /^Walls/ }).click();
+    await tool("Select").click();
+    await page.evaluate(() => window.__preview3d!.view!.preset("top"));
+    const point = await page.evaluate(() => {
+      const [u, v] = window.__preview3d!.view!.project([3000, 5, 2000])!;
+      const box = document.querySelector(".p3d-canvas")!.getBoundingClientRect();
+      return [box.x + box.width * u, box.y + box.height * v];
+    });
+    await page.mouse.click(point[0]!, point[1]!);
+    await expect(dock.locator("h3")).toHaveText("Main");
+    await tool("Measure").click();
+    // These rays land 20 mm inside the visible 5 mm finish. Its bottom corners
+    // project closer to the pointer, but only its top endpoints should snap.
+    const snaps = await page.evaluate(() =>
+      [20, 5980, 3000].map((x) => {
+        const h = window.__preview3d!;
+        const [u, v] = h.view!.project([x, 5, 20])!;
+        return h.inspection!.pick(u, v, "snap");
+      }),
+    );
+    expect(snaps[0]).toMatchObject({ snap: "Endpoint", point: [0, 5, 0] });
+    expect(snaps[1]).toMatchObject({ snap: "Endpoint", point: [6000, 5, 0] });
+    expect(snaps[2]?.snap).toBe("Edge");
+    await tool("Select").click();
+    await tool("Show source").click();
+    await expect(page.locator(".cm-content")).toBeFocused();
+    await page.getByRole("button", { name: "Find in 3D" }).click();
+    await expect.poll(() => page.evaluate(() => window.__preview3d!.view!.camera)).toBe("free");
+    await tool("Section").click();
+    await tool("Height").click();
+    await expect(dock.getByRole("slider")).toHaveValue("1400");
+    await expect(page.locator(".cut-handle")).toBeVisible();
+    await tool("Close inspection").click();
+    await expect(page.locator(".cut-handle")).toBeHidden();
+    await expect(page.locator(".walk-toggle")).toBeVisible();
+  });
+  test("places mixed-height warnings in the scene", async ({ page }) => {
+    await page.goto(`/${await shareHash(JOINT_PLAN)}&3d`);
+    await waitFor3d(page);
+    await page.locator(".inspect-launch").click();
+    await page.locator(".inspect-nav").getByRole("button", { name: "Checks" }).click();
+    const finding = page.locator(".inspect-item").filter({ hasText: "W3D_MIXED_HEIGHT_JOINT" });
+    await finding.click();
+    await expect(finding).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".inspect-overlay button[aria-pressed=true]")).toBeVisible();
+  });
+});
+
+test.describe("3D presentation", () => {
+  test.use({ reducedMotion: "reduce" });
+  test("switches finishes reversibly and operates a hinged door on the settled frame", async ({ page }) => {
+    await page.goto(`/${await shareHash(SIMPLE_PLAN)}&3d`);
+    await waitFor3d(page);
+    await page.locator(".present-launch").click();
+    const panel = page.locator(".present-panel");
+    const press = (name: string) => panel.getByRole("button", { name, exact: true }).click();
+    const original = await current(page);
+    await press("Clay");
+    const clay = await current(page);
+    expect(clay).not.toBe(original);
+    await press("Presentation");
+    expect(await current(page)).not.toBe(clay);
+    await press("Architectural");
+    await press("Close presentation tools");
+    expect(await current(page)).toBe(original);
+    const [x, y] = await page.evaluate(() => {
+      const [u, v] = window.__preview3d!.view!.project([3000, 1200, 4000])!;
+      const box = document.querySelector(".p3d-canvas")!.getBoundingClientRect();
+      return [box.x + box.width * u, box.y + box.height * v];
+    });
+    await page.mouse.click(x!, y!);
+    await expect(page.locator(".walk-status")).toContainText("Open");
+    expect(await current(page)).not.toBe(original);
+  });
+
+  test("persists views on this plan and plays an orbit-to-walk tour that hands back control", async ({ page }) => {
+    await page.goto(`/${await shareHash(SIMPLE_PLAN)}&3d`);
+    await waitFor3d(page);
+    const press = (name: string) => page.locator(".present-panel").getByRole("button", { name, exact: true }).click();
+    async function save(name: string) {
+      await page.locator(".present-launch").click();
+      await press("Views");
+      await page.getByLabel("View name", { exact: true }).fill(name);
+      await press("+ Save view");
+      await press("Close presentation tools");
+    }
+    await save("Outside");
+    await page.locator(".walk-toggle").click();
+    await save("Inside");
+    await page.reload();
+    await waitFor3d(page);
+    await page.locator(".present-launch").click();
+    await press("Views");
+    await expect(page.locator(".present-name")).toHaveCount(2);
+    await press("Play tour");
+    await page.getByRole("button", { name: "Pause tour" }).click();
+    await page.getByRole("button", { name: "Next view" }).click();
+    await expect(page.locator(".p3d-stage")).toHaveAttribute("data-walk", "");
+    await expect(page.locator(".p3d-canvas")).toBeFocused();
+    await page.keyboard.press("w");
+    await expect(page.locator(".present-bar")).toBeHidden();
+    await expect(page.locator(".walk-toggle")).toBeVisible();
+    for (const useEscape of [false, true]) {
+      await page.locator(".present-launch").click();
+      await press("Views");
+      await press("Play tour");
+      await page.getByRole("button", { name: "Next view" }).click();
+      await page.getByRole("button", { name: "Pause tour" }).click();
+      if (useEscape) await page.keyboard.press("Escape");
+      else await page.getByRole("button", { name: "Stop tour" }).click();
+      await expect(page.locator(".present-bar")).toBeHidden();
+      await expect(page.locator(".p3d-stage")).toHaveAttribute("data-walk", "");
+      await expect(page.locator(".p3d-canvas")).toBeFocused();
+    }
   });
 });

@@ -7,6 +7,15 @@
  * turns that table red. Budgets are counts, never time.
  */
 
+/**
+ * How many re-measures (room readings on a plan variant, `roomBottlenecks`) one `lint()`
+ * run may build to verify door attributions — union and exact alike, all storeys together
+ * (`BuildingContext.attributionMeasures`); a count, never a time. A room still unverified when it is spent gets the unattributed hints. Small on purpose:
+ * the playground lints on every keystroke, and on a tree-shaped door graph the first union
+ * settles every room by itself.
+ */
+export const MAX_ATTRIBUTION_MEASURES = 2;
+
 /** The counters, one field per measured kind of work; every field starts at 0. */
 export interface LintWork {
   /**
@@ -48,9 +57,30 @@ export interface LintWork {
    * its elements, which no counter charges.
    */
   seatWallTests: number;
+  /**
+   * `W_HOB_NO_LANDING` (product roadmap RM9.6, coverage class CV11): per cooking surface it
+   * judges, one test per counter on each of its two sides; per fix its hint tries, two placement
+   * checks and one test per counter (the tried two included) on each side. A hob
+   * `W_HOB_FRIDGE_GAP` reports is not judged, and charges nothing. Absent until the rule first
+   * charges it (read it as 0), so {@link newLintWork}, which the compiler path's modules share,
+   * carries no field for it.
+   */
+  hobLandingTests?: number;
+  /**
+   * The reads of an opening's whole straight run (product roadmap RM9.95; `src/lint/in-line-run.ts`),
+   * as tests, each charged before its work and memoised per storey for the lint run, never charged
+   * on a cache hit: the index of segment ends (one per wall segment); each run (one per index entry
+   * read while growing it, two per member to straighten it); each run's meeting walls, once per
+   * direction and reading (one per wall segment, per junction for the sort, and one per wall
+   * segment for each corner test); each opening's reach into them (one per binary-search probe and
+   * per junction read); `W_OPENING_OVERLAP`'s pairing
+   * (one per opening, the sort, one per pair compared); and `W_OPENING_PAST_WALL_END`'s free-end
+   * probe (one per wall segment). Absent until first charged (read it as 0), as `hobLandingTests`.
+   */
+  inLineRunTests?: number;
 }
 
-/** A fresh set of counters, all 0. */
+/** A fresh set of counters, all 0 (`hobLandingTests` absent until charged). */
 export function newLintWork(): LintWork {
   return { leafDoorPairs: 0, boundaryRunTests: 0, navCells: 0, tableSeatTests: 0, stairVoidTests: 0, seatWallTests: 0 };
 }

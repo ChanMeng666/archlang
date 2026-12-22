@@ -8,7 +8,7 @@
 // requirement: a missing dist/ or a broken example EXITS 1 rather than warning and
 // carrying on, because the alternative is a site that builds and deploys with an
 // examples page whose every image 404s.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -17,9 +17,23 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 // inline copy), welded by test/share-codec.test.ts. The home page's per-example links are
 // a fourth CONSUMER of that encoder, never a fourth copy of it.
 import { encodePlanHash, PLAYGROUND_ORIGIN } from "../scripts/gen-permalink.mjs";
+import { adrFiles } from "./adr-pages.mjs";
 import { rewriteLinks } from "./link-rewrite.mjs";
 import { siteMarkdown } from "./site-markdown.mjs";
-import { HOME_3D_PLAN, MANIFEST, PAYLOAD, previewLines, sizeLabel, threeDAssets, VIEW3D_PARAM } from "./three-d.mjs";
+import {
+  HOME_3D_PLAN,
+  MANIFEST,
+  PAYLOAD,
+  pageOrder,
+  previewLines,
+  sizeLabel,
+  threeDAssets,
+  VIEW3D_PARAM,
+} from "./three-d.mjs";
+import { DEMO_PICTURES, DEMOS, demosPage } from "./demos.mjs";
+import { featuresPage, PICTURE_ROUTE as FEATURE_PICTURES } from "./features.mjs";
+import { insertFigures, PICTURE_ROUTE as PAGE_PICTURE_ROUTE, pagePictures } from "./page-pictures.mjs";
+import { PICTURE_ROUTE, wordsPage } from "./words.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "..");
@@ -53,6 +67,7 @@ const PAGES = [
   ["docs/edit-one-room.md", "edit-one-room.md"],
   ["docs/common-mistakes.md", "common-mistakes.md"],
   ["docs/says-no.md", "says-no.md"],
+  ["docs/repair-a-room.md", "repair-a-room.md"],
   ["docs/whats-new.md", "whats-new.md"],
   ["spec.llm.md", "spec.md"],
 ];
@@ -81,20 +96,24 @@ const SITE_PAGES = [
   ["docs-site/floor-plan-dsl.md", "floor-plan-dsl.md"],
   ["docs-site/mcp.md", "mcp.md"],
   ["docs-site/javascript.md", "javascript.md"],
+  ["docs-site/extend.md", "extend.md"],
   ["docs-site/vs-mermaid.md", "vs-mermaid.md"],
   ["docs-site/floor-plan-tools-for-ai-agents.md", "floor-plan-tools-for-ai-agents.md"],
   ["docs-site/floor-plan-with-a-coding-agent.md", "floor-plan-with-a-coding-agent.md"],
   ["docs-site/text-to-dxf-floor-plan.md", "text-to-dxf-floor-plan.md"],
   ["docs-site/check-a-floor-plan.md", "check-a-floor-plan.md"],
   ["docs-site/3d.md", "3d.md"],
+  ["docs-site/words.md", "words.md"],
+  ["docs-site/features.md", "features.md"],
+  ["docs-site/vs-code.md", "vs-code.md"],
 ];
 
 /**
  * Repo-root artifacts copied byte-for-byte into `public/`, so a tool can fetch them
  * at the site root (all advertised in llms.txt): the llms.txt map + full-context
  * bundle (llms.txt hand-maintained, llms-full.txt from `npm run gen:llms`), the two
- * JSON schemas (`gen:plan-schema` / `gen:intent-schema`) and the GBNF grammar
- * (`gen:gbnf`).
+ * JSON schemas (`gen:plan-schema` / `gen:intent-schema`), the GBNF grammar
+ * (`gen:gbnf`) and the hosted server's HTTP contract (`gen:mcp-http-contract`).
  */
 const ROOT_COPIES = [
   ["llms.txt", "llms.txt"],
@@ -102,6 +121,7 @@ const ROOT_COPIES = [
   ["schemas/plan.schema.json", "plan.schema.json"],
   ["schemas/intent.schema.json", "intent.schema.json"],
   ["grammars/archlang.gbnf", "archlang.gbnf"],
+  ["packages/mcp-worker/http-contract.openapi.json", "mcp-http.openapi.json"],
 ];
 
 /**
@@ -137,12 +157,30 @@ mkdirSync(publicDir, { recursive: true });
  */
 function page(src, dest) {
   const body = readFileSync(join(repo, src), "utf8");
-  const siteBody = linkRewrite(body, src);
+  const siteBody = withDemo(linkRewrite(body, src), dest);
   const banner = `> _This page is generated from [\`${src}\`](https://github.com/chanmeng666/archlang/blob/main/${src}) — edit it there._\n\n`;
   writeFileSync(join(here, dest), banner + siteBody);
   writeFileSync(join(publicDir, dest), body); // raw markdown at /<route>.md
   // eslint-disable-next-line no-console
   console.log(`  ${src} → ${dest}  (+ /${dest})`);
+}
+
+/**
+ * The site page of a canonical doc with the demo that plays on it (demos.mjs, the demo whose `page`
+ * is this route) under its opening paragraph, in the first screen. The site page only: the raw copy
+ * at `/<route>.md` stays the canonical file byte for byte (docs-site/e2e/routes.spec.ts), and the
+ * doc itself, which GitHub renders too, holds no component.
+ */
+function withDemo(body, dest) {
+  const demo = DEMOS.find((d) => d.page === `/${dest.replace(/\.md$/, "")}`);
+  if (!demo) return body;
+  const h1 = /^# .+$/m.exec(body);
+  const end = h1 ? body.indexOf("\n\n", h1.index + h1[0].length + 2) : -1;
+  if (end < 0) throw new Error(`sync-docs: ${dest} has no H1 and opening paragraph to put its demo under`);
+  return (
+    `${body.slice(0, end + 2)}<SimDemo which="${demo.key}" />\n\n${body.slice(end + 2)}` +
+    '\n<script setup>\nimport SimDemo from "./.vitepress/theme/components/SimDemo.vue";\n</script>\n'
+  );
 }
 
 /** The site copy of a canonical doc: repo-relative links rewritten to site routes (link-rewrite.mjs). */
@@ -180,9 +218,7 @@ for (const [src, dest] of ROOT_COPIES) {
 const adrSrc = join(repo, "docs/adr");
 const adrDest = join(here, "adr");
 mkdirSync(adrDest, { recursive: true });
-const adrs = readdirSync(adrSrc)
-  .filter((f) => f.endsWith(".md") && f !== "index.md")
-  .sort();
+const adrs = adrFiles(adrSrc);
 for (const f of adrs)
   writeFileSync(join(adrDest, f), linkRewrite(readFileSync(join(adrSrc, f), "utf8"), `docs/adr/${f}`));
 const adrEntries = adrs.map((f) => {
@@ -272,17 +308,35 @@ const examples = readdirSync(join(repo, "examples"))
 // The showcase set (showcase-redesign SR-D2, card SR2): `examples/showcase/*.arch`, read by the
 // one listing the playground's builds share (`showcaseNames`, example-rows.mjs), theme variants
 // included. Its plans join the gallery's sources, permalinks and drawings, keyed by basename like
-// the top-level examples (the listing refuses a basename both sets hold); they stay out of
-// `examples`, which is the home page's count and facts (EXAMPLE_COUNT, EXAMPLE_FACTS) until card
-// SR4 moves the public surfaces onto the set. A plan with an import-free twin
+// the top-level examples (the listing refuses a basename both sets hold). The home gallery's facts
+// (EXAMPLE_FACTS) cover both sets (`published`), since card SR4 moved the home page onto the
+// showcase; the proof line's count is `planCount` below. A plan with an import-free twin
 // (`<name>.inline.arch`) publishes the twin's source, since every host of these sources
 // compiles without a World (`standaloneFile`); the twin draws the same SVG.
-const { showcaseNames, standaloneFile } = await import("../playground/scripts/example-rows.mjs");
+const { showcaseNames, standaloneFile, readExampleRows, isVariant } = await import(
+  "../playground/scripts/example-rows.mjs"
+);
 const showcase = showcaseNames(repo);
 const exampleFiles = {};
 for (const name of examples) exampleFiles[name] = `examples/${name}.arch`;
 for (const name of showcase) exampleFiles[name] = standaloneFile(repo, name);
 const published = [...examples, ...showcase];
+// The home page's proof line counts PLANS, not files (card SR4c): the rows of EXAMPLE_ROWS
+// (playground/src/examples.ts), the one table the playground's plan menu ("N example plans") and
+// its static pages are built from. A theme variant of the drafting sheets (`drafting-sheets.mono`)
+// is a file of the gallery, not a plan of its own. The build fails if the rows and the plans
+// published here (every gallery source but the variants) are not the same set, so the site and the
+// playground cannot state two numbers. test/docs-home-copy.test.ts holds the written line to this.
+const planRows = readExampleRows(repo).map((r) => r.name);
+const planCount = planRows.length;
+{
+  const plans = published.filter((n) => !isVariant(n));
+  const off = [
+    ...plans.filter((n) => !planRows.includes(n)).map((n) => `${n} is published but has no EXAMPLE_ROWS row`),
+    ...planRows.filter((n) => !plans.includes(n)).map((n) => `EXAMPLE_ROWS names ${n}, which is not published`),
+  ];
+  if (off.length > 0) throw new Error(`sync-docs: the plan count's two sources disagree: ${off.join("; ")}`);
+}
 const sources = {};
 for (const name of published) {
   sources[name] = readFileSync(join(repo, exampleFiles[name]), "utf8");
@@ -290,44 +344,70 @@ for (const name of published) {
 // Every example's playground permalink, minted at BUILD time. The home page's drawings
 // are fixed source (unlike ArchLive's, which the reader edits), so their links can be
 // plain `<a href>`s — middle-clickable, crawlable, no async click handler, nothing to
-// encode in the browser. Keyed by the same names as EXAMPLES, so a card can never link
+// encode in the browser. Keyed by the same names as sources, so a card can never link
 // to a plan whose drawing it is not showing.
 const links = {};
 for (const name of published) links[name] = `${PLAYGROUND}/#z=${encodePlanHash(sources[name])}`;
 
-// Always write the source data (needed for the live widgets even if the core
-// isn't built yet — the widget compiles at runtime in that case).
+// The live gallery needs the plan rows, not the sheet variants. Keep that module out of the common theme: a dynamic
+// lookup on the full table would put every plan on every page, even with lazy hydration.
+// Derive the small tables from the same consumer literals as site-markdown.mjs.
+const themeDir = join(here, ".vitepress", "theme");
+const generated = "// GENERATED by sync-docs.mjs from examples/ and examples/showcase/ — do not edit.\n";
+const component = (file) => readFileSync(join(themeDir, file), "utf8");
+const galleryPlans = [...component("HomeGallery.vue").matchAll(/\{ example: "([^"]+)", caption: "[^"]+" \}/g)].map(
+  (m) => m[1],
+);
+const sheets = [...component("SheetGrid.vue").matchAll(/\bexample: "([^"]+)"/g)].map((m) => m[1]);
+const factsPlan = /const PLAN = "([^"]+)"/.exec(component("FactsSection.vue"))?.[1];
+const guidePlans = [...readFileSync(join(here, "guide.md"), "utf8").matchAll(/EXAMPLES\["([^"]+)"\]/g)].map(
+  (m) => m[1],
+);
+if (!factsPlan || !guidePlans.length || !galleryPlans.length || !sheets.length) {
+  throw new Error("sync-docs: cannot identify the examples used by the guide, facts, gallery or sheets");
+}
+function subset(table, names) {
+  return Object.fromEntries(
+    names.map((name) => {
+      if (!Object.hasOwn(table, name)) throw new Error(`sync-docs: unknown example ${name}`);
+      return [name, table[name]];
+    }),
+  );
+}
 writeFileSync(
-  join(here, ".vitepress", "theme", "examples-data.js"),
-  "// GENERATED by sync-docs.mjs from examples/*.arch and examples/showcase/*.arch — do not edit.\n" +
-    `export const EXAMPLES = ${JSON.stringify(sources, null, 2)};\n\n` +
-    "// Playground permalinks for the same sources — `#z=<base64url(deflate-raw(utf8))>`,\n" +
-    "// the exact scheme playground/src/share.ts decodes.\n" +
-    `export const EXAMPLE_LINKS = ${JSON.stringify(links, null, 2)};\n`,
+  join(themeDir, "examples-data.js"),
+  generated +
+    `export const EXAMPLES = ${JSON.stringify(subset(sources, [factsPlan, ...guidePlans]), null, 2)};\n\n` +
+    `export const EXAMPLE_LINKS = ${JSON.stringify(subset(links, [factsPlan, ...galleryPlans, ...sheets]), null, 2)};\n`,
 );
-console.log(
-  `  ${examples.length} example + ${showcase.length} showcase sources + permalinks → .vitepress/theme/examples-data.js`,
+writeFileSync(
+  join(themeDir, "examples-sources.js"),
+  generated + `export const EXAMPLES = ${JSON.stringify(subset(sources, planRows), null, 2)};\n`,
 );
+console.log(`  ${planCount} example sources for /examples + featured sources and permalinks for the theme`);
 
 // The 3D preview (public-surfaces card X6): the package's PS-D12 and limits lines and the plans
 // gen:3d-assets wrote into public/3d/, each with its playground link opening on the 3D preview.
 // The links are minted here like the examples' above, from the same source the drawing is.
 const preview3d = previewLines(repo);
-const assets3d = threeDAssets(repo).map((a) => {
+// In the /3d page's order (`pageOrder`): the home band's plan, the showcase, then the examples.
+const assets3d = pageOrder(threeDAssets(repo)).map((a) => {
   if (!links[a.name]) throw new Error(`sync-docs: the 3D asset ${a.name} is not a gallery example`);
   return { ...a, link3d: `${links[a.name]}&${VIEW3D_PARAM}`, glbSize: sizeLabel(a.glb.bytes) };
 });
 if (!assets3d.some((a) => a.name === HOME_3D_PLAN && a.video)) {
   throw new Error(`sync-docs: the home band's plan ${HOME_3D_PLAN} has no 3D assets with a replay in ${MANIFEST}`);
 }
-writeFileSync(
-  join(here, ".vitepress", "theme", "three-d-data.js"),
-  `// GENERATED by sync-docs.mjs from ${PAYLOAD} and ${MANIFEST} — do not edit.\n` +
-    `export const PREVIEW = ${JSON.stringify(preview3d, null, 2)};\n\n` +
-    `export const HOME_3D_PLAN = ${JSON.stringify(HOME_3D_PLAN)};\n\n` +
-    `export const ASSETS_3D = ${JSON.stringify(assets3d, null, 2)};\n`,
-);
-console.log(`  ${assets3d.length} plans' 3D preview → .vitepress/theme/three-d-data.js`);
+// Each plan's picture on /3d is its drawing alone (card SR6.3), page 1 of a storeyed plan, which is
+// the poster's storey only while that is storey 1 (the lowest).
+for (const a of assets3d) {
+  if (a.poster.storey !== null && a.poster.storey !== "1") {
+    throw new Error(
+      `sync-docs: ${a.name}'s poster shows storey ${a.poster.storey}, and /3d pictures its drawing's page 1 (the lowest storey)`,
+    );
+  }
+}
+// three-d-data.js is written below, once each plan's drawing is (`drawingOf`, HOME PAGE PROOFS).
 
 // The playground's static example pages (`/examples/<name>.html`, one per EXAMPLE_ROWS row,
 // written by playground/scripts/gen-static.mjs). The set is read by that generator's own parser
@@ -381,10 +461,12 @@ let impact = null;
 let applyLetOverride = null;
 let diagnosticToJson = null;
 let THEMES = null;
+let EXPORT_FORMATS = null;
+/** The rest of the core the /features page reads (features.mjs). */
+let core = null;
 try {
-  ({ compile, describe, lint, impact, applyLetOverride, diagnosticToJson, THEMES } = await import(
-    pathToFileURL(join(repo, "dist", "index.js")).href
-  ));
+  core = await import(pathToFileURL(join(repo, "dist", "index.js")).href);
+  ({ compile, describe, lint, impact, applyLetOverride, diagnosticToJson, THEMES, EXPORT_FORMATS } = core);
 } catch (e) {
   failures.push(`cannot load the built core from dist/ — run \`npm run build\` at the repo root first (${e.message})`);
 }
@@ -517,9 +599,10 @@ console.log(`  ${gallery.length} agent gallery plans → public/gallery/  (+ .vi
 // `impact()` run here on a file in the repo; the cards hold no figure of their own.
 //
 // HOME_PROOFS is the one hand-written part: WHICH file each card reads, and the one edit it
-// makes to show a change. The three Why proofs read examples/ (pinned corpus), and each edit is
-// checked, so a card cannot claim what the compiler no longer says: the build fails if the edit
-// stops doing what the card shows.
+// makes to show a change. The three Why proofs read the showcase set (examples/showcase/, card
+// SR4: the public surfaces show it, ruling SR-D2), and each edit is checked, so a card cannot
+// claim what the compiler no longer says: the build fails if the edit stops doing what the card
+// shows.
 //
 // The hero is different. It DISPLAYS an agent-gallery pair, and the gallery is not corpus: "a
 // compiler change may redraw them freely; it may not break them" (test/agent-gallery.test.ts),
@@ -530,19 +613,125 @@ const HOME_PROOFS = {
   // The hero: one agent-gallery pair, its brief in a chat bubble, its source streamed. `fallback`
   // is the example shown, with no brief, if the gallery has no compiled entry at all.
   hero: { gallery: "studio", fallback: "laneway-house" },
-  // "Exact": areas and reachability, computed, on one example.
-  exact: { example: "laneway-house" },
-  // "Change one line, see what moved": one top-level `let`, and the ids that must hold.
-  change: { example: "knob-flat", let: "BEDROOM", to: "3900", lock: ["r_live", "r_hall", "d_front"] },
-  // "It checks itself": the same flat with its bedroom window taken out (the playground's
-  // "Flat with one thing to fix" tells the same story).
-  check: { example: "knob-flat", drop: "window on r_bed.top", code: "W_BEDROOM_NO_WINDOW" },
+  // "Exact": areas and reachability, computed, on one plan; and its slider: the plan drawn at each
+  // of `values` of one top-level `let` (the plan's own value among them), with `room`'s area read
+  // by describe() at each. The flat grows to the east: the living room gets wider.
+  exact: { example: "kit-of-parts", let: "W", values: [12300, 12600, 12900, 13200, 13500], room: "r_living" },
+  // "Change one line, see what moved": one `let`, and the ids that must hold. One house fewer in
+  // the terrace: the houses that stay keep their front doors.
+  change: { example: "row-houses", let: "HOUSES", to: "4", lock: ["h1.d_front", "h2.d_front", "h3.d_front"] },
+  // "It checks itself": the starter room with its window taken out.
+  check: { example: "first-room", drop: "window on bedroom.right", code: "W_BEDROOM_NO_WINDOW" },
+  // The plain words each Why demo shows a reader for the edit above, since a `let`'s name and a
+  // line of source are the developer's words: what `exact.let` measures and its unit (the plan's
+  // own comment on that line), what `change.let` counts, and the two states `check.drop` makes.
+  words: {
+    exact: { label: "Length of the flat", unit: "mm" },
+    change: { noun: "houses" },
+    check: { raised: "Without a window", cleared: "With a window" },
+  },
 };
 
 const homeDest = join(publicDir, "home");
 mkdirSync(homeDest, { recursive: true });
 const homeFailures = [];
 const home = {};
+// The site's pictures of a whole plan beside something else are the plan's DRAWING ALONE,
+// `compile(…, { drawingOnly: true })` (card SR4c): the walls, rooms, fixtures, labels and dimensions
+// without the sheet round them. A card a few hundred pixels wide then shows the plan at a size it can
+// be read; on the full A3 sheet half the card was title block and tables. The full sheet stays at
+// `/examples/<name>.svg`, where the sheet is the point ("Plan and source", /examples). Written only
+// for the plans pictured that way: the home page's, read from where it names them (the gallery's
+// PLANS table in HomeGallery.vue, with the pattern homepage-links.spec.ts reads it with; the 3D
+// band's plan HOME_3D_PLAN; the "Exact." card), and every plan of the /3d page (ASSETS_3D, card
+// SR6.3), each beside its 3D preview like the 3D assets' own plan PNG (card SR2b). One file per plan
+// (`drawingOf`), so the home band and /3d share theirs. The components read HOME_DRAWINGS and
+// ASSETS_3D's `drawing`, so a picture can only be a drawing the build wrote.
+const homeDrawings = {};
+/** @type {Map<string, string>} */
+const drawn = new Map();
+/**
+ * The route of `name`'s drawing alone, written under public/home/ on first use. A compile with an
+ * error fails the build (`homeFailures`, below) as the full sheet's does above, so no picture is an
+ * empty file.
+ */
+const drawingOf = (name) => {
+  if (!drawn.has(name)) {
+    const file = `${name}.drawing.svg`;
+    const { svg, diagnostics } = compile(sources[name], { noCache: true, drawingOnly: true });
+    const err = diagnostics.find((d) => d.severity === "error");
+    if (err || !svg) {
+      homeFailures.push(
+        `${exampleFiles[name]}: its drawing alone does not compile: ${err ? `${err.code ? `[${err.code}] ` : ""}${err.message}` : "no SVG"}`,
+      );
+    } else writeFileSync(join(homeDest, file), svg);
+    drawn.set(name, `/home/${file}`);
+  }
+  return /** @type {string} */ (drawn.get(name));
+};
+for (const name of new Set([...galleryPlans, HOME_3D_PLAN, HOME_PROOFS.exact.example])) {
+  if (sources[name] === undefined) {
+    homeFailures.push(`the home page shows ${name}, which is not a gallery example`);
+    continue;
+  }
+  homeDrawings[name] = drawingOf(name);
+}
+{
+  // The /3d page (ThreeDPlans.vue): each plan's drawing alone beside its 3D preview. Every asset is a
+  // gallery example (checked where `assets3d` is built), so it has a source.
+  const plans = assets3d.map((a) => ({ ...a, drawing: drawingOf(a.name) }));
+  writeFileSync(
+    join(here, ".vitepress", "theme", "three-d-data.js"),
+    `// GENERATED by sync-docs.mjs from ${PAYLOAD} and ${MANIFEST} — do not edit.\n` +
+      `export const PREVIEW = ${JSON.stringify(preview3d, null, 2)};\n\n` +
+      `export const HOME_3D_PLAN = ${JSON.stringify(HOME_3D_PLAN)};\n\n` +
+      "// `drawing`: the plan's drawing alone (`compile(…, { drawingOnly: true })`, card SR6.3).\n" +
+      `export const ASSETS_3D = ${JSON.stringify(plans, null, 2)};\n`,
+  );
+  console.log(`  ${plans.length} plans' 3D preview + drawings → .vitepress/theme/three-d-data.js, public/home/`);
+}
+/** The `viewBox` of an SVG's root, as its four numbers as printed (strings). */
+const viewBoxOf = (svg) => {
+  const m = /<svg\b[^>]*?\sviewBox="([^"]+)"/.exec(svg);
+  return m ? m[1].trim().split(/[\s,]+/) : null;
+};
+/** Three decimals at most, so a sum of two printed numbers prints no float noise. */
+const vbNum = (v) => String(Math.round(v * 1000) / 1000);
+/**
+ * One window for several drawings of one plan: the union of their own boxes, as printed numbers
+ * (strings), or null when one has no viewBox on its root.
+ */
+const unionWindow = (svgs) => {
+  const boxes = svgs.map(viewBoxOf);
+  if (boxes.some((b) => !b)) return null;
+  const [first, ...rest] = boxes.map((b) => b.map(Number));
+  let [x, y, x1, y1] = [first[0], first[1], first[0] + first[2], first[1] + first[3]];
+  for (const b of rest) {
+    x = Math.min(x, b[0]);
+    y = Math.min(y, b[1]);
+    x1 = Math.max(x1, b[0] + b[2]);
+    y1 = Math.max(y1, b[1] + b[3]);
+  }
+  return [x, y, x1 - x, y1 - y].map(vbNum);
+};
+/**
+ * `svg` framed on `window`: the root's viewBox, and the page's background rectangle (drawn over the
+ * drawing's own box) stretched to the window, so the ground a smaller drawing leaves reads as page,
+ * not as a strip past the page's edge. A frame, never an edit. `fail` hears of a drawing with no
+ * page rectangle, which is returned as it is.
+ */
+const framedOn = (window, svg, fail) => {
+  if (!window) return svg;
+  const [x, y, w, h] = viewBoxOf(svg);
+  const page = `<rect x="${x}" y="${y}" width="${w}" height="${h}" `;
+  if (!svg.includes(page)) {
+    fail();
+    return svg;
+  }
+  return svg
+    .replace(/<svg\b[^>]*>/, (root) => root.replace(/\sviewBox="[^"]*"/, ` viewBox="${window.join(" ")}"`))
+    .replace(page, `<rect x="${window[0]}" y="${window[1]}" width="${window[2]}" height="${window[3]}" `);
+};
 {
   // Exact.
   const name = HOME_PROOFS.exact.example;
@@ -561,7 +750,50 @@ const home = {};
     entrance: d.access.hasEntrance,
   };
   if (!home.exact.entrance || home.exact.rooms.some((r) => !r.reachable)) {
-    homeFailures.push(`HOME_PROOFS.exact: examples/${name}.arch is no longer reachable room by room`);
+    homeFailures.push(`HOME_PROOFS.exact: ${exampleFiles[name]} is no longer reachable room by room`);
+  }
+  // The card's picture: the plan's drawing alone (HOME_DRAWINGS).
+  home.exact.drawing = homeDrawings[name];
+
+  // The slider: the plan's drawing alone at each value, all on one window (the union of their
+  // boxes), so the scale never jumps between frames and what grew shows as grown. The reading
+  // beside it is describe()'s, of the named room, at that value.
+  const { let: knob, values, room } = HOME_PROOFS.exact;
+  const fail = (why) => homeFailures.push(`HOME_PROOFS.exact: ${knob} on ${exampleFiles[name]}: ${why}`);
+  const runs = [];
+  for (const value of values.map(String)) {
+    const set = applyLetOverride(sources[name], knob, value);
+    if (!set.ok) {
+      fail(`\`--set ${knob}=${value}\` is refused`);
+      continue;
+    }
+    const { svg, diagnostics } = compile(set.source, { noCache: true, drawingOnly: true });
+    const err = diagnostics.find((x) => x.severity === "error");
+    const r = describe(set.source).rooms.find((x) => x.id === room);
+    if (err || !svg) fail(`${value} does not compile${err ? ` (${err.code ?? err.message})` : ""}`);
+    else if (!r) fail(`it has no room \`${room}\` at ${value}`);
+    else runs.push({ value, own: set.before === value, svg, label: r.label, area_m2: r.area_m2, net: r.net_area_m2 });
+  }
+  const at = runs.findIndex((x) => x.own);
+  if (runs.length === values.length) {
+    // The page opens on the plan as it is written, and every step moves the room's area.
+    if (at < 0) fail(`none of ${values.join(", ")} is the value the plan writes`);
+    // Compare the string the page shows (WhyCards via facts-text areaText), not the raw net alone
+    // (RM9.236 (4)): a step that moves axis but not net must still fail when the UI string is unchanged.
+    const shown = (x) => (x.net !== undefined && x.net !== null ? `${x.net} m² (net)` : `${x.area_m2} m² (centreline)`);
+    if (runs.some((x, i) => i > 0 && shown(x) === shown(runs[i - 1])))
+      fail(`a step leaves ${room}'s shown area text, the figure on the page, as it was`);
+    const window = unionWindow(runs.map((x) => x.svg));
+    if (!window) fail("a drawing has no viewBox on its root to frame");
+    home.exact.knob = { let: knob, ...HOME_PROOFS.words.exact, room: runs[0].label, at };
+    home.exact.frames = runs.map((x) => {
+      const file = `${name}.${knob}-${x.value}.svg`;
+      writeFileSync(
+        join(homeDest, file),
+        framedOn(window, x.svg, () => fail("a drawing has no page rectangle")),
+      );
+      return { value: x.value, drawing: `/home/${file}`, area_m2: x.area_m2, net_area_m2: x.net };
+    });
   }
 }
 {
@@ -569,22 +801,40 @@ const home = {};
   const { example, let: name, to, lock } = HOME_PROOFS.change;
   const set = applyLetOverride(sources[example], name, to);
   if (!set.ok) {
-    homeFailures.push(`HOME_PROOFS.change: \`--set ${name}=${to}\` is refused on examples/${example}.arch`);
+    homeFailures.push(`HOME_PROOFS.change: \`--set ${name}=${to}\` is refused on ${exampleFiles[example]}`);
   } else {
-    const after = compile(set.source, { noCache: true });
+    // Both pictures are the drawing alone (card SR4c), framed on one window: the union of the two
+    // drawings' own boxes (`unionWindow`, `framedOn`). So the pair is at one scale, and what moved
+    // shows as moved, not as a drawing grown to fill its card.
+    const before = compile(sources[example], { noCache: true, drawingOnly: true });
+    const after = compile(set.source, { noCache: true, drawingOnly: true });
     const report = impact(sources[example], set.source, { lock });
+    const window = unionWindow([before.svg, after.svg]);
+    if (!window) {
+      homeFailures.push(`HOME_PROOFS.change: the drawing of ${example} has no viewBox on its root to frame`);
+    }
+    const framed = (svg) =>
+      framedOn(window, svg, () =>
+        homeFailures.push(`HOME_PROOFS.change: the drawing of ${example} has no page rectangle over its box`),
+      );
+    // The `let`'s expression as written names the file: kept to characters a URL path takes as is.
+    const beforeFile = `${example}.${name}-${set.before.replace(/[^A-Za-z0-9.-]/g, "_")}.svg`;
     const file = `${example}.${name}-${to}.svg`;
-    writeFileSync(join(homeDest, file), after.svg);
+    writeFileSync(join(homeDest, beforeFile), framed(before.svg));
+    writeFileSync(join(homeDest, file), framed(after.svg));
     home.change = {
       example,
       let: name,
       from: set.before,
       to: set.after,
+      before: `/home/${beforeFile}`,
       after: `/home/${file}`,
       changed: report.changed.length,
       held: report.held.length,
       lock,
       lockOk: report.lock?.ok === true,
+      // What the `let` counts, so the switch reads "5 houses" / "4 houses" (HOME_PROOFS.words).
+      noun: HOME_PROOFS.words.change.noun,
     };
     if (after.errors.length || !home.change.lockOk || home.change.changed === 0) {
       homeFailures.push(
@@ -603,14 +853,16 @@ const home = {};
   const cleared = !lint(source).some((x) => x.code === code);
   if (lines.length - variant.split("\n").length !== 1 || !raised || !cleared) {
     homeFailures.push(
-      `HOME_PROOFS.check: dropping \`${drop}\` from examples/${id}.arch no longer raises ${code} alone`,
+      `HOME_PROOFS.check: dropping \`${drop}\` from ${exampleFiles[id]} no longer raises ${code} alone`,
     );
   } else {
     // The flagged element is found by the diagnostic's own span, through the compiler's opt-in
     // source annotation (ADR 0007). The drawing is the compiler's; the highlight is the SITE's:
     // a style rule this script adds on the element the compiler already labels, never a shape.
     // Redline hexes as in style.css.
-    const svg = compile(variant, { noCache: true, annotate: true }).svg;
+    // The drawing alone (card SR4c): the frame below shows the plan, so the sheet round it
+    // (the title block, the tables) is not sent only to sit outside the window.
+    const svg = compile(variant, { noCache: true, annotate: true, drawingOnly: true }).svg;
     const at = `${raised.span.start}:${raised.span.end}`;
     const mark =
       `<style>polygon[data-span="${at}"][data-arch-primary]{fill:#f6d7d3;stroke:#c2362b;stroke-width:80}` +
@@ -625,7 +877,7 @@ const home = {};
     const [x0, y0] = [Math.min(...pts.map((p) => p.x)), Math.min(...pts.map((p) => p.y))];
     const [x1, y1] = [Math.max(...pts.map((p) => p.x)), Math.max(...pts.map((p) => p.y))];
     const M = 1500;
-    // The root tag only: a sheet carries width/height in mm, a plain plan carries a viewBox alone.
+    // The root tag only: a sheet carries width/height in mm, a drawing alone carries a viewBox alone.
     const frame = (s) =>
       s.replace(/<svg\b[^>]*>/, (root) => {
         const [w, h] = [x1 - x0 + 2 * M, y1 - y0 + 2 * M];
@@ -634,7 +886,7 @@ const home = {};
           .replace(/\sviewBox="[^"]*"/, ` viewBox="${x0 - M} ${y0 - M} ${w} ${h}"`);
       });
     const framedRaised = frame(svg);
-    const framedCleared = frame(compile(source, { noCache: true }).svg);
+    const framedCleared = frame(compile(source, { noCache: true, drawingOnly: true }).svg);
     if (framedRaised === svg || !framedCleared.includes(`viewBox="${x0 - M} ${y0 - M} `)) {
       homeFailures.push("HOME_PROOFS.check: the compiled SVG's root no longer carries width, height and viewBox");
     }
@@ -650,6 +902,8 @@ const home = {};
       fix: diagnosticToJson(variant, raised).fix ?? null,
       raised: `/home/${file}`,
       cleared: `/home/${id}.${code}.cleared.svg`,
+      // The two states in plain words (HOME_PROOFS.words): the plan without `drop`, and as it is.
+      words: HOME_PROOFS.words.check,
     };
   }
 }
@@ -673,26 +927,163 @@ if (homeFailures.length > 0) {
   for (const f of homeFailures) console.error(`  ✗ ${f}`);
   process.exit(1);
 }
-// Rooms and floor area of every gallery example, for the home gallery's facts lines.
+// Rooms and floor area of every gallery plan, the showcase set's included (the home gallery shows
+// it since card SR4), for the home gallery's facts lines.
 const exampleFacts = {};
-for (const name of examples) {
+for (const name of published) {
   const t = describe(sources[name]).totals;
   // Net when describe() has it (the playground's rule, playground/src/facts-line.js `areaText`).
   exampleFacts[name] = { rooms: t.rooms, floor_area_m2: t.floor_area_m2, net_floor_area_m2: t.net_floor_area_m2 };
 }
 writeFileSync(
   join(here, ".vitepress", "theme", "home-data.js"),
-  "// GENERATED by sync-docs.mjs (HOME_PROOFS) from examples/ and docs/gallery/ — do not edit.\n" +
+  "// GENERATED by sync-docs.mjs (HOME_PROOFS) from examples/, examples/showcase/ and docs/gallery/ — do not edit.\n" +
     `export const HOME = ${JSON.stringify(home, null, 2)};\n\n` +
-    "// How many example plans this build compiled into the site: the proof line's N.\n" +
-    `export const EXAMPLE_COUNT = ${examples.length};\n\n` +
-    `export const EXAMPLE_FACTS = ${JSON.stringify(exampleFacts, null, 2)};\n`,
+    "// How many example plans this build compiled into the site (the rows of EXAMPLE_ROWS, which the\n" +
+    "// playground's menu counts too; a theme variant is not a plan): the proof line's N.\n" +
+    `export const EXAMPLE_COUNT = ${planCount};\n\n` +
+    `export const EXAMPLE_FACTS = ${JSON.stringify(exampleFacts, null, 2)};\n\n` +
+    "// The drawing alone (`compile(…, { drawingOnly: true })`) of each plan the home page pictures.\n" +
+    "/** @type {Record<string, string>} */\n" +
+    `export const HOME_DRAWINGS = ${JSON.stringify(homeDrawings, null, 2)};\n`,
 );
 console.log("  3 home page proofs → public/home/  (+ .vitepress/theme/home-data.js)");
 
+// THE /words PAGE: ten words, each with one picture of the same small house and one sentence
+// (words.mjs, which finds what each picture emphasises in the compiled drawing and fails when it
+// cannot). The pictures go to public/word-pictures/, cleared first so a renamed card leaves no stale
+// file; the cards go to the theme's data module, which only the page's own component imports.
+let words;
+try {
+  words = wordsPage(repo, { compile, describe, lint, EXPORT_FORMATS });
+} catch (e) {
+  console.error(`\nsync-docs FAILED — the /words page: ${e.message}`);
+  process.exit(1);
+}
+{
+  const dest = join(publicDir, PICTURE_ROUTE.slice(1));
+  rmSync(dest, { recursive: true, force: true });
+  mkdirSync(dest, { recursive: true });
+  for (const [file, svg] of Object.entries(words.files)) writeFileSync(join(dest, file), svg);
+  writeFileSync(
+    join(themeDir, "words-data.js"),
+    `// GENERATED by sync-docs.mjs from ${words.plan} and docs-site/words.mjs — do not edit.\n` +
+      `export const WORDS_PAGE = ${JSON.stringify({ plan: words.plan, cards: words.cards }, null, 2)};\n`,
+  );
+  console.log(
+    `  ${words.cards.length} words, ${Object.keys(words.files).length} pictures → public${PICTURE_ROUTE}/  (+ .vitepress/theme/words-data.js)`,
+  );
+}
+
+// THE /features PAGE: every feature one tile, with the pictures the compiler draws of plans in the
+// repo, one sentence and one link (features.mjs, which fails when a tile cannot show what it
+// claims). The pictures go to public/feature-pictures/, cleared first so a renamed tile leaves no
+// stale file; the tiles go to the theme's data module, which only the page's own component imports.
+let features;
+try {
+  features = featuresPage(repo, core);
+} catch (e) {
+  console.error(`\nsync-docs FAILED — the /features page: ${e.message}`);
+  process.exit(1);
+}
+{
+  const dest = join(publicDir, FEATURE_PICTURES.slice(1));
+  rmSync(dest, { recursive: true, force: true });
+  mkdirSync(dest, { recursive: true });
+  for (const [file, svg] of Object.entries(features.files)) writeFileSync(join(dest, file), svg);
+  writeFileSync(
+    join(themeDir, "features-data.js"),
+    "// GENERATED by sync-docs.mjs from docs-site/features.mjs — do not edit.\n" +
+      `export const FEATURES_PAGE = ${JSON.stringify({ cards: features.cards }, null, 2)};\n`,
+  );
+  console.log(
+    `  ${features.cards.length} feature tiles, ${Object.keys(features.files).length} pictures → public${FEATURE_PICTURES}/  (+ .vitepress/theme/features-data.js)`,
+  );
+}
+
+// THE SIMULATED DEMOS (card RM9.244): a chat, a code editor and the command line, and the still from
+// a picture (demos.mjs, which runs the real tools and fails when the script no longer holds). The
+// command line is the built `dist/cli.js` itself, run in a fresh folder. The pictures go to
+// public/demo-pictures/, cleared first; the demos go to the theme's data module, which only the
+// component that draws them (components/SimDemo.vue) imports.
+let demos;
+try {
+  const cli = join(repo, "dist", "cli.js");
+  const run = async (argv, cwd) => {
+    // A generous limit for a slow CI runner; each command takes well under a second here.
+    const r = spawnSync(process.execPath, [cli, ...argv], { cwd, encoding: "utf8", timeout: 60_000 });
+    const failure = r.error ? r.error.message : r.signal ? `stopped by ${r.signal}` : undefined;
+    return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "", ...(failure ? { failure } : {}) };
+  };
+  demos = await demosPage(repo, core, run);
+} catch (e) {
+  console.error(`\nsync-docs FAILED — the demos: ${e.message}`);
+  process.exit(1);
+}
+{
+  const dest = join(publicDir, DEMO_PICTURES.slice(1));
+  rmSync(dest, { recursive: true, force: true });
+  mkdirSync(dest, { recursive: true });
+  for (const [file, svg] of Object.entries(demos.files)) writeFileSync(join(dest, file), svg);
+  writeFileSync(
+    join(themeDir, "demos-data.js"),
+    "// GENERATED by sync-docs.mjs from docs-site/demos.mjs — do not edit.\n" +
+      `export const DEMOS_PAGE = ${JSON.stringify({ demos: demos.demos }, null, 2)};\n`,
+  );
+  console.log(
+    `  ${Object.keys(demos.demos).length} demos, ${Object.keys(demos.files).length} pictures → public${DEMO_PICTURES}/  (+ .vitepress/theme/demos-data.js)`,
+  );
+}
+
+// PICTURES ON THE CONTENT PAGES (page-pictures.mjs, card RM9.245): a figure goes into the SITE copy
+// of a canonical doc written above (its raw /<route>.md copy keeps the canonical bytes), or, on a
+// hand-written page, where the page writes <PagePictures id="…" />. The pictures go to
+// public/page-pictures/, cleared first so a renamed figure leaves no stale file.
+let figures;
+try {
+  figures = pagePictures(repo, core, features);
+  const byPage = new Map();
+  for (const f of figures.figures) byPage.set(f.page, [...(byPage.get(f.page) ?? []), f]);
+  for (const [src, list] of byPage) {
+    const row = [...PAGES, ...SITE_PAGES].find(([s]) => s === src);
+    if (!row) throw new Error(`${src} is not a page this script publishes`);
+    if (PAGES.includes(row)) {
+      const file = join(here, row[1]);
+      writeFileSync(file, insertFigures(readFileSync(file, "utf8"), list, src));
+    } else
+      for (const f of list) {
+        const tag = `<PagePictures id="${f.id}" />`;
+        if (!f.component || readFileSync(join(repo, src), "utf8").split(tag).length !== 2)
+          throw new Error(`${src} must write ${tag} once, on a line of its own`);
+      }
+  }
+} catch (e) {
+  console.error(`\nsync-docs FAILED — the pictures on the content pages: ${e.message}`);
+  process.exit(1);
+}
+{
+  const dest = join(publicDir, PAGE_PICTURE_ROUTE.slice(1));
+  rmSync(dest, { recursive: true, force: true });
+  for (const [file, svg] of Object.entries(figures.files)) {
+    mkdirSync(dirname(join(dest, file)), { recursive: true });
+    writeFileSync(join(dest, file), svg);
+  }
+  // Only the figures a hand-written page places itself: their component reads this module.
+  const placed = Object.fromEntries(figures.figures.filter((f) => f.component).map((f) => [f.id, f.html]));
+  writeFileSync(
+    join(themeDir, "page-pictures-data.js"),
+    "// GENERATED by sync-docs.mjs from docs-site/page-pictures.mjs — do not edit.\n" +
+      `export const PAGE_PICTURES = ${JSON.stringify(placed, null, 2)};\n`,
+  );
+  console.log(
+    `  ${figures.figures.length} figures on ${new Set(figures.figures.map((f) => f.page)).size} pages, ${Object.keys(figures.files).length} pictures → public${PAGE_PICTURE_ROUTE}/  (+ .vitepress/theme/page-pictures-data.js)`,
+  );
+}
+
 // The hand-written pages' raw markdown at /<route>.md. Last, because it needs the built core (the
 // home page's facts band is `describe()`, the agent gallery's sheet names come from
-// `compile().pages`) and the home hero chosen above; the transform lives in site-markdown.mjs.
+// `compile().pages`), the home hero chosen above and the /words and /features cards; the transform
+// lives in site-markdown.mjs.
 for (const [src, dest] of SITE_PAGES) {
   const md = siteMarkdown(src, {
     repo,
@@ -701,8 +1092,12 @@ for (const [src, dest] of SITE_PAGES) {
     encodePlanHash,
     levelSvgName,
     playground: PLAYGROUND,
-    exampleCount: examples.length,
+    exampleCount: planCount,
     hero: home.hero,
+    words,
+    features,
+    demos,
+    pagePictures: figures,
   });
   writeFileSync(join(publicDir, dest), md);
   console.log(`  ${src} → public/${dest}  (+ /${dest})`);

@@ -1,0 +1,10 @@
+# DS23: a mono roof inside a parapet. The roof's outline is the inner face of a closed exterior wall that writes its
+# own height, above the roof: the wall's top is drawn, and the roof is seen up to it.
+plan "Parapet" {
+  units mm
+  height 3000
+  wall id=shell exterior thickness 200 height 3600 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+  room id=hall at (0,0) size 8000x6000 label "Hall" uses living
+  door id=front on shell at 2000 width 1000
+  roof polygon (100,100) (7900,100) (7900,5900) (100,5900) rise left pitch 3 eaves 3000
+}

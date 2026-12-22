@@ -152,7 +152,7 @@ update all three by hand). The mirrors carry the SVGs + `favicon-32` + `apple-to
 | `archlang-og.png` | 1200×630 social card | yes |
 
 **Seven raster variants left this repository on 2026-08-26** and now live in the private
-growth repo at `archcanvas-growth/archive/archlang/brand-rasters/`: the five icon PNGs
+lab repo at `archlang-lab/plans/archlang-dev-history/brand-rasters/`: the five icon PNGs
 (`archlang-icon.png`, `-black.png`, `-plum.png`, `-app.png`, `-app-plum.png`) and the two
 2840×396 wordmark lockups (`archlang-wordmark-dark.png`, `-light.png`). Nothing referenced
 them — not the sites, not the README, not `test/brand-assets.test.ts` — so they were 399 KB
@@ -166,8 +166,8 @@ the master rather than restoring an archived PNG. The master is the source; a ra
 |---|---|---|
 | README header (dark/light `<picture>`) | `README.md` | `archlang-wordmark.svg`, `-black.svg` |
 | Docs site favicon / nav / OG | `docs-site/.vitepress/config.ts` | `archlang-icon-plum.svg` (favicon + `nav logo`), `archlang-favicon-32.png`, `archlang-apple-touch.png`, `archlang-og.png` |
-| Playground page | `playground/index.html` | `archlang-icon-plum.svg` (favicon), `archlang-apple-touch.png`, `archlang-og.png`, `archlang-icon.svg` (header) |
-| Playground embed viewer | `playground/embed.html` | `archlang-icon-plum.svg` (favicon), `archlang-icon.svg` (header) |
+| Playground page | `playground/index.html` | `archlang-icon-plum.svg` (favicon + header), `archlang-apple-touch.png`, `archlang-og.png` |
+| Playground embed viewer | `playground/embed.html` | `archlang-icon-plum.svg` (favicon), `archlang-icon-black.svg` (header) |
 
 When you change a referenced asset, rebuild both sites (`npm run docs:build`,
 `npm run playground:build`) and confirm they stay clean.

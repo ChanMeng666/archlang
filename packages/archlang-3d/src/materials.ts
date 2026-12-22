@@ -54,20 +54,19 @@ const m = (srgb: string, roughness: number, metallic = 0, alpha = 1): SlotMateri
 });
 
 /**
- * The palette: warm and quiet, a furnished Scandinavian interior rather than a massing model —
- * light oak and walnut, warm grey upholstery, off-white linen and ceramics, a pale stone worktop,
- * brushed steel, a sage-grey kitchen and muted greens outdoors.
+ * Light oak and walnut sit beside muted eucalyptus upholstery. Warm linen, cool porcelain
+ * and darker brushed steel separate the bed, basin and fittings under the same daylight.
  */
 export const PALETTE: Readonly<Record<Exclude<MaterialSlot, "body">, SlotMaterial>> = {
   wood: m("#c6a785", 0.75),
   wood_dark: m("#7b5b44", 0.7),
-  fabric: m("#968f85", 0.95),
-  cushion: m("#bfb7ab", 0.95),
-  linen: m("#f3efe7", 0.9),
+  fabric: m("#617d7b", 0.95),
+  cushion: m("#809794", 0.95),
+  linen: m("#faf4e7", 0.9),
   wool: m("#a7ac98", 1),
-  ceramic: m("#f6f4f0", 0.25),
+  ceramic: m("#f2f7f8", 0.25),
   stone: m("#d8d4cc", 0.45),
-  metal: m("#aeb2b4", 0.35, 1),
+  metal: m("#818f99", 0.35, 1),
   glass: m("#c9dee6", 0.05, 0, 0.35),
   appliance: m("#dcdcd8", 0.35),
   screen: m("#2e3033", 0.2),
@@ -104,7 +103,7 @@ const GLASS = m("#bcd6e0", 0.05, 0, 0.4);
 export const KIND_PALETTE = {
   slab: m("#bdb6ab", 0.9),
   column: m("#e6e1d8", 0.85),
-  wall: m("#f2f0eb", 0.9),
+  wall: m("#fffdf8", 0.9),
   door: DOOR_OAK,
   "window:frame": FRAME_BRONZE,
   "window:glass": GLASS,
@@ -159,7 +158,67 @@ export const TRIM_MATERIAL = {
  * plan, read as the section through a model whose roof is lifted off. A display convention of the
  * viewer, not a material: the GLB has no cap.
  */
-export const WALL_CAP_SRGB = "#8f877d";
+export const WALL_CAP_SRGB = "#777169";
+
+/**
+ * The light theme and GLB share building colours. The dark (blueprint) theme is viewer-only.
+ * `edge` colours the outlines and `cap` the top of a cut wall.
+ */
+export const THEMES = {
+  light: {
+    background: "#f7f5f0",
+    edge: "#817b73",
+    cap: WALL_CAP_SRGB,
+    colors: Object.fromEntries(Object.entries(KIND_PALETTE).map(([k, v]) => [k, v.srgb])) as Record<string, string>,
+  },
+  dark: {
+    background: "#0f2235",
+    edge: "#90b0c8",
+    cap: "#b7d3e6",
+    colors: {
+      slab: "#20384f",
+      floor: "#12355c",
+      column: "#3b5b78",
+      wall: "#2e4d6a",
+      roof: "#14283c",
+      door: "#7aa6c9",
+      "window:frame": "#5d86a8",
+      "window:glass": "#86c5ee",
+      "door:frame": "#5d86a8",
+      "door:glass": "#86c5ee",
+      // The trim and the balustrade (card RM8.6): a reveal as its frame, a sill and a board as a
+      // door, a cased opening's trim as a door, a handrail as a window frame.
+      "window:reveal": "#5d86a8",
+      "window:sill": "#7aa6c9",
+      "window:board": "#7aa6c9",
+      "opening:lining": "#7aa6c9",
+      "opening:casing": "#7aa6c9",
+      "stair:rail": "#3b5b78",
+      "wall:demolish": "#e07a5f",
+      furniture: "#3f6a8f",
+      stair: "#5d86a8",
+    } as Record<string, string>,
+  },
+} as const;
+
+/**
+ * The replay's lights (visual-assets V9): directions are world vectors (X plan x, Y up, Z plan y)
+ * toward the light; the end camera looks from azimuth −32° (`END_AZIMUTH`), so the key, from the
+ * west and a little south, lights one of the two wall faces it sees and leaves the other in the
+ * sky's half-light. No shadow maps: on SwiftShader a 2048² PCF map for the key cost ~55% more per
+ * frame (1600 × 900, measured for V9), over the card's ~30% budget.
+ */
+export const LIGHT = {
+  sky: 0xf8fbff,
+  ground: 0xd9d2c7,
+  hemi: 1.68,
+  keyColour: 0xfffaf2,
+  key: 2.35,
+  keyFrom: [-1, 1.65, 0.18] as [number, number, number],
+  fillColour: 0xe4ecf5,
+  fill: 0.55,
+  fillFrom: [0.85, 0.66, -0.7] as [number, number, number],
+} as const;
 
 /**
  * The floor finishes a room's floor is laid in (visual-assets V9): colour only, no texture. The first
@@ -190,9 +249,9 @@ export type FloorFinish = (typeof FLOOR_FINISHES)[number];
  * and a polished concrete grey of its own.
  */
 export const FINISH_PALETTE: Readonly<Record<FloorFinish, SlotMaterial>> = {
-  timber: m("#cdb596", 0.6),
-  tile: m("#e3e1db", 0.35),
-  neutral: m("#e8e2d7", 0.9),
+  timber: m("#d7b995", 0.6),
+  tile: m("#d5d6d6", 0.35),
+  neutral: m("#d2cec4", 0.9),
   carpeting: PALETTE.wool,
   stone: PALETTE.stone,
   deck: PALETTE.wood,
@@ -318,6 +377,13 @@ export const FENCE_PALETTE: Readonly<Record<RFence["style"], SlotMaterial>> = {
 };
 
 /**
+ * A balcony's railing's material (backlog VA.2): the post-and-rail fence's entry whole, its colour
+ * and its roughness (`FENCE_PALETTE.post`; the core draws the railing in line ink only). Ledgered
+ * `outdoor-rail-colour-default`; the GLB writes it as `fence:balcony`.
+ */
+export const BALCONY_RAIL_PALETTE: SlotMaterial = FENCE_PALETTE.post;
+
+/**
  * The ground plane the replay draws round the building (card RM8.3): in the viewer only, never in
  * the Mesh3D or the GLB, which hold only what the plan's elements build. Its top is the lowest
  * storey's floor level (its slab's top), so a garden's surfaces lie flush in it; it reaches
@@ -329,14 +395,17 @@ export const GROUND_PLANE = { light: "#e2ddd3", dark: "#16293d", marginMm: 6000 
 
 /**
  * An `outdoor` or `fence` colour under a replay theme: its own on the light theme; on the dark one,
- * 60% of the way to `toward` (the theme's floor colour), the arithmetic of `slotColour`.
+ * 60% of the way to `toward` (the theme's floor colour).
  */
 export function siteColour(own: string, theme: "light" | "dark", toward: string): string {
-  if (theme === "light") return own;
+  return theme === "light" ? own : tint(own, toward, 0.4);
+}
+
+function tint(own: string, toward: string, retain: number): string {
   const mix = (i: number): string => {
     const a = Number.parseInt(own.slice(i, i + 2), 16);
     const b = Number.parseInt(toward.slice(i, i + 2), 16);
-    return Math.round(a * 0.4 + b * 0.6)
+    return Math.round(a * retain + b * (1 - retain))
       .toString(16)
       .padStart(2, "0");
   };
@@ -355,39 +424,34 @@ export function linearRgb(hex: string): [number, number, number] {
 
 /**
  * A slot's viewer colour under a replay theme: the palette itself on the light theme; on the dark
- * (blueprint) theme, 60% of the way from the palette to the theme's furniture colour, so materials
+ * (blueprint) theme, 40% of the way from the palette to the theme's furniture colour, so materials
  * stay told apart without leaving the theme. Each channel is one float multiply-add of 0–255
  * integers, rounded to a whole channel value: basic IEEE-754 operations, correctly rounded in
  * every engine, so every engine agrees.
  */
 export function slotColour(slot: Exclude<MaterialSlot, "body">, theme: "light" | "dark", furniture: string): string {
   const own = PALETTE[slot].srgb;
-  if (theme === "light") return own;
-  const mix = (i: number): string => {
-    const a = Number.parseInt(own.slice(i, i + 2), 16);
-    const b = Number.parseInt(furniture.slice(i, i + 2), 16);
-    return Math.round(a * 0.4 + b * 0.6)
-      .toString(16)
-      .padStart(2, "0");
-  };
-  return `#${mix(1)}${mix(3)}${mix(5)}`;
+  return theme === "light" ? own : tint(own, furniture, 0.6);
 }
 
 /**
- * A floor finish's viewer colour under a replay theme: the finish itself on the light theme; on the
- * dark one, 60% of the way to the theme's floor colour (the same arithmetic as `slotColour`).
+ * In the dark theme keep timber, neutral flooring and tile on separate steps of lightness.
+ * Mix tile towards a grey of the floor tint so it stays distinct from water. Explicit site
+ * finishes such as paving keep the same mix inside and outside.
  */
 export function finishColour(finish: FloorFinish, theme: "light" | "dark", floor: string): string {
   const own = FINISH_PALETTE[finish].srgb;
   if (theme === "light") return own;
-  const mix = (i: number): string => {
-    const a = Number.parseInt(own.slice(i, i + 2), 16);
-    const b = Number.parseInt(floor.slice(i, i + 2), 16);
-    return Math.round(a * 0.4 + b * 0.6)
+  if (finish === "tile") {
+    const channels = [1, 3, 5].map((i) => Number.parseInt(floor.slice(i, i + 2), 16));
+    const grey = Math.round(channels.reduce((sum, c) => sum + c, 0) / 3)
       .toString(16)
       .padStart(2, "0");
-  };
-  return `#${mix(1)}${mix(3)}${mix(5)}`;
+    return tint(own, `#${grey.repeat(3)}`, 0.47);
+  }
+  if (finish === "timber") return tint(own, floor, 0.43);
+  if (finish === "neutral") return tint(own, floor, 0.44);
+  return siteColour(own, theme, floor);
 }
 
 /** A node's shells grouped by slot, in `MATERIAL_SLOTS` order (untagged `body` first). */
@@ -400,4 +464,154 @@ export function slotGroups(shells: readonly Shell[]): Array<{ slot: MaterialSlot
     else by.set(k, [s]);
   }
   return MATERIAL_SLOTS.filter((k) => by.has(k)).map((slot) => ({ slot, shells: by.get(slot) as Shell[] }));
+}
+
+// Corner normals for the shared material runs. Only the drawing buffers split at a crease.
+// The original Shell indices still describe the closed solid.
+type Vec = [number, number, number];
+
+const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const unit = (v: Vec, length = Math.sqrt(dot(v, v))): Vec => {
+  return length ? [v[0] / length, v[1] / length, v[2] / length] : [0, 0, 0];
+};
+const cross = (a: Vec, b: Vec): Vec => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+
+/**
+ * Approximate a corner angle by the chord of a quarter of the angle (two half-angle steps).
+ * The common scale cancels. Weighting by angle keeps a quad's diagonal from biasing a cylinder
+ * towards the face with two incident triangles. No engine-dependent trigonometry in the GLB.
+ */
+function angleWeight(a: Vec, b: Vec): number {
+  const cosine = dot(unit(a), unit(b));
+  const half = Math.sqrt(Math.max(0, 2 + 2 * cosine));
+  return Math.sqrt(Math.max(0, 2 - Math.sqrt(2 + half)));
+}
+
+// A binary grid: each component fits in a float32 exactly. Rounding three components
+// changes length by at most sqrt(3) / (2 * 2^20), below glTF-Validator's 0.00674.
+const snap = (x: number) => Math.round(x * 1048576) / 1048576 || 0;
+
+/**
+ * Split each vertex into fans separated by creases. Only the two ends of a shared, oppositely
+ * directed edge can join: a coincident point, another shell or a cap on a tube cannot contribute.
+ * Order of triangles and corners is preserved, including the replay's material and door runs.
+ * Positions stay in integer µm until the caller chooses the display or export units.
+ */
+export function shadedGeometry(positions: readonly number[], indices: readonly number[]) {
+  const count = indices.length;
+  const parent = new Uint32Array(count);
+  const faces: Vec[] = [];
+  // A batch can contain several shells at different heights. Identify a flat top
+  // by adjacent coplanar faces, never by the highest point in the batch.
+  // Leave a single quad alone: it can be one strip of a rounded edge.
+  // In a larger cap every triangle either touches two coplanar neighbours or
+  // touches one that does. Mark the whole group, including the two end ears.
+  const first = new Uint32Array(count / 3);
+  const caps = new Uint8Array(count / 3);
+  const link = (face: number, neighbour: number) => {
+    const prior = first[face]!;
+    if (!prior) first[face] = neighbour + 1;
+    else {
+      caps[face] = 1;
+      caps[prior - 1] = 1;
+      caps[neighbour] = 1;
+    }
+  };
+  const level = ([x, y, z]: Vec) => x === 0 && y > 0 && z === 0;
+  const weights = new Float64Array(count);
+  const edges = new Map<number, number>();
+  const stride = positions.length / 3;
+  const next = (i: number) => (i % 3 === 2 ? i - 2 : i + 1);
+  const side = (i: number, j: number): Vec => {
+    const a = 3 * indices[i]!,
+      b = 3 * indices[j]!;
+    return [
+      positions[b]! - positions[a]!,
+      positions[b + 1]! - positions[a + 1]!,
+      positions[b + 2]! - positions[a + 2]!,
+    ];
+  };
+  const root = (i: number) => {
+    while (parent[i] !== i) {
+      parent[i] = parent[parent[i]!]!;
+      i = parent[i]!;
+    }
+    return i;
+  };
+  for (let t = 0; t < count; t += 3) {
+    // A narrow fillet has almost the same corner angle as the broad panel beside it.
+    // Weight by triangle area too, so the fillet cannot bow the shading across the panel.
+    // The cross product gives twice the area. Its common factor cancels on normalisation.
+    const areaVector = cross(side(t, t + 1), side(t, t + 2));
+    const twiceArea = Math.sqrt(dot(areaVector, areaVector));
+    const normal = unit(areaVector, twiceArea);
+    faces.push(normal);
+    for (let i = t; i < t + 3; i++) parent[i] = i;
+    for (let i = t; i < t + 3; i++) {
+      const j = next(i);
+      weights[i] = twiceArea * angleWeight(side(i, j), side(i, next(j)));
+      const a = indices[i]!,
+        b = indices[j]!;
+      const other = edges.get(b * stride + a);
+      if (other === undefined) {
+        edges.set(a * stride + b, i);
+        continue;
+      }
+      edges.delete(b * stride + a);
+      // The same 30° crease as the viewer’s outlines. Even the rounded corners of a
+      // 45° slab bevel must stay separate from its flat top.
+      const adjacent = Math.floor(other / 3);
+      if (dot(normal, faces[adjacent]!) > Math.sqrt(3) / 2) {
+        if (level(normal) && level(faces[adjacent]!)) {
+          link(t / 3, adjacent);
+          link(adjacent, t / 3);
+        }
+        parent[root(i)] = root(next(other));
+        parent[root(j)] = root(other);
+      }
+    }
+  }
+
+  const vertices: number[] = [],
+    triangles: number[] = [],
+    normals: number[] = [];
+  const fans = new Map<number, number>();
+  const sums: Vec[] = [];
+  // Within each smooth fan the coplanar top triangles form one supporting plane.
+  // Give that group the full weight at the join: a tangent side must meet it level.
+  // This is independent of the cap diagonal and leaves a sharp rim's other fan alone.
+  const onCap = new Uint8Array(count);
+  for (let i = 0; i < count; i++) {
+    const fan = root(i);
+    let v = fans.get(fan);
+    if (v === undefined) {
+      v = sums.length;
+      fans.set(fan, v);
+      const at = indices[i]! * 3;
+      vertices.push(positions[at]!, positions[at + 1]!, positions[at + 2]!);
+      sums.push([0, 0, 0]);
+    }
+    triangles.push(v);
+    const n = faces[Math.floor(i / 3)]!,
+      w = weights[i]!,
+      sum = sums[v]!;
+    if (caps[Math.floor(i / 3)]) onCap[v] = 1;
+    sum[0] += n[0] * w;
+    sum[1] += n[1] * w;
+    sum[2] += n[2] * w;
+  }
+  for (let v = 0; v < sums.length; v++) {
+    if (onCap[v]) {
+      normals.push(0, 1, 0);
+      continue;
+    }
+    const [x, y, z] = unit(sums[v]!);
+    if (x || y || z) normals.push(snap(x), snap(y), snap(z));
+    else normals.push(0, 1, 0); // A zero-area triangle still needs a unit normal in glTF.
+  }
+  return { positions: vertices, indices: triangles, normals };
 }

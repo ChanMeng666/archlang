@@ -1,35 +1,24 @@
 ---
 description: Add a new ArchLang element via the registry convention
+disable-model-invocation: true
 ---
 
 # Add a new element
 
-Elements are added through the registry, never a `switch`. Dispatch (parse / resolve / render)
-goes through `src/elements/defs.ts`. The checklist of every OTHER place a kind must be named (the
-types, the exhaustive per-kind switches, the `KIND_FACETS` row), each with the `tsc` error or test
-that catches it, is "The checklist" below: work down it.
+Elements go through the registry (`src/elements/defs.ts`), never a `switch`. Every other place a
+kind is named, with the `tsc` error or test that catches it, is "The checklist" below.
 
 ## Steps
 
-1. **Create `src/elements/<name>.ts`** exporting an `ElementDef` (follow an existing module in
-   `src/elements/` as the template — e.g. a simple leaf element). Give it a `transform(el, t)`
-   so a `place`d component can carry it (`test/transform-seam.test.ts` requires one on every
-   built-in); flip any handed fact when `t.reflected`.
+1. **Create `src/elements/<name>.ts`** exporting an `ElementDef` (an existing leaf element is the
+   template), with a `transform(el, t)` so a `place`d component can carry it; flip any handed fact
+   when `t.reflected`.
 
-2. **Register it in `src/elements/defs.ts`.** Add it to the registry so parse, resolve, and
-   render all dispatch to it automatically, and append its keyword to `KEYWORDS.element`. Then
-   add the kind to `ElementKind`/`AstElement` (`src/ast.ts`) and `ResolvedElement` (`src/ir/types.ts`)
-   and answer every `tsc` error that raises (the rows of "The checklist"). Do not add
-   a new per-kind `switch` or kind list; a yes/no question about kinds is a `KIND_FACETS` field
-   (`src/elements/facets.ts`).
+2. **Register it** in `BUILTIN_DEFS` and `KEYWORDS.element`, add the kind to the types, and answer
+   every `tsc` error that raises (the rows of "The checklist"). A yes/no question about kinds is a
+   `KIND_FACETS` field (`src/elements/facets.ts`), never a new per-kind `switch` or kind list.
 
-3. **Keep the compiler pure.** No I/O, no `Date.now()`, no `Math.random()` in the element module.
-   Coordinates are millimetres; origin top-left, +x right, +y down. Route number formatting
-   through `fmt0`, `fmt2`, `fmt3`, `fmt4` (`src/num-format.ts`) so output stays byte-stable. Errors for bad user source are **returned** as a
-   `Diagnostic` with a byte `span` and a catalogued `E_*`/`W_*` code in its family file `src/error-catalog/<family>.ts`
-   (a test enforces every raised code has an entry), never thrown.
-
-4. **Declare `drawCost` and the range inputs.** `drawCost(resolved)` is an upper bound on the
+3. **Declare `drawCost` and the range inputs.** `drawCost(resolved)` is an upper bound on the
    primitives `render()` emits (`src/draw-budget.ts`; without it the kind is estimated at
    `DEFAULT_DRAW_COST`, wrong for anything that grows with its size); `test/drawing-budget.test.ts`
    checks estimate >= drawn. `bounds()` must list every point drawn and `measures()` every other
@@ -37,37 +26,29 @@ that catches it, is "The checklist" below: work down it.
    resolver holds both to `MODEL_RANGE_MM` (`E_OUT_OF_RANGE`). Any loop the element runs is
    charged to the step budget (`src/expr.ts`) or capped by a constant, before it allocates.
 
-5. **Add unit tests in `test/`** covering parse, resolve, and render for the new element.
+4. **Add unit tests in `test/`** covering parse, resolve, and render for the new element.
 
-6. **`npm run gen:all`** — if the element introduces new tokens/keywords, the generated spec,
-   grammars, GBNF, and schemas must pick them up. (Regeneration is source-driven; never hand-edit
-   the generated artifacts — the recipe is `.claude/commands/regen.md`.)
+5. **`npm run gen:all`** — new tokens/keywords move the generated spec, grammars, GBNF and schemas.
 
-7. **Follow `.claude/commands/verify-loop.md`** — `npm run check:quick` green locally, then the
-   PR's CI green.
+6. **Keep `examples/studio.arch` lint-clean and import-free** (`test/world.test.ts`): use inline
+   `furniture <fixture>` there, not imports.
 
-## Remember
-
-`examples/studio.arch` is the flagship and must stay **lint-clean and import-free**
-(`test/world.test.ts` asserts it compiles from a single file with no World). If your element
-changes anything the flagship exercises, keep it clean — use inline `furniture <fixture>` there,
-not imports.
+7. **`CHANGELOG.md`**: an `### Added` line under `[Unreleased]`. **Prove it through the CLI**
+   (`npm run cli --` `compile`, `describe --json` and `lint --json` on a plan that uses the kind and on
+   the examples, which must not move), then `npm run check:quick`, push, and read the PR's CI.
 
 ## The checklist
 
-Each row is a place a new
-kind must be named, and what fails when it is forgotten. Derived from commit `176bba0f` (`outdoor`
-and `fence`) and from a scratch kind `"zzz"` appended to `BUILTIN_DEFS`, `ElementKind`,
-`AstElement` and `ResolvedElement`: every `tsc` row below is an error that scratch kind raised.
-A row with no failing check is a gap; say so in the PR rather than relying on review.
+Each row is a place a new kind is named and what fails when it is forgotten. A row with no failing
+check is a gap: say so in the PR.
 
 ### The registry (one module, one line)
 
 | Place | What it holds | Caught by |
 | --- | --- | --- |
 | `src/elements/<name>.ts` | the `ElementDef`: parse, resolve, render, `bounds()`, `measures()`, `drawCost`, `transform` | `test/transform-seam.test.ts` (a `transform` on every built-in), `test/drawing-budget.test.ts` (estimate ≥ drawn), `test/model-range.test.ts` |
-| `src/elements/defs.ts` `BUILTIN_DEFS` | the def, appended at the END (order is id assignment and resolve order) | `test/element-keyword-drift.test.ts`, `test/element-facets.test.ts` |
-| `src/grammar/tokens.ts` `KEYWORDS.element` | the keyword, at the END, in `BUILTIN_DEFS` order | `test/element-keyword-drift.test.ts`, `test/element-facets.test.ts` |
+| `src/elements/defs.ts` `BUILTIN_DEFS` | the def, appended at the end (order is id assignment and resolve order) | `test/element-keyword-drift.test.ts`, `test/element-facets.test.ts` |
+| `src/grammar/tokens.ts` `KEYWORDS.element` | the keyword, at the end, in `BUILTIN_DEFS` order | `test/element-keyword-drift.test.ts`, `test/element-facets.test.ts` |
 
 ### The types
 
@@ -94,9 +75,9 @@ A row with no failing check is a gap; say so in the PR rather than relying on re
 
 `CROPPED` (`src/cli/review.ts`), `SHELL_KINDS` (`src/furnish.ts`), `STACKED_KINDS`
 (`src/keep.ts`), `UNPROJECTED_KINDS` (`src/plan-json/to-json.ts`), `OPENING_KINDS` (`src/plan-json/from-json.ts`) and the label
-fallback of `elementLabelOf` (`src/scene-build.ts`) are BUILT from the table: write the row, not
+fallback of `elementLabelOf` (`src/scene-build.ts`) are built from the table: write the row, not
 the set. `VERTICAL_KINDS` (`src/vertical.ts`, a public tuple) and `STYLE_KEYS` (`src/theme.ts`,
-whose key order feeds the generated spec) are HELD to it by `test/element-facets.test.ts`.
+whose key order feeds the generated spec) are held to it by `test/element-facets.test.ts`.
 A kind marked `unprojected` needs a `DROPPED_WORDS` entry (`src/cli/serialize.ts`): `tsc`, since
 that table is a `Record` over `PlanJsonDroppedClause`.
 
@@ -113,5 +94,4 @@ that table is a `Record` over `PlanJsonDroppedClause`.
   `OpeningJson.kind` type (`types.ts`; `"door"`, `"window"`, `"opening"`) and the `openings[].kind`
   enum of `PLAN_JSON_SCHEMA` (`schema.ts`) (which `schemas/plan.schema.json` is generated from). A kind marked `opening`
   in `KIND_FACETS` also needs both.
-- Generated artifacts (grammars, spec, GBNF, schemas): `npm run gen:all`, then `check:drift` (the
-  recipe is `.claude/commands/regen.md`).
+- Generated artifacts (grammars, spec, GBNF, schemas): `npm run gen:all`.

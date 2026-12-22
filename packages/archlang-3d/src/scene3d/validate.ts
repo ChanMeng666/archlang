@@ -1,10 +1,12 @@
 /**
- * The Scene3D v0 validator: zero dependencies, so it runs in the browser bundle. It checks what
+ * The Scene3D v1 validator: zero dependencies, so it runs in the browser bundle. It checks what
  * `scene3d.schema.json` states (shapes, integer micrometres, enums, no unknown keys) and what a
  * JSON Schema cannot (ids unique per collection and level, each opening's host a wall of its
- * level, each wall's `cuts` an opening of its level). `test/scene3d-schema.test.ts` holds this
+ * level, each wall's `cuts` an opening of its level, each carried roof a pitched roof of a storey below). `test/scene3d-schema.test.ts` holds this
  * validator and the schema to the same verdicts on the corpus and on planted faults.
  */
+
+import type { Level, Pt } from "./types.js";
 
 export interface ValidationIssue {
   path: string;
@@ -79,8 +81,16 @@ const object =
   };
 
 /** A flight's tread divisions: a whole number, at least 1 (the core draws at least 2). */
+/** A level's `slab` (card RM6.1b): integer micrometres, at least 1 (a written slab is never 0). */
+const slabUm: Check = (v, p, out) => {
+  if (!Number.isInteger(v) || (v as number) < 1) fail(out, p, "must be an integer of at least 1 (micrometres)");
+};
 const treadCount: Check = (v, p, out) => {
   if (!Number.isInteger(v) || (v as number) < 1) fail(out, p, "must be an integer of at least 1");
+};
+/** A place in a collection: a whole number, at least 0. */
+const index: Check = (v, p, out) => {
+  if (!Number.isInteger(v) || (v as number) < 0) fail(out, p, "must be an integer of at least 0");
 };
 const pt = array(integer, 2, 2);
 const ring = array(pt, 3);
@@ -100,7 +110,7 @@ const wall = object(
     thickness: integer,
     cuts: array(string),
   },
-  { category: string, material: string },
+  { category: string, material: string, heightAuthored: oneOf(true), followsRoof: boolean },
 );
 
 const LEVEL_COLLECTIONS: Record<string, Check> = {
@@ -125,7 +135,7 @@ const LEVEL_COLLECTIONS: Record<string, Check> = {
         leaves: array(array(pt, 2, 3)),
         hinge: oneOf("left", "right"),
         swing: oneOf("in", "out"),
-        slide: oneOf("left", "right"),
+        slide: oneOf("left", "right", "both"),
       },
     ),
   ),
@@ -156,16 +166,50 @@ const LEVEL_COLLECTIONS: Record<string, Check> = {
   columns: array(box),
   outdoor: array(object({ id, source, surface: string, polygon }, { rail: array(string) })),
   fences: array(object({ id, source, style: string, points: array(pt, 2), closed: boolean })),
-  roofs: array(object({ id, source, form: oneOf("flat"), ring, provenance })),
+  roofs: array(
+    object(
+      { id, source, form: oneOf("flat", "gable", "mono", "edges"), ring, provenance },
+      {
+        planes: array(
+          object(
+            {
+              ring,
+              z: array(integer, 3),
+              edges: array(oneOf("eave", "verge", "wall", "high", "join"), 3),
+            },
+            {
+              datum: object(
+                { z: integer, source: oneOf("wall-face", "edge", "inner-face", "flat", "storey") },
+                { line: array(pt, 2, 2) },
+              ),
+            },
+          ),
+          1,
+        ),
+        fields: object({ form: provenance, eaves: provenance, planes: provenance }),
+      },
+    ),
+  ),
 };
 
 const level = object(
   { level: integer, elevation: integer, storeyHeight: integer, footprint: array(ring), ...LEVEL_COLLECTIONS },
-  { name: string, demolished: array(wall) },
+  {
+    name: string,
+    slab: slabUm,
+    demolished: array(wall),
+    roofWindows: array(object({ id, roof: id, plane: index, footprint: array(pt, 4, 4) }), 1),
+    voidRails: array(object({ id, source, ring, edges: array(integer, 1) })),
+    carried: array(
+      object({ level: integer, roof: index, drop: slabUm, box: array(integer, 4, 4) }, { outlinedRooms: array(id, 1) }),
+      1,
+    ),
+    axes: array(object({ axis: oneOf("x", "y"), pos: integer, label: id })),
+  },
 );
 
 const scene = object({
-  version: oneOf(0),
+  version: oneOf(1),
   kind: oneOf("scene3d"),
   meta: object(
     {
@@ -174,7 +218,12 @@ const scene = object({
       tool: object({ archlang3d: string, archlang: string }),
       assumptions: array(object({ kind: string, field: string, value: any, provenance, rule: string }, { id: string })),
     },
-    { north: either(oneOf("up", "down", "left", "right"), number), siteBoundary: ring, params: record },
+    {
+      north: either(oneOf("up", "down", "left", "right"), number),
+      siteBoundary: ring,
+      groundZ: integer,
+      params: record,
+    },
   ),
   levels: array(level, 1),
 });
@@ -186,7 +235,7 @@ function references(v: Obj, out: ValidationIssue[]): void {
     if (!isObj(lv)) return;
     const ids = (k: string): string[] =>
       (Array.isArray(lv[k]) ? (lv[k] as unknown[]) : []).map((e) => (isObj(e) ? String(e.id) : ""));
-    for (const k of [...Object.keys(LEVEL_COLLECTIONS), "demolished"]) {
+    for (const k of [...Object.keys(LEVEL_COLLECTIONS), "demolished", "voidRails", "roofWindows"]) {
       const seen = new Set<string>();
       ids(k).forEach((x, i) => {
         if (seen.has(x)) fail(out, `/levels/${li}/${k}/${i}/id`, `duplicates id "${x}" in ${k}`);
@@ -207,6 +256,49 @@ function references(v: Obj, out: ValidationIssue[]): void {
       if (isObj(w) && Array.isArray(w.cuts) && w.cuts.length > 0)
         fail(out, `/levels/${li}/demolished/${i}/cuts`, "a demolished wall hosts nothing");
     });
+    // A railed edge is one of its ring's, named once, in ascending order (card RM9.134).
+    (Array.isArray(lv.voidRails) ? lv.voidRails : []).forEach((r, i) => {
+      if (!isObj(r) || !Array.isArray(r.ring) || !Array.isArray(r.edges)) return;
+      const n = r.ring.length;
+      const edges: unknown[] = r.edges;
+      edges.forEach((k, j) => {
+        const prev = j > 0 ? edges[j - 1] : undefined;
+        if (typeof k === "number" && (k < 0 || k >= n))
+          fail(out, `/levels/${li}/voidRails/${i}/edges/${j}`, `names no edge of a ${n}-point ring (${k})`);
+        else if (typeof k === "number" && typeof prev === "number" && k <= prev)
+          fail(out, `/levels/${li}/voidRails/${i}/edges/${j}`, "edges are ascending, each named once");
+      });
+    });
+    // A pitched roof carries its planes, a flat one none, and each plane a height and an edge word per
+    // vertex (card RM9.77).
+    (Array.isArray(lv.roofs) ? lv.roofs : []).forEach((r, i) => {
+      if (!isObj(r)) return;
+      const at = `/levels/${li}/roofs/${i}`;
+      for (const k of ["planes", "fields"])
+        if (k in r !== (r.form !== "flat"))
+          fail(out, `${at}/${k}`, r.form === "flat" ? "a flat roof has none" : "is required on a pitched roof");
+      (Array.isArray(r.planes) ? r.planes : []).forEach((p, j) => {
+        if (!isObj(p) || !Array.isArray(p.ring)) return;
+        for (const k of ["z", "edges"])
+          if (Array.isArray(p[k]) && p[k].length !== p.ring.length)
+            fail(out, `${at}/planes/${j}/${k}`, `must have one entry per ring vertex (${p.ring.length})`);
+      });
+    });
+    // A carried roof is a pitched roof of a storey below this one (card RM9.77).
+    (Array.isArray(lv.carried) ? lv.carried : []).forEach((c, i) => {
+      if (!isObj(c)) return;
+      if (Array.isArray(c.outlinedRooms)) {
+        const floors = new Set(ids("floors"));
+        c.outlinedRooms.forEach((room, j) => {
+          if (!floors.has(room))
+            fail(out, `/levels/${li}/carried/${i}/outlinedRooms/${j}`, "names no room on this level");
+        });
+      }
+      const from = levels.slice(0, li).find((l) => isObj(l) && l.level === c.level);
+      const roof = isObj(from) && Array.isArray(from.roofs) ? from.roofs[c.roof as number] : undefined;
+      if (!isObj(roof) || !Array.isArray(roof.planes))
+        fail(out, `/levels/${li}/carried/${i}`, "names no pitched roof of a storey below");
+    });
     (Array.isArray(lv.walls) ? lv.walls : []).forEach((w, i) => {
       if (!isObj(w) || !Array.isArray(w.cuts)) return;
       w.cuts.forEach((c, j) => {
@@ -217,10 +309,69 @@ function references(v: Obj, out: ValidationIssue[]): void {
   });
 }
 
-/** Every way `v` is not a valid Scene3D v0; `[]` when it is. */
+/**
+ * Both rings round by at most half a micrometre per axis, √2 µm together, and the
+ * core lets a corner pass its plane's edge by 1e-6 mm per axis. Allow both at contact. Corners alone miss a notch in a concave face, so
+ * also clip each face edge to the open interior of the clockwise window.
+ */
+function fits(foot: Pt[], ring: Pt[]): boolean {
+  const tol = Math.SQRT2 * 1.001;
+  for (const [x, y] of foot) {
+    let inside = false;
+    const onEdge = ring.some(([a, b], i) => {
+      const [c, d] = ring[(i + 1) % ring.length] as Pt;
+      const dx = c - a;
+      const dy = d - b;
+      if (b > y !== d > y && x < a + ((y - b) * dx) / dy) inside = !inside;
+      const t = Math.max(0, Math.min(1, ((x - a) * dx + (y - b) * dy) / (dx * dx + dy * dy || 1)));
+      return Math.hypot(x - a - t * dx, y - b - t * dy) <= tol;
+    });
+    if (!inside && !onEdge) return false;
+  }
+  const sides = foot.map(([x, y], i) => {
+    const [u, v] = foot[(i + 1) % foot.length] as Pt;
+    const length = Math.hypot(u - x, v - y);
+    return ([a, b]: Pt) => ((u - x) * (b - y) - (v - y) * (a - x)) / (length || 1);
+  });
+  // The clipping half-planes require a convex clockwise footprint.
+  if (sides.some((side, i) => side(foot[(i + 2) % foot.length] as Pt) < 0)) return false;
+  return !ring.some((a, i) => {
+    const b = ring[(i + 1) % ring.length] as Pt;
+    let lo = 0;
+    let hi = 1;
+    for (const side of sides) {
+      const from = side(a) - tol;
+      const to = side(b) - tol;
+      if (from <= 0 && to <= 0) return false;
+      if (from <= 0) lo = Math.max(lo, from / (from - to));
+      if (to <= 0) hi = Math.min(hi, from / (from - to));
+    }
+    return lo < hi;
+  });
+}
+
+function windowReferences(level: Level, li: number, out: ValidationIssue[]): void {
+  if (!level.roofWindows) return;
+  const roofs = new Map(level.roofs.map((r) => [r.id, r]));
+  level.roofWindows.forEach((w, i) => {
+    const path = `/levels/${li}/roofWindows/${i}`;
+    const roof = roofs.get(w.roof);
+    const plane = roof?.planes?.[w.plane];
+    if (!roof) fail(out, `${path}/roof`, "names no roof of this level");
+    else if (!plane) fail(out, `${path}/plane`, "names no plane of this roof");
+    else if (!fits(w.footprint, plane.ring)) fail(out, `${path}/footprint`, "leaves the named roof plane");
+  });
+}
+
+/** Every way `v` is not a valid Scene3D v1; `[]` when it is. */
 export function validateScene3D(v: unknown): ValidationIssue[] {
   const out: ValidationIssue[] = [];
   scene(v, "", out);
-  if (isObj(v)) references(v, out);
+  if (isObj(v)) {
+    if (!out.length) {
+      for (const [i, lv] of (v.levels as Level[]).entries()) windowReferences(lv, i, out);
+    }
+    references(v, out);
+  }
   return out;
 }

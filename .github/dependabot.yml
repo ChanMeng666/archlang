@@ -3,7 +3,11 @@ updates:
   - package-ecosystem: npm
     directory: "/"
     schedule:
-      interval: weekly
+      interval: monthly
+    # Every move of `main` re-ran CI on every open PR; the merge train syncs a PR when it boards.
+    # Costs: security-update PRs are not rebased either, and a PR whose lockfile conflicts with `main`
+    # is never refreshed: comment `@dependabot recreate` on it (the train drops a conflicting member).
+    rebase-strategy: disabled
     cooldown:
       default-days: 7
     groups:
@@ -19,21 +23,43 @@ updates:
       # copies whose types clash and breaks the extension's stdio test (#102).
       - dependency-name: "vscode-languageserver-protocol"
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      # Client 10+ declares `engines.vscode ^1.91.0` and brings protocol 3.18, while
+      # `vscode-languageserver@9` pins 3.17.5: client, server and protocol move as one set
+      # (a lone client major installs a second protocol copy).
+      - dependency-name: "vscode-languageclient"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "vscode-languageserver"
+        update-types: ["version-update:semver-major"]
       # Must not run ahead of editors/vscode `engines.vscode` (^1.75.0): `vsce package`
       # refuses @types/vscode newer than the engine, and no CI job runs `vsce package`.
       - dependency-name: "@types/vscode"
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
-      # No vitest major upgrade (docs/plans/engineering-health/README.md § 4: backlog 3.1's
+      # No vitest major upgrade (docs/backlog.md 3.1 (b):
       # triggers have not fired). The two move together. Reopen when backlog 3.1's triggers fire.
       - dependency-name: "vitest"
         update-types: ["version-update:semver-major"]
       - dependency-name: "@vitest/coverage-v8"
         update-types: ["version-update:semver-major"]
+      # These two majors failed every CI run for weeks and are migrations; `@types/node` follows the
+      # repo's Node. Named, never "*": no other dependency's updates depend on how `ignore` treats security.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # `packages/archlang-3d` pins `playwright-core` exactly (licence allow-list with a source check) and its
+      # key-frame baseline per Chromium build, so every Playwright version, a patch included, is a planned
+      # migration (docs/plans/product-roadmap/cards.md TR33). The two packages move together.
+      - dependency-name: "@playwright/test"
+        update-types: ["version-update:semver-patch", "version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "playwright-core"
+        update-types: ["version-update:semver-patch", "version-update:semver-minor", "version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
-      interval: weekly
+      interval: monthly
+    # Same costs and remedy as the npm entry: `@dependabot recreate` on a conflicting PR.
+    rebase-strategy: disabled
     cooldown:
       default-days: 7
     groups:

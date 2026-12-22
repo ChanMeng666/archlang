@@ -1,9 +1,9 @@
 {
   "name": "archlang",
   "private": true,
-  "version": "0.56.4",
+  "version": "0.61.0",
   "displayName": "ArchLang",
-  "description": "Syntax highlighting plus full language support — live diagnostics, hover, completion, go-to-definition, rename, and signature help — for ArchLang (.arch) floor-plan source.",
+  "description": "Syntax highlighting plus live diagnostics, hover, completion, go-to-definition, rename, document formatting, and signature help for ArchLang (.arch) floor-plan source.",
   "license": "MIT",
   "icon": "images/icon.png",
   "galleryBanner": {
@@ -40,6 +40,16 @@
         "configuration": "./language-configuration.json"
       }
     ],
+    "configuration": {
+      "title": "ArchLang",
+      "properties": {
+        "archlang.lint.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the lint warnings `archlang validate` reports (the default ruleset) in Problems, beside the compiler's errors and warnings."
+        }
+      }
+    },
     "markdown": {
       "markdownItPlugins": true,
       "previewStyles": [
@@ -63,11 +73,11 @@
     "vscode:prepublish": "npm run build"
   },
   "devDependencies": {
-    "@chanmeng666/archlang": "^1.70.0",
+    "@chanmeng666/archlang": "^1.75.0",
     "@types/markdown-it": "^14.1.2",
     "@types/node": "^22.20.0",
     "@types/vscode": "^1.75.0",
-    "@vscode/vsce": "^3.2.1",
+    "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
     "markdown-it": "^14.2.0",
     "typescript": "^5.7.2",

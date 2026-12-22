@@ -102,13 +102,17 @@ afterEach(() => {
 });
 
 /** A view that records what the buttons ask of it. */
-function fakeView(storeys: number): ViewControl & { calls: string[] } {
+function fakeView(storeys: number, roofs = false): ViewControl & { calls: string[] } {
   const calls: string[] = [];
   const fns: Array<() => void> = [];
   let camera: CameraHolder = "replay";
   let shown = storeys;
+  let roof = false;
   return {
     calls,
+    floorAt: () => undefined,
+    project: () => undefined,
+    walk: () => {},
     at: () => {},
     preset: (n: PresetName) => {
       calls.push(`preset:${n}`);
@@ -128,6 +132,15 @@ function fakeView(storeys: number): ViewControl & { calls: string[] } {
     },
     get shown() {
       return shown;
+    },
+    roofs,
+    get roof() {
+      return roof;
+    },
+    showRoof: (on: boolean) => {
+      calls.push(`roof:${on}`);
+      roof = on;
+      for (const f of fns) f();
     },
     get camera() {
       return camera;
@@ -173,7 +186,7 @@ describe("viewToolbar's default form (the replay HTML's row)", () => {
     expect(outline(bar)).toEqual([
       "DIV .archlang-views [3D view]",
       ...presets,
-      `BUTTON .b "Reset" [${RESET}]`,
+      `BUTTON .b "Reset view" [${RESET}]`,
       "SPAN .archlang-views-storeys [Storeys shown]",
       'BUTTON .b "1" [Show storeys 1 to 1, hide the ones above] data-storeys=1 pressed=false',
       'BUTTON .b "All" [Show every storey] data-storeys=2 pressed=true',
@@ -210,6 +223,24 @@ describe("viewToolbar's default form (the replay HTML's row)", () => {
     }
   });
 
+  it("adds a Roof button, off, after the storeys and before the hint, only for a view that has a roof", () => {
+    for (const compact of [false, true])
+      for (const storeys of [true, false]) {
+        const opts = { buttonClass: "b", hintId: "h", compact, storeys };
+        const without = outline(viewToolbar(fakeView(2), opts) as unknown as FakeElement);
+        const view = fakeView(2, true);
+        const bar = viewToolbar(view, opts) as unknown as FakeElement;
+        const roof = 'BUTTON .b "Roof" [Show the roof] data-roof= pressed=false';
+        expect(outline(bar)).toEqual([...without.slice(0, -1), roof, without[without.length - 1]]);
+        const button = bar.all().find((e) => e.dataset.roof !== undefined) as FakeElement;
+        button.click();
+        expect(button.getAttribute("aria-pressed")).toBe("true");
+        button.click();
+        expect(button.getAttribute("aria-pressed")).toBe("false");
+        expect(view.calls).toEqual(["roof:true", "roof:false"]);
+      }
+  });
+
   it("a preset and Reset do what they did", () => {
     const view = fakeView(1);
     const bar = viewToolbar(view) as unknown as FakeElement;
@@ -226,7 +257,7 @@ describe("viewToolbar's default form (the replay HTML's row)", () => {
     ).toBe("true");
     bar
       .all()
-      .find((e) => e.textContent === "Reset")
+      .find((e) => e.textContent === "Reset view")
       ?.click();
     expect(view.calls).toEqual(["preset:top", "reset"]);
     // One storey: nothing to hide.
@@ -248,14 +279,14 @@ describe("viewToolbar's compact form (playground card PG1)", () => {
     };
   };
 
-  it("keeps every button, moving the presets into a closed View ▾ popover after ⟲ Reset", () => {
+  it("keeps every button, moving the presets into a closed View ▾ popover after Reset view", () => {
     const { bar, toggle, pop } = compact(2);
     const presets = PRESET_LABELS.map(
       ([n, text, label]) => `BUTTON .b "${text}" [${label}] data-preset=${n} pressed=false`,
     );
     expect(outline(bar)).toEqual([
       "DIV .archlang-views archlang-views-compact [3D view]",
-      `BUTTON .b "⟲ Reset" [${RESET}]`,
+      `BUTTON .b "Reset view" [${RESET}]`,
       "SPAN .archlang-views-menu",
       'BUTTON .b "View ▾" [View presets: iso, top, and from north, east, south and west]',
       "SPAN .archlang-views-presets [Preset views] hidden",

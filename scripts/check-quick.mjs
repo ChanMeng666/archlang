@@ -8,8 +8,11 @@
  * plus uncommitted and untracked files):
  *   1. Biome on the changed files it can read.
  *   2. tsc: `tsconfig.json` (src) or `tsconfig.dev.json` (src + test/eval/dataset/scripts/bench),
- *      whichever the changes need, and `typecheck` in each changed workspace.
- *   3. `check:drift`, unless every change is a test file.
+ *      whichever the changes need, and `typecheck` in each changed workspace. The last two resolve the
+ *      core through `dist/`: without it the gate stops at once and says to run `npm run build` (it never
+ *      builds by itself).
+ *   3. `check:drift`, unless every change is a test-folder file no generator reads or writes
+ *      (`driftWanted`: test code is an input of `test/INDEX.md` and `public-surface.md`).
  *   4. The nearest tests: the changed test files, then the tests that import a changed file (or
  *      open a changed doc or data file by name; a `README.md` or `CHANGELOG.md` only by a path
  *      that resolves to it), nearest first by import distance, up to `--max` files (default 20).
@@ -22,7 +25,7 @@
  *      guards and the import-distance tests, together and in that order. It does NOT cap the extras, four
  *      kinds of test the import graph ranks too far away, each under its own cap: the source-tree
  *      scanners a changed `src/`, `scripts/`, `eval/`, `test/` or `.claude/` file wakes (`treeGuards`;
- *      30 files at most: every one under 1 recorded second, then the others within 55), the tests named after a
+ *      `TREE_MAX_FILES` at most: every one under 1 recorded second, then the others within 55), the tests named after a
  *      changed module (`namedTests`; at most 5 files and 35 recorded seconds), the text guards CI failed on in #848, each woken only by its own
  *      inputs (`textGuards`; no cap beyond the three files): `lint-fix-texts` by the error catalogue,
  *      `src/fix-producers.ts` or a `src/` module whose own text composes fix text (`composesFixText`), `opaque-literal-guard` by `.gitleaksignore`,
@@ -36,15 +39,32 @@
  * `npm run digest:preview`: the 64-hex digest pins of the tests under `test/`, without vitest; snapshot laws
  * are not covered; minutes, not seconds; card TR12), `--list` (print the plan, run nothing). Without
  * `--digests`, a change under `src/` prints the line that names it. One child process at a time. Exit code
- * is the first failing step's.
+ * is the first failing step's. Every exit from the moment the script runs ends with `check:quick EXIT=<code>`
+ * after all it printed, a thrown error's trace included (`EXIT=1`). A run killed by a signal (Ctrl+C, a
+ * timeout) or one whose imports fail to load prints no such line: read that as a failed run.
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { biomeSteps } from "./biome-steps.mjs";
+import { existsSync, writeSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { driftWanted, PIN_SECS as DEFAULT_PIN_SECS, planTests } from "./gate-select.mjs";
+import {
+  driftWanted,
+  generatedArtifacts,
+  missingBuild,
+  PIN_SECS as DEFAULT_PIN_SECS,
+  planTests,
+} from "./gate-select.mjs";
 import { CODE, nearestTests as nearestTestsOf } from "./nearest-tests.mjs";
 import { checkQuickWorkspaces } from "./workspaces.mjs";
+
+// The last line of every run, written synchronously so it follows everything a step printed. A thrown error
+// prints its trace first (Node's own report would come after the exit handlers).
+process.on("uncaughtException", (e) => {
+  writeSync(2, `${e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`);
+  process.exit(1);
+});
+process.on("exit", (code) => writeSync(1, `check:quick EXIT=${code}\n`));
 
 // fileURLToPath decodes %20 etc., so a checkout under a path with spaces resolves correctly.
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -109,24 +129,9 @@ const DEV_ROOTS = /^(test|eval|dataset|scripts|bench)\//;
 // ---- 3. the plan -----------------------------------------------------------------------------
 const steps = [];
 const lintFiles = changed.filter((f) => LINTABLE.test(f));
-// One command line per chunk of files whose names total under 6000 characters: cmd.exe refuses a command
-// line past 8191 characters, which a large branch (400 changed files) exceeds.
-const BIOME_CHUNK_CHARS = 6000;
-const biomeChunks = [];
-for (const f of lintFiles) {
-  const last = biomeChunks[biomeChunks.length - 1];
-  if (last && last.join(" ").length + f.length + 1 < BIOME_CHUNK_CHARS) last.push(f);
-  else biomeChunks.push([f]);
-}
-let biomeDone = 0;
-for (const chunk of biomeChunks) {
-  steps.push({
-    name: `biome (${chunk.length} files${biomeChunks.length > 1 ? `, ${biomeDone + 1}-${biomeDone + chunk.length} of ${lintFiles.length}` : ""})`,
-    cmd: "npx",
-    args: ["biome", "check", ...(flag("--fix") ? ["--write"] : []), ...chunk],
-  });
-  biomeDone += chunk.length;
-}
+// Chunked under cmd.exe's line limit, and given `--no-errors-on-unmatched` so a branch whose only lintable
+// paths are ones biome skips goes on to the later steps (`scripts/biome-steps.mjs`, backlog SR.8).
+steps.push(...biomeSteps(lintFiles, { fix: flag("--fix") }));
 
 const codeChanged = changed.filter((f) => CODE.test(f));
 if (codeChanged.some((f) => DEV_ROOTS.test(f))) {
@@ -134,17 +139,18 @@ if (codeChanged.some((f) => DEV_ROOTS.test(f))) {
     name: "tsc (src + test, eval, dataset, scripts, bench)",
     cmd: "npx",
     args: ["tsc", "-p", "tsconfig.dev.json", "--noEmit"],
+    needsBuild: true,
   });
 } else if (codeChanged.some((f) => f.startsWith("src/"))) {
   steps.push({ name: "tsc (src)", cmd: "npx", args: ["tsc", "--noEmit"] });
 }
 for (const ws of WORKSPACES) {
   if (codeChanged.some((f) => f.startsWith(`${ws}/`))) {
-    steps.push({ name: `typecheck ${ws}`, cmd: "npm", args: ["-w", ws, "run", "typecheck"] });
+    steps.push({ name: `typecheck ${ws}`, cmd: "npm", args: ["-w", ws, "run", "typecheck"], needsBuild: true });
   }
 }
 
-if (!flag("--no-drift") && driftWanted([...changed, ...gone])) {
+if (!flag("--no-drift") && driftWanted([...changed, ...gone], generatedArtifacts(ROOT))) {
   steps.push({ name: "check:drift", cmd: "npm", args: ["run", "-s", "check:drift"] });
 }
 
@@ -236,7 +242,7 @@ if (steps.some((s) => s.name === "check:drift")) {
   } catch {}
   if (behind > 0) {
     console.log(
-      `  (${behind} commit${behind === 1 ? "" : "s"} behind ${BASE}: CI checks the merge, and module-map counts the whole tree; ` +
+      `  (${behind} commit${behind === 1 ? "" : "s"} behind ${BASE}: CI checks the merge with ${BASE}; ` +
         "`npm run sync:main` if drift is red there)",
     );
   }
@@ -250,6 +256,15 @@ if (LIST) {
 }
 
 // ---- 4. run ----------------------------------------------------------------------------------
+// A typecheck that resolves the core through `dist/` fails on every import without a build: say so, once.
+const unbuilt = steps.find((s) => s.needsBuild);
+const missing = unbuilt ? missingBuild(ROOT) : [];
+if (missing.length > 0) {
+  console.error(
+    `\n✗ check:quick: no build (${missing[0]} is missing), so "${unbuilt.name}" cannot resolve the core; run \`npm run build\` first.`,
+  );
+  process.exit(2);
+}
 const started = Date.now();
 for (const s of steps) {
   const t0 = Date.now();

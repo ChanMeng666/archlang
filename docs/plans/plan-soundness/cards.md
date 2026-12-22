@@ -293,6 +293,8 @@ into PS3.12)
 - Check a component's keeps per instance in its own frame, with residual signs mapped by the
   instance's transform; until then `E_KEEP_PLACEMENT`. Source: `research/2026-10-26-ps43-keep-design.md` §11.
 
+<a id="fork-editor-evidence"></a>
+
 **PS4.9 · `keep` measures beyond v1.** `todo` (after PS4.3)
 - Level-qualified datums, so `keep align` can hold a partition over a wall below (first-contact T7,
   WT8); arc, oblique and partial walls in `min clear` (counted as `skipped_walls` in v1); polygon
@@ -302,6 +304,10 @@ into PS3.12)
 - Plan JSON drops keeps in v1, as it drops axes; carry them when a consumer needs them. MCP
   `validate`/`describe`/`impact` return `keeps` (a tool-surface change: bump `packages/mcp` and both
   `server.json` fields). Source: the PS4.3 design §7 and §11.
+
+**External editor evidence, 2026-12-12.** [LB-Mike](https://github.com/ChanMeng666/archlang/pull/1146) uses annotated labels, dimensions and tick lengths. A proposed PS4.10 check is to select a keep, identify both targets, show the measured offset and recover that relation after exchange. Include ambiguous instances and a consumer that reads the v1 drop count.
+
+For PS4.9, consider straight oblique `align` and `offset` separately from clearance. In the [experimental branch](https://github.com/LB-Mike/archlang/commit/e817feb7a1c82b0eb0b9f58137e080d309051521), compare (0,0)–(3000,4000) with (5000,0)–(8000.00049,3999.99951), in mm. Reversing only the latter segment turns a passing 4000 mm offset into a 0.001 mm violation with the same SVG digest. The integer control passes both ways. Require reversal invariance and retain the [check-only contract](../../adr/0033-keep-invariants.md). The upstream baseline rejected this oblique measurement with `E_KEEP_MEASURE`.
 
 **PS4.11 · Plan JSON says it dropped keeps.** `done` (with PS4.3b, PR #275, head 40bd2f7a, merge b09eee4d)
 - `planToJson().droppedKeeps` and a `compile -f json` stderr note; `research/2026-10-26-ps43b-as-built.md`.
@@ -341,6 +347,7 @@ PS5.1b: PR #247, 9cc29c7e)
   ringed and numbered, legend, fixed-scale close-ups; drawing-only (CLI layer, consumes `lint()`).
 
 **PS5.5 · Use-scoped R6, R11 and R12.** `todo`
+- Test whether current advice applies to the declared use. Maintain the accuracy of existing advice. Let external ranking policies try new preferences first (AF74).
 - From PS5.1b's lead rulings (PR #247; design note after §3): R6, R11 and R12 skip a non-residential
   plan as a whole (`non-dwelling`; R12's dependence on the dwelling reading was unrecorded until the
   2026-10-25 audit, see D6), and R6 does not judge `counter`/`worktop`. Scope them by room
@@ -352,7 +359,8 @@ PS5.1b: PR #247, 9cc29c7e)
   the dwelling reading gates lint. *Acceptance:* the 2026-10-25 house R11 = 1, the 2026-10-24 café
   R11 = n/a, and the concordance line is unchanged.
 
-**PS5.6 · `finish`/`furnish --profile <name>`.** `todo`
+**PS5.6 · `finish`/`furnish --profile <name>`.** `parked`
+- Start with a host-owned placement policy and verify the original constraints independently (AF75). Reconsider a built-in flag only when multiple hosts reproduce a shared gap. Existing guarantees still apply. The earlier proposal follows.
 - `finish --profile <name>` (and its furnish stage) holds the never-worse law under that profile
   as well: when the profile refuses a room's first piece, it falls back to the next size in the
   furnish table (e.g. the 900 × 2000 single bed for the 1500 mm `bed` that makes a bedroom a

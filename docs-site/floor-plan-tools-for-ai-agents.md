@@ -1,3 +1,7 @@
+<script setup>
+import PagePictures from "./.vitepress/theme/components/PagePictures.vue";
+</script>
+
 # Floor-plan tools for AI agents
 
 An AI coding agent can be given four kinds of floor-plan tool today: an MCP server it calls over
@@ -6,6 +10,8 @@ compiler it runs from the shell, and a web app with an API or a file format it c
 is a text language and compiler with an MCP server and a set of skills beside it, all under the MIT
 licence: the agent writes `.arch` text, and the compiler draws it as SVG, DXF or PDF and reports the
 rooms, areas and warnings back as JSON.
+
+<PagePictures id="floor-plan-tools-for-ai-agents/office" />
 
 ArchLang is an open-source language for floor plans, created by
 [Chan Meng](https://github.com/ChanMeng666). This page lists the tools an agent might be offered for
@@ -87,6 +93,148 @@ the front door, the WC at depth 3 through the meeting room. `lint` reports no wa
 `npx -y @chanmeng666/archlang link office.arch` prints a playground link that opens this plan; the
 bundled [relational placement example](https://playground.archlang.uk/examples/relational.html)
 uses the same `right-of` and `below` placement.
+
+## Check a plan, then hand it to a CAD colleague
+
+Two routes do this one task. Each starts in an empty folder with no earlier conversation: the
+hosted server through an agent, and the JavaScript library in your own program. The plan is step 2
+of [Find and repair a disconnected room](/repair-a-room#step-2-a-door-goes-missing): the studio
+with the bedroom's door deleted. On 2026-12-19, route 1 ran against the hosted server at render
+version `1.74.1-5f0e713b` and route 2 against the published `@chanmeng666/archlang` 1.74.1. The
+hosted server is redeployed without a version bump, so its results can change on any day. Run the
+steps again before you rely on the output below.
+
+Who does what:
+
+- **Drawing**: the compiler, on both routes, from the `.arch` text.
+- **Checks**: on the hosted route, the agent calls the `validate` and `suggest` tools. On the
+  library route, your program calls `compile()`, `lint()` and `describe()`.
+- **Checking the plan against what was asked**: you, on both routes. A plan with no warnings can
+  still have the wrong door in the wrong place. The `score` tool and `validate` with an `intent`
+  measure a plan against a brief you write down, but deciding what the brief is stays with you.
+- **Export format**: the hosted server's `compile` returns SVG, plain text and Plan JSON, as the
+  generated
+  [capabilities list](https://github.com/ChanMeng666/archlang/blob/main/packages/mcp/capabilities.md#export-formats)
+  says. The library exports `toDxf()`, which turns a compiled plan into DXF text in your own
+  program. `toDxf(scene)` writes the first storey only: for a multi-storey plan, loop over
+  `pages[].scene`, or use the command-line tool, which writes one file per storey. The
+  [playground](https://playground.archlang.uk) offers DXF in its download menu too, made in your
+  browser, for the storey on screen: download each storey in turn.
+
+### Route 1: the hosted server, through an agent
+
+Add the hosted server to your agent as the [MCP setup page](/mcp) shows; it needs no install and no
+sign-in. In a new chat, paste step 2's plan from the lesson page and ask: "How do I check this
+floor plan before I give it to a CAD colleague?" The hosted tools returned the following. The
+`validate`, `suggest` and `link` results carry a `source_hash`, and each matched the SHA-256 of the
+source passed in that call.
+
+1. `validate` with `strict: true` returns `ok: false` and one warning, `W_ROOM_DISCONNECTED`:
+   "Room "Bedroom" has no door or opening — it can't be entered."
+2. `suggest` offers, as its first candidate, `door at (6400, 3000) width 900` on the partition
+   between the bedroom and the hall.
+3. `validate` again, with that line pasted under the bath's door, returns `ok: false` and a new
+   warning, `W_OPENING_AT_JUNCTION`: the 900 mm door's jamb is 50 mm from the face of the exterior
+   wall, and a jamb needs 100 mm. **This is the finding:** the suggestion gives the bedroom a way
+   in and breaks something else, so validate again after every suggestion you paste. The door that
+   was deleted, 800 mm wide (step 3 of the lesson), passes: `ok: true`, no diagnostics.
+4. Asked for a DXF, the agent has no tool that makes one. `compile` accepts `format` `svg`, `txt`
+   or `json`, and a call with `"dxf"` is refused before anything is compiled, with
+   `expected one of "svg"|"txt"|"json"`. No hosted tool returns a DXF. Keep the
+   source: ask the agent for the final plan as text and for a `link`. The playground link reopens
+   the plan, and the plan travels inside the link itself, after the `#`. From there you can download
+   the DXF from the playground's menu, one storey at a time. The playground does not hold a file back
+   over a warning, and for a plan with errors it has no new drawing to save. So first make sure that
+   `validate` with `strict: true` returned `ok: true` and no diagnostics on that source. To have a
+   program refuse to write the file while anything is reported, give the `.arch` text to whoever
+   runs route 2, or run it yourself.
+
+### Route 2: the library, in your own program
+
+In an empty folder with Node.js, install the library and fetch the lesson's step 2 and step 3 as
+they stood when this was written:
+
+```bash
+npm install @chanmeng666/archlang
+curl -fsSLO https://raw.githubusercontent.com/ChanMeng666/archlang/444d84e3b86e70424de1d2902cf1a770f6224fcd/docs/lessons/repair-a-room/step-2.arch
+curl -fsSLO https://raw.githubusercontent.com/ChanMeng666/archlang/444d84e3b86e70424de1d2902cf1a770f6224fcd/docs/lessons/repair-a-room/step-3.arch
+```
+
+Save this script beside them as `check.mjs`:
+
+```js
+import { readFileSync, writeFileSync } from "node:fs";
+import { compile, describe, formatDiagnostic, lint, toDxf } from "@chanmeng666/archlang";
+
+const file = process.argv[2];
+const source = readFileSync(file, "utf8");
+const show = (d) => console.log(formatDiagnostic(source, d));
+
+const { scene, diagnostics } = compile(source);
+const errors = diagnostics.filter((d) => d.severity === "error");
+if (errors.length > 0) {
+  errors.forEach(show);
+  console.log("the plan does not compile: nothing checked, no DXF written");
+  process.exit(1);
+}
+
+// compile()'s own warnings (W_ROOM_OVERLAP, ...) and the default lint rules
+const findings = [...diagnostics, ...lint(source)];
+findings.forEach(show);
+const noWayIn = describe(source).access.rooms.filter((r) => !r.reachable).map((r) => r.id);
+console.log("rooms with no way in:", noWayIn.length ? noWayIn.join(", ") : "none");
+
+if (findings.length > 0) {
+  console.log("no DXF written: fix the plan first");
+  process.exit(2);
+}
+const out = file.replace(/\.arch$/i, "") + ".dxf";
+writeFileSync(out, toDxf(scene));
+console.log(`wrote ${out}`);
+```
+
+Run `node check.mjs step-2.arch`, then the same for `step-3.arch`:
+
+```text
+$ node check.mjs step-2.arch
+warning[W_ROOM_DISCONNECTED]: Room "Bedroom" has no door or opening — it can't be entered.
+   --> 19:3
+   |
+19 |   room id=r_bed    at (4000,0)    size 3000x3000 label "Bedroom"           uses bedroom
+   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: Add a `door` or a cased `opening` on one of its walls.
+rooms with no way in: r_bed
+no DXF written: fix the plan first
+$ node check.mjs step-3.arch
+rooms with no way in: none
+wrote step-3.dxf
+```
+
+The first run exits with status 2 and the second with 0. A plan that does not parse stops before
+any check and exits with status 1. Here `room` in step 2 was misspelt `rooom`:
+
+```text
+$ node check.mjs broken.arch
+error[E_PARSE]: Unknown statement "rooom"
+   --> 19:3
+   |
+19 |   rooom id=r_bed    at (4000,0)    size 3000x3000 label "Bedroom"           uses bedroom
+   |   ^^^^^
+   = help: did you mean `room`?
+the plan does not compile: nothing checked, no DXF written
+```
+
+With the suggested 900 mm door pasted into step 2 instead, the script reports the same
+`W_OPENING_AT_JUNCTION` as route 1 and writes no DXF. The script reports what `compile()` and the
+default `lint()` rules find, and any finding stops it. Route 1's `validate` with `strict: true`, as
+run here, applies the same gate. The differences are that `validate` can also take a profile, an
+intent or a room graph, and that the hosted server runs a build of the main branch, not the npm
+release 1.74.1. The rule that a DXF waits until nothing is reported is this script's, not
+ArchLang's. The script confirms that the bedroom has a way in, but it cannot tell whether the brief
+wanted that door off the hall at 800 mm. That check is still yours, as on route 1.
+
+For more of the library, see [Packages built on ArchLang](/extend#for-developers) and the
+[JavaScript library](/javascript).
 
 ## FAQ
 

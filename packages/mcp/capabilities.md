@@ -2,7 +2,7 @@
 
 ArchLang compiles `.arch` text to floor-plan drawings and checks them. This page is generated from the tool list both MCP servers serve and the CLI manifest.
 
-## Tools on both servers (12)
+## Tools on both servers (17)
 
 - `compile`: Compile a floor plan to a drawing
 - `describe`: Describe a plan (facts, no render)
@@ -15,7 +15,12 @@ ArchLang compiles `.arch` text to floor-plan drawings and checks them. This page
 - `suggest`: Suggest topology fixes (advisory)
 - `complete`: Completions at a source offset
 - `explain`: Explain a diagnostic code
+- `reference`: Read the language spec by topic
 - `link`: Share link to the rendered plan
+- `impact`: What an edit changes, before you keep it
+- `reroll`: Offer loops for repeated statements
+- `fmt`: Format a plan canonically
+- `ast`: The plan's syntax tree
 
 The hosted server (https://mcp.archlang.uk/mcp) adds:
 
@@ -34,10 +39,10 @@ The hosted server (https://mcp.archlang.uk/mcp) adds:
 
 ## What `fix` resolves
 
-`fix` resolves the codes below; any other code is edited by hand (`archlang explain <code>` says how). The `fix` tool reads `compile`'s diagnostics; `archlang fix` also reads `lint`'s and proves a `while` rewrite, so it alone resolves the codes marked CLI. A code in two groups says when its edit takes each.
+`fix` resolves the codes below; any other code is edited by hand (the `explain` tool says how). The `fix` tool reads `compile`'s and `lint`'s diagnostics, as `archlang fix` does; only `archlang fix` proves a `while` rewrite, so it alone resolves the codes marked CLI. A code in two groups says when its edit takes each.
 
-- `machine-applicable`, applied by default: `E_ARC_RADIUS`, `E_ATTACH_POS_RANGE`, `E_DOOR_KIND_CLAUSE`, `E_DOOR_OPEN_RANGE`, `E_HEIGHT_RANGE`, `E_OPENING_ABOVE_WALL`, `E_PARSE` (the word is none the language or the plan knows and one word of a closed list alone is within the distance limit), `E_ROOM_ALIGN`, `E_ROOM_ALIGN_AXIS`, `E_ROOM_ARC_RADIUS`, `E_SILL_ABOVE_HEAD`, `E_WINDOW_KIND_CLAUSE`, `W_ALIAS_MATCH` (CLI), `W_DIM_INSIDE` (CLI), `W_DIM_OVERLAP` (CLI), `W_DOOR_OFF_WALL` (one wall is nearest), `W_FIXTURE_BACK_TO_ROOM` (CLI), `W_OPENING_OFF_WALL` (one wall is nearest), `W_POCKET_RUN` (CLI), `W_SWING_OBSTRUCTED` (CLI), `W_WHILE_DEPRECATED` (CLI; outside any component), `W_WINDOW_OFF_WALL` (one wall is nearest)
-- `maybe-incorrect`, applied only with `unsafe:true` (`archlang fix --unsafe`): `E_LAYOUT_REF`, `E_OPENING_DATUM` (a parallel datum edge is swapped for an edge that meets the run at an end), `E_OPENING_HOST_AMBIGUOUS`, `E_OPENING_NIB`, `E_OPENING_NO_SHARED_WALL` (a door moves between the two rooms or a window to the room's one exterior edge), `E_PARSE` (the position expected one word or the word is one the language or the plan knows or another candidate is within the limit or the word is a closed-list word glued to the number after it), `W_DIM_TEXT_MISMATCH` (CLI), `W_DOORWAY_BLOCKED` (CLI), `W_DOOR_OFF_WALL` (two or more walls tie for nearest), `W_FOOTPRINT_TRANSPOSED` (CLI), `W_OPENING_OFF_WALL` (two or more walls tie for nearest), `W_SEAT_DRAWN_TWICE` (CLI), `W_UNKNOWN_FURNITURE`, `W_WHILE_DEPRECATED` (CLI; inside a component), `W_WINDOW_OFF_WALL` (two or more walls tie for nearest)
+- `machine-applicable`, applied by default: `E_ARC_RADIUS`, `E_ATTACH_POS_RANGE`, `E_DOOR_KIND_CLAUSE`, `E_DOOR_OPEN_RANGE`, `E_HEIGHT_RANGE`, `E_OPENING_ABOVE_WALL`, `E_PARSE` (either the word is none the language or the plan knows and one word of a closed list alone is within the distance limit or a room's `id` is followed by its name with no `=`), `E_ROOM_ALIGN`, `E_ROOM_ALIGN_AXIS`, `E_ROOM_ARC_RADIUS`, `E_SILL_ABOVE_HEAD`, `E_WINDOW_KIND_CLAUSE`, `W_ALIAS_MATCH`, `W_DIM_INSIDE`, `W_DIM_OVERLAP`, `W_DOOR_OFF_WALL` (one wall is nearest), `W_FIXTURE_BACK_TO_ROOM`, `W_OPENING_OFF_WALL` (one wall is nearest), `W_POCKET_RUN`, `W_ROOM_PAST_ROOF`, `W_SWING_OBSTRUCTED`, `W_WHILE_DEPRECATED` (CLI; outside any component), `W_WINDOW_OFF_WALL` (one wall is nearest)
+- `maybe-incorrect`, applied only with `unsafe:true` (`archlang fix --unsafe`): `E_LAYOUT_REF`, `E_OPENING_DATUM` (a parallel datum edge is swapped for an edge that meets the run at an end), `E_OPENING_HOST_AMBIGUOUS`, `E_OPENING_NIB`, `E_OPENING_NO_SHARED_WALL` (a door moves between the two rooms or a window to the room's one exterior edge), `E_PARSE` (the position expected one word or the word is one the language or the plan knows or another candidate is within the limit or the word is a closed-list word glued to the number after it), `W_DIM_TEXT_MISMATCH`, `W_DOORWAY_BLOCKED`, `W_DOOR_OFF_WALL` (two or more walls tie for nearest), `W_FOOTPRINT_TRANSPOSED`, `W_OPENING_OFF_WALL` (two or more walls tie for nearest), `W_SEAT_DRAWN_TWICE`, `W_UNKNOWN_FURNITURE`, `W_WHILE_DEPRECATED` (CLI; inside a component), `W_WINDOW_OFF_WALL` (two or more walls tie for nearest)
 - `has-placeholders`, never applied (the edit holds a `<…>` to fill in): `E_DOOR_WIDTH`, `E_OPENING_DATUM` (the position names no datum or there is no position), `E_OPENING_NO_SHARED_WALL` (a window on a room with two or more exterior edges), `E_OPENING_WIDTH`, `E_WINDOW_WIDTH`
 
 ## Export formats
@@ -49,7 +54,9 @@ The hosted server (https://mcp.archlang.uk/mcp) adds:
 - `pdf`: needs the optional `pdfkit`, CLI only
 - `png`: needs the optional `@resvg/resvg-js`
 
-`compile` returns `svg`, `txt`, `json`, `png` (`png` only where its optional renderer is installed).
+`compile` returns `svg`, `txt`, `json`, `png` on the npm server (`png` only where its optional renderer is installed), and `svg`, `txt`, `json` on the hosted server.
+
+`compile` also accepts `strict`. Check compile and lint warnings across the whole plan and export warnings on the storeys it renders. A warning returns a source failure with diagnostics and no output. Defaults to false.
 
 ## What it does not do
 
@@ -61,7 +68,7 @@ The hosted server (https://mcp.archlang.uk/mcp) adds:
 
 ## Limits
 
-- The compiler's work is counted, never timed: past a budget it stops with a catalogued code, and `archlang explain <code>` gives its numbers:
+- The compiler's work is counted, never timed: past a budget it stops with a catalogued code, and the `explain` tool gives its numbers:
   - `E_DIAGNOSTIC_LIMIT`: More than 500 diagnostics; further diagnostics were not collected.
   - `E_DRAWING_LIMIT`: The drawing is larger than any plan may draw.
   - `E_ELEMENT_LIMIT`: The plan expands to too many elements.
@@ -71,21 +78,18 @@ The hosted server (https://mcp.archlang.uk/mcp) adds:
   - `E_STEP_LIMIT`: Evaluation did more work than any plan needs.
   - `E_WHILE_LIMIT`: `while` exceeded its iteration cap.
   - `W_DIAGNOSTIC_LIMIT`: More than 500 diagnostics, all warnings; further diagnostics were not collected.
+  - `W_LABEL_LIMIT`: Moving the room labels clear of what is drawn took more work than a storey or plan may; the rest stay where they are drawn.
 - The hosted server refuses any one tool argument over 64 KB with `E_INPUT_TOO_LARGE` before compiling anything, and an address that sends more than 600 requests in 60 s gets `E_RATE_LIMITED`. The npm server and the CLI have neither cap.
 
 ## CLI commands no tool serves
 
-With a shell, `archlang <cmd>` (or `npx -y @chanmeng666/archlang <cmd>`) runs these too:
+The command-line tool `archlang` (the npm package `@chanmeng666/archlang`, installed separately; CLI reference: https://archlang.uk/cli) also has these commands, which no MCP tool serves:
 
 - `archlang batch`: render many .arch files in one call, concurrently
 - `archlang md`: render every ```arch block in a Markdown file and rewrite to image links
 - `archlang preview`: render a PNG you can look at (zero-install where the optional binary is present)
 - `archlang watch`: recompile on save (interactive)
 - `archlang takeoff`: quantities as csv or md
-- `archlang ast`: parse only (no resolve/render) and print the span-bearing AST as JSON
-- `archlang fmt`: canonical formatting
-- `archlang reroll`: offer a proven-equivalent `for` loop for a repeated statement run
-- `archlang impact`: change one number: what moved and why, what held, what broke
 - `archlang manifest`: this document: the whole CLI API as structured data
 - `archlang spec`: print the one-prompt language spec (spec.llm.md)
 - `archlang context`: print the full bundled agent context (spec + workflow + CLI + errors)

@@ -16,7 +16,7 @@ import type { CadPart, SceneNode } from "../scene.js";
 import type { RDoor, RRoom } from "../ir.js";
 import type { Value } from "../expr.js";
 import type { DoorSwing, WallSegment } from "../geometry.js";
-import { cadTurnOf, weightWidth } from "../scene.js";
+import { cadTurnOf, doorLeafPen, weightWidth } from "../scene.js";
 import {
   add,
   doorLeaves,
@@ -32,7 +32,14 @@ import {
 import { pointInPolygon, pointOnPolygonEdge } from "../geometry/polygon.js";
 import type { DoorClauseName, DoorKind, DoorSwingDir } from "../grammar/tokens.js";
 import type { DoorSwingBuilding } from "../grammar/tokens.js";
-import { DOOR_ENUMS, DOOR_HINGE_NEAR, DOOR_KIND_CLAUSES, DOOR_KINDS, DOOR_SWING_BUILDING } from "../grammar/tokens.js";
+import {
+  DOOR_ENUMS,
+  DOOR_HINGE_NEAR,
+  DOOR_KIND_CLAUSES,
+  DOOR_KINDS,
+  DOOR_SLIDE_BOTH_KINDS,
+  DOOR_SWING_BUILDING,
+} from "../grammar/tokens.js";
 import { eatEnumValue, leadOf, parseAttachTarget, resolveOpeningLead, wallClause } from "../attach.js";
 import {
   doorKindClauseFix,
@@ -351,7 +358,7 @@ function drawDoor(dr: RDoor, ctx: RenderCtx, curved: boolean): SceneNode[] {
   for (const swing of curved ? doorLeaves(dr) : tangentDoorLeaves(dr)) {
     // The open leaf is a SLAB (see `leafSlab`), filled with the page colour so the floor
     // tint does not read through it, and stroked at the leaf pen.
-    const leafPen = sizes.thin * 1.3;
+    const leafPen = doorLeafPen(sizes);
     nodes.push({
       layer: "doors",
       prim: { t: "polygon", pts: leafSlab(swing, leafSlabThickness(swing.radius, leafPen)) },
@@ -630,6 +637,23 @@ export const door: ElementDef = {
         ...fixesFrom(reprint(ctx, n, "clause", `clause:${clause}`, () => doorKindClauseFix(n, clause))),
       });
     }
+    // `slide both` parts two leaves, one past each jamb (card RM9.144). Only a `barn` pair (on a
+    // face) and a `pocket` pair (in the wall) can park a leaf past each jamb: a `sliding` or
+    // `glazed_sliding` door's bypass panels stay in the reveal, and `bifold` does not take it for now.
+    // The kind is the author's choice, so there is no machine fix; the door draws as `slide left`.
+    const slideBoth = n.slide === "both" && (DOOR_SLIDE_BOTH_KINDS as readonly string[]).includes(named);
+    if (n.slide === "both" && !slideBoth && allowed.slide) {
+      const end = n.slideSpan?.end;
+      ctx.diag({
+        severity: "error",
+        message: `Door "${id}" is a "${named}" door, which has no \`slide both\` clause`,
+        code: "E_DOOR_KIND_CLAUSE",
+        span: end !== undefined ? { start: end - "both".length, end } : n.span,
+        hints: [
+          `Or make it one of the kinds that takes it: ${DOOR_SLIDE_BOTH_KINDS.map((k) => `\`${k}\``).join(", ")}.`,
+        ],
+      });
+    }
     // The sliding family is drawn as a straight panel on a straight track, and a
     // pocket is a straight cavity — none of that survives on a curved reveal. Refuse
     // with a code rather than draw a straight panel across an arc (§10's explicit
@@ -708,7 +732,14 @@ export const door: ElementDef = {
         : undefined;
     // The vertical datum. A door's sill is the floor by definition, so only the
     // head is authorable and the `sill: 0` below is the fact, not a default.
-    const { head } = resolveOpeningHeights(ctx, `Door "${id}"`, n, { sill: 0, head: DOOR_HEAD }, host, n.span);
+    const { sill: _, ...heads } = resolveOpeningHeights(
+      ctx,
+      `Door "${id}"`,
+      n,
+      { sill: 0, head: DOOR_HEAD },
+      host,
+      n.span,
+    );
     return {
       kind: "door",
       id,
@@ -717,7 +748,7 @@ export const door: ElementDef = {
       hinge,
       swing,
       host,
-      head,
+      ...heads,
       span: n.span,
       ...(flipText ? { _flipHingeText: flipText } : {}),
       ...(n.swingBuilding && allowed.swing ? { _swingBuilding: n.swingBuilding } : {}),
@@ -732,7 +763,7 @@ export const door: ElementDef = {
         : doorKind !== undefined
           ? {
               doorKind,
-              slide: n.slide ?? "left",
+              slide: n.slide === "both" && !slideBoth ? "left" : (n.slide ?? "left"),
               open,
               ...(n.slideSpan ? { _slideSpan: n.slideSpan } : {}),
             }
@@ -759,8 +790,8 @@ export const door: ElementDef = {
    * far jamb, minor-arc orientation) is computed **once**, by `doorSwing` — every backend
    * (SVG, DXF, PDF) serializes the same `arc` primitive rather than re-deriving it.
    */
-  /** At most 5 primitives (the drawing budget, `MAX_DRAW_UNITS`): the opening cover, then a leaf slab and its swing arc (two of each for a `double` door), or at most four panel strokes for a sliding, barn, bifold, pocket, garage or glazed sliding door. */
-  drawCost: () => 5,
+  /** At most 5 primitives (the drawing budget, `MAX_DRAW_UNITS`): the opening cover, then a leaf slab and its swing arc (two of each for a `double` door), or at most four panel strokes for a sliding, barn, bifold, pocket, garage or glazed sliding door; 7 for a `slide both` pair (a pocket pair's four cavity lines and two leaves). */
+  drawCost: (resolved) => ((resolved as RDoor).slide === "both" ? 7 : 5),
 
   render(resolved, ctx: RenderCtx): SceneNode[] {
     return drawDoor(resolved as RDoor, ctx, true);

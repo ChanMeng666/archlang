@@ -23,7 +23,7 @@ export const INTENT_ENTRIES = defineEntries({
   E_INTENT_NOT_ADJACENT: e(
     "Two rooms the brief wants adjacent share no interior door.",
     "An intent `adjacency` edge names two concepts (e.g. hall ↔ bathroom) that are not joined by an interior door or cased opening in the plan's modeled connectivity.",
-    "Add a `door` (or `opening`) on the wall the two rooms share so they are directly connected. Advisory tier: this is scored and reported by `validateIntent` but does NOT fail `ok` (gate: false) — one-shot topology is what the loop tools address.",
+    "If the two rooms share a wall, add a `door` (or `opening`) on it, e.g. `door between <a> and <b>`. If they share none (a room between them, or only a corner), no door can join them: move or resize one first, or accept the way through the room between; `validate --intent --feedback` says which, from the rooms' own geometry. Advisory tier: this is scored and reported by `validateIntent` but does NOT fail `ok` (gate: false) — one-shot topology is what the loop tools address.",
     "door on wall_hall_bath width 800   # connect the hall to the bathroom",
   ),
   E_INTENT_NO_DOOR: e(
@@ -34,9 +34,15 @@ export const INTENT_ENTRIES = defineEntries({
   ),
   E_INTENT_NO_SITE: e(
     "An intent asserts a SYMBOLIC window facing against a plan with no `site`.",
-    "An intent `roomsInclude[].windows.facing` names one of the derived directions (`street`, `back`, `equator_side`, `sunrise_side`, `sunset_side`) but the plan declares no `site` block, so there is nothing to resolve the name against. The question is unanswerable, not answered no.",
-    "Declare `site { street … }` in the plan (that is what gives the derived names their letters), or assert a plain compass letter instead. Gating tier: this failure fails `validateIntent`'s `ok` — it is a refusal, never a silent pass and never a silent miss.",
+    "An intent `roomsInclude[].windows.facing` names one of the derived directions (`street`, `back`, `equator_side`, `sunrise_side`, `sunset_side`) but the plan declares no `site` block, or one with no `street` (RM-D144), so there is nothing to resolve the name against. The question is unanswerable, not answered no.",
+    "Declare `site { street … }` in the plan, or add the `street` to a site that has none (that is what gives the derived names their letters), or assert a plain compass letter instead. Gating tier: this failure fails `validateIntent`'s `ok` — it is a refusal, never a silent pass and never a silent miss.",
     'plan "H" {\n  units mm\n  site { street south }   # now `facing: "equator_side"` resolves to "S"\n}',
+  ),
+  E_INTENT_FIXTURE_COUNT: e(
+    "A room the brief counts fixtures in holds too many or too few.",
+    "An intent `roomsInclude[].fixtures` entry gives a count band for a furniture category in a concept's room(s) (e.g. \"a bathroom with one WC\"), and the plan's pieces of that category's family (`wc` counts a `toilet` too) in the rooms credited to the concept fall outside it. A piece counts in the room it is declared `in`, else in the room whose floor holds its footprint's centre. How many fixtures a room should hold is the brief's to say: lint never reports it.",
+    "Add or remove `furniture` pieces of that category in the concept's room(s) until the count is in the band. Gating tier: this failure fails `validateIntent`'s `ok`. Assert a count only where the brief states one; lint never judges how many fixtures a room holds.",
+    '# brief: "a bathroom with one WC"; the bathroom draws two\nfurniture wc against r_bath.top offset 600 in r_bath\nfurniture wc against r_bath.top offset 1400 in r_bath',
   ),
   E_INTENT_NO_WINDOW: e(
     "A room the brief wants a window in has too few.",
@@ -57,9 +63,9 @@ export const INTENT_ENTRIES = defineEntries({
     "# brief lists 4 rooms; the plan draws 5 (and the extra is a bedroom, not a hall)",
   ),
   E_INTENT_ROOM_DIMENSION: e(
-    "A room's width, depth or exact size is not what the brief states.",
-    "An intent `roomDimensions[]` entry binds one room (by id or label) to a size the brief states: a `widthMm`/`depthMm` band on its extent along x/y, or an exact `sizeMm` (`w × h` in either orientation, within `tolerance`). Measured on wall centrelines from the room's own rectangle; the residual is reported in mm.",
-    "Resize that room's `size` to the stated dimension; every number the brief does not state is free to flex. Gating tier: this failure fails `validateIntent`'s `ok`.",
+    "A room's width, depth, exact size or clear span misses the brief.",
+    "In `roomDimensions[]`, `widthMm` and `depthMm` bind page x and y and `sizeMm` binds either orientation on wall centrelines. `clearSpanMm` takes a band with `source` on the shorter clear span between wall faces, as measured by `keep min clear`. It takes no direction and applies even without a keep. The residual is in mm.",
+    "For `roomDimensions[].clearSpanMm` (`min` or `max` plus `source`), adjust the wall faces to meet the shorter clear span in mm, independent of any keep. No direction is supported. For centreline dimensions, adjust the room's `size`. A miss fails `validateIntent`.",
     'room id=bed1 at (0,0) size 2900x3600 label "Bedroom 1"   # brief: "bedroom at least 3 m wide" → width 2900, residual −100 mm',
   ),
   E_INTENT_ROOM_MISSING: e(
@@ -76,8 +82,8 @@ export const INTENT_ENTRIES = defineEntries({
   ),
   E_INTENT_UNMEASURED: e(
     "A brief-bound measure has no value on this plan.",
-    "An intent `grossInternalAreaM2` or `roomDimensions[]` assertion cannot be measured: the room selector names no room or more than one, the room is a polygon or a circle (no single width), the plan did not resolve, or the plan has no gross internal area (no closed exterior wall ring, an exterior wall dividing the shell, a ring nested in a courtyard, or a counted cap; `describe().totals.gross_internal_area_omitted` names which). The question is unanswerable, not answered no.",
-    "Bind the room by its id or a unique label, give it a rectangular `size`, or close the shell with one `exterior` wall ring (`walls from rooms` derives one). Gating tier: this failure fails `validateIntent`'s `ok` — a refusal, never a silent pass.",
+    "An intent `grossInternalAreaM2` or `roomDimensions[]` assertion cannot be measured: the room selector names no room or more than one, the room is not an axis-aligned rectangle, a clear span has a polygon room, missing sides or skipped walls, the plan did not resolve, or the plan has no gross internal area (no closed exterior wall ring, an exterior wall dividing the shell, a ring nested in a courtyard, or a counted cap; `describe().totals.gross_internal_area_omitted` names which). The question is unanswerable, not answered no.",
+    "Bind the room by its id or a unique label, give it a rectangular `size` with four spanning walls and no skipped segments for a clear span, or close the shell with one `exterior` wall ring (`walls from rooms` derives one). Gating tier: this failure fails `validateIntent`'s `ok` — a refusal, never a silent pass.",
     "wall id=n exterior thickness 200 { (0,0) (9000,0) (9000,7000) }   # an open run encloses nothing: gross internal area unmeasured",
   ),
   E_INTENT_UNREACHABLE: e(

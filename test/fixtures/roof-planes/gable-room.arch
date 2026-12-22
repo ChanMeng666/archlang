@@ -1,0 +1,11 @@
+# RM9.72 acceptance: a symmetric gable over one room (docs/plans/product-roadmap/design/sloped-ceilings.md).
+# The inner faces are 6 m apart across the slope and 4 m along the ridge; the lining rises at 45 degrees
+# from a 500 mm kneewall at each inner face (the design's "existing" 6 x 4 m state). The planes draw nothing.
+plan "Gable room" {
+  units mm
+  wall id=shell exterior thickness 200 { (-100,-100) (6100,-100) (6100,4100) (-100,4100) close }
+  room id=attic at (-100,-100) size 6200x4200 label "Attic" uses bedroom
+  door id=entry at (3000,4100) width 900
+  window id=gable_end at (-100,2000) width 1200
+  roof overhang 500 ridge y pitch 45 eaves 600 ceiling 500
+}

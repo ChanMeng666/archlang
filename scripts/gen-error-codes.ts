@@ -11,6 +11,7 @@ import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { ERROR_CATALOG, ERROR_CODES } from "../src/error-catalog.js";
+import { isDirectRun } from "./direct-run.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..");
@@ -32,6 +33,8 @@ export function renderErrorCodes(): string {
     "",
     "| Code | Severity | Summary |",
     "| --- | --- | --- |",
+    // GitHub's anchor (`#e_acc_placement`), live where github.com renders this file; the site copy
+    // (`/errors`) re-spells it as VitePress's heading id in `docs-site/link-rewrite.mjs`.
     ...ERROR_CODES.map(
       (c) => `| [\`${c}\`](#${c.toLowerCase()}) | ${ERROR_CATALOG[c]!.severity} | ${ERROR_CATALOG[c]!.message} |`,
     ),
@@ -140,7 +143,7 @@ export function renderIntentCatalogFixes(): string {
   );
 }
 
-function main(): void {
+export function main(): void {
   writeFileSync(resolve(ROOT, "docs/error-codes.md"), renderErrorCodes());
   writeFileSync(resolve(ROOT, CATALOG_FIXES_PATH), renderCatalogFixes());
   writeFileSync(resolve(ROOT, INTENT_CATALOG_FIXES_PATH), renderIntentCatalogFixes());
@@ -149,4 +152,4 @@ function main(): void {
   );
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main();
+if (isDirectRun(import.meta.url)) main();

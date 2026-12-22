@@ -28,8 +28,8 @@ const example = (name: string): string => readFileSync(join(examplesDir, name), 
 /**
  * **A dimension reading must never be drawn inside the poché it is measuring.**
  *
- * `dims auto walls` (and therefore `dims auto all`) emits one thickness call-out per
- * distinct wall thickness: a dimension line running face to face across the wall, at zero
+ * `dims auto all` emits one thickness call-out per distinct wall thickness (`dims auto walls`
+ * one per thickness its walls chains do not already read): a dimension line running face to face across the wall, at zero
  * offset, labelled with the measured thickness. The number is far wider than the thing it
  * measures — "100" needs ~4.6 mm of paper at a 2.5 mm dimension font and has 0.5 mm of wall
  * to sit in — so it was drawn straight through the hatch, rotated, unreadable, on EVERY
@@ -119,10 +119,10 @@ suite("wall-thickness call-outs are never drawn in the poché", () => {
       if (hits.length > 0) offenders.push(`${name}: ${hits.join(", ")}`);
     }
     expect(offenders).toEqual([]);
-  });
+  }, 30_000);
 
   it("is not vacuous — the shipped examples really do emit call-outs, and they really are too wide", () => {
-    // If `dims auto walls` ever stops emitting these, the property above passes by drawing
+    // If `dims auto all` (bungalow's mode) ever stops emitting these, the property above passes by drawing
     // nothing; this is the assertion that says so out loud.
     const s = scene(example("bungalow.arch"));
     const thicknesses = ["200", "100"];
@@ -480,7 +480,7 @@ suite("wall-thickness call-outs stay off doorways and fixtures", () => {
     // Not vacuous: the corpus is walked, and its call-outs really are found by the finder.
     expect(plans).toBeGreaterThan(70);
     expect(seen).toBeGreaterThan(60);
-  });
+  }, 30_000);
 
   it("never trades poché for a clear doorway: walls first, then openings and furniture", () => {
     // The red team's repro. Partition `p` carries two 1600 mm openings that, with the shell

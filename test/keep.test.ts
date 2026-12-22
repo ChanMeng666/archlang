@@ -29,6 +29,7 @@ import { fmtHalfLattice } from "../src/num-format.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { proves } from "../src/reroll.js";
+import { lookupReference, topicsForCode } from "../src/spec-reference.js";
 import { keepFormText, statementText } from "../src/statement-print.js";
 import { NULL_WORLD } from "../src/world.js";
 import { blankKeeps, escapeRegExp, KEEP_CORPUS_DIR, keepCorpus, keepNodes } from "./helpers/keep-harness.js";
@@ -135,7 +136,19 @@ suite("keep · the widening drill (design §9), through the CLI", () => {
         span: [1059, 1096],
       },
     ]);
-    expect(out.next).toEqual({ tier: "warning", code: "W_KEEP_VIOLATED", message, span: [585, 612], level: 1, hint });
+    // AF43: `next.see` names the spec topic for the code's element, here the `keep` line itself.
+    expect(topicsForCode("W_KEEP_VIOLATED")).toEqual(["keep"]);
+    const keepTopic = lookupReference(readFileSync("spec.llm.md", "utf8"), ["keep"], "the spec");
+    expect(keepTopic.ok && keepTopic.topics[0]!.text).toMatch(/^```text\nkeep /);
+    expect(out.next).toEqual({
+      tier: "warning",
+      code: "W_KEEP_VIOLATED",
+      message,
+      span: [585, 612],
+      level: 1,
+      hint,
+      see: ["keep"],
+    });
     // `--strict` fails on the broken hard keep (exit 2), as it already does on the lint rows (R2).
     expect(runValidate([after, "--json", "--strict"]).exit).toBe(2);
   });

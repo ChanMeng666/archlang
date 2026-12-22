@@ -7,6 +7,9 @@
 - **Relates to:** [ADR 0006](0006-solver-as-explicit-transform.md) (an arranger exists only as
   an explicit command that returns new source and a change log),
   [ADR 0024](0024-finish-as-explicit-transform.md) (`finish` and its stages)
+- **Amended (owner ruling, 2026-12-11):** decision 5, a kitchen's wall run beside walls that have
+  no id. Accepted, not built yet: until the stage implements it, `finish` behaves as decision 5's
+  own text says.
 - **Scope:** the `furnish` stage of `finish()` / `arch finish`. No language syntax, no change to
   `compile()`, `describe()` or `lint()`, no new fixture category and no new symbol.
 
@@ -42,7 +45,7 @@ use by use: the uses with a wall run first, so the run gets a whole wall before 
 piece claims it, then the use with the larger required footprint. A room whose use is unknown,
 or is circulation, storage, a garage or `utility`, is left alone and is not reported.
 
-> *Amended 2026-10-31 (issue #370).* "Is not reported" no longer holds: such a room is still left
+> *Amended 2026-10-31.* "Is not reported" no longer holds: such a room is still left
 > alone, and when nothing stands on its floor it is named in `unresolved`, the last of the furnish
 > stage's notes, with the use that has no row, or, when neither `uses` nor the label or id names a
 > use, with the words of `FURNISH_TABLE`. The skill and `llms-full.txt` promised every room left
@@ -78,6 +81,59 @@ the stove, on the same wall, and the sink is placed only where the stove can fol
 a run. When a use's required pieces cannot be placed together, that use is left out whole and
 reported; its pieces are never scattered round the other uses.
 
+> *Amended 2026-12-11 (owner ruling). Accepted; not built yet.* Under
+> `walls from rooms`, the recommended way to write a plan, no derived wall has an id, so the
+> paragraph above gives no kitchen a run there: a room whose only use is a kitchen is left empty,
+> and a room with several uses (`uses kitchen living`) gets its other pieces with the kitchen left
+> out, both named in `unresolved`. The language can now say "next to it" without a wall id:
+> `against <room>.<edge> offset <mm>` backs a piece onto that room edge, on the room-side face of
+> the wall standing on it (a derived wall included), with `offset` measured from the edge's start
+> corner (`top` and `bottom` from `left`, `left` and `right` from `top`) to the piece's centre.
+> The amendment:
+>
+> - **A run may be written on a room edge.** For a use that has a run (today the kitchen), when
+>   the wall behind one of its wall pieces has no id a statement can name, the stage writes that
+>   piece as `furniture <kind> against <room>.<edge> offset <mm> in <room>`: whichever piece the
+>   layout places first (the sink in the usual order, a worktop when the hob's run is laid first),
+>   each piece that follows it, its worktops (a worktop spilled onto another wall and the hob's
+>   landing worktops included), and a piece offered where it touches a piece already placed.
+>   `<room>` is the room being furnished, the edge the one the wall stands on. The statement names
+>   the edge instead of the wall, has no `side`, and counts its offset from the edge's start
+>   corner, whichever way the wall was drawn; the piece stands where it would on a named wall.
+> - **Only on a walled span.** The stage offers an edge position only where walls of one
+>   thickness standing on the edge line cover the piece's whole span (one wall or several in line),
+>   and none of that span is declared `open between`. The form also accepts a piece on an edge with
+>   no wall, backing onto the line; the stage does not write that, because a kitchen run belongs
+>   against a wall. Any other case the form refuses (an `E_FURN_AGAINST*` code) is not offered. A kitchen whose run
+>   finds no such span is left out and reported as today. An edge of an orthogonal polygon room is
+>   tried only where `<room>.<edge>` names one run. On a plan with `level` blocks the form is
+>   written inside that storey's block, where `<room>` is that storey's room.
+> - **Nothing else moves.** The candidate order (decision 6), "fill only" (decision 2) and "never
+>   worse" (decision 7) are unchanged. A wall fixture of a use with no run (a WC, a basin, a
+>   bath), with no id behind it, keeps the anchored form decision 5 gives it. A wall that has an id
+>   is still written `against wall <id>`. The furnish table is unchanged, and so is what
+>   `against <room>.<edge>` means.
+> - **Laws.** In "Relative", the forms written are `against wall`, `against <room>.<edge>` and
+>   `in <room> anchor`, never `at (x,y)`. In "Run", a room edge stands where a wall does; the law
+>   is otherwise unchanged. The compile-check bound is unchanged. Where this decision or its
+>   amendments say "the two forms" or "both forms", read the three forms above once this amendment
+>   is built.
+>
+> What it moves: only `finish()`'s result, and only for a kitchen use in a room with a wall that
+> has no id. A kitchen the stage leaves out today for that reason gains its run where the gate
+> takes it; in a room with several uses the kitchen, placed first (decision 3), can move the other
+> uses' pieces. A kitchen furnished today with a piece on such a wall (a sink in the anchored form
+> beside a run on a named wall) has that piece written in the edge form, and its run may now take
+> a wall it could not before, since the stove can follow a piece written on an edge. The
+> implementation lists every such room it moves. `compile()`, `describe()` and `lint()` of every
+> example do not move. Checked before drafting, on `main` at 2026-12-11: a two-room
+> `walls from rooms` plan with an empty kitchen comes back from
+> `archlang finish --only furnish --json` with the kitchen in `unresolved` ("the kitchen run stands
+> its pieces side by side, which only `against wall … offset` can write"), and the same kitchen
+> with `kitchen_sink`, `stove` and `fridge` written `against r_kit.bottom offset … in r_kit`
+> compiles with no diagnostic, and `archlang describe --json --select furniture` reports each as
+> `relation: "against r_kit.bottom offset …"`.
+
 **6. The candidate order is fixed and the work is bounded.** Walls are tried in the order: no
 door, then no window, then longest, then top, right, bottom, left. On a wall the corners come
 before the middle; a sofa and a desk try the middle of every wall before any corner. A position
@@ -90,7 +146,7 @@ loop but the wet-room set search of the 2026-10-26 amendment below, whose depth-
 up when a piece has no position and runs no compile check. One run makes at most `1 + 17 × rooms`
 compile checks (13 before that amendment).
 
-> *Amended 2026-10-26 (PS2.45).* A wet room (every use `bath` or `wc`) that the piece-by-piece
+> *Amended 2026-10-26.* A wet room (every use `bath` or `wc`) that the piece-by-piece
 > run would leave empty is tried as whole sets before it is reported: one layout per position the
 > candidates above give the pan, completed by a depth-first search in the same order (basin, then
 > bath or shower) that backs up when a piece has no position and compiles nothing, each piece also offered where it abuts a placed piece, its front strip or a door's
@@ -109,7 +165,7 @@ candidate. If a required piece cannot be placed, its use is left out; when no us
 room is left empty. Both are reported in `unresolved` with the blocking code. An optional
 piece that cannot be placed is left out.
 
-> *Amended 2026-10-24 (PR #245).* Drafting-layer codes (ADR 0032's `layer: "drafting"`: today
+> *Amended 2026-10-24.* Drafting-layer codes (ADR 0032's `layer: "drafting"`: today
 > `W_ANNOTATION_OVERLAP`, `W_TITLE_OVERFLOW`, `W_DIM_INSIDE`, `W_DIM_OVERLAP`,
 > `W_OPENING_NOT_DIMENSIONED` and `W_DIM_TEXT_MISMATCH`, read from `LINT_CODE_LAYERS`) are excluded from this comparison
 > (`NOT_GATED_DRAFTING`, `src/furnish.ts`). A drafting-layer code reports the annotation, not the
@@ -118,10 +174,10 @@ piece that cannot be placed is left out.
 > and the overprints it always drew are now named. Measured on the eval goldens, the
 > drafting-layer codes of `finish`'s output: `W_ANNOTATION_OVERLAP` `bungalow` 0 → 2,
 > `two-bath-flat` 0 → 2, `sized-bedrooms`, `three-bed-2bath`, `two-bed-hall` and `l-shaped-flat`
-> +1 each; no other drafting-layer code gained. Card PS2.40 makes the stage prefer a candidate
-> that raises no overlap.
+> +1 each; no other drafting-layer code gained. A planned change (not built yet) would make the stage
+> prefer a candidate that raises no overlap.
 
-> *Amended 2026-10-25 (PR #248).* "Under every named profile in `LINT_PROFILES`" now reads:
+> *Amended 2026-10-25.* "Under every named profile in `LINT_PROFILES`" now reads:
 > under the default ruleset and the UNIVERSAL advisory profiles (`accessibility-advisory`:
 > physical access, the same in any culture). The residential-advisory profiles (`cn-`, `uk-`,
 > `us-residential-advisory`; `ADVISORY_CODE_PROFILES`, `src/lint/ruleset.ts`) are outside this
@@ -132,8 +188,20 @@ piece that cannot be placed is left out.
 > with areas read as drawn (the PR's first head, as its review measured it) 14 in 9 plans, `uk`
 > 12, `cn` 2, `us` 0; with net areas (as merged) 28 in 14 plans, `uk` 22, `cn` 6, `us` 0. Every
 > one is a `W_ROOM_TOO_SMALL` or `W_ROOM_TOO_NARROW` on a bedroom the furnished 1500 mm `bed`
-> makes a double; the shipped examples gain one (`sheet-notes`, `uk`, net areas). Card PS5.6:
-> `furnish --profile <name>` holds the law under that profile.
+> makes a double; the shipped examples gain one (`sheet-notes`, `uk`, net areas). A planned change (not built yet):
+> `furnish --profile <name>` would hold the law under that profile.
+
+> *Amended 2026-12-08 (owner ruling).* One code is named instead of refused:
+> `W_HOB_NO_LANDING` (a hob without the worktop NKBA guideline 17 asks either side;
+> `NAMED_NOT_GATED`, `src/furnish.ts`). The comparison does not count it, so the stage furnishes a
+> kitchen exactly as it would without the rule; it then tries the hob between two worktops (the
+> landing order, that order trimmed of the optional pieces the gate left out, and the hob's run
+> laid first), and keeps the first layout the comparison takes, the hob's second worktop allowed as
+> one piece past `MAX_PIECES_PER_ROOM`. Only where none lands the hob may the finished plan hold the
+> code more often than the plan did, and then only in a room whose note in `unresolved` names
+> `W_HOB_NO_LANDING`. Like `W_ROOM_MISSING_DEFINING`, which the comparison also leaves to a
+> judgement per room (`JUDGED_BY_PIECES`), it is decided room by room and always named; no other
+> code is treated this way.
 
 **8. This version furnishes rectangular rooms of single-storey plans.** A polygon or circular
 room, and every empty room of a plan with `level` blocks, is reported in `unresolved` and left
@@ -141,7 +209,7 @@ as it is. A polygon room is not approximated by its bounding box or by a rectang
 it: a derived position comes from the shape. A room with no `id=` of its own, or one inside a
 placed component instance, is reported too, because no statement in the plan body can name it.
 
-> *Amended 2026-11-02 (`archlang-lab/plans/preview-and-remodel/research/2026-11-02-l-rooms-extreme-runs-and-finish.md`):*
+> *Amended 2026-11-02:*
 > a polygon whose every edge is horizontal or vertical is furnished, through the same two forms, so
 > only on what they can say: its outermost runs and the corners that are vertices of the ring. No
 > rectangle is inscribed in it and no `at (x,y)` is written. A circle or a slanted polygon stays as
@@ -154,7 +222,14 @@ WC), with the wall fixtures only. A relational room that needs an anchored piece
 sofa, a table, a desk) is reported with that reason and left empty. This is decided before any
 compile check.
 
-> *Amended 2026-11-02 (issue #364, part 2).* A plan with `level` blocks is furnished storey by
+> *Amended 2026-12-06.* The premise above stopped being true once every room was placed before any
+> furniture resolves (ADR 0028 §1): `in <room> anchor` on a relational room that is placed is not
+> `E_PLACE_REF`, and it is how `skills/archlang/SKILL.md` writes a plan. A relational room is now
+> furnished as an absolute room is, with every piece of its uses and both forms. A room that cannot
+> be placed is a compile error (an `E_LAYOUT_*` or `E_PLACE_POLY` error), so `finish` changes nothing
+> in the plan.
+
+> *Amended 2026-11-02.* A plan with `level` blocks is furnished storey by
 > storey, each storey as a single-storey plan would be; the "every empty room of a plan with `level`
 > blocks" limit above is gone. What a storey adds:
 >
@@ -198,7 +273,7 @@ result a stage would edit again is not returned, and the source comes back untou
 | Law | Statement |
 |---|---|
 | Fixpoint | a second run changes nothing |
-| Never worse | no compile error, no new diagnostic code under the default ruleset or a universal lint profile, on any storey, no new furniture conflict (drafting-layer codes and the residential-advisory profiles excepted, see the 2026-10-24 and 2026-10-25 amendments to §7) |
+| Never worse | no compile error, no new diagnostic code under the default ruleset or a universal lint profile, on any storey, no new furniture conflict (drafting-layer codes and the residential-advisory profiles excepted, see the 2026-10-24 and 2026-10-25 amendments to §7; `W_HOB_NO_LANDING` only in a room whose `unresolved` note names it, see the 2026-12-08 amendment) |
 | Run | a use's wall fixtures sit on one wall, each touching the next |
 | Fill only | a furnished room is untouched; an all-furnished plan is a byte no-op |
 | Named | a room the run leaves empty has a note in `unresolved`, whatever left it empty (2026-10-31) |
@@ -229,7 +304,10 @@ leaves the room empty and says why.
   the statements or furnishes the room first; a furnished room is never revisited.
 - A circle or a slanted polygon gets no furniture from this stage, and neither does a room of a placed
   component. Both are reported. (Until 2026-11-02 a multi-storey plan got none either.)
-- A relational room gets wall fixtures only, and none when its use needs an anchored piece.
+- A relational room is furnished as an absolute room is. (Until 2026-12-06 it got wall fixtures
+  only, and none when its use needed an anchored piece; and a wall fixture went only `against
+  wall`, so a relational room whose walls have no `id=` to name, as under `walls from rooms`, was
+  left empty. It now gets such a piece in the anchored form, `furniture wc in w anchor …`.)
 - The table is public data. Adding a use or a piece is an edit to `FURNISH_TABLE` and to the
   table in `docs/furniture.md`, which a test compares.
 

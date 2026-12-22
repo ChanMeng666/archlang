@@ -89,21 +89,23 @@ const wider = (roboto: number, helveticaBold: number): number => Math.max(roboto
  * Latin-1 rows), kerning left out, which only narrows a line. One figure for the name and the area
  * figure alike: a digit is 0.56 em in both faces. A CJK character is one em: the CJK face is square
  * (`packages/font-cjk`: Han and kana 1000 of 1000 units, Hangul 920) and neither table has it. Any
- * other character takes {@link EM_PER_CHAR}, about what Roboto gives Greek (0.57 on average) and
- * Cyrillic (0.63).
+ * other character takes `otherEm` ems, by default {@link EM_PER_CHAR}, about what Roboto gives Greek
+ * (0.57 on average) and Cyrillic (0.63). That is an average, not a bound (Roboto draws "—" 0.78 em
+ * and "Ш" 0.94): a test that must not under-measure passes a bound instead (the title block's
+ * stacking test, `src/chrome-layout.ts`, passes 1).
  *
  * For a test that reports a name over a wall or off its floor, refuses it a place or shrinks it:
  * there {@link textWidth}'s slack reads a name with clear floor on both sides as buried in both
  * walls, while its one constant reads "WC" narrower than it draws.
  */
-export function inkWidth(text: string, fontSize: number): number {
+export function inkWidth(text: string, fontSize: number, otherEm: number = EM_PER_CHAR): number {
   let units = 0;
   for (const ch of text) {
     const c = ch.codePointAt(0)!;
     if (c >= 0x20 && c <= 0x7e) units += wider(ROBOTO_ASCII[c - 0x20]!, HELVETICA_BOLD_ASCII[c - 0x20]!);
     else if (c >= 0xa0 && c <= 0xff) units += wider(ROBOTO_LATIN1[c - 0xa0]!, HELVETICA_BOLD_LATIN1[c - 0xa0]!);
     else if (isCjkCodePoint(c)) units += UNITS_PER_EM;
-    else units += UNITS_PER_EM * EM_PER_CHAR;
+    else units += UNITS_PER_EM * otherEm;
   }
   return (units * fontSize) / UNITS_PER_EM;
 }

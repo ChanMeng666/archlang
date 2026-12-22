@@ -31,6 +31,7 @@ import {
   isArithmeticProgression as newIsArithmeticProgression,
   rerollWith,
 } from "../src/reroll.js";
+import { yieldToEventLoop } from "./helpers/event-loop.js";
 import { runs } from "./setup/fast-check.js";
 
 // ======================================================================================
@@ -557,22 +558,24 @@ describe("findRun — linear forward pass equals the old shrinking search", () =
 });
 
 describe("reroll() — identical suggestions with the new finder and with the oracle", () => {
-  it("generated sources", { timeout: 300_000 }, () => {
+  it("generated sources", { timeout: 300_000 }, async () => {
     // The equality law runs unseeded: a fresh sample on every run.
-    fc.assert(
-      fc.property(archSource, (src) => {
+    await fc.assert(
+      fc.asyncProperty(archSource, async (src) => {
+        await yieldToEventLoop();
         expect(reroll(src)).toEqual(rerollWith(src, {}, oracleFindRun));
       }),
       { numRuns: runs(60) },
     );
   });
 
-  it("generated sources — the seeded sample offers at least one suggestion", { timeout: 300_000 }, () => {
+  it("generated sources — the seeded sample offers at least one suggestion", { timeout: 300_000 }, async () => {
     // Unseeded, ~0.5 % of 60-case runs offer nothing (no defect), so the non-vacuity
     // check pins a seed that is known to offer.
     let offered = 0;
-    fc.assert(
-      fc.property(archSource, (src) => {
+    await fc.assert(
+      fc.asyncProperty(archSource, async (src) => {
+        await yieldToEventLoop();
         const got = reroll(src);
         expect(got).toEqual(rerollWith(src, {}, oracleFindRun));
         offered += got.length;

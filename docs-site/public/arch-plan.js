@@ -1,5 +1,5 @@
 // <arch-plan>, the ArchLang web component. Built from packages/web-component/src/arch-plan.ts by `npm run gen:arch-plan`; do not edit.
-// Loads the ArchLang compiler 1.70.0 from https://cdn.jsdelivr.net/npm/@chanmeng666/archlang@1.70.0/+esm on the first render.
+// Loads the ArchLang compiler 1.75.0 from https://cdn.jsdelivr.net/npm/@chanmeng666/archlang@1.75.0/+esm on the first render.
 // Usage: https://archlang.uk/embed
 
 // packages/web-component/src/svg-sanitize.ts
@@ -20,13 +20,60 @@ var isSafeLink = (value) => {
   const v = Array.from(value).filter((c) => c.charCodeAt(0) > 32).join("").toLowerCase();
   return v === "" || v.startsWith("#") || /^(https?|mailto):/.test(v) || !/^[a-z][a-z0-9+.-]*:/.test(v);
 };
+var URL_PRESENTATION = /* @__PURE__ */ new Set([
+  "fill",
+  "stroke",
+  "style",
+  "filter",
+  "mask",
+  "clip-path",
+  "marker",
+  "marker-start",
+  "marker-mid",
+  "marker-end",
+  "cursor",
+  "color-profile"
+]);
+var LOCAL_FRAGMENT_URL = /^url\(#[A-Za-z0-9_][A-Za-z0-9_.:-]*\)$/;
+var LOCAL_FRAGMENT_URLS = /url\(#[A-Za-z0-9_][A-Za-z0-9_.:-]*\)/g;
+var CSS_FETCH = /url\(|image-set\(/;
+var CSS_ESCAPED_NEWLINE = /\\(?:\r\n|[\n\r\f])/g;
+var CSS_ESCAPE = /\\(?:([0-9a-f]{1,6})[ \t\r\n\f]?|([^\r\n\f0-9a-f]))/gi;
+var stripCssComments = (value) => {
+  let out = "";
+  let at = 0;
+  for (; ; ) {
+    const open = value.indexOf("/*", at);
+    const close = open === -1 ? -1 : value.indexOf("*/", open + 2);
+    if (close === -1) return out + value.slice(at);
+    out += value.slice(at, open);
+    at = close + 2;
+  }
+};
+var CONTROLS = /[\u0000-\u0020\u007f]/g;
+var stripControls = (value) => value.replace(CONTROLS, "");
+var normalizeCss = (value, dropComments) => stripControls(
+  (dropComments ? stripCssComments(value) : value).replace(CSS_ESCAPED_NEWLINE, "").replace(CSS_ESCAPE, (_whole, hex, escaped) => {
+    if (hex === void 0) return escaped ?? "";
+    const point = Number.parseInt(hex, 16);
+    return point === 0 || point > 1114111 ? "�" : String.fromCodePoint(point);
+  })
+).toLowerCase();
+var hasCssUrl = (value) => CSS_FETCH.test(normalizeCss(value, true)) || CSS_FETCH.test(normalizeCss(value, false));
+var hasUnsafeCssUrl = (value) => hasCssUrl(value.replace(LOCAL_FRAGMENT_URLS, ""));
+var isSafePresentation = (name, value) => {
+  const attr = name.toLowerCase();
+  if (!URL_PRESENTATION.has(attr) || !hasCssUrl(value)) return true;
+  return attr !== "style" && LOCAL_FRAGMENT_URL.test(value);
+};
 var COMPILER_TAGS = "svg|g|defs|desc|title|text|tspan|path|rect|line|circle|pattern|polygon|mask";
 var FOREIGN_TAG = new RegExp(`<(?!/?(?:${COMPILER_TAGS})[\\s/>])`);
 var SVG_XMLNS = /\sxmlns="http:\/\/www\.w3\.org\/2000\/svg"|\sxmlns:inkscape="http:\/\/www\.inkscape\.org\/namespaces\/inkscape"/g;
 var SVG_OPEN = `<svg xmlns="http://www.w3.org/2000/svg"`;
 var SUSPECT = /\bon[a-z]+\s*=|href|xmlns|&#|javascript|data:/i;
 function isPlainSvg(text) {
-  return text.startsWith(SVG_OPEN) && !FOREIGN_TAG.test(text) && !SUSPECT.test(text.replace(SVG_XMLNS, ""));
+  const body = text.replace(SVG_XMLNS, "");
+  return text.startsWith(SVG_OPEN) && !FOREIGN_TAG.test(text) && !SUSPECT.test(body) && !hasUnsafeCssUrl(body);
 }
 function sanitizeSvg(text, env = { parser: new DOMParser(), doc: document }) {
   if (isPlainSvg(text)) {
@@ -44,7 +91,8 @@ function sanitizeSvg(text, env = { parser: new DOMParser(), doc: document }) {
   }
   for (const el of Array.from(root.querySelectorAll("*")).concat(root)) {
     for (const a of Array.from(el.attributes)) {
-      if (/^on/i.test(a.name) || isHref(a.name) && !isSafeLink(a.value)) el.removeAttribute(a.name);
+      if (/^on/i.test(a.name) || isHref(a.name) && !isSafeLink(a.value) || !isSafePresentation(a.name, a.value))
+        el.removeAttribute(a.name);
     }
   }
   plainNodes(root, parsed);
@@ -71,16 +119,21 @@ function plainNodes(root, parsed) {
 // packages/web-component/src/arch-plan.ts
 var corePromise;
 function loadCore() {
-  corePromise ??= import("https://cdn.jsdelivr.net/npm/@chanmeng666/archlang@1.70.0/+esm").catch((e) => {
+  corePromise ??= import("https://cdn.jsdelivr.net/npm/@chanmeng666/archlang@1.75.0/+esm").catch((e) => {
     corePromise = void 0;
     throw e;
   });
   return corePromise;
 }
+var CREDIT_HREF = "https://archlang.uk";
+var CREDIT_TEXT = "Drawn with ArchLang";
 var STYLE = `:host{display:block;color-scheme:only light}
 :host([hidden]){display:none}
 .plan svg{display:block;max-width:100%;height:auto}
 pre{margin:0;padding:12px 14px;background:#fff5f5;color:#7a1414;border:1px solid #e6b8b8;border-radius:4px;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}`;
+var CREDIT_STYLE = `
+.credit{display:block;margin-top:4px;text-align:right;font:11px/1.4 system-ui,sans-serif;color:#6b6b6b;text-decoration:none}
+.credit:hover{text-decoration:underline}`;
 async function renderPlan(source, opts = {}) {
   const core = await loadCoreOrProblem();
   return "compile" in core ? compileWith(core, source, opts) : core;
@@ -134,7 +187,7 @@ var Base = typeof HTMLElement === "undefined" ? class {
 } : HTMLElement;
 var ArchPlanElement = class extends Base {
   static get observedAttributes() {
-    return ["src", "level", "theme"];
+    return ["src", "level", "theme", "credit"];
   }
   #root;
   #observer;
@@ -201,6 +254,17 @@ var ArchPlanElement = class extends Base {
       const svg = sanitizeSvg(result.svg);
       if (svg) plan.append(svg);
       this.#root.replaceChildren(style, plan);
+      if (this.hasAttribute("credit")) {
+        style.textContent += CREDIT_STYLE;
+        const credit = document.createElement("a");
+        credit.className = "credit";
+        credit.setAttribute("part", "credit");
+        credit.href = CREDIT_HREF;
+        credit.target = "_blank";
+        credit.rel = "noopener";
+        credit.textContent = CREDIT_TEXT;
+        this.#root.append(credit);
+      }
     } else {
       const pre = document.createElement("pre");
       pre.setAttribute("part", "diagnostics");
@@ -239,5 +303,7 @@ if (typeof customElements !== "undefined" && !customElements.get("arch-plan")) {
 }
 export {
   ArchPlanElement,
+  CREDIT_HREF,
+  CREDIT_TEXT,
   renderPlan
 };

@@ -16,22 +16,17 @@ import "./style.css";
 import "./home.css";
 import "./doc-pages.css";
 import Layout from "./Layout.vue";
-import AgentPlan from "./components/AgentPlan.vue";
 import { defineAsyncComponent, hydrateOnVisible } from "vue";
 import ArchLiveWidget from "./components/ArchLive.vue";
 import SheetGrid from "./SheetGrid.vue";
 import FactsSection from "./FactsSection.vue";
 import WhyCards from "./WhyCards.vue";
 import HowSteps from "./HowSteps.vue";
-import HomeGallery from "./HomeGallery.vue";
 import IsIsntTable from "./IsIsntTable.vue";
 import TopicsRow from "./TopicsRow.vue";
-import SameSource from "./SameSource.vue";
-import ThreeDPlans from "./ThreeDPlans.vue";
-import PreviewLine from "./PreviewLine.vue";
 
 // A live example hydrates (and so compiles in the reader's browser) only once it is within 600 px
-// of the viewport (U11): /examples holds 35 of them, which hydrated as one long task at load. The
+// of the viewport (U11): /examples holds many of them, which hydrated as one long task at load. The
 // server's HTML (the compiled drawing, or a fence's highlighted source) is on screen until then, at
 // its own height, so nothing shifts. A page reached by a client-side navigation mounts them as before.
 const ArchLive = defineAsyncComponent({
@@ -42,22 +37,15 @@ const ArchLive = defineAsyncComponent({
 export default {
   extends: DefaultTheme,
   Layout,
-  // Global components: `<ArchLive src="…">` (inline live-compiled example),
-  // `<AgentPlan id="…">` (one pre-rendered entry of the agent gallery), the landing-page
-  // sections, and `<SheetGrid>` (the feature sheets on /examples), registered so the
-  // pages can drop them into their markdown bodies.
+  // The gallery and 3D components import whole collections. Their pages register them
+  // locally so unrelated routes never preload that data through the shared theme.
   enhanceApp({ app }) {
     app.component("ArchLive", ArchLive);
-    app.component("AgentPlan", AgentPlan);
     app.component("SheetGrid", SheetGrid);
     app.component("FactsSection", FactsSection);
     app.component("WhyCards", WhyCards);
     app.component("HowSteps", HowSteps);
-    app.component("HomeGallery", HomeGallery);
     app.component("IsIsntTable", IsIsntTable);
     app.component("TopicsRow", TopicsRow);
-    app.component("SameSource", SameSource);
-    app.component("ThreeDPlans", ThreeDPlans);
-    app.component("PreviewLine", PreviewLine);
   },
 } satisfies Theme;

@@ -52,6 +52,9 @@ export type LintSkipReason =
   | "no-uses"
   /** The plan declares no `site`, so no window has a compass facing. */
   | "no-site"
+  /** The plan's `site` writes neither a `street` nor a `hemisphere` (only a `boundary` or a
+   *  `ground`, RM-D144), so it names no equator side. */
+  | "no-orientation"
   /** A vertical run on a plan with one storey: there is no other storey to match it on. */
   | "single-storey"
   /** A window on a curved wall edge of the room is attributed to no room (PS0.12). */
@@ -73,7 +76,7 @@ export type LintSkipReason =
   /** A stair drawn as flights and landings, which the rule reads in part: the head of the flight
    *  from below is not read where the stops of its shaft do not match (either stop, a straight flight
    *  beside a block included), or a caller's ruleset leaves `W_STAIR_TOO_STEEP` more riser counts to
-   *  try than it tries (`MAX_RISER_TRIES`, `src/lint/rules/stairs.ts`). */
+   *  try than it tries (`MAX_RISER_TRIES`, `src/lint/stair-facts.ts`). */
   | "block-stair"
   /** The door's host wall is angled or curved, which the rule does not measure. */
   | "unsupported-host-geometry"
@@ -81,8 +84,15 @@ export type LintSkipReason =
    *  the rule cannot tell which end of it is the kitchen. */
   | "no-kitchen-fixtures"
   /** The storey's walls enclose more regions, or more nested or crowded ones, than the face
-   *  rules' counted budget measures (`src/analyze/wall-faces.ts`, charged before the work). */
+   *  rules' counted budget measures (`src/analyze/wall-faces.ts`, charged before the work), or
+   *  its rooms meet in more pairs than `W_BOUNDARY_NO_WALL`'s step budget compares (cap
+   *  `room-pairs`), or its walls, openings and furniture cost most of that budget to index and query
+   *  (cap `wall-index`). */
   | "enclosure-budget"
+  /** An exterior wall has a free end on the storey, so a partition could belong to its open shell. */
+  | "open-exterior-run"
+  /** The floor supporting a partition beyond the exterior shell could not be measured. */
+  | "unmeasured-floor"
   /** The storey has more than one way in and names no main entrance (PS0.10: a tie, no
    *  candidate, or an upper storey), so a route is judged from every exterior door. */
   | "no-main-entrance"
@@ -95,8 +105,9 @@ export type LintSkipReason =
    *  home declines (PS2.18). Not `no-dwelling`, which waits
    *  for declared dwellings (PS2.14). `residential-basic` judges every plan as a dwelling. */
   | "non-dwelling"
-  /** The storey's drawing is past the drawing budget (`MAX_DRAW_UNITS`, `src/draw-budget.ts`),
-   *  or its annotation texts and symbols would take more than the counted collision budget
+  /** The storey's drawing is past the drawing budget (`MAX_DRAW_UNITS`, `src/draw-budget.ts`) or a
+   *  cap of the drawing's meter (`src/draw-meter.ts`, the room-label relocation's among them), or its
+   *  annotation texts and symbols would take more than the counted collision budget
    *  (`MAX_ANNOTATION_WORK`, `src/lint/rules/annotations.ts`), so no collision is measured. */
   | "annotation-budget"
   /** A bedroom holds no `bed` or `double_bed`, so whether it is a single or a double bedroom is
@@ -116,8 +127,8 @@ export type LintSkipReason =
    *  `W_SWING_OVER_STAIR` do not measure (PS2.11e), nor `W_FURNITURE_ON_STAIR` (issue #364): that
    *  landing is not judged. */
   | "curved-landing-wall"
-  /** The stair rules' counted work on the storey (`MAX_STAIR_WORK`, `src/lint/rules/stairs.ts`,
-   *  charged before the work) would pass its cap: no stair on the storey is judged. */
+  /** The storey's stair measurements or the separate step meter for the walk between flights
+   *  would pass their cap. The affected check declines the storey. */
   | "stair-budget"
   /** A garage has no `door garage` on its perimeter, so `W_GARAGE_TOO_NARROW` has no vehicle
    *  door to measure its depth from (PS2.70); its width is still judged. */
@@ -140,7 +151,39 @@ export type LintSkipReason =
   /** The empty floor of a walled face did not chain into closed regions
    *  (`src/analyze/unassigned-pieces.ts`), so `W_FLOOR_UNASSIGNED` judged that face by the share
    *  the rooms cover alone, not by whether a person could stand in a piece of it (ARC3). */
-  | "enclosure-pieces";
+  | "enclosure-pieces"
+  /** Reading the `dims auto` chains' dimension lines and ticks against the symbols, section marks
+   *  and `outdoor` labels would pass their own count (`readChainLines`, `src/lint/rules/annotations.ts`,
+   *  card SR7.74g): no chain line on the storey is reported, and every other `W_ANNOTATION_OVERLAP`
+   *  report stands. */
+  | "chain-line-budget"
+  /** Some of an opening's width stands under no declared roof or ceiling plane, on a storey that
+   *  declares some, so its written head is compared over the rest only (`opening-head-slope`). */
+  | "no-roof-plane"
+  /** Two roofs stand over one opening and do not agree, or it leads into a wing, or stands in a wing's
+   *  own wall, whose junction with the roof is not declared, so the plane over it is not known (`opening-head-slope`). */
+  | "roof-junction"
+  /** An opening on a curved wall, whose span the roof planes are not read along (`opening-head-slope`). */
+  | "curved-opening-host"
+  /** Comparing the storey's opening heads with its roof planes passed the step budget: the openings
+   *  not yet compared are not judged (`opening-head-slope`). */
+  | "slope-budget"
+  /** A round room, or one with a curved edge, under a roof carried up from a storey below that meets the
+   *  floor there: how far the room runs past that line is not measured (`room-past-roof`). */
+  | "curved-room-under-roof"
+  /** Two roofs of one storey below are carried over the same floor of a room, so which of them is its
+   *  ceiling is not known (`room-past-roof`). */
+  | "overlapping-roofs"
+  /** Reading the roofs carried onto the storey, or the rooms against their lines, passed the step budget:
+   *  what was not yet read is not judged (`room-past-roof`, `floor-unassigned`), and the ends of the exterior
+   *  walls are reported as if no roof met them (`exterior-ring-open`). */
+  | "roof-line-budget"
+  /** A stair arrives where two roofs of the storeys below stand over it, or where some of it has no single
+   *  roof over it (outside the roof's ring, by another roof's eaves or under another roof), so the clear
+   *  height over it is not measured (`stair-under-roof`). */
+  | "stair-roof-unclear"
+  /** The storey's roof pairs still to compare when the step meter ran out. */
+  | "roof-conflict-budget";
 
 /** What each family checks, as the human coverage line names it. */
 export const FAMILY_NOUN: Readonly<Record<LintFamily, string>> = {
@@ -166,6 +209,7 @@ export const FAMILY_NOUN: Readonly<Record<LintFamily, string>> = {
 export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "no-uses": "no classified use",
   "no-site": "the plan declares no site",
+  "no-orientation": "the site names no street or hemisphere",
   "single-storey": "the plan has one storey",
   "arc-window-unattributed": "a window on a curved wall is attributed to no room",
   "non-rectangular-room": "the rule measures rectangles only",
@@ -178,6 +222,8 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "unsupported-host-geometry": "the door's wall is angled or curved",
   "no-kitchen-fixtures": "the room holds no kitchen fixtures to locate the kitchen",
   "enclosure-budget": "too much wall geometry to measure",
+  "open-exterior-run": "an exterior wall with a free end leaves the building shell ambiguous",
+  "unmeasured-floor": "the supporting floor beyond the exterior shell could not be measured",
   "no-main-entrance": "no main entrance could be named",
   "hint-budget": "the run checked as many quoted fixture placements as it may, so later hints quote none",
   "non-dwelling": "the plan reads as non-residential",
@@ -196,14 +242,37 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "net-area-budget": "the storey's net-area work was spent on the rooms before it, so its drawn area was read",
   "enclosure-pieces":
     "the empty floor of a walled region could not be split into pieces, so only the share the rooms cover was judged",
+  "chain-line-budget":
+    "the dimension chains' lines are too much work to read against the symbols, section marks and ground labels, so no chain line is reported; the other collision checks still run",
+  "no-roof-plane": "part of an opening's width stands under no declared roof plane to compare its head with",
+  "roof-junction":
+    "two roofs, or a roof and an undeclared wing, meet over an opening, so which plane is over it is not known",
+  "curved-opening-host": "an opening stands on a curved wall, whose head is not compared with the roof planes",
+  "slope-budget": "too many openings and roof planes on the storey to compare",
+  "curved-room-under-roof":
+    "a room with a curved edge under the roof of a storey below is not measured against the line where that roof meets the floor",
+  "overlapping-roofs": "two roofs of a storey below stand over the same floor of a room, so its ceiling is not known",
+  "roof-line-budget": "too much roof, room and wall geometry to read the roof of the storeys below against this floor",
+  "stair-roof-unclear":
+    "a stair arrives where two roofs of the storeys below, or the edge of one, stand over it, so the headroom over it is not measured",
+  "roof-conflict-budget": "too many roof faces or pairs to compare on this storey",
 };
 
 /**
- * Which of the face rules' counted caps refused a storey, for an `enclosure-budget` skip
- * (`src/analyze/wall-faces.ts`). One reason id, with the cap as a typed detail, so the words
- * name the cap that tripped and no new id appears in any text.
+ * Which of the enclosure rules' counted caps refused a storey, for an `enclosure-budget` skip
+ * (`src/analyze/wall-faces.ts`; `room-pairs`: `W_BOUNDARY_NO_WALL`'s step budget, the pairs of
+ * rooms it had not compared when it ran out; `wall-index`: the same budget, when it ran out building the
+ * index of the walls, openings and furniture the pairs are read against, or that index and its
+ * queries had spent more than half of it). One reason id, with the cap as a typed detail, so
+ * the words name the cap that tripped and no new id appears in any text.
  */
-export type EnclosureBudgetCap = "regions" | "nested-regions" | "room-region-pairs" | "point-tests";
+export type EnclosureBudgetCap =
+  | "regions"
+  | "nested-regions"
+  | "room-region-pairs"
+  | "point-tests"
+  | "room-pairs"
+  | "wall-index";
 
 /** The words for each {@link EnclosureBudgetCap}; they replace {@link SKIP_WHY}'s for that skip. */
 export const ENCLOSURE_CAP_WHY: Readonly<Record<EnclosureBudgetCap, string>> = {
@@ -211,6 +280,8 @@ export const ENCLOSURE_CAP_WHY: Readonly<Record<EnclosureBudgetCap, string>> = {
   "nested-regions": "too many walled regions nested in one place to measure",
   "room-region-pairs": "too many room–region pairs to measure",
   "point-tests": "too many point tests to measure",
+  "room-pairs": "too many rooms meeting one another to compare every shared boundary",
+  "wall-index": "walls, openings or furniture too many or too long to index for comparing the rooms' shared boundaries",
 };
 
 /** One recorded skip, as the fold collects it. */

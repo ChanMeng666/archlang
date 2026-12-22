@@ -35,7 +35,7 @@ modelled on `GET /svg/<payload>` (`packages/mcp-worker/src/app.ts`, `handleSvg`)
 - the same caching: a pinned path `/v/<render version>/dxf/<payload>` that is `immutable`, an unpinned
   `/dxf/<payload>` that is fresh for five minutes, a strong `ETag` derived from the render version and the
   payload, the pinned path as the edge-cache key, and a pin from an older compiler redirected;
-- DXF only, from the core's `toDxf(scene)` (`src/export/dxf.ts`), which is already in the hosted bundle;
+- DXF only, from the core's `toDxf(scene, { roomAreas: true })` (`src/export/dxf.ts`), which is already in the hosted bundle;
 - a file download: a DXF content type and `Content-Disposition: attachment` with a filename (open point C).
 
 **Not chosen, and why.**
@@ -66,6 +66,11 @@ mechanism: `ToolOptions` (`packages/mcp/src/tools.ts:96-107`) carries per-server
 (`tools.ts:420`) and the hosted server sets it (`packages/mcp-worker/src/server.ts:72`). A new optional
 field of the same kind, set only by the hosted server, carries the DXF sentence of the `link`
 description and the field in its result.
+*Amended 2026-12-08 (Anthropic's MCP Directory review of the hosted server):* `pngUnavailable` is now a
+boolean. When it is set, `compile` registers a schema whose `format` is `svg`, `txt` or `json`, with no
+`width`, and a description that names no image; the stdio server is unchanged. It is still a per-server
+field of `ToolOptions`, so it stays the model for a hosted-only field, but the png sentence it carried is
+gone from the hosted description.
 
 **Where the URL sits: an open design point for the build's review (open point A).**
 
@@ -119,7 +124,8 @@ Each says what must be decided and by what evidence. None is decided here.
 The card is done when all of these hold, each shown by a test or a recorded measurement.
 
 - [ ] **Bytes.** For every example in `examples/` (and each storey of a multi-storey plan), the bytes the
-  route serves equal `toDxf(compile(source).scene)` from the CLI's `compile -f dxf` at the same core
+  route serves equal `toDxf(compile(source).scene, { roomAreas: true })`, including closed `A-AREA`
+  centrelines with room id and label in `ARCHLANG` XDATA, as in the CLI's `compile -f dxf` at the same core
   version (a golden test; a plan with errors gets 422, not a file).
 - [ ] **Behaves as `/svg/` does.** One `/dxf/` test for each of the 14 tests in the `/svg/` describe block
   of `packages/mcp-worker/test/worker.test.ts` (lines 630 to 771), named after the one it mirrors
@@ -216,7 +222,7 @@ Most pages describe the language and the CLI, and those sentences are accurate; 
 | 7 | `docs-site/mcp.md` | 19, 81, 135 | "no PNG output" (hosted row); "Source to SVG (or ASCII, Plan JSON, or PNG on the local server)"; "the `compile` tool draws it as SVG" | Accurate. Silent on DXF and PDF; HX.1 adds a sentence. |
 | 8 | `packages/mcp/README.md` | 78 | The `compile` row: SVG, `txt`, `json`, `png` | Accurate (it lists the enum). |
 | 9 | `packages/mcp/capabilities.md` | 46, 49, 58 | "`dxf`: no dependency, CLI only"; "`dxf`, `pdf` come only from the CLI, not from `compile`." | Accurate (generated). Changes with HX.1. |
-| 10 | Hosted `read_me` (`packages/mcp-worker/src/server.ts`, 46 to 63) and the `compile` description (`packages/mcp/src/tools.ts`, 419 to 420) | | Name png as unavailable on the hosted server; name svg and `/svg/` | Accurate. Silent on DXF and PDF. |
+| 10 | Hosted `read_me` (`packages/mcp-worker/src/server.ts`, 46 to 63) and the `compile` description (`packages/mcp/src/tools.ts`, 419 to 420) | | Name png as unavailable on the hosted server; name svg and `/svg/` | Accurate. Silent on DXF and PDF. (Amended 2026-12-08, MCP Directory review: the hosted `compile` description no longer names png; `read_me` names the formats it draws, `svg`, `txt` and `json`.) |
 | 11 | `docs/integrations.md` | 66, 180 to 182 | "the hosted server has no PNG or PDF renderer"; "`archlang-export` hands PDF, PNG and DXF to the Playground through the `link` tool" | Accurate; incomplete (DXF needs no renderer and is not returned either). Changes with HX.1. |
 | 12 | `skills/archlang-export/SKILL.md` | 67 ("When the CLI cannot run") | "For PDF, PNG or DXF, call the `link` tool and give the user its `playground` URL." | Accurate. Changes with HX.1 (DXF by the download URL). Generated copies in `plugins/archlang/skills/` and `plugins/archlang-cursor/skills/`. |
 | 13 | `docs-site/text-to-dxf-floor-plan.md` | 105 to 107 | "Neither MCP server writes DXF; DXF and PDF come from the CLI or the playground, and the MCP `link` tool opens the plan in the playground, where the DXF can be downloaded." | Accurate. Changes with HX.1. |
@@ -235,8 +241,8 @@ claim at all.
 **Not found.** The text of the external listings themselves is not kept in the repository. What is kept
 is the manifests those listings are built from (`packages/mcp/server.json`, `.claude-plugin/marketplace.json`,
 `plugins/archlang/plugin.json`, the Cursor and Gemini manifests, rows 1, 3, 16 and 17 above). `docs/seo.md`
-§ 8 records submissions made elsewhere (the awesome-list pull requests, the Docker MCP Catalog entry in
-backlog O.17, the OpenAI directory); their text lives in those external places.
+§ 8 records submissions made elsewhere (the awesome-list pull requests, the
+OpenAI directory); their text lives in those external places.
 
 ### 4.2 Replacement wording
 
@@ -296,7 +302,7 @@ hosted server. Row 5 does not change. None of them says the local server returns
   today and after HX.1, so it does not depend on whether HX.1 is in that release.
 - **What is pushed to an external store and so changes only on a publish or a resubmission:** the MCP
   registry entry (from `server.json`, on the release's publish), the `.mcpb` bundle (built at release),
-  the Docker MCP Catalog entry (pins a commit, backlog O.17), the OpenAI directory listing (a ZIP built
+  the OpenAI directory listing (a ZIP built
   from `plugins/archlang/` and cached at review, `docs/integrations.md`), the awesome-list submissions
   (`docs/seo.md` § 8) and Glama's listing. Step (a) fixes the repository and the sites; those catalogues
   update when their next publish happens.

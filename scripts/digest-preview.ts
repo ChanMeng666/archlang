@@ -1,6 +1,6 @@
 /**
  * `npm run digest:preview` — the 64-hex digest pins the tests under `test/` hold, measured on this tree
- * WITHOUT vitest, and the rows that moved (card TR12, `docs/plans/ci-throughput-research.md` § 13.2).
+ * WITHOUT vitest, and the rows that moved (card TR12, `archlang-lab/plans/ci-throughput-research.md` § 13.2).
  * OPTIONAL: `check:quick` stays the local gate (AGENTS.md) and CI is the merge evidence.
  *
  * Why: the largest group of real code-PR reds was a drawing change that moved a pinned corpus digest

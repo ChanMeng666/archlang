@@ -1,8 +1,8 @@
 # 31. The package root exports the resolved-plan seam: `resolvePlan`, the wall joinery and the door leaves (additive, append-only)
 
-- **Status:** Accepted 2026-10-28 with the PR that adds the exports (preview-and-remodel card A0;
-  decision D10 of `docs/plans/preview-and-remodel/README.md`). Drafted as
-  `archlang-lab/plans/archlang-3d/adr-draft-0031-core-exports-for-downstream-3d.md` (v0.6, 2026-10-24); the
+- **Status:** Accepted 2026-10-28 with the PR that adds the exports (preview-and-remodel programme;
+  decision D10 of `docs/plans/preview-and-remodel/README.md`). Drafted in
+  internal planning notes (v0.6, 2026-10-24); the
   numbers below were re-measured on `main@00b7e7ec`.
 - **Date:** 2026-10
 - **Owner decisions recorded:** Q10, Q11, Q18 of the archlang-3d plan (2026-10-23/24: the additive
@@ -14,7 +14,7 @@
 - **Relates to:** [ADR 0021](0021-plan-first-view-deprecated.md) (plan-first; the third dimension is
   data, never a drawing in the core), [ADR 0028](0028-rooms-primary-derived-walls.md) (derived walls
   exist in the resolved IR, not in Plan JSON), [ADR 0015](0015-cli-as-agent-interface.md). The
-  downstream package's own record is the ADR 0030 draft, `archlang-lab/plans/archlang-3d/adr-draft-0030-3d-as-downstream-package.md`.
+  downstream package's own record is the ADR 0030 draft (internal planning notes).
 - **Scope:** `src/index.ts` gains five value exports, the 14 types their signatures reach and eight
   element type names (27 names, 549 → 576); `test/public-surface.test.ts` derives the closure of the
   signatures; a stability sentence in each function's JSDoc; a CHANGELOG entry. **Not in scope:** any
@@ -126,7 +126,7 @@ semantic is a major; removing an export is a deprecation (`@deprecated` and a CH
 - **An `@experimental` tier or an `./analyze` subpath.** No precedent for the tier; the subpath would
   split the surface and add an entry the MCP release gate must carry.
 
-## Amendment 2026-10-28: the hatch group key (card A0b)
+## Amendment 2026-10-28: the hatch group key
 
 `joinWallSet(walls, groupKeys, split?)` returns one fill per group key the caller names, and a
 wall's group is `hatchKey(hatchOf(wall))` (`src/hatches.ts`: material, scale and angle). The key
@@ -137,7 +137,7 @@ like the other five). No function body changes. `Point` (`src/ast.ts`), the elem
 `RWall.points` and of `loopsToPolygons`'s rings, was already nameable from the root through
 `export type * from "./ast.js"`; the consumer now imports it instead of reading it off `RWall`.
 
-## Amendment 2026-11-06: the stair's tread count (card X3)
+## Amendment 2026-11-06: the stair's tread count
 
 The 3D preview builds a stair as stepped solids, and its treads must stand on the tread lines the
 plan draws. Each flight is drawn with `treadCount(run)` divisions (`src/elements/vertical-glyphs.ts`),
@@ -150,7 +150,7 @@ element). The flights, their entry edges and the landings were already public (`
 change: the corpus digest (every storey's SVG, `describe()`, `lint()` and `compile().diagnostics`)
 over `examples/` and `test/fixtures/` is byte-identical before and after.
 
-## Amendment 2026-11-14: the winder tread lines (card RM1.2g)
+## Amendment 2026-11-14: the winder tread lines
 
 The 3D preview builds a `winders <n>` landing as its `n` tapered treads, and they must be cut on the
 lines the plan draws across the landing. Those `n - 1` lines come from `winderTreads(landing,

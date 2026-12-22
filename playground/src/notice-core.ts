@@ -27,6 +27,14 @@ export const COPY_FAILED = {
 /** A message with an action stays this long: long enough to read it and reach the button. */
 export const NOTICE_ACTION_MS = 6000;
 
+/** Keep the error count and, in an embed, the diagnostic beside the drawing it describes. */
+export function compileErrorStatus(count: number, hasDrawing: boolean, detail?: string): string {
+  const error = `${count} error${count > 1 ? "s" : ""}${detail ? `: ${detail}` : ""}`;
+  if (!hasDrawing) return error;
+  const stop = /[.!?…]$/.test(error) ? "" : ".";
+  return `${error}${stop}${detail ? " " : "\n"}Showing the previous plan.`;
+}
+
 /**
  * How long a notice stays on screen: 1.5 s plus 45 ms a character, between 1.8 s and 6 s, and 6 s
  * when it carries an action. The timer pauses while the pointer or the focus is on the notice.

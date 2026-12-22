@@ -20,7 +20,9 @@ import type {
   Point,
   RelAlign,
   RelDir,
+  RouteKind,
   SiteNode,
+  SiteNodeWithoutStreet,
   SheetTextNode,
   TitleNode,
   UseKind,
@@ -32,6 +34,8 @@ import type {
   DoorSlideDir,
   DoorSwingBuilding,
   DoorSwingDir,
+  RetainingSide,
+  RoofEdgeWord,
   WallStatus,
   WindowKind,
 } from "../grammar/tokens.js";
@@ -42,6 +46,7 @@ import type { Arc } from "../geometry/arc.js";
 import type { EdgeLoop } from "../geometry/band.js";
 import type { Side } from "../algebra/d4.js";
 import type { ResolvedSheet } from "../sheet.js";
+import type { PaperOpeningTags } from "../opening-schedule.js";
 import type { FloorMaterial } from "../hatches.js";
 import type { ChromeHide } from "../ast.js";
 
@@ -85,6 +90,16 @@ export interface RBase {
    * `_` prefix keeps it out), so a plan with no `import` is byte-identical everywhere.
    */
   _file?: string;
+  /**
+   * Set (only then) on an element a plugin's def resolved or yielded, whatever kind it resolved
+   * to (`pluginDefOf`: a new kind, or a built-in kind replaced with its own `resolve`): its shape
+   * is the plugin's, so `describe --facts depends` proves nothing about it without its statement
+   * (RM9.287). Internal, like `_file`: a plan with no such plugin carries no new key. An element a
+   * plugin's own `transform` builds anew keeps the mark. Not set on an object the plugin froze
+   * or sealed (writing to it would throw): that one is listed in `frozenPluginElements` instead,
+   * and `isPluginElement` (`src/ir/side-tables.ts`) reads both.
+   */
+  _plugin?: true;
 }
 
 /**
@@ -207,6 +222,12 @@ export interface RWall extends RBase {
    * {@link ResolvedPlan.elements}: it encloses nothing, hosts nothing and counts in no area.
    */
   status?: WallStatus;
+  /**
+   * `retaining left|right` as written (BW15.4): the side of the drawn direction on which earth lies,
+   * in plan terms (a mirrored `place` flips it with the geometry). An annotation: `describe()` echoes
+   * it and the soil band (BW15.5, `src/elements/wall-soil-band.ts`) draws on it. Absent unless written.
+   */
+  retaining?: RetainingSide;
   /** Byte span of an authored hatch `scale` EXPRESSION (a bare literal has none), so the
    *  drawn-tile range check (`checkDrawnSizes`) blames the clause. Internal; never in the
    *  Scene/SVG/exports (the `_` prefix keeps it out). */
@@ -312,10 +333,30 @@ export type FurnitureAuthored =
     }
   | { mode: "against-edge"; edge: string; offset?: number };
 
+/**
+ * A room's resolved `floor boards` field: straight boards, one seam per joint, in plan mm. The
+ * seams lie at `origin + (width + joint) * (k + 1/2)` across the boards (a board's centre line
+ * runs through `origin`), in the direction `angle`.
+ */
+export interface RBoards {
+  /** Board face width, mm (> 0). */
+  width: number;
+  /** Stock length, mm (> 0): the legend's, no end joints are drawn. */
+  length: number;
+  /** Clear gap between long edges, mm (>= 0). */
+  joint: number;
+  /** Board direction, degrees clockwise from +x in the plan's y-down frame, in [0, 180). */
+  angle: number;
+  /** A point on a board's centre line. */
+  origin: Point;
+}
+
 export interface RRoom extends RBase {
   kind: "room";
   /** `floor <pattern>`, read only by the drawing and the legend. Never reaches `describe()` or `lint()`. */
   floor?: FloorMaterial;
+  /** `floor boards …`, read only by the drawing and the legend, as {@link RRoom.floor}. */
+  boards?: RBoards;
   /** Top-left of the room. For a {@link RRoom.poly} room this is the ring's BOUNDING
    *  BOX corner, so a rect-shaped consumer still reads a truthful extent. */
   at: Point;
@@ -452,6 +493,10 @@ export interface RDoor extends RBase {
    * `0` by definition (you walk through it), so there is no `sill` here.
    */
   head: number;
+  /** The `head` clause's height as written, before the host wall's height clamps {@link RDoor.head}.
+   *  Absent when the statement writes none. Internal: the lint rule comparing heads with roof slopes
+   *  reads it. */
+  _head?: number;
 }
 /** A window run out to a corner of two walls (`at corner <room>.<edge>`): its span ends on the
  *  other wall's outer face, so with the window on that wall no wall stands at the corner. */
@@ -502,6 +547,10 @@ export interface RWindow extends RBase {
   /** Top of the glazing, in mm — the authored `head` or
    *  {@link import("./datum.js").WINDOW_HEAD}. Always above {@link RWindow.sill}. */
   head: number;
+  /** The `head` clause's height as written, before the host wall's height clamps {@link RWindow.head}.
+   *  Absent when the statement writes none. Internal: the lint rule comparing heads with roof slopes
+   *  reads it. */
+  _head?: number;
 }
 export interface ROpening extends RBase {
   kind: "opening";
@@ -533,6 +582,10 @@ export interface ROpening extends RBase {
    * falling back to the storey height when the opening sits on no wall at all.
    */
   head: number;
+  /** The `head` clause's height as written, before the host wall's height clamps {@link ROpening.head}.
+   *  Absent when the statement writes none. Internal: the lint rule comparing heads with roof slopes
+   *  reads it. */
+  _head?: number;
 }
 export interface RFurniture extends RBase {
   kind: "furniture";
@@ -771,8 +824,52 @@ export interface RRoof extends RBase {
   kind: "roof";
   ring: Point[];
   /** The `overhang` form: the id of the closed wall ring it follows, named or inferred.
-   *  Read only by `describe --facts depends`. Internal. */
+   *  Read by `describe --facts depends` and by the lint rules `opening-head-slope` and `roof-conflict`. Internal. */
   _follows?: string;
+  /**
+   * The declared planes (`roof … ridge|rise|edges … pitch …`), present only when the statement
+   * declares them: the exterior planes first, then the interior ceiling's patches. Data for
+   * downstream readers (clear height, the 3D preview); only the opt-in overlays read them for the sheet.
+   */
+  surfaces?: RRoofSurface[];
+  /**
+   * `roof … edges …` (card RM9.140): what each edge of {@link ring} is, edge `i` from
+   * `ring[i]` to `ring[i + 1]`. A `place` frame carries the ring vertex by vertex, so each word stays
+   * with its edge. Present only when the faces were derived.
+   */
+  edges?: RoofEdgeWord[];
+  /**
+   * `roof … edges …`: every segment two faces share (a hip, or a ridge between two parallel
+   * eaves), each once. Drawn dashed and thin on the roof layer, like the outline; they lie inside it.
+   */
+  hips?: [Point, Point][];
+  /** `status existing|demolish|new`, present only when written. Draws nothing; `demolish` is no ceiling. */
+  status?: WallStatus;
+}
+
+/**
+ * One planar patch of a declared roof: a bounded polygon in plan with an affine height on it.
+ * Every `z` is mm above the finished floor of the roof's own storey (the datum).
+ */
+export interface RRoofSurface {
+  /** `roof`: an exterior plane. `ceiling`: a patch of the interior finished lining. */
+  kind: "roof" | "ceiling";
+  /** The patch's polygon in plan, mm, implicitly closed: its least-y, then least-x corner first, then
+   *  clockwise on the page, under any `place … rotate|mirror` too (each corner keeps its {@link z}). */
+  ring: Point[];
+  /** The height at each {@link ring} vertex, mm above the storey's finished floor. */
+  z: number[];
+  /** The stated height and the line it stands on (absent on a flat patch, level everywhere). */
+  datum: { z: number; line?: [Point, Point] };
+  /**
+   * Where {@link datum} was taken: `wall-face` the outer face of a bearing wall, `edge` the
+   * `polygon` outline's own edge, `inner-face` the bearing wall's inner face (the kneewall),
+   * `flat` a flat collar ceiling's height, `storey` the eaves left unwritten (the storey height,
+   * at the outer wall face or the outline's edge).
+   */
+  source: "wall-face" | "edge" | "inner-face" | "flat" | "storey";
+  /** A gable's ridge, the line this patch shares with its twin (absent when a flat collar cuts it). */
+  ridge?: [Point, Point];
 }
 
 /** A resolved floor void. `at` is the TOP-LEFT of the opening (the `room`/`column`
@@ -822,6 +919,9 @@ export interface ROutdoor extends RBase {
   /** True when the rail set above was DERIVED rather than written. `describe()` does not
    *  report this — it is what `arch fmt` reads to decide whether to re-emit the clause. */
   railDerived?: boolean;
+  /** The author wrote this surface's `id=` (set only then). Read by `schedule outdoor`, which
+   *  lists a surface only when it has a written id or a label. Internal. */
+  _idAuthored?: true;
 }
 
 /**
@@ -833,6 +933,46 @@ export interface RFence extends RBase {
   style: FenceStyle;
   points: Point[];
   closed: boolean;
+}
+
+/**
+ * A resolved `roof_window` (RM9.146): a window in a declared exterior face of `roof`. A refused one
+ * has an empty {@link RRoofWindow.footprint} and `roof` "": it draws, bounds and reports nothing.
+ */
+export interface RRoofWindow extends RBase {
+  kind: "roof_window";
+  /** The centre in plan, mm, as written. */
+  at: Point;
+  /** Along the plane's level line, mm. */
+  width: number;
+  /** Up the slope, true length in the plane, mm. */
+  length: number;
+  /** The host roof's id. */
+  roof: string;
+  /** The plan footprint, `width × length · cos(pitch)`: clockwise on the page, its least-y, then
+   *  least-x, corner first. */
+  footprint: Point[];
+  /** The plane's height at the window's lower and upper edge, mm above the storey's finished floor. */
+  sill: number;
+  head: number;
+  /** `status existing|demolish|new`, present only when written. Data only. */
+  status?: WallStatus;
+}
+
+/**
+ * A resolved `route` (DS16; RM9.79): a polyline of plan points with a kind and an optional label.
+ * Not drawn, and kept out of the drawing's extent, unless the plan shows its kind
+ * ({@link RRoute._shown}); `describe().routes[]` reports it either way.
+ */
+export interface RRoute extends RBase {
+  kind: "route";
+  routeKind: RouteKind;
+  points: Point[];
+  label?: string;
+  /** Set when the plan writes `show route <kind>` for this route's kind: it draws, and its points
+   *  join the drawing's extent. Absent otherwise. `lint()` never moves with it; of `describe()`
+   *  only the sheet-fit verdict may (`drawing_fits`, through the route's bounds; SR-D10). */
+  _shown?: true;
 }
 
 export type ResolvedElement =
@@ -852,7 +992,9 @@ export type ResolvedElement =
   | ROutdoor
   | RFence
   | RWallsFromRooms
-  | RSection;
+  | RSection
+  | RRoute
+  | RRoofWindow;
 
 /** One `describe().derived_walls[]` row: a derived wall before coexistence (ADR 0028 §6). */
 export interface DerivedWallRow {
@@ -929,6 +1071,8 @@ export interface ResolvedPlan {
    * {@link sheet} report. Without `paper` it is the authored value (annotation only).
    */
   scale?: string;
+  /** Source of an explicit scale without paper, for the drafting diagnostic. */
+  scaleSpan?: Span;
   /**
    * The resolved sheet (`paper …` + the operative scale denominator), or absent when
    * the plan declares no `paper`. Computed once here so scene-build, `describe()` and
@@ -943,9 +1087,12 @@ export interface ResolvedPlan {
    * when the plan declares none (so an existing IR, its Scene and its bytes are
    * unchanged). Semantics only: nothing in scene-build reads it. `describe()` derives the
    * direction names from it (`src/site.ts`) and one lint rule reads it; it is a plan-level
-   * setting, so a multi-storey plan carries the same site on every storey.
+   * setting, so a multi-storey plan carries the same site on every storey. A block with no
+   * `street` (RM-D144) is {@link siteWithoutStreet} instead.
    */
   site?: SiteNode;
+  /** A `site` block with no `street` (RM-D144), carried like {@link site}; never beside it. */
+  siteWithoutStreet?: SiteNodeWithoutStreet;
   /**
    * The `site { boundary … }` LOT LINE, resolved: expressions evaluated,
    * grid-snapped, implicitly closed, no repeated last vertex.
@@ -969,11 +1116,22 @@ export interface ResolvedPlan {
    * copied straight from the AST, never derived, and absent unless the plan opts in.
    */
   schedule?: "rooms";
-  /** `schedule rooms net` — the room stamp reads the schedule's net area. Copied from the AST. */
+  /** `schedule rooms net` — name the net area on the room stamp. Copied from the AST. */
   scheduleNet?: boolean;
   /** `schedule openings` — draw the door/window tags and the DOOR & WINDOW SCHEDULE.
    *  Presentation only, copied from the AST, absent unless the plan opts in. */
   openingSchedule?: boolean;
+  /** Show the width in centimetres on the opening tags. */
+  openingScheduleSizes?: true;
+  /** `schedule outdoor` — draw the OUTDOOR SCHEDULE of the named ground surfaces.
+   *  Presentation only, copied from the AST, absent unless the plan opts in. */
+  outdoorSchedule?: boolean;
+  /**
+   * @deprecated Never set and never read: the measured frames are internal, beside the IR
+   * (`openingTagsOf`, `src/ir/side-tables.ts`). Kept on the type only because removing a member
+   * fails the release-compatibility gate; it goes at the next major (ADR 0031 promises no `_` field).
+   */
+  _openingTags?: PaperOpeningTags;
   /** `legend` — draw the derived legend (hatches, wall status, opening kinds). Presentation only. */
   legend?: boolean;
   /** `legend all` — the legend also lists the fixture symbols. Presentation only, copied from the AST. */
@@ -1012,6 +1170,8 @@ export interface ResolvedPlan {
    * {@link RBase._zone}; nothing here has geometric meaning.
    */
   zones?: RZone[];
+  /** Rounded area unions for overlapping room sets, measured after demolition. */
+  _roomUnions?: import("../analyze/room-union.js").StoreyRoomUnions;
   /**
    * This storey's floor-to-floor height, in mm — always resolved: the `level`'s
    * own `height`, else the plan's, else {@link import("./datum.js").STOREY_HEIGHT}. It is
@@ -1039,6 +1199,12 @@ export interface ResolvedPlan {
    * Internal: never serialized into the Scene/SVG/exports.
    */
   _heightsAuthored: boolean;
+  /**
+   * The storey has a written, accepted `height`, its own `level` header's or the plan's: {@link storeyHeight}
+   * is then no default, so the storey above may be measured from a surface below it
+   * (`src/analyze/carried-roof.ts`). Internal: never serialized into the Scene/SVG/exports.
+   */
+  _heightWritten?: true;
   /**
    * This storey's `slab` and clear height (MF-D1, RM-D17), present only when the plan writes a
    * `slab` or a `clear` somewhere: what `describe().heights` reports beside the storey height.

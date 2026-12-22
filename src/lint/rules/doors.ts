@@ -21,19 +21,11 @@ import {
 import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { doorHingeFlipFix, fixesFrom, pocketRunFix } from "../../fix-producers.js";
-import {
-  doorLeaves,
-  doorSwing,
-  sectorIntersectsRect,
-  swingsCollide,
-  swingsCollideAsIndependent,
-  type DoorLike,
-  type DoorSwing,
-  wallFaceProbes,
-} from "../../geometry.js";
+import { doorLeaves, doorSwing, type DoorLike, type DoorSwing, wallFaceProbes } from "../../geometry.js";
+import { sectorIntersectsRect, swingsCollide, swingsCollideAsIndependent } from "../../geometry/swing-overlap.js";
 import { type GridBox, overlapIndex } from "../../geometry/grid-index.js";
 import { type BBox, DOORWAY_WIDTH_MM, doorLandingRect, openingBlock, rectsOverlap } from "../../geometry/rect.js";
-import type { RDoor, RFurniture, ROpening } from "../../ir.js";
+import type { RDoor } from "../../ir.js";
 import type { LintContext, LintRule } from "../context.js";
 import { entranceInputs, entranceWays } from "../../analyze/entrance.js";
 import { solidFurniture } from "../../fixtures-catalog.js";
@@ -41,6 +33,7 @@ import { approachGapMm, deficitMm, distPointToRect, mm, shortfall } from "../mea
 import { fmtMessage } from "../../num-format.js";
 import { cite } from "../rule-ref.js";
 import { tightestCorner } from "../corner-nib.js";
+import { inLineRunOf } from "../in-line-run.js";
 
 /**
  * A door whose swing arc is blocked by furniture or another door's swing.
@@ -78,11 +71,24 @@ export const swingObstructed: LintRule = {
       let cause: string | null = null;
       /** The other door whose swing is the cause, for the hint: its id is nowhere in the message. */
       let otherDoor: RDoor | null = null;
-      const hit = furniture.find((f) => sectorIntersectsRect(s, rectOf(f), clr));
-      if (hit) {
-        const m = deficitMm(s.radius + clr, distPointToRect(s.hinge, rectOf(hit)));
-        const gn = hit.label ?? hit.category;
-        cause = `the swing needs ${m.required} mm of clear radius but "${gn}" is ${m.available} mm from the hinge (${m.short} mm short)`;
+      // Every piece the leaf meets, in the plan's element order (the order `ctx.furniture` keeps,
+      // source order): the first is worded exactly as when it is the only one (RM-D332), the rest
+      // follow it, so a host can see the problem grow when the leaf meets one more piece.
+      const hits = furniture.filter((f) => sectorIntersectsRect(s, rectOf(f), clr));
+      if (hits.length > 0) {
+        const each = hits.map((f) => ({
+          m: deficitMm(s.radius + clr, distPointToRect(s.hinge, rectOf(f))),
+          gn: f.label ?? f.category,
+        }));
+        const { m, gn } = each[0]!;
+        const rest = each.slice(1).map((e) => `"${e.gn}" is ${e.m.available} mm (${e.m.short} mm short)`);
+        const more =
+          rest.length === 0
+            ? ""
+            : rest.length === 1
+              ? ` and ${rest[0]}`
+              : `, ${rest.slice(0, -1).join(", ")} and ${rest[rest.length - 1]}`;
+        cause = `the swing needs ${m.required} mm of clear radius but "${gn}" is ${m.available} mm from the hinge (${m.short} mm short)${more}`;
       } else {
         // Pairwise, and only against LATER doors — one warning per colliding pair, on
         // the earlier door. (Unchanged: the raise set must stay exactly what it was.)
@@ -221,35 +227,6 @@ export function widestClearingWidth(
   return lo * step;
 }
 
-/** What stands in a doorway's approach: the first piece whose footprint overlaps the landing,
- *  the clear depth it leaves (from the wall's face on its side) and the shortfall; `null` when
- *  the approach is clear or not measured (the skip is filed then). */
-export function blockedApproach(
-  d: RDoor | ROpening,
-  { furniture, rules, skip }: LintContext,
-  counts: (f: RFurniture) => boolean = () => true,
-): { blocker: RFurniture; depth: number; gap: number; short: number } | null {
-  const depth = rules.doorwayLandingMm;
-  const landing = doorLandingRect(d, depth);
-  if (!landing) {
-    // No host (`W_DOOR_OFF_WALL`'s or `W_OPENING_OFF_WALL`'s report), or an angled or curved
-    // host: not measured.
-    if (d.host) skip("unsupported-host-geometry");
-    return null;
-  }
-  const blocker = furniture.find((f) => counts(f) && rectsOverlap(landing, rectOf(f)));
-  if (!blocker) return null;
-  const br = rectOf(blocker);
-  // The host is orthogonal (a landing exists at all only then — see `doorLandingRect`), so the
-  // approach runs across the wall on one axis, measured from the face on the blocker's side.
-  const horiz = d.host!.a.y === d.host!.b.y;
-  const half = d.host!.thickness / 2;
-  const gap = horiz
-    ? approachGapMm(d.at.y, half, br.y, br.y + br.h, depth)
-    : approachGapMm(d.at.x, half, br.x, br.x + br.w, depth);
-  return { blocker, depth, gap, short: shortfall(depth, gap) };
-}
-
 /**
  * A `pocket` door with nowhere for its panel to go.
  *
@@ -293,30 +270,41 @@ export const pocketRun: LintRule = {
       }
       const wall = ir.walls.find((w) => w.id === seg.wallId);
       const openings = wall ? wall.openings : [];
-      const need = d.width + Math.max(rules.pocketRunClearanceMm, d.width * POCKET_RUN_RATIO);
-      const side = d.slide ?? "left";
-      const have = pocketRunMm(d, seg, openings, side);
-      if (have >= need) continue;
-      // Only offer the reverse when it is PROVED to work — never as a guess.
-      const reversed = side === "left" ? "right" : "left";
-      const reverseFits = pocketRunMm(d, seg, openings, reversed) >= need;
-      const diag: Diagnostic = {
-        severity: "warning",
-        code: "W_POCKET_RUN",
-        ...at(d),
-        message: `Pocket door has nowhere to slide — it needs ${mm(need)} mm of clear wall past the ${side} jamb but only ${mm(have)} mm is available on ${wallNamed(ctx, seg)} (${mm(shortfall(need, have))} mm short).`,
-        hints: [
-          `Slide it the other way — \`slide ${reversed}\`${reverseFits ? " (that run is long enough)" : " — though that run is no longer"}.`,
-          "Or move the door along its wall (`on <wall> at <pos>`) so the pocket lands on solid wall.",
-          "Or lengthen the wall past the jamb by the shortfall.",
-          "Narrowing the door is not offered as a fix: it rewrites the width you asked for to satisfy the check, and would head toward `W_DOOR_CLEARANCE`.",
-        ],
-        ...(reverseFits ? fixesFrom(pocketRunFix(d, reversed)) : {}),
-      };
-      // The ruleset's clearance is the number only where it, not the 5 % of the width, sets the run.
-      out.push(
-        rules.pocketRunClearanceMm >= d.width * POCKET_RUN_RATIO ? cite(rules, "pocketRunClearanceMm", diag) : diag,
-      );
+      // A `slide both` pair (card RM9.144) runs a leaf of `width/2` past EACH jamb: one warning per
+      // short side, naming it, and no reversal fix, since both sides are needed.
+      const pair = d.slide === "both";
+      const leafW = pair ? d.width / 2 : d.width;
+      const need = leafW + Math.max(rules.pocketRunClearanceMm, leafW * POCKET_RUN_RATIO);
+      for (const side of pair
+        ? (["left", "right"] as const)
+        : [d.slide === "right" ? ("right" as const) : ("left" as const)]) {
+        const have = pocketRunMm(d, seg, openings, side);
+        if (have >= need) continue;
+        // Only offer the reverse when it is PROVED to work — never as a guess.
+        const reversed = side === "left" ? "right" : "left";
+        const reverseFits = !pair && pocketRunMm(d, seg, openings, reversed) >= need;
+        const move = "Or move the door along its wall (`on <wall> at <pos>`) so the pocket lands on solid wall.";
+        const lengthen = "Or lengthen the wall past the jamb by the shortfall.";
+        const diag: Diagnostic = {
+          severity: "warning",
+          code: "W_POCKET_RUN",
+          ...at(d),
+          message: `Pocket door has nowhere to slide${pair ? ` its ${side} leaf` : ""} — it needs ${mm(need)} mm of clear wall past the ${side} jamb but only ${mm(have)} mm is available on ${wallNamed(ctx, seg)} (${mm(shortfall(need, have))} mm short).`,
+          hints: pair
+            ? [move, lengthen, "Or use one leaf: `slide left` or `slide right`."]
+            : [
+                `Slide it the other way — \`slide ${reversed}\`${reverseFits ? " (that run is long enough)" : " — though that run is no longer"}.`,
+                move,
+                lengthen,
+                "Narrowing the door is not offered as a fix: it rewrites the width you asked for to satisfy the check, and would head toward `W_DOOR_CLEARANCE`.",
+              ],
+          ...(reverseFits ? fixesFrom(pocketRunFix(d, reversed)) : {}),
+        };
+        // The ruleset's clearance is the number only where it, not the 5 % of the leaf, sets the run.
+        out.push(
+          rules.pocketRunClearanceMm >= leafW * POCKET_RUN_RATIO ? cite(rules, "pocketRunClearanceMm", diag) : diag,
+        );
+      }
     }
     return out;
   },
@@ -480,13 +468,17 @@ export const doorNearCorner: LintRule = {
   layer: "validity",
   stage: "openings",
   codes: ["W_DOOR_NEAR_CORNER"],
-  check({ ir, doors, wallSegs, rules, at }: LintContext): Diagnostic[] {
+  check(ctx: LintContext): Diagnostic[] {
+    const { ir, doors, wallSegs, rules, at } = ctx;
     const out: Diagnostic[] = [];
     for (const d of doors) {
       const seg = d.host;
       if (!seg) continue;
       const need = seg.thickness * rules.minCornerNibRatio;
-      const worst = tightestCorner(d, seg, wallSegs, need);
+      // The corners of the door's whole straight run: an in-line vertex is no corner, and the
+      // run's end past it may be (`src/lint/in-line-run.ts`).
+      const view = inLineRunOf(ctx, seg);
+      const worst = tightestCorner(d, view.run, wallSegs, need, view.owns);
       if (!worst) continue;
       const short = shortfall(need, worst.have);
       out.push(
@@ -901,7 +893,7 @@ export function exitApproachStrips(ctx: LintContext, push: number, pull: number)
  *
  * Depth: 914 mm by default, the 36 in landing the International Residential Code R311.3 asks on
  * each side of an exterior door, over the door's width (recorded SECOND-HAND, a state's copy of
- * the code text, `archlang-lab/plans/plan-soundness/research/2026-10-27-ps267-271-sources.md`; the ICC
+ * the code text; the ICC
  * viewer was not readable). Under `accessibility-advisory` the 2010 ADA Standards' Table
  * 404.2.4.1 front approach: 1220 mm on the push side (the door swings out, away from the inside)
  * and 1525 mm on the pull side (it swings in) ({@link LintRuleset.exitApproachPullMm}); a door

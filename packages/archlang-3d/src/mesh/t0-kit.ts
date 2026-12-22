@@ -3,21 +3,37 @@
  * the generators share, kept apart from `t0.ts` so the batch modules (`t0-living.ts`,
  * `t0-utility.ts`) and `t0.ts` itself read them without an import cycle. Local frame and units:
  * `t0.ts`.
+ *
+ * The idea of a cushion built from superellipses and progressively inset sections comes from
+ * sand3d, programs/tufted_chair.py (Apache-2.0). The tables and mesh construction here are ours.
  */
 import type { MaterialSlot } from "../materials.js";
 
-/** A section's shape inside its box: a box, the inscribed ellipse, rounded corners, or a polygon. */
+/** A section's shape inside its box. A plain box needs no fields. */
 export interface SectionShape {
   /** The ellipse inscribed in the box (a 16-gon). */
   round?: boolean;
+  /** Inscribed superellipse exponent. 4 is softer, 6 squarer. Takes precedence over round and radius. */
+  squareness?: 4 | 6;
   /** Rounded corners of this radius (mm; clamped to half the shorter side): quarter arcs. */
   radius?: number;
   /**
    * An explicit polygon, each point a FRACTION of the box ([0, 1] on each axis, from its low
    * corner; a point outside throws): a chaise's curve, a leaning cushion. It should touch all four
-   * sides of the box. It overrides `round` and `radius`.
+   * sides of the box. It overrides the other shapes.
    */
   profile?: ReadonlyArray<readonly [number, number]>;
+}
+
+/** A ring about the centre of the part. Offsets are millimetres in its local frame. */
+interface LoftRing {
+  /** Fraction of the rise. The last ring is always at the top. */
+  height?: number;
+  /** Fractions of the original width and depth. Depth defaults to the width fraction. */
+  width: number;
+  depth?: number;
+  dx?: number;
+  dz?: number;
 }
 
 /**
@@ -39,14 +55,13 @@ export interface Part extends SectionShape {
   /** Holes through a vertical part's plan section (a worktop around its sink); a sideways part with holes throws. */
   holes?: Array<SectionShape & { x0: number; x1: number; z0: number; z1: number }>;
   /**
-   * A lofted part (product-roadmap RM8.6, backlog VA.1): its section (`round`, `radius` or a box)
-   * placed as one ring at the bottom and one at each height of this table, each `[height as a
-   * fraction of y0..y1, scale as a fraction of the box's half-extents]` about the box's centre,
-   * neighbouring rings joined by quads and the bottom and top rings capped: one closed shell whose
-   * silhouette slopes from ring to ring instead of stepping. Vertical parts only, no holes, no
-   * `profile`; its widest ring should scale 1, so the shell spans its box.
+   * Vertical, no holes or profile. Join successive sections by quads and cap both ends.
+   * A named first ring starts from the full box at the bottom: [{ width: 0.7 }] is a straight
+   * taper. The original [height, scale] rows still repeat the first scale at the bottom, so a
+   * dome can widen above its foot. A ring including its offsets must fit the box.
+   * A final ring with both scales zero closes to a single vertex.
    */
-  loft?: DomeTable;
+  loft?: ReadonlyArray<readonly [height: number, scale: number] | LoftRing>;
 }
 
 /**
@@ -129,7 +144,26 @@ export function span(n: number, half: number, gap: number): Array<[number, numbe
 }
 
 /** The part and its mirror across the width (x → −x), exact. */
-export const pair = (p: Part): Part[] => [p, { ...p, x0: -p.x1, x1: -p.x0 }];
+export function pair(p: Part): Part[] {
+  const other = { ...p, x0: -p.x1, x1: -p.x0 };
+  if (p.loft) other.loft = p.loft.map((r) => ("dx" in r && r.dx ? { ...r, dx: -r.dx } : r));
+  return [p, other];
+}
+
+/** Inset of the flat face from the slab edge, also the clearance for anything resting on it. */
+export const bevelRun = (w: number, d: number): number => Math.min(7, w / 8, d / 8);
+
+/** Ease the upper edge of a slab with a 45° bevel. On narrow pieces leave at least 3/4 flat. */
+export function bevel(w: number, d: number, thickness: number, radius: number): Pick<Part, "loft" | "radius"> {
+  const run = bevelRun(w, d);
+  return {
+    radius,
+    loft: [
+      { height: 1 - run / thickness, width: 1 },
+      { width: 1 - (2 * run) / w, depth: 1 - (2 * run) / d },
+    ],
+  };
+}
 
 /**
  * The sofa's body (V3) with arms `arm` wide and `seats` cushions (by default one per 0.62 depths of
@@ -140,25 +174,30 @@ export function upholstered(W: number, D: number, arm: number, seats?: number): 
   const [hw, hd] = [W / 2, D / 2];
   const back = clamp(D * 0.18, 110, 220);
   const legH = 80;
-  const seat = 280;
+  const seat = 250;
   const inner = hw - arm;
   const n = seats ?? clamp(Math.round((2 * inner) / (0.62 * Math.min(D, 1000))), 1, 4);
   const cushions = span(n, inner - 6, 12);
   const backCush = clamp((hd * 2 - back) * 0.24, 90, 200);
-  const leg = 40;
+  // Across the middle 20/32 of the arm, its n=4 underside rises by at most
+  // 1/64 of its height (arm top minus legH), from the lowest chord of the section.
+  // Keep the feet under that span even on wide arms, and bury their tops by extending 10 mm.
+  const bearing = (arm * 20) / 32;
+  const leg = Math.min(40, bearing);
+  const inset = clamp(30, (arm - bearing) / 2, (arm - leg) / 2);
   const legs = [-hd + 30, hd - 30 - leg].flatMap((z) =>
-    pair(P("wood_dark", -hw + 30, -hw + 30 + leg, z, z + leg, 0, legH)),
+    pair(P("wood_dark", -hw + inset, -hw + inset + leg, z, z + leg, 0, legH + 10, { loft: [{ width: 0.76 }] })),
   );
   return [
     ...legs,
-    P("fabric", -inner, inner, -hd, hd - 10, legH, seat),
-    ...pair(P("fabric", -hw, -inner, -hd, hd, legH, 620, { axis: "z", radius: Math.min(arm * 0.45, 70) })),
+    P("fabric", -inner, inner, -hd, hd - 40, legH, seat),
+    ...pair(P("fabric", -hw, -inner, -hd, hd, legH, 620, { axis: "z", squareness: 4 })),
     P("fabric", -inner, inner, -hd, -hd + back, legH, 800, { axis: "x", radius: Math.min(back * 0.45, 70) }),
     ...cushions.map(([a, b]) =>
-      P("cushion", a, b, -hd + back + 4, hd - 4, seat, seat + 150, { axis: "x", radius: 50 }),
+      P("cushion", a, b, -hd + back + 4, hd - 4, seat, seat + 180, { axis: "x", squareness: 4 }),
     ),
     ...cushions.map(([a, b]) =>
-      P("cushion", a, b, -hd + back, -hd + back + backCush, seat + 150, 760, {
+      P("cushion", a, b, -hd + back, -hd + back + backCush, seat + 180, 760, {
         axis: "x",
         profile: BACK_CUSHION,
       }),
@@ -326,11 +365,28 @@ export function cabinet(
   const [hw, hd] = [W / 2, D / 2];
   const top = 870;
   const fz = hd - 22;
+  // The sink leaves at least 60 mm of stone. A quarter millimetre of flat keeps the
+  // top ring closed and the joint next to the bevel's own outline at plan scale.
+  const run = 6;
+  const flat = 0.25;
+  const strip = run + flat;
+  const joint = D >= strip + 1 ? hd - strip : hd; // keep a full mm of slab on a miniature
   const out: Part[] = [
     P("rubber", -hw, hw, -hd, hd - 70, 0, 100),
     P("paint", -hw, hw, -hd, hd - 40, 100, opts.carcassTop ?? top),
-    P("stone", -hw, hw, -hd, hd, top, 900, opts.hole ? { holes: opts.hole } : {}),
+    P("stone", -hw, hw, -hd, joint, top, 900, opts.hole ? { holes: opts.hole } : {}),
   ];
+  if (joint < hd) {
+    // Keep the back at the joint. Only the front retreats, 6 mm in the final 6 mm of rise.
+    out.push(
+      P("stone", -hw, hw, joint, hd, top, 900, {
+        loft: [
+          { height: 1 - run / (900 - top), width: 1 },
+          { width: 1, depth: flat / strip, dz: -run / 2 },
+        ],
+      }),
+    );
+  }
   if (opts.fronts === false) return out;
   // One door per 600 mm, at most 64, as the core caps a run's divisions.
   const n = clamp(Math.round(W / 600), 1, MAX_DOORS);

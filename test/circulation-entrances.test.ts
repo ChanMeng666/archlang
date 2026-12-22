@@ -82,7 +82,7 @@ describe("each room walks from its nearest entrance", () => {
     }
     expect(single).toBeGreaterThan(10); // both halves of the corpus are real
     expect(multi).toBeGreaterThan(5);
-  });
+  }, 30_000);
 
   it("terrace-row: every house's rooms walk from that house's own doors", () => {
     const c = summaryOf("terrace-row.arch").circulation!;

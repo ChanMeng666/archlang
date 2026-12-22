@@ -12,8 +12,9 @@
  *   catalogue, the Worker's limits), not from the generator, so an entry the generator stopped
  *   rendering, or a tool the Worker gains, fails. Every code a fix producer declares
  *   (`FIX_PRODUCERS`, `src/fixable-codes.ts`, card AF8) is on the line of each applicability it
- *   declares, marked CLI exactly when it is not a `compile` fix and with its row's `when` for that
- *   applicability; a `lint` fix and the `while` rewrite put to the `fix` tool show it reaches neither.
+ *   declares, marked CLI exactly when it is the `while` rewrite (the `fix` stage, which only
+ *   `archlang fix` proves) and with its row's `when` for that applicability; the `while` rewrite put
+ *   to the `fix` tool shows it does not reach it, and a `lint` fix shows it does (RM9.126).
  * - **Wording.** No promise of design, layout, furniture, IFC, BIM or 3D (the card's "do not"). One
  *   allowance, by ruling on PR #703: the `repair` tool's own title, "Repair furniture placement",
  *   is a factual title read off the registry, not a promise; only that one derived line may say
@@ -107,7 +108,7 @@ describe("archlang://capabilities", () => {
     expect(text).toContain("## Limits");
   });
 
-  it("lists every code a fix producer declares under each applicability it declares, CLI unless a compile fix", () => {
+  it("lists every code a fix producer declares under each applicability it declares, CLI only for the `while` rewrite", () => {
     const text = committed();
     const start = text.indexOf("\n## What `fix` resolves\n");
     expect(start, "no section on what `fix` resolves").toBeGreaterThan(0);
@@ -124,7 +125,7 @@ describe("archlang://capabilities", () => {
       for (const a of p.applicability)
         for (const code of Object.keys(p.codes)) {
           const m = want.get(a) ?? new Map<string, string>();
-          const notes = [...(p.stage === "compile" ? [] : ["CLI"]), ...(p.when?.[a] !== undefined ? [p.when[a]] : [])];
+          const notes = [...(p.stage === "fix" ? ["CLI"] : []), ...(p.when?.[a] !== undefined ? [p.when[a]] : [])];
           m.set(code, `\`${code}\`${notes.length > 0 ? ` (${notes.join("; ")})` : ""}`);
           want.set(a, m);
         }
@@ -156,8 +157,9 @@ describe("archlang://capabilities", () => {
     expect(out.source).toBe(source);
   });
 
-  it("the fix tool leaves a lint fix alone, which is what CLI says", async () => {
-    // W_SWING_OBSTRUCTED's hinge flip is a `lint` fix: `archlang fix` applies it, the tool never sees it.
+  it("the fix tool applies a lint fix, so lint codes carry no CLI mark (RM9.126 (7))", async () => {
+    // W_SWING_OBSTRUCTED's hinge flip is a `lint` fix: the tool reads lint as `archlang fix` does, and
+    // applies it. (Until RM9.126 the tool read compile alone and left the source as it was.)
     const source = [
       'plan "P" {',
       "  units mm",
@@ -171,14 +173,55 @@ describe("archlang://capabilities", () => {
     const client = await connect();
     expect(JSON.stringify(await call(client, "lint", { source }))).toContain("door-swing-obstructed");
     const out = await call(client, "fix", { source, unsafe: true });
-    expect(out.applied).toEqual([]);
-    expect(out.source).toBe(source);
+    expect(out).toMatchObject({ ok: true, passes: 1, skipped: [] });
+    expect(out.applied).toEqual([
+      {
+        code: "W_SWING_OBSTRUCTED",
+        title: "hang the leaf on the other jamb (`hinge right`) — the flipped swing is clear",
+        applicability: "machine-applicable",
+      },
+    ]);
+    expect(out.source).toBe(
+      source.replace(
+        "door at (3000,4000) width 1000 wall exterior hinge left swing in",
+        "door at (3000, 4000) width 1000 wall exterior hinge right swing in",
+      ),
+    );
+    expect(committed()).toContain("`W_SWING_OBSTRUCTED`,");
+    expect(committed()).not.toContain("`W_SWING_OBSTRUCTED` (CLI)");
   });
 
   it("points to the image workflow and the edit-one-room guide on the docs site", () => {
     const text = committed();
     expect(text).toContain("https://archlang.uk/from-an-image");
     expect(text).toContain("https://archlang.uk/edit-one-room");
+  });
+
+  it("sends the assistant to no shell or npx, and gives the hosted compile its own formats (MCP Directory review)", async () => {
+    const text = committed();
+    /**
+     * What would send the assistant to a shell: npx, the word "shell", a `node`/`npm` command, or
+     * an invocation template, a backticked `archlang`/`arch` command with a `<…>` slot to fill in
+     * (`archlang explain <code>`, `archlang <cmd>`). The page may still NAME the CLI's commands,
+     * which is description (`archlang batch`, `archlang fix --unsafe` beside `unsafe:true`).
+     */
+    const runs = (t: string): string[] =>
+      [/\bnpx\b/, /\bshell\b/i, /`(?:node|npm)\s[^`]*`/, /`(?:archlang|arch)\s[^`]*<[^`>]*>[^`]*`/].flatMap((re) => {
+        const m = re.exec(t);
+        return m ? [m[0]] : [];
+      });
+    // The canaries: the lines this replaced.
+    expect(runs("any other code is edited by hand (`archlang explain <code>` says how)")).toHaveLength(1);
+    expect(runs("and `archlang explain <code>` gives its numbers:")).toHaveLength(1);
+    expect(
+      runs("With a shell, `archlang <cmd>` (or `npx -y @chanmeng666/archlang <cmd>`) runs these too:"),
+    ).toHaveLength(3);
+    expect(runs(text)).toEqual([]);
+    const compile = (await hostedTools()).find((t) => t.name === "compile");
+    const formats = (compile?.inputSchema.properties as Record<string, { enum?: string[] }> | undefined)?.format?.enum;
+    expect(formats).toBeDefined();
+    expect(formats).not.toContain("png");
+    expect(text).toContain(`and ${formats!.map((f) => `\`${f}\``).join(", ")} on the hosted server.`);
   });
 
   it("carries INSTRUCTIONS' loop, and INSTRUCTIONS names the resource", () => {

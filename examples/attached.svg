@@ -51,10 +51,11 @@
 </g>
 <g id="A-ANNO-TEXT" inkscape:groupmode="layer" inkscape:label="A-ANNO-TEXT">
 <text x="2000" y="1956.8" font-size="216" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Living</text>
-<text x="2000" y="2194.4" font-size="158.4" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">16.0 m²</text>
+<text x="2000" y="2194.4" font-size="158.4" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">14.6 m²</text>
 <text x="5500" y="2556.8" font-size="216" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Bedroom</text>
-<text x="5500" y="2794.4" font-size="158.4" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">12.0 m²</text>
+<text x="5500" y="2794.4" font-size="158.4" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">10.8 m²</text>
 </g>
 <g><polygon points="6776,-1097.2 6614,-578.8 6776,-692.2 6938,-578.8" fill="#333333" transform="rotate(0 6776 -773.2)"/><text x="6776" y="-1246.96" font-size="187.2" fill="#333333" text-anchor="middle" dominant-baseline="central">N</text></g>
 <g><rect x="-100" y="4460" width="1000" height="100.8" fill="#333333"/><rect x="900" y="4460" width="1000" height="100.8" fill="none" stroke="#333333" stroke-width="11.52"/><text x="-100" y="4704.8" font-size="144" fill="#333333" text-anchor="start" dominant-baseline="central">0</text><text x="1900" y="4704.8" font-size="144" fill="#333333" text-anchor="middle" dominant-baseline="central">2 m</text></g>
+<text x="-964" y="5144" font-size="158.4" fill="#333333" dominant-baseline="central">Room areas net of walls (* room outline)</text>
 </svg>

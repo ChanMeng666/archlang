@@ -66,7 +66,6 @@ output is below. It compiles, and `archlang lint` reports no warning on it.
 plan "Sketch Studio" {
   units mm
   grid 100
-  scale 1:50
   north up
 
   let w = 5400

@@ -27,14 +27,21 @@
 import { expect, test } from "@playwright/test";
 import {
   BANNER_MARKER,
+  DEMO_PAGES,
+  FEATURE_PICTURES,
+  FEATURES,
+  featureCards,
   firstHeading,
   GALLERY_EXAMPLES,
   galleryLevelSvgRoutes,
+  hydrated,
   PAGE_ROUTES,
+  PICTURE_ROUTE,
   readRepoFile,
   ROOT_COPY_ROUTES,
   SITE_PAGE_ROUTES,
   tableRowCount,
+  WORDS,
 } from "./fixtures.js";
 
 test.describe("the homepage renders", { tag: "@prod" }, () => {
@@ -158,6 +165,12 @@ test.describe("machine-readable root artifacts", { tag: "@prod" }, () => {
     expect(String(schema.$id)).toContain("archlang.uk");
   });
 
+  test("/mcp-http.openapi.json parses as the OpenAPI 3.1 contract", async ({ request }) => {
+    const contract = JSON.parse(await (await request.get("/mcp-http.openapi.json")).text());
+    expect(contract.openapi).toBe("3.1.0");
+    expect(Object.keys(contract.paths)).toContain("/check");
+  });
+
   test("/archlang.gbnf is a grammar, not a page", async ({ request }) => {
     const body = await (await request.get("/archlang.gbnf")).text();
     // `.gbnf` is an extension VitePress does not know, so it is the one route most likely to
@@ -244,6 +257,182 @@ test.describe("the 3D preview's page and assets", { tag: "@prod" }, () => {
     }
     const res = await request.get("/3d/manifest.json");
     expect(res.status()).toBe(200);
+  });
+});
+
+/**
+ * The words in pictures (card RM9.235): every word of `docs-site/words.mjs` in its order, each with
+ * one figure holding one served compiled picture and its alt text, and one sentence; and one link to
+ * the page from the docs home's steps and one from /start's content. Navigates and reads only.
+ */
+test.describe("the words in pictures", { tag: "@prod" }, () => {
+  test("/words shows each word with one picture and one sentence", async ({ page, request }) => {
+    const res = await page.goto("/words");
+    expect(res?.status()).toBe(200);
+    await hydrated(page);
+    await expect(page.locator("h1")).toHaveText(firstHeading(readRepoFile("docs-site/words.md")).slice(2));
+    const cards = page.locator(".vp-doc ol.words > li.word");
+    await expect(cards).toHaveCount(WORDS.length);
+    for (const [i, w] of WORDS.entries()) {
+      const card = cards.nth(i);
+      await expect(card.locator("h2")).toHaveText(w.word);
+      await expect(card.locator("figure")).toHaveCount(1);
+      const img = card.locator("figure img");
+      await expect(img).toHaveCount(1);
+      await expect(img).toHaveAttribute("alt", w.alt);
+      await expect(card.locator(".word__text")).toHaveText(w.sentence);
+      const src = (await img.getAttribute("src")) ?? "";
+      expect(src.startsWith(`${PICTURE_ROUTE}/`), `${w.key}: ${src}`).toBe(true);
+      const picture = await request.get(src);
+      expect(picture.ok(), src).toBe(true);
+      expect(await picture.text(), `${src} is a drawing, not a page`).toMatch(/^<svg\b/);
+    }
+  });
+
+  test("the docs home and /start each link to it once", async ({ page }) => {
+    await page.goto("/");
+    await hydrated(page);
+    await expect(page.locator(".how__words a[href='/words']")).toHaveCount(1);
+    await page.goto("/start");
+    await hydrated(page);
+    await expect(page.locator(".vp-doc a[href='/words']")).toHaveCount(1);
+  });
+});
+
+/**
+ * What it can do, in pictures (card RM9.243): every tile of `docs-site/features.mjs` in its order,
+ * its title, its sentence and its link, its first picture served at `/feature-pictures/<key>.svg`
+ * (a URL other pages may link to) and every picture of the tile served; every tile's link opens a
+ * page that has the anchor it names; and one link to the page from the docs home's steps and one
+ * from /start's content. Navigates and reads only.
+ */
+test.describe("what it can do, in pictures", { tag: "@prod" }, () => {
+  test("/features shows each tile with its pictures, its sentence and its link", async ({ page, request }) => {
+    const res = await page.goto("/features");
+    expect(res?.status()).toBe(200);
+    await hydrated(page);
+    await expect(page.locator("h1")).toHaveText(firstHeading(readRepoFile("docs-site/features.md")).slice(2));
+    const tiles = page.locator(".vp-doc ol.features > li.feature");
+    // The tiles as the page derives them (every alt filled in), in the table's order.
+    const cards = featureCards();
+    expect(cards.map((c) => c.key)).toEqual(FEATURES.map((f) => f.key));
+    await expect(tiles).toHaveCount(cards.length);
+    for (const [i, c] of cards.entries()) {
+      const tile = tiles.nth(i);
+      await expect(tile.locator("h2")).toHaveText(c.title);
+      await expect(tile.locator(".feature__text")).toHaveText(c.sentence);
+      await expect(tile.locator(".feature__link a")).toHaveAttribute("href", c.link.href);
+      if (c.demo) {
+        // A demo tile (card RM9.244) plays its demo in place of its pictures; the picture, the
+        // drawing the demo ends on, is still served at its URL for the Markdown copy.
+        await expect(tile.locator(".sim .sim__tag"), c.key).toHaveText("Demo");
+        await expect(tile.locator(".feature__pics"), c.key).toHaveCount(0);
+        expect(c.pictures[0]!.src).toBe(`${FEATURE_PICTURES}/${c.key}.svg`);
+        for (const p of c.pictures) expect((await request.get(p.src)).ok(), p.src).toBe(true);
+        continue;
+      }
+      const imgs = tile.locator("figure img");
+      await expect(imgs, c.key).toHaveCount(c.pictures.length);
+      await expect(imgs.first()).toHaveAttribute("src", `${FEATURE_PICTURES}/${c.key}.svg`);
+      // Every picture's src and alt text, as derived.
+      for (const [j, p] of c.pictures.entries()) {
+        await expect(imgs.nth(j), `${c.key} picture ${j + 1}`).toHaveAttribute("src", p.src);
+        await expect(imgs.nth(j), `${c.key} picture ${j + 1}`).toHaveAttribute("alt", p.alt);
+        const picture = await request.get(p.src);
+        expect(picture.ok(), `${c.key}: ${p.src}`).toBe(true);
+        if (p.src.endsWith(".svg"))
+          expect(await picture.text(), `${p.src} is a drawing, not a page`).toMatch(/^<svg\b/);
+      }
+    }
+  });
+
+  // One case a page, each with its own time limit: all of them in one case ran past it once.
+  for (const href of new Set(FEATURES.map((f) => f.link.href)))
+    test(`a tile's link opens ${href}, with the anchor it names`, async ({ page }) => {
+      const [path, anchor] = href.split("#");
+      const res = await page.goto(path);
+      expect(res?.status(), href).toBe(200);
+      if (anchor) await expect(page.locator(`[id="${anchor}"]`), href).toHaveCount(1);
+    });
+
+  test("the docs home and /start each link to it once", async ({ page }) => {
+    await page.goto("/");
+    await hydrated(page);
+    await expect(page.locator(".how__features a[href='/features']")).toHaveCount(1);
+    await page.goto("/start");
+    await hydrated(page);
+    await expect(page.locator(".vp-doc a[href='/features']")).toHaveCount(1);
+  });
+});
+
+/**
+ * The simulated demos (card RM9.244, `docs-site/demos.mjs`): each in the first screen of the page it
+ * opens, labelled a demo, with a real Replay button; with reduced motion the last frame shows at once
+ * and nothing is hidden. Navigates and reads only.
+ */
+test.describe("the simulated demos", { tag: "@prod" }, () => {
+  test.use({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
+  test("covers every page a demo is on, /agents included", () => {
+    expect(DEMO_PAGES.map((d) => `${d.route} ${d.key}`)).toEqual(
+      expect.arrayContaining(["/mcp chat", "/vs-code editor", "/cli cli", "/from-an-image image", "/agents cli"]),
+    );
+  });
+  for (const d of DEMO_PAGES) {
+    test(`${d.route} shows the ${d.key} demo in its first screen, its last frame at once`, async ({ page }) => {
+      const res = await page.goto(d.route);
+      expect(res?.status()).toBe(200);
+      await hydrated(page);
+      // A demo's kind is its key (`.sim--chat`, `.sim--editor`, `.sim--cli`, `.sim--image`).
+      const sim = page.locator(`.vp-doc .sim--${d.key}`).first();
+      await expect(sim.locator(".sim__tag")).toHaveText("Demo");
+      const box = await sim.boundingBox();
+      expect(box?.y ?? Number.POSITIVE_INFINITY, `${d.route}: the demo's top edge`).toBeLessThan(800);
+      await expect(sim.locator(".sim__later")).toHaveCount(0);
+      if (d.key !== "image") await expect(sim.getByRole("button", { name: /^Replay/ })).toBeEnabled();
+      for (const img of await sim.locator("img").all()) {
+        await expect(img).toHaveAttribute("width", /^\d+$/);
+        await expect(img).toHaveAttribute("height", /^\d+$/);
+      }
+      // The editor does not draw .arch files, and the demo says so where its drawing is.
+      if (d.key === "editor")
+        await expect(sim.locator(".sim__outside")).toContainText(
+          "Not shown in the editor. The editor does not draw .arch files.",
+        );
+    });
+  }
+
+  test("the /features editor tile says the editor does not draw .arch files", async ({ page }) => {
+    await page.goto("/features");
+    await hydrated(page);
+    const tile = page.locator(".vp-doc li.feature#editor");
+    await expect(tile.locator(".feature__text")).toContainText("the editor does not draw .arch files");
+    await expect(tile.locator(".sim__outside")).toContainText("Not shown in the editor.");
+  });
+});
+
+/** The demos' Replay button, pressed from the keyboard (it acts on the page, so it is not `@prod`). */
+test.describe("the simulated demos' Replay button", () => {
+  test("keeps the keyboard focus that pressed it", async ({ page }) => {
+    // Reduced motion: the demo does not play by itself, so this press is the one that starts it
+    // (with motion the demo is already playing when the page is ready, and the press does nothing).
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/vs-code");
+    await hydrated(page);
+    const sim = page.locator(".vp-doc .sim").first();
+    const button = sim.getByRole("button", { name: /^Replay/ });
+    await expect(button).not.toHaveAttribute("aria-disabled", "true");
+    await expect(sim.locator(".sim__later")).toHaveCount(0);
+    const whole = await sim.locator(".sim__editor").ariaSnapshot();
+    expect(whole).toContain("No problems");
+    await button.focus();
+    await page.keyboard.press("Enter");
+    // The press played the demo: its later steps are hidden again and the button says it is busy.
+    await expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(await sim.locator(".sim__later").count()).toBeGreaterThan(0);
+    // A screen reader meets the same finished result while it plays, never a half-way mix.
+    expect(await sim.locator(".sim__editor").ariaSnapshot()).toBe(whole);
+    await expect(button).toBeFocused();
   });
 });
 
@@ -395,7 +584,17 @@ test.describe("the landing page does not scroll sideways", () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/");
     const client = await page.evaluate(() => document.documentElement.clientWidth);
-    for (const sel of [".same-source", ".why", ".how", ".home-gallery", ".isisnt", ".facts", ".agents", ".topics"]) {
+    for (const sel of [
+      ".same-source",
+      ".why",
+      ".how",
+      ".built-with",
+      ".home-gallery",
+      ".isisnt",
+      ".facts",
+      ".agents",
+      ".topics",
+    ]) {
       const box = await page.locator(sel).boundingBox();
       expect(box, `${sel} must render on the home page`).not.toBeNull();
       expect((box as { width: number }).width, `${sel} is no longer full-bleed`).toBeGreaterThanOrEqual(client);
@@ -473,4 +672,76 @@ test.describe("the ADR index's sidebar item", () => {
       }
     });
   }
+});
+
+/**
+ * The sidebar's task groups (card RM9.231) all start folded (`collapsed: true` in config.ts), and
+ * VitePress opens the one holding the current page: in the static HTML a crawler reads and in the
+ * hydrated page alike. A page in no group (/privacy) shows every group folded, each heading a
+ * button that opens its group.
+ *
+ * UNTAGGED: it asserts the LOCAL build's sidebar, and a lagging production deploy would read red.
+ */
+test.describe("the sidebar opens only the current page's group", () => {
+  /** The classes of each top-level sidebar group in the server's HTML, in order. */
+  const staticGroups = (html: string): string[] =>
+    [...html.matchAll(/<section class="VPSidebarItem level-0([^"]*)"/g)].map((m) => m[1] as string);
+
+  test("on /extend, its own group is the one open group", async ({ page, request }) => {
+    const html = await (await request.get("/extend")).text();
+    const classes = staticGroups(html);
+    expect(classes.length, "the sidebar's groups in the static HTML").toBeGreaterThan(2);
+    expect(
+      classes.filter((c) => !/\bcollapsed\b/.test(c)),
+      "open groups in the static HTML",
+    ).toHaveLength(1);
+    expect(classes.find((c) => !/\bcollapsed\b/.test(c))).toMatch(/\bhas-active\b/);
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/extend");
+    const open = page.locator(".VPSidebar .VPSidebarItem.level-0:not(.collapsed)");
+    await expect(open).toHaveCount(1);
+    await expect(open.locator('a.link[href="/extend"]')).toBeVisible();
+    // Folded means hidden on screen, not only a class: the override's own CSS does the hiding.
+    await expect(page.locator(".VPSidebar .VPSidebarItem.level-0.collapsed a.link").first()).toBeHidden();
+    await expect(page.locator(".VPSidebar .VPSidebarItem.level-0.collapsed")).toHaveCount(classes.length - 1);
+  });
+
+  test("after a sidebar click to another group's page, only the new page's group is open", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/extend");
+    await hydrated(page);
+    const groups = page.locator(".VPSidebar .VPSidebarItem.level-0");
+    const from = groups.filter({ has: page.locator('a.link[href="/extend"]') });
+    const to = groups.filter({ has: page.locator('a.link[href="/reference"]') });
+    await expect(to).toHaveClass(/\bcollapsed\b/);
+    // A marker on the window: still there after the move, so the move was client-side, not a reload.
+    await page.evaluate(() => {
+      (window as unknown as { __noReload: number }).__noReload = 1;
+    });
+    await to.locator(":scope > .item").click();
+    await to.locator('a.link[href="/reference"]').click();
+    await expect(page).toHaveURL(/\/reference$/);
+    expect(await page.evaluate(() => (window as unknown as { __noReload?: number }).__noReload)).toBe(1);
+    const open = page.locator(".VPSidebar .VPSidebarItem.level-0:not(.collapsed)");
+    await expect(open).toHaveCount(1);
+    await expect(open.locator('a.link[href="/reference"]')).toBeVisible();
+    await expect(from).toHaveClass(/\bcollapsed\b/);
+    await expect(from.locator('a.link[href="/extend"]')).toBeHidden();
+  });
+
+  test("on a page in no group, every group is folded and its heading opens it", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/privacy");
+    const groups = page.locator(".VPSidebar .VPSidebarItem.level-0");
+    const n = await groups.count();
+    expect(n).toBeGreaterThan(2);
+    await expect(page.locator(".VPSidebar .VPSidebarItem.level-0.collapsed")).toHaveCount(n);
+    const first = groups.first().locator(":scope > .item");
+    await expect(first).toHaveAttribute("role", "button");
+    await expect(first).toHaveAttribute("aria-expanded", "false");
+    await first.click();
+    await expect(first).toHaveAttribute("aria-expanded", "true");
+    await expect(groups.first().locator("a.link").first()).toBeVisible();
+  });
 });

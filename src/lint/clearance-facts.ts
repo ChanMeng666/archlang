@@ -6,7 +6,7 @@
  * Every figure is read through the measure the rule itself calls, on a context built as `lint()`
  * builds it ({@link lintStoreys}, {@link buildLintContext}, the default ruleset): a WC's sides
  * ({@link measureWcSides}, `W_WC_SIDE_CLEARANCE`), a tall unit's, a low unit's and a hob's cover of
- * a window ({@link windowCover}, {@link lowUnitCover}, {@link hobWindowCover},
+ * a window ({@link windowCover}, {@link lowUnitCover}, {@link pieceHobCover},
  * `W_FURNITURE_OVER_WINDOW`, `W_HOB_UNDER_WINDOW`),
  * a hob's nearest tall unit ({@link hobSideGap}, `W_HOB_FRIDGE_GAP`), a doorway's approach
  * ({@link blockedApproach}, {@link openingBlock}, `W_DOORWAY_BLOCKED`) and clear width (the access
@@ -17,22 +17,24 @@
  */
 
 import { rectOf } from "../analyze.js";
-import { isTallUnit } from "../fixtures-catalog.js";
+import { frontClearanceMm, isTallUnit } from "../fixtures-catalog.js";
 import type { Obstacle } from "../furniture-relation.js";
 import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "../geometry/rect.js";
 import type { ResolvedLevel, ResolvedPlan, RDoor, RFurniture, ROpening } from "../ir.js";
 import {
+  blockedApproach,
+  cooksOn,
   curvedNear,
   hobNearHost,
+  hobRect,
   hobSideGap,
-  hobWindowCover,
-  isCookingSurface,
   isFloorLength,
   isLowUnit,
   isServiceCounter,
   isWc,
   lowUnitCover,
   measureWcSides,
+  pieceHobCover,
   roomOf,
   wcWorld,
   windowBands,
@@ -40,8 +42,7 @@ import {
 } from "./clearance-measure.js";
 import { buildLintContext, type LintContext, type LintRule } from "./context.js";
 import { deficitMm, mm } from "./measure.js";
-import { blockedApproach } from "./rules/doors.js";
-import { landingGoings, leastRun, minimumRun, runLength, storeyStairs } from "./rules/stairs.js";
+import { landingGoings, leastRun, minimumRun, runLength, storeyStairs } from "./stair-facts.js";
 import { resolveRuleset } from "./ruleset.js";
 import { lintStoreys } from "./storeys.js";
 
@@ -94,13 +95,15 @@ export type LowUnitFact = TallUnitFact;
 
 /** A window a cooking surface covers, and whether it stands against that window's host. */
 export interface HobWindowFact extends WindowCoverFact {
-  /** The hob's side nearest the host, past the host's face (0 when on or into it). */
+  /** The side nearest the host of the piece the hob is in (an island's footprint, not its plate),
+   *  past the host's face (0 when on or into it). */
   off_face_mm: number;
   /** Covered and against the host: `W_HOB_UNDER_WINDOW` reads it as under the window. */
   under: boolean;
 }
 
-/** A cooking surface as `W_HOB_UNDER_WINDOW` and `W_HOB_FRIDGE_GAP` measured it. */
+/** A cooking surface as `W_HOB_UNDER_WINDOW` and `W_HOB_FRIDGE_GAP` measured it: a `stove`'s footprint, or
+ *  the hob plate a long `island` draws, where it draws it (`category` is then `island`). */
 export interface HobFact {
   id: string;
   category: string;
@@ -174,6 +177,18 @@ export interface StairFact {
   landings: LandingFact[];
 }
 
+/** A piece of furniture and the front clearance the catalogue lists for its category, read through
+ *  the `frontClearanceMm` that `W_FURN_CLEARANCE` reads. It is what the catalogue lists: not a
+ *  building standard, and not a finding that the piece fits. A declared `clear front` at least as
+ *  deep takes its place (`W_FURN_CLEAR_FRONT` judges that piece); it is in `describe().furniture[].clear`. */
+export interface FurnitureFact {
+  id: string;
+  category: string;
+  room?: string;
+  /** The catalogue's front clearance for the category; absent when it lists none. */
+  catalogue_front_mm?: number;
+}
+
 /** One storey's clearance measures. `stairs` is `null` past the stair rules' work budget. */
 export interface ClearanceFacts {
   wcs: WcFact[];
@@ -184,6 +199,9 @@ export interface ClearanceFacts {
   hobs: HobFact[];
   doorways: DoorwayFact[];
   stairs: StairFact[] | null;
+  /** Every piece of furniture, with its catalogue front clearance. Present only when there is
+   *  one, so a plan with no furniture reads as it always did. */
+  furniture?: FurnitureFact[];
 }
 
 /** A length as the messages print it: whole millimetres, rounded ({@link mm}). */
@@ -226,6 +244,18 @@ function wcFacts(ctx: LintContext): WcFact[] {
   });
 }
 
+function furnitureFacts(ctx: LintContext): FurnitureFact[] {
+  return ctx.furniture.map((f) => {
+    const front = frontClearanceMm(f.category);
+    return {
+      id: f.id,
+      category: f.category,
+      ...roomKey(f, ctx),
+      ...(front > 0 ? { catalogue_front_mm: len(front) } : {}),
+    };
+  });
+}
+
 function coverFact(w: { id: string; width: number }, c: { covered: number; across: number }): WindowCoverFact {
   return { window: w.id, window_width_mm: len(w.width), covered_mm: len(c.covered), across_mm: len(c.across) };
 }
@@ -261,14 +291,15 @@ function lowUnitFacts(ctx: LintContext): LowUnitFact[] {
 }
 
 function hobFacts(ctx: LintContext): HobFact[] {
-  const hobs = ctx.furniture.filter((f) => isCookingSurface(f.category));
+  const hobs = ctx.furniture.filter(cooksOn);
   if (hobs.length === 0) return [];
   const bands = windowBands(ctx.windows);
   const tol = ctx.rules.fixtureWallTolMm;
   const landing = ctx.rules.hobLandingMm;
   const tall = ctx.furniture.filter((f) => isTallUnit(f.category));
   return hobs.map((f) => {
-    const r = rectOf(f);
+    const r = hobRect(f)!;
+    const body = rectOf(f);
     const near = landing === null || tall.length === 0 ? null : hobSideGap(ctx, f, tall, landing);
     return {
       id: f.id,
@@ -280,8 +311,8 @@ function hobFacts(ctx: LintContext): HobFact[] {
         return [
           {
             ...coverFact(b.w, c),
-            off_face_mm: len(Math.max(0, hobNearHost(b, r) - b.w.host!.thickness / 2)),
-            under: hobWindowCover(b, r, tol) !== null,
+            off_face_mm: len(Math.max(0, hobNearHost(b, body) - b.w.host!.thickness / 2)),
+            under: pieceHobCover(b, f, tol) !== null,
           },
         ];
       }),
@@ -368,6 +399,7 @@ function stairFacts(ctx: LintContext): StairFact[] | null {
 /** One storey's clearance measures, on its lint context. */
 function storeyClearances(ctx: LintContext): ClearanceFacts {
   const low = lowUnitFacts(ctx);
+  const furniture = furnitureFacts(ctx);
   return {
     wcs: wcFacts(ctx),
     tall_units: tallUnitFacts(ctx),
@@ -375,6 +407,7 @@ function storeyClearances(ctx: LintContext): ClearanceFacts {
     hobs: hobFacts(ctx),
     doorways: doorwayFacts(ctx),
     stairs: stairFacts(ctx),
+    ...(furniture.length > 0 ? { furniture } : {}),
   };
 }
 

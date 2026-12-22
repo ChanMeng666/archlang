@@ -4,7 +4,7 @@ Forward-looking work queue. **`CHANGELOG.md` remains the only record of what shi
 records what has not, and is deleted from as items land. Item numbers are stable identifiers, so a
 gap in the sequence means that item shipped; the commit that closed it is cited by whatever
 referenced it. Closed entries are archived verbatim in the private sibling repository, at
-`archlang-lab/backlog-archive.md` (`scripts/backlog-archive.mjs` does the move); an archived id that a
+`archlang-lab/backlog-archive.md` (`npm run backlog:archive`, i.e. `scripts/backlog-archive.mjs`, does the move; a finished entry reads `— \`done\` by #N` so it is archived); an archived id that a
 tracked file still cites leaves a one-line tombstone `- <id> · <title> — <status> → archived (lab)`.
 Every heading here reads ``### <id> · <title> — `<status>` ``, with status one of `todo`, `declared`,
 `parked`, `deferred`, `decision` (waits on the owner), `note`. `docs/backlog-index.md` lists them all; it is
@@ -20,15 +20,7 @@ then report the diff and the gate output to me and STOP for approval. Do not com
 push, do not start a second item in the same tick.
 ```
 
-**Floor gate for every item:** `npm run check:quick` locally (plus `npm run docs:build` for any
-`docs/*.md` edit), then the PR's CI green: `check`, `check:drift`, `typecheck:all` and the E2E run
-there, never on the owner's machine (`docs/agents/iron-laws.md`). Items list only what they add on top.
-
-**Merge protocol** (a clean auto-merge is not evidence of correctness — one branch once *moved* a
-function another had *modified*, and taking "theirs" would have silently reverted the fix with a
-green suite): one worktree per item, never two concurrent items on the same file; diff moved or
-renamed bodies against the newer version, not just the conflict set; run both branches' fixtures
-together before merging; read the PR's CI `typecheck:all` after **every** merge.
+Gates and merging: `AGENTS.md` (local gate is `check:quick`, CI is the full gate) and `docs/agents/gotchas.md` § Tooling & process (a clean auto-merge of a moved function is not evidence). One worktree per item; never two concurrent items on the same file. Items list only what they add on top.
 
 **Read an entry's observations as evidence and its diagnosis as a hypothesis.** Symptoms here have
 been reliable; stated causes have been wrong about as often as right. Check the arithmetic of a
@@ -45,10 +37,9 @@ is to be started until its question is answered; the entry named holds the evide
 
 | Item | The question |
 |---|---|
-| 3.1 (b) | Take the `vitest` 2 → 5 major now, or keep waiting on the entry's triggers? |
 | M.9 | Should grid snap and `fmt2` round half away from zero, so a mirror image snaps alike? It moves output. |
 | M.14 | Should a roof's acute corner be bevelled or miter-limited, and at what limit? |
-| D.7 | One hairline for the whole sheet? The title block's rules would move in every example. |
+| SR.45 | Export `evaluateIn` from the public surface, so a third-party element reading `ctx.evaluate` can apply the wrapper rule? It changes the public surface (ADR 0018). |
 | FS.4 | At an L corner or wall-end junction of unequal walls, who owns the step: should the thicker wall's cap stop at the thinner wall's face? It moves `materials`; decide after FS.1 lands. |
 
 ---
@@ -63,16 +54,19 @@ at it. Its cards follow the same rules as entries here: stable ids, deleted when
 | Plan soundness (`PS*` cards) | `docs/plans/plan-soundness/` | Professional rules and taste: relation-first authoring, validity checks that read existing facts, a change model (`impact`, `keep`), a taste score. Takes over G.12 as card PS3 |
 | Preview and remodel (A–F cards) | `docs/plans/preview-and-remodel/` | The downstream `packages/archlang-3d` reader of a resolved plan (ADR 0030, plan `docs/plans/archlang-3d/`) and the renovation wedge (wall status, a lock check, quantities, imperial input) |
 | Drawing set (`DS*` cards) | `docs/plans/drawing-set/` | A scheme-stage drawing set from one model: derived indicators, a site layer, sections and elevations in `packages/archlang-3d`, analysis diagrams, a sheet pack |
-| Engineering health (`EH*` cards) | `docs/plans/engineering-health/` | Mechanical guards for every breakage class the 2026-11-09 audits found, CI/release/deploy signal, pure-move splits of the churn hotspots, generated maps, the backlog split |
+| Engineering health (`EH*` cards) | `archlang-lab/plans/engineering-health/` (closed; dormant findings: EH.1) | Mechanical guards for every breakage class the 2026-11-09 audits found, CI/release/deploy signal, pure-move splits of the churn hotspots, generated maps, the backlog split |
 | Math foundations (`MF*` cards) | `docs/plans/math-foundations/` | Exact clear width, walking distance, a footprint × height-interval model (wall-hung, ceiling-hung, curtains; `mount` as pure data in MF12, while 5.5's "above the cut" spelling stays its own question, MF-D3(a)), and the groundwork for drawing-set sections. Takes in M.12 as MF5 and M.16's clear-width item as MF1 |
 | Checker reach (`CR*` cards, follow-ups `CRF*`) | `docs/plans/checker-reach/` | Interop (OpenPlan3D import, later OAS), short share links and preview cards, free 3D orbit, a write guard (`--expected-hash`), a public check suite and a versioned language spec before and after Show HN |
 | Borrow from archify and archlang-section (`BW*` cards) | `docs/plans/borrow-archify-section/` | A one-command delivery with a hashed receipt, version-identity checks, a skill-version check for U.15's `doctor`, and the `describe()` facts a downstream section tool reads (datum, ground, stair risers). Rulings RM-D119…RM-D123 |
+| Agent authoring and extensions (`AF*` cards) | [Scenarios](plans/product-roadmap/design/agent-design.md) and [order](plans/product-roadmap/v3.md#agent-design) | Checking original requirements, preserving selected edits, reporting extension losses and helping independent authors reuse components. |
 
 ---
 
 ## Wave 3 — hygiene, freshness, and the missing example
 
-### 3.1 · Nightly is red — and NOT for the reason this entry said (issue #66) — `todo`
+### 3.1 · Nightly is red — secret-scan false positives (issue #66; again since 2026-11-30) — `todo`
+
+**Red again since 2026-11-30, the same class of false positive (recorded 2026-12-05).** Every nightly from 2026-11-30 (runs 46422340140 … 47262014192) fails only on `Secret scan (gitleaks)`; every `Test …` job is green, so `.claude/commands/release-check.md` does not count it, and 1.71.0 shipped over it. The findings are the `generic-api-key` rule matching digest pins (hex SHA-256 values) in test files, e.g. `test/import-module-lets.test.ts` (`["eval/goldens/accessible-bath.arch", "…"]`, commit 6095eab4), with more fingerprints already skipped from `test/byte-identity-baseline.ts`, `test/while-byte-identity-baseline.ts`, `test/room-arc-edges.test.ts` and others. No credential leaked. Every new digest pin can trip it again, so allowlisting by fingerprint one at a time does not keep up: fix it with a gitleaks allowlist that matches only the digest-pin shape in `test/**` (a 64-hex value in a pin table), verified by a planted real-looking key in a test file still being caught. Never switch the `generic-api-key` rule off. Card SR-side pointer: `docs/plans/showcase-redesign/handoff.md` §3.6.
 
 **Corrected 2026-09-04 by reading the job list, and the entry was wrong twice over.**
 
@@ -108,6 +102,10 @@ working from any of this.** It splits into three jobs that must not be one PR:
   full four-workspace suite plus both E2E legs as the gate.
 - **(c) `vitepress`, `fixAvailable: false`** — record it as accepted with a reason; do not force it.
 
+**History, up to the residual table below:** the counts and versions from here to that table are as measured
+on their dates. Since then `vitest` moved to 3 and `vite` to 6 (RM9.176), and overrides took `tsup`'s `esbuild`
+to 0.28 and `vitepress`'s `vite` to 6. The table is the current state.
+
 **(b) IS DEFERRED, and the reason is a measurement rather than a preference (owner call,
 2026-09-04).** After (a), **`npm audit --omit=dev` reports 0 vulnerabilities** — every one of the
 seven residuals is a DEV dependency. That is not an aside: `nightly.yml`'s dependency job runs
@@ -122,6 +120,8 @@ across 281 test files (re-measured 2026-10-03; 203 when written) and four worksp
 that treats a moved golden as a finding to explain rather than a diff to bless. It does **not** clear
 `esbuild` (tsup's node, see above), and it **splits** the `vite` tree that `vitepress@1.6.4` currently
 shares, so (c) gets no better either. Five of seven advisories clear, all of them dev-only.
+
+**Answered 2026-12-16 (RM-D262): take (b) now, as card RM9.176, on its own train.** The triggers below no longer gate it.
 
 **Take (b) when one of these fires — not before:**
 1. `npm audit --omit=dev` stops reporting 0, i.e. an advisory reaches a shipped dependency.
@@ -185,17 +185,23 @@ jump, and `vitepress@1.6.4` pins `vite ^5.4.14` — it shares the one hoisted `v
 vitest 2 today, but `vitest` 5 wants `vite` 8, so (b) will **split** that tree rather than fix
 `vitepress`. (c) clears only on a `vitepress` release.
 
-**Residual after (a), grouped by why — 13 advisories (re-measured 2026-10-03; 7 on 2026-09-04),
-all dev-only:**
+**Residual after (a), grouped by why (re-measured 2026-12-23; `npm audit`: 6, 3 high and 3 moderate;
+`--omit=dev` 0). That second figure cannot see what the VS Code extension bundles from its `devDependencies`
+(`vscode-languageclient` and its `semver`); neither row below is bundled:**
 
 | root | sev | why it stays |
 |---|---|---|
-| `@vscode/vsce`, `secretlint`, `globby`, `fast-glob`, `micromatch`, `braces` | high | `braces` has no fixed release; clears only via the `@vscode/vsce` 4 MAJOR (`editors/vscode` packaging) |
-| `vitest`, `@vitest/coverage-v8` | critical | needs the `vitest` 5 MAJOR — job (b) |
-| `vite` | high | ditto (via `vitest` 2's `vite ^5.0.0`) |
-| `@vitest/mocker`, `vite-node` | moderate | ditto |
-| `esbuild` | moderate | **two nodes, only one fixable by (b)** — tsup's `0.27.7` has no fix in tsup 8 |
-| `vitepress` | moderate | `fixAvailable: false`; accepted — its only `via` is `vite`, and it pins `vite ^5.4.14` |
+| `vitest`, `@vitest/mocker`, `@vitest/coverage-v8` | moderate | GHSA-82fw-gwwq-j7x9 and GHSA-qxg6-89mg-rqv8 are fixed only in vitest 4.1.12 and later, which drops Node 18: the owner keeps Node 18 (RM-D282, RM-D308). Both need a reachable dev server running `mockerPlugin()`/`interceptorPlugin()` or browser mode; nothing here uses either |
+| `parse5`, `jsdom`, `@types/jsdom` | high | GHSA-wp8c-jm64-5g84, fixed in `parse5` 8.1.1. `parse5` 8 is ESM only and `jsdom` 26, the last major whose `engines` take Node 18, asks for `parse5` 7, so an override is not safe there. Tests only, on HTML the tests write |
+
+Outside npm, `e2e/requirements-render.txt` pins `pillow` 13.0.0, the newest release, and GHSA-rr9w-vmjp-9cg9
+has no fixed release yet. It needs `ImageMath` on an untrusted image; this repository never calls it, and the
+file is a local-only render CI never installs. Bump the pin when a fixed Pillow is out.
+
+Root `overrides` carry three fixes that the parents' ranges do not reach. Drop each once its parent asks for
+a fixed version itself: `tinypool` 2 under `vitest` 3 (its `engines` leave out Node 18, but its code runs there:
+the Node 18 shards are the proof, and they run on a train or a push to `main`, not on an ordinary PR), `minimatch` 11 under `@vscode/vsce`, and `minimatch` 11 with `glob` 14 under
+`test-exclude` (nightly coverage, Node 22).
 
 **A separate finding, not a vulnerability — RESOLVED 2026-09 by the hosting migration:**
 `docs-site/.vercel/.env.production.local` held a JWT. It was gitignored (by a `.vercel` line in
@@ -279,42 +285,32 @@ Non-blockers from the second review of #968:
 - 3.18 · The playground's first-use bundle has about 1.9 KB of headroom left — done by #976 → archived (lab)
 - 3.19 · The compiler path has about 0.7 KB of headroom left — done by #1002 → archived (lab)
 - 3.19b · The first use has about 1.3 KB of headroom left after 3.19 — done by #1005 → archived (lab)
+- 3.20 · Reclaim the compiler chunk after the RM-D114 re-take UP — done by #1385 → archived (lab)
 
-### 3.20 · Reclaim the compiler chunk after the RM-D114 re-take UP — `todo`
+### 3.21 · Local-gate hook: known bypasses and false blocks — `todo`
 
-Main grew the compiler path from 312,481 B (3.19, #1002) to 320,987 B, the embed path from 299,840 B to 306,720 B and the first use from 411,888 B (3.19b, #1005) to 422,630 B, which left 13 B, 1,280 B and 370 B under their old budgets (#1092 was blocked by the compiler path). The owner authorised one raise by the baseline file's rule (RM-D114, 2026-11-29): `compilerPathBudget` 330,000 B, `embedPathBudget` 315,000 B, `firstUsePathBudget` 434,000 B. The compiler chunk is 298,866 B of the three paths (+6,359 B since 3.19).
+Found in the review of the CG39 hook change, which reverted to `main`'s matching (no reader exemption
+survived review: sed `e`, awk `system()`, write-then-run, `xargs`/`read` from a file, PowerShell
+`npm run (cat f)`). Measured against `.claude/hooks/local-gate.mjs` `verdict()`:
+(1) **bypasses** of CI's suites: a quoted name (`npm run "check:drift"`, CI's job, returns null);
+the rows for CI's `npm test` and `npm run check` miss `npm -s run check`, `npm run --silent check`,
+`npm.cmd run check` and `npm t` (each returns null); (2) **false blocks** of read-only commands that
+name a script unquoted: `git -C <repo> log -S check:drift`, CI's script read by `npm pkg get scripts.check:3d`,
+`grep -rn check:3d …` (quote the name to search; this is the accepted cost). A fix pins each case in `test/local-gate-hook.test.ts`, blocked or allowed, and
+keeps `test/agent-docs-gate.test.ts` flagging the same doc lines; a reader allow-list is not the fix.
 
-**Work:** find code that can leave the compiler chunk, as RM0.7f, EB.2, 3.19 and 3.19b did. Measure first (bundle `dist/index.js` with and without a module, or cut it out of the built chunk), then move what no `compile()`, embed or view-mode render runs behind a chunk of its own. Unmeasured candidates, from the commit log since 3.19: room-ring helpers that only lint and finish read (the ARC2 seam, #1022), diagnostics hint text a compile never prints, and the dims reading added by RM9.37 if a lazy consumer can take it. Not a candidate: `polygonsOverlap` (SR.26), which `src/ir/checks.ts:357` calls on the compile path. The index chunk grew 1,646 B and panels 501 B too (the motion language, the telemetry events), so look there as well.
+### 3.22 · Taste advice cites a lab-only file in its shipped `source` text (declined) — `note`
 
-**Done when:** the three paths are measured on `main`, and the budgets are re-taken DOWN by the file's rule (measured × 1.025, rounded up to a thousand), each `…Why` gaining its paragraph, with the headroom under glTF-Transform's ~19,900 B (and, for the first use, under the lint chunk's ~61,335 B). A cut that lowers each budget by 1,000 B needs, at the measure of d26bbeaa: compiler 12 B (to 320,975 B, budget 329,000), embed 379 B (to 306,341 B, budget 314,000), first use 191 B (to 422,439 B, budget 433,000). If main grows first, the cut must be that much larger: measure again on the day, and re-take only what the rule then yields. The raise is the owner's word for RM-D114 only; any later raise needs a new word.
+Found in the review of CG40 (the source-comment ratchet). Three `source` strings in `src/taste/advice.ts`
+(R9 aspect, R16 corner doors, R18 rectangularity) end with `(design-taste.md §4)`, a file only the
+private lab repository holds, so a public reader of the advice cannot open it. They are shipped output,
+not comments: the ratchet's lab-citation guard reads comments only and leaves them, and CG40 left them
+unchanged so no SVG, `describe()` or `lint()` byte moves.
+**Declined:** rewording moves 798 taste-digest rows (the advice `source` is hashed); the citation stays.
 
 ## Found by a consumer's bundler (2026-11-28)
 
-### BND.1 · The bundled font lookup breaks a consumer's Turbopack dev server: done by #1081, waiting to be archived — `note`
-
-**Result:** the lookup builds its URLs with `new url.URL(…, import.meta.url)` on the ignored `node:url` namespace, which Turbopack 15.5, webpack 5.113 and Vite 6.4 do not read; `next dev --turbopack`, `next build` and plain webpack 5 (which also failed on 1.69.0) build with no resolve error and no font in their output, and Vite (never affected; it still needs the optional backends external) ships no font; `test/font-url-bundlers.test.ts` holds the built form.
-
-**Observed (ArchCanvas, core 1.68.2, Next.js 15.5 `next dev --turbopack`, 2026-11-27):** every page whose
-client bundle reaches the core (the canvas pages) returns 500 with
-`Module not found: Can't resolve '../../assets/fonts/Roboto-Regular.ttf'`, pointing at the published
-`dist/chunk-*.js`: `new URL("../../assets/fonts/" + file, import.meta.url)`. `next build` (webpack) is unaffected,
-so production is fine; the cost is that a consumer cannot run its canvas pages in local development at all.
-
-Also observed: the core's own build constant-folds the split literal that `bundledFontPath()` in
-`src/backends/font.ts` writes as `"../.." + "/assets/fonts/" + file` (split precisely so browser bundlers' asset
-plugins do not pick it up) back into `"../../assets/fonts/"` in `dist/`.
-
-**Hypothesis (check first):** Turbopack, unlike Vite/Rollup, treats a literal prefix + variable inside
-`new URL(…, import.meta.url)` as a pattern to resolve, so the folded second candidate fails. The first candidate
-(`"./assets/" + file`) probably resolves, because `dist/assets/Roboto-Regular.ttf` exists, which may mean the font
-is silently copied into the client bundle rather than an error.
-
-**Done when:** a fixture consumer built with Next.js `next dev --turbopack` (and the existing webpack and Vite
-consumers) imports the core in a client component without a resolve error and without the font in its client output (and the playground, the Vite case, still builds; a webpack consumer fixture is to be added), and the font is still found under
-Node from both `dist/assets` and the repo source. Candidate shapes: the relative paths kept in a runtime array
-(`new URL(REL[i] + file, base)`), or `import.meta.url` read into a variable first so no `new URL(…, import.meta.url)`
-form is statically visible; prove the folded output with a test on the built `dist/`, not on `src/`.
-**Consumer:** ArchCanvas consumes the fixed version; no workaround there.
+- BND.1 · The bundled font lookup breaks a consumer's Turbopack dev server — done by #1081 → archived (lab)
 
 ## Found in the buildwithclaude review (2026-11-28)
 
@@ -322,6 +318,13 @@ Two follow-up suggestions from davepoon's review of the ArchLang plugin listing,
 [davepoon/buildwithclaude#871](https://github.com/davepoon/buildwithclaude/pull/871) on 2026-11-28
 (comment: [issuecomment-7236555341](https://github.com/davepoon/buildwithclaude/pull/871#issuecomment-7236555341)).
 He checked `plugins/archlang` at `50b5ac2`. Neither suggestion blocked the merge.
+
+### 3.23 · `check:no-npx-in-plugin` scanner skips dot-directories and reads binary files — `todo`
+
+Found in review of the CI step that now runs `scripts/check-no-npx-in-plugin.mjs`: (1) the
+scanner skips dot-directories, so an `npx` call under one is never seen; (2) it reads binary
+files as text, so a binary asset can match or hide a match. Decide the walk rule (which
+dot-directories a plugin can ship, an extension allow-list) and pin it with a fixture test.
 
 ### SK.1 · Pin the CLI version in the Claude skills — `todo`
 
@@ -392,6 +395,15 @@ after 1.70.0.
 
 ### FS.4 · Thicker walls stand proud at L corners and wall-end junctions — `decision`
 
+RM-D299 keeps these joins out of FS.1. Reopen with a measured corner, its intended outline and the effect on area.
+
+The [external join experiment](https://github.com/LB-Mike/archlang/commit/f8b6be8a0ab5c28861a6de628eac3e3cee2bd6ed)
+changed the SVGs of classroom-block, hillside-villa, materials, remodel and townhouse.
+Use these cases to distinguish T clipping from free ends, angled corners and ownership of
+overlapping areas. Compare a bend with two joined walls, including DXF, demolition outlines
+and work bounds. The experiment changes free ends and skips curved junctions. RM-D143
+governs FS.1.
+
 RM-D143 left these out of FS.1. At an L corner of unequal walls, at a collinear thickness change and
 where several wall ends meet, a thicker wall's square cap stands past the thinner wall's face:
 `materials`' `p_spine` (150 mm) at (12000,5800) pokes 25 mm into `r_wc` past `p_wc_n` and leaves a
@@ -427,6 +439,8 @@ P3-7. Things that are already in the language (stairs, levels, imperial input) a
 
 ### UF.1 · Storeys of a multi-level plan do not line up when switching levels — `todo`
 
+Use RM9.214 for the paired view and coordinate checks.
+
 **Observed** (speps): in Riverside House, switching L1 and L2 shifts the plan, so the two floors cannot
 be compared by flicking between them. **Checked** on `main` with `arch compile
 examples/showcase/riverside-house.arch`: both pages are A3 at the same scale, but L1's viewBox starts
@@ -440,6 +454,8 @@ Sources: https://news.ycombinator.com/item?id=50748973
 
 ### UF.2 · A caret in the source should highlight what that statement drew — `todo`
 
+RM9.64 owns the change, including stale previews and ambiguous matches.
+
 **Observed** (three readers): placing the cursor on a statement, for example a `furniture sofa …` line,
 should highlight that piece in the preview. **Checked:** the reverse exists: a click on the drawing
 moves the caret to the source (`playground/src/interact.ts`, from `annotate`'s `data-span`); nothing
@@ -447,10 +463,13 @@ maps a caret to the drawing in the playground or the VS Code extension. **First 
 change, find the `[data-span]` nodes whose span holds the caret and outline them; walls carry no
 anchors (reference § Source anchors), so a wall statement needs its own answer. **Open:** the VS Code
 preview too, or the playground first.
+**Scheduled:** card RM9.64 in `docs/plans/product-roadmap/v3.md` §3 (playground first).
 Sources: https://news.ycombinator.com/item?id=50746829, https://news.ycombinator.com/item?id=50751634,
 https://news.ycombinator.com/item?id=50747091
 
 ### UF.3 · 3D preview: doors and windows reported as flat voids — `todo`
+
+Run RM9.225 before changing any mesh or material.
 
 **Observed** (Hasz): "windows/doors show as flat void floating in space". **Not reproduced from
 source:** `archlang3d build` of Riverside House on `main` writes door leaves, linings and casings, and
@@ -463,6 +482,8 @@ Sources: https://news.ycombinator.com/item?id=50747091
 
 ### UF.4 · The preview pans without bounds; a reader asks for pages — `todo`
 
+RM9.214 covers returning to the sheet. Reconsider hard pan limits only if a reader still gets lost.
+
 **Observed** (exabrial): the drawing area scrolls without limit in every direction; "Normal books have
 pages." **Checked:** `playground/src/pan-zoom.ts` clamps the zoom (0.01 to 40) but not the translation;
 there is a Fit button. The compiled SVG already is a page when the plan declares `paper`. **First
@@ -472,6 +493,8 @@ Sources: https://news.ycombinator.com/item?id=50749674
 
 ### UF.5 · Write an as-built room by its tape-measured clear size — `todo`
 
+RM9.216 covers measured input without syntax. The language form stays with RM9.87.
+
 **Observed** (CyLith): recording an existing house is hard because rooms are measured on wall
 centrelines while a tape or laser measures face to face; sondr3 found the same alignment work painful in
 another tool. **Checked:** rooms are centreline shapes (ADR 0027); `flush` measures furniture from the
@@ -479,41 +502,62 @@ inner face, but no room form takes a clear size. Related: U.9 (draw the clear si
 as-built reading of the rules). **First idea:** an input form that states a room's clear width and depth
 and derives the centreline box from the wall thicknesses. **Open:** how it composes with `walls from
 rooms` and with walls of two thicknesses; reconciling inconsistent measurements is out of scope.
+**Scheduled:** card RM9.65 in `docs/plans/product-roadmap/v3.md` §3 (a design draft first).
 Sources: https://news.ycombinator.com/item?id=50747519, https://news.ycombinator.com/item?id=50747352
 
-### UF.6 · A layout solver from a room programme — `decision`
+**Evidence (2026-12-10).** Survey-network adjustment is a closer analogue than SLAM for reconciling tape measurements
+([QGIS Survey Adjustment](https://plugins.qgis.org/plugins/survey_adjustment/) fits distances with uncertainties by least squares with robust weights,
+and [Survex](https://survex.com/) adjusts survey loops), while [magicplan](https://help.magicplan.app/magicplan-diagonal-measurements)
+and [Leica DISTO Plan](https://shop.leica-geosystems.com/lat/measurement-tools/disto/leica-disto-plan-app) capture diagonals,
+so a docs recipe could start with face-to-face lengths, a diagonal, a shared datum and a repeat measurement, leaving automatic fitting out of scope.
+
+### UF.6 · A layout solver from a room programme — `parked`
+
+RM-D298 limits the experiment to AF37. Reconsider search only if that comparison leaves a reproducible unmet layout need.
 
 Two readers expected to list rooms, sizes and needs (a window or not, daily routes) and get a plan.
 ADR 0004 and ADR 0006 keep `compile()` free of search; a solver could only be an explicit source
-transform. Whether one is in scope at all is the owner's call.
+transform. The offline comparison measures the work left to the author.
 Sources: https://news.ycombinator.com/item?id=50748415, https://news.ycombinator.com/item?id=50747721
 
-### UF.7 · Structural and MEP layers (framing, electrical, plumbing, HVAC) — `decision`
+### UF.7 · Structural and MEP layers (framing, electrical, plumbing, HVAC) — `note`
+
+RM-D300 keeps specialist layers downstream. Check current listing requirements under RM-D288.
 
 Asked for by two readers, including stud framing at US spacings and penetrations planning. The language
-draws a plan only, with no structural or MEP model; adding one is a scope question for the owner.
+draws a plan only, with no structural or MEP model. **MEP ruled (RM-D147):** electrical, plumbing and HVAC
+stay out of the core, drawn by packages outside it through the public extension surface; a community
+package may be linked from the docs once it is on npm, marked as not part of ArchLang, not reviewed and
+not a compliance check. The CLI gains no `--plugin` loader for now (RM-D148).
+The community list includes `archlang-mep` from #1263 (RM-D179).
+**Structural framing ruled (RM-D245, #1608):** rafters, ridge beams, trimmers and their lints stay out of the core and out of `packages/archlang-3d`; like MEP, a community package may build them on the public surface and be linked once it is on npm, under the same marking.
+**Load-bearing walls:** the owner approved, in person, an annotation-only `load_bearing` marker on walls, iron law D25's one exception (rendering, the legend and optionally a DXF layer; no structural inference or claim). Card RM9.63 in `docs/plans/product-roadmap/v3.md` §3 is the schedulable card. Structural checks, `shear` and `fire-rated` stay out.
 Sources: https://news.ycombinator.com/item?id=50747091, https://news.ycombinator.com/item?id=50754154
 
-### UF.8 · Region- or parcel-specific rule checking — `decision`
+### UF.8 · Region- or parcel-specific rule checking — `parked`
+
+RM-D299 limits this to advisory RM9.9. Revisit an extension with a named reader, a licensed rule source and a counterexample.
 
 Readers asked for checks against a code or a parcel's rules. Today's regional lint profiles
 (`us-`, `uk-`, `cn-residential-advisory`) are advisory reference profiles, not a compliance review
-(ADR 0005); a parcel-level reading would extend that only as advice. The owner decides whether to go
-further than the advisory site envelope already carded.
+(ADR 0005); a parcel-level reading would extend that only as advice. The advisory site envelope is the current scope.
 Sources: https://news.ycombinator.com/item?id=50749302, https://news.ycombinator.com/item?id=50747091,
 https://news.ycombinator.com/item?id=50754154
 
-### UF.9 · Game-map outputs (a Doom map, tabletop battlemaps) — `decision`
+### UF.9 · Game-map outputs (a Doom map, tabletop battlemaps) — `parked`
+
+RM-D300 leaves this to external readers. Consider a missing fact only after an exporter demonstrates the loss on a small input.
 
 One reader asked for a Doom map as a compile output; another for battlemaps with world state (chests).
-A new output format for games is outside today's plan, DXF and PDF outputs; whether to take it on, in
-core or downstream like archlang-3d, is the owner's call.
+A new output format for games is outside today's plan, DXF and PDF outputs; external readers can test conversion against the existing facts.
 Sources: https://news.ycombinator.com/item?id=50751294, https://news.ycombinator.com/item?id=50751336
 
-### UF.10 · Drag-and-drop furniture editing on the 2D plan — `decision`
+### UF.10 · Drag-and-drop furniture editing on the 2D plan — `parked`
+
+RM-D298 requires a blocked task and a reversible source edit in AF13, AF35 and AF48 before a drag interaction.
 
 One reader would add drag-and-drop pieces to the plan. The source is the plan, so a drag would have to
-write the source back; whether the playground edits by direct manipulation at all is the owner's call.
+write the source back; a drag must preserve the exact source outside the chosen edit.
 Sources: https://news.ycombinator.com/item?id=50749323
 
 ### UF.11 · Use cases named by readers — `note`
@@ -533,17 +577,138 @@ https://news.ycombinator.com/item?id=50748467, https://news.ycombinator.com/item
 https://news.ycombinator.com/item?id=50748647, https://news.ycombinator.com/item?id=50747095,
 https://news.ycombinator.com/item?id=50749323, https://news.ycombinator.com/item?id=50754154
 
-### UF.12 · Readers asked for stairs, several floors and imperial input, which exist — `todo`
+- UF.12 · Readers asked for stairs, several floors and imperial input, which exist — done by #1367 → archived (lab)
 
-**Observed:** three readers asked for things the language has: stairs (reference § Vertical
-circulation, v1.21), several floors (§ Levels, v1.21) and feet-and-inch input (§ Imperial input).
-Another reader answered the stairs question with the reference link. **Checked:** the landing page
-(`docs-site/index.md`) and `README.md` mention stairs only in the 3D line, and neither mentions levels
-or imperial input. **First idea:** one line each on the landing page and in the README, linking the
-reference sections. **Open:** wording, and whether the playground's sample list should open on a
-multi-level plan.
-Sources: https://news.ycombinator.com/item?id=50746548, https://news.ycombinator.com/item?id=50746870,
-https://news.ycombinator.com/item?id=50747091
+### UF.13 · Imperial literals round one by one, so `12ft` + `12ft` misses a `24ft` wall — `parked`
+
+Follow RM-D196 and RM9.8a then RM9.8b. Keep existing metric rounding while the ADR and implementation gates remain open.
+
+**Observed** (2026-12-07, drawing a feet-and-inches demo for the Show HN replies): a two-storey plan
+with a `24ft` shell and two stacked `12ft` rooms failed with `E_OPENING_NO_SHARED_WALL` on the
+front door ("no wall lies on the edge `on hall.bottom` names (on y 7316 …)"). **Checked** on 1.72.0:
+each imperial literal rounds to a whole millimetre on its own (reference § Imperial input,
+`imperialToMm` in `src/num-format.ts`), so `24ft` = 7315 and `12ft` + `12ft` = 7316. The room edge
+sits 1 mm off the wall, and the error does not point at the rounding. Without the door nothing flags
+the gap: strict `validate` gives the same warnings as the exact plan. A literal whose total is a whole
+number of inches divisible by 5 converts exactly and never drifts.
+Minimal repro in [#1273](https://github.com/ChanMeng666/archlang/issues/1273). **Done so far:** the
+trap and the workaround (write each length once and build on it by `let`, or draw the wall to a
+datum) are in reference § Imperial input and in `docs/common-mistakes.md`. The lexer counts a
+plan's imperial literals (`PlanNode.imperial`; `link` adds those of the modules it imports), and
+`E_OPENING_NO_SHARED_WALL` on a run with no wall (`on <room>.<edge>` or `between`) names, in its
+first hint, the nearest parallel wall that overlaps the run and lies off its line by at most half a
+millimetre per literal, 5 mm at most, with both coordinates, and says the gap may be the rounding
+(conditionally: the plan-wide count cannot prove which lengths the literals made). Never a demolished
+wall, nor a partition where the edge needs an exterior wall (`nearMiss`, `src/opening-relation.ts`;
+ruling RM-D149). A plan with no imperial literal is unchanged, down to its steps; an imperial plan
+that reaches this refusal is charged the scan's steps. **Residue (unscheduled):** (1) a room edge
+that misses its wall with no opening on it still raises nothing (strict `validate` warns as for the
+exact plan; `W_ROOM_DISCONNECTED` fires only for a room with no opening at all, whatever the gap):
+naming it would take a new lint rule. (2) Two rooms 1 mm apart from the rounding (`26ft - 13ft`
+against `13ft`) give `E_WALL_BETWEEN_NOT_ADJACENT` with no word of it. (3) A drift past 5 mm goes
+unnamed: twenty `1in` against `20in` are 8 mm apart; nor is the bound told that one literal was
+multiplied (`n * H`). (4) `arch fmt` and Plan JSON write millimetres, so a plan passed through either
+loses the hint (accepted; reference § Imperial input). **Compatibility boundary.** Changing the
+semantics (keep exact values until resolve, round once) moves every imperial plan's bytes and the
+documented rule, so it needs an owner ADR; the design choice is recorded in RM-D196.
+Sources: https://github.com/ChanMeng666/archlang/issues/1273
+
+### UF.14 · Bind a floor plan to Home Assistant entities — `todo`
+
+RM9.219 owns the local example and the two-instance isolation check.
+
+A reader drew dashboard buttons by hand for different lighting states. The ha-floorplan card looks up SVG
+`id` values. ArchLang's `annotate` option repeats a logical `data-arch-id` across several SVG primitives.
+Write a docs example that exports an annotated plan through the library, gives one target per entity a
+unique SVG ID, and maps a light to that ID in YAML. Show the target change when the light turns on.
+[Reader's dashboard](https://news.ycombinator.com/item?id=50751369) · [ha-floorplan lookup](https://github.com/ExperienceLovelace/ha-floorplan/blob/56b969418215e99081650534194990d061cdf35a/src/components/floorplan/floorplan-element.ts#L1322-L1400)
+
+### UF.15 · Turn plan quantities into a build list — `note`
+
+RM9.217 reconciles measured quantities. RM-D300 leaves pricing, stock and assembly to a recipient who has those inputs.
+
+A reader asked for a list down to each piece of wood and nail, with assembly instructions.
+`archlang takeoff` already reports wall lengths, room perimeters, floor areas and opening counts.
+A piece list needs stock sizes, framing and fastening details. Assembly steps also need a construction
+sequence. The plan lacks those inputs. A tool that takes them alongside the take-off belongs downstream.
+[Build-list request](https://news.ycombinator.com/item?id=50754154) · [Take-off discussion](https://news.ycombinator.com/item?id=50757084)
+
+### UF.16 · Third-party 3D furniture assets — `note`
+
+A reader suggested placing furniture from an asset library in a walkthrough. RM-D182 declines an asset
+pack for both the core and `packages/archlang-3d`. The roadmap excludes walkthroughs, PBR materials
+and bitmap textures. A downstream viewer can supply its own furniture.
+[Furniture request](https://news.ycombinator.com/item?id=50749323) · [Asset discussion](https://news.ycombinator.com/item?id=50753980)
+
+## Found in a competitor read (2026-12-10): PlanDL
+
+- CP.1 · Say when the canvas still shows the previous plan — done by #1367 → archived (lab)
+
+### CP.2 · Teach one plan through saved edits and checker output — `todo`
+
+RM9.211 uses a missing bedroom door and its restoration.
+
+**Observed.** PlanDL's tutorial follows one house through seven saved stages. The shell raises entrance
+and window warnings. The furnished house checks clean. **Checked.** ArchLang's guide introduces a
+working room. Its editing and diagnostic examples live on separate pages. **First idea.** Follow one
+small plan through three saved edits. Generate the diff, drawing and lint output from each file, and
+check the expected warning codes so the lesson tracks the compiler. Use the same diagnostic code in the lesson and in the check.
+[PlanDL tutorial](https://github.com/plandl/plandl/blob/97a594ab9e86aa2275a00ee1906fdf47bebd8e64/docs/content/examples/step-by-step.md#L26-L70)
+
+### CP.3 · Check a measurement recorded beside the source for drift — `parked`
+
+Use RM9.216 and AF36 to compare against a separate measurement first. Reopen if reviewers still miss drift in the same edit (RM-D299).
+
+**Observed.** Changing a recorded room area from 30.81 to 1 m² made PlanDL report `INFER_MISMATCH`.
+The geometry still measured 30.81 m². **Checked.** ArchLang already measures rooms with `describe`,
+checks declared invariants with `keep` and compares edits with `impact`. **First idea.** Try an opt-in
+comment on one named room's net area and a read-only check that prints the recorded and measured values.
+Compare review effort against a small `describe` diff before considering another form.
+[PlanDL measurement check](https://github.com/plandl/plandl/blob/97a594ab9e86aa2275a00ee1906fdf47bebd8e64/modules/core/src/analyze.ts#L554-L585)
+
+- CP.4 · Expose the CLI formatter in VS Code — done by #1366 → archived (lab)
+
+## Found in cloud lane A (2026-12-11)
+
+### LS.1 · Renaming a component in VS Code leaves its `place` uses on the old name — `todo`
+
+**Observed.** On `examples/clinic.arch`, `rename` on `component consult` returns one edit, the
+declaration; the six `place consult(…)` statements keep the old name and become
+`E_UNKNOWN_COMPONENT` (with knock-on `E_PLACE_REF` and `W_DIM_NO_WALL`). Direct `consult(…)`
+calls are renamed. **Cause.** `collectRefs` in `src/lsp.ts` counts `instance` calls and `call` expressions as uses, not `place` statements. **Fix.** Count a
+`place` statement's component name as a use; pin it with a rename test over clinic. The README says
+so today (#1403); change that line with the fix.
+
+### LS.2 · The editor does not resolve `import` — `todo`
+
+**Observed.** The language server compiles with no `World`, so `examples/imports.arch` shows
+`E_IMPORT_NOT_FOUND` and `E_UNKNOWN_COMPONENT` in the editor while `archlang compile` is clean;
+`examples/museum-wings.arch` also shows door warnings that follow from the missing component, and
+diagnostics inside an imported file never appear. Completion, definition and signature help do not
+see imported components. **First idea.** Give the server a read-only `World` over the workspace
+folder. **Open.** How to keep the quickfix guard (`foreignDiagnostics` in
+`editors/vscode/src/handlers.ts`) right once foreign spans can arrive.
+
+### SK.3 · Snyk rates the `archlang` skill MEDIUM for the GBNF grammar URL — `todo`
+
+**Observed** (skills.sh Snyk page, analysed 2026-12-10): W012, "Unverifiable external dependency":
+the skill points a local model at the GBNF grammar on archlang.uk to constrain decoding, with no
+digest or signature. The other four skills pass. **First idea.** Ship the grammar in the core npm package
+with a command that prints it (today only the MCP package serves it, as a resource), or give its
+SHA-256 beside the URL. Do not drop the
+grammar to raise the score.
+
+### SK.4 · `archlang-brief-to-plan` does not say what to do when the user does not answer — `todo`
+
+Its step 2 stops on two requirements that cannot both hold, but says nothing about a skipped or
+unanswered question. RM9.44 (#1405) gave the edit skill and the umbrella that rule: change nothing,
+report it open, never pick a default. Bring step 2's contradiction stop into line. **Open.** Step 3
+lets the agent follow a stated assumption when it cannot ask; keep that for items the brief does
+not mention, and decide whether a contradiction between stated numbers may ever be assumed away.
+
+## Found in issues (2026-12-10)
+
+- FB.1 · Floor boards in real millimetres (#1323) — done by #1381 → archived (lab)
 
 ## Found while landing 1.68.0 (arc openings, arc rooms, telemetry; 2026-11-23)
 
@@ -579,7 +744,9 @@ Found by the #1020 review (pre-existing, same on main): a ring of rooms rotated 
 unassigned at 87 % cover where 3.64 m² is true, and at 17 m / 73.3 m offsets the measurement gives no
 answer, so the face is skipped and coverage still says `ran`.
 
-### FW5b · A plan that does not parse cannot be contributed — `decision`
+### FW5b · A plan that does not parse cannot be contributed — `parked`
+
+Keep the storage refusal. RM9.212 provides local recovery. Any new collection needs separate owner approval.
 
 #1021 builds "Send this plan to improve ArchLang" on short links (ruling RM-D87), and `POST /api/share`
 refuses `E_PARSE` / `E_STEP_LIMIT` plans, so the most common failure cannot be sent; the offer is
@@ -808,7 +975,7 @@ width — a measured change for every oblique or curved doorway.
 
 A door is named only after a re-measure shows widening it clears the room, and one `lint()` run
 may spend `MAX_ATTRIBUTION_MEASURES` (2) re-measures, storeys together
-(`src/lint/rules/circulation-facts.ts`). The union-per-tier and door-graph proofs settle every
+(`src/lint/work.ts`). The union-per-tier and door-graph proofs settle every
 tree-shaped plan with one re-measure (`test/lint-attribution-budget.test.ts`), but a door graph
 with cycles can need more. Measured over `examples/`, `test/fixtures/` and `eval/` under
 `accessibility-advisory`: of the walk warnings that named a door before any verification existed,
@@ -860,9 +1027,10 @@ with the removal of `while`/reassignment (its own checklist: 6.7), delete:
 - [ ] `VIEW_SVGS` in `scripts/gen-example-svgs.ts`, its `scripts/check-drift.ts` entries and
       `docs-site/public/view/*.svg`.
 - [ ] `docs/axonometric.md`, its `docs-site/sync-docs.mjs` line and its `docs-site/.gitignore` entry.
-- [ ] the `AGENTS.md` rule becomes "Heights draw nothing."; drop the view lines in
-      `docs/agents/architecture.md`; rewrite the P3-2 note "The datum now has ONE consumer — the
-      axonometric" below.
+- [ ] rebase the prepared `feat/remove-view` branch’s `AGENTS.md` line onto the amended height rule.
+      Remove the view clause and keep the RM-D188 exception for opt-in contours, their labels and
+      selected room schedule cells. Drop the view lines in `docs/agents/architecture.md` and rewrite
+      the P3-2 note "The datum now has ONE consumer — the axonometric" below.
 - [ ] prove it with a SHA-256 byte-identity sweep of `compile`, `describe` and `lint` over every example.
 
 The deletion is already prepared and red-teamed on branch `origin/feat/remove-view` (branched from
@@ -941,7 +1109,7 @@ the same kind without also fetching Plan JSON. Small, additive, same key name.
 
 - 6.3 · Plan JSON reflection on dims, doors and vertical runs — done (doors, dims), vertical _tail/_mirror not projected → archived (lab)
 
-### 6.4 · Rectangle-algebra path consistency for `intent` (rejected for now (ADR 0020)) — `decision`
+### 6.4 · Rectangle-algebra path consistency for `intent` (rejected for now (ADR 0020)) — `parked`
 
 Considered and set aside while writing ADR 0020: routing the `intent` channel's
 adjacency/reachability assertions through a general interval/rectangle constraint solver
@@ -950,7 +1118,7 @@ a solver can satisfy a rubric with a *different* room assignment than the judge 
 moving eval scores for reasons unrelated to plan quality. Revisit only against a concrete
 rubric failure, not as a generalisation exercise.
 
-### 6.5 · Exact projective predicates (orient2d / homogeneous intersection) (rejected for now (ADR 0020)) — `decision`
+### 6.5 · Exact projective predicates (orient2d / homogeneous intersection) (rejected for now (ADR 0020)) — `parked`
 
 Measured bounds with today's plain double arithmetic: `orient2d` stays exact to `2²⁵` mm;
 homogeneous line intersection is exact only to about 104 m (`2^(50/3)` mm ≈ 104,000 mm). Both cover every plan size the
@@ -963,7 +1131,7 @@ the candidate modelling range in M.1.
 
 - 6.6 · A trig/hypot cross-engine audit — measured: no divergence; replacement not motivated → archived (lab)
 
-### 6.7 · `while` and reassignment removal at 2.0 (owner decision: remove at the next MAJOR, no code before then) — `decision`
+### 6.7 · `while` and reassignment removal at 2.0 (owner decision: remove at the next MAJOR, no code before then) — `parked`
 
 _In the 2.0 bucket: in no schedule, done with V.5, V.6 and PS0.16's escalation at 2.0._
 
@@ -1090,10 +1258,9 @@ person arrives by (ADR 0008's addendum). Left out, each re-run unless noted:
 - `two-storey`'s upper landing is a 200 mm strip between the void and the stair head, a
   one-cell pinch: re-run, the landing reads 900 and every room past it 700, narrower than any
   door on the way (740, 840).
-- Per-room reachability on an upper storey for intent `reachable`: done by RM9.10, waiting to
-  be archived (`levels[i].access.rooms[].reachable` is read per storey; a storey nobody arrives
+- Per-room reachability on an upper storey for intent `reachable`: done by RM9.10 (`levels[i].access.rooms[].reachable` is read per storey; a storey nobody arrives
   on reaches none of its rooms).
-- `suggestTopology` per storey: done by RM9.10, waiting to be archived (each storey walked as
+- `suggestTopology` per storey: done by RM9.10 (each storey walked as
   lint walks it, `level` and `insertAt` on a level plan, no door to the outside on a storey
   reached only by a shaft nor onto a roof). Still open: it fixes its tolerance at `DEFAULT_TOL` (`src/suggest.ts`), while
   lint's access graph reads the ruleset's `tolMm`, so under a custom tolerance the two can
@@ -1200,6 +1367,8 @@ Recorded with reasons in ADR 0022; none was built this round.
 - **A daylight-ratio fact**: glazing over floor area from the height datum already authored.
 - **Roof ridges from the straight skeleton**: exact on ½ℤ for an integer rectilinear outline,
   but a roof plan is another drawing and a new language form.
+  The [sloped-ceiling cards](plans/product-roadmap/design/sloped-ceilings.md) use authored roof planes and can proceed independently of M.16.
+  A roof plan drawn from authored planes, not inferred ridges, is card DS23 in `packages/archlang-3d` (#1734).
 - **Dimension completeness** (P2-8): which plan lengths no `dim` fixes; a set difference.
 - **A deterministic `ownerOf`** for playground drag-to-edit: which literal owns a coordinate.
 - **Small-scope parameter enumeration**: compile a component over a small parameter grid and
@@ -1211,7 +1380,9 @@ Recorded with reasons in ADR 0022; none was built this round.
 - Interval-graph layering for `W_DIM_OVERLAP`, regular-path queries on the access graph, bare
   component extraction (MDL), a dataset entropy report: possible, no failure evidence yet.
 
-### M.20 · Intent concept `dining-room` is not a table key, so a room labelled "Dining" misses it (needs an owner-approved `SYNONYMS_VERSION` bump) — `decision`
+### M.20 · Intent concept `dining-room` is not a table key, so a room labelled "Dining" misses it — `todo`
+
+RM-D136 pairs M.20 with M.20a. Prepare the Portuguese false-positive cases first. Keep the single version change within that scope. Never compare scores across that boundary.
 
 `CONCEPTS` (`src/intent-concepts.ts`) has `dining` but no `dining-room`, so `dining-room` is an
 UNKNOWN concept and takes the literal fallback in `roomsMatchingConcept`: it matches the label
@@ -1219,10 +1390,12 @@ UNKNOWN concept and takes the literal fallback in `roomsMatchingConcept`: it mat
 `{"roomsInclude":[{"concept":"dining-room"}]}`, `arch score <plan> --brief <intent> --json`
 gives `satisfied: 0` and `E_INTENT_ROOM_MISSING`; the same plan against `dining` satisfies. The
 fix is a table change (a `dining-room` key or alias), which bumps `SYNONYMS_VERSION`; the
-version is pinned by a test and the eval scores through the same table, so the bump is the
-owner's call.
+version is pinned by a test and the eval scores through the same table, so RM-D136 covers only the
+paired change.
 
-### M.20a · Spanish and Portuguese label words in the concept table (NR.16's second half; needs an owner-approved `SYNONYMS_VERSION` bump) — `decision`
+### M.20a · Spanish and Portuguese label words in the concept table (NR.16's second half) — `todo`
+
+RM-D136 pairs M.20 with M.20a. Prepare the Portuguese false-positive cases first. Keep the single version change within that scope. Never compare scores across that boundary.
 
 NR.16 (ruling RM-D68) asked for es/pt words in both the use classifier and `CONCEPTS`
 (`src/intent-concepts.ts`). #973 built the classifier half only: a room labelled "Dormitorio" or
@@ -1232,7 +1405,7 @@ kind or a `room_type`. Six concepts carry neither, `consulting-room`, `meeting-r
 so "Recepción", "Sala de reuniones", "Consultorio" or "Apartamento" never meets one; nor does a
 master-bedroom phrase ("Dormitorio principal", "Quarto principal") count by its label. Adding
 those words (and an accent fold to `synonymMatchesLabel`) changes the eval's table, so it bumps
-`SYNONYMS_VERSION`, which is the owner's call (as M.20). #973's first round carried such a table
+`SYNONYMS_VERSION`, as covered by RM-D136. #973's first round carried such a table
 change and its body lists the words; the false friends found there (a pt-PT "Quarto de banho
 principal" read as a master bedroom, "Suíte" as the commercial `suite`) need guarding first.
 
@@ -1248,8 +1421,9 @@ is:
 - rooms inside a component instance (a plan body can name them, `in u1.bed`, but the stage writes
   nothing for one; a single-storey plan's bytes and a storey's must agree if that changes);
 - rooms over `MAX_ROOM_AREA_M2`;
-- a room that already holds any furniture (fill-only: it is never topped up);
-- relational rooms with no fixed `at`.
+- a room that already holds any furniture (fill-only: it is never topped up).
+
+A relational room (`right-of a …`) is furnished like an absolute one since SR4b.1.
 
 A kitchen run additionally needs a wall with an `id=` of its own for `against wall` to name;
 without one the required piece has no position and the use is left out.
@@ -1278,10 +1452,10 @@ a corner tick lies along the bisector, past both runs. Re-run: `fence picket { (
 (5932.8, 67.2). `window.bounds()` is empty on purpose (its comment); the sill stands 0.2 t proud
 of the outside face, and `window.measures()` covers it. The page margin absorbs both today.
 
-### D.5 · A hatch's `origin`/`zoom` is honoured by SVG only — `todo`
+### D.5 · DXF drops a hatch's `origin`/`zoom` — `todo`
 
 `toDxf` writes a `HATCH` from the material, scale and angle and drops `origin` and `zoom`
-(`src/export/dxf.ts`); PDF fills every hatch with the solid poché base, so neither applies there.
+(`src/export/dxf.ts`); SVG and PDF honour them (PDF tiles a ground surface, a legend swatch and a room `floor` from the SVG's own `<pattern>` at its `origin` and `zoom`, `drawPatterned` in `src/export/pdf.ts`, and fills only the walls with the solid poché base).
 Re-run: `examples/garden-house.arch -f dxf` carries the legend and 23 `HATCH` entities on level 1,
 so its ground swatches tile from the drawing origin at full size, the framing the SVG swatch was
 moved off. A plugin's hatch with an `origin` is affected the same way.
@@ -1296,7 +1470,9 @@ false at every one. No D4 sweep covers it (`glyphs-misc.test.ts` sweeps `plant` 
 `requiresWall: false` and no `directional`, the flag changes no orientation decision; drop it or
 make the square drawing D4-exact.
 
-### D.7 · The sheet draws two different hairlines (an owner decision) — `decision`
+### D.7 · The sheet draws two different hairlines — `parked`
+
+Keep both weights under RM-D299. Reopen with a reproducible misreading at print scale.
 
 A sheet-table hairline (`rule(…, hairline)`, `src/sheet-tables.ts`) is `extraThin`,
 `thin × 13/18`; the title block's row rules are drawn outside the Scene at `thin × 0.5`
@@ -1347,7 +1523,7 @@ orientation from the shoelace sign). A curved edge has no such offset in the sam
 `E_ROOF_CURVED` **refuses** rather than approximating, and the author writes `roof polygon …`
 instead. An offset ring that carries arcs is an offset ring whose whole consumer set has to
 learn arcs; the `room polygon` ring learned them through one seam (card ARC2,
-`docs/plans/arc2-room-arcs.md`, `src/geometry/room-ring.ts`), the pattern to follow.
+`archlang-lab/plans/arc2-room-arcs.md`, `src/geometry/room-ring.ts`), the pattern to follow.
 
 **Gate:** the refusal's own test in `test/roof.test.ts` inverts — an arc-bearing ring must produce
 a drawn eaves line at `R ± overhang` on the curved run, and the exact-coordinate assertions on the
@@ -1570,10 +1746,10 @@ context the rule needs. Verified 2026-09-20 — a full-history scan of this bran
 (`no leaks found`, 708 commits) while a filesystem scan of the same tree reports these four.
 
 The reason to leave them is the cost of excluding them. `CHANGELOG.md` and `docs/backlog.md` are
-long-lived prose files that a real token could plausibly land in one day, and gitleaks cannot scope
-an allowlist to a path AND a shape (see `.gitleaks.toml`'s header: `matchCondition` is ignored on a
-top-level allowlist and the conditions OR together). Excluding these two paths would therefore
-switch the rule off for two files that must keep it. A finding that CI never sees is not worth that.
+long-lived prose files that a real token could plausibly land in one day. (gitleaks can scope an
+allowlist to a path AND a shape with `condition = "AND"`; the 2026-09-20 attempt wrote `matchCondition`,
+a key gitleaks ignores, and got OR.) A path-only exclusion would switch the rule off for two files
+that must keep it. A finding that CI never sees is not worth that.
 
 If a future filesystem-mode scan is wanted as a gate, the answer is a per-finding fingerprint in
 `.gitleaksignore`, not a path in `.gitleaks.toml`.
@@ -1592,28 +1768,7 @@ notes, and the rest of the reach work. This section holds only what no card cove
 were checked against `main` when filed; the quoted commands and outputs are the audit's own and
 were not re-run when filing. Re-measure before building on one.
 
-### U.1 · The balcony door is treated as a place a walk arrives from — `todo`
-
-**Under way in RM1.3a** (`docs/plans/product-roadmap/cards.md`): fixed on the branch
-`fix/rm1.3a-reachability-blind-spots` (head `fef92a70`, no PR on 2026-11-11), which still needs its
-digest pins re-measured with reasons and a review before it can merge.
-
-**Observed (audit finding 9).** On the audit's 65 m² plan, `circulation.rooms[r_live]` reports
-`entranceId: "d_balc"` and a 2.2 m walk from the street, measured from the balcony slab. The
-walk to the living room should start at the front door.
-
-**Hypothesis.** `levelIsGrounded` (`src/analyze.ts:657`) already discounts a door that opens
-onto an `outdoor balcony`, but the entrance list it reads, built at `src/analyze.ts:568-571`
-(`joins(e) && e.exterior`), keeps the balcony door, and the circulation seeds are built from
-that same list without the discount (`src/analyze/circulation.ts:1702,1742`). Which of the two
-places should drop the door is open; settle it first, because `entrances` also feeds
-`hasEntrance`.
-
-**Gate:** a plan whose only exterior door besides the front door opens onto a balcony reports
-the front door as `entranceId` for every room under `arch describe --json`; the circulation
-and `lint()` rows over the examples are byte-identical unless an example has such a door (list
-any that move, with the reason). **Size:** S.
-
+- U.1 · The balcony door is treated as a place a walk arrives from — done by #698 → archived (lab)
 - U.2 · Metres compile silently — done by #704 → archived (lab)
 
 ### U.2a · Metres still compile silently outside a room size and a wall thickness — `todo`
@@ -1882,7 +2037,7 @@ and were not re-run when filing.
 ## Registry listings (opened 2026-10-10)
 
 The state of each listing is the table in `docs/seo.md` § 8. These are what is still owed. The
-2026-11-06/07 submissions and deferrals are in `docs/plans/geo-seo/handoff.md`.
+2026-11-06/07 submissions and deferrals are in `archcanvas-growth marketing/geo-seo/handoff.md`.
 
 Readings of the agent-reach E1/E2 metrics must discount the 2026-10-14 burst traffic (the owner's
 own ~1,500 hosted-MCP requests; `docs/seo.md` section 8).
@@ -1891,21 +2046,22 @@ own ~1,500 hosted-MCP requests; `docs/seo.md` section 8).
 
 ### O.3 · Whether the Claude plugin directory publishes later versions after approval is unobserved — `todo`
 
-The plugin was submitted from `plugins/archlang/` on 2026-10-10. The directory offered a "push
-updates" webhook, which was dismissed and is not set up. Observed in the portal on 2026-11-17, for
-the review stage: the directory follows `main` without it and needs no resubmission. Every version
-in its list is labelled "via scheduled check", new `main` commits appeared roughly every 7 hours,
-and whether each commit between two checks gets its own version was not checked; "Check for
-new commits" pressed right after the #921 merge did not surface `573b7fe`, the next scheduled check did. The
-directory refused 1.63.0 at `2c9a8d7` that day for its local `npx` server and the Cursor rule (both
-accepted only from Verified organizations); #921 moved the plugin to the hosted server and the
-Cursor plugin to its own folder, and `573b7fe` passed the security scan with notes only and waits
-for a reviewer (`docs/seo.md` section 8). Still unobserved: whether, once the listing is approved,
-later versions are published without a new review or a resubmission; settle it at the first
-release after approval. The listing reads `privacyPolicyUrl`; its manifest check calls the field
-unrecognized, a note, not a finding. The OpenAI plugin directory
-needs a privacy-policy page and a terms page too; both now exist, at https://archlang.uk/privacy and
-https://archlang.uk/terms. The OpenAI submission's state is O.7 and `docs/seo.md` section 8.
+The directory reads `plugins/archlang/` from the orphan branch `claude-plugin`, not `main`: it
+downloads the whole repository archive and refuses one over 50 MiB compressed, and `main`'s is
+larger. `.github/workflows/plugin-branch-mirror.yml` copies `plugins/archlang/` from `main` to that
+branch and pushes only when the folder's tree changes. The directory checks the tracked branch about
+every 6 hours (labelled "via scheduled check"); the Claude GitHub App, which picks pushes up in
+minutes, can be connected only once the plugin is published. A push to the branch becomes a new
+version at the next check, and a new version can replace one still in review, so changes to the
+folder's sources (`docs/integrations.md` lists them) wait while a version is in review. The plugin has passed the scan and waits
+for a reviewer (state: `docs/seo.md` section 8, which points to the listings record). Still
+unobserved: whether, once the listing is approved, later versions are published without a new review
+or a resubmission ("Auto-publish passing versions" is on; it does not apply to the first version);
+settle it at the first change to `plugins/archlang/` after approval. The listing reads
+`privacyPolicyUrl`; its manifest check calls the field unrecognized, a note, not a finding. The
+OpenAI plugin directory needs a privacy-policy page and a terms page too; both exist, at
+https://archlang.uk/privacy and https://archlang.uk/terms. The OpenAI submission's state is O.7 and
+`docs/seo.md` section 8.
 
 - O.7 · The next shim release carries the MCP tool annotations and the OpenAI/Codex listing — done → archived (lab)
 
@@ -1916,14 +2072,7 @@ row of https://developers.openai.com/plugins/deploy/submission-errors as read on
 `test/agent-manifests.test.ts` or the portal disagrees with it, re-check it against that page.
 
 - O.10 · Two Dependabot major bumps wait for a decision — closed by RM0.1, 2026-11-11: #119, #121, #206-#208 are closed, vitest majors are ignored in the Dependabot config (EH0.10), and the one open major bump, #603, is ruled by RM-D19 → archived (lab)
-
-### O.11 · The OpenAI listing shows the `compile` tool's old title (BLOCKED on a third party) — `todo`
-
-`tools/list` on the hosted server returns the new title, but the portal and ChatGPT's tool card show
-the definition cached at review ("Compile ArchLang → SVG, ASCII, Plan JSON or PNG"). On 2026-11-01,
-after 1.50.1 was published, Rescan and Reconnect were disabled, and a new draft had not refreshed
-it. Calls are unaffected. **Gate:** ChatGPT's card reads the new title; if it never does, ask OpenAI
-how a published plugin refreshes its tool definitions.
+- O.11 · The OpenAI listing shows the `compile` tool's old title (BLOCKED on a third party) — closed by the post-publication Rescan, 2026-12-08 → archived (lab)
 
 ### O.12 · Two OpenAI starter prompts name a `plan.arch` a new user does not have — `todo`
 
@@ -1956,13 +2105,7 @@ records the Smithery row as retired), and arcade.dev on 2026-11-07 names an "Arc
 still open. **Gate:** a short note in `docs/seo.md` § 8 saying yes (with the steps)
 or no (with the reason); a submission itself is the owner's.
 
-### O.17 · The Docker MCP Catalog entry pins an archlang commit (at each release) — `todo`
-
-`servers/archlang/server.yaml` in docker/mcp-registry#6704 (from the owner's fork
-`ChanMeng666/mcp-registry`) builds `packages/mcp/Dockerfile` at a pinned `source.commit`, and the
-Dockerfile installs the `@chanmeng666/archlang-mcp` version in `packages/mcp/package.json` at that
-commit. **Gate:** after a release that moves the MCP package, a follow-up PR there moves the commit
-(`.claude/commands/release-check.md`).
+- O.20 · `publish-openvsx.yml` fetches its publish tools with install scripts on, in a job that can mint an OIDC token — done by #1402 → archived (lab)
 
 ## Hosted export and agent access (opened 2026-11-30, ADR 0036)
 
@@ -2196,10 +2339,13 @@ get a second sentence for after HX.1; the pinned manifests do not). Four surface
   claim, because the `.mcpb` bundle that copies it runs the local stdio server. The hosted-only fact (a DXF
   download URL) goes only on surfaces that describe the hosted server: `docs-site/mcp.md`, the hosted
   `read_me`, `docs/integrations.md`, the skill's "When the CLI cannot run" section.
-- **Changes only on a publish or resubmission:** the MCP registry entry, the `.mcpb` bundle, the Docker MCP
-  Catalog entry (O.17), the OpenAI directory listing, the awesome-list submissions and Glama's listing.
+- **Changes only on a publish or resubmission:** the MCP registry entry, the `.mcpb` bundle,
+  the OpenAI directory listing, the awesome-list submissions and Glama's listing.
 
 This entry changes none of those files; step (a) is its own card.
+
+- HX.5 · The spec both MCP servers serve tells the reader to run the CLI or npx from a shell — done by #1406 → archived (lab)
+- HX.6 · `llms-full.txt` (the `archlang://context` resource) still gives shell directions outside its spec section — done by #1646 → archived (lab)
 
 ## Visual-assets residue (from `archlang-lab/plans/visual-assets/handoff.md`, 2026-11-04)
 
@@ -2211,15 +2357,13 @@ This entry changes none of those files; step (a) is its own card.
 
 - VA.1 · The bean bag reads stepped in 3D — done by #729 (RM8.6, lofted parts) → archived (lab)
 
-### VA.2 · A balcony's railing is not built in 3D — `todo`
+- VA.2 · A balcony's railing is not built in 3D — done by #1586 → archived (lab)
 
-Product-roadmap RM8.3 (PR #701) builds the rest of this item: each of the nine `outdoor` kinds is a thin slab in a ledgered colour from the core's theme, each `fence` style has its posts (on the core's ticks), rails and pickets at a ledgered height, and the replay stands the building on a ground plane the viewer draws (a backdrop, not in the file). What is not built: the railing the core draws round a `balcony` (its `rail` sides); the 3D preview ledgers it as `outdoor-rail-omitted`.
-**Gate:** a ledgered default height and profile, on the sides the core rails; pins move only with the reason recorded.
+### VA.3 · A room with no `uses` keeps the neutral floor (decision: read the label?) — `note`
 
-### VA.3 · A room with no `uses` keeps the neutral floor (decision: read the label?) — `decision`
+RM-D299 keeps the neutral finish until the author declares a use.
 
-`floorFinish` reads `uses` only; the label is deliberately not read. Decide whether a label should
-ever pick a finish before building anything.
+`floorFinish` reads `uses` only; the label is deliberately not read. A label alone does not establish the use of a room.
 
 - VA.4 · `--theme` on the CLI — done by #695 → archived (lab)
 - VA.5 · Shadows in the replay — done by #737 (RM8.8, baked contact shadows) → archived (lab); removed on owner request (showcase-redesign SR0, PR #1118)
@@ -2270,9 +2414,11 @@ rejects an unchecked detector. **Trigger:** the first example page whose plan wr
 
 ### 3D.4 · Pitched roofs in the 3D preview (design first) — `todo`
 
-A plan's roof becomes a hidden 150 mm flat slab (`roof-flat-150`); every surface says "no pitched
-roofs yet". **Gate:** a design note (which roof forms the core states, how the replay shows them)
+Built for a storey with nothing above the roof (RM9.77): the planes a plan declares, and without them
+the 150 mm flat slab (`roof-flat-150`). The viewer hides either until it is asked for, and every
+surface's limits line says so. A roof over the storey above is still to do. **Gate:** a design note (which roof forms the core states, how the replay shows them)
 before any code; the laneway GLB pin moves only with its reason.
+See [RM9.72 and RM9.77](plans/product-roadmap/design/sloped-ceilings.md) for the authored planes, pitched preview and gable tops requested in #1370.
 
 ### 3D.5 · MP4 replays and byte ranges (measure) — `todo`
 
@@ -2477,7 +2623,8 @@ refused. **Gate:** each item fixed with a test, or stated as a limit at its site
 `validate` on a BOM-prefixed plan gives `E_PARSE: Unexpected character "\uFEFF"` (seen in the MCP hash-parity
 test). Editors on Windows write one; an agent reading such a file gets a parse error on line 1. One way: the
 lexer skips a leading U+FEFF (spans stay byte offsets of the original). **Gate:** a BOM plan compiles to the
-same SVG as the plan without it.
+same SVG as the plan without it. Done by #1656 (RM9.168): the lexer skips a U+FEFF at the start of a whole
+source; the next `backlog:archive` run moves this entry.
 
 ### NR.9 · Budget-record leftovers (#947) — `todo`
 
@@ -2530,7 +2677,7 @@ tags and concepts are the language-neutral channel, never label words, with a li
 then the chosen form with a test per language. Decided (a) by RM-D68 (product-roadmap §6.31). #973
 built the use-classifier half (`test/vocabulary-es-pt.test.ts`), through which the concepts that
 carry a room kind or a `room_type` are met. The concept-table half is not built: it changes the
-eval's table, so it needs an owner-approved `SYNONYMS_VERSION` bump, and it is M.20a.
+eval's table, so it shares M.20’s `SYNONYMS_VERSION` bump under RM-D136 (M.20a).
 
 ## Review residue of the v3 stage-1/2 session (PRs #972–#993, 2026-11-19…20 UTC)
 
@@ -2616,14 +2763,7 @@ been there since 2026-08-26 (CV13), so RM1.1b's auditors must not record it so. 
 (4) fixed with a test (a drawing change for (4): byte identity per RM-D56); (2), (3), (5) a fix or
 a stated limit; (6) the RM1.1b audit brief says it.
 
-### SR.8 · `check:quick` stops on an excluded generated file (#981) — `todo`
-
-When the changed files are only biome-excluded ones (`src/context-size.ts`), `check:quick` runs
-`biome (1 files)`, biome says "No files were processed in the specified paths", and the gate stops
-before tsc, drift and vitest. Same class as RM0.11 (2) (a lockfile-only change). The fix: hand
-biome only paths its config does not exclude, skip it when none are left, and quote the path
-arguments. **Gate:** a test of the selection; a change touching only that file runs the later
-steps.
+- SR.8 · `check:quick` stops on an excluded generated file (#981) — done by #1154 → archived (lab)
 
 ### SR.9 · TR12 leftovers (#985) — `todo`
 
@@ -2694,7 +2834,7 @@ of an imported body carries no `Diagnostic.file` (the gap AF1 noted for `E_DUP_I
 `RelatedSpan.file` would let a note point into a module. (4) The sweep cannot see plans built by
 functions inside test files or helpers; CI's full suite covers them. **Gate:** (1)–(3) each with a
 test; any moved pin under RM-D69's four conditions as ruled for #977
-(`docs/plans/product-roadmap/README.md` §6.32): "every row is proven strip==old by a committed
+(`docs/plans/product-roadmap/rulings.md` §6.32): "every row is proven strip==old by a committed
 check; each touched table carries a header note; SVG, `lint()`, steps and parse stay unmoved; no
 other digest is touched."
 
@@ -2805,24 +2945,7 @@ example `polygon (2000,0) (5000,0) (5000,3000) (2000,3000) (2000,0)`) was skippe
 different total. The records PR of 2026-11-22 adds the CHANGELOG sentence. **Gate:** an R16
 assertion on a closed ring in `test/taste.test.ts`.
 
-### SR.26 · `polygonsOverlap` misses identical or flush-aligned outlines (#1007 red team) — `note`
-
-Done by #1077, waiting to be archived: runs of edge longer than `eps` (and than `VERTEX_EPS`)
-that both rings share, every one with the interiors on one side (read from the run's direction and
-the two windings), are an overlap, so two identical L rooms and an L with a rectangle filling one
-arm raise `W_ROOM_OVERLAP`; a shared edge or vertex still does not, nor does a ring that doubles
-back along the other's edge (it shares the run both ways), nor a ring refused as self-intersecting
-(its caller passes `simple` false), nor a spike drawn in pieces under `eps` (a run with the
-interiors on opposite sides vetoes past `VERTEX_EPS`). Charges unchanged; no tracked plan's output
-moves. The three duplicate shoelace sums on the compiler path fold into `polygonSignedArea2` to pay
-for it. Residue: SR.26a (including the speed of the run test).
-
-`polygonsOverlap` (core geometry) reads two identical polygon outlines, or a rectangle that fills
-one arm of an L, as not overlapping: every vertex and edge midpoint of each ring lies on the other's
-boundary and no edge crosses properly. So two identical polygon rooms on one storey get no
-`W_ROOM_OVERLAP`, while two identical rectangles do. R20 (#1007) stopped using it and decides on the
-0.001 mm lattice instead. **Gate:** the identical-L and arm-filling cases raise `W_ROOM_OVERLAP`;
-the corpus re-count names every report that moves (it is a shared check).
+- SR.26 · `polygonsOverlap` misses identical or flush-aligned outlines (#1007 red team) — done by #1077 → archived (lab)
 
 ### SR.26a · `polygonsOverlap` misses rings that pass through each other's vertices (SR.26 residue) — `todo`
 
@@ -2893,49 +3016,8 @@ Each item is small; split one off when it is picked up.
 6. #1010: the K1 re-pin's moved files are listed in the merge commit `1f2cbbf2`, not in the
    re-pin commit.
 
-### SR.30 · `evaluatorOf` residue (#1045 round-2 red team): done by #1087, waiting to be archived — `note`
-
-**Result:** (1) the header and the CHANGELOG are narrowed and the both-native case is pinned in
-`test/plugins.test.ts`; (2) `docs/language-reference.md` tells a wrapper to replace both members;
-(3) the fall-through comment is reworded (a thrown error costs 85 B minified, past the headroom).
-Residue: `evaluateIn` is not exported, so a third-party element reading `ctx.evaluate` still cannot
-apply the rule; exporting it changes the public surface and needs an ADR 0018 decision.
-
-#1045 added `ResolveCtx.evaluate`, kept `eval` as a deprecated alias, and routes every built-in
-through `evaluateIn` (`src/evaluator.ts`), which honours a wrapper that replaces either member.
-Round 2 left three minor items (verdict "merge"):
-1. Both members carry the compiler's mark but are different functions (a wrapper hands a built-in
-   another resolve's compiler evaluator as the old member): `src/evaluator.ts:54` picks `evaluate`,
-   so head draws 300 where `main` before #1045 drew 600. Narrow the header (lines 14–16) and the
-   CHANGELOG's "honoured as before" to the cases actually covered, and pin this case with a test.
-2. Mixed old- and new-style wrappers: an old-style doubling wrapper around a layer that sets
-   `evaluate: e => ctx.evaluate(e)` draws plain. `evaluateIn` is not exported, so a third-party
-   element reading `ctx.evaluate` cannot apply the rule. `docs/language-reference.md` (the
-   `ctx.evaluate` paragraph) should tell wrappers to replace both members; decide whether to export
-   `evaluateIn` (public surface, ADR 0018).
-3. `src/evaluator.ts:58`'s comment: with neither member present the error is now "Cannot read
-   properties of undefined (reading 'call')", not "is not a function"; reword or throw a clear error.
-Not verified in review: the tsup-built `dist/index.d.ts` text, and hot-path cost of `evaluateIn`
-(one call per expression; read the bench before and after).
-### SR.31 · Temp-path URLs on Windows: vite-node never percent-decodes: done by #1088, waiting to be archived — `note`
-
-**Result:** (1) `importSource` imports the absolute path, which vite-node normalises itself; a new
-`test/tmp-helper.test.ts` case loads a module from `arch tmp é-…` (with the old file URL it fails
-"Failed to load url D:/Temp/arch%20tmp%20%C3%A9-…/module.mjs"); (2) the 8.3 case skips visibly
-locally and fails under `CI` when `cmd.exe` fails or the volume makes no short names; (3) the
-`~`-segment assertions are removed: the canonical-path and long-parent assertions already prove the
-expansion, and a real long name may contain `~`. Residue: a temp path containing `#` (or `?`) still
-fails, before and after, because vite-node cuts a module id there; today's temp dirs and prefixes
-contain neither.
-
-#1061 fixed only the `~` case: `test/helpers/tmp.ts` now resolves the temp dir with
-`realpathSync.native`. `importSource` still passes `pathToFileURL(file).href`, and vite-node 2.1.9
-strips `file:` without decoding (`node_modules/vite-node/dist/utils.mjs:22`), so a temp path with a
-space or a non-ASCII character (`%20`) would fail the same way.
-1. Fix direction: pass Vite a decoded path or the `/@fs/` form, or decode in the helper.
-2. `test/tmp-helper.test.ts` case 2 can skip silently when `cmd.exe` fails (status null);
-   `docs/testing.md:123` wants a visible skip that fails under CI.
-3. The `~`-segment assertion is redundant and breaks on a real long name that contains `~`.
+- SR.30 · `evaluatorOf` residue (#1045 round-2 red team) — done by #1087 → archived (lab)
+- SR.31 · Temp-path URLs on Windows: vite-node never percent-decodes — done by #1088 → archived (lab)
 
 ## Review residue of the 2026-11-29 session (PRs #1065–#1094)
 
@@ -2980,6 +3062,11 @@ Should non-residential kitchens be judged? The rule PR must decide on core-and-s
 which `finish` leaves empty. 42 to 44 test fixtures and 10 eval goldens fire; they go to the rule PR (RM-D110).
 Also from #1082: the Windows `UPDATE_KEYFRAMES` run that re-takes the 3D key frames (CI-pinned, so `taken` keeps only
 the Linux entry), and the readability of the counters that tiny-house, studio and the docs fences gained.
+Island hob plates (#1092 round 2, coordinator's decision 2026-12-08): `W_HOB_NO_LANDING` reads a free-standing
+cooking surface only, so a long `island`'s drawn plate (`islandHobPlate`, `hobEndGap`) is not judged. The gap the red
+team measured is narrow: an island about 0.92–1.04 m long keeps its near landing at 305 mm but its far one between
+305 and 381 mm, short of guideline 17's 381 mm side; below about 0.92 m both sides fall under 305 mm. Judging it
+would mean measuring the plate's two landings on the island itself.
 
 ### SR.38 · CV-F1 residue (#1073) — `todo`
 
@@ -3017,27 +3104,15 @@ two buildings; the h23 sharp-angle spike; `against` on a slanted wall (`E_FURN_A
 non-rectangular-rooms candidate); the spec does not gloss `vanity` (a dressing table in the catalog; a washroom basin
 is `basin`; h11, h17, h22 wrote it wrongly). Each becomes a card only after a minimal reproduction (as RM9.31).
 
-### SR.44 · Nothing server-side protects archlang `main`; the push deny list has gaps (RM-D115): done by RM-D116, waiting to be archived — `note`
-
-**Result (2026-11-29, RM-D116):** the owner said "帮我开分支保护". Branch protection on archlang `main` now requires a
-pull request (0 approvals, so the one-person train flow is unchanged) and binds admins (`enforce_admins: true`).
-The 10 required checks (strict), the force-push ban and the deletion ban are unchanged. No workflow pushes `main`,
-and `scripts/merge-train.mjs` already refuses `gh --admin` and `--auto`. The deny list's spelling gaps below stay
-open but are no longer the only guard. The hook idea is optional and not done.
-
-The owner's decision to take (`docs/plans/product-roadmap/rulings.md` §6.47). GitHub `main` has no required reviews,
-`enforce_admins` is false and there is no ruleset, so the `.claude/settings.json` deny list is the only guard, and a
-list of spellings cannot be complete. Gaps present at base: the PowerShell `-C` route; `push -u origin main`,
-`refs/heads/main`, `HEAD:refs/heads/main`, `+main`, `feat/x:main`; `--git-dir=`; a bare `push`.
-**Recommendation:** enable branch protection or a ruleset on archlang `main` (the real backstop); optionally have the
-PreToolUse hook `.claude/hooks/local-gate.mjs` resolve a push target's remote and branch. **Done when:** the owner
-has decided; then the protection or the hook change lands.
+- SR.44 · Nothing server-side protects archlang `main`; the push deny list has gaps (RM-D115) — done by RM-D116 → archived (lab)
 
 ### SR.45 · Over-claims left by the `evaluatorOf` fix (#1087) — `todo`
 
 The comments claim more than the code does at `src/registry.ts:86-88`, `src/ir.ts:1037-1038` and
 `test/plugins.test.ts:173-175`; and the null / non-function wording at `src/evaluator.ts:63-64` is off.
 **Done when:** each comment states only the cases the code covers.
+
+Carried from SR.30 and SR.31 (archived, done by #1087 and #1088), still open: (a) `evaluateIn` is not exported, so a third-party element reading `ctx.evaluate` cannot apply the wrapper rule; exporting it needs an ADR 0018 decision (listed above); (b) a temp path containing `#` or `?` still fails to import in `test/helpers/tmp.ts`, because vite-node cuts a module id there; today's temp dirs and prefixes contain neither.
 
 ## Review residue of the 2026-12-02 session (PRs #1107–#1110)
 
@@ -3053,9 +3128,85 @@ class mid-animation. Not a drawing difference.
 **Done when:** the comparison ignores the fade-in class (strip it, or wait for `animationend`) and
 still fails on any difference in the drawing itself (a red case with one changed drawing attribute).
 
+## Found while landing the PRs of 2026-12-04/05 UTC (#1146–#1164)
+
+### SR.48 · Playground E2E "in view mode the one storey switcher … drives both views" is flaky — `todo`
+
+`playground/e2e/preview3d.spec.ts:286` failed on the try and the retry in three runs on 2026-12-04; six
+failed tries, five of them at `:305`:
+- run 47340936624 (fix/nightly-1099): `:305` on both tries, `toHaveAttribute("data-view", "L2")` after
+  the level-2 click in the 3D view;
+- run 47344622382, attempt 1 (same branch): the first try at `:288`, the first `waitForPlan`
+  (`html[data-booting]` still there after 15 s, `playground/e2e/fixtures.ts:87`), the retry at `:305`
+  (`gh run view --log-failed --attempt 1`; attempt 2 was cancelled);
+- run 47316807218 (feat/sr7.34-legend-essentials, red for another reason too): `:305` on both tries.
+
+On fix/nightly-1099 it passed on the next head, a lockfile and allowlist change that cannot reach it.
+It recurred on `main`'s push run 47472189240 (`6a16ecf7`, the #1164 merge), `:305` on both tries
+(`data-view` still `"all"`), while #1164's own PR run had passed the same job.
+Mostly one symptom, sometimes two, so read the traces before choosing a fix (`playwright-report-chromium-1` artifacts of
+those runs, while they last). Leads, unverified: on a plain visit the first compile waits for the
+browser's idle time (card MP5), which a loaded runner can starve past the 15 s; and unlike its
+neighbours (the PG5b cases use `reducedMotion: "reduce"`) this case opens the 3D view with the
+first-open animation playing when it clicks the storey.
+**Done when:** the cause is named from a trace, the fix is not a raised timeout, and the case passes
+`--repeat-each=20` on CI.
+
+### SR.49 · Playground E2E engines: two WebKit boot cases of `panels.spec.ts` run at their 90 s budget — `todo`
+
+`main`'s push run 47450951669 (`582821a7`, 2026-12-04 UTC) went red on the "Playground E2E engines" job, WebKit
+only: `playground/e2e/panels.spec.ts:239` ("a failed compiler load is asked for again …") failed at `:263` and
+passed on its retry; `:290` ("a second failed boot reloads the page once …") failed on both tries, each the 90 s
+test timeout waiting for `#share > summary` (`panels.spec.ts:303`). The commit was #1158's merge, which changed the
+compiler these cases load (`src/parser.ts`, `src/ir.ts`, `src/describe.ts`) and one generated line of
+`playground/src/arch-language.js`. The next push run (47452589254, `dc5ef61a`) was green. Red runs undercount
+this: `:239`'s fail-then-pass never turns a run red, and three red runs that night on `feat/sr4c-playground-cards`
+had their engines job cancelled 1–2 minutes in, with these cases in flight. On green `main` pushes they run close to the budget: `:239` 1.2–1.3 min and `:290`
+50.6 s–1.5 min (runs 47452589254, 47446415589, 47445571919, 47444276227).
+**Done when:** a trace names why WebKit spends most of the 90 s here (`:290` uses the page four times,
+`panels.spec.ts:306,314,321,328`, plus the reloaded page's boot, under `WEBKIT_SLOW` at `:217`),
+and the case either gets faster or gets a budget the trace justifies; then it passes `--repeat-each=10` on
+WebKit in CI.
+
+### SR.50 · A plan statement read before `parsePlan`'s switch escapes the setting lists — `todo`
+
+`datum level` (BW11, #1158) is read before `switch (t.value)` (`src/parser.ts`, after `atSheetText()`), and
+`PLAN_SETTING_KEYWORDS` (`src/ast.ts`) still lacks `datum`: `E_LEVEL_MIX`'s message and catalogue fix, which list
+what stays beside the `level` blocks, omit it. The guard that should have caught it, `test/levels.test.ts`
+(`[...settings, "sheet text"]`), hand-adds the contextual starts instead of deriving them; BW20's new guard
+(`test/setting-repeated.test.ts`, `[...words, "sheet", "datum"]`, on #1164, not yet on `main`) has `datum` but
+repeats the hand-added pattern. No behaviour is wrong today (`datum level` inside a `level` is its own `E_PARSE`).
+After #1164 merges. **Done when:** `datum` is in `PLAN_SETTING_KEYWORDS` (what moves: generated
+`src/error-catalog-fixes.ts`, `docs/error-codes.md` and `llms-full.txt`, and the hand-written list in
+`docs/language-reference.md` that `test/levels.test.ts` checks); and the parser's pre-switch reads are driven
+by one table (start word plus display name) that both guards read, or a planted pre-switch read is shown to
+turn both guards red.
+
+### SR.51 · `compat-check` flags a literal or tagged union gaining or losing `| undefined` as a break — `todo`
+
+Reproduced in review of #1165 with the unmodified `scripts/compat-check.mjs` (`typeSurface` +
+`compareTypeSurfaces`) on two small `.d.ts` files: an input `mode: "a" | "b"` becoming `"a" | "b" | undefined`
+(and a member `street: "N" | "S"` likewise) is reported as a "narrowed input type"; `number` or
+`string | number` gaining `| undefined` is not. A tagged union of objects does the same (`{ type: "sq"; n: number }
+| { type: "circ" }` as an input gaining `| undefined`). Cause: `enumDiff` and `variantDiff` both build
+`rest … || "never"` and feed `compatible("never", "undefined", "input")`, and `subsumes` does not treat `never` as
+contained in every type, so all-literal (enum-like) unions and tagged unions of objects take the path; a plain
+union such as `string | number` does not. The mirror case, an output literal union losing
+`| undefined` reported as a "widened output type", has the same cause. First reported by the BW19 executor,
+whose one-line probe (`if (sub === "never") return true;` in `subsumes`) cleared it. **Done when:** a test in
+`test/release-compat.test.ts` reproduces the false positives (a literal union and a tagged union gaining
+`| undefined` as input, and the output mirror) and the fix turns them green, with cases proving
+the two real breaks (an input losing `undefined`, an output gaining it) are still flagged.
+
+## Engineering-health closing audit (2026-11-10)
+
+### EH.1 · Open findings of the engineering-health closing audit, dormant — `note`
+
+The programme is closed (`archlang-lab/plans/engineering-health/closing-audit.md` § 1). Its open findings are kept dormant: carded only when a signal asks for one. They are 02-F10 (Node 18/20/Windows on every main push, no `lcov`); 03-F6 (14 runner installs, 4 builds, no shared dist); 04 `AGENTS.md` cap and "Where to look" omissions; 05-F4 (catalog rides in every browser bundle: 4.4 % of `src` bytes), 05-F7/F8 (count-bounded caches); 06-F3 (`finish` on 1,500 rooms 4.6 s against the Worker's 5 s CPU cap, no per-tool cap), 06-F6 (short links: no TTL); 07-F6 (manual release steps), 07-F10 (both e2e jobs rebuild the core), 07 font-cjk (0 tests, no CI job). 03-F14 is O.20 and 06-F7 is the `npm audit` entry above, so neither is repeated here. Several may be fixed since; re-measure before carding.
+
 ## Test-programme findings (promo-credit programme, 2026-11-16)
 
-From `docs/plans/product-roadmap/2026-11-test-findings.md` (§ 3, § 4, § 5). RR.8 (2), the
+From `archlang-lab/plans/product-roadmap/evidence/2026-11-test-findings.md` (§ 3, § 4, § 5). RR.8 (2), the
 `W_DOORWAY_BLOCKED` strictness, is that plan's first direction and is not repeated here.
 
 - EV.2 · A live run keeps no plan source per brief — done by #897 → archived (lab)
@@ -3224,6 +3375,10 @@ proven by a SHA-256 sweep over the shipped examples), and a corpus entry in the 
 | P2-2 | Room-relative door hand | `todo` | **Behaviour change for every plan with a reversed wall — must be staged.** (a) an advisory `W_*` naming the doors whose hand would move, zero geometry change; (b) the flip behind a release boundary, goldens re-blessed after review. Check the `place … mirror` goldens specifically: `frame.ts`'s `det < 0` handedness flip must compose with the new rule, not fight it |
 
 **P2-10 evidence (2026-12-04):** readers ask for feet and inches on the drawing, not only as input: [Discussion #1137](https://github.com/ChanMeng666/archlang/discussions/1137) ("It looks like you can specify units in imperial in the code, but the rendered output is all in metric"; US lumber and drywall come in imperial sizes), and on the Show HN thread [bklyn11201](https://news.ycombinator.com/item?id=50749302) ("USA friendly (e.g., measurements …)") and [Hasz](https://news.ycombinator.com/item?id=50747091) ("units :)"). Still to learn from them: which outputs need imperial first (dimension strings, the schedule, areas in sq ft, DXF units).
+
+**P2-10 evidence (2026-12-10).** In PlanDL 0.7.0, `check --units us` printed the living room as
+12′ 10″ × 25′ 11″ and 332 ft². The model keeps metric measurements internally, the display-only
+change proposed in P2-10. [PlanDL unit formatters](https://github.com/plandl/plandl/blob/97a594ab9e86aa2275a00ee1906fdf47bebd8e64/modules/core/src/units.ts#L1-L16)
 
 ### 4.5 · Deferred by name in v1.31.0 — `todo`
 

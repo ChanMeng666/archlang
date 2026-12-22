@@ -383,6 +383,10 @@ const P = (body: string): string =>
  * balance is asserted below so the suite cannot pass by being all-positive.
  */
 const AGREEMENT: [string, string][] = [
+  ["opening tag widths", P("schedule openings sizes")],
+  ["net room stamp", P("schedule rooms net")],
+  ["sizes on rooms", P("schedule rooms sizes")],
+  ["net on openings", P("schedule openings net")],
   // —— openings: the `wall` clause is `at`-form-only (a defect the grammar once had) ————
   ["door at + wall clause", P(`  door at (2500,0) width 900 wall w1`)],
   ["door on + wall clause", P(`  door on w1 at 50% width 900 wall w1`)],
@@ -557,6 +561,19 @@ const AGREEMENT: [string, string][] = [
   ["roof overhang + wall", P(`  roof overhang 600 wall w1`)],
   ["roof overhang expression", P(`  let eave = 300\n  roof overhang eave * 2`)],
   ["roof polygon", P(`  roof polygon (0,0) (9000,0) (9000,6000) (0,6000)`)],
+  [
+    "roof overhang + edges",
+    P(
+      `  roof overhang 400 wall w1 edges eave wall eave verge pitch 37 eaves 1250 ceiling 800 slope 3/4 flat 2240 status new`,
+    ),
+  ],
+  ["roof overhang + status", P(`  roof overhang 600 wall w1 status existing`)],
+  [
+    "roof polygon + ridge + status",
+    P(`  roof polygon (0,0) (9000,0) (9000,6000) (0,6000) ridge x pitch 30 status new`),
+  ],
+  ["roof status, another word", P(`  roof overhang 600 status old`)],
+  ["roof status before the planes", P(`  roof overhang 600 status new ridge x pitch 30`)],
   // …and the four shapes neither the parser nor a decoder may produce. `roof` takes no
   // `id=` (the shape word leads, as after `room`), the ring needs three points, and the
   // two spellings do not concatenate.

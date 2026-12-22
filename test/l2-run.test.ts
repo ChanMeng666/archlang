@@ -43,8 +43,9 @@ import { type CorpusEntry, LiveLedger, loadCorpus } from "../eval/run.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel: string): string => readFileSync(join(ROOT, rel), "utf8");
-/** A lint-clean plan (stops the loop after one call) and one with a lint warning. */
-const CLEAN = read("eval/goldens/accessible-bath.arch");
+/** A lint-clean plan (stops the loop after one call; no furniture, so no furniture rule reads it)
+ *  and one with a lint warning. */
+const CLEAN = read("eval/goldens/strip-corridor.arch");
 const WARN = read("eval/faults/blocked-doorway.arch");
 const fenced = (src: string): string => `\`\`\`arch\n${src}\n\`\`\``;
 const entry = (prompt: string): CorpusEntry => ({ id: "t", prompt, golden: "", expect: {} });

@@ -25,6 +25,21 @@ export const TITLE_FIELDS = ["project", "drawn_by", "date", "number", "revision"
 export type TitleField = (typeof TITLE_FIELDS)[number];
 
 /**
+ * A roof's plane clauses, in their one written order: read only on a `roof` statement's line after its
+ * outline, so the parser offers one as a did-you-mean only on such a line.
+ */
+export const ROOF_CLAUSE_WORDS = ["ridge", "rise", "edges", "pitch", "eaves", "ceiling", "slope", "flat"] as const;
+
+/**
+ * What one outline edge of `roof … edges …` is (card RM9.140), the words read after `edges`:
+ * `eave` a face's low edge, `verge` a gable or open side, `wall` the line where the roof meets a wall.
+ * Read only there, by value, so none is a keyword: `room id=eave` and `let verge = 1` keep parsing.
+ */
+export const ROOF_EDGE_WORDS = ["eave", "verge", "wall"] as const;
+/** One of {@link ROOF_EDGE_WORDS}. */
+export type RoofEdgeWord = (typeof ROOF_EDGE_WORDS)[number];
+
+/**
  * Setting / attribute keywords → `keyword.other`, CM `propertyName`: the words that lead a clause
  * ({@link KEYWORDS}`.attribute`). Their own constant because the parser's did-you-mean reads them
  * on their own, as the clause words a misspelt word on a statement's line is one slip from (AF2).
@@ -143,7 +158,7 @@ export const ATTRIBUTE_KEYWORDS = [
   "levels",
   "fixed",
   // `wall … status existing|demolish|new` and `walls from rooms … status <s>` (preview-and-remodel
-  // B3a): leads the clause; its values (`WALL_STATUSES`) are in `enum`.
+  // B3a), and the last clause of `roof` and `roof_window` (RM9.306): leads the clause; its values (`WALL_STATUSES`) are in `enum`.
   "status",
   // `sheet text { … }`: read only when `text {` follows it, so never a `STATEMENT_STARTS` word and
   // not a `control` one: `room id=sheet` keeps parsing. `text` is already here.
@@ -155,7 +170,32 @@ export const ATTRIBUTE_KEYWORDS = [
   // `section … look <compass>` (RM6.1): read only after a section mark's second point, so
   // contextual like `slab`: `let look = 1` keeps parsing.
   "look",
+  // `datum level <n>` (BW11): a plan setting read only when `level` and a number follow it, so
+  // contextual like `sheet`, never a `STATEMENT_STARTS` word: `room id=datum` and `let datum = 1`
+  // keep parsing.
+  "datum",
+  // `site { … ground <mm> }` (BW11): leads a field of the `site` block, beside `boundary`; read only
+  // there, so `let ground = 0` keeps parsing.
+  "ground",
+  // `show route <kind>` (RM9.79): a plan setting read only when `route` follows it, so contextual
+  // like `sheet`, never a `STATEMENT_STARTS` word: `room id=show` and `let show = 1` keep parsing.
+  "show",
+  // `wall … retaining left|right` (BW15.4): leads a wall-head clause, read only after a wall's
+  // `status`, so contextual: `room id=retaining` and `let retaining = 1` keep parsing. Its values
+  // (`RETAINING_SIDES`) are the `enum` words `left` and `right`.
+  "retaining",
+  // `site { … terrain { tri (x,y,z) … } }` (BW15.2): `terrain` leads a field of the `site` block and
+  // `tri` a line inside it, read only there, so `room id=terrain` and `let tri = 1` keep parsing.
+  "terrain",
+  "tri",
+  // `roof … ridge x|y | rise <side> pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]`: the declared
+  // planes (sloped-ceilings design), clauses read only after a roof's outline; `roof … edges <word>…
+  // pitch <deg> [eaves <mm>]` (RM9.140) names each edge instead.
+  ...ROOF_CLAUSE_WORDS,
 ] as const;
+
+/** Each schedule subject's optional modifier, shared by the parser, grammar and completion. */
+export const SCHEDULE_MODIFIERS = { rooms: "net", openings: "sizes" } as const;
 
 /** Keyword categories, by highlighting role. Order within each is stable. */
 export const KEYWORDS = {
@@ -215,6 +255,12 @@ export const KEYWORDS = {
     // contextual (`ElementDef.contextual`), read only when a name and `(` follow it, so it is never
     // a statement start and `room id=section` keeps parsing.
     "section",
+    // `route [id=…] <kind> (x,y) (x,y) … [label "…"]` (RM9.79). Contextual like `section`: read only
+    // before a kind word or `id=`, so `room id=route` keeps parsing.
+    "route",
+    // `roof_window [id=…] at (x,y) width <mm> length <mm> [roof <id>]` (RM9.146). Contextual like
+    // `route`: read only before `at` or `id=`, so `let roof_window = 1` keeps parsing.
+    "roof_window",
   ],
   /** Setting / attribute keywords → `keyword.other`, CM `propertyName` ({@link ATTRIBUTE_KEYWORDS}). */
   attribute: ATTRIBUTE_KEYWORDS,
@@ -226,6 +272,8 @@ export const KEYWORDS = {
     "right",
     "in",
     "out",
+    // `slide both` (DOOR_ENUMS.slide): two leaves, one past each jamb.
+    "both",
     // `swing inward|outward` (DOOR_SWING_BUILDING): the building-relative swing values.
     "inward",
     "outward",
@@ -257,8 +305,7 @@ export const KEYWORDS = {
     "openings",
     // `dims auto all`, and `legend all`: the legend lists the fixture symbols too.
     "all",
-    // `schedule rooms net`: the stamp reads the schedule's net area.
-    "net",
+    ...Object.values(SCHEDULE_MODIFIERS),
     "cw",
     "ccw",
     "major",
@@ -348,6 +395,11 @@ export const KEYWORDS = {
     "existing",
     "demolish",
     "new",
+    // The route kinds (`ROUTE_KINDS`, RM9.79): values read only after `route` or `show route`.
+    "ped",
+    "veh",
+    "fire",
+    "service",
   ],
 } as const;
 
@@ -361,6 +413,12 @@ export const KEYWORDS = {
 export const WALL_STATUSES = ["existing", "demolish", "new"] as const;
 /** One of {@link WALL_STATUSES}. */
 export type WallStatus = (typeof WALL_STATUSES)[number];
+
+/** The sides of `wall … retaining left|right` (BW15.4), relative to the wall's drawn direction. An
+ *  annotation: earth lies on that side; nothing is checked or inferred from it. */
+export const RETAINING_SIDES = ["left", "right"] as const;
+/** One of {@link RETAINING_SIDES}. */
+export type RetainingSide = (typeof RETAINING_SIDES)[number];
 
 /**
  * Door clause value sets — the ONE source for the `hinge` / `swing` / `slide`
@@ -391,8 +449,16 @@ export type WallStatus = (typeof WALL_STATUSES)[number];
 export const DOOR_ENUMS = {
   hinge: ["left", "right"],
   swing: ["in", "out"],
-  slide: ["left", "right"],
+  slide: ["left", "right", "both"],
 } as const;
+
+/**
+ * The kinds that take `slide both` (card RM9.144, ruling RM-D246): two leaves of `width/2`, one
+ * parking past each jamb. A `barn` pair hangs on its `swing` face, a `pocket` pair runs into the
+ * wall. A `sliding` or `glazed_sliding` door's bypass panels never leave the reveal, and `bifold`
+ * does not take it for now, so on those it is `E_DOOR_KIND_CLAUSE` at the word `both`.
+ */
+export const DOOR_SLIDE_BOTH_KINDS = ["barn", "pocket"] as const;
 
 /**
  * `hinge near start|end` — the same clause addressed by wall VERTEX instead of by
@@ -522,7 +588,7 @@ export type DoorEnumClause = keyof typeof DOOR_ENUMS;
 export type DoorHinge = (typeof DOOR_ENUMS.hinge)[number];
 /** `swing in|out`, relative to the host wall's normal. */
 export type DoorSwingDir = (typeof DOOR_ENUMS.swing)[number];
-/** `slide left|right`, relative to the host wall's traversal direction (like `hinge`). */
+/** `slide left|right|both`, relative to the host wall's traversal direction (like `hinge`); `both` parts two leaves. */
 export type DoorSlideDir = (typeof DOOR_ENUMS.slide)[number];
 /** `swing inward|outward`, relative to the face of the host wall that has floor. */
 export type DoorSwingBuilding = (typeof DOOR_SWING_BUILDING)[number];
@@ -635,8 +701,44 @@ export const RULES = {
  * `outdoor` (and the closed set refuses any other word there), so they are no reserved words either:
  * an importer keeps an id spelled `sand` or `soil` as it did before them
  * (`test/import-openplan3d.test.ts`). The three floor words of RM8.7 are not keywords at all.
+ *
+ * `retaining` (BW15.4) is read only after a wall's head clauses, so it is no reserved word either;
+ * nor are `terrain` and `tri` (BW15.2), read only inside a `site` block.
+ *
+ * Nor are four older clause words (RM9.111): `datum` (a plan setting read only before `level` and a
+ * number, and a `site` field), `ground` (a `site` field), `sheet` (read only before `text {`) and
+ * `status` (a wall or roof clause). So
+ * `room id status at …` gets the missing-`=` fix, and the importer keeps an id spelled as one of
+ * them, which it renamed before (`w_status`).
+ *
+ * Nor are a roof's plane clauses (`ridge`, `rise`, `edges`, `pitch`, `eaves`, `ceiling`, `slope`, `flat`), read only on a
+ * `roof` statement's line after its outline and never before `=` or `(`, so a plan that names a room or a
+ * binding `flat`, or reassigns or calls one on the next line, parses as it did before them. Being
+ * keywords, they can be a misspelt word's did-you-mean (`flt` → `flat`) where none was offered before, but
+ * only on a `roof` line (`ROOF_CLAUSE_WORDS`): after any other statement none of them is offered.
  */
-export const UNRESERVED_KEYWORDS: readonly string[] = ["section", "slab", "look", "sand", "soil"];
+export const UNRESERVED_KEYWORDS: readonly string[] = [
+  "section",
+  "slab",
+  "look",
+  "sand",
+  "soil",
+  "route",
+  "roof_window",
+  "show",
+  "ped",
+  "veh",
+  "fire",
+  "service",
+  "retaining",
+  "terrain",
+  "tri",
+  "datum",
+  "ground",
+  "sheet",
+  "status",
+  ...ROOF_CLAUSE_WORDS,
+];
 
 /**
  * Keywords that begin a plan-body statement (settings + declarations + control

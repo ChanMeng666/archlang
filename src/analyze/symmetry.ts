@@ -508,7 +508,7 @@ const tidy = (r: Rec<IP>): Rec<IP> => (r.form === "ring" ? { ...r, pts: reduceRi
 
 /** The two jambs of an opening of `width` centred on `at` along its host, or `[at]`: on a curved
  *  host the cut's (`arcCutJambs`, where the drawing puts them and a door's leaves hang, card ARC1b). */
-function jambs(at: Point, width: number, host: RDoor["host"], straight = false): Point[] {
+export function jambs(at: Point, width: number, host: RDoor["host"], straight = false): Point[] {
   if (!host) return [at];
   const cut = straight ? null : arcCutJambs(host, at, width);
   if (cut) return cut;
@@ -547,7 +547,8 @@ function doorRec(d: RDoor): Rec<Point> {
   const kind = d.doorKind ?? "hinged";
   const drawnOpen =
     kind === "sliding" || kind === "glazed_sliding" || kind === "barn" || kind === "bifold" || kind === "pocket";
-  const label = `door ${kind} w=${fmt4(d.width)}${drawnOpen ? ` open=${fmt4(d.open ?? 0.5)}` : ""}`;
+  const both = d.slide === "both";
+  const label = `door ${kind} w=${fmt4(d.width)}${drawnOpen ? ` open=${fmt4(d.open ?? 0.5)}` : ""}${both ? " slide=both" : ""}`;
   const swing = doorSwing(d);
   if (swing) return { form: "seq", label, pts: [swing.hinge, swing.farJamb, swing.leafEnd] };
   if (!d.host) return { form: "set", label, pts: [d.at] };
@@ -562,6 +563,13 @@ function doorRec(d: RDoor): Rec<Point> {
   const o = cut ? cut[s > 0 ? 0 : 1] : { x: d.at.x - dir.x * hw * s, y: d.at.y - dir.y * hw * s };
   const face = d.swing === "in" ? n : { x: -n.x, y: -n.y };
   const off = (from: Point, v: Point): Point => ({ x: from.x + v.x * d.width, y: from.y + v.y * d.width });
+  // A `slide both` pair (card RM9.144) is symmetric about the door's centre line: a pocket pair
+  // across the wall line too, so its record is the unordered jambs; a barn pair is handed only by
+  // its face, the record a `double` door uses.
+  if (both)
+    return kind === "pocket"
+      ? { form: "set", label, pts: [p, o] }
+      : { form: "head", label, pts: [off(d.at, face), p, o] };
   switch (kind) {
     case "sliding":
     case "glazed_sliding": {
@@ -667,6 +675,10 @@ function drawnRecs(ir: ResolvedPlan): Rec<Point>[] {
       case "roof":
         if (e.ring.length >= 3) out.push({ form: "ring", label: "roof", pts: e.ring });
         break;
+      // A roof window draws its footprint, a rectangle with no hand.
+      case "roof_window":
+        if (e.footprint.length === 4) out.push({ form: "ring", label: "roof_window", pts: e.footprint });
+        break;
       case "outdoor": {
         const ring = e.poly ?? boxRing(e.at, e.size);
         out.push({ form: "ring", label: `outdoor ${e.surface}`, pts: ring });
@@ -701,6 +713,8 @@ function drawnRecs(ir: ResolvedPlan): Rec<Point>[] {
       case "escalator":
       case "walls":
       case "section":
+      // A route is no part of the building: it is drawn only when shown, and never read here.
+      case "route":
         break;
       default: {
         // A new element kind with no case fails the typecheck here.

@@ -28,8 +28,10 @@
  * named profile, as multisets, over the plan and on each storey) and no hard furniture conflict
  * it did not have before that room. Otherwise the next candidate is tried; when a required piece
  * cannot be placed its use is left out whole, and a room with no use left is left empty. Both are
- * reported. The one code the gate does not count is `W_ROOM_MISSING_DEFINING`, which every partial state of a
- * room raises; a use is judged on its finished pieces instead. A defining piece the stage's own
+ * reported. The gate does not count `W_ROOM_MISSING_DEFINING`, which every partial state of a
+ * room raises; a use is judged on its finished pieces instead. Nor `W_HOB_NO_LANDING`
+ * ({@link NAMED_NOT_GATED}): a kitchen whose hob no layout lands both sides keeps its layout, and
+ * its note in `unresolved` names the code. A defining piece the stage's own
  * candidates cannot place is tried once more with the lint's placement search (the statement the
  * rule's hint quotes); a use whose defining piece neither places is left out whole, and reported.
  *
@@ -38,6 +40,10 @@
  * wet room's set search ({@link wetSet}): a bounded depth-first search over the candidates that
  * backs up when a piece has no position, with no compile check inside it; each set it completes
  * costs one check, and at most {@link MAX_SET_CHECKS_PER_ROOM} are checked.
+ *
+ * **Settled.** A room left empty on a plan that a room furnished after it has changed is judged
+ * again on the plan as it now stands, while the bound still pays for it (RM9.234), so a second run
+ * finds nothing to add.
  *
  * It imports nothing from `intent-concepts.ts` or `eval/`.
  */
@@ -58,7 +64,8 @@ import {
 } from "./fixture-orientation.js";
 import { defaultFootprint, frontClearanceMm } from "./fixtures-catalog.js";
 import { FURNISH_TABLE, type FurnishItem, familyOf, servedBy, servedByPiece } from "./furnish-table.js";
-import { doorLeaves, normal, sectorIntersectsRect, segmentsOfWall, sub, unit, type WallSegment } from "./geometry.js";
+import { doorLeaves, normal, segmentsOfWall, sub, unit, type WallSegment } from "./geometry.js";
+import { sectorIntersectsRect } from "./geometry/swing-overlap.js";
 import { distToPolygonEdge, pointInPolygon, polygonsOverlap, rectRing } from "./geometry/polygon.js";
 import { roomRing } from "./geometry/room-ring.js";
 import { type BBox, DOORWAY_WIDTH_MM, doorLandingRect, openingBlock, rectsOverlap } from "./geometry/rect.js";
@@ -79,7 +86,8 @@ import type { ClearWorld } from "./furniture-relation.js";
 import { definingItems, pasteSet, useNoun } from "./lint/defining.js";
 import { type ExitApproachStrip, exitApproachStrips } from "./lint/rules/doors.js";
 import { floorGapsOf } from "./lint/rules/floor-gaps.js";
-import { stairZones, storeyStairs } from "./lint/rules/stairs.js";
+import { stairZones } from "./lint/rules/stairs.js";
+import { storeyStairs } from "./lint/stair-facts.js";
 import { lintStoreys } from "./lint/storeys.js";
 import { fmtSource } from "./num-format.js";
 import { parse } from "./parser.js";
@@ -141,7 +149,9 @@ const spills = (item: FurnishItem, category: string = item.category): boolean =>
 // bounds
 // ---------------------------------------------------------------------------
 
-/** The most pieces one room is given, whatever the union of its uses asks for. */
+/** The most pieces one room is given, whatever the union of its uses asks for; one more only when
+ *  the upgrade of a room that would otherwise raise `W_HOB_NO_LANDING` adds the hob's second
+ *  worktop (CV11, `upgradeOf` in {@link furnishStage}). */
 export const MAX_PIECES_PER_ROOM = 8;
 /** Compile checks spent on one piece once a room's first proposal has been refused. */
 export const MAX_CHECKS_PER_PIECE = 3;
@@ -155,7 +165,9 @@ export const MAX_SET_CHECKS_PER_ROOM = 4;
 /**
  * Compile checks spent on one room's upgrade ({@link upgradeOf}, CV-F1): the first proposal laid
  * out again so that a hob has a worktop either side and no piece stands in a WC's access zone,
- * kept only when it holds every piece the first proposal holds. One check, beside the room's own.
+ * kept only when it holds every piece the first proposal holds. One check, beside the room's own;
+ * in a kitchen whose layout would raise `W_HOB_NO_LANDING` (CV11) each further layout it checks is
+ * charged to the room's {@link MAX_PIECE_CHECKS_PER_ROOM}, so {@link MAX_CHECKS_PER_ROOM} holds.
  */
 export const MAX_UPGRADE_CHECKS_PER_ROOM = 1;
 /** Compile checks spent on one room: its pieces, its upgrade, then (a wet room left empty) its sets. */
@@ -178,6 +190,19 @@ export const MAX_ROOM_AREA_M2 = 100;
  * out whole, and reported.
  */
 const JUDGED_BY_PIECES = "W_ROOM_MISSING_DEFINING";
+
+/**
+ * The code the gate does not count, and names instead (product roadmap RM9.6, coverage class
+ * CV11): `W_HOB_NO_LANDING`, a hob without a worktop either side (NKBA guideline 17). The stage
+ * lays a kitchen out as it always has and then tries the hob between two worktops (the CV-F1
+ * upgrade, {@link landingItems}); in a kitchen whose layout would raise the code it also tries that
+ * run trimmed of the optional pieces the layout left out and the hob's run laid first
+ * ({@link runFirstOrder}), the first proposal or the pieces placed one at a time alike. Where no
+ * layout it tries lands both sides, it keeps the one it placed before the rule existed rather
+ * than leave the kitchen empty, and the room's note in `unresolved` names the code. A refused hob
+ * would empty a kitchen the stage furnished before.
+ */
+export const NAMED_NOT_GATED = "W_HOB_NO_LANDING";
 
 /** The default ruleset and the universal advisory profiles: a position is pruned by the strictest
  *  of them. The rule: the never-worse law holds under these, never under a jurisdiction's
@@ -324,9 +349,11 @@ export function furnishStage(
   const bodyOf = (room: RRoom): string => (levelOf.has(room) ? "its `level` block" : "the plan body");
 
   const unresolved: FinishNote[] = [];
+  /** The notes of each room the stage judges, from its last judgement only (a room may be judged again, below). */
+  const notesOf = new Map<RRoom, FinishNote[]>();
   const note = (room: RRoom, reason: string, codes?: string[], scope?: FinishNote["scope"]): void => {
     const level = levelOf.get(room);
-    unresolved.push({
+    (notesOf.get(room) ?? unresolved).push({
       stage: "furnish",
       room: room.id,
       ...(level !== undefined ? { level } : {}),
@@ -421,17 +448,27 @@ export function furnishStage(
     checks++;
     const after = codesOf(candidate);
     measured = after;
-    const gained = gainedCodes(before, after).filter((c) => c !== JUDGED_BY_PIECES);
+    const gained = gainedCodes(before, after).filter((c) => c !== JUDGED_BY_PIECES && c !== NAMED_NOT_GATED);
     if (gained.length > 0) return gained;
     if (after.errors) return ["E_PARSE"];
     for (const k of sourceConflicts(candidate, env).conflicts.keys())
       if (!conflicts.has(k)) return [CONFLICT_CODE[k.split("|")[1] ?? ""] ?? "W_FURNITURE_OVERLAP"];
     return null;
   };
+  /** How many rooms the stage has furnished so far: the version of the plan a room is judged on. */
+  let accepted = 0;
   const accept = (room: RRoom, uses: UseKind[], placed: Placed[]): void => {
+    accepted++;
     const texts = placed.map((p) => p.text);
     const out = render(texts);
+    const was = before;
     before = codesOf(out);
+    if (gainedCodes(was, before).includes(NAMED_NOT_GATED))
+      note(
+        room,
+        `the hob in ${said(room)} lacks the landing worktop NKBA guideline 17 asks on one side or both — no layout furnish tries stands enough counter against each side, so the room keeps its first layout, and \`${NAMED_NOT_GATED}\` says what to add`,
+        [NAMED_NOT_GATED],
+      );
     conflicts = new Set(sourceConflicts(out, env).conflicts.keys());
     run.lines.push(...texts);
     const level = levelOf.get(room);
@@ -448,11 +485,17 @@ export function furnishStage(
       });
   };
 
+  /**
+   * One room to judge: its storey's run and judgement, the {@link accepted} count of the plan it was
+   * last judged on (-1 before its first judgement), and whether that judgement furnished it.
+   */
+  type Turn = { room: RRoom; block: Run; judge: (room: RRoom) => void; on: number; furnished: boolean };
+  const turns: Turn[] = [];
   for (const [i, st] of storeys.entries()) {
     const todo = fills[i]!.empty;
     if (todo.length === 0) continue;
-    run = { ...blockOf(source, plan, st.level), lines: [] };
-    runs.push(run);
+    const block: Run = { ...blockOf(source, plan, st.level), lines: [] };
+    runs.push(block);
     const ir = st.ir;
     const walls = ir.walls;
     const segs = walls.flatMap((w) => segmentsOfWall(w));
@@ -478,14 +521,14 @@ export function furnishStage(
     const ids = new Map<string, number>();
     for (const e of ir.elements) if (e.kind === "room") ids.set(e.id, (ids.get(e.id) ?? 0) + 1);
 
-    for (const room of todo) {
+    const judge = (room: RRoom): void => {
       const uses = usesOf(room);
       if (room.circle || (room.poly && !rectilinear(room.poly))) {
         note(
           room,
           `${said(room)} is a ${room.circle ? "circular" : "polygon"} room — the furnish stage places furniture in rectangular and rectilinear rooms only, and never derives a position from a bounding box`,
         );
-        continue;
+        return;
       }
       if (room._idAuthored !== true || room._instance !== undefined || !IDENT.test(room.id) || ids.get(room.id) !== 1) {
         note(
@@ -494,33 +537,18 @@ export function furnishStage(
             ? `${said(room)} was not furnished — ${instanceAdvice(room, bodyOf(room))}`
             : `the room "${room.label ?? room.id}"${levelOf.has(room) ? ` (level ${levelOf.get(room)})` : ""} has no \`id=\` of its own to place furniture \`in\` — give it one`,
         );
-        continue;
+        return;
       }
       if (roomAreaMm2(room) / 1e6 > MAX_ROOM_AREA_M2) {
         note(
           room,
           `${said(room)} is larger than ${MAX_ROOM_AREA_M2} m² — the furnish table describes dwelling rooms, so the room was left as it is`,
         );
-        continue;
+        return;
       }
-      let groups = groupsFor(uses);
-      const relational = room._placement === "relational";
-      if (relational) {
-        // `in <room> anchor` needs a room with authored `at` coordinates (E_PLACE_REF);
-        // `against wall` does not. Decided here, before any compile check.
-        const anchored = groups.flatMap((g) => g.items).find((i) => i.required && i.place !== "wall");
-        if (anchored) {
-          note(
-            room,
-            `${said(room)} was not furnished — a relational room has no fixed \`at\` to anchor in, and its \`${anchored.category}\` is placed \`in <room> anchor\`; give the room \`at (x,y)\` coordinates`,
-          );
-          continue;
-        }
-        groups = groups.map((g) => ({
-          use: g.use,
-          items: g.items.filter((i) => i.place === "wall"),
-        }));
-      }
+      // A relational room (`right-of a …`) is furnished as an absolute one is: rooms are placed
+      // before any furniture resolves (ADR 0028 §1), so `in <room> anchor` reads its final box.
+      const groups = groupsFor(uses);
       /** The room read once; `zone` also keeps every WC's access zone clear ({@link upgradeOf}). */
       const siteOf = (zone: ClearWorld | null): Site =>
         new Site(
@@ -533,7 +561,6 @@ export function furnishStage(
           stairs,
           gaps,
           windows,
-          !relational,
           zone,
         );
       const site = siteOf(null);
@@ -551,12 +578,20 @@ export function furnishStage(
         accept(room, uses, set);
         return true;
       };
-      const nowhere = (item: FurnishItem): string =>
+      /**
+       * Why no position was found for `use`'s required `item`. An unnamed wall still takes a
+       * piece in the anchored form, so a wall with no `id=` is a reason only for a use whose
+       * pieces stand in a run ({@link Detail.run}): "next to the piece before" is written
+       * `against wall … offset` alone, and an anchored piece has no run beside it.
+       */
+      const nowhere = (item: FurnishItem, use: UseKind): string =>
         site.walled === 0 && item.place !== "centre"
           ? `${said(room)} has no wall behind any of its edges to stand the required \`${item.category}\` against`
           : `no position for the ${item.category === "counter" ? `worktop (\`counter\`, ${(item.sizes ?? []).map(([a]) => a).join(", ")} mm along)` : `required \`${item.category}\``} in ${said(room)} clears its walls, its doors${site.nearStair ? ", its stair" : ""}${site.nearGap ? ", the voids and shafts on its floor" : ""} and the pieces before it${
-              site.named === 0 && item.place === "wall"
-                ? `, and no wall behind it has an \`id=\` of its own for \`against wall\` to name`
+              site.named === 0 &&
+              item.place === "wall" &&
+              (FURNISH_TABLE[use] ?? []).some((i) => DETAIL[i.category]?.run === true)
+                ? unnamedWalls(site, use)
                 : ""
             }`;
       /** The uses left out of a room that was furnished: each is reported, never scattered. */
@@ -566,7 +601,7 @@ export function furnishStage(
             room,
             d.codes
               ? `the ${d.use} pieces were left out of ${said(room)} — they would raise ${d.codes.join(", ")}, which the plan does not have now (the required \`${d.item.category}\` has no position that avoids it)`
-              : `the ${d.use} pieces were left out of ${said(room)} — ${nowhere(d.item)}`,
+              : `the ${d.use} pieces were left out of ${said(room)} — ${nowhere(d.item, d.use)}`,
             d.codes ?? undefined,
           );
       };
@@ -582,7 +617,7 @@ export function furnishStage(
       /**
        * One defining piece placed by the lint's own search (`pasteSet`, the statement the
        * `W_ROOM_MISSING_DEFINING` hint quotes), measured on the plan with `placed` written, and
-       * kept only when the gate accepts it. A statement in the `at (x,y)` form (a relational room)
+       * kept only when the gate accepts it. A statement in the `at (x,y)` form (a polygon room's)
        * is not taken: the stage never writes one. One resolve and one compile check, charged to
        * the room's budget.
        */
@@ -670,7 +705,7 @@ export function furnishStage(
        * compile check, charged to {@link MAX_UPGRADE_CHECKS_PER_ROOM}.
        */
       let upgrades = MAX_UPGRADE_CHECKS_PER_ROOM;
-      const upgradeOf = (first: readonly Placed[], accepted: FurnishCodes): Placed[] | null => {
+      const upgradeOf = (first: readonly Placed[], accepted: FurnishCodes, landless = false): Placed[] | null => {
         const uses = new Set(first.map((p) => p.use));
         const families = new Set(first.flatMap((p) => servedBy(wordOf(p))));
         const held = (i: FurnishItem): boolean => [i.category, ...(i.or ?? [])].some((w) => families.has(familyOf(w)));
@@ -680,31 +715,110 @@ export function furnishStage(
         const kitchens = groups.filter((g) => uses.has(g.use) && landingItems(g.items) !== null);
         if (kitchens.length === 0 && !intruded(first, zone)) return null;
         const up = siteOf(zone);
-        const got: Placed[] = [];
-        const seconds: FurnishItem[] = [];
-        for (const g of groups) {
-          if (!uses.has(g.use)) continue;
-          const land = landingItems(g.items);
-          if (land) seconds.push(land.second);
-          const items = land?.items ?? g.items;
-          for (const [i, item] of items.entries()) {
-            const [c] = up.candidates(item, g.use, got, runAfter(items, i), land ? items.slice(i + 1) : []);
-            if (c) got.push(c);
-            else if (item.required) return null;
-          }
-        }
         const count = (set: readonly Placed[]): Map<string, number> => {
           const m = new Map<string, number>();
           for (const p of set) m.set(wordOf(p), (m.get(wordOf(p)) ?? 0) + 1);
           return m;
         };
-        const now = count(got);
-        if (got.length > MAX_PIECES_PER_ROOM || [...count(first)].some(([w, n]) => (now.get(w) ?? 0) < n)) return null;
-        const landed = seconds.some((s) => got.some((p) => p.item === s));
-        if (!landed && !intruded(first, zone)) return null;
-        upgrades--;
-        if (refusal(render(got.map((p) => p.text))) !== null) return null;
-        return exceeds(measured, accepted) ? null : got;
+        const held1 = count(first);
+        /** A layout, or null when it lacks a piece of `first` or holds more than {@link MAX_PIECES_PER_ROOM}
+         *  (one more in a `landless` room whose hob it lands: the second worktop, CV11). */
+        const complete = (got: Placed[], landed: boolean): { got: Placed[]; landed: boolean } | null => {
+          const now = count(got);
+          const most = MAX_PIECES_PER_ROOM + (landless && landed ? 1 : 0);
+          if (got.length > most || [...held1].some(([w, n]) => (now.get(w) ?? 0) < n)) return null;
+          return { got, landed };
+        };
+        // With `trim`, a layout offers no optional piece `first` lacks (the gate left it out), the
+        // hob's second worktop excepted.
+        const wanted = (items: readonly FurnishItem[], trim: boolean, second?: FurnishItem): FurnishItem[] =>
+          trim ? items.filter((i) => i.required || i === second || held(i)) : [...items];
+        // The layout in {@link landingItems} order: each piece at its first position. Geometry only.
+        const lay = (trim: boolean): { got: Placed[]; landed: boolean } | null => {
+          const got: Placed[] = [];
+          const seconds: FurnishItem[] = [];
+          for (const g of groups) {
+            if (!uses.has(g.use)) continue;
+            const land = landingItems(g.items);
+            if (land) seconds.push(land.second);
+            const items = wanted(land?.items ?? g.items, trim, land?.second);
+            for (const [i, item] of items.entries()) {
+              const [c] = up.candidates(item, g.use, got, runAfter(items, i), land ? items.slice(i + 1) : []);
+              if (c) got.push(c);
+              else if (item.required) return null;
+            }
+          }
+          return complete(
+            got,
+            seconds.some((s) => got.some((p) => p.item === s)),
+          );
+        };
+        // CV11: the layout with each kitchen's hob run laid first ({@link runFirstOrder}), trimmed.
+        // Its first worktop is tried at every position the stage's candidates give it where the hob
+        // and the second worktop can then join it, in their fixed order, and the first position at
+        // which the second worktop and every required piece then stand is kept; the other pieces
+        // stand round the run at their first position, and a piece against a wall with no corner
+        // or middle left takes one abutting a placed piece, its front strip or a door's approach
+        // (`Site.abutting`, as a wet room's set does). Geometry only; null when no position lands.
+        const layRunFirst = (): { got: Placed[]; landed: boolean } | null => {
+          const got: Placed[] = [];
+          for (const g of groups) {
+            if (!uses.has(g.use)) continue;
+            const land = landingItems(g.items);
+            if (!land) {
+              const items = wanted(g.items, true);
+              for (const [i, item] of items.entries()) {
+                const [c] = up.candidates(item, g.use, got, runAfter(items, i));
+                if (c) got.push(c);
+                else if (item.required) return null;
+              }
+              continue;
+            }
+            const items = wanted(runFirstOrder(land.items), true, land.second);
+            const needed = (item: FurnishItem): boolean => item.required || item === land.second;
+            let done: Placed[] | null = null;
+            for (const start of up.candidates(items[0]!, g.use, got, items.slice(1, HOB_RUN))) {
+              const mine = [start];
+              for (const [i, item] of items.entries()) {
+                if (i === 0) continue;
+                const row = [...got, ...mine];
+                const after = i < HOB_RUN - 1 ? items.slice(i + 1, HOB_RUN) : runAfter(items, i);
+                const [c] = up.candidates(item, g.use, row, after);
+                const p = c ?? (DETAIL[item.category]?.run ? undefined : up.abutting(item, g.use, row)[0]);
+                if (p) mine.push(p);
+                else if (needed(item)) break;
+              }
+              if (items.every((item) => !needed(item) || mine.some((p) => p.item === item))) {
+                done = mine;
+                break;
+              }
+            }
+            if (done === null) return null;
+            got.push(...done);
+          }
+          return complete(got, true);
+        };
+        // The layouts tried, in order. CV-F1's own first: kept when it lands the hob or clears a WC's
+        // zone, as before. In a `landless` room (`first` raises `W_HOB_NO_LANDING`, CV11) also the
+        // same order trimmed, then the hob's run first; each that lands is checked in turn until one
+        // is taken, the first check charged to the upgrade's budget and each further one to the
+        // room's piece budget.
+        const ways: Placed[][] = [];
+        const own = lay(false);
+        if (own !== null && (own.landed || intruded(first, zone))) ways.push(own.got);
+        if (landless && kitchens.length > 0) {
+          const same = (a: readonly Placed[], b: readonly Placed[]): boolean =>
+            a.length === b.length && a.every((p, i) => p.text === b[i]!.text);
+          for (const way of [lay(true), layRunFirst()])
+            if (way?.landed && !ways.some((w) => same(w, way.got))) ways.push(way.got);
+        }
+        for (const [k, got] of ways.entries()) {
+          if (k === 0) upgrades--;
+          else if (budget > 0) budget--;
+          else break;
+          if (refusal(render(got.map((p) => p.text))) === null && !exceeds(measured, accepted)) return got;
+        }
+        return null;
       };
 
       // First proposal: use by use, the first candidate of every piece that clears the room's
@@ -726,22 +840,29 @@ export function furnishStage(
         else first.push(...mine);
       }
       if (first.length === 0) {
-        if (together()) continue;
-        if (absent[0]) note(room, `${nowhere(absent[0].item)} — the room was left empty`);
-        continue;
+        if (together()) return;
+        if (absent[0]) note(room, `${nowhere(absent[0].item, absent[0].use)} — the room was left empty`);
+        return;
       }
       budget--;
       let blocking = refusal(render(first.map((p) => p.text)));
       if (blocking === null) {
         // CV-F1: only a proposal the gate took is upgraded; a refused one goes piece by piece, as before.
-        settle(room, uses, upgradeOf(first, measured) ?? first, () => leftOut(absent));
-        continue;
+        settle(
+          room,
+          uses,
+          upgradeOf(first, measured, gainedCodes(before, measured).includes(NAMED_NOT_GATED)) ?? first,
+          () => leftOut(absent),
+        );
+        return;
       }
 
       // Refused: place the pieces one at a time, each kept only when the plan stays no worse.
       // A use whose required piece is refused is left out whole.
       const kept: Placed[] = [];
       const dropped: Dropped[] = [];
+      // The codes of the last set the gate took, and how many pieces it held (CV11, below).
+      let took: { codes: FurnishCodes; pieces: number } | null = null;
       for (const g of groups) {
         const mine: Placed[] = [];
         let failed: FurnishItem | null = null;
@@ -756,6 +877,7 @@ export function furnishStage(
             const refused = refusal(render([...kept, ...mine, c].map((p) => p.text)));
             if (refused === null) {
               mine.push(c);
+              took = { codes: measured, pieces: kept.length + mine.length };
               ok = true;
               break;
             }
@@ -771,18 +893,67 @@ export function furnishStage(
         else kept.push(...mine);
       }
       if (kept.length === 0) {
-        if (together()) continue;
+        if (together()) return;
         const failed = dropped[0]?.item;
         note(
           room,
           `furnishing ${said(room)} would raise ${blocking.join(", ")}, which the plan does not have now${failed ? ` (the required \`${failed.category}\` has no position that avoids it)` : ""} — the room was left empty`,
           blocking,
         );
-        continue;
+        return;
       }
-      settle(room, uses, kept, () => leftOut(dropped));
+      // CV11: the pieces the gate took one at a time leave a hob with no landing (they raise
+      // `W_HOB_NO_LANDING`): the room is laid out again as a first proposal the gate took is
+      // ({@link upgradeOf}, the hob's run first included), against the codes of the set kept. Those
+      // are the last set the gate took when it holds every piece kept; otherwise one piece check
+      // measures them.
+      let codes = took !== null && took.pieces === kept.length ? took.codes : null;
+      if (codes === null && budget > 0 && groups.some((g) => landingItems(g.items) !== null)) {
+        budget--;
+        if (refusal(render(kept.map((p) => p.text))) === null) codes = measured;
+      }
+      const upgraded =
+        codes !== null && gainedCodes(before, codes).includes(NAMED_NOT_GATED) ? upgradeOf(kept, codes, true) : null;
+      settle(room, uses, upgraded ?? kept, () => leftOut(dropped));
+    };
+    for (const room of todo) turns.push({ room, block, judge, on: -1, furnished: false });
+  }
+
+  /**
+   * The rooms are judged in storey and room order, each on the plan with every room furnished
+   * before it. A room left empty was judged on a plan without the rooms furnished after it, and the
+   * lint is not monotone in furniture: a later room's pieces can move a walk's measured end in that
+   * room (`roomRep`, `src/analyze/circulation.ts`) and so let the earlier room's pieces pass (RM9.234).
+   * So a room left empty on a plan a later room has since changed is judged again, in room order,
+   * until no room was. Each round that furnishes a room furnishes one fewer empty room, so this
+   * ends; and when it does, every room left empty was judged on the plan returned, with the run's
+   * lines inserted exactly where a second run inserts its own ({@link insertionPoint}: after the last
+   * `furniture` statement), so a second run judges each the same way and changes nothing.
+   *
+   * A round is begun only when what is left of {@link furnishCheckBound} pays a whole judgement
+   * ({@link MAX_CHECKS_PER_ROOM}) for every room it judges, so the run keeps its bound. The bound's
+   * leading 1 is the plan's own measure at the start, which `checks` does not count, so the rounds
+   * share the other `rooms × MAX_CHECKS_PER_ROOM`. A run that cannot pay ends with rooms judged on an
+   * older plan, and `finish`'s self-check then returns the source untouched, as it did before the
+   * rounds existed.
+   */
+  const paid = furnishCheckBound(rooms) - 1;
+  for (
+    let stale = turns;
+    stale.length > 0 && checks + stale.length * MAX_CHECKS_PER_ROOM <= paid;
+    stale = turns.filter((t) => !t.furnished && t.on < accepted)
+  ) {
+    for (const t of stale) {
+      run = t.block;
+      notesOf.set(t.room, []);
+      const was = accepted;
+      t.judge(t.room);
+      t.furnished = accepted !== was;
+      t.on = accepted;
     }
   }
+  // The stage's own notes, in storey and room order (a room keeps its place from its first judgement).
+  for (const n of notesOf.values()) unresolved.push(...n);
 
   const written = runs.filter((r) => r.lines.length > 0);
   if (written.length === 0) return none(reported(), checks, rooms);
@@ -926,6 +1097,20 @@ function landingItems(items: readonly FurnishItem[]): { items: FurnishItem[]; se
   out.splice(hob, 0, items[land]!);
   out.splice(hob + 2, 0, second);
   return { items: out, second };
+}
+
+/** The hob's run in {@link landingItems} order: worktop, hob, worktop. */
+const HOB_RUN = 3;
+
+/**
+ * A kitchen's pieces in {@link landingItems} order with the hob's run moved to the front (CV11): the
+ * worktop, the hob and the second worktop are placed first, each where the ones after it in the run
+ * can still join it, and the sink and every other piece then stand round them. The upgrade tries it
+ * only when the {@link landingItems} order lands no hob.
+ */
+function runFirstOrder(items: readonly FurnishItem[]): FurnishItem[] {
+  const at = items.findIndex((i) => isCookingSurface(i.category)) - 1;
+  return [...items.slice(at, at + HOB_RUN), ...items.slice(0, at), ...items.slice(at + HOB_RUN)];
 }
 
 /** The word a proposed piece is written with. */
@@ -1230,6 +1415,12 @@ class Site {
   readonly walled: number;
   /** How many of those walls a statement can name: an authored `id=` no other wall shares. */
   readonly named: number;
+  /** Each edge with a wall behind it that a `walls from rooms` statement derived, in the order the
+   *  stage tries the edges ({@link Site.edges}), with that wall and how many doors and openings
+   *  stand on the edge. No statement can name such a wall: it has no author-facing id (ADR 0028 §3). */
+  readonly derived: ReadonlyArray<{ edge: RectEdge; wall: RWall; doors: number }>;
+  /** How many of its edges have an authored wall behind them (one the source writes). */
+  readonly handWritten: number;
   /** Does a flight or a landing claim some of this room's floor? */
   readonly nearStair: boolean;
   /** Does a void or a shaft take some of this room's floor? */
@@ -1248,8 +1439,6 @@ class Site {
     /** The rest of this storey's floor no piece stands on ({@link floorGaps}). */
     private readonly gaps: readonly BBox[],
     windows: readonly RWindow[],
-    /** Can a piece be written `in <room> anchor`? Not in a relational room. */
-    private readonly anchors: boolean,
     /** When set, a piece also keeps every WC's access zone clear (`wcZoneClear`), these the walls
      *  that end a zone; `null` reads the room as the stage always has (CV-F1). */
     private readonly zone: ClearWorld | null = null,
@@ -1360,6 +1549,11 @@ class Site {
           p.i - q.i,
       )
       .map((p) => p.e);
+    const behind = this.edges.map((e) => ({ e, wall: walls.find((w) => w.id === e.seg!.wallId) }));
+    this.derived = behind.flatMap(({ e, wall }) =>
+      wall?._derived !== undefined ? [{ edge: e.edge, wall, doors: e.doors }] : [],
+    );
+    this.handWritten = behind.filter(({ wall }) => wall !== undefined && wall._derived === undefined).length;
   }
 
   /**
@@ -1420,7 +1614,7 @@ class Site {
             const at = (e: Edge, slot: 0 | 1 | 2): void => {
               // A wall no statement can name: the fixture is written in the anchored form.
               if (item.place !== "wall" || !e.ref) {
-                if (this.anchors) offer(this.anchored(item, category, e, slot, along, depth, 0), true);
+                offer(this.anchored(item, category, e, slot, along, depth, 0), true);
                 return;
               }
               // A WC's corner stands its centreline the strictest ruleset's side clearance off the
@@ -1705,6 +1899,51 @@ function clearRun(
     return faceOf({ vertical: !run.vertical, c: v, lo: Math.min(p0, p1), hi: Math.max(p0, p1) }, edge) ?? v;
   };
   return run.vertical ? [cut(run.lo, "top"), cut(run.hi, "bottom")] : [cut(run.lo, "left"), cut(run.hi, "right")];
+}
+
+/**
+ * Why a room whose walls no statement can name takes no `use` run, and what to write (cards SR4b.4,
+ * SR4b.10). A run is written `against wall <id> … offset` alone. Behind hand-written walls the
+ * remedy is an `id=` on one. A wall `walls from rooms` derived has no name to write (ADR 0028 §3),
+ * so there the remedy is the same wall typed by the rooms (`wall id=… between <A> and <B>` for a
+ * partition, `around [<rooms>]` for the outline), which takes over the span the statement derived.
+ *
+ * The note quotes one such wall, as resolved (category, thickness, status): the first, in the order
+ * the stage tries the room's edges (a wall with no door first, then one with no window, then the
+ * longer), whose edge holds none of the room's doors or openings, or, when every edge holds one,
+ * the first in that order. It never quotes a partition an `open between` voids, as an authored wall
+ * on an open edge is refused (`E_WALL_BETWEEN_OPEN`), nor a courtyard's ring, which no `around`
+ * writes (it refuses any hole). When every derived wall behind the room is one of those, the note
+ * says why for each and quotes no wall; a hand-written wall behind the room is then named as the
+ * remedy, as it is beside a quoted one.
+ */
+function unnamedWalls(site: Site, use: UseKind): string {
+  const run = `the ${use} run stands its pieces side by side, which only \`against wall … offset\` can write`;
+  if (site.derived.length === 0)
+    return `, and no wall behind it has an \`id=\` of its own for \`against wall\` to name: ${run}`;
+  const lead = `, and no wall behind it has a name for \`against wall\` to write: ${run}; \`walls from rooms\` names none of the walls it derives`;
+  const byHand = site.handWritten > 0 ? "give a wall written by hand an `id=`" : null;
+  /** Why no authored wall can be typed in this derived wall's place, or null when one can. */
+  const why = ({ wall }: Site["derived"][number]): string | null => {
+    const d = wall._derived!;
+    if (d.open !== undefined)
+      return "is opened by an `open between` (an authored wall there is refused, `E_WALL_BETWEEN_OPEN`)";
+    return d.ring === "inner" ? "is a courtyard's ring" : null;
+  };
+  const typeable = site.derived.filter((b) => why(b) === null);
+  const pick = typeable.find((b) => b.doors === 0) ?? typeable[0];
+  if (pick === undefined) {
+    const reasons = [...new Set(site.derived.map((b) => why(b)!))];
+    return `${lead}, and each one behind the room ${reasons.join(" or ")}${byHand ? `: ${byHand}` : ""}`;
+  }
+  const w = pick.wall;
+  const pair = w._derived!.between;
+  const head = `\`wall id=<name> ${w.category} thickness ${fmtSource(w.thickness)}${w.status !== undefined ? ` status ${w.status}` : ""}`;
+  const quoted =
+    pair !== undefined
+      ? `${head} between ${pair[0]} and ${pair[1]}\``
+      : `${head} around [<rooms>]\` listing every room the outline goes round`;
+  return `${lead}, so write the one behind the room's ${pick.edge} edge yourself, as ${quoted}, which takes over the span \`walls from rooms\` derived there${byHand ? `, or ${byHand}` : ""}`;
 }
 
 /** How a statement in the plan body can name the wall behind `seg`, or null when it cannot. */

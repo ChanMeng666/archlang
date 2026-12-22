@@ -5,7 +5,7 @@
  * patio or balcony door used to hide a route blocked from the front door: on the first-contact
  * audit's townhouse a sofa across the hall-to-living opening left Living and the kitchen
  * reachable only through the garden, and lint was silent until the patio door was turned into a
- * window (`archlang-lab/plans/plan-soundness/audits/2026-10-18-first-contact.md` T2; A2 is the same mask
+ * window (case T2 of the plan-soundness first-contact audit; A2 is the same mask
  * through a balcony door). This module names the front door as a fact, and says which ways in a
  * walk is judged from. It is the one place a storey's ways in are classified: the circulation
  * rules and the privacy rules (`src/lint/rules/privacy.ts`) both read it.
@@ -259,7 +259,8 @@ export function mainEntranceOf(graph: AccessGraph, inp: EntranceInputs): MainEnt
   const entry = cands.filter((c) => isEntryRoom(rooms.get(c.room)));
   if (entry.length === 1 && cands.every((c) => c === entry[0] || isServiceRoom(rooms.get(c.room))))
     return { door: entry[0]!.door.id, basis: "entry-room", candidates: ids(entry) };
-  // (b) The one hinged door on the street side.
+  // (b) The one hinged door on the street side. A `site` with no `street` (RM-D144) is
+  // `siteWithoutStreet`, never read here: it has no street side, as a plan with no site.
   if (inp.site) {
     const turns = northQuarterTurns(inp.north);
     const street = deriveSite(inp.site).street;

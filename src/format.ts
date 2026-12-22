@@ -18,13 +18,14 @@ import type {
   PlanNode,
   SheetTextNode,
   SiteNode,
+  SiteNodeWithoutStreet,
   StairNode,
   Statement,
   TitleNode,
 } from "./ast.js";
 import { TITLE_FIELD_KEY } from "./ast.js";
 import { TITLE_FIELDS } from "./grammar/tokens.js";
-import type { Comment } from "./lexer.js";
+import { BOM, type Comment } from "./lexer.js";
 import { parse } from "./parser.js";
 import { isNumericThemeKey, styleKeyFor, type Theme } from "./theme.js";
 import { concat, type Doc, hardline, indent, join, printDoc } from "./doc.js";
@@ -37,6 +38,7 @@ import { escapeStr, exprToSource as exprStr, numLiteral as numStr, withLosslessL
 // The leaf (non-block) statement kinds print through the one shared printer an
 // element's own fix producers also lower onto — see `statement-print.ts`'s header.
 import { ptStr, stairHeadStr, stairPieceStr, statementText } from "./statement-print.js";
+import { siteBlock } from "./site-block.js";
 
 const PRINT_WIDTH = 80;
 
@@ -64,7 +66,11 @@ export interface FormatResult {
 
 /**
  * {@link format} that also says whether it refused (AF6): `arch fmt` reports `parsed: false` and
- * the parse diagnostics instead of a silent verbatim copy. The refusal rule is the one below.
+ * the parse diagnostics instead of a silent verbatim copy. Returns the canonical source with
+ * `parsed: true`, or, when the source has a parse error, the source verbatim with `parsed: false`
+ * and the parse diagnostics: errors in the source come back as diagnostics, never thrown. The
+ * diagnostics array is the caller's; the diagnostics in it are the parser's own, so read them
+ * rather than change them.
  */
 export function formatChecked(source: string): FormatResult {
   const { plan, diagnostics } = parse(source);
@@ -203,12 +209,29 @@ function axesDoc(axes: AxesNode): Doc {
   return concat(["axes {", indent(concat([hardline, join(hardline, rows)])), hardline, "}"]);
 }
 
-/** `site { street … hemisphere … }` — both fields always, on their own lines. */
-function siteDoc(site: SiteNode): Doc {
-  const rows: Doc[] = [`street ${site.street}`, `hemisphere ${site.hemisphere}`];
+/** `site { street … hemisphere … }` — both fields always, on their own lines. A site with no
+ *  `street` (RM-D144) prints its `hemisphere` only when it wrote one, which then has no default. */
+function siteDoc(site: SiteNode | SiteNodeWithoutStreet): Doc {
+  const rows: Doc[] =
+    "street" in site
+      ? [`street ${site.street}`, `hemisphere ${site.hemisphere}`]
+      : site.hemisphere !== undefined
+        ? [`hemisphere ${site.hemisphere}`]
+        : [];
   // The lot line, when one was written, on its own row after the two orientation fields —
   // the order the parser reads them in, so `fmt` is a fixed point.
   if (site.boundary) rows.push(`boundary ${site.boundary.map(ptStr).join(" ")}`);
+  // The constant ground level (BW11), last, as the parser reads it.
+  if (site.ground !== undefined) rows.push(`ground ${numStr(site.ground)}`);
+  // ±0's absolute elevation and its vertical datum (BW15.1), after it, in `SITE_FIELDS` order.
+  if (site.datum !== undefined) rows.push(`datum ${numStr(site.datum.mm)} ${quote(site.datum.system)}`);
+  // The terrain (BW15.2), last: one `tri` per line, its points in the order written.
+  if (site.terrain) {
+    const tris = site.terrain.tris.map(
+      (t) => `tri ${t.pts.map((p) => `(${numStr(p.x)}, ${numStr(p.y)}, ${numStr(p.z)})`).join(" ")}`,
+    );
+    rows.push(concat(["terrain {", indent(concat([hardline, join(hardline, tris)])), hardline, "}"]));
+  }
   return concat(["site {", indent(concat([hardline, join(hardline, rows)])), hardline, "}"]);
 }
 
@@ -332,16 +355,22 @@ export function formatPlan(plan: PlanNode, source: string): string {
   // source order, before and after formatting alike.
   if (plan.height !== undefined)
     settings.push(`height ${exprStr(plan.height)}${plan.clear !== undefined ? ` clear ${exprStr(plan.clear)}` : ""}`);
+  // `datum level <n>` (BW11) rides on the storey height: both are the building's vertical frame.
+  if (plan.datum) settings.push(`datum level ${numStr(plan.datum.level)}`);
   settings.push(`north ${northStr(plan.north)}${hidden("north")}`);
   // `site` reads as a rider on the north declaration — it is the other half of "which way
   // does this building point" — so it sits immediately after it. `hemisphere` is always
   // emitted, like `paper`'s orientation: the default is a real choice a reader should not
   // have to remember.
-  if (plan.site) settings.push(siteDoc(plan.site));
+  const site = siteBlock(plan);
+  if (site) settings.push(siteDoc(site));
   if (plan.autoDims) settings.push(`dims auto ${plan.autoDims}`);
   if (plan.schedule) settings.push(`schedule ${plan.schedule}${plan.scheduleNet ? " net" : ""}`);
-  if (plan.openingSchedule) settings.push("schedule openings");
+  if (plan.openingSchedule) settings.push(plan.openingScheduleSizes ? "schedule openings sizes" : "schedule openings");
+  if (plan.outdoorSchedule) settings.push("schedule outdoor");
   if (plan.legend) settings.push(plan.legendAll ? "legend all" : "legend");
+  // One line per shown route kind, in the order first written (RM9.79).
+  for (const k of plan.showRoutes ?? []) settings.push(`show route ${k}`);
   if (hide?.title) settings.push("title hidden");
   // One `notes` line per note, in source order — repeated statements append, so this is a
   // fixed point whether the author wrote one statement or several.
@@ -403,5 +432,7 @@ export function formatPlan(plan: PlanNode, source: string): string {
   head.push(`plan ${quote(plan.name)} {`);
   head.push(indent(concat([hardline, join(hardline, bodyParts)])));
   head.push(hardline, "}", hardline);
-  return printDoc(concat(head), PRINT_WIDTH);
+  // A byte-order mark the source opens with is kept where it was (the lexer skips it, `BOM` in
+  // `src/lexer.ts`), so a reprint neither drops it from a file nor adds one.
+  return (source.startsWith(BOM) ? BOM : "") + printDoc(concat(head), PRINT_WIDTH);
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   clampScale,
   FIT_PAD,
+  fitRectTransform,
   fitTransform,
   MAX_SCALE,
   MIN_SCALE,
@@ -157,5 +158,27 @@ describe("transformForRect: a glide after the stage changed size starts where th
   it("has no start for a drawing that was not drawn", () => {
     expect(transformForRect({ left: 0, top: 0, width: 0 }, 0, 0, 400)).toBeNull();
     expect(transformForRect({ left: 0, top: 0, width: 200 }, 0, 0, 0)).toBeNull();
+  });
+});
+
+// Card SR4c: a plan on `paper` opens framed on its drawing, a part of the content.
+describe("fitRectTransform", () => {
+  it("is fitTransform for the whole content", () => {
+    expect(fitRectTransform(1280, 720, { x: 0, y: 0, w: 5793, h: 8192 })).toEqual(fitTransform(1280, 720, 5793, 8192));
+  });
+
+  it("centres the rect and fills the viewport's limiting side to FIT_PAD", () => {
+    const r = { x: 1000, y: 2000, w: 4000, h: 3000 };
+    const t = fitRectTransform(1280, 720, r)!;
+    const a = project(t, r.x, r.y);
+    const b = project(t, r.x + r.w, r.y + r.h);
+    expect(Math.max((b.x - a.x) / 1280, (b.y - a.y) / 720)).toBeCloseTo(FIT_PAD, 10);
+    expect((a.x + b.x) / 2).toBeCloseTo(640, 6);
+    expect((a.y + b.y) / 2).toBeCloseTo(360, 6);
+  });
+
+  it("returns null for a degenerate viewport or rect", () => {
+    expect(fitRectTransform(0, 720, { x: 0, y: 0, w: 10, h: 10 })).toBeNull();
+    expect(fitRectTransform(1280, 720, { x: 0, y: 0, w: 0, h: 10 })).toBeNull();
   });
 });

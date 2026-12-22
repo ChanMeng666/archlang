@@ -27,7 +27,9 @@
  * the diagnostics and the steps did not move.
  */
 
+// Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
 import { sha256 as sha } from "./helpers/digest.js";
+import { dxfDeclaredLayers } from "./helpers/dxf.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -66,13 +68,8 @@ function pairs(dxf: string): Array<[number, string]> {
   return out;
 }
 
-/** The names the LAYER table declares. */
-function declaredLayers(dxf: string): string[] {
-  const p = pairs(dxf);
-  const out: string[] = [];
-  for (let i = 0; i + 1 < p.length; i++) if (p[i]![0] === 0 && p[i]![1] === "LAYER") out.push(p[i + 1]![1]);
-  return out;
-}
+/** The names the LAYER table declares (less the format's own `0`). */
+const declaredLayers = (dxf: string): string[] => dxfDeclaredLayers(dxf);
 
 /** Each entity of the ENTITIES section: its type, layer and linetype. */
 function entities(dxf: string): Array<{ type: string; layer: string; ltype?: string }> {
@@ -520,9 +517,9 @@ suite("DXF: the remodel wall layers", () => {
 });
 
 suite("examples/remodel.arch", () => {
-  it("compiles and lints clean, and writes two demolished partitions and one new one", () => {
+  it("compiles, warns only about its paperless scale, and writes two demolished partitions and one new one", () => {
     expect(compile(REMODEL).diagnostics).toEqual([]);
-    expect(lint(REMODEL)).toEqual([]);
+    expect(lint(REMODEL).map((d) => d.code)).toEqual(["W_SCALE_WITHOUT_PAPER"]);
     expect(describePlan(REMODEL).wall_status?.counts).toEqual({ existing: 5, demolish: 2, new: 1 });
   });
 
@@ -531,6 +528,7 @@ suite("examples/remodel.arch", () => {
   // #401 moved describe alone: its `between` doors report `centreline_at`, see ./byte-identity-baseline.ts.
   // Backlog U.13 moved dxf alone, on purpose: its doors, windows and furniture became blocks, and
   // `dxfFlat`, the same Scene written with no blocks, is the digest `dxf` held before (837b1718…).
+  // RM9.41 changed the SVG's SCALE value from 1:100 to NOT TO SCALE and added one lint warning.
   it("pins its SVG, DXF, describe() and lint()", () => {
     const r = compile(REMODEL, { noCache: true });
     expect({
@@ -544,9 +542,9 @@ suite("examples/remodel.arch", () => {
 });
 
 const PINS = {
-  svg: "6fb4031388b540f60b6b02562285a7ece2a39380bf67066d5ebd89b56e3b2b6f", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was ccb1cc31); SR7.32 (was 5d334642); SR.15 (was 65b37f01); CV13 (was 70df86ff): example source edited (chairs added); CV11-examples (was 44f515fc): example source edited (hob landings added)
-  dxf: "c9e8668b80efd64ed7c9816babb18951686d562a650e70208f5928d26748eb08", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 13bfda10); SR7.32 (was 6451c7e8); CV13 (was e2aeaa84): example source edited (chairs added); CV11-examples (was 8971ef03): example source edited (hob landings added)
-  dxfFlat: "c0c7a033ee60fd912f255c454d922f1195bc3272f331fa710871ecf8a45c454b", // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 78bcc65b); SR7.32 (was 2de548e2); CV13 (was 837b1718): example source edited (chairs added); CV11-examples (was be2f52f6): example source edited (hob landings added)
+  svg: "2c6efb7b68d19d7aa1ae6d4d072cd4cc246fbfe3e36d2fe71a04f746804af05e", // RM9.299: fridge redrawn (was 9ce20ea9). net room stamps and basis note (was 25c9abd8); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was ccb1cc31); SR7.32 (was 5d334642); SR.15 (was 65b37f01); CV13 (was 70df86ff): example source edited (chairs added); CV11-examples (was 44f515fc): example source edited (hob landings added)
+  dxf: "9bc9c03d142820cb74d51aab7df91333005facfe3520b3277acc535f8a8704a5", // RM9.299: fridge redrawn (was cf7d1b1c); RM9.45: net stamps and updated note (was 9916cc73); one DXF room-area note (was 9f2cbeae); RM4.3f: the reserved blocks' BLOCK and ENDBLK moved to layer `0`; with that undone it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 6270602d); RM4.3b: each pattern HATCH carries its definition lines, its own lineweight (370) and the SVG's scale (41); with each HATCH's 370 removed, 41 set back to 1, 52 to 0 and 78 to 0 without its lines (every hatch here is scale 1, angle 0) it is the previous digest (was 58f597dc); RM4.3d: a complete AutoCAD 2000 file; with its handles, owners, subclass markers and the added tables, rows, sections and `$HANDSEED` removed (table counts recounted) it is the previous digest (was 89d4596e); RM4.3 follow-up: the HEADER gains `$LWDISPLAY` 1; without that pair it is the previous digest (was f433b52e); RM4.3: each of the 21 `LAYER` records gains its lineweight (group 370); with those pairs stripped it is the old digest (was c9e8668b); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 13bfda10); SR7.32 (was 6451c7e8); CV13 (was e2aeaa84): example source edited (chairs added); CV11-examples (was 8971ef03): example source edited (hob landings added)
+  dxfFlat: "c7871e4eb0c89fe87d554d5caa48f72be0ca129bf128101a5c66e53add821525", // RM9.299: fridge redrawn (was d334ca9f); RM9.45: net stamps and updated note (was 694adcf0); one DXF room-area note (was 71eb6ba3); RM4.3f: the reserved blocks' BLOCK and ENDBLK moved to layer `0`; with that undone it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 4cc31ae7); RM4.3b: as `dxf` (was 0f8b26fa); RM4.3d: as `dxf` (was b40df4f2); RM4.3 follow-up: the HEADER gains `$LWDISPLAY` 1; without that pair it is the previous digest (was 62bf0050); RM4.3: each of the 21 `LAYER` records gains its lineweight (group 370); with those pairs stripped it is the old digest (was c0c7a033); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 78bcc65b); SR7.32 (was 2de548e2); CV13 (was 837b1718): example source edited (chairs added); CV11-examples (was be2f52f6): example source edited (hob landings added)
   describe: "3d3ce0a85adcc8e1aa29a120403a40639f7c82e18ad89c0b3b2a624fe61eba86", // CV13 (was d266e4f6): example source edited (chairs added); CV11-examples (was 08560cbb): example source edited (hob landings added)
-  lint: "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  lint: "d8a8e94d1a850dc9a838dc8b44e8e411e20149e2543f8d4e12e975eb77f49175", // RM9.41 (was 4f53cda1): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
 };

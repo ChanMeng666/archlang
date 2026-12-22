@@ -7,7 +7,7 @@
 
 import { readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
-import { fmt2, fmtWritten } from "../num-format.js";
+import { fmt2, fmtWritten, plainDigits } from "../num-format.js";
 import {
   describe,
   describeLevel,
@@ -18,6 +18,7 @@ import {
   diagnosticToJson,
   checkGraph,
   validateIntent,
+  intentScope,
   intentFromJson,
   feedbackForResult,
   impact,
@@ -27,15 +28,18 @@ import {
   nextDiagnostic,
   offsetToLineCol,
   parseLockList,
+  strictDiagnostics,
 } from "../index.js";
 import type {
   LockSpan,
   DescribeFact,
   LayerSymmetry,
+  WoflvFacts,
   Diagnostic,
   World,
   Intent,
   IntentCheckResult,
+  IntentScope,
   GraphCheck,
   SceneSummary,
   FreedomElement,
@@ -46,7 +50,8 @@ import type {
   NextItem,
 } from "../index.js";
 import { keepResultsOf } from "../ir.js";
-import { cell, takeoffCsv, takeoffStoreys } from "../analyze/takeoff.js";
+import { withSee } from "../spec-reference.js";
+import { cell, takeoffCsv, takeoffStoreys, takeoffSummary } from "../analyze/takeoff.js";
 import { MAX_WASTE_PCT } from "../describe.js";
 import type { QuantityFacts } from "../index.js";
 import { diagnosticsSummary, plural, validateSummary } from "./summary.js";
@@ -156,6 +161,8 @@ export const DESCRIBE_KEYS: readonly string[] = [
   "bbox_outer",
   "axes",
   "site",
+  // The lot of a `site` with no `street` (RM-D144), which has no `site` key.
+  "lot",
   "instances",
   "rooms",
   "doors",
@@ -166,6 +173,17 @@ export const DESCRIBE_KEYS: readonly string[] = [
   "voids",
   // `walls from rooms` (ADR 0028 §6): present only on a storey that derived a wall.
   "derived_walls",
+  // The walls' remodel status (B3a): present only on a storey whose wall writes `status`.
+  "wall_status",
+  // `wall … retaining left|right` (BW15.4): present only on a storey whose wall writes it.
+  "retaining",
+  // The ground surfaces and fences (RM3.1): present only on a storey that writes one.
+  "outdoor",
+  "fences",
+  // The routes (RM9.79): present only on a storey that writes one.
+  "routes",
+  // The roof windows (RM9.146): present only on a storey that draws one.
+  "roof_windows",
   // The plan's section marks (RM6.1): present only on a plan that marks one.
   "sections",
   // The vertical datum. Conditional like `voids` — present only when the plan
@@ -183,6 +201,8 @@ export const DESCRIBE_KEYS: readonly string[] = [
   "input_graph",
   "freedom",
   "schedule",
+  // `schedule outdoor` (RM9.80): present only on a plan that selects it.
+  "schedule_outdoor",
   "zones",
   "levels",
   "vertical",
@@ -192,6 +212,9 @@ export const DESCRIBE_KEYS: readonly string[] = [
   "depends",
   "clearances",
   "quantities",
+  "stairs",
+  "headroom",
+  "woflv",
 ];
 
 /** Why a `--waste` value is refused, or `null` when it is a percentage `describe()` takes. */
@@ -355,6 +378,8 @@ export function cmdDescribe(args: Args, io: CliIo): number {
 
   return withSource(io, args, (source, input) => {
     const full = describe(source, {
+      captionAreaBasis: args.json,
+      netFloorRings: args.json && facts.includes("quantities"),
       world: makeNodeWorld(baseDirOf(io, input)),
       ...(facts.length > 0 ? { facts: facts as DescribeFact[] } : {}),
       ...(args.waste !== undefined ? { wastePct: args.waste } : {}),
@@ -455,12 +480,21 @@ export function cmdDescribe(args: Args, io: CliIo): number {
           (r) =>
             `  ${r.id}${r.label ? ` "${r.label}"` : ""}: ${r.area_m2} m²${r.adjacent.length ? ` — adj: ${r.adjacent.join(", ")}` : ""}`,
         ),
+        ...adjacencyOmittedLines(summary),
         ...factLines(summary),
       ];
       io.stdout.write(lines.join("\n") + "\n");
     }
     return summary.ok ? EXIT.OK : EXIT.USER;
   });
+}
+
+/** The one line saying adjacency was left out (none when every shown room has its list). */
+function adjacencyOmittedLines(s: SceneSummary): string[] {
+  const n = s.rooms.filter((r) => r.adjacent_omitted).length;
+  return n
+    ? [`adjacency left out for ${n} of ${s.rooms.length} room(s): the plan is too large to measure every pair`]
+    : [];
 }
 
 /** One compact human line per requested opt-in fact (`--facts` without `--json`). */
@@ -478,13 +512,13 @@ function factLines(s: SceneSummary): string[] {
       (e) => e.on.length > 0 || e.params.length > 0 || e.axes.length > 0 || e.hostWallId !== undefined,
     ).length;
     out.push(
-      `depends: ${linked} of ${s.depends.elements.length} element(s) depend on another id, a name, an axis or a host wall; ${s.depends.derived_walls.length} derived wall(s) (--json for the lists)`,
+      `depends: ${linked} of ${s.depends.elements.length} element(s) depend on another id, a name, an axis or a host wall; ${s.depends.derived_walls.length} derived wall(s)${s.depends.unknown ? `; ${s.depends.unknown.length} element(s) whose dependencies are unknown (depends.unknown gives why)` : ""} (--json for the lists)`,
     );
   }
   if (s.clearances) {
     const c = s.clearances;
     out.push(
-      `clearances: ${c.wcs.length} WC(s), ${c.tall_units.length} tall unit(s), ${c.low_units ? `${c.low_units.length} low unit(s) against a floor-length window, ` : ""}${c.hobs.length} hob(s), ${c.doorways.length} doorway(s), ${c.stairs === null ? "stairs not measured (budget)" : `${c.stairs.length} stair(s)`} measured (--json for the figures)`,
+      `clearances: ${c.wcs.length} WC(s), ${c.tall_units.length} tall unit(s), ${c.low_units ? `${c.low_units.length} low unit(s) against a floor-length window, ` : ""}${c.hobs.length} hob(s), ${c.doorways.length} doorway(s), ${c.stairs === null ? "stairs not measured (budget)" : `${c.stairs.length} stair(s)`} measured${c.furniture ? `; ${c.furniture.length} piece(s) of furniture, each with the catalogue's front clearance where it lists one (a listed number, not a measure)` : ""} (--json for the figures)`,
     );
   }
   if (s.quantities) {
@@ -494,7 +528,49 @@ function factLines(s: SceneSummary): string[] {
       `quantities: ${q.walls.length} wall categor${q.walls.length === 1 ? "y" : "ies"}, ${fmt2(centre)} mm of wall centreline, ${q.rooms.length} room(s), ${q.doors.reduce((n, d) => n + d.count, 0)} door(s), ${q.windows.reduce((n, w) => n + w.count, 0)} window(s) (--json or \`${CLI_NAME} takeoff\` for the figures)`,
     );
   }
+  if (s.stairs) {
+    const winders = s.stairs.reduce((n, st) => n + st.landings.filter((l) => l.winders !== undefined).length, 0);
+    out.push(
+      `stairs: ${s.stairs.length} stair(s), ${s.stairs.reduce((n, st) => n + st.risers, 0)} riser(s) drawn${winders > 0 ? `, ${winders} winder landing(s)` : ""} (--json for the figures)`,
+    );
+  }
+  if (s.headroom) {
+    const measured = s.headroom.rooms.filter((r) => r.bands).length;
+    const lines = s.headroom.rooms.reduce((n, r) => n + (r.lines?.length ?? 0), 0);
+    out.push(
+      `headroom: ${measured} of ${s.headroom.rooms.length} room(s) measured under a lining, ${lines} line(s) at ${s.headroom.thresholds_mm.join("/")} mm (--json for the figures)`,
+    );
+  }
+  if (s.woflv) out.push(...woflvLines(s.woflv));
   return out;
+}
+
+/** The `woflv` fact as text: a head line, a line per room and the totals, each withheld figure with its reason. */
+function woflvLines(f: WoflvFacts): string[] {
+  const bands = (b: { from_2_m2?: number; from_1_to_2_m2?: number; under_1_m2?: number }): string =>
+    `from 2 m ${b.from_2_m2} m², 1–2 m ${b.from_1_to_2_m2} m², under 1 m ${b.under_1_m2} m²`;
+  const counted = f.rooms.filter((r) => r.counted_m2 !== undefined).length;
+  const t = f.totals;
+  const left =
+    f.totals_withheld === "overlap"
+      ? `overlapping rooms: ${f.overlapping_rooms!.join(", ")}`
+      : f.totals_withheld === "rooms"
+        ? `rooms: ${f.withheld_rooms!.join(", ")}`
+        : "budget: overlapping rooms not known";
+  return [
+    `woflv (${f.profile}): ${counted} of ${f.rooms.length} room(s) counted`,
+    ...f.rooms.map(
+      (r) =>
+        `  ${r.id}: ${r.bands ? bands(r.bands) : "not measured"}; ${
+          r.counted_m2 !== undefined
+            ? `counted ${r.counted_m2} m²`
+            : `counted withheld (${r.withheld}${r.withheld_by?.length ? `: ${r.withheld_by.join(", ")}` : ""})`
+        }`,
+    ),
+    `  totals: ${t.from_2_m2 !== undefined ? bands(t) : `bands withheld (${left})`}; ${
+      t.counted_m2 !== undefined ? `counted ${t.counted_m2} m²` : `counted withheld (${left})`
+    }`,
+  ];
 }
 
 // ---------------------------------------------------------------------------
@@ -525,9 +601,13 @@ function takeoffMd(plan: string, storeys: ReadonlyArray<{ title?: string; q: Qua
     "",
     "Geometric quantities measured from the plan; each column's convention is in its name.",
   ];
+  const split = storeys.some(({ q }) => q.walls.some((w) => w.status !== undefined));
   for (const { title, q } of storeys) {
     const h = title ? `## ${title}: ` : "## ";
-    out.push("", `${h}walls`, "", ...mdTable(columnsOf(q.walls), q.walls as unknown as Record<string, number>[]));
+    // A demolition row can precede the first row with a face length or area.
+    const wallCols = columnsOf(q.walls).filter((c) => c !== "status");
+    if (split) wallCols.push("status");
+    out.push("", `${h}walls`, "", ...mdTable(wallCols, q.walls as unknown as Record<string, number | string>[]));
     if (q.faces_omitted) out.push("", `Face lengths omitted: ${q.faces_omitted}.`);
     out.push("", `${h}rooms`, "", ...mdTable(columnsOf(q.rooms), q.rooms as unknown as Record<string, number>[]));
     const floor = {
@@ -571,11 +651,7 @@ export function cmdTakeoff(args: Args, io: CliIo): number {
     if (bad) return usageErrorFor(io, "takeoff", bad);
   }
   return withSource(io, args, (source, input) => {
-    const s = describe(source, {
-      world: makeNodeWorld(baseDirOf(io, input)),
-      facts: ["quantities"],
-      ...(args.waste !== undefined ? { wastePct: args.waste } : {}),
-    });
+    const s = takeoffSummary(source, { world: makeNodeWorld(baseDirOf(io, input)), wastePct: args.waste });
     if (!s.ok || !s.quantities) {
       if (args.json)
         emitJson(io, { ok: false, plan: s.plan, diagnostics: s.diagnostics.map((d) => diagnosticToJson(source, d)) });
@@ -585,13 +661,13 @@ export function cmdTakeoff(args: Args, io: CliIo): number {
       }
       return EXIT.USER;
     }
-    const storeys = takeoffStoreys(s);
     if (args.json) {
+      const storeys = takeoffStoreys(s);
       emitJson(io, {
         ok: true,
         plan: s.plan,
         units: s.units,
-        quantities: s.quantities,
+        quantities: storeys[0]!.q,
         ...(s.levels
           ? {
               levels: storeys.map((st) => ({
@@ -609,7 +685,7 @@ export function cmdTakeoff(args: Args, io: CliIo): number {
       io.stdout.write(
         takeoffMd(
           s.plan,
-          storeys.map((st) => ({
+          takeoffStoreys(s).map((st) => ({
             ...(st.level !== undefined ? { title: `Level ${st.level}${st.name ? ` (${st.name})` : ""}` } : {}),
             q: st.q,
           })),
@@ -711,8 +787,9 @@ function report(
       ...(staged?.at ? { at_stage: atStageJson(staged.at) } : {}),
       // ADR 0033: the plan's keeps, only when it declares one, before `next`.
       ...(keeps ? { keeps: keeps.map(keepValidateRow) } : {}),
-      // `validate` only (PS5.3): appended LAST, so every byte before it is what it was.
-      ...(next !== undefined ? { next } : {}),
+      // `validate` only (PS5.3): appended LAST, so every byte before it is what it was; its own
+      // `see` (AF43), the spec topics that teach its code, is last inside it.
+      ...(next !== undefined ? { next: withSee(next) } : {}),
     });
   } else {
     // PS7.6: the first line of the report, only when there is something to count. The filter
@@ -876,13 +953,14 @@ export function cmdValidate(args: Args, io: CliIo): number {
   if (isCheckError(filter)) return filter.exit;
   return withSource(io, args, (source, input) => {
     const world = makeNodeWorld(baseDirOf(io, input));
-    // resolvePlan yields exactly compile()'s diagnostics (toScene/renderSvg never
-    // emit any) without paying for the render; lint() then reuses the warm
+    // resolvePlan yields compile()'s parse, import and resolve diagnostics (toScene/renderSvg never
+    // emit any) without paying for the render; the errors only `compile()` adds (a pen from its
+    // options, the drawing budget) are not among them; lint() then reuses the warm
     // parse/resolve stage memos, so the whole command resolves once, renders never.
     const resolved = resolvePlan(source, { world });
     const { ir, levels } = resolved;
     // RM1.4b: `W_UNKNOWN_THEME` is compile()'s, and the CLI registers no theme, so it is THEMES's.
-    const diagnostics = withThemeWord(source, resolved.diagnostics);
+    const diagnostics = strictDiagnostics(withThemeWord(source, resolved.diagnostics), args.strict);
     // ADR 0033: the plan's keeps, measured by the same resolve (absent when it declares none).
     const keeps = ir ? keepResultsOf(ir, levels) : undefined;
     const lintDiags = lint(source, { world });
@@ -892,7 +970,7 @@ export function cmdValidate(args: Args, io: CliIo): number {
     const diags = [...diagnostics, ...(profileLint ?? lintDiags)];
     // `--taste` feeds `next` its taste tier only; a plan with compile errors is never scored.
     const tasteReport =
-      args.taste !== undefined && !diagnostics.some((d) => d.severity === "error")
+      args.taste !== undefined && !resolved.diagnostics.some((d) => d.severity === "error")
         ? taste(source, { profile: args.taste, world })
         : undefined;
     const nextInput: NextInput = {
@@ -1017,11 +1095,13 @@ const measuresJson = (r: IntentCheckResult): Record<string, unknown> => (r.measu
 /** One human line per brief-bound measure: what, the value, the residual, the verdict. */
 function measureLine(m: NonNullable<IntentCheckResult["measures"]>[number]): string {
   const unit = m.unit === "m2" ? " m²" : " mm";
-  const sign = (n: number): string => (n > 0 ? `+${fmt2(n)}` : n < 0 ? `−${fmt2(-n)}` : "0");
+  // A clear span is judged to half a micrometre, so it is printed in full.
+  const num = m.path.endsWith("/clearSpanMm") ? plainDigits : fmt2;
+  const sign = (n: number): string => (n > 0 ? `+${num(n)}` : n < 0 ? `−${num(-n)}` : "0");
   const body =
     m.measured && m.residual
-      ? `${m.measured.map(fmt2).join(" × ")}${unit}${m.turned ? " (turned)" : ""}, residual ${m.residual.map(sign).join(" × ")}${unit}`
-      : `unmeasured (${m.level !== undefined ? `level ${m.level}: ` : ""}${m.reason})`;
+      ? `${m.measured.map(num).join(" × ")}${unit}${m.turned ? " (turned)" : ""}, residual ${m.residual.map(sign).join(" × ")}${unit}`
+      : `unmeasured (${m.level !== undefined ? `level ${m.level}: ` : ""}${m.clearSpanIssue ?? m.reason})`;
   return `  measure ${m.path}: ${m.what} ${body} · ${m.pass ? "ok" : "miss"}\n`;
 }
 
@@ -1056,10 +1136,14 @@ function reportWithChecks(
   let graph: GraphCheck | undefined = loaded;
 
   let intentResult: IntentCheckResult | undefined;
+  // What the check covered (AF31), read off the whole result; not under `--stage`, whose block
+  // holds some assertions back, so its counts would not be this block's.
+  let scope: IntentScope | undefined;
   if (args.intent !== undefined) {
     const it = loadIntent(io, args.intent, "--intent", args);
     if (isCheckError(it)) return it.exit;
     intentResult = validateIntent(source, it, { world });
+    if (stages.stage === undefined) scope = intentScope(source, it, intentResult, { world });
   }
 
   // PS7.1 `--stage`: the stage's view of everything measured; errors always stay. A `--graph`
@@ -1126,12 +1210,14 @@ function reportWithChecks(
         ...measuresJson(intentResult),
       };
       if (feedback) block.feedback = feedback;
+      // AF31: appended last, so every byte before it is what it was.
+      if (scope) block.scope = scope;
       o.intent = block;
     }
     if (at) o.at_stage = atStageJson(at);
     if (keeps) o.keeps = keeps.map(keepValidateRow);
-    // PS5.3: appended LAST, so every byte before it is what it was.
-    o.next = next;
+    // PS5.3: appended LAST, so every byte before it is what it was; `see` (AF43) last inside it.
+    o.next = withSee(next);
     emitJson(io, o);
   } else {
     // As in `report`: under `--stage` the summary line is always printed, so the stage is said.
@@ -1190,7 +1276,8 @@ export function cmdScore(args: Args, io: CliIo): number {
   return withSource(io, args, (source, input) => {
     const it = loadIntent(io, args.brief!, "--brief", args);
     if (isCheckError(it)) return it.exit;
-    const result = validateIntent(source, it, { world: makeNodeWorld(baseDirOf(io, input)) });
+    const world = makeNodeWorld(baseDirOf(io, input));
+    const result = validateIntent(source, it, { world });
     // score = fraction of assertions satisfied (an empty intent scores a perfect 1),
     // rounded to 4 decimals so the meter is deterministic across runs.
     const score = result.total === 0 ? 1 : Math.round((result.satisfied / result.total) * 10000) / 10000;
@@ -1203,6 +1290,8 @@ export function cmdScore(args: Args, io: CliIo): number {
         subscores: result.subscores,
         violations: result.violations.map(violationJson),
         ...measuresJson(result),
+        // AF31: what was checked, apart from the score; last, so every byte before it is unchanged.
+        scope: intentScope(source, it, result, { world }),
       });
     } else if (!args.quiet) {
       const pct = Math.round(score * 100);

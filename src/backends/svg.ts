@@ -12,15 +12,17 @@
 import type { NorthDir, Point } from "../ast.js";
 import type { CompileOptions } from "../types.js";
 import type { LineType, Paint, PathLoop, RenderSizes, Scene, SceneNode } from "../scene.js";
-import { RENDER_PASSES, layerOf, weightWidth } from "../scene.js";
-import { hatchPattern } from "../hatches.js";
+import { AREA_BASIS_NOTE, RENDER_PASSES, layerOf, weightWidth } from "../scene.js";
+import { boardsPattern, hatchPattern } from "../hatches.js";
 import type { Theme } from "../theme.js";
 import {
+  areaNoteFooter,
   historicalNorth,
   layoutChrome,
   type ScaleBarBox,
   scaleBarLabel,
   type TitleBlockBox,
+  titleRowLines,
 } from "../chrome-layout.js";
 
 /** Round to 2 decimals and strip trailing zeros — keeps output stable & compact. */
@@ -80,8 +82,8 @@ function a11yName(node: SceneNode): string {
 /** First letter upper-cased, the rest left exactly as it came. */
 const cap = (s: string): string => (s === "" ? "" : s.charAt(0).toUpperCase() + s.slice(1));
 
-/** Named line type → dash pattern in mm (undefined = solid). */
-function dashPattern(t: LineType, sizes: RenderSizes): number[] | undefined {
+/** Named line type → dash pattern in mm (undefined = solid); the PDF's headroom lines follow it too. */
+export function dashPattern(t: LineType, sizes: RenderSizes): number[] | undefined {
   const u = sizes.thin;
   switch (t) {
     case "continuous":
@@ -437,6 +439,8 @@ export function renderSvg(scene: Scene, opts: CompileOptions = {}): string {
       nodes: scene.nodes,
       title: scene.title,
       scale: scene.scale,
+      hasPaper: !!scene.sheet,
+      areaNote: scene[AREA_BASIS_NOTE] !== undefined,
     });
   const m = chrome.margin;
   // The viewBox is always the PAGE in plan mm. Without a sheet that is the drawing plus
@@ -481,7 +485,9 @@ export function renderSvg(scene: Scene, opts: CompileOptions = {}): string {
   // Defs: a hatch <pattern> for each distinct hatch spec in use (material + scale
   // + angle). The default spec (poché, scale 1, angle 0) keeps the bare "poche" id.
   const hatchCtx = { fmt, gap: hatchGap, thin, base: THEME.pocheBase, line: THEME.pocheHatch };
-  const patterns = scene.hatches.map((h) => hatchPattern(h, hatchCtx)).join("");
+  const patterns =
+    scene.hatches.map((h) => hatchPattern(h, hatchCtx)).join("") +
+    (scene.boards ?? []).map((b) => boardsPattern(b, hatchCtx)).join("");
   // The knock-out (card SR7.37): a `<mask>` the floor and ground hatches under a label are drawn
   // through, so their pattern stops short of the text while every wall, fixture and swing drawn
   // above them stays whole. An axonometric draws no plan label, so it takes none.
@@ -591,6 +597,12 @@ export function renderSvg(scene: Scene, opts: CompileOptions = {}): string {
     if (!chrome.scaleBar.hidden) out.push(scaleBar(chrome.scaleBar, thin, THEME));
     const tb = titleBlock(chrome.titleBlock, thin, THEME);
     if (tb) out.push(tb);
+    const note = areaNoteFooter(scene, m);
+    if (note) {
+      out.push(
+        `<text x="${fmt(note.x)}" y="${fmt(note.y)}" font-size="${fmt(note.size)}" fill="${THEME.annotation}" dominant-baseline="central">${xml(note.value)}</text>`,
+      );
+    }
   }
 
   out.push("</svg>");
@@ -650,12 +662,12 @@ function titleBlock(tb: TitleBlockBox | null, thin: number, THEME: Theme): strin
     `<rect x="${fmt(x0)}" y="${fmt(y0)}" width="${fmt(boxW)}" height="${fmt(boxH)}" fill="none" stroke="${THEME.annotation}" stroke-width="${fmt(thin)}"/>`,
   );
   rows.forEach((ln, i) => {
-    const ly = y0 + rowH * (i + 0.5);
+    const ly = titleRowLines(tb, i);
     parts.push(
-      `<text x="${fmt(x0 + pad)}" y="${fmt(ly)}" font-size="${fmt(fs * 0.8)}" fill="${THEME.annotationMuted}" dominant-baseline="central">${xml(ln.k)}</text>`,
+      `<text x="${fmt(x0 + pad)}" y="${fmt(ly.caption)}" font-size="${fmt(fs * 0.8)}" fill="${THEME.annotationMuted}" dominant-baseline="central">${xml(ln.k)}</text>`,
     );
     parts.push(
-      `<text x="${fmt(x0 + boxW - pad)}" y="${fmt(ly)}" font-size="${fmt(fs)}" fill="${THEME.annotation}" text-anchor="end" dominant-baseline="central">${xml(ln.v)}</text>`,
+      `<text x="${fmt(x0 + boxW - pad)}" y="${fmt(ly.value)}" font-size="${fmt(fs)}" fill="${THEME.annotation}" text-anchor="end" dominant-baseline="central">${xml(ln.v)}</text>`,
     );
     if (i > 0)
       parts.push(

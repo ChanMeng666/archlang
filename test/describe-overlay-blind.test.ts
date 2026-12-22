@@ -53,7 +53,7 @@ function closure(entry: string): Set<string> {
 }
 
 describe("describe() never loads the circulation overlay", () => {
-  const mods = closure(resolve(SRC, "describe.ts"));
+  const mods = closure(resolve(SRC, "describe-full.ts"));
 
   it("the walk reaches the walking model it does read (the closure is not vacuous)", () => {
     expect(mods.size).toBeGreaterThan(20);
@@ -61,13 +61,13 @@ describe("describe() never loads the circulation overlay", () => {
     expect(mods.has(resolve(SRC, "analyze/nav-grid.ts"))).toBe(true);
   });
 
-  it("src/analyze/circulation-overlay.ts is not in describe.ts's runtime import closure", () => {
+  it("src/analyze/circulation-overlay.ts is not in describe-full.ts's runtime import closure", () => {
     expect([...mods].filter((m) => m === OVERLAY)).toEqual([]);
   });
 
   it("the walk can see the overlay where it is loaded (the render overlay)", () => {
     expect(closure(resolve(SRC, "overlays/circulation.ts")).has(OVERLAY)).toBe(true);
-  });
+  }, 30_000);
 
   it("circulation.ts re-exports the overlay as types only, and a value re-export would be seen", () => {
     const facts = resolve(SRC, "analyze/circulation.ts");

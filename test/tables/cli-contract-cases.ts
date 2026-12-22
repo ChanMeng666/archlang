@@ -12,7 +12,7 @@ import { EXIT } from "../../src/cli/io.js";
 
 export type Run = (args: string[]) => Promise<{ status: number | null; stdout: string; stderr: string }>;
 
-export const SCENARIOS = ["ok", "user", "usage"] as const;
+export const SCENARIOS = ["ok", "user", "usage", "strict"] as const;
 export type Scenario = (typeof SCENARIOS)[number];
 
 /** A command's argv builders; `d` is the scratch directory {@link setup} filled. */
@@ -31,8 +31,8 @@ const OP3D = "test/fixtures/openplan3d/two-room-web-project.json";
 /**
  * One row per manifest command (the test checks the set equals the manifest's). `exit` for a
  * user-error input is the code the command ends with TODAY: most analysers end `EXIT.USER`; the
- * authoring and sharing commands (`repair`, `reroll`, `suggest`, `link`, `complete`) answer a
- * plan that does not parse with exit 0 (documented in the manifest; `impact` and `fmt` exit 2), and this
+ * authoring and sharing commands (`repair`, `suggest`, `link`, `complete`) answer a
+ * plan that does not parse with exit 0 (documented in the manifest; `impact`, `fmt` and `reroll` exit 2), and this
  * table pins that (`note`) so a change to either side is a finding, not an accident.
  */
 export const CASES: Record<string, Case> = {
@@ -124,8 +124,8 @@ export const CASES: Record<string, Case> = {
     ok: () => ["reroll", STUDIO, "--json"],
     user: {
       argv: (d) => ["reroll", join(d, "bad.arch"), "--json"],
-      exit: EXIT.OK,
-      note: "no suggestions is not a failure",
+      exit: EXIT.USER,
+      note: "a plan with errors is refused, never an all-clear (RM9.179, as the MCP reroll)",
     },
   },
   impact: {
@@ -184,6 +184,7 @@ export function setup(d: string): void {
   mkdirSync(d, { recursive: true });
   writeFileSync(join(d, "bad.arch"), 'plan "B" { units mm room at (0,0) size 4000x3000 label "R" @ }\n');
   writeFileSync(join(d, "bad.json"), "{ nope");
+  writeFileSync(join(d, "empty.arch"), 'plan "Empty" {}');
   const block = (src: string): string => `# T\n\n\`\`\`arch\n${src}\n\`\`\`\n`;
   writeFileSync(join(d, "ok.md"), block('plan "A" { units mm room at (0,0) size 4000x3000 label "R" }'));
   writeFileSync(join(d, "bad.md"), block('plan "B" { units mm room at (0,0) size 4000x3000 label "R" @ }'));
@@ -216,7 +217,9 @@ export async function observe(run: Run, d: string, cmd: string, scenario: Scenar
   const c = CASES[cmd];
   let argv: string[] | undefined;
   if (scenario === "usage") argv = usageArgv(cmd);
-  else if (c?.skip) argv = undefined;
+  else if (scenario === "strict") {
+    if (cmd === "compile") argv = ["compile", join(d, "empty.arch"), "--strict", "--json"];
+  } else if (c?.skip) argv = undefined;
   else if (scenario === "ok") argv = c?.ok?.(d);
   else argv = c?.user && "argv" in c.user ? c.user.argv(d) : undefined;
   if (argv === undefined) return undefined;

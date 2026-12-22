@@ -346,3 +346,33 @@ test.describe("the nav bar fits the viewport", () => {
     });
   }
 });
+
+/**
+ * A code block's language tab ("BASH", "ARCH") sits in the fence's top padding, above the
+ * first line (SR6.14): it was 32px tall in a 20px padding and covered the end of any first
+ * line long enough to reach it. The check is geometric, so it holds for a short first line
+ * too: the tab's bottom edge is at or above the top of the first line's box. The pages are
+ * the ones where long first lines were seen under the tab.
+ */
+test.describe("a code block's language tab never covers its first line", () => {
+  for (const width of [1440, 390]) {
+    for (const route of ["/agents", "/cli", "/spec", "/embed"]) {
+      test(`${route} at ${width}px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(route);
+        const tabs = await page.evaluate(() =>
+          [...document.querySelectorAll('.vp-doc div[class*="language-"]')].flatMap((block) => {
+            const tab = block.querySelector(":scope > span.lang");
+            const pre = block.querySelector(":scope > pre");
+            if (!tab || !pre || getComputedStyle(tab).display === "none") return [];
+            const firstLineTop = pre.getBoundingClientRect().top + parseFloat(getComputedStyle(pre).paddingTop);
+            const over = tab.getBoundingClientRect().bottom - firstLineTop;
+            return [{ tab: tab.textContent, first: pre.textContent?.split("\n")[0]?.slice(0, 40), over }];
+          }),
+        );
+        expect(tabs.length, `${route} has no tabbed code block to check`).toBeGreaterThan(0);
+        expect(tabs.filter((t) => t.over > 0.5)).toEqual([]);
+      });
+    }
+  }
+});

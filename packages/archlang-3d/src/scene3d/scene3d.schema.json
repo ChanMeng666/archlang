@@ -1,14 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.invalid/archlang-3d/scene3d.schema.json",
-  "title": "Scene3D (v0)",
+  "title": "Scene3D (v1)",
   "description": "Renderer-independent 2.5D building scene read off a resolved ArchLang plan. Plan-aligned: footprints use plan axes (x right, y DOWN); z is height, UP. Every length is integer micrometres (mm x 1000). Handedness is resolved only by exporters.",
   "type": "object",
   "required": ["version", "kind", "meta", "levels"],
   "additionalProperties": false,
   "properties": {
     "version": {
-      "const": 0
+      "const": 1
     },
     "kind": {
       "const": "scene3d"
@@ -153,6 +153,10 @@
         "siteBoundary": {
           "$ref": "#/$defs/ring"
         },
+        "groundZ": {
+          "$ref": "#/$defs/um",
+          "description": "The outdoor ground level on the levels' z (above the lowest storey's floor): the plan's site ground, measured from its datum storey's floor, plus that storey's elevation. A plan that writes no ground reads as ground 0, the datum storey's elevation (ledgered ground-z-default-0, or ground-z-terrain-not-read when its site writes a terrain, not read here yet). Absent only on a scene written before it."
+        },
         "params": {
           "type": "object"
         },
@@ -195,6 +199,11 @@
         },
         "storeyHeight": {
           "$ref": "#/$defs/um"
+        },
+        "slab": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The storey's own level ... slab: the floor construction under its floor, the slab's thickness below the elevation and the band a wall of the storey below stops under. At least 1 um: a written slab that rounds to 0 is 1 (ledgered slab-rounded-up). Absent when the plan does not write one for this storey: the default slab is ledgered, never guessed."
         },
         "footprint": {
           "type": "array",
@@ -245,6 +254,13 @@
             "$ref": "#/$defs/box"
           }
         },
+        "voidRails": {
+          "type": "array",
+          "description": "The railings the plan draws round its floor voids (void ... rail): one per void with a railed edge. Absent when none.",
+          "items": {
+            "$ref": "#/$defs/voidRail"
+          }
+        },
         "columns": {
           "type": "array",
           "items": {
@@ -268,6 +284,76 @@
           "items": {
             "$ref": "#/$defs/roof"
           }
+        },
+        "roofWindows": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/roofWindow" }
+        },
+        "carried": {
+          "type": "array",
+          "minItems": 1,
+          "description": "The pitched roofs of storeys below that rise past this storey's floor and cover it, as the core carries them: the storey that writes each (level), its index in that storey's roofs, how far its heights are lowered (drop) and the centreline box of the wall ring it covers. Absent when the core carries none onto this storey.",
+          "items": {
+            "$ref": "#/$defs/carriedRoof"
+          }
+        },
+        "axes": {
+          "type": "array",
+          "description": "The storey's declared positioning axes in the core's label order: an x axis is the line at plan x = pos, a y axis the line at plan y = pos. Absent when the plan declares none; never guessed.",
+          "items": {
+            "$ref": "#/$defs/axis"
+          }
+        }
+      }
+    },
+    "carriedRoof": {
+      "type": "object",
+      "required": ["level", "roof", "drop", "box"],
+      "additionalProperties": false,
+      "properties": {
+        "level": {
+          "type": "integer"
+        },
+        "roof": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "drop": {
+          "type": "integer",
+          "exclusiveMinimum": 0
+        },
+        "outlinedRooms": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "box": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "axis": {
+      "type": "object",
+      "required": ["axis", "pos", "label"],
+      "additionalProperties": false,
+      "properties": {
+        "axis": {
+          "enum": ["x", "y"]
+        },
+        "pos": {
+          "$ref": "#/$defs/um"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
         }
       }
     },
@@ -334,6 +420,14 @@
         },
         "height": {
           "$ref": "#/$defs/um"
+        },
+        "followsRoof": {
+          "type": "boolean",
+          "description": "Whether the original wall follows the roof, retained when the roof changes a joint."
+        },
+        "heightAuthored": {
+          "const": true,
+          "description": "The plan writes this wall's own height; absent when it takes its storey's."
         },
         "thickness": {
           "$ref": "#/$defs/um"
@@ -408,7 +502,7 @@
           "enum": ["in", "out"]
         },
         "slide": {
-          "enum": ["left", "right"]
+          "enum": ["left", "right", "both"]
         }
       }
     },
@@ -605,6 +699,32 @@
         }
       }
     },
+    "voidRail": {
+      "type": "object",
+      "required": ["id", "source", "ring", "edges"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "ring": {
+          "$ref": "#/$defs/ring"
+        },
+        "edges": {
+          "type": "array",
+          "description": "The railed edges, ascending: edge n runs from point n to point n + 1 of ring (a rectangle's top, right, bottom, left are 0 to 3).",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      }
+    },
     "fence": {
       "type": "object",
       "required": ["id", "source", "style", "points", "closed"],
@@ -643,13 +763,104 @@
           "$ref": "#/$defs/source"
         },
         "form": {
-          "const": "flat"
+          "enum": ["flat", "gable", "mono", "edges"],
+          "description": "flat: an outline with no pitch. gable, mono, edges: the planes the plan declares (ridge, rise, edges), in planes."
         },
         "ring": {
           "$ref": "#/$defs/ring"
         },
         "provenance": {
           "$ref": "#/$defs/provenance"
+        },
+        "planes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/roofPlane"
+          },
+          "minItems": 1
+        },
+        "fields": {
+          "type": "object",
+          "required": ["form", "eaves", "planes"],
+          "additionalProperties": false,
+          "properties": {
+            "form": {
+              "$ref": "#/$defs/provenance"
+            },
+            "eaves": {
+              "$ref": "#/$defs/provenance"
+            },
+            "planes": {
+              "$ref": "#/$defs/provenance"
+            }
+          }
+        }
+      }
+    },
+    "roofWindow": {
+      "type": "object",
+      "required": ["id", "roof", "plane", "footprint"],
+      "additionalProperties": false,
+      "description": "A roof window on this level. The roof id and zero-based plane index locate the projected corners in plan, in core ring order and integer micrometres.",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "roof": { "$ref": "#/$defs/id" },
+        "plane": { "type": "integer", "minimum": 0 },
+        "footprint": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": { "$ref": "#/$defs/pt" }
+        }
+      }
+    },
+    "roofPlane": {
+      "type": "object",
+      "required": ["ring", "z", "edges"],
+      "additionalProperties": false,
+      "description": "One declared roof plane: a simple ring, its top surface's height at each vertex above the storey's floor, and what the edge from each vertex to the next is.",
+      "properties": {
+        "ring": {
+          "$ref": "#/$defs/ring"
+        },
+        "z": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/um"
+          },
+          "minItems": 3
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "enum": ["eave", "verge", "wall", "high", "join"]
+          },
+          "minItems": 3
+        },
+        "datum": {
+          "$ref": "#/$defs/roofDatum"
+        }
+      }
+    },
+    "roofDatum": {
+      "type": "object",
+      "required": ["z", "source"],
+      "additionalProperties": false,
+      "description": "The plane's stated height above the storey's floor and the line it stands on, the core's RRoofSurface datum and source: wall-face the outer face of a bearing wall (the author's eaves), edge the polygon outline's own edge, inner-face the bearing wall's inner face (the kneewall), flat a flat collar ceiling's height (no line), storey the eaves left unwritten (the storey height, at the outer wall face or the outline's edge).",
+      "properties": {
+        "z": {
+          "$ref": "#/$defs/um"
+        },
+        "line": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pt"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "source": {
+          "enum": ["wall-face", "edge", "inner-face", "flat", "storey"]
         }
       }
     }

@@ -96,9 +96,9 @@
 }
 
 /* Showcase plates (/showcase). Those pages carry rendered PNGs of whole plans
-   rather than live <ArchLive> widgets — the sources are 12-17 KB and live in a
-   separate repository, so the drawing is a picture and the permalink beside it is
-   the live experience. Present each one as an issued SHEET: paper ground, hairline
+   rather than live <ArchLive> widgets — the sources live in a separate repository
+   (synced by `npm run sync:showcase`), so the drawing is a picture and the permalink
+   beside it is the live experience. Present each one as an issued SHEET: paper ground, hairline
    border, the same squared 3px drafting corner the code fences use.
 
    Keyed on the src prefix rather than a wrapper class so the page stays plain
@@ -201,11 +201,15 @@
 }
 
 /* Lang label as a sheet TAB: a small raised tab, caps micro-label
-   ("ARCH" / "TS"). VitePress fades it out on hover to reveal the copy button. */
+   ("ARCH" / "TS"). VitePress fades it out on hover to reveal the copy button.
+   The tab lives in the fence's top padding, never over the code: the `pre` above the first
+   line is 20px tall, so the tab is 2 + 14 + 3 + 1 (border) = 20px, a fixed line-height rather
+   than the inherited 24px that made it 32px tall and laid it over the end of a long first line. */
 .vp-doc div[class*="language-"] > span.lang {
   top: 0;
   right: 0;
-  padding: 3px 10px 4px;
+  padding: 2px 10px 3px;
+  line-height: 14px;
   font-family: var(--font-display);
   font-variation-settings: "wdth" 85;
   font-weight: 600;
@@ -218,6 +222,12 @@
   border-bottom: 1px solid var(--src-border);
   border-radius: 0 3px 0 3px;
   opacity: 1;
+}
+
+/* An untagged fence (and an indented block, which renders as one) has no language, yet VitePress
+   still emits an empty `span.lang`, which the tab above would draw as a blank box. */
+.vp-doc div[class*="language-"] > span.lang:empty {
+  display: none;
 }
 
 .vp-doc div[class*="language-"] > button.copy {
@@ -679,16 +689,174 @@
 
 /* ── The feature sheets on /examples (SheetGrid.vue) ─────────────────────────
    The component was drawn for the full-bleed home page; on a doc page it sits in the
-   content column, so it drops its own gutter and takes two sheets a row, not three.
-   0,3,0 beats the component's scoped 0,2,0 on specificity, not on load order. */
+   content column, so it drops its own gutter. How many sheets a row is the component's own
+   call, from the width of that column (a container query); a two-column override here split
+   each band of three into 2 + 1. 0,3,0 beats the component's scoped 0,2,0 on specificity,
+   not on load order. */
 .VPDoc .vp-doc .sheets__inner {
   padding-inline: 0;
 }
-.VPDoc .vp-doc .sheets__row--3 {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+
+/* ── Pictures on the content pages (page-pictures.mjs, PagePictures.vue) ──────
+   A figure the build puts on a page that had nothing to look at: compiled drawings side by
+   side, each with its caption, then the finding quoted, the facts, the check's lines and a
+   caption for the whole. Every <img> carries its width and height, so the box is reserved
+   before the picture loads; the drawings shrink with the column and never scroll sideways. */
+.vp-doc .page-pictures {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 24px 0;
+  padding: 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 4px;
+  background: var(--paper-panel);
 }
-@media (max-width: 560px) {
-  .VPDoc .vp-doc .sheets__row--3 {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.vp-doc .page-pictures__pics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+/* A strip of three stays one row in the text column beside the outline (598px inside at 1280), so the
+   drawings can be compared; narrower, they wrap as the others do. */
+.vp-doc .page-pictures__pics--strip {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+}
+.vp-doc .page-pictures__one {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.vp-doc .page-pictures__one img {
+  display: block;
+  width: 100%;
+  height: auto;
+  /* Centred: a picture kept to a height (`max-width` on the img) is narrower than its box. */
+  margin: 0 auto;
+}
+.vp-doc .page-pictures__cap {
+  margin-top: auto;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: var(--ink-muted);
+  text-align: center;
+}
+/* The key to a figure whose parts each have their own colour: a small square of the colour, then
+   the word. The squares are drawn (an inline SVG), so they print and need no colour token here. */
+.vp-doc .page-pictures__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.vp-doc .page-pictures__legend li {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 0;
+}
+.vp-doc .page-pictures__swatch {
+  flex: none;
+}
+.vp-doc .page-pictures__msg {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--redline);
+  background: var(--src-surface);
+  font-size: 0.9rem;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.vp-doc .page-pictures__facts {
+  display: table;
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+.vp-doc .page-pictures__facts th,
+.vp-doc .page-pictures__facts td {
+  padding: 4px 8px;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  background: transparent;
+  text-align: left;
+  font-weight: 400;
+  color: var(--ink);
+}
+.vp-doc .page-pictures__facts td {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.vp-doc .page-pictures__total th,
+.vp-doc .page-pictures__total td {
+  font-weight: 650;
+  border-bottom: 0;
+}
+.vp-doc .page-pictures__counts,
+.vp-doc .page-pictures__verdict {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+}
+.vp-doc .page-pictures__checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+.vp-doc .page-pictures__check {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin: 0;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--hairline);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.vp-doc .page-pictures__check--miss {
+  color: var(--ink-muted);
+}
+.vp-doc .page-pictures__mark {
+  flex: none;
+  font-weight: 700;
+  color: var(--plum-deep);
+}
+.vp-doc .page-pictures__caption {
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: var(--ink-muted);
+}
+
+/* The symbol catalogue's pictures on /furniture (docs-site/public/catalogue/, 240 x 90 each) sit in
+   six-column tables: at the column's share of the width they shrank to a quarter of their size.
+   They keep it. Such a table is wider than the text column at every width, so (unlike the other
+   tables, which do this only on a narrow screen, above) it is its own scrolling box at every width;
+   it keeps VitePress's tabindex="0", so a keyboard can scroll it. */
+.vp-doc table:has(img[src^="/catalogue/"]) {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.vp-doc td img[src^="/catalogue/"] {
+  width: 240px;
+  max-width: none;
+  height: auto;
+}
+/* In a scrolling table the columns shrink to their narrowest; the third, which describes the symbol
+   in a sentence ("Kind | Plan and 3D preview | Symbol | Footprint | Facing | Wall"), keeps a reading
+   width so it does not wrap a word to a line. */
+.vp-doc table:has(img[src^="/catalogue/"]) td:nth-child(3) {
+  min-width: 18rem;
 }

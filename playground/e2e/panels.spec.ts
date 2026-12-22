@@ -1,8 +1,10 @@
 import { expect, type Page, type Route, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { describe } from "../../src/index.js";
+import { splitLabel } from "../src/plan-label.js";
 import {
   BROKEN_PLAN,
+  DEFAULT_PLAN,
   gotoEdit,
   openMore,
   openShare,
@@ -12,7 +14,10 @@ import {
   waitForPlan,
 } from "./fixtures.js";
 
-/** The plan a first visit opens (`DEFAULT_EXAMPLE`), as the app bundles it. */
+/**
+ * Laneway House, the plan these room cases measure (a one-storey plan with a rectangular Bedroom),
+ * opened by its link: the plan a first visit opens is `DEFAULT_PLAN` (fixtures.ts).
+ */
 const LANEWAY = readFileSync(new URL("../../examples/laneway-house.arch", import.meta.url), "utf8");
 
 /** The screen point of plan point (x, y) mm in the drawing on screen (its own CTM). */
@@ -112,12 +117,12 @@ test.describe("one view switch (PG-D3)", () => {
     await expect(summary).toHaveAccessibleName("More");
     await openMore(page);
     const panel = page.locator("#more .tools-panel");
-    // Three groups, nothing else (ruling PG-D5).
-    expect(await panel.evaluate((p) => [...p.children].map((c) => c.querySelector(".tools-h")?.textContent))).toEqual([
-      "Edit",
-      "View",
-      "Links",
-    ]);
+    // Three groups, nothing else (ruling PG-D5): Edit first (primary), View, Links in a disclosure (RM9.354).
+    expect(
+      await panel.evaluate((p) =>
+        [...p.children].map((c) => (c.querySelector(".tools-h") ?? c.querySelector("summary"))?.textContent?.trim()),
+      ),
+    ).toEqual(["Edit", "View", "Links"]);
     expect(await panel.locator("button").evaluateAll((bs) => bs.map((b) => b.id))).toEqual([
       "formatSrc",
       "finishSrc",
@@ -127,6 +132,10 @@ test.describe("one view switch (PG-D3)", () => {
       "theme",
       "accessible",
     ]);
+    // Links stay closed until opened so Edit / View stay effortless (RM9.354).
+    const links = panel.locator("details.tools-links");
+    await expect(links).not.toHaveAttribute("open", "");
+    await links.locator("summary").click();
     expect(await panel.locator("a").evaluateAll((as) => as.map((a) => a.textContent?.trim()))).toEqual([
       "Agents ↗",
       "Docs ↗",
@@ -136,8 +145,19 @@ test.describe("one view switch (PG-D3)", () => {
       expect.stringMatching(/^\d+ example plans$/),
       "npm ↗",
       "GitHub ↗",
-      "ArchCanvas ↗",
+      "ArchCanvas, the AI architectural designer ↗",
+      "Electrical and plumbing sheets by archlang-mep ↗",
     ]);
+    const community = panel.locator(".community-link");
+    await expect(community).toHaveAttribute("href", "https://archlang.uk/extend#community-packages");
+    const sheets = community.getByRole("img", {
+      name: /electrical and plumbing sheets from archlang-mep, an independent community package/i,
+    });
+    await sheets.scrollIntoViewIfNeeded();
+    await expect.poll(() => sheets.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    await expect(panel.locator(".community-link + p")).toHaveText(
+      "By bytesCaleb (MIT). An independent community package. ArchLang's maintainers have not reviewed it. Its sheets are not a compliance check.",
+    );
     // One behaviour per mark (audit U14): every link off the playground opens a new tab and says
     // so with ↗; the playground's own /examples/ stays in this tab, unmarked.
     for (const a of await panel.locator("a").all()) {
@@ -379,9 +399,11 @@ test.describe("one view switch (PG-D3)", () => {
     await setEditorSource(page, BROKEN_PLAN);
     await expect(status).toHaveClass(/\bshow\b/);
     await expect(status).toBeVisible();
-    await expect(page.locator("#statusText")).toHaveText(/^\d+ errors?$/);
+    await expect(page.locator("#statusText")).toHaveText(/^\d+ errors?\.\s+Showing the previous plan\.$/);
     // In edit mode the drawer is beside it: no action.
     await expect(page.locator("#statusAction")).toBeHidden();
+    await setEditorSource(page, SIMPLE_PLAN);
+    await expect(page.locator("#statusText")).toHaveText(/^(ready|\d+ warnings?)$/);
   });
 
   test("a broken plan's Show in source opens the editor with the caret on its first error", async ({ page }) => {
@@ -589,7 +611,7 @@ test.describe("preview interactions", () => {
   });
 
   test("clicking a room opens its facts card, which Escape closes", async ({ page }) => {
-    await page.goto("/");
+    await page.goto(`/${await shareHash(LANEWAY)}`);
     await waitForPlan(page);
     const d = describe(LANEWAY);
     const bed = d.rooms.find((r) => r.label === "Bedroom")!;
@@ -624,7 +646,7 @@ test.describe("preview interactions", () => {
   });
 
   test("the keyboard alone opens a room's card from the Rooms list (card PG.1)", async ({ page }) => {
-    await page.goto("/");
+    await page.goto(`/${await shareHash(LANEWAY)}`);
     await waitForPlan(page);
     const d = describe(LANEWAY);
     const bed = d.rooms.find((r) => r.label === "Bedroom")!;
@@ -680,7 +702,7 @@ test.describe("preview interactions", () => {
   test("in edit mode a room picked from the Rooms list takes the focus off the editor (card PG.1)", async ({
     page,
   }) => {
-    await gotoEdit(page);
+    await gotoEdit(page, await shareHash(LANEWAY));
     const editor = page.locator(".cm-content");
     await editor.click();
     await expect(editor).toBeFocused();
@@ -705,7 +727,7 @@ test.describe("preview interactions", () => {
   });
 
   test("in edit mode a room's card jumps to the statement that drew it", async ({ page }) => {
-    await gotoEdit(page);
+    await gotoEdit(page, await shareHash(LANEWAY));
     const bed = describe(LANEWAY).rooms.find((r) => r.label === "Bedroom")!;
     await page.locator(".cm-content").click();
     await page.keyboard.press("ControlOrMeta+Home");
@@ -721,7 +743,7 @@ test.describe("preview interactions", () => {
   });
 
   test("the facts line is describe()'s totals for Laneway House, with its source's line count", async ({ page }) => {
-    await page.goto("/");
+    await page.goto(`/${await shareHash(LANEWAY)}`);
     await waitForPlan(page);
     const t = describe(LANEWAY).totals;
     const lines = LANEWAY.split(/\r\n|\r|\n/).length - (/[\r\n]$/.test(LANEWAY) ? 1 : 0);
@@ -732,7 +754,10 @@ test.describe("preview interactions", () => {
   });
 
   test("the zoom controls change the stage transform", async ({ page }) => {
-    await page.goto("/");
+    // Opened on a plan with no `paper`, whose first view IS the whole-drawing fit. A plan on
+    // `paper` (Riverside House, card SR4c) opens framed on its drawing and FIT fits its whole sheet,
+    // so there FIT does not return to the first view by design (boot.spec covers that case).
+    await page.goto(`/${await shareHash(SIMPLE_PLAN)}`);
     await waitForPlan(page);
     const stage = page.locator(".pz-stage");
     const fitted = await stage.evaluate((el) => el.style.transform);
@@ -822,7 +847,8 @@ test.describe("saved snapshots", () => {
     await expect(del).toHaveText("Delete");
     await del.click();
     await expect(pop.locator(".snap-row")).toHaveCount(0);
-    await expect(page.locator("#statusText")).toHaveText(/^Deleted “Laneway House · \d\d:\d\d”$/);
+    const name = splitLabel(DEFAULT_PLAN.label).name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    await expect(page.locator("#statusText")).toHaveText(new RegExp(`^Deleted “${name} · \\d\\d:\\d\\d”$`));
     await page.keyboard.press("Escape"); // the menu shuts, the notice stays
     await page.locator("#statusAction").click();
     await openMore(page);

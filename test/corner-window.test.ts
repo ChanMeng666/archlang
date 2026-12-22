@@ -56,6 +56,7 @@ import {
   UNEVEN_BODY,
 } from "./tables/corner-window-plans.js";
 import { ROOT } from "./helpers/rectilinear-rooms-law.js";
+import { dxfPairs, dxfRecords } from "./helpers/dxf.js";
 
 // TODO(EH3.4): differs from test/helpers/diag.ts in that it reads compile(), leaves the memo cache on, asserts the code with `!`.
 const codes = (src: string): string[] => compile(src).diagnostics.map((d) => d.code!);
@@ -340,7 +341,13 @@ describe("a window round a corner: what the plan says", () => {
     })();
     expect(dxf.startsWith("0\nSECTION")).toBe(true);
     // The wall layers read `at`/`width` alone, so the corner is the control's.
-    const wallLayers = (s: string): string[] => s.split("\n0\n").filter((e) => /\nA-WALL/.test(e));
+    // Every record naming a wall layer, its handle and the handles it points at left out: they
+    // number the file's objects, and the other plan's windows and blocks are other objects.
+    const HANDLES = [5, 105, 330, 340, 390];
+    const wallLayers = (s: string): string[] =>
+      dxfRecords(dxfPairs(s))
+        .filter((r) => r.pairs.some(([, v]) => v.startsWith("A-WALL")))
+        .map((r) => [r.type, ...r.pairs.filter(([c]) => !HANDLES.includes(c)).map(([c, v]) => `${c}:${v}`)].join(" "));
     expect(wallLayers(dxf)).toEqual(wallLayers(control));
     expect(wallLayers(dxf).length).toBeGreaterThan(0);
   });

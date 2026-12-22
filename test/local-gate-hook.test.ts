@@ -23,8 +23,8 @@ beforeAll(() => {
   otherWorktree = join(scratch, "other-wt");
   const git = (...args: string[]) => execFileSync("git", args, { stdio: "ignore" });
   git("init", "-q", other);
-  git("-C", other, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init");
-  git("-C", other, "worktree", "add", "-q", otherWorktree);
+  // The hook asks for the common Git directory. An orphan worktree (git 2.42 or later) shares it without a seed commit.
+  git("-C", other, "worktree", "add", "-q", "--orphan", otherWorktree);
 });
 
 afterAll(() => {
@@ -47,6 +47,43 @@ describe(".claude/hooks/local-gate.mjs", () => {
     expect(check('git commit -m "ran npm run check and vitest"')).toBeNull();
     expect(check("npx vitest run x  #allow-local-heavy release gate")).toBeNull();
   });
+
+  it("blocks every run of check:drift, typecheck:all or check:3d, and any unquoted read that names one", () => {
+    // The accepted cost: a read that names the script unquoted is blocked too, since no reader
+    // exemption survived review (sed `e`, awk system(), write-then-run, xargs/read from a file,
+    // PowerShell `npm run (cat f)`). Quote the name to search for it (`grep -n "check:3d" x`).
+    const reads = [
+      "grep -rn check:3d .github/workflows",
+      "git log --oneline -S typecheck:all",
+      "for s in check:drift typecheck:all check:3d; do grep -n $s package.json; done",
+    ];
+    for (const command of reads) expect(check(command), command).not.toBeNull();
+    expect(check('grep -rn "check:3d" .github/workflows'), "a quoted name is data").toBeNull();
+    // Each of these runs one (review of CG39: a narrowed pattern let them through).
+    const runs = [
+      "npm run check:drift",
+      "for s in check:drift typecheck:all; do npm run $s; done",
+      "for s in check:3d; do grep -n $s package.json; npm run $s; done",
+      "s=check:drift; npm run $s",
+      "echo typecheck:all | xargs npm run",
+      "echo check:3d | bash",
+      "npm --silent run check:drift",
+      "npm -s run check:drift",
+      "npm --loglevel=error run typecheck:all",
+      "npm run --silent --if-present check:3d",
+      "npm run -w . check:3d",
+      "npm run --workspace=. check:3d",
+      "npm.cmd run check:drift",
+      "npm rum check:drift",
+      "npm run \\\ncheck:drift",
+      "npm run $(echo check:drift)",
+      "git -c alias.x=!npm x run check:3d",
+      "node --run typecheck:all",
+      "pnpm check:3d",
+      "grep -c x f && npm run typecheck:all",
+    ];
+    for (const command of runs) expect(check(command), command).not.toBeNull();
+  }, 30_000);
 
   it("leaves a command that runs in another repository to that repository", () => {
     expect(check(`cd ${other} && npm run check`)).toBeNull();
@@ -80,6 +117,157 @@ describe(".claude/hooks/local-gate.mjs", () => {
   it("reads PowerShell's location aliases", () => {
     expect(check(`Push-Location "${other}"; npm test`)).toBeNull();
     expect(check(`sl "${other}"; npm test`)).toBeNull();
+  });
+
+  // Card SR7.78: two executors ran vitest through `Invoke-Expression '…'` and `cmd /c "…"`, and the
+  // hook, which empties quoted text before it matches, let both through.
+  it("reads the command an inline launcher is handed in quotes", () => {
+    const blocked: Array<[string, string]> = [
+      ["Invoke-Expression 'npx vitest run test/keep.test.ts'", "vitest"],
+      ['iex "npx vitest run x"', "vitest"],
+      ["iex('npx vitest run x')", "vitest"],
+      ["iex ('npx vitest run x')", "vitest"],
+      ["Invoke-Expression -Command 'npm test'", "npm test"],
+      ['cmd /c "npx vitest run x"', "vitest"],
+      ['cmd.exe /d /c "npm test"', "npm test"],
+      ['cmd /c"npx vitest run x"', "vitest"],
+      ['cmd /d/c "npm test"', "npm test"],
+      ['C:\\Windows\\System32\\cmd.exe /k "npm run check"', "npm run check"],
+      ['pwsh -c "npx vitest run x"', "vitest"],
+      ["pwsh -NoProfile -ExecutionPolicy Bypass -Command 'npm run check'", "npm run check"],
+      ['powershell -NoProfile -Command "npx vitest run x"', "vitest"],
+      ['powershell.exe "npm run typecheck:all"', "typecheck:all"],
+      ["& pwsh -c 'npm run e2e'", "e2e / bench"],
+      ["bash -c 'npx vitest run x'", "vitest"],
+      ['sh -c "npm test"', "npm test"],
+      ["bash -lc 'npm run check'", "npm run check"],
+      ["/usr/bin/bash --norc -c 'vitest run'", "vitest"],
+      ["zsh -c 'npm run check:drift'", "check:drift (check:quick runs it)"],
+      ["X=1 bash -c 'npx vitest'", "vitest"],
+      ['echo hi && bash -c "npx vitest run"', "vitest"],
+      // Adjacent quoted pieces are one word; an escaped quote inside double quotes is read.
+      ["bash -c 'npx '\"vitest run\"", "vitest"],
+      ['bash -c "npx vitest run -t \\"a b\\""', "vitest"],
+      // A launcher inside a launcher.
+      ["bash -c \"pwsh -c 'npx vitest run'\"", "vitest"],
+    ];
+    for (const [command, label] of blocked) expect(check(command), command).toBe(label);
+    // `#allow-local-heavy` lifts a launched call as it lifts a bare one.
+    expect(check("bash -c 'npx vitest run'  #allow-local-heavy release gate")).toBeNull();
+  }, 30_000);
+
+  // Review of SR7.78: the shapes the incidents and their near variants take around a launcher.
+  it("reads a launcher behind an assignment, a prefix command or a valued option", () => {
+    const blocked: Array<[string, string]> = [
+      // A PowerShell assignment, a block, a pipeline or a parenthesis around the launcher.
+      ['$out = cmd.exe /d /c "npx vitest run 2>&1"', "vitest"],
+      ['$out = & cmd.exe /d /c "npx vitest run 2>&1"', "vitest"],
+      ["$out = iex 'npx vitest run'", "vitest"],
+      ['$x = bash -c "npx vitest run"', "vitest"],
+      ["$x=bash -c 'npm test'", "npm test"],
+      ['(cmd.exe /d /c "npx vitest run 2>&1") | Out-File x.log', "vitest"],
+      ['cmd /c "npx vitest run" 2>&1 | Select-Object -Last 5', "vitest"],
+      ["if (Test-Path x) { iex 'npx vitest run' }", "vitest"],
+      ['foreach ($f in $fs) { cmd /c "npx vitest run $f" }', "vitest"],
+      ["x=$(bash -c 'npx vitest run')", "vitest"],
+      // Prefix commands.
+      ["timeout 900 bash -c 'npx vitest run'", "vitest"],
+      ["timeout -s KILL 900 bash -c 'npm test'", "npm test"],
+      ["time bash -c 'npx vitest run'", "vitest"],
+      ["env bash -c 'npx vitest run'", "vitest"],
+      ["env -u HOME X=1 bash -c 'npx vitest run'", "vitest"],
+      ["nohup sh -c 'npm run check' &", "npm run check"],
+      ["echo x | xargs -I {} bash -c 'npx vitest run {}'", "vitest"],
+      // Options that take a value, before the command option.
+      ["bash -o pipefail -c 'npx vitest run | tail'", "vitest"],
+      ["bash -O extglob -c 'npm test'", "npm test"],
+      ["pwsh -WorkingDirectory D:/x -Command 'npx vitest run'", "vitest"],
+      ["pwsh -wd D:/x -c 'npx vitest run'", "vitest"],
+      ["pwsh -WindowStyle:Hidden -c 'npx vitest run'", "vitest"],
+      ["pwsh -CommandWithArgs 'npx vitest run $args' x", "vitest"],
+      ["pwsh -cwa 'npm test'", "npm test"],
+      // pwsh takes any unique prefix of an option's name, valued options too.
+      ['pwsh -Exec Bypass -c "Write-Host hi\nnpx vitest run"', "vitest"],
+      ['pwsh -WindowS Hidden -c "Write-Host hi\nnpm test"', "npm test"],
+      // After the command word, a later quoted word that starts with a heavy call.
+      ['cmd /c "echo hi" "npm test"', "npm test"],
+      // npx / npm exec running a command or naming vitest past their options.
+      ["npx -c 'vitest run'", "vitest"],
+      ["npm exec -c 'vitest run'", "vitest"],
+      ["npx --yes vitest run", "vitest"],
+      ["npx -p vitest vitest run", "vitest"],
+      ["pnpm dlx vitest run", "vitest"],
+    ];
+    for (const [command, label] of blocked) expect(check(command), command).toBe(label);
+  }, 30_000);
+
+  it("reads a quoted argument of a script run by path that is itself a heavy command", () => {
+    const blocked: Array<[string, string]> = [
+      ["& D:/x/locked.ps1 -Cmd 'npx vitest run test/a.test.ts'", "vitest"],
+      ['pwsh -File D:/x/locked.ps1 -Cmd "npx vitest run"', "vitest"],
+      ['powershell -File D:/x/locked.ps1 -Cmd "npx vitest run"', "vitest"],
+      ['powershell -NoProfile -File x.ps1 "npm test"', "npm test"],
+      ['pwsh -NoProfile -File x.ps1 "npm test"', "npm test"],
+      ['pwsh x.ps1 "npm run check"', "npm run check"],
+      ['bash D:/x/locked.sh "npx vitest run"', "vitest"],
+      ['bash scripts/x.sh "npx vitest"', "vitest"],
+      ["./run.sh 'npm run check; echo done'", "npm run check"],
+      ['.\\locked.cmd "npx vitest run"', "vitest"],
+      [". ./x.ps1 'npm test'", "npm test"],
+    ];
+    for (const [command, label] of blocked) expect(check(command), command).toBe(label);
+  }, 30_000);
+
+  it("reads a launched command from the directory the launcher runs in", () => {
+    expect(check(`cd ${other} && bash -c 'npx vitest run'`)).toBeNull();
+    expect(check(`bash -c 'cd ${other} && npx vitest run'`)).toBeNull();
+    expect(check(`cd ${other} && cmd /c "npm run check"`)).toBeNull();
+    // `||` after the launcher does not move it.
+    expect(check(`cd ${other} && bash -c 'npx vitest run' || echo failed`)).toBeNull();
+    // Fails closed: `||` before the launcher, or a `--prefix` (it moves only its own npm call).
+    expect(check(`cd ${other} || bash -c 'npx vitest run'`)).toBe("vitest");
+    expect(check(`npm --prefix ${other} run x && bash -c 'npx vitest run'`)).toBe("vitest");
+    // A bare heavy call elsewhere does not hide a launched one here.
+    expect(check(`npm --prefix ${other} test && bash -c "cd ${here} && npx vitest"`)).toBe("vitest");
+  });
+
+  it("does not read a mention as a launched command", () => {
+    const allowed = [
+      'git commit -m "ran npx vitest and npm run check"',
+      "git commit -m \"bash -c 'npx vitest run'\"",
+      "git commit -m \"don't\" -m \"bash -c 'npm test' isn't run\"",
+      "rg vitest",
+      'rg "npx vitest" test',
+      "echo 'npx vitest run'",
+      "bash -c 'git commit -m \"npx vitest run\"'",
+      "bash -c 'echo done'",
+      'cmd /c "npm run check:quick"',
+      "ssh host 'npx vitest'",
+      "cat <<EOF\nbash -c 'npx vitest run'\nEOF",
+      // A here-string is data, as a heredoc is.
+      '$body = @"\nThe hook reads "cmd /c" and\nbash -c \'npx vitest run\' forms.\n"@\ngh pr comment 1 --body $body',
+      "$body = @'\nwe ran: iex \"npx vitest run\"\n'@\ngh pr comment 1 --body $body",
+      // A script's argument that only mentions a heavy call, and a script with no quoted argument.
+      "pwsh -File x.ps1 -Message 'ran npm test'",
+      'bash x.sh "after npx vitest run"',
+      "./run-tests.sh",
+      "pwsh -File x.ps1",
+      // npx naming another command, an option value that is not the command.
+      "npx -p vitest tsc",
+      "timeout 900 npm run check:quick",
+      "env NODE_OPTIONS=--max-old-space-size=4096 npm run check:quick",
+      // A command line written out after the launcher: its quoted words are that command's arguments.
+      'cmd /c findstr /s "npx vitest" *.md',
+      'pwsh -NoProfile -c Select-String -Pattern "npm test" -Path README.md',
+    ];
+    for (const command of allowed) expect(check(command), command).toBeNull();
+  });
+
+  it("opens a here-string only at the start of a token", () => {
+    // `'@'` is a quoted `@`, not a here-string, so the bare line after it is read.
+    expect(check("echo '@'\nnpm run typecheck:all\n'@'")).toBe("typecheck:all");
+    expect(check('Write-Host "@"\nnpm test\n"@ done"')).toBe("npm test");
+    expect(check("$b = @'\nx\n'@\nnpm test")).toBe("npm test");
   });
 });
 
@@ -166,7 +354,7 @@ describe(".claude/hooks/local-gate.mjs RULES", () => {
           expect(hit?.reason, a).toContain(`npm run ${script}`);
         }
       }
-    });
+    }, 30_000);
 
     it("refuses Write, MultiEdit and NotebookEdit too, a relative path, and anything under dist/", () => {
       expect(call("Write", { file_path: join(here, "spec.llm.md"), content: "" })?.rule).toBe("generated-edit");

@@ -32,12 +32,13 @@ non-absolute modes derive the piece's rotation for you.
 | **Against a room edge** | `furniture <kind> against <room>.<edge> [offset <mm>] [size <along>x<depth>]` | which room edge, how far along | the position and the rotation, from the wall standing on that edge (a derived wall too) or the edge line |
 
 ```arch static
-# Absolute: a bed in the top-left, turned a quarter turn so its head is on the left wall.
-furniture bed at (4300,300) size 1500x2000 rotate 90 in r_bed
+# Absolute: a bed by its top-left corner, 2000 mm across and 1500 mm down, turned three
+# quarter-turns (`rotate 270`) so its head is on the left wall.
+furniture bed at (4250,300) size 2000x1500 rotate 270 in r_bed
 
 # Against a wall: a 600-mm-deep counter run 1800 mm long, snapped to the north wall,
-# starting 300 mm in from the wall's start, sitting on the interior (room) side.
-furniture counter against wall north offset 300 side left size 1800x600 in r_kitchen
+# its centre 1800 mm along the wall from the wall's start, on the interior (room) side.
+furniture counter against wall north offset 1800 side left size 1800x600 in r_kitchen
 
 # Against a wall with NO size: the catalogued footprint is used (a fridge is 600 along
 # the wall by 650 deep), so the only numbers left are the ones this plan chooses.
@@ -48,12 +49,14 @@ furniture fridge against wall w_west offset 400 in r_kitchen
 furniture wc in r_bath anchor bottom flush size 400x700
 ```
 
-- **`rotate`** turns the footprint a whole quarter-turn about its centre (`0`, `90`,
-  `180`, or `270` — any other value is [`E_FURN_ROTATE`](error-codes.md)). It is
-  exact integer geometry, so the output stays byte-stable.
+- **`rotate`** turns the symbol by whole quarter-turns about its centre (`0`, `90`,
+  `180`, or `270` — any other value is [`E_FURN_ROTATE`](error-codes.md)). A written
+  `size` is the drawn box as written, across then down; a catalogued footprint (no `size`)
+  turns with the symbol. It is exact integer geometry, so the output stays byte-stable.
 - **`against wall <ref>`** snaps the piece's back onto a wall named by `id` or kind.
   - `segment <n>` selects which leg of a multi-point wall (0-based) to sit against.
-  - `offset <mm>` slides the piece along that segment from its start.
+  - `offset <mm>` puts the piece's centre that far along the segment from its start (the
+    segment's midpoint when omitted).
   - `side left|right` picks which face of the wall to sit on (relative to the
     segment's direction); when you also give `in <room>`, the interior side is
     inferred for you.
@@ -157,7 +160,7 @@ Four columns need a word of explanation:
   (`npx tsx scripts/specimen.ts catalogue`), never drawn by hand; the same tool draws every family
   at 1:50 and 1:100 under each theme, and compares two checkouts side by side.
   Same source, plan and 3D preview. The 3D preview is extruded from the same .arch file by the separate archlang-3d package, and checked against the plan: every 3D element comes from the plan's elements, and every solid is closed.
-  3D preview: walls, openings, floors, stairs, furniture, outdoor surfaces and fences in plain colours; the ground is the viewer's, not part of the building and not in the file; no pitched roofs or balcony railings yet, and no sections, elevations or BIM.
+  3D preview: walls, openings, floors, stairs, furniture, outdoor surfaces and fences in plain colours; the ground is the viewer's, not part of the building and not in the file; the viewer hides the roof until you show it, and it is pitched where the plan declares its slopes; no sections, elevations or BIM.
   More on what it shows: [the 3D preview](https://archlang.uk/3d).
 - **Footprint** is the catalogued `along × depth` in millimetres — the size any
   placement uses when you omit `size`. A dash means the kind has none, so `size` is
@@ -184,7 +187,7 @@ Four columns need a word of explanation:
 | `basin` · `lavatory` | <img src="../docs-site/public/catalogue/basin.png" width="240" height="90" loading="lazy" alt="basin: its plan symbol, and the 3D preview of the same source"> | a rounded vanity top with an inset four-centre **oval** bowl and its floor line, a tap and spout at the back and the waste — **two bowls** on a long enough slab | 600 × 450 | derived | ✓ |
 | `shower` | <img src="../docs-site/public/catalogue/shower.png" width="240" height="90" loading="lazy" alt="shower: its plan symbol, and the 3D preview of the same source"> | a rounded tray with its floor let into the rim, four falls running from the corners to the waste, and the waste — a ring with a disc in it | 900 × 900 | symmetric | ✓ |
 | `bathtub` · `tub` · `bath` | <img src="../docs-site/public/catalogue/bathtub.png" width="240" height="90" loading="lazy" alt="bathtub: its plan symbol, and the 3D preview of the same source"> | a rounded rim and an inset well whose **foot end is a near half-circle** and whose head end is nearly square, two taps on the head deck and the waste beside them | 1700 × 700 | derived | ✓ |
-| `bidet` | <img src="../docs-site/public/catalogue/bidet.png" width="240" height="90" loading="lazy" alt="bidet: its plan symbol, and the 3D preview of the same source"> | an oval bowl with its rim, a small tap deck standing on the bowl's rear edge with its tap and jet, and the waste — a `wc` with no cistern | 400 × 700 | derived | ✓ |
+| `bidet` | <img src="../docs-site/public/catalogue/bidet.png" width="240" height="90" loading="lazy" alt="bidet: its plan symbol, and the 3D preview of the same source"> | one body, **flat at the back** with rounded corners and **round at the front**, a four-centre oval bowl let into it, two valves and the spout between them at the back, the jet from the spout into the bowl, and the waste — a `wc` with no cistern | 400 × 700 | derived | ✓ |
 | `urinal` | <img src="../docs-site/public/catalogue/urinal.png" width="240" height="90" loading="lazy" alt="urinal: its plan symbol, and the 3D preview of the same source"> | a **U** bowl run to the wall face — square at the back, a semicircle at the front — with its rim, the flush plate across its back and the waste | 400 × 350 | derived | ✓ |
 | `mirror` | <img src="../docs-site/public/catalogue/mirror.png" width="240" height="90" loading="lazy" alt="mirror: its plan symbol, and the 3D preview of the same source"> | the glass, with a run of 45° reflection ticks across it — one per four depths of length, three to twelve | 900 × 50 | derived | ✓ |
 | `towel_rail` · `towel_radiator` | <img src="../docs-site/public/catalogue/towel_rail.png" width="240" height="90" loading="lazy" alt="towel_rail: its plan symbol, and the 3D preview of the same source"> | the rail seen from above as one tube between a **stile** at each end, the two wall brackets, and a **towel** hung over the middle | 500 × 120 | derived | |
@@ -214,21 +217,21 @@ not, because a mirror over a console table does not make a room a bathroom.
 | `kitchen_sink` · `sink` | <img src="../docs-site/public/catalogue/kitchen_sink.png" width="240" height="90" loading="lazy" alt="kitchen_sink: its plan symbol, and the 3D preview of the same source"> | counter slab, a centred rounded bowl with a waste, a tap ring with its spout at the back — **two bowls** from aspect 2, and a **drainer board with four grooves on each side** once the run leaves room for them; symmetric at every size | 800 × 600 | derived | ✓ |
 | `counter` · `worktop` | <img src="../docs-site/public/catalogue/counter.png" width="240" height="90" loading="lazy" alt="counter: its plan symbol, and the 3D preview of the same source"> | slab with an upstand line near the back, a front-edge line near the front and a division tick at every 600 mm base-cabinet module boundary between them (none on a run shorter than two modules) | 600 × 600 | derived | ✓ |
 | `stove` · `hob` · `cooktop` | <img src="../docs-site/public/catalogue/stove.png" width="240" height="90" loading="lazy" alt="stove: its plan symbol, and the 3D preview of the same source"> | slab with the glass hob plate, four burners as concentric rings — **the large pair along the back, the small pair in front** — and a row of four control knobs along the front | 600 × 600 | derived | ✓ |
-| `fridge` · `refrigerator` | <img src="../docs-site/public/catalogue/fridge.png" width="240" height="90" loading="lazy" alt="fridge: its plan symbol, and the 3D preview of the same source"> | carcass, the door's face line across the front, the handle bar — and, **by aspect**, a vertical door split when it is a side-by-side | 600 × 650 | derived | ✓ |
+| `fridge` · `refrigerator` | <img src="../docs-site/public/catalogue/fridge.png" width="240" height="90" loading="lazy" alt="fridge: its plan symbol, and the 3D preview of the same source"> | five rear vents and a straight recessed pull, centred on an upright or on the larger leaf beside a vertical door seam on a side-by-side | 600 × 650 | derived | ✓ |
 | `oven` | <img src="../docs-site/public/catalogue/oven.png" width="240" height="90" loading="lazy" alt="oven: its plan symbol, and the 3D preview of the same source"> | carcass, three control knobs on the back edge, and the door with its glass window and handle bar — **plus four burners when the footprint is wide enough to be a range**, its knobs moving to a rail under the hob | — | free | |
-| `dishwasher` | <img src="../docs-site/public/catalogue/dishwasher.png" width="240" height="90" loading="lazy" alt="dishwasher: its plan symbol, and the 3D preview of the same source"> | carcass, the tub's inset panel with two rack rails, the control strip across the door, and the handle bar | 600 × 600 | derived | ✓ |
+| `dishwasher` | <img src="../docs-site/public/catalogue/dishwasher.png" width="240" height="90" loading="lazy" alt="dishwasher: its plan symbol, and the 3D preview of the same source"> | a plate rack with four straight teeth crossing two rails, a control strip and a wide recessed pull along the front | 600 × 600 | derived | ✓ |
 | `island` | <img src="../docs-site/public/catalogue/island.png" width="240" height="90" loading="lazy" alt="island: its plan symbol, and the 3D preview of the same source"> | worktop, the line the seating overhang starts at along the front, and — **by aspect** — a hob plate with four burners or a sink bowl with its tap at one end | — | free | |
 | `upper_cabinet` · `wall_cabinet` | <img src="../docs-site/public/catalogue/upper_cabinet.png" width="240" height="90" loading="lazy" alt="upper_cabinet: its plan symbol, and the 3D preview of the same source"> | the outline, a door-face line across the front band and a door split at every 600 mm module boundary (none on a run shorter than two modules), drawn **entirely dashed** | 600 × 350 | derived | ✓ |
 | `washer` · `washing_machine` | <img src="../docs-site/public/catalogue/washer.png" width="240" height="90" loading="lazy" alt="washer: its plan symbol, and the 3D preview of the same source"> | carcass, the control strip across the back with its dial and button, and the door ring with a **white porthole** | 600 × 600 | derived | ✓ |
-| `dryer` | <img src="../docs-site/public/catalogue/dryer.png" width="240" height="90" loading="lazy" alt="dryer: its plan symbol, and the 3D preview of the same source"> | the same carcass, its dial on the centre line, an **empty** drum with a gasket ring inside it where the washer has its porthole, and the lint-filter slot across the front | 600 × 600 | derived | ✓ |
-| `laundry_sink` · `laundry_tub` | <img src="../docs-site/public/catalogue/laundry_sink.png" width="240" height="90" loading="lazy" alt="laundry_sink: its plan symbol, and the 3D preview of the same source"> | slab with **one** deep bowl, the step down to its floor, its waste, and a tap ring with its spout | 600 × 500 | derived | ✓ |
+| `dryer` | <img src="../docs-site/public/catalogue/dryer.png" width="240" height="90" loading="lazy" alt="dryer: its plan symbol, and the 3D preview of the same source"> | centred dial, open drum with three horizontal lint-filter slots that shorten towards the front, and a service recess | 600 × 600 | derived | ✓ |
+| `laundry_sink` · `laundry_tub` | <img src="../docs-site/public/catalogue/laundry_sink.png" width="240" height="90" loading="lazy" alt="laundry_sink: its plan symbol, and the 3D preview of the same source"> | one deep bowl, a tap ring and spout, an exposed waste and two wash ribs towards the front | 600 × 500 | derived | ✓ |
 | `water_heater` · `boiler` | <img src="../docs-site/public/catalogue/water_heater.png" width="240" height="90" loading="lazy" alt="water_heater: its plan symbol, and the 3D preview of the same source"> | the cylinder in plan, its jacket ring, and two pipe stubs running back to the wall | 600 × 600 | derived | ✓ |
 | `range_hood` | <img src="../docs-site/public/catalogue/range_hood.png" width="240" height="90" loading="lazy" alt="range_hood: its plan symbol, and the 3D preview of the same source"> | the hood outline with a fan ring, four blade radials and a hub ring, drawn **entirely dashed** | 900 × 500 | derived | ✓ |
 | `microwave` | <img src="../docs-site/public/catalogue/microwave.png" width="240" height="90" loading="lazy" alt="microwave: its plan symbol, and the 3D preview of the same source"> | carcass, the door frame and its glass window over the left three-quarters, and the keypad strip with three buttons on the right | 500 × 400 | derived | |
 | `bar_counter` | <img src="../docs-site/public/catalogue/bar_counter.png" width="240" height="90" loading="lazy" alt="bar_counter: its plan symbol, and the 3D preview of the same source"> | the worktop over the back of the footprint, the overhang line, and **1.2 stool seats per counter-depth of run**, one to eight | 1800 × 600 | derived | |
 | `pantry` · `tall_cabinet` · `larder` | <img src="../docs-site/public/catalogue/pantry.png" width="240" height="90" loading="lazy" alt="pantry: its plan symbol, and the 3D preview of the same source"> | carcass, the door-front line, a door per 0.9 depths of width (one to four) with a centred pull, and the **tall-unit cross** — two diagonals over the carcass, the drafting mark for joinery that rises to the ceiling | 600 × 600 | derived | |
 | `wall_ac` · `split_ac` · `air_conditioner` · `ac_indoor` | <img src="../docs-site/public/catalogue/wall_ac.png" width="240" height="90" loading="lazy" alt="wall_ac: its plan symbol, and the 3D preview of the same source"> | the indoor unit of a split air conditioner, hung above the cut plane and so drawn **entirely dashed**: the casing, the filter line behind, the louvre and the air outlet along its front | 900 × 250 | derived | ✓ |
-| `condenser` · `ac_outdoor` · `outdoor_unit` · `heat_pump` | <img src="../docs-site/public/catalogue/condenser.png" width="240" height="90" loading="lazy" alt="condenser: its plan symbol, and the 3D preview of the same source"> | the outdoor unit: the casing, the coil face along its back, and the fan grille **centred** in it — a ring, four guard spokes and the hub | 850 × 350 | derived |  |
+| `condenser` · `ac_outdoor` · `outdoor_unit` · `heat_pump` | <img src="../docs-site/public/catalogue/condenser.png" width="240" height="90" loading="lazy" alt="condenser: its plan symbol, and the 3D preview of the same source"> | rear coil line and a central fan with four mirror-paired blades and a hub, flanked by up to three air intakes on each side where space permits | 850 × 350 | derived |  |
 | `chest_freezer` | <img src="../docs-site/public/catalogue/chest_freezer.png" width="240" height="90" loading="lazy" alt="chest_freezer: its plan symbol, and the 3D preview of the same source"> | the cabinet, its lid inset from it, the hinge line along the back, and the lid's handle on the front edge | 1100 × 650 | derived |  |
 | `wine_fridge` · `wine_cooler` | <img src="../docs-site/public/catalogue/wine_fridge.png" width="240" height="90" loading="lazy" alt="wine_fridge: its plan symbol, and the 3D preview of the same source"> | an under-counter cooler: the top, the **glass door** along the front with its handle bar, and three bottle shelves **dashed** under the top | 600 × 600 | derived |  |
 
@@ -273,10 +276,10 @@ cabinet's door line and splits run edge to edge, a hood's fan is a ring about th
 | `double_bed` | <img src="../docs-site/public/catalogue/double_bed.png" width="240" height="90" loading="lazy" alt="double_bed: its plan symbol, and the 3D preview of the same source"> | the same drawing — two pillows from a mattress aspect of 0.6, so at their catalogued sizes both draw two | 1800 × 2000 | derived | |
 | `nightstand` · `bedside_table` | <img src="../docs-site/public/catalogue/nightstand.png" width="240" height="90" loading="lazy" alt="nightstand: its plan symbol, and the 3D preview of the same source"> | carcass and the top's edge bevel, the **lamp standing toward the back** (a white shade with the bulb ring inside it), and the drawer front with its pull on the room side | 450 × 400 | derived | |
 | `wardrobe` · `robe` · `closet` | <img src="../docs-site/public/catalogue/wardrobe.png" width="240" height="90" loading="lazy" alt="wardrobe: its plan symbol, and the 3D preview of the same source"> | carcass, the door-front line near the front face, a divider between **door bays**, and in every bay the hanging rail at mid-depth (**dashed** — hidden inside the closed cabinet) with short hanger strokes across it | 1800 × 600 | derived | |
-| `bunk_bed` | <img src="../docs-site/public/catalogue/bunk_bed.png" width="240" height="90" loading="lazy" alt="bunk_bed: its plan symbol, and the 3D preview of the same source"> | the bed's frame and headboard band, the lower mattress with its pillow at the head, the upper bunk and its guard rail **dashed** over it, and the ladder at the foot | 1000 × 2000 | derived | |
-| `crib` · `cot` | <img src="../docs-site/public/catalogue/crib.png" width="240" height="90" loading="lazy" alt="crib: its plan symbol, and the 3D preview of the same source"> | carcass, the mattress inside it with its blanket and turned-down band, and the **rail bars down both long faces** | 700 × 1300 | derived | |
+| `bunk_bed` | <img src="../docs-site/public/catalogue/bunk_bed.png" width="240" height="90" loading="lazy" alt="bunk_bed: its plan symbol, and the 3D preview of the same source"> | a pillow inside the lower mattress, a **dashed** upper deck and an open ladder with two rails and three rungs joining the deck to the foot of the frame | 1000 × 2000 | derived | |
+| `crib` · `cot` | <img src="../docs-site/public/catalogue/crib.png" width="240" height="90" loading="lazy" alt="crib: its plan symbol, and the 3D preview of the same source"> | a rounded frame with **seven bars on each long side** at catalogue size and a blanket spanning the mattress, with a shallow curved fold | 700 × 1300 | derived | |
 | `dresser` · `chest_of_drawers` | <img src="../docs-site/public/catalogue/dresser.png" width="240" height="90" loading="lazy" alt="dresser: its plan symbol, and the 3D preview of the same source"> | carcass and, on the room side, a row of **drawer fronts** (one per 0.8 depths of width) each with its pull | 1200 × 500 | derived | |
-| `vanity` · `dressing_table` | <img src="../docs-site/public/catalogue/vanity.png" width="240" height="90" loading="lazy" alt="vanity: its plan symbol, and the 3D preview of the same source"> | top, the mirror band **dashed** across the wall side, a drawer pedestal with its pull at each end, and the stool between them | 1200 × 500 | derived | |
+| `vanity` · `dressing_table` | <img src="../docs-site/public/catalogue/vanity.png" width="240" height="90" loading="lazy" alt="vanity: its plan symbol, and the 3D preview of the same source"> | a **dashed** curved mirror against the wall and two drawer pedestals flanking a round stool with a stitched seat | 1200 × 500 | derived | |
 | `hospital_bed` | <img src="../docs-site/public/catalogue/hospital_bed.png" width="240" height="90" loading="lazy" alt="hospital_bed: its plan symbol, and the 3D preview of the same source"> | the frame with a panel across the **head and the foot**, four **split side rails**, the mattress with the joints of its articulated deck, and the pillow — made, so no folded corner | 1000 × 2200 | derived | |
 
 None of these carries `requiresWall` — a bed needs no pipe — but all nine are
@@ -297,7 +300,7 @@ pen.
 | `sofa` · `couch` | <img src="../docs-site/public/catalogue/sofa.png" width="240" height="90" loading="lazy" alt="sofa: its plan symbol, and the 3D preview of the same source"> | rounded body, an arm at each end running the full depth, and a row of back and seat **cushions** — one per 0.62 depths of seat, up to four | — | free | |
 | `armchair` | <img src="../docs-site/public/catalogue/armchair.png" width="240" height="90" loading="lazy" alt="armchair: its plan symbol, and the 3D preview of the same source"> | the `sofa` construction with **one** cushion and broader arms | — | free | |
 | `coffee_table` | <img src="../docs-site/public/catalogue/coffee_table.png" width="240" height="90" loading="lazy" alt="coffee_table: its plan symbol, and the 3D preview of the same source"> | **hard** top with softly eased corners and a **white inset panel** (the glass or tray) a tenth of the short side in; no legs — they are under the top | — | symmetric | |
-| `tv_unit` | <img src="../docs-site/public/catalogue/tv_unit.png" width="240" height="90" loading="lazy" alt="tv_unit: its plan symbol, and the 3D preview of the same source"> | carcass, the door splits and one pull per door on the room side, and the **television** standing on its back edge — a slim panel on a foot plate | 1500 × 450 | derived | |
+| `tv_unit` | <img src="../docs-site/public/catalogue/tv_unit.png" width="240" height="90" loading="lazy" alt="tv_unit: its plan symbol, and the 3D preview of the same source"> | carcass, the door splits and one pull per door on the room side, and the **television** standing on its back edge — a slim panel on a foot plate, so it already draws its TV: do not hang a `tv` over it | 1500 × 450 | derived | |
 | `table` | <img src="../docs-site/public/catalogue/table.png" width="240" height="90" loading="lazy" alt="table: its plan symbol, and the 3D preview of the same source"> | **hard** top and one bevel line just inside it — exactly the `dining_table`'s top, without the chairs; no legs — they are under the top | — | symmetric | |
 | `dining_table` | <img src="../docs-site/public/catalogue/dining_table.png" width="240" height="90" loading="lazy" alt="dining_table: its plan symbol, and the 3D preview of the same source"> | the table inside a chair-zone band, **with the chairs tucked under it** | — | symmetric | |
 | `chair` | <img src="../docs-site/public/catalogue/chair.png" width="240" height="90" loading="lazy" alt="chair: its plan symbol, and the 3D preview of the same source"> | a rounded upholstered seat and a pill-ended **backrest bar** along the rear edge | — | free | |
@@ -308,7 +311,7 @@ pen.
 | `sideboard` · `buffet` | <img src="../docs-site/public/catalogue/sideboard.png" width="240" height="90" loading="lazy" alt="sideboard: its plan symbol, and the 3D preview of the same source"> | carcass, the door splits along the run, and one pull per door on the room edge | 1600 × 450 | derived | |
 | `loveseat` · `sofa_2` | <img src="../docs-site/public/catalogue/loveseat.png" width="240" height="90" loading="lazy" alt="loveseat: its plan symbol, and the 3D preview of the same source"> | the `sofa` construction with its cushion count **pinned at two seats**, whatever the footprint | 1500 × 850 | free | |
 | `chaise` | <img src="../docs-site/public/catalogue/chaise.png" width="240" height="90" loading="lazy" alt="chaise: its plan symbol, and the 3D preview of the same source"> | the `sofa` construction with **one** arm (the left) and the other end **open**: a row of back cushions and one long seat cushion you lie along | 1600 × 800 | free | |
-| `tv` | <img src="../docs-site/public/catalogue/tv.png" width="240" height="90" loading="lazy" alt="tv: its plan symbol, and the 3D preview of the same source"> | a slim panel on the room face and the wall bracket behind it — **not** the `tv_unit`, which is a carcass | 1200 × 80 | derived | |
+| `tv` | <img src="../docs-site/public/catalogue/tv.png" width="240" height="90" loading="lazy" alt="tv: its plan symbol, and the 3D preview of the same source"> | a slim panel on the room face and the wall bracket behind it — **not** the `tv_unit`, which is a carcass; hangs clear of the floor, so a low unit (a `sideboard`, a `dresser`) may stand under it | 1200 × 80 | derived | |
 | `coat_rack` | <img src="../docs-site/public/catalogue/coat_rack.png" width="240" height="90" loading="lazy" alt="coat_rack: its plan symbol, and the 3D preview of the same source"> | a round base, the pole, and four hook arms on the diagonals, each ending in a knob | 400 × 400 | symmetric | |
 | `shoe_cabinet` | <img src="../docs-site/public/catalogue/shoe_cabinet.png" width="240" height="90" loading="lazy" alt="shoe_cabinet: its plan symbol, and the 3D preview of the same source"> | slim carcass, the door splits, and a long **finger-pull** along the front of each door | 800 × 300 | derived | |
 | `sofa_l` · `corner_sofa` | <img src="../docs-site/public/catalogue/sofa_l.png" width="240" height="90" loading="lazy" alt="sofa_l: its plan symbol, and the 3D preview of the same source"> | the `sofa` construction round an L: the back run along the rear edge, the return down the **left**, a **square corner seat**, an arm at each free end, and the fourth quadrant left as open floor | 2600 × 1600 | free | |
@@ -340,6 +343,16 @@ and a wall-mounted panel is 80, so a plan that draws the first where the second 
 taken 370 mm of walkway away. Both are `directional`, and the symbols differ: the console has a
 carcass, door splits and pulls on the room side, and a television standing on its back edge; the
 mounted panel is a slim slab on the room face and the bracket behind it, and nothing else.
+
+**A wall-mounted `tv` over a low unit is not an overlap.** The panel hangs clear of the floor, so
+a unit low enough to stand under it is the arrangement and `W_FURNITURE_OVERLAP` stays quiet: a
+`sideboard` (`buffet`), a `dresser` (`chest_of_drawers`), a `console_table`, a `radiator` or a
+`bench`. That list is positive and short on purpose: anything else under a TV still warns, a
+`fireplace`'s mantel, a tall unit (a `wardrobe`, a `fridge`), a `desk` and a second TV included. A
+TV over a `tv_unit` warns too, because the console already draws its own television and the plan
+would show two: for a wall-mounted TV above a media console, draw the console as a `sideboard`
+(`furniture sideboard against r.left offset 2200 size 1800x450` under
+`furniture tv against r.left offset 2200 size 1400x100`).
 
 **`fireplace` and `radiator` are not `requiresWall`, and both are genuinely serviced.** That
 flag means the piece cannot work without a wall *behind* it, and neither of these can be
@@ -443,7 +456,7 @@ the ground hatch under them is painted out and the crown reads as one mass.
 | `outdoor_table` · `patio_table` | <img src="../docs-site/public/catalogue/outdoor_table.png" width="240" height="90" loading="lazy" alt="outdoor_table: its plan symbol, and the 3D preview of the same source"> | the dining table's language — the top inside a chair band, chairs tucked under it — round with four chairs when near-square, rectangular with chairs down the sides otherwise, and the parasol hole | — | symmetric | |
 | `outdoor_chair` · `patio_chair` | <img src="../docs-site/public/catalogue/outdoor_chair.png" width="240" height="90" loading="lazy" alt="outdoor_chair: its plan symbol, and the 3D preview of the same source"> | the dining chair's seat and backrest with an **arm** down each side and slat joints across the seat | — | free | |
 | `umbrella` · `parasol` | <img src="../docs-site/public/catalogue/umbrella.png" width="240" height="90" loading="lazy" alt="umbrella: its plan symbol, and the 3D preview of the same source"> | an eight-panel canopy sagging between its ribs, the ribs, and the pole | — | symmetric | |
-| `bicycle` · `bike` | <img src="../docs-site/public/catalogue/bicycle.png" width="240" height="90" loading="lazy" alt="bicycle: its plan symbol, and the 3D preview of the same source"> | from above: two narrow **tyres** in line, the frame between them, the saddle, the handlebar across the front tyre, and the cranks with their pedals | — | free | |
+| `bicycle` · `bike` | <img src="../docs-site/public/catalogue/bicycle.png" width="240" height="90" loading="lazy" alt="bicycle: its plan symbol, and the 3D preview of the same source"> | from above: two narrow **tyres** in line, one top tube from under the saddle to the bar, the saddle **tapering** from a broad round back to a short nose, the handlebar across the front tyre with its **ends swept back** towards the rider, and the cranks with their rounded pedals | — | free | |
 | `motorcycle` | <img src="../docs-site/public/catalogue/motorcycle.png" width="240" height="90" loading="lazy" alt="motorcycle: its plan symbol, and the 3D preview of the same source"> | from above: the two tyres (the rear wider), the body narrowing to tail and headstock over them, the seat, the tank, and the handlebar with its mirrors | — | free | |
 | `hot_tub` · `spa` | <img src="../docs-site/public/catalogue/hot_tub.png" width="240" height="90" loading="lazy" alt="hot_tub: its plan symbol, and the 3D preview of the same source"> | the rounded shell, the water, the moulded bench round a sunken footwell, and a seat division mid-side | — | symmetric | |
 | `swing` · `swing_set` | <img src="../docs-site/public/catalogue/swing.png" width="240" height="90" loading="lazy" alt="swing: its plan symbol, and the 3D preview of the same source"> | the top beam, an A-frame splaying to two feet at each end, and two seats hung on their chains | — | free | |
@@ -656,7 +669,7 @@ shower(6000, 5000)
 Imports need a filesystem, so they work from the CLI and the library but not in the
 browser playground — the flagship `examples/studio.arch` uses inline `furniture` for
 exactly this reason. `examples/furnished-flat.arch` is the worked example: a two-bedroom
-flat furnished with twenty-nine of the thirty-six kinds across all five domains,
+flat furnished with thirty-eight of the hundred and nineteen families across all five domains,
 `archlang validate --strict` clean.
 
 ## Furnishing empty rooms — `archlang finish`
@@ -697,7 +710,14 @@ run becomes sink, worktop, stove, a second worktop, then the fridge, so a cook h
 side of the hob (the NKBA Kitchen Planning Guidelines, guideline 17, ask 12 in, 305 mm, on one side
 and 15 in, 381 mm, on the other; either module is a full landing). Where the room cannot hold that
 run with every piece of the first layout, the fridge included, the first layout is written as it
-was, with the hob landed on one side.
+was. When that first layout leaves the hob short of a landing (`W_HOB_NO_LANDING`), two more
+layouts are tried: the same run without the optional pieces the first layout left out, and the
+hob's run laid first (worktop, hob, worktop, at each place the room's walls offer one) with the
+sink and the other pieces round it. The first one the never-worse check accepts is written; the
+second worktop is then the one piece a room may hold past the table's eight. A kitchen furnished
+one piece at a time is tried the same way. Only where none of them lands the hob is the first
+layout kept, and the room's note in `unresolved` names `W_HOB_NO_LANDING`, the one code `finish`
+names instead of refusing.
 
 A WC stands with its centreline at least as far from each side face as `W_WC_SIDE_CLEARANCE`
 asks under `accessibility-advisory` (450 mm; [analysis](analysis.md)), the strictest ruleset the
@@ -725,7 +745,9 @@ otherwise leaves the first layout as it was.
 - **Relative placement.** A services fixture is written `against wall <id> offset …`; a
   free-standing piece `in <room> anchor … flush size WxH rotate …`. Never `at (x,y)`.
 - **Never worse.** A room's pieces are kept only when the plan still compiles and raises no
-  diagnostic it did not have. Otherwise the next position is tried. When a required piece has no
+  diagnostic it did not have, `W_HOB_NO_LANDING` aside: a kitchen is kept even where no layout
+  lands its hob both sides, and then its note in `unresolved` names that code (above). Otherwise
+  the next position is tried. When a required piece has no
   position, the room is left empty and named in `unresolved` with the code that blocked it. An
   optional piece that does not fit is left out.
 - **Scope.** Rectangular rooms, and polygons whose every edge is horizontal or vertical: in those a piece stands only where an anchor or a named wall can say, on the outermost runs and the corners that are vertices of the ring, never against a notch edge. A circle or a slanted polygon is reported in `unresolved` and left as it is. A room
@@ -740,7 +762,7 @@ otherwise leaves the first layout as it was.
   `against wall <id>` mean that storey's room and wall when the same id stands on another level. A
   piece keeps off a shaft's flights and landings, and a flight that passes through the floor from
   the storey above or below. "Never worse" is judged storey by storey: no storey may gain a
-  diagnostic, whatever another storey lost. `changes` and `unresolved` entries carry the `level`.
+  diagnostic (`W_HOB_NO_LANDING` only where a note names it, as above), whatever another storey lost. `changes` and `unresolved` entries carry the `level`.
 - **Time.** Each check of the "never worse" gate compiles and lints the whole building, so `finish`
   takes longer as storeys are added, and it grows faster than the storey count. As one measurement,
   not a promise: `--only furnish` on the same floor of seven furnished rooms and a hall took about
@@ -756,7 +778,7 @@ furniture and fixture rules (each documented in the [error catalog](error-codes.
 | `W_FIXTURE_FLOATING` | a **services** fixture — plumbed, vented, or hung off the wall (WC, basin, shower, bath, sink, counter, stove, fridge, dishwasher, washer, dryer, upper cabinet) — placed away from any wall |
 | `W_FIXTURE_BACK_TO_ROOM` | a piece that *is* against a wall but faces the wrong way — its back (cistern, tap, nosing, headboard, wardrobe door line, bookshelf's open face) turned to the room. Carries a `rotate` fix when one edge is unambiguously the back. Arranged seating never trips it, nor does a piece standing side-on or end-on: one that touches the wall only with a side or an end its footprint rules out as a back, its front off the wall too (a bed lengthwise along it, a wardrobe end-on), unless it is a services or wall-mounted piece (radiator, fireplace, TV, EV charger). Write that layout `at` or `in <room> anchor <edge> flush` with a `rotate`, since `against` always backs a piece onto the wall |
 | `W_FIXTURE_WRONG_ROOM` | a piece declared `in <room>` whose **footprint** does not sit on that room's floor (100 mm of overhang is allowed — a room edge is a wall centreline) |
-| `W_FURNITURE_OVERLAP` | two pieces overlapping by more than 1 mm on both axes — **except** an underlay and a piece standing on it (a sofa on a rug), which is the arrangement |
+| `W_FURNITURE_OVERLAP` | two pieces overlapping by more than 1 mm on both axes — **except** pieces at different heights, which is the arrangement: an underlay and a piece standing on it (a sofa on a rug), an overhead piece and what stands under it (a hood over a hob), and a wall-hung `tv` over a low unit (a sideboard, a chest of drawers). A `tv` over anything else still warns, a fireplace or a `tv_unit` (which draws its own TV) included |
 | `W_FURN_CLEARANCE` | a fixture's frontal use-space blocked by free-standing furniture (an underlay never counts as the blocker) |
 | `W_ROOM_NO_FIXTURE` | a bath / WC / kitchen room with none of the relevant fixtures |
 | `W_SWING_OBSTRUCTED` | a door leaf or swing arc sweeping onto a fixture |

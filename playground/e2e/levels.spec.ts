@@ -1,7 +1,16 @@
 import { expect, type Download, type Page, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { describe, describeLevel, lint } from "../../src/index.js";
-import { downloadFromShare, pickPlan, setEditorSource, waitForPlan, watchForProblems } from "./fixtures.js";
+import {
+  chooseLink,
+  downloadFromShare,
+  openShare,
+  pickPlan,
+  setEditorSource,
+  shareHash,
+  waitForPlan,
+  watchForProblems,
+} from "./fixtures.js";
 
 /**
  * The STOREY SWITCHER — the control that picks which level of a multi-storey plan the
@@ -29,6 +38,7 @@ import { downloadFromShare, pickPlan, setEditorSource, waitForPlan, watchForProb
  * download opens the Share menu first.
  */
 
+const RIVERSIDE = readFileSync(new URL("../../examples/showcase/riverside-house.arch", import.meta.url), "utf8");
 const TOWNHOUSE = readFileSync(new URL("../../examples/townhouse.arch", import.meta.url), "utf8");
 
 /**
@@ -187,10 +197,14 @@ test.describe("storey switcher", () => {
     await expect(page.locator('[role="tablist"] > [role="tab"]')).toHaveCount(4);
     await expect(levelButtons(page)).toHaveCount(0);
 
-    // And the panels are the whole-plan read: no narrowing marker anywhere, and the
-    // full whole-building tick, which is only sayable when nothing is hidden.
+    // Studio's whole-plan read includes its sheet warning, with no storey filter.
     await page.locator("#tab-checks").click();
     await expect(page.locator("#lintOutput .lint-narrowed")).toHaveCount(0);
+    await expect(page.locator("#lintOutput .lintrow > code")).toHaveText(["W_SCALE_WITHOUT_PAPER"]);
+
+    // A clean single-storey plan still gets the full whole-building verdict.
+    await pickPlan(page, "One room");
+    await page.locator("#tab-checks").click();
     await expect(page.locator("#lintOutput .ok")).toContainText("every room is reachable");
   });
 
@@ -268,6 +282,23 @@ test.describe("storey switcher", () => {
     await expect(out.locator(".empty")).toHaveCount(0);
   });
 
+  test("typing can temporarily remove the picked storey and restore it", async ({ page }) => {
+    const src = `plan "Two floors" {
+      level 1 { room at (0,0) size 3000x4000 label "Lower" }
+      level 2 { room at (0,0) size 4000x4000 label "Upper" }
+    }`;
+    await page.goto(`/${await shareHash(src)}&level=2&edit`);
+    await waitForPlan(page);
+    const pressed = page.locator('#storeys button[aria-pressed="true"]');
+    await expect(pressed).toHaveText("L2");
+    await setEditorSource(page, src.replace("level 2", "level 3"));
+    await expect(pressed).toHaveText("L1");
+    await expect(page.locator("#linkLevel")).toContainText("L1");
+    await setEditorSource(page, src);
+    await expect(pressed).toHaveText("L2");
+    await expect(page.locator("#linkLevel")).toContainText("L2");
+  });
+
   test("the selection resets to the lowest storey when another example is loaded", async ({ page }) => {
     await page.goto("/");
     await waitForPlan(page);
@@ -280,5 +311,78 @@ test.describe("storey switcher", () => {
     await pickExample(page, "Two-storey (2 levels)");
     await expect(levelButtons(page)).toHaveCount(2);
     await expect(levelButtons(page).nth(0)).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+test.describe("Riverside House full links", () => {
+  const pressed = (page: Page) => page.locator('#storeys button[aria-pressed="true"]');
+  const clipboard = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
+
+  test("the copied link reopens at Reading room, then follows L1 without pinning a reload", async ({ page }) => {
+    const hash = await shareHash(RIVERSIDE);
+    await page.goto(`/${hash}&level=2`);
+    await waitForPlan(page);
+    await expect(pressed(page)).toHaveText("L2");
+    await expect(page.locator(".pz-stage svg")).toContainText(/Reading\s*room/i);
+    expect(new URL(page.url()).hash).toBe(hash);
+    await openShare(page);
+    await expect(page.locator("#linkLevel")).toContainText("L2");
+    await page.evaluate(() => navigator.clipboard.writeText(""));
+    await chooseLink(page, "full");
+    await expect.poll(() => clipboard(page)).toMatch(/&level=2$/);
+    const href = await clipboard(page);
+    const reopened = await page.context().newPage();
+    await reopened.goto(href);
+    await waitForPlan(reopened);
+    await expect(pressed(reopened)).toHaveText("L2");
+    await expect(reopened.locator(".pz-stage svg")).toContainText(/Reading\s*room/i);
+    await reopened.close();
+    await page.bringToFront();
+    await levelButtons(page).nth(0).click();
+    await expect(pressed(page)).toHaveText("L1");
+    await openShare(page);
+    await expect(page.locator("#linkLevel")).toContainText("L1");
+    await chooseLink(page, "full");
+    await expect.poll(() => clipboard(page)).toMatch(/&level=1$/);
+    // Copy recompresses in the browser. Its source token can differ from the Node fixture.
+    expect(new URL(page.url()).hash).toMatch(/^#z=[A-Za-z0-9_-]+$/);
+    expect(await clipboard(page)).toBe(`${page.url()}&level=1`);
+    await levelButtons(page).nth(1).click();
+    await expect(pressed(page)).toHaveText("L2");
+    await page.reload();
+    await waitForPlan(page);
+    await expect(pressed(page)).toHaveText("L1");
+    await page.evaluate(() => navigator.clipboard.writeText(""));
+    await chooseLink(page, "full");
+    await expect.poll(() => clipboard(page)).toMatch(/#z=[A-Za-z0-9_-]+$/);
+    expect(await clipboard(page)).toBe(page.url());
+  });
+
+  test("replacing a linked plan with a single storey clears the note and the link target", async ({ page }) => {
+    await page.goto(`/${await shareHash(RIVERSIDE)}&level=2`);
+    await waitForPlan(page);
+    await expect(pressed(page)).toHaveText("L2");
+    await pickExample(page, "Studio (1BR)");
+    await expect(page.locator("#storeys")).toBeHidden();
+    await openShare(page);
+    await expect(page.locator("#linkLevel")).toBeHidden();
+    await page.evaluate(() => navigator.clipboard.writeText(""));
+    await chooseLink(page, "full");
+    await expect.poll(() => clipboard(page)).toMatch(/#z=[A-Za-z0-9_-]+$/);
+  });
+
+  test("a missing storey is explained once, and the next copy names the actual page", async ({ page }) => {
+    await page.goto(`/${await shareHash(RIVERSIDE)}&level=9`);
+    await waitForPlan(page);
+    const message = "This link's storey L9 isn't in this plan. Showing L1.";
+    await expect(page.locator("#statusText")).toHaveText(message);
+    await expect(pressed(page)).toHaveText("L1");
+    await page.locator("#statusDismiss").click();
+    await page.evaluate(() => navigator.clipboard.writeText(""));
+    await chooseLink(page, "full");
+    await expect.poll(() => clipboard(page)).toMatch(/&level=1$/);
+    await levelButtons(page).nth(1).click();
+    await expect(pressed(page)).toHaveText("L2");
+    await expect(page.locator("#statusText")).not.toHaveText(message);
   });
 });

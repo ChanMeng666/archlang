@@ -27,6 +27,9 @@ export const JUNCTION_EPS = 1e-6;
  */
 export const JUNCTION_NIB_DEFAULTS = Object.freeze({ minJunctionNibMm: 100, junctionNibThicknessRatio: 0.5 });
 
+export const requiredOpeningNib = (thickness: number): number =>
+  Math.max(JUNCTION_NIB_DEFAULTS.minJunctionNibMm, thickness * JUNCTION_NIB_DEFAULTS.junctionNibThicknessRatio);
+
 /** A meeting wall's footprint on a host run, in the host's along-run coordinates. */
 export interface JunctionSpan {
   lo: number;

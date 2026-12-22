@@ -253,7 +253,8 @@ function hostHeightAuthored(host: WallSegment | null, walls: readonly RWall[]): 
  * glazing with no glass in it, and `E_OPENING_ABOVE_WALL` for a head above the wall the
  * opening is cut in. The returned numbers are always usable — a refused value falls back
  * to its default — so a downstream consumer never meets a nonsense datum even on a plan
- * that failed to compile.
+ * that failed to compile. `_head` is the head as written, before the host wall's height clamps it,
+ * and is absent when the statement writes none (or a refused one).
  */
 export function resolveOpeningHeights(
   ctx: ResolveCtx,
@@ -262,7 +263,7 @@ export function resolveOpeningHeights(
   defaults: { sill: number; head: number },
   host: WallSegment | null,
   stmtSpan?: Span,
-): { sill: number; head: number } {
+): { sill: number; head: number; _head?: number } {
   const wallHeight = hostWallHeight(host, ctx.walls, ctx.storeyHeight);
 
   let sill = defaults.sill;
@@ -273,9 +274,10 @@ export function resolveOpeningHeights(
   }
 
   let head = defaults.head;
+  let written: number | undefined;
   if (clauses.head !== undefined) {
     const v = evaluateIn(ctx, clauses.head);
-    if (isDrawableHeight(v)) head = v;
+    if (isDrawableHeight(v)) written = head = v;
     else ctx.diag(heightRangeDiagnostic(subject, "head", v, clauses.headSpan ?? stmtSpan));
   }
 
@@ -339,7 +341,7 @@ export function resolveOpeningHeights(
     if (sill >= head) sill = 0;
   }
 
-  return { sill, head };
+  return { sill, head, ...(written !== undefined ? { _head: written } : {}) };
 }
 
 /**
@@ -532,12 +534,17 @@ function statementAuthorsHeights(s: Statement): boolean {
     case "stair":
     case "elevator":
     case "escalator":
+    // A roof's declared planes (`eaves`, `ceiling`, `flat`) are not counted either, like `slab` and
+    // `clear`: they describe the roof, reported through `resolvePlan`'s `RRoof.surfaces`, and leave
+    // the walls' and openings' heights the defaults every other reader judges against.
     case "roof":
     case "void":
     case "outdoor":
     case "fence":
     case "walls":
     case "section":
+    case "route":
+    case "roof_window":
       return false;
     default:
       nonElementKind(s.kind);

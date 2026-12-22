@@ -22,19 +22,24 @@ name: Deploy (Cloudflare)
 #                            Create at https://dash.cloudflare.com/profile/api-tokens
 #   CLOUDFLARE_ACCOUNT_ID  — the account the Workers live in (not a secret value,
 #                            kept as one so the workflow reads the same way).
-# Then push to main (or run this workflow manually) to deploy.
+# Then push to main (or request a main redeploy with the repository dispatch documented below).
 
 # Deploys wait for CI: the trigger is the completed CI run on a push to main, and a red CI
-# deploys nothing (Node 18, Node 20 and Windows run on main pushes and train PRs, not on an
+# deploys nothing (Node 18, Node 20 and Windows run on main code pushes and train PRs, not on an
 # ordinary PR, so before this a red there still deployed). A proven push run (it skips them:
-# the train PR ran them) is a green run too. A manual run still deploys the ref it is
-# dispatched from.
+# the train PR ran them) is a green run too, and so is a records-only push run (it runs Node 22
+# only, after the push run of its direct `before` was green at its start and again at its end; it
+# does not follow a chain of records runs back to the last full run, so a full run re-run to red
+# after a records run leaned on it does not stop a later records run from deploying). An explicit
+# redeploy is a repository dispatch: GitHub loads this workflow from the default branch and supplies
+# that branch's tip, so the caller cannot select workflow code or a checkout ref.
 on:
   workflow_run:
     workflows: ["CI"]
     types: [completed]
     branches: [main]
-  workflow_dispatch:
+  repository_dispatch:
+    types: [deploy-main]
 
 concurrency:
   group: cloudflare-deploy-${{ github.ref }}
@@ -44,9 +49,76 @@ permissions:
   contents: read
 
 jobs:
+  # This job has no production credentials and runs before any repository checkout. Automatic
+  # deploys consume the exact successful CI push commit. Requested redeploys consume GitHub's
+  # default-branch event SHA, then independently require successful push CI for that exact commit.
+  # Both paths also prove the commit is still on the default branch before exposing it downstream.
+  authorize:
+    name: Authorize exact green main commit
+    if: ${{ github.event_name == 'repository_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success') }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - name: Resolve and authorize deploy commit
+        id: commit
+        env:
+          EVENT: ${{ github.event_name }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          WORKFLOW_EVENT: ${{ github.event.workflow_run.event }}
+          WORKFLOW_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          WORKFLOW_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          WORKFLOW_SHA: ${{ github.event.workflow_run.head_sha }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "workflow_run" ]; then
+            if [ "$WORKFLOW_EVENT" != "push" ] || [ "$WORKFLOW_BRANCH" != "$DEFAULT_BRANCH" ] \
+              || [ "$WORKFLOW_CONCLUSION" != "success" ]; then
+              echo "::error::automatic deploys require successful push CI on $DEFAULT_BRANCH."
+              exit 1
+            fi
+            sha="$WORKFLOW_SHA"
+          else
+            # repository_dispatch always supplies the default branch's event-time tip. Ignore all
+            # client_payload fields so a caller cannot smuggle in another ref or commit.
+            sha="$GITHUB_SHA"
+          fi
+
+          if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::deploy commit is not a canonical 40-hex SHA."
+            exit 1
+          fi
+
+          relation=$(gh api "repos/$REPO/compare/$sha...$DEFAULT_BRANCH" --jq .status)
+          if [ "$relation" != "ahead" ] && [ "$relation" != "identical" ]; then
+            echo "::error::deploy commit $sha is not an ancestor of $DEFAULT_BRANCH."
+            exit 1
+          fi
+
+          if [ "$EVENT" = "repository_dispatch" ]; then
+            runs=$(gh run list -R "$REPO" --workflow ci.yml --branch "$DEFAULT_BRANCH" \
+              --event push --commit "$sha" --limit 1 --json headSha,status,conclusion)
+            if ! jq -e --arg sha "$sha" \
+              'length == 1 and .[0].headSha == $sha and .[0].status == "completed" and .[0].conclusion == "success"' \
+              <<< "$runs" >/dev/null; then
+              echo "::error::deploy commit $sha has no completed successful push CI run on $DEFAULT_BRANCH."
+              exit 1
+            fi
+          fi
+
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "authorized $sha for deployment"
+
   deploy:
     name: Deploy ${{ matrix.name }}
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success') }}
+    needs: authorize
+    # Holds the Cloudflare credentials: the `production` environment admits only `main`.
+    environment: production
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -77,16 +149,49 @@ jobs:
       # silently collapse to the deploy commit.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ needs.authorize.outputs.sha }}
           fetch-depth: 0
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      # A release's version bump reaches `main` before its `v*` tag publishes it. The docs site pins
+      # `/arch-plan.js` and the `/embed` and `/javascript` recipes to package.json's version on
+      # jsDelivr, so deploying it before npm has that version makes every embed on the live site
+      # fail to load the compiler until the publish lands. The docs deploy waits instead: the live
+      # site keeps the previous (published) version, and release.yml's `redeploy` job dispatches
+      # this workflow once the new version is on npm. Only a 404 holds the deploy; any other
+      # answer (a 5xx, a timeout, no network) deploys, so an npm outage never freezes the site.
+      # A hold is a warning; once the commit that set the version is more than 6 hours old it is
+      # an error (a red run), because the tag never came or the release failed: tag it, or run
+      # `gh api --method POST repos/ChanMeng666/archlang/dispatches -f event_type=deploy-main` once
+      # the version is on npm. The playground bundles its own core and never waits.
+      - name: Is this version on npm yet? (docs only)
+        id: npm
+        env:
+          SITE: ${{ matrix.name }}
+        run: |
+          if [ "$SITE" != "docs" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          version=$(node -p "require('./package.json').version")
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 --retry 2             "https://registry.npmjs.org/@chanmeng666/archlang/$version" || true)
+          if [ "$code" != "404" ]; then
+            if [ "$code" != "200" ]; then echo "::warning::the npm registry answered '${code:-nothing}' for @chanmeng666/archlang@$version; deploying anyway."; fi
+            echo "run=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "run=false" >> "$GITHUB_OUTPUT"
+          since=$(git log -1 --format=%ct -G'"version"' -- package.json)
+          age_h=$(( ($(date +%s) - ${since:-0}) / 3600 ))
+          msg="@chanmeng666/archlang@$version is not on npm: the docs deploy is held (the live site keeps the previous version). release.yml's redeploy job deploys it once the version is published; by hand: gh api --method POST repos/ChanMeng666/archlang/dispatches -f event_type=deploy-main. The version was set ${age_h} h ago."
+          echo "### Docs deploy held" >> "$GITHUB_STEP_SUMMARY"; echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$age_h" -ge 6 ]; then echo "::error::$msg Has the v$version tag been pushed, and did its release publish?"; exit 1; fi
+          echo "::warning::$msg"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.npm.outputs.run == 'true'
         with:
           node-version: 22
           check-latest: true
           cache: npm
 
       - name: Install dependencies
+        if: steps.npm.outputs.run == 'true'
         # No dependency install script runs in a job that holds the Cloudflare token; esbuild's
         # (the only one the builds need) is re-run by hand.
         run: npm ci --ignore-scripts && npm rebuild esbuild
@@ -94,9 +199,11 @@ jobs:
       # Builds the core, then the site. Run from the repo ROOT — both scripts are
       # `npm run build && npm -w <workspace> run build`.
       - name: Build
+        if: steps.npm.outputs.run == 'true'
         run: npm run ${{ matrix.build }}
 
       - name: Install Wrangler
+        if: steps.npm.outputs.run == 'true'
         # pinned for reproducibility in a token-bearing job; bump deliberately, to a
         # version at least 14 days old that npm does not mark deprecated
         run: npm i -g wrangler@4.151.3
@@ -105,6 +212,7 @@ jobs:
       # attaches/keeps its custom domain. Idempotent: an unchanged asset set
       # uploads nothing.
       - name: Deploy to Cloudflare
+        if: steps.npm.outputs.run == 'true'
         working-directory: ${{ matrix.dir }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -112,6 +220,7 @@ jobs:
         run: wrangler deploy
 
       - name: Smoke check (machine routes + assets; retries ~30s for propagation)
+        if: steps.npm.outputs.run == 'true'
         # A 200 on `/` proved almost nothing — the site's real contract is the machine
         # routes (/llms-full.txt, the raw /<page>.md copies, the schemas, the GBNF grammar,
         # the example SVGs) and, on the playground, the hashed JS bundle the shell loads.
@@ -120,6 +229,7 @@ jobs:
         run: node scripts/smoke.mjs --site ${{ matrix.name }} --base ${{ matrix.url }}
 
       - name: Ping IndexNow (never fails the deploy)
+        if: steps.npm.outputs.run == 'true'
         # One POST telling Bing, Yandex, Seznam and every other IndexNow participant
         # that this site's sitemap URLs changed. It runs AFTER the smoke check on
         # purpose: there is no point announcing a deploy we have not yet proven is
@@ -141,14 +251,15 @@ jobs:
   # it was — no conditional steps, no IndexNow for an API.
   #
   # It deploys only when something it bundles changed: its own package, the MCP tool
-  # set, the core it compiles with, or the resources it serves. A manual run always
-  # deploys. It goes to workers.dev only — no route, no custom domain (the owner
-  # attaches mcp.archlang.uk by hand) — and the smoke check runs against the URL
-  # `wrangler deploy` prints.
+  # set, the core it compiles with, or the resources it serves. A requested redeploy always
+  # deploys. workers.dev is disabled; the owner-attached mcp.archlang.uk custom
+  # domain is its only public route, and the smoke check runs against that stable URL.
   # ---------------------------------------------------------------------------
   deploy-mcp:
     name: Deploy mcp (scripted Worker)
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success') }}
+    needs: authorize
+    # Holds the Cloudflare credentials: the `production` environment admits only `main`.
+    environment: production
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -166,22 +277,22 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ needs.authorize.outputs.sha }}
           fetch-depth: 0
 
       - name: Did anything the hosted MCP server bundles change?
         id: changed
         env:
           EVENT: ${{ github.event_name }}
-          AFTER: ${{ github.event.workflow_run.head_sha || github.sha }}
+          AFTER: ${{ needs.authorize.outputs.sha }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           RUN_CREATED: ${{ github.event.workflow_run.created_at }}
           WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
         run: |
-          if [ "$EVENT" = "workflow_dispatch" ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"; echo "manual run: deploying"; exit 0
+          if [ "$EVENT" = "repository_dispatch" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"; echo "requested redeploy: deploying"; exit 0
           fi
           # A workflow_run event carries no push `before`. The base is the head of the previous green
           # push run of CI on main: the last commit whose push CI was green, so a change in a push
@@ -197,13 +308,13 @@ jobs:
             echo "run=true" >> "$GITHUB_OUTPUT"; echo "no comparable previous commit: deploying"; exit 0
           fi
           if git diff --name-only "$BEFORE" "$AFTER" \
-            | grep -E '^(packages/mcp-worker/|packages/mcp/|src/|spec\.llm\.md$|llms-full\.txt$|schemas/|grammars/|package\.json$|package-lock\.json$|tsup\.config\.ts$)'; then
+            | grep -E '^(packages/mcp-worker/|packages/mcp/|src/|spec\.llm\.md$|llms-full(\.mcp)?\.txt$|schemas/|grammars/|package\.json$|package-lock\.json$|tsup\.config\.ts$)'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"; echo "nothing the hosted MCP server bundles changed: skipping"
           fi
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.changed.outputs.run == 'true'
         with:
           node-version: 22
@@ -226,7 +337,7 @@ jobs:
         # pinned for reproducibility in a token-bearing job; the same pin as the sites
         run: npm i -g wrangler@4.151.3
 
-      - name: Deploy to Cloudflare (workers.dev)
+      - name: Deploy to Cloudflare
         id: deploy
         if: steps.changed.outputs.run == 'true'
         working-directory: packages/mcp-worker
@@ -238,13 +349,10 @@ jobs:
           # errors to STDERR, so 2>&1: the log the failure step reads must hold the error itself.
           set -o pipefail
           wrangler deploy 2>&1 | tee deploy.log
-          url=$(grep -oE 'https://archlang-mcp\.[a-z0-9-]+\.workers\.dev' deploy.log | head -n 1)
-          if [ -z "$url" ]; then echo "::error::no workers.dev URL in the wrangler deploy output"; exit 1; fi
-          echo "url=$url" >> "$GITHUB_OUTPUT"
 
       - name: Smoke check (initialize, tools/list, one /svg/ URL = compile())
         if: steps.changed.outputs.run == 'true'
-        run: node scripts/smoke.mjs --site mcp --base ${{ steps.deploy.outputs.url }}
+        run: node scripts/smoke.mjs --site mcp --base https://mcp.archlang.uk
 
       - name: Explain a deploy refused for its CPU limit (owner step)
         # `limits.cpu_ms` in packages/mcp-worker/wrangler.jsonc needs Workers Paid (the Standard

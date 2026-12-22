@@ -696,8 +696,10 @@ export function collinearOverlapLength(a1: Point, a2: Point, b1: Point, b2: Poin
  * still counts — expressed over arbitrary edges instead of the four rect sides.
  */
 export function ringsAdjacent(a: readonly Point[], b: readonly Point[], tol: number): boolean {
+  // `b`'s edges once, not once per edge of `a`: the same pairs in the same order.
+  const edgesB = polygonEdges(b);
   for (const [a1, a2] of polygonEdges(a)) {
-    for (const [b1, b2] of polygonEdges(b)) {
+    for (const [b1, b2] of edgesB) {
       if (collinearOverlapLength(a1, a2, b1, b2, tol) > 0) return true;
     }
   }
@@ -715,26 +717,43 @@ export function clippedArea(subject: readonly Point[], clip: readonly Point[]): 
 
 /** {@link clippedArea} keeping the subject's winding, so a hole's loop subtracts from its outer's. */
 export function clippedSigned(subject: readonly Point[], clip: readonly Point[]): number {
+  const ring = clipToConvex(subject, clip);
+  return ring.length >= 3 ? polygonSignedArea2(ring) / 2 : 0;
+}
+
+/** The intersection itself. Retain the zero-width bridges for the slab sweep. */
+export function clipToConvex(
+  subject: readonly Point[],
+  clip: readonly Point[],
+  charge?: (reads: number) => void,
+): Point[] {
+  charge?.(subject.length + clip.length);
   const turn = polygonSignedArea2(clip) > 0 ? 1 : -1;
   let ring: Point[] = [...subject];
   for (let i = 0; i < clip.length && ring.length > 0; i++) {
     const a = clip[i]!;
     const b = clip[(i + 1) % clip.length]!;
     const side = (p: Point): number => turn * ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
-    const input = ring;
-    ring = [];
-    for (let j = 0; j < input.length; j++) {
-      const cur = input[j]!;
-      const prev = input[(j + input.length - 1) % input.length]!;
-      const sc = side(cur);
-      const sp = side(prev);
-      if (sc >= 0) {
-        if (sp < 0) ring.push(cut(prev, cur, sp, sc));
-        ring.push(cur);
-      } else if (sp >= 0) ring.push(cut(prev, cur, sp, sc));
-    }
+    charge?.(ring.length);
+    ring = clipHalfPlane(ring, side);
   }
-  return ring.length >= 3 ? polygonSignedArea2(ring) / 2 : 0;
+  return ring;
+}
+
+/** Keep the non-negative side of an affine function. */
+export function clipHalfPlane(input: readonly Point[], side: (p: Point) => number): Point[] {
+  const ring: Point[] = [];
+  for (let j = 0; j < input.length; j++) {
+    const cur = input[j]!;
+    const prev = input[(j + input.length - 1) % input.length]!;
+    const sc = side(cur);
+    const sp = side(prev);
+    if (sc >= 0) {
+      if (sp < 0) ring.push(cut(prev, cur, sp, sc));
+      ring.push(cur);
+    } else if (sp >= 0) ring.push(cut(prev, cur, sp, sc));
+  }
+  return ring;
 }
 
 function cut(p: Point, q: Point, sp: number, sq: number): Point {
@@ -745,4 +764,21 @@ function cut(p: Point, q: Point, sp: number, sq: number): Point {
 /** The area of the rectangle `r` that lies outside `ring`: 0 when it stands wholly on the ring. */
 export function rectAreaOutside(r: BBox, ring: readonly Point[]): number {
   return r.w * r.h - Math.abs(clippedSigned(ring, rectRing(r)));
+}
+
+/**
+ * Do two convex rings share interior? A segment is a ring of two points. Separating axes: each edge's
+ * normal; rings that only touch do not meet.
+ */
+export function convexMeet(a: readonly Point[], b: readonly Point[]): boolean {
+  for (const ring of [a, b])
+    for (let i = 0; i < ring.length; i++) {
+      const p = ring[i]!;
+      const q = ring[(i + 1) % ring.length]!;
+      const side = (s: readonly Point[]) => s.map((c) => (c.x - p.x) * (q.y - p.y) - (c.y - p.y) * (q.x - p.x));
+      const sa = side(a);
+      const sb = side(b);
+      if (Math.max(...sa) <= Math.min(...sb) || Math.max(...sb) <= Math.min(...sa)) return false;
+    }
+  return true;
 }

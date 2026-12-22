@@ -72,17 +72,21 @@ As the [language reference](/reference) states it:
 - **Dimensions.** Every `dim` and `dims auto` figure is a `DIMENSION` entity that measures along its
   own line.
 
-The cabin's file uses seven of those layers: `A-WALL-EXTR`, `A-WALL-INTR`, `A-DOOR`, `A-GLAZ`,
-`A-FLOR`, `A-ANNO-DIMS` and `A-ANNO-TEXT`. Compiling the same source again gives the same bytes.
+The cabin's file uses eight of those layers, `A-WALL-EXTR`, `A-WALL-INTR`, `A-DOOR`, `A-GLAZ`,
+`A-FLOR`, `A-AREA`, `A-ANNO-DIMS` and `A-ANNO-TEXT`. Each room has a closed centreline
+polyline on the non-plotting layer `A-AREA`. Measure those loops once, leaving the separate
+`A-FLOR` strokes out of the sum. The `ARCHLANG` XDATA on each loop holds its room id and
+label as a JSON pair. Compiling the same source again gives the same bytes.
 
 ## Where it opens
 
 Any CAD program that reads DXF. The repository's CI reads every exported file with
-[ezdxf](https://ezdxf.mozman.at/), an independent DXF reader. The file has no handles and no
-`OBJECTS` section, which a stricter reader may ask for, so open it in the CAD program you use before
-you rely on it.
+[ezdxf](https://ezdxf.mozman.at/), an independent DXF reader. The file is a complete AutoCAD 2000
+file, with handles, owners and an `OBJECTS` section. A patterned hatch names its standard pattern
+and carries the pattern's lines, scaled to the spacing the SVG draws, so a reader with no pattern
+library draws it too. Open it in the CAD program you use before you rely on it.
 
-The DXF holds the same 2D drawing as the SVG, as lines, arcs, text, blocks and dimensions; walls
+The DXF holds the same 2D drawing as the SVG, as lines, polylines, arcs, text, blocks and dimensions; walls
 arrive as linework on their layers, not as wall objects. The plan is a concept or scheme-stage
 drawing, not a construction document.
 

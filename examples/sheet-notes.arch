@@ -25,7 +25,7 @@ plan "Sheet Notes Flat" {
   schedule openings
   notes "All dimensions in millimetres. Do not scale from this drawing."
   notes "Check every dimension on site before work starts."
-  notes "Room areas are taken to wall centrelines."
+  notes "Window widths refer to the model opening."
   notes "Door hand is read from the side the door opens into."
 
   title { project "Sheet Notes Flat" drawn_by "ArchLang" date "2026-10-13" number "A-101" revision "B" }

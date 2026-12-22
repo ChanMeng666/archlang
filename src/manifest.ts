@@ -16,6 +16,8 @@
 import { PNG_PREVIEW_WIDTH } from "./backends/png-defaults.js";
 import { CONTEXT_BUNDLE_KB } from "./context-size.js";
 import { CONTEXT_LEVELS, STARTER_MAX_UNITS } from "./context-levels.js";
+import { MAX_REFERENCE_TOPICS } from "./spec-slice.js";
+import { SPEC_SECTION_TOPICS } from "./spec-topics.js";
 import { KEYWORDS } from "./grammar/tokens.js";
 import { THEMES } from "./theme.js";
 
@@ -207,9 +209,9 @@ const WIDTH_FLAG: ManifestFlag = {
 };
 const OVERLAY_FLAG: ManifestFlag = {
   flag: "--overlay",
-  arg: "<circulation>",
+  arg: "<circulation|headroom|woflv>[,…]",
   description:
-    "draw an opt-in diagnostic overlay (circulation walks + bottleneck markers); default output is unchanged",
+    "draw opt-in overlays, as a comma list or the flag repeated: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT), woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); an unknown name is a usage error; default output is unchanged",
 };
 const ERROR_SVG_FLAG: ManifestFlag = {
   flag: "--error-svg",
@@ -333,7 +335,7 @@ const FACTS_FLAG: ManifestFlag = /* @__PURE__ */ pure(() => ({
   flag: "--facts",
   arg: `<${DESCRIBE_FACTS.join("|")}[,…]>`,
   description:
-    "also compute these opt-in facts: `symmetry` (the plan's symmetry group per layer — shell, rooms, full — and its repeated rooms), `syntax` (space-syntax depth, mean depth, RA, integration and control on the access graph), `depends` (per element, the ids it derives from and the `let`/parameter names it reads) and `clearances` (what each clearance rule measured, per storey under the default ruleset: a WC's sides, a tall unit's and a hob's cover of a window, a hob's nearest tall unit, a doorway's clear width and approach, a stair's run and landings) and `quantities` (per storey, geometry only: wall length per category on the centreline and on the faces, room perimeters on the centreline and net, the net floor area, door and window counts by kind and width, wall face areas when the plan authors heights); absent by default",
+    "also compute these opt-in facts: `symmetry` (the plan's symmetry group per layer — shell, rooms, full — and its repeated rooms), `syntax` (space-syntax depth, mean depth, RA, integration and control on the access graph), `depends` (per element, the ids it derives from and the `let`/parameter names it reads) and `clearances` (what each clearance rule measured, per storey under the default ruleset: a WC's sides, a tall unit's and a hob's cover of a window, a hob's nearest tall unit, a doorway's clear width and approach, a stair's run and landings; and the front clearance the catalogue lists for each piece of furniture) and `quantities` (per storey, geometry only: wall length per category on the centreline and on the faces, room perimeters on the centreline and net, the net floor area, door and window counts by kind and width, wall face areas when the plan authors heights) and `stairs` (per storey, each stair's drawn treads and risers per flight, the risers across each landing and a winder's going on the walking line, and the riser on the storey height when the plan authors heights) and `headroom` (per storey, each room's floor between finished faces under a declared roof lining by clear height — from 2 m, 1–2 m, under 1 m — the lines between those bands and any floor no lining covers, or why the room is not measured) and `woflv` (per storey, the same bands per room and the area WoFlV §4 counts of them — from 2 m in full, 1–2 m half — with column totals, withheld with the reason where the room's use, a deduction or its coverage is not known); absent by default",
 }));
 /** `--waste <pct>`: a parameter the author passes, never a default (preview-and-remodel D9). */
 const WASTE_FLAG: ManifestFlag = /* @__PURE__ */ pure(() => ({
@@ -370,6 +372,13 @@ const CONTEXT_LEVEL_FLAG: ManifestFlag = /* @__PURE__ */ pure(() => ({
   description: `starter = one screen (at most ${STARTER_MAX_UNITS} characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole ${CONTEXT_BUNDLE_KB.total} KB bundle (default, unchanged)`,
 }));
 
+/** `context --for <topic,…>` (AF43): parts of the spec by topic, named from the generated topic table. */
+const CONTEXT_FOR_FLAG: ManifestFlag = /* @__PURE__ */ pure(() => ({
+  flag: "--for",
+  arg: "<topic,…>",
+  description: `print only these parts of the spec (at most ${MAX_REFERENCE_TOPICS}, comma-separated): a section (${SPEC_SECTION_TOPICS.map(([t]) => t).join(", ")}) or one Elements line by its keyword (door, furniture, …); an unknown name lists every topic and the nearest spelling`,
+}));
+
 /**
  * `--view <iso|axon>` — DEPRECATED (removed in 2.0, ADR 0021): render an ILLUSTRATIVE axonometric instead of the plan.
  *
@@ -400,12 +409,10 @@ const THEME_FLAG: ManifestFlag = /* @__PURE__ */ pure(() => ({
 }));
 
 /**
- * The render pipeline's flag set. `compile` and `watch` share it byte-for-byte
- * because `cmdWatch` re-enters `cmdCompile` on every save — it honors literally
- * everything compile does, so it must declare it (the parser rejects the rest).
- *
- * `--view` is the ONE exception and therefore lives in {@link COMPILE_ONLY_FLAGS}: a
- * watcher exists to re-render a plan you are editing, and an axonometric is not that.
+ * Render flags shared by `compile` and `watch`, which re-enters `cmdCompile` on every save.
+ * `--view` stays in {@link COMPILE_ONLY_FLAGS}: a watcher re-renders the plan being edited,
+ * while an axonometric is a separate illustration. `--strict` gates an export; a watcher
+ * keeps drawing the work in progress so the author can see and correct its warnings.
  */
 const COMPILE_FLAGS: ManifestFlag[] = [
   OUT_FLAG,
@@ -427,8 +434,20 @@ const COMPILE_FLAGS: ManifestFlag[] = [
   QUIET_FLAG,
 ];
 
-/** {@link COMPILE_FLAGS} plus `--view`, which `watch` deliberately does not take. */
-const COMPILE_ONLY_FLAGS: ManifestFlag[] = /* @__PURE__ */ pure(() => [...COMPILE_FLAGS, VIEW_FLAG]);
+const STRICT_FLAG: ManifestFlag = {
+  flag: "--strict",
+  alias: "--fail-on-warning",
+  description: "advisory warnings fail too (exit 2)",
+};
+const COMPILE_ONLY_FLAGS: ManifestFlag[] = /* @__PURE__ */ pure(() => [
+  ...COMPILE_FLAGS,
+  VIEW_FLAG,
+  {
+    ...STRICT_FLAG,
+    description:
+      "check compile and lint warnings across the whole plan and export warnings on the storeys it renders; a warning exits 2 before writing; a plan with compile errors still writes its --error-svg card",
+  },
+]);
 
 /**
  * The command table. Keys MUST cover exactly the verbs the CLI's `main()`
@@ -442,7 +461,8 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     summary: "render a plan to SVG/DXF/TXT/PDF/PNG, or to Plan JSON",
     flags: COMPILE_ONLY_FLAGS,
     input: "<file.arch|-> (Plan JSON with --from-json)",
-    output: "file (or stdout with -o -) — with --json and no -o nothing is written",
+    output:
+      "file (or stdout with -o -) — with --json and no -o nothing is written. summary.scale_true says whether the plan has a physical sheet scale",
     examples: [
       {
         cmd: "archlang compile plan.arch -o plan.svg --json",
@@ -453,6 +473,10 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
         note: "check it compiles and WRITE NOTHING (no -o names a file) — reports written:false, bytes, diagnostics, summary",
       },
       { cmd: "archlang compile plan.arch", note: "render SVG next to the input (plan.svg)" },
+      {
+        cmd: "archlang compile plan.arch --strict -o plan.svg",
+        note: "write the drawing only if the plan passes without warnings",
+      },
       { cmd: "archlang compile - -o - < plan.arch", note: "compile source from stdin straight to SVG on stdout" },
       {
         cmd: "archlang compile plan.arch -f json -o plan.json",
@@ -536,6 +560,16 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
         description: "rewritten Markdown file, or '-' for stdout (default: <name>.out.md)",
       },
       { flag: "--format", alias: "-f", arg: "<svg|png>", description: "image format for the blocks (default svg)" },
+      {
+        flag: "--keep-source",
+        description: "keep each rendered block's source after its image, folded in a <details> element",
+      },
+      {
+        flag: "--in-place",
+        description:
+          "update the file itself: each block stays, folded, under its image (<name>-<n>.<ext>); a rerun changes only images whose plan changed",
+      },
+      EXPECTED_HASH_FLAG,
       WIDTH_FLAG,
       SCALE_FLAG,
       OVERLAY_FLAG,
@@ -558,6 +592,14 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       {
         cmd: "archlang md doc.md -f png --error-svg --json",
         note: "PNG images; a broken block still yields an error card",
+      },
+      {
+        cmd: "archlang md doc.md --keep-source",
+        note: "each image followed by its source, folded, so readers can copy the plan",
+      },
+      {
+        cmd: "archlang md README.md --in-place",
+        note: "show each plan in the README itself, its source kept below; rerun after editing a block",
       },
     ],
   },
@@ -654,7 +696,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     name: "validate",
     summary: "parse + resolve + lint, no render (is it valid & sound?)",
     flags: [
-      { flag: "--strict", alias: "--fail-on-warning", description: "advisory warnings fail too (exit 2)" },
+      STRICT_FLAG,
       GRAPH_FLAG,
       INTENT_FLAG,
       FEEDBACK_FLAG,
@@ -683,7 +725,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     ],
     input: "<file.arch|->",
     output:
-      "diagnostics (plus a graph{} report with --graph and an intent{ ok, satisfied, total, subscores, violations, measures? } block with --intent; `measures` lists each brief-bound size with its measured value and signed residual), then `keeps` when the plan declares one (each { keep, grade, level?, holds, residual_mm, at?, measured_mm?, span }), then `next`: the one item to fix first { tier, code, message, span?, hint? } or null (tiers: error, warning, validity, drafting, intent, profile, taste, info; at --stage drafting, a plan that writes no `north` gets an info item with code null, ranked above taste and info). Each diagnostic and intent violation carries its authoring `stage`; with --stage, an `at_stage` { stage, held_back, clean } block precedes `keeps`",
+      "diagnostics (plus a graph{} report with --graph and an intent{ ok, satisfied, total, subscores, violations, measures?, feedback?, scope? } block with --intent; `measures` lists each brief-bound size with its measured value and signed residual; `scope` { checked, satisfied, holds, unmet, unmeasured, coverage, bases } says what was checked apart from the score: `holds` is false on an empty brief, `coverage` of the original brief is always unknown, `bases` say what each area or size band reads; not under --stage), then `keeps` when the plan declares one (each { keep, grade, level?, holds, residual_mm, at?, measured_mm?, span }), then `next`: the one item to fix first { tier, code, message, span?, hint?, see? } or null (tiers: error, warning, validity, drafting, intent, profile, taste, info; at --stage drafting, a plan that writes no `north` gets an info item with code null, ranked above taste and info; `see` names the spec topics that teach its code, for `context --for`). Each diagnostic and intent violation carries its authoring `stage`; with --stage, an `at_stage` { stage, held_back, clean } block precedes `keeps`",
     examples: [
       {
         cmd: "archlang validate plan.arch --strict --json",
@@ -765,6 +807,14 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
         cmd: "archlang describe plan.arch --facts quantities --waste 10 --json --select quantities",
         note: "wall lengths, room perimeters, net floor area (and with 10% waste), door and window counts — geometry only",
       },
+      {
+        cmd: "archlang describe house.arch --facts stairs --json --select stairs",
+        note: "each stair's drawn treads and risers per flight, a winder's going on the walking line, and the riser when the plan authors heights; a stair arriving under a lower storey's roof also carries `under_roof`",
+      },
+      {
+        cmd: "archlang describe attic.arch --facts headroom --json --select headroom",
+        note: "each room's floor from 2 m, 1–2 m and under 1 m of clear height under a declared roof lining, and the lines between them",
+      },
     ],
   },
   {
@@ -776,7 +826,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
         alias: "-f",
         arg: "<csv|md>",
         description:
-          "csv: one row per figure (`level,section,item,width_mm,field,value`, the field named as in `describe`); md: one table per section and storey (default md)",
+          "csv: one row per figure (`level,section,item,width_mm,field,value`, plus a final `status` if any wall declares one); md: one table per section and storey (default md). Both report room area to wall centrelines (area_centreline_m2) and net floor area (area_net_m2) when available",
       },
       WASTE_FLAG,
       IMPORT_ROOT_FLAG,
@@ -785,7 +835,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     ],
     input: "<file.arch|->",
     output:
-      "the table on stdout, or with --json { ok, plan, units, quantities, levels?: [{ level, name?, quantities }], diagnostics } (exit 2 when the plan does not resolve)",
+      "the table on stdout, or with --json { ok, plan, units, quantities, levels?: [{ level, name?, quantities }], diagnostics }. All formats add area_centreline_m2 to room rows. If any wall declares status, every storey splits wall categories by status (existing, demolish, new). Status comes last. Demolition reports count and centreline only (exit 2 when the plan does not resolve)",
     examples: [
       {
         cmd: "archlang takeoff plan.arch --format csv > takeoff.csv",
@@ -804,7 +854,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     flags: [BRIEF_FLAG, TASTE_FLAG, IMPORT_ROOT_FLAG, JSON_FLAG, QUIET_FLAG],
     input: "<file.arch|->",
     output:
-      "--brief: { ok, satisfied, total, score, subscores, violations, measures? }; --taste: { profile, ok, score, uncapped, capped, validity, advisory, coverage, subscores, criteria } (exit 0 on a successful measurement, whatever the score)",
+      "--brief: { ok, satisfied, total, score, subscores, violations, measures?, scope } (`scope` as in validate --intent: an empty brief scores 1 but `holds` false); --taste: { profile, ok, score, uncapped, capped, validity, advisory, coverage, subscores, criteria } (exit 0 on a successful measurement, whatever the score)",
     examples: [
       {
         cmd: "archlang score plan.arch --brief brief.json --json",
@@ -897,12 +947,13 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
         description: "output file for the corrected source, or '-' for stdout (default: stdout)",
       },
       EXPECTED_HASH_FLAG,
+      IMPORT_ROOT_FLAG,
       JSON_FLAG,
       QUIET_FLAG,
     ],
     input: "<file.arch|->",
     output:
-      "corrected source + change log on stderr; exits 0 on a plan that does not parse (nothing is changed; the reason is in `unresolved[]` of --json)",
+      "corrected source + change log on stderr. If compilation fails at the destination, exits 2 and leaves the output file untouched, or echoes the original source on stdout. While isolating a failed batch, repair can leave moves that only work together in place. A stationary piece facing a moved target is reported even when its direction still works. --json reports the original source and unresolved reasons on an unparseable input (exit 0)",
     examples: [
       {
         cmd: "archlang repair plan.arch --json",
@@ -932,7 +983,8 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       QUIET_FLAG,
     ],
     input: "<file.arch|->",
-    output: "fixed source (to the input file or -o) + a unified diff and change log on stderr",
+    output:
+      "fixed source (to the input file or -o) + a unified diff and change log on stderr; when no fix applies, each warning has a reason (unfixedWarnings in --json)",
     examples: [
       {
         cmd: "archlang fix plan.arch --dry-run",
@@ -1025,15 +1077,15 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     ],
     input: "<file.arch|->",
     output:
-      "suggestions (JSON or a summary), or the rewritten file with --write; exits 0 on a plan that does not parse, with `suggestions: []` (run `archlang validate --json` for the diagnostics)",
+      "suggestions (JSON or a summary), or the rewritten file with --write; a plan with an error diagnostic is refused, nothing offered against it: exits 2 with `{ ok: false, complete, suggestions: [], diagnostics, source_hash }` (with --write, `wrote: false, target, applied: 0, skipped: 0` in place of `suggestions`); `complete` is `false` when the work budget stopped the search early (the suggestions are those proven before it did, and the human output says so on stderr)",
     examples: [
       {
         cmd: "archlang reroll plan.arch --json",
-        note: "each candidate run as { span, replacement, count, loopVar, tokensBefore, tokensAfter }",
+        note: "each candidate run as { span, replacement, count, loopVar, tokensBefore, tokensAfter }, plus `complete`",
       },
       {
         cmd: "archlang reroll plan.arch --write --json",
-        note: "splice in every proven loop; { ok, wrote, target, applied, skipped } (wrote/target as in `archlang fix`)",
+        note: "splice in every proven loop; { ok, wrote, target, applied, skipped, complete } (wrote/target as in `archlang fix`)",
       },
     ],
   },
@@ -1065,7 +1117,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     ],
     input: "<file.arch|->",
     output:
-      "{ ok, set?, lets, changed[] (each with its `why` dependency chain and `root`), held[], diagnostics: { broke, healed, unchanged_count }, keeps? (when either side declares a keep: { broke, held, healed, added, removed, unchanged_count }, each { keep, grade (or { before, after } when an edit changed it), level?, occurrence, residual_mm: { before, after }, at?, changed, span }; a broken hard keep is reported here, never also under diagnostics), lock? (with --lock: { ok, checked, locked, violations[] { code, id, kind, change, detail, message, before?, after? (each { span, file? }) }, refused[] { code, id, message, hint, before?, after? } }), summary } (exit 0 on a report, 2 on a plan that does not parse (`{ ok: false, diagnostics }`), a refused --set, or a lock that changed, was refused or could not be checked)",
+      "{ ok, set?, lets, changed[] (each with its `why` dependency chain and `root`; a room also with area_m2 and net_area_m2 { before?, after?, delta } in m² as `describe` gives them, `before` absent when added and `after` when removed, net only when `describe` gives it on each side it is on; the figures follow the row's id, so on a plan whose assigned ids shifted they need not sum to totals.delta), held[], diagnostics: { broke, healed, unchanged_count }, keeps? (when either side declares a keep: { broke, held, healed, added, removed, unchanged_count }, each { keep, grade (or { before, after } when an edit changed it), level?, occurrence, residual_mm: { before, after }, at?, changed, span }; a broken hard keep is reported here, never also under diagnostics), lock? (with --lock: { ok, checked, locked, violations[] { code, id, kind, change, detail, message, before?, after? (each { span, file? }) }, refused[] { code, id, message, hint, before?, after? } }), totals? (when both sides resolve: the lowest storey's area_m2 and net_area_m2? { before, after, delta }, as changed[] reads that storey), summary } (exit 0 on a report, 2 on a plan that does not parse (`{ ok: false, diagnostics }`), a refused --set, or a lock that changed, was refused or could not be checked)",
     examples: [
       {
         cmd: "archlang impact plan.arch --set W=4500 --json",
@@ -1117,9 +1169,10 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
   {
     name: "context",
     summary: "print the full bundled agent context (spec + workflow + CLI + errors)",
-    flags: [CONTEXT_LEVEL_FLAG, SECTION_FLAG, JSON_FLAG],
+    flags: [CONTEXT_LEVEL_FLAG, SECTION_FLAG, CONTEXT_FOR_FLAG, JSON_FLAG],
     input: "none",
-    output: "the full agent context (llms-full.txt), one --section of it, or the one-screen --level starter",
+    output:
+      "the full agent context (llms-full.txt), one --section of it, the one-screen --level starter, or --for topics of the spec",
     examples: [
       { cmd: "archlang context", note: "the cold-start bundle: spec + workflow + CLI reference + every diagnostic" },
       {
@@ -1129,6 +1182,10 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       {
         cmd: "archlang context --section errors",
         note: `just the diagnostic catalog (${CONTEXT_BUNDLE_KB.errors} KB) — read one section instead of paying for the whole ${CONTEXT_BUNDLE_KB.total} KB bundle`,
+      },
+      {
+        cmd: "archlang context --for door,furniture",
+        note: "just the door and furniture lines of the spec, when a plan needs them and the starter does not say",
       },
     ],
   },

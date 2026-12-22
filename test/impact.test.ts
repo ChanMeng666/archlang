@@ -12,8 +12,9 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
-import { applyLetOverride, ERROR_CATALOG, impact, MAX_WHY_DEPTH, type ImpactReport } from "../src/index.js";
+import { applyLetOverride, describe, ERROR_CATALOG, impact, MAX_WHY_DEPTH, type ImpactReport } from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
+import { withoutImpactAreas } from "./helpers/keep-weak-law.js";
 
 const REPRO = "test/plans/plan-soundness/repro";
 const read = (p: string): string => readFileSync(p, "utf8");
@@ -108,6 +109,9 @@ suite("PS4.2 — the widening drill (§7 row 4 acceptance)", () => {
           detail: "resized (20 m² → 22.5 m²; right edge +500 mm)",
           why: [{ via: "param", name: "AW", change: "4000 → 4500" }],
           root: "let",
+          // RM9.46: `describe()`'s area and net area on each side.
+          area_m2: { before: 20, after: 22.5, delta: 2.5 },
+          net_area_m2: { before: 18.48, after: 20.64, delta: 2.16 },
         },
         {
           name: "b",
@@ -120,6 +124,9 @@ suite("PS4.2 — the widening drill (§7 row 4 acceptance)", () => {
             { via: "param", name: "AW", change: "4000 → 4500" },
           ],
           root: "let",
+          // A move keeps the gross area; the net one reads the walls it now meets.
+          area_m2: { before: 20, after: 20, delta: 0 },
+          net_area_m2: { before: 18.48, after: 18.32, delta: -0.16 },
         },
         {
           name: "door_2",
@@ -176,6 +183,10 @@ suite("PS4.2 — the widening drill (§7 row 4 acceptance)", () => {
         ],
         healed: [],
         unchanged_count: 1,
+      },
+      totals: {
+        area_m2: { before: 40, after: 42.5, delta: 2.5 },
+        net_area_m2: { before: 36.96, after: 38.96, delta: 2 },
       },
     });
   });
@@ -234,7 +245,7 @@ suite("PS4.2 — the studio widening drill (`--against`)", () => {
     //   living↔hall opening no longer joins living, and the entrance d_main opens into
     //   living); W_CONNECTOR_AMBIGUOUS on o_living (one side spans living and hall) and on
     //   d_bath (at x 4600 ± 400 its 4200–4500 stretch now borders living on both faces).
-    // - Healed: none; unchanged: 0 (studio lints clean).
+    // - Healed: none. Both versions declare a scale without paper.
     const r = impact(before, after);
     const msg = (code: string, el: string) =>
       r.diagnostics.broke.find((d) => d.code === code && d.element === el)?.message;
@@ -256,7 +267,7 @@ suite("PS4.2 — the studio widening drill (`--against`)", () => {
       '  W_ROOM_OVERLAP on r_hall: Rooms "Living / Kitchen" and "Hall" overlap',
       '  W_ROOM_UNREACHABLE on r_hall: Room "Hall" can\'t be reached from the entrance.',
       "Healed (0): none",
-      "Unchanged diagnostics: 0",
+      "Unchanged diagnostics: 1",
     ]);
     expect(msg("W_CONNECTOR_AMBIGUOUS", "d_bath")).toContain('one side spans "Living / Kitchen" (250 mm) and "Hall"');
     expect(msg("W_CONNECTOR_AMBIGUOUS", "o_living")).toContain('the other side opens into "Living / Kitchen"');
@@ -285,6 +296,8 @@ suite("PS4.2 — the studio widening drill (`--against`)", () => {
           detail: "resized (24 m² → 27 m²; right edge +500 mm)",
           why: [],
           root: "edited",
+          area_m2: { before: 24, after: 27, delta: 3 },
+          net_area_m2: { before: 22.33, after: 24.85, delta: 2.52 },
         },
       ],
       held: [
@@ -302,9 +315,14 @@ suite("PS4.2 — the studio widening drill (`--against`)", () => {
           ],
         },
       ],
+      totals: {
+        // The widened strip overlaps the three neighbouring rooms inside the same shell.
+        area_m2: { before: 42, after: 42, delta: 0 },
+        net_area_m2: { before: 38.29, after: 38.29, delta: 0 },
+      },
     });
     expect(diagnostics.healed).toEqual([]);
-    expect(diagnostics.unchanged_count).toBe(0);
+    expect(diagnostics.unchanged_count).toBe(1);
     expect(diagnostics.broke.map((d) => [d.code, d.element, d.severity, d.channel])).toEqual([
       ["W_CONNECTOR_AMBIGUOUS", "d_bath", "warning", "lint"],
       ["W_CONNECTOR_AMBIGUOUS", "o_living", "warning", "lint"],
@@ -395,6 +413,18 @@ ${extra}`);
         { via: "param", name: "X", change: "reads W" },
         { via: "param", name: "W", change: "3000 → 3500" },
       ],
+      root: "let",
+    });
+  });
+
+  it("a `let`-driven route point: why = [route → let], not an edit (its point spans are position, not content)", () => {
+    const src = plan(`  let x = 1000
+  room id=a at (0,0) size 4000x3000 label "A"
+  route id=r ped (0,0) (x,0) (x,2000)`);
+    // `--set x=20000` writes five digits for four, so every byte after it moves, the route's points too.
+    expect(changed(setImpact(src, "x", "20000"), "r")).toMatchObject({
+      kind: "route",
+      why: [{ via: "param", name: "x", change: "1000 → 20000" }],
       root: "let",
     });
   });
@@ -642,7 +672,7 @@ suite("PS4.2 — a wider door does not change its wall (red team B1)", () => {
       "Held (0): none",
       "Broke (0): none",
       "Healed (0): none",
-      "Unchanged diagnostics: 0",
+      "Unchanged diagnostics: 0", // was 1: W_SCALE_WITHOUT_PAPER, gone since parametric declares `paper`
     ]);
   });
 
@@ -741,3 +771,487 @@ suite("PS4.2 — a wider door does not change its wall (red team B1)", () => {
     expect(r.changed.filter((c) => c.root === "unexplained")).toEqual([]);
   });
 });
+
+// ---------------------------------------------------------------------------------------
+// RM9.46: a changed room's area and net area, before/after/delta, and the plan's totals, as data.
+
+suite("RM9.46 — the areas behind `impact --json`", () => {
+  // The P1 probe: the bedroom 36 → 48 m², the living room 60 → 56 m², the shell widened to fit.
+  const box = (w: number) => `  wall id=shell exterior thickness 200 { (0,0) (${w},0) (${w},4000) (0,4000) close }`;
+  const before = plan(
+    [
+      box(24000),
+      '  room id=r_living at (0,0) size 15000x4000 label "Living" uses living',
+      '  room id=r_bed right-of r_living size 9000x4000 label "Bedroom" uses bedroom',
+    ].join("\n"),
+  );
+  const after = plan(
+    [
+      box(26000),
+      '  room id=r_living at (0,0) size 14000x4000 label "Living" uses living',
+      '  room id=r_bed right-of r_living size 12000x4000 label "Bedroom" uses bedroom',
+    ].join("\n"),
+  );
+
+  it("each changed room carries area_m2 and net_area_m2 { before, after, delta }", () => {
+    const r = impact(before, after);
+    expect(changed(r, "r_bed")!.area_m2).toEqual({ before: 36, after: 48, delta: 12 });
+    expect(changed(r, "r_living")!.area_m2).toEqual({ before: 60, after: 56, delta: -4 });
+    // Net areas are `describe()`'s own on each side, never recomputed here.
+    for (const id of ["r_bed", "r_living"]) {
+      const net = changed(r, id)!.net_area_m2!;
+      const [a, b] = [describe(before), describe(after)].map((s) => s.rooms.find((x) => x.id === id)!.net_area_m2);
+      expect(net).toEqual({ before: a, after: b, delta: Math.round((b! - a!) * 100) / 100 });
+    }
+    // Only rooms: the shell changed too and carries neither.
+    expect(changed(r, "shell")).not.toHaveProperty("area_m2");
+    expect(changed(r, "shell")).not.toHaveProperty("net_area_m2");
+  });
+
+  it("totals: the plan's floor area and net floor area on each side", () => {
+    const r = impact(before, after);
+    const [a, b] = [describe(before).totals, describe(after).totals];
+    expect(r.totals).toEqual({
+      area_m2: { before: 96, after: 104, delta: 8 },
+      net_area_m2: {
+        before: a.net_floor_area_m2,
+        after: b.net_floor_area_m2,
+        delta: Math.round((b.net_floor_area_m2! - a.net_floor_area_m2!) * 100) / 100,
+      },
+    });
+  });
+
+  it("an added or removed room has the one side it is on, and delta from 0", () => {
+    const one = plan([box(24000), "  room id=a at (0,0) size 15000x4000"].join("\n"));
+    const two = plan(
+      [box(24000), "  room id=a at (0,0) size 15000x4000", "  room id=b right-of a size 9000x4000"].join("\n"),
+    );
+    expect(changed(impact(one, two), "b")!.area_m2).toEqual({ after: 36, delta: 36 });
+    expect(changed(impact(two, one), "b")!.area_m2).toEqual({ before: 36, delta: -36 });
+  });
+
+  it("appends: every earlier key keeps its place, and the text report is unchanged", async () => {
+    const r = impact(before, after);
+    expect(Object.keys(changed(r, "r_bed")!)).toEqual([
+      "name",
+      "id",
+      "kind",
+      "change",
+      "detail",
+      "why",
+      "root",
+      "area_m2",
+      "net_area_m2",
+    ]);
+    expect(Object.keys(r)).toEqual(["ok", "lets", "changed", "held", "diagnostics", "totals", "summary"]);
+    expect(r.summary).toEqual([
+      "Changed (3):",
+      "  room r_bed resized (36 m² → 48 m²; left edge -1000 mm, right edge +2000 mm)",
+      "    why: its own statement was edited",
+      "  room r_living resized (60 m² → 56 m²; right edge -1000 mm)",
+      "    why: its own statement was edited",
+      "  wall shell resized (56000 mm → 60000 mm long)",
+      "    why: its own statement was edited",
+      "Held (0): none",
+      "Broke (0): none",
+      "Healed (0): none",
+      "Unchanged diagnostics: 6",
+    ]);
+  });
+
+  it("an assigned id that names another room after the edit never borrows that room's area (red team S1)", () => {
+    // `room_1` is the Hall before and the Kitchen after: a removed room has no after, and each
+    // figure is that room's own.
+    const two = plan(
+      [
+        box(7000),
+        '  room at (0,0) size 3000x3000 label "Hall"',
+        '  room at (3000,0) size 4000x4000 label "Kitchen"',
+      ].join("\n"),
+    );
+    const one = plan([box(7000), '  room at (3000,0) size 4000x4000 label "Kitchen"'].join("\n"));
+    const rows = impact(two, one).changed.filter((c) => c.kind === "room");
+    for (const c of rows.filter((x) => x.change === "removed")) expect(c.area_m2, c.name).not.toHaveProperty("after");
+    for (const c of rows)
+      for (const v of [c.area_m2?.before, c.area_m2?.after]) expect([undefined, 9, 16]).toContain(v);
+  });
+
+  it("a row the diff paired reads the two rooms its detail describes, however ids shifted (red team round 2)", () => {
+    // A room inserted first shifts every assigned id: before `room_3` is the Study, after it is
+    // the Kitchen, which the diff pairs with the Kitchen before (9 → 12 m²).
+    const shell = "  wall id=shell exterior thickness 200 { (0,0) (20000,0) (20000,8000) (0,8000) close }";
+    const hall = '  room at (0,0) size 3000x3000 label "Hall"';
+    const study = '  room at (6000,0) size 5000x5000 label "Study"';
+    const before = plan([shell, hall, '  room at (3000,0) size 3000x3000 label "Kitchen"', study].join("\n"));
+    const bath = '  room at (15000,0) size 2000x2000 label "Bath"';
+    const resized = plan([shell, bath, hall, '  room at (3000,0) size 3000x4000 label "Kitchen"', study].join("\n"));
+    const kitchen = changed(impact(before, resized), "room_3")!;
+    expect(kitchen.detail).toBe("resized (9 m² → 12 m²; bottom edge +1000 mm)");
+    expect(kitchen.area_m2).toEqual({ before: 9, after: 12, delta: 3 });
+    const moved = plan([shell, bath, hall, '  room at (3000,1000) size 3000x3000 label "Kitchen"', study].join("\n"));
+    const m = changed(impact(before, moved), "room_3")!;
+    expect(m.change).toBe("moved");
+    expect(m.area_m2).toEqual({ before: 9, after: 9, delta: 0 });
+  });
+
+  it("totals read the lowest storey, as `changed[]` does: an upper storey's edit leaves them still", () => {
+    const src = read("examples/two-storey.arch");
+    const grown = src.replace(
+      "room id=bed2 at (2200,3600) size 5800x3400",
+      "room id=bed2 at (2200,3600) size 5800x5400",
+    );
+    expect(grown).not.toBe(src);
+    const r = impact(src, grown);
+    const lowest = describe(src).totals;
+    expect(r.totals).toEqual({
+      area_m2: { before: lowest.floor_area_m2, after: lowest.floor_area_m2, delta: 0 },
+      net_area_m2: { before: lowest.net_floor_area_m2, after: lowest.net_floor_area_m2, delta: 0 },
+    });
+  });
+
+  it("the keep law's strip removes exactly the areas, and nothing when there are none", () => {
+    const out = `exit 0\n${JSON.stringify(impact(before, after), null, 2)}\n`;
+    const stripped = withoutImpactAreas(out);
+    expect(stripped).not.toBe(out);
+    expect(stripped).not.toMatch(/area_m2|"totals"/);
+    const j = JSON.parse(out.slice(out.indexOf("\n") + 1));
+    delete j.totals;
+    for (const c of j.changed) {
+      delete c.area_m2;
+      delete c.net_area_m2;
+    }
+    expect(stripped).toBe(`exit 0\n${JSON.stringify(j, null, 2)}\n`);
+    expect(withoutImpactAreas(stripped)).toBe(stripped);
+  });
+
+  it("no totals when a side does not resolve", () => {
+    const r = impact(before, plan("  room id=a right-of nowhere size 3000x3000"));
+    expect(r.ok).toBe(false);
+    expect(r).not.toHaveProperty("totals");
+  });
+});
+
+suite("anonymous furniture across edits (RM9.56)", () => {
+  const first = "  furniture chair at (0,0) size 500x500";
+  const rest = `  furniture table at (1000,0) size 800x800
+  furniture bed at (2000,0) size 1500x2000
+  furniture sofa at (4000,0) size 2000x900`;
+  const before = plan(`${first}\n${rest}`);
+  const rows = (a: string, b: string) => impact(a, b).changed.filter((c) => c.kind === "furniture");
+
+  it("removing one statement removes one piece despite three shifted ids", () => {
+    expect(rows(before, plan(rest)).map((r) => r.change)).toEqual(["removed"]);
+    expect(rows(plan(rest), before).map((r) => r.change)).toEqual(["added"]);
+  });
+
+  it("still finds a unique move after the deletion", () => {
+    const changes = rows(before, plan(rest.replace("2000,0", "2100,0")));
+    expect(changes.map((r) => r.change).sort()).toEqual(["moved", "removed"]);
+    expect(changes.find((r) => r.change === "moved")?.detail).toContain("100 mm");
+  });
+});
+
+it("never infers moves from the numbers of indistinguishable chairs", () => {
+  const chairs = (x: number, y: number) =>
+    plan([x, y].map((n) => `  furniture chair at (${n},0) size 500x500`).join("\n"));
+  const old = chairs(0, 1000);
+  expect(impact(old, chairs(1000, 0)).changed).toEqual([]);
+  expect(impact(old, chairs(1000, 2000)).changed.map((r) => r.change)).toEqual(["moved"]);
+  expect(
+    impact(old, chairs(2000, 3000))
+      .changed.map((r) => r.change)
+      .sort(),
+  ).toEqual(["added", "added", "removed", "removed"]);
+});
+
+suite("anonymous furniture follows the authored statement before positional coincidences", () => {
+  it("a whole pitch moves every occurrence of the loop, with the correct id and why", () => {
+    const source = plan(`let X = 0
+    for i in 0..5 { furniture chair at (X + i*1000, 0) size 500x500 }`);
+    const report = setImpact(source, "X", "1000");
+    expect(report.ok).toBe(true);
+    expect(report.held).toEqual([]);
+    expect(report.changed.map((c) => c.id)).toEqual(["chair_1", "chair_2", "chair_3", "chair_4", "chair_5"]);
+    for (const change of report.changed) {
+      expect(change.change).toBe("moved");
+      expect(change.detail).toBe("moved 1000 mm right");
+      expect(change.root).toBe("let");
+      expect(change.why.map((w) => w.name)).toEqual(["X"]);
+    }
+  });
+
+  it("preserves multiple statements, vertical rows and grids when a parameter changes", () => {
+    for (const [body, count] of [
+      ["furniture chair at (0,Y) size 500x500\n furniture chair at (1000,Y) size 500x500", 2],
+      ["for i in 0..3 { furniture chair at (0,Y+i*1000) size 500x500 }", 3],
+      ["for j in 0..2 { for i in 0..2 { furniture chair at (j*1000,Y+i*1000) size 500x500 } }", 4],
+    ] as const) {
+      const report = setImpact(plan(`let Y = 0\n${body}`), "Y", "100");
+      expect(report.changed.map((c) => c.change)).toEqual(Array(count).fill("moved"));
+      expect(report.held).toEqual([]);
+    }
+  });
+
+  it("identifies identical loop bodies by their enclosing ranges", () => {
+    const source = plan(`let Y = 0
+    for i in 0..2 { furniture chair at (i*1000,Y) size 500x500 }
+    for i in 3..5 { furniture chair at (i*1000,Y) size 500x500 }`);
+    const report = setImpact(source, "Y", "100");
+    expect(report.changed).toHaveLength(4);
+    for (const change of report.changed) {
+      expect(change.change).toBe("moved");
+      expect(change.why.map((w) => w.name)).toEqual(["Y"]);
+    }
+    expect(report.held).toEqual([]);
+  });
+
+  it("keeps the overlap on the second identical chair even when both ids shift", () => {
+    const chair = "furniture chair at (0,0) size 500x500";
+    const copies = `${chair}\n${chair}`;
+    const same = plan(copies);
+    for (const before of [same, plan(`furniture bed at (5000,0) size 1800x2000\n${copies}`)]) {
+      expect(impact(before, same).diagnostics).toEqual({ broke: [], healed: [], unchanged_count: 1 });
+    }
+  });
+
+  it("distinguishes swapped tables by their footprint or label", () => {
+    for (const second of ["size 1400x800", 'size 800x800 label "Work"']) {
+      const tables = (x: number, y: number) =>
+        plan(`furniture table at (${x},0) size 800x800\n furniture table at (${y},0) ${second}`);
+      const report = impact(tables(0, 2000), tables(2000, 0));
+      expect(report.changed.map((c) => c.change)).toEqual(["moved", "moved"]);
+    }
+  });
+
+  it("matches the same overlap after a deletion, retaining the real id on each side", () => {
+    const first = "furniture bed at (5000,0) size 1800x2000\n";
+    const rest = "furniture chair at (0,0) size 500x500\nfurniture table at (100,100) size 800x800";
+    const old = plan(first + rest);
+    const next = plan(rest);
+    const healed = plan(rest.replace("(100,100)", "(1200,100)"));
+    expect(impact(old, next).diagnostics).toEqual({ broke: [], healed: [], unchanged_count: 1 });
+    expect(impact(old, healed).diagnostics.healed[0]?.element).toBe("table_3");
+    expect(impact(healed, next).diagnostics.broke[0]?.element).toBe("table_2");
+    expect(impact(old, next).changed.map((c) => c.id)).toEqual(["bed_1"]);
+  });
+
+  it("writing an existing automatic id leaves its piece unchanged", () => {
+    const literal = plan("furniture bed at (0,0) size 1800x2000");
+    const named = literal.replace("furniture bed", "furniture id=bed_1 bed");
+    expect(impact(literal, named).changed).toEqual([]);
+    expect(impact(named, literal).changed).toEqual([]);
+  });
+});
+
+suite("anonymous furniture: evidence that conflicts, loops that change, ids that appear", () => {
+  const changes = (a: string, b: string) =>
+    impact(a, b)
+      .changed.filter((c) => c.kind === "furniture")
+      .map((c) => `${c.change} ${c.id} ${c.detail}`)
+      .sort();
+  const tables = (...xs: [number, string][]) =>
+    plan(xs.map(([x, size]) => `  furniture table at (${x},0) size ${size}`).join("\n"));
+
+  it("two pieces resized where they stand did not move, even when one takes the other's old size", () => {
+    const old = tables([0, "800x800"], [5000, "1400x800"]);
+    expect(changes(old, tables([0, "1400x800"], [5000, "1000x800"]))).toEqual([
+      "resized table_1 resized (800 mm × 800 mm → 1400 mm × 800 mm)",
+      "resized table_2 resized (1400 mm × 800 mm → 1000 mm × 800 mm)",
+    ]);
+    expect(changes(old, tables([0, "1400x800"]))).toEqual([
+      "removed table_2 removed",
+      "resized table_1 resized (800 mm × 800 mm → 1400 mm × 800 mm)",
+    ]);
+  });
+
+  it("a loop that runs once more adds one piece, also when its row shifts by its own pitch", () => {
+    const row = (from: number, n: number) =>
+      plan(`  for i in 0..${n} { furniture chair at (${from} + i*1000, 0) size 500x500 }`);
+    expect(changes(row(0, 4), row(0, 5))).toEqual(["added chair_5 added"]);
+    expect(changes(row(0, 5), row(0, 4))).toEqual(["removed chair_5 removed"]);
+    const shifted = (n: number) =>
+      plan(`  let N = ${n}\n  for i in 0..N { furniture chair at (N*1000 + i*1000, 0) size 500x500 }`);
+    expect(changes(shifted(3), shifted(4))).toEqual([
+      "added chair_4 added",
+      ...[1, 2, 3].map((i) => `moved chair_${i} moved 1000 mm right`),
+    ]);
+  });
+
+  it("the same pieces listed in another order did not move", () => {
+    const list = (xs: string) => plan(`  for x in [${xs}] { furniture chair at (x,0) size 500x500 }`);
+    expect(changes(list("0, 5000"), list("5000, 0"))).toEqual([]);
+  });
+
+  it("a piece moved in the edit that writes its automatic id, or takes it off, is one move", () => {
+    const bed = (id: string, x: number) => plan(`  furniture ${id}bed at (${x},0) size 1800x2000`);
+    expect(changes(bed("", 0), bed("id=bed_1 ", 500))).toEqual(["moved bed_1 moved 500 mm right"]);
+    expect(changes(bed("id=bed_1 ", 500), bed("", 0))).toEqual(["moved bed_1 moved 500 mm left"]);
+  });
+
+  it("an unchanged finding in a loop stays unchanged when the loop loses its first piece", () => {
+    const src = plan(`  let S = 0
+  furniture table at (3000,0) size 800x800
+  for i in S..4 { furniture chair at (i*1000,0) size 500x500 }`);
+    const r = setImpact(src, "S", "1");
+    expect(r.diagnostics.broke).toEqual([]);
+    expect(r.diagnostics.unchanged_count).toBeGreaterThan(0);
+    expect(r.diagnostics.healed.filter((d) => d.code === "W_FURNITURE_OVERLAP")).toEqual([]);
+  });
+
+  const overlaps = (a: string, b: string) => {
+    const d = impact(a, b).diagnostics;
+    const of = (xs: typeof d.broke) => xs.filter((x) => x.code === "W_FURNITURE_OVERLAP").length;
+    return { broke: of(d.broke), healed: of(d.healed), unchanged: d.unchanged_count };
+  };
+  const TABLE = "  furniture table at (3000,0) size 800x800\n";
+  const chairs = (n: number, x: string) => `  for i in 0..${n} { furniture chair at (${x},0) size 500x500 }`;
+
+  it("an unchanged finding follows its statement however the statement is rewritten", () => {
+    const old = plan(TABLE + chairs(4, "i*1000"));
+    expect(overlaps(old, plan(TABLE + chairs(3, "1000 + i*1000")))).toMatchObject({ broke: 0, healed: 0 });
+    expect(overlaps(old, plan(TABLE + chairs(4, "3000 - i*1000")))).toMatchObject({ broke: 0, healed: 0 });
+    const two = (x: number, id = "") =>
+      plan(`  furniture chair at (0,0) size 500x500\n  furniture ${id}chair at (${x},0) size 500x500`);
+    expect(overlaps(two(200), two(0))).toEqual({ broke: 0, healed: 0, unchanged: 1 });
+    expect(overlaps(two(0), two(0, "id=chair_2 "))).toEqual({ broke: 0, healed: 0, unchanged: 1 });
+  });
+
+  it("a new finding on one statement is not hidden by an old one on a statement of the same words", () => {
+    const rows = (x: number) =>
+      plan(`  furniture table at (${x},0) size 800x800
+  for x in [0, 1000] { furniture chair at (x,0) size 500x500 }
+  for x in [5000, 6000] { furniture chair at (x,0) size 500x500 }`);
+    expect(overlaps(rows(5000), rows(0))).toMatchObject({ broke: 1, healed: 1 });
+  });
+
+  it("the storey above keeps its findings when the same pieces leave the lowest one", () => {
+    const pair = (x: number) =>
+      `    furniture chair at (${x},0) size 500x500\n    furniture chair at (${x + 200},0) size 500x500\n`;
+    const building = (low: string) =>
+      plan(`  component bath() {
+${pair(0)}  }
+  level 1 {
+    room id=a at (0,0) size 4000x4000
+${low}  }
+  level 2 {
+    room id=b at (0,0) size 4000x4000
+    place bath() as bath at (0,0)
+  }`);
+    const r = impact(building("    place bath() as bath at (0,0)\n"), building(""));
+    expect(r.ok).toBe(true);
+    const upper = [...r.diagnostics.broke, ...r.diagnostics.healed].filter((d) => d.level === 2);
+    expect(upper).toEqual([]);
+    expect(r.diagnostics.healed.filter((d) => d.code === "W_FURNITURE_OVERLAP" && d.level === 1)).toHaveLength(1);
+  });
+
+  it("a storey taken away below, or added, leaves the findings of the one above alone", () => {
+    const upper = `  level 2 {
+    room id=b at (0,0) size 4000x4000
+    furniture chair at (0,0) size 500x500
+    furniture chair at (200,0) size 500x500
+  }`;
+    const both = plan(`  level 1 {\n    room id=a at (0,0) size 4000x4000\n  }\n${upper}`);
+    for (const [a, b] of [
+      [both, plan(upper)],
+      [plan(upper), both],
+    ] as const)
+      expect(overlaps(a, b)).toMatchObject({ broke: 0, healed: 0 });
+  });
+});
+
+suite("anonymous furniture keeps distinct source identities (RM9.56)", () => {
+  const room = "room id=chair_1 at (0,0) size 4000x3000";
+  const chair = "furniture chair at (1000,1000) size 500x500";
+  const old = plan(`${room}\n${chair}`);
+
+  it("preserves the removed room and its area when a chair inherits its spelling", () => {
+    const after = plan(chair);
+    const report = impact(old, after);
+    expect(report.ok).toBe(true);
+    expect(report.changed).toMatchObject([
+      { kind: "room", id: "chair_1", change: "removed", area_m2: { before: 12, delta: -12 } },
+    ]);
+    expect(impact(after, old).changed).toMatchObject([{ kind: "room", id: "chair_1", change: "added" }]);
+    expect(
+      impact(plan(room), after)
+        .changed.map((c) => [c.kind, c.id, c.change])
+        .sort(),
+    ).toEqual([
+      ["furniture", "chair_1", "added"],
+      ["room", "chair_1", "removed"],
+    ]);
+    const moved = impact(old, plan(chair.replace("1000,1000", "1100,1000")));
+    expect(moved.changed.find((c) => c.kind === "furniture")).toMatchObject({
+      id: "chair_1",
+      change: "moved",
+      detail: "moved 100 mm right",
+    });
+  });
+
+  it("reports just the changed chair after two identical loop bodies trade places", () => {
+    const row = (xs: string) => `for x in [${xs}] { furniture chair at (x,0) size 500x500 }`;
+    const before = plan(`${row("0,1000")}\n${row("2000,3000")}`);
+    const after = plan(`${row("2000,3000")}\n${row("0,1100")}`);
+    expect(impact(before, after).changed).toMatchObject([
+      { id: "chair_4", change: "moved", detail: "moved 100 mm right" },
+    ]);
+    expect(impact(after, before).changed).toMatchObject([
+      { id: "chair_2", change: "moved", detail: "moved 100 mm left" },
+    ]);
+  });
+});
+
+it("does not pair across distinct loops with the same header and different local bindings", () => {
+  const row = (expr: string) => `for i in 0..2 {
+    let X = ${expr}
+    furniture chair at (X,0) size 500x500
+  }`;
+  const before = plan(`${row("i*1000")}\n${row("2000+i*1000")}`);
+  const after = plan(`${row("2000+i*1000")}\n${row("i*1100")}`);
+  expect(impact(before, after).changed).toMatchObject([
+    { id: "chair_4", change: "moved", detail: "moved 100 mm right" },
+  ]);
+});
+
+for (const shift of [1000, 100]) {
+  it(`tracks both rows moving ${shift} mm when only their loop-local bindings distinguish them`, () => {
+    for (const binding of ["let x", "x"]) {
+      const row = (offset: string) => `for i in 0..3 {
+        ${binding} = X + ${offset}i*1000
+        furniture chair at (x,0) size 500x500
+      }`;
+      const src = plan(`let X = 0\n${binding === "x" ? "let x = 0\n" : ""}${row("")}\n${row("6000 + ")}`);
+      const report = setImpact(src, "X", String(shift));
+      expect(report.ok).toBe(true);
+      expect(report.changed).toMatchObject(
+        [1, 2, 3, 4, 5, 6].map((i) => ({
+          id: `chair_${i}`,
+          change: "moved",
+          detail: `moved ${shift} mm right`,
+        })),
+      );
+      expect(report.held).toEqual([]);
+    }
+  });
+}
+
+it("uses the remaining unique header when just one row's binding is edited", () => {
+  const row = (offset: number) => `for i in 0..3 {
+    let x = ${offset} + i*1000
+    furniture chair at (x,0) size 500x500
+  }`;
+  const src = (offset: number) => plan(`${row(0)}\n${row(offset)}`);
+  expect(impact(src(6000), src(7000)).changed).toMatchObject(
+    [4, 5, 6].map((i) => ({ id: `chair_${i}`, change: "moved", detail: "moved 1000 mm right" })),
+  );
+});
+
+it("retains geometry and room ids when the loop index exhausts its remaining steps", () => {
+  const loop = `for i in [0,${" ".repeat(2_500_000)}1] {}`;
+  const chair = "furniture chair at (1000,1000) size 500x500";
+  const before = plan(`${loop}\nroom id=chair_1 at (0,0) size 4000x3000\n${chair}`);
+  const after = plan(`${loop}\n${chair}`);
+  expect(impact(before, after).changed).toMatchObject([
+    { kind: "room", id: "chair_1", change: "removed", area_m2: { before: 12, delta: -12 } },
+  ]);
+}, 30_000);

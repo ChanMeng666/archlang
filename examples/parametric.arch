@@ -5,6 +5,7 @@
 plan "Parametric — Studio Row" {
   units mm
   grid 50
+  paper A4 landscape
   scale 1:100
   north up
 
@@ -16,13 +17,10 @@ plan "Parametric — Studio Row" {
   let WIN   = 1600
   let COUNT = 3             # number of units
 
-  # A value-function (pure closure) — area in square metres.
   let aream2(w, h) = w * h / 1000000
 
-  # Per-unit names, indexed by the loop variable.
   let names = ["Studio A", "Studio B", "Studio C"]
 
-  # Entrance doors swing outward throughout this plan (scoped default).
   set door(swing: out)
 
   for i in 0..COUNT {

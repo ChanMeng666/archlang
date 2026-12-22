@@ -8,9 +8,8 @@
 import type { TasteSubscore, TasteVerified } from "./report.js";
 
 export interface TasteAdviceRow {
-  /** The criterion id, `R<n>` as numbered in
-   *  `archlang-lab/plans/plan-soundness/research/2026-10-24-ps5-taste-design.md` §3 (R20 from its
-   *  catalogue, `design-taste.md` §5.2, which ends at R37; R38, the entrance room, and R39, the
+  /** The criterion id, `R<n>` as numbered in the plan-soundness taste design (R20 from its
+   *  catalogue, which ends at R37; R38, the entrance room, and R39, the
    *  bedroom hierarchy, are numbered past it by product-roadmap RM9.20 and RM9.21). */
   id: string;
   name: string;

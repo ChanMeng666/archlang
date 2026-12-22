@@ -326,8 +326,10 @@ export interface TrimInput {
   t: number;
   /** The head as built (µm over `e`; the opening's head capped at the host's built top). */
   head: number;
-  /** The host's built top (µm over `e`). */
+  /** The host's built top over the opening (µm over `e`). */
   top: number;
+  /** Its lowest built top over a piece of plan beside the opening (µm over `e`), no higher than `top`. */
+  topAt: (poly: Polygon) => number;
 }
 
 /** An opening's trim: its parts (each a part of its node) and the ledger rows that say what was assumed. */
@@ -487,7 +489,11 @@ export function storeyTrim(
     for (const sl of w.slabs) {
       sl.horns.forEach((h, k) => {
         if (!h) return;
-        const what = site.clash(id, h, NEAR) ?? casings.clash(id, h, TRIM) ?? plannedSlabs.clash(id, h, TRIM);
+        const what =
+          (w.input.topAt(h.poly) < h.z1 ? "slab above" : null) ??
+          site.clash(id, h, NEAR) ??
+          casings.clash(id, h, TRIM) ??
+          plannedSlabs.clash(id, h, TRIM);
         if (what) {
           sl.hornKeep[k] = false;
           sl.hornWhy[k] = what;
@@ -581,7 +587,12 @@ function planDoor(
   // A barn door's panel hangs on its `swing` face (the core's `door-panels.ts`): `in` is `+v`.
   const panel = o.doorKind === "barn" ? (o.swing === "out" ? -1 : 1) : 0;
   const omitted: string[] = [];
-  const barTop = Math.min(head + c, top);
+  // Each end's own top: one over the part of the wall that stops under the slab above ends there, its
+  // leg with it, and the head piece, which is one level bar, is no higher than its lower end.
+  const over = (u0: number, u1: number): number => input.topAt(f.quad(u0, u1, -half - p, half + p));
+  const ends = [over(-c, 0), over(f.w, f.w + c)] as const;
+  const legTop = ends.map((z) => Math.min(head, z)) as [number, number];
+  const barTop = Math.min(head + c, top, ...ends, over(0, f.w));
   const faces: Face[] = [];
   for (const s of [1, -1] as const) {
     const name: Face["name"] = s > 0 ? "+face" : "-face";
@@ -597,8 +608,8 @@ function planDoor(
       v0,
       v1,
       legs: [
-        { poly: f.quad(-c, 0, v0, v1), z0: 0, z1: head },
-        { poly: f.quad(f.w, f.w + c, v0, v1), z0: 0, z1: head },
+        { poly: f.quad(-c, 0, v0, v1), z0: 0, z1: legTop[0] },
+        { poly: f.quad(f.w, f.w + c, v0, v1), z0: 0, z1: legTop[1] },
       ],
       keep: [true, true],
       ends: bar
@@ -624,7 +635,7 @@ function finishDoor(d: DoorPlan, casings: Obstacles, e: number, prism: Prism): v
   for (const face of d.faces) {
     face.legs.forEach((leg, k) => {
       if (!face.keep[k]) return;
-      shells.push(prism(leg.poly, e, e + head));
+      shells.push(prism(leg.poly, e, e + leg.z1));
       casings.add("trim", `casing ${id}`, leg, id);
     });
     if (face.ends && face.midKeep) {
@@ -637,12 +648,18 @@ function finishDoor(d: DoorPlan, casings: Obstacles, e: number, prism: Prism): v
   }
   const { parts, ledger } = d.result;
   if (shells.length) {
+    const legs = (d.faces[0]?.legs ?? []).map((l) => l.z1 / MM);
     parts.push({ part: "casing", shells });
     ledger.push({
       kind: o.kind,
       id,
       field: "casing_mm",
-      value: { width: c / MM, proud: p / MM, head: barTop > head },
+      value: {
+        width: c / MM,
+        proud: p / MM,
+        head: barTop > head,
+        ...(legs.some((z) => z < head / MM) ? { legs } : {}),
+      },
       provenance: "default",
       rule: "door-casing-default",
     });

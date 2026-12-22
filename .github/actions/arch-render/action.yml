@@ -1,7 +1,8 @@
 name: arch-render
 description: >-
   Render every ```arch fenced code block in your Markdown into SVG/PNG floor-plan
-  images and rewrite each fence to an image link (via the ArchLang `arch md` CLI).
+  images and rewrite each fence to an image link (via the ArchLang `arch md` CLI),
+  or, with in-place, keep each block in the file itself under its image.
 author: ChanMeng666
 
 branding:
@@ -42,6 +43,27 @@ inputs:
       or "1.11.0"). Ignored when use-local is "true".
     required: false
     default: latest
+  in-place:
+    description: >-
+      When "true", update each Markdown file itself (`archlang md --in-place`): every
+      ```arch block stays, folded under its image (<name>-<n>.svg next to the file), and a
+      rerun changes only the images whose plan changed. Off by default, so your files are
+      never rewritten unless you ask. out-dir must be empty. Set `files` to the files you mean
+      (e.g. "README.md"): the default glob would fold every arch block in every Markdown file.
+      With the default error-svg, a plan that does not compile gets an error-card image.
+    required: false
+    default: "false"
+  commit:
+    description: >-
+      With in-place "true": commit and push the updated Markdown and images when anything
+      changed (nothing changed: no commit). Needs `permissions: contents: write` and a
+      branch checkout (a push event, not a pull request's detached HEAD).
+    required: false
+    default: "true"
+  commit-message:
+    description: Commit message for the in-place update.
+    required: false
+    default: "docs: update ArchLang floor-plan images"
   use-local:
     description: >-
       Run the CLI from the checked-out repository (node --import tsx src/cli.ts)
@@ -57,6 +79,9 @@ outputs:
   failed:
     description: Total number of ```arch blocks that failed to compile.
     value: ${{ steps.render.outputs.failed }}
+  changed:
+    description: With in-place, "true" when a Markdown file or an image changed.
+    value: ${{ steps.render.outputs.changed }}
 
 runs:
   using: composite
@@ -70,6 +95,9 @@ runs:
         INPUT_ERROR_SVG: ${{ inputs.error-svg }}
         INPUT_VERSION: ${{ inputs.version }}
         INPUT_USE_LOCAL: ${{ inputs.use-local }}
+        INPUT_IN_PLACE: ${{ inputs.in-place }}
+        INPUT_COMMIT: ${{ inputs.commit }}
+        INPUT_COMMIT_MESSAGE: ${{ inputs.commit-message }}
       run: |
         set -euo pipefail
         shopt -s globstar nullglob
@@ -96,20 +124,29 @@ runs:
           done
         done
 
+        if [ "${INPUT_IN_PLACE}" = "true" ] && [ -n "${INPUT_OUT_DIR}" ]; then
+          echo "::error::arch-render: in-place updates each file itself; leave out-dir empty."
+          exit 1
+        fi
+
         if [ ${#files[@]} -eq 0 ]; then
           echo "arch-render: no Markdown files matched '${INPUT_FILES}'."
           echo "rendered=0" >> "$GITHUB_OUTPUT"
           echo "failed=0" >> "$GITHUB_OUTPUT"
+          echo "changed=false" >> "$GITHUB_OUTPUT"
           exit 0
         fi
 
         total_rendered=0
         total_failed=0
         fatal=0
+        declare -a touched=()
 
         for f in "${files[@]}"; do
           args=("$f" -f "${INPUT_FORMAT}" --json)
-          if [ -n "${INPUT_OUT_DIR}" ]; then
+          if [ "${INPUT_IN_PLACE}" = "true" ]; then
+            args+=(--in-place)
+          elif [ -n "${INPUT_OUT_DIR}" ]; then
             mkdir -p "${INPUT_OUT_DIR}"
             args+=(-o "${INPUT_OUT_DIR}/$(basename "${f%.md}").out.md")
           fi
@@ -142,12 +179,44 @@ runs:
             counts=$(printf '%s' "$out" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);const ok=(j.images||[]).filter(i=>i.ok).length;const bad=(j.images||[]).length-ok;process.stdout.write(ok+" "+bad);}catch{process.stdout.write("0 0");}});')
             total_rendered=$((total_rendered + ${counts%% *}))
             total_failed=$((total_failed + ${counts##* }))
+            if [ "${INPUT_IN_PLACE}" = "true" ]; then
+              # The files this run changed: the Markdown when its text changed, and each image
+              # whose bytes changed (`changed`, `updated_images` in the --json result).
+              while IFS= read -r p; do
+                [ -n "$p" ] && touched+=("$p")
+              done < <(printf '%s' "$out" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);const l=[...(j.updated_images||[])];if(j.changed)l.push(j.output);process.stdout.write(l.join("\n"));}catch{}});')
+            fi
           fi
         done
 
         echo "arch-render: ${total_rendered} block(s) rendered, ${total_failed} failed across ${#files[@]} file(s)."
         echo "rendered=${total_rendered}" >> "$GITHUB_OUTPUT"
         echo "failed=${total_failed}" >> "$GITHUB_OUTPUT"
+        if [ ${#touched[@]} -gt 0 ]; then
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "changed=false" >> "$GITHUB_OUTPUT"
+        fi
+
+        # In-place with commit: commit only the files this run changed, and only when there
+        # are any, so a push that did not change a plan makes no commit.
+        # Not when the job is about to fail: a broken run commits nothing.
+        if [ "${INPUT_IN_PLACE}" = "true" ] && [ "${INPUT_COMMIT}" = "true" ] && [ ${#touched[@]} -gt 0 ] && [ "${fatal}" -eq 0 ]; then
+          if ! git symbolic-ref -q HEAD > /dev/null; then
+            echo "::error::arch-render: commit needs a branch checkout, and HEAD is detached (a pull_request event?). Run it on push, or set commit: \"false\"."
+            exit 1
+          fi
+          git add -- "${touched[@]}"
+          if git diff --cached --quiet; then
+            echo "arch-render: nothing to commit."
+          else
+            git -c user.name="github-actions[bot]" \
+                -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+                commit -m "${INPUT_COMMIT_MESSAGE}"
+            git push
+            echo "arch-render: committed ${#touched[@]} updated file(s)."
+          fi
+        fi
 
         if [ "${fatal}" -ne 0 ]; then
           echo "::error::arch-render: a block failed to render and error-svg is off (or an IO/usage error occurred)."

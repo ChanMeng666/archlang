@@ -18,6 +18,7 @@
  * same function.
  */
 
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { PLAYGROUND_ORIGIN } from "../../scripts/gen-permalink.mjs";
@@ -61,6 +62,29 @@ export function playgroundLibs(repo) {
     files[`lib/${f}`] = readFileSync(join(dir, f), "utf8");
   }
   return files;
+}
+
+/**
+ * The fingerprint of every showcase plan the playground lists (card SR4c, finding M1): the rows of
+ * `rows` whose file is in {@link SHOWCASE_DIR}, basename → SHA-256 in hex of the source with `\n`
+ * line ends, by the rule of `playground/src/source-digest.js` `sourceDigest`. The page compares a
+ * `#z=` link's or a draft's fingerprint with these, so a showcase plan word for word is known
+ * without loading its chunk. A top-level example needs none: its source is in the examples chunk.
+ *
+ * @param {string} repo
+ * @param {{ name: string }[]} rows
+ * @returns {Record<string, string>}
+ */
+export function showcaseDigests(repo, rows) {
+  /** @type {Record<string, string>} */
+  const out = {};
+  for (const { name } of rows) {
+    const file = exampleFile(repo, name);
+    if (!file.startsWith(`${SHOWCASE_DIR}/`)) continue;
+    const src = readFileSync(join(repo, file), "utf8").replace(/\r\n?/g, "\n");
+    out[name] = createHash("sha256").update(src, "utf8").digest("hex");
+  }
+  return out;
 }
 
 /** A dotted basename (`drafting-sheets.mono`) is a variant of the plan named before its first dot. */
@@ -160,6 +184,38 @@ export function parseExampleRows(src) {
  */
 export function readExampleRows(repo) {
   return parseExampleRows(readFileSync(join(repo, EXAMPLES_TS), "utf8"));
+}
+
+/**
+ * The row a first, unshared, unsaved visit opens (`DEFAULT_EXAMPLE`), out of the text of
+ * `examples.ts`: the row named by its `const DEFAULT_EXAMPLE_NAME = "…";` (card RM9.232), which
+ * `examples.ts` itself looks up the same way. Throws when the constant lost its shape or names no
+ * row, as {@link parseExampleRows} does.
+ *
+ * @param {string} src
+ * @returns {ExampleRow}
+ */
+export function parseDefaultExampleRow(src) {
+  const m = /\nconst DEFAULT_EXAMPLE_NAME = "([^"]+)";\n/.exec(src);
+  if (!m) {
+    throw new Error(
+      `${EXAMPLES_TS} no longer declares \`const DEFAULT_EXAMPLE_NAME = "…";\`: the plan a first visit ` +
+        "opens. Restore the shape, or update this parser and its readers together.",
+    );
+  }
+  const row = parseExampleRows(src).find((r) => r.name === m[1]);
+  if (!row) throw new Error(`${EXAMPLES_TS}: DEFAULT_EXAMPLE_NAME "${m[1]}" names no EXAMPLE_ROWS row.`);
+  return row;
+}
+
+/**
+ * The default row of the checkout at `repo` ({@link parseDefaultExampleRow}).
+ *
+ * @param {string} repo
+ * @returns {ExampleRow}
+ */
+export function readDefaultExampleRow(repo) {
+  return parseDefaultExampleRow(readFileSync(join(repo, EXAMPLES_TS), "utf8"));
 }
 
 /**

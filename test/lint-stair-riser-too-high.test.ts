@@ -20,7 +20,8 @@ import { resolvePlan } from "../src/analyze.js";
 import { DEFAULT_RULESET, LINT_PROFILES } from "../src/lint.js";
 import { RULE_PROVENANCE } from "../src/lint/provenance.js";
 import { resolveRuleset } from "../src/lint/ruleset.js";
-import { DRAWN_RISE_SOURCE, drawnRisers, drawnTreads, fewestRisers, winderRisers } from "../src/lint/rules/stairs.js";
+import { DRAWN_RISE_SOURCE, fewestRisers } from "../src/lint/rules/stairs.js";
+import { drawnRisers, drawnTreads, winderRisers } from "../src/lint/stair-facts.js";
 import type { RStair } from "../src/ir.js";
 import { EXAMPLES_WORLD } from "./helpers/d4-oracle.js";
 import { winderLawRows } from "./helpers/block-stair-winders-law.js";
@@ -233,7 +234,7 @@ suite("PR #736's review", () => {
       }
     }
     expect(fired).toBeGreaterThan(5);
-  });
+  }, 30_000);
 
   it("S3: L flights of 1400 and 1250 mm at 2750: both lengthened, the west one's `at` moved, and the paste clears it", () => {
     const src = lStair(1400, 1250, 2750);

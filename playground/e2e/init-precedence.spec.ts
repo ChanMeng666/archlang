@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import {
   AUTOSAVE_KEY,
   BROKEN_PLAN,
+  DEFAULT_PLAN,
   enterEdit,
   expectPlanNamed,
   gotoEdit,
@@ -51,13 +52,13 @@ test.describe("first-load source precedence", () => {
     await waitForPlan(page);
     // The gallery names the default here because the fall-through path opened it (a hash or a
     // draft names an example only when it is one word for word, and neither exists here).
-    await expectPlanNamed(page, "Laneway House");
+    await expectPlanNamed(page, DEFAULT_PLAN.label);
   });
 
   test("an undecodable #z= payload falls back rather than showing an empty editor", async ({ page }) => {
     await page.goto("/#z=!!!not-a-valid-payload!!!&edit");
     await waitForPlan(page);
-    await expectPlanNamed(page, "Laneway House");
+    await expectPlanNamed(page, DEFAULT_PLAN.label);
     await expect(page.locator(".cm-content")).not.toBeEmpty();
   });
 

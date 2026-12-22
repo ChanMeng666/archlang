@@ -44,13 +44,18 @@
  * therefore never proves; {@link reroll} proves every candidate it found,
  * while `rerollInRange` (used by `refactorActions`) filters candidates to those
  * touching a byte range FIRST and proves only the survivors. The ORIGINAL
- * source's own compile/describe/lint (`getBaseline`) is memoized in a single
+ * source's own compile (`getBaseline`, with the describe/lint `describedBaseline` and
+ * `analysedBaseline` add on demand) is memoized in a single
  * slot keyed by source text (+ `world`/`plugins` identity), so repeat requests
  * on an unchanged document (an editor re-asking on every selection change)
  * recompute nothing. A FAILED baseline (a parse error or any error diagnostic)
  * is never memoized — the failure may live in an imported module the same
  * `world` will read fixed on the next call — and `clearCache()` empties the
  * slot (`resetRerollCache`), as it does the compile cache.
+ *
+ * BOUNDED (card AF25): detection and every proof are charged, before the work, to one budget of
+ * steps per call ({@link MAX_REROLL_PROOF_STEPS}); past it the call returns the suggestions proven
+ * so far, and {@link rerollChecked} says it stopped early.
  *
  * It backs `arch reroll`, `reroll()` and the LSP's `refactorActions`; its twin-compile proof calls
  * `pipeline.ts`.
@@ -61,12 +66,21 @@ import type { Diagnostic, Span } from "./diagnostics.js";
 import type { Expr } from "./expr.js";
 import { compileUncached } from "./compile-uncached.js";
 import type { CompileOptions, CompileResult } from "./types.js";
-import { describe, type SceneSummary } from "./describe.js";
+import type { SceneSummary } from "./describe.js";
+import { describe } from "./describe-full.js";
 import { lint } from "./lint.js";
 import { statementBodies } from "./cursor.js";
 import { concat, type Doc, hardline, indent, printDoc } from "./doc.js";
 import { statementText, type LeafStatement } from "./statement-print.js";
 import { lex } from "./lexer.js";
+import { evaluationSteps, resolveAll } from "./ir.js";
+import { link } from "./import.js";
+// The memoised internal parse (it returns the shared tree `compile()` caches), not the public `parse()`.
+import { parse } from "./parser.js";
+import { BUILTIN_REGISTRY, createRegistry } from "./registry.js";
+import { NULL_WORLD } from "./world.js";
+import { MAX_EVAL_STEPS } from "./expr.js";
+import { countAnalysisSteps } from "./analysis-steps.js";
 
 /** One offered `for` loop, replacing a run of `count` consecutive statements. */
 export interface RerollSuggestion {
@@ -446,8 +460,46 @@ export interface RunFound {
 }
 
 /** @internal The shape of {@link findRun}, so a test can drive {@link rerollWith}
- *  with an oracle finder. */
-export type RunFinder = (stmts: Statement[], start: number) => RunFound | null;
+ *  with an oracle finder (which may ignore the meter). */
+export type RunFinder = (stmts: Statement[], start: number, meter?: RerollMeter) => RunFound | null;
+
+/**
+ * One reroll run's counter against its budget ({@link MAX_REROLL_PROOF_STEPS}), shared by
+ * detection and the proofs. Once a charge does not fit it is `exhausted` and every later charge
+ * is refused, so the run stops where it was rather than trying cheaper work further on.
+ *
+ * @internal Not part of the public surface.
+ */
+export interface RerollMeter {
+  used: number;
+  readonly limit: number;
+  exhausted: boolean;
+}
+
+/** Charge `n` steps to `meter` BEFORE the work they pay for; `false` (and exhausted) when they do
+ *  not fit. No meter charges nothing. */
+function charge(meter: RerollMeter | undefined, n: number): boolean {
+  if (!meter) return true;
+  if (meter.exhausted || n > meter.limit - meter.used) {
+    meter.exhausted = true;
+    return false;
+  }
+  meter.used += n;
+  return true;
+}
+
+/** Would `n` steps fit `meter`? Charges nothing; when they do not, `meter` is exhausted, as a refused
+ *  {@link charge} leaves it. */
+function fits(meter: RerollMeter, n: number): boolean {
+  if (meter.exhausted || n > meter.limit - meter.used) {
+    meter.exhausted = true;
+    return false;
+  }
+  return true;
+}
+
+/** A statement's source length, what comparing or printing it is charged (one step a code unit). */
+const spanLength = (s: Statement): number => (s.span ? s.span.end - s.span.start : 0);
 
 /**
  * The longest AP-valid, structurally-uniform run starting exactly at `start`,
@@ -483,11 +535,13 @@ export type RunFinder = (stmts: Statement[], start: number) => RunFound | null;
  * the comment guard are NOT part of this contract: they run afterwards in
  * {@link buildCandidate}, which never asks for a shorter run, exactly as
  * before. Cost: O(run length × statement size) per start, where the shrinking
- * search was cubic on long non-progression windows.
+ * search was cubic on long non-progression windows. Each pair is charged to `meter` before it is
+ * compared (the two statements' source lengths); when the charge does not fit, the meter is
+ * exhausted and the result is `null`, never a shorter run.
  *
  * @internal Exported for `test/reroll-findrun-oracle.test.ts`.
  */
-export function findRun(stmts: Statement[], start: number): RunFound | null {
+export function findRun(stmts: Statement[], start: number, meter?: RerollMeter): RunFound | null {
   const first = stmts[start]!;
   if (!isEligible(first)) return null;
   // Per slot k: the values seen so far, the step d (fixed at j = 1) and the two
@@ -500,6 +554,7 @@ export function findRun(stmts: Statement[], start: number): RunFound | null {
   for (let i = start + 1; i < stmts.length; i++) {
     const s = stmts[i]!;
     if (!isEligible(s) || s.kind !== first.kind) break;
+    if (!charge(meter, spanLength(first) + spanLength(s))) return null;
     const pair = collectSlots([first, s]);
     if (!pair) break;
     const j = i - start;
@@ -537,7 +592,10 @@ type Candidate = RerollSuggestion;
 /** Build the candidate for a matched run, or `undefined` if it fails the
  *  comment-loss guard, has no free loop variable, or fails the token-shortening
  *  gate. Does NOT prove — see {@link proves} — so this is cheap enough to run
- *  over every run in the plan regardless of what the caller ends up proving. */
+ *  over every run in the plan regardless of what the caller ends up proving.
+ *  Charged to `meter` before it reads anything: the comments it scans and twice the run's
+ *  source (lexed for the loop variable and the token count, then printed and counted again);
+ *  `undefined` with the meter exhausted when that does not fit. */
 function buildCandidate(
   source: string,
   comments: readonly { span: Span }[],
@@ -547,10 +605,12 @@ function buildCandidate(
   run: RunFound,
   depth: number,
   bound: Set<string>,
+  meter?: RerollMeter,
 ): Candidate | undefined {
+  const spanStart = stmts[start]!.span!.start;
+  const spanEnd = stmts[start + run.length - 1]!.span!.end;
+  if (!charge(meter, comments.length + 2 * (spanEnd - spanStart))) return undefined;
   const group = stmts.slice(start, start + run.length);
-  const spanStart = group[0]!.span!.start;
-  const spanEnd = group[group.length - 1]!.span!.end;
   if (commentInOrTrailingRun(comments, spanStart, spanEnd, source)) return undefined;
   const runSource = source.slice(spanStart, spanEnd);
 
@@ -580,17 +640,26 @@ function buildCandidate(
 
 /** Detect every candidate run in `plan` — the plan body, every component body,
  *  and every nested `for`/`if`/`while`/`level`/`zone` body. Pure detection,
- *  no proof (see this module's header on why the two are split). */
-function detectCandidates(plan: PlanNode, source: string, bound: Set<string>, find: RunFinder): Candidate[] {
+ *  no proof (see this module's header on why the two are split). Charged to `meter` as it goes
+ *  ({@link findRun}, {@link buildCandidate}); once it is exhausted the scan stops and returns
+ *  the candidates found before. */
+function detectCandidates(
+  plan: PlanNode,
+  source: string,
+  bound: Set<string>,
+  find: RunFinder,
+  meter?: RerollMeter,
+): Candidate[] {
   const comments = lex(source).comments;
   const eol = source.includes("\r\n") ? "\r\n" : "\n";
   const out: Candidate[] = [];
   function scan(stmts: Statement[], depth: number): void {
     let i = 0;
     while (i < stmts.length) {
-      const run = find(stmts, i);
+      if (meter?.exhausted) return;
+      const run = find(stmts, i, meter);
       if (run) {
-        const candidate = buildCandidate(source, comments, eol, stmts, i, run, depth + 1, bound);
+        const candidate = buildCandidate(source, comments, eol, stmts, i, run, depth + 1, bound, meter);
         if (candidate) {
           out.push(candidate);
           i += run.length;
@@ -609,10 +678,32 @@ function detectCandidates(plan: PlanNode, source: string, bound: Set<string>, fi
 // ---- baseline memo (one slot; see the module header) -----------------------
 
 interface BaselineContext {
+  source: string;
   plan: PlanNode;
   bound: Set<string>;
   pipelineOpts: CompileOptions;
-  baseline: Baseline;
+  pipeline: ProofPipeline;
+  /** The part of every proof's charge the baseline's compile alone gives
+   *  ({@link MAX_REROLL_PROOF_STEPS}): its evaluation steps at {@link REROLL_STEPS_PER_EVAL_STEP},
+   *  the room-label relocation its drawing noted at {@link REROLL_STEPS_PER_ANALYSIS_STEP}, and its
+   *  drawing (the summed length of its SVG pages) at {@link REROLL_STEPS_PER_UNIT} steps a code unit. */
+  compileSteps: number;
+  /** The baseline's `describe()` and the steps its metered analysis noted: made only when a proof
+   *  is about to be charged ({@link describedBaseline}). */
+  described?: { result: SceneSummary; steps: number };
+  /** With its `lint()` too, the whole per-proof charge ({@link analysedBaseline}). */
+  analysed?: { baseline: Baseline; proofSteps: number };
+}
+
+/** The evaluation steps the baseline's resolution spent. An import-free, plugin-free plan is read
+ *  back from the parse and resolve memos the baseline's compile just filled, so it resolves
+ *  nothing again; a plan with an `import` or a plugin resolves once more here, once per baseline. */
+function baselineSteps(source: string, opts: CompileOptions): number {
+  const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
+  const world = opts.world ?? NULL_WORLD;
+  const { plan } = parse(source, registry);
+  if (!plan) return 0;
+  return evaluationSteps(resolveAll(link(plan, world, registry).plan, registry, world));
 }
 
 /** The one memo slot: a SUCCESSFUL baseline and the key it was computed under. */
@@ -631,34 +722,264 @@ export function resetRerollCache(): void {
   cached = undefined;
 }
 
-/** The original source's own compile/describe/lint, needed by every candidate's
- *  proof — computed once and kept in a SINGLE slot keyed by source text (and
- *  `world`/`plugins` identity, compared by reference: the LSP always passes the
- *  same `undefined`, so its repeat requests on an unchanged document hit this
- *  every time). Returns `null` when the source fails to parse or carries any
- *  error diagnostic — nothing is ever offered against a broken plan — and that
- *  `null` is never memoized (the error may be in an imported module that the
- *  same `world` reads fixed next time). */
-function getBaseline(source: string, opts: RerollOptions): BaselineContext | null {
+/** The original source's own compile, needed by every candidate's proof — computed
+ *  once and kept in a SINGLE slot keyed by source text (and `world`/`plugins`
+ *  identity, compared by reference: the LSP always passes the same `undefined`, so
+ *  its repeat requests on an unchanged document hit this every time); its
+ *  `describe()` and `lint()` join it once a proof needs them ({@link analysedBaseline}).
+ *  Returns `null` when the source fails to parse or carries any error diagnostic —
+ *  nothing is ever offered against a broken plan — and that `null` is never memoized
+ *  (the error may be in an imported module that the same `world` reads fixed next time).
+ *  `onErrors`, when given, receives that compile's error diagnostics on the `null` path. */
+function getBaseline(
+  source: string,
+  opts: RerollOptions,
+  onErrors?: (errors: Diagnostic[]) => void,
+): BaselineContext | null {
   if (cached && cached.source === source && cached.world === opts.world && cached.plugins === opts.plugins) {
     return cached.ctx;
   }
   cached = undefined;
 
   const pipelineOpts: CompileOptions = { world: opts.world, plugins: opts.plugins };
-  const compiled = compileUncached(source, pipelineOpts);
-  if (!compiled.ast || compiled.errors.length > 0) return null;
+  // The room-label relocation the drawing counted (`src/draw-meter.ts`), in steps: the one analysis
+  // a compile notes, which every proof's twin compile repeats.
+  const { value: compiled, steps: drawnLabels } = countAnalysisSteps(() => compileUncached(source, pipelineOpts));
+  if (!compiled.ast || compiled.errors.length > 0) {
+    onErrors?.(compiled.diagnostics.filter((d) => d.severity === "error"));
+    return null;
+  }
   const plan = compiled.ast;
-  const describeResult = describe(source, pipelineOpts);
-  const baseline: Baseline = {
-    pipeline: toProofPipeline(compiled),
-    describeFacts: describeFacts(describeResult),
-    describeDiagTriples: diagTriples(describeResult.diagnostics),
-    lintPairs: lintPairs(lint(source, pipelineOpts)),
-  };
-  const ctx: BaselineContext = { plan, bound: collectBoundNames(plan), pipelineOpts, baseline };
+  const pipeline = toProofPipeline(compiled);
+  const drawn = pipeline.pages.reduce((n, svg) => n + svg.length, 0);
+  const compileSteps =
+    baselineSteps(source, pipelineOpts) * REROLL_STEPS_PER_EVAL_STEP +
+    drawnLabels * REROLL_STEPS_PER_ANALYSIS_STEP +
+    drawn * REROLL_STEPS_PER_UNIT;
+  const ctx: BaselineContext = { source, plan, bound: collectBoundNames(plan), pipelineOpts, pipeline, compileSteps };
   cached = { source, world: opts.world, plugins: opts.plugins, ctx };
   return ctx;
+}
+
+/** `ctx`'s `describe()`, made once, and the steps its metered analysis noted (room adjacency;
+ *  `src/analysis-steps.ts`). */
+function describedBaseline(ctx: BaselineContext): { result: SceneSummary; steps: number } {
+  if (!ctx.described) {
+    const { value, steps } = countAnalysisSteps(() => describe(ctx.source, ctx.pipelineOpts));
+    ctx.described = { result: value, steps };
+  }
+  return ctx.described;
+}
+
+/** `ctx` with its `describe()` and `lint()` made (once) and its whole per-proof charge: the
+ *  compile's part ({@link BaselineContext.compileSteps}) plus the steps their metered analysis
+ *  spent (room adjacency, `W_BOUNDARY_NO_WALL`, the relocation of the storeys `lint()` draws;
+ *  `src/analysis-steps.ts`) at {@link REROLL_STEPS_PER_ANALYSIS_STEP}, which every proof's twin
+ *  spends again. */
+function analysedBaseline(ctx: BaselineContext): { baseline: Baseline; proofSteps: number } {
+  if (ctx.analysed) return ctx.analysed;
+  const described = describedBaseline(ctx);
+  const { value: lintResult, steps: lintSteps } = countAnalysisSteps(() => lint(ctx.source, ctx.pipelineOpts));
+  const baseline: Baseline = {
+    pipeline: ctx.pipeline,
+    describeFacts: describeFacts(described.result),
+    describeDiagTriples: diagTriples(described.result.diagnostics),
+    lintPairs: lintPairs(lintResult),
+  };
+  const analysisSteps = described.steps + lintSteps;
+  ctx.analysed = { baseline, proofSteps: ctx.compileSteps + analysisSteps * REROLL_STEPS_PER_ANALYSIS_STEP };
+  return ctx.analysed;
+}
+
+/**
+ * What every proof of `source` is charged besides its twin's length
+ * ({@link analysedBaseline}), or `null` when no candidate is ever proven (the plan
+ * does not compile cleanly).
+ *
+ * @internal Exported for `test/analysis-meter-byte-identity.test.ts`, which pins each term.
+ */
+export function rerollProofSteps(source: string, opts: RerollOptions = {}): number | null {
+  const ctx = getBaseline(source, opts);
+  return ctx ? analysedBaseline(ctx).proofSteps : null;
+}
+
+/**
+ * What {@link rerollChecked} returns: the suggestions it proved, and whether it tried every
+ * candidate.
+ */
+export interface RerollResult {
+  /**
+   * The proven suggestions, exactly what {@link reroll} returns: the plan body's runs in source
+   * order, then each component body's. Sort by `span.start` before applying several.
+   */
+  suggestions: RerollSuggestion[];
+  /**
+   * `false` when the work budget ran out (`MAX_REROLL_PROOF_STEPS`, `src/reroll.ts`) before every
+   * candidate was found and proven: `suggestions` then holds those proven before it ran out, the
+   * leading part, in that order, of what an unbounded search offers (so component bodies are the
+   * last tried); the rest were never tried. `true` otherwise, also when nothing was offered and
+   * when the plan does not compile.
+   */
+  complete: boolean;
+  /**
+   * Present only when the plan does not parse or carries an error diagnostic: those errors, as
+   * `compile()` reports them, from the one compile the call made. Nothing is offered then.
+   */
+  diagnostics?: Diagnostic[];
+}
+
+/**
+ * The work one {@link reroll} may spend finding and proving its candidates, in evaluation steps:
+ * eight times {@link MAX_EVAL_STEPS}, what eight resolutions at the evaluator's own limit may
+ * spend. Each candidate's proof is charged BEFORE its twin is built: the baseline's evaluation
+ * steps (the twin evaluates the same plan) at {@link REROLL_STEPS_PER_EVAL_STEP} a step, the steps
+ * its metered analysis noted (room adjacency in `describe()`, `W_BOUNDARY_NO_WALL` in `lint()`,
+ * and the room-label relocation its compile and its `lint()` drew; `src/analysis-steps.ts`) at
+ * {@link REROLL_STEPS_PER_ANALYSIS_STEP} a step, plus {@link REROLL_STEPS_PER_UNIT} steps for each
+ * code unit of the twin's source and of the baseline's drawing (the summed length of its SVG
+ * pages), which is what the twin's compile, `describe()` and `lint()` read and draw. Detection is
+ * charged one step a code unit of each statement it compares and twice each run it prints. Past
+ * the budget the rest is not tried and {@link RerollResult.complete} is `false`. A count, never a
+ * time.
+ *
+ * The baseline (the plan's own compile, `describe()` and `lint()`, which every proof compares its
+ * twin against) is not charged: it is made before the first proof, and only as far as a proof
+ * can still fit. Its compile's part of the charge is known first, then its `describe()`'s; when
+ * either already leaves no room for the first proof (with its twin's length), the call stops
+ * there, `complete: false`, and the rest of the baseline is never made. A plan with no candidate
+ * is only compiled.
+ *
+ * The rates are set so that a proof is charged at least one step for each 50 ns or so it takes,
+ * and the whole budget, spent on one proof and the baseline it repeats, about 4 s on one machine.
+ * They are proxies, not meters: a proof's unmetered work (`lint()`'s other rules, whose own caps
+ * are counts not calibrated to steps) is covered only as far as it grows with what is counted.
+ * The metered analyses run under a step meter of their own PER STOREY, so a plan of n storeys
+ * may spend n × `MAX_EVAL_STEPS` on each, and its baseline is that much longer: ten storeys of two
+ * rows of 300 rectangles spend 50,000,000 steps in `lint()` (about 10 s). No wall-clock bound,
+ * hosted or local, follows from this budget.
+ *
+ * Measured, one machine (times for information): 300 overlapping round rooms, 3,000 overlapping
+ * rectangles in two rows, walls whose run lookups walk many cells of a small grid, and 200 rooms
+ * with arc edges were each proven once, 2 to 13 s a call, and 2,000 small rooms whose long names
+ * bury one another made their whole baseline and no proof, about 8 s; now no proof of any of them
+ * fits the budget, and each call ends with its baseline or part of it, in 1 to 3.5 s. Each of
+ * those shapes, at the size where one proof just fits the budget, takes under 2 s; runs of small
+ * unwalled rooms (4 KiB to 16 KiB) spend the budget in 2 to 3 s, and a 64 KiB plan of three-room,
+ * -wall or -window runs in under 3.5 s. Over `examples/` the costliest (`showcase/riverside-house.arch`,
+ * three proofs) spends 25,847,019 of the 40,000,000, so every example is complete and offers
+ * exactly what the unbounded search did; `test/reroll-budget.test.ts` pins both.
+ */
+export const MAX_REROLL_PROOF_STEPS = 8 * MAX_EVAL_STEPS;
+
+/**
+ * The steps one code unit of a proof's source or drawing is charged ({@link MAX_REROLL_PROOF_STEPS}).
+ * Set from the costliest of the shapes measured for this card, runs of unwalled square rooms
+ * (about 3.6 µs a unit at 4 KiB, where the evaluator spends about 0.13 µs a step). It is a
+ * proxy for the work a proof's compile, `describe()` and `lint()` do, not a meter of it: a shape
+ * whose unmetered work grows faster than its source and drawing costs far more time per charged
+ * step. The room-label relocation, which did (thousands of small labelled rooms), is charged as
+ * its own count ({@link MAX_REROLL_PROOF_STEPS}).
+ */
+export const REROLL_STEPS_PER_UNIT = 32;
+
+/**
+ * The steps a proof is charged for each evaluation step the baseline's resolution spent
+ * ({@link MAX_REROLL_PROOF_STEPS}). A resolution step is calibrated to the evaluator (about
+ * 140 ns, `src/expr.ts`), but the overlap tests of round rooms charged to it took about 230 ns a
+ * step, and a proof's charge is set to about 50 ns a step, so that the whole budget spent on one
+ * proof and the baseline it repeats takes about 4 s.
+ */
+export const REROLL_STEPS_PER_EVAL_STEP = 5;
+
+/**
+ * The steps a proof is charged for each step a metered analysis noted while the baseline was
+ * compiled, described and linted ({@link MAX_REROLL_PROOF_STEPS}): the room-label relocation,
+ * room adjacency and `W_BOUNDARY_NO_WALL` (`src/analysis-steps.ts`). Their steps are calibrated
+ * to about 140 ns (`RING_READS_PER_STEP`, `src/geometry/polygon.ts`), but a proof spent 250 to
+ * 340 ns for each one its plan noted (300 overlapping round rooms, 3,000 overlapping rectangles,
+ * 2,000 small labelled rooms, walls whose run lookups walk many cells, rooms with arc edges), the
+ * unmetered work of `lint()` that grows with them included, and the relocation of the labels of
+ * runs of small unwalled rooms about 700 ns a step (its floor tests). At 14 a step, a proof of
+ * those shapes is charged about 50 ns a step or less.
+ */
+export const REROLL_STEPS_PER_ANALYSIS_STEP = 14;
+
+/** @internal What {@link rerollWithin} returns: the result and what it spent, for the tests. */
+export interface RerollRun extends RerollResult {
+  /** The steps charged, detection and proofs together; at most the limit it was given. */
+  steps: number;
+  /** The candidates proven (each a twin compile, `describe()` and `lint()`), held or not. */
+  proofs: number;
+}
+
+/**
+ * Prove `candidates` in order against `ctx`'s baseline, charging each proof to `meter` before its
+ * twin is built (see {@link MAX_REROLL_PROOF_STEPS}); stop at the first that does not fit.
+ */
+function proveWithin(
+  source: string,
+  ctx: BaselineContext,
+  candidates: Candidate[],
+  meter: RerollMeter,
+): { suggestions: RerollSuggestion[]; proofs: number } {
+  const suggestions: RerollSuggestion[] = [];
+  let proofs = 0;
+  for (const c of candidates) {
+    const twinLength = source.length - (c.span.end - c.span.start) + c.replacement.length;
+    const twinSteps = twinLength * REROLL_STEPS_PER_UNIT;
+    // The compile's part of the charge, then that and the `describe()`'s, are lower bounds of the
+    // whole: when one does not fit, the proof would not either, so the baseline's `describe()` and
+    // `lint()` are not made for it.
+    if (!ctx.analysed) {
+      if (!fits(meter, ctx.compileSteps + twinSteps)) break;
+      const described = describedBaseline(ctx).steps * REROLL_STEPS_PER_ANALYSIS_STEP;
+      if (!fits(meter, ctx.compileSteps + described + twinSteps)) break;
+    }
+    const { baseline, proofSteps } = analysedBaseline(ctx);
+    if (!charge(meter, proofSteps + twinSteps)) break;
+    proofs++;
+    if (proves(source, c.span, c.replacement, ctx.pipelineOpts, baseline)) suggestions.push(c);
+  }
+  return { suggestions, proofs };
+}
+
+/**
+ * {@link reroll} under a caller's step limit and run finder, optionally only for candidates
+ * touching `range` (filtered before any is proven).
+ *
+ * @internal Exported for `test/reroll-budget.test.ts` (a small `limit` runs out on a small plan;
+ * the steps spent are its margins). Not part of the public surface (`src/index.ts` does not
+ * re-export it).
+ */
+export function rerollWithin(
+  source: string,
+  opts: RerollOptions,
+  limit: number,
+  find: RunFinder = findRun,
+  range?: Span,
+): RerollRun {
+  const failed: { diagnostics?: Diagnostic[] } = {};
+  const ctx = getBaseline(source, opts, (d) => {
+    failed.diagnostics = d;
+  });
+  if (!ctx) return { suggestions: [], complete: true, steps: 0, proofs: 0, ...failed };
+  const meter: RerollMeter = { used: 0, limit, exhausted: false };
+  const found = detectCandidates(ctx.plan, source, ctx.bound, find, meter);
+  const candidates = range ? found.filter((c) => spansTouch(c.span, range)) : found;
+  const { suggestions, proofs } = proveWithin(source, ctx, candidates, meter);
+  return { suggestions, complete: !meter.exhausted, steps: meter.used, proofs };
+}
+
+/**
+ * {@link reroll}, and whether it tried every candidate: `complete` is `false` when its work budget
+ * ran out first, and `suggestions` then holds those proven before it did. Pure, synchronous, and
+ * bounded in the number of proofs it runs. A plan that fails to parse or carries any error diagnostic gives
+ * `{ suggestions: [], complete: true, diagnostics }` with those errors: errors in the source are never
+ * thrown, and a caller that must tell a broken plan from a clean one need not compile it again.
+ */
+export function rerollChecked(source: string, opts: RerollOptions = {}): RerollResult {
+  const { suggestions, complete, diagnostics } = rerollWithin(source, opts, MAX_REROLL_PROOF_STEPS);
+  return { suggestions, complete, ...(diagnostics ? { diagnostics } : {}) };
 }
 
 /**
@@ -670,10 +991,11 @@ function getBaseline(source: string, opts: RerollOptions): BaselineContext | nul
  * ever offered against a broken plan. `opts.world`/`opts.plugins` are threaded
  * through detection AND the proof obligation, exactly as `compile()` takes
  * them, so a plan whose statements come from an `import`ed module can still be
- * proven equivalent through the same modules.
+ * proven equivalent through the same modules. Bounded: past its work budget it
+ * returns the suggestions proven so far, and {@link rerollChecked} says whether that happened.
  */
 export function reroll(source: string, opts: RerollOptions = {}): RerollSuggestion[] {
-  return rerollWith(source, opts, findRun);
+  return rerollWithin(source, opts, MAX_REROLL_PROOF_STEPS).suggestions;
 }
 
 /**
@@ -685,12 +1007,7 @@ export function reroll(source: string, opts: RerollOptions = {}): RerollSuggesti
  * public surface (`src/index.ts` does not re-export it).
  */
 export function rerollWith(source: string, opts: RerollOptions, find: RunFinder): RerollSuggestion[] {
-  const ctx = getBaseline(source, opts);
-  if (!ctx) return [];
-  const candidates = detectCandidates(ctx.plan, source, ctx.bound, find);
-  const out: RerollSuggestion[] = [];
-  for (const c of candidates) if (proves(source, c.span, c.replacement, ctx.pipelineOpts, ctx.baseline)) out.push(c);
-  return out;
+  return rerollWithin(source, opts, MAX_REROLL_PROOF_STEPS, find).suggestions;
 }
 
 /**
@@ -700,15 +1017,11 @@ export function rerollWith(source: string, opts: RerollOptions, find: RunFinder)
  * which an editor calls on every selection change; a candidate far from the
  * cursor costs nothing here beyond the cheap structural detection every
  * `refactorActions` call already needs to decide what touches the range.
+ * Bounded by the same budget as {@link reroll}.
  *
  * @internal Not part of the public surface (`src/index.ts` does not re-export
  * it) — `lsp.ts` is a sibling module in `src/` and imports it directly.
  */
 export function rerollInRange(source: string, range: Span, opts: RerollOptions = {}): RerollSuggestion[] {
-  const ctx = getBaseline(source, opts);
-  if (!ctx) return [];
-  const candidates = detectCandidates(ctx.plan, source, ctx.bound, findRun).filter((c) => spansTouch(c.span, range));
-  const out: RerollSuggestion[] = [];
-  for (const c of candidates) if (proves(source, c.span, c.replacement, ctx.pipelineOpts, ctx.baseline)) out.push(c);
-  return out;
+  return rerollWithin(source, opts, MAX_REROLL_PROOF_STEPS, findRun, range).suggestions;
 }

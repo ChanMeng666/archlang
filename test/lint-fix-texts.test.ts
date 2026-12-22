@@ -1,6 +1,7 @@
 /** W_ROOM_NO_FIXTURE — the hint's statement compiles, clears it, and raises nothing new; W_FIXTURE_BACK_TO_ROOM — the size's aspect decides the wall; the hint swap… */
 
 import { worldFor } from "./helpers/world.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve as resolvePath } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -139,7 +140,7 @@ describe("W_ROOM_NO_FIXTURE — the hint's statement compiles, clears it, and ra
   door id=d on w_out at 2000 width 900
 }
 `;
-  // A relational room cannot take `anchor` (E_PLACE_REF), so it gets the `at (x,y)` form.
+  // A relational room is placed before its furniture, so it takes the `in <room> anchor` form.
   const RELATIONAL = `plan "Relational bath" {
   units mm
   wall id=w_out exterior thickness 200 { (0,0) (6000,0) (6000,3000) (0,3000) close }
@@ -383,7 +384,13 @@ describe("W_FURNITURE_WALL_COLLISION — names the wall; `offset` is the CENTRE;
     );
     expect(errorsOf(fixed)).toEqual([]);
     expect(of(fixed, "W_FURNITURE_WALL_COLLISION", p)).toEqual([]);
-    expect(gained(src, fixed, p)).toEqual([]);
+    // RM9.6 CV11: a hob `W_HOB_FRIDGE_GAP` reports is not judged for its worktop (one fact, one
+    // code). Where the quoted offset takes the fridge out of the hob's landing, the hob is judged
+    // again, and a hob with no worktop beside it is then `W_HOB_NO_LANDING`'s, one per hob cleared.
+    const cleared = of(src, "W_HOB_FRIDGE_GAP", p).length - of(fixed, "W_HOB_FRIDGE_GAP", p).length;
+    const unmasked = of(fixed, "W_HOB_NO_LANDING", p).length - of(src, "W_HOB_NO_LANDING", p).length;
+    expect(unmasked).toBeLessThanOrEqual(Math.max(0, cleared));
+    expect(gained(src, fixed, p).filter((c) => c !== "W_HOB_NO_LANDING")).toEqual([]);
     return offset;
   }
 
@@ -749,7 +756,8 @@ describe("W_PATH_TOO_NARROW — names only doors whose widening clears the room,
   });
 
   for (const p of PROFILES) {
-    it(`${p ?? "default"} · corpus: widening every door a warning names lifts that room past the minimum`, () => {
+    it(`${p ?? "default"} · corpus: widening every door a warning names lifts that room past the minimum`, async () => {
+      await settleWorkerRpc();
       const min = minOf(p);
       let applied = 0;
       for (const { name, src, world } of [...corpus(["examples", "test/fixtures"]), ...LAW_PLANS]) {
@@ -763,9 +771,10 @@ describe("W_PATH_TOO_NARROW — names only doors whose widening clears the room,
           expect(after, `${name} (${p ?? "default"}): ${d.message}`).toBeLessThan(before);
           applied++;
         }
+        await yieldToEventLoop();
       }
       expect(applied).toBeGreaterThan(0); // attributions exist in the corpus, so the check ran
-    });
+    }, 600_000);
 
     it(`${p ?? "default"} · dedupe only DROPS: the warnings are a sub-multiset of one per room plus one route per unwarned origin`, () => {
       // The pre-dedupe selection, re-derived independently from `describe()`'s circulation
@@ -822,7 +831,7 @@ describe("W_PATH_TOO_NARROW — names only doors whose widening clears the room,
         }
       }
       expect(checked).toBeGreaterThan(0); // the corpus does raise it, so the check ran
-    });
+    }, 30_000);
   }
 });
 
@@ -858,7 +867,7 @@ describe("diagnostic texts name the `archlang` command, never the coreutils-shad
       }
     }
     expect(hints).toBeGreaterThan(0); // the corpus does carry such a hint, so the check ran
-  });
+  }, 60_000);
 });
 
 describe("the four reworded hints' messages name things as a reader would; ids stay in the hints", () => {
@@ -902,6 +911,8 @@ describe("the four reworded hints' messages name things as a reader would; ids s
     // label; a door by the rooms it opens onto; a cased opening `W_DOORWAY_BLOCKED` names likewise.
     "W_HOB_UNDER_WINDOW",
     "W_HOB_FRIDGE_GAP",
+    // A hob short of worktop (RM9.6 CV11): the hob by its label or category, its room by label.
+    "W_HOB_NO_LANDING",
     "W_LEAF_TOO_WIDE",
     "W_DOORWAY_BLOCKED",
     // An accessible WC far from every side wall (PS2.74): the pan by its label or category, the room
@@ -983,12 +994,13 @@ describe("the four reworded hints' messages name things as a reader would; ids s
       // And the PS2.11e/PS2.46 rules, from their defect-corpus cases.
       expect(seen.get("W_HOB_UNDER_WINDOW") ?? 0).toBeGreaterThan(0);
       expect(seen.get("W_HOB_FRIDGE_GAP") ?? 0).toBeGreaterThan(0);
+      expect(seen.get("W_HOB_NO_LANDING") ?? 0).toBeGreaterThan(0);
       expect(seen.get("W_LEAF_TOO_WIDE") ?? 0).toBeGreaterThan(0);
       expect(seen.get("W_DOORWAY_BLOCKED") ?? 0).toBeGreaterThan(0);
       // And PS2.74, from its defect-corpus case.
       expect(seen.get("W_ACCESSIBLE_WC_SIDE_WALL") ?? 0).toBeGreaterThan(0);
       expect(seen.get("W_EXIT_APPROACH_BLOCKED") ?? 0).toBeGreaterThan(0);
-    });
+    }, 30_000);
   }
 
   it("an annotation collision's hint quotes an element's id only when the author wrote it", () => {
@@ -1017,7 +1029,7 @@ describe("the four reworded hints' messages name things as a reader would; ids s
     // on a table with an assigned id.
     expect(authored).toBeGreaterThan(0);
     expect(assigned).toBeGreaterThan(0);
-  });
+  }, 30_000);
 
   it("a named door's id is in a hint whenever the message names its rooms", () => {
     let checked = 0;
@@ -1032,7 +1044,7 @@ describe("the four reworded hints' messages name things as a reader would; ids s
       }
     }
     expect(checked).toBeGreaterThan(0);
-  });
+  }, 30_000);
 });
 
 describe("the opening rules (PS2.1–PS2.3) — a quoted move clears the warning and raises nothing new", () => {

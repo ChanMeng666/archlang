@@ -1,0 +1,367 @@
+.present-launch {
+  font-weight: 600;
+}
+.present-launch[aria-expanded="true"] {
+  background: var(--ink);
+  color: var(--paper-panel);
+  border-color: var(--ink);
+}
+.present-panel:not([hidden]) {
+  position: absolute;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  bottom: calc(var(--p3d-foot) + var(--p3d-foot-h, 32px) + 22px);
+  left: 10px;
+  max-height: calc(100% - var(--p3d-foot) - var(--p3d-foot-h, 32px) - 36px);
+  width: min(334px, calc(100% - 20px));
+  border: 1px solid var(--hairline);
+  background: var(--paper-panel);
+  border-radius: 3px;
+  box-shadow: 0 5px 24px color-mix(in srgb, var(--ink) 13%, transparent);
+  color: var(--ink);
+  font: 13px / 1.45 var(--font-body);
+  overflow: hidden;
+  opacity: 1;
+  translate: 0 0;
+  transition:
+    opacity var(--dur-base) var(--ease-out),
+    translate var(--dur-base) var(--ease-out);
+}
+.present-panel.is-closing {
+  opacity: 0;
+  translate: 0 8px;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-base-out) var(--ease-in),
+    translate var(--dur-base-out) var(--ease-in);
+}
+@starting-style {
+  .present-panel:not([hidden]) {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+.present-row,
+.present-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.present-panel > .present-row {
+  padding: 10px 12px 4px 16px;
+  justify-content: space-between;
+  font: 650 19px var(--font-display);
+  letter-spacing: -0.03em;
+}
+.present-panel :where(button, select, input:not([type="checkbox"], [type="range"])) {
+  font: 550 12px var(--font-body);
+  min-height: 34px;
+  background: var(--paper-panel);
+  border: 1px solid var(--hairline);
+  color: inherit;
+  border-radius: 3px;
+  cursor: pointer;
+  min-width: 0;
+  padding: 6px 9px;
+  transition:
+    background-color var(--dur-press) var(--ease-out),
+    border-color var(--dur-press) var(--ease-out),
+    color var(--dur-press) var(--ease-out),
+    scale var(--dur-press) var(--ease-out);
+}
+.present-panel .p3d-icon,
+.present-panel .present-small {
+  border-color: transparent;
+  box-shadow: none;
+  padding: 0;
+  color: var(--ink-muted);
+}
+.present-tabs {
+  padding: 0 10px;
+  border-bottom: 1px solid var(--hairline);
+}
+.present-tabs button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--ink-muted);
+  padding: 10px 0;
+  transition:
+    background-color var(--dur-press) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-press) var(--ease-out);
+}
+.present-tabs button[aria-pressed="true"] {
+  border-bottom-color: var(--redline);
+  color: var(--redline-ink);
+}
+.present-tabs svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.present-body {
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  /* Anchor tab switches so Look / Views / Export do not jump the card or foot controls. */
+  min-height: 248px;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.present-body.is-switching {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-in);
+}
+.present-body > * {
+  flex: none;
+}
+.present-modes {
+  display: grid;
+  grid-template-columns: auto 1fr 1fr;
+  gap: 3px;
+}
+.present-modes button {
+  padding-inline: 5px;
+}
+.present-panel :is(.present-primary, .present-modes button[aria-pressed="true"]) {
+  background: var(--ink);
+  color: var(--paper-panel);
+  border-color: var(--ink);
+}
+.present-body p,
+.present-status {
+  font-size: 12px;
+  color: var(--ink-muted);
+  line-height: 1.55;
+  margin: 0;
+}
+.present-status {
+  padding: 8px 16px;
+  border-top: 1px solid var(--hairline);
+  color: var(--ink);
+}
+.present-status:empty {
+  display: none;
+}
+.present-status input {
+  display: block;
+  width: 100%;
+}
+.present-slider {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  font-weight: 550;
+  gap: 6px;
+}
+.present-slider output {
+  font: 13px var(--font-mono);
+  color: var(--ink-muted);
+}
+.present-panel input {
+  accent-color: var(--redline);
+}
+.present-slider input {
+  grid-column: 1 / -1;
+  margin: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.present-auto {
+  border-top: 1px solid var(--hairline);
+  padding-top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.present-auto input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+.present-body .present-row > :is(input, select) {
+  flex: 1;
+  cursor: text;
+}
+.present-list button {
+  flex: none;
+  font-size: 16px;
+  width: 32px;
+  padding: 0;
+  border-color: transparent;
+}
+.present-body > .present-row > button {
+  flex: 1;
+}
+.present-body > .present-row > :where(input) + button {
+  flex: none;
+}
+.present-list .present-row {
+  border-top: 1px solid var(--hairline);
+  gap: 2px;
+  padding-block: 6px;
+}
+.present-list .present-name {
+  font-size: 13px;
+  font-weight: 620;
+  flex: 1;
+  text-align: left;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  padding-block: 3px;
+}
+.present-name small {
+  display: block;
+  font-size: 11px;
+  color: var(--ink-muted);
+  margin-top: 3px;
+  font-weight: 450;
+}
+.present-bar:not([hidden]),
+.present-alert:not([hidden]) {
+  display: flex;
+  position: absolute;
+  z-index: 9;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  background: var(--paper-panel);
+  color: var(--ink);
+  padding: 8px 10px;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 3px;
+  max-width: calc(100% - 20px);
+  box-shadow: 0 2px 12px color-mix(in srgb, var(--ink) 10%, transparent);
+  opacity: 1;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+@starting-style {
+  .present-bar:not([hidden]),
+  .present-alert:not([hidden]) {
+    opacity: 0;
+  }
+}
+.present-alert:not([hidden]) {
+  bottom: 22%;
+  pointer-events: none;
+}
+.present-bar span {
+  padding-inline: 6px;
+  max-width: 240px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.present-bar .p3d-btn {
+  flex: none;
+}
+.present-rec:not([hidden]) {
+  position: absolute;
+  z-index: 9;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--redline-ink);
+  font: 600 12px var(--font-mono);
+}
+.pane:has(#preview3d.active .p3d-stage[data-tour]) .stage-switch-row {
+  visibility: hidden;
+}
+#preview3d .p3d-stage[data-tour] :is(.walk-atlas, .walk-stick, .p3d-foot, .p3d-scrub, .p3d-top, .knobs, .p3d-notice),
+.p3d-stage[data-present] :is(.p3d-notice, .walk-hint, .walk-touch-hint),
+.p3d-stage[data-refused] .present-launch {
+  display: none;
+}
+.present-panel button:disabled {
+  cursor: default;
+  opacity: 0.46;
+}
+.present-panel button:hover:not(:disabled) {
+  color: var(--redline-ink);
+  background: color-mix(in srgb, var(--paper-panel), var(--redline) 8%);
+}
+@media (pointer: fine) {
+  .present-panel button:active:not(:disabled, [aria-pressed="true"]) {
+    scale: var(--press-scale);
+  }
+  .present-tabs button:active:not([aria-pressed="true"]),
+  .present-modes button:active:not([aria-pressed="true"]) {
+    scale: none;
+    background-color: color-mix(in srgb, var(--ink) 10%, transparent);
+  }
+}
+@container (max-width: 880px) {
+  .p3d-stage[data-walk] :is(.walk-hint, .walk-touch-hint) {
+    display: none;
+  }
+  .present-rec:not([hidden]) {
+    left: 12px;
+    transform: none;
+    top: 130px;
+  }
+}
+@container (max-width: 560px) {
+  .present-bar:not([hidden]) {
+    justify-content: center;
+    flex-wrap: wrap;
+    width: 320px;
+    gap: 4px;
+  }
+  .present-bar span {
+    max-width: none;
+    flex-basis: 100%;
+    text-align: center;
+  }
+  .present-bar .p3d-btn {
+    padding-inline: 6px;
+  }
+  .p3d-stage .p3d-foot:has(.present-launch) {
+    column-gap: 5px;
+  }
+  .p3d-stage:not([data-walk]) .p3d-foot .p3d-btn {
+    padding-inline: 6px;
+  }
+  .present-body .present-row > input {
+    font-size: 16px;
+  }
+}
+@container (max-width: 479px) and (max-height: 440px) {
+  .p3d-stage[data-walk] .p3d-foot:has(.present-launch) {
+    bottom: calc(clamp(110px, 24cqh, 144px) + 26px);
+  }
+}
+@container (max-height: 540px) or (max-width: 600px) {
+  .present-panel:not([hidden]) {
+    bottom: 10px;
+    max-height: calc(100% - 20px);
+  }
+  .present-body {
+    min-height: 160px;
+  }
+  .p3d-stage[data-present] :is(.walk-stick, .p3d-foot, .walk-atlas, .p3d-scrub) {
+    visibility: hidden;
+  }
+}
+@media (pointer: coarse) {
+  .present-panel button,
+  .present-panel select {
+    min-height: 40px;
+  }
+}

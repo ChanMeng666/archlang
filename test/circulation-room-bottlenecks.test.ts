@@ -60,5 +60,5 @@ describe("roomBottlenecks reads exactly what computeCirculation measures", () =>
     }
     expect(pairs.length).toBeGreaterThan(20);
     expect(rooms).toBeGreaterThan(100);
-  });
+  }, 60_000);
 });

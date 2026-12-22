@@ -4,12 +4,16 @@
 `.arch` source and is checked against the plan. ArchLang itself draws plans; this package leaves
 your source and the core's drawing as they are.
 
+<p align="center">
+  <img src="https://archlang.uk/feature-pictures/3d-preview.svg" alt="The floor plan of a furnished flat." width="380">
+  <img src="https://archlang.uk/3d/furnished-flat.poster.png" alt="The same flat as a 3D preview." width="380">
+</p>
+
 From a plan it writes a replay (one HTML file: the plan draws itself, then the walls rise) and a GLB
 for any glTF viewer. Same source, plan and 3D preview. The 3D preview is extruded from the same .arch file by the separate archlang-3d package, and checked against the plan: every 3D element comes from the plan's elements, and every solid is closed.
 
 3D preview: walls, openings, floors, stairs, furniture, outdoor surfaces and fences in plain colours;
-the ground is the viewer's, not part of the building and not in the file; no pitched roofs or
-balcony railings yet, and no sections, elevations or BIM.
+the ground is the viewer's, not part of the building and not in the file; the viewer hides the roof until you show it, and it is pitched where the plan declares its slopes; no sections, elevations or BIM.
 
 ## Install
 
@@ -72,9 +76,90 @@ What a plan does not state is assumed, and `--json` lists each value under `assu
 closed unless you pass `--doors plan`. This is a preview of the plan, not a design or construction
 document.
 
-`npx archlang3d manifest --json` lists every command and flag, and `npx archlang3d schema scene3d`
-prints the Scene3D JSON Schema. Exit codes: `0` ok, `1` IO or environment, `2` the plan is refused or
-a check failed, `3` bad usage.
+`npx archlang3d --version` prints the installed version. `npx archlang3d manifest --json` lists every command and flag, and `npx archlang3d schema scene3d`
+prints the Scene3D JSON Schema. Exit codes: `0` ok, `1` IO or environment, `2` the plan is refused, the
+section, elevation or roof plan cannot be drawn, or a check failed, `3` bad usage.
+
+## Sections and elevations
+
+```sh
+npx archlang3d section plan.arch --at A -o section.svg
+npx archlang3d elevation plan.arch --side south -o south.svg
+```
+
+Each writes one SVG sheet: what the plan's heights show from one side, or cut along a section line,
+with the ground line, level marks, storey heights, the plan's axes and a scale. Every sheet says
+示意，非施工图 / Schematic, not for construction, and no flag takes that away.
+
+`section` needs a section line in the plan, such as `section A (-1000,2000)->(7000,2000) look north`;
+on a plan with none it prints one you can paste. `--at` may be left out when there is one line. The cut
+runs through the whole building, even when the line is shorter.
+
+`--side` takes `north`, `south`, `east` or `west` when the plan's north is a whole quarter turn, and the
+plan sheet's own `top`, `bottom`, `left` or `right` on every plan.
+
+Without `-o` the file goes beside the plan, as `plan.section-A.svg` or `plan.elevation-south.svg`. An
+elevation's file takes the compass name when the plan has one, even when you asked for `bottom`. Of two
+section lines named `A` and `a`, the later one's file is `plan.section-a-2.svg`.
+
+Stairs are drawn solid, their steps over an assumed 150 mm waist, upright under each step's inner corner,
+and a landing as thick; handrails and balusters are not drawn, and the sheet says so. A stair with a sloping
+part that breaks that part's conditions, or two stairs that overlap in plan where they slope, are not drawn,
+and the sheet names each and why. Not drawn yet: pitched roofs. Under a pitched roof the walls, posts, doors and windows stop at
+one height, the lowest the roof comes over the outer walls, so a gable is drawn without its triangle. A
+wall whose `height` the plan writes keeps that height, and so does one with half or less of its plan under
+the roof. The sheet assumes a flat roof over the top storey's wall footprint when there is no roof over it.
+When at least one roof has planes and the roofs together cover less than half the footprint, the assumed
+flat roof covers the footprint outside those planes and stays over walls that keep the storey height.
+Under a declared plane, including one carried from below, the flat roof leaves rooms, walls cut by the
+slope and walls with a written height clear. Any other part with no written roof and no storey over it
+is drawn open, and the sheet names its storey. The sheet omits whatever stands between a raised floor
+slab and the ground.
+Furniture is left out on purpose, and nothing is hatched by material. The sheet names what is missing,
+the command prints the same, and `--json` lists all of it under `assumptions`. The line weights and marks
+are this project's own; no drafting standard is claimed.
+
+## Roof plan
+
+```sh
+npx archlang3d roof-plan plan.arch -o roof-plan.svg
+```
+
+The roof plan shows the roofs that remain after demolition on one SVG sheet, seen from above
+in the plan's orientation.
+It draws outlines and level ridges in solid lines. On an `edges` roof, thinner solid lines show
+the hips. Each `roof_window` appears as a thin solid outline at its projected size. Higher roofs
+and wall tops hide the parts beneath them. Labels and arrows stay clear of the window opening.
+A shared edge appears once, with the roof line taking precedence.
+Where space allows, a downhill arrow shows the fall and a figure gives the pitch in degrees
+(rounded to one decimal). A short slope can carry the figure alone. The JSON ledger records
+omitted arrows and each missing label, including a pitch without a visible place to anchor it.
+Levels are in metres from ±0.000 for ridges, eaves, mono-pitch high sides
+and the tops of walls with a written `height`. Eaves levels are taken at the outer wall face for
+`roof overhang` and at the outline's edge for `roof polygon`. The outer wall face is dashed under a
+roof and solid elsewhere. A visible `north` setting adds a north point. The sheet always says
+示意，非施工图 / Schematic, not for construction.
+
+Where roofs overlap, the higher one at each point hides the other. The sheet explains when the
+meeting is undeclared. If the roofs cross, the line where they cross is not drawn. The sheet also
+reports wholly hidden roofs and the number of labels that did not fit. A fully hidden window
+gets one `roof-plan-window-hidden` row with its id in the JSON ledger. A roof without planes
+contributes its outline and nothing else. The `--json` assumptions list further omissions including
+gutters and downpipes, tiles and membranes, rafters and purlins, dormers and parapets.
+
+Scene3D v1 carries roof windows in the optional `levels[].roofWindows` array. Each entry has
+an `id`, the `roof` id on that level, a zero-based `plane` index into that roof's `planes`, and
+a `footprint` of four `[x, y]` plan points in integer micrometres. The array is absent on levels
+without roof windows. The 3D preview cuts no opening for a window.
+
+The roof plan, section and elevation leave out roofs marked `status demolish` and their skylights.
+Each sheet and stderr report the omission once. The JSON ledger lists each omitted roof separately.
+
+A plan without roof planes is refused (`E3D_NO_ROOF`, exit 2). If no roof planes remain after
+demolition, the message says so. Otherwise it includes a `roof` line to paste before the plan's
+closing brace when the command has checked that it draws there.
+Without `-o` the file goes beside the plan as `plan.roof-plan.svg`. The `--json` report follows
+the same format as `section` and `elevation`.
 
 ## Library
 
@@ -108,7 +193,7 @@ unused Node reader removed, so the entry imports no Node module and no other pac
 
 | Entry | For | Holds |
 |---|---|---|
-| `@chanmeng666/archlang-3d` | Node and browsers | `adaptPlan`, Scene3D, `buildMesh`, the replay's timeline |
+| `@chanmeng666/archlang-3d` | Node and browsers | `adaptPlan`, Scene3D, `buildMesh`, `drawView` (the SVG of a section, an elevation or the roof plan), the replay's timeline |
 | `@chanmeng666/archlang-3d/browser` | browsers, with three.js | `mountReplay(canvas, payload)`, `replayPayload` |
 | `@chanmeng666/archlang-3d/glb` | Node and browsers (0.9.0 and later) | `writeGlb` (the GLB's bytes) and its node names |
 | `@chanmeng666/archlang-3d/node` | Node | `makeNodeWorld`, `replayHtml`, `renderReplay`, `writeGlb`, the checks |

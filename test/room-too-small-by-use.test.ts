@@ -38,7 +38,7 @@ describe("W_ROOM_TOO_SMALL — the floor follows the room's use", () => {
     expect(rest).toEqual([]);
     expect(d!.message).toBe('Room "WC" is only 1 m² (under 1.1 m², the floor for a WC).');
     expect(d!.message).not.toContain("r_wc");
-    expect(d!.hints![0]).toContain("GB 50096-2011 5.4.2");
+    expect(d!.hints![0]).toContain("GB 50096-2011 §5.4.2(5)");
     expect(d!.hints!.some((h) => h.includes("`r_wc`"))).toBe(true);
   });
 
@@ -46,6 +46,8 @@ describe("W_ROOM_TOO_SMALL — the floor follows the room's use", () => {
     expect(tooSmall(plan(`room id=r_b at (0,0) size 1500x1500 label "Bathroom"`))).toEqual([]);
     const [d] = tooSmall(plan(`room id=r_b at (0,0) size 1500x1200 label "Bathroom"`));
     expect(d!.message).toBe('Room "Bathroom" is only 1.8 m² (under 2 m², the floor for a bathroom).');
+    expect(d!.hints![0]).toContain("GB 50096-2011 §5.4.2(2)–(3)");
+    expect(d!.hints![0]).toContain("GB 55038-2025 §4.1.6");
   });
 
   it("an unclassified room keeps the generic floor and its message byte for byte", () => {
@@ -90,7 +92,7 @@ describe("W_ROOM_TOO_SMALL — the floor follows the room's use", () => {
     const [e] = tooSmall(plan(`room id=r_wc at (0,0) size 1000x1000 label "WC"`), {
       ruleset: { minRoomAreaByUseM2: { wc: 1.1 } },
     });
-    expect(e!.hints![0]).toContain("GB 50096-2011 5.4.2");
+    expect(e!.hints![0]).toContain("GB 50096-2011 §5.4.2(5)");
   });
 
   it("a profile or caller that sets the generic floor holds every room to at least it (accessibility-advisory)", () => {

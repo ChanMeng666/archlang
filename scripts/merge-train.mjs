@@ -4,7 +4,7 @@
  *
  * Why: `main`'s required checks are strict, so PRs merge one at a time, each synced with `main`, each sync
  * re-running CI and re-read by the red team, then `main` runs the full suite again
- * (`docs/plans/ci-throughput-research.md`). GitHub's merge queue needs an organization-owned repo. A train
+ * (`archlang-lab/plans/ci-throughput-research.md`). GitHub's merge queue needs an organization-owned repo. A train
  * cuts `train/<UTC stamp>` from `origin/main`'s tip, merges each member PR's reviewed head into it and opens
  * one ordinary PR against `main` (the train PR). CI runs every leg on a `train/` PR, and the push run for
  * the train's merge commit skips its work when that PR run proved the identical tree (`scripts/ci-proven.mjs`).
@@ -13,7 +13,11 @@
  *   npm run train -- --land <train pr> [--wait] [--json]   verify, merge, clean up (the coordinator only)
  *   npm run train -- --abandon <train pr> [--json]         close it; the members are untouched
  *
- * The three laws of `docs/plans/ci-throughput.md` § 2, as a train keeps them:
+ * A build, and a landing (before a `--wait` and again just before it merges), stop (exit 2) while `main` is
+ * red (`scripts/main-red.mjs`), unless `--fixes-red-main` declares the train the fix. When that cannot be
+ * read within `MAIN_RED_TIMEOUT_MS` they go on, and say so.
+ *
+ * The three laws of `docs/agents/commands.md` § Merging a PR, as a train keeps them:
  *   1. A member boards at its pinned SHA: its head, approved by the newest `reviewed <full sha>` comment
  *      from the owner or a collaborator ({@link reviewOf}: the comment's FIRST line is exactly that, so a
  *      review asking for fixes, worded otherwise, never pins). A low-tier PR (`classify()` of
@@ -26,14 +30,18 @@
  *      that SHA, read row by row (an empty list is "not yet", never "green"). A run that concluded
  *      `failure` passes only when `Benchmark (informational)` is its only failed job ({@link judgeRun}).
  *   3. The train head is a merged head: landing needs a `reviewed <train head>` comment on the train PR,
- *      except for a train of low-tier members only, or one member whose tree is the train head's
- *      ({@link law3}). The build prints each member's re-review focus: the `sync:main` focus with "the
+ *      except for a train of low-tier members only, or one member whose tree is the train head's, or one
+ *      member when main brought only low-tier paths and the train tree differs from the member's only in
+ *      low-tier paths ({@link law3}; the paths from git, read at build and again at landing, never from
+ *      the record; any failure to read them asks for the review). The build prints each member's re-review focus: the `sync:main` focus with "the
  *      other side" = everything else in the train (main since the member's merge base, plus the others).
  *
  * Build: each PR must be open, target `main`, come from this repository, not be a draft or a `train/` PR,
  * have a pinned SHA and a green CI run on it; any refusal stops the build before anything is created
  * (exit 2). Then a worktree at `<primary>/.claude/worktrees/train-<stamp>` (next to the agents' worktrees,
- * with a `node_modules` junction to the primary's), and per member `git merge --no-ff --no-commit <pinned>`
+ * with a `node_modules` junction to the primary's; with `TRAIN_NODE_MODULES=install`, which `train.yml`
+ * sets, a fresh `npm ci` of the base instead, so no link is made, and the install and `gen:all` run
+ * without the credentials in {@link SECRET_ENV}; not on Windows), and per member `git merge --no-ff --no-commit <pinned>`
  * (a fresh merge commit even for one up-to-date member), conflicts resolved by `sync:main`'s rules with the
  * sides reversed ({@link resolveUnmerged} with `keep` 2: ours is the train, main plus the earlier members).
  * A hand conflict, or CHANGELOG lines the merge leaves outside `[Unreleased]`, aborts that merge and DROPS
@@ -89,6 +97,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { changelogVerdict } from "./check-changelog-unreleased.mjs";
+import { FIXES_FLAG, judgeMain, mainRunsPath, redMessage } from "./main-red.mjs";
 import { classify } from "./risk-tier.mjs";
 import {
   ARTIFACTS_JSON,
@@ -102,10 +111,13 @@ import {
   importLinked,
   importReader,
   isRegenerated,
+  law3Refusal,
   reportLines,
   resolveUnmerged,
   scriptableSets,
+  sideDiff,
   stageRegenerated,
+  treeDiff,
 } from "./sync-main.mjs";
 
 export const TRAIN_PREFIX = "train/";
@@ -128,8 +140,66 @@ export const WAIT = { intervalMs: 30_000, timeoutMs: 90 * 60_000 };
 export const MEMBER_POLL = { intervalMs: 10_000, attempts: 18 };
 /** GitHub computes `mergeStateStatus` lazily: an UNKNOWN is re-read this often, this many times. */
 export const UNKNOWN_POLL = { intervalMs: 5_000, attempts: 3 };
+/** `TRAIN_NODE_MODULES` values: `link` (default: a junction to the primary's) or `install` (`npm ci`). */
+export const NODE_MODULES_MODES = ["link", "install"];
+
+/**
+ * Credentials the train's own `git` and `gh` calls use (`train.yml` passes them in the environment) and
+ * that the code it runs for the train tree (`npm ci`'s install scripts, `gen:all`) must never see.
+ */
+export const SECRET_ENV =
+  /^(?:GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GIT_CONFIG_(?:COUNT|KEY_\d+|VALUE_\d+|PARAMETERS))$/;
+
+/** Run `fn` with every {@link SECRET_ENV} variable removed from `process.env`, then put them back. */
+export function withoutSecrets(fn) {
+  const saved = Object.entries(process.env).filter(([k]) => SECRET_ENV.test(k));
+  for (const [k] of saved) delete process.env[k];
+  try {
+    return fn();
+  } finally {
+    for (const [k, v] of saved) process.env[k] = v;
+  }
+}
+
+/**
+ * `npm ci` in the train's worktree (`TRAIN_NODE_MODULES=install`); true on success. It runs at the base,
+ * before any member merges, so it installs main's dependencies (as the link mode shares the primary's).
+ */
+export function defaultInstall(cwd) {
+  const r = spawnSync("npm", ["ci", "--no-audit", "--no-fund"], {
+    cwd,
+    stdio: ["ignore", 2, 2],
+    shell: process.platform === "win32",
+  });
+  return r.status === 0;
+}
+
+/** Every `node_modules` directory at most `depth` levels below `dir`, never following a link. */
+function nodeModulesBelow(dir, depth) {
+  const found = [];
+  const walk = (d, left) => {
+    let entries;
+    try {
+      entries = readdirSync(d);
+    } catch {
+      return;
+    }
+    for (const name of entries) {
+      if (name === ".git") continue;
+      const p = join(d, name);
+      const st = lstatSync(p, { throwIfNoEntry: false });
+      if (!st?.isDirectory() || st.isSymbolicLink()) continue;
+      if (name === "node_modules") found.push(p);
+      else if (left > 1) walk(p, left - 1);
+    }
+  };
+  walk(dir, depth);
+  return found;
+}
 /** GitHub's BLOCKED lags the last check by seconds: under `--wait`, with CI green, re-read it this often. */
 export const BLOCKED_POLL = { intervalMs: 10_000, attempts: 6 };
+/** The cap on reading `main`'s push runs; slower is "cannot tell", and the train goes on. */
+const MAIN_RED_TIMEOUT_MS = 5_000;
 /** The refusal for a merge state outside MERGEABLE_STATES; {@link onlyBlocked} matches its BLOCKED text. */
 const stateRefusal = (state) => `the train PR's mergeStateStatus is ${state}`;
 const BLOCKED_REFUSAL = stateRefusal("BLOCKED");
@@ -331,20 +401,27 @@ export function headIsFresh({ head, base, members }) {
 
 /**
  * Law 3: whether landing needs `reviewed <train head>`. Not for a train of low-tier members only (a low
- * PR merged directly needs no review either), nor for one member whose tree is the train head's.
+ * PR merged directly needs no review either), nor for one member whose tree is the train head's, nor for
+ * one member when main brought only low-tier paths and the train tree differs from the member's only in
+ * low-tier paths ({@link law3Refusal}: if main brought no non-low path, the correct merge's non-low content
+ * is exactly the pin's, so the second proves the merge right; either alone proves nothing). `brought`
+ * ({@link sideDiff}, pin and train base) and `changed` ({@link treeDiff}, pin to train head) are read from
+ * git by the script itself, `{ paths }` or `{ error }`; anything else asks for the review.
  */
-export function law3({ members, headTree, memberTree }) {
+export function law3({ members, headTree, memberTree, changed, brought }) {
   if (members.length > 0 && members.every((m) => m.tier === "low"))
     return { required: false, why: "every member is low tier" };
   if (members.length === 1 && SHA.test(headTree ?? "") && headTree === memberTree)
     return { required: false, why: "one member, and the train tree is its reviewed tree" };
-  return {
-    required: true,
-    why:
-      members.length === 1
-        ? "one member, but the train tree differs from its reviewed tree (main moved, or a regeneration)"
-        : `${members.length} members merged together: the train head is a new merged head`,
-  };
+  if (members.length !== 1)
+    return { required: true, why: `${members.length} members merged together: the train head is a new merged head` };
+  const no = law3Refusal({ changed, brought, side: MAIN });
+  if (no === null && changed.paths.length > 0)
+    return {
+      required: false,
+      why: `one member, main brought only low-tier paths, and the train tree differs from its reviewed tree only in low-tier paths (${changed.paths.length})`,
+    };
+  return { required: true, why: `one member, but ${no ?? "no path is listed, yet the trees differ"}` };
 }
 
 /**
@@ -365,7 +442,7 @@ export function dropRemedy(withList) {
   const members = (withList ?? []).filter((w) => w !== "main");
   const parts = [];
   if (members.length > 0) parts.push(`land after ${members.map((k) => `#${k}`).join(", ")}, then`);
-  parts.push("`npm run sync:main -- --push` and a new review");
+  parts.push("`npm run sync:main -- --push`, then what its `law 3:` line says");
   return parts.join(" ");
 }
 
@@ -432,13 +509,14 @@ export function parseRecord(body) {
 export const trainTitle = (members) => `train: ${members.map((m) => `#${m.number}`).join(" ")}`;
 
 /**
- * The train PR's body: two lines, the record, the human list, law 3, then the focus (escaped, cut at
+ * The train PR's body: three lines, the record, the human list, law 3, then the focus (escaped, cut at
  * {@link FOCUS_CAP}). Returns `{ body, cut }`; `cut` says the full focus belongs in a comment.
  */
 export function renderBody({ rec, law, focusText, cap = FOCUS_CAP }) {
   const lines = [
-    "Merge train built by `npm run train`: one full CI run lands every member below, each merged at its",
-    "pinned (reviewed) head. The coordinator lands it with `npm run train -- --land <this PR> --wait`.",
+    "Merge train built by `scripts/merge-train.mjs`: one full CI run lands every member below, each merged at its",
+    "pinned (reviewed) head. The coordinator lands it by dispatching `train.yml` with",
+    "`mode=land` and `prs=<this PR>` (or `npm run train -- --land <this PR> --wait` where GraphQL works).",
     "",
     renderRecord(rec),
     "",
@@ -486,8 +564,8 @@ export function renderBody({ rec, law, focusText, cap = FOCUS_CAP }) {
  * Every refusal and every pending item before landing, from what was read. `f` holds `rec`, the train
  * PR's view (`train`), `mainSha`, the members' views by number (`members`), what was re-derived per member
  * (`derived[n]`: `{ tier, contained }`, the tier from `classify()` and whether the pin is in the train
- * head), `ciRun` and its `jobs`, the check-runs response (`checks`) and the trees for law 3 (`headTree`,
- * `memberTree`). Refusals carry a `kind`: `review` (law 3) is the only one a `--wait` waits through.
+ * head), `ciRun` and its `jobs`, the check-runs response (`checks`) and, for law 3, the trees (`headTree`,
+ * `memberTree`), git's {@link treeDiff} between them (`changed`) and what main brought (`brought`). Refusals carry a `kind`: `review` (law 3) is the only one a `--wait` waits through.
  */
 export function landVerdict(f) {
   const { rec, train } = f;
@@ -529,7 +607,13 @@ export function landVerdict(f) {
       refuse("member", `${who}'s newest approval is not \`reviewed ${m.pinned}\` (law 1)`);
     if (d?.contained !== true) refuse("member", `${who}'s pinned ${m.pinned} is not in the train head`);
   }
-  const law = law3({ members: tiered, headTree: f.headTree, memberTree: f.memberTree });
+  const law = law3({
+    members: tiered,
+    headTree: f.headTree,
+    memberTree: f.memberTree,
+    changed: f.changed,
+    brought: f.brought,
+  });
   if (law.required && !approvedAt(train?.comments, rec.head))
     refuse("review", `law 3: the train PR's newest approval is not \`reviewed ${rec.head}\` (${law.why})`);
   const s = judgeRun(f.ciRun, f.jobs, "the train head");
@@ -592,7 +676,7 @@ export function cleanupPlan({ merged, members }) {
 
 /** The flags; an unknown one throws. */
 export function parseArgs(argv) {
-  const args = { mode: "build", prs: [], pr: null, wait: false, dryRun: false, json: false };
+  const args = { mode: "build", prs: [], pr: null, wait: false, dryRun: false, json: false, fixesRedMain: false };
   const num = (s) => {
     const m = /^#?(\d+)$/.exec(s ?? "");
     if (!m || Number(m[1]) <= 0) throw new Error(`not a PR number: ${s}`);
@@ -605,6 +689,7 @@ export function parseArgs(argv) {
       args.mode = a.slice(2);
       args.pr = num(argv[++i]);
     } else if (a === "--wait") args.wait = true;
+    else if (a === FIXES_FLAG) args.fixesRedMain = true;
     else if (a === "--dry-run") args.dryRun = true;
     else if (a === "--json") args.json = true;
     else if (a.startsWith("-")) throw new Error(`unknown argument ${a}`);
@@ -618,6 +703,7 @@ export function parseArgs(argv) {
     if (args.prs.length > 0) throw new Error(`--${args.mode} takes the train PR only`);
     if (args.dryRun) throw new Error("--dry-run goes with a build");
     if (args.mode === "abandon" && args.wait) throw new Error("--wait goes with --land");
+    if (args.mode === "abandon" && args.fixesRedMain) throw new Error(`${FIXES_FLAG} goes with a build or --land`);
   }
   return args;
 }
@@ -645,6 +731,7 @@ const samePath = (a, b) => {
 /**
  * The script. `opts`: `cwd` (any checkout of the repository), `out`/`err` (print a line), `gh(args, cwd)`
  * (returns `{ status, stdout, stderr }`; default the `gh` CLI), `runGen(root)` (default `npm run gen:all`),
+ * `install(root)` (default `npm ci`, only with `TRAIN_NODE_MODULES=install`), `env` (default `process.env`),
  * `proof(runId, repo)` (default FT1's `ci-proven.mjs --run`), `now()`, `sleep(ms)`, `wait`, `memberPoll`,
  * `unknownPoll` and `blockedPoll` (the poll bounds). Returns the exit code.
  */
@@ -653,6 +740,8 @@ export function main(argv, opts = {}) {
   const err = opts.err ?? ((l) => process.stderr.write(`${l}\n`));
   const log = (l) => err(`train: ${l}`);
   const runGen = opts.runGen ?? defaultRunGen;
+  const install = opts.install ?? defaultInstall;
+  const env = opts.env ?? process.env;
   const now = opts.now ?? (() => new Date());
   const sleep = opts.sleep ?? sleepSync;
   const waitBounds = opts.wait ?? WAIT;
@@ -664,6 +753,15 @@ export function main(argv, opts = {}) {
     args = parseArgs(argv);
   } catch (e) {
     err(`train: ${e.message}`);
+    return 1;
+  }
+  const nodeModules = env.TRAIN_NODE_MODULES || "link";
+  if (!NODE_MODULES_MODES.includes(nodeModules)) {
+    err(`train: TRAIN_NODE_MODULES must be one of ${NODE_MODULES_MODES.join(", ")} (got ${nodeModules})`);
+    return 1;
+  }
+  if (nodeModules === "install" && process.platform === "win32") {
+    err("train: TRAIN_NODE_MODULES=install is for Linux and macOS (train.yml); on Windows leave it unset");
     return 1;
   }
 
@@ -693,23 +791,23 @@ export function main(argv, opts = {}) {
   };
   const ghRun =
     opts.gh ??
-    ((ghArgs, cwd) => {
-      const r = spawnSync("gh", ghArgs, { cwd, maxBuffer: 1 << 28 });
+    ((ghArgs, cwd, timeout) => {
+      const r = spawnSync("gh", ghArgs, { cwd, maxBuffer: 1 << 28, timeout });
       if (r.error) throw new Error(`gh ${ghArgs.join(" ")}: ${r.error.message}`);
       return r;
     });
   let here;
-  const gh = (ghArgs, { ok = [0] } = {}) => {
+  const gh = (ghArgs, { ok = [0], timeout } = {}) => {
     const no = forbidden("gh", ghArgs);
     if (no) throw new Error(`refusing to run gh ${ghArgs.join(" ")}: ${no}`);
-    const r = ghRun(ghArgs, here.root);
+    const r = ghRun(ghArgs, here.root, timeout);
     const status = r.status;
     if (ok !== "any" && !ok.includes(status))
       throw new Error(`gh ${ghArgs.join(" ")} exited ${status}: ${String(r.stderr ?? "").trim()}`);
     return { status, stdout: String(r.stdout ?? ""), stderr: String(r.stderr ?? "") };
   };
-  const ghJson = (ghArgs) => {
-    const text = gh(ghArgs).stdout;
+  const ghJson = (ghArgs, o) => {
+    const text = gh(ghArgs, o).stdout;
     try {
       return JSON.parse(text);
     } catch {
@@ -732,6 +830,24 @@ export function main(argv, opts = {}) {
     const line = here.git("ls-remote", REMOTE, `refs/heads/${branch}`);
     const sha = line.split(/\s+/)[0] ?? "";
     return SHA.test(sha) ? sha : null;
+  };
+  /**
+   * Stop (exit 2) while `main` is red ({@link judgeMain}), unless `--fixes-red-main` declares this the fix.
+   * Fails open: an unreadable or slow answer (`MAIN_RED_TIMEOUT_MS`) is logged and the train goes on.
+   * Returns the run that decided.
+   */
+  const redMainGate = (repo) => {
+    let v;
+    try {
+      v = judgeMain(ghJson(["api", mainRunsPath(repo)], { timeout: MAIN_RED_TIMEOUT_MS }));
+    } catch (e) {
+      v = { red: null, why: e.message };
+    }
+    if (v.red === null) log(`could not tell whether ${MAIN} is red (${v.why}); going on`);
+    else if (!v.red) log(`${MAIN}'s push run ${v.run.id} ${v.run.state}`);
+    else if (args.fixesRedMain) log(`${redMessage(v, FIXES_FLAG)}: going on, as ${FIXES_FLAG} declares`);
+    else throw new Stop(2, [redMessage(v, `\`${FIXES_FLAG}\``)]);
+    return v.run ?? null;
   };
   const deleteRemoteBranch = (branch) => here.git("push", "-q", REMOTE, "--delete", `refs/heads/${branch}`);
   const tierOf = (base, sha) => {
@@ -781,6 +897,10 @@ export function main(argv, opts = {}) {
     } catch (e) {
       if (e.code !== "ENOENT") throw e;
     }
+    // The worktree's own install (never on Windows): the root's and each workspace's node_modules.
+    // rmSync unlinks the links npm made inside them and never follows one.
+    if (nodeModules === "install")
+      for (const d of nodeModulesBelow(wt, 3)) rmSync(d, { recursive: true, force: true, maxRetries: 3 });
     const links = linksBelow(wt, 4);
     if (links.length > 0) {
       log(`left ${wt} in place: it holds links (${links.join(", ")}); unlink them, then remove it`);
@@ -814,19 +934,7 @@ export function main(argv, opts = {}) {
     log(`fetching ${REMOTE} ${MAIN}`);
     here.git("fetch", "-q", REMOTE, MAIN);
     const base = here.git("rev-parse", `refs/remotes/${REMOTE}/${MAIN}`);
-    let mainRun = null;
-    try {
-      const r = ghJson(["api", `repos/${repo}/actions/workflows/ci.yml/runs?branch=${MAIN}&event=push&per_page=1`]);
-      const top = r?.workflow_runs?.[0];
-      if (top) mainRun = { id: top.id, sha: top.head_sha, status: top.status, conclusion: top.conclusion };
-    } catch (e) {
-      log(`could not read ${MAIN}'s last push run: ${e.message}`);
-    }
-    log(
-      mainRun
-        ? `information: ${MAIN}'s last push run ${mainRun.id} (${mainRun.sha}) is ${mainRun.status}${mainRun.conclusion ? `, ${mainRun.conclusion}` : ""}`
-        : `information: no push run of ${MAIN} found`,
-    );
+    const mainRun = redMainGate(repo);
 
     // 1. Preconditions, every PR, before anything is created.
     const candidates = [];
@@ -880,8 +988,13 @@ export function main(argv, opts = {}) {
     const t = tools(wt);
     let pushed = false;
     try {
-      const nmTarget = join(primary, "node_modules");
-      if (existsSync(nmTarget)) symlinkSync(nmTarget, join(wt, "node_modules"), "junction");
+      if (nodeModules === "install") {
+        log(`npm ci in ${wt}`);
+        if (!withoutSecrets(() => install(wt))) throw new Error("npm ci failed in the train worktree");
+      } else {
+        const nmTarget = join(primary, "node_modules");
+        if (existsSync(nmTarget)) symlinkSync(nmTarget, join(wt, "node_modules"), "junction");
+      }
       // 3. The merges.
       const members = [];
       const dropped = [];
@@ -951,7 +1064,8 @@ export function main(argv, opts = {}) {
       // 4. Regenerate once, on the tip.
       const untrackedBefore = new Set(t.names("ls-files", "-o", "--exclude-standard"));
       log("npm run gen:all (on the train tip)");
-      if (!runGen(wt)) throw new Error("npm run gen:all failed on the train tip");
+      const generated = nodeModules === "install" ? withoutSecrets(() => runGen(wt)) : runGen(wt);
+      if (!generated) throw new Error("npm run gen:all failed on the train tip");
       const sets = artifactSets([
         t.showText(`HEAD:${ARTIFACTS_JSON}`),
         existsSync(join(wt, ARTIFACTS_JSON)) ? readFileSync(join(wt, ARTIFACTS_JSON), "utf8") : null,
@@ -988,6 +1102,8 @@ export function main(argv, opts = {}) {
         members,
         headTree: t.git("rev-parse", `${head}^{tree}`),
         memberTree: members.length === 1 ? t.git("rev-parse", `${members[0].pinned}^{tree}`) : null,
+        changed: members.length === 1 ? treeDiff(t.gitRaw, members[0].pinned, head) : null,
+        brought: members.length === 1 ? sideDiff(t.gitRaw, members[0].pinned, base) : null,
       });
 
       // 6. The re-review focus: per member, the other side is everything else in the train.
@@ -1239,8 +1355,16 @@ export function main(argv, opts = {}) {
         checks: v0(() => ghJson(["api", `repos/${repo}/commits/${rec.head}/check-runs?per_page=100`])),
         headTree: one ? treeOf(rec.head) : null,
         memberTree: one ? treeOf(rec.members[0].pinned) : null,
+        changed: !one
+          ? null
+          : haveHead
+            ? treeDiff(here.gitRaw, rec.members[0].pinned, rec.head)
+            : { error: `the train head ${rec.head} could not be fetched` },
+        brought: one ? sideDiff(here.gitRaw, rec.members[0].pinned, rec.base) : null,
       };
     };
+    // A red main refuses before a --wait, not after it; it is read again just before the merge.
+    if (args.wait) redMainGate(repo);
     let facts = read(first);
     let v = landVerdict(facts);
     const deadline = now().getTime() + waitBounds.timeoutMs;
@@ -1273,6 +1397,7 @@ export function main(argv, opts = {}) {
       throw new Stop(2, lines);
     }
     for (const note of v.notes) log(note);
+    redMainGate(repo);
 
     // Information, never a refusal: will the push run for this merge be proven by the train's run (FT1's
     // `scripts/ci-proven.mjs --run`)? A "no" means `main` runs every leg itself.

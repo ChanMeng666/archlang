@@ -1,11 +1,8 @@
 /**
  * Generate `spec.llm.md` — the learn-the-whole-language-in-one-prompt spec.
  *
- * This is the single artifact an AI agent ingests (via `arch spec`, or by reading
- * the file) to write valid ArchLang first-try. It is deliberately tiny: the full
- * grammar, the handful of gotchas models trip on, the CLI loop, two complete
- * worked examples, and a common-mistakes table — sized to drop into a system
- * prompt, not the 500-line human reference.
+ * Agents can read this file directly or through `arch spec`. It fits the grammar,
+ * common gotchas, the CLI loop and two worked examples into a system prompt.
  *
  * Like `scripts/gen-grammars.ts`, the dynamic parts are pulled from the single
  * sources of truth so the spec can never drift: keyword lists come from
@@ -27,6 +24,7 @@ import {
   HEMISPHERES,
   AXIS_ALIGNS,
   FENCE_STYLES,
+  ROUTE_KINDS,
   NORTH_DIRS,
   OUTDOOR_KINDS,
   RAIL_EDGES,
@@ -51,8 +49,10 @@ import {
   KEEP_GRADES,
   KEEP_WORDS,
   KEYWORDS,
+  SCHEDULE_MODIFIERS,
   TITLE_FIELDS,
   WALL_STATUSES,
+  RETAINING_SIDES,
   WINDOW_KINDS,
 } from "../src/grammar/tokens.js";
 import { FLOOR_MATERIALS, KNOWN_MATERIALS } from "../src/hatches.js";
@@ -66,6 +66,9 @@ import { AUTO_SCALE_DENOMINATORS, PAPER_ORIENTATIONS, PAPER_SIZES } from "../src
 import { DOOR_HEAD, MAX_HEIGHT, STOREY_HEIGHT, WINDOW_HEAD, WINDOW_SILL } from "../src/datum.js";
 import { ID_AFTER_KIND_STATEMENTS, ORDER_FREE_STATEMENTS } from "../src/clause-order.js";
 import { COMPASS_DATUM_ALIASES, DATUM_WORDS } from "../src/room-datums.js";
+import { ERROR_CATALOG } from "../src/error-catalog.js";
+import { type SpecTopicTable, joinSpecTopics, splitSpecTopics, topicNames } from "../src/spec-slice.js";
+import { isDirectRun } from "./direct-run.js";
 
 /** The auto-fit scale ladder as the spec prints it (`1:50 / 1:100 / …`). */
 const SCALE_LADDER = AUTO_SCALE_DENOMINATORS.map((d) => `1:${d}`);
@@ -76,6 +79,31 @@ const ROOT = resolve(HERE, "..");
 /** The example files embedded verbatim under `## Worked examples`, in order. The page's lead
  *  example is {@link LEAD_EXAMPLE}, not a file: it replaced `attached.arch` (ADR 0028 §7). */
 export const SPEC_EXAMPLES = ["parametric.arch"] as const;
+
+/**
+ * The CLI commands the `## CLI loop` table prints with their summary: the authoring loop
+ * (compile, check, read the facts, correct, finish), the two lookups it points to, and two
+ * whose bare name would mislead: `watch` (interactive) and `import` (a CLI converter, not the
+ * language's `import` statement). The rest of the manifest is named on one line after the
+ * table, and each summary is read on demand from `archlang context --section cli` or
+ * `archlang://capabilities` (`docs/plans/product-roadmap/design/spec-context-audit.md` §2).
+ * `test/llm-spec-drift.test.ts` holds every manifest command to one of the two.
+ */
+export const SPEC_CLI_ROWS = [
+  "compile",
+  "watch",
+  "validate",
+  "describe",
+  "score",
+  "lint",
+  "repair",
+  "fix",
+  "finish",
+  "impact",
+  "context",
+  "import",
+  "explain",
+] as const;
 
 /**
  * The room-graph example the spec leads with (ADR 0028 §7, card PS3.6): rooms (absolute, then
@@ -156,26 +184,28 @@ export function doorKindClauses(
  * new element can't ship without a spec line (the drift guard).
  */
 export const ELEMENT_GRAMMAR: Record<string, string> = {
-  wall: `wall [id=…] <category> thickness <mm> [material ${KNOWN_MATERIALS.join("|")} [scale <n>] [angle <deg>]] [height <mm>] [status ${WALL_STATUSES.join("|")}] { (x,y) (x,y) … [arc (x,y) radius <mm> [${ARC_DIRS.join("|")}] [major]] … [close] } | between <A> and <B> | around [<A> …]   # category e.g. exterior/partition. An unlisted material is W_UNKNOWN_MATERIAL; \`scale\`/\`angle\`: either order, each once. \`close\` makes a loop. An \`arc\` clause makes THAT edge a circular arc from the PREVIOUS vertex (default: the minor arc turning \`ccw\` AS DRAWN, bulging left of travel; \`cw\`/\`major\` pick the other circle / the long way round; R < chord/2 = E_ARC_RADIUS). A closed curve is two arcs. Openings work: \`on <wall> at <pos>\` walks RUN length (an arc contributes R·θ, not its chord); \`furniture … against wall\` on an arc = E_FURN_AGAINST (use at+rotate). \`between\`/\`around\`: points from rooms (their shared edge; their outline, one ring cw from top-left vertex, no hole). \`status demolish\`: drawn; encloses, hosts (E_OPENING_ON_DEMOLISHED_WALL), measures nothing`,
-  room: `room [id=…] at (x,y) size <W>x<H> [label "…" [at (x,y)]] [uses ${USE_KINDS.join("|")} …] [floor ${FLOOR_MATERIALS.join("|")}]   # \`floor\`: a hatch, drawn only. OR relational: room [id=…] (${REL_DIRS.join("|")}) <roomId> [align <edge>] [gap <mm>] size <W>x<H> — align: ${AXIS_ALIGNS.v.join("|")} after ${dirsOn("v")}, ${AXIS_ALIGNS.h.join("|")} after ${dirsOn("h")} (middle=center, both OK); wrong axis = E_ROOM_ALIGN_AXIS +fix, non-edge = E_ROOM_ALIGN. OR POLYGONAL: room [id=…] polygon (x,y)… — an implicitly-closed SIMPLE polygon (>=3 vertices): exact area. A vertex may be \`arc (x,y) radius <mm> [cw|ccw] [major]\` as in a wall (end \`arc (x0,y0) …\` to curve the closing edge): area exact, \`floor_arcs\`; R < chord/2 = E_ROOM_ARC_RADIUS. A crossing or all-collinear ring errors (E_ROOM_POLY_SELF_INTERSECT/E_ROOM_POLY_DEGENERATE); a slanted one REFUSES relational placement and \`anchor\` (E_PLACE_POLY): \`at (x,y)\` [+ rotate]. OR CIRCULAR: room [id=…] circle at (cx,cy) radius <mm> — area is EXACT πR², reported as \`floor_circle\`. DATUMS: a rectangular room r has r.${DATUM_WORDS.join("|")}: numbers for walls, openings, furniture, dims; not in a \`let\` or a room's own at/size (E_DATUM_BEFORE_ROOMS). ${Object.keys(COMPASS_DATUM_ALIASES).join("|")} only at a \`north up\` root (E_DATUM_COMPASS); circle, slanted polygon: E_ROOM_NOT_RECTANGLE`,
+  wall: `wall [id=…] <category> thickness <mm> [material ${KNOWN_MATERIALS.join("|")} [scale <n>] [angle <deg>]] [height <mm>] [status ${WALL_STATUSES.join("|")}] [retaining ${RETAINING_SIDES.join("|")}] { (x,y) (x,y) … [arc (x,y) radius <mm> [${ARC_DIRS.join("|")}] [major]] … [close] } | between <A> and <B> | around [<A> …]   # category e.g. exterior/partition. An unlisted material is W_UNKNOWN_MATERIAL; \`scale\`/\`angle\`: either order, each once. \`close\` makes a loop. An \`arc\` clause makes THAT edge a circular arc from the PREVIOUS vertex (default: the minor arc turning \`ccw\` AS DRAWN, bowing right of travel; \`cw\`/\`major\` pick the other circle / the long way round; R < chord/2 = E_ARC_RADIUS). A closed curve is two arcs. Openings work: \`on <wall> at <pos>\` walks RUN length (an arc contributes R·θ, not its chord); \`furniture … against wall\` on an arc = E_FURN_AGAINST (use at+rotate). \`between\`/\`around\`: points from rooms (their shared edge; their outline, one ring cw from top-left vertex, no hole). \`status demolish\`: drawn; encloses, hosts (E_OPENING_ON_DEMOLISHED_WALL), measures nothing. \`retaining\`: earth's side as drawn (right = \`swing in\`); an annotation, no structural or retaining-capacity check; draws a soil band on that side`,
+  room: `room [id=…] at (x,y) size <W>x<H> [label "…" [at (x,y)]] [uses ${USE_KINDS.join("|")} …] [floor ${FLOOR_MATERIALS.join("|")}|boards <w>x<l> [joint <mm>] [along x|y|<deg>] [origin (x,y)]]   # \`floor\`: a hatch, drawn only; boards: a seam per joint, a board centred on origin. OR relational: room [id=…] (${REL_DIRS.join("|")}) <roomId> [align <edge>] [gap <mm>] size <W>x<H> — align: ${AXIS_ALIGNS.v.join("|")} after ${dirsOn("v")}, ${AXIS_ALIGNS.h.join("|")} after ${dirsOn("h")} (middle=center, both OK); wrong axis = E_ROOM_ALIGN_AXIS +fix, non-edge = E_ROOM_ALIGN. OR POLYGONAL: room [id=…] polygon (x,y)… — an implicitly-closed SIMPLE polygon (>=3 vertices): exact area. A vertex may be an \`arc\` clause as in a wall (end \`arc (x0,y0) …\` to curve the closing edge): area exact, \`floor_arcs\`; R < chord/2 = E_ROOM_ARC_RADIUS. A crossing or all-collinear ring errors (E_ROOM_POLY_SELF_INTERSECT/E_ROOM_POLY_DEGENERATE); a slanted one REFUSES relational placement and \`anchor\` (E_PLACE_POLY): \`at (x,y)\` [+ rotate]. OR CIRCULAR: room [id=…] circle at (cx,cy) radius <mm> — area is EXACT πR², reported as \`floor_circle\`. DATUMS: a rectangular room r has r.${DATUM_WORDS.join("|")}: numbers for walls, openings, furniture, dims; not in a \`let\` or a room's own at/size (E_DATUM_BEFORE_ROOMS). ${Object.keys(COMPASS_DATUM_ALIASES).join("|")} only at a \`north up\` root (E_DATUM_COMPASS); circle, slanted polygon: E_ROOM_NOT_RECTANGLE`,
   // The two value lists are INTERPOLATED from `DOOR_ENUMS` (+ `DOOR_HINGE_NEAR`), never
   // typed out: this line is prose inside a generator, so a retyped list would document a
   // language that no longer exists while `check:drift` stayed green. `assertDoorEnumsRendered`
   // below is the guard that keeps it interpolated.
-  door: `door [id=…] [${DOOR_KINDS.join("|")}] (at (x,y) | on <wall|room.edge> at <pos> | between <A> and <B> at <pos>) width <mm> [wall <id|category>] [hinge ${DOOR_ENUMS.hinge.join("|")}|${DOOR_HINGE_NEAR.map((v) => `near ${v}`).join("|")}] [swing ${DOOR_ENUMS.swing.join("|")}|${DOOR_SWING_BUILDING.join("|")}|into <roomId>] [slide ${DOOR_ENUMS.slide.join("|")}] [open <0..1>] [head <mm>]   # <pos>: mm along the wall (an EXPRESSION; a \`%\` suffix ENDS it — parenthesise a modulo), \`center\`, \`<mm> from start\`/\`end\`/\`<room>.<edge>\` (to the CENTRE; start = smaller x/y, on a wall its first point), \`axis <label>\`; by rooms only the last three, required for a door. \`between\`: the wall on the rooms' shared edge; \`on <room>.<edge>\`: its exterior wall. There a jamb < max(100, t/2) from a meeting wall's face REFUSES (E_OPENING_NIB). \`wall …\` pairs with \`at (x,y)\` only (else PARSE ERROR). No kind = \`hinged\`; \`double\` = two leaves of width/2, one per jamb. Clauses BY KIND, any other of ${Object.keys(DOOR_KIND_CLAUSES.hinged).join("/")} REFUSES (E_DOOR_KIND_CLAUSE): ${doorKindClauses()}; on an \`arc\` wall only hinged/double (E_DOOR_KIND_CURVED). \`swing\`: hinged/double = the side the leaf sweeps (\`in\` = RIGHT of the wall's drawn direction; \`out\` = LEFT: a south wall drawn \`{ (0,4000) (6000,4000) }\` with \`swing out\` opens INTO the building; so prefer \`${DOOR_SWING_BUILDING.join("|")}\` = towards/away from the one face with floor, E_SWING_SIDE if both or neither, or \`into <room>\`); barn/bifold = the FACE the panel hangs on / folds toward. \`glazed_sliding\`: half \`width\` passes; \`width\` = wall opening. \`slide\` reads along the wall like \`hinge\`; \`open\` is DRAWING-only (E_DOOR_OPEN_RANGE). A \`pocket\` needs its own width + clearance of wall past the slide-side jamb, or W_POCKET_RUN. A jamb nearer a wall CORNER than the wall's thickness: W_DOOR_NEAR_CORNER. No \`sill\``,
+  door: `door [id=…] [${DOOR_KINDS.join("|")}] (at (x,y) | on <wall|room.edge> at <pos> | between <A> and <B> at <pos>) width <mm> [wall <id|category>] [hinge ${DOOR_ENUMS.hinge.join("|")}|${DOOR_HINGE_NEAR.map((v) => `near ${v}`).join("|")}] [swing ${DOOR_ENUMS.swing.join("|")}|${DOOR_SWING_BUILDING.join("|")}|into <roomId>] [slide ${DOOR_ENUMS.slide.join("|")}] [open <0..1>] [head <mm>]   # <pos>: mm along the wall (an EXPRESSION; a \`%\` suffix ENDS it — parenthesise a modulo), \`center\`, \`<mm> from start\`/\`end\`/\`<room>.<edge>\` (to the CENTRE; start = smaller x/y, on a wall its first point), \`axis <label>\`; by rooms only the last three, required for a door. \`between\`: the wall on the rooms' shared edge; \`on <room>.<edge>\`: its exterior wall. There a jamb < max(100, t/2) from a meeting wall's face REFUSES (E_OPENING_NIB). \`wall …\` pairs with \`at (x,y)\` only (else PARSE ERROR). No kind = \`hinged\`; \`double\`, or barn/pocket \`slide both\` = two leaves of width/2, one per jamb. Clauses BY KIND, any other of ${Object.keys(DOOR_KIND_CLAUSES.hinged).join("/")} REFUSES (E_DOOR_KIND_CLAUSE): ${doorKindClauses()}; on an \`arc\` wall only hinged/double (E_DOOR_KIND_CURVED). \`swing\`: hinged/double = the side the leaf sweeps (\`in\` = RIGHT of the wall's drawn direction; \`out\` = LEFT: a south wall drawn \`{ (0,4000) (6000,4000) }\` with \`swing out\` opens INTO the building; so prefer \`${DOOR_SWING_BUILDING.join("|")}\` = towards/away from the one face with floor, E_SWING_SIDE if both or neither, or \`into <room>\`); barn/bifold = the FACE the panel hangs on / folds toward. \`glazed_sliding\`: half \`width\` passes; \`width\` = wall opening. \`slide\` reads along the wall like \`hinge\`; \`open\` is DRAWING-only (E_DOOR_OPEN_RANGE). A \`pocket\` leaf needs its width + clearance of wall past its jamb, or W_POCKET_RUN. A jamb nearer a wall CORNER than the wall's thickness: W_DOOR_NEAR_CORNER`,
   window: `window [id=…] [${WINDOW_KINDS.join("|")}] <placement as door, no between> width <mm> [wall <id|category>] [hinge ${DOOR_ENUMS.hinge.join("|")}] [sill <mm>] [head <mm>]   # \`hinge\`: casement/tilt_turn only; omit if unknown. \`on <room>.<edge>\` may omit \`at\` (centre). No pier: \`on r.top at corner r.right\` + \`on r.right at corner r.top\`; \`width\` to the outer face. \`sill\`/\`head\` bound the glazing; \`sill 0\` is legal (floor-length), sill >= head is E_SILL_ABOVE_HEAD`,
-  opening: `opening [id=…] <placement as door> width <mm> [wall <id|category>] [head <mm>]   # a leaf-less cased opening that still connects the two spaces in the access graph. \`head\` defaults to the HOST WALL's height; no \`sill\``,
-  furniture: `furniture [id=…] <category> (at (x,y) | against wall <id|category> [segment <n>] [offset <mm>] [side left|right] | against <room>.<edge> [offset <mm>] | in <roomId> (centered | anchor <a> [flush] [inset <mm>])) [size <W>x<H>] [label "…"] [rotate 0|90|180|270 | facing <id>] [mirror] [clear front|sides <mm>] [in <roomId>]   # \`at\` size is plan W×H, a fixture's depth running AWAY from its wall (a WC is 400x700 on a N/S wall, 700x400 on E/W); \`against\` size is along×depth, \`offset\` = mm along the wall to the piece's CENTRE (default: midpoint); it derives position+rotation (\`side\` inferred from \`in <roomId>\`); \`rotate\` is \`at\`/\`in\`-only (E_FURN_AGAINST; multi-segment wall ⇒ \`segment <n>\`, or \`segment north|…\` (closed ring, outward face; north-up root only) or \`segment containing r.left\`; not exactly one match = E_SEGMENT_SELECT). Any placement may omit \`size\` for these + aliases (catalogued along×depth; \`at\`/\`in\` turn it by \`rotate\`; with no \`rotate\`/\`facing\`, \`anchor\` lays it along the one walled edge it names): ${ANCHOR_TURNED_FIXTURES.join("/")}; never laid along an edge: ${ANCHOR_UNTURNED_FIXTURES.join("/")}. \`anchor <a>\` is ${FURNITURE_ANCHORS.join("|")}; \`inset\` (default 0) pulls it in from that edge, measured from the room rectangle (a wall CENTERLINE); \`flush\` measures from the backing wall's inner FACE instead (needs an anchored edge: E_FURN_FLUSH on \`centered\`/\`anchor center\`). \`facing <id>\` (a piece, rect room or opening) derives the turn whose front (rotate 0 = back north) points at it; no hit = E_FACING_MISS. A chair at a table facing away: W_SEAT_FACING_AWAY; a chair/stool on a seat ${seatDrawingFamilies().join("/")} draws itself: W_SEAT_DRAWN_TWICE. \`clear\` = depth to keep free, lint-checked. \`mirror\`: left↔right, back stays`,
+  opening: `opening [id=…] <placement as door> width <mm> [wall <id|category>] [head <mm>]   # a leaf-less cased opening that still connects the two spaces in the access graph. \`head\` defaults to the HOST WALL's height`,
+  roof_window: `roof_window [id=…] at (x,y) width <mm> length <mm> [roof <id>] [status <s>]   # in the declared roof plane over it: \`length\` up the slope; dashed`,
+  furniture: `furniture [id=…] <category> (at (x,y) | against wall <id|category> [segment <n>] [offset <mm>] [side left|right] | against <room>.<edge> [offset <mm>] | in <roomId> (centered | anchor <a> [flush] [inset <mm>])) [size <W>x<H>] [label "…"] [rotate 0|90|180|270 | facing <id>] [mirror] [clear front|sides <mm>] [in <roomId>]   # \`at\` size is plan W×H, a fixture's depth running AWAY from its wall (a WC is 400x700 on a N/S wall, 700x400 on E/W); \`against\` size is along×depth, \`offset\` = mm along the wall to the piece's CENTRE (default: midpoint); it derives position+rotation (\`side\` inferred from \`in <roomId>\`); \`rotate\` is \`at\`/\`in\`-only (E_FURN_AGAINST; multi-segment wall ⇒ \`segment <n>\`, or \`segment north|…\` (closed ring, outward face; north-up root only) or \`segment containing r.left\`; not exactly one match = E_SEGMENT_SELECT). Any placement may omit \`size\` for these + aliases (catalogued along×depth; \`at\`/\`in\` turn it by \`rotate\`; with no \`rotate\`/\`facing\`, \`anchor\` lays it along the one walled edge it names): ${ANCHOR_TURNED_FIXTURES.join("/")}; never laid along an edge: ${ANCHOR_UNTURNED_FIXTURES.join("/")}. \`anchor <a>\` is ${FURNITURE_ANCHORS.join("|")}; \`inset\` (default 0) pulls it in from that edge, measured from the room rectangle (a wall CENTERLINE); \`flush\` measures from the backing wall's inner FACE instead (needs an anchored edge: E_FURN_FLUSH on \`centered\`/\`anchor center\`). Prefer anchors to guessed \`at\` or wall-thickness insets. \`facing <id>\` (a piece, rect room or opening) derives the turn whose front (rotate 0 = back north) points at it; no hit = E_FACING_MISS. A chair at a table facing away: W_SEAT_FACING_AWAY; a chair/stool on a seat ${seatDrawingFamilies().join("/")} draws itself: W_SEAT_DRAWN_TWICE. \`clear\` = depth to keep free, lint-checked. \`mirror\`: left↔right, back stays`,
   dim: `dim [${DIM_REFS.join("|")}] (x,y)->(x,y) [offset <mm>] [text "…"]   # \`offset\` defaults to 300 (0 on the curve forms). Endpoint ORDER + the offset sign choose which side it lands on (the offset runs along the LEFT normal of from→to), so a reversed pair draws it INSIDE the building — \`W_DIM_INSIDE\`. \`faces\` pushes each endpoint out onto the wall it runs into (outside-to-outside); \`clear\` pulls both in to the inner faces. \`dims auto all\` instead draws dimension chains outside the building. CURVES: \`dim radius <wallId> [segment <n>]\` (an R leader) and \`dim diameter <roomId>\` (a φ call-out) DERIVE both geometry and text from the named element and also take \`[offset <mm>] [text "…"]\`; \`dims auto\` adds one R per distinct arc + one φ per circular room; chains skip curved/angled facades, so an opening there is W_OPENING_NOT_DIMENSIONED until you \`dim\` it`,
   column: "column [id=…] at (x,y) size <W>x<H>",
   stair: `stair [id=…] at (x,y) size <W>x<H> dir ${VERTICAL_DIRS.join("|")} [width <mm>]   # a flight. \`at\` = footprint TOP-LEFT; the flight runs along the LONG axis; \`dir up\` is entered at that axis's larger-coordinate end (arrow points N/W), \`dir down\` at the opposite end (arrow S/E). A stair has that ONE entry; to swap ends, draw it at (0,0) in a \`component\` and \`place\` it \`mirror y\` if portrait (\`dir up\` entered from the north; \`at\` = its bottom-left), \`mirror x\` if landscape (from the west; \`at\` = its top-right). \`dir\` is declared per storey. MULTI-STOREY (\`elevator\`, \`escalator\` too): the SAME id on two \`level\` blocks is ONE SHAFT — a \`describe().vertical\` connection: from a room you can reach, it reaches the other storey with no front door (an id on one storey only = \`W_STAIR_UNMATCHED\`); the storey above draws a \`void\` over the flight (W_STAIR_NO_VOID). OR TURNING: stair [id=…] dir ${VERTICAL_DIRS.join("|")} width <mm> { flight at (x,y) size <W>x<H> landing at (x,y) size <W>x<H> flight … } — pieces in climbing order on every storey, each touching the next; a landing replaces one going (E_STAIR_PIECES). A quarter-turn landing exactly \`width\` × \`width\` may end \`winders <2–8>\`: that many tapered steps fanning from its inner corner, each one going (never a helix)`,
   elevator: "elevator [id=…] at (x,y) size <W>x<H>   # a lift shaft",
   escalator: `escalator [id=…] at (x,y) size <W>x<H> dir ${VERTICAL_DIRS.join("|")}   # a moving stair; both narrow ends are entries`,
-  roof: `roof (overhang <mm> [wall <id>] | polygon (x,y)…)   # the eaves line: ONE outline of what oversails. DRAWING-ONLY, though it grows the page. \`overhang\` offsets a CLOSED wall ring outward by thickness/2 + <mm>, mitred: the named \`wall\`, else the plan's one closed \`exterior\` wall (none/several = E_ROOF_AMBIGUOUS, unknown/unclosed = E_ROOF_WALL, <= 0 = E_ROOF_OVERHANG). REFUSES rather than approximating — an \`arc\` edge is E_ROOF_CURVED, an offset that crosses itself E_ROOF_SELF_INTERSECT — so write \`polygon\` instead: the ring verbatim, implicitly closed, >= 3 effective vertices (E_ROOF_POLY_DEGENERATE). Not inside a \`component\` (E_ROOF_PLACEMENT)`,
+  roof: `roof (overhang <mm> [wall <id>] | polygon (x,y)…)   # the eaves line: ONE outline of what oversails. DRAWING-ONLY (grows the page). \`overhang\` offsets a CLOSED wall ring outward by thickness/2 + <mm>, mitred: the named \`wall\`, else the plan's one closed \`exterior\` wall (none/several = E_ROOF_AMBIGUOUS, unknown/unclosed = E_ROOF_WALL, <= 0 = E_ROOF_OVERHANG). REFUSES, never approximates — an \`arc\` edge is E_ROOF_CURVED, a self-crossing offset E_ROOF_SELF_INTERSECT — so write \`polygon\`: the ring verbatim, implicitly closed, >= 3 effective vertices (E_ROOF_POLY_DEGENERATE). Pitch (rectangle; data; \`--overlay headroom\` draws 1 m/2 m headroom lines): \`ridge x|y\` gable (ridge axis), \`rise up|down|left|right\` mono (high side) or \`edges eave|verge|wall…\`, one per edge from the first point: equal faces fall to the eaves, hips dashed, \`pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]\`; eaves at the outer wall face, \`ceiling\` (\`overhang\` only) the kneewall at the inner face, \`slope\` its own (else parallel). Last \`status <s>\` (data). Not inside a \`component\` (E_ROOF_PLACEMENT)`,
   void: `void [id=…] (at (x,y) size <W>x<H> | polygon (x,y)…) [rail …]   # a hole in THIS storey's floor (stair well, atrium, double-height room), \`at\` = TOP-LEFT. It OBSTRUCTS circulation (not walkable; its edge is) and does NOT reduce the containing room's area; \`describe --json\`'s \`voids[]\` gives the extent (\`area_m2\` on a polygon) to subtract. polygon: only horizontal/vertical edges (E_VOID_POLY). rail: a balustrade on the named edges, sides (rectangle) or 0-based numbers, n = point n→n+1 (polygon), all|none; omit the stair's arrival edge (E_VOID_RAIL). E_VOID_SIZE`,
   outdoor: `outdoor [id=…] ${OUTDOOR_KINDS.join("|")} (at (x,y) size <W>x<H> | polygon (x,y) (x,y) (x,y) …) [label "…"] [rail ${RAIL_EDGES.join("|")} …]   # GROUND outside the building. NOT a room — absent from \`rooms[]\`, \`totals.floor_area_m2\`, \`schedule rooms\` and the access graph — and it obstructs NOTHING (water included). Its facts are \`describe --json\`'s \`outdoor[]\` + \`totals.outdoor_area_m2\`, area by exact shoelace on the ring form. \`rail\` is \`balcony\`-only (E_OUTDOOR_RAIL) and rectangle-only (E_OUTDOOR_POLY_DEGENERATE); omitted, it is DERIVED — every edge with no wall one thickness behind it. W_OUTDOOR_OVERLAPS_ROOM covers a surface over a room's floor, W_BALCONY_NO_DOOR a balcony with no opening within a wall thickness. It grows the page, so a site plan wants \`paper\` (E_OUTDOOR_SIZE, E_OUTDOOR_POLY_SELF_INTERSECT)`,
   fence: `fence [id=…] [${FENCE_STYLES.join("|")}] { (x,y) (x,y) … [close] }   # a posted boundary line; the style word defaults to the first. NOT a thin wall: no thickness, no poché, hosts NO opening, absent from \`describe().walls\` and the access graph (a gate is deferred by name). It measures (\`fences[]\`: \`length_mm\` + \`closed\`) and grows the page. An \`arc\` edge is E_FENCE_CURVED — write short straight runs`,
   walls: `walls from rooms exterior <mm> partition <mm> [status <s>] [{ except <room>… | open [id=] between <A> and <B> [width <mm>] | between … thickness <mm> }]   # a ring + a partition per shared edge (\`open\`: an opening across it, centred; else \`opening between\`); rooms: rectangles or rectilinear polygons tiling one floor. Openings: never \`on <wall>\``,
+  route: `route [id=…] ${ROUTE_KINDS.join("|")} (x,y)… [label "…"]   # drawn by \`show route <kind>\``,
   section: `section <name|int> (x,y)->(x,y) look ${COMPASS_DIRECTIONS.join("|")}   # plan level only, drawn on the lowest storey: a horizontal or vertical cut, looking across it. \`describe\` adds \`sections[]\` (\`toward\`: the page direction)`,
 };
 
@@ -187,14 +217,14 @@ export const ELEMENT_GRAMMAR: Record<string, string> = {
 export const STATEMENT_GRAMMAR: Record<string, string> = {
   axes: "axes { x at <mm>, <mm>, … y at <mm>, <mm>, … }   # GB/T 50001 positioning axes (定位轴线): datum lines. `x` are vertical (numbered 1,2,3… left-to-right), `y` horizontal (lettered A,B,C… BOTTOM-to-top, skipping I/O/Z). Positions are expressions. Plan-level; statements read `axis.3`, `axis.B` as coordinates (no arithmetic in an opening's `at`), not in a `let`/`place`/component",
   level:
-    'level <int> ["Name"] [height <mm>] [slab <mm>] [clear <mm>] { … }   # ONE STOREY = one whole drawing. `height` in the body: E_LEVEL_MIX; `heights.elevation` ACCUMULATES the storeys below, so it is NOT level × height. `slab`: floor build-up UNDER this storey; `clear`: its clear height. Neither draws; `heights` adds `slab`, `clear_height` (the `clear`, else height − slab above) or `clear_height_omitted`; W_CLEAR_HEIGHT_MISMATCH. A plan is single-storey or ALL levels (a drawable statement beside them = E_LEVEL_MIX); settings/`component`/`import`/plan-global `let`/`set` stay OUTSIDE, applying to every level. Integers, unique, 0/negative legal, ASCENDING — lowest = page 1. Ids unique WITHIN a level (see `stair`). `arch compile` writes plan.L1.svg, plan.L2.svg … (`--level <n>` = one); `describe --json` adds `levels[]`. Plan-level only',
+    'level <int> ["Name"] [height <mm>] [slab <mm>] [clear <mm>] { … }   # ONE STOREY = one whole drawing. `height` in the body: E_LEVEL_MIX; `heights.elevation` ACCUMULATES heights (NOT level × height) up from ±0 = the lowest storey or plan-level `datum level <n>`. `slab`: floor build-up UNDER this storey; `clear`: its clear height. Neither draws; `heights` adds `slab`, `clear_height` (the `clear`, else height − slab above) or `clear_height_omitted`; W_CLEAR_HEIGHT_MISMATCH. A plan is single-storey or ALL levels (a drawable statement beside them = E_LEVEL_MIX); settings/`component`/`import`/plan-global `let`/`set` stay OUTSIDE, applying to every level. Integers, unique, 0/negative legal, ASCENDING — lowest = page 1. Ids unique WITHIN a level (see `stair`). `arch compile` writes plan.L<n>.svg (`--level <n>` = one); `describe --json` adds `levels[]`. Plan-level only',
   strip: `strip <${STRIP_DIRS.join("|")}> at (x,y) gap <mm> [height|width <mm>] { room [id=…] size <main>[x<cross>] [label "…"] [uses …] … }   # a row/column of rooms laid end to end: each room's offset is the running sum of the previous extents + gap, and the shared cross dimension is the strip's height (right/left) or width (down/up). Pure sugar — expands to absolute rooms. Plan-level block only`,
   zone: 'zone <id> ["Label"] { … }   # a WING/DEPARTMENT grouping, pure metadata: every statement inside resolves as if the wrapper were deleted. Membership is DECLARED, never inferred from position. Nests (`zone west { zone galleries { … } }` → path `west.galleries`, innermost wins) and is legal wherever a statement is, incl. inside `level`. `describe --json` adds `zones[]` (path/rooms/floor_area_m2; nested rooms roll UP, so summing zones double-counts) + `describe --zone <path>` to read one wing',
-  schedule: `schedule ${SCHEDULE_SUBJECTS.join("|")}   # DERIVED tables, either or both. \`rooms [net]\`: each room's NAME (label, else id), AREA, NET AREA + TOTALs = \`describe --json\`'s \`schedule[]\`, grouped by \`zone\` with SUBTOTALs; \`net\` also stamps each room. \`openings\`: D01…/W01… tags + a DOOR & WINDOW SCHEDULE`,
+  schedule: `schedule ${SCHEDULE_SUBJECTS.join("|")}   # DERIVED tables, any mix. \`rooms [${SCHEDULE_MODIFIERS.rooms}]\`: each room's NAME (label, else id), AREA, NET AREA + TOTALs = \`describe --json\`'s \`schedule[]\`, grouped by \`zone\` with SUBTOTALs; \`net\` names the default net stamp. \`openings [${SCHEDULE_MODIFIERS.openings}]\`: D01…/W01… tags (sizes adds width in cm) + a DOOR & WINDOW SCHEDULE`,
   legend: "legend [all]   # LEGEND: hatches, status, window kinds (`all`: + fixtures)",
   notes:
     'notes "…" ["…" …]   # a numbered NOTES table; repeats append. Drawing-only, like `legend` and title `number`/`revision`',
-  site: `site { street ${COMPASS_DIRECTIONS.join("|")} [hemisphere ${HEMISPHERES.join("|")}] [boundary (x,y) (x,y) (x,y) …] }   # \`street\`/\`hemisphere\` draw NOTHING; \`boundary\` is the LOT LINE, which grows the page, adding \`site.lot_area_m2\` (exact shoelace) + \`site.lot_bbox\` (E_SITE_BOUNDARY_DEGENERATE, E_SITE_BOUNDARY_SELF_INTERSECT). \`street\` is a TRUE compass direction (read WITH \`north\`, not instead of it) and names five on \`describe --json\`'s \`site\`: \`street\`, \`back\` (opposite), \`equator_side\` (S north of the equator, N south of it), \`sunrise_side\` (E), \`sunset_side\` (W). An intent's \`windows.facing\` may assert those NAMES instead of a letter (no \`site\` = E_INTENT_NO_SITE). They are a DRAFTING HEURISTIC for an aspect: there is no sun model. \`street\` required (E_SITE_NO_STREET), one block (E_SITE_DUP), plan-level only`,
+  site: `site { [street ${COMPASS_DIRECTIONS.join("|")}] [hemisphere ${HEMISPHERES.join("|")}] [boundary (x,y) (x,y) (x,y) …] [ground <mm>] [datum <mm> "<system>"] [terrain { tri (x,y,z) (x,y,z) (x,y,z) … }] }   # ONLY \`boundary\` draws; \`ground\`: outdoor level vs ±0, up + (\`heights.ground\`); \`datum\`: ±0 above sea level (\`heights.datum_*\`); \`terrain\`: surveyed faces, whole mm, z vs ±0 (walls' ground: \`heights.walls[]\`); \`boundary\` is the LOT LINE (grows the page), adding \`site.lot_area_m2\` + \`site.lot_bbox\` (E_SITE_BOUNDARY_DEGENERATE, E_SITE_BOUNDARY_SELF_INTERSECT). \`street\` is a TRUE compass direction (read WITH \`north\`) naming five on \`describe --json\`'s \`site\`: \`street\`, \`back\` (opposite), \`equator_side\` (S north of the equator, N south of it), \`sunrise_side\` (E), \`sunset_side\` (W). An intent's \`windows.facing\` may assert those NAMES (no \`street\` = E_INTENT_NO_SITE). A DRAFTING HEURISTIC: no sun model. ≥1 field (E_SITE_NO_STREET); no \`street\`: no \`site\` key (lot in \`lot\`), \`hemisphere\` feeds lint+taste only, one block (E_SITE_DUP), plan-level only`,
   // ADR 0033: every form, measure, level and grade word interpolated from `KEEP_WORDS`/`KEEP_GRADES`
   // (guarded in `renderLlmSpec`). The spec says what each grade does; the measures are the reference's.
   keep: `keep (${KEEP_WORDS.forms.align[0]} <d>… | ${KEEP_WORDS.forms.equal[0]} ${KEEP_WORDS.measures.join("|")} <id>… | ${KEEP_WORDS.forms.offset[0]} <d|id> from <d> <mm> | ${KEEP_WORDS.forms["min-clear"].join(" ")} <room> <mm> | ${KEEP_WORDS.forms["on-axis"].join(" ")} <label> <wall|column> | ${KEEP_WORDS.forms.stacked[0]} <room|stair|elevator|void> ${KEEP_WORDS.levels.join(" ")} <n>… | ${KEEP_WORDS.forms.fixed[0]} <d> at <mm>) [${KEEP_GRADES.join("|")}]   # CHECKED, never solved: draws/moves nothing. <d>: r.left…, axis <label>, straight wall; authored ids; stacked: plan root; others in their level. Broken: hard (default) W_KEEP_VIOLATED ±mm, fails --strict; soft in next; advisory in describe/validate/impact`,
@@ -228,9 +258,10 @@ export const STATEMENT_GRAMMAR: Record<string, string> = {
  *
  * Each entry is `<concrete form>   # <note>`, the same `\s{3,}#` convention the other two
  * tables use (so `clauseAtoms` reads them identically). The form is CONCRETE and
- * compilable rather than a placeholder grammar, because this block is rendered into an
- * ```arch fence that the docs site compiles live in the reader's browser; alternations
- * therefore live in the note, exactly as `north up   # up|down|…` already did.
+ * compilable rather than a placeholder grammar (`test/spec-forms.test.ts` compiles the block);
+ * alternations therefore live in the note, exactly as `north up   # up|down|…` already did.
+ * The block is an ```arch static fence: a skeleton with no element draws an empty plan, so
+ * the docs site's /spec page shows it highlighted rather than as a live widget.
  */
 export const SETTING_GRAMMAR: Record<string, string> = {
   units: "units mm   # required-ish settings come first",
@@ -243,7 +274,7 @@ export const SETTING_GRAMMAR: Record<string, string> = {
   // `KEYWORDS.attribute`, so it can sit in exactly one. Its clause roles are taught by the
   // grammar lines of the elements that take it, which is the same argument that keeps
   // `overhang` and `rail` on the other side of the line.
-  height: `height ${STOREY_HEIGHT}   # OPTIONAL storey floor-to-floor — the VERTICAL DATUM, and it DRAWS NOTHING. Overridden per storey then per wall; never grid-snapped, E_HEIGHT_RANGE outside 0–${MAX_HEIGHT}, and an opening's \`head\` above its wall is E_OPENING_ABOVE_WALL. Defaults: ${STOREY_HEIGHT} storey, ${DOOR_HEAD} door head, ${WINDOW_SILL}/${WINDOW_HEAD} window sill/head. \`height <mm> clear <mm>\`: a single-storey clear height (levels: E_CLEAR_SCOPE). \`describe --json\` reports \`heights\` (storey_height/elevation/per-wall) + \`head\`/\`sill\` on the openings, but ONLY if the source wrote one of these clauses somewhere`,
+  height: `height ${STOREY_HEIGHT}   # OPTIONAL storey floor-to-floor; DRAWS NOTHING. Overridden per storey then per wall; E_HEIGHT_RANGE outside 0–${MAX_HEIGHT}, an opening \`head\` above its wall: E_OPENING_ABOVE_WALL. Defaults: ${STOREY_HEIGHT} storey, ${DOOR_HEAD} door head, ${WINDOW_SILL}/${WINDOW_HEAD} window sill/head. \`height <mm> clear <mm>\`: a single-storey clear height (levels: E_CLEAR_SCOPE). \`describe --json\` reports \`heights\` (storey_height/elevation/per-wall) + \`head\`/\`sill\` on the openings, ONLY once a height clause is written`,
   north: `north up   # ${NORTH_DIRS.join("|")}|<deg ≥0, clockwise> (arrow exact; facings only snap to nearest side); \`north|scale … hidden\`, \`title hidden\`: no arrow, bar, box; facts stay, a freed band may fit a finer auto scale`,
   dims: `dims auto all   # OPTIONAL: ${AUTO_DIMS_MODES.join("|")}`,
   accTitle: `accTitle "…"   # OPTIONAL a11y name → SVG <title> under \`compile --accessible\``,
@@ -372,8 +403,31 @@ export const CLAUSE_ATTRIBUTES: readonly string[] = [
   "status",
   // `level … slab <mm>` (MF-D1), taught by `STATEMENT_GRAMMAR.level`.
   "slab",
+  // `site { … ground <mm> }` (BW11), taught by `STATEMENT_GRAMMAR.site`; its `datum <mm> "<system>"`
+  // (BW15.1) is the `datum` word below.
+  "ground",
+  // `datum level <n>` (BW11), a plan setting taught by `STATEMENT_GRAMMAR.level`: it names a storey,
+  // so the single-storey Structure template, where a setting line is shown, cannot carry it.
+  "datum",
   // `section … look <compass>` (RM6.1), taught by `ELEMENT_GRAMMAR.section`.
   "look",
+  // `show route <kind>` (RM9.79), a plan setting taught by `ELEMENT_GRAMMAR.route`.
+  "show",
+  // `wall … retaining left|right` (BW15.4), taught by `ELEMENT_GRAMMAR.wall`.
+  "retaining",
+  // `site { … terrain { tri … } }` (BW15.2), taught by `STATEMENT_GRAMMAR.site`.
+  "terrain",
+  "tri",
+  // A roof's declared planes (sloped-ceilings design), taught by `ELEMENT_GRAMMAR.roof`'s prose.
+  "ridge",
+  "rise",
+  // A roof's faces by edge (RM9.140), taught on the same line.
+  "edges",
+  "pitch",
+  "eaves",
+  "ceiling",
+  "slope",
+  "flat",
 ];
 
 /**
@@ -495,6 +549,34 @@ function codeContext(doc: string): string {
   ].join("\n");
 }
 
+/**
+ * Throw when a triple backtick appears anywhere but a fence's own opening or closing line.
+ *
+ * {@link codeContext} pairs fences with a lazy match, so a "```" inside a fenced body or a
+ * line of prose (the `arch md` summary's "```arch block" did it) closes the fence early and
+ * shifts every later pairing: prose is then read as code and a keyword passes as taught. A fence
+ * opens on a line that starts with "```" and closes on a line that is exactly "```". Exported so
+ * `test/llm-spec-drift.test.ts` can prove it fires.
+ */
+export function assertNoStrayFence(doc: string): void {
+  const lines = doc.split("\n");
+  let openedAt = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    const opens = openedAt < 0 && line.startsWith("```");
+    const closes = openedAt >= 0 && line === "```";
+    if (opens) openedAt = i;
+    else if (closes) openedAt = -1;
+    else if (line.includes("```")) {
+      throw new Error(
+        `spec line ${i + 1} holds a "\`\`\`" ${openedAt >= 0 ? `inside the fence opened on line ${openedAt + 1}` : "outside any fence"}, ` +
+          `which breaks the fence pairing the keyword checks read. Reword it (e.g. "an arch fence").\n  ${line.slice(0, 200)}`,
+      );
+    }
+  }
+  if (openedAt >= 0) throw new Error(`the fence opened on spec line ${openedAt + 1} never closes.`);
+}
+
 /** Hyphen-aware whole-word test of one keyword against {@link codeContext}'s text. */
 const inCode = (code: string, k: string): boolean => new RegExp(`(?<![\\w-])${k}(?![\\w-])`).test(code);
 
@@ -556,7 +638,7 @@ export function assertScriptingKeywordsTaught(
  * Pure and exported so `test/spec-forms.test.ts` can hold every rendered clause to an
  * exercised one. Reads ONLY the syntax half (the generator separates syntax from prose
  * with three spaces and a `#`), then drops everything that is not a literal:
- * `<placeholders>`, quoted strings, `(x,y)` coordinate templates, `->`, brackets/braces
+ * `<placeholders>`, quoted strings, `(x,y)`/`(x,y,z)` coordinate templates, `->`, brackets/braces
  * /parens, ellipses, bare digits, and a three-word allowlist — the leading `keyword`
  * itself, `id` (from `[id=<name>]`, universal and already ruled by rule 6) and the `x`
  * of `WxH`.
@@ -571,7 +653,7 @@ export function clauseAtoms(line: string, keyword: string): string[] {
   const stripped = syntax
     .replace(/"[^"]*"/g, " ") // quoted string literals (`label "…"`)
     .replace(/<[^>]*>/g, " ") // <placeholders>, incl. <id|category> and <0..1>
-    .replace(/\(\s*c?x\s*,\s*c?y\s*\)/g, " ") // (x,y) / (cx,cy) coordinate templates
+    .replace(/\(\s*c?x\s*,\s*c?y\s*(?:,\s*z\s*)?\)/g, " ") // (x,y) / (cx,cy) / (x,y,z) coordinate templates
     .replace(/->/g, " ")
     .replace(/[{}[\]()…]/g, " ");
   const allow = new Set([keyword, "id", "x"]);
@@ -582,6 +664,136 @@ export function clauseAtoms(line: string, keyword: string): string[] {
     if (!atoms.includes(atom)) atoms.push(atom);
   }
   return atoms;
+}
+
+/**
+ * The Elements block's keywords, in the order its lines print: every element keyword
+ * (`KEYWORDS.element`), then each `KEYWORDS.control` statement that draws something
+ * ({@link STATEMENT_GRAMMAR}). Each line leads with its keyword, so each is one reference topic.
+ */
+export function elementBlockKeywords(): string[] {
+  return [...KEYWORDS.element, ...KEYWORDS.control.filter((k) => k in STATEMENT_GRAMMAR)];
+}
+
+/**
+ * The page's `## ` sections as reference topics (card AF43), in page order: the topic name and
+ * the heading its text starts at. The first also carries the H1 and the lead paragraph above its
+ * heading; `clauses` (the Elements heading and its clause-order sentence) ends where the Elements
+ * block begins, whose lines are topics of their own ({@link elementBlockKeywords}). The headings
+ * are the template's own: {@link assertTopicsCutSpec} fails generation when a `## ` heading on the
+ * page has no row here, or a row's heading is not on the page.
+ */
+export const SECTION_TOPICS: readonly (readonly [string, string])[] = [
+  ["rules", "## The 7 rules that matter"],
+  ["start", "## Start here: rooms first"],
+  ["structure", "## Structure"],
+  ["clauses", "## Elements"],
+  ["scripting", "## Scripting"],
+  ["keywords", "## Keyword reference"],
+  ["cli", "## CLI loop"],
+  ["examples", "## Worked examples"],
+];
+
+/** The reference topic table: {@link SECTION_TOPICS} and the Elements block's keywords. */
+export function specTopicTable(): SpecTopicTable {
+  return { sections: SECTION_TOPICS, elements: elementBlockKeywords() };
+}
+
+/**
+ * Catalogue code subjects that are not an element keyword themselves, with the topics that teach
+ * them. Every other code's subject (the word after `E_`/`W_`, lower-cased) maps to the element topic
+ * of that name, when there is one (`E_DOOR_WIDTH` → `door`, `W_STAIR_NO_VOID` → `stair`); a subject
+ * neither here nor a topic gets no `see`.
+ */
+export const CODE_SUBJECT_TOPICS: Readonly<Record<string, readonly string[]>> = {
+  // `FURN` abbreviates the element keyword.
+  FURN: ["furniture"],
+  // Every opening kind is placed by the door line's placement forms; the window and opening lines refer to it.
+  OPENING: ["door", "window", "opening"],
+  // A door leaf's swing is a door clause.
+  SWING: ["door"],
+};
+
+/**
+ * Each catalogued code with the element topics that teach it, sorted by code: `validate`'s
+ * `next.see`. Derived from the code's subject word ({@link CODE_SUBJECT_TOPICS}); fails when an
+ * alias names a topic the table has not.
+ */
+export function codeTopics(table: SpecTopicTable = specTopicTable()): Record<string, readonly string[]> {
+  for (const [subject, topics] of Object.entries(CODE_SUBJECT_TOPICS))
+    for (const t of topics)
+      if (!table.elements.includes(t))
+        throw new Error(`CODE_SUBJECT_TOPICS.${subject} names "${t}", not an element topic`);
+  const out: Record<string, readonly string[]> = {};
+  for (const code of Object.keys(ERROR_CATALOG).sort()) {
+    const subject = code.split("_")[1] ?? "";
+    const topics =
+      CODE_SUBJECT_TOPICS[subject] ??
+      (table.elements.includes(subject.toLowerCase()) ? [subject.toLowerCase()] : undefined);
+    if (topics !== undefined) out[code] = topics;
+  }
+  return out;
+}
+
+/**
+ * Drift guard #7 (AF43): every `## ` heading on the page is a {@link SECTION_TOPICS} row, in order;
+ * the table cuts the page; and the topics, joined back, are the page byte for byte, with nothing
+ * before the first topic but the GENERATED comment line and the blank line after it.
+ */
+export function assertTopicsCutSpec(doc: string): void {
+  const table = specTopicTable();
+  const headings = doc.split("\n").filter((l) => l.startsWith("## "));
+  const rows = SECTION_TOPICS.map(([, h]) => h);
+  if (JSON.stringify(headings) !== JSON.stringify(rows))
+    throw new Error(
+      `SECTION_TOPICS is out of sync with the page's \`## \` headings.\n  page:  ${headings.join(" | ")}\n  table: ${rows.join(" | ")}`,
+    );
+  const cut = splitSpecTopics(doc, table);
+  if (cut === null) throw new Error("the reference topic table does not cut spec.llm.md (src/spec-slice.ts)");
+  if (!/^<!-- GENERATED [^\n]*-->\n\n$/.test(cut.header))
+    throw new Error(
+      `text before the first reference topic is not just the GENERATED line: ${JSON.stringify(cut.header)}`,
+    );
+  if (joinSpecTopics(cut.header, cut.topics, table) !== doc)
+    throw new Error("the reference topics, joined, are not spec.llm.md");
+  const names = cut.topics.map((t) => t.topic);
+  if (JSON.stringify(names) !== JSON.stringify(topicNames(table)) || new Set(names).size !== names.length)
+    throw new Error(`reference topics out of order or repeated: ${names.join(", ")}`);
+}
+
+/** Where `gen:spec` writes the topic table. */
+export const SPEC_TOPICS_PATH = "src/spec-topics.ts";
+
+/** Render {@link SPEC_TOPICS_PATH}: the topic table and the code → topics map. Pure. */
+export function renderSpecTopicsModule(): string {
+  const table = specTopicTable();
+  const sections = table.sections.map(([t, h]) => `  [${JSON.stringify(t)}, ${JSON.stringify(h)}],`).join("\n");
+  const elements = table.elements.map((k) => JSON.stringify(k)).join(", ");
+  const codes = Object.entries(codeTopics(table))
+    .map(([c, ts]) => `  ${c}: [${ts.map((t) => JSON.stringify(t)).join(", ")}],`)
+    .join("\n");
+  return `// GENERATED by scripts/gen-llm-spec.ts (\`gen:spec\`) — do not edit by hand.
+
+/**
+ * The reference topics of \`spec.llm.md\` (card AF43), from the data that renders the page: each
+ * \`## \` section's topic and the heading its text starts at, in page order, and the Elements
+ * block's lines by leading keyword. \`src/spec-reference.ts\` cuts the page with it.
+ */
+export const SPEC_SECTION_TOPICS: readonly (readonly [string, string])[] = [
+${sections}
+];
+
+/** The Elements block's lines, by leading keyword, in page order: one topic each. */
+export const SPEC_ELEMENT_TOPICS: readonly string[] = [${elements}];
+
+/**
+ * Each catalogued code with the element topics that teach it (\`validate\`'s \`next.see\`), from the
+ * code's subject word; a code not listed has none.
+ */
+export const CODE_TOPICS: Readonly<Record<string, readonly string[]>> = {
+${codes}
+};
+`;
 }
 
 /**
@@ -675,6 +887,8 @@ export function renderLlmSpec(examples: Record<string, string>): string {
   assertVocabRendered(el("fence"), "fence style", FENCE_STYLES);
   assertVocabRendered(st("strip"), "strip direction", STRIP_DIRS);
   assertVocabRendered(st("schedule"), "schedule subject", SCHEDULE_SUBJECTS);
+  for (const [s, modifier] of Object.entries(SCHEDULE_MODIFIERS))
+    assertVocabRendered(st("schedule"), "schedule modifier", [`${s} [${modifier}]`]);
   // The setting lines' own closed sets. `paper`/`north` were previously asserted against
   // the whole document, which was true but imprecise — the assertion should name the line
   // that must carry the set, so a future edit that moves the words elsewhere still fails.
@@ -689,10 +903,14 @@ export function renderLlmSpec(examples: Record<string, string>): string {
   // prints two spaces before the `#`, the CLI blocks' convention, since every extra space on
   // ~40 lines is paid for on every request (PS7.9).
   const printed = (line: string | undefined): string => (line ?? "").replace(/\s{3,}#/, "  #");
-  const statementLines = KEYWORDS.control.filter((k) => k in STATEMENT_GRAMMAR).map((k) => STATEMENT_GRAMMAR[k]);
+  // The Elements block: one line per element keyword, then each drawing statement, in
+  // `elementBlockKeywords()` order, which is also the order of the reference topics (AF43).
   const elementLines =
     "```text\n" +
-    [...KEYWORDS.element.map((k) => ELEMENT_GRAMMAR[k]), ...statementLines].map(printed).join("\n") +
+    elementBlockKeywords()
+      .map((k) => (k in ELEMENT_GRAMMAR ? ELEMENT_GRAMMAR[k] : STATEMENT_GRAMMAR[k]))
+      .map(printed)
+      .join("\n") +
     "\n```";
 
   // The Structure block's settings, rendered FROM `SETTING_GRAMMAR` in `KEYWORDS.attribute`
@@ -706,30 +924,46 @@ export function renderLlmSpec(examples: Record<string, string>): string {
   });
   const settingLines = settingParts.map((p) => `  ${p.form}  # ${p.note}`).join("\n");
 
-  // `style <kind>` takes every element kind but two (`opening`, and `walls`, whose derived walls
-  // take `style wall`). Printing the RULE rather than the
+  // `style <kind>` takes every element kind but three (`opening`; `walls`, whose derived walls
+  // take `style wall`; and `route`, drawn by its kind's convention, RM9.79). Printing the RULE rather than the
   // ten-item list is both shorter (this page has a hard budget) and more useful — and it
-  // is still derived: the exception is computed, and asserted to be exactly the set {opening, walls}, so
-  // giving `opening` a palette (or taking another element's away) throws here.
+  // is still derived: the exception is computed, and asserted to be exactly the set {opening, walls,
+  // route}, so giving `opening` a palette (or taking another element's away) throws here.
   const styleless = KEYWORDS.element.filter((k) => !STYLE_KINDS.includes(k));
-  if (styleless.length !== 2 || !styleless.includes("opening") || !styleless.includes("walls")) {
+  if (styleless.join(" ") !== "opening walls route") {
     throw new Error(
-      `The Scripting section says \`style\` takes any element kind but two (\`opening\`, \`walls\`), and ${styleless.length} ` +
+      `The Scripting section says \`style\` takes any element kind but three (\`opening\`, \`walls\`, \`route\`), and ${styleless.length} ` +
         `element(s) now have no STYLE_KEYS entry (${styleless.join(", ") || "none"}). Rewrite the ` +
         `bullet to state the real rule — do not let the page keep asserting a shape the table lost.`,
     );
   }
 
-  // The CLI verb list is rendered from the manifest — the same source `arch manifest
-  // --json` serves — so a new command cannot be missing from the spec.
-  // Only `commands` + `exitCodes` are read, and the spec never emits a version — pass a
-  // constant so this stays pure (no package.json read) for the in-memory drift test.
+  // The CLI table follows the manifest, in its order, but prints a row only for the
+  // authoring-loop commands (`SPEC_CLI_ROWS`). Every other command is NAMED on one line after
+  // the table, derived from the manifest, and its summary is read on demand: the same entry
+  // is in `archlang context --section cli`, the website CLI reference and the MCP capabilities
+  // resource (`spec-context-audit.md` §2, CLI loop). `suggest` is neither: the topology recipe
+  // below teaches it. Only `commands` + `exitCodes` are read, and the spec never emits a
+  // version — pass a constant so this stays pure (no package.json read) for the drift test.
   const manifest = buildManifest("0.0.0");
+  const unknownRows = SPEC_CLI_ROWS.filter((n) => !manifest.commands.some((c) => c.name === n));
+  if (unknownRows.length > 0) {
+    throw new Error(`SPEC_CLI_ROWS names ${unknownRows.join(", ")}, which the CLI manifest does not have.`);
+  }
   // First sentence only: the spec has a hard size budget (it goes in a system prompt),
   // so a long manifest summary must not silently eat into it.
   const brief = (s: string): string => s.split(". ")[0]!.replace(/\.$/, "");
+  const cliRows = manifest.commands
+    .filter((c) => (SPEC_CLI_ROWS as readonly string[]).includes(c.name))
+    .map((c) => `arch ${c.name}  # ${brief(c.summary)}`);
+  const cliNamed = manifest.commands
+    .filter((c) => c.name !== "suggest" && !(SPEC_CLI_ROWS as readonly string[]).includes(c.name))
+    .map((c) => `\`${c.name}\``);
   const cliLines =
-    "```text\n" + manifest.commands.map((c) => `arch ${c.name}  # ${brief(c.summary)}`).join("\n") + "\n```";
+    "```text\n" +
+    cliRows.join("\n") +
+    "\n```\n\n" +
+    `Also ${cliNamed.join(", ")}: each in \`archlang context --section cli\` (MCP: \`archlang://capabilities\`).`;
   const exitLines = Object.entries(manifest.exitCodes)
     .map(([code, meaning]) => `\`${code}\` ${meaning}`)
     .join(" · ");
@@ -740,7 +974,7 @@ export function renderLlmSpec(examples: Record<string, string>): string {
     return `### \`examples/${name}\`\n\n\`\`\`arch\n${src.replace(/\r\n/g, "\n").replace(/\n+$/, "")}\n\`\`\``;
   }).join("\n\n");
 
-  const draft = `<!-- GENERATED by scripts/gen-llm-spec.ts — do not edit by hand. Run \`npm run gen:spec\`. -->
+  const draft = `<!-- GENERATED by scripts/gen-llm-spec.ts (\`gen:spec\`) — do not edit by hand. -->
 
 # ArchLang in one prompt
 
@@ -755,7 +989,7 @@ a \`fix\`).
 2. **Origin is top-left; +x goes right, +y goes DOWN** (screen/SVG convention — *not* math y-up).
 3. **Coordinates are \`(x, y)\` tuples; sizes are \`WxH\`** or \`<expr> x <expr>\` with spaces.
 4. **Doors and windows must lie ON a wall segment** (on its centerline), or you get a
-   \`W_DOOR_OFF_WALL\` / \`W_WINDOW_OFF_WALL\` warning. Host them by rooms (below) or \`on <wall> at <pos>\` — hosted by construction.
+   \`W_DOOR_OFF_WALL\` / \`W_WINDOW_OFF_WALL\` warning.
 5. **String interpolation is \`"{expr}"\`** inside double quotes.
 6. **\`id=\` goes right after the element keyword, or after the kind word of ${ID_AFTER_KIND_STATEMENTS.map((k) => `\`${k}\``).join(", ")}** (\`furniture bed id=b1 …\`). Ids are unique; omit \`id=\` to auto-generate one, and name a thing only when you reference it.
 7. **Everything is expand-time and pure** — \`let\`/\`for\`/\`if\`/functions all evaluate during compile.
@@ -775,7 +1009,7 @@ An L is one \`room polygon\` with only horizontal and vertical edges, and \`wall
 
 ## Structure
 
-\`\`\`arch
+\`\`\`arch static
 plan "Title" {
 ${settingLines}
   # … elements and scripting …
@@ -783,11 +1017,11 @@ ${settingLines}
 }
 \`\`\`
 
-**\`paper\` is what makes \`scale\` real.** Without it \`scale\` is just a title-block row and every
+**\`paper\` is what makes \`scale\` real.** Without it \`scale\` prints NOT TO SCALE and every
 drawn size grows with the building. With \`paper\`, every annotation is a fixed number of
 millimetres ON THE SHEET × the scale denominator. Write \`paper\` and omit \`scale\` to auto-fit the
 finest of ${SCALE_LADDER.join(" / ")} that fits; declare both and a plan too big for the sheet
-warns \`W_SCALE_OVERFLOW\` (your scale is never silently overridden). \`arch describe --json\`
+warns \`W_SCALE_OVERFLOW\` (your scale is never silently overridden). \`describe --json\`
 reports the result as \`sheet\`. Big plan? \`paper A1\` + \`dims auto all\` is the professional default.
 
 ## Elements
@@ -817,39 +1051,33 @@ ${CONTROL_MARK}${ENUMS_MARK}
 
 Every command takes \`--json\` (structured result on **stdout**, human messages on **stderr**) and
 reads source from a file or stdin (\`-\`). Exit codes: ${exitLines}.
-In a shell, every \`arch\` in this spec means \`archlang\` (or \`npx -y @chanmeng666/archlang\`): coreutils owns \`arch\` on Linux, macOS and Git Bash.
+Every \`arch\` in this spec means the \`archlang\` CLI: coreutils owns \`arch\` on Linux, macOS and Git Bash.
 
 ${cliLines}
 
 The flags that matter:
 
-\`\`\`bash
+\`\`\`text
 arch compile plan.arch -o out.svg --json  # JSON: { ok, diagnostics, summary }. -f txt = zero-dep ASCII plan, dxf = blocks
-arch validate plan.arch --strict --json  # ship-gate: --strict fails on warnings too
+arch validate plan.arch --strict --json  # ship-gate: fails on warnings too
 arch fix plan.arch --dry-run --json  # preview
 arch validate plan.arch --intent brief.json --feedback --json  # gate on a brief's intent contract (miss → exit 2)
 arch score plan.arch --brief brief.json --json  # or --taste generic (0–1); measures, never gates
 arch impact new.arch --against old.arch --lock a,b
 \`\`\`
 
-**Self-correction loop:** compile → \`validate --json\` (fix its \`next\` first) → lint → repair; author in stages: \`validate --stage ${AUTHORING_STAGES.slice(1, -1).join("|")}\` in turn, advancing when \`at_stage.clean\`. If
+**Self-correction loop:** compile → \`validate --json\` (fix its \`next\` first) → repair; author in stages: \`validate --stage ${AUTHORING_STAGES.slice(1, -1).join("|")}\` in turn, advancing when \`at_stage.clean\`. If
 \`ok\` is false, read each \`diagnostics[].fix\` (and \`line\`/\`col\`/\`span\`), edit the source, recompile.
 Then \`describe --json\` to confirm intent without rendering an image (floor area: \`net_area_m2\`; \`area_m2\` runs to wall centrelines).
 
 **Fix topology from facts, not guesses.** \`arch repair\` never adds a door or
 window. When lint reports \`W_ROOM_UNREACHABLE\`, \`W_NO_ENTRANCE\`,
-\`W_BEDROOM_NO_WINDOW\`, or \`W_BATH_VIA_BEDROOM\`, run \`arch suggest --json\` — ready to paste,
-each with a rationale. If nothing fits, read
+\`W_BEDROOM_NO_WINDOW\`, or \`W_BATH_VIA_BEDROOM\`, \`arch suggest\` (or the MCP tool)
+proposes openings, ready to paste, each with a rationale. If nothing fits, read
 \`describe --json\` (\`access.rooms[].reachable\`, room \`bbox\`/\`adjacent\`, building extent =
 min/max of room boxes) and attach the opening yourself — an exterior entrance into a cut-off living
-space beats routing a bath through a bedroom — then re-\`repair\`. Full recipe:
-\`archlang context --section workflow\`.
-
-## Common mistakes
-
-| Mistake | Fix |
-| --- | --- |
-| Furniture floated at a guessed \`at\`, or an \`inset\` hand-computed from a wall thickness | Place it \`in <room> anchor <9-point> [flush] [inset]\` or \`against wall <id>\` — closed-form, never names a thickness. |
+space beats routing a bath through a bedroom — then re-\`repair\`. Full recipe: the
+\`workflow\` section of \`archlang context\` (MCP: \`archlang://context\`).
 
 ## Worked examples
 
@@ -861,6 +1089,7 @@ ${exampleBlocks}
   // ~650 characters of a hard budget for words the grammar lines spell out in context. The
   // remainder is DERIVED from the rendered draft, so a new enum word that no line teaches
   // lands here automatically and an enum word that is taught stops costing a character.
+  assertNoStrayFence(draft);
   const code = codeContext(draft);
   const untaughtEnums = KEYWORDS.enum.filter((k) => !inCode(code, k));
   // The control keywords the same way: a bullet re-listing all twenty-one was ~200 characters
@@ -904,6 +1133,8 @@ ${exampleBlocks}
     "Render the clause in the grammar line of the element that takes it — or, if it now leads a " +
       "statement, move it to SETTING_GRAMMAR.",
   );
+  // Drift guard #7 (AF43): the reference topics cut this page back into itself, byte for byte.
+  assertTopicsCutSpec(doc);
   return doc;
 }
 
@@ -916,9 +1147,10 @@ function readExamples(): Record<string, string> {
   return out;
 }
 
-function main(): void {
+export function main(): void {
   writeFileSync(resolve(ROOT, "spec.llm.md"), renderLlmSpec(readExamples()));
-  process.stdout.write("✓ generated spec.llm.md from src/grammar/tokens.ts + examples/\n");
+  writeFileSync(resolve(ROOT, SPEC_TOPICS_PATH), renderSpecTopicsModule());
+  process.stdout.write(`✓ generated spec.llm.md and ${SPEC_TOPICS_PATH} from src/grammar/tokens.ts + examples/\n`);
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main();
+if (isDirectRun(import.meta.url)) main();

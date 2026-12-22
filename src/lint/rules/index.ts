@@ -6,7 +6,7 @@
 
 import type { LintRule } from "../context.js";
 import { aliasMatch } from "./alias-match.js";
-import { annotationOverlap, thicknessUnplaced, titleOverflow } from "./annotations.js";
+import { annotationOverlap, scaleWithoutPaper, thicknessUnplaced, titleOverflow } from "./annotations.js";
 import { roomNoClearPath } from "./circulation.js";
 import { dimInside, dimOverlap, dimTextMismatch, openingNotDimensioned } from "./dims.js";
 import { circuitousPath, pathTooNarrow } from "./circulation-facts.js";
@@ -14,6 +14,7 @@ import {
   accessibleWcSideWall,
   furnitureOverWindow,
   hobFridgeGap,
+  hobNoLanding,
   hobUnderWindow,
   wcSideClearance,
 } from "./clearances.js";
@@ -37,13 +38,31 @@ import {
   furnitureOverlap,
   furnitureWallCollision,
 } from "./furniture.js";
-import { boundaryNoWall, exteriorRingOpen, floorUnassigned, roomOutsideShell, wallEndShort } from "./enclosure.js";
+import {
+  boundaryNoWall,
+  exteriorRingOpen,
+  floorUnassigned,
+  roomOutsideShell,
+  wallEndShort,
+  wallOutsideShell,
+} from "./enclosure.js";
 import { furnitureOnVoid } from "./floor-gaps.js";
 import { furnClearDeclared, seatDrawnTwice, seatFacingAway, seatFacingWall } from "./furniture-relations.js";
-import { connectorAmbiguous, openingAtJunction, openingOverlap } from "./openings.js";
+import {
+  connectorAmbiguous,
+  openingAtJunction,
+  openingLongerThanWall,
+  openingOverlap,
+  openingPastWallEnd,
+} from "./openings.js";
+import { openingHeadSlope } from "./opening-head.js";
 import { perRoomRules } from "./per-room.js";
 import { corridorDrawnInside, entranceIntoPrivate, roomViaPrivate, wetRoomDoor } from "./privacy.js";
 import { reachability } from "./reachability.js";
+import { roomPastRoof } from "./room-past-roof.js";
+import { stairUnderRoof } from "./stair-under-roof.js";
+import { roofConflict } from "./roof-conflict.js";
+import { stairNoTransfer } from "./stair-transfer.js";
 import { habitableNoWindow, labelPieceMissing, roomMissingDefining, tableNoSeat } from "./room-contents.js";
 import { balconyNoDoor, outdoorOverlapsRoom } from "./outdoor.js";
 import { roomNotEquatorFacing } from "./site.js";
@@ -231,6 +250,25 @@ export const LINT_RULES: readonly LintRule[] = [
   // A chair or stool on a seat another piece's symbol already draws (showcase card SR7.8). Appended
   // LAST, so no existing diagnostic moves within the array.
   seatDrawnTwice,
+  // A hob without the worktop NKBA guideline 17 asks either side of it (product roadmap RM9.6,
+  // coverage class CV11). Appended LAST, so no existing diagnostic moves within the array.
+  hobNoLanding,
+  scaleWithoutPaper,
+  wallOutsideShell,
+  openingLongerThanWall,
+  openingPastWallEnd,
+  // A written head against the declared roof and ceiling slopes over it. Appended LAST, so no existing
+  // diagnostic moves within the array; silent on a storey whose roofs declare no plane.
+  openingHeadSlope,
+  // A room's floor past the line where the roof of a storey below meets it. Appended LAST, so no existing
+  // diagnostic moves within the array; silent on a storey no roof is carried onto.
+  roomPastRoof,
+  // A stair that arrives under the roof of a storey below, past the line where it meets the floor or with
+  // too little headroom at its head. Appended LAST, so no existing diagnostic moves within the array; silent
+  // on a storey no roof is carried onto.
+  stairUnderRoof,
+  roofConflict,
+  stairNoTransfer,
 ];
 
 export type { LintContext, LintRule } from "../context.js";

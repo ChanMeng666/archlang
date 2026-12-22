@@ -22,14 +22,14 @@ Floor plans as code. Your AI writes ArchLang; the compiler draws a precise, dime
 
 <table>
 <tr>
-<td align="center" width="50%"><a href="https://archlang.uk/3d"><img src="https://raw.githubusercontent.com/ChanMeng666/archlang/main/docs-site/public/3d/laneway-house.plan.png" width="100%" alt="The laneway house plan: a living kitchen, a bedroom and a bath, dimensioned." /></a><br><sub>Plan</sub></td>
-<td align="center" width="50%"><a href="https://archlang.uk/3d"><img src="https://raw.githubusercontent.com/ChanMeng666/archlang/main/docs-site/public/3d/laneway-house.poster.png" width="100%" alt="The same plan extruded to a 3D preview in plain colours: walls, openings, floors and furniture." /></a><br><sub>3D preview</sub></td>
+<td align="center" width="50%"><a href="https://archlang.uk/3d"><img src="https://raw.githubusercontent.com/ChanMeng666/archlang/main/docs-site/public/3d/riverside-house.plan.png" width="100%" alt="The ground floor of a two-storey family house on a riverside lot: living room, kitchen and dining, study, hall and stair, with the terrace, the pool and the river, dimensioned." /></a><br><sub>Plan</sub></td>
+<td align="center" width="50%"><a href="https://archlang.uk/3d"><img src="https://raw.githubusercontent.com/ChanMeng666/archlang/main/docs-site/public/3d/riverside-house.poster.png" width="100%" alt="The same plan extruded to a 3D preview in plain colours: walls, openings, floors, furniture, the pool terrace and the garden." /></a><br><sub>3D preview</sub></td>
 </tr>
 </table>
 
 Same source, plan and 3D preview. The 3D preview is extruded from the same .arch file by the separate archlang-3d package, and checked against the plan: every 3D element comes from the plan's elements, and every solid is closed. [What the 3D preview shows →](https://archlang.uk/3d)
 
-3D preview: walls, openings, floors, stairs, furniture, outdoor surfaces and fences in plain colours; the ground is the viewer's, not part of the building and not in the file; no pitched roofs or balcony railings yet, and no sections, elevations or BIM.
+3D preview: walls, openings, floors, stairs, furniture, outdoor surfaces and fences in plain colours; the ground is the viewer's, not part of the building and not in the file; the viewer hides the roof until you show it, and it is pitched where the plan declares its slopes; no sections, elevations or BIM.
 
 ## If your agent has a shell
 
@@ -56,7 +56,8 @@ replacement. See [ADR 0012](https://github.com/chanmeng666/archlang/blob/main/do
 ## Server instructions
 
 At `initialize` the server sends a short `instructions` string, which hosts that support it
-add to the model's context: read the `archlang://spec` resource first, then write `.arch` →
+add to the model's context: read the spec's `rules` and `start` topics with `reference` first
+(other topics when the plan needs them; the whole `archlang://spec` resource as a fallback), then write `.arch` →
 `compile` (and `fix`) → `describe` → `validate` with `strict:true` → `finish` before export.
 It is `SKILL.md`'s loop, condensed, and a test holds the commands it names to the CLI manifest
 and to that loop's order.
@@ -73,9 +74,19 @@ value given (`E_STALE_SOURCE`): write the returned `source` to the file, then pa
 `output_hash`. For a file that is valid UTF-8 and holds the text unchanged (a BOM and CRLF line
 ends included) the MCP hash and the CLI's agree.
 
+A failure a tool returns is `ok:false` with `error_kind`, which says what to change before calling
+again: `source` (the plan has error diagnostics, or `compile` found a warning with `strict:true`), `arguments` (a call argument is wrong),
+`environment` (this server cannot produce that output) or `internal` (a bug in the tool; an exception
+that escapes a tool's own code is flagged `isError` as well). The tools are deterministic, so the same call fails the
+same way. Two refusals come before any tool runs and carry no `error_kind`: an argument the tool's
+schema refuses (`isError` text), and on the hosted server `E_INPUT_TOO_LARGE` or `E_RATE_LIMITED`.
+A verdict is not a failure: `validate`'s failed gate, `score`'s missed assertion and `link`'s
+`errors` are `ok:false` without `error_kind`. Every tool's description says which of these it
+returns, what an empty answer means, and gives an example call.
+
 | Tool | What it does |
 |------|--------------|
-| `compile` | Render source (or `plan_json`) to SVG, or to zero-dep ASCII (`format:"txt"`), Plan JSON as an object (`format:"json"`, the shape `plan_json` takes) or a PNG image (`format:"png"`, at `archlang preview`'s width unless `width` overrides it, within a clamped range; needs the optional `@resvg/resvg-js`, which the `.mcpb` bundle leaves out). `accessible`, `overlay:"circulation"` opt-ins. Returns output + diagnostics. A multi-storey plan returns every storey in `pages[]`; `level` renders one. |
+| `compile` | Render source (or `plan_json`) to SVG, or to zero-dep ASCII (`format:"txt"`), Plan JSON as an object (`format:"json"`, the shape `plan_json` takes) or a PNG image (`format:"png"`, at `archlang preview`'s width unless `width` overrides it, within a clamped range; needs the optional `@resvg/resvg-js`, which the `.mcpb` bundle leaves out). `accessible`, `overlay:"circulation"`, `overlay:"headroom"` (clear-height lines under a roof lining) and `overlay:"woflv"` (the WoFlV AREAS table) opt-ins. Returns output + diagnostics. With `strict:true`, a compile, lint or PNG warning returns `ok:false`, `error_kind:"source"` and diagnostics without a drawing. A multi-storey plan returns every storey in `pages[]`; `level` renders one. |
 | `describe` | Semantic facts (rooms, areas, adjacency, doors, circulation, zones, storeys, the exact `floor_polygon`/`floor_circle` shape, and a `freedom` report of which positions are hand-authored vs resolver-derived) — verify intent without an image. |
 | `lint` | Advisory `W_*` soundness warnings (may include the fix-carrying `W_ALIAS_MATCH` for a room use inferred from an indirect label alias); `profile` selects a ruleset. |
 | `validate` | Parse + resolve + lint, the ship gate. `strict` fails on warnings; `graph` checks interior-door adjacency against an intended room graph; `intent` gates on a brief's contract (per `archlang://intent-schema`); `profile` and `taste` add a lint ruleset and a taste score; `next` names the one item to fix first. |
@@ -86,7 +97,12 @@ ends included) the MCP hash and the CLI's agree.
 | `suggest` | Advisory door/window statements (each referencing its wall by a stable ref — an authored id or a unique category — or absolute coordinates, never a re-bindable positional id) to resolve unreachable rooms / windowless bedrooms — data, never applied. |
 | `complete` | LSP completion items in scope at a source byte offset. |
 | `explain` | A diagnostic code's catalogue entry: message, cause, fix, an example that raises it and, for most codes, `fixed`, the example corrected (the CLI's `explain --json`). |
+| `reference` | Part of the language spec by topic instead of the whole page: a section (`rules`, `start`, …) or one statement's grammar line by its keyword (`door`, `furniture`, …), at most 8 a call; the CLI's `context --for`. Each topic is also the `archlang://reference/{topic}` resource. An empty, unknown or too long list is `ok:false` with every topic and the nearest spelling. |
 | `link` | Two URLs that show the plan in a browser with nothing to install: `playground` (the hosted editor, rendered) and `embed` (the plan alone, for an iframe), plus `bytes`, the compressed plan's size, and `ok` (with an `errors` count when the plan does not compile; it still links and the page shows the diagnostics). The plan rides in the URL fragment. Needs a core that exports `./link`; an older one gets `ok:false` and the version it needs. |
+| `impact` | What an edit changes, before it is kept: `against` (the plan before) or `set` (`NAME=value`, one top-level `let` changed) against `source`; returns the CLI's `impact --json` report: changed `let`s, what moved and why, what held, diagnostics broken or healed, each changed room's `area_m2` (and `net_area_m2` where computable) { before, after, delta } and, when both sides resolve, the lowest storey's totals; `lock` (ids) adds a `lock` verdict naming each locked element that changed or id that names none. A side that does not resolve is listed in `unresolved` with its errors; nothing reads files, so `import` does not resolve. |
+| `reroll` | For each run of three or more consecutive statements that differ by a constant step, a `for` loop proven to draw the same plan (the CLI's `reroll --json`): `{ span, replacement, count, loopVar, tokensBefore, tokensAfter }`, never applied; a plan with errors is `ok:false` with `error_kind` "source" and its errors. |
+| `fmt` | The canonical layout of `source` (the CLI's `fmt --json`): `formatted`, `changed`, `output_hash`. A source with a parse error is refused (`ok:false`, `parsed:false`, the errors in `diagnostics`) and comes back unchanged. Writes nothing. |
+| `ast` | The syntax tree of `source` as JSON, every node with its byte `span` (the CLI's `ast --json`: `ast`, `diagnostics`); parsing only, scripting unexpanded. The parser recovers, so `ast` is present on a source with errors too. A tree over 4 MiB of JSON is refused, a limit the CLI does not have. |
 
 ### What `compile`'s `accessible` does here — and what it does not
 
@@ -114,7 +130,8 @@ the [language reference](https://archlang.uk/reference#keyboard-and-screen-reade
 | URI | Content |
 |-----|---------|
 | `archlang://spec` | The whole language in one page (`spec.llm.md`). |
-| `archlang://context` | Full agent context: spec + workflow + CLI reference + error catalog (`llms-full.txt`). |
+| `archlang://reference/{topic}` | One topic of the spec, as the `reference` tool returns it (a template: `archlang://reference/door`). A name that is not a topic reads as the topic list and the nearest spelling. |
+| `archlang://context` | Full agent context: spec + workflow + CLI reference + error catalog (`llms-full.mcp.txt`: `llms-full.txt` with the CLI steps worded as these tools). |
 | `archlang://schema` | JSON Schema (2020-12) for the Plan-JSON compile input. |
 | `archlang://grammar` | GBNF constrained-decoding grammar for guaranteed-parseable generation. |
 | `archlang://intent-schema` | JSON Schema (2020-12) for a brief's Intent — the shape `validate`'s `intent` and `score`'s `brief` take. |

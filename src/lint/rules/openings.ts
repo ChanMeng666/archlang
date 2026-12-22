@@ -7,6 +7,12 @@
  *    thinner than a mullion (`minMullionMm`).
  *  - `W_CONNECTOR_AMBIGUOUS` — a door or cased opening whose access edge is `ambiguous`, or
  *    whose clear span covers more than one room on a face of its host (`straddles`).
+ *  - `W_OPENING_LONGER_THAN_WALL` — an opening wider than its whole straight run or host arc.
+ *  - `W_OPENING_PAST_WALL_END` — an opening that fits its run but passes a free end of it.
+ *
+ * An opening is read against its whole straight run ({@link inLineRunOf}, `src/lint/in-line-run.ts`):
+ * the walls meeting it, the other openings on it and its corners, past an in-line vertex or past
+ * the joint where another wall of one thickness carries the line on.
  *
  * Every position is read off the wall SHAPES: the along-run coordinate of a jamb is the
  * projection onto the host segment (an arc length on a curve, the same `arcOpeningVoid`
@@ -25,15 +31,30 @@
  * report): the search keeps them together and the hint quotes a clause for each leaf.
  *
  * **Known limits**, each measured and left as it is:
- *  - Two walls that meet END TO END on one line are two runs, never one, so openings either
- *    side of that joint are not paired (doors at 3200–4000 and 4000–4800, a 0 mm pier
- *    between them, raise nothing).
  *  - `W_OPENING_OVERLAP` reports per PAIR, so N openings stacked on one run raise O(N²)
  *    warnings (300 windows at one point: about 30,000 warnings, 3 s).
  *  - A curved host is measured only at its two ends ({@link junctionsOn}).
  *  - A move hint for an opening drawn by a placed component gives world coordinates and no
  *    clause; the edit is in the component's own frame.
  *  - The leaves of a double door move together only when both sit on one segment.
+ *  - A move hint keeps the opening on its host segment, though the junctions and openings it
+ *    clears are read over the whole run.
+ *  - A wall of another thickness carrying the line on is no part of the run, and an opening
+ *    running into it is reported by no rule (`W_OPENING_PAST_WALL_END` finds it standing past
+ *    the end). The run stops at such a joint even when the wall carried on is THINNER, so a wall
+ *    meeting the line past that joint is no junction of the opening's: a 2000 mm window on a 100 mm
+ *    wall ending at x 3000, a 50 mm wall carrying the line on, and a tee at x 3500 inside the
+ *    window's span raise no opening warning, where with a 100 mm wall carrying the line on they raise
+ *    `W_OPENING_AT_JUNCTION`. And an opening that crosses the joint into a thinner wall is measured
+ *    against the host's run alone, so it is `W_OPENING_LONGER_THAN_WALL` (a 4000 mm window on a
+ *    3000 mm run, a 50 mm wall carrying it on: "longer than its 3000 mm host wall run"), a case
+ *    RM9.95's first round had cleared (RM9.126 (6): left as it is).
+ *  - `W_OPENING_PAST_WALL_END`'s probe ({@link standsPastEnd}) is a point half the run's thickness
+ *    and 2 mm past the end, so a wall whose body holds that point counts as standing past the end
+ *    even across a real gap: on a 300 mm wall, a 100 mm partition carrying the line on from 2 mm up
+ *    to 200 mm past its free end silences the warning for a window 200 mm past that end, and no
+ *    other rule reports it (from a 210 mm gap the warning is back). Same thickness, a 2 mm gap
+ *    (no joint: the run ends) silences it too (RM9.126 (6): left as it is).
  */
 
 import { isDerivedWall, openingClauseOf, wallRef } from "../../wall-ref.js";
@@ -50,8 +71,17 @@ import {
 } from "../../analyze.js";
 import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
-import { doorSwing, isDoubleDoorPair, segmentLength, segmentPointAlong, type WallSegment } from "../../geometry.js";
+import { fmt3 } from "../../num-format.js";
+import {
+  distPointToWallSegment,
+  doorSwing,
+  segmentDirAt,
+  segmentLength,
+  segmentPointAlong,
+  type WallSegment,
+} from "../../geometry.js";
 import { arcOpeningVoid } from "../../geometry/arc-band.js";
+import { isDoubleDoorPair } from "../../geometry/swing-overlap.js";
 import type { LintContext, LintRule } from "../context.js";
 import { mm } from "../measure.js";
 import { type Hosted, KIND_WORD, openBoundaryPhrase, openingName, wallPhrase } from "../element-phrases.js";
@@ -63,11 +93,20 @@ import {
   MEET_TOL_MM,
   openBoundaryIds,
   PARALLEL_SIN,
+  requiredOpeningNib,
   sameSeg,
   standingJunctionSpans,
 } from "../../opening-junctions.js";
 import { relationalClause } from "../../opening-relation.js";
 import { cite } from "../rule-ref.js";
+import {
+  type InLineView,
+  inLineRunOf,
+  junctionWallKey,
+  runJunctions,
+  runJunctionsWithin,
+  sameInLineRun,
+} from "../in-line-run.js";
 
 /** Float dust on whole-millimetre geometry. */
 const EPS = 1e-6;
@@ -102,8 +141,7 @@ const unitOf = (v: Point): Point | null => {
  * element off its wall is `W_*_OFF_WALL`'s report). The on-host tolerance is the access
  * graph's own (`connectorConnection`).
  */
-export function onRun(el: Hosted, order: number): OnRun | null {
-  const seg = el.host;
+export function onRun(el: Hosted, order: number, seg = el.host): OnRun | null {
   if (!seg) return null;
   if (seg.arc) {
     const span = arcOpeningVoid(seg.arc, el.at, el.width, seg.thickness);
@@ -127,6 +165,70 @@ export function openingsOnRuns(ctx: LintContext): OnRun[] {
   });
   return out;
 }
+
+/** Widest writable width at the existing centre. E_OPENING_NIB permits a cased jamb
+ * flush to a face. Start inside all faces, then visit the farthest first: narrowing
+ * to keep one nib can put a nearer face's formerly flush jamb inside its nib. */
+function widestAtCentre(o: OnRun, length: number, junctions: readonly JunctionSpan[], grid: number): number {
+  const centre = (o.lo + o.hi) / 2;
+  const faces = junctions.map((j) => Math.max(0, j.lo - centre, centre - j.hi)).sort((a, b) => b - a);
+  const need = requiredOpeningNib(o.seg.thickness);
+  // The resolver retains a positive written width when snapping would round it to zero.
+  const snapWidthDown = (w: number): number => {
+    const step = grid > 0 ? grid : 0.001;
+    const snapped = Math.floor((w + EPS) / step) * step;
+    if (snapped > 0 || grid <= 0) return Math.max(0, snapped);
+    return Math.max(0, Math.min(Math.floor((w + EPS) * 1000), Math.ceil(grid * 500) - 1)) / 1000;
+  };
+  let width = snapWidthDown(2 * Math.min(centre, length - centre, faces.at(-1) ?? Infinity));
+  for (const distance of faces) {
+    const nib = distance - width / 2;
+    if (nib < need - EPS && !(o.el.kind === "opening" && nib <= FLUSH_MM)) width = snapWidthDown(2 * (distance - need));
+  }
+  return width;
+}
+
+export const openingLongerThanWall: LintRule = {
+  name: "opening-longer-than-wall",
+  family: "openings",
+  layer: "validity",
+  stage: "openings",
+  codes: ["W_OPENING_LONGER_THAN_WALL"],
+  check(ctx) {
+    const out: Diagnostic[] = [];
+    for (const [i, el] of ctx.ir.elements.entries()) {
+      if ((el.kind !== "door" && el.kind !== "window" && el.kind !== "opening") || !el.host) continue;
+      if (el.width <= segmentLength(el.host) + EPS) continue;
+      const view = inLineRunOf(ctx, el.host);
+      const { run } = view;
+      const length = segmentLength(run);
+      if (el.width <= length + EPS) continue;
+      const o = onRun(el, i, run);
+      if (!o) continue;
+      // A nearest segment may have been assigned even beyond its end (W_*_OFF_WALL).
+      const centre = (o.lo + o.hi) / 2;
+      if (centre < -EPS || centre > length + EPS) continue;
+      const max = widestAtCentre(o, length, runJunctions(ctx, view).list, ctx.ir.grid);
+      const hostKind = run.arc ? "segment" : "run";
+      const remedy =
+        max > 0
+          ? `At this centre the widest opening that fits is ${fmt3(max)} mm.`
+          : "No positive width fits at this centre.";
+      out.push({
+        severity: "warning",
+        code: "W_OPENING_LONGER_THAN_WALL",
+        ...ctx.at(o.el),
+        message: `The ${KIND_WORD[o.el.kind]} is ${fmt3(o.el.width)} mm wide, longer than its ${fmt3(length)} mm host wall ${hostKind}. ${remedy}`,
+        hints: [
+          max > 0
+            ? `Use width ${fmt3(max)} here, or choose a longer clear wall ${hostKind}.`
+            : "Move the opening to a clear stretch of wall.",
+        ],
+      });
+    }
+    return out;
+  },
+};
 
 /** The host end a meeting wall touches, when that end is a corner of the host's run. */
 function cornerEnd(host: WallSegment, s: WallSegment, all: readonly WallSegment[]): "a" | "b" | null {
@@ -155,25 +257,52 @@ const NO_OPEN_BOUNDARIES: ReadonlySet<string> = new Set();
  * an `open between` clause derived keeps every meeting wall, open boundaries too: its jambs were
  * set on the faces of all of them (`faceAt`, `src/room-tiling.ts`), and the thickest one's pier
  * excuses a thinner one beside it. Every other opening reads what stands.
+ *
+ * On a straight run of several segments ({@link inLineRunOf}) the walls meeting the rest of the
+ * run follow, in the host segment's coordinates: those the opening's span, or a nib beyond it, can
+ * reach past either end of the host. Each run's meeting walls are read once for the lint run, and
+ * each opening's reach into them by a binary search, charged to `ctx.work.inLineRunTests`
+ * (`src/lint/in-line-run.ts`). A wall the host segment meets itself keeps its own reading, and one
+ * meeting a corner of the run carries that corner.
  */
 export function junctionLookup(ctx: LintContext): (o: OnRun) => Junction[] {
-  const cache = new Map<string, Junction[]>();
+  const cache = new Map<string, { own: Junction[]; walls: ReadonlySet<string> }>();
   const open = openBoundaryIds(ctx.ir.walls);
-  return ({ el, seg }) => {
+  return (o) => {
+    const { el, seg } = o;
     const derived = el.kind === "opening" && el._derived !== undefined;
     const k = `${seg.wallId}#${seg.index}#${derived}`;
-    const hit = cache.get(k);
-    if (hit) return hit;
-    const v = junctionsOn(seg, ctx.wallSegs, derived ? NO_OPEN_BOUNDARIES : open);
-    cache.set(k, v);
-    return v;
+    let hit = cache.get(k);
+    if (!hit) {
+      const own = junctionsOn(seg, ctx.wallSegs, derived ? NO_OPEN_BOUNDARIES : open);
+      hit = { own, walls: new Set(own.map(junctionWallKey)) };
+      cache.set(k, hit);
+    }
+    const view = inLineRunOf(ctx, seg);
+    if (view.members.length < 2 || seg.arc) return hit.own;
+    const len = segmentLength(seg);
+    const reach = nibNeed(ctx, seg) + 1;
+    const more = runJunctionsWithin(
+      ctx,
+      view,
+      derived,
+      Math.min(0, o.lo) - reach,
+      Math.max(len, o.hi) + reach,
+      hit.walls,
+    );
+    return more.length === 0 ? hit.own : [...hit.own, ...more];
   };
 }
 
-/** Does `W_DOOR_NEAR_CORNER` report this door? Its own test ({@link tightestCorner}). */
-const cornerReported = (ctx: LintContext, o: OnRun): boolean =>
-  o.el.kind === "door" &&
-  tightestCorner(o.el, o.seg, ctx.wallSegs, o.seg.thickness * ctx.rules.minCornerNibRatio) !== null;
+/** Does `W_DOOR_NEAR_CORNER` report this door? Its own test ({@link tightestCorner}), over the
+ *  door's straight run as that rule reads it. */
+const cornerReported = (ctx: LintContext, o: OnRun): boolean => {
+  if (o.el.kind !== "door") return false;
+  const view: InLineView = inLineRunOf(ctx, o.seg);
+  return (
+    tightestCorner(o.el, view.run, ctx.wallSegs, o.seg.thickness * ctx.rules.minCornerNibRatio, view.owns) !== null
+  );
+};
 
 /**
  * The junctions an opening is REPORTED against. A door that `W_DOOR_NEAR_CORNER` reports is
@@ -287,7 +416,7 @@ export function keepouts(
   ];
   for (const j of js) out.push({ lo: j.lo - need, hi: j.hi + need });
   for (const p of all) {
-    if (u.leaves.includes(p) || !sameRun(o, p)) continue;
+    if (u.leaves.includes(p) || !onOneRun(ctx, o.seg, p.seg)) continue;
     const q = alongOf(o, p);
     out.push({ lo: q.lo - ctx.rules.minMullionMm, hi: q.hi + ctx.rules.minMullionMm });
   }
@@ -669,16 +798,191 @@ export const openingAtJunction: LintRule = {
   },
 };
 
+// ─── W_OPENING_PAST_WALL_END ───────────────────────────────────────────────────────────
+
+/**
+ * Does any wall other than the run's own stand just past this end of it? The probe is a point on
+ * the run's line, half the run's thickness and a millimetre past the meeting tolerance out from the
+ * end, inside a segment's body (its centreline plus half its thickness): a wall of another
+ * thickness carrying on along the line, or one meeting at a slant `junctionSpans` reads as
+ * parallel. That far out, a wall folding back on itself at the end (its own body stops there) is
+ * not read as one standing past it. Known limit: nor is a gap seen, so a wall that does not meet
+ * the end but reaches the probe across a gap reads as standing past it (the header's list). The
+ * caller charges one test per wall segment before it runs.
+ */
+function standsPastEnd(
+  run: WallSegment,
+  owns: (s: WallSegment) => boolean,
+  end: "a" | "b",
+  all: readonly WallSegment[],
+): boolean {
+  const p = run[end];
+  const d = segmentDirAt(run, p);
+  const out = (end === "a" ? -1 : 1) * (run.thickness / 2 + MEET_TOL_MM + 1);
+  const q = { x: p.x + d.x * out, y: p.y + d.y * out };
+  return all.some(
+    (s) => s.thickness > 0 && !owns(s) && !sameSeg(run, s) && distPointToWallSegment(q, s) <= s.thickness / 2 + EPS,
+  );
+}
+
+/**
+ * `W_OPENING_PAST_WALL_END`: a door, window or cased opening whose span runs past a FREE end of its
+ * straight run ({@link inLineRunOf}) or its host arc: an end no wall meets, where the wall just stops.
+ * Nothing is built past it for the frame to close on, and the cut has no wall to cut there. One defect,
+ * one warning: an opening with a wall meeting its run between its centre and the end it passes
+ * (that wall, an `open between` boundary the host stops at included, is what it runs into) is
+ * `W_OPENING_AT_JUNCTION`'s (for a door at a corner, `W_DOOR_NEAR_CORNER`'s). A wall meeting the other half
+ * of its span is a second defect, reported by those rules beside this one;
+ * an opening wider than its whole run is `W_OPENING_LONGER_THAN_WALL`'s, and one whose centre is off
+ * its run is the placement's (`W_*_OFF_WALL`). An opening inside its own host segment reads nothing
+ * more. **Known limit:** where a wall of another thickness carries the line on past the end (it is
+ * no part of the run), the probe finds it standing there and the rule is silent, and no other rule
+ * reports the opening running into it. The run and its meeting walls are read once for the lint run
+ * (`src/lint/in-line-run.ts`); the free-end probe is charged to `ctx.work.inLineRunTests`, one test
+ * per wall segment, before it scans.
+ */
+export const openingPastWallEnd: LintRule = {
+  name: "opening-past-wall-end",
+  family: "openings",
+  layer: "validity",
+  stage: "openings",
+  codes: ["W_OPENING_PAST_WALL_END"],
+  check(ctx) {
+    const out: Diagnostic[] = [];
+    let all: OnRun[] | undefined;
+    let jsOf: ((o: OnRun) => Junction[]) | undefined;
+    for (const [i, el] of ctx.ir.elements.entries()) {
+      if ((el.kind !== "door" && el.kind !== "window" && el.kind !== "opening") || !el.host) continue;
+      const own = onRun(el, i);
+      if (!own || (own.lo >= -EPS && own.hi <= segmentLength(own.seg) + EPS)) continue;
+      const view = inLineRunOf(ctx, el.host);
+      const { run } = view;
+      const length = segmentLength(run);
+      if (el.width > length + EPS) continue;
+      const o = onRun(el, i, run);
+      if (!o) continue;
+      const centre = (o.lo + o.hi) / 2;
+      if (centre < -EPS || centre > length + EPS) continue;
+      const end: "a" | "b" | null = o.lo < -EPS ? "a" : o.hi > length + EPS ? "b" : null;
+      if (!end) continue;
+      const js = runJunctions(ctx, view).list;
+      // A wall meeting the run between the centre and the passed end (or just past it) is the wall
+      // the opening runs into there: W_OPENING_AT_JUNCTION's report (W_DOOR_NEAR_CORNER's at a corner).
+      const [lo, hi] = end === "a" ? [o.lo, centre] : [centre, o.hi];
+      if (js.some((j) => j.lo < hi + MEET_TOL_MM && j.hi > lo - MEET_TOL_MM)) continue;
+      const at = end === "a" ? 0 : length;
+      ctx.work.inLineRunTests = (ctx.work.inLineRunTests ?? 0) + ctx.wallSegs.length;
+      if (standsPastEnd(run, view.owns, end, ctx.wallSegs)) continue;
+      const over = end === "a" ? -o.lo : o.hi - length;
+      const kind = KIND_WORD[o.el.kind];
+      all ??= openingsOnRuns(ctx);
+      jsOf ??= junctionLookup(ctx);
+      const mine = all.find((r) => r.el === el);
+      const moves = mine
+        ? moveHints(ctx, mine, all, jsOf(mine), `the ${kind}`).filter((h) => !h.startsWith("No position along"))
+        : [];
+      const max = widestAtCentre(o, length, js, ctx.ir.grid);
+      out.push({
+        severity: "warning",
+        code: "W_OPENING_PAST_WALL_END",
+        ...ctx.at(o.el),
+        // A curve's span past its end has no point on the curve to quote: name the end alone.
+        message: `${cap(openingName(ctx, o.el))} runs ${mm(over)} mm past the free end of its wall at ${runCoord(run, at)}${run.arc ? "" : ` (its span is ${runSpan(run, o.lo, o.hi)})`}. No wall meets it there, so the opening's frame has nothing to close on past the end, and the drawing cuts no wall there.`,
+        hints: [
+          ...moves,
+          ...(max > 0 ? [`Or use width ${fmt3(max)}, the widest that fits at this centre.`] : []),
+          `Or extend the wall at least ${mm(over)} mm past ${runCoord(run, at)} to carry it.`,
+          idHint(ctx, o.el),
+        ],
+      });
+    }
+    return out;
+  },
+};
+
 // ─── PS2.2 ─────────────────────────────────────────────────────────────────────────────
 
 /** Do two openings sit on one run: one segment, or collinear straight segments of one wall? */
-function sameRun(p: OnRun, q: OnRun): boolean {
-  if (sameSeg(p.seg, q.seg)) return true;
-  if (p.seg.wallId !== q.seg.wallId || p.seg.arc || q.seg.arc) return false;
-  const u = unitOf(sub(p.seg.b, p.seg.a));
-  const v = unitOf(sub(q.seg.b, q.seg.a));
+function sameRun(p: WallSegment, q: WallSegment): boolean {
+  if (sameSeg(p, q)) return true;
+  if (p.wallId !== q.wallId || p.arc || q.arc) return false;
+  const u = unitOf(sub(p.b, p.a));
+  const v = unitOf(sub(q.b, q.a));
   if (!u || !v || Math.abs(cross(u, v)) >= PARALLEL_SIN) return false;
-  return Math.abs(cross(u, sub(q.seg.a, p.seg.a))) <= MEET_TOL_MM;
+  return Math.abs(cross(u, sub(q.a, p.a))) <= MEET_TOL_MM;
+}
+
+/** Do two openings share one run: {@link sameRun}, or one straight run across walls ({@link inLineRunOf})? */
+function onOneRun(ctx: LintContext, p: WallSegment, q: WallSegment): boolean {
+  return sameRun(p, q) || sameInLineRun(ctx, p, q);
+}
+
+/** How far two openings' spans may differ when read along a run's chord rather than a host's own
+ *  line (a run's members may turn by a hair): a candidate pair is then measured exactly. */
+const PAIR_SLACK_MM = 2;
+
+/**
+ * The pairs of openings that may overlap, or leave a pier under `min`, on one run, as `[later,
+ * earlier]` indices into `all` in the order the pair loop visits them (later ascending, then
+ * earlier). Openings are grouped by their straight run ({@link inLineRunOf}) and swept along it in
+ * order of position, so only neighbours within reach are compared; collinear stretches of one
+ * wall that no run joins (a gap between them) are compared pairwise, as before. Charged to
+ * `ctx.work.inLineRunTests` before the work: one test per opening for its group, the sort, and
+ * one per pair compared.
+ */
+function overlapCandidates(ctx: LintContext, all: readonly OnRun[], min: number): Array<[number, number]> {
+  const charge = (n: number) => {
+    ctx.work.inLineRunTests = (ctx.work.inLineRunTests ?? 0) + n;
+  };
+  charge(all.length);
+  const groups = new Map<string, Array<{ i: number; lo: number; hi: number }>>();
+  const groupOf: string[] = [];
+  for (const [i, o] of all.entries()) {
+    const view = inLineRunOf(ctx, o.seg);
+    groupOf.push(view.group);
+    let lo = o.lo;
+    let hi = o.hi;
+    if (view.frame) {
+      const c = dot(sub(o.el.at, view.frame.origin), view.frame.dir);
+      lo = c - o.el.width / 2;
+      hi = c + o.el.width / 2;
+    }
+    const g = groups.get(view.group);
+    if (g) g.push({ i, lo, hi });
+    else groups.set(view.group, [{ i, lo, hi }]);
+  }
+  const pairs: Array<[number, number]> = [];
+  const add = (p: number, q: number) => pairs.push(p > q ? [p, q] : [q, p]);
+  for (const g of groups.values()) {
+    if (g.length < 2) continue;
+    charge(g.length * Math.ceil(Math.log2(g.length + 1)));
+    g.sort((p, q) => p.lo - q.lo || p.i - q.i);
+    let active: typeof g = [];
+    for (const x of g) {
+      active = active.filter((y) => y.hi + min + PAIR_SLACK_MM > x.lo);
+      charge(active.length + 1);
+      for (const y of active) add(x.i, y.i);
+      active.push(x);
+    }
+  }
+  // One wall's collinear stretches in different runs: the pairwise test `sameRun` always made.
+  const byWall = new Map<string, number[]>();
+  for (const [i, o] of all.entries()) {
+    const w = byWall.get(o.seg.wallId);
+    if (w) w.push(i);
+    else byWall.set(o.seg.wallId, [i]);
+  }
+  for (const ids of byWall.values()) {
+    if (new Set(ids.map((i) => groupOf[i])).size < 2) continue;
+    for (let b = 1; b < ids.length; b++) {
+      charge(b);
+      for (let a = 0; a < b; a++) {
+        const [p, q] = [ids[a]!, ids[b]!];
+        if (groupOf[p] !== groupOf[q] && sameRun(all[p]!.seg, all[q]!.seg)) add(p, q);
+      }
+    }
+  }
+  return pairs.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
 }
 
 /** `q`'s span in `p`'s along-run coordinates (the two are on one run). */
@@ -713,11 +1017,11 @@ export const openingOverlap: LintRule = {
     const all = openingsOnRuns(ctx);
     const jsOf = junctionLookup(ctx);
     const min = ctx.rules.minMullionMm;
-    for (let j = 0; j < all.length; j++) {
+    for (const [j, i] of overlapCandidates(ctx, all, min)) {
       const later = all[j]!;
-      for (let i = 0; i < j; i++) {
+      {
         const earlier = all[i]!;
-        if (!sameRun(later, earlier)) continue;
+        if (!onOneRun(ctx, later.seg, earlier.seg)) continue;
         const e = alongOf(later, earlier);
         const overlap = Math.min(later.hi, e.hi) - Math.max(later.lo, e.lo);
         if (overlap <= EPS && -overlap >= min - EPS) continue;
@@ -747,7 +1051,9 @@ export const openingOverlap: LintRule = {
             : [
                 "Accept it if the two are one framed unit (a door with a sidelight, or windows meeting on a mullion thinner than 100 mm).",
               ]),
-          `This ${kL} is "${later.el.id}"; the ${kE} is "${earlier.el.id}"; both are on ${wallRef(ctx.ir.walls, later.seg)}.`,
+          later.seg.wallId === earlier.seg.wallId
+            ? `This ${kL} is "${later.el.id}"; the ${kE} is "${earlier.el.id}"; both are on ${wallRef(ctx.ir.walls, later.seg)}.`
+            : `This ${kL} is "${later.el.id}" on ${wallRef(ctx.ir.walls, later.seg)}; the ${kE} is "${earlier.el.id}" on ${wallRef(ctx.ir.walls, earlier.seg)}, which carries its line on.`,
         ];
         const diag: Diagnostic = {
           severity: "warning",

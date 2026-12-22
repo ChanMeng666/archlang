@@ -1,6 +1,6 @@
 /** scripts/sync-main.mjs: merge origin/main, script the record and generated-artifact conflicts, focus the re-review. */
 
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,10 +20,16 @@ const {
   diff3EditsBase,
   focusFiles,
   importLinked,
+  lowTierOnly,
   main,
+  law3Refusal,
+  nulPaths,
+  parentsRefusal,
   parseArgs,
   reportLines,
   scriptableSets,
+  sideDiff,
+  treeDiff,
 } = syncMain;
 
 /**
@@ -219,6 +225,20 @@ describe("pure parts", () => {
     expect(lines).toContain(`then \`${hint}\``);
   });
 
+  it("law 3's test: only low-tier paths pass (classify()'s rules); anything not a path list fails", () => {
+    expect(lowTierOnly([])).toEqual({ ok: true, offending: [] });
+    expect(lowTierOnly(["docs/plans/x/cards.md", ".claude/rules/y.md"])).toEqual({ ok: true, offending: [] });
+    expect(lowTierOnly(["docs/plans/x.md", "src/a.ts", "CHANGELOG.md", "weird/file"])).toEqual({
+      ok: false,
+      offending: ["src/a.ts", "CHANGELOG.md", "weird/file"],
+    });
+    expect(lowTierOnly(["docs/agents/commands.md"]).ok).toBe(false);
+    for (const bad of [null, "docs/plans/x.md", ["docs/plans/x.md", ""], [1]]) expect(lowTierOnly(bad).ok).toBe(false);
+    expect(nulPaths("")).toEqual([]);
+    expect(nulPaths("a\0b c\0")).toEqual(["a", "b c"]);
+    expect(() => nulPaths("a\0b")).toThrow(/cut short/);
+  });
+
   it("parses the flags and refuses an unknown one", () => {
     expect(parseArgs(["--continue", "--no-gen", "--json"])).toEqual({
       resume: true,
@@ -238,11 +258,138 @@ describe("partial artifacts in the real generator table", () => {
     expect(partial).toEqual([
       "plugins/archlang/.claude-plugin/plugin.json",
       "docs-site/public/_headers",
-      "README.md",
       "packages/mcp/README.md",
       "editors/vscode/README.md",
       "llms.txt",
+      // Not README.md (written whole from scripts/templates/README.md since card RM9.241), not
+      // docs-site/extend.md (written whole from scripts/templates/extend.md since card RM9.231) and
+      // not docs-site/public/community.json (written whole from site-shared/community.json).
     ]);
+  });
+
+  it("places gen:doors' loop reads, its own and scripts/community-list.ts's: block surfaces, not the files it writes whole", () => {
+    const selfRead = selfReadArtifacts(ROOT);
+    for (const f of ["packages/mcp/README.md", "editors/vscode/README.md", "llms.txt"])
+      expect(selfRead, f).toContain(f);
+    for (const f of ["README.md", "docs-site/extend.md", "docs-site/public/community.json"])
+      expect(selfRead, f).not.toContain(f);
+  });
+
+  it("scans the modules a generator imports, and flags a read of its artifact there", () => {
+    const root = mkTmp("archlang-self-read-");
+    try {
+      const plant = (files: Files) => {
+        for (const [p, text] of Object.entries(files)) {
+          mkdirSync(dirname(join(root, p)), { recursive: true });
+          writeFileSync(join(root, p), text);
+        }
+      };
+      plant({
+        "package.json": JSON.stringify({
+          scripts: {
+            "gen:a": "tsx scripts/gen-a.ts",
+            "gen:b": "tsx scripts/gen-b.ts",
+            "gen:c": "tsx scripts/gen-c.ts",
+          },
+        }),
+        // gen:a writes its page through a helper module that reads the page back first.
+        "scripts/gen-a.ts": 'import { writeA } from "./a-helper.js";\nwriteA();\n',
+        "scripts/a-helper.ts":
+          'import { readFileSync, writeFileSync } from "node:fs";\nimport { more } from "./a-deeper.js";\nexport function writeA(): void {\n  writeFileSync("out/a.md", readFileSync("out/a.md", "utf8") + more());\n}\n',
+        "scripts/a-deeper.ts": 'export const more = (): string => "";\n',
+        // gen:b's helper, two imports down, walks an inline-typed table whose one row names `out/b.md`
+        // by an exported constant, and writes `out/b2.md` through a differently spelled path: it is
+        // flagged for `out/b.md` only by placing that row (the write-back fallback cannot fire).
+        "scripts/gen-b.ts": 'import "./b-mid.js";\n',
+        "scripts/b-mid.ts": 'import { writeB } from "./b-helper.js";\nwriteB();\n',
+        "scripts/b-helper.ts": [
+          'import { readFileSync, writeFileSync } from "node:fs";',
+          'import { join, resolve } from "node:path";',
+          'const ROOT = ".";',
+          'export const B_PAGE = "out/b.md";',
+          "const PAGES: readonly { file: string }[] = [",
+          "  { file: B_PAGE },",
+          "];",
+          "export function writeB(): void {",
+          "  for (const s of PAGES) {",
+          '    const text = readFileSync(resolve(ROOT, s.file), "utf8");',
+          '    writeFileSync(join(ROOT, "out", "b2.md"), text);',
+          "  }",
+          "}",
+          "",
+        ].join("\n"),
+        // gen:c imports nothing; a module it never imports reads its artifact.
+        "scripts/gen-c.ts": 'import { writeFileSync } from "node:fs";\nwriteFileSync("out/c.md", "c");\n',
+        "scripts/not-imported.ts": 'import { readFileSync } from "node:fs";\nreadFileSync("out/c.md", "utf8");\n',
+      });
+      const table = [
+        { script: "gen:a", artifacts: ["out/a.md"] },
+        { script: "gen:b", artifacts: ["out/b.md", "out/b2.md"] },
+        { script: "gen:c", artifacts: ["out/c.md"] },
+      ];
+      expect(selfReadArtifacts(root, table)).toEqual(["out/a.md", "out/b.md"]);
+      // A row the scan cannot place, read through a path the module also writes: the read counts
+      // against every file the generator writes.
+      plant({
+        "scripts/b-helper.ts": readFileSync(join(root, "scripts/b-helper.ts"), "utf8")
+          .replace("{ file: B_PAGE }", '{ file: OUT + "/b.md" }')
+          .replace(
+            '    const text = readFileSync(resolve(ROOT, s.file), "utf8");\n    writeFileSync(join(ROOT, "out", "b2.md"), text);',
+            '    const path = resolve(ROOT, s.file);\n    writeFileSync(path, readFileSync(path, "utf8"));',
+          ),
+      });
+      expect(selfReadArtifacts(root, [{ script: "gen:b", artifacts: ["out/b.md", "out/b2.md"] }])).toEqual([
+        "out/b.md",
+        "out/b2.md",
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
+  it("would flag a read of the README gen:doors writes whole, through README_SURFACE (card RM9.241)", () => {
+    const root = mkTmp("archlang-self-read-readme-");
+    try {
+      const source = readFileSync(join(ROOT, "scripts/gen-doors.ts"), "utf8");
+      const table = [{ script: "gen:doors", artifacts: ["README.md", "llms.txt"] }];
+      const plant = (text: string) => {
+        mkdirSync(join(root, "scripts"), { recursive: true });
+        writeFileSync(
+          join(root, "package.json"),
+          JSON.stringify({
+            scripts: { "gen:doors": "tsx scripts/gen-doors.ts", "gen:other": "tsx scripts/gen-other.ts" },
+          }),
+        );
+        writeFileSync(join(root, "scripts/gen-doors.ts"), text);
+      };
+      // The module as it is reads its block surfaces back, never the README.
+      plant(source);
+      expect(selfReadArtifacts(root, table)).toEqual(["llms.txt"]);
+      // A read of the README through its surface row is placed and flagged.
+      plant(
+        `${source}\nexport const readBack = (): string => readFileSync(resolve(ROOT, README_SURFACE.file), "utf8");\n`,
+      );
+      expect(selfReadArtifacts(root, table)).toEqual(["README.md", "llms.txt"]);
+      // A surface that no generator's row lists is not placed: read through a path the module also
+      // writes, it counts against every artifact.
+      plant(
+        [
+          'import { readFileSync, writeFileSync } from "node:fs";',
+          'import { resolve } from "node:path";',
+          'const ROOT = ".";',
+          'const ELSEWHERE = { file: "elsewhere.md" };',
+          'writeFileSync(resolve(ROOT, ELSEWHERE.file), readFileSync(resolve(ROOT, ELSEWHERE.file), "utf8"));',
+          "",
+        ].join("\n"),
+      );
+      expect(selfReadArtifacts(root, table)).toEqual(["README.md", "llms.txt"]);
+      // The same file in another generator's row is placed there, not here.
+      const other = { script: "gen:other", artifacts: ["elsewhere.md"] };
+      writeFileSync(join(root, "scripts/gen-other.ts"), "export {};\n");
+      expect(selfReadArtifacts(root, [...table, other])).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
   });
 
   /** Read by their own generator only to compare with the new rendering; written whole. */
@@ -431,6 +578,7 @@ describe("sync:main on a throwaway repository", { timeout: 30_000 }, () => {
       hand: [],
       pushed: false,
       focus: null,
+      law3: null,
     });
     expect(again.err.join("\n")).toContain("not pushed (already up to date)");
   });
@@ -451,6 +599,7 @@ describe("sync:main on a throwaway repository", { timeout: 30_000 }, () => {
       "  export declarations main added/removed (grep their callers in the PR): none",
       "  exports whose body main changed (grep their callers in the PR): none",
       `head: ${head}`,
+      "law 3: new review needed (main brought src/b.txt)",
     ]);
     expect(res.err.join("\n")).toContain("git push failed");
     expect(res.err.join("\n")).toContain(`the merge is committed (${head}) but not pushed`);
@@ -602,5 +751,310 @@ describe("sync:main on a throwaway repository", { timeout: 30_000 }, () => {
     const onMain = r.run(["--no-gen"]);
     expect(onMain.code).toBe(1);
     expect(onMain.err.join("\n")).toContain("refusing: on main");
+  });
+});
+
+/**
+ * Law 3 compares TREES: what main brought (merge base to main) and the merged head against the pre-sync
+ * head; no record and no import scan. A hand edit staged during `--continue` shows up as a path like any
+ * other, and a resolution that drops main's code shows up as what main brought.
+ */
+describe("law 3 on a throwaway repository", { timeout: 60_000 }, () => {
+  const notNeeded = (oldHead: string) =>
+    `law 3: no new review needed (main brought only low-tier paths, and the merged head differs from ${oldHead} only in low-tier paths)`;
+
+  it("main moved by records, a record resolved by hand: no new review, the hand file, the re-pin (text mode)", () => {
+    const r = setup(BASE);
+    r.commit(r.work, { "src/a.txt": "A\n", "docs/plans/notes.md": ends("PR", "five") }, "pr (medium tier)");
+    r.commit(r.origin, { "docs/plans/notes.md": ends("MAIN", "five"), "docs/plans/x/cards.md": "card\n" }, "records");
+    const oldHead = r.git(r.work, "rev-parse", "HEAD");
+    expect(r.run(["--no-gen"]).code).toBe(2);
+    r.write(r.work, { "docs/plans/notes.md": ends("BOTH", "five") });
+    r.git(r.work, "add", "docs/plans/notes.md");
+    const res = r.run(["--continue", "--no-gen"]);
+    expect(res.code, res.err.join("\n")).toBe(0);
+    const head = r.git(r.work, "rev-parse", "HEAD");
+    expect(res.out.slice(1)).toEqual([
+      "hand-resolved conflicts:",
+      "  docs/plans/notes.md",
+      `head: ${head}`,
+      notNeeded(oldHead),
+      `re-pin (one comment, if \`reviewed ${oldHead}\` is the PR's newest approval):`,
+      `reviewed ${head}`,
+      `re-pinned from reviewed ${oldHead}: the merge with main changed only low-tier paths`,
+    ]);
+  });
+
+  it("main brought a code file, the merge otherwise clean: a new review, no re-pin, the focus block (--json)", () => {
+    const r = setup(BASE);
+    r.commit(r.work, { "docs/plans/notes.md": ends("ONE", "five") }, "pr (low tier)");
+    r.commit(r.origin, { "docs/plans/x/cards.md": "card\n", "src/b.txt": "B\n" }, "main");
+    const res = r.run(["--no-gen", "--json"]);
+    expect(res.code, res.err.join("\n")).toBe(0);
+    expect(res.json().law3).toEqual({
+      required: true,
+      line: "law 3: new review needed (main brought src/b.txt)",
+      repin: null,
+    });
+    expect(res.json().focus).not.toBeNull();
+  });
+
+  it("a resolution that drops main's code asks for the review (both edit a code file, resolved --ours)", () => {
+    const r = setup(BASE);
+    r.commit(r.work, { "src/a.txt": "pr\n" }, "pr");
+    r.commit(r.origin, { "src/a.txt": "main's fix\n" }, "main");
+    expect(r.run(["--no-gen"]).code).toBe(2);
+    r.git(r.work, "checkout", "--ours", "--", "src/a.txt");
+    r.git(r.work, "add", "src/a.txt");
+    const res = r.run(["--continue", "--no-gen"]);
+    expect(res.code, res.err.join("\n")).toBe(0);
+    // The merged tree equals the pin's, so only what main brought can tell; the focus block names the file.
+    expect(r.git(r.work, "diff", "--name-only", "HEAD^1", "HEAD")).toBe("");
+    expect(res.out).toContain("law 3: new review needed (main brought src/a.txt)");
+    expect(res.out).toContain("    src/a.txt");
+    expect(res.out.join("\n")).not.toContain("re-pin");
+  });
+
+  it("main's code fix reverted while resolving a records conflict asks for the review", () => {
+    const r = setup(BASE);
+    r.commit(r.work, { "docs/plans/notes.md": ends("PR", "five"), "src/new.ts": "export const n = 1;\n" }, "pr");
+    r.commit(r.origin, { "docs/plans/notes.md": ends("MAIN", "five"), "src/b.txt": "fixed\n" }, "main");
+    expect(r.run(["--no-gen"]).code).toBe(2);
+    r.write(r.work, { "docs/plans/notes.md": ends("BOTH", "five") });
+    r.git(r.work, "add", "docs/plans/notes.md");
+    r.git(r.work, "checkout", "HEAD", "--", "src/b.txt");
+    const res = r.run(["--continue", "--no-gen", "--json"]);
+    expect(res.code, res.err.join("\n")).toBe(0);
+    expect(r.git(r.work, "diff", "--name-only", "origin/main", "HEAD", "--", "src/b.txt")).toBe("src/b.txt");
+    expect(res.json().law3).toMatchObject({
+      required: true,
+      line: "law 3: new review needed (main brought src/b.txt)",
+    });
+  });
+
+  it("two merge bases (a criss-cross), records only: a new review", () => {
+    const r = setup(BASE);
+    r.commit(r.work, { "docs/plans/a.md": "a\n" }, "P1");
+    r.git(r.work, "push", "-q", "origin", "feat:feat");
+    r.commit(r.origin, { "docs/plans/b.md": "b\n" }, "M1");
+    const m1 = r.git(r.origin, "rev-parse", "HEAD");
+    r.git(r.origin, "merge", "-q", "--no-ff", "-m", "M2: main merges P1", "feat");
+    r.git(r.work, "fetch", "-q", "origin");
+    r.git(r.work, "merge", "-q", "--no-ff", "-m", "P2: the PR merges M1", m1);
+    r.commit(r.origin, { "docs/plans/c.md": "c\n" }, "M3");
+    r.git(r.work, "fetch", "-q", "origin");
+    expect(r.git(r.work, "merge-base", "--all", "HEAD", "origin/main").split("\n")).toHaveLength(2);
+    const res = r.run(["--no-gen", "--json"]);
+    expect(res.code, res.err.join("\n")).toBe(0);
+    expect(res.json().law3).toMatchObject({
+      required: true,
+      line: "law 3: new review needed (what main brought could not be read (2 merge bases))",
+    });
+  });
+
+  /** A branch `lowbr` off the base adding one record, and main's tip fetched; returns main's tip. */
+  const withLowBranch = (r: ReturnType<typeof setup>) => {
+    r.git(r.work, "checkout", "-q", "-b", "lowbr", "main");
+    r.commit(r.work, { "docs/plans/other.md": "other\n" }, "lowbr");
+    r.git(r.work, "checkout", "-q", "feat");
+    r.git(r.work, "fetch", "-q", "origin");
+    return r.git(r.work, "rev-parse", "origin/main");
+  };
+
+  it("an octopus merge this script did not start (no record) asks for the review", () => {
+    const r = setup(BASE);
+    r.commit(r.work, { "src/a.txt": "A\n" }, "pr");
+    r.commit(r.origin, { "src/b.txt": "main's fix\n" }, "main");
+    withLowBranch(r);
+    r.git(r.work, "merge", "-q", "--no-commit", "lowbr", "origin/main");
+    r.git(r.work, "checkout", "HEAD", "--", "src/b.txt");
+    const res = r.run(["--continue", "--no-gen", "--json"]);
+    expect(res.code, res.err.join("\n")).toBe(0);
+    expect(r.git(r.work, "rev-list", "--parents", "-n", "1", "HEAD").split(" ")).toHaveLength(4);
+    expect(r.git(r.work, "diff", "--name-only", "origin/main", "HEAD", "--", "src/b.txt")).toBe("src/b.txt");
+    expect(res.json().law3).toMatchObject({
+      required: true,
+      line: "law 3: new review needed (no record that this script started the merge (sync-main.json was missing or did not match))",
+    });
+  });
+
+  it("an octopus merge with a matching record asks for the review by its parents, records only", () => {
+    const r = setup(BASE);
+    r.commit(r.work, { "src/a.txt": "A\n" }, "pr");
+    r.commit(r.origin, { "docs/plans/x/cards.md": "card\n" }, "records");
+    const oldHead = r.git(r.work, "rev-parse", "HEAD");
+    const mainHead = withLowBranch(r);
+    const low = r.git(r.work, "rev-parse", "lowbr");
+    r.git(r.work, "merge", "-q", "--no-commit", "origin/main", "lowbr");
+    // The record a stopped sync of origin/main would have left: the octopus matches it.
+    const statePath = join(r.work, r.git(r.work, "rev-parse", "--git-path", "sync-main.json"));
+    const base = r.git(r.work, "merge-base", oldHead, mainHead);
+    const record = { branch: "feat", oldHead, base, mainHead, scripted: [], hand: [], recorded: true };
+    writeFileSync(statePath, JSON.stringify(record));
+    const res = r.run(["--continue", "--no-gen", "--json"]);
+    expect(res.code, res.err.join("\n")).toBe(0);
+    expect(res.json().law3).toMatchObject({
+      required: true,
+      line: `law 3: new review needed (the merged head's parents are ${oldHead} ${mainHead} ${low}, not ${oldHead} ${mainHead})`,
+    });
+  });
+
+  it("parentsRefusal: exactly the pre-sync head and the measured commit, read from a real merge", () => {
+    const r = setup(BASE);
+    r.commit(r.work, { "src/a.txt": "A\n" }, "pr");
+    r.commit(r.origin, { "docs/plans/x/cards.md": "card\n" }, "records");
+    const oldHead = r.git(r.work, "rev-parse", "HEAD");
+    const res = r.run(["--no-gen", "--json"]);
+    expect(res.json().law3.required).toBe(false);
+    const head = r.git(r.work, "rev-parse", "HEAD");
+    const measured = r.git(r.work, "rev-parse", "origin/main");
+    const line = r.git(r.work, "rev-list", "--parents", "-n", "1", "HEAD");
+    expect(parentsRefusal(line, { head, oldHead, measured })).toBeNull();
+    // A two-parent merge whose second parent is not the measured commit.
+    const other = r.git(r.work, "rev-parse", "origin/main~1");
+    expect(parentsRefusal(line, { head, oldHead, measured: other })).toBe(
+      `the merged head's parents are ${oldHead} ${measured}, not ${oldHead} ${other}`,
+    );
+    expect(parentsRefusal(line, { head, oldHead: other, measured })).toContain("the merged head's parents are");
+    expect(parentsRefusal("", { head, oldHead, measured })).toBe(`the parents of ${head} could not be read`);
+    expect(parentsRefusal(head, { head, oldHead, measured })).toBe(`the parents of ${head} could not be read`);
+    // A listing that is there but is not a path list says so.
+    expect(law3Refusal({ changed: { paths: [] }, brought: { paths: "src/a.ts" }, side: "main" })).toBe(
+      "what main brought could not be read (not a path list: string)",
+    );
+  });
+
+  it("sideDiff: zero merge bases, a missing commit, a cut-short listing all fail closed", () => {
+    const r = setup(BASE);
+    const gitRaw = (args: string[]) => spawnSync("git", args, { cwd: r.work });
+    const a = r.git(r.work, "rev-parse", "HEAD");
+    r.git(r.work, "checkout", "-q", "--orphan", "unrelated");
+    r.commit(r.work, { "docs/plans/z.md": "z\n" }, "unrelated root");
+    const z = r.git(r.work, "rev-parse", "HEAD");
+    expect(sideDiff(gitRaw, a, z)).toEqual({ error: "0 merge bases" });
+    expect(sideDiff(gitRaw, a, "1".repeat(40))).toEqual({ error: "git merge-base exited 128" });
+    r.git(r.work, "checkout", "-q", "feat");
+    r.commit(r.work, { "docs/plans/y.md": "y\n" }, "on feat");
+    const y = r.git(r.work, "rev-parse", "HEAD");
+    expect(sideDiff(gitRaw, a, y)).toEqual({ paths: ["docs/plans/y.md"] });
+    const cut = (args: string[]) =>
+      args[0] === "diff-tree" ? { status: 0, stdout: Buffer.from("docs/plans/y") } : gitRaw(args);
+    expect(sideDiff(cut, a, y)).toEqual({ error: "the path list was cut short" });
+  });
+
+  it("a hand edit to code staged during --continue asks for the review, whatever the PR's tier", () => {
+    for (const prFiles of [{}, { "src/pr.ts": "export const pr = 2;\n" }] as Files[]) {
+      const r = setup(BASE);
+      r.commit(r.work, { ...prFiles, "docs/plans/notes.md": ends("PR", "five") }, "pr");
+      r.commit(r.origin, { "docs/plans/notes.md": ends("MAIN", "five") }, "records");
+      expect(r.run(["--no-gen"]).code).toBe(2);
+      // The conflict is in a low-tier file; src/a.txt is a code file neither side changed.
+      r.write(r.work, { "docs/plans/notes.md": ends("BOTH", "five"), "src/a.txt": "a hand edit\n" });
+      r.git(r.work, "add", "docs/plans/notes.md", "src/a.txt");
+      const res = r.run(["--continue", "--no-gen", "--json"]);
+      expect(res.code, res.err.join("\n")).toBe(0);
+      expect(res.json().law3).toMatchObject({
+        required: true,
+        line: "law 3: new review needed (the merged tree differs from the pinned one in src/a.txt)",
+      });
+    }
+  });
+
+  it("a hand edit to a low-tier file only needs no new review (--json carries the verdict)", () => {
+    const r = setup(BASE);
+    r.commit(r.work, { "src/pr.ts": "export const pr = 2;\n", "docs/plans/notes.md": ends("PR", "five") }, "pr");
+    r.commit(r.origin, { "docs/plans/notes.md": ends("MAIN", "five") }, "records");
+    const oldHead = r.git(r.work, "rev-parse", "HEAD");
+    expect(r.run(["--no-gen"]).code).toBe(2);
+    r.write(r.work, { "docs/plans/notes.md": ends("BOTH", "five"), "docs/plans/other.md": "a hand note\n" });
+    r.git(r.work, "add", "docs/plans/notes.md", "docs/plans/other.md");
+    const res = r.run(["--continue", "--no-gen", "--json"]);
+    expect(res.code, res.err.join("\n")).toBe(0);
+    const j = res.json();
+    expect(j.law3).toEqual({
+      required: false,
+      line: notNeeded(oldHead),
+      repin: [
+        `reviewed ${j.head}`,
+        `re-pinned from reviewed ${oldHead}: the merge with main changed only low-tier paths`,
+      ],
+    });
+  });
+
+  it("a regenerated artifact asks for the review", () => {
+    const r = setup(BASE);
+    r.commit(r.work, { "src/a.txt": "A\n" }, "pr");
+    r.commit(r.origin, { "docs/plans/x/cards.md": "card\n" }, "records");
+    const regen = (root: string) => {
+      writeFileSync(join(root, "gen/out.txt"), "regenerated\n");
+      return true;
+    };
+    const res = r.run(["--json"], regen);
+    expect(res.code, res.err.join("\n")).toBe(0);
+    expect(res.json().law3).toMatchObject({
+      required: true,
+      line: "law 3: new review needed (the merged tree differs from the pinned one in gen/out.txt)",
+    });
+  });
+
+  it("treeDiff: a rename lists both names, a deletion, a mode change and an unnamed path are listed; it fails closed", () => {
+    const r = setup(BASE);
+    const gitRaw = (args: string[]) => spawnSync("git", args, { cwd: r.work });
+    const head = () => r.git(r.work, "rev-parse", "HEAD");
+    const step = (change: () => void) => {
+      const from = head();
+      change();
+      r.git(r.work, "commit", "-q", "-m", "step");
+      return treeDiff(gitRaw, from, head());
+    };
+    const renamed = step(() => r.git(r.work, "mv", "src/pr.ts", "docs/plans/pr.md"));
+    expect([...renamed.paths].sort()).toEqual(["docs/plans/pr.md", "src/pr.ts"]);
+    expect(lowTierOnly(renamed.paths).offending).toEqual(["src/pr.ts"]);
+    expect(step(() => r.git(r.work, "rm", "-q", "src/a.txt"))).toEqual({ paths: ["src/a.txt"] });
+    expect(step(() => r.git(r.work, "update-index", "--chmod=+x", "src/b.txt"))).toEqual({ paths: ["src/b.txt"] });
+    r.write(r.work, { "weird/file": "x\n" });
+    const unnamed = step(() => r.git(r.work, "add", "weird/file"));
+    expect(lowTierOnly(unnamed.paths)).toEqual({ ok: false, offending: ["weird/file"] });
+
+    const a = head();
+    const b = r.git(r.work, "rev-parse", "HEAD~1");
+    const missing = "1".repeat(40);
+    expect(treeDiff(gitRaw, missing, a)).toEqual({ error: `commit ${missing} is missing` });
+    expect(treeDiff(gitRaw, a, "HEAD")).toEqual({ error: "commit HEAD is missing" });
+    // A git failure, a throw, a listing cut short, and an empty listing for different trees.
+    const faking = (fake: (args: string[]) => unknown) => (args: string[]) =>
+      args[0] === "diff-tree" ? fake(args) : gitRaw(args);
+    expect(
+      treeDiff(
+        faking(() => ({ status: 128, stdout: Buffer.from("") })),
+        b,
+        a,
+      ),
+    ).toEqual({
+      error: "git diff-tree exited 128",
+    });
+    const thrown = faking(() => {
+      throw new Error("spawn git ENOBUFS");
+    });
+    expect(treeDiff(thrown, b, a)).toEqual({ error: "spawn git ENOBUFS" });
+    expect(
+      treeDiff(
+        faking(() => ({ status: 0, stdout: Buffer.from("src/a.txt\0weird/fi") })),
+        b,
+        a,
+      ),
+    ).toEqual({
+      error: "the path list was cut short",
+    });
+    expect(
+      treeDiff(
+        faking(() => ({ status: 0, stdout: Buffer.from("") })),
+        b,
+        a,
+      ),
+    ).toEqual({
+      error: "no path is listed, yet the trees differ",
+    });
+    expect(treeDiff(gitRaw, a, a)).toEqual({ paths: [] });
   });
 });

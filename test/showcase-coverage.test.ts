@@ -178,19 +178,17 @@ const VOCABULARY: Record<string, readonly string[]> = {
 /**
  * What the showcase set does not use yet, by `category:word`, each with its reason. Closed both
  * ways (see the header): add an entry only with a reason that would survive review.
+ *
+ * Empty since card SR2c: `ferry-terminal` rides an escalator pair up its 5 m ground storey, paves
+ * its quayside loggia (`floor paving`), decks the viewing deck above it (`floor deck`) and edges
+ * that deck with a glass balustrade drawn plain, with no hatch (`material none`).
  */
 const KNOWN_GAPS: Record<string, string> = {
-  // Follow-up: SR2c (add to a showcase plan). library-pavilion left its briefed escalator out: a
-  // 3.5 m storey is no place for one (docs/plans/showcase-redesign/README.md, section 2).
-  "element:escalator": "SR2c: add to a showcase plan",
-  // Follow-up: SR7.35 made `W_ROOM_MISSING_DEFINING` credit the sink or hob an island draws, so an
-  // island kitchen can be lint-clean without drawing one twice; no showcase plan uses one yet.
-  "family:island": "SR7.35: lint reads an island's own sink and hob; add one to a showcase plan",
-  // Follow-up: SR2c. The set paves and decks the ground outside (outdoor paving, deck), no room.
-  "floor:paving": "SR2c: add to a showcase plan",
-  "floor:deck": "SR2c: add to a showcase plan",
-  // Follow-up: SR2c. No showcase sheet has a wall a drafter would leave unfilled.
-  "wall-material:none": "SR2c: add to a showcase plan",
+  // RM9.79 ships the form; a showcase site plan that draws its routes is a follow-up, since writing one
+  // into a showcase plan re-measures that plan's row in every corpus byte-identity law.
+  "element:route": "RM9.79: add to a showcase plan",
+  // RM9.146 likewise: a roof window in a showcase plan re-measures that plan in every corpus law.
+  "element:roof_window": "RM9.146: add to a showcase plan",
 };
 
 const missing = (category: string): string[] => {

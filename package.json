@@ -1,6 +1,6 @@
 {
   "name": "@chanmeng666/archlang",
-  "version": "1.70.0",
+  "version": "1.75.0",
   "description": "Floor plans as code. Your AI writes ArchLang; the compiler draws a precise, dimensioned plan and tells it what's wrong.",
   "keywords": [
     "architecture",
@@ -87,15 +87,17 @@
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit",
     "typecheck:dev": "tsc -p tsconfig.dev.json --noEmit",
-    "typecheck:all": "npm run typecheck:dev && npm -w playground run typecheck && npm -w docs-site run typecheck && npm -w packages/mcp run typecheck && npm -w packages/mcp-worker run typecheck && npm -w packages/web-component run typecheck && npm -w packages/archlang-3d run typecheck && npm -w editors/vscode run typecheck",
+    "typecheck:all": "npm run typecheck:dev && npm -w playground run typecheck && npm -w docs-site run typecheck && npm -w packages/mcp run typecheck && npm -w packages/mcp-worker run typecheck && npm -w packages/web-component run typecheck && npm -w packages/markdown run typecheck && npm -w packages/archlang-3d run typecheck && npm -w editors/vscode run typecheck",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage",
+    "test:dist": "vitest run editors/vscode test/font-url-bundlers.test.ts test/strict-element.test.ts test/tools-editor-host.test.ts test/tools-extend-without-fork.test.ts test/npm-tarball.test.ts",
+    "test:coverage": "vitest run --coverage --testTimeout=30000",
     "test:watch": "vitest",
     "cli": "tsx src/cli.ts",
     "bench": "tsx bench/run.ts",
     "bench:json": "tsx bench/run.ts --json",
+    "backlog:archive": "node scripts/backlog-archive.mjs",
     "gen:grammars": "tsx scripts/gen-grammars.ts",
     "gen:errors": "tsx scripts/gen-error-codes.ts",
     "gen:cli": "tsx scripts/gen-cli-reference.ts",
@@ -108,26 +110,35 @@
     "gen:plugin": "tsx scripts/gen-plugin.ts",
     "gen:docs-headers": "tsx scripts/gen-docs-headers.ts",
     "gen:backlog-index": "tsx scripts/gen-backlog-index.ts",
+    "lookup": "tsx scripts/lookup.ts",
+    "gen:roadmap-index": "tsx scripts/gen-roadmap-index.ts",
     "gen:agent-manifests": "tsx scripts/gen-agent-manifests.ts",
     "gen:arch-plan": "tsx scripts/gen-arch-plan.ts",
     "gen:doors": "tsx scripts/gen-doors.ts",
     "gen:mcp-capabilities": "tsx --tsconfig packages/mcp/scripts/tsconfig.gen.json packages/mcp/scripts/gen-capabilities.ts",
+    "gen:mcp-http-contract": "tsx --tsconfig packages/mcp/scripts/tsconfig.gen.json packages/mcp-worker/scripts/gen-http-contract.ts",
     "release:pin": "tsx scripts/bump-lockstep.ts",
+    "release:prepare": "tsx scripts/release-prepare.ts",
     "gen:surface": "tsx scripts/gen-surface.ts",
     "gen:test-index": "tsx scripts/gen-test-index.ts",
     "gen:module-map": "tsx scripts/gen-module-map.ts",
+    "gen:showcase": "tsx scripts/gen-showcase.ts",
     "gen:generated-artifacts": "tsx scripts/gen-generated-artifacts.ts",
-    "gen:all": "npm run gen:grammars && npm run gen:errors && npm run gen:spec && npm run gen:llms && npm run gen:cli && npm run gen:gbnf && npm run gen:plan-schema && npm run gen:intent-schema && npm run gen:example-svgs && npm run gen:plugin && npm run gen:docs-headers && npm run gen:backlog-index && npm run gen:test-index && npm run gen:agent-manifests && npm run gen:arch-plan && npm run gen:doors && npm run gen:mcp-capabilities && npm run gen:surface && npm run gen:module-map && npm run gen:generated-artifacts",
+    "gen:workspace-seams": "tsx scripts/gen-workspace-seams.ts",
+    "gen:plan-names": "tsx scripts/gen-plan-names.ts",
+    "gen:all": "npm run gen:grammars && npm run gen:errors && npm run gen:spec && npm run gen:llms && npm run gen:cli && npm run gen:gbnf && npm run gen:plan-schema && npm run gen:intent-schema && npm run gen:example-svgs && npm run gen:plugin && npm run gen:docs-headers && npm run gen:backlog-index && npm run gen:roadmap-index && npm run gen:test-index && npm run gen:agent-manifests && npm run gen:arch-plan && npm run gen:doors && npm run gen:mcp-capabilities && npm run gen:mcp-http-contract && npm run gen:surface && npm run gen:plan-names && npm run gen:module-map && npm run gen:showcase && npm run gen:workspace-seams && npm run gen:generated-artifacts",
     "gen:font-cjk": "python scripts/gen-font-cjk.py",
     "gen:3d-assets": "npm -w packages/archlang-3d run gen:3d-assets --",
     "check": "npm run typecheck && npm run lint && npm run check:test-wiring && npm run check:no-npx-in-plugin && npm test",
     "check:drift": "tsx scripts/check-drift.ts",
     "check:no-npx-in-plugin": "node scripts/check-no-npx-in-plugin.mjs",
     "check:quick": "node scripts/check-quick.mjs",
+    "canary:community": "npm run build && node scripts/community-canary.mjs",
     "digest:engines": "tsx scripts/engine-digests.ts",
     "digest:preview": "tsx scripts/digest-preview.ts",
     "check:test-wiring": "node scripts/check-test-wiring.mjs",
     "sync:main": "node scripts/sync-main.mjs",
+    "sync:showcase": "tsx scripts/sync-showcase.ts",
     "train": "node scripts/merge-train.mjs",
     "check:3d": "npm -w packages/archlang-3d run e2e",
     "check:dxf": "tsx scripts/check-dxf.ts",
@@ -168,7 +179,7 @@
     "@playwright/test": "^1.64.1",
     "@types/node": "^22.20.0",
     "@types/pngjs": "^6.0.5",
-    "@vitest/coverage-v8": "^2.1.9",
+    "@vitest/coverage-v8": "^3.2.7",
     "clipper2-wasm": "0.4.0",
     "fast-check": "^4.10.2",
     "pixelmatch": "^7.2.0",
@@ -176,21 +187,31 @@
     "tsup": "^8.3.5",
     "tsx": "^4.23.15",
     "typescript": "^5.7.2",
-    "vitest": "^2.1.8",
+    "vitest": "^3.2.7",
     "vscode-oniguruma": "^2.0.1",
     "vscode-textmate": "^9.3.2"
   },
   "optionalDependencies": {
-    "@chanmeng666/archlang-font-cjk": "1.0.0",
+    "@chanmeng666/archlang-font-cjk": "1.0.1",
     "@resvg/resvg-js": "2.6.2",
     "pdfkit": "^0.20.2"
   },
   "overrides": {
     "vitepress": {
-      "vite": "^6.4.5"
+      "vite": "^6.4.6"
     },
     "tsup": {
       "esbuild": "^0.28.2"
+    },
+    "@vscode/vsce": {
+      "minimatch": "^11.0.8"
+    },
+    "test-exclude": {
+      "glob": "^14.0.6",
+      "minimatch": "^11.0.8"
+    },
+    "vitest": {
+      "tinypool": "^2.1.2"
     },
     "@azure/identity": {
       "@azure/msal-node": "^7.1.1"

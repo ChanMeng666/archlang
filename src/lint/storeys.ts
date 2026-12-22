@@ -5,7 +5,8 @@
  * `describe --facts clearances` facet (PS2.72), builds the same contexts.
  */
 
-import { buildingGround, DEFAULT_TOL } from "../analyze.js";
+import type { PlanNode, Point } from "../ast.js";
+import { buildingGround, DEFAULT_TOL, onFootprint } from "../analyze.js";
 import { dwellingReading } from "../analyze/dwelling.js";
 import { storeyHasEntranceCandidate } from "../analyze/entrance.js";
 import type { ResolvedLevel, ResolvedPlan, RRoom } from "../ir.js";
@@ -17,8 +18,8 @@ import {
   verticalReach,
   verticalsOf,
 } from "../vertical.js";
-import { type BuildingContext, NO_BUILDING, type ShaftNeighbours } from "./context.js";
-import { MAX_ATTRIBUTION_MEASURES } from "./rules/circulation-facts.js";
+import { type BuildingContext, NO_BUILDING, type RoofReader, type ShaftNeighbours } from "./context.js";
+import { MAX_ATTRIBUTION_MEASURES } from "./work.js";
 
 /** One storey `lint()` folds its rules over: its resolved plan, its level (absent for a
  *  single-storey plan) and the building context it is read with (`undefined`: the inert one). */
@@ -29,19 +30,46 @@ export interface LintStorey {
 }
 
 /**
+ * What `lint()` alone hands in: the linked source tree, for {@link BuildingContext.statements}, and the
+ * reader of the roofs of the storeys below (`roofsAbove`, `./roofs-above.ts`). This file must not import
+ * that reader: `describe()` builds these contexts too, so the compile path (`src/compile-path.ts`) reaches
+ * this file, and the playground's compiler chunk would carry the roof geometry.
+ */
+export interface LintOnly {
+  plan?: PlanNode;
+  roofs?: RoofReader;
+}
+
+/** A context built without the reader knows nothing of the roofs, and must not answer that there are none. */
+const noReader = (): never => {
+  throw new Error("this building context was built without the roof reader that lint() hands in (roofsAbove)");
+};
+
+/**
  * The storeys of a resolved plan as `lint()` reads them: one per `level` in level order, each
  * with its {@link buildingContexts} entry, or the plan itself with the inert context. The dwelling
  * reading (PS2.18) is read once over every storey's rooms and recorded only when the plan is not a
- * dwelling, so a dwelling's contexts are exactly the ones they were.
+ * dwelling, so a dwelling's contexts are exactly the ones they were. `lint()` hands in what only its rules
+ * read ({@link LintOnly}).
  */
-export function lintStoreys(ir: ResolvedPlan, levels: readonly ResolvedLevel[], tolMm: number): LintStorey[] {
+export function lintStoreys(
+  ir: ResolvedPlan,
+  levels: readonly ResolvedLevel[],
+  tolMm: number,
+  { plan, roofs }: LintOnly = {},
+): LintStorey[] {
   const storeyIrs = levels.length > 0 ? levels.map((l) => l.ir) : [ir];
   const nonResidential =
     dwellingReading(storeyIrs.flatMap((p) => p.elements.filter((e): e is RRoom => e.kind === "room"))) ===
     "non-residential";
   if (levels.length > 0) {
-    const byLevel = buildingContexts(levels, tolMm);
+    const byLevel = buildingContexts(levels, tolMm, roofs);
     if (nonResidential) for (const b of byLevel.values()) b.dwelling = "non-residential";
+    if (plan)
+      for (const [level, b] of byLevel) {
+        b.statements = plan.body.flatMap((s) => (s.kind !== "level" ? [s] : s.level === level ? s.body : []));
+        b.components = plan.components;
+      }
     return levels.map((l) => ({ ir: l.ir, level: l.level, building: byLevel.get(l.level) }));
   }
   return [{ ir, building: nonResidential ? { ...NO_BUILDING, dwelling: "non-residential" } : undefined }];
@@ -53,7 +81,11 @@ export function lintStoreys(ir: ResolvedPlan, levels: readonly ResolvedLevel[], 
  * entrance of its own, which rooms a shaft delivers you into. Computed once for the whole
  * building so no rule re-derives it, and deterministic (levels are already ascending).
  */
-export function buildingContexts(levels: readonly ResolvedLevel[], tolMm: number): Map<number, BuildingContext> {
+export function buildingContexts(
+  levels: readonly ResolvedLevel[],
+  tolMm: number,
+  roofs?: RoofReader,
+): Map<number, BuildingContext> {
   const inputs = levels.map((l) => ({ level: l.level, ir: l.ir }));
   const connections = verticalConnections(inputs);
   const peerIds = new Set(connections.map((c) => c.id));
@@ -97,7 +129,17 @@ export function buildingContexts(levels: readonly ResolvedLevel[], tolMm: number
   const out = new Map<number, BuildingContext>();
   // One re-measure budget for the whole building, not one per storey.
   const attributionMeasures = { left: MAX_ATTRIBUTION_MEASURES, storeys: levels.length };
-  for (const l of levels) {
+  // One count of lint's own drawing for the whole building, as `compile()` sums its storeys.
+  const drawn = [0, 0, 0, 0];
+  // What reading each storey's footprint once costs: its elements, its polygon rooms' corners, its walls' points.
+  const footprintCost = levels.map(({ ir }) =>
+    ir.walls.reduce(
+      (n, w) => n + w.points.length,
+      ir.elements.reduce((n, e) => n + 1 + (e.kind === "room" ? ((e as RRoom).poly?.length ?? 0) : 0), 1),
+    ),
+  );
+  const above = roofs?.(levels) ?? noReader;
+  levels.forEach((l, i) => {
     out.set(l.level, {
       multiStorey: true,
       storeyCount: levels.length,
@@ -105,9 +147,17 @@ export function buildingContexts(levels: readonly ResolvedLevel[], tolMm: number
       arrivalRooms: reach.arrivalRooms.get(l.level) ?? [],
       arrivalShafts: runs.get(l.level) ?? [],
       attributionMeasures,
+      drawn,
       ...(fromBelow.has(l.level) ? { enteredFromBelow: true } : {}),
       // Levels arrive ascending, so the first is the lowest.
-      ...(l === levels[0] ? { lowestStorey: true as const } : {}),
+      ...(i === 0 ? { lowestStorey: true as const } : {}),
+      ...(i > 0 ? { roofs: () => above(i) } : {}),
+      ...(i > 0 && l.level > 0
+        ? {
+            lawnInAir: (p: Point, spend: (n: number) => boolean) =>
+              levels.slice(0, i).every((b, j) => spend(footprintCost[j]!) && !onFootprint(p, b.ir)),
+          }
+        : {}),
       shaftNeighbours: neighbours.find((x) => x.level === l.level)!.m,
       reachableLevels: reach.reachable,
       landedShafts: reach.landed?.get(l.level) ?? new Set<string>(),
@@ -115,6 +165,6 @@ export function buildingContexts(levels: readonly ResolvedLevel[], tolMm: number
       grounded: grounded(l.level),
       roofDoors: ground.notWayIn(l.level),
     });
-  }
+  });
   return out;
 }

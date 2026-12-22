@@ -113,12 +113,18 @@ const SLOW_ALLOWED: Record<string, string> = {
     "the three `watch` tests spawn the CLI and wait for a save to be recompiled and reported",
   "test/cli-validate-next.test.ts":
     "every example x variant through the CLI validate path, output compared with and without `next`",
+  "test/drawing-meter.test.ts":
+    "whole-compile caps crossed by storeys that each fit, in plan and iso; 125 s under the nightly's coverage",
   "test/drawing-budget.test.ts": "corpus sweep: drawn units against the drawing budget for every example",
+  "test/repair-fix-corpus.test.ts":
+    "every example through the CLI repair and fix paths, both streams in human and JSON mode, digested",
   "test/finish-furnish-bounds.test.ts":
     "a generated-rows property plus the wet-room sweep (its counts), each candidate compile-checked",
   "test/finish-levels.test.ts":
     "the compile-check count over every storey of the corpus, and a generated-storeys property",
   "test/finish-sheet-degrade.test.ts": "sheet-stage candidates measured on every example and every planted refusal",
+  "test/fuzz.test.ts":
+    "three round-trip properties (finish fixpoint, finish never worse, repair idempotent) at the nightly's FC_SCALE=10, 300 s each",
   "test/huge-coordinates.test.ts":
     "one case: transit-hall scaled x1000 must be refused with E_OUT_OF_RANGE, never thrown",
   "test/keep-byte-identity.test.ts": "digest and evaluation steps of every corpus file (the weak keep law)",
@@ -127,6 +133,8 @@ const SLOW_ALLOWED: Record<string, string> = {
   "test/label-placement-oracle.test.ts":
     "oracle against the placer on every corpus storey, on named families and on a pile of identical rooms",
   "test/label-wrap.test.ts": "the wrap law over the corpus, and a 120-run generated narrow-room property",
+  "test/lint-fix-texts.test.ts":
+    "every door the corpus warns about is widened and re-linted; 127 s under the nightly's coverage",
   "test/lint-hint-paste.test.ts": "applies each lint hint and re-lints, walk round included, across the corpus",
   "test/lint-layers.test.ts": "lints the corpus checking every warning is among its rule's codes",
   "test/lint-summary.test.ts":
@@ -134,12 +142,18 @@ const SLOW_ALLOWED: Record<string, string> = {
   "test/net-area-oracle-corpus.test.ts":
     "the net-area oracle over every room of the corpus (its work count is pinned in the test)",
   "test/polygon-overlap-oracle.test.ts": "every pair of rings in each corpus plan, with each eps a caller passes",
+  "test/repair-no-worse.test.ts":
+    "the no-worse law and its census over every corpus plan; 122 s under the nightly's coverage",
   "test/reroll-findrun-oracle.test.ts":
     "two reroll properties over generated sources (new finder against the oracle, 300 s each)",
   "test/shaft-equivariance.test.ts": "one test per bound: shaft facts under the D4 group, each over a corpus plan",
+  "test/sheet-annotations.test.ts":
+    "900 crowded opening tags placed at every scale finish tries; 247 s under the nightly's coverage",
   "test/stages.test.ts": "the stage of every diagnostic over every example, and the held-back counts per stage",
   "test/step-budget.test.ts":
     "every clean corpus plan spends at most 1/100 of the step budget, every error demo at most 1/10",
+  "test/suggest.test.ts":
+    "each suggestion's first candidate pasted and re-linted over the corpus; 128 s under the nightly's coverage",
   "test/taste-budget.test.ts": "the taste charge against its budget on every corpus plan, and the skip behaviour",
   "test/taste-digests.test.ts":
     "taste digests: a profile that inherits generic must report generic's numbers, over the corpus",

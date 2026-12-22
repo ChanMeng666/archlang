@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import Ajv2020 from "ajv/dist/2020.js";
 import { describe, expect, it } from "vitest";
 import { adaptPlan, type Scene3D, validateScene3D } from "../src/index.js";
-import { EXAMPLES_LIST, WORLD } from "./corpus.js";
+import { EXAMPLES_LIST, REPO, WORLD } from "./corpus.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const schema = JSON.parse(readFileSync(join(HERE, "../src/scene3d/scene3d.schema.json"), "utf8"));
@@ -21,7 +21,7 @@ const scenes: Array<[string, Scene3D]> = EXAMPLES_LIST.flatMap(([n, s]) => {
   return r.ok ? [[n, JSON.parse(JSON.stringify(r.scene)) as Scene3D] as [string, Scene3D]] : [];
 });
 
-describe("Scene3D v0: the schema and the validator agree", () => {
+describe("Scene3D v1: the schema and the validator agree", () => {
   it("adapts the whole corpus", () => {
     expect(scenes.length).toBe(EXAMPLES_LIST.length);
   });
@@ -55,11 +55,23 @@ describe("Scene3D v0: the schema and the validator agree", () => {
       true,
     ],
     ["a missing required field", set((s) => Reflect.deleteProperty(s.levels[0].walls[0], "height")), true],
-    ["a wrong version", set((s) => Object.assign(s, { version: 1 })), true],
+    ["a wrong version", set((s) => Object.assign(s, { version: 0 })), true],
     ["an empty id", set((s) => Object.assign(s.levels[0].walls[0], { id: "" })), true],
     // `mirror` is recorded only as `true` (cards V5/V6): never a string, never `false`.
     ["a non-boolean mirror", set((s) => Object.assign(s.levels[0].furniture[0], { mirror: "yes" })), true],
     ["a false mirror", set((s) => Object.assign(s.levels[0].furniture[0], { mirror: false })), true],
+    // Card DS12: `meta.groundZ` and a level's `axes`.
+    ["a millimetre float groundZ", set((s) => Object.assign(s.meta, { groundZ: 0.5 })), true],
+    ["an unknown axis", set((s) => Object.assign(s.levels[0], { axes: [{ axis: "z", pos: 0, label: "1" }] })), true],
+    ["an empty axis label", set((s) => Object.assign(s.levels[0], { axes: [{ axis: "x", pos: 0, label: "" }] })), true],
+    [
+      "a millimetre float axis",
+      set((s) => Object.assign(s.levels[0], { axes: [{ axis: "y", pos: 0.5, label: "A" }] })),
+      true,
+    ],
+    // Card RM6.1b: a level's `slab`, integer µm like every length.
+    ["a millimetre float slab", set((s) => Object.assign(s.levels[0], { slab: 320.5 })), true],
+    ["a zero slab", set((s) => Object.assign(s.levels[0], { slab: 0 })), true],
     // What a JSON Schema cannot state, the validator still catches.
     [
       "an opening hosted by no wall",
@@ -86,6 +98,161 @@ describe("Scene3D v0: the schema and the validator agree", () => {
       expect(validateScene3D(bad).length, `${n} points`).toBeGreaterThan(0);
       expect(schemaValid(bad), `${n} points`).toBe(false);
     }
+  });
+
+  // Card RM6.1b: no shipped example writes a `slab`, so the corpus never shows `Level.slab`. The
+  // core's RM6.1 fixture does (320 mm on two of its three storeys): both judges accept it.
+  it("accepts a level's `slab` (the core's slab-clear fixture)", () => {
+    const r = adaptPlan(readFileSync(join(REPO, "test/fixtures/slab-clear/levels.arch"), "utf8"), { world: WORLD });
+    if (!r.ok) throw new Error(r.refusal.code);
+    const sc = JSON.parse(JSON.stringify(r.scene));
+    expect(sc.levels.map((l: any) => l.slab)).toEqual([undefined, 320_000, 320_000]);
+    expect(schemaValid(sc) ? [] : schemaValid.errors).toEqual([]);
+    expect(validateScene3D(sc)).toEqual([]);
+  });
+
+  it("checks roof window structure, host, plane, and containment including a notch", () => {
+    const r = adaptPlan(readFileSync(join(HERE, "fixtures/roofs/window-gable.arch"), "utf8"));
+    if (!r.ok) throw new Error(r.refusal.message);
+    const sc = r.scene;
+    expect(schemaValid(sc)).toBe(true);
+    expect(validateScene3D(sc)).toEqual([]);
+    const plant = (patch: object, shape = false) => {
+      const bad = structuredClone(sc);
+      const w = bad.levels[0]?.roofWindows?.[0];
+      if (!w) throw new Error("missing window");
+      Object.assign(w, patch);
+      expect(schemaValid(bad)).toBe(!shape);
+      expect(validateScene3D(bad).length).toBeGreaterThan(0);
+    };
+    plant({ roof: "absent" });
+    plant({ plane: 99 });
+    plant({ plane: -1 }, true);
+    plant({ status: "new" }, true);
+    plant(
+      {
+        footprint: [
+          [0, 0],
+          [0, 1],
+          [1, 1],
+        ],
+      },
+      true,
+    );
+    plant(
+      {
+        footprint: [
+          [0, 0],
+          [1.5, 0],
+          [1, 1],
+          [0, 1],
+        ],
+      },
+      true,
+    );
+    plant({
+      footprint: [
+        [-100, 0],
+        [100, 0],
+        [100, 200],
+        [-100, 200],
+      ],
+    });
+    const mono = adaptPlan(readFileSync(join(HERE, "fixtures/roofs/window-mono.arch"), "utf8"));
+    if (!mono.ok) throw new Error(mono.refusal.message);
+    const plane = mono.scene.levels[0]?.roofs[0]?.planes?.[0];
+    if (!plane) throw new Error("missing plane");
+    // Window spans x 3700..4700, y 2900..3700 mm. A 200 mm notch in the
+    // north edge reaches its middle while all four corners remain inside.
+    plane.ring = [
+      [0, 0],
+      [4100000, 0],
+      [4100000, 3300000],
+      [4300000, 3300000],
+      [4300000, 0],
+      [12000000, 0],
+      [12000000, 8000000],
+      [0, 8000000],
+    ];
+    plane.z = plane.ring.map(() => 0);
+    plane.edges = plane.ring.map(() => "verge");
+    expect(validateScene3D(mono.scene).map((e) => e.path)).toEqual(["/levels/0/roofWindows/0/footprint"]);
+    plane.ring[2]![1] = plane.ring[3]![1] = 2900001;
+    expect(validateScene3D(mono.scene)).toEqual([]);
+  });
+
+  it("accepts windows that touch their plane's edge, straight, oblique and turned", () => {
+    const read = (name: string) => readFileSync(join(HERE, `fixtures/roofs/window-${name}.arch`), "utf8");
+    const at = (name: string, from: string, to: string) => {
+      const src = read(name);
+      expect(src).toContain(from);
+      return src.replace(from, to);
+    };
+    // Plan depth 1600 · cos 60° = 800 mm. North slope y 0..4000: flush with the eaves at 400, with the ridge at 3600.
+    // On the hip from (0,0) the left lower corner (x - 500, y + 400) meets x = y at x = y + 900.
+    for (const src of [
+      read("rotated"),
+      at("gable", "at (2800,1900)", "at (2800,400)"),
+      at("gable", "at (2800,1900)", "at (2800,3600)"),
+      at("hip", "at (2850,1900)", "at (2800,1900)"),
+    ]) {
+      const r = adaptPlan(src);
+      if (!r.ok) throw new Error(r.refusal.message);
+      expect(r.scene.levels[0]?.roofWindows?.length).toBeGreaterThan(0);
+      expect(validateScene3D(r.scene)).toEqual([]);
+    }
+  });
+
+  // Card RM9.77: no shipped example declares roof planes.
+  it("accepts declared roof planes and an authored wall height, and rejects each field broken", () => {
+    const r = adaptPlan(
+      readFileSync(join(REPO, "packages/archlang-3d/test/fixtures/roofs/gable-cottage.arch"), "utf8"),
+      { world: WORLD },
+    );
+    if (!r.ok) throw new Error(r.refusal.code);
+    const sc = JSON.parse(JSON.stringify(r.scene));
+    expect(validateScene3D(sc)).toEqual([]);
+    expect(schemaValid(sc) ? [] : schemaValid.errors).toEqual([]);
+    expect(sc.levels[0].walls.map((w: any) => [w.id, w.heightAuthored])).toEqual([
+      ["shell", undefined],
+      ["mid", undefined],
+      ["ch", true],
+    ]);
+    const plants: Array<[string, (roof: any, level: any) => void, boolean]> = [
+      ["an unknown form", (f) => Object.assign(f, { form: "hip" }), true],
+      ["an unknown edge word", (f) => f.planes[0].edges.splice(0, 1, "ridge"), true],
+      ["a millimetre float height", (f) => f.planes[0].z.splice(0, 1, 0.5), true],
+      ["a plane of two points", (f) => f.planes[0].ring.splice(2), true],
+      ["a false heightAuthored", (_, lv) => Object.assign(lv.walls[0], { heightAuthored: false }), true],
+      ["fewer heights than points", (f) => f.planes[0].z.pop(), false],
+      ["a pitched roof without planes", (f) => delete f.planes, false],
+      // Card DS23: a plane's declared datum, integer micrometres, a line of two points, the core's sources.
+      ["a millimetre float datum", (f) => Object.assign(f.planes[0].datum, { z: 2600.5 }), true],
+      ["an unknown datum source", (f) => Object.assign(f.planes[0].datum, { source: "ridge" }), true],
+      ["a datum line of one point", (f) => f.planes[0].datum.line.splice(1), true],
+      ["a datum without its source", (f) => delete f.planes[0].datum.source, true],
+      ["an unknown key in a datum", (f) => Object.assign(f.planes[0].datum, { side: "left" }), true],
+      ["a datum line of three points", (f) => f.planes[0].datum.line.push([0, 0]), true],
+      [
+        "a datum with no line, its z a float",
+        (f) => {
+          delete f.planes[0].datum.line;
+          f.planes[0].datum.z = 0.5;
+        },
+        true,
+      ],
+    ];
+    for (const [name, plant, schemaSees] of plants) {
+      const bad = structuredClone(sc);
+      plant(bad.levels[0].roofs[0], bad.levels[0]);
+      expect(validateScene3D(bad).length, name).toBeGreaterThan(0);
+      if (schemaSees) expect(schemaValid(bad), name).toBe(false);
+    }
+    // A datum with no line (a flat patch's) is whole: both judges accept it.
+    const noLine = structuredClone(sc);
+    delete noLine.levels[0].roofs[0].planes[0].datum.line;
+    expect(validateScene3D(noLine)).toEqual([]);
+    expect(schemaValid(noLine) ? [] : schemaValid.errors).toEqual([]);
   });
 
   // Card RM1.2g: no shipped example has a `winders` landing, so the corpus never shows the field.
@@ -120,6 +287,42 @@ describe("Scene3D v0: the schema and the validator agree", () => {
       expect(schemaValid(bad), name).toBe(false);
     }
   });
+
+  // Card RM9.77: no shipped example has a roof carried onto the storey above; issue #1731's attic does.
+  it("accepts a roof carried onto the storey above, and rejects each field broken", () => {
+    const r = adaptPlan(readFileSync(join(REPO, "packages/archlang-3d/test/fixtures/roofs/gable-attic.arch"), "utf8"), {
+      world: WORLD,
+    });
+    if (!r.ok) throw new Error(r.refusal.code);
+    const sc = JSON.parse(JSON.stringify(r.scene));
+    expect(sc.levels[1].carried).toHaveLength(1);
+    expect(validateScene3D(sc)).toEqual([]);
+    expect(schemaValid(sc) ? [] : schemaValid.errors).toEqual([]);
+    const plants: Array<[string, (c: any, s: any) => void, boolean]> = [
+      ["a millimetre float drop", (c) => Object.assign(c, { drop: 2570.5 }), true],
+      ["empty room list", (c) => Object.assign(c, { outlinedRooms: [] }), true],
+      ["unknown room", (c) => Object.assign(c, { outlinedRooms: ["missing"] }), false],
+      ["no drop", (c) => Object.assign(c, { drop: 0 }), true],
+      ["a box of three", (c) => c.box.pop(), true],
+      ["a negative roof index", (c) => Object.assign(c, { roof: -1 }), true],
+      ["an unknown key", (c) => Object.assign(c, { planes: [] }), true],
+      ["an empty list", (_, s) => Object.assign(s.levels[1], { carried: [] }), true],
+      ["a roof the storey below does not have", (c) => Object.assign(c, { roof: 1 }), false],
+      ["a storey that is not below", (c) => Object.assign(c, { level: 3 }), false],
+      [
+        "a flat roof",
+        (_, s) => Object.assign(s.levels[0].roofs[0], { form: "flat", planes: undefined, fields: undefined }),
+        false,
+      ],
+    ];
+    for (const [name, plant, schemaSees] of plants) {
+      const bad = JSON.parse(JSON.stringify(sc));
+      plant(bad.levels[1].carried[0], bad);
+      const sane = JSON.parse(JSON.stringify(bad));
+      expect(validateScene3D(sane).length, name).toBeGreaterThan(0);
+      if (schemaSees) expect(schemaValid(sane), name).toBe(false);
+    }
+  }, 60_000);
 
   for (const [name, mutate, schemaSees] of PLANTS) {
     it(`rejects ${name}`, () => {

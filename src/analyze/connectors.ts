@@ -342,10 +342,8 @@ export function connectorConnection(
   const hostCategory = c.host?.category ?? "";
   // A connector that is not ON its host — a free `door at` far from every wall is still
   // given the nearest segment — has no faces of its own: it keeps the edge-touch answer and
-  // straddles nothing. The tolerance is `hostInfoForWalls`' own on-wall test. (The 3+-room
-  // policy probes it as it always has.)
-  const onHost =
-    c.host !== null && distPointToWallSegment(c.at, c.host) <= c.host.thickness / 2 + Math.max(c.host.thickness, 1);
+  // straddles nothing. (The 3+-room policy probes it as it always has.)
+  const onHost = isOnHost(c);
   let between: string[];
   let ambiguous = false;
   if (touching.length < 3) {
@@ -359,6 +357,32 @@ export function connectorConnection(
   }
   const straddles = faces && onHost ? straddledRooms(faces, roomRects) : undefined;
   return straddles ? { between, ambiguous, straddles } : { between, ambiguous };
+}
+
+/** Is the connector ON its host wall? A free `door at` far from every wall is still given the
+ *  nearest segment. The tolerance is `hostInfoForWalls`' own on-wall test. */
+function isOnHost(c: Pick<AccessConnector, "at" | "host">): boolean {
+  return (
+    c.host !== null && distPointToWallSegment(c.at, c.host) <= c.host.thickness / 2 + Math.max(c.host.thickness, 1)
+  );
+}
+
+/**
+ * Does connector `c` open from room `id` onto no floor at all: on its host, the face probe on
+ * one side of the host lands on room `id`'s floor and the other on no room's floor
+ * ({@link connectorFaces})? Only then is "there is no floor behind it" a fact; a connector
+ * whose far face holds a room it does not touch (behind a thick wall drawn to its faces)
+ * joins nothing for another reason. `W_ROOM_UNREACHABLE` reads it.
+ */
+export function opensOntoNoFloor(
+  c: Pick<AccessConnector, "at" | "host"> & { width?: number },
+  id: string,
+  roomRects: Map<string, RoomBox>,
+): boolean {
+  const faces = connectorFaces(c, roomRects);
+  if (faces === null || !isOnHost(c)) return false;
+  const [a, b] = faces;
+  return (a.holders.length === 0 && b.holders.includes(id)) || (b.holders.length === 0 && a.holders.includes(id));
 }
 
 /** Do the open segments p1–p2 and q1–q2 cross (a proper crossing, not a touch)? */

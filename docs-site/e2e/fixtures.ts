@@ -17,8 +17,21 @@ import { expect, type Page } from "@playwright/test";
 // The compiler and the CLI's own per-storey naming law, both imported rather than
 // re-implemented: the storey routes below are exactly what `arch compile` would write,
 // so a drift between the site's file names and the CLI's fails as a 404 here.
-import { compile } from "../../src/index.js";
 import { levelTarget } from "../../src/cli/io.js";
+import {
+  compile,
+  describe,
+  EXPORT_FORMATS,
+  extractArchBlocks,
+  lint,
+  parse,
+  REL_DIRS,
+  repair,
+  THEMES,
+} from "../../src/index.js";
+import { adrFiles } from "../adr-pages.mjs";
+import { DEMOS } from "../demos.mjs";
+import { featuresPage } from "../features.mjs";
 
 /** Repo root, from this file (`docs-site/e2e/`). */
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -50,6 +63,23 @@ export const SITE_PAGE_ROUTES: ReadonlyArray<{ route: string; source: string }> 
   ([src, dest]) => ({ route: `/${dest}`, source: src }),
 );
 
+/**
+ * Every HTML page sync-docs publishes, as `{ route, source }`: each PAGES and SITE_PAGES page, the
+ * ADR index (generated, so `source` is null) and each ADR (`adrFiles`, the function sync-docs
+ * itself calls to choose them) — the routes the sitemap lists.
+ */
+export const DOC_PAGES: ReadonlyArray<{ route: string; source: string | null }> = [
+  ...[...PAGE_ROUTES, ...SITE_PAGE_ROUTES].map(({ route, source }) => ({
+    route: route.replace(/(index)?\.md$/, ""),
+    source,
+  })),
+  { route: "/adr", source: null },
+  ...adrFiles(join(ROOT, "docs", "adr")).map((f) => ({
+    route: `/adr/${f.replace(/\.md$/, "")}`,
+    source: `docs/adr/${f}`,
+  })),
+];
+
 /** How many rows `table` declares in sync-docs.mjs, counted line by line (a second reading of the table). */
 export function tableRowCount(table: string): number {
   const block = new RegExp(`const ${table} = \\[([\\s\\S]*?)\\n\\];`).exec(syncSrc);
@@ -71,17 +101,100 @@ export interface HomeHero {
  * suite compares the page with what the build emitted, never with the gallery's own files.
  */
 export function homeHero(): HomeHero {
+  return homeData<{ hero: HomeHero }>().hero;
+}
+
+/**
+ * Wait until Vue has taken over the server-rendered page. A control pressed before that does
+ * nothing (a button) or is reset when the app mounts (a range input), and an assertion that already
+ * holds on the server's HTML does not wait for it.
+ */
+export async function hydrated(page: Page): Promise<void> {
+  await page.waitForFunction(
+    () => !!(document.getElementById("app") as (HTMLElement & { __vue_app__?: unknown }) | null)?.__vue_app__,
+  );
+}
+
+/**
+ * The whole `HOME` out of the GENERATED `docs-site/.vitepress/theme/home-data.js` (HOME_PROOFS in
+ * sync-docs.mjs): what the Why cards' demos show, so a spec checks the page against the build.
+ */
+export function homeData<T>(): T {
   const file = join(ROOT, "docs-site", ".vitepress", "theme", "home-data.js");
   const m = /export const HOME = (\{[\s\S]*?\n\});\n/.exec(readFileSync(file, "utf8"));
   if (!m) throw new Error(`could not find \`export const HOME = { … };\` in ${file} — run the docs build first`);
-  return (JSON.parse(m[1]!) as { hero: HomeHero }).hero;
+  return JSON.parse(m[1]!) as T;
 }
 
 /**
  * The 3D preview's lines and plans, read the way sync-docs.mjs reads them (the package's constants
  * and `docs-site/public/3d/manifest.json`), so a spec checks the page against the same source.
  */
-export { HOME_3D_PLAN, previewLines, threeDAssets, VIEW3D_PARAM } from "../three-d.mjs";
+export { HOME_3D_PLAN, pageOrder, previewLines, threeDAssets, VIEW3D_PARAM } from "../three-d.mjs";
+
+/**
+ * The /words page's words, sentences and alt texts, in its order, and the route its pictures are
+ * served under, as sync-docs.mjs reads them (`docs-site/words.mjs`).
+ */
+export { PICTURE_ROUTE, WORDS } from "../words.mjs";
+
+/**
+ * The /features page's tiles, in its order, and the route its pictures are served under
+ * (`docs-site/features.mjs`).
+ */
+export { FEATURES, PICTURE_ROUTE as FEATURE_PICTURES } from "../features.mjs";
+
+/** A /features tile as the page shows it: what `featuresPage()` derives, not the hand-written table. */
+export type FeatureCard = {
+  key: string;
+  title: string;
+  sentence: string;
+  link: { href: string; text: string };
+  pictures: Array<{ src: string; alt: string; caption?: string }>;
+  /** A demo tile's demo (card RM9.244, `docs-site/demos.mjs`), which it plays in place of its pictures. */
+  demo?: string;
+};
+/**
+ * Every page a simulated demo is embedded on, and which demo: the `<SimDemo which="…" />` tags in the
+ * site's page sources (the hand-written pages, and the canonical docs' site copies sync-docs writes),
+ * plus each demo's own page from `docs-site/demos.mjs`, so a page that writes the tag is covered; one that puts a demo on it
+ * another way (a /features tile) is not.
+ */
+export const DEMO_PAGES: ReadonlyArray<{ route: string; key: string }> = (() => {
+  const dir = join(ROOT, "docs-site");
+  const found = readdirSync(dir)
+    .filter((f) => f.endsWith(".md"))
+    .flatMap((f) =>
+      [...readFileSync(join(dir, f), "utf8").matchAll(/<SimDemo which="([a-z]+)" \/>/g)].map((m) => ({
+        route: f === "index.md" ? "/" : `/${f.slice(0, -".md".length)}`,
+        key: m[1]!,
+      })),
+    );
+  const own = (DEMOS as Array<{ key: string; page: string }>).map((d) => ({ route: d.page, key: d.key }));
+  const seen = new Set<string>();
+  return [...own, ...found].filter((p) => !seen.has(`${p.route} ${p.key}`) && seen.add(`${p.route} ${p.key}`));
+})();
+let featureCardsMemo: FeatureCard[] | undefined;
+/**
+ * The /features tiles as sync-docs.mjs derives them for the page (`featuresPage()` on this checkout's
+ * `src/`, as test/docs-features.test.ts runs it): every alt text filled in, the templated ones too
+ * (the facts tile's room count, each theme's name). Derived on first use, once per worker, so the
+ * specs that do not read it do not pay for it.
+ */
+export function featureCards(): FeatureCard[] {
+  featureCardsMemo ??= (featuresPage as unknown as (repo: string, core: object) => { cards: FeatureCard[] })(ROOT, {
+    compile,
+    describe,
+    lint,
+    parse,
+    repair,
+    extractArchBlocks,
+    EXPORT_FORMATS,
+    THEMES,
+    REL_DIRS,
+  }).cards;
+  return featureCardsMemo;
+}
 
 /**
  * The playground's static example pages, read the way sync-docs.mjs reads them: `EXAMPLE_ROWS`

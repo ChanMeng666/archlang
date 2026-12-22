@@ -1,5 +1,6 @@
 /**
- * `archlang3d build | check | manifest | schema | doctor` (card A4; archlang-3d plan §7). Flags are
+ * `archlang3d build | check | section | elevation | roof-plan | manifest | schema | doctor` (cards A4, DS13, DS23;
+ * archlang-3d plan §7). Flags are
  * parsed from `manifest.ts`'s table, so a flag works exactly when the manifest lists it. Exit codes
  * as the core's (ADR 0015, plan §7.3): 0 ok · 1 IO, internal or environment · 2 the plan is refused
  * (`E3D_*`), a check failed (`E3D_VERIFY_FAILED`) or, under `build --strict`, the build has a
@@ -9,10 +10,11 @@
  */
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as core from "@chanmeng666/archlang";
+import { writeArtifact } from "../artifact.js";
 import { adaptPlan } from "../adapter/adapt.js";
 import { type CheckResult, checkGlb, checkScene, checkShells } from "../check/verify.js";
 import { writeGlb } from "../glb/write.js";
@@ -23,6 +25,7 @@ import { loadChromium, PLAYWRIGHT_MISSING } from "../replay/chromium.js";
 import { SWIFTSHADER_ARGS } from "../replay/video.js";
 import { ARCHLANG_3D_VERSION } from "../scene3d/build.js";
 import type { Scene3D } from "../scene3d/types.js";
+import { drawView, type Side, SIDES, type ViewAsk } from "../section/draw.js";
 import { buildManifest, COMMANDS } from "./manifest.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -228,7 +231,7 @@ async function cmdBuild(p: Parsed): Promise<number> {
   }
   try {
     if (out === "-") process.stdout.write(bytes);
-    else writeFileSync(out, bytes);
+    else writeArtifact(out, bytes);
   } catch (e) {
     say(`archlang3d: cannot write ${out}: ${(e as Error).message}`);
     return 1;
@@ -292,6 +295,83 @@ async function cmdCheck(p: Parsed): Promise<number> {
     say(`archlang3d: ${c.ok ? "pass" : "FAIL"} ${c.id}${c.ok ? "" : ` E3D_VERIFY_FAILED: ${c.failures.join("; ")}`}`);
   }
   return ok ? 0 : 2;
+}
+
+/** `section`, `elevation` and `roof-plan`: one SVG sheet; what it leaves out is also said on stderr. */
+function drawn(cmd: "section" | "elevation" | "roof-plan", p: Parsed, ask: ViewAsk): number {
+  const input = onePlan(cmd, p);
+  const json = p.flags.has("--json");
+  const tol = curveTol(p);
+  const asked = p.flags.get("--out") as string | undefined;
+  if (asked === undefined && input === "-") throw new Usage(`${cmd}: reading stdin needs -o <file|->`);
+  if (asked === "-" && json) throw new Usage(`${cmd}: -o - and --json both write stdout; pick one`);
+  let source: string;
+  try {
+    source = readInput(input).toString("utf8");
+  } catch (e) {
+    say(`archlang3d: cannot read ${input}: ${(e as Error).message}`);
+    return 1;
+  }
+  const r = drawView(source, ask, {
+    world: makeNodeWorld(input === "-" ? process.cwd() : dirname(resolve(input))),
+    coreVersion: coreVersion(),
+    ...(tol !== undefined ? { curveTolMm: tol } : {}),
+  });
+  if (!r.ok) {
+    if (json) emit({ ok: false, refusal: r.refusal });
+    say(`archlang3d: ${r.refusal.code}: ${r.refusal.message}`);
+    return 2;
+  }
+  const out = asked ?? `${input.replace(/\.arch$/i, "")}.${r.name}.svg`;
+  try {
+    if (out === "-") process.stdout.write(r.svg);
+    else writeArtifact(out, r.svg);
+  } catch (e) {
+    say(`archlang3d: cannot write ${out}: ${(e as Error).message}`);
+    return 1;
+  }
+  const bytes = Buffer.byteLength(r.svg);
+  const diagnostics = r.warnings.map((w) => ({
+    code: w.code,
+    severity: "warning",
+    level: w.level,
+    message: w.message,
+  }));
+  if (json)
+    emit({
+      ok: true,
+      tool: { name: "archlang3d", version: ARCHLANG_3D_VERSION, archlang: coreVersion() },
+      input: { path: input },
+      view: r.view,
+      sheet: r.sheet,
+      outputs: [{ path: out, format: "svg", bytes, sha256: sha256(r.svg) }],
+      notes: r.notes,
+      assumptions: r.assumptions,
+      diagnostics,
+    });
+  else if (out !== "-") say(`archlang3d: wrote ${out} (${r.sheet.scale}, ${bytes} bytes)`);
+  // A storey's name is the plan's own text: no control character of it reaches the terminal.
+  for (const n of r.notes) {
+    const words = ask.kind === "roof-plan" ? `${n.zh} ${n.en}` : `${n.en} ${n.zh}`;
+    say(`archlang3d: ${words}`.replace(/\p{Cc}/gu, " "));
+  }
+  for (const d of diagnostics) say(`archlang3d: ${d.code}: ${d.message}`);
+  return 0;
+}
+
+function cmdSection(p: Parsed): number {
+  const at = p.flags.get("--at") as string | undefined;
+  return drawn("section", p, { kind: "section", ...(at !== undefined ? { at } : {}) });
+}
+
+function cmdElevation(p: Parsed): number {
+  const side = p.flags.get("--side") as Side | undefined;
+  if (side === undefined || !SIDES.includes(side)) throw new Usage(`elevation: --side takes ${SIDES.join(", ")}`);
+  return drawn("elevation", p, { kind: "elevation", side });
+}
+
+function cmdRoofPlan(p: Parsed): number {
+  return drawn("roof-plan", p, { kind: "roof-plan" });
 }
 
 function cmdManifest(p: Parsed): number {
@@ -389,6 +469,9 @@ async function cmdDoctor(p: Parsed): Promise<number> {
 export const HANDLERS: Readonly<Record<string, (p: Parsed) => number | Promise<number>>> = {
   build: cmdBuild,
   check: cmdCheck,
+  section: cmdSection,
+  elevation: cmdElevation,
+  "roof-plan": cmdRoofPlan,
   manifest: cmdManifest,
   schema: cmdSchema,
   doctor: cmdDoctor,

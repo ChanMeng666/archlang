@@ -1,0 +1,154 @@
+/**
+ * `describe --facts stairs` (borrow plan BW13, issue #1106): the treads and risers each stair on a
+ * storey draws, and the riser they climb the storey on, so a downstream reader (a section tool, a
+ * stair check) reads them instead of recounting the drawing.
+ *
+ * Nothing is re-derived. Each count is the function the drawing's count is: a flight's treads are
+ * {@link drawnTreads} ({@link import("../elements/vertical-glyphs.js").treadCount} of its run, the
+ * glyph's own count and the one the 3D preview builds on), a winder landing's risers are
+ * {@link landingRisers} (the lines {@link import("../vertical.js").winderTreads} draws across it, the
+ * ones the 3D preview cuts its tapered steps on), and the stair's risers are {@link drawnRisers}, the
+ * count `W_STAIR_RISER_TOO_HIGH` judges. The riser is that rule's figure too: the storey height over
+ * those risers, on a `dir up` stair of a storey whose plan authors heights, the only stairs the rule
+ * reads. A winder's going on the walking line is the arc {@link walkingLineArc} that
+ * `W_STAIR_TOO_STEEP` credits a winder landing with, over its winders.
+ *
+ * `W_STAIR_TOO_STEEP` judges a run against the shortest run that climbs the storey, never the
+ * treads drawn, so its verdict and these counts can disagree: a 2900 mm flight up a 2700 mm storey
+ * passes it and draws 10 treads, 11 risers of about 245 mm.
+ *
+ * Reads only; `lint()` never sees it, and it charges nothing to the step meter: a few integer sums
+ * per stair, and at most `MAX_WINDERS - 1` lines per landing.
+ */
+
+import { atMicron } from "../datum.js";
+import type { VerticalDir } from "../ast.js";
+import type { ResolvedPlan, RStair } from "../ir.js";
+import { isBlockStair, verticalsOf } from "../vertical.js";
+import { drawnRisers, drawnTreads, landingRisers, walkingLineArc } from "./stair-facts.js";
+
+/** One flight of a stair, in climbing order. */
+export interface StairStepFlight {
+  /** The tread divisions the plan draws on it: one per 280 mm of its run, rounded, at least two. */
+  treads: number;
+  /** Its risers: one per tread, and one at its head, onto the landing or the floor above. */
+  risers: number;
+}
+
+/** One landing between a block stair's flights, in climbing order. */
+export interface StairStepLanding {
+  /** The tapered steps it is divided into (`landing … winders <n>`); absent on a level landing. */
+  winders?: number;
+  /** The risers drawn across it: n − 1 on a landing of n winders, 0 on a level landing. The riser
+   *  up onto it is the head riser of the flight before it. */
+  risers: number;
+  /** A winder's going on the walking line, the quarter arc of radius `width / 2` round the inner
+   *  corner, over its winders (mm, at 0.001 mm). Present only where winder lines are drawn. */
+  walking_line_going_mm?: number;
+}
+
+/** One stair on a storey: the treads and risers its drawing climbs on. */
+export interface StairStepFact {
+  id: string;
+  dir: VerticalDir;
+  /** Every flight's treads, summed. */
+  treads: number;
+  /** Every riser the stair draws: each flight's, and those drawn across its winder landings. */
+  risers: number;
+  /** The storey height over {@link risers} (mm, at 0.001 mm): the riser `W_STAIR_RISER_TOO_HIGH`
+   *  judges, equal on every flight. Only on a `dir up` stair of a plan that authors its heights:
+   *  a `dir down` stop is the flight from the storey below, reported on the storey it climbs from. */
+  riser_mm?: number;
+  /** Each flight in climbing order; one on a straight stair. */
+  flights: StairStepFlight[];
+  /** Each landing between flights in climbing order; none on a straight stair. */
+  landings: StairStepLanding[];
+  /**
+   * The clear height over a stair that arrives on THIS storey under the roof of a storey below (product
+   * roadmap RM9.298, `src/analyze/stair-headroom.ts`): present only there. Read by `describe()` alone;
+   * `describeWithoutClearHeights` does not read the `stairs` fact.
+   */
+  under_roof?: StairUnderRoofFact;
+}
+
+/**
+ * The least clear height over a stair that arrives under the roof of a storey below, mm above the floor it
+ * arrives on (at 0.001 mm): at its head, along the edge where its top step meets that floor across the
+ * flight's width, and over its whole footprint. Floor past the line where that roof meets this floor counts
+ * 0. Each is capped at the storey's clear height, as `describe --facts headroom` caps it.
+ *
+ * `W_STAIR_HEADROOM_LOW` judges the roof, not that cap: it warns only when the roof itself is below
+ * `stairHeadroomMm` at the stair's head, and then prints this head figure, the headroom there. A low ceiling
+ * alone (a storey above whose slab leaves less clear height than the roof does) is the clear-height rules' to
+ * report: under a 50° gable 2553.20 mm over a stair's head, an attic 2100 mm high under a 220 mm slab reads
+ * 1880 mm here, and the stair rule says nothing.
+ *
+ * Where the roof declares no lining above this floor the height is read to its OUTER surface, so the figure
+ * is an upper limit: `unlined` is `true` and the keys say `at_most`. The clear height is lower by the roof's
+ * build-up, by how much nobody declared, so such a figure never says there is enough headroom. A roof that
+ * declares its lining gives `head_mm` and `flight_mm`, measured to the lining.
+ */
+export type StairUnderRoofFact =
+  | {
+      /** The storey whose roof it is. */
+      roof_level: number;
+      unlined: true;
+      /** The head's height is at most this; less by the roof's build-up. */
+      head_at_most_mm: number;
+      /** The flight's height is at most this; less by the roof's build-up. */
+      flight_at_most_mm: number;
+      /** The stair or its void goes more than 1 mm past the line where the roof meets this floor (`W_STAIR_PAST_ROOF`). */
+      past_line?: true;
+    }
+  | {
+      roof_level: number;
+      head_mm: number;
+      flight_mm: number;
+      past_line?: true;
+    }
+  | {
+      /** Not measured: two roofs of the storeys below stand over the stair (`overlapping-ceilings`), some
+       *  of it has no single roof over it (`partly-uncovered`), or the reading passed the step budget
+       *  (`budget`). At that budget's edge `lint()` and `describe()` can part: `lint()` reads the roofs and
+       *  the stairs under a meter each, `describe()` both under one, so one can finish where the other stops. */
+      omitted: "overlapping-ceilings" | "partly-uncovered" | "budget";
+    };
+
+/** One stair's steps, on a storey `ir`. */
+function stairSteps(v: RStair, ir: ResolvedPlan): StairStepFact {
+  const treads = drawnTreads(v);
+  const risers = drawnRisers(v);
+  const across = landingRisers(v);
+  const rise = ir.storeyHeight;
+  return {
+    id: v.id,
+    dir: v.dir,
+    treads: treads.reduce((n, t) => n + t, 0),
+    risers,
+    ...(v.dir === "up" && ir._heightsAuthored && rise > 0 ? { riser_mm: atMicron(rise / risers) } : {}),
+    flights: treads.map((t) => ({ treads: t, risers: t + 1 })),
+    landings: isBlockStair(v)
+      ? v.landings.map((l, i): StairStepLanding => {
+          const r = across[i]!;
+          if (l.winders === undefined) return { risers: r };
+          return {
+            winders: l.winders,
+            risers: r,
+            ...(r > 0 ? { walking_line_going_mm: atMicron(walkingLineArc(v.width) / l.winders) } : {}),
+          };
+        })
+      : [],
+  };
+}
+
+/** Every stair on the storey `ir`, in source order: `[]` when it has none. `underRoof` gives, by stair, what
+ *  {@link StairStepFact.under_roof} reads. */
+export function stairStepFacts(ir: ResolvedPlan, underRoof?: ReadonlyMap<RStair, StairUnderRoofFact>): StairStepFact[] {
+  return verticalsOf(ir)
+    .filter((v): v is RStair => v.kind === "stair")
+    .map((v) => {
+      const fact = stairSteps(v, ir);
+      const under = underRoof?.get(v);
+      return under ? { ...fact, under_roof: under } : fact;
+    });
+}

@@ -1,0 +1,10 @@
+# The twin of cn-kitchen-small.arch. Extending the room by 50 mm gives 3.5 m2 between wall faces.
+plan "Kitchen large enough" {
+  units mm
+  grid 50
+  wall id=shell exterior thickness 200 { (0,0) (2200,0) (2200,1950) (0,1950) close }
+  room id=r_kit at (0,0) size 2200x1950 label "Kitchen" uses kitchen
+  door id=d_entry at (1100,1950) width 900 wall shell
+  window at (1100,0) width 900 wall shell
+  furniture id=f_sink kitchen_sink at (800,100) size 600x600
+}

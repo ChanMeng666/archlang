@@ -1,12 +1,22 @@
 /** scripts/merge-train.mjs: land several reviewed PRs with one full CI run, the three laws kept. */
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import * as train from "../scripts/merge-train.mjs";
 import { mkTmp } from "./helpers/tmp.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 
 const {
   approvedAt,
@@ -294,13 +304,56 @@ describe("pure cores", () => {
     ).toBe(true);
   });
 
+  it("law 3 is waived for one member when main brought and the merge changed only low-tier paths", () => {
+    const med = { number: 1, tier: "medium" };
+    const records = { paths: ["docs/plans/x/cards.md"] };
+    const one = (changed: unknown, brought: unknown = records) =>
+      law3({ members: [med], headTree: A, memberTree: B, changed, brought });
+    expect(one({ paths: ["docs/plans/x/cards.md", ".claude/rules/y.md"] })).toEqual({
+      required: false,
+      why: "one member, main brought only low-tier paths, and the train tree differs from its reviewed tree only in low-tier paths (2)",
+    });
+    expect(one({ paths: ["docs/plans/x.md", "src/a.ts"] })).toEqual({
+      required: true,
+      why: "one member, but the merged tree differs from the pinned one in src/a.ts",
+    });
+    // Either condition alone proves nothing: main brought code, the merge changed only records (a
+    // resolution that dropped main's code changes no path against the pin).
+    expect(one(records, { paths: ["docs/plans/x.md", "src/b.ts"] })).toEqual({
+      required: true,
+      why: "one member, but main brought src/b.ts",
+    });
+    // Fail closed: an unread, broken or empty answer on either side asks for the review.
+    expect(one({ error: `commit ${C} is missing` }).why).toBe(
+      `one member, but where the merged tree differs from the pinned one could not be read (commit ${C} is missing)`,
+    );
+    expect(one(records, { error: "2 merge bases" }).why).toBe(
+      "one member, but what main brought could not be read (2 merge bases)",
+    );
+    for (const bad of [undefined, null, { paths: "docs/plans/x.md" }, { paths: ["docs/plans/x.md", ""] }]) {
+      expect(one(bad).required).toBe(true);
+      expect(law3({ members: [med], headTree: A, memberTree: B, changed: records, brought: bad }).required).toBe(true);
+    }
+    // An empty `changed` for different trees is a broken answer; an empty `brought` is a main that brought
+    // nothing (treeDiff answers `[]` only for equal trees).
+    expect(one({ paths: [] }).why).toBe("one member, but no path is listed, yet the trees differ");
+    expect(one(records, { paths: [] }).required).toBe(false);
+    // Several members: a review, whatever the paths.
+    const two = [med, { number: 2, tier: "medium" }];
+    expect(law3({ members: two, headTree: A, memberTree: null, changed: records, brought: records }).required).toBe(
+      true,
+    );
+  });
+
   it("a dropped PR names what it conflicted with, and the remedy follows", () => {
     expect(conflictedWith(["src/a.ts"], ["src/m.ts"], [{ number: 1, files: ["src/a.ts"] }])).toEqual([1]);
     expect(conflictedWith(["src/a.ts"], ["src/a.ts"], [{ number: 1, files: ["src/b.ts"] }])).toEqual(["main"]);
     expect(conflictedWith(["src/a.ts"], ["src/a.ts"], [{ number: 1, files: ["src/a.ts"] }])).toEqual(["main", 1]);
     expect(conflictedWith(["x"], [], [])).toEqual(["main"]);
-    expect(dropRemedy(["main"])).toBe("`npm run sync:main -- --push` and a new review");
-    expect(dropRemedy([1, 4])).toBe("land after #1, #4, then `npm run sync:main -- --push` and a new review");
+    expect(dropRemedy(["main"])).toBe("`npm run sync:main -- --push`, then what its `law 3:` line says");
+    expect(dropRemedy([1, 4])).toBe(
+      "land after #1, #4, then `npm run sync:main -- --push`, then what its `law 3:` line says",
+    );
   });
 
   const rec = {
@@ -399,6 +452,8 @@ describe("pure cores", () => {
     },
     headTree: null as string | null,
     memberTree: null as string | null,
+    changed: null as unknown,
+    brought: null as unknown,
   });
   type Facts = ReturnType<typeof facts>;
   const refusedBy = (change: (f: Facts) => void) => {
@@ -501,6 +556,24 @@ describe("pure cores", () => {
       f.memberTree = A;
     });
     expect(msgs(differs)).toContain("law 3");
+    const lowPaths = refusedBy((f) => {
+      f.rec = { ...rec, members: rec.members.slice(0, 1) };
+      f.train.comments = [];
+      f.headTree = M;
+      f.memberTree = A;
+      f.changed = { paths: ["docs/plans/x/cards.md"] };
+      f.brought = { paths: ["docs/plans/y/cards.md"] };
+    });
+    expect(lowPaths.ok).toBe(true);
+    const codeBrought = refusedBy((f) => {
+      f.rec = { ...rec, members: rec.members.slice(0, 1) };
+      f.train.comments = [];
+      f.headTree = M;
+      f.memberTree = A;
+      f.changed = { paths: ["docs/plans/x/cards.md"] };
+      f.brought = { paths: ["src/b.ts"] };
+    });
+    expect(msgs(codeBrought)).toContain("main brought src/b.ts");
     const lowOnly = refusedBy((f) => {
       f.rec = { ...rec, members: [{ ...rec.members[0], tier: "low" }, rec.members[1]] } as typeof rec;
       f.derived[1] = { tier: "low", contained: true };
@@ -608,6 +681,10 @@ describe("pure cores", () => {
     expect(() => parseArgs(["--abandon", "1", "--wait"])).toThrow(/--wait/);
     expect(() => parseArgs(["1", "--force"])).toThrow(/unknown argument --force/);
     expect(() => parseArgs(["--land", "1", "--abandon", "2"])).toThrow(/once/);
+    expect(parseArgs(["12"])).toMatchObject({ fixesRedMain: false });
+    expect(parseArgs(["12", "--fixes-red-main"])).toMatchObject({ mode: "build", fixesRedMain: true });
+    expect(parseArgs(["--land", "40", "--fixes-red-main"])).toMatchObject({ mode: "land", fixesRedMain: true });
+    expect(() => parseArgs(["--abandon", "40", "--fixes-red-main"])).toThrow(/--fixes-red-main goes with/);
   });
 });
 
@@ -693,7 +770,7 @@ function setup() {
 const GH_SHAPES: RegExp[] = [
   /^repo view --json nameWithOwner$/,
   /^pr view \d+ --json [\w,]+$/,
-  /^api repos\/o\/r\/actions\/workflows\/ci\.yml\/runs\?(branch=main&event=push&per_page=1|head_sha=[0-9a-f]{40}&event=pull_request&per_page=100)$/,
+  /^api repos\/o\/r\/actions\/workflows\/ci\.yml\/runs\?(branch=main&event=push&per_page=10|head_sha=[0-9a-f]{40}&event=pull_request&per_page=100)$/,
   /^api repos\/o\/r\/actions\/runs\/\d+\/jobs\?filter=latest&per_page=100$/,
   /^api repos\/o\/r\/commits\/[0-9a-f]{40}\/check-runs\?per_page=100$/,
   /^api repos\/o\/r\/git\/commits\/[0-9a-f]{40}$/,
@@ -705,8 +782,11 @@ const GH_SHAPES: RegExp[] = [
   /^pr close \d+ --comment .+$/,
 ];
 
-/** A fake `gh` over the PR table: every call recorded, the merge scripted. */
-function fakeGh(r: ReturnType<typeof setup>, script: { merge?: () => { status: number; stderr?: string } } = {}) {
+/** A fake `gh` over the PR table: every call recorded, the merge and `main`'s push runs scripted. */
+function fakeGh(
+  r: ReturnType<typeof setup>,
+  script: { merge?: () => { status: number; stderr?: string }; mainRuns?: unknown[]; noChecks?: boolean } = {},
+) {
   const calls: string[][] = [];
   const ok = (v: unknown) => ({ status: 0, stdout: typeof v === "string" ? v : JSON.stringify(v), stderr: "" });
   const prOf = (s: string) => Object.values(r.prs).find((p) => p.headRefOid === s);
@@ -718,7 +798,11 @@ function fakeGh(r: ReturnType<typeof setup>, script: { merge?: () => { status: n
       const path = args[1] ?? "";
       const head = /head_sha=([0-9a-f]{40})/.exec(path)?.[1];
       if (path.includes("branch=main&event=push"))
-        return ok({ workflow_runs: [{ id: 1, head_sha: A, status: "completed", conclusion: "success" }] });
+        return ok({
+          workflow_runs: script.mainRuns ?? [
+            { id: 1, run_number: 1, head_sha: A, status: "completed", conclusion: "success" },
+          ],
+        });
       if (head) {
         const p = prOf(head);
         return ok(
@@ -733,6 +817,7 @@ function fakeGh(r: ReturnType<typeof setup>, script: { merge?: () => { status: n
         );
       }
       const checks = /commits\/([0-9a-f]{40})\/check-runs/.exec(path);
+      if (checks && script.noChecks) return ok({ total_count: 0, check_runs: [] });
       if (checks)
         return ok({ total_count: 1, check_runs: [{ name: "Node 22", status: "completed", conclusion: "success" }] });
       const commit = /git\/commits\/([0-9a-f]{40})$/.exec(path)?.[1];
@@ -792,7 +877,8 @@ const BRANCH = "train/20261115-010203";
 
 // About 150 git processes: a few seconds on Linux, more on Windows (the main-only Windows leg runs it).
 describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
-  it("builds (a scripted conflict boards, a hand conflict drops), refuses a failed merge's cleanup, lands, resumes", () => {
+  it("builds (a scripted conflict boards, a hand conflict drops), refuses a failed merge's cleanup, lands, resumes", async () => {
+    await settleWorkerRpc();
     const r = setup();
     r.pr(1, "feat/a", {
       "src/a.ts": "export const a = 2;\n",
@@ -853,7 +939,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
         reason: "hand conflicts with the train",
         files: ["src/a.ts"],
         with: [1],
-        needs: "land after #1, then `npm run sync:main -- --push` and a new review",
+        needs: "land after #1, then `npm run sync:main -- --push`, then what its `law 3:` line says",
       },
     ]);
     expect(j.focus["2"].scripted.sort()).toEqual(["CHANGELOG.md", "gen/out.txt"]);
@@ -881,10 +967,25 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     const wt = join(r.work, ".claude", "worktrees", "train-20261115-010203");
     expect(existsSync(wt)).toBe(true);
 
-    // Land, with the merge failing: refused cleanup, everything still in place.
+    // Land while main is red: refused before the merge, naming the run and the override.
     (r.prs[99] as Pr).comments = [owner(`reviewed ${j.head}`)];
-    const failing = fakeGh(r, { merge: () => ({ status: 1, stderr: "Head branch was modified" }) });
-    expect(runMain(["--land", "99"], failing.gh)).toBe(1);
+    const redRun = { id: 7, run_number: 2, head_sha: base, status: "completed", conclusion: "failure" };
+    const redRuns = [{ ...redRun, html_url: "https://example.test/runs/7" }];
+    const red = fakeGh(r, { mainRuns: redRuns });
+    expect(runMain(["--land", "99"], red.gh)).toBe(2);
+    expect(lines.err.join("\n")).toMatch(/main is red: .*run 7 .*https:\/\/example\.test\/runs\/7.*`--fixes-red-main`/);
+    expect(red.calls.filter((c) => c[1] === "merge")).toEqual([]);
+    // With --wait and CI still pending, a red main refuses before the wait, not after it.
+    let slept = 0;
+    const pending = fakeGh(r, { mainRuns: redRuns, noChecks: true });
+    const waitArgs = { sleep: () => slept++, wait: { intervalMs: 0, timeoutMs: 0 } };
+    expect(runMain(["--land", "99", "--wait"], pending.gh, waitArgs)).toBe(2);
+    expect(lines.err.join("\n")).toContain("main is red");
+    expect(slept).toBe(0);
+
+    // Land, declared the fix, with the merge failing: refused cleanup, everything still in place.
+    const failing = fakeGh(r, { merge: () => ({ status: 1, stderr: "Head branch was modified" }), mainRuns: redRuns });
+    expect(runMain(["--land", "99", "--fixes-red-main"], failing.gh)).toBe(1);
     expect(lines.err.join("\n")).toContain("nothing was cleaned up");
     // No FT1 script in this repository: the proof is "unknown", printed, and not a refusal.
     expect(lines.err.join("\n")).toContain("proves: unknown (scripts/ci-proven.mjs is not in this checkout");
@@ -998,7 +1099,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     expect(existsSync(wt)).toBe(false);
     expect(r.git(r.work, "branch", "--list", BRANCH)).toBe("");
     for (const f of [fake, failing, landing, resuming]) expect(f.shapesOk()).toEqual([]);
-  });
+  }, 120_000);
 
   it("one up-to-date member still gets its own merge commit: a fresh head, law 3 waived by tree", () => {
     const r = setup();
@@ -1025,6 +1126,208 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     expect(r.git(r.origin, "for-each-ref", "--format=%(refname:short)", "refs/heads/train")).toBe("");
     expect(existsSync(join(r.work, ".claude", "worktrees", "train-20261115-010203"))).toBe(false);
     expect(fake.shapesOk()).toEqual([]);
+  });
+
+  it("TRAIN_NODE_MODULES=install (train.yml): its own npm ci in the worktree, no link; a bad value or Windows refuses", () => {
+    const r = setup();
+    r.pr(1, "feat/a", { "src/a.ts": "export const a = 2;\n" });
+    const wt = join(r.work, ".claude", "worktrees", "train-20261115-010203");
+    // A primary install the default mode would link: install mode must ignore it.
+    mkdirSync(join(r.work, "node_modules", "pkg"), { recursive: true });
+    const run = (env: Record<string, string>) => {
+      const err: string[] = [];
+      const installed: string[] = [];
+      const linked: boolean[] = [];
+      const tokens: (string | undefined)[] = [];
+      const fake = fakeGh(r);
+      const saved = process.env.GH_TOKEN;
+      process.env.GH_TOKEN = "train-token-sentinel";
+      let code: number;
+      try {
+        code = main(["1", "--dry-run", "--json"], {
+          cwd: r.work,
+          out: () => {},
+          err: (l: string) => err.push(l),
+          gh: fake.gh,
+          now: NOW,
+          env,
+          install: (root: string) => {
+            installed.push(root);
+            tokens.push(process.env.GH_TOKEN);
+            // What npm leaves: a real node_modules holding a workspace link back into the tree, and a
+            // workspace's own node_modules with a bin link.
+            mkdirSync(join(root, "node_modules", "@scope"), { recursive: true });
+            symlinkSync(join(root, "src"), join(root, "node_modules", "@scope", "ws"), "junction");
+            mkdirSync(join(root, "playground", "node_modules", ".bin"), { recursive: true });
+            symlinkSync(join(root, "src"), join(root, "playground", "node_modules", ".bin", "x"), "junction");
+            return true;
+          },
+          runGen: (root: string) => {
+            linked.push(lstatSync(join(root, "node_modules")).isSymbolicLink());
+            tokens.push(process.env.GH_TOKEN);
+            return true;
+          },
+        });
+        // withoutSecrets put the token back.
+        tokens.push(process.env.GH_TOKEN);
+      } finally {
+        if (saved === undefined) delete process.env.GH_TOKEN;
+        else process.env.GH_TOKEN = saved;
+      }
+      return { code, err, installed, linked, tokens };
+    };
+    const bad = run({ TRAIN_NODE_MODULES: "copy" });
+    expect(bad.code).toBe(1);
+    expect(bad.err.join("\n")).toMatch(/TRAIN_NODE_MODULES must be one of link, install/);
+    expect(bad.installed).toEqual([]);
+    const res = run({ TRAIN_NODE_MODULES: "install" });
+    if (process.platform === "win32") {
+      expect(res.code).toBe(1);
+      expect(res.err.join("\n")).toMatch(/for Linux and macOS/);
+      expect(res.installed).toEqual([]);
+    } else {
+      expect(res.code, res.err.join("\n")).toBe(0);
+      expect(res.installed).toHaveLength(1);
+      expect(res.installed[0]?.replace(/\\/g, "/")).toMatch(/\/\.claude\/worktrees\/train-20261115-010203$/);
+      expect(res.linked).toEqual([false]);
+      // npm ci and gen:all never see the token; the default (link) mode leaves gen:all's environment alone.
+      expect(res.tokens).toEqual([undefined, undefined, "train-token-sentinel"]);
+      // The dry run removed the worktree, its own node_modules included, and nothing in the tree it linked to.
+      expect(existsSync(wt)).toBe(false);
+      expect(existsSync(join(r.work, "node_modules", "pkg"))).toBe(true);
+    }
+    // The default still links the primary's install.
+    const dflt = run({});
+    expect(dflt.code, dflt.err.join("\n")).toBe(0);
+    expect(dflt.installed).toEqual([]);
+    expect(dflt.linked).toEqual([true]);
+    expect(dflt.tokens).toEqual(["train-token-sentinel", "train-token-sentinel"]);
+    expect(existsSync(join(r.work, "node_modules", "pkg"))).toBe(true);
+  });
+
+  it("law 3 by tree, at build and again at landing: records-only main waives it; code or a regeneration does not", async () => {
+    await settleWorkerRpc();
+    const build = (r: ReturnType<typeof setup>, argv: string[], runGen = (_wt: string) => true) => {
+      const out: string[] = [];
+      const err: string[] = [];
+      const fake = fakeGh(r);
+      const code = main(argv, {
+        cwd: r.work,
+        out: (l: string) => out.push(l),
+        err: (l: string) => err.push(l),
+        gh: fake.gh,
+        now: NOW,
+        runGen,
+      });
+      expect(code, err.join("\n")).toBe(0);
+      expect(fake.shapesOk()).toEqual([]);
+      return JSON.parse(out.join("\n"));
+    };
+    const land = (r: ReturnType<typeof setup>) => {
+      const err: string[] = [];
+      const fake = fakeGh(r, { merge: () => ({ status: 1, stderr: "scripted: not merged" }) });
+      const code = main(["--land", "99"], {
+        cwd: r.work,
+        out: () => {},
+        err: (l: string) => err.push(l),
+        gh: fake.gh,
+        now: NOW,
+        sleep: () => {},
+      });
+      expect(fake.shapesOk()).toEqual([]);
+      return { code, err: err.join("\n"), merges: fake.calls.filter((c) => c[1] === "merge").length };
+    };
+
+    // main moved by records only: one member, no new review, at build and at landing.
+    const r = setup();
+    r.pr(1, "feat/a", { "src/a.ts": "export const a = 2;\n" });
+    r.pr(2, "feat/b", { "src/b.ts": "export const b = 2;\n" });
+    r.commit(r.origin, { "docs/plans/x/cards.md": "card\n", "docs/plans/x/handoff.md": "next\n" }, "records");
+    expect(build(r, ["1", "--dry-run", "--json"]).law3).toEqual({
+      required: false,
+      why: "one member, main brought only low-tier paths, and the train tree differs from its reviewed tree only in low-tier paths (2)",
+    });
+    // Two members: a review, as before.
+    expect(build(r, ["1", "2", "--dry-run", "--json"]).law3).toMatchObject({ required: true });
+    // A regeneration on the tip changes a generated (medium) file: a review.
+    const regen = (wt: string) => {
+      writeFileSync(join(wt, "gen/out.txt"), "regenerated\n");
+      return true;
+    };
+    expect(build(r, ["1", "--dry-run", "--json"], regen).law3).toEqual({
+      required: true,
+      why: "one member, but the merged tree differs from the pinned one in gen/out.txt",
+    });
+    // Built for real with no review on the train PR: landing re-reads the paths from git, finds no
+    // law-3 refusal and goes as far as the (scripted, failing) merge.
+    build(r, ["1", "--json"]);
+    const landed = land(r);
+    expect(landed.code, landed.err).toBe(1);
+    expect(landed.merges).toBe(1);
+    expect(landed.err).not.toContain("law 3");
+    await yieldToEventLoop();
+
+    // main moved by a code file, the merge otherwise clean: a review, at build and at landing (the
+    // waiver is for a main that moved by low-tier paths only).
+    const c = setup();
+    c.pr(1, "feat/a", { "src/a.ts": "export const a = 2;\n" });
+    c.commit(c.origin, { "docs/plans/x/cards.md": "card\n", "src/m.ts": "export const m = 1;\n" }, "code");
+    expect(build(c, ["1", "--json"]).law3).toEqual({ required: true, why: "one member, but main brought src/m.ts" });
+    const refused = land(c);
+    expect(refused.code).toBe(2);
+    expect(refused.merges).toBe(0);
+    expect(refused.err).toContain("law 3: the train PR's newest approval is not `reviewed");
+    expect(refused.err).toContain("main brought src/m.ts");
+    await yieldToEventLoop();
+
+    // Two merge bases between the pin and the train base (a criss-cross), records only: a review.
+    const x = setup();
+    x.pr(1, "feat/a", { "docs/plans/a.md": "a\n", "src/a.ts": "export const a = 2;\n" });
+    const m1 = x.commit(x.origin, { "docs/plans/b.md": "b\n" }, "M1");
+    x.git(x.origin, "merge", "-q", "--no-ff", "-m", "M2: main merges the PR's first commit", "feat/a");
+    x.git(x.work, "fetch", "-q", "origin");
+    x.git(x.work, "merge", "-q", "--no-ff", "-m", "P2: the PR merges M1", m1);
+    // A code commit on top keeps the member medium whichever base `git merge-base` names.
+    const pin = x.commit(x.work, { "src/a.ts": "export const a = 3;\n" }, "P3");
+    x.git(x.work, "push", "-q", "origin", "feat/a:feat/a", "feat/a:refs/pull/1/head");
+    Object.assign(x.prs[1] as Pr, { headRefOid: pin, comments: [owner(`reviewed ${pin}`)] });
+    x.commit(x.origin, { "docs/plans/c.md": "c\n" }, "M3");
+    expect(x.git(x.origin, "merge-base", "--all", pin, "main").split("\n")).toHaveLength(2);
+    expect(build(x, ["1", "--dry-run", "--json"]).law3).toEqual({
+      required: true,
+      why: "one member, but what main brought could not be read (2 merge bases)",
+    });
+  });
+
+  it("stops a build, dry run or not, on a red main unless declared the fix; goes on when it cannot tell", () => {
+    const r = setup();
+    r.pr(1, "feat/a", { "src/a.ts": "export const a = 2;\n" });
+    const failed = { id: 7, run_number: 2, head_sha: A, status: "completed", conclusion: "failure" };
+    const redRuns = [{ ...failed, html_url: "https://example.test/runs/7" }];
+    const build = (argv: string[], mainRuns: unknown[]) => {
+      const err: string[] = [];
+      const fake = fakeGh(r, { mainRuns });
+      const opts = { cwd: r.work, out: () => {}, err: (l: string) => err.push(l), gh: fake.gh, now: NOW };
+      const code = main(argv, { ...opts, runGen: () => true });
+      return { code, err: err.join("\n"), fake };
+    };
+    for (const argv of [["1"], ["1", "--dry-run"]]) {
+      const red = build(argv, redRuns);
+      expect(red.code, argv.join(" ")).toBe(2);
+      expect(red.err).toMatch(/main is red: ci\.yml push run 7 .*https:\/\/example\.test\/runs\/7.*`--fixes-red-main`/);
+      // Refused before any member is read or anything is created.
+      expect(red.fake.calls.filter((c) => c[0] === "pr")).toEqual([]);
+      expect(existsSync(join(r.work, ".claude", "worktrees"))).toBe(false);
+    }
+    const fix = build(["1", "--dry-run", "--fixes-red-main"], redRuns);
+    expect(fix.code, fix.err).toBe(0);
+    expect(fix.err).toContain("going on, as --fixes-red-main declares");
+    const unknown = build(["1", "--dry-run"], []);
+    expect(unknown.code, unknown.err).toBe(0);
+    expect(unknown.err).toContain(
+      "could not tell whether main is red (no decisive push run among the newest 0); going on",
+    );
+    for (const f of [fix, unknown]) expect(f.fake.shapesOk()).toEqual([]);
   });
 
   it("refuses to build when a member is not ready, and creates nothing", () => {

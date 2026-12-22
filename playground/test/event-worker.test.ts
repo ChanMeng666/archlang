@@ -9,10 +9,13 @@ import { webcrypto } from "node:crypto";
 import { compile, diagnosticToJson, ERROR_CATALOG, inputTooLarge, rateLimited } from "archlang";
 import { describe, expect, it } from "vitest";
 import { encodePlanHash } from "../../src/cli/share-codec.mjs";
+import { readExampleRows } from "../scripts/example-rows.mjs";
+import { SAMPLES } from "../src/samples.js";
 import { makeShareWorker } from "../worker/app.js";
 import {
   COMPILE_OUTCOMES,
   contributionPoint,
+  EDIT_ORIGINS,
   EVENT_BODY_CAP_BYTES,
   EVENT_NAMES,
   EVENT_PATH,
@@ -20,9 +23,12 @@ import {
   eventPoint,
   EXPORT_FORMATS,
   MAX_EVENT_CODES,
+  PLAN_NAME,
+  PLAN_NAME_MAX,
   readEvent,
   SHARE_KINDS,
 } from "../worker/event-core.js";
+import { PLAN_NAMES } from "../worker/plan-names.js";
 import { readShareBody } from "../worker/share-core.js";
 import type { Env, ShareMeta } from "../worker/types.js";
 import { supportsDeflateRaw } from "./helpers.js";
@@ -89,6 +95,9 @@ describe("POST /api/event: the closed list", () => {
       [{ e: "view_3d" }, ["view_3d", "", ""]],
       [{ e: "share", fmt: "short" }, ["share", "short", ""]],
       [{ e: "fix_applied", codes: [E] }, ["fix_applied", "", E]],
+      [{ e: "example_open", from: "first-room" }, ["example_open", "first-room", ""]],
+      [{ e: "example_open", from: "share" }, ["example_open", "share", ""]],
+      [{ e: "edit_ok", from: "share" }, ["edit_ok", "share", ""]],
     ];
     for (const [body, blobs] of cases) {
       const { env, points, shared } = fakeEnv();
@@ -108,7 +117,40 @@ describe("POST /api/event: the closed list", () => {
     for (const fmt of EXPORT_FORMATS) expect(readEvent({ e: "export", fmt }, isCode)).toEqual({ e: "export", fmt });
     for (const fmt of SHARE_KINDS) expect(readEvent({ e: "share", fmt }, isCode)).toEqual({ e: "share", fmt });
     for (const outcome of COMPILE_OUTCOMES) expect(readEvent({ e: "compile", outcome }, isCode)).not.toBeNull();
-    expect(EVENT_NAMES).toEqual(["compile", "export", "view_3d", "share", "fix_applied"]);
+    for (const from of EDIT_ORIGINS) expect(readEvent({ e: "edit_ok", from }, isCode)).toEqual({ e: "edit_ok", from });
+    expect(EDIT_ORIGINS).toEqual(["example", "share", "blank"]);
+    expect(EVENT_NAMES).toEqual(["compile", "export", "view_3d", "share", "fix_applied", "example_open", "edit_ok"]);
+  });
+
+  it("example_open: every bundled plan's name is accepted, each one plan's, and none is `share` (card RM9.117)", () => {
+    const names = [...(readExampleRows(".") as { name: string }[]).map((r) => r.name), ...SAMPLES.map((s) => s.name)];
+    expect(names.length).toBeGreaterThan(SAMPLES.length);
+    expect(new Set(names).size).toBe(names.length);
+    expect(names).not.toContain("share");
+    for (const from of names)
+      expect(readEvent({ e: "example_open", from }, isCode), from).toEqual({ e: "example_open", from });
+  });
+
+  it("example_open: the names are a closed list, generated from the example table and the samples (card RM9.120)", async () => {
+    const names = [...(readExampleRows(".") as { name: string }[]).map((r) => r.name), ...SAMPLES.map((s) => s.name)];
+    // The committed list is every bundled plan's name (test/gen-plan-names.test.ts and check:drift
+    // hold the file to its generator).
+    expect([...PLAN_NAMES]).toEqual(names);
+    for (const name of PLAN_NAMES) {
+      expect(name.length, name).toBeLessThanOrEqual(PLAN_NAME_MAX);
+      expect(name, name).toMatch(PLAN_NAME);
+    }
+    // A name of the bundled plans' shape that no bundled plan has is refused, with 400 and no point.
+    for (const from of ["my-plan", "studio-2", "jane-doe", "first-room-x", "laneway"]) {
+      expect(PLAN_NAMES, from).not.toContain(from);
+      expect(from, from).toMatch(PLAN_NAME);
+      expect(readEvent({ e: "example_open", from }, isCode), from).toBeNull();
+      const { env, points } = fakeEnv();
+      expect((await send(env, { e: "example_open", from })).status, from).toBe(400);
+      expect(points, from).toEqual([]);
+    }
+    // `share` stays reserved for the plan a link opened, beside the list, never in it.
+    expect(readEvent({ e: "example_open", from: "share" }, isCode)).toEqual({ e: "example_open", from: "share" });
   });
 
   it("refuses anything else with 400 and writes nothing: `contribute` and any `id` among them", async () => {
@@ -138,6 +180,24 @@ describe("POST /api/event: the closed list", () => {
       { e: "view_3d", id: "AbCdEfGh12" },
       { e: "__proto__" },
       { e: "toString" },
+      // The first-edit events (card RM9.117): one listed word or a bundled plan's name, nothing else.
+      { e: "example_open" },
+      { e: "example_open", from: "" },
+      { e: "example_open", from: 1 },
+      { e: "example_open", from: "First Room" },
+      { e: "example_open", from: "Living / Kitchen" },
+      { e: "example_open", from: encodePlanHash('plan "Mine" {}') },
+      { e: "example_open", from: "a--b" },
+      { e: "example_open", from: "-share" },
+      { e: "example_open", from: "a".repeat(33) },
+      { e: "example_open", from: "my-name-is-jane-doe-of-london" },
+      { e: "example_open", from: "share", id: "AbCdEfGh12" },
+      { e: "example_open", from: "share", source: 'plan "Mine" {}' },
+      { e: "edit_ok" },
+      { e: "edit_ok", from: "remix" },
+      { e: "edit_ok", from: "first-room" },
+      { e: "edit_ok", from: "share", codes: [E] },
+      { e: "edit_ok", from: "blank", id: "AbCdEfGh12" },
     ];
     for (const body of bad) {
       const { env, points } = fakeEnv();
@@ -231,11 +291,21 @@ describe("POST /api/event: the closed list", () => {
     expect((await send(down.env, { e: "view_3d" })).status).toBe(204);
   });
 
-  it("the point: the word slot holds the outcome, format or link kind", () => {
+  it("the point: the word slot holds the outcome, format, link kind, plan name or edit origin", () => {
     expect(eventPoint({ e: "view_3d" }, "2026-11-23")).toEqual({
       blobs: ["view_3d", "", "", "2026-11-23"],
       indexes: ["view_3d"],
     });
+    expect(eventPoint({ e: "example_open", from: "first-room" }, "2026-12-13")).toEqual({
+      blobs: ["example_open", "first-room", "", "2026-12-13"],
+      indexes: ["example_open"],
+    });
+    expect(eventPoint({ e: "edit_ok", from: "blank" }, "2026-12-13").blobs).toEqual([
+      "edit_ok",
+      "blank",
+      "",
+      "2026-12-13",
+    ]);
     expect(eventPoint({ e: "compile", outcome: "error", codes: [E, W] }, "2026-11-23").blobs).toEqual([
       "compile",
       "error",

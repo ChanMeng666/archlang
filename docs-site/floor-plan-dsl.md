@@ -71,7 +71,7 @@ npx -y @chanmeng666/archlang manifest --json       # every command and flag, as 
 ```
 
 - A VS Code extension (`code --install-extension ChanMeng.archlang`) adds highlighting, live
-  diagnostics, completion, hover, go to definition and quick fixes.
+  diagnostics, completion, hover, go to definition, quick fixes and **Format Document**.
 - A GBNF grammar ([`/archlang.gbnf`](/archlang.gbnf)) constrains a local model to emit parseable
   source, and a JSON schema ([`/plan.schema.json`](/plan.schema.json)) describes the Plan JSON
   input that `compile --from-json` accepts.

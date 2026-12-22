@@ -4,7 +4,7 @@
  *
  *   node scripts/smoke.mjs --site docs       --base https://archlang.uk
  *   node scripts/smoke.mjs --site playground --base https://playground.archlang.uk
- *   node scripts/smoke.mjs --site mcp        --base https://archlang-mcp.<account>.workers.dev
+ *   node scripts/smoke.mjs --site mcp        --base https://mcp.archlang.uk
  *
  * Why more than `curl -o /dev/null`: a deploy can serve a 200 on `/` while the
  * things machines actually consume are gone — the raw `/<page>.md` copies, `/llms-full.txt`,
@@ -339,6 +339,13 @@ function docsChecks() {
       }),
     ),
     route("/intent.schema.json", json()),
+    // The hosted server's HTTP contract (gen:mcp-http-contract): an OpenAPI 3.1 document, not a fallback page.
+    route(
+      "/mcp-http.openapi.json",
+      json((s) => {
+        if (s.openapi !== "3.1.0") throw new Error(`openapi is ${JSON.stringify(s.openapi)}`);
+      }),
+    ),
     // Served as application/octet-stream, so assert on the grammar's own root rule.
     route("/archlang.gbnf", contains("root ::=")),
     // The raw-markdown copies must serve VERBATIM, not get swallowed by the page router —
@@ -664,6 +671,48 @@ const rpcResult = (body) => {
   return msg.result;
 };
 
+// A Worker that no longer serves this pin sends a 302 back to /svg/. Never follow it:
+// the resulting 200 is revalidatable. Ask the Worker for its current pin on each retry.
+async function checkStudio(base, svgPath, want) {
+  for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+    const { body, res } = await fetchOk(base + svgPath, { cache: "no-cache" });
+    contentType("image/svg+xml")(body, res);
+    header("cache-control", "max-age=300")(body, res);
+    header("etag", '"')(body, res);
+    isSvg()(body);
+    if (body !== want) throw new Error(`body (${body.length} chars) is not compile()'s SVG (${want.length} chars)`);
+    const pinned = res.headers.get("content-location");
+    if (!pinned?.startsWith("/v/") || !pinned.endsWith(svgPath))
+      throw new Error(`content-location is ${JSON.stringify(pinned)}, expected /v/…${svgPath}`);
+
+    let copy;
+    let bytes;
+    try {
+      copy = await fetch(new URL(pinned, base).href, {
+        redirect: "manual",
+        headers: { "user-agent": "archlang-smoke/1" },
+      });
+      bytes = await copy.text();
+    } catch (error) {
+      if (attempt === ATTEMPTS) throw error;
+      await sleep(RETRY_MS);
+      continue;
+    }
+    if (copy.status !== 200) {
+      if (attempt === ATTEMPTS)
+        throw new Error(
+          `the pinned copy ${pinned.split("/")[2]} returned HTTP ${copy.status} (location ${copy.headers.get("location")}) on attempt ${attempt}`,
+        );
+      await sleep(RETRY_MS);
+      continue;
+    }
+    if (!(copy.headers.get("cache-control") ?? "").split(",").some((s) => s.trim() === "immutable"))
+      throw new Error(`the pinned copy is not immutable: ${copy.headers.get("cache-control")}`);
+    if (bytes !== want) throw new Error("the pinned copy's bytes are not compile()'s SVG");
+    return [`studio.arch, ${body.length} chars = compile(); pinned ${pinned.split("/")[2]} immutable`];
+  }
+}
+
 async function mcpChecks() {
   const { encodePlanHash } = await import("../src/cli/share-codec.mjs");
   const { compile } = await import("../dist/index.js");
@@ -694,30 +743,8 @@ async function mcpChecks() {
       ctx.notes.push(`${names.length} tools`);
     }),
     {
-      // Named, not the path: the path is a whole plan.
-      ...route(
-        svgPath,
-        contentType("image/svg+xml"),
-        // Unpinned: the compiler is not in the URL, so it must stay revalidatable, never immutable.
-        header("cache-control", "max-age=300"),
-        header("etag", '"'),
-        isSvg(),
-        async (body, res, ctx) => {
-          const want = compile(studio, { noCache: true }).svg;
-          if (body !== want)
-            throw new Error(`body (${body.length} chars) is not compile()'s SVG (${want.length} chars)`);
-          // The pinned copy it names is the immutable one, with the same bytes.
-          const pinned = res.headers.get("content-location");
-          if (!pinned?.startsWith("/v/"))
-            throw new Error(`content-location is ${JSON.stringify(pinned)}, expected /v/…`);
-          const { res: pres, body: pbody } = await fetchOk(new URL(pinned, ctx.base).href);
-          if (!(pres.headers.get("cache-control") ?? "").includes("immutable"))
-            throw new Error(`the pinned copy is not immutable: ${pres.headers.get("cache-control")}`);
-          if (pbody !== want) throw new Error("the pinned copy's bytes are not compile()'s SVG");
-          ctx.notes.push(`studio.arch, ${body.length} chars = compile(); pinned ${pinned.split("/")[2]} immutable`);
-        },
-      ),
       name: "/svg/<studio.arch payload>",
+      run: (base) => checkStudio(base, svgPath, compile(studio, { noCache: true }).svg),
     },
   ];
 }

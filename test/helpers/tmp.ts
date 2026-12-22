@@ -40,7 +40,8 @@ export async function withTmpDir<T>(fn: (dir: string) => T | Promise<T>, prefix?
  * It imports the plain absolute path, not `pathToFileURL(file).href`: vite-node strips a `file:`
  * prefix without percent-decoding the rest, so a URL's `%20` (a space) or `%C3%A9` (a non-ASCII
  * letter) reached the file system verbatim and the load failed (`test/tmp-helper.test.ts`). The
- * helper therefore needs Vitest's module runner; plain Node rejects a Windows drive path here.
+ * helper therefore needs Vitest's module runner; plain Node rejects a Windows drive path here. Vite loads
+ * the module only because `vitest.config.ts` lists the OS temp directory in `server.fs.allow`.
  */
 export async function importSource<T>(source: string, prefix = "arch-module-"): Promise<T> {
   return withTmpDir(async (dir) => {

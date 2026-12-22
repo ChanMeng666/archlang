@@ -1,0 +1,149 @@
+/**
+ * The core's declared roof planes as Scene3D records (card RM9.77;
+ * `docs/plans/product-roadmap/design/pitched-roofs-3d-preview.md`, decided by RM-D197). A roof that
+ * declares its planes (`roof … ridge`, `rise` or `edges`) arrives with `RRoof.surfaces`, the core's
+ * own planes: each `roof` one is carried over vertex by vertex, rounded once to micrometres and never
+ * moved, so two planes that share a ridge or a hip in the core share it here. A pitch is never
+ * inferred (R1): a roof without planes stays the flat one. A `ceiling` surface is the interior
+ * lining, which the preview does not show (R4); its absence is ledgered.
+ */
+import type { RRoof } from "@chanmeng666/archlang";
+import { um, umPoint } from "../units.js";
+import type { Assumption, Roof, RoofDatum, RoofEdge, RoofPlane, Source } from "./types.js";
+
+/** How near (mm) a plane's edge lies to an outline edge to be it: the core computes both from the same numbers. */
+const NEAR_MM = 0.01;
+
+interface P {
+  x: number;
+  y: number;
+}
+type Surface = NonNullable<RRoof["surfaces"]>[number];
+
+const distanceToSegment = (p: P, a: P, b: P): number => {
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const len2 = dx * dx + dy * dy;
+  const t = len2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2)) : 0;
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+};
+
+/**
+ * The outline edge that the plane edge a–b lies on, or -1. Usually both its ends lie on one. The core
+ * joins outline edges that run on in one line (a straight wall written with a point in its middle), so a
+ * plane's edge may also cover several: then they cover all of its length, and the one over its middle answers.
+ */
+function outlineEdge(a: P, b: P, ring: readonly P[]): number {
+  const next = (k: number): P => ring[(k + 1) % ring.length] as P;
+  const one = ring.findIndex(
+    (p, k) => distanceToSegment(a, p, next(k)) <= NEAR_MM && distanceToSegment(b, p, next(k)) <= NEAR_MM,
+  );
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  if (one >= 0 || len <= NEAR_MM) return one;
+  const along = (p: P): number => ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / len;
+  const off = (p: P): number => Math.abs((p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x)) / len;
+  let covered = 0;
+  let middle = -1;
+  ring.forEach((p, k) => {
+    const q = next(k);
+    if (off(p) > NEAR_MM || off(q) > NEAR_MM) return;
+    const from = Math.max(0, Math.min(along(p), along(q)));
+    const to = Math.min(len, Math.max(along(p), along(q)));
+    if (to <= from) return;
+    covered += to - from;
+    if (middle < 0 && from <= len / 2 && len / 2 <= to) middle = k;
+  });
+  return covered >= len - 2 * NEAR_MM ? middle : -1;
+}
+
+/**
+ * What the edge from vertex `i` to the next is. With `edges`, the word the plan writes on the outline
+ * edge it lies on; else read off the plane: a level edge at its foot is the `eave`, a level one above
+ * it `high` (a mono-pitch's upper side), a sloping one a `verge`. An edge the plane shares with
+ * another (a ridge or a hip) is a `join`: it lies on no outline edge.
+ */
+function edgeOf(s: Surface, i: number, r: RRoof): RoofEdge {
+  const n = s.ring.length;
+  const j = (i + 1) % n;
+  const [a, b] = [s.ring[i] as P, s.ring[j] as P];
+  const on = outlineEdge(a, b, r.ring);
+  if (on < 0) return "join";
+  const word = r.edges?.[on];
+  if (word) return word;
+  const [za, zb] = [s.z[i] as number, s.z[j] as number];
+  if (Math.abs(za - zb) > NEAR_MM) return "verge";
+  return za - Math.min(...s.z) > NEAR_MM ? "high" : "eave";
+}
+
+function planeOf(s: Surface, r: RRoof): RoofPlane | undefined {
+  const at = s.ring.map(umPoint);
+  // Two vertices that round to one micrometre point are one: the edge between them has no length.
+  const keep = at.flatMap((p, i) => {
+    const q = at[(i + 1) % at.length] as readonly [number, number];
+    return p[0] === q[0] && p[1] === q[1] ? [] : [i];
+  });
+  if (keep.length < 3) return undefined;
+  const plane: RoofPlane = {
+    ring: keep.map((i) => at[i] as [number, number]),
+    z: keep.map((i) => um(s.z[i] as number)),
+    edges: keep.map((i) => edgeOf(s, i, r)),
+  };
+  const datum = datumOf(s);
+  if (datum) plane.datum = datum;
+  return plane;
+}
+
+/** The core's stated height of a plane and the line it stands on, in micrometres; `source` as the core names it. */
+function datumOf(s: Surface): RoofDatum | undefined {
+  // `datum` and `source` are required on the core's type; a core that wrote neither gives none here.
+  const d = (s as Partial<Surface>).datum;
+  if (!d || typeof d.z !== "number" || typeof s.source !== "string") return undefined;
+  return d.line
+    ? { z: um(d.z), line: [umPoint(d.line[0]), umPoint(d.line[1])], source: s.source }
+    : { z: um(d.z), source: s.source };
+}
+
+/** A resolved roof → its Scene3D record: its declared planes, else the flat roof the preview lays. */
+export function roofOf(r: RRoof, source: Source, ledger: Assumption[], retained?: Surface[]): Roof {
+  const ring = r.ring.map(umPoint);
+  const row = (a: Omit<Assumption, "kind" | "id">): void => {
+    ledger.push({ kind: "roof", id: r.id, ...a });
+  };
+  const declared = (r.surfaces ?? []).filter((s) => s.kind === "roof");
+  const planes = declared.flatMap((s) => {
+    const plane = planeOf(s, r);
+    if (!plane) return [];
+    retained?.push(s);
+    return [plane];
+  });
+  if (planes.length < declared.length)
+    row({
+      field: "planes_dropped",
+      value: declared.length - planes.length,
+      provenance: "derived",
+      rule: "roof-plane-degenerate",
+    });
+  if (planes.length === 0) {
+    row({ field: "form", value: "flat", provenance: "default", rule: "roof-default-flat" });
+    return { id: r.id, source, form: "flat", ring, provenance: "default" };
+  }
+  // The eaves the plan leaves unwritten are the storey's height, at the line the core measures them on.
+  const unwritten = declared.some((s) => s.source === "storey");
+  if (unwritten)
+    row({
+      field: "eaves_mm",
+      value: (declared.find((s) => s.source === "storey") as Surface).datum.z,
+      provenance: "default",
+      rule: "roof-eaves-storey-height",
+    });
+  if ((r.surfaces ?? []).some((s) => s.kind === "ceiling"))
+    row({ field: "ceiling", value: "not shown", provenance: "default", rule: "roof-lining-not-shown" });
+  return {
+    id: r.id,
+    source,
+    form: r.edges ? "edges" : declared.some((s) => s.ridge) ? "gable" : "mono",
+    ring,
+    provenance: "authored",
+    planes,
+    fields: { form: "authored", eaves: unwritten ? "default" : "authored", planes: "derived" },
+  };
+}

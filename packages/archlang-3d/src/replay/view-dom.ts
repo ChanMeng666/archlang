@@ -1,7 +1,7 @@
 /**
  * The free camera's buttons (card CR4), browser-only DOM shared by both hosts of the replay: the
  * single-file replay HTML (`viewer.ts`) and the playground's 3D preview tab. The presets and Reset
- * (`ViewControl`), the storeys shown, and a line saying how to move the view. Nothing here draws into
+ * (`ViewControl`), the storeys shown, the roof, and a line saying how to move the view. Nothing here draws into
  * the canvas.
  */
 import type { PresetName } from "./camera.js";
@@ -37,7 +37,7 @@ export interface ToolbarOptions {
   hintId?: string;
   /**
    * The compact form, for a host that lays the toolbar over its canvas (playground card PG1): Reset
-   * first ("⟲ Reset"), then a "View ▾" button whose popover holds the preset buttons, then the
+   * first ("Reset view"), then a "View ▾" button whose popover holds the preset buttons, then the
    * storeys and the hint. Every button keeps its text, accessible name, `data-*` and `aria-pressed`;
    * only where the presets sit changes. Off by default: the row the replay HTML shows.
    */
@@ -51,7 +51,10 @@ export interface ToolbarOptions {
   storeys?: boolean;
 }
 
-/** The toolbar for `view`: preset buttons, Reset, the storeys (more than one, unless `storeys: false`), the hint. */
+/**
+ * The toolbar for `view`: preset buttons, Reset, the storeys (more than one, unless `storeys: false`), the
+ * roof (a view that has one, card RM9.77; off until pressed), the hint.
+ */
 export function viewToolbar(view: ViewControl, opts: ToolbarOptions = {}): HTMLElement {
   const bar = document.createElement("div");
   bar.className = "archlang-views";
@@ -68,10 +71,12 @@ export function viewToolbar(view: ViewControl, opts: ToolbarOptions = {}): HTMLE
   };
   const presetButtons: Array<[PresetName, HTMLButtonElement]> = [];
   const storeyButtons: HTMLButtonElement[] = [];
-  /** `aria-pressed` follows the view: the preset holding the camera (none for the replay's or a drag's), the storeys shown. */
+  let roofButton: HTMLButtonElement | undefined;
+  /** `aria-pressed` follows the view: the preset holding the camera (none for the replay's or a drag's), the storeys and the roof shown. */
   const press = (): void => {
     for (const [name, b] of presetButtons) b.setAttribute("aria-pressed", String(view.camera === name));
     for (const [i, b] of storeyButtons.entries()) b.setAttribute("aria-pressed", String(i + 1 === view.shown));
+    roofButton?.setAttribute("aria-pressed", String(view.roof));
   };
 
   /** In the compact form: shut the presets' popover (and give the focus back to its button). */
@@ -87,7 +92,7 @@ export function viewToolbar(view: ViewControl, opts: ToolbarOptions = {}): HTMLE
   const resetLabel = "Reset the view: the replay's own camera, every storey shown";
   if (opts.compact) {
     bar.classList.add("archlang-views-compact");
-    bar.append(button("⟲ Reset", resetLabel, () => view.reset()));
+    bar.append(button("Reset view", resetLabel, () => view.reset()));
     const wrap = document.createElement("span");
     wrap.className = "archlang-views-menu";
     const pop = document.createElement("span");
@@ -132,7 +137,7 @@ export function viewToolbar(view: ViewControl, opts: ToolbarOptions = {}): HTMLE
     bar.append(wrap);
   } else {
     bar.append(...presetButtons.map(([, b]) => b));
-    bar.append(button("Reset", resetLabel, () => view.reset()));
+    bar.append(button("Reset view", resetLabel, () => view.reset()));
   }
 
   if (view.storeys > 1 && opts.storeys !== false) {
@@ -153,6 +158,11 @@ export function viewToolbar(view: ViewControl, opts: ToolbarOptions = {}): HTMLE
       group.append(b);
     }
     bar.append(group);
+  }
+  if (view.roofs) {
+    roofButton = button("Roof", "Show the roof", () => view.showRoof(!view.roof));
+    roofButton.dataset.roof = "";
+    bar.append(roofButton);
   }
   // The view tells the toolbar (a drag, a seek, a restore after an edit); the mount drops its
   // listeners when it is disposed.

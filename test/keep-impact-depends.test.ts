@@ -114,7 +114,17 @@ suite("keep · impact: the widening drill (design §9), through the CLI", () => 
   it("the JSON: `keeps` after `diagnostics`, as §9 prints it (plus each row's occurrence and span); nothing double-reported", async () => {
     const r = await run(cmdImpact, [file, "--set", "AW=4500", "--json"]);
     const j = JSON.parse(r.stdout) as ImpactReport & { set: unknown };
-    expect(Object.keys(j)).toEqual(["ok", "set", "lets", "changed", "held", "diagnostics", "keeps", "summary"]);
+    expect(Object.keys(j)).toEqual([
+      "ok",
+      "set",
+      "lets",
+      "changed",
+      "held",
+      "diagnostics",
+      "keeps",
+      "totals",
+      "summary",
+    ]);
     expect(j.keeps).toEqual({
       broke: [
         {

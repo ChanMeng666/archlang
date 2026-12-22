@@ -664,7 +664,7 @@ export const windowEl: ElementDef = {
     };
     const heights = (
       host: ReturnType<typeof ctx.hostSegment>,
-    ): { sill: number; head: number; _sillAuthored?: true } => ({
+    ): { sill: number; head: number; _head?: number; _sillAuthored?: true } => ({
       ...resolveOpeningHeights(ctx, `Window "${id}"`, n, { sill: WINDOW_SILL, head: WINDOW_HEAD }, host, n.span),
       ...(n.sill !== undefined ? { _sillAuthored: true as const } : {}),
     });

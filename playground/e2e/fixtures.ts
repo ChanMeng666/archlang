@@ -5,8 +5,28 @@
  * vitest `include` is `playground/test/ ** /*.test.ts`, which matches neither this
  * file nor the `*.spec.ts` siblings — the two suites never collide.
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { type Download, expect, type Locator, type Page } from "@playwright/test";
+import { exampleFile, readDefaultExampleRow } from "../scripts/example-rows.mjs";
 import { encodeSrc } from "../src/share.js";
+
+const REPO = fileURLToPath(new URL("../../", import.meta.url));
+const FIRST_ROW = readDefaultExampleRow(REPO);
+const FIRST_SOURCE = readFileSync(join(REPO, exampleFile(REPO, FIRST_ROW.name)), "utf8");
+
+/**
+ * The plan a first visit opens (`DEFAULT_EXAMPLE`, the row `DEFAULT_EXAMPLE_NAME` names), read from the table
+ * and its file, never retyped: `label` is its gallery label, `title` the `plan "…"` name its title
+ * block draws and its source starts with, `source` its file as the build reads it.
+ */
+export const DEFAULT_PLAN = {
+  name: FIRST_ROW.name,
+  label: FIRST_ROW.label,
+  title: /plan "([^"]+)"/.exec(FIRST_SOURCE)?.[1] ?? FIRST_ROW.label,
+  source: FIRST_SOURCE,
+} as const;
 
 /** A minimal, lint-clean plan: one room, one door, one window. */
 export const SIMPLE_PLAN = `plan "E2E" {
@@ -135,7 +155,8 @@ const isShownMenu = (menu: Locator): Promise<boolean> =>
 /** Open a header menu (a no-op when it is open), and wait for its panel. */
 async function openMenu(page: Page, id: "share" | "more"): Promise<void> {
   const menu = page.locator(`#${id}`);
-  if (!(await isShownMenu(menu))) await menu.locator("summary").click();
+  // Nested disclosures (GLB CLI, More → Links) have their own <summary>; the trigger is the child.
+  if (!(await isShownMenu(menu))) await menu.locator(":scope > summary").click();
   await expect(menu).not.toHaveClass(/is-closing/);
   await expect(menu.locator(".tools-panel")).toBeVisible();
 }

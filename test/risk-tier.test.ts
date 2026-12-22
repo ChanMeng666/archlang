@@ -27,6 +27,7 @@ describe("scripts/risk-tier.mjs", () => {
 
   it("rates the review policy itself high", () => {
     expect(tier("docs/agents/commands.md")).toBe("high");
+    expect(tier("docs/agents/cloud.md")).toBe("high");
     expect(tier("scripts/risk-tier.mjs")).toBe("high");
     expect(tier("REVIEW.md")).toBe("high");
   });
@@ -34,6 +35,7 @@ describe("scripts/risk-tier.mjs", () => {
   it("rates what CI runs and checks high", () => {
     expect(tier(".github/workflows/ci.yml")).toBe("high");
     expect(tier(".github/dependabot.yml")).toBe("high");
+    expect(tier(".github/publish-tools/package-lock.json")).toBe("high");
     expect(tier("package.json")).toBe("high");
     expect(tier("vitest.config.ts")).toBe("high");
     expect(tier("scripts/check-test-wiring.mjs")).toBe("high");
@@ -41,15 +43,18 @@ describe("scripts/risk-tier.mjs", () => {
     expect(tier("bench/baseline.json")).toBe("high");
     expect(tier("playground/e2e/startup-chunks.baseline.json")).toBe("high");
     expect(tier(".gitleaksignore")).toBe("high");
+    expect(tier(".gitleaks.toml")).toBe("high");
   });
 
   it("rates the merge machinery high, but not its tests or the shard-balance table", () => {
     expect(tier("scripts/ci-proven.mjs")).toBe("high");
     expect(tier("scripts/merge-train.mjs")).toBe("high");
+    expect(tier("scripts/main-red.mjs")).toBe("high");
     expect(tier("scripts/sync-main.mjs")).toBe("high");
     expect(tier("scripts/gate-select.mjs")).toBe("high");
     expect(tier("scripts/nearest-tests.mjs")).toBe("high");
     expect(tier("scripts/workspaces.mjs")).toBe("high");
+    expect(tier("scripts/biome-steps.mjs")).toBe("high");
     expect(tier("test/sequencer.ts")).toBe("high");
     // Anchored: a neighbour of a machinery script is not machinery.
     expect(tier("scripts/gate-select-x.mjs")).toBe("medium");

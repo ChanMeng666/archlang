@@ -18,16 +18,20 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { controlContrast } from "../../e2e/control-contrast.js";
 // The playground's canonical decoder, run here in Node (Node ≥ 21.2 for deflate-raw; the
 // e2e-docs CI job pins Node 22).
 import { srcFromHash } from "../../playground/src/share.js";
 import {
   examplePageUrl,
   HOME_3D_PLAN,
+  homeData,
   homeHero,
+  hydrated,
   previewLines,
   ROOT,
   readExampleRows,
+  standaloneFile,
   threeDAssets,
   VIEW3D_PARAM,
 } from "./fixtures.js";
@@ -56,7 +60,10 @@ const BAND = ASSETS_3D.find((a) => a.name === HOME_3D_PLAN)!;
 /** The home gallery's cards that carry the 2D/3D swap: those whose plan has a 3D preview. */
 const SWAP_PLANS = GALLERY_PLANS.filter((p) => ASSETS_3D.some((a) => a.name === p));
 
-const exampleSource = (name: string) => read("examples", `${name}.arch`);
+/** The source a plan's links carry: a top-level example's file, or a showcase plan's as the site
+ *  publishes it (its import-free twin when it has one; card SR2). The home page shows the
+ *  showcase set since card SR4. */
+const exampleSource = (name: string) => read(standaloneFile(ROOT, name));
 const heroSource = () => HERO().source.replace(/\r\n/g, "\n");
 
 async function decode(href: string | null): Promise<string | null> {
@@ -64,6 +71,45 @@ async function decode(href: string | null): Promise<string | null> {
   const s = await srcFromHash((href as string).slice((href as string).indexOf("#")));
   return s === null ? null : s.replace(/\r\n/g, "\n");
 }
+
+// Check the production graph, including modulepreloads, rather than the name or size of
+// one chunk. A reader on /start must not pay for the full gallery's plan fragments.
+// Only links already needed by shared cards are allowed. A leaner theme can ship none.
+test("a plain page does not preload the galleries' unrelated permalinks", async ({ request }) => {
+  async function body(path: string) {
+    // This checks the decoded content. Avoid making the preview server compress large assets on demand.
+    const response = await request.get(path, { headers: { "Accept-Encoding": "identity" } });
+    expect(response.ok(), path).toBe(true);
+    return response.text();
+  }
+  const fragments = (text: string) => new Set(text.match(/#z=[\w-]{50,}/g) ?? []);
+  const examples = await body("/examples");
+  const allowed = fragments((await body("/")) + examples);
+  expect(allowed.size).toBeGreaterThan(GALLERY_PLANS.length);
+  const gallery = fragments(await body("/gallery"));
+  expect([...gallery].some((token) => !allowed.has(token))).toBe(true);
+
+  async function initialScripts(html: string) {
+    const head = html.split("</head>")[0];
+    const paths = [...head.matchAll(/(?:src|href)="(\/assets\/[^"]+\.js)"/g)].map((m) => m[1]!);
+    expect(paths.length).toBeGreaterThan(0);
+    return Promise.all(paths.map(async (path) => ({ path, text: await body(path) })));
+  }
+
+  // Plain source can leak without any permalinks. Use a long line from a real
+  // gallery-only plan, with a positive control that it survived bundling.
+  const marker = exampleSource("aquarium")
+    .split("\n")
+    .find((line) => line.length > 45 && !/["\\]/.test(line))!;
+  expect(marker).toBeTruthy();
+  expect((await initialScripts(examples)).some(({ text }) => text.includes(marker))).toBe(true);
+  const start = await body("/start");
+  for (const { path, text } of await initialScripts(start)) {
+    expect(text.includes(marker), path).toBe(false);
+    const tokens = fragments(text);
+    expect([...tokens].filter((token) => !allowed.has(token)).length, path).toBe(0);
+  }
+});
 
 test.describe("every home-page drawing opens its own plan in the playground", () => {
   test("the derived tables are real", () => {
@@ -82,7 +128,10 @@ test.describe("every home-page drawing opens its own plan in the playground", ()
     expect(await decode(await page.locator(".seam-hero .sheet__ctl--open").getAttribute("href"))).toBe(heroSource());
     // The 3D band pictures BAND's drawing and opens that plan, on the 3D preview (`&3d`).
     const band = page.locator(".same-source");
-    expect(await band.locator(".same-source__fig--plan img").getAttribute("src")).toBe(`/examples/${BAND.name}.svg`);
+    // The plan's drawing alone (sync-docs' HOME_DRAWINGS, card SR4c), not its A3 sheet.
+    expect(await band.locator(".same-source__fig--plan img").getAttribute("src")).toBe(
+      `/home/${BAND.name}.drawing.svg`,
+    );
     const bandHref = await band.locator(".same-source__open").getAttribute("href");
     expect(bandHref?.endsWith(`&${VIEW3D_PARAM}`), `${bandHref} must open the 3D preview`).toBe(true);
     expect(await decode(bandHref)).toBe(exampleSource(BAND.name));
@@ -94,8 +143,15 @@ test.describe("every home-page drawing opens its own plan in the playground", ()
       const item = items.nth(i);
       // The plan drawing only: a card with a 3D preview also holds its poster (`.home-gallery__3d img`).
       const src = (await item.locator('img[data-role="plan"]').getAttribute("src")) ?? "";
-      const pictured = /^\/examples\/([a-z0-9-]+)\.svg$/.exec(src)?.[1];
+      // A card shows the plan's drawing alone (card SR4c), at `/home/<name>.drawing.svg`.
+      const pictured = /^\/home\/([a-z0-9-]+)\.drawing\.svg$/.exec(src)?.[1];
       expect(pictured, `gallery item ${i} draws ${src}, not an example`).toBe(GALLERY_PLANS[i]);
+      // It is served, and it is not the sheet: every gallery plan is on `paper`.
+      const drawn = await page.request.get(src);
+      expect(drawn.ok(), src).toBe(true);
+      expect(await drawn.text(), `${src} is the drawing alone`).not.toBe(
+        await (await page.request.get(`/examples/${pictured}.svg`)).text(),
+      );
       // Its poster, if it has one, is the same plan's.
       const asset = ASSETS_3D.find((a) => a.name === pictured);
       await expect(item.locator(".home-gallery__3d img")).toHaveCount(asset ? 1 : 0);
@@ -109,8 +165,9 @@ test.describe("every home-page drawing opens its own plan in the playground", ()
 
   test("every drawing the landing page asks for actually renders", async ({ page }) => {
     await page.goto("/");
-    // The gallery's drawings plus the Why cards' three figures (one drawing, then two pairs); the
-    // gallery's 3D posters are checked with the swap, below.
+    // The gallery's drawings plus the Why cards' demos: the Exact slider's one frame (the others
+    // load when it moves, and are checked with the slider, below), then the two switches' pairs;
+    // the gallery's 3D posters are checked with the swap, below.
     const imgs = page.locator('.home-gallery__art > img[data-role="plan"], .why-card img');
     await expect(imgs).toHaveCount(GALLERY_PLANS.length + 1 + 2 + 2);
     for (const img of await imgs.all()) {
@@ -123,6 +180,15 @@ test.describe("every home-page drawing opens its own plan in the playground", ()
         /^\/(examples|gallery|home)\//,
       );
     }
+  });
+
+  // Card SR4c: the hero's proof line counts plans, the rows the playground's menu counts too, so the
+  // site and the playground state one number.
+  test("the proof line's N is the number of example plans the playground lists", async ({ page }) => {
+    await page.goto("/");
+    const proof = (await page.locator(".proof").textContent()) ?? "";
+    const n = /(\d+) example plans/.exec(proof)?.[1];
+    expect(Number(n), proof).toBe(readExampleRows(ROOT).length);
   });
 
   test("a card links its plan's static playground page, only when the playground publishes one", async ({ page }) => {
@@ -176,6 +242,18 @@ async function bottomOf(page: Page, selector: string): Promise<number> {
   return box!.y + box!.height;
 }
 
+test("the contrast check reads the nested label on a filled home action", async ({ page }) => {
+  await page.goto("/");
+  const label = page.locator(".primary--chatgpt .primary__go");
+  await expect(label).toBeVisible();
+  const fill = await label.evaluate((el) => getComputedStyle(el).backgroundColor);
+  await page.addStyleTag({ content: `a.primary--chatgpt:visited .primary__go { color: ${fill} }` });
+  const { failures } = await page.evaluate(controlContrast);
+  expect(failures.filter((f) => f.state === "visited")).toEqual([
+    expect.objectContaining({ control: expect.stringContaining("primary--chatgpt"), ratio: "1.00" }),
+  ]);
+});
+
 test.describe("home above the fold", () => {
   for (const [width, height] of [
     [1280, 800],
@@ -209,10 +287,23 @@ test.describe("the newcomer's questions", () => {
   test("the hero links /start, the check card links the catalogues, and the language paragraph", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator(".hero-links a[href='/start']")).toHaveText(/New here\? Get a floor plan from your AI/);
-    const check = page.locator('.why-card[data-why="check"] .why-card__more');
+    // The check card's links sit in its fold (RM-D314: one layer down, on the same page): open it.
+    const fold = page.locator('.why-card[data-why="check"] .why-card__fold');
+    await expect(fold).not.toHaveAttribute("open");
+    await fold.locator("summary").click();
+    const check = fold.locator(".why-card__more");
+    await expect(check.locator("a[href='/analysis']")).toBeVisible();
     await expect(check.locator("a[href='/analysis']")).toHaveText("The checks →");
     await expect(check.locator("a[href='/errors']")).toHaveText("Error codes →");
+    // The language paragraph's heading is its fold's summary, so it shows while the fold is shut.
+    await expect(page.locator("#what-a-language-gives")).toBeVisible();
     await expect(page.locator("#what-a-language-gives")).toHaveText("What writing it as a language gives you");
+  });
+
+  test("a link to the language paragraph opens its fold", async ({ page }) => {
+    await page.goto("/#what-a-language-gives");
+    await expect(page.locator(".why__lang")).toHaveAttribute("open", "");
+    await expect(page.locator(".why__lang-body")).toBeVisible();
   });
 
   test("/start shows ChatGPT's example prompt and what comes back, and claude.ai's steps", async ({ page }) => {
@@ -225,6 +316,104 @@ test.describe("the newcomer's questions", () => {
     await expect(claudeai).toContainText(DOORS.claudeai.plansNote);
     // The footer's title block reads as words: a label and its value never run together.
     expect(await page.locator(".tblock").textContent()).toContain("Sheet 1 of 1");
+  });
+});
+
+/** The shape of the Why demos in the generated home-data.js (sync-docs.mjs, HOME_PROOFS). */
+type WhyDemos = {
+  exact: {
+    knob: { label: string; unit: string; room: string; at: number };
+    frames: { value: string; drawing: string; area_m2: number; net_area_m2: number }[];
+  };
+  change: { from: string; to: string; noun: string; changed: number; held: number; before: string; after: string };
+  check: { message: string; words: { raised: string; cleared: string } };
+};
+
+/**
+ * The Why cards show, rather than tell (RM-D312, RM-D314): a slider over one plan's frames, and two
+ * switches. Every label, reading and drawing is the build's (home-data.js), never typed here.
+ */
+test.describe("the Why demos", () => {
+  // Read when the block runs: home-data.js exists only after a docs build (see HERO above).
+  let HOME!: WhyDemos;
+  test.beforeAll(() => {
+    HOME = homeData<WhyDemos>();
+  });
+
+  test("the slider opens on the plan as written, and each step shows that frame and its area", async ({ page }) => {
+    await page.goto("/");
+    await hydrated(page);
+    const card = page.locator('.why-card[data-why="exact"]');
+    const { frames, knob } = HOME.exact;
+    expect(frames.length).toBeGreaterThan(1);
+    // One frame in the page: the plan as it is written.
+    await expect(card.locator("img")).toHaveCount(1);
+    await expect(card.locator("img")).toHaveAttribute("src", frames[knob.at]!.drawing);
+    const slider = card.getByRole("slider", { name: new RegExp(knob.label) });
+    await expect(slider).toHaveValue(String(knob.at));
+    await expect(card.locator(".demo__reading")).toContainText(`${knob.room} ${frames[knob.at]!.net_area_m2} m²`);
+    // Step through every frame with the keyboard: each is served and drawn, and the reading follows.
+    await slider.focus();
+    await page.keyboard.press("Home");
+    for (let i = 0; i < frames.length; i++) {
+      if (i > 0) await page.keyboard.press("ArrowRight");
+      await expect(card.locator("img")).toHaveAttribute("src", frames[i]!.drawing);
+      await expect(card.locator(".demo__reading")).toContainText(`${frames[i]!.net_area_m2} m²`);
+      await expect(card.locator(".demo__slider-label")).toContainText(`${frames[i]!.value} ${knob.unit}`);
+      await expect
+        .poll(() => card.locator("img").evaluate((el) => (el as HTMLImageElement).naturalWidth), { timeout: 10_000 })
+        .toBeGreaterThan(0);
+    }
+    await expect(card.locator("img")).toHaveCount(1);
+  });
+
+  test("the change switch flips between the two drawings and says what moved", async ({ page }) => {
+    await page.goto("/");
+    await hydrated(page);
+    const card = page.locator('.why-card[data-why="change"]');
+    const { from, to, noun, changed, held, before, after } = HOME.change;
+    const group = card.locator(".demo__switch");
+    const [a, b] = [
+      group.getByRole("button", { name: `${from} ${noun}` }),
+      group.getByRole("button", { name: `${to} ${noun}` }),
+    ];
+    await expect(a).toHaveAttribute("aria-pressed", "true");
+    await expect(b).toHaveAttribute("aria-pressed", "false");
+    await expect(card.locator("img.on")).toHaveAttribute("src", before);
+    await b.click();
+    await expect(b).toHaveAttribute("aria-pressed", "true");
+    await expect(a).toHaveAttribute("aria-pressed", "false");
+    await expect(card.locator("img.on")).toHaveAttribute("src", after);
+    await expect(card.locator(".demo__reading")).toHaveText(`${changed} parts moved, ${held} stayed.`);
+    // The keyboard works the switch too.
+    await a.focus();
+    await page.keyboard.press("Enter");
+    await expect(a).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("the check switch raises the compiler's message, then says it is gone", async ({ page }) => {
+    await page.goto("/");
+    await hydrated(page);
+    const card = page.locator('.why-card[data-why="check"]');
+    const { message, words } = HOME.check;
+    const group = card.locator(".demo__switch");
+    await expect(group.getByRole("button", { name: words.raised })).toHaveAttribute("aria-pressed", "true");
+    await expect(card.locator(".demo__chip")).toHaveText(message);
+    await group.getByRole("button", { name: words.cleared }).click();
+    await expect(card.locator(".demo__chip")).toHaveCount(0);
+    await expect(card.locator(".demo__reading")).toHaveText("That message is gone.");
+  });
+
+  test("each card keeps its sentence one fold down, closed at load", async ({ page }) => {
+    await page.goto("/");
+    const folds = page.locator(".why-card__fold");
+    await expect(folds).toHaveCount(3);
+    for (const fold of await folds.all()) {
+      await expect(fold).not.toHaveAttribute("open");
+      await expect(fold.locator(".why-card__body")).toBeHidden();
+      await fold.locator("summary").click();
+      await expect(fold.locator(".why-card__body")).toBeVisible();
+    }
   });
 });
 
@@ -285,6 +474,76 @@ test.describe("the feature sheets on /examples", () => {
         { timeout: 45_000, message: "sheet images still without a drawing" },
       )
       .toEqual({ total: CARDS + LEVEL_ART, blank: 0 });
+  });
+
+  /** Per band: how many distinct card rows it laid out, cards in it, whether every title in a
+   *  card row starts at one height, every header tag cut short, and every file-name piece that
+   *  broke across lines (a piece is `nowrap`; a line may end only between pieces). */
+  const bandGeometry = (rows: Element[]) =>
+    rows.map((row) => {
+      const cards = [...row.querySelectorAll(".card")];
+      const top = (e: Element | null) => Math.round(e!.getBoundingClientRect().top);
+      const tops = new Set(cards.map((c) => top(c)));
+      // one title height per card row: a header that wraps pushes its own title down
+      const titleTops = new Map<number, Set<number>>();
+      for (const c of cards) {
+        const set = titleTops.get(top(c)) ?? new Set<number>();
+        set.add(top(c.querySelector(".card__title")));
+        titleTops.set(top(c), set);
+      }
+      const titlesAligned = [...titleTops.values()].every((s) => s.size === 1);
+      const clipped = [...row.querySelectorAll(".card__tag")]
+        .filter((t) => t.scrollWidth > t.clientWidth + 0.5)
+        .map((t) => t.textContent);
+      const pieces = [...row.querySelectorAll(".card__open-part")];
+      const broken = pieces.filter((p) => p.getClientRects().length !== 1).map((p) => p.textContent);
+      const overflow = pieces
+        .filter((p) => p.getBoundingClientRect().right > p.closest(".card")!.getBoundingClientRect().right)
+        .map((p) => p.textContent);
+      // at least one piece a card, or `broken` would pass on nothing
+      const named = pieces.length >= cards.length;
+      return { cards: cards.length, rows: tops.size, titlesAligned, clipped, named, broken, overflow };
+    });
+
+  // SR6.5: a doc-page override laid each band of three in two columns, so the third sheet sat
+  // alone on a row (2 + 1), and the file name wrapped anywhere (`…presentation.a` / `rch`).
+  // Three across wherever the content column is 600 px or more (688 px at 1440, 624 px at 1280
+  // and 1024, where a sheet is under 200 px and A-105's header once wrapped); one a row at 390;
+  // never two. The header stays one line, whole, so a row's titles line up.
+  test("each band of three lays out 3 across on desktop, 1 a row on a phone, and names wrap only at a dot", async ({
+    page,
+  }) => {
+    test.setTimeout(SHEET_TEST_TIMEOUT_MS);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/examples");
+    const rows = page.locator(".sheets__row");
+    expect(await rows.count(), "the sheet bands").toBeGreaterThan(0);
+    for (const width of [1440, 1280, 1024]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const band of await rows.evaluateAll(bandGeometry)) {
+        expect(band, `${width}: one row of three, titles level, no tag cut, no name broken mid-word`).toEqual({
+          cards: 3,
+          rows: 1,
+          titlesAligned: true,
+          clipped: [],
+          named: true,
+          broken: [],
+          overflow: [],
+        });
+      }
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const band of await rows.evaluateAll(bandGeometry)) {
+      expect(band, "390: one sheet a row, no name broken mid-word").toEqual({
+        cards: 3,
+        rows: 3,
+        titlesAligned: true,
+        clipped: [],
+        named: true,
+        broken: [],
+        overflow: [],
+      });
+    }
   });
 });
 

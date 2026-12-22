@@ -15,7 +15,9 @@ import { fixtureSpec } from "../fixtures-catalog.js";
  * DERIVED from the catalogue, so a cause that names the families a rule reads cannot go stale
  * when a family gains or loses the flag.
  */
-const familiesWith = /* @__NO_SIDE_EFFECTS__ */ (flag: "tall" | "fixedAspect" | "wallMounted"): string => {
+const familiesWith = /* @__NO_SIDE_EFFECTS__ */ (
+  flag: "tall" | "fixedAspect" | "wallMounted" | "clearOfFloor" | "low",
+): string => {
   const words = CANONICAL_FIXTURES.filter((c) => fixtureSpec(c)?.[flag] === true).map((c) => `\`${c}\``);
   return words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
 };
@@ -23,7 +25,14 @@ const familiesWith = /* @__NO_SIDE_EFFECTS__ */ (flag: "tall" | "fixedAspect" | 
 export const FURNITURE_CHECKS_ENTRIES = defineEntries({
   W_FURNITURE_OVERLAP: w(
     "Two pieces of furniture overlap.",
-    "Two furniture/fixture rectangles occupy the same floor area, so they would physically collide — usually a coordinate or size mistake.",
+    /* @__PURE__ */ pure(
+      () =>
+        "Two furniture/fixture rectangles occupy the same floor area, so they would physically collide — usually a coordinate or size mistake. Only pieces at the same height collide: a piece on a rug (below the plane the plan is cut at) or under a wall cabinet, a hood, a mirror or a picture (above it, drawn dashed) is the arrangement, and so is a unit low enough to stand under a piece hung clear of the floor (" +
+        familiesWith("clearOfFloor") +
+        "): " +
+        familiesWith("low") +
+        ". Two rugs, two overhead pieces or two hung pieces overlapping each other still collide, and so does a hung piece over anything else (a fireplace's mantel, a wardrobe) or over a unit whose symbol already draws it: a `tv_unit` draws its own television, so a `tv` over it draws two (a console under a wall `tv` is a `sideboard`).",
+    ),
     "Move or resize one so they no longer intersect; leave a walkway between them.",
     "furniture sofa at (300,300) size 2000x900\nfurniture bed  at (1000,500) size 1500x2000   # lint: overlaps the sofa",
     "furniture sofa at (300,300) size 2000x900\nfurniture bed  at (2600,500) size 1500x2000   # fixed: beside the sofa",
@@ -108,7 +117,7 @@ export const FURNITURE_CHECKS_ENTRIES = defineEntries({
       () =>
         "A tall unit (the catalogue's `tall` families: " +
         familiesWith("tall") +
-        ") has a footprint that overlaps a window's span on its straight host wall, within the ruleset's `fixtureWallTolMm` (300 mm) of the wall's centreline on either side: it stands against the wall, across the glass, blocking the window's light and view. Measured from the drawn footprint and the window's span, never from bounding boxes. A window whose sill is at or above 2100 mm (a door head) is a high window over full-height storage and is not judged; a window on a curved wall is not measured (a `curved-window-host` coverage skip). A window with `sill 0` has no sill to stand a low unit under, so any other piece at the cut plane warns too when it overlaps that span and stands on the wall's face (not a rug or an overhead piece, and not a cooking surface, which is `W_HOB_UNDER_WINDOW`'s). A window with no `sill` clause takes the 900 mm default and is not read this way.",
+        ") has a footprint that overlaps a window's span on its straight host wall, within the ruleset's `fixtureWallTolMm` (300 mm) of the wall's centreline on either side: it stands against the wall, across the glass, blocking the window's light and view. Measured from the drawn footprint and the window's span, never from bounding boxes. A window whose sill is at or above 2100 mm (a door head) is a high window over full-height storage and is not judged; a window on a curved wall is not measured (a `curved-window-host` coverage skip). A window with `sill 0` has no sill to stand a low unit under, so any other piece at the cut plane warns too when it overlaps that span and stands on the wall's face (not a rug or an overhead piece, and not a cooking surface, which is `W_HOB_UNDER_WINDOW`'s; a long `island` is read here by its whole outline, and when its drawn hob plate is under the same window `W_HOB_UNDER_WINDOW` reports the plate as well). A window with no `sill` clause takes the 900 mm default and is not read this way.",
     ),
     "Slide the unit along the wall clear of the window's span (the hint gives the shorter slide), move the window, or stand a unit no higher than the sill there instead: a worktop, a chest of drawers or a washer goes under a window, a fridge or a wardrobe beside it.",
     "wall id=w exterior thickness 200 { (0,0) (4000,0) }\nwindow at (2000,0) width 1200 wall w\nfurniture fridge at (1700,100) size 600x650   # lint: in front of 600 mm of the window",
@@ -140,17 +149,24 @@ export const FURNITURE_CHECKS_ENTRIES = defineEntries({
   ),
   W_HOB_UNDER_WINDOW: w(
     "A hob stands under a window.",
-    "A cooking surface (`stove`, `hob`, `cooktop`) stands against a window's wall across part of its span, on either side of the wall: its footprint overlaps, with positive area, the window's span within `fixtureWallTolMm` (300 mm) of the wall's centreline, the band `W_FURNITURE_OVER_WINDOW` reads for a tall unit. A curtain or blind then hangs over the flames, and opening the window means reaching across the burners: the NKBA Kitchen Planning Guidelines (guideline 20, cooking surface safety) say not to locate the cooking surface under an operable window. Every window is judged, whatever its kind, because a curtain hangs in front of a pane that does not open too; one whose sill is at or above 2100 mm is out of reach and is not, and one on a curved wall is not measured. Every plan is read, a café's kitchen as a dwelling's.",
+    "A cooking surface (`stove`, `hob`, `cooktop`) stands against a window's wall across part of its span, on either side of the wall: its footprint overlaps, with positive area, the window's span within `fixtureWallTolMm` (300 mm) of the wall's centreline, the band `W_FURNITURE_OVER_WINDOW` reads for a tall unit. A long `island` draws a hob plate into itself and is read as one: the span covered is the drawn plate's, where the symbol draws it (turn and mirror included), and the side against the wall is the island's. A curtain or blind then hangs over the flames, and opening the window means reaching across the burners: the NKBA Kitchen Planning Guidelines (guideline 20, cooking surface safety) say not to locate the cooking surface under an operable window. Every window is judged, whatever its kind, because a curtain hangs in front of a pane that does not open too; one whose sill is at or above 2100 mm is out of reach and is not, and one on a curved wall is not measured. Every plan is read, a café's kitchen as a dwelling's.",
     "Slide the hob along its wall past the window's nearer end (the hint gives the distance) and stand the sink or a worktop under the window, or move the window. There is no machine-applicable fix: which one moves is the author's choice.",
     "wall id=w exterior thickness 200 { (0,0) (4000,0) }\nwindow at (2000,0) width 1200 wall w\nfurniture stove at (1700,100) size 600x600   # lint: under 600 mm of the window",
     "wall id=w exterior thickness 200 { (0,0) (4000,0) }\nwindow at (2000,0) width 1200 wall w\nfurniture stove at (3000,100) size 600x600   # fixed: beside the window",
   ),
   W_HOB_FRIDGE_GAP: w(
     "A fridge or other tall unit stands too close beside a hob.",
-    "A cooking surface (`stove`, `hob`, `cooktop`) has a fridge or other tall unit (a wardrobe, bookcase or locker) beside it nearer than `hobLandingMm` (305 mm by default): measured from the hob's side face, over its depth, to the unit's drawn footprint. The hob's sides are the two edges beside its back (its `rotate`). The NKBA Kitchen Planning Guidelines (guideline 17) ask for 12 in (305 mm) of landing area on one side of a cooking surface and 15 in on the other, so a tall unit inside 12 in leaves either side short. A wall between them ends the measure (a fridge behind a partition is not beside the hob); rooms do not, so a dining room's fridge across an open-plan join counts. A wall beside the hob is not judged by this rule. Every plan is read. Set `hobLandingMm: null` to turn it off.",
+    "A cooking surface (`stove`, `hob`, `cooktop`) has a fridge or other tall unit (a wardrobe, bookcase or locker) beside it nearer than `hobLandingMm` (305 mm by default): measured from the hob's side face, over its depth, to the unit's drawn footprint. The hob's sides are the two edges beside its back (its `rotate`). A long `island`'s hob is the plate its symbol draws, measured where it is drawn, so the worktop the island keeps beyond its plate counts as landing. The NKBA Kitchen Planning Guidelines (guideline 17) ask for 12 in (305 mm) of landing area on one side of a cooking surface and 15 in on the other, so a tall unit inside 12 in leaves either side short. A wall between them ends the measure (a fridge behind a partition is not beside the hob); rooms do not, so a dining room's fridge across an open-plan join counts. A wall beside the hob is not judged by this rule. Every plan is read. Set `hobLandingMm: null` to turn it off.",
     "Move the hob or the tall unit apart by the shortfall the warning quotes and stand a worktop between them, or stand the tall unit at the far end of the run. There is no machine-applicable fix.",
     'room id=k at (0,0) size 4000x2400 label "Kitchen"\nfurniture stove at (1600,100) size 600x600\nfurniture fridge at (2300,100) size 600x650   # lint: 100 mm from the hob, 200 mm short',
-    'room id=k at (0,0) size 4000x2400 label "Kitchen"\nfurniture stove at (1600,100) size 600x600\nfurniture fridge at (2600,100) size 600x650   # fixed: 400 mm from the hob',
+    'room id=k at (0,0) size 4000x2400 label "Kitchen"\nfurniture counter at (1200,100) size 400x600\nfurniture stove at (1600,100) size 600x600\nfurniture counter at (2200,100) size 400x600\nfurniture fridge at (2600,100) size 600x650   # fixed: 400 mm from the hob, a worktop between',
+  ),
+  W_HOB_NO_LANDING: w(
+    "A hob has too little worktop beside it to land a pan on.",
+    "A cooking surface (`stove`, `hob`, `cooktop`) lands on less worktop than the NKBA Kitchen Planning Guidelines ask (guideline 17: 12 in, 305 mm, on one side and 15 in, 381 mm, on the other): the shorter of its two side landings is under `hobLandingMm` (305 mm) or the longer under `hobLandingLongMm` (381 mm). A side's landing is the run of counters (`counter`, `worktop`) that abuts the hob's side face with no gap, each abutting the one before, measured along the run over the hob's depth; a sink, a dishwasher, an oven, a fridge, a bar counter, an island or bare floor lands nothing. The hob's sides are the two edges beside its back (its `rotate`). Not judged: a hob `W_HOB_FRIDGE_GAP` reports (its tall unit moves first); a hob whose side walls alone leave no room for the pair (the end of a run); a plan that reads as non-residential (a café's or an office's kitchen), which the coverage report declares as `non-dwelling` (`residential-basic` judges it). Set both figures to `null` to turn it off.",
+    "Stand a counter against each short side, abutting the hob with no gap (the hint quotes them where they fit), or move the hob along its run. There is no machine-applicable fix.",
+    'room id=k at (0,0) size 4000x2400 label "Kitchen" uses kitchen\nfurniture stove at (1600,100) size 600x600   # lint: no worktop either side',
+    'room id=k at (0,0) size 4000x2400 label "Kitchen" uses kitchen\nfurniture counter at (1200,100) size 400x600\nfurniture stove at (1600,100) size 600x600\nfurniture counter at (2200,100) size 400x600   # fixed: 400 mm of worktop each side',
   ),
   W_FURNITURE_ON_STAIR: w(
     "Furniture stands on a stair or on the landing it owes.",

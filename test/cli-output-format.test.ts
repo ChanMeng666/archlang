@@ -21,6 +21,22 @@ async function compileTo(name: string, ...flags: string[]): Promise<{ status: nu
 }
 
 describe("compile output format", () => {
+  it("reports whether the plan has a physical scale on single- and multi-page output", async () => {
+    for (const body of [
+      "room at (0,0) size 4000x3000",
+      "level 1 { room at (0,0) size 4000x3000 }\nlevel 2 { room at (0,0) size 4000x3000 }",
+    ]) {
+      for (const settings of ["", "scale 1:50", "paper A3", "paper A3\nscale 1:50"]) {
+        const input = `plan "T" {\n${settings}\n${body}\n}`;
+        const result = await runArch(["compile", "-", "--json"], { input });
+        expect(result.status).toBe(0);
+        const { summary } = JSON.parse(result.stdout);
+        expect(summary.scale_true).toBe(settings.includes("paper"));
+        if (settings.includes("1:50")) expect(summary.scale).toBe("1:50");
+      }
+    }
+  });
+
   it("reads the format off the output path", () => {
     expect(formatOfOutput("plan.pdf")).toBe("pdf");
     expect(formatOfOutput("a.b/PLAN.PNG")).toBe("png");

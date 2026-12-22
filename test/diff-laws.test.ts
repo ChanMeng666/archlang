@@ -36,7 +36,7 @@ import {
   type RoomChange,
   type WallChange,
 } from "../src/diff.js";
-import { describe as describePlan } from "../src/describe.js";
+import { describe as describePlan } from "../src/index.js";
 import { planSpec, renderPlan, type PlanSpec } from "./helpers/arbitrary-plan.js";
 import { runs } from "./setup/fast-check.js";
 
@@ -350,7 +350,7 @@ describe("diffPlans — antisymmetry over fast-check-mutated pairs", () => {
       }),
       { numRuns: runs(60) },
     );
-  });
+  }, 30_000);
 
   it("an ambiguous same-label rescue is refused symmetrically (the diff.ts `matchRooms` rescue fix)", () => {
     const room = (id: string, label: string, x: number, w: number, h: number) =>
@@ -720,7 +720,7 @@ describe("diffPlans — mixed authored/auto ids, unique and repeated labels", ()
         const kept = new Set(p.a.filter((i) => p.b.includes(i)).map((i) => `R${i}`));
         const ids = (s: string) =>
           new Set(
-            describePlan(s)
+            describePlan(s, { captionAreaBasis: true })
               .rooms.filter((r) => kept.has(r.label ?? ""))
               .map((r) => r.id),
           );

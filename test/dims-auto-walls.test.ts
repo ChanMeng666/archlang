@@ -1,6 +1,7 @@
 /** `dims auto walls` draws a walls chain along each facade: both faces of every wall that meets it, read off the facade's own outline. */
 
 import { describe, expect, it } from "vitest";
+import { facadeAt, facadeProfile } from "../src/facade.js";
 import { compile, describe as describePlan, lint } from "../src/index.js";
 import { parse } from "../src/parser.js";
 import { resolve } from "../src/ir.js";
@@ -13,8 +14,9 @@ import type { Scene } from "../src/scene.js";
  * nothing else, so a whole house came out with two short numbers on it. It now draws one walls
  * chain on each of the four facades, in the innermost slot: the outer corners and both faces of
  * every wall meeting that facade, so it reads each wall's thickness and the clear run between two
- * walls. The thickness figures are still lettered, and since every facade with walls now carries a
- * chain, they stand on the floor side (card SR7.38).
+ * walls. A thickness figure is lettered only for a thickness no drawn chain states (the chains
+ * already read the others), and since every facade with walls now carries a chain, it stands on
+ * the floor side (card SR7.38).
  */
 
 const scene = (src: string): Scene => {
@@ -68,6 +70,22 @@ const ELL = `plan "L" {
   room id=d at (4000,1500) size 4000x1500 label "D" uses bedroom
 }`;
 
+/** Two rooms over two, walled from the rooms; the living room and the kitchen open into each other
+ *  over the whole of their 9 m boundary, the longest 100 wall, which meets the south facade. */
+const OPEN = `plan "O" {
+  units mm
+  paper A3 landscape
+  scale 1:100
+  dims auto walls
+  room id=s at (0,0) size 7000x3200 label "Study" uses office
+  room id=h at (7000,0) size 7400x3200 label "Hall" uses hall
+  room id=l at (0,3200) size 6000x9000 label "Living" uses living
+  room id=k at (6000,3200) size 8400x9000 label "Kitchen" uses kitchen
+  walls from rooms exterior 300 partition 100 {
+    open between l and k
+  }
+}`;
+
 describe("`dims auto walls`: a walls chain on each facade", () => {
   it("ticks both faces of every wall that meets the facade, and only those", () => {
     const c = chains(scene(BAR), { minX: -150, minY: -150, maxX: 9150, maxY: 6150 });
@@ -89,25 +107,87 @@ describe("`dims auto walls`: a walls chain on each facade", () => {
     expect(c.right).toEqual(["200", "1350", "100", "1350", "200", "2800", "200"]);
   });
 
-  it("still letters each thickness once, on the floor side, since every facade carries a chain", () => {
-    const src = BAR;
-    const s = scene(src);
-    const ir = resolve(parse(src).plan!).ir;
-    const figures = autoDimensions(ir, s.sizes, BUILTIN_RUNTIME.registry).filter((dm) => dm.offset === 0);
-    expect(figures.map((dm) => dm.text).sort()).toEqual(["100", "300"]);
-    const texts = s.nodes.flatMap((n) => (n.layer === "dims" && n.prim.t === "text" ? [n.prim] : []));
-    for (const f of figures) {
-      // Every drawn "300"/"100" outside the building is a chain's; the figure's own number stands inside.
-      const inside = texts.filter(
-        (t) => t.value === f.text && t.at.x > 0 && t.at.x < 9000 && t.at.y > 0 && t.at.y < 6000,
-      );
-      expect(inside, f.text).toHaveLength(1);
-    }
+  it("letters no thickness figure a chain already states; one no chain states stands on the floor side", () => {
+    const figuresOf = (src: string) => {
+      const ir = resolve(parse(src).plan!).ir;
+      return autoDimensions(ir, scene(src).sizes, BUILTIN_RUNTIME.registry).filter((dm) => dm.offset === 0);
+    };
+    const inside = (src: string, value: string) =>
+      scene(src)
+        .nodes.flatMap((n) => (n.layer === "dims" && n.prim.t === "text" ? [n.prim] : []))
+        .filter((t) => t.value === value && t.at.x > 0 && t.at.x < 9000 && t.at.y > 0 && t.at.y < 6000);
+    // The chains read 300 at every corner and 100 across p1 and p2: no figure repeats either.
+    expect(figuresOf(BAR)).toEqual([]);
+    expect(inside(BAR, "300")).toEqual([]);
+    expect(inside(BAR, "100")).toEqual([]);
+    // A 150 wall standing free inside room B meets no facade, so no chain states it: it keeps its
+    // figure, and since every facade carries a chain, the number stands inside, on the floor.
+    const free = BAR.replace(
+      "  room id=a",
+      "  wall id=p3 partition thickness 150 { (6000,500) (6000,2500) }\n  room id=a",
+    );
+    expect(figuresOf(free).map((dm) => dm.text)).toEqual(["150"]);
+    expect(inside(free, "150")).toHaveLength(1);
+    // `dims auto all` draws no walls chain, so every thickness keeps its figure there.
+    expect(
+      figuresOf(BAR.replace("dims auto walls", "dims auto all"))
+        .map((dm) => dm.text)
+        .sort(),
+    ).toEqual(["100", "300"]);
   });
 
   it("draws no chain where no wall meets a facade (rooms with no walls)", () => {
     const s = scene(`plan "R" {\n  units mm\n  dims auto walls\n  room id=r at (0,0) size 4000x3000 label "R"\n}`);
     expect(s.nodes.filter((n) => n.layer === "dims")).toEqual([]);
+  });
+
+  it("draws nothing for a boundary `open between` removes whole: no chain tick, no thickness figure on it", () => {
+    // The living/kitchen boundary is the longest 100 wall (9000) and meets the south facade, but
+    // the clause voids its whole clear span: the drawing shows no wall there.
+    const c = chains(scene(OPEN), { minX: -150, minY: -150, maxX: 14550, maxY: 12350 });
+    expect(c.bottom).toEqual(["300", "14100", "300"]);
+    // A `width` leaves wall standing on the run, so that boundary still meets the facade.
+    const part = chains(scene(OPEN.replace("open between l and k", "open between l and k width 2000")), {
+      minX: -150,
+      minY: -150,
+      maxX: 14550,
+      maxY: 12350,
+    });
+    expect(part.bottom).toEqual(["300", "5800", "100", "8200", "300"]);
+    // Under `all` the 100 figure is lettered on the longest DRAWN 100 wall, the hall/kitchen
+    // boundary along y 3200, not across the removed one at x 6000.
+    const src = OPEN.replace("dims auto walls", "dims auto all");
+    const ir = resolve(parse(src).plan!).ir;
+    const figures = autoDimensions(ir, scene(src).sizes, BUILTIN_RUNTIME.registry).filter((dm) => dm.offset === 0);
+    const hundred = figures.find((dm) => dm.text === "100")!;
+    expect(hundred.from.x).toBe(hundred.to.x);
+    expect(hundred.from.x).not.toBe(6000);
+    expect([hundred.from.y, hundred.to.y].sort((a, b) => a - b)).toEqual([3150, 3250]);
+  });
+
+  it("a figure pushed off its wall is never offered a boundary `open between` removes whole as the next run", () => {
+    // The store's pinned name covers its one 100 wall (a|c), so the 100 figure is re-stationed
+    // (card AL5) and finds no place. The only other 100 run is the living/dining boundary, which the
+    // clause voids whole: it is no run of the drawing, so a|c is the only straight 100 wall, and the
+    // warning says so. Offered as the next-longest run, the voided boundary would turn that into
+    // "nor the next longest" (its own opening covers its whole span, so no figure would stand on it).
+    const src = `plan "N" {
+  units mm
+  paper A3 landscape
+  scale 1:100
+  dims auto all
+  room id=a at (0,0) size 4000x3000 label "Living"
+  room id=b at (0,3000) size 4000x3000 label "Dining"
+  room id=c at (4000,0) size 1200x600 label "Store cupboard" at (4300,300)
+  walls from rooms exterior 300 partition 100 {
+    open between a and b
+  }
+}`;
+    const unplaced = lint(src).filter((d) => d.code === "W_DIM_THICKNESS_UNPLACED");
+    expect(unplaced).toHaveLength(1);
+    expect(unplaced[0]!.message).toContain(
+      `the partition between "Living" and "Store cupboard", the only straight wall of that thickness, has no other place`,
+    );
   });
 
   it("is drawing only: describe() and lint() read the plan the same with or without it", () => {
@@ -119,5 +199,114 @@ describe("`dims auto walls`: a walls chain on each facade", () => {
         .filter((d) => d.code !== "W_ANNOTATION_OVERLAP" && d.code !== "W_DIM_THICKNESS_UNPLACED")
         .map((d) => `${d.code} ${d.message}`);
     expect(codes(BAR)).toEqual(codes(without));
+  });
+});
+
+/**
+ * Card SR7.1n: a drum inside the shell, a full circle of two arcs, and a full-height partition at
+ * x 4000, where the drum's along-span (x 3900 … 8100, its band) covers it: the line x 4000 crosses the
+ * drum's band only between y 3860 and 5140, far behind the north and south facades. The facade
+ * profile once declined at any position a curve's span covered, wherever across the curve stood, so
+ * the partition was on no chain and its thickness was lettered on its own.
+ */
+const DRUM = `plan "D" {
+  units mm
+  paper A3 landscape
+  scale 1:100
+  dims auto walls
+  wall id=shell exterior thickness 300 { (0,0) (12000,0) (12000,9000) (0,9000) close }
+  wall id=drum partition thickness 200 { (8000,4500) arc (4000,4500) radius 2000 arc (8000,4500) radius 2000 }
+  wall id=p partition thickness 100 { (4000,0) (4000,9000) }
+}`;
+
+/** The control: a bay curving out of the north facade, and a partition meeting the bay at x 6000. */
+const BAY = `plan "B" {
+  units mm
+  paper A3 landscape
+  scale 1:100
+  dims auto walls
+  wall id=shell exterior thickness 300 { (0,0) (4000,0) arc (8000,0) radius 2000 (12000,0) (12000,9000) (0,9000) close }
+  wall id=p partition thickness 100 { (6000,-2000) (6000,9000) }
+}`;
+
+describe("a walls chain reads a partition where a curve's span covers it but the curve stands behind (card SR7.1n)", () => {
+  it("puts the partition under the drum's span on the north and south chains, and letters no 100 of its own", () => {
+    const s = scene(DRUM);
+    const c = chains(s, { minX: -150, minY: -150, maxX: 12150, maxY: 9150 });
+    expect(c.bottom).toEqual(["300", "3800", "100", "7800", "300"]);
+    expect(c.top).toEqual(["300", "3800", "100", "7800", "300"]);
+    expect(c.left).toEqual(["300", "8700", "300"]);
+    expect(c.right).toEqual(["300", "8700", "300"]);
+    // The chains state the 100: no thickness figure stands inside the building.
+    const inside = s.nodes.filter(
+      (n) =>
+        n.layer === "dims" &&
+        n.prim.t === "text" &&
+        n.prim.at.x > 0 &&
+        n.prim.at.x < 12000 &&
+        n.prim.at.y > 0 &&
+        n.prim.at.y < 9000,
+    );
+    expect(inside).toEqual([]);
+  });
+
+  it("reads which facade a curve stands in front of from its shape, on each side on its own", () => {
+    const c = chains(scene(BAY), { minX: -150, minY: -2150, maxX: 12150, maxY: 9150 });
+    // North: the bay IS the facade at x 6000, a curve, so the partition meeting it is on no chain.
+    expect(c.top).toEqual(["300", "11700", "300"]);
+    // South: the bay stands about 11 m behind the south wall at x 6000, so the partition meets that wall.
+    expect(c.bottom).toEqual(["300", "5800", "100", "5800", "300"]);
+    // West and east: the north wall's runs at y 0 meet the two side walls, though the bay's span
+    // (y -2150 … 150) covers y 0: the bay stands nearly 4 m inside each of them there.
+    expect(c.left).toEqual(["1850", "300", "8700", "300"]);
+    expect(c.right).toEqual(["1850", "300", "8700", "300"]);
+  });
+
+  it("is drawing only: describe() and lint() read the drum plan the same with or without the chains", () => {
+    const without = DRUM.replace("  dims auto walls\n", "");
+    expect(JSON.stringify(describePlan(DRUM))).toBe(JSON.stringify(describePlan(without)));
+    // The drafting rules that read the sheet may see the chains; no other rule moves.
+    const codes = (src: string) =>
+      lint(src)
+        .filter((d) => d.code !== "W_ANNOTATION_OVERLAP" && d.code !== "W_DIM_THICKNESS_UNPLACED")
+        .map((d) => `${d.code} ${d.message}`);
+    expect(codes(DRUM)).toEqual(codes(without));
+  });
+
+  it("a straight wall that runs on past a curve's end is no facade in front of the curve", () => {
+    // A rounded south-east corner (centre (10000,7000), radius 2000) and a partition at y 8000 that
+    // runs to x 11950, past the corner's outer face (x 11903 at y 8000). At x 11940 the corner's band
+    // reaches y 7927 and the partition's face stands at y 8050, but the partition runs into the curve
+    // and on through it: the curve is the outline there, and the facade declines, as without the stub.
+    const STUB = `plan "S" {
+  units mm
+  wall id=shell exterior thickness 300 { (0,0) (12000,0) (12000,7000) arc (10000,9000) radius 2000 (0,9000) close }
+  wall id=p partition thickness 100 { (0,8000) (11950,8000) }
+}`;
+    const profile = facadeProfile(resolve(parse(STUB).plan!).ir.walls, "h");
+    for (const v of [11800, 11900, 11940]) expect(facadeAt(profile, 1, v), `${v}`).toBeNull();
+  });
+
+  it("puts an opening under an inner curve's span on its facade's openings chain", () => {
+    // A notched north facade (the notch from x 5000 to 7000) and a drum inside: the window at x 2000
+    // stands under the drum's span (x 400 … 4600), the drum far behind the facade there.
+    const notched = (drum: boolean) => `plan "N" {
+  units mm
+  paper A3 landscape
+  scale 1:100
+  dims auto
+  wall id=shell exterior thickness 300 { (0,0) (5000,0) (5000,2000) (7000,2000) (7000,0) (12000,0) (12000,9000) (0,9000) close }
+  ${drum ? "wall id=drum partition thickness 200 { (4500,4500) arc (500,4500) radius 2000 arc (4500,4500) radius 2000 }" : ""}
+  window at (2000,0) width 1200 wall shell
+  window at (9500,0) width 1200 wall shell
+}`;
+    const north = (src: string) =>
+      scene(src).nodes.flatMap((n) =>
+        n.layer === "dims" && n.prim.t === "text" && n.prim.at.y < -300
+          ? [`${n.prim.value}@${Math.round(n.prim.at.x)}`]
+          : [],
+      );
+    expect(north(notched(true))).toEqual(north(notched(false)));
+    expect(north(notched(true))).toContain("1200@2000");
   });
 });

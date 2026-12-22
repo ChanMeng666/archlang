@@ -1,7 +1,7 @@
 # AI-first language: what ArchLang can borrow from TypeScript, Rust and AI-native languages
 
 Research record, 2026-11-18. **Status: building since RM-D65** (the owner, 2026-11-18,
-`../product-roadmap/README.md` §6.28), which ended the research stage of RM-D64 (§6.27). AF9 is
+`../product-roadmap/rulings.md` §6.28), which ended the research stage of RM-D64 (§6.27). AF9 is
 phase A only (RM-D70, §6.32). The cards are queued as track 10 of
 `../product-roadmap/cards.md` (RM-D15: one queue). The four decisions this research raised are
 RM-D60…RM-D63 (§6.27). Card designs live here; status, size, dependencies and gates live in

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { compile } from "../src/index.js";
 import { renderSvg } from "../src/backends/svg.js";
 import { toDxf } from "../src/export/dxf.js";
+import { dxfDeclaredLayers } from "./helpers/dxf.js";
 import type { Scene, SceneNode } from "../src/scene.js";
 
 /** A valid Scene skeleton (from a tiny plan) with custom nodes spliced in. */
@@ -98,13 +99,14 @@ describe("AIA layers (T3.2)", () => {
   it("DXF declares AIA layers with colours and references them on entities", () => {
     const { scene } = compile(src, { noCache: true });
     const dxf = toDxf(scene!);
-    // Anchored on the LAYER record (`0 LAYER` / `2 <name>`), so a name cannot pass as a
+    // Read from the LAYER table's rows (each row's name, group 2), so a name cannot pass as a
     // substring of a longer one. The plan's only wall is `exterior`, so walls declare and use
     // A-WALL-EXTR; the pass default A-WALL is declared only when an entity still lands on it.
+    const declared = dxfDeclaredLayers(dxf);
     for (const lyr of ["A-WALL-EXTR", "A-WALL-INTR", "A-FLOR", "A-DOOR", "A-COLS"]) {
-      expect(dxf).toContain(`\n0\nLAYER\n2\n${lyr}\n`);
+      expect(declared).toContain(lyr);
     }
-    expect(dxf).not.toContain("\n0\nLAYER\n2\nA-WALL\n");
+    expect(declared).not.toContain("A-WALL");
     expect(dxf).toContain("\n8\nA-WALL-EXTR\n"); // an entity is on the exterior wall layer
     expect(dxf).toContain("\n8\nA-COLS\n"); // an entity is on the A-COLS layer
   });

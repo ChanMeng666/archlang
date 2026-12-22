@@ -11,6 +11,8 @@ import type {
   DoorSlideDir,
   DoorSwingBuilding,
   DoorSwingDir,
+  RetainingSide,
+  RoofEdgeWord,
   TitleField,
   WallStatus,
   WindowKind,
@@ -21,6 +23,7 @@ import type { Expr } from "./expr.js";
 import type { PaperSpec } from "./sheet.js";
 import type { SheetTextEntry } from "./sheet-text.js";
 import type { Theme } from "./theme.js";
+import { TITLE_FIELDS } from "./grammar/tokens.js";
 
 export interface Point {
   x: number;
@@ -74,7 +77,9 @@ export type ElementKind =
   | "outdoor"
   | "fence"
   | "walls"
-  | "section";
+  | "section"
+  | "route"
+  | "roof_window";
 
 /** Fields every element AST node carries. */
 export interface NodeBase {
@@ -126,6 +131,14 @@ export interface WallNode extends NodeBase {
    * wall is drawn solid in the wall pen (SR7.32).
    */
   status?: WallStatus;
+  /**
+   * `retaining left|right` (BW15.4), after `status`: the side of the wall's drawn direction (first
+   * point toward the next) on which earth lies. An annotation the author writes, not a structural or
+   * retaining-capacity check: the compiler infers nothing from it and no lint reads it; `describe()`
+   * echoes it and the drawing shows a soil band on that side (BW15.5). Absent unless written with a
+   * side (`E_RETAINING_SIDE` otherwise, and on a `between`/`around` wall).
+   */
+  retaining?: { side: RetainingSide; span: Span };
   /** Whether the polyline closes back to its first vertex. */
   closed: boolean;
   /**
@@ -325,6 +338,29 @@ export interface RoomRel {
 export interface FloorClause {
   word: string;
   span: Span;
+  /** `floor boards <w>x<l> …`: the board field's measures, as written. */
+  boards?: FloorBoards;
+}
+
+/**
+ * `floor boards <width>x<length> [joint <gap>] [along x|y|<degrees>] [origin (x,y)]`: straight
+ * boards set out in plan millimetres, one seam line per joint
+ * (`docs/plans/product-roadmap/design/floor-boards.md`). The clauses after the size come in any
+ * order, each once.
+ */
+export interface FloorBoards {
+  /** Board face width x stock length, mm. */
+  size: { w: Expr; h: Expr };
+  sizeSpan: Span;
+  /** Clear gap between long edges, mm (default 0). */
+  joint?: Expr;
+  jointSpan?: Span;
+  /** The board direction: an axis, or degrees clockwise from +x (default x). */
+  along?: "x" | "y" | Expr;
+  alongSpan?: Span;
+  /** A point on a board's centre line (default (0,0)). */
+  origin?: ExprPoint;
+  originSpan?: Span;
 }
 
 export interface RoomNode extends NodeBase {
@@ -841,6 +877,59 @@ export interface RoofNode extends NodeBase {
   /** An explicit, implicitly-closed ring (`roof polygon …`) — mutually exclusive with
    *  {@link RoofNode.overhang}. */
   polygon?: ExprPoint[];
+  /**
+   * The declared planes (sloped-ceilings design, RM-D188): `ridge x|y` a symmetric gable whose
+   * ridge runs along that axis, `rise up|down|left|right` a mono-pitch rising toward that page
+   * side. Absent = the outline alone, as before. Data only: they draw nothing.
+   */
+  slope?: RoofSlope;
+  /**
+   * The faces of a roof by edge (card RM9.140, `edges eave|verge|wall … pitch <deg>
+   * [eaves <mm>]`): one word per written point, edge `i` running from point `i` to `i + 1`. Absent =
+   * no such faces. Never together with {@link slope}. Data, plus the hips drawn dashed.
+   */
+  edges?: RoofEdges;
+  /**
+   * `status existing|demolish|new`, the statement's last clause: what becomes of the
+   * roof in a remodel, as a wall's {@link WallNode.status}. Absent unless written. It draws
+   * nothing; a `demolish` roof is no ceiling and hosts only a `demolish` `roof_window`.
+   */
+  status?: WallStatus;
+}
+
+/** The clauses after `roof … edges`, in their one written order. */
+export interface RoofEdges extends Omit<RoofSlope, "dir"> {
+  /** One word per written outline point, edge `i` from point `i` to `i + 1`. */
+  words: RoofEdgeWord[];
+  /** The `edges` clause, word to its last edge word: its `E_ROOF_EDGES` points here. */
+  span: Span;
+}
+
+/** The clauses after `roof … ridge x|y` / `rise <side>`, in their one written order. */
+export interface RoofSlope {
+  /** `x`/`y` for a gable's ridge axis, or the page side a mono-pitch rises toward. */
+  dir: "x" | "y" | "up" | "down" | "left" | "right";
+  /** Degrees from horizontal, `0 < pitch < 90`. */
+  pitch: Expr;
+  /** Where {@link pitch} was written: a refusal of the height it derives points here. */
+  pitchSpan?: Span;
+  /** Height of the plane at its support line (an outer wall face, or a `polygon`'s own edge),
+   *  mm above this storey's finished floor. Absent = the storey height. */
+  eaves?: Expr;
+  /** The `eaves` clause, word to value, for its `E_HEIGHT_RANGE`. */
+  eavesSpan?: Span;
+  /** The finished ceiling: its height at the inner face of the bearing wall (the kneewall), mm. */
+  ceiling?: Expr;
+  /** The `ceiling` clause, word to value, for `E_HEIGHT_RANGE`/`E_ROOF_CEILING`. */
+  ceilingSpan?: Span;
+  /** The lining's own rise over run (`slope 3/4`), only after `ceiling`. Absent = parallel to the roof. */
+  slope?: Expr;
+  /** The `slope` clause, word to value, for `E_HEIGHT_RANGE`/`E_ROOF_CEILING`. */
+  slopeSpan?: Span;
+  /** A flat collar ceiling cutting the lining at this height, mm. Only after `ceiling`. */
+  flat?: Expr;
+  /** The `flat` clause, word to value, for `E_HEIGHT_RANGE`/`E_ROOF_CEILING`. */
+  flatSpan?: Span;
 }
 
 /**
@@ -997,6 +1086,54 @@ export interface FenceNode extends NodeBase {
   arcSpan?: Span;
 }
 
+/**
+ * The `route` kinds (DS16, RM9.79): a pedestrian, vehicle, fire-access or service route. A kind is
+ * data: it picks the line type, the CAD layer and the legend row, and `show route <kind>` names it.
+ */
+export const ROUTE_KINDS = Object.freeze(["ped", "veh", "fire", "service"] as const);
+/** One `route <kind>` word. */
+export type RouteKind = (typeof ROUTE_KINDS)[number];
+
+/**
+ * `roof_window [id=…] at (x,y) width <mm> length <mm> [roof <id>]` — a window in a declared roof
+ * plane (RM9.146): `at` its centre in plan, `width` along the plane's level line, `length` up the
+ * slope as true length in the plane, `roof` the host when written.
+ */
+export interface RoofWindowNode extends NodeBase {
+  kind: "roof_window";
+  at: ExprPoint;
+  width: Expr;
+  length: Expr;
+  /** `roof <id>`: the host roof, when written. */
+  roof?: string;
+  roofSpan?: Span;
+  /** `status existing|demolish|new`, the last clause. Absent unless written. Data only. */
+  status?: WallStatus;
+}
+
+/**
+ * `route [id=…] <ped|veh|fire|service> (x,y) (x,y) … [label "…"]` — a route across the plan
+ * (DS16; RM9.79). Hidden by default: it draws only when the plan writes `show route <kind>` for
+ * its kind ({@link PlanNode.showRoutes}), and `describe().routes[]` reports it either way. It is
+ * a line and nothing else: it hosts nothing, joins no graph and implies no right, capacity or
+ * other fact beyond its points.
+ */
+export interface RouteNode extends NodeBase {
+  kind: "route";
+  /** The kind word, which leads (as a `fence` style does). */
+  routeKind: RouteKind;
+  /** Polyline vertices in order (at least two). */
+  points: ExprPoint[];
+  /**
+   * Byte span of each written point, `(` to `)`, in {@link points} order: `W_ROUTE_ZERO_LENGTH` points at a repeat.
+   * Named `…Span` though it is a list: every reader that compares statements (`impact`, `reroll`, the print
+   * round-trip) drops a key ending in `Span` as position, not content.
+   */
+  pointsSpan?: Span[];
+  /** `label "…"`: the route's printed name, drawn along its longest segment (a string expression). */
+  label?: Expr;
+}
+
 /** One room child of a `strip` block. It carries its main-axis extent and an
  *  optional cross-axis override; the strip supplies the shared cross dimension
  *  when the child omits it. Expanded into an ordinary absolute {@link RoomNode}
@@ -1140,7 +1277,9 @@ export type AstElement =
   | OutdoorNode
   | FenceNode
   | WallsFromRoomsNode
-  | SectionNode;
+  | SectionNode
+  | RouteNode
+  | RoofWindowNode;
 
 /**
  * `section <id|int> (x,y)->(x,y) look <compass>` — a plan's section mark (RM6.1; design
@@ -1549,13 +1688,14 @@ export interface AxesNode {
 }
 
 /**
- * What a `schedule <subject>` statement tabulates: `rooms` (the ROOM SCHEDULE) or
- * `openings` (door and window tags plus the DOOR & WINDOW SCHEDULE). The keyword takes an
+ * What a `schedule <subject>` statement tabulates: `rooms` (the ROOM SCHEDULE),
+ * `openings` (door and window tags plus the DOOR & WINDOW SCHEDULE) or `outdoor` (the
+ * OUTDOOR SCHEDULE of the named ground surfaces). The keyword takes an
  * explicit subject so the surface grows without a second keyword or a respelling. An
  * unrecognised subject is a parse error with a did-you-mean over this list, never a
- * silently ignored word. The two subjects are independent opt-ins: a plan may write both.
+ * silently ignored word. The subjects are independent opt-ins: a plan may write any of them.
  */
-export const SCHEDULE_SUBJECTS = Object.freeze(["rooms", "openings"] as const);
+export const SCHEDULE_SUBJECTS = Object.freeze(["rooms", "openings", "outdoor"] as const);
 export type ScheduleSubject = (typeof SCHEDULE_SUBJECTS)[number];
 
 /**
@@ -1576,6 +1716,37 @@ export type CompassWord = (typeof COMPASS_DIRECTIONS)[number];
  *  here, and nothing downstream computes a sun path from it (see `src/site.ts`). */
 export const HEMISPHERES = Object.freeze(["north", "south"] as const);
 export type Hemisphere = (typeof HEMISPHERES)[number];
+
+/** The field words of a `site { … }` block, in the order `arch fmt` prints them; the one list the
+ *  parser reads them by and `W_SETTING_REPEATED` names them from (RM-D145). */
+export const SITE_FIELDS = Object.freeze(["street", "hemisphere", "boundary", "ground", "datum", "terrain"] as const);
+export type SiteField = (typeof SITE_FIELDS)[number];
+
+/**
+ * The settings a plan writes once, where a second statement silently overrides the first (last
+ * wins): each one a second time is `W_SETTING_REPEATED` (RM-D145), spanned on the later statement
+ * with the earlier one `related`. The plan-level statements by the words that start them, then every
+ * field of one `site { … }` block and of one `title { … }` block (`TITLE_FIELDS`,
+ * `src/grammar/tokens.ts`). What repeats legitimately (lists that append, flags that only turn on,
+ * keyed maps that merge) or is refused already is not here; `test/tables/setting-repeats.ts` says
+ * which, and `test/setting-repeated.test.ts` checks this list against the parser's own words.
+ */
+export const REPEATED_SETTING_SLOTS = Object.freeze([
+  "units",
+  "grid",
+  "paper",
+  "scale",
+  "height",
+  "datum level",
+  "north",
+  "dims auto",
+  "title",
+  "theme",
+  "theme from",
+  ...SITE_FIELDS.map((f) => `site … ${f}` as const),
+  ...TITLE_FIELDS.map((f) => `title … ${f}` as const),
+] as const);
+export type RepeatedSettingSlot = (typeof REPEATED_SETTING_SLOTS)[number];
 
 /**
  * `site { street north|south|east|west [hemisphere north|south] }` — where the building
@@ -1605,9 +1776,98 @@ export interface SiteNode {
   boundary?: ExprPoint[];
   /** Byte span of the `boundary` clause, for its two refusals. */
   boundarySpan?: Span;
+  /**
+   * `ground <mm>` (BW11) — one constant outdoor ground level, in mm relative to the datum
+   * storey's finished floor (up is positive, so a ground below ±0 is negative). A signed
+   * literal within ±{@link import("./datum.js").MAX_HEIGHT} (`E_GROUND_RANGE`). Reported on
+   * every storey's `describe().heights.ground`; it draws nothing.
+   */
+  ground?: number;
+  /** Byte span of the `ground` clause. */
+  groundSpan?: Span;
+  /**
+   * `datum <mm> "<system>"` (BW15.1) — the absolute elevation of ±0 in mm and the name of the
+   * vertical datum it is measured in. A pure label: the core never adds it to any other number.
+   * Reported on every storey's `describe().heights`; it draws nothing.
+   */
+  datum?: SiteDatum;
+  /**
+   * `terrain { tri (x,y,z) (x,y,z) (x,y,z) … }` (BW15.2) — the ground as the author's (or a
+   * surveyor's) triangles, integer mm, z relative to ±0. Validated once by the resolver
+   * (`checkTerrain`, `src/terrain.ts`); it draws nothing.
+   */
+  terrain?: SiteTerrain;
   line: number;
   /** Byte span of the whole `site { … }` block, for the site diagnostics. */
   span?: Span;
+}
+
+/**
+ * A `site` block that writes no `street` (RM-D144): at least one of `hemisphere`, `boundary` and
+ * `ground`. It is `PlanNode.siteWithoutStreet`, never `PlanNode.site`, so {@link SiteNode} keeps its
+ * required `street` and every reader of `site` keeps its promise. It names no direction in
+ * `describe()`; its `hemisphere`, when written, orients the plan for the orientation rules only
+ * (`siteOrientation`, `src/site.ts`). The fields mean what they mean on {@link SiteNode}.
+ */
+export interface SiteNodeWithoutStreet {
+  /** The hemisphere, present only when written (no default: with no street it is the orientation). */
+  hemisphere?: Hemisphere;
+  boundary?: ExprPoint[];
+  boundarySpan?: Span;
+  ground?: number;
+  groundSpan?: Span;
+  datum?: SiteDatum;
+  terrain?: SiteTerrain;
+  line: number;
+  span?: Span;
+}
+
+/** One point of a `tri` (BW15.2): whole mm as written, `|x|, |y| ≤ MODEL_RANGE_MM`, `|z| ≤ MAX_HEIGHT`. */
+export interface TerrainPoint {
+  x: number;
+  y: number;
+  z: number;
+  /** Byte span of the `(x,y,z)`. */
+  span: Span;
+}
+
+/** One `tri` line (BW15.2): its three points in the order written. */
+export interface TerrainTri {
+  pts: [TerrainPoint, TerrainPoint, TerrainPoint];
+  /** The line its `tri` word stands on, which a diagnostic about another triangle names. */
+  line: number;
+  /** The column its `tri` word starts at (1-based, as a diagnostic's `col`): an overlap names it
+   *  with the line, so a `tri` is told from another written on the same line. */
+  col: number;
+  /** Byte span from `tri` to its third point. */
+  span: Span;
+}
+
+/**
+ * A site's `terrain { … }` block (BW15.2): the triangles whose points all passed
+ * `E_TERRAIN_POINT`, in source order. Nothing re-triangulates, snaps or rounds them.
+ */
+export interface SiteTerrain {
+  tris: TerrainTri[];
+  /** Byte span of the `terrain { … }` field. */
+  span: Span;
+  /** Some point was refused (`E_TERRAIN_POINT`) and its `tri` dropped: the surface is incomplete, so
+   *  no wall's ground is read off it (BW15.3). Absent otherwise. */
+  refused?: true;
+}
+
+/**
+ * A site's `datum <mm> "<system>"` (BW15.1): ±0's absolute elevation and its vertical datum's name,
+ * both as written. A literal within ±10 000 000 mm (10 km) with at most three decimals, and a name of
+ * 1–64 code points (`E_SITE_DATUM`).
+ */
+export interface SiteDatum {
+  /** The absolute elevation of ±0, in mm. */
+  mm: number;
+  /** The vertical datum's name, free text (`"DHHN2016"`, an EPSG code). */
+  system: string;
+  /** Byte span of the `datum` clause. */
+  span: Span;
 }
 
 /**
@@ -1636,7 +1896,7 @@ export interface PlanNode {
   /** Byte span of the `paper` statement, for the sheet diagnostics. */
   paperSpan?: Span;
   /**
-   * e.g. "1:50". Annotation-only (a title-block row) on its own; with {@link paper} it
+   * e.g. "1:50". Without paper the title block reads NOT TO SCALE; with {@link paper} it
    * is the operative drawing scale every size is derived from.
    */
   scale?: string;
@@ -1682,9 +1942,21 @@ export interface PlanNode {
   /**
    * `site { street … [hemisphere …] }` — the building's relation to its street, and the
    * hemisphere the derived direction names are read in. Absent unless the plan declares
-   * it, so an existing plan is byte-identical (nothing here draws or moves anything).
+   * it, so an existing plan is byte-identical (nothing here draws or moves anything). A block
+   * with no `street` (RM-D144) is {@link siteWithoutStreet} instead; at most one of the two is set.
    */
   site?: SiteNode;
+  /** A `site` block that writes no `street` (RM-D144); absent unless written, and never beside {@link site}. */
+  siteWithoutStreet?: SiteNodeWithoutStreet;
+  /**
+   * `datum level <n>` (BW11) — the storey whose finished floor is ±0: `describe().heights[].elevation`
+   * is measured from it, so the storeys below it report negative elevations. Absent unless written,
+   * and then the datum is the lowest storey, as it always was. The last one written wins, as for
+   * `height`; kept only when it names a declared `level` (`E_DATUM_LEVEL`). Like every height, it draws
+   * nothing, and the resolved storeys' own `elevation` (the 3D preview's) stays measured from the
+   * lowest floor.
+   */
+  datum?: { level: number; span: Span };
   /** `dims auto [overall|rooms|walls|all]` — synthesize dimension strings at render. */
   autoDims?: AutoDimsMode;
   /** `axes { x at … y at … }` — author-declared positioning axes (定位轴线). */
@@ -1697,9 +1969,7 @@ export interface PlanNode {
    */
   schedule?: "rooms";
   /**
-   * `schedule rooms net` — the room stamp prints the schedule's NET AREA figure (suffixed
-   * `net`) instead of the centreline area. Only ever set together with {@link PlanNode.schedule};
-   * absent unless written, so an existing drawing is byte-identical.
+   * `schedule rooms net` — name the measured net figure on the room stamp. Only set with {@link PlanNode.schedule}.
    */
   scheduleNet?: boolean;
   /**
@@ -1708,6 +1978,14 @@ export interface PlanNode {
    * unless the plan opts in, so an existing drawing is byte-identical.
    */
   openingSchedule?: boolean;
+  /** Show the width in centimetres on the opening tags. */
+  openingScheduleSizes?: true;
+  /**
+   * `schedule outdoor` — draw the OUTDOOR SCHEDULE: one row per `outdoor` with a written id or
+   * label, grouped by zone. Presentation only; absent unless the plan opts in, so an existing
+   * drawing is byte-identical.
+   */
+  outdoorSchedule?: boolean;
   /**
    * `legend` — draw the LEGEND table, derived closed-form from the plan: the conventions the
    * drawing needs explained (its hatches, the `status` walls, the window kinds and a
@@ -1720,6 +1998,13 @@ export interface PlanNode {
    * together with {@link PlanNode.legend}; absent unless written.
    */
   legendAll?: boolean;
+  /**
+   * `show route <kind>` — draw every `route` of that kind on the plan (RM9.79), in the order the
+   * kinds were first written; a repeat is idempotent. A drawing switch only: `lint()` never moves
+   * with it, and of `describe()` only the sheet-fit verdict may (SR-D10). Absent unless written, so
+   * a plan without it is byte-identical.
+   */
+  showRoutes?: RouteKind[];
   /**
    * `notes "…" ["…" …]` — the sheet's general NOTES, one entry per string in source
    * order (repeated statements append). Drawn as a numbered NOTES table in the sheet's
@@ -1764,6 +2049,10 @@ export interface PlanNode {
   body: Statement[];
   /** Line comments captured as trivia (for the formatter / LSP); not semantic. */
   comments?: Comment[];
+  /** How many imperial literals the source holds, and after `link` the modules it imports too
+   *  ({@link import("./lexer.js").LexResult.imperial}); absent when none. Read only by a near-miss
+   *  hint (UF.13). Not carried by `arch fmt`, which writes millimetres, nor by `astToJson`. */
+  imperial?: number;
   /** Byte offset just past the body's opening `{` — lets the formatter tell
    *  file-header comments (before it) from in-body comments. */
   bodyStart?: number;

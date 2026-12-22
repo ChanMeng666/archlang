@@ -67,6 +67,13 @@ describe("print-roundtrip — parse(format(s)) ≡ parse(s), modulo spans and tr
     });
   }
 
+  it("`route` round-trips: `fmt` moves its points' bytes, never what they say", () => {
+    // `(0,0)` prints as `(0, 0)`, so every point after the first moves: its span is position only.
+    const src = `plan "p" {\n  units mm\n  route id=r ped (0,0) (1000,0) (1000,2000) label "Walk"\n  route service (0,0) (0,500)\n  show route ped\n}\n`;
+    checkRoundtrip(src);
+    expect(format(src)).toContain('route id=r ped (0, 0) (1000, 0) (1000, 2000) label "Walk"');
+  });
+
   it("`walls from rooms` round-trips, its `except` clauses folded into one", () => {
     for (const f of ["studio", "two-bed"]) checkRoundtrip(readFileSync(`test/walls-from-rooms/${f}.arch`, "utf8"));
     const two = `plan "p" {\n  units mm\n  room id=a at (0,0) size 4000x3000\n  room id=b at (4000,0) size 3000x3000\n  walls from rooms exterior 200 partition 100 {\n    except a\n    except b\n  }\n}\n`;

@@ -69,6 +69,7 @@ import { isServiceCounter } from "./lint/clearance-measure.js";
 import { wallPhraseOf, wallRef } from "./wall-ref.js";
 import { CLI_NAME } from "./command-name.js";
 import { parse } from "./parser.js";
+import { newRepairErrors, repairErrors, resolvedRepairErrors } from "./repair-check.js";
 import { formatPlan } from "./format.js";
 import { fmt3 as numStr } from "./num-format.js";
 import {
@@ -98,18 +99,12 @@ import {
 import { computeCirculation, type CirculationModel, walkedFromShafts } from "./analyze/circulation.js";
 import { arrivalAccess, entranceInputs } from "./analyze/entrance.js";
 import { type ArrivingRun, arrivalRuns, verticalsOf } from "./vertical.js";
-import {
-  DOORWAY_WIDTH_MM,
-  doorLandingRect,
-  openingBlock,
-  rectOverlapAmounts,
-  rectsOverlap,
-  wallIntrusion,
-  wallIntrusionDepth,
-} from "./geometry/rect.js";
-import { segmentsOfWall, doorLeaves, sectorIntersectsRect, type DoorSwing } from "./geometry.js";
+import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock, rectOverlapAmounts, rectsOverlap } from "./geometry/rect.js";
+import { wallIntrusion, wallIntrusionDepth } from "./geometry/wall-intrusion.js";
+import { segmentsOfWall, doorLeaves, type DoorSwing } from "./geometry.js";
+import { sectorIntersectsRect } from "./geometry/swing-overlap.js";
 import { pointInPolygon } from "./geometry/polygon.js";
-import { DEFAULT_RULESET, LINT_RULES } from "./lint.js";
+import { DEFAULT_RULESET, LINT_RULES, lint } from "./lint.js";
 import { type BuildingContext, buildLintContext } from "./lint/context.js";
 import { canonicalFixture } from "./elements/fixtures-glyphs.js";
 import { isLoungeSeat, seatFrontWall, wallCutsOf } from "./lint/rules/furniture-relations.js";
@@ -117,7 +112,7 @@ import { onStairZones, type StairZone, zoneReads } from "./lint/rules/stairs.js"
 import { lintStoreys } from "./lint/storeys.js";
 import {
   backsOntoWall,
-  cutPlaneLayer,
+  collidesInPlan,
   defaultFootprint,
   orientationMatters,
   requiresWall,
@@ -133,7 +128,7 @@ import type {
   Point,
   Statement,
 } from "./ast.js";
-import type { Span } from "./diagnostics.js";
+import type { Diagnostic, Span } from "./diagnostics.js";
 import type { Expr } from "./expr.js";
 import { openRunsOf } from "./analyze.js";
 import { voidPieces } from "./elements/void.js";
@@ -1251,7 +1246,7 @@ const isGarageDoor = (d: RDoor | ROpening): boolean => d.kind === "door" && d.do
  * the faults `repair` exists to clear, each decided by the predicate its lint rule calls,
  * so a key the input lacks is a lint warning the input lacks:
  *
- *   * `overlap|a|b` — two pieces on one cut-plane layer overlapping (`W_FURNITURE_OVERLAP`);
+ *   * `overlap|a|b` — two pieces that can collide ({@link collidesInPlan}) overlapping (`W_FURNITURE_OVERLAP`);
  *   * `wall|a` — a piece into a wall solid past the slack (`W_FURNITURE_WALL_COLLISION`);
  *   * `doorway|d|a` — a piece in door or cased opening `d`'s clear landing (`W_DOORWAY_BLOCKED`;
  *     an opening wider than a doorway only while it is blocked, `openingBlock`);
@@ -1276,7 +1271,7 @@ function hardConflictsOf(
     for (let j = i + 1; j < furniture.length; j++) {
       const a = furniture[i]!;
       const b = furniture[j]!;
-      if (cutPlaneLayer(a.category) !== cutPlaneLayer(b.category) || !rectsOverlap(rect(a), rect(b))) continue;
+      if (!collidesInPlan(a.category, b.category) || !rectsOverlap(rect(a), rect(b))) continue;
       const [p, q] = a.id < b.id ? [a.id, b.id] : [b.id, a.id];
       out.set(`overlap|${p}|${q}`, { refs: [p, q], would: (me) => `overlap "${me === p ? q : p}"` });
     }
@@ -1524,6 +1519,9 @@ function leftHomeOf(before: Homes, after: Homes): Map<string, string> {
  * The cap only bounds a pathological plan, and reaching it is reported rather than hidden.
  */
 const MAX_ROUNDS = 24;
+/** Full parse/resolve checks for the proposal, bare reprint and all subset trials combined. For P pinnable pieces
+ * the two bounded orbits and growing pin set cost at most MAX_ROUNDS² (P+1) times this per repair. */
+const MAX_REPAIR_CHECKS_PER_PASS = 16;
 
 /**
  * Byte spans of the **original** source's furniture statements, keyed `${level}|${id}`.
@@ -1580,12 +1578,55 @@ export function repair(source: string): RepairResult {
   // find a clean move the first could not, so one checked run is not its own fixpoint.
   // A run that pinned nothing IS one — it is the plain run, idempotent by the law above —
   // so only a plan the no-worse check actually touched takes a second step.
-  return settleOrbit(
+  const result = settleOrbit(
     source,
     book,
     (src, first) => checkedRun(src, book, first),
     "repair's no-worse runs did not settle",
   );
+  noteDependentPlacements(result, book);
+  return result;
+}
+
+/** Report a fixed wall/edge placement when lint still flags that statement (including
+ * clearance rules outside the mover), and a facing piece left behind by a moved target. */
+function noteDependentPlacements(result: RepairResult, book: SpanBook): void {
+  const { ir, levels } = resolvePlan(result.source);
+  if (!ir) return;
+  const key = (level?: number, span?: Span) => `${level ?? ""}|${span?.start}|${span?.end}`;
+  const moved = new Set(result.changes.filter((c) => c.kind === "moved").map((c) => key(c.level, c.span)));
+  const noted = new Set(result.unresolved.map((u) => key(u.level, u.span)));
+  let warnings: Map<string, ReturnType<typeof lint>> | undefined;
+  for (const st of levels.length ? levels : [{ level: undefined, ir }]) {
+    const pieces = st.ir.elements.filter((e): e is RFurniture => e.kind === "furniture");
+    const original = (f: RFurniture) => book.get(`${st.level ?? ""}|${f.id}`);
+    const movedIds = new Set(pieces.filter((f) => moved.has(key(st.level, original(f)))).map((f) => f.id));
+    for (const f of pieces) {
+      const span = original(f);
+      if (!span || movedIds.has(f.id)) continue;
+      const note = (reason: string) =>
+        result.unresolved.push({ id: f.id, span, reason, ...(st.level !== undefined ? { level: st.level } : {}) });
+      if (f._facing && movedIds.has(f._facing))
+        note(
+          `its target "${f._facing}" moved; its position was left in place and its \`facing\` direction was recompiled`,
+        );
+      const anchor = f._againstWall ? `against wall ${f._againstWall}` : f._relation;
+      if (!anchor || noted.has(key(st.level, span))) continue;
+      if (!warnings) {
+        warnings = new Map();
+        for (const d of lint(result.source)) {
+          if (d.file || !d.span) continue;
+          const at = key(d.level, d.span);
+          const list = warnings.get(at);
+          if (list) list.push(d);
+          else warnings.set(at, [d]);
+        }
+      }
+      for (const d of warnings.get(key(st.level, f.span)) ?? [])
+        if (!d.instance || d.instance === f._instance)
+          note(`${d.code}: ${d.message} — anchored with \`${anchor}\`; adjust the placement manually`);
+    }
+  }
 }
 
 /**
@@ -1840,7 +1881,8 @@ function repairPass(
   // second repair() of the same source read the already-moved cached AST and reported
   // zero changes (same input, history-dependent output: an ADR 0006 violation).
   const plan = structuredClone(parsed.plan);
-  const { ir, levels } = resolvePlan(source);
+  const input = resolvePlan(source);
+  const { ir, levels } = input;
   if (!ir) {
     // No resolved geometry ⇒ no positions to reason about. Say so: a plan that does not
     // resolve is exactly the case where a silent `changed: false` reads as "all clear".
@@ -1868,11 +1910,11 @@ function repairPass(
   // multi-storey plan that includes the head of a flight arriving from below. A plan without a
   // stair reads none.
   const floors = stairFloorsOf(ir, levels);
-  const changes: RepairChange[] = [];
+  const edits: FurnitureEdit[] = [];
   for (const st of storeys) {
     const stairs = floors.get(st.level) ?? [];
     const seenIds = new Set<string>();
-    changes.push(
+    edits.push(
       ...repairStorey(
         st.ir,
         plan,
@@ -1889,8 +1931,178 @@ function repairPass(
     );
   }
 
-  const out = changes.length ? formatPlan(plan, source) : source;
-  return { source: out, changes, unresolved, changed: changes.length > 0 };
+  if (!edits.length) return { source, changes: [], unresolved, changed: false };
+  let checks = 0;
+  function check(candidate: string) {
+    checks++;
+    return repairErrors(candidate);
+  }
+  const out = formatPlan(plan, source);
+  const proposed = check(out);
+  // The input resolved above, so its only possible errors are the drawing estimate's
+  // (`newRepairErrors` says which trial errors they mask).
+  const existing = proposed.errors.length ? resolvedRepairErrors(source, input) : [];
+  const newErrors = (trial: ReturnType<typeof check>) => newRepairErrors(existing, trial);
+  const failures = newErrors(proposed);
+  if (!failures.length) return { source: out, changes: edits.flatMap((e) => e.changes), unresolved, changed: true };
+
+  for (let i = edits.length - 1; i >= 0; i--) Object.assign(edits[i]!.node, edits[i]!.before);
+  const bare = formatPlan(plan, source);
+  const formattingErrors = bare === source ? [] : newErrors(check(bare));
+  if (formattingErrors.length) {
+    for (const d of formattingErrors)
+      note("plan", `reprinting the plan before any move produces ${d.code} — ${d.message}`);
+    return { source, changes: [], unresolved, changed: false };
+  }
+
+  const attribute = editAttribution(plan, storeys, edits);
+  let accepted = source;
+  const changes: RepairChange[] = [];
+  const trialNoteCount = unresolved.length;
+  const refused = new Set<string>();
+  function refuse(edit: FurnitureEdit, errors: Diagnostic[], budget = false): void {
+    const { id, span, level } = edit.changes[0]!;
+    refused.add(`${level ?? ""}|${id}`);
+    for (const c of edit.changes)
+      note(id, `proposed ${c.kind === "moved" ? "move" : "turn"}: ${c.reason}`, span, level);
+    if (budget) {
+      note(
+        id,
+        `left in place: the batch produced ${errors[0]!.code} and reached the ${MAX_REPAIR_CHECKS_PER_PASS}-check limit`,
+        span,
+        level,
+      );
+    } else {
+      for (const d of errors)
+        note(id, `left in place: moving ${id} would produce ${d.code} — ${d.message}`, span, level);
+    }
+  }
+
+  // The AST starts and ends each trial with exactly the accepted edits applied.
+  // A known failure belongs to this exact candidate; its spans address its own reprint.
+  type Failure = { errors: Diagnostic[]; plan?: PlanNode };
+  function replay(batch: FurnitureEdit[], parentErrors: Diagnostic[], known?: Failure): boolean {
+    let failure = known;
+    if (!failure) {
+      if (checks >= MAX_REPAIR_CHECKS_PER_PASS) {
+        for (const edit of batch) refuse(edit, parentErrors, true);
+        return false;
+      }
+      const prior = batch.map((edit) => {
+        const placement = placementOf(edit.node);
+        Object.assign(edit.node, edit.after);
+        return placement;
+      });
+      const candidate = formatPlan(plan, source);
+      const trial = check(candidate);
+      const errors = newErrors(trial);
+      if (!errors.length) {
+        accepted = candidate;
+        for (const edit of batch) changes.push(...edit.changes);
+        return true;
+      }
+      for (let i = batch.length - 1; i >= 0; i--) Object.assign(batch[i]!.node, prior[i]);
+      failure = { errors, plan: trial.plan };
+    }
+    const { errors } = failure;
+    if (batch.length === 1) {
+      refuse(batch[0]!, errors);
+      return false;
+    }
+    const attributed = attribute(failure.plan, errors, new Set(batch));
+    if (attributed.size) {
+      const remaining = [];
+      for (const edit of batch) {
+        const causes = attributed.get(edit);
+        if (causes) refuse(edit, causes);
+        else remaining.push(edit);
+      }
+      // An empty remainder is the already checked baseline. Otherwise confirm it once;
+      // the diagnostic cap can expose more culprits after the first ones are removed.
+      if (remaining.length) replay(remaining, errors);
+      return false;
+    }
+    if (checks >= MAX_REPAIR_CHECKS_PER_PASS) {
+      for (const edit of batch) refuse(edit, errors, true);
+      return false;
+    }
+    const mid = Math.floor(batch.length / 2);
+    const leftAccepted = replay(batch.slice(0, mid), errors);
+    replay(batch.slice(mid), errors, leftAccepted ? failure : undefined);
+    return false;
+  }
+  replay(edits, failures, { errors: failures, plan: proposed.plan });
+  // A cycle note can describe where the trial parked a piece. Keep its original
+  // fault, but make clear that position belonged to the discarded arrangement.
+  for (const u of unresolved.slice(0, trialNoteCount))
+    if (refused.has(`${u.level ?? ""}|${u.id}`)) u.reason = `during the proposed edit: ${u.reason}`;
+  return { source: accepted, changes, unresolved, changed: accepted !== source };
+}
+
+/** The four fields a repair can rewrite. An absent original must also be restored. */
+function placementOf(f: FurnitureNode) {
+  return { at: f.at, room: f.room, place: f.place, rotate: f.rotate };
+}
+
+interface FurnitureEdit {
+  node: FurnitureNode;
+  before: ReturnType<typeof placementOf>;
+  after: ReturnType<typeof placementOf>;
+  changes: RepairChange[];
+}
+
+/** Match candidate statement spans to the input's resolved pieces. Formatting preserves the
+ * furniture-site traversal, but rewrites offsets. Level and instance distinguish repeated
+ * source, and the resolved facing id includes any component namespace. */
+function editAttribution(plan: PlanNode, storeys: { level?: number; ir: ResolvedPlan }[], edits: FurnitureEdit[]) {
+  const sites = collectSites(plan);
+  const key = (level: number | undefined, span: Span | undefined, instance = "") =>
+    `${level ?? ""}|${spanKey(span)}|${instance}`;
+  const edited = new Map(edits.map((e) => [key(e.changes[0]!.level, e.node.span), e]));
+  type Binding = { own?: FurnitureEdit; target?: FurnitureEdit };
+  const bindings = new Map<string, Binding | null>();
+  for (const { ir, level } of storeys) {
+    const pieces = ir.elements.filter((e): e is RFurniture => e.kind === "furniture" && !e._file);
+    const byId = new Map(pieces.map((f) => [f.id, edited.get(key(level, f.span))]));
+    for (const f of pieces) {
+      const k = key(level, f.span, f._instance);
+      // Several expanded pieces at the same source location cannot be told apart by span.
+      bindings.set(
+        k,
+        bindings.has(k) ? null : { own: byId.get(f.id), target: f._facing ? byId.get(f._facing) : undefined },
+      );
+    }
+  }
+  return (trial: PlanNode | undefined, errors: Diagnostic[], pending: Set<FurnitureEdit>) => {
+    const attributed = new Map<FurnitureEdit, Diagnostic[]>();
+    if (!trial) return attributed;
+    const printed = collectSites(trial);
+    if (printed.length !== sites.length) return attributed;
+    const spans = printed
+      .map(({ f, id }, i) => ({
+        printed: f.span,
+        original: sites[i]!.id === id && sites[i]!.f.category === f.category ? sites[i]!.f.span : undefined,
+      }))
+      .filter((s): s is { printed: Span; original: Span } => !!s.printed && !!s.original)
+      .sort((a, b) => a.printed.start - b.printed.start);
+    // Disjoint furniture statements: sweep once even if every move broke a facing ray.
+    let i = 0;
+    for (const d of errors.filter((d) => !d.file && d.span).sort((a, b) => a.span!.start - b.span!.start)) {
+      while (i < spans.length && spans[i]!.printed.end <= d.span!.start) i++;
+      const site = spans[i];
+      if (!site || site.printed.start > d.span!.start || site.printed.end < d.span!.end) continue;
+      const binding = bindings.get(key(d.level, site.original, d.instance));
+      if (!binding) continue;
+      let edit = binding.own;
+      if ((!edit || !pending.has(edit)) && d.code === "E_FACING_MISS") edit = binding.target;
+      if (edit && pending.has(edit)) {
+        const ds = attributed.get(edit);
+        if (ds) ds.push(d);
+        else attributed.set(edit, [d]);
+      }
+    }
+    return attributed;
+  };
 }
 
 /**
@@ -1919,7 +2131,7 @@ function repairStorey(
   stairs: readonly StairZone[] = [],
   /** Filled with the pieces whose move off a stair did not stand ({@link repairPass}). */
   stairFails: Pins = new Map(),
-): RepairChange[] {
+): FurnitureEdit[] {
   const spanKeyFor = (id: string): string => `${level ?? ""}|${id}`;
   /** The span to report for `id`. The first round records each statement's ORIGINAL
    *  span; a later round is parsing a re-printed source, so it reads the book rather
@@ -2021,6 +2233,8 @@ function repairStorey(
       }
       if (f.against)
         return `it is anchored with \`against wall ${f.against.wall}\`, so the wall decides where it sits — change the \`offset\`/\`side\`, or move what it conflicts with`;
+      if (f.againstEdge)
+        return `it is anchored with \`against ${f.againstEdge.edge}\` — adjust the offset along that edge, or move what it conflicts with`;
       if (f.place) {
         if (f.place.mode === "anchor" && f.place.inset !== undefined && litNum(f.place.inset) === null)
           return "its `inset` is an expression, so rewriting it would discard that arithmetic — adjust the source";
@@ -2138,9 +2352,14 @@ function repairStorey(
   // each candidate check is a single compute (the accepted `after` becomes the next `before`).
   let beforeCirc = guardActive ? circWith(-1, { x: 0, y: 0 }) : null;
 
-  /** Everything placed before `ord`, at its live position — what a piece yields to. */
-  const earlierThan = (ord: number): Array<{ id: string; rect: BBox }> =>
-    occupants.filter((o) => o.ord < ord).map((o) => ({ id: o.ref, rect: rectOfOccupant(o) }));
+  /** Everything placed before `ord` that a piece of `category` can collide with
+   *  ({@link collidesInPlan}, the predicate `W_FURNITURE_OVERLAP` reads), at its live position —
+   *  what the piece yields to. A sofa does not yield to the rug under it, nor a wall-hung TV to
+   *  the sideboard under it: lint reads neither pair as an overlap, so the mover must not either. */
+  const earlierThan = (ord: number, category: string): Array<{ id: string; rect: BBox }> =>
+    occupants
+      .filter((o) => o.ord < ord && collidesInPlan(category, o.category))
+      .map((o) => ({ id: o.ref, rect: rectOfOccupant(o) }));
 
   /** The room a piece belongs to: the one it declares, else the one whose floor holds its centre
    *  where the input has it (first in element order). Read to break a snap tie toward a free side. */
@@ -2152,16 +2371,15 @@ function repairStorey(
       declared !== undefined ? rooms.find((r) => r.id === declared) : rooms.find((r) => pointInRoomBox(c, roomBox(r)));
     return at ? roomBox(at) : undefined;
   };
-  /** Would `p` at footprint `r` stand clear of every other piece on its cut-plane layer, and
-   *  inside its room? */
+  /** Would `p` at footprint `r` stand clear of every other piece it can collide with
+   *  ({@link collidesInPlan}), and inside its room? */
   const freeFor =
     (p: Piece) =>
     (r: BBox): boolean => {
-      const layer = cutPlaneLayer(p.f.category);
       const home = homeOf(p);
       return (
         occupants.every(
-          (o) => o.ord === p.ord || cutPlaneLayer(o.category) !== layer || !rectsOverlap(r, rectOfOccupant(o)),
+          (o) => o.ord === p.ord || !collidesInPlan(p.f.category, o.category) || !rectsOverlap(r, rectOfOccupant(o)),
         ) &&
         (home === undefined || rectInRoomBox(r, home))
       );
@@ -2180,7 +2398,7 @@ function repairStorey(
       const fix = nextFix(fr, {
         category: p.f.category,
         ...(p.room ? { room: p.room } : {}),
-        earlier: earlierThan(p.ord),
+        earlier: earlierThan(p.ord, p.f.category),
         walls,
         landings: landingsFor(p.f.category),
         swings,
@@ -2356,13 +2574,17 @@ function repairStorey(
   }
 
   // ---- emit -------------------------------------------------------------------
-  const changes: RepairChange[] = [];
+  const edits: FurnitureEdit[] = [];
   const changedIds = new Set<string>();
   for (let i = 0; i < pieces.length; i++) {
     const p = pieces[i]!;
     const w = writes[i];
+    const moved = w && (p.cur.x !== p.orig.x || p.cur.y !== p.orig.y);
+    if (!moved && !p.turn) continue;
+    const changes: RepairChange[] = [];
+    const before = placementOf(p.f);
     const sp = spanOf(p.id, p.f.span);
-    if (w && (p.cur.x !== p.orig.x || p.cur.y !== p.orig.y)) {
+    if (moved) {
       applyWrite(p, w);
       changes.push({
         id: p.id,
@@ -2394,6 +2616,7 @@ function repairStorey(
       });
       changedIds.add(p.id);
     }
+    edits.push({ node: p.f, before, after: placementOf(p.f), changes });
   }
 
   // ---- the postcondition: nothing flagged is left silent ----------------------
@@ -2415,7 +2638,7 @@ function repairStorey(
     const fix = nextFix(fr, {
       category: o.category,
       ...(o.room ? { room: o.room } : {}),
-      earlier: earlierThan(o.ord),
+      earlier: earlierThan(o.ord, o.category),
       walls,
       landings: landingsFor(o.category),
       swings,
@@ -2438,7 +2661,7 @@ function repairStorey(
     note(o.id, say(verdict), spanOf(o.id, o.span));
   }
 
-  return changes;
+  return edits;
 }
 
 /** A rewrite repair intends to make to one statement, and the position that rewrite
@@ -2517,7 +2740,7 @@ function applyWrite(p: Piece, w: PlannedWrite): void {
   if (w.via === "inset") {
     // `planWrite` only chooses this branch for an `anchor` placement (`centered` anchors
     // no edge, so no `inset` can move it) — the narrowing follows that, not a guess.
-    if (place?.mode === "anchor") place.inset = numExpr(w.inset!);
+    if (place?.mode === "anchor") p.f.place = { ...place, inset: numExpr(w.inset!) };
     return;
   }
   if (w.via === "placement") {

@@ -8,9 +8,9 @@
 import type { AnalyzeOptions } from "../analyze.js";
 import type { UseKind } from "../ast.js";
 import { DEFAULT_TOL } from "../analyze.js";
-import { type Diagnostic, diag } from "../diagnostics.js";
 import { FIXTURE_WALL_TOL_MM } from "../fixture-orientation.js";
-import { fmt3, MODEL_RANGE_MM } from "../num-format.js";
+import { HOB_LANDING_MM } from "../fixtures-catalog.js";
+import { MODEL_RANGE_MM } from "../num-format.js";
 import { JUNCTION_NIB_DEFAULTS } from "../opening-junctions.js";
 
 /** Tunable thresholds for the lint rules. All distances in mm, areas in m². */
@@ -104,10 +104,8 @@ export interface LintRuleset {
    * junctionNibThicknessRatio)`. Default 100.
    *
    * **Source.** 100 mm is the low end of the trade practice (100-150 mm) for the return a
-   * frame and architrave or a lining need beside a jamb, recorded with its source in
-   * `archlang-lab/plans/plan-soundness/research/associativity.md` (the door-nib row, BuildHub
-   * "architrave offset", a forum thread [S]) and `research/prior-art.md` (T5: an opening's span stays clear of
-   * wall junctions by at least a nib).
+   * frame and architrave or a lining need beside a jamb (BuildHub "architrave offset", a forum
+   * thread [S]); an opening's span stays clear of wall junctions by at least a nib.
    */
   minJunctionNibMm: number;
   /**
@@ -119,8 +117,8 @@ export interface LintRuleset {
    * the corner's CENTRELINE point; the meeting wall's face stands half its thickness short of
    * that point, so for two walls of one thickness the same requirement read at the face is
    * half the thickness. The plan-soundness audit proposed the same `max(100, H.thickness/2)`
-   * at the face (`archlang-lab/plans/plan-soundness/audits/showcase-and-examples.md`, proposed check
-   * 1) and found no false positive on its corpus.
+   * at the face (its showcase-and-examples audit, proposed check 1) and found no false positive on
+   * its corpus.
    *
    * **Measured against the plan's first reading, a full thickness (ratio 1.0).** The PS2.1
    * card states `max(100 mm, host thickness)`. Read at the face, that raised 38 more
@@ -134,7 +132,7 @@ export interface LintRuleset {
    * The thinnest pier of wall that may separate two openings on one run — a mullion.
    * `W_OPENING_OVERLAP` fires when two openings' along-run spans intersect, or leave less
    * than this between them. Default 100: the mullion width the plan-soundness audit used
-   * (`archlang-lab/plans/plan-soundness/audits/archcanvas-public-examples.md`, proposed check 1),
+   * (its ArchCanvas public-examples audit, proposed check 1),
    * the same 100 mm as {@link minJunctionNibMm}'s first limb, since either side of the pier
    * has a frame to carry.
    */
@@ -163,8 +161,8 @@ export interface LintRuleset {
    * whole mm; the door warns when the fixture is nearer than this. Default 1500.
    *
    * **Why 1500.** It is the clear width GB 50096-2011 5.3.5 gives a kitchen with one row of
-   * fixtures (at least 1.50 m, cited as advice; `archlang-lab/plans/plan-soundness/research/
-   * design-taste.md` R23, read in the full text's third-party copy, `prior-art.md` §3.1 [S-full]): the band a kitchen run needs in front of it. A door inside that band
+   * fixtures (at least 1.50 m, cited as advice; taste criterion R23, read in the full text's
+   * third-party copy [S-full]): the band a kitchen run needs in front of it. A door inside that band
    * opens into the kitchen itself; one beyond it opens into the living or dining end of the
    * room, which the taste layer grades and no rule warns.
    */
@@ -219,15 +217,16 @@ export interface LintRuleset {
    * be the size of a kitchen; repairing against it, an author inflated a café's staff WC to
    * 1.6 × 3.4 m and deleted a house's linen store (plan-soundness audit, first contact,
    * "repair pressure"). The defaults:
-   *  - `wc` 1.1: GB 50096-2011 5.4.2 item 5, a room with a WC alone, at least 1.10 m² [S-full].
-   *  - `bath` 2.0: GB 50096-2011 5.4.2 items 2 and 3, the smallest combinations with a
-   *    shower or bath (WC + shower, basin + shower), at least 2.00 m² [S-full]. A three-fixture
-   *    bathroom wants 2.50 m² (5.4.1); the rule does not count fixtures, so it asks the lower.
+   *  - `wc` 1.1: GB 50096-2011 §5.4.2(5) [S-full] gives 1.10 m² usable area for a toilet alone.
+   *  - `bath` 2.0: GB 50096-2011 §5.4.2(2)–(3) [S-full] gives 2.00 m² usable area for a
+   *    bathing fixture paired with either a toilet or a washbasin. GB 55038-2025 §4.1.6 [V] gives
+   *    2.50 m² when all three share a room, as does GB 50096-2011 §5.4.1 [S-full]. This rule
+   *    uses the two-fixture floor for the bath use.
    *  - `storage`, `utility`, `hall`, `circulation`, `entry` exempt: the standard sets no area
    *    for a store, a laundry or a lobby, and a cupboard is a room. A passage is judged by its
    *    width (`W_PATH_TOO_NARROW`), never its area.
-   * Clauses as read in `archlang-lab/plans/plan-soundness/research/prior-art.md` §3.1 (full text
-   * extracted from a third-party copy), applied as advice, never as compliance (ADR 0005).
+   * MOHURD Announcement 2025 No. 39 [V] repealed GB 50096-2011 §5.4.4 and left §§5.4.1–5.4.2
+   * in place. Advisory, never compliance (ADR 0005).
    *
    * Merged PER USE ({@link resolveRuleset}): a profile or a caller that sets `{ wc: 1.5 }` changes
    * the WC's floor and keeps every other default, exemptions included.
@@ -333,8 +332,7 @@ export interface LintRuleset {
    * gives for an accessible-and-adaptable dwelling's WC centreline to the adjacent wall (M4(2);
    * read in the gov.uk PDF, "all dimensions are minimum except where noted" [V]; it superseded
    * Lifetime Homes criterion 10's same 400–500), between the US code minimum of 15 in (381 mm, IRC P2705.1)
-   * and the NKBA's recommended 18 in (457 mm) [S] (`archlang-lab/plans/plan-soundness/research/
-   * prior-art.md` §3.3, `design-taste.md` R10). The `us`, `uk` and accessibility profiles set
+   * and the NKBA's recommended 18 in (457 mm) [S] (taste criterion R10). The `us`, `uk` and accessibility profiles set
    * their own figures; `cn` keeps this one, since GB 50096-2011 gives none.
    */
   wcSideClearanceMm: number | null;
@@ -348,7 +346,7 @@ export interface LintRuleset {
    * **Default 500, in every profile:** the high end of the 400–500 mm WC centreline to the
    * adjacent wall of Approved Document M Vol 1 (2015) M4(2) Diagram 2.5 and of the 450–500 mm of
    * its M4(3) Diagrams 3.11 and 3.16 (2016 corrections) [V] (the figures
-   * {@link wcSideClearanceMm} already cites, `research/2026-10-25-ps211ab-as-built.md`); the ADA
+   * {@link wcSideClearanceMm} already cites, the PS2.11a/b as-built research); the ADA
    * 2010 Standards 604.2's 16–18 in (406–457 mm) lies inside it [S].
    */
   wcAccessibleSideWallMaxMm: number | null;
@@ -389,6 +387,19 @@ export interface LintRuleset {
    */
   stairDrawnMaxRiseMm: number | null;
   /**
+   * The least clear height (mm) at the head of a stair that arrives under the roof of a storey below
+   * (`W_STAIR_HEADROOM_LOW`, product roadmap RM9.298): measured on the storey where it arrives, along the edge
+   * where the top step meets that floor, from the floor to the roof's declared lining, or its outer surface
+   * where none is declared (then an upper limit, so a figure under this one is under it for certain). `null`
+   * turns the rule off.
+   *
+   * **Default 2000:** Approved Document K (2013) 1.11 and Diagram 1.3, at least 2 m of headroom over a flight
+   * and its landings [V]; its 1.13 and Diagram 1.4 accept less for a loft conversion in a dwelling where there
+   * is not room for that (1.9 m at the centre of the stair's width, 1.8 m at its side) [V], which a caller's
+   * ruleset may set. `us-residential-advisory` sets the IRC's figure.
+   */
+  stairHeadroomMm: number | null;
+  /**
    * The least gap (mm) between a cooking surface's side and a fridge or other tall unit beside it
    * (`W_HOB_FRIDGE_GAP`, plan-soundness PS2.11e): the worktop a cook lands a pan on. Measured from
    * the hob's side face, over its depth, to the tall unit's drawn footprint. `null` turns the rule
@@ -399,9 +410,25 @@ export interface LintRuleset {
    * surface and 15" on the other side" (read in the NKBA guidelines PDF and its consumer
    * checklist [V]). A tall unit inside the lesser figure, 12 in (305 mm), fails it whichever side
    * it stands on. The figure is the cited one: a lint threshold is a length in mm, and no grid
-   * module enters it.
+   * module enters it. It is `HOB_LANDING_MM` (`src/fixtures-catalog.ts`), the landing the `island`
+   * symbol leaves between its hob and its end.
+   *
+   * `W_HOB_NO_LANDING` (product roadmap RM9.6, coverage class CV11) reads it too, as the least
+   * worktop the hob's shorter side lands on; {@link hobLandingLongMm} is the other side's.
    */
   hobLandingMm: number | null;
+  /**
+   * The least worktop (mm) the LONGER side of a cooking surface lands on (`W_HOB_NO_LANDING`,
+   * product roadmap RM9.6, coverage class CV11): the run of counters abutting the hob's side face
+   * with no gap, measured from that face. The shorter side's figure is {@link hobLandingMm}.
+   * `null` drops the longer side's half of the check (the shorter side's is dropped by
+   * `hobLandingMm: null`; both null turn the rule off).
+   *
+   * **Default 381:** the same sentence of the NKBA Kitchen Planning Guidelines with Access
+   * Standards, guideline 17, as {@link hobLandingMm}: "a minimum of 12" of landing area on one
+   * side of a cooking surface and 15" on the other side" [V]; 15 in is 381 mm.
+   */
+  hobLandingLongMm: number | null;
   /**
    * The widest single hinged leaf (mm) before `W_LEAF_TOO_WIDE` warns (plan-soundness PS2.11e).
    * A `door` with no kind, or `hinged`, is one leaf its full `width` wide. `null` turns the rule
@@ -427,7 +454,7 @@ export interface LintRuleset {
    * Council, *Parking guidance for new developments* (2022) §8 Table 9, a car parking space 5.0
    * × 2.8 m [V]; Monmouthshire County Council, *SPG Domestic Garages* (2013) ¶21, a car port's
    * roof at least 5.0 m long [V]. A garage shallower than a bay cannot hold a car at all
-   * (`archlang-lab/plans/plan-soundness/research/2026-10-27-ps267-271-sources.md` § PS2.70).
+   * (plan-soundness PS2.70).
    */
   garageDepthMm: number | null;
   /**
@@ -441,8 +468,7 @@ export interface LintRuleset {
    * of each exterior door", not less than the door's width and "not less than 36 inches (914 mm)
    * measured in the direction of travel" (2012 and 2021 text, read verbatim in two independent
    * state copies [S], Indiana DHS and Montana DLI's 2021 IRC means-of-egress training: the ICC
-   * viewer was not readable, `archlang-lab/plans/plan-soundness/research/2026-10-27-ps267-271-sources.md`
-   * § PS2.69; ratified under plan-soundness D27). Its exception, an exterior balcony under 60 sq ft
+   * viewer was not readable; plan-soundness PS2.69, ratified under plan-soundness D27). Its exception, an exterior balcony under 60 sq ft
    * reached only through a door, matches the rule's skip of every `outdoor balcony` door. The
    * International Building Code's 1010.1.6 asks 1118 mm outside dwellings; not applied.
    */
@@ -462,7 +488,7 @@ export interface LintRuleset {
    * single 90 × 190, small double 120 × 190, double 135 × 190): Which?, *UK mattress sizes: bed and
    * mattress size guide* (8 May 2026), table "Standard UK bed and mattress sizes" [M: a consumer
    * magazine, not a standard]. A mattress size, so the drawn frame of a real bed is at least that
-   * (`archlang-lab/plans/plan-soundness/research/2026-10-27-ps267-271-sources.md` § PS2.67).
+   * (plan-soundness PS2.67).
    */
   bedMinLengthMm: number | null;
   /**
@@ -486,8 +512,7 @@ export interface LintRuleset {
 
 /**
  * A bed wider than this (mm, its footprint's shorter side) sleeps two: a double. The lead's
- * ruling for plan-soundness PS5.2 (`archlang-lab/plans/plan-soundness/research/2026-10-24-ps5-taste-design.md`
- * §5): a single bed is 900–1000 mm wide and a small double from about 1200 mm, so 1200 separates
+ * ruling for plan-soundness PS5.2: a single bed is 900–1000 mm wide and a small double from about 1200 mm, so 1200 separates
  * them. Read only by the double-bedroom thresholds, which no default sets.
  */
 export const DOUBLE_BED_MIN_WIDTH_MM = 1200;
@@ -540,7 +565,9 @@ export const DEFAULT_RULESET: LintRuleset = {
   stairMinGoingMm: 220,
   stairMaxPitchRatio: null,
   stairDrawnMaxRiseMm: 220,
-  hobLandingMm: 305,
+  stairHeadroomMm: 2000,
+  hobLandingMm: HOB_LANDING_MM,
+  hobLandingLongMm: 381,
   maxHingedLeafMm: 1219,
   garageDepthMm: 5000,
   exitApproachMm: 914,
@@ -586,22 +613,22 @@ export const LINT_PROFILES: Readonly<Record<string, Partial<LintRuleset>>> = Obj
     exitApproachPullMm: 1525,
   },
   /**
-   * Room sizes and passage widths read from China's residential design code, as ADVICE (ADR
-   * 0005: the name is not the standard's, and passing is not compliance). Source: GB 50096-2011
-   * 住宅设计规范, full text read in a third-party copy, a university-hosted PDF
-   * (`archlang-lab/plans/plan-soundness/research/prior-art.md` §3.1) [S-full].
-   * Areas are net floor (使用面积, the clauses' measure; {@link LintRuleset.roomAreaMeasure}), and
-   * widths are clear, between wall faces (净宽). GB 50096-2011 gives no WC side clearance, so R10
+   * Chinese residential thresholds from GB 55038-2025 [V] and GB 50096-2011 [S-full].
+   * Advisory, never compliance (ADR 0005). Room areas use usable floor area (使用面积).
+   * Widths are clear, between wall faces (净宽). GB 50096-2011 gives no WC side clearance, so R10
    * keeps the default {@link LintRuleset.wcSideClearanceMm}; and no number for R37 (escape window).
    */
   "cn-residential-advisory": {
-    roomAreaMeasure: "net", // GB 50096-2011 5.2–5.4 give room areas as 使用面积, the usable floor inside the walls [S-full]
+    roomAreaMeasure: "net", // GB 55038-2025 §§4.1.1, 4.1.4 and 4.1.6 [V] and GB 50096-2011 §§5.2–5.4 [S-full] give usable floor area.
     minRoomAreaByUseM2: {
-      bedroom: 5, // GB 50096-2011 5.2.1: a single bedroom at least 5 m², which every bedroom meets [S-full]
-      living: 10, // GB 50096-2011 5.2.2: a living room (起居室) at least 10 m² [S-full]
-      kitchen: 4, // GB 50096-2011 5.3.1: a kitchen at least 4.0 m² (3.5 in the smallest dwelling type, not modelled) [S-full]
+      bedroom: 5, // GB 55038-2025 §4.1.1(1) [V] gives a 5 m² minimum usable area for a bedroom.
+      living: 10, // GB 50096-2011 §5.2.2 [S-full] gives 10 m² usable area for a standalone living room.
+      kitchen: 3.5, // GB 55038-2025 §4.1.4 [V] gives a 3.5 m² minimum usable kitchen area.
     },
-    minDoubleBedroomAreaM2: 9, // GB 50096-2011 5.2.1: a double bedroom at least 9 m² [S-full]
+    minRoomShortSideByUseMm: {
+      bedroom: 1800, // GB 55038-2025 §4.1.1(3) [V] gives a 1.80 m minimum clear bedroom short side.
+    },
+    minDoubleBedroomAreaM2: 9, // GB 50096-2011 §5.2.1(1) [S-full] gives 9 m² usable area for a double bedroom.
     minEntryPassageWidthMm: 1200, // GB 50096-2011 5.7.1: the entry passage 宜 (should) be at least 1.20 m clear [S-full]
     minPathClearWidthByUseMm: {
       bedroom: 1000, // GB 50096-2011 5.7.1: a passage to a bedroom or living room at least 1.00 m clear [S-full]
@@ -617,7 +644,7 @@ export const LINT_PROFILES: Readonly<Record<string, Partial<LintRuleset>>> = Obj
   /**
    * Room sizes and hall widths read from England's space standard and access guidance, as
    * ADVICE (ADR 0005). Bedrooms: the Nationally Described Space Standard (2015) 10(c)–(e), read
-   * in full (`prior-art.md` §3.3) [V]. NDSS measures finished internal dimensions, so areas are
+   * in full (prior-art survey §3.3) [V]. NDSS measures finished internal dimensions, so areas are
    * net floor and widths clear, between wall faces. Halls: Approved Document M4(2), second-hand
    * [S]. The one-main-double arm (2750 mm) is judged PER STOREY, every bedroom on it read as one
    * home: on a single-storey plan holding several homes (`terrace-row`) one wide enough double in
@@ -633,7 +660,7 @@ export const LINT_PROFILES: Readonly<Record<string, Partial<LintRuleset>>> = Obj
     minDoubleBedroomAreaM2: 11.5, // NDSS 10(d): a double (or twin) bedroom at least 11.5 m² [V]
     minRoomShortSideByUseMm: {
       bedroom: 2150, // NDSS 10(c): a single bedroom at least 2.15 m wide, which every bedroom meets [V]
-      hall: 900, // Approved Document M4(2): a hall at least 900 mm clear [S, prior-art.md §3.3]
+      hall: 900, // Approved Document M4(2): a hall at least 900 mm clear [S, prior-art survey §3.3]
       circulation: 900, // Approved Document M4(2), as `hall` [S]
       entry: 900, // Approved Document M4(2), as `hall`: an entrance hall is a hall [S]
     },
@@ -649,7 +676,8 @@ export const LINT_PROFILES: Readonly<Record<string, Partial<LintRuleset>>> = Obj
    * Room sizes and hallway widths read from the US model residential code, as ADVICE (ADR
    * 0005). Source: IRC (2021), second-hand: the primary text was not reachable and the figures
    * come from jurisdiction handouts, trade articles, state training copies and, for R304, a forum
-   * quote of the 2012 text (`prior-art.md` §3.2, `design-taste.md` §2.5) [S]. "Habitable" is the IRC's own
+   * quote of the 2012 text (prior-art survey §3.2, taste notes §2.5) [S]; R311.7.2's stair headroom alone was
+   * read in the ICC's own text [V]. "Habitable" is the IRC's own
    * definition (living, sleeping, eating or cooking), so `living`, `dining` and `bedroom`: the
    * kitchen is excepted from both R304 limits and keeps the default floor, and an `office` is
    * not in the definition and is not asked. R10's side clearance is `W_WC_SIDE_CLEARANCE`'s
@@ -671,9 +699,10 @@ export const LINT_PROFILES: Readonly<Record<string, Partial<LintRuleset>>> = Obj
       circulation: 914, // IRC R311.6 [S]
       entry: 914, // IRC R311.6: an entry foyer is walked as a hallway [S]
     },
-    wcSideClearanceMm: 381, // IRC P2705.1: a water closet's centreline at least 15 in (381 mm) from a side wall or obstruction [S, prior-art.md §3.3]
+    wcSideClearanceMm: 381, // IRC P2705.1: a water closet's centreline at least 15 in (381 mm) from a side wall or obstruction [S, prior-art survey §3.3]
     stairMaxRiseMm: 196.85, // IRC R311.7.5.1: a riser at most 7¾ in (196.85 mm) [S, jurisdiction handouts, e.g. Placer County "Residential Stairs"]
     stairMinGoingMm: 254, // IRC R311.7.5.2: a tread depth at least 10 in (254 mm) [S, same]
+    stairHeadroomMm: 2032, // IRC (2021) R311.7.2: stair headroom at least 6 ft 8 in (2032 mm), from the nosing line or the landing's floor [V]
     exitApproachMm: 914, // IRC R311.3: a landing inside an exterior door at least 36 in (914 mm) deep, the door's width wide [S, two state copies of the code text]
   },
 });
@@ -683,16 +712,16 @@ export const LINT_PROFILES: Readonly<Record<string, Partial<LintRuleset>>> = Obj
  * sources are not lost (plan-soundness PS5.2, 2026-10-24). Nothing reads them: R10's front
  * clearance and R37 (PS2.16's escape-window rule) each move their numbers into the profile as
  * ruleset fields when their rule lands, as R10's side clearance did (`wcSideClearanceMm`,
- * PS2.11a). Design: `archlang-lab/plans/plan-soundness/research/2026-10-24-ps5-taste-design.md` §5.
+ * PS2.11a).
  */
 export const DEFERRED_PROFILE_NUMBERS = /* @__PURE__ */ Object.freeze({
-  /** R10, `us`: 21 in (533 mm) clear in front of a WC (IRC R307.1) [S, `prior-art.md` §3.3; clause
+  /** R10, `us`: 21 in (533 mm) clear in front of a WC (IRC R307.1) [S, prior-art survey §3.3; clause
    *  number from the design's §5 table]. Its side figure, 15 in (381 mm, P2705.1), is
    *  `us-residential-advisory`'s `wcSideClearanceMm`. */
   usWc: /* @__PURE__ */ Object.freeze({ clearInFrontMm: 533 }),
   /** R37, `us`: an emergency escape and rescue opening at least 20 in (508 mm) clear wide and
    *  24 in (610 mm) clear high, its sill at most 44 in (1118 mm) above the floor, and at least
-   *  5.7 ft² (0.53 m²) net clear, or 5.0 ft² (0.46 m²) at grade (IRC R310) [S, `prior-art.md`
+   *  5.7 ft² (0.53 m²) net clear, or 5.0 ft² (0.46 m²) at grade (IRC R310) [S, prior-art survey
    *  §3.2]. A failure only, never a pass. */
   usEscape: /* @__PURE__ */ Object.freeze({
     minClearWidthMm: 508,
@@ -702,7 +731,7 @@ export const DEFERRED_PROFILE_NUMBERS = /* @__PURE__ */ Object.freeze({
     minNetClearAtGradeM2: 0.46,
   }),
   /** R37, `uk`: an escape window at least 0.33 m² clear and 450 × 450 mm, its openable part at
-   *  most 1100 mm above the floor (Approved Document B 2.10) [S, `prior-art.md` §3.3]. */
+   *  most 1100 mm above the floor (Approved Document B 2.10) [S, prior-art survey §3.3]. */
   ukEscape: /* @__PURE__ */ Object.freeze({ minClearM2: 0.33, minClearSideMm: 450, maxOpenableHeightMm: 1100 }),
 });
 
@@ -764,136 +793,10 @@ export function resolveRuleset(profile: Partial<LintRuleset> = {}, ruleset: Part
   };
 }
 
-/** The ruleset keys typed `number | null`: `null` turns their rule off. */
-type NullableKey = { [K in keyof LintRuleset]: null extends LintRuleset[K] ? K : never }[keyof LintRuleset];
 /** The ruleset keys that hold a per-use table (every key not typed as a scalar). */
 export type TableKey = {
   [K in keyof LintRuleset]: LintRuleset[K] extends string | number | boolean | null ? never : K;
 }[keyof LintRuleset];
-
-/**
- * Which numeric ruleset fields accept `null`. Typed as a mapped type over {@link NullableKey}, so
- * `tsc` refuses this literal when a `number | null` field is missing from it or a key here is not
- * one: the interface is the source of truth, since a field's default (`914`, `null`) cannot say.
- */
-const NULLABLE: { readonly [K in NullableKey]: true } = {
-  seatTableReachMm: true,
-  minDoubleBedroomAreaM2: true,
-  minDoubleBedroomShortSideMm: true,
-  minMainDoubleBedroomShortSideMm: true,
-  minEntryPassageWidthMm: true,
-  wcSideClearanceMm: true,
-  wcAccessibleSideWallMaxMm: true,
-  stairMaxPitchRatio: true,
-  stairDrawnMaxRiseMm: true,
-  hobLandingMm: true,
-  maxHingedLeafMm: true,
-  garageDepthMm: true,
-  exitApproachMm: true,
-  exitApproachPullMm: true,
-  bedMinLengthMm: true,
-  bedMinWidthMm: true,
-  wallGapMm: true,
-};
-
-/**
- * The numeric ruleset fields that must also be above zero: a size a rule measures a shape against,
- * where zero or less is no size at all (`minStandableMm`: a circle of no diameter fits anywhere).
- */
-const POSITIVE: ReadonlySet<string> = new Set(["minStandableMm"]);
-
-/** Whether each per-use table's entries accept `null` (an exempt use), checked by `tsc` against
- *  the table's entry type, as {@link NULLABLE} is. */
-const NULLABLE_ENTRIES: {
-  readonly [K in TableKey]: LintRuleset[K] extends Readonly<Partial<Record<UseKind, infer V>>>
-    ? null extends V
-      ? true
-      : false
-    : never;
-} = {
-  minRoomAreaByUseM2: true,
-  minRoomShortSideByUseMm: false,
-  minPathClearWidthByUseMm: false,
-};
-
-/**
- * What is wrong with a ruleset value, for the message: a classification, never the value itself,
- * because no message prints a non-finite or exponent-formatted number (`test/lint-stairs.test.ts`
- * holds every lint message to that) and an object or a string the caller passed is not ours to
- * echo. `NaN` is "not a number", `±Infinity` "not finite", a finite number past the range "beyond
- * the modelling range"; anything else is named by its `typeof` (`null` and `undefined` by name).
- */
-function whatItIs(v: unknown): string {
-  if (typeof v === "number")
-    return Number.isNaN(v)
-      ? "not a number"
-      : !Number.isFinite(v)
-        ? "not finite"
-        : Math.abs(v) > MODEL_RANGE_MM
-          ? "beyond the modelling range"
-          : "zero or less";
-  if (v === null) return "null";
-  if (v === undefined) return "undefined";
-  const t = typeof v;
-  return t === "object" ? "an object" : `a ${t}`;
-}
-
-/** Code-unit order (never `localeCompare`, whose collation is host data). */
-const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-
-/**
- * The `E_RULESET_VALUE` errors of a resolved ruleset ({@link resolveRuleset}). A field whose
- * {@link DEFAULT_RULESET} value is a number or `null` must hold a finite number within
- * ±{@link MODEL_RANGE_MM}, whatever its unit (and above 0 for a {@link POSITIVE} field), or `null` where its type allows it
- * ({@link NULLABLE}); anything else (`undefined`, which a caller's `{ key: undefined }` spreads
- * over the default, a string, an object, a boolean, `NaN`, `Infinity`, a value past the range) is
- * one error. A per-use table (a field whose default is an object) is read entry by entry under a
- * dotted key (`minRoomAreaByUseM2.bedroom`), each entry a number in range, or `null` in a table
- * that exempts uses ({@link NULLABLE_ENTRIES}); an `undefined` entry is read as no entry, as the
- * rules read it (`src/lint/rules/per-room.ts`), and passes. The non-numeric fields and keys the
- * defaults do not have are not read. Gated by the DEFAULT's type, never the value's, so a field
- * added later is held without being listed here. The errors are in code-unit order of their
- * dotted keys, so the caller's key order never moves them, each at byte 0 (`{ start: 0, end: 0 }`):
- * the fault is the caller's option, not the source. Empty when every value is valid. Pure.
- */
-export function validateRuleset(rules: LintRuleset): Diagnostic[] {
-  const bad: [key: string, v: unknown, nullable: boolean, positive: boolean][] = [];
-  const ok = (v: unknown, nullable: boolean): boolean =>
-    (v === null && nullable) || (typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= MODEL_RANGE_MM);
-  const defaults = DEFAULT_RULESET as unknown as Readonly<Record<string, unknown>>;
-  const given = rules as unknown as Readonly<Record<string, unknown>>;
-  for (const key of Object.keys(given)) {
-    const d = defaults[key];
-    const v = given[key];
-    if (typeof d === "number" || d === null) {
-      const nullable = Object.hasOwn(NULLABLE, key);
-      const positive = POSITIVE.has(key);
-      if (!ok(v, nullable) || (positive && typeof v === "number" && !(v > 0))) bad.push([key, v, nullable, positive]);
-    } else if (typeof d === "object") {
-      const nullable = (NULLABLE_ENTRIES as Readonly<Record<string, boolean>>)[key] === true;
-      if (typeof v !== "object" || v === null) {
-        bad.push([key, v, nullable, false]);
-        continue;
-      }
-      const table = v as Readonly<Record<string, unknown>>;
-      for (const use of Object.keys(table)) {
-        const e = table[use];
-        if (e !== undefined && !ok(e, nullable)) bad.push([`${key}.${use}`, e, nullable, false]);
-      }
-    }
-  }
-  return bad
-    .sort((a, b) => byCodeUnit(a[0], b[0]))
-    .map(([key, v, nullable, positive]) =>
-      diag(
-        "E_RULESET_VALUE",
-        `The lint ruleset's \`${key}\` must be a finite number ${positive ? "above 0 and " : ""}within ±${fmt3(MODEL_RANGE_MM)} ` +
-          `(the modelling range, in the field's own unit)${nullable ? " or null" : ""}; it is ${whatItIs(v)}, ` +
-          "so no rule ran",
-        { start: 0, end: 0 },
-      ),
-    );
-}
 
 export interface LintOptions extends AnalyzeOptions {
   /** A named profile from {@link LINT_PROFILES} (applied before `ruleset`). */
@@ -902,6 +805,6 @@ export interface LintOptions extends AnalyzeOptions {
    *  resolved ruleset must be a finite number within ±{@link MODEL_RANGE_MM} (the modelling
    *  range), whatever its unit, or `null` where its type allows it; otherwise (`undefined`, a
    *  string, `NaN`, …) `lint()` runs no rule and returns one `E_RULESET_VALUE` per bad value
-   *  ({@link validateRuleset}). */
+   *  (`validateRuleset`, `./ruleset-values.ts`). */
   ruleset?: Partial<LintRuleset>;
 }

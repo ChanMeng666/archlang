@@ -1,6 +1,6 @@
 # 设计稿：剖切符号、楼板 datum 与净高子句（RM6.1）
 
-**状态：** 草案，2026-11-11 写成，基线 `main@6059e52a`。对应卡 RM6.1（`../cards.md` 阶段 F 首位，依赖 PS7.9 与本稿）。它定下 DS11 并入时的四件事，和 RM-D17（MF-D11 的受托裁定，`../README.md` §6.2）留给本稿的净高子句拼写。本稿只写设计，不改代码；`file:line` 在基线上读过，动手前重新确认。按 `../handoff.md` §8 的承诺，本稿写成后在 #544 贴链接，请 gerontec 看形状是否合 `archlang-section` 用。
+**状态：** 草案，2026-11-11 写成，基线 `main@6059e52a`。对应卡 RM6.1（`../cards.md` 阶段 F 首位，依赖 PS7.9 与本稿）。它定下 DS11 并入时的四件事，和 RM-D17（MF-D11 的受托裁定，`../rulings.md` §6.2）留给本稿的净高子句拼写。本稿只写设计，不改代码；`file:line` 在基线上读过，动手前重新确认。按 `../handoff.md` §8 的承诺，本稿写成后在 #544 贴链接，请 gerontec 看形状是否合 `archlang-section` 用。
 
 **一句话：** `section A (x,y)->(x,y) look east` 是一条写在 plan 层的平面语句，画在最低层那一页（首层平面），`describe()` 在它出现时多一个 `sections` 键；`level` 的头部加 `slab <mm>` 与 `clear <mm>` 两个子句，单层平面在 `height` 那行加 `clear <mm>`，三者只进 `describe().heights`，核心一笔不画。
 
@@ -101,6 +101,8 @@ RM-D17：一个 `level` 可以写一个净高值，作者写了就用；中间�
 **不一致的诊断：** 作者写了 `clear`，又能由层高减上一层的 `slab` 推出一个值，两者按 `describe()` 打印的整毫米比较不相等时，`compile()` 出一条警告（新码 `W_CLEAR_HEIGHT_MISMATCH`，span 在 `clear` 子句上，消息写出两个数和它们的来源）。报的仍是作者的值（RM-D17"作者写了就用"）。用打印出来的整毫米比较，免得表达式求值的浮点尾数造成假报。（**2026-11-12 评审裁定，RM6.1 第 2 轮 S-2：** 改为在 0.001 mm 上比较，见上表后的说明；同样没有浮点尾数，而且不把写下的值取整。）这条诊断只在用了新子句的图上出现，所以 `compile().diagnostics` 的字节恒等律照样成立。
 
 **3D 包：** 按 MF-D1 第 5 条，写了 `slab` 的层，`archlang-3d` 读作者的值代替账本里的 `slab-default-200`；没写的照旧，laneway 的 Mesh3D 与 GLB 钉子不动。3D 经 `resolvePlan` 读解析后的层（ADR 0031），所以核心要把 `slab`、`clear` 放进一个公开类型的非下划线字段（这是一个加性的公开面变化，带它自己的字节恒等证明，`.claude/rules/archlang-3d.md`）。这一半可以在 RM6.1 之后另开小卡。
+
+**实际走法（RM6.1b）：** 没有加核心字段。`describe().heights.slab` 已是公开、有承诺的输出（RM6.1 落地），解析后平面上的那份（`_ceiling`）是下划线字段，不在 ADR 0031 的承诺里。所以 3D 适配器先用公开的 `levelBlocks` 看 `resolvePlan().plan` 的 `level` 块有没有写 `slab`，有才调一次 `describe()` 读各层的 `heights.slab`，没写的图照旧只解析一次（与 `mirroredIds` 从 Plan JSON 读 `mirror` 同一做法）。`clear` 不读：3D 不画天花，墙在上层楼板下截短，截到的高度就是核心推出的净高。选这条路的原因：不动核心（不加公开面、不加字节恒等证明），值与 `describe()` 报的是同一个数。上层楼板不比本层层高薄时（核心的 `slab-above-too-thick`），3D 不拒绝这张图：楼板铺到下一层楼面为止，并记账。
 
 ### 3.4 Plan JSON
 

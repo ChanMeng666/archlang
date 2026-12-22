@@ -7,6 +7,7 @@
  * nothing to the step meter itself; the resolve it calls (`resolvePlan`) does.
  */
 
+import { outlineRoomTotal } from "../analyze/room-union.js";
 import type { NorthDir, TitleNode } from "../ast.js";
 import { TITLE_FIELD_KEY } from "../ast.js";
 import type {
@@ -25,7 +26,7 @@ import type {
   ResolvedElement,
 } from "../ir.js";
 import { drawnView, instanceBodiesOf, keepResultsOf } from "../ir.js";
-import { BUILTIN_REGISTRY } from "../registry.js";
+import { BUILTIN_REGISTRY, createRegistry, type Registry } from "../registry.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { DOOR_KIND_CLAUSES, TITLE_FIELDS } from "../grammar/tokens.js";
 import {
@@ -33,7 +34,6 @@ import {
   roomUses,
   roomAreaMm2,
   buildDoorAccessGraph,
-  EXTERIOR_NODE,
   DEFAULT_TOL,
   type AccessGraph,
   type AnalyzeOptions,
@@ -41,7 +41,7 @@ import {
 import { SHEET_DECIMAL_KEY } from "../sheet-text.js";
 import { DEFAULT_MATERIAL } from "../hatches.js";
 import { openRunsOf } from "../analyze.js";
-import { type KindsWith, kindsWith } from "../elements/facets.js";
+import { facetsOf, type KindsWith, kindsWith } from "../elements/facets.js";
 import type { Arc } from "../geometry/arc.js";
 import { edgeStart } from "../geometry/band.js";
 import { rectRing } from "../geometry/polygon.js";
@@ -71,6 +71,8 @@ import type {
   PlanJson,
 } from "./types.js";
 import { num, q } from "./source-tokens.js";
+import { buildInputGraph } from "./input-graph.js";
+import { siteBlock } from "../site-block.js";
 
 /** The pair clauses of a `walls from rooms` statement, as Plan JSON (absent when none). */
 function pairsJson(stmt: RWallsFromRooms): Pick<WallsFromRoomsJson, "open" | "between"> {
@@ -109,38 +111,6 @@ function paperJson(s: ResolvedSheet): PaperJson {
   return { size: s.size, orientation: s.orientation, ...(s.auto ? { scale_auto: true } : {}) };
 }
 
-/**
- * The interior-door adjacency dict (`input_graph`): every room id → the ids of
- * rooms it shares a door / cased opening with (exterior entrances excluded). Keys
- * are in room source order; each neighbour list is sorted by room source order, so
- * the result is deterministic. Shared by {@link planToJson}, {@link checkGraph}, and
- * `describe()`. A caller already holding the plan's access graph passes it as `access`.
- */
-export function buildInputGraph(
-  rooms: RRoom[],
-  doors: RDoor[],
-  openings: ROpening[],
-  tol: number = DEFAULT_TOL,
-  access: AccessGraph = buildDoorAccessGraph(rooms, doors, tol, undefined, openings),
-): Record<string, string[]> {
-  const order = rooms.map((r) => r.id);
-  const rank = new Map<string, number>(order.map((id, i) => [id, i]));
-  const adj = new Map<string, Set<string>>(order.map((id) => [id, new Set<string>()]));
-  for (const e of access.edges) {
-    if (e.ambiguous) continue;
-    const [a, b] = e.between;
-    if (a === EXTERIOR_NODE || b === EXTERIOR_NODE || a === "" || b === "") continue;
-    if (!adj.has(a) || !adj.has(b)) continue;
-    adj.get(a)!.add(b);
-    adj.get(b)!.add(a);
-  }
-  const out: Record<string, string[]> = {};
-  for (const id of order) {
-    out[id] = [...adj.get(id)!].sort((x, y) => (rank.get(x) ?? 0) - (rank.get(y) ?? 0));
-  }
-  return out;
-}
-
 /** Project the modeled access graph to output-only connector {@link EdgeJson}s. */
 function buildEdges(access: AccessGraph): EdgeJson[] {
   const edges: EdgeJson[] = [];
@@ -173,7 +143,7 @@ export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carr
   const dimEls = ir.elements.filter((e): e is RDim => e.kind === "dim");
   const columnEls = ir.elements.filter((e): e is RColumn => e.kind === "column");
 
-  const rooms: RoomJson[] = roomEls.map((r) => {
+  const rooms = roomEls.map((r): RoomJson & { id: string } => {
     const uses = [...roomUses(r)];
     const area = r2(roomAreaMm2(r) / 1_000_000);
     return {
@@ -186,6 +156,17 @@ export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carr
       // As written (RM3.1): the key exists only on a room that writes `floor`, so every other
       // payload is unchanged.
       ...(r.floor !== undefined ? { floor: r.floor } : {}),
+      ...(r.boards
+        ? {
+            floor_boards: {
+              width: r.boards.width,
+              length: r.boards.length,
+              joint: r.boards.joint,
+              along: r.boards.angle,
+              origin: { x: r.boards.origin.x, y: r.boards.origin.y },
+            },
+          }
+        : {}),
       x: r.at.x,
       y: r.at.y,
       width: r.size.w,
@@ -396,7 +377,7 @@ export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carr
 
   const roomTypes: RoomType[] = [];
   for (const rm of rooms) if (!roomTypes.includes(rm.room_type)) roomTypes.push(rm.room_type);
-  const totalArea = r2(rooms.reduce((s, rm) => s + (rm.area ?? 0), 0));
+  const totalArea = outlineRoomTotal(rooms, (rm) => rm.area ?? 0, ir._roomUnions?.all);
   const access = buildDoorAccessGraph(roomEls, doorEls, tol, undefined, openingEls, openRunsOf(ir, tol));
 
   const out: PlanJson = {
@@ -408,6 +389,10 @@ export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carr
     ...(ir.sheet ? { paper: paperJson(ir.sheet) } : {}),
     ...(northIsDefault(ir.north) ? {} : { north: ir.north }),
     // Emitted only when declared, so every payload a pre-site plan produced is unchanged.
+    // A `site` with no `street` (RM-D144) is `siteWithoutStreet`, left out: version 1's `site`
+    // requires `street` (the schema is kept), and what the block holds is reported in `dropped`
+    // (`site boundary`, `site ground`, `site datum`, `site terrain`, `site hemisphere`), never lost
+    // silently.
     ...(ir.site ? { site: { street: ir.site.street, hemisphere: ir.site.hemisphere } } : {}),
     // Same rule as `site`: emitted only when declared, so a plan that never asked for
     // automatic dimensioning produces exactly the payload it always did.
@@ -469,6 +454,7 @@ export const UNPROJECTED_KINDS: readonly KindsWith<"unprojected">[] = kindsWith(
 export type PlanJsonDroppedClause =
   | "keep"
   | "poche hatch"
+  | "wall retaining"
   | "circle"
   | "label at"
   | "floor"
@@ -484,9 +470,16 @@ export type PlanJsonDroppedClause =
   | "level"
   | "axes"
   | "site boundary"
+  | "site ground"
+  | "site datum"
+  | "site terrain"
+  | "site hemisphere"
+  | "datum"
   | "schedule rooms"
   | "schedule openings"
+  | "schedule outdoor"
   | "legend"
+  | "show route"
   | "hidden"
   | "notes"
   | "sheet text"
@@ -495,7 +488,9 @@ export type PlanJsonDroppedClause =
   | "theme"
   | "style"
   | "accTitle"
-  | "accDescr";
+  | "accDescr"
+  /** A plugin's own element kind (`opts.plugins`), one row per kind; `text` is its keyword. */
+  | "extension";
 
 /** One line of what a Plan JSON export left out (see {@link planToJson}). */
 export interface PlanJsonDropped {
@@ -518,11 +513,16 @@ export interface PlanJsonDropped {
 const ID_AUTHORED_KINDS: ReadonlySet<string> = /* @__PURE__ */ new Set(["wall", "room", "door", "window", "furniture"]);
 
 /** What one storey holds and its document cannot carry. `level` is absent on a single-storey plan. */
-function droppedFromStorey(storey: ResolvedPlan, level: number | undefined, carried: boolean): PlanJsonDropped[] {
+function droppedFromStorey(
+  storey: ResolvedPlan,
+  level: number | undefined,
+  carried: boolean,
+  registry: Registry,
+): PlanJsonDropped[] {
   const rows: PlanJsonDropped[] = [];
   const on = level !== undefined ? { level } : {};
-  const add = (clause: PlanJsonDroppedClause, count: number, ids: string[]): void => {
-    if (count > 0) rows.push({ clause, count, ids: [...new Set(ids)], ...on });
+  const add = (clause: PlanJsonDroppedClause, count: number, ids: string[], text?: string): void => {
+    if (count > 0) rows.push({ clause, count, ids: [...new Set(ids)], ...(text !== undefined ? { text } : {}), ...on });
   };
   // The walls and elements `resolvedToJson` lists, a demolished wall among them.
   const { walls, elements } = drawnView(storey);
@@ -534,6 +534,9 @@ function droppedFromStorey(storey: ResolvedPlan, level: number | undefined, carr
     )
     .map((w) => w.id);
   add("poche hatch", hatched.length, hatched);
+  // `retaining left|right` (BW15.4): an annotation the document has no field for.
+  const retained = walls.filter((w) => w.retaining !== undefined).map((w) => w.id);
+  add("wall retaining", retained.length, retained);
   const rooms = elements.filter((e): e is RRoom => e.kind === "room");
   const circles = rooms.filter((r) => r.circle !== undefined).map((r) => r.id);
   add("circle", circles.length, circles);
@@ -571,10 +574,23 @@ function droppedFromStorey(storey: ResolvedPlan, level: number | undefined, carr
     .map((e) => e.id);
   add("auto id", autoIds.length, autoIds);
   for (const kind of UNPROJECTED_KINDS) {
-    // Named as the author names them: the id, or a kind's own name (a `section` mark's `A`).
-    const nameOf = BUILTIN_REGISTRY.byKind.get(kind)?.nameOf;
+    // Named as the author names them: the id, or a kind's own name (a `section` mark's `A`), by the
+    // plan's own registry, so a plugin that replaces the kind names its elements its own way
+    // (RM6.1d item 6).
+    const nameOf = registry.byKind.get(kind)?.nameOf;
     const ids = elements.filter((e) => e.kind === kind).map((e) => nameOf?.(e) ?? e.id);
     add(kind, ids.length, ids);
+  }
+  // A plugin's own kind (AF28): `KIND_FACETS` has no row for it, so `resolvedToJson` writes no row
+  // or statement for it. One `extension` row per kind, in registry order, its `text` the keyword the
+  // source writes; never folded into `furniture` or any other built-in row. A plugin that replaces
+  // a built-in kind is not one of these: an unprojected kind is reported above, and a projected one
+  // goes through that kind's projection, which reads the built-in's resolved shape (right for a
+  // wrapper that keeps the built-in `resolve`; an opaque replacement is the AF28 card's leftover).
+  for (const def of registry.order) {
+    if (facetsOf(def.kind) !== undefined) continue;
+    const ids = elements.filter((e) => e.kind === def.kind).map((e) => def.nameOf?.(e) ?? e.id);
+    add("extension", ids.length, ids, def.keyword);
   }
   // A `place` the document does not carry as `components`/`instances` (PS3.9) is exported
   // flattened, its rows under dotted ids that no source can declare, so the composition does not
@@ -606,13 +622,35 @@ function droppedFromPlan(ir: ResolvedPlan): PlanJsonDropped[] {
   const rows: PlanJsonDropped[] = [];
   if (ir.axes && ir.axes.length > 0) rows.push({ clause: "axes", count: ir.axes.length });
   if (ir.siteBoundary) rows.push({ clause: "site boundary", count: 1 });
+  // The site's constant ground level (BW11): the document's `site` carries its street and
+  // hemisphere only.
+  const ground = siteBlock(ir)?.ground;
+  if (ground !== undefined) rows.push({ clause: "site ground", count: 1, text: `ground ${num(ground)}` });
+  // ±0's absolute elevation and its vertical datum (BW15.1): the document has no field for it.
+  const siteDatum = siteBlock(ir)?.datum;
+  if (siteDatum !== undefined)
+    rows.push({ clause: "site datum", count: 1, text: `datum ${num(siteDatum.mm)} ${q(siteDatum.system)}` });
+  // The ground's triangles (BW15.2): the document has no field for them; counted, not printed.
+  const terrain = siteBlock(ir)?.terrain;
+  if (terrain !== undefined) rows.push({ clause: "site terrain", count: terrain.tris.length });
+  // A `site` with no `street` (RM-D144) is left out of the document (version 1's `site` requires
+  // one), so a `hemisphere` it writes goes with it.
+  if (ir.siteWithoutStreet?.hemisphere !== undefined)
+    rows.push({ clause: "site hemisphere", count: 1, text: `hemisphere ${ir.siteWithoutStreet.hemisphere}` });
   if (ir.schedule)
     rows.push({
       clause: "schedule rooms",
       count: 1,
       ...(ir.scheduleNet ? { text: "schedule rooms net" } : {}),
     });
-  if (ir.openingSchedule) rows.push({ clause: "schedule openings", count: 1 });
+  if (ir.openingSchedule) {
+    rows.push({
+      clause: "schedule openings",
+      count: 1,
+      ...(ir.openingScheduleSizes ? { text: "schedule openings sizes" } : {}),
+    });
+  }
+  if (ir.outdoorSchedule) rows.push({ clause: "schedule outdoor", count: 1 });
   if (ir.legend) rows.push({ clause: "legend", count: 1, ...(ir.legendAll ? { text: "legend all" } : {}) });
   const marks = Object.keys(ir.hide ?? {});
   if (marks.length > 0) rows.push({ clause: "hidden", count: marks.length, ids: marks });
@@ -672,8 +710,11 @@ export function planToJson(
   droppedKeeps?: number;
   dropped?: PlanJsonDropped[];
 } {
-  const { ir, diagnostics, levels } = resolvePlan(source, opts);
+  const { ir, diagnostics, levels, plan } = resolvePlan(source, opts);
   if (!ir) return { diagnostics };
+  // The registry `resolvePlan` resolved with (the built-ins, or the built-ins and `opts.plugins`),
+  // so a plugin's elements are named and reported by their own defs (AF28).
+  const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
   // A storey whose `place`d component derives its walls carries its components and instances
   // (PS3.9): the statement sits in the component's body, never the walls it derives (ADR 0028
   // §3). What that record cannot carry is refused, naming the instance, never dropped.
@@ -695,12 +736,21 @@ export function planToJson(
             text: `level ${num(l.level)}${l.name !== undefined ? ` ${q(l.name)}` : ""}${ceilingText(l.ir._ceiling)}`,
             level: l.level,
           },
-          ...droppedFromStorey(l.ir, l.level, carriedOf.get(l.ir) !== undefined),
+          ...droppedFromStorey(l.ir, l.level, carriedOf.get(l.ir) !== undefined, registry),
         ])
-      : droppedFromStorey(ir, undefined, carriedOf.get(ir) !== undefined)),
+      : droppedFromStorey(ir, undefined, carriedOf.get(ir) !== undefined, registry)),
     // A single-storey plan's `height … clear <mm>` (RM-D17): no field carries it yet (RM3.1).
     ...(levels.length === 0 && ir._ceiling?.source === "authored"
       ? [{ clause: "clear height" as const, count: 1, text: `clear ${num(ir._ceiling.clearHeight!)}` }]
+      : []),
+    // The plan's `datum level <n>` (BW11): a storey's document is one storey, with no datum to name.
+    ...(plan?.datum ? [{ clause: "datum" as const, count: 1, text: `datum level ${num(plan.datum.level)}` }] : []),
+    // The kinds the plan's `show route <kind>` lines show (RM9.79; the parser keeps a repeated kind
+    // once), a drawing switch the document has no field for: reported whether or not the plan has a
+    // route of that kind (RM9.103), in the order first written. Read off the linked plan, like the
+    // `datum` row above: the resolved plan keeps no record of the switch, only each route's `_shown`.
+    ...(plan?.showRoutes && plan.showRoutes.length > 0
+      ? [{ clause: "show route" as const, count: plan.showRoutes.length, ids: [...plan.showRoutes] }]
       : []),
     ...droppedFromPlan(ir),
   ];

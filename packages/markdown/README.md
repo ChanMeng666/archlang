@@ -1,0 +1,112 @@
+# @chanmeng666/archlang-markdown
+
+Render ` ```arch ` fenced code blocks as floor plans when your Markdown site builds: a
+[markdown-it](https://github.com/markdown-it/markdown-it) plugin for VitePress and other
+markdown-it sites, and a [remark](https://github.com/remarkjs/remark) plugin for Astro, Docusaurus
+and other unified pipelines.
+
+> **Not published yet.** This package lives in the ArchLang repository and the ArchLang docs site
+> uses it. It is not on npm until the owner decides to publish it.
+
+<p align="center">
+  <img src="https://archlang.uk/feature-pictures/markdown.svg" alt="A small house with a living room and a guest room." width="600">
+</p>
+
+The picture is what the plugin draws in place of this fenced block:
+
+````markdown
+```arch
+plan "Little House" {
+  units mm
+  scale hidden
+  north up hidden
+  dims auto overall
+
+  room id=living at (0, 0) size 4000x3600 label "Living room" uses living
+  room id=bedroom at (4000, 0) size 3000x3600 label "Guest room" uses bedroom
+  walls from rooms exterior 200 partition 100
+  door on living.bottom at 1200 from start width 900 swing inward
+  door between living and bedroom at center width 800 swing into bedroom
+  window on living.top width 1400
+  window on bedroom.right width 1000
+}
+```
+````
+
+Each plan is compiled once, at build time, and the SVG goes into the page: no script runs in the
+reader's browser and nothing is fetched while the site builds. The package has no dependencies.
+You pass it `compile` from the `@chanmeng666/archlang` you installed, so your site decides which
+compiler version draws its plans.
+
+````markdown
+```arch
+plan "Studio" {
+  wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+  room id=r_main at (0,0) size 4000x3000 label "Main" uses living
+}
+```
+````
+
+A fence with `static` after the language (` ```arch static `) stays a highlighted code block, for
+showing source.
+
+## VitePress (markdown-it)
+
+```ts
+// .vitepress/config.ts
+import { compile } from "@chanmeng666/archlang";
+import { archMarkdownIt } from "@chanmeng666/archlang-markdown/markdown-it";
+import { defineConfig } from "vitepress";
+
+export default defineConfig({
+  markdown: {
+    config(md) {
+      md.use(archMarkdownIt, { compile });
+    },
+  },
+});
+```
+
+The same `md.use(archMarkdownIt, { compile })` works on any markdown-it instance.
+
+## Astro (remark)
+
+```js
+// astro.config.mjs
+import { compile } from "@chanmeng666/archlang";
+import { remarkArch } from "@chanmeng666/archlang-markdown/remark";
+
+export default {
+  markdown: { remarkPlugins: [[remarkArch, { compile }]] },
+};
+```
+
+## Docusaurus (remark, MDX)
+
+MDX drops raw HTML, so ask for an image: the SVG becomes a `data:` URL, and the plan's name its
+alt text.
+
+```js
+// docusaurus.config.js, inside the docs preset options
+import { compile } from "@chanmeng666/archlang";
+import { remarkArch } from "@chanmeng666/archlang-markdown/remark";
+
+docs: { remarkPlugins: [[remarkArch, { compile, as: "image" }]] },
+```
+
+## Options
+
+| Option | Default | What it does |
+|--------|---------|--------------|
+| `compile` | none | `compile` from `@chanmeng666/archlang`. Needed unless `output` is `"element"`. |
+| `output` | `"svg"` | `"svg"` inlines the drawing. `"element"` writes an `<arch-plan v-pre>` element with the source as the text of a `<pre>` in it (whitespace kept, also through Vue), for a page that loads `@chanmeng666/arch-plan`; nothing is compiled at build time. In VitePress, also tell Vue it is a custom element: `vue: { template: { compilerOptions: { isCustomElement: (tag) => tag === "arch-plan" } } }`. |
+| `onError` | `"show"` | A plan with errors: `"show"` puts its errors where the drawing would be, one `CODE line:col message` per line as `<arch-plan>` lists them; `"throw"` fails the build with them and names the page. |
+| `languages` | `["arch"]` | The fence languages to take. |
+| `className` | `"arch-plan"` | The class of the wrapping `<div>`; an error adds `<className>--error`. |
+| `idPrefix` | `"arch-"` | Every drawing uses the same ids, so each plan's ids (and the references to them) get `<idPrefix><n>-`, n its place on the page, and two plans on one page keep their own hatches. `false` leaves them as compiled. |
+| `as` (remark) | `"html"` | `"html"` inserts a raw HTML node; `"image"` an image node (MDX). |
+| `render` | none | Render a fence yourself. markdown-it gets `(fence, { highlighted, rendered })`, remark gets `(fence)` and returns an mdast node. Return `undefined` for the default. |
+
+## Licence
+
+MIT

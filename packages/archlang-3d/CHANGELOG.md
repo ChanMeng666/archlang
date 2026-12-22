@@ -2,6 +2,352 @@
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-23
+
+The core peer range stays `^1.61.0` (`MIN_CORE`). A roof that covers a storey above its own is read only
+beside core 1.75.0 or later.
+
+### Added
+
+- The browser viewer can be walked, inspected and presented from code. `walkBuilding`, `walkFloor` and
+  `walkRoute` give the floors and a route through them; `MountOptions` gains `inspection`,
+  `presentation`, `renderScale` and `transition`. New types: `WalkFloor`, `WalkPose` and `WalkStop`, and
+  from the `browser` entry `Inspection`, `InspectionState`, `Sample`, `Section`, `Daylight`,
+  `Presentation` and `PresentationOptions`. The playground's Walk, Inspect and Present tools use them.
+- Roof plans draw the visible outline of each `roof_window` with a thin solid line. A fully hidden
+  outline gets one `roof-plan-window-hidden` ledger row. Scene3D v1 carries the window id, host roof,
+  plane index and projected corners in `Level.roofWindows`, absent when empty. Mesh3D and GLB
+  cut no opening for a window.
+- A chimney opens each pitched roof whose top face it clears across the entire wall, including
+  a roof carried from below. The wall must have a written `height`, one independent closed loop,
+  no door or window and no room inside. Exterior walls and rings surrounding the roof are excluded.
+  The cut follows the outside wall face through the slopes, fascia and verge boards
+  (`roof-opened-for-chimney`). The ledger explains partial penetrations, a second flue that
+  shares a side with the first and nested exterior rings (`roof-chimney-closed`). A chimney joined
+  to a house wall does not open the roof and has the `wall-through-roof` row alone. If the cut
+  fails, the whole roof stays in place (`roof-chimney-cut-unresolved`). The preview omits flashing
+  and fire clearance.
+- `archlang3d roof-plan <plan.arch>` (card DS23) writes one SVG sheet of the roofs the plan declares, seen
+  from above: each roof's outline and ridge, the outer wall face dashed under a roof and solid where none is
+  written, the top of a wall whose `height` the plan writes, one downhill arrow a plane with its pitch in
+  degrees (one decimal, from the plane), the levels of ridges, eaves (at the outer wall face for `roof overhang`,
+  at the outline's edge for `roof polygon`), high sides and wall tops from ±0.000 in metres, a north point
+  for a visible `north` setting, and the fixed words 示意，非施工图 / Schematic, not for construction.
+  On an `edges` roof, a thin solid line marks each visible hip. A valley in the declared faces
+  is refused as invalid roof data. Where roofs overlap only the higher is drawn. Their undeclared
+  intersection line and a roof wholly under another are omitted. The sheet, stderr and `--json`
+  report these omissions (`roof-plan-*` rows in `assumptions`). A plan that
+  declares no roof planes is refused, `E3D_NO_ROOF`, exit 2, with a paste-in `roof` line only when it has
+  been checked on that plan. The sheet, stderr and JSON notes count labels that did not fit. Flags `-o`,
+  `--curve-tol`, `--json`; `drawView(source, { kind: "roof-plan" })` does the same from code. No section,
+  elevation, Mesh3D or GLB moves.
+- `archlang3d section <plan.arch> [--at <mark>]` and `archlang3d elevation <plan.arch> --side <side>`
+  (card DS13) write one SVG sheet each: the view's lines, the cut structure filled, the ground line, a
+  level mark a storey and one at the top, the storey heights, the plan's axes, a title with the scale,
+  and the fixed words 示意，非施工图 / Schematic, not for construction. `--side` takes a compass side when
+  the plan's `north` is a whole quarter turn and the sheet's `top`, `right`, `bottom` or `left` always.
+  Pitched roofs are not drawn yet; what stands under a pitched roof stops at one height, the
+  lowest its underside gets over the outer walls, under several roofs each part at its own, and a wall
+  that writes a `height` keeps it. The sheet, stderr and `--json` (`notes`, `assumptions`) say what is
+  missing: a part with no storey and no written or assumed roof over it (`section-no-roof-written`) and the gap between a raised slab
+  and the ground (`section-omits-below-slab`) too. The default file takes the compass name where there is
+  one, and `-2` for a mark that differs from an earlier one only in case. New refusals, exit 2: `E3D_NO_SECTION`, `E3D_SECTION_CHOICE`,
+  `E3D_SIDE_NOT_SQUARE`, `E3D_VIEW_TOO_LARGE` (a count, `MAX_VIEW_LOOKS`) and `E3D_VIEW_EMPTY`.
+  `drawView` does the same from code, in Node and in a browser. No Mesh3D or GLB moves.
+- Sections and elevations draw stairs (card DS15): closed steps on the plan's own equal risers
+  (`stairRisers`), over a 150 mm waist measured upright under each step's inner corner
+  (`section-stair-waist-default`, ledgered where a stair shows), a level landing as thick, the flight
+  below going on one going under it, and winders over a soffit that turns about their shared corner.
+  A stair stands on the drawn floor, so its top step is one riser under the floor above. Stairs are
+  structure: cut ones are filled. Handrails and balusters are not drawn, and the sheet says so. A stair
+  whose sloping parts overlap another's in plan, or break a sloping part's conditions, is not drawn at
+  all; the sheet and `section-omits-stairs` name it and say why, and nothing is refused. No Mesh3D or
+  GLB moves.
+- Declared roof planes are built in 3D (card RM9.77, issue #1603), on a storey with nothing above the
+  roof. A `roof` that writes `ridge`, `rise` or `edges` becomes the core's own planes, each a 150 mm
+  slab (measured vertically, ledgered `roof-pitched-buildup-default`) whose top face is the plane,
+  with 25 mm fascia boards on its eaves and verge boards on its verges (`roof-edge-board-default`),
+  none on a `wall` edge or a mono-pitch's high side. No pitch is inferred: a roof that declares no
+  planes stays the flat slab. A wall at its storey's height follows the underside, a gable wall to its
+  peak, its lintels and posts (`column`) with it (`top-follows-roof`, `head-at-roof`). A wall that
+  writes a `height` keeps it: it stands through the roof (`wall-through-roof`) or short of it
+  (`wall-below-roof`), with no warning. Under several roofs a wall follows each over its own part. The
+  default flat roof is still added when the top storey declares planes and its roofs together cover less
+  than half of the walls, so a canopy does not take the house's roof away. A
+  `ceiling` (an interior lining) is not shown, ledgered `roof-lining-not-shown`.
+- A declared roof that rises past the floor of a storey above is that storey's roof too (card RM9.77,
+  issue #1731). The core says which storey it covers (`carriedRoofs`, read when the core has it), and the
+  Scene3D carries that on the storey as `Level.carried`: the roof's storey and its place among that
+  storey's `roofs`, how far its heights are lowered (`drop`, µm) and the centreline box it covers; absent
+  on every other storey. That storey's walls follow the roof's underside by the rule a roof of its own
+  sets (an attic's gables to the slope), its own roofs first and the carried one after them, and a wall
+  that writes a `height` keeps it (`wall-through-roof`). The roof counts with the storey's own roofs when
+  the top storey's default flat roof is decided. Below half coverage the flat roof covers the footprint
+  outside the planes and stays over walls that keep storey height. Even above that share, a room
+  screened by a lower outline gets a flat roof where nothing else covers it. The declared roof is built once, on its own storey, two storeys
+  up as well as one. The storey's floor slab is not cut to the roof, ledgered
+  `slab-not-cut-under-carried-roof`. The ledger says `roof-over-storey-above` for a carry it reads.
+  Each higher storey where the roof rises past the floor over the wall footprint and goes unread
+  gets `roof-over-storey-above-not-read`. An outline on that storey or one between shelters the rooms
+  it covers in full. If a touched room lacks a clear verdict the storey keeps its previous fallback.
+  Sections and elevations count the carried roof only over rooms it still covers. Walls following
+  the roof stop at one height by the rule the storey's own roof would set: an attic whose gables come down to its floor is drawn as its floor and what stands
+  through the roof (a chimney), and the sheet says that the walls, posts, doors and windows ending at the
+  roof are left out (`section-storey-inside-roof`, `section-omits-top-under-slope`). A plan with no carried
+  roof keeps its Scene3D, Mesh3D and GLB byte for byte.
+- A declared roof plane carries the height the plan states for it (card DS23): `RoofPlane.datum`, the
+  core's `RRoofSurface` datum and source, in micrometres: `z` above the storey's floor, the `line` it
+  stands on (two points; absent where the core gives none, a flat collar ceiling) and `source`, where the
+  core took it (`wall-face` the outer face of a bearing wall, the author's eaves; `edge` a polygon
+  outline's own edge; `inner-face` the bearing wall's inner face; `flat` a flat collar ceiling's height;
+  `storey` the eaves left unwritten). New public types `RoofDatum` and `RoofDatumSource`. The field is
+  optional, so a Scene3D written without it still validates; a plan with declared planes writes it on
+  every plane, and one without keeps its Scene3D byte for byte. Mesh3D, GLB, sections and elevations do
+  not read it and do not move.
+- The viewer shows the roof on request (card RM9.77): a "Roof" button in the replay page's toolbar
+  and in the playground's 3D tab, off by default, and `archlang3d view --roof` to start with it
+  shown, ledgered `roof-view-shown`; on a view with no roof (a lower storey on its own) it says so, the
+  report's `roof` is `none` and nothing is ledgered. `ReplayOptions.roof` and `MeshOptions.roofShown` do the same
+  from code; `ViewControl` gains `roofs`, `roof` and `showRoof`, and `ViewState` an optional `roof`.
+  With the roof hidden every frame is the frame it was.
+- The limits line (`PREVIEW_LIMITS`) says what the preview does with a roof: the viewer hides it until you
+  show it, and it is pitched where the plan declares its slopes (card RM9.77).
+- Scene3D is version 1 (was 0; card RM9.77). `Roof.form` takes `gable`, `mono` and `edges` beside
+  `flat`, with `planes` (`ring`, `z` in µm, `edges`) and the provenance of each field in `fields`; a
+  reader of version 0 could take every roof as flat. A Scene3D written by an earlier version of this
+  package (`version: 0`) no longer validates, against the schema or with `validateScene3D`: build it
+  again from its plan. `Wall.heightAuthored` is `true` on a wall whose
+  `height` the plan writes. A plan that declares no planes keeps its Mesh3D and GLB byte for byte.
+- The README shows the plan and its 3D preview side by side before the install section (card
+  RM9.242), both files the docs site serves. The npm page shows them once this change is in a
+  published version.
+- A storey that writes `level … slab <mm>` gets a 3D slab that thick (card RM6.1b). The adapter
+  reads the value from the core's public `describe()` (`heights.slab`), and only for a plan whose
+  `level` blocks write a `slab`; the Scene3D carries it as `Level.slab` (µm, absent when not
+  written; `BuildOptions.slabs`). The slab is [elevation − slab, elevation], its node's
+  `thickness_mm` the author's value, and a wall or column of the storey below stops under it
+  (`stops-under-slab-above`), so its top is the core's derived clear height. A storey that writes
+  none keeps the 200 mm default; the `slab-default-200` row is left out only when every storey
+  writes its own. A slab as thick as the storey below, or thicker (the core omits that storey's clear
+  height, `slab-above-too-thick`), is laid down to that storey's floor and ledgered under the same
+  name, and what stands under it stops there; a slab that rounds to 0 µm is laid 1 µm thick, ledgered
+  `slab-rounded-up` (`Level.slab` is at least 1). A plan that writes no `slab` builds the Scene3D,
+  Mesh3D and GLB it always did.
+- The Scene3D carries two facts a section reader needs (card DS12), both read from the
+  core's public resolved plan and neither read by the mesh. `meta.groundZ`: the plan's
+  `site { ground <mm> }` on the levels' z: measured from the floor of its `datum level`
+  storey (else the lowest storey) plus that storey's elevation. A plan that writes no `ground` reads
+  as `ground 0`, that storey's floor, ledgered `ground-z-default-0` (field `ground_above_datum_mm`),
+  or `ground-z-terrain-not-read` when its `site` writes a `terrain`, which the Scene3D does not read
+  yet (`GROUND_Z_RULES`). The rows stay in the Scene3D's ledger and never reach the Mesh3D's, which
+  builds no ground. `Level.axes`: the storey's declared
+  positioning axes (`axis`, `pos` in µm, the core's `label`), absent when the plan declares none.
+  `BuildOptions.datumLevel` names the datum storey; `adaptPlan` fills it. No corpus plan's Mesh3D or
+  GLB moves; each corpus Scene3D gains only `groundZ` 0, the one ledger row and, on the five plans
+  that declare axes, `axes`.
+- A floor void's railing is built (card RM9.134). The Scene3D carries, per storey, each railed
+  void's own outline and railed edges as the core resolves them (`Level.voidRails`: the snapped
+  ring, or the rectangle's corners with `top`, `right`, `bottom`, `left` as edges 0 to 3; absent
+  when no void is railed, so no other plan's Scene3D, Mesh3D or GLB moves). On each railed edge the
+  balcony's railing stands on the hole's side, where the core draws it, 1100 mm over the floor
+  finish: a post on each post tick the core draws, one post where two railed edges meet (short of a
+  convex corner, past a reflex one; an edge no longer than a post builds nothing and its neighbours
+  end clear of it). Where a stair climbing through the void already stands in the railing's room
+  (its balustrade, newels, stringers or treads rising past the floor along a railed edge), the
+  railing leaves out its posts, balusters and lower rail over that stretch, each post run ending with
+  a post clear of the stair, and keeps its top rail, broken only where a stair solid stands in the
+  top rail's own room (none does in the shipped plans). Each stretch is ledgered
+  `void-rail-trimmed-at-stair` (`rail_trimmed(<edge>)`: the stair, from/to in mm along the edge,
+  `omitted`, and `top_rail` `kept`, or `broken` with `top_rail_broken`). It is a `fence`-kind node
+  keyed to its void,
+  `L<n>/fence:<id>:rail`, with `extras.style` `void` and `extras.edges`, in the balcony railing's
+  material (the GLB's `fence:void`). Height, profile and colour are ledgered
+  `void-rail-height-default`, `void-rail-profile-default` and `void-rail-colour-default`. New
+  exports: `voidRailPieces`, `extentInBox`; new types `VoidRail`, `VoidRailBand`. The docs site no longer says the void's railing is
+  not built.
+- A balcony's railing is built (backlog VA.2). Along each side the core rails (`rail`, derived or
+  authored) it stands on the slab's top: posts where the core draws its post ticks (a nominal
+  1200 mm, 2 to 24 divisions, one post where two railed sides meet), a handrail and a bottom rail,
+  and balusters 110 mm apart (90 mm clear), 1100 mm high, the guard height Approved Document K
+  (2013) table 3.1 asks on an external balcony. It is a `fence`-kind node keyed to its balcony,
+  `L<n>/fence:<id>:rail`, with `extras.sides`; `rail none` builds none. It takes the post-and-rail
+  fence's material whole, colour and roughness (`BALCONY_RAIL_PALETTE`, the GLB's `fence:balcony`).
+  Height, profile and colour are ledgered `outdoor-rail-height-default`,
+  `outdoor-rail-profile-default` and `outdoor-rail-colour-default`, and the ledger's
+  `outdoor-rail-omitted` row is gone. New exports: `balconyRailPieces`, `BALCONY_RAIL_HEIGHT_MM`,
+  `BALCONY_RAIL_PALETTE`, `BALCONY_RAIL_PROFILE`, `CORE_RAIL_PITCH_MM`, `CORE_RAIL_POSTS`. The
+  limits line under every 3D preview no longer says "balcony railings yet".
+
+### Changed
+
+- The corner sofa, chair and shallow desk keep their outer size, height, footprint,
+  facing and handedness (RM9.316). At 430 mm the corner cushion now ends in a
+  point like the cross-sections of both adjoining seats. The former flat top
+  spanned 40% of the seat in each direction (283.52 mm on the 2600 × 1600 sofa).
+  The chair stretchers move in by 9% of the leg width on each side (2.835 mm on
+  the 450 × 500 chair). Their diameter, height and length stay the same.
+  The monitor base and keyboard stop at the desk's flat top, inset by the bevel
+  run (the least of 7 mm and one eighth of either dimension). Only overhanging
+  edges move, including the far edge of the base on very short desks. At 348 mm
+  depth the base goes from 122.2 to 115.2 mm and the keyboard from 140 to
+  138.8 mm. The screen, stem and gap between the two items stay in place.
+  Lofted cushions and mattresses have level, mirror-symmetric top normals
+  regardless of the cap triangulation. The same normal rule also levels the
+  caps of bean bags, plants, trees, potted trees and shrubs. Shading changes
+  no dimensions.
+- The 3D preview and GLB share smooth corner normals on curved and lofted parts (RM8.14).
+  Weighting by triangle area as well as corner angle keeps narrow fillets from shading the
+  full fridge door or headboard. A 30° crease keeps caps, bevels and square edges crisp.
+  With `NORMAL`, independent world-space buffers would take 4,020,068 bytes in Row Houses.
+  Sharing accessors alone takes 2,364,832. Sharing and translating furniture nodes brings
+  that to 1,573,964 under the 2,000,000-byte limit. Readers of `POSITION` must add the
+  furniture node's translation to get world coordinates in metres.
+  Mesh3D, dimensions (including every component height), footprints and orientation are unchanged.
+  Upholstery is now eucalyptus green against oak, with warmer linen, cooler porcelain and darker
+  steel. In light and blueprint themes, the same-facing linear luminance ratios for pale grey
+  tile over timber are 1.30 and 1.43 respectively, and for neutral flooring over timber
+  1.20 and 1.18 (minima over four orientations). The blueprint theme retains 60% of each
+  fixture colour (was 40%). Timber, neutral flooring and tile retain 43%, 44% and 47%,
+  respectively, with tile mixed towards grey to distinguish it from water. Both themes have
+  new outlines and wall caps. The same three lights use less ambient fill, a higher key and
+  a slightly stronger opposing fill for clearer top, lit and shaded faces.
+
+- Eight kitchen and bathroom families gain shaped ceramic profiles or a bevel on the stone
+  front (card RM8.13). Footprints, orientation, handedness, overall heights and every
+  component's bottom and top stay the same. Dimensions are in mm.
+  - `wc` keeps the bowl's 0–300 span. Its former constant elliptical section now has
+    width/depth percentages of 80/80 at 0 and 12, 73.5/76 at 72, 74.5/77.5 at 144,
+    82/85.5 at 222, 91/94 at 270 and 100/100 at 300. The cistern and its lid change
+    from 25 mm corner radii to sixth-power superellipses.
+  - `basin` uses matching fourth-power superellipses for the opening and bowl in place
+    of corner radii of 10% of the short side (clamped to 10–60) and 10 more for the bowl.
+    The bowl still extends 10 past each side and 10 into the slab.
+  - Both `bathtub` tiers share a sixth-power superellipse in place of 8% corner radii
+    (clamped to 6–80). They keep those original radii when the long side exceeds eight
+    times the smaller of the short side and 1000, so the wall clears the unchanged well.
+  - `shower` rounds the tray base and rim from square corners to a 10 mm outside radius.
+    The square opening and the 10 mm side insets of the glass stay put.
+  - `counter`, `kitchen_sink`, `stove` and `dishwasher` split the front 6.25 off the
+    30 mm worktop. The new strip meets the slab from 870 to 900. Its front recedes 6
+    over the last 6 of the rise (894–900), leaving 0.25 flat beside the joint.
+    A depth below 7.25 keeps the original slab so neither piece is lost.
+- The `sofa`, `armchair` and `loveseat` have rounded seats and arms with fourth-power
+  superellipse sections and tapered wooden feet set into the arms (card RM8.12). The seat
+  base's front edge moves back from `hd - 10` to `hd - 40` mm, where `hd` is half the depth.
+  The seat deck drops from 280 to 250 mm and the seat cushions grow from 150 to 180 mm
+  thick, so their tops stay at 430 mm. The feet run 10 mm up into the arms and stand under
+  the middle 20/32 of each arm: 30 mm in from the side, as before, on arms of 100 to 160 mm,
+  further in on wider arms, further out on arms of 64 to 100 mm, and narrower than 40 mm on
+  arms under 64 mm.
+  The `sofa_l` uses the same sections on both runs and arms, with a lofted corner cushion,
+  and the same lower deck and thicker cushions.
+  The `bed` has a crowned mattress. Its duvet and pillows use fourth-power sections and the
+  throw at the foot uses a sixth-power section. The `chair` has a crowned seat pad and tapered
+  legs that receive the stretchers and back rail. The `table` legs taper. The `table` and `desk`
+  tops and the `bench` seat have bevelled upper edges. The `wardrobe` has a recessed rail
+  under its cornice, with the door tops lowered from 2084 to 2060 mm to clear it. All ten
+  families keep their overall heights, footprints and orientations.
+
+### Fixed
+
+- Sections and elevations keep the full wall height and windows of a room with an outline roof
+  when the same wall wraps a neighbouring room under a pitched roof carried from below. Only the
+  part under the pitch is cut short and reported in the ledger. A window that straddles the two
+  rooms is still cut short as a whole, and the ledger reports it.
+- The 3D preview, GLB, sections, elevations and roof plan omit a roof marked `status demolish`
+  and its skylights. Only the remaining roofs trim walls, columns and openings or receive
+  chimney cuts. The preview assumes its usual flat roof when the top storey has no roof left.
+  The scene ledger records each omitted roof once (`roof-demolish-omitted`). Each sheet and
+  stderr report the omission once. If no roof remains after demolition, sections and elevations
+  explain the assumed flat roof and `roof-plan` says why it cannot draw a sheet (`E3D_NO_ROOF`, exit 2).
+- The ledger reports each higher storey where a pitched roof rises past the floor
+  over its wall footprint and the preview does not use that roof.
+- An outline roof over part of an attic leaves the gables of the other rooms under
+  the pitch from below. Scene3D records the rooms sheltered by the outline in
+  `carried[].outlinedRooms` when both kinds of room share a storey.
+- At a full inside corner between a counter, kitchen sink, stove or dishwasher and another
+  of these units, the two 6 × 6 mm worktop bevels now meet on a diagonal (RM9.320). The
+  covered 6.25 mm strip rises from 894 to 900 mm at its front beyond the first 6 mm of the
+  joint. The 0.25 mm flat, 870 mm underside, exposed bevels, openings, overall heights,
+  footprints and orientations stay in place. Partial contacts, gaps and miniature units with
+  steeper bevels keep separate edges.
+
+- The assumed flat roof now covers a wing to the ends of walls that keep the storey height.
+  A porch overlapping just the wall leaves the slab whole. Under declared planes, including
+  those carried from below, the slab leaves rooms, gables cut to the roof and walls with a
+  written height clear. Sections and elevations identify the partial assumption.
+- A wall cut away by a roof no longer notches a chimney or raises a mixed-height warning
+  there. A joint that crosses the floor contour retains its standing part. Rejoining walls
+  keeps the roof decision made on their original plans (`Wall.followsRoof` in Scene3D).
+- An eave over a wall or outline written with a point in the middle of a straight side is an eave again.
+  The preview read it as a join between two planes: it got no fascia and the roof plan drew it as a ridge.
+- A wall only part of which stands under the storey above no longer stands inside that storey's slab
+  (card RM9.206). It is cut along the slab's edge, its voids left out: the part under the slab stops at
+  the underside, the rest keeps its height, and an opening any of which lies under the slab has its head
+  cut there (`head-at-slab-above`). One ledger row a wall, `part-stops-under-slab-above`, gives the
+  height and the plan outline (mm) of the part that was shortened, and the wall's node carries
+  `top_under_slab_mm`, in the Mesh3D and in the GLB (`extras.archlang`), which the viewer reads
+  (`ReplayNode.cutTop`) to draw that part's top as a cut top. The cut draws no line below the
+  underside. An arc wall under the same arc above is cut with no strip left beside the slab. In the
+  examples this moves the ground-storey shells of `garden-house` and `hillside-villa` and nothing else.
+- A window whose sill is at the underside of the slab above, or at the roof over it, or leaves it less
+  room than its frame's two members (80 mm), is left out and the wall is solid there (card RM9.206);
+  it was built as two loose frame bars, one of them below its own sill. One ledger row says so,
+  `opening-omitted-at-slab-above` or `opening-omitted-at-roof`, with the sill and the top it met. No
+  example has one.
+- A door's casing that reaches past its cut to the slab above stops at the underside: that leg is cut
+  there (`casing_mm` gains `legs`) and no head piece runs over it (card RM9.206).
+- A plan with a storey below ground (`level -1 "Keller"`) now gets its GLB. The writer names that
+  storey's group `level:L-1`, but the naming check (V-GLTF-02) accepted only `level:L` followed by
+  digits, so `build` refused every plan with a basement with `E3D_VERIFY_FAILED`. The check now
+  accepts the minus sign, and a test builds a plan with `level -1`.
+- A slab with voids in a row on a non-rectangular outline is now closed. earcut may run one cap
+  edge across a vertex lying on it: three flue voids side by side, their sides in line, got a cap
+  edge from the first to the third over the middle one's side, so `build` refused the plan with
+  `E3D_VERIFY_FAILED V-GEO-02: … 12 open edges` once the house got an annex (a rectangular outline
+  is cut exactly and never reaches earcut). `prism` now splits every triangle at a vertex on its
+  edge, which fixes any shell whose cap earcut cut across a vertex on its outline or a hole the
+  same way; no vertex is added and no digest moves. A test builds the case.
+- A level landing in the parts build is a slab, not a solid box down to the storey floor. Stacked
+  dog-leg and half-turn stairs put each landing over the one a storey below, so once the slab
+  between them is opened for the stair (the `void` that `W_STAIR_NO_VOID` asks for) the upper box
+  stood in the lower landing's headroom (about 1.27 m clear in a 2.75 m storey). The slab is as deep
+  as the stringers hang under the nosing line (`STAIR_DETAIL.below`, clamp(1.2 r, 150, 250) mm),
+  never below the floor; winder landings are unchanged. A stair with a level landing ledgers
+  `stair-landing-slab` (field `landing_mm`) in place of `stair-landing-solid`; one whose landings
+  are all winders keeps `stair-landing-solid`.
+
+## [0.12.0] - 2026-12-13
+
+The core peer range stays `^1.61.0` (`MIN_CORE`): nothing below reads a core export that 1.61.0 lacks.
+
+### Added
+
+- `archlang3d --version` (and `-V`) prints the package version, in the same format as `archlang --version`.
+
+## [0.11.1] - 2026-12-05
+
+The core peer range stays `^1.61.0` (`MIN_CORE`): nothing below reads a core export that 1.61.0 lacks.
+
+### Fixed
+
+- A round room's floor and the floor of an arc-edged room built along the same circle no longer
+  overlap (card SR8.1, finding SR7.27). The round floor was cut into chords from angle 0 at the
+  2 mm tolerance (106 at R4500) and each arc into its own (27 a quarter), so the two vertex sets
+  differed and the floors overlapped: `library-pavilion` raised four `W3D_FLOOR_OVERLAP` of
+  4,250 mm². A floor's curves are now cut at absolute angles about the centre, in the smallest
+  multiple of the core's 48 a turn that meets the tolerance (144 at R4500), with the quarter points
+  exact, so a round floor and an arc floor along it share every vertex. Walls are cut as before.
+- A `void … polygon` in a floor that is no rectangle is cut as one hole, the outline of its grid
+  cells, where that outline lies strictly inside the floor, meets no edge and stands apart from
+  other holes (findings SR7.28, SR7.29). A cell was cut only while it stood apart from every earlier
+  hole, so a cross in a round room kept its middle and two arms, a stepped well left open edges,
+  and `riverside-house`'s L stair well left part of the landing's floor over it (ledgered
+  `void-not-cut-non-rect`). Any other void is cut cell by cell as before.
+- Over the shipped plans the Scene3D, Mesh3D and GLB move on `aquarium`, `hexagon-pavilion`,
+  `library`, `courtyard-home`, `library-pavilion` and `riverside-house`; `laneway-house`,
+  `two-storey` and `courtyard-house` do not, so the GLB pins and the key frames hold.
+
 ## [0.11.0] - 2026-12-03
 
 The core peer range stays `^1.61.0` (`MIN_CORE`): nothing below reads a core export that 1.61.0 lacks.

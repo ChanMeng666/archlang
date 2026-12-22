@@ -138,7 +138,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
       exclusiveMinimum: 0,
       maximum: MAX_HEIGHT,
       description:
-        "`height <mm>` — the plan's default floor-to-floor storey height in millimetres (default 3000). The VERTICAL datum: it draws nothing at all, because a floor plan is a horizontal cut, and exists so heights are readable facts. A wall's own `height` overrides it. Plan JSON is a single-storey projection, so per-level heights and elevations are not representable here — author those with `level <n> height <mm>` in .arch source.",
+        "`height <mm>` — the plan's default floor-to-floor storey height in millimetres (default 3000). A vertical fact: it draws nothing at all, because a floor plan is a horizontal cut, and exists so heights are readable facts. A wall's own `height` overrides it. Plan JSON is a single-storey projection, so per-level heights and elevations are not representable here — author those with `level <n> height <mm>` in .arch source.",
     },
     room_count: { type: "integer", description: "Output-only: number of rooms." },
     total_area: { type: "number", description: "Output-only: total floor area in square metres." },
@@ -154,6 +154,8 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
         type: "object",
         additionalProperties: false,
         anyOf: [{ required: ["x", "y", "width", "height"] }, { required: ["polygon"] }],
+        // A room has one floor: a pattern or boards, never both (`compile --from-json` refuses both).
+        not: { required: ["floor", "floor_boards"] },
         properties: {
           instance: INSTANCE_MARKER,
           id: { type: "string", description: "Unique room id (referenced by furniture/openings)." },
@@ -174,6 +176,31 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             enum: [...FLOOR_MATERIALS],
             description:
               "`floor <pattern>`: the hatch the room's floor is drawn with. A drawing fact: no area, use or rule reads it. Omitted when not written.",
+          },
+          floor_boards: {
+            type: "object",
+            additionalProperties: false,
+            required: ["width", "length", "joint", "along", "origin"],
+            description:
+              "`floor boards <width>x<length> joint <gap> along <degrees> origin (x,y)`: straight boards whose seams are drawn in plan millimetres, one per joint, a board centre line through `origin`. A drawing fact: no area, use or rule reads it. Omitted when not written; never beside `floor`.",
+            properties: {
+              width: { type: "number", exclusiveMinimum: 0, description: "Board face width in millimetres." },
+              length: {
+                type: "number",
+                exclusiveMinimum: 0,
+                description: "Stock board length in millimetres (the legend's; no end joints are drawn).",
+              },
+              joint: {
+                type: "number",
+                minimum: 0,
+                description: "Clear gap between long edges in millimetres; the pitch is width + joint.",
+              },
+              along: {
+                type: "number",
+                description: "Board direction in degrees, clockwise from +x (y down): 0 along x, 90 along y.",
+              },
+              origin: POINT_SCHEMA,
+            },
           },
           x: { type: "number", description: "Top-left corner X in millimetres." },
           y: { type: "number", description: "Top-left corner Y in millimetres." },

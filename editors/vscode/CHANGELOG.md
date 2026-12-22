@@ -14,6 +14,126 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+### Security
+
+- The bundled `semver` moves to 7.8.6, which fixes a slow range parse (GHSA-rfgr-cjwv-66j6). The extension only
+  checks the VS Code version against a fixed range, so it was not exposed.
+
+## [0.61.0] - 2026-12-23
+
+### Added
+
+- Highlighting for `roof_window`, the roof clauses (`ridge`, `rise`, `edges`, `pitch`, `eaves`,
+  `ceiling`, `slope`, `flat`) and `slide both`.
+
+### Changed
+
+- **Rebundled the core at `@chanmeng666/archlang@1.75.0`**: declared roof planes, `roof_window`,
+  `floor boards`, `slide both` and `status` on roofs reach the editor, with 18 new diagnostic codes. A
+  file that starts with a byte-order mark now parses. The refactor that offers a `for` loop works within
+  a budget, so a large plan may be offered fewer loops.
+
+## [0.60.1] - 2026-12-14
+
+### Changed
+
+- **Rebundled the core at `@chanmeng666/archlang@1.74.1`** (no new statement, keyword or code): the
+  Markdown preview draws with the core's fixes (a shown route's label moves off a wall or a room's
+  or `outdoor` surface's name; a `retaining` wall's soil fill on a long, flat arc no longer sags
+  into the wall), and an `E_STEP_LIMIT` the editor lists for a room pair or a soil band inside a
+  placed component now names the instance and points to its `place` line.
+
+## [0.60.0] - 2026-12-13
+
+Bundles core 1.74.0: the new `site` `datum` and `terrain`, `wall … retaining left|right`, `route`,
+`schedule outdoor` and `schedule openings sizes` forms, and their diagnostics, reach the editor.
+
+### Added
+
+- **Lint warnings in the Problems panel**: the warnings `archlang validate` adds to the compiler's,
+  such as `W_ROOM_DISCONNECTED`, appear as you type once the plan resolves without errors. The
+  `archlang.lint.enabled` setting turns them off.
+- **Room and wall id completion**: after `door between`, `window on`, `swing into`,
+  `against wall` and similar clauses, completion lists the room and wall ids declared in the file
+  (in a `component` or `level`, its own), and after a `wall` clause the wall categories it uses.
+
+### Changed
+
+- A diagnostic's `help` lines follow its message, as `archlang validate` prints them, so an
+  `E_UNKNOWN_REF` shows the same "did you mean" as the CLI.
+- **The README's feature list now says what the language server does today**: `import` is not
+  resolved in the editor; go to definition and rename work on `let` names, parameters, loop
+  variables and components declared in the file, not on room or wall ids; renaming a component
+  does not yet follow its `place` uses.
+
+## [0.59.0] - 2026-12-11
+
+### Added
+
+- **Format Document** runs the same formatter as `archlang fmt` and preserves LF and CRLF
+  line endings. Files with syntax errors stay as written and show the error in the Problems panel.
+
+### Changed
+
+- **Rebundled the core at `@chanmeng666/archlang@1.73.0`**. The core adds
+  `W_HOB_NO_LANDING` for hobs with too little worktop beside them and improves how `finish`
+  places worktop on both sides. The Chinese residential advisory profile requires a clear
+  bedroom short side of at least 1800 mm and sets the minimum usable kitchen area to 3.5 m².
+  The core's `E_OPENING_NO_SHARED_WALL` hint explains how rounding imperial lengths can make a
+  door miss its wall and suggests how to align them. The extension's refactor checks use the
+  bundled core's lint rules.
+
+## [0.58.1] - 2026-12-08
+
+### Changed
+
+- **Rebundled the core at `@chanmeng666/archlang@1.72.1`** (no new statement, keyword or code): the
+  Markdown preview draws with the core's fixes (a title-block row that cannot fit on one line is
+  drawn on two; an `outdoor` surface's label keeps off its own edge lines where it can; a
+  `dims auto walls` chain no longer gives up where a curved wall stands behind the facade), and
+  the `W_ANNOTATION_OVERLAP` and `W_DRAWING_OVERFLOW` warnings the editor lists among a file's
+  diagnostics now also report an `R`/`φ` call-out line through a room's label and a positioning
+  axis that takes the drawing past its paper.
+
+## [0.58.0] - 2026-12-07
+
+### Changed
+
+- **Rebundled the core at `@chanmeng666/archlang@1.72.0`** (no new statement, keyword or code): the
+  Markdown preview draws with the core's changes (the sheet fit now reserves what the page layout
+  places around the drawing, so some plans without a `scale` fit at a different scale; a long
+  `island`'s hob leaves a pan landing; an `outdoor` surface's label keeps off the `dims auto` chain
+  lines where it can), and the `W_SCALE_OVERFLOW` and `W_DRAWING_OVERFLOW` warnings the editor lists
+  among a file's diagnostics use the core's new wording and are raised by its new sheet fit. The
+  extension exports no DXF, and the core's lint changes reach it only inside the refactor action's
+  check that a rewrite leaves the lint findings as they were.
+
+## [0.57.1] - 2026-12-06
+
+### Changed
+
+- **Rebundled the core at `@chanmeng666/archlang@1.71.1`** (no change to the language): the core's
+  `finish` now shortens the title-block project name it writes to what the row holds, so the title
+  it adds no longer raises `W_TITLE_OVERFLOW`, and furnishes a room placed relationally
+  (`right-of …`) as it furnishes one placed `at (x,y)`; the `W_TITLE_OVERFLOW` catalogue example
+  uses an invented address. The extension runs neither `finish` nor `explain`, and every plan
+  compiles and lints byte-identically, so nothing it shows changes.
+
+## [0.57.0] - 2026-12-05
+
+### Changed
+
+- **Rebundled the core at `@chanmeng666/archlang@1.71.0`**: `datum level <n>` and
+  `site { … ground <mm> }` are new statements (the grammar highlights `datum` and `ground`), a
+  `site` block may leave out its `street`, and `legend all` keeps the full legend now that a plain
+  `legend` lists only what the drawing needs explained. The Problems panel can show the new codes
+  `E_DATUM_LEVEL`, `E_GROUND_RANGE` and `W_SETTING_REPEATED` (a setting written twice); the new
+  lint warning `W_SEAT_DRAWN_TWICE` is `archlang lint`'s, which the extension does not run. In the
+  plans an ` ```arch ` fence draws in the Markdown preview, a `status new` wall is drawn solid, a
+  floor or ground pattern stops short of the text on it, `dims auto` dimensions the building rather
+  than the site, and a multi-storey plan draws its lot line only on the storeys with ground. The
+  README shows the showcase's `city-apartment` and `riverside-house`.
+
 ## [0.56.4] - 2026-12-03
 
 ### Changed

@@ -3,7 +3,13 @@
 # Read this before adding a line. A fingerprint is `<commit>:<path>:<ruleID>:<line>` and is
 # pinned to ONE line of ONE blob in ONE commit, so an entry here cannot suppress a future
 # finding — not even a real secret on the next line of the same file. That is the only form
-# an entry may take: never a path glob, never a bare rule name, never a regex allowlist.
+# an entry IN THIS FILE may take: never a path glob, never a bare rule name, never a regex.
+#
+# The repository's one shape exception is not here: it lives in `.gitleaks.toml` (a line that
+# is nothing but a digest table row keyed by an `access*` corpus plan, in a top-level `test/*.ts`
+# file), is pinned by `test/opaque-literal-guard.test.ts`, and is probed by the nightly's
+# self-test (`scripts/gitleaks-selftest.sh`) before each scan. Unlike a fingerprint, it hides
+# FUTURE findings of that shape. The digest-row fingerprints below predate it and stay.
 #
 # Two rules have produced entries here, and both match a bare hex run in a context that
 # looks like an assignment:
@@ -105,11 +111,12 @@ ba3bbc4c98f4a7be21139a3963e4dcd34c6476f4:paper/experiments/ecosystem/results-202
 #           not rotate it as if it had leaked.
 #
 # A `.gitleaks.toml` was tried for these first and REVERTED, because it became the hole this
-# file's header exists to prevent: gitleaks 8.30.1 silently ignores `matchCondition` on a
-# top-level `[[allowlists]]` block and ORs the conditions, so an entry scoped to a path AND
-# a secret shape exempted that shape in EVERY file. Measured on this tree — no allowlist, 6
-# findings (these 5 plus a planted probe); path+regex+AND, 0; the probe was swallowed. A
-# fingerprint cannot fail that way, which is the argument for the rule above. See CHANGELOG.
+# file's header exists to prevent: it spelt the condition key `matchCondition`, which gitleaks
+# does not read (the key is `condition`), so the unknown key was ignored and the conditions
+# ORed, and an entry scoped to a path AND a secret shape exempted that shape in EVERY file.
+# Measured on this tree — no allowlist, 6 findings (these 5 plus a planted probe);
+# path+regex+`matchCondition`, 0; the probe was swallowed. The `.gitleaks.toml` in use today
+# spells it `condition`, and planted probes prove the AND holds. See CHANGELOG.
 # ---------------------------------------------------------------------------------------
 
 a5e4be08f691200488704e1ebab3dae0c0d84655:test/byte-identity-baseline.ts:generic-api-key:20
@@ -245,3 +252,25 @@ d6c2ff5ad9267d12b7ec4e207c7467ed4cb41ff4:test/wall-status-byte-identity.test.ts:
 63b337085946f8396e8ae3fdd8badcb3d03bfe70:test/silent-accepts.test.ts:generic-api-key:232
 # A byte-identity row keyed by `examples/accessible.arch` in ARC2's arc-ring law (test/room-arc-edges.test.ts BASELINE), added by #1023 (landed by merge commit 50f32ecc); recomputable, grants access to nothing; flagged by the nightly gitleaks run 45054190600 on 2026-11-22.
 cb89e1d902c5547b8f32fa1a4d149d95cc620a3e:test/room-arc-edges.test.ts:generic-api-key:53
+# Two byte-identity rows keyed by `eval/goldens/accessible-bath.arch` and `eval/goldens/accessible-flat.arch` in the module-`let`s law (test/import-module-lets.test.ts), re-pinned for RM9.6 CV11 by 6095eab40193373feb55972292644f32ebcf2b48 on the branch of PR #1092 (open when added; gitleaks scans every branch, and a rebase or squash of it would need new entries); recomputable, grant access to nothing; flagged by the nightly gitleaks run 47262014192 on 2026-12-04 (issue #1099), exactly these two.
+6095eab40193373feb55972292644f32ebcf2b48:test/import-module-lets.test.ts:generic-api-key:623
+6095eab40193373feb55972292644f32ebcf2b48:test/import-module-lets.test.ts:generic-api-key:624
+# Two byte-identity rows keyed by `examples/accessible.arch`: the BW19 site-without-street law (test/site-street-optional-byte-identity.test.ts, added by 49046875) and the BW11 datum-ground law (test/datum-ground-byte-identity.test.ts, added by 6b3eaa78); recomputable, grant access to nothing; flagged by the nightly gitleaks run 47514397590 on 2026-12-05 (issue #1182), and `gitleaks detect` 8.30.1 over the full history at origin/main on 2026-12-06 reported exactly these two.
+4904687518e9460086a65c48ea567f1b84992048:test/site-street-optional-byte-identity.test.ts:generic-api-key:55
+6b3eaa780b54c41f03009f644d1fbae7bc5e162a:test/datum-ground-byte-identity.test.ts:generic-api-key:60
+# The same two rows re-pinned once more for RM9.6 CV11 round 2 by d3532db8 on the branch of PR #1092 (the `eval/goldens/accessible-bath.arch` and `accessible-flat.arch` rows of the module-`let`s law, `["eval/goldens/accessible-bath.arch", "65ab7f1b…<56 more hex>"]` and its kin); recomputable, grant access to nothing; `gitleaks git --log-opts=origin/main..HEAD` 8.30.1 on the branch reported exactly these two.
+d3532db8f9ac7cb1baa119d9917bc70b8ce9645c:test/import-module-lets.test.ts:generic-api-key:623
+d3532db8f9ac7cb1baa119d9917bc70b8ce9645c:test/import-module-lets.test.ts:generic-api-key:624
+# Twelve byte-identity rows re-pinned by be14306c ("bound net measurements separately and reserve the sheet footer"), each keyed by an `access*` corpus plan, `["examples/accessible.arch", "<64 hex>"], // net room stamps and basis note (was …)`. The trailing comment puts them outside `.gitleaks.toml`'s one-row-alone exception; recomputable, grant access to nothing; flagged by the nightly gitleaks run 48852752490 (issue #1459), and `gitleaks git --log-opts=--all` 8.30.1 reported exactly these twelve.
+be14306cad314032282f970f1595a51c16f75d79:test/datum-ground-byte-identity.test.ts:generic-api-key:61
+be14306cad314032282f970f1595a51c16f75d79:test/byte-identity-baseline.ts:generic-api-key:106
+be14306cad314032282f970f1595a51c16f75d79:test/double-door-byte-identity.test.ts:generic-api-key:82
+be14306cad314032282f970f1595a51c16f75d79:test/import-module-lets.test.ts:generic-api-key:539
+be14306cad314032282f970f1595a51c16f75d79:test/import-module-lets.test.ts:generic-api-key:626
+be14306cad314032282f970f1595a51c16f75d79:test/import-module-lets.test.ts:generic-api-key:627
+be14306cad314032282f970f1595a51c16f75d79:test/open-crossing.test.ts:generic-api-key:200
+be14306cad314032282f970f1595a51c16f75d79:test/room-arc-edges.test.ts:generic-api-key:88
+be14306cad314032282f970f1595a51c16f75d79:test/silent-accepts.test.ts:generic-api-key:618
+be14306cad314032282f970f1595a51c16f75d79:test/site-street-optional-byte-identity.test.ts:generic-api-key:56
+be14306cad314032282f970f1595a51c16f75d79:test/wall-status-byte-identity.test.ts:generic-api-key:49
+be14306cad314032282f970f1595a51c16f75d79:test/while-byte-identity-baseline.ts:generic-api-key:369

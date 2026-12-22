@@ -26,11 +26,8 @@ The drawing language and why: `docs/adr/0023-plan-symbol-drawing-language.md`.
 - A fixture's every measure is a fraction of its footprint (`shortSide`, `insetRect`,
   `insetRectSides`); a door's or window's, of the wall thickness. Every repeat count is a clamped
   function of the geometry alone (`clampCount`), never of a pen, so it is the same on every sheet
-  and theme — the drawing budget counts it once (`test/drawing-budget.test.ts`).
-- A new fixture family is a `FIXTURE_FAMILIES` row + a `CATALOG` entry + a drawer + a 3D generator:
-  the checklist is `.claude/commands/new-fixture-family.md`. Furniture is T0 in the 3D package
-  (`src/mesh/t0*.ts`): every catalogued family has a generator (`test/t0.test.ts` fails on a grey
-  box for a catalogued word), fitted exactly to the footprint, quarter turns only, integer µm.
+  and theme and the drawing budget counts it once (`test/drawing-budget.test.ts`).
+- A new fixture family: the checklist is `.claude/commands/new-fixture-family.md`.
 - A redrawn symbol (2D or its 3D generator) re-takes the catalogue pictures: `npx tsx scripts/specimen.ts
   catalogue` rewrites `docs-site/public/catalogue/<family>.png`, shown in `docs/furniture.md`.
 - All ink stays inside the footprint at every aspect and quarter-turn (the containment checks in
@@ -44,8 +41,8 @@ The drawing language and why: `docs/adr/0023-plan-symbol-drawing-language.md`.
 - Target: a `symmetric` family is exact under every quarter-turn and mirror of a square.
   `pool_table` is a known exception (see the backlog). Pinned for the pilots in
   `test/glyph-chirality.test.ts` and by the module's own sweep where one exists; add the family to
-  it. No glyph ever GAINS handedness: run `test/glyph-chirality.test.ts`; a decorative loss goes
-  in its `LOST_HANDEDNESS` with the reason. Re-measuring its baselines: `docs/testing.md` §3.
+  it. A decorative loss of handedness goes in its `LOST_HANDEDNESS` with the reason. Re-measuring
+  its baselines: `docs/testing.md` §3.
 - Ground-material work never re-frames or restyles a wall material's hatch.
 - Look at it: `npm run cli -- compile <plan> -f png -s 3 -o <scratch>/x.png`, crop to the symbol,
   and compare on a `paper` plan at `scale 1:50` and `scale 1:100` and under each `theme`
@@ -67,6 +64,7 @@ The drawing language and why: `docs/adr/0023-plan-symbol-drawing-language.md`.
   (`docs/adr/0023-plan-symbol-drawing-language.md`, decision 7).
 - **A symmetric glyph reads handed at one footprint or position and not another.** Cause: a
   structure decided by an ulp, or a mark and its mirror straddling a `fmt4` tie (compounded
-  fractions of the footprint land on `x.xxxx5`). Remedy: § Drawing a symbol above (exact reflection, structure from radii and extents) and the fixture rows of `docs/testing.md` § 3; why: ADR 0023.
+  fractions of the footprint land on `x.xxxx5`). Remedy: exact reflection and structure from radii
+  and extents (above), and the fixture rows of `docs/testing.md` § 3.
 - **Changing the default `furnitureStroke`/`furnitureFill` turns group 1 of
-  `test/fixture-byte-identity.test.ts` red** — always a bug (ADR 0023, decision 6).
+  `test/fixture-byte-identity.test.ts` red**: always a bug (ADR 0023, decision 6).

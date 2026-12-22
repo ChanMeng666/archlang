@@ -25,6 +25,7 @@ import { KEEP_WEAK_BASELINE } from "./keep-byte-identity-baseline.js";
 import { compile, describe } from "../src/index.js";
 import { blankKeeps, k2Parts, keepCorpus, keepNodes } from "./helpers/keep-harness.js";
 import { keepWeakLawDigest, keepWeakLawFiles, keepWeakLawSteps } from "./helpers/keep-weak-law.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 
 suite("keep · K1, the weak law: a plan with no keep is unchanged", () => {
   it("the baseline covers the corpus as it stood, and no baseline file declares a keep", () => {
@@ -37,11 +38,14 @@ suite("keep · K1, the weak law: a plan with no keep is unchanged", () => {
     }
   });
 
-  it("every file: the same digest and the same evaluation steps", () => {
+  // Synchronous for over 60 s on a slow runner: it yields after each file (`test/helpers/event-loop.ts`).
+  it("every file: the same digest and the same evaluation steps", async () => {
+    await settleWorkerRpc();
     const moved: string[] = [];
     for (const [f, digest, steps] of KEEP_WEAK_BASELINE) {
       if (keepWeakLawDigest(f) !== digest) moved.push(`${f} (digest)`);
       if (keepWeakLawSteps(f) !== steps) moved.push(`${f} (steps)`);
+      await yieldToEventLoop();
     }
     expect(moved).toEqual([]);
   }, 600_000);

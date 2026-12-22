@@ -364,7 +364,9 @@ suite("v1.21 levels — describe()/lint() per storey", () => {
     // Each page's accessible <desc> is that storey's caption; `svg` is page 1.
     const c = compile(THREE, { noCache: true, accessible: true });
     const desc = (svg: string) => svg.slice(svg.indexOf('<desc id="arch-desc">') + 21, svg.indexOf("</desc>"));
-    expect(c.pages!.map((p) => desc(p.svg))).toEqual(s.levels!.map((l) => l.caption.replaceAll('"', "&quot;")));
+    expect(c.pages!.map((p) => desc(p.svg))).toEqual(
+      describePlan(THREE, { captionAreaBasis: true }).levels!.map((l) => l.caption.replaceAll('"', "&quot;")),
+    );
     expect(desc(c.svg)).toBe(desc(c.pages![0]!.svg));
     // `arch describe`: the building first, then the storey in view, by its number and name.
     const building = "P — 3 levels, 6 room(s), 54 m²";
@@ -389,7 +391,7 @@ suite("v1.21 levels — describe()/lint() per storey", () => {
     );
     expect(s.totals).not.toHaveProperty("floor_area_all_levels_m2");
     expect(compile(one, { noCache: true, accessible: true }).svg).toContain(
-      `<desc id="arch-desc">&quot;P&quot; — a 1-room floor plan, 12 m² total: Only (12 m²); 1 door, 1 window, entrance via front.</desc>`,
+      `<desc id="arch-desc">&quot;P&quot; — a 1-room floor plan, 12 m² to wall centrelines total: Only (10.64 m² net); 1 door, 1 window, entrance via front.</desc>`,
     );
     expect((await runArch(["describe", "-"], { input: one })).stdout.split("\n")[0]).toBe("P — 1 room(s), 12 m²");
     // One `level` block is one storey: its building is it, so nothing is added either.

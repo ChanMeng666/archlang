@@ -6,7 +6,11 @@
  * the old grammar would have read at this point (its rank at or above every rank read so far,
  * not yet written, and every REQUIRED clause ranked below it already read: the old grammar
  * never got past a missing `width` to read `wall`) is read exactly as it was, with no new
- * condition. Any other clause (out
+ * condition but one: a `wall` followed by a `wall` statement's shape (`id=`, or a name then a
+ * `thickness`), on the line or a later one, is that statement (RM9.142), as it is out of the old
+ * order. The old reading failed on it, except where a component named `thickness` was called after
+ * a `wall <name>` clause (on the same line or a later one): that call now begins a wall statement.
+ * Any other clause (out
  * of the old order, or written a second time) is read only where its word cannot begin the
  * next statement: not a statement keyword, and not followed by `=` or `(` (an assignment, a
  * component call). A plan that parsed before therefore parses to the same tree: it reads the
@@ -256,8 +260,21 @@ export const EXPRESSION_CLAUSE_EXAMPLES: Readonly<Record<string, string>> = {
   sill: "sill 900",
 };
 
-/** The hint for a call of an unknown component named like one of {@link EXPRESSION_CLAUSE_EXAMPLES}. */
+/**
+ * `roof`'s plane clauses, each with an example of its own. `isClause` (`src/elements/roof.ts`) leaves a
+ * word followed by `(` to be a statement, so `eaves (2400)` reads as a call of a component of that name.
+ */
+export const ROOF_CLAUSE_EXAMPLES: Readonly<Record<string, string>> = {
+  eaves: "eaves 2400",
+  ceiling: "ceiling 2100",
+  slope: "slope 3/4",
+  flat: "flat 2400",
+};
+
+/** The hint for a call of an unknown component named like one of {@link EXPRESSION_CLAUSE_EXAMPLES} or {@link ROOF_CLAUSE_EXAMPLES}. */
 export function clauseWordCallHint(name: string): string | undefined {
+  if (Object.hasOwn(ROOF_CLAUSE_EXAMPLES, name))
+    return `\`${name}\` is also a roof clause: written with its value in parentheses it reads as a call. Write the value without them (\`${ROOF_CLAUSE_EXAMPLES[name]}\`), on the roof's line`;
   if (!Object.hasOwn(EXPRESSION_CLAUSE_EXAMPLES, name)) return undefined;
   return `\`${name}\` is also a clause word: written out of a statement's old clause order with its value in parentheses, it reads as a call. Write the value without them (\`${EXPRESSION_CLAUSE_EXAMPLES[name]}\`)`;
 }

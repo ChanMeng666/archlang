@@ -9,8 +9,12 @@ import { createPanZoom } from "./pan-zoom.js";
 import { mountInteract } from "./interact.js";
 import { mountRoomCard } from "./room-card.js";
 import { mountRoomIndex } from "./room-index.js";
+import { parseViewBox, stageFrame } from "./stage-size.js";
 import { showSvgInStage, sizeFromViewBox } from "./viewer.js";
 import type { RoomSummary, SceneSummary } from "archlang";
+
+/** Whether the visitor asked the system for less motion (read at each use: it can change). */
+const reducedMotion = (): boolean => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 
 export interface Preview {
   /** Inject a compiled SVG; `refit` re-centres, else preserves the current view. `fade` (default:
@@ -23,8 +27,16 @@ export interface Preview {
    * False when the stage holds no such drawing.
    */
   adopt(): boolean;
-  /** Re-centre/scale the current plan to the viewport. */
+  /** Fit the whole sheet (the FIT button's fit). */
   fit(): void;
+  /** Fit the drawing on screen to its first view again: its frame, unless FIT was pressed. */
+  refit(): void;
+  /**
+   * The drawing on screen's first view, in its viewBox units: a plan on `paper` frames its drawing
+   * (`compile(…, { drawingOnly: true })`'s viewBox, card SR4c), which the worker computes after
+   * the drawing has landed. Glides there unless the visitor has moved the view since.
+   */
+  setFrame(frame: string | null): void;
   /** Before the stage changes size: where the drawing is on screen (null under reduced motion). */
   rectBefore(): DOMRect | null;
   /** After it did: glide the drawing from there to its new fit (pan-zoom `refitFrom`). */
@@ -43,14 +55,16 @@ interface PreviewOpts {
   getSummary: () => SceneSummary | null;
   /** Whether the editor is open (a room's card then offers "Jump to source"). */
   isEditing: () => boolean;
-  /** Move the editor caret to a source byte offset (click-to-source). */
+  /** Move the editor caret to a source byte offset (a room card's Jump to source). */
   jumpToOffset: (offset: number) => void;
+  /** A click on a drawn shape: the `data-span` of its statement (click-to-source, card RM9.64). */
+  pick: (span: string) => void;
   /** Re-render the preview when the "Paths" overlay toggle flips. */
   onPathsChange: () => void;
 }
 
 export function createPreview(opts: PreviewOpts): Preview {
-  const { viewport, stage, toolbar, getRooms, getSummary, isEditing, jumpToOffset, onPathsChange } = opts;
+  const { viewport, stage, toolbar, getRooms, getSummary, isEditing, jumpToOffset, pick, onPathsChange } = opts;
 
   // Pan/zoom controller for the preview (created once; survives every re-render).
   const pz = createPanZoom(viewport, stage);
@@ -94,26 +108,38 @@ export function createPreview(opts: PreviewOpts): Preview {
   });
 
   // Preview interactions: hover a room for facts (C2), click it for its card, click any element
-  // to jump the editor caret to its source (C3, via the annotate data-span attributes).
+  // to mark its statement and jump the editor caret to it (C3, card RM9.64, via the annotate
+  // data-span attributes).
   const card = mountRoomCard({ viewport, stage, getSummary, isEditing, jumpToOffset });
-  mountInteract({ viewport, stage, getRooms, jumpToOffset, onRoomClick: (room) => card.show(room) });
+  mountInteract({ viewport, stage, getRooms, pick, onRoomClick: (room) => card.show(room) });
   // The same card from the keyboard: the drawing takes no focus, so a list of its rooms does (PG.1).
   mountRoomIndex({ viewport, getRooms, openCard: (room) => card.show(room, true) });
 
   return {
     show(svg, refit, fade = refit) {
       showSvgInStage(stage, pz, svg, refit);
-      // Another plan (or storey) fades in where it lands; a recompile of this one never does.
-      if (fade) {
-        const el = stage.querySelector("svg");
-        el?.classList.add("pg-fade-in");
-        el?.addEventListener("animationend", () => el.classList.remove("pg-fade-in"), { once: true });
+      // Another plan (or storey) fades in where it lands; a recompile of this one never does. Under
+      // reduced motion there is no animation (panels.css), so no end to take the class off: never add it.
+      const el = fade && !reducedMotion() ? stage.querySelector("svg") : null;
+      if (el) {
+        el.classList.add("pg-fade-in");
+        // A cancelled one (the stage hidden mid-fade) ends it as well.
+        for (const type of ["animationend", "animationcancel"] as const)
+          el.addEventListener(type, () => el.classList.remove("pg-fade-in"), { once: true });
       }
       // A new plan (re-fitted) closes the card; a recompile of this one re-reads it.
       if (refit) card.close();
       else card.refresh();
     },
     fit: () => pz.fit(),
+    refit: () => pz.refit(),
+    setFrame(frame) {
+      const el = stage.querySelector("svg");
+      const box = parseViewBox(el?.getAttribute("viewBox"));
+      const want = parseViewBox(frame);
+      if (!el || !box || !want) return;
+      pz.setFrame(stageFrame(box, want, sizeFromViewBox(el.getAttribute("viewBox"))));
+    },
     rectBefore: () => pz.rectBefore(),
     refitFrom: (was) => pz.refitFrom(was),
     pathsEnabled: () => pathsOn,
@@ -128,10 +154,16 @@ export function createPreview(opts: PreviewOpts): Preview {
       // carries neither (a11y off), so the adopted root is the one that render would draw (card MP5).
       el.removeAttribute("role");
       el.removeAttribute("aria-label");
+      // A plan on `paper` frames its drawing first (card SR4c): the box gen-static measured, which
+      // its CSS framed, so the pan/zoom view takes over the same view. The live render has no such
+      // attribute, so it goes once read.
+      const frame = parseViewBox(el.getAttribute("data-frame"));
+      el.removeAttribute("data-frame");
+      const box = parseViewBox(el.getAttribute("viewBox"));
       const { w, h } = sizeFromViewBox(el.getAttribute("viewBox"));
       el.setAttribute("width", String(w));
       el.setAttribute("height", String(h));
-      pz.setContent(w, h, true);
+      pz.setContent(w, h, true, frame && box ? stageFrame(box, frame, { w, h }) : null);
       return true;
     },
   };

@@ -35,6 +35,16 @@ async function openSheet(page: Page) {
 }
 
 /**
+ * Open a way in's fold, where its steps, example, prompt and set-up wait (card RM9.232: each way in
+ * opens as one line). Idempotent: an open fold stays open.
+ */
+async function unfold(page: Page, door: string) {
+  const more = sheet(page).locator(`[data-door="${door}"] > details.mo-more`);
+  if (!(await more.evaluate((d) => (d as HTMLDetailsElement).open))) await more.locator("> summary").click();
+  await expect(more).toHaveAttribute("open", "");
+}
+
+/**
  * Every request the page makes that could carry the plan off it: any `/api/*` call (the short-link
  * API and anything added beside it) and anything to another host. Static assets from this origin
  * (the lazy chunks, the thumbnails) are neither.
@@ -72,6 +82,30 @@ test.describe("make your own", () => {
       );
     expect(new Set(looks).size, looks.join(" | ")).toBe(1);
     await expect(sheet(page)).toContainText(doors.canonicalLine);
+    // Card RM9.232: "Edit this plan here" first (doors.json's order), and every other way in opens
+    // as one line, its fold closed.
+    expect(order[0]).toBe("playground");
+    await expect(
+      sheet(page).locator(".mo-door").first().getByRole("button", { name: "Edit this plan here" }),
+    ).toBeVisible();
+    await expect(sheet(page).locator("details.mo-more")).toHaveCount(doors.order.playground.length - 1);
+    await expect(sheet(page).locator("details.mo-more[open]")).toHaveCount(0);
+  });
+
+  test("opens in one panel at 1422 × 739, every fold closed, and a fold opens in place", async ({ page }) => {
+    await page.setViewportSize({ width: 1422, height: 739 });
+    await page.goto("/");
+    await waitForPlan(page);
+    await openSheet(page);
+    const fits = () =>
+      page.evaluate(() => {
+        const d = document.getElementById("makeOwnDialog")!;
+        return d.scrollHeight - d.clientHeight;
+      });
+    expect(await fits(), "the sheet scrolls with every fold closed").toBeLessThanOrEqual(0);
+    await unfold(page, "agent");
+    await expect(sheet(page).locator("#moPrompt")).toBeVisible();
+    await expect(sheet(page).getByRole("tab", { name: TABS[0]![0] })).toBeVisible();
   });
 
   test("each copy button copies the doors.json value", async ({ page }) => {
@@ -84,12 +118,14 @@ test.describe("make your own", () => {
     await expect(s.locator('[data-door="claudeai"] code')).toHaveText(doors.doors.claudeai.url);
     await expect(s.locator('[data-door="claudeai"] .mo-steps li')).toHaveText(doors.doors.claudeai.steps);
     await expect(s.locator('[data-door="claudeai"]')).toContainText(doors.doors.claudeai.plansNote);
+    await unfold(page, "chatgpt");
     await s.locator('[data-door="chatgpt"] button[data-copy]').click();
     expect(await clipboard(page)).toBe(doors.doors.chatgpt.example);
     await expect(s.locator('[data-door="chatgpt"] code')).toHaveText(doors.doors.chatgpt.example);
     await s.getByRole("button", { name: "Copy prompt" }).click();
     expect(await clipboard(page)).toBe(PROMPT);
     await expect(s.locator("#moPrompt")).toHaveText(PROMPT);
+    await unfold(page, "agent");
     for (const [tab, values] of TABS) {
       await s.getByRole("tab", { name: tab }).click();
       const panel = s.getByRole("tabpanel", { name: tab });
@@ -157,6 +193,7 @@ test.describe("make your own", () => {
     // Every other control in the sheet, and a plan switch behind it: none of them asks the server.
     const s = sheet(page);
     await s.getByRole("button", { name: "Copy prompt" }).click();
+    for (const door of ["chatgpt", "claudeai", "agent", "vscode"]) await unfold(page, door);
     for (const [tab] of TABS) await s.getByRole("tab", { name: tab }).click();
     await s.locator('[data-door="claudeai"] button[data-copy]').click();
     await s.getByRole("link", { name: "Open in Claude ↗" }).hover();
@@ -166,6 +203,7 @@ test.describe("make your own", () => {
     await page.waitForTimeout(500);
     expect(seen).toEqual([]);
 
+    await unfold(page, "agent");
     await s.getByRole("button", { name: "Start from this plan" }).click();
     await expect(s.locator("#moStatus")).toHaveText("Prompt copied, with a short link to this plan");
     expect(seen).toHaveLength(1);
@@ -186,6 +224,7 @@ test.describe("make your own", () => {
     await page.goto("/");
     await waitForPlan(page);
     await openSheet(page);
+    await unfold(page, "agent");
     await sheet(page).getByRole("button", { name: "Start from this plan" }).click();
     await expect(sheet(page).locator("#moStatus")).toHaveText(
       "Short link unavailable: prompt copied with the full link",
@@ -209,7 +248,8 @@ test.describe("make your own", () => {
       const inside = await page.evaluate(() => !!document.activeElement?.closest("#makeOwnDialog"));
       expect(inside, `focus left the sheet after ${i + 1} Tab presses`).toBe(true);
     }
-    // The agent tabs are one tab stop; arrows move between them.
+    // The agent tabs are one tab stop; arrows move between them (in the agent's fold, opened first).
+    await unfold(page, "agent");
     const first = sheet(page).getByRole("tab", { name: TABS[0]![0] });
     await first.focus();
     await page.keyboard.press("ArrowRight");
@@ -229,7 +269,8 @@ test.describe("make your own", () => {
     await page.goto("/");
     await waitForPlan(page);
     await openSheet(page);
-    // The widest tab's text (Cursor's JSON) is on screen too.
+    // The widest tab's text (Cursor's JSON) is on screen too, in the agent's fold.
+    await unfold(page, "agent");
     await sheet(page).getByRole("tab", { name: "Cursor" }).click();
     const over = await page.evaluate(() => {
       const d = document.getElementById("makeOwnDialog")!;
@@ -248,9 +289,10 @@ test.describe("make your own", () => {
     await expect(sheet(page).getByRole("button", { name: "Close" })).toBeInViewport();
   });
 
-  // The nudge is the stage notice (`#status`) with a "Make your own" action (audit U18): it sits
-  // where every message does, and is read out by the notice's live mirror, `#statusLive`.
-  const NUDGE = "Want a plan of your own?";
+  // The nudge is the stage notice (`#status`) with one action (audit U18): it sits where every
+  // message does, and is read out by the notice's live mirror, `#statusLive`. Since card RM9.232 it
+  // is a plain hint whose action opens the source beside the drawing (it pointed at this sheet).
+  const NUDGE = "Change a number and watch it redraw";
   const nudgeShown = (page: Page) => page.locator("#status.show").filter({ hasText: NUDGE });
 
   test("one quiet nudge after the third plan switch, never again once shown", async ({ page }) => {
@@ -266,16 +308,28 @@ test.describe("make your own", () => {
     // Quiet: no modal, and the focus is where the visitor left it.
     await expect(sheet(page)).toBeHidden();
     await expect(page.locator("#status :focus")).toHaveCount(0);
-    await nudge.getByRole("button", { name: "Make your own" }).click();
-    await expect(sheet(page)).toBeVisible();
+    await nudge.getByRole("button", { name: "Edit this plan" }).click();
+    await expect(page.locator(".cm-content")).toBeVisible();
     await expect(nudge).toHaveCount(0);
-    await page.keyboard.press("Escape");
+    await page.locator("#sourceToggle").click();
 
     await page.reload();
     await waitForPlan(page);
     for (const label of ["Two-bed flat", "Laneway House", "Two-bed flat", "Laneway House"]) await pickPlan(page, label);
     await page.waitForTimeout(300);
     await expect(page.locator("#statusText")).not.toHaveText(NUDGE);
+  });
+
+  test("opening Source takes a hint on screen down", async ({ page }) => {
+    await page.goto(`/${await shareHash(example("knob-flat"))}`);
+    await waitForPlan(page);
+    const nudge = nudgeShown(page);
+    await page.locator('details.knobs input[type="range"][data-knob="DEPTH"]').focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(nudge).toBeVisible();
+    await page.locator("#sourceToggle").click();
+    await expect(page.locator(".cm-content")).toBeVisible();
+    await expect(nudge).toHaveCount(0);
   });
 
   test("the first knob let go earns the nudge too", async ({ page }) => {

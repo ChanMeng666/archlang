@@ -60,9 +60,12 @@ import {
   KEEP_GRADES,
   KEEP_WORDS,
   KEYWORDS,
+  SCHEDULE_MODIFIERS,
   OPERATORS,
   TITLE_FIELDS,
   WALL_STATUSES,
+  RETAINING_SIDES,
+  ROOF_EDGE_WORDS,
   WINDOW_KINDS,
 } from "../src/grammar/tokens.js";
 import {
@@ -76,11 +79,12 @@ import {
   RAIL_EDGES,
   RAIL_SIDES,
 } from "../src/ast.js";
-import { FLOOR_MATERIALS } from "../src/hatches.js";
+import { BOARDS_CLAUSE_WORDS, FLOOR_MATERIALS } from "../src/hatches.js";
 import { PAPER_ORIENTATIONS, PAPER_SIZES } from "../src/sheet.js";
 import { EDGE_WORDS } from "../src/room-datums.js";
 import { SEGMENT_COMPASS_WORDS } from "../src/segment-select.js";
 import { ID_AFTER_KIND_STATEMENTS, ORDER_FREE_STATEMENTS } from "../src/clause-order.js";
+import { isDirectRun } from "./direct-run.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..");
@@ -322,6 +326,17 @@ function keepRules(): [string, string][] {
  * recursion), and repetition uses `*` / `+` / `?` / `{0,N}` bounds (never `x? x? x?`
  * chains). Every rule is one line so the drift test's tiny recognizer can read it.
  */
+/**
+ * What follows each `floor boards` clause word. Keyed by the parser's own list
+ * (`BOARDS_CLAUSE_WORDS`), so a clause the parser learns is a type error here until the grammar
+ * learns it too.
+ */
+const BOARDS_CLAUSE_VALUES: Readonly<Record<(typeof BOARDS_CLAUSE_WORDS)[number], string>> = {
+  joint: "ws expr",
+  along: `rws ( "x" | "y" | expr )`,
+  origin: "ws point",
+};
+
 function rules(): [string, string][] {
   const elementKw = litAlt(KEYWORDS.element);
   const useKind = litAlt(USE_KINDS);
@@ -356,7 +371,7 @@ function rules(): [string, string][] {
     // ---- plan settings ---------------------------------------------------
     [
       "setting",
-      `units-stmt | grid-stmt | paper-stmt | scale-stmt | height-stmt | north-stmt | site-stmt | dims-stmt | schedule-stmt | legend-stmt | notes-stmt | sheet-text-stmt`,
+      `units-stmt | grid-stmt | paper-stmt | scale-stmt | height-stmt | datum-stmt | north-stmt | site-stmt | dims-stmt | schedule-stmt | legend-stmt | notes-stmt | sheet-text-stmt`,
     ],
     ["units-stmt", `"units" rws "mm"`],
     ["grid-stmt", `"grid" rws number`],
@@ -370,6 +385,8 @@ function rules(): [string, string][] {
     // language accepts.
     // `height <expr> clear <expr>`: a single-storey plan's clear height (RM-D17).
     ["height-stmt", `"height" rws expr ( rws "clear" rws expr )?`],
+    // `datum level <n>` (BW11): the storey whose floor is ±0, a whole storey number as `level` reads one.
+    ["datum-stmt", `"datum" rws "level" rws ( "-" ws )? number`],
     ["north-stmt", `"north" rws ( north-dir ( rws "hidden" )? | "hidden" )`],
     ["north-dir", `"up" | "down" | "left" | "right" | number`],
     // `site { street … [hemisphere …] }` — both value sets INJECTED from the closed
@@ -379,20 +396,32 @@ function rules(): [string, string][] {
     // repeat, which is what the parser accepts.
     ["site-stmt", `"site" ws "{" ws ( site-field ws )* "}"`],
     // `boundary` (v1.31) is a third field of the same block, in the same either-order
-    // shape. Three vertices minimum, the parser's own floor.
+    // shape. Three vertices minimum, the parser's own floor. `ground` (BW11) is a fourth: a
+    // signed literal, as the parser reads it. `datum` (BW15.1) is a fifth: a signed literal and the
+    // vertical datum's name, which the parser requires. `terrain` (BW15.2) is a sixth: one or more
+    // `tri` lines of three points, each three signed whole-mm literals (no unit, no decimal).
     [
       "site-field",
-      `"street" rws compass-dir | "hemisphere" rws hemisphere | "boundary" ws point ws point ws point ( ws point )*`,
+      `"street" rws compass-dir | "hemisphere" rws hemisphere | "boundary" ws point ws point ws point ( ws point )* | "ground" rws ( "-" ws )? number | "datum" rws ( "-" ws )? number rws string | "terrain" ws "{" ws ( terrain-tri ws )+ "}"`,
     ],
+    ["terrain-tri", `"tri" ws terrain-point ws terrain-point ws terrain-point`],
+    ["terrain-point", `"(" ws terrain-mm ws "," ws terrain-mm ws "," ws terrain-mm ws ")"`],
+    ["terrain-mm", `( "-" ws )? digits`],
     ["compass-dir", litAlt(COMPASS_DIRECTIONS)],
     ["hemisphere", litAlt(HEMISPHERES)],
     ["dims-stmt", `"dims" rws "auto" ( rws dims-mode )?`],
     ["dims-mode", `"overall" | "rooms" | "walls" | "all"`],
     // Sheet tables: `schedule <subject>` (subjects injected from SCHEDULE_SUBJECTS, the
     // parser's own closed list) and the `legend` flag, whose `all` adds the fixture symbols.
-    // `net` rides on `rooms` only; the grammar over-accepts it after `openings` (the parser refuses).
-    ["schedule-stmt", `"schedule" rws schedule-subject ( rws "net" )?`],
-    ["schedule-subject", litAlt(SCHEDULE_SUBJECTS)],
+    ["schedule-stmt", `"schedule" rws schedule-subject`],
+    [
+      "schedule-subject",
+      SCHEDULE_SUBJECTS.map((s) =>
+        s in SCHEDULE_MODIFIERS
+          ? `${lit(s)} ( rws ${lit(SCHEDULE_MODIFIERS[s as keyof typeof SCHEDULE_MODIFIERS])} )?`
+          : lit(s),
+      ).join(" | "),
+    ],
     ["legend-stmt", `"legend" ( rws "all" )?`],
     // `notes "…" ["…" …]` — one or more note strings for the sheet's NOTES table.
     ["notes-stmt", `"notes" ( rws string )+`],
@@ -491,10 +520,13 @@ function rules(): [string, string][] {
     // ---- elements --------------------------------------------------------
     [
       "wall-stmt",
-      `"wall" rws id-opt ident rws id-after "thickness" ws expr ( ws wall-material )? ( ws "height" ws expr )? ( ws wall-status )? ws ( wall-body | wall-relation )`,
+      `"wall" rws id-opt ident rws id-after "thickness" ws expr ( ws wall-material )? ( ws "height" ws expr )? ( ws wall-status )? ( ( ws wall-retaining )? ws wall-body | ws wall-relation )`,
     ],
     // `status existing|demolish|new` (B3a): after `height`, before the body, as the parser reads it.
     ["wall-status", `"status" rws ( ${litAlt(WALL_STATUSES)} )`],
+    // `retaining left|right` (BW15.4): after `status`, side required, and only before a point body
+    // (a `between`/`around` wall's direction is not the author's, so the parser refuses it there).
+    ["wall-retaining", `"retaining" rws ( ${litAlt(RETAINING_SIDES)} )`],
     ["wall-body", `"{" ws point ws ( wall-vertex ws )+ ( "close" ws )? "}"`],
     // The pairwise forms (ADR 0028 §4) stand where the point list would: the rooms' shared
     // edge, or one ring on the outline of at least one listed room.
@@ -536,7 +568,12 @@ function rules(): [string, string][] {
     ["rel-dir", `"right-of" | "left-of" | "below" | "above"`],
     ["room-label", `"label" ws string ( ws "at" ws point )?`],
     ["room-uses", `"uses" rws use-kind ( rws use-kind )*`],
-    ["room-floor", `"floor" rws ( ${FLOOR_MATERIALS.map((m) => `"${m}"`).join(" | ")} )`],
+    // `floor boards <w>x<l>` and its clauses in any order, beside the pattern words.
+    [
+      "room-floor",
+      `"floor" rws ( ${FLOOR_MATERIALS.map((m) => `"${m}"`).join(" | ")} | "boards" rws dims ( rws boards-clause )* )`,
+    ],
+    ["boards-clause", BOARDS_CLAUSE_WORDS.map((w) => `"${w}" ${BOARDS_CLAUSE_VALUES[w]}`).join(" | ")],
     ["use-kind", useKind],
     // The KIND word leads, after any `id=` (and an `id=` may follow it) — the shipped
     // `room polygon` / `room circle` / `dim faces` shape. Its alternation is INJECTED from
@@ -686,9 +723,21 @@ function rules(): [string, string][] {
      * file exists to make impossible. The ring is `point point point ( ws point )*`
      * rather than `( ws point ){3,}`, because three is a MINIMUM the parser enforces.
      */
-    ["roof-stmt", `"roof" rws ( roof-overhang | roof-polygon )`],
+    /*
+     * Both outlines take the same pitch clauses. A ceiling requires a wall at resolve.
+     */
+    [
+      "roof-stmt",
+      `"roof" rws ( roof-overhang | roof-polygon ) ( rws ( roof-edges | roof-slope ) )? ( rws wall-status )?`,
+    ],
     ["roof-overhang", `"overhang" ws expr ( rws "wall" rws ref )?`],
     ["roof-polygon", `"polygon" ws point ws point ws point ( ws point )*`],
+    ["roof-edges", `"edges" ( rws ( ${litAlt(ROOF_EDGE_WORDS)} ) )+ rws roof-pitch`],
+    ["roof-slope", `( "ridge" rws ( "x" | "y" ) | "rise" rws ( "up" | "down" | "left" | "right" ) ) rws roof-pitch`],
+    [
+      "roof-pitch",
+      `"pitch" ws expr ( rws "eaves" ws expr )? ( rws "ceiling" ws expr ( rws "slope" ws expr )? ( rws "flat" ws expr )? )?`,
+    ],
     /*
      * `void` (plan decision CR-D8): the rectangle or a ring of four points or more, each with
      * its own `rail` words — side words on the rectangle, `all|none` or 0-based edge numbers
@@ -854,10 +903,10 @@ export function renderGbnf(): string {
 }
 
 /** Write the grammar to disk (CLI entry). */
-function main(): void {
+export function main(): void {
   writeFileSync(resolve(ROOT, "grammars/archlang.gbnf"), renderGbnf());
   process.stdout.write("✓ generated grammars/archlang.gbnf from src/grammar/tokens.ts\n");
 }
 
 // Run only when invoked directly (not when imported by the drift test).
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main();
+if (isDirectRun(import.meta.url)) main();

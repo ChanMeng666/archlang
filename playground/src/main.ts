@@ -32,11 +32,11 @@
  */
 import type { Diagnostic, PlanNode, RoomSummary, SceneSummary } from "archlang";
 import type { ActionsHandle } from "./actions.js";
-import type { CompileClient, CompileRequest, CompileResult } from "./compile-worker.js";
+import type { CompileClient, CompileRequest, CompileResult, DrawingFrame } from "./compile-worker.js";
 import type { ChecksPanel } from "./checks-panel.js";
 import type { EditMode } from "./edit-mode.js";
 import { createPreview } from "./preview.js";
-import { type LevelPage, selectPage } from "./levels.js";
+import { type LevelPage, levelFromHash, linkLevel, linkLevelNote, selectPage, withLinkLevel } from "./levels.js";
 import { mountLevelSwitcher } from "./level-switcher.js";
 import { renderFacts } from "./facts-strip.js";
 import { mountKnobsPanel } from "./knobs-panel.js";
@@ -53,10 +53,13 @@ import {
 import { createSharedNotice, shouldShowSharedNotice } from "./shared-notice.js";
 import { mountGallery } from "./gallery.js";
 import { mountNudge } from "./nudge.js";
-import { failedToLoad, type FlashOpts, type NoticeAction, noticeMs } from "./notice-core.js";
+import type { KnobsTip } from "./knobs-tip.js";
+import { compileErrorStatus, failedToLoad, type FlashOpts, type NoticeAction, noticeMs } from "./notice-core.js";
 import { mountShell } from "./shell.js";
 import { fillGlbNote } from "./glb-note.js";
 import { sparesData } from "./save-data.js";
+import { builtInNameFor, sourceDigest } from "./source-digest.js";
+import type { MarkCtx, Marks } from "./mark-live.js";
 import { KEYS, readStr, writeStr } from "./storage.js";
 // Self-hosted brand fonts (no CDN) — shared with the docs site.
 import "@fontsource-variable/archivo/wdth.css";
@@ -230,10 +233,14 @@ for (const tab of tabs) {
     // Facts and Checks tabs say the facts themselves.
     factsRow.hidden = tab.dataset.tab !== "preview" && tab.dataset.tab !== "preview3d";
     // Leaving the 3D tab stops its playback (opening it is handled below).
-    if (tab.dataset.tab !== "preview3d") void preview3d?.then((p) => p?.hide());
+    if (tab.dataset.tab !== "preview3d")
+      void preview3d?.then((p) => {
+        p?.hide();
+        if (shownOnStage) p?.locate(shownOnStage.source, activeLevel);
+      });
     // The switcher's underline follows what the tab now on screen shows (see `shownLevel`).
     // Over the 3D preview it also offers "All" (its combined view, card PG5b).
-    levelSwitch.set(lastPages, shownLevel(), in3d());
+    syncStoreys();
     // Into or out of the 3D preview's combined view: the facts line says what is on screen now.
     if (lastPages && selectedLevel === null && (from === "preview3d") !== in3d()) updateAnalysis();
     // The phone's switcher presses the view that shows this tab (a `&3d` link, leaving edit mode).
@@ -326,18 +333,14 @@ let lastRooms: RoomSummary[] = [];
 /** describe() of the storey on screen, at the last good compile (the room facts card reads it). */
 let lastSummary: SceneSummary | null = null;
 /**
- * The storey on screen for a multi-storey plan, or `null` for "the lowest one" — which
- * is also what a single-storey plan always has, since `compile().pages` does not exist
- * for it and nothing here ever runs.
- *
- * Deliberately NOT persisted (it is not in `storage.ts`): a saved storey number means
- * nothing once the source has changed, and restoring level 3 onto a plan that now has
- * two floors is a worse first frame than simply starting at the bottom. It resets to
- * `null` whenever the DOCUMENT is replaced — an example picked, a format/repair/fix
- * applied, a snapshot restored — but survives ordinary typing, so editing the top floor
- * does not throw you back to the ground one on every keystroke.
+ * The requested storey, initially from a full link or chosen on this document. Null lets
+ * Plan use the last pick or the lowest page, and 3D show All. Keep the request across typing,
+ * even if an edit temporarily removes that page. Only activeLevel follows the fallback page.
+ * Replacing the document clears the request. No storey is saved in browser storage.
  */
 let selectedLevel: number | null = null;
+/** Report a missing link target just once, on the first successful drawing of that document. */
+let pendingLinkLevel: number | null = null;
 /**
  * The storey last picked, kept when "All" (the 3D preview's combined view) clears the selection,
  * so the drawing, which is always one storey, stays on it (card PG5b). Reset with `selectedLevel`
@@ -520,9 +523,14 @@ function loadSource(src: string, refit = true) {
   // concerned — its level numbers may mean nothing here. Back to the lowest storey.
   selectedLevel = null;
   lastPicked = null;
+  pendingLinkLevel = null;
+  // Keep the switcher with the last good drawing until the replacement compiles.
+  lastPages = undefined;
+  syncLinkNote();
   // In edit mode the editor takes it as one undo step, and its change listener calls
-  // `onDocChanged`; with no editor, this does.
-  if (edit) edit.replaceDoc(src);
+  // `onDocChanged`; with no editor, this does. A re-fit is another plan (the gallery, a snapshot,
+  // the notice's Undo), which "Undo my last change" never goes back across (restore-point.ts).
+  if (edit) edit.replaceDoc(src, refit);
   else onDocChanged(src);
   void render(src, refit);
 }
@@ -531,6 +539,29 @@ function loadSource(src: string, refit = true) {
 function jumpToOffset(offset: number) {
   edit?.jumpToOffset(offset);
 }
+
+// ---- the marked statement (card RM9.64, mark-live.ts): banded in the source, outlined on the
+// drawing (a class on the live drawing only: every export reads `lastSvg`). Loaded on a click ----
+let marks: Marks | undefined;
+const markCtx: MarkCtx = {
+  // The built-in plan's text, until a render lands.
+  drawnSrc: () => shownOnStage?.source ?? (adoptedBuiltIn ? planData?.source : undefined),
+  currentSource,
+};
+/**
+ * A shape clicked: its statement is marked, in the editor too once there is one; not when another
+ * text was drawn before the chunk came (its spans are none of that text's).
+ */
+const pickSpan = (span: string) => {
+  const drawn = markCtx.drawnSrc();
+  void import("./mark-live.js").then(
+    (m) => {
+      marks = m.marks(markCtx);
+      if (markCtx.drawnSrc() === drawn) marks.pick(span);
+    },
+    () => undefined, // a failed chunk load marks nothing; the next click loads it again
+  );
+};
 
 /** Set the mode: the page layout (`html[data-mode]`), the Source toggle and the hash flag. */
 function setMode(on: boolean) {
@@ -566,16 +597,26 @@ function ensureEditor(rerender = true): Promise<EditMode | undefined> {
   // The editor opens on the plan boot chose, never on the empty document before it. Opening it
   // is a use: the app comes up (`up`) if it is not already.
   void up();
-  editP ??= Promise.all([import("./edit-mode.js"), loadCore(), docReady]).then(
-    ([m]) => {
+  editP ??= Promise.all([import("./edit-mode.js"), loadCore(), chosen, docReady]).then(
+    ([m, , c]) => {
       edit = m.mountEditMode({
         doc: currentSource(),
+        inspectAt(offset) {
+          inspectRequest = { text: currentSource(), offset };
+          selectStorey("all");
+          const alreadyOpen = in3d();
+          if (isNarrow()) mobileViews.show("3d");
+          if (!isNarrow() || alreadyOpen) openTab("preview3d");
+        },
         onDocChanged,
         loadSource,
         rerender: () => void render(currentSource()),
         flash,
         mobileViews,
         gutterFor,
+        sharedSrc: c.sharedSrc,
+        builtIns: planData?.builtIns,
+        marks: markCtx,
       });
       if (rerender) void render(currentSource());
       return edit;
@@ -591,6 +632,7 @@ function ensureEditor(rerender = true): Promise<EditMode | undefined> {
 
 function enterEdit(): Promise<EditMode | undefined> {
   if (!editing) setMode(true);
+  standDownNudge("editor");
   // On a phone, Source is the code screen (the drawing is the other one).
   if (isNarrow()) mobileViews.show("code");
   return ensureEditor();
@@ -626,24 +668,32 @@ const shell = mountShell({
 // Share → Export → GLB's note, from the one home of its words.
 fillGlbNote(document.getElementById("glbNote")!);
 shell.setMode(editing);
-// The one quiet pointer at Make your own (nudge.ts), after the third plan switch or the first knob
-// let go; it stands down once the sheet has been opened.
-// It is the stage notice, with a "Make your own" action; opening the sheet another way takes it down.
+// The one quiet hint (nudge.ts), "Change a number and watch it redraw", after the third plan switch
+// or the first knob let go; it stands down once the sheet or the editor has been opened in this load
+// (a page opened on the editor included), and opening either takes down a hint on screen.
+// It is the stage notice, with an "Edit this plan" action.
 let nudgeAction: NoticeAction | undefined;
 const nudge = mountNudge(
-  () => void shell.openMakeOwn(),
+  () => void enterEdit(),
   (msg, action, ms) => {
     nudgeAction = action;
     flash(msg, { action, ms });
   },
 );
-shell.onMakeOwnOpen(() => {
-  nudge.sheetOpened();
+if (editing) nudge.editorOpened();
+/** First-visit knobs tip (RM9.238): wired in `start` once eligibility is known. */
+let knobsTip: KnobsTip | undefined;
+/** The sheet or the editor opened: the hint stands down, and one on screen goes (nudge.ts). */
+function standDownNudge(by: "sheet" | "editor") {
+  if (by === "sheet") nudge.sheetOpened();
+  else nudge.editorOpened();
+  knobsTip?.dismiss();
   if (flashOn && nudgeAction && flashAction === nudgeAction) {
     endFlash();
     paintStatus();
   }
-});
+}
+shell.onMakeOwnOpen(() => standDownNudge("sheet"));
 
 const previewCtl = createPreview({
   viewport: pzViewport,
@@ -653,6 +703,7 @@ const previewCtl = createPreview({
   getSummary: () => lastSummary,
   isEditing: () => editing && edit !== undefined,
   jumpToOffset,
+  pick: pickSpan,
   onPathsChange: () => redraw(),
 });
 /** What `#planData` holds (scripts/gen-static.mjs, card MP5), beside the built-in drawing. */
@@ -661,6 +712,13 @@ interface BuiltInPlan {
   summary: SceneSummary;
   /** The warnings its compile reports: the status the live render would rest on. */
   warnings: number;
+  /**
+   * A plan with storeys: each storey's number and name (card SR4c). The drawing and `summary` are
+   * the lowest storey's, the one the live render shows first; absent for a single-storey plan.
+   */
+  pages?: LevelPage[];
+  /** Every showcase plan's fingerprint (`#planData`, card SR4c): basename → `sourceDigest`. */
+  builtIns?: Record<string, string>;
 }
 /**
  * The plan built into the page: its source, describe() and warning count. Null on the dev server,
@@ -717,7 +775,10 @@ function keepKnob(source: string, final: boolean) {
   // plan before it must neither redraw nor save over it.
   clearTimeout(debounce);
   docRenders++;
-  if (final) nudge.knobReleased();
+  if (final) {
+    nudge.knobReleased();
+    knobsTip?.dismiss();
+  }
   if (edit) {
     if (final) edit.setDoc(source);
     return;
@@ -741,22 +802,22 @@ function keepKnob(source: string, final: boolean) {
 // preview the switcher also offers "All" (card PG5b): the combined view of every storey, which is
 // no storey picked. The drawing is one storey's sheet, with no combined state, so it has no "All";
 // it stays on the storey last picked (`lastPicked`), else the lowest.
-const levelSwitch = mountLevelSwitcher({
-  el: storeysEl,
-  onChange: (level) => {
-    if (level === "all") {
-      if (selectedLevel === null) return;
-      selectedLevel = null;
-    } else {
-      if (level === selectedLevel) return;
-      selectedLevel = level;
+function selectStorey(level: number | "all", follow = false) {
+  if (follow && level !== "all") {
+    if (lastPages && level !== activeLevel) {
       lastPicked = level;
+      redraw();
     }
-    // Keep the current pan/zoom: the storeys of one building share a page box, so
-    // re-fitting would jump the drawing for no reason.
-    redraw();
-  },
-});
+    return;
+  }
+  const next = level === "all" ? null : level;
+  if (selectedLevel === next) return;
+  selectedLevel = next;
+  if (next !== null) lastPicked = next;
+  // Keep the current pan/zoom: the storeys of one building share a page box.
+  redraw();
+}
+const levelSwitch = mountLevelSwitcher({ el: storeysEl, onChange: selectStorey });
 
 /** The 3D preview's combined view is on screen: all storeys, none picked (the facts say so). */
 const showingAll = () => in3d() && selectedLevel === null && (lastPages?.length ?? 0) > 1;
@@ -793,7 +854,19 @@ function updateAnalysis() {
  * is picked, so there, with no pick, "All" is pressed (`null`).
  */
 function shownLevel(): number | null {
-  return selectedLevel === null && preview3dEl.classList.contains("active") ? null : activeLevel;
+  return showingAll() ? null : activeLevel;
+}
+
+const previewLevel = () => (selectedLevel === null ? null : activeLevel);
+const getLinkLevel = () => linkLevel(lastPages, selectedLevel, lastPicked, in3d());
+function syncStoreys() {
+  levelSwitch.set(lastPages, shownLevel(), in3d());
+  syncLinkNote();
+}
+function syncLinkNote() {
+  const note = document.getElementById("linkLevel")!;
+  note.textContent = linkLevelNote(lastPages && lastPages.length > 1 ? shownLevel() : undefined);
+  note.hidden = !note.textContent;
 }
 
 /** The resting status of a plan that compiles: its warnings counted, else "ready". */
@@ -856,6 +929,22 @@ function gutterReady(source: string, diags: readonly Diagnostic[]) {
   }
 }
 
+/** The plan on `paper` last opened, whose drawing's box the worker is measuring (card SR4c). */
+let framing: { seq: number; source: string } | undefined;
+
+/**
+ * The worker measured the drawing's box of a plan on `paper` that was opened (card SR4c, the
+ * coordinator's ruling on M2): frame the storey on screen's, unless another plan was opened or the
+ * plan was edited since (`framing`, `shownOnStage`). The preview glides there only while the
+ * visitor has not moved the view (pan-zoom `setFrame`).
+ */
+function framePlan(seq: number, frames: DrawingFrame[]): void {
+  if (!framing || framing.seq !== seq || shownOnStage?.source !== framing.source) return;
+  framing = undefined;
+  const frame = frames.find((f) => f.level === activeLevel) ?? frames[0];
+  if (frame) previewCtl.setFrame(frame.viewBox);
+}
+
 /** A render request for `source` with the settings on screen now. */
 function renderRequest(source: string): CompileRequest {
   // Lint is edit mode's: a visit that never opens the editor never runs `lint()`, nor loads its code
@@ -913,6 +1002,9 @@ function request(source: string, refit: boolean, knobMoving: boolean): Promise<L
     return done.then((landed) => ({ ...landed, own }));
   }
   const req = renderRequest(source);
+  // A new plan (a re-fit): on `paper`, the worker also measures its drawing's box, framed once it
+  // arrives (card SR4c). An edit never asks, so it never re-frames.
+  if (refit) req.frame = true;
   const done = new Promise<Landed>((resolve) => {
     renderWaiters.push({ seq: req.seq, resolve });
   });
@@ -985,15 +1077,6 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   // The 3D preview draws the core's light drawing: this compile is that drawing unless a theme
   // overrides it, so it is handed over and the tab does not compile the source a second time.
   lastDrawn = req.theme ? undefined : { source, drawn: { svg, pages, errors } };
-  // The 3D preview follows the editor only while its tab is open (and once loaded).
-  // The storey it shows is the switcher's explicit selection (none = the combined view). A new
-  // plan (a document replaced, `refit`: the gallery, a snapshot) opens on its end frame,
-  // as the tab does (card X5); an edit goes on from where the view was. A knob being dragged
-  // waits: the 3D preview is rebuilt once it is let go (`keepKnob`).
-  if (preview3d && in3d() && !knobMoving)
-    void preview3d.then((p) =>
-      refit ? p?.show(source, selectedLevel, drawnFor(source)) : p?.update(source, selectedLevel, drawnFor(source)),
-    );
   // `pages` exists ONLY for a plan with `level` blocks; a single-storey plan has no such
   // key, `selectPage` returns undefined for it, and everything below takes the exact
   // path it always took — the drawing, the exports and the panels are all unmoved.
@@ -1007,8 +1090,17 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   if (ok) {
     activeLevel = page?.level ?? null;
     lastPages = pages;
-    levelSwitch.set(pages, shownLevel(), in3d());
+    syncStoreys();
   }
+  // The 3D preview follows the editor only while its tab is open (and once loaded).
+  // The storey it shows is the switcher's explicit selection (none = the combined view). A new
+  // plan (a document replaced, `refit`: the gallery, a snapshot) opens on its end frame,
+  // as the tab does (card X5); an edit goes on from where the view was. A knob being dragged
+  // waits: the 3D preview is rebuilt once it is let go (`keepKnob`).
+  if (preview3d && in3d() && !knobMoving)
+    void preview3d.then((p) =>
+      refit ? p?.show(source, previewLevel(), drawnFor(source)) : p?.update(source, previewLevel(), drawnFor(source)),
+    );
   analysis = { source, ok, whole: result.whole, lint: result.lint };
   updateAnalysis();
   // Like the 3D preview, the takeoff follows the editor and the storey only while its tab is open.
@@ -1025,20 +1117,27 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
     );
   clearTimeout(busyTimer);
   if (!ok) {
-    const n = errors.length;
     // In view mode the diagnostics are out of sight: the notice's "Show in source" goes to them.
     firstErrorAt = diagnostics.find((d) => d.severity === "error")?.span?.start;
-    setStatus("err", `${n} error${n > 1 ? "s" : ""}`, true);
+    const hasDrawing = adoptedBuiltIn || lastGood !== null;
+    setStatus("err", compileErrorStatus(errors.length, hasDrawing), true);
     knobsPanel.refresh(); // a document that does not compile has no knobs to move
     // The drawing on screen is the last good plan's: it dims (`data-stale`, after a moment, so a
     // half-typed statement does not flicker it), and so does a Checks list of it.
-    root.dataset.stale = "";
+    if (hasDrawing) root.dataset.stale = "";
     checks?.broken();
     return false; // keep last good preview
   }
   delete root.dataset.stale;
   // A plan that compiles is fine: the notice goes, and the live region keeps the verdict.
   setStatus("ok", okStatus(diagnostics.filter((d) => d.severity === "warning").length));
+  if (pendingLinkLevel !== null) {
+    if (pendingLinkLevel !== activeLevel)
+      flash(
+        `This link's storey L${pendingLinkLevel} isn't in this plan. Showing ${activeLevel === null ? "the only page" : `L${activeLevel}`}.`,
+      );
+    pendingLinkLevel = null;
+  }
   // The export SVG (lastSvg) is always overlay-free; the "Paths" toggle's drawing is a second
   // compile with the circulation overlay (made with this one) for the on-screen preview only, so
   // downloads/copies never carry it (matching how annotate is stripped for export).
@@ -1066,12 +1165,17 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   const fade =
     shownOnStage !== undefined && (refit ? source !== shownOnStage.source : activeLevel !== shownOnStage.level);
   previewCtl.show(displaySvg, refit, fade);
+  if (!in3d()) void preview3d?.then((p) => p?.locate(source, activeLevel));
   shownOnStage = { source, level: activeLevel };
+  // A plan on `paper` just opened: its drawing's box follows from the worker (`framePlan`).
+  framing = refit && result.onPaper ? { seq: req.seq, source } : undefined;
   if (checksOn) checks?.shown();
   lastSvg = pageSvg;
   lastGood = { req, level: activeLevel };
   // The knobs read the parse's top-level statements and grid, which is all `knobPlan` carries.
-  knobsPanel.sync(source, result.knobPlan as PlanNode | undefined);
+  knobsPanel.sync(source, result.knobPlan as PlanNode | undefined, result.whole);
+  // A plan that already has knobs needs no tip pointing at them (RM9.238).
+  if (result.knobPlan) knobsTip?.dismiss();
   return true;
 }
 
@@ -1156,12 +1260,36 @@ document.getElementById("tab-checks")?.addEventListener("click", () => {
 
 // ---- 3D preview (card A5): three.js and archlang-3d load on the tab's first open, like jsPDF ----
 let preview3d: Promise<import("./preview3d.js").Preview3d | undefined> | undefined;
+let entry: import("./walk-plan.js").Entry | undefined;
+let inspectRequest: { text: string; offset: number } | undefined;
+const placeWalk = document.getElementById("walkFromPlan")!;
+placeWalk.addEventListener("click", async () => {
+  const { placeVisitor } = await import("./walk-plan.js");
+  await up();
+  if (activeTab() !== "preview" || shownOnStage?.source !== currentSource()) return;
+  placeVisitor(placeWalk, activeLevel, (point) => {
+    entry = point;
+    openTab("preview3d");
+  });
+});
 /** The editor's last compile, kept for the 3D tab (`undefined` under a theme override). */
 let lastDrawn: { source: string; drawn: import("./preview3d.js").Drawn } | undefined;
 const drawnFor = (source: string) => (lastDrawn?.source === source ? lastDrawn.drawn : undefined);
 document.getElementById("tab-preview3d")?.addEventListener("click", () => {
   preview3d ??= import("./preview3d.js").then(
-    (m) => m.mountPreview3d(preview3dEl),
+    (m) =>
+      m.mountPreview3d(preview3dEl, selectStorey, {
+        async source(text, [a, b]) {
+          const editor = await enterEdit();
+          if (editor?.getDoc() === text) editor.selectRange(a, b);
+        },
+        plan(level) {
+          selectStorey(level, true);
+          if (isNarrow() && editing) mobileViews.show("plan");
+          else openTab("preview");
+          previewCtl.fit();
+        },
+      }),
     () => {
       preview3d = undefined; // a failed chunk load is retried on the next open
       failedToLoad(preview3dEl, "The 3D preview didn't load.", () => document.getElementById("tab-preview3d")?.click());
@@ -1173,7 +1301,19 @@ document.getElementById("tab-preview3d")?.addEventListener("click", () => {
   // Opened before the first compile, it shows the plan the page boots on (and opening it is a use).
   void up().then(() => {
     const source = currentSource();
-    void shown.then((p) => p?.show(source, selectedLevel, drawnFor(source)));
+    void shown.then((p) => {
+      p?.show(source, previewLevel(), drawnFor(source));
+      const request = inspectRequest;
+      inspectRequest = undefined;
+      if (request && p && in3d() && !p.inspectSource(request.text, request.offset))
+        flash("Place the cursor on an element drawn in 3D.");
+      const point = entry;
+      entry = undefined;
+      if (point && p && in3d() && !p.enterAt(point)) {
+        openTab("preview");
+        flash("Choose open floor away from walls and furniture.");
+      }
+    });
   });
 });
 
@@ -1201,6 +1341,7 @@ let debounce: ReturnType<typeof setTimeout>;
 let actions: ActionsHandle | undefined;
 function onDocChanged(source: string) {
   doc = source;
+  marks?.paint(); // the drawing is of the text before: no outline until it is of this one
   // The Finish log describes the document it ran on; any later change (an edit, an
   // undo, a new example) makes it stale. Finish re-shows it after its own edit.
   if (finishPanel) finishPanel.hidden = true;
@@ -1301,6 +1442,7 @@ function pickExample(label: string) {
 function switchPlan(label: string) {
   pickExample(label);
   nudge.planSwitched();
+  knobsTip?.dismiss();
 }
 // The gallery's cards and thumbnails are in the served page (gen-static.mjs): nothing here waits
 // for the example sources to mark or move through them.
@@ -1328,8 +1470,18 @@ interface Choice {
 
 /** First-load source precedence: shared URL hash → autosaved draft → the default example. */
 async function choose(): Promise<Choice> {
-  const read = await readHash();
+  const hash = location.hash;
+  const requested = levelFromHash(hash);
+  // Consume the link parameter before awaiting decompression. Keep the source and view flags.
+  const plain = withLinkLevel(location.href, null);
+  if (plain !== location.href) window.history.replaceState(window.history.state, "", plain);
+  const read = await readHash(hash);
   const sharedSrc = read && "src" in read ? read.src : null;
+  if (sharedSrc !== null) {
+    pendingLinkLevel = requested;
+    selectedLevel = requested;
+    lastPicked = selectedLevel;
+  }
   const tooLarge = read !== null && "refused" in read;
   const savedSrc = sharedSrc ? null : readStr(KEYS.source);
   // Restore persisted UI prefs (advisory — never block on storage). A saved theme makes the head
@@ -1356,6 +1508,16 @@ async function choose(): Promise<Choice> {
     doc = built.source;
     lastSummary = built.summary;
     lastRooms = built.summary.rooms ?? [];
+    // A plan with storeys shows its switcher with the drawing (card SR4c): the lowest storey is on
+    // screen, as the live render's first drawing would be; picking another is a use, which brings
+    // the app up, and its first render draws the storey picked (`redraw`).
+    if (built.pages && built.pages.length > 0) {
+      activeLevel = built.pages[0]!.level;
+      lastPages = built.pages;
+      // No "All" yet, even on `&3d`: the facts line is this storey's until the compile lands, and
+      // the switcher says so (that compile's `show` offers "All" with the combined facts).
+      levelSwitch.set(built.pages, activeLevel, false);
+    }
     setStatus("ok", okStatus(built.warnings));
     docChosen();
   }
@@ -1370,6 +1532,24 @@ let readyP: Promise<void> | undefined;
 // drawing is already on screen then, and nothing is waiting.
 let busyTimer: ReturnType<typeof setTimeout> | undefined;
 const chosen = choose();
+// First-visit knobs tip (RM9.238): a plain visit never calls start() until the first compile
+// (`importWhenIdle` only warms modules), so the tip is mounted as soon as the visit is known —
+// otherwise Try / Dismiss would sit in the served HTML with no handler. Dynamic import keeps
+// the module off the compilerPath startup walk.
+const tipReady = chosen
+  .then(async ({ sharedSrc, savedSrc }) => {
+    const { mountKnobsTip } = await import("./knobs-tip.js");
+    knobsTip = mountKnobsTip({
+      el: document.getElementById("knobsTip"),
+      openPlan: (label) => switchPlan(label),
+      eligible: !editing && sharedSrc === null && savedSrc === null,
+    });
+    if (knobsTip.visible()) document.documentElement.classList.remove("pg-knobs-tip-spent");
+    else document.documentElement.classList.add("pg-knobs-tip-spent");
+  })
+  .catch(() => {
+    document.getElementById("knobsTip")?.setAttribute("hidden", "");
+  });
 /**
  * Set by the reload a failed boot asks for (`up`): the new page boots at once, and never reloads
  * itself again.
@@ -1439,12 +1619,34 @@ function up(): Promise<void> {
   return readyP;
 }
 
+/**
+ * The gallery label of the built-in plan `src` is word for word, if any (card SR4c, finding M1): a
+ * top-level example by its source (`exampleLabelFor`, in the examples chunk), a showcase one by its
+ * fingerprint against the page's (`#planData` `builtIns`, src/source-digest.js), with no chunk
+ * loaded first. A showcase plan so known has its source loaded behind it, so an edit back to it
+ * word for word names it again. Undefined for any other text, and where Web Crypto is missing.
+ */
+async function builtInLabelFor(src: string, examples: Examples): Promise<string | undefined> {
+  const known = examples.exampleLabelFor(src);
+  if (known !== undefined || !planData?.builtIns) return known;
+  let name: string | undefined;
+  try {
+    name = builtInNameFor(await sourceDigest(src), planData.builtIns);
+  } catch {
+    return undefined;
+  }
+  const label = name === undefined ? undefined : examples.exampleLabelForName(name);
+  if (label !== undefined) void examples.exampleSource(label).catch(() => undefined);
+  return label;
+}
+
 async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<void> {
   const corePending = loadCore();
   const jobsPending = loadJobs();
   const examples = await loadExamples();
   const { DEFAULT_EXAMPLE, EXAMPLES } = examples;
   fillGallery(examples);
+  await tipReady;
   // A link inflating past the cap was refused unread: say so above the stage (it is not a shared plan).
   if (tooLarge && !document.querySelector(".shared-notice")) {
     stageSwitchRow.before(createSharedNotice(LINK_TOO_LARGE_NOTICE, document, leaveStrip));
@@ -1453,14 +1655,21 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
     // The page's own plan, which the gallery already names; unless a plan was picked meanwhile
     // (`pickExample` names it again once this is up).
     markPlan(DEFAULT_EXAMPLE);
+    // A showcase default's source is a chunk of its own (examples.ts): loaded now, so an edit back
+    // to it word for word names it again (`exampleNameFor`). The drawing does not wait for it.
+    void examples.exampleSource(DEFAULT_EXAMPLE).catch(() => undefined);
   } else {
-    const initialDoc = sharedSrc ?? savedSrc ?? EXAMPLES[DEFAULT_EXAMPLE];
+    // The default may be a showcase plan, whose source is a chunk of its own (examples.ts).
+    const initialDoc =
+      sharedSrc ?? savedSrc ?? EXAMPLES[DEFAULT_EXAMPLE] ?? (await examples.exampleSource(DEFAULT_EXAMPLE)) ?? "";
     // The gallery names the plan this visit opens: the default, or the example a link
     // or a draft is word for word, or neither (a plan of someone's own is no example).
+    // A showcase plan is known by its fingerprint (`builtInLabelFor`), its source not yet loaded.
+    const builtIn = sharedSrc !== null || savedSrc !== null ? await builtInLabelFor(initialDoc, examples) : undefined;
     if (!sharedSrc && !savedSrc) markPlan(DEFAULT_EXAMPLE);
     else
       markPlan(
-        examples.exampleLabelFor(initialDoc) ?? examples.samples.sampleLabelFor(initialDoc) ?? null,
+        builtIn ?? examples.samples.sampleLabelFor(initialDoc) ?? null,
         sharedSrc ? "Shared plan" : "Saved draft",
       );
 
@@ -1472,6 +1681,7 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
     // that is a retry (the first one failed after this point) finds it there already.
     if (
       !document.querySelector(".shared-notice") &&
+      builtIn === undefined &&
       shouldShowSharedNotice(sharedSrc, [...Object.values(EXAMPLES), ...examples.samples.SAMPLES.map((s) => s.source)])
     ) {
       stageSwitchRow.before(createSharedNotice(undefined, document, leaveStrip));
@@ -1484,7 +1694,7 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
   jobs = await jobsPending;
   // Renders compile in the worker from here on; on a browser where it cannot run, on the page. A
   // source that may `import` waits for the bundled library modules first (libs.ts, card SR8.2).
-  compiler ??= jobs.createCompileClient(undefined, { filesFor: examples.libFilesFor });
+  compiler ??= jobs.createCompileClient(undefined, { filesFor: examples.libFilesFor, onFrames: framePlan });
   // A task of its own for what follows: the compiler's module has just run in this one, so the
   // first render does not add to that long task (a tap in between is handled between the two).
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -1503,6 +1713,7 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
     // the one compile output a render does not send from the worker.
     getScene: () => (lastGood && jobs ? jobs.sceneFor(lastGood.req, lastGood.level) : null),
     getLevel: () => activeLevel,
+    getLinkLevel,
     onExportError,
     working,
     isEditing: () => editing,
@@ -1525,6 +1736,7 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
       savedBtn: document.getElementById("saved") as HTMLButtonElement,
       copySvgBtn: document.getElementById("copySvg"),
       copyPngBtn: document.getElementById("copyPng"),
+      imageBtn: document.getElementById("imageToShare"),
       downloadBtns: [...document.querySelectorAll<HTMLElement>("#share [data-download]")],
     },
   });
@@ -1539,7 +1751,7 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
   } else {
     // Initial render — fit the plan to the viewport, then re-fit once layout settles.
     await render(currentSource(), true);
-    requestAnimationFrame(() => previewCtl.fit());
+    requestAnimationFrame(() => previewCtl.refit());
   }
   // The exports and links read the drawing this render made (it lands from the worker), so they
   // come on with it.
@@ -1568,7 +1780,7 @@ const IDLE_FALLBACK_MS = 3000;
 function importWhenIdle() {
   if (sparesData(navigator)) return;
   const warm = () =>
-    void Promise.all([loadCore(), loadExamples(), loadJobs(), loadActions()]).then(
+    void Promise.all([loadCore(), loadExamples(), loadJobs(), loadActions(), tipReady]).then(
       ([, examples]) => {
         // The gallery's samples group is data, not a compile: it joins the gallery now, as at boot.
         fillGallery(examples);

@@ -286,7 +286,7 @@ describe("workspace seams are an allow-list", () => {
       unlisted.map((h) => `${h.file}:${h.line} ${h.specifier}`),
       "a workspace reached the core's (or another workspace's) src/ or dist/ outside the package exports.\n" +
         "Import by package name, or add a row {file, specifier, why} to ALLOW in test/workspace-seams.allow.ts " +
-        "and paste `npx tsx test/workspace-seams.allow.ts` into docs/agents/workspace-seams.md:",
+        "and run `npm run gen:workspace-seams`:",
     ).toEqual([]);
   });
 
@@ -311,7 +311,7 @@ describe("workspace seams are an allow-list", () => {
     ).toBeGreaterThan(-1);
     const section = doc.slice(at).split(/\n## /)[0] ?? "";
     const rows = section.split("\n").filter((l) => l.startsWith("| "));
-    expect(rows.join("\n"), "regenerate: npx tsx test/workspace-seams.allow.ts").toBe(seamTable());
+    expect(rows.join("\n"), "regenerate: npm run gen:workspace-seams").toBe(seamTable());
   });
 });
 

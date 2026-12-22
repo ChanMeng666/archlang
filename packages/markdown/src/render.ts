@@ -1,0 +1,166 @@
+/**
+ * The one renderer both plugins share: an ```arch fence's source in, an HTML string out.
+ *
+ * The package imports nothing from the core. The caller passes `compile` from the
+ * `@chanmeng666/archlang` it installed, so the site picks the compiler's version, the package adds
+ * no dependency, and nothing is fetched while the site builds.
+ */
+
+/** The part of a core diagnostic this package reads. */
+export interface ArchDiagnostic {
+  severity: "error" | "warning" | string;
+  message: string;
+  code?: string;
+  /** Offsets into the source string (UTF-16 code units, as JavaScript indexes a string). */
+  span?: { start: number; end: number };
+}
+
+/** The part of the core's `compile()` result this package reads. */
+export interface ArchCompileResult {
+  svg: string;
+  diagnostics: readonly ArchDiagnostic[];
+}
+
+/** `compile` from `@chanmeng666/archlang`, or anything with its shape. */
+export type ArchCompile = (source: string) => ArchCompileResult;
+
+/** One fence, as both plugins see it. */
+export interface ArchFence {
+  /** The plan source: the fence's content. */
+  source: string;
+  /** The words after the language in the info string (```arch static → ["static"]). */
+  flags: string[];
+  /** The page being built, when the host says (for error messages). */
+  file?: string;
+  /** This plan's place on its page, from 1: it scopes the SVG's ids. */
+  index?: number;
+}
+
+export interface ArchRenderOptions {
+  /**
+   * The compiler, `compile` from `@chanmeng666/archlang`. Needed by `output: "svg"`, the default;
+   * `output: "element"` and a `render` of your own may leave it out.
+   */
+  compile?: ArchCompile;
+  /**
+   * `"svg"` (default): compile at build time and inline the drawing. `"element"`: write an
+   * `<arch-plan>` element holding the source, for a page that loads `@chanmeng666/arch-plan`.
+   */
+  output?: "svg" | "element";
+  /**
+   * A plan with errors: `"show"` (default) renders its diagnostics in place of the drawing;
+   * `"throw"` fails the build with them.
+   */
+  onError?: "show" | "throw";
+  /** The fence languages to take. Default `["arch"]`. */
+  languages?: readonly string[];
+  /** The class on the wrapping element. Default `"arch-plan"`. */
+  className?: string;
+  /**
+   * Every SVG uses the same ids (`poche`, the layer groups), so two plans on one page would share
+   * them. By default each plan's ids get the prefix `<idPrefix><n>-`, n its place on the page;
+   * `false` keeps them as `compile()` wrote them. Default `"arch-"`.
+   */
+  idPrefix?: string | false;
+}
+
+/** Thrown with `onError: "throw"`: a plan in the page does not compile. */
+export class ArchFenceError extends Error {
+  readonly diagnostics: readonly ArchDiagnostic[];
+  constructor(message: string, diagnostics: readonly ArchDiagnostic[]) {
+    super(message);
+    this.name = "ArchFenceError";
+    this.diagnostics = diagnostics;
+  }
+}
+
+/** A fence the plugins hand to the renderer: its language is taken and it is not `static`. */
+export function takesFence(lang: string, flags: readonly string[], languages: readonly string[] = ["arch"]): boolean {
+  return languages.includes(lang) && !flags.includes("static");
+}
+
+/** Split an info string into its language and the words after it. */
+export function splitInfo(info: string): { lang: string; flags: string[] } {
+  const words = info
+    .trim()
+    .split(/\s+/)
+    .filter((w) => w !== "");
+  return { lang: words[0] ?? "", flags: words.slice(1) };
+}
+
+export function escapeHtml(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+/** 1-based line and column of an offset into `source` (UTF-16 code units, as the core's spans). */
+export function lineCol(source: string, offset: number): { line: number; col: number } {
+  const before = source.slice(0, Math.max(0, Math.min(offset, source.length)));
+  const lines = before.split("\n");
+  return { line: lines.length, col: (lines[lines.length - 1] ?? "").length + 1 };
+}
+
+/** The diagnostics' lines, as `<arch-plan>` shows them: `E_PARSE 3:1 Expected a value…`. */
+export function formatDiagnostics(source: string, diagnostics: readonly ArchDiagnostic[]): string[] {
+  return diagnostics.map((d) => {
+    const at = d.span ? lineCol(source, d.span.start) : null;
+    return `${d.code ?? d.severity}${at ? ` ${at.line}:${at.col}` : ""} ${d.message}`;
+  });
+}
+
+/**
+ * The SVG with each id, and every reference to one (`url(#x)`, `href="#x"`, `aria-labelledby`),
+ * prefixed, so plans on one page do not share ids.
+ */
+export function scopeSvgIds(svg: string, prefix: string): string {
+  const ids = new Set<string>();
+  for (const m of svg.matchAll(/\sid="([^"]+)"/g)) ids.add(m[1] as string);
+  if (ids.size === 0) return svg;
+  const p = (id: string) => (ids.has(id) ? prefix + id : id);
+  return svg
+    .replace(/(\sid=")([^"]+)"/g, (_m, a: string, id: string) => `${a}${p(id)}"`)
+    .replace(/url\(#([^)\s]+)\)/g, (_m, id: string) => `url(#${p(id)})`)
+    .replace(/(href=")#([^"]+)"/g, (_m, a: string, id: string) => `${a}#${p(id)}"`)
+    .replace(
+      /(aria-(?:labelledby|describedby)=")([^"]+)"/g,
+      (_m, a: string, list: string) => `${a}${list.split(/\s+/).map(p).join(" ")}"`,
+    );
+}
+
+/** The source as an HTML text node: `<arch-plan>` reads it back as `textContent`, unchanged. */
+function escapeText(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/** The SVG with its ids scoped to the fence's place on the page, unless `idPrefix` is `false`. */
+export function scoped(svg: string, fence: ArchFence, options: ArchRenderOptions): string {
+  if (options.idPrefix === false) return svg;
+  return scopeSvgIds(svg, `${options.idPrefix ?? "arch-"}${fence.index ?? 1}-`);
+}
+
+/** The HTML for one fence. */
+export function renderArchFence(fence: ArchFence, options: ArchRenderOptions = {}): string {
+  const cls = escapeHtml(options.className ?? "arch-plan");
+  if (options.output === "element") {
+    // Escaped text in a <pre>, not a <script> child: Vue (VitePress) drops a <script> in a page
+    // template, condenses whitespace everywhere but in <pre> (a `#` comment runs to the end of its
+    // line), and `v-pre` keeps it off `{{ }}`. The element reads the text back as `textContent`;
+    // the newline after <pre> is dropped by both the HTML parser and Vue.
+    return `<arch-plan class="${cls}" v-pre><pre>\n${escapeText(fence.source)}</pre></arch-plan>\n`;
+  }
+  if (!options.compile) {
+    throw new TypeError(
+      'archlang-markdown: output "svg" needs the compile option (compile from "@chanmeng666/archlang")',
+    );
+  }
+  const result = options.compile(fence.source);
+  const errors = result.diagnostics.filter((d) => d.severity === "error");
+  if (result.svg !== "" && errors.length === 0) {
+    return `<div class="${cls}">${scoped(result.svg, fence, options)}</div>\n`;
+  }
+  const lines = formatDiagnostics(fence.source, errors.length > 0 ? errors : result.diagnostics);
+  if (options.onError === "throw") {
+    const where = fence.file ? ` in ${fence.file}` : "";
+    throw new ArchFenceError(`an arch block${where} does not compile:\n${lines.join("\n")}`, result.diagnostics);
+  }
+  return `<div class="${cls} ${cls}--error"><pre>${escapeHtml(lines.join("\n"))}</pre></div>\n`;
+}

@@ -15,8 +15,11 @@ import { dirname, join, resolve as resolvePath } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import * as A from "../src/index.js";
 import { compile, describe, ERROR_CATALOG, lint, makeVirtualWorld } from "../src/index.js";
+import type { Diagnostic } from "../src/diagnostics.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { polygonsOverlapCost, RING_READS_PER_STEP } from "../src/geometry/polygon.js";
+import { siteBlock } from "../src/site-block.js";
+import { terrainUpfrontSteps } from "../src/terrain.js";
 import { clearResolveCache, evaluationSteps, resolveAll } from "../src/ir.js";
 import { link } from "../src/import.js";
 import { parse } from "../src/parser.js";
@@ -232,11 +235,27 @@ suite("an exact test between two rooms' rings is charged at the budget's rate", 
     expect(r.svg).toBe("");
     expect(errs[0]!.message).toContain("many polygon or round rooms whose boxes overlap");
     expect(src.slice(errs[0]!.span!.start, errs[0]!.span!.end)).toMatch(/^room id=r\d+ polygon/);
+    // A plan's own room names no instance.
+    expect(errs[0]!.instance).toBeUndefined();
+    expect(errs[0]!.relatedSpans).toBeUndefined();
     // The whole pass would cost 4,950 such pairs, so it stopped within one pair of the budget.
     const onePair = polygonsOverlapCost(asRing(band(0, 75)), asRing(band(1, 75)));
     expect(stepsOf(src)).toBeGreaterThan(MAX_EVAL_STEPS);
     expect(stepsOf(src)).toBeLessThanOrEqual(MAX_EVAL_STEPS + onePair);
     expect(4950 * onePair).toBeGreaterThan(30 * MAX_EVAL_STEPS);
+  }, 60_000);
+
+  it("a component's room pair that crosses it names the placed instance and points at its `place` (RM9.116)", () => {
+    const rooms = Array.from({ length: 100 }, (_, k) => room(`r${k}`, band(k, 75))).join("\n");
+    const src = plan(`  component tower() {\n${rooms}\n  }\n  place tower() as west at (0,0)`);
+    const errs = compile(src, { noCache: true }).diagnostics.filter((d) => d.severity === "error");
+    expect(errs.map((d) => d.code)).toEqual(["E_STEP_LIMIT"]);
+    const [e] = errs;
+    expect(src.slice(e!.span!.start, e!.span!.end)).toMatch(/^room id=r\d+ polygon/);
+    expect([e!.instance, e!.component]).toEqual(["west", "tower"]);
+    expect(e!.relatedSpans?.map((r) => [r.message, src.slice(r.span.start, r.span.end)])).toEqual([
+      ['in instance "west" placed here', "place tower() as west at (0,0)"],
+    ]);
   }, 60_000);
 
   it("a pair whose boxes overlap pays what it reads; the same pair a box apart pays nothing", () => {
@@ -383,6 +402,7 @@ suite("a string is charged before it is built, on every public surface", () => {
     suggestTopology: (s) => A.suggestTopology(s),
     diffPlans: (s) => A.diffPlans(s, s.replace("3000x3000", "3000x3001")),
     reroll: (s) => A.reroll(s),
+    rerollChecked: (s) => A.rerollChecked(s),
     hover: (s) => {
       for (let o = 0; o < s.length; o += 29) A.hover(s, o);
     },
@@ -596,6 +616,154 @@ suite("the bound against the corpus", () => {
     expect(cleanMax * 100).toBeLessThanOrEqual(MAX_EVAL_STEPS);
     expect(demoMax * 10).toBeLessThanOrEqual(MAX_EVAL_STEPS);
   }, 300_000);
+});
+
+suite("a site's terrain is charged by its triangles and the pairs its sweep reads (BW15.2)", () => {
+  /** The source with its `terrain { … }` blanked (newlines kept), for the steps the rest spends. */
+  const withoutTerrain = (src: string): string => {
+    const t = siteBlock(parse(src, BUILTIN_REGISTRY).plan!)!.terrain!;
+    const { start, end } = t.span;
+    return src.slice(0, start) + src.slice(start, end).replace(/[^\n]/g, " ") + src.slice(end);
+  };
+  /** The charge `checkTerrain` documents, counted here by brute force over every pair's boxes: up
+   *  front, one step per 14 pairs whose x-extents meet, one per pair whose boxes meet. */
+  const documented = (src: string): number => {
+    const tris = siteBlock(parse(src, BUILTIN_REGISTRY).plan!)!.terrain!.tris;
+    const boxes = tris.map((t) => {
+      const xs = t.pts.map((p) => p.x);
+      const ys = t.pts.map((p) => p.y);
+      return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)] as const;
+    });
+    let xPairs = 0;
+    let boxPairs = 0;
+    for (let i = 0; i < boxes.length; i++)
+      for (let j = i + 1; j < boxes.length; j++) {
+        const [a, b] = [boxes[i]!, boxes[j]!];
+        if (a[0] > b[1] || b[0] > a[1]) continue;
+        xPairs++;
+        if (a[2] <= b[3] && b[2] <= a[3]) boxPairs++;
+      }
+    return terrainUpfrontSteps(tris.length) + Math.ceil(xPairs / RING_READS_PER_STEP) + boxPairs;
+  };
+  const terrainSteps = (src: string): number => stepsOf(src) - stepsOf(withoutTerrain(src));
+  const sited = (tris: string[]): string =>
+    plan(
+      `  site {\n    street south\n    terrain {\n${tris.map((t) => `      tri ${t}`).join("\n")}\n    }\n  }\n${ROOM}`,
+    );
+
+  it("the #1106 sample (271 faces) costs 6,155 steps, about a tenth of a percent of the budget", () => {
+    const src = readFileSync(join(ROOT, "test/terrain-fixtures/slope-1106.arch"), "utf8");
+    // The check: 271 + 271 × ⌈log₂ 271⌉ = 2,710 up front; 6,578 pairs whose x-extents meet, 470
+    // steps; 1,739 whose boxes meet (the design's estimate of 4,449 counted these alone after the
+    // up-front charge). Then the garage's two walls read their ground (BW15.3): 1,228 steps, the
+    // count `test/terrain-ground.test.ts` derives (the design estimated 173 for its three-edge wall,
+    // reading the boxes alone). Until BW15.3 the whole was the check's 4,919. Then the interior test
+    // (RM9.125, `interiorWalls`): 5 covers, the garage's ring and the walls' four straight bodies, 20
+    // points, ⌈2·20 / 14⌉ = 3 to build. The grid is ⌈√5⌉ = 3 cells a side over x and y 31850–38150: the
+    // room is listed in 9 cells, each body in 3, and the summed-area table has 4 × 4 entries:
+    // ⌈(2·5 + 21 + 9 + 16) / 14⌉ = 4. Wall `w` is `retaining`, never probed; wall `f`'s first probe
+    // line, x = 31700 west of the garage, meets 3 cells holding 8 entries, more than the 5 covers, so
+    // it reads the covers in turn (⌈min(11, 5) / 14⌉ = 1), and no cover's box meets it (its own body is
+    // never one): nothing more is read, and it lies off every floor, so it stops there: 8 steps. Until
+    // RM9.125 the whole was 6,147; until RM9.126 (the table) the interior test's share was 7.
+    expect(terrainUpfrontSteps(271)).toBe(2710);
+    expect(documented(src)).toBe(2710 + 470 + 1739);
+    expect(terrainSteps(src)).toBe(4919 + 1228 + 8);
+    expect(codes(src)).toEqual([]);
+  });
+
+  it("an honest 800-face grid, about the 64 KiB a share link holds, costs what the charge says", () => {
+    const tris: string[] = [];
+    const p = (a: number, b: number): string => `(${a * 1000},${b * 1000},${(a * 37 + b * 53) % 900})`;
+    for (let i = 0; i < 20; i++)
+      for (let j = 0; j < 20; j++)
+        tris.push(`${p(i, j)} ${p(i + 1, j)} ${p(i + 1, j + 1)}`, `${p(i, j)} ${p(i + 1, j + 1)} ${p(i, j + 1)}`);
+    const src = sited(tris);
+    expect(terrainSteps(src)).toBe(documented(src));
+    expect(codes(src)).toEqual([]);
+    // A 180 × 180 grid (64,800 faces, 4.6 MB) measured 4.1 M steps: it still fits.
+    expect(terrainSteps(src) * 100).toBeLessThan(MAX_EVAL_STEPS);
+  });
+
+  it("pairs the box test rejects are still read, and charged: 200 faces stacked in one column", () => {
+    const src = sited(
+      Array.from({ length: 200 }, (_, i) => `(0,${i * 10},0) (100000,${i * 10},0) (50000,${i * 10 + 5},0)`),
+    );
+    // 200 × 9 up front, ⌈19,900 / 14⌉ = 1,422 for the pairs read, none whose boxes meet.
+    expect(terrainSteps(src)).toBe(1800 + 1422);
+    expect(documented(src)).toBe(3222);
+  });
+
+  /** `2⁻¹⁰⁷⁴`, the least double: the most binary fraction digits a wall point can carry. */
+  const TINY = `1${"/1024".repeat(107)}/16`;
+  const onOneFace = (walls: string[]): string =>
+    plan(
+      `${walls.join("\n")}`,
+      `  let t = ${TINY}\n  site {\n    street south\n    terrain {\n      tri (0,0,0) (4000,0,0) (0,4000,0)\n    }\n  }\n`,
+    );
+
+  it("a wall point's exact ground test is charged by its binary exponent: 17 times more at 2⁻¹⁰⁷⁴", () => {
+    // Two points and their edge, each read against the one face: ⌈1 / 14⌉ for its box, then
+    // GROUND_TEST_STEPS × (1 + ⌈K / 64⌉) for the test. Whole millimetres (K = 0): 1 + 16 each.
+    // At t = 2⁻¹⁰⁷⁴ and 2t (K = 1,074 and 1,073): 1 + 16 × 18 each, 3 × 16 × 17 = 816 more.
+    const whole = onOneFace(["  wall id=w exterior thickness 100 { (1, 100) (2, 101) }"]);
+    const tiny = onOneFace(["  wall id=w exterior thickness 100 { (t, 100) (t*2, 101) }"]);
+    expect(terrainSteps(tiny) - terrainSteps(whole)).toBe(816);
+    expect(codes(tiny)).toEqual([]);
+  });
+
+  it("10,000 wall points at multiples of 2⁻¹⁰⁷⁴ stop with ONE E_STEP_LIMIT on the terrain (was: 8.9 s, no stop)", () => {
+    // 200 walls × 50 points, every one at x = k · 2⁻¹⁰⁷⁴ on one face: each point and edge is charged
+    // 289 steps, 28,611 a wall, so the 175th wall crosses the budget. At a flat 16 steps a test
+    // (17 a point) the same plan charged 1,683 a wall and spent seconds in BigInt arithmetic.
+    const walls = Array.from(
+      { length: 200 },
+      (_, w) =>
+        `  wall id=w${w} exterior thickness 100 { ${Array.from({ length: 50 }, (_, k) => `(t*${k + 1}, ${100 + k})`).join(" ")} }`,
+    );
+    const src = onOneFace(walls);
+    const r = compile(src, { noCache: true });
+    const limits = r.diagnostics.filter((d) => d.code === "E_STEP_LIMIT");
+    expect(limits).toHaveLength(1);
+    expect(src.slice(limits[0]!.span!.start).startsWith("terrain {")).toBe(true);
+  });
+
+  it("the step site is put back after the check: a later crossing is reported where it is without the block (RM9.111)", () => {
+    // The check runs with the site on the `terrain` block (`src/ir.ts` § 5c) and puts the earlier site
+    // back after it. A crossing in work charged later at whatever site is current, here the OUTDOOR
+    // SCHEDULE's charge, must be reported at the same statement as with the block blanked out.
+    const sited = "  site {\n    street south\n    terrain {\n      tri (0,0,0) (4000,0,0) (0,3000,0)\n    }\n  }\n";
+    const blanked = sited.replace(/terrain \{[^}]*\}/, (m) => m.replace(/[^\n]/g, " "));
+    const burnt = (site: string, outer: number, inner: number, schedule: boolean): string =>
+      plan(
+        `${site}  for j in 0..${outer} { for i in 0..1000 { let x = i } }\n  for k in 0..${inner} { let y = k }\n` +
+          "  for i in 0..1000 { outdoor lawn at (i * 2000, 0) size 1000x1000 }",
+        schedule ? "  schedule outdoor\n" : "",
+      );
+    /** The one `E_STEP_LIMIT` of the plan whose total is the budget plus half the schedule's charge,
+     *  so the budget is crossed by that charge (the same plan without the schedule fits): the text its
+     *  span covers, and every other field. */
+    const crossing = (site: string): Omit<Diagnostic, "span"> & { at: string } => {
+      const base = stepsOf(burnt(site, 0, 0, true));
+      const perOuter = stepsOf(burnt(site, 1, 0, true)) - base;
+      const perInner = stepsOf(burnt(site, 0, 1, true)) - base;
+      const schedule = base - stepsOf(burnt(site, 0, 0, false));
+      expect(schedule).toBeGreaterThan(2 * perInner);
+      const target = MAX_EVAL_STEPS + Math.floor(schedule / 2);
+      const outer = Math.floor((target - base) / perOuter);
+      const inner = Math.floor((target - base - outer * perOuter) / perInner);
+      expect(compile(burnt(site, outer, inner, false), { noCache: true }).diagnostics).toEqual([]);
+      const src = burnt(site, outer, inner, true);
+      const limits = compile(src, { noCache: true }).diagnostics;
+      expect(limits.map((d) => d.code)).toEqual(["E_STEP_LIMIT"]);
+      const { span, ...rest } = limits[0]!;
+      return { at: src.slice(span!.start, span!.end), ...rest };
+    };
+    // Without the site put back, the report lands on `terrain {`.
+    const withBlock = crossing(sited);
+    expect(withBlock.at).toBe("outdoor lawn at (i * 2000, 0) size 1000x1000");
+    expect(withBlock).toEqual(crossing(blanked));
+  }, 60_000);
 });
 
 suite("the prose quotes the bound it describes", () => {

@@ -223,8 +223,11 @@ describe("the non-dwelling reason", () => {
     const reasons = Object.keys(SKIP_WHY);
     // PS2.12 appended `annotation-budget` after it, PS5.2 `no-bed`, PS2.11b `curved-window-host`, PS2.11a
     // `curved-wc-wall` and PS2.11e `no-storey-height`, `curved-landing-wall` and `stair-budget`, PS2.70 `no-vehicle-door`,
-    // PS2.74 `wide-wc-pan`, H10 `outdoor-budget`, RM1.3b `net-area-cap` and `net-area-budget`, ARC3 `enclosure-pieces`.
-    expect(reasons.slice(-14)).toEqual([
+    // PS2.74 `wide-wc-pan`, H10 `outdoor-budget`, RM1.3b `net-area-cap` and `net-area-budget`, ARC3 `enclosure-pieces`,
+    // SR7.74g `chain-line-budget`, RM9.76 `no-roof-plane`, `roof-junction`, `curved-opening-host` and `slope-budget`,
+    // RM9.199 `curved-room-under-roof`, `overlapping-roofs` and `roof-line-budget`, RM9.298 `stair-roof-unclear`.
+    // The roof pair comparison adds roof-conflict-budget.
+    expect(reasons.slice(-24)).toEqual([
       "non-dwelling",
       "annotation-budget",
       "no-bed",
@@ -239,6 +242,16 @@ describe("the non-dwelling reason", () => {
       "net-area-cap",
       "net-area-budget",
       "enclosure-pieces",
+      "chain-line-budget",
+      "no-roof-plane",
+      "roof-junction",
+      "curved-opening-host",
+      "slope-budget",
+      "curved-room-under-roof",
+      "overlapping-roofs",
+      "roof-line-budget",
+      "stair-roof-unclear",
+      "roof-conflict-budget",
     ]);
     expect(reasons).toContain("no-dwelling"); // PS2.14's reserved reason, still distinct
     expect(SKIP_WHY["non-dwelling"]).toBe("the plan reads as non-residential");

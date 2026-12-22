@@ -10,12 +10,16 @@
  */
 
 import { type D4, D4_IDENTITY, fromSpelling } from "../algebra/d4.js";
+import type { PlanNode, Point, Statement } from "../ast.js";
 import type { AccessConnector, AccessGraph, MainEntranceFact, RoomBox } from "../analyze.js";
 import { buildDoorAccessGraph, openRunsOf, outdoorsOf, roomBox, roomUses } from "../analyze.js";
+import type { CarriedRoof, PlanBox, RoofLayers } from "../analyze/carried-roof.js";
+import type { StairArrival, StairUnderRoof, StairUnderRoofOmitted } from "../analyze/stair-headroom.js";
 import { arrivalWays, entranceInputs, mainEntranceOf, walkAccessGraph, walkWays } from "../analyze/entrance.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { segmentsOfWall, type WallSegment } from "../geometry.js";
-import type { RDoor, RFurniture, ROpening, RRoom, RVoid, RWindow, ResolvedPlan } from "../ir.js";
+import type { RDoor, RFurniture, ROpening, RRoom, RStair, RVoid, RWindow, ResolvedLevel, ResolvedPlan } from "../ir.js";
+import type { Runtime } from "../registry.js";
 import { type ArrivingRun, type RVertical, type VerticalConnection, verticalsOf } from "../vertical.js";
 import type { DwellingReading } from "../analyze/dwelling.js";
 import type { EnclosureBudgetCap, LintFamily, LintSkipReason } from "./coverage.js";
@@ -55,6 +59,13 @@ export interface BuildingContext {
    * single-storey plan, whose one context counts its own. A count, never a time.
    */
   attributionMeasures?: { left: number; storeys: number };
+  /**
+   * What `lint()`'s own drawing has counted on the drawing's meter over the storeys it has drawn so far
+   * in this run (`meteredScene`, `src/scene-memo.ts`; card RM9.130), shared by every storey's context
+   * as {@link attributionMeasures} is, so the run is held to the whole plan's caps as `compile()` is.
+   * Absent on a single-storey plan, whose one drawing counts afresh. A count, never a time.
+   */
+  drawn?: number[];
   /** How many storeys the building has (`level` blocks). A message names the storey only when
    *  this is more than one: a plan of a single `level` block has nothing to tell apart. */
   storeyCount?: number;
@@ -69,6 +80,13 @@ export interface BuildingContext {
    *  it is reported once rather than once per page. Absent on every other storey and on a
    *  single-storey plan (whose one context reports it). */
   lowestStorey?: true;
+  /**
+   * Does a lawn at `p` on THIS storey hang in the air: over no lower storey's drawn footprint (`onFootprint`), so no
+   * roof garden (RM9.36)? `spend` is asked for each storey's work before it is read; a refusal answers `false`.
+   * Absent where a lawn is the ground: the lowest storey, a storey numbered 0 or below (the garden over a
+   * basement), a single-storey plan.
+   */
+  lawnInAir?: (p: Point, spend: (n: number) => boolean) => boolean;
   /**
    * For each vertical run id on THIS storey, the same-id run on the neighbouring stops of its
    * shaft: the nearest storey below and the nearest above that draw it (plan-soundness PS2.11e,
@@ -94,6 +112,41 @@ export interface BuildingContext {
    *  `W_EXTERIOR_DOOR_ONTO_ROOF`). Absent on a plan of fewer
    *  than two storeys. */
   roofDoors?: ReadonlyMap<string, number>;
+  /**
+   * The roofs of the storeys below carried up onto THIS one (`src/analyze/carried-roof.ts`, the record the
+   * clear-height facts read), or `undefined` when none is. Read once, at the first call, under a step meter
+   * of its own; `"budget"` past it, and then nothing is known of them. Absent on the lowest storey and on a
+   * single-storey plan. In a context built without {@link RoofReader} (`describe()`'s, `repair`'s) it throws:
+   * no rule that reads it runs there.
+   */
+  roofs?: () => RoofsAbove | "budget" | undefined;
+  /** What the author wrote for THIS storey: its `level` block's statements and the plan's shared ones.
+   *  Absent on a single-storey plan and in a context built without the source's tree; a fix that has to
+   *  know what else a statement feeds is then not offered. */
+  statements?: readonly Statement[];
+  /** The components those statements may call (`PlanNode.components`), beside {@link statements}. */
+  components?: PlanNode["components"];
+}
+
+/** Reads the roofs carried onto each of a plan's storeys, lowest first, by the storey's index. */
+export type RoofReader = (levels: readonly ResolvedLevel[]) => (i: number) => RoofsAbove | "budget" | undefined;
+
+/** The roofs carried onto one storey ({@link BuildingContext.roofs}). */
+export interface RoofsAbove {
+  layers: RoofLayers;
+  /** The floor past their lines with no headroom for certain (`floorPastRoofs`). */
+  past: ReadonlyMap<PlanBox, Point[][]>;
+  /** The number of the storey a carried roof is written on. */
+  levelOf: (c: CarriedRoof) => number;
+  /**
+   * Of the storey's stairs that arrive (`arrivals`, `arrivalsOn` read off {@link BuildingContext.shaftNeighbours}),
+   * those under one of these roofs, by the stop drawn here, each with the clear height over it
+   * (`src/analyze/stair-headroom.ts`). Read once, at the first call (later calls return that reading), under a
+   * step meter of its own; `"budget"` past it.
+   */
+  stairs: (
+    arrivals: readonly StairArrival[],
+  ) => ReadonlyMap<RStair, StairUnderRoof | { omitted: StairUnderRoofOmitted }> | "budget";
 }
 
 /** One neighbouring stop of a shaft: the storey and the run as drawn there. */
@@ -117,6 +170,9 @@ export const NO_BUILDING: BuildingContext = {
 
 export interface LintContext {
   ir: ResolvedPlan;
+  /** The compile's runtime, its plugins' registry included (AF27): the drafting rules draw the
+   *  storey with it, so a plugin's element is drawn by its own def. The built-in one when absent. */
+  runtime?: Runtime;
   rules: LintRuleset;
   /** The ordered rule list (`LINT_RULES`), carried so `lint/defining.ts` can re-lint a placement
    *  without importing it (a runtime import cycle). Required: no caller verifies against none. */
@@ -313,6 +369,7 @@ export function buildLintContext(
   building: BuildingContext = NO_BUILDING,
   onSkip: SkipSink = DROP_SKIP,
   work: LintWork = newLintWork(),
+  runtime?: Runtime,
 ): LintContext {
   const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
   const doors = ir.elements.filter((e): e is RDoor => e.kind === "door");
@@ -374,6 +431,7 @@ export function buildLintContext(
   };
   return {
     ir,
+    runtime,
     rules,
     lintRules,
     rooms,

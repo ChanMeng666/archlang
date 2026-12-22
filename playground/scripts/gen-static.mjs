@@ -64,11 +64,20 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { encodePlanHash, PLAYGROUND_ORIGIN } from "../../scripts/gen-permalink.mjs";
+import { encodePlanHash, PLAYGROUND_EDIT_FLAG, PLAYGROUND_ORIGIN } from "../../scripts/gen-permalink.mjs";
 import { factsLine } from "../src/facts-line.js";
 import { cardText, splitLabel } from "../src/plan-label.js";
-import { exampleFile, playgroundLibs, readExampleRows, rowNeighbours, SHOWCASE_LIB_DIR } from "./example-rows.mjs";
-import { leanThumb, THUMB_MAX_BYTES } from "./lean-thumb.mjs";
+import { parseViewBox, stageBox, stageFrame } from "../src/stage-size.js";
+import {
+  exampleFile,
+  playgroundLibs,
+  readDefaultExampleRow,
+  readExampleRows,
+  rowNeighbours,
+  SHOWCASE_LIB_DIR,
+  showcaseDigests,
+} from "./example-rows.mjs";
+import { planThumb } from "./lean-thumb.mjs";
 import { planConstructs } from "./plan-constructs.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -82,9 +91,6 @@ const OG_IMAGE = `${ORIGIN}/brand/archlang-og.png`;
 /** The ids the docs JSON-LD defines (site-shared/identity.json); these pages reference them. */
 const IDENTITY = JSON.parse(readFileSync(join(repo, "site-shared", "identity.json"), "utf8"));
 
-/** The pixel width every thumbnail is compiled at. See `thumbSvg`. */
-const THUMB_W = 480;
-
 // ───────────────────────────────────────────────────────────────────────────────
 // Inputs: the row table, and the built core.
 // ───────────────────────────────────────────────────────────────────────────────
@@ -97,6 +103,15 @@ const THUMB_W = 480;
 function readRows() {
   try {
     return readExampleRows(repo);
+  } catch (err) {
+    fail(err instanceof Error ? err.message : String(err));
+  }
+}
+
+/** The row a first visit opens (`DEFAULT_EXAMPLE_NAME`), read the same way; a lost name stops the build. */
+function readDefaultRow() {
+  try {
+    return readDefaultExampleRow(repo);
   } catch (err) {
     fail(err instanceof Error ? err.message : String(err));
   }
@@ -166,6 +181,7 @@ const PAGE_INPUTS = [
   "playground/src/examples.ts",
   "scripts/gen-permalink.mjs",
   "src/cli/share-codec.mjs",
+  "src/cli/share-codec.web.mjs", // PLAYGROUND_EDIT_FLAG for Open-in-the-editor &edit
 ];
 
 /**
@@ -424,31 +440,18 @@ function labelSvg(svg, caption) {
 }
 
 /**
- * A card-sized thumbnail of a plan, for the index's gallery.
- *
- * TWO things make this a derivation rather than a resize. First, `compile(src, {width})`
- * makes the COMPILER write the root `width`/`height` from its own viewBox, and that also
- * overrides the millimetre paper size a `paper` plan would otherwise emit — so a sheet
- * plan and a bare plan come back in the same units. Second, `leanThumb` (lean-thumb.mjs)
- * parses that drawing and keeps whole CAD layers by the ids the renderer wrote: walls,
- * doors, windows, room fills, stairs and lifts (ruling MP-D5). Dimensions, labels, furniture and the
- * sheet chrome are sub-pixel fuzz at card size and were 90% of the bytes.
+ * A plan on `paper`, framed on its drawing (card SR4c): the sheet's SVG, every byte of it (the
+ * title block and tables stay in the text a crawler reads), with its viewBox narrowed to `frame`
+ * (`drawingFrame`) and its paper size dropped, so the figure's width and the viewBox give its
+ * height. With no frame (a plan with no `paper`) it is the SVG as compiled.
  */
-function thumbSvg(compile, source) {
-  const result = compile(source, { width: THUMB_W });
-  if (result.errors.length > 0 || !result.svg) throw new Error("no drawing at thumbnail width");
-
-  const svg = leanThumb(result.svg);
-  if (Buffer.byteLength(svg) > THUMB_MAX_BYTES) {
-    throw new Error(`the thumbnail is ${Buffer.byteLength(svg)} bytes, over the ${THUMB_MAX_BYTES}-byte budget`);
-  }
-
-  // The card's intrinsic size comes off the root tag the compiler JUST wrote, so the
-  // aspect ratio can never disagree with the file. HTML's width/height content
-  // attributes parse as integers anyway, hence the rounding.
-  const box = /^<svg[^>]*\swidth="([\d.]+)"\s+height="([\d.]+)"/.exec(svg);
-  if (!box) throw new Error(`no px width/height on the thumbnail root — did compile() stop honouring opts.width?`);
-  return { svg, w: Math.round(Number(box[1])), h: Math.round(Number(box[2])) };
+function framedSvg(svg, frame) {
+  if (!frame) return svg;
+  return svg.replace(/^<svg\b[^>]*>/, (root) =>
+    root
+      .replace(/\s(?:width|height)="[^"]*"/g, "")
+      .replace(/\sviewBox="[^"]*"/, () => ` viewBox="${frame.x} ${frame.y} ${frame.w} ${frame.h}"`),
+  );
 }
 
 /** The shared brand tokens, read once and inlined at the top of every page's <style>. */
@@ -617,21 +620,21 @@ ${TOKEN_BLOCK}
     display: grid; gap: clamp(var(--s4), 2.4vw, var(--s6));
     grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   }
+  /* Match Docs /examples: border-color only, --dur-press + --ease-out (RM9.354). No lift, no shadow. */
   .card {
     display: flex; flex-direction: column; overflow: hidden;
     background: var(--paper-panel); border: var(--rule); border-radius: 2px;
-    transition: border-color .2s, box-shadow .2s, transform .2s;
+    transition: border-color var(--dur-press) var(--ease-out);
   }
   .card:hover {
-    border-color: var(--redline);
-    box-shadow: 0 16px 34px -26px color-mix(in oklab, var(--ink) 55%, transparent);
-    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--redline) 45%, var(--hairline));
   }
   .card__link { display: block; text-decoration: none; color: inherit; }
   .card__link:focus-visible { outline: 2px solid var(--src-fg); outline-offset: -2px; }
-  /* No padding: a plan with a \`paper\` compiles to a whole SHEET, so letting it run to
-     the tile's edges makes the card read as a miniature of that sheet. \`contain\` still
-     letterboxes the odd aspect ratio, and the bars land on --paper. */
+  /* No padding: the thumbnail is the plan's drawing alone (\`planThumb\`, lean-thumb.mjs:
+     \`drawingOnly\`, card SR6.3), never a \`paper\` plan's whole sheet, so it runs to the
+     tile's edges at the size it can be read. \`contain\` letterboxes the odd aspect ratio,
+     and the bars land on --paper. */
   .card__art {
     display: block; aspect-ratio: 4 / 3;
     background: var(--paper); border-bottom: var(--rule);
@@ -784,7 +787,9 @@ function examplePage(row, source, result, d, ctx) {
   const title = `${row.label} — an ArchLang floor plan example`;
   const description = row.blurb;
   const pages = Array.isArray(result.pages) ? result.pages.length : 1;
-  const permalink = `${ORIGIN}/#z=${encodePlanHash(source)}`;
+  // `&edit`: "Open in the editor" lands in edit mode (source beside the drawing), as the docs
+  // ArchLive "Open in Playground" link does (RM9.354; sites.md hash flags).
+  const permalink = `${ORIGIN}/#z=${encodePlanHash(source)}&${PLAYGROUND_EDIT_FLAG}`;
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -851,7 +856,7 @@ ${siteHeader(`<a href="/">Playground</a> › <a href="/examples/">Example plans<
       <p class="lede">${escapeHtml(row.blurb)}</p>
       <p class="lede stats">${escapeHtml(statisticsSentence(d))}</p>
       <figure class="plan">
-        ${labelSvg(result.svg, d.caption ?? title)}
+        ${labelSvg(framedSvg(result.svg, drawingFrame(source, result, result.pages?.[0]?.level ?? null)), d.caption ?? title)}
         <figcaption>${escapeHtml(d.caption ?? title)}</figcaption>
       </figure>
       ${storeyNote}
@@ -1088,7 +1093,7 @@ const LIVE_RENDER = { annotate: true, accessible: false };
  *
  * The playground is a module-script page, so without this its first paint has no drawing, and
  * a visit with JavaScript off — every crawler — has none at all. The plan is `EXAMPLE_ROWS`'
- * FIRST row, the one a first visit opens (src/examples.ts `DEFAULT_EXAMPLE`), compiled by the
+ * row a first visit opens (src/examples.ts `DEFAULT_EXAMPLE_NAME`, card RM9.232), compiled by the
  * same built core as the pages above, with the options the app's own render uses (`LIVE_RENDER`),
  * so the bytes are a function of the source alone and equal what the app would draw. A visit on
  * this plan therefore does not compile at boot (card MP5, ruling MP-D4): the drawing, the facts
@@ -1097,18 +1102,22 @@ const LIVE_RENDER = { annotate: true, accessible: false };
  * index.html's head script hides this one (and its facts line) for, and the app compiles at once.
  *
  * The drawing gets what `showSvgInStage` (src/viewer.ts) would give it — a pixel size from its
- * viewBox — plus `--ar` for the CSS fit (styles/chrome.css), a role and the core's caption as its
- * name, and `data-prerendered`, the attribute main.ts's `adopt()` and that CSS look for.
+ * viewBox, in place of a sheet's own paper size — plus the numbers the CSS fit reads
+ * (styles/chrome.css: the viewBox's size and the part to frame), a role and the core's caption as
+ * its name, and `data-prerendered`, the attribute main.ts's `adopt()` and that CSS look for. A plan
+ * with storeys is drawn at its lowest storey, and its storeys go into `#planData` for the switcher
+ * main.ts mounts with the drawing (card SR4c). A plan on `paper` frames its drawing, not the whole
+ * sheet (`drawingFrame`, `data-frame`), and `adopt()` takes that view over.
  *
  * The gallery (src/gallery.ts, ruling PG-D2) is one card per example, grouped and ordered as
  * `EXAMPLE_ROWS` is, each a link to the plan's static page holding its thumbnail at its intrinsic
- * size (`thumbs`, from `thumbSvg`) and its name, a trailing parenthetical split off as a tag
+ * size (`thumbs`, from `planThumb`) and its name, a trailing parenthetical split off as a tag
  * (src/plan-label.js), so a reader with no script and a crawler can follow every one. The default
  * is marked current and named on the trigger. The thumbnails are lazy inside a closed <details>,
  * so none is fetched before the gallery first opens. No `tabindex` here: without script every
  * card is a tab stop; gallery.ts makes the grid one stop.
  */
-function prerenderIndex(rows, thumbs) {
+function prerenderIndex(rows, row, thumbs) {
   const file = join(outDir, "index.html");
   const html = readFileSync(file, "utf8");
   for (const slot of [PLAN_SLOT, NAME_SLOT, GALLERY_SLOT, COUNT_SLOT, FACTS_SLOT, DATA_SLOT]) {
@@ -1118,35 +1127,51 @@ function prerenderIndex(rows, thumbs) {
       );
     }
   }
-  const row = rows[0];
   const source = readFileSync(join(repo, exampleFile(repo, row.name)), "utf8");
   const result = compile(source, LIVE_RENDER);
-  const d = describe(source);
+  const whole = describe(source);
   if (result.errors.length > 0 || !result.svg) fail(`${row.name}: the default example does not compile.`);
-  // The page holds no storey switcher and no knobs (card MP5): main.ts draws those only from a
-  // compile, which a visit on the built-in plan no longer makes at boot. A default with storeys or
-  // a top-level `let` (a knob, src/knobs.ts) would show them only once the compiler is in.
-  if (result.pages) fail(`${row.name}: the default example has storeys; the built-in page has no storey switcher.`);
+  // The page holds no knobs (card MP5): main.ts draws those only from a compile, which a visit on
+  // the built-in plan no longer makes at boot. A default with a top-level `let` (a knob,
+  // src/knobs.ts) would show them only once the compiler is in.
   if ((result.ast?.body ?? []).some((s) => s.kind === "let")) {
     fail(`${row.name}: the default example has a top-level \`let\` (a knob); the built-in page draws no knobs.`);
   }
-  // The size attributes below are the stage's (a pixel size from the viewBox). A root that already
-  // carried its own (a plan with `paper` writes `width="…mm"`) would end up with two of each, and
-  // HTML keeps the first: refuse rather than guess which size the drawing meant.
-  const root = /^<svg\b[^>]*>/.exec(result.svg)?.[0] ?? "";
-  if (/\s(?:width|height)=/.test(root)) {
-    fail(`${row.name}: the default example's <svg> root has its own width/height; the built-in drawing sets them.`);
-  }
-  const box = /^<svg[^>]*\sviewBox="([\d.\-eE]+) ([\d.\-eE]+) ([\d.\-eE]+) ([\d.\-eE]+)"/.exec(result.svg);
-  const w = Number(box?.[3]);
-  const h = Number(box?.[4]);
-  if (!(w > 0 && h > 0)) fail(`${row.name}: the default example's SVG has no usable viewBox.`);
-  const caption = d.caption ?? row.label;
-  const svg = result.svg.replace(
-    /^<svg/,
-    () =>
-      `<svg data-prerendered role="img" aria-label="${escapeHtml(caption)}" width="${w}" height="${h}" ` +
-      `style="--ar: ${Number((w / h).toFixed(6))}"`,
+  // A plan with storeys (card SR4c): the built-in drawing is the LOWEST storey's page, the one the
+  // live render shows first (main.ts `show`, `selectPage(pages, null)`), and the storeys' numbers
+  // and names go into `#planData`, so main.ts mounts the storey switcher with the drawing, before
+  // the compiler is in; a storey picked is a use, which compiles. The facts line and the room facts
+  // are that storey's (`describeLevel`), as the live render's are (main.ts `updateAnalysis`).
+  const lowest = result.pages?.[0];
+  const pages = result.pages?.map((p) =>
+    p.name === undefined ? { level: p.level } : { level: p.level, name: p.name },
+  );
+  const level = lowest ? lowest.level : null;
+  const d = lowest ? describeLevel(whole, lowest.level) : whole;
+  const drawn = lowest ? lowest.svg : result.svg;
+  const vb = parseViewBox(/^<svg\b[^>]*\sviewBox="([^"]+)"/.exec(drawn)?.[1]);
+  if (!vb) fail(`${row.name}: the default example's SVG has no usable viewBox.`);
+  const { w, h } = vb;
+  // The part the first view frames, in viewBox units from the viewBox's corner: the drawing of a
+  // plan on `paper` (card SR4c), else the whole viewBox, which is the fit this page always had.
+  const frame = drawingFrame(source, result, lowest ? lowest.level : null);
+  const framed = (frame && stageFrame(vb, frame, { w, h })) ?? { x: 0, y: 0, w, h };
+  const num = (n) => Number(n.toFixed(3));
+  const caption = whole.caption ?? row.label;
+  // The size attributes are the stage's: a pixel size from the viewBox, what `adopt()` and
+  // `showSvgInStage` (src/viewer.ts) set on the live drawing, by one rule (`stageBox`,
+  // src/stage-size.js: the viewBox's shape, its longer side capped). A sheet's root carries its own
+  // paper size (`width="420mm"`); HTML would keep the first of two, so the root's own go first
+  // (card SR4c).
+  const px = stageBox(w, h);
+  const svg = drawn.replace(
+    /^<svg\b[^>]*>/,
+    (root) =>
+      `<svg data-prerendered role="img" aria-label="${escapeHtml(caption)}" width="${px.w}" height="${px.h}" ` +
+      (frame ? `data-frame="${frame.x} ${frame.y} ${frame.w} ${frame.h}" ` : "") +
+      `style="--vw: ${num(w)}; --vh: ${num(h)}; --fx: ${num(framed.x)}; --fy: ${num(framed.y)}; ` +
+      `--fw: ${num(framed.w)}; --fh: ${num(framed.h)}"` +
+      root.slice("<svg".length).replace(/\s(?:width|height)="[^"]*"/g, ""),
   );
 
   // The groups, in first-appearance order: the order main.ts's `EXAMPLE_GROUPS` derives too.
@@ -1201,11 +1226,17 @@ function prerenderIndex(rows, thumbs) {
   // `data-prerendered` lets index.html's head-script class `pg-other` hide the line for a visit
   // that opens another plan, as it hides the drawing. In the JSON every `<` is escaped, so no
   // text in it can close the <script> element.
-  const facts = `<span class="facts-line" data-prerendered>${escapeHtml(factsLine(source, d, null))}</span>`;
+  const facts = `<span class="facts-line" data-prerendered>${escapeHtml(factsLine(source, d, level))}</span>`;
   // (The JSON's element is index.html's own: this script writes no element of that kind.)
   // `warnings`: the count main.ts's status rests on ("ready", or "N warnings"), from this compile.
+  // `pages`: the storeys (number and name) of a plan with `level` blocks, the switcher's buttons.
   const warnings = (result.diagnostics ?? []).filter((x) => x.severity === "warning").length;
-  const data = escapeJsonLd({ source, summary: d, warnings });
+  // `builtIns`: every showcase plan's fingerprint (card SR4c, finding M1), so a link to one, or a
+  // draft of one, is known word for word without loading its source (src/source-digest.js).
+  const builtIns = showcaseDigests(repo, rows);
+  const data = escapeJsonLd(
+    pages ? { source, summary: d, warnings, pages, builtIns } : { source, summary: d, warnings, builtIns },
+  );
 
   // Function replacements: neither the SVG nor a label may splice `$&` back in (v1.36).
   writeFileSync(
@@ -1235,6 +1266,24 @@ const core = await loadCore();
 const world = core.makeVirtualWorld(playgroundLibs(repo));
 const compile = (source, opts = {}) => core.compile(source, { ...opts, world });
 const describe = (source, opts = {}) => core.describe(source, { ...opts, world });
+/**
+ * Where a plan on `paper` frames its drawing first (card SR4c, the coordinator's ruling on M2): the
+ * viewBox of `compile(…, { drawingOnly: true })` (owner ruling SR-D6's drawing, dimensions and north
+ * arrow included), on the storey `level` (null: a plan with no `level` blocks), in the sheet's own
+ * units. Null for a plan with no `paper` (`result`, its full compile, has no sheet), or when that
+ * compile has errors: the page then fits the whole sheet, as it always did. The playground's worker
+ * measures the same box for a plan opened there (src/compile-worker.ts `drawingFrames`).
+ */
+function drawingFrame(source, result, level) {
+  const page = level === null ? undefined : result.pages?.find((p) => p.level === level);
+  if (!(page ? page.scene : result.scene)?.sheet) return null;
+  const only = compile(source, { drawingOnly: true });
+  if (only.errors.length > 0 || !only.svg) return null;
+  const svg = level === null ? only.svg : only.pages?.find((p) => p.level === level)?.svg;
+  return parseViewBox(svg ? /^<svg\b[^>]*\sviewBox="([^"]+)"/.exec(svg)?.[1] : null);
+}
+/** One storey's facts out of a whole plan's (`arch describe --level N`; main.ts narrows the same way). */
+const describeLevel = (summary, level) => core.describeLevel(summary, level);
 const fonts = collectFontFaces(TOKEN_BLOCK);
 
 mkdirSync(join(outDir, "examples", "thumbs"), { recursive: true });
@@ -1280,7 +1329,7 @@ for (const row of rows) {
   // blank tile among them is worse than a build that stops and says which one.
   let thumb;
   try {
-    thumb = thumbSvg(compile, source);
+    thumb = planThumb(compile, source);
   } catch (err) {
     failures.push(`${row.name}: no thumbnail — ${err instanceof Error ? err.message : String(err)}`);
     continue;
@@ -1316,7 +1365,7 @@ writeFileSync(
   "utf8",
 );
 writeFileSync(join(outDir, "sitemap.xml"), sitemap(rows, dates), "utf8");
-const prerendered = prerenderIndex(rows, thumbs);
+const prerendered = prerenderIndex(rows, readDefaultRow(), thumbs);
 
 // /llms.txt for THIS host: a pointer, not a copy. The agent-facing context lives once, on the
 // docs site (`llms.txt`, `llms-full.txt`, `/agents`); duplicating it here would be a second

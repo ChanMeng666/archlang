@@ -112,18 +112,21 @@ suite("title hidden", () => {
 });
 
 suite("the band a hidden mark leaves is free", () => {
-  // A4 landscape at 1:50: 180 mm of drawing height less the band, in plan mm.
-  const SHEET = 210 - 2 * SHEET_MM.margin;
+  // A4 landscape at 1:50: 195 mm of drawing height below the top margin, less the band, in plan mm.
+  // The band stands in the bottom margin (card SR7.1e), which without it keeps its 15 mm.
+  const SHEET = 210 - SHEET_MM.margin;
   const roomOf = (h: number): string => `room id=a at (0,0) size 4000x${h} label "A"`;
   const rows = 2; // PROJECT, SCALE
   const fullBand = chromeBandDepth(SHEET_MM.ref, rows);
-  const tall = (SHEET - fullBand) * 50 + 500;
+  // 100 past what the band leaves; within the 15 mm (750) margin the bare sheet keeps instead.
+  const tall = (SHEET - fullBand) * 50 + 100;
 
   it("the fit measures each band it draws, and none when none is drawn", () => {
     expect(chromeBandDepth(SHEET_MM.ref, 0, true)).toBe(0);
     // The bar alone holds a band open; two title rows are taller than it, so they set the depth.
     expect(chromeBandDepth(SHEET_MM.ref, 0)).toBeGreaterThan(0);
     expect(chromeBandDepth(SHEET_MM.ref, rows, true)).toBe(fullBand);
+    expect(fullBand * 50 - 100).toBeGreaterThan(SHEET_MM.margin * 50);
   });
 
   it("a plan that overflows with its marks fits without them", () => {

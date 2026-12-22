@@ -13,13 +13,16 @@
  *
  * Candidates run along each walled edge of the room, back to the wall (so the catalogued depth
  * runs away from it, and the rotation is the one that faces the room):
- *   - a rectangular room uses the `in <room> anchor <a> flush` form, and its footprint is
- *     reproduced with `placeInRoom`'s own arithmetic (`elements/furniture.ts`): the anchored
- *     edge(s) on the inner wall face, the rotation derived from the one anchored edge the
+ *   - a rectangular room with no polygon outline, absolute or relational alike (every room is
+ *     placed before any piece reads it), uses the `in <room> anchor <a> flush` form, and its
+ *     footprint is reproduced with `placeInRoom`'s own arithmetic (`elements/furniture.ts`): the
+ *     anchored edge(s) on the inner wall face, the rotation derived from the one anchored edge the
  *     footprint's aspect allows;
- *   - a `polygon` room, whose `anchor` reaches only its outermost runs, and a relational room get
+ *   - any room with a polygon outline (`poly`: a `polygon` room, whose `anchor` reaches only its
+ *     outermost runs, and a circle or arc-edged room, which carries its ring there too) gets
  *     `at (x,y) … rotate … in <room>` with the coordinates on the plan grid, taken from the
- *     ring's axis-aligned edges and the wall face behind each.
+ *     ring's axis-aligned edges and the wall face behind each. So does a room the layout could
+ *     not place, read on the rectangle its `at` and `size` give.
  * Pure, bounded by the room's edge count times the plan's doors, walls and furniture.
  */
 
@@ -37,12 +40,16 @@ import {
 } from "../analyze.js";
 import type { FurnitureAnchor } from "../ast.js";
 import { defaultFootprint, frontClearanceMm, requiresWall } from "../fixtures-catalog.js";
-import { doorLeaves, sectorIntersectsRect, segmentsOfWall } from "../geometry.js";
+import { doorLeaves, segmentsOfWall } from "../geometry.js";
+import { sectorIntersectsRect } from "../geometry/swing-overlap.js";
 import { pointInPolygon } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
-import { type BBox, doorLandingRect, rectsOverlap, wallIntrusionDepth } from "../geometry/rect.js";
+import { type BBox, doorLandingRect, rectsOverlap } from "../geometry/rect.js";
+import { wallIntrusionDepth } from "../geometry/wall-intrusion.js";
 import type { RFurniture, RRoom } from "../ir.js";
 import { fmt2 } from "../num-format.js";
+import { backEdgeOfDeg } from "../algebra/d4.js";
+import type { Strip } from "../furniture-relation.js";
 import { clearancesClear, roomOf, wcWorld } from "./clearance-measure.js";
 import { wcZoneClear } from "./wc-front-zone.js";
 import type { LintContext } from "./context.js";
@@ -115,7 +122,21 @@ export function placementClear(
  * edge to back onto; no clear run on any; the grid snaps the footprint to nothing; or a run
  * that IS clear at exact coordinates, which the grid only lets `at` reach off the wall face.
  */
-export type PasteFailure = "no-wall" | "no-room" | "grid" | "grid-offset" | "squeeze" | "raises" | "unverified";
+export type PasteFailure =
+  | "no-wall"
+  | "no-room"
+  | "grid"
+  | "grid-offset"
+  | "squeeze"
+  | "raises"
+  | "unverified"
+  /** The set leaves its hob without the worktop either side (`W_HOB_NO_LANDING`, CV11) and no run here holds the landed set. */
+  | "no-landing"
+  /** As `no-landing`, but a run holds the landed set and the set was refused: it raises another code,
+   *  or it would quote a different word for an item (`withClearances`). */
+  | "landing-refused"
+  /** As `no-landing`, but the landed set's check found the clearance allowance spent (`withClearances`). */
+  | "landing-unverified";
 
 /**
  * The statement that places one `category` fixture clear in `room`, or why there is none.
@@ -202,7 +223,9 @@ export function pasteFixture(
     return { failure: walled ? "no-room" : "no-wall" };
   }
 
-  // A ring the room's own: a polygon's vertices, or a relational room's resolved rectangle.
+  // A ring of the room's own: its `poly` (a polygon's vertices, a circle's or an arc-edged room's
+  // ring), or the `at`/`size` rectangle of a room the layout could not place (a placed rectangle
+  // with no `poly`, relational or not, took the anchored form above).
   const ring = roomRing(room);
   // `at` is snapped by the resolver; try the face rounded to the nearest module and then
   // rounded into the room, and let the checks pick.
@@ -359,6 +382,88 @@ export function pasteLandingRun(
     }
   }
   return null;
+}
+
+/** One side of a hob a landing counter is pasted on: its strip (`hobLandings`), the run it lands
+ *  on now, and the figure it needs. */
+export interface LandingNeed {
+  strip: Strip;
+  landing: number;
+  /** Where the next counter past the run begins (`hobLandings`), or `null`. */
+  next: number | null;
+  need: number;
+}
+
+/**
+ * Statements that give hob `hob` the landing each of `needs` asks (`W_HOB_NO_LANDING`'s hint,
+ * product roadmap RM9.6, coverage class CV11): per side short of its figure, one `counter` against
+ * the wall the hob backs onto, abutting the end of the run that side lands on now (the hob's face
+ * when it lands on none), as deep as the hob and as long as the shortfall rounded up to the plan
+ * grid, or, where another counter begins inside the figure, as long as the gap to it. Each is
+ * quoted `against <room>.<edge> offset <mm>` (the edge the hob's back faces), stands where the
+ * resolver puts it (its back on that wall's face), and is checked as {@link pasteLandingRun} checks
+ * a piece (on the room's floor, backed by a wall, {@link placementClear} with the pieces before it
+ * standing). Whether the hob then lands is the caller's to measure. `null` when the room is not a
+ * placed rectangle with an authored id, or a piece has no wall the form reads or does not clear.
+ * Bounded by `needs` (two) placement checks.
+ */
+export function pasteLandingCounters(
+  ctx: LintContext,
+  room: RRoom,
+  hob: RFurniture,
+  needs: readonly LandingNeed[],
+): { stmts: string[]; pieces: RFurniture[] } | null {
+  if (!runRoom(room) || room._idAuthored !== true || room._instance !== undefined) return null;
+  const box = ctx.roomRects.get(room.id);
+  if (box === undefined) return null;
+  const g = ctx.ir.grid;
+  const rect = { x: room.at.x, y: room.at.y, w: room.size.w, h: room.size.h };
+  const edge = backEdgeOfDeg(hob.rotate);
+  const horizontal = edge === "top" || edge === "bottom";
+  const lo = horizontal ? rect.x : rect.y;
+  const depth = horizontal ? hob.size.h : hob.size.w;
+  const rotate = rotateForBackEdge(edge);
+  let here = ctx;
+  const stmts: string[] = [];
+  const pieces: RFurniture[] = [];
+  for (const { strip, landing, next, need } of needs) {
+    const short = need - landing;
+    if (short <= 0) continue;
+    // A counter past a gap the figure reaches: fill the gap, so the run goes on through it; a gap
+    // the grid would snap away from it is not filled.
+    const gap = next !== null && next < need ? next - landing : null;
+    if (gap !== null && g > 0 && Math.abs(gap / g - Math.round(gap / g)) > 1e-9) return null;
+    const len = gap ?? (g > 0 ? Math.ceil(short / g) * g : short);
+    const sign = strip.u.x !== 0 ? strip.u.x : strip.u.y;
+    const start = strip.face + sign * landing;
+    const s0 = Math.min(start, start + sign * len);
+    const s1 = Math.max(start, start + sign * len);
+    const back = againstEdgeBack(ctx, rect, edge, s0, s1);
+    if (back === null) return null;
+    const n0 = edge === "top" || edge === "left" ? back : back - depth;
+    const fr = horizontal ? { x: s0, y: n0, w: len, h: depth } : { x: n0, y: s0, w: depth, h: len };
+    if (
+      !rectInRoomBox(fr, box) ||
+      backingWallForRoomEdge(fr, edge, ctx.ir.walls, ctx.rules.fixtureWallTolMm, ctx.wallSegs) === null ||
+      !placementClear(here, fr, "counter", rotate)
+    )
+      return null;
+    stmts.push(
+      `furniture counter against ${room.id}.${edge} offset ${fmt2((s0 + s1) / 2 - lo)} size ${fmt2(len)}x${fmt2(depth)}`,
+    );
+    const piece = {
+      kind: "furniture",
+      id: `hint-landing-${pieces.length + 1}`,
+      category: "counter",
+      at: { x: fr.x, y: fr.y },
+      size: { w: fr.w, h: fr.h },
+      rotate,
+      room: room.id,
+    } as RFurniture;
+    pieces.push(piece);
+    here = { ...here, furniture: [...here.furniture, piece] };
+  }
+  return stmts.length > 0 ? { stmts, pieces } : null;
 }
 
 /**

@@ -7,12 +7,17 @@
  *   GET  /v/<render>/svg/<p>    the same drawing pinned to one compiler: the only immutable path
  *   POST /check                 a plan linted: the `arch lint --json` document (card CR10)
  *   GET  /                      the `read_me` text
+ *   GET  /.well-known/openai-apps-challenge   OpenAI's domain-verification token as text; 404 while unset
+ *
+ * `npm run gen:mcp-http-contract` reads these routes from `route()` below, and this table for their
+ * summaries, into the OpenAPI contract `packages/mcp-worker/http-contract.openapi.json` (card AF49).
  *
  * Bounded before any compile work, by counts, never by a clock: a body over
- * {@link BODY_CAP_BYTES} or any tool argument (or `/check` source) over {@link SOURCE_CAP_BYTES}
- * gets `E_INPUT_TOO_LARGE`, and an address over its request rate gets `E_RATE_LIMITED`, both as
- * data. `compile()`'s own budgets stay counts; a Worker that runs out of CPU anyway fails with the
- * platform's 5xx, which is never presented as a diagnostic.
+ * {@link BODY_CAP_BYTES}, a JSON-RPC batch over {@link MAX_BATCH_MESSAGES}, or any tool argument
+ * (or `/check` source) over {@link SOURCE_CAP_BYTES} is refused before compile work. An address
+ * over its message rate gets `E_RATE_LIMITED` as data. `compile()`'s own budgets stay counts; a
+ * Worker that runs out of CPU anyway fails with the platform's 5xx, which is never presented as a
+ * diagnostic.
  *
  * Nothing logs a body or a source. Each MCP message writes one Analytics Engine data point holding
  * its method and tool name, and each `/check` one holding `check` and its profile name, each from a
@@ -32,9 +37,11 @@ import {
 } from "@chanmeng666/archlang";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { decodePlanHashWeb } from "@chanmeng666/archlang/share";
+import { hostedDiagnostic } from "./hosted-fixes.js";
 import {
   BODY_CAP_BYTES,
   CHECK_PER_PERIOD,
+  MAX_BATCH_MESSAGES,
   MCP_PER_PERIOD,
   MCP_PAYLOAD_CAP_CHARS,
   RATE_PERIOD_SECONDS,
@@ -64,7 +71,7 @@ const CORS: Record<string, string> = {
   "access-control-allow-methods": "GET, HEAD, POST, OPTIONS",
   "access-control-allow-headers":
     "content-type, accept, if-none-match, mcp-protocol-version, mcp-session-id, last-event-id",
-  "access-control-expose-headers": "etag, content-location",
+  "access-control-expose-headers": "etag, content-location, x-archlang-check-scope",
   "access-control-max-age": "86400",
 };
 
@@ -81,7 +88,7 @@ const jsonResponse = (body: unknown, status: number, extra: Record<string, strin
   });
 
 /** The `{ ok:false, diagnostics }` envelope every tool result uses, around one diagnostic. */
-const envelope = (d: Diagnostic) => ({ ok: false, diagnostics: [diagnosticToJson("", d)] });
+const envelope = (d: Diagnostic) => ({ ok: false, diagnostics: [hostedDiagnostic(diagnosticToJson("", d))] });
 
 /**
  * The caller's address, for the rate limiters only: it is never stored or logged. Many callers can
@@ -139,7 +146,12 @@ export const KNOWN_TOOLS: ReadonlySet<string> = new Set([
   "suggest",
   "complete",
   "explain",
+  "reference",
   "link",
+  "impact",
+  "reroll",
+  "fmt",
+  "ast",
   "read_me",
 ]);
 
@@ -152,6 +164,7 @@ export type Refusal =
   | "rate-limited /mcp"
   | "rate-limited /svg/"
   | "too-large body"
+  | "too-many messages"
   | "too-large argument"
   | "too-large payload"
   | "rate-limited /check"
@@ -203,7 +216,7 @@ export const RESULT_TOOLS: ReadonlySet<string> = new Set(["compile", "describe",
 /** The most codes one result point holds. */
 export const MAX_RESULT_CODES = 20;
 
-/** How a diagnosing call ended: it ran clean or with warnings, it found an error, or it never ran. */
+/** How a diagnosing call ended: it ran clean or with warnings, it found an error, or it was refused (it never ran, or a fault the tool caught). */
 export type ResultOutcome = "ok" | "error" | "refused";
 
 /**
@@ -222,7 +235,8 @@ export function resultCodes(diagnostics: unknown): string[] {
 
 /**
  * A JSON-RPC reply to a diagnosing call, read as its outcome and codes: a protocol error, or a
- * result the SDK marked `isError` (arguments the tool's schema refused), never ran; otherwise the
+ * result marked `isError` (arguments the tool's schema refused, or since RM9.18 a fault `guarded`
+ * caught, whose payload says `error_kind: "internal"`), counts as refused; otherwise the
  * JSON payload's `ok: false`, or an error-severity diagnostic in it, is an error.
  */
 export function readResult(reply: unknown): { outcome: ResultOutcome; codes: string[] } {
@@ -394,6 +408,17 @@ function refuseOversize(parsed: unknown): Response | undefined {
   return jsonResponse(Array.isArray(parsed) ? replies : replies[0], 200);
 }
 
+/** The common `/mcp` rate refusal, used by the envelope charge and each additional batch charge. */
+function mcpRateLimited(env: Env): Response {
+  countRefusal(env, "rate-limited /mcp");
+  const d = rateLimited("/mcp", MCP_PER_PERIOD, RATE_PERIOD_SECONDS);
+  return jsonResponse(
+    { jsonrpc: "2.0", id: null, error: { code: -32000, message: d.message, data: envelope(d) } },
+    429,
+    { "retry-after": String(RATE_PERIOD_SECONDS) },
+  );
+}
+
 async function handleMcp(req: Request, env: Env, origin: string, assets: HostedAssets): Promise<Response> {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST")
@@ -409,15 +434,7 @@ async function handleMcp(req: Request, env: Env, origin: string, assets: HostedA
 
   if (!(await allowed(env.RATE_MCP, req))) {
     await discardBody(req);
-    countRefusal(env, "rate-limited /mcp");
-    const d = rateLimited("/mcp", MCP_PER_PERIOD, RATE_PERIOD_SECONDS);
-    return jsonResponse(
-      { jsonrpc: "2.0", id: null, error: { code: -32000, message: d.message, data: envelope(d) } },
-      429,
-      {
-        "retry-after": String(RATE_PERIOD_SECONDS),
-      },
-    );
+    return mcpRateLimited(env);
   }
 
   const body = await readCapped(req, BODY_CAP_BYTES);
@@ -439,12 +456,31 @@ async function handleMcp(req: Request, env: Env, origin: string, assets: HostedA
       400,
     );
   }
+  const messages = Array.isArray(parsed) ? parsed : [parsed];
+  if (messages.length > MAX_BATCH_MESSAGES) {
+    countRefusal(env, "too-many messages");
+    return jsonResponse(
+      {
+        jsonrpc: "2.0",
+        id: null,
+        error: {
+          code: -32600,
+          message: `Batch has ${messages.length} messages; this host accepts at most ${MAX_BATCH_MESSAGES} per request`,
+        },
+      },
+      400,
+    );
+  }
+  // The first message used the envelope's early charge above. Charge every additional message
+  // before argument scans, telemetry or server construction, so a batch cannot bypass the guard.
+  for (let i = 1; i < messages.length; i++) {
+    if (!(await allowed(env.RATE_MCP, req))) return mcpRateLimited(env);
+  }
   const refused = refuseOversize(parsed);
   if (refused) {
     countRefusal(env, "too-large argument");
     return refused;
   }
-  const messages = Array.isArray(parsed) ? parsed : [parsed];
   count(env, messages);
   const calls = env.ANALYTICS ? diagnosingCalls(messages) : new Map<string, string>();
 
@@ -654,10 +690,30 @@ export function checkRequest(
 }
 
 /**
+ * What a `/check` report vouches for, sent with each report as its `x-archlang-check-scope` header,
+ * a structured-field dictionary (RFC 9651). `checked` is what ran: `lint`. `unchecked` lists what the
+ * report cannot vouch for: `compile`, the errors and warnings only compiling raises (two overlapping
+ * rooms, `W_ROOM_OVERLAP`, and the drawing budget, `E_DRAWING_LIMIT`, among them); `keep`, whether
+ * the plan holds its `keep` conditions; and `intent`, whether it meets a brief. `tools` names the MCP
+ * tools at `/mcp` that check them: `validate` with `strict: true` reports what only compiling raises,
+ * a broken hard keep included (the default grade, `W_KEEP_VIOLATED`), and checks the brief given as
+ * its `intent`; it does not report a broken soft keep, so `describe` gives `holds` for each keep of
+ * any grade.
+ */
+export const CHECK_SCOPE = "checked=lint, unchecked=(compile keep intent), tools=(validate describe)";
+
+/**
  * `POST /check`: the plan linted, answered with the document `arch lint --json` prints for it
  * (`lintReport`, the same keys and bytes; `rule` on each warning a ruleset number drives, card
  * RM1.6b). A checked plan is a 200 whatever it holds: `ok` says whether it passed. Imports are not
- * read (no World), so each `import` is `E_IMPORT_NOT_FOUND`, as the CLI reports a missing module.
+ * read (the hosted server reads no files), so each `import` is `E_IMPORT_NOT_FOUND`, as the CLI
+ * reports a missing module. It is lint alone: `ok` says the lint passed, not that the plan compiles
+ * clean, holds its `keep` conditions or meets a brief. The report leaves out the errors and warnings
+ * only compiling raises (`W_ROOM_OVERLAP`, the drawing budget's `E_DRAWING_LIMIT` and a broken hard
+ * keep's `W_KEEP_VIOLATED` among them), and no intent is read (a JSON body's other keys are ignored).
+ * For those, call the MCP tool `validate` at `/mcp` with `strict: true` and the brief as its
+ * `intent`. It reports a broken hard keep (the default grade) but not a soft one: `describe` gives
+ * `holds` for each keep of any grade. The report's `x-archlang-check-scope` header says so.
  */
 async function handleCheck(req: Request, url: URL, env: Env): Promise<Response> {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
@@ -687,7 +743,9 @@ async function handleCheck(req: Request, url: URL, env: Env): Promise<Response> 
   } catch {
     /* telemetry never fails a request */
   }
-  return jsonResponse(lintReport(ask.source, { profile: ask.profile, strict: ask.strict }), 200);
+  return jsonResponse(lintReport(ask.source, { profile: ask.profile, strict: ask.strict }), 200, {
+    "x-archlang-check-scope": CHECK_SCOPE,
+  });
 }
 
 // ---------------------------------------------------------------------------

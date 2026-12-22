@@ -190,6 +190,15 @@
       "twin": "../defect-corpus/clearances/hob-against-fridge.clean.arch"
     },
     {
+      "id": "clearances/hob-no-landing",
+      "column": "default",
+      "profile": null,
+      "expect": "W_HOB_NO_LANDING",
+      "rule": null,
+      "plan": "../defect-corpus/clearances/hob-no-landing.arch",
+      "twin": "../defect-corpus/clearances/hob-no-landing.clean.arch"
+    },
+    {
       "id": "clearances/hob-under-window",
       "column": "default",
       "profile": null,
@@ -325,6 +334,15 @@
       "twin": "../defect-corpus/stair-safety/foot-against-partition.clean.arch"
     },
     {
+      "id": "stair-safety/next-flight",
+      "column": "default",
+      "profile": null,
+      "expect": "W_STAIR_NO_TRANSFER",
+      "rule": null,
+      "plan": "../defect-corpus/stair-safety/next-flight.arch",
+      "twin": "../defect-corpus/stair-safety/next-flight.clean.arch"
+    },
+    {
       "id": "stair-safety/no-void-at-head",
       "column": "default",
       "profile": null,
@@ -442,6 +460,15 @@
       "twin": "cross-jurisdiction/access-wc-side-clearance.clean.arch"
     },
     {
+      "id": "cross-jurisdiction/cn-bedroom-narrow",
+      "column": "cross-jurisdiction",
+      "profile": "cn-residential-advisory",
+      "rule": "minRoomShortSideByUseMm.bedroom",
+      "expect": "W_ROOM_TOO_NARROW",
+      "plan": "cross-jurisdiction/cn-bedroom-narrow.arch",
+      "twin": "cross-jurisdiction/cn-bedroom-narrow.clean.arch"
+    },
+    {
       "id": "cross-jurisdiction/cn-double-bedroom-small",
       "column": "cross-jurisdiction",
       "profile": "cn-residential-advisory",
@@ -458,6 +485,15 @@
       "rule": "minEntryPassageWidthMm",
       "plan": "cross-jurisdiction/cn-entry-passage-narrow.arch",
       "twin": "cross-jurisdiction/cn-entry-passage-narrow.clean.arch"
+    },
+    {
+      "id": "cross-jurisdiction/cn-kitchen-small",
+      "column": "cross-jurisdiction",
+      "profile": "cn-residential-advisory",
+      "rule": "minRoomAreaByUseM2.kitchen",
+      "expect": "W_ROOM_TOO_SMALL",
+      "plan": "cross-jurisdiction/cn-kitchen-small.arch",
+      "twin": "cross-jurisdiction/cn-kitchen-small.clean.arch"
     },
     {
       "id": "cross-jurisdiction/cn-living-room-small",

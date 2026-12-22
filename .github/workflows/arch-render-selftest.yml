@@ -23,9 +23,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 20
+          check-latest: true
           cache: npm
 
       - name: Install dependencies (for the local tsx CLI)
@@ -87,3 +88,50 @@ jobs:
           [ "${FAILED}" = "1" ] || { echo "expected failed=1"; exit 1; }
 
           echo "arch-render self-test passed."
+
+      # In-place mode (card EMB.15): the file keeps its blocks, each under its image; a second
+      # run changes nothing. `commit: "false"`: the self-test never pushes.
+      - name: Write an in-place fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp selftest-tmp/fixture.md selftest-tmp/inplace.md
+
+      - name: Render in place (first run)
+        id: inplace1
+        uses: ./.github/actions/arch-render
+        with:
+          files: selftest-tmp/inplace.md
+          in-place: "true"
+          commit: "false"
+          use-local: "true"
+
+      - name: Snapshot the first run
+        shell: bash
+        run: sha256sum selftest-tmp/inplace.md selftest-tmp/inplace-*.svg > selftest-tmp/inplace.sha256
+
+      - name: Render in place (second run)
+        id: inplace2
+        uses: ./.github/actions/arch-render
+        with:
+          files: selftest-tmp/inplace.md
+          in-place: "true"
+          commit: "false"
+          use-local: "true"
+
+      - name: Assert the blocks stayed and the second run changed nothing
+        shell: bash
+        env:
+          CHANGED1: ${{ steps.inplace1.outputs.changed }}
+          CHANGED2: ${{ steps.inplace2.outputs.changed }}
+        run: |
+          set -euo pipefail
+          f=selftest-tmp/inplace.md
+          [ "$(grep -c '^```arch' "$f")" -eq 2 ] || { echo "the arch blocks must stay"; cat "$f"; exit 1; }
+          [ "$(grep -c '!\[' "$f")" -eq 2 ] || { echo "expected 2 image links"; cat "$f"; exit 1; }
+          test -f selftest-tmp/inplace-1.svg && test -f selftest-tmp/inplace-2.svg
+          [ "${CHANGED1}" = "true" ] || { echo "expected the first run to change the file"; exit 1; }
+          [ "${CHANGED2}" = "false" ] || { echo "expected the second run to change nothing"; exit 1; }
+          sha256sum -c selftest-tmp/inplace.sha256
+          test ! -e selftest-tmp/inplace.out.md
+          echo "arch-render in-place self-test passed."

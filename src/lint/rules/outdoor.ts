@@ -115,18 +115,20 @@ function boundsOfRing(ring: readonly Point[]): { x0: number; y0: number; x1: num
  * ## Why this is a boolean and not a "more than 0.5 m²" measurement
  *
  * The design asked for an area threshold. It is not implemented as one, deliberately.
- * There is no exact polygon-INTERSECTION-AREA primitive in this tree — `polygonsOverlap`
- * answers "do the interiors meet", not "by how much" — and a sampled or bbox-clipped
- * estimate would be a measured claim the geometry cannot actually back, in a project
- * whose standing rule is to refuse rather than approximate.
+ * `polygonsOverlap` answers "do the interiors meet", not "by how much". The one exact area
+ * measure of overlapping shapes is the union sweep in `src/analyze/room-union.ts` (the floor
+ * covered once by room outlines, straight and circular edges, charged to the step meter and
+ * omitted past its allowance), from which an overlap's area is the two areas less their
+ * union. This rule does not use it: a sampled or bbox-clipped estimate would be a claim the
+ * geometry cannot back, and an exact one adds a metered measurement the verdict does not need.
  *
  * The threshold turns out to buy nothing anyway. `polygonsOverlap` already requires more
  * than 1 mm of INTERIOR overlap on both axes, so the case a grace area was meant to
  * forgive — a patio drawn flush against the house, sharing the wall line exactly — does
  * not fire in the first place. The rule is exact, and it is the same predicate
  * `W_ROOM_OVERLAP` uses one element over, which is the strongest available argument that
- * it is the right one. If a measured deficit is ever wanted here, the honest way to get
- * it is a real polygon clipper, and that is a separate piece of work.
+ * it is the right one. If a measured deficit is ever wanted here, it comes from that union
+ * sweep, under the same allowance, never from an estimate.
  */
 export const outdoorOverlapsRoom: LintRule = {
   name: "outdoor-overlaps-room",

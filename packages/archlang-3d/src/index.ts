@@ -8,6 +8,7 @@ export type { AdaptOptions, AdaptResult, Refusal, RefusalCode, Warning3D } from 
 export { ARCHLANG_3D_VERSION, buildScene3D } from "./scene3d/build.js";
 export type { BuildOptions, Storey } from "./scene3d/build.js";
 export type * from "./scene3d/types.js";
+export { GROUND_Z_DEFAULT_RULE, GROUND_Z_RULES, GROUND_Z_TERRAIN_RULE } from "./scene3d/ground.js";
 export { validateScene3D } from "./scene3d/validate.js";
 export type { ValidationIssue } from "./scene3d/validate.js";
 export { um, umPoint } from "./units.js";
@@ -38,6 +39,7 @@ export {
 } from "./mesh/t0.js";
 export type { Part, SectionShape } from "./mesh/t0.js";
 export {
+  BALCONY_RAIL_PALETTE,
   FENCE_PALETTE,
   FINISH_PALETTE,
   FLOOR_FINISH_RULES,
@@ -66,9 +68,15 @@ export {
 } from "./materials.js";
 export type { FloorFinish, GroundTint, KindMaterial, MaterialSlot, SlotMaterial } from "./materials.js";
 export {
+  BALCONY_RAIL_HEIGHT_MM,
+  BALCONY_RAIL_PROFILE,
+  balconyRailPieces,
+  CORE_RAIL_PITCH_MM,
+  CORE_RAIL_POSTS,
   CORE_POST_PITCH_MM,
   CORE_POSTS_PER_RUN,
   corePostCount,
+  extentInBox,
   FENCE_HEIGHT_MM,
   FENCE_PROFILES,
   fenceColour,
@@ -79,8 +87,19 @@ export {
   MAX_FENCE_REPEAT,
   OUTDOOR_MM,
   outdoorColour,
+  voidRailPieces,
 } from "./mesh/outdoor.js";
-export type { FenceProfile } from "./mesh/outdoor.js";
+export type { FenceProfile, VoidRailBand } from "./mesh/outdoor.js";
+export { drawView, MAX_VIEW_LOOKS, SIDES } from "./section/draw.js";
+export type {
+  DrawnView,
+  DrawOptions,
+  DrawRefusal,
+  DrawRefusalCode,
+  DrawResult,
+  Side,
+  ViewAsk,
+} from "./section/draw.js";
 export { FLOOR_LIFT_UM, FLOOR_OVERLAP_MIN_UM2, floorLifts, floorOverlaps, overlapArea } from "./scene3d/overlap.js";
 export type { FloorOverlap } from "./scene3d/overlap.js";
 export type { Mesh3D, MeshNode, NodeKind, Shell, Stage } from "./mesh/types.js";
@@ -132,3 +151,6 @@ export {
   ZOOM,
 } from "./replay/camera.js";
 export type { Box, EndCamera, FrameCamera, Orbit, PresetName, Vec3, ViewScene } from "./replay/camera.js";
+export { walkBuilding, walkFloor } from "./replay/walk.js";
+export { walkRoute } from "./replay/walk-route.js";
+export type { WalkFloor, WalkPose, WalkStop } from "./replay/walk.js";

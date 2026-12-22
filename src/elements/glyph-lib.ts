@@ -62,6 +62,7 @@
 import type { Point } from "../ast.js";
 import { rectRing } from "../geometry/polygon.js";
 import { type Arc, type ArcOpeningSpan, arcOpeningSpan, arcPieces, spanArc } from "../geometry/arc.js";
+import { MODEL_RANGE_MM } from "../num-format.js";
 import type { LineWeight, PathEdge, PathLoop, RenderSizes, SceneNode, ScenePrim } from "../scene.js";
 import { weightWidth } from "../scene.js";
 import type { Theme } from "../theme.js";
@@ -616,6 +617,23 @@ export function ovalPath(cx: number, cy: number, rx: number, ry: number): PathLo
       arc(A, 0, eu, 0, r1),
     ],
   };
+}
+
+/**
+ * Rise of a horizontal band centred across the footprint, or zero (a straight edge in
+ * {@link bulgeArc}). DXF rounds ARC angles to four decimal degrees. At radius R the resulting
+ * endpoint error is at most R × half a tick in radians. Keep that below the bow's own rise.
+ * With half-chord c and rise h, R = (c² + h²) / (2h), so this limits c/h at any scale.
+ *
+ * Also leave room for the centre, even after a quarter-turn. The apex is within half the
+ * depth of the footprint centre and the arc centre is another R away along that same axis.
+ */
+export function bandSagitta(r: Rect, chord: number, rise: number): number {
+  const halfTick = (0.00005 * Math.PI) / 180;
+  const extent = Math.max(Math.abs(r.x + r.w / 2), Math.abs(r.y + r.h / 2));
+  const maxRadius = Math.min(rise / halfTick, MODEL_RANGE_MM - extent - r.h / 2);
+  const c = chord / 2;
+  return c * c + rise * rise <= 2 * rise * maxRadius ? rise : 0;
 }
 
 /**

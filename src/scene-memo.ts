@@ -40,9 +40,11 @@
 import type { ResolvedPlan } from "./ir.js";
 import type { Registry, Runtime } from "./registry.js";
 import { BUILTIN_RUNTIME } from "./registry.js";
-import type { Scene } from "./scene.js";
+import { AREA_BASIS_NOTE, type Scene } from "./scene.js";
 import { carryDrawnAutoDims, carryDrawnLeaders, toScene } from "./scene-build.js";
 import type { CompileOptions } from "./types.js";
+import { drawFits, labelSteps, labelsStopped, MAX_LABEL_WORK, meterDraw, storeyDrawn } from "./draw-meter.js";
+import { noteAnalysisSteps } from "./analysis-steps.js";
 
 /** A memoised Scene: read-only, without the DXF projections a copy does not carry. */
 export type SharedScene = Omit<Scene, "walls" | "parts">;
@@ -68,6 +70,8 @@ interface DrawKey {
 interface Entry extends DrawKey {
   ir: ResolvedPlan;
   scene: SharedScene;
+  /** What drawing it counted on the drawing's meter (`src/draw-meter.ts`), when it was drawn under one. */
+  used?: readonly number[];
 }
 
 const entries: Entry[] = [];
@@ -96,9 +100,9 @@ function find(ir: ResolvedPlan, key: DrawKey): Entry | undefined {
 const tooHeavy = (scene: { nodes: readonly unknown[] }): boolean => scene.nodes.length > SCENE_MEMO_MAX_SCENE_NODES;
 
 /** Keep `scene`, then drop the oldest until both bounds hold (the newest always fits on its own). */
-function keep(ir: ResolvedPlan, key: DrawKey, scene: SharedScene): void {
+function keep(ir: ResolvedPlan, key: DrawKey, scene: SharedScene, used?: readonly number[]): void {
   if (tooHeavy(scene)) return;
-  entries.push({ ...key, ir, scene });
+  entries.push({ ...key, ir, scene, ...(used ? { used } : {}) });
   nodesKept += scene.nodes.length;
   while (entries.length > SCENE_MEMO_MAX || nodesKept > SCENE_MEMO_MAX_NODES) {
     nodesKept -= entries.shift()!.scene.nodes.length;
@@ -116,10 +120,7 @@ export function memoScene(
 ): SharedScene {
   const key = drawKey(opts, runtime);
   if (key === undefined) return toScene(ir, opts, runtime);
-  if (!asked.some((k) => sameKey(k, key))) {
-    if (asked.length >= ASKED_MAX) asked.shift();
-    asked.push(key);
-  }
+  ask(key);
   const hit = find(ir, key);
   if (hit) {
     hits++;
@@ -130,15 +131,82 @@ export function memoScene(
   return scene;
 }
 
+/** Remember `key` as asked for, so the pipeline offers what it draws under it. */
+function ask(key: DrawKey): void {
+  if (!asked.some((k) => sameKey(k, key))) {
+    if (asked.length >= ASKED_MAX) asked.shift();
+    asked.push(key);
+  }
+}
+
+/**
+ * {@link memoScene} held to the drawing's caps (`src/draw-meter.ts`, card RM9.130), for `lint()`'s own
+ * drawing: the storey counts against a storey's caps, and against what the whole caps leave after
+ * `spent`, the counts of the storeys this `lint()` run drew before it. Within them, the counts are
+ * added to `spent` and the Scene returned; past one, `null`, nothing is added and nothing kept. Never
+ * throws. A Scene the memo already holds is held to the counts it was drawn with (`compile()`'s offer
+ * keeps them), so the verdict is the same whether it is drawn here or handed back; one held without
+ * them (offered outside a drawing) is drawn here again.
+ *
+ * Held to the room-label relocation's cap as well (`MAX_LABEL_WORK`, card RM9.152), past which
+ * `compile()` only stops relocating; what that count reached, to the cap at most, is noted in steps to the analysis tally
+ * (`src/analysis-steps.ts`), on a hit as on a drawing, so `reroll()` charges each proof the relocation
+ * its twin's `lint()` repeats.
+ */
+export function meteredScene(
+  ir: ResolvedPlan,
+  opts: CompileOptions,
+  runtime: Runtime,
+  spent: number[],
+): SharedScene | null {
+  const key = drawKey(opts, runtime);
+  if (key !== undefined) ask(key);
+  const hit = key === undefined ? undefined : find(ir, key);
+  if (hit?.used) {
+    noteLabels(hit.used);
+    if (!drawFits(hit.used, spent)) return null;
+    hits++;
+    add(spent, hit.used);
+    return hit.scene;
+  }
+  let scene: Scene | undefined;
+  const { used, signal } = meterDraw(
+    () => {
+      scene = toScene(ir, opts, runtime);
+    },
+    undefined,
+    spent,
+    true,
+  );
+  noteLabels(used);
+  if (signal || scene === undefined) return null;
+  add(spent, used);
+  if (hit) hit.used = used;
+  else if (key !== undefined) keep(ir, key, scene, used);
+  return scene;
+}
+
+/** Note a drawing's room-label relocation count, to its cap at most, in steps. */
+function noteLabels(used: readonly number[]): void {
+  noteAnalysisSteps(labelSteps(Math.min(used[3] ?? 0, MAX_LABEL_WORK)));
+}
+
+function add(spent: number[], used: readonly number[]): void {
+  for (let k = 0; k < spent.length; k++) spent[k] = spent[k]! + (used[k] ?? 0);
+}
+
 /**
  * Offer a Scene the pipeline has just drawn with `toScene(ir, opts, runtime)` and is about to
  * hand out. Kept as a deep copy, and only when a {@link memoScene} call has asked for this key.
- * Call it before anything reads or writes the Scene.
+ * Call it before anything reads or writes the Scene. Never kept when the storey's room-label
+ * relocation stopped at its cap (`labelsStopped`, card RM9.178): no other caller draws it that way.
  */
 export function offerScene(ir: ResolvedPlan, opts: CompileOptions, runtime: Runtime, scene: Scene): void {
   const key = drawKey(opts, runtime);
   if (key === undefined || tooHeavy(scene) || !asked.some((k) => sameKey(k, key)) || find(ir, key)) return;
-  keep(ir, key, copyScene(scene));
+  if (labelsStopped()) return;
+  // What the storey counted on the drawing's meter, which `compile()` is drawing it under.
+  keep(ir, key, copyScene(scene), storeyDrawn());
 }
 
 /**
@@ -148,8 +216,9 @@ export function offerScene(ir: ResolvedPlan, opts: CompileOptions, runtime: Runt
  */
 function copyScene(scene: Scene): SharedScene {
   const data = scene as unknown as Record<string, unknown>;
-  const out: Record<string, unknown> = {};
+  const out: Record<PropertyKey, unknown> = {};
   for (const k of Object.keys(data)) if (k !== "walls") out[k] = copyData(data[k]);
+  if (scene[AREA_BASIS_NOTE] !== undefined) out[AREA_BASIS_NOTE] = scene[AREA_BASIS_NOTE];
   carryDrawnAutoDims(scene, out, copyData);
   carryDrawnLeaders(scene, out, copyData);
   return out as unknown as SharedScene;

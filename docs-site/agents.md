@@ -1,8 +1,14 @@
+<script setup>
+import SimDemo from "./.vitepress/theme/components/SimDemo.vue";
+</script>
+
 # Use ArchLang from an AI agent
 
 ArchLang is built to be driven by an AI agent end-to-end — **through its CLI**, with no server and
 nothing to configure. An agent can learn the whole language, author a plan, render it, and **verify
 it matches intent without ever looking at an image** — token-cheap and in any harness.
+
+<SimDemo which="cli" />
 
 ## No install
 
@@ -40,11 +46,11 @@ instead, add it with `claude mcp add` as above and disable the plugin's.
 - `archlang-export`: deliver SVG, PNG, PDF or DXF files, with paper size, scale and storeys.
 - `archlang-review-plan`: check a plan (lint profiles, the intent gate, suggestions) without editing it.
 
-To see what agents produce from a one-paragraph brief, open the [agent gallery](/gallery).
+To see what an agent produced from one-paragraph briefs, open the [agent gallery](/gallery).
 
 Then ask in plain language; the agent writes the `.arch`, compiles it, and checks it with `lint` and `describe`:
 
-- *"Design a one-bedroom flat of about 54 m²: a 32 m² living/kitchen, a 10 m² bedroom and a 10 m² bathroom, with the front door on the north wall."*
+- *"Design a one-bedroom flat with 52 m² of room area measured to wall centrelines: a 32 m² living/kitchen, a 10 m² bedroom and a 10 m² bathroom, with the front door on the north wall."*
 - *"Draw a two-storey, two-bedroom house, 8 m × 6 m, with a stair linking the floors, and give me one SVG per storey."*
 - *"Export that plan as DXF."*
 
@@ -69,7 +75,7 @@ archlang context          # == llms-full.txt
 ```
 
 Take one slice of it when that is all you need: `archlang context --section errors` prints just the
-diagnostic catalog: the catalog alone is about 75 KB, where the bundle is about 180 KB in all. The
+diagnostic catalog: the catalog alone is about 83 KB, where the bundle is about 180 KB in all. The
 sections are `spec` (the language), `workflow` (the agent loop), `cli` (every command) and
 `errors`. If you only need the language, `archlang spec` prints the [one-page spec](/spec).
 
@@ -188,7 +194,7 @@ Every top-level docs page also serves its raw markdown at `/<route>.md` (e.g. [`
 A page can compile a plan in the reader's browser, with no server. Import `compile` from the
 core's pinned jsDelivr `+esm` URL and set the SVG yourself; that form works in a Claude Code
 artifact. Or load `https://archlang.uk/arch-plan.js` and write
-`<arch-plan src="https://archlang.uk/examples/studio.arch"></arch-plan>`. Both are on
+`<arch-plan src="https://archlang.uk/examples/first-room.arch"></arch-plan>`. Both are on
 [Embed a floor plan in a web page](/embed).
 
 ## Also

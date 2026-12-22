@@ -6,11 +6,12 @@
  * behavior unchanged).
  */
 
-import { writeFileSync, existsSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 import { spawnSync } from "node:child_process";
 import {
   compile,
+  lint,
   renderPng,
   renderPngFromSvg,
   renderAscii,
@@ -28,14 +29,16 @@ import {
   type Args,
   type CliIo,
   type Format,
+  type OverlayName,
   EXIT,
   asciiCharset,
   baseDirOf,
-  ensureOutputDir,
   hasErrors,
   makeNodeWorld,
   nodeIo,
+  parseOverlays,
   readInput,
+  writeOutput,
 } from "./io.js";
 
 /** Pick the package manager from the environment (lockfiles / npm_config_user_agent). */
@@ -107,7 +110,7 @@ async function serialize(
     case "svg":
       return svg;
     case "dxf":
-      return toDxf(scene);
+      return toDxf(scene, { roomAreas: true });
     case "txt":
       return renderAscii(scene, { cols: args.cols, charset: asciiCharset(args) });
     case "pdf":
@@ -141,6 +144,7 @@ type CarriedClause = "floor" | "outdoor" | "fence";
 /** The note's words for one dropped clause: what the format lacks, the thing counted, its plural. */
 export const DROPPED_WORDS: Record<Exclude<PlanJsonDroppedClause, "keep" | CarriedClause>, [string, string, string]> = {
   "poche hatch": ["hatch scale or angle on `poche` walls", "wall's hatch setting", "walls' hatch settings"],
+  "wall retaining": ["`retaining` markers on walls", "wall's `retaining` marker", "walls' `retaining` markers"],
   circle: ["circular rooms", "circular room", "circular rooms"],
   "label at": ["room label positions", "`label … at` position", "`label … at` positions"],
   "column order": [
@@ -166,14 +170,23 @@ export const DROPPED_WORDS: Record<Exclude<PlanJsonDroppedClause, "keep" | Carri
   roof: ["roofs", "roof", "roofs"],
   void: ["voids", "void", "voids"],
   section: ["section marks", "section mark", "section marks"],
+  route: ["routes", "route", "routes"],
+  roof_window: ["roof windows", "roof window", "roof windows"],
   place: ["placed instances", "`place`d instance", "`place`d instances"],
   zone: ["zones", "zone", "zones"],
   level: ["level numbers or names", "level", "levels"],
   axes: ["axes", "axis", "axes"],
   "site boundary": ["site boundaries", "site boundary", "site boundaries"],
+  "site ground": ["site ground levels", "site ground level", "site ground levels"],
+  "site datum": ["site absolute datums", "site absolute datum", "site absolute datums"],
+  "site terrain": ["site terrains", "terrain triangle", "terrain triangles"],
+  "site hemisphere": ["hemisphere on a site without a street", "site hemisphere", "site hemispheres"],
+  datum: ["datums", "`datum` line", "`datum` lines"],
   "schedule rooms": ["schedules", "`schedule rooms` statement", "`schedule rooms` statements"],
   "schedule openings": ["schedules", "`schedule openings` statement", "`schedule openings` statements"],
+  "schedule outdoor": ["schedules", "`schedule outdoor` statement", "`schedule outdoor` statements"],
   legend: ["legends", "legend", "legends"],
+  "show route": ["`show route` switches", "kind shown by `show route`", "kinds shown by `show route`"],
   hidden: ["hidden sheet marks", "`hidden` mark", "`hidden` marks"],
   notes: ["sheet notes", "sheet note", "sheet notes"],
   "sheet text": ["sheet words", "sheet word", "sheet words"],
@@ -183,6 +196,7 @@ export const DROPPED_WORDS: Record<Exclude<PlanJsonDroppedClause, "keep" | Carri
   style: ["styles", "`style` block", "`style` blocks"],
   accTitle: ["accessible titles", "`accTitle`", "`accTitle`s"],
   accDescr: ["accessible descriptions", "`accDescr`", "`accDescr`s"],
+  extension: ["plugin elements", "plugin element", "plugin elements"],
 };
 
 /** At most this many ids in a note; `--json` carries them all. */
@@ -198,7 +212,7 @@ const isCarried = (clause: PlanJsonDroppedClause): clause is CarriedClause =>
   clause === "floor" || clause === "outdoor" || clause === "fence";
 
 /** One stderr line per clause, the storeys of an export summed; none for `keep`, which has its own. */
-function droppedNotes(rows: PlanJsonDropped[]): string[] {
+export function droppedNotes(rows: PlanJsonDropped[]): string[] {
   const clauses = [...new Set(rows.map((r) => r.clause))];
   return clauses.flatMap((clause) => {
     if (clause === "keep") return [];
@@ -218,10 +232,13 @@ function droppedNotes(rows: PlanJsonDropped[]): string[] {
       return [
         `note: Plan JSON writes every id, so ids the plan did not write come back as written ids; this export writes ${counted}${named} (the .arch source still leaves ${count === 1 ? "it" : "them"} unwritten)`,
       ];
+    // A plugin row's `text` is its keyword, the same on every storey: said once, beside the count.
     const told =
       clause === "circle"
         ? `writes ${counted} as ${count === 1 ? "a 48-sided polygon" : "48-sided polygons"}${named}`
-        : `leaves out ${texts.length > 0 ? texts.join(", ") : `${counted}${named}`}`;
+        : clause === "extension"
+          ? `leaves out ${counted} (${[...new Set(texts)].join(", ")})${named}`
+          : `leaves out ${texts.length > 0 ? texts.join(", ") : `${counted}${named}`}`;
     return [
       `note: Plan JSON carries no ${lacks}; this export ${told} (the .arch source still holds ${count === 1 ? "it" : "them"})`,
     ];
@@ -285,6 +302,7 @@ export function planJsonArtifact(
 
 /** One serialized page of a multi-storey plan (`level <n> { … }`). */
 export interface RenderedPage {
+  caption?: string;
   level: number;
   name?: string;
   bytes: string | Uint8Array;
@@ -292,6 +310,8 @@ export interface RenderedPage {
 
 /** A single rendered artifact (or a failure), the shared core of compile/batch/md/preview. */
 export interface Rendered {
+  /** The accessible description of the selected drawing. */
+  caption?: string;
   /**
    * The artifact, when the call renders ONE: a single-storey plan, or a multi-storey plan
    * narrowed to a storey (`page: {level}` / `"first"`). Undefined with `page: "all"` on a
@@ -306,6 +326,8 @@ export interface Rendered {
   /** The caller asked for a `--level` this plan does not declare — a usage error (exit 3),
    *  raised by the command so the message can name the command. */
   badLevel?: boolean;
+  /** A compile output target that cannot name the requested sheet(s). */
+  badTarget?: "multiPageStdout" | "singlePageTemplate";
   diagnostics: Diagnostic[];
   /** Serialize/dependency error message (compile errors are in `diagnostics`). */
   error?: string;
@@ -326,6 +348,11 @@ export interface Rendered {
  */
 export type PageSelect = "first" | "all" | { level: number };
 
+/** `compile()`'s `overlays` option for an `--overlay` value: absent when none is asked for. */
+function overlayOption(value: string | undefined): { overlays?: OverlayName[] } {
+  const parsed = value === undefined ? undefined : parseOverlays(value);
+  return parsed !== undefined && "overlays" in parsed ? { overlays: parsed.overlays } : {};
+}
 /**
  * Compile + serialize one source to bytes (no file IO). Compile errors → no bytes. `io` is what
  * `--install` reads the environment from; a caller that never passes `--install` (a test asking
@@ -345,8 +372,10 @@ export async function renderArtifact(
     width: args.width,
     noCache: true,
     world,
-    // `--overlay circulation` draws the opt-in diagnostic overlay; unknown names are ignored.
-    ...(args.overlay === "circulation" ? { overlays: ["circulation"] as const } : {}),
+    // `--overlay circulation,headroom,woflv` draws each opt-in overlay it lists (the walks, the
+    // clear-height lines of RM9.74, the WoFlV table of RM9.75); the dispatcher has already refused
+    // an empty or unknown name, so a refusal here only means no overlay.
+    ...overlayOption(args.overlay),
     // `--error-svg`: a broken plan yields a self-describing error card in `svg`
     // (instead of ""), so the branch below can serialize it. Off → svg stays "".
     ...(args.errorSvg ? { onError: "svg" as const } : {}),
@@ -371,12 +400,28 @@ export async function renderArtifact(
     ...(args.theme !== undefined && Object.hasOwn(THEMES, args.theme) ? { theme: THEMES[args.theme]! } : {}),
   });
   const levels = pages?.map((p) => p.level) ?? [];
-  if (hasErrors(diagnostics) || !scene) {
+  const errored = hasErrors(diagnostics);
+  if (!errored && scene && typeof page === "object" && !levels.includes(page.level))
+    return { diagnostics, levels, badLevel: true };
+  // Only compile (and watch) asks for "all". Once the sheet count is known, reject a
+  // target that cannot name it before strict lint or a renderer can mask the usage error.
+  const errorCard = args.errorSvg && svg && (format === "svg" || format === "png");
+  if (page === "all" && ((!errored && scene) || errorCard)) {
+    if (levels.length && args.o === "-") return { diagnostics, levels, badTarget: "multiPageStdout" };
+    if (!levels.length && args.o?.includes("{level}")) return { diagnostics, levels, badTarget: "singlePageTemplate" };
+  }
+  // Gate the whole plan before projecting Plan JSON or loading a renderer.
+  // A broken plan is not gated here: it fails below, with the `--error-svg` card when asked.
+  if (args.strict && !errored) {
+    const checked = [...diagnostics, ...lint(source, { world })];
+    if (checked.length) return { diagnostics: checked, levels };
+  }
+  if (errored || !scene) {
     // A broken plan. With `--error-svg`, `svg` holds the error card — serialize it
     // (as SVG, or rasterized to PNG) so the caller still gets an image; the
     // diagnostics ride along, so the exit code stays a user-source error. Only SVG
     // and PNG cards are meaningful (DXF/PDF error cards are not).
-    if (args.errorSvg && svg && (format === "svg" || format === "png")) {
+    if (errorCard) {
       try {
         const bytes =
           format === "png"
@@ -414,6 +459,7 @@ export async function renderArtifact(
           out.push({
             level: p.level,
             ...(p.name !== undefined ? { name: p.name } : {}),
+            caption: p.scene.caption,
             bytes: await serialize(io, p.scene, p.svg, format, args, warnings),
           });
         }
@@ -422,12 +468,12 @@ export async function renderArtifact(
       const want = page === "first" ? pages[0]! : pages.find((p) => p.level === page.level);
       if (!want) return { diagnostics, levels, badLevel: true };
       const bytes = await serialize(io, want.scene, want.svg, format, args, warnings);
-      return { bytes, levels, diagnostics: withWarnings() };
+      return { bytes, caption: want.scene.caption, levels, diagnostics: withWarnings() };
     }
     // A `--level` on a single-storey plan is a usage error, not a silently ignored flag.
     if (typeof page === "object") return { diagnostics, levels, badLevel: true };
     const bytes = await serialize(io, scene, svg, format, args, warnings);
-    return { bytes, levels, diagnostics: withWarnings() };
+    return { bytes, caption: scene.caption, levels, diagnostics: withWarnings() };
   } catch (e) {
     const message = (e as Error).message;
     if (isOptionalDepError(e)) {
@@ -474,11 +520,9 @@ export async function compileToFile(
   if (r.error || r.bytes === undefined) {
     return { input, ok: false, format, error: r.error, errorCode: r.errorCode, diagnostics: r.diagnostics, source };
   }
-  // Only now, so a plan that does not compile leaves no empty directory behind.
-  const error = ensureOutputDir(targetPath);
-  if (error !== undefined) return { input, ok: false, format, error, diagnostics: r.diagnostics, source };
   try {
-    writeFileSync(resolvePath(targetPath), r.bytes);
+    // Only now, so a plan that does not compile leaves no empty directory behind.
+    writeOutput(targetPath, r.bytes);
   } catch (e) {
     return { input, ok: false, format, error: (e as Error).message, diagnostics: r.diagnostics, source };
   }

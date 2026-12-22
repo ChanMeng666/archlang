@@ -81,6 +81,10 @@ export interface LexResult {
   errors: LexError[];
   /** Line comments, in source order — trivia for the formatter / tooling. */
   comments: Comment[];
+  /** How many accepted imperial literals (`12ft`, `6in`; each component of a `WxH`) the source
+   *  holds, each rounded to a whole millimetre on its own; absent when none. The resolver bounds a
+   *  near miss it may put down to that rounding by half a millimetre per literal (UF.13). */
+  imperial?: number;
 }
 
 const isDigit = (c: string) => c >= "0" && c <= "9";
@@ -105,16 +109,27 @@ function shiftDecimalLeft(raw: string, shift: number): string {
   return newFrac.length > 0 ? `${newInt}.${newFrac}` : newInt;
 }
 
-// Stage memo: lexing is a pure function of the source text. Keyed by content
-// hash (verified against the stored source on hit). Speeds re-lex on reparse.
+/**
+ * U+FEFF, the byte-order mark an editor may save at the start of a UTF-8 file. A whole source
+ * that opens with it lexes as if it were absent, so a plan saved with one
+ * compiles to the same drawing, `describe()` and `lint()` as without it. Every offset stays an
+ * offset into the caller's own string, so each span after the mark is one more than without it, and
+ * a fix spliced in by span keeps the mark in place. A U+FEFF anywhere else is still an unexpected
+ * character, and so is one opening a fragment (a `{…}` interpolation, read with `fragment`).
+ */
+export const BOM = "\uFEFF";
+
+// Stage memo: lexing is a pure function of the source text (and whether it is a fragment). Keyed by
+// content hash (verified against the stored source on hit). Speeds re-lex on reparse.
 const lexCache = new Map<string, { src: string; out: LexResult }>();
 const LEX_CACHE_MAX = 32;
 
-export function lex(src: string): LexResult {
-  const key = fnv1a(src);
+/** Lex a whole source; `fragment` reads a piece of one (a `{…}` interpolation), where a leading {@link BOM} is no mark. */
+export function lex(src: string, fragment = false): LexResult {
+  const key = fragment && src.startsWith(BOM) ? `${fnv1a(src)}|fragment` : fnv1a(src);
   const hit = lexCache.get(key);
   if (hit && hit.src === src) return hit.out;
-  const out = lexImpl(src);
+  const out = lexImpl(src, fragment);
   if (lexCache.size >= LEX_CACHE_MAX) {
     const oldest = lexCache.keys().next().value;
     if (oldest !== undefined) lexCache.delete(oldest);
@@ -132,7 +147,7 @@ export function lex(src: string): LexResult {
  * and must not evict a whole source's entry from the stage memo.
  */
 export function isLexWord(s: string): boolean {
-  const { tokens, errors, comments } = lexImpl(s);
+  const { tokens, errors, comments } = lexImpl(s, true);
   return (
     errors.length === 0 &&
     comments.length === 0 &&
@@ -153,7 +168,7 @@ export function clearLexCache(): void {
   lexCache.clear();
 }
 
-function lexImpl(src: string): LexResult {
+function lexImpl(src: string, fragment = false): LexResult {
   const tokens: Token[] = [];
   const errors: LexError[] = [];
   const comments: Comment[] = [];
@@ -162,7 +177,9 @@ function lexImpl(src: string): LexResult {
   const report = (e: LexError): void => {
     if (errors.length <= MAX_DIAGNOSTICS) errors.push(e);
   };
-  let i = 0;
+  // A whole source's leading byte-order mark is no character of the program: the cursor starts past
+  // it, and `col` does not count it (an editor shows none), so tokens' `line`/`col` match the plain source.
+  let i = !fragment && src.startsWith(BOM) ? BOM.length : 0;
   let line = 1;
   let col = 1;
 
@@ -287,11 +304,13 @@ function lexImpl(src: string): LexResult {
   // starting at the cursor and fold any suffix into a millimetre value.
   // `imperial` is set when the literal carried an imperial suffix or shape.
   let imperial = false;
+  let imperialCount = 0;
   const scanNum = (): number => {
     const from = i;
     const raw = scanDigits();
     const imp = scanImperial(raw, from);
     if (imp) imperial = true;
+    if (imp && !imp.refused) imperialCount++;
     if (imp?.refused) return 0;
     const shift = imp ? null : scanUnitSuffix();
     const value = imp ? imp.value : parseFloat(shift === null ? raw : shiftDecimalLeft(raw, shift));
@@ -609,5 +628,5 @@ function lexImpl(src: string): LexResult {
   }
 
   push("eof", "", line, col, i);
-  return { tokens, errors, comments };
+  return { tokens, errors, comments, ...(imperialCount > 0 ? { imperial: imperialCount } : {}) };
 }

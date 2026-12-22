@@ -1,9 +1,9 @@
 /**
  * The shim on a core OLDER than its release: the server still loads, every other tool works, and
- * the two calls that need something newer say so as data.
+ * the calls that need something newer say so as data.
  *
  * The mock is the real core minus what this shim's release added to it: no `PNG_PREVIEW_WIDTH`,
- * no `isOptionalDepError`, no `diagnosticRule`, no `diagnosticOverprint`, a `planToJson` without
+ * no `isOptionalDepError`, no `diagnosticRule`, no reference by topic (`lookupReference`, `withSee`, AF43), no `diagnosticOverprint`, no `strictDiagnostics`, no `explainUnfixed`, no `intentScope` (AF31), a `planToJson` without
  * per-storey `pages`, and an `ERROR_CATALOG` whose entries have no `fixed`. The removed exports are present as `undefined`, which is what an ESM namespace
  * yields for an export a module lacks (vitest would otherwise throw on reading a key its mock
  * factory did not return).
@@ -13,6 +13,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { JSON_PAGES_NEED_NEWER_CORE, PNG_NEEDS_NEWER_CORE } from "../src/server.js";
+import { PARSE_NEEDS_NEWER_CORE, REFERENCE_NEEDS_NEWER_CORE, REROLL_NEEDS_NEWER_CORE } from "../src/tools.js";
 import { call, connect, TWO_ROOMS, TWO_STOREY } from "./helpers.js";
 
 /** One 2.25 m² room: under the default ruleset's 4 m² floor, so `lint` warns `W_ROOM_TOO_SMALL`. */
@@ -20,6 +21,14 @@ const TINY_ROOM = `plan "Small" {
   wall exterior thickness 200 { (0,0) (1500,0) (1500,1500) (0,1500) close }
   room id=a at (0,0) size 1500x1500 label "Den"
   door id=d0 at (750,1500) width 800 wall exterior hinge left swing in
+}
+`;
+
+/** Two rooms that overlap: `W_ROOM_OVERLAP`, which a newer core labels an error under `strict`. */
+const OVERLAP = `plan "Overlap" {
+  wall exterior thickness 200 { (0,0) (12000,0) (12000,8000) (0,8000) close }
+  room id=a at (0,0) size 7000x8000
+  room id=b at (6000,0) size 6000x8000
 }
 `;
 
@@ -42,7 +51,17 @@ vi.mock("@chanmeng666/archlang", async (importOriginal) => {
     PNG_PREVIEW_WIDTH: undefined,
     isOptionalDepError: undefined,
     diagnosticRule: undefined,
+    parse: undefined,
+    formatChecked: undefined,
+    rerollChecked: undefined,
+    lookupReference: undefined,
+    REFERENCE_TOPICS: undefined,
+    MAX_REFERENCE_TOPICS: undefined,
+    withSee: undefined,
     diagnosticOverprint: undefined,
+    strictDiagnostics: undefined,
+    explainUnfixed: undefined,
+    intentScope: undefined,
     // A core before card AF5: no catalogue entry has `fixed`. Widened, not destructured by type:
     // typed against a core older than AF5 (a worktree's), `CatalogEntry` has no such key.
     ERROR_CATALOG: Object.fromEntries(
@@ -84,18 +103,82 @@ describe("the shim on a core older than its release", () => {
     }
   });
 
+  it("validate and score still check a brief, with no `scope` (AF31)", async () => {
+    const client = await connect();
+    const scored = await call(client, "score", { source: TWO_ROOMS, brief: {} });
+    expect([scored.ok, scored.score, "scope" in scored]).toEqual([true, 1, false]);
+    const checked = await call(client, "validate", { source: TWO_ROOMS, intent: {} });
+    expect("scope" in (checked.intent as Record<string, unknown>)).toBe(false);
+  });
+
   it("png says it needs a newer core, as data, and names no version", async () => {
     const out = await call(await connect(), "compile", { source: TWO_ROOMS, format: "png" });
-    expect(out).toMatchObject({ ok: false, format: "png", error: PNG_NEEDS_NEWER_CORE });
+    expect(out).toMatchObject({ ok: false, error_kind: "environment", format: "png", error: PNG_NEEDS_NEWER_CORE });
     expect(PNG_NEEDS_NEWER_CORE).not.toMatch(/\d+\.\d+\.\d+/);
+  });
+
+  it("fmt and ast say they need a newer core, as data, and name no version", async () => {
+    const client = await connect();
+    for (const name of ["fmt", "ast"])
+      expect(await call(client, name, { source: TWO_ROOMS }), name).toMatchObject({
+        ok: false,
+        error_kind: "environment",
+        error: PARSE_NEEDS_NEWER_CORE,
+      });
+    expect(PARSE_NEEDS_NEWER_CORE).not.toMatch(/\d+\.\d+\.\d+/);
+  });
+
+  it("reroll says it needs a newer core, as data, and names no version", async () => {
+    expect(await call(await connect(), "reroll", { source: TWO_ROOMS })).toMatchObject({
+      ok: false,
+      error_kind: "environment",
+      error: REROLL_NEEDS_NEWER_CORE,
+      suggestions: [],
+    });
+    expect(REROLL_NEEDS_NEWER_CORE).not.toMatch(/\d+\.\d+\.\d+/);
+  });
+
+  it("reference says it needs a newer core, as data, and validate's next has no `see` (AF43)", async () => {
+    const client = await connect();
+    expect(await call(client, "reference", { topics: ["door"] })).toEqual({
+      ok: false,
+      error_kind: "environment",
+      error: REFERENCE_NEEDS_NEWER_CORE,
+    });
+    expect(REFERENCE_NEEDS_NEWER_CORE).not.toMatch(/\d+\.\d+\.\d+/);
+    const read = await client.readResource({ uri: "archlang://reference/door" });
+    expect((read.contents[0] as { text?: string }).text).toBe(REFERENCE_NEEDS_NEWER_CORE);
+    const next = (await call(client, "validate", { source: TINY_ROOM })).next as Record<string, unknown>;
+    expect(next.code).toBe("W_ROOM_TOO_SMALL");
+    expect(next).not.toHaveProperty("see");
   });
 
   it("json refuses a multi-storey projection as data; a single storey is unaffected", async () => {
     const client = await connect();
     const multi = await call(client, "compile", { source: TWO_STOREY, format: "json" });
-    expect(multi).toMatchObject({ ok: false, error: JSON_PAGES_NEED_NEWER_CORE });
+    expect(multi).toMatchObject({ ok: false, error_kind: "environment", error: JSON_PAGES_NEED_NEWER_CORE });
     expect(JSON_PAGES_NEED_NEWER_CORE).not.toMatch(/\d+\.\d+\.\d+/);
     expect((await call(client, "compile", { source: TWO_ROOMS, format: "json" })).ok).toBe(true);
+  });
+
+  it("validate strict:true still fails on a room overlap, labelled a warning (RM9.99)", async () => {
+    const out = await call(await connect(), "validate", { source: OVERLAP, strict: true });
+    expect(out).toMatchObject({ ok: false, strict: true });
+    const ds = out.diagnostics as Array<{ code?: string; severity: string }>;
+    expect(ds.filter((d) => d.code === "W_ROOM_OVERLAP").map((d) => d.severity)).toEqual(["warning"]);
+  });
+
+  it("fix still answers a run that applied nothing, with no `unfixedWarnings` (RM9.94)", async () => {
+    // A door equidistant from two walls: its compile warning's fix is `maybe-incorrect`, so nothing applies.
+    const source = `plan "Tie" {
+  wall id=wa partition thickness 100 { (0,0) (4000,0) }
+  wall id=wb partition thickness 100 { (0,2000) (4000,2000) }
+  door id=d1 at (2000,1000) width 900
+}
+`;
+    const out = await call(await connect(), "fix", { source });
+    expect(out).toMatchObject({ ok: true, passes: 0, applied: [] });
+    expect(out).not.toHaveProperty("unfixedWarnings");
   });
 
   it("explain still answers, with the entry the core has and no `fixed` (AF5)", async () => {

@@ -88,6 +88,9 @@ export const COMPILE_WARNING_STAGES: Readonly<Record<string, AuthoringStage>> = 
   // A storey's written clear height against its height less the slab above (RM6.1): the storey
   // heights are the brief's, as the plan's `height` is.
   W_CLEAR_HEIGHT_MISMATCH: "brief",
+  // A terrain or datum measured from a basement's floor for want of `datum level` (RM9.125): the
+  // storeys and the datum are the brief's.
+  W_DATUM_LOWEST_STOREY: "brief",
   // A written size or door position the brief's `grid` moved: reported from the first element it
   // can move, a room's `size` (a door's position can only appear later, at `openings`).
   W_GRID_SNAPPED: "rooms",
@@ -95,8 +98,12 @@ export const COMPILE_WARNING_STAGES: Readonly<Record<string, AuthoringStage>> = 
   // budget errors are (`E_STEP_LIMIT` falls to `brief`), so it is shown at every stage and a
   // `--stage` view can never hide that the list was cut short.
   W_DIAGNOSTIC_LIMIT: "brief",
+  // A setting written twice (RM-D145): the frame the brief fixes, like `site` and `units`.
+  W_SETTING_REPEATED: "brief",
   // Rooms laid on top of each other.
   W_ROOM_OVERLAP: "rooms",
+  // A site terrain no wall point lies on (BW15.3): judged on the walls' points, so first at `walls`.
+  W_TERRAIN_MISSES_PLAN: "walls",
   // An opening that did not land on its wall, or a swing naming a room it does not border.
   W_DOOR_OFF_WALL: "openings",
   W_WINDOW_OFF_WALL: "openings",
@@ -116,6 +123,14 @@ export const COMPILE_WARNING_STAGES: Readonly<Record<string, AuthoringStage>> = 
   W_UNKNOWN_THEME: "drafting",
   W_ROOM_LABEL_OUTSIDE: "drafting",
   W_DIM_NO_WALL: "drafting",
+  // A route's zero-length segment (RM9.103): a line on the sheet, like a dimension's.
+  W_ROUTE_ZERO_LENGTH: "drafting",
+  // The opt-in headroom lines (RM9.74, RM-D242): a room drawn without them, about the drawing.
+  W_HEADROOM_NOT_DRAWN: "drafting",
+  // The room labels' relocation stopped at its cap (RM9.178): the labels, about the drawing. Unlike
+  // `W_DIAGNOSTIC_LIMIT` (`brief`), it cuts short no report: every finding is still listed, and the
+  // drawing is complete but for where some labels stand, so it waits for the stage that reads labels.
+  W_LABEL_LIMIT: "drafting",
   W_SCALE_OVERFLOW: "drafting",
   W_DRAWING_OVERFLOW: "drafting",
   // A broken hard keep is the stage of what it measures ({@link keepStage}); this is the
@@ -127,7 +142,7 @@ export const COMPILE_WARNING_STAGES: Readonly<Record<string, AuthoringStage>> = 
  * The intent blame codes (`validate --intent`), each at the earliest stage its predicate can be
  * judged. A violation carries its predicate, and {@link predicateStage} is what `--stage` reads;
  * this table only answers for a bare code. `E_INTENT_UNMEASURED` comes from a room dimension
- * (`rooms`) or the gross internal area (`walls`), so the bare code answers `rooms`.
+ * (`rooms`; a clear span `walls`) or the gross internal area (`walls`), so the bare code answers `rooms`.
  */
 export const INTENT_CODE_STAGES: Readonly<Record<string, AuthoringStage>> = /* @__PURE__ */ Object.freeze({
   E_INTENT_INFEASIBLE: "brief",
@@ -143,6 +158,7 @@ export const INTENT_CODE_STAGES: Readonly<Record<string, AuthoringStage>> = /* @
   E_INTENT_UNREACHABLE: "openings",
   E_INTENT_NO_WINDOW: "openings",
   E_INTENT_NO_SITE: "openings",
+  E_INTENT_FIXTURE_COUNT: "fixtures",
 });
 
 /**
@@ -176,8 +192,8 @@ export function codeStage(code: string | undefined): AuthoringStage {
 
 /**
  * The stage of an intent assertion (`validate --intent`), by its predicate. The room program, the
- * areas and the centreline sizes exist once the rooms do; the gross internal area is read inside
- * the exterior walls' faces; adjacency is read through interior doors, reachability from the
+ * areas and the centreline sizes exist once the rooms do; the gross internal area and a room's clear
+ * span are read between wall faces; adjacency is read through interior doors, reachability from the
  * entrance, window counts off the windows.
  */
 export function predicateStage(p: Predicate): AuthoringStage {
@@ -186,15 +202,18 @@ export function predicateStage(p: Predicate): AuthoringStage {
     case "room-exists":
     case "room-area":
     case "total-area":
-    case "room-dimension":
     case "room-size":
       return "rooms";
+    case "room-dimension":
+      return p.axis === "clear-span" ? "walls" : "rooms";
     case "gross-area":
       return "walls";
     case "adjacent":
     case "reachable":
     case "room-windows":
       return "openings";
+    case "room-fixtures":
+      return "fixtures";
   }
 }
 
@@ -230,6 +249,8 @@ export const ELEMENT_KIND_STAGES: Readonly<Record<ResolvedElement["kind"], Autho
     furniture: "fixtures",
     dim: "drafting",
     section: "drafting",
+    route: "drafting",
+    roof_window: "walls",
   });
 
 /** What {@link keepStage} needs: the kind of the element an id names, if any. */

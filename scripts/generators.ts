@@ -8,8 +8,8 @@
 
 import { PLUGIN_MANIFEST, allPluginSkillFiles } from "./gen-plugin.js";
 import { allOutputs } from "./gen-agent-manifests.js";
-import { SURFACES as DOORS_SURFACES } from "./gen-doors.js";
-import { README_SVGS, VIEW_SVGS, svgPath } from "./gen-example-svgs.js";
+import { DOORS_ARTIFACTS, DOORS_PARTIAL } from "./gen-doors.js";
+import { DRAWING_SVGS, README_SVGS, VIEW_SVGS, drawingSvgPath, svgPath } from "./gen-example-svgs.js";
 import { CATALOG_FIXES_PATH, INTENT_CATALOG_FIXES_PATH } from "./gen-error-codes.js";
 
 /** Where `npm run gen:generated-artifacts` writes this table for `.claude/hooks/local-gate.mjs`. */
@@ -38,23 +38,22 @@ export const GENERATORS: readonly {
     ],
   },
   { script: "gen:errors", artifacts: ["docs/error-codes.md", CATALOG_FIXES_PATH, INTENT_CATALOG_FIXES_PATH] },
-  { script: "gen:spec", artifacts: ["spec.llm.md"] },
+  // The spec and its reference-topic table (card AF43), cut from the same render.
+  { script: "gen:spec", artifacts: ["spec.llm.md", "src/spec-topics.ts"] },
   // `gen:llms` also measures the bundle into `src/context-size.ts`, which the manifest's
   // `context` help states, so `gen:cli` (rendered from that manifest) runs after it.
-  { script: "gen:llms", artifacts: ["llms-full.txt", "src/context-size.ts"] },
+  { script: "gen:llms", artifacts: ["llms-full.txt", "llms-full.mcp.txt", "src/context-size.ts"] },
   { script: "gen:cli", artifacts: ["docs/cli-reference.md"] },
   { script: "gen:gbnf", artifacts: ["grammars/archlang.gbnf"] },
   { script: "gen:plan-schema", artifacts: ["schemas/plan.schema.json"] },
   { script: "gen:intent-schema", artifacts: ["schemas/intent.schema.json"] },
-  // NOTE: `gen:paper-facts` used to be here, gating `paper/facts.{json,tex}`. The papers
-  // moved to a separate repository on 2026-08-26. The gate went
-  // WITH them — it is `scripts/check-drift.mjs` there, run first by that repo's
-  // `paper:check`, and it still derives every count from this repo's own tables through a
-  // sibling checkout. Dropping the gate in the move would have been the exact defect those
-  // papers document, so it was not dropped.
   // Imported, never retyped: the curated README drawing list lives in the generator, so a
   // name added there is drift-gated here with no second edit (and cannot be forgotten).
-  { script: "gen:example-svgs", artifacts: [...README_SVGS.map(svgPath), ...VIEW_SVGS.map((v) => v.dest)] },
+  // The drawing-only README pictures (card SR4c.6) are listed from the generator's own list too.
+  {
+    script: "gen:example-svgs",
+    artifacts: [...README_SVGS.map(svgPath), ...DRAWING_SVGS.map(drawingSvgPath), ...VIEW_SVGS.map((v) => v.dest)],
+  },
   // The skill copies (both plugin folders) are whole files; the manifest keeps its hand-written
   // fields and gets only `version` and the hosted MCP server rewritten (`pluginManifest()`).
   {
@@ -66,19 +65,45 @@ export const GENERATORS: readonly {
   { script: "gen:docs-headers", artifacts: ["docs-site/public/_headers"], partial: true },
   // The topmost-`todo` finder for the /loop driver, derived from the `### ` headings of docs/backlog.md.
   { script: "gen:backlog-index", artifacts: ["docs/backlog-index.md"] },
-  // Which tests import each src module and what each test file is for, derived from the imports and the test headers.
+  // The card and ruling indexes of the product roadmap, from the card headings and the ruling anchors.
+  {
+    script: "gen:roadmap-index",
+    artifacts: [
+      "docs/plans/product-roadmap/cards-index.md",
+      "docs/plans/product-roadmap/rulings-index.md",
+      "docs/plans/product-roadmap/cards-index.json",
+      "docs/plans/product-roadmap/rulings-index.json",
+    ],
+  },
+  // What each test file is for and what each test file and helper imports, from the test headers and imports.
   { script: "gen:test-index", artifacts: ["test/INDEX.md"] },
   { script: "gen:agent-manifests", artifacts: allOutputs() },
   // The `<arch-plan>` element the docs site serves, built by packages/web-component/scripts/build.ts.
   { script: "gen:arch-plan", artifacts: ["docs-site/public/arch-plan.js"] },
-  { script: "gen:doors", artifacts: DOORS_SURFACES.map((s) => s.file), partial: true },
+  // The "Try it" doors and the package list (site-shared/doors.json, site-shared/community.json). Partial
+  // only where it rewrites a block: the docs site's /extend page (from its template) and the served
+  // community.json are whole files.
+  { script: "gen:doors", artifacts: DOORS_ARTIFACTS, partial: DOORS_PARTIAL },
   // The `archlang://capabilities` MCP resource, from the tool registry, the CLI manifest, EXPORT_FORMATS and
   // the fix producers' FIX_PRODUCERS (src/fixable-codes.ts).
   { script: "gen:mcp-capabilities", artifacts: ["packages/mcp/capabilities.md"] },
+  // The hosted Worker's HTTP contract (OpenAPI), read from route() and its handlers in its app.ts, its
+  // limits.ts and wrangler.jsonc's rate bindings (card AF49); the docs site serves it (ROOT_COPIES).
+  { script: "gen:mcp-http-contract", artifacts: ["packages/mcp-worker/http-contract.openapi.json"] },
   // The public-surface map: every export of `src/index.ts`, its declaring module and in-repo consumers.
   { script: "gen:surface", artifacts: ["docs/agents/public-surface.md"] },
-  // The module map: every source module's header summary, budget and importer count, from the tracked tree.
+  // The bundled plan names `example_open` may carry, from EXAMPLE_ROWS and SAMPLES (card RM9.120): the
+  // Worker's closed list, since it cannot import the page's `?raw` example sources. Before
+  // gen:module-map, which reads the generated module's first comment.
+  { script: "gen:plan-names", artifacts: ["playground/worker/plan-names.ts"] },
+  // The module map: every source module's header summary and budget, from the tracked tree.
   { script: "gen:module-map", artifacts: ["docs/agents/module-map.md"] },
+  // The /showcase page, from the manifest `npm run sync:showcase` writes out of an archlang-showcase
+  // checkout (CI has none, so the sync is not a row; `test/showcase-sync.test.ts` holds the pictures
+  // and links to the manifest).
+  { script: "gen:showcase", artifacts: ["docs/showcase.md"] },
+  // The workspace seam table, from `ALLOW` in test/workspace-seams.allow.ts.
+  { script: "gen:workspace-seams", artifacts: ["docs/agents/workspace-seams.md"] },
   // This table itself, as JSON for the local-gate hook's generated-file rule (it lists its own path).
   { script: "gen:generated-artifacts", artifacts: [GENERATED_ARTIFACTS_JSON] },
 ];

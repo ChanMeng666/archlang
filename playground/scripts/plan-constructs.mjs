@@ -23,12 +23,18 @@ export const REFERENCE_URL = "https://archlang.uk/reference";
 
 /**
  * `[key, label, anchor, test]`: `label` is what the page prints, `anchor` the reference heading's
- * id, `test(facts)` whether the plan uses it (`facts` is {@link planFacts}).
+ * id, `test(facts)` whether the plan uses it (`facts` is {@link planFacts}). A `site` with no
+ * `street` is `siteWithoutStreet` (RM-D144), read like `site`.
  */
 export const CONSTRUCTS = [
   ["paper", "Paper and scale", "paper-and-scale-the-sheet", (f) => Boolean(f.plan.paper)],
-  ["site", "Site and orientation", "site-and-orientation", (f) => Boolean(f.plan.site)],
-  ["boundary", "The lot line (boundary)", "the-lot-line-—-boundary-v1-31", (f) => Boolean(f.plan.site?.boundary)],
+  ["site", "Site and orientation", "site-and-orientation", (f) => Boolean(f.plan.site ?? f.plan.siteWithoutStreet)],
+  [
+    "boundary",
+    "The lot line (boundary)",
+    "the-lot-line-—-boundary-v1-31",
+    (f) => Boolean((f.plan.site ?? f.plan.siteWithoutStreet)?.boundary),
+  ],
   [
     "accessible",
     "Accessible metadata (accTitle, accDescr)",
@@ -87,7 +93,10 @@ export const CONSTRUCTS = [
     "sheet-tables",
     "Sheet tables (schedules, legend, notes)",
     "sheet-tables-—-room-schedule-legend",
-    (f) => Boolean(f.plan.schedule || f.plan.openingSchedule || f.plan.legend || f.plan.notes?.length),
+    (f) =>
+      Boolean(
+        f.plan.schedule || f.plan.openingSchedule || f.plan.outdoorSchedule || f.plan.legend || f.plan.notes?.length,
+      ),
   ],
   ["level", "Levels (storeys)", "levels-—-a-multi-storey-building-v1-21", (f) => f.kinds.has("level")],
   ["zone", "Zones", "zones-—-wings-and-departments-v1-22", (f) => f.kinds.has("zone")],

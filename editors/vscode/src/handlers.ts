@@ -30,9 +30,11 @@ import {
   type Range,
   type ServerCapabilities,
   type SignatureHelp,
+  type TextEdit,
   type WorkspaceEdit,
 } from "vscode-languageserver-protocol";
-import { lspDiagnostics, positionToOffset, spanToRange } from "./diagnostics.js";
+import { TextDocument } from "vscode-languageserver-textdocument";
+import { lspDiagnostics, messageWithHints, positionToOffset, spanToRange } from "./diagnostics.js";
 
 // Type-only references into the (ESM) core from this CJS module. The adapter's view of the core
 // is DERIVED from the core's own declarations, never retyped: `CoreLsp` here and `CompileFn` in
@@ -50,7 +52,16 @@ export type Span = import("@chanmeng666/archlang", { with: { "resolution-mode": 
 /** The slice of `@chanmeng666/archlang` this adapter uses: the core's own functions, by name. */
 export type CoreLsp = Pick<
   Core,
-  "compile" | "hover" | "completion" | "definition" | "rename" | "signatureHelp" | "codeActions" | "refactorActions"
+  | "compile"
+  | "hover"
+  | "completion"
+  | "definition"
+  | "rename"
+  | "format"
+  | "signatureHelp"
+  | "codeActions"
+  | "refactorActions"
+  | "lint"
 >;
 /** A core quickfix code action (what the core `codeActions` returns). */
 export type CoreCodeAction = ReturnType<CoreLsp["codeActions"]>[number];
@@ -74,6 +85,7 @@ export const SERVER_CAPABILITIES: ServerCapabilities = {
   hoverProvider: true,
   definitionProvider: true,
   renameProvider: true,
+  documentFormattingProvider: true,
   completionProvider: { resolveProvider: false, triggerCharacters: [" "] },
   signatureHelpProvider: { triggerCharacters: ["(", ","] },
   codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
@@ -154,12 +166,17 @@ function wantsRefactor(only: readonly string[] | undefined, triggerKind: number 
 export interface Handlers {
   /** Advertised in the `initialize` response. */
   capabilities: ServerCapabilities;
-  /** With the document's `uri`, related spans come back as `relatedInformation` in that document. */
-  diagnostics(text: string, uri?: string): Diagnostic[];
+  /**
+   * With the document's `uri`, related spans come back as `relatedInformation` in that document.
+   * `lint` (default true: the `archlang.lint.enabled` setting) adds the default ruleset's warnings,
+   * so Problems lists what `archlang validate` lists.
+   */
+  diagnostics(text: string, uri?: string, opts?: { lint?: boolean }): Diagnostic[];
   hover(text: string, position: Position): Hover | null;
   completion(text: string, position: Position): CompletionItem[];
   definition(text: string, uri: string, position: Position): Definition | null;
   rename(text: string, uri: string, position: Position, newName: string): WorkspaceEdit | null;
+  formatting(text: string): TextEdit[];
   signatureHelp(text: string, position: Position): SignatureHelp | null;
   codeAction(text: string, uri: string, range: Range, only?: readonly string[], triggerKind?: number): CodeAction[];
 }
@@ -169,10 +186,10 @@ export function createHandlers(core: CoreLsp): Handlers {
   return {
     capabilities: SERVER_CAPABILITIES,
 
-    diagnostics(text, uri) {
+    diagnostics(text, uri, opts) {
       // lspDiagnostics returns LSP-shaped diagnostics (range/severity/message/code/source, and
       // relatedInformation when the uri is known).
-      return lspDiagnostics(core.compile, text, uri);
+      return lspDiagnostics(core.compile, text, uri, opts?.lint === false ? undefined : core.lint);
     },
 
     hover(text, position) {
@@ -204,6 +221,16 @@ export function createHandlers(core: CoreLsp): Handlers {
       return {
         changes: { [uri]: edits.map((e) => ({ range: spanToRange(text, e.span), newText: e.newText })) },
       };
+    },
+
+    formatting(text) {
+      const formatted = core.format(text);
+      // The formatter returns invalid source verbatim. Diagnostics already explain the error.
+      if (formatted === text) return [];
+      const newText = text.includes("\r\n") ? formatted.replace(/\n/g, "\r\n") : formatted;
+      if (newText === text) return [];
+      const end = TextDocument.create("", "arch", 0, text).positionAt(text.length);
+      return [{ range: { start: { line: 0, character: 0 }, end }, newText }];
     },
 
     signatureHelp(text, position) {
@@ -243,7 +270,8 @@ export function createHandlers(core: CoreLsp): Handlers {
               ? [
                   {
                     range: spanToRange(text, { start: a.diagnostic.span[0], end: a.diagnostic.span[1] }),
-                    message: a.diagnostic.message,
+                    // As published (`lspDiagnostics`), so a client tying the fix to its marker by message still can.
+                    message: messageWithHints(a.diagnostic),
                     code: a.diagnostic.code,
                     severity: a.diagnostic.severity === "error" ? 1 : 2,
                   },

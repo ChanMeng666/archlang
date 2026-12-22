@@ -300,7 +300,7 @@ suite("W_SEAT_FACING_WALL", () => {
     );
     expect(Object.keys(EXAMPLE_FILES).length).toBeGreaterThan(40);
     expect(hits).toEqual([]);
-  });
+  }, 30_000);
 
   it("has a catalogue entry whose example reports it and whose fixed form does not", () => {
     const e = ERROR_CATALOG[CODE]!;

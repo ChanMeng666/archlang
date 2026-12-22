@@ -1,15 +1,22 @@
 /**
- * Generate `test/INDEX.md`: for every `src` module the tests that import it, and for every test file
- * the first sentence of its header, so a reader (or an agent) finds the test for a module, and the
- * modules no test imports, without grepping 500 flat files (card EH3.4).
+ * Generate `test/INDEX.md`: for every test file the first sentence of its header and the `src` modules
+ * and `test/` helpers it imports, and for every helper (a non-test `.ts` file under `test/`) what it
+ * imports, so a reader (or an agent) finds the tests of a module by searching the index for its path,
+ * without grepping 500 flat files (card EH3.4).
  *
- * What "imports" means: a test file reaches a `src` module when it imports it, or imports a
- * non-test file under `test/` (`test/helpers/`, `test/tables/`, a baseline) that does, transitively.
- * The walk STOPS at `src`: `src/index.ts` is a barrel, so following it would make every test
- * "import" every module and the index would say nothing. A module reached by no test path is
- * imported directly by no test (it may still run through `src/index.ts` or another `src` module) and appears in the last section. The import resolver is a copy of
- * the one in `scripts/check-quick.mjs` (static `from`, `import(...)`, bare `import "x"`; plus the
- * `archlang` package aliases `vitest.config.ts` adds); keep the two in step.
+ * Every line is a function of ONE file's path and text: its own header and its own direct imports, never
+ * a count, a total, an ordering by size or a walk through another file. So an edit changes only that
+ * file's line, an edit that keeps the header sentence and the imports changes nothing, and two branches
+ * that change different files usually merge textually into what the generator writes on the merged tree
+ * (not always: an import resolves by whether its target file exists). A test that reaches a module
+ * through helpers is found by following the lines back: the helper's line names the module, and a line
+ * naming that helper is a test or another helper; repeat for each helper line. A module no line names is
+ * imported directly by no test or helper (it may still run through `src/index.ts` or another `src`
+ * module); `--unimported` prints the modules no test reaches even through helpers, and writes nothing.
+ * The import resolver is a copy of the one in `scripts/nearest-tests.mjs` (static `from`, `import(...)`,
+ * bare `import "x"`; plus the `archlang` package aliases `vitest.config.ts` adds); keep the two in step.
+ * The scan here also skips a specifier on a comment line or after a quote on its own line (a fixture
+ * string such as `'import { a } from "../src/a.js"'`), which the gate's resolver may still count.
  *
  * Only the root `test/` suite is indexed; the workspaces' tests (`playground/test`, `packages/*\/test`,
  * `editors/vscode/test`) reach the core through the package name and are not listed here.
@@ -24,9 +31,12 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDirectRun } from "./direct-run.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = "test/INDEX.md";
+/** The tracked files the index reads (`driftWanted` in `scripts/gate-select.mjs` holds to it). */
+export const INDEX_PATHSPECS = [":(glob)src/**/*.ts", ":(glob)test/**/*.ts"] as const;
 
 /** The package specifiers `vitest.config.ts` aliases to a `src` file. */
 const ALIAS: Record<string, string> = {
@@ -90,43 +100,45 @@ export interface IndexInput {
   files: FileTexts;
 }
 
-/** Tests per `src` module, nearest first (a direct import before one through a helper). */
-export function testsBySrc(files: FileTexts): Map<string, { test: string; distance: number }[]> {
-  const edges = new Map<string, string[]>();
-  for (const [f, text] of files) {
-    if (!f.startsWith("test/")) continue;
-    const out: string[] = [];
-    for (const m of text.matchAll(SPEC)) {
-      const r = resolveSpec(f, m[1] as string, files);
-      if (r) out.push(r);
-    }
-    edges.set(f, out);
+/**
+ * The tracked `src` modules and `test/` files that `file`'s own text imports directly, sorted and
+ * deduplicated (never itself). Reads no other file's text, so it cannot move when another file changes.
+ */
+export function directImports(file: string, files: FileTexts): string[] {
+  const out = new Set<string>();
+  const text = files.get(file) ?? "";
+  for (const m of text.matchAll(SPEC)) {
+    // A comment line, or a specifier inside a string on its line (a fixture), is not an import.
+    const before = text.slice(text.lastIndexOf("\n", m.index) + 1, m.index);
+    if (/^\s*(?:\/\/|\/\*|\*)|["'`]/.test(before)) continue;
+    const r = resolveSpec(file, m[1] as string, files);
+    if (r && r !== file && (isSrc(r) || r.startsWith("test/"))) out.add(r);
   }
-  const result = new Map<string, { test: string; distance: number }[]>();
-  for (const f of files.keys()) if (isSrc(f)) result.set(f, []);
-  for (const t of [...files.keys()].filter(isTest).sort()) {
-    const dist = new Map<string, number>([[t, 0]]);
-    let frontier = [t];
-    while (frontier.length > 0) {
-      const next: string[] = [];
-      for (const f of frontier) {
-        for (const to of edges.get(f) ?? []) {
-          if (dist.has(to)) continue;
-          const d = (dist.get(f) ?? 0) + 1;
-          dist.set(to, d);
-          if (isSrc(to)) result.get(to)?.push({ test: t, distance: d });
-          else if (to.startsWith("test/")) next.push(to);
-        }
-      }
-      frontier = next;
-    }
-  }
-  for (const list of result.values()) list.sort((a, b) => a.distance - b.distance || (a.test < b.test ? -1 : 1));
-  return result;
+  return [...out].sort();
 }
 
-const SHOWN = 8;
-const short = (t: string): string => t.slice("test/".length).replace(/\.test\.ts$/, "");
+/**
+ * The `src` modules no root test reaches, directly or through the `test/` files it imports (the walk stops at
+ * `src`, so the `src/index.ts` barrel does not count as importing everything), sorted. For `--unimported`.
+ */
+export function unimportedModules(files: FileTexts): string[] {
+  const reached = new Set<string>();
+  const seen = new Set<string>();
+  const queue = [...files.keys()].filter(isTest);
+  while (queue.length > 0) {
+    const f = queue.pop() as string;
+    if (seen.has(f)) continue;
+    seen.add(f);
+    for (const dep of directImports(f, files)) {
+      if (isSrc(dep)) reached.add(dep);
+      else queue.push(dep);
+    }
+  }
+  return [...files.keys()].filter((f) => isSrc(f) && !reached.has(f)).sort();
+}
+
+const isHelper = (f: string): boolean => f.startsWith("test/") && f.endsWith(".ts") && !isTest(f);
+const imports = (list: readonly string[]): string => list.map((f) => `\`${f}\``).join(", ");
 
 /** The generated markdown. Throws when a test file has no header comment. */
 export function buildIndex({ files }: IndexInput): string {
@@ -143,45 +155,40 @@ export function buildIndex({ files }: IndexInput): string {
       `${missing.length} test file(s) have no header comment (the index quotes its first sentence); add one:\n  ${missing.join("\n  ")}`,
     );
   }
-  const bySrc = testsBySrc(files);
-  const srcs = [...bySrc.keys()].sort();
-  const unimported = srcs.filter((s) => (bySrc.get(s) ?? []).length === 0);
-
   const lines: string[] = [
     "<!-- Generated by scripts/gen-test-index.ts (npm run gen:test-index). Do not edit; edit the test headers and src imports. -->",
     "",
     "# Test index",
     "",
-    "Where the tests of a `src` module are, and what each test file is for. Generated; `npm run check:drift`",
-    "fails when it is stale. How to add a test: `docs/testing.md` § 4.",
+    "What each test file is for and what it imports. Generated; `npm run check:drift` fails when it is stale.",
+    "How to add a test: `docs/testing.md` § 4.",
     "",
-    `${tests.length} test files in \`test/\`, ${srcs.length} \`src\` modules, ${unimported.length} modules no test imports.`,
+    "To find the tests of a `src` module, search this file for its path (`src/lint.ts`): a test line names the",
+    "tests that import it directly, a helper line names a helper, and that helper's path, searched in turn, names",
+    "the tests that reach the module through it. A module no line names is imported directly by no test or helper",
+    "(it may still run through `src/index.ts` or another `src` module). Each line comes from its own file alone",
+    "(no counts or totals), so an edit to one file moves only its line.",
     "",
-    "## `src` module → tests that import it",
+    "## Test files",
     "",
-    "A test reaches a module by importing it, or by importing a non-test file under `test/` (a helper, a table, a",
-    "baseline) that does; the walk stops at `src`, so the `src/index.ts` barrel does not count as importing everything.",
-    "Nearest first, then by name; `(+n)` is the rest. Test names are `test/<name>.test.ts`.",
+    "The first sentence of each file's header comment, then the `src` modules and `test/` files it imports.",
     "",
   ];
-  for (const s of srcs) {
-    const list = bySrc.get(s) ?? [];
-    if (list.length === 0) continue;
-    const shown = list.slice(0, SHOWN).map((e) => `\`${short(e.test)}\``);
-    const more = list.length > SHOWN ? ` (+${list.length - SHOWN})` : "";
-    lines.push(`- \`${s}\` (${list.length}) — ${shown.join(", ")}${more}`);
+  for (const t of tests) {
+    const deps = directImports(t, files);
+    lines.push(`- \`${t}\` — ${headers.get(t)}${deps.length > 0 ? ` Imports ${imports(deps)}.` : ""}`);
   }
-  lines.push("", "## Test files", "", "The first sentence of each file's header comment.", "");
-  for (const t of tests) lines.push(`- \`${t}\` — ${headers.get(t)}`);
   lines.push(
     "",
-    "## `src` modules no test imports",
+    "## Helpers",
     "",
-    "Imported directly by no test of the root `test/` suite (it may still run through `src/index.ts` or another `src`",
-    "module); adding a test that imports it removes it from this list.",
+    "Every other `.ts` file under `test/` (a helper, a table, a baseline) that imports a `src` module or a `test/` file.",
     "",
   );
-  for (const s of unimported) lines.push(`- \`${s}\``);
+  for (const h of [...files.keys()].filter(isHelper).sort()) {
+    const deps = directImports(h, files);
+    if (deps.length > 0) lines.push(`- \`${h}\` — imports ${imports(deps)}.`);
+  }
   lines.push("");
   return lines.join("\n");
 }
@@ -194,14 +201,23 @@ function gitFiles(...specs: string[]): string[] {
 
 /** The tracked `src/**\/*.ts` and `test/**\/*.ts` files with their text, in a stable order. */
 export function readFiles(): Map<string, string> {
-  const names = gitFiles(":(glob)src/**/*.ts", ":(glob)test/**/*.ts").sort();
+  const names = gitFiles(...INDEX_PATHSPECS).sort();
   return new Map(names.map((f) => [f, readFileSync(resolve(ROOT, f), "utf8")] as const));
 }
 
-function main(): void {
+/**
+ * Write the index (`npm run gen:test-index`; `check:drift` calls it in process, with no arguments). With
+ * `--unimported` it prints the modules no test reaches and writes nothing.
+ */
+export function main(argv: readonly string[] = []): void {
+  if (argv.includes("--unimported")) {
+    // Stdout only: the index itself carries no whole-tree list, so it cannot go stale on one.
+    for (const m of unimportedModules(readFiles())) process.stdout.write(`${m}\n`);
+    return;
+  }
   const md = buildIndex({ files: readFiles() });
   writeFileSync(resolve(ROOT, OUT), md);
   process.stdout.write(`✓ generated ${OUT} (${md.split("\n").length} lines)\n`);
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main();
+if (isDirectRun(import.meta.url)) main(process.argv.slice(2));

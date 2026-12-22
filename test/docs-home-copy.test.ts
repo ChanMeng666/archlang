@@ -12,8 +12,15 @@
  * law in test/agent-gallery.test.ts): nothing here reads it, only the hero's wiring.
  */
 import { exampleNames } from "./helpers/corpus.js";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { describe as describePlan } from "../src/index.js";
+
+// A plain `.mjs` module (no declaration file): loaded by a computed specifier.
+const EXAMPLE_ROWS = "../playground/scripts/example-rows.mjs";
+const rowsModule = (await import(/* @vite-ignore */ EXAMPLE_ROWS)) as {
+  readExampleRows: (repo: string) => { name: string }[];
+};
 
 const read = (p: string): string => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
 const THEME = "docs-site/.vitepress/theme";
@@ -59,6 +66,13 @@ describe("the hero", () => {
     );
   });
 
+  // Owner, 2026-12-11: the price is on the first screen, not only in the is/isn't table and the
+  // structured data. The hero states it, and the raw /index.md carries the same line.
+  it("says on the first screen that it is free, and what needs no account", () => {
+    expect(seam).toContain('<p class="free">Free and open source (MIT). No account needed for the playground.</p>');
+    expect(read("docs-site/site-markdown.mjs")).toMatch(/<p class="free">/);
+  });
+
   it("offers the two primaries at equal weight: ChatGPT and the agent prompt", () => {
     const titles = [...seam.matchAll(/<span class="primary__title">([^<]+)<\/span>/g)].map((m) => m[1]);
     expect(titles).toEqual(["Use it in ChatGPT", "Copy the prompt for your agent"]);
@@ -76,6 +90,24 @@ describe("the hero", () => {
     // The bare format list is only fair beside the sentence that says PNG is an optional download.
     expect(read(`${THEME}/IsIsntTable.vue`)).toContain("SVG, PDF and DXF offline; PNG with one optional download");
     expect(read(`${THEME}/HowSteps.vue`)).toContain("or PNG with one optional download");
+  });
+
+  // Card SR4c: N counts plans, not files, from the table the playground's menu ("N example plans")
+  // counts too. Read from what sync-docs.mjs writes: the expression it puts in home-data.js's
+  // EXAMPLE_COUNT and passes to siteMarkdown (the raw /index.md) must be the EXAMPLE_ROWS count.
+  // docs-site/e2e/homepage-links.spec.ts reads the number off the built page.
+  it("writes the proof line's N from EXAMPLE_ROWS, the plans the playground counts, on both copies", () => {
+    const sync = read("docs-site/sync-docs.mjs");
+    const written = /export const EXAMPLE_COUNT = \$\{([^}]+)\};/.exec(sync)?.[1];
+    const raw = /\n {4}exampleCount: ([^,\n]+),/.exec(sync)?.[1];
+    expect(written, "home-data.js's EXAMPLE_COUNT").toBe("planCount");
+    expect(raw, "siteMarkdown's exampleCount (the raw /index.md)").toBe("planCount");
+    expect(sync).toMatch(
+      /\nconst planRows = readExampleRows\(repo\)\.map\(\(r\) => r\.name\);\nconst planCount = planRows\.length;\n/,
+    );
+    // The rows and the published plans are the same set (sync-docs fails the build otherwise); the
+    // number the table gives is the one the home page states.
+    expect(rowsModule.readExampleRows(process.cwd()).length).toBeGreaterThan(0);
   });
 
   it("shows the pair sync-docs chose, and survives one with no brief", () => {
@@ -107,16 +139,44 @@ describe("the Why cards say exactly what PS-D1 decided", () => {
     ]);
   });
 
-  it("every visual is the compiler's: drawn from HOME, which sync-docs computes on examples/", () => {
+  it("every visual is the compiler's: drawn from HOME, which sync-docs computes on a plan in examples/showcase/", () => {
     const why = read(`${THEME}/WhyCards.vue`);
     expect(why).toMatch(/import \{ HOME \} from "\.\/home-data\.js"/);
     expect(copyOf(why)).not.toMatch(/\d+(\.\d+)?\s*m²/); // no typed area
     const sync = read("docs-site/sync-docs.mjs");
     const table = /const HOME_PROOFS = \{([\s\S]*?)\n\};/.exec(sync)?.[1] ?? "";
+    // The Why cards show the showcase set since card SR4 (ruling SR-D2): each proof names one of
+    // its plans, which sync-docs.mjs then compiles and checks on every build.
+    const showcase = new Set(readdirSync("examples/showcase").filter((f) => f.endsWith(".arch")));
     for (const k of ["exact", "change", "check"]) {
-      expect(table, `HOME_PROOFS.${k} must read examples/, the pinned corpus`).toMatch(
-        new RegExp(`\\n  ${k}: \\{ example: "[a-z0-9-]+"`),
-      );
+      const name = new RegExp(`\\n  ${k}: \\{ example: "([a-z0-9-]+)"`).exec(table)?.[1];
+      expect(name, `HOME_PROOFS.${k} must name its plan`).toBeTruthy();
+      expect(showcase.has(`${name}.arch`), `HOME_PROOFS.${k} must read a plan in examples/showcase/`).toBe(true);
+    }
+  });
+});
+
+// Card SR4c: the "built for agents" band shows a `describe --json` run in a terminal, typed into
+// docs-site/index.md. The figures are the plan's, so they are recomputed here from the file the
+// command names: a change to the plan that moves one fails until the band says what the compiler says.
+describe("the agents band's describe output is the compiler's", () => {
+  const page = read("docs-site/index.md");
+  const term = page.slice(page.indexOf('<div class="agents__term"'));
+  const block = term.slice(0, term.indexOf("</div>"));
+
+  it("names a showcase plan and prints its describe() totals, key by key", () => {
+    expect(page).toContain('<div class="agents__term"');
+    const file = /describe ([a-z0-9-]+)\.arch/.exec(block)?.[1];
+    expect(file, "the command names a plan").toBeTruthy();
+    const totals = describePlan(read(`examples/showcase/${file}.arch`)).totals as unknown as Record<string, number>;
+    // Each key is printed in its own span: `<span class="agents__key">"rooms"</span>: 7`.
+    const shown = [...block.matchAll(/"([a-z_0-9]+)"<\/span>: ([^\s,}<]+)/g)].map((m) => [m[1]!, m[2]!] as const);
+    expect(shown.map(([k]) => k)).toEqual(["rooms", "doors", "windows", "floor_area_m2"]);
+    // The value as `describe --json` prints it, character for character: the same number written
+    // another way (`71.280`, `7.0`) is not what the command prints.
+    for (const [key, printed] of shown) {
+      expect(typeof totals[key], `${file}: totals.${key} is a number`).toBe("number");
+      expect(printed, `${file}: totals.${key}`).toBe(JSON.stringify(totals[key]));
     }
   });
 });
@@ -128,10 +188,11 @@ describe("the home gallery", () => {
     caption: m[2]!,
   }));
 
-  it("shows six to eight plans from examples/, each caption at most 20 words", () => {
+  it("shows six to eight plans from the showcase set, each caption at most 20 words", () => {
     expect(plans.length).toBeGreaterThanOrEqual(6);
     expect(plans.length).toBeLessThanOrEqual(8);
-    const files = new Set(exampleNames());
+    // The public surfaces show examples/showcase/ (showcase-redesign SR-D2, card SR4).
+    const files = new Set(readdirSync("examples/showcase").filter((f) => f.endsWith(".arch")));
     for (const p of plans) {
       expect(files.has(`${p.example}.arch`), p.example).toBe(true);
       expect(p.caption.split(/\s+/).length, `${p.example}: "${p.caption}"`).toBeLessThanOrEqual(20);
@@ -170,6 +231,7 @@ describe("the copy keeps the guardrails", () => {
     `${THEME}/PreviewLine.vue`,
     `${THEME}/WhyCards.vue`,
     `${THEME}/HowSteps.vue`,
+    `${THEME}/components/BuiltWith.vue`,
     `${THEME}/HomeGallery.vue`,
     `${THEME}/IsIsntTable.vue`,
     `${THEME}/FactsSection.vue`,
@@ -179,9 +241,26 @@ describe("the copy keeps the guardrails", () => {
     `${THEME}/components/DoorBody.vue`,
     `${THEME}/components/StartDoors.vue`,
     `${THEME}/components/FilmFacade.vue`,
+    `${THEME}/components/ClipFacade.vue`,
+    `${THEME}/components/TutorialFilm.vue`,
+    `${THEME}/components/MoreFilms.vue`,
     `${THEME}/TitleBlockFooter.vue`,
     "docs-site/index.md",
     "docs-site/start.md",
+    // The words in pictures (card RM9.235): its page, its cards' words and its component.
+    "docs-site/words.md",
+    "docs-site/words.mjs",
+    `${THEME}/components/WordCards.vue`,
+    // What it can do, in pictures (card RM9.243): its page, its tiles' words and its component.
+    "docs-site/features.md",
+    "docs-site/features.mjs",
+    `${THEME}/components/FeatureCards.vue`,
+    // The simulated demos (card RM9.244): their script, their component and the editor's page.
+    "docs-site/demos.mjs",
+    `${THEME}/components/SimDemo.vue`,
+    "docs-site/vs-code.md",
+    // The film and chapter titles /start shows.
+    "site-shared/films.json",
   ];
   const PAGES = ["docs-site/guide.md", "docs-site/examples.md", "docs-site/gallery.md", "docs-site/3d.md"];
 
@@ -194,7 +273,9 @@ describe("the copy keeps the guardrails", () => {
       .replace("only what depends on it moves", "")
       .replace(/plan drawings only/gi, "")
       // CSS that survives in a component's inline style values.
-      .replace(/inline-block|display: block|title block/g, "");
+      .replace(/inline-block|display: block|title block/g, "")
+      // A file name features.mjs reads a plan from, not copy (the showcase's "first room" plan).
+      .replace("examples/showcase/first-room.arch", "");
 
   for (const f of HOME_COPY) {
     it(f, () => {

@@ -14,13 +14,21 @@ import { fileURLToPath } from "node:url";
 /** Each rule: [tier, pattern, why]. The first match decides a path's tier, so high rules come first. */
 export const RULES = [
   // The rules that decide review depth, and everything that decides what CI checks.
-  ["high", /^(scripts\/risk-tier\.mjs|REVIEW\.md|docs\/agents\/commands\.md)$/, "the review policy itself"],
-  ["high", /^\.github\/(workflows|actions)\/|^\.github\/(CODEOWNERS|dependabot\.yml)$/, "CI, release or ownership"],
+  ["high", /^(scripts\/risk-tier\.mjs|REVIEW\.md|docs\/agents\/(commands|cloud)\.md)$/, "the review policy itself"],
+  [
+    "high",
+    /^\.github\/(workflows|actions|publish-tools)\/|^\.github\/(CODEOWNERS|dependabot\.yml)$/,
+    "CI, release or ownership",
+  ],
   ["high", /^(package\.json|vitest\.config\.ts|scripts\/check-[^/]+)$/, "what CI runs and checks"],
-  ["high", /^scripts\/(ci-proven|merge-train|sync-main|gate-select|nearest-tests|workspaces)\.mjs$/, "merge machinery"],
+  [
+    "high",
+    /^scripts\/(ci-proven|merge-train|main-red|sync-main|gate-select|nearest-tests|workspaces|biome-steps)\.mjs$/,
+    "merge machinery",
+  ],
   ["high", /^test\/sequencer\.ts$/, "merge machinery: which shard runs each test file"],
   ["high", /(^|\/)[^/]*baseline[^/]*\.json$/, "a pinned baseline"],
-  ["high", /^\.(gitleaksignore|gitattributes)$/, "secret scan or byte handling"],
+  ["high", /^\.(gitleaksignore|gitleaks\.toml|gitattributes)$/, "secret scan or byte handling"],
   ["high", /^\.claude\/(settings\.json|hooks\/)/, "agent permissions or hooks"],
   ["high", /^(AGENTS\.md|CLAUDE\.md|docs\/agents\/iron-laws\.md)$/, "owner rules"],
   ["high", /^brand\/archlang-logo-master\.svg$/, "byte-sacred logo master"],

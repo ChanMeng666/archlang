@@ -85,6 +85,74 @@ describe("roof overhang — the derived ring", () => {
     expect(ringOf(plan(`${BOX}\n  roof overhang 600 wall w1`))).toEqual(ringOf(plan(`${BOX}\n  roof overhang 600`)));
   });
 
+  it("leaves a `wall` statement after it a wall, and reads `wall <id>` on its own line or wrapped (RM9.142)", () => {
+    const STUB = "wall id=stub partition thickness 100 { (4000,0) (4000,5000) }";
+    const kinds = (src: string): string[] => parse(src).plan!.body.map((s) => s.kind);
+    // The parse node, not `RRoof.wall`: the resolved roof names `w1` when it infers it too.
+    const wallClauseOf = (src: string): string | undefined =>
+      (parse(src).plan!.body.find((s) => s.kind === "roof") as { wall?: string }).wall;
+    const walls = [
+      STUB,
+      "wall partition thickness 100 { (4000,0) (4000,5000) }",
+      "wall partition id=stub thickness 100 { (4000,0) (4000,5000) }",
+    ];
+    for (const wall of walls) {
+      for (const sep of ["\n  ", " "]) {
+        const src = plan(`${BOX}\n  roof overhang 600${sep}${wall}`);
+        const what = JSON.stringify(sep) + wall;
+        expect(kinds(src).slice(-2), what).toEqual(["roof", "wall"]);
+        expect(codesOf(src), what).toEqual([]);
+        expect(wallClauseOf(src), what).toBeUndefined();
+      }
+    }
+    for (const sep of [" ", "\n    "]) {
+      const src = plan(`${BOX}\n  roof overhang 600${sep}wall w1\n  ${STUB}`);
+      expect(kinds(src).slice(-2), JSON.stringify(sep)).toEqual(["roof", "wall"]);
+      expect(codesOf(src), JSON.stringify(sep)).toEqual([]);
+      expect(wallClauseOf(src), JSON.stringify(sep)).toBe("w1");
+    }
+    // The one reading that changed for a source that parsed before: `wall w1` then a call of a
+    // component named `thickness` is a `wall` statement's shape, so a wall statement (here with no body).
+    for (const sep of [" ", "\n    "]) {
+      const src = plan(`  component thickness(n) { }\n${BOX}\n  roof overhang 600${sep}wall w1 thickness(2)`);
+      expect(kinds(src).slice(-2), JSON.stringify(sep)).toEqual(["roof", "error"]);
+      expect(
+        parse(src).diagnostics.map((d) => d.message),
+        JSON.stringify(sep),
+      ).toEqual(['Expected lcurly but found "}"']);
+      expect(wallClauseOf(src), JSON.stringify(sep)).toBeUndefined();
+    }
+  });
+
+  it("leaves a slipped `wall` statement on the next line a wall, with its own diagnostic", () => {
+    const wallClauseOf = (src: string): string | undefined =>
+      (parse(src).plan!.body.find((s) => s.kind === "roof") as { wall?: string }).wall;
+    const errorsAt = (src: string): string[] =>
+      parse(src)
+        .diagnostics.filter((d) => d.severity === "error")
+        .map((d) => `${d.code}: ${d.message} @ ${src.slice(d.span!.start, d.span!.end)}`);
+    const slipped = [
+      "wall partition thicknes 100 { (4000,0) (4000,5000) }",
+      "wall partition id=a id=b thickness 100 { (4000,0) (4000,5000) }",
+      "wall id stub partition thickness 100 { (4000,0) (4000,5000) }",
+    ];
+    for (const wall of slipped) {
+      const alone = errorsAt(plan(`${BOX}\n  ${wall}`));
+      expect(alone, wall).toHaveLength(1);
+      const src = plan(`${BOX}\n  roof overhang 600\n  ${wall}`);
+      expect(errorsAt(src), wall).toEqual(alone);
+      expect(wallClauseOf(src), wall).toBeUndefined();
+      // Nor does the roof name a wall that is not there.
+      expect(codesOf(src), wall).not.toContain("E_ROOF_WALL");
+    }
+    // A wrapped `wall <id>` with the roof's own clauses after it on its line is still the clause.
+    const gable = plan(`${BOX}\n  roof overhang 600\n    wall w1 ridge x pitch 30`);
+    expect(codesOf(gable)).toEqual([]);
+    expect(wallClauseOf(gable)).toBe("w1");
+    const roofNode = parse(gable).plan!.body.find((s) => s.kind === "roof") as { slope?: { dir: string } };
+    expect(roofNode.slope?.dir).toBe("x");
+  });
+
   it("takes a counter-clockwise ring outward too — orientation is the shoelace sign", () => {
     // The same rectangle traced the other way round. A rule that assumed one winding
     // would push this one INTO the building.

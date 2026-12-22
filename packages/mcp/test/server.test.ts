@@ -13,15 +13,20 @@ describe("archlang mcp server", () => {
     const tools = (await client.listTools()).tools.map((t) => t.name).sort();
     expect(tools).toEqual(
       [
+        "ast",
         "compile",
         "complete",
         "describe",
         "explain",
         "finish",
         "fix",
+        "fmt",
+        "impact",
         "link",
         "lint",
+        "reference",
         "repair",
+        "reroll",
         "score",
         "suggest",
         "validate",
@@ -92,6 +97,10 @@ describe("archlang mcp server", () => {
     expect(out.totals).toHaveProperty("floor_area_m2");
     expect(out.totals).toHaveProperty("net_floor_area_m2");
     expect(room?.net_area_m2).toBeLessThan(room?.area_m2 ?? 0);
+    expect(out.caption).toContain("Room (10.64 m² net)");
+    const outline = payload(await client.callTool({ name: "describe", arguments: { source: TINY } }));
+    // The wall-free room has no deduction (net default, owner ruling 2026-12-11).
+    expect(outline.caption).toContain("Room (12 m²)");
   });
 
   it("compile returns SVG + diagnostics for a valid plan", async () => {
@@ -208,7 +217,7 @@ describe("archlang mcp server", () => {
     const out = payload(
       await client.callTool({ name: "validate", arguments: { source: TINY, intent: { rooms: 2.5 } } }),
     );
-    expect(out.ok).toBe(false);
+    expect(out).toMatchObject({ ok: false, error_kind: "arguments" });
     expect((out.intentErrors as unknown[]).length).toBeGreaterThan(0);
     expect(out.intent).toBeUndefined();
   });
@@ -224,11 +233,51 @@ describe("archlang mcp server", () => {
     expect(out.total).toBe(1);
   });
 
+  it("validate and score end with `scope`: an empty brief checks nothing, so nothing holds (AF31)", async () => {
+    const client = await connect();
+    const scored = payload(await client.callTool({ name: "score", arguments: { source: TINY, brief: {} } }));
+    // `source_hash` is the guard's, appended after the tool's own keys.
+    expect(Object.keys(scored).filter((k) => k !== "source_hash")).toEqual([
+      "ok",
+      "satisfied",
+      "total",
+      "score",
+      "subscores",
+      "violations",
+      "scope",
+    ]);
+    expect([scored.score, (scored.scope as Record<string, unknown>).holds]).toEqual([1, false]);
+    const checked = payload(await client.callTool({ name: "validate", arguments: { source: TINY, intent: {} } }));
+    const block = checked.intent as Record<string, unknown>;
+    expect(Object.keys(block).at(-1)).toBe("scope");
+    expect(block.scope).toMatchObject({ checked: 0, holds: false, coverage: "unknown" });
+  });
+
   it("score returns intentErrors (data) for a malformed brief", async () => {
     const client = await connect();
     const out = payload(await client.callTool({ name: "score", arguments: { source: TINY, brief: { rooms: 2.5 } } }));
-    expect(out.ok).toBe(false);
+    expect(out).toMatchObject({ ok: false, error_kind: "arguments" });
+    expect(out.score).toBeUndefined();
     expect((out.intentErrors as unknown[]).length).toBeGreaterThan(0);
+  });
+
+  it("score's description example scores a one-room plan against a one-room brief (RM9.18)", async () => {
+    const client = await connect();
+    const example = /Example: (\{.*?\})\. /.exec(
+      (await client.listTools()).tools.find((t) => t.name === "score")?.description ?? "",
+    )?.[1];
+    expect(example, "score's description carries an example call").toBeDefined();
+    const out = payload(await client.callTool({ name: "score", arguments: JSON.parse(example as string) }));
+    expect(out).toMatchObject({ ok: true, satisfied: 1, total: 1, score: 1 });
+  });
+
+  it("score refuses a plan that does not resolve as a source failure, not a missed assertion (RM9.18)", async () => {
+    const client = await connect();
+    const bad = 'plan "Bad" { room at (0,0) size 0x0 }';
+    const out = payload(await client.callTool({ name: "score", arguments: { source: bad, brief: { rooms: 1 } } }));
+    expect(out).toMatchObject({ ok: false, error_kind: "source" });
+    expect((out.diagnostics as Array<{ code: string }>).map((d) => d.code)).toEqual(["E_ROOM_SIZE"]);
+    expect(out.score).toBeUndefined();
   });
 
   it("serves the language spec resource", async () => {

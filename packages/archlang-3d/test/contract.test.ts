@@ -32,6 +32,17 @@ const REQUIRED_VALUES = [
   // it, the core's own `winderTreads` (pure, bounded, per stair), never re-derived. Feature-detected
   // too: on a core without it such a landing is built level, ledgered `stair-winders-not-read`.
   "winderTreads",
+  // A storey's `level … slab` (card RM6.1b): read from `describe().heights.slab`, never `_ceiling`,
+  // and asked for only when the plan's `level` blocks write one (`levelBlocks`, `adapter/adapt.ts`).
+  // `describe` is also what the replay's metrics strip reads (`replay/facts.ts`).
+  "describe",
+  "levelBlocks",
+  // The page of a section or an elevation (card DS13): the core's own paper table.
+  "paperMm",
+  // A roof that rises past the floor of a storey above (card RM9.77): which storey it covers, the core's own
+  // reading (`carriedRoofs`, card RM9.199), never a plane worked out here. Feature-detected
+  // (`adapter/adapt.ts`): on a core without it the roof is ledgered `roof-over-storey-above-not-read`.
+  "carriedRoofs",
 ];
 
 const walk = (d: string): string[] =>
@@ -44,6 +55,9 @@ describe("the downstream contract (ADR 0031)", () => {
   it("finds every core value the package needs on the root", () => {
     const missing = REQUIRED_VALUES.filter((n) => typeof (core as Record<string, unknown>)[n] !== "function");
     expect(missing).toEqual([]);
+    // The scale ladder and the sheet's pens, read as data (card DS13).
+    expect(core.AUTO_SCALE_DENOMINATORS.length).toBeGreaterThan(0);
+    expect(core.SHEET_MM).toMatchObject({ heavy: expect.any(Number), thin: expect.any(Number) });
   });
 
   it("reads no underscore-prefixed field", () => {

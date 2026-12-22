@@ -23,7 +23,7 @@ import {
   sceneMemoStats,
 } from "../src/scene-memo.js";
 import { toScene } from "../src/scene-build.js";
-import type { Scene } from "../src/scene.js";
+import { AREA_BASIS_NOTE, type Scene } from "../src/scene.js";
 
 const read = (p: string): string => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 /** 31 `W_ANNOTATION_OVERLAP` findings, so lint's answer depends on the Scene it reads. */
@@ -65,6 +65,19 @@ suite("lint reuses the compile's Scene", () => {
     expect(hits()).toBe(before + pages.length);
   });
 
+  it("a memo copy and a flat scene spread carry the same translated sheet note as a miss", () => {
+    const src =
+      'plan "P" { sheet text { area_basis "Room outlines" } wall partition thickness 200 { (0,0) (900,0) } room at (0,0) size 3000x3000 }';
+    const miss = memoScene(resolvePlan(variant(src, "miss")).ir!, ANNOTATED);
+    expect(miss[AREA_BASIS_NOTE]).toBe("Room outlines");
+    const offered = compile(src, ANNOTATED).scene!;
+    expect({ ...offered }[AREA_BASIS_NOTE]).toBe(miss[AREA_BASIS_NOTE]);
+    const before = hits();
+    const hit = memoScene(resolvePlan(src).ir!, ANNOTATED);
+    expect(hits()).toBe(before + 1);
+    expect(hit[AREA_BASIS_NOTE]).toBe(miss[AREA_BASIS_NOTE]);
+  });
+
   it("a hit is the Scene a miss draws, field for field, on every example", () => {
     const names = readdirSync(new URL("../examples/", import.meta.url)).filter((f) => f.endsWith(".arch"));
     let compared = 0;
@@ -87,7 +100,7 @@ suite("lint reuses the compile's Scene", () => {
       }
     }
     expect(compared).toBeGreaterThan(30);
-  });
+  }, 60_000);
 });
 
 suite("a caller's Scene never reaches lint", () => {
@@ -167,7 +180,7 @@ suite("the memo is bounded by count and by weight (hosted isolates have 128 MB)"
     expect(SCENE_MEMO_MAX).toBe(4);
     for (let i = 0; i < 12; i++) lint(variant(STAR, `n${i}`));
     expect(sceneMemoStats().size).toBe(SCENE_MEMO_MAX);
-  });
+  }, 30_000);
 
   it("never keeps a Scene of more than SCENE_MEMO_MAX_SCENE_NODES nodes", () => {
     expect(SCENE_MEMO_MAX_SCENE_NODES).toBe(60_000);

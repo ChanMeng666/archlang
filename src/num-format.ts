@@ -80,6 +80,20 @@ export function fmtTenthsOf2dp(n: number): string {
   return `${Math.floor(tenths / 10)}.${tenths % 10}`;
 }
 
+/** A positive opening width in mm, printed in cm to two decimals. The hundredths
+ * digit of the mm value decides the tie before unit conversion or rounding. A width
+ * under 0.05 mm, which would round to `0`, prints as {@link WIDTH_CM_FLOOR}: a drawn
+ * figure never says a real opening has no width. */
+export function fmtWidthCm(mm: number): string {
+  const [whole, fraction = ""] = plainDigits(mm).split(".");
+  const tenths = Number(whole) * 10 + Number(fraction[0] ?? 0);
+  const hundredthsCm = tenths + Number((fraction[1] ?? "0") >= "5");
+  return hundredthsCm === 0 ? WIDTH_CM_FLOOR : String(hundredthsCm / 100);
+}
+
+/** What {@link fmtWidthCm} prints for a width below its resolution: under 0.01 cm. */
+export const WIDTH_CM_FLOOR = "<0.01";
+
 /**
  * The decimal mark a DRAWN number is printed with: `.` unless the plan's `sheet text` says `decimal ","`.
  * It comes from the source, never from the host: no `Intl`, no `toLocaleString`.
@@ -186,6 +200,9 @@ export function fmtMessage(n: number): string {
   const a = Math.abs(n);
   return Number.isInteger(n) || !(a >= 1e-6 && a < 1e21) ? String(n) : String(Number(n.toPrecision(15)));
 }
+
+/** `n` read back from {@link fmtMessage}: the float noise of a computed ratio dropped, so `tan(45°)` is exactly 1. */
+export const atDblDig = (n: number): number => Number(fmtMessage(n));
 
 /**
  * `String(n)` — the shortest decimal that reads back as `n` — with a positive exponent

@@ -1,7 +1,11 @@
 /**
- * Scene3D v0: a renderer-independent, plan-aligned 2.5D scene read off a resolved plan
+ * Scene3D v1: a renderer-independent, plan-aligned 2.5D scene read off a resolved plan
  * (archlang-3d plan §3.5, appendix A). Plan axes: x right, y DOWN; z up. Every length is an
  * integer number of micrometres ({@link Um}); handedness is resolved only by exporters.
+ *
+ * Version 1 (card RM9.77): `Roof.form` is no longer always `"flat"`, which a reader of version 0 would
+ * take for granted, so the version says so. Everything else it adds is optional: a roof's `planes` and
+ * `fields`, a wall's `heightAuthored`, a storey's `carried`.
  *
  * Mirrored by `scene3d.schema.json` and checked by `validateScene3D`; a test holds the three
  * together on the whole corpus.
@@ -43,6 +47,15 @@ export interface Meta {
   tool: { archlang3d: string; archlang: string };
   north?: "up" | "down" | "left" | "right" | number;
   siteBoundary?: Ring3;
+  /**
+   * The outdoor ground level, on the same z as every `Level.elevation` (above the lowest storey's
+   * floor): the plan's `site { ground <mm> }`, which is measured from ±0 (the floor of its
+   * `datum level` storey, else the lowest storey), plus that storey's elevation. A plan that writes no
+   * `ground` reads as `ground 0`: the datum storey's elevation (ledgered `ground-z-default-0`, or
+   * `ground-z-terrain-not-read` when its `site` writes a `terrain`, which is not read here yet).
+   * Written by every build; absent only on a Scene3D written before it. Nothing in the mesh reads it.
+   */
+  groundZ?: Um;
   params?: Record<string, unknown>;
   assumptions: Assumption[];
 }
@@ -74,6 +87,14 @@ export interface Wall {
   /** The same pieces with every opening's cut removed: the wall between each opening's sill and head. */
   body: Polygon[];
   height: Um;
+  /**
+   * `true` when the plan writes this wall's own `height` (card RM9.77, ruling RM-D291); absent on a
+   * wall that takes its storey's. A written height stands through a declared roof; the storey's
+   * follows its underside.
+   */
+  heightAuthored?: true;
+  /** For a wall rejoined at the roof cut, the decision on the original body and openings. */
+  followsRoof?: boolean;
   thickness: Um;
   /** Ids of the openings whose cut is hosted by this wall. */
   cuts: string[];
@@ -104,7 +125,7 @@ export interface Opening {
   head: Um;
   hinge?: "left" | "right";
   swing?: "in" | "out";
-  slide?: "left" | "right";
+  slide?: "left" | "right" | "both";
 }
 
 export interface Furniture {
@@ -186,6 +207,20 @@ export interface Stair {
   landings?: StairLanding[];
 }
 
+/**
+ * A floor void's railing as the core resolves it: the void's outline in the core's edge order and
+ * the edges it rails. The rectangle's outline is its top-left, top-right, bottom-right and
+ * bottom-left corners, so its `top`, `right`, `bottom` and `left` are edges 0 to 3; the ring is the
+ * one written (snapped), edge `n` from point `n` to point `n + 1`.
+ */
+export interface VoidRail {
+  id: string;
+  source: Source;
+  ring: Ring3;
+  /** The railed edges, ascending, none repeated. */
+  edges: number[];
+}
+
 export interface Outdoor {
   id: string;
   source: Source;
@@ -202,12 +237,97 @@ export interface Fence {
   closed: boolean;
 }
 
+/**
+ * What one edge of a roof plane is: an `eave` (its foot), a `verge` (a gabled or open side), a `wall`
+ * it dies into (`edges … wall`), the `high` level side of a mono-pitch, or a `join` (a ridge or a hip
+ * it shares with another plane).
+ */
+export type RoofEdge = "eave" | "verge" | "wall" | "high" | "join";
+
+/**
+ * One declared roof plane (card RM9.77), the core's own (`RRoofSurface`, kind `roof`): any simple ring
+ * (a face of `edges` can be non-convex), the top surface's height at each vertex above its storey's
+ * finished floor, and what each edge (from `ring[i]` to the next vertex) is.
+ */
+export interface RoofPlane {
+  ring: Ring3;
+  z: Um[];
+  edges: RoofEdge[];
+  /**
+   * The plane's stated height and the line it stands on, the core's `RRoofSurface.datum` and `source`
+   * (card DS23): `z` above the storey's floor and `line` in micrometres, `source` as the core names it
+   * (`wall-face` the outer face of a bearing wall, the author's `eaves`; `edge` the outline's own edge;
+   * `storey` the eaves left unwritten). Read, never worked out from the plane. Absent where the core
+   * gives none.
+   */
+  datum?: RoofDatum;
+}
+
+/** Where a roof plane's stated height was taken (the core's `RRoofSurface.source`). */
+export type RoofDatumSource = "wall-face" | "edge" | "inner-face" | "flat" | "storey";
+
+export interface RoofDatum {
+  z: Um;
+  /** The line the height stands on; absent when the core gives none. */
+  line?: [Pt, Pt];
+  source: RoofDatumSource;
+}
+
+/** A resolved roof window in plan. The mesh still builds the uncut roof. */
+export interface RoofWindow {
+  id: string;
+  /** Id of a roof of this level. */
+  roof: string;
+  /** Zero-based index in that roof's retained planes. */
+  plane: number;
+  /** The core's projected corners, clockwise on the page from least y then least x, in µm. */
+  footprint: Ring3;
+}
+
 export interface Roof {
   id: string;
   source: Source;
-  form: "flat";
+  /**
+   * `flat`: the plan draws an outline and no pitch. `gable`, `mono`, `edges`: the plan declares its
+   * planes (`ridge`, `rise`, `edges`), carried in `planes`. A pitch is never inferred.
+   */
+  form: "flat" | "gable" | "mono" | "edges";
   ring: Ring3;
   provenance: Provenance;
+  /** The declared planes; present exactly when `form` is not `flat`. */
+  planes?: RoofPlane[];
+  /** Where each stated fact of a pitched roof comes from; present with `planes`. */
+  fields?: { form: Provenance; eaves: Provenance; planes: Provenance };
+}
+
+/**
+ * A pitched roof of a storey below that is this storey's roof too (card RM9.77): the core's
+ * record of a roof carried onto the storey above its own (`carriedRoofs`, the clear-height reading's), never
+ * worked out here. The roof's planes are its own storey's (`Level.roofs`), lowered by `drop` to stand over
+ * this storey's floor.
+ */
+export interface CarriedRoof {
+  /** The storey that writes the roof (its `Level.level`). */
+  level: number;
+  /** The roof's index in that storey's `roofs`. */
+  roof: number;
+  /** How far the roof's heights are lowered: this storey's elevation above the roof's own storey's. */
+  drop: Um;
+  /** The centreline box of the wall ring the roof covers, `[x0, y0, x1, y1]`. */
+  box: [Um, Um, Um, Um];
+  /** Rooms on this storey where an outline keeps this roof out, by floor id. */
+  outlinedRooms?: string[];
+}
+
+/**
+ * One positioning axis the plan declares (`axes { … }`), as the core resolves it (`RAxis`): an `x`
+ * axis is the vertical line at plan x = `pos`, a `y` axis the horizontal line at plan y = `pos`;
+ * `label` is the core's (`1…n` for `x`, `A…` for `y`). Never derived from the walls.
+ */
+export interface Axis {
+  axis: "x" | "y";
+  pos: Um;
+  label: string;
 }
 
 export interface Level {
@@ -216,6 +336,13 @@ export interface Level {
   /** Top of this storey's floor above the lowest storey's floor. */
   elevation: Um;
   storeyHeight: Um;
+  /**
+   * The storey's own `level … slab` (card RM6.1b): the floor construction under its floor, the
+   * thickness of its slab, [elevation − slab, elevation], and the band a wall of the storey below
+   * stops under. Read from the core's `describe().heights.slab`. Absent when the plan does not write
+   * one for this storey: the mesh then lays its default slab (`slab-default-200`), never a guess.
+   */
+  slab?: Um;
   /** The outer rings of the storey's joined wall solid: the building's wall footprint. */
   footprint: Ring3[];
   floors: Floor[];
@@ -231,14 +358,31 @@ export interface Level {
   furniture: Furniture[];
   stairs: Stair[];
   voids: Box[];
+  /**
+   * The railings the plan draws round its floor voids (`void … rail`, card RM9.134): one per void
+   * with a railed edge, in the core's order. Absent when no void of the storey is railed.
+   */
+  voidRails?: VoidRail[];
   columns: Box[];
   outdoor: Outdoor[];
   fences: Fence[];
   roofs: Roof[];
+  /** In statement order, absent when the level has none. */
+  roofWindows?: RoofWindow[];
+  /**
+   * The roofs of storeys below that rise past this storey's floor and cover it (card RM9.77), in the core's
+   * order, nearest storey's first. Absent when the core carries no roof onto it, or is too old to say.
+   */
+  carried?: CarriedRoof[];
+  /**
+   * The storey's declared positioning axes in the core's label order (`ResolvedPlan.axes`). Absent
+   * when the plan declares none: an axis is never guessed.
+   */
+  axes?: Axis[];
 }
 
 export interface Scene3D {
-  version: 0;
+  version: 1;
   kind: "scene3d";
   meta: Meta;
   levels: Level[];

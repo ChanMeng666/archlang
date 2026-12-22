@@ -213,6 +213,42 @@ describe("<arch-plan>", () => {
     expect(root.querySelector("pre")?.textContent).toMatch(/^arch-plan: unknown theme "nope" \(known: .*blueprint/);
   });
 
+  it("`credit` adds one small link under the drawing; without it the shadow root is unchanged", async () => {
+    const { el, root } = await mount((e) => {
+      e.textContent = STUDIO;
+    });
+    const plain = root.innerHTML;
+    const drawing = root.querySelector(".plan")!.innerHTML;
+    expect(root.querySelector("[part=credit]")).toBeNull();
+    expect(plain).not.toContain("Drawn with ArchLang");
+    // The style without `credit` is the element's base style alone: no credit rule rides along.
+    const style = root.querySelector("style")!.textContent!;
+    expect(style).not.toContain(".credit");
+    expect(style.startsWith(":host{display:block;color-scheme:only light}")).toBe(true);
+
+    el.setAttribute("credit", "");
+    await el.updateComplete;
+    const credit = root.querySelector<HTMLAnchorElement>("a[part=credit]");
+    expect(credit?.textContent).toBe("Drawn with ArchLang");
+    expect(credit?.getAttribute("href")).toBe("https://archlang.uk");
+    expect(credit?.getAttribute("rel")).toBe("noopener");
+    expect(root.querySelector("style")!.textContent).toContain(".credit{");
+    expect(root.querySelector(".plan")!.innerHTML, "the drawing itself is untouched").toBe(drawing);
+
+    el.removeAttribute("credit");
+    await el.updateComplete;
+    expect(root.innerHTML).toBe(plain);
+  });
+
+  it("`credit` adds nothing to a plan that does not draw", async () => {
+    const { root } = await mount((e) => {
+      e.setAttribute("credit", "");
+      e.textContent = BROKEN;
+    });
+    expect(root.querySelector("pre")).not.toBeNull();
+    expect(root.querySelector("[part=credit]")).toBeNull();
+  });
+
   it("re-renders when its inline text changes", async () => {
     const { el, root } = await mount((e) => {
       e.textContent = BROKEN;

@@ -1,5 +1,6 @@
 # The independent DXF reader of `npm run check:dxf`, and all it installs, pinned so CI reads with one
 # reader. Taken from `pip freeze` in a clean virtualenv. A test tool, never a dependency of the core.
+# CI installs it with `--only-binary=:all:`. The local render's extras are in requirements-render.txt.
 ezdxf==1.4.5
 fonttools==4.68.0
 numpy==2.5.4

@@ -47,6 +47,8 @@ const REFUSED_IN_BLOCK = new Set(["strip", "level", "accTitle", "accDescr", "kee
 export const NEEDS_WHAT_FOLLOWS: ReadonlyMap<string, string> = new Map([
   ["section", "`section <name> (x,y) (x,y)`: the word alone is no statement"],
   ["floor", "`floor <material>`: a room's `floor` clause needs a material word on its line"],
+  ["route", "`route <kind> (x,y) (x,y)`: the word alone is no statement, as `section`'s"],
+  ["roof_window", "`roof_window at (x,y) …`: a statement only before `at` or `id=`, so the word stays a name"],
 ]);
 
 const errorsOf = (s: string): Diagnostic[] =>

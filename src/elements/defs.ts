@@ -27,6 +27,8 @@ import { outdoor } from "./outdoor.js";
 import { fence } from "./fence.js";
 import { wallsFromRooms } from "./walls-from-rooms.js";
 import { section } from "./section.js";
+import { route } from "./route.js";
+import { roofWindow } from "./roof-window.js";
 
 /** Built-in element defs, in canonical (registration) order. */
 export const BUILTIN_DEFS: readonly ElementDef[] = [
@@ -58,4 +60,10 @@ export const BUILTIN_DEFS: readonly ElementDef[] = [
   // The section mark (RM6.1). At the END like every new element; its keyword is contextual, so
   // it is no statement start (`ElementDef.contextual`).
   section,
+  // The route (RM9.79, DS16's first slice). At the END like every new element; its keyword is
+  // contextual too (a kind word or `id=` follows it).
+  route,
+  // The roof window (RM9.146). At the END like every new element, and so after `roof`, whose
+  // declared faces it reads; its keyword is contextual (`at` or `id=` follows it).
+  roofWindow,
 ];

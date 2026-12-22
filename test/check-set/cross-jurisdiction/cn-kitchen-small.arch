@@ -1,0 +1,11 @@
+# A kitchen of 3.4 m2 between its wall faces, under the 3.5 m2 in GB 55038-2025 §4.1.4.
+# Its 4.18 m2 drawn area meets the generic floor. This case and its twin are in ../check-set.json.
+plan "Small kitchen" {
+  units mm
+  grid 50
+  wall id=shell exterior thickness 200 { (0,0) (2200,0) (2200,1900) (0,1900) close }
+  room id=r_kit at (0,0) size 2200x1900 label "Kitchen" uses kitchen
+  door id=d_entry at (1100,1900) width 900 wall shell
+  window at (1100,0) width 900 wall shell
+  furniture id=f_sink kitchen_sink at (800,100) size 600x600
+}

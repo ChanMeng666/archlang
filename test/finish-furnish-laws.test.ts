@@ -1,10 +1,19 @@
-/** furnish laws — never worse, pure insertion, scope, named (issue #370), several uses, the default run furnishes first. Split out of `finish-furnish.test.ts` (FT3c). */
+/** furnish laws — never worse, pure insertion, scope, named (issue #370), several uses, the default run furnishes first, the fixpoint on a room judged again (RM9.234). Split out of `finish-furnish.test.ts` (FT3c). */
 
 import { describe as suite, expect, it } from "vitest";
 import { resolvePlan, roomUses } from "../src/analyze.js";
 import { USE_KINDS } from "../src/ast.js";
-import { type FurnishCodes, furnishStage, MAX_PIECES_PER_ROOM } from "../src/furnish.js";
-import { compile, describe as describePlan, FINISH_STAGE_ORDER, finish, format, FURNISH_TABLE } from "../src/index.js";
+import { codesOf } from "../src/finish.js";
+import { type FurnishCodes, furnishCheckBound, furnishStage, MAX_PIECES_PER_ROOM } from "../src/furnish.js";
+import {
+  compile,
+  describe as describePlan,
+  FINISH_STAGE_ORDER,
+  finish,
+  format,
+  FURNISH_TABLE,
+  lint,
+} from "../src/index.js";
 import { rectsOverlap } from "../src/geometry/rect.js";
 import type { RFurniture, RRoom } from "../src/ir.js";
 import { sourceConflicts } from "../src/repair.js";
@@ -25,7 +34,7 @@ suite("furnish law — never worse: no error, no new diagnostic code, no new fur
       const src = srcOf(name);
       const r = finish(src, { world, only: "furnish" });
       expect(errorsOf(r.source)).toEqual([]);
-      expect(gainedBy(src, r.source)).toEqual([]);
+      expect(gainedBy(src, r.source, undefined, r.unresolved)).toEqual([]);
       const was = sourceConflicts(src, { world }).conflicts;
       expect([...sourceConflicts(r.source, { world }).conflicts.keys()].filter((k) => !was.has(k))).toEqual([]);
     }, 120000);
@@ -397,11 +406,16 @@ suite("furnish law — a room with several uses gets the union: the wall run fir
     const r = finish(src, { only: "furnish" });
     expect(r.unresolved).toEqual([]);
     const words = r.changes.map((c) => c.text.split(" ")[1]!);
-    expect(new Set(words).size).toBe(words.length);
+    // Each word once, but the hob's second worktop: the first layout's hob lands on nothing
+    // (`W_HOB_NO_LANDING`, CV11), so the CV-F1 upgrade lays the run out again with a worktop each
+    // side, the one piece a room may hold past MAX_PIECES_PER_ROOM.
+    expect(words.filter((w) => w === "counter")).toHaveLength(2);
+    expect(new Set(words).size).toBe(words.length - 1);
     expect(words.indexOf("bed")).toBeLessThan(words.indexOf("sofa"));
     expect(words.indexOf("kitchen_sink")).toBe(0);
-    expect(words.length).toBeLessThanOrEqual(MAX_PIECES_PER_ROOM);
-    expect(gainedBy(src, r.source, undefined)).toEqual([]);
+    expect(words.length).toBeLessThanOrEqual(MAX_PIECES_PER_ROOM + 1);
+    expect(gainedBy(src, r.source, undefined, r.unresolved)).toEqual([]);
+    expect(codes(r.source, undefined).has("W_HOB_NO_LANDING")).toBe(false);
   });
 });
 
@@ -427,5 +441,65 @@ suite("furnish law — the default run furnishes first, so the sheet lists the n
     expect(rows(all(both))).toBeGreaterThan(rows(all(sheetOnly)));
     expect(describePlan(both).sheet?.fits).toBe(true);
     expect(finish(format(both)).changed).toBe(false);
+  });
+});
+
+suite("furnish law — fixpoint: a room left empty on a plan a later room changed is judged again (RM9.234)", () => {
+  // The shrunk counterexample of `finish — round-trip › is a fixpoint` (`test/fuzz.test.ts`, seed
+  // -326787002, merge train #1771, Windows shard 4/5). The way in (`o1`) opens into r2, and r3 is
+  // reached only round through r0 and r1. A table in r2 sends the walk round it and raises
+  // `W_CIRCUITOUS_PATH` on r3 while r3 is empty; r3's own table moves where its walk ends, and then
+  // r2's table passes. Judged once, in room order, r2 was left empty and a second run furnished it.
+  const CX = [
+    'plan "P" {',
+    "  units mm",
+    "  grid 50",
+    "  wall id=w_shell exterior thickness 100 { (0,0) (4600,0) (4600,5800) (0,5800) close }",
+    "  wall id=w_v1 partition thickness 80 { (2600,0) (2600,5800) }",
+    "  wall id=w_h1 partition thickness 80 { (0,2200) (4600,2200) }",
+    "  room id=r0 at (0,0) size 2600x2200",
+    "  room id=r1 at (2600,0) size 2000x2200",
+    "  room id=r2 at (0,2200) size 2600x3600 uses dining",
+    "  room id=r3 at (2600,2200) size 2000x3600 uses dining",
+    "  door id=o0 hinged on w_v1 at 22% width 1000",
+    "  door id=o1 hinged on w_shell at 66% width 700",
+    "  door id=o2 hinged on w_h1 at 88% width 1000",
+    "  opening id=o3 on w_h1 at 13% width 1100",
+    "}",
+    "",
+  ].join("\n");
+  const circuitous = (src: string): number =>
+    compile(src, { noCache: true }).diagnostics.filter((d) => d.code === "W_CIRCUITOUS_PATH").length +
+    lint(src).filter((d) => d.code === "W_CIRCUITOUS_PATH").length;
+
+  it("still exercises a second judgement: r2's table alone raises W_CIRCUITOUS_PATH, with r3's it does not", () => {
+    const r = finish(CX, { only: "furnish" });
+    const table = (room: string): string => r.changes.find((c) => c.room === room)!.text;
+    const withLines = (...lines: string[]): string =>
+      CX.replace(/\n}\n$/, `\n${lines.map((l) => `  ${l}`).join("\n")}\n}\n`);
+    expect(circuitous(CX)).toBe(0);
+    expect(circuitous(withLines(table("r2")))).toBeGreaterThan(0);
+    expect(circuitous(withLines(table("r3"), table("r2")))).toBe(0);
+  });
+
+  for (const reissue of [false, true])
+    it(`finish(finish(x)) is finish(x), and the run settles by itself (reissue: ${reissue})`, () => {
+      const once = finish(CX, { reissue });
+      expect(once.unresolved.map((u) => u.reason).join("\n")).not.toContain("did not settle");
+      expect(once.changed).toBe(true);
+      expect(once.changes.filter((c) => c.stage === "furnish").map((c) => c.room)).toEqual(["r3", "r2"]);
+      const twice = finish(once.source, { reissue });
+      expect(twice.source).toBe(once.source);
+      expect(twice.changed).toBe(false);
+      expect(gainedBy(CX, once.source, undefined, once.unresolved)).toEqual([]);
+    });
+
+  it("the stage settles on its own output, within its bound", () => {
+    const memo = new Map();
+    const measure = (s: string): FurnishCodes => codesOf(s, {}, memo);
+    const r = furnishStage(CX, {}, measure);
+    expect(r.changed).toBe(true);
+    expect(r.checks).toBeLessThanOrEqual(furnishCheckBound(r.rooms));
+    expect(furnishStage(r.source, {}, measure).changed).toBe(false);
   });
 });

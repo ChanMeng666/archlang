@@ -101,7 +101,7 @@ where one exists (`glyphs-living`, `glyphs-outdoor`, and `plant`/`meeting_table`
 
 ## Amendment (2026-11-04): material tints in the `rendered` theme only
 
-**Decision of the owner, 2026-11-04** (visual-assets programme, decision V-D1): plans should be
+**Decision of the owner, 2026-11-04** (visual-assets programme): plans should be
 able to look like a presentation board, and the owner chose that option explicitly. So one new
 named theme, `rendered`, fills fixture symbols with soft material tints, and the rejection of
 tints above ("Floor-material tints under furniture or rooms") **stands for every other theme and
@@ -142,8 +142,8 @@ for the default**.
 
 ## Amendment (2026-11-12): floor tints in the `rendered` theme, under a contrast floor
 
-**Delegated ruling RM-D28 (2026-11-12).** The owner delegated the decision to the coordinating
-session ("please make the best decision for me"), once, for that occasion; the owner can overturn it
+**Delegated ruling (2026-11-12).** The owner delegated the decision to the coordinating
+session, once, for that occasion; the owner can overturn it
 in one sentence. Scope: only the `rendered` theme, and only a room whose author wrote one of the
 new floor words (`timber`, `carpeting`, `stone`). Such a room's own floor polygon takes a floor
 tint instead of `theme.roomFill`; no new theme key and no new element are added, and every other
@@ -158,9 +158,9 @@ competes with the ground textures". The design is `docs/plans/product-roadmap/de
 
 ## Amendment (2026-11-23): a model correction is not a redraw
 
-**Delegated ruling RM-D89 (2026-11-23).** The owner delegated card ARC1b ("我授权你帮我做出最佳决策，然后实施");
+**Delegated ruling (2026-11-23).** The owner delegated this decision and its implementation to the coordinating session;
 the owner can overturn it in one sentence. Decision 7 governs a DRAWING change. A correction to MODEL
-geometry (ARC1b: a door on a curved wall is measured where it is drawn, its leaves hung on the cut's
+geometry (here: a door on a curved wall is measured where it is drawn, its leaves hung on the cut's
 jambs, `doorSwing`/`doorLeaves` in `src/geometry.ts`) is not a redraw, and it may move `describe()`,
 `lint()` and the symmetry facts on exactly the plans it corrects, each listed and justified in its PR.
 On those plans the symmetry fact's NUMBERS may move, because they are measured from the corrected

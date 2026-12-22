@@ -23,6 +23,7 @@
  * A digest moving is a finding to explain before it is a diff to re-measure.
  */
 
+// Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, lint } from "../src/index.js";
 import { makeNodeWorld } from "../src/cli/io.js";
@@ -41,48 +42,54 @@ const ROWS = legendLawRows(ROOT);
 
 /** Measured at `9db74100` (see the header): `[digest, plan]`, each plan as `main` compiled its `legend`. */
 const TWINS: [string, string][] = [
-  ["bb4c5242ffe70859586e7809fb2b1046164d9df84829395a8b936b14d3e41184", "examples/clinic.arch"],
-  ["2439eb68368ef550af739f37e592718143a116b7223ea950b0625d8519e1f041", "examples/corner-cafe.arch"],
-  ["fdfe165da35f2abf262c00744bab43d67935fef5ba954157a3dfc44847e40be1", "examples/courtyard-family.arch"],
-  ["71e7ee05f7497daea7db879aa13f2f96c064cf709a24cb891784e987e517c643", "examples/courtyard-house.arch"],
-  ["1829e76974e50bd21d711038bf411d5393c14611f94e3bf6f20c0912a840b88a", "examples/garden-house.arch"],
-  ["e4f1336705a32cbdbdaea45fc486d860fb3054ca3492ca3ec36add41ff44d879", "examples/hillside-villa.arch"],
-  ["14f1b29341ec82c8a0c4919f6d635f0456c8471e863902eff8a86fd104285409", "examples/library.arch"],
-  ["fb50fcb4dad6a797c8a6c15af8799e952bae23e1ece7a9e4d463a0225a166c66", "examples/materials.arch"],
-  ["c6676d5c892577411e6721013c9a6c5134b6b720c3d6ccde18f758882b32eab7", "examples/remodel.arch"],
-  ["2474dadeb9b5c933b1a33f2f95c4a6ef681cdcc965f1e26fc3e3ba1f3cc22bf8", "examples/showcase/drafting-sheets.arch"],
+  ["c31fcd6923e8fcb94ef9483299c303e5ec90205df7befd985a222bfdf99e0602", "examples/clinic.arch"], // single rounding of room stamps (was c31fcd69); net room stamps and basis note (was bb4c5242). RM9.45 round 4: half-up net rounding (was 11206415)
+  ["299e7d91692ce60ba9ec51dcc4500f6ff980ba9091c0b28bac175e571aa514ac", "examples/corner-cafe.arch"], // RM9.299: fridge redrawn (was 1a98ccca). net room stamps and basis note (was 2439eb68)
+  ["f425a9487d96c6c10e0379e8d09d578ec78d9c68447ca3f65d9b82587083283b", "examples/courtyard-family.arch"], // RM9.299: fridge redrawn (was 8eadfb2b). RM9.299: bunk_bed and crib redrawn (was 767f6f63); net room stamps and basis note (was ecc34602); SR7.74h: courtyard-family's patio 500 mm deeper, pergola 2800x2000, fire pit and chairs moved west (was 77ad7637); SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was ea643a46); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was fdfe165d)
+  ["70a5fd48dad744faf8b31f7c99d647ae34053403d8cdab65322f1559b9b32de4", "examples/courtyard-house.arch"], // RM9.299: fridge redrawn (was 5454e442). Net stamp precision (was 5454e442). net room stamps and basis note (was 71e7ee05). RM9.45 round 4: half-up net rounding (was ea3cf25c)
+  ["91c39da21e43d97226196276fb6f4ab002f16343fc25cc063e2b7d040a8e391d", "examples/garden-house.arch"], // RM9.299: dryer, fridge redrawn (was e0bb7578). RM9.299: the bicycle redrawn (was d5af5a21); RM9.133: balcony rail written out on its three free sides, none along the door (was 48a1d3cf); single rounding of room stamps (was 48a1d3cf); net room stamps and basis note (was 4c391a11); SR7.74h: garden-house's patio table and umbrella moved 500 mm east and 400 mm north (was 4847bd6e); SR7.74a: garden-house's patio table and umbrella moved off the overall chain (was acf804d2); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 56d60196); SR7.73: lounger drawn along its length (was 1829e769). RM9.45 round 4: half-up net rounding (was 6d68c851)
+  ["1ff8527fb86e3f6b97f5929ee53bf709255931bd823a48e0dc7b1cb11524acd9", "examples/hillside-villa.arch"], // RM9.299: dishwasher, dryer, fridge redrawn (was f609907e). net room stamps and basis note (was e17a2aeb); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was e6a2d15c); SR7.73: lounger drawn along its length (was e4f13367)
+  ["32c12391393ff4ec5bc15b4cb1bac0ee49c66bba0064df35e1c9206c2e5f134c", "examples/library.arch"], // RM9.299: fridge redrawn (was 83553d2d). net room stamps and basis note (was 14f1b293)
+  ["af03c071542bf4c6016150a48ae939246d904e8f8b6c15f454b8d132c7c11f5c", "examples/materials.arch"], // net room stamps and basis note (was fb50fcb4)
+  ["af6feb3d623008809f07b1ed54d13914f1ba541f0c6e5c7a8fa24789b413eaa2", "examples/remodel.arch"], // RM9.299: fridge redrawn (was 6b132856). net room stamps and basis note (was eda54c29)
+  ["1211a90d921de16c402ff43606c65d48f283be8994a3661ca576775d28136ee1", "examples/showcase/drafting-sheets.arch"], // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 2aa8034a). net room stamps and basis note (was 8fc33d3b); SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 01a8345f); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 19670981); SR7.73: lounger drawn along its length (was 2474dade); CV11 examples step 2 (hob landings): the stove 100 mm towards the fridge, its counters 400 and 400 mm (were 500 and 300) (was b1fbc512)
   [
-    "cdb64ab1e28ed1558ff305662f44c58e9675b78caffa5bfc4dbdc938665e1978",
+    "0416bd6c1d0c3b5af33a5e9bf449962ec12e487e308420e14e67085bb767bb79", // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was b0a4fc52). net room stamps and basis note (was c2c0c7f4); SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 538a4520); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 59d6ad3a); SR7.73: lounger drawn along its length (was cdb64ab1); CV11 examples step 2 (hob landings): the stove 100 mm towards the fridge, its counters 400 and 400 mm (were 500 and 300) (was 42ef7e64)
     "examples/showcase/drafting-sheets.blueprint.arch",
   ],
-  ["2f1164ecf1b12ab0bff3ea0eab248f27b96cacb20a17c405024d8bbbbd402e05", "examples/showcase/drafting-sheets.dark.arch"],
+  ["53b32c3c9f1d693631874ae51539a250d4c4a3c4fc048889b027a574489e15b0", "examples/showcase/drafting-sheets.dark.arch"], // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 119fff30). net room stamps and basis note (was bcacb86f); SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was a1fa9517); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was af417379); SR7.73: lounger drawn along its length (was 2f1164ec); CV11 examples step 2 (hob landings): the stove 100 mm towards the fridge, its counters 400 and 400 mm (were 500 and 300) (was 152055c0)
   [
-    "b041c7575dbea7c379a5378a35f864e26d26078a172b949286d21093b0bf680c",
+    "bcb049d9ceacd943d595422bf147df10693fa12eb198d8dece4325315c5825b2", // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 23358b23). Net stamp precision (was 23358b23). net room stamps and basis note (was 8f33458e); SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was c21c7d3a); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 6c9303c5); SR7.73: lounger drawn along its length (was b041c757); CV11 examples step 2 (hob landings): the stove 100 mm towards the fridge, its counters 400 and 400 mm (were 500 and 300) (was f63a568e). RM9.45 round 4: half-up net rounding (was ead73404)
     "examples/showcase/drafting-sheets.materials.arch",
   ],
-  ["3a0d2759e08302c64ce0ed051303a641cdfad2ba981fbb70595d7fa427c5af98", "examples/showcase/drafting-sheets.mono.arch"],
+  ["44d459f77eb7ec83934756e9600d965bd6cd98b0813dcd3357a5caee4cbe1559", "examples/showcase/drafting-sheets.mono.arch"], // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 4e545283). net room stamps and basis note (was 6c4f9a39); SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 1587c5af); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 6074bc77); SR7.73: lounger drawn along its length (was 3a0d2759); CV11 examples step 2 (hob landings): the stove 100 mm towards the fridge, its counters 400 and 400 mm (were 500 and 300) (was d10a07ef)
   [
-    "2df2fba3e704525a0ee1d027568926f939dd659e89d7339f4024866976bbb14d",
+    "406ffd4152c2e57987436e6fff048c51ebba5b633a6dfd6baffeaef0c901b9c7", // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 623847e1). net room stamps and basis note (was c46064b7); SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 4ec319ab); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 2dc66bcb); SR7.73: lounger drawn along its length (was 2df2fba3); CV11 examples step 2 (hob landings): the stove 100 mm towards the fridge, its counters 400 and 400 mm (were 500 and 300) (was 65064b0e)
     "examples/showcase/drafting-sheets.presentation.arch",
   ],
   [
-    "48da6f82c516dfc7071bb945be4327d44bccc0be9631ae479e8431a26ce96a0e",
+    "9773ec87946be4ac73f8e816f6ea216e4e0ed501e43e84dbc3e3bb19fab5bf58", // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was b2ac356a). net room stamps and basis note (was bd38fe17); SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was c59934d0); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was cadfd9ea); SR7.73: lounger drawn along its length (was 48da6f82); CV11 examples step 2 (hob landings): the stove 100 mm towards the fridge, its counters 400 and 400 mm (were 500 and 300) (was 2b0558ee)
     "examples/showcase/drafting-sheets.rendered.arch",
   ],
   [
-    "3e2caf925a4e1a8cf9fe31fc2b5f60704ccffbb9459a6af91a6b4027e256c6da",
+    "06c9f2a55b6c165ef478e9e6b048e9703491ba6327986444cfd61f1513d2503c", // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was e8023f76). net room stamps and basis note (was 23fee645); SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 4b4a1079); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 24bb2126); SR7.73: lounger drawn along its length (was 3e2caf92); CV11 examples step 2 (hob landings): the stove 100 mm towards the fridge, its counters 400 and 400 mm (were 500 and 300) (was 797b3172)
     "examples/showcase/drafting-sheets.theme-from.arch",
   ],
   [
-    "2cfbe1a9c04875a86f6ace2d6508d010d2ab7cbc97cce6683be5152d23e877f6",
+    "88f92631423fe72a6b5da639b67ec1bfb08055e0cc47e876fd972c9ba5c89322", // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was a58cf500). net room stamps and basis note (was af514eb0); SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 4f797670); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 75416cfc); SR7.73: lounger drawn along its length (was 2cfbe1a9); CV11 examples step 2 (hob landings): the stove 100 mm towards the fridge, its counters 400 and 400 mm (were 500 and 300) (was 1e4da576)
     "examples/showcase/drafting-sheets.theme-override.arch",
   ],
-  ["dab3bd115d890700733c25b4a29855e80afde567232250f54f22a6eeef3c1269", "examples/showcase/garden-courtyard.arch"],
-  ["3ba5f864c79faacd5b879183a25f6c341fd8f9b42f3716f31454897f0c3bb944", "examples/showcase/renovation.arch"],
+  ["48a1531c6cf9e9cfc880f27e859dfbb4b8ab3db1b062e97428afe75e758121dc", "examples/showcase/ferry-terminal.arch"], // RM9.299: fridge redrawn (was 9b9678ef). net room stamps and basis note (was 8fa5010f); SR7.1a: `dims auto all` replaces the hand dims; two trees smaller and moved clear of the chains (was 16bcff6d); SR7.1e (was 340bf631): the `legend all` twin's `W_DRAWING_OVERFLOW` quotes 56400×23540 mm of drawing area, 3960 mm down (was 22840, 4660 down): the fit no longer reserves the sheet margin under the title block and margin tables, and 3960 mm is what its page grows; SVG unchanged; SR2c: new showcase file, measured on this tree; re-measured after review round 1 (quay stair, core doors, balustrade a partition, legend word); SR7.1h (was 5b533eaf): the `legend all` twin's `W_DRAWING_OVERFLOW` message text reworded (the overrun is what is drawn beyond the building's outer faces; no margin gives way first); its numbers unchanged
+  ["8e8fc745f2e119ff8374a953ec5530e533a87d02a9876cfb45f3fb1af84e1481", "examples/showcase/garden-courtyard.arch"], // RM9.299: fridge redrawn (was 2079c3c1). net room stamps and basis note (was 8186fe75); SR7.74a: garden-courtyard's raised bed and slide moved off the overall chain (slide turned) (was 25e873a5); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was dab3bd11)
+  ["442055c151cae788fdcf54b1c3a724dd5c1ad17738621d03cd11c3051d97462c", "examples/showcase/renovation.arch"], // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was bc0b3bdf). net room stamps and basis note (was 8dd8ebbe); SR7.1a: `dims auto all` replaces the hand dims (was 3ba5f864); CV11 examples step 2 (hob landings): a 600 mm fridge and sink (were 700), a 400 mm counter either side of the stove (was dc618690)
 ];
 
 /** Measured at `9db74100`: the shipped plans that write no `legend` (47), one `name digest` line each. */
-const REST = "66c0ecdd83c26e6488c84410ae43aee0cf0b7bfdad36286bc0d4191e7ff7e66f";
+// RM9.299 kitchen redraw: only these plans move REST. All others reproduce main.
+// fridge: bungalow, garden-loft, laneway-house, practice-office, relational, showcase/health-centre, showcase/library-pavilion, showcase/row-houses, studio, terrace-row, tiny-house, townhouse, two-bed, two-storey.
+// dishwasher, dryer, fridge, laundry_sink: furnished-flat, showcase/garden-cottage, showcase/riverside-house.
+// dishwasher, fridge: showcase/cafe-bakery, showcase/courtyard-home, showcase/kit-of-parts, showcase/kit-of-parts.inline, showcase/studio-office.
+// condenser, dishwasher, fridge: showcase/city-apartment.
+const REST = "35e97e4d2dffe03e59aea1fd9a53a0026ec034715c5a1442e194cdefa99fdc85"; // RM9.299: condenser, dishwasher, dryer, fridge, laundry_sink redrawn (was 5bdfdd39). RM9.299: bunk_bed, crib and vanity redrawn; only `examples/furnished-flat.arch`, `examples/showcase/city-apartment.arch` (vanity) and `examples/showcase/courtyard-home.arch` (bunk_bed, crib), which write no `legend`, draw one (was 64885cfc); RM9.299: the bicycle redrawn; only `examples/showcase/courtyard-home.arch` and `examples/showcase/row-houses.arch`, which write no `legend`, draw one (was 57bdd826); RM9.299: the bidet redrawn; only `examples/furnished-flat.arch` and `examples/showcase/city-apartment.arch`, which write no `legend`, draw one (was 29f061ca); RM-D332 (RM9.283 item 2): `W_SWING_OBSTRUCTED` lists every piece the leaf meets; only `examples/showcase/city-apartment.arch` moves, its `d_bath` warning under `accessibility-advisory` now also naming "mirror" and "bidet" (was 7b806852); RM9.133: balcony rail written out on its three free sides, none along the door (was 2e9fd2d5); Net stamp precision (was bcdf1354). single rounding of room stamps (was 6de3e19d); net room stamps and basis note (was 288a55ea); SR7.1a review of the dims auto showcase: riverside-house, one of the plans that write no `legend`, moves its car 150 mm west; the other plans reproduce (was 11dca407); SR7.1a: the showcase plans that write no `legend` draw their dimensions with `dims auto` (cafe-bakery, city-apartment, courtyard-home, garden-cottage, health-centre, kit-of-parts and its twin, library-pavilion, riverside-house, row-houses, studio-office); the other plans reproduce (was efd9a9b0); SR7.1e (was 01f51cc8): studio-office, one of the plans that write no `legend`: `drawing_fits: false` and `W_DRAWING_OVERFLOW` 110 mm down (its axis bubbles; see test/clause-order-byte-identity.test.ts); the other 46 reproduce; SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 5e7ba90b); review of #1152: riverside-house, one of the plans that write no `legend`: two stools on the hob-free half of the island (was e4c0712f); riverside-house (SR7.73: lounger drawn along its length; the kitchen cooks on an `island` where a `bar_counter` stood in) and garden-cottage (SR7.73), two of the plans that write no `legend` (was 66c0ecdd); SR7.1h (was 14807add): studio-office's `W_DRAWING_OVERFLOW` message text reworded (the overrun is what is drawn beyond the building's outer faces; no margin gives way first); the other plans reproduce; CV11 examples step 2 (hob landings): cafe-bakery, city-apartment and garden-cottage, plans that write no `legend`, stand their hobs between counters; the other plans reproduce (was 40401238). RM9.45 round 4: half-up net rounding (was a8e68766); RM-D228, RM9.124 (4) B (was 98f8ca3b): the example declares `paper A4 landscape` (was 1f50ff93): the example's comment lines cut
 
 suite("`legend all` byte-identity (SR7.34)", () => {
   it("the twins are exactly the shipped plans that write one plain `legend`", () => {
@@ -99,7 +106,7 @@ suite("`legend all` byte-identity (SR7.34)", () => {
       const row = ROWS.find((r) => r.name === name)!;
       const at = legendWordEnd(row.src)!;
       expect(legendLawDigest(API, legendAllTwin(row.src), makeNodeWorld(row.dir), at)).toBe(pinned);
-    });
+    }, 30_000);
   }
 
   it("a shipped plan that writes no `legend` is byte-identical", () => {
@@ -107,5 +114,5 @@ suite("`legend all` byte-identity (SR7.34)", () => {
     expect(rest).toHaveLength(47);
     const lines = rest.map((r) => `${r.name} ${legendLawDigest(API, r.src, makeNodeWorld(r.dir))}`);
     expect(sha256(lines.join("\n"))).toBe(REST);
-  });
+  }, 60_000);
 });

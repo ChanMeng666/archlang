@@ -4,8 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { compile, format } from "../src/index.js";
-import { describe as describePlan } from "../src/describe.js";
+import { compile, describe as describePlan, format } from "../src/index.js";
 
 /**
  * T4.1b — the plan-level `accTitle` / `accDescr` keywords.
@@ -98,7 +97,7 @@ describe("T4.1b — accessible override", () => {
 
   it("with NO keywords, accessible output is exactly T4.1a's derived pair", () => {
     const { svg } = compile(BASE, { accessible: true, noCache: true });
-    const caption = describePlan(BASE).caption;
+    const caption = describePlan(BASE, { captionAreaBasis: true }).caption;
     expect(svg).toContain('<title id="arch-title">T</title>');
     const escaped = caption.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     expect(svg).toContain(`<desc id="arch-desc">${escaped}</desc>`);
@@ -113,7 +112,7 @@ describe("T4.1b — accessible override", () => {
   door at (2000,0) width 900
 }`;
     const { svg } = compile(src, { accessible: true, noCache: true });
-    const caption = describePlan(src).caption;
+    const caption = describePlan(src, { captionAreaBasis: true }).caption;
     expect(svg).toContain('<title id="arch-title">Custom title</title>');
     const escaped = caption.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     expect(svg).toContain(`<desc id="arch-desc">${escaped}</desc>`);
@@ -138,13 +137,13 @@ describe("T4.1b — default-output invariant", () => {
 
 describe("T4.1b — describe() surfaces the explicit values", () => {
   it("exposes accTitle/accDescr when present, and omits them otherwise", () => {
-    const s = describePlan(WITH);
+    const s = describePlan(WITH, { captionAreaBasis: true });
     expect(s.accTitle).toBe("Explicit accessible title");
     expect(s.accDescr).toBe("Explicit accessible description.");
     // The derived caption is still reported (it is a computed fact, not the override).
     expect(s.caption).not.toBe("");
 
-    const bare = describePlan(BASE);
+    const bare = describePlan(BASE, { captionAreaBasis: true });
     expect(bare.accTitle).toBeUndefined();
     expect(bare.accDescr).toBeUndefined();
   });

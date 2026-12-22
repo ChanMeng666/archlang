@@ -2,7 +2,7 @@
 
 Write floor plans as code. ArchLang is an open-source language that compiles `.arch` text into SVG, DXF or PDF floor plans, and this extension gives `.arch` files full editor support.
 
-<a href="https://archlang.uk/showcase"><img src="https://raw.githubusercontent.com/ChanMeng666/archlang-showcase/main/plans/villa-rotonda/cover.png" width="640" alt="Palladio's Villa La Rotonda compiled from ArchLang: one quarter of the plan written once and placed four times by rotation, 25 rooms, 819.03 m²." /></a>
+<a href="https://archlang.uk/examples"><img src="https://raw.githubusercontent.com/ChanMeng666/archlang/main/docs-site/public/3d/city-apartment.plan.png" width="640" alt="A one-bedroom city flat compiled from ArchLang: an open living-kitchen and the bedroom on the sunny side, opening onto a long balcony, every room furnished and dimensioned." /></a>
 
 <!-- doors:start -->
 ## Try it
@@ -17,24 +17,25 @@ Floor plans as code. Your AI writes ArchLang; the compiler draws a precise, dime
 
 <table>
 <tr>
-<td align="center" width="50%"><a href="https://archlang.uk/3d"><img src="https://raw.githubusercontent.com/ChanMeng666/archlang/main/docs-site/public/3d/laneway-house.plan.png" width="100%" alt="The laneway house plan: a living kitchen, a bedroom and a bath, dimensioned." /></a><br><sub>Plan</sub></td>
-<td align="center" width="50%"><a href="https://archlang.uk/3d"><img src="https://raw.githubusercontent.com/ChanMeng666/archlang/main/docs-site/public/3d/laneway-house.poster.png" width="100%" alt="The same plan extruded to a 3D preview in plain colours: walls, openings, floors and furniture." /></a><br><sub>3D preview</sub></td>
+<td align="center" width="50%"><a href="https://archlang.uk/3d"><img src="https://raw.githubusercontent.com/ChanMeng666/archlang/main/docs-site/public/3d/riverside-house.plan.png" width="100%" alt="The ground floor of a two-storey family house on a riverside lot: living room, kitchen and dining, study, hall and stair, with the terrace, the pool and the river, dimensioned." /></a><br><sub>Plan</sub></td>
+<td align="center" width="50%"><a href="https://archlang.uk/3d"><img src="https://raw.githubusercontent.com/ChanMeng666/archlang/main/docs-site/public/3d/riverside-house.poster.png" width="100%" alt="The same plan extruded to a 3D preview in plain colours: walls, openings, floors, furniture, the pool terrace and the garden." /></a><br><sub>3D preview</sub></td>
 </tr>
 </table>
 
 Same source, plan and 3D preview. The 3D preview is extruded from the same .arch file by the separate archlang-3d package, and checked against the plan: every 3D element comes from the plan's elements, and every solid is closed. [What the 3D preview shows →](https://archlang.uk/3d)
 
-3D preview: walls, openings, floors, stairs, furniture, outdoor surfaces and fences in plain colours; the ground is the viewer's, not part of the building and not in the file; no pitched roofs or balcony railings yet, and no sections, elevations or BIM.
+3D preview: walls, openings, floors, stairs, furniture, outdoor surfaces and fences in plain colours; the ground is the viewer's, not part of the building and not in the file; the viewer hides the roof until you show it, and it is pitched where the plan declares its slopes; no sections, elevations or BIM.
 
 ## Features
 
 - **Syntax highlighting** for `.arch` files, including metric unit suffixes such as `4m`, `40cm` and `20mm`.
-- **Live diagnostics**: compiler errors and warnings appear as squiggles and in the Problems panel as you type.
+- **Live diagnostics**: the compiler's errors and warnings, and the lint warnings `archlang validate` adds on top (for example `W_ROOM_DISCONNECTED`, a room with no door or opening), appear as squiggles and in the Problems panel as you type. As in `archlang validate`, lint warnings appear once the plan resolves without errors; turn them off with the `archlang.lint.enabled` setting. A diagnostic's `help` lines, such as the "did you mean" for a misspelt room id, follow its message. The editor does not resolve `import`, so a plan that imports another file shows unresolved-import and unknown-component errors, and warnings that follow from them, that `archlang compile` does not, and none of the diagnostics inside the imported file.
 - **Hover**: documentation for the element or keyword under the cursor.
-- **Completion**: context-aware suggestions.
-- **Go to definition**: jump to where an id, binding or component is defined.
-- **Rename**: rename an id across the document.
-- **Signature help**: parameter hints for functions and components.
+- **Completion**: keywords, elements, built-in functions and the `let` names, parameters, loop variables and components declared in this file that are in scope; fixture categories after `furniture`; `flight` and `landing` inside a block `stair`; the room and wall ids declared in this file (in a `component` or `level`, its own) after `between`, `and`, `around`, `except`, a door's, window's or opening's `on` and `wall`, `swing into`, a furniture's `in`, `against` and `against wall`, and a room's `right-of`, `left-of`, `above` and `below`; after a `wall` clause, also the wall categories the file uses. Ids from a `place`d or inline component are not offered.
+- **Go to definition**: jump from a use of a `let` name, component parameter, loop variable or component declared in this file to where it is declared. Room and wall ids are not followed.
+- **Rename**: rename a `let` name, component parameter or loop variable together with every use of it in the document. Renaming a component changes its declaration and its direct calls but not its `place` uses; fix those by hand. Room and wall ids are not renamed.
+- **Formatting**: Format Document formats `.arch` files the same way as `archlang fmt`. Enable `editor.formatOnSave` to format when you save.
+- **Signature help**: parameter hints for functions and for components declared in this file.
 - **Quick fixes**: apply a diagnostic's suggested fix with one action.
 
 ## Floor plans in Markdown preview

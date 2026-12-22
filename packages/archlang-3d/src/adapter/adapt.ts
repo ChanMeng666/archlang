@@ -1,14 +1,17 @@
 /**
  * `.arch` source → Scene3D, or a NAMED refusal. The one input path is the core's
  * `resolvePlan(source, { world })` (ADR 0031): parse → link → resolve, so imported and placed
- * content is present. A plan the core does not resolve, or one with nothing to raise, is refused
- * with a code and the reason; nothing is guessed.
+ * content is present. Two facts the resolved plan keeps only in underscore fields come from the
+ * core's other public outputs, and only for a plan that needs them: a reflected piece's `mirror`
+ * (Plan JSON, `mirroredIds`) and a storey's `slab` (`describe()`, `authoredSlabs`). A plan the
+ * core does not resolve, or one with nothing to raise, is refused with a code and the reason;
+ * nothing is guessed.
  */
 import * as core from "@chanmeng666/archlang";
-import type { Diagnostic, World } from "@chanmeng666/archlang";
+import type { Diagnostic, PlanNode, RWall, World } from "@chanmeng666/archlang";
 import { assetFor, isHandedAsset } from "../mesh/t0.js";
-import { buildScene3D, type Storey } from "../scene3d/build.js";
-import { type MixedHeightJoint, mixedHeightJoints, wallOwnership } from "../walls/ownership.js";
+import { assembleScene, type Storey } from "../scene3d/build.js";
+import type { MixedHeightJoint } from "../walls/ownership.js";
 import { type FloorOverlap, floorOverlaps } from "../scene3d/overlap.js";
 import type { Scene3D } from "../scene3d/types.js";
 
@@ -77,6 +80,64 @@ export function mirroredIds(source: string, world: World | undefined, n: number)
   return pages.map((j) => new Set(j.furniture.flatMap((f) => (f.mirror === true && f.id !== undefined ? [f.id] : []))));
 }
 
+/**
+ * Per storey (by level number, in `levels` order), its own `level … slab` in mm (card RM6.1b), read
+ * from the core's public `describe()` (`heights.slab`, the value the core resolved). The resolved
+ * plan's own copy is an underscore field, outside the core's promise (ADR 0031), so it is not read.
+ * `undefined` where the storey writes none or the core gives no summary for it: never guessed.
+ * Called only for a plan whose `level` blocks write a `slab`, so every other plan is resolved once,
+ * as before.
+ */
+export function authoredSlabs(
+  source: string,
+  world: World | undefined,
+  levels: readonly number[],
+): Array<number | undefined> {
+  const d = core.describe(source, world ? { world } : {});
+  return levels.map((n) => d.levels?.find((l) => l.level === n)?.heights?.slab);
+}
+
+/** A wall statement: its place in its source and its category. */
+const wallKey = (w: { span?: { start: number; end: number }; category: string }): string | undefined =>
+  w.span ? `${w.span.start}:${w.span.end}:${w.category}` : undefined;
+
+/**
+ * Which walls the plan writes a `height` on (card RM9.77, ruling RM-D291), read off the core's parsed
+ * plan: a `wall` statement's `height` is there only when written (`WallNode.height`), and a resolved
+ * wall keeps its statement's span. The resolved wall's own flag is an underscore field, outside the
+ * core's promise (ADR 0031), so it is not read. A height that is not its storey's is the wall's own
+ * whatever the source says. One case stays open: two files of one plan (an `import`) whose wall
+ * statements take the same span and category, one written with a height equal to the storey's; that
+ * wall is read as the storey's.
+ */
+export function writtenHeights(plan: PlanNode | undefined): (w: RWall, storeyHeight: number) => boolean {
+  const written = new Set<string>();
+  const plain = new Set<string>();
+  const seen = new Set<object>();
+  const work: unknown[] = [plan];
+  while (work.length > 0) {
+    const v = work.pop();
+    if (typeof v !== "object" || v === null || seen.has(v)) continue;
+    seen.add(v);
+    if (v instanceof Map) {
+      for (const x of v.values()) work.push(x);
+      continue;
+    }
+    const n = v as { kind?: unknown; category?: unknown; height?: unknown; span?: { start: number; end: number } };
+    if (n.kind === "wall" && typeof n.category === "string") {
+      const key = wallKey({ ...(n.span ? { span: n.span } : {}), category: n.category });
+      if (key) (n.height !== undefined ? written : plain).add(key);
+      continue;
+    }
+    for (const x of Object.values(v)) if (typeof x === "object" && x !== null) work.push(x);
+  }
+  return (w, storeyHeight) => {
+    if (w.height !== storeyHeight) return true;
+    const key = wallKey(w);
+    return key !== undefined && written.has(key) && !plain.has(key);
+  };
+}
+
 export function adaptPlan(source: string, opts: AdaptOptions = {}): AdaptResult {
   // Feature-detect the export instead of failing with a TypeError on a published core that
   // predates ADR 0031 (its downstream contract, item 3).
@@ -114,18 +175,43 @@ export function adaptPlan(source: string, opts: AdaptOptions = {}): AdaptResult 
       refusal: { code: "E3D_NO_WALLS", message: "The plan has no walls, so there is nothing to raise." },
     };
   }
-  const scene = buildScene3D(storeys, {
-    coreVersion: opts.coreVersion ?? "unknown",
-    ...(opts.curveTolMm !== undefined ? { curveTolMm: opts.curveTolMm } : {}),
-    ...(hasHanded(storeys) ? { mirrored: mirroredIds(source, opts.world, storeys.length) } : {}),
-  });
+  // The roofs the core carries onto a storey above their own (card RM9.77): feature-detected, so a core
+  // that cannot say builds as before, the storey above left as it stands (`roof-over-storey-above-not-read`).
+  const carriedRoofs = (core as Partial<typeof core>).carriedRoofs;
+  const carried =
+    storeys.length > 1 && typeof carriedRoofs === "function" ? carriedRoofs(storeys.map((s) => s.ir)) : [];
+  const joints: Array<MixedHeightJoint & { level: number }> = [];
+  const scene = assembleScene(
+    storeys,
+    {
+      coreVersion: opts.coreVersion ?? "unknown",
+      ...(carried.length > 0 ? { carried } : {}),
+      readHeadroom: () =>
+        core.describe(source, { world: opts.world, facts: ["headroom"] }).levels?.map((l) => l.headroom),
+      ...(opts.curveTolMm !== undefined ? { curveTolMm: opts.curveTolMm } : {}),
+      ...(hasHanded(storeys) ? { mirrored: mirroredIds(source, opts.world, storeys.length) } : {}),
+      heightAuthored: writtenHeights(res.plan ?? undefined),
+      ...(res.plan?.datum ? { datumLevel: res.plan.datum.level } : {}),
+      // Only a plan whose `level` blocks write a `slab` asks the core for its values (card RM6.1b).
+      ...(res.plan && core.levelBlocks(res.plan).some((b) => b.slab !== undefined)
+        ? {
+            slabs: authoredSlabs(
+              source,
+              opts.world,
+              storeys.map((s) => s.level),
+            ),
+          }
+        : {}),
+    },
+    joints,
+  );
   return {
     ok: true,
     scene,
     storeys,
     diagnostics: res.diagnostics,
     warnings: [
-      ...storeys.flatMap((s) => mixedHeightJoints(wallOwnership(s.ir.walls)).map((w) => ({ ...w, level: s.level }))),
+      ...joints,
       ...scene.levels.flatMap((lv) => floorOverlaps(lv.floors).map((w) => ({ ...w, level: lv.level }))),
     ],
   };

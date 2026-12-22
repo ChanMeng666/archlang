@@ -8,7 +8,7 @@
 import { describe as suite, expect, it } from "vitest";
 import { type Diagnostic, describe as describePlan, lint, lintCoverage } from "../src/index.js";
 import { DEFAULT_RULESET, LINT_PROFILES } from "../src/lint.js";
-import { groundWork, MAX_STAIR_WORK, minimumRun } from "../src/lint/rules/stairs.js";
+import { groundWork, MAX_STAIR_WORK, minimumRun } from "../src/lint/stair-facts.js";
 import { resolveRuleset } from "../src/lint/ruleset.js";
 
 const of = (src: string, code: string, profile?: string): Diagnostic[] =>
@@ -227,8 +227,7 @@ suite("W_STAIR_NO_LANDING", () => {
   });
 
   // RM9.31 (the 2026-11 HABS probe): an exterior stair steps off onto the ground or a balcony, which
-  // are `outdoor` surfaces, not rooms. Walkable ground is floor, as the access graph reads it
-  // (`groundWalkable`: every kind but `water`; the topmost surface decides), but only as deep as it
+  // are `outdoor` surfaces, not rooms. Suitable ground is floor (the topmost surface decides), but only as deep as it
   // covers the middle half of the flight's width, read on its shape: it has no walls to stop it.
   // The flight below is 1000 wide, centred on x 4000, so the band is x 3750–4250 from y 2400.
   const outside = (ground: string, extra = "") =>
@@ -325,6 +324,52 @@ suite("W_STAIR_NO_LANDING", () => {
     ).toEqual([
       'Furniture "planter" stands on the landing at the foot of the stair in the middle of the plan: a landing as long as the flight is wide, 1000 mm, stays clear of furniture.',
     ]);
+  });
+
+  it("rejects planting underfoot and an upper lawn at the head, even over paving", () => {
+    const src = `plan "P" {
+  units mm
+  level 1 "Ground" {
+    room id=hall at (2000,0) size 3000x4000 label "Hall" uses hall
+    outdoor planting at (0,3800) size 1000x1500
+    stair id=s at (0,1000) size 1000x2800 dir up
+  }
+  level 2 "Upper" {
+    room id=hall at (2000,0) size 3000x4000 label "Hall" uses hall
+    outdoor lawn at (0,0) size 1000x1000
+    stair id=s at (0,1000) size 1000x2800 dir down
+  }
+}`;
+    const missing = (source: string) => of(source, "W_STAIR_NO_LANDING").map((d) => d.message);
+    expect(missing(src)).toEqual([expect.stringContaining("at its foot"), expect.stringContaining("at its head")]);
+    const paved = src.replace("planting", "paving").replace("lawn", "deck");
+    expect(missing(paved)).toEqual([]);
+    expect(
+      missing(src.replace("outdoor planting", "outdoor paving at (0,3800) size 1000x1500\n    outdoor planting")),
+    ).toEqual(missing(src));
+  });
+
+  it("a lawn is a landing on the ground storey, over a basement and on a roof, not in the air", () => {
+    const storey = (level: number, body: string) => `  level ${level} "L${level}" {\n${body}\n  }\n`;
+    const hall = (id: string, x: number) => `    room id=${id} at (${x},0) size 3000x4000 label "Hall" uses hall`;
+    const lawnAt = (level: number, below: string[]) =>
+      `plan "P" {\n  units mm\n${below.join("")}${storey(
+        level,
+        `${hall("r", 2000)}\n    outdoor lawn at (0,0) size 1000x1000\n    stair id=s at (0,1000) size 1000x2800 dir down`,
+      )}}`;
+    const start = `    outdoor paving at (0,3800) size 1000x1500\n    stair id=s at (0,1000) size 1000x2800 dir up`;
+    const low = (level: number, x: number) => storey(level, `${hall("r", x)}\n${start}`);
+    const heads = (src: string) => of(src, "W_STAIR_NO_LANDING").filter((d) => d.message.includes("at its head"));
+    expect(heads(lawnAt(1, [low(0, 2000)]))).toHaveLength(1);
+    expect(heads(lawnAt(0, [low(-1, 2000)]))).toEqual([]);
+    // The room two storeys down reaches under the lawn: a roof garden.
+    const under = storey(0, hall("wide", 0));
+    expect(heads(lawnAt(2, [under, low(1, 2000)]))).toEqual([]);
+    expect(heads(lawnAt(2, [storey(0, hall("wide", 2000)), low(1, 2000)]))).toHaveLength(1);
+    // The lowest storey's own lawn, at the foot.
+    const foot = lawnAt(1, [low(0, 2000).replace("outdoor paving", "outdoor lawn")]);
+    expect(of(foot, "W_STAIR_NO_LANDING").filter((d) => d.message.includes("at its foot"))).toEqual([]);
+    expect(heads(lawnAt(1, [low(0, 2000)]))[0]!.hints![0]).toContain("Draw `paving`, a `deck` or another firm surface");
   });
 
   it("an exterior stair from paving up to a balcony has its landings on both", () => {

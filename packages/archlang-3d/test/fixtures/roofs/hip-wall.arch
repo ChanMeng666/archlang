@@ -1,0 +1,6 @@
+plan "hip-wall" {
+  units mm
+  wall id=shell exterior thickness 200 { (2400,2400) (5600,2400) (5600,5600) (2400,5600) close }
+  wall id=ch partition thickness 200 height 7000 { (1500,400) (1500,3000) }
+  roof polygon (0,0) (12000,0) (12000,8000) (0,8000) edges eave eave eave eave pitch 45 eaves 2500
+}

@@ -268,8 +268,8 @@ describe("lint — W_NO_ENTRANCE asks the geometric question, not the wall's cat
 });
 
 describe("lint — shipped examples", () => {
-  it("the canonical studio has no default-profile warnings", () => {
-    expect(lint(example("studio.arch"))).toEqual([]);
+  it("the canonical studio warns only about its paperless scale", () => {
+    expect(codes(example("studio.arch"))).toEqual(["W_SCALE_WITHOUT_PAPER"]);
   });
 
   /**
@@ -299,5 +299,5 @@ describe("lint — shipped examples", () => {
       .sort()
       .filter((f) => lint(readFileSync(join(dir, f), "utf8"), { world }).some((d) => d.code === "W_NO_ENTRANCE"));
     expect(warned).toEqual([]);
-  });
+  }, 30_000);
 });

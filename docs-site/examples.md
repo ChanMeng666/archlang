@@ -1,5 +1,6 @@
 <script setup>
-import { EXAMPLES } from "./.vitepress/theme/examples-data.js";
+import PagePictures from "./.vitepress/theme/components/PagePictures.vue";
+import { EXAMPLES } from "./.vitepress/theme/examples-sources.js";
 </script>
 
 # Examples
@@ -9,6 +10,8 @@ Every complete plan in the repository's
 **live and editable** — edit the source on the left and the SVG on the right recompiles
 instantly (client-side, deterministic, no server). Hit **Open in Playground** to keep
 going with the full editor.
+
+<PagePictures id="examples/three" />
 
 They are ordered as a tour rather than an inventory: a plan you can read in one screen
 first, then houses, then the large public buildings, then the drawings that exist to
@@ -27,7 +30,7 @@ line of its source, because a theme changes inks, fills and hatches, never geome
 
 ## The showcase set
 
-Fourteen plans drawn for these pages, in
+Fifteen plans drawn for these pages, in
 [`examples/showcase/`](https://github.com/chanmeng666/archlang/tree/main/examples/showcase).
 Between them they use nearly every word the language has (its elements, furniture and fixture
 families, door, window and ground kinds, fence styles, materials and themes), and each one passes
@@ -107,6 +110,17 @@ _A community health centre whose eight consulting rooms are one component placed
 _A two-storey public library round a double-height reading drum ringed by columns._
 
 <ArchLive :src="EXAMPLES['library-pavilion']" page="library-pavilion" :rows="20" />
+
+### Ferry Terminal
+
+_A two-storey ferry terminal whose concourse rises to the departures hall on a pair of escalators._
+
+The ground storey is 5 m floor to floor, so each escalator is 13.6 m long. Along the quay a
+paved loggia runs under a timber viewing deck, and the edge of the deck is a glass
+balustrade, a wall drawn plain, with no hatch. An open stair at the deck's west end leads
+down to the quay. The widget shows page 1, the ground floor.
+
+<ArchLive :src="EXAMPLES['ferry-terminal']" page="ferry-terminal" :rows="20" />
 
 ### Row Houses
 
@@ -200,7 +214,7 @@ as it would be at 1:50. Two
 [`fence`](/reference#fence-—-a-boundary-line-on-the-ground-v1-31) runs post the lot: a
 `panel` enclosure round the pool — which is the drawing saying what the model does not,
 since ground obstructs nothing, water included — and a `picket` street frontage that
-stops either side of the path and the drive.
+stops short of the path and the drive.
 
 The garage is the other track meeting the first. `room … uses garage` classifies it and
 `W_GARAGE_TOO_NARROW` measures it (5.5 m across, against the 2.7 m one parked `car`
@@ -265,8 +279,8 @@ constraint that shaped it: three rooms, so the derived table fits in a band besi
 drawing, but a real fit-out behind each one — a kitchen run with a wall behind it, a bath
 with three fixtures, a door into every room.
 
-There is no `paper` block here, so `scale 1:50` is *annotation*: the title block says 1:50
-and the SVG scales to whatever box it is dropped into. That is what a web page wants; a
+There is no `paper` block here. The title block says `NOT TO SCALE`, and the SVG scales
+to whatever box it is dropped into. That is what a web page wants; a
 building issued to a builder wants the [sheet](/reference#paper-and-scale-the-sheet)
 instead, which several examples below declare.
 
@@ -301,10 +315,9 @@ _A compact one-bedroom flat, and a tour of the everyday statements._
 The long-standing flagship: **4 rooms, 42 m², 3 doors, 3 windows**, `scale 1:50`. A tour
 of rooms tagged with **`uses`**, a cased [`opening`](/reference#opening-v1-3) linking the
 living space to the hall, real [fixture symbols](/furniture) (sink, counter, stove,
-fridge, shower, basin, WC), and doors whose swings stay clear of the furniture. It is
-**lint-clean** under the default profile and import-free — a single file with no `import`
-and no World seam — which is why the test suite uses it as the plan that must always
-compile from nothing. Run `archlang describe` / `archlang lint` on it to see the
+fridge, shower, basin, WC), and doors whose swings stay clear of the furniture.
+`archlang lint` raises one warning, `W_SCALE_WITHOUT_PAPER`, because the plan declares a
+scale without a sheet size. This single file compiles without imports. Run `archlang describe` / `archlang lint` on it to see the
 [analysis](/analysis) layer in action.
 
 <ArchLive :src="EXAMPLES['studio']" page="studio" :rows="24" />

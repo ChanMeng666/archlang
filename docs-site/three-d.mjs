@@ -33,8 +33,26 @@ export const VIEW3D_PARAM = stringConstant(
   SHARE,
 );
 
-/** The plan the home page's band shows, its drawing beside its replay. */
-export const HOME_3D_PLAN = "furnished-flat";
+/**
+ * The plan the home page's band shows, its drawing beside its replay: the showcase's main plan
+ * (showcase-redesign card SR4, ruling SR-D2: the public surfaces show `examples/showcase/`).
+ */
+export const HOME_3D_PLAN = "riverside-house";
+
+/**
+ * The order the /3d page lists the plans in: the home band's plan first, then the rest of the
+ * showcase set, then the top-level examples, each part in the manifest's own order (card SR4). The
+ * manifest keeps gen:3d-assets' order; only the page reorders it.
+ * @param {Asset3D[]} assets
+ * @returns {Asset3D[]}
+ */
+export function pageOrder(assets) {
+  const rank = (a) => (a.name === HOME_3D_PLAN ? 0 : a.source.startsWith("examples/showcase/") ? 1 : 2);
+  return assets
+    .map((a, i) => ({ a, i }))
+    .sort((x, y) => rank(x.a) - rank(y.a) || x.i - y.i)
+    .map(({ a }) => a);
+}
 
 /**
  * The PS-D12 line's last sentence, which the plan (`docs/plans/public-surfaces/3d.md` §2) adds

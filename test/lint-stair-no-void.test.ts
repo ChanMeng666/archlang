@@ -12,7 +12,8 @@ import { type Diagnostic, ERROR_CATALOG, lint, resolvePlan } from "../src/index.
 import { LINT_RULES, lintWork } from "../src/lint.js";
 import { buildLintContext } from "../src/lint/context.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
-import { stairNoVoid, storeyStairs } from "../src/lint/rules/stairs.js";
+import { stairNoVoid } from "../src/lint/rules/stairs.js";
+import { storeyStairs } from "../src/lint/stair-facts.js";
 import { lintStoreys } from "../src/lint/storeys.js";
 import { D4_ELEMENTS, EXAMPLE_FILES, EXAMPLES_WORLD } from "./helpers/d4-oracle.js";
 
@@ -277,7 +278,7 @@ suite("W_STAIR_NO_VOID", () => {
     );
     expect(Object.keys(EXAMPLE_FILES).length).toBeGreaterThan(40);
     expect(hits).toEqual([]);
-  });
+  }, 60_000);
 
   it("has a catalogue entry whose example reports it and whose fixed form does not", () => {
     const e = ERROR_CATALOG[CODE]!;

@@ -1,18 +1,62 @@
 /**
- * The long form of a takeoff: every figure of `describe --facts quantities`, one row each, and the
- * CSV `arch takeoff --format csv` and the Playground's Takeoff tab both write from it. Pure, so the
- * two cannot disagree.
+ * Takeoff adds each room’s drawn outline area to its storey’s quantity facts for JSON and both tables.
+ * The CLI and the Playground's Takeoff tab share the same long-form CSV, one row per figure.
  */
 
-import type { SceneSummary } from "../describe.js";
+import { resolvePlan } from "../analyze.js";
+import { type DescribeOptions, MAX_WASTE_PCT, type SceneSummary, summarizeResolved } from "../describe.js";
 import { fmt2 } from "../num-format.js";
-import type { QuantityFacts } from "./quantities.js";
+import { WALL_STATUSES, type WallStatus } from "../grammar/tokens.js";
+import type { ResolvedPlan, RWall } from "../ir.js";
+import { type QuantityFacts, quantityFacts, wallQuantities, type WallQuantity } from "./quantities.js";
+
+/** Resolve once for both takeoff clients. A status on any storey opts the whole plan into the
+ * extra column. Plain describe keeps measuring only the standing solid, grouped by category. */
+export function takeoffSummary(
+  source: string,
+  opts: Pick<DescribeOptions, "world" | "plugins" | "wastePct"> = {},
+): SceneSummary {
+  const { wastePct } = opts;
+  if (wastePct !== undefined && !(Number.isFinite(wastePct) && wastePct >= 0 && wastePct <= MAX_WASTE_PCT))
+    throw new RangeError(`takeoff: wastePct must be a number from 0 to ${MAX_WASTE_PCT}, got ${String(wastePct)}`);
+  const { ir, diagnostics, levels, plan } = resolvePlan(source, opts);
+  const split = (levels.length ? levels : [{ ir }]).some(
+    ({ ir }) => ir?.drawn || ir?.walls.some((w) => w.status !== undefined),
+  );
+  return summarizeResolved(
+    ir,
+    diagnostics,
+    levels,
+    { facts: ["quantities"], wastePct },
+    undefined,
+    plan,
+    split ? takeoffQuantities : undefined,
+  );
+}
+
+/** A remodel's standing walls still share one exposed outline, including at new/existing joints.
+ * Demolition is a count and centreline only. It never joins that solid or any room measurement. */
+function takeoffQuantities(ir: ResolvedPlan, wastePct?: number): QuantityFacts {
+  return quantityFacts(ir, wastePct, (standing, heights, faces) => {
+    const rows: WallQuantity[] = [];
+    // Stable category sort below preserves the grammar's existing, demolish, new order.
+    for (const status of WALL_STATUSES) {
+      const matches = (w: RWall) => (w.status ?? "existing") === status;
+      const removed = status === "demolish";
+      const runs = (removed ? (ir.drawn?.walls ?? []) : standing).filter(matches);
+      const credits = removed ? undefined : faces?.filter((_, i) => matches(standing[i]!));
+      for (const row of wallQuantities(runs, heights, credits)) rows.push({ ...row, status });
+    }
+    return rows.sort((a, b) => (a.category < b.category ? -1 : a.category > b.category ? 1 : 0));
+  });
+}
 
 /** One figure of a takeoff: the long form both formats are written from. */
 interface TakeoffRow {
   level: number | undefined;
   section: "walls" | "rooms" | "floor" | "doors" | "windows";
   item: string;
+  status?: WallStatus;
   width_mm?: number;
   field: string;
   value: number | string;
@@ -21,13 +65,20 @@ interface TakeoffRow {
 /** Every figure of one storey's block, in the block's own order and with its own field names. */
 function takeoffRows(q: QuantityFacts, level: number | undefined): TakeoffRow[] {
   const rows: TakeoffRow[] = [];
-  const add = (section: TakeoffRow["section"], item: string, obj: object, skip: readonly string[], width?: number) => {
+  const add = (
+    section: TakeoffRow["section"],
+    item: string,
+    obj: object,
+    skip: readonly string[],
+    width?: number,
+    status?: WallStatus,
+  ) => {
     for (const [field, value] of Object.entries(obj)) {
       if (skip.includes(field) || (typeof value !== "number" && typeof value !== "string")) continue;
-      rows.push({ level, section, item, ...(width !== undefined ? { width_mm: width } : {}), field, value });
+      rows.push({ level, section, item, status, ...(width !== undefined ? { width_mm: width } : {}), field, value });
     }
   };
-  for (const w of q.walls) add("walls", w.category, w, ["category"]);
+  for (const w of q.walls) add("walls", w.category, w, ["category", "status"], undefined, w.status);
   if (q.faces_omitted) add("walls", "*", { faces_omitted: q.faces_omitted }, []);
   for (const r of q.rooms) add("rooms", r.id, r, ["id"]);
   const { floor_area_net_m2, waste_pct, floor_area_with_waste_m2 } = q;
@@ -44,23 +95,41 @@ export const cell = (v: number | string | undefined): string =>
 /** RFC 4180: quote a field holding a comma, a quote or a line break. */
 const csvField = (s: string): string => (/[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
 
-/** The storeys of a summary read with the `quantities` fact, lowest first; one with no `level`. */
-export function takeoffStoreys(
-  s: Pick<SceneSummary, "quantities" | "levels">,
-): Array<{ level: number | undefined; name: string | undefined; q: QuantityFacts }> {
-  // A multi-storey plan is taken off storey by storey; the top-level block repeats the lowest.
-  return s.levels
-    ? s.levels.map((l) => ({ level: l.level, name: l.name, q: l.quantities! }))
-    : [{ level: undefined, name: undefined, q: s.quantities! }];
+/** Join the drawing's already-rounded areas to the quantities on the same storey. */
+function tableQuantities(
+  storey: Pick<SceneSummary, "quantities"> & Partial<Pick<SceneSummary, "rooms">>,
+): QuantityFacts {
+  const q = storey.quantities!;
+  const areas = new Map(storey.rooms?.map((r) => [r.id, r.area_m2]));
+  const rooms = q.rooms.map((r) => {
+    const area = areas.get(r.id);
+    return area === undefined && "area_centreline_m2" in r ? r : { ...r, area_centreline_m2: area ?? "" };
+  });
+  return { ...q, rooms };
 }
 
-/** The whole plan as `arch takeoff --format csv` writes it, from a summary read with `quantities`. */
-export function takeoffCsv(s: Pick<SceneSummary, "quantities" | "levels">): string {
+/** The storeys of a summary read with the `quantities` fact, lowest first; one with no `level`. */
+export function takeoffStoreys(
+  s: Pick<SceneSummary, "quantities" | "levels"> & Partial<Pick<SceneSummary, "rooms">>,
+): Array<{ level: number | undefined; name: string | undefined; q: QuantityFacts }> {
+  return s.levels
+    ? s.levels.map((l) => ({ level: l.level, name: l.name, q: tableQuantities(l) }))
+    : [{ level: undefined, name: undefined, q: tableQuantities(s) }];
+}
+
+/** CSV from a summary with `quantities`. A quantities-only projection from older callers
+ * keeps its room rows, with an empty centreline field where the outline area is unavailable. */
+export function takeoffCsv(
+  s: Pick<SceneSummary, "quantities" | "levels"> | Pick<SceneSummary, "rooms" | "quantities" | "levels">,
+): string {
   const rows = takeoffStoreys(s).flatMap((st) => takeoffRows(st.q, st.level));
-  const lines = ["level,section,item,width_mm,field,value"];
+  const split = rows.some((r) => r.status !== undefined);
+  const lines = [`level,section,item,width_mm,field,value${split ? ",status" : ""}`];
   for (const r of rows)
     lines.push(
-      [cell(r.level), r.section, r.item, cell(r.width_mm), r.field, cell(r.value)].map((s) => csvField(s)).join(","),
+      [cell(r.level), r.section, r.item, cell(r.width_mm), r.field, cell(r.value), ...(split ? [cell(r.status)] : [])]
+        .map((s) => csvField(s))
+        .join(","),
     );
   return `${lines.join("\n")}\n`;
 }
