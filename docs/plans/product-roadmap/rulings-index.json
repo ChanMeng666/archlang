@@ -389,6 +389,7 @@
     {"id":"RM-D386","question":"发版流程约 35 分钟，其中 20 到 30 分钟是在一台机器上重跑提交上已经通过的整套测试，能否省去并把其余步骤并行","ruling":"所有者对五项提案答“我全部同意，请你开始优化发版速度”。","section":"§6.146","anchor":"rm-d386","supersedes":[],"supersededBy":[]},
     {"id":"RM-D387","question":"是否发布新版本；插件申诉未结案时发版会不会顶掉申诉","ruling":"所有者：“请你帮我自动跑发版全流程，发布新版本”，只管这一次，已用于 1.75.0。","section":"§6.147","anchor":"rm-d387","supersedes":[],"supersededBy":[]},
     {"id":"RM-D388","question":"各云端平台各做什么","ruling":"所有者决定（2026-12-23）：Claude 云端和 Codex 云端是主力开发平台；Grok Build 只做特别简单的卡；Grok Bot 只做定时、日常与营销增长任务。","section":"§6.148","anchor":"rm-d388","supersedes":["RM-D384"],"supersededBy":[]},
-    {"id":"RM-D389","question":"2027-03-11 复核前，是否把七个专业工具、五包解耦、行业评测的后半和社区扩展的后续实验延后；是否把 Markdown 插件发布到 npm","ruling":"一、延后，不是取消。","section":"§6.149","anchor":"rm-d389","supersedes":[],"supersededBy":[]}
+    {"id":"RM-D389","question":"2027-03-11 复核前，是否把七个专业工具、五包解耦、行业评测的后半和社区扩展的后续实验延后；是否把 Markdown 插件发布到 npm","ruling":"一、延后，不是取消。","section":"§6.149","anchor":"rm-d389","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D390","question":"一、#2058：两道墙的 L 形转角改为斜接，是否修订 ADR 0027。二、#2059：斜墙也能写 `keep align`、`keep offset`，是否修订 ADR 0033。三、RM9.367 修好后，是否允许更新受影响的金标","ruling":"一、同意修订 ADR 0027","section":"§6.150","anchor":"rm-d390","supersedes":[],"supersededBy":[]}
   ]
 }
