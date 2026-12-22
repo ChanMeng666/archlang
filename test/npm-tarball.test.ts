@@ -15,7 +15,7 @@
  * Pinned is the set of files at the package ROOT, exactly: one added or dropped is a
  * change to what every consumer installs, and should be a decision made here, not a
  * side effect of a `files` edit. `dist/` and `examples/` are left to their own
- * tests: `dist/` exists only after `npm run build` (CI runs this suite without one),
+ * tests: `dist/` exists only after `npm run build` (CI's shards run this suite without one, its builds job with one),
  * and the examples are covered by the golden suites.
  */
 

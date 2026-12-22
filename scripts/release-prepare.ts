@@ -169,7 +169,8 @@ function main(argv: string[]): void {
     const notes = changelog ? unreleasedOf(text) : "";
     if (!wanted && from !== released) {
       // An earlier PR moved the version; its notes still need their section.
-      if (changelog && notes && !text.includes(`\n## [${from}]`)) cut(changelog, from);
+      // Notes beside a section already cut for it would publish unannounced: `cut` refuses, naming the file.
+      if (changelog && notes) cut(changelog, from);
       continue;
     }
     if (!wanted && !always && !shipped) continue;
