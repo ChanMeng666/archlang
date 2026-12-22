@@ -5,9 +5,6 @@ Render ` ```arch ` fenced code blocks as floor plans when your Markdown site bui
 markdown-it sites, and a [remark](https://github.com/remarkjs/remark) plugin for Astro, Docusaurus
 and other unified pipelines.
 
-> **Not published yet.** This package lives in the ArchLang repository and the ArchLang docs site
-> uses it. It is not on npm until the owner decides to publish it.
-
 <p align="center">
   <img src="https://archlang.uk/feature-pictures/markdown.svg" alt="A small house with a living room and a guest room." width="600">
 </p>
@@ -49,6 +46,14 @@ plan "Studio" {
 
 A fence with `static` after the language (` ```arch static `) stays a highlighted code block, for
 showing source.
+
+## Install
+
+```bash
+npm install --save-dev @chanmeng666/archlang-markdown @chanmeng666/archlang
+```
+
+Then add the plugin for your site below. The package is ESM only: load it with `import`.
 
 ## VitePress (markdown-it)
 

@@ -1,7 +1,6 @@
 {
   "name": "@chanmeng666/archlang-markdown",
   "version": "0.1.0",
-  "private": true,
   "description": "Render ```arch fenced code blocks to inline SVG floor plans at build time: a markdown-it plugin (VitePress) and a remark plugin (Astro, Docusaurus).",
   "keywords": [
     "archlang",
@@ -53,7 +52,7 @@
     "prepack": "npm run build"
   },
   "peerDependencies": {
-    "@chanmeng666/archlang": ">=1.42.1"
+    "@chanmeng666/archlang": "^1.42.1"
   },
   "peerDependenciesMeta": {
     "@chanmeng666/archlang": {
