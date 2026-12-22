@@ -7,6 +7,14 @@
 #   … then `-f 'inputs[mode]=land' -f 'inputs[prs]=<train pr>'` (or `abandon`).
 #   Optional inputs: `dry_run=true` (build only), `fixes_red_main=true` (the train is the red-main fix).
 #
+# The dispatch returns no run id. Find the run, then read its job's log (the REST API serves no job
+# summary; the summary is for a browser):
+#
+#   gh api 'repos/ChanMeng666/archlang/actions/workflows/train.yml/runs?event=workflow_dispatch&per_page=1' \
+#     --jq '.workflow_runs[0] | "\(.id) \(.status) \(.conclusion)"'
+#   gh api repos/ChanMeng666/archlang/actions/runs/<run id>/jobs --jq '.jobs[0].id'
+#   gh api repos/ChanMeng666/archlang/actions/jobs/<job id>/logs
+#
 # The script is unchanged in what it refuses, merges, drops and prints (its header): pins and
 # `reviewed <sha>` comments, member CI, law 3, the red-main stop, `--match-head-commit`, one fresh train
 # head. ci.yml runs Node 18, Node 20 and Windows on the `train/` PR exactly as before, and the push of
@@ -17,13 +25,24 @@
 # the train's merge into main would start no push run (no deploy, no main-red signal, no proof for a
 # release). So the job uses TRAIN_TOKEN: a fine-grained personal access token of the owner for this
 # repository only (Contents, Pull requests, Issues: read and write; Workflows: read and write, since a
-# member may change a workflow file; Actions, Checks, Commit statuses, Metadata: read). It lives in the
-# `train` environment, whose deployment branches are `main` only, so no PR branch's workflow can read it.
-# Creating the environment and the token is the owner's (docs/agents/cloud.md § Owner-only).
+# member may change a workflow file; Actions, Commit statuses, Metadata: read; a short expiry). It is
+# an environment secret of the `train` environment, whose deployment branches are `main` only, so no PR
+# branch's workflow can read it; never a repository secret. Create the environment (with that branch
+# rule) before the first dispatch: a dispatch naming a missing environment creates it with no rule.
+# Creating the environment and the token is the owner's (docs/agents/cloud.md § Owner-only). The first
+# step proves the token can read check runs (the landing waits on them; fine-grained tokens offer no
+# Checks permission, and the train would otherwise wait 90 minutes on a 403).
 #
-# One train at a time: `concurrency: train` serialises the runs (a third dispatch replaces a pending one;
-# GitHub keeps one pending run per group), and the script itself refuses a stale base at landing. Plain
-# checkout, no junctions: the train worktree runs its own `npm ci` (TRAIN_NODE_MODULES=install).
+# Code run for the train tree (`npm ci` of the base and `gen:all` on the train tip) runs with the token
+# variables removed (merge-train.mjs `withoutSecrets`), and git reaches GitHub through `gh auth
+# git-credential`, which reads GH_TOKEN, so no token is written to disk (persist-credentials: false).
+# That narrows, not closes, the exposure (a process can read its parent's environment): main's lockfile
+# and the reviewed members are the only code run, as with the local train. `concurrency: train` serialises the runs (a third
+# dispatch replaces a pending one; GitHub keeps one pending run per group); it does not stop a second
+# build while a `train/` PR is open, so check for one first, as before (commands.md § Merging a PR); the
+# script refuses a stale base at landing. A re-run runs the commit it first ran, so the job refuses
+# unless that commit is still main's tip and the person re-running it is the owner. Plain checkout, no
+# junctions: the train worktree gets a fresh `npm ci` of the base (TRAIN_NODE_MODULES=install).
 
 name: Merge train
 
@@ -49,8 +68,8 @@ on:
         type: boolean
         default: false
 
-permissions:
-  contents: read
+# The job uses TRAIN_TOKEN only; GITHUB_TOKEN gets nothing.
+permissions: {}
 
 concurrency:
   group: train
@@ -59,8 +78,9 @@ concurrency:
 jobs:
   train:
     name: Train (${{ inputs.mode }})
-    # Only main's copy of this file runs, and only for the owner (a cloud session acts as the owner).
-    if: ${{ github.ref == 'refs/heads/main' && github.actor == github.repository_owner }}
+    # Only main's copy of this file runs, and only for the owner (a cloud session acts as the owner);
+    # `triggering_actor` is who started this attempt, so a re-run by anyone else is skipped too.
+    if: ${{ github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner }}
     runs-on: ubuntu-latest
     environment: train
     # A landing waits for the train PR's CI (`--wait`: at most 90 minutes) and the member cleanup.
@@ -77,7 +97,7 @@ jobs:
             exit 1
           fi
           case "$MODE" in
-            build) [[ "$PRS" =~ ^[0-9]+([[:space:]]+[0-9]+)*$ ]] || { echo "::error::prs must be PR numbers separated by spaces (got '$PRS')."; exit 1; } ;;
+            build) [[ "$PRS" =~ ^[0-9]+([[:blank:]]+[0-9]+)*$ ]] || { echo "::error::prs must be PR numbers separated by spaces (got '$PRS')."; exit 1; } ;;
             land | abandon) [[ "$PRS" =~ ^[0-9]+$ ]] || { echo "::error::prs must be the one train PR number (got '$PRS')."; exit 1; } ;;
             *) echo "::error::unknown mode '$MODE'"; exit 1 ;;
           esac
@@ -88,6 +108,21 @@ jobs:
           fetch-depth: 0
           # Pushes (the train branch) and gh calls must start workflows: see the header.
           token: ${{ secrets.TRAIN_TOKEN }}
+          persist-credentials: false
+
+      - name: Refuse a stale commit and a token that cannot read check runs
+        env:
+          GH_TOKEN: ${{ secrets.TRAIN_TOKEN }}
+        run: |
+          tip=$(git rev-parse origin/main)
+          if [ "$tip" != "$GITHUB_SHA" ]; then
+            echo "::error::this run is for $GITHUB_SHA but main is now $tip (a re-run, or main moved): dispatch again."
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=1" --jq '.total_count' >/dev/null || {
+            echo "::error::TRAIN_TOKEN cannot read check runs, so a landing could never see the train PR's CI (owner action)."
+            exit 1
+          }
 
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -96,13 +131,16 @@ jobs:
           check-latest: true
           cache: npm
 
-      - name: Git identity for the train's merge commits
+      - name: Git identity and credentials (gh reads GH_TOKEN when git asks)
+        env:
+          GH_TOKEN: ${{ secrets.TRAIN_TOKEN }}
         run: |
+          gh auth setup-git
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      # merge-train.mjs has no dependencies; only the build's `gen:all` needs node_modules, and it gets the
-      # train tree's own (`npm ci` in the train worktree).
+      # merge-train.mjs has no dependencies; only the build's `gen:all` needs node_modules: a fresh
+      # `npm ci` of the base in the train worktree, run without the token (see the header).
       - name: Run the train
         env:
           GH_TOKEN: ${{ secrets.TRAIN_TOKEN }}
@@ -111,8 +149,8 @@ jobs:
           PRS: ${{ inputs.prs }}
           DRY_RUN: ${{ inputs.dry_run }}
           FIXES_RED_MAIN: ${{ inputs.fixes_red_main }}
+        # No pipefail: the step must write the summary after a refusal too; PIPESTATUS keeps the exit code.
         run: |
-          set -o pipefail
           args=()
           case "$MODE" in
             build)

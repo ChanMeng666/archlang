@@ -95,7 +95,8 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
   directories, Hugging Face, Google Search Console, DigitalOcean or Neon.
 - `eval:live`, `eval:fidelity-live`, `dataset:model-authoring -- submit`.
 - Repo settings, rulesets, branch protection, environments, secrets, webhooks, Actions permissions.
-- Pushing `main`, force-pushing, rewriting history, deleting a branch the session did not create.
+- Pushing `main`, force-pushing, rewriting history, deleting a branch the session did not create
+  (the train's own cleanup of its members' branches excepted).
 - An iron law (`iron-laws.md`), raising any budget, size or file cap or baseline (the `spec.llm.md`
   cap included), regenerating the dataset canary.
 

@@ -1138,27 +1138,41 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
       const err: string[] = [];
       const installed: string[] = [];
       const linked: boolean[] = [];
+      const tokens: (string | undefined)[] = [];
       const fake = fakeGh(r);
-      const code = main(["1", "--dry-run", "--json"], {
-        cwd: r.work,
-        out: () => {},
-        err: (l: string) => err.push(l),
-        gh: fake.gh,
-        now: NOW,
-        env,
-        install: (root: string) => {
-          installed.push(root);
-          // What npm leaves: a real node_modules holding a workspace link back into the tree.
-          mkdirSync(join(root, "node_modules", "@scope"), { recursive: true });
-          symlinkSync(join(root, "src"), join(root, "node_modules", "@scope", "ws"), "junction");
-          return true;
-        },
-        runGen: (root: string) => {
-          linked.push(lstatSync(join(root, "node_modules")).isSymbolicLink());
-          return true;
-        },
-      });
-      return { code, err, installed, linked };
+      const saved = process.env.GH_TOKEN;
+      process.env.GH_TOKEN = "train-token-sentinel";
+      let code: number;
+      try {
+        code = main(["1", "--dry-run", "--json"], {
+          cwd: r.work,
+          out: () => {},
+          err: (l: string) => err.push(l),
+          gh: fake.gh,
+          now: NOW,
+          env,
+          install: (root: string) => {
+            installed.push(root);
+            tokens.push(process.env.GH_TOKEN);
+            // What npm leaves: a real node_modules holding a workspace link back into the tree, and a
+            // workspace's own node_modules with a bin link.
+            mkdirSync(join(root, "node_modules", "@scope"), { recursive: true });
+            symlinkSync(join(root, "src"), join(root, "node_modules", "@scope", "ws"), "junction");
+            mkdirSync(join(root, "playground", "node_modules", ".bin"), { recursive: true });
+            symlinkSync(join(root, "src"), join(root, "playground", "node_modules", ".bin", "x"), "junction");
+            return true;
+          },
+          runGen: (root: string) => {
+            linked.push(lstatSync(join(root, "node_modules")).isSymbolicLink());
+            tokens.push(process.env.GH_TOKEN);
+            return true;
+          },
+        });
+      } finally {
+        if (saved === undefined) delete process.env.GH_TOKEN;
+        else process.env.GH_TOKEN = saved;
+      }
+      return { code, err, installed, linked, tokens };
     };
     const bad = run({ TRAIN_NODE_MODULES: "copy" });
     expect(bad.code).toBe(1);
@@ -1174,6 +1188,9 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
       expect(res.installed).toHaveLength(1);
       expect(res.installed[0]?.replace(/\\/g, "/")).toMatch(/\/\.claude\/worktrees\/train-20261115-010203$/);
       expect(res.linked).toEqual([false]);
+      // npm ci and gen:all never see the token; the default (link) mode leaves gen:all's environment alone.
+      expect(res.tokens).toEqual([undefined, undefined]);
+      expect(process.env.GH_TOKEN).not.toBe("train-token-sentinel");
       // The dry run removed the worktree, its own node_modules included, and nothing in the tree it linked to.
       expect(existsSync(wt)).toBe(false);
       expect(existsSync(join(r.work, "node_modules", "pkg"))).toBe(true);
@@ -1183,6 +1200,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     expect(dflt.code, dflt.err.join("\n")).toBe(0);
     expect(dflt.installed).toEqual([]);
     expect(dflt.linked).toEqual([true]);
+    expect(dflt.tokens).toEqual(["train-token-sentinel"]);
     expect(existsSync(join(r.work, "node_modules", "pkg"))).toBe(true);
   });
 

@@ -175,8 +175,8 @@ One train at a time across sessions. Never name an ordinary same-repo branch `tr
    up-to-date green PR may still merge directly: `gh pr merge <n> --merge --match-head-commit <full
    40-character sha>`, a merge commit, since a squash or rebase re-creates allowlisted gitleaks lines.)
    1. Build: dispatch `train.yml` with `mode=build` and `prs=<pr> [<pr>…]` (`dry_run=true` first if in
-      doubt); the run's summary holds the script's output (train PR, focus, `law 3:` line). What it
-      refuses, merges, drops and prints: the header of `scripts/merge-train.mjs`.
+      doubt); the job's log holds the script's output (train PR, focus, `law 3:` line; `train.yml`'s
+      header has the REST calls to find it). What it refuses, merges, drops and prints: the header of `scripts/merge-train.mjs`.
    2. While CI runs: red-team the train head with the printed focus block (step 4) and post `reviewed
       <train head>` on the train PR, unless its `law 3:` line says none is needed.
    3. The coordinator, never an executor that authored a member, dispatches `train.yml` with `mode=land`

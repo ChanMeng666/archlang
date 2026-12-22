@@ -40,8 +40,8 @@
  * have a pinned SHA and a green CI run on it; any refusal stops the build before anything is created
  * (exit 2). Then a worktree at `<primary>/.claude/worktrees/train-<stamp>` (next to the agents' worktrees,
  * with a `node_modules` junction to the primary's; with `TRAIN_NODE_MODULES=install`, which `train.yml`
- * sets, its own `npm ci` instead, so `gen:all` runs on the train tree's own dependencies and no link is
- * made; not on Windows), and per member `git merge --no-ff --no-commit <pinned>`
+ * sets, a fresh `npm ci` of the base instead, so no link is made, and the install and `gen:all` run
+ * without the credentials in {@link SECRET_ENV}; not on Windows), and per member `git merge --no-ff --no-commit <pinned>`
  * (a fresh merge commit even for one up-to-date member), conflicts resolved by `sync:main`'s rules with the
  * sides reversed ({@link resolveUnmerged} with `keep` 2: ours is the train, main plus the earlier members).
  * A hand conflict, or CHANGELOG lines the merge leaves outside `[Unreleased]`, aborts that merge and DROPS
@@ -143,7 +143,28 @@ export const UNKNOWN_POLL = { intervalMs: 5_000, attempts: 3 };
 /** `TRAIN_NODE_MODULES` values: `link` (default: a junction to the primary's) or `install` (`npm ci`). */
 export const NODE_MODULES_MODES = ["link", "install"];
 
-/** `npm ci` in the train's worktree (`TRAIN_NODE_MODULES=install`); true on success. */
+/**
+ * Credentials the train's own `git` and `gh` calls use (`train.yml` passes them in the environment) and
+ * that the code it runs for the train tree (`npm ci`'s install scripts, `gen:all`) must never see.
+ */
+export const SECRET_ENV =
+  /^(?:GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GIT_CONFIG_(?:COUNT|KEY_\d+|VALUE_\d+|PARAMETERS))$/;
+
+/** Run `fn` with every {@link SECRET_ENV} variable removed from `process.env`, then put them back. */
+export function withoutSecrets(fn) {
+  const saved = Object.entries(process.env).filter(([k]) => SECRET_ENV.test(k));
+  for (const [k] of saved) delete process.env[k];
+  try {
+    return fn();
+  } finally {
+    for (const [k, v] of saved) process.env[k] = v;
+  }
+}
+
+/**
+ * `npm ci` in the train's worktree (`TRAIN_NODE_MODULES=install`); true on success. It runs at the base,
+ * before any member merges, so it installs main's dependencies (as the link mode shares the primary's).
+ */
 export function defaultInstall(cwd) {
   const r = spawnSync("npm", ["ci", "--no-audit", "--no-fund"], {
     cwd,
@@ -151,6 +172,29 @@ export function defaultInstall(cwd) {
     shell: process.platform === "win32",
   });
   return r.status === 0;
+}
+
+/** Every `node_modules` directory at most `depth` levels below `dir`, never following a link. */
+function nodeModulesBelow(dir, depth) {
+  const found = [];
+  const walk = (d, left) => {
+    let entries;
+    try {
+      entries = readdirSync(d);
+    } catch {
+      return;
+    }
+    for (const name of entries) {
+      if (name === ".git") continue;
+      const p = join(d, name);
+      const st = lstatSync(p, { throwIfNoEntry: false });
+      if (!st?.isDirectory() || st.isSymbolicLink()) continue;
+      if (name === "node_modules") found.push(p);
+      else if (left > 1) walk(p, left - 1);
+    }
+  };
+  walk(dir, depth);
+  return found;
 }
 /** GitHub's BLOCKED lags the last check by seconds: under `--wait`, with CI green, re-read it this often. */
 export const BLOCKED_POLL = { intervalMs: 10_000, attempts: 6 };
@@ -849,12 +893,13 @@ export function main(argv, opts = {}) {
     try {
       // On Windows, Node reports a junction as a symbolic link; unlink removes the link, not its target.
       if (lstatSync(nm).isSymbolicLink()) unlinkSync(nm);
-      // The worktree's own install (never on Windows): rmSync unlinks the workspace links npm made
-      // inside it and never follows one.
-      else if (nodeModules === "install") rmSync(nm, { recursive: true, force: true, maxRetries: 3 });
     } catch (e) {
       if (e.code !== "ENOENT") throw e;
     }
+    // The worktree's own install (never on Windows): the root's and each workspace's node_modules.
+    // rmSync unlinks the links npm made inside them and never follows one.
+    if (nodeModules === "install")
+      for (const d of nodeModulesBelow(wt, 3)) rmSync(d, { recursive: true, force: true, maxRetries: 3 });
     const links = linksBelow(wt, 4);
     if (links.length > 0) {
       log(`left ${wt} in place: it holds links (${links.join(", ")}); unlink them, then remove it`);
@@ -944,7 +989,7 @@ export function main(argv, opts = {}) {
     try {
       if (nodeModules === "install") {
         log(`npm ci in ${wt}`);
-        if (!install(wt)) throw new Error("npm ci failed in the train worktree");
+        if (!withoutSecrets(() => install(wt))) throw new Error("npm ci failed in the train worktree");
       } else {
         const nmTarget = join(primary, "node_modules");
         if (existsSync(nmTarget)) symlinkSync(nmTarget, join(wt, "node_modules"), "junction");
@@ -1018,7 +1063,8 @@ export function main(argv, opts = {}) {
       // 4. Regenerate once, on the tip.
       const untrackedBefore = new Set(t.names("ls-files", "-o", "--exclude-standard"));
       log("npm run gen:all (on the train tip)");
-      if (!runGen(wt)) throw new Error("npm run gen:all failed on the train tip");
+      const generated = nodeModules === "install" ? withoutSecrets(() => runGen(wt)) : runGen(wt);
+      if (!generated) throw new Error("npm run gen:all failed on the train tip");
       const sets = artifactSets([
         t.showText(`HEAD:${ARTIFACTS_JSON}`),
         existsSync(join(wt, ARTIFACTS_JSON)) ? readFileSync(join(wt, ARTIFACTS_JSON), "utf8") : null,
