@@ -65,6 +65,7 @@ describe("release:ship", () => {
     expect(() => parseArgs(["--sha", SHA, "--yes", WORDS])).toThrow(/number/);
     expect(() => parseArgs(["7", "--sha", "abc123", "--yes", WORDS])).toThrow(/40/);
     expect(() => parseArgs(["7", "--sha", SHA])).toThrow(/owner's words/);
+    expect(parseArgs(["7", "--sha", SHA, "--yes", "发"]).yes).toBe("发");
   });
 
   it("judges the newest run of the named workflow", () => {
@@ -145,6 +146,12 @@ describe("release:ship, the steps that write", () => {
     expect(writes).toEqual([{ path: "pulls/7/merge", body: { sha: SHA, merge_method: "merge" } }]);
   });
 
+  it("waits for CI even when GitHub already calls the PR clean", async () => {
+    const { io, writes } = fakeGitHub({ runs: [[ciRun(1, null)], [ciRun(1, "failure")]] });
+    await expect(merge(args, io)).rejects.toThrow(/CI failed/);
+    expect(writes).toEqual([]);
+  });
+
   it("goes on from a PR that is already merged, without merging again", async () => {
     const done = pull({ state: "closed", merged: true, merge_commit_sha: MERGE });
     for (const npm of ["1.75.0", "1.76.0"]) {
@@ -176,8 +183,10 @@ describe("release:ship, the steps that write", () => {
   });
 
   it("does not merge while main is red", async () => {
-    const { io, writes } = fakeGitHub({ main: { red: true, sha: MERGE, runs: [], failures: [] } });
-    await expect(merge(args, io)).rejects.toThrow();
+    const { io, writes } = fakeGitHub({
+      main: { red: true, running: 0, run: { id: 3, sha: MERGE, state: "failure", url: "run/3" } },
+    });
+    await expect(merge(args, io)).rejects.toThrow(/main is red/);
     expect(writes).toEqual([]);
   });
 

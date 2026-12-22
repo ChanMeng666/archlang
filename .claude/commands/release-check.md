@@ -166,7 +166,8 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
 ## After the tag (human / external steps)
 
 - **`npm run release:ship -- <pr> --sha <reviewed head> --yes "<the owner's words>"` does the merge, the
-  tag, the waiting, ClawHub and the read-back of every channel** (`scripts/release-ship.mjs`). After a
+  tag, the waiting, ClawHub and the read-back of every channel** (`scripts/release-ship.mjs`). The PR's
+  body needs the line `Owner's yes for <version>: "<the owner's words>"` first. After a
   failure, fix or rerun what it names and run the same command again. The items below are what it relies
   on, what to do when it stops, and the three steps it leaves: reading inside the published `.vsix`, the
   live embed page and the OpenAI portal.

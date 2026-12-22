@@ -44,7 +44,7 @@ export function parseArgs(argv) {
   const yes = (flag("--yes") ?? "").trim();
   if (!Number.isInteger(pr) || pr <= 0) throw new Error("name the release PR's number first");
   if (!SHA.test(sha)) throw new Error("--sha takes the full 40-character reviewed head");
-  if (yes.length < 4) throw new Error("--yes takes the owner's words for this release, as the PR body quotes them");
+  if (yes === "") throw new Error("--yes takes the owner's words for this release, as the PR body quotes them");
   return { pr, sha, yes, out: flag("--out") };
 }
 
@@ -191,7 +191,9 @@ export async function merge({ pr, sha, yes }, io = IO) {
       // CI is green and GitHub still refuses: another required check (CodeQL) is running or has failed.
       if (blocked++ === 0) say(`CI is green; GitHub says "${now.mergeable_state}": another required check is open`);
       if (blocked > 80)
-        throw new Error(`still "${now.mergeable_state}" 20 minutes after CI: gh pr checks ${pr} names the check`);
+        throw new Error(
+          `still "${now.mergeable_state}" 20 minutes after CI: gh api repos/${REPO}/commits/${sha}/check-runs?per_page=100 names the check`,
+        );
       return false;
     },
     { everyS: 15, io },
