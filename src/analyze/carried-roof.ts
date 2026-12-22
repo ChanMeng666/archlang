@@ -93,6 +93,8 @@ interface Standing {
   outer: readonly Point[];
   /** The highest any plane of it stands above its own storey's floor; `Infinity` with none to tell. */
   top: number;
+  /** How far the storey read stands above this roof's own, mm; absent on a roof of the storey itself. */
+  drop?: number;
   carried?: CarriedRoof;
   /** Rises above this floor, but cannot be represented by the rectangular strip reader. */
   notCarried?: true;
@@ -260,12 +262,12 @@ export function carrier(
         on.map((s) => {
           const carried = carry(s, on, j, onto, drop);
           if (carried === "roof-not-carried") {
-            if (!reportOmissions) return s;
+            if (!reportOmissions) return { ...s, drop };
             any = true;
-            return { ...s, notCarried: true as const };
+            return { ...s, drop, notCarried: true as const };
           }
           any ||= carried !== undefined;
-          return carried ? { ...s, carried } : s;
+          return carried ? { ...s, drop, carried } : { ...s, drop };
         }),
       );
     }
@@ -274,7 +276,7 @@ export function carrier(
 }
 
 /** The roofs of a layer over a room's floor `ring`, read layer by layer; charged for the ring once, then per layer. */
-function overOf(ring: readonly Point[], wholeOnly = false): (layer: readonly Standing[]) => Standing[] {
+function overOf(ring: readonly Point[]): (layer: readonly Standing[]) => Standing[] {
   charge(3 * ring.length);
   const b = boxOf(ring);
   const whole = Math.abs(ringArea2(ring)) / 2;
@@ -285,7 +287,6 @@ function overOf(ring: readonly Point[], wholeOnly = false): (layer: readonly Sta
       // The floor the ring leaves out; under a millionth of the room's is float noise, as in the measurement.
       const left = [0];
       area(edges(ring, [[r.ring]], false), 2, b[0], b[2], [], () => 0, left);
-      if (wholeOnly) return left[0] === 0;
       return r.wall ? whole - left[0]! > 1e-6 * whole : left[0]! <= 1e-6 * whole;
     });
   };
@@ -344,12 +345,54 @@ export function settledOver(
  * Whether another roof than `c` stands over some of `box` (a touch is not an overlap): one of the storey `c` is
  * carried onto or of a storey between, or one of its own storey that rises above that floor. A `polygon` over
  * part of a room does not settle the room ({@link carriedOver}), but what is under it may have headroom.
+ * Of a lower storey's roof only the part above that floor counts ({@link aboveFloor}).
  */
 export function roofedOver(layers: RoofLayers, c: CarriedRoof, [x0, y0, x1, y1]: PlanBox): boolean {
   return otherRoofs(layers, c, [x0 + REACH, y0 + REACH, x1 - REACH, y1 - REACH]);
 }
 
-/** Stop at the first overlap, or collect every footprint clipped to the exact strip for the face measurement. */
+/** The part of a face `ring`, each corner at `z`, higher than `drop`. */
+function higher(ring: readonly Point[], z: readonly number[], drop: number): Point[] {
+  const out: Point[] = [];
+  for (const [i, p] of ring.entries()) {
+    const j = (i + 1) % ring.length;
+    const [q, u, v] = [ring[j]!, z[i]! - drop, z[j]! - drop];
+    if (u > LEVEL) out.push(p);
+    if (u > LEVEL !== v > LEVEL) {
+      const t = u / (u - v);
+      out.push({ x: p.x + t * (q.x - p.x), y: p.y + t * (q.y - p.y) });
+    }
+  }
+  return out;
+}
+
+/**
+ * The part of roof `r` above the floor of the storey read: its whole ring, or, for a lower storey's roof some of
+ * which is below that floor, the pieces that are not. A carried roof is split as its record splits it, a junction
+ * counting as above (nothing is said about it). A `roof polygon` is split by its outer planes, the upper limit, so
+ * a piece left out has no headroom for certain. A roof of the storey itself, one with no planes, and one whose
+ * pieces are not known (hips on a ring, planes that do not fill the outline) counts whole.
+ */
+function aboveFloor(r: Standing): (readonly Point[])[] {
+  const { roof, ring, drop, carried } = r;
+  if (drop === undefined || !roof.surfaces) return [ring];
+  if (r.top <= drop) return [];
+  if (carried) {
+    charge(4 * carried.strips.length);
+    if (!carried.strips.some((b) => b[0] < b[2] && b[1] < b[3])) return [ring];
+    return [...carried.surfaces.map((s) => s.ring), ...carried.junctions.map(corners)];
+  }
+  if (r.wall) return [ring];
+  const outer = roof.surfaces.filter((s) => s.kind === "roof");
+  charge(3 * outer.reduce((n, s) => n + s.ring.length, ring.length));
+  if (outer.every((s) => s.z.every((z) => z >= drop))) return [ring];
+  const whole = Math.abs(ringArea2(ring));
+  const filled = outer.reduce((t, s) => t + Math.abs(ringArea2(s.ring)), 0);
+  if (Math.abs(whole - filled) > 1e-6 * whole) return [ring];
+  return outer.map((s) => higher(s.ring, s.z, drop)).filter((p) => p.length > 2);
+}
+
+/** Stop at the first overlap, or collect what stands above the floor clipped to the exact strip for the face measurement. */
 function otherRoofs(layers: RoofLayers, c: CarriedRoof, b: PlanBox, cuts?: Point[][]): boolean {
   if (!(b[0] < b[2] && b[1] < b[3])) return false;
   const own = c.onto - c.from;
@@ -358,37 +401,45 @@ function otherRoofs(layers: RoofLayers, c: CarriedRoof, b: PlanBox, cuts?: Point
     return (
       k <= own &&
       layer.some((r) => {
-        if (r.carried === c || (k === own && r.top <= c.drop)) return false;
-        charge(4 * (r.ring.length + 4));
-        const ring = clipToBox(r.ring, ...b);
-        if (Math.abs(ringArea2(ring)) <= 1) return false;
-        if (!cuts) return true;
-        charge(1 + ring.length);
-        cuts.push(ring);
-        return false;
+        if (r.carried === c || (r.drop !== undefined && r.top <= r.drop)) return false;
+        const meets = (part: readonly Point[]): boolean => {
+          charge(4 * (part.length + 4));
+          const ring = clipToBox(part, ...b);
+          if (Math.abs(ringArea2(ring)) <= 1) return false;
+          if (!cuts) return true;
+          charge(1 + ring.length);
+          cuts.push(ring);
+          return false;
+        };
+        // A box first: most roofs of a storey are nowhere near the strip.
+        if (!(b[0] < r.box[2] && r.box[0] < b[2] && b[1] < r.box[3] && r.box[1] < b[3])) return false;
+        return aboveFloor(r).some(meets);
       })
     );
   });
 }
 
+/** What stands over a strip past a line: `"covered"` where one roof covers all of it, else the pieces that cover some. */
+export type StripCover = "covered" | Point[][];
+
 /**
- * Floor with no headroom for certain. A nearer roof that covers a whole strip settles it outright.
+ * Floor with no headroom for certain, every strip of any depth with what other roofs cover of it. A strip one
+ * roof covers in full is `"covered"`, written down: a reader that finds no entry has found no proof of a cover.
  * A partial footprint (even a wall ring, which would settle a room) only cuts out its own part.
  * The face measurement takes the union of those cuts. A junction is never a strip.
  */
-export function floorPastRoofs(layers: RoofLayers): Map<PlanBox, Point[][]> {
-  const past = new Map<PlanBox, Point[][]>();
+export function floorPastRoofs(layers: RoofLayers): Map<PlanBox, StripCover> {
+  const past = new Map<PlanBox, StripCover>();
   for (const layer of layers)
     for (const { carried } of layer) {
       if (!carried) continue;
       for (const b of carried.strips) {
         if (!(b[0] < b[2] && b[1] < b[3])) continue;
-        const over = overOf(corners(b), true);
-        const first = layers.find((l) => over(l).length > 0);
-        if (first !== layer) continue;
         const cuts: Point[][] = [];
         otherRoofs(layers, carried, b, cuts);
-        past.set(b, cuts);
+        const whole = 2 * (b[2] - b[0]) * (b[3] - b[1]);
+        charge(cuts.reduce((n, cut) => n + cut.length, 0));
+        past.set(b, cuts.some((cut) => whole - Math.abs(ringArea2(cut)) <= 2 * SLIVER) ? "covered" : cuts);
       }
     }
   return past;
@@ -429,7 +480,7 @@ export function runsPast(
   c: CarriedRoof,
   line: FloorLine,
   ring: readonly Point[],
-  past?: ReadonlyMap<PlanBox, Point[][]>,
+  past?: ReadonlyMap<PlanBox, StripCover>,
 ): boolean {
   return line.runs.some((r) => {
     const box = stripUpTo(c, line, r, line.at - line.up * (PAST_REACH + NOISE));
@@ -438,14 +489,15 @@ export function runsPast(
     if (size <= SLIVER) return false;
     if (!past) return true;
 
-    // Match the unrounded strip, before the 1 mm allowance. A nearer roof can settle it in full.
+    // Match the unrounded strip, before the 1 mm allowance.
     charge(4 * c.strips.length);
     const full = stripUpTo(c, line, r, line.at);
     const strip = c.strips.find((b) => b.every((v, i) => v === full[i]));
     if (!strip) return true;
     const cuts = past.get(strip);
-    if (!cuts) return false;
-    if (!cuts.length) return true;
+    if (cuts === "covered") return false;
+    // No entry is no proof that anything covers it.
+    if (!cuts?.length) return true;
 
     // A single smaller footprint proves a crossing even if the meter cannot afford the slab sweep.
     if (cuts.length === 1) {

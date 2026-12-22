@@ -4,6 +4,10 @@
  * The storey's step meter charges outline and plane preparation, each roof pair, the
  * containment walks and edge crossings for each face pair, and the warnings emitted.
  * If it runs out, keep completed findings and record the unchecked remainder in coverage.
+ *
+ * One warning per later roof, on the first earlier roof it contradicts, with how many it contradicts in all:
+ * a warning per pair grows with the square of the roofs. The count is written only once every earlier roof has
+ * been compared, so a warning the meter cut short gives none.
  */
 import { noteAnalysisSteps } from "../../analysis-steps.js";
 import type { Point } from "../../ast.js";
@@ -18,6 +22,8 @@ import type { LintContext, LintRule } from "../context.js";
 interface Cover {
   roof: RRoof;
   outline: Point[];
+  /** The centreline of the wall ring it follows (the `overhang` form). */
+  wall?: Point[];
   faces: { ring: Point[]; plane: NonNullable<ReturnType<typeof planeOf>> }[];
   lined: boolean;
 }
@@ -67,15 +73,27 @@ function disagree(a: Cover, b: Cover): boolean {
   return false;
 }
 
+/** Two walls drawn on one ring are one ring, whatever their thickness and the roofs' overhangs. */
+const sameWall = (a: Cover, b: Cover): boolean =>
+  a.wall !== undefined && b.wall !== undefined && (a.roof._follows === b.roof._follows || sameOutline(a.wall, b.wall));
+
 function headroom(a: Cover, b: Cover): string {
   if (a.lined && b.lined) return "Clear heights are omitted for rooms where the two ceiling linings overlap.";
   if (!a.lined && !b.lined) return "Neither roof supplies a ceiling lining for clear heights on this storey.";
   return `In rooms on this storey with no other roof above them, clear heights use the lining of ${a.lined ? "the earlier one" : "this one"}.`;
 }
 
+/** The same over a roof and the several it contradicts, `lined` of them declaring a lining, itself included. */
+function headroomOf(lined: number, own: boolean): string {
+  if (lined > 1) return "Clear heights are omitted for rooms where two of their ceiling linings overlap.";
+  if (lined === 0) return "None of them supplies a ceiling lining for clear heights on this storey.";
+  return `In rooms on this storey with no other roof above them, clear heights use the lining of ${own ? "this one" : "the only one that declares it"}.`;
+}
+
 function compare(ctx: LintContext, out: Diagnostic[]): void {
   chargeSteps(ctx.ir.elements.length);
   const previous: Cover[] = [];
+  let walls: Map<string, Point[]> | undefined;
   for (const el of ctx.ir.elements) {
     if (el.kind !== "roof") continue;
     const roof = el as RRoof;
@@ -91,25 +109,51 @@ function compare(ctx: LintContext, out: Diagnostic[]): void {
       }
     }
     if (!b.faces.length) continue;
+    if (roof._follows !== undefined) {
+      if (!walls) {
+        chargeSteps(ctx.ir.walls.length);
+        walls = new Map(ctx.ir.walls.map((w) => [w.id, w.points]));
+      }
+      const ring = walls.get(roof._follows);
+      if (ring) {
+        chargeSteps(2 * ring.length);
+        b.wall = effectiveVertices(ring);
+      }
+    }
+    // The earlier roofs this one contradicts, and which of them, with it, declare a lining.
+    let count = 0;
+    let first: { a: Cover; shared: boolean } | undefined;
+    let lined = b.lined ? 1 : 0;
+    const report = (a: Cover, shared: boolean, total?: number): Diagnostic => ({
+      severity: "warning",
+      code: "W_ROOF_CONFLICT",
+      ...ctx.at(roof),
+      message:
+        `This roof and an earlier one give different heights over the same ${shared ? "wall ring" : "outline"}. ` +
+        (total === undefined
+          ? headroom(a, b)
+          : `It contradicts ${total} earlier roofs in all. ${headroomOf(lined, b.lined)}`),
+      // A message quotes no id (`docs/agents/iron-laws.md`); the hint is where an agent finds both.
+      hints: [
+        `${total === undefined ? "The two are" : "The first two are"} \`${a.roof.id}\` and \`${roof.id}\`: keep the one you intend, or mark the old one \`status demolish\` and its replacement \`status new\`.`,
+      ],
+    });
     for (const a of previous) {
       chargeSteps(1);
       // A roof without a status is an existing one.
       if ((a.roof.status ?? "existing") !== (roof.status ?? "existing")) continue;
-      const shared = roof._follows !== undefined && roof._follows === a.roof._follows;
+      const shared = sameWall(a, b);
       if ((!shared && !sameOutline(a.outline, b.outline)) || !disagree(a, b)) continue;
-      // Count output too: a long instance name can appear in many pairs.
-      chargeSteps(200 + 2 * (a.roof.id.length + roof.id.length));
-      out.push({
-        severity: "warning",
-        code: "W_ROOF_CONFLICT",
-        ...ctx.at(roof),
-        message: `This roof and an earlier one give different heights over the same ${shared ? "wall ring" : "outline"}. ${headroom(a, b)}`,
-        // A message quotes no id (`docs/agents/iron-laws.md`); the hint is where an agent finds both.
-        hints: [
-          `The two are \`${a.roof.id}\` and \`${roof.id}\`: keep the one you intend, or mark the old one \`status demolish\` and its replacement \`status new\`.`,
-        ],
-      });
+      count++;
+      if (a.lined) lined++;
+      if (first) continue;
+      first = { a, shared };
+      // Count output too: a long instance name can appear in many warnings. Both wordings are paid for here.
+      chargeSteps(2 * (200 + 2 * (a.roof.id.length + roof.id.length)));
+      // Written now, so that it stands if the meter runs out before the count is known.
+      out.push(report(a, shared));
     }
+    if (first && count > 1) out[out.length - 1] = report(first.a, first.shared, count);
     previous.push(b);
   }
 }

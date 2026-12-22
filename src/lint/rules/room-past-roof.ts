@@ -32,7 +32,7 @@ import {
   stripUpTo as beyond,
 } from "../../analyze/carried-roof.js";
 import { charge } from "../../analyze/charged-slabs.js";
-import type { ExprPoint, Point, RoomNode, Statement } from "../../ast.js";
+import type { ExprPoint, InstanceNode, Point, RoomNode, Statement } from "../../ast.js";
 import type { Diagnostic, FixEdit, FixSuggestion, Span } from "../../diagnostics.js";
 import { chargeSteps, type Expr, MAX_EVAL_STEPS, withStepMeter } from "../../expr.js";
 import {
@@ -53,6 +53,7 @@ import { pluginDefOf } from "../../registry.js";
 import { piecesOf } from "../../vertical.js";
 import type { LintContext, LintRule, RoofsAbove } from "../context.js";
 import { landingDepth } from "../stair-facts.js";
+import { cutLeavesUnassigned } from "./enclosure.js";
 import { roomAreaFloor } from "./per-room.js";
 
 /** Float noise on a coordinate, mm. */
@@ -119,24 +120,24 @@ function statementOf(body: readonly Statement[], span: Span): RoomNode | undefin
  * Whether anything the storey writes but `own` reads where the room `id` is: a name that is the room's, alone
  * or as a part of a dotted one (`<room>.<edge>`), in a placement, a datum or a `keep`, or `walls from rooms`,
  * which follows every room. A quoted text names nothing, nor does a room's `uses`. A bare call draws in the
- * storey's own ids, so a storey with one has every component read, those of its modules too, whichever it calls.
+ * storey's own ids, so the component it calls is read too, and those that one calls bare, each name looked up
+ * as the call itself looks it up (a whole file's own components first). One nothing calls bare is not read.
  */
 function isRead({ building: { statements, components }, runtime }: LintContext, own: RoomNode, id: string): boolean {
-  const todo: unknown[] = [];
-  const add = (x: unknown): void => {
+  type Scope = typeof components;
+  const todo: [unknown, Scope][] = [];
+  const add = (x: unknown, scope: Scope): void => {
     chargeSteps(1);
-    todo.push(x);
+    todo.push([x, scope]);
   };
-  const scopes = new Set<unknown>();
-  statements!.forEach(add);
+  // A component is read once for each map its calls may be looked up in.
+  const read = new Map<unknown, Set<Scope>>();
+  for (const s of statements!) add(s, components);
   while (todo.length > 0) {
-    const v = todo.pop();
+    const [v, scope] = todo.pop()!;
     if (typeof v === "string") {
       chargeSteps(Math.ceil(v.length / RING_READS_PER_STEP));
       if (v.split(".").includes(id)) return true;
-    } else if (v instanceof Map) {
-      if (!scopes.has(v)) v.forEach(add);
-      scopes.add(v);
     } else if (typeof v === "object" && v !== null) {
       const { kind } = v as Partial<Statement>;
       // An opaque resolver may read ctx.rooms without naming any room in its statement.
@@ -147,13 +148,21 @@ function isRead({ building: { statements, components }, runtime }: LintContext, 
       }
       if (v === own) continue;
       if (kind === "walls") return true;
-      if (kind === "instance") add(components);
+      if (kind === "instance") {
+        const called = scope?.get((v as InstanceNode).name);
+        const from = called?.scope ?? scope;
+        const seen = read.get(called) ?? new Set<Scope>();
+        if (called && !seen.has(from)) {
+          read.set(called, seen.add(from));
+          for (const s of called.body) add(s, from);
+        }
+      }
       const text = (v as Partial<Expr>).t === "str";
       for (const key in v) {
         const x = (v as Record<string, unknown>)[key];
         if (text && key === "parts") {
-          for (const p of x as unknown[]) if (typeof p !== "string") add(p);
-        } else if (key !== "uses") add(x);
+          for (const p of x as unknown[]) if (typeof p !== "string") add(p, scope);
+        } else if (key !== "uses") add(x, scope);
       }
     }
   }
@@ -221,7 +230,8 @@ function isShallow(ring: readonly Point[], past: readonly Past[], min: number): 
  * one whose removed floor is not all in this roof's strip past the line (it runs on past the roof, or into a
  * valley, or another roof stands over some of it, {@link roofedOver}); a result that is no single ring, is under the clear path
  * (`minPathClearWidthMm`) deep or under its use's least area, loses its pinned label, or, on a coarse `grid`,
- * leaves floor `W_FLOOR_UNASSIGNED` would report; a bath or WC, which needs a wall on its new edge; anything
+ * leaves floor `W_FLOOR_UNASSIGNED` would report, with the floor already in no room counted in
+ * ({@link cutLeavesUnassigned}); a bath or WC, which needs a wall on its new edge; anything
  * standing on the removed floor ({@link isHeld}); and a room something else takes its position from
  * ({@link isRead}).
  */
@@ -276,7 +286,8 @@ function fixOf(
   for (const box of gone) {
     for (const b of roof.strips) {
       const cuts = roofs.past.get(b);
-      if (!cuts) {
+      // Covered in full, or nothing known of it: the floor taken there would be in no room.
+      if (!cuts || cuts === "covered") {
         if (areaOf(within(ring, meet(box, b))) > SLIVER) return undefined;
       } else {
         charge(cuts.length);
@@ -284,6 +295,8 @@ function fixOf(
       }
     }
   }
+
+  if (cutLeavesUnassigned(ctx, room, next)) return undefined;
 
   const node = statementOf(statements, room.span);
   if (!node || isRead(ctx, node, room.id.split(".").at(-1)!)) return undefined;

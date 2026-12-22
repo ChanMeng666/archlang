@@ -9,6 +9,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { resolvePlan } from "../src/analyze.js";
+import { runsPast } from "../src/analyze/carried-roof.js";
 import { countAnalysisSteps } from "../src/analysis-steps.js";
 import type { AstElement, Point } from "../src/ast.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
@@ -419,6 +420,144 @@ describe("what is not judged", () => {
     const unknown = contextOf(src, reasons, () => "budget");
     expect([...floorUnassigned.check(unknown), ...roomPastRoofMetered(unknown, 0)]).toEqual([]);
     expect(reasons).toEqual(["roof-line-budget", "roof-line-budget"]);
+  });
+});
+
+describe("what else the fix has to leave right", () => {
+  const twice = (roofs: string) =>
+    edited(ringed("at (0,1600) size 9000x5400", roofs), ["  units mm", "  units mm\n  grid 50"]);
+  // Dormers too narrow to stand in at the south edge, whose floor is in no room.
+  const slots = (...widths: number[]) =>
+    widths
+      .map((w, i) => [500 + i * 1500, w] as const)
+      .map(([x, w]) => `    roof polygon (${x},0) (${x + w},0) (${x + w},3000) (${x},3000)\n`)
+      .join("");
+
+  it("counts the floor already in no room with the floor a coarse grid leaves", () => {
+    // Of 8600 × 6600 the strip y 1551.7 to 1600 and 1700 mm of dormers, 1351.7 deep, are empty: 95.2 % is covered.
+    // Ending the room at 5400 would leave 48.3 × 8600 more, 94.5 %.
+    const src = twice(slots(500, 500, 500, 200));
+    expect(of(src, EMPTY)).toEqual([]);
+    expect(of(src).map((d) => d.fixes)).toEqual([undefined]);
+    // By hand, as the hint says it: the cut is what raises the other warning.
+    const cut = edited(src, ["at (0,1600) size 9000x5400", "at (0,1600) size 9000x3800"]);
+    expect(of(cut, EMPTY)).toHaveLength(1);
+    // With two dormers there is room for it.
+    const fewer = twice(slots(500, 500));
+    const [d] = of(fewer);
+    const out = applyFixes(fewer, d!.fixes!).output;
+    expect([...of(out), ...of(out, EMPTY)]).toEqual([]);
+  });
+
+  it("reads only the components a bare call reaches", () => {
+    const opaque = registerElement({
+      kind: "marker",
+      keyword: "marker",
+      parse: (ctx) => ({ kind: "marker", id: "", line: ctx.eatKeyword("marker").line }) as unknown as AstElement,
+      idPrefix: () => "marker",
+      resolve: (node, ctx) =>
+        ({ kind: "marker", id: ctx.id, at: ctx.rooms[0]!.at, span: node.span }) as unknown as ResolvedElement,
+      bounds: (e) => [(e as unknown as { at: Point }).at],
+      render: () => [],
+    });
+    const fixes = (call: string) => {
+      const src = edited(ringed(FULL, `    ${call}\n`), [
+        "  level 2 ",
+        "  component plain() { column at (1000,3000) size 200x200 }\n" +
+          "  component follows() { marker }\n  component outer() { follows() }\n" +
+          "  component named() { furniture wardrobe in attic centered size 1200x600 }\n  level 2 ",
+      ]);
+      const opts = { plugins: [opaque] };
+      expect(compile(src, opts).errors).toEqual([]);
+      return lint(src, opts)
+        .filter((d) => d.code === CODE)
+        .map((d) => d.fixes?.length ?? 0);
+    };
+    expect(fixes("plain()")).toEqual([1]);
+    for (const call of ["follows()", "outer()", "named()", "if true { outer() }"]) expect(fixes(call)).toEqual([0]);
+  });
+});
+
+describe("another roof that is itself below this floor in part", () => {
+  const BAY = '    room id=bay at (3000,0) size 3000x1552 label "Bay" uses storage\n';
+  const beside = (roof: string) =>
+    edited(ringed("at (0,1552) size 9000x3896", BAY), [
+      "    roof overhang 400 wall main",
+      `    roof polygon (3000,0) (6000,0) (6000,3000) (3000,3000) ${roof}\n    roof overhang 400 wall main`,
+    ]);
+  const between = (roof: string) =>
+    edited(
+      ringed("at (0,1552) size 9000x3896", BAY),
+      ["height 2570 slab 250", "height 2170 slab 250"],
+      [
+        "  level 3 ",
+        '  level 3 "Mid" height 400 slab 200 {\n    room id=mid at (0,3000) size 9000x1000\n' +
+          `    roof polygon (3000,0) (6000,0) (6000,3000) (3000,3000) ${roof}\n  }\n  level 4 `,
+      ],
+    );
+  const bay = (src: string) => of(src).filter((d) => d.message.includes('"Bay"'));
+
+  it("a dormer of the lower storey covers only the floor it stands above", () => {
+    // 1900 at y 0 and 37° up: level with this floor, 2570 up, at y 670 / tan 37° = 889.1.
+    const low = beside("rise down pitch 37 eaves 1900");
+    expect(bay(low)).toHaveLength(1);
+    expect(bay(low)[0]!.message).toContain("only what the other roof drawn over it covers can have headroom");
+    expect(bay(low)[0]!.fixes).toBeUndefined();
+    // Drawn from that height on, the bay is under the dormer.
+    const at = (y: number) => edited(low, ["at (3000,0) size 3000x1552", `at (3000,${y}) size 3000x${1552 - y}`]);
+    expect(bay(at(890))).toEqual([]);
+    expect(bay(at(880))).toHaveLength(1);
+    // Wholly above the floor, or with no planes to tell, it covers the bay as drawn.
+    for (const roof of ["rise down pitch 37 eaves 2600", ""]) expect(bay(beside(roof))).toEqual([]);
+    // Wholly below it, it covers nothing.
+    expect(bay(beside("rise down pitch 5 eaves 1900"))[0]!.message).toContain("no headroom at all");
+  });
+
+  it("so does a roof of a storey between", () => {
+    // The attic drawn on into the bay. 50 at y 0 and 1° up over 3000 mm is 102.4, under the 400 of its storey.
+    const bayed = (roof: string) =>
+      edited(between(roof), [
+        "at (0,1552) size 9000x3896",
+        "polygon (0,1552) (3000,1552) (3000,0) (6000,0) (6000,1552) (9000,1552) (9000,5448) (0,5448)",
+      ]).replace(BAY, "");
+    expect(of(bayed("rise down pitch 1 eaves 50")).map((d) => d.message)).toEqual([
+      expect.stringContaining("no headroom at all"),
+    ]);
+    expect(of(bayed("rise down pitch 1 eaves 500"))).toEqual([]);
+    expect(of(bayed(""))).toEqual([]);
+  });
+
+  it("the floor under the part below this floor is assigned, and the rest still needs a room", () => {
+    const src = edited(beside("rise down pitch 37 eaves 1900"), [BAY, ""]);
+    // 3000 × (1551.7 − 889.1), and the 0.3 mm to the rounded edge across the rest of the ring.
+    expect(of(src, EMPTY).map((d) => /[\d.]+ m²/.exec(d.message)![0])).toEqual(["1.99 m²"]);
+  });
+});
+
+describe("a strip with no entry among the covers", () => {
+  it("counts as past the line; one written down as covered does not", () => {
+    const { levels } = resolvePlan(ringed(FULL));
+    const roofs = roofsAbove(levels)(1);
+    if (!roofs || roofs === "budget") throw new Error("no roofs");
+    const [c] = roofs.layers.flatMap((l) => l.flatMap((r) => r.carried ?? []));
+    const room = [
+      { x: 0, y: 0 },
+      { x: 9000, y: 0 },
+      { x: 9000, y: 7000 },
+      { x: 0, y: 7000 },
+    ];
+    expect(c!.lines).toHaveLength(2);
+    for (const line of c!.lines) {
+      const strips = c!.strips.map((b) => [b, "covered"] as const);
+      expect(runsPast(c!, line, room, new Map(strips))).toBe(false);
+      expect(runsPast(c!, line, room, new Map())).toBe(true);
+      expect(runsPast(c!, line, room, roofs.past)).toBe(true);
+    }
+    // The strip a nearer roof covers whole is written down as covered, and only it.
+    const own = resolvePlan(ringed(FULL, "    roof polygon (0,0) (9000,0) (9000,2000) (0,2000)\n")).levels;
+    const read = roofsAbove(own)(1);
+    if (!read || read === "budget") throw new Error("no roofs");
+    expect([...read.past.values()].map((v) => v === "covered").sort()).toEqual([false, true]);
   });
 });
 

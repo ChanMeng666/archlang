@@ -739,17 +739,20 @@ const CAP_OF: Readonly<Record<WallFacesRefused["refused"], EnclosureBudgetCap>> 
 
 /** The faces of a storey, computed once per resolved plan and shared by both rules. */
 const FACES = new WeakMap<ResolvedPlan, WallFaces | WallFacesRefused | null>();
+const readFaces = (ctx: LintContext): WallFaces | WallFacesRefused | null => {
+  const ir = ctx.ir;
+  // The budget is charged against everything the two rules will measure: the cover each face is
+  // measured against (rooms, surfaces, voids, runs) and the rooms measured against the faces.
+  if (!FACES.has(ir)) FACES.set(ir, wallFaces(ir.walls, [...ctx.rooms, ...nonRoomCover(ctx)], ctx.rooms));
+  return FACES.get(ir) ?? null;
+};
 /**
  * The storey's faces, or `null` when there are none to read or a count was over its bound
  * ({@link WallFacesRefused}: past `MAX_FACE_WALL_SEGMENTS` or `MAX_ENCLOSURE_FACES`), in which
  * case both face rules are silent on the storey.
  */
 const facesOf = (ctx: LintContext, requireFloor = false): WallFaces | null => {
-  const ir = ctx.ir;
-  // The budget is charged against everything the two rules will measure: the cover each face is
-  // measured against (rooms, surfaces, voids, runs) and the rooms measured against the faces.
-  if (!FACES.has(ir)) FACES.set(ir, wallFaces(ir.walls, [...ctx.rooms, ...nonRoomCover(ctx)], ctx.rooms));
-  const wf = FACES.get(ir) ?? null;
+  const wf = readFaces(ctx);
   if (wf === null) {
     if (requireFloor) ctx.skip("unmeasured-floor");
     return null;
@@ -827,9 +830,47 @@ function nonRoomCover(ctx: LintContext): FaceRoom[] {
   // Floor past the line where the roof of a storey below meets this one: no headroom, so no room's to claim.
   const roofs = ctx.building.roofs?.();
   if (roofs && roofs !== "budget")
+    // Another roof over all of it: a room's to claim, like any floor.
     for (const [[x0, y0, x1, y1], except] of roofs.past)
-      out.push({ id: "", at: { x: x0, y: y0 }, size: { w: x1 - x0, h: y1 - y0 }, except });
+      if (except !== "covered") out.push({ id: "", at: { x: x0, y: y0 }, size: { w: x1 - x0, h: y1 - y0 }, except });
   return out;
+}
+
+/** Whether a face's cover is what {@link floorUnassigned} reports by its share. */
+const underShare = ({ rules }: LintContext, c: FaceCover): boolean =>
+  c.unassigned / 1_000_000 >= rules.minUnassignedM2 - EPS && 1 - c.unassigned / c.area < rules.minFaceCoverRatio - EPS;
+
+/**
+ * Whether `room` cut back to the ring `next` leaves a walled face covered under the share
+ * {@link floorUnassigned} asks, where it is not now: the floor already in no room counts with what the cut
+ * leaves. Only the faces the room's box meets are measured, each charged by its curves and those over it.
+ */
+export function cutLeavesUnassigned(ctx: LintContext, room: RRoom, next: readonly Point[]): boolean {
+  const wf = readFaces(ctx);
+  if (!wf || "refused" in wf) return false;
+  const cover: FaceRoom[] = [...ctx.rooms, ...nonRoomCover(ctx)];
+  chargeSteps(wf.faces.length + cover.length);
+  const [x1, y1] = [room.at.x + room.size.w, room.at.y + room.size.h];
+  return wf.faces.some(({ box, curves }, fi) => {
+    if (room.at.x >= box.maxX || x1 <= box.minX || room.at.y >= box.maxY || y1 <= box.minY) return false;
+    chargeSteps(1 + Math.ceil(cover.length / 64));
+    const over = cover.filter(
+      ({ at, size }) => at.x < box.maxX && at.x + size.w > box.minX && at.y < box.maxY && at.y + size.h > box.minY,
+    );
+    const n = over.reduce(
+      (t, r) => t + (r.poly?.length ?? 4) + (r.except?.reduce((k, p) => k + p.length, 0) ?? 0),
+      curves.length + next.length,
+    );
+    chargeSteps(Math.ceil((n * n) / 32));
+    const after = faceCover(
+      wf,
+      fi,
+      over.map((r) => (r === room ? { id: room.id, at: room.at, size: room.size, poly: [...next] } : r)),
+    );
+    if (!after || !underShare(ctx, after)) return false;
+    const before = faceCover(wf, fi, over);
+    return !before || !underShare(ctx, before);
+  });
 }
 
 /**

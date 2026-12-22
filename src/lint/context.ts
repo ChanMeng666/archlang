@@ -13,7 +13,7 @@ import { type D4, D4_IDENTITY, fromSpelling } from "../algebra/d4.js";
 import type { PlanNode, Point, Statement } from "../ast.js";
 import type { AccessConnector, AccessGraph, MainEntranceFact, RoomBox } from "../analyze.js";
 import { buildDoorAccessGraph, openRunsOf, outdoorsOf, roomBox, roomUses } from "../analyze.js";
-import type { CarriedRoof, PlanBox, RoofLayers } from "../analyze/carried-roof.js";
+import type { CarriedRoof, PlanBox, RoofLayers, StripCover } from "../analyze/carried-roof.js";
 import type { StairArrival, StairUnderRoof, StairUnderRoofOmitted } from "../analyze/stair-headroom.js";
 import { arrivalWays, entranceInputs, mainEntranceOf, walkAccessGraph, walkWays } from "../analyze/entrance.js";
 import type { Diagnostic } from "../diagnostics.js";
@@ -135,14 +135,15 @@ export type RoofReader = (levels: readonly ResolvedLevel[]) => (i: number) => Ro
 export interface RoofsAbove {
   layers: RoofLayers;
   /** The floor past their lines with no headroom for certain (`floorPastRoofs`). */
-  past: ReadonlyMap<PlanBox, Point[][]>;
+  past: ReadonlyMap<PlanBox, StripCover>;
   /** The number of the storey a carried roof is written on. */
   levelOf: (c: CarriedRoof) => number;
   /**
    * Of the storey's stairs that arrive (`arrivals`, `arrivalsOn` read off {@link BuildingContext.shaftNeighbours}),
    * those under one of these roofs, by the stop drawn here, each with the clear height over it
-   * (`src/analyze/stair-headroom.ts`). Read once, at the first call (later calls return that reading), under a
-   * step meter of its own; `"budget"` past it.
+   * (`src/analyze/stair-headroom.ts`). Read once per arrivals table: the same table again returns that reading, a
+   * budget reached included, and another table is read afresh. Each reading has a step meter of its own; `"budget"`
+   * past it.
    */
   stairs: (
     arrivals: readonly StairArrival[],
