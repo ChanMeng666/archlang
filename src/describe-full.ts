@@ -3,9 +3,9 @@
  * opt-in clear-height facts (`headroom`, `woflv`), of a stair under the roof of a storey below (`stairs`) and
  * of the net floor rings handed in. `index.ts`
  * exports this one, and every core module that calls `describe()` imports it from here.
- * `describe.ts` itself must not import the readers, since the compile path reaches it
- * (`src/compile-path.ts`, and `pipeline.ts` for its captions) and esbuild splits shared code by the
- * files each build entry reaches: the playground's compiler chunk then carries none of them.
+ * `describe.ts` itself must not import the readers, since the playground's first use reaches it
+ * (`src/describe-path.ts`) and esbuild splits shared code by the files each build entry reaches: the
+ * playground's `describe` chunk then carries none of them.
  */
 import { headroomCaps, headroomFacts, measureHeadroom } from "./analyze/headroom.js";
 import { stairUnderRoofFacts } from "./analyze/stair-headroom.js";

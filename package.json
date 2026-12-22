@@ -58,6 +58,8 @@
     "!dist/error-catalog.js.map",
     "!dist/compile-path.js",
     "!dist/compile-path.js.map",
+    "!dist/describe-path.js",
+    "!dist/describe-path.js.map",
     "!dist/first-use-path.js",
     "!dist/first-use-path.js.map",
     "!dist/actions-path.js",
