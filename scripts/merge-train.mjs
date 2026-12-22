@@ -509,13 +509,14 @@ export function parseRecord(body) {
 export const trainTitle = (members) => `train: ${members.map((m) => `#${m.number}`).join(" ")}`;
 
 /**
- * The train PR's body: two lines, the record, the human list, law 3, then the focus (escaped, cut at
+ * The train PR's body: three lines, the record, the human list, law 3, then the focus (escaped, cut at
  * {@link FOCUS_CAP}). Returns `{ body, cut }`; `cut` says the full focus belongs in a comment.
  */
 export function renderBody({ rec, law, focusText, cap = FOCUS_CAP }) {
   const lines = [
-    "Merge train built by `npm run train`: one full CI run lands every member below, each merged at its",
-    "pinned (reviewed) head. The coordinator lands it with `npm run train -- --land <this PR> --wait`.",
+    "Merge train built by `scripts/merge-train.mjs`: one full CI run lands every member below, each merged at its",
+    "pinned (reviewed) head. The coordinator lands it by dispatching `train.yml` with",
+    "`mode=land` and `prs=<this PR>` (or `npm run train -- --land <this PR> --wait` where GraphQL works).",
     "",
     renderRecord(rec),
     "",

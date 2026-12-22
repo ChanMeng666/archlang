@@ -90,6 +90,7 @@ jobs:
         env:
           MODE: ${{ inputs.mode }}
           PRS: ${{ inputs.prs }}
+          DRY_RUN: ${{ inputs.dry_run }}
           HAS_TOKEN: ${{ secrets.TRAIN_TOKEN != '' }}
         run: |
           if [ "$HAS_TOKEN" != "true" ]; then
@@ -101,6 +102,10 @@ jobs:
             land | abandon) [[ "$PRS" =~ ^[0-9]+$ ]] || { echo "::error::prs must be the one train PR number (got '$PRS')."; exit 1; } ;;
             *) echo "::error::unknown mode '$MODE'"; exit 1 ;;
           esac
+          if [ "$DRY_RUN" = "true" ] && [ "$MODE" != "build" ]; then
+            echo "::error::dry_run goes with mode=build; '$MODE' has no preview, and would act for real."
+            exit 1
+          fi
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
