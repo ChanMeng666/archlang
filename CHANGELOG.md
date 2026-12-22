@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The playground's embed page no longer loads the code behind `describe()` (card RM9.285, #1788, reported by gerontec), so an embedded plan downloads less JavaScript before it draws. The published package's exports, `compile()`, `describe()` and `lint()` output are unchanged.
+- The playground keeps the storey you picked (card RM9.352): reloading the page stays on it, and Copy short link opens on it, as Copy full link already did. Links already shared open as before, and a plan keeps one short link whichever storey is on screen.
 
 ### Security
 

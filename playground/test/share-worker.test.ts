@@ -45,6 +45,17 @@ const ORIGIN = "https://playground.archlang.uk";
 
 const worker = makeShareWorker({ compile, diagnosticToJson, ERROR_CATALOG, inputTooLarge, rateLimited });
 
+/** Where a short link's page sends a browser that opened it with `hash`: its one script, run. */
+function landing(page: string, hash = ""): string {
+  const script = /<script>([^<]*)<\/script>/.exec(page)![1]!;
+  let to = "";
+  const replace = (url: string) => {
+    to = url;
+  };
+  new Function("location", script)({ hash, replace });
+  return to;
+}
+
 /** Workers KV over a Map, counting writes. */
 function fakeKv(seed: Record<string, { value: string; metadata: ShareMeta | null }> = {}) {
   const store = new Map(Object.entries(seed));
@@ -347,9 +358,18 @@ describe.skipIf(!supportsDeflateRaw)("short links: resolving", () => {
     expect(page).toContain(`<meta property="og:image:width" content="1200">`);
     expect(page).toContain(`<meta property="og:image:height" content="630">`);
     expect(page).toContain(`<meta name="twitter:image" content="${ORIGIN}/s/${body.id}.png">`);
-    expect(page).toContain(`location.replace("/#z=${payload}")`);
+    expect(page).toContain(`location.replace("/#z=${payload}"`);
+    expect(landing(page)).toBe(`/#z=${payload}`);
     expect(page).toContain(`<noscript><meta http-equiv="refresh" content="0; url=/#z=${payload}"></noscript>`);
     expect(await decodePayload(payload)).toBe(STUDIO);
+  });
+
+  it("hands on the storey a short link carries in its fragment, and nothing else (RM9.352)", () => {
+    const page = sharePageHtml({ origin: ORIGIN, id: "abcdefgh", payload: "AAAA", title: "T", image: { url: "u" } });
+    expect(landing(page, "#level=2")).toBe("/#z=AAAA&level=2");
+    expect(landing(page, "#level=-1")).toBe("/#z=AAAA&level=-1");
+    for (const hash of ["", "#", "#level=", "#level=2&edit", "#edit", "#z=BBBB", "#level=2x", '#level=1"</script>'])
+      expect(landing(page, hash), hash).toBe("/#z=AAAA");
   });
 
   it("HEAD answers the same headers with no body, and is not counted as an open", async () => {

@@ -253,7 +253,7 @@ test.describe("3D preview tab follows the editor", () => {
     const hash = await shareHash(src);
     await page.goto(`/${hash}&level=2&3d&edit`);
     await waitFor3d(page);
-    expect(new URL(page.url()).hash).toBe(`${hash}&3d&edit`);
+    expect(new URL(page.url()).hash).toBe(`${hash}&level=2&3d&edit`);
     await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "L2");
     await page.locator("#tab-preview").click();
     await expect(page.locator('#storeys button[aria-pressed="true"]')).toHaveText("L2");
