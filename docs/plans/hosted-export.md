@@ -241,8 +241,8 @@ claim at all.
 **Not found.** The text of the external listings themselves is not kept in the repository. What is kept
 is the manifests those listings are built from (`packages/mcp/server.json`, `.claude-plugin/marketplace.json`,
 `plugins/archlang/plugin.json`, the Cursor and Gemini manifests, rows 1, 3, 16 and 17 above). `docs/seo.md`
-§ 8 records submissions made elsewhere (the awesome-list pull requests, the Docker MCP Catalog entry in
-backlog O.17, the OpenAI directory); their text lives in those external places.
+§ 8 records submissions made elsewhere (the awesome-list pull requests, the
+OpenAI directory); their text lives in those external places.
 
 ### 4.2 Replacement wording
 
@@ -302,7 +302,7 @@ hosted server. Row 5 does not change. None of them says the local server returns
   today and after HX.1, so it does not depend on whether HX.1 is in that release.
 - **What is pushed to an external store and so changes only on a publish or a resubmission:** the MCP
   registry entry (from `server.json`, on the release's publish), the `.mcpb` bundle (built at release),
-  the Docker MCP Catalog entry (pins a commit, backlog O.17), the OpenAI directory listing (a ZIP built
+  the OpenAI directory listing (a ZIP built
   from `plugins/archlang/` and cached at review, `docs/integrations.md`), the awesome-list submissions
   (`docs/seo.md` § 8) and Glama's listing. Step (a) fixes the repository and the sites; those catalogues
   update when their next publish happens.
