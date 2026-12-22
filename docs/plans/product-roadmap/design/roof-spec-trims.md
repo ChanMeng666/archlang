@@ -1,8 +1,10 @@
 # Spec text that can go, to make room for two roof forms (RM9.429)
 
-For the owner to approve, line by line. Two cards need room in `spec.llm.md`: RM9.207 (sides and `verge`, [#1732](https://github.com/ChanMeng666/archlang/issues/1732)) and RM9.430 (a wall dormer, [#2067](https://github.com/ChanMeng666/archlang/issues/2067)). This note lists cuts and measures them. It changes no spec byte, and the cap stays `< 30,000`.
+**Approved by the owner, 2026-12-23: items 1–11.** Items 12–14 are not approved and stay in reserve. The cap is not raised. Each cut is made in the pull request that adds the text it pays for.
 
-**Answer.** Items 1–6 are enough for RM9.207. Items 1–11 are enough for both cards. Recommended: approve 1–11. Items 12–14 are a reserve.
+Two cards need room in `spec.llm.md`: RM9.207 (sides and `verge`, [#1732](https://github.com/ChanMeng666/archlang/issues/1732)) and RM9.430 (a wall dormer, [#2067](https://github.com/ChanMeng666/archlang/issues/2067)). This note lists cuts and measures them. It changes no spec byte, and the cap stays `< 30,000`.
+
+**Answer.** Items 1–6 are enough for RM9.207. Items 1–11 are enough for both cards. Items 12–14 are a reserve.
 
 ## What is needed
 
@@ -85,7 +87,8 @@ With `<side>`, both cards after 1–11 come to 29,962. Only the shortest dormer 
 - **"(deterministic — fix it, don't blindly retry)"** beside exit code 2. It comes from the CLI manifest, so cutting it changes more than the spec.
 - **"no structural or retaining-capacity check"** on `retaining`. It is a limit of the product, stated on purpose.
 
-## Questions for the owner
+## When each cut is made
 
-1. **Which items?** Recommended: 1–11. The first six go with RM9.207 (1–4 with its sides, 5–6 with `verge`), and 7–11 with RM9.430, so nothing is cut before the text that needs the room.
-2. **Is item 12 approved too, as a reserve?** Recommended: not now. Ask again if the dormer's text grows or RM-D342's `eave` is scheduled.
+1. Items 1–4 with the sides of RM9.207, and 5–6 with its `verge`.
+2. Items 7–11 with the `dormer` of RM9.430.
+3. Items 12–14 need a new decision, for example if the dormer's text grows or RM-D342's `eave` is scheduled.
