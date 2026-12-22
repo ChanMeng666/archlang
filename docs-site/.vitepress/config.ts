@@ -179,7 +179,7 @@ const PAGE_META = [
   ],
   [
     "/install",
-    "Install ArchLang and draw your first plan",
+    "Install ArchLang on your computer",
     "Install ArchLang with npm, write a floor plan in your own text editor, compile it to a drawing and redraw it on every save. It needs Node.js and no AI.",
   ],
   [
