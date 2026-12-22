@@ -1,0 +1,5019 @@
+{
+  "schema": "archlang-social-feedback-watermark/1",
+  "reviewed_on": "2026-12-22",
+  "ledger": {
+    "repo": "ChanMeng666/chanmeng-social-ledger (private)",
+    "commit": "5631dacf0f535fd8ecdbfb7a59cf151cf3dc84d3",
+    "scope": "public inbound messages whose thread has topic archlang, plus ledger feedback records linked to them; private channels as counts"
+  },
+  "released_version_checked": "1.74.1",
+  "github_ledger": {
+    "file": "docs/plans/product-roadmap/feedback.md",
+    "watermark": "2026-12-22T09:57:03Z",
+    "note": "Items with decision github_ledger are threads on ChanMeng666/archlang and are tracked there, not here."
+  },
+  "how_to_find_unprocessed": [
+    "In the private ledger, list inbound messages (direction inbound) whose thread has topic archlang, outside ledger/messages-private/.",
+    "A public inbound message is unprocessed if its id is not in items[].id.",
+    "Also treat as unprocessed a reviewed id whose ledger text changed after reviewed_on, and any ledger feedback record (ledger/feedback.jsonl) about ArchLang whose id is not in feedback_records[].id or excluded_feedback_records[].id. Skip records that cite a message in ledger/messages-private/: the next rule covers them.",
+    "Private channels (ledger/messages-private/): unprocessed is whatever the ledger added or changed after ledger.commit, messages and the feedback records that cite them. Read it with git diff in the ledger; here only raise the counts and ledger.commit, once public items are also done to that commit.",
+    "Dates without a time, or dates that are only approximate, can sort before the boundary although they were added later, so compare by id, not by date. The boundary is a summary only.",
+    "Do not rely on the ledger sync cursor; it can lag behind recorded messages.",
+    "GitHub threads on ChanMeng666/archlang: use the scan and watermark in feedback.md.",
+    "Give every new item a decision: new card (next free RM9 id in cards.md), existing card, or not actionable with a reason. Append it here and move the boundary in the same change.",
+    "This repository is public. Keep this file free of message text, and never write the id, date or name of a private message or of a feedback record that cites one: ids often contain a person's name."
+  ],
+  "boundary_by_platform": {
+    "github_other_repos": {
+      "reviewed_count": 45,
+      "latest_posted_at": "2026-12-07T02:56:45Z",
+      "ids_at_latest_posted_at": ["github:QuantumNovice/awesome-civil-engineering#issuecomment-7470304056"]
+    },
+    "reddit": {
+      "reviewed_count": 64,
+      "latest_posted_at": "2026-12-19",
+      "ids_at_latest_posted_at": ["reddit:t1_19uauw0zumqhx"]
+    },
+    "v2ex": {
+      "reviewed_count": 2,
+      "latest_posted_at": "2026-08-25T13:57:55Z",
+      "ids_at_latest_posted_at": ["v2ex:1237180"]
+    },
+    "x": {
+      "reviewed_count": 267,
+      "latest_posted_at": "2026-12-22T07:39:09Z",
+      "ids_at_latest_posted_at": ["x:2135278955712409738"]
+    },
+    "github_archlang": {
+      "reviewed_count": 99,
+      "latest_posted_at": "2026-12-20T21:33:29Z",
+      "ids_at_latest_posted_at": ["github:ChanMeng666/archlang#issuecomment-7894974826"]
+    },
+    "hn": {
+      "reviewed_count": 88,
+      "latest_posted_at": "2026-12-05T23:25:47Z",
+      "ids_at_latest_posted_at": ["hn:50779093"]
+    },
+    "linkedin": {
+      "reviewed_count": 47,
+      "latest_posted_at": "2026-12-14T12:01:53Z",
+      "ids_at_latest_posted_at": ["linkedin:activity:7538211661418250240"]
+    },
+    "forum": {
+      "reviewed_count": 4,
+      "latest_posted_at": "2026-12-09",
+      "ids_at_latest_posted_at": ["forum:syn:2026-12-10-producthunt-archlang-josip-lukacevic:01"]
+    },
+    "devto": {
+      "reviewed_count": 1,
+      "latest_posted_at": "2026-12-15T10:36:40Z",
+      "ids_at_latest_posted_at": ["devto:5271449"]
+    }
+  },
+  "private_channels": {
+    "note": "Direct messages and email: counts only. Their ids, dates and people stay in the private ledger. Everything there at ledger.commit is reviewed.",
+    "reviewed_messages": {
+      "linkedin-dm": 31,
+      "x-dm": 7,
+      "email": 13
+    },
+    "reviewed_feedback_records": 6,
+    "decision": "not_actionable"
+  },
+  "counts": {
+    "inbound_items": 617,
+    "feedback_records": 80,
+    "excluded_feedback_records": 1,
+    "by_decision": {
+      "not_actionable": 485,
+      "github_ledger": 99,
+      "existing_card": 29,
+      "new_card": 4
+    }
+  },
+  "cards_created": [
+    {
+      "card": "RM9.414",
+      "title": "Design check: facts downstream Blender readers asked for in Plan JSON and describe()",
+      "status": "todo",
+      "sources": [
+        "x:2135017631933689856",
+        "x:2135048478778859660",
+        "x:2134961713719980400",
+        "x:2135024808781832305",
+        "fb-2026-12-21-3drwny-blender-gn-ir",
+        "fb-2026-12-21-zeffii-sverchok-wall-buildup"
+      ]
+    }
+  ],
+  "outbound_reviewed": [
+    {
+      "id": "x:2135318585694130395",
+      "label": "O1",
+      "decision": "context_only",
+      "reason": "our_reply_keeps_five_hooks_as_design_input",
+      "cards": ["RM9.414"]
+    },
+    {
+      "id": "x:2135318589032796561",
+      "label": "O2",
+      "decision": "context_only",
+      "reason": "our_reply_states_buildups_and_wall_joins_not_built",
+      "cards": ["RM9.414"]
+    },
+    {
+      "id": "x:2135318598700646709",
+      "label": "O3",
+      "decision": "context_only",
+      "reason": "our_reply_acknowledges_demo_and_their_schedule_point_no_commitment"
+    },
+    {
+      "id": "x:2135318609698205771",
+      "label": "O4",
+      "decision": "context_only",
+      "reason": "our_reply_about_deterministic_checks_no_request"
+    },
+    {
+      "id": "x:2135318613502443780",
+      "label": "N1",
+      "decision": "context_only",
+      "reason": "our_reply_to_blender_test_post_no_request"
+    },
+    {
+      "id": "x:2135318644640895288",
+      "label": "N2",
+      "decision": "context_only",
+      "reason": "our_reply_to_blender_house_post_no_request"
+    },
+    {
+      "id": "x:2135318646511579542",
+      "label": "N3",
+      "decision": "context_only",
+      "reason": "our_reply_to_blender_assets_post_no_request"
+    }
+  ],
+  "feedback_records": [
+    {
+      "id": "fb-2026-09-21-zygmuntjakub-intent-roomsinclude",
+      "message_ids": ["github:ChanMeng666/archlang#104"],
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "fb-2026-09-21-zygmuntjakub-pdf-unicode",
+      "message_ids": ["github:ChanMeng666/archlang#105", "github:ChanMeng666/archlang#106"],
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "fb-2026-09-24-ansaganie-dims-auto-all",
+      "message_ids": ["github:ChanMeng666/archlang#109"],
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "fb-2026-10-25-br4inergy-dxf-text",
+      "message_ids": ["github:ChanMeng666/archlang#262", "github:ChanMeng666/archlang#issuecomment-6398239454"],
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "fb-2026-10-25-br4inergy-tag-label-collision",
+      "message_ids": ["github:ChanMeng666/archlang#265"],
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "fb-2026-10-27-llamochkaa-photos-guess",
+      "message_ids": ["x:2114949797392093346", "x:2116789884560040119"],
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "fb-2026-10-27-swagonflyyyy-dcjson",
+      "message_ids": ["reddit:t1_19rqdde70agyt"],
+      "decision": "not_actionable",
+      "reason": "dcjson_game_format_question_UF.9"
+    },
+    {
+      "id": "fb-2026-10-28-siddartha-poc",
+      "message_ids": [
+        "x:2115341862391435307",
+        "x:2115079660564607011",
+        "x:2115079682072924612",
+        "x:2115341918465069065"
+      ],
+      "decision": "existing_card",
+      "reason": "converting_detected_or_pdf_geometry_into_archlang; mask_and_detection_import_parked_until_second_independent_source_with_samples",
+      "cards": ["RM3.3"]
+    },
+    {
+      "id": "fb-2026-10-29-agent-capability-gap",
+      "message_ids": ["x:2115678491328893058"],
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "fb-2026-10-29-daniel-docs-and-small-points",
+      "message_ids": ["github:ChanMeng666/archlang#370"],
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "fb-2026-10-29-daniel-finish-stair-and-levels",
+      "message_ids": ["github:ChanMeng666/archlang#364"],
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "fb-2026-10-29-daniel-open-between-pier",
+      "message_ids": ["github:ChanMeng666/archlang#368"],
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "fb-2026-10-29-ifc-need",
+      "message_ids": ["x:2115679568077922600"],
+      "decision": "existing_card",
+      "reason": "ifc_request_parked_until_trigger",
+      "cards": ["RM9.350"]
+    },
+    {
+      "id": "fb-2026-10-29-l-shaped-open-rooms",
+      "message_ids": ["github:ChanMeng666/archlang#363"],
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "fb-2026-10-29-label-overflow-small-rooms",
+      "message_ids": ["github:ChanMeng666/archlang#367"],
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "fb-2026-10-29-multi-storey-intent",
+      "message_ids": ["github:ChanMeng666/archlang#365"],
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "fb-2026-10-29-plan-json-round-trip",
+      "message_ids": ["github:ChanMeng666/archlang#366"],
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "fb-2026-10-29-quarter-half-turn-stairs",
+      "message_ids": ["github:ChanMeng666/archlang#362"],
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "fb-2026-10-29-window-kinds",
+      "message_ids": ["github:ChanMeng666/archlang#369"],
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "fb-2026-10-31-gleb-cad-formats",
+      "message_ids": [
+        "linkedin:syn:2026-10-31-linkedin-gleb-kalinin:01",
+        "linkedin:syn:2026-10-31-linkedin-gleb-kalinin:03"
+      ],
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "fb-2026-11-05-dhruv-setback-far",
+      "message_ids": ["x:2118209624088498439", "x:2118984150573294039"],
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "fb-2026-11-05-thre4dripper-hash-edges",
+      "message_ids": ["reddit:t1_19s5thd1nrzdt"],
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "fb-2026-11-06-downstream-describe-reader",
+      "message_ids": ["github:ChanMeng666/archlang#issuecomment-6684050129"],
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "fb-2026-11-06-winders-arrive-on-stair",
+      "message_ids": ["github:ChanMeng666/archlang#532"],
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "fb-2026-11-06-winders-pr-533",
+      "message_ids": ["github:ChanMeng666/archlang#533"],
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "fb-2026-11-09-lewis-editable-file-gap",
+      "message_ids": ["x:2119712114126512545"],
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "fb-2026-11-10-lewis-validation-and-single-source",
+      "message_ids": ["x:2120043007563169912", "x:2120073686925648172"],
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "fb-2026-11-10-ryansalas-select-and-edit",
+      "message_ids": ["x:2120216750696607856"],
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "fb-2026-11-11-dominic-seah-car-park-angled-stalls",
+      "message_ids": ["linkedin:syn:2026-11-11-linkedin-dominic-seah:01"],
+      "decision": "not_actionable",
+      "reason": "angled_parking_stalls_single_request_answered_not_yet; no card without a second independent request"
+    },
+    {
+      "id": "fb-2026-11-11-dominic-seah-jev-car-park",
+      "message_ids": ["linkedin:syn:2026-11-11-linkedin-dominic-seah:01"],
+      "decision": "not_actionable",
+      "reason": "angled_parking_stalls_single_request_answered_not_yet; no card without a second independent request"
+    },
+    {
+      "id": "fb-2026-11-12-dimensioned-plans-are-the-hard-part",
+      "message_ids": ["x:2120708932721094960", "x:2120832234642952522"],
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "fb-2026-11-12-ex3d-plugin",
+      "message_ids": ["x:2120887099331109184", "x:2120885047884713991", "x:2120889724172656649"],
+      "decision": "not_actionable",
+      "reason": "third_party_plans_to_port_archlang_as_their_own_plugin_their_side"
+    },
+    {
+      "id": "fb-2026-11-12-ex3d-token-cost",
+      "message_ids": ["x:2121060136022335514"],
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "fb-2026-11-12-grandpacodes-edit-errors-no-auto-adjust",
+      "message_ids": ["x:2120812502493573163"],
+      "decision": "not_actionable",
+      "reason": "expected_auto_adjust_after_edit; answered: edits are source edits, repair moves furniture only; layout solver parked UF.6"
+    },
+    {
+      "id": "fb-2026-11-12-grandpacodes-internal-walls",
+      "message_ids": ["x:2120806127726149762"],
+      "decision": "not_actionable",
+      "reason": "model_output_quality_and_png_export_found_a_minute_later; answered"
+    },
+    {
+      "id": "fb-2026-11-12-grandpacodes-playground-edit-errors",
+      "message_ids": ["x:2120812502493573163"],
+      "decision": "not_actionable",
+      "reason": "expected_auto_adjust_after_edit; answered: edits are source edits, repair moves furniture only; layout solver parked UF.6"
+    },
+    {
+      "id": "fb-2026-11-12-grandpacodes-png-export-hard-to-find",
+      "message_ids": ["x:2120806127726149762"],
+      "decision": "not_actionable",
+      "reason": "model_output_quality_and_png_export_found_a_minute_later; answered"
+    },
+    {
+      "id": "fb-2026-11-12-grandpacodes-walls-open",
+      "message_ids": ["x:2120806127726149762"],
+      "decision": "not_actionable",
+      "reason": "model_output_quality_and_png_export_found_a_minute_later; answered"
+    },
+    {
+      "id": "fb-2026-11-12-grandpacodes-wants-ai-to-adjust",
+      "message_ids": ["x:2120812502493573163"],
+      "decision": "not_actionable",
+      "reason": "expected_auto_adjust_after_edit; answered: edits are source edits, repair moves furniture only; layout solver parked UF.6"
+    },
+    {
+      "id": "fb-2026-11-12-grandpacodes-works-with-cursor",
+      "message_ids": ["x:2120814905213247841"],
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "fb-2026-11-12-lewis-option-log",
+      "message_ids": [
+        "x:2120800382813372558",
+        "x:2120437241319420095",
+        "x:2121162601417810064",
+        "x:2121886381660119122"
+      ],
+      "decision": "not_actionable",
+      "reason": "discussion_about_logging_rejected_options_no_concrete_product_change"
+    },
+    {
+      "id": "fb-2026-11-12-multi-storey-shared-cores",
+      "message_ids": ["x:2120888557841899680"],
+      "decision": "not_actionable",
+      "reason": "question_answered_levels_and_plan_json_exist"
+    },
+    {
+      "id": "fb-2026-11-12-permitzip-praise",
+      "message_ids": ["x:2120885300180500851"],
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "fb-2026-11-12-stairs-landings-break-in-cursor",
+      "message_ids": ["x:2120941083819380782"],
+      "decision": "not_actionable",
+      "reason": "stairs_with_landings_and_lofts_in_3d; answered; winders shipped 1.58, later stair cards ST.4 RM9.355"
+    },
+    {
+      "id": "fb-2026-11-12-w2scott-just-an-image",
+      "message_ids": ["x:2121026570018271424"],
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "fb-2026-11-13-ids-stable-after-edit",
+      "message_ids": ["x:2121037291183559088"],
+      "decision": "not_actionable",
+      "reason": "question_answered_authored_ids_stable_auto_ids_renumber_dxf_ncs_style_layers"
+    },
+    {
+      "id": "fb-2026-11-13-kimcarldaniel-image-driven",
+      "message_ids": ["x:2121178927381221528"],
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "fb-2026-11-13-local-model-path",
+      "message_ids": ["x:2121104675109806362"],
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "fb-2026-11-13-sections-confirmed-on-house",
+      "message_ids": ["github:ChanMeng666/archlang#issuecomment-6854028364"],
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "fb-2026-11-13-winder-landing-check-offer",
+      "message_ids": ["github:ChanMeng666/archlang#issuecomment-6854240697"],
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "fb-2026-11-16-achim-domma-custom-dsls",
+      "message_ids": ["linkedin:ugcPost:7527683050063761409"],
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "fb-2026-11-16-hasan-sezer-everything-as-code",
+      "message_ids": ["linkedin:activity:7527810029240934400"],
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "fb-2026-11-16-kamil-galuszka-custom-dsls",
+      "message_ids": ["linkedin:activity:7527937787346677761"],
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "fb-2026-11-16-muhammad-atiq-trust-without-checking",
+      "message_ids": ["linkedin:syn:2026-11-16-act7526138748724580352:05"],
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "fb-2026-11-16-nitish-jain-geometry-vs-code-check",
+      "message_ids": ["linkedin:syn:2026-11-16-act7526138748724580352:14"],
+      "decision": "not_actionable",
+      "reason": "code_compliance_question; advisory_profiles_only_UF.8"
+    },
+    {
+      "id": "fb-2026-11-16-steve-livengood-dsl-agents",
+      "message_ids": ["linkedin:syn:2026-11-16-act7526138748724580352:09"],
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "fb-2026-11-16-sylvain-galineau-grassroots-standards",
+      "message_ids": ["linkedin:activity:7527780228597764096"],
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "fb-2026-11-16-tarik-moody-praise",
+      "message_ids": ["linkedin:activity:7527757332051808256"],
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "fb-2026-11-16-vlademir-melo-agents-complex-layouts",
+      "message_ids": ["linkedin:syn:2026-11-16-act7526138748724580352:08"],
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "fb-2026-11-16-zain-shahid-building-codes",
+      "message_ids": ["linkedin:syn:2026-11-16-act7526138748724580352:03"],
+      "decision": "not_actionable",
+      "reason": "code_compliance_question; advisory_profiles_only_UF.8"
+    },
+    {
+      "id": "fb-2026-11-17-lb-mike-agent-spatial-understanding",
+      "message_ids": ["github:ChanMeng666/archlang#issuecomment-6942225974"],
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "fb-2026-11-17-lb-mike-check-quick-paths-with-spaces",
+      "message_ids": ["github:ChanMeng666/archlang#915"],
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "fb-2026-11-17-lb-mike-fork-ci-approval-confusion",
+      "message_ids": ["github:ChanMeng666/archlang#issuecomment-6942225974"],
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "fb-2026-11-18-grandpacodes-best-tool-for-dimensioned-plans",
+      "message_ids": ["x:2121454943672369608"],
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "fb-2026-12-10-dxf-layer-lineweights",
+      "message_ids": ["github:ChanMeng666/archlang#1172"],
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "fb-2026-12-10-editor-dimension-ticks",
+      "message_ids": ["github:ChanMeng666/archlang#1146"],
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "fb-2026-12-10-floorboards-through-archway",
+      "message_ids": ["github:ChanMeng666/archlang#1323"],
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "fb-2026-12-10-ggjb-low-rise-review",
+      "message_ids": ["x:2130732624968831279"],
+      "decision": "not_actionable",
+      "reason": "question_about_design_quality_and_vertical_llm; answered_deterministic_checks"
+    },
+    {
+      "id": "fb-2026-12-10-josip-construction-website",
+      "message_ids": ["forum:syn:2026-12-10-producthunt-archlang-josip-lukacevic:01"],
+      "decision": "not_actionable",
+      "reason": "forum_post_context_no_archlang_product_request"
+    },
+    {
+      "id": "fb-2026-12-10-juanmackie-dxf",
+      "message_ids": ["x:2130538974741688611"],
+      "decision": "not_actionable",
+      "reason": "sprinkler_tool_accepts_dwg_rvt_dxf_and_invites_a_chat; dxf_export_exists; no_specific_missing_fact"
+    },
+    {
+      "id": "fb-2026-12-10-koen-snyk-e004-archlang-export",
+      "message_ids": ["x:2130701112663548358"],
+      "decision": "not_actionable",
+      "reason": "skill_audit_fixed_in_pr_1361"
+    },
+    {
+      "id": "fb-2026-12-10-pdf-site-surface-fill",
+      "message_ids": ["github:ChanMeng666/archlang#1198"],
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "fb-2026-12-10-png-cjk-glyphs",
+      "message_ids": ["github:ChanMeng666/archlang#1262"],
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "fb-2026-12-10-runixo-trial",
+      "message_ids": ["x:2130694860906570023"],
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "fb-2026-12-10-services-sheets-overlay",
+      "message_ids": ["github:ChanMeng666/archlang#1263"],
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "fb-2026-12-10-sunbox-roof-headroom",
+      "message_ids": ["github:ChanMeng666/archlang#1370"],
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "fb-2026-12-10-surveyed-sloping-site",
+      "message_ids": ["github:ChanMeng666/archlang#1106"],
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "fb-2026-12-10-zebomfim-ifc-infographic",
+      "message_ids": ["x:2130562821809193362"],
+      "decision": "not_actionable",
+      "reason": "question_about_ifc_to_infographic_protocol_for_own_tool_no_archlang_integration_reported"
+    },
+    {
+      "id": "fb-2026-12-21-3drwny-blender-gn-ir",
+      "message_ids": ["x:2135017631933689856", "x:2135048478778859660"],
+      "decision": "new_card",
+      "reason": "downstream_blender_reader_export_facts",
+      "cards": ["RM9.414"]
+    },
+    {
+      "id": "fb-2026-12-21-zeffii-sverchok-wall-buildup",
+      "message_ids": ["x:2134961713719980400", "x:2135024808781832305"],
+      "decision": "new_card",
+      "reason": "downstream_blender_reader_export_facts",
+      "cards": ["RM9.414"]
+    }
+  ],
+  "excluded_feedback_records": [
+    {
+      "id": "fb-2026-11-16-george-matsukatovi-door-width-bar",
+      "reason": "about_archcanvas_not_archlang"
+    }
+  ],
+  "items": [
+    {
+      "id": "github:chatmcp/mcpso#1",
+      "platform": "github_other_repos",
+      "posted_at": "2024-12-06T02:23:42Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "github:mermaid-js/mermaid#6134",
+      "platform": "github_other_repos",
+      "posted_at": "2024-12-15T18:36:46Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "github:mermaid-js/mermaid#issuecomment-2544027520",
+      "platform": "github_other_repos",
+      "posted_at": "2024-12-15T19:45:49Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "reddit:t3_1l76mfu",
+      "platform": "reddit",
+      "posted_at": "2025-06-09T14:43:37Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "github:mermaid-js/mermaid#issuecomment-3256071941",
+      "platform": "github_other_repos",
+      "posted_at": "2025-09-04T22:36:27Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "github:mermaid-js/mermaid#issuecomment-3304251083",
+      "platform": "github_other_repos",
+      "posted_at": "2025-09-17T19:12:58Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "reddit:t3_1s7zmw2",
+      "platform": "reddit",
+      "posted_at": "2026-03-30T18:52:44Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "reddit:t3_1sfn9vc",
+      "platform": "reddit",
+      "posted_at": "2026-04-08T08:48:17Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "v2ex:1227296",
+      "platform": "v2ex",
+      "posted_at": "2026-07-14T13:22:57Z",
+      "decision": "not_actionable",
+      "reason": "forum_post_context_no_archlang_product_request"
+    },
+    {
+      "id": "v2ex:1237180",
+      "platform": "v2ex",
+      "posted_at": "2026-08-25T13:57:55Z",
+      "decision": "not_actionable",
+      "reason": "forum_post_context_no_archlang_product_request"
+    },
+    {
+      "id": "github:punkpeye/awesome-mcp-servers#issuecomment-5663314393",
+      "platform": "github_other_repos",
+      "posted_at": "2026-09-14T11:38:09Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "x:2100331752615231714",
+      "platform": "x",
+      "posted_at": "2026-09-16T21:11:26Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#104",
+      "platform": "github_archlang",
+      "posted_at": "2026-09-21T14:19:51Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#105",
+      "platform": "github_archlang",
+      "posted_at": "2026-09-21T14:23:05Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#106",
+      "platform": "github_archlang",
+      "posted_at": "2026-09-21T14:33:12Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#109",
+      "platform": "github_archlang",
+      "posted_at": "2026-09-24T11:19:49Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "x:2104544235517308977",
+      "platform": "x",
+      "posted_at": "2026-09-28T12:10:20Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2105729490743853072",
+      "platform": "x",
+      "posted_at": "2026-10-01T18:40:07Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2106470595122631087",
+      "platform": "x",
+      "posted_at": "2026-10-03T19:45:00Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2108225556370399426",
+      "platform": "x",
+      "posted_at": "2026-10-08T15:58:36Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2108225558807253091",
+      "platform": "x",
+      "posted_at": "2026-10-08T15:58:36Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "github:punkpeye/awesome-mcp-servers#issuecomment-6075941557",
+      "platform": "github_other_repos",
+      "posted_at": "2026-10-09T06:49:58Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "x:2109546096074817999",
+      "platform": "x",
+      "posted_at": "2026-10-12T07:25:57Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2109883740386197923",
+      "platform": "x",
+      "posted_at": "2026-10-13T05:47:38Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "github:punkpeye/awesome-mcp-servers#issuecomment-6185839535",
+      "platform": "github_other_repos",
+      "posted_at": "2026-10-15T06:19:02Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "reddit:t3_1x95rze",
+      "platform": "reddit",
+      "posted_at": "2026-10-18T15:19:08Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "x:2112177820495671510",
+      "platform": "x",
+      "posted_at": "2026-10-19T13:43:29Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2112414795400085828",
+      "platform": "x",
+      "posted_at": "2026-10-20T05:25:08Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "hn:50183690",
+      "platform": "hn",
+      "posted_at": "2026-10-21T16:31:48Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "x:2113505877563191408",
+      "platform": "x",
+      "posted_at": "2026-10-23T05:40:42Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2113656781511520641",
+      "platform": "x",
+      "posted_at": "2026-10-23T15:40:21Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2113986010929586671",
+      "platform": "x",
+      "posted_at": "2026-10-24T13:28:35Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2114072099853623330",
+      "platform": "x",
+      "posted_at": "2026-10-24T19:10:40Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:syn:2026-10-25-linkedin-ye-kyaw:01",
+      "platform": "linkedin",
+      "posted_at": "2026-10-25",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "github:punkpeye/awesome-mcp-servers#issuecomment-6395861798",
+      "platform": "github_other_repos",
+      "posted_at": "2026-10-25T09:19:07Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#262",
+      "platform": "github_archlang",
+      "posted_at": "2026-10-25T13:11:39Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-6398239454",
+      "platform": "github_archlang",
+      "posted_at": "2026-10-25T13:28:05Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#265",
+      "platform": "github_archlang",
+      "posted_at": "2026-10-25T13:28:07Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "linkedin:syn:2026-10-26-act7518202494695493632:01",
+      "platform": "linkedin",
+      "posted_at": "2026-10-26",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:syn:2026-10-26-act7518202494695493632:02",
+      "platform": "linkedin",
+      "posted_at": "2026-10-26",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "x:2114556348730056890",
+      "platform": "x",
+      "posted_at": "2026-10-26T03:14:54Z",
+      "decision": "existing_card",
+      "reason": "converting_detected_or_pdf_geometry_into_archlang; mask_and_detection_import_parked_until_second_independent_source_with_samples",
+      "cards": ["RM3.3"]
+    },
+    {
+      "id": "x:2114586103592227131",
+      "platform": "x",
+      "posted_at": "2026-10-26T05:13:08Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2114651432930480505",
+      "platform": "x",
+      "posted_at": "2026-10-26T09:32:44Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "reddit:t3_1xg5qx4",
+      "platform": "reddit",
+      "posted_at": "2026-10-26T18:56:36Z",
+      "decision": "existing_card",
+      "reason": "game_format_context_dcjson_question_UF.9",
+      "cards": ["UF.9"]
+    },
+    {
+      "id": "x:2114949797392093346",
+      "platform": "x",
+      "posted_at": "2026-10-27T05:18:20Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "reddit:t1_19rqdde70agyt",
+      "platform": "reddit",
+      "posted_at": "2026-10-27T12:53:23Z",
+      "decision": "not_actionable",
+      "reason": "dcjson_game_format_question_UF.9"
+    },
+    {
+      "id": "x:2115079660564607011",
+      "platform": "x",
+      "posted_at": "2026-10-27T13:54:22Z",
+      "decision": "existing_card",
+      "reason": "converting_detected_or_pdf_geometry_into_archlang; mask_and_detection_import_parked_until_second_independent_source_with_samples",
+      "cards": ["RM3.3"]
+    },
+    {
+      "id": "x:2115079682072924612",
+      "platform": "x",
+      "posted_at": "2026-10-27T13:54:27Z",
+      "decision": "existing_card",
+      "reason": "converting_detected_or_pdf_geometry_into_archlang; mask_and_detection_import_parked_until_second_independent_source_with_samples",
+      "cards": ["RM3.3"]
+    },
+    {
+      "id": "x:2115124378962886667",
+      "platform": "x",
+      "posted_at": "2026-10-27T16:52:03Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2115189807190265976",
+      "platform": "x",
+      "posted_at": "2026-10-27T21:12:03Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2115341862391435307",
+      "platform": "x",
+      "posted_at": "2026-10-28T07:16:15Z",
+      "decision": "existing_card",
+      "reason": "converting_detected_or_pdf_geometry_into_archlang; mask_and_detection_import_parked_until_second_independent_source_with_samples",
+      "cards": ["RM3.3"]
+    },
+    {
+      "id": "x:2115341918465069065",
+      "platform": "x",
+      "posted_at": "2026-10-28T07:16:29Z",
+      "decision": "existing_card",
+      "reason": "converting_detected_or_pdf_geometry_into_archlang; mask_and_detection_import_parked_until_second_independent_source_with_samples",
+      "cards": ["RM3.3"]
+    },
+    {
+      "id": "x:2115368512252518509",
+      "platform": "x",
+      "posted_at": "2026-10-28T09:02:09Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "reddit:t3_1xhta4l",
+      "platform": "reddit",
+      "posted_at": "2026-10-28T16:42:39Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "x:2115501353594404870",
+      "platform": "x",
+      "posted_at": "2026-10-28T17:50:01Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "reddit:t3_1xhynd9",
+      "platform": "reddit",
+      "posted_at": "2026-10-28T19:54:32Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "x:2115589888263557164",
+      "platform": "x",
+      "posted_at": "2026-10-28T23:41:49Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2115678491328893058",
+      "platform": "x",
+      "posted_at": "2026-10-29T05:33:54Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2115679066745606591",
+      "platform": "x",
+      "posted_at": "2026-10-29T05:36:11Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2115679568077922600",
+      "platform": "x",
+      "posted_at": "2026-10-29T05:38:11Z",
+      "decision": "existing_card",
+      "reason": "ifc_request_parked_until_trigger",
+      "cards": ["RM9.350"]
+    },
+    {
+      "id": "github:ChanMeng666/archlang#362",
+      "platform": "github_archlang",
+      "posted_at": "2026-10-29T16:31:14Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#363",
+      "platform": "github_archlang",
+      "posted_at": "2026-10-29T16:31:15Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#364",
+      "platform": "github_archlang",
+      "posted_at": "2026-10-29T16:31:16Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#365",
+      "platform": "github_archlang",
+      "posted_at": "2026-10-29T16:31:17Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#366",
+      "platform": "github_archlang",
+      "posted_at": "2026-10-29T16:31:18Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#367",
+      "platform": "github_archlang",
+      "posted_at": "2026-10-29T16:31:19Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#368",
+      "platform": "github_archlang",
+      "posted_at": "2026-10-29T16:31:21Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#369",
+      "platform": "github_archlang",
+      "posted_at": "2026-10-29T16:31:22Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#370",
+      "platform": "github_archlang",
+      "posted_at": "2026-10-29T16:31:23Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "x:2115844524039618848",
+      "platform": "x",
+      "posted_at": "2026-10-29T16:33:39Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:syn:2026-10-31-linkedin-gleb-kalinin:01",
+      "platform": "linkedin",
+      "posted_at": "2026-10-31",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "github:headtr1ck/homeslice#1",
+      "platform": "github_other_repos",
+      "posted_at": "2026-10-31T11:17:10Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "x:2116789884560040119",
+      "platform": "x",
+      "posted_at": "2026-11-01T07:10:11Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "github:headtr1ck/homeslice#issuecomment-6554955834",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-01T07:27:09Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "github:headtr1ck/homeslice#issuecomment-6554964355",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-01T07:28:04Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "github:headtr1ck/homeslice#issuecomment-6558228211",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-01T12:55:20Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "github:headtr1ck/homeslice#issuecomment-6560127468",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-01T15:41:16Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "github:mermaid-js/mermaid#issuecomment-6561356642",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-01T17:26:37Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "x:2117022479550165131",
+      "platform": "x",
+      "posted_at": "2026-11-01T22:34:26.000Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:syn:2026-11-02-linkedin-saim:01",
+      "platform": "linkedin",
+      "posted_at": "2026-11-02",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "github:headtr1ck/homeslice#issuecomment-6571108043",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-02T06:58:17Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "github:mermaid-js/mermaid#issuecomment-6571754261",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-02T07:40:26Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "reddit:t3_1xlu68a",
+      "platform": "reddit",
+      "posted_at": "2026-11-02T10:58:09Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "hn:syn:2026-11-09-hn-rabid-0wl:02",
+      "platform": "hn",
+      "posted_at": "2026-11-02T16:25:33Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "x:2117342227529613392",
+      "platform": "x",
+      "posted_at": "2026-11-02T19:45:00Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2117386691774386658",
+      "platform": "x",
+      "posted_at": "2026-11-02T22:41:41Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2117489472073781492",
+      "platform": "x",
+      "posted_at": "2026-11-03T05:30:05Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "reddit:t3_1xmlhol",
+      "platform": "reddit",
+      "posted_at": "2026-11-03T06:19:06Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "x:2117511672151805977",
+      "platform": "x",
+      "posted_at": "2026-11-03T06:58:18Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "reddit:t3_1xms70z",
+      "platform": "reddit",
+      "posted_at": "2026-11-03T12:54:45Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "x:2117627721844994413",
+      "platform": "x",
+      "posted_at": "2026-11-03T14:39:27Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2117673150070571049",
+      "platform": "x",
+      "posted_at": "2026-11-03T17:39:58.000Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2117755824693190965",
+      "platform": "x",
+      "posted_at": "2026-11-03T23:08:29Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2117858241795543249",
+      "platform": "x",
+      "posted_at": "2026-11-04T05:55:27Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2117908551884771777",
+      "platform": "x",
+      "posted_at": "2026-11-04T09:15:22Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2118053422280962193",
+      "platform": "x",
+      "posted_at": "2026-11-04T18:51:02Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "reddit:t1_19s5thd1nrzdt",
+      "platform": "reddit",
+      "posted_at": "2026-11-05T04:41:28Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "x:2118209624088498439",
+      "platform": "x",
+      "posted_at": "2026-11-05T05:11:43Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2118444894683615234",
+      "platform": "x",
+      "posted_at": "2026-11-05T20:46:36Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2118606496762388920",
+      "platform": "x",
+      "posted_at": "2026-11-06T07:28:45Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#532",
+      "platform": "github_archlang",
+      "posted_at": "2026-11-06T09:14:17Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#533",
+      "platform": "github_archlang",
+      "posted_at": "2026-11-06T09:14:29Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-6684050129",
+      "platform": "github_archlang",
+      "posted_at": "2026-11-06T11:44:50Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-6684068647",
+      "platform": "github_archlang",
+      "posted_at": "2026-11-06T11:45:54Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:VoltAgent/awesome-openclaw-skills#issuecomment-6684719572",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-06T12:22:25Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "x:2118731907135344792",
+      "platform": "x",
+      "posted_at": "2026-11-06T15:47:05Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2118782762362511488",
+      "platform": "x",
+      "posted_at": "2026-11-06T19:09:10Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2118796613590372491",
+      "platform": "x",
+      "posted_at": "2026-11-06T20:04:12Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "github:hashgraph-online/awesome-ai-plugins#issuecomment-6698851763",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-06T23:44:27Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "github:hashgraph-online/awesome-ai-plugins#pullrequestreview-5810506965",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-07T06:12:05Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "github:hashgraph-online/awesome-ai-plugins#pullrequestreview-5810507052",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-07T06:12:07Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "github:hashgraph-online/awesome-ai-plugins#issuecomment-6703222507",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-07T06:12:24Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "x:2118984150573294039",
+      "platform": "x",
+      "posted_at": "2026-11-07T08:29:24Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2119117312405946407",
+      "platform": "x",
+      "posted_at": "2026-11-07T17:18:33Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2119132202952798369",
+      "platform": "x",
+      "posted_at": "2026-11-07T18:17:43.000Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:activity:7524925222647496704",
+      "platform": "linkedin",
+      "posted_at": "2026-11-07T20:06:19Z",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "x:2119219333272322528",
+      "platform": "x",
+      "posted_at": "2026-11-08T00:03:56Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2119356299070849504",
+      "platform": "x",
+      "posted_at": "2026-11-08T09:08:12.000Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2119356300454920292",
+      "platform": "x",
+      "posted_at": "2026-11-08T09:08:12.000Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2119356302401167476",
+      "platform": "x",
+      "posted_at": "2026-11-08T09:08:12Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2119472577630388416",
+      "platform": "x",
+      "posted_at": "2026-11-08T16:50:15Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2119481026858901679",
+      "platform": "x",
+      "posted_at": "2026-11-08T17:23:49Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2119621723511501218",
+      "platform": "x",
+      "posted_at": "2026-11-09T02:42:54Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2119636394226360680",
+      "platform": "x",
+      "posted_at": "2026-11-09T03:41:11Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2119684896776179785",
+      "platform": "x",
+      "posted_at": "2026-11-09T06:53:55Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2119712114126512545",
+      "platform": "x",
+      "posted_at": "2026-11-09T08:42:05Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:syn:2026-11-09-linkedin-yash-gupta:01",
+      "platform": "linkedin",
+      "posted_at": "2026-11-09T13:15:00Z",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "x:2119801370891235623",
+      "platform": "x",
+      "posted_at": "2026-11-09T14:36:45Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2119823452538355913",
+      "platform": "x",
+      "posted_at": "2026-11-09T16:04:30Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2119841009324442099",
+      "platform": "x",
+      "posted_at": "2026-11-09T17:14:16Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:syn:2026-10-31-linkedin-gleb-kalinin:03",
+      "platform": "linkedin",
+      "posted_at": "2026-11-10",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "reddit:t3_1xs9yow",
+      "platform": "reddit",
+      "posted_at": "2026-11-10T01:26:18Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "x:2120009109726482717",
+      "platform": "x",
+      "posted_at": "2026-11-10T04:22:14Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "github:hashgraph-online/awesome-ai-plugins#issuecomment-6760658713",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-10T06:25:10Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "x:2120043007563169912",
+      "platform": "x",
+      "posted_at": "2026-11-10T06:36:56Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2120073686925648172",
+      "platform": "x",
+      "posted_at": "2026-11-10T08:38:50Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2120083492490903832",
+      "platform": "x",
+      "posted_at": "2026-11-10T09:17:48Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2120130187933180383",
+      "platform": "x",
+      "posted_at": "2026-11-10T12:23:21Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2120199846984565008",
+      "platform": "x",
+      "posted_at": "2026-11-10T17:00:09Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2120201826079592946",
+      "platform": "x",
+      "posted_at": "2026-11-10T17:08:01Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2120216750696607856",
+      "platform": "x",
+      "posted_at": "2026-11-10T18:07:19Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "forum:community.home-assistant.io/t/living-floor-plan-a-floor-plan-that-remembers-your-house/1033828",
+      "platform": "forum",
+      "posted_at": "2026-11-10T19:34:35Z",
+      "decision": "not_actionable",
+      "reason": "forum_post_context_no_archlang_product_request"
+    },
+    {
+      "id": "x:2120437241319420095",
+      "platform": "x",
+      "posted_at": "2026-11-11T08:43:28Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:syn:2026-11-11-linkedin-dominic-seah:01",
+      "platform": "linkedin",
+      "posted_at": "2026-11-11T09:25:00Z",
+      "decision": "not_actionable",
+      "reason": "angled_parking_stalls_single_request_answered_not_yet; no card without a second independent request"
+    },
+    {
+      "id": "x:2120472264445452561",
+      "platform": "x",
+      "posted_at": "2026-11-11T11:02:38Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "github:JohnKotrolos/ha-device-floorplan#10",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-11T18:16:02Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "github:JohnKotrolos/ha-device-floorplan#issuecomment-6804150717",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-11T18:35:26Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "github:JohnKotrolos/ha-device-floorplan#issuecomment-6804245559",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-11T18:39:40Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "reddit:t3_1xtssot",
+      "platform": "reddit",
+      "posted_at": "2026-11-11T20:31:47Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "x:2120678043249484166",
+      "platform": "x",
+      "posted_at": "2026-11-12T00:40:20Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2120686792206614614",
+      "platform": "x",
+      "posted_at": "2026-11-12T01:15:06.000Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2120689078463267117",
+      "platform": "x",
+      "posted_at": "2026-11-12T01:24:11.000Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2120690031828599106",
+      "platform": "x",
+      "posted_at": "2026-11-12T01:27:58.000Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2120691967927705907",
+      "platform": "x",
+      "posted_at": "2026-11-12T01:35:40.000Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2120694101725384791",
+      "platform": "x",
+      "posted_at": "2026-11-12T01:44:09.000Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2120700768613491022",
+      "platform": "x",
+      "posted_at": "2026-11-12T02:10:38Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "reddit:t1_19si5251gdtwl",
+      "platform": "reddit",
+      "posted_at": "2026-11-12T02:26:32Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "x:2120707279720734950",
+      "platform": "x",
+      "posted_at": "2026-11-12T02:36:30Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2120707331767857407",
+      "platform": "x",
+      "posted_at": "2026-11-12T02:36:43.000Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2120708932721094960",
+      "platform": "x",
+      "posted_at": "2026-11-12T02:43:05Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2120780439191183380",
+      "platform": "x",
+      "posted_at": "2026-11-12T07:27:13Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2120800382813372558",
+      "platform": "x",
+      "posted_at": "2026-11-12T08:46:28Z",
+      "decision": "not_actionable",
+      "reason": "discussion_about_logging_rejected_options_no_concrete_product_change"
+    },
+    {
+      "id": "x:2120806127726149762",
+      "platform": "x",
+      "posted_at": "2026-11-12T09:09:18Z",
+      "decision": "not_actionable",
+      "reason": "model_output_quality_and_png_export_found_a_minute_later; answered"
+    },
+    {
+      "id": "x:2120806499337302394",
+      "platform": "x",
+      "posted_at": "2026-11-12T09:10:46Z",
+      "decision": "not_actionable",
+      "reason": "found_the_export"
+    },
+    {
+      "id": "x:2120812502493573163",
+      "platform": "x",
+      "posted_at": "2026-11-12T09:34:38Z",
+      "decision": "not_actionable",
+      "reason": "expected_auto_adjust_after_edit; answered: edits are source edits, repair moves furniture only; layout solver parked UF.6"
+    },
+    {
+      "id": "x:2120814905213247841",
+      "platform": "x",
+      "posted_at": "2026-11-12T09:44:10Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2120832234642952522",
+      "platform": "x",
+      "posted_at": "2026-11-12T10:53:02Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "forum:dev.to/alex_hofer/how-to-turn-a-hand-drawn-floor-plan-into-a-dxf-or-dwg-file-3-ways-and-where-each-one-breaks-3pkh",
+      "platform": "forum",
+      "posted_at": "2026-11-12T13:22:50Z",
+      "decision": "not_actionable",
+      "reason": "forum_post_context_no_archlang_product_request"
+    },
+    {
+      "id": "x:2120885047884713991",
+      "platform": "x",
+      "posted_at": "2026-11-12T14:22:54Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2120885300180500851",
+      "platform": "x",
+      "posted_at": "2026-11-12T14:23:54Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2120886020312854738",
+      "platform": "x",
+      "posted_at": "2026-11-12T14:26:46Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2120887099331109184",
+      "platform": "x",
+      "posted_at": "2026-11-12T14:31:03Z",
+      "decision": "not_actionable",
+      "reason": "third_party_plans_to_port_archlang_as_their_own_plugin_their_side"
+    },
+    {
+      "id": "x:2120888557841899680",
+      "platform": "x",
+      "posted_at": "2026-11-12T14:36:51Z",
+      "decision": "not_actionable",
+      "reason": "question_answered_levels_and_plan_json_exist"
+    },
+    {
+      "id": "x:2120889724172656649",
+      "platform": "x",
+      "posted_at": "2026-11-12T14:41:29Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "reddit:t3_1xujn37",
+      "platform": "reddit",
+      "posted_at": "2026-11-12T17:55:14Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "x:2120941083819380782",
+      "platform": "x",
+      "posted_at": "2026-11-12T18:05:34Z",
+      "decision": "not_actionable",
+      "reason": "stairs_with_landings_and_lofts_in_3d; answered; winders shipped 1.58, later stair cards ST.4 RM9.355"
+    },
+    {
+      "id": "x:2120979411935580606",
+      "platform": "x",
+      "posted_at": "2026-11-12T20:37:52Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2121026570018271424",
+      "platform": "x",
+      "posted_at": "2026-11-12T23:45:15Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:syn:2026-11-13-linkedin-lun-li-aung:01",
+      "platform": "linkedin",
+      "posted_at": "2026-11-13",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "x:2121037291183559088",
+      "platform": "x",
+      "posted_at": "2026-11-13T00:27:51Z",
+      "decision": "not_actionable",
+      "reason": "question_answered_authored_ids_stable_auto_ids_renumber_dxf_ncs_style_layers"
+    },
+    {
+      "id": "x:2121037553516040405",
+      "platform": "x",
+      "posted_at": "2026-11-13T00:28:54Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2121041459457777720",
+      "platform": "x",
+      "posted_at": "2026-11-13T00:44:25Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2121060136022335514",
+      "platform": "x",
+      "posted_at": "2026-11-13T01:58:38Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2121066290555105474",
+      "platform": "x",
+      "posted_at": "2026-11-13T02:23:05Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2121104675109806362",
+      "platform": "x",
+      "posted_at": "2026-11-13T04:55:37Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2121117374946677086",
+      "platform": "x",
+      "posted_at": "2026-11-13T05:46:05Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2121162601417810064",
+      "platform": "x",
+      "posted_at": "2026-11-13T08:45:48Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2121178927381221528",
+      "platform": "x",
+      "posted_at": "2026-11-13T09:50:40Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-6854028364",
+      "platform": "github_archlang",
+      "posted_at": "2026-11-13T13:15:27Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-6854240697",
+      "platform": "github_archlang",
+      "posted_at": "2026-11-13T13:24:46Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:github/github-mcp-server#discussioncomment-19595049",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-13T16:37:25Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "linkedin:syn:2026-11-14-act7527180054900965377:01",
+      "platform": "linkedin",
+      "posted_at": "2026-11-14",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:syn:2026-11-14-linkedin-kevin-murphy-repost:01",
+      "platform": "linkedin",
+      "posted_at": "2026-11-14",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "x:2121414311138795812",
+      "platform": "x",
+      "posted_at": "2026-11-14T01:26:00Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2121423440406298854",
+      "platform": "x",
+      "posted_at": "2026-11-14T02:02:16.000Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2121429874225361351",
+      "platform": "x",
+      "posted_at": "2026-11-14T02:27:50Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2121454943672369608",
+      "platform": "x",
+      "posted_at": "2026-11-14T04:07:27Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2121513530637656158",
+      "platform": "x",
+      "posted_at": "2026-11-14T08:00:16Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2121523194762764736",
+      "platform": "x",
+      "posted_at": "2026-11-14T08:38:40Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-6876313428",
+      "platform": "github_archlang",
+      "posted_at": "2026-11-14T11:03:14Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-6876341049",
+      "platform": "github_archlang",
+      "posted_at": "2026-11-14T11:05:32Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "x:2121624566845812862",
+      "platform": "x",
+      "posted_at": "2026-11-14T15:21:29Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "hn:50339224",
+      "platform": "hn",
+      "posted_at": "2026-11-15",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "linkedin:syn:2026-11-15-linkedin-reaction-snapshot:01",
+      "platform": "linkedin",
+      "posted_at": "2026-11-15",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:syn:2026-11-15-linkedin-reaction-snapshot:02",
+      "platform": "linkedin",
+      "posted_at": "2026-11-15",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:syn:2026-11-15-linkedin-reaction-snapshot:03",
+      "platform": "linkedin",
+      "posted_at": "2026-11-15",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:syn:2026-11-15-linkedin-reaction-snapshot:04",
+      "platform": "linkedin",
+      "posted_at": "2026-11-15",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:syn:2026-11-16-act7526138748724580352:16",
+      "platform": "linkedin",
+      "posted_at": "2026-11-15",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:syn:2026-11-16-act7526138748724580352:17",
+      "platform": "linkedin",
+      "posted_at": "2026-11-15",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "x:2121886381660119122",
+      "platform": "x",
+      "posted_at": "2026-11-15T08:41:50Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:ugcPost:7527683050063761409",
+      "platform": "linkedin",
+      "posted_at": "2026-11-15T11:40:00Z",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:activity:7527757332051808256",
+      "platform": "linkedin",
+      "posted_at": "2026-11-15T15:40:00Z",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "x:2122019384382124462",
+      "platform": "x",
+      "posted_at": "2026-11-15T17:30:21Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:activity:7527780228597764096",
+      "platform": "linkedin",
+      "posted_at": "2026-11-15T17:40:00Z",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "x:2122051120684306569",
+      "platform": "x",
+      "posted_at": "2026-11-15T19:36:27Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:activity:7527810029240934400",
+      "platform": "linkedin",
+      "posted_at": "2026-11-15T19:40:00Z",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "github:nilres/OpenECraft#207",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-15T19:51:52Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "github:JohnKotrolos/ha-device-floorplan#issuecomment-6902809330",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-15T22:59:36Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "linkedin:syn:2026-11-16-act7526138748724580352:01",
+      "platform": "linkedin",
+      "posted_at": "2026-11-16",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:syn:2026-11-16-act7526138748724580352:02",
+      "platform": "linkedin",
+      "posted_at": "2026-11-16",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:syn:2026-11-16-act7526138748724580352:03",
+      "platform": "linkedin",
+      "posted_at": "2026-11-16",
+      "decision": "not_actionable",
+      "reason": "code_compliance_question; advisory_profiles_only_UF.8"
+    },
+    {
+      "id": "linkedin:syn:2026-11-16-act7526138748724580352:04",
+      "platform": "linkedin",
+      "posted_at": "2026-11-16",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:syn:2026-11-16-act7526138748724580352:05",
+      "platform": "linkedin",
+      "posted_at": "2026-11-16",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:syn:2026-11-16-act7526138748724580352:06",
+      "platform": "linkedin",
+      "posted_at": "2026-11-16",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:syn:2026-11-16-act7526138748724580352:07",
+      "platform": "linkedin",
+      "posted_at": "2026-11-16",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:syn:2026-11-16-act7526138748724580352:08",
+      "platform": "linkedin",
+      "posted_at": "2026-11-16",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:syn:2026-11-16-act7526138748724580352:09",
+      "platform": "linkedin",
+      "posted_at": "2026-11-16",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:syn:2026-11-16-act7526138748724580352:10",
+      "platform": "linkedin",
+      "posted_at": "2026-11-16",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:syn:2026-11-16-act7526138748724580352:11",
+      "platform": "linkedin",
+      "posted_at": "2026-11-16",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:syn:2026-11-16-act7526138748724580352:12",
+      "platform": "linkedin",
+      "posted_at": "2026-11-16",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:syn:2026-11-16-act7526138748724580352:13",
+      "platform": "linkedin",
+      "posted_at": "2026-11-16",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:syn:2026-11-16-act7526138748724580352:14",
+      "platform": "linkedin",
+      "posted_at": "2026-11-16",
+      "decision": "not_actionable",
+      "reason": "code_compliance_question; advisory_profiles_only_UF.8"
+    },
+    {
+      "id": "linkedin:syn:2026-11-16-act7526138748724580352:15",
+      "platform": "linkedin",
+      "posted_at": "2026-11-16",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:activity:7527937787346677761",
+      "platform": "linkedin",
+      "posted_at": "2026-11-16T03:40:00Z",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:syn:2026-11-16-act7522604250691129344:02",
+      "platform": "linkedin",
+      "posted_at": "2026-11-16T04:52:00Z",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "x:2122248007454536074",
+      "platform": "x",
+      "posted_at": "2026-11-16T08:38:49Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2122248558820876766",
+      "platform": "x",
+      "posted_at": "2026-11-16T08:41:00Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:syn:2026-11-16-act7526138748724580352:34",
+      "platform": "linkedin",
+      "posted_at": "2026-11-16T11:01:05Z",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "x:2122321712221913228",
+      "platform": "x",
+      "posted_at": "2026-11-16T13:31:41Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#915",
+      "platform": "github_archlang",
+      "posted_at": "2026-11-16T20:32:06Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "x:2122464380193505357",
+      "platform": "x",
+      "posted_at": "2026-11-16T22:58:36Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "github:punkpeye/awesome-mcp-servers#issuecomment-6934416046",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-17T01:01:03Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "reddit:t3_1xy9ou0",
+      "platform": "reddit",
+      "posted_at": "2026-11-17T03:17:46Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "github:punkpeye/awesome-remote-mcp-servers#issuecomment-6939050495",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-17T05:05:44Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-6942225974",
+      "platform": "github_archlang",
+      "posted_at": "2026-11-17T07:58:39Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:AppraisalCraft/sketchie#issuecomment-6946123668",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-17T10:59:55Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "github:hashgraph-online/awesome-ai-plugins#issuecomment-6948007494",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-17T12:26:56Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "reddit:t3_1xyst4k",
+      "platform": "reddit",
+      "posted_at": "2026-11-17T18:53:23Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "x:2123082973029269541",
+      "platform": "x",
+      "posted_at": "2026-11-18T15:56:40Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2123105884138061924",
+      "platform": "x",
+      "posted_at": "2026-11-18T17:27:42Z",
+      "decision": "not_actionable",
+      "reason": "stairs_to_loft_repeat_of_earlier_report_answered; winders_and_later_stair_cards"
+    },
+    {
+      "id": "x:2123108380864590123",
+      "platform": "x",
+      "posted_at": "2026-11-18T17:37:38Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "github:Mastershort/neonplan3d#discussion-1207",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-18T20:14:12Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "reddit:t3_1y0mq28",
+      "platform": "reddit",
+      "posted_at": "2026-11-19T22:25:11Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "github:nilres/OpenECraft#issuecomment-7034286844",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-20T08:22:27Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "forum:community.home-assistant.io/t/any-3d-dashboards-you-d-recommend-for-ha/1036045",
+      "platform": "forum",
+      "posted_at": "2026-11-23T06:41:18Z",
+      "decision": "not_actionable",
+      "reason": "forum_post_context_no_archlang_product_request"
+    },
+    {
+      "id": "github:Elwinmage/ha-house-view-component#issuecomment-7129008027",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-24T10:36:35Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "x:2125236477667758136",
+      "platform": "x",
+      "posted_at": "2026-11-24T14:33:55.000Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "github:punkpeye/awesome-remote-mcp-servers#issuecomment-7136839022",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-24T15:55:28Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "x:2125339433163473356",
+      "platform": "x",
+      "posted_at": "2026-11-24T21:23:02Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2125614353512816907",
+      "platform": "x",
+      "posted_at": "2026-11-25T15:35:28Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "reddit:t3_1y5dghb",
+      "platform": "reddit",
+      "posted_at": "2026-11-25T17:34:35Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "reddit:t3_1y5zk8e",
+      "platform": "reddit",
+      "posted_at": "2026-11-26T12:02:04Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "x:2126051426363208175",
+      "platform": "x",
+      "posted_at": "2026-11-26T20:32:14Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "reddit:t3_1y6e6n9",
+      "platform": "reddit",
+      "posted_at": "2026-11-26T23:04:56Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "x:2126140655869333550",
+      "platform": "x",
+      "posted_at": "2026-11-27T02:26:48Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "reddit:t3_1y6igmx",
+      "platform": "reddit",
+      "posted_at": "2026-11-27T02:53:56Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "github:hashgraph-online/awesome-codex-plugins#issuecomment-7217020271",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-27T11:23:35Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "github:hashgraph-online/awesome-codex-plugins#issuecomment-7217053786",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-27T11:25:18Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "github:davila7/claude-code-templates#issuecomment-7217457076",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-27T11:46:22Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "x:2126287733022974448",
+      "platform": "x",
+      "posted_at": "2026-11-27T12:11:14.000Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2126291695872749780",
+      "platform": "x",
+      "posted_at": "2026-11-27T12:26:59Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2126308620140970370",
+      "platform": "x",
+      "posted_at": "2026-11-27T13:34:14Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "reddit:t3_1y6x7o9",
+      "platform": "reddit",
+      "posted_at": "2026-11-27T16:19:34Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "reddit:t3_1y76o5v",
+      "platform": "reddit",
+      "posted_at": "2026-11-27T23:02:55Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "linkedin:ugcPost:7532912730278801409",
+      "platform": "linkedin",
+      "posted_at": "2026-11-28",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "x:2126482894709211565",
+      "platform": "x",
+      "posted_at": "2026-11-28T01:06:44.000Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "github:davepoon/buildwithclaude#issuecomment-7236555341",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-28T08:23:48Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "github:TensorBlock/awesome-mcp-servers#issuecomment-7237004516",
+      "platform": "github_other_repos",
+      "posted_at": "2026-11-28T09:05:15Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "x:2126638562015674540",
+      "platform": "x",
+      "posted_at": "2026-11-28T11:25:18Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2126761606340284480",
+      "platform": "x",
+      "posted_at": "2026-11-28T19:34:14.000Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2126762534682186115",
+      "platform": "x",
+      "posted_at": "2026-11-28T19:37:56.000Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2126763915027922946",
+      "platform": "x",
+      "posted_at": "2026-11-28T19:43:25Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "reddit:t3_1y82f0g",
+      "platform": "reddit",
+      "posted_at": "2026-11-29T01:42:13Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "reddit:t3_1y8a4iw",
+      "platform": "reddit",
+      "posted_at": "2026-11-29T08:53:23Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "x:2127047321762324576",
+      "platform": "x",
+      "posted_at": "2026-11-29T14:29:34Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "reddit:t3_1y8gob9",
+      "platform": "reddit",
+      "posted_at": "2026-11-29T15:00:54Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "x:2127097424502009933",
+      "platform": "x",
+      "posted_at": "2026-11-29T17:48:40.000Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2127101963821318617",
+      "platform": "x",
+      "posted_at": "2026-11-29T18:06:42Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "reddit:t3_1y8ltzx",
+      "platform": "reddit",
+      "posted_at": "2026-11-29T18:34:47Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "reddit:t3_1y8m3j9",
+      "platform": "reddit",
+      "posted_at": "2026-11-29T18:45:28Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "linkedin:comment:7532944444699111425",
+      "platform": "linkedin",
+      "posted_at": "2026-11-29T23:50:00Z",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:activity:7532209440003948544",
+      "platform": "linkedin",
+      "posted_at": "2026-11-30",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:activity:7532791122268536832",
+      "platform": "linkedin",
+      "posted_at": "2026-11-30",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:ugcPost:7530843225230589953",
+      "platform": "linkedin",
+      "posted_at": "2026-11-30",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "linkedin:ugcPost:7533052010158526464",
+      "platform": "linkedin",
+      "posted_at": "2026-11-30",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "reddit:t3_1y8ug77",
+      "platform": "reddit",
+      "posted_at": "2026-11-30T00:50:10Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "reddit:t3_1y8y7rn",
+      "platform": "reddit",
+      "posted_at": "2026-11-30T03:57:06Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "reddit:t1_19teor5napsw0",
+      "platform": "reddit",
+      "posted_at": "2026-11-30T08:16:08Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "x:2127327473721397322",
+      "platform": "x",
+      "posted_at": "2026-11-30T09:02:48Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "reddit:t1_19teufj7zjczn",
+      "platform": "reddit",
+      "posted_at": "2026-11-30T10:23:25Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "x:2127370041754628288",
+      "platform": "x",
+      "posted_at": "2026-11-30T11:51:57Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "reddit:t3_1y97tvg",
+      "platform": "reddit",
+      "posted_at": "2026-11-30T13:14:55Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "reddit:t1_19tfhc1d3tkg4",
+      "platform": "reddit",
+      "posted_at": "2026-11-30T18:56:54Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "reddit:t1_19tfjvo47r0xv",
+      "platform": "reddit",
+      "posted_at": "2026-11-30T19:53:58Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "x:2127495114603843732",
+      "platform": "x",
+      "posted_at": "2026-11-30T20:08:56Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "reddit:t1_19tfkhsg85dtx",
+      "platform": "reddit",
+      "posted_at": "2026-12-01",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "x:2127673958228992285",
+      "platform": "x",
+      "posted_at": "2026-12-01T07:59:36Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2127677465296355430",
+      "platform": "x",
+      "posted_at": "2026-12-01T08:13:32Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2127712055209906383",
+      "platform": "x",
+      "posted_at": "2026-12-01T10:30:59Z",
+      "decision": "existing_card",
+      "reason": "real_use_report_that_most_effort_is_import_and_german_building_law; no_example_of_a_gap_filed; import_parked_RM3.3; building_law_advisory_only_UF.8",
+      "cards": ["RM3.3", "UF.8"]
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1106",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-01T11:09:16Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "x:2127750045743140976",
+      "platform": "x",
+      "posted_at": "2026-12-01T13:01:57Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2127756659946586218",
+      "platform": "x",
+      "posted_at": "2026-12-01T13:28:14Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2127809004831121811",
+      "platform": "x",
+      "posted_at": "2026-12-01T16:56:14Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7339027602",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-02T08:07:13Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "x:2128116408852881834",
+      "platform": "x",
+      "posted_at": "2026-12-02T13:17:45Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2128200464663564575",
+      "platform": "x",
+      "posted_at": "2026-12-02T18:51:45Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "hn:50734144",
+      "platform": "hn",
+      "posted_at": "2026-12-02T19:07:55Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "x:2128225009394966737",
+      "platform": "x",
+      "posted_at": "2026-12-02T20:29:17Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "reddit:t1_19tgu5rhn6wzk",
+      "platform": "reddit",
+      "posted_at": "2026-12-03",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "reddit:t1_19tjbjdv1v58h",
+      "platform": "reddit",
+      "posted_at": "2026-12-03",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "reddit:t1_19tjq7ytdb0rl",
+      "platform": "reddit",
+      "posted_at": "2026-12-03T03:56:00Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "x:2128338558029361353",
+      "platform": "x",
+      "posted_at": "2026-12-03T04:00:29Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2128342927248388501",
+      "platform": "x",
+      "posted_at": "2026-12-03T04:17:51Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2128359362989015536",
+      "platform": "x",
+      "posted_at": "2026-12-03T05:23:09Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2128369197910770052",
+      "platform": "x",
+      "posted_at": "2026-12-03T06:02:14Z",
+      "decision": "not_actionable",
+      "reason": "sprinkler_tool_showcase_no_request"
+    },
+    {
+      "id": "x:2128413940720042228",
+      "platform": "x",
+      "posted_at": "2026-12-03T09:00:02Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "reddit:t1_19tk3gfq4ll0l",
+      "platform": "reddit",
+      "posted_at": "2026-12-03T09:01:24Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "x:2128421144634257578",
+      "platform": "x",
+      "posted_at": "2026-12-03T09:28:39Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "hn:50746495",
+      "platform": "hn",
+      "posted_at": "2026-12-03T14:46:01Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50746548",
+      "platform": "hn",
+      "posted_at": "2026-12-03T14:49:41Z",
+      "decision": "existing_card",
+      "reason": "hn_triage_2026_12_04",
+      "cards": ["UF.12"]
+    },
+    {
+      "id": "hn:50746641",
+      "platform": "hn",
+      "posted_at": "2026-12-03T14:55:48Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50746829",
+      "platform": "hn",
+      "posted_at": "2026-12-03T15:06:11Z",
+      "decision": "existing_card",
+      "reason": "hn_triage_2026_12_04",
+      "cards": ["UF.2", "RM9.64"]
+    },
+    {
+      "id": "x:2128506663590084886",
+      "platform": "x",
+      "posted_at": "2026-12-03T15:08:28Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "hn:50746870",
+      "platform": "hn",
+      "posted_at": "2026-12-03T15:09:05Z",
+      "decision": "existing_card",
+      "reason": "hn_triage_2026_12_04",
+      "cards": ["UF.12"]
+    },
+    {
+      "id": "hn:50747038",
+      "platform": "hn",
+      "posted_at": "2026-12-03T15:17:27Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50747047",
+      "platform": "hn",
+      "posted_at": "2026-12-03T15:18:07Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50747091",
+      "platform": "hn",
+      "posted_at": "2026-12-03T15:20:42Z",
+      "decision": "existing_card",
+      "reason": "hn_triage_2026_12_04",
+      "cards": ["UF.2", "UF.3", "UF.7", "UF.8", "RM9.64", "RM9.225"]
+    },
+    {
+      "id": "hn:50747095",
+      "platform": "hn",
+      "posted_at": "2026-12-03T15:21:00Z",
+      "decision": "existing_card",
+      "reason": "hn_triage_2026_12_04",
+      "cards": ["P3-7"]
+    },
+    {
+      "id": "hn:50747152",
+      "platform": "hn",
+      "posted_at": "2026-12-03T15:24:44Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50747352",
+      "platform": "hn",
+      "posted_at": "2026-12-03T15:36:56Z",
+      "decision": "existing_card",
+      "reason": "hn_triage_2026_12_04",
+      "cards": ["UF.5", "RM9.65"]
+    },
+    {
+      "id": "hn:50747481",
+      "platform": "hn",
+      "posted_at": "2026-12-03T15:44:18Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50747519",
+      "platform": "hn",
+      "posted_at": "2026-12-03T15:46:44Z",
+      "decision": "existing_card",
+      "reason": "hn_triage_2026_12_04",
+      "cards": ["UF.5", "RM9.65"]
+    },
+    {
+      "id": "hn:50747559",
+      "platform": "hn",
+      "posted_at": "2026-12-03T15:48:48Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50747721",
+      "platform": "hn",
+      "posted_at": "2026-12-03T15:58:00Z",
+      "decision": "existing_card",
+      "reason": "hn_triage_2026_12_04",
+      "cards": ["UF.6"]
+    },
+    {
+      "id": "hn:50747756",
+      "platform": "hn",
+      "posted_at": "2026-12-03T15:59:45Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50747847",
+      "platform": "hn",
+      "posted_at": "2026-12-03T16:04:48Z",
+      "decision": "not_actionable",
+      "reason": "hn_dead_comment_unreadable_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50747874",
+      "platform": "hn",
+      "posted_at": "2026-12-03T16:06:19Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#discussion-1137",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-03T16:08:14Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "x:2128522987427246582",
+      "platform": "x",
+      "posted_at": "2026-12-03T16:13:20Z",
+      "decision": "not_actionable",
+      "reason": "question_about_door_swings_answered_door_hinge_and_swing_are_in_source_and_plan_json"
+    },
+    {
+      "id": "hn:50748137",
+      "platform": "hn",
+      "posted_at": "2026-12-03T16:21:22Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50748153",
+      "platform": "hn",
+      "posted_at": "2026-12-03T16:22:07Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50748168",
+      "platform": "hn",
+      "posted_at": "2026-12-03T16:22:57Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50748308",
+      "platform": "hn",
+      "posted_at": "2026-12-03T16:31:23Z",
+      "decision": "not_actionable",
+      "reason": "hn_dead_comment_unreadable_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50748415",
+      "platform": "hn",
+      "posted_at": "2026-12-03T16:37:00Z",
+      "decision": "existing_card",
+      "reason": "hn_triage_2026_12_04",
+      "cards": ["UF.6"]
+    },
+    {
+      "id": "x:2128529313272308046",
+      "platform": "x",
+      "posted_at": "2026-12-03T16:38:29Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "hn:50748449",
+      "platform": "hn",
+      "posted_at": "2026-12-03T16:38:34Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50748458",
+      "platform": "hn",
+      "posted_at": "2026-12-03T16:39:02Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50748467",
+      "platform": "hn",
+      "posted_at": "2026-12-03T16:40:01Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50748474",
+      "platform": "hn",
+      "posted_at": "2026-12-03T16:40:45Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50748647",
+      "platform": "hn",
+      "posted_at": "2026-12-03T16:52:56Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50748916",
+      "platform": "hn",
+      "posted_at": "2026-12-03T17:08:36Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50748973",
+      "platform": "hn",
+      "posted_at": "2026-12-03T17:11:12Z",
+      "decision": "existing_card",
+      "reason": "hn_triage_2026_12_04",
+      "cards": ["UF.1", "RM9.214"]
+    },
+    {
+      "id": "x:2128537895212577070",
+      "platform": "x",
+      "posted_at": "2026-12-03T17:12:35Z",
+      "decision": "not_actionable",
+      "reason": "asks_whether_widening_reflows_rooms; constraint_solver_parked_UF.6"
+    },
+    {
+      "id": "hn:50749302",
+      "platform": "hn",
+      "posted_at": "2026-12-03T17:28:55Z",
+      "decision": "existing_card",
+      "reason": "hn_triage_2026_12_04",
+      "cards": ["UF.8"]
+    },
+    {
+      "id": "hn:50749323",
+      "platform": "hn",
+      "posted_at": "2026-12-03T17:30:25Z",
+      "decision": "existing_card",
+      "reason": "hn_triage_2026_12_04",
+      "cards": ["UF.10"]
+    },
+    {
+      "id": "hn:50749650",
+      "platform": "hn",
+      "posted_at": "2026-12-03T17:48:49Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50749674",
+      "platform": "hn",
+      "posted_at": "2026-12-03T17:50:23Z",
+      "decision": "existing_card",
+      "reason": "hn_triage_2026_12_04",
+      "cards": ["UF.4", "RM9.214"]
+    },
+    {
+      "id": "hn:50749682",
+      "platform": "hn",
+      "posted_at": "2026-12-03T17:51:13Z",
+      "decision": "not_actionable",
+      "reason": "hn_dead_comment_unreadable_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50750031",
+      "platform": "hn",
+      "posted_at": "2026-12-03T18:12:48Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50750134",
+      "platform": "hn",
+      "posted_at": "2026-12-03T18:18:52Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50750684",
+      "platform": "hn",
+      "posted_at": "2026-12-03T18:56:50Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50750812",
+      "platform": "hn",
+      "posted_at": "2026-12-03T19:06:13Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50750869",
+      "platform": "hn",
+      "posted_at": "2026-12-03T19:10:50Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50751154",
+      "platform": "hn",
+      "posted_at": "2026-12-03T19:29:35Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50751155",
+      "platform": "hn",
+      "posted_at": "2026-12-03T19:29:35Z",
+      "decision": "not_actionable",
+      "reason": "hn_dead_comment_unreadable_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50751294",
+      "platform": "hn",
+      "posted_at": "2026-12-03T19:38:43Z",
+      "decision": "existing_card",
+      "reason": "hn_triage_2026_12_04",
+      "cards": ["UF.9"]
+    },
+    {
+      "id": "hn:50751336",
+      "platform": "hn",
+      "posted_at": "2026-12-03T19:42:17Z",
+      "decision": "existing_card",
+      "reason": "hn_triage_2026_12_04",
+      "cards": ["UF.9"]
+    },
+    {
+      "id": "hn:50751369",
+      "platform": "hn",
+      "posted_at": "2026-12-03T19:46:11Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50751522",
+      "platform": "hn",
+      "posted_at": "2026-12-03T19:57:51Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50751634",
+      "platform": "hn",
+      "posted_at": "2026-12-03T20:06:16Z",
+      "decision": "existing_card",
+      "reason": "hn_triage_2026_12_04",
+      "cards": ["UF.2", "RM9.64"]
+    },
+    {
+      "id": "hn:50752041",
+      "platform": "hn",
+      "posted_at": "2026-12-03T20:35:23Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "github:hashgraph-online/awesome-codex-plugins#pullrequestreview-6178036827",
+      "platform": "github_other_repos",
+      "posted_at": "2026-12-03T20:35:38Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "hn:50752113",
+      "platform": "hn",
+      "posted_at": "2026-12-03T20:40:04Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50752230",
+      "platform": "hn",
+      "posted_at": "2026-12-03T20:47:49Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50752254",
+      "platform": "hn",
+      "posted_at": "2026-12-03T20:49:28Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50752453",
+      "platform": "hn",
+      "posted_at": "2026-12-03T21:03:39Z",
+      "decision": "not_actionable",
+      "reason": "hn_dead_comment_unreadable_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50752540",
+      "platform": "hn",
+      "posted_at": "2026-12-03T21:12:03Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50752608",
+      "platform": "hn",
+      "posted_at": "2026-12-03T21:19:21Z",
+      "decision": "not_actionable",
+      "reason": "hn_dead_comment_unreadable_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50752748",
+      "platform": "hn",
+      "posted_at": "2026-12-03T21:30:56Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50752778",
+      "platform": "hn",
+      "posted_at": "2026-12-03T21:34:09Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50752820",
+      "platform": "hn",
+      "posted_at": "2026-12-03T21:37:56Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50752866",
+      "platform": "hn",
+      "posted_at": "2026-12-03T21:42:00Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50753156",
+      "platform": "hn",
+      "posted_at": "2026-12-03T22:07:56Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50753980",
+      "platform": "hn",
+      "posted_at": "2026-12-03T23:26:45Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50754154",
+      "platform": "hn",
+      "posted_at": "2026-12-03T23:43:11Z",
+      "decision": "existing_card",
+      "reason": "hn_triage_2026_12_04",
+      "cards": ["UF.7", "UF.8"]
+    },
+    {
+      "id": "hn:50754257",
+      "platform": "hn",
+      "posted_at": "2026-12-03T23:51:56Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50755891",
+      "platform": "hn",
+      "posted_at": "2026-12-04T03:07:34Z",
+      "decision": "not_actionable",
+      "reason": "hn_dead_comment_unreadable_triaged_2026_12_04"
+    },
+    {
+      "id": "x:2128698005641671140",
+      "platform": "x",
+      "posted_at": "2026-12-04T03:48:48Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2128701512989675566",
+      "platform": "x",
+      "posted_at": "2026-12-04T04:02:44Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2128719473096151365",
+      "platform": "x",
+      "posted_at": "2026-12-04T05:14:06Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "hn:50757084",
+      "platform": "hn",
+      "posted_at": "2026-12-04T06:15:57Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50757334",
+      "platform": "hn",
+      "posted_at": "2026-12-04T06:55:05Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50757663",
+      "platform": "hn",
+      "posted_at": "2026-12-04T07:46:44Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50758138",
+      "platform": "hn",
+      "posted_at": "2026-12-04T08:43:52Z",
+      "decision": "not_actionable",
+      "reason": "hn_dead_comment_unreadable_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50758201",
+      "platform": "hn",
+      "posted_at": "2026-12-04T08:51:41Z",
+      "decision": "not_actionable",
+      "reason": "hn_dead_comment_unreadable_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50758469",
+      "platform": "hn",
+      "posted_at": "2026-12-04T09:26:09Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "x:2128785548932206928",
+      "platform": "x",
+      "posted_at": "2026-12-04T09:36:40Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "hn:50758626",
+      "platform": "hn",
+      "posted_at": "2026-12-04T09:43:05Z",
+      "decision": "not_actionable",
+      "reason": "hn_dead_comment_unreadable_triaged_2026_12_04"
+    },
+    {
+      "id": "x:2128787746680426760",
+      "platform": "x",
+      "posted_at": "2026-12-04T09:45:24Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "hn:50758992",
+      "platform": "hn",
+      "posted_at": "2026-12-04T10:31:46Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50759170",
+      "platform": "hn",
+      "posted_at": "2026-12-04T10:59:03Z",
+      "decision": "not_actionable",
+      "reason": "hn_dead_comment_unreadable_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50759197",
+      "platform": "hn",
+      "posted_at": "2026-12-04T11:03:33Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1146",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-04T11:15:47Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7410367215",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-04T11:38:38Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "hn:50759512",
+      "platform": "hn",
+      "posted_at": "2026-12-04T11:44:41Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50759527",
+      "platform": "hn",
+      "posted_at": "2026-12-04T11:46:07Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50759950",
+      "platform": "hn",
+      "posted_at": "2026-12-04T12:37:31Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50759983",
+      "platform": "hn",
+      "posted_at": "2026-12-04T12:40:59Z",
+      "decision": "not_actionable",
+      "reason": "hn_dead_comment_unreadable_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50760197",
+      "platform": "hn",
+      "posted_at": "2026-12-04T13:05:31Z",
+      "decision": "existing_card",
+      "reason": "hn_triage_2026_12_04",
+      "cards": ["P2-10"]
+    },
+    {
+      "id": "hn:50760299",
+      "platform": "hn",
+      "posted_at": "2026-12-04T13:15:25Z",
+      "decision": "not_actionable",
+      "reason": "hn_dead_comment_unreadable_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50760620",
+      "platform": "hn",
+      "posted_at": "2026-12-04T13:44:14Z",
+      "decision": "not_actionable",
+      "reason": "hn_dead_comment_unreadable_triaged_2026_12_04"
+    },
+    {
+      "id": "x:2128882512432673111",
+      "platform": "x",
+      "posted_at": "2026-12-04T16:01:58Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2128882513879638205",
+      "platform": "x",
+      "posted_at": "2026-12-04T16:01:58Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "hn:50763521",
+      "platform": "hn",
+      "posted_at": "2026-12-04T17:00:23Z",
+      "decision": "not_actionable",
+      "reason": "hn_no_product_request_triaged_2026_12_04"
+    },
+    {
+      "id": "hn:50764021",
+      "platform": "hn",
+      "posted_at": "2026-12-04T17:35:07Z",
+      "decision": "not_actionable",
+      "reason": "hn_dead_comment_unreadable_triaged_2026_12_04"
+    },
+    {
+      "id": "x:2128951427934335044",
+      "platform": "x",
+      "posted_at": "2026-12-04T20:35:49Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "hn:50768845",
+      "platform": "hn",
+      "posted_at": "2026-12-05T00:33:41Z",
+      "decision": "not_actionable",
+      "reason": "hn_dead_comment_unreadable_triaged_2026_12_04"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1172",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-05T04:01:26Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "x:2129081586742423736",
+      "platform": "x",
+      "posted_at": "2026-12-05T05:13:01Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2129083093864829142",
+      "platform": "x",
+      "posted_at": "2026-12-05T05:19:00Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2129083224827846688",
+      "platform": "x",
+      "posted_at": "2026-12-05T05:19:31Z",
+      "decision": "not_actionable",
+      "reason": "third_party_summary_of_limits_bim_ifc_parked_RM9.350_sections_exist_image_reading_out_of_core"
+    },
+    {
+      "id": "github:JohnKotrolos/ha-device-floorplan#issuecomment-7434746536",
+      "platform": "github_other_repos",
+      "posted_at": "2026-12-05T08:15:52Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "x:2129141476596588701",
+      "platform": "x",
+      "posted_at": "2026-12-05T09:11:00Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2129263219738918930",
+      "platform": "x",
+      "posted_at": "2026-12-05T17:14:46Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2129268406989832446",
+      "platform": "x",
+      "posted_at": "2026-12-05T17:35:22.000Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "hn:50779093",
+      "platform": "hn",
+      "posted_at": "2026-12-05T23:25:47Z",
+      "decision": "existing_card",
+      "reason": "hn_triage_2026_12_04",
+      "cards": ["P2-10"]
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1198",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-05T23:40:44Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "x:2129498651227480253",
+      "platform": "x",
+      "posted_at": "2026-12-06T08:50:17Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2129609335047160130",
+      "platform": "x",
+      "posted_at": "2026-12-06T16:10:06Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "reddit:t3_1yep0xt",
+      "platform": "reddit",
+      "posted_at": "2026-12-07T00:19:10Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1262",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-07T02:08:46Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1263",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-07T02:09:24Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:QuantumNovice/awesome-civil-engineering#issuecomment-7470304056",
+      "platform": "github_other_repos",
+      "posted_at": "2026-12-07T02:56:45Z",
+      "decision": "not_actionable",
+      "reason": "other_github_repo_thread_listing_or_interop_no_product_request"
+    },
+    {
+      "id": "x:2129835469085290798",
+      "platform": "x",
+      "posted_at": "2026-12-07T07:08:40.000Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2129835498407649642",
+      "platform": "x",
+      "posted_at": "2026-12-07T07:08:47.000Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2129835526878339248",
+      "platform": "x",
+      "posted_at": "2026-12-07T07:08:54Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7474934391",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-07T07:23:58Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "x:2129896859686617588",
+      "platform": "x",
+      "posted_at": "2026-12-07T11:12:37Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2129906167178801446",
+      "platform": "x",
+      "posted_at": "2026-12-07T11:49:36Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2129918560839639079",
+      "platform": "x",
+      "posted_at": "2026-12-07T12:38:51Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2129931458244477327",
+      "platform": "x",
+      "posted_at": "2026-12-07T13:30:06Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2129932385714057510",
+      "platform": "x",
+      "posted_at": "2026-12-07T13:33:47Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2129952438002057357",
+      "platform": "x",
+      "posted_at": "2026-12-07T14:53:28Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2129968369394983174",
+      "platform": "x",
+      "posted_at": "2026-12-07T15:56:46Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2129968504988189113",
+      "platform": "x",
+      "posted_at": "2026-12-07T15:57:19Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2129972689531982051",
+      "platform": "x",
+      "posted_at": "2026-12-07T16:13:56Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2129976449570320617",
+      "platform": "x",
+      "posted_at": "2026-12-07T16:28:53Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2129983443320901957",
+      "platform": "x",
+      "posted_at": "2026-12-07T16:56:40Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2129984426729685164",
+      "platform": "x",
+      "posted_at": "2026-12-07T17:00:35Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2129984710793187697",
+      "platform": "x",
+      "posted_at": "2026-12-07T17:01:42Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2129991831400185905",
+      "platform": "x",
+      "posted_at": "2026-12-07T17:30:00Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2130017828149284911",
+      "platform": "x",
+      "posted_at": "2026-12-07T19:13:18Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2130018435610329595",
+      "platform": "x",
+      "posted_at": "2026-12-07T19:15:43Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2130416528541761738",
+      "platform": "x",
+      "posted_at": "2026-12-08T21:37:36Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2130417265199767706",
+      "platform": "x",
+      "posted_at": "2026-12-08T21:40:31Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2130417897038369025",
+      "platform": "x",
+      "posted_at": "2026-12-08T21:43:02Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2130436041878413475",
+      "platform": "x",
+      "posted_at": "2026-12-08T22:55:08Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2130444102911115492",
+      "platform": "x",
+      "posted_at": "2026-12-08T23:27:10Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "forum:syn:2026-12-10-producthunt-archlang-josip-lukacevic:01",
+      "platform": "forum",
+      "posted_at": "2026-12-09",
+      "decision": "not_actionable",
+      "reason": "forum_post_context_no_archlang_product_request"
+    },
+    {
+      "id": "x:2130474561770783184",
+      "platform": "x",
+      "posted_at": "2026-12-09T01:28:12Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2130480842770403583",
+      "platform": "x",
+      "posted_at": "2026-12-09T01:53:09Z",
+      "decision": "not_actionable",
+      "reason": "asks_about_large_commercial_use_and_training_data_licence_reply_matter_no_feature_request"
+    },
+    {
+      "id": "x:2130492980607975784",
+      "platform": "x",
+      "posted_at": "2026-12-09T02:41:23Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2130507785037316306",
+      "platform": "x",
+      "posted_at": "2026-12-09T03:40:13Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "reddit:t3_1ygh4r3",
+      "platform": "reddit",
+      "posted_at": "2026-12-09T04:15:13Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "x:2130517263929524394",
+      "platform": "x",
+      "posted_at": "2026-12-09T04:17:53Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2130527865586483549",
+      "platform": "x",
+      "posted_at": "2026-12-09T05:00:01Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2130538974741688611",
+      "platform": "x",
+      "posted_at": "2026-12-09T05:44:09Z",
+      "decision": "not_actionable",
+      "reason": "sprinkler_tool_accepts_dwg_rvt_dxf_and_invites_a_chat; dxf_export_exists; no_specific_missing_fact"
+    },
+    {
+      "id": "x:2130556814034927635",
+      "platform": "x",
+      "posted_at": "2026-12-09T06:55:02Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2130562821809193362",
+      "platform": "x",
+      "posted_at": "2026-12-09T07:18:55Z",
+      "decision": "not_actionable",
+      "reason": "question_about_ifc_to_infographic_protocol_for_own_tool_no_archlang_integration_reported"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1323",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-09T10:31:43Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "x:2130633060471411156",
+      "platform": "x",
+      "posted_at": "2026-12-09T11:58:01Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2130633072475558289",
+      "platform": "x",
+      "posted_at": "2026-12-09T11:58:04Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2130645670621229441",
+      "platform": "x",
+      "posted_at": "2026-12-09T12:48:08Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2130694860906570023",
+      "platform": "x",
+      "posted_at": "2026-12-09T16:03:35Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2130701112663548358",
+      "platform": "x",
+      "posted_at": "2026-12-09T16:28:26Z",
+      "decision": "not_actionable",
+      "reason": "skill_audit_fixed_in_pr_1361"
+    },
+    {
+      "id": "x:2130702724161540261",
+      "platform": "x",
+      "posted_at": "2026-12-09T16:34:50Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "reddit:t3_1ygwm2i",
+      "platform": "reddit",
+      "posted_at": "2026-12-09T18:06:59Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "x:2130732416088310235",
+      "platform": "x",
+      "posted_at": "2026-12-09T18:32:49Z",
+      "decision": "not_actionable",
+      "reason": "question_about_design_quality_and_vertical_llm; answered_deterministic_checks"
+    },
+    {
+      "id": "x:2130732624968831279",
+      "platform": "x",
+      "posted_at": "2026-12-09T18:33:39Z",
+      "decision": "not_actionable",
+      "reason": "question_about_design_quality_and_vertical_llm; answered_deterministic_checks"
+    },
+    {
+      "id": "reddit:t3_1ygzonb",
+      "platform": "reddit",
+      "posted_at": "2026-12-09T20:11:37Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "reddit:t1_19tvue7knv9np",
+      "platform": "reddit",
+      "posted_at": "2026-12-09T23:03:44Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "reddit:t3_1yh8gw3",
+      "platform": "reddit",
+      "posted_at": "2026-12-10T03:09:37Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1370",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-10T09:29:15Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "x:2130965670082793597",
+      "platform": "x",
+      "posted_at": "2026-12-10T09:59:41Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7583015351",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-10T10:30:55Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "x:2131021615840547089",
+      "platform": "x",
+      "posted_at": "2026-12-10T13:42:00Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7592200475",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-10T16:06:11Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1381",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-10T16:59:56Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1382",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-10T17:04:01Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1383",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-10T17:04:04Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "x:2131120417188528270",
+      "platform": "x",
+      "posted_at": "2026-12-10T20:14:36Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1399",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-11T01:17:01Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7607735314",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-11T02:32:41Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "x:2131227817744679247",
+      "platform": "x",
+      "posted_at": "2026-12-11T03:21:22Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "reddit:t3_1yi4ltv",
+      "platform": "reddit",
+      "posted_at": "2026-12-11T06:20:57Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "x:2131281987843608832",
+      "platform": "x",
+      "posted_at": "2026-12-11T06:56:37Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "reddit:t3_1yi7mqr",
+      "platform": "reddit",
+      "posted_at": "2026-12-11T09:41:47Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7623753538",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-11T14:33:24Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7648997841",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-12T09:16:41Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7648998057",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-12T09:16:42Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7649011420",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-12T09:17:43Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7649011615",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-12T09:17:44Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7649790770",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-12T10:16:35Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "reddit:t3_1yj2bcz",
+      "platform": "reddit",
+      "posted_at": "2026-12-12T12:00:34Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "x:2131840289438417180",
+      "platform": "x",
+      "posted_at": "2026-12-12T19:55:07Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1508",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-13T00:08:25Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "reddit:t3_1yjwjiy",
+      "platform": "reddit",
+      "posted_at": "2026-12-13T14:45:00Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "x:2132195973539721467",
+      "platform": "x",
+      "posted_at": "2026-12-13T19:28:29Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "reddit:t3_1ykgi4l",
+      "platform": "reddit",
+      "posted_at": "2026-12-14",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1573",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-14T11:56:18Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "linkedin:activity:7538211661418250240",
+      "platform": "linkedin",
+      "posted_at": "2026-12-14T12:01:53Z",
+      "decision": "not_actionable",
+      "reason": "linkedin_comment_repost_or_reaction_praise_or_discussion_no_product_request"
+    },
+    {
+      "id": "x:2132470776133788092",
+      "platform": "x",
+      "posted_at": "2026-12-14T13:40:27Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2132510441071161721",
+      "platform": "x",
+      "posted_at": "2026-12-14T16:18:03Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1580",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-14T17:06:02Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7708633700",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-14T17:54:54Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1582",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-14T23:06:36Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1583",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-14T23:06:46Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7717381813",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-14T23:26:28Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1586",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-15T00:15:18Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1600",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-15T09:26:16Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "devto:5271449",
+      "platform": "devto",
+      "posted_at": "2026-12-15T10:36:40Z",
+      "decision": "not_actionable",
+      "reason": "forum_post_context_no_archlang_product_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1603",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-15T10:48:15Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1605",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-15T12:50:07Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1608",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-15T13:39:56Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "reddit:t3_1ylh0wi",
+      "platform": "reddit",
+      "posted_at": "2026-12-15T14:02:03Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "x:2132855377905455522",
+      "platform": "x",
+      "posted_at": "2026-12-15T15:08:43Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2132985574491586587",
+      "platform": "x",
+      "posted_at": "2026-12-15T23:46:04Z",
+      "decision": "existing_card",
+      "reason": "selected_storey_in_url",
+      "cards": ["RM9.352"]
+    },
+    {
+      "id": "reddit:t1_19typ5nvc4qzl",
+      "platform": "reddit",
+      "posted_at": "2026-12-16",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "reddit:t1_19u3kcawrzmw1",
+      "platform": "reddit",
+      "posted_at": "2026-12-16",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "reddit:t3_1ym3wea",
+      "platform": "reddit",
+      "posted_at": "2026-12-16",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "reddit:t3_1ylyrft",
+      "platform": "reddit",
+      "posted_at": "2026-12-16T02:50:06Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "x:2133057156131782849",
+      "platform": "x",
+      "posted_at": "2026-12-16T04:30:30Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2133087480798703930",
+      "platform": "x",
+      "posted_at": "2026-12-16T06:31:00Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1657",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-16T08:03:20Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "reddit:t3_1ym5u4v",
+      "platform": "reddit",
+      "posted_at": "2026-12-16T09:47:00Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "reddit:t3_1ym6gxh",
+      "platform": "reddit",
+      "posted_at": "2026-12-16T10:29:00Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "x:2133153605880610976",
+      "platform": "x",
+      "posted_at": "2026-12-16T10:53:46Z",
+      "decision": "existing_card",
+      "reason": "selected_storey_in_url",
+      "cards": ["RM9.352"]
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1682",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-16T12:05:36Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7781052492",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-16T18:16:32Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "reddit:t3_1ymonpz",
+      "platform": "reddit",
+      "posted_at": "2026-12-17T00:04:00Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7798461627",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-17T07:22:09Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1731",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-17T08:18:24Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1732",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-17T08:18:25Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1733",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-17T08:18:26Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1734",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-17T08:18:27Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "reddit:t3_1yn3mft",
+      "platform": "reddit",
+      "posted_at": "2026-12-17T14:13:04Z",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "reddit:t1_19u8bw677bjc3",
+      "platform": "reddit",
+      "posted_at": "2026-12-18",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7834653433",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-18T08:15:51Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7835652422",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-18T09:00:26Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7842322332",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-18T13:49:55Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1783",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-18T14:11:27Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "x:2133945327027650612",
+      "platform": "x",
+      "posted_at": "2026-12-18T15:19:47Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1787",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-18T15:48:12Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1788",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-18T15:49:11Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1790",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-18T16:09:50Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "x:2133983909406998671",
+      "platform": "x",
+      "posted_at": "2026-12-18T17:53:06Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2133996598044897593",
+      "platform": "x",
+      "posted_at": "2026-12-18T18:43:31Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2134007741865980232",
+      "platform": "x",
+      "posted_at": "2026-12-18T19:27:48Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2134027376199643303",
+      "platform": "x",
+      "posted_at": "2026-12-18T20:45:49Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2134045458540495090",
+      "platform": "x",
+      "posted_at": "2026-12-18T21:57:40Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "reddit:t1_19uauw0zumqhx",
+      "platform": "reddit",
+      "posted_at": "2026-12-19",
+      "decision": "not_actionable",
+      "reason": "reddit_thread_or_comment_about_floor_plans_or_other_tools_no_archlang_product_request"
+    },
+    {
+      "id": "x:2134171032072384979",
+      "platform": "x",
+      "posted_at": "2026-12-19T06:16:39Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2134213666946048479",
+      "platform": "x",
+      "posted_at": "2026-12-19T09:06:04Z",
+      "decision": "not_actionable",
+      "reason": "third_party_recommendation_with_roof_remark_no_specific_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7865168420",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-19T10:10:15Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7865168669",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-19T10:10:16Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7865738493",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-19T10:55:38Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7865982820",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-19T11:14:46Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7866492428",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-19T11:48:41Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7866493042",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-19T11:48:42Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7866493655",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-19T11:48:44Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1878",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-19T12:04:08Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "x:2134322325432467558",
+      "platform": "x",
+      "posted_at": "2026-12-19T16:17:00Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2134331316544135496",
+      "platform": "x",
+      "posted_at": "2026-12-19T16:53:34Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1906",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-19T17:28:39Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7872442573",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-19T18:27:02Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7872442827",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-19T18:27:03Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7872443220",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-19T18:27:05Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1909",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-19T18:29:48Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7875083060",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-19T21:33:08Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "x:2134479600755560527",
+      "platform": "x",
+      "posted_at": "2026-12-20T02:42:48Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7882641152",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-20T07:30:08Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7883805749",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-20T08:57:31Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7883813117",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-20T08:58:06Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7886887547",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-20T12:42:06Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1980",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-20T15:23:32Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#1985",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-20T16:30:11Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "github:ChanMeng666/archlang#issuecomment-7894974826",
+      "platform": "github_archlang",
+      "posted_at": "2026-12-20T21:33:29Z",
+      "decision": "github_ledger",
+      "reason": "covered_by_github_feedback_ledger"
+    },
+    {
+      "id": "x:2134797282730188956",
+      "platform": "x",
+      "posted_at": "2026-12-20T23:45:09Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2134810256379400411",
+      "platform": "x",
+      "posted_at": "2026-12-21T00:36:42Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2134961713719980400",
+      "platform": "x",
+      "posted_at": "2026-12-21T10:38:32Z",
+      "decision": "new_card",
+      "reason": "downstream_blender_reader_export_facts",
+      "cards": ["RM9.414"]
+    },
+    {
+      "id": "x:2135017631933689856",
+      "platform": "x",
+      "posted_at": "2026-12-21T14:20:44Z",
+      "decision": "new_card",
+      "reason": "downstream_blender_reader_export_facts",
+      "cards": ["RM9.414"]
+    },
+    {
+      "id": "x:2135024808781832305",
+      "platform": "x",
+      "posted_at": "2026-12-21T14:49:15Z",
+      "decision": "new_card",
+      "reason": "downstream_blender_reader_export_facts",
+      "cards": ["RM9.414"]
+    },
+    {
+      "id": "x:2135048478778859660",
+      "platform": "x",
+      "posted_at": "2026-12-21T16:23:19Z",
+      "decision": "new_card",
+      "reason": "downstream_blender_reader_export_facts",
+      "cards": ["RM9.414"]
+    },
+    {
+      "id": "x:2135060509804339219",
+      "platform": "x",
+      "posted_at": "2026-12-21T17:11:07Z",
+      "decision": "not_actionable",
+      "reason": "discussion_inside_their_own_bridge_no_request"
+    },
+    {
+      "id": "x:2135062666138050848",
+      "platform": "x",
+      "posted_at": "2026-12-21T17:19:41Z",
+      "decision": "not_actionable",
+      "reason": "discussion_inside_their_own_bridge_no_request"
+    },
+    {
+      "id": "x:2135063718321168633",
+      "platform": "x",
+      "posted_at": "2026-12-21T17:23:52Z",
+      "decision": "not_actionable",
+      "reason": "structural_column_beam_plate_material_schedules_and_cold_bridges_in_their_own_bt_arch_extension; structural_out_of_core_RM-D245_RM-D300"
+    },
+    {
+      "id": "x:2135064005098324075",
+      "platform": "x",
+      "posted_at": "2026-12-21T17:25:01Z",
+      "decision": "not_actionable",
+      "reason": "structural_column_beam_plate_material_schedules_and_cold_bridges_in_their_own_bt_arch_extension; structural_out_of_core_RM-D245_RM-D300"
+    },
+    {
+      "id": "x:2135065784561135723",
+      "platform": "x",
+      "posted_at": "2026-12-21T17:32:05Z",
+      "decision": "not_actionable",
+      "reason": "structural_column_beam_plate_material_schedules_and_cold_bridges_in_their_own_bt_arch_extension; structural_out_of_core_RM-D245_RM-D300"
+    },
+    {
+      "id": "x:2135066095971430829",
+      "platform": "x",
+      "posted_at": "2026-12-21T17:33:19Z",
+      "decision": "not_actionable",
+      "reason": "structural_column_beam_plate_material_schedules_and_cold_bridges_in_their_own_bt_arch_extension; structural_out_of_core_RM-D245_RM-D300"
+    },
+    {
+      "id": "x:2135067642608427182",
+      "platform": "x",
+      "posted_at": "2026-12-21T17:39:28Z",
+      "decision": "not_actionable",
+      "reason": "structural_column_beam_plate_material_schedules_and_cold_bridges_in_their_own_bt_arch_extension; structural_out_of_core_RM-D245_RM-D300"
+    },
+    {
+      "id": "x:2135067768756072791",
+      "platform": "x",
+      "posted_at": "2026-12-21T17:39:58Z",
+      "decision": "not_actionable",
+      "reason": "structural_column_beam_plate_material_schedules_and_cold_bridges_in_their_own_bt_arch_extension; structural_out_of_core_RM-D245_RM-D300"
+    },
+    {
+      "id": "x:2135068159132795168",
+      "platform": "x",
+      "posted_at": "2026-12-21T17:41:31Z",
+      "decision": "not_actionable",
+      "reason": "structural_column_beam_plate_material_schedules_and_cold_bridges_in_their_own_bt_arch_extension; structural_out_of_core_RM-D245_RM-D300"
+    },
+    {
+      "id": "x:2135069758508687721",
+      "platform": "x",
+      "posted_at": "2026-12-21T17:47:52Z",
+      "decision": "not_actionable",
+      "reason": "structural_column_beam_plate_material_schedules_and_cold_bridges_in_their_own_bt_arch_extension; structural_out_of_core_RM-D245_RM-D300"
+    },
+    {
+      "id": "x:2135075025548104097",
+      "platform": "x",
+      "posted_at": "2026-12-21T18:08:48Z",
+      "decision": "not_actionable",
+      "reason": "discussion_inside_their_own_bridge_no_request"
+    },
+    {
+      "id": "x:2135120759765012624",
+      "platform": "x",
+      "posted_at": "2026-12-21T21:10:32Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2135246448686190906",
+      "platform": "x",
+      "posted_at": "2026-12-22T05:29:58Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    },
+    {
+      "id": "x:2135278955712409738",
+      "platform": "x",
+      "posted_at": "2026-12-22T07:39:09Z",
+      "decision": "not_actionable",
+      "reason": "x_post_or_reply_praise_showcase_third_party_mention_or_general_discussion_no_product_request"
+    }
+  ],
+  "coverage_gaps": [
+    "Only what the ledger holds at the commit above. Interactions never recorded in the ledger are not reviewed.",
+    "Some Reddit and LinkedIn bodies were not captured verbatim; those were judged from ledger notes.",
+    "Platform reactions (likes, reposts) without text are not messages and are not listed."
+  ]
+}

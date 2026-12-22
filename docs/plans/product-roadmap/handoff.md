@@ -56,7 +56,7 @@
 - 动编译器路径的卡在 PR 里写 `npm run size:embed` 在 `main` 与分支上的数字；抬上限要所有者对那个 PR 的批准（`REVIEW.md`，例外见 `iron-laws.md`）。
 - 合并前看 `main` 最新一次 push 的运行（Windows、Node 18/20 只在 push 上跑）。
 
-**外部沟通：** [台账 `feedback.md`](feedback.md) 记水位线、每个外部线程欠什么、对应的卡和关闭条件。每场会话开始先按它核对一遍；读过的都有去处才抬水位线。公开沟通另按授权，部分交付保持开着。
+**外部沟通：** [台账 `feedback.md`](feedback.md) 记水位线、每个外部线程欠什么、对应的卡和关闭条件。GitHub 以外的社交平台反馈另有[水位线](feedback.md#社交平台与邮件)，逐条结论在 [feedback-social.json](feedback-social.json)。每场会话开始先按它核对一遍；读过的都有去处才抬水位线。公开沟通另按授权，部分交付保持开着。
 
 ## 3. 日历
 
