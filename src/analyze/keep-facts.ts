@@ -42,7 +42,9 @@
  *   either side of it. A `min clear` is redundant by an earlier one on the same room that demands
  *   at least as much, or a later one that demands more (by-weaker by the same grade rule). A
  *   `stacked` keep's nodes are its own (each storey's resolved footprint edge, which is not
- *   snapped the way a datum is), so it is implied only by another `stacked` keep.
+ *   snapped the way a datum is), so it is implied only by another `stacked` keep. A keep between
+ *   oblique walls is on their normal, its axis named by it (`n(4,-3)`): no wall of another direction
+ *   ever joins it, since the evaluator refuses that keep.
  *
  * Per storey (R16): each `levels[]` entry's `depends.keeps` lists that storey's rows; the
  * top-level `depends.keeps` lists every row, `stacked` ones included (they span storeys, so they
@@ -531,7 +533,7 @@ export function keepFacts(
 
     // the equalities
     const vertical = r.vertical;
-    const axisWord = vertical === undefined ? "x" : vertical ? "x" : "y";
+    const axisWord = r.normal ? r.normal : vertical === undefined ? "x" : vertical ? "x" : "y";
     const ix = st ? indexOn(st) : undefined;
     const lineNode = (ref: KeepRef): string => {
       if (ref.t === "axis") return `axis|${ref.label}`;

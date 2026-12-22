@@ -4000,7 +4000,12 @@ Each form may end with a grade, `hard` (the default), `soft` or `advisory`.
 **Datums.** A `<d>` is a line: a rectangular room's `left`, `right`, `top`, `bottom`, `cx` or
 `cy` (or a compass word where room datums take one), `axis <label>` from the plan's `axes`, or
 a straight wall read as its centreline (`p`, or `p segment 1` for one segment of a longer wall).
-A vertical line's value is an x, a horizontal one's a y (`+y` down). A keep reads a datum as an
+A vertical line's value is an x, a horizontal one's a y (`+y` down). `align` and `offset` also
+read a straight **oblique** wall, across itself: its value is its distance from the origin on its
+normal, `+` right of the line. Its ends go on the 0.001 mm lattice first, so it reads the same
+whichever end is written first, and two such walls compare only when they are exactly parallel
+there: a wall a little off the other's direction is refused (`E_KEEP_MEASURE`), never compared
+approximately. `fixed` and `on axis` refuse an oblique wall, which has no x or y. A keep reads a datum as an
 expression in the plan would, grid-snapped; the keep's own `<mm>` is never snapped. The
 residual, the difference of what the keep compares, goes on the 0.001 mm lattice once
 (`sign(v)·round(|v|·1000)`) and is compared exactly, at twice its value when a centre line is
@@ -4013,7 +4018,8 @@ earlier element is named, and a keep is the statement that must survive edits.
   it at its centre across the axis, and two keeps hold it on a crossing; no other form reads one.
 - `equal`: a rectangular room's width (x extent) or depth (y extent), or an opening's width.
 - `offset`: `<x>` is a datum parallel to `<d>`, an opening read at its centre, or a piece of
-  furniture read at its footprint's centre, on `<d>`'s normal axis.
+  furniture read at its footprint's centre, on `<d>`'s normal axis. Between two parallel oblique
+  walls (`keep offset b from a 1200`) that is a slanted corridor's width, centreline to centreline.
 - `min clear`: along each axis, the widest free interval of the room between the bodies
   (centreline ± t/2) of the straight wall segments that meet the room and span its whole other
   extent; the smaller of the two. Spanning is read on the joined outline: runs on one line (same
@@ -4076,7 +4082,7 @@ already make hold, such as `keep align a.right b.left` beside `room b right-of a
 statements that imply it under `by`), `redundant` (every equality implied; a `min clear`
 another on the same room outdoes), reported as `redundant_by_weaker` when what implies it
 includes a keep of a weaker grade, and `conflicts` (an equality that cannot hold together with
-what came before, with the gap in mm; a gap of one lattice unit, 0.001 mm, is claimed neither
+what came before, with its `axis`, an oblique wall's being its normal such as `n(4,-3)`, and the gap in mm; a gap of one lattice unit, 0.001 mm, is claimed neither
 way). A relation is implied by a room or wall written with `id=` only, and only when it survives
 grid snapping: an edge, never a centre, and every literal it reads a multiple of the plan's
 `grid` on the 0.001 mm lattice.
@@ -4122,8 +4128,8 @@ inside a `component` (it would be checked once per instance, in its own frame): 
 `stacked` compares storeys, so it sits at the root of a multi-storey plan; every other form sits
 in the storey it measures. Refusals are compile errors: `E_KEEP_TARGET` (unknown, auto-id'd or
 unplaced target, undeclared axis, missing level), `E_KEEP_MEASURE` (no such measure: a polygon or
-circle room, mixed orientations, a curved or multi-segment wall, an opening's depth),
-`E_KEEP_SELF` (a target compared with itself), `E_KEEP_VALUE` (a length outside the modelling
+circle room, lines that are not parallel, a curved or multi-segment wall, an oblique wall in
+`fixed` or `on axis`, an opening's depth), `E_KEEP_SELF` (a target compared with itself), `E_KEEP_VALUE` (a length outside the modelling
 range, a `min clear` ≤ 0, a fractional level) and `E_KEEP_LIMIT` (more than 1,000 keeps, or more
 than 64 targets in one). Two keeps that contradict each other are both legal: both are measured,
 at least one reports, nothing moves.

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `keep align` and `keep offset` read a straight oblique wall across itself, on its normal, so a slanted corridor's width or two slanted walls in line can be held (#2059). The walls must be exactly parallel on the 0.001 mm lattice; anything else is still `E_KEEP_MEASURE`, now with both directions in its hint. `keep fixed` and `keep on axis` refuse an oblique wall as before, and a plan without such a keep is unchanged.
+
 ### Security
 
 - Dev and CI tooling takes patched `tinypool` 2, `minimatch` 11, `glob` 14 and `ws`; none of them ships. `semver` moves to 7.8.6, which the next VS Code extension build bundles. No npm package changes.

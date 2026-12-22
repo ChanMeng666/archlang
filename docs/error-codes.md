@@ -1618,7 +1618,7 @@ plan "K" {
 
 *error* — The keep's measure is not defined for what it names.
 
-**Cause.** A `keep` names something its measure cannot read: an edge, centre, width, depth, clear span or footprint of a `polygon` or `circle` room; datums of two orientations in one `align`, `offset` or `on axis` (a vertical line and a horizontal one); a column anywhere but `on axis`, which reads it at its centre; a wall that is not one straight segment (an arc, an oblique run, or a wall of several segments without `segment <n>`); the depth of an opening; an `offset` measured from something that is not a datum; a bare room where a line is needed. The keep is refused rather than approximated (ADR 0033).
+**Cause.** A `keep` names something its measure cannot read: an edge, centre, width, depth, clear span or footprint of a `polygon` or `circle` room; datums of two orientations in one `align`, `offset` or `on axis` (a vertical line and a horizontal one, or an oblique wall and anything not exactly parallel to it); a column anywhere but `on axis`, which reads it at its centre; a wall that is not one straight segment (an arc, or a wall of several segments without `segment <n>`); an oblique wall in `fixed` or `on axis`, which name an x or a y (`align` and `offset` read it across itself, on its normal); the depth of an opening; an `offset` measured from something that is not a datum; a bare room where a line is needed. The keep is refused rather than approximated (ADR 0033).
 
 **Fix.** Name what the measure reads: a rectangular room's `left`/`right`/`top`/`bottom`/`cx`/`cy`, `axis <label>`, a straight wall or `<wall> segment <n>`; compare widths of openings with `keep equal width`.
 

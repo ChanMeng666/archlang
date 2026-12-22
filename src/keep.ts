@@ -16,7 +16,8 @@
  * {@link diffH}), never the difference of values rounded one by one. Every quantity is held in
  * HALF-lattice units (0.0005 mm) so a centre line (`cx`, `cy`) is compared at twice its value and
  * never rounded, and a wall face (centreline ± t/2) is exact; `min clear`'s scan works on the
- * values put on the lattice one by one, as before. A keep's own `<mm>` is never snapped.
+ * values put on the lattice one by one, as before. A keep's own `<mm>` is never snapped. An oblique
+ * wall (`align`, `offset`) is read across itself, its ends on the lattice first ({@link obliqueLine}).
  *
  * Budget (design §4, R11, R13). Expansion charges one step per target before the record is
  * allocated (its expressions are charged as every expression is); the measure charges once,
@@ -45,7 +46,7 @@ import {
   type WallRun,
   wallRunPhrase,
 } from "./naming.js";
-import { fmt3, fmtHalfLattice, MODEL_RANGE_MM } from "./num-format.js";
+import { fmt0, fmt3, fmtHalfLattice, MODEL_RANGE_MM } from "./num-format.js";
 import { axisRead, COMPASS_DATUM_ALIASES, type DatumWord } from "./room-datums.js";
 import { keepFormText, keepRefText } from "./statement-print.js";
 import { boardedFlight, isVertical } from "./vertical.js";
@@ -83,6 +84,64 @@ function diffH(a: { raw: number; centre: boolean }, b: { raw: number; centre: bo
   const d = a.raw - b.raw - c;
   return a.centre || b.centre ? lattice(2 * d) : 2 * lattice(d);
 }
+/**
+ * An oblique wall's line, read across itself (ADR 0033 §2, amended 2026-12-23): its ends on the
+ * 0.001 mm lattice, its direction reduced by the gcd, its normal turned so `nx > 0`. Every field is
+ * an exact integer but `len`, so the line is the same whichever end is written first, and two such
+ * lines are parallel exactly when their `key`s are equal, never within a tolerance.
+ */
+interface Oblique {
+  nx: number;
+  ny: number;
+  /** `n · p` for every lattice point `p` of the line: exact (it can pass 2^53). */
+  c: bigint;
+  /** `|n|`. */
+  len: number;
+  /** The normal as the messages and the static facts name it: `n(4,-3)`. */
+  key: string;
+}
+
+/** What reading one oblique segment is charged: a gcd of two integers below 2^37 and the exact
+ *  products, about as much work as this many evaluator steps. */
+const OBLIQUE_READ_STEPS = 8;
+
+/** The line through two lattice points that share neither x nor y. */
+function obliqueLine(a: Point, b: Point): Oblique {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  let g = Math.abs(dx);
+  for (let r = Math.abs(dy); r !== 0; ) [g, r] = [r, g % r];
+  const s = dy > 0 ? 1 : -1;
+  const nx = (s * dy) / g;
+  const ny = (-s * dx) / g;
+  const bx = BigInt(nx);
+  const by = BigInt(ny);
+  return {
+    nx,
+    ny,
+    c: bx * BigInt(a.x) + by * BigInt(a.y),
+    len: Math.sqrt(Number(bx * bx + by * by)),
+    key: `n(${fmt0(nx)},${fmt0(ny)})`,
+  };
+}
+
+/** A count of lattice (or half-lattice) units rounded once, sign-symmetric. */
+function roundCount(v: number): number {
+  const r = Math.round(Math.abs(v));
+  return v < 0 && r !== 0 ? -r : r;
+}
+
+/** `(v(a) − v(b)) − c` between two parallel oblique lines, half-lattice units: the distance from an
+ *  exact integer difference, the residual rounded once ({@link diffH}'s rule). */
+const obliqueDiffH = (a: Oblique, b: Oblique, c = 0): number => 2 * roundCount(Number(a.c - b.c) / b.len - c * 1000);
+
+/** {@link obliqueDiffH} for a point given at twice its value (mm), compared at twice the difference
+ *  as any centre is. The point is not rounded: only the residual is. */
+function obliquePointH(p: { x: number; y: number }, d: Oblique, on: Point, c: number): number {
+  const across = (p.x * 1000 - 2 * on.x) * d.nx + (p.y * 1000 - 2 * on.y) * d.ny;
+  return roundCount(across / d.len - 2 * c * 1000);
+}
+
 /** A half-lattice count in mm, exact. */
 const mmText = (h: number): string => fmtHalfLattice(h);
 /** A half-lattice count as the JSON number of its exact decimal. */
@@ -352,6 +411,9 @@ export interface KeepResult {
   /** Internal, read by the static facts (`--facts depends`): whether the lines `align`, `on
    *  axis`, `offset` and `fixed` compare are vertical (their values are x) or horizontal. */
   vertical?: boolean;
+  /** Internal, read by the static facts: the normal the lines are read on, when oblique
+   *  (`n(4,-3)`); `vertical` then says nothing. */
+  normal?: string;
   /** Internal, read by the static facts and `impact`: a `stacked` keep's levels as evaluated. */
   levels?: number[];
   /** Internal, read by the static facts: the keep's own `<mm>` (`offset`, `min clear`, `fixed`),
@@ -455,6 +517,10 @@ interface Line {
    *  residual is the DIFFERENCE of two such values, rounded once ({@link diffH}). */
   raw: number;
   centre: boolean;
+  /** Set on an oblique wall: the line on its own normal, and its left end on the lattice.
+   *  Its side words are a vertical line's (`+` is right), so `vertical` is true; its direction is
+   *  {@link directionOf}. */
+  oblique?: Oblique & { on: Point };
   /** How a message names it, and how it refers back to it ("that edge"). */
   phrase: string;
   that: string;
@@ -500,6 +566,11 @@ function sideWord(vertical: boolean, h: number): string {
   return vertical ? (h >= 0 ? "right of" : "left of") : h >= 0 ? "below" : "above";
 }
 const axisWord = (vertical: boolean): string => (vertical ? "x" : "y");
+/** The axis a line's value is on: `x`, `y`, or an oblique line's own normal. Two lines are parallel
+ *  exactly when these are equal. */
+const directionOf = (l: Line): string => l.oblique?.key ?? axisWord(l.vertical);
+const orientationOf = (l: Line): Pick<KeepResult, "vertical" | "normal"> =>
+  l.oblique ? { vertical: true, normal: l.oblique.key } : { vertical: l.vertical };
 const signWord = (vertical: boolean): string => (vertical ? "+ is right" : "+ is down");
 
 function indexOf(ctx: KeepStoreyCtx): StoreyIndex {
@@ -643,8 +714,14 @@ function namesGone(node: KeepNode, gone: readonly string[]): boolean {
 
 const isRefusal = (x: unknown): x is Refusal => typeof x === "object" && x !== null && "code" in x && "hint" in x;
 
-/** A straight wall segment of an authored wall, or why it is not one. */
-function wallSegment(w: RWall, ref: Extract<KeepRef, { t: "el" }>, text: string): WallSegment | Refusal {
+/** A straight wall segment of an authored wall, or why it is not one. An oblique one is returned
+ *  only where the form reads it on its normal (`oblique`). */
+function wallSegment(
+  w: RWall,
+  ref: Extract<KeepRef, { t: "el" }>,
+  text: string,
+  oblique: boolean,
+): WallSegment | Refusal {
   const segs = segmentsOfWall(w);
   let s: WallSegment | undefined;
   if (ref.segment !== undefined) {
@@ -672,7 +749,7 @@ function wallSegment(w: RWall, ref: Extract<KeepRef, { t: "el" }>, text: string)
   }
   const vertical = s.a.x === s.b.x && s.a.y !== s.b.y;
   const horizontal = s.a.y === s.b.y && s.a.x !== s.b.x;
-  if (!vertical && !horizontal) {
+  if (!vertical && !horizontal && !(oblique && !samePoint(latticePoint(s.a), latticePoint(s.b)))) {
     return {
       code: "E_KEEP_MEASURE",
       message: "An oblique wall segment has no vertical or horizontal line to measure",
@@ -682,8 +759,15 @@ function wallSegment(w: RWall, ref: Extract<KeepRef, { t: "el" }>, text: string)
   return s;
 }
 
-/** Read a datum (`<d>`) as a line, or say why it is not one. */
-function readLine(ix: StoreyIndex, ctx: KeepStoreyCtx, ref: KeepRef, text: string): Line | Refusal {
+const latticePoint = (p: Point): Point => ({ x: lattice(p.x), y: lattice(p.y) });
+const samePoint = (p: Point, q: Point): boolean => p.x === q.x && p.y === q.y;
+
+/**
+ * Read a datum (`<d>`) as a line, or say why it is not one. `oblique`: the form compares lines with
+ * each other (`align`, `offset`), so a slanted wall is read on its normal; `fixed` and `on axis`
+ * name an x or a y, which it has not.
+ */
+function readLine(ix: StoreyIndex, ctx: KeepStoreyCtx, ref: KeepRef, text: string, oblique = false): Line | Refusal {
   const written = keepRefText(ref);
   if (ref.t === "axis") {
     const a = ctx.ir.axes?.find((x) => x.label === ref.label);
@@ -777,14 +861,31 @@ function readLine(ix: StoreyIndex, ctx: KeepStoreyCtx, ref: KeepRef, text: strin
       hint: `\`${written}\` in \`${text}\`${el.kind === "room" ? `: write \`${ref.id}.left\`, \`${ref.id}.cx\`, …` : ""}`,
     };
   }
-  const s = wallSegment(el as RWall, ref, text);
+  const s = wallSegment(el as RWall, ref, text, oblique);
   if (isRefusal(s)) return s;
-  const vertical = s.a.x === s.b.x;
   const phrase = wallPhrase(ix, s);
+  let value: Pick<Line, "vertical" | "h" | "raw" | "oblique">;
+  if (s.a.x !== s.b.x && s.a.y !== s.b.y) {
+    chargeSteps(OBLIQUE_READ_STEPS);
+    const a = latticePoint(s.a);
+    const b = latticePoint(s.b);
+    if (a.x === b.x || a.y === b.y) {
+      // Its slant is below the lattice: there it is a vertical or a horizontal line, and reads as one.
+      const vertical = a.x === b.x;
+      const v = vertical ? a.x : a.y;
+      value = { vertical, h: 2 * v, raw: v / 1000 };
+    } else {
+      const line = obliqueLine(a, b);
+      const v = Number(line.c) / line.len;
+      value = { vertical: true, h: 2 * roundCount(v), raw: v / 1000, oblique: { ...line, on: a.x < b.x ? a : b } };
+    }
+  } else {
+    const vertical = s.a.x === s.b.x;
+    const v = vertical ? s.a.x : s.a.y;
+    value = { vertical, h: halfOf(v), raw: v };
+  }
   return {
-    vertical,
-    h: halfOf(vertical ? s.a.x : s.a.y),
-    raw: vertical ? s.a.x : s.a.y,
+    ...value,
     centre: false,
     phrase: ref.segment !== undefined ? `segment ${fmt3(ref.segment)} of ${phrase}` : phrase,
     that: `that ${wallNoun(s)}`,
@@ -984,6 +1085,15 @@ export function evaluateKeeps(records: readonly KeepRecord[], ctx: KeepStoreyCtx
   return out;
 }
 
+/** A line's residual against a parallel line, less `mm`, half-lattice units. */
+const lineDiffH = (a: Line, b: Line, mm = 0): number =>
+  a.oblique && b.oblique ? obliqueDiffH(a.oblique, b.oblique, mm) : diffH(a, b, mm);
+
+/** Why two lines, at least one oblique, do not compare: parallel is exact, so the hint gives both
+ *  directions as they were compared. */
+const notParallelHint = (a: Line, b: Line, text: string): string =>
+  `\`${a.text}\` is read on ${directionOf(a)} and \`${b.text}\` on ${directionOf(b)} in \`${text}\`; an oblique wall compares only with a wall of exactly its direction, its ends read to 0.001 mm`;
+
 type Measured = Omit<KeepResult, "node" | "keep" | "form" | "grade" | "level" | "targets">;
 
 function measureAlign(
@@ -1014,20 +1124,27 @@ function measureAlign(
     const l =
       node.form === "on-axis" && ref === node.wall
         ? readHeld(ix, ctx, ref, lines[0]!.vertical, text)
-        : readLine(ix, ctx, ref, text);
+        : readLine(ix, ctx, ref, text, node.form === "align");
     if (isRefusal(l)) return l;
     lines.push(l);
   }
   const first = lines[0]!;
-  if (lines.some((l) => l.vertical !== first.vertical)) {
-    const odd = lines.find((l) => l.vertical !== first.vertical)!;
+  const odd = lines.find((l) => directionOf(l) !== directionOf(first));
+  if (odd && (odd.oblique || first.oblique)) {
+    return {
+      code: "E_KEEP_MEASURE",
+      message: `${capFirst(odd.phrase)} and ${first.phrase} are not parallel: one line cannot hold both`,
+      hint: notParallelHint(odd, first, text),
+    };
+  }
+  if (odd) {
     return {
       code: "E_KEEP_MEASURE",
       message: `${capFirst(odd.phrase)} runs ${odd.vertical ? "vertically" : "horizontally"} and ${first.phrase} ${first.vertical ? "vertically" : "horizontally"}: one line cannot hold both`,
       hint: `\`${odd.text}\` and \`${first.text}\` in \`${text}\` have two orientations`,
     };
   }
-  const residuals: KeepResidual[] = lines.slice(1).map((l) => ({ target: l.text, h: diffH(l, first) }));
+  const residuals: KeepResidual[] = lines.slice(1).map((l) => ({ target: l.text, h: lineDiffH(l, first) }));
   const worst = largest(residuals)!;
   const holds = residuals.every((x) => x.h === 0);
   const out: Measured = {
@@ -1035,7 +1152,7 @@ function measureAlign(
     h: worst.h,
     ...(holds ? {} : { at: { target: worst.target } }),
     ...(node.form === "align" && residuals.length > 1 ? { residuals } : {}),
-    vertical: first.vertical,
+    ...orientationOf(first),
   };
   if (!holds) {
     const wl = lines.find((l) => l.text === worst.target)!;
@@ -1045,7 +1162,7 @@ function measureAlign(
         ? `This keep holds ${wl.phrase} on ${first.phrase}; ${wl.that} is ${abs} mm ${sideWord(first.vertical, worst.h)} the axis.${MESSAGE_TAIL}`
         : `This keep holds ${listWords(lines.map((l) => l.phrase))} on one line; ${wl.that} is ${abs} mm ${sideWord(first.vertical, worst.h)} ${first.phrase}.${MESSAGE_TAIL}`;
     out.hints = [
-      `The keep names ${codeList(lines.map((l) => l.text))}; residual ${mmText(worst.h)} mm on ${axisWord(first.vertical)} (${signWord(first.vertical)}): \`${wl.text}\` at ${mmText(wl.h)}, \`${first.text}\` at ${mmText(first.h)}.`,
+      `The keep names ${codeList(lines.map((l) => l.text))}; residual ${mmText(worst.h)} mm on ${directionOf(first)} (${signWord(first.vertical)}): \`${wl.text}\` at ${mmText(wl.h)}, \`${first.text}\` at ${mmText(first.h)}.`,
       NOTHING_MOVED(wl.text),
     ];
   }
@@ -1129,45 +1246,54 @@ function measureOffset(
       };
     }
   }
-  const d = readLine(ix, ctx, node.from, text);
+  const d = readLine(ix, ctx, node.from, text, true);
   if (isRefusal(d)) return d;
   let xh: number;
-  let xRead: { raw: number; centre: boolean };
+  let h: number;
   let xPhrase: string;
   let xText: string;
   const pt = node.x.t === "el" ? readPoint(ix, ctx, node.x, text) : undefined;
   if (isRefusal(pt)) return pt;
   if (pt) {
     // The point is doubled already (a centre), so it is put on the lattice as a centre.
-    xh = lattice(d.vertical ? pt.x : pt.y);
-    xRead = { raw: (d.vertical ? pt.x : pt.y) / 2, centre: true };
+    const o = d.oblique;
+    if (o) {
+      xh = roundCount((pt.x * 1000 * o.nx + pt.y * 1000 * o.ny) / o.len);
+      h = obliquePointH(pt, o, o.on, mm);
+    } else {
+      const twice = d.vertical ? pt.x : pt.y;
+      xh = lattice(twice);
+      h = diffH({ raw: twice / 2, centre: true }, d, mm);
+    }
     xPhrase = pt.phrase;
     xText = pt.text;
   } else {
-    const l = readLine(ix, ctx, node.x, text);
+    const l = readLine(ix, ctx, node.x, text, true);
     if (isRefusal(l)) return l;
-    if (l.vertical !== d.vertical) {
+    if (directionOf(l) !== directionOf(d)) {
       return {
         code: "E_KEEP_MEASURE",
         message: `${capFirst(l.phrase)} and ${d.phrase} are not parallel, so no offset runs between them`,
-        hint: `\`${l.text}\` and \`${d.text}\` in \`${text}\` have two orientations`,
+        hint:
+          l.oblique || d.oblique
+            ? notParallelHint(l, d, text)
+            : `\`${l.text}\` and \`${d.text}\` in \`${text}\` have two orientations`,
       };
     }
     xh = l.h;
-    xRead = l;
+    h = lineDiffH(l, d, mm);
     xPhrase = l.phrase;
     xText = l.text;
   }
   const want = halfOf(mm);
-  const h = diffH(xRead, d, mm);
-  const out: Measured = { holds: h === 0, h, vertical: d.vertical };
+  const out: Measured = { holds: h === 0, h, ...orientationOf(d) };
   if (h !== 0) {
     const stated =
       want === 0 ? `on ${d.phrase}` : `${mmText(Math.abs(want))} mm ${sideWord(d.vertical, want)} ${d.phrase}`;
     const dir = d.vertical ? (h > 0 ? "further right" : "further left") : h > 0 ? "lower" : "higher";
     out.message = `This keep holds ${xPhrase} ${stated}; it stands ${mmText(Math.abs(h))} mm ${dir} than that.${MESSAGE_TAIL}`;
     out.hints = [
-      `The keep names \`${xText}\` and \`${d.text}\`; residual ${mmText(h)} mm on ${axisWord(d.vertical)} (${signWord(d.vertical)}): \`${xText}\` at ${mmText(xh)}, \`${d.text}\` at ${mmText(d.h)}, the keep says ${mmText(want)} apart.`,
+      `The keep names \`${xText}\` and \`${d.text}\`; residual ${mmText(h)} mm on ${directionOf(d)} (${signWord(d.vertical)}): \`${xText}\` at ${mmText(xh)}, \`${d.text}\` at ${mmText(d.h)}, the keep says ${mmText(want)} apart.`,
       NOTHING_MOVED(xText),
     ];
   }

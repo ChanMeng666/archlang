@@ -74,7 +74,8 @@ number.
    ```
 
    A datum `<d>` is a rectangular room's edge or centre (`r.left`, ADR 0028 §2), `axis <label>`, or
-   a straight wall (or `<wall> segment <n>`) read as its centreline. A keep reads a datum exactly as
+   a straight wall (or `<wall> segment <n>`) read as its centreline (vertical or horizontal; oblique
+   ones by the amendment below). A keep reads a datum exactly as
    an expression in the plan would: grid-snapped, as ADR 0028 §2 resolves it. The residual, the
    difference of the values the keep compares (and its own `<mm>`), is then put on the 0.001 mm
    lattice once, by sign-symmetric rounding (`sign(v)·round(|v|·1000)/1000`), and compared in
@@ -88,6 +89,27 @@ number.
    (± t/2, on the joined wall outline) of the straight walls that span the room's whole extent, on
    each axis, counts every wall body whatever its `height` (heights measure nothing), and reports the
    walls it could not read.
+
+   *Amended 2026-12-23 (ratified by the owner):* `align` and `offset` also read a
+   straight **oblique** wall, or one oblique segment, across itself, on its normal. Nothing else
+   changes, and every keep this admits was refused before.
+   - Its two ends are put on the 0.001 mm lattice first and its direction there is reduced by the
+     gcd, so the line is the same whichever end is written first. The normal is turned so that its x
+     is positive: `+` is right of the line, as it is of a vertical one. A wall whose slant is below
+     the lattice is, there, a vertical or a horizontal line, and `align` and `offset` read it as one.
+   - Two lines compare only when their reduced directions are equal. Parallel is decided in integers
+     and is never a tolerance: the distance between two lines that are not parallel depends on where
+     it is taken. Anything else is `E_KEEP_MEASURE`, and its hint gives both normals.
+   - The value is the signed distance from the origin on the normal. The difference of two lines is
+     an exact integer over `|n|`, so the distance takes only `+ − × ÷ √` (ADR 0022 §2), and the
+     residual goes on the lattice once. A door, a window, an opening or a piece of furniture is read
+     at its centre, which is not rounded first, and compared at twice its value as any centre is.
+   - `fixed` and `on axis` still refuse an oblique wall: they name an x or a y, and it has neither.
+     `min clear` still counts it in `skipped_walls`.
+   - In the static facts (decision 6) an oblique keep's equations sit on their own axis, named by the
+     normal: `n(4,-3)`. The source implies none of them.
+   - Reading one oblique segment is charged 8 steps on top of the keep's own charge, before it is read.
+   - Not added: an angle keep, or any angular tolerance.
 
 3. **Three grades, monotone in every consequence. `hard` is the default.**
 
@@ -121,7 +143,8 @@ number.
 
 5. **Refusals are typed and never chosen around.** `E_KEEP_TARGET` (an unknown, auto-id'd or
    unplaced target, an undeclared axis, a missing level), `E_KEEP_MEASURE` (no such measure: a
-   polygon or circle room, mixed orientations, a curved or multi-segment wall, an opening's depth),
+   polygon or circle room, mixed orientations, a curved or multi-segment wall, an oblique wall outside
+   `align` and `offset`, an opening's depth),
    `E_KEEP_SELF` (a target compared with itself), `E_KEEP_PLACEMENT` (inside a `component`;
    `stacked` inside a `level` or on a single-storey plan; another form at the root of a multi-storey
    plan, raised once and without a level), `E_KEEP_VALUE` (a length outside `MODEL_RANGE_MM`, a
