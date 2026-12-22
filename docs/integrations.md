@@ -87,7 +87,7 @@ where they are: the hosted viewer page with real results from the hosted compile
 The policy is stated once, in [`seo.md`](seo.md) section 8: an agent may drive a submission form or
 publish step when the owner has asked for that listing; the owner personally does account creation,
 logins, 2FA/OTP, token and secret creation, acceptance of terms and attestations, native file
-pickers and the final submit. The state of each listing is the social ledger's generated
+pickers and the final submit. The state of each listing is the private social ledger's generated
 `ledger/_index/listings.md`; the steps below are the recipes.
 
 ### Claude plugin directory (claude.ai)
