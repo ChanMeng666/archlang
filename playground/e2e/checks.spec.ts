@@ -289,7 +289,7 @@ test.describe("checks", () => {
     /\r\n?/g,
     "\n",
   );
-  const KIT_LABEL = "Kit of Parts";
+  const KIT_LABEL = "Kit of Parts (components)";
   const FOUND_NOTHING = "Checks · default rules: nothing found";
 
   test("a plan that imports its parts is checked in both modes, and its exports stay as they were", async ({
