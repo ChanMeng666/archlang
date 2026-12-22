@@ -1,8 +1,11 @@
 /**
  * Sync the site's `/showcase` page from a checkout of the separate archlang-showcase repository.
  *
- *   npm run sync:showcase                       # reads ../archlang-showcase (a sibling checkout)
+ *   npm run sync:showcase                       # reads <workspace root>/archlang-showcase
  *   ARCHLANG_SHOWCASE_DIR=<dir> npm run sync:showcase
+ *
+ * The workspace root is `CHANMENG_ROOT`, else this repository's parent folder (a cloud session clones
+ * the sibling there with `CLOUD_SIBLINGS=archlang-showcase bash scripts/cloud-setup.sh`).
  *
  * Reads, never retypes: the gallery's sections and order from the showcase README's
  * `<!-- gallery:start -->` region (its `### ` sections and `[story](plans/<slug>/README.md)` links),
@@ -171,7 +174,17 @@ export function syncShowcase(dir: string, root = ROOT): { manifest: ShowcaseMani
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
-  const dir = resolve(process.env.ARCHLANG_SHOWCASE_DIR ?? resolve(ROOT, "..", "archlang-showcase"));
+  const dir = resolve(
+    process.env.ARCHLANG_SHOWCASE_DIR ?? resolve(process.env.CHANMENG_ROOT || resolve(ROOT, ".."), "archlang-showcase"),
+  );
+  if (!existsSync(dir)) {
+    process.stderr.write(
+      `sync-showcase: no archlang-showcase checkout at ${dir}. Clone it there ` +
+        "(`CLOUD_SIBLINGS=archlang-showcase bash scripts/cloud-setup.sh`), or set ARCHLANG_SHOWCASE_DIR " +
+        "(the checkout) or CHANMENG_ROOT (the folder that holds it).\n",
+    );
+    process.exit(1);
+  }
   const { manifest, notes } = syncShowcase(dir);
   for (const n of notes) process.stdout.write(`  ${n}\n`);
   const n = manifest.sections.reduce((k, s) => k + s.plans.length, 0);
