@@ -3336,7 +3336,7 @@ Playground 前端；第 (7) 项要动核心。#1777（[RM9.232](cards.md#rm9-232
 
 要做：把门分成两扇，`compiler.ts` 留编译，另一扇给 `describe`、`describeLevel`，各有构建入口与块；改 `core-files.mjs`、`vite.config.js` 的分组和 `test/core-files.test.ts`。量体积的脚本与门禁须把新块算进主页的两条路径，不能因为换了块名就漏算。`compile` 自己也用的 `analyze` 模块不动。公开包的导出不变。
 
-证明：`npm run size:embed` 三条路径前后实测；嵌入路径的导入图到不了 `describe.ts`，放回去测试就红；主页首次渲染前的请求数与总字节不明显增加，有实测；嵌入页与主页的 e2e 绿。落地后由协调者按 RM-D83 往下重取 `embedPathBudget`。2026-12-19 已在 #1788 问报告人是否愿意提 PR，并答应 RM9.284 合入后在那里告知；未答应前不派执行者。
+证明：`npm run size:embed` 三条路径前后实测；嵌入路径的导入图到不了 `describe.ts`，放回去测试就红；主页首次渲染前的请求数与总字节不明显增加，有实测；嵌入页与主页的 e2e 绿。落地后由协调者按 RM-D83 往下重取 `embedPathBudget`。2026-12-19 已在 #1788 告知 RM9.284 合入（#1850），报告人答复由我们来做，可以派执行者。
 
 <a id="rm9-286"></a>
 - RM9.286 · 净高读取器的评审余项（RM9.284、RM9.199 的 #1853） → done (lab)
@@ -3976,7 +3976,7 @@ RM9.325 第一项：一、`bandSagitta` 上限里 |cx| 那一半只在草稿的 
 <a id="rm9-409"></a>
 ### RM9.409 · 设计稿：室外入口台阶（discussion #1587，RM-D385） — `todo` · P2 · 设计 1 日 · opus · 依赖无
 
-[gerontec 的实例](https://github.com/ChanMeng666/archlang/discussions/1587)：入户门外一块 1500 × 1200 mm 的平台，顶面 ±0，室外地面低 310–350 mm，两级约 170 mm 的踏步，一块 300 mm 深的踏面。今天只能写成两块 `outdoor … paving`，高度只在注释里：`stair` 连接两层，只有一层的梯段报 `W_STAIR_UNMATCHED`，3D 里会升满一层。[RM-D385](rulings.md#rm-d385) 定在范围内，先出稿。
+[gerontec 的实例](https://github.com/ChanMeng666/archlang/discussions/1587)：入户门外一块 1500 × 1200 mm 的平台，顶面 ±0，室外地面低 310–350 mm，两级约 170 mm 的踏步，一块 300 mm 深的踏面。今天只能写成两块 `outdoor … paving`，高度只在注释里：`stair` 连接两层，多层图里只画在一层的梯段报 `W_STAIR_UNMATCHED`（单层图不报），报告人说 3D 里会升满一层。[RM-D385](rulings.md#rm-d385) 定在范围内，先出稿。
 
 **稿里要定。** 一、写法：比较单独的 `steps`、止于地面的 `stair`、`outdoor` 上的子句，各写出上面的实例、歧义与 spec 字节。二、图面：踏步线与 `UP`/`DN` 箭头，不印高程数字（RM-D207、RM-D188）。三、`describe()` 报级数、级高、踏面深与总高差；有 `site { ground }` 或 `terrain` 时，是否核对末级与地面。四、门开到平台上时，出入口与可达性规则怎样读。五、3D 建实心踏步，平台不悬空；栏杆是否沿用 `outdoor` 的 `rail`。六、分步落地的顺序。
 
@@ -3987,9 +3987,9 @@ RM9.325 第一项：一、`bandSagitta` 上限里 |cx| 那一半只在草稿的 
 
 [报告人](https://github.com/ChanMeng666/archlang/discussions/1575)只要厨房，却得导入整栋再在 Blender 里裁。`archlang3d view` 已有 `--storey`，`build` 没有；GLB 的节点已归在 `level:L<n>` 下。
 
-**要做。** 先给 `build` 加与 `view` 同名同义的 `--storey <n|all>`。按房间导出先写清边界再动手：共用墙归谁、门窗与家具怎样取、留边多少、切口是否封闭。写不清就只交楼层。
+**要做。** 先给 `build` 加与 `view` 同名同义的 `--storey <n|all>`（`n` 是从最低层数起的序号，不是 `level` 的编号）。按房间导出先写清边界再动手：共用墙归谁、门窗与家具怎样取、留边多少、切口是否封闭。写不清就只交楼层。
 
-**验收。** 单层输出与整栋输出里同一层的节点逐项相同；层号不存在时报错；地下室可选；不给选项时逐字节不变。只动 `packages/archlang-3d`。
+**验收。** 单层输出与整栋输出里同一层的节点逐项相同；序号超出范围时报错；地下室可选；不给选项时逐字节不变。只动 `packages/archlang-3d`。
 
 <a id="rm9-411"></a>
 ### RM9.411 · 真实住宅缺口清单的余项（discussion #1575） — `parked` · 未估 · 依赖第二位用户的同类实例，或报告人指出最痛的一项
@@ -3999,7 +3999,7 @@ RM9.325 第一项：一、`bandSagitta` 上限里 |cx| 那一半只在草稿的 
 | 项 | 现状 |
 |---|---|
 | A1–A4、D4 供暖、穿墙、风管、嵌墙设备 | 核心不做，归独立工具 [AF91](#af91)、[AF96](#af96)（[RM-D380](rulings.md#rm-d380)、#1682 的回复） |
-| B1 隐藏某件家具 | 库调用 `compile(src, { annotate: true })` 的 SVG 给每条路径带 `data-arch-id`、`data-arch-kind`；默认 SVG 与命令行没有 |
+| B1 隐藏某件家具 | 库调用 `compile(src, { annotate: true })` 的 SVG 给家具的图元带 `data-arch-id`、`data-arch-kind`；默认 SVG 与命令行没有 |
 | B2 同层多张专题图 | 未做，留在本卡 |
 | C1 木地板 | 纵缝已做（#1381）；端缝见 [RM9.385](#rm9-385) |
 | C2 烟囱 | 无元素，不计划（#1682 的回复）；用闭合墙环写的烟囱，屋面开洞与净高已认（#1947、#1949） |

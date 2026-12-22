@@ -15,12 +15,17 @@
    F='select(.user.login!="ChanMeng666" and .user.type!="Bot")'
    date -u +%FT%TZ
    gh api --paginate "$R/issues/comments?since=$W&per_page=100" --jq ".[]|$F|\"comment \(.updated_at) \(.user.login) \(.html_url)\""
-   gh api --paginate "$R/pulls/comments?since=$W&per_page=100" --jq ".[]|$F|\"review \(.updated_at) \(.user.login) \(.html_url)\""
+   gh api --paginate "$R/pulls/comments?since=$W&per_page=100" --jq ".[]|$F|\"line \(.updated_at) \(.user.login) \(.html_url)\""
    gh api --paginate "$R/issues?state=all&since=$W&per_page=100" --jq ".[]|$F|\"thread \(.updated_at) \(.state) \(.user.login) \(.html_url)\""
-   gh api --paginate "$R/discussions?sort=updated&direction=desc&per_page=100" --jq ".[]|select(.updated_at>=\"$W\")|\"discussion \(.updated_at) comments=\(.comments) \(.html_url)\""
+   gh api --paginate "$R/issues?state=all&since=$W&per_page=100" --jq '.[]|select(.pull_request)|.number' | tr -d '\r' |
+     xargs -P 6 -I{} gh api --paginate "$R/pulls/{}/reviews?per_page=100" --jq ".[]|$F|select(.submitted_at>=\"$W\")|\"review \(.submitted_at) \(.state) \(.user.login) \(.html_url)\""
+   gh api --paginate "$R/discussions?per_page=100" --jq ".[]|$F|select(.updated_at>=\"$W\")|\"discussion \(.updated_at) \(.user.login) \(.html_url)\""
+   gh api --paginate "$R/discussions?per_page=100" --jq '.[].number' | tr -d '\r' |
+     xargs -P 6 -I{} gh api --paginate "$R/discussions/{}/comments?per_page=100" --jq ".[]|$F|select(.updated_at>=\"$W\")|\"reply \(.updated_at) \(.user.login) \(.html_url)\""
+   gh api --paginate "$R/comments?per_page=100" --jq ".[]|$F|select(.updated_at>=\"$W\")|\"commit \(.updated_at) \(.user.login) \(.html_url)\""
    ```
 
-   全部是 REST，云端会话也能用。`thread` 包括外部 PR。`discussion` 一行不分是谁更新的，用 `gh api "$R/discussions/<n>/comments"` 看最后一条。没有正文评论、只点了批准或要求修改的 PR 评审不在输出里，看外部 PR 时另查 `pulls/<n>/reviews`。
+   全部是 REST，云端会话也能用。输出的种类：`comment` 正文留言，`line` 代码行评论，`thread` 外部用户开的 issue 或 PR 有变动，`review` 任一 PR 上的评审，`discussion` 外部用户开的讨论有变动，`reply` 讨论里的留言与嵌套回复，`commit` 提交上的评论。改过的旧留言也会列出。讨论逐个全读，不靠讨论自己的更新时间。**出现 `gh:` 或 `HTTP` 错误就是没查全，不抬水位线，重跑。** `hint:` 开头的行是 `gh` 的提示，不管它。看不到的：表情回应、已删除的留言、别的仓库里对我们的引用。
 2. 每条都读全文，不只看开头。一条留言常有几个问题，逐个找去处：已有的卡、新卡、直接回答，或写明不做的理由。
 3. 在下表更新或新增那一行。**每条都有了去处才能抬水位线**，两件事放在同一个 PR。来不及处理的先记进“待回复”，再抬。
 4. 回复前看 `docs/agents/orchestration.md` § Starting and closing a task，再查相关裁定。
@@ -37,15 +42,15 @@
 
 | 线程 | 对方最后留言（UTC） | 我们最后答复 | 欠什么 | 卡 | 何时再去回复 |
 |---|---|---|---|---|---|
-| [#1731](https://github.com/ChanMeng666/archlang/issues/1731) 跨层屋面，SunboX | 12-21 05:33 | 12-22 | 两片屋面之间的谷线；阁楼楼板与饰层穿出 | [RM9.314](cards.md#rm9-314)、[RM9.380](cards.md#rm9-380) | 有可试的分支时。两项都落地才关 |
-| [#1732](https://github.com/ChanMeng666/archlang/issues/1732) 不对称双坡，SunboX | 12-21 05:33 | 12-22 | 每侧的值，先衬面；山墙挑出 | [RM9.207](cards.md#rm9-207)（RM-D292、RM-D295） | 设计稿成、衬面落地时。都落地才关 |
+| [#1731](https://github.com/ChanMeng666/archlang/issues/1731) 跨层屋面，SunboX | 12-21 05:33 | 12-22 | 烟囱已验（RM9.312）。欠两片屋面之间的谷线；阁楼楼板与饰层穿出 | [RM9.314](cards.md#rm9-314)、[RM9.380](cards.md#rm9-380) | 有可试的分支时。两项都落地才关 |
+| [#1732](https://github.com/ChanMeng666/archlang/issues/1732) 不对称双坡，SunboX | 12-21 05:33 | 12-22 | 矛盾警告已验（RM9.208）。欠每侧的值，先衬面，再两坡；山墙挑出 | [RM9.207](cards.md#rm9-207)（RM-D292、RM-D295） | 设计稿成、衬面落地时。都落地才关 |
 | [#1734](https://github.com/ChanMeng666/archlang/issues/1734) 屋顶平面图（已关），SunboX | 12-21 13:56 | 12-22 | 地下室矮墙使图被拒；零点说明的链接 | [RM9.378](cards.md#rm9-378)、[RM9.379](cards.md#rm9-379) | 有可试的分支时，请他用整栋房子复测 |
 | [#1878](https://github.com/ChanMeng666/archlang/issues/1878) 阁楼楼梯（已关），SunboX | 12-20 08:57 | 12-21 | 四处提示 | [RM9.355](cards.md#rm9-355) | 有可试的版本时 |
 | [#1733](https://github.com/ChanMeng666/archlang/issues/1733) 阁楼边线（已关），SunboX | 12-19 18:27 | 12-22 | 整面山墙缺失时，文档说法会误导 | [RM9.382](cards.md#rm9-382) | 文档改好时 |
 | [#1909](https://github.com/ChanMeng666/archlang/issues/1909) 与现状图比较，gerontec | 12-20 12:42 | 12-22 | 说明哪些楼层没比；比较屋面；推导状态的设计稿 | [RM9.381](cards.md#rm9-381)、[RM9.308](cards.md#rm9-308)、[RM9.309](cards.md#rm9-309) | 设计稿成时贴链接。屋面比较落地且设计定案才关 |
 | [#1980](https://github.com/ChanMeng666/archlang/issues/1980) 工业提升门，gerontec | 12-20（开帖） | 12-20 | 设计稿 | [RM9.340](cards.md#rm9-340)（RM-D367） | 稿成时贴链接，请他按真门核对 |
-| [#1788](https://github.com/ChanMeng666/archlang/issues/1788) 嵌入页首载，gerontec | 12-19 10:10 | 12-19 | 移出 `describe()` 并重取预算；他最后一条说由我们做，无须再答 | [RM9.284](cards.md#rm9-284)、[RM9.285](cards.md#rm9-285) | 落地时关 |
-| [#1608](https://github.com/ChanMeng666/archlang/issues/1608) 屋面窗与屋架，gerontec | 12-20 07:30 | 12-19 | 3D 里屋面窗的洞与框；屋架留社区包 | [RM9.282](cards.md#rm9-282)（RM-D244、RM-D245） | 落地时关。他最后一条是确认，无须再答 |
+| [#1788](https://github.com/ChanMeng666/archlang/issues/1788) 嵌入页首载，gerontec | 12-19 10:10 | 12-19 | 移出 `describe()` 并重取预算；他最后一条说由我们做，无须再答 | [RM9.285](cards.md#rm9-285)（RM9.284 已合，12-19 已告知） | 落地时关 |
+| [#1608](https://github.com/ChanMeng666/archlang/issues/1608) 屋面窗与屋架，gerontec | 12-20 07:30 | 12-19 | 屋面窗已合（RM9.146）。欠 3D 里的洞与框；屋架留社区包 | [RM9.282](cards.md#rm9-282)（RM-D244、RM-D245） | 落地时关。他最后一条是确认，无须再答 |
 | [#1985](https://github.com/ChanMeng666/archlang/issues/1985) 收录 hausverwaltung（已关），gerontec | 12-20 21:33 | 12-22 | 他给的配图还没用上 | [RM9.412](cards.md#rm9-412) | 图上线时 |
 | [讨论 #1587](https://github.com/ChanMeng666/archlang/discussions/1587) 室外台阶，gerontec | 12-15（开帖） | 12-22 | 设计稿 | [RM9.409](cards.md#rm9-409)（RM-D385） | 稿成时贴链接 |
 
@@ -53,8 +58,9 @@
 
 | 线程 | 对方最后留言（UTC） | 我们最后答复 | 等什么 | 卡 |
 |---|---|---|---|---|
-| [#1605](https://github.com/ChanMeng666/archlang/issues/1605) 推拉门在 3D 里停开，gerontec | 12-15（开帖） | 12-18 | 他的 PR | [RM9.145](cards.md#rm9-145)（RM-D243） |
+| [#1605](https://github.com/ChanMeng666/archlang/issues/1605) 推拉门在 3D 里停开，gerontec | 12-15（开帖） | 12-18 | 双扇已合（RM9.144）。等他的 PR；3D 停开落地才关 | [RM9.145](cards.md#rm9-145)（RM-D243） |
 | [#532](https://github.com/ChanMeng666/archlang/issues/532) 楼梯止于扇形踏步（已关），gerontec | 11-13 13:24 | 11-14 | 他的 PR；不提就由我们排，在 #532 贴链接 | [ST.4](cards.md#st-4) |
+| [#1146](https://github.com/ChanMeng666/archlang/pull/1146) 外部编辑器用的尺寸刻度（已合），LB-Mike | 12-04 前 | 12-04 | 不等他的话；PS4.10 落地后他的编辑器可用 `dims` | [PS4.10](../plan-soundness/cards.md#fork-editor-evidence) |
 | [讨论 #1575](https://github.com/ChanMeng666/archlang/discussions/1575) 真实住宅的缺口清单，gerontec | 12-14（开帖） | 12-22 | 剩下的几项里哪一项最痛 | [RM9.410](cards.md#rm9-410)、[RM9.411](cards.md#rm9-411) |
 | [讨论 #1924](https://github.com/ChanMeng666/archlang/discussions/1924) 真实住宅展示，gerontec | 12-19（开帖） | 12-22 | 可否把他的房子作为真实项目的例子链接。**没同意前不引用** | 无 |
 
