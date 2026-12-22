@@ -57,9 +57,8 @@ const asidePaintOverTitleBlock = () => {
 };
 
 test.describe("the On this page outline is bounded by its own column", () => {
-  // /reference: a long page whose outline FITS the viewport. /errors: 130 outline
-  // entries, so the aside scrolls internally — the case a `max-height` regression
-  // would break. /showcase: short enough that the outline is nowhere near the fold.
+  // /reference and /errors: 82 and 130 outline entries, so the aside scrolls internally —
+  // the case a `max-height` regression would break. /showcase: short enough that the outline is nowhere near the fold.
   for (const route of ["/reference", "/errors", "/showcase"]) {
     for (const viewport of WIDE) {
       test(`nothing from the aside paints over the title block — ${route} @ ${viewport.width}`, async ({ page }) => {

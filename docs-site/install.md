@@ -32,10 +32,10 @@ The second line prints a version number when the install worked.
 To try ArchLang without installing it, write `npx -y @chanmeng666/archlang` wherever this page writes
 `archlang`.
 
-::: warning Type `archlang`, not `arch`
-The package also installs the short name `arch`. Linux, macOS and Git Bash already have another
-command with that name, so this site never uses it. If npm stops with `EEXIST` and names `arch`, that
-command is in the way: use the `npx` form above instead.
+::: warning
+Type `archlang`, not `arch`. The package also installs the short name `arch`, but
+Linux, macOS and Git Bash already have another command with that name. If npm stops with `EEXIST` and
+names `arch`, that command is in the way: use the `npx` form above instead.
 :::
 
 ## 3. Draw your first plan
