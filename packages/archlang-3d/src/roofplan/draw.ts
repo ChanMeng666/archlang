@@ -27,7 +27,16 @@ import type { Storey } from "../scene3d/build.js";
 import type { Assumption, Pt, Scene3D, Um } from "../scene3d/types.js";
 import { type DrawOptions, type DrawResult, levelFigure, MAX_VIEW_LOOKS, zeroOf } from "../section/draw.js";
 import { boxesMeet, boxOf, heightAt, heightOf, sideOf } from "./geometry.js";
-import { type Cover, HIDE_UM, type LevelMark, type RoofPlan, type RoofRef, roofPlan, crossesPane } from "./plan.js";
+import {
+  type CountShares,
+  type Cover,
+  HIDE_UM,
+  type LevelMark,
+  type RoofPlan,
+  type RoofRef,
+  roofPlan,
+  crossesPane,
+} from "./plan.js";
 
 export const ROOF_PLAN_TITLE: Words = { zh: "屋顶平面图", en: "Roof plan" };
 /** The dash (mm on the sheet) of the outer wall face under a roof. */
@@ -45,6 +54,8 @@ export const TEXT_CLEAR = 0.4;
 const OFFSETS = [0.8, 2, 3.5] as const;
 const NORTH_TEXT = 3.5;
 const SLIDES = [0, 1, -1, 2, -2] as const;
+/** A refusal names a kind of input that makes at least one look in this many of the count (`CountShares`). */
+const NAMED_ONE_IN = 10;
 
 const MM = 1000;
 type Rect = [number, number, number, number];
@@ -297,20 +308,21 @@ function draw(source: string, opts: DrawOptions, suggest: boolean, count?: Place
   const { scene, storeys } = plan;
   const none = () => (suggest ? noRoof(source, opts, scene, storeys) : refuse("E3D_NO_ROOF", "no roof planes"));
   if (!scene.levels.some((l) => l.roofs.some((r) => (r.planes ?? []).length > 0))) return none();
-  const rp = roofPlan(scene, MAX_VIEW_LOOKS);
+  const shares: CountShares = { lowerFaces: 0, wallTops: 0 };
+  const rp = roofPlan(scene, MAX_VIEW_LOOKS, shares);
   if ("invalidJoin" in rp) return refuse("E3D_PLAN_ERRORS", rp.message);
-  const over = (looks: number, advice: string) =>
-    refuse(
-      "E3D_VIEW_TOO_LARGE",
-      `this roof plan would be charged at least ${looks} looks, over the limit of ${MAX_VIEW_LOOKS}; nothing is drawn. ${advice}`,
-    );
-  if ("tooLarge" in rp) {
-    const tips = ["Use fewer roof planes, or fewer that overlap, or simplify their outlines."];
-    if (scene.levels.length > 1) tips.push("Lower storeys also contribute wall outlines.");
-    if (scene.levels.some((l) => l.walls.some((w) => w.heightAuthored && w.footprint.length)))
+  const over = (looks: number, advice: string) => {
+    const tips = [advice];
+    if (shares.lowerFaces * NAMED_ONE_IN >= looks) tips.push("Lower storeys also contribute wall outlines.");
+    if (shares.wallTops * NAMED_ONE_IN >= looks)
       tips.push("Check walls with an explicit height, which add wall tops to the count.");
-    return over(rp.looks, tips.join(" "));
-  }
+    return refuse(
+      "E3D_VIEW_TOO_LARGE",
+      `this roof plan would be charged at least ${looks} looks, over the limit of ${MAX_VIEW_LOOKS}; nothing is drawn. ${tips.join(" ")}`,
+    );
+  };
+  if ("tooLarge" in rp)
+    return over(rp.looks, "Use fewer roof planes, or fewer that overlap, or simplify their outlines.");
   if (rp.outlineOnly.length === scene.levels.reduce((n, l) => n + l.roofs.length, 0)) return none();
   const budget = new PlacementBudget(rp.looks, count);
   try {
