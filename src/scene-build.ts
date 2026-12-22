@@ -182,7 +182,12 @@ const NO_THICKNESSES: ReadonlySet<number> = new Set();
  * and a fence take no part in either (card SR7.1). A site plan's chain crosses the
  * garden it stands in; it no longer runs past the far edge of the garden.
  */
-function synthDims(ir: ResolvedPlan, sizes: RenderSizes, registry: Registry = BUILTIN_RUNTIME.registry): LaidDims {
+function synthDims(
+  ir: ResolvedPlan,
+  sizes: RenderSizes,
+  registry: Registry = BUILTIN_RUNTIME.registry,
+  shared?: Map<number, RDim>,
+): LaidDims {
   const dims: RDim[] = [];
   let chained: ReadonlySet<Side>;
   // The thicknesses a walls chain already states: `walls` letters no figure for them.
@@ -190,7 +195,7 @@ function synthDims(ir: ResolvedPlan, sizes: RenderSizes, registry: Registry = BU
   if (ir.autoDims === "walls") ({ sides: chained, stated } = synthWallChains(ir, sizes, dims));
   else {
     chained = synthGbChains(ir, sizes, dims);
-    synthCurveDims(ir, dims);
+    synthCurveDims(ir, dims, shared);
   }
   const thickness: ThicknessFigure[] = [];
   if (ir.autoDims === "walls" || ir.autoDims === "all")
@@ -1424,6 +1429,7 @@ export function drawScene(
   // The `dims auto` chains, kept apart: `drawnElements` is what the label fit reads, and a chain is
   // no element of the plan. Read only by `attachSceneParts`.
   const autoDims: ElementNodes[] = [];
+  const sharedCurves = new Map<number, RDim>();
   // Annotate-only lookups, built once. `roomLabels` answers "which room is this piece of
   // furniture in, and what is that room called" without a second scan per element;
   // `primaried` enforces the ONE-primary-per-id law across the whole scene rather than
@@ -1592,7 +1598,7 @@ export function drawScene(
     const dimDef = registry.byKind.get("dim");
     if (dimDef) {
       const dimCtx = ctxFor("dim");
-      const laid = synthDims(ir, sizes, runtime.registry);
+      const laid = synthDims(ir, sizes, runtime.registry, sharedCurves);
       thicknessLaid = laid.thickness;
       chains = chainLines(laid.dims, sizes, work);
       for (const dm of laid.dims) {
@@ -1897,7 +1903,14 @@ export function drawScene(
   attachSceneWalls(scene, demolished.length > 0 ? [...standing, ...demolished] : ir.walls);
   if (rooms.length) AREA_ROOMS.set(scene, rooms);
   attachSceneParts(scene, drawnElements, autoDims, registry);
-  DRAWN_AUTO_DIMS.set(scene, { dims: autoDims.map((e) => e.el as RDim), unplaced: unplacedThickness });
+  // Read the one surviving call-out in its original slot for drafting lint. A thickness
+  // figure may have moved or disappeared, but those always follow every curve.
+  let nextAuto = 0;
+  const layout = Array.from(
+    { length: autoDims.length + sharedCurves.size },
+    (_, i) => sharedCurves.get(i) ?? (autoDims[nextAuto++]!.el as RDim),
+  );
+  DRAWN_AUTO_DIMS.set(scene, { dims: layout, unplaced: unplacedThickness });
   DRAWN_LEADERS.set(scene, leaders);
   return scene;
 }

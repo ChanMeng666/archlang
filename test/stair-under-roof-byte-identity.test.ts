@@ -57,7 +57,7 @@ const BASELINE: [string, string][] = [
   ["examples/garden-house.arch", "0731eb94199e4e0e63ddc14fa09135a738932ecb58ee04eab74aa8742321307f"], // RM9.299: dryer, fridge redrawn (was a22be6d9) — lint work on the new marks 14605 → 14614. RM9.299: the bicycle redrawn (was 1bef36de)
   // RM9.299: fridge redrawn (was 3ce7c1a5) — lint work on the new marks 3152 → 3121
   ["examples/garden-loft.arch", "75cb61ec8ccb99fcee73cc2a908e21ea3a532da55cb0c71fad1602e35636a277"],
-  ["examples/hexagon-pavilion.arch", "848edfc64561d381c09b55610c0fcb8a2dd658c7957def23d9e9fc3c4b5fdecd"],
+  ["examples/hexagon-pavilion.arch", "cacc16dadef2666396e5be2f2cdba66865933e333f31bed3e988606a681d0d21"], // RM9.367: remove duplicate φ6000 (was 848edfc6)
   // RM9.299: dishwasher, dryer, fridge redrawn (was a1c3842c) — lint work on the new marks 14239 → 14231
   ["examples/hillside-villa.arch", "742778c46e1ef39e9670da5b7626074f95f93668d9ad9f0fe27dcc78c91691e2"],
   ["examples/imports.arch", "0d6e470b94e921870ed529f3d190cd6f50a1e235f07fe9d0a039ec8930e4149c"],
@@ -65,7 +65,7 @@ const BASELINE: [string, string][] = [
   // RM9.299: fridge redrawn (was 1fd90218) — lint work on the new marks 2103 → 2139
   ["examples/laneway-house.arch", "a726597b1d5d5c3f423721eed1774ce057cf0ce83539aacf8d451ab9db05ba79"],
   // RM9.299: fridge redrawn (was 88d30042) — lint work on the new marks 7431 → 7541
-  ["examples/library.arch", "2023cea31a015206d9214298c58de384bf3a07a46d3b51df5377341d6a55d969"],
+  ["examples/library.arch", "e038f310de5f795aff079cf8f9c4d78e63ab0de2f2cec20e7871047b6538cab2"], // RM9.367: remove duplicate R8000 and φ16000 (was 2023cea3)
   ["examples/materials.arch", "22684d75b139e909c192622b28ccecf154598fddfd211d6f561535a717e315b8"],
   ["examples/museum-wing.arch", "d1f084134b53bcaf8485d2786c13fa7e3cd5d4fce307b339c580ba8a480a48c8"],
   ["examples/museum-wings.arch", "398434401fb5c4986ab1ebc4c1f2aa872b1f675f739116aba83ec812ee02002b"],

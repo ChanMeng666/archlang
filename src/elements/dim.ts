@@ -5,7 +5,7 @@
 import type { DimNode, DimRef, ExprPoint, Point, SegmentSelect, SheetTextNode } from "../ast.js";
 import { DIM_REFS } from "../ast.js";
 import type { Expr } from "../expr.js";
-import { standingWalls } from "../expr.js";
+import { chargeSteps, standingWalls } from "../expr.js";
 import { evaluateIn } from "../evaluator.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";
 import type { CadPart, SceneNode } from "../scene.js";
@@ -332,6 +332,7 @@ export const dim: ElementDef = {
     let from = ctx.evalPt(n.from);
     let to = ctx.evalPt(n.to);
     let derivedText: string | undefined;
+    let curve: RDim["_curve"];
     if (n.curve) {
       const measured = measureCurve(n, ctx);
       if (!measured) {
@@ -348,6 +349,7 @@ export const dim: ElementDef = {
       from = measured.from;
       to = measured.to;
       derivedText = measured.text;
+      curve = measured.curve;
     }
     if (n.ref) {
       const dir = unit(sub(to, from));
@@ -383,6 +385,7 @@ export const dim: ElementDef = {
       text: n.text !== undefined ? ctx.evalStr(n.text) : derivedText,
       span: n.span,
     };
+    if (curve) r._curve = curve;
     // Carried for the `W_DIM_INSIDE` lint fix (which sees the IR, not the AST):
     // the whole statement re-emitted with its endpoints swapped. A CURVE call-out has no
     // written endpoints to swap (they are derived), so it gets no fix text — the lint
@@ -465,6 +468,7 @@ export const dim: ElementDef = {
       to: t.point(el.to),
       offset: reflected ? 0 - el.offset : el.offset,
     };
+    if (el._curve) out._curve = { ...el._curve, target: t.nsId(el._curve.target) };
     if (reflected !== (el._mirror === true)) out._mirror = true;
     else delete out._mirror;
     return out;
@@ -483,7 +487,10 @@ export const dim: ElementDef = {
  * the dim's written (zero) points so the rest of the plan still draws. Nothing is guessed:
  * an ambiguous multi-arc wall is an error, not a pick.
  */
-function measureCurve(n: DimNode, ctx: ResolveCtx): { from: Point; to: Point; text: string } | null {
+function measureCurve(
+  n: DimNode,
+  ctx: ResolveCtx,
+): { from: Point; to: Point; text: string; curve: NonNullable<RDim["_curve"]> } | null {
   const c = n.curve!;
   const err = (message: string): null => {
     ctx.diag({
@@ -499,7 +506,9 @@ function measureCurve(n: DimNode, ctx: ResolveCtx): { from: Point; to: Point; te
     if (!room) return err("names no room in this plan");
     if (!room.circle) return err("names a room that is not circular — `diameter` measures a `room circle`");
     const { c: centre, r } = room.circle;
+    chargeSteps(1);
     return {
+      curve: { target: room.id },
       from: { x: centre.x - r, y: centre.y },
       to: { x: centre.x + r, y: centre.y },
       text: diameterText(r, fmt2),
@@ -543,7 +552,20 @@ function measureCurve(n: DimNode, ctx: ResolveCtx): { from: Point; to: Point; te
     return err(`has ${arcSegs.length} arc edges — add \`segment <n>\` to say which one`);
   }
   const arc = seg.arc!;
-  return { from: arc.center, to: arcPointAt(arc, 0.5), text: radiusText(arc.r, fmt2) };
+  chargeSteps(1);
+  return {
+    curve: { target: seg.wallId, segment: seg.index },
+    from: arc.center,
+    to: arcPointAt(arc, 0.5),
+    text: radiusText(arc.r, fmt2),
+  };
+}
+
+/** One storey at a time. Use exact, ordered stations: a turn can reverse a diameter.
+ *  No segment means a room diameter. A literal two-point dim has no such target. */
+function curveKey(dm: RDim, instance: string | undefined, target: string, segment?: number): string {
+  chargeSteps(1 + target.length + (instance?.length ?? 0) + (dm.text?.length ?? 0));
+  return JSON.stringify([instance, target, segment, dm.from.x, dm.from.y, dm.to.x, dm.to.y, dm.text]);
 }
 
 /**
@@ -561,8 +583,25 @@ function measureCurve(n: DimNode, ctx: ResolveCtx): { from: Point; to: Point; te
 export function synthCurveDims(
   ir: { walls: readonly RWall[]; elements: readonly ResolvedElement[]; sheetText?: SheetTextNode },
   dims: RDim[],
+  shared?: Map<number, RDim>,
 ): void {
   const { mm } = sheetText(ir.sheetText?.entries);
+  // Index only possible matches. Auto call-outs have zero offset and the unreflected
+  // text side. Missing provenance (e.g. literal points from Plan JSON) keeps both.
+  let written: Map<string, RDim> | undefined;
+  for (const el of ir.elements) {
+    if (el.kind !== "dim" || !el._curve || el.offset !== 0 || el._mirror) continue;
+    const key = curveKey(el, el._instance, el._curve.target, el._curve.segment);
+    written ??= new Map();
+    written.set(key, el);
+  }
+  function emit(dm: RDim, target: RWall | RRoom, segment?: number): void {
+    const match = written?.get(curveKey(dm, target._instance, target.id, segment));
+    // The line still crosses the floor. Keep its slot in the overlap reader's layout,
+    // without a second set of strokes, sheet bounds or CAD part.
+    if (match) shared?.set(dims.length + shared.size, match);
+    else dims.push(dm);
+  }
   const seen = new Set<string>();
   for (const w of ir.walls) {
     for (const s of segmentsOfWall(w)) {
@@ -570,7 +609,8 @@ export function synthCurveDims(
       const key = `${fmt2(s.arc.center.x)}|${fmt2(s.arc.center.y)}|${fmt2(s.arc.r)}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      dims.push(mkDim(s.arc.center, arcPointAt(s.arc, 0.5), 0, radiusText(s.arc.r, mm)));
+      // Claim the automatic arc first, even when the author already drew this leader.
+      emit(mkDim(s.arc.center, arcPointAt(s.arc, 0.5), 0, radiusText(s.arc.r, mm)), w, s.index);
     }
   }
   for (const el of ir.elements) {
@@ -587,7 +627,7 @@ export function synthCurveDims(
     }
     const c = (el as RRoom).circle;
     if (!c || !(c.r > 0)) continue;
-    dims.push(mkDim({ x: c.c.x - c.r, y: c.c.y }, { x: c.c.x + c.r, y: c.c.y }, 0, diameterText(c.r, mm)));
+    emit(mkDim({ x: c.c.x - c.r, y: c.c.y }, { x: c.c.x + c.r, y: c.c.y }, 0, diameterText(c.r, mm)), el);
   }
 }
 
