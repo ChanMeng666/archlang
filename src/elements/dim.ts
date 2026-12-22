@@ -1,6 +1,8 @@
 /** `dim [faces|clear] (x,y)->(x,y) [offset N] [text "…"]` — dimension line with ticks + length,
  *  or `dim radius <wallId> [segment <n>]` / `dim diameter <roomId>` — a GB/T curve call-out
- *  whose geometry and text are DERIVED from the referenced element. */
+ *  whose geometry and text are DERIVED from the referenced element.
+ *  The step meter charges one step per resolved curve target and one per matching key
+ *  plus the lengths of its target ID, instance path and text, before key construction. */
 
 import type { DimNode, DimRef, ExprPoint, Point, SegmentSelect, SheetTextNode } from "../ast.js";
 import { DIM_REFS } from "../ast.js";
