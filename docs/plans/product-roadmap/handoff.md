@@ -11,7 +11,7 @@
 
 ## 2. 下一步
 
-**先读[复核前的取卡顺序](v3.md#before-review)（[RM-D389](rulings.md#rm-d389)），与下文冲突时以它为准。** 等 LB-Mike 的 PR：[RM9.424](cards.md#rm9-424) 与 PS4.9 斜墙 `keep`（[RM-D390](rulings.md#rm-d390)）。等所有者：[RM9.416](cards.md#rm9-416) 准备好后的 npm 首版。
+**先读[复核前的取卡顺序](v3.md#before-review)（[RM-D389](rulings.md#rm-d389)），与下文冲突时以它为准。** 等 LB-Mike 的 PR：[RM9.424](cards.md#rm9-424) 与 [RM9.426](cards.md#rm9-426)（[RM-D390](rulings.md#rm-d390)）。等所有者：[RM9.416](cards.md#rm9-416) 准备好后的 npm 首版。
 
 [3D 可选展示](v3.md#presentation-3d)（RM-D376、377）暂缓。先保加载、低端电脑与手机流畅。
 

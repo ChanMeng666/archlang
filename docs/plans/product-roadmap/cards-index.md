@@ -215,7 +215,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.138 | 阳台栏杆与 3D 栏杆的余项（RM9.133、RM9.134 评审） | `todo` | 依赖无 |  | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-138) |
 | RM9.139 | 净高事实的余项（RM9.73 评审） | `todo` | 依赖无 | RM-D230 | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-139) |
 | RM9.141 | `W_ROOM_UNREACHABLE` 的余项（gerontec #1600 评审） | `todo` | 依赖无 |  | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-141) |
-| RM9.145 | 3D `--doors plan` 按 `open` 停开推拉门（#1605 第 2 部分，gerontec 的 PR） | `todo` | 依赖无 | RM-D243 | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-145) |
+| RM9.145 | 3D `--doors plan` 按 `open` 停开推拉门（#1605 第 2 部分） | `todo` | 依赖 RM9.282 先合（同改 3D 网格） | RM-D243 RM-D393 | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-145) |
 | RM9.151 | 分析预算按层计，十层相加没有上界 | `todo` | 依赖无 |  | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-151) |
 | RM9.153 | 其余偏慢的 lint 规则 | `todo` | 依赖无 |  | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-153) |
 | RM9.159 | stdio 的 `ast` 先建完整棵树再查 4 MiB 上限 | `todo` | 依赖无 | RM-D258 | 等待触发（不排期） / 量得出首次编辑与采用（2026-12-13 插入） | [↗](cards.md#rm9-159) |
@@ -361,8 +361,9 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.421 | 楼梯可以不画栏杆，或只画一侧（#2066） | `todo` | 依赖 spec 余量；`[语法]` |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-421) |
 | RM9.422 | 文档站：安装页与右侧目录的第二级（#2057、#2061） | `todo` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-422) |
 | RM9.423 | 把 gerontec 的真实房子作为例子链接（讨论 #1924） | `todo` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-423) |
-| RM9.424 | 两道墙的 L 形转角按斜接画（FS.4，#2058） | `todo` | 依赖无（[RM-D390](rulings.md#rm-d390) 已同意修订 ADR 0027） | RM-D143 RM-D299 RM-D390 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-424) |
+| RM9.424 | 两道墙的 L 形转角按斜接画（FS.4，#2058） | `todo` | 依赖无（[RM-D390](rulings.md#rm-d390) 已同意修订 ADR 0027） | RM-D143 RM-D299 RM-D390 RM-D393 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-424) |
 | RM9.425 | 3D：靠墙的楼梯不因墙上有窗而多出栏杆（#2068） | `todo` | 依赖 RM9.418 先合（同改 `mesh/build.ts`） |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-425) |
+| RM9.426 | 斜墙的 `keep align` 与 `keep offset`（#2059） | `todo` | 依赖无（[RM-D390](rulings.md#rm-d390) 已同意修订 ADR 0033） | RM-D390 RM-D393 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-426) |
 | RM9.414 | 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） | `todo` | 依赖无 | RM-D245 RM-D300 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-414) |
 | RM9.386 | 核对五个官方扩展与主仓库互用的文件并防止新增越界 | `parked` | 依赖无 | RM-D389 | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-386) |
 | RM9.387 | Playground 经公开入口导出 GLB | `parked` | 依赖 RM9.386 | RM-D389 | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-387) |
