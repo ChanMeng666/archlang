@@ -1092,7 +1092,9 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   refitPending = false;
   // Every render waiting on this request or an older one is over: the drawing is at least theirs.
   const ok = result.errors.length === 0;
-  onScreen = knobMoving ? undefined : { key, seq: req.seq, ok };
+  // An import that was not read may be a library that failed to load: the same source asks again.
+  const unread = result.diagnostics.filter((d) => d.code === "E_IMPORT_NOT_FOUND");
+  onScreen = knobMoving || unread.length > 0 ? undefined : { key, seq: req.seq, ok };
   // In the order they were made, so what each does next happens in that order too.
   while (renderWaiters.length > 0 && renderWaiters[0]!.seq <= req.seq)
     renderWaiters.shift()!.resolve({ ok, seq: req.seq });
@@ -1151,7 +1153,10 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
     // The drawing on screen is the last good plan's: it dims (`data-stale`, after a moment, so a
     // half-typed statement does not flicker it), and so does a Checks list of it.
     if (hasDrawing) root.dataset.stale = "";
-    checks?.broken();
+    checks?.broken(
+      refit,
+      unread.map((d) => d.message),
+    );
     return false; // keep last good preview
   }
   delete root.dataset.stale;
@@ -1183,7 +1188,7 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   if (checks && reviewWanted()) {
     if (knobMoving) checks.pending();
     else {
-      const ringed = checks.overlay(displaySvg, source, activeLevel);
+      const ringed = checks.overlay(displaySvg, source, activeLevel, req.files);
       if (checksOn) displaySvg = ringed;
     }
   }

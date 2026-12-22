@@ -21,17 +21,27 @@ import { type Diagnostic, diagnosticToJson } from "archlang";
 import { reviewSheetAndWarnings } from "archlang/review";
 import { type Box, HIGHLIGHT_CLASS, highlightMarkup, ringsOverlay, withOverlay } from "./checks-overlay.js";
 import { escapeHtml } from "./escape.js";
+import { worldOf } from "./lib-world.js";
+import type { LibFiles } from "./libs.js";
 import { CHECKS_SAMPLE } from "./samples.js";
 
 export interface ChecksPanel {
-  /** `svg` (the drawing about to be shown) with the rings of `source`'s findings over it. */
-  overlay(svg: string, source: string, level: number | null): string;
+  /**
+   * `svg` (the drawing about to be shown) with the rings of `source`'s findings over it. `files` is
+   * the library that drawing's own request compiled with (`CompileRequest.files`), so the review
+   * reads the imports the drawing read (card RM9.356).
+   */
+  overlay(svg: string, source: string, level: number | null, files: LibFiles | undefined): string;
   /** After the drawing is shown: put back the highlight of the chosen finding. */
   shown(): void;
   /** The drawing is moving (a knob being dragged): the list waits for it to settle. */
   pending(): void;
-  /** The source does not compile: the list is of the last good plan (dimmed), or, if it never had one, says why it is empty. */
-  broken(): void;
+  /**
+   * The source does not compile. A half-typed edit (`unread` empty) leaves the last good plan's
+   * findings listed, dimmed like its drawing. A list with nothing to dim, another plan (`other`) and
+   * an import that was not read (`unread`: those errors) say it is not checked, never an old verdict.
+   */
+  broken(other: boolean, unread: readonly string[]): void;
   /** Show or hide the list (the toggle). */
   setVisible(on: boolean): void;
   /** Put the list in `host` (edit mode's Checks tab), or back over the drawing (`null`). */
@@ -101,8 +111,9 @@ export function mountChecks({
 
   let findings: Finding[] = [];
   let chosen: number | null = null;
-  /** The source and storey the list and `rings` were made for. */
+  /** The source and storey the list and `rings` were made for ("": none), and the library. */
   let key = "";
+  let keyFiles: LibFiles | undefined;
   /** The overlay for `key`: a re-render of the same plan (a theme, Paths) reuses it. */
   let rings: string | null = null;
 
@@ -123,16 +134,26 @@ export function mountChecks({
     profileNote.textContent = p === "" ? "" : `Lint uses the "${p}" profile; Checks reads the default rules.`;
   }
 
-  function renderList(note?: string) {
+  /** Nothing checked is on the list, and the next good drawing is checked afresh. */
+  function clear(notes: readonly string[]) {
+    key = "";
+    keyFiles = undefined;
+    findings = [];
+    chosen = null;
+    rings = null;
+    renderList(notes);
+  }
+
+  function renderList(notes?: readonly string[]) {
     const count = findings.length;
-    head.textContent = note
+    head.textContent = notes
       ? `Checks · ${CHECKS_RULES}`
       : count === 0
         ? `Checks · ${CHECKS_RULES}: nothing found`
         : `Checks · ${CHECKS_RULES}: ${count} finding${count === 1 ? "" : "s"}`;
     noteProfile();
-    list.innerHTML = note
-      ? `<li class="checks-note">${escapeHtml(note)}</li>`
+    list.innerHTML = notes
+      ? notes.map((t) => `<li class="checks-note">${escapeHtml(t)}</li>`).join("")
       : count === 0
         ? `<li class="checks-note">No findings here. ` +
           `<button type="button" class="checks-try" data-sample="${escapeHtml(CHECKS_SAMPLE)}">Try “${escapeHtml(CHECKS_SAMPLE)}” →</button></li>`
@@ -169,24 +190,23 @@ export function mountChecks({
   });
 
   return {
-    overlay(svg, source, level) {
+    overlay(svg, source, level, files) {
       panel.classList.remove("checks-pending");
       const next = `${level}\u0000${source}`;
       // The same plan and storey (a theme, the Paths overlay): the same findings and rings, and
       // the list is left as it is, so a choice and the keyboard focus in it survive.
-      if (next === key) {
+      if (next === key && files === keyFiles) {
         noteProfile();
         return rings === null ? svg : withOverlay(svg, rings);
       }
-      key = next;
-      chosen = null;
-      const r = reviewSheetAndWarnings(source, level === null ? {} : { level });
+      const r = reviewSheetAndWarnings(source, { ...worldOf(files), ...(level === null ? {} : { level }) });
       if ("kind" in r) {
-        findings = [];
-        rings = null;
-        renderList(r.kind === "errors" ? NOT_CHECKED : "No such storey.");
+        clear([r.kind === "errors" ? NOT_CHECKED : "No such storey."]);
         return svg;
       }
+      key = next;
+      keyFiles = files;
+      chosen = null;
       findings = r.sheet.marks.map((m, i) => ({
         n: m.n,
         code: m.code,
@@ -204,9 +224,11 @@ export function mountChecks({
     pending() {
       panel.classList.add("checks-pending");
     },
-    broken() {
-      panel.classList.add("checks-pending");
-      if (key === "") renderList(NOT_CHECKED);
+    broken(other, unread) {
+      if (other || unread.length > 0 || findings.length === 0) {
+        panel.classList.remove("checks-pending");
+        clear([NOT_CHECKED, ...unread]);
+      } else panel.classList.add("checks-pending");
     },
     setVisible(on) {
       panel.hidden = !on;

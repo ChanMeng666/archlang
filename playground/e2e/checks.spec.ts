@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import type * as Core from "../../dist/index.js";
@@ -8,6 +9,8 @@ import {
   expectPlanNamed,
   gotoEdit,
   openShare,
+  pickPlan,
+  setEditorSource,
   shareHash,
   waitForPlan,
   watchStatus,
@@ -278,5 +281,71 @@ test.describe("checks", () => {
     await expect(page.locator("html")).toHaveAttribute("data-mode", "view");
     await expect(page.locator(".pz-viewport .checks")).toBeVisible();
     await expect(overlay(page)).toHaveCount(1);
+  });
+
+  // Card RM9.356: the review reads the library the drawing read. It used to compile without one, so
+  // every import of this plan was E_IMPORT_NOT_FOUND and Checks said the plan does not compile.
+  const KIT = readFileSync(new URL("../../examples/showcase/kit-of-parts.arch", import.meta.url), "utf8").replace(
+    /\r\n?/g,
+    "\n",
+  );
+  const KIT_LABEL = "Kit of Parts";
+  const FOUND_NOTHING = "Checks · default rules: nothing found";
+
+  test("a plan that imports its parts is checked in both modes, and its exports stay as they were", async ({
+    page,
+  }) => {
+    await page.goto(`/${await shareHash(KIT)}`);
+    await waitForPlan(page);
+    const before = await copySvg(page);
+    await turnOn(page);
+    await expect(page.locator(".checks-head")).toHaveText(FOUND_NOTHING);
+    await expect(overlay(page)).toHaveCount(1);
+    expect(await copySvg(page)).toBe(before);
+    await page.goto("about:blank");
+    await gotoEdit(page, await shareHash(KIT));
+    await page.locator("#tab-checks").click();
+    await expect(page.locator("#checksView .checks-head")).toHaveText(FOUND_NOTHING);
+  });
+
+  test("an imported plan's one missing window is ringed and listed; an import that is not there is named", async ({
+    page,
+  }) => {
+    const missing = KIT.replace(/^ *window casement on r_bed2\.top.*\n/m, "");
+    expect(missing).not.toBe(KIT);
+    await gotoEdit(page, await shareHash(missing));
+    await checksBtn(page).click();
+    await expect(page.locator(".pz-stage svg g.pg-checks-tags circle")).toHaveCount(1);
+    await page.locator("#tab-checks").click();
+    await expect(items(page)).toHaveCount(1);
+    await expect(items(page).locator("code")).toHaveText("W_BEDROOM_NO_WINDOW");
+    await expect(items(page)).toContainText("Bedroom 2");
+    await setEditorSource(page, KIT);
+    await expect(page.locator(".checks-head")).toHaveText(FOUND_NOTHING);
+    // A real import error stays one: named, and never "nothing found".
+    await setEditorSource(page, KIT.replace("lib/bathrooms.arch", "lib/nope.arch"));
+    await expect(page.locator(".checks-list")).toContainText("lib/nope.arch");
+    await expect(page.locator(".checks-head")).toHaveText("Checks · default rules");
+    await setEditorSource(page, KIT);
+    await expect(page.locator(".checks-head")).toHaveText(FOUND_NOTHING);
+  });
+
+  test("a library that fails to load leaves no old verdict, and the same plan recovers when asked again", async ({
+    page,
+  }) => {
+    let down = true;
+    await page.route(/\/assets\/bundled-libs-[\w-]+\.js$/, (r) => (down ? r.abort() : r.continue()));
+    await page.goto("/");
+    await waitForPlan(page);
+    await turnOn(page);
+    await expect(page.locator(".checks-head")).toHaveText(FOUND_NOTHING);
+    await pickPlan(page, KIT_LABEL);
+    await expect(page.locator(".checks-list")).toContainText("not checked");
+    await expect(page.locator(".checks-head")).toHaveText("Checks · default rules");
+    down = false;
+    await checksBtn(page).click();
+    await checksBtn(page).click();
+    await expect(page.locator(".checks-head")).toHaveText(FOUND_NOTHING);
+    await expect(page.locator('.pz-stage svg [data-arch-kind="furniture"]').first()).toBeAttached();
   });
 });
