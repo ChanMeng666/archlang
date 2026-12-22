@@ -2,6 +2,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+// @ts-expect-error — zero-dependency .mjs with JSDoc types, no declaration file
 import { later, PACKAGES, parseArgs, prRefusals, runState } from "../scripts/release-ship.mjs";
 
 const SHA = "a".repeat(40);
