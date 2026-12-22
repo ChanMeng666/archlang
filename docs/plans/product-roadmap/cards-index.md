@@ -372,6 +372,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.406 | 两条不同工具链做同条件离线试交付 | `todo` | 依赖 RM9.404、RM9.405 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-406) |
 | RM9.407 | 准备独立开放协作与版本治理 | `todo` | 依赖 RM9.406 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-407) |
 | RM9.408 | 复议是否公开跨工具比较 | `parked` | 依赖 RM9.407、独立复核与所有者批准 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-408) |
+| RM9.409 | 局部详图齐全时，整套交付仍能查出漏件 | `parked` | 依赖 RM9.403 |  | 独立开放的行业 Benchmark | [↗](cards.md#rm9-409) |
 
 ## Closed cards (tombstones)
 
