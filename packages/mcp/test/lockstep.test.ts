@@ -125,7 +125,7 @@ describe("core dep range ↔ the core's version", () => {
   it("release.yml runs the gate before the shim publish, under the same condition", () => {
     const yml = readText(resolve(REPO, ".github", "workflows", "release.yml"));
     const gate = yml.indexOf("npx tsx packages/mcp/scripts/check-core-exports.ts");
-    const core = yml.indexOf("run: npm publish --provenance --access public");
+    const core = yml.indexOf("run: npm publish --ignore-scripts --provenance --access public");
     const shim = yml.indexOf("run: npm publish -w packages/mcp");
     expect(gate, "release.yml no longer runs check-core-exports.ts").toBeGreaterThan(-1);
     expect(core).toBeGreaterThan(-1);
