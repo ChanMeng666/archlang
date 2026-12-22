@@ -181,17 +181,22 @@ jump, and `vitepress@1.6.4` pins `vite ^5.4.14` — it shares the one hoisted `v
 vitest 2 today, but `vitest` 5 wants `vite` 8, so (b) will **split** that tree rather than fix
 `vitepress`. (c) clears only on a `vitepress` release.
 
-**Residual after (a), grouped by why — 13 advisories (re-measured 2026-10-03; 7 on 2026-09-04),
-all dev-only:**
+**Residual after (a), grouped by why (re-measured 2026-12-23; `npm audit`: 6, 3 high and 3 moderate, all
+dev-only, `--omit=dev` 0):**
 
 | root | sev | why it stays |
 |---|---|---|
-| `@vscode/vsce` (was also `secretlint`, `globby`, `fast-glob`, `micromatch`, `braces`) | moderate | The `braces` advisory (GHSA-vfj7-8cjw-p6xm) was withdrawn upstream on 2026-10-23, and `secretlint`, `globby`, `fast-glob`, `micromatch`, `braces` left the tree with the `@vscode/vsce` 4 bump (2026-12-10). What stays: `@vscode/vsce` via its own `minimatch` (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4); the fix is `minimatch` 11, outside vsce 4.1.1's `^10.2.6`, so it waits for a vsce release |
-| `vitest`, `@vitest/coverage-v8` | critical | needs the `vitest` 5 MAJOR — job (b) |
-| `vite` | high | ditto (via `vitest` 2's `vite ^5.0.0`) |
-| `@vitest/mocker`, `vite-node` | moderate | ditto |
-| `esbuild` | moderate | **two nodes, only one fixable by (b)** — tsup's `0.27.7` has no fix in tsup 8 |
-| `vitepress` | moderate | `fixAvailable: false`; accepted — its only `via` is `vite`, and it pins `vite ^5.4.14` |
+| `vitest`, `@vitest/mocker`, `@vitest/coverage-v8` | moderate | GHSA-82fw-gwwq-j7x9 and GHSA-qxg6-89mg-rqv8 are fixed only in vitest 4.1.12 and later, which drops Node 18: the owner keeps Node 18 (RM-D282, RM-D308). Both need a reachable dev server running `mockerPlugin()`/`interceptorPlugin()` or browser mode; nothing here uses either |
+| `parse5`, `jsdom`, `@types/jsdom` | high | GHSA-wp8c-jm64-5g84; the fix npm offers is a `jsdom` major |
+
+Outside npm, `e2e/requirements-render.txt` pins `pillow` 13.0.0, the newest release, and GHSA-rr9w-vmjp-9cg9
+has no fixed release yet. It needs `ImageMath` on an untrusted image; this repository never calls it, and the
+file is a local-only render CI never installs. Bump the pin when a fixed Pillow is out.
+
+Root `overrides` carry three fixes that the parents' ranges do not reach. Drop each once its parent asks for
+a fixed version itself: `tinypool` 2 under `vitest` 3 (its `engines` leave out Node 18, but its code runs there:
+the Node 18 legs are the proof), `minimatch` 11 under `@vscode/vsce`, and `minimatch` 11 with `glob` 14 under
+`test-exclude` (nightly coverage, Node 22).
 
 **A separate finding, not a vulnerability — RESOLVED 2026-09 by the hosting migration:**
 `docs-site/.vercel/.env.production.local` held a JWT. It was gitignored (by a `.vercel` line in
