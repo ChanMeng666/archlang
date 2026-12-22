@@ -135,12 +135,15 @@ A merge does not establish a package release.
    `--land` needs `reviewed <train head>`, except for one member (same rule) and a train of low-tier
    members only. Reverse this if a break reaches `main` that reading the merged head would have caught.
 
-Code PRs land by merge train (`npm run train`): one full CI run for several reviewed PRs. Before merging
-anything into `main`, check for an open `train/*` PR and do not move
-`main` under it (`--search "head:train/"` can miss a train opened minutes ago; run this, one line):
+Code PRs land by merge train (`npm run train`): one full CI run for several reviewed PRs. A Claude
+cloud session cannot run it (its proxy refuses GraphQL): there, land PRs one at a time until the train
+runs as a workflow (`cloud.md` § Merging). Before merging anything into `main`, check for an open
+`train/*` PR and do not move `main` under it (`--search "head:train/"` can miss a train opened minutes
+ago; run this, one line; the second is the REST form):
 
 ```bash
 gh pr list --state open -L 100 --json number,headRefName -q '[.[]|select(.headRefName|startswith("train/"))|.number]'
+gh api "repos/ChanMeng666/archlang/pulls?state=open&per_page=100" -q '[.[]|select(.head.ref|startswith("train/"))|.number]'
 ```
 
 One train at a time across sessions. Never name an ordinary same-repo branch `train/…`.

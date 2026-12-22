@@ -392,3 +392,4 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D381 | 3D 和 Kitchen 都读核心的公开接口，是否都要独立建仓 | 所有者方向。 | §6.142 |  |  | [↗](rulings.md#rm-d381) |
 | RM-D382 | 其他四个官方基础扩展是否也准备独立维护 | 所有者要求“把这四个官方基础扩展的工程解耦工作纳入ArchLang的开发规划”。 | §6.143 |  |  | [↗](rulings.md#rm-d382) |
 | RM-D383 | 是否启动独立开放的跨工具行业评测 | 推翻 RM-D307，正式启动独立开放的行业 Benchmark。 | §6.143 | RM-D307 |  | [↗](rulings.md#rm-d383) |
+| RM-D384 | 本机不再开发之后，各车道、列车与发版怎么走 | 所有者决定（2026-12-22）：ArchLang 的全部工作改在云端代理上做，本机不再开发。 | §6.143 |  |  | [↗](rulings.md#rm-d384) |

@@ -175,7 +175,7 @@ export function syncShowcase(dir: string, root = ROOT): { manifest: ShowcaseMani
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   const dir = resolve(
-    process.env.ARCHLANG_SHOWCASE_DIR ?? resolve(process.env.CHANMENG_ROOT || resolve(ROOT, ".."), "archlang-showcase"),
+    process.env.ARCHLANG_SHOWCASE_DIR || resolve(process.env.CHANMENG_ROOT || resolve(ROOT, ".."), "archlang-showcase"),
   );
   if (!existsSync(dir)) {
     process.stderr.write(

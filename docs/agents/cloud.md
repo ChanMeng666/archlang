@@ -1,6 +1,6 @@
 # Working in the cloud
 
-Every ArchLang session is a cloud session (owner decision 2026-12-22): a fresh Ubuntu VM cloned from
+Every maintainer session is a cloud session (owner decision, RM-D384): a fresh Ubuntu VM cloned from
 GitHub, on Claude Code cloud, Codex cloud or Grok Build. Nothing runs on the owner's machine; the
 owner gives approvals only (§ Owner-only). GitHub Actions is the deterministic backbone: required
 checks, the merge train, scheduled jobs and owner-gated releases.
@@ -13,7 +13,7 @@ checks, the merge train, scheduled jobs and owner-gated releases.
 | Codex cloud | Parallel implementation of well-scoped cards; `@codex review` as an extra P0/P1 net, never the review of record | `codex/<card>-<slug>` |
 | Grok Build cloud | Research and competitor work (in the growth repository), browser visual QA of deployed previews | `grok/<card>-<slug>` |
 | Grok Bot | Syncs and logged-in browser work (directories, the OpenAI directory upload), only on the owner's schedule and approved text | none |
-| GitHub Actions | Required checks (`ci.yml`, CodeQL), the train (`train.yml`), deploys, scheduled jobs, owner-gated publishing | `train/<stamp>` |
+| GitHub Actions | Required checks (`ci.yml`, CodeQL), the merge train (a workflow, once `train.yml` lands), deploys, scheduled jobs, publishing | `train/<stamp>` |
 | Owner | Approvals: releases, paid evals, money, secrets, repo settings, sends | none |
 
 Coordination, for every platform:
@@ -32,11 +32,13 @@ Coordination, for every platform:
 ## Session setup
 
 - Point the platform's setup at `bash scripts/cloud-setup.sh` (Claude: the environment's setup script;
-  Codex: the install script; Grok Build: `install` in `.cursor/environment.json`). It runs `npm ci` and
+  Codex: the install script; Grok Build: the environment's install command). It runs `npm ci` and
   `npm run build`, and with `--playwright` installs Chromium. `CLOUD_SIBLINGS="archlang-lab
   archlang-showcase"` clones those beside this checkout (`CHANMENG_ROOT`, default the parent folder),
   through `gh` or a `GH_TOKEN` header. `npm run backlog:archive` and `npm run sync:showcase` find the
-  siblings there and stop with a message when one is absent.
+  siblings there and stop with a message when one is absent. A `GH_TOKEN` in the environment
+  authenticates git and `gh` directly, past the proxy's refusals: the owner sets it, fine-grained,
+  Contents read-only, limited to the sibling repositories.
 - Raise the Bash tool timeout for builds (`BASH_DEFAULT_TIMEOUT_MS`, `BASH_MAX_TIMEOUT_MS` in the
   environment): the default two minutes kills `check:quick` on a cold tree.
 - **The session's gate is `npm run check:quick`** (+ `npm run docs:build` after a `docs/*.md` or site
@@ -55,15 +57,17 @@ below, and none of them may be routed around (wrappers, other shells, env vars, 
 
 Enforced by GitHub whatever the session loads:
 
-- A hand-edited generated file: CI's drift check (`Node 22 checks`, a required check) fails it.
+- A hand-edited generated file: CI's drift check (in the required `Node 22` and `Windows (tests + drift)`
+  checks) fails it.
 - A push to `main`, a force push to `main`, a merge past red or missing checks: branch protection
   (PR required, admins included, strict required checks).
-- A merge onto a red `main` through the train: `train.yml` refuses it (`scripts/main-red.mjs`).
 
 Advisory (the session keeps them itself; the hooks enforced them on the owner's machine):
 
-- Run no heavy suite in the session (above): it costs usage and proves nothing CI does not.
-- Before a direct merge, read `main`'s newest `ci.yml` push run
+- Run no heavy suite in the session (above): it costs usage and proves nothing CI does not. The one
+  exception: the lines `.claude/commands/release-check.md` marks `#allow-local-heavy release gate`, run
+  only by the session that holds the owner's yes for that release.
+- No merge onto a red `main` (once `train.yml` lands, the train refuses one itself). Before a direct merge, read `main`'s newest `ci.yml` push run
   (`gh api "repos/ChanMeng666/archlang/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=1"`)
   and open `ci-red` issues; merge onto red only the PR that is the fix, and say so in the PR.
 - No filtered snapshot update (`vitest -u -t`, a scoped `-u` on `fixture-byte-identity`; the owner sanctions any update):
@@ -85,7 +89,8 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
 
 - Create, push or delete a tag (a `v*` tag publishes through `release.yml`); create a GitHub
   Release; dispatch `release.yml`, `publish-openvsx.yml`, `eval-live.yml` or any publish workflow;
-  approve a pending deployment.
+  approve a pending deployment. The one exception: the owner's yes for one release lets the session
+  that holds it run that release's steps (§ Releases).
 - `npm publish`, and anything on npmjs, the VS Code Marketplace, Open VSX, the OpenAI or Claude
   directories, Hugging Face, Google Search Console, DigitalOcean or Neon.
 - `eval:live`, `eval:fidelity-live`, `dataset:model-authoring -- submit`.
@@ -112,24 +117,28 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
   (never GitHub's branch update, which stales generated artifacts; `commands.md` § Merging a PR), then
   waits for CI on the new head and, at medium/high, a fresh `reviewed` line (or the re-pin its `law 3:`
   line prints).
-- Several code PRs waiting at once ride the train, which runs in GitHub Actions (`commands.md`
-  § Merging a PR): the coordinator dispatches `train.yml` over REST. While `train.yml` is not on `main`
-  or cannot run (its token is an owner action), land them one at a time as above and tell the owner.
+- Several code PRs waiting at once ride the train (`commands.md` § Merging a PR). A Claude cloud
+  session cannot run `npm run train` (GraphQL); the train becomes a GitHub Actions workflow
+  (`train.yml`, dispatched over REST) once that lands with its owner-made token. Until then land them
+  one at a time as above, and tell the owner.
 - Once a PR merges or closes, stop watching it: a watched PR wakes the thread and spends usage.
 
-## Releases: the cloud prepares, the owner approves
+## Releases: the cloud prepares, the owner decides
 
 - A cloud session may prepare the release PR: target version from npm and tags (never a doc),
   `CHANGELOG.md` section, version bump, `npm run release:pin`, `npm run gen:all`, `check:quick`.
   It stops at "ready to release vX.Y.Z" and does not merge that PR.
-- After the owner's yes for that release, the owner merges the release PR and creates the `v<version>`
-  tag on that merge commit of `main` (GitHub's "Draft a new release" creates the tag; `release.yml` then
-  publishes and skips the existing Release), and dispatches `publish-openvsx.yml` on the tag. A session
-  watches `release.yml` and checks each item of `.claude/commands/release-check.md` that reads state.
-  The OpenAI directory upload is browser work for Grok Bot or the owner. One yes covers one release.
+- The owner's yes for that release (one yes, one release, quoted in the release PR) lets one session
+  walk `.claude/commands/release-check.md`: merge the release PR directly (never through the train),
+  wait until the merge commit's `ci.yml` push run is full and green, create the `v<version>` tag on that
+  commit over REST (`gh api repos/ChanMeng666/archlang/git/refs -f ref=refs/tags/v<version> -f sha=<full
+  sha>`; the tag's push event starts `release.yml` as the owner, which writes the Release from the
+  changelog only after npm has the packages), watch it, then dispatch `publish-openvsx.yml` on the tag.
+  The OpenAI directory upload is browser work for Grok Bot or the owner. A failed run is re-run once its
+  cause is fixed; it never publishes from another commit.
 - Planned, waiting on owner actions: a `release` GitHub environment whose required reviewer is the
-  owner, holding the only token that may create a tag; a dispatch-only tag workflow that runs in it, so
-  the owner's approval of that deployment is the release decision and no session can tag.
+  owner, holding the only token that may create a tag, and a dispatch-only tag workflow that runs in it,
+  so the owner's approval of that deployment is the release decision and no session can tag at all.
 - There is deliberately no tag ruleset. `scripts/release-guard.sh` publishes only a tag that equals
   `v` + `package.json`'s version, on a commit of `main` whose required checks are all green and whose
   `CHANGELOG.md` has that version's heading, so a stray tag publishes nothing new; a ruleset cannot tell
@@ -164,7 +173,8 @@ the Projects docs describe it at the time of writing; the UI labels may move.
 Cloud work counts against the plan's model usage. These limits are owner rulings (product-roadmap
 `rulings.md`, cloud-first split; the review-model rule, RM-D171):
 
-- At most 3 Claude threads at once unless the owner says otherwise (RM-D194); one thread per card.
+- At most 3 Claude threads at once, at most 2 Codex executors, at most 5 executors across platforms,
+  unless the owner says otherwise (RM-D194, RM-D384); one thread per card.
 - New work after a thread has sat idle for more than an hour goes to a fresh thread with a short
   handoff: resuming an old thread re-reads its whole conversation.
 - Attach only the repositories a task needs. Every attached repository's `CLAUDE.md`, rules, skills and

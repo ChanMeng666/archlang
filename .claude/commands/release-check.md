@@ -6,8 +6,8 @@ disable-model-invocation: true
 # Release check
 
 Walk it before pushing a `v*` tag and report each item pass/fail with the evidence observed. It
-only verifies: push nothing. A cloud session walks it after the owner's yes for the release; merging
-the release PR, the tag and the publish dispatches stay the owner's (`docs/agents/cloud.md` § Releases).
+only verifies: push nothing. Only the session that holds the owner's yes for this release walks it and
+then runs the release steps (`docs/agents/cloud.md` § Releases).
 
 ## Checklist
 
@@ -17,7 +17,7 @@ the release PR, the tag and the publish dispatches stay the owner's (`docs/agent
    npm view @chanmeng666/archlang version
    npm view @chanmeng666/archlang-3d version
    git tag --sort=-v:refname | head
-   gh release list --limit 3
+   gh api "repos/ChanMeng666/archlang/releases?per_page=3" -q '.[].tag_name'
    grep -m3 '^## ' CHANGELOG.md
    ```
 
@@ -71,7 +71,7 @@ the release PR, the tag and the publish dispatches stay the owner's (`docs/agent
 3. **CHANGELOG.md has an entry for the new version**, and
    `node scripts/changelog-section.mjs <version>` exits 0 with the section body. A new sheet-level
    statement is called out there, because a consumer that strips or owns the sheet layer must learn it.
-   The section becomes the GitHub Release body word for word: read it as published text against the
+   `release.yml` makes it the GitHub Release body word for word: read it as published text against the
    release tree (an entry written before later merges can go stale or contradict another).
 
 4. **`package.json` `repository.url` owner is byte-exact `ChanMeng666`** (provenance fails with E422
@@ -104,8 +104,9 @@ the release PR, the tag and the publish dispatches stay the owner's (`docs/agent
    PR's full run (`scripts/release-ci-run.mjs`). A records-only push run is neither, so tag a commit
    whose push run ran in full; the bump commit changes `package.json`, so its run is never records-only.
 
-   The version-bump PR lands directly (one up-to-date green PR) or as a one-member train
-   (`docs/agents/commands.md` § Merging a PR); tag the resulting `main` commit when its push run is green.
+   The version-bump PR lands directly (one up-to-date green PR), merged by the session that holds the
+   owner's yes, never through the train; tag the resulting `main` commit when its push run is full and
+   green.
 
 6. **Built artifacts** (CI's `builds` job; run them if it has not run), in a fresh checkout of the
    release branch with its own `npm ci` (`bash scripts/cloud-setup.sh`;

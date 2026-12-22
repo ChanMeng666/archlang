@@ -75,8 +75,8 @@ the checkout and changed files, evidence, open decisions and which delivery step
   `REVIEW.md`'s blocker list and the file's own header. "Small and reversible" does not make a loosening
   the coordinator's call: put it to the owner with the residual risk; a loosening the owner delegates is
   recorded as delegated, and the old state stays restorable.
-- **A review fix that adds a "check against all the others" loop proves it bounded with a work-count test**,
-  never a timing: such a fix once made a source under 1 KB compile for minutes.
+- **A review fix that adds a "check against all the others" loop proves it bounded with a work-count test**
+  (a regex: timed on about 200 kB, `REVIEW.md`): such a fix once made a source under 1 KB compile for minutes.
 - **A read-only brief that allows the CLI says where output goes** (stdout or the agent's scratch, never the
   repository): `archlang compile <file> -f json` without `-o` writes beside the source, and a per-level probe
   rewrites committed SVGs. Run probes on a copy; read `git status --short` after the agent returns.

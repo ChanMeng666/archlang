@@ -259,17 +259,22 @@ function otherTrackedLines() {
 
 function main() {
   const args = process.argv.slice(2);
-  const arg = (n) => (args.includes(n) ? args[args.indexOf(n) + 1] : undefined);
+  const arg = (n) => {
+    if (!args.includes(n)) return undefined;
+    const v = args[args.indexOf(n) + 1];
+    if (!v || v.startsWith("--")) throw new Error(`${n} needs a value`);
+    return v;
+  };
   const lab = resolve(
-    arg("--lab") ??
-      process.env.ARCHLANG_LAB_DIR ??
+    arg("--lab") ||
+      process.env.ARCHLANG_LAB_DIR ||
       join(process.env.CHANMENG_ROOT || resolve(ROOT, ".."), "archlang-lab"),
   );
   const dry = args.includes("--dry");
   const date = arg("--date") ?? new Date().toISOString().slice(0, 10);
-  if (!dry && !existsSync(join(lab, "backlog-archive.md")))
+  if (!dry && !existsSync(join(lab, ".git")))
     throw new Error(
-      `no archlang-lab checkout at ${lab} (no backlog-archive.md). Clone it there ` +
+      `no archlang-lab checkout at ${lab}. Clone it there ` +
         "(`CLOUD_SIBLINGS=archlang-lab bash scripts/cloud-setup.sh`), or pass --lab <path>, " +
         "or set ARCHLANG_LAB_DIR (the checkout) or CHANMENG_ROOT (the folder that holds it).",
     );
