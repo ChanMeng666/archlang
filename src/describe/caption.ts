@@ -24,7 +24,7 @@ import { outlineRoomTotal } from "../analyze/room-union.js";
 import { roomCurveCount, roomEdges } from "../geometry/room-ring.js";
 import { VERTEX_EPS } from "../geometry/polygon.js";
 import { segmentsOfWall } from "../geometry.js";
-import type { RElement, ResolvedPlan, RRoom } from "../ir.js";
+import type { RDoor, ResolvedPlan, ROpening, RRoom } from "../ir.js";
 import { fmt2 } from "../num-format.js";
 import { r2 } from "./shared.js";
 import type { RoomSummary, SceneSummary } from "./types.js";
@@ -161,25 +161,28 @@ export function roomAreaFigures(r: RRoom, bands: readonly NetAreaBand[]): Pick<R
  */
 function captionSource(ir: ResolvedPlan, tol: number): CaptionSource {
   return withNetAreaBudget(() => {
-    const of = <K extends RElement["kind"]>(kind: K) =>
-      ir.elements.filter((e): e is Extract<RElement, { kind: K }> => e.kind === kind);
-    const roomEls = of("room");
-    const doorEls = of("door");
+    const roomEls = ir.elements.filter((e): e is RRoom => e.kind === "room");
+    const doorEls = ir.elements.filter((e): e is RDoor => e.kind === "door");
+    const openingEls = ir.elements.filter((e): e is ROpening => e.kind === "opening");
     const bands = storeyNetAreaBands(ir.walls);
-    const rooms = roomEls.map((r) => ({ id: r.id, label: r.label, ...roomAreaFigures(r, bands) }));
+    const rooms = roomEls.map((r) => ({
+      id: r.id,
+      ...(r.label !== undefined ? { label: r.label } : {}),
+      ...roomAreaFigures(r, bands),
+    }));
     const { entrances } = buildDoorAccessGraph(
       roomEls,
       doorEls,
       tol,
       undefined,
-      of("opening"),
+      openingEls,
       openRunsOf(ir, tol),
       outdoorsOf(ir),
     );
     const totals = {
       rooms: rooms.length,
       doors: doorEls.length,
-      windows: of("window").length,
+      windows: ir.elements.filter((e) => e.kind === "window").length,
       floor_area_m2: outlineRoomTotal(rooms, (r) => r.area_m2, ir._roomUnions?.all),
     };
     return { plan: ir.name, rooms, totals, access: { entrances } };
@@ -216,7 +219,7 @@ type CaptionSource = Omit<CaptionInput, "entrances" | "building"> & { access: { 
 /**
  * The building's floor area: sum the printed storey totals, lowest first, and round once.
  */
-const buildingFloorArea = (storeys: readonly CaptionSource[]): number =>
+export const buildingFloorArea = (storeys: readonly Pick<CaptionSource, "totals">[]): number =>
   r2(storeys.reduce((n, s) => n + s.totals.floor_area_m2, 0));
 
 /** Each storey's {@link buildCaption}, led by the building's figures. */

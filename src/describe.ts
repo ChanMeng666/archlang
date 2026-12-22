@@ -50,7 +50,13 @@ import type {
 import type { PlanNode, Point } from "./ast.js";
 import type { CeilingFacts } from "./datum.js";
 import { polygonArea, polygonBounds } from "./geometry/polygon.js";
-import { type CaptionAreaBasis, buildCaption, captionBasis, storeyCaptions } from "./describe/caption.js";
+import {
+  buildCaption,
+  buildingFloorArea,
+  type CaptionAreaBasis,
+  captionBasis,
+  storeyCaptions,
+} from "./describe/caption.js";
 import { voidPieces } from "./elements/void.js";
 import { storeyNetAreaBands, withNetAreaBudget } from "./analyze/net-area-memo.js";
 import { grossInternalArea } from "./analyze/gross-area.js";
