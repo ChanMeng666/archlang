@@ -53,7 +53,7 @@
 | [#1608](https://github.com/ChanMeng666/archlang/issues/1608) 屋面窗与屋架，gerontec | 12-20 07:30 | 12-19 | 屋面窗已合（RM9.146）。欠 3D 里的洞与框；屋架留社区包 | [RM9.282](cards.md#rm9-282)（RM-D244、RM-D245） | 落地时关。他最后一条是确认，无须再答 |
 | [#1985](https://github.com/ChanMeng666/archlang/issues/1985) 收录 hausverwaltung（已关），gerontec | 12-20 21:33 | 12-22 | 他给的配图还没用上 | [RM9.413](cards.md#rm9-413) | 图上线时 |
 | [讨论 #1587](https://github.com/ChanMeng666/archlang/discussions/1587) 室外台阶，gerontec | 12-15（开帖） | 12-22 | 设计稿 | [RM9.410](cards.md#rm9-410)（RM-D385） | 稿成时贴链接 |
-| [#1146](https://github.com/ChanMeng666/archlang/pull/1146) 外部编辑器用的尺寸刻度（已合），LB-Mike | 12-04（PR） | 12-04 | Plan JSON 的 `dims`，他的编辑器要用 | [PS4.10](../plan-soundness/cards.md#fork-editor-evidence) | 落地时 |
+| [#1146](https://github.com/ChanMeng666/archlang/pull/1146) 外部编辑器用的尺寸刻度（已合），LB-Mike | 12-04（PR） | 12-04 | Plan JSON 带上 `keep`，他的编辑器要用（`dims` 已有，他在 PR 正文里确认） | [PS4.10](../plan-soundness/cards.md#fork-editor-evidence) | 落地时 |
 
 ## 等对方
 
