@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- `archlang3d build --storey <n|all>` exports one storey to GLB at its original height.
+  As in `view`, 1 selects the lowest storey, including a cellar. The default is still the whole building.
+
 ### Fixed
 
 - A roof plan can now draw the gable over 20 low cellar walls from #1734 within the existing work limit.

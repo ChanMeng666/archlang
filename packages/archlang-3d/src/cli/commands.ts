@@ -22,6 +22,7 @@ import { buildMesh, DOOR_POSES, type DoorPose } from "../mesh/build.js";
 import type { Mesh3D } from "../mesh/types.js";
 import { makeNodeWorld } from "../node.js";
 import { loadChromium, PLAYWRIGHT_MISSING } from "../replay/chromium.js";
+import { type ReplayView, storeysOf } from "../replay/timeline.js";
 import { SWIFTSHADER_ARGS } from "../replay/video.js";
 import { ARCHLANG_3D_VERSION } from "../scene3d/build.js";
 import type { Scene3D } from "../scene3d/types.js";
@@ -99,6 +100,13 @@ export function doorPose(v: string | true | undefined): DoorPose {
   throw new Usage(`--doors takes ${DOOR_POSES.join(" or ")}`);
 }
 
+/** The same one-based ordinal for a replay and a GLB, independent of the plan's level numbers. */
+export function parseStorey(value: string | true | undefined): ReplayView {
+  if (value === "all") return value;
+  if (typeof value === "string" && /^[1-9]\d*$/.test(value)) return Number(value);
+  throw new Usage("--storey takes a storey number (1 = the lowest) or all");
+}
+
 function onePlan(cmd: string, p: Parsed): string {
   if (p.positional.length === 0) throw new Usage(`${cmd}: no input given`);
   if (p.positional.length > 1) throw new Usage(`${cmd}: unexpected argument "${p.positional[1]}"`);
@@ -135,8 +143,8 @@ const summary = (checks: CheckResult[]) => ({
 });
 
 /** Per storey: elevation, storey height and the element counts (distinct ids per kind). */
-function sceneFacts(scene: Scene3D, mesh: Mesh3D) {
-  const levels = scene.levels.map((lv) => {
+function sceneFacts(storeys: Scene3D["levels"], mesh: Mesh3D) {
+  const levels = storeys.map((lv) => {
     const ids = (kind: string) =>
       new Set(mesh.nodes.filter((n) => n.level === lv.level && n.kind === kind).map((n) => n.id)).size;
     return {
@@ -175,6 +183,10 @@ async function cmdBuild(p: Parsed): Promise<number> {
   if (format !== "glb" && format !== "scene3d") throw new Usage("--format takes glb or scene3d");
   const json = p.flags.has("--json");
   const strict = p.flags.has("--strict");
+  const storey = parseStorey(p.flags.get("--storey") ?? "all");
+  // Scene3D is the input to meshing. A carried roof can refer to a different storey.
+  if (format === "scene3d" && storey !== "all")
+    throw new Usage("build: --storey <n> selects GLB nodes (use -f glb). Scene3D needs the whole plan.");
   const tol = curveTol(p);
   const doors = doorPose(p.flags.get("--doors"));
   let out = p.flags.get("--out") as string | undefined;
@@ -201,11 +213,24 @@ async function cmdBuild(p: Parsed): Promise<number> {
     return 2;
   }
   const checks: CheckResult[] = [checkScene(b.scene)];
+  // Build once with all neighbours present. Keep the chosen level's original coordinates, order and hidden roof.
+  let mesh = b.mesh;
+  let levels = b.scene.levels;
+  if (storey !== "all") {
+    const available = storeysOf(mesh);
+    const level = available[storey - 1];
+    if (level === undefined) {
+      const n = available.length;
+      throw new Usage(`--storey ${storey}: the plan has ${n} ${n === 1 ? "storey" : "storeys"}`);
+    }
+    mesh = { ...mesh, nodes: mesh.nodes.filter((node) => node.level === level) };
+    levels = levels.filter((lv) => lv.level === level);
+  }
   let bytes: Uint8Array;
   if (format === "glb") {
-    checks.push(checkShells(b.mesh));
-    bytes = await writeGlb(b.mesh);
-    checks.push(...(await checkGlb(bytes, b.mesh)));
+    checks.push(checkShells(mesh));
+    bytes = await writeGlb(mesh);
+    checks.push(...(await checkGlb(bytes, mesh)));
   } else {
     bytes = new TextEncoder().encode(`${JSON.stringify(b.scene, null, 2)}\n`);
   }
@@ -242,7 +267,7 @@ async function cmdBuild(p: Parsed): Promise<number> {
     input: { path: input, levels: b.scene.levels.length },
     doors,
     outputs: [{ path: out, format, bytes: bytes.byteLength, sha256: sha256(bytes) }],
-    scene: sceneFacts(b.scene, b.mesh),
+    scene: sceneFacts(levels, mesh),
     assumptions: b.mesh.assumptions,
     diagnostics,
     verify: { ...summary(checks), warnings: diagnostics.length },

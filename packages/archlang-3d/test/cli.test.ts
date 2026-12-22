@@ -97,6 +97,21 @@ describe("archlang3d manifest", () => {
     expect(r.err).toContain("-o <out.html> is required");
   });
 
+  it("build and view advertise the same storey argument and reject malformed ordinals before reading", async () => {
+    for (const cmd of ["build", "view"]) {
+      const flag = COMMANDS.find((c) => c.name === cmd)?.flags.find((f) => f.flag === "--storey");
+      expect(flag?.arg).toBe("<n|all>");
+      for (const value of [[], ["0"], ["-1"], ["1.5"], ["01"], ["alll"]]) {
+        const r = await cli([cmd, "missing.arch", "--storey", ...value]);
+        expect(r.code).toBe(3);
+        expect(r.err).toContain("--storey");
+      }
+    }
+    const scene = await cli(["build", "missing.arch", "-f", "scene3d", "--storey", "1"]);
+    expect(scene.code).toBe(3);
+    expect(scene.err).toContain("use -f glb");
+  });
+
   it("bad usage exits 3: no command, an unknown one, a missing value, a second input", async () => {
     for (const argv of [
       [],
