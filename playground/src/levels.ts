@@ -58,7 +58,9 @@ export function withLinkLevel(href: string, level: number | null | undefined): s
     .slice(at + 1)
     .split("&")
     .filter((p) => !p.startsWith("level="));
-  if (level !== null) params.push(`level=${level}`);
+  // Before the view flags, where `updateHash` writes it, so an address is spelled one way.
+  const flags = params.findIndex((p) => p === "3d" || p === "edit");
+  if (level !== null) params.splice(flags < 0 ? params.length : flags, 0, `level=${level}`);
   return params.length ? href.slice(0, at + 1) + params.join("&") : href.slice(0, at);
 }
 
