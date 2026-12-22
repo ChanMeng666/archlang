@@ -304,8 +304,13 @@ function draw(source: string, opts: DrawOptions, suggest: boolean, count?: Place
       "E3D_VIEW_TOO_LARGE",
       `this roof plan would be charged at least ${looks} looks, over the limit of ${MAX_VIEW_LOOKS}; nothing is drawn. ${advice}`,
     );
-  if ("tooLarge" in rp)
-    return over(rp.looks, "Use fewer roof planes, or fewer that overlap, or simplify their outlines.");
+  if ("tooLarge" in rp) {
+    const tips = ["Use fewer roof planes, or fewer that overlap, or simplify their outlines."];
+    if (scene.levels.length > 1) tips.push("Lower storeys also contribute wall outlines.");
+    if (scene.levels.some((l) => l.walls.some((w) => w.heightAuthored && w.footprint.length)))
+      tips.push("Check walls with an explicit height, which add wall tops to the count.");
+    return over(rp.looks, tips.join(" "));
+  }
   if (rp.outlineOnly.length === scene.levels.reduce((n, l) => n + l.roofs.length, 0)) return none();
   const budget = new PlacementBudget(rp.looks, count);
   try {

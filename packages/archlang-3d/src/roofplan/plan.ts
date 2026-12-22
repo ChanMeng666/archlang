@@ -242,6 +242,8 @@ interface Hider {
   wall?: WallRef;
   /** An open exterior wall has no hole ring. Its neighbours and storey outline bound the inside face. */
   exterior?: Pt[][];
+  /** One wall solid without holes or openings. */
+  simpleTop?: boolean;
   /** Outer ring first; a wall top's holes after it. */
   rings: Pt[][];
   /** For each ring, the side of its edges the surface lies on: `1` left of each edge's direction, `-1` right. */
@@ -331,6 +333,7 @@ function hidersOf(scene: Scene3D, slots: readonly RoofSlot[]): Hider[] {
         out.push({
           order: out.length,
           wall: { level: level.level, id: w.id },
+          simpleTop: w.footprint.length === 1 && rings.length === 1 && w.cuts.length === 0,
           rings,
           exterior: w.category === "exterior" && rings.length === 1 ? level.footprint : undefined,
           // A hole's inside is the wall's outside: the wall lies on the other side of its edges.
@@ -374,6 +377,7 @@ interface Counted {
   rising: RisingJoin[];
   hiders: readonly Hider[];
   tops: Hider[];
+  coveredTops: Set<number>;
   looks: number;
   cand: number[][];
   faceCand: FaceCandidates[];
@@ -381,6 +385,32 @@ interface Counted {
   faceInside: Array<1 | -1>;
   roofInside: Array<1 | -1>;
   meet: Array<[number, number]>;
+}
+
+/** A non-degenerate four-sided ring whose edges alternate between the two axes. */
+function rectangle(ring: Pt[]): boolean {
+  const horizontal = ring[0]?.[1] === ring[1]?.[1];
+  return ring.every(([x, y], i) => {
+    const [u, v] = ring[(i + 1) % 4] as Pt;
+    return horizontal === (i % 2 === 0) ? y === v && x !== u : x === u && y !== v;
+  });
+}
+
+/**
+ * Only one plane meets this top, so the wall cannot hide part of a second, lower roof. Strict inclusion in a
+ * convex plane and the affine height gap at every corner prove coverage of the entire solid. Check the actual
+ * plane ring (its box can include a datum line), and keep ties, seams and uncertain shapes on the ordinary path.
+ */
+function coveredTop(top: Hider, plane: Hider): boolean {
+  const wall = top.rings[0] as Pt[];
+  const ring = plane.rings[0] as Pt[];
+  const above = top.height.c + HIDE_UM;
+  return (
+    rectangle(wall) &&
+    rectangle(ring) &&
+    (!plane.datum?.line || plane.datum.z > above) &&
+    wall.every(([x, y]) => sideOf(ring, x, y) === 1 && heightAt(plane.height, x, y) > above)
+  );
 }
 
 /**
@@ -406,6 +436,7 @@ function looksOf(hiders: readonly Hider[], faces: readonly Pt[][], slots: readon
     rising: [],
     hiders,
     tops: tops.map((i) => hiders[i] as Hider),
+    coveredTops: new Set(),
     looks,
     cand: [],
     faceCand: [],
@@ -415,7 +446,7 @@ function looksOf(hiders: readonly Hider[], faces: readonly Pt[][], slots: readon
     meet: [],
   };
   if (looks > limit) return out;
-  const { cand, faceCand, meet } = out;
+  const { cand, faceCand, meet, coveredTops } = out;
   const faceBoxes = faces.map((r) => boxOf([r]));
   const roofBoxes = slots.map((s) => boxOf([s.roof.ring]));
   out.faceBoxes = faceBoxes;
@@ -424,13 +455,30 @@ function looksOf(hiders: readonly Hider[], faces: readonly Pt[][], slots: readon
   /** `S[i]`: one segment of surface `i` tested against all its candidates. */
   const S: number[] = [];
   const outlineCost = sum(slots.map((slot) => (slot.roof.planes?.length ? 0 : sharedCost(slot.roof.ring.length))));
-  hiders.forEach((a) => {
-    const mine = hiders.flatMap((b, j) => (comparable(a, b) && boxesMeet(a.box, b.box) ? [j] : []));
-    cand.push(mine);
-    S.push(sum(mine.map((j) => sharedCost(ringLength(hiders[j] as Hider)))));
+  for (const a of hiders) {
+    cand.push(hiders.flatMap((b, j) => (comparable(a, b) && boxesMeet(a.box, b.box) ? [j] : [])));
+  }
+  for (const i of tops) {
+    const top = hiders[i] as Hider;
+    const mine = cand[i] as number[];
+    if (!top.simpleTop || top.rings[0]?.length !== 4 || mine.length !== 1) continue;
+    const plane = hiders[mine[0] as number] as Hider;
+    const level = (slots[plane.roof as number] as RoofSlot).ref.level;
+    if (level <= (top.wall as WallRef).level || plane.rings[0]?.length !== 4 || plane.windows?.length) continue;
+    // Two four-edge rectangle checks, a datum height, then four point-in-ring tests and fitted heights.
+    looks += 8 + 1 + 4 * (4 + 1);
+    if (looks > limit) return { ...out, looks };
+    if (coveredTop(top, plane)) coveredTops.add(i);
+  }
+  // Drop only visibility comparisons. All footprints, wall-face cuts and neighbours of other tops remain.
+  cand.forEach((mine, i) => {
+    const by = coveredTops.has(i) ? [] : mine.filter((j) => !coveredTops.has(j));
+    cand[i] = by;
+    S.push(sum(by.map((j) => sharedCost(ringLength(hiders[j] as Hider)))));
   });
 
   hiders.forEach((a, i) => {
+    if (coveredTops.has(i)) return;
     const s = S[i] as number;
     const n = ringLength(a);
     if (a.wall) {
@@ -994,6 +1042,7 @@ export function roofPlan(scene: Scene3D, limit = MAX_VIEW_LOOKS): RoofPlan | Roo
   );
 
   hiders.forEach((h, i) => {
+    if (counted.coveredTops.has(i)) return;
     const by = (cand[i] as number[]).map((j) => hiders[j] as Hider);
     if (h.wall) {
       // A wall's top: each of its rings' edges, level at its top.

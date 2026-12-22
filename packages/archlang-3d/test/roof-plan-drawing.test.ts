@@ -1102,6 +1102,80 @@ describe("no roof planes: refused, with a line that draws", () => {
   });
 });
 
+/** The 6-column cellar grid from #1734. The third row straddles the ridge. */
+function cellar(count: number, skew = 0): string {
+  const walls = Array.from({ length: count }, (_, i) => {
+    const x = 800 + (i % 6) * 1800;
+    const y = 1000 + Math.floor(i / 6) * 1500;
+    return `wall id=p${i + 1} exterior thickness 200 height 900 { (${x},${y}) (${x + 1000},${y + skew}) }`;
+  });
+  return `plan "Gable over a cellar with low walls" {
+  units mm
+  north up
+  level 0 "Cellar" height 2450 slab 150 {
+    wall id=c0 exterior thickness 400 { (0,0) (12000,0) (12000,8000) (0,8000) close }
+    room id=cellar at (0,0) size 12000x8000 label "Cellar" uses storage
+    ${walls.join("\n    ")}
+  }
+  level 1 "Ground floor" height 2700 slab 250 {
+    wall id=main exterior thickness 400 { (0,0) (12000,0) (12000,8000) (0,8000) close }
+    room id=living at (0,0) size 12000x8000 label "Living" uses living
+    door id=d on main at 2000 width 900
+    window id=w at (6000,8000) width 1500 sill 800 head 2100
+    roof overhang 400 wall main ridge x pitch 37 eaves 2500
+  }
+}`;
+}
+
+describe("the low cellar walls of #1734", () => {
+  it("draws the same lines, occlusion, marks and sheet with all 20 walls within the original limit", () => {
+    const bare = drawSource(cellar(0));
+    const full = drawSource(cellar(20));
+    expect(MAX_VIEW_LOOKS).toBe(2_000_000);
+    expect(full.rp.looks).toBeGreaterThan(bare.rp.looks);
+    expect(full.rp.looks).toBeLessThan(MAX_VIEW_LOOKS);
+    expect(roofPlanLooks(full.scene)).toBe(full.rp.looks);
+    expect(full.rp).toEqual({ ...bare.rp, looks: full.rp.looks });
+    expect(full.rp.marks.map((m) => [m.kind, levelFigure(m.z)])).toEqual([
+      ["ridge", "+8.115"],
+      ["eaves", "+4.950"],
+      ["eaves", "+4.950"],
+    ]);
+    expect(full.d.svg).toBe(bare.d.svg);
+  });
+
+  it("reserves the first proof before skipping a comparison, and keeps uncertain tops", () => {
+    const { scene, rp } = drawSource(cellar(1));
+    const base = roofPlanLooks(scene, 1);
+    expect(roofPlan(scene, base)).toEqual({ tooLarge: true, looks: base + 29, limit: base });
+    const wall = scene.levels[0]?.walls.find((w) => w.id === "p1");
+    if (!wall) throw new Error("missing p1");
+    wall.cuts.push("opening");
+    const unfiltered = roofPlanLooks(scene);
+    expect(unfiltered).toBeGreaterThan(rp.looks);
+    wall.cuts.pop();
+    wall.height = 9_000_000;
+    const high = roofPlan(scene);
+    expect(high.looks).toBe(unfiltered + 29);
+    if ("tooLarge" in high || "invalidJoin" in high) throw new Error("missing high top");
+    expect(high.wallTops.map((t) => t.wall.id)).toEqual(["p1", "p1", "p1", "p1"]);
+    wall.height = 5_900_000;
+    const partial = roofPlan(scene);
+    if ("tooLarge" in partial || "invalidJoin" in partial) throw new Error("missing partial top");
+    expect(partial.wallTops).toHaveLength(3);
+    for (const p of scene.levels[1]?.roofs[0]?.planes ?? []) p.z.fill(wall.height - 2_450_000);
+    expect(roofPlanLooks(scene)).toBe(unfiltered + 29); // flush
+  });
+
+  it("still refuses 20 oblique walls and names the work on lower storeys", () => {
+    const r = drawView(cellar(20, 100), { kind: "roof-plan" }, { world: WORLD });
+    if (r.ok) throw new Error("expected the full comparison cost");
+    expect(r.refusal.code).toBe("E3D_VIEW_TOO_LARGE");
+    expect(r.refusal.message).toContain("Lower storeys");
+    expect(r.refusal.message).toContain("explicit height");
+  });
+});
+
 describe("bounds on a roof plan", () => {
   // Count visits as they happen. A later reservation must never pay for an earlier visit.
   function measured(src: string) {

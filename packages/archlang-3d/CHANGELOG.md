@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A roof plan can now draw the gable over 20 low cellar walls from #1734 within the existing work limit.
+  It skips visibility comparisons for wall tops proved hidden under one slope. A refusal explains when
+  lower storeys and walls with an explicit `height` also contribute to the count.
+
 ## [0.13.0] - 2026-12-23
 
 The core peer range stays `^1.61.0` (`MIN_CORE`). A roof that covers a storey above its own is read only
