@@ -94,7 +94,7 @@ jobs:
           node-version: 20
 
       - name: Render arch fences
-        uses: ChanMeng666/archlang/.github/actions/arch-render@v1.74.1 # or @main
+        uses: ChanMeng666/archlang/.github/actions/arch-render@v1.75.0 # or @main
         with:
           files: "**/*.md"
           format: svg
@@ -110,7 +110,7 @@ Without `in-place`, the action never commits. Pair it with
 
 ```yaml
       - name: Render arch fences
-        uses: ChanMeng666/archlang/.github/actions/arch-render@v1.74.1
+        uses: ChanMeng666/archlang/.github/actions/arch-render@v1.75.0
         with:
           files: "docs/**/*.md"
 
@@ -166,5 +166,5 @@ for the most reliable, dependency-free CI.
 ## Pinning
 
 `ChanMeng666/archlang` tags every release as `vX.Y.Z`, so pin to a release
-(e.g. `@v1.74.1`) for reproducible builds, or `@main` to track the tip. There is no
+(e.g. `@v1.75.0`) for reproducible builds, or `@main` to track the tip. There is no
 maintained `@v1` alias — use a concrete tag or `@main`.

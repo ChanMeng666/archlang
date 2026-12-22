@@ -10,7 +10,7 @@ beside core 1.75.0 or later.
 ### Added
 
 - The browser viewer can be walked, inspected and presented from code. `walkBuilding`, `walkFloor` and
-  `walkRoute` give the floors and a route through them; `ReplayOptions` gains `inspection`,
+  `walkRoute` give the floors and a route through them; `MountOptions` gains `inspection`,
   `presentation`, `renderScale` and `transition`. New types: `WalkFloor`, `WalkPose` and `WalkStop`, and
   from the `browser` entry `Inspection`, `InspectionState`, `Sample`, `Section`, `Daylight`,
   `Presentation` and `PresentationOptions`. The playground's Walk, Inspect and Present tools use them.
