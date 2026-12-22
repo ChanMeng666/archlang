@@ -1328,6 +1328,7 @@ unchanged. A storey with no stair reports `[]`.
 | `flights[]` | per flight, in climbing order: `treads`, and `risers`, one per tread plus one at its head onto the landing or the floor above |
 | `landings[]` | per landing between flights, in climbing order (none on a straight stair): `risers` drawn across it (n − 1 for `winders n`, 0 on a level landing; the riser up onto it is the head riser of the flight before), `winders`, and `walking_line_going_mm` |
 | `under_roof` | only on a stair that arrives on this storey under [the roof of a storey below](#an-attic-under-a-lower-storeys-roof): the least clear height, to 0.001 mm, at its head (along the edge where its top step meets this floor, across the flight's width) and over its footprint, and `roof_level`, the storey the roof is written on; see below |
+| `under_roof_omitted` | `roof-outline`, in place of `under_roof`: a roof with no planes (an eaves outline) keeps a lower storey's roof from the stair |
 
 A stair arrives on a storey when the stop of its id on the nearest storey below is `dir up`, or, with none,
 when it is drawn `dir down` there. `under_roof` reads the record `describe --facts headroom` reads: floor past
@@ -1338,8 +1339,8 @@ roof's outer surface, so it is an upper limit: the keys are `head_at_most_mm` an
 `flight_mm`. `past_line: true` says the stair or the void over it goes more than 1 mm past that line
 (`W_STAIR_PAST_ROOF`), and `past_mm` how far the farther of the two goes, to 0.001 mm (past two lines, the
 greater distance). A stair under a roof with no planes (an eaves outline), of its storey or one between, that
-keeps a lower storey's roof from it reads `{ "omitted": "roof-outline" }`, the reason the headroom fact gives a
-room there. A stair two roofs stand over, or one some of which no single roof covers, reads
+keeps a lower storey's roof from it has no `under_roof` but `"under_roof_omitted": "roof-outline"`, the reason
+the headroom fact gives a room there. A stair two roofs stand over, or one some of which no single roof covers, reads
 `{ "omitted": "overlapping-ceilings" }` or `{ "omitted": "partly-uncovered" }`, and past the step budget
 `{ "omitted": "budget" }`. At that budget's edge `lint` and `describe` can part: `lint` reads the roofs and the
 stairs under a meter each, `describe` both under one, so one can finish where the other stops. The head figure is

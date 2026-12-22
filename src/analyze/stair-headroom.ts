@@ -45,7 +45,7 @@ import { beyond } from "../lint/stair-facts.js";
 import { withStepMeter } from "../expr.js";
 import { clipToBox, ringArea2 } from "../geometry/slab-area.js";
 import { atMicron } from "../datum.js";
-import type { StairUnderRoofFact } from "../lint/stair-step-facts.js";
+import type { StairRoofReading } from "../lint/stair-step-facts.js";
 import { flightEnd, piecesOf, type RVertical, verticalsOf } from "../vertical.js";
 import {
   type CarriedRoof,
@@ -289,25 +289,23 @@ export function stairsUnderRoof(
   return out;
 }
 
-/** A reading as `describe --facts stairs` prints it ({@link StairUnderRoofFact}). */
+/** A reading as `describe --facts stairs` prints it ({@link StairRoofReading}). */
 function factOf(
   r: StairUnderRoof | { omitted: StairUnderRoofOmitted },
   levelOf: (c: CarriedRoof) => number,
-): StairUnderRoofFact {
-  if ("omitted" in r) return { omitted: r.omitted };
+): StairRoofReading {
+  if ("omitted" in r)
+    return r.omitted === "roof-outline" ? { under_roof_omitted: r.omitted } : { under_roof: { omitted: r.omitted } };
   const past =
     r.past.length > 0
       ? { past_line: true as const, past_mm: atMicron(Math.max(...[...r.byStair, ...r.byVoid].map((p) => p.mm))) }
       : {};
-  return r.roof.unlined
-    ? {
-        roof_level: levelOf(r.roof),
-        unlined: true,
-        head_at_most_mm: atMicron(r.head),
-        flight_at_most_mm: atMicron(r.flight),
-        ...past,
-      }
-    : { roof_level: levelOf(r.roof), head_mm: atMicron(r.head), flight_mm: atMicron(r.flight), ...past };
+  const [roof_level, head, flight] = [levelOf(r.roof), atMicron(r.head), atMicron(r.flight)];
+  return {
+    under_roof: r.roof.unlined
+      ? { roof_level, unlined: true, head_at_most_mm: head, flight_at_most_mm: flight, ...past }
+      : { roof_level, head_mm: head, flight_mm: flight, ...past },
+  };
 }
 
 /**
@@ -319,11 +317,11 @@ function factOf(
  *
  * @internal `used` is for the budget test, which starts the meters near their limit.
  */
-export function stairUnderRoofFacts(storeys: readonly ResolvedPlan[], used = 0): Map<RStair, StairUnderRoofFact>[] {
+export function stairUnderRoofFacts(storeys: readonly ResolvedPlan[], used = 0): Map<RStair, StairRoofReading>[] {
   const onto = carrier(storeys);
   const arriving = stairArrivalsByStorey(storeys);
   return storeys.map((ir, i) => {
-    const out = new Map<RStair, StairUnderRoofFact>();
+    const out = new Map<RStair, StairRoofReading>();
     const arrivals = i === 0 ? [] : arriving[i]!;
     if (arrivals.length === 0) return out;
     const levelOf = (c: CarriedRoof): number => storeys[c.from]!.level ?? c.from;
@@ -332,7 +330,8 @@ export function stairUnderRoofFacts(storeys: readonly ResolvedPlan[], used = 0):
       if (!layers) return;
       for (const [v, r] of stairsUnderRoof(ir, layers, arrivals)) out.set(v, factOf(r, levelOf));
     });
-    if ("signal" in run) for (const { v } of arrivals) if (!out.has(v)) out.set(v, { omitted: "budget" });
+    if ("signal" in run)
+      for (const { v } of arrivals) if (!out.has(v)) out.set(v, { under_roof: { omitted: "budget" } });
     return out;
   });
 }

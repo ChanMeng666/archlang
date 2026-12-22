@@ -324,7 +324,12 @@ suite("an eaves outline over the stair", () => {
   it("is named in the fact and the coverage, as the headroom fact names it for the room", () => {
     expect(findings(OUTLINED)).toEqual([]);
     const omitted = { omitted: "roof-outline" };
-    expect(underRoof(OUTLINED, 3)).toEqual({ a: omitted, b: omitted, c: omitted });
+    const stairFacts = describe(OUTLINED, { facts: ["stairs"] }).levels!.find((l) => l.level === 3)!.stairs!;
+    expect(stairFacts.map((s) => [s.id, s.under_roof_omitted, "under_roof" in s])).toEqual([
+      ["a", "roof-outline", false],
+      ["b", "roof-outline", false],
+      ["c", "roof-outline", false],
+    ]);
     const level = describe(OUTLINED, { facts: ["headroom"] }).levels!.find((l) => l.level === 3)!;
     expect(level.headroom!.rooms[0]).toMatchObject(omitted);
     const stairs = lintWithCoverage(OUTLINED).coverage!.families.find((f) => f.family === "stairs")!;
@@ -333,7 +338,8 @@ suite("an eaves outline over the stair", () => {
   });
 
   it("with no roof below for it to hide, it is no reason: nothing is said", () => {
-    expect(underRoof(OUTLINE_ALONE, 3)).toEqual({ b: undefined });
+    const [b] = describe(OUTLINE_ALONE, { facts: ["stairs"] }).levels!.find((l) => l.level === 3)!.stairs!;
+    expect([b!.id, b!.under_roof, b!.under_roof_omitted]).toEqual(["b", undefined, undefined]);
     expect(lintWithCoverage(OUTLINE_ALONE).coverage!.families.find((f) => f.family === "stairs")!.status).toBe("ran");
   });
 });
@@ -412,7 +418,7 @@ suite("the paths the issue's plan does not take", () => {
   it("past the step budget, describe reads `budget` for every stair that arrives on the storey", () => {
     const storeys = resolvePlan(THREE_STAIRS).levels.map((l) => l.ir);
     const facts = stairUnderRoofFacts(storeys, MAX_EVAL_STEPS - 1);
-    expect(facts.map((m) => [...m].map(([v, f]) => [v.id, f]))).toEqual([
+    expect(facts.map((m) => [...m].map(([v, f]) => [v.id, f.under_roof]))).toEqual([
       [],
       [
         ["a", { omitted: "budget" }],
