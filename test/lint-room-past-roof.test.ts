@@ -527,6 +527,21 @@ describe("another roof that is itself below this floor in part", () => {
     expect(of(bayed(""))).toEqual([]);
   });
 
+  it("a room that stands wholly on a roof of a storey between is not judged by the roof further down", () => {
+    const top = (roof: string) =>
+      edited(
+        ringed(FULL),
+        ["height 2570 slab 250", "height 2170 slab 250"],
+        [
+          "  level 3 ",
+          `  level 3 "Mid" height 400 slab 200 {\n    room id=mid at (0,3000) size 9000x1000\n${roof}  }\n  level 4 `,
+        ],
+      );
+    // 50 at y 0 and 1° up over 7000 mm is 172.2, under the 400 of its storey.
+    expect(of(top("    roof polygon (0,0) (9000,0) (9000,7000) (0,7000) rise down pitch 1 eaves 50\n"))).toEqual([]);
+    expect(of(top(""))).toHaveLength(1);
+  });
+
   it("the floor under the part below this floor is assigned, and the rest still needs a room", () => {
     const src = edited(beside("rise down pitch 37 eaves 1900"), [BAY, ""]);
     // 3000 × (1551.7 − 889.1), and the 0.3 mm to the rounded edge across the rest of the ring.
