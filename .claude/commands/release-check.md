@@ -27,7 +27,12 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
    at least. Diff that log against `[Unreleased]`: no merged change may be missing.
 
 2. **Versions consistent.**
-   - After the root `package.json` version bump run `npm run release:pin` (`scripts/bump-lockstep.ts`;
+   - On a clean `release/<version>` branch, `npm run release:prepare -- <version>`
+     (`scripts/release-prepare.ts`; `--dry-run` previews) does every bump, the changelog sections,
+     `gen:all` and the two bundles. It guesses minor or patch for the packages versioned on their own:
+     check each against its diff, and pass `--set <dir>=<version>` or `--keep <dir>` to correct one.
+     The items below say what it must have done.
+   - It runs what `npm run release:pin` runs (`scripts/bump-lockstep.ts`;
      `-- <core version>` to name one, `--dry-run` to preview, `--shim-version x.y.z` to override). It
      sets the shim's core range and version and both `server.json` versions (the lockstep rules:
      `.claude/rules/mcp.md`), the VS Code core range, and the matching `package-lock.json` entries,
@@ -79,7 +84,8 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
 
 5. **Gates green.** `npm run check:quick` and `npm run docs:build` locally; `check`, `check:drift`
    and `typecheck:all` are the release PR's CI gates on GitHub (never the full suite locally). A green PR says nothing about
-   Node 18, Node 20 or Windows: only `main`'s runs and a train PR's run (`train/*`) prove them.
+   Node 18, Node 20 or Windows unless its branch starts `train/` or `release/`: name the release branch
+   `release/<version>`, so its PR runs every leg and the merge is proven (tag about a minute later).
    Before merging the release PR, read both, for the commit it branches from:
 
    ```bash
@@ -100,8 +106,8 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
    A red one blocks the release until it is fixed on `main`. The bump commit's own push run gates
    the publish: `release.yml`'s guard (`scripts/release-guard.sh`) refuses a tag whose commit lacks
    green required checks, and one whose own push run was not full (every job, Node 18, Node 20 and
-   Windows shards included, concluded `success` with no "nothing to run" step) or proven by a train
-   PR's full run (`scripts/release-ci-run.mjs`). A records-only push run is neither, so tag a commit
+   Windows shards included, concluded `success` with no "nothing to run" step) or proven by a train or
+   release PR's full run (`scripts/release-ci-run.mjs`). A records-only push run is neither, so tag a commit
    whose push run ran in full; the bump commit changes `package.json`, so its run is never records-only.
 
    The version-bump PR lands directly (one up-to-date green PR), merged by the session that holds the
@@ -131,7 +137,8 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
    npm -w packages/archlang-3d run prove:pack -- --dir <another> --core <the peer floor>
    ```
 
-   `prove:pack` proves the packed tarball beside a core from npm. Run it with
+   `prove:pack` proves the packed tarball beside a core from npm; nightly's `pack-3d` job runs both on
+   `main`, so read it first. Run it with
    `PLAYWRIGHT_BROWSERS_PATH` at an empty directory too (a local browser can hide a failing
    `view --replay`).
 
@@ -177,7 +184,7 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
   `E2E_PROD=1 E2E_BASE_URL=https://archlang.uk npx playwright test -c docs-site arch-plan --grep @prod` #allow-local-heavy (a release step against the live site).
 
 - **Release is tokenless OIDC.** The tag runs `.github/workflows/release.yml` (npm with provenance,
-  then the MCP registry via github-oidc); re-runs are idempotent. Never add an npm token; an auth
+  then the MCP registry via github-oidc, in its own job); re-runs are idempotent. Never add an npm token; an auth
   failure means redo the npmjs trusted-publisher registration (human with 2FA).
 - **A failed publish leaves the live embed broken until the rerun publishes** (the site already
   pins the new version), so fix it at once. `gh run rerun <id> --failed` refuses while any job of the
@@ -188,7 +195,7 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
   visible (never delete its retry loop, `docs/backlog.md` 4.7); a Sigstore 409 (`npm error code
   TLOG_CREATE_ENTRY_ERROR … an equivalent entry already exists in the transparency log`); and the
   npm visibility race (npm shows a new version about 3 minutes after `npm publish` returns; the
-  shim's core-exports check waits `VIEW_ATTEMPTS` × `VIEW_INTERVAL_MS`). Check `npm view` only
+  registry and 3D jobs poll up to 10 minutes). Check `npm view` only
   after the race.
 - **Confirm the registry entry is live.** After the registry publish, read the entry and check that
   `remotes` names `https://mcp.archlang.uk/mcp` and the description is `packages/mcp/server.json`'s:
@@ -206,9 +213,9 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
   `npm view <pkg>@<version> dist.attestations`; ignore a `0.0.0-stage` placeholder, never unpublish it.
 - **VS Code Marketplace and Open VSX: one workflow, tokenless.** `publish-openvsx.yml` publishes
   `ChanMeng.archlang` to both stores through trusted publishing (OIDC). Each store skips a version
-  it already has, so the run is safe to repeat. After a release that bumps `editors/vscode`:
-  1. Dispatch it on the tag, never `main` (it builds the ref it runs on):
-     `gh workflow run publish-openvsx.yml --ref v<core version>`, then watch the run.
+  it already has, so the run is safe to repeat. The tag's push starts it beside `release.yml`:
+  1. Watch the run. To retry, dispatch it on the tag, never `main` (it builds the ref it runs on):
+     `gh workflow run publish-openvsx.yml --ref v<core version>`.
   2. Verify inside the published package
      (`https://marketplace.visualstudio.com/_apis/public/gallery/publishers/ChanMeng/vsextensions/archlang/<version>/vspackage`):
      `Identity Version`/`Publisher` in `extension.vsixmanifest`; `extension/package.json`'s version

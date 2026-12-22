@@ -80,6 +80,40 @@ jobs:
         run: npm run canary:community
 
   # ---------------------------------------------------------------------------
+  # The 3D package's tarball beside cores FROM npm: the newest one and its peer floor. CI resolves the
+  # core from the workspace, so a published type that names an unreleased core export passes there and
+  # fails here (1.75.0's release found one on release day). A peer floor npm does not have yet (raised
+  # for the next core) is skipped with a notice.
+  # ---------------------------------------------------------------------------
+  pack-3d:
+    name: 3D package beside published cores
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          check-latest: true
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build
+      - name: Prove the tarball beside the peer floor and the newest core
+        run: |
+          floor=$(node -p "require('./packages/archlang-3d/package.json').peerDependencies['@chanmeng666/archlang'].replace(/^\^/, '')")
+          if [ -z "$(npm view "@chanmeng666/archlang@$floor" version 2>/dev/null || true)" ]; then
+            echo "::notice::npm has no core $floor yet; nothing to prove against."
+            exit 0
+          fi
+          for core in "$floor" latest; do
+            npm -w packages/archlang-3d run prove:pack -- --dir "$RUNNER_TEMP/prove-$core" --core "$core"
+          done
+
+  # ---------------------------------------------------------------------------
   # Dependency advisories + registry signatures. Report-only by design: an advisory
   # published overnight is not a regression in this repo, and a red X nobody can
   # clear teaches people to ignore red X's. `npm ci` breaking IS a real failure.
@@ -688,7 +722,7 @@ jobs:
   # ---------------------------------------------------------------------------
   report:
     name: Report
-    needs: [prod-smoke, audit, secrets, full-matrix, fuzz-deep, e2e-prod, cross-engine, community-canary]
+    needs: [prod-smoke, audit, secrets, full-matrix, fuzz-deep, e2e-prod, cross-engine, community-canary, pack-3d]
     if: always()
     runs-on: ubuntu-latest
     permissions:

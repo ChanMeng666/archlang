@@ -49,7 +49,7 @@ errors/warnings appear inline (squiggles + Problems panel).
 ## Publishing (Marketplace and Open VSX)
 
 The namespace `ChanMeng` is verified (EclipseFdn/open-vsx.org#14189) and `archlang` is live there.
-Publishing is the `publish-openvsx.yml` workflow, dispatched on the release tag. It packages this
+Publishing is the `publish-openvsx.yml` workflow, started by the release tag (dispatch it on the tag to retry). It packages this
 folder once and publishes the `.vsix` to the VS Code Marketplace (`vsce publish --oidc`) and to Open
 VSX (`ovsx publish --trusted-publishing`), so no token exists anywhere; each store skips a version it
 already has. Both stores trust that workflow file by name: the Marketplace publisher `ChanMeng`
