@@ -76,7 +76,8 @@ jobs:
   # Node 18, Node 20 and Windows run on FULL_LEG: `changes` failed (the same fail-open as
   # FULL_CI), or its `full_leg` output, which is true on every code push and merge_group and on a
   # train PR's code run, false on any other PR, on a records-only push and on a proven push. A train PR is one whose
-  # head branch starts `train/` in this repository (a fork's `train/x` is an ordinary PR). Each runs its suite in
+  # head branch starts `train/` in this repository (a fork's `train/x` is an ordinary PR); a release PR
+  # (`release/`) is treated as one, so its merge is proven and can be tagged at once (RM-D386). Each runs its suite in
   # five shards (`node-18-tests`, `node-20-tests`, `windows-tests`), skipped at JOB level
   # when FULL_LEG is false, so an ordinary PR starts no runner for them; the last shard also runs
   # the leg's non-test checks. Their required names (`Node 18`, `Node 20`, `Windows (tests
@@ -88,7 +89,7 @@ jobs:
   # A proven push skips everything (`scripts/ci-proven.mjs`, whose header lists the conditions).
   # On a push to `main` only, `changes` sets `proven` when the pushed commit M is a two-parent
   # merge pushed over M^1, tree(M) is tree(M^2), M^1 is an ancestor of M^2, and a recent
-  # successful `pull_request` run of this workflow for a `train/` branch at M^2, whose PR into
+  # successful `pull_request` run of this workflow for a `train/` or `release/` branch at M^2, whose PR into
   # `main` merged as M, ran every job (FULL_RUN_JOBS) without a "nothing to run on this leg"
   # step. That run tested the same tree with every leg, so every leaf job here skips its steps
   # (or is skipped at job level) and every required name reports green with a job-summary line
@@ -217,7 +218,7 @@ jobs:
           if [ "$EVENT" = "push" ] && [ "$proven" = "false" ] && [ "$PUSH_RECORDS" = "true" ]; then records_push=true; else records_push=false; fi
           train=false
           if [ "$EVENT" = "pull_request" ] && [ "$HEAD_REPO" = "$REPO" ]; then
-            case "$HEAD_REF" in train/*) train=true ;; esac
+            case "$HEAD_REF" in train/* | release/*) train=true ;; esac
           fi
           # The main-only legs (Node 18, Node 20, Windows): every code push and merge_group, and a train
           # PR's code run; never an ordinary PR, a records-only PR or push, or a proven push.
@@ -241,7 +242,7 @@ jobs:
           elif [ "$code" = "false" ]; then
             echo "Record-only change: the gating legs report green without running; Node 22 runs the docs leg." >> "$GITHUB_STEP_SUMMARY"
           elif [ "$train" = "true" ]; then
-            echo "Train PR: every leg runs in full, Node 18, Node 20 and Windows included." >> "$GITHUB_STEP_SUMMARY"
+            echo "Train or release PR: every leg runs in full, Node 18, Node 20 and Windows included." >> "$GITHUB_STEP_SUMMARY"
           elif [ "$EVENT" = "pull_request" ]; then
             echo "Code change: Node 22 (seven shards), the builds and the E2E legs run; Node 18, Node 20 and Windows run on main, train PRs and nightly." >> "$GITHUB_STEP_SUMMARY"
           elif [ "$EVENT" = "merge_group" ]; then
@@ -761,18 +762,13 @@ jobs:
         if: env.FULL_CI == 'true'
         run: node packages/mcp/scripts/check-dist-resources.mjs
 
-      # The stdio smoke + bundle-freshness tests need the built extension
-      # (dist/server.js); the plain test matrix skips them by design.
-      - name: VS Code extension bundle tests
-        if: env.FULL_CI == 'true'
-        run: npx vitest run editors/vscode
-
-      # The test matrix has no dist/ for the bundled font lookup or the plugin author types.
-      - name: Check built font lookup and strict element example
+      # The test matrix has no dist/, so a test that needs it skips there: `test:dist` lists every file
+      # that has one (test/release-workflow.test.ts pins the list).
+      - name: Tests that need the built core
         if: env.FULL_CI == 'true'
         run: |
           test -f dist/index.js || { echo "dist/ missing: the dist half would be skipped"; exit 1; }
-          npx vitest run test/font-url-bundlers.test.ts test/strict-element.test.ts
+          npm run test:dist
 
       # A `*.test.ts` outside vitest.config.ts's `test.include` list is not skipped
       # and not reported — it is never collected, so it reads as coverage in the

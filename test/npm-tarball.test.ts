@@ -15,12 +15,12 @@
  * Pinned is the set of files at the package ROOT, exactly: one added or dropped is a
  * change to what every consumer installs, and should be a decision made here, not a
  * side effect of a `files` edit. `dist/` and `examples/` are left to their own
- * tests: `dist/` exists only after `npm run build` (CI runs this suite without one),
+ * tests: `dist/` exists only after `npm run build` (CI's shards run this suite without one, its builds job with one),
  * and the examples are covered by the golden suites.
  */
 
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { posix, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -140,11 +140,12 @@ describe("npm tarball (npm pack --dry-run)", () => {
     }
     expect(targets.map((t) => t.replace(/^\.\//, ""))).toContain("dist/cli/link.js");
     expect(paths.filter((p) => BUILD_ONLY.some((name) => p.startsWith(`dist/${name}`)))).toEqual([]);
-    // After a build (locally; CI's suite runs without one), npm's own list: every chunk the
+    // After a build (`npm run test:dist`, in CI's builds job and the release), npm's own list: every chunk the
     // package's entries (the `.js` targets above, read from package.json) import ships.
     const builtEntries = [...new Set(targets.map((t) => t.replace(/^\.\//, "")))].filter(
       (p) => p.endsWith(".js") && paths.includes(p),
     );
+    if (existsSync(resolve("dist/index.js"))) expect(builtEntries).toContain("dist/cli/link.js");
     for (const entry of builtEntries) {
       const text = readFileSync(resolve(entry), "utf8");
       for (const m of text.matchAll(/^import\s(?:[^;]*?from\s*)?"((?:\.\.?\/)+chunk-[\w-]+\.js)";?$/gm)) {

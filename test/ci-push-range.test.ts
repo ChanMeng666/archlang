@@ -391,6 +391,16 @@ describe.skipIf(!HAS_BASH && !process.env.CI)("ci.yml's Verdict, run in bash", (
       "false false false false -",
     ],
     [
+      "release PR, code",
+      { EVENT: "pull_request", CODE: "true", HEAD_REPO: REPO, HEAD_REF: "release/1.0.0" },
+      "true true false false -",
+    ],
+    [
+      "a fork's release/ branch",
+      { EVENT: "pull_request", CODE: "true", HEAD_REPO: "fork/repo", HEAD_REF: "release/1.0.0" },
+      "true false false false -",
+    ],
+    [
       "a fork's train/ branch",
       { EVENT: "pull_request", CODE: "true", HEAD_REPO: "fork/repo", HEAD_REF: "train/x" },
       "true false false false -",
@@ -458,6 +468,8 @@ describe("a records-push run is never proof (scripts/ci-proven.mjs)", () => {
     };
     const args = { repo: REPO, headSha: SHA, workflowId: 7 };
     expect(isTrainRun({ ...base, event: "pull_request" }, args)).toBe(true);
+    expect(isTrainRun({ ...base, event: "pull_request", head_branch: "release/1.0.0" }, args)).toBe(true);
+    expect(isTrainRun({ ...base, event: "pull_request", head_branch: "chore/release-1.0.0" }, args)).toBe(false);
     expect(isTrainRun({ ...base, event: "push", head_branch: "main" }, args)).toBe(false);
   });
 });

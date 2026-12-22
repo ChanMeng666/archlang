@@ -1,7 +1,8 @@
 # Publish the VS Code extension to the VS Code Marketplace and Open VSX via trusted publishing (OIDC)
 #
 # WHAT THIS DOES
-#   On a manual dispatch on a release tag, packages editors/vscode into one .vsix and publishes
+#   On a release tag's push, beside release.yml, or a manual dispatch on that tag (the retry),
+#   packages editors/vscode into one .vsix and publishes
 #   it as ChanMeng.archlang to the Visual Studio Marketplace, then to Open VSX. Each store is
 #   idempotent on its own: the version comes from editors/vscode/package.json and a store that
 #   already has that exact version is skipped, so a re-run after a partial failure is safe.
@@ -40,7 +41,14 @@
 name: Publish VS Code extension (Marketplace + Open VSX via OIDC)
 
 on:
+  push:
+    tags: ['v*']
   workflow_dispatch:
+
+# A dispatch beside the tag's own run waits for it, then finds the version on both stores and skips.
+concurrency:
+  group: publish-vscode
+  cancel-in-progress: false
 
 jobs:
   publish:
@@ -50,17 +58,17 @@ jobs:
     permissions:
       contents: read
       id-token: write # OIDC token exchange for Marketplace and Open VSX trusted publishing
+      checks: read # the guard reads the tagged commit's CI check-runs
+      actions: read # ... and its CI push run's jobs (scripts/release-ci-run.mjs)
+      pull-requests: read # ... and, for a proven push run, its PR (scripts/ci-proven.mjs)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Same ref guard as release.yml: only a vX.Y.Z tag whose commit is on main.
-      - name: Guard the ref
+      # release.yml's own guard: a vX.Y.Z tag equal to the core version, on main, CI green in full.
+      - name: Guard the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::ref '$GITHUB_REF_NAME' is not a vX.Y.Z tag; dispatch with --ref v<core>."; exit 1; }
-          rel=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)
-          case "$rel" in identical | behind) ;; *) echo "::error::commit $GITHUB_SHA is not on main ($rel)."; exit 1 ;; esac
+        run: bash scripts/release-guard.sh
 
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

@@ -24,7 +24,7 @@ inputs:
   version:
     description: >-
       The exact @chanmeng666/archlang version to compile with (x.y.z). Empty (the default) uses the
-      version of the ref you pinned this action to, so @v1.74.1 compiles with 1.74.1.
+      version of the ref you pinned this action to, so @vX.Y.Z compiles with X.Y.Z.
     required: false
     default: ""
   upload:
