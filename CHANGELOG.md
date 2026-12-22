@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `diffPlans` compares roofs and roof windows (card RM9.308, #1909) in two appended lists, `roofs` and `roofWindows`, on every storey: outline, fall directions, pitch, eaves and ridge height; and a window's host, position and size. Roofs pair by geometry, so an automatic id that shifted is not a change, and a roof whose edge moved by a metre is reported as that roof with a new outline. What does not pair uniquely is reported as removed and added. Rooms, openings, walls and furniture are still compared on the lowest storey only. Every existing field and sentence is unchanged; `summary` gains lines only when a roof or roof window changed.
+- `archlang impact` reports the same roof and roof window changes (card RM9.308): new keys `roofs` and `roof_windows` cover every storey, and the text lists the upper ones under `Roofs on other storeys`. On the lowest storey a roof's row in `changed[]` now says what changed (`resized (98.4 m² → 85.0 m²; top edge +1340 mm)`) where it said only `changed`, and a roof written ahead of the others no longer marks the ones after it as changed.
 
 ### Security
 

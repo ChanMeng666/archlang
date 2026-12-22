@@ -126,9 +126,10 @@ export interface RoofDiff {
   windows: RoofWindowChange[];
   /** The step budget ran out: neither list was compared. */
   omitted?: "budget";
-  /** The pairs on the storey both sides' top-level facts describe (each side's lowest), by resolved
-   *  id, and that storey's changes; empty when the two lowest storeys carry different numbers. */
-  lowest: { pairs: Array<[string, string]>; changes: Set<RoofChange | RoofWindowChange> };
+  /** The storey both sides' top-level facts describe (each side's lowest): its pairs, before id to
+   *  after id, and its rows of the two lists. Absent when it was not compared with itself: the two
+   *  lowest storeys carry different numbers, or the budget ran out. */
+  lowest?: { roofs: Map<string, string>; windows: Map<string, string>; rows: Set<RoofChange | RoofWindowChange> };
 }
 
 /** What one side of the comparison reads: a resolve, and what its ids were read with. */
@@ -339,7 +340,7 @@ const offsetOf = (a: Point, b: Point) => ({ dx: r2(b.x - a.x), dy: r2(b.y - a.y)
 
 /** @internal Compare the roofs and roof windows of two resolved plans; see the module header. */
 export function diffRoofs(before: RoofSide, after: RoofSide): RoofDiff {
-  const out: RoofDiff = { roofs: [], windows: [], lowest: { pairs: [], changes: new Set() } };
+  const out: RoofDiff = { roofs: [], windows: [] };
   const done = withStepMeter(0, () => {
     const factsOf = (side: RoofSide) => {
       let index: ReturnType<typeof indexStatements> | undefined;
@@ -370,7 +371,6 @@ export function diffRoofs(before: RoofSide, after: RoofSide): RoofDiff {
       const [a, b] = [readA(sa), readB(sb)];
       const level = sb?.level ?? sa?.level;
       const at = level === undefined ? {} : { level };
-      const shared = sa?.lowest === true && sb?.lowest === true;
       const roofs = pairRoofs(a.roofs, b.roofs);
       const hosts = new Map([...roofs].map(([x, y]) => [x.id, y.id]));
       const windows = pairWindows(a.windows, b.windows, hosts);
@@ -378,13 +378,15 @@ export function diffRoofs(before: RoofSide, after: RoofSide): RoofDiff {
       const windowRows = windowRowsOf(a.windows, b.windows, windows, hosts, at);
       out.roofs.push(...rows);
       out.windows.push(...windowRows);
-      if (!shared) continue;
-      for (const [x, y] of [...roofs, ...windows]) out.lowest.pairs.push([x.id, y.id]);
-      for (const r of [...rows, ...windowRows]) out.lowest.changes.add(r);
+      if (sa?.lowest && sb?.lowest)
+        out.lowest = {
+          roofs: hosts,
+          windows: new Map([...windows].map(([x, y]) => [x.id, y.id])),
+          rows: new Set([...rows, ...windowRows]),
+        };
     }
   });
-  if ("signal" in done) return { roofs: [], windows: [], omitted: "budget", lowest: { pairs: [], changes: new Set() } };
-  return out;
+  return "signal" in done ? { roofs: [], windows: [], omitted: "budget" } : out;
 }
 
 function pairRoofs(before: readonly RoofFact[], after: readonly RoofFact[]): Map<RoofFact, RoofFact> {

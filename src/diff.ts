@@ -33,6 +33,7 @@ import { r2 } from "./describe/shared.js";
 import {
   diffRoofs,
   type RoofChange,
+  type RoofDiff,
   roofDetail,
   roofName,
   type RoofWindowChange,
@@ -493,11 +494,13 @@ export interface AreaFact {
  * - `rooms`: each side's rooms by id (the first of a repeated id, as `impact` reads elements), for
  *   a room row `impact` classifies itself (added or removed by id, or changed in another field).
  * - `totals`: each side's floor area and net floor area.
+ * - `roofs`: the roof comparison behind `roofs` and `roofWindows` (RM9.308), with its pairs.
  */
 export interface DiffAreas {
   pairs: Map<RoomChange, { before?: AreaFact; after?: AreaFact }>;
   rooms: { before: Map<string, AreaFact>; after: Map<string, AreaFact> };
   totals: { before: AreaFact; after: AreaFact };
+  roofs?: RoofDiff;
 }
 
 const roomArea = (r: RoomSummary): AreaFact => ({
@@ -640,6 +643,7 @@ export function diffSides(
   base.roofs = roofs.roofs;
   base.roofWindows = roofs.windows;
   if (roofs.omitted) base.roofsOmitted = roofs.omitted;
+  if (areas) areas.roofs = roofs;
 
   const name = (id: string, label?: string) => label ?? id;
   const mm = (v: number) => `${Math.round(v)} mm`;

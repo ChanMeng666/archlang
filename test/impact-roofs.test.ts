@@ -1,0 +1,88 @@
+/** Card RM9.308: `impact` reports roofs and roof windows as `diffPlans` pairs them, on every storey. */
+import { describe, expect, it } from "vitest";
+import { impact } from "../src/impact.js";
+
+const rect = (x0: number, y0: number, x1: number, y1: number) =>
+  `(${x0},${y0}) (${x1},${y0}) (${x1},${y1}) (${x0},${y1})`;
+const ROOM = `room id=r at (0,0) size 9000x8000 label "Room"`;
+const flat = (...lines: string[]) => `plan "R" {\n  units mm\n  ${[ROOM, ...lines].join("\n  ")}\n}\n`;
+const upper = (...lines: string[]) =>
+  `plan "R" {\n  units mm\n  level 1 { room id=g at (0,0) size 9000x8000 label "Ground" }\n` +
+  `  level 2 {\n    ${[ROOM, ...lines].join("\n    ")}\n  }\n}\n`;
+const main = (north: number) => `roof polygon ${rect(0, north, 9000, 8000)} ridge x pitch 30 eaves 2500`;
+const porch = `roof polygon ${rect(9000, 0, 11000, 2000)} rise left pitch 5 eaves 2200`;
+const shed = `roof polygon ${rect(-4000, 0, -1000, 3000)} rise up pitch 5 eaves 2200`;
+const win = `roof_window at (2000,6000) width 780 length 1180`;
+const rows = (r: ReturnType<typeof impact>) => r.changed.map((c) => [c.id, c.kind, c.change, c.root]);
+
+describe("impact and roofs", () => {
+  it("an upper storey's roofs are listed, and `changed` keeps to the lowest storey", () => {
+    const r = impact(upper(main(-1000), porch), upper(main(0), porch, win));
+    expect(r.ok).toBe(true);
+    expect(r.changed).toEqual([]);
+    expect(r.roofs).toMatchObject([{ id: "roof_1", level: 2, change: "resized", edges: { top: 1000 } }]);
+    expect(r.roof_windows).toMatchObject([{ id: "roof_window_1", level: 2, change: "added", roof: "roof_1" }]);
+    const at = r.summary.indexOf("Roofs on other storeys (2):");
+    expect(r.summary.slice(at - 1, at + 3)).toEqual([
+      "Changed (0): none",
+      "Roofs on other storeys (2):",
+      "  roof roof_1 on level 2 resized (81.0 m² → 72.0 m²; top edge +1000 mm); ridge 5098 mm → 4809 mm",
+      "  roof window roof_window_1 on level 2 added (780 × 1180 mm, in roof roof_1)",
+    ]);
+  });
+
+  it("on the lowest storey `changed` says it once, in the same words, with its why", () => {
+    const r = impact(flat(main(-1000), porch), flat(main(0), porch));
+    expect(rows(r)).toEqual([["roof_1", "roof", "resized", "edited"]]);
+    expect(r.changed[0]!.detail).toBe("resized (81.0 m² → 72.0 m²; top edge +1000 mm); ridge 5098 mm → 4809 mm");
+    expect(r.roofs).toHaveLength(1);
+    expect(r.summary.join("\n")).not.toContain("Roofs on other storeys");
+  });
+
+  it("a roof written ahead of the others is the only change, windows and hosts included", () => {
+    const before = flat(main(0), porch, win);
+    const after = flat(shed, main(0), porch, win);
+    expect(rows(impact(before, after))).toEqual([["roof_1", "roof", "added", "edited"]]);
+    const back = impact(after, before);
+    expect(rows(back)).toEqual([["roof_1", "roof", "removed", "edited"]]);
+    expect(JSON.stringify(back) + back.summary.join("\n")).not.toContain("\u0000");
+    expect(JSON.stringify(back)).not.toContain("\\u0000");
+  });
+
+  it("a window that stays while its host is re-cut is held by it", () => {
+    // Only a written host is a recorded dependency; its number shifts with the shed that goes.
+    const r = impact(flat(shed, main(-1000), `${win} roof roof_2`), flat(main(0), `${win} roof roof_1`));
+    expect(rows(r)).toEqual([
+      ["roof_1", "roof", "removed", "edited"],
+      ["roof_1", "roof", "resized", "edited"],
+    ]);
+    expect(r.held.map((h) => [h.id, h.because.map((b) => [b.via, b.name, b.change])])).toEqual([
+      ["roof_window_1", [["on", "roof_1", "resized"]]],
+    ]);
+  });
+
+  it("a status, which the comparison does not read, still shows as `changed`", () => {
+    const r = impact(flat(main(0)), flat(`${main(0)} status demolish`));
+    expect(rows(r)).toEqual([["roof_1", "roof", "changed", "edited"]]);
+    expect(r.roofs).toBeUndefined();
+  });
+
+  it("a plan whose roofs did not change gains no key and no line", () => {
+    const src = upper(main(0), porch, win);
+    const r = impact(src, `# revision\n${src}`);
+    expect(Object.keys(r).filter((k) => k.startsWith("roof"))).toEqual([]);
+    expect(r.summary.filter((l) => /roof/i.test(l))).toEqual([]);
+  });
+
+  it("lowest storeys with different numbers: `changed` pairs by id, the lists by level", () => {
+    const level = (n: number, roof: string) =>
+      `plan "R" {\n  units mm\n  level ${n} {\n    ${ROOM}\n    ${roof}\n  }\n}\n`;
+    const r = impact(level(1, main(0)), level(2, main(0)));
+    expect(r.changed).toEqual([]);
+    expect(r.roofs!.map((x) => [x.level, x.change])).toEqual([
+      [1, "removed"],
+      [2, "added"],
+    ]);
+    expect(r.summary).toContain("Roofs on other storeys (2):");
+  });
+});
