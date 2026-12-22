@@ -353,6 +353,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.411 | `archlang3d build` 只导出一层或一间（discussion #1575 D3） | `todo` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-411) |
 | RM9.412 | 真实住宅缺口清单的余项（discussion #1575） | `parked` | 依赖第二位用户的同类实例，或报告人指出最痛的一项 | RM-D38 RM-D39 RM-D380 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-412) |
 | RM9.413 | 社区清单里 hausverwaltung 的配图（#1985） | `todo` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-413) |
+| RM9.414 | 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） | `todo` | 依赖无 | RM-D245 RM-D300 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-414) |
 | RM9.386 | 核对五个官方扩展与主仓库互用的文件并防止新增越界 | `todo` | 依赖无 |  | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-386) |
 | RM9.387 | Playground 经公开入口导出 GLB | `todo` | 依赖 RM9.386 |  | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-387) |
 | RM9.388 | Playground 和文档站只读 3D 包的公开成品 | `todo` | 依赖 RM9.387 | RM-D377 | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-388) |

@@ -346,6 +346,7 @@
     {"id":"RM9.411","title":"`archlang3d build` 只导出一层或一间（discussion #1575 D3）","status":"todo","depends":"依赖无","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-411"},
     {"id":"RM9.412","title":"真实住宅缺口清单的余项（discussion #1575）","status":"parked","depends":"依赖第二位用户的同类实例，或报告人指出最痛的一项","rulings":["RM-D38","RM-D39","RM-D380"],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-412"},
     {"id":"RM9.413","title":"社区清单里 hausverwaltung 的配图（#1985）","status":"todo","depends":"依赖无","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-413"},
+    {"id":"RM9.414","title":"设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii）","status":"todo","depends":"依赖无","rulings":["RM-D245","RM-D300"],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-414"},
     {"id":"RM9.386","title":"核对五个官方扩展与主仓库互用的文件并防止新增越界","status":"todo","depends":"依赖无","rulings":[],"topic":"3D 包独立维护的工程准备","anchor":"rm9-386"},
     {"id":"RM9.387","title":"Playground 经公开入口导出 GLB","status":"todo","depends":"依赖 RM9.386","rulings":[],"topic":"3D 包独立维护的工程准备","anchor":"rm9-387"},
     {"id":"RM9.388","title":"Playground 和文档站只读 3D 包的公开成品","status":"todo","depends":"依赖 RM9.387","rulings":["RM-D377"],"topic":"3D 包独立维护的工程准备","anchor":"rm9-388"},
