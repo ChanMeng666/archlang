@@ -307,7 +307,7 @@
     {"id":"RM-D304","question":"托管端没有机器可读的 HTTP 契约，`/check` 的回复读不出它只做了 lint，出图成功后没有通向接入的下一步","ruling":"开 AF49 → AF50，EMB.14 只出设计稿。","section":"§6.109","anchor":"rm-d304","supersedes":[],"supersededBy":[]},
     {"id":"RM-D305","question":"intent 的 `roomDimensions` 只按中心线量，出图前的净宽要求写不进独立的原约定","ruling":"加可选的净跨口径（AF51），排在 AF31 之后。","section":"§6.109","anchor":"rm-d305","supersedes":[],"supersededBy":[]},
     {"id":"RM-D306","question":"PS-F1 没有真人样本，320 px 下改后尺寸的文字框高 5 px","ruling":"不以受托裁定授权招募或联络观察对象，PS-F1 保持 `parked`。","section":"§6.109","anchor":"rm-d306","supersedes":[],"supersededBy":[]},
-    {"id":"RM-D307","question":"是否建设跨工具的开放评测基准","ruling":"不启动。","section":"§6.109","anchor":"rm-d307","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D307","question":"是否建设跨工具的开放评测基准","ruling":"已由 RM-D383 推翻。","section":"§6.109","anchor":"rm-d307","supersedes":[],"supersededBy":["RM-D383"]},
     {"id":"RM-D308","question":"RM9.176 重做：vitest 3 的工作进程对主进程消息有 60 s 固定超时，同步跑超过 60 s 的测试文件报错，超出 RM-D281 的放行范围","ruling":"仍用 vitest 3、保留 Node 18。","section":"§6.110","anchor":"rm-d308","supersedes":[],"supersededBy":[]},
     {"id":"RM-D309","question":"RM9.203（#1753）给 MCP `compile` 加 `overlays` 参数，每会话工具字节基线要抬","ruling":"stdio 与托管两份基线各 +180 B","section":"§6.110","anchor":"rm-d309","supersedes":[],"supersededBy":[]},
     {"id":"RM-D310","question":"RM9.211（#1754）更正 `examples/studio.arch` 头注释，只回显源码的四处摘要（clause-order、finish-furnish、repair、fix）随之移动；SVG、`describe()`、`lint()` 载荷不动","ruling":"批准这几处回显摘要重钉。","section":"§6.110","anchor":"rm-d310","supersedes":[],"supersededBy":[]},
@@ -381,6 +381,8 @@
     {"id":"RM-D378","question":"tsdraft 调研如何进入产品计划","ruling":"所有者同意调研建议，要求“已有的任务补充完善，缺失的新增任务卡，合理安排优先级和依赖关系”。逐项对照补八张原卡，新增 RM9.367–375。排期为本次规划判断。先复现缺陷和交付损失，再验证可读性、定位和跨图一致性。此次决定限于归档与规划。语法、金标、对外契约和已暂停工作仍按各自门槛执行。","section":"§6.139","anchor":"rm-d378","supersedes":[],"supersededBy":[]},
     {"id":"RM-D379","question":"谁先展示怎样用 ArchLang 开发独立专业工具","ruling":"维护者亲自做可供社区接手、改写的独立示范工具。","section":"§6.140","anchor":"rm-d379","supersedes":[],"supersededBy":[]},
     {"id":"RM-D380","question":"专业工具由谁开发，放在哪里","ruling":"所有者方向。","section":"§6.141","anchor":"rm-d380","supersedes":[],"supersededBy":[]},
-    {"id":"RM-D381","question":"3D 和 Kitchen 都读核心的公开接口，是否都要独立建仓","ruling":"所有者方向。","section":"§6.142","anchor":"rm-d381","supersedes":[],"supersededBy":[]}
+    {"id":"RM-D381","question":"3D 和 Kitchen 都读核心的公开接口，是否都要独立建仓","ruling":"所有者方向。","section":"§6.142","anchor":"rm-d381","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D382","question":"其他四个官方基础扩展是否也准备独立维护","ruling":"所有者要求“把这四个官方基础扩展的工程解耦工作纳入ArchLang的开发规划”。","section":"§6.143","anchor":"rm-d382","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D383","question":"是否启动独立开放的跨工具行业评测","ruling":"推翻 RM-D307，正式启动独立开放的行业 Benchmark。","section":"§6.143","anchor":"rm-d383","supersedes":["RM-D307"],"supersededBy":[]}
   ]
 }

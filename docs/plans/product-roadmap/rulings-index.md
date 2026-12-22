@@ -315,7 +315,7 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D304 | 托管端没有机器可读的 HTTP 契约，`/check` 的回复读不出它只做了 lint，出图成功后没有通向接入的下一步 | 开 AF49 → AF50，EMB.14 只出设计稿。 | §6.109 |  |  | [↗](rulings.md#rm-d304) |
 | RM-D305 | intent 的 `roomDimensions` 只按中心线量，出图前的净宽要求写不进独立的原约定 | 加可选的净跨口径（AF51），排在 AF31 之后。 | §6.109 |  |  | [↗](rulings.md#rm-d305) |
 | RM-D306 | PS-F1 没有真人样本，320 px 下改后尺寸的文字框高 5 px | 不以受托裁定授权招募或联络观察对象，PS-F1 保持 `parked`。 | §6.109 |  |  | [↗](rulings.md#rm-d306) |
-| RM-D307 | 是否建设跨工具的开放评测基准 | 不启动。 | §6.109 |  |  | [↗](rulings.md#rm-d307) |
+| RM-D307 | 是否建设跨工具的开放评测基准 | 已由 RM-D383 推翻。 | §6.109 |  | RM-D383 | [↗](rulings.md#rm-d307) |
 | RM-D308 | RM9.176 重做：vitest 3 的工作进程对主进程消息有 60 s 固定超时，同步跑超过 60 s 的测试文件报错，超出 RM-D… | 仍用 vitest 3、保留 Node 18。 | §6.110 |  |  | [↗](rulings.md#rm-d308) |
 | RM-D309 | RM9.203（#1753）给 MCP `compile` 加 `overlays` 参数，每会话工具字节基线要抬 | stdio 与托管两份基线各 +180 B | §6.110 |  |  | [↗](rulings.md#rm-d309) |
 | RM-D310 | RM9.211（#1754）更正 `examples/studio.arch` 头注释，只回显源码的四处摘要（clause-order、f… | 批准这几处回显摘要重钉。 | §6.110 |  |  | [↗](rulings.md#rm-d310) |
@@ -390,3 +390,5 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D379 | 谁先展示怎样用 ArchLang 开发独立专业工具 | 维护者亲自做可供社区接手、改写的独立示范工具。 | §6.140 |  |  | [↗](rulings.md#rm-d379) |
 | RM-D380 | 专业工具由谁开发，放在哪里 | 所有者方向。 | §6.141 |  |  | [↗](rulings.md#rm-d380) |
 | RM-D381 | 3D 和 Kitchen 都读核心的公开接口，是否都要独立建仓 | 所有者方向。 | §6.142 |  |  | [↗](rulings.md#rm-d381) |
+| RM-D382 | 其他四个官方基础扩展是否也准备独立维护 | 所有者要求“把这四个官方基础扩展的工程解耦工作纳入ArchLang的开发规划”。 | §6.143 |  |  | [↗](rulings.md#rm-d382) |
+| RM-D383 | 是否启动独立开放的跨工具行业评测 | 推翻 RM-D307，正式启动独立开放的行业 Benchmark。 | §6.143 | RM-D307 |  | [↗](rulings.md#rm-d383) |

@@ -1,7 +1,7 @@
 # 恢复点
 
-全项目恢复点（RM-D15）。开工前重读本文及 `README.md` 的使用说明。其他计划只留指针。
-状态查卡片标题与[生成索引](cards-index.md)，决定查[裁定](rulings.md)和[索引](rulings-index.md)，顺序只看 [v3 §3](v3.md)。
+全项目恢复点（RM-D15）。先读本文与 `README.md`。
+[卡片](cards-index.md) · [裁定](rulings.md)及[索引](rulings-index.md) · 顺序见 [v3 §3](v3.md)。
 历史见相邻库 `archlang-lab/plans/product-roadmap/` 下的 `handoff-history.md` 和 `evidence/2026-12-13-handoff-history-2/`。
 
 ## 1. 位置
@@ -13,11 +13,11 @@
 
 [制图先查 RM9.367](v3.md#drafting-delivery) · [对照](design/tsdraft.md)
 
-[厨卫净空与外部反馈](v3.md#fixture-feedback)（RM9.376–385） · [八个独立开源工具 AF89–96](v3.md#specialist-tools)（[RM-D380](rulings.md#rm-d380)）
+[厨卫净空与反馈 RM9.376–385](v3.md#fixture-feedback) · [八个开源工具 AF89–96](v3.md#specialist-tools)
 
-[三层生态与 3D 同仓解耦 RM9.386–392](v3.md#3d-package-work)
+[三层与 3D](v3.md#3d-package-work) · [五包解耦 RM9.386–400](v3.md#extension-isolation-work) · [行业 Benchmark RM9.401–408，P0 离线启动](v3.md#open-benchmark)
 
-[3D 可选展示](v3.md#presentation-3d)（[RM-D376](rulings.md#rm-d376)、[RM-D377](rulings.md#rm-d377)）：只落档，暂不实施。先守网站快载、低端电脑与手机流畅操作，再提画质。
+[3D 可选展示](v3.md#presentation-3d)（RM-D376、377）暂缓。先保加载、低端电脑与手机流畅。
 
 核主线和 PR。[取卡与分工](v3.md#scope-work) · [AI 本位](design/ai-native.md) · [AF52–63](v3.md#agent-design) · [AF64–79](design/extension-scope.md) · [第三方模组开发 AF80–88](design/extension-author.md)。已完成只另开卡。
 
