@@ -1,7 +1,7 @@
 {
   "name": "archlang",
   "private": true,
-  "version": "0.60.1",
+  "version": "0.61.0",
   "displayName": "ArchLang",
   "description": "Syntax highlighting plus live diagnostics, hover, completion, go-to-definition, rename, document formatting, and signature help for ArchLang (.arch) floor-plan source.",
   "license": "MIT",
@@ -73,7 +73,7 @@
     "vscode:prepublish": "npm run build"
   },
   "devDependencies": {
-    "@chanmeng666/archlang": "^1.74.1",
+    "@chanmeng666/archlang": "^1.75.0",
     "@types/markdown-it": "^14.1.2",
     "@types/node": "^22.20.0",
     "@types/vscode": "^1.75.0",
