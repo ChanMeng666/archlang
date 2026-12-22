@@ -690,6 +690,26 @@ suite("keep · oblique walls: `align` and `offset` on the wall's normal", () => 
     expect(keepsOf(src)[0]).toMatchObject({ holds: true, residual_mm: 0 });
   });
 
+  it("reads a wall the same drawn from either end, its ends off the lattice", () => {
+    // b's far end is under half a lattice step off (8000, 4000), so it runs parallel to a, and its
+    // distance must not depend on which end is written first.
+    const ends = (p: string, q: string) => [`(${p}) (${q})`, `(${q}) (${p})`];
+    const residuals = (far: string, keep: string) =>
+      ends("0,0", "3000,4000").flatMap((a) =>
+        ends("5000,0", far).map((b) => {
+          const src = plan(
+            `  wall id=a partition thickness 100 { ${a} }\n  wall id=b partition thickness 100 { ${b} }\n  ${keep}`,
+          );
+          return keepsOf(src)[0]?.residual_mm;
+        }),
+      );
+    for (const far of ["8000,4000", "8000.00049,3999.99951", "7999.99951,4000.00049"]) {
+      expect(residuals(far, "keep offset b from a 4000"), far).toEqual([0, 0, 0, 0]);
+      expect(residuals(far, "keep offset b from a 3999.999"), far).toEqual([0.001, 0.001, 0.001, 0.001]);
+      expect(residuals(far, "keep align a b"), far).toEqual([4000, 4000, 4000, 4000]);
+    }
+  });
+
   it("refuses lines that are not parallel, and every form that needs an x or a y", () => {
     const cases: [string, string][] = [
       ["  keep align a e", "are not parallel: one line cannot hold both"],

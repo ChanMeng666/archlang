@@ -538,8 +538,8 @@ function gcd(a: number, b: number): number {
 /** An oblique segment's {@link Oblique} normal, or undefined when its direction on the lattice
  *  runs along x or y (within 0.001 mm of square: no oblique line, and no axis line either). */
 function obliqueOf(s: WallSegment): Oblique | undefined {
-  let dx = lattice(s.b.x - s.a.x);
-  let dy = lattice(s.b.y - s.a.y);
+  let dx = lattice(s.b.x) - lattice(s.a.x);
+  let dy = lattice(s.b.y) - lattice(s.a.y);
   if (dx === 0 || dy === 0) return undefined;
   const g = gcd(Math.abs(dx), Math.abs(dy));
   dx /= g;
@@ -549,6 +549,17 @@ function obliqueOf(s: WallSegment): Oblique | undefined {
 }
 /** Where `p` stands on `o`'s normal (mm, signed distance from the origin). */
 const acrossOf = (o: Oblique, p: Point): number => (o.n.x * p.x + o.n.y * p.y) / o.len;
+/**
+ * Where the oblique segment itself stands on its normal. The normal is decided between its ends on
+ * the lattice, so the line is read there too: at an end as written, a coordinate off the lattice
+ * would give each end a distance of its own, and a residual that turns on which was written first.
+ * One end is picked by its place, not its order, so the arithmetic is the same either way round.
+ */
+function acrossSegment(o: Oblique, s: WallSegment): number {
+  const a = { x: lattice(s.a.x), y: lattice(s.a.y) };
+  const b = { x: lattice(s.b.x), y: lattice(s.b.y) };
+  return acrossOf(o, a.x < b.x ? a : b) / 1000;
+}
 
 function indexOf(ctx: KeepStoreyCtx): StoreyIndex {
   const { ir } = ctx;
@@ -838,7 +849,7 @@ function readLine(ix: StoreyIndex, ctx: KeepStoreyCtx, ref: KeepRef, text: strin
   const phrase = wallPhrase(ix, s);
   const o = vertical || s.a.y === s.b.y ? undefined : obliqueOf(s);
   if (o) {
-    const v = acrossOf(o, s.a);
+    const v = acrossSegment(o, s);
     return {
       vertical: false,
       oblique: o,

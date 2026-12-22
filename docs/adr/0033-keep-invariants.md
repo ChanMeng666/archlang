@@ -96,7 +96,9 @@ number.
    `+` to the right (the normal is the wall's direction on the 0.001 mm lattice, reduced by the gcd
    and turned a quarter so its x is positive). Two lines compare only when they run the same way:
    both vertical, both horizontal, or oblique with the same reduced normal, decided on lattice
-   integers, so parallel is exact and never a tolerance. The distance is taken in `+ − × ÷ √` (ADR
+   integers, so parallel is exact and never a tolerance. An oblique wall's own ends are put on the
+   lattice before its distance is read, so the wall reads the same whichever end is written first.
+   The distance is taken in `+ − × ÷ √` (ADR
    0022 §2) and the residual is put on the lattice once, as for any other line. `fixed` and `on
    axis` still refuse an oblique wall (it has no x or y), with the message they gave before; a
    static fact's `axis` names the normal (`n(4,-3)`). No plan that compiled before reads
