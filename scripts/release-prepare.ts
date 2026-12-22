@@ -68,7 +68,8 @@ export function cutSection(changelog: string, version: string, date: string, fal
   if (changelog.includes(`\n## [${version}]`)) throw new Error(`the changelog already has a [${version}] section`);
   const body = unreleasedOf(changelog) || fallback;
   if (!body) throw new Error("`[Unreleased]` is empty: write the release's entries first");
-  const [intro, ...sections] = body.split(/^(?=### )/m);
+  // The added newline keeps a body that opens with a heading from being read as the intro.
+  const [intro, ...sections] = `\n${body}`.split(/^(?=### )/m);
   const kinds = new Map<string, string[]>();
   for (const s of sections) {
     const nl = s.indexOf("\n");
