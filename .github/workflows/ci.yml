@@ -78,7 +78,7 @@ jobs:
   # train PR's code run, false on any other PR, on a records-only push and on a proven push. A train PR is one whose
   # head branch starts `train/` in this repository (a fork's `train/x` is an ordinary PR); a release PR
   # (`release/`) is treated as one, so its merge is proven and can be tagged at once (RM-D386). Each runs its suite in
-  # five shards (`node-18-tests`, `node-20-tests`, `windows-tests`), skipped at JOB level
+  # seven shards (`node-18-tests`, `node-20-tests`, `windows-tests`), skipped at JOB level
   # when FULL_LEG is false, so an ordinary PR starts no runner for them; the last shard also runs
   # the leg's non-test checks. Their required names (`Node 18`, `Node 20`, `Windows (tests
   # + drift)`) are aggregators over the shards: on an ordinary PR they report green with a
@@ -251,7 +251,7 @@ jobs:
             echo "Push: every leg runs in full." >> "$GITHUB_STEP_SUMMARY"
           fi
 
-  # The Node 18 leg, in five shards. Its `if` is FULL_LEG (see the header): true on every
+  # The Node 18 leg, in seven shards. Its `if` is FULL_LEG (see the header): true on every
   # unproven code push, merge_group and train PR code run, and on any other PR only if `changes`
   # failed (`!cancelled()` lets it run then), so an ordinary PR skips the whole job and starts
   # no runner. The last shard also runs typecheck, lint, drift and the eval, once for the leg
@@ -262,7 +262,7 @@ jobs:
   # on Node 20; two job ids, not one matrix, so each `Node <n>` aggregator below reads only
   # its own shards' result (a matrix job's result combines every leg).
   node-18-tests:
-    name: Node ${{ matrix.node }} tests ${{ matrix.shard }}/5
+    name: Node ${{ matrix.node }} tests ${{ matrix.shard }}/7
     runs-on: ubuntu-latest
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.full_leg == 'true') }}
@@ -270,7 +270,7 @@ jobs:
       fail-fast: false
       matrix:
         node: [18]
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -285,30 +285,30 @@ jobs:
         run: npm ci
 
       - name: Type-check
-        if: matrix.shard == 5
+        if: matrix.shard == 7
         run: npm run typecheck
 
       - name: Lint & format (Biome)
-        if: matrix.shard == 5
+        if: matrix.shard == 7
         run: npm run lint:ci
 
       - name: Generated artifacts are in sync
-        if: matrix.shard == 5
+        if: matrix.shard == 7
         run: npm run check:drift
 
       # Coverage no longer runs here: it moved to nightly.yml's `coverage` job, where it
       # is still report-only. Every leg runs the plain suite, the pass/fail signal.
       # `--shard` balances by recorded duration (test/sequencer.ts), as on Node 22.
       - name: Test
-        run: npx vitest run --shard=${{ matrix.shard }}/5
+        run: npx vitest run --shard=${{ matrix.shard }}/7
 
       - name: Authorability eval (offline golden regression guard)
-        if: matrix.shard == 5
+        if: matrix.shard == 7
         run: npm run eval:ci
 
   # `node-18-tests` on Node 20, step for step.
   node-20-tests:
-    name: Node ${{ matrix.node }} tests ${{ matrix.shard }}/5
+    name: Node ${{ matrix.node }} tests ${{ matrix.shard }}/7
     runs-on: ubuntu-latest
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.full_leg == 'true') }}
@@ -316,7 +316,7 @@ jobs:
       fail-fast: false
       matrix:
         node: [20]
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -331,22 +331,22 @@ jobs:
         run: npm ci
 
       - name: Type-check
-        if: matrix.shard == 5
+        if: matrix.shard == 7
         run: npm run typecheck
 
       - name: Lint & format (Biome)
-        if: matrix.shard == 5
+        if: matrix.shard == 7
         run: npm run lint:ci
 
       - name: Generated artifacts are in sync
-        if: matrix.shard == 5
+        if: matrix.shard == 7
         run: npm run check:drift
 
       - name: Test
-        run: npx vitest run --shard=${{ matrix.shard }}/5
+        run: npx vitest run --shard=${{ matrix.shard }}/7
 
       - name: Authorability eval (offline golden regression guard)
-        if: matrix.shard == 5
+        if: matrix.shard == 7
         run: npm run eval:ci
 
   # The required `Node 18` and `Node 20` checks, one matrix leg each, over that version's
@@ -383,7 +383,7 @@ jobs:
             echo "Node $NODE runs on every code push to main, on train PRs and nightly, not on other PRs or a records-only push." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           else
-            echo "Node $NODE tests (five shards): $SHARDS. Expected: success." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Node $NODE tests (seven shards): $SHARDS. Expected: success." | tee -a "$GITHUB_STEP_SUMMARY"
             want=success
           fi
           if [ "$SHARDS" != "$want" ]; then
@@ -792,17 +792,17 @@ jobs:
 
       # (appended by later workstreams)
 
-  # The Windows leg, in five shards, skipped at job level like `node-18-tests` (FULL_LEG).
+  # The Windows leg, in seven shards, skipped at job level like `node-18-tests` (FULL_LEG).
   # The last shard also runs `check:drift`, the generators' line-endings and path-handling proof.
   windows-tests:
-    name: Windows tests ${{ matrix.shard }}/5
+    name: Windows tests ${{ matrix.shard }}/7
     runs-on: windows-latest
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.full_leg == 'true') }}
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6, 7]
     # Determinism is a core invariant, and the whole toolchain is developed on
     # Windows — but CI only ever proved it on Linux. This leg catches the two
     # things that actually differ: line endings (a golden/snapshot mismatch) and
@@ -833,10 +833,10 @@ jobs:
         run: npm ci
 
       - name: Test
-        run: npx vitest run --shard=${{ matrix.shard }}/5
+        run: npx vitest run --shard=${{ matrix.shard }}/7
 
       - name: Generated artifacts are in sync
-        if: matrix.shard == 5
+        if: matrix.shard == 7
         run: npm run check:drift
 
   # The required `Windows (tests + drift)` check, over `windows-tests`, as `Node 18` is over
@@ -864,7 +864,7 @@ jobs:
             echo "Windows runs on every code push to main, on train PRs and nightly, not on other PRs or a records-only push." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           else
-            echo "Windows tests (five shards): $SHARDS. Expected: success." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Windows tests (seven shards): $SHARDS. Expected: success." | tee -a "$GITHUB_STEP_SUMMARY"
             want=success
           fi
           if [ "$SHARDS" != "$want" ]; then

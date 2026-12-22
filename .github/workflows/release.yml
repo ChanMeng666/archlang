@@ -17,7 +17,8 @@
 #     5. the 3D preview    @chanmeng666/archlang-3d (packages/archlang-3d) → npm, with provenance,
 #        in its OWN job (publish-archlang-3d) on the same terms; it does nothing at all until the
 #        package exists on npm and its version in package.json is new
-#     6. the MCPB bundle → the GitHub Release, in its OWN job (attach-mcpb), best-effort
+#     6. the MCPB bundle → the GitHub Release, and the OpenAI plugin ZIP → a workflow artifact, in their
+#        OWN job (attach-mcpb), best-effort
 #   Each step is idempotent: it reads the version from the package's own package.json and
 #   skips the publish when that exact version already exists on the registry, so re-running
 #   a partially-failed release (or dispatching after a fix) is safe.
@@ -365,7 +366,7 @@ jobs:
 
   # The MCPB bundle, in its own job so its build runs beside the waits above.
   attach-mcpb:
-    name: Attach the MCPB bundle
+    name: Attach the MCPB bundle, build the OpenAI ZIP
     needs: publish
     continue-on-error: true # an install that fails here is not a red release either
     if: ${{ github.actor == github.repository_owner }}
@@ -402,6 +403,20 @@ jobs:
           npm run prove:mcpb
           gh release upload "$TAG" dist-mcpb/*.mcpb --clobber
           echo "::notice::Attached the MCPB bundle to GitHub Release $TAG."
+
+      # The OpenAI plugin directory takes a ZIP through its portal only (docs/integrations.md). Built here
+      # from the tag, so nobody needs a checkout of it; `npm run release:ship` downloads it.
+      - name: Build the OpenAI plugin ZIP
+        continue-on-error: true
+        run: npm run build:openai-plugin && npm run prove:openai-plugin
+
+      - name: Keep the OpenAI plugin ZIP for the portal upload
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: openai-plugin
+          path: dist-openai/*.zip
+          if-no-files-found: error
 
   # The embed element, in its own job so a failure here (the trusted publisher not registered
   # yet) never blocks the core, the shim or the registry above. The owner registers it ONCE on
