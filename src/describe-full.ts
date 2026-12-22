@@ -1,7 +1,7 @@
 /**
  * `describe()`, the public entry point: the summary `describe.ts` assembles, with the readers of the
- * opt-in clear-height facts (`headroom`, `woflv`), of a stair under the roof of a storey below (`stairs`) and
- * of the net floor rings handed in. `index.ts`
+ * opt-in `symmetry`, `clearances`, `stairs`, `headroom` and `woflv` facts and of the net floor rings
+ * handed in. `index.ts`
  * exports this one, and every core module that calls `describe()` imports it from here.
  * `describe.ts` itself must not import the readers, since the playground's first use reaches it
  * (`src/describe-path.ts`) and esbuild splits shared code by the files each build entry reaches: the
@@ -9,12 +9,18 @@
  */
 import { headroomCaps, headroomFacts, measureHeadroom } from "./analyze/headroom.js";
 import { stairUnderRoofFacts } from "./analyze/stair-headroom.js";
+import { symmetryFacts } from "./analyze/symmetry.js";
 import { woflvFacts } from "./analyze/woflv.js";
-import { type ClearHeightReaders, type DescribeOptions, describeSource } from "./describe.js";
+import { type DescribeOptions, describeSource, type FactReaders } from "./describe.js";
 import { quantityFactsWithRings } from "./describe/net-floor.js";
 import type { SceneSummary } from "./describe/types.js";
+import { clearanceFacts } from "./lint/clearance-facts.js";
+import { stairStepFacts } from "./lint/stair-step-facts.js";
 
-const CLEAR_HEIGHTS: ClearHeightReaders = {
+const READERS: FactReaders = {
+  symmetry: symmetryFacts,
+  clearances: clearanceFacts,
+  stairSteps: stairStepFacts,
   measure: (storeys) => measureHeadroom(storeys, headroomCaps(storeys)),
   headroom: headroomFacts,
   woflv: woflvFacts,
@@ -31,5 +37,5 @@ const CLEAR_HEIGHTS: ClearHeightReaders = {
  * s.totals.floor_area_m2; // 12
  */
 export function describe(source: string, opts: DescribeOptions = {}): SceneSummary {
-  return describeSource(source, opts, CLEAR_HEIGHTS, opts.netFloorRings ? quantityFactsWithRings : undefined);
+  return describeSource(source, opts, READERS, opts.netFloorRings ? quantityFactsWithRings : undefined);
 }

@@ -11,8 +11,8 @@
  * `playground/e2e/startup-chunks.baseline.json`). The page loads both on its first use, so
  * `compilerPathBudget` and `firstUsePathBudget` count both.
  *
- * `describeWithoutClearHeights` is `describe()` without the readers of its opt-in `headroom`, `woflv`
- * and `stairs` facts and net floor rings, which no page of the playground asks for; the door serves
+ * `describeWithoutClearHeights` is `describe()` without the readers of its opt-in `symmetry`,
+ * `clearances`, `stairs`, `headroom` and `woflv` facts and net floor rings, which no page of the playground asks for; the door serves
  * it as its `describe`. `dist/describe-path.js` itself holds no code and is left out of the npm
  * tarball (`files` in package.json). Nothing changes for a consumer of `dist/index.js`, which exports
  * the same values from the same code.
