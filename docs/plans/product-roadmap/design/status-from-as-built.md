@@ -1,8 +1,8 @@
 # Deriving `status` from an as-built plan (RM9.309)
 
-This note is in English for the reporter of [issue #1909](https://github.com/ChanMeng666/archlang/issues/1909). Card RM9.309 (`../cards.md`), ruling RM-D334 ([rulings.md](../rulings.md#rm-d334)). A design note only: it changes no source byte, and the owner decides. Baseline `main` `fa610fb52`; roof results are from the branch of card RM9.308, not merged when this was written.
+This note is in English for the reporter of [issue #1909](https://github.com/ChanMeng666/archlang/issues/1909). Card RM9.309 (`../cards.md`), ruling RM-D334 ([rulings.md](../rulings.md#rm-d334)). A design note only: it changes no source byte. Baseline `main` `fa610fb52`; roof results are from the branch of card RM9.308, not merged when this was written.
 
-**Recommendation: B.** The host (the script or agent that holds both files) derives the status from the comparison ArchLang already gives, and keeps its tolerance and its evidence. The source carries only statuses someone declared. Two gaps in the comparison should be closed first, because every option stands on them.
+**Decided: B** (the owner, 2026-12-22: “由宿主推导”). The host (the script or agent that holds both files) derives the status from the comparison ArchLang already gives, and keeps its tolerance and its evidence. The source carries only statuses someone declared. Two gaps in the comparison should be closed first, because every option stands on them.
 
 ## What the reported case needs
 
@@ -48,7 +48,7 @@ This is the case the card asks for before a core option may be proposed. It does
 | | What changes | Spec | Cost and risk |
 |---|---|---|---|
 | **A. No derivation** | Nothing. Downstream tools read `diffPlans` or `impact --json` | 0 | None in the core. Each tool repeats the mapping above, and will differ on "moved" |
-| **B. Host derives** (recommended) | A worked example beside `tools/remodel/`: the mapping, the evidence record, the check for contradictions | 0 | Small, one PR. No public shape to freeze. The drawing needs a generated source (below) |
+| **B. Host derives** (chosen) | A worked example beside `tools/remodel/`: the mapping, the evidence record, the check for contradictions | 0 | Small, one PR. No public shape to freeze. The drawing needs a generated source (below) |
 | **C. A status in the comparison report** | `impact` adds a suggested status to each row | 0 | Small code, but a tolerance and the word "existing" become frozen API. Unchanged elements have no row, so the list would be incomplete or much longer |
 | **D. `compile --against`** | A second source as a compile option. Derived statuses are drawn and reach `describe()` and Plan JSON with `declared` or `derived` | 0 | Large: several PRs and the questions below. Every reader of `status` gets a second source of truth |
 | **E. `against "…"` in the source** | D, as a statement | more than the 16 characters left | D's cost, new grammar, and a plan whose drawing changes when another file does |
@@ -93,7 +93,7 @@ The spec is at 29,983 characters and its test requires fewer than 30,000, so E a
 
 `roofsOmitted`, a failed parse on either side and every storey not compared go into `not_compared`. An empty list of changes must never stand for "all existing" on its own.
 
-## If the owner agrees
+## What follows
 
 1. **Pair derived walls by geometry** when their room names changed, as RM9.308 does for roofs. This also corrects `diffPlans` and `impact` for everyone. The same card can look at partitions without an id. It changes rows that exist today, so it needs its own ruling.
 2. **RM2.3** brings the other elements on upper storeys. No new card.
@@ -101,7 +101,6 @@ The spec is at 29,983 characters and its test requires fewer than 30,000, so E a
 
 **When to look at D again:** when two independent hosts keep the same record and both need the derived status inside the official drawing; or when an example fails for the host after step 1 although the comparison is right. Neither exists today.
 
-## For the owner to decide
+## Still open
 
-1. B, or another option from the table.
-2. Whether step 1 becomes a card.
+Whether step 1 becomes a card. The owner has not decided this.
