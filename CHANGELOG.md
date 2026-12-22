@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The docs and the catalogue text of `W_EXTERIOR_RING_OPEN` say what no warning means (#1733, card RM9.382): with a whole gable missing the check finds no gap to report, under a roof or not, so its silence does not show that the storey is closed. No warning changes.
 - The checks of a stair that arrives under a lower storey's roof say more (#1878, card RM9.355). `W_STAIR_PAST_ROOF` gives how far the stair or its void goes past the line, and `describe --facts stairs` has it as `past_mm`. `W_STAIR_HEADROOM_LOW` says when that roof is too low everywhere, with its greatest height, and then no longer asks to move the stair under it. Its hint says that `stairHeadroomMm` is set in a library call and has no command-line option. A stair under a roof outline with no planes, which was passed over without a word, now has `under_roof_omitted: "roof-outline"` in the fact and is listed under that reason in the lint coverage.
 
 ### Security

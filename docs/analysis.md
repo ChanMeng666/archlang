@@ -1873,18 +1873,35 @@ as a piece of exterior wall between the outermost wall ends that reach it:
   point) stops no more than 100 mm inside it. Along the line it may stand up to half the lower wall's thickness
   beyond the roof's ring. The 100 mm are the rule's own, for eaves and a pitch measured on site: `wallGapMm`
   does not change them.
-- The gaps are dropped only when the walls and those lines leave no room of the storey outside. A missing gable,
-  a hole in one, an open annex, or a room that runs on past the line keeps every warning.
+- The gaps are dropped only when the walls and those lines leave no room of the storey outside. With a hole in a
+  gable, an open annex, or a room that runs on past the line, the roof drops nothing: the warnings are those the
+  walls give without it. The roof never adds one.
 - A line is read only where its roof is the ceiling of the rooms over its ring, and not where another roof stands
   over the floor at the line (a dormer may be open there), or where a storey's `height` is not written.
 - The line is broken where open-air ground, an `outdoor` surface or a room open to the sky, reaches it or comes
-  within 100 mm of it. A balcony cut into the roof there keeps every warning until exterior walls round it run out
-  to the line. One set further back does not break the line, so its sides are not checked.
+  within 100 mm of it. Over a balcony cut into the roof there, no warning is dropped until exterior walls round it run
+  out to the line. One set further back does not break the line, so its sides are not checked.
 
 So gables may be written to the line or full width, as on the storey below. A warning that stays because an
 end stops short of its nearest line gives the distance: "the end at (0, 2552) stops 1000.3 mm inside it". Only this warning reads the line as a wall:
 `describe()` still says `no-closed-exterior-ring`, and no area changes. A budget that runs out
-(`roof-line-budget`, `enclosure-budget`) is a coverage skip, and then every warning stays.
+(`roof-line-budget`, `enclosure-budget`) is a coverage skip, and then no warning is dropped.
+
+**No warning does not mean the storey is closed.** The check pairs the free ends of exterior walls that could
+make a ring. Exterior walls that all lie on one straight line could not, as a lean-to's wall or a boundary wall
+could not, so when a whole gable is missing and only the other stands, there is no gap to report, with the roof
+or without it. A wall that is not written leaves nothing behind that tells it from one left out on purpose. The
+attic of issue #1733 beside a wing, its gables 3940 mm long:
+
+| Exterior walls written | Warnings without the roof | With the roof |
+|---|---|---|
+| both gables | 2 | 0: the roof closes the two gaps |
+| one gable, the other missing | 0: no gap to pair | 0: nothing for the roof to drop |
+| both, with a 900 mm hole in one | 2 | 2 |
+| both, one end 1000 mm shorter | 2 | 2 |
+
+`describe()` reads `no-closed-exterior-ring` in every row, since it counts written walls alone. Where a gable
+could be missing, look at the drawing or list the storey's exterior walls.
 
 `W_WALL_OUTSIDE_SHELL` measures a partition or interior wall against the outer face of the
 closed exterior shell on its storey. If either drawn end of any exterior wall with a
@@ -2048,7 +2065,7 @@ label, as in every lint message. The reasons:
 | `roof-conflict-budget` | enclosure checks | the step budget ran out while comparing roofs on this storey. Warnings already proved stand and the remaining pairs are unchecked |
 | `curved-room-under-roof` | enclosure checks | a round room, or one with a curved edge, stands under the roof of a storey below that meets its floor: `W_ROOM_PAST_ROOF` does not measure how far past the line it goes |
 | `overlapping-roofs` | enclosure checks | two roofs of one storey below stand over the same floor of a room, so which of them is its ceiling is not known and `W_ROOM_PAST_ROOF` judges neither |
-| `roof-line-budget` | enclosure checks | reading the roofs of the storeys below against this floor, or the rooms against their lines, passed the step budget: `W_ROOM_PAST_ROOF` does not judge the rooms not yet read, `W_FLOOR_UNASSIGNED` nothing on the storey when the roofs themselves passed it, and `W_EXTERIOR_RING_OPEN` keeps every warning; filed by the stair checks too, when the stairs under those roofs were not read |
+| `roof-line-budget` | enclosure checks | reading the roofs of the storeys below against this floor, or the rooms against their lines, passed the step budget: `W_ROOM_PAST_ROOF` does not judge the rooms not yet read, `W_FLOOR_UNASSIGNED` nothing on the storey when the roofs themselves passed it, and `W_EXTERIOR_RING_OPEN` drops no warning; filed by the stair checks too, when the stairs under those roofs were not read |
 | `stair-roof-unclear` | stair checks | a stair arrives where two roofs of the storeys below stand over it, or some of it has no single roof over it (outside the roof's ring, by another roof's eaves, or under another roof): `W_STAIR_PAST_ROOF` and `W_STAIR_HEADROOM_LOW` do not judge it |
 
 Two more reasons are reserved for families that do not exist yet: `no-brief` and

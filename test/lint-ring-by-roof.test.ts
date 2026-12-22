@@ -27,9 +27,12 @@ import {
   ALSO_CLOSED,
   atticOf,
   divided,
+  GABLES,
   gable,
+  LEAN_TO,
   placed,
   RING_TABLE,
+  roofless,
   STILL_OPEN,
   TWO_ROOFS,
 } from "./tables/ring-by-roof-plans.js";
@@ -143,6 +146,48 @@ suite("the ring closed by the roof", () => {
       expect(JSON.stringify(parse(src).plan)).toBe(before);
     }
   }, 30_000);
+});
+
+suite("a whole gable missing: no warning, and no evidence that the storey is closed", () => {
+  const shells = (src: string, storey: number) => {
+    const { levels, ir } = resolvePlan(src);
+    const ctx = buildLintContext(levels[storey]?.ir ?? ir!, DEFAULT_RULESET, LINT_RULES);
+    const read = openShells({ walls: ctx.ir.walls, segs: ctx.wallSegs, rooms: ctx.rooms, rects: ctx.roomRects });
+    if ("refused" in read) throw new Error(read.refused);
+    return read;
+  };
+
+  it.each(GABLES.map((r) => [r.name, r] as const))("%s", (_name, { src, ends, bare, open }) => {
+    // The candidates come from the walls, the same with the roof and without it; the roof only takes away.
+    expect([shells(src, 1).ends.length, shells(roofless(src), 1).ends.length]).toEqual([ends, ends]);
+    expect(of(roofless(src))).toHaveLength(bare);
+    expect(of(src)).toHaveLength(open);
+    // Neither count says a ring closes: `describe()` counts written walls alone and says none does.
+    for (const s of [src, roofless(src)]) {
+      const attic = describe(s).levels!.find((l) => l.level === 3)!;
+      expect(JSON.stringify(attic.totals)).toContain('"gross_internal_area_omitted":"no-closed-exterior-ring"');
+    }
+  });
+
+  it("the same in every frame", () => {
+    for (const { name, src, bare, open } of GABLES)
+      for (const [rotate, mirror] of [0, 90, 180, 270].flatMap((r) =>
+        [false, true].map((m) => [r as 0 | 90 | 180 | 270, m] as const),
+      ))
+        for (const [s, n] of [
+          [src, open],
+          [roofless(src), bare],
+        ] as const) {
+          const { src: turned, modules } = placed(s, rotate, mirror);
+          expect(of(turned, modules), name).toHaveLength(n);
+        }
+  }, 60_000);
+
+  it("the walls of the one gable left read as a lean-to's, open on purpose: nothing tells them apart", () => {
+    const missing = GABLES.find((r) => r.bare === 0)!.src;
+    expect(shells(missing, 1)).toEqual(shells(LEAN_TO, 0));
+    expect(of(LEAN_TO)).toEqual([]);
+  });
 });
 
 suite("what the warning says", () => {
