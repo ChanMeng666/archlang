@@ -140,8 +140,9 @@ Cap `< 30,000`, today 29,983 (`renderLlmSpec().length`): 16 free. Every figure i
 | **D2** rule 6: " (`furniture bed id=b1 …`)" | an example of the sentence it ends | −26 |
 | **D3** `keep`: ", never solved" | "draws/moves nothing" follows | −14 |
 | **D4** `strip`: "Pure sugar — " | "expands to absolute rooms" follows | −13 |
+| **D5** `accTitle`: " OPTIONAL a11y name" → " a11y name" | the plan's settings around it are optional too | −9 |
 
-After: 29,983 + 108 − 101 = **29,990**. No raise. D1 and D2 are the two cuts [roof-polygon-pitches.md](roof-polygon-pitches.md) kept in reserve for the owner. The other notes of this round do not use these four. Each cut is made in `scripts/gen-llm-spec.ts`.
+After: 29,983 + 108 − 110 = **29,981**. No raise. The notes of this round share the 16 free units (RM9.207 takes 12), so this one takes none. D1 and D2 are the two cuts [roof-polygon-pitches.md](roof-polygon-pitches.md) kept in reserve for the owner. The other notes of this round do not use these five. Each cut is made in `scripts/gen-llm-spec.ts`.
 
 ## Playground bytes
 
@@ -177,5 +178,5 @@ The reporter's PR is welcome for any of the three, in this order. We keep the sp
 2. **`lift standard | high <mm> | vertical`, with `high` measured from the head?** Recommended: yes.
 3. **Must `head` be written for `standard` and `high`?** Recommended: yes. Otherwise a 3500 mm door without `head` is drawn 2100 deep and looks measured.
 4. **At the wall opposite: draw the full depth and report `clear_depth_mm`?** Recommended: yes, with no lint rule for now.
-5. **Cuts D1 to D4.** Recommended: approve.
+5. **Cuts D1 to D5.** Recommended: approve.
 6. **The compiler path** needs about 450 B for PR 1. Recommended: the one re-take asked for in the RM9.207 note.
