@@ -47,7 +47,7 @@ const worker = makeShareWorker({ compile, diagnosticToJson, ERROR_CATALOG, input
 
 /** Where a short link's page sends a browser that opened it with `hash`: its one script, run. */
 function landing(page: string, hash = ""): string {
-  const script = /<script>([^<]*)<\/script>/.exec(page)![1]!;
+  const script = page.split("<script>")[1]!.split("</script>")[0]!;
   let to = "";
   const replace = (url: string) => {
     to = url;
