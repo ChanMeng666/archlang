@@ -10,11 +10,9 @@
 import { version } from "../../package.json";
 import * as core from "@chanmeng666/archlang";
 import {
-  type CarriedRoof as CoreCarriedRoof,
   doorLeaves,
   doorSwing,
   type EdgeLoop,
-  type HeadroomFacts,
   entryEdges,
   type RColumn,
   type RDoor,
@@ -68,6 +66,26 @@ import type {
 /** The package's own version, stamped into `meta.tool`. */
 export const ARCHLANG_3D_VERSION = version;
 
+/**
+ * The fields of the core's `CarriedRoof` read here. Declared, not imported: the published types must
+ * check beside a core older than that export (`MIN_CORE`, proved by `prove:pack`).
+ */
+export interface CarriedRoofFact {
+  roof: RRoof;
+  /** The index of the storey that writes the roof, and of the one it is carried onto. */
+  from: number;
+  onto: number;
+  /** How far the roof's heights are lowered, mm. */
+  drop: number;
+  /** The centreline box it covers, mm. */
+  box: readonly [number, number, number, number];
+}
+
+/** The fields of the core's `HeadroomFacts` read here, declared for the same reason. */
+export interface HeadroomVerdicts {
+  rooms: readonly { id: string; bands?: object; omitted?: string }[];
+}
+
 /** A resolved storey: its number, name and IR. */
 export interface Storey {
   level: number;
@@ -107,9 +125,9 @@ export interface BuildOptions {
    * The core's roofs carried onto a storey above their own (card RM9.77, `carriedRoofs` over `storeys`):
    * `Level.carried`. Omitted: none is, as on a core too old to say. `adaptPlan` fills it.
    */
-  carried?: readonly CoreCarriedRoof[];
+  carried?: readonly CarriedRoofFact[];
   /** Per storey, the core's room verdicts when an outline stands between a roof and a room. */
-  headroom?: readonly (HeadroomFacts | undefined)[];
+  headroom?: readonly (HeadroomVerdicts | undefined)[];
 }
 
 const ring = (r: readonly Point[]): Ring3 => r.map(umPoint);
@@ -667,7 +685,7 @@ function standingRoofs({ level, ir }: Storey, ledger: Assumption[]): RRoof[] {
 }
 
 /** Include the receiving floor. A plane lost to rounding is still a declared plane in the core. */
-function hasOutline(roofs: readonly RRoof[][], { from, onto }: CoreCarriedRoof): boolean {
+function hasOutline(roofs: readonly RRoof[][], { from, onto }: CarriedRoofFact): boolean {
   return roofs.slice(from + 1, onto + 1).some((rs) => rs.some((r) => !r.surfaces));
 }
 

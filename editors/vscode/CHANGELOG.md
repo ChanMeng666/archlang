@@ -14,6 +14,20 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.61.0] - 2026-12-23
+
+### Added
+
+- Highlighting for `roof_window`, the roof clauses (`ridge`, `rise`, `edges`, `pitch`, `eaves`,
+  `ceiling`, `slope`, `flat`) and `slide both`.
+
+### Changed
+
+- **Rebundled the core at `@chanmeng666/archlang@1.75.0`**: declared roof planes, `roof_window`,
+  `floor boards`, `slide both` and `status` on roofs reach the editor, with 18 new diagnostic codes. A
+  file that starts with a byte-order mark now parses. The refactor that offers a `for` loop works within
+  a budget, so a large plan may be offered fewer loops.
+
 ## [0.60.1] - 2026-12-14
 
 ### Changed

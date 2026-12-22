@@ -2,8 +2,18 @@
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-23
+
+The core peer range stays `^1.61.0` (`MIN_CORE`). A roof that covers a storey above its own is read only
+beside core 1.75.0 or later.
+
 ### Added
 
+- The browser viewer can be walked, inspected and presented from code. `walkBuilding`, `walkFloor` and
+  `walkRoute` give the floors and a route through them; `MountOptions` gains `inspection`,
+  `presentation`, `renderScale` and `transition`. New types: `WalkFloor`, `WalkPose` and `WalkStop`, and
+  from the `browser` entry `Inspection`, `InspectionState`, `Sample`, `Section`, `Daylight`,
+  `Presentation` and `PresentationOptions`. The playground's Walk, Inspect and Present tools use them.
 - Roof plans draw the visible outline of each `roof_window` with a thin solid line. A fully hidden
   outline gets one `roof-plan-window-hidden` ledger row. Scene3D v1 carries the window id, host roof,
   plane index and projected corners in `Level.roofWindows`, absent when empty. Mesh3D and GLB
