@@ -50,6 +50,7 @@
 | [#1909](https://github.com/ChanMeng666/archlang/issues/1909) 与现状图比较，gerontec | 12-20 12:42 | 12-22 | 说明哪些楼层没比；比较屋面；推导状态的设计稿 | [RM9.381](cards.md#rm9-381)、[RM9.308](cards.md#rm9-308)、[RM9.309](cards.md#rm9-309) | 设计稿成时贴链接。屋面比较落地且设计定案才关 |
 | [#1980](https://github.com/ChanMeng666/archlang/issues/1980) 工业提升门，gerontec | 12-20（开帖） | 12-20 | 设计稿 | [RM9.340](cards.md#rm9-340)（RM-D367） | 稿成时贴链接，请他按真门核对 |
 | [#1788](https://github.com/ChanMeng666/archlang/issues/1788) 嵌入页首载，gerontec | 12-19 10:10 | 12-19 | 移出 `describe()` 并重取预算；他最后一条说由我们做，无须再答 | [RM9.285](cards.md#rm9-285)（RM9.284 已合，12-19 已告知） | 落地时关 |
+| [#1605](https://github.com/ChanMeng666/archlang/issues/1605) 推拉门在 3D 里停开，gerontec | 12-15（开帖） | 12-22 | 双扇已合（RM9.144）。已告诉他 3D 停开由我们做（RM-D393），他若已动手就仍归他 | [RM9.145](cards.md#rm9-145) | 落地才关 |
 | [#1608](https://github.com/ChanMeng666/archlang/issues/1608) 屋面窗与屋架，gerontec | 12-20 07:30 | 12-19 | 屋面窗已合（RM9.146）。欠 3D 里的洞与框；屋架留社区包 | [RM9.282](cards.md#rm9-282)（RM-D244、RM-D245） | 落地时关。他最后一条是确认，无须再答 |
 | [#1985](https://github.com/ChanMeng666/archlang/issues/1985) 收录 hausverwaltung（已关），gerontec | 12-20 21:33 | 12-22 | 他给的配图还没用上 | [RM9.413](cards.md#rm9-413) | 图上线时 |
 | [讨论 #1587](https://github.com/ChanMeng666/archlang/discussions/1587) 室外台阶，gerontec | 12-15（开帖） | 12-22 | 设计稿 | [RM9.410](cards.md#rm9-410)（RM-D385） | 稿成时贴链接 |
@@ -72,8 +73,7 @@
 |---|---|---|---|---|
 | [#2058](https://github.com/ChanMeng666/archlang/issues/2058) 两道墙的 L 形转角，LB-Mike | 12-22 16:52（开帖） | 12-23 | 他的 PR，只含两个直墙端头（[RM-D390](rulings.md#rm-d390)）；12-30 起由我们做。落地才关 | [RM9.424](cards.md#rm9-424) |
 | [#2059](https://github.com/ChanMeng666/archlang/issues/2059) 斜墙的 `keep align`、`keep offset`，LB-Mike | 12-22 17:47（开帖） | 12-23 | 他的 PR（[RM-D390](rulings.md#rm-d390)）；分支已有，代码未审；12-30 起由我们做。落地才关 | [RM9.426](cards.md#rm9-426) |
-| [#1605](https://github.com/ChanMeng666/archlang/issues/1605) 推拉门在 3D 里停开，gerontec | 12-15（开帖） | 12-23 | 双扇已合（RM9.144）。已告诉他 3D 停开由我们做（RM-D393），他若已动手就仍归他；落地才关 | [RM9.145](cards.md#rm9-145) |
-| [#532](https://github.com/ChanMeng666/archlang/issues/532) 楼梯止于扇形踏步（已关），gerontec | 11-13 13:24 | 11-14 | 他的 PR；不提就由我们排，在 #532 贴链接 | [ST.4](cards.md#st-4) |
+| [#532](https://github.com/ChanMeng666/archlang/issues/532) 楼梯止于扇形踏步（已关），gerontec | 11-13 13:24 | 11-14 | 他的 PR，已过七天，改由我们做（RM-D393）；开 PR 时在 #532 贴链接 | [ST.4](cards.md#st-4) |
 | [讨论 #1575](https://github.com/ChanMeng666/archlang/discussions/1575) 真实住宅的缺口清单，gerontec | 12-14（开帖） | 12-22 | 剩下的几项里哪一项最痛 | [RM9.411](cards.md#rm9-411)、[RM9.412](cards.md#rm9-412) |
 
 ## 已结
