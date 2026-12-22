@@ -1,0 +1,134 @@
+# Merge train (docs/agents/commands.md § Merging a PR): `scripts/merge-train.mjs` run by GitHub Actions,
+# so a cloud session (whose GitHub proxy refuses GraphQL, and so `gh pr`) lands reviewed PRs by
+# dispatching this workflow over REST:
+#
+#   gh api -X POST repos/ChanMeng666/archlang/actions/workflows/train.yml/dispatches \
+#     -f ref=main -f 'inputs[mode]=build' -f 'inputs[prs]=<pr> <pr> …'
+#   … then `-f 'inputs[mode]=land' -f 'inputs[prs]=<train pr>'` (or `abandon`).
+#   Optional inputs: `dry_run=true` (build only), `fixes_red_main=true` (the train is the red-main fix).
+#
+# The script is unchanged in what it refuses, merges, drops and prints (its header): pins and
+# `reviewed <sha>` comments, member CI, law 3, the red-main stop, `--match-head-commit`, one fresh train
+# head. ci.yml runs Node 18, Node 20 and Windows on the `train/` PR exactly as before, and the push of
+# the train's merge commit is proven by that run (scripts/ci-proven.mjs).
+#
+# WHY A TOKEN, NOT GITHUB_TOKEN: GitHub starts no workflow for an event caused by GITHUB_TOKEN. A train
+# branch pushed and a train PR opened with it would get no ci.yml run (the PR could never go green), and
+# the train's merge into main would start no push run (no deploy, no main-red signal, no proof for a
+# release). So the job uses TRAIN_TOKEN: a fine-grained personal access token of the owner for this
+# repository only (Contents, Pull requests, Issues: read and write; Workflows: read and write, since a
+# member may change a workflow file; Actions, Checks, Commit statuses, Metadata: read). It lives in the
+# `train` environment, whose deployment branches are `main` only, so no PR branch's workflow can read it.
+# Creating the environment and the token is the owner's (docs/agents/cloud.md § Owner-only).
+#
+# One train at a time: `concurrency: train` serialises the runs (a third dispatch replaces a pending one;
+# GitHub keeps one pending run per group), and the script itself refuses a stale base at landing. Plain
+# checkout, no junctions: the train worktree runs its own `npm ci` (TRAIN_NODE_MODULES=install).
+
+name: Merge train
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: build, land or abandon
+        required: true
+        type: choice
+        options: [build, land, abandon]
+        default: build
+      prs:
+        description: "build: member PR numbers in boarding order, space-separated; land/abandon: the train PR number"
+        required: true
+        type: string
+      dry_run:
+        description: build only; push nothing, open nothing
+        type: boolean
+        default: false
+      fixes_red_main:
+        description: this train is the fix for a red main (--fixes-red-main)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: train
+  cancel-in-progress: false
+
+jobs:
+  train:
+    name: Train (${{ inputs.mode }})
+    # Only main's copy of this file runs, and only for the owner (a cloud session acts as the owner).
+    if: ${{ github.ref == 'refs/heads/main' && github.actor == github.repository_owner }}
+    runs-on: ubuntu-latest
+    environment: train
+    # A landing waits for the train PR's CI (`--wait`: at most 90 minutes) and the member cleanup.
+    timeout-minutes: 120
+    steps:
+      - name: Check the inputs and the token
+        env:
+          MODE: ${{ inputs.mode }}
+          PRS: ${{ inputs.prs }}
+          HAS_TOKEN: ${{ secrets.TRAIN_TOKEN != '' }}
+        run: |
+          if [ "$HAS_TOKEN" != "true" ]; then
+            echo "::error::TRAIN_TOKEN is not set in the train environment (owner action: docs/agents/cloud.md § Owner-only; this file's header says why GITHUB_TOKEN cannot do it)."
+            exit 1
+          fi
+          case "$MODE" in
+            build) [[ "$PRS" =~ ^[0-9]+([[:space:]]+[0-9]+)*$ ]] || { echo "::error::prs must be PR numbers separated by spaces (got '$PRS')."; exit 1; } ;;
+            land | abandon) [[ "$PRS" =~ ^[0-9]+$ ]] || { echo "::error::prs must be the one train PR number (got '$PRS')."; exit 1; } ;;
+            *) echo "::error::unknown mode '$MODE'"; exit 1 ;;
+          esac
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The whole history: the train reads merge bases and tiers members against main.
+          fetch-depth: 0
+          # Pushes (the train branch) and gh calls must start workflows: see the header.
+          token: ${{ secrets.TRAIN_TOKEN }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          check-latest: true
+          cache: npm
+
+      - name: Git identity for the train's merge commits
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      # merge-train.mjs has no dependencies; only the build's `gen:all` needs node_modules, and it gets the
+      # train tree's own (`npm ci` in the train worktree).
+      - name: Run the train
+        env:
+          GH_TOKEN: ${{ secrets.TRAIN_TOKEN }}
+          TRAIN_NODE_MODULES: install
+          MODE: ${{ inputs.mode }}
+          PRS: ${{ inputs.prs }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          FIXES_RED_MAIN: ${{ inputs.fixes_red_main }}
+        run: |
+          set -o pipefail
+          args=()
+          case "$MODE" in
+            build)
+              read -r -a args <<< "$PRS"
+              if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi ;;
+            land) args=(--land "$PRS" --wait) ;;
+            abandon) args=(--abandon "$PRS") ;;
+          esac
+          if [ "$FIXES_RED_MAIN" = "true" ] && [ "$MODE" != "abandon" ]; then args+=(--fixes-red-main); fi
+          echo "node scripts/merge-train.mjs ${args[*]}"
+          node scripts/merge-train.mjs "${args[@]}" 2>&1 | tee train.log
+          status=${PIPESTATUS[0]}
+          {
+            echo "### Merge train: $MODE $PRS (exit $status)"
+            echo '```text'
+            tail -c 60000 train.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"

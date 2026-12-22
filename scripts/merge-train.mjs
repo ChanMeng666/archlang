@@ -39,7 +39,9 @@
  * Build: each PR must be open, target `main`, come from this repository, not be a draft or a `train/` PR,
  * have a pinned SHA and a green CI run on it; any refusal stops the build before anything is created
  * (exit 2). Then a worktree at `<primary>/.claude/worktrees/train-<stamp>` (next to the agents' worktrees,
- * with a `node_modules` junction to the primary's), and per member `git merge --no-ff --no-commit <pinned>`
+ * with a `node_modules` junction to the primary's; with `TRAIN_NODE_MODULES=install`, which `train.yml`
+ * sets, its own `npm ci` instead, so `gen:all` runs on the train tree's own dependencies and no link is
+ * made; not on Windows), and per member `git merge --no-ff --no-commit <pinned>`
  * (a fresh merge commit even for one up-to-date member), conflicts resolved by `sync:main`'s rules with the
  * sides reversed ({@link resolveUnmerged} with `keep` 2: ours is the train, main plus the earlier members).
  * A hand conflict, or CHANGELOG lines the merge leaves outside `[Unreleased]`, aborts that merge and DROPS
@@ -138,6 +140,18 @@ export const WAIT = { intervalMs: 30_000, timeoutMs: 90 * 60_000 };
 export const MEMBER_POLL = { intervalMs: 10_000, attempts: 18 };
 /** GitHub computes `mergeStateStatus` lazily: an UNKNOWN is re-read this often, this many times. */
 export const UNKNOWN_POLL = { intervalMs: 5_000, attempts: 3 };
+/** `TRAIN_NODE_MODULES` values: `link` (default: a junction to the primary's) or `install` (`npm ci`). */
+export const NODE_MODULES_MODES = ["link", "install"];
+
+/** `npm ci` in the train's worktree (`TRAIN_NODE_MODULES=install`); true on success. */
+export function defaultInstall(cwd) {
+  const r = spawnSync("npm", ["ci", "--no-audit", "--no-fund"], {
+    cwd,
+    stdio: ["ignore", 2, 2],
+    shell: process.platform === "win32",
+  });
+  return r.status === 0;
+}
 /** GitHub's BLOCKED lags the last check by seconds: under `--wait`, with CI green, re-read it this often. */
 export const BLOCKED_POLL = { intervalMs: 10_000, attempts: 6 };
 /** The cap on reading `main`'s push runs; slower is "cannot tell", and the train goes on. */
@@ -672,6 +686,7 @@ const samePath = (a, b) => {
 /**
  * The script. `opts`: `cwd` (any checkout of the repository), `out`/`err` (print a line), `gh(args, cwd)`
  * (returns `{ status, stdout, stderr }`; default the `gh` CLI), `runGen(root)` (default `npm run gen:all`),
+ * `install(root)` (default `npm ci`, only with `TRAIN_NODE_MODULES=install`), `env` (default `process.env`),
  * `proof(runId, repo)` (default FT1's `ci-proven.mjs --run`), `now()`, `sleep(ms)`, `wait`, `memberPoll`,
  * `unknownPoll` and `blockedPoll` (the poll bounds). Returns the exit code.
  */
@@ -680,6 +695,8 @@ export function main(argv, opts = {}) {
   const err = opts.err ?? ((l) => process.stderr.write(`${l}\n`));
   const log = (l) => err(`train: ${l}`);
   const runGen = opts.runGen ?? defaultRunGen;
+  const install = opts.install ?? defaultInstall;
+  const env = opts.env ?? process.env;
   const now = opts.now ?? (() => new Date());
   const sleep = opts.sleep ?? sleepSync;
   const waitBounds = opts.wait ?? WAIT;
@@ -691,6 +708,15 @@ export function main(argv, opts = {}) {
     args = parseArgs(argv);
   } catch (e) {
     err(`train: ${e.message}`);
+    return 1;
+  }
+  const nodeModules = env.TRAIN_NODE_MODULES || "link";
+  if (!NODE_MODULES_MODES.includes(nodeModules)) {
+    err(`train: TRAIN_NODE_MODULES must be one of ${NODE_MODULES_MODES.join(", ")} (got ${nodeModules})`);
+    return 1;
+  }
+  if (nodeModules === "install" && process.platform === "win32") {
+    err("train: TRAIN_NODE_MODULES=install is for Linux and macOS (train.yml); on Windows leave it unset");
     return 1;
   }
 
@@ -823,6 +849,9 @@ export function main(argv, opts = {}) {
     try {
       // On Windows, Node reports a junction as a symbolic link; unlink removes the link, not its target.
       if (lstatSync(nm).isSymbolicLink()) unlinkSync(nm);
+      // The worktree's own install (never on Windows): rmSync unlinks the workspace links npm made
+      // inside it and never follows one.
+      else if (nodeModules === "install") rmSync(nm, { recursive: true, force: true, maxRetries: 3 });
     } catch (e) {
       if (e.code !== "ENOENT") throw e;
     }
@@ -913,8 +942,13 @@ export function main(argv, opts = {}) {
     const t = tools(wt);
     let pushed = false;
     try {
-      const nmTarget = join(primary, "node_modules");
-      if (existsSync(nmTarget)) symlinkSync(nmTarget, join(wt, "node_modules"), "junction");
+      if (nodeModules === "install") {
+        log(`npm ci in ${wt}`);
+        if (!install(wt)) throw new Error("npm ci failed in the train worktree");
+      } else {
+        const nmTarget = join(primary, "node_modules");
+        if (existsSync(nmTarget)) symlinkSync(nmTarget, join(wt, "node_modules"), "junction");
+      }
       // 3. The merges.
       const members = [];
       const dropped = [];

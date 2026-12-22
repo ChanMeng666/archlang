@@ -1,7 +1,16 @@
 /** scripts/merge-train.mjs: land several reviewed PRs with one full CI run, the three laws kept. */
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
@@ -1117,6 +1126,64 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     expect(r.git(r.origin, "for-each-ref", "--format=%(refname:short)", "refs/heads/train")).toBe("");
     expect(existsSync(join(r.work, ".claude", "worktrees", "train-20261115-010203"))).toBe(false);
     expect(fake.shapesOk()).toEqual([]);
+  });
+
+  it("TRAIN_NODE_MODULES=install (train.yml): its own npm ci in the worktree, no link; a bad value or Windows refuses", () => {
+    const r = setup();
+    r.pr(1, "feat/a", { "src/a.ts": "export const a = 2;\n" });
+    const wt = join(r.work, ".claude", "worktrees", "train-20261115-010203");
+    // A primary install the default mode would link: install mode must ignore it.
+    mkdirSync(join(r.work, "node_modules", "pkg"), { recursive: true });
+    const run = (env: Record<string, string>) => {
+      const err: string[] = [];
+      const installed: string[] = [];
+      const linked: boolean[] = [];
+      const fake = fakeGh(r);
+      const code = main(["1", "--dry-run", "--json"], {
+        cwd: r.work,
+        out: () => {},
+        err: (l: string) => err.push(l),
+        gh: fake.gh,
+        now: NOW,
+        env,
+        install: (root: string) => {
+          installed.push(root);
+          // What npm leaves: a real node_modules holding a workspace link back into the tree.
+          mkdirSync(join(root, "node_modules", "@scope"), { recursive: true });
+          symlinkSync(join(root, "src"), join(root, "node_modules", "@scope", "ws"), "junction");
+          return true;
+        },
+        runGen: (root: string) => {
+          linked.push(lstatSync(join(root, "node_modules")).isSymbolicLink());
+          return true;
+        },
+      });
+      return { code, err, installed, linked };
+    };
+    const bad = run({ TRAIN_NODE_MODULES: "copy" });
+    expect(bad.code).toBe(1);
+    expect(bad.err.join("\n")).toMatch(/TRAIN_NODE_MODULES must be one of link, install/);
+    expect(bad.installed).toEqual([]);
+    const res = run({ TRAIN_NODE_MODULES: "install" });
+    if (process.platform === "win32") {
+      expect(res.code).toBe(1);
+      expect(res.err.join("\n")).toMatch(/for Linux and macOS/);
+      expect(res.installed).toEqual([]);
+    } else {
+      expect(res.code, res.err.join("\n")).toBe(0);
+      expect(res.installed).toHaveLength(1);
+      expect(res.installed[0]?.replace(/\\/g, "/")).toMatch(/\/\.claude\/worktrees\/train-20261115-010203$/);
+      expect(res.linked).toEqual([false]);
+      // The dry run removed the worktree, its own node_modules included, and nothing in the tree it linked to.
+      expect(existsSync(wt)).toBe(false);
+      expect(existsSync(join(r.work, "node_modules", "pkg"))).toBe(true);
+    }
+    // The default still links the primary's install.
+    const dflt = run({});
+    expect(dflt.code, dflt.err.join("\n")).toBe(0);
+    expect(dflt.installed).toEqual([]);
+    expect(dflt.linked).toEqual([true]);
+    expect(existsSync(join(r.work, "node_modules", "pkg"))).toBe(true);
   });
 
   it("law 3 by tree, at build and again at landing: records-only main waives it; code or a regeneration does not", async () => {
