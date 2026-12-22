@@ -185,7 +185,8 @@ One train at a time across sessions. Never name an ordinary same-repo branch `tr
       `--match-head-commit`, and cleans up the members GitHub marked MERGED.
    - **Red train:** read the failing job (`gh run view <id> --log-failed`). If one member is clearly the
      cause, `mode=abandon` with the train PR (`--abandon`) and build again without it; if not, halve. `main`
-     moved before landing (`--land` says "rebuild"): abandon and build again; the members' reviews hold,
+     moved before landing (`--land` says "rebuild"): abandon and build again (a dispatch that waited behind
+     a run while `main` moved stops with "dispatch again": do so); the members' reviews hold,
      the new train head needs its own unless `law 3:` says not.
 3. **A PR dropped from a train** (if it conflicted with an earlier member, first let that member land),
    or one landing alone while BEHIND: `npm run sync:main -- --push` in the PR's worktree (never

@@ -1168,6 +1168,8 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
             return true;
           },
         });
+        // withoutSecrets put the token back.
+        tokens.push(process.env.GH_TOKEN);
       } finally {
         if (saved === undefined) delete process.env.GH_TOKEN;
         else process.env.GH_TOKEN = saved;
@@ -1189,8 +1191,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
       expect(res.installed[0]?.replace(/\\/g, "/")).toMatch(/\/\.claude\/worktrees\/train-20261115-010203$/);
       expect(res.linked).toEqual([false]);
       // npm ci and gen:all never see the token; the default (link) mode leaves gen:all's environment alone.
-      expect(res.tokens).toEqual([undefined, undefined]);
-      expect(process.env.GH_TOKEN).not.toBe("train-token-sentinel");
+      expect(res.tokens).toEqual([undefined, undefined, "train-token-sentinel"]);
       // The dry run removed the worktree, its own node_modules included, and nothing in the tree it linked to.
       expect(existsSync(wt)).toBe(false);
       expect(existsSync(join(r.work, "node_modules", "pkg"))).toBe(true);
@@ -1200,7 +1201,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     expect(dflt.code, dflt.err.join("\n")).toBe(0);
     expect(dflt.installed).toEqual([]);
     expect(dflt.linked).toEqual([true]);
-    expect(dflt.tokens).toEqual(["train-token-sentinel"]);
+    expect(dflt.tokens).toEqual(["train-token-sentinel", "train-token-sentinel"]);
     expect(existsSync(join(r.work, "node_modules", "pkg"))).toBe(true);
   });
 
