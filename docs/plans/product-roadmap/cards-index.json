@@ -365,6 +365,7 @@
     {"id":"RM9.406","title":"两条不同工具链做同条件离线试交付","status":"todo","depends":"依赖 RM9.404、RM9.405","rulings":[],"topic":"独立开放的行业 Benchmark","anchor":"rm9-406"},
     {"id":"RM9.407","title":"准备独立开放协作与版本治理","status":"todo","depends":"依赖 RM9.406","rulings":[],"topic":"独立开放的行业 Benchmark","anchor":"rm9-407"},
     {"id":"RM9.408","title":"复议是否公开跨工具比较","status":"parked","depends":"依赖 RM9.407、独立复核与所有者批准","rulings":[],"topic":"独立开放的行业 Benchmark","anchor":"rm9-408"},
+    {"id":"RM9.409","title":"局部详图齐全时，整套交付仍能查出漏件","status":"parked","depends":"依赖 RM9.403","rulings":[],"topic":"独立开放的行业 Benchmark","anchor":"rm9-409"},
     {"id":"RM0.3","title":"发布 1.58.0","status":"done","archived":true,"closed":"done (lab)"},
     {"id":"RM0.1","title":"记录修正（扩大）","status":"done","archived":true,"closed":"done (lab)"},
     {"id":"RM0.4","title":"欠外部的跟进","status":"done","archived":true,"closed":"done (lab)"},
