@@ -29,7 +29,7 @@ describe("Plan JSON export stays off the compiler path", () => {
 
 describe("The opt-in fact readers stay off the compiler path", () => {
   // `describe()`'s opt-in `headroom` and `woflv` facts, and the slab geometry only they and the two
-  // overlays read, and the net floor rings. The describe path serves `describeWithoutClearHeights`, whose file imports none of them.
+  // overlays read, the net floor rings, and the `symmetry`, `clearances` and `stairs` facts (card RM9.285). The describe path serves `describeWithoutClearHeights`, whose file imports none of them.
   const READERS = [
     "src/analyze/headroom.ts",
     "src/analyze/woflv.ts",
@@ -37,6 +37,10 @@ describe("The opt-in fact readers stay off the compiler path", () => {
     "src/analyze/carried-roof.ts",
     "src/analyze/charged-slabs.ts",
     "src/describe/net-floor.ts",
+    "src/analyze/symmetry.ts",
+    "src/lint/clearance-facts.ts",
+    "src/lint/clearance-measure.ts",
+    "src/lint/stair-step-facts.ts",
   ];
 
   it("the public describe() reaches them (the walk is live)", () => {
@@ -65,8 +69,6 @@ describe("RM9.285: compile() reaches the caption, never describe()", () => {
     "src/analyze/gross-area.ts",
     "src/analyze/keep-facts.ts",
     "src/analyze/quantities.ts",
-    "src/analyze/symmetry.ts",
-    "src/lint/clearance-facts.ts",
   ];
 
   it("neither the compile path nor compile() itself reaches them; the describe path reaches each (the walk is live)", () => {
