@@ -268,7 +268,10 @@ describe("full links to a storey", () => {
     expect(withLinkLevel("https://p.example/", 2)).toBe("https://p.example/#level=2");
     expect(withLinkLevel("https://p.example/", null)).toBe("https://p.example/");
     expect(withLinkLevel("https://p.example/", undefined)).toBe("https://p.example/");
-    expect(withLinkLevel("https://p.example/#edit", 2)).toBe("https://p.example/#edit&level=2");
+    expect(withLinkLevel("https://p.example/#edit", 2)).toBe("https://p.example/#level=2&edit");
+    expect(withLinkLevel("https://p.example/#z=abc&level=1&3d&edit", 2)).toBe(
+      "https://p.example/#z=abc&level=2&3d&edit",
+    );
   });
 
   it("a short link carries the storey only when it would not open there anyway (RM9.352)", () => {
