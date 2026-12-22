@@ -12,7 +12,7 @@ checks, the merge train, scheduled jobs and owner-gated releases.
 | Claude Code cloud | Coordinator (the project chat) and main implementation lane; visual QA of deployed sites in a browser (never the e2e suites); every pinned review and every merge | `claude/<card>-<slug>` |
 | Codex cloud | Main implementation lane beside Claude, and the same visual QA; never merges; `@codex review` as an extra P0/P1 net, never the review of record | `codex/<card>-<slug>` |
 | Grok Build cloud | Very simple cards only: about three files, no design judgement; anything else goes back to Claude or Codex; never merges | `grok/<card>-<slug>` |
-| Grok Bot | Scheduled, daily and growth work (research and competitor work in the growth repository), syncs and logged-in browser work (directories, the OpenAI directory upload); syncs, logged-in browser work and sends only on the owner's schedule and approved text | none |
+| Grok Bot | Scheduled, daily and growth work (research and competitor work in the growth repository), syncs and logged-in browser work (directories; the OpenAI directory also by any agent with the owner's browser, § Releases); syncs, logged-in browser work and sends only on the owner's schedule and approved text | none |
 | GitHub Actions | Required checks (`ci.yml`, CodeQL), the merge train (`train.yml`), deploys, scheduled jobs, publishing | `train/<stamp>` |
 | Owner | Approvals: releases, paid evals, money, secrets, repo settings, sends | none |
 
@@ -134,7 +134,8 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
   generated files; the `release/` prefix makes the PR run every leg), `check:quick`.
   The preparing session stops at "ready to release vX.Y.Z"; only the session holding the yes merges it.
 - The owner's yes for that release (one yes, one release, quoted in the release PR) lets one session
-  walk `.claude/commands/release-check.md`, then run `npm run release:ship -- <pr> --sha <reviewed head>
+  walk `.claude/commands/release-check.md`, put the line `Owner's yes for <version>: "<the owner's words>"` in the
+  release PR's body, then run `npm run release:ship -- <pr> --sha <reviewed head>
   --yes "<the owner's words>"` (`scripts/release-ship.mjs`). It merges the release PR directly (never
   through the train), waits until the merge commit's `ci.yml` push run is green (proven, about a minute
   after a `release/` PR, or full), creates the `v<version>` tag on that commit over REST, watches

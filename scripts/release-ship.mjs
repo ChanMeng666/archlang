@@ -5,7 +5,9 @@
  *   npm run release:ship -- <pr> --sha <reviewed head, 40 hex> --yes "<the owner's words>" [--out <dir>]
  *
  * Only for the session that holds the owner's yes for THIS release (docs/agents/cloud.md § Releases):
- * the words given to `--yes` must stand in the PR's body. It decides nothing the checklist asks a person
+ * the PR's body must hold the line `Owner's yes for <version>: "<the owner's words>"`, whole and for this
+ * version, and `--yes` the same words. The script cannot know who wrote that line; the session answers for
+ * it. It decides nothing the checklist asks a person
  * or an agent to judge; walk `.claude/commands/release-check.md` first. Then it:
  *   1. checks the PR (open, a `release/` branch of this repository into `main`, at that head, whose
  *      package.json version is newer than npm's, with a `reviewed <sha>` comment by the owner) and that
@@ -16,7 +18,7 @@
  *      reads every channel back: npm, GitHub Release, MCP registry, Marketplace, Open VSX, jsDelivr.
  * Every step first looks at whether it is already done, so after a failure run the same command again
  * (rerun a failed workflow's jobs first, as it prints). It never re-tags, force-pushes or publishes to npm
- * itself. Exit 1 on the first refusal, or when a channel does not show the release.
+ * itself. Exit 1 on the first refusal, or when a channel does not show the release or a step was left.
  */
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
@@ -46,6 +48,15 @@ export function parseArgs(argv) {
   return { pr, sha, yes, out: flag("--out") };
 }
 
+/** The owner's words in the body's line for this version (`Owner's yes for 1.76.0: "…"`), or undefined. */
+export function ownersYes(body, version) {
+  for (const line of (body ?? "").split(/\r?\n/)) {
+    const m = /^Owner's yes for (\d+\.\d+\.\d+): ["“「](.+)["”」]$/.exec(line.trim());
+    if (m && m[1] === version) return m[2].trim();
+  }
+  return undefined;
+}
+
 /** Why this PR may not ship, one line each; empty when it may. `pr` is a REST pull, `comments` its issue comments. */
 export function prRefusals(pr, comments, { sha, yes }) {
   const why = [];
@@ -55,7 +66,9 @@ export function prRefusals(pr, comments, { sha, yes }) {
   if (pr.head?.repo?.full_name !== REPO) why.push("its branch is not in this repository");
   if (!/^release\/v?\d+\.\d+\.\d+$/.test(pr.head?.ref ?? "")) why.push("its branch is not release/<version>");
   if (pr.head?.sha !== sha) why.push(`its head is ${pr.head?.sha}, not the reviewed ${sha}`);
-  if (!(pr.body ?? "").includes(yes)) why.push("its body does not quote the owner's words given to --yes");
+  const version = /(\d+\.\d+\.\d+)$/.exec(pr.head?.ref ?? "")?.[1];
+  if (version && ownersYes(pr.body, version) !== yes)
+    why.push(`its body has no line \`Owner's yes for ${version}: "<the owner's words, as given to --yes>"\``);
   const reviewed = comments.some(
     (c) => c.author_association === "OWNER" && (c.body ?? "").split(/\r?\n/, 1)[0].trim() === `reviewed ${sha}`,
   );
@@ -66,7 +79,7 @@ export function prRefusals(pr, comments, { sha, yes }) {
 /** The verdict on workflow runs of one commit: the newest run of `path`, as `green`, `red` or `waiting`. */
 export function runState(runs, path) {
   const run = runs.filter((r) => r.path === `.github/workflows/${path}`).sort((a, b) => b.id - a.id)[0];
-  if (!run || run.status !== "completed") return { state: "waiting", run };
+  if (run?.status !== "completed") return { state: "waiting", run };
   return { state: run.conclusion === "success" ? "green" : "red", run };
 }
 
@@ -84,19 +97,36 @@ function gh(args, input) {
   if (r.status !== 0) throw new Error(`gh ${args.slice(0, 3).join(" ")}: ${(r.stderr || r.stdout || "").trim()}`);
   return r.stdout;
 }
-const api = (path) => JSON.parse(gh(["api", path]));
-const fileAt = (path, ref) =>
-  gh(["api", "-H", "Accept: application/vnd.github.raw", `repos/${REPO}/contents/${path}?ref=${ref}`]);
+/** What the steps reach outside this file; a test passes its own. */
+const IO = {
+  gh,
+  sleep: (ms) => sleep(ms),
+  npmLatest: async () => (await npmDoc("@chanmeng666/archlang"))["dist-tags"].latest,
+  mainState: () => readMainState(REPO, { timeoutMs: 20_000 }),
+};
+const api = (path, io = IO) => JSON.parse(io.gh(["api", path]));
+const fileAt = (path, ref, io = IO) =>
+  io.gh(["api", "-H", "Accept: application/vnd.github.raw", `repos/${REPO}/contents/${path}?ref=${ref}`]);
+const runsOf = (sha, io = IO) => api(`repos/${REPO}/actions/runs?head_sha=${sha}&per_page=100`, io).workflow_runs;
+
+function commentsOf(pr, io) {
+  const all = [];
+  for (let page = 1; ; page++) {
+    const got = api(`repos/${REPO}/issues/${pr}/comments?per_page=100&page=${page}`, io);
+    all.push(...got);
+    if (got.length < 100) return all;
+  }
+}
 
 /** Call `probe` until it returns something, every `everyS` seconds for at most `minutes`. A probe that throws ends it. */
-async function until(what, probe, { everyS = 10, minutes = 60 } = {}) {
+async function until(what, probe, { everyS = 10, minutes = 60, io = IO } = {}) {
   const end = Date.now() + minutes * 60_000;
   for (;;) {
     const got = await probe();
     if (got) return got;
     if (Date.now() > end)
       throw new Error(`${what}: still waiting after ${minutes} minutes; run the same command again`);
-    await sleep(everyS * 1000);
+    await io.sleep(everyS * 1000);
   }
 }
 
@@ -110,16 +140,16 @@ const tolerant = (probe) => async () => {
   }
 };
 
-async function waitRun(sha, path, minutes) {
+export async function waitRun(sha, path, minutes, io = IO) {
   let last;
   const done = await until(
     path,
     tolerant(() => {
-      const v = runState(api(`repos/${REPO}/actions/runs?head_sha=${sha}&per_page=100`).workflow_runs, path);
+      const v = runState(runsOf(sha, io), path);
       last = v.run ?? last;
       return v.state === "waiting" ? undefined : v;
     }),
-    { minutes },
+    { minutes, io },
   );
   if (done.state === "red")
     throw new Error(
@@ -128,63 +158,68 @@ async function waitRun(sha, path, minutes) {
   say(`${path} is green: ${last.html_url}`);
 }
 
-async function merge({ pr, sha, yes }) {
-  const pull = api(`repos/${REPO}/pulls/${pr}`);
-  const comments = JSON.parse(gh(["api", "--paginate", "--slurp", `repos/${REPO}/issues/${pr}/comments`])).flat();
-  const why = prRefusals(pull, comments, { sha, yes });
+export async function merge({ pr, sha, yes }, io = IO) {
+  const pull = api(`repos/${REPO}/pulls/${pr}`, io);
+  const why = prRefusals(pull, commentsOf(pr, io), { sha, yes });
   if (why.length > 0) throw new Error(`PR #${pr} may not ship:\n  - ${why.join("\n  - ")}`);
-  const version = JSON.parse(fileAt("package.json", sha)).version;
+  const version = JSON.parse(fileAt("package.json", sha, io)).version;
   if (!pull.head.ref.endsWith(version)) throw new Error(`branch ${pull.head.ref} but package.json says ${version}`);
+  const onNpm = await io.npmLatest();
+  if (later(onNpm, version)) throw new Error(`npm already has the later ${onNpm}; ${version} is not released any more`);
   if (pull.merged) {
     say(`#${pr} is already merged as ${pull.merge_commit_sha}`);
     return { version, commit: pull.merge_commit_sha };
   }
-  const onNpm = (await npmDoc("@chanmeng666/archlang"))["dist-tags"].latest;
   if (!later(version, onNpm)) throw new Error(`${version} is not later than npm's ${onNpm}`);
   say(`#${pr} is release ${version} at ${sha}; waiting for its checks`);
+  let blocked = 0;
   await until(
     "the PR's checks",
     async () => {
-      const read = await tolerant(() => [
-        api(`repos/${REPO}/pulls/${pr}`),
-        api(`repos/${REPO}/actions/runs?head_sha=${sha}&per_page=100`).workflow_runs,
-      ])();
+      const read = await tolerant(() => [api(`repos/${REPO}/pulls/${pr}`, io), runsOf(sha, io)])();
       if (!read) return undefined;
       const [now, runs] = read;
       if (now.head.sha !== sha) throw new Error(`the PR's head moved to ${now.head.sha}: it needs a new review`);
+      if (now.state !== "open") throw new Error("the PR was closed or merged meanwhile; run the same command again");
       if (now.mergeable_state === "behind" || now.mergeable_state === "dirty")
         throw new Error(`the PR is ${now.mergeable_state}: main moved. Merge main into it, then review the new head`);
       const { state, run } = runState(runs, "ci.yml");
       if (state === "red") throw new Error(`the PR's CI failed: ${run.html_url}`);
       // `unstable`: every required check is green and an informational one is not (as the train merges).
-      return state === "green" && ["clean", "unstable", "has_hooks"].includes(now.mergeable_state);
+      if (state !== "green") return false;
+      if (["clean", "unstable", "has_hooks"].includes(now.mergeable_state)) return true;
+      // CI is green and GitHub still refuses: another required check (CodeQL) is running or has failed.
+      if (blocked++ === 0) say(`CI is green; GitHub says "${now.mergeable_state}": another required check is open`);
+      if (blocked > 80)
+        throw new Error(`still "${now.mergeable_state}" 20 minutes after CI: gh pr checks ${pr} names the check`);
+      return false;
     },
-    { everyS: 15 },
+    { everyS: 15, io },
   );
-  const main = readMainState(REPO, { timeoutMs: 20_000 });
+  const main = io.mainState();
   if (main.red !== false)
     throw new Error(
       main.red ? redMessage(main, "a fix PR, not a release") : `cannot tell whether main is red: ${main.why}`,
     );
   const body = JSON.stringify({ sha, merge_method: "merge" });
-  const done = JSON.parse(gh(["api", "-X", "PUT", `repos/${REPO}/pulls/${pr}/merge`, "--input", "-"], body));
+  const done = JSON.parse(io.gh(["api", "-X", "PUT", `repos/${REPO}/pulls/${pr}/merge`, "--input", "-"], body));
   say(`merged as ${done.sha}`);
   return { version, commit: done.sha };
 }
 
 /** The commit a tag names (an annotated tag is followed), or undefined when there is no such tag. */
-function tagCommit(tag) {
-  const ref = api(`repos/${REPO}/git/matching-refs/tags/${tag}`).find((r) => r.ref === `refs/tags/${tag}`);
+function tagCommit(tag, io) {
+  const ref = api(`repos/${REPO}/git/matching-refs/tags/${tag}`, io).find((r) => r.ref === `refs/tags/${tag}`);
   if (!ref) return undefined;
-  return ref.object.type === "tag" ? api(`repos/${REPO}/git/tags/${ref.object.sha}`).object.sha : ref.object.sha;
+  return ref.object.type === "tag" ? api(`repos/${REPO}/git/tags/${ref.object.sha}`, io).object.sha : ref.object.sha;
 }
 
-function tagRelease(tag, commit) {
-  const at = tagCommit(tag);
+export function tagRelease(tag, commit, io = IO) {
+  const at = tagCommit(tag, io);
   if (at !== undefined && at !== commit) throw new Error(`${tag} already exists at ${at}, not ${commit}`);
   if (at === undefined) {
     const body = JSON.stringify({ ref: `refs/tags/${tag}`, sha: commit });
-    gh(["api", "-X", "POST", `repos/${REPO}/git/refs`, "--input", "-"], body);
+    io.gh(["api", "-X", "POST", `repos/${REPO}/git/refs`, "--input", "-"], body);
   }
   say(`${tag} ${at === undefined ? "created" : "is already"} at ${commit}`);
 }
@@ -200,18 +235,23 @@ async function npmDoc(name) {
 const clawhub = (args) =>
   spawnSync(["clawhub", ...args].join(" "), { encoding: "utf8", shell: true, timeout: 120_000 });
 
-/** ClawHub's skill at the core's version, from the tag's file. Returns the line to report. */
+/** ClawHub's skill at the core's version, from the tag's file: `{ ok, note }`. */
 function publishSkill(tag, version) {
+  if (clawhub(["--help"]).status !== 0)
+    return { ok: false, note: "ClawHub: no `clawhub` here; npm i -g clawhub, then run this command again" };
   if (clawhub(["whoami"]).status !== 0)
-    return "ClawHub: not logged in; `clawhub login` is the owner's, then publish by hand";
-  if (`${clawhub(["inspect", "archlang"]).stdout}`.includes(version)) return `ClawHub: ${version} is live`;
+    return { ok: false, note: "ClawHub: not logged in; `clawhub login` is the owner's, then run this command again" };
+  if (`${clawhub(["inspect", "archlang"]).stdout}`.includes(version))
+    return { ok: true, note: `ClawHub: ${version} is live` };
   const dir = join(mkdtempSync(join(tmpdir(), "archlang-skill-")), "archlang");
   mkdirSync(dir);
   writeFileSync(join(dir, "SKILL.md"), fileAt("skills/archlang/SKILL.md", tag));
   const r = clawhub(["skill", "publish", `"${dir}"`, "--slug", "archlang", "--name", "ArchLang", "--version", version]);
-  return r.status === 0
-    ? `ClawHub: ${version} submitted; it shows after their scan (clawhub inspect archlang)`
-    : `ClawHub: publish failed: ${(r.stderr || r.stdout || "").trim().split("\n").pop()}`;
+  const said = (r.stderr || r.stdout || "").trim().split("\n").pop();
+  // A second run while ClawHub still scans the first upload: the version is there but not shown yet.
+  if (r.status === 0 || /already (exists|published)/i.test(said))
+    return { ok: true, note: `ClawHub: ${version} submitted; it shows after their scan (clawhub inspect archlang)` };
+  return { ok: false, note: `ClawHub: publish failed: ${said}` };
 }
 
 /** Each channel's read-back: `[name, async () => true when it shows the release]`. */
@@ -260,21 +300,22 @@ export async function verify(tag, version) {
       return ok;
     }),
   );
+  if (!shown[PACKAGES.length])
+    say("no .mcpb: release.yml stays green without it; rerun its `attach-mcpb` job (gh run rerun --job <id>)");
   return shown.every(Boolean);
 }
 
 /** The OpenAI plugin ZIP `release.yml` built from the tag; the portal upload is browser work. */
 function openaiZip(commit, version, out) {
-  const { run } = runState(
-    api(`repos/${REPO}/actions/runs?head_sha=${commit}&per_page=100`).workflow_runs,
-    "release.yml",
-  );
+  const { run } = runState(runsOf(commit), "release.yml");
   const dir = resolve(out ?? mkdtempSync(join(tmpdir(), "archlang-openai-")));
   try {
     gh(["run", "download", String(run.id), "-R", REPO, "-n", "openai-plugin", "-D", dir]);
-    return `OpenAI: upload ${join(dir, `archlang-plugin-${version}.zip`)} (docs/integrations.md § OpenAI plugin directory)`;
+    const zip = join(dir, `archlang-plugin-${version}.zip`);
+    return { ok: true, note: `OpenAI: upload ${zip} (docs/integrations.md § OpenAI plugin directory)` };
   } catch (e) {
-    return `OpenAI: no ZIP (${e.message}); build it from ${tagName(version)}: npm run build:openai-plugin`;
+    const how = `build it from ${tagName(version)}: npm run build:openai-plugin`;
+    return { ok: false, note: `OpenAI: no ZIP (${e.message}); ${how}` };
   }
 }
 const tagName = (version) => `v${version}`;
@@ -294,11 +335,13 @@ async function main(argv) {
   if (failed.length > 0) throw new Error(failed.join("\n"));
   const all = await verify(tag, version);
   const notes = [publishSkill(tag, version), openaiZip(commit, version, args.out)];
-  console.log(`\n${tag}: https://github.com/${REPO}/releases/tag/${tag}\n${notes.map((n) => `- ${n}`).join("\n")}`);
+  console.log(
+    `\n${tag}: https://github.com/${REPO}/releases/tag/${tag}\n${notes.map((n) => `- ${n.note}`).join("\n")}`,
+  );
   console.log(
     "- Then: read inside the published .vsix, and draw https://archlang.uk/arch-plan-demo.html after the Deploy run.",
   );
-  if (!all) throw new Error("a channel above does not show the release");
+  if (!all || notes.some((n) => !n.ok)) throw new Error("a channel or step above is not done");
 }
 
 // Compare real paths: started through a junction or symlink, argv[1] keeps the link path.

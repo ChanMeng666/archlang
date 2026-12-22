@@ -3,7 +3,7 @@
  * gitignored build product, so what is pinned here is the builder: the ZIP it would write is
  * opened again and read entry by entry, and must hold exactly the portable layout the directory
  * reads, differing from the generated folder `plugins/archlang/` only on purpose (`plugin.json`
- * gains the version, the skills pin the CLI; `mcp.json` is the folder's own, the hosted server). The same check
+ * gains the version, the skills pin the CLI; `mcp.json` is the hosted server plus OpenAI's sign-in field). The same check
  * (`checkOpenaiZip`) runs on the written file in `build:openai-plugin` and `prove:openai-plugin`;
  * this suite also asserts the contents directly, so the check cannot pass by being lenient.
  */
@@ -64,13 +64,14 @@ describe("OpenAI plugin ZIP", () => {
 
   it("mcp.json is the hosted server, not the repository's local one", () => {
     const mcp = JSON.parse(entries.get("mcp.json")!.toString("utf8"));
-    expect(mcp).toEqual({
-      $schema: MCP_SCHEMA_ID,
-      mcpServers: { archlang: { type: "streamable-http", url: HOSTED_MCP_URL } },
-    });
+    const hosted = { type: "streamable-http", url: HOSTED_MCP_URL };
+    // OpenAI refuses to publish a bundle whose server does not say how users sign in
+    const extensions = { "com.openai": { auth: { type: "none" } } };
+    expect(mcp).toEqual({ $schema: MCP_SCHEMA_ID, mcpServers: { archlang: { ...hosted, extensions } } });
     expect(HOSTED_MCP_URL).toBe("https://mcp.archlang.uk/mcp");
-    // the folder's own mcp.json is the same hosted server; the local one is the Cursor plugin's
-    expect(readJson("plugins/archlang/mcp.json")).toEqual(mcp);
+    // the folder's own mcp.json is the same hosted server, without the field the portable schema refuses;
+    // the local one is the Cursor plugin's
+    expect(readJson("plugins/archlang/mcp.json")).toEqual({ ...mcp, mcpServers: { archlang: hosted } });
     expect(readJson("plugins/archlang-cursor/mcp.json").mcpServers.archlang.type).toBe("stdio");
   });
 

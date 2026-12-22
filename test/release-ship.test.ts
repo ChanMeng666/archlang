@@ -2,8 +2,10 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-// @ts-expect-error — zero-dependency .mjs with JSDoc types, no declaration file
-import { later, PACKAGES, parseArgs, prRefusals, runState } from "../scripts/release-ship.mjs";
+// @ts-expect-error — a zero-dep .mjs script with no type declarations.
+import * as ship from "../scripts/release-ship.mjs";
+
+const { later, merge, ownersYes, PACKAGES, parseArgs, prRefusals, runState, tagRelease, waitRun } = ship;
 
 const SHA = "a".repeat(40);
 const WORDS = "发布新版本";
@@ -11,7 +13,7 @@ const pull = (over: object = {}) => ({
   state: "open",
   merged: false,
   draft: false,
-  body: `Owner: ${WORDS}`,
+  body: `Release\n\nOwner's yes for 1.76.0: "${WORDS}"\n`,
   base: { ref: "main" },
   head: { ref: "release/1.76.0", sha: SHA, repo: { full_name: "ChanMeng666/archlang" } },
   ...over,
@@ -26,8 +28,15 @@ describe("release:ship", () => {
   });
 
   it.each([
-    ["no quote of the owner", pull({ body: "Release" }), [review()], /owner's words/],
-    ["an empty body", pull({ body: null }), [review()], /owner's words/],
+    ["no quote of the owner", pull({ body: "Release" }), [review()], /yes for 1\.76\.0/],
+    ["an empty body", pull({ body: null }), [review()], /yes for/],
+    ["an earlier release's yes", pull({ body: `Owner's yes for 1.75.0: "${WORDS}"` }), [review()], /yes for 1\.76\.0/],
+    [
+      "words that only contain those given",
+      pull({ body: `Owner's yes for 1.76.0: "先不要${WORDS}"` }),
+      [review()],
+      /yes for/,
+    ],
     ["closed unmerged", pull({ state: "closed" }), [review()], /closed/],
     ["draft", pull({ draft: true }), [review()], /draft/],
     ["another base", pull({ base: { ref: "next" } }), [review()], /base/],
@@ -42,6 +51,13 @@ describe("release:ship", () => {
     const got = refusals(pr, comments);
     expect(got).toHaveLength(1);
     expect(got[0]).toMatch(why);
+  });
+
+  it("reads the owner's words for one version only", () => {
+    const body = "x\r\nOwner's yes for 1.75.0: 「旧」\r\nOwner's yes for 1.76.0: 「新的 \"话\"」\r\n";
+    expect(ownersYes(body, "1.76.0")).toBe('新的 "话"');
+    expect(ownersYes(body, "1.77.0")).toBeUndefined();
+    expect(ownersYes(null, "1.76.0")).toBeUndefined();
   });
 
   it("asks for the number, the full head and the owner's words", () => {
@@ -74,5 +90,116 @@ describe("release:ship", () => {
       expect(existsSync(new URL(`.github/workflows/${f}`, root)), f).toBe(true);
     expect(text(".github/workflows/release.yml")).toContain("name: openai-plugin");
     expect([later("1.10.0", "1.9.9"), later("1.9.9", "1.9.9")]).toEqual([true, false]);
+  });
+});
+
+const MERGE = "c".repeat(40);
+const ciRun = (id: number, conclusion: string | null, path = "ci.yml") => ({
+  id,
+  path: `.github/workflows/${path}`,
+  status: conclusion === null ? "in_progress" : "completed",
+  conclusion,
+  html_url: `run/${id}`,
+});
+
+/** A GitHub that answers from `state`, and records every write. `state.pulls`/`state.runs` advance one per read. */
+function fakeGitHub(over: Record<string, unknown> = {}) {
+  const state = {
+    pulls: [pull({ mergeable_state: "clean" })] as Record<string, unknown>[],
+    runs: [[ciRun(1, "success")]] as object[][],
+    tags: [] as object[],
+    npm: "1.75.0",
+    main: { red: false } as object,
+    ...over,
+  };
+  const writes: { path: string; body: unknown }[] = [];
+  const next = <T>(list: T[]): T => (list.length > 1 ? list.shift()! : list[0]!);
+  const gh = (args: string[], input?: string): string => {
+    const path = args.find((a) => a.startsWith("repos/"))!.replace("repos/ChanMeng666/archlang/", "");
+    if (args.includes("-X")) {
+      writes.push({ path, body: JSON.parse(input!) });
+      return JSON.stringify({ sha: MERGE });
+    }
+    if (path.startsWith("contents/package.json")) return '{"version":"1.76.0"}';
+    if (path.startsWith("issues/7/comments")) return JSON.stringify([review()]);
+    if (path === "pulls/7") return JSON.stringify(next(state.pulls));
+    if (path.startsWith("actions/runs")) return JSON.stringify({ workflow_runs: next(state.runs) });
+    if (path.startsWith("git/matching-refs")) return JSON.stringify(state.tags);
+    if (path.startsWith("git/tags/")) return JSON.stringify({ object: { sha: MERGE } });
+    throw new Error(`unexpected read ${path}`);
+  };
+  const io = { gh, sleep: async () => {}, npmLatest: async () => state.npm, mainState: () => state.main };
+  return { io, writes };
+}
+
+describe("release:ship, the steps that write", () => {
+  const args = { pr: 7, sha: SHA, yes: WORDS };
+  const clean = pull({ mergeable_state: "clean" });
+
+  it("merges exactly the reviewed head once CI is green and GitHub agrees", async () => {
+    const { io, writes } = fakeGitHub({
+      pulls: [clean, pull({ mergeable_state: "blocked" }), pull({ mergeable_state: "blocked" }), clean],
+      runs: [[ciRun(1, null)], [ciRun(1, "success")]],
+    });
+    expect(await merge(args, io)).toEqual({ version: "1.76.0", commit: MERGE });
+    expect(writes).toEqual([{ path: "pulls/7/merge", body: { sha: SHA, merge_method: "merge" } }]);
+  });
+
+  it("goes on from a PR that is already merged, without merging again", async () => {
+    const done = pull({ state: "closed", merged: true, merge_commit_sha: MERGE });
+    for (const npm of ["1.75.0", "1.76.0"]) {
+      const { io, writes } = fakeGitHub({ pulls: [done], npm });
+      expect(await merge(args, io)).toEqual({ version: "1.76.0", commit: MERGE });
+      expect(writes).toEqual([]);
+    }
+  });
+
+  const moved = pull({ mergeable_state: "clean", head: { ...pull().head, sha: "b".repeat(40) } });
+  it.each([
+    ["the head moves while it waits", { pulls: [clean, moved] }, /head moved/],
+    ["main moved on", { pulls: [clean, pull({ mergeable_state: "behind" })] }, /behind/],
+    ["someone closes the PR", { pulls: [clean, pull({ state: "closed" })] }, /closed/],
+    ["the PR's CI is red", { runs: [[ciRun(1, "failure")]] }, /CI failed/],
+    ["CI was cancelled", { runs: [[ciRun(1, "cancelled")]] }, /CI failed/],
+    ["another required check never clears", { pulls: [clean, pull({ mergeable_state: "blocked" })] }, /blocked/],
+    ["main cannot be read", { main: { red: undefined, why: "timeout" } }, /cannot tell/],
+    ["npm has this version", { npm: "1.76.0" }, /not later/],
+    [
+      "an old merged PR after a later release",
+      { npm: "1.77.0", pulls: [pull({ state: "closed", merged: true, merge_commit_sha: MERGE })] },
+      /later 1\.77\.0/,
+    ],
+  ] as [string, Record<string, unknown>, RegExp][])("writes nothing when %s", async (_, over, why) => {
+    const { io, writes } = fakeGitHub(over);
+    await expect(merge(args, io)).rejects.toThrow(why);
+    expect(writes).toEqual([]);
+  });
+
+  it("does not merge while main is red", async () => {
+    const { io, writes } = fakeGitHub({ main: { red: true, sha: MERGE, runs: [], failures: [] } });
+    await expect(merge(args, io)).rejects.toThrow();
+    expect(writes).toEqual([]);
+  });
+
+  it("creates the tag on the merge commit, keeps one already there, and refuses one elsewhere", () => {
+    const tag = (type: string, sha: string) => [{ ref: "refs/tags/v1.76.0", object: { type, sha } }];
+    const fresh = fakeGitHub({ tags: [{ ref: "refs/tags/v1.76.0-rc", object: { type: "commit", sha: SHA } }] });
+    tagRelease("v1.76.0", MERGE, fresh.io);
+    expect(fresh.writes).toEqual([{ path: "git/refs", body: { ref: "refs/tags/v1.76.0", sha: MERGE } }]);
+    for (const tags of [tag("commit", MERGE), tag("tag", "d".repeat(40))]) {
+      const kept = fakeGitHub({ tags });
+      tagRelease("v1.76.0", MERGE, kept.io);
+      expect(kept.writes).toEqual([]);
+    }
+    const elsewhere = fakeGitHub({ tags: tag("commit", SHA) });
+    expect(() => tagRelease("v1.76.0", MERGE, elsewhere.io)).toThrow(/already exists/);
+    expect(elsewhere.writes).toEqual([]);
+  });
+
+  it("stops on a red run, and goes on when the same run is rerun to green", async () => {
+    const red = fakeGitHub({ runs: [[ciRun(9, "failure", "release.yml")]] });
+    await expect(waitRun(MERGE, "release.yml", 1, red.io)).rejects.toThrow(/gh run rerun 9 --failed/);
+    const rerun = fakeGitHub({ runs: [[], [ciRun(9, null, "release.yml")], [ciRun(9, "success", "release.yml")]] });
+    await expect(waitRun(MERGE, "release.yml", 1, rerun.io)).resolves.toBeUndefined();
   });
 });
