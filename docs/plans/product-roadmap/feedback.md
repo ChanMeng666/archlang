@@ -2,7 +2,7 @@
 
 外部用户在 issue、PR 和 discussion 里说了什么、我们答了没有、还欠什么。每个外部线程只在这里记一行，做法与验收在卡上。下面各表只覆盖本仓库的 GitHub；社交平台、邮件和别的仓库见文末[社交平台与邮件](#社交平台与邮件)。
 
-**水位线：`2026-12-22T21:58:52Z`**
+**水位线：`2026-12-22T22:59:41Z`**
 
 水位线以前的外部留言都已读过，并在下面有去处。首次全量核对从 2026-12-08 起；更早的见 `archlang-lab` 的 2026-12-10 反馈分诊。
 
@@ -11,7 +11,7 @@
 1. 把 `W` 设成上面的水位线运行。第一行打印的时间就是新水位线，**取开始时间，不取结束时间**，这样核对期间的新留言下次还会出现。
 
    ```bash
-   W=2026-12-22T21:58:52Z; R=repos/ChanMeng666/archlang
+   W=2026-12-22T22:59:41Z; R=repos/ChanMeng666/archlang
    F='select(.user.login!="ChanMeng666" and .user.type!="Bot")'
    date -u +%FT%TZ
    gh api --paginate "$R/issues/comments?since=$W&per_page=100" --jq ".[]|$F|\"comment \(.updated_at) \(.user.login) \(.html_url)\""
@@ -59,6 +59,7 @@
 | [#2064](https://github.com/ChanMeng666/archlang/issues/2064) 重叠室外面的条纹，SunboX | 12-22 21:47（开帖） | 12-23 | 3D 修复。已在演练场的 Riverside House 复现 | [RM9.419](cards.md#rm9-419) | 有可试的分支时。落地才关 |
 | [#2065](https://github.com/ChanMeng666/archlang/issues/2065) 多边形坡屋面作用于上一层，SunboX | 12-22 21:47（开帖） | 12-23 | 设计稿，再 3D 实施 | [RM9.420](cards.md#rm9-420) | 稿成时贴链接。落地才关 |
 | [#2066](https://github.com/ChanMeng666/archlang/issues/2066) 楼梯不画栏杆，SunboX | 12-22 21:47（开帖） | 12-23 | 设计稿 | [RM9.421](cards.md#rm9-421) | 稿成时贴链接 |
+| [#2071](https://github.com/ChanMeng666/archlang/issues/2071) 3D 画出坡地，SunboX | 12-22 22:49（开帖） | 12-23 | 平地一步先出稿，再画 `terrain`。他说不急，屋面更要紧，愿意用自家房子试分支 | [RM9.427](cards.md#rm9-427)、[RM9.428](cards.md#rm9-428) | 稿成时贴链接，有可试的分支时。两步都落地才关 |
 | [#2067](https://github.com/ChanMeng666/archlang/issues/2067) 墙身老虎窗，SunboX | 12-22 21:47（开帖） | 12-23 | 暂不做，不是否决（RM-D344）：spec 腾出位置后再问所有者。他说不急，愿意用自家实测高度试分支 | 无（[设计稿](design/rm9.78-combined-roofs.md) §6） | 所有者改定时。保持开着 |
 | [#2068](https://github.com/ChanMeng666/archlang/issues/2068) 墙上有窗时楼梯多出栏杆，SunboX | 12-22 21:51（开帖） | 12-23 | 3D 修复 | [RM9.425](cards.md#rm9-425) | 有可试的分支时。落地才关 |
 | [#2057](https://github.com/ChanMeng666/archlang/issues/2057) 安装说明、[#2061](https://github.com/ChanMeng666/archlang/issues/2061) 目录第二级，cweiske | 12-22 20:01（开帖） | 12-23 | 安装页；`/reference` 的目录 | [RM9.422](cards.md#rm9-422) | 上线时，各自关 |

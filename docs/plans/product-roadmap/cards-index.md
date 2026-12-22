@@ -364,6 +364,8 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.424 | 两道墙的 L 形转角按斜接画（FS.4，#2058） | `todo` | 依赖无（[RM-D390](rulings.md#rm-d390) 已同意修订 ADR 0027） | RM-D143 RM-D299 RM-D390 RM-D393 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-424) |
 | RM9.425 | 3D：靠墙的楼梯不因墙上有窗而多出栏杆（#2068） | `todo` | 依赖 RM9.418 先合（同改 `mesh/build.ts`） |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-425) |
 | RM9.426 | 斜墙的 `keep align` 与 `keep offset`（#2059） | `todo` | 依赖无（[RM-D390](rulings.md#rm-d390) 已同意修订 ADR 0033） | RM-D390 RM-D393 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-426) |
+| RM9.427 | 3D：写了 `ground` 时，室外面与围栏落到室外地面（#2071 第一步） | `todo` | 依赖 RM9.417、RM9.418、RM9.425、RM9.282、RM9.145 先合（同改 3D 网格） |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-427) |
+| RM9.428 | 3D：画出 `terrain`，室外面和围栏贴着坡走（#2071） | `todo` | 依赖 RM9.427 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-428) |
 | RM9.414 | 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） | `todo` | 依赖无 | RM-D245 RM-D300 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-414) |
 | RM9.386 | 核对五个官方扩展与主仓库互用的文件并防止新增越界 | `parked` | 依赖无 | RM-D389 | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-386) |
 | RM9.387 | Playground 经公开入口导出 GLB | `parked` | 依赖 RM9.386 | RM-D389 | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-387) |

@@ -357,6 +357,8 @@
     {"id":"RM9.424","title":"两道墙的 L 形转角按斜接画（FS.4，#2058）","status":"todo","depends":"依赖无（[RM-D390](rulings.md#rm-d390) 已同意修订 ADR 0027）","rulings":["RM-D143","RM-D299","RM-D390","RM-D393"],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-424"},
     {"id":"RM9.425","title":"3D：靠墙的楼梯不因墙上有窗而多出栏杆（#2068）","status":"todo","depends":"依赖 RM9.418 先合（同改 `mesh/build.ts`）","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-425"},
     {"id":"RM9.426","title":"斜墙的 `keep align` 与 `keep offset`（#2059）","status":"todo","depends":"依赖无（[RM-D390](rulings.md#rm-d390) 已同意修订 ADR 0033）","rulings":["RM-D390","RM-D393"],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-426"},
+    {"id":"RM9.427","title":"3D：写了 `ground` 时，室外面与围栏落到室外地面（#2071 第一步）","status":"todo","depends":"依赖 RM9.417、RM9.418、RM9.425、RM9.282、RM9.145 先合（同改 3D 网格）","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-427"},
+    {"id":"RM9.428","title":"3D：画出 `terrain`，室外面和围栏贴着坡走（#2071）","status":"todo","depends":"依赖 RM9.427","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-428"},
     {"id":"RM9.414","title":"设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii）","status":"todo","depends":"依赖无","rulings":["RM-D245","RM-D300"],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-414"},
     {"id":"RM9.386","title":"核对五个官方扩展与主仓库互用的文件并防止新增越界","status":"parked","depends":"依赖无","rulings":["RM-D389"],"topic":"3D 包独立维护的工程准备","anchor":"rm9-386"},
     {"id":"RM9.387","title":"Playground 经公开入口导出 GLB","status":"parked","depends":"依赖 RM9.386","rulings":["RM-D389"],"topic":"3D 包独立维护的工程准备","anchor":"rm9-387"},
