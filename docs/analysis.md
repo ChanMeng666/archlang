@@ -1336,7 +1336,10 @@ the headroom fact caps it. Under a roof that declares no lining above this floor
 roof's outer surface, so it is an upper limit: the keys are `head_at_most_mm` and `flight_at_most_mm`, with
 `unlined: true`, and the clear height is less by the roof's build-up. A declared lining gives `head_mm` and
 `flight_mm`. `past_line: true` says the stair or the void over it goes more than 1 mm past that line
-(`W_STAIR_PAST_ROOF`). A stair two roofs stand over, or one some of which no single roof covers, reads
+(`W_STAIR_PAST_ROOF`), and `past_mm` how far the farther of the two goes, to 0.001 mm (past two lines, the
+greater distance). A stair under a roof with no planes (an eaves outline), of its storey or one between, that
+keeps a lower storey's roof from it reads `{ "omitted": "roof-outline" }`, the reason the headroom fact gives a
+room there. A stair two roofs stand over, or one some of which no single roof covers, reads
 `{ "omitted": "overlapping-ceilings" }` or `{ "omitted": "partly-uncovered" }`, and past the step budget
 `{ "omitted": "budget" }`. At that budget's edge `lint` and `describe` can part: `lint` reads the roofs and the
 stairs under a meter each, `describe` both under one, so one can finish where the other stops. The head figure is
@@ -1804,10 +1807,13 @@ room most of whose floor is inside walls: with no closed shell around it, it say
 measured exactly.
 
 `W_STAIR_PAST_ROOF` fires when a stair that arrives on the storey, or the `void` over it, goes more than
-1 mm past that same line: one finding for the stair and its void, and no fix. Otherwise `W_STAIR_HEADROOM_LOW`
+1 mm past that same line: one finding for the stair and its void, which says how far past, and no fix. Otherwise `W_STAIR_HEADROOM_LOW`
 fires when the roof itself is below the ruleset's `stairHeadroomMm` at the stair's head: 2000 mm by default
 (Approved Document K (2013) 1.11 and Diagram 1.3), 2032 mm under `us-residential-advisory` (IRC (2021)
-R311.7.2), `null` to turn it off. It prints the head figure of `under_roof` (`describe --facts stairs`), the
+R311.7.2), `null` to turn it off. Only a library call sets another figure,
+`lint(source, { ruleset: { stairHeadroomMm: 1800 } })`: `archlang lint` has no option for it. Where the roof is
+below the limit everywhere, no move under it helps: the message gives the roof's greatest height and the hint asks
+for a higher roof instead. It prints the head figure of `under_roof` (`describe --facts stairs`), the
 headroom there, which that fact caps at the storey's clear height; the rule judges the roof before the cap, so a
 low ceiling alone is the clear-height rules' to report. Under a roof 2553.20 mm over a stair's head, an attic
 2100 mm high under a 220 mm slab reads 1880 mm in `under_roof`, and no warning is given. Under a roof with no declared lining
@@ -2037,6 +2043,7 @@ label, as in every lint message. The reasons:
 | `roof-junction` | opening checks | an opening's `head` is above one roof's plane but not settled by it: another roof stands over the opening and disagrees or declares no plane, or the opening leads into a wing, or stands in the wing's own wall, whose junction with that roof is not declared |
 | `curved-opening-host` | opening checks | an opening that writes a `head` stands on a curved wall, on a storey whose roofs declare planes |
 | `slope-budget` | opening checks | comparing the storey's written heads with its roof planes would pass the step budget, so the openings not yet compared are not judged |
+| `roof-outline` | stair checks | a stair arrives under a roof with no planes (an eaves outline), of its storey or one between, that keeps a lower storey's roof from it: `W_STAIR_PAST_ROOF` and `W_STAIR_HEADROOM_LOW` do not judge it. `describe --facts stairs` and `--facts headroom` give the same reason |
 | `roof-conflict-budget` | enclosure checks | the step budget ran out while comparing roofs on this storey. Warnings already proved stand and the remaining pairs are unchecked |
 | `curved-room-under-roof` | enclosure checks | a round room, or one with a curved edge, stands under the roof of a storey below that meets its floor: `W_ROOM_PAST_ROOF` does not measure how far past the line it goes |
 | `overlapping-roofs` | enclosure checks | two roofs of one storey below stand over the same floor of a room, so which of them is its ceiling is not known and `W_ROOM_PAST_ROOF` judges neither |

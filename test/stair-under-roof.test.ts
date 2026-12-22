@@ -43,8 +43,11 @@ import {
   CAPPED,
   LINED,
   LINED_CAPPED,
+  LOW_ATTIC_STAIR,
   LOWER_FILE,
   only,
+  OUTLINE_ALONE,
+  OUTLINED,
   OWN_ROOF,
   PARTLY_OUT,
   placed,
@@ -54,12 +57,14 @@ import {
   UPPER_FILE,
   VOID_A_PAST,
   VOID_BOTH_LINES,
+  VOID_FARTHER,
   WITHOUT_VOID_C,
 } from "./tables/stair-under-roof-plans.js";
 
 const PAST = "W_STAIR_PAST_ROOF";
 const LOW = "W_STAIR_HEADROOM_LOW";
 const r2 = (v: number): number => Math.round(v * 100) / 100;
+const r3 = (v: number): number => Math.round(v * 1000) / 1000;
 
 /** The two codes, each as `code@stair` (the stair as its first hint names it), in the order raised. */
 function findings(src: string, opts: Parameters<typeof lint>[1] = {}): string[] {
@@ -109,7 +114,7 @@ suite("the issue's plan, by hand", () => {
     expect(underRoof(THREE_STAIRS, 3)).toEqual({
       a: { roof_level: 2, unlined: true, head_at_most_mm: 2553.199, flight_at_most_mm: 2553.199 },
       b: { roof_level: 2, unlined: true, head_at_most_mm: 229.28, flight_at_most_mm: 229.28 },
-      c: { roof_level: 2, unlined: true, head_at_most_mm: 0, flight_at_most_mm: 0, past_line: true },
+      c: { roof_level: 2, unlined: true, head_at_most_mm: 0, flight_at_most_mm: 0, past_line: true, past_mm: 407.612 },
     });
     expect(r2(above(3050))).toBe(r2(2553.199));
   });
@@ -128,12 +133,12 @@ suite("the issue's plan, by hand", () => {
     );
     expect(low!.hints).toEqual([
       "Move `b` on every storey it is drawn on so its head arrives where the roof is higher, or give this `level` its own `roof` over the stair; the limit is the ruleset's `stairHeadroomMm` (by default 2000 mm: Approved Document K (2013) 1.11 and Diagram 1.3).",
-      "In a loft conversion of a dwelling with no room for that, Approved Document K (2013) 1.13 and Diagram 1.4 accept less, measured at the centre and at the side of the stair's width: set `stairHeadroomMm` to the figure that applies.",
+      "In a loft conversion of a dwelling with no room for that, Approved Document K (2013) 1.13 and Diagram 1.4 accept less, measured at the centre and at the side of the stair's width: set `stairHeadroomMm` to the figure that applies, or to `null` to turn this check off. Only a library call sets it, `lint(source, { ruleset: { stairHeadroomMm: 1800 } })`; the command line has no option for it.",
       "That roof declares no ceiling lining above this floor, so the height is read to its outer surface: the clear height is less by the roof's build-up.",
     ]);
     const [past] = ofCodes(only("c"));
     expect(past!.message).toBe(
-      'The stair in "Attic" on level 3 and the void over it run past the roof: the roof of level 2 meets this floor on the line y 907.61 (x 0 to 9000), and both go past that line, where there is no headroom at all.',
+      'The stair in "Attic" on level 3 and the void over it run past the roof: the roof of level 2 meets this floor on the line y 907.61 (x 0 to 9000), and both go 407.61 mm past that line, where there is no headroom at all.',
     );
     expect(past!.hints).toEqual([
       "Move `c` and its void on every storey it is drawn on to where the roof is above this floor, or give this `level` its own `roof` over the stair: a storey's own roof is read first.",
@@ -169,14 +174,14 @@ suite("a stair and its void", () => {
     const STAIR = 'the stair in "Attic" on level 3';
     const messages = (src: string) => ofCodes(src).map((d) => d.message);
     expect(messages(only("c"))).toEqual([
-      `The stair in "Attic" on level 3 and the void over it run past the roof: ${LINE}, and both go past that line, where there is no headroom at all.`,
+      `The stair in "Attic" on level 3 and the void over it run past the roof: ${LINE}, and both go 407.61 mm past that line, where there is no headroom at all.`,
     ]);
     expect(messages(WITHOUT_VOID_C).slice(-1)).toEqual([
-      `The stair in "Attic" on level 3 runs past the roof: ${LINE}, and the stair goes past that line, where there is no headroom at all.`,
+      `The stair in "Attic" on level 3 runs past the roof: ${LINE}, and the stair goes 407.61 mm past that line, where there is no headroom at all.`,
     ]);
     // The stair itself arrives under 2553.20 mm of roof: only its void is past the line, and the opening says so.
     expect(messages(VOID_A_PAST)).toEqual([
-      `The void over ${STAIR} runs past the roof: ${LINE}, and the void goes past that line, where there is no headroom at all.`,
+      `The void over ${STAIR} runs past the roof: ${LINE}, and the void goes 407.61 mm past that line, where there is no headroom at all.`,
     ]);
     // The void past the line does not lower the heights over the stair: the fact says so with `past_line`.
     expect(underRoof(VOID_A_PAST, 3).a).toEqual({
@@ -185,13 +190,14 @@ suite("a stair and its void", () => {
       head_at_most_mm: 2553.199,
       flight_at_most_mm: 2553.199,
       past_line: true,
+      past_mm: 407.612,
     });
   });
 
   it("a stair and its void past different lines are each named with their own", () => {
     // c (y 500 to 1400) passes y 907.61 only; its void, y 500 to 6500, passes both lines.
     expect(ofCodes(VOID_BOTH_LINES).map((d) => d.message)).toEqual([
-      'The stair in "Attic" on level 3 and the void over it run past the roof: the roof of level 2 meets this floor on the lines y 907.61 (x 0 to 9000) and y 6092.39 (x 0 to 9000), and the stair goes past the line y 907.61 and the void over it past the lines y 907.61 and y 6092.39, where there is no headroom at all.',
+      'The stair in "Attic" on level 3 and the void over it run past the roof: the roof of level 2 meets this floor on the lines y 907.61 (x 0 to 9000) and y 6092.39 (x 0 to 9000), and the stair goes 407.61 mm past the line y 907.61 and the void over it 407.61 mm past the line y 907.61 and 407.61 mm past the line y 6092.39, where there is no headroom at all.',
     ]);
   });
 
@@ -209,7 +215,14 @@ suite("eight orientations", () => {
     const want = {
       "p.a": { roof_level: 2, unlined: true, head_at_most_mm: 2553.199, flight_at_most_mm: 2553.199 },
       "p.b": { roof_level: 2, unlined: true, head_at_most_mm: 229.28, flight_at_most_mm: 229.28 },
-      "p.c": { roof_level: 2, unlined: true, head_at_most_mm: 0, flight_at_most_mm: 0, past_line: true },
+      "p.c": {
+        roof_level: 2,
+        unlined: true,
+        head_at_most_mm: 0,
+        flight_at_most_mm: 0,
+        past_line: true,
+        past_mm: 407.612,
+      },
       "p.d": { roof_level: 2, unlined: true, head_at_most_mm: 2016.91, flight_at_most_mm: 467.63 },
     } satisfies Record<string, StairUnderRoofFact>;
     for (const rotate of [0, 90, 180, 270] as const)
@@ -240,17 +253,88 @@ suite("no lining: an upper limit, said in the keys and the words, and nothing ab
     // The lining rises from 1100 mm at the kneewall (the ring's inner face, y 200) parallel to the roof, flat at
     // 3000 mm: it meets the attic floor (1470 mm above the kneewall) 1233.48 mm in, at y 1433.48 and 5566.52.
     expect([r2(200 + (2570 - 1100) / TAN), r2(6800 - (2570 - 1100) / TAN)]).toEqual([1433.48, 5566.52]);
+    const LINED_IN = (2570 - 1100) / TAN;
     expect(underRoof(LINED, 3)).toEqual({
       a: { roof_level: 2, head_mm: 430, flight_mm: 430 },
-      b: { roof_level: 2, head_mm: 0, flight_mm: 0, past_line: true },
-      c: { roof_level: 2, head_mm: 0, flight_mm: 0, past_line: true },
+      b: { roof_level: 2, head_mm: 0, flight_mm: 0, past_line: true, past_mm: r3(5900 - (6800 - LINED_IN)) },
+      c: { roof_level: 2, head_mm: 0, flight_mm: 0, past_line: true, past_mm: r3(200 + LINED_IN - 500) },
     });
     expect(findings(LINED)).toEqual([`${LOW}@a`, `${PAST}@b`, `${PAST}@c`]);
     const [low] = ofCodes(LINED);
     expect(low!.message).toBe(
-      'The stair in "Attic" on level 3 arrives under the roof\'s lining of level 2 with 430 mm of headroom at its head, where its top step meets this floor: less than 2000 mm.',
+      'The stair in "Attic" on level 3 arrives under the roof\'s lining of level 2 with 430 mm of headroom at its head, where its top step meets this floor: less than 2000 mm. That lining is less than 2000 mm above this floor everywhere, 430 mm at its highest.',
     );
     expect(low!.hints).toHaveLength(2);
+  });
+});
+
+suite("how far past the line", () => {
+  it("a stair and its void going differently far are each given their own distance; the fact gives the greater", () => {
+    // The line is y 907.61: c starts at y 500, its void at y 300.
+    expect([r2(NEAR - 500), r2(NEAR - 300)]).toEqual([407.61, 607.61]);
+    expect(ofCodes(VOID_FARTHER)[0]!.message).toContain(
+      "and the stair goes 407.61 mm past the line y 907.61 and the void over it 607.61 mm past the line y 907.61, where",
+    );
+    expect(underRoof(VOID_FARTHER, 3).c).toMatchObject({ past_line: true, past_mm: r3(NEAR - 300) });
+  });
+
+  it("moving the stair and its void by the distance given clears the warning; 2 mm less does not", () => {
+    const at = (y: number) => only("c").replaceAll("at (4700,500)", `at (4700,${y})`);
+    expect(findings(at(500 + 408))).toEqual([`${LOW}@c`]);
+    expect(findings(at(500 + 406))).toEqual([`${PAST}@c`]);
+  });
+});
+
+suite("a roof below the limit everywhere", () => {
+  // The 35° roof reaches (3500 + 200) mm in from the eaves face at the ridge: 1250 + 3700 tan 35° − 2570.
+  const TOP = 1250 + 3700 * Math.tan((35 * Math.PI) / 180) - 2570;
+
+  it("the message gives its greatest height, and the hint no longer asks to move the stair under it", () => {
+    expect(r2(TOP)).toBe(1270.77);
+    const [low] = ofCodes(LOW_ATTIC_STAIR);
+    expect(low!.code).toBe(LOW);
+    expect(low!.message).toMatch(
+      /: less than 2000 mm\. That roof is less than 2000 mm above this floor everywhere, at most 1270\.77 mm at its highest\.$/,
+    );
+    expect(low!.hints![0]).toMatch(
+      /^Moving `a` under this roof does not help, as no place under it is high enough: raise/,
+    );
+    expect(low!.hints!.join(" ")).not.toContain("where the roof is higher");
+  });
+
+  it("turns on the roof's greatest height against the limit in force, a millimetre either side", () => {
+    const hint = (stairHeadroomMm: number) =>
+      ofCodes(LOW_ATTIC_STAIR, { ruleset: { stairHeadroomMm } })[0]!.hints![0]!.split(" ")[0];
+    expect(hint(1270)).toBe("Move");
+    expect(hint(1272)).toBe("Moving");
+  });
+
+  it("a lining is named, without `at most`; a limit no hundredth fits under leaves the height out", () => {
+    // LINED is flat at 3000 mm, 430 mm above the attic floor.
+    const [lined] = ofCodes(LINED);
+    expect(lined!.message).toContain(
+      "less than 2000 mm. That lining is less than 2000 mm above this floor everywhere, 430 mm at its highest.",
+    );
+    const tight = ofCodes(LOW_ATTIC_STAIR, { ruleset: { stairHeadroomMm: TOP + 1e-4 } })[0]!.message;
+    expect(tight).toMatch(/above this floor everywhere\.$/);
+  });
+});
+
+suite("an eaves outline over the stair", () => {
+  it("is named in the fact and the coverage, as the headroom fact names it for the room", () => {
+    expect(findings(OUTLINED)).toEqual([]);
+    const omitted = { omitted: "roof-outline" };
+    expect(underRoof(OUTLINED, 3)).toEqual({ a: omitted, b: omitted, c: omitted });
+    const level = describe(OUTLINED, { facts: ["headroom"] }).levels!.find((l) => l.level === 3)!;
+    expect(level.headroom!.rooms[0]).toMatchObject(omitted);
+    const stairs = lintWithCoverage(OUTLINED).coverage!.families.find((f) => f.family === "stairs")!;
+    expect(stairs.status).toBe("partial");
+    expect(stairs.skipped?.map((s) => [s.reason, s.levels])).toEqual([["roof-outline", [3]]]);
+  });
+
+  it("with no roof below for it to hide, it is no reason: nothing is said", () => {
+    expect(underRoof(OUTLINE_ALONE, 3)).toEqual({ b: undefined });
+    expect(lintWithCoverage(OUTLINE_ALONE).coverage!.families.find((f) => f.family === "stairs")!.status).toBe("ran");
   });
 });
 
@@ -321,7 +405,7 @@ suite("the paths the issue's plan does not take", () => {
     // The lining is 430 mm over a's head; the attic's clear height under the loft's slab is 620 − 220 = 400 mm.
     expect(underRoof(LINED_CAPPED, 3)).toEqual({ a: { roof_level: 2, head_mm: 400, flight_mm: 400 } });
     expect(ofCodes(LINED_CAPPED).map((d) => d.message)).toEqual([
-      'The stair in "Attic" on level 3 arrives under the roof\'s lining of level 2 with 400 mm of headroom at its head, where its top step meets this floor: less than 2000 mm.',
+      'The stair in "Attic" on level 3 arrives under the roof\'s lining of level 2 with 400 mm of headroom at its head, where its top step meets this floor: less than 2000 mm. That lining is less than 2000 mm above this floor everywhere, 430 mm at its highest.',
     ]);
   });
 

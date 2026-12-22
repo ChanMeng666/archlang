@@ -4,16 +4,18 @@
  *
  *  - `W_STAIR_PAST_ROOF`: the stair, or the void over it, goes more than 1 mm past a line where that roof meets
  *    this floor, the line `W_ROOM_PAST_ROOF` and `describe --facts headroom` name: there is no headroom there
- *    at all. A stair and its void are one finding, and no fix is offered (where a stair goes is the author's).
+ *    at all. The message says how far past. A stair and its void are one finding, and no fix is offered (where a stair goes is the author's).
  *  - `W_STAIR_HEADROOM_LOW`: otherwise, the roof's own height at its head, where the top step meets this floor,
  *    is below the ruleset's `stairHeadroomMm`. Under a roof that declares no lining the height is read to its
  *    outer surface, an upper limit, so a figure under the limit is under it for certain; a figure over it says
- *    nothing, and nothing is said.
+ *    nothing, and nothing is said. Where that roof is below the limit everywhere, no move under it helps, so the
+ *    message and the first hint say so instead of asking for one.
  *
  * **What is read.** The stairs the building context's roofs reader read (`RoofsAbove.stairs`,
  * `src/analyze/stair-headroom.ts`, the reading `describe --facts stairs` prints as `under_roof`). A stair two
  * roofs stand over, or one some of which no single roof covers, is a coverage skip (`stair-roof-unclear`), never
- * a guess; past the step budget, `roof-line-budget`. A storey no stair arrives on (read off the shaft's stops,
+ * a guess; one a roof with no planes (an eaves outline) keeps the roof below from is `roof-outline`, the reason
+ * the `headroom` fact gives a room there; past the step budget, `roof-line-budget`. A storey no stair arrives on (read off the shaft's stops,
  * `shaftNeighbours`, which the context already holds) is left before the roofs are asked for: it reads, skips and
  * costs nothing, so its coverage and the steps `lint()` notes are what they were without this rule.
  *
@@ -26,7 +28,7 @@
  */
 
 import type { Diagnostic } from "../../diagnostics.js";
-import { arrivalsOn, type StairArrival, type StairUnderRoof } from "../../analyze/stair-headroom.js";
+import { arrivalsOn, type PastLine, type StairArrival, type StairUnderRoof } from "../../analyze/stair-headroom.js";
 import type { FloorLine } from "../../analyze/carried-roof.js";
 import type { RStair } from "../../ir.js";
 import { capFirst } from "../../naming.js";
@@ -44,9 +46,9 @@ function lineWords({ axis, at, runs }: FloorLine): string {
   return `${axis} ${fmt2(at)} (${axis === "y" ? "x" : "y"} ${along})`;
 }
 
-/** Lines named short, as the message has already given their stretches: `the lines y 907.61 and y 6092.39`. */
-const lineNames = (ls: readonly FloorLine[]): string =>
-  `${ls.length > 1 ? "the lines" : "the line"} ${listOf(ls.map(({ axis, at }) => `${axis} ${fmt2(at)}`))}`;
+/** How far past each line, the lines named short: `407.61 mm past the line y 907.61`. */
+const pastWords = (ps: readonly PastLine[]): string =>
+  listOf(ps.map(({ line: { axis, at }, mm }) => `${fmt2(mm)} mm past the line ${axis} ${fmt2(at)}`));
 
 /** A height within 1e-6 mm of a hundredth is that hundredth: the rest is float noise (1306.0000000000002). */
 const settled = (h: number): number => {
@@ -82,12 +84,15 @@ function pastRoof(ctx: LintContext, v: RStair, r: StairUnderRoof, level: number)
       : r.pastBy === "both"
         ? `${capFirst(stair)} and the void over it run past the roof`
         : `${capFirst(stair)} runs past the roof`;
-  // When the stair and its void pass different lines, each is named with its own; otherwise one phrase does.
-  const same = r.byStair.length === r.byVoid.length && r.byStair.every((l) => r.byVoid.includes(l));
+  // When the stair and its void pass different lines, or go differently far, each is named with its own;
+  // otherwise one phrase does.
+  const [far, farVoid] = [pastWords(r.byStair), pastWords(r.byVoid)];
   const which =
-    r.pastBy === "both" && !same
-      ? `the stair goes past ${lineNames(r.byStair)} and the void over it past ${lineNames(r.byVoid)}`
-      : `${r.pastBy === "void" ? "the void goes" : r.pastBy === "both" ? "both go" : "the stair goes"} past ${several ? "those lines" : "that line"}`;
+    r.pastBy === "both" && far !== farVoid
+      ? `the stair goes ${far} and the void over it ${farVoid}`
+      : `${r.pastBy === "void" ? "the void goes" : r.pastBy === "both" ? "both go" : "the stair goes"} ${
+          several ? far || farVoid : `${fmt2((r.byStair[0] ?? r.byVoid[0])!.mm)} mm past that line`
+        }`;
   return {
     severity: "warning",
     code: "W_STAIR_PAST_ROOF",
@@ -116,14 +121,25 @@ function headroomLow(ctx: LintContext, v: RStair, r: StairUnderRoof, level: numb
     unlined && Number(height) < settled(r.head)
       ? `${below} ${head}.`
       : `${unlined ? "at most " : ""}${height} mm ${head}: ${below}.`;
+  // The roof is below the limit everywhere: moving the stair under it cannot answer the warning.
+  const nowhere = r.highest < ruleLimit;
+  const roof = unlined ? "roof" : "lining";
+  const top = heightWords(r.highest, unlined, limit);
+  const highest =
+    unlined && Number(top) < settled(r.highest) ? "" : `, ${unlined ? "at most " : ""}${top} mm at its highest`;
+  const everywhere = nowhere ? ` That ${roof} is ${below} above this floor everywhere${highest}.` : "";
+  const limitIs =
+    "the limit is the ruleset's `stairHeadroomMm` (by default 2000 mm: Approved Document K (2013) 1.11 and Diagram 1.3)";
   return cite(ctx.rules, "stairHeadroomMm", {
     severity: "warning",
     code: "W_STAIR_HEADROOM_LOW",
     ...ctx.at(v),
-    message: `${capFirst(stairName(v, ctx))} arrives under the ${unlined ? "roof" : "roof's lining"} of level ${level} with ${reading}`,
+    message: `${capFirst(stairName(v, ctx))} arrives under the ${unlined ? "roof" : "roof's lining"} of level ${level} with ${reading}${everywhere}`,
     hints: [
-      `Move \`${v.id}\` on every storey it is drawn on so its head arrives where the roof is higher, or give this \`level\` its own \`roof\` over the stair; the limit is the ruleset's \`stairHeadroomMm\` (by default 2000 mm: Approved Document K (2013) 1.11 and Diagram 1.3).`,
-      "In a loft conversion of a dwelling with no room for that, Approved Document K (2013) 1.13 and Diagram 1.4 accept less, measured at the centre and at the side of the stair's width: set `stairHeadroomMm` to the figure that applies.",
+      nowhere
+        ? `Moving \`${v.id}\` under this ${roof} does not help, as no place under it is high enough: raise the roof (its \`pitch\` or \`eaves\`), or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
+        : `Move \`${v.id}\` on every storey it is drawn on so its head arrives where the roof is higher, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`,
+      "In a loft conversion of a dwelling with no room for that, Approved Document K (2013) 1.13 and Diagram 1.4 accept less, measured at the centre and at the side of the stair's width: set `stairHeadroomMm` to the figure that applies, or to `null` to turn this check off. Only a library call sets it, `lint(source, { ruleset: { stairHeadroomMm: 1800 } })`; the command line has no option for it.",
       ...(unlined ? [UNLINED] : []),
     ],
   });
@@ -146,7 +162,7 @@ function readStairs(ctx: LintContext, roofs: RoofsAbove, arriving: readonly Stai
   const limit = ctx.rules.stairHeadroomMm;
   for (const [v, r] of read) {
     if ("omitted" in r) {
-      ctx.skip("stair-roof-unclear");
+      ctx.skip(r.omitted === "roof-outline" ? "roof-outline" : "stair-roof-unclear");
       continue;
     }
     const level = roofs.levelOf(r.roof);

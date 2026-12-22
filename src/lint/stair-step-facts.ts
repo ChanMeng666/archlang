@@ -99,19 +99,24 @@ export type StairUnderRoofFact =
       flight_at_most_mm: number;
       /** The stair or its void goes more than 1 mm past the line where the roof meets this floor (`W_STAIR_PAST_ROOF`). */
       past_line?: true;
+      /** With `past_line`: how far past it, mm (at 0.001 mm), the farthest of the stair and its void is; past two
+       *  lines, the greater of the two distances. */
+      past_mm?: number;
     }
   | {
       roof_level: number;
       head_mm: number;
       flight_mm: number;
       past_line?: true;
+      past_mm?: number;
     }
   | {
-      /** Not measured: two roofs of the storeys below stand over the stair (`overlapping-ceilings`), some
+      /** Not measured: a roof with no planes (an eaves outline), of this storey or one between, keeps the roof of
+       *  a storey below from the stair (`roof-outline`, as the `headroom` fact names it for a room), two roofs of the storeys below stand over the stair (`overlapping-ceilings`), some
        *  of it has no single roof over it (`partly-uncovered`), or the reading passed the step budget
        *  (`budget`). At that budget's edge `lint()` and `describe()` can part: `lint()` reads the roofs and
        *  the stairs under a meter each, `describe()` both under one, so one can finish where the other stops. */
-      omitted: "overlapping-ceilings" | "partly-uncovered" | "budget";
+      omitted: "roof-outline" | "overlapping-ceilings" | "partly-uncovered" | "budget";
     };
 
 /** One stair's steps, on a storey `ir`. */
