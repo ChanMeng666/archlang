@@ -359,6 +359,48 @@ That gives `unknown`, as does a failed compile, a missing import or an
 object the host cannot pair. The host keeps the differences it can read.
 An unknown result cannot become the next draft.
 
+## Handing a draft to a second process
+
+After the build, run this from the repository root.
+
+```sh
+node tools/editor-host/handoff.mjs
+```
+
+The first process moves the wall to x = 3950 and hands the draft over. The second starts with
+an empty environment and no history. It gets one package on a pipe, measures the draft again
+and makes the next edit: living at least 3950, study at least 3650, the wall moved as little
+as possible. It answers x = 4100, which is 150 mm right of the draft it got and 200 mm left of
+the first drawing. The command also hands over the wrong draft, and the second process refuses it.
+
+`pack()` holds both sources with their imports, the kept request, the next task, the tool
+version, the units, the storey, the measured spans and a list of what was not checked.
+`order()` is what the host recorded itself: the versions and a SHA-256 of each part.
+Send the two by different routes. A package that swaps the draft everywhere agrees with
+itself, and just the order shows it. If the host records the wrong draft too, nothing here finds it.
+
+`receive(text, order, { installed, permit })` answers for the package it read:
+
+| What is wrong | Answer |
+|---|---|
+| Another parent draft, original, import, request, next task, unit, storey or tool version | `refused`, with the part named (`wrong-parent`, `wrong-import`, …) |
+| A part missing on either side, or a picture where the source should be | `unknown` (`missing`). Nothing is rebuilt from a preview |
+| Any field it does not know, such as a permission | `refused` (`unexpected-field`) |
+| The draft no longer meets the kept request, or reads differently from the package | `parent-does-not-hold` or `reading-differs` |
+| A next task that asks for less than the kept request | `refused` (`request-lowered`) |
+
+Permission is never handed over. The second process has what its own host gives it in `permit`.
+With no permit the new draft is `try-only`, whatever the first process was allowed to do.
+
+When several positions are equally good and the task names no preference, the answer is
+`unknown` with all of them. If the task allows a person to take over (`takeover: true`) it is
+`person-decides`. Either way both sources come back in `recover`, and no draft is picked.
+
+This is the shared-wall example and nothing wider: one storey, no imported files in the
+measuring (an unchanged import gives `unknown`), one number to change. The draft handed over
+must be one such change away from the original. The digests show a mix-up.
+They are not a signature.
+
 ## What the door editor does not do
 
 - It does not edit anything but one top-level number, as above.
