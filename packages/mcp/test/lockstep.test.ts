@@ -19,7 +19,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { coreSubpaths, localExports, missingExports, rangeMinimum } from "../scripts/check-core-exports.js";
+import { coreSubpaths, missingExports, rangeMinimum } from "../scripts/check-core-exports.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MCP = resolve(HERE, "..");
@@ -119,17 +119,13 @@ describe("core dep range ↔ the core's version", () => {
     expect(missingExports(["./link"], { ...v1421, "./link": {} })).toEqual([]);
     expect(missingExports(["./link"], "./dist/index.js")).toEqual(["./link"]);
     expect(rangeMinimum("^1.43.0")).toBe("1.43.0");
-    // This checkout answers for its own version only; any other core is asked of npm.
-    const root = { version: "1.43.0", exports: v1421 };
-    expect(localExports(root, "1.43.0")).toBe(v1421);
-    expect(localExports(root, "1.42.1")).toBeUndefined();
     expect(() => rangeMinimum(">=1 <2")).toThrow();
   });
 
   it("release.yml runs the gate before the shim publish, under the same condition", () => {
     const yml = readText(resolve(REPO, ".github", "workflows", "release.yml"));
     const gate = yml.indexOf("npx tsx packages/mcp/scripts/check-core-exports.ts");
-    const core = yml.indexOf("run: npm publish --ignore-scripts --provenance --access public");
+    const core = yml.indexOf("run: npm publish --provenance --access public");
     const shim = yml.indexOf("run: npm publish -w packages/mcp");
     expect(gate, "release.yml no longer runs check-core-exports.ts").toBeGreaterThan(-1);
     expect(core).toBeGreaterThan(-1);

@@ -7,9 +7,8 @@
  * The server loads subpaths such as `@chanmeng666/archlang/link` lazily, so a shim pinned to a
  * core without them publishes cleanly and only fails at the first call. `release.yml` skips a core
  * version npm already has, so a `workflow_dispatch` run can publish a new shim against an old core;
- * this asks npm what that core actually exports. When the oldest core is this checkout's own version,
- * the answer is its `package.json`: the release guard ties the tag to that version, and the step before
- * published it from here, minutes before npm shows it.
+ * this asks npm what that core actually exports. It runs after the core publish step, so a core
+ * published in the same run is the one asked about (with retries while the registry catches up).
  */
 
 import { spawnSync } from "node:child_process";
@@ -56,11 +55,6 @@ export function missingExports(subpaths: readonly string[], exportsField: unknow
   return subpaths.filter((s) => !keys.includes(s));
 }
 
-/** The `exports` of the root manifest when it IS the asked core, else `undefined` (ask npm). */
-export function localExports(root: { version?: unknown; exports?: unknown }, version: string): unknown {
-  return root.version === version ? root.exports : undefined;
-}
-
 /** `npm view <core>@<version> exports --json`, or `undefined` while npm does not have that version. */
 function viewExports(version: string): unknown {
   const r = spawnSync("npm", ["view", `${CORE}@${version}`, "exports", "--json"], {
@@ -82,9 +76,8 @@ async function main(): Promise<void> {
     return;
   }
   const min = rangeMinimum(String(pkg.dependencies?.[CORE] ?? ""));
-  const root = JSON.parse(readFileSync(resolve(mcp, "..", "..", "package.json"), "utf8"));
-  let exportsField = localExports(root, min);
-  for (let attempt = 1; exportsField === undefined && attempt <= VIEW_ATTEMPTS; attempt++) {
+  let exportsField: unknown;
+  for (let attempt = 1; attempt <= VIEW_ATTEMPTS; attempt++) {
     exportsField = viewExports(min);
     if (exportsField !== undefined) break;
     console.log(`check-core-exports: ${CORE}@${min} not on npm yet (attempt ${attempt}/${VIEW_ATTEMPTS})`);

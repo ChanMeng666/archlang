@@ -135,7 +135,7 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
   wait until the merge commit's `ci.yml` push run is proven (about a minute after a `release/` PR) or full, and green, create the `v<version>` tag on that
   commit over REST (`gh api repos/ChanMeng666/archlang/git/refs -f ref=refs/tags/v<version> -f sha=<full
   sha>`; the tag's push event starts `release.yml` and `publish-openvsx.yml` as the owner; the first writes
-  the Release from the changelog only after npm has the core and the shim), and watch both.
+  the Release from the changelog only after the core is published), and watch both.
   The OpenAI directory upload is browser work for Grok Bot or the owner. A failed run is re-run once its
   cause is fixed; it never publishes from another commit.
 - Planned, waiting on owner actions: a `release` GitHub environment whose required reviewer is the

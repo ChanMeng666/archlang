@@ -57,7 +57,7 @@ listed in the stage report (`docs/plans/plan-soundness/README.md` D18).
 - **No core reaches npm without the whole suite green on that commit.** A publish by hand runs it in
   `prepublishOnly`; never narrow that. `release.yml` publishes with `--ignore-scripts` (owner,
   RM-D386) because `scripts/release-guard.sh` has already refused a commit whose CI did not run every
-  leg green, and it runs `test:dist` on the build it ships. A test that skips without `dist/` joins
+  leg green, and it runs `test:dist` on the build it ships. A test that reads the build joins
   `test:dist` (`test/release-workflow.test.ts`). Never drop the guard and keep the flag.
 - **The GitHub Release body is sliced from `CHANGELOG.md`** by `scripts/changelog-section.mjs`
   (`## [<version>]` to the next `## `). `[Unreleased]` stays on top.

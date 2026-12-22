@@ -9,10 +9,11 @@
  *   1. sets the root version and re-pins the shim, `server.json`, the extension's core range and the
  *      lockfile (`scripts/bump-lockstep.ts`);
  *   2. bumps each package of {@link SATELLITES} whose shipped files changed since the last `v*` tag and
- *      whose version did not: minor when its own changelog has an Added or Changed heading or the core
- *      moves a minor, else patch. `--set` names a version, `--keep` leaves a package alone;
+ *      whose version did not: minor when its own changelog has more than fixes (the extension also when
+ *      the core moves a minor), else patch. `--set` names a version, `--keep` leaves a package alone.
+ *      The CJK font is not one of them: its version, exact pin and hash move together, by hand;
  *   3. cuts `[Unreleased]` into a dated section in the three changelogs, one heading of each kind;
- *   4. runs `gen:all`, and builds the shim and the extension (their bundles carry the core version).
+ *   4. builds the core, runs `gen:all`, and builds the shim and the extension (they bundle or read it).
  * It commits nothing and pushes nothing. Still a person's or an agent's work: read the new CHANGELOG
  * section as published text, and walk `.claude/commands/release-check.md`.
  */
@@ -28,13 +29,24 @@ const SEMVER = /^\d+\.\d+\.\d+$/;
 
 /** Packages versioned on their own that a core release publishes, and what of each one ships. */
 export const SATELLITES = [
-  { dir: "packages/archlang-3d", changelog: "packages/archlang-3d/CHANGELOG.md", always: false },
-  { dir: "packages/web-component", changelog: null, always: false },
+  {
+    dir: "packages/archlang-3d",
+    changelog: "packages/archlang-3d/CHANGELOG.md",
+    ships: ["src", "tsup.config.ts", "package.json", "README.md", "THIRD_PARTY_NOTICES"],
+    always: false,
+  },
+  {
+    dir: "packages/web-component",
+    changelog: null,
+    ships: ["src", "scripts/build.ts", "package.json", "README.md"],
+    always: false,
+  },
   // The extension bundles the core, so every core release is a new extension.
-  { dir: "editors/vscode", changelog: "editors/vscode/CHANGELOG.md", always: true },
+  { dir: "editors/vscode", changelog: "editors/vscode/CHANGELOG.md", ships: [], always: true },
 ] as const;
 
-const ORDER = ["Added", "Changed", "Deprecated", "Removed", "Fixed", "Security"];
+/** The order of the headings a section usually has; any other heading follows, as written. */
+const ORDER = ["Breaking", "Added", "Changed", "Deprecated", "Removed", "Fixed", "Security"];
 
 const parts = (v: string): [number, number, number] => {
   if (!SEMVER.test(v)) throw new Error(`not a x.y.z version: ${v}`);
@@ -74,13 +86,14 @@ export function cutSection(changelog: string, version: string, date: string, fal
   for (const s of sections) {
     const nl = s.indexOf("\n");
     const kind = (nl < 0 ? s : s.slice(0, nl)).slice(4).trim();
-    if (!ORDER.includes(kind)) throw new Error(`unknown changelog heading "### ${kind}"`);
     const text = nl < 0 ? "" : s.slice(nl).trim();
     if (text) kinds.set(kind, [...(kinds.get(kind) ?? []), text]);
   }
   const blocks = [
     ...(intro!.trim() ? [intro!.trim()] : []),
-    ...ORDER.filter((k) => kinds.has(k)).map((k) => `### ${k}\n\n${kinds.get(k)!.join("\n")}`),
+    ...[...ORDER.filter((k) => kinds.has(k)), ...[...kinds.keys()].filter((k) => !ORDER.includes(k))].map(
+      (k) => `### ${k}\n\n${kinds.get(k)!.join("\n")}`,
+    ),
   ];
   const at = changelog.search(/^## \[Unreleased\]/m);
   const head = changelog.slice(at, changelog.indexOf("\n", at) + 1);
@@ -135,22 +148,39 @@ function main(argv: string[]): void {
   const minor = parts(version)[2] === 0;
 
   // Compute every changelog first, so an empty or malformed one stops before anything is written.
-  const writes = new Map<string, string>([["CHANGELOG.md", cutSection(read("CHANGELOG.md"), version, date)]]);
+  const writes = new Map<string, string>();
+  const cut = (file: string, to: string, fallback?: string) => {
+    try {
+      writes.set(file, cutSection(read(file), to, date, fallback));
+    } catch (e) {
+      throw new Error(`${file}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+  cut("CHANGELOG.md", version);
   const bumps: { dir: string; from: string; to: string }[] = [];
-  for (const { dir, changelog, always } of SATELLITES) {
+  for (const { dir, changelog, ships, always } of SATELLITES) {
     const from = JSON.parse(read(`${dir}/package.json`)).version as string;
     const released = JSON.parse(run("git", ["show", `${tag}:${dir}/package.json`])).version as string;
-    const shipped = run("git", ["diff", "--name-only", tag, "--", dir, `:!${dir}/test`, `:!${dir}/examples`]);
+    const shipped =
+      ships.length > 0 && run("git", ["diff", "--name-only", tag, "--", ...ships.map((f) => `${dir}/${f}`)]);
     const wanted = set.get(dir);
-    if (keep.has(dir) || (!wanted && (from !== released || !(always || shipped)))) continue;
+    if (keep.has(dir)) continue;
     const text = changelog ? read(changelog) : "";
-    const grew = changelog ? /^### (Added|Changed)/m.test(unreleasedOf(text)) : false;
+    const notes = changelog ? unreleasedOf(text) : "";
+    if (!wanted && from !== released) {
+      // An earlier PR moved the version; its notes still need their section.
+      if (changelog && notes && !text.includes(`\n## [${from}]`)) cut(changelog, from);
+      continue;
+    }
+    if (!wanted && !always && !shipped) continue;
+    const grew = /^### (?!Fixed|Security)/m.test(notes);
     const to = wanted ?? bump(from, grew || (always && minor) ? "minor" : "patch");
     if (!isLater(to, from)) throw new Error(`${dir}: ${to} is not later than ${from}`);
     bumps.push({ dir, from, to });
     if (changelog) {
+      // Only the extension has something to say when nobody wrote a line: it carries the new core.
       const rebundled = `### Changed\n\n- **Rebundled the core at \`@chanmeng666/archlang@${version}\`.**`;
-      writes.set(changelog, cutSection(text, to, date, always ? rebundled : undefined));
+      cut(changelog, to, always ? rebundled : undefined);
     }
   }
 
@@ -168,7 +198,13 @@ function main(argv: string[]): void {
     console.log(`${file}: section cut, dated ${date}`);
   }
   if (dry) return;
-  for (const s of ["gen:all", "mcp:build:only", "vscode:build:only"]) npmRun(s);
+  try {
+    for (const s of ["build", "gen:all", "mcp:build:only", "vscode:build:only"]) npmRun(s);
+  } catch (e) {
+    throw new Error(
+      `${e instanceof Error ? e.message : String(e)}. The bumps are written: undo them (git restore .) before a retry`,
+    );
+  }
   console.log(
     `\nPrepared ${version} (changes since ${tag}). Next: read the [${version}] section as published text, ` +
       "commit, `npm run check:quick`, and open the PR from a `release/` branch.",

@@ -77,7 +77,7 @@ job map is `ci.yml` itself: its header and each job's comment.
   Every record glob ends in `.md`, so no code file is ever a record.
 - **Code PRs.** Node 18, Node 20 and Windows report green with a job-summary line and run nothing on an
   ordinary PR. The owner accepted the trade-off: the platform legs run on every unproven code push to
-  `main`, on train PRs and in nightly's `full-matrix`; a records push runs Node 22 only, covered by the
+  `main`, on train and release PRs and in nightly's `full-matrix`; a records push runs Node 22 only, covered by the
   portable-path check (`test/no-control-bytes.test.ts`, in every Node 22 run), the release guard and
   nightly. A break only on those legs appears after the merge, and law 2 below does not hold for them on
   an ordinary PR. Node 22 always runs (checks plus seven shards). Reverse if a platform break caused by a
@@ -149,7 +149,7 @@ gh pr list --state open -L 100 --json number,headRefName -q '[.[]|select(.headRe
 gh api "repos/ChanMeng666/archlang/pulls?state=open&per_page=100" -q '[.[]|select(.head.ref|startswith("train/"))|.number]'
 ```
 
-One train at a time across sessions. Never name an ordinary same-repo branch `train/…`.
+One train at a time across sessions. Never name an ordinary same-repo branch `train/…` or `release/…`.
 
 0. Tier the change by what it touches, not who wrote it: `node scripts/risk-tier.mjs` (highest path
    wins; renames count both paths; a path no rule names is medium). **Low** (internal prose):
@@ -209,8 +209,8 @@ One train at a time across sessions. Never name an ordinary same-repo branch `tr
 ## Release
 
 `.claude/commands/release-check.md` is the checklist, the gate order (its items 5 and 6) and the human
-steps. `release.yml` publishes `@chanmeng666/arch-plan` archlang-3d, the MCP registry entry and
-the MCPB bundle in their own jobs after the core and the shim, so a failure in one never blocks another; a step that fails after npm has
+steps. `release.yml` publishes the MCP shim (npm and registry), `@chanmeng666/arch-plan`, archlang-3d and
+the MCPB bundle in their own jobs after the core, so a failure in one never blocks another; a step that fails after npm has
 published is finished by re-running the run (idempotent). The owner says "release" for each release;
 the agent then runs the whole path (release PR, tag, publish, Marketplace, Open VSX) and reports. A PR
 merged after a release reaches the npm and Marketplace pages only at the next one.

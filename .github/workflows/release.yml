@@ -6,15 +6,18 @@
 #        provenance — FIRST, because the core names it (exact version) in optionalDependencies,
 #        so a core release must never reach npm pointing at a font version that is not there
 #     1. the core package  @chanmeng666/archlang       (repo root)   → npm, with provenance
-#     2. the MCP shim      @chanmeng666/archlang-mcp    (packages/mcp) → npm, with provenance
-#     3. the MCP server manifest (packages/mcp/server.json) → the official MCP registry, in its OWN
-#        job (publish-registry): it waits minutes for npm to show the shim, and nothing waits on it
+#        and then the GitHub Release
+#     2. the MCP shim      @chanmeng666/archlang-mcp    (packages/mcp) → npm, with provenance, once npm
+#        shows the core, and
+#     3. the MCP server manifest (packages/mcp/server.json) → the official MCP registry, once npm shows
+#        the shim: both in their OWN job (publish-mcp), which nothing but `verify` waits on
 #     4. the embed element @chanmeng666/arch-plan (packages/web-component) → npm, with
 #        provenance — in its OWN job (publish-arch-plan) that needs `publish`: the core must be
-#        on npm first (its peer range), and a failure there must not block steps 1-3
+#        on npm first (its peer range), and a failure there must not block the others
 #     5. the 3D preview    @chanmeng666/archlang-3d (packages/archlang-3d) → npm, with provenance,
 #        in its OWN job (publish-archlang-3d) on the same terms; it does nothing at all until the
 #        package exists on npm and its version in package.json is new
+#     6. the MCPB bundle → the GitHub Release, in its OWN job (attach-mcpb), best-effort
 #   Each step is idempotent: it reads the version from the package's own package.json and
 #   skips the publish when that exact version already exists on the registry, so re-running
 #   a partially-failed release (or dispatching after a fix) is safe.
@@ -70,21 +73,21 @@ on:
 
 jobs:
   publish:
-    name: Publish (npm + MCP registry)
+    name: Publish the core (npm + GitHub Release)
     if: ${{ github.actor == github.repository_owner }}
     runs-on: ubuntu-latest
     permissions:
-      id-token: write # OIDC token exchange for npm trusted publishing + mcp-publisher
+      id-token: write # OIDC token exchange for npm trusted publishing
       contents: write # create the GitHub Release for the pushed v* tag
       checks: read # the guard reads the tagged commit's CI check-runs
       actions: read # ... and its CI push run's jobs (scripts/release-ci-run.mjs)
-      pull-requests: read # ... and, for a proven push run, the train PR (scripts/ci-proven.mjs)
+      pull-requests: read # ... and, for a proven push run, the train or release PR (scripts/ci-proven.mjs)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Nothing below runs unless this is a vX.Y.Z tag equal to the core version, documented in
       # CHANGELOG.md, on main, with every required CI check green on that exact commit, in a push
-      # run that ran every leg or was proven by a train PR's full run (never a records-only run).
+      # run that ran every leg or was proven by a train or release PR's full run (never a records-only run).
       - name: Guard the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -117,7 +120,6 @@ jobs:
         run: |
           font_version=$(node -p "require('./packages/font-cjk/package.json').version")
           core_version=$(node -p "require('./package.json').version")
-          mcp_version=$(node -p "require('./packages/mcp/package.json').version")
 
           # The core pins the font EXACTLY in optionalDependencies; a mismatch would publish a
           # core whose CJK font can never resolve. Fail before anything reaches npm.
@@ -132,10 +134,8 @@ jobs:
             echo "::notice::Will publish @chanmeng666/archlang-font-cjk@$font_version to npm."
           fi
           echo "core_version=$core_version" >> "$GITHUB_OUTPUT"
-          echo "mcp_version=$mcp_version" >> "$GITHUB_OUTPUT"
 
           core_on_registry=$(npm view "@chanmeng666/archlang@$core_version" version 2>/dev/null || true)
-          mcp_on_registry=$(npm view "@chanmeng666/archlang-mcp@$mcp_version" version 2>/dev/null || true)
 
           if [ "$core_on_registry" = "$core_version" ]; then
             echo "core_exists=true" >> "$GITHUB_OUTPUT"
@@ -143,14 +143,6 @@ jobs:
           else
             echo "core_exists=false" >> "$GITHUB_OUTPUT"
             echo "::notice::Will publish @chanmeng666/archlang@$core_version to npm."
-          fi
-
-          if [ "$mcp_on_registry" = "$mcp_version" ]; then
-            echo "mcp_exists=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::@chanmeng666/archlang-mcp@$mcp_version already on npm — skipping mcp npm publish."
-          else
-            echo "mcp_exists=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Will publish @chanmeng666/archlang-mcp@$mcp_version to npm."
           fi
 
       # The bundle is built because editors/vscode/test/stdio.test.ts fails under CI when the core is
@@ -176,21 +168,6 @@ jobs:
         if: ${{ success() && steps.check.outputs.core_exists != 'true' }}
         run: npm publish --ignore-scripts --provenance --access public
 
-      # The shim loads core subpaths lazily (`link` loads `@chanmeng666/archlang/link`), so a shim
-      # whose range admits a core without them publishes fine and fails at the first call — e.g.
-      # a workflow_dispatch run that skips the already-published core. Read what the oldest core the
-      # range admits exports and stop otherwise: from this checkout when that core is the version of
-      # this tag (published by the step above, minutes before npm shows it), else from npm.
-      - name: Refuse a shim whose core range admits a core without its subpaths
-        if: ${{ success() && steps.check.outputs.mcp_exists != 'true' }}
-        run: npx tsx packages/mcp/scripts/check-core-exports.ts
-
-      # Runs only after the core step. prepack builds the shim (core stays external — the
-      # shim never re-bundles it, so it does not need the core's dist/ to be freshly built).
-      - name: Publish MCP shim to npm (@chanmeng666/archlang-mcp)
-        if: ${{ success() && steps.check.outputs.mcp_exists != 'true' }}
-        run: npm publish -w packages/mcp --provenance --access public
-
       # The GitHub Release. This step used to not exist: releases were created by hand, so
       # they drifted — 23 tags shipped with NO Release at all, including the two newest, and
       # the Releases page advertised v1.13.0 as "Latest" while npm served 1.15.0.
@@ -201,7 +178,7 @@ jobs:
       # extractor exits non-zero when a version has no section, so an undocumented release
       # fails loudly instead of shipping with an empty body.
       #
-      # Right after the npm publishes, in the same job: the registry is in preview and has failed after
+      # Right after the core's publish, in the same job: the registry is in preview and has failed after
       # npm was already published, which used to leave npm with no Release.
       # Only on success, so it never appears for a run whose npm publish failed. Idempotent — a re-run over an
       # existing Release skips instead of failing (matching how the publish steps behave).
@@ -222,15 +199,15 @@ jobs:
             --verify-tag
           echo "::notice::Created GitHub Release $TAG from its CHANGELOG.md section."
 
-  # The MCP registry, in its own job: it needs only the shim on npm, and npm takes minutes to show a new
-  # version, so inside `publish` that wait held every later package. A failure here re-runs alone.
-  publish-registry:
-    name: Publish to the MCP registry
+  # The MCP shim and its registry entry, in their own job: each waits minutes for npm to show the package
+  # before it, and inside `publish` those waits held every later package. A failure here re-runs alone.
+  publish-mcp:
+    name: Publish the MCP shim (npm + MCP registry)
     needs: publish
     if: ${{ github.actor == github.repository_owner }}
     runs-on: ubuntu-latest
     permissions:
-      id-token: write # OIDC login of mcp-publisher
+      id-token: write # OIDC token exchange for npm trusted publishing + mcp-publisher
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -240,14 +217,37 @@ jobs:
         with:
           node-version: 22
           check-latest: true
+          registry-url: 'https://registry.npmjs.org' # required for OIDC token exchange
+          cache: npm
 
-      - name: Decide whether the registry needs this version
+      - name: Install dependencies
+        run: npm ci --ignore-scripts && npm rebuild esbuild # no install script runs in an id-token job except esbuild's
+
+      # Trusted publishing needs npm >= 11.5.1. Pin to 11.x on purpose, NOT npm@latest:
+      # npm 12 defaults allowScripts off, which would block esbuild's postinstall — and we
+      # only upgrade AFTER `npm ci` above (which skips install scripts except esbuild's, rebuilt by hand).
+      - name: Pin npm to 11.x (trusted-publishing minimum)
+        run: |
+          npm install -g npm@11.18.0
+          npm --version
+
+      # Idempotency: resolve each package's declared version and check whether it is already
+      # on the registry. `npm view pkg@ver version` prints the version if it exists, nothing
+      # if that version is absent, and errors if the package name is unknown (|| true).
+      - name: Decide what the shim and the registry need
         id: check
         run: |
-          core_version=$(node -p "require('./package.json').version")
           mcp_version=$(node -p "require('./packages/mcp/package.json').version")
-          echo "core_version=$core_version" >> "$GITHUB_OUTPUT"
           echo "mcp_version=$mcp_version" >> "$GITHUB_OUTPUT"
+          mcp_on_registry=$(npm view "@chanmeng666/archlang-mcp@$mcp_version" version 2>/dev/null || true)
+          if [ "$mcp_on_registry" = "$mcp_version" ]; then
+            echo "mcp_exists=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::@chanmeng666/archlang-mcp@$mcp_version already on npm — skipping mcp npm publish."
+          else
+            echo "mcp_exists=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Will publish @chanmeng666/archlang-mcp@$mcp_version to npm."
+          fi
+
           # The MCP-registry state is checked INDEPENDENTLY of npm: if a previous run
           # published to npm but died before the registry sync, `mcp_exists` is true on the
           # re-run and must not also skip the sync. The search API is best-effort (the
@@ -264,6 +264,25 @@ jobs:
             echo "registry_synced=false" >> "$GITHUB_OUTPUT"
             echo "::notice::Will sync io.github.ChanMeng666/archlang-mcp@$mcp_version to the MCP registry."
           fi
+
+      - name: Build the core
+        if: ${{ success() && steps.check.outputs.mcp_exists != 'true' }}
+        run: npm run build
+
+      # The shim loads core subpaths lazily (`link` loads `@chanmeng666/archlang/link`), so a shim
+      # whose range admits a core without them publishes fine and fails at the first call — e.g.
+      # a workflow_dispatch run that skips the already-published core. Ask npm what the oldest core
+      # the range admits exports and stop otherwise. The script polls, so this is also the wait for npm to
+      # show a core published minutes ago: no shim goes out before its core can be installed.
+      - name: Refuse a shim whose core range admits a core without its subpaths
+        if: ${{ success() && steps.check.outputs.mcp_exists != 'true' }}
+        run: npx tsx packages/mcp/scripts/check-core-exports.ts
+
+      # Runs only after the core step. prepack builds the shim (core stays external — the
+      # shim never re-bundles it, so it does not need the core's dist/ to be freshly built).
+      - name: Publish MCP shim to npm (@chanmeng666/archlang-mcp)
+        if: ${{ success() && steps.check.outputs.mcp_exists != 'true' }}
+        run: npm publish -w packages/mcp --provenance --access public
 
       # MCP registry sync — whenever the registry lags server.json's version (independent of
       # whether npm published this run: by this point npm has the version either way, and the
@@ -295,27 +314,25 @@ jobs:
       # retries below 404'd up to 13:38:01, and `npm view` first answered at 13:39:17 (docs/backlog.md
       # 4.7). This turns the blind retry into a precondition: poll every 20 s for up to 10 minutes,
       # go on as soon as the version resolves, and stop with an error if it never does.
-      # --prefer-online skips npm's local cache. The core is waited for too, so the registry never lists
-      # a shim whose core cannot be installed yet.
-      - name: Wait for npm to show the core and the shim version
+      # --prefer-online skips npm's local cache, which the "Decide" step filled with this same lookup
+      # while the version was still absent.
+      - name: Wait for npm to show the shim version
         if: ${{ success() && steps.check.outputs.registry_synced != 'true' }}
         env:
-          CORE_VERSION: ${{ steps.check.outputs.core_version }}
           MCP_VERSION: ${{ steps.check.outputs.mcp_version }}
         run: |
-          for spec in "@chanmeng666/archlang@$CORE_VERSION" "@chanmeng666/archlang-mcp@$MCP_VERSION"; do
-            seen=""
-            for attempt in $(seq 1 30); do
-              seen=$(npm view "$spec" version --prefer-online 2>/dev/null || true)
-              [ "$seen" = "${spec##*@}" ] && break
-              [ "$attempt" -lt 30 ] && sleep 20
-            done
-            if [ "$seen" != "${spec##*@}" ]; then
-              echo "::error::npm still does not show $spec after 10 minutes; the MCP registry would reject it. Check its publish step, then re-run with gh run rerun --failed."
-              exit 1
+          for attempt in $(seq 1 30); do
+            seen=$(npm view "@chanmeng666/archlang-mcp@$MCP_VERSION" version --prefer-online 2>/dev/null || true)
+            if [ "$seen" = "$MCP_VERSION" ]; then
+              echo "::notice::npm shows @chanmeng666/archlang-mcp@$MCP_VERSION (check $attempt/30)."
+              exit 0
             fi
-            echo "::notice::npm shows $spec (check $attempt/30)."
+            if [ "$attempt" -lt 30 ]; then
+              sleep 20
+            fi
           done
+          echo "::error::npm still does not show @chanmeng666/archlang-mcp@$MCP_VERSION after 10 minutes; the MCP registry would reject it. Check the shim publish step, then re-run with gh run rerun --failed."
+          exit 1
 
       # Bounded retry, and the reason is a RACE we have actually seen. The registry validates
       # `server.json` against the npm package it names — and on the v1.30.0 release that
@@ -542,7 +559,7 @@ jobs:
   # version minutes late, so each lookup polls (20 s apart, up to 10 minutes).
   verify:
     name: Verify the packages are on npm
-    needs: [publish, publish-arch-plan, publish-archlang-3d]
+    needs: [publish, publish-mcp, publish-arch-plan, publish-archlang-3d]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     permissions:

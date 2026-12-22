@@ -37,9 +37,8 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
      sets the shim's core range and version and both `server.json` versions (the lockstep rules:
      `.claude/rules/mcp.md`), the VS Code core range, and the matching `package-lock.json` entries,
      printing each edit. It leaves alone the font pin (`packages/font-cjk`'s own version), the
-     extension's own version and the generated pins below; when the extension's own version moves,
-     edit its `editors/vscode` lock entry by hand, and when the 3D peer floor moves, its
-     `packages/archlang-3d` lock entry. Then run the lockstep tests and
+     extension's own version and the generated pins below (`release:prepare` moves the extension's version
+     and lock entry); when the 3D peer floor moves, edit its `packages/archlang-3d` lock entry by hand. Then run the lockstep tests and
      `test/version-identity.test.ts`, which stay the verifiers. The script replaces the hand edits,
      not the judgement about whether the extension needs a rebundle.
    - Root `package.json` `version` matches the newest `CHANGELOG.md` heading.
@@ -196,7 +195,8 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
   TLOG_CREATE_ENTRY_ERROR … an equivalent entry already exists in the transparency log`); and the
   npm visibility race (npm shows a new version about 3 minutes after `npm publish` returns; the
   registry and 3D jobs poll up to 10 minutes). Check `npm view` only
-  after the race.
+  after the race, and rerun a failed "Publish the core" job only once `npm view` answers for the core,
+  or it tries to publish the same version again.
 - **Confirm the registry entry is live.** After the registry publish, read the entry and check that
   `remotes` names `https://mcp.archlang.uk/mcp` and the description is `packages/mcp/server.json`'s:
 
@@ -214,7 +214,8 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
 - **VS Code Marketplace and Open VSX: one workflow, tokenless.** `publish-openvsx.yml` publishes
   `ChanMeng.archlang` to both stores through trusted publishing (OIDC). Each store skips a version
   it already has, so the run is safe to repeat. The tag's push starts it beside `release.yml`:
-  1. Watch the run. To retry, dispatch it on the tag, never `main` (it builds the ref it runs on):
+  1. Watch the run. It does not wait for `release.yml`, so if the core's publish failed, get that rerun
+     green at once: the stores already show an extension that carries this core. To retry, dispatch it on the tag, never `main` (it builds the ref it runs on):
      `gh workflow run publish-openvsx.yml --ref v<core version>`.
   2. Verify inside the published package
      (`https://marketplace.visualstudio.com/_apis/public/gallery/publishers/ChanMeng/vsextensions/archlang/<version>/vspackage`):

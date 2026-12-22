@@ -105,7 +105,9 @@ jobs:
       - name: Prove the tarball beside the peer floor and the newest core
         run: |
           floor=$(node -p "require('./packages/archlang-3d/package.json').peerDependencies['@chanmeng666/archlang'].replace(/^\^/, '')")
-          if [ -z "$(npm view "@chanmeng666/archlang@$floor" version 2>/dev/null || true)" ]; then
+          # A lookup that fails is a red job, never "no such version".
+          versions=$(npm view @chanmeng666/archlang versions --json)
+          if ! grep -qF "\"$floor\"" <<< "$versions"; then
             echo "::notice::npm has no core $floor yet; nothing to prove against."
             exit 0
           fi

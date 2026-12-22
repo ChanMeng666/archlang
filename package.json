@@ -91,7 +91,7 @@
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "test": "vitest run",
-    "test:dist": "vitest run editors/vscode test/font-url-bundlers.test.ts test/strict-element.test.ts test/tools-editor-host.test.ts test/tools-extend-without-fork.test.ts",
+    "test:dist": "vitest run editors/vscode test/font-url-bundlers.test.ts test/strict-element.test.ts test/tools-editor-host.test.ts test/tools-extend-without-fork.test.ts test/npm-tarball.test.ts",
     "test:coverage": "vitest run --coverage --testTimeout=30000",
     "test:watch": "vitest",
     "cli": "tsx src/cli.ts",

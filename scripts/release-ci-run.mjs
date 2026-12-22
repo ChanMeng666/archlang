@@ -7,7 +7,7 @@
 // Accepted iff the newest push run of ci.yml on `main` for the tagged commit completed `success` and
 // EITHER (full) its latest attempt holds every job of FULL_RUN_JOBS, each concluded `success` with no
 // "nothing to run on this leg" step, the PR-only jobs (PR_ONLY_JOBS) concluded `skipped`; OR (proven)
-// scripts/ci-proven.mjs's own `prove()` holds for the commit: a train PR's full run tested its tree.
+// scripts/ci-proven.mjs's own `prove()` holds for the commit: a train or release PR's full run tested its tree.
 // The facts read are the run's job and step conclusions, which the runner sets: a records-only run
 // fails (full) on its skipped platform shards and its leaves' "Record-only change" steps.
 //   node scripts/release-ci-run.mjs   (env: GITHUB_REPOSITORY, GITHUB_SHA, GH_TOKEN or GITHUB_TOKEN;
