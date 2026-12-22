@@ -11,11 +11,7 @@
 
 ## 2. 下一步
 
-[制图先查 RM9.367](v3.md#drafting-delivery) · [对照](design/tsdraft.md)
-
-[厨卫净空与反馈 RM9.376–385](v3.md#fixture-feedback) · [八个开源工具 AF89–96](v3.md#specialist-tools)
-
-[三层与 3D](v3.md#3d-package-work) · [五包解耦 RM9.386–400](v3.md#extension-isolation-work) · [行业 Benchmark RM9.401–408，P0 离线启动](v3.md#open-benchmark)
+**先读[复核前的取卡顺序](v3.md#before-review)（[RM-D389](rulings.md#rm-d389)），与下文冲突时以它为准。** 等 LB-Mike 的 PR：[RM9.424](cards.md#rm9-424) 与 PS4.9 斜墙 `keep`（[RM-D390](rulings.md#rm-d390)）。等所有者：[RM9.416](cards.md#rm9-416) 准备好后的 npm 首版。
 
 [3D 可选展示](v3.md#presentation-3d)（RM-D376、377）暂缓。先保加载、低端电脑与手机流畅。
 
@@ -25,7 +21,9 @@
 
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
-| 云 M、云 D、云 R（RM-D258） | Claude 云端 | M：AF32，AF28–AF31 已合；D、R 都已合完。AF52、AF53 归核心车道。EMB.3 等外部触发 | M：`src/plan-json/`、intent 与 starter；D：`tools/editor-host`，其后是插件解析 | 见 `cloud.md` § Merging：钉住评审后合并，多个代码 PR 走列车工作流 |
+| Claude 云端 | 两个线程 | [RM9.381](cards.md#rm9-381)、[RM9.376](cards.md#rm9-376)，再 RM9.367、RM9.356 → RM9.357、RM9.415、RM9.223、RM9.416、RM9.335 的循环值、RM9.401 → 403。AF32 接在其后，EMB.3 等外部触发 | `src/impact.ts`；`src/lint/rules/furniture.ts`；演练场检查面板；`packages/markdown` | `cloud.md` § Merging |
+| Codex 云端 | 两个执行者 | [RM9.417](cards.md#rm9-417) → RM9.418 → RM9.425；[RM9.419](cards.md#rm9-419)，再 RM9.175、RM9.422 | 3D 包 `mesh/build.ts`、`replay/mount.ts`；`src/analyze/woflv.ts`；文档站导航 | 同上，不自己合并 |
+| Grok Build | 一张小卡 | [RM0.7c](cards.md#rm0-7c) | `src/error-catalog.ts` | 同上，不自己合并 |
 | 视觉（[RM-D330](rulings.md#rm-d330)） | 云端已停（[RM-D370](rulings.md#rm-d370)） | 3D 四卡已合，RM9.301、RM9.323 暂缓。2D 已合 10/24，[余下 14 项与候选图](cards.md#rm9-299)暂缓。 | `mesh/t0*.ts`、`materials.ts`、查看器、`src/elements/glyphs-*.ts` | 同上（云端钉住评审，列车工作流） |
 
 **协调者：** Claude 插件审查被拒，已申诉（RM-D322，CASE-341598A0）：由 Grok Bot 或所有者在浏览器查看；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。镜像工作流 `plugin-branch-mirror.yml` 已停用（RM-D387），结案后 `gh workflow enable` 恢复。
@@ -34,7 +32,7 @@
 
 **剖面车道（云端）**　DS13、DS15、RM9.77 已合。[DS23](../drawing-set/design/roof-plan.md) 已合；BW12 另出稿（RM-D286、RM-D293）。楼梯画好前不在公共页面宣传剖面立面。余项 RM9.288、RM9.291、RM9.295、RM9.297。
 
-**第二执行位**　先接剖面（RM-D318、RM-D321），不与查看器另开一组。演练场按 [v3 §3](v3.md#checks-work) 取 RM9.356（Checks 组件库）→ RM9.357（定位），再接 RM9.240 (4)–(11)。保留 RM9.236、RM9.223 与展示余项 RM9.270、RM9.247。懒加载，不抬上限（RM-D373，`compilerPath` 余 29 B）。
+**第二执行位**　按[取卡顺序](v3.md#before-review)。演练场其后接 RM9.240 (4)–(11)、RM9.236、RM9.270、RM9.247，懒加载，不抬上限（RM-D373，`compilerPath` 余 29 B）。
 
 **视觉车道（云端，独占 `packages/mcp-worker/src/viewer/`）：** EMB.8、EMB.10–12 与 RM9.163–166 按依赖开，EMB.13 只按触发；合并即部署托管 worker。
 
@@ -45,7 +43,7 @@
 - **TR25：** 已复测，数交所有者读；读过前不开新一轮 CI 改动（协调者建议，非裁定）。提议改 CI 或合并规则前，先读 `cards.md` TR16 起各卡与私有记录 `archlang-lab/plans/harness-and-throughput-2026-12-10.md`。
 - **首次使用：** [PS-F1](cards.md#ps-f1)（[记录表](../public-surfaces/first-use.md)）真人样本为 0；获授权后记新访客的误读与卡住处，阻塞证据成立才按 [PS-F2](cards.md#ps-f2) 复测。
 - **SVG 与改图解释（RM-D195）：** 在读者走查后问如何判断连带变化；按 [SR7.66](../showcase-redesign/README.md#svg-isolation) 核对 ArchLive 隔离，先记录受影响的宿主。精确输入与面积读数复用 [RM9.49](cards.md#rm9-49)。RM9.49a 需读者误判的证据；反例归 RM2.2。
-- **外部编辑器：** [编辑器作者 #1146](https://github.com/ChanMeng666/archlang/pull/1146) 用 `annotate` 与 Plan JSON 的 `dims`，等 PS4.10；斜墙反例见 [PS4.9、PS4.10](../plan-soundness/cards.md#fork-editor-evidence)。墙端实验是研究建议：FS.1 按 RM-D143 处理 T 接头，其余 FS.4。
+- **外部编辑器：** [编辑器作者 #1146](https://github.com/ChanMeng666/archlang/pull/1146) 用 `annotate` 与 Plan JSON 的 `dims`（都已有），等 PS4.10 的 `keep`；斜墙反例见 [PS4.9、PS4.10](../plan-soundness/cards.md#fork-editor-evidence)。墙端实验是研究建议：FS.1 按 RM-D143 处理 T 接头，其余 FS.4。
 - **用户意图与改图**　[设计目标与接手](design/intent-and-revisions.md) → [对话中的图纸](design/chat-replies.md)。托管比较复用云 C 的 AF25。交接与后续顺序见 [v3 §3](v3.md#chat-replies)。两稿都达标仍须核对所选原件和原约定（EMB.10–11、AF36）。AF31 后接 AF51（RM-D305）。
 - **代理与扩展**　[v3 §3](v3.md#agent-design) · [合成反例](design/agent-design.md) · [宿主升级](design/agent-design.md#host-upgrade)。`archlang-lab/index.json` 搜 `agent-design`、`webwriter`。产品测试自带夹具。
 - 实测住宅接手改图：卷尺净尺寸、房间实际使用、受保护元素分别在 RM9.65、RM9.66、AF13 验收；测量师 DXF 读入见 [BW16](../borrow-archify-section/README.md)；本地 DXF 读取器（`check:dxf`）见 archlang-lab 的 `tools/cad-readers.md`。

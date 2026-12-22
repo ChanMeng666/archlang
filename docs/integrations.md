@@ -169,7 +169,7 @@ it; `npm run prove:openai-plugin` repeats that check on an existing ZIP.
 5. An update between core releases needs a new `version` whose skills still name a CLI that is on npm:
    `npm run build:openai-plugin -- --plugin-version=<version>` sets `plugin.json` and the ZIP's name
    and leaves the pin at the core's version.
-6. After approval the agent publishes (owner, RM-D389). A change to the listing or the skills needs a new
+6. After approval the agent publishes (owner, RM-D391). A change to the listing or the skills needs a new
    ZIP with a new `version`. A change to the hosted server's tools takes effect when ChatGPT calls
    them, but the portal's tool list follows only a scan (rules:
    <https://developers.openai.com/plugins/deploy/app-review>): a changed tool keeps its old

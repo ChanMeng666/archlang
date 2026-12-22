@@ -95,7 +95,7 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
   approve a pending deployment. The one exception: the owner's yes for one release lets the session
   that holds it run that release's steps (§ Releases).
 - `npm publish`, and anything on npmjs, the VS Code Marketplace, Open VSX, the OpenAI (except
-  RM-D389, § Releases) or Claude directories, Hugging Face, Google Search Console, DigitalOcean or Neon.
+  RM-D391, § Releases) or Claude directories, Hugging Face, Google Search Console, DigitalOcean or Neon.
 - `eval:live`, `eval:fidelity-live`, `dataset:model-authoring -- submit`.
 - Repo settings, rulesets, branch protection, environments, secrets, webhooks, Actions permissions.
 - Pushing `main`, force-pushing, rewriting history, deleting a branch the session did not create
@@ -143,7 +143,7 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
   back. A failed run is re-run once its cause is fixed, then the same command goes on; it never publishes
   from another commit.
 - The OpenAI directory (upload, Submit with its attestations, Publish) is standing-delegated for every
-  release (RM-D389): whichever agent has the owner's signed-in browser does it, without asking.
+  release (RM-D391): whichever agent has the owner's signed-in browser does it, without asking.
 - Planned, waiting on owner actions: a `release` GitHub environment whose required reviewer is the
   owner, holding the only token that may create a tag, and a dispatch-only tag workflow that runs in it,
   so the owner's approval of that deployment is the release decision and no session can tag at all.

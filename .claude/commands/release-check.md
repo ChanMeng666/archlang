@@ -244,7 +244,7 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
   build:mcpb`, proven with `npm run prove:mcpb`) and attaches it to the GitHub Release, best-effort:
   the Claude Desktop extension. The manifest is generated, never committed.
 - **OpenAI plugin directory** (`docs/integrations.md`; an agent does all of it, Submit with its
-  attestations and Publish included, RM-D389). After a
+  attestations and Publish included, RM-D391). After a
   deploy that changes the hosted tools or instructions, press Rescan on the portal's MCPs tab; "Last checked" may not move, so confirm by comparing the portal's
   stored instructions and tool descriptions with what `https://mcp.archlang.uk/mcp` serves. After
   a release that changes the skills or the language: take the ZIP `release.yml` built from the tag
