@@ -1447,6 +1447,23 @@ never reported as zeros. On the 6 m × 4 m test room of the sloped-ceiling desig
 0.50 m kneewall) the bands are 12, 8 and 4 m² with lines 0.50 m and 1.50 m in from each long wall;
 raising the lining 0.50 m gives 16, 8 and 0 m².
 
+### A wing's roof against the main roof
+
+Where two `roof overhang`s of one storey declare their planes and the wing's wall ring shares more than
+1 mm of centreline with the main one, the core works out the two valleys: the lines where the declared planes have the same
+height. In the strip the wing's wall centrelines run on in, the ceiling is the higher of the two
+linings, so floor near the main eaves can move to a higher band. The 2.00 m line then turns at the
+strip's side, where the wing's lining stands above the main one. Each roof is read as declared when:
+
+- the wing's ridge is as high as the main ridge or higher, or its eaves run under the main eaves;
+- a valley would end outside the main roof's face, for example past its verge;
+- a third roof stands over the junction, or the parts two wings take from the main roof overlap;
+- (the linings only) either roof has no `ceiling`, or the wing's lining never comes down to the main one.
+
+A roof carried up to an attic is still read without valleys. `roofValleys(ir)` gives the lines and both roofs'
+surfaces for one storey of `resolvePlan()`; `RRoof.surfaces` stays as declared. If the storey runs out of steps, the
+result has `budget: true` and no meeting.
+
 ### An attic under a lower storey's roof
 
 A `roof overhang` whose roof and lining patches are all axis-aligned rectangles can also serve as

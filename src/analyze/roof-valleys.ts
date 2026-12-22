@@ -307,7 +307,7 @@ function notched(face: RRoofSurface, { e, notch, meeting }: Found): RRoofSurface
 
 /** The wing's `face` run on, or cut back, to its valley. */
 function prolonged(face: RRoofSurface, { from, to, z }: Found["ends"][number], apex: Point | undefined): RRoofSurface {
-  const at = face.ring.map((p) => from.findIndex((q) => q === p));
+  const at = face.ring.map((p) => from.indexOf(p));
   const t = tidy(
     face.ring.map((p, i) => (at[i]! < 0 ? p : to[at[i]!]!)),
     face.z.map((h, i) => (at[i]! < 0 ? h : z[at[i]!]!)),
