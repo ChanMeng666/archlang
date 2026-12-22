@@ -1,5 +1,5 @@
 /**
- * Where a door that slides stands under `--doors plan` (product-roadmap card RM9.145, issue #1605):
+ * Where a door that slides stands under `--doors plan` (product-roadmap card RM9.145):
  * its leaves at the door's own `open`, each on the track the plan draws it on. The core draws these
  * kinds in `src/elements/door-panels.ts` and exports no geometry for them, so the travel is restated
  * here and held to the core's drawing by test (`test/doors-slide.test.ts` reads the drawn panels).
