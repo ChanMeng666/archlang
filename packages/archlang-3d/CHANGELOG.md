@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Added
+
+- `--doors plan` opens doors that slide as the plan draws them, at their `open` (half open where the plan
+  writes none; card RM9.145, issue #1605). A `barn` leaf parks on its `swing` face of the wall beside the
+  doorway, a `pocket` leaf inside the wall, and `slide both` parks one leaf past each jamb. A `sliding` or
+  `glazed_sliding` door shows its two panels on two tracks, so at most half the doorway is clear. `bifold`
+  and `garage` doors stay closed (`door-pose-plan-no-swing`). A barn leaf that crosses another wall is
+  ledgered `door-leaf-through-wall`. Scene3D v1 carries `Opening.open`, and `mirror` on a reflected
+  `sliding` or `glazed_sliding` door; a Scene3D without `open` still builds those doors closed. The default
+  build (closed doors) keeps its Mesh3D and GLB bytes.
+
 ## [0.13.0] - 2026-12-23
 
 The core peer range stays `^1.61.0` (`MIN_CORE`). A roof that covers a storey above its own is read only

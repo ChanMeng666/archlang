@@ -226,12 +226,12 @@ describe("archlang3d build / check (§9.2 criteria 2, 4 and 5)", () => {
       (n) => n.extras.kind === "door" && n.extras.part === undefined,
     );
     expect(doors.length).toBe(4);
-    // Two hinged doors swing; the sliding and the pocket door sweep no leaf and stay closed.
+    // Two hinged doors swing; the sliding and the pocket door stand at their `open` (card RM9.145).
     expect(Object.fromEntries(doors.map((n) => [n.name, [n.extras.door_kind, n.extras.pose]]))).toEqual({
-      "door:d_bath": ["pocket", "closed"],
+      "door:d_bath": ["pocket", "plan"],
       "door:d_bed": ["hinged", "plan"],
       "door:d_front": ["hinged", "plan"],
-      "door:d_garden": ["sliding", "closed"],
+      "door:d_garden": ["sliding", "plan"],
     });
     // The default build is a different model (the doors are closed), so different bytes.
     expect(sha(readFileSync(out))).not.toBe(sha(readFileSync(join(tmp, "a.glb"))));

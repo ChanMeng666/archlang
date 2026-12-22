@@ -7,8 +7,8 @@
  *                   [--doors closed|plan] [--roof] [--json]
  *
  * `--storey all` (the default) replays the storeys combined; `--storey <n>` (1-based, lowest first)
- * replays storey n on its own over its own page of the core's drawing. `--doors plan` swings each
- * hinged or double leaf to the pose the plan draws (Q11: closed by default; `mesh/build.ts`); the
+ * replays storey n on its own over its own page of the core's drawing. `--doors plan` stands each
+ * leaf as the plan draws it, swung or slid (Q11: closed by default; `mesh/build.ts`); the
  * timing is the same either way, since the event table reads no geometry. `--roof` starts with the roof
  * shown (card RM9.77; hidden by default, with a "Roof" button in the page), ledgered `roof-view-shown`. With `--json` the report
  * carries the key frames of EVERY view (`views`), the rendered one's also at the top level.

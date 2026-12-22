@@ -1,0 +1,235 @@
+/**
+ * `--doors plan` on a door that slides (card RM9.145, issue #1605): its leaves stand at the door's
+ * `open`, where the plan draws them. The oracle is the core's own drawing: every leaf the core draws
+ * (`toScene`'s stroked door polygons) is matched with one built leaf, end for end along the wall and
+ * on the same side of it, for each kind, side, face and opening, on straight, turned and mirrored
+ * walls. Then what the card asks for: an open leaf stands clear of the doorway, on the wall's face
+ * (`barn`) or in it (`pocket`), and nothing else moves.
+ */
+import { toScene } from "@chanmeng666/archlang";
+import { describe, expect, it } from "vitest";
+import { adaptPlan, buildMesh, type Mesh3D, type Opening, type Pt, type Scene3D } from "../src/index.js";
+import { checkScene, checkShells } from "../src/node.js";
+import { EXAMPLE_FILES, EXAMPLES_LIST, STRESS_PLANS, WORLD } from "./corpus.js";
+
+const SLIDING = new Set(["sliding", "glazed_sliding", "barn", "pocket"]);
+
+function adapted(source: string) {
+  const r = adaptPlan(source, { world: WORLD });
+  if (!r.ok) throw new Error(`${r.refusal.code}: ${JSON.stringify(r.refusal.diagnostics)}`);
+  return r;
+}
+
+/** One 200 mm wall ring with door `d` on its first side, which runs along `(dx, dy)`. */
+const ring = (kind: string, clauses: string, [dx, dy]: readonly [number, number] = [1, 0]): string => {
+  const p = (u: number, v: number): string => `(${u * dx - v * dy},${u * dy + v * dx})`;
+  return `plan "S" {
+  units mm
+  wall id=w exterior thickness 200 { ${p(0, 0)} ${p(10000, 0)} ${p(10000, 6000)} ${p(0, 6000)} close }
+  door id=d ${kind} at ${p(5000, 0)} width 2000 wall w ${clauses}
+}
+`;
+};
+
+/** A leaf's two ends along `u` and its mid-line across, from plan points in µm, in door `o`'s frame. */
+function inFrame(o: Opening, pts: readonly Pt[]): { u0: number; u1: number; v: number } {
+  const [a, b] = o.jambs;
+  const w = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const [ux, uy] = [(b[0] - a[0]) / w, (b[1] - a[1]) / w];
+  const us = pts.map(([x, y]) => (x - a[0]) * ux + (y - a[1]) * uy);
+  const vs = pts.map(([x, y]) => -(x - a[0]) * uy + (y - a[1]) * ux);
+  return { u0: Math.min(...us), u1: Math.max(...us), v: (Math.min(...vs) + Math.max(...vs)) / 2 };
+}
+
+/** The leaves the core draws: the stroked four-cornered polygons of its door layer (the opening's cover has no stroke). */
+const drawnLeaves = (r: ReturnType<typeof adapted>, o: Opening) =>
+  toScene(r.storeys[0]!.ir)
+    .nodes.flatMap((n) =>
+      n.layer === "doors" && n.prim.t === "polygon" && n.prim.pts.length === 4 && n.paint.stroke ? [n.prim.pts] : [],
+    )
+    .map((pts) =>
+      inFrame(
+        o,
+        pts.map((p): Pt => [p.x * 1000, p.y * 1000]),
+      ),
+    );
+
+const leafNodes = (m: Mesh3D, id: string) =>
+  m.nodes.filter((n) => n.kind === "door" && n.id === id && n.part !== "lining" && n.part !== "casing");
+
+/** The built leaves: a shell each, or a glazed panel's four frame members together. */
+function builtLeaves(m: Mesh3D, o: Opening) {
+  const plan = (ps: number[]): Pt[] => ps.flatMap((x, k) => (k % 3 === 0 ? [[x, ps[k + 2] as number] as Pt] : []));
+  const nodes = leafNodes(m, o.id);
+  const frame = nodes.find((n) => n.part === "frame");
+  if (!frame) return nodes.flatMap((n) => n.shells.map((s) => inFrame(o, plan(s.positions))));
+  return [0, 4].map((i) =>
+    inFrame(
+      o,
+      frame.shells.slice(i, i + 4).flatMap((s) => plan(s.positions)),
+    ),
+  );
+}
+
+const doorOf = (scene: Scene3D, id = "d"): Opening =>
+  scene.levels.flatMap((l) => l.openings).find((o) => o.id === id) as Opening;
+
+/** Every built leaf of door `id` is a drawn one: the same two ends (within 2 µm) on the same side. */
+function expectAsDrawn(r: ReturnType<typeof adapted>, id: string, name: string) {
+  const o = doorOf(r.scene, id);
+  const built = builtLeaves(buildMesh(r.scene, { doors: "plan" }), o);
+  const want = drawnLeaves(r, o);
+  expect(built.length, name).toBe(want.length);
+  expect(want.length, name).toBeGreaterThan(0);
+  const side = (v: number): number => (Math.abs(v) < 2 ? 0 : Math.sign(v));
+  const key = (l: { u0: number; v: number }): number => l.u0 * 10 + side(l.v);
+  const sorted = (ls: typeof want) => [...ls].sort((p, q) => key(p) - key(q));
+  sorted(want).forEach((w, k) => {
+    const b = sorted(built)[k]!;
+    expect(Math.abs(b.u0 - w.u0), `${name} leaf ${k} start`).toBeLessThanOrEqual(2);
+    expect(Math.abs(b.u1 - w.u1), `${name} leaf ${k} end`).toBeLessThanOrEqual(2);
+    expect(side(b.v), `${name} leaf ${k} side`).toBe(side(w.v));
+  });
+}
+
+describe("--doors plan stands a sliding door's leaves where the core draws them", () => {
+  const clauses = [
+    ...["sliding", "glazed_sliding", "pocket"].flatMap((k) => ["left", "right"].map((s) => [k, `slide ${s}`] as const)),
+    ["pocket", "slide both"] as const,
+    ...["left", "right", "both"].flatMap((s) => ["in", "out"].map((f) => ["barn", `swing ${f} slide ${s}`] as const)),
+  ];
+  const ways = [
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+    [0.6, 0.8],
+  ] as const;
+
+  it.each(clauses)("%s %s", (kind, clause) => {
+    for (const way of ways)
+      for (const open of [undefined, 0, 0.3, 1]) {
+        const r = adapted(ring(kind, `${clause}${open === undefined ? "" : ` open ${open}`}`, way));
+        const name = `${kind} ${clause} open ${open} along ${way}`;
+        expect(doorOf(r.scene).open, name).toBe(open ?? 0.5);
+        expect(checkScene(r.scene).ok, name).toBe(true);
+        expectAsDrawn(r, "d", name);
+        const m = buildMesh(r.scene, { doors: "plan" });
+        expect(checkShells(m).failures, name).toEqual([]);
+        for (const n of leafNodes(m, "d")) expect(n.extras, name).toMatchObject({ pose: "plan", open: open ?? 0.5 });
+      }
+  });
+
+  it("a mirrored place swaps a bypass door's tracks, as the drawing does", () => {
+    const src = (frame: string, kind: string): string => `plan "M" {
+  units mm
+  component unit() {
+    wall id=w exterior thickness 200 { (0,0) (9000,0) (9000,6000) (0,6000) close }
+    door id=d ${kind} at (3000,0) width 2000 wall w slide right open 0.25
+  }
+  place unit() as a at (0,0)${frame}
+}
+`;
+    for (const kind of ["sliding", "glazed_sliding", "pocket"]) {
+      for (const frame of ["", " mirror x", " mirror y", " rotate 90 mirror x"]) {
+        const r = adapted(src(frame, kind));
+        const o = r.scene.levels[0]!.openings[0]!;
+        expect(o.mirror, `${kind}${frame}`).toBe(frame.includes("mirror") && kind !== "pocket" ? true : undefined);
+        expectAsDrawn(r, o.id, `${kind}${frame}`);
+      }
+    }
+  });
+
+  it("reads the tracks of a mirrored storey that Plan JSON refuses to carry", () => {
+    const name = "showcase/row-houses.arch";
+    const r = adapted(EXAMPLE_FILES[name] as string);
+    const doors = r.scene.levels[0]!.openings.filter((o) => o.doorKind === "glazed_sliding");
+    expect(doors.map((o) => [o.id, o.open, o.mirror])).toEqual(
+      [1, 2, 3, 4, 5].map((k) => [`h${k}.d_garden`, 0.5, k % 2 === 0 ? true : undefined]),
+    );
+  });
+
+  it("without the reflection a bypass door carries no `open` and stays closed, ledgered", () => {
+    const r = adapted(ring("sliding", "slide left"));
+    const old = structuredClone(r.scene);
+    delete doorOf(old).open;
+    const m = buildMesh(old, { doors: "plan" });
+    expect(leafNodes(m, "d")).toEqual(leafNodes(buildMesh(r.scene), "d"));
+    expect(m.assumptions.filter((a) => a.rule === "door-pose-plan-no-swing").map((a) => a.id)).toEqual(["d"]);
+  });
+});
+
+describe("an open leaf clears the doorway (issue #1605)", () => {
+  const WIDTH = 2_000_000;
+  const HALF_WALL = 100_000;
+  const at = (kind: string, clauses: string) => {
+    const r = adapted(ring(kind, clauses));
+    const o = doorOf(r.scene);
+    return builtLeaves(buildMesh(r.scene, { doors: "plan" }), o);
+  };
+
+  it("two leaves, `barn slide both open 1`: one parked on the wall face past each jamb", () => {
+    const [a, b, ...rest] = at("barn", "slide both open 1");
+    expect(rest).toEqual([]);
+    // Each leaf is half the doorway and a tenth, wholly past its own jamb, on one face of the wall.
+    expect(a!.u1).toBeLessThanOrEqual(0);
+    expect(b!.u0).toBeGreaterThanOrEqual(WIDTH);
+    expect([a!.u1 - a!.u0, b!.u1 - b!.u0]).toEqual([1_100_000, 1_100_000]);
+    for (const l of [a!, b!]) expect(Math.abs(l.v)).toBe(HALF_WALL + 20_000 + 20_000);
+    expect(a!.v).toBe(b!.v);
+  });
+
+  it("one leaf, `barn slide right open 1`: parked past the end jamb", () => {
+    const [a, ...rest] = at("barn", "slide right open 1");
+    expect(rest).toEqual([]);
+    // The leaf laps both jambs by a twentieth of its doorway, so an open one still laps this one.
+    expect([a!.u0, a!.u1]).toEqual([1_900_000, 4_100_000]);
+    expect(Math.abs(a!.v)).toBeGreaterThan(HALF_WALL);
+  });
+
+  it("a pocket's leaves are in the wall: one, and two", () => {
+    const one = at("pocket", "slide left open 1");
+    expect(one).toHaveLength(1);
+    expect(one[0]!.u1).toBeLessThanOrEqual(0);
+    const two = at("pocket", "slide both open 1");
+    expect(two).toHaveLength(2);
+    expect(two[0]!.u1).toBeLessThanOrEqual(0);
+    expect(two[1]!.u0).toBeGreaterThanOrEqual(WIDTH);
+    for (const l of [...one, ...two]) expect(l.v).toBe(0);
+  });
+
+  it("a barn leaf that crosses a wall in its way is built as drawn and ledgered", () => {
+    const src = ring("barn", "swing in slide right open 1").replace(
+      "door id=d",
+      "wall id=x partition thickness 100 { (7000,0) (7000,6000) }\n  door id=d",
+    );
+    const m = buildMesh(adapted(src).scene, { doors: "plan" });
+    expect(m.assumptions.filter((a) => a.rule === "door-leaf-through-wall").map((a) => a.id)).toEqual(["d"]);
+    expect(leafNodes(m, "d")[0]!.extras.through_wall).toBe(true);
+  });
+});
+
+describe("on the corpus", () => {
+  const corpus = [...EXAMPLES_LIST, ...Object.entries(STRESS_PLANS)].map(([n, s]) => ({ n, r: adapted(s) }));
+  const doors = (scene: Scene3D) => scene.levels.flatMap((l) => l.openings.filter((o) => o.kind === "door"));
+
+  it("only a door that slides carries `open`, and the closed build never reads it", () => {
+    let slid = 0;
+    for (const { n, r } of corpus) {
+      const bare = structuredClone(r.scene);
+      for (const lv of [...r.scene.levels].flatMap((l) => l.openings)) {
+        const slides = lv.kind === "door" && SLIDING.has(lv.doorKind ?? "hinged");
+        expect(lv.open !== undefined, `${n} ${lv.id}`).toBe(slides);
+        if (slides) slid++;
+      }
+      for (const o of bare.levels.flatMap((l) => l.openings)) {
+        delete o.open;
+        delete o.mirror;
+      }
+      expect(JSON.stringify(buildMesh(r.scene)), n).toBe(JSON.stringify(buildMesh(bare)));
+      // A plan with no such door has the Scene3D, and so every model, it had before.
+      if (!doors(r.scene).some((o) => SLIDING.has(o.doorKind ?? "hinged")))
+        expect(JSON.stringify(r.scene), n).toBe(JSON.stringify(bare));
+    }
+    expect(slid).toBeGreaterThan(20);
+  });
+});

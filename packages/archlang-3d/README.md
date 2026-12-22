@@ -73,7 +73,8 @@ under a `level:L<n>` node, with its facts in `extras.archlang`), the shells are 
 glTF-Validator reports 0 errors and 0 warnings. The same plan and versions give the same bytes.
 
 What a plan does not state is assumed, and `--json` lists each value under `assumptions`. Doors are
-closed unless you pass `--doors plan`. This is a preview of the plan, not a design or construction
+closed unless you pass `--doors plan`, which opens each door as the plan draws it: a hinged or double
+door at its swing, a sliding, barn or pocket door at its `open`. This is a preview of the plan, not a design or construction
 document.
 
 `npx archlang3d --version` prints the installed version. `npx archlang3d manifest --json` lists every command and flag, and `npx archlang3d schema scene3d`
