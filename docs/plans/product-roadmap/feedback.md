@@ -89,8 +89,8 @@ GitHub 以外的网友反馈和互动（X、Reddit、Hacker News、LinkedIn、�
 
 1. 在私有台账里列出话题为 archlang 的线程中的公开入站消息（`ledger/messages-private/` 以外）。编号不在 `feedback-social.json` 的 `items[].id` 里的，就是还没处理的。
 2. 按编号比，不按日期比：有的日期没有时间或只是近似，后补记的消息可能排在边界之前。各平台的边界只是摘要。台账的同步游标可能落后于已记录的消息，不要用它判断。
-3. 台账里关于 ArchLang 的反馈记录，编号不在 `feedback_records` 或 `excluded_feedback_records` 里的，也要处理；引用私信或邮件的记录按第 4 步。已处理的消息如果原文后来改过，重新读一遍。
-4. 私信和邮件：上次核对的台账提交（JSON 里的 `ledger.commit`）之后，`ledger/messages-private/` 新增或改动的就是没处理的，在台账仓库里用 `git diff` 看。这里只更新条数和提交号。
+3. 台账里关于 ArchLang 的反馈记录，编号不在 `feedback_records` 或 `excluded_feedback_records` 里的，也要处理；引用私信或邮件的记录按第 4 步。已处理的消息如果在 `ledger.commit` 之后改过原文，重新读一遍。
+4. 私信和邮件：在台账仓库里，从上次核对的提交（JSON 里的 `ledger.commit`）起，用 `git diff` 看 `ledger/messages-private/`、`ledger/threads.jsonl` 和 `ledger/feedback.jsonl`。没处理的有三种：话题为 archlang 的线程里新增或改动的入站消息；后来才标上 archlang 话题的私信线程里的全部入站消息；新增或改动的、引用私信或邮件的 ArchLang 反馈记录。这里只更新条数；公开消息也核对到同一提交之后，才更新提交号。
 5. 每条给出结论：新卡（用 `cards.md` 里下一个空着的 RM9 编号）、已有的卡，或不做并写明理由。在同一个改动里追加到 JSON 并更新边界。
 6. JSON 里只写公开消息的编号、结论、卡号和简短的英文理由码，不写消息原文。本仓库公开，私信和邮件的编号、日期、姓名都不写进来，卡、PR 和提交说明里也不写。
 

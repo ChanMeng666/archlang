@@ -15,8 +15,8 @@
   "how_to_find_unprocessed": [
     "In the private ledger, list inbound messages (direction inbound) whose thread has topic archlang, outside ledger/messages-private/.",
     "A public inbound message is unprocessed if its id is not in items[].id.",
-    "Also treat as unprocessed a reviewed id whose ledger text changed after reviewed_on, and any ledger feedback record (ledger/feedback.jsonl) about ArchLang whose id is not in feedback_records[].id or excluded_feedback_records[].id. Skip records that cite a message in ledger/messages-private/: the next rule covers them.",
-    "Private channels (ledger/messages-private/): unprocessed is whatever the ledger added or changed after ledger.commit, messages and the feedback records that cite them. Read it with git diff in the ledger; here only raise the counts and ledger.commit, once public items are also done to that commit.",
+    "Also treat as unprocessed a reviewed id whose ledger text changed after ledger.commit (git diff in the ledger), and any ledger feedback record (ledger/feedback.jsonl) about ArchLang whose id is not in feedback_records[].id or excluded_feedback_records[].id. Skip records that cite a message in ledger/messages-private/: the next rule covers them.",
+    "Private channels: in the ledger, git diff from ledger.commit over ledger/messages-private/, ledger/threads.jsonl and ledger/feedback.jsonl. Unprocessed is every added or changed inbound message in a thread with topic archlang, every inbound message of a private thread that gained that topic, and every added or changed ArchLang feedback record that cites a private message. Here only raise the counts and ledger.commit, once public items are also done to that commit.",
     "Dates without a time, or dates that are only approximate, can sort before the boundary although they were added later, so compare by id, not by date. The boundary is a summary only.",
     "Do not rely on the ledger sync cursor; it can lag behind recorded messages.",
     "GitHub threads on ChanMeng666/archlang: use the scan and watermark in feedback.md.",
@@ -71,13 +71,13 @@
     }
   },
   "private_channels": {
-    "note": "Direct messages and email: counts only. Their ids, dates and people stay in the private ledger. Everything there at ledger.commit is reviewed.",
+    "note": "Direct messages and email: counts only. Their ids, dates and people stay in the private ledger. Every inbound private message in a thread with topic archlang at ledger.commit is reviewed.",
     "reviewed_messages": {
       "linkedin-dm": 31,
       "x-dm": 7,
       "email": 13
     },
-    "reviewed_feedback_records": 6,
+    "reviewed_feedback_records": 3,
     "decision": "not_actionable"
   },
   "counts": {
@@ -5014,6 +5014,6 @@
   "coverage_gaps": [
     "Only what the ledger holds at the commit above. Interactions never recorded in the ledger are not reviewed.",
     "Some Reddit and LinkedIn bodies were not captured verbatim; those were judged from ledger notes.",
-    "Platform reactions (likes, reposts) without text are not messages and are not listed."
+    "Reactions (likes, reposts) are listed only where the ledger recorded them as messages."
   ]
 }
