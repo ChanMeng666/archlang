@@ -6,7 +6,7 @@
  * (playground/test/core-files.test.ts).
  *
  * Its `describe` is the core's `describeWithoutClearHeights`: `describe()` without the readers of the
- * opt-in `headroom`, `woflv` and `stairs` facts and net floor rings, which no page asks for (its option
+ * opt-in `symmetry`, `clearances`, `stairs`, `headroom` and `woflv` facts and net floor rings, which no page asks for (its option
  * type refuses them). Read from the build entry itself (`archlang/describe-path`, vite.config.js),
  * since `dist/index.js` does not export it.
  */
