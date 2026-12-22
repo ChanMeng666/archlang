@@ -9,10 +9,10 @@ checks, the merge train, scheduled jobs and owner-gated releases.
 
 | Lane | Does | Branches |
 |---|---|---|
-| Claude Code cloud | Coordinator (the project chat) and main implementation lane; every pinned review and every merge | `claude/<card>-<slug>` |
-| Codex cloud | Parallel implementation of well-scoped cards; `@codex review` as an extra P0/P1 net, never the review of record | `codex/<card>-<slug>` |
-| Grok Build cloud | Research and competitor work (in the growth repository), browser visual QA of deployed previews | `grok/<card>-<slug>` |
-| Grok Bot | Syncs and logged-in browser work (directories, the OpenAI directory upload), only on the owner's schedule and approved text | none |
+| Claude Code cloud | Coordinator (the project chat) and main implementation lane; visual QA of deployed sites; every pinned review and every merge | `claude/<card>-<slug>` |
+| Codex cloud | Main implementation lane beside Claude, and visual QA; never merges; `@codex review` as an extra P0/P1 net, never the review of record | `codex/<card>-<slug>` |
+| Grok Build cloud | Very simple cards only: about three files, no design judgement; anything else goes back to Claude or Codex | `grok/<card>-<slug>` |
+| Grok Bot | Scheduled, daily and growth work (research and competitor work in the growth repository), syncs and logged-in browser work (directories, the OpenAI directory upload); syncs and sends only on the owner's schedule and approved text | none |
 | GitHub Actions | Required checks (`ci.yml`, CodeQL), the merge train (`train.yml`), deploys, scheduled jobs, publishing | `train/<stamp>` |
 | Owner | Approvals: releases, paid evals, money, secrets, repo settings, sends | none |
 
