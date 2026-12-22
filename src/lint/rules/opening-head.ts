@@ -32,6 +32,10 @@
  * declared outlines taken together, where that roof already has a whole room or wall ring under it. All are
  * coverage skips, never a guess.
  *
+ * **Where the junction is settled.** A wing the core joins to the main roof (`src/analyze/roof-valleys.ts`) is read
+ * as the two leave each other: the main planes stop at the wing, and the ceiling between is the higher lining. An
+ * opening in the wall the two rings share is then judged under them, though it joins two rooms.
+ *
  * No fix is machine-applicable: lowering the head, moving the opening and raising the roof are all the
  * author's, and the first can leave a door too low to use. The hint quotes the highest whole head that clears
  * the warning, and offers a move or a raised clause only where that can help: nothing under a `flat` collar is
@@ -42,12 +46,13 @@
  */
 
 import { noteAnalysisSteps } from "../../analysis-steps.js";
+import { joinRoofs } from "../../analyze/roof-valleys.js";
 import { pointInRoomBox } from "../../analyze.js";
 import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { standingRoof } from "../../elements/roof.js";
 import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../../expr.js";
-import { pointInPolygon, RING_READS_PER_STEP, VERTEX_EPS } from "../../geometry/polygon.js";
+import { distPointToSegment, pointInPolygon, RING_READS_PER_STEP, VERTEX_EPS } from "../../geometry/polygon.js";
 import { distPointToWallSegment, segmentsOfWall, type WallSegment } from "../../geometry.js";
 import { roomRing } from "../../geometry/room-ring.js";
 import type { RRoof, RRoofSurface, RRoom } from "../../ir.js";
@@ -164,14 +169,15 @@ interface Reading {
 /**
  * `el`'s written `head` against every roof in `covers`. `p` is the first jamb on the host's centreline, `d` the
  * wall's direction, `n` its normal and `half` half its thickness. `joins` says a roof proves nothing alone
- * there; it is asked only of a roof lower than the head.
+ * there; it is asked only of a roof lower than the head. Two ends whose heights differ by no more than `tie` are
+ * level, and the first is quoted: a valley's rounded corners tilt a level run by less than a rounding error.
  */
 function readHead(
   covers: readonly Cover[],
   joins: (c: Cover) => boolean,
-  g: { p: Point; d: Point; n: Point; half: number; w: number; head: number },
+  g: { p: Point; d: Point; n: Point; half: number; w: number; head: number; tie: number },
 ): Reading {
-  const { p, d, n, half, w, head } = g;
+  const { p, d, n, half, w, head, tie } = g;
   // Both faces: the outlines over the body and off the face, and the lining off it.
   charge(6 * covers.reduce((t, c) => t + c.vertices, 0));
   const faces = [1, -1].map((side) => {
@@ -230,7 +236,7 @@ function readHead(
     // Every roof there is lower than the head; the highest of them is what must still be cleared.
     const at = (v: number): number => Math.max(...owners.map((o) => under(o, v)));
     const [zl, zh] = [at(lo), at(hi)];
-    const low = zl <= zh ? { z: zl, u: lo } : { z: zh, u: hi };
+    const low = zl <= zh + tie ? { z: zl, u: lo } : { z: zh, u: hi };
     const width = (into?.width ?? 0) + hi - lo;
     const by = owners.find((o) => under(o, low.u) === low.z)!.by;
     return into && into.z <= low.z ? { ...into, width } : { ...low, width, by, side };
@@ -273,9 +279,12 @@ const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 function compareHeads(ctx: LintContext, out: Diagnostic[]): void {
   const { elements } = ctx.ir;
   charge(elements.length);
+  const joinedRoofs = joinRoofs(elements.filter(standingRoof), ctx.ir.walls);
+  const tie = joinedRoofs.meetings.length > 0 ? VERTEX_EPS : 0;
   const covers = elements.flatMap((roof): Cover[] => {
     if (!standingRoof(roof) || roof.ring.length < 3) return [];
-    const of = (kind: "roof" | "ceiling") => (roof.surfaces ?? []).filter((s) => s.kind === kind);
+    const of = (kind: "roof" | "ceiling") =>
+      (joinedRoofs.surfaces.get(roof) ?? roof.surfaces ?? []).filter((s) => s.kind === kind);
     const [planes, linings] = [of("roof"), of("ceiling")];
     const vertices = roof.ring.length + [...planes, ...linings].reduce((k, s) => k + s.ring.length, 0);
     charge(vertices);
@@ -321,12 +330,22 @@ function compareHeads(ctx: LintContext, out: Diagnostic[]): void {
       const { ring, _follows: follows } = c.roof;
       charge(2 * ring.length);
       const [a, b] = probes.map((q) => pointInPolygon(q.x, q.y, ring));
+      if (settled(c.roof)) return false;
       if (rooms.length > 1 && (follows === host.wallId || a !== b)) return true;
       return follows === undefined ? elsewhere(ctx, c, planed, rooms, host) : outside(ctx, centre, follows, host);
     };
     const p = { x: centre.x - (d.x * w) / 2, y: centre.y - (d.y * w) / 2 };
     const ends = [p, { x: p.x + d.x * w, y: p.y + d.y * w }];
-    const r = readHead(near(covers, ends, host.thickness), joins, { p, d, n, half: h, w, head });
+    /** Does the whole opening stand in the wall a joined wing shares with the main roof's ring? */
+    const settled = (roof: RRoof): boolean => {
+      charge(4 * joinedRoofs.meetings.length);
+      return joinedRoofs.meetings.some(
+        (m) =>
+          (m.main === roof || m.wing === roof) &&
+          m.walls.some(([s, t]) => ends.every((q) => distPointToSegment(q, s, t) <= half(host))),
+      );
+    };
+    const r = readHead(near(covers, ends, host.thickness), joins, { p, d, n, half: h, w, head, tie });
     if (r.lining) out.push(report(ctx, peaks.lining, el, head, r.lining, "lining", p, d, n));
     if (r.roof) out.push(report(ctx, peaks.roof, el, head, r.roof, "roof", p, d, n));
     if (r.bare) skip("no-roof-plane");

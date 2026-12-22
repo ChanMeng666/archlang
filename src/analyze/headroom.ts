@@ -26,6 +26,10 @@
  * `no_headroom_m2`, beside the bands; that line is one of the lines, at threshold 0, where the room reaches
  * within 1 mm of it; and a room under the roof's outer surface, no lining being declared there, is `unlined`.
  *
+ * Where a wing's roof meets the main roof, both linings are read as `src/analyze/roof-valleys.ts` joins them: in
+ * the strip the wing's wall centrelines run on in, the ceiling is the higher of the two, and a line may run
+ * along the strip's side, where the wing's lining stands above the main one.
+ *
  * A room is measured or omitted with its reason, never given zeros: `no-lining` (no patch over it),
  * `roof-outline` (no patch over it, and a roof with no planes, of its own storey or one between, keeps a roof
  * below from being carried over it: `src/analyze/carried-roof.ts`, `settledOver`), `roof-not-carried`
@@ -63,6 +67,7 @@ import { atDblDig, fmt2, MODEL_RANGE_MM } from "../num-format.js";
 import { r2 } from "../describe/shared.js";
 import { type CarriedRoof, carrier, type Outline, type PlanBox, type RoofLayers, settledOver } from "./carried-roof.js";
 import { area, charge, edges } from "./charged-slabs.js";
+import { joinRoofs, type RoofMeeting, type RoofSeam } from "./roof-valleys.js";
 import { storeyNetAreaBands } from "./net-area-memo.js";
 import { rectOf } from "./rooms.js";
 
@@ -235,6 +240,8 @@ interface Storey {
   patches: Patch[];
   /** Regions two patches share with positive area. */
   overlaps: Overlap[];
+  /** Where a wing's lining and the main roof's meet, or stand one above the other. */
+  seams: RoofSeam[];
   /** Each wall's band as rings, with its box and whether it curves; then each void's rectangles. */
   cutters: Cutter[];
 }
@@ -357,13 +364,16 @@ function enclosure(c: Cutter, st: Storey): Enclosure {
 type Overlap = { box: PlanBox; ring?: Point[] };
 
 /** Intersect actual patches when their boxes meet. Faces of one envelope tile the same roof. */
-function sharedBoxes(boxes: readonly PatchBox[]): Overlap[] {
+function sharedBoxes(boxes: readonly PatchBox[], joined: readonly RoofMeeting[] = []): Overlap[] {
   charge(boxes.length * boxes.length);
+  // Two linings a valley joins tile the floor between them; what they share is a rounded edge.
+  const meet = (a?: RRoof, b?: RRoof) =>
+    joined.some(({ main, wing }) => (main === a && wing === b) || (main === b && wing === a));
   const out: Overlap[] = [];
   for (const [i, a] of boxes.entries())
     for (const b of boxes.slice(i + 1)) {
       const o: PlanBox = [Math.max(a.x0, b.x0), Math.max(a.y0, b.y0), Math.min(a.x1, b.x1), Math.min(a.y1, b.y1)];
-      if (o[2] <= o[0] || o[3] <= o[1] || (a.roof && a.roof === b.roof)) continue;
+      if (o[2] <= o[0] || o[3] <= o[1] || (a.roof && a.roof === b.roof) || meet(a.roof, b.roof)) continue;
       if (a.face || b.face) {
         const shape = (p: typeof a) => p.face?.ring ?? rectRing({ x: p.x0, y: p.y0, w: p.x1 - p.x0, h: p.y1 - p.y0 });
         const ring = clipToConvex(shape(a), shape(b), charge);
@@ -380,6 +390,12 @@ function storeyOf(ir: ResolvedPlan, cap: number, layers?: RoofLayers): Storey {
   const bearings: (readonly Point[])[] = [];
   const followed = new Set<string>();
   charge(ir.elements.length);
+  const roofs = ir.elements.filter(standingRoof);
+  const lined = roofs.filter((r) => r._follows !== undefined && r.surfaces?.some((s) => s.kind === "ceiling"));
+  // One lining meets no other, so a storey with fewer than two pays nothing for the valleys.
+  const { meetings, surfaces } = lined.length > 1 ? joinRoofs(roofs, ir.walls) : { meetings: [], surfaces: undefined };
+  const joined = meetings.filter((m) => m.lining);
+  const meeting = new Set(joined.flatMap((m) => [m.main, m.wing]));
   for (const e of ir.elements) {
     if (standingRoof(e)) {
       const roof = e;
@@ -387,17 +403,18 @@ function storeyOf(ir: ResolvedPlan, cap: number, layers?: RoofLayers): Storey {
       else bearings.push(roof.ring);
       const byWall = roof._follows !== undefined && roof.edges !== undefined;
       if (byWall) charge(5 * (roof.surfaces?.length ?? 0));
-      const polygon = byWall && roof.surfaces?.some((s) => !axisRectangle(s.ring));
-      for (const s of roof.surfaces ?? [])
+      const polygon = meeting.has(roof) || (byWall && roof.surfaces?.some((s) => !axisRectangle(s.ring)));
+      for (const s of (meeting.has(roof) ? surfaces?.get(roof) : roof.surfaces) ?? [])
         if (s.kind === "ceiling") {
-          if (byWall) charge(5 * s.ring.length);
+          if (byWall || polygon) charge(5 * s.ring.length);
           patches.push(patchOf(s.ring, s.z, roof, polygon ? s : undefined));
         }
     }
     if (e.kind === "void") voids.push(e as RVoid);
   }
-  const overlaps = sharedBoxes(patches);
-  if (!patches.length && !layers) return { cap, patches, overlaps, cutters: [] };
+  const overlaps = sharedBoxes(patches, joined);
+  const seams = joined.flatMap(({ lining }) => [...lining!.valleys, ...lining!.cheeks]);
+  if (!patches.length && !layers) return { cap, patches, overlaps, seams, cutters: [] };
   charge(ir.walls.length);
   for (const wall of ir.walls) if (followed.has(wall.id)) bearings.push(wall.points);
   if (layers) {
@@ -407,7 +424,7 @@ function storeyOf(ir: ResolvedPlan, cap: number, layers?: RoofLayers): Storey {
       for (const s of layer) if (s.carried) bearings.push(s.ring);
     }
   }
-  return { cap, patches, overlaps, cutters: cuttersOf(ir, voids, bearings) };
+  return { cap, patches, overlaps, seams, cutters: cuttersOf(ir, voids, bearings) };
 }
 
 /** What stands on a storey's floor: each wall's band, then each void's rectangles. */
@@ -454,6 +471,7 @@ function carriedStorey(st: Storey, ir: ResolvedPlan, over: readonly CarriedRoof[
     patches: over.flatMap((c) => c.surfaces.map((s) => patchOf(s.ring, s.z))),
     // Two roofs over one floor, whichever part of either is over it.
     overlaps: sharedBoxes(over.map(({ box: [x0, y0, x1, y1] }) => ({ x0, y0, x1, y1 }))),
+    seams: [],
     cutters: st.cutters,
   };
 }
@@ -564,6 +582,64 @@ function sweepFace(
       const collar = sameRoof.filter(({ p }) => p.face!.source === "flat" && p.face!.datum.z === t);
       if (collar.length) draw(project(collar), parts.length > 1 || collar.length > 1);
     }
+  }
+}
+
+/**
+ * The band boundaries along the seams of two joined linings: where the heights on its two sides differ, or meet at
+ * exactly a threshold, and there is covered floor on both. Read in the seam's own frame, the wing at `u` > 0.
+ */
+function seamLines(
+  st: Storey,
+  box: PlanBox,
+  cut: Point[][][],
+  subs: readonly Subject[],
+  lines: NonNullable<HeadroomMeasure["lines"]>,
+) {
+  charge(st.seams.length);
+  for (const { line, wing, main, rise } of st.seams) {
+    const [a, b] = line;
+    if (!meets([Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y)], box)) continue;
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const d = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+    const at = ([p, q]: readonly [number, number], v: number) => (p === q ? p : p + ((q - p) * v) / len);
+    const band = (z: readonly [number, number], k: number, v: number) => {
+      const h = at(z, v);
+      return h > st.cap ? bandNear(st.cap, 0) : bandNear(h, k);
+    };
+    const cuts = [0, len];
+    for (const z of [wing, main])
+      for (const t of HEADROOM_THRESHOLDS_MM)
+        if (Math.min(...z) < t && t < Math.max(...z)) cuts.push(((t - z[0]) * len) / (z[1] - z[0]));
+    cuts.sort((p, q) => p - q);
+    const differ: [number, number, number, number][] = [];
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      const v = (cuts[i]! + cuts[i + 1]!) / 2;
+      const [bw, bm] = [band(wing, rise[0], v), band(main, rise[1], v)];
+      if (bw !== bm) differ.push([cuts[i]!, cuts[i + 1]!, Math.min(bw, bm), Math.max(bw, bm)]);
+    }
+    if (differ.length === 0) continue;
+    charge(5 * subs.reduce((n, { s }) => n + s.length, 0));
+    const e = subs
+      .flatMap(({ s }, i) => edges(s, i ? [] : cut, false))
+      .map(({ ax, ay, bx, by, g }) => {
+        // On the seam within rounding is on it, so the floor of each side ends there.
+        const u = (x: number, y: number) => {
+          const w = d.x * (y - a.y) - d.y * (x - a.x);
+          return Math.abs(w) < VERTEX_EPS ? 0 : w;
+        };
+        const v = (x: number, y: number) => d.x * (x - a.x) + d.y * (y - a.y);
+        return { ax: u(ax, ay), ay: v(ax, ay), bx: u(bx, by), by: v(bx, by), g };
+      });
+    const cover = bothSides(e, e, cut.length + 1, 0);
+    const point = (v: number): Point => ({ x: atDblDig(a.x + d.x * v), y: atDblDig(a.y + d.y * v) });
+    for (const [lo, hi, from, to] of differ)
+      for (let i = from; i < to; i++)
+        for (const [v0, v1] of meetIntervals(cover, [[lo, hi]])) {
+          const [p, q] = [point(v0), point(v1)];
+          const t = HEADROOM_THRESHOLDS_MM[i]!;
+          lines.push(p.x > q.x || (p.x === q.x && p.y > q.y) ? { t, a: q, b: p } : { t, a: p, b: q });
+        }
   }
 }
 
@@ -710,6 +786,8 @@ function measureRoom(room: RRoom, st: Storey, over: readonly CarriedRoof[]): Hea
               lines.push({ t: HEADROOM_THRESHOLDS_MM[ti]!, a: toWorld(swap, a1, a), b: toWorld(swap, a1, b) });
       }
     }
+
+  seamLines(st, box, cut, subs, lines);
 
   // Under a carried roof: the floor of the boxes past its lines, and the lines, each read 1 mm inside the
   // headroom, so a room that reaches within 1 mm of one has it (a room edge has covered floor on one side only).
