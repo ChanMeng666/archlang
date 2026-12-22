@@ -28,7 +28,7 @@
 2. 在留出水槽前方操作区的条件下放入洗碗机。恰好接边与侵入 1 mm 的结果必须不同，多种不侵入的布局均可。
 3. 按楼层清点保留与新增的墙。总数正确、楼层分错也必须被发现。
 
-**原型复跑。** 在独立项目根目录用 `python -B -m unittest`。协议 `phb-pilot-0.1` 下，`examples/valid.json` 与 `examples/alternative.json` 分别用毫米和米，三题均应通过。`examples/counterexamples.json` 三题均应失败，逐一指出错层、侵入和各层数量差异。三组都是手写控制样本，不计入产品成绩。下一步由另一环境独立复核。
+**原型复跑。** 以[独立项目首版合并提交](https://github.com/ChanMeng666/plan-handoff-bench/tree/657d10d7b6d1aef6570374355b55898d29eae89d)为准，核对 [CI 记录](https://github.com/ChanMeng666/plan-handoff-bench/actions/runs/50936504611)后，在该版本根目录用 `python -B -m unittest`。协议 `phb-pilot-0.1` 下，`examples/valid.json` 与 `examples/alternative.json` 分别用毫米和米，三题均应通过。`examples/counterexamples.json` 三题均应失败，逐一指出错层、侵入和各层数量差异。三组都是手写控制样本，不计入产品成绩。下一步由另一环境独立复核。
 
 前三题用新造数据验证判定逻辑。正式接入还需保存原始产物摘要与独立读回证据，量出中间转换的损失。将对象、约束、未改部分、可再编辑、交换保真、缺证处理、成功交付、人工返工、耗时、资源消耗分项记录。缺测留空，分母固定。人工、确定性程序、代理各自成组。时间、内存和成本只能来自同条件观测。未经校准不作总分和排名。
 
