@@ -5022,8 +5022,9 @@ The returned `PlanDiff` reports:
   line on each side) / `moved` (with its `offset`) / `changed` (the same outline under other
   planes). Whichever of these differ come as before/after pairs: `fallsBeforeDeg`/`fallsAfterDeg`
   (the directions the planes fall in, clockwise from up the page), `pitch…Deg`, `eaves…Mm` (the stated
-  eaves height) and `ridge…Mm` (the highest point), both above that storey's finished floor. A roof's
-  `status` and its ceiling lining are not compared, nor is any structure under it.
+  eaves height) and `ridge…Mm` (the highest point), both above that storey's finished floor. A roof or roof
+  window marked `status demolish` counts as gone, as a demolished wall does, so marking one is a
+  `removed`; `existing` and `new` are not told apart. A roof's ceiling lining is not compared, nor is any structure under it.
 - **`roofWindows`** — roof windows on every storey, `added` / `removed` / `resized` (`width…Mm`,
   `length…Mm`) / `rehosted` (`roofBefore` → `roof`) / `moved` (`offset` of the centre in plan).
 - **`roofsOmitted`** — present (`"budget"`) only when the roof comparison ran out of its step

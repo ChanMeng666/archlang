@@ -185,8 +185,11 @@ suite("one change at a time", () => {
     );
     expect(both(plain(L), plain("(0,8000) (4000,8000) (4000,4000) (9000,4000) (9000,0) (0,0)")).roofs).toEqual([]);
   });
-  it("status and lining are not compared", () => {
-    expect(one(`${base} status demolish`)).toEqual([]);
+  it("a roof marked for demolition is gone; new and existing are not told apart", () => {
+    expect(one(`${base} status new`)).toEqual([]);
+    const gone = both(flat(base, "roof_window at (2000,2000) width 780 length 1180"), flat(`${base} status demolish`));
+    expect(kinds(gone)).toEqual(["roof_1 removed"]);
+    expect(gone.roofWindows.map((w) => w.change)).toEqual(["removed"]);
   });
 });
 
@@ -200,10 +203,10 @@ suite("a pairing that is not unique is not made", () => {
     const d = both(flat(c(0, 0), c(3000, 0)), flat(c(0, 5000), c(3000, 5000)));
     expect(d.roofs.map((r) => r.change)).toEqual(["removed", "removed", "added", "added"]);
   });
-  it("a new roof over the standing one leaves the standing one paired", () => {
+  it("a new roof beside the old one marked for demolition compares with the old one", () => {
     const old = gable(0, 0, 9000, 8000);
     const d = both(flat(old), flat(gable(0, 0, 9000, 8000, "ridge x pitch 45 eaves 2500"), `${old} status demolish`));
-    expect(kinds(d)).toEqual(["roof_1 added"]);
+    expect(d.roofs).toMatchObject([{ id: "roof_1", change: "changed", pitchBeforeDeg: 30, pitchAfterDeg: 45 }]);
   });
   it("the shared area is the outlines', not their boxes'", () => {
     // Two L shapes filling opposite corners of one 9 m square: the same box, 18 m² of 72 m² shared.

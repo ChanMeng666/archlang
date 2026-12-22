@@ -148,6 +148,7 @@ import {
   type WallChange,
 } from "./diff.js";
 import {
+  demolishedRoof,
   type RoofChange,
   type RoofDiff,
   roofDetail,
@@ -616,6 +617,8 @@ function readSide(source: string, opts: ImpactOptions): Side {
   side.contactsTruncated = deps?.contacts_truncated === true;
   for (const e of ir.elements as ResolvedElement[]) {
     if (e.kind === "walls" || e.kind === "wall" || side.kind.has(e.id)) continue;
+    // Gone after the demolition, as a demolished wall is from `ir.walls`.
+    if (demolishedRoof(e)) continue;
     side.kind.set(e.id, e.kind);
     if (e.kind === "room") side.rooms.set(e.id, e as RRoom);
     if (e.kind === "furniture") side.bodies.set(e.id, e as RFurniture);

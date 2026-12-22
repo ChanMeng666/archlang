@@ -36,7 +36,9 @@
  * ## What is compared
  *
  * A roof's outline, and of its declared exterior planes the directions they fall in, the pitch, the stated eaves
- * height and the highest point. Not its `status`, its ceiling lining or anything under it (RM-D245).
+ * height and the highest point. Not its ceiling lining or anything under it (RM-D245).
+ * Both sides are read after the demolition, as every other comparison reads walls: a roof or roof
+ * window marked `status demolish` is not there. `existing` and `new` are not told apart.
  *
  * Bounded: the whole comparison runs under one step meter of its own ({@link MAX_EVAL_STEPS}), each
  * pass charged before it allocates; past it neither list is reported ({@link RoofDiff.omitted}),
@@ -338,6 +340,10 @@ function storeyPairs(a: RoofSide, b: RoofSide): Array<[Storey | undefined, Store
 
 const offsetOf = (a: Point, b: Point) => ({ dx: r2(b.x - a.x), dy: r2(b.y - a.y) });
 
+/** @internal A roof or roof window that comes out: the plan after the demolition has none. */
+export const demolishedRoof = (e: ResolvedPlan["elements"][number]): boolean =>
+  (e.kind === "roof" || e.kind === "roof_window") && e.status === "demolish";
+
 /** @internal Compare the roofs and roof windows of two resolved plans; see the module header. */
 export function diffRoofs(before: RoofSide, after: RoofSide): RoofDiff {
   const out: RoofDiff = { roofs: [], windows: [] };
@@ -353,6 +359,7 @@ export function diffRoofs(before: RoofSide, after: RoofSide): RoofDiff {
         const windows: WindowFact[] = [];
         chargeSteps(s?.ir?.elements.length ?? 0);
         for (const e of s?.ir?.elements ?? []) {
+          if (demolishedRoof(e)) continue;
           if (e.kind === "roof") {
             payReads(3 * e.ring.length);
             const ring = effectiveVertices(e.ring);

@@ -61,8 +61,18 @@ describe("impact and roofs", () => {
     ]);
   });
 
-  it("a status, which the comparison does not read, still shows as `changed`", () => {
-    const r = impact(flat(main(0)), flat(`${main(0)} status demolish`));
+  it("a roof marked for demolition is removed, with its window; one never there is silent", () => {
+    const gone = `${main(0)} status demolish`;
+    const r = impact(flat(main(0), win), flat(gone, `${win} status demolish`));
+    expect(rows(r)).toEqual([
+      ["roof_1", "roof", "removed", "edited"],
+      ["roof_window_1", "roof_window", "removed", "edited"],
+    ]);
+    expect(impact(flat(gone), flat()).changed).toEqual([]);
+  });
+
+  it("status new, which the comparison does not read, still shows as `changed`", () => {
+    const r = impact(flat(main(0)), flat(`${main(0)} status new`));
     expect(rows(r)).toEqual([["roof_1", "roof", "changed", "edited"]]);
     expect(r.roofs).toBeUndefined();
   });
