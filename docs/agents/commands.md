@@ -11,11 +11,10 @@ index of what the names and headers don't say.
   `typecheck:all` are CI's, so a quick pass is never merge evidence. Commit and push only after reading
   `check:quick EXIT=0` on the exact tree you then commit: a chained `check; commit; push` pushes past a
   failed gate.
-- `npm run backlog:archive` passes `--lab ../archlang-lab`, which a worktree under `.claude/worktrees/`
-  does not have: run `node scripts/backlog-archive.mjs --lab <absolute lab path>` there. In the lab,
+- `npm run backlog:archive` and `npm run sync:showcase` read the sibling checkouts `archlang-lab` and
+  `archlang-showcase` in `CHANMENG_ROOT` (default the parent folder; `scripts/cloud-setup.sh` clones the
+  ones `CLOUD_SIBLINGS` names) and stop with a message when one is absent. In the lab,
   `node scripts/build-toc.mjs` and `node scripts/build-index.mjs` (both read tracked files: `git add` first).
-- `npm run docs:build` in a worktree fails with `ERR_MODULE_NOT_FOUND` for a workspace package added after the
-  shared `node_modules` was installed; CI builds the docs.
 - `check:drift` reads `git ls-files`: a new file is invisible to `module-map` and `test-index` until it is
   `git add`ed. CI checks the merge with `main`, so a branch behind `main` can go red on an artifact that
   carries a whole-file number (`public-surface`, `context-size`) with a green local drift. The generator list and its order: `GENERATORS` in `scripts/generators.ts`. Run
@@ -136,12 +135,15 @@ A merge does not establish a package release.
    `--land` needs `reviewed <train head>`, except for one member (same rule) and a train of low-tier
    members only. Reverse this if a break reaches `main` that reading the merged head would have caught.
 
-Code PRs land by merge train (`npm run train`): one full CI run for several reviewed PRs. Before merging
-anything into `main`, check for an open `train/*` PR and do not move
-`main` under it (`--search "head:train/"` can miss a train opened minutes ago; run this, one line):
+Code PRs land by merge train (`npm run train`): one full CI run for several reviewed PRs. A Claude
+cloud session cannot run it (its proxy refuses GraphQL): there, land PRs one at a time until the train
+runs as a workflow (`cloud.md` § Merging). Before merging anything into `main`, check for an open
+`train/*` PR and do not move `main` under it (`--search "head:train/"` can miss a train opened minutes
+ago; run this, one line; the second is the REST form):
 
 ```bash
 gh pr list --state open -L 100 --json number,headRefName -q '[.[]|select(.headRefName|startswith("train/"))|.number]'
+gh api "repos/ChanMeng666/archlang/pulls?state=open&per_page=100" -q '[.[]|select(.head.ref|startswith("train/"))|.number]'
 ```
 
 One train at a time across sessions. Never name an ordinary same-repo branch `train/…`.

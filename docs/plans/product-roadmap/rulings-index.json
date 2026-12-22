@@ -383,6 +383,7 @@
     {"id":"RM-D380","question":"专业工具由谁开发，放在哪里","ruling":"所有者方向。","section":"§6.141","anchor":"rm-d380","supersedes":[],"supersededBy":[]},
     {"id":"RM-D381","question":"3D 和 Kitchen 都读核心的公开接口，是否都要独立建仓","ruling":"所有者方向。","section":"§6.142","anchor":"rm-d381","supersedes":[],"supersededBy":[]},
     {"id":"RM-D382","question":"其他四个官方基础扩展是否也准备独立维护","ruling":"所有者要求“把这四个官方基础扩展的工程解耦工作纳入ArchLang的开发规划”。","section":"§6.143","anchor":"rm-d382","supersedes":[],"supersededBy":[]},
-    {"id":"RM-D383","question":"是否启动独立开放的跨工具行业评测","ruling":"推翻 RM-D307，正式启动独立开放的行业 Benchmark。","section":"§6.143","anchor":"rm-d383","supersedes":["RM-D307"],"supersededBy":[]}
+    {"id":"RM-D383","question":"是否启动独立开放的跨工具行业评测","ruling":"推翻 RM-D307，正式启动独立开放的行业 Benchmark。","section":"§6.143","anchor":"rm-d383","supersedes":["RM-D307"],"supersededBy":[]},
+    {"id":"RM-D384","question":"本机不再开发之后，各车道、列车与发版怎么走","ruling":"所有者决定（2026-12-22）：ArchLang 的全部工作改在云端代理上做，本机不再开发。","section":"§6.144","anchor":"rm-d384","supersedes":[],"supersededBy":[]}
   ]
 }

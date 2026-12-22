@@ -2,7 +2,12 @@
 /**
  * Move the closed entries of `docs/backlog.md` out of the repository (card EH3.2, ruling EH-D4).
  *
- *   node scripts/backlog-archive.mjs --lab <path to archlang-lab> [--date YYYY-MM-DD] [--dry]
+ *   node scripts/backlog-archive.mjs [--lab <path to archlang-lab>] [--date YYYY-MM-DD] [--dry]
+ *
+ * The lab is `--lab`, else `ARCHLANG_LAB_DIR`, else `archlang-lab` in the workspace root
+ * (`CHANMENG_ROOT`, else this repository's parent folder; a cloud session clones it there with
+ * `CLOUD_SIBLINGS=archlang-lab bash scripts/cloud-setup.sh`). A missing lab stops the run before it
+ * writes anything.
  *
  * An entry is a `### ` heading and its body up to the next `### ` or `## `. Its status is read from
  * the heading's tail (`— \`todo\``, `— closed by W3b`, ...):
@@ -254,11 +259,25 @@ function otherTrackedLines() {
 
 function main() {
   const args = process.argv.slice(2);
-  const arg = (n) => (args.includes(n) ? args[args.indexOf(n) + 1] : undefined);
-  const lab = arg("--lab");
+  const arg = (n) => {
+    if (!args.includes(n)) return undefined;
+    const v = args[args.indexOf(n) + 1];
+    if (!v || v.startsWith("--")) throw new Error(`${n} needs a value`);
+    return v;
+  };
+  const lab = resolve(
+    arg("--lab") ||
+      process.env.ARCHLANG_LAB_DIR ||
+      join(process.env.CHANMENG_ROOT || resolve(ROOT, ".."), "archlang-lab"),
+  );
   const dry = args.includes("--dry");
   const date = arg("--date") ?? new Date().toISOString().slice(0, 10);
-  if (!lab && !dry) throw new Error("--lab <archlang-lab path> is required (or --dry)");
+  if (!dry && !existsSync(join(lab, ".git")))
+    throw new Error(
+      `no archlang-lab checkout at ${lab}. Clone it there ` +
+        "(`CLOUD_SIBLINGS=archlang-lab bash scripts/cloud-setup.sh`), or pass --lab <path>, " +
+        "or set ARCHLANG_LAB_DIR (the checkout) or CHANMENG_ROOT (the folder that holds it).",
+    );
   const sha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim();
 
   const src = readFileSync(BACKLOG, "utf8");

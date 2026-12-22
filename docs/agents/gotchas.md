@@ -5,9 +5,8 @@ Non-obvious traps that no test catches, or whose symptom points the wrong way. E
 
 This file holds the traps every executor needs. Path-specific traps live in the rule that loads
 for that path (`.claude/rules/`); the coordinator's notes live in `docs/agents/orchestration.md`.
-Goldens: `.claude/rules/tests.md` and `docs/testing.md` § 2–3. Traps that hold only on the owner's
-Windows machine (junctioned worktrees, the heavy lock, local tools) live outside this public
-repository, in `archlang-lab/agents/local-machine.md`.
+Goldens: `.claude/rules/tests.md` and `docs/testing.md` § 2–3. Cloud sessions (setup, missing hooks,
+the GitHub proxy): `docs/agents/cloud.md`.
 
 ## Core
 
@@ -208,8 +207,6 @@ repository, in `archlang-lab/agents/local-machine.md`.
   `.gitleaksignore`.** A finding the exception does not cover on a PR branch reddens nightly until its
   fingerprint is on `main`: before the final push run gitleaks on the branch and put every new fingerprint in
   the same PR.
-- **In the Bash tool on Windows, `/tmp` is not the `/tmp` Node resolves**: pass scratch paths through an
-  environment variable or use the session scratchpad.
 - **(Typecheck) A file's compiler options come from the program compiling it.** A root test that
   imports a workspace module pulls it into the root program (`noUncheckedIndexedAccess` on), and
   `exclude` cannot keep it out. Symptom: `TS2345 … | undefined` on workspace source that

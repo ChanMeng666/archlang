@@ -6,8 +6,8 @@ disable-model-invocation: true
 # Release check
 
 Walk it before pushing a `v*` tag and report each item pass/fail with the evidence observed. It
-only verifies: push nothing. It runs on the owner's machine, never in a cloud thread
-(`docs/agents/cloud.md` § Releases).
+only verifies: push nothing. Only the session that holds the owner's yes for this release walks it and
+then runs the release steps (`docs/agents/cloud.md` § Releases).
 
 ## Checklist
 
@@ -17,7 +17,7 @@ only verifies: push nothing. It runs on the owner's machine, never in a cloud th
    npm view @chanmeng666/archlang version
    npm view @chanmeng666/archlang-3d version
    git tag --sort=-v:refname | head
-   gh release list --limit 3
+   gh api "repos/ChanMeng666/archlang/releases?per_page=3" -q '.[].tag_name'
    grep -m3 '^## ' CHANGELOG.md
    ```
 
@@ -71,6 +71,8 @@ only verifies: push nothing. It runs on the owner's machine, never in a cloud th
 3. **CHANGELOG.md has an entry for the new version**, and
    `node scripts/changelog-section.mjs <version>` exits 0 with the section body. A new sheet-level
    statement is called out there, because a consumer that strips or owns the sheet layer must learn it.
+   `release.yml` makes it the GitHub Release body word for word: read it as published text against the
+   release tree (an entry written before later merges can go stale or contradict another).
 
 4. **`package.json` `repository.url` owner is byte-exact `ChanMeng666`** (provenance fails with E422
    otherwise).
@@ -102,13 +104,13 @@ only verifies: push nothing. It runs on the owner's machine, never in a cloud th
    PR's full run (`scripts/release-ci-run.mjs`). A records-only push run is neither, so tag a commit
    whose push run ran in full; the bump commit changes `package.json`, so its run is never records-only.
 
-   The version-bump PR lands directly (one up-to-date green PR) or as a one-member train
-   (`npm run train -- <pr>`); tag the resulting `main` commit when its push run is green.
+   The version-bump PR lands directly (one up-to-date green PR), merged by the session that holds the
+   owner's yes, never through the train; tag the resulting `main` commit when its push run is full and
+   green.
 
-6. **Built artifacts** (CI's `builds` job; run locally if it has not run), in the primary checkout
-   (`.claude/rules/release-and-packages.md`) or a fresh worktree at the release branch with its own
-   `npm ci`, since the primary is shared and may be behind `main` (unlink the worktree's junctions
-   before removing it), before the release PR's CI runs the suite: CI's vitest
+6. **Built artifacts** (CI's `builds` job; run them if it has not run), in a fresh checkout of the
+   release branch with its own `npm ci` (`bash scripts/cloud-setup.sh`;
+   `.claude/rules/release-and-packages.md`), before the release PR's CI runs the suite: CI's vitest
    shards include `editors/vscode/test/stdio.test.ts`, which compares the bundled server's stamped
    core version with the workspace's, so a stale `editors/vscode/dist/server.js` fails it.
 
@@ -195,7 +197,7 @@ only verifies: push nothing. It runs on the owner's machine, never in a cloud th
   curl -s "https://registry.modelcontextprotocol.io/v0.1/servers/io.github.ChanMeng666%2Farchlang-mcp/versions/latest" | node -e "const s=JSON.parse(require('fs').readFileSync(0,'utf8')).server; console.log(s.version, s.description, JSON.stringify(s.remotes))"
   ```
 - **A new npm package.** npm cannot register a trusted publisher for a package that does not exist,
-  so the owner publishes its first version by hand from the primary checkout after root
+  so the owner publishes its first version by hand from a checkout of `main` after root
   `npm run build` (`npm publish -w <dir> --access public`, no `--provenance`: npm refuses it off a
   supported CI), then registers the trusted publisher (as in item 7). A new registration lapses
   unless one publish goes through it within 2 days, so register only when a core release is about to
@@ -216,7 +218,7 @@ only verifies: push nothing. It runs on the owner's machine, never in a cloud th
   3. An auth failure means redo that store's trusted-publisher registration (the workflow header
      names both), never add a PAT; a re-run skips what each store already holds.
   4. Fallback when the Marketplace step cannot publish, only with the owner's go-ahead for this
-     release (a published version cannot be withdrawn): build a `.vsix` from the tag (a worktree at
+     release (a published version cannot be withdrawn): build a `.vsix` from the tag (a checkout at
      `v<core version>`, root `npm run build`, `npm run package` in `editors/vscode`), check inside it
      as in step 2, and upload the highest un-uploaded `.vsix` only, in the owner's signed-in Chrome
      at `https://marketplace.visualstudio.com/manage/publishers/ChanMeng` (the ArchLang row's "More
@@ -229,8 +231,8 @@ only verifies: push nothing. It runs on the owner's machine, never in a cloud th
 - **OpenAI plugin directory** (`docs/integrations.md`; submit and publish are the owner's). After a
   deploy that changes the hosted tools or instructions, press Rescan on the portal's MCPs tab; "Last checked" may not move, so confirm by comparing the portal's
   stored instructions and tool descriptions with what `https://mcp.archlang.uk/mcp` serves. After
-  a release that changes the skills or the language: in the primary checkout
-  (or a fresh worktree at the tag with its own `npm ci`), `npm run build:openai-plugin` (between core releases, `-- --plugin-version=<version>`), then
+  a release that changes the skills or the language: in a fresh checkout of the tag with its own
+  `npm ci`, `npm run build:openai-plugin` (between core releases, `-- --plugin-version=<version>`), then
   "Create draft from ZIP"; an agent may upload it. Wait for the scans, then the owner submits (six
   attestations) and publishes.
 - **ClawHub skill (OpenClaw).** Republish `skills/archlang` at the core's version:

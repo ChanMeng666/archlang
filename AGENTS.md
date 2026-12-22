@@ -1,16 +1,17 @@
 # AGENTS.md
 
 ArchLang compiles declarative `.arch` to SVG floor plans; the root core (`@chanmeng666/archlang`)
-also runs in browsers. Build once in a new checkout (`npm run build`) before using the CLI
-(`npm run cli -- <command>`).
+also runs in browsers. Maintainer sessions run in the cloud: set up with `bash scripts/cloud-setup.sh`
+(`npm ci`, build) before using the CLI (`npm run cli -- <command>`).
 
 ## How to work
 
 - Prove a change through the CLI (`npm run cli -- compile|describe|lint --json`), not by eyeballing SVG.
-- The local gate is exactly `npm run check:quick` (+ `npm run docs:build` for docs), and executor
+- The session's gate is exactly `npm run check:quick` (+ `npm run docs:build` for docs), and executor
   briefs list only that. `check`, drift, `typecheck:all`, vitest runs, e2e and bench are CI's, and
-  only CI green is merge evidence (`.claude/hooks/local-gate.mjs` blocks them).
-- Commit or push only when asked. Merge by risk tier; code PRs ride `npm run train`
+  only CI green is merge evidence. Most sessions load no hook: keep `docs/agents/cloud.md` § Rules no
+  hook enforces here yourself.
+- Commit or push only when asked. Merge by risk tier; code PRs ride the merge train
   (`docs/agents/commands.md` § Merging a PR).
 
 ## Hard rules
@@ -57,7 +58,7 @@ also runs in browsers. Build once in a new checkout (`npm run build`) before usi
 
 `REVIEW.md` bad-diff checklist · `docs/agents/iron-laws.md` owner decisions · `docs/agents/gotchas.md`
 traps (the root `.ignore` hides files from search) · `docs/agents/orchestration.md` triage and
-handoff · `docs/agents/cloud.md` cloud threads (no hooks or deny rules; the release PR rule) ·
+handoff · `docs/agents/cloud.md` lanes, setup, owner-only list, release flow ·
 `docs/testing.md` golden policy. `npm run -s lookup -- next` reads the roadmap handoff §2;
 `order` gives the queue, and exact card, ruling and backlog ids give their source lines
 (`docs/agents/ids.md`). Authoring `.arch` (not contributing): `spec.llm.md`,

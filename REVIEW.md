@@ -28,7 +28,9 @@ intent and its evidence, not every line. Cite file and line for each finding.
   rules), or a glyph gained handedness.
 - **Unbounded work** (hard rule: AGENTS.md § Hard rules): evaluator work not charged to the step meter
   before it allocates; a coordinate or length that can leave `MODEL_RANGE_MM`; an element whose `drawCost`, `bounds()` or
-  `measures()` does not cover what it draws.
+  `measures()` does not cover what it draws; a new scan over untrusted text (in the hosted Worker, a hook
+  or a script) with no bound proved: a loop by a work-count test, a regex timed on a pathological input
+  of about 200 kB.
 - **A user-source error thrown** instead of returned as a catalogued `Diagnostic`.
 - **A generated file edited by hand**, or a generator template that retypes a fact.
 - **CI or a check got weaker.** A skipped or deleted assertion, a narrowed test glob, a relaxed
@@ -48,3 +50,5 @@ most), and hypothetical hardening the change does not need.
 
 Two review rounds at most; the second reads only the new diff. Every finding is fixed or answered with
 a reason. The tier comes from `node scripts/risk-tier.mjs` (`docs/agents/commands.md` § Merging a PR).
+A boundedness hole (a crafted plan that compiles for minutes) blocks the merge even when found in the
+last round, and a third round is allowed for it: merges deploy the hosted MCP, which compiles user input.
