@@ -173,7 +173,7 @@ the checkout and changed files, evidence, open decisions and which delivery step
 
 ## Releases, registries and hosting
 
-- **`publish-openvsx.yml` builds the ref it is dispatched on**, and a version cannot be withdrawn: dispatch the tag, `--ref v<version>`, or code merged after the release ships under the released number.
+- **`publish-openvsx.yml` builds the ref it runs on**, and a version cannot be withdrawn: the tag's push starts it; to retry, dispatch the tag, `--ref v<version>`, or code merged after the release ships under the released number.
 - **Pushing `main` deploys the docs; only a `v*` tag moves npm.** A merged, unreleased language
   feature makes `archlang.uk` document syntax `npx @chanmeng666/archlang` cannot parse. Say so when
   you land one without releasing it.

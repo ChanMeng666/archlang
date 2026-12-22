@@ -31,7 +31,7 @@ for name in "${required[@]}"; do
   printf '%s\n' "$runs" | grep -Fxq "$(printf '%s\t%s' "$name" success)" || fail "required CI check '$name' is not green on $sha."
 done
 
-# 6. ... and the commit's own ci.yml push run ran every leg, or a train PR's full run proved it. A
+# 6. ... and the commit's own ci.yml push run ran every leg, or a train or release PR's full run proved it. A
 # records-only push run reports the checks above green while it skips Node 18, Node 20 and Windows,
 # so it is refused here (scripts/release-ci-run.mjs reads the run's job and step conclusions).
 node scripts/release-ci-run.mjs || fail "the push run of $sha is not a full or proven run (above)."

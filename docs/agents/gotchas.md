@@ -125,7 +125,7 @@ the GitHub proxy): `docs/agents/cloud.md`.
   priced at `UNKNOWN_SECS` (3 s). After the PR's first CI run, seed only your new files' rows from that run's
   `test-durations-*` artifacts: a map of just those files into `node scripts/gen-test-durations.mjs -o test/.durations.json <map>`
   (it keeps every other row, then exits 1 naming any budget pick that no longer fits). Never type a number.
-- **Node 18, Node 20 and Windows do not run on an ordinary PR** (a `train/*` PR runs them in full), so a
+- **Node 18, Node 20 and Windows do not run on an ordinary PR** (a `train/*` or `release/*` PR runs them in full), so a
   green ordinary PR proves only Node 22 on Linux; a break on the others shows in the train's run or in
   `main`'s push run, which you read after every merge. Suspect them for a `node:` API newer than Node 18
   (a Node 20+ global such as `globalThis.crypto`), a dependency that drops an old Node, deflate output
@@ -173,7 +173,7 @@ the GitHub proxy): `docs/agents/cloud.md`.
 - **A train head equal to a member's head** lets the member's ordinary PR run paint `Node 18` / `Node 20` /
   `Windows` green-by-skip on the train PR. The train head is always a fresh merge commit; landing judges
   the train's own run.
-- **Never name an ordinary same-repo branch `train/…`.** That prefix runs the full matrix and cannot board a train.
+- **Never name an ordinary same-repo branch `train/…` or `release/…`.** Both prefixes run the full matrix, and `train/` cannot board a train. `release/` is for a release PR or a change to the release flow.
 - **Run every pre-tag proof on the release branch head before merging the version-bump PR**, so that after
   the merge only pull, tag and push remain (a merged bump deploys a site that names a core npm lacks until
   the tag publishes it). An unattended critical path holds no command that can raise a permission prompt.

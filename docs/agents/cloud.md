@@ -130,14 +130,15 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
 ## Releases: the cloud prepares, the owner decides
 
 - A cloud session may prepare the release PR: target version from npm and tags (never a doc),
-  `CHANGELOG.md` section, version bump, `npm run release:pin`, `npm run gen:all`, `check:quick`.
+  `npm run release:prepare -- <version>` on a `release/<version>` branch (versions, changelog sections,
+  generated files; the `release/` prefix makes the PR run every leg), `check:quick`.
   The preparing session stops at "ready to release vX.Y.Z"; only the session holding the yes merges it.
 - The owner's yes for that release (one yes, one release, quoted in the release PR) lets one session
   walk `.claude/commands/release-check.md`: merge the release PR directly (never through the train),
-  wait until the merge commit's `ci.yml` push run is full and green, create the `v<version>` tag on that
+  wait until the merge commit's `ci.yml` push run is proven (about a minute after a `release/` PR) or full, and green, create the `v<version>` tag on that
   commit over REST (`gh api repos/ChanMeng666/archlang/git/refs -f ref=refs/tags/v<version> -f sha=<full
-  sha>`; the tag's push event starts `release.yml` as the owner, which writes the Release from the
-  changelog only after npm has the packages), watch it, then dispatch `publish-openvsx.yml` on the tag.
+  sha>`; the tag's push event starts `release.yml` and `publish-openvsx.yml` as the owner; the first writes
+  the Release from the changelog only after the core is published), and watch both.
   The OpenAI directory upload is browser work for Grok Bot or the owner. A failed run is re-run once its
   cause is fixed; it never publishes from another commit.
 - Planned, waiting on owner actions: a `release` GitHub environment whose required reviewer is the

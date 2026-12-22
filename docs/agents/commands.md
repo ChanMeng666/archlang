@@ -27,7 +27,7 @@ index of what the names and headers don't say.
   resolves the bare `archlang` specifier to the wrong package and reports dozens of spurious "no
   exported member" errors).
 - CI runs the vitest include list in `vitest.config.ts` in shards; no `ci.yml` job runs the whole suite
-  (nightly's `full-matrix` and the release's `prepublishOnly` do). `check:test-wiring` fails on a test
+  (nightly's `full-matrix` and a by-hand publish's `prepublishOnly` do). `check:test-wiring` fails on a test
   outside the list.
 - `*:build:only` scripts skip the core rebuild; `npm run build` must have run. `npm run dev` is
   `tsup --watch`, not a web server (`playground:dev` / `docs:dev` are the sites).
@@ -77,14 +77,14 @@ job map is `ci.yml` itself: its header and each job's comment.
   Every record glob ends in `.md`, so no code file is ever a record.
 - **Code PRs.** Node 18, Node 20 and Windows report green with a job-summary line and run nothing on an
   ordinary PR. The owner accepted the trade-off: the platform legs run on every unproven code push to
-  `main`, on train PRs and in nightly's `full-matrix`; a records push runs Node 22 only, covered by the
+  `main`, on train and release PRs and in nightly's `full-matrix`; a records push runs Node 22 only, covered by the
   portable-path check (`test/no-control-bytes.test.ts`, in every Node 22 run), the release guard and
   nightly. A break only on those legs appears after the merge, and law 2 below does not hold for them on
   an ordinary PR. Node 22 always runs (checks plus seven shards). Reverse if a platform break caused by a
   records change reaches a release tag or sits on `main` unseen for more than a day, if a break on a
   main-only leg sits unseen on `main` past a release, or if Node 18/20 breaks cost more than the legs.
-- **Train PRs and the proven push.** A `train/` PR of this repository runs Node 18, Node 20 and Windows
-  in full when it is code. A push to `main` whose merge a train PR's full run already proved skips its
+- **Train PRs, release PRs and the proven push.** A `train/` or `release/` PR of this repository runs Node 18, Node 20 and Windows
+  in full when it is code. A push to `main` whose merge such a PR's full run already proved skips its
   leaf jobs (`scripts/ci-proven.mjs` states the conditions; `node scripts/ci-proven.mjs --run <run id>`
   answers read-only; `test/ci-proven.test.ts` pins `FULL_RUN_JOBS` and the step guards to `ci.yml`).
 - **E2E shards** run explicit spec lists balanced by measured seconds (`test/e2e-shards.test.ts`: each
@@ -113,7 +113,7 @@ job map is `ci.yml` itself: its header and each job's comment.
   coverage and mutants, advisory `digest:engines` and `community-canary`, the `@prod` e2e subset,
   and `report`, the pinned issue's single writer); `deploy.yml` (both sites after a green push run, the docs site only once npm has
   the core version); `main-red.yml` (a red run on `main` → one pinned issue); `release.yml` (a `v*`
-  tag); `publish-openvsx.yml` (dispatched on the release tag). The `eval-*.yml` workflows are manual
+  tag); `publish-openvsx.yml` (the same tag; a dispatch on it retries). The `eval-*.yml` workflows are manual
   and owner-only; never dispatch `eval-l2.yml`.
 
 ### Merging a PR
@@ -149,7 +149,7 @@ gh pr list --state open -L 100 --json number,headRefName -q '[.[]|select(.headRe
 gh api "repos/ChanMeng666/archlang/pulls?state=open&per_page=100" -q '[.[]|select(.head.ref|startswith("train/"))|.number]'
 ```
 
-One train at a time across sessions. Never name an ordinary same-repo branch `train/…`.
+One train at a time across sessions. Never name an ordinary same-repo branch `train/…` or `release/…`.
 
 0. Tier the change by what it touches, not who wrote it: `node scripts/risk-tier.mjs` (highest path
    wins; renames count both paths; a path no rule names is medium). **Low** (internal prose):
@@ -209,8 +209,8 @@ One train at a time across sessions. Never name an ordinary same-repo branch `tr
 ## Release
 
 `.claude/commands/release-check.md` is the checklist, the gate order (its items 5 and 6) and the human
-steps. `release.yml` publishes `@chanmeng666/arch-plan` and archlang-3d in their own jobs after the core,
-so a failure there never blocks the core, the shim or the registry; a step that fails after npm has
+steps. `release.yml` publishes the MCP shim (npm and registry), `@chanmeng666/arch-plan`, archlang-3d and
+the MCPB bundle in their own jobs after the core, so a failure in one never blocks another; a step that fails after npm has
 published is finished by re-running the run (idempotent). The owner says "release" for each release;
 the agent then runs the whole path (release PR, tag, publish, Marketplace, Open VSX) and reports. A PR
 merged after a release reaches the npm and Marketplace pages only at the next one.

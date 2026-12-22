@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Is this push to `main` already proven by a train PR's full CI run? Run by ci.yml's `changes` job on
+// Is this push to `main` already proven by a train or release PR's full CI run? Run by ci.yml's `changes` job on
 // a push to `refs/heads/main` only; when it says `proven=true`, every leg of that run reports its
 // check green without running (ci.yml header). Zero dependencies; reads the REST API with a token.
 //
@@ -11,7 +11,7 @@
 //      `main` tip is too, so the PR run's merge ref (train head onto the `main` of its day) had
 //      tree(M^2), which is tree(M);
 //   d. a completed, successful run of THIS workflow exists with head_sha M^2, event `pull_request`,
-//      a `train/` head branch and this repository as head and base repository (the run object is
+//      a `train/` or `release/` head branch and this repository as head and base repository (the run object is
 //      the run's latest attempt, so a re-run that failed or is still running does not count), last
 //      updated within MAX_PROOF_AGE_MS of this run's creation, whose pull request has base `main`,
 //      that head, and (on `main`) was merged as M;
@@ -32,7 +32,8 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-export const TRAIN_PREFIX = "train/";
+/** Head branches whose PR runs every leg (ci.yml's Verdict names the same two): trains and release PRs. */
+export const FULL_LEG_PREFIXES = ["train/", "release/"];
 
 /** The proving run must have been last updated within this long of the push (24 h). */
 export const MAX_PROOF_AGE_MS = 24 * 60 * 60 * 1000;
@@ -128,7 +129,7 @@ export function isTrainRun(run, { repo, headSha, workflowId }) {
     run.head_sha === headSha &&
     run.event === "pull_request" &&
     typeof run.head_branch === "string" &&
-    run.head_branch.startsWith(TRAIN_PREFIX) &&
+    FULL_LEG_PREFIXES.some((p) => run.head_branch.startsWith(p)) &&
     repoOf(run.repository) === repo &&
     repoOf(run.head_repository) === repo &&
     run.status === "completed" &&
