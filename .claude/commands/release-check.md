@@ -239,9 +239,3 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
   `clawhub skill publish skills/archlang --slug archlang --name ArchLang --version <core>`. The CLI
   is installed globally; `clawhub login` is the owner's device flow, so an agent asks the owner to
   log in when `clawhub whoami` fails. Check with `clawhub inspect archlang` (latest and the scan).
-- **Docker MCP Catalog.** The entry (`servers/archlang/server.yaml` in `docker/mcp-registry`, from
-  the owner's fork `ChanMeng666/mcp-registry`) pins an archlang commit. When the MCP package's
-  version moved, open a follow-up PR there that moves `source.commit` to the release commit
-  (`docs/backlog.md` O.17). While the entry's first PR there is still open, move `source.commit` on
-  that PR's branch instead (`gh api -X PUT repos/ChanMeng666/mcp-registry/contents/servers/archlang/server.yaml`
-  with the file's `sha` and `branch`).

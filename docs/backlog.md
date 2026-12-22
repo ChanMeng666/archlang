@@ -2095,14 +2095,6 @@ records the Smithery row as retired), and arcade.dev on 2026-11-07 names an "Arc
 still open. **Gate:** a short note in `docs/seo.md` § 8 saying yes (with the steps)
 or no (with the reason); a submission itself is the owner's.
 
-### O.17 · The Docker MCP Catalog entry pins an archlang commit (at each release) — `todo`
-
-`servers/archlang/server.yaml` in docker/mcp-registry#6704 (from the owner's fork
-`ChanMeng666/mcp-registry`) builds `packages/mcp/Dockerfile` at a pinned `source.commit`, and the
-Dockerfile installs the `@chanmeng666/archlang-mcp` version in `packages/mcp/package.json` at that
-commit. **Gate:** after a release that moves the MCP package, a follow-up PR there moves the commit
-(`.claude/commands/release-check.md`).
-
 - O.20 · `publish-openvsx.yml` fetches its publish tools with install scripts on, in a job that can mint an OIDC token — done by #1402 → archived (lab)
 
 ## Hosted export and agent access (opened 2026-11-30, ADR 0036)
@@ -2337,8 +2329,8 @@ get a second sentence for after HX.1; the pinned manifests do not). Four surface
   claim, because the `.mcpb` bundle that copies it runs the local stdio server. The hosted-only fact (a DXF
   download URL) goes only on surfaces that describe the hosted server: `docs-site/mcp.md`, the hosted
   `read_me`, `docs/integrations.md`, the skill's "When the CLI cannot run" section.
-- **Changes only on a publish or resubmission:** the MCP registry entry, the `.mcpb` bundle, the Docker MCP
-  Catalog entry (O.17), the OpenAI directory listing, the awesome-list submissions and Glama's listing.
+- **Changes only on a publish or resubmission:** the MCP registry entry, the `.mcpb` bundle,
+  the OpenAI directory listing, the awesome-list submissions and Glama's listing.
 
 This entry changes none of those files; step (a) is its own card.
 
