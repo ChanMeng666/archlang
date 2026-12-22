@@ -6,7 +6,7 @@
 
 ## 1. 读了什么，写了什么
 
-- **读的材料：** RM1.1a 的审计记录、证据与六份最终平面，都在所有者本机（位置：所有者本机 `claude-kept` 的 `2026-11-15-archlang-session4-record/rm1.1a/`；结果行见 `../handoff.md` §6）。缺陷的严重度（B / N / m）沿用那份审计。
+- **读的材料：** RM1.1a 的审计记录、证据与六份最终平面，在私有 `archlang-lab/plans/product-roadmap/evidence/2026-11-14-rm1.1a-first-contact/`（2026-12-22 从本机 `claude-kept` 移入，不含 PNG；结果行见 `../handoff.md` §6）。缺陷的严重度（B / N / m）沿用那份审计。
 - **公开仓库只写：** 类、计数和判定，以及候选规则与公开夹具的描述。审计原文、平面源码、平面上量出的尺寸和 brief 文字都不写进来，也不写作者身份（`AGENTS.md`；RM-D3）。下文的公开夹具是另行设计的通用形状，尺寸和布置都不取自私有平面。
 - **等级：** 规则数字的出处等级取 `../cards.md` §0 的五值（`V`、`S-full`、`S-secondary`、`M`、`convention`）。只有 `V` 和 `S-full` 能进新规则或公开夹具（`README.md` 原则 10）。下文"无新数字"指规则只做几何判断（贴住、为零、不存在），不引进任何设计数字。规则要用一个数字、而这个数字的出处还没读到时，判定写成有条件的："读到 `V` 或 `S-full` 的出处就加 lint，读不到就不查"。
 - **重跑：** 在 `main@dad33f02` 上用本地构建的 CLI（`node dist/cli.js`，`--version` 为 1.65.0）重跑六份平面：默认 `lint --json` 各一次，`--profile accessibility-advisory` 各一次，另用 `uk-`、`us-`、`cn-residential-advisory` 与 `residential-basic` 各跑一次。没有调用任何付费服务。每类"今天报不报"一栏都按这次重跑的实际输出填写，再对照 `src/lint/rules/` 的现有规则。`W_STAIR_RISER_TOO_HIGH`、`W_LABEL_PIECE_MISSING`、`W_DIM_THICKNESS_UNPLACED` 这三个代码在 `v1.60.0` 的错误目录里还没有，`main` 上有，都已核对。
