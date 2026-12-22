@@ -11,15 +11,7 @@
 
 ## 2. 下一步
 
-**先读 [2027-03-11 复核前的取卡顺序](v3.md#before-review)（[RM-D389](rulings.md#rm-d389)），与下文的车道顺序冲突时以它为准。** 先修会给出错误结果的卡，再取 L4、L5 基线（期限 2027-01-28）与 [RM9.415](cards.md#rm9-415) 的交接实验。七个专业工具、五包解耦、评测后半和 AF64–79 停到复核之后。
-
-**等所有者：** [RM9.416](cards.md#rm9-416) 的准备 PR 合并后，本人以 2FA 发布 Markdown 插件首版并登记可信发布者。
-
-[制图先查 RM9.367](v3.md#drafting-delivery) · [对照](design/tsdraft.md)
-
-[厨卫净空与反馈 RM9.376–385](v3.md#fixture-feedback) · [八个开源工具 AF89–96](v3.md#specialist-tools)
-
-[三层与 3D](v3.md#3d-package-work) · [五包解耦 RM9.386–400](v3.md#extension-isolation-work) · [行业 Benchmark RM9.401–408，P0 离线启动](v3.md#open-benchmark)
+**先读[复核前的取卡顺序](v3.md#before-review)（[RM-D389](rulings.md#rm-d389)），与下文冲突时以它为准。** 等所有者：[RM9.367](cards.md#rm9-367) 的金标，[RM9.424](cards.md#rm9-424) 与 PS4.9 斜墙 `keep` 的 ADR 修订，[RM9.416](cards.md#rm9-416) 准备好后的 npm 首版。
 
 [3D 可选展示](v3.md#presentation-3d)（RM-D376、377）暂缓。先保加载、低端电脑与手机流畅。
 
@@ -29,11 +21,9 @@
 
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
-| 复核前第一批，Claude（2026-12-23） | Claude 云端，两个线程 | [RM9.381](cards.md#rm9-381)；[RM9.376](cards.md#rm9-376) | `src/impact.ts`；`src/lint/rules/furniture.ts` | 同下 |
-| 复核前第一批，Codex | Codex 云端，两个执行者 | [RM9.356](cards.md#rm9-356)，合并后接 [RM9.357](cards.md#rm9-357)；[RM9.175](cards.md#rm9-175) | `playground/src/checks-panel.ts`；`src/analyze/woflv.ts` | 同下，不自己合并 |
-| 复核前第一批，小卡 | Grok Build 云端 | [RM0.7c](cards.md#rm0-7c) | `src/error-catalog.ts`、`test/explain.test.ts` | 同下，不自己合并 |
-| 复核前第二批（第一批腾出位置后） | Claude；Codex | Claude：[RM9.415](cards.md#rm9-415)、[RM9.416](cards.md#rm9-416)，[RM9.367](cards.md#rm9-367) 等金标授权。Codex：RM9.357、[RM9.223](cards.md#rm9-223) 的测试部分 | 按卡 | 同下 |
-| 云 M、云 D、云 R（RM-D258） | Claude 云端 | M：AF32，AF28–AF31 已合；D、R 都已合完。AF52、AF53 归核心车道。EMB.3 等外部触发 | M：`src/plan-json/`、intent 与 starter；D：`tools/editor-host`，其后是插件解析 | 见 `cloud.md` § Merging：钉住评审后合并，多个代码 PR 走列车工作流 |
+| Claude 云端 | 两个线程 | [RM9.381](cards.md#rm9-381)、[RM9.376](cards.md#rm9-376)，再 RM9.418、RM9.415、RM9.416 | `src/impact.ts`；`src/lint/rules/furniture.ts` | `cloud.md` § Merging |
+| Codex 云端 | 两个执行者 | [RM9.356](cards.md#rm9-356)、[RM9.417](cards.md#rm9-417)，再 RM9.422、RM9.357、RM9.175、RM9.419 | `playground/src/checks-panel.ts`；3D 包 `mesh/build.ts` | 同上，不自己合并 |
+| Grok Build | 一张小卡 | [RM0.7c](cards.md#rm0-7c) | `src/error-catalog.ts` | 同上，不自己合并 |
 | 视觉（[RM-D330](rulings.md#rm-d330)） | 云端已停（[RM-D370](rulings.md#rm-d370)） | 3D 四卡已合，RM9.301、RM9.323 暂缓。2D 已合 10/24，[余下 14 项与候选图](cards.md#rm9-299)暂缓。 | `mesh/t0*.ts`、`materials.ts`、查看器、`src/elements/glyphs-*.ts` | 同上（云端钉住评审，列车工作流） |
 
 **协调者：** Claude 插件审查被拒，已申诉（RM-D322，CASE-341598A0）：由 Grok Bot 或所有者在浏览器查看；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。镜像工作流 `plugin-branch-mirror.yml` 已停用（RM-D387），结案后 `gh workflow enable` 恢复。
@@ -42,7 +32,7 @@
 
 **剖面车道（云端）**　DS13、DS15、RM9.77 已合。[DS23](../drawing-set/design/roof-plan.md) 已合；BW12 另出稿（RM-D286、RM-D293）。楼梯画好前不在公共页面宣传剖面立面。余项 RM9.288、RM9.291、RM9.295、RM9.297。
 
-**第二执行位**　先接剖面（RM-D318、RM-D321），不与查看器另开一组。演练场按 [v3 §3](v3.md#checks-work) 取 RM9.356（Checks 组件库）→ RM9.357（定位），再接 RM9.240 (4)–(11)。保留 RM9.236、RM9.223 与展示余项 RM9.270、RM9.247。懒加载，不抬上限（RM-D373，`compilerPath` 余 29 B）。
+**第二执行位**　按[取卡顺序](v3.md#before-review)。演练场其后接 RM9.240 (4)–(11)、RM9.236、RM9.270、RM9.247，懒加载，不抬上限（RM-D373，`compilerPath` 余 29 B）。
 
 **视觉车道（云端，独占 `packages/mcp-worker/src/viewer/`）：** EMB.8、EMB.10–12 与 RM9.163–166 按依赖开，EMB.13 只按触发；合并即部署托管 worker。
 
