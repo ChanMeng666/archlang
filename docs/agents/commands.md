@@ -33,8 +33,8 @@ index of what the names and headers don't say.
   `tsup --watch`, not a web server (`playground:dev` / `docs:dev` are the sites).
 - `npm run size:embed` (`scripts/embed-path-size.mjs`) prints the playground's embed, compiler and
   first-use path sizes against their budgets, with the startup-chunks gate's own walk.
-- `npm run sync:main` (`scripts/sync-main.mjs`) and `npm run train` (`scripts/merge-train.mjs`): § Merging
-  a PR. The focus `sync:main` prints says where to look first, never that the review can be skipped.
+- `npm run sync:main` (`scripts/sync-main.mjs`) and the train (`scripts/merge-train.mjs`, run by
+  `.github/workflows/train.yml`; `npm run train` where GraphQL works): § Merging a PR. The focus `sync:main` prints says where to look first, never that the review can be skipped.
 - `e2e:playground` / `e2e:docs` run Playwright against the BUILT site. `E2E_BASE_URL=<origin>` drops
   the preview server and drives that origin instead (nightly uses it with `--grep @prod`).
 - `eval:ci` is the offline authorability gate: it compares each golden with `eval/judge-fixture.json`
@@ -99,9 +99,9 @@ job map is `ci.yml` itself: its header and each job's comment.
   pinned issue, and blocks a release (`.claude/commands/release-check.md` item 5; `release.yml`'s guard
   also refuses a tag whose own push run was records-only). Both alarms label their issue `ci-red`:
   `gh issue list -l ci-red` is the first thing a session checks. While `main` is red (its newest decisive
-  `ci.yml` push run failed; `scripts/main-red.mjs`), `npm run train` (build and `--land`) and the hook
+  `ci.yml` push run failed; `scripts/main-red.mjs`), the train (build and `--land`) and the hook
   `.claude/hooks/red-main-gate.mjs` (a `gh pr merge` into this repository) refuse to merge, naming the run.
-  The merge that is the fix declares it: `--fixes-red-main` on the train, the comment `#fixes-red-main` at
+  The merge that is the fix declares it: `--fixes-red-main` on the train (`fixes_red_main=true` in `train.yml`), the comment `#fixes-red-main` at
   the end of the `gh pr merge` command line. When `gh` cannot answer, both warn and go on; the hook waits
   at most 3 s for `gh` plus 2 s for each of its one or two `git remote` reads, the train 5 s.
 - **apt caches.** The E2E legs' system-deps step follows the apt mirror; every apt install sits between
@@ -135,11 +135,14 @@ A merge does not establish a package release.
    `--land` needs `reviewed <train head>`, except for one member (same rule) and a train of low-tier
    members only. Reverse this if a break reaches `main` that reading the merged head would have caught.
 
-Code PRs land by merge train (`npm run train`): one full CI run for several reviewed PRs. A Claude
-cloud session cannot run it (its proxy refuses GraphQL): there, land PRs one at a time until the train
-runs as a workflow (`cloud.md` § Merging). Before merging anything into `main`, check for an open
-`train/*` PR and do not move `main` under it (`--search "head:train/"` can miss a train opened minutes
-ago; run this, one line; the second is the REST form):
+Code PRs land by merge train: one full CI run for several reviewed PRs. The train is
+`scripts/merge-train.mjs`, run by `.github/workflows/train.yml` (dispatched over REST; its header has
+the calls, the token and why GITHUB_TOKEN cannot do it). `npm run train -- <args>` runs the same script
+from a checkout whose `gh` can use GraphQL; a Claude cloud session's cannot. While `train.yml` cannot
+run (its token is the owner's to create), land PRs one at a time (`cloud.md` § Merging). Before merging
+anything into `main`, check for an open `train/*` PR and do not move `main` under it
+(`--search "head:train/"` can miss a train opened minutes ago; run this, one line; the second is the
+REST form):
 
 ```bash
 gh pr list --state open -L 100 --json number,headRefName -q '[.[]|select(.headRefName|startswith("train/"))|.number]'
@@ -161,7 +164,7 @@ One train at a time across sessions. Never name an ordinary same-repo branch `tr
    review checks the pinned commit against the upstream tag); a major waits for the owner; one red on two
    runs is closed with a card.
 1. Review the diff as soon as the PR opens, never after CI; post `reviewed <full sha>` on the PR.
-   That comment means "approved to merge at this SHA", and `npm run train` reads it as a gate: its
+   That comment means "approved to merge at this SHA", and the train reads it as a gate: its
    FIRST line is exactly `reviewed <full sha>` (further lines may follow; a second line names the reviewing model), posted by the owner or a
    collaborator, and the newest such comment is the one in force. A review that asks for fixes is
    worded otherwise, never `reviewed <sha>: …`.
@@ -171,17 +174,19 @@ One train at a time across sessions. Never name an ordinary same-repo branch `tr
 2. **The train**, for several PRs that are reviewed and green, or any PR that is BEHIND. (A single
    up-to-date green PR may still merge directly: `gh pr merge <n> --merge --match-head-commit <full
    40-character sha>`, a merge commit, since a squash or rebase re-creates allowlisted gitleaks lines.)
-   1. `npm run train -- <pr> [<pr>…]` (`--dry-run` first if in doubt). What it refuses, merges, drops
-      and prints: the header of `scripts/merge-train.mjs`.
+   1. Build: dispatch `train.yml` with `mode=build` and `prs=<pr> [<pr>…]` (`dry_run=true` first if in
+      doubt); the job's log holds the script's output (train PR, focus, `law 3:` line; `train.yml`'s
+      header has the REST calls to find it). What it refuses, merges, drops and prints: the header of `scripts/merge-train.mjs`.
    2. While CI runs: red-team the train head with the printed focus block (step 4) and post `reviewed
       <train head>` on the train PR, unless its `law 3:` line says none is needed.
-   3. The coordinator, never an executor that authored a member, runs `npm run train -- --land <train
-      pr> --wait` with the train PR number the build printed. It re-derives every member fact from
+   3. The coordinator, never an executor that authored a member, dispatches `train.yml` with `mode=land`
+      and `prs=<train pr>` (the script's `--land <train pr> --wait`), the train PR number the build printed. It re-derives every member fact from
       GitHub and git, refuses unless every pin, review and check-run still holds, merges with
       `--match-head-commit`, and cleans up the members GitHub marked MERGED.
    - **Red train:** read the failing job (`gh run view <id> --log-failed`). If one member is clearly the
-     cause, `npm run train -- --abandon <train pr>` and build again without it; if not, halve. `main`
-     moved before landing (`--land` says "rebuild"): abandon and build again; the members' reviews hold,
+     cause, `mode=abandon` with the train PR (`--abandon`) and build again without it; if not, halve. `main`
+     moved before landing (`--land` says "rebuild"): abandon and build again (a dispatch that waited behind
+     a run while `main` moved stops with "dispatch again": do so); the members' reviews hold,
      the new train head needs its own unless `law 3:` says not.
 3. **A PR dropped from a train** (if it conflicted with an earlier member, first let that member land),
    or one landing alone while BEHIND: `npm run sync:main -- --push` in the PR's worktree (never

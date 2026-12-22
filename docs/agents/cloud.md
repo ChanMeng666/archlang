@@ -13,7 +13,7 @@ checks, the merge train, scheduled jobs and owner-gated releases.
 | Codex cloud | Parallel implementation of well-scoped cards; `@codex review` as an extra P0/P1 net, never the review of record | `codex/<card>-<slug>` |
 | Grok Build cloud | Research and competitor work (in the growth repository), browser visual QA of deployed previews | `grok/<card>-<slug>` |
 | Grok Bot | Syncs and logged-in browser work (directories, the OpenAI directory upload), only on the owner's schedule and approved text | none |
-| GitHub Actions | Required checks (`ci.yml`, CodeQL), the merge train (a workflow, once `train.yml` lands), deploys, scheduled jobs, publishing | `train/<stamp>` |
+| GitHub Actions | Required checks (`ci.yml`, CodeQL), the merge train (`train.yml`), deploys, scheduled jobs, publishing | `train/<stamp>` |
 | Owner | Approvals: releases, paid evals, money, secrets, repo settings, sends | none |
 
 Coordination, for every platform:
@@ -67,7 +67,7 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
 - Run no heavy suite in the session (above): it costs usage and proves nothing CI does not. The one
   exception: the lines `.claude/commands/release-check.md` marks `#allow-local-heavy release gate`, run
   only by the session that holds the owner's yes for that release.
-- No merge onto a red `main` (once `train.yml` lands, the train refuses one itself). Before a direct merge, read `main`'s newest `ci.yml` push run
+- No direct merge onto a red `main` (the train refuses one itself: `scripts/main-red.mjs`). Before a direct merge, read `main`'s newest `ci.yml` push run
   (`gh api "repos/ChanMeng666/archlang/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=1"`)
   and open `ci-red` issues; merge onto red only the PR that is the fix, and say so in the PR.
 - No filtered snapshot update (`vitest -u -t`, a scoped `-u` on `fixture-byte-identity`; the owner sanctions any update):
@@ -95,7 +95,8 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
   directories, Hugging Face, Google Search Console, DigitalOcean or Neon.
 - `eval:live`, `eval:fidelity-live`, `dataset:model-authoring -- submit`.
 - Repo settings, rulesets, branch protection, environments, secrets, webhooks, Actions permissions.
-- Pushing `main`, force-pushing, rewriting history, deleting a branch the session did not create.
+- Pushing `main`, force-pushing, rewriting history, deleting a branch the session did not create
+  (the train's own cleanup of its members' branches excepted).
 - An iron law (`iron-laws.md`), raising any budget, size or file cap or baseline (the `spec.llm.md`
   cap included), regenerating the dataset canary.
 
@@ -117,10 +118,10 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
   (never GitHub's branch update, which stales generated artifacts; `commands.md` § Merging a PR), then
   waits for CI on the new head and, at medium/high, a fresh `reviewed` line (or the re-pin its `law 3:`
   line prints).
-- Several code PRs waiting at once ride the train (`commands.md` § Merging a PR). A Claude cloud
-  session cannot run `npm run train` (GraphQL); the train becomes a GitHub Actions workflow
-  (`train.yml`, dispatched over REST) once that lands with its owner-made token. Until then land them
-  one at a time as above, and tell the owner.
+- Several code PRs waiting at once ride the train (`commands.md` § Merging a PR): a Claude cloud
+  session cannot run `npm run train` (GraphQL), so the coordinator dispatches `.github/workflows/train.yml`
+  over REST (`mode=build`, then `mode=land`; its header has the calls). If it stops on a missing
+  `TRAIN_TOKEN` (the owner's to create), land them one at a time as above, and tell the owner.
 - Once a PR merges or closes, stop watching it: a watched PR wakes the thread and spends usage.
 
 ## Releases: the cloud prepares, the owner decides
