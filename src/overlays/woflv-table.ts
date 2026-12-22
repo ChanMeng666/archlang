@@ -227,14 +227,14 @@ export const woflvTableLayer: StoreyLayer = (storeys, span) => {
   return {
     units,
     diagnostics: [],
-    draw: (i, scene) => {
+    draw: (i, scene, onError) => {
       const c = cells[i];
       if (!c) return;
       const far = drawTable(c, scene);
       if (far === undefined) return;
       const error = outOfRange("The WoFlV area table", far, span);
       const level = storeys[i]!.level;
-      return level === undefined ? error : { ...error, level };
+      onError?.(level === undefined ? error : { ...error, level });
     },
   };
 };

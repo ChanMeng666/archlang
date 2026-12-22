@@ -140,12 +140,16 @@ export function compileWork(source: string, opts: CompileOptions = {}): CompileW
  * an error, what draws it on storey `i`'s Scene (appended after every node, so the Scene `lint()`
  * reads, offered before it draws, never holds it). `compileUncached` alone hands one, so the
  * playground's compiler chunk (`src/compile-path.ts`) does not carry the layer. A placement
- * error that only the finished Scene reveals is returned by `draw` and blocks the whole drawing.
+ * error that only the finished Scene reveals is reported by `draw` and blocks the whole drawing.
  */
 export type StoreyLayer = (
   storeys: readonly { ir: ResolvedPlan; level?: number }[],
   span: Span | undefined,
-) => { units: number; diagnostics: Diagnostic[]; draw?: (i: number, scene: Scene) => Diagnostic | void };
+) => {
+  units: number;
+  diagnostics: Diagnostic[];
+  draw?: (i: number, scene: Scene, onError?: (error: Diagnostic) => void) => void;
+};
 
 /**
  * One compile, uncached, without the error card; `work`, when given, counts the drawing's work
@@ -219,12 +223,10 @@ export function compileUncachedWithoutErrorCard(
   let layerError: Diagnostic | undefined;
   function renderPage(i: number, page: Scene): string {
     if (layerError) return "";
-    const error = draw?.(i, page);
-    if (error) {
-      layerError = error;
-      return "";
-    }
-    return renderSvg(page, opts);
+    draw?.(i, page, (error) => {
+      layerError ??= error;
+    });
+    return layerError ? "" : renderSvg(page, opts);
   }
   // The drawing's meter counts each storey against its own caps (`src/draw-meter.ts`).
   const metered = meterDraw(() => {
