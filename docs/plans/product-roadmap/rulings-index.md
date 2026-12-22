@@ -403,3 +403,4 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D392 | 第一批派出后，怎样更快做完外部用户反馈的卡；RM9.416 由谁做 | 一、本机 Claude Code 可以实施点名派给它的卡 | §6.152 |  |  | [↗](rulings.md#rm-d392) |
 | RM-D393 | 已请外部用户提 PR、却长时间没有回复或更新的卡，怎么办 | 执行安排（非所有者裁定）。 | §6.153 |  |  | [↗](rulings.md#rm-d393) |
 | RM-D394 | #2067 的墙身老虎窗，能否开任务卡 | 执行安排（非所有者裁定）。 | §6.154 |  |  | [↗](rulings.md#rm-d394) |
+| RM-D395 | AF54–AF57 按原依赖要等到 AF56 才能做换进程接手，先做哪张 | 一、AF57 先做 | §6.155 |  |  | [↗](rulings.md#rm-d395) |
