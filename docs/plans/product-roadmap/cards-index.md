@@ -349,6 +349,10 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.383 | 坡屋面在剖面和立面里的截线与缺件说明 | `todo` | 依赖 DS13、RM9.77、RM9.310 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-383) |
 | RM9.384 | 核实贡献者在不同工具版本遇到的失败（#533、#1586、#1657） | `todo` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-384) |
 | RM9.385 | 木地板端缝、错缝和连续铺设超过备料长度（#1323） | `parked` | 依赖 RM9.68、实际排板样例 | RM-D180 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-385) |
+| RM9.409 | 设计稿：室外入口台阶（discussion #1587，RM-D385） | `todo` | 依赖无 | RM-D188 RM-D207 RM-D385 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-409) |
+| RM9.410 | `archlang3d build` 只导出一层或一间（discussion #1575 D3） | `todo` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-410) |
+| RM9.411 | 真实住宅缺口清单的余项（discussion #1575） | `parked` | 依赖第二位用户的同类实例，或报告人指出最痛的一项 | RM-D38 RM-D39 RM-D380 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-411) |
+| RM9.412 | 社区清单里 hausverwaltung 的配图（#1985） | `todo` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-412) |
 | RM9.386 | 核对五个官方扩展与主仓库互用的文件并防止新增越界 | `todo` | 依赖无 |  | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-386) |
 | RM9.387 | Playground 经公开入口导出 GLB | `todo` | 依赖 RM9.386 |  | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-387) |
 | RM9.388 | Playground 和文档站只读 3D 包的公开成品 | `todo` | 依赖 RM9.387 | RM-D377 | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-388) |
