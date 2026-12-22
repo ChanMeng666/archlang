@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- Dev and CI tooling takes patched `tinypool` 2, `minimatch` 11, `glob` 14, `ws` and `semver`. Nothing that ships changes.
+- Dev and CI tooling takes patched `tinypool` 2, `minimatch` 11, `glob` 14 and `ws`; none of them ships. `semver` moves to 7.8.6, which the next VS Code extension build bundles. No npm package changes.
 
 ## [1.75.0] - 2026-12-23
 

@@ -102,6 +102,10 @@ working from any of this.** It splits into three jobs that must not be one PR:
   full four-workspace suite plus both E2E legs as the gate.
 - **(c) `vitepress`, `fixAvailable: false`** — record it as accepted with a reason; do not force it.
 
+**History, up to the residual table below:** the counts and versions from here to that table are as measured
+on their dates. Since then `vitest` moved to 3 and `vite` to 6 (RM9.176), and overrides took `tsup`'s `esbuild`
+to 0.28 and `vitepress`'s `vite` to 6. The table is the current state.
+
 **(b) IS DEFERRED, and the reason is a measurement rather than a preference (owner call,
 2026-09-04).** After (a), **`npm audit --omit=dev` reports 0 vulnerabilities** — every one of the
 seven residuals is a DEV dependency. That is not an aside: `nightly.yml`'s dependency job runs
@@ -181,13 +185,14 @@ jump, and `vitepress@1.6.4` pins `vite ^5.4.14` — it shares the one hoisted `v
 vitest 2 today, but `vitest` 5 wants `vite` 8, so (b) will **split** that tree rather than fix
 `vitepress`. (c) clears only on a `vitepress` release.
 
-**Residual after (a), grouped by why (re-measured 2026-12-23; `npm audit`: 6, 3 high and 3 moderate, all
-dev-only, `--omit=dev` 0):**
+**Residual after (a), grouped by why (re-measured 2026-12-23; `npm audit`: 6, 3 high and 3 moderate;
+`--omit=dev` 0). That second figure cannot see what the VS Code extension bundles from its `devDependencies`
+(`vscode-languageclient` and its `semver`); neither row below is bundled:**
 
 | root | sev | why it stays |
 |---|---|---|
 | `vitest`, `@vitest/mocker`, `@vitest/coverage-v8` | moderate | GHSA-82fw-gwwq-j7x9 and GHSA-qxg6-89mg-rqv8 are fixed only in vitest 4.1.12 and later, which drops Node 18: the owner keeps Node 18 (RM-D282, RM-D308). Both need a reachable dev server running `mockerPlugin()`/`interceptorPlugin()` or browser mode; nothing here uses either |
-| `parse5`, `jsdom`, `@types/jsdom` | high | GHSA-wp8c-jm64-5g84; the fix npm offers is a `jsdom` major |
+| `parse5`, `jsdom`, `@types/jsdom` | high | GHSA-wp8c-jm64-5g84, fixed in `parse5` 8.1.1. `parse5` 8 is ESM only and `jsdom` 26, the last major whose `engines` take Node 18, asks for `parse5` 7, so an override is not safe there. Tests only, on HTML the tests write |
 
 Outside npm, `e2e/requirements-render.txt` pins `pillow` 13.0.0, the newest release, and GHSA-rr9w-vmjp-9cg9
 has no fixed release yet. It needs `ImageMath` on an untrusted image; this repository never calls it, and the
@@ -195,7 +200,7 @@ file is a local-only render CI never installs. Bump the pin when a fixed Pillow 
 
 Root `overrides` carry three fixes that the parents' ranges do not reach. Drop each once its parent asks for
 a fixed version itself: `tinypool` 2 under `vitest` 3 (its `engines` leave out Node 18, but its code runs there:
-the Node 18 legs are the proof), `minimatch` 11 under `@vscode/vsce`, and `minimatch` 11 with `glob` 14 under
+the Node 18 shards are the proof, and they run on a train or a push to `main`, not on an ordinary PR), `minimatch` 11 under `@vscode/vsce`, and `minimatch` 11 with `glob` 14 under
 `test-exclude` (nightly coverage, Node 22).
 
 **A separate finding, not a vulnerability — RESOLVED 2026-09 by the hosting migration:**
