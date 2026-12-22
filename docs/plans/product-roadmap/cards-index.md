@@ -366,6 +366,8 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.426 | 斜墙的 `keep align` 与 `keep offset`（#2059） | `todo` | 依赖无（[RM-D390](rulings.md#rm-d390) 已同意修订 ADR 0033） | RM-D390 RM-D393 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-426) |
 | RM9.427 | 3D：写了 `ground` 时，室外面与围栏落到室外地面（#2071 第一步） | `todo` | 依赖 RM9.417、RM9.418、RM9.425、RM9.282、RM9.145 先合（同改 3D 网格） |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-427) |
 | RM9.428 | 3D：画出 `terrain`，室外面和围栏贴着坡走（#2071） | `todo` | 依赖 RM9.427 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-428) |
+| RM9.429 | 给屋面的新写法腾出 spec 位置：可删文字清单（#1732、#2067） | `todo` | 依赖无 | RM-D206 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-429) |
+| RM9.430 | 墙身老虎窗：`roof overhang` 的 `dormer` 子句（#2067） | `todo` | 依赖 RM9.314、RM9.207、RM9.429 的清单获批；`[语法]` | RM-D394 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-430) |
 | RM9.414 | 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） | `todo` | 依赖无 | RM-D245 RM-D300 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-414) |
 | RM9.386 | 核对五个官方扩展与主仓库互用的文件并防止新增越界 | `parked` | 依赖无 | RM-D389 | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-386) |
 | RM9.387 | Playground 经公开入口导出 GLB | `parked` | 依赖 RM9.386 | RM-D389 | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-387) |
