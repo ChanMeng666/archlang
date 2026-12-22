@@ -1310,6 +1310,10 @@ describe("the roof plan datum above a cellar (#1734)", () => {
       .texts.map((t) => t.text)
       .filter((text) => FIGURE.test(text))
       .sort();
+  const note = (d: DrawnView) =>
+    readSheet(d.svg)
+      .texts.map((t) => t.text)
+      .join(" ");
 
   it("moves the zero only for datum level and leaves the roof geometry in place", () => {
     const base = drawSource(plan);
@@ -1320,9 +1324,11 @@ describe("the roof plan datum above a cellar (#1734)", () => {
       expect(figures(x.d)).toEqual(["+4.950", "+4.950", "+8.115"]);
       const datum = x.d.assumptions.find((a) => a.rule === "roof-plan-datum");
       expect(datum?.value).toEqual({ storey: "Cellar", level: 0 });
+      expect(note(x.d)).toContain('the floor of the storey "Cellar"');
     }
     expect(shifted.rp).toEqual(base.rp);
     expect(figures(shifted.d)).toEqual(["+2.500", "+2.500", "+5.665"]);
+    expect(note(shifted.d)).toContain('the floor of the storey "Ground floor"');
     expect(shifted.d.assumptions.find((a) => a.rule === "roof-plan-datum")?.value).toEqual({
       storey: "Ground floor",
       level: 1,
