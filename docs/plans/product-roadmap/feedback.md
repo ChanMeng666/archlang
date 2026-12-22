@@ -2,7 +2,7 @@
 
 外部用户在 issue、PR 和 discussion 里说了什么、我们答了没有、还欠什么。每个外部线程只在这里记一行，做法与验收在卡上。下面各表只覆盖本仓库的 GitHub；社交平台、邮件和别的仓库见文末[社交平台与邮件](#社交平台与邮件)。
 
-**水位线：`2026-12-22T09:57:03Z`**
+**水位线：`2026-12-22T21:58:52Z`**
 
 水位线以前的外部留言都已读过，并在下面有去处。首次全量核对从 2026-12-08 起；更早的见 `archlang-lab` 的 2026-12-10 反馈分诊。
 
@@ -11,7 +11,7 @@
 1. 把 `W` 设成上面的水位线运行。第一行打印的时间就是新水位线，**取开始时间，不取结束时间**，这样核对期间的新留言下次还会出现。
 
    ```bash
-   W=2026-12-22T09:57:03Z; R=repos/ChanMeng666/archlang
+   W=2026-12-22T21:58:52Z; R=repos/ChanMeng666/archlang
    F='select(.user.login!="ChanMeng666" and .user.type!="Bot")'
    date -u +%FT%TZ
    gh api --paginate "$R/issues/comments?since=$W&per_page=100" --jq ".[]|$F|\"comment \(.updated_at) \(.user.login) \(.html_url)\""
@@ -53,16 +53,27 @@
 | [#1608](https://github.com/ChanMeng666/archlang/issues/1608) 屋面窗与屋架，gerontec | 12-20 07:30 | 12-19 | 屋面窗已合（RM9.146）。欠 3D 里的洞与框；屋架留社区包 | [RM9.282](cards.md#rm9-282)（RM-D244、RM-D245） | 落地时关。他最后一条是确认，无须再答 |
 | [#1985](https://github.com/ChanMeng666/archlang/issues/1985) 收录 hausverwaltung（已关），gerontec | 12-20 21:33 | 12-22 | 他给的配图还没用上 | [RM9.413](cards.md#rm9-413) | 图上线时 |
 | [讨论 #1587](https://github.com/ChanMeng666/archlang/discussions/1587) 室外台阶，gerontec | 12-15（开帖） | 12-22 | 设计稿 | [RM9.410](cards.md#rm9-410)（RM-D385） | 稿成时贴链接 |
-| [#1146](https://github.com/ChanMeng666/archlang/pull/1146) 外部编辑器用的尺寸刻度（已合），LB-Mike | 12-04（PR） | 12-04 | Plan JSON 的 `dims`，他的编辑器要用 | [PS4.10](../plan-soundness/cards.md#fork-editor-evidence) | 落地时 |
+| [#1146](https://github.com/ChanMeng666/archlang/pull/1146) 外部编辑器用的尺寸刻度（已合），LB-Mike | 12-04（PR） | 12-04 | Plan JSON 带上 `keep`，他的编辑器要用（`dims` 已有，他在 PR 正文里确认） | [PS4.10](../plan-soundness/cards.md#fork-editor-evidence) | 落地时 |
+| [#2062](https://github.com/ChanMeng666/archlang/issues/2062) 平屋面浮在最高的墙上，SunboX | 12-22 21:46（开帖） | 12-23 | 3D 修复 | [RM9.417](cards.md#rm9-417) | 有可试的分支时。落地才关 |
+| [#2063](https://github.com/ChanMeng666/archlang/issues/2063) 上层只盖一部分时墙不接屋面，SunboX | 12-22 21:47（开帖） | 12-23 | 3D 修复 | [RM9.418](cards.md#rm9-418) | 同上 |
+| [#2064](https://github.com/ChanMeng666/archlang/issues/2064) 重叠室外面的条纹，SunboX | 12-22 21:47（开帖） | 12-23 | 3D 修复。已在演练场的 Riverside House 复现 | [RM9.419](cards.md#rm9-419) | 有可试的分支时。落地才关 |
+| [#2065](https://github.com/ChanMeng666/archlang/issues/2065) 多边形坡屋面作用于上一层，SunboX | 12-22 21:47（开帖） | 12-23 | 设计稿，再 3D 实施 | [RM9.420](cards.md#rm9-420) | 稿成时贴链接。落地才关 |
+| [#2066](https://github.com/ChanMeng666/archlang/issues/2066) 楼梯不画栏杆，SunboX | 12-22 21:47（开帖） | 12-23 | 设计稿 | [RM9.421](cards.md#rm9-421) | 稿成时贴链接 |
+| [#2067](https://github.com/ChanMeng666/archlang/issues/2067) 墙身老虎窗，SunboX | 12-22 21:47（开帖） | 12-23 | 暂不做，不是否决（RM-D344）：spec 腾出位置后再问所有者。他说不急，愿意用自家实测高度试分支 | 无（[设计稿](design/rm9.78-combined-roofs.md) §6） | 所有者改定时。保持开着 |
+| [#2068](https://github.com/ChanMeng666/archlang/issues/2068) 墙上有窗时楼梯多出栏杆，SunboX | 12-22 21:51（开帖） | 12-23 | 3D 修复 | [RM9.425](cards.md#rm9-425) | 有可试的分支时。落地才关 |
+| [#2057](https://github.com/ChanMeng666/archlang/issues/2057) 安装说明、[#2061](https://github.com/ChanMeng666/archlang/issues/2061) 目录第二级，cweiske | 12-22 20:01（开帖） | 12-23 | 安装页；`/reference` 的目录 | [RM9.422](cards.md#rm9-422) | 上线时，各自关 |
+| [讨论 #2060](https://github.com/ChanMeng666/archlang/discussions/2060) 按内净尺寸写房间，cweiske | 12-22 20:42（Wrumple 代答） | 12-23 | 已给可用的写法。欠净尺寸的语法 | [RM9.87](cards.md#rm9-87) | 落地时 |
+| [讨论 #1924](https://github.com/ChanMeng666/archlang/discussions/1924) 真实住宅展示，gerontec | 12-22 21:27 | 12-23 | 他同意链接，并另给一处公寓楼 | [RM9.423](cards.md#rm9-423) | 链接上线时 |
 
 ## 等对方
 
 | 线程 | 对方最后留言（UTC） | 我们最后答复 | 等什么 | 卡 |
 |---|---|---|---|---|
+| [#2058](https://github.com/ChanMeng666/archlang/issues/2058) 两道墙的 L 形转角，LB-Mike | 12-22 16:52（开帖） | 12-23 | 他的 PR，只含两个直墙端头（[RM-D390](rulings.md#rm-d390)）。落地才关 | [RM9.424](cards.md#rm9-424) |
+| [#2059](https://github.com/ChanMeng666/archlang/issues/2059) 斜墙的 `keep align`、`keep offset`，LB-Mike | 12-22 17:47（开帖） | 12-23 | 他的 PR（[RM-D390](rulings.md#rm-d390)）；分支已有，代码未审。落地才关 | [PS4.9](../plan-soundness/cards.md#fork-editor-evidence) |
 | [#1605](https://github.com/ChanMeng666/archlang/issues/1605) 推拉门在 3D 里停开，gerontec | 12-15（开帖） | 12-18 | 双扇已合（RM9.144）。等他的 PR；3D 停开落地才关 | [RM9.145](cards.md#rm9-145)（RM-D243） |
 | [#532](https://github.com/ChanMeng666/archlang/issues/532) 楼梯止于扇形踏步（已关），gerontec | 11-13 13:24 | 11-14 | 他的 PR；不提就由我们排，在 #532 贴链接 | [ST.4](cards.md#st-4) |
 | [讨论 #1575](https://github.com/ChanMeng666/archlang/discussions/1575) 真实住宅的缺口清单，gerontec | 12-14（开帖） | 12-22 | 剩下的几项里哪一项最痛 | [RM9.411](cards.md#rm9-411)、[RM9.412](cards.md#rm9-412) |
-| [讨论 #1924](https://github.com/ChanMeng666/archlang/discussions/1924) 真实住宅展示，gerontec | 12-19（开帖） | 12-22 | 可否把他的房子作为真实项目的例子链接。**没同意前不引用** | 无 |
 
 ## 已结
 
