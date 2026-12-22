@@ -549,6 +549,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/release-authorization.test.ts` — Production publication authority stays local to jobs that admit only the repository owner.
 - `test/release-ci-run.test.ts` — scripts/release-ci-run.mjs: the release guard accepts a tag only on a commit whose own push run was full or proven, never records-only.
 - `test/release-compat.test.ts` — Release compatibility: this checkout against the LAST PUBLISHED `@chanmeng666/archlang` and `@chanmeng666/archlang-mcp`, additive-only, over the four surfaces downstream code is keyed on (public types, MCP tool input... Imports `src/error-catalog.ts`.
+- `test/release-ship.test.ts` — release:ship refuses a PR the owner's yes and the review do not cover, and reads only the newest run of the workflow it waits for.
 - `test/release-workflow.test.ts` — The release does not repeat CI's suite, so every test CI's shards skip without `dist/` must be in `test:dist`; and release:prepare's changelog and version edits.
 - `test/rendered-theme.test.ts` — The `rendered` theme (visual-assets card V4; ADR 0023, the 2026-11-04 amendment). Imports `src/cli/io.ts`, `src/elements/fixtures-glyphs.ts`, `src/elements/glyph-lib.ts`, `src/fixtures-catalog.ts`, `src/index.ts`, `src/scene.ts`, `src/theme.ts`, `src/world.ts`, `test/helpers/event-loop.ts`, `test/helpers/rectilinear-rooms-law.ts`, `test/helpers/rendered-theme-law.ts`.
 - `test/repair-circulation.test.ts` — repair — circulation guard. Imports `src/index.ts`.

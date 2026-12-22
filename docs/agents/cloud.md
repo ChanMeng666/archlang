@@ -12,7 +12,7 @@ checks, the merge train, scheduled jobs and owner-gated releases.
 | Claude Code cloud | Coordinator (the project chat) and main implementation lane; visual QA of deployed sites in a browser (never the e2e suites); every pinned review and every merge | `claude/<card>-<slug>` |
 | Codex cloud | Main implementation lane beside Claude, and the same visual QA; never merges; `@codex review` as an extra P0/P1 net, never the review of record | `codex/<card>-<slug>` |
 | Grok Build cloud | Very simple cards only: about three files, no design judgement; anything else goes back to Claude or Codex; never merges | `grok/<card>-<slug>` |
-| Grok Bot | Scheduled, daily and growth work (research and competitor work in the growth repository), syncs and logged-in browser work (directories, the OpenAI directory upload); syncs, logged-in browser work and sends only on the owner's schedule and approved text | none |
+| Grok Bot | Scheduled, daily and growth work (research and competitor work in the growth repository), syncs and logged-in browser work (directories; the OpenAI directory also by any agent with the owner's browser, § Releases); syncs, logged-in browser work and sends only on the owner's schedule and approved text | none |
 | GitHub Actions | Required checks (`ci.yml`, CodeQL), the merge train (`train.yml`), deploys, scheduled jobs, publishing | `train/<stamp>` |
 | Owner | Approvals: releases, paid evals, money, secrets, repo settings, sends | none |
 
@@ -94,8 +94,8 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
   Release; dispatch `release.yml`, `publish-openvsx.yml`, `eval-live.yml` or any publish workflow;
   approve a pending deployment. The one exception: the owner's yes for one release lets the session
   that holds it run that release's steps (§ Releases).
-- `npm publish`, and anything on npmjs, the VS Code Marketplace, Open VSX, the OpenAI or Claude
-  directories, Hugging Face, Google Search Console, DigitalOcean or Neon.
+- `npm publish`, and anything on npmjs, the VS Code Marketplace, Open VSX, the OpenAI (except
+  RM-D391, § Releases) or Claude directories, Hugging Face, Google Search Console, DigitalOcean or Neon.
 - `eval:live`, `eval:fidelity-live`, `dataset:model-authoring -- submit`.
 - Repo settings, rulesets, branch protection, environments, secrets, webhooks, Actions permissions.
 - Pushing `main`, force-pushing, rewriting history, deleting a branch the session did not create
@@ -134,13 +134,16 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
   generated files; the `release/` prefix makes the PR run every leg), `check:quick`.
   The preparing session stops at "ready to release vX.Y.Z"; only the session holding the yes merges it.
 - The owner's yes for that release (one yes, one release, quoted in the release PR) lets one session
-  walk `.claude/commands/release-check.md`: merge the release PR directly (never through the train),
-  wait until the merge commit's `ci.yml` push run is proven (about a minute after a `release/` PR) or full, and green, create the `v<version>` tag on that
-  commit over REST (`gh api repos/ChanMeng666/archlang/git/refs -f ref=refs/tags/v<version> -f sha=<full
-  sha>`; the tag's push event starts `release.yml` and `publish-openvsx.yml` as the owner; the first writes
-  the Release from the changelog only after the core is published), and watch both.
-  The OpenAI directory upload is browser work for Grok Bot or the owner. A failed run is re-run once its
-  cause is fixed; it never publishes from another commit.
+  walk `.claude/commands/release-check.md`, put the line `Owner's yes for <version>: "<the owner's words>"` in the
+  release PR's body, then run `npm run release:ship -- <pr> --sha <reviewed head>
+  --yes "<the owner's words>"` (`scripts/release-ship.mjs`). It merges the release PR directly (never
+  through the train), waits until the merge commit's `ci.yml` push run is green (proven, about a minute
+  after a `release/` PR, or full), creates the `v<version>` tag on that commit over REST, watches
+  `release.yml` and `publish-openvsx.yml`, which the tag starts as the owner, and reads every channel
+  back. A failed run is re-run once its cause is fixed, then the same command goes on; it never publishes
+  from another commit.
+- The OpenAI directory (upload, Submit with its attestations, Publish) is standing-delegated for every
+  release (RM-D391): whichever agent has the owner's signed-in browser does it, without asking.
 - Planned, waiting on owner actions: a `release` GitHub environment whose required reviewer is the
   owner, holding the only token that may create a tag, and a dispatch-only tag workflow that runs in it,
   so the owner's approval of that deployment is the release decision and no session can tag at all.
