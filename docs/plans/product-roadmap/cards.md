@@ -4036,7 +4036,9 @@ RM9.325 第一项：一、`bandSagitta` 上限里 |cx| 那一半只在草稿的 
 
 所有者已同意把 `@chanmeng666/archlang-markdown` 发布到 npm（[RM-D389](rulings.md#rm-d389)）。L2 要一个无关的公开仓库用上嵌入入口，并在下一次发布后仍在用。今天这个包标着 `private`，npm 上没有；GitHub Action（EMB.1）能从本仓库用，但公开代码搜索没有找到外部使用者。
 
-**准备 PR。** 去掉 `private`，改掉 README 的 “Not published yet” 和随它走的说明；核 `files`、peer 范围和许可。用 `npm pack` 的成品在仓库之外的空目录各装一次 markdown-it 和 remark，只装所需的一个宿主，画出一张图，坏输入与缺宿主有明确报错。`release.yml` 加一个只在新版本时发布的独立作业，仿 `publish-arch-plan`，并同步守护它的测试与 `release-check.md`。文档站 `/embed` 与根 README 各给一段可照抄的安装写法，并让 Action 的入口能从根 README 找到。安装写法不得早于 npm 上能装到。
+**第一个 PR（首版发布之前合）。** 去掉 `private`，改掉 README 的 “Not published yet” 和随它走的说明；核 `files`、peer 范围和许可。用 `npm pack` 的成品在仓库之外的空目录各装一次 markdown-it 和 remark，只装所需的一个宿主，画出一张图，坏输入与缺宿主有明确报错。所有者从合并后的 `main` 手动发首版。
+
+**第二个 PR（首版在 npm 上能装到之后才合）。** `release.yml` 加一个只在新版本时发布的独立作业，仿 `publish-arch-plan`，并同步守护它的测试与 `release-check.md`。文档站 `/embed` 与根 README 各给一段可照抄的安装写法，并让 Action 的入口能从根 README 找到。安装写法不得早于 npm 上能装到。
 
 **所有者的一步。** 全新的包不能先登记可信发布者：首版由所有者本人登录并以 2FA 手动发布。**可信发布者等到核心马上要发布时再登记**：登记后 2 天内没有一次经它的发布就会失效，届时先升这个包的版本再打标签（步骤见 `.claude/commands/release-check.md` 的 A new npm package）。`release.yml` 的新作业在首版上 npm 之前不合并，否则下一个标签会去发布一个不存在的包。代理不代登录，不建令牌。
 
@@ -4073,7 +4075,7 @@ RM9.325 第一项：一、`bandSagitta` 上限里 |cx| 那一半只在草稿的 
 
 **已在公开的演练场出现。** 2026-12-23 所有者在 Riverside House 的 3D 里看到栈桥 `g_jetty` 与河面 `g_river` 交错成条纹。协调者用 `examples/showcase/riverside-house.arch` 和 0.13.0 在 Windows 的 Chrome（硬件显卡，24 位深度）上复现：从南面平移到河边再拉近，整座栈桥被河面盖住；改成 `Math.max(10, dist / 50, dist - r)` 后，同样三个视角都完整。软件渲染和道路例的几个视角看不出来，所以没看到不等于没有。
 
-**要做。** 比较两种修法并在 PR 里写理由：近平面随距离增大；重叠的室外面按先后给不同的 `polygonOffsetUnits`。两处近平面共用一个函数，预览页与演练场都生效。
+**要做。** 比较两种修法并在 PR 里写理由：近平面随距离增大；重叠的室外面按先后给不同的 `polygonOffsetUnits`。两处近平面共用一个函数，预览页与演练场都生效。行走模式另有固定的近平面 `persp.near = 25`，按同样的估算，约 14.5 m 以外的分辨率就粗于 0.5 mm，一并核对。
 
 **验收。** 用栈桥与河面做一个改前失败、改后通过的检查，不依赖某一种显卡（例如由相机参数算出的深度分辨率要小于抬高量）。报告人的道路例同测。拉到最近时，近处的墙不被切掉。默认视角的关键帧不变，会变的按 CI 打印的值处理。GLB 在别的查看器里的闪烁仍归 [RM8.3b](#rm8-3b)。
 

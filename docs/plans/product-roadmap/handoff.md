@@ -21,7 +21,7 @@
 
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
-| Claude 云端 | 两个线程 | [RM9.381](cards.md#rm9-381)、[RM9.376](cards.md#rm9-376)，再 RM9.356 → RM9.357、RM9.415、RM9.223、RM9.416。AF32 接在其后，EMB.3 等外部触发 | `src/impact.ts`；`src/lint/rules/furniture.ts`；演练场检查面板；`packages/markdown` | `cloud.md` § Merging |
+| Claude 云端 | 两个线程 | [RM9.381](cards.md#rm9-381)、[RM9.376](cards.md#rm9-376)，再 RM9.356 → RM9.357、RM9.415、RM9.223、RM9.416、RM9.335 的循环值、RM9.401 → 403。AF32 接在其后，EMB.3 等外部触发 | `src/impact.ts`；`src/lint/rules/furniture.ts`；演练场检查面板；`packages/markdown` | `cloud.md` § Merging |
 | Codex 云端 | 两个执行者 | [RM9.417](cards.md#rm9-417) → RM9.418 → RM9.425；[RM9.419](cards.md#rm9-419)，再 RM9.175、RM9.422 | 3D 包 `mesh/build.ts`、`replay/mount.ts`；`src/analyze/woflv.ts`；文档站导航 | 同上，不自己合并 |
 | Grok Build | 一张小卡 | [RM0.7c](cards.md#rm0-7c) | `src/error-catalog.ts` | 同上，不自己合并 |
 | 视觉（[RM-D330](rulings.md#rm-d330)） | 云端已停（[RM-D370](rulings.md#rm-d370)） | 3D 四卡已合，RM9.301、RM9.323 暂缓。2D 已合 10/24，[余下 14 项与候选图](cards.md#rm9-299)暂缓。 | `mesh/t0*.ts`、`materials.ts`、查看器、`src/elements/glyphs-*.ts` | 同上（云端钉住评审，列车工作流） |
