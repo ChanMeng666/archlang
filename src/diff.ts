@@ -5,7 +5,8 @@
  * turns two sources into the *delta* between them: which rooms were added, removed,
  * resized, moved or relabeled; which doors/windows/openings appeared, vanished, changed
  * width or were re-hosted; which walls (authored or derived) came, went, moved, resized or
- * changed thickness; which furniture came and went; and the before/after plan totals. It
+ * changed thickness; which furniture came and went; which roofs and roof windows changed, on every
+ * storey (`src/diff-roofs.ts`); and the before/after plan totals. It
  * runs on top of `describe()` plus the walls and opening hosts of the same resolve
  * (`describeWithAutoIds`'s `fabric`), so it inherits the same purity, determinism and
  * never-throw contract. Every loop is one pass per element list with map lookups.
@@ -29,13 +30,18 @@ import {
 } from "./describe.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { r2 } from "./describe/shared.js";
-
-type Pt = { x: number; y: number };
+import {
+  diffRoofs,
+  type RoofChange,
+  roofDetail,
+  roofName,
+  type RoofWindowChange,
+  roofWindowDetail,
+} from "./diff-roofs.js";
+import { EDGE_EPS_MM, isMove, offsetPhrase, ringTranslationOf, translationOf } from "./diff-shape.js";
 
 /** A room's area may drift by this much (m²) before it counts as resized. */
 const AREA_EPS_M2 = 0.05;
-/** A bbox edge may drift by this much (mm) before it counts as resized. */
-const EDGE_EPS_MM = 10;
 /** A walk may drift by this much (mm) before it counts as a circulation change. */
 const WALK_EPS_MM = 250;
 /** A clear width (a pinch, or a blocked room's widest way in) may drift by this much (mm). */
@@ -123,6 +129,14 @@ export interface PlanDiff {
   summary: string[]; // populated in Task 4
   /** Walls added, removed, moved, resized or re-thickened (appended; authored and derived). */
   walls: WallChange[];
+  /** Roofs added, removed, moved, resized or re-pitched, on EVERY storey (appended, RM9.308): roofs
+   *  mostly stand above the lowest storey, the only one the lists above cover. */
+  roofs: RoofChange[];
+  /** Roof windows added, removed, moved, resized or re-hosted, on every storey (appended). */
+  roofWindows: RoofWindowChange[];
+  /** Present only when the comparison ran out of its step budget: `roofs` and `roofWindows` are then
+   *  empty because they were not compared, not because nothing changed. */
+  roofsOmitted?: "budget";
 }
 
 /** Adapt here (only here) if BBox is min/max-shaped — see plan Task 3 Step 2.
@@ -262,18 +276,6 @@ function statePhrase(s: CirculationState, mm: (v: number) => string): string {
   return "no circulation model";
 }
 
-/** The translation that carries `a`'s points onto `b`'s, vertex for vertex within the edge
- *  noise floor, or null when no single one does (another shape, or another vertex count).
- *  Read off the vertices themselves, never a bounding box or a centroid. */
-function translationOf(a: readonly Pt[], b: readonly Pt[]): { dx: number; dy: number } | null {
-  if (a.length === 0 || a.length !== b.length) return null;
-  const dx = b[0]!.x - a[0]!.x;
-  const dy = b[0]!.y - a[0]!.y;
-  for (let i = 1; i < a.length; i++)
-    if (Math.abs(b[i]!.x - a[i]!.x - dx) > EDGE_EPS_MM || Math.abs(b[i]!.y - a[i]!.y - dy) > EDGE_EPS_MM) return null;
-  return { dx, dy };
-}
-
 /** A room's move: the same shape (and area) translated, from its floor ring or circle. */
 function roomOffset(a: RoomSummary, b: RoomSummary): { dx: number; dy: number } | null {
   if (Math.abs(b.area_m2 - a.area_m2) > AREA_EPS_M2) return null;
@@ -284,41 +286,6 @@ function roomOffset(a: RoomSummary, b: RoomSummary): { dx: number; dy: number } 
     return { dx: cb.cx - ca.cx, dy: cb.cy - ca.cy };
   }
   return ringTranslationOf(a.floor_polygon, b.floor_polygon);
-}
-
-/** Index of the lexicographically smallest vertex (x, then y): a start every rewriting of the
- *  same ring agrees on, since a translation keeps the order of its vertices. */
-function lowestVertex(r: readonly Pt[]): number {
-  let k = 0;
-  for (let i = 1; i < r.length; i++) {
-    const p = r[i]!;
-    const q = r[k]!;
-    if (p.x < q.x || (p.x === q.x && p.y < q.y)) k = i;
-  }
-  return k;
-}
-
-/** `r` read from vertex `k`, forwards, or backwards (the other winding). */
-function startAt(r: readonly Pt[], k: number, reverse: boolean): Pt[] {
-  const n = r.length;
-  const out: Pt[] = [];
-  for (let i = 0; i < n; i++) out.push(r[(k + (reverse ? n - i : i)) % n]!);
-  return out;
-}
-
-/** {@link translationOf} for a closed ring, also when it is written from another vertex or in
- *  the other direction: tried as written (both windings), then with both rings read from their
- *  lowest vertex (both windings). The offset is vertex 0's (of the order that matched). Still
- *  the shape's own vertices, never a bbox or a centroid. Linear in the vertex count. */
-function ringTranslationOf(a: readonly Pt[], b: readonly Pt[]): { dx: number; dy: number } | null {
-  if (a.length === 0 || a.length !== b.length) return null;
-  // As written first (both windings): a lowest vertex chosen within the 10 mm noise floor can
-  // flip between two near-tied vertices, so the canonical start is only the fallback.
-  const written = translationOf(a, b) ?? translationOf(a, startAt(b, 0, true));
-  if (written) return written;
-  const ca = startAt(a, lowestVertex(a), false);
-  const kb = lowestVertex(b);
-  return translationOf(ca, startAt(b, kb, false)) ?? translationOf(ca, startAt(b, kb, true));
 }
 
 /** A wall's move: same closure, same arcs, same points translated. */
@@ -348,16 +315,6 @@ function wallLength(w: DiffWallFact): number {
     }
   }
   return Math.round(len);
-}
-
-const isMove = (o: { dx: number; dy: number }) => Math.abs(o.dx) > EDGE_EPS_MM || Math.abs(o.dy) > EDGE_EPS_MM;
-
-/** `500 mm right, 200 mm down` (plan +y runs down the page). */
-function offsetPhrase(o: { dx: number; dy: number }): string {
-  const parts: string[] = [];
-  if (Math.abs(o.dx) > EDGE_EPS_MM) parts.push(`${Math.round(Math.abs(o.dx))} mm ${o.dx > 0 ? "right" : "left"}`);
-  if (Math.abs(o.dy) > EDGE_EPS_MM) parts.push(`${Math.round(Math.abs(o.dy))} mm ${o.dy > 0 ? "down" : "up"}`);
-  return parts.join(", ");
 }
 
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -567,8 +524,10 @@ export function diffSides(
   optsB: DescribeOptions,
   areas?: DiffAreas,
 ): PlanDiff {
-  const { summary: before, autoRoomIds: autoBefore, fabric: fabricBefore } = describeWithAutoIds(sourceA, optsA);
-  const { summary: after, autoRoomIds: autoAfter, fabric: fabricAfter } = describeWithAutoIds(sourceB, optsB);
+  const sideA = describeWithAutoIds(sourceA, optsA);
+  const sideB = describeWithAutoIds(sourceB, optsB);
+  const { summary: before, autoRoomIds: autoBefore, fabric: fabricBefore } = sideA;
+  const { summary: after, autoRoomIds: autoAfter, fabric: fabricAfter } = sideB;
   const base: PlanDiff = {
     ok: before.ok && after.ok,
     diagnostics: [...before.diagnostics, ...after.diagnostics].filter((d) => d.severity === "error"),
@@ -584,6 +543,8 @@ export function diffSides(
     circulation: [],
     summary: [],
     walls: [],
+    roofs: [],
+    roofWindows: [],
   };
   if (!base.ok) return base;
 
@@ -674,6 +635,11 @@ export function diffSides(
     if (!afterFurn.delete(f.id)) base.furniture.push({ id: f.id, category: f.category, change: "removed" });
   }
   for (const f of afterFurn.values()) base.furniture.push({ id: f.id, category: f.category, change: "added" });
+
+  const roofs = diffRoofs({ ...sideA.resolved, plugins: optsA.plugins }, { ...sideB.resolved, plugins: optsB.plugins });
+  base.roofs = roofs.roofs;
+  base.roofWindows = roofs.windows;
+  if (roofs.omitted) base.roofsOmitted = roofs.omitted;
 
   const name = (id: string, label?: string) => label ?? id;
   const mm = (v: number) => `${Math.round(v)} mm`;
@@ -783,6 +749,11 @@ export function diffSides(
       );
     else base.summary.push(`${capitalise(w.name)} thickness ${mm(w.thicknessBeforeMm!)} → ${mm(w.thicknessAfterMm!)}`);
   }
+  // The roof sections' sentences, appended after the walls' the same way.
+  for (const r of base.roofs) base.summary.push(`${capitalise(roofName("roof", r))}: ${roofDetail(r)}`);
+  for (const w of base.roofWindows)
+    base.summary.push(`${capitalise(roofName("roof window", w))}: ${roofWindowDetail(w)}`);
+  if (base.roofsOmitted) base.summary.push("Roofs and roof windows not compared (comparison budget exhausted)");
   for (const c of base.circulation) {
     base.summary.push(
       `Walk to ${c.roomId}: ${mm(c.walkDistanceBeforeMm)} → ${mm(c.walkDistanceAfterMm)} (pinch ${mm(c.bottleneckBeforeMm)} → ${mm(c.bottleneckAfterMm)})`,

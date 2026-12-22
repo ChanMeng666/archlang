@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `diffPlans` compares roofs and roof windows (card RM9.308, #1909) in two appended lists, `roofs` and `roofWindows`, on every storey: outline, fall directions, pitch, eaves and ridge height; and a window's host, position and size. Roofs pair by geometry, so an automatic id that shifted is not a change, and a roof whose edge moved by a metre is reported as that roof with a new outline. What does not pair uniquely is reported as removed and added. Rooms, openings, walls and furniture are still compared on the lowest storey only. Every existing field and sentence is unchanged; `summary` gains lines only when a roof or roof window changed.
+
 ### Security
 
 - Dev and CI tooling takes patched `tinypool` 2, `minimatch` 11, `glob` 14 and `ws`; none of them ships. `semver` moves to 7.8.6, which the next VS Code extension build bundles. No npm package changes.

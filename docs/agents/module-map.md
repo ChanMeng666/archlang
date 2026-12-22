@@ -343,6 +343,8 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `describe.ts` | `describe(source)` — a pure, semantic summary of a floor plan. | none |
 | `diagnostic-json.ts` | Agent-facing JSON projection of a {@link Diagnostic}. | none |
 | `diagnostics.ts` | Diagnostics for the ArchLang compiler. | none |
+| `diff-roofs.ts` | The roof half of `diffPlans` (card RM9.308): which roofs and roof windows came, went, moved, were reshaped, re-pitched or re-hosted between two plans. | charges the step meter |
+| `diff-shape.ts` | The shape tests and phrases `diffPlans` reads rooms, walls and roofs with (`src/diff.ts`, `src/diff-roofs.ts`), moved verbatim from `src/diff.ts`: whether one translation carries a ring or a line onto another, and how a move is worded.… | none |
 | `diff.ts` | `diffPlans(sourceA, sourceB)` — a pure, structural semantic diff of two plans. | none |
 | `doc.ts` | A tiny Wadler/Prettier "Doc" intermediate representation and printer. | none |
 | `draw-budget.ts` | The drawing budget: before `toScene()` runs, the primitives a plan will draw are estimated over EVERY storey (a multi-storey compile holds all its pages at once), and a plan past {@link MAX_DRAW_UNITS} is one `E_DRAWING_LIMIT` instead of… | none |

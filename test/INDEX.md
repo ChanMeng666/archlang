@@ -167,7 +167,8 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/diagnostics.test.ts` — lexer — byte-offset spans; offsetToLineCol; formatDiagnostic — codespan frames; parser — error recovery + multi-error collection; compile — warnings never block… Imports `src/diagnostics.ts`, `src/index.ts`, `src/lexer.ts`.
 - `test/did-you-mean.test.ts` — AF2: one did-you-mean producer (`spelling`, `src/expr.ts`; `spellingFix`, `src/fix-producers.ts`), after TypeScript's `getSpellingSuggestion` and its one spelling codefix. Imports `src/ast.ts`, `src/diagnostics.ts`, `src/expr.ts`, `src/grammar/tokens.ts`, `src/index.ts`, `src/world.ts`, `test/helpers/cli.ts`.
 - `test/diff-fabric.test.ts` — PS0.4 (plan-soundness): three `diffPlans` defects found by `research/associativity.md` §1.2, fixed additively in `src/diff.ts`. Imports `src/diff.ts`.
-- `test/diff-laws.test.ts` — Laws `diffPlans` (`src/diff.ts`) must hold regardless of which side is "before": - **Reflexivity.** `diffPlans(A, A)` reports no change of any kind. Imports `src/diff.ts`, `src/index.ts`, `test/helpers/arbitrary-plan.ts`, `test/setup/fast-check.ts`.
+- `test/diff-laws.test.ts` — Laws `diffPlans` (`src/diff.ts`) must hold regardless of which side is "before": - **Reflexivity.** `diffPlans(A, A)` reports no change of any kind. Imports `src/diff.ts`, `src/index.ts`, `test/helpers/arbitrary-plan.ts`, `test/helpers/invert-roof-changes.ts`, `test/setup/fast-check.ts`.
+- `test/diff-roofs.test.ts` — Card RM9.308: `diffPlans` compares roofs and roof windows on every storey, paired by geometry (`src/diff-roofs.ts`, whose header states the rule). Imports `src/diff.ts`, `test/helpers/invert-roof-changes.ts`, `test/setup/fast-check.ts`.
 - `test/diff.test.ts` — diffPlans — structural; diffPlans — summary & circulation; diffPlans — circulation deltas (entrance-bearing fixtures); diffPlans — auto-id rooms pair by unique… Imports `src/diff.ts`, `src/index.ts`.
 - `test/digest-preview.test.ts` — `npm run digest:preview` (card TR12): the file selection, the vitest stand-in it loads them with, and the runner end to end on a tiny synthetic tree. Imports `test/helpers/digest.ts`.
 - `test/dim-faces.test.ts` — `dim faces` / `dim clear` — endpoint projection onto the wall faces; W_DIM_INSIDE — a hand dim whose line reads inside the building; W_DIM_OVERLAP — two hand di… Imports `src/format.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`.
@@ -786,6 +787,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/helpers/id-handoff.ts` — imports `src/analyze.ts`, `src/index.ts`, `test/tables/id-deltas.ts`.
 - `test/helpers/impact-digest.ts` — imports `src/impact.ts`, `src/world.ts`, `test/helpers/byte-identity-digest.ts`, `test/tables/id-deltas.ts`.
 - `test/helpers/interiors-meet.ts` — imports `src/ast.ts`.
+- `test/helpers/invert-roof-changes.ts` — imports `src/diff-roofs.ts`.
 - `test/helpers/joinery-laws.ts` — imports `src/ast.ts`, `src/geometry.ts`, `src/geometry/arc.ts`, `src/geometry/band.ts`, `src/geometry/intersect.ts`, `src/scene.ts`.
 - `test/helpers/keep-d4.ts` — imports `src/algebra/d4.ts`, `src/ast.ts`, `src/expr.ts`, `src/room-datums.ts`.
 - `test/helpers/keep-harness.ts` — imports `src/ast.ts`, `src/index.ts`, `src/parser.ts`, `test/helpers/af7-notes.ts`, `test/helpers/digest.ts`, `test/helpers/keep-weak-law.ts`, `test/helpers/validate-json-run.ts`.
