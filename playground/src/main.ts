@@ -252,6 +252,8 @@ for (const tab of tabs) {
     // The switcher's underline follows what the tab now on screen shows (see `shownLevel`).
     // Over the 3D preview it also offers "All" (its combined view, card PG5b).
     syncStoreys();
+    // A finding chosen in the Checks tab is brought into view now that the drawing is.
+    if (tab.dataset.tab === "preview") checks?.shown();
     // Not before the first drawing: until then the address holds the storey this visit asked for.
     if (lastGood) syncAddress();
     // Into or out of the 3D preview's combined view: the facts line says what is on screen now.
@@ -1246,6 +1248,7 @@ function loadChecks(): Promise<ChecksPanel | undefined> {
     (m) => {
       checks = m.mountChecks({
         viewport: pzViewport,
+        view: previewCtl,
         stage: pzStage,
         isEditing: () => editing && edit !== undefined,
         jumpToOffset,

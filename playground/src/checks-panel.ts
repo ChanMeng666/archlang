@@ -18,11 +18,13 @@
  * lint. The overlay is added to the SVG on screen only (main.ts), so the exports never carry it.
  */
 import { type Diagnostic, diagnosticToJson } from "archlang";
-import { reviewSheetAndWarnings } from "archlang/review";
-import { type Box, HIGHLIGHT_CLASS, highlightMarkup, ringsOverlay, withOverlay } from "./checks-overlay.js";
+import { type ReviewSheet, reviewSheetAndWarnings } from "archlang/review";
+import { type Box, findingArea, HIGHLIGHT_CLASS, highlightMarkup, ringsOverlay, withOverlay } from "./checks-overlay.js";
 import { escapeHtml } from "./escape.js";
 import { worldOf } from "./lib-world.js";
 import type { LibFiles } from "./libs.js";
+import type { Preview } from "./preview.js";
+import { revealTransform } from "./reveal.js";
 import { CHECKS_SAMPLE } from "./samples.js";
 
 export interface ChecksPanel {
@@ -32,7 +34,8 @@ export interface ChecksPanel {
    * reads the imports the drawing read (card RM9.356).
    */
   overlay(svg: string, source: string, level: number | null, files: LibFiles | undefined): string;
-  /** After the drawing is shown: put back the highlight of the chosen finding. */
+  /** After the drawing is shown, or its tab opened: put back the highlight of the chosen finding, and
+   *  bring it into view if it was chosen while the drawing was out of sight. */
   shown(): void;
   /** The drawing is moving (a knob being dragged): the list waits for it to settle. */
   pending(): void;
@@ -51,6 +54,8 @@ export interface ChecksPanel {
 interface ChecksOpts {
   /** Where the list sits (the drawing's viewport). */
   viewport: HTMLElement;
+  /** The drawing's view: a chosen finding is brought clear of the panels over it (card RM9.357). */
+  view: Pick<Preview, "reveal" | "unreveal" | "forgetReveal">;
   /** The drawing's stage, whose `<svg>` holds the overlay. */
   stage: HTMLElement;
   /** Whether the editor is open (a finding then jumps to its statement). */
@@ -78,6 +83,27 @@ interface Finding {
   /** In an imported file: no jump, the span is not this source's. */
   imported: boolean;
   boxes: Box[];
+  /** Why it is not ringed, or not everywhere it names, if so. */
+  unringed?: string;
+}
+
+/** Why a mark is not ringed, in the list's words (src/cli/review.ts `ReviewUnringed`). */
+function unringedNote(m: ReviewSheet["marks"][number]): string | undefined {
+  const u = m.unringed;
+  if (!u) return undefined;
+  if (m.ringed.length > 0) return "The other room is not ringed: its name is not unique.";
+  switch (u.reason) {
+    case "whole-plan":
+      return "Not ringed: it is about the whole plan.";
+    case "imported":
+      return "Not ringed: it is in an imported part, not placed on this drawing.";
+    case "repeated":
+      return `Not ringed: one of ${u.copies} copies of a repeated statement, and the check does not say which.`;
+    case "no-element":
+      return "Not ringed: it names nothing drawn on this storey.";
+    case "not-drawn":
+      return "Not ringed: it is not drawn on this storey.";
+  }
 }
 
 /** The hint a finding's list entry carries: its diagnostic's first hint, else its code's fix. */
@@ -89,6 +115,7 @@ function fixOf(source: string, d: Diagnostic | undefined): string | undefined {
 
 export function mountChecks({
   viewport,
+  view,
   stage,
   isEditing,
   jumpToOffset,
@@ -106,11 +133,20 @@ export function mountChecks({
   profileNote.hidden = true;
   const list = document.createElement("ol");
   list.className = "checks-list";
-  panel.append(head, profileNote, list);
+  const scope = document.createElement("p");
+  scope.className = "checks-profile";
+  scope.hidden = true;
+  panel.append(head, profileNote, list, scope);
   viewport.appendChild(panel);
 
   let findings: Finding[] = [];
   let chosen: number | null = null;
+  /** The chosen finding is still to be brought into view (the drawing's tab is not open). */
+  let toReveal = false;
+  /** The list is of an older plan than the source (a half-typed edit, a knob mid-drag). */
+  let behind = false;
+  /** The floating list shows every finding, not the first to act on and how many more. */
+  let unfolded = false;
   /** The source and storey the list and `rings` were made for ("": none), and the library. */
   let key = "";
   let keyFiles: LibFiles | undefined;
@@ -127,6 +163,40 @@ export function mountChecks({
     }
   }
 
+  /** Bring the chosen finding into view, once, if the rings are on the drawing on screen. */
+  function reveal() {
+    if (!toReveal || behind || !stage.querySelector(`svg g.${HIGHLIGHT_CLASS}`)) return;
+    const f = findings.find((x) => x.n === chosen);
+    const area = f && rings !== null ? findingArea(f.boxes, rings, f.n) : null;
+    if (!area || view.reveal(area, revealTransform)) toReveal = false;
+  }
+
+  /** Nothing is chosen any more, and the drawing is another one. */
+  function drop() {
+    chosen = null;
+    toReveal = false;
+    view.forgetReveal();
+  }
+
+  /**
+   * Over the drawing the list leads with one finding to act on (the first ringed one with a fix, else
+   * the first) and says how many more there are; a press lists them all. In the Checks tab, which
+   * covers nothing, all are listed.
+   */
+  function fold() {
+    const more = list.querySelector<HTMLButtonElement>(".checks-more");
+    if (!more) return;
+    const docked = panel.classList.contains("checks-docked");
+    const lead = findings.find((f) => f.fix && f.boxes.length > 0) ?? findings[0]!;
+    for (const b of list.querySelectorAll<HTMLButtonElement>("button[data-n]")) {
+      const n = Number(b.dataset.n);
+      b.parentElement!.hidden = !docked && !unfolded && n !== lead.n && n !== chosen;
+    }
+    more.parentElement!.hidden = docked;
+    more.setAttribute("aria-expanded", String(unfolded));
+    more.textContent = unfolded ? "Show one" : `Show ${findings.length - 1} more`;
+  }
+
   /** Say when Lint reads another profile than the default rules Checks reads. */
   function noteProfile() {
     const p = lintProfile();
@@ -139,8 +209,9 @@ export function mountChecks({
     key = "";
     keyFiles = undefined;
     findings = [];
-    chosen = null;
+    drop();
     rings = null;
+    scope.hidden = true;
     renderList(notes);
   }
 
@@ -161,13 +232,16 @@ export function mountChecks({
             .map(
               (f) =>
                 `<li><button type="button" data-n="${f.n}">` +
-                `<span class="checks-n" aria-hidden="true">${f.n}</span>` +
+                `<span class="checks-n">${f.n}</span> ` +
                 `<span class="checks-body"><code>${escapeHtml(f.code)}</code> ${escapeHtml(f.message)}` +
                 (f.fix ? `<span class="checks-fix">Fix: ${escapeHtml(f.fix)}</span>` : "") +
-                (f.boxes.length === 0 ? `<span class="checks-fix">Not ringed on the drawing.</span>` : "") +
+                (f.unringed ? `<span class="checks-fix">${escapeHtml(f.unringed)}</span>` : "") +
                 `</span></button></li>`,
             )
-            .join("");
+            .join("") +
+          (count > 1 ? `<li><button type="button" class="checks-more" aria-expanded="false"></button></li>` : "");
+    unfolded = false;
+    fold();
   }
 
   // A profile picked in the Lint section is named here at once.
@@ -180,11 +254,19 @@ export function mountChecks({
       openSample(sample.dataset.sample!);
       return;
     }
+    if (target?.closest(".checks-more")) {
+      unfolded = !unfolded;
+      fold();
+      return;
+    }
     const btn = target?.closest<HTMLButtonElement>("button[data-n]");
     if (!btn) return;
     const n = Number(btn.dataset.n);
     chosen = chosen === n ? null : n;
     highlight();
+    toReveal = chosen !== null;
+    if (chosen === null) view.unreveal();
+    else reveal();
     const f = findings.find((x) => x.n === n);
     if (chosen !== null && f?.span && !f.imported && isEditing()) jumpToOffset(f.span[0]);
   });
@@ -192,6 +274,7 @@ export function mountChecks({
   return {
     overlay(svg, source, level, files) {
       panel.classList.remove("checks-pending");
+      behind = false;
       const next = `${level}\u0000${source}`;
       // The same plan and storey (a theme, the Paths overlay): the same findings and rings, and
       // the list is left as it is, so a choice and the keyboard focus in it survive.
@@ -206,7 +289,7 @@ export function mountChecks({
       }
       key = next;
       keyFiles = files;
-      chosen = null;
+      drop();
       findings = r.sheet.marks.map((m, i) => ({
         n: m.n,
         code: m.code,
@@ -215,28 +298,44 @@ export function mountChecks({
         ...(m.span ? { span: m.span } : {}),
         imported: m.file !== undefined,
         boxes: m.ringed.map((x) => x.box),
+        unringed: unringedNote(m),
       }));
       rings = ringsOverlay(r.sheet.svg);
+      // A storey's findings are its own: another storey's are listed when it is on screen.
+      scope.hidden = level === null || findings.length === 0;
+      scope.textContent = `Storey L${level} only.`;
       renderList();
       return withOverlay(svg, rings);
     },
-    shown: highlight,
+    shown() {
+      highlight();
+      reveal();
+    },
     pending() {
+      behind = true;
       panel.classList.add("checks-pending");
     },
     broken(other, unread) {
+      behind = true;
       if (other || unread.length > 0 || findings.length === 0) {
         panel.classList.remove("checks-pending");
         clear([NOT_CHECKED, ...unread]);
       } else panel.classList.add("checks-pending");
     },
     setVisible(on) {
+      if (!on && !panel.hidden && chosen !== null) {
+        chosen = null;
+        toReveal = false;
+        highlight();
+        view.unreveal();
+      }
       panel.hidden = !on;
     },
     dock(host) {
       const to = host ?? viewport;
       panel.classList.toggle("checks-docked", host !== null);
       if (panel.parentElement !== to) to.appendChild(panel);
+      fold();
     },
   };
 }

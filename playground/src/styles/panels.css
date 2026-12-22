@@ -794,6 +794,11 @@
 .checks-list .checks-try:hover {
   text-decoration: underline;
 }
+/* Over the drawing the list leads with one finding; this lists the rest. */
+.checks-list .checks-more {
+  color: var(--redline-ink);
+  font-weight: 600;
+}
 /* When the Lint tab reads another profile than the default checks. */
 .checks-profile {
   margin: 0;

@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The playground's embed page no longer loads the code behind `describe()` (card RM9.285, #1788, reported by gerontec), so an embedded plan downloads less JavaScript before it draws. The published package's exports, `compile()`, `describe()` and `lint()` output are unchanged.
 - The playground keeps the storey you picked (card RM9.352): reloading the page stays on it, and Copy short link opens on it, as Copy full link already did. Links already shared open as before, and a plan keeps one short link whichever storey is on screen.
 - The playground's Checks panel reads the same component library as the drawing (card RM9.356). It used to report nothing but "The plan does not compile" for a plan that imports its parts, such as Kit of Parts. A plan that really does not compile is no longer listed under the last plan's verdict, and an import that was not found is named.
+- Choosing a finding in the playground's Checks list brings it into view (card RM9.357): the drawing moves only when a panel covers the ring or it is off screen, keeps its scale when moving is enough, and goes back when you let the finding go. The list leads with one finding and lists the rest on request, reads out each finding's number, and says why a finding is not ringed.
 
 ### Security
 

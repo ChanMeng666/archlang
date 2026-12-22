@@ -60,6 +60,7 @@ beforeEach(() => {
   const viewport = new El();
   panel = mountChecks({
     viewport: viewport as unknown as HTMLElement,
+    view: { reveal: () => true, unreveal: () => {}, forgetReveal: () => {} },
     stage: new El() as unknown as HTMLElement,
     isEditing: () => false,
     jumpToOffset: () => {},

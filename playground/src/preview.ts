@@ -5,7 +5,7 @@
  * click-to-source interactions. Owns everything inside `.pz-viewport` so main.ts
  * only has to hand it each freshly compiled SVG.
  */
-import { createPanZoom } from "./pan-zoom.js";
+import { type ContentRect, createPanZoom, type ViewTransform } from "./pan-zoom.js";
 import { mountInteract } from "./interact.js";
 import { mountRoomCard } from "./room-card.js";
 import { mountRoomIndex } from "./room-index.js";
@@ -37,6 +37,25 @@ export interface Preview {
    * the drawing has landed. Glides there unless the visitor has moved the view since.
    */
   setFrame(frame: string | null): void;
+  /**
+   * Bring `box` (the drawing's viewBox units) clear of what floats over it (card RM9.357): `to` picks
+   * the view, given the box in content px and the covers in viewport px. False while the drawing has no
+   * size (another tab is open): ask again when it is back.
+   */
+  reveal(
+    box: ContentRect,
+    to: (
+      view: ViewTransform,
+      vw: number,
+      vh: number,
+      r: ContentRect,
+      covers: readonly ContentRect[],
+    ) => ViewTransform | null,
+  ): boolean;
+  /** Back to the view `reveal` left, unless the visitor moved it since (pan-zoom `unreveal`). */
+  unreveal(): void;
+  /** Another drawing: nothing goes back to that view (pan-zoom `forgetReveal`). */
+  forgetReveal(): void;
   /** Before the stage changes size: where the drawing is on screen (null under reduced motion). */
   rectBefore(): DOMRect | null;
   /** After it did: glide the drawing from there to its new fit (pan-zoom `refitFrom`). */
@@ -62,6 +81,10 @@ interface PreviewOpts {
   /** Re-render the preview when the "Paths" overlay toggle flips. */
   onPathsChange: () => void;
 }
+
+/** What floats over the drawing and hides it: the toolbars, the panels, the notice. */
+const COVERS =
+  ".pz-toolbar, .stage-switch, #storeys, .checks, .knobs, .knobs-tip, .room-card, .room-index.open, .stage-status";
 
 export function createPreview(opts: PreviewOpts): Preview {
   const { viewport, stage, toolbar, getRooms, getSummary, isEditing, jumpToOffset, pick, onPathsChange } = opts;
@@ -140,6 +163,26 @@ export function createPreview(opts: PreviewOpts): Preview {
       if (!el || !box || !want) return;
       pz.setFrame(stageFrame(box, want, sizeFromViewBox(el.getAttribute("viewBox"))));
     },
+    reveal(box, to) {
+      const view = viewport.getBoundingClientRect();
+      const el = stage.querySelector("svg");
+      const vb = parseViewBox(el?.getAttribute("viewBox"));
+      if (!el || !vb || !view.width || !view.height) return false;
+      const r = stageFrame(vb, box, sizeFromViewBox(el.getAttribute("viewBox")));
+      if (!r) return true;
+      const covers: ContentRect[] = [];
+      for (const c of document.querySelectorAll(COVERS)) {
+        const b = c.getBoundingClientRect();
+        // One faded out or clipped away (the notice at rest) covers nothing.
+        const css = getComputedStyle(c);
+        if (b.width > 1 && b.height > 1 && css.visibility !== "hidden" && css.opacity !== "0")
+          covers.push({ x: b.left - view.left, y: b.top - view.top, w: b.width, h: b.height });
+      }
+      pz.reveal((v, vw, vh) => to(v, vw, vh, r, covers));
+      return true;
+    },
+    unreveal: () => pz.unreveal(),
+    forgetReveal: () => pz.forgetReveal(),
     rectBefore: () => pz.rectBefore(),
     refitFrom: (was) => pz.refitFrom(was),
     pathsEnabled: () => pathsOn,

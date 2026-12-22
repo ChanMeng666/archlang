@@ -116,6 +116,16 @@ export interface PanZoom {
   refit(): void;
   /** The part the content's first view frames, if any. */
   currentFrame(): ContentRect | null;
+  /**
+   * Glide to the view `to` picks from the one on screen (reveal.ts `revealTransform`, card RM9.357);
+   * `null` keeps it. The hand wins, as over any glide, and a view the visitor then moves is theirs:
+   * `unreveal` leaves it.
+   */
+  reveal(to: (view: ViewTransform, vw: number, vh: number) => ViewTransform | null): void;
+  /** Glide back to the view the first `reveal` left, unless the visitor has moved it since. */
+  unreveal(): void;
+  /** Forget that view: the drawing is another one, and nothing goes back to it. */
+  forgetReveal(): void;
   zoomIn(): void;
   zoomOut(): void;
   /** The buttons' zoom and fit: the same moves, glided (`.pz-glide-*`, panels.css). */
@@ -145,6 +155,9 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
   // and makes every later automatic fit (a resize, a stage that changed size) fit it whole too.
   let frame: ContentRect | null = null;
   let framed = true;
+
+  // The view `reveal` moved away from, until it is gone back to or the visitor moves the view.
+  let before: (ViewTransform & { userAdjusted: boolean }) | null = null;
 
   const apply = () => {
     stage.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
@@ -211,6 +224,7 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
     tx = next.tx;
     ty = next.ty;
     userAdjusted = false;
+    before = null;
     apply();
   };
   /** The automatic fit: the first view (the frame) until FIT is pressed, the whole content after. */
@@ -228,10 +242,12 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
     tx = next.tx;
     ty = next.ty;
     userAdjusted = true;
+    before = null;
     apply();
   };
 
   const zoomCenter = (factor: number) => {
+    if (before) settle(); // a reveal still gliding stops here, as for the wheel
     zoomAt(scale * factor, viewport.clientWidth / 2, viewport.clientHeight / 2);
   };
 
@@ -274,6 +290,7 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
       tx += e.clientX - prev.x;
       ty += e.clientY - prev.y;
       userAdjusted = true;
+      before = null;
       apply();
     } else if (pointers.size === 2) {
       const pts = [...pointers.values()];
@@ -305,7 +322,7 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
   // Re-fit on container resize unless the user has taken manual control.
   if (typeof ResizeObserver !== "undefined") {
     new ResizeObserver(() => {
-      if (!userAdjusted) viewFit();
+      if (!userAdjusted && !before) viewFit();
     }).observe(viewport);
   }
 
@@ -324,7 +341,7 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
 
   const setFrame = (nextFrame: ContentRect | null) => {
     frame = nextFrame;
-    if (!framed || userAdjusted || !nextFrame) return;
+    if (!framed || userAdjusted || before || !nextFrame) return;
     glide("pz-glide-base");
     viewFit();
     // Painted again at the frame's scale once there: after the glide, or at once with no glide.
@@ -344,6 +361,29 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
     setFrame,
     refit: viewFit,
     currentFrame: () => frame,
+    reveal(to) {
+      settle();
+      const next = to({ scale, tx, ty }, viewport.clientWidth, viewport.clientHeight);
+      if (!next) return;
+      before ??= { scale, tx, ty, userAdjusted };
+      glide("pz-glide-base");
+      ({ scale, tx, ty } = next);
+      apply();
+    },
+    unreveal() {
+      if (!before) return;
+      settle();
+      const was = before;
+      before = null;
+      glide("pz-glide-base");
+      if (!was.userAdjusted) return viewFit(); // the page's own view: at the stage's size now
+      ({ scale, tx, ty } = was);
+      apply();
+    },
+    forgetReveal() {
+      if (before && !before.userAdjusted) userAdjusted = true; // the view stays where it is
+      before = null;
+    },
     zoomIn: () => zoomCenter(1.25),
     zoomOut: () => zoomCenter(0.8),
     glideIn: () => {
@@ -365,7 +405,7 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
       const vr = viewport.getBoundingClientRect();
       const start = transformForRect(was, vr.left, vr.top, contentW);
       if (!start) return;
-      const keep = userAdjusted;
+      const keep = userAdjusted || before !== null;
       scale = start.scale;
       tx = start.tx;
       ty = start.ty;
