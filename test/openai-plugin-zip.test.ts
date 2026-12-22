@@ -65,7 +65,7 @@ describe("OpenAI plugin ZIP", () => {
   it("mcp.json is the hosted server, not the repository's local one", () => {
     const mcp = JSON.parse(entries.get("mcp.json")!.toString("utf8"));
     const hosted = { type: "streamable-http", url: HOSTED_MCP_URL };
-    // OpenAI refuses to publish a bundle whose server does not say how users sign in
+    // OpenAI's packaging guide requires every ZIP to say how users sign in
     const extensions = { "com.openai": { auth: { type: "none" } } };
     expect(mcp).toEqual({ $schema: MCP_SCHEMA_ID, mcpServers: { archlang: { ...hosted, extensions } } });
     expect(HOSTED_MCP_URL).toBe("https://mcp.archlang.uk/mcp");

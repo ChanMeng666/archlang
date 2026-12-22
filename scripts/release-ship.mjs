@@ -226,7 +226,7 @@ export function tagRelease(tag, commit, io = IO) {
 
 const get = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(30_000) });
 async function npmDoc(name) {
-  const r = await get(`https://registry.npmjs.org/${name.replace("/", "%2f")}`);
+  const r = await get(`https://registry.npmjs.org/${encodeURIComponent(name)}`);
   if (!r.ok) throw new Error(`npm answered ${r.status} for ${name}`);
   return r.json();
 }
