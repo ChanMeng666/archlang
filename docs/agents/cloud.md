@@ -127,7 +127,7 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
 
 - A cloud session may prepare the release PR: target version from npm and tags (never a doc),
   `CHANGELOG.md` section, version bump, `npm run release:pin`, `npm run gen:all`, `check:quick`.
-  It stops at "ready to release vX.Y.Z" and does not merge that PR.
+  The preparing session stops at "ready to release vX.Y.Z"; only the session holding the yes merges it.
 - The owner's yes for that release (one yes, one release, quoted in the release PR) lets one session
   walk `.claude/commands/release-check.md`: merge the release PR directly (never through the train),
   wait until the merge commit's `ci.yml` push run is full and green, create the `v<version>` tag on that
@@ -143,7 +143,8 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
   `v` + `package.json`'s version, on a commit of `main` whose required checks are all green and whose
   `CHANGELOG.md` has that version's heading, so a stray tag publishes nothing new; a ruleset cannot tell
   a session from the owner (same identity); and the one open window (release PR merged, tag not yet
-  pushed) is closed by no session ever merging a release PR.
+  pushed) belongs to the one session that holds the owner's yes for that release: no other session
+  merges a release PR or creates a tag.
 
 ## The project: coordinator and threads
 
