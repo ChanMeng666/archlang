@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Dev and CI tooling takes patched `tinypool` 2, `minimatch` 11, `glob` 14 and `ws`; none of them ships. `semver` moves to 7.8.6, which the next VS Code extension build bundles. No npm package changes.
+
 ## [1.75.0] - 2026-12-23
 
 A roof can now declare its pitch, and the plan reads it: roof planes and linings, `roof_window`, clear-height and WoFlV figures under a slope, and the 3D preview's pitched roofs. Also new are `floor boards`, `slide both`, eighteen diagnostic codes and a GitHub Action.
