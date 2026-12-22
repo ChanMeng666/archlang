@@ -135,7 +135,17 @@ Where space allows, a downhill arrow shows the fall and a figure gives the pitch
 (rounded to one decimal). A short slope can carry the figure alone. The JSON ledger records
 omitted arrows and each missing label, including a pitch without a visible place to anchor it.
 Levels are in metres from ±0.000 for ridges, eaves, mono-pitch high sides
-and the tops of walls with a written `height`. Eaves levels are taken at the outer wall face for
+and the tops of walls with a written `height`. By default ±0.000 is the lowest finished floor.
+To use the ground floor above a cellar, put
+[`datum level 1`](https://archlang.uk/reference#the-datum-storey-and-the-ground-level)
+beside the `level` blocks if the cellar is `level 0` and the ground floor is `level 1`.
+With a 2.450 m cellar, a ridge at +8.115 m then reads +5.665 m and eaves at +4.950 m read
++2.500 m. Use the declared level number. For a cellar at `level -1` and ground floor at
+`level 0`, write `datum level 0`. The section and elevation use the same zero. The
+`roof-plan-datum` entry in `--json` identifies that floor. `site { ground -280 }` sets the
+outdoor ground 280 mm below the chosen zero and leaves the zero in place.
+
+Eaves levels are taken at the outer wall face for
 `roof overhang` and at the outline's edge for `roof polygon`. The outer wall face is dashed under a
 roof and solid elsewhere. A visible `north` setting adds a north point. The sheet always says
 示意，非施工图 / Schematic, not for construction.
