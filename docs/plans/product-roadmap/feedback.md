@@ -53,6 +53,7 @@
 | [#1608](https://github.com/ChanMeng666/archlang/issues/1608) 屋面窗与屋架，gerontec | 12-20 07:30 | 12-19 | 屋面窗已合（RM9.146）。欠 3D 里的洞与框；屋架留社区包 | [RM9.282](cards.md#rm9-282)（RM-D244、RM-D245） | 落地时关。他最后一条是确认，无须再答 |
 | [#1985](https://github.com/ChanMeng666/archlang/issues/1985) 收录 hausverwaltung（已关），gerontec | 12-20 21:33 | 12-22 | 他给的配图还没用上 | [RM9.412](cards.md#rm9-412) | 图上线时 |
 | [讨论 #1587](https://github.com/ChanMeng666/archlang/discussions/1587) 室外台阶，gerontec | 12-15（开帖） | 12-22 | 设计稿 | [RM9.409](cards.md#rm9-409)（RM-D385） | 稿成时贴链接 |
+| [#1146](https://github.com/ChanMeng666/archlang/pull/1146) 外部编辑器用的尺寸刻度（已合），LB-Mike | 12-04（PR） | 12-04 | Plan JSON 的 `dims`，他的编辑器要用 | [PS4.10](../plan-soundness/cards.md#fork-editor-evidence) | 落地时 |
 
 ## 等对方
 
@@ -60,7 +61,6 @@
 |---|---|---|---|---|
 | [#1605](https://github.com/ChanMeng666/archlang/issues/1605) 推拉门在 3D 里停开，gerontec | 12-15（开帖） | 12-18 | 双扇已合（RM9.144）。等他的 PR；3D 停开落地才关 | [RM9.145](cards.md#rm9-145)（RM-D243） |
 | [#532](https://github.com/ChanMeng666/archlang/issues/532) 楼梯止于扇形踏步（已关），gerontec | 11-13 13:24 | 11-14 | 他的 PR；不提就由我们排，在 #532 贴链接 | [ST.4](cards.md#st-4) |
-| [#1146](https://github.com/ChanMeng666/archlang/pull/1146) 外部编辑器用的尺寸刻度（已合），LB-Mike | 12-04 前 | 12-04 | 不等他的话；PS4.10 落地后他的编辑器可用 `dims` | [PS4.10](../plan-soundness/cards.md#fork-editor-evidence) |
 | [讨论 #1575](https://github.com/ChanMeng666/archlang/discussions/1575) 真实住宅的缺口清单，gerontec | 12-14（开帖） | 12-22 | 剩下的几项里哪一项最痛 | [RM9.410](cards.md#rm9-410)、[RM9.411](cards.md#rm9-411) |
 | [讨论 #1924](https://github.com/ChanMeng666/archlang/discussions/1924) 真实住宅展示，gerontec | 12-19（开帖） | 12-22 | 可否把他的房子作为真实项目的例子链接。**没同意前不引用** | 无 |
 
