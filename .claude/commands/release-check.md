@@ -165,7 +165,13 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
 
 ## After the tag (human / external steps)
 
-- **Tag the moment the bump commit's CI is green, then prove the embed URL.** A tag pushed earlier
+- **`npm run release:ship -- <pr> --sha <reviewed head> --yes "<the owner's words>"` does the merge, the
+  tag, the waiting, ClawHub and the read-back of every channel** (`scripts/release-ship.mjs`). After a
+  failure, fix or rerun what it names and run the same command again. The items below are what it relies
+  on, what to do when it stops, and the three steps it leaves: reading inside the published `.vsix`, the
+  live embed page and the OpenAI portal.
+- **Tag the moment the bump commit's CI is green, then prove the embed URL.** Do not wait for CodeQL or
+  the deploy: the guard reads `ci.yml` only. A tag pushed earlier
   fails "Guard the release" and publishes nothing: wait for the CI run, then
   `gh run rerun <id> --failed` for `release.yml`'s run and `publish-openvsx.yml`'s. `deploy.yml` pins `https://archlang.uk/arch-plan.js` and the `/embed`
   recipe to package.json's version on jsDelivr, so it holds the docs deploy while npm lacks that core
@@ -236,13 +242,15 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
 - **MCPB bundle (automatic).** `release.yml` builds `archlang-mcp-<mcp version>.mcpb` (`npm run
   build:mcpb`, proven with `npm run prove:mcpb`) and attaches it to the GitHub Release, best-effort:
   the Claude Desktop extension. The manifest is generated, never committed.
-- **OpenAI plugin directory** (`docs/integrations.md`; submit and publish are the owner's). After a
+- **OpenAI plugin directory** (`docs/integrations.md`; an agent does all of it, Submit with its
+  attestations and Publish included, RM-D389). After a
   deploy that changes the hosted tools or instructions, press Rescan on the portal's MCPs tab; "Last checked" may not move, so confirm by comparing the portal's
   stored instructions and tool descriptions with what `https://mcp.archlang.uk/mcp` serves. After
-  a release that changes the skills or the language: in a fresh checkout of the tag with its own
-  `npm ci`, `npm run build:openai-plugin` (between core releases, `-- --plugin-version=<version>`), then
-  "Create draft from ZIP"; an agent may upload it. Wait for the scans, then the owner submits (six
-  attestations) and publishes.
+  a release that changes the skills or the language: take the ZIP `release.yml` built from the tag
+  (`release:ship` downloads it; else `gh run download <run id> -n openai-plugin`; between core releases,
+  `npm run build:openai-plugin -- --plugin-version=<version>`), then the plugin's page → "Upload new
+  version". Start it first: the skill scans take 10 to 15 minutes. Then submit, tick the attestations
+  that are true, and publish. A new or changed attestation, or one that is not true, goes to the owner.
 - **ClawHub skill (OpenClaw).** Republish `skills/archlang` at the core's version:
   `clawhub skill publish skills/archlang --slug archlang --name ArchLang --version <core>`. The CLI
   is installed globally; `clawhub login` is the owner's device flow, so an agent asks the owner to

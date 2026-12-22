@@ -76,11 +76,11 @@ describe("release-ci-run: the tag's own push run", () => {
   });
 
   it("refuses a records-only push run: its platform shards were skipped and its leaves ran the record-only step", async () => {
-    expect(fullPushRun(jobs("records")).reason).toMatch(/^job "Node 18 tests 1\/5" concluded skipped/);
+    expect(fullPushRun(jobs("records")).reason).toMatch(/^job "Node 18 tests 1\/7" concluded skipped/);
     const v = await tagRun(api({ [jobsPath(7)]: jobs("records") }), { repo: REPO, sha: SHA }, notProven);
     expect(v.ok).toBe(false);
     expect(v.reason).toMatch(
-      /did not run every leg \(job "Node 18 tests 1\/5" concluded skipped.*not proven \(no successful train PR run\)/,
+      /did not run every leg \(job "Node 18 tests 1\/7" concluded skipped.*not proven \(no successful train PR run\)/,
     );
     // Even with every platform shard run, a leaf's record-only step is refused.
     const shardsRan = jobs("full");

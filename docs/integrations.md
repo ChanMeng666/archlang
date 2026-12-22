@@ -147,11 +147,11 @@ it; `npm run prove:openai-plugin` repeats that check on an existing ZIP.
 1. Sign in at <https://platform.openai.com/plugins> with an organization-owner account (or a member
    with Apps Management Write), switch to the organization that owns the plugin, and complete the
    verification in organization settings.
-2. In the PRIMARY checkout, on the release's commit, run `npm run build:openai-plugin`; upload
-   `dist-openai/archlang-plugin-<version>.zip`. The FIRST draft of a new plugin goes through the plugins
+2. Take the ZIP `release.yml` built from the tag (`gh run download <run id> -n openai-plugin`), or run
+   `npm run build:openai-plugin` in a checkout of the tag; upload `archlang-plugin-<version>.zip`. The FIRST draft of a new plugin goes through the plugins
    LIST page's "Upload new or existing plugin" (its dialog's own file input takes the ZIP through
    Claude in Chrome's `file_upload`); a NEW VERSION of an existing plugin goes through the plugin's own
-   page, "Create draft from ZIP".
+   page, "Upload new version" (dialog "Create draft from ZIP").
 3. Choose **Upload new or existing plugin**, then the **With MCP** path, and upload the ZIP as a NEW
    plugin draft (OpenAI cannot add an MCP server to an existing skills-only plugin; delete the
    earlier skills-only draft first if the portal refuses the duplicate name). Resolve the Metadata and

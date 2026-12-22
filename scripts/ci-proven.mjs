@@ -50,8 +50,8 @@ function shards(prefix, count) {
  */
 export const FULL_RUN_JOBS = [
   "Changed paths",
-  ...shards("Node 18 tests", 5),
-  ...shards("Node 20 tests", 5),
+  ...shards("Node 18 tests", 7),
+  ...shards("Node 20 tests", 7),
   "Node 18",
   "Node 20",
   "Node 22 checks",
@@ -59,7 +59,7 @@ export const FULL_RUN_JOBS = [
   "CHANGELOG under [Unreleased]",
   "Node 22",
   "Workspace builds",
-  ...shards("Windows tests", 5),
+  ...shards("Windows tests", 7),
   "Windows (tests + drift)",
   ...shards("Playground E2E chromium", 3),
   "Playground E2E engines",

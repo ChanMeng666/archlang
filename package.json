@@ -119,6 +119,7 @@
     "gen:mcp-http-contract": "tsx --tsconfig packages/mcp/scripts/tsconfig.gen.json packages/mcp-worker/scripts/gen-http-contract.ts",
     "release:pin": "tsx scripts/bump-lockstep.ts",
     "release:prepare": "tsx scripts/release-prepare.ts",
+    "release:ship": "node scripts/release-ship.mjs",
     "gen:surface": "tsx scripts/gen-surface.ts",
     "gen:test-index": "tsx scripts/gen-test-index.ts",
     "gen:module-map": "tsx scripts/gen-module-map.ts",

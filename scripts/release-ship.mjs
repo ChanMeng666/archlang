@@ -1,0 +1,316 @@
+#!/usr/bin/env node
+/**
+ * Take a reviewed release PR to "everything published" with no wait between the steps.
+ *
+ *   npm run release:ship -- <pr> --sha <reviewed head, 40 hex> --yes "<the owner's words>" [--out <dir>]
+ *
+ * Only for the session that holds the owner's yes for THIS release (docs/agents/cloud.md § Releases):
+ * the words given to `--yes` must stand in the PR's body. It decides nothing the checklist asks a person
+ * or an agent to judge; walk `.claude/commands/release-check.md` first. Then it:
+ *   1. checks the PR (open, a `release/` branch of this repository into `main`, at that head, whose
+ *      package.json version is newer than npm's, with a `reviewed <sha>` comment by the owner) and that
+ *      `main` is not red; waits for its checks; merges that exact head with a merge commit;
+ *   2. waits for the merge commit's `ci.yml` push run and tags the commit the moment it is green;
+ *   3. waits for `release.yml` and `publish-openvsx.yml` on the tag (their guards re-check everything);
+ *   4. publishes the ClawHub skill from the tag, downloads the OpenAI plugin ZIP `release.yml` built, and
+ *      reads every channel back: npm, GitHub Release, MCP registry, Marketplace, Open VSX, jsDelivr.
+ * Every step first looks at whether it is already done, so after a failure run the same command again
+ * (rerun a failed workflow's jobs first, as it prints). It never re-tags, force-pushes or publishes to npm
+ * itself. Exit 1 on the first refusal, or when a channel does not show the release.
+ */
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { redMessage, readMainState } from "./main-red.mjs";
+
+const REPO = "ChanMeng666/archlang";
+const SHA = /^[0-9a-f]{40}$/;
+/** The packages a release publishes, by folder. */
+export const PACKAGES = [".", "packages/font-cjk", "packages/mcp", "packages/web-component", "packages/archlang-3d"];
+
+/** `{ pr, sha, yes, out }` from the command line, or a throw that says what is missing. */
+export function parseArgs(argv) {
+  const flag = (name) => {
+    const i = argv.indexOf(name);
+    return i < 0 ? undefined : argv[i + 1];
+  };
+  const pr = Number(argv[0]);
+  const sha = flag("--sha") ?? "";
+  const yes = (flag("--yes") ?? "").trim();
+  if (!Number.isInteger(pr) || pr <= 0) throw new Error("name the release PR's number first");
+  if (!SHA.test(sha)) throw new Error("--sha takes the full 40-character reviewed head");
+  if (yes.length < 4) throw new Error("--yes takes the owner's words for this release, as the PR body quotes them");
+  return { pr, sha, yes, out: flag("--out") };
+}
+
+/** Why this PR may not ship, one line each; empty when it may. `pr` is a REST pull, `comments` its issue comments. */
+export function prRefusals(pr, comments, { sha, yes }) {
+  const why = [];
+  if (!pr.merged && pr.state !== "open") why.push("the PR is closed without a merge");
+  if (pr.draft) why.push("the PR is a draft");
+  if (pr.base?.ref !== "main") why.push("its base is not main");
+  if (pr.head?.repo?.full_name !== REPO) why.push("its branch is not in this repository");
+  if (!/^release\/v?\d+\.\d+\.\d+$/.test(pr.head?.ref ?? "")) why.push("its branch is not release/<version>");
+  if (pr.head?.sha !== sha) why.push(`its head is ${pr.head?.sha}, not the reviewed ${sha}`);
+  if (!(pr.body ?? "").includes(yes)) why.push("its body does not quote the owner's words given to --yes");
+  const reviewed = comments.some(
+    (c) => c.author_association === "OWNER" && (c.body ?? "").split(/\r?\n/, 1)[0].trim() === `reviewed ${sha}`,
+  );
+  if (!reviewed) why.push(`no owner comment starts with "reviewed ${sha}"`);
+  return why;
+}
+
+/** The verdict on workflow runs of one commit: the newest run of `path`, as `green`, `red` or `waiting`. */
+export function runState(runs, path) {
+  const run = runs.filter((r) => r.path === `.github/workflows/${path}`).sort((a, b) => b.id - a.id)[0];
+  if (!run || run.status !== "completed") return { state: "waiting", run };
+  return { state: run.conclusion === "success" ? "green" : "red", run };
+}
+
+/** Is x.y.z `a` later than `b`? */
+export function later(a, b) {
+  const [x, y] = [a, b].map((v) => v.split(".").map(Number));
+  return (x[0] - y[0] || x[1] - y[1] || x[2] - y[2]) > 0;
+}
+
+const started = Date.now();
+const say = (text) => console.log(`[${String(Math.round((Date.now() - started) / 1000)).padStart(4)}s] ${text}`);
+
+function gh(args, input) {
+  const r = spawnSync("gh", args, { encoding: "utf8", input, maxBuffer: 64 * 1024 * 1024 });
+  if (r.status !== 0) throw new Error(`gh ${args.slice(0, 3).join(" ")}: ${(r.stderr || r.stdout || "").trim()}`);
+  return r.stdout;
+}
+const api = (path) => JSON.parse(gh(["api", path]));
+const fileAt = (path, ref) =>
+  gh(["api", "-H", "Accept: application/vnd.github.raw", `repos/${REPO}/contents/${path}?ref=${ref}`]);
+
+/** Call `probe` until it returns something, every `everyS` seconds for at most `minutes`. A probe that throws ends it. */
+async function until(what, probe, { everyS = 10, minutes = 60 } = {}) {
+  const end = Date.now() + minutes * 60_000;
+  for (;;) {
+    const got = await probe();
+    if (got) return got;
+    if (Date.now() > end)
+      throw new Error(`${what}: still waiting after ${minutes} minutes; run the same command again`);
+    await sleep(everyS * 1000);
+  }
+}
+
+/** One read that must not end the whole wait: a network error counts as "not yet". */
+const tolerant = (probe) => async () => {
+  try {
+    return await probe();
+  } catch (e) {
+    say(`(read failed, trying again: ${e.message.split("\n")[0]})`);
+    return undefined;
+  }
+};
+
+async function waitRun(sha, path, minutes) {
+  let last;
+  const done = await until(
+    path,
+    tolerant(() => {
+      const v = runState(api(`repos/${REPO}/actions/runs?head_sha=${sha}&per_page=100`).workflow_runs, path);
+      last = v.run ?? last;
+      return v.state === "waiting" ? undefined : v;
+    }),
+    { minutes },
+  );
+  if (done.state === "red")
+    throw new Error(
+      `${path} failed: ${done.run.html_url}\n  gh run rerun ${done.run.id} --failed   # then this command`,
+    );
+  say(`${path} is green: ${last.html_url}`);
+}
+
+async function merge({ pr, sha, yes }) {
+  const pull = api(`repos/${REPO}/pulls/${pr}`);
+  const comments = JSON.parse(gh(["api", "--paginate", "--slurp", `repos/${REPO}/issues/${pr}/comments`])).flat();
+  const why = prRefusals(pull, comments, { sha, yes });
+  if (why.length > 0) throw new Error(`PR #${pr} may not ship:\n  - ${why.join("\n  - ")}`);
+  const version = JSON.parse(fileAt("package.json", sha)).version;
+  if (!pull.head.ref.endsWith(version)) throw new Error(`branch ${pull.head.ref} but package.json says ${version}`);
+  if (pull.merged) {
+    say(`#${pr} is already merged as ${pull.merge_commit_sha}`);
+    return { version, commit: pull.merge_commit_sha };
+  }
+  const onNpm = (await npmDoc("@chanmeng666/archlang"))["dist-tags"].latest;
+  if (!later(version, onNpm)) throw new Error(`${version} is not later than npm's ${onNpm}`);
+  say(`#${pr} is release ${version} at ${sha}; waiting for its checks`);
+  await until(
+    "the PR's checks",
+    async () => {
+      const read = await tolerant(() => [
+        api(`repos/${REPO}/pulls/${pr}`),
+        api(`repos/${REPO}/actions/runs?head_sha=${sha}&per_page=100`).workflow_runs,
+      ])();
+      if (!read) return undefined;
+      const [now, runs] = read;
+      if (now.head.sha !== sha) throw new Error(`the PR's head moved to ${now.head.sha}: it needs a new review`);
+      if (now.mergeable_state === "behind" || now.mergeable_state === "dirty")
+        throw new Error(`the PR is ${now.mergeable_state}: main moved. Merge main into it, then review the new head`);
+      const { state, run } = runState(runs, "ci.yml");
+      if (state === "red") throw new Error(`the PR's CI failed: ${run.html_url}`);
+      // `unstable`: every required check is green and an informational one is not (as the train merges).
+      return state === "green" && ["clean", "unstable", "has_hooks"].includes(now.mergeable_state);
+    },
+    { everyS: 15 },
+  );
+  const main = readMainState(REPO, { timeoutMs: 20_000 });
+  if (main.red !== false)
+    throw new Error(
+      main.red ? redMessage(main, "a fix PR, not a release") : `cannot tell whether main is red: ${main.why}`,
+    );
+  const body = JSON.stringify({ sha, merge_method: "merge" });
+  const done = JSON.parse(gh(["api", "-X", "PUT", `repos/${REPO}/pulls/${pr}/merge`, "--input", "-"], body));
+  say(`merged as ${done.sha}`);
+  return { version, commit: done.sha };
+}
+
+/** The commit a tag names (an annotated tag is followed), or undefined when there is no such tag. */
+function tagCommit(tag) {
+  const ref = api(`repos/${REPO}/git/matching-refs/tags/${tag}`).find((r) => r.ref === `refs/tags/${tag}`);
+  if (!ref) return undefined;
+  return ref.object.type === "tag" ? api(`repos/${REPO}/git/tags/${ref.object.sha}`).object.sha : ref.object.sha;
+}
+
+function tagRelease(tag, commit) {
+  const at = tagCommit(tag);
+  if (at !== undefined && at !== commit) throw new Error(`${tag} already exists at ${at}, not ${commit}`);
+  if (at === undefined) {
+    const body = JSON.stringify({ ref: `refs/tags/${tag}`, sha: commit });
+    gh(["api", "-X", "POST", `repos/${REPO}/git/refs`, "--input", "-"], body);
+  }
+  say(`${tag} ${at === undefined ? "created" : "is already"} at ${commit}`);
+}
+
+const get = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(30_000) });
+async function npmDoc(name) {
+  const r = await get(`https://registry.npmjs.org/${name.replace("/", "%2f")}`);
+  if (!r.ok) throw new Error(`npm answered ${r.status} for ${name}`);
+  return r.json();
+}
+
+/** `clawhub` from PATH (a `.cmd` on Windows, hence the shell; every argument is ours). */
+const clawhub = (args) =>
+  spawnSync(["clawhub", ...args].join(" "), { encoding: "utf8", shell: true, timeout: 120_000 });
+
+/** ClawHub's skill at the core's version, from the tag's file. Returns the line to report. */
+function publishSkill(tag, version) {
+  if (clawhub(["whoami"]).status !== 0)
+    return "ClawHub: not logged in; `clawhub login` is the owner's, then publish by hand";
+  if (`${clawhub(["inspect", "archlang"]).stdout}`.includes(version)) return `ClawHub: ${version} is live`;
+  const dir = join(mkdtempSync(join(tmpdir(), "archlang-skill-")), "archlang");
+  mkdirSync(dir);
+  writeFileSync(join(dir, "SKILL.md"), fileAt("skills/archlang/SKILL.md", tag));
+  const r = clawhub(["skill", "publish", `"${dir}"`, "--slug", "archlang", "--name", "ArchLang", "--version", version]);
+  return r.status === 0
+    ? `ClawHub: ${version} submitted; it shows after their scan (clawhub inspect archlang)`
+    : `ClawHub: publish failed: ${(r.stderr || r.stdout || "").trim().split("\n").pop()}`;
+}
+
+/** Each channel's read-back: `[name, async () => true when it shows the release]`. */
+function channels(tag, version) {
+  const manifest = (dir) => JSON.parse(fileAt(dir === "." ? "package.json" : `${dir}/package.json`, tag));
+  const ext = manifest("editors/vscode").version;
+  const shim = JSON.parse(fileAt("packages/mcp/server.json", tag));
+  const gallery = "https://marketplace.visualstudio.com/_apis/public/gallery/publishers/ChanMeng/vsextensions/archlang";
+  return [
+    ...PACKAGES.map(manifest).map((m) => [
+      `npm ${m.name}@${m.version}`,
+      async () => m.version in (await npmDoc(m.name)).versions,
+    ]),
+    [
+      `GitHub Release ${tag} with its .mcpb`,
+      async () => api(`repos/${REPO}/releases/tags/${tag}`).assets.some((a) => a.name.endsWith(".mcpb")),
+    ],
+    [
+      `MCP registry ${shim.version}`,
+      async () => {
+        const r = await get(
+          `https://registry.modelcontextprotocol.io/v0.1/servers/${encodeURIComponent(shim.name)}/versions/latest`,
+        );
+        const { server } = await r.json();
+        return (
+          server.version === shim.version &&
+          server.description === shim.description &&
+          server.remotes?.[0]?.url === shim.remotes?.[0]?.url
+        );
+      },
+    ],
+    [`VS Code Marketplace ${ext}`, async () => (await get(`${gallery}/${ext}/vspackage`)).ok],
+    [`Open VSX ${ext}`, async () => (await get(`https://open-vsx.org/api/ChanMeng/archlang/${ext}`)).ok],
+    [
+      `jsDelivr ${version}`,
+      async () => (await get(`https://cdn.jsdelivr.net/npm/@chanmeng666/archlang@${version}/+esm`)).ok,
+    ],
+  ];
+}
+
+export async function verify(tag, version) {
+  const shown = await Promise.all(
+    channels(tag, version).map(async ([name, probe]) => {
+      const ok = await until(name, async () => probe().catch(() => false), { minutes: 10 }).catch(() => false);
+      say(`${ok ? "ok     " : "MISSING"} ${name}`);
+      return ok;
+    }),
+  );
+  return shown.every(Boolean);
+}
+
+/** The OpenAI plugin ZIP `release.yml` built from the tag; the portal upload is browser work. */
+function openaiZip(commit, version, out) {
+  const { run } = runState(
+    api(`repos/${REPO}/actions/runs?head_sha=${commit}&per_page=100`).workflow_runs,
+    "release.yml",
+  );
+  const dir = resolve(out ?? mkdtempSync(join(tmpdir(), "archlang-openai-")));
+  try {
+    gh(["run", "download", String(run.id), "-R", REPO, "-n", "openai-plugin", "-D", dir]);
+    return `OpenAI: upload ${join(dir, `archlang-plugin-${version}.zip`)} (docs/integrations.md § OpenAI plugin directory)`;
+  } catch (e) {
+    return `OpenAI: no ZIP (${e.message}); build it from ${tagName(version)}: npm run build:openai-plugin`;
+  }
+}
+const tagName = (version) => `v${version}`;
+
+async function main(argv) {
+  const args = parseArgs(argv);
+  const { version, commit } = await merge(args);
+  const tag = tagName(version);
+  await waitRun(commit, "ci.yml", 40);
+  tagRelease(tag, commit);
+  // Both start from the tag's push. The Marketplace run does not wait for npm, and neither waits for ClawHub.
+  const results = await Promise.allSettled([
+    waitRun(commit, "release.yml", 60),
+    waitRun(commit, "publish-openvsx.yml", 30),
+  ]);
+  const failed = results.filter((r) => r.status === "rejected").map((r) => r.reason.message);
+  if (failed.length > 0) throw new Error(failed.join("\n"));
+  const all = await verify(tag, version);
+  const notes = [publishSkill(tag, version), openaiZip(commit, version, args.out)];
+  console.log(`\n${tag}: https://github.com/${REPO}/releases/tag/${tag}\n${notes.map((n) => `- ${n}`).join("\n")}`);
+  console.log(
+    "- Then: read inside the published .vsix, and draw https://archlang.uk/arch-plan-demo.html after the Deploy run.",
+  );
+  if (!all) throw new Error("a channel above does not show the release");
+}
+
+// Compare real paths: started through a junction or symlink, argv[1] keeps the link path.
+const isEntry = (() => {
+  try {
+    return realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1] ?? "");
+  } catch {
+    return false;
+  }
+})();
+if (isEntry)
+  main(process.argv.slice(2)).catch((e) => {
+    console.error(`release-ship: ${e.message}`);
+    process.exitCode = 1;
+  });
