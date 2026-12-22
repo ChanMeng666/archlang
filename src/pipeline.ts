@@ -139,12 +139,13 @@ export function compileWork(source: string, opts: CompileOptions = {}): CompileW
  * may draw (`units`, added to the drawing budget's estimate), its own diagnostics, and, unless one is
  * an error, what draws it on storey `i`'s Scene (appended after every node, so the Scene `lint()`
  * reads, offered before it draws, never holds it). `compileUncached` alone hands one, so the
- * playground's compiler chunk (`src/compile-path.ts`) does not carry the layer.
+ * playground's compiler chunk (`src/compile-path.ts`) does not carry the layer. A placement
+ * error that only the finished Scene reveals is returned by `draw` and blocks the whole drawing.
  */
 export type StoreyLayer = (
   storeys: readonly { ir: ResolvedPlan; level?: number }[],
   span: Span | undefined,
-) => { units: number; diagnostics: Diagnostic[]; draw?: (i: number, scene: Scene) => void };
+) => { units: number; diagnostics: Diagnostic[]; draw?: (i: number, scene: Scene) => Diagnostic | void };
 
 /**
  * One compile, uncached, without the error card; `work`, when given, counts the drawing's work
@@ -190,7 +191,7 @@ export function compileUncachedWithoutErrorCard(
   if (pen) all.push(pen);
   const themeWord = plan ? unknownThemeDiagnostic(plan, runtime.themes) : undefined;
   if (themeWord) all.push(themeWord);
-  let draw: ((i: number, scene: Scene) => void) | undefined;
+  let draw: ReturnType<StoreyLayer>["draw"];
   // The drawing budget, before anything is drawn: estimated over every storey, and only for a
   // plan that would otherwise be drawn (an error already draws nothing).
   if (plan && resolved && !all.some((d) => d.severity === "error")) {
@@ -215,6 +216,16 @@ export function compileUncachedWithoutErrorCard(
   let svg = "";
   let scene: Scene | undefined;
   let pages: CompilePage[] | undefined;
+  let layerError: Diagnostic | undefined;
+  function renderPage(i: number, page: Scene): string {
+    if (layerError) return "";
+    const error = draw?.(i, page);
+    if (error) {
+      layerError = error;
+      return "";
+    }
+    return renderSvg(page, opts);
+  }
   // The drawing's meter counts each storey against its own caps (`src/draw-meter.ts`).
   const metered = meterDraw(() => {
     if (!resolved || errs.length > 0) return;
@@ -245,8 +256,7 @@ export function compileUncachedWithoutErrorCard(
         drawStorey(l.level);
         const s = drawScene(l.ir, opts, runtime, work, arrivals?.get(l.level) ?? [], captions?.[i]);
         if (!captions) offerScene(l.ir, opts, runtime, s);
-        draw?.(i, s);
-        return { level: l.level, ...(l.name !== undefined ? { name: l.name } : {}), svg: renderSvg(s, opts), scene: s };
+        return { level: l.level, ...(l.name !== undefined ? { name: l.name } : {}), svg: renderPage(i, s), scene: s };
       });
       scene = pages[0]!.scene;
       svg = pages[0]!.svg;
@@ -254,8 +264,7 @@ export function compileUncachedWithoutErrorCard(
       scene = drawScene(resolved.ir, opts, runtime, work);
       // `lint()` reads this storey's annotated Scene; it keeps a copy when it has asked for one.
       offerScene(resolved.ir, opts, runtime, scene);
-      draw?.(0, scene);
-      svg = renderSvg(scene, opts);
+      svg = renderPage(0, scene);
     }
   });
   if (work) work.openingTagTests += metered.used[1]!;
@@ -286,6 +295,9 @@ export function compileUncachedWithoutErrorCard(
       ...(plan?.headerSpan ? { span: plan.headerSpan } : {}),
       ...(level === undefined ? {} : { level }),
     });
+  }
+  if (layerError) all.push(layerError);
+  if (metered.signal || layerError) {
     diagnostics = capDiagnostics(all, source.length);
     errs = diagnostics.filter((d) => d.severity === "error");
     svg = "";

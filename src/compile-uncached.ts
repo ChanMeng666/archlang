@@ -53,7 +53,10 @@ function both(layers: readonly StoreyLayer[]): StoreyLayer {
       ...(each.every((e) => e.draw)
         ? {
             draw: (i, scene) => {
-              for (const e of each) e.draw!(i, scene);
+              for (const e of each) {
+                const error = e.draw!(i, scene);
+                if (error) return error;
+              }
             },
           }
         : {}),
