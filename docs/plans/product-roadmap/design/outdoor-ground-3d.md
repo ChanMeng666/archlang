@@ -63,7 +63,7 @@ From the storey whose floor is nearest the ground, up to the storey `datum level
 
 It is shown as it is. With `ground -600` the door's sill stands 600 mm over the paving. No step, ramp, plinth or retaining wall is drawn: steps are RM9.410.
 
-One result needs an answer from the owner (question 3). A house **without** a cellar has a 200 mm slab, so with `ground -600` there are 400 mm of air under it, and it is seen to float. The same gap is already left out of the elevations, with a note: "Not drawn: what stands between the floor slab and the ground (400 mm)".
+One result stays visible (decision 3). A house **without** a cellar has a 200 mm slab, so with `ground -600` there are 400 mm of air under it, and it is seen to float. The same gap is already left out of the elevations, with a note: "Not drawn: what stands between the floor slab and the ground (400 mm)".
 
 ### 4. Fences, columns and furniture
 
@@ -76,7 +76,7 @@ One result needs an answer from the owner (question 3). A house **without** a ce
 
 On a slope a fence's posts and pickets stay plumb, each on the ground under it, and its rails are cut at the triangles' edges and run along the ground.
 
-The card's flat step names only surfaces and fences. A tree that stands 600 mm above the lawn looks like a fault, so columns and furniture should come with the same PR (question 2). They are not in the prototype.
+The card's flat step names only surfaces and fences. A tree that stands 600 mm above the lawn looks like a fault, so columns and furniture come with the same PR (decision 2). They are not in the prototype.
 
 ### 5. The viewer's ground and the declared ground
 
@@ -119,12 +119,12 @@ The claim: a plan that does not write `ground` builds the same Mesh3D, and so th
 
 ## Pull request
 
-One PR in `packages/archlang-3d`, 1 day (1.5 with columns and furniture), after RM9.417, RM9.418, RM9.425, RM9.282 and RM9.145. It adds an optional field to `meta` in Scene3D for the storeys at the ground, 0 bytes to `spec.llm.md` and nothing to the core.
+One PR in `packages/archlang-3d`, 1.5 days, after RM9.417, RM9.418, RM9.425, RM9.282 and RM9.145. It adds an optional field to `meta` in Scene3D for the storeys at the ground, 0 bytes to `spec.llm.md` and nothing to the core.
 
 *Accept:* each row of the tables above as a test; overlapping surfaces keep their 0.5 mm steps on the ground; a mirrored and a turned file; the plane's hole over a cellar and over a sunken yard; the elevation's ground line; the byte-identity law. The README, CHANGELOG, `docs-site/3d.md` and the ledger rules are updated in the same PR.
 
-## Questions for the owner
+## Decided by the owner, 2026-12-23
 
-1. **Is the landing of an outside stair written `deck`, with a ledger row that names the stair?** Recommended: yes. The alternative keeps any surface on which a stair arrives at the floor, a large yard included.
-2. **Do outdoor columns and furniture come down in the flat step too?** Recommended: yes, half a day more. Otherwise trees and cars stand in the air until RM9.428.
-3. **A house without a cellar over a low ground: leave the gap under its slab, and say so in the ledger?** Recommended: yes for this card, as the elevations do. The alternative is to draw a plinth down to the ground, which the plan does not state; it would be a card of its own.
+1. **The landing of an outside stair is written `deck`,** with a ledger row that names the stair. Dropped: keeping any surface on which a stair arrives at the floor, a large yard included.
+2. **Outdoor columns and furniture come down in the flat step too.** Otherwise trees and cars stand in the air until RM9.428.
+3. **A house without a cellar over a low ground keeps the gap under its slab,** with a ledger row, as the elevations do. A plinth down to the ground is not stated by the plan; it would be a card of its own.
