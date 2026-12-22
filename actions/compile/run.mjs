@@ -39,7 +39,7 @@ function resolveCli() {
   }
   let version = (env.ARCH_VERSION ?? "").trim();
   if (version === "") {
-    // The action's ref carries the repo's package.json: `@v1.74.1` compiles with 1.74.1.
+    // The action's ref carries the repo's package.json: `@vX.Y.Z` compiles with X.Y.Z.
     const pkg = JSON.parse(readFileSync(join(env.ARCH_ACTION_PATH ?? ".", "..", "..", "package.json"), "utf8"));
     version = pkg.version;
   }

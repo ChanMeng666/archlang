@@ -62,7 +62,7 @@
 #   mint an OIDC token or write a GitHub Release enforces that policy before a runner starts. Keep
 #   those permissions job-local so a new, ungated job cannot inherit production authority.
 #
-# House style mirrors ci.yml / deploy.yml (actions/checkout@v7.0.1, actions/setup-node@v7.0.0).
+# House style mirrors ci.yml / deploy.yml (actions/checkout@v7.0.1, actions/setup-node@v7.2.0).
 
 name: Release (npm + MCP registry via OIDC)
 
@@ -265,6 +265,7 @@ jobs:
             echo "::notice::Will sync io.github.ChanMeng666/archlang-mcp@$mcp_version to the MCP registry."
           fi
 
+      # The shim leaves the core external; the build is here so prepack finds the tree every release had.
       - name: Build the core
         if: ${{ success() && steps.check.outputs.mcp_exists != 'true' }}
         run: npm run build

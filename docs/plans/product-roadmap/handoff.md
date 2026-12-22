@@ -7,11 +7,11 @@
 ## 1. 位置
 
 - **RM-D27（所有者）：** 阶段日期不挡任何卡的开工或合并，卡在真实依赖满足时开工。仍成立：铁律；每次发布要所有者对那一次的决定（`docs/agents/iron-laws.md` § Owner policies）；动铁律或 ADR 的设计裁定与主版本的依赖升级归所有者；CI 绿是合并证据。
-- 1.75.0 已发布（2026-12-22 UTC）：**下次发布要所有者新的决定。** eval 暂不复测（RM-D185）；ArchCanvas 的核心升级由所有者暂缓。
+- 1.75.0 已发布（RM-D387，已用完）：**下次发布要所有者新的决定**，按 RM-D386 的新流程走（首次实跑，留意各任务）。 eval 暂不复测（RM-D185）；ArchCanvas 的核心升级由所有者暂缓。
 
 ## 2. 下一步
 
-**先读 [2027-03-11 复核前的取卡顺序](v3.md#before-review)（[RM-D387](rulings.md#rm-d387)），与下文的车道顺序冲突时以它为准。** 先修会给出错误结果的卡，再取 L4、L5 基线（期限 2027-01-28）与 [RM9.415](cards.md#rm9-415) 的交接实验。七个专业工具、五包解耦、评测后半和 AF64–79 停到复核之后。
+**先读 [2027-03-11 复核前的取卡顺序](v3.md#before-review)（[RM-D389](rulings.md#rm-d389)），与下文的车道顺序冲突时以它为准。** 先修会给出错误结果的卡，再取 L4、L5 基线（期限 2027-01-28）与 [RM9.415](cards.md#rm9-415) 的交接实验。七个专业工具、五包解耦、评测后半和 AF64–79 停到复核之后。
 
 **等所有者：** [RM9.416](cards.md#rm9-416) 的准备 PR 合并后，本人以 2FA 发布 Markdown 插件首版并登记可信发布者。
 
@@ -29,10 +29,14 @@
 
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
+| 复核前第一批，Claude（2026-12-23） | Claude 云端，两个线程 | [RM9.381](cards.md#rm9-381)；[RM9.376](cards.md#rm9-376) | `src/impact.ts`；`src/lint/rules/furniture.ts` | 同下 |
+| 复核前第一批，Codex | Codex 云端，两个执行者 | [RM9.356](cards.md#rm9-356)，合并后接 [RM9.357](cards.md#rm9-357)；[RM9.175](cards.md#rm9-175) | `playground/src/checks-panel.ts`；`src/analyze/woflv.ts` | 同下，不自己合并 |
+| 复核前第一批，小卡 | Grok Build 云端 | [RM0.7c](cards.md#rm0-7c) | `src/error-catalog.ts`、`test/explain.test.ts` | 同下，不自己合并 |
+| 复核前第二批（第一批腾出位置后） | Claude；Codex | Claude：[RM9.415](cards.md#rm9-415)、[RM9.416](cards.md#rm9-416)，[RM9.367](cards.md#rm9-367) 等金标授权。Codex：RM9.357、[RM9.223](cards.md#rm9-223) 的测试部分 | 按卡 | 同下 |
 | 云 M、云 D、云 R（RM-D258） | Claude 云端 | M：AF32，AF28–AF31 已合；D、R 都已合完。AF52、AF53 归核心车道。EMB.3 等外部触发 | M：`src/plan-json/`、intent 与 starter；D：`tools/editor-host`，其后是插件解析 | 见 `cloud.md` § Merging：钉住评审后合并，多个代码 PR 走列车工作流 |
 | 视觉（[RM-D330](rulings.md#rm-d330)） | 云端已停（[RM-D370](rulings.md#rm-d370)） | 3D 四卡已合，RM9.301、RM9.323 暂缓。2D 已合 10/24，[余下 14 项与候选图](cards.md#rm9-299)暂缓。 | `mesh/t0*.ts`、`materials.ts`、查看器、`src/elements/glyphs-*.ts` | 同上（云端钉住评审，列车工作流） |
 
-**协调者：** Claude 插件审查被拒，已申诉（RM-D322，CASE-341598A0）：由 Grok Bot 或所有者在浏览器查看；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。
+**协调者：** Claude 插件审查被拒，已申诉（RM-D322，CASE-341598A0）：由 Grok Bot 或所有者在浏览器查看；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。镜像工作流 `plugin-branch-mirror.yml` 已停用（RM-D387），结案后 `gh workflow enable` 恢复。
 
 **核心车道（云端）**　先看开着的 PR。依次：[RM9.314](cards.md#rm9-314)（谷线，RM9.208 已合）→ 问所有者 [RM-D335](rulings.md#rm-d335) 第三项（带翼的图能否公开）；[RM9.344](cards.md#rm9-344)（RM9.305 收尾）；AF84（AF39 已合）；AF87 → AF88（AF86 已合）；AF13 C 步（RM9.337 已合），D 步的 MCP 工具说明字节等所有者批准，E 步按 [RM-D369](rulings.md#rm-d369)；[RM9.343](cards.md#rm9-343)（共享的 vitest 2.1.9，锁文件 3.2.7）。已到期：growth 需求读数、测量、插件申诉。评审余项 RM9.321–RM9.345。`spec.llm.md` 离上限 4 字，加语法先腾位；spec 文字随 PR（[RM-D303](rulings.md#rm-d303)）。再按 v3 §3 取卡。AF43 第 4 步等审核，RM9.159 的 stdio 源码上限、RM9.136 (2) 与 RM9.138 (1) 归所有者。RM9.94 (1)、RM9.109 (3) 另余。
 

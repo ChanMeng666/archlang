@@ -107,11 +107,11 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
    green required checks, and one whose own push run was not full (every job, Node 18, Node 20 and
    Windows shards included, concluded `success` with no "nothing to run" step) or proven by a train or
    release PR's full run (`scripts/release-ci-run.mjs`). A records-only push run is neither, so tag a commit
-   whose push run ran in full; the bump commit changes `package.json`, so its run is never records-only.
+   whose push run was full or proven; the bump commit changes `package.json`, so its run is never records-only.
 
    The version-bump PR lands directly (one up-to-date green PR), merged by the session that holds the
-   owner's yes, never through the train; tag the resulting `main` commit when its push run is full and
-   green.
+   owner's yes, never through the train; tag the resulting `main` commit when its push run is full or
+   proven, and green.
 
 6. **Built artifacts** (CI's `builds` job; run them if it has not run), in a fresh checkout of the
    release branch with its own `npm ci` (`bash scripts/cloud-setup.sh`;
@@ -167,7 +167,7 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
 
 - **Tag the moment the bump commit's CI is green, then prove the embed URL.** A tag pushed earlier
   fails "Guard the release" and publishes nothing: wait for the CI run, then
-  `gh run rerun <id> --failed`. `deploy.yml` pins `https://archlang.uk/arch-plan.js` and the `/embed`
+  `gh run rerun <id> --failed` for `release.yml`'s run and `publish-openvsx.yml`'s. `deploy.yml` pins `https://archlang.uk/arch-plan.js` and the `/embed`
   recipe to package.json's version on jsDelivr, so it holds the docs deploy while npm lacks that core
   (a warning, an error after 6 hours); the tag's `redeploy` job requests a trusted-main deploy once
   the core is on npm. By hand, run
@@ -194,7 +194,7 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
   visible (never delete its retry loop, `docs/backlog.md` 4.7); a Sigstore 409 (`npm error code
   TLOG_CREATE_ENTRY_ERROR … an equivalent entry already exists in the transparency log`); and the
   npm visibility race (npm shows a new version about 3 minutes after `npm publish` returns; the
-  registry and 3D jobs poll up to 10 minutes). Check `npm view` only
+  shim job polls about 8 minutes, the registry step and the 3D job 10). Check `npm view` only
   after the race, and rerun a failed "Publish the core" job only once `npm view` answers for the core,
   or it tries to publish the same version again.
 - **Confirm the registry entry is live.** After the registry publish, read the entry and check that

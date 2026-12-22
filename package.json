@@ -203,6 +203,16 @@
     "tsup": {
       "esbuild": "^0.28.2"
     },
+    "@vscode/vsce": {
+      "minimatch": "^11.0.8"
+    },
+    "test-exclude": {
+      "glob": "^14.0.6",
+      "minimatch": "^11.0.8"
+    },
+    "vitest": {
+      "tinypool": "^2.1.2"
+    },
     "@azure/identity": {
       "@azure/msal-node": "^7.1.1"
     }

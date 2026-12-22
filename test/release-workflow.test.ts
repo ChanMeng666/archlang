@@ -11,7 +11,7 @@ const testDist = JSON.parse(read("package.json")).scripts["test:dist"] as string
 const release = read(".github/workflows/release.yml");
 
 /** A test that looks for a built `dist/`, or packs a package, checks less or nothing without a build. */
-const READS_BUILD = /existsSync\([^\n]*\bdist\b|\bHAS_DIST\b|"pack"/;
+const READS_BUILD = /existsSync\([^\n]*\bdist\b|\bHAS_DIST\b|"pack"/i;
 /** Files that match and need no build of this repository. */
 const NO_BUILD_NEEDED: Record<string, string> = {
   "test/receiver-install.test.ts": "packs a fixture it writes itself",

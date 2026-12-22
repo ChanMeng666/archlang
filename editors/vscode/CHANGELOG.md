@@ -14,6 +14,11 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+### Security
+
+- The bundled `semver` moves to 7.8.6, which fixes a slow range parse (GHSA-rfgr-cjwv-66j6). The extension only
+  checks the VS Code version against a fixed range, so it was not exposed.
+
 ## [0.61.0] - 2026-12-23
 
 ### Added
