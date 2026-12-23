@@ -1,6 +1,7 @@
 /**
  * The page's event sender (telemetry.ts, ruling RM-D86): the privacy guard, the compile debounce,
- * the first-edit events (card RM9.117, ruling RM-D216) and where the module may be loaded from
+ * the first-edit events (card RM9.117, ruling RM-D216), what the counts can and cannot answer
+ * (card RM9.223, `count-readings.ts`, the table in docs/hosting-and-domains.md) and where the module may be loaded from
  * (never the view path, never `embed.html`).
  */
 import { webcrypto } from "node:crypto";
@@ -30,7 +31,9 @@ import {
   type EventNavigator,
   mayCount,
 } from "../src/telemetry.js";
-import { EVENT_PATH } from "../worker/event-core.js";
+import { EVENT_NAMES, EVENT_PATH, eventPoint, readEvent } from "../worker/event-core.js";
+import { landingClass, landingPoint } from "../worker/landing-core.js";
+import { loadRatio, misread, type Point, pointsOf, type Source, type Step, UNANSWERABLE } from "./count-readings.js";
 
 // Node 18 has no global Web Crypto (`globalThis.crypto`); the page always does. As in source-digest.test.ts.
 (globalThis as { crypto?: unknown }).crypto ??= webcrypto;
@@ -340,8 +343,13 @@ describe("first edits, wired: the editor's updates, set documents and compiles i
   const LINKED = SAMPLES[0]!.source.replace("size 4500x5400", "size 4700x5400"); // someone's plan
   const lanewayHouse = readFileSync(exampleFile(".", "laneway-house") as string, "utf8").replace(/\r\n?/g, "\n");
 
-  function editor(doc: string, linkSrc: string | null, lookup: typeof bundledName = bundledName) {
-    const h = harness();
+  function editor(
+    doc: string,
+    linkSrc: string | null,
+    lookup: typeof bundledName = bundledName,
+    nav: Partial<EventNavigator> = {},
+  ) {
+    const h = harness(nav);
     const lookups: Promise<unknown>[] = [];
     const nameOf: typeof bundledName = (text, builtIns) => {
       const p = lookup(text, builtIns);
@@ -652,6 +660,235 @@ describe("first edits, wired: the editor's updates, set documents and compiles i
     firsts.replaced("b");
     await new Promise((r) => setTimeout(r, 80));
     expect(bodies(h)).toEqual([{ e: "example_open", from: "laneway-house" }]);
+  });
+
+  describe("what the counts can and cannot answer (card RM9.223): synthetic loads, replayed", () => {
+    const DAY = "2026-01-05";
+    const DRAFT = `${LINKED}\n# a saved draft\n`; // neither bundled nor the link's
+    const FIRST_ROOM = SAMPLES[0]!.source;
+
+    /** One page load, each step kept with the points the Worker would store for what it sent. */
+    async function load(name: string, doc: string, linkSrc: string | null, nav: Partial<EventNavigator> = {}) {
+      const ed = editor(doc, linkSrc, bundledName, nav);
+      const steps: Step[] = [];
+      let seen = 0;
+      const step = async (did: Step["did"], act: () => void = () => undefined) => {
+        act();
+        await ed.settle();
+        const points = bodies(ed.h)
+          .slice(seen)
+          .map((body): Point => {
+            const ev = readEvent(body, (c) => c === "E_PARSE");
+            expect(ev, `the Worker takes ${JSON.stringify(body)}`).not.toBeNull();
+            return { dataset: "EVENTS", blobs: eventPoint(ev!, DAY).blobs };
+          });
+        seen = ed.h.sent.length;
+        steps.push({ load: name, did, points });
+      };
+      await step("open");
+      return {
+        steps,
+        type: (insert: string) => step("type", () => ed.type(insert)),
+        set: (src: string) => step("set", () => ed.set(src)),
+        undo: () => step("undo", () => void ed.undo()),
+        /** The editor's text compiles, and the page is then still for long enough to count it. */
+        compile: (ok = true) =>
+          step("compile", () => {
+            ed.lands(ed.text(), ok);
+            ed.h.events.compiled(ok ? "ok" : "error", ok ? [] : ["E_PARSE"]);
+            ed.h.advance(COMPILE_IDLE_MS);
+          }),
+      };
+    }
+    type Load = Awaited<ReturnType<typeof load>>;
+    /** A listed link followed by a browser: the one point its redirect writes. */
+    const landing = (name: string): Step => ({
+      load: name,
+      did: "land",
+      points: [
+        { dataset: "LANDINGS", blobs: landingPoint("readme", landingClass("Mozilla/5.0", "navigate"), DAY).blobs },
+      ],
+    });
+    /** A first edit that compiles. */
+    const edit = async (l: Load) => {
+      await l.type("\n");
+      await l.compile();
+    };
+    /** What each step sent, as `event word`, in order. */
+    const sentBy = (steps: readonly Step[]) =>
+      steps.map((s) => [s.did, ...s.points.map((p) => `${p.blobs[0]} ${p.blobs[1]}`)].join(": "));
+
+    it("an example, a shared plan and a draft each send their own open and edit; a draft has no open", async () => {
+      const example = await load("a", lanewayHouse, null);
+      const share = await load("b", LINKED, LINKED);
+      const draft = await load("c", DRAFT, null);
+      const empty = await load("d", "", null);
+      for (const l of [example, share, draft, empty]) await edit(l);
+      const after = (open: string[], from: Source) => [
+        ["open", ...open].join(": "),
+        "type",
+        `compile: edit_ok ${from}: compile ok`,
+      ];
+      expect(sentBy(example.steps)).toEqual(after(["example_open laneway-house"], "example"));
+      expect(sentBy(share.steps)).toEqual(after(["example_open share"], "share"));
+      expect(sentBy(draft.steps)).toEqual(after([], "blank"));
+      expect(sentBy(empty.steps)).toEqual(after([], "blank"));
+    });
+
+    it("another plan in the same page, a failure put right and an Undo send no second open and one edit", async () => {
+      const swapped = await load("a", LINKED, LINKED);
+      await swapped.set(lanewayHouse);
+      await edit(swapped);
+      expect(sentBy(swapped.steps)).toEqual([
+        "open: example_open share",
+        "set",
+        "type",
+        "compile: edit_ok example: compile ok",
+      ]);
+
+      const fixed = await load("b", lanewayHouse, null);
+      await fixed.type("x");
+      await fixed.compile(false);
+      await fixed.type("\n");
+      await fixed.compile();
+      await edit(fixed); // a second working edit: the same outcome within the window, nothing sent
+      expect(sentBy(fixed.steps)).toEqual([
+        "open: example_open laneway-house",
+        "type",
+        "compile: compile error",
+        "type",
+        "compile: edit_ok example: compile ok",
+        "type",
+        "compile",
+      ]);
+
+      const undone = await load("c", lanewayHouse, null);
+      await undone.type("x");
+      await undone.compile(false);
+      await undone.undo(); // back to the plan as opened: it compiles, and nothing was edited
+      await undone.compile();
+      expect(sentBy(undone.steps)).toEqual([
+        "open: example_open laneway-house",
+        "type",
+        "compile: compile error",
+        "undo",
+        "compile: compile ok",
+      ]);
+    });
+
+    it("a browser that asks not to be counted leaves no point at any step", async () => {
+      for (const nav of [{ globalPrivacyControl: true }, { doNotTrack: "1" }]) {
+        const l = await load("a", LINKED, LINKED, nav);
+        await l.set(lanewayHouse);
+        await edit(l);
+        expect(pointsOf(l.steps), JSON.stringify(nav)).toEqual([]);
+        expect(loadRatio(pointsOf(l.steps), "share")).toBe("missing"); // not a load that failed
+      }
+    });
+
+    it("each source's ratio is over its own opens; blank, and any source with no opens, is missing", async () => {
+      const loads: Step[] = [];
+      // Three example loads, one of them edited; two shared, both edited; four drafts, all edited.
+      for (const [doc, link, edited] of [
+        [lanewayHouse, null, true],
+        [lanewayHouse, null, false],
+        [FIRST_ROOM, null, false],
+        [LINKED, LINKED, true],
+        [LINKED, LINKED, true],
+        ...Array.from({ length: 4 }, () => [DRAFT, null, true] as const),
+      ] as const) {
+        const l = await load(String(loads.length), doc, link);
+        if (edited) await edit(l);
+        loads.push(...l.steps);
+      }
+      const points = pointsOf(loads);
+      expect(loadRatio(points, "example")).toBe(1 / 3);
+      expect(loadRatio(points, "share")).toBe(1);
+      expect(loadRatio(points, "blank")).toBe("missing");
+      // Opened and never edited is a measured 0; never opened is a gap.
+      const opened = pointsOf((await load("z", lanewayHouse, null)).steps);
+      expect(loadRatio(opened, "example")).toBe(0);
+      expect(loadRatio(opened, "share")).toBe("missing");
+      expect(loadRatio([], "example")).toBe("missing");
+    });
+
+    it("two loads are no return visit: one person twice and two people once leave the same points", async () => {
+      const visit = async (who: string) => {
+        const l = await load(who, LINKED, LINKED);
+        await edit(l);
+        return l.steps;
+      };
+      const onePerson = [...(await visit("ann-1")), ...(await visit("ann-2"))];
+      const twoPeople = [...(await visit("ann-1")), ...(await visit("bob-1"))];
+      expect(pointsOf(onePerson)).toEqual(pointsOf(twoPeople));
+      expect(pointsOf(onePerson).filter((p) => p.blobs[0] === "edit_ok")).toHaveLength(2); // the "return"
+      // The step at fault is the second load's opening, whoever it was.
+      expect(misread("return", onePerson)?.step).toBe(3);
+      expect(onePerson[3]).toMatchObject({ load: "ann-2", did: "open" });
+      expect(misread("return", twoPeople)?.step).toBe(3);
+      expect(misread("return", onePerson.slice(0, 3))).toBeNull(); // one load: nothing was joined
+    });
+
+    it("an open and a later edit are no funnel once the plan was changed in between", async () => {
+      // A link opened, an example picked, the example edited: one source's ratio passes 1, the other's is 0.
+      const stays = await load("a", lanewayHouse, null);
+      await edit(stays);
+      const switches = await load("b", LINKED, LINKED);
+      await switches.set(lanewayHouse);
+      await edit(switches);
+      const both = pointsOf([...stays.steps, ...switches.steps]);
+      expect(loadRatio(both, "example")).toBe(2);
+      expect(loadRatio(both, "share")).toBe(0);
+      expect(misread("funnel", switches.steps)?.step).toBe(1);
+      expect(switches.steps[1]).toEqual({ load: "b", did: "set", points: [] }); // the counts never see it
+      expect(misread("funnel", stays.steps)).toBeNull();
+      // From one example to another even the words agree: the same points as staying with the first.
+      const another = await load("c", lanewayHouse, null);
+      await another.set(FIRST_ROOM);
+      await edit(another);
+      expect(pointsOf(another.steps)).toEqual(pointsOf(stays.steps));
+      expect(misread("funnel", another.steps)?.step).toBe(1);
+      // One load's open with another load's edit is no funnel either.
+      const looked = await load("d", lanewayHouse, null);
+      const drafted = await load("e", DRAFT, null);
+      await edit(drafted);
+      expect(misread("funnel", [...looked.steps, ...drafted.steps])?.step).toBe(1);
+    });
+
+    it("a followed link is no delivery: the landing is the same whether a plan was edited or the page left", async () => {
+      const l = await load("a", lanewayHouse, null);
+      await edit(l);
+      const worked = [landing("a"), ...l.steps];
+      const left: Step[] = [landing("a"), { load: "a", did: "leave", points: [] }];
+      const landings = (steps: readonly Step[]) => pointsOf(steps).filter((p) => p.dataset === "LANDINGS");
+      expect(landings(worked)).toEqual([{ dataset: "LANDINGS", blobs: ["readme", "human", DAY] }]);
+      expect(landings(left)).toEqual(landings(worked));
+      expect(misread("delivery", worked)?.step).toBe(0);
+      expect(misread("delivery", left)?.step).toBe(0);
+      expect(misread("delivery", l.steps)).toBeNull(); // no landing is being read
+    });
+
+    it("the published table reads every event the page may send, and says No to exactly those three", () => {
+      const doc = readFileSync("docs/hosting-and-domains.md", "utf8").replace(/\r\n?/g, "\n");
+      const from = doc.indexOf("| Question | Counts read |");
+      expect(from).toBeGreaterThan(0);
+      const rows = doc
+        .slice(from, doc.indexOf("\n\n", from))
+        .split("\n")
+        .slice(2)
+        .map((line) =>
+          line
+            .split("|")
+            .slice(1, -1)
+            .map((cell) => cell.trim()),
+        );
+      for (const row of rows) expect(row, row[0]).toHaveLength(4);
+      const no = rows.filter((row) => row[2] === "No");
+      expect(no.map((row) => row[0])).toEqual(Object.values(UNANSWERABLE));
+      expect(no.map((row) => row[1])).toEqual(["none", "none", "none"]);
+      const read = new Set(rows.flatMap((row) => row[1]!.split("`").filter((_, i) => i % 2 === 1)));
+      expect([...read].sort()).toEqual([...EVENT_NAMES, "landing"].sort());
+    });
   });
 });
 

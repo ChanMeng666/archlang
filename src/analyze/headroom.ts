@@ -196,6 +196,9 @@ function bandNear(h: number, d: number): number {
 }
 
 function patchOf(ring: readonly Point[], z: readonly number[], roof?: RRoof, face?: RRoofSurface): Patch {
+  // The same ring work for ordinary, joined and carried linings. Pay before the coordinate
+  // lists and the corner lookups, including on rectangles with no explicit roof edges.
+  charge(5 * ring.length);
   const xs = ring.map((p) => p.x);
   const ys = ring.map((p) => p.y);
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
@@ -399,7 +402,11 @@ function storeyOf(ir: ResolvedPlan, cap: number, layers?: RoofLayers): Storey {
   const followed = new Set<string>();
   charge(ir.elements.length);
   const roofs = ir.elements.filter(standingRoof);
-  const lined = roofs.filter((r) => r._follows !== undefined && r.surfaces?.some((s) => s.kind === "ceiling"));
+  const lined = roofs.filter((r) => {
+    // Cover the surface scan before even the first search for a lining.
+    charge(r.surfaces?.length ?? 0);
+    return r._follows !== undefined && r.surfaces?.some((s) => s.kind === "ceiling");
+  });
   // One lining meets no other, so a storey with fewer than two pays nothing for the valleys.
   // A dormer is read by the same join, whatever stands beside its roof.
   const { meetings, surfaces } =
@@ -416,11 +423,10 @@ function storeyOf(ir: ResolvedPlan, cap: number, layers?: RoofLayers): Storey {
       const byWall = roof._follows !== undefined && roof.edges !== undefined;
       if (byWall) charge(5 * (roof.surfaces?.length ?? 0));
       const polygon = meeting.has(roof) || (byWall && roof.surfaces?.some((s) => !axisRectangle(s.ring)));
-      for (const s of (meeting.has(roof) || roof.dormers ? surfaces?.get(roof) : roof.surfaces) ?? [])
-        if (s.kind === "ceiling") {
-          if (byWall || polygon) charge(5 * s.ring.length);
-          patches.push(patchOf(s.ring, s.z, roof, polygon ? s : undefined));
-        }
+      const faces = meeting.has(roof) || roof.dormers ? surfaces?.get(roof) : roof.surfaces;
+      if (faces !== roof.surfaces) charge(faces?.length ?? 0);
+      for (const s of faces ?? [])
+        if (s.kind === "ceiling") patches.push(patchOf(s.ring, s.z, roof, polygon ? s : undefined));
     }
     if (e.kind === "void") voids.push(e as RVoid);
   }
@@ -470,19 +476,29 @@ function cuttersOf(ir: ResolvedPlan, voids: readonly RVoid[], bearings: readonly
     cutter.enclosure = enclosureOf(ir, wall, outer, cutter.box, bearings);
     if (cutter.enclosure?.owner) cutter.rings = [outer];
   }
-  for (const v of voids)
-    for (const r of v.parts ?? [v]) {
+  for (const v of voids) {
+    // As in WoFlV, each part costs a rectangle and its four corners.
+    const parts = v.parts ?? [v];
+    charge(8 * parts.length);
+    for (const r of parts) {
       const b = rectOf(r);
       cutters.push({ rings: [rectRing(b)], box: [b.x, b.y, b.x + b.w, b.y + b.h], curved: false });
     }
+  }
   return cutters;
 }
 
 /** The storey as a room under the carried roofs `over` reads it: their surfaces instead of its own linings. */
 function carriedStorey(st: Storey, ir: ResolvedPlan, over: readonly CarriedRoof[]): Storey {
+  charge(over.length);
+  const patches: Patch[] = [];
+  for (const c of over) {
+    charge(c.surfaces.length);
+    for (const s of c.surfaces) patches.push(patchOf(s.ring, s.z));
+  }
   return {
     cap: Math.min(st.cap, ceilingOf(ir)?.clearHeight ?? Number.POSITIVE_INFINITY),
-    patches: over.flatMap((c) => c.surfaces.map((s) => patchOf(s.ring, s.z))),
+    patches,
     // Two roofs over one floor, whichever part of either is over it.
     overlaps: sharedBoxes(over.map(({ box: [x0, y0, x1, y1] }) => ({ x0, y0, x1, y1 }))),
     seams: [],

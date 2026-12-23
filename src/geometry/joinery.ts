@@ -196,6 +196,11 @@ interface Tagged {
   edgeIndex: number;
   edge: Edge;
   bbox: GridBox;
+  /** Earlier arc with this exact box. Only the last needs a place in the split index. */
+  previous?: number;
+  indexedByLater?: boolean;
+  /** This arc is cheaper to check once against each other edge than to put in every cell. */
+  wide?: boolean;
   /** Split parameters in `(0, 1)`, with the interned point each one lands on. */
   splits: Array<{ t: number; p: Point }>;
 }
@@ -243,6 +248,18 @@ const inGrownBox = (p: Point, b: GridBox): boolean =>
  */
 const boxesOverlap = (a: GridBox, b: GridBox): boolean =>
   a.minX <= b.maxX + SNAP_MM && b.minX <= a.maxX + SNAP_MM && a.minY <= b.maxY + SNAP_MM && b.minY <= a.maxY + SNAP_MM;
+
+/** Would the grid return b for this grown query? Test the same inclusive cell ranges for
+ * an arc kept out of the buckets. An overflow entry belongs to every query. */
+function sharesCell(query: GridBox, b: GridBox, size: number): boolean {
+  return (
+    (Math.floor(query.minX / size) <= Math.floor(b.maxX / size) &&
+      Math.floor(query.maxX / size) >= Math.floor(b.minX / size) &&
+      Math.floor(query.minY / size) <= Math.floor(b.maxY / size) &&
+      Math.floor(query.maxY / size) >= Math.floor(b.minY / size)) ||
+    overflows(b, size)
+  );
+}
 
 /** A point's parameter along an edge: the projection for a line, the angle for an arc. */
 function paramOf(e: Edge, p: Point): number {
@@ -322,22 +339,29 @@ function addSplit(t: Tagged, p: Point, seen: Map<Tagged, Set<Point>>): void {
   // {@link SCAN_SPLITS} the edge's points are kept in a set, since scanning them all for each new
   // one costs the square of an edge's crossings (card RM9.130: an edge crossed 900 times scanned
   // 1.45 billion entries). The same question, and the splits are pushed in the same order.
+  let set: Set<Point> | undefined;
   if (t.splits.length < SCAN_SPLITS) {
     for (const s of t.splits) if (s.p === p) return;
   } else {
-    let set = seen.get(t);
+    set = seen.get(t);
     if (set === undefined) {
       set = new Set(t.splits.map((s) => s.p));
       seen.set(t, set);
     }
     if (set.has(p)) return;
-    set.add(p);
   }
+  // Only a new interior split makes another sub-arc and curve key. Pay before retaining it.
+  if (t.edge.t === "arc") chargeDraw(2, ARC_SPLIT_WORK);
+  set?.add(p);
   t.splits.push({ t: param, p });
 }
 
 /** The splits an edge scans before it keeps their points in a set ({@link addSplit}). */
 const SCAN_SPLITS = 16;
+
+/** In split units (about 1 µs each). On 300 overlapping semicircles of radius 1 m, grouping
+ * alone took about 4 µs per extra arc, besides building the arc and recording its split. */
+const ARC_SPLIT_WORK = 5;
 
 /**
  * The universe's sub-edges after every mutual crossing has been cut in. Each candidate pair the
@@ -348,22 +372,47 @@ const SCAN_SPLITS = 16;
  * RM9.130), each before it is done: one unit for each index cell an edge's box fills, before any is
  * filled (one for an edge the index keeps in its overflow list instead); an eighth of one, rounded
  * up per query, for each cell, key or entry a query reads past its own cells, each before its read
- * (see below); an eighth of one,
- * rounded up, for an edge's candidate pairs' box tests, once its candidates are collected; and one for
- * each pair whose boxes meet, before it is intersected (the crossings it finds are what the split
- * allocates). A cell and a pair intersected each hold some 130 to 150 bytes; eight box tests take
- * about as long as one pair intersected. Not charged: the entries a query visits inside its own range
- * once per cell it shares with them, beyond the candidates they yield.
+ * (see below); an eighth per candidate, rounded up, before collecting it; and one for each
+ * pair whose boxes meet, before it is intersected. An arc's direct walk also pays an eighth per
+ * entry it reads, even on a second visit in another shared cell (RM9.182). A straight edge still
+ * pays nothing for visits inside its own range beyond the candidates they yield. Checking a wide
+ * arc for a shared cell costs an eighth per entry read, in place of filling and walking its cells.
  */
-function splitAll(universe: Tagged[], intern: PointInterner, work: CompileWork | undefined): Tagged[] {
+function splitAll(universe: Tagged[], intern: PointInterner, work: CompileWork | undefined): Edge[] {
+  // Pay the first slot per edge before building the index. Coincident arc boxes share all their
+  // cells: link them newest first, keeping the last index in each bucket. This is only a spatial
+  // shortcut. Even two different curves with the same box get their own exact intersection tests.
+  chargeDraw(2, universe.length);
   const index = new GridIndex<number>(spanCell(universe.map((t) => t.bbox)));
-  let cells = 0;
-  for (const t of universe) cells += cellsFilled(t.bbox, index.cellSize);
-  chargeDraw(2, cells);
-  for (let i = 0; i < universe.length; i++) index.insert(universe[i]!.bbox, i);
+  const last = new Map<string, number>();
+  let extra = 0;
+  for (const [i, t] of universe.entries()) {
+    const cells = cellsFilled(t.bbox, index.cellSize);
+    if (t.edge.t === "arc") {
+      // Nested arcs can share thousands of cells without sharing a point. If even inserting
+      // this box costs more than one check per edge, keep it in a separate ordered list.
+      t.wide = cells > universe.length;
+      const b = t.bbox;
+      const key = `${b.minX}|${b.minY}|${b.maxX}|${b.maxY}`;
+      const prev = last.get(key);
+      last.set(key, i);
+      if (prev !== undefined) {
+        universe[prev]!.indexedByLater = true;
+        t.previous = prev;
+        continue;
+      }
+    }
+    if (!t.wide) extra += cells - 1;
+  }
+  chargeDraw(2, extra);
+  const wide: number[] = [];
+  for (const [i, t] of universe.entries()) {
+    if (t.indexedByLater) continue;
+    if (t.wide) wide.push(i);
+    else index.insert(t.bbox, i);
+  }
 
-  // One reused candidate buffer and a stamp array, so the pair scan allocates NOTHING per
-  // edge. `forEach` visits an item once per shared cell; the stamp collapses those
+  // Reuse one candidate buffer. An item can appear in every shared cell. The stamp collapses those
   // repeats without a `Set`, and the sort restores the canonical (index) order the
   // interner's first-registration-wins rule depends on.
   const stamp = new Int32Array(universe.length).fill(-1);
@@ -394,28 +443,53 @@ function splitAll(universe: Tagged[], intern: PointInterner, work: CompileWork |
     grown.maxY = a.bbox.maxY + SNAP_MM;
     // The walk, an eighth a read, rounded up per query, each charged before the read it pays for. An
     // edge's own cells were charged as it was inserted, and its grown box walks at most a ring of cells
-    // more. Past that: every query visits the whole overflow list; an edge on that list walks a range
-    // its insert did not pay for; and a query whose range has more cells than the index has buckets
-    // takes the fallback, whose key reads and bucket visits `forEach` reports to `pay` as it goes.
+    // more. Overflow and shared boxes didn't pay for a range at insertion. On the fallback
+    // `forEach` reports key reads and bucket visits to `pay`. Its overflow list is separate.
     eighths = 0;
     paid = 0;
-    const fallback = index.takesFallback(grown);
-    if (!fallback && overflows(a.bbox, index.cellSize)) pay(index.rangeCells(grown));
-    pay(index.overflowSize);
-    index.forEach(
-      grown,
-      (j) => {
-        if (j <= i || stamp[j] === i) return;
-        stamp[j] = i;
-        candidates.push(j);
-      },
-      fallback ? pay : undefined,
-    );
+    const collect = (j: number): void => {
+      if (j <= i || stamp[j] === i) return;
+      stamp[j] = i;
+      // One unit buys the next eight distinct candidates, including the first, before the push.
+      for (let k = j; k > i; k = universe[k]!.previous ?? -1) {
+        if (candidates.length % 8 === 0) chargeDraw(2, 1);
+        candidates.push(k);
+      }
+    };
+    // A wide arc checks later edges in the universe. A bucketed edge checks just the later
+    // wide arcs here. Only the last index of each shared box expands its chain in collect().
+    // Use the grid's cell test so the candidate pairs (including near misses) stay identical.
+    const end = a.wide ? universe.length : wide.length;
+    const start = a.wide ? i + 1 : 0;
+    for (let k = end - 1; k >= start; k--) {
+      pay(1);
+      const j = a.wide ? k : wide[k]!;
+      if (j <= i) break;
+      const b = universe[j]!;
+      if (!b.indexedByLater && sharesCell(grown, b.bbox, index.cellSize)) collect(j);
+    }
+    if (!a.wide) {
+      const fallback = index.takesFallback(grown);
+      if (!fallback && (a.indexedByLater || overflows(a.bbox, index.cellSize))) pay(index.rangeCells(grown));
+      if (!fallback && a.edge.t === "arc") {
+        // A semicircle's box can cover hundreds of cells set by its short end caps. Read each
+        // bucket (including overflow) backwards: indices increase on insertion, so once we reach
+        // i all remaining pairs were already handled. Pay only for entries actually visited.
+        index.forEachBucket(grown, (bucket) => {
+          for (let k = bucket.length - 1; k >= 0; k--) {
+            pay(1);
+            const j = bucket[k]!;
+            if (j <= i) break;
+            collect(j);
+          }
+        });
+      } else {
+        pay(index.overflowSize);
+        index.forEach(grown, collect, fallback ? pay : undefined);
+      }
+    }
     candidates.sort((x, y) => x - y);
     if (work) work.joinerySplitTests += candidates.length;
-    // Each candidate's box test is an eighth of a unit, charged for the list before any is tested, and
-    // each pair whose boxes meet a whole one, before it is intersected and its crossings cut in.
-    chargeDraw(2, (candidates.length + 7) >> 3);
     for (const j of candidates) {
       const b = universe[j]!;
       if (!boxesOverlap(a.bbox, b.bbox)) continue;
@@ -434,10 +508,12 @@ function splitAll(universe: Tagged[], intern: PointInterner, work: CompileWork |
     }
   }
 
-  const out: Tagged[] = [];
+  // Only the edges go on to grouping. Rebuilding tags and bounding boxes here would compute
+  // all four axis extremes of every new arc for a box nobody reads.
+  const out: Edge[] = [];
   for (const t of universe) {
     if (t.splits.length === 0) {
-      out.push(t);
+      out.push(t.edge);
       continue;
     }
     t.splits.sort((x, y) => x.t - y.t);
@@ -451,7 +527,7 @@ function splitAll(universe: Tagged[], intern: PointInterner, work: CompileWork |
           ? { t: "line", a: from.p, b: to.p }
           : { t: "arc", arc: { ...subArc(t.edge.arc, from.t, to.t), a: from.p, b: to.p } };
       if (edgeIsNull(sub)) continue;
-      out.push({ ...t, edge: sub, bbox: edgeBBox(sub), splits: [] });
+      out.push(sub);
     }
   }
   return out;
@@ -845,10 +921,7 @@ export function joinWalls(
   // GROUP the sub-edges by canonical key. This is the deduplication (a face two walls
   // share is emitted once) and it happens BEFORE classification, so N coincident sub-edges
   // cost one pair of readings rather than N.
-  const edgeGroups = groupEdges(
-    pieces.map((t) => t.edge),
-    key,
-  );
+  const edgeGroups = groupEdges(pieces, key);
 
   const classified = classify(edgeGroups, wallsSorted, cutsSorted, faces, work);
 
