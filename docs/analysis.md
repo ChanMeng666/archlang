@@ -1630,10 +1630,47 @@ rows above. The main sections are listed below.
 | `lets` | the bound names whose binding changed (a `let` anywhere, a `for` variable's range, the argument a component parameter is given), and those whose binding reads one (`reads`); `before`/`after` are the `let`'s text as written when there is one |
 | `changed[]` | every element that changed: rooms, openings and walls as `diffPlans` classifies them (`moved`, `resized`, `rehosted`, `rethickened`, `relabeled`, `added`, `removed`); other kinds, and a door that slid along a wall that did not move, from their resolved position (`moved`, `resized`, `changed`). Elements pair by id. A wall from `walls from rooms` whose rooms were renamed pairs by its centreline. Furniture with no written id pairs by its statement and then its geometry (see the limits below). Roofs and roof windows pair by their geometry, so one written ahead of the others is the only row. `id` is the after side's, and a `removed` row's is the before side's |
 | `changed[].why` | the chain from the element back to what changed first: each step names the dependency it followed (`on`, `host`, `axis`, `param` (a name the element or its `place … at` reads), and `joins` for a re-hosted opening only: a room whose change moved the spaces it joins) and how that dependency changed. Where several dependencies changed, the chain takes the first, in that edge order and then by id in code-unit order, that leads to a root, else the first that changed: an order, not a judgement of which cause mattered most. `root` says how the chain ends: `let` (a binding's text changed), `edited` (that element's own statement changed), `axis`, or `unexplained` (no recorded dependency reaches a change) |
-| `held[]` | elements that did not change although a dependency did (`because`): the "should it have followed?" signal. A relabel never makes a dependant held, and an element that moved at all, even within `diffPlans`' 10 mm tolerance, is not held. A wall or piece that lay on a room edge (its before-side `contacts`) is held when that edge's line moved and the element still stands exactly on the line it lay on: the step is `via: "contact"`, named as the datum (`a.right`), with `contact: { room, edge, axis, stayed_mm, moved_to_mm, gap_mm }`. An edge that only grew or shrank along its own line has not moved; a wall `diffPlans` calls `moved` or `resized` is under `changed`, so it is never held. A derived wall whose rooms were renamed is not listed here either, even when it stayed while a room beside it was resized. One line per held row; edges that moved to the same line share it (`a.right / b.left`). When the before side's contacts were truncated, `contacts_truncated: true` and a note under Held say `held` may be incomplete |
+| `held[]` | elements that did not change although a dependency did (`because`): the "should it have followed?" signal. A relabel never makes a dependant held, and an element that moved at all, even within `diffPlans`' 10 mm tolerance, is not held. A wall or piece that lay on a room edge (its before-side `contacts`) is held when that edge's line moved and the element still stands exactly on the line it lay on: the step is `via: "contact"`, named as the datum (`a.right`), with `contact: { room, edge, axis, stayed_mm, moved_to_mm, gap_mm }`. An edge that only grew or shrank along its own line has not moved; a wall `diffPlans` calls `moved` or `resized` is under `changed`, so it is never held. A derived wall whose own name changed is not listed here either, even when it stayed while a room beside it was resized. One line per held row; edges that moved to the same line share it (`a.right / b.left`). When the before side's contacts were truncated, `contacts_truncated: true` and a note under Held say `held` may be incomplete |
 | `diagnostics` | `broke` (only after), `healed` (only before) and `unchanged_count`, matched by code, element (for furniture with no written id, its statement) and storey over the compile and lint diagnostics of both sides |
 | `id_deltas` | optional translation of automatic ids on every storey, described below |
 | `roofs`, `roof_windows` | the roofs and roof windows that changed on **every storey**, each present only when it has a row: `diffPlans`' `roofs` and `roofWindows` entries as they are ([language reference](language-reference.md#comparing-two-plans--diffplans)), with the `level`. The report's text lists those above the lowest storey under `Roofs on other storeys`. `roofs_omitted: "budget"` means they were not compared |
+| `coverage` | on every report, the storeys each part above compared, described below |
+
+`coverage.storeys` gives each side's `level` numbers, lowest first (`[null]` for a plan without
+`level` blocks, `null` for a side that does not resolve). Each part then has a `status`:
+
+| `status` | What a storey with no row means |
+|---|---|
+| `compared` | on a storey in the part's `before` and `after`: compared, and the same as that part reads it (`not_read` names what it does not). On a storey in its `not_compared`: nothing is known |
+| `not_compared` | nothing is known: the comparison ran out of its step budget (`reason: "budget"`), or it pairs storeys by number and no number is on both sides (`"no_common_storey"`) |
+| `unresolved` | a side does not resolve, so nothing was compared. `diagnostics` still lists the errors only one side has, under `broke` for the after side and `healed` for the before side; one both share is in `unchanged_count` |
+
+The parts are `elements` (`changed`, `held`, `unknown` and `lock`; the lowest storey of each side),
+`totals` (the same storey), `roofs` (with `roof_windows`), `diagnostics` and `keeps` (every storey), and
+`id_deltas` (every storey both sides have). When the two lowest storeys have different numbers,
+`elements` names both: they were compared with each other. A side that does not parse returns only its
+diagnostics, with no `coverage`.
+
+An edit of only what `not_read` names has no row, though the storey was compared:
+
+| `not_read` | What an edit there leaves out |
+|---|---|
+| `elements` | of a wall, everything but its line, closure and thickness: `wall.category`, `wall.height`, `wall.material` (with its scale and angle), `wall.retaining`, `wall.status` (`existing` against `new`); `wall.demolished`, all of a wall marked `status demolish` (marking one is a `removed`); `wall.within_tolerance`, a line that moved 10 mm or less |
+| `roofs` | of a roof, everything but its outline, the directions its planes fall, its pitch, eaves and highest point, and of a roof window everything but its host, place and size: `roof.ceiling`, `roof.edges` (the `edges` words, and how the planes they give divide the outline), `roof.status`; `roof.demolished`, all of one marked `status demolish`; `roof.within_tolerance`, 10 mm or 0.05° |
+
+`changed[]` also reads the roofs of the lowest storey, and shows those edits where it pairs a roof with
+itself. So when each side has one storey, with the same number, `roofs.not_read` is only
+`roof.demolished_one_side`: a roof or roof window already marked that only one side has.
+
+The text carries the section after `Changed` when a side has several storeys, when the two sides' storeys
+have different numbers, or when a budget ran out:
+
+```text
+Changed (0): none
+Storeys compared:
+  level 1 (NOT level 2): rooms, walls (line and thickness of those not demolished), openings, furniture and all other elements but roofs, held, locks, floor area totals
+  levels 1, 2: roofs and roof windows (outline, planes, place and size of those not demolished), diagnostics, keeps, automatic ids
+```
 
 Every element is named as `describe()` names it; a wall `walls from rooms` derived is named by its
 rooms (`the partition between "a" and "b"`), an `open between` opening by its clause, never by an
@@ -1741,7 +1778,7 @@ partial list replacement or several coordinates edited together can stay undecid
 - **Only the lowest storey** contributes to `changed[]` and `held[]`, as in the top-level
   facts of `describe()`. Diagnostics, `id_deltas`, `roofs` and `roof_windows` cover every storey.
   So `Changed (0): none` on a multi-storey plan says nothing about an upper storey's rooms, walls,
-  openings or furniture.
+  openings or furniture. `coverage` and the text's `Storeys compared:` say so in the report itself.
 - **A bound name is one entry** however many places bind it: a component-local `let`, a loop
   variable and a top-level `let` of the same name are not told apart, and a name that reads a
   changed one counts as changed even when its value did not (PS4.7). A component parameter an

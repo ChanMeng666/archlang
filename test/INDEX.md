@@ -336,8 +336,9 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/ignore-generators.test.ts` — The root `.ignore` hides every whole-file generated artifact from search, and none of its lines is dead.
 - `test/impact-byte-identity.test.ts` — Automatic id reporting preserves impact bytes across unchanged ids. Imports `test/helpers/impact-digest.ts`.
 - `test/impact-contacts.test.ts` — Contact dependency (plan-soundness card PS4.5): an authored wall or a furniture piece written at fixed coordinates that lies ON a rectangular room's edge records that contact in `describe --facts depends` (`elements[]... Imports `src/analyze/contacts.ts`, `src/index.ts`, `test/helpers/event-loop.ts`.
-- `test/impact-roofs.test.ts` — Card RM9.308: `impact` reports roofs and roof windows as `diffPlans` pairs them, on every storey. Imports `src/impact.ts`, `src/index.ts`, `src/registry.ts`.
-- `test/impact.test.ts` — `impact()` and `arch impact` (plan-soundness PS4.2): what changed and why, what held, what broke or healed, when one number changes. Imports `src/index.ts`, `test/helpers/cli.ts`, `test/helpers/keep-weak-law.ts`.
+- `test/impact-coverage.test.ts` — Card RM9.381 (#1909): `impact` says which storeys it compared. Imports `src/impact-coverage.ts`, `src/impact.ts`, `test/helpers/impact-coverage.ts`.
+- `test/impact-roofs.test.ts` — Card RM9.308: `impact` reports roofs and roof windows as `diffPlans` pairs them, on every storey. Imports `src/impact.ts`, `src/index.ts`, `src/registry.ts`, `test/helpers/impact-coverage.ts`.
+- `test/impact.test.ts` — `impact()` and `arch impact` (plan-soundness PS4.2): what changed and why, what held, what broke or healed, when one number changes. Imports `src/index.ts`, `test/helpers/cli.ts`, `test/helpers/impact-coverage.ts`, `test/helpers/keep-weak-law.ts`.
 - `test/imperial-input.test.ts` — Imperial input literals (preview-and-remodel card B5, decision D8): `12ft`, `6in` and `12ft6in` are length literals, converted exactly (1 in = 25.4 mm) and rounded half away from zero to a whole millimetre PER LITERAL... Imports `src/import.ts`, `src/index.ts`, `src/lexer.ts`, `src/num-format.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`.
 - `test/import-module-lets.test.ts` — An imported component sees its OWN module's plan-level `let`s (backlog M.5, owner decision: the old `E_UNKNOWN_REF` was a defect). Imports `src/expr.ts`, `src/index.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/world.ts`.
 - `test/import-openplan3d.test.ts` — `openPlan3dToArch` (`arch import --from openplan3d`): an OpenPlan3D plan in, ArchLang source and a report out. Imports `src/index.ts`, `src/ir.ts`, `src/vertical.ts`.
@@ -794,13 +795,14 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/helpers/handedness-survey.ts` — imports `src/scene.ts`, `src/theme.ts`.
 - `test/helpers/headroom-law.ts` — imports `src/world.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/law-digest.ts`, `test/tables/roof-lining-plans.ts`.
 - `test/helpers/id-handoff.ts` — imports `src/analyze.ts`, `src/index.ts`, `test/tables/id-deltas.ts`.
-- `test/helpers/impact-digest.ts` — imports `src/impact.ts`, `src/world.ts`, `test/helpers/byte-identity-digest.ts`, `test/tables/id-deltas.ts`.
+- `test/helpers/impact-coverage.ts` — imports `src/impact-coverage.ts`.
+- `test/helpers/impact-digest.ts` — imports `src/impact.ts`, `src/world.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/impact-coverage.ts`, `test/tables/id-deltas.ts`.
 - `test/helpers/interiors-meet.ts` — imports `src/ast.ts`.
 - `test/helpers/invert-roof-changes.ts` — imports `src/diff-roofs.ts`.
 - `test/helpers/joinery-laws.ts` — imports `src/ast.ts`, `src/geometry.ts`, `src/geometry/arc.ts`, `src/geometry/band.ts`, `src/geometry/intersect.ts`, `src/scene.ts`.
 - `test/helpers/keep-d4.ts` — imports `src/algebra/d4.ts`, `src/ast.ts`, `src/expr.ts`, `src/room-datums.ts`.
 - `test/helpers/keep-harness.ts` — imports `src/ast.ts`, `src/index.ts`, `src/parser.ts`, `test/helpers/af7-notes.ts`, `test/helpers/digest.ts`, `test/helpers/keep-weak-law.ts`, `test/helpers/validate-json-run.ts`.
-- `test/helpers/keep-weak-law.ts` — imports `src/cli/commands-analyze.ts`, `src/cli/io.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/digest.ts`, `test/helpers/validate-json-run.ts`.
+- `test/helpers/keep-weak-law.ts` — imports `src/cli/commands-analyze.ts`, `src/cli/io.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/digest.ts`, `test/helpers/impact-coverage.ts`, `test/helpers/validate-json-run.ts`.
 - `test/helpers/law-digest.ts` — imports `src/world.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/digest.ts`.
 - `test/helpers/legend-all-law.ts` — imports `src/world.ts`, `test/helpers/digest.ts`.
 - `test/helpers/net-area-oracle.ts` — imports `src/ast.ts`, `src/geometry/band.ts`, `src/geometry/polygon.ts`, `src/ir.ts`.

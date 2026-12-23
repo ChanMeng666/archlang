@@ -5081,7 +5081,8 @@ The returned `PlanDiff` reports:
   author can type, so it is named by its rooms (`name`, `derived: true`). Walls pair by
   that name first. A derived wall no name pairs, because its rooms were renamed, pairs with the one on
   the same centreline, so it has no row if it did not move; one renamed and moved is `removed` and
-  `added`. Two rooms that swap names keep the names paired, so their walls are reported. A wall placed by
+  `added`. When two rooms swap names and both
+  border the same third room, the names pair, so those walls are reported. A wall placed by
   relation (derived, or `wall … between`/`around`) that moved or resized while its rooms did
   lists those rooms in `follows`; a derived exterior ring follows every room that changed.
 - **`furniture`** — fixtures `added` / `removed`, by category.

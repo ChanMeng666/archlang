@@ -169,6 +169,8 @@ it("refuses the entire translation when expanded statement spans exhaust the bud
   const r = impact(copies(500), copies(501));
   expect(r.ok).toBe(true);
   expect(r.id_deltas).toEqual({ status: "undecided", reason: "budget" });
+  expect(r.coverage.id_deltas).toMatchObject({ status: "not_compared", reason: "budget" });
+  expect(r.coverage.roofs.status).toBe("compared");
   expect(translate(wire(r), ["column_1"])).toBeNull();
   expect(r.summary).toContain("Automatic ids undecided (comparison budget exhausted)");
 }, 30_000);

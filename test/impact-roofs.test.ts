@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { impact } from "../src/impact.js";
 import type { ElementDef } from "../src/index.js";
+import { withoutCoverage } from "./helpers/impact-coverage.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 
 const rect = (x0: number, y0: number, x1: number, y1: number) =>
@@ -125,7 +126,8 @@ describe("impact and roofs", () => {
     const src = upper(main(0), porch, win);
     const r = impact(src, `# revision\n${src}`);
     expect(Object.keys(r).filter((k) => k.startsWith("roof"))).toEqual([]);
-    expect(r.summary.filter((l) => /roof/i.test(l))).toEqual([]);
+    // The coverage (RM9.381) names roofs whether or not one changed.
+    expect(withoutCoverage(r).summary.filter((l) => /roof/i.test(l))).toEqual([]);
   });
 
   it("lowest storeys with different numbers: `changed` pairs by id, the lists by level", () => {
