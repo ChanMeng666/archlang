@@ -1,5 +1,5 @@
 /**
- * `roof overhang <mm> [wall <id>]` — or `roof polygon (x,y) (x,y) (x,y) …` — the eaves
+ * `roof overhang <mm> [verge <mm>] [wall <id>]` — or `roof polygon (x,y) (x,y) (x,y) …` — the eaves
  * projection line.
  *
  * ## What it is, and what it deliberately is not
@@ -297,6 +297,7 @@ function planesOf(
   ring: Point[],
   wall?: RWall,
   overhang = 0,
+  verge = overhang,
 ): Partial<RRoof> | undefined {
   const sl = (n.edges ?? n.slope)!;
   const diag = (code: string, why: string, span = n.span): undefined => {
@@ -386,7 +387,12 @@ function planesOf(
   const xs = v.map((p) => p.x);
   const ys = v.map((p) => p.y);
   const R = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-  const inset = (d: number) => [R[0]! + d, R[1]! + d, R[2]! - d, R[3]! - d];
+  // `d` past the outline's own projection, which a `verge` may make another one along the ridge.
+  const inset = (d: number) => {
+    const [dx, dy] =
+      dir === "x" ? [verge + d, overhang + d] : dir === "y" ? [overhang + d, verge + d] : [overhang + d, overhang + d];
+    return [R[0]! + dx, R[1]! + dy, R[2]! - dx, R[3]! - dy];
+  };
   const at = (c: number, b: number): Point => (ay ? { x: b, y: c } : { x: c, y: b });
   const out: RRoofSurface[] = [];
   /** The patches over rectangle `P` (x0, y0, x1, y1) whose support faces are `B`'s, `z0` high there. */
@@ -439,7 +445,7 @@ function planesOf(
     }
     if (fl !== undefined) patch(q0, q1, () => fl, { source: "flat", datum: { z: fl } });
   };
-  const face = wall ? inset(overhang) : R;
+  const face = wall ? inset(0) : R;
   const source = sl.eaves ? (wall ? "wall-face" : "edge") : "storey";
   const own = wall ? "wall-face" : "edge";
   // Each side's height and rise over run at its support line, `[smaller coordinate, larger]`.
@@ -493,7 +499,7 @@ function planesOf(
     );
   if (h0 !== undefined) {
     const t = wall!.thickness;
-    const I = inset(overhang + t);
+    const I = inset(t);
     let inside: EdgeFace[] | undefined;
     if (faces) {
       chargeSteps(wall!.points.length);
@@ -975,6 +981,23 @@ function resolveRoof(n: RoofNode, ctx: ResolveCtx): RRoof {
     });
     return { kind: "roof", id, ring: [], span: n.span };
   }
+  const dir = n.slope?.dir;
+  let verge = overhang;
+  if (n.verge) {
+    verge = ctx.snap(evaluateIn(ctx, n.verge));
+    const along = dir === "x" || dir === "y";
+    if (!along || verge <= 0) {
+      ctx.diag({
+        severity: "error",
+        message: along
+          ? `Roof "${id}" must have a positive \`verge\` (got ${fmtMessage(verge)} mm)`
+          : `Roof "${id}" has a \`verge\` and no \`ridge\`: only a \`ridge x|y\` gable has two gable ends to project past`,
+        code: along ? "E_ROOF_OVERHANG" : "E_ROOF_SIDE",
+        span: n.vergeSpan ?? n.span,
+      });
+      return { kind: "roof", id, ring: [], span: n.span };
+    }
+  }
 
   const wall = selectRing(n, id, ctx);
   if (!wall) return { kind: "roof", id, ring: [], span: n.span };
@@ -993,7 +1016,15 @@ function resolveRoof(n: RoofNode, ctx: ResolveCtx): RRoof {
   }
 
   if (n.edges) chargeSteps(wall.points.length);
-  const ring = offsetRingOutward(wall.points, wall.thickness / 2 + overhang, !!n.edges);
+  let ring = offsetRingOutward(wall.points, wall.thickness / 2 + overhang, !!n.edges);
+  if (verge !== overhang && axisRectangle(effectiveVertices(ring))) {
+    // The two edges across the ridge move to the verge; a point on an eave between them stays.
+    const c = dir === "x" ? "x" : "y";
+    const ends = ring.map((p) => p[c]);
+    const [lo, hi] = [Math.min(...ends), Math.max(...ends)];
+    const by = verge - overhang;
+    ring = ring.map((p) => ({ ...p, [c]: p[c] + (p[c] === lo ? -by : p[c] === hi ? by : 0) }));
+  }
   if (polygonSelfIntersects(ring)) {
     ctx.diag({
       severity: "error",
@@ -1006,7 +1037,7 @@ function resolveRoof(n: RoofNode, ctx: ResolveCtx): RRoof {
     return { kind: "roof", id, ring: [], span: n.span };
   }
   const r: RRoof = { kind: "roof", id, ring, _follows: wall.id, span: n.span };
-  return n.edges || n.slope ? { ...r, ...planesOf(n, id, ctx, ring, wall, overhang) } : r;
+  return n.edges || n.slope ? { ...r, ...planesOf(n, id, ctx, ring, wall, overhang, verge) } : r;
 }
 
 export const roof: ElementDef = {
@@ -1021,6 +1052,13 @@ export const roof: ElementDef = {
       type: "number",
       optional: true,
       doc: "Projection past the wall's OUTER face, in mm. Derives the outline from a closed wall ring.",
+    },
+    {
+      name: "verge",
+      type: "number",
+      optional: true,
+      default: "`overhang`",
+      doc: "A `ridge` roof's projection past its two gable ends, mm.",
     },
     {
       name: "wall",
@@ -1039,7 +1077,7 @@ export const roof: ElementDef = {
       name: "ridge",
       type: "x|y",
       optional: true,
-      doc: "A symmetric gable on a rectangle: the axis its ridge runs along.",
+      doc: "A gable on a rectangle: the axis its ridge runs along. A side word after its values gives that side its own.",
     },
     {
       name: "rise",
@@ -1099,6 +1137,12 @@ export const roof: ElementDef = {
     ctx.eatKeyword("overhang");
     const overhang = ctx.parseExpr();
     const node: RoofNode = { kind: "roof", id: "", overhang, line: kw.line };
+    // Contextual lookahead, as for `edges` below: a bad tail's expected list stays as it was.
+    if (ctx.peek().value === "verge" && isClause(ctx, "verge")) {
+      const start = ctx.next().start;
+      node.verge = ctx.parseExpr();
+      node.vergeSpan = ctx.spanFrom(start);
+    }
     if (wallClauseAt(ctx)) {
       ctx.next();
       node.wall = ctx.eatIdent().value;

@@ -357,7 +357,7 @@ export function statementText(s: LeafStatement): Doc {
       return (
         (s.polygon
           ? `roof polygon ${s.polygon.map(ptStr).join(" ")}`
-          : `roof overhang ${exprStr(s.overhang!)}${s.wall ? ` wall ${s.wall}` : ""}`) +
+          : `roof overhang ${exprStr(s.overhang!)}${s.verge ? ` verge ${exprStr(s.verge)}` : ""}${s.wall ? ` wall ${s.wall}` : ""}`) +
         roofSlopeStr(s.edges ?? s.slope) +
         (s.status !== undefined ? ` status ${s.status}` : "")
       );

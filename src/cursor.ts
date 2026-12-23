@@ -170,6 +170,7 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
     // Exactly one of the two spellings is present; the `wall` clause is an id, not an
     // expression, so it contributes nothing here.
     if (s.overhang) out.push(s.overhang);
+    if (s.verge) out.push(s.verge);
     for (const p of s.polygon ?? []) pt(out, p);
     const sl = s.slope ?? s.edges;
     if (sl) for (const e of [sl.pitch, sl.eaves, sl.ceiling, sl.slope, sl.flat]) if (e) out.push(e);

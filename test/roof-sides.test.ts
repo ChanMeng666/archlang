@@ -9,7 +9,7 @@
  *
  * Held here: the issue's own line, its headroom band and 2 m line; linings that meet on a line of their own; what
  * a side leaves out, and a common value repeated; `ridge y`; `polygon`; the mirrored plan; the attic above; `fmt`;
- * the words as names on the next line; and each refusal with its span. The corpus law is
+ * the words as names on the next line; `verge`, which moves two edges and no height; and each refusal with its span. The corpus law is
  * `test/roof-sides-byte-identity.test.ts`.
  */
 
@@ -260,6 +260,74 @@ describe("the frame, the storey above, and the printed line", () => {
     const src = MODULE(`${COMMON}\n  up = 5`).replace("  units mm\n", "  units mm\n  let up = 1\n");
     expect(compile(src).diagnostics.map((d) => d.code)).not.toContain("E_PARSE");
     expect(roofIn(src).surfaces).toEqual(planes(COMMON));
+  });
+});
+
+describe("`verge`: the projection past the two gable ends", () => {
+  const verged = (line: string) => roofIn(MODULE("").replace("roof overhang 400 wall main ", line));
+  const LINE = `wall main ${COMMON} ${NORTH}`;
+  const base = verged(`roof overhang 400 ${LINE}`);
+  const box = (ps: { x: number; y: number }[]) => [
+    Math.min(...ps.map((p) => p.x)),
+    Math.max(...ps.map((p) => p.x)),
+    Math.min(...ps.map((p) => p.y)),
+    Math.max(...ps.map((p) => p.y)),
+  ];
+
+  it("the issue's line: the outline is x -700..9700, y -600..7600", () => {
+    const r = verged(`roof overhang 400 verge 500 ${LINE}`);
+    expect(r.ring).toHaveLength(4);
+    expect(box(r.ring)).toEqual([-700, 9700, -600, 7600]);
+    // Both planes run to the new verge, and no height, datum height or lining moves.
+    for (const p of of(r.surfaces!, "roof")) expect(box(p.ring).slice(0, 2)).toEqual([-700, 9700]);
+    expect(r.surfaces!.map((p) => p.z)).toEqual(base.surfaces!.map((p) => p.z));
+    expect(r.surfaces!.map((p) => p.datum)).toEqual(base.surfaces!.map((p) => p.datum));
+    expect(of(r.surfaces!, "ceiling")).toEqual(of(base.surfaces!, "ceiling"));
+  });
+
+  it("may be smaller than `overhang`, runs along y under `ridge y`, and equal to `overhang` is nothing written", () => {
+    expect(box(verged("roof overhang 400 verge 50 wall main ridge x pitch 37").ring)).toEqual([-250, 9250, -600, 7600]);
+    expect(box(verged("roof overhang 400 verge 500 wall main ridge y pitch 37").ring)).toEqual([
+      -600, 9600, -700, 7700,
+    ]);
+    const { span: _a, ...same } = verged(`roof overhang 400 verge 400 ${LINE}`);
+    const { span: _b, ...none } = base;
+    expect(same).toEqual(none);
+  });
+
+  it("a point written in the middle of an eave wall stays where it is", () => {
+    const src = MODULE("ridge x pitch 37")
+      .replace("(9000,0)", "(4000,0) (9000,0)")
+      .replace("400 wall", "400 verge 500 wall");
+    const r = roofIn(src);
+    expect(box(r.ring)).toEqual([-700, 9700, -600, 7600]);
+    expect(r.ring.filter((p) => p.x > -700 && p.x < 9700).every((p) => p.x === 4000)).toBe(true);
+  });
+
+  it("`fmt` keeps it, and `verge(…)` on the next line stays a call", () => {
+    const src = MODULE(COMMON).replace("400 wall", "400 verge 500 wall");
+    expect(format(src)).toContain("roof overhang 400 verge 500 wall main ridge x");
+    const call = MODULE("")
+      .replace("  units mm\n", "  units mm\n  component verge(n) { column at (n,n) size 200x200 }\n")
+      .replace(/roof overhang 400 wall main\s*\n/, "roof overhang 400\n  verge(3000)\n");
+    const r = resolvePlan(call, { world });
+    expect(r.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    expect(r.ir!.elements.some((e) => e.kind === "column")).toBe(true);
+  });
+
+  it.each([
+    ["edges", "edges eave eave eave eave pitch 20", "E_ROOF_SIDE", "verge 500"],
+    ["rise", "rise up pitch 5", "E_ROOF_SIDE", "verge 500"],
+    ["no planes", "", "E_ROOF_SIDE", "verge 500"],
+  ])("is refused with %s", (_name, clause, code, text) => {
+    expect(refusal(MODULE(clause).replace("400 wall", "400 verge 500 wall")).slice(0, 2)).toEqual([code, text]);
+  });
+
+  it("must be more than 0", () => {
+    expect(refusal(MODULE("ridge x pitch 37").replace("400 wall", "400 verge 0 wall")).slice(0, 2)).toEqual([
+      "E_ROOF_OVERHANG",
+      "verge 0",
+    ]);
   });
 });
 

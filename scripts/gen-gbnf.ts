@@ -730,7 +730,7 @@ function rules(): [string, string][] {
       "roof-stmt",
       `"roof" rws ( roof-overhang | roof-polygon ) ( rws ( roof-edges | roof-slope ) )? ( rws wall-status )?`,
     ],
-    ["roof-overhang", `"overhang" ws expr ( rws "wall" rws ref )?`],
+    ["roof-overhang", `"overhang" ws expr ( rws "verge" ws expr )? ( rws "wall" rws ref )?`],
     ["roof-polygon", `"polygon" ws point ws point ws point ( ws point )*`],
     ["roof-edges", `"edges" ( rws ( ${litAlt(ROOF_EDGE_WORDS)} ) )+ rws roof-pitch`],
     [

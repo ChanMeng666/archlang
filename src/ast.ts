@@ -872,6 +872,10 @@ export interface RoofNode extends NodeBase {
   kind: "roof";
   /** Projection past the wall's OUTER face, in mm (`roof overhang <mm>`). */
   overhang?: Expr;
+  /** `verge <mm>`: a `ridge` roof's own projection past its two gable walls. Absent = {@link overhang}. */
+  verge?: Expr;
+  /** The `verge` clause, word to value, for `E_ROOF_SIDE`/`E_ROOF_OVERHANG`. */
+  vergeSpan?: Span;
   /** The closed wall ring to derive from; absent = infer the one closed `exterior` wall. */
   wall?: string;
   /** An explicit, implicitly-closed ring (`roof polygon …`) — mutually exclusive with

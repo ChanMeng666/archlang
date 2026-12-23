@@ -130,12 +130,12 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`E_ROOF_CEILING`](#e_roof_ceiling) | error | A roof's `ceiling`, its `slope` or its `flat` collar cannot be placed. |
 | [`E_ROOF_CURVED`](#e_roof_curved) | error | `roof overhang` on a wall with a curved edge. |
 | [`E_ROOF_EDGES`](#e_roof_edges) | error | A `roof … edges …` names its edges in a way this release cannot build faces from. |
-| [`E_ROOF_OVERHANG`](#e_roof_overhang) | error | `roof overhang` is zero or negative. |
+| [`E_ROOF_OVERHANG`](#e_roof_overhang) | error | A roof's `overhang` or `verge` is zero or negative. |
 | [`E_ROOF_PITCH`](#e_roof_pitch) | error | A roof's declared planes have no valid `pitch` or no rectangle to stand on. |
 | [`E_ROOF_PLACEMENT`](#e_roof_placement) | error | `roof` used inside a component body. |
 | [`E_ROOF_POLY_DEGENERATE`](#e_roof_poly_degenerate) | error | `roof polygon` outline has fewer than 3 effective vertices. |
 | [`E_ROOF_SELF_INTERSECT`](#e_roof_self_intersect) | error | The roof outline crosses itself. |
-| [`E_ROOF_SIDE`](#e_roof_side) | error | A `roof`'s side words do not fit its ridge. |
+| [`E_ROOF_SIDE`](#e_roof_side) | error | A `roof`'s side words or `verge` do not fit its ridge. |
 | [`E_ROOF_WALL`](#e_roof_wall) | error | `roof overhang … wall <id>` names a wall that cannot carry a roof. |
 | [`E_ROOF_WINDOW_FACE`](#e_roof_window_face) | error | A `roof_window`'s footprint does not lie in one face of its roof. |
 | [`E_ROOF_WINDOW_HOST`](#e_roof_window_host) | error | A `roof_window` has no roof with declared planes to sit in. |
@@ -2436,11 +2436,11 @@ roof polygon (0,0) (8000,0) (8000,5000) (0,5000) edges eave eave eave eave pitch
 
 ## E_ROOF_OVERHANG
 
-*error* — `roof overhang` is zero or negative.
+*error* — A roof's `overhang` or `verge` is zero or negative.
 
 **Cause.** An overhang is a distance the roof projects PAST the wall's outer face, so it must be positive. Zero would draw the outline on the wall face (say nothing instead), and a negative value would draw it inside the building.
 
-**Fix.** Give a positive projection in mm, e.g. `roof overhang 600`.
+**Fix.** Give a positive projection in mm, e.g. `roof overhang 600`; leave `verge` out to project the same on every side.
 
 ```arch static
 roof overhang 0   # error: must be positive
@@ -2531,11 +2531,11 @@ roof polygon (0,0) (4000,0) (4000,4000) (0,4000)   # fixed: traced once around
 
 ## E_ROOF_SIDE
 
-*error* — A `roof`'s side words do not fit its ridge.
+*error* — A `roof`'s side words or `verge` do not fit its ridge.
 
-**Cause.** After a `ridge`'s common values, `up`, `down`, `left` or `right` gives one side of the gable a `pitch`, `eaves` or `ceiling` of its own. The word names a side of the page, so `ridge x` has `up` and `down` and `ridge y` has `left` and `right`; `rise` and `edges` take one pitch and one eaves height and have no sides to tell apart. A side named twice is refused, and so are two sides whose planes would meet on or outside the bearing walls' outer faces, because one of them would then cover nothing.
+**Cause.** After a `ridge`'s common values, `up`, `down`, `left` or `right` gives one side of the gable a `pitch`, `eaves` or `ceiling` of its own. The word names a side of the page, so `ridge x` has `up` and `down` and `ridge y` has `left` and `right`; `rise` and `edges` take one pitch and one eaves height and have no sides to tell apart. A side named twice is refused, and so are two sides whose planes would meet on or outside the bearing walls' outer faces, because one of them would then cover nothing. `verge <mm>` is the projection past the two gable ends, so it too needs a `ridge`.
 
-**Fix.** Name one of the two sides the ridge separates (`up`/`down` with `ridge x`, `left`/`right` with `ridge y`), each at most once and only after a `ridge`; where the two planes would meet outside the walls, bring their `eaves` closer or change a `pitch`.
+**Fix.** Name one of the two sides the ridge separates (`up`/`down` with `ridge x`, `left`/`right` with `ridge y`), each at most once and only after a `ridge`; where the two planes would meet outside the walls, bring their `eaves` closer or change a `pitch`. Keep `verge <mm>` for a `ridge` roof; elsewhere `overhang` alone sets the projection.
 
 ```arch static
 wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }

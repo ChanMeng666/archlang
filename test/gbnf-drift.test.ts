@@ -580,6 +580,8 @@ const AGREEMENT: [string, string][] = [
     "roof ridge y + a side's three",
     P(`  roof overhang 400 ridge y pitch 37 ceiling 1340 left pitch 30 eaves 2700 ceiling 1500`),
   ],
+  ["roof verge", P(`  roof overhang 400 verge 500 wall w1 ridge x pitch 37`)],
+  ["roof verge after the wall", P(`  roof overhang 400 wall w1 verge 500 ridge x pitch 37`)],
   ["roof side, no value", P(`  roof overhang 400 ridge x pitch 37 up`)],
   ["roof side, out of order", P(`  roof overhang 400 ridge x pitch 37 up eaves 2500 pitch 25`)],
   ["roof side before the pitch", P(`  roof overhang 400 ridge x up pitch 25 pitch 37`)],
