@@ -342,7 +342,104 @@ try {
     await context.close();
   }
 
-  // 6. The dev server draws too (the core's optional clipper2-wasm import is aliased away).
+  // 6. "Use this version" (#continue): look at B, choose A, a late reply arrives, edit.
+  {
+    const { PLAN_A } = await import("./src/two-desks.mjs");
+    const context = await newContext();
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const page = await context.newPage();
+    await page.setViewportSize({ width: 740, height: 900 });
+    const allDrawn = (n) =>
+      page.waitForFunction((k) => document.querySelectorAll('.arch-block[data-status="ok"]').length === k, n);
+    await page.goto(`${BASE}#continue`);
+    await allDrawn(2);
+    const a = page.locator('[data-message="reply-1"]');
+    const b = page.locator('[data-message="reply-2"]');
+    const from = page.locator(".next-edit-from");
+    const says = page.locator(".next-edit-says");
+    const sent = () => page.evaluate(() => window.__chat.sent);
+    const pressed = () => page.locator('.arch-use[aria-pressed="true"]').count();
+    check(
+      "continue: nothing is chosen at the start",
+      (await pressed()) === 0 && (await from.innerText()).startsWith("No version"),
+    );
+    await page.getByRole("button", { name: "Send this edit" }).click();
+    await page.waitForFunction(() => document.querySelector(".next-edit-says").textContent !== "");
+    check(
+      "continue: an edit with nothing chosen asks which version, and sends nothing",
+      (await says.innerText()).startsWith("Which version") && (await sent()).length === 0,
+    );
+    await b.getByRole("button", { name: "Full screen" }).click();
+    await page.waitForFunction(() => document.fullscreenElement !== null);
+    await page.evaluate(() => document.exitFullscreen());
+    await page.waitForFunction(() => document.fullscreenElement === null);
+    check("continue: looking at B full screen chooses nothing", (await pressed()) === 0);
+    await a.getByRole("button", { name: "Use this version" }).click();
+    await page.getByRole("button", { name: "A late reply arrives" }).click();
+    await allDrawn(3);
+    check(
+      "continue: a late reply leaves A chosen",
+      (await pressed()) === 1 && (await a.locator('.arch-use[aria-pressed="true"]').count()) === 1,
+    );
+    await page.reload();
+    await allDrawn(2);
+    await a.locator('.arch-use[aria-pressed="true"]').waitFor();
+    const stored = await page.evaluate(() => JSON.stringify({ ...sessionStorage, ...localStorage }));
+    check(
+      "continue: a reload keeps A chosen, and nothing of the plan or the brief is stored",
+      (await pressed()) === 1 && stored.includes("reply-1") && !/wall|desk_|3,600|room id/.test(stored),
+    );
+    await a.getByRole("button", { name: "Copy source" }).click();
+    const clip = await page.evaluate(() => navigator.clipboard.readText());
+    const [dl] = await Promise.all([
+      page.waitForEvent("download"),
+      a.getByRole("button", { name: "Download SVG" }).click(),
+    ]);
+    const file = readFileSync(await dl.path(), "utf8");
+    const shown = await a
+      .locator("arch-plan")
+      .evaluate((el) => new XMLSerializer().serializeToString(el.shadowRoot.querySelector("svg")));
+    await page.screenshot({ path: join(OUT, "continue-740.png"), fullPage: true });
+    await page.getByRole("button", { name: "Send this edit" }).dblclick();
+    await allDrawn(3);
+    const requests = await sent();
+    check(
+      "continue: the plan on show, the copy, the file and the next edit's parent are all A; two clicks send one edit",
+      requests.length === 1 && requests[0].source === PLAN_A && clip === PLAN_A && file === shown,
+      `${requests.length} sent`,
+    );
+    check(
+      "continue: the answer is not taken as the next parent",
+      (await pressed()) === 0 && (await from.innerText()).startsWith("No version"),
+    );
+
+    // A host that takes no context: the request and the original, to copy.
+    await b.getByRole("button", { name: "Use this version" }).click();
+    await page.getByLabel("the host takes context").uncheck();
+    await page.getByRole("button", { name: "Prepare this edit" }).click();
+    await page.getByRole("button", { name: "Copy request" }).click();
+    await page.waitForFunction(() => document.querySelector(".next-edit-says").textContent === "Request copied.");
+    const request = await page.evaluate(() => navigator.clipboard.readText());
+    const { PLAN_B } = await import("./src/two-desks.mjs");
+    check(
+      "continue: without host context the copied request carries B and the brief, and nothing is sent",
+      request.includes(PLAN_B) && request.includes("3,600 mm") && (await sent()).length === 1,
+    );
+    for (const width of [320, 390, 740]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.waitForTimeout(200);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      await page.screenshot({ path: join(OUT, `continue-copy-${width}.png`), fullPage: true });
+      check(`continue: ${width} px, no sideways scroll`, overflow <= 0, `overflow ${overflow}`);
+    }
+    await page.getByRole("button", { name: "Cancel the choice" }).click();
+    check("continue: cancelling leaves nothing chosen", (await pressed()) === 0);
+    await context.close();
+  }
+
+  // 7. The dev server draws too (the core's optional clipper2-wasm import is aliased away).
   {
     const dev = serve("dev", PORT + 1);
     try {
