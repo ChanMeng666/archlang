@@ -23,6 +23,7 @@ import {
 import { chooseSheet, type Sheet } from "../drawing/sheet.js";
 import { MARGIN, type PenName, POCHE } from "../drawing/style.js";
 import { type Box, type Layer, type Mark, type Quad, type Seg, writeSvg } from "../drawing/svg.js";
+import { BESIDE_ROOF } from "../mesh/roof-beside.js";
 import { type CollectedMesh, collectMesh, OUTLINED_ROOF, PARTIAL_ROOF, roofsOver } from "../mesh/build.js";
 import { coversRoom } from "../mesh/roof.js";
 import { hanging, openUnder, ringsOf } from "../mesh/site-ground.js";
@@ -327,7 +328,7 @@ function unroofed(
   return levels.flatMap((level, i) => {
     const roofs = roofsOver(level, levels);
     if (assumed && i === levels.length - 1) {
-      if (assumed.value !== PARTIAL_ROOF && assumed.value !== OUTLINED_ROOF) return [];
+      if (![PARTIAL_ROOF, OUTLINED_ROOF, BESIDE_ROOF].includes(assumed.value as string)) return [];
       // An open wall run can leave a room beyond the assumed slab. Count only the flat
       // solids actually drawn and the planes over them, with shared coverage counted once.
       const cover = solids
@@ -477,6 +478,11 @@ function notesOf(c: CollectedMesh, zero: Um, storeys: Scene3D["levels"], rows: r
     out.push({
       zh: "下层轮廓屋面遮挡坡屋面的顶层房间，未覆盖部分按平屋面画。",
       en: "A flat roof is assumed over uncovered parts of top-storey rooms above a lower roof outline.",
+    });
+  else if (assumed?.value === BESIDE_ROOF)
+    out.push({
+      zh: "下层的坡屋面没有盖住，或没有高出其楼面的顶层部分，按平屋面画。",
+      en: "A flat roof is assumed over the parts of the top storey that the pitched roof from a storey below does not cover or does not rise above.",
     });
   else if (assumed?.value === PARTIAL_ROOF)
     out.push({

@@ -1,0 +1,15 @@
+# A gable written as a `roof polygon` on the upper floor, its outline over the whole attic (card RM9.420).
+plan "Attic under a polygon roof" {
+  units mm
+  level 1 "Upper floor" height 2600 {
+    wall id=shell exterior thickness 300 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+    room id=main at (0,0) size 9000x7000 label "Upper floor" uses living
+    door id=front on shell at 1500 width 1000
+    roof polygon (-650,-650) (9650,-650) (9650,7650) (-650,7650) ridge x pitch 40 eaves 1300
+  }
+  level 2 "Attic" height 1900 {
+    room id=attic at (0,1500) size 9000x4000 label "Attic" uses storage
+    wall id=west exterior thickness 300 { (0,1500) (0,5500) }
+    wall id=east exterior thickness 300 { (9000,1500) (9000,5500) }
+  }
+}
