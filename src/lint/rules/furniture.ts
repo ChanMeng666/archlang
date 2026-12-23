@@ -39,7 +39,7 @@ import {
   requiresWall,
 } from "../../fixtures-catalog.js";
 import type { LintContext, LintRule } from "../context.js";
-import { placementClear, WALL_COLLISION_SLACK_MM } from "../fixture-paste.js";
+import { blocksFront, needsClearFloor, placementClear, WALL_COLLISION_SLACK_MM } from "../fixture-paste.js";
 import { frontGapMm, mm, shortfall } from "../measure.js";
 
 /** Furniture that overlaps another piece — a physical collision (each unordered
@@ -98,10 +98,8 @@ export const furnitureOverlap: LintRule = {
 };
 
 /**
- * A fixture's frontal activity clearance blocked by a *free-standing* piece of
- * furniture (a sofa parked in front of the stove). Conservative on purpose: it
- * ignores other plumbing/kitchen fixtures, so a compactly-packed bathroom or
- * kitchen run never trips it — only a movable object in the use-space does.
+ * A sink, basin or WC needs unobstructed floor along its entire front, including where a
+ * wall-backed appliance stands opposite. Other fixtures retain the free-standing check.
  *
  * The message states the catalogued clearance, the depth actually left, and the
  * shortfall. Every remedy stays a **hint**: moving or shrinking the obstruction is a
@@ -127,37 +125,37 @@ export const furnClearance: LintRule = {
       // shallower one cannot silence it, and both are measured.
       if (f._clear?.front !== undefined && f._clear.front >= clear) continue;
       const zone = frontClearanceRect(f, clear);
+      const floor = needsClearFloor(f.category);
+      let gap = clear;
+      let gn: string | undefined;
       for (const g of furniture) {
-        // Ignore other services fixtures — and an underlay, which you stand on rather than
-        // step round, so a rug reaching under the basin blocks nothing.
-        //
-        // An OVERHEAD piece (a hood, a wall cabinet, a mirror) is above the use-space rather
-        // than in it and should never block one either — but it needs no arm here, because
-        // every overhead family is also `requiresWall` and is already skipped one test to the
-        // left. Adding a second, currently unreachable condition would ship untested code.
-        // Revisit if an overhead family is ever NOT wall-requiring (a ceiling pendant hangs
-        // off the slab, not the fabric) — see `FixtureSpec.overhead`.
-        if (g === f || requiresWall(g.category) || isUnderlay(g.category)) continue;
-        if (rectsOverlap(zone, rectOf(g))) {
-          const fn = f.label ?? f.category;
-          const gn = g.label ?? g.category;
-          const gap = frontGapMm(rectOf(f), zone, rectOf(g), clear);
-          const short = shortfall(clear, gap);
-          out.push({
-            severity: "warning",
-            code: "W_FURN_CLEARANCE",
-            ...at(f),
-            message: `Fixture "${fn}" needs ${mm(clear)} mm of clear space in front but "${gn}" leaves ${mm(gap)} mm (${mm(short)} mm short).`,
-            hints: [
-              `Move "${gn}" ${mm(short)} mm further from the front of "${fn}".`,
-              `Or shrink "${gn}" by ${mm(short)} mm on the axis facing "${fn}".`,
-              `Or turn "${fn}" (\`rotate 0|90|180|270\`) so its front faces clear floor — its back must stay on a wall.`,
-              `Or move "${fn}" to a wall run with ${mm(clear)} mm of free floor in front of it.`,
-            ],
-          });
-          break; // one warning per fixture
+        if (g === f || isUnderlay(g.category)) continue;
+        const rect = rectOf(g);
+        if (!blocksFront(zone, floor, g.category, rect)) continue;
+        const distance = frontGapMm(rectOf(f), zone, rect, clear);
+        const name = g.label ?? g.category;
+        // At equal depths choose by the printed name, independent of declaration order.
+        if (gn === undefined || distance < gap || (distance === gap && name < gn)) {
+          gap = distance;
+          gn = name;
         }
+        if (!floor) break; // Preserve the first match for other categories.
       }
+      if (gn === undefined) continue;
+      const fn = f.label ?? f.category;
+      const short = shortfall(clear, gap);
+      out.push({
+        severity: "warning",
+        code: "W_FURN_CLEARANCE",
+        ...at(f),
+        message: `Fixture "${fn}" needs ${mm(clear)} mm of clear space in front but "${gn}" leaves ${mm(gap)} mm (${mm(short)} mm short).`,
+        hints: [
+          `Move "${gn}" ${mm(short)} mm further from the front of "${fn}".`,
+          `Or shrink "${gn}" by ${mm(short)} mm on the axis facing "${fn}".`,
+          `Or turn "${fn}" (\`rotate 0|90|180|270\`) so its front faces clear floor — its back must stay on a wall.`,
+          `Or move "${fn}" to a wall run with ${mm(clear)} mm of free floor in front of it.`,
+        ],
+      });
     }
     return out;
   },

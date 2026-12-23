@@ -8,8 +8,8 @@
  * room's floor ({@link rectInRoomBox}, the room's own ring), no wall solid intruded past the
  * collision slack, clear of every door's swing ({@link sectorIntersectsRect}, with the active
  * ruleset's clearance) and doorway landing, clear of other furniture, and with its own frontal
- * use-space free of free-standing furniture. The first candidate that passes is quoted; when
- * none does, the caller says so rather than quote one.
+ * use-space clear under the same rule as the finished plan. The first candidate that passes
+ * is quoted; when none does, the caller says so rather than quote one.
  *
  * Candidates run along each walled edge of the room, back to the wall (so the catalogued depth
  * runs away from it, and the rotation is the one that faces the room):
@@ -39,12 +39,19 @@ import {
   rotateForBackEdge,
 } from "../analyze.js";
 import type { FurnitureAnchor } from "../ast.js";
-import { defaultFootprint, frontClearanceMm, requiresWall } from "../fixtures-catalog.js";
+import { canonicalFixture } from "../elements/fixtures-glyphs.js";
+import {
+  cutPlaneLayer,
+  defaultFootprint,
+  frontClearanceMm,
+  isClearOfFloor,
+  requiresWall,
+} from "../fixtures-catalog.js";
 import { doorLeaves, segmentsOfWall } from "../geometry.js";
 import { sectorIntersectsRect } from "../geometry/swing-overlap.js";
 import { pointInPolygon } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
-import { type BBox, doorLandingRect, rectsOverlap } from "../geometry/rect.js";
+import { type BBox, doorLandingRect, rectOverlapAmounts, rectsOverlap } from "../geometry/rect.js";
 import { wallIntrusionDepth } from "../geometry/wall-intrusion.js";
 import type { RFurniture, RRoom } from "../ir.js";
 import { fmt2 } from "../num-format.js";
@@ -64,6 +71,21 @@ const EDGE_ANCHORS: Readonly<Record<RectEdge, readonly FurnitureAnchor[]>> = {
   left: ["left", "top-left", "bottom-left"],
   right: ["right", "top-right", "bottom-right"],
 };
+
+/** Only these three families need the floor clear even of other wall-backed fixtures. */
+export function needsClearFloor(category: string): boolean {
+  const family = canonicalFixture(category);
+  return family === "kitchen_sink" || family === "basin" || family === "wc";
+}
+
+/** Test the other piece's footprint, never its own use-space. Keep the compact-run exemption
+ *  elsewhere. At sinks and WCs even a 1 mm intrusion counts, but an edge touch does not. */
+export function blocksFront(zone: BBox, floor: boolean, category: string, rect: BBox): boolean {
+  if (!floor) return !requiresWall(category) && rectsOverlap(zone, rect);
+  if (cutPlaneLayer(category) !== "body" || isClearOfFloor(category)) return false;
+  const { ox, oy } = rectOverlapAmounts(zone, rect);
+  return ox > 0 && oy > 0;
+}
 
 /**
  * Is a piece of `category` with footprint `fr` and quarter-turn `rotate` clear of everything
@@ -98,18 +120,16 @@ export function placementClear(
     const landing = doorLandingRect(o, ctx.rules.doorwayLandingMm);
     if (landing && rectsOverlap(landing, fr)) return false;
   }
-  // Its own use-space must be free of free-standing furniture, and a free-standing piece must
-  // not stand in another fixture's.
+  // Check the proposed piece's front, then every existing front it could block.
   const clearance = frontClearanceMm(category);
   if (clearance > 0) {
     const front = frontClearanceRect({ at: { x: fr.x, y: fr.y }, size: { w: fr.w, h: fr.h }, rotate }, clearance);
-    if (others.some((f) => !requiresWall(f.category) && rectsOverlap(front, rectOf(f)))) return false;
+    const floor = needsClearFloor(category);
+    if (others.some((f) => blocksFront(front, floor, f.category, rectOf(f)))) return false;
   }
-  if (!requiresWall(category)) {
-    for (const f of others) {
-      const c = frontClearanceMm(f.category);
-      if (c > 0 && rectsOverlap(frontClearanceRect(f, c), fr)) return false;
-    }
+  for (const f of others) {
+    const c = frontClearanceMm(f.category);
+    if (c > 0 && blocksFront(frontClearanceRect(f, c), needsClearFloor(f.category), category, fr)) return false;
   }
   // The clearance family (PS2.11a/b/e, PS2.46): a WC's sides, a piece beside a WC, a tall unit or a
   // hob over a window, a hob with a tall unit beside it.
