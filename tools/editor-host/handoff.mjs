@@ -68,6 +68,31 @@ export function order({ original, parent, tool, kept = request, next = nextTask 
 
 const PACKAGE = ["format", "tool", "units", "storey", "original", "parent", "request", "next", "reading", "unchecked"];
 const ORDER = ["tool", "units", "storey", "original", "parent", "imports", "request", "next"];
+const PERMIT = ["trial", "choose", "write", "tries", "expires", "now"];
+
+// What a request and a task must hold. A null limit on both sides agrees with itself and limits nothing.
+const isText = (value) => typeof value === "string";
+const isLength = (value) => Number.isFinite(value) && value > 0;
+const LIMITS = [
+  ["living.minMm", isLength],
+  ["living.measure", isText],
+  ["study.minMm", isLength],
+  ["study.measure", isText],
+  ["fixed", (value) => Array.isArray(value) && value.every(isText)],
+  ["connectingDoor", isText],
+];
+const CONTENTS = [
+  ...["request", "next.limits"].flatMap((part) => LIMITS.map(([field, ok]) => [`${part}.${field}`, ok])),
+  ...["from", "to", "step"].map((field) => [`next.positions.${field}`, Number.isFinite]),
+];
+
+/** Is this nested deeper than any package pack() makes? Read level by level, so the depth cannot stop it. */
+function tooDeep(value) {
+  let level = [value];
+  for (let i = 0; i < 8 && level.length; i++)
+    level = level.flatMap((item) => (item !== null && typeof item === "object" ? Object.values(item) : []));
+  return level.length > 0;
+}
 
 function problem(given, sent, installed) {
   const unknown = (code, data) => ({ answer: "unknown", reason: { code, ...data } });
@@ -89,6 +114,10 @@ function problem(given, sent, installed) {
     if (!imports) return unknown("missing", { from: "package", field: `${side}.imports` });
     const [extra] = Object.keys(rest);
     if (extra) return refuse("unexpected-field", { from: "package", field: `${side}.${extra}` });
+  }
+  for (const [field, ok] of CONTENTS) {
+    const value = field.split(".").reduce((part, name) => part?.[name], given);
+    if (!ok(value)) return unknown(value == null ? "missing" : "malformed", { from: "package", field });
   }
   if (given.format !== FORMAT) return refuse("wrong-format");
   if (given.tool !== sent.tool || installed !== sent.tool)
@@ -113,25 +142,65 @@ function weaker(kept, next) {
 }
 
 /**
- * Read a package, measure its draft again and make the next edit. `sent` and `permit` come from this
- * process's own host. Without a permit the answer is a draft to look at, nothing more.
+ * Where the shared wall stands, in mm: the one upright line both floors have a stretch of.
+ * `wall_x` itself may be written 3950, 395cm or 3.95m. Null when there is no such line, or two.
  */
-export function receive(text, sent, { installed, permit = {} } = {}) {
+function wallLine(source) {
+  const sides = (id) => {
+    const floor = describe(source).rooms.find((room) => room.id === id)?.floor_polygon ?? [];
+    return floor.map((a, i) => [a, floor[(i + 1) % floor.length]]);
+  };
+  const study = sides("study");
+  const lines = new Set();
+  for (const [a, b] of sides("living")) {
+    for (const [c, d] of study) {
+      if ([b, c, d].some((point) => Math.abs(point.x - a.x) > 1e-6)) continue;
+      const top = Math.max(Math.min(a.y, b.y), Math.min(c.y, d.y));
+      const bottom = Math.min(Math.max(a.y, b.y), Math.max(c.y, d.y));
+      if (bottom - top > 1e-6) lines.add(a.x);
+    }
+  }
+  return lines.size === 1 ? [...lines][0] : null;
+}
+
+// Both are decimals: drop the float noise.
+const moved = (from, to) => Math.round((to - from) * 1000) / 1000;
+
+/** What is wrong with the permit itself. openGrant() judges the values. */
+function badPermit(permit) {
+  if (permit === null || typeof permit !== "object" || Array.isArray(permit)) return { code: "unreadable" };
+  const extra = Object.keys(permit).find((field) => !PERMIT.includes(field));
+  return extra ? { code: "unexpected-field", field: extra } : null;
+}
+
+/**
+ * Read a package, measure its draft again and make the next edit. `sent` and `permit` come from this
+ * process's own host. Without a permit the answer is a draft to look at, nothing more. The time
+ * and expiry below stand in for that case alone: a permit that lacks either one allows nothing.
+ */
+export function receive(text, sent, { installed, permit = { expires: 1, now: 0 } } = {}) {
   const closed = (row) => ({ ...row, mayWrite: false });
   let given;
   try {
     given = JSON.parse(text);
   } catch {
-    return closed({ answer: "unknown", reason: { code: "unreadable", from: "package" } });
+    // Still undefined, and answered with the next line.
   }
+  if (given === undefined || tooDeep(given))
+    return closed({ answer: "unknown", reason: { code: "unreadable", from: "package" } });
   const found = problem(given, sent, installed);
   if (found) return closed(found);
 
   const { original, parent, request: kept, next } = given;
   const recover = { original, parent };
   const stop = (answer, code, data = {}) => closed({ answer, reason: { code, ...data }, recover });
-  const looking = openGrant(original, { limits: kept, expires: 1 });
-  const again = looking.decide(looking.grant, original, parent, 0);
+  const bad = badPermit(permit);
+  if (bad) return stop("refused", bad.code, { from: "permit", ...bad });
+  // Measuring is a trial, so the permit has to allow one before anything is read.
+  const { now, ...rights } = permit;
+  const looking = openGrant(original, { ...rights, choose: "never", write: false, limits: kept });
+  const again = looking.decide(looking.grant, original, parent, now);
+  if (!again.used) return stop(again.answer, again.reason.code);
   if (again.answer !== "try-only") return stop(again.answer, "parent-does-not-hold", { found: again.reason });
   for (const { source } of [original, parent]) {
     const facts = describe(source);
@@ -147,19 +216,29 @@ export function receive(text, sent, { installed, permit = {} } = {}) {
   const { from, to, step } = next.positions;
   const count = Math.floor((to - from) / step) + 1;
   if (!(step > 0) || !(count >= 1 && count <= MAX_TRIES)) return stop("refused", "positions");
-  const wallAt = (report, side) => Number(report.lets.find((row) => row.name === "wall_x")[side]);
-  const { report } = again.difference;
-  const [first, last] = [wallAt(report, "before"), wallAt(report, "after")];
+  // Each position is a try.
+  if (count > looking.grant.permissions.tries) return stop("refused", "tries-exhausted");
+  const prefer = next.prefer ?? null;
+  if (prefer !== null && prefer !== "least-move") return stop("unknown", "unknown-preference", { prefer });
+  const [first, last] = [wallLine(original.source), wallLine(parent.source)];
+  if (first === null || last === null) return stop("unknown", "wall-not-measured");
   const options = [];
   for (let i = 0; i < count; i++) {
-    const draft = candidate(parent.source, from + i * step);
+    let draft;
+    try {
+      draft = candidate(parent.source, from + i * step);
+    } catch {
+      return stop("refused", "positions");
+    }
     const row = check(original.source, draft, next.limits);
-    if (row.qualifies)
-      options.push({ ...draft, spans: row.spans, fromParent: draft.x - last, fromOriginal: draft.x - first });
+    if (!row.qualifies) continue;
+    const line = wallLine(draft.source);
+    if (line === null) return stop("unknown", "wall-not-measured");
+    options.push({ ...draft, spans: row.spans, fromParent: moved(last, line), fromOriginal: moved(first, line) });
   }
   if (!options.length) return stop("unknown", "none-of-these-positions", { positions: next.positions });
   let best = options;
-  if (next.prefer === "least-move") {
+  if (prefer === "least-move") {
     const least = Math.min(...options.map((o) => Math.abs(o.fromParent)));
     best = options.filter((o) => Math.abs(o.fromParent) === least);
   }
@@ -167,14 +246,14 @@ export function receive(text, sent, { installed, permit = {} } = {}) {
   if (best.length > 1)
     return closed({
       answer: next.takeover === true ? "person-decides" : "unknown",
-      reason: { code: "no-preference" },
+      reason: prefer === null ? { code: "no-preference" } : { code: "tie", positions: best.map((o) => o.x) },
       ...shown,
     });
 
   // The new draft answers to this host's permit, under the new limits.
-  const { choose, write, expires, now } = permit;
-  const { grant, decide } = openGrant(original, { choose, write, expires: expires ?? 1, limits: next.limits });
-  const { answer, reason, mayWrite, draft } = decide(grant, original, { source: best[0].source }, now ?? 0);
+  const { grant, decide } = openGrant(original, { ...rights, limits: next.limits });
+  const { answer, reason, mayWrite, draft } = decide(grant, original, { source: best[0].source }, now);
+  if (answer === "refused" || answer === "unknown") return stop(answer, reason.code, reason);
   return { answer, reason, mayWrite, draft, change: best[0], ...shown };
 }
 
@@ -184,17 +263,22 @@ export function installedVersion() {
   return JSON.parse(readFileSync(new URL("../package.json", entry), "utf8")).version;
 }
 
-/** Start the second process: an empty environment, the package on a pipe, the order from the host. */
-export function handTo(text, sent, permit) {
-  const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url), JSON.stringify({ sent, permit })], {
+/**
+ * Start the second process: the package on a pipe, the order and the permit from the host, and
+ * none of the host's own variables. A process that gives no answer is itself an answer.
+ */
+export function handTo(text, sent, permit, { execArgv = [] } = {}) {
+  const job = JSON.stringify({ sent, permit });
+  const child = spawnSync(process.execPath, [...execArgv, fileURLToPath(import.meta.url), job], {
     input: text,
-    // Windows needs its own root to start Node. Nothing else crosses.
+    // Windows needs its own root to start Node. It adds a few more of its own, such as PATH and TEMP.
     env: process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {},
     encoding: "utf8",
     timeout: 60_000,
   });
-  if (child.status !== 0) throw new Error(child.stderr || `The second process stopped: ${child.signal}`);
-  return JSON.parse(child.stdout);
+  if (child.status === 0) return JSON.parse(child.stdout);
+  const found = child.error?.code ?? child.signal ?? `exit ${child.status}`;
+  return { answer: "unknown", reason: { code: "no-answer", found, stderr: child.stderr || "" }, mayWrite: false };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
