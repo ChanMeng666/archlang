@@ -367,8 +367,13 @@ type Overlap = { box: PlanBox; ring?: Point[] };
 function sharedBoxes(boxes: readonly PatchBox[], joined: readonly RoofMeeting[] = []): Overlap[] {
   charge(boxes.length * boxes.length);
   // Two linings a valley joins tile the floor between them; what they share is a rounded edge.
-  const meet = (a?: RRoof, b?: RRoof) =>
-    joined.some(({ main, wing }) => (main === a && wing === b) || (main === b && wing === a));
+  charge(joined.length);
+  const partners = new Map<RRoof, Set<RRoof>>();
+  for (const { main, wing } of joined) {
+    partners.set(main, (partners.get(main) ?? new Set()).add(wing));
+    partners.set(wing, (partners.get(wing) ?? new Set()).add(main));
+  }
+  const meet = (a?: RRoof, b?: RRoof): boolean => !!a && !!b && partners.get(a)?.has(b) === true;
   const out: Overlap[] = [];
   for (const [i, a] of boxes.entries())
     for (const b of boxes.slice(i + 1)) {

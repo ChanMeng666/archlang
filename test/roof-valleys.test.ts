@@ -514,8 +514,14 @@ describe("the review of the first version", () => {
       roof("main", "ridge x pitch 0.0005 eaves 90000"),
       roof("wing", "ridge y pitch 0.0001 eaves 90000.01", 350),
     );
-    const [m] = roofValleys(irOf(src)).meetings;
-    expect(m!.valleys[0]!.line[1]).toEqual(m!.valleys[1]!.line[0]);
+    const { meetings, surfaces } = roofValleys(irOf(src));
+    // Where the wing's ridge, 90000.01 + 3010 · tan 0.0001°, meets a slope of 0.0005° that starts at y 4190.
+    const y = 4190 + (0.01 + 3010 * tan(0.0001)) / tan(0.0005);
+    near(meetings[0]!.valleys[0]!.line[1], 8700, y);
+    const faces = surfaces.get(meetings[0]!.wing)!.filter((f) => f.kind === "roof");
+    const heads = faces.flatMap((f) => f.ring.filter((p) => Math.abs(p.x - 8700) < 1 && p.y > 4400));
+    expect(heads).toHaveLength(2);
+    expect(new Set(heads.map((p) => `${p.x} ${p.y}`)).size).toBe(1);
     expect(() => lintWithCoverage(src)).not.toThrow();
   });
 
@@ -527,9 +533,106 @@ describe("the review of the first version", () => {
         roof("main", "edges eave verge verge verge verge verge verge verge pitch 37 eaves 1250"),
         WING_ROOF,
       ).meetings;
-    // The right valley runs from (9560, 5794) to (6500, 7435); the first courtyard's outline is x 6400 on, y 6000 to 7000.
+    // The right valley runs from (9560, 5794) to (6500, 7435); the first courtyard is open from x 7410 on,
+    // y 6210 to 6790: 610 inside its wall's centreline, half the wall and the overhang.
     expect(court(5600, 7400)).toEqual([]);
     expect(court(8800, 10400)).toHaveLength(1);
+  });
+
+  it.each(["13201/3", "13202/3", "13199/3"])(
+    "an eaves line that is no short decimal (y %s) joins as any other",
+    (y) => {
+      const at = (s: string) => s.replaceAll("4400)", `${y})`);
+      expect(at(MAIN)).not.toBe(MAIN);
+      const [m, ...rest] = joined(at(MAIN), at(WING), MAIN_ROOF, WING_ROOF).meetings;
+      expect(rest).toEqual([]);
+      const [n, d] = y.split("/").map(Number) as [number, number];
+      near(m!.valleys[0]!.line[1], 8700, n / d - 210 + (2600 + 3010 * tan(22) - 1250) / tan(37));
+    },
+  );
+
+  it.each([
+    [12, 5],
+    [5, 12],
+    [-12, 5],
+    [-5, -12],
+  ])("a house turned to the direction (%i, %i)/13 joins as the one that is not", (c, s) => {
+    const turn = (src: string) =>
+      src.replace(/\((\d+),(\d+)\)/g, (_, x, y) => {
+        const [a, b] = [Number(x), Number(y)];
+        return `((${a * c - b * s})/13,(${a * s + b * c})/13)`;
+      });
+    const flat = joined(MAIN, WING, MAIN_ROOF, WING_ROOF).meetings[0]!;
+    const roofs = [
+      roof("main", "edges eave verge eave verge pitch 37 eaves 1250"),
+      roof("wing", "edges verge eave verge eave pitch 22 eaves 2600", 350),
+    ];
+    const { meetings } = joined(turn(MAIN), turn(WING), ...roofs);
+    expect(meetings).toHaveLength(1);
+    const [a, b] = [flat, meetings[0]!].map((m) => m.valleys[0]!.line[1]) as [Point, Point];
+    near(b, (a.x * c - a.y * s) / 13, (a.x * s + a.y * c) / 13);
+  });
+
+  /** The L-shaped main house of the second review: its lining ends at y 8790 east of x 6390, at 11730 west of it. */
+  const L =
+    "wall id=main exterior thickness 420 { (0,4400) (11500,4400) (11500,9000) (6600,9000) (6600,11940) (0,11940) close }";
+  const L_ROOF = roof("main", "edges eave verge verge verge verge verge pitch 37 eaves 1250 ceiling 1340 flat 1900");
+  const L_ROOMS = [
+    "room id=rest polygon (0,4400) (11500,4400) (11500,9000) (6600,9000) (6600,11940) (0,11940)",
+    "room id=bed at (5900,0) size 5600x4400",
+  ];
+
+  it("a main lining that ends earlier on part of the strip is asked there too", () => {
+    const wing = (lining: string) => roof("wing", `ridge y pitch 20 eaves 2550 ${lining}`, 350);
+    const read = (lining: string) => ({
+      m: joined(L, WING, L_ROOF, wing(lining)).meetings[0]!,
+      rest: roomsOf(L, WING, ...L_ROOMS, L_ROOF, wing(lining)).find((r) => r.id === "rest")!.bands!,
+    });
+    // 2100 against the main collar's 1900 at the recess: no meeting, and nothing of the hall is 2 m high.
+    const high = read("ceiling 1700 flat 2100");
+    expect(high.m.valleys).toHaveLength(2);
+    expect(high.m.lining).toBeUndefined();
+    expect(high.rest.from_2_m2).toBe(0);
+    // A collar below 1900 comes down to the main lining everywhere, and is joined.
+    expect(read("ceiling 1500 flat 1800").m.lining).toBeDefined();
+  });
+
+  it("the wing's own shape does not decide: a recess in its side, from any first point", () => {
+    // The wing is a C on plan, open to the east between y 1000 and 2500, under one slope that rises to the main house:
+    // the wall at y 1000 faces that house too, and only the one at y 4400 is next to it.
+    const corners = [
+      ["(5900,0)", "eave"],
+      ["(11500,0)", "verge"],
+      ["(11500,1000)", "verge"],
+      ["(8000,1000)", "verge"],
+      ["(8000,2500)", "verge"],
+      ["(11500,2500)", "verge"],
+      ["(11500,4400)", "verge"],
+      ["(5900,4400)", "verge"],
+    ] as const;
+    // 2000 at y -210 up to the main slope's 1250 at y 4190: 2000 + (y + 210) tan 10° = 1250 + (y - 4190) tan 37°.
+    const y = (750 + 210 * tan(10) + 4190 * tan(37)) / (tan(37) - tan(10));
+    for (const k of corners.keys()) {
+      const at = [...corners.slice(k), ...corners.slice(0, k)];
+      const { meetings } = joined(
+        MAIN,
+        `wall id=wing exterior thickness 420 { ${at.map(([p]) => p).join(" ")} close }`,
+        MAIN_ROOF,
+        roof("wing", `edges ${at.map(([, e]) => e).join(" ")} pitch 10 eaves 2000`, 350),
+      );
+      expect(meetings, `from ${at[0]![0]}`).toHaveLength(1);
+      for (const p of meetings[0]!.valleys[0]!.line) expect(Math.abs(p.y - y)).toBeLessThan(UM);
+    }
+  });
+
+  it("an opening in the hall away from every wing keeps the hint to draw a lower part as its own roof", () => {
+    const src = WING_ATTIC.replace(
+      "door id=d1 on",
+      "wall id=q partition thickness 100 { (1000,5200) (4400,5200) }\n    door id=dq at (2500,5200) wall q width 900 head 2300\n    door id=d1 on",
+    );
+    expect(src).not.toBe(WING_ATTIC);
+    const [w] = lintWithCoverage(src).diagnostics.filter((d) => d.message.includes("partition wall at y 5200"));
+    expect(w!.hints!.join(" ")).toContain("draw that part");
   });
 });
 
