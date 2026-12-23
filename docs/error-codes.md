@@ -3105,7 +3105,7 @@ stair id=s dir up width 1000 { flight at (0,2000) size 1000x1000 landing at (0,1
 
 *error* — A stair's `rail` clause names a side the flight is entered or left by.
 
-**Cause.** `rail` on a `stair` says which sides of the page may carry a balustrade in the 3D preview (which does not read it yet). A straight flight has two long sides; its other two are where you step on and off, so a railing there would close the stair. The flight runs along the footprint's long axis, and that decides which two are left.
+**Cause.** `rail` on a `stair` says which sides of the page may carry a balustrade in the 3D preview. A straight flight has two long sides; its other two are where you step on and off, so a railing there would close the stair. The flight runs along the footprint's long axis, and that decides which two are left.
 
 **Fix.** Name one of the two long sides, or write `all` or `none`: `left` and `right` on a footprint that is square or taller than wide, `top` and `bottom` on a wider one.
 

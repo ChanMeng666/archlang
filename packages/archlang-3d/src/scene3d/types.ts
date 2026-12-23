@@ -223,6 +223,11 @@ export interface Stair {
   flights?: StairFlight[];
   /** `landings[i]` stands between `flights[i]` and `flights[i + 1]`; present with `flights`. */
   landings?: StairLanding[];
+  /**
+   * The sides of the page the plan lets carry a balustrade (`stair … rail left`), in the core's order,
+   * empty for `rail none`. Absent when the plan does not say: then every open side carries one.
+   */
+  rail?: Side[];
 }
 
 /**
@@ -321,7 +326,10 @@ export interface Roof {
   provenance: Provenance;
   /** The declared planes; present exactly when `form` is not `flat`. */
   planes?: RoofPlane[];
-  /** Where each stated fact of a pitched roof comes from; present with `planes`. */
+  /**
+   * Where each stated fact of a pitched roof comes from; present with `planes`. `eaves` is `default` when any
+   * plane's are unwritten; each plane's `datum.source` says which.
+   */
   fields?: { form: Provenance; eaves: Provenance; planes: Provenance };
 }
 

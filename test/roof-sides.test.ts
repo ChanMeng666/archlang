@@ -24,6 +24,7 @@ import {
   type RRoof,
   type RRoofSurface,
 } from "../src/index.js";
+import { TURNS, turnedPlan } from "./helpers/turned-plan.js";
 
 const [T37, T25] = [0.7535540501, 0.4663076582];
 const COMMON = "ridge x pitch 37 eaves 1250 ceiling 1340 flat 2240";
@@ -373,6 +374,45 @@ describe("the opening-head hint names the height it asks to raise", () => {
     const src = plan("ridge x pitch 37 eaves 2900 up eaves 2100", at);
     expect(other(src)).toMatch(/raise the roof's `eaves` of 2100 mm\./);
     expect(found(src.replace("eaves 2100", "eaves 2500"))).toEqual([]);
+  });
+
+  /** A wing on the house's south wall, joined to it by its valleys: `main` and `wing` are the two roofs' planes. */
+  const winged = (main: string, wing: string, window: string) => `plan "Wing" {
+  units mm
+  wall id=main exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+  wall id=wing exterior thickness 400 { (2000,7000) (7000,7000) (7000,11000) (2000,11000) close }
+  room id=attic polygon (0,0) (9000,0) (9000,7000) (0,7000) label "Attic" uses bedroom
+  room id=bed polygon (2000,7000) (7000,7000) (7000,11000) (2000,11000) label "Bed" uses bedroom
+  window id=v at ${window} width 1200 sill 900 head 2300
+  roof overhang 400 wall main ridge x ${main}
+  roof overhang 350 wall wing ridge y ${wing}
+}
+`;
+  const BOTH = /raise the roof's `ceiling` of 2240 mm and its `flat` collar, at 2240 mm, together\./;
+
+  it.each(TURNS)("a wing that cuts the other side's lining does not hide the level side: %s", (_, turn) => {
+    const src = winged(
+      COMMON.slice(8) + ` ${NORTH}`,
+      "pitch 20 eaves 2550 ceiling 1700 flat 2100",
+      "(3000,0) wall main",
+    );
+    const read = (s: string) => turnedPlan(s, turn);
+    expect(other(read(src))).toMatch(BOTH);
+    // The collar alone leaves the warning; the two together clear it.
+    const higher = src.replace("flat 2240", "flat 2300");
+    expect(higher).not.toBe(src);
+    expect(found(read(higher))).toHaveLength(1);
+    expect(found(read(higher.replace("ceiling 2240", "ceiling 2300")))).toEqual([]);
+  });
+
+  it.each(TURNS)("nor does a wing whose own lining runs on into the house: %s", (_, turn) => {
+    const wing = "pitch 25 eaves 2500 ceiling 1700 flat 2240 right ceiling 2240";
+    const src = winged("pitch 37 eaves 1250 ceiling 1340 flat 2400", wing, "(7000,9000) wall wing");
+    const read = (s: string) => turnedPlan(s, turn);
+    expect(other(read(src))).toMatch(BOTH);
+    const higher = src.replace("flat 2240", "flat 2300");
+    expect(found(read(higher))).toHaveLength(1);
+    expect(found(read(higher.replace("ceiling 2240", "ceiling 2300")))).toEqual([]);
   });
 });
 

@@ -509,15 +509,23 @@ const slopesOf = (patches: Cover["linings"]): Slope[] =>
  * (`up … ceiling 2240` under `flat 2240`): it is added as the slope that would start at the collar, along its
  * inner wall face, were the collar higher. It rises as its own roof plane does, or at a common `slope`, which
  * is the other side's: the resolved roof does not say which, so the lower is taken.
+ *
+ * The sides are counted on the roof as declared: where a wing meets a main roof, one side's lining is several patches.
  */
-function liningSlopes(c: Cover, flat: Cover["linings"][number] | undefined): Slope[] {
+function liningSlopes(c: Cover): Slope[] {
   const slopes = slopesOf(c.linings);
-  const planes = slopesOf(c.planes);
-  const start = c.linings.find((s) => s.source !== "flat")?.datum?.line?.[0];
-  if (!flat || !start || slopes.length !== 1 || planes.length !== 2) return slopes;
+  const declared = c.roof.surfaces!;
+  // Two planes, one slope and the collar.
+  if (declared.length !== 4) return slopes;
+  const own = (kind: RRoofSurface["kind"]) => declared.filter((s) => s.kind === kind);
+  const linings = own("ceiling");
+  const [sides, planes] = [slopesOf(linings), slopesOf(own("roof"))];
+  const flat = linings.find((s) => s.source === "flat");
+  const start = linings.find((s) => s.source !== "flat")?.datum.line?.[0];
+  if (!flat || !start || sides.length !== 1 || planes.length !== 2) return slopes;
   const level = planes[0]!.run(start) > planes[1]!.run(start) ? planes[0]! : planes[1]!;
   const face = Math.min(...flat.ring.map(level.run));
-  const rise = Math.min(level.rise, slopes[0]!.rise);
+  const rise = Math.min(level.rise, sides[0]!.rise);
   return [...slopes, { from: flat.z[0]!, rise, run: (q) => level.run(q) - face }];
 }
 
@@ -525,7 +533,7 @@ function liningSlopes(c: Cover, flat: Cover["linings"][number] | undefined): Slo
 function remedy(peak: number, c: Conflict, lining: boolean, head: number, ref: string, ends: Point[]): string {
   const flat = lining ? c.by.linings.find((s) => s.source === "flat") : undefined;
   const collar = flat?.datum?.z;
-  const slopes = lining ? liningSlopes(c.by, flat) : slopesOf(c.by.planes);
+  const slopes = lining ? liningSlopes(c.by) : slopesOf(c.by.planes);
   // Lowest at an end of the width, as a gable's are.
   const least = slopes.map((s) => Math.min(...ends.map((q) => s.from + s.rise * s.run(q))));
   const slope = Math.min(...least);
