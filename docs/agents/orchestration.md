@@ -2,7 +2,7 @@
 
 Executors read the Executor contract below. The remaining sections guide the coordinator.
 Hard rules stay in `AGENTS.md`, owner decisions in `iron-laws.md`, and the
-merge procedure and the CI job map in `commands.md`. Every session is a cloud session: lanes, setup,
+merge procedure and the CI job map in `commands.md`. Executors run in cloud sessions: lanes, setup,
 the rules no hook enforces and the owner-only list are in `cloud.md`.
 
 ## Starting and closing a task
@@ -113,7 +113,7 @@ the checkout and changed files, evidence, open decisions and which delivery step
   it separately with what moved and why.
 - **Run cards whose files are disjoint in parallel**; cards that re-pin the same goldens stay serial.
 - **Take new card and ruling ids from `origin/main`**, never from a checkout that may lag. When
-  another session is live, claim the ids in the project chat before writing them. A rebase that
+  another session is live, claim the ids with the coordinator before writing them. A rebase that
   conflicts in `cards-index.md`, `rulings-index.md` or their `.json` twins takes main's side and reruns `npm run gen:roadmap-index`.
 - **Reproduce a reporter's claim on a fresh build** of current `origin/main`, never an older `dist/`,
   which can predate the syntax the issue uses.
