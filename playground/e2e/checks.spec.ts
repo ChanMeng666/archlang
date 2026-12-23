@@ -467,6 +467,45 @@ test.describe("checks", () => {
         expect(await viewOf(page)).toBe(own);
       });
 
+  test("a finding chosen while the panel still fades in stands clear of the panel", async ({ page }) => {
+    await page.goto(`/${await shareHash(sampleSource(CHECKS_SAMPLE)!)}`);
+    await waitForPlan(page);
+    await turnOn(page);
+    await expect(items(page).first()).toBeVisible();
+    await dragDrawing(page, 900, 0);
+    await checksBtn(page).click();
+    await expect(page.locator(".checks")).toBeHidden();
+    // Opened and chosen in one task: the panel stands at opacity 0, with its fade begun.
+    const opacity = await page.evaluate(() => {
+      (document.querySelector("#checks") as HTMLElement).click();
+      const item = document.querySelector<HTMLElement>(".checks-list button[data-n]")!;
+      const at = getComputedStyle(document.querySelector(".checks")!).opacity;
+      item.click();
+      return at;
+    });
+    expect(opacity).toBe("0");
+    await expect(items(page).first()).toHaveAttribute("aria-current", "true");
+    await expect.poll(() => seen(page)).toBe(true);
+  });
+
+  test("a finding let go as soon as it is chosen leaves the view at rest, with no glide behind", async ({ page }) => {
+    await page.goto(`/${await shareHash(sampleSource(CHECKS_SAMPLE)!)}`);
+    await waitForPlan(page);
+    await turnOn(page);
+    await dragDrawing(page, 900, 0);
+    const left = await viewOf(page);
+    // Both in one task: the browser cancels the transition as it begins, and says no `transitionend`.
+    await items(page)
+      .first()
+      .evaluate((b) => {
+        (b as HTMLElement).click();
+        (b as HTMLElement).click();
+      });
+    await expect(page.locator(".checks-list button[aria-current='true']")).toHaveCount(0);
+    await expect(page.locator(".pz-stage.pz-glide-fast, .pz-stage.pz-glide-base")).toHaveCount(0);
+    expect(await viewOf(page)).toBe(left);
+  });
+
   test("closing Checks goes back to the view; another plan never does, and starts unchosen", async ({ page }) => {
     await page.goto(`/${await shareHash(sampleSource(CHECKS_SAMPLE)!)}`);
     await waitForPlan(page);

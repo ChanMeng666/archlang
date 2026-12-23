@@ -4,7 +4,7 @@
  * `pan-zoom.test.ts`; the assembled page is `e2e/checks.spec.ts`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPanZoom, fitTransform, type PanZoom, type ViewTransform } from "../src/pan-zoom.js";
+import { createPanZoom, fitTransform, MAX_SCALE, type PanZoom, type ViewTransform } from "../src/pan-zoom.js";
 
 /** The slice of an element the controller touches. */
 class El {
@@ -267,6 +267,22 @@ describe("a reveal, and the view it goes back to (RM9.357)", () => {
     running = []; // let go as it begins: turned back before it moved
     pz.unreveal();
     expect(view()).toEqual(fitted());
+    expect([...stage.classes]).toEqual([]);
+  });
+
+  it("the + button at the scale limit leaves no glide behind", () => {
+    let running = [{ transitionProperty: "transform" }];
+    stage.getAnimations = () => running;
+    while (view().scale < MAX_SCALE) pz.zoomIn();
+    running = []; // a move of the last digit runs no transition
+    pz.glideIn();
+    expect(view().scale).toBe(MAX_SCALE);
+    expect([...stage.classes]).toEqual([]);
+  });
+
+  it("a frame that comes while the drawing is hidden starts no glide", () => {
+    resize(0, 0);
+    pz.setFrame({ x: 100, y: 50, w: 600, h: 300 });
     expect([...stage.classes]).toEqual([]);
   });
 

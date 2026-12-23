@@ -410,6 +410,7 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
   const setFrame = (nextFrame: ContentRect | null) => {
     frame = nextFrame;
     if (!framed || userAdjusted || before || !nextFrame) return;
+    if (!viewport.clientWidth || !viewport.clientHeight) return viewFit(); // hidden: owed, and no glide
     glide("pz-glide-base");
     viewFit();
     // Painted again at the frame's scale once there: after the glide, or at once with no glide.
