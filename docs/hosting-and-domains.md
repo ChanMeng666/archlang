@@ -319,7 +319,8 @@ one.
 
 A green CI run on a push to `main` triggers (`workflow_run`) **`.github/workflows/deploy.yml`** (the "Deploy (Cloudflare)" workflow),
 which runs a two-site matrix: `npm ci` → `npm run docs:build` / `npm run playground:build` (each
-builds the **core first**, then the site) → `wrangler deploy` from the site's directory → the
+builds the **core first**, then the site) → `wrangler deploy` from the site's directory (twice for
+the playground, § Two versions at once) → the
 unchanged `scripts/smoke.mjs` check against the live origin. Merging a PR to `main` is what ships
 new site content. A branch push deploys nothing.
 
@@ -354,6 +355,40 @@ repository secret while the owner is the only collaborator; when a collaborator 
 Cloudflare secrets into `production` and `OPENAI_API_KEY` into `eval`, and give each Environment
 required reviewers. `test/deploy-workflow-trust.test.ts`, `test/eval-workflow-security.test.ts` and
 `test/release-authorization.test.ts` pin the workflow side.
+
+### Two versions at once: why the playground deploys twice
+
+For some seconds after `wrangler deploy` the edge serves the old version and the new one side by side.
+A page names its script by content hash, and a version holds only its own hashes, so a page from one
+version whose script request reaches the other gets a 404 and stays blank. The post-deploy check
+reported this as "`/` is 404", because it fetches the script the page names inside the page's check and
+printed no URL; it prints the URL now.
+
+What the logs of 953 playground deploys show (2026-11-09 to 2026-12-23, card RM9.442; a deploy that
+passed on the old page after a retry is in both of those rows):
+
+| Deploys | `/` | `/embed.html` |
+|---|---|---|
+| Page and script unchanged by the build: check failed | 0 of 570 | 0 of 653 |
+| Script changed: passed, but on the **old** page (its script name is not the one just built) | 44 of 383 | 19 of 300 |
+| Script changed: passed after one or more retries | 18 of 383 | 9 of 300 |
+| Script changed: 404 on all six tries, 25 s | 18 of 383 | 6 of 300 |
+
+The check reads the page once and then retries the script, so an old page's script, gone from the new
+version, stays a 404 for all six tries. That is the likely cause of the 24 red runs, not a proven one:
+their logs hold no URL. The old page after a deploy is on record (the second row).
+
+So `deploy.yml` publishes the playground in two steps, with `scripts/deploy-bridge.mjs`:
+
+1. `prepare` follows the hashed files the live pages name and copies those the new build lacks into it.
+2. The **bridge** version goes out: the live pages, with both builds' files.
+3. `settle` waits until the new scripts have answered 200 for 45 s without a miss (the longest delay on
+   record is 26.5 s), at most 120 s.
+4. The new build goes out, still carrying the live build's files. An open tab can load its lazy parts
+   for one more deploy; after that they are dropped.
+
+When the pages do not change there is no bridge, and when the live site cannot be read the deploy is the
+single step it was. To watch a deploy, run `node scripts/probe-deploy.mjs --seconds 300` across it.
 
 ### `_headers` and `_redirects`, and why each rule exists
 

@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Publishing a new playground keeps the previous version's scripts and changes the pages last (card RM9.442). For some seconds both versions are served, and a page from one could request a script only the other had: a 404 that left the playground or an embed blank.
 - A `dim radius` or `dim diameter` that repeats the call-out `dims auto` draws is drawn once (card RM9.367), in the SVG and in PDF, PNG and DXF files. Until now the two lay on top of each other, and a DXF file held two dimensions. One with its own text or offset, or measured the other way round, still stands beside the automatic one.
 - `--overlay woflv` (`overlays: ["woflv"]`) reports `E_OUT_OF_RANGE` when its area table would reach past the model range, about 33.5 km from the origin (card RM9.175). Until now the table was left out without a word and the compile succeeded; now nothing is drawn, on any storey. The same plan compiles as before without the overlay.
 - The library's `explain()` returns `null` for `constructor`, `__proto__` and `toString`, which are no error codes, instead of throwing (card RM0.7c).
