@@ -95,6 +95,7 @@ export default {
 
 In Astro 6, leave that package out and write
 `markdown: { remarkPlugins: [[remarkArch, { compile }]] }`.
+These settings draw inline SVG in `.md` files. For `.mdx` pages, use `as: "image"` as in the next example.
 
 ## Docusaurus (remark, MDX)
 
@@ -102,6 +103,7 @@ Docusaurus loads its config file the CommonJS way, so an `import` of an ESM-only
 `docusaurus.config.js` stops the build with `ERR_PACKAGE_PATH_NOT_EXPORTED`. Load both packages
 from a small `.cjs` file beside the config instead. MDX drops raw HTML, so ask for an image: the
 SVG becomes a `data:` URL, and the plan's name its alt text.
+If the site sets a Content Security Policy, its image policy (`img-src`) must allow `data:` for these drawings.
 
 ```js
 // arch-plans.cjs
@@ -119,6 +121,8 @@ import archPlans from "./arch-plans.cjs";
 // inside the docs preset options
 docs: { remarkPlugins: [archPlans] },
 ```
+
+For blog posts, add the same `remarkPlugins` entry to the classic preset's `blog` options.
 
 ## Tried with
 

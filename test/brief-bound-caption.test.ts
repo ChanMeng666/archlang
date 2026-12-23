@@ -1,10 +1,9 @@
 /**
  * PS4.4: the gross internal area is never computed inside `compile()`; RM9.195: nor is room adjacency.
  *
- * `compile(src, { accessible: true })` builds the SVG `<desc>` from `describe()`'s caption
- * (`captionForPlan`, `src/scene-build.ts`; `levelCaptions` on two or more storeys), which runs the
- * storey summary. The caption reads only the plan name, the rooms' names and areas, the centreline
- * total and the entrances, so the summary skips the gross internal area and room adjacency there:
+ * `compile(src, { accessible: true })` builds the SVG `<desc>` directly from the resolved plan
+ * (`captionForPlan` and `levelCaptions` in `src/describe/caption.ts`). The caption needs room
+ * names and areas, totals and entrances, so it skips gross internal area and room adjacency:
  * `compile()` does none of that work and notes no adjacency steps. Each one's own module is wrapped
  * here to count its calls.
  */
