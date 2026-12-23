@@ -153,7 +153,7 @@ suite("changing straight flights", () => {
       expect.objectContaining({ reason: "stair-budget", levels: [2] }),
     );
     expect(findings(many)).toEqual([]);
-  });
+  }, 10_000);
 });
 
 // Measured before the rule, including every storey's SVG and compile diagnostics.

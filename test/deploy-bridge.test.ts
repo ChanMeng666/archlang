@@ -12,6 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as bridgeScript from "../scripts/deploy-bridge.mjs";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import { probe } from "../scripts/probe-deploy.mjs";
+// @ts-expect-error — a zero-dep .mjs script with no type declarations.
+import { compareStaticRow, staticRequests } from "../scripts/playground-static-sweep.mjs";
 
 const { arrived, entryOf, hashedNames, main, MAX_FILES, PAGES, prepare, settle } = bridgeScript;
 const BASE = "https://play.example";
@@ -320,4 +322,31 @@ describe("probe-deploy", () => {
     expect(entryOf(build("old1")["index.html"]!)).toBe("/assets/index-old1AAAA.js");
     expect(entryOf("<script>1</script>")).toBeNull();
   });
+});
+
+it("the static sweep accepts only the missing asset's 404 change to no-store (RM9.445)", () => {
+  const entry = "/assets/index-old1AAAA.js";
+  const path = "/assets/no-such-file.js";
+  expect(staticRequests(entry).GET).toEqual(expect.arrayContaining([entry, path]));
+
+  const headers = { "cache-control": "public, max-age=31536000, immutable", "access-control-allow-origin": "*" };
+  const base = { method: "GET", path, status: 404, headers, sha256: "body" };
+  const worker = { ...base, headers: { ...headers, "cache-control": "no-store" } };
+  expect(compareStaticRow(base, worker)).toBe("no-store");
+  expect(compareStaticRow(worker, worker)).toBe("identical");
+  expect(compareStaticRow(base, base)).toBe("diff");
+  expect(compareStaticRow(worker, base)).toBe("diff");
+  const found = { ...worker, status: 200 };
+  expect(compareStaticRow(found, found)).toBe("diff");
+
+  const changed = { ...worker.headers, "access-control-allow-origin": "null" };
+  expect(compareStaticRow(base, { ...worker, headers: changed })).toBe("diff");
+  expect(compareStaticRow(base, { ...worker, sha256: "different" })).toBe("diff");
+  expect(compareStaticRow(base, found)).toBe("diff");
+  const page = { ...base, path: "/no-such-page" };
+  const asset = { ...base, path: entry, status: 200 };
+  for (const row of [page, asset]) {
+    expect(compareStaticRow(row, row)).toBe("identical");
+    expect(compareStaticRow(row, { ...row, headers: worker.headers })).toBe("diff");
+  }
 });

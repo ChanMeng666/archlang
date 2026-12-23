@@ -90,6 +90,7 @@ import { pointInRoomBox, roomBox, roomUses } from "../analyze.js";
 import { fixtureSpec } from "../fixtures-catalog.js";
 import { fixtureGlyph } from "../elements/fixtures-glyphs.js";
 import { marksEqual, mirrorNode } from "../elements/glyph-chirality.js";
+import { stepsBox } from "../elements/outdoor-steps.js";
 import type { RenderSizes } from "../scene.js";
 import { DEFAULT_THEME } from "../theme.js";
 import { flightsOf, isBlockStair, type RVertical, tailEdge, travelVector, verticalsOf } from "../vertical.js";
@@ -686,6 +687,14 @@ function drawnRecs(ir: ResolvedPlan): Rec<Point>[] {
           const [tl, tr, br, bl] = boxRing(e.at, e.size) as [Point, Point, Point, Point];
           const edge = { top: [tl, tr], right: [tr, br], bottom: [br, bl], left: [bl, tl] } as const;
           for (const side of e.rail) out.push({ form: "set", label: "rail", pts: [...edge[side]] });
+        }
+        // The steps' footprint, and the edge the arrow points at, which says which way they leave the surface.
+        const box = stepsBox(e);
+        if (box && e.steps) {
+          const [tl, tr, br, bl] = boxRing({ x: box.x, y: box.y }, box) as [Point, Point, Point, Point];
+          const edge = { top: [tl, tr], right: [tr, br], bottom: [br, bl], left: [bl, tl] } as const;
+          out.push({ form: "ring", label: `steps ${e.steps.dir} ${e.steps.risers}`, pts: [tl, tr, br, bl] });
+          out.push({ form: "set", label: "steps foot", pts: [...edge[e.steps.side]] });
         }
         break;
       }

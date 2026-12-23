@@ -37,6 +37,7 @@ import type {
   RFurniture,
   RVoid,
   ROutdoor,
+  ROutdoorSteps,
   RFence,
   RWallsFromRooms,
   RSection,
@@ -88,6 +89,7 @@ import { buildInputGraph } from "./plan-json/input-graph.js";
 import { inZone, netRoomTotal, outlineRoomTotal } from "./analyze/room-union.js";
 import { measureRoomAreas, outdoorSchedule, roomScheduleFromAreas } from "./sheet-tables.js";
 import { outdoorAreaMm2 } from "./elements/outdoor.js";
+import { stepsBox } from "./elements/outdoor-steps.js";
 // The page→compass conversion and the `site` derivation live in ONE module: the site
 // layer's lint rule asks the same question of the same windows, and a second place to
 // apply the north rotation is a second place to get it wrong.
@@ -121,6 +123,7 @@ import type {
   FurnitureSummary,
   VerticalSummary,
   VoidSummary,
+  OutdoorStepsSummary,
   OutdoorSummary,
   FenceSummary,
   RouteSummary,
@@ -237,6 +240,7 @@ export type {
   StairFlightSummary,
   StairLandingSummary,
   VoidSummary,
+  OutdoorStepsSummary,
   OutdoorSummary,
   FenceSummary,
   RouteSummary,
@@ -421,6 +425,13 @@ export function instanceTransform(i: Pick<InstanceSummary, "rotate" | "mirror">)
 
 export type { RoomPlacement, OpeningPlacement, FurniturePlacement, DerivedWallRow } from "./ir.js";
 export type { KeepAt, KeepSkipped, KeepSummary } from "./keep.js";
+
+/** One surface's `steps`, as written, with the footprint they are drawn over. */
+function stepsSummary(o: ROutdoor, s: ROutdoorSteps): OutdoorStepsSummary {
+  const { dir, side, risers, going, drop } = s;
+  const bbox = stepsBox(o)!;
+  return { dir, side, risers, treads: risers - 1, going, bbox, ...(drop !== undefined ? { drop } : {}) };
+}
 
 /**
  * The lot's measured facts, or nothing when the plan declares no `boundary`.
@@ -725,6 +736,7 @@ function summarizeStorey(
     // empty: `rail: []` on a balcony means "no railing", which is a different fact from
     // "railings do not apply to this thing".
     ...(o.rail ? { rail: [...o.rail] } : {}),
+    ...(o.steps ? { steps: stepsSummary(o, o.steps) } : {}),
   }));
 
   const fences: FenceSummary[] = fenceEls.map((f) => {

@@ -185,12 +185,14 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
     for (const p of s.polygon ?? []) pt(out, p);
   },
   outdoor: (s, out) => {
-    // Exactly one of the two spellings is present. `surface` and the `rail` edges are
-    // closed-vocabulary WORDS, not expressions, so neither contributes here.
+    // Exactly one of the two spellings is present. `surface`, the `rail` edges and the steps' direction and side
+    // are closed-vocabulary WORDS, not expressions, so none contributes here.
     pt(out, s.at);
     if (s.size) out.push(s.size.w, s.size.h);
     for (const p of s.polygon ?? []) pt(out, p);
     if (s.label) out.push(s.label);
+    if (s.steps) out.push(s.steps.risers, s.steps.going);
+    if (s.steps?.drop) out.push(s.steps.drop);
   },
   fence: (s, out) => {
     for (const p of s.points) pt(out, p);

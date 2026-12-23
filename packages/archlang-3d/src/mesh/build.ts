@@ -40,7 +40,8 @@
  *   the plan writes a `height` on keeps it (ruling RM-D291), and a wall mostly outside the roof keeps
  *   its storey's: where the roof is lower it stands through it (`wall-through-roof`), where it is
  *   higher the gap stays open (`wall-below-roof`). A roof of a storey below that the core carries onto
- *   this one (`Level.carried`) is this storey's too, by the same rule (`roofsOver`): an attic's gables
+ *   this one, or a `roof polygon` over a whole room of it (`Level.carried`), is this storey's too, by the
+ *   same rule (`roofsOver`): an attic's gables
  *   follow it to the slope (ledgered `roof-over-storey-above`);
  * - a demolished wall (B3a): its own pieces [e, e + h], a ghost keyed `wall:<id>:demolish` with
  *   `extras.status` "demolish", never one of the standing walls;
@@ -132,6 +133,7 @@ import {
   where as ringWhere,
 } from "./extrude.js";
 import { capsOf } from "./caps.js";
+import { type BesideRoof, besideRoof, layBeside } from "./roof-beside.js";
 import { SlabCuts } from "./slab-cuts.js";
 import { heightsMm, layOn, layTerrain, leaning, outsideTerrain, type TerrainField } from "./terrain.js";
 import {
@@ -549,13 +551,20 @@ export { roofsOver } from "./roof.js";
 interface FlatRoofPlan {
   gaps: Polygon[];
   coverFootprint: boolean;
+  /** Beside a carried `roof polygon`, areas settle what is laid (card RM9.420). */
+  beside?: BesideRoof;
 }
 
 /** A room screened from a carry can need its own slab regardless of the
  * half-footprint test. Keep both decisions for the cut around that slab. */
-function flatRoofPlan({ footprint, floors }: Level, roofs: readonly Overhead[]): FlatRoofPlan | undefined {
+function flatRoofPlan(lv: Level, roofs: readonly Overhead[]): FlatRoofPlan | undefined {
+  const { footprint, floors } = lv;
   if (roofs.length === 0) return { gaps: [], coverFootprint: true };
   if (!roofs.some((r) => r.planes)) return undefined;
+  if (roofs.some((r) => r.polygon)) {
+    const beside = besideRoof(lv, roofs);
+    return beside && { gaps: beside.gaps, coverFootprint: false, beside };
+  }
   // A lower outline can screen an entire room even when the rest of the storey
   // clears the half-footprint test. Only roofs still over that room count.
   const gaps: Polygon[] = [];
@@ -602,10 +611,11 @@ function clearOfPlanes(p: Polygon, planes: Polygon[], standing: Polygon[]): Poly
 function defaultRoof(
   lv: Level,
   roofs: readonly Overhead[],
-  { gaps, coverFootprint }: FlatRoofPlan,
+  { gaps, coverFootprint, beside }: FlatRoofPlan,
   following: ReadonlyMap<string, Follow>,
   ledger: Assumption[],
 ): Polygon[] {
+  if (beside) return layBeside(lv, roofs, beside, following, ledger);
   const planes = roofs.flatMap((r) => (r.planes ?? []).map(({ ring }) => ({ outer: ring })));
   const standing = planes.length
     ? lv.walls.flatMap((w) => (!w.heightAuthored && !following.has(w.id) ? w.footprint : []))

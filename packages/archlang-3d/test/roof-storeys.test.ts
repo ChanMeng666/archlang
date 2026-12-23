@@ -606,10 +606,14 @@ describe("a roof the core carries two storeys up", () => {
   }
 
   it("reports every missed floor and skips a footprint entirely down at the eaves", () => {
-    const src = PLAN.replace("roof overhang 300 wall g", "roof polygon (0,0) (8000,0) (8000,6000) (0,6000)");
+    // A polygon acts across written heights alone (card RM9.420), so level 1 leaves its own to the default.
+    const src = PLAN.replace("roof overhang 300 wall g", "roof polygon (0,0) (8000,0) (8000,6000) (0,6000)").replace(
+      'level 1 "Ground" height 2400',
+      'level 1 "Ground"',
+    );
     const missed = (plan: string) => rules(built(plan).mesh, "roof-over-storey-above-not-read").map((a) => a.field);
     expect(missed(src)).toEqual(["over(L2)", "over(L3)"]);
-    // At y 1100 the roof is still below +4800, although its ridge is far above.
+    // At y 1100 the roof is still below level 3's floor, although its ridge is far above.
     const top = src.indexOf('level 3 "Top"');
     expect(
       missed(src.slice(0, top) + src.slice(top).replaceAll("5500", "1000").replace("8000x5000", "8000x500")),

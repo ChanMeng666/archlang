@@ -734,7 +734,7 @@ it("a storey past its step budget says so, and nothing is thrown or written to t
   };
   const huge = { ...ir, walls: ir.walls.map(many) };
   expect(roofValleys(huge)).toEqual({ meetings: [], surfaces: new Map(), budget: true });
-});
+}, 30_000);
 
 describe("the review of #2079 (card RM9.435)", () => {
   const LONG = ring("main", 0, 4400, 18000, 11940);

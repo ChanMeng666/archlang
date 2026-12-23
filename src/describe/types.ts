@@ -487,6 +487,25 @@ export interface OutdoorSummary {
   /** Which edges carry a railing — `balcony` only, and absent on every other kind. An
    *  empty array is a real answer (`rail none`), distinct from the key being absent. */
   rail?: RailSide[];
+  /** The outside steps off one side (`outdoor … steps …`). Present only when the clause is written; `area_m2` and
+   *  `bbox` stay the surface's own. */
+  steps?: OutdoorStepsSummary;
+}
+
+/** The outside steps of one ground surface, lengths in mm. */
+export interface OutdoorStepsSummary {
+  dir: "down" | "up";
+  /** The side of the page they leave the surface on. */
+  side: RailSide;
+  risers: number;
+  /** Always `risers - 1`. */
+  treads: number;
+  /** The depth of one tread. */
+  going: number;
+  /** The steps' own footprint, outside the surface. */
+  bbox: { x: number; y: number; w: number; h: number };
+  /** The whole height, only when the clause writes `drop`. */
+  drop?: number;
 }
 
 /** One fence run. Present only when the storey declares at least one. */

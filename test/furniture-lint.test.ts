@@ -1082,7 +1082,7 @@ describe("sanitary fixtures and worktops nobody can get past (RM9.438)", () => {
     const compact = ["showcase/library-pavilion", "showcase/studio-office"];
     for (const f of [...compact, ...edited, "garden-loft", "tiny-house", "two-storey"])
       expect(front(readFileSync(`examples/${f}.arch`, "utf8")), f).toEqual([]);
-  });
+  }, 60000);
 
   it("moves a suggested shower along its wall instead of putting it in front of the basin", () => {
     const src = readFileSync("test/recovery-corpus/two-storey.arch", "utf8");

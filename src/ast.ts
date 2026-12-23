@@ -1046,7 +1046,26 @@ export const RAIL_SIDES = Object.freeze(["top", "bottom", "left", "right"] as co
 export type RailSide = (typeof RAIL_SIDES)[number];
 
 /**
- * `outdoor [id=] <kind> (at (x,y) size WxH | polygon (x,y) …) [label "…"] [rail <edges>]`
+ * `outdoor … steps down|up <side> risers <n> going <mm> [drop <mm>]`: a flight of outside steps off one side of a
+ * rectangular surface. `side` is a side of the page, as `rail`'s are.
+ */
+export interface OutdoorSteps {
+  /** Which way the steps go from the surface. */
+  dir: "down" | "up";
+  /** The side of the page they leave the surface on. */
+  side: RailSide;
+  /** How many risers: `n` have `n - 1` treads between them. */
+  risers: Expr;
+  /** The depth of one tread, in mm. */
+  going: Expr;
+  /** The whole height, always positive: data, never printed. */
+  drop?: Expr;
+  /** Byte span of the clause, for `E_OUTDOOR_STEPS`. */
+  span: Span;
+}
+
+/**
+ * `outdoor [id=] <kind> (at (x,y) size WxH | polygon (x,y) …) [label "…"] [rail <edges>] [steps …]`
  * — a ground surface OUTSIDE the building: lawn, paving, a deck, a pool, a balcony.
  *
  * Two spellings of one element, exactly as `room` has `at`+`size` / `polygon`: `at`+`size`
@@ -1074,6 +1093,8 @@ export interface OutdoorNode extends NodeBase {
   rail?: RailEdge[];
   /** Byte span of the `rail` clause itself, for `E_OUTDOOR_RAIL`. */
   railSpan?: Span;
+  /** `steps down|up <side> …`: the steps that leave a rectangle. */
+  steps?: OutdoorSteps;
 }
 
 /**

@@ -400,7 +400,11 @@ export function statementText(s: LeafStatement): Doc {
         : `at ${ptStr(s.at!)} size ${sizeStr(s.size!)}`;
       const label = s.label ? ` label ${exprStr(s.label)}` : "";
       const rail = s.rail?.length ? ` rail ${s.rail.join(" ")}` : "";
-      return `outdoor ${id}${s.surface} ${shape}${label}${rail}`;
+      const st = s.steps;
+      const steps = st
+        ? ` steps ${st.dir} ${st.side} risers ${exprStr(st.risers)} going ${exprStr(st.going)}${st.drop ? ` drop ${exprStr(st.drop)}` : ""}`
+        : "";
+      return `outdoor ${id}${s.surface} ${shape}${label}${rail}${steps}`;
     }
     case "fence": {
       // The style word leads, and it is printed ALWAYS — including the default. `picket`
