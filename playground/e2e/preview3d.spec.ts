@@ -2232,6 +2232,8 @@ test.describe("startup chunks", () => {
       ["src/analyze/gross-area.ts", "exterior-ring-subdivided", reach([workerChunk]), embedPath],
       ["src/backends/error-svg.ts", "could not render", cardReach, firstUseAndEmbed],
       ["src/error-catalog-fixes.ts", "alongside `units`/`north`", cardReach, [...compilerPath, ...embedPath]],
+      // RM9.447: the deprecated axonometric (`compile()`'s `view`), which no page asks for.
+      ["src/view/iso.ts", "plan-oblique axonometric", pressReach, firstUseAndEmbed],
       ["src/lint/rules/circulation-facts.ts", "the bottleneck is the", lintReach, firstUseAndEmbed],
       ["src/lint/rules/doors.ts", "Pocket door has nowhere to slide", lintReach, firstUseAndEmbed],
       ["src/plan-json/to-json.ts", "Plan JSON carries one body per component", reach([lazy3d]), firstUseAndEmbed],

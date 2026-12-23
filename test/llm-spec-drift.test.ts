@@ -76,6 +76,17 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
     expect(spec).toMatch(/^strip </m);
   });
 
+  it("embeds each worked example whole but for the file's opening comment (RM9.447)", () => {
+    const sources = exampleSources();
+    const spec = renderLlmSpec(sources);
+    for (const name of SPEC_EXAMPLES) {
+      const file = sources[name]!.replace(/\r\n/g, "\n");
+      const plan = file.slice(file.search(/^[^#\n]/m)).replace(/\n+$/, "");
+      expect(plan, name).toMatch(/^plan "/);
+      expect(spec, name).toContain(`### \`examples/${name}\`\n\n\`\`\`arch\n${plan}\n\`\`\``);
+    }
+  });
+
   it("stays under its character cap (UTF-16 units of the rendered spec), so it fits a system prompt", () => {
     const spec = renderLlmSpec(exampleSources());
     // ~4 chars/token. What the cap is FOR: `spec.llm.md` is injected VERBATIM into agent
@@ -96,7 +107,7 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
     //     this test does not see. And a budget figure records what the generator emitted,
     //     never what two branches' arithmetic implies: parallel branches widening the same
     //     interpolated alternation do not add.
-    //   - Keep a working margin. The spec embeds `examples/parametric.arch` VERBATIM, so a
+    //   - Keep a working margin. The spec embeds `examples/parametric.arch` (all but its opening comment), so a
     //     margin of a dozen characters turns the cap into a veto on unrelated example edits
     //     instead of a price on the spec's prose. (The room-graph lead example, PS3.6, replaced
     //     the embedded `examples/attached.arch`: 29,965 → 28,910 characters.)
@@ -120,6 +131,8 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
     // The second trim (29,834 → 29,197) kept CLI summaries for the authoring loop plus `watch` and
     // `import` only: every other command is named on one line, its summary served on demand by
     // `context --section cli` and `archlang://capabilities` (pinned below), freeing room for BW15.
+    // RM9.447 (29,998 → 29,252) cut repeats and longer wordings, and the embedded example's opening
+    // comment, freeing room for the entrance steps' height facts and 3D treads (RM9.432).
     //
     // The cap is asserted on the in-memory render, in UTF-16 code units, so neither a CRLF
     // checkout nor multi-byte characters count against it. Headroom came from trimming
@@ -279,8 +292,13 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
   it("refuses a stray triple backtick, which would break the fence pairing the keyword checks read", () => {
     const sources = exampleSources();
     expect(() => renderLlmSpec(sources)).not.toThrow();
-    // Inside a fenced body: the embedded example gains a comment quoting a fence.
-    const planted = { ...sources, "parametric.arch": `# render every \`\`\`arch block\n${sources["parametric.arch"]}` };
+    // Inside a fenced body: the embedded example's plan gains a comment quoting a fence (the file's
+    // opening comment is not embedded, RM9.447).
+    const planted = {
+      ...sources,
+      "parametric.arch": sources["parametric.arch"]!.replace(/^plan [^\n]*\n/m, "$&  # render every ```arch block\n"),
+    };
+    expect(planted["parametric.arch"]).not.toBe(sources["parametric.arch"]);
     expect(() => renderLlmSpec(planted)).toThrow(/holds a "```" inside the fence opened on line/);
     // In prose, outside any fence, and a fence left open.
     expect(() => assertNoStrayFence("x\nsee ```arch here\n")).toThrow(/outside any fence/);

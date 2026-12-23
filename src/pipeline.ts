@@ -39,7 +39,7 @@ import {
   meterDraw,
 } from "./draw-meter.js";
 import type { PlanNode } from "./ast.js";
-import { toIso } from "./view/iso.js";
+import type { toIso } from "./view/iso.js";
 import { renderSvg } from "./backends/svg.js";
 import { capDiagnostics, offsetToLineCol } from "./diagnostics.js";
 import { createRegistry, BUILTIN_REGISTRY } from "./registry.js";
@@ -120,8 +120,8 @@ function apiLineWeightOutOfRange(
  * ({@link CompileWork}, summed over every storey drawn): counts of the geometric tests the
  * costliest drawing loops make, never a time. Read by the pinned work-count table
  * (`test/tables/work-counts.json`) only; `compile()` itself never reads them. Pure: a fresh set
- * of counters per call. An error draws nothing and counts nothing; a `view` compile draws but
- * is not counted.
+ * of counters per call. An error draws nothing and counts nothing; `view` is ignored, as this
+ * run is handed no axonometric drawer.
  *
  * @internal Not part of the package surface (`src/index.ts` does not export it).
  */
@@ -153,7 +153,8 @@ export type StoreyLayer = (
 
 /**
  * One compile, uncached, without the error card; `work`, when given, counts the drawing's work
- * (see {@link compileWork}); `layer`, when given, draws over every storey ({@link StoreyLayer}). `opts.onError` is not read here: a plan with an error has
+ * (see {@link compileWork}); `layer`, when given, draws over every storey ({@link StoreyLayer}); `iso`, when
+ * given, draws `opts.view`'s axonometric, and without it `opts.view` is ignored (RM9.447). `opts.onError` is not read here: a plan with an error has
  * `svg === ""`, as it has when `onError` is unset. `compileUncached` (`compile-uncached.ts`) is
  * this result with `onError: "svg"`'s card drawn into `svg` (card 3.19: in a module of its own, so
  * a bundle which never asks for the card, the playground's compiler chunk, `src/compile-path.ts`,
@@ -164,6 +165,7 @@ export function compileUncachedWithoutErrorCard(
   opts: CompileOptions,
   work?: CompileWork,
   layer?: StoreyLayer,
+  iso?: typeof toIso,
 ): CompileResult {
   // Per-call registry (built-ins + plugins) and runtime — fresh each compile, no
   // global mutation. Absent plugins/backend collapse to the built-in behavior.
@@ -228,12 +230,12 @@ export function compileUncachedWithoutErrorCard(
   // The drawing's meter counts each storey against its own caps (`src/draw-meter.ts`).
   const metered = meterDraw(() => {
     if (!resolved || hasError()) return;
-    if (opts.view) {
+    if (opts.view && iso) {
       // The opt-in axonometric. One drawing of the WHOLE building, so a
       // multi-storey plan yields no `pages` — its storeys are stacked into this one
       // Scene rather than issued as a set. `describe()`/`lint()` are untouched above and
       // never see the option.
-      scene = toIso(
+      scene = iso(
         (resolved.levels.length > 0 ? resolved.levels.map((l) => l.ir) : [resolved.ir]).map(drawnView),
         opts.view,
         opts,
