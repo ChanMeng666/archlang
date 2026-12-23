@@ -108,6 +108,7 @@
  * The ground round the building is the viewer's, never a node (`GROUND_PLANE`, `materials.ts`); the
  * ledger says so.
  */
+import { outdoorReach } from "../scene3d/steps.js";
 import {
   BALCONY_RAIL_PALETTE,
   floorFinish,
@@ -136,6 +137,7 @@ import { capsOf } from "./caps.js";
 import { type BesideRoof, besideRoof, layBeside } from "./roof-beside.js";
 import { SlabCuts } from "./slab-cuts.js";
 import { heightsMm, layOn, layTerrain, leaning, outsideTerrain, type TerrainField } from "./terrain.js";
+import { flightFoot, lowestFoot, settleSteps, solidSteps, treadsOf } from "./steps.js";
 import {
   declaredPlane,
   dugUnder,
@@ -1382,7 +1384,7 @@ function levelNodes(
     const load = [
       ...covering.map((r) => ({ outer: r.ring })),
       ...(above ? [...above.footprint.map((outer) => ({ outer })), ...above.floors.map((f) => f.polygon)] : []),
-      ...(above?.outdoor ?? []).map((o) => o.polygon),
+      ...(above?.outdoor ?? []).map(outdoorReach),
     ].some((q) => overlapArea(box, q) > FLOOR_OVERLAP_MIN_UM2);
     const moved = load ? { foot: Math.min(0, to), top: 0 } : { foot: to, top: to };
     if (moved.foot !== 0)
@@ -2834,7 +2836,10 @@ function levelNodes(
         rule: tintOf(o.surface) ? colour.rule : "outdoor-surface-unknown",
       });
     }
-    const slabAt = (p: Polygon, top: number): Shell | null => prism(p, top - OUTDOOR_MM * MM, top);
+    // A surface steps lead down from is solid to their foot (`steps.ts`); every other keeps the default.
+    const flight = solidSteps(o);
+    const deep = Math.max(OUTDOOR_MM * MM, flight ? e + lift - flightFoot(flight, e) : 0);
+    const slabAt = (p: Polygon, top: number): Shell | null => prism(p, top - deep, top);
     const shells: Array<Shell | null> = [];
     if (ground && down) {
       const up = groundStep * FLOOR_LIFT_UM;
@@ -2866,9 +2871,24 @@ function levelNodes(
     node("outdoor", o.id, i, shells, {
       surface: o.surface,
       colour: colour.srgb,
-      thickness_mm: OUTDOOR_MM,
+      thickness_mm: deep / MM,
       ...(lift > 0 ? { lift_mm: lift / MM } : {}),
     });
+    if (flight)
+      node(
+        "outdoor",
+        o.id,
+        i,
+        treadsOf(o, flight, e).map(({ plan, z }) => prism(plan, ...z)),
+        {
+          surface: o.surface,
+          colour: colour.srgb,
+          steps: flight.dir,
+          risers: flight.risers,
+          drop_mm: flight.drop / MM,
+        },
+        "steps",
+      );
     // The railing the core draws round a balcony (its `rail` sides) stands on the slab's top
     // (backlog VA.2).
     const rail = o.rail?.length ? balconyRailPieces(o.polygon, o.rail) : [];
@@ -3174,7 +3194,9 @@ export function collectMesh(scene: Scene3D, opts: MeshOptions = {}): CollectedMe
   return { mesh, solids: sink.solids, leftOut: sink.leftOut, roofStops: sink.roofStops };
 }
 
-function build(scene: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
+function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
+  const settled = settleSteps(given.levels);
+  const scene = settled.levels === given.levels ? given : { ...given, levels: settled.levels };
   const doors = opts.doors ?? "closed";
   // The pose is chosen here, so a `plan` build restates the scene's `door-pose-closed` entry.
   const asked: Assumption = {
@@ -3199,6 +3221,8 @@ function build(scene: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
     declared === undefined && !land ? undefined : { z: declared, field: land?.field, laid: [] };
   /** The lowest ground at the building, which a slab may hang over. */
   const lowest = (land && terrain?.walls?.[0]) ?? declared;
+  /** The plan gives no ground: the viewer's plane goes down to where the lowest storey's steps end. */
+  const stepsTo = declared === undefined && !land && scene.levels[0] ? lowestFoot(scene.levels[0]) : undefined;
   const rows = scene.meta.assumptions.filter((a) => !GROUND_Z_RULES.has(a.rule));
   const pitched = scene.levels.some((l) => l.roofs.some((r) => r.planes));
   const last = scene.levels[scene.levels.length - 1];
@@ -3282,10 +3306,12 @@ function build(scene: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
         colour: GROUND_PLANE.light,
         colour_dark: GROUND_PLANE.dark,
         ...(declared !== undefined ? { z_mm: declared / MM } : {}),
+        ...(stepsTo !== undefined ? { steps_foot_mm: stepsTo / MM } : {}),
       },
       provenance: "default",
       rule: "ground-plane-viewer-only",
     },
+    ...settled.ledger,
     ...(laidLand?.ledger ?? []),
     // A house with no cellar over a lower ground: the gap is left, as an elevation leaves it.
     ...(lowest === undefined

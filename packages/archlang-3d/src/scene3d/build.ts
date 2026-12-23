@@ -55,6 +55,7 @@ import type {
   Level,
   Opening,
   Outdoor,
+  OutdoorSteps,
   Polygon,
   Pt,
   Ring3,
@@ -160,6 +161,11 @@ export interface BuildOptions {
    * the core's `describe()`.
    */
   roofWalls?: ReadonlyArray<ReadonlyMap<string, string>>;
+  /**
+   * Per storey (in `storeys` order), what the core says of the height of each surface's `steps`, by the surface's
+   * id (card RM9.432). Omitted: not known, and steps are built flat. `adaptPlan` fills it from `describe()`.
+   */
+  steps?: ReadonlyArray<ReadonlyMap<string, StepsFact>>;
   /** Per storey, the core's room verdicts when an outline stands between a roof and a room. */
   headroom?: readonly (HeadroomVerdicts | undefined)[];
 }
@@ -252,13 +258,28 @@ function furnitureOf(f: RFurniture, mirrored: ReadonlySet<string> | null, ledger
   };
 }
 
-function outdoorOf(o: ROutdoor): Outdoor {
+/** What the core's `describe()` says of one surface's steps: their height, or why there is none. */
+export type StepsFact = Pick<OutdoorSteps, "drop" | "from" | "startUnknown" | "omitted">;
+
+function outdoorOf(o: ROutdoor, facts: ReadonlyMap<string, StepsFact> | undefined): Outdoor {
+  const { steps } = o;
   return {
     id: o.id,
     source: source(o),
     surface: o.surface,
     polygon: polygon(o.poly ?? rectRing(o.at, o.size)),
     ...(o.rail?.length ? { rail: [...o.rail] } : {}),
+    ...(steps
+      ? {
+          steps: {
+            dir: steps.dir,
+            side: steps.side,
+            risers: steps.risers,
+            run: um((steps.risers - 1) * steps.going),
+            ...(facts?.get(o.id) ?? { omitted: "not-read" as const }),
+          },
+        }
+      : {}),
   };
 }
 
@@ -627,6 +648,7 @@ function levelOf(
   valleys: RoofValleys | undefined,
   roofWalls: ReadonlyMap<string, string> | undefined,
   dormered: Dormered | undefined,
+  steps: ReadonlyMap<string, StepsFact> | undefined,
 ): Level {
   const { ir, level } = s;
   const els = ir.elements;
@@ -756,7 +778,7 @@ function levelOf(
     ),
     ...(voidRails.length > 0 ? { voidRails } : {}),
     columns: of("column").map(box),
-    outdoor: of("outdoor").map(outdoorOf),
+    outdoor: of("outdoor").map((o) => outdoorOf(o, steps)),
     fences: of("fence").map(fenceOf),
     roofs,
     ...(roofWindows.length ? { roofWindows } : {}),
@@ -826,6 +848,7 @@ export function assembleScene(
       opts.valleys?.[i],
       opts.roofWalls?.[i],
       allowance?.surfaces,
+      opts.steps?.[i],
     ),
   );
   let headroom = opts.headroom;

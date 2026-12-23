@@ -8,6 +8,7 @@
  * is a whole quarter turn: the core reads a north of 30 degrees as the nearest quarter for a window's
  * facing, but a face 30 degrees off is no north elevation.
  */
+import { outdoorReach } from "../scene3d/steps.js";
 import * as core from "@chanmeng666/archlang";
 import type { SectionSummary, World } from "@chanmeng666/archlang";
 import { adaptPlan, type Refusal, type Warning3D } from "../adapter/adapt.js";
@@ -371,7 +372,7 @@ function unroofed(
     }
     const above = levels
       .slice(i + 1)
-      .flatMap((l) => [...ringsOf(l), ...l.outdoor.map((o) => o.polygon.outer), ...l.roofs.map((r) => r.ring)]);
+      .flatMap((l) => [...ringsOf(l), ...l.outdoor.map((o) => outdoorReach(o).outer), ...l.roofs.map((r) => r.ring)]);
     const open = openUnder([...roofs.map((r) => r.ring), ...above]);
     const rooms = level.floors
       .filter(({ polygon }) => {

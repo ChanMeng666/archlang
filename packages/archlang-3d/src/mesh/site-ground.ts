@@ -3,7 +3,8 @@
  * Only for a plan that writes `site { ground <mm> }` or a `terrain` (card RM9.428, `terrain.ts`): without either
  * nothing here is asked, and the mesh is what it was.
  *
- * Three tests, in this order. The kind: a `deck` and a `balcony` stay at their storey's floor. The storey:
+ * Three tests, in this order. The kind: a `deck`, a `balcony` and a surface whose steps have a height (`steps.ts`)
+ * stay at their storey's floor. The storey:
  * only those `meta.groundLevels` names (`groundLevelsOf`). The place: whatever lies over the building, the
  * slab of its own storey or of one below it, stays at the floor. So a courtyard's patio stays on its slab,
  * and a lawn drawn over the whole lot goes down round the house and nowhere through it.
@@ -14,10 +15,10 @@
 import { GROUND_PLANE } from "../materials.js";
 import { buried } from "../scene3d/ground.js";
 import { overlapArea } from "../scene3d/overlap.js";
-import { FLOOR_SURFACES } from "../scene3d/terrain.js";
 import type { Level, Polygon, Pt, Stair, StairFlight, Um } from "../scene3d/types.js";
 import { prism, rect, where } from "./extrude.js";
 import { coveredBy, cutUnder, planArea, slabRegion } from "./slab.js";
+import { flightsBelow, staysAtFloor } from "./steps.js";
 import type { Sloped, TerrainField } from "./terrain.js";
 import type { Mesh3D, MeshNode } from "./types.js";
 
@@ -130,12 +131,12 @@ export function storeyGround(
   const parts = new Map<string, GroundPart>();
   const uncut: StoreyGround["uncut"] = new Map();
   for (const o of lv.outdoor) {
-    if (FLOOR_SURFACES.has(o.surface)) continue;
+    if (staysAtFloor(o)) continue;
     const cut = cutUnder(o.polygon, building);
     if (!cut) uncut.set(o.id, "not cut at the building");
     else if (cut.clear.length > 0) parts.set(o.id, cut);
   }
-  const raised = lv.outdoor.filter((o) => FLOOR_SURFACES.has(o.surface) || uncut.has(o.id)).map((o) => o.polygon);
+  const raised = lv.outdoor.filter((o) => staysAtFloor(o) || uncut.has(o.id)).map((o) => o.polygon);
   const outdoors = (p: Pt): boolean =>
     // On a deck's edge is on the deck; on the building's is beside it.
     !raised.some((q) => onOutline(p, q.outer) || where(p, q.outer) === true) && !inside(p, building);
@@ -242,7 +243,7 @@ export const stairPlans = (lv: Level, above: Level | undefined): Polygon[] =>
 
 /**
  * The plan of everything built or dug below the ground: the storeys whose floor is under it, their surfaces
- * that stay under it, and the stairs that start there. The viewer's plane is open over it, or it would fill a cellar.
+ * that stay under it, and the stairs that start there; and the steps that go under it from any floor. The viewer's plane is open over it, or it would fill a cellar.
  */
 export function dugUnder(
   levels: readonly Level[],
@@ -250,13 +251,16 @@ export function dugUnder(
   onGround: (i: number) => StoreyGround | undefined,
 ): Polygon[] {
   return levels.flatMap((lv, i) => {
-    if (lv.elevation >= z) return [];
+    // Steps reach below the ground from a floor over it too.
+    const flights = flightsBelow(lv, z).map((f) => f.plan);
+    if (lv.elevation >= z) return flights;
     const moved = onGround(i)?.parts;
     return [
       ...plateOf(lv),
       // The part of a moved surface over the building is in the plate already.
       ...lv.outdoor.filter((o) => !moved?.has(o.id)).map((o) => o.polygon),
       ...stairPlans(lv, levels[i + 1]),
+      ...flights,
     ];
   });
 }
