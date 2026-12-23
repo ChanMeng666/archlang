@@ -15,15 +15,10 @@
  */
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { entryOf } from "./deploy-bridge.mjs";
 
 export const MAX_SECONDS = 900;
 const PATHS = ["/", "/embed.html"];
-
-/** The hashed script a page loads, as a path, or null. */
-export function entryOf(html) {
-  const m = /<script\b[^>]*\bsrc="\.?(\/assets\/[^"]+\.js)"/.exec(html);
-  return m ? m[1] : null;
-}
 
 /** One GET, as a row. */
 export async function look(base, path, fetchImpl = fetch) {

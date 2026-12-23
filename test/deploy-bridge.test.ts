@@ -7,13 +7,13 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import * as bridgeScript from "../scripts/deploy-bridge.mjs";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
-import { entryOf, probe } from "../scripts/probe-deploy.mjs";
+import { probe } from "../scripts/probe-deploy.mjs";
 
-const { hashedNames, MAX_FILES, PAGES, prepare, settle } = bridgeScript;
+const { arrived, entryOf, hashedNames, main, MAX_FILES, PAGES, prepare, settle } = bridgeScript;
 const BASE = "https://play.example";
 type Files = Record<string, string>;
 
@@ -141,6 +141,35 @@ describe("the bridge version", () => {
     expect(read(dist)).toEqual(next);
   });
 
+  it("makes no bridge from a page whose own script is not served", async () => {
+    const { "assets/index-old1AAAA.js": _gone, ...holed } = live;
+    const dist = scratch(next);
+    const args = { base: BASE, dist, out: join(dist, "never") };
+    await expect(prepare(args, { fetchImpl: serve(holed), retryMs: 0 })).rejects.toThrow("index-old1AAAA.js");
+    expect(read(dist)).toEqual(next);
+  });
+
+  it("makes no bridge when a page names no script in the hashed form it can follow", async () => {
+    const dist = scratch(next);
+    const args = { base: BASE, dist, out: join(dist, "never") };
+    for (const src of ["./assets/embed.js", "./assets/embed.0a1b2c3d4e5f.js", "/js/embed-old1BBBB.js"]) {
+      const odd = { ...live, "embed.html": `<script src="${src}"></script>` };
+      await expect(prepare(args, { fetchImpl: serve(odd), retryMs: 0 })).rejects.toThrow("no hashed entry script");
+    }
+    expect(read(dist)).toEqual(next);
+  });
+
+  it("stops reading at its time cap and touches nothing", async () => {
+    const dist = scratch(next);
+    const hang = (_url: string, { signal }: { signal: AbortSignal }) =>
+      new Promise((_, no) => {
+        signal.addEventListener("abort", () => no(new Error("aborted")));
+      });
+    const args = { base: BASE, dist, out: join(dist, "never") };
+    await expect(prepare(args, { fetchImpl: hang, retryMs: 0, capMs: 20 })).rejects.toThrow("out of time");
+    expect(read(dist)).toEqual(next);
+  });
+
   it("never takes a name that leaves assets/", () => {
     expect(hashedNames('"../../x/evil-12345678.js" "..-12345678.js" "a/../b-12345678.js"')).toEqual([
       "evil-12345678.js",
@@ -149,16 +178,17 @@ describe("the bridge version", () => {
   });
 });
 
-describe("settle", () => {
-  const clock = () => {
-    let t = 0;
-    return {
-      now: () => t,
-      wait: async (ms: number) => {
-        t += ms;
-      },
-    };
+const clock = () => {
+  let t = 0;
+  return {
+    now: () => t,
+    wait: async (ms: number) => {
+      t += ms;
+    },
   };
+};
+
+describe("settle", () => {
   const args = () => ({ base: BASE, dist: scratch(build("new2")) });
   const times = { quietMs: 9_000, capMs: 60_000, pollMs: 3_000 };
 
@@ -182,18 +212,81 @@ describe("settle", () => {
   });
 });
 
+describe("settle without a script to ask for", () => {
+  it("is not settled, though nothing answered wrong", async () => {
+    const dist = scratch({ ...build("new2"), "embed.html": "<p>no script</p>" });
+    const fetchImpl = async () => new Response("", { status: 200 });
+    expect(await settle({ base: BASE, dist }, { ...clock(), fetchImpl })).toMatchObject({ settled: false });
+  });
+});
+
+describe("arrived", () => {
+  // `main` prints workflow commands; on stdout in CI they would become annotations.
+  beforeEach(() => void vi.spyOn(console, "log").mockImplementation(() => {}));
+  afterEach(() => void vi.restoreAllMocks());
+  const [live, next] = [build("old1"), build("new2")];
+  /** The site at `/`: `pages` answer the two pages, `files` the rest. */
+  const site = (pages: Files, files: Files) => (url: string) =>
+    serve({ ...files, "": pages["index.html"]!, "embed.html": pages["embed.html"]! })(url);
+  const cli = (dist: string, deps: object) => main(["arrived", "--base", BASE, "--dist", dist], deps);
+
+  it("fails the job when the old pages are served for ever, though all their files answer", async () => {
+    const c = clock();
+    const dist = scratch(next);
+    const fetchImpl = site(live, { ...live, ...next });
+    expect(await cli(dist, { ...c, fetchImpl })).toBe(1);
+    expect(c.now()).toBeGreaterThan(110_000);
+    expect(c.now()).toBeLessThanOrEqual(120_000);
+    const r = await arrived({ base: BASE, dist }, { ...clock(), fetchImpl });
+    expect(r.wrong.join()).toContain("/ names /assets/index-old1AAAA.js, not /assets/index-new2AAAA.js");
+  });
+
+  it("fails when only one page is new, and when a new page's script is not served", async () => {
+    const dist = scratch(next);
+    const half = { ...next, "embed.html": live["embed.html"]! };
+    expect(await cli(dist, { ...clock(), fetchImpl: site(half, { ...live, ...next }) })).toBe(1);
+    expect(await cli(dist, { ...clock(), fetchImpl: site(next, live) })).toBe(1);
+  });
+
+  it("passes once both new pages and their scripts answer", async () => {
+    const c = clock();
+    const fetchImpl = (url: string) => site(c.now() < 9_000 ? live : next, { ...live, ...next })(url);
+    expect(await cli(scratch(next), { ...c, fetchImpl })).toBe(0);
+    expect(c.now()).toBe(9_000);
+  });
+
+  it("fails when the new build's own page names no script", async () => {
+    const dist = scratch({ ...next, "index.html": "<p>empty</p>" });
+    expect(await cli(dist, { ...clock(), fetchImpl: site(next, next) })).toBe(1);
+  });
+});
+
 describe("the deploy workflow", () => {
   const yml = readFileSync(new URL("../.github/workflows/deploy.yml", import.meta.url), "utf8");
-  it("runs prepare, the bridge, the wait, the deploy and the smoke check in that order", () => {
+  it("runs prepare, the bridge, the wait, the deploy, the arrival check and the smoke check in that order", () => {
     const steps = [
       "deploy-bridge.mjs prepare",
       "wrangler deploy --assets",
       "deploy-bridge.mjs settle",
       "run: wrangler deploy\n",
+      "deploy-bridge.mjs arrived",
       "smoke.mjs --site ${{ matrix.name }}",
     ].map((s) => yml.indexOf(s));
     expect(steps.every((i) => i > 0)).toBe(true);
     expect(steps).toEqual([...steps].sort((a, b) => a - b));
+  });
+
+  it("runs each bridge step only when it should, and only prepare may fail quietly", () => {
+    const step = (run: string) => yml.split(/\n(?= {6}- )/).find((s) => s.includes(run))!;
+    const cond = (run: string) => /^ {8}if: (.+)$/m.exec(step(run))?.[1];
+    const playground = "steps.npm.outputs.run == 'true' && matrix.name == 'playground'";
+    expect(cond("deploy-bridge.mjs prepare")).toBe(playground);
+    expect(cond("wrangler deploy --assets")).toBe("steps.bridge.outputs.bridge == 'true'");
+    expect(cond("deploy-bridge.mjs settle")).toBe("steps.bridge.outputs.bridge == 'true'");
+    expect(cond("deploy-bridge.mjs arrived")).toBe(playground);
+    expect(step("deploy-bridge.mjs prepare")).toMatch(/^ {8}timeout-minutes: 4$/m);
+    expect(yml.match(/continue-on-error/g)).toHaveLength(1);
+    expect(step("deploy-bridge.mjs prepare")).toContain("continue-on-error: true");
   });
 
   it("an unreadable live site does not fail the step: it says bridge=false", () => {

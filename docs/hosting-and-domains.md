@@ -381,14 +381,24 @@ their logs hold no URL. The old page after a deploy is on record (the second row
 So `deploy.yml` publishes the playground in two steps, with `scripts/deploy-bridge.mjs`:
 
 1. `prepare` follows the hashed files the live pages name and copies those the new build lacks into it.
-2. The **bridge** version goes out: the live pages, with both builds' files.
+2. The **bridge** version goes out: the new build with the live `index.html` and `embed.html`, and both
+   builds' files.
 3. `settle` waits until the new scripts have answered 200 for 45 s without a miss (the longest delay on
    record is 26.5 s), at most 120 s.
 4. The new build goes out, still carrying the live build's files. An open tab can load its lazy parts
    for one more deploy; after that they are dropped.
+5. `arrived` waits until `/` and `/embed.html` name the new build's scripts and those answer 200, and
+   fails the job after 120 s. The old pages keep working, so the smoke check alone could pass on one.
 
-When the pages do not change there is no bridge, and when the live site cannot be read the deploy is the
-single step it was. To watch a deploy, run `node scripts/probe-deploy.mjs --seconds 300` across it.
+There is no bridge, and the deploy is the single step it was, when the pages do not change, when the live
+site cannot be read within two minutes, or when a live page names a script or style that is not served.
+
+**A rollback goes back two versions, or names one.** The version before the current one is usually the
+bridge: the previous `index.html` and `embed.html`, but the new Worker script, headers and example pages.
+Take the id from the deploy log of the build you want (`Current Version ID`, the last one in its job) and
+run `wrangler rollback <version-id>`.
+
+To watch a deploy, run `node scripts/probe-deploy.mjs --seconds 300` across it.
 
 ### `_headers` and `_redirects`, and why each rule exists
 
