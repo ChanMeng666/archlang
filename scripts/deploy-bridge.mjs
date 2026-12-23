@@ -49,9 +49,9 @@ export const MAX_FILES = 500;
 export const MAX_BYTES = 64 * 1024 * 1024;
 /** The longest `prepare` reads the live site for before it gives the bridge up. */
 export const READ_CAP_MS = 120_000;
-const TIMEOUT_MS = 15_000;
-const TRIES = 3;
-const PARALLEL = 8;
+export const TIMEOUT_MS = 15_000;
+export const TRIES = 3;
+export const PARALLEL = 8;
 
 /** The old smoke logs saw delays up to 26.5 s. The first bridge saw a miss about 50 s in (#2146). */
 export const QUIET_MS = 45_000;
@@ -176,33 +176,71 @@ export async function prepare({ base, dist, out }, opts = {}) {
  * miss starts the count again. Gives up at `capMs`, and at once when a page names no entry script.
  * Returns whether it settled.
  */
-export async function settle(
-  { base, dist },
-  { fetchImpl = fetch, quietMs = QUIET_MS, capMs = SETTLE_CAP_MS, pollMs = POLL_MS, now = Date.now, wait = sleep } = {},
-) {
+export async function settle({ base, dist }, opts = {}) {
   const pages = PAGES.map((p) => readFileSync(join(dist, p), "utf8"));
   const entries = pages.map(entryOf);
   if (entries.includes(null)) return { settled: false, misses: 0, names: [] };
   const scripts = pages.flatMap(hashedNames).filter((n) => n.endsWith(".js"));
   const names = [...new Set([...entries.map((e) => e.slice("/assets/".length)), ...scripts])];
+  return settleAssets(base, names, opts);
+}
+
+/** Cloudflare redirects a literal @ to %40. Use the canonical URL for both docs reads, but
+ * keep the original name on disk so VitePress's relative imports still resolve. */
+export function docsAsset(name) {
+  const path = `/assets/${name.replaceAll("@", "%40")}`;
+  if (name.endsWith(".js")) return { path, type: /javascript/i, kind: "scripts" };
+  if (name.endsWith(".css")) return { path, type: /^text\/css\b/i, kind: "stylesheets" };
+  return { path, type: /^(?:font\/|application\/(?:font-woff|octet-stream))/i, kind: "fonts" };
+}
+
+/** Both sites use the same quiet period and deadline. Limit concurrent reads on larger sites. */
+export async function settleAssets(
+  base,
+  names,
+  {
+    fetchImpl = fetch,
+    quietMs = QUIET_MS,
+    capMs = SETTLE_CAP_MS,
+    pollMs = POLL_MS,
+    now = Date.now,
+    wait = sleep,
+    docs = false,
+  } = {},
+) {
+  if (!names.length) return { settled: false, misses: 0, names };
+  const width = docs ? PARALLEL : names.length;
   const start = now();
   let since = null;
   let misses = 0;
   while (now() - start < capMs) {
     const at = now();
-    const ok = await Promise.all(
-      names.map(async (n) => {
-        try {
-          const res = await fetchImpl(`${base}/assets/${n}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
-          await res.arrayBuffer();
-          return res.status === 200;
-        } catch {
-          return false;
-        }
-      }),
-    );
+    const ok = [];
+    for (let i = 0; i < names.length; i += width) {
+      if (docs && now() - start >= capMs) return { settled: false, misses, names };
+      const batch = await Promise.all(
+        names.slice(i, i + width).map(async (n) => {
+          try {
+            const signal = AbortSignal.timeout(TIMEOUT_MS);
+            if (docs) {
+              const { path, type, kind } = docsAsset(n);
+              const res = await fetchImpl(base + path, { signal, redirect: "manual" });
+              const size = kind === "fonts" ? (await res.arrayBuffer()).byteLength : (await res.text()).trim().length;
+              return res.status === 200 && type.test(res.headers.get("content-type") ?? "") && size > 0;
+            }
+            const res = await fetchImpl(`${base}/assets/${n}`, { signal });
+            await res.arrayBuffer();
+            return res.status === 200;
+          } catch {
+            return false;
+          }
+        }),
+      );
+      ok.push(...batch);
+    }
+    if (docs && now() - start >= capMs) return { settled: false, misses, names };
     if (ok.every(Boolean)) {
-      since ??= at;
+      since ??= docs ? now() : at;
       if (now() - since >= quietMs) return { settled: true, misses, names };
     } else {
       since = null;
@@ -222,12 +260,12 @@ const SERVED = { "index.html": "/", "embed.html": "/embed.html" };
  * the bridge was copied. A standalone check of an unmarked local build compares just the pages.
  */
 export async function arrived(
-  { base, dist, smoke },
+  { base, dist, smoke, served = SERVED },
   { fetchImpl = fetch, capMs = ARRIVE_CAP_MS, pollMs = POLL_MS, now = Date.now, wait = sleep } = {},
 ) {
-  const want = PAGES.map((p) => {
+  const want = Object.entries(served).map(([p, path]) => {
     const html = readFileSync(join(dist, p), "utf8");
-    return { path: SERVED[p], html, entry: entryOf(html) };
+    return { path, html, entry: entryOf(html) };
   });
   const marker = "deploy-id.txt";
   if (smoke || existsSync(join(dist, marker))) {
