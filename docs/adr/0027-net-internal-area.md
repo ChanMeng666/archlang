@@ -34,7 +34,9 @@ The room is its own shape (a rectangle, a `room polygon`'s ring, a `room circle`
 bounding box. A wall's **band** is the solid the drawing draws for it before any opening is
 cut, built by `wallBand()` in `src/geometry/band.ts`, the same builder the wall joinery uses:
 its two faces at ± half its thickness, a square cap at a free end, a mitre at each joint
-(bevelled past the stroke's mitre limit), and true concentric arcs on a curved run.
+(bevelled past the stroke's mitre limit), and true concentric arcs on a curved run. Where
+exactly two straight ends of separate walls meet, the corner is mitred too (amended by owner
+ruling, 2026-12-23; the rule is in [Corners of two walls](#corners-of-two-walls-owner-ruling-2026-12-23)).
 
 The first version of this rule inset only the edges that had a wall centreline ON them. That
 missed every wall standing on a floor any other way, and the shipped corpus has them:
@@ -49,10 +51,11 @@ galleries, so its outer half-band covers about 1.5 m² of each (15.09 → 13.55 
   curving into it, a wall whose centreline is off the edge, a wall across or inside the room.
 - **A wall's free end is drawn square-capped**, half its thickness past the end, and the cap
   stands on whatever floor is there. Where a thicker wall ends on an edge beside a thinner one,
-  its cap takes a little more than the thinner wall's inset.
+  its cap takes a little more than the thinner wall's inset, unless the two ends make a corner of
+  two walls.
 - **A joint is drawn mitred**, so at an inside (reflex) corner of one wall run the corner
-  square is wall. Two separate walls meeting there are square-capped, and their caps cover the
-  same square.
+  square is wall. Two separate walls whose ends meet there have the same corner. Where three or
+  more ends meet, each is square-capped.
 - **An edge with no wall loses nothing**, and a door or window does not cut the band: the
   threshold inside a wall's thickness is not floor.
 - **A circle** is cut by whatever band crosses it: a concentric arc wall walled all round by
@@ -193,3 +196,36 @@ omitted and the schedule prints a dash.
 The default overlap diagnostic stays a warning. Strict CLI compile and validate retain
 its stable code, source locations and repair guidance, promote its severity to error
 and exit 2. The check concerns two rooms claiming the same floor.
+
+## Corners of two walls (owner ruling, 2026-12-23)
+
+A square cap knows nothing of the wall it meets. A 300 mm wall ending on a 100 mm wall's end at a
+right angle stood 100 mm proud of the thin wall's outer face, 30,000 mm² of wall that nobody would
+build, and it took floor from a room beyond. Two 200 mm walls at 135° drew a notch and two spurs
+where one bent wall draws a mitre.
+
+Where exactly two straight wall ends meet on a point, with nothing else on it, the corner is now the
+one a bent wall has. The outer faces run on to meet each other, and so do the inner faces; both ends
+stop on the line between those two points.
+
+- The mitre limit is the bent wall's, taken on the mean of the two half thicknesses. Past it the
+  corner is bevelled, and the thicker wall (the one written first when they are equal) owns the
+  triangle between the two outer corners.
+- At a right angle two equal walls already drew this corner, so nothing about them moves. Of two
+  unequal walls the thicker now stops at the thinner's outer face, and owns the overlap as before.
+- A free end, a T, two walls in line, a curved end, a junction of three or more ends and an end with
+  another wall running through it keep the square cap. So do both walls when one is too short for the
+  mitre (the corner would take more than half its end segment), and an end an `open between` clause
+  voids.
+- Standing and demolished walls are read as two sets, so a wall being taken down never shapes the
+  corner of one that stays.
+
+The corner is worked out once for each storey and `wallBand()` reads it, so the drawing, DXF, net
+area, gross internal area, the takeoff, a wall's extent and the 3D preview have one solid. Finding
+corners is linear in the walls on a plan with a few of them, and charges nothing; with many, the index
+that asks whether anything else stands on each point is charged to the evaluation step meter.
+
+Over the shipped examples only the drawing of `materials` moves: its 300 mm wall stood 50 mm and
+35 mm proud of the 200 mm and 230 mm walls at the building's corners. No example's areas or
+warnings move. A plan with a room outside such a corner gains a little net area there: 5.84 m²
+becomes 5.85 m² beside a 300 mm and a 100 mm wall.

@@ -617,6 +617,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `backend.ts` | Optional polygon-geometry backend seam. | none |
 | `band.ts` | The **band** of a wall: its two faces, its corners and its caps, as exact edge loops. | none |
 | `clipper.ts` | Optional {@link GeometryBackend} adapter over `clipper2-wasm`. | none |
+| `corners.ts` | **Two-end corners**: where exactly two straight wall ends meet, each end's face is the one a bent wall would have there, so two separate walls draw, and measure, the corner of one (ADR 0027 §1). | charges the step meter |
 | `grid-index.ts` | Uniform-grid bucket spatial index over axis-aligned boxes. | none |
 | `intersect.ts` | Closed-form intersection and ray-crossing primitives for **wall joinery**. | none |
 | `joinery-classify.ts` | Wall joinery, phase 2: who owns each side of every edge group (`classify`), for `joinWalls` (`./joinery.ts`, whose header gives the four phases). | none |
@@ -655,7 +656,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `expand.ts` | Expansion, the first stage of `resolve()`: a plan body (`let`, assignment, `set`, `for`/`if`/ `while`, component calls, `place`d instances, `strip`, `zone`, `keep`) flattened into the element stream ({@link Entry}) the resolver works on… | charges the step meter |
 | `groups.ts` | Resolution groups and the per-element bookkeeping around them: the expanded stream partitioned by `place` frame (one group per instance, the root last), an instance's view of its descendants, the pre-charge for wall-deriving statements… | none |
 | `sheet.ts` | The sheet, decided in `resolve()`: the two extents a fit is measured on, the storey as drawn ({@link drawnView}), the `paper` + scale resolved into a {@link ResolvedSheet}, and its reports (`W_SCALE_OVERFLOW`, `W_DRAWING_OVERFLOW`, and… | none |
-| `side-tables.ts` | What one resolution keeps beside its {@link ResolvedPlan}, never on it: the frozen datum tables, the `place`d instances' bodies, the evaluation steps spent and the keep state. Each is a `WeakMap` keyed by the IR object, so no… | none |
+| `side-tables.ts` | What one resolution keeps beside its {@link ResolvedPlan}, never on it: the frozen datum tables, the `place`d instances' bodies, the evaluation steps spent and the keep state. Each is a `WeakMap` keyed by the IR object (or, for a wall's… | none |
 | `silent-accepts.ts` | Warnings for what the resolver used to accept without a word (product-roadmap RM1.4): a length that reads as metres (`W_LENGTH_IN_METRES`) and a written size or door position that `grid` moved (`W_GRID_SNAPPED`); and a length that is a… | none |
 | `types.ts` | The resolved IR's types: every `R*` element interface, {@link ResolvedElement}, {@link ResolvedPlan}, and what a resolution returns ({@link ResolvedLevel}, {@link PlanResolution}). | none |
 

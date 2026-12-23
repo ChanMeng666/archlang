@@ -61,6 +61,7 @@
 
 import type { Point } from "../ast.js";
 import type { Arc } from "./arc.js";
+import { wallEndsOf } from "../ir/side-tables.js";
 import { arcExtremes, arcOffset, arcOpeningSpan, arcPointAt, arcTangentAt, arcTessellate, spanArc } from "./arc.js";
 import type { WallLike, WallSegment } from "../geometry.js";
 import { distPointToWallSegment, segmentsOfWall } from "../geometry.js";
@@ -373,6 +374,23 @@ export const tessellateLoops = (loops: readonly EdgeLoop[]): Point[][] => loops.
  * Building a wall's band
  * ------------------------------------------------------------------------- */
 
+/**
+ * An open end's face where another wall's end meets it (`./corners.ts`): the points the wall's `+σ`
+ * and `−σ` faces run to in place of a square cap, and what the end passes through on its way from
+ * the one to the other (a bevelled corner's), if anything.
+ */
+export interface WallEndFace {
+  plus: Point;
+  minus: Point;
+  via?: readonly Point[];
+}
+
+/** The ends of one wall that another wall's end meets; an end not listed is capped square. */
+export interface WallEnds {
+  start?: WallEndFace;
+  end?: WallEndFace;
+}
+
 /** What {@link wallBand} needs of a resolved wall — id and category are not read. */
 export interface BandWall {
   thickness: number;
@@ -500,6 +518,12 @@ function joinAt(faces: Face[], i: number, j: number, V: Point, h: number): boole
 
 const mapArcFace = (arc: Arc | null): Face | null => (arc ? { t: "arc", arc } : null);
 
+/** The straight edges from `a` to `b` by way of `via`. */
+function through(a: Point, via: readonly Point[] | undefined, b: Point): Edge[] {
+  const pts = [a, ...(via ?? []), b];
+  return pts.slice(1).map((p, i) => ({ t: "line", a: pts[i]!, b: p }));
+}
+
 /** Push a point `d` mm along `t` (the square cap at an open end). */
 const along = (p: Point, t: Vec2, d: number): Point => ({ x: p.x + t.x * d, y: p.y + t.y * d });
 
@@ -529,8 +553,16 @@ const along = (p: Point, t: Vec2, d: number): Point => ({ x: p.x + t.x * d, y: p
  * over). The edges are produced anyway and the nonzero winding rule over-covers the
  * pinch — which is what a drawing wants: the poché is solid there, rather than carrying
  * a hole the wall does not have.
+ *
+ * `ends` is what the wall's neighbours make of its two ends (`./corners.ts`), a resolved wall's own
+ * unless the caller has worked out others: every reader of a wall's band gets the same corner.
  */
-export function wallBand(w: BandWall, intern: PointInterner, faces?: BandFaces): EdgeLoop[] {
+export function wallBand(
+  w: BandWall,
+  intern: PointInterner,
+  faces?: BandFaces,
+  ends: WallEnds | null | undefined = wallEndsOf(w),
+): EdgeLoop[] {
   const h = w.thickness / 2;
   if (!(h > 0)) return [];
   const all = segmentsOfWall(asWallLike(w));
@@ -594,17 +626,19 @@ export function wallBand(w: BandWall, intern: PointInterner, faces?: BandFaces):
   // BOTH caps are applied before the run is read: `capEnd` MUTATES a line face in place
   // (that is what keeps a lone straight segment to exactly four points), so reading the
   // run between the two calls would emit the un-extended face and lose the far cap.
-  const sideRun = (side: { faces: Face[]; bevels: Map<number, boolean> }): Edge[] => {
-    const head = capEnd(side.faces, "start", h);
-    const tail = capEnd(side.faces, "end", h);
+  // An end another wall's end meets stops on the corner's face instead (`./corners.ts`).
+  const sideRun = (side: { faces: Face[]; bevels: Map<number, boolean> }, at: "plus" | "minus"): Edge[] => {
+    const head = capEnd(side.faces, "start", h, ends?.start?.[at]);
+    const tail = capEnd(side.faces, "end", h, ends?.end?.[at]);
     return [...head, ...sideRunEdges(side.faces, side.bevels), ...tail];
   };
-  const plusEdges = sideRun(plus);
-  const minusEdges = sideRun(minus);
+  const plusEdges = sideRun(plus, "plus");
+  const minusEdges = sideRun(minus, "minus");
   const back = reverseLoop(minusEdges);
-  const endCap: Edge = { t: "line", a: edgeEnd(plusEdges[plusEdges.length - 1]!), b: edgeStart(back[0]!) };
-  const startCap: Edge = { t: "line", a: edgeEnd(back[back.length - 1]!), b: edgeStart(plusEdges[0]!) };
-  const loop = finish([...plusEdges, endCap, ...back, startCap]);
+  const endCap = through(edgeEnd(plusEdges[plusEdges.length - 1]!), ends?.end?.via, edgeStart(back[0]!));
+  const startVia = ends?.start?.via && [...ends.start.via].reverse();
+  const startCap = through(edgeEnd(back[back.length - 1]!), startVia, edgeStart(plusEdges[0]!));
+  const loop = finish([...plusEdges, ...endCap, ...back, ...startCap]);
   if (loop.length === 0) return [];
   // Normalised POSITIVE, like the closed ring's outer loop - see the header's
   // orientation law. `segmentRectangle`'s own vertex order is counter-clockwise on
@@ -621,13 +655,16 @@ export function wallBand(w: BandWall, intern: PointInterner, faces?: BandFaces):
  * face cannot be extended along itself, so the cap becomes a short straight tail of
  * length `h` along the end tangent: the same two cap POINTS `arcBandRing` computes, with
  * a real arc between them instead of a dragged first chord.
+ *
+ * `to` is where the face runs instead when another wall's end meets this one, always on a line face
+ * (`./corners.ts` joins straight ends only).
  */
-function capEnd(faces: Face[], which: "start" | "end", h: number): Edge[] {
+function capEnd(faces: Face[], which: "start" | "end", h: number, to?: Point): Edge[] {
   const idx = which === "start" ? 0 : faces.length - 1;
   const f = faces[idx]!;
   if (f.t === "line") {
-    if (which === "start") faces[idx] = { ...f, a: along(f.a, f.d, -h) };
-    else faces[idx] = { ...f, b: along(f.b, f.d, h) };
+    if (which === "start") faces[idx] = { ...f, a: to ?? along(f.a, f.d, -h) };
+    else faces[idx] = { ...f, b: to ?? along(f.b, f.d, h) };
     return [];
   }
   if (which === "start") {

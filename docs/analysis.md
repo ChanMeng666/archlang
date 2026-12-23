@@ -83,7 +83,7 @@ matter — run it yourself for the full object):
 | `bbox_outer` | overall extent on the **outer wall faces** — `bbox` plus half a wall thickness at each end (7000×6000 inside a 200 shell is 7200×6200 outside). What a builder measures, what `dims auto`'s overall chain prints, and what to quote when someone asks how big the building is |
 | `rooms[].uses` | the room's [`uses` tags](language-reference.md#room) (or the inferred kind when none were authored) |
 | `rooms[].area_m2` | floor area in m², rounded to 2 dp — `w × h` for a rectangle, the exact **shoelace** area of the ring for a [polygon room](language-reference.md#polygonal-rooms-v1-23). A room is drawn on wall **centrelines**, so this runs to the middle of every wall round it |
-| `rooms[].net_area_m2` | **net internal** area in m², rounded to 2 dp: the floor no wall stands on — the room's own shape less every part of it a wall's band covers, each band as the drawing draws it (faces, square caps at a free end, mitred joints, true arcs; openings not cut). A wall on the edge takes half of itself, a wall standing on the floor takes what it stands on. Always `<= area_m2`, and equal to it when no wall touches the room. Computed exactly in closed form, or **absent** when it cannot be, or when the storey has spent its net-area total (a count per storey, rooms in element order; then `totals.net_floor_area_m2` is absent too). This is the figure to quote as a room's floor area (rule: [ADR 0027](adr/0027-net-internal-area.md)) |
+| `rooms[].net_area_m2` | **net internal** area in m², rounded to 2 dp: the floor no wall stands on — the room's own shape less every part of it a wall's band covers, each band as the drawing draws it (faces, square caps at a free end, mitred joints and corners of two straight walls, true arcs; openings not cut). A wall on the edge takes half of itself, a wall standing on the floor takes what it stands on. Always `<= area_m2`, and equal to it when no wall touches the room. Computed exactly in closed form, or **absent** when it cannot be, or when the storey has spent its net-area total (a count per storey, rooms in element order; then `totals.net_floor_area_m2` is absent too). This is the figure to quote as a room's floor area (rule: [ADR 0027](adr/0027-net-internal-area.md)) |
 | `rooms[].floor_polygon` | the room's floor as a closed ring: a rectangle's four corners, or the polygon's own vertices. This — not `bbox` — is the room's shape |
 | `rooms[].bbox` | the room's **vertex extent**. For a polygon room it is the box the ring fits in, which is bigger than the floor |
 | `rooms[].adjacent` | ids of rooms whose walls touch this one within tolerance (a shared corner alone doesn't count) |
@@ -1225,8 +1225,8 @@ The definitions:
   arc by its arc length, a `close`d run including its closing segment.
 - **`length_face_mm`** is the length of the outline of the storey's wall solid. The solid is the
   union of every wall's band, the band net area uses (ADR 0027): the centreline ± half the
-  thickness, a square cap half a thickness past a free end, a mitre at each joint of one run, true
-  arcs on a curved run, before any opening is cut. So both faces of a wall count, an exposed end
+  thickness, a square cap half a thickness past a free end, a mitre at each joint of one run and
+  where exactly two straight wall ends meet, true arcs on a curved run, before any opening is cut. So both faces of a wall count, an exposed end
   cap counts, and any stretch of face that lies inside another wall's solid does not: a partition
   that ends in an exterior wall stops at that wall's inner face, and two separate walls meeting at
   a corner have one outer corner, not two overlapping caps. Doors and windows do not shorten a

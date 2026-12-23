@@ -48,6 +48,7 @@
  */
 
 import type { Point } from "../../ast.js";
+import { wallEndsOf } from "../../ir/side-tables.js";
 import { buildingOutlines, MAX_GROSS_AREA_TESTS } from "../../analyze/gross-area.js";
 import { arcCurve, curvesOfLoop, lineBox, shellCrossings } from "../../analyze/net-area.js";
 import {
@@ -1276,8 +1277,12 @@ function scanShortEnds(ctx: LintContext): ShortEnd[] {
       const len = Math.hypot(e.x - from.x, e.y - from.y);
       if (len < EPS) continue;
       const d = { x: (e.x - from.x) / len, y: (e.y - from.y) / len };
-      // The drawn end: the square cap's face, half a thickness past the last point.
-      const tip = { x: e.x + (d.x * w.thickness) / 2, y: e.y + (d.y * w.thickness) / 2 };
+      // The drawn end: the square cap's face, half a thickness past the last point, or the middle of
+      // the face a corner gives it.
+      const face = wallEndsOf(w)?.[which === 0 ? "start" : "end"];
+      const tip = face
+        ? { x: (face.plus.x + face.minus.x) / 2, y: (face.plus.y + face.minus.y) / 2 }
+        : { x: e.x + (d.x * w.thickness) / 2, y: e.y + (d.y * w.thickness) / 2 };
       const near = ctx.wallSegs.filter(
         (s) => s.wallId !== w.id && !s.arc && distPointToWallSegment(tip, s) <= limit + s.thickness + 1,
       );

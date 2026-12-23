@@ -48,6 +48,7 @@
  * output is byte-identical to the unmemoised figures; `clearCache()` empties the memo.
  */
 
+import { wallEndsOf } from "../ir/side-tables.js";
 import type { BandWall } from "../geometry/band.js";
 import { type NetAreaAdmit, type NetAreaBand, type NetAreaRoom, netAreaBands, roomNetAreaMm2 } from "./net-area.js";
 
@@ -79,6 +80,8 @@ const wallKey = (walls: readonly BandWall[]): string =>
       w.points.map((p) => [p.x, p.y]),
       w.arcs?.map((a) => (a ? [a.center.x, a.center.y, a.r, a.a.x, a.a.y, a.b.x, a.b.y, a.sweep, a.start] : null)) ??
         null,
+      // The corners its neighbours make (`geometry/corners.ts`), only when it has one.
+      ...(wallEndsOf(w) ? [wallEndsOf(w)] : []),
     ]),
   );
 

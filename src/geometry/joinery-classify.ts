@@ -22,7 +22,8 @@ import type { EdgeGroup, JoineryCut, JoineryWall } from "./joinery.js";
  * Every point of a band lies within `MITER_LIMIT · h` of the band's own boundary: a face
  * is `h` from the centreline, a square cap `√2 · h` from the end vertex, and a mitred
  * corner at most `MITER_LIMIT · h` from the vertex it turns about (past which `band.ts`
- * bevels). `1 + MITER_LIMIT` is that bound with slack, so a wall rejected by the filter
+ * bevels). A corner with a thicker wall (`corners.ts`) may reach further from the vertex, but its
+ * points stay between the wall's own two faces, so still within `h` of one. `1 + MITER_LIMIT` is that bound with slack, so a wall rejected by the filter
  * PROVABLY does not contain the point and never needs a winding test.
  */
 const REACH_FACTOR = 1 + MITER_LIMIT;

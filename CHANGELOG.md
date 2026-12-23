@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Where exactly two straight wall ends meet, the corner is drawn as one bent wall would draw it (card RM9.424, #2058): outer face to outer face, inner to inner, bevelled past the mitre limit. A thicker wall no longer stands past a thinner one at an outside corner, and two walls at an oblique angle no longer leave a notch. The drawing, DXF, areas, takeoff and 3D preview share the corner. Areas can move slightly: a room outside a corner of a 300 mm and a 100 mm wall goes from 5.84 to 5.85 m² net, and `length_face_mm` follows the new outline. Free ends, T joins, thickness changes in line, curved ends, junctions of three or more ends and equal walls at a right angle are unchanged.
+
 ### Security
 
 - Dev and CI tooling takes patched `tinypool` 2, `minimatch` 11, `glob` 14 and `ws`; none of them ships. `semver` moves to 7.8.6, which the next VS Code extension build bundles. No npm package changes.

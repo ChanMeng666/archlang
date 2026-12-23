@@ -37,6 +37,8 @@ import { hatchedWalls, hatchesUsed, hatchKey, hatchOf, isNewWork, NEW_WORK_FILL,
 import { PointInterner, SNAP_MM, loopBBox, loopWinding, openingCut, wallBand } from "./geometry/band.js";
 import { overlapIndex } from "./geometry/grid-index.js";
 import type { EdgeLoop } from "./geometry/band.js";
+import { wallCorners } from "./geometry/corners.js";
+import { carryWallEnds, wallEndsOf } from "./ir/side-tables.js";
 import type { GridBox } from "./geometry/grid-index.js";
 import type { JoineryCut, JoineryResult, JoineryWall } from "./geometry/joinery.js";
 import { bandBBox, emitLoops, joinWalls, loopsToPolygons, toPathLoop } from "./geometry/joinery.js";
@@ -247,6 +249,10 @@ function bandTouches(w: JoineryWall, box: GridBox, p: Point): boolean {
  *
  * Public from the package root (ADR 0031), with the `split` argument that yields one
  * ownership polygon per wall; its numeric tolerances are not part of the promise.
+ *
+ * A resolved wall has the corners of its own plan (`geometry/corners.ts`), so a subset joins with
+ * the solid the whole plan draws. Of walls built by hand, or cloned, nothing is known: their corners
+ * are read off the set given here.
  */
 export function joinWallSet<W extends JoinableWall>(
   walls: readonly W[],
@@ -350,7 +356,11 @@ export function remodelJoints<W extends JoinableWall & { status?: string }>(wall
       pts ??= [...w.points];
       pts[end] = { x: e.x - d.x * cut, y: e.y - d.y * cut };
     }
-    if (pts) out[i] = { ...w, points: pts };
+    if (!pts) return;
+    // An end cut here meets a run going through it or on in line, never a two-end corner, so the
+    // other end's corner, if it has one, still stands.
+    carryWallEnds(w.points, pts);
+    out[i] = { ...w, points: pts };
   });
   return out;
 }
@@ -426,12 +436,13 @@ function joinCounted<W extends JoinableWall>(
 ): JoinedWallSet | null {
   if (walls.length === 0) return null;
   const intern = new PointInterner();
+  const corners = walls.some((w) => wallEndsOf(w) !== undefined) ? null : wallCorners(walls);
   const jwalls: JoineryWall[] = [];
   const cuts: JoineryCut[] = [];
   const joined: JoinedCut[] = [];
   for (let i = 0; i < walls.length; i++) {
     const w = walls[i]!;
-    const loops = wallBand(w, intern);
+    const loops = wallBand(w, intern, undefined, corners ? corners[i] : wallEndsOf(w));
     if (loops.length > 0) {
       jwalls.push({
         index: i,

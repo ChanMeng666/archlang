@@ -1,15 +1,18 @@
 /**
  * What one resolution keeps beside its {@link ResolvedPlan}, never on it: the frozen datum
  * tables, the `place`d instances' bodies, the evaluation steps spent and the keep state. Each is
- * a `WeakMap` keyed by the IR object, so no serialisation (Scene, SVG, Plan JSON, `describe()`)
- * can see it, and an IR nobody holds takes its entries with it.
+ * a `WeakMap` keyed by the IR object (or, for a wall's corners, by the wall's own point list), so no
+ * serialisation (Scene, SVG, Plan JSON, `describe()`) can see it, and an IR nobody holds takes its
+ * entries with it.
  *
  * Invariant: only `src/ir.ts` writes these tables, while it resolves; everything else reads them
- * through the accessors here. Step meter: charges nothing. `stepsSpent` records what a
+ * through the accessors here. The one exception is {@link carryWallEnds}, for a copy of a wall. Step meter: charges nothing. `stepsSpent` records what a
  * resolution's meter counted, and {@link evaluationSteps} reads it back.
  */
 
+import type { Point } from "../ast.js";
 import type { CeilingFacts } from "../datum.js";
+import type { WallEnds } from "../geometry/band.js";
 import type { DatumTable } from "../room-datums.js";
 import type { KeepRecord, KeepResult } from "../keep.js";
 import type { WallGround } from "../terrain.js";
@@ -57,6 +60,26 @@ export const droppedForErrorValueOfIr = new WeakMap<ResolvedPlan, readonly strin
  */
 export function droppedForErrorValue(ir: ResolvedPlan): readonly string[] {
   return droppedForErrorValueOfIr.get(ir) ?? [];
+}
+
+/**
+ * What each resolved wall's neighbours make of its two ends (`../geometry/corners.ts`): `null` for a
+ * wall that keeps both square caps. Keyed by the wall's `points` array, which every resolution makes
+ * anew: the band readers copy a wall to drop its openings or to carry it into the Scene and share
+ * that array, while a copy given other points is another run and must not inherit the corner.
+ */
+export const wallEndsOfPoints = new WeakMap<readonly Point[], WallEnds | null>();
+
+/** A wall's corners: `null` when its storey was read and it has none, `undefined` when the wall is no
+ *  resolved wall (built by hand, or cloned), so nothing is known. */
+export function wallEndsOf(w: { points: readonly Point[] }): WallEnds | null | undefined {
+  return wallEndsOfPoints.get(w.points);
+}
+
+/** `to` is `from` with one end cut back at a joint that makes no corner, so its corners are `from`'s. */
+export function carryWallEnds(from: readonly Point[], to: readonly Point[]): void {
+  const ends = wallEndsOfPoints.get(from);
+  if (ends !== undefined) wallEndsOfPoints.set(to, ends);
 }
 
 /** One `place`d instance's body as its own group resolved it, before its frame carried it. */

@@ -61,6 +61,7 @@ import { pluginShapeGaps, pluginShapeMessage } from "./plugin-shape.js";
 import type { World } from "./world.js";
 import { NULL_WORLD } from "./world.js";
 import { idToken } from "./identity.js";
+import { wallCorners } from "./geometry/corners.js";
 import type { WallSegment } from "./geometry.js";
 import { hostInfoForWalls, WallGrid } from "./geometry.js";
 import type { LevelStamp } from "./chrome-layout.js";
@@ -118,6 +119,7 @@ import {
   stackedResultsOfIr,
   stackedStepsOfIr,
   stepsOf,
+  wallEndsOfPoints,
 } from "./ir/side-tables.js";
 import { drawnLotLine, lotLinePages } from "./lot-line.js";
 import { exteriorDoorCells, type PaperOpeningTags } from "./opening-schedule.js";
@@ -2342,6 +2344,15 @@ function resolveBody(
   if (grounds && terrain && extras.level === undefined && !diagnostics.some((d) => d.severity === "error")) {
     const misses = terrainMissesPlan(terrain.span, [grounds]);
     if (misses) diagnostics.push(misses);
+  }
+
+  // Where two straight wall ends meet, the face each stops on (`geometry/corners.ts`), before anything
+  // measures a wall, so every reader of a wall's band has the same corner. The standing walls and the
+  // demolished ones are two sets: neither is part of the other's solid.
+  for (const demolished of [false, true]) {
+    const set = walls.filter((w) => (w.status === "demolish") === demolished);
+    const corners = wallCorners(set);
+    for (const [i, w] of set.entries()) wallEndsOfPoints.set(w.points, corners?.[i] ?? null);
   }
 
   const ir: ResolvedPlan = {
