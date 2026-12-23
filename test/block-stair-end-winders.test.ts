@@ -328,6 +328,11 @@ describe("the readers of the head", () => {
     expect(message(house({ height: 3301 }), "W_STAIR_RISER_TOO_HIGH")).toContain(
       "on 15 risers (one per tread, one at each flight's head and 4 across its winders, the last onto the floor above)",
     );
+    // The hint lengthens the flight at its foot, the one free end; written out, it clears the warning.
+    const hint = lint(house({ height: 3301 })).find((d) => d.code === "W_STAIR_RISER_TOO_HIGH")!.hints![0]!;
+    expect(hint).toContain("to `flight at (2000,1100) size 1000x2940`");
+    const redrawn = house({ height: 3301 }).replaceAll("1000x2800", "1000x2940").replaceAll("3900", "4040");
+    expect(stairCodes(redrawn)).toEqual([]);
     // 3600 / 220 is 17 risers, so 16 goings; three fit on the winders' arc (785 / 220): 13 × 220 = 2860.
     expect(message(house({ height: 3600 }), "W_STAIR_TOO_STEEP")).toContain("2860 mm of flights (60 mm short)");
     const longer = house({ height: 3600 }).replaceAll("2800", "2860").replaceAll("3900", "3960");
