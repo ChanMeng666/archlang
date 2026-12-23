@@ -2,7 +2,7 @@
  * A gable's two sides (`roof … ridge x|y pitch … [up|down|left|right [pitch …] [eaves …] [ceiling …]]…`, card
  * RM9.207, `docs/plans/product-roadmap/design/gable-sides-and-verge.md`): the byte-identity law.
  *
- * A plan that gives no side values of its own parses, resolves, draws, describes and lints exactly as before the
+ * A plan that gives no side values of its own and writes no `verge` parses, resolves, draws, describes and lints exactly as before the
  * form existed. The rows are every top-level example and `test/tables/roof-sides-plans.ts`.
  *
  * Each digest is {@link liningDigest} (every storey's SVG, `describe()`, `lint()`, `compile().diagnostics`, then
@@ -88,14 +88,14 @@ const BASELINE: [string, string][] = [
   ["e88453dfee722df2d3922fe0a386885f4f5bab7768e549af3ba707cfa16c6bec", "inline:malformed-after-gable"],
 ];
 
-/** Does any statement of the plan, at any depth, give a side of a roof values of its own? */
+/** Does any statement of the plan, at any depth, give a side of a roof values of its own, or write `verge`? */
 function writesSides(src: string): boolean {
   const seen = (x: unknown): boolean => {
     if (Array.isArray(x)) return x.some(seen);
     if (typeof x !== "object" || x === null) return false;
     const o = x as Record<string, unknown>;
     const planes = (o.slope ?? o.edges) as { sides?: unknown } | undefined;
-    if (o.kind === "roof" && planes?.sides !== undefined) return true;
+    if (o.kind === "roof" && (planes?.sides !== undefined || o.verge !== undefined)) return true;
     return Object.values(o).some(seen);
   };
   return seen(parse(src, BUILTIN_REGISTRY).plan?.body);

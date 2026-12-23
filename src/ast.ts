@@ -812,6 +812,7 @@ export type VerticalDir = (typeof VERTICAL_DIRS)[number];
  * The block form, `stair [id=] dir up|down width <expr> { flight … landing … flight … }`, is one
  * stair of authored rectangles in climbing order (issue #362). It has `pieces` and no `at` or
  * `size`; the straight form has exactly the reverse, and the word after the id decides which.
+ * Either may end its head with `rail <sides>`.
  */
 export interface StairNode extends NodeBase {
   kind: "stair";
@@ -825,6 +826,11 @@ export interface StairNode extends NodeBase {
   width?: Expr;
   /** The block form's flights and landings, in climbing order. */
   pieces?: StairPiece[];
+  /** `rail <sides>` — which sides of the PAGE may carry a balustrade, in source order without repeats, on either form. A
+   *  fact for readers of the plan (the 3D preview): the symbol draws none. Absent = not stated. */
+  rail?: RailEdge[];
+  /** Byte span of the `rail` clause itself, for `E_STAIR_RAIL`. */
+  railSpan?: Span;
 }
 
 /** One rectangle of a block `stair`: `flight|landing at (x,y) size WxH [winders <n>]`. */
@@ -872,6 +878,10 @@ export interface RoofNode extends NodeBase {
   kind: "roof";
   /** Projection past the wall's OUTER face, in mm (`roof overhang <mm>`). */
   overhang?: Expr;
+  /** `verge <mm>`: a `ridge` roof's own projection past its two gable walls. Absent = {@link overhang}. */
+  verge?: Expr;
+  /** The `verge` clause, word to value, for `E_ROOF_SIDE`/`E_ROOF_OVERHANG`. */
+  vergeSpan?: Span;
   /** The closed wall ring to derive from; absent = infer the one closed `exterior` wall. */
   wall?: string;
   /** An explicit, implicitly-closed ring (`roof polygon …`) — mutually exclusive with

@@ -2670,8 +2670,8 @@ wall.
 ### Vertical circulation — `stair`, `elevator`, `escalator` (v1.21)
 
 ```
-stair     [id=<id>] at (x,y) size <w>x<h> dir up|down [width <mm>]
-stair     [id=<id>] dir up|down width <mm> { flight … landing … flight … }
+stair     [id=<id>] at (x,y) size <w>x<h> dir up|down [width <mm>] [rail <sides>]
+stair     [id=<id>] dir up|down width <mm> [rail <sides>] { flight … landing … flight … }
 elevator  [id=<id>] at (x,y) size <w>x<h>
 escalator [id=<id>] at (x,y) size <w>x<h> dir up|down
 ```
@@ -2713,6 +2713,25 @@ was authored with, and a mirrored stair's break line is drawn mirrored.
 footprint's cross-axis extent, and may not exceed it
 ([`E_STAIR_WIDTH`](error-codes.md#e_stair_width)). A straight stair draws **one flight**: a
 narrower `width` centres the flight band in the footprint and leaves the remainder undrawn.
+
+**`rail` (stairs only)** states which sides may carry a balustrade in the 3D preview: `top`,
+`bottom`, `left`, `right`, `all` or `none`. They are the sides of the **page**, as on a
+`void`, not left and right as you climb:
+
+```arch static
+stair id=attic at (2500,1500) size 700x1700 dir up width 700 rail none
+stair id=attic at (2500,1500) size 700x1700 dir up width 700 rail left
+```
+
+**The 3D preview does not read it yet**, and still puts a balustrade on every open side; `describe()`
+reports it. The clause will only take a balustrade away; a side against a wall has none either way. A straight stair
+can name its two long sides, because the other two are where you step on and off
+([`E_STAIR_RAIL`](error-codes.md#e_stair_rail)); a turning stair can name any side. Every side
+written must be a legal one; then a `none` among the words wins, then an `all`. Write it on the storey the stair climbs from, on the statement's own line.
+**The plan does not change**: its stair symbol has no balustrade. In `describe()`, `rail` is `[]`
+for `none`, a straight stair's two long sides for `all`, and absent when it is not written.
+`diffPlans` does not compare stairs, and `impact` says only that the stair changed. The railing round the hole above is the `void`'s own.
+Whether a stair may go without a balustrade is not something ArchLang checks.
 
 **A turning stair** is one `stair` of authored pieces:
 
@@ -2871,7 +2890,7 @@ either.
 
 | refusal | when |
 | --- | --- |
-| [`E_ROOF_OVERHANG`](error-codes.md#e_roof_overhang) | the projection is zero or negative |
+| [`E_ROOF_OVERHANG`](error-codes.md#e_roof_overhang) | the projection, or a `verge`, is zero or negative |
 | [`E_ROOF_AMBIGUOUS`](error-codes.md#e_roof_ambiguous) | no closed `exterior` wall to infer from, or several |
 | [`E_ROOF_WALL`](error-codes.md#e_roof_wall) | `wall <id>` is unknown, or is not a closed ring |
 | [`E_ROOF_CURVED`](error-codes.md#e_roof_curved) | the ring has an `arc` edge |
@@ -2908,7 +2927,7 @@ patch that would reach the room instead gives `roof-not-carried` in both facts a
 `W_HEADROOM_NOT_DRAWN` on the headroom overlay. There is no carried floor line for lint to check.
 
 ```
-roof overhang <mm> [wall <id>] (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]
+roof overhang <mm> [verge <mm>] [wall <id>] (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]
 roof polygon (x,y) … (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>]
      # after a `ridge`, for a side with values of its own:
      [up|down|left|right [pitch <deg>] [eaves <mm>] [ceiling <mm>]]…
@@ -2988,9 +3007,15 @@ plan "Attic with one dwarf wall" {
 To the south the lining rises from a 1.34 m kneewall to the collar at 2.24 m; to the north the
 collar runs level to the wall. The ridge stands at y ≈ 3347 instead of 3500.
 
+**A verge of its own.** `verge <mm>`, right after `overhang <mm>`, is how far a `ridge` roof runs
+past its two gable ends; `overhang` then sets the eaves alone. It moves those two edges of the
+outline and nothing else: every height, wall face and lining stays. `roof overhang 400 verge 500
+ridge x pitch 37` projects 400 mm to the north and south and 500 mm to the east and west. (This is
+a length on the `overhang` form. The `verge` of `edges` below is a word for one edge.)
+
 [`E_ROOF_SIDE`](error-codes.md#e_roof_side) at the side word refuses a side the ridge does not
 have, a side named twice, a side after `rise` or `edges`, and two planes that would not meet
-between the walls. A wrong value keeps its own code, at that side's clause.
+between the walls; at the `verge` clause it refuses a roof without a `ridge`. A wrong value keeps its own code, at that side's clause.
 
 **Faces by edge.** Both outlines take `edges`. Use four `eave` words for a hip roof on a
 rectangle, or alternate `eave` and `verge` for a gable. The gable ridge runs parallel to the eaves.
@@ -5050,7 +5075,10 @@ The returned `PlanDiff` reports:
   `moved` (with its `offset`) / `resized` (centreline length before and after) /
   `rethickened` (thickness before and after; a moved or resized wall carries these too when
   its thickness also changed). An authored wall carries its `id`; a derived one has no id an
-  author can type, so it is named by its rooms (`name`, `derived: true`). A wall placed by
+  author can type, so it is named by its rooms (`name`, `derived: true`). Walls pair by
+  that name first. A derived wall no name pairs, because its rooms were renamed, pairs with the one on
+  the same centreline, so it has no row if it did not move; one renamed and moved is `removed` and
+  `added`. Two rooms that swap names keep the names paired, so their walls are reported. A wall placed by
   relation (derived, or `wall … between`/`around`) that moved or resized while its rooms did
   lists those rooms in `follows`; a derived exterior ring follows every room that changed.
 - **`furniture`** — fixtures `added` / `removed`, by category.

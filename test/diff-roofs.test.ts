@@ -163,6 +163,21 @@ suite("one change at a time", () => {
       "Roof roof_1: sides up 25° from 2500 mm and down 37° from 2500 mm → up 37° from 2500 mm and down 25° from 2500 mm",
     ]);
   });
+  it("the two sides' values swapped, on the upper storey: one row (what RM9.381's report rests on)", () => {
+    const plan = (tail: string) => upper(gable(0, 0, 9000, 8000, `ridge x ${tail}`));
+    const [north, south] = ["pitch 25 eaves 2500", "pitch 37 eaves 1250"];
+    const d = both(plan(`${south} up ${north}`), plan(`${south} down ${north} up ${south}`));
+    expect(d.roofs).toEqual([
+      {
+        id: "roof_1",
+        level: 2,
+        change: "changed",
+        sidesBefore: [side(0, 25, 2500), side(180, 37, 1250)],
+        sidesAfter: [side(0, 37, 1250), side(180, 25, 2500)],
+      },
+    ]);
+    expect(d.summary).toHaveLength(1);
+  });
   it("one side's pitch or eaves height, and a side given its own", () => {
     const [before, down] = [[side(0, 25, 2500), side(180, 37, 2500)], side(180, 37, 2500)];
     const from = (tail: string) => both(flat(sided("up pitch 25")), flat(sided(tail))).roofs;

@@ -83,6 +83,8 @@ export interface StairUnderRoof {
   /** {@link head} before that cap: the roof's own height there, which the stair rule judges (a low ceiling
    *  alone is the clear-height rules' to report). */
   headUnderRoof: number;
+  /** Where that is read: the head's edge across the flight's width, with no depth along the climb. */
+  headBox: PlanBox;
   /** The roof's greatest height anywhere it is carried (inside its wall centrelines), mm above this storey's floor, before the cap: at a head
    *  moved to any place under this roof, {@link headUnderRoof} is at most this. */
   highest: number;
@@ -254,6 +256,7 @@ export function readStairUnderRoof(
     roof: c,
     head: Math.min(headUnderRoof, cap),
     headUnderRoof,
+    headBox: head,
     highest,
     flight: Math.min(...pieces.map((p) => least(c, boxOf(p))), cap),
     past,

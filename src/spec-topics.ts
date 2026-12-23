@@ -92,6 +92,7 @@ export const CODE_TOPICS: Readonly<Record<string, readonly string[]>> = {
   E_SITE_DUP: ["site"],
   E_SITE_NO_STREET: ["site"],
   E_STAIR_PIECES: ["stair"],
+  E_STAIR_RAIL: ["stair"],
   E_STAIR_WIDTH: ["stair"],
   E_STRIP_NEST: ["strip"],
   E_STRIP_SIZE: ["strip"],
