@@ -41,6 +41,12 @@ export const SATELLITES = [
     ships: ["src", "scripts/build.ts", "package.json", "README.md"],
     always: false,
   },
+  {
+    dir: "packages/markdown",
+    changelog: null,
+    ships: ["src", "tsconfig.build.json", "tsconfig.json", "package.json", "README.md", "LICENSE"],
+    always: false,
+  },
   // The extension bundles the core, so every core release is a new extension.
   { dir: "editors/vscode", changelog: "editors/vscode/CHANGELOG.md", ships: [], always: true },
 ] as const;
