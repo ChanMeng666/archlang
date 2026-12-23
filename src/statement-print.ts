@@ -214,7 +214,11 @@ function roofSlopeStr(sl: RoofSlope | RoofEdges | undefined): string {
   const form =
     "words" in sl ? `edges ${sl.words.join(" ")}` : `${sl.dir === "x" || sl.dir === "y" ? "ridge" : "rise"} ${sl.dir}`;
   const opt = (w: string, e: Expr | undefined) => (e ? ` ${w} ${exprStr(e)}` : "");
-  return ` ${form} pitch ${exprStr(sl.pitch)}${opt("eaves", sl.eaves)}${opt("ceiling", sl.ceiling)}${opt("slope", sl.slope)}${opt("flat", sl.flat)}`;
+  return ` ${form} pitch ${exprStr(sl.pitch)}${opt("eaves", sl.eaves)}${opt("ceiling", sl.ceiling)}${opt("slope", sl.slope)}${opt("flat", sl.flat)}${(
+    sl.sides ?? []
+  )
+    .map((d) => ` ${d.side}${opt("pitch", d.pitch)}${opt("eaves", d.eaves)}${opt("ceiling", d.ceiling)}`)
+    .join("")}`;
 }
 
 /**
@@ -358,7 +362,7 @@ export function statementText(s: LeafStatement): Doc {
       return (
         (s.polygon
           ? `roof polygon ${s.polygon.map(ptStr).join(" ")}`
-          : `roof overhang ${exprStr(s.overhang!)}${s.wall ? ` wall ${s.wall}` : ""}`) +
+          : `roof overhang ${exprStr(s.overhang!)}${s.verge ? ` verge ${exprStr(s.verge)}` : ""}${s.wall ? ` wall ${s.wall}` : ""}`) +
         roofSlopeStr(s.edges ?? s.slope) +
         (s.status !== undefined ? ` status ${s.status}` : "")
       );
