@@ -327,15 +327,6 @@ suite("a roof below the limit everywhere", () => {
 
 suite("a gable whose sides differ (RM9.207)", () => {
   const tan = (deg: number): number => Math.tan((deg * Math.PI) / 180);
-  /** Everything the hint asks for before it offers the storey its own roof. */
-  const raise = (roof: string): string => {
-    const found = ofCodes(roofed(roof));
-    expect(found.map((d) => d.code)).toEqual([LOW]);
-    return /high enough: (.*), or give this/.exec(found[0]!.hints![0]!)![1]!;
-  };
-  const reading = (roof: string): string =>
-    /with (?:at most )?([\d.]+) mm/.exec(ofCodes(roofed(roof))[0]!.message)![1]!;
-
   // 45° from 3400 at one eaves face, 10° from 2200 at the other: they meet 89.11 mm in from the steep side's face,
   // outside its wall's centreline (200 mm in). Inside it the roof is the shallow plane alone, highest on that line.
   it.each(["up", "down"])(
@@ -352,38 +343,6 @@ suite("a gable whose sides differ (RM9.207)", () => {
       expect(ofCodes(roofed(`ridge x pitch 45 eaves 3400 ${other} pitch 10 eaves 2200`))[0]!.message).toBe(d!.message);
     },
   );
-
-  it("no lining: the side over the stair's head is named by its own values, and raising it clears", () => {
-    const roof = "ridge x pitch 60 eaves 1250 up pitch 20 eaves 2000";
-    expect(raise(roof)).toBe(
-      "raise the roof on the side over the stair's head (its `pitch` of 20° or its `eaves` of 2000 mm)",
-    );
-    expect(raise("ridge x pitch 20 eaves 2000 down pitch 60 eaves 1250")).toBe(raise(roof));
-    // The other side's clauses leave the figure where it was; that side's `eaves` clears it.
-    expect(reading(roof.replace("pitch 60", "pitch 65"))).toBe(reading(roof));
-    expect(findings(roofed(roof.replace("eaves 2000", "eaves 3400")))).toEqual([]);
-  });
-
-  it("a side on the storey's own height has no `eaves` to quote", () => {
-    const roof = "ridge x pitch 30 up pitch 5";
-    expect(raise(roof)).toBe("raise the roof on the side over the stair's head (its `pitch` of 5° or its `eaves`)");
-  });
-
-  it("a lining: that side's `ceiling`, and under a level side both sides' in words", () => {
-    const roof = "ridge x pitch 60 eaves 1250 ceiling 1100 up pitch 20 eaves 2000 ceiling 1600";
-    expect(raise(roof)).toMatch(
-      /^raise the lining by what shapes it on the side over the stair's head, its `ceiling` of 1600 mm and its `slope` \(that side's `pitch` where the roof writes none\) \(one/,
-    );
-    expect(reading(roof.replace("ceiling 1100", "ceiling 1200"))).toBe(reading(roof));
-    expect(Number(reading(roof.replace("ceiling 1600", "ceiling 1700")))).toBeGreaterThan(Number(reading(roof)));
-    expect(raise("ridge x pitch 37 eaves 1250 ceiling 1100 flat 3000 up eaves 3300 ceiling 3000")).toMatch(
-      /^raise the lining by what shapes it, its `ceiling` \(each side has its own\), its `slope` .* and its `flat` \(one/,
-    );
-  });
-
-  it("sides written alike read as one roof", () => {
-    expect(raise("ridge x pitch 35 eaves 1250 up pitch 35 eaves 1250")).toBe(raise("ridge x pitch 35 eaves 1250"));
-  });
 });
 
 suite("the hint for a roof too low everywhere names the clauses that shape the surface read", () => {

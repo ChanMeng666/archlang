@@ -1,13 +1,22 @@
+import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import type * as Core from "../../dist/index.js";
 import type { buildReviewSheet as BuildReviewSheet } from "../../src/cli/review.js";
 import { CHECKS_SAMPLE, SAMPLE_GROUP, SAMPLES, sampleSource } from "../src/samples.js";
 import {
+  BROKEN_PLAN,
+  countCompiles,
   downloadFromShare,
+  enterEdit,
   expectPlanNamed,
   gotoEdit,
+  openGallery,
   openShare,
+  pickPlan,
+  planCard,
+  setEditorSource,
+  SIMPLE_PLAN,
   shareHash,
   waitForPlan,
   watchStatus,
@@ -91,6 +100,18 @@ async function turnOn(page: Page) {
   await checksBtn(page).click();
   await expect(checksBtn(page)).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".checks")).toBeVisible();
+}
+
+/**
+ * `waitForPlan` for a visit whose plan does not compile: no drawing comes, so the app is waited for,
+ * and its verdict (and, in edit mode, the editor).
+ */
+async function gotoBroken(page: Page, hash: string, mode: "view" | "edit" = "view") {
+  await page.goto(`/${hash}${mode === "edit" ? "&edit" : ""}`);
+  await expect(page.locator("html[data-booting]")).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.locator("html[data-rendering]")).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator("#status")).toHaveClass(/err/);
+  if (mode === "edit") await expect(page.locator(".cm-content")).toBeVisible();
 }
 
 test.describe("checks", () => {
@@ -278,5 +299,288 @@ test.describe("checks", () => {
     await expect(page.locator("html")).toHaveAttribute("data-mode", "view");
     await expect(page.locator(".pz-viewport .checks")).toBeVisible();
     await expect(overlay(page)).toHaveCount(1);
+  });
+
+  // Card RM9.356: the review reads the library the drawing read. It used to compile without one, so
+  // every import of this plan was E_IMPORT_NOT_FOUND and Checks said the plan does not compile.
+  const readExample = (name: string) =>
+    readFileSync(new URL(`../../examples/${name}.arch`, import.meta.url), "utf8").replace(/\r\n?/g, "\n");
+  const KIT = readExample("showcase/kit-of-parts");
+  const KIT_LABEL = "Kit of Parts (components)";
+  const FOUND_NOTHING = "Checks · default rules: nothing found";
+
+  test("a plan that imports its parts is checked in both modes, and its exports stay as they were", async ({
+    page,
+  }) => {
+    await page.goto(`/${await shareHash(KIT)}`);
+    await waitForPlan(page);
+    const before = await copySvg(page);
+    await turnOn(page);
+    await expect(page.locator(".checks-head")).toHaveText(FOUND_NOTHING);
+    await expect(overlay(page)).toHaveCount(1);
+    expect(await copySvg(page)).toBe(before);
+    await page.goto("about:blank");
+    await gotoEdit(page, await shareHash(KIT));
+    await page.locator("#tab-checks").click();
+    await expect(page.locator("#checksView .checks-head")).toHaveText(FOUND_NOTHING);
+  });
+
+  test("an imported plan's one missing window is ringed and listed; an import that is not there is named", async ({
+    page,
+  }) => {
+    const missing = KIT.replace(/^ *window casement on r_bed2\.top.*\n/m, "");
+    expect(missing).not.toBe(KIT);
+    await gotoEdit(page, await shareHash(missing));
+    await checksBtn(page).click();
+    await expect(page.locator(".pz-stage svg g.pg-checks-tags circle")).toHaveCount(1);
+    await page.locator("#tab-checks").click();
+    await expect(items(page)).toHaveCount(1);
+    await expect(items(page).locator("code")).toHaveText("W_BEDROOM_NO_WINDOW");
+    await expect(items(page)).toContainText("Bedroom 2");
+    await setEditorSource(page, KIT);
+    await expect(page.locator(".checks-head")).toHaveText(FOUND_NOTHING);
+    // A real import error stays one: named, and never "nothing found".
+    await setEditorSource(page, KIT.replace("lib/bathrooms.arch", "lib/nope.arch"));
+    await expect(page.locator(".checks-list")).toContainText("lib/nope.arch");
+    await expect(page.locator(".checks-head")).toHaveText("Checks · default rules");
+    await setEditorSource(page, KIT);
+    await expect(page.locator(".checks-head")).toHaveText(FOUND_NOTHING);
+  });
+
+  const LIBRARY = /\/assets\/bundled-libs-[\w-]+\.js$/;
+  const LIBRARY_FAILED = "The parts library did not load, so the plan is not checked.";
+  test("a library that fails to load leaves no old verdict, and the same plan recovers when asked again", async ({
+    page,
+  }) => {
+    let down = true;
+    await page.route(LIBRARY, (r) => (down ? r.abort() : r.continue()));
+    await page.goto("/");
+    await waitForPlan(page);
+    await turnOn(page);
+    await expect(page.locator(".checks-head")).toHaveText(FOUND_NOTHING);
+    await pickPlan(page, KIT_LABEL);
+    await expect(page.locator(".checks-list")).toContainText("not checked");
+    await expect(page.locator(".checks-head")).toHaveText("Checks · default rules");
+    await expect(page.locator(".checks-list")).toHaveText(LIBRARY_FAILED);
+    down = false;
+    await checksBtn(page).click();
+    await checksBtn(page).click();
+    await expect(page.locator(".checks-head")).toHaveText(FOUND_NOTHING);
+    await expect(page.locator('.pz-stage svg [data-arch-kind="furniture"]').first()).toBeAttached();
+  });
+
+  test("the open Checks tab, pressed again, asks for a library that failed to load", async ({ page }) => {
+    let down = true;
+    await page.route(LIBRARY, (r) => (down ? r.abort() : r.continue()));
+    await gotoBroken(page, await shareHash(KIT), "edit");
+    await page.locator("#tab-checks").click();
+    await expect(page.locator(".checks-list")).toHaveText(LIBRARY_FAILED);
+    await expect(page.locator("html[data-rendering]")).toHaveCount(0);
+    down = false;
+    // Nothing has changed but the library: the very same request is not answered from the screen.
+    await page.locator("#tab-checks").click();
+    await expect(page.locator(".checks-head")).toHaveText(FOUND_NOTHING);
+  });
+
+  test("a plan whose library failed to load is fitted when it is drawn at last", async ({ page }) => {
+    let down = true;
+    await page.route(LIBRARY, (r) => (down ? r.abort() : r.continue()));
+    const place = () => page.locator(".pz-stage").evaluate((s) => (s as HTMLElement).style.transform);
+    await page.goto("/");
+    await waitForPlan(page);
+    const first = await place();
+    await turnOn(page);
+    await pickPlan(page, KIT_LABEL);
+    await expect(page.locator(".checks-list")).toHaveText(LIBRARY_FAILED);
+    down = false;
+    await checksBtn(page).click();
+    await expect(page.locator('.pz-stage svg [data-arch-kind="furniture"]').first()).toBeAttached();
+    await expect.poll(place).not.toBe(first);
+    await expect(page.locator(".pz-stage.pz-glide-base")).toHaveCount(0);
+    const recovered = await place();
+    // Picked again with the library in, it is fitted as any plan is: to the same place.
+    await pickPlan(page, "Studio (1BR)");
+    await expect.poll(place).not.toBe(recovered);
+    await pickPlan(page, KIT_LABEL);
+    await expect.poll(place).toBe(recovered);
+  });
+
+  test("the Checks tab left before a plan lands reviews it when it is opened again", async ({ page }) => {
+    let letGo = () => {};
+    const held = new Promise<void>((resolve) => {
+      letGo = resolve;
+    });
+    await page.route(LIBRARY, async (r) => {
+      await held;
+      await r.continue();
+    });
+    // From a plan with a finding, so its verdict cannot pass for the next one's.
+    await gotoEdit(page, await shareHash(sampleSource(CHECKS_SAMPLE)!));
+    await page.locator("#tab-checks").click();
+    await expect(items(page)).toHaveCount(1);
+    await openGallery(page);
+    await planCard(page, KIT_LABEL).click();
+    await expect(page.locator("html[data-rendering]")).toHaveCount(1);
+    // The debounced render of the same pick rides on it, so nothing else is asked for.
+    await page.waitForTimeout(400);
+    await page.locator("#tab-preview").click();
+    letGo();
+    await waitForPlan(page);
+    await expect(page.locator('.pz-stage svg [data-arch-kind="furniture"]').first()).toBeAttached();
+    await page.locator("#tab-checks").click();
+    await expect(page.locator(".checks-head")).toHaveText(FOUND_NOTHING);
+  });
+
+  test("a knob value that is refused leaves the plan checked, in edit mode too", async ({ page }) => {
+    // parametric indexes `names[i]` for i < COUNT, and names has three entries: COUNT = 4 fails.
+    await gotoEdit(page, await shareHash(readExample("parametric")));
+    await checksBtn(page).click();
+    await expect(overlay(page)).toHaveCount(1);
+    await page.locator("#tab-checks").click();
+    await expect(page.locator(".checks-head")).toHaveText(/: (nothing found|\d+ findings?)$/);
+    const verdict = (await page.locator(".checks-head").textContent())!;
+    await page.locator("#tab-preview").click();
+    const count = page.locator('details.knobs input[type="range"][data-knob="COUNT"]');
+    await count.fill("4");
+    await expect(count).toHaveValue("3");
+    await expect(overlay(page)).toHaveCount(1);
+    await expect(page.locator(".checks")).not.toHaveClass(/checks-pending/);
+    await expect(page.locator(".checks-head")).toHaveText(verdict);
+  });
+
+  test("a finding of a text undone since moves no caret", async ({ page }) => {
+    await gotoBroken(page, await shareHash(BROKEN_PLAN), "edit");
+    await pickPlan(page, CHECKS_SAMPLE);
+    await page.locator("#tab-checks").click();
+    await expect(items(page)).toHaveCount(1);
+    await page.locator(".cm-content").click();
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(page.locator(".checks")).toHaveClass(/checks-pending/);
+    await page.keyboard.press("ControlOrMeta+Home");
+    await expect(page.locator(".cm-activeLine")).toContainText("plan");
+    await items(page).click();
+    await expect(items(page)).toHaveAttribute("aria-current", "true");
+    await expect(page.locator(".cm-activeLine")).toContainText("plan");
+  });
+
+  test("a library that arrives after another plan was picked changes nothing", async ({ page }) => {
+    let letGo = () => {};
+    const held = new Promise<void>((resolve) => {
+      letGo = resolve;
+    });
+    await page.route(LIBRARY, async (r) => {
+      await held;
+      await r.continue();
+    });
+    const compiles = await countCompiles(page);
+    await page.goto("/");
+    await waitForPlan(page);
+    await turnOn(page);
+    await openGallery(page);
+    await planCard(page, KIT_LABEL).click();
+    await expect(page.locator("html[data-rendering]")).toHaveCount(1);
+    await pickPlan(page, CHECKS_SAMPLE);
+    await expect(items(page).locator("code")).toHaveText("W_BEDROOM_NO_WINDOW");
+    // Past the pick's own debounced render, so any compile from here is the late plan's.
+    await page.waitForTimeout(400);
+    await compiles.reset();
+    const arrived = page.waitForResponse(LIBRARY);
+    letGo();
+    // Imported here too, the module is in for the page, and whoever waited for it has run.
+    const url = (await arrived).url();
+    await page.evaluate(async (u) => {
+      await import(u);
+      await new Promise((done) => setTimeout(done, 100));
+    }, url);
+    expect(await compiles()).toBe(0);
+    await expect(items(page).locator("code")).toHaveText("W_BEDROOM_NO_WINDOW");
+    await expect(page.locator(".pz-stage svg g.pg-checks-tags circle")).toHaveCount(1);
+    await pickPlan(page, KIT_LABEL);
+    await expect(page.locator(".checks-head")).toHaveText(FOUND_NOTHING);
+  });
+
+  /** `src` with a statement half typed at its end. */
+  const halfTyped = (src: string) => src.replace(/\}\s*$/, "  room at (\n}");
+  /** Edit mode's Checks tab, once what it asked for has landed: nothing listed, and it says why. */
+  async function expectNotChecked(page: Page) {
+    await page.locator("#tab-checks").click();
+    await expect(page.locator("#checksView .checks-list")).toContainText("does not compile, so it is not checked");
+    await expect(items(page)).toHaveCount(0);
+  }
+
+  test("findings of a plan drawn before are never listed beside a half-typed edit of another", async ({ page }) => {
+    await page.goto("/");
+    await waitForPlan(page);
+    await turnOn(page);
+    await pickPlan(page, CHECKS_SAMPLE);
+    await expect(items(page)).toHaveCount(1);
+    await checksBtn(page).click();
+    await pickPlan(page, "Studio (1BR)");
+    await enterEdit(page);
+    await setEditorSource(page, halfTyped(readExample("studio")));
+    await expectNotChecked(page);
+  });
+
+  test("a finding fixed on the Plan tab, or of another storey, is not listed beside a half-typed edit", async ({
+    page,
+  }) => {
+    await gotoEdit(page, await shareHash(sampleSource(CHECKS_SAMPLE)!));
+    await page.locator("#tab-checks").click();
+    await expect(items(page)).toHaveCount(1);
+    await page.locator("#tab-preview").click();
+    await setEditorSource(page, SIMPLE_PLAN);
+    await setEditorSource(page, halfTyped(SIMPLE_PLAN));
+    await expectNotChecked(page);
+
+    const storey = (n: number, label: string) => `  level ${n} "S${n}" {
+    wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+    room id=r at (0,0) size 6000x4000 label "${label}" uses bedroom
+    door at (2000,4000) width 900 wall exterior
+  }
+`;
+    const two = `plan "Two" {\n  units mm\n${storey(1, "Lower bed")}${storey(2, "Upper bed")}}`;
+    await setEditorSource(page, two);
+    await expect(items(page)).toContainText("Lower bed");
+    // Each storey has its own finding, listed when it is on screen.
+    await page.locator("#storeys button").filter({ hasText: "L2" }).click();
+    await expect(items(page)).toContainText("Upper bed");
+    await expect(items(page)).toHaveCount(1);
+    await page.locator("#tab-preview").click();
+    await page.locator("#storeys button").filter({ hasText: "L1" }).click();
+    await waitForPlan(page);
+    await setEditorSource(page, halfTyped(two));
+    await expectNotChecked(page);
+  });
+
+  test("another plan that does not compile, put back by Undo, does not keep the findings on screen", async ({
+    page,
+  }) => {
+    await gotoBroken(page, await shareHash(BROKEN_PLAN));
+    await turnOn(page);
+    await pickPlan(page, CHECKS_SAMPLE);
+    await expect(items(page)).toHaveCount(1);
+    await page.locator("#statusAction").click();
+    await expect(page.locator(".checks-list")).toContainText("does not compile, so it is not checked");
+    await expect(items(page)).toHaveCount(0);
+  });
+
+  test("a render that throws leaves no old verdict", async ({ page }) => {
+    // With no worker the page compiles, and what stops the compiler stops the render.
+    await page.addInitScript(() => {
+      Reflect.deleteProperty(window, "Worker");
+    });
+    await page.goto(`/${await shareHash(sampleSource(CHECKS_SAMPLE)!)}`);
+    await waitForPlan(page);
+    await turnOn(page);
+    await expect(items(page)).toHaveCount(1);
+    await page.evaluate(() => {
+      Math.hypot = () => {
+        throw new Error("stopped by the test");
+      };
+    });
+    await pickPlan(page, "Studio (1BR)");
+    await expect(page.locator("#statusText")).toContainText("The compiler failed on this plan");
+    await expect(page.locator(".checks-list")).toHaveText("The compiler failed on this plan, so it is not checked.");
+    await expect(items(page)).toHaveCount(0);
   });
 });

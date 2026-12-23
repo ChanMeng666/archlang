@@ -57,7 +57,8 @@ const flush = async () => {
 interface Harness {
   panel: KnobsPanel;
   slider: () => El;
-  calls: { source: string; resolve: (ok: boolean | null) => void }[];
+  /** What was asked for; `back`: as the last good value, after one that did not compile. */
+  calls: { source: string; back: boolean; resolve: (ok: boolean | null) => void }[];
   commits: [string, boolean][];
   flashes: string[];
   /** Request `i`'s drawing lands (when `ok`) and its verdict is given. */
@@ -81,7 +82,7 @@ function harness(): Harness {
   const panel = mountKnobsPanel({
     viewport: viewport as unknown as HTMLElement,
     getSource: () => doc,
-    tryRender: (source) => new Promise((resolve) => calls.push({ source, resolve })),
+    tryRender: (source, back = false) => new Promise((resolve) => calls.push({ source, back, resolve })),
     commit: (source, final) => {
       commits.push([source, final]);
       doc = source;
@@ -163,6 +164,8 @@ suite("knobs panel, with verdicts that arrive later", () => {
     await h.land(0, false);
     expect(h.slider().value).toBe("4500");
     expect(h.calls.map((c) => c.source)).toEqual([living(6000), flat]);
+    // Asked for as the way back: what waits for a knob to settle is of that plan again (main.ts).
+    expect(h.calls.map((c) => c.back)).toEqual([false, true]);
     expect(h.commits).toEqual([[flat, true]]);
     expect(h.flashes).toHaveLength(1);
   });

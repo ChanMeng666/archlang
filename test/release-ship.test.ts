@@ -2,6 +2,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { SATELLITES } from "../scripts/release-prepare.js";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import * as ship from "../scripts/release-ship.mjs";
 
@@ -80,6 +81,14 @@ describe("release:ship", () => {
     expect(runState([run(2, "success"), run(1, "failure")], "release.yml").state).toBe("green");
     expect(runState([run(1, "cancelled")], "release.yml").state).toBe("red");
     expect(runState([run(1, "success", "ci.yml")], "release.yml").state).toBe("waiting");
+  });
+
+  it("prepares every independently bumped npm package that release:ship waits for", () => {
+    // The release sets the core version directly and pins the MCP shim with it.
+    // The CJK font moves by hand together with its exact core pin and hash.
+    const separate = new Set([".", "packages/mcp", "packages/font-cjk"]);
+    const prepared = new Set<string>(SATELLITES.map(({ dir }) => dir));
+    expect(PACKAGES.filter((dir: string) => !separate.has(dir) && !prepared.has(dir))).toEqual([]);
   });
 
   it("reads back the packages release.yml verifies, and names files that exist", () => {

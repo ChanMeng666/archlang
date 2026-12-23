@@ -330,6 +330,14 @@
             "$ref": "#/$defs/id"
           }
         },
+        "planes": {
+          "type": "array",
+          "minItems": 1,
+          "description": "The roof's planes as the plan declares them, heights as on its own storey. Written when a wing joined to it at valleys is not carried onto this storey too: the roof's own planes are open under that wing.",
+          "items": {
+            "$ref": "#/$defs/roofPlane"
+          }
+        },
         "box": {
           "type": "array",
           "minItems": 4,
@@ -428,6 +436,13 @@
         "heightAuthored": {
           "const": true,
           "description": "The plan writes this wall's own height; absent when it takes its storey's."
+        },
+        "line": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pt"
+          },
+          "description": "The wall's centreline as written, an arc in chords, a closed wall's back at its first point. Only on a storey with a flat roof that follows no wall."
         },
         "thickness": {
           "$ref": "#/$defs/um"
@@ -779,6 +794,10 @@
         "ring": {
           "$ref": "#/$defs/ring"
         },
+        "wall": {
+          "$ref": "#/$defs/id",
+          "description": "The wall of this level a flat roof overhang follows, as the core's describe() names it (depends). Also the one a wing's follows where that roof meets a main roof in valleys. Absent on a roof polygon and on any other pitched roof."
+        },
         "provenance": {
           "$ref": "#/$defs/provenance"
         },
@@ -843,7 +862,7 @@
         "edges": {
           "type": "array",
           "items": {
-            "enum": ["eave", "verge", "wall", "high", "join"]
+            "enum": ["eave", "verge", "wall", "high", "join", "valley", "cheek"]
           },
           "minItems": 3
         },

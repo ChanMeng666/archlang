@@ -121,6 +121,14 @@ and the sheet names each and why. Not drawn yet: pitched roofs. Under a pitched 
 one height, the lowest the roof comes over the outer walls, so a gable is drawn without its triangle. A
 wall whose `height` the plan writes keeps that height, and so does one with half or less of its plan under
 the roof. The sheet assumes a flat roof over the top storey's wall footprint when there is no roof over it.
+It lies at the storey height, or on the walls where all of them are lower. A flat `roof overhang` you write
+lies on the wall it follows. A flat `roof polygon` lies at the storey height when a column, or a wall without
+a `height` of its own, stands under its outline. Otherwise it takes the height that the greatest length of
+wall inside the outline has, taken along each wall's own line. Lengths within 1 mm of each other are a tie,
+and the lower height is taken. A wall counts when more of it lies inside than the storey's thickest wall is
+thick (and 1 mm for rounding), or all of it: less is a neighbour that ends in a shared corner. A chimney never
+counts. Without any wall the roof lies at the storey height. `assumptions` says which it was
+(`roof-flat-height`). A taller wall goes through a flat roof, and a closed chimney opens it.
 When at least one roof has planes and the roofs together cover less than half the footprint, the assumed
 flat roof covers the footprint outside those planes and stays over walls that keep the storey height.
 Under a declared plane, including one carried from below, the flat roof leaves rooms, walls cut by the
@@ -140,7 +148,7 @@ npx archlang3d roof-plan plan.arch -o roof-plan.svg
 The roof plan shows the roofs that remain after demolition on one SVG sheet, seen from above
 in the plan's orientation.
 It draws outlines and level ridges in solid lines. On an `edges` roof, thinner solid lines show
-the hips. Each `roof_window` appears as a thin solid outline at its projected size. Higher roofs
+the hips; where a wing's roof meets the main one they show the two valleys. Each `roof_window` appears as a thin solid outline at its projected size. Higher roofs
 and wall tops hide the parts beneath them. Labels and arrows stay clear of the window opening.
 A shared edge appears once, with the roof line taking precedence.
 Where space allows, a downhill arrow shows the fall and a figure gives the pitch in degrees
@@ -162,17 +170,24 @@ Eaves levels are taken at the outer wall face for
 roof and solid elsewhere. A visible `north` setting adds a north point. The sheet always says
 示意，非施工图 / Schematic, not for construction.
 
-Where roofs overlap, the higher one at each point hides the other. The sheet explains when the
+Where roofs overlap without meeting at valleys, the higher one at each point hides the other. The sheet explains when the
 meeting is undeclared. If the roofs cross, the line where they cross is not drawn. The sheet also
 reports wholly hidden roofs and the number of labels that did not fit. A fully hidden window
-gets one `roof-plan-window-hidden` row with its id in the JSON ledger. A roof without planes
+gets one `roof-plan-window-hidden` row with its id in the JSON ledger. A window that reaches past the line
+where a wing's roof meets the main one gets `roof-window-under-wing-omitted` instead, and is not drawn. A roof without planes
 contributes its outline and nothing else. The `--json` assumptions list further omissions including
 gutters and downpipes, tiles and membranes, rafters and purlins, dormers and parapets.
 
 Scene3D v1 carries roof windows in the optional `levels[].roofWindows` array. Each entry has
 an `id`, the `roof` id on that level, a zero-based `plane` index into that roof's `planes`, and
 a `footprint` of four `[x, y]` plan points in integer micrometres. The array is absent on levels
-without roof windows. The 3D preview cuts no opening for a window.
+without roof windows.
+
+The 3D preview opens the roof at each `roof_window`, straight down through the slab, and sets a
+40 mm frame and a pane in the slope (`roof:<id>:frame` and `roof:<id>:glass` in the GLB). Both
+hide and show with the roof. The frame's size is a default (`roof-window-frame-default`), and the
+lining below the window is not modelled. The replay page shows the opening and its frame without
+the glass. Sections and elevations leave roof windows out, as they do sloped roofs.
 
 The roof plan, section and elevation leave out roofs marked `status demolish` and their skylights.
 Each sheet and stderr report the omission once. The JSON ledger lists each omitted roof separately.

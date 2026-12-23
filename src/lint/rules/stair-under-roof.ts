@@ -30,9 +30,8 @@
 
 import type { Diagnostic } from "../../diagnostics.js";
 import { arrivalsOn, type PastLine, type StairArrival, type StairUnderRoof } from "../../analyze/stair-headroom.js";
-import type { FloorLine, PlanBox } from "../../analyze/carried-roof.js";
-import { planeOf, zAt } from "../../geometry/roof-plane.js";
-import type { RRoofSurface, RStair } from "../../ir.js";
+import type { CarriedRoof, FloorLine } from "../../analyze/carried-roof.js";
+import type { RStair } from "../../ir.js";
 import { capFirst } from "../../naming.js";
 import { atDblDig, fmt2, plainDigits } from "../../num-format.js";
 import type { LintContext, LintRule, RoofsAbove } from "../context.js";
@@ -113,66 +112,17 @@ function pastRoof(ctx: LintContext, v: RStair, r: StairUnderRoof, level: number)
   };
 }
 
-/** Two figures of one roof this close (mm, or mm a mm) were written as one. */
-const WRITTEN_AS_ONE = 1e-6;
-
-/** A sloped surface's steepness, mm a mm. */
-const steepness = (s: RRoofSurface): number => {
-  const p = planeOf(s);
-  return p ? Math.hypot(p.gx, p.gy) : 0;
-};
-
 /**
- * Of `surfaces` (a gable's two planes, or its lining's faces), the one the least height over `head` is read from, each
- * carried on past its patch as the planes of a gable go: below the others over its own patch and above them past it.
+ * How to raise the surface read. A lining is shaped by all it writes, and which of those is enough turns on where the
+ * head's edge falls under it, so each is named and none is said to be enough alone. The roof's `eaves` never move it.
  */
-function overHead(surfaces: readonly RRoofSurface[], [x0, y0, x1, y1]: PlanBox): RRoofSurface | undefined {
-  let [low, by] = [Number.POSITIVE_INFINITY, undefined as RRoofSurface | undefined];
-  for (const s of surfaces) {
-    const p = planeOf(s);
-    if (!p) continue;
-    const z = Math.min(...[x0, x1].flatMap((x) => [y0, y1].map((y) => zAt(p, { x, y }))));
-    if (z < low) [low, by] = [z, s];
-  }
-  return by;
-}
-
-/** Whether a gable's two sides, or its lining's, were given figures of their own (`up pitch 25 eaves 2500`). */
-function unlike(planes: readonly RRoofSurface[]): boolean {
-  const [a, b] = planes;
-  return (
-    planes.length === 2 &&
-    (Math.abs(a!.datum.z - b!.datum.z) > WRITTEN_AS_ONE || Math.abs(steepness(a!) - steepness(b!)) > WRITTEN_AS_ONE)
-  );
-}
-
-/**
- * How to raise the surface read. Where a gable's sides differ, the one the head stands under is the one to raise, named
- * by its values: a side word would be wrong in a turned `place`. A lining is shaped by all it writes, and which of
- * those is enough turns on where the head's edge falls under it, so each is named and none is said to be enough alone.
- * The roof's `eaves` never move it.
- */
-function raiseWords({ roof: { roof, unlined }, headBox }: StairUnderRoof): string {
-  const of = (kind: RRoofSurface["kind"]) => (roof.surfaces ?? []).filter((s) => s.kind === kind);
-  const [planes, lining] = [of("roof"), of("ceiling")];
-  const side = unlined && unlike(planes) ? overHead(planes, headBox) : undefined;
-  const pitch = side ? ` of ${fmt2((Math.atan(steepness(side)) * 180) / Math.PI)}°` : "";
-  // Without an `eaves` a side starts at the storey's height, which is written nowhere in the roof.
-  const eaves = side && side.source !== "storey" ? ` of ${fmt2(side.datum.z)} mm` : "";
+function raiseWords({ roof, unlined }: CarriedRoof): string {
+  const lining = (roof.surfaces ?? []).filter((s) => s.kind === "ceiling");
   if (unlined)
-    return `raise the roof ${side ? "on the side over the stair's head " : ""}(its \`pitch\`${pitch} or ${side ? "its " : ""}\`eaves\`${eaves}${lining.length > 0 ? "; its lining does not reach above this floor, and is read instead once it does" : ""})`;
-  const sloped = lining.filter((s) => s.source !== "flat");
-  const collar = sloped.length < lining.length;
-  // A side whose `ceiling` is its `flat` is level: its lining is the collar's own face.
-  const own = unlike(sloped) || (planes.length === 2 && sloped.length === 1 && collar);
-  const face = own ? overHead(lining, headBox) : undefined;
-  const under = face && face.source !== "flat" ? face : undefined;
-  const shape = [
-    `its \`ceiling\`${under ? ` of ${fmt2(under.datum.z)} mm` : own ? " (each side has its own)" : ""}`,
-    `its \`slope\` (${under ? "that side's `pitch` where the roof writes none" : "the roof's `pitch` where it writes none"})`,
-  ];
-  if (collar) shape.push("its `flat`");
-  return `raise the lining by what shapes it${under ? " on the side over the stair's head" : ""}, ${listOf(shape)} (one of them alone may not be enough, and the lining must stay under the roof's outer planes)`;
+    return `raise the roof (its \`pitch\` or \`eaves\`${lining.length > 0 ? "; its lining does not reach above this floor, and is read instead once it does" : ""})`;
+  const shape = ["its `ceiling`", "its `slope` (the roof's `pitch` where it writes none)"];
+  if (lining.some((s) => s.source === "flat")) shape.push("its `flat`");
+  return `raise the lining by what shapes it, ${listOf(shape)} (one of them alone may not be enough, and the lining must stay under the roof's outer planes)`;
 }
 
 function headroomLow(ctx: LintContext, v: RStair, r: StairUnderRoof, level: number, ruleLimit: number): Diagnostic {
@@ -203,7 +153,7 @@ function headroomLow(ctx: LintContext, v: RStair, r: StairUnderRoof, level: numb
     message: `${capFirst(stairName(v, ctx))} arrives under the ${unlined ? "roof" : "roof's lining"} of level ${level} with ${reading}${everywhere}`,
     hints: [
       nowhere
-        ? `Moving \`${v.id}\` under this ${roof} does not help, as no place inside the wall centrelines is high enough: ${raiseWords(r)}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
+        ? `Moving \`${v.id}\` under this ${roof} does not help, as no place inside the wall centrelines is high enough: ${raiseWords(r.roof)}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
         : `Move \`${v.id}\` on every storey it is drawn on so its head arrives where the roof is higher, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`,
       "In a loft conversion of a dwelling with no room for that, Approved Document K (2013) 1.13 and Diagram 1.4 accept less, measured at the centre and at the side of the stair's width: set `stairHeadroomMm` to the figure that applies, or to `null` to turn this check off. Only a library call sets another figure, `lint(source, { ruleset: { stairHeadroomMm: 1800 } })`; the command line takes only the one its `--profile` gives.",
       ...(unlined ? [UNLINED] : []),

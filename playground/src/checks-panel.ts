@@ -21,17 +21,40 @@ import { type Diagnostic, diagnosticToJson } from "archlang";
 import { reviewSheetAndWarnings } from "archlang/review";
 import { type Box, HIGHLIGHT_CLASS, highlightMarkup, ringsOverlay, withOverlay } from "./checks-overlay.js";
 import { escapeHtml } from "./escape.js";
+import { worldOf } from "./lib-world.js";
+import type { LibFiles } from "./libs.js";
+import { spanInText } from "./mark-span.js";
 import { CHECKS_SAMPLE } from "./samples.js";
 
+/** A drawing a list belongs to: its source, its storey and the library it compiled with. */
+export interface Drawing {
+  source: string;
+  level: number | null;
+  files: LibFiles | undefined;
+}
+
 export interface ChecksPanel {
-  /** `svg` (the drawing about to be shown) with the rings of `source`'s findings over it. */
-  overlay(svg: string, source: string, level: number | null): string;
+  /**
+   * `svg` (the drawing about to be shown) with the rings of `source`'s findings over it. `files` is
+   * the library that drawing's own request compiled with (`CompileRequest.files`), so the review
+   * reads the imports the drawing read (card RM9.356).
+   */
+  overlay(svg: string, source: string, level: number | null, files: LibFiles | undefined): string;
   /** After the drawing is shown: put back the highlight of the chosen finding. */
   shown(): void;
   /** The drawing is moving (a knob being dragged): the list waits for it to settle. */
   pending(): void;
-  /** The source does not compile: the list is of the last good plan (dimmed), or, if it never had one, says why it is empty. */
-  broken(): void;
+  /** A drawing landed that is not reviewed (Checks is not on screen): a list of any other goes. */
+  unreviewed(drawn: Drawing): void;
+  /**
+   * The source does not compile. `drawn` is the drawing left on screen, undefined when the source is
+   * another plan. A half-typed edit (`unread` empty) leaves the findings made from that very drawing
+   * listed, dimmed like it. Any other list, one with nothing to dim, and an import that was not read
+   * (`unread`: those errors) say it is not checked, never an old verdict.
+   */
+  broken(drawn: Drawing | undefined, unread: readonly string[]): void;
+  /** The plan was not read at all, so nothing is known of it: say which part failed. */
+  unchecked(failed: keyof typeof FAILED): void;
   /** Show or hide the list (the toggle). */
   setVisible(on: boolean): void;
   /** Put the list in `host` (edit mode's Checks tab), or back over the drawing (`null`). */
@@ -45,6 +68,8 @@ interface ChecksOpts {
   stage: HTMLElement;
   /** Whether the editor is open (a finding then jumps to its statement). */
   isEditing: () => boolean;
+  /** The document now: a finding jumps only into the text it was found in. */
+  getSource: () => string;
   jumpToOffset: (offset: number) => void;
   /** The Lint section's profile, by name, or "" for its default. */
   lintProfile: () => string;
@@ -57,6 +82,13 @@ export const CHECKS_RULES = "default rules";
 
 /** What the list says for a source that does not compile. */
 const NOT_CHECKED = "The plan does not compile, so it is not checked.";
+
+/** What it says when the plan was not read: the fault is not the plan's. */
+const FAILED = {
+  library: "The parts library did not load, so the plan is not checked.",
+  compiler: "The compiler failed on this plan, so it is not checked.",
+  review: "The check failed on this plan, so it is not checked.",
+};
 
 /** One finding as the list shows it. */
 interface Finding {
@@ -81,6 +113,7 @@ export function mountChecks({
   viewport,
   stage,
   isEditing,
+  getSource,
   jumpToOffset,
   lintProfile,
   openSample,
@@ -101,9 +134,9 @@ export function mountChecks({
 
   let findings: Finding[] = [];
   let chosen: number | null = null;
-  /** The source and storey the list and `rings` were made for. */
-  let key = "";
-  /** The overlay for `key`: a re-render of the same plan (a theme, Paths) reuses it. */
+  /** The drawing the list and `rings` were made for, if any. */
+  let listed: Drawing | undefined;
+  /** The overlay for `listed`: a re-render of the same plan (a theme, Paths) reuses it. */
   let rings: string | null = null;
 
   function highlight() {
@@ -116,6 +149,9 @@ export function mountChecks({
     }
   }
 
+  /** Whether the list was made from `d`. */
+  const isOf = (d: Drawing) => listed?.source === d.source && listed.level === d.level && listed.files === d.files;
+
   /** Say when Lint reads another profile than the default rules Checks reads. */
   function noteProfile() {
     const p = lintProfile();
@@ -123,16 +159,26 @@ export function mountChecks({
     profileNote.textContent = p === "" ? "" : `Lint uses the "${p}" profile; Checks reads the default rules.`;
   }
 
-  function renderList(note?: string) {
+  /** Nothing checked is on the list, and the next good drawing is checked afresh. */
+  function clear(notes: readonly string[]) {
+    listed = undefined;
+    findings = [];
+    chosen = null;
+    rings = null;
+    renderList(notes);
+    highlight(); // the drawing may stay: no box of a finding that is gone
+  }
+
+  function renderList(notes?: readonly string[]) {
     const count = findings.length;
-    head.textContent = note
+    head.textContent = notes
       ? `Checks · ${CHECKS_RULES}`
       : count === 0
         ? `Checks · ${CHECKS_RULES}: nothing found`
         : `Checks · ${CHECKS_RULES}: ${count} finding${count === 1 ? "" : "s"}`;
     noteProfile();
-    list.innerHTML = note
-      ? `<li class="checks-note">${escapeHtml(note)}</li>`
+    list.innerHTML = notes
+      ? notes.map((t) => `<li class="checks-note">${escapeHtml(t)}</li>`).join("")
       : count === 0
         ? `<li class="checks-note">No findings here. ` +
           `<button type="button" class="checks-try" data-sample="${escapeHtml(CHECKS_SAMPLE)}">Try “${escapeHtml(CHECKS_SAMPLE)}” →</button></li>`
@@ -165,28 +211,35 @@ export function mountChecks({
     chosen = chosen === n ? null : n;
     highlight();
     const f = findings.find((x) => x.n === n);
-    if (chosen !== null && f?.span && !f.imported && isEditing()) jumpToOffset(f.span[0]);
+    if (chosen === null || !f?.span || f.imported || !listed || !isEditing()) return;
+    // An edit since (half typed, undone) leaves the list dimmed: its places are not that text's.
+    const span = spanInText(f.span.join(":"), listed.source, getSource());
+    if (span) jumpToOffset(Number.parseInt(span, 10));
   });
 
   return {
-    overlay(svg, source, level) {
+    overlay(svg, source, level, files) {
       panel.classList.remove("checks-pending");
-      const next = `${level}\u0000${source}`;
       // The same plan and storey (a theme, the Paths overlay): the same findings and rings, and
       // the list is left as it is, so a choice and the keyboard focus in it survive.
-      if (next === key) {
+      if (isOf({ source, level, files })) {
         noteProfile();
         return rings === null ? svg : withOverlay(svg, rings);
       }
-      key = next;
-      chosen = null;
-      const r = reviewSheetAndWarnings(source, level === null ? {} : { level });
-      if ("kind" in r) {
-        findings = [];
-        rings = null;
-        renderList(r.kind === "errors" ? NOT_CHECKED : "No such storey.");
+      let r: ReturnType<typeof reviewSheetAndWarnings>;
+      try {
+        r = reviewSheetAndWarnings(source, { ...worldOf(files), ...(level === null ? {} : { level }) });
+      } catch (err) {
+        console.warn("A plan was not checked:", err);
+        clear([FAILED.review]);
         return svg;
       }
+      if ("kind" in r) {
+        clear([r.kind === "errors" ? NOT_CHECKED : "No such storey."]);
+        return svg;
+      }
+      listed = { source, level, files };
+      chosen = null;
       findings = r.sheet.marks.map((m, i) => ({
         n: m.n,
         code: m.code,
@@ -204,9 +257,20 @@ export function mountChecks({
     pending() {
       panel.classList.add("checks-pending");
     },
-    broken() {
-      panel.classList.add("checks-pending");
-      if (key === "") renderList(NOT_CHECKED);
+    unreviewed(drawn) {
+      if (!isOf(drawn)) clear([]);
+    },
+    broken(drawn, unread) {
+      if (drawn && isOf(drawn) && unread.length === 0 && findings.length > 0) {
+        panel.classList.add("checks-pending");
+        return;
+      }
+      panel.classList.remove("checks-pending");
+      clear([NOT_CHECKED, ...unread]);
+    },
+    unchecked(failed) {
+      panel.classList.remove("checks-pending");
+      clear([FAILED[failed]]);
     },
     setVisible(on) {
       panel.hidden = !on;

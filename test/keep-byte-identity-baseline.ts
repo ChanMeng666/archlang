@@ -10,6 +10,11 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
+ * Taken: RM9.367 on 138fa273e, same 351 inputs (RM-D390). Match curve call-outs before drawing.
+ * examples/library.arch — remove the extra R8000 and φ16000, charge target and key construction.
+ * examples/hexagon-pavilion.arch — remove the extra φ6000, charge its target.
+ * Taken: RM9.376 on 5992e43c5. Only eval/goldens/compact-studio.arch changes (was 661e65e7).
+ * The stove clears the sink’s front strip. The first counter still leaves 400 mm. Resolution steps are unchanged.
  * Taken: RM9.299 kitchen review 1 on cf9e926fe. Only the drawings move. Resolution steps are unchanged.
  * examples/bungalow.arch — RM9.299: fridge redrawn (was 2b9b3da6)
  * examples/corner-cafe.arch — RM9.299: fridge redrawn (was c18463f7)
@@ -237,8 +242,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/hexagon-pavilion.arch",
-    "f6ed96e8f0d507d98f57b2fa7da892ea592d87df3931fb4f58fe90b52f10b67c",
-    1009,
+    "43cae206b2a5ab68a0dd6f73effe51ae4be1aa7818a76d0babdee9861e4989c9",
+    1010,
   ],
   [
     "examples/hillside-villa.arch",
@@ -262,8 +267,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/library.arch",
-    "7bc4f337b4787476379833424ba07c85a910fd706b2bc0c9263f7f4863e51736",
-    2719,
+    "e6ce895dd78db723473f0b5c707661b11a74b1aed5999083e8e867b7948f8650",
+    2777,
   ],
   [
     "examples/materials.arch",
@@ -392,7 +397,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "eval/goldens/compact-studio.arch",
-    "661e65e7c7c8f958d6e62c6d5d7d2539821ecd65269e3d017eb7902f8c0dccb3",
+    "3ec6ba620f76d34c9a17cabab2dcf0288ef6b53bf8129f06d30ca2c9a06b5b77",
     312,
   ],
   [
