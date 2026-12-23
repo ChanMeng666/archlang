@@ -77,9 +77,11 @@ To export one storey, count from the lowest as in `view`. For a cellar at `level
 ground floor at `level 0`, `--storey 1` exports the cellar and `--storey 2` the ground floor.
 Each keeps its original position and the same nodes as in the combined GLB. Omit the flag or
 use `--storey all` for the whole building. A number outside the range exits 3 without writing.
-The `--json` report gives counts and bounds for the exported nodes. Input levels, warnings and
-assumptions still describe the whole build. `-f scene3d` needs all storeys because a roof can
-extend from one storey into another.
+Without `-o` the file is `plan.storey-1.glb`, beside the whole building's `plan.glb`. A stair is
+in the storey it climbs from, and a roof in the storey that declares it. The `--json` report names
+the storey under `view` and gives counts and bounds for the exported nodes. Input levels, warnings
+and assumptions still describe the whole build, so `--strict` also refuses for a warning on another
+storey. `-f scene3d` needs all storeys because a roof can extend from one storey into another.
 
 What a plan does not state is assumed, and `--json` lists each value under `assumptions`. Doors are
 closed unless you pass `--doors plan`. This is a preview of the plan, not a design or construction

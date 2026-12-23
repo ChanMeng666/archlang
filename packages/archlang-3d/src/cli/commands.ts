@@ -22,7 +22,7 @@ import { buildMesh, DOOR_POSES, type DoorPose } from "../mesh/build.js";
 import type { Mesh3D } from "../mesh/types.js";
 import { makeNodeWorld } from "../node.js";
 import { loadChromium, PLAYWRIGHT_MISSING } from "../replay/chromium.js";
-import { type ReplayView, storeysOf } from "../replay/timeline.js";
+import { type ReplayView, storeysOf, viewLabel } from "../replay/timeline.js";
 import { SWIFTSHADER_ARGS } from "../replay/video.js";
 import { ARCHLANG_3D_VERSION } from "../scene3d/build.js";
 import type { Scene3D } from "../scene3d/types.js";
@@ -192,7 +192,9 @@ async function cmdBuild(p: Parsed): Promise<number> {
   let out = p.flags.get("--out") as string | undefined;
   if (out === undefined) {
     if (input === "-") throw new Usage("build: reading stdin needs -o <file|->");
-    out = input.replace(/\.arch$/i, "") + (format === "glb" ? ".glb" : ".scene3d.json");
+    // One storey never lands on the whole building's file by default.
+    const part = storey === "all" ? "" : `.storey-${storey}`;
+    out = input.replace(/\.arch$/i, "") + part + (format === "glb" ? ".glb" : ".scene3d.json");
   }
   if (out === "-" && json) throw new Usage("build: -o - and --json both write stdout; pick one");
   // A Scene3D carries no pose (each leaf's closed and open points both): the pose is the model's.
@@ -265,6 +267,7 @@ async function cmdBuild(p: Parsed): Promise<number> {
     ok: true,
     tool,
     input: { path: input, levels: b.scene.levels.length },
+    ...(storey === "all" ? {} : { view: viewLabel(storey) }),
     doors,
     outputs: [{ path: out, format, bytes: bytes.byteLength, sha256: sha256(bytes) }],
     scene: sceneFacts(levels, mesh),

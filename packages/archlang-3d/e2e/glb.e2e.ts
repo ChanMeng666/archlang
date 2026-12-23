@@ -149,6 +149,7 @@ describe("archlang3d build / check (§9.2 criteria 2, 4 and 5)", () => {
       expect(r.code, r.err).toBe(0);
       const report = JSON.parse(r.out);
       expect(report.input.levels).toBe(2);
+      expect(report.view).toBe(storey === undefined || storey === "all" ? undefined : `storey:${storey}`);
       expect(report.verify).toMatchObject({ passed: 4, failed: 0 });
       const bytes = readFileSync(out);
       const nodes = await readGlbNodes(bytes);
@@ -170,6 +171,11 @@ describe("archlang3d build / check (§9.2 criteria 2, 4 and 5)", () => {
       expect(nodes.length).toBeGreaterThan(0);
       expect(sha(part.bytes)).toBe(sha(await writeGlb({ ...mesh, nodes })));
     }
+    // Without -o, one storey is written beside the whole building's file, never over it.
+    expect((await cli(["build", input])).code).toBe(0);
+    expect((await cli(["build", input, "--storey", "1"])).code).toBe(0);
+    expect(sha(readFileSync(join(tmp, "cellar.glb")))).toBe(sha(whole.bytes));
+    expect(existsSync(join(tmp, "cellar.storey-1.glb"))).toBe(true);
     const missing = join(tmp, "missing-storey.glb");
     const bad = await cli(["build", input, "--storey", "3", "-o", missing, "--json"]);
     expect(bad.code).toBe(3);
