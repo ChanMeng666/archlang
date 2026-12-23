@@ -56,6 +56,7 @@ describe("scripts/risk-tier.mjs", () => {
     expect(tier("scripts/direct-run.mjs")).toBe("medium");
     expect(tier("scripts/release-guard.sh.bak")).toBe("medium");
     expect(tier("scripts/docs-leg-extra.mjs")).toBe("medium");
+    expect(tier("scripts/nested/ci-push-range.mjs")).toBe("medium");
     expect(tier("test/playwright-flaky.test.ts")).toBe("medium");
   });
 
@@ -81,6 +82,24 @@ describe("scripts/risk-tier.mjs", () => {
     expect(tier("test/gate-select.test.ts")).toBe("medium");
     expect(tier("test/e2e-shards.test.ts")).toBe("medium");
     expect(tier("test/.durations.json")).toBe("medium");
+  });
+
+  it("rates agent definitions and every .mjs under .claude high", () => {
+    expect(tier(".claude/agents/redteam.md")).toBe("high");
+    expect(tier(".claude/agents/nested/config.json")).toBe("high");
+    expect(tier(".claude/tool.mjs")).toBe("high");
+    expect(tier(".claude/commands/command.mjs")).toBe("high");
+    expect(tier(".\\.claude\\rules\\nested\\helper.mjs")).toBe("high");
+    expect(tier(".claude/rules/helper.mjs.md")).toBe("low");
+    expect(tier(".claude/agents-extra/redteam.md")).toBe("medium");
+  });
+
+  it("rates commands medium even with shell lines, preserving higher tiers", () => {
+    expect(tier(".claude/commands/new-cli-flag.md")).toBe("medium");
+    expect(tier(".claude/commands/release-check.md")).toBe("medium");
+    expect(tier(".claude/commands/server.json")).toBe("high");
+    expect(tier(".claude/rules/example-baseline.json")).toBe("high");
+    expect(tier(".claude/agents/redteam.md", ".claude/commands/release-check.md")).toBe("high");
   });
 
   it("rates permissions, owner rules, frozen artifacts and deploy config high", () => {
