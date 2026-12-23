@@ -118,6 +118,10 @@ const wall = object(
 );
 
 /** A pitched roof's planes, on its own storey or as a storey above reads them. */
+/** Whether a pitched roof meets another in a valley: of those, a wing names its own wall. */
+const hasValley = (r: Record<string, unknown>): boolean =>
+  Array.isArray(r.planes) && r.planes.some((p) => isObj(p) && Array.isArray(p.edges) && p.edges.includes("valley"));
+
 const roofPlanes = array(
   object(
     {
@@ -297,7 +301,8 @@ function references(v: Obj, out: ValidationIssue[]): void {
       for (const k of ["planes", "fields"])
         if (k in r !== (r.form !== "flat"))
           fail(out, `${at}/${k}`, r.form === "flat" ? "a flat roof has none" : "is required on a pitched roof");
-      if ("wall" in r && r.form !== "flat") fail(out, `${at}/wall`, "a pitched roof has none");
+      if ("wall" in r && r.form !== "flat" && !hasValley(r))
+        fail(out, `${at}/wall`, "a pitched roof without a valley has none");
       else if ("wall" in r && !walls.has(String(r.wall)))
         fail(out, `${at}/wall`, `names no wall of this level ("${String(r.wall)}")`);
       perVertex(r.planes, at);

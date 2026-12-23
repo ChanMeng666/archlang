@@ -789,7 +789,7 @@
         },
         "wall": {
           "$ref": "#/$defs/id",
-          "description": "A flat roof's own wall: the closed wall of this level its outline runs parallel to all the way round, as roof overhang lays it."
+          "description": "A flat roof's own wall: the closed wall of this level its outline runs parallel to all the way round, as roof overhang lays it. Also a wing's that meets a main roof in valleys."
         },
         "provenance": {
           "$ref": "#/$defs/provenance"

@@ -38,7 +38,7 @@ import { um, umPoint } from "../units.js";
 import { inRing, measureJoints, type MixedHeightJoint, type Point, wallOwnership } from "../walls/ownership.js";
 import { roofJoints } from "../walls/roof-joints.js";
 import { groundZOf } from "./ground.js";
-import { declaredPlanes, roofOf } from "./roof.js";
+import { planesUnder, roofOf } from "./roof.js";
 import { fits } from "./validate.js";
 import { FLOOR_OVERLAP_MIN_UM2, floorLifts, floorOverlaps, overlapArea } from "./overlap.js";
 import type {
@@ -835,11 +835,12 @@ export function assembleScene(
     carriedOf.set(record, c);
   }
   // Where a wing takes the main roof's place, the storey above stands under the wing. When the core does not carry
-  // the wing up there too, nothing else would stop its walls: the main roof is read there as the plan declares it.
+  // the wing up there too, nothing else would stop its walls: the main roof is read there as if that wing were not.
   for (const [record, c] of carriedOf) {
     const beside = [...carriedOf.values()].filter((o) => o.from === c.from && o.onto === c.onto).map((o) => o.roof);
     const wings = (opts.valleys?.[c.from]?.meetings ?? []).filter((m) => m.main === c.roof).map((m) => m.wing);
-    if (wings.some((w) => !beside.includes(w))) record.planes = declaredPlanes(c.roof);
+    const found = opts.valleys?.[c.from];
+    if (found && wings.some((w) => !beside.includes(w))) record.planes = planesUnder(c.roof, found, beside);
   }
   levels.forEach((lv, i) => {
     const walls = (storeys[i] as Storey).ir.walls;

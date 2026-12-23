@@ -538,6 +538,29 @@ describe("a wing joined to its house, turned or mirrored, is drawn as the straig
     const apart = { ...read, surfaces: read.surfaces.map((s) => ({ ...s, joined: new Set<string>() })) };
     expect(() => visibleDetails(apart)).toThrow("unpaired edge");
   });
+
+  it("the oracle demands one height of the two roofs on every line the core calls a valley", () => {
+    const read = surfacesOf(HOUSE, WORLD, sceneOf(HOUSE));
+    const wing = read.surfaces.find((s) => s.valleys?.length && s.key !== read.surfaces[0]?.key)?.key;
+    const raised = read.surfaces.map((s) =>
+      s.key === wing ? { ...s, z: (x: number, y: number) => s.z(x, y) + 5000 } : s,
+    );
+    expect(() => visibleDetails({ ...read, surfaces: raised })).toThrow("a valley between two heights");
+  });
+
+  it("the same two roofs on two storeys are joined on both", () => {
+    const body = HOUSE.slice(HOUSE.indexOf("\n", HOUSE.indexOf("height")), HOUSE.lastIndexOf("}"));
+    const two = `plan "Two" {
+  units mm
+  level 1 "Low" height 2600 {${body}}
+  level 2 "High" height 2600 {${body}}
+}`;
+    const rp = planOf(sceneOf(two));
+    // Roofs of different storeys stand over each other, which is stated; the two of one storey are joined.
+    const levels = rp.meetings.map((m) => m.roofs.map((r) => r.level));
+    expect(levels).toHaveLength(4);
+    for (const [a, b] of levels) expect(a).not.toBe(b);
+  });
 });
 
 describe("each fault planted is found, and only once it is planted", () => {

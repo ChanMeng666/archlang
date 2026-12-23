@@ -43,6 +43,8 @@ interface Surface {
   slope?: [number, number];
   /** The roofs the core joins this one's roof to (`roofValleys`), by key. */
   joined?: ReadonlySet<string>;
+  /** The lines the core calls valleys of this roof. */
+  valleys?: ReadonlyArray<[P, P]>;
 }
 
 const near = (p: P, a: P, b: P): number => {
@@ -131,6 +133,9 @@ export function surfacesOf(source: string, world: World, scene: Scene3D): Read {
           out.push({
             key: `${level}#${n}`,
             joined: beside,
+            valleys: meetings
+              .filter((m) => m.main === roof || m.wing === roof)
+              .flatMap((m) => m.valleys.map((v) => v.line.map((p): P => [p.x * 1000, p.y * 1000]) as [P, P])),
             plane,
             rings: [ring],
             z,
@@ -253,6 +258,9 @@ export function visibleDetails(read: Read): Detail[] {
         // Only a roof the core joins to this one can stand on its interior edge.
         const across = others.filter((o) => o.at && s.joined?.has(o.key) && onEdgeOf(middle, o));
         const level = across.find((o) => Math.abs(o.z(...middle) - s.z(...middle)) <= TOL);
+        // On a line the core calls a valley the two are equally high, or the core's planes are wrong.
+        if (!level && s.valleys?.some(([p, q]) => near(a, p, q) <= ON && near(b, p, q) <= ON))
+          throw new Error(`a valley between two heights at ${middle}`);
         if (level) {
           if (read.surfaces.indexOf(s) < read.surfaces.indexOf(level)) candidates.push([kind, a, b, level]);
         } else if (!across.length) throw new Error(`unpaired edge at ${middle}`);

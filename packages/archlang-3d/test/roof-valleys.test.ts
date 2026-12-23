@@ -5,7 +5,8 @@
  * own figures. The last group reads a core without the export, by a mock that can be switched off.
  */
 import { describe, expect, it, vi } from "vitest";
-import { adaptPlan, buildMesh, type Mesh3D, type Scene3D, validateScene3D } from "../src/index.js";
+import { adaptPlan, buildMesh, type Mesh3D, type RoofEdge, type Scene3D, validateScene3D } from "../src/index.js";
+import { boardsOf } from "../src/mesh/roof.js";
 import { checkShells } from "../src/node.js";
 import { facing, heightAt, inside, type V3 } from "./probe.js";
 
@@ -207,6 +208,144 @@ describe("the first review's cases", () => {
     expect(boards(2000).some((s) => inside(s, at(WEST + 12, 4000, 1990)))).toBe(false);
     expect(boards(2000).some((s) => inside(s, at(WEST + 12, 4000, 2010)))).toBe(true);
     expect(boards(2400).some((s) => inside(s, at(WEST + 12, 4000, 2290)))).toBe(false);
+  });
+
+  it("over a low main wall the house is closed from the board to the wing's own wall", () => {
+    // The wing's outer wall face is at x 3800 (and 9200); its eaves run 350 past it, over the open air.
+    // The house is wider here than the reporter's: its front wall runs on past the wing on both sides.
+    const wide = "{ (0,4000) (13000,4000) (13000,11000) (0,11000) close }";
+    const house = (height: number, more = "") =>
+      built(HOUSE.replace(DOOR, more).replace(MAIN, `wall id=main exterior thickness 400 height ${height} ${wide}`))
+        .mesh;
+    const reach = (mesh: Mesh3D, height: number): void => {
+      const solids = roofAndWalls(mesh);
+      for (const x of [...range(3480, 3799, 53), ...range(9205, 9520, 53)])
+        for (const z of range(height + 5, wingTop(x) - 153, 61))
+          expect(
+            range(3805, 4195, 65).some((y) => solids.some((s) => inside(s, at(x, y, z)))),
+            `${x},${z}`,
+          ).toBe(true);
+    };
+    for (const height of [1250, 2000]) reach(house(height), height);
+    const low = house(1250);
+    const boards = shells(low, "roof", "cheek");
+    // Nothing in the opening between house and wing, nothing outside the wall, nothing in the wing's slab.
+    for (const [x, y, z] of [
+      [6500, 4000, 1500],
+      [4300, 4000, 1500],
+      [3600, 3790, 1500],
+      [3600, 4210, 1500],
+      [3600, 4000, wingTop(3600) - 140],
+    ] as const)
+      expect(
+        boards.some((s) => inside(s, at(x, y, z))),
+        `${x},${y},${z}`,
+      ).toBe(false);
+    // Turned, the wing written first, its line under a metre long: its ends are rounded, and still the wall is found.
+    const turned = built(
+      plan(
+        "wall id=wing exterior thickness 216 { (5411.2,-941.6) (8376.8,1282.6) (5976.8,4482.6) (3011.2,2258.4) close }",
+        "wall id=main exterior thickness 303 height 1109 { (0,0) (8410.4,6307.8) (4470.2,11561.4) (-3940.2,5253.6) close }",
+        "roof overhang 294 wall wing edges verge eave verge eave pitch 39 eaves 1741",
+        "roof overhang 269 wall main edges eave verge eave verge pitch 41 eaves 1352",
+      ),
+    ).mesh;
+    expect(turned.assumptions.find((r) => r.rule === "roof-cheek-board-default")?.value).toEqual({ thickness_mm: 25 });
+    // A partition that meets the wall there from inside stops at its centreline: the outer half still closes.
+    reach(house(1250, "wall id=part partition thickness 100 height 1250 { (3650,4000) (3650,6000) }"), 1250);
+  });
+
+  it("any number of wings with a cheek shorter than a board keep the rest of the main roof boarded", () => {
+    // The wing's eaves stand 10·tan 37° over the main ones where the two lines cross, so each cheek is 10 mm long.
+    const eaves = 1250 - 400 * tan(37) + 350 * tan(22) + 10 * tan(37);
+    const house = (n: number) => {
+      const width = 9000 * n;
+      const wings = Array.from({ length: n }, (_, k) => {
+        const x = 9000 * k;
+        return `wall id=w${k} exterior thickness 400 { (${x + 2000},0) (${x + 7000},0) (${x + 7000},4000) (${x + 2000},4000) close }
+  roof overhang 350 wall w${k} ridge y pitch 22 eaves ${eaves.toFixed(3)}`;
+      });
+      return plan(
+        `wall id=main exterior thickness 400 { (0,4000) (${width},4000) (${width},11000) (0,11000) close }`,
+        MAIN_ROOF,
+        ...wings,
+      );
+    };
+    for (const n of [1, 2, 4]) {
+      const { mesh } = built(house(n));
+      const value = (rule: string) => mesh.assumptions.find((a) => a.rule === rule)?.value;
+      expect(value("roof-plane-too-small-to-board"), String(n)).toBeUndefined();
+      expect(value("roof-strip-too-narrow-to-board"), String(n)).toBe(n + 1);
+      const fascia = shells(mesh, "roof", "fascia");
+      expect(fascia.some((s) => inside(s, at(4500, 11587, 1250 - 400 * tan(37) - 60)))).toBe(true);
+    }
+  });
+
+  it("the edges to leave bare are found in a fixed number of passes, however many wings there are", () => {
+    // A comb: per wing a cheek 10 mm long on each side, then its two valleys.
+    const comb = (n: number) => {
+      const ring: [number, number][] = [];
+      const edges: RoofEdge[] = [];
+      const add = (x: number, y: number, word: RoofEdge) => {
+        ring.push([x * 1000, y * 1000]);
+        edges.push(word);
+      };
+      add(0, 0, "eave");
+      for (let k = 0; k < n; k++) {
+        add(9000 * k + 2000, 0, "cheek");
+        add(9000 * k + 2000, 10, "valley");
+        add(9000 * k + 4500, 1500, "valley");
+        add(9000 * k + 7000, 10, "cheek");
+        add(9000 * k + 7000, 0, "eave");
+      }
+      add(9000 * n, 0, "verge");
+      add(9000 * n, 4000, "join");
+      add(0, 4000, "verge");
+      let reads = 0;
+      const counted = new Proxy(ring, {
+        get(t, key, self) {
+          if (typeof key === "string" && /^\d+$/.test(key)) reads++;
+          return Reflect.get(t, key, self);
+        },
+      });
+      const { edges: inner, bare } = boardsOf({ ring: counted, z: ring.map((q) => q[1]), edges });
+      expect(inner).toBeDefined();
+      expect(bare.size).toBe(n + 1);
+      return reads / ring.length ** 2;
+    };
+    // At most three passes, each reading the ring at most twice for each of its edges' two ends.
+    for (const n of [3, 30, 200]) expect(comb(n), String(n)).toBeLessThan(3 * 5);
+  });
+
+  it("where one of two wings is carried up, the attic reads the main roof open under that one only", () => {
+    const attic = `plan "House" {
+  units mm
+  level 2 "Upper" height 2570 slab 250 {
+    wall id=main exterior thickness 400 { (0,4400) (16000,4400) (16000,11940) (0,11940) close }
+    wall id=up exterior thickness 400 { (1000,0) (6600,0) (6600,4400) (1000,4400) close }
+    wall id=low exterior thickness 400 { (9400,0) (15000,0) (15000,4400) (9400,4400) close }
+    room id=rest at (0,4400) size 16000x7540
+    roof overhang 400 wall main ridge x pitch 37 eaves 1250
+    roof overhang 350 wall up ridge y pitch 20 eaves 2550
+    roof overhang 350 wall low edges eave eave verge eave pitch 20 eaves 2550
+  }
+  level 3 "Attic" height 2100 slab 220 {
+    wall id=p1 partition thickness 100 { (3800,6200) (3800,10140) }
+    wall id=p2 partition thickness 100 { (12200,6200) (12200,10140) }
+    room id=attic at (0,6200) size 16000x3940
+  }
+}`;
+    const { scene, mesh } = built(attic);
+    const main = scene.levels[1]!.carried!.find((c) => c.roof === 0)!;
+    expect(scene.levels[1]!.carried!.map((c) => c.roof)).toEqual([0, 1]);
+    // Two valleys left of the four, and the front face still reaches its eave where the other wing stands.
+    expect(main.planes!.flatMap((p) => p.edges).filter((w) => w === "valley")).toHaveLength(2);
+    const wall = (id: string) => mesh.nodes.filter((n) => n.id === id).flatMap((n) => n.shells);
+    // Up to the wing's ridge under the one that is carried, to the main roof under the other.
+    const ridge = 2550 + (2800 + 200) * tan(20) - 150;
+    const over = (y: number): number => 1250 + (y - 4200) * tan(37) - 150;
+    expect(top(wall("p1"), 3800, 6300)).toBeCloseTo(ridge, 0);
+    expect(top(wall("p2"), 12200, 6300)).toBeCloseTo(Math.max(2570, over(6300)), 0);
   });
 
   it("an attic wall stops at the main roof where the wing is not carried up with it", () => {
