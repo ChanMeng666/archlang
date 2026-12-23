@@ -43,6 +43,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `--overlay headroom` now checks a room named “Winter garden” for a missing roof lining. “Roof garden” still counts as open air (card RM9.336).
+- `compile -f json` now includes `outdoor` surfaces with no written `id=` in its auto id note. The exported ids stay the same (card RM9.336).
+
 - Following these hints no longer leads to another warning or leaves the first one standing (card RM9.450). `W_STAIR_HEADROOM_LOW` suggests turning a stair, or moving one with a landing that lies along the slope, only where the landing at each end fits too, and gives its depth. `W_OPENING_ABOVE_ROOF` says how far the main roof must rise with a joined wing's `eaves`, where the wing alone would part from it, counting only the side that is raised. `W_OPENING_ABOVE_LINING` gives the lower `ceiling` at which a mono-pitch wing's lining meets the main one, where that clears the opening.
 - `archlang compile -f json` counts a cased `opening` with no `id=` in its `auto id` note, as it does a door or a window (card RM9.450).
 - Radius and diameter call-outs now use the sheet's decimal mark, so `decimal ","` gives `R3000,2` for both written and automatic dimensions. An explicit text override keeps its spelling (RM9.446, #2182).
