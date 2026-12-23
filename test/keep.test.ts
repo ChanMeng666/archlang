@@ -723,6 +723,32 @@ suite("keep · oblique walls: `align` and `offset` on the wall's normal", () => 
     }
   });
 
+  it("refuses walls one lattice step off parallel, whichever way each is drawn", () => {
+    // a runs (3000, 4000). A far end 0.001 mm out, or one that rounds to it, is another direction,
+    // on a long wall as on a short one: parallel is exact, never within a tolerance.
+    const ends = (p: string, q: string) => [`(${p}) (${q})`, `(${q}) (${p})`];
+    const cases: [string, string][] = [
+      ["5000,0", "8000.001,4000"],
+      ["5000,0", "8000,3999.999"],
+      ["5000,0", "8000.0006,4000"],
+      ["5000,0", "35000.001,40000"],
+    ];
+    for (const [near, far] of cases)
+      for (const a of ends("0,0", "3000,4000"))
+        for (const b of ends(near, far))
+          for (const [keep, says] of [
+            ["keep align a b", "are not parallel: one line cannot hold both"],
+            ["keep offset b from a 4000", "are not parallel, so no offset runs between them"],
+          ] as const) {
+            const src = plan(
+              `  wall id=a partition thickness 100 { ${a} }\n  wall id=b partition thickness 100 { ${b} }\n  ${keep}`,
+            );
+            const d = compile(src).diagnostics.filter((x) => x.code === "E_KEEP_MEASURE");
+            expect(d.map((x) => x.message).join(" "), `${keep}: ${a} / ${b}`).toContain(says);
+            expect(keepsOf(src), `${keep}: ${a} / ${b}`).toEqual([]);
+          }
+  });
+
   it("refuses lines that are not parallel, and every form that needs an x or a y", () => {
     const cases: [string, string][] = [
       ["  keep align a e", "are not parallel: one line cannot hold both"],
