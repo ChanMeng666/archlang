@@ -257,13 +257,13 @@ describe("the two storeys of one stair", () => {
 
 describe("under a void's railing", () => {
   const RIVERSIDE = readFileSync(join(REPO, "examples", "showcase", "riverside-house.arch"), "utf8");
-  const LOWER = "stair id=st dir up width 1000 {";
+  const LOWER = "stair id=st dir up width 1000";
   const fence = (m: Mesh3D) => m.nodes.find((n) => n.key === "L2/fence:v_stair:rail");
   it("`rail none` leaves that railing alone, now whole: no balustrade climbs into its place", () => {
     expect(RIVERSIDE).toContain(LOWER);
     const [plan, none] = [
       buildMesh(sceneOf(RIVERSIDE)),
-      buildMesh(sceneOf(RIVERSIDE.replace(LOWER, LOWER.replace("{", "rail none {")))),
+      buildMesh(sceneOf(RIVERSIDE.replace(LOWER, `${LOWER} rail none`))),
     ];
     expect(row(plan, "void-rail-trimmed-at-stair")).toMatchObject([{ id: "v_stair", field: "rail_trimmed(3)" }]);
     expect(row(none, "void-rail-trimmed-at-stair")).toEqual([]);
