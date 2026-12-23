@@ -12,7 +12,8 @@
  *      core through `dist/`: without it the gate stops at once and says to run `npm run build` (it never
  *      builds by itself).
  *   3. `check:drift`, unless every change is a test-folder file no generator reads or writes
- *      (`driftWanted`: test code is an input of `test/INDEX.md` and `public-surface.md`).
+ *      (`driftWanted`: gen:test-index and gen:surface scan test code, and gen:workspace-seams
+ *      reads test/workspace-seams.allow.ts).
  *   4. The nearest tests: the changed test files, then the tests that import a changed file (or
  *      open a changed doc or data file by name; a `README.md` or `CHANGELOG.md` only by a path
  *      that resolves to it), nearest first by import distance, up to `--max` files (default 20).
@@ -22,10 +23,10 @@
  *      a corpus digest or docs tripwire lists the folder and never names the file, so the import
  *      graph cannot reach it (five PRs went red that way on 2026-10-28). See `scanningGuards`.
  *      `--max` caps exactly that list: the branch's own changed test files, the directory-scanning
- *      guards and the import-distance tests, together and in that order. It does NOT cap the extras,
- *      tests the import graph ranks too far away or cannot reach: the cheap whole-tree guards that run for
- *      every change (`ALWAYS_GUARDS`, five files); then four kinds, each under its own cap: the source-tree
- *      scanners a changed `src/`, `scripts/`, `eval/`, `test/` or `.claude/` file wakes (`treeGuards`;
+ *      guards and the import-distance tests, together and in that order. At most 25 distinct extras
+ *      run beyond it. Priority goes to the five `ALWAYS_GUARDS`, then triggered text guards, named
+ *      tests, source-tree scanners and corpus pins. The individual budgets still apply:
+ *      scanners a changed `src/`, `scripts/`, `eval/`, `test/`, `packages/` or `.claude/` file wakes (`treeGuards`;
  *      `TREE_MAX_FILES` at most: every one under 1 recorded second, then the others within 55), the tests named after a
  *      changed module (`namedTests`; at most 5 files and 35 recorded seconds), the text guards CI failed on in #848, each woken only by its own
  *      inputs (`textGuards`; no cap beyond the three files): `lint-fix-texts` by the error catalogue,

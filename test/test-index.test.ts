@@ -147,6 +147,13 @@ describe("the generator's contract", () => {
     expect(directImports("test/z.test.ts", files)).toEqual(["src/a.ts", "src/b.ts"]);
   });
 
+  it("finds a final import on a long line of mixed fixtures and real imports", () => {
+    const files = new Map(base);
+    const pair = `'import "../src/b.js"'; import "../src/a.js"; `;
+    files.set("test/z.test.ts", pair.repeat(5_000) + 'import "./helpers/h.js";');
+    expect(directImports("test/z.test.ts", files)).toEqual(["src/a.ts", "test/helpers/h.ts"]);
+  }, 30_000);
+
   it("does not count a specifier in a comment line or in a fixture string", () => {
     const files = new Map([
       ["src/a.ts", "export const a = 1;\n"],

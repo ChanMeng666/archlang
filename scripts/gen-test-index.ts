@@ -15,8 +15,8 @@
  * module); `--unimported` prints the modules no test reaches even through helpers, and writes nothing.
  * The import resolver is a copy of the one in `scripts/nearest-tests.mjs` (static `from`, `import(...)`,
  * bare `import "x"`; plus the `archlang` package aliases `vitest.config.ts` adds); keep the two in step.
- * The scan here also skips a specifier on a comment line or after a quote on its own line (a fixture
- * string such as `'import { a } from "../src/a.js"'`), which the gate's resolver may still count.
+ * The scan here also skips a specifier still inside a comment or fixture string on its own line,
+ * which the gate's resolver may still count.
  *
  * Only the root `test/` suite is indexed; the workspaces' tests (`playground/test`, `packages/*\/test`,
  * `editors/vscode/test`) reach the core through the package name and are not listed here.
@@ -100,6 +100,40 @@ export interface IndexInput {
   files: FileTexts;
 }
 
+/** Scan a line up to each candidate once. A closed quote or block comment leaves us back in code. */
+function* codeSpecifiers(text: string): Generator<string> {
+  let cursor = 0;
+  let lineEnd = 0;
+  for (const m of text.matchAll(SPEC)) {
+    if (cursor > m.index) continue;
+    if (lineEnd <= m.index) {
+      const end = text.indexOf("\n", m.index);
+      lineEnd = end < 0 ? text.length : end;
+      const start = text.lastIndexOf("\n", m.index) + 1;
+      cursor = Math.max(start, cursor);
+      if (/^\s*\*/.test(text.slice(start, lineEnd))) cursor = lineEnd;
+    }
+    while (cursor < m.index) {
+      const c = text[cursor];
+      if (c === '"' || c === "'" || c === "`") {
+        cursor++;
+        while (cursor < text.length && text[cursor] !== c && text[cursor] !== "\n") {
+          if (text[cursor] === "\\") cursor++;
+          cursor++;
+        }
+        cursor++;
+      } else if (text.startsWith("/*", cursor)) {
+        const end = text.indexOf("*/", cursor + 2);
+        if (end < 0) return;
+        cursor = end + 2;
+      } else if (text.startsWith("//", cursor)) {
+        cursor = lineEnd;
+      } else cursor++;
+    }
+    if (cursor === m.index) yield m[1] as string;
+  }
+}
+
 /**
  * The tracked `src` modules and `test/` files that `file`'s own text imports directly, sorted and
  * deduplicated (never itself). Reads no other file's text, so it cannot move when another file changes.
@@ -107,11 +141,8 @@ export interface IndexInput {
 export function directImports(file: string, files: FileTexts): string[] {
   const out = new Set<string>();
   const text = files.get(file) ?? "";
-  for (const m of text.matchAll(SPEC)) {
-    // A comment line, or a specifier inside a string on its line (a fixture), is not an import.
-    const before = text.slice(text.lastIndexOf("\n", m.index) + 1, m.index);
-    if (/^\s*(?:\/\/|\/\*|\*)|["'`]/.test(before)) continue;
-    const r = resolveSpec(file, m[1] as string, files);
+  for (const spec of codeSpecifiers(text)) {
+    const r = resolveSpec(file, spec, files);
     if (r && r !== file && (isSrc(r) || r.startsWith("test/"))) out.add(r);
   }
   return [...out].sort();

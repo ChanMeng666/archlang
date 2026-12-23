@@ -328,6 +328,20 @@ describe("listedTrees", () => {
     expect([...listedTrees('readdirSync(join(ROOT, "test", "fixtures"));')]).toEqual([]);
   });
 
+  it("does not expand files and narrow source walks to the whole tree", () => {
+    const code = 'readdirSync(resolve("src/view")); readFileSync(resolve("src/backends/font.ts"));';
+    expect([...listedTrees(code, ["src/lint.ts"])]).toEqual([]);
+    expect([...listedTrees(code, ["src/viewer.ts"])]).toEqual([]);
+    expect([...listedTrees(code, ["src/view/camera.ts"])]).toEqual(["src"]);
+    expect([...listedTrees('readdirSync(join(ROOT, "src", "cli"))', ["src/lint.ts"])]).toEqual([]);
+    expect([...listedTrees('execFileSync("git", ["ls-files", "--", "src"]);')]).toEqual(["src"]);
+  });
+
+  it("handles repeated unfinished directory lists and still sees the final scan", () => {
+    const code = 'const ROOTS = ["src", '.repeat(10_000);
+    expect([...listedTrees(code + 'readdirSync("packages")')]).toEqual(["packages"]);
+  }, 30_000);
+
   it("takes the folders a git-ls-files pattern names", () => {
     const text = `execFileSync("git", ["ls-files"]); const SCANNED = /^(?:scripts\\/.+|(?:src|eval)\\/.+\\.ts|\\.claude\\/hooks\\/[^/]+)$/;`;
     expect([...listedTrees(text)].sort()).toEqual([".claude", "eval", "scripts", "src"]);
@@ -353,7 +367,8 @@ describe("scannedTrees: a source-tree scanner is a test that lists a source root
     // The folder is a variable so this file holds no literal corpus listing (`no-duplicate-helpers` scans it).
     const corpusDir = "examples";
     const listing = `readdirSync(join(ROOT, "${corpusDir}"));`;
-    const corpus = `${scan}\nimport { compile } from "../src/index.js";\n${listing}`;
+    const entry = "index.js";
+    const corpus = `${scan}\nimport { compile } from "../src/${entry}";\n${listing}`;
     expect([...scannedTrees(corpus)]).toEqual([]);
     // Listing examples/ without the core is still a scanner.
     expect([...scannedTrees(`${scan}\n${listing}`)]).toEqual(["src"]);
@@ -375,8 +390,15 @@ describe("treeGuards: the scanners no import reaches", () => {
     const scripts = files_(treeGuards(ROOT, ["scripts/gen-doors.ts"], files));
     expect(scripts).toContain("test/sync-main.test.ts");
     const src = files_(treeGuards(ROOT, ["src/lint.ts"], files, Infinity, Infinity));
-    for (const name of ["dataset", "docs-page-meta", "docs-sync-list"])
-      expect(src).not.toContain(`test/${name}.test.ts`);
+    const unrelated = [
+      "dataset",
+      "docs-page-meta",
+      "docs-sync-list",
+      "font-url-bundlers",
+      "iso-camera",
+      "algebra-leaf",
+    ];
+    for (const name of unrelated) expect(src).not.toContain(`test/${name}.test.ts`);
   }, 30_000);
 
   it("follows helper cycles once and never follows another test", () => {
@@ -409,6 +431,12 @@ describe("treeGuards: the scanners no import reaches", () => {
     const got = files_(treeGuards(ROOT, ["src/cli/commands-analyze.ts"], files));
     expect(got).toContain("test/lint-provenance.test.ts");
     expect(got).toContain("test/no-replace-chain-escapers.test.ts");
+  }, 30_000);
+
+  it("keeps the guards of the changed source subtrees", () => {
+    const changed = ["src/algebra/x.ts", "src/view/camera.ts", "src/cli/io.ts"];
+    const got = files_(treeGuards(ROOT, changed, files));
+    for (const name of ["algebra-leaf", "iso-camera", "cli-io-seam"]) expect(got).toContain(`test/${name}.test.ts`);
   }, 30_000);
 
   it("a changed eval/ or scripts/ file wakes the escaper-chain scan, a changed docs page wakes none", () => {
@@ -1212,9 +1240,61 @@ describe("the picks survive a table 1.3 times costlier (a frozen table and file 
     for (const [n, roots] of FROZEN_SCANNERS)
       expect([...scannedTrees(readFileSync(join(dir, T(n)), "utf8"), T(n))].sort(), n).toEqual(roots);
   });
-  const SCANNERS = BUDGET_PICKS.scanners as [string, string[], string[]][];
-  const NAMED = BUDGET_PICKS.named as [string, string][];
-  const PINS = BUDGET_PICKS.pins as string[];
+  // Independent expectations for the historical calibration, including roots no longer
+  // offered by today's tree. A removed production pick must still fail the equality check.
+  const SCANNERS: [string, string[], string[]][] = [
+    [
+      "src/",
+      ["src/lint.ts"],
+      [
+        "pure-guard",
+        "core-no-3d",
+        "no-import-side-effects",
+        "sheet-text",
+        "lint-provenance",
+        "dataset",
+        "docs-fences",
+        "no-replace-chain-escapers",
+      ],
+    ],
+    ["test/", ["test/cache.test.ts"], ["no-clock-assertions", "docs-fences", "no-cli-spawn"]],
+    ["eval/", ["eval/l2-run.ts"], ["vocabulary-equivalence", "dataset", "no-replace-chain-escapers"]],
+    [
+      "five-tree",
+      [
+        "src/lint.ts",
+        "test/cache.test.ts",
+        "scripts/gen-module-map.ts",
+        "eval/l2-run.ts",
+        ".claude/hooks/local-gate.mjs",
+      ],
+      [
+        "pure-guard",
+        "core-no-3d",
+        "no-import-side-effects",
+        "sheet-text",
+        "lint-provenance",
+        "vocabulary-equivalence",
+        "no-clock-assertions",
+        "docs-fences",
+        "no-replace-chain-escapers",
+      ],
+    ],
+  ];
+  const NAMED: [string, string][] = [
+    ["src/clause-order.ts", "clause-order-byte-identity"],
+    ["src/lint/rules/footprint.ts", "footprint-any-placement"],
+    ["src/elements/opening.ts", "window-opening-fix-charge"],
+    ["src/geometry/joinery.ts", "joinery-pipeline"],
+    ["src/lint/rules/room-contents.ts", "lint-room-contents"],
+  ];
+  const PINS = [
+    "keep-digests",
+    "nav-grid-residual",
+    "block-stair-frames",
+    "plan-json-dropped",
+    "packages/archlang-3d/test/browser-safety.test.ts",
+  ];
   const named = FROZEN_NAMED.map(([n]) => T(n));
   // Every frozen pin pins its output and is reached from `src/lint.ts`: that is how the copy was taken.
   const pinGuards = FROZEN_PINS.map(([n]) => ({ file: T(n), pins: true }));
