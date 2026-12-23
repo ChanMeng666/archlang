@@ -8,6 +8,7 @@
  * is a whole quarter turn: the core reads a north of 30 degrees as the nearest quarter for a window's
  * facing, but a face 30 degrees off is no north elevation.
  */
+import { outdoorReach } from "../scene3d/steps.js";
 import * as core from "@chanmeng666/archlang";
 import type { SectionSummary, World } from "@chanmeng666/archlang";
 import { adaptPlan, type Refusal, type Warning3D } from "../adapter/adapt.js";
@@ -26,6 +27,7 @@ import { type Box, type Layer, type Mark, type Quad, type Seg, writeSvg } from "
 import { BESIDE_ROOF } from "../mesh/roof-beside.js";
 import { type CollectedMesh, collectMesh, OUTLINED_ROOF, PARTIAL_ROOF, roofsOver } from "../mesh/build.js";
 import { coversRoom } from "../mesh/roof.js";
+import { flightsInEarth } from "../mesh/steps-place.js";
 import { hanging, openUnder, ringsOf } from "../mesh/site-ground.js";
 import { cutUnder, planArea } from "../mesh/slab.js";
 import type { Solid } from "../mesh/solids.js";
@@ -262,12 +264,22 @@ function dugOut(bands: readonly Band[], ground: Um): Array<[Um, Um]> {
   return out;
 }
 
-/** `lines` less what lies in the earth: below the ground, outside the stretches dug out. */
-export function aboveGround(lines: readonly ViewLine[], ground: Um, dug: ReadonlyArray<[Um, Um]>): ViewLine[] {
+/**
+ * `lines` less what lies in the earth: below the ground, outside the stretches dug out. `steps`: the plan has a
+ * landing solid down to its foot (card RM9.432), whose side against the building would show under the slab.
+ */
+export function aboveGround(
+  lines: readonly ViewLine[],
+  ground: Um,
+  dug: ReadonlyArray<[Um, Um]>,
+  steps = false,
+): ViewLine[] {
   return lines.flatMap((l): ViewLine[] => {
     if (l.u0 !== l.u1 && l.z0 !== l.z1) return sloping(l, ground, dug);
     if (l.u0 === l.u1) {
-      if (l.z0 >= ground || dug.some(([a, b]) => a <= l.u0 && l.u0 <= b)) return [l];
+      // On the edge of what is dug out stands the building's own side; what the site has there is in the earth.
+      const inDug = dug.some(([a, b]) => (steps && l.cls === "site" ? a < l.u0 && l.u0 < b : a <= l.u0 && l.u0 <= b));
+      if (l.z0 >= ground || inDug) return [l];
       return l.z1 > ground ? [{ ...l, z0: ground }] : [];
     }
     if (l.z0 >= ground) return [l];
@@ -371,7 +383,7 @@ function unroofed(
     }
     const above = levels
       .slice(i + 1)
-      .flatMap((l) => [...ringsOf(l), ...l.outdoor.map((o) => o.polygon.outer), ...l.roofs.map((r) => r.ring)]);
+      .flatMap((l) => [...ringsOf(l), ...l.outdoor.map((o) => outdoorReach(o).outer), ...l.roofs.map((r) => r.ring)]);
     const open = openUnder([...roofs.map((r) => r.ring), ...above]);
     const rooms = level.floors
       .filter(({ polygon }) => {
@@ -399,7 +411,13 @@ function loses(a: Assumption, storeys: Scene3D["levels"]): boolean {
 }
 
 /** What the sheet's reader is told: what is not there, and what the plan does not say. */
-function notesOf(c: CollectedMesh, zero: Um, storeys: Scene3D["levels"], rows: readonly Assumption[]): Words[] {
+function notesOf(
+  c: CollectedMesh,
+  zero: Um,
+  ground: Um,
+  storeys: Scene3D["levels"],
+  rows: readonly Assumption[],
+): Words[] {
   const of = (rule: string): Assumption[] => rows.filter((a) => a.rule === rule);
   const out: Words[] = [];
   const roofs = of(SLOPED_ROOF_RULE).length;
@@ -473,6 +491,12 @@ function notesOf(c: CollectedMesh, zero: Um, storeys: Scene3D["levels"], rows: r
       zh: "平面图没有写室外地面标高，按 ±0.000 画。",
       en: "The plan gives no ground level; it is taken as ±0.000.",
     });
+  const flights = flightsInEarth(storeys, ground);
+  if (flights > 0)
+    out.push({
+      zh: `未画室外地面线及以下的室外踏步（${flights} 处）。`,
+      en: `Not drawn: treads of outside steps at or below the ground line (flights: ${flights}).`,
+    });
   const assumed = of("roof-default-footprint")[0];
   if (assumed?.value === OUTLINED_ROOF)
     out.push({
@@ -530,7 +554,12 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
   const ground = scene.meta.groundZ ?? 0;
   const section = view.kind === "section";
   const dug = section ? dugOut(bands, ground) : [];
-  const shown = aboveGround(lines, ground, dug);
+  const shown = aboveGround(
+    lines,
+    ground,
+    dug,
+    scene.levels.some((l) => l.outdoor.some((o) => o.steps)),
+  );
   // A line at the ground's own height is the ground line's, not the building's.
   if (!shown.some((l) => l.z0 < ground || l.z1 > ground))
     return refuse(
@@ -540,7 +569,7 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
         : "there is nothing to draw: nothing of the plan shows above the ground on this side",
     );
   const rows: Assumption[] = [...scene.meta.assumptions.filter((a) => GROUND_Z_RULES.has(a.rule)), ...assumptions];
-  const notes = notesOf(built, zero, scene.levels, rows);
+  const notes = notesOf(built, zero, ground, scene.levels, rows);
   const assume = (field: string, value: unknown, rule: string): void => {
     rows.push({ kind: "view", field, value, provenance: "default", rule });
   };

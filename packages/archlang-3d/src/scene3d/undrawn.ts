@@ -3,6 +3,7 @@
  * Found once, where a `roof polygon` of a storey below acts (`polygon-carry.ts`), and kept as `Level.undrawn`: such an
  * area keeps its walls and its flat roof by the rules a room does, so that the two always agree.
  */
+import { outdoorReach } from "./steps.js";
 import { OVERLAP_MIN_UM2, thinStrip } from "../mesh/roof.js";
 import { planArea } from "../mesh/slab.js";
 import type { SlabCuts } from "../mesh/slab-cuts.js";
@@ -58,7 +59,7 @@ export function contact(p: Edged, others: readonly Edged[], cuts: SlabCuts, off 
  * parapet. A low rail inside an area does not divide it. `undefined` when it cannot be told.
  */
 export function undrawnOf(lv: Level, cuts: SlabCuts): Polygon[] | undefined {
-  const outdoor = lv.outdoor.map((o) => o.polygon);
+  const outdoor = lv.outdoor.map(outdoorReach);
   const around = outdoor.map(edged);
   const walls = lv.walls.flatMap((w) =>
     w.footprint.map((plan) => ({ plan, read: edged(plan), low: w.heightAuthored && w.height < lv.storeyHeight })),

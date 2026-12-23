@@ -1476,6 +1476,15 @@ strip's side, where the wing's lining stands above the main one. Each roof is re
   higher one where the main lining ends, on any part of the strip: at that lining's own ridge, the far wall,
   or the wall of a recess or a courtyard.
 
+The last case can turn on one millimetre. A mono-pitch wing's lining rises toward the main roof, so its `ceiling`
+decides where the two would meet. With a wing `rise down pitch 10 eaves 2000 ceiling 1254` beside a main lining `ceiling 1340 flat 2240`
+at 37°, the wing's lining is 0.43 mm above that collar where the main slope reaches it, and it is still rising: the two never
+meet, and the hall is measured under the main lining alone. At `ceiling 1253` they meet and the higher one counts,
+which moves about 4.72 m² of the hall from the 1 to 2 m band to the band above it. A gable wing's lining does the same when its
+highest point passes the top of the main lining. To join them, lower the wing's `ceiling` (a gable's `flat`) or raise the main
+`flat`. Where an opening's head stands above the main lining there and a mono-pitch wing's lower lining would clear it,
+the hint of `W_OPENING_ABOVE_LINING` gives the `ceiling` to write.
+
 A roof carried up to an attic is still read without valleys. `roofValleys(ir)` gives the lines and both roofs'
 surfaces for one storey of `resolvePlan()`; `RRoof.surfaces` stays as declared. If the storey runs out of steps, the
 result has `budget: true` and no meeting.
@@ -1889,8 +1898,9 @@ R311.7.2), `null` to turn it off. Only a library call sets another figure,
 the roof is below the limit everywhere inside the wall centrelines, no move under it helps: the message gives its
 greatest height there (a mono-pitch roof is higher still at its outer edge) and the hint asks for a higher roof
 instead. For a move or a turn, the roof must be high enough across the whole top step, with every flight and
-landing under the roof and between the inside faces of the supporting walls. If a move alone cannot give that
-clearance, the hint may suggest turning the stair so its top step runs along the slope's level lines. It checks
+landing under the roof and between the inside faces of the supporting walls. Where a landing at one
+of its ends then lies along the slope, the landing at each end must fit there too, as deep as `W_STAIR_NO_LANDING` asks; the hint
+gives that depth, and the floor may have to be extended to it. If a move alone cannot give that clearance, the hint may suggest turning the stair so its top step runs along the slope's level lines. It checks
 the direction of the climb after the turn (a stair written straight in the plan climbs up the page or to its left).
 A stair can move within a larger `void`. Check the opening at the new position and move or resize it if needed.
 The rule still checks the opening as drawn for `W_STAIR_PAST_ROOF`.

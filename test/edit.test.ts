@@ -43,6 +43,8 @@ for (const [form, prefix, suffix] of [
       source: prefix + "12500" + suffix,
       before_mm: 3000,
       after_mm: 12500,
+      impact: impact(source, prefix + "12500" + suffix),
+      locks: { requested: false },
     });
     if (!result.ok) return;
     const { start, end } = result.span;
@@ -92,6 +94,8 @@ for (const [body, id, reason, code] of targets) {
         source: source.replace("let p=3000", "let p=3200"),
         before_mm: 3000,
         after_mm: 3200,
+        impact: impact(source, source.replace("let p=3000", "let p=3200")),
+        locks: { requested: false },
       });
     }
   });

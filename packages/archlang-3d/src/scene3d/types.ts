@@ -271,6 +271,28 @@ export interface Outdoor {
   surface: string;
   polygon: Polygon;
   rail?: string[];
+  steps?: OutdoorSteps;
+}
+
+/**
+ * The flight of steps off one side of a rectangular surface (card RM9.432), as the core reports it. `run` is the
+ * depth of all its treads, `risers - 1` of them, outward from that side and as wide as it.
+ */
+export interface OutdoorSteps {
+  dir: "down" | "up";
+  /** The side of the page: `top` is the least y. */
+  side: "top" | "bottom" | "left" | "right";
+  /** At least 2. */
+  risers: number;
+  run: Um;
+  /** The whole height, never negative; absent when the plan states none, and then `omitted` says why. */
+  drop?: Um;
+  /** Where `drop` came from: the clause itself, or the storey's floor over the site's `ground`. */
+  from?: "authored" | "ground";
+  /** The core does not know the level the steps start at: the surface is drawn at its storey's floor. */
+  startUnknown?: true;
+  /** The core's own word for why there is no height; `not-read` when it was not asked. */
+  omitted?: "no-height" | "start-unknown" | "not-read";
 }
 
 export interface Fence {
