@@ -57,6 +57,25 @@ two entries.
 | `RATE_LANDING` | rate limit, `namespace_id` 2607: 10 counted landings per address per 60 s; over it the redirect still answers, uncounted |
 | `LANDINGS` | Analytics Engine dataset `archlang_landing`: one point per counted landing, `[ref, human or bot, day]`, index the ref; `bot` is a best-effort guess from request headers (Cloudflare's verified-bot flag where present, a crawler, link-preview or HTTP-library user agent, none at all, or a browser's that sends no `Sec-Fetch-Mode`), since the zone has no Bot Management. No address, cookie, user agent, referrer or id. Read only into the private growth repository, never shown on a public page |
 
+#### What the playground's counts can and cannot answer
+
+A count belongs to one page load at most and holds no id, so what it can answer stops at the load.
+Every event the page may send is below, with the landing of `GET /api/r/<ref>` (`landing`).
+`playground/test/telemetry.test.ts` replays synthetic loads through the real sender and holds this
+table to them (its readings are in `playground/test/count-readings.ts`).
+
+| Question | Counts read | Answer | What it does not say |
+|----------|-------------|--------|----------------------|
+| How many page loads opened a known plan in the editor? | `example_open` | Count | Who, or how many people. A saved draft or an empty document sends none, and neither does a load that never enters edit mode |
+| In what share of those loads did a first typed change compile? | `edit_ok` over `example_open` | Ratio, `example` and `share` each over its own opens; with no opens it is missing, not 0 | `blank` has no opens to divide by, so it is left out. It is a ratio of two totals, not a path: a load that opened a link and then picked an example adds its edit to `example` and its open to `share`, so one source's ratio can pass 1. An edit typed after a knob, Format or a fix changed the plan is `blank`, so its load counts as an open without an edit |
+| In how many loads was a shared plan changed and compiled? | `edit_ok` from `share` | Proxy for a second edit | Whether the one who edited had been here before, or wrote the plan. A link to a bundled plan, word for word, counts as `example` |
+| Which errors do settled compiles raise, and which fixes are applied? | `compile`, `fix_applied` | Count | Whether the error that was fixed is the one counted before it |
+| What was taken from the page? | `export`, `share`, `view_3d` | Count | Whether a file was used, a copied link opened or an embed pasted (`embed` counts its dialog opening) |
+| How often was a listed link followed? | `landing` | Count | Whether the page it leads to loaded; `human` is a guess |
+| Did the same person come back? | none | No | Two loads are two loads: one person twice and two people once leave the same points |
+| Did the load that opened a plan go on to edit that plan? | none | No | Picking another plan in between sends nothing, and `edit_ok` names no plan |
+| Did a followed link deliver a plan? | none | No | The landing is counted when the redirect is sent, and nothing after it can be joined to it |
+
 Workers Logs are on with invocation logs off: the script logs an internal error's name and nothing
 else, and invocation logs would record request metadata. A removal request is answered with
 `wrangler kv key delete --namespace-id <id> "s:<id>"` (owner only).

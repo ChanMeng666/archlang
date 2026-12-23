@@ -8,6 +8,8 @@
  * `describe()` reach `./rect.ts`, so a bundle of the compile path that takes that file whole (the
  * playground's compiler chunk) takes none of this one, nor `./arc-band.ts`. Every helper is a pure
  * expression whose exact float behaviour lint warnings and repair pushes are byte-pinned on.
+ * Metered callers pay for the opening scan only when the footprint reaches the wall, then
+ * for the actual voids, sorted cuts and interval tests.
  */
 
 import type { Point } from "../ast.js";
@@ -16,6 +18,8 @@ import { arcBandIntrusion, arcOpeningVoid } from "./arc-band.js";
 import type { Vec, WallSegment } from "../geometry.js";
 import { normal, sub, unit } from "../geometry.js";
 import { type BBox, overlap1d } from "./rect.js";
+
+type Pay = (steps: number) => void;
 
 /* ---------------------------------------------------------------------------
  * The wall's own frame — what makes the intrusion measurement angle-exact.
@@ -110,8 +114,10 @@ export function wallIntrusionDepth(
   fr: BBox,
   s: WallSegment,
   openings: Array<{ at: { x: number; y: number }; width: number }>,
+  pay?: Pay,
 ): number {
-  if (s.arc) return arcIntrusionDepth(fr, s.arc, s.thickness, openings);
+  pay?.(1);
+  if (s.arc) return arcIntrusionDepth(fr, s.arc, s.thickness, openings, pay);
   const f = segmentFrame(s);
   if (!f) return 0;
   const half = s.thickness / 2;
@@ -124,13 +130,14 @@ export function wallIntrusionDepth(
   if (hi - lo <= 1) return 0;
   if (!bandMeetsRectOnPlanAxes(fr, s, f, half)) return 0;
   // Subtract opening spans that lie on this segment's line, measured along the run.
+  pay?.(openings.length);
   const voids: Array<[number, number]> = [];
   for (const o of openings) {
     if (Math.abs(o.at.x * f.n.x + o.at.y * f.n.y - f.c) > half + 1) continue;
     const along = o.at.x * f.d.x + o.at.y * f.d.y;
     voids.push([along - o.width / 2, along + o.width / 2]);
   }
-  return solidRemains(lo, hi, voids) ? band : 0;
+  return solidRemains(lo, hi, voids, pay) ? band : 0;
 }
 
 /**
@@ -148,9 +155,11 @@ function arcIntrusionDepth(
   arc: Arc,
   thickness: number,
   openings: Array<{ at: { x: number; y: number }; width: number }>,
+  pay?: Pay,
 ): number {
   const hit = arcBandIntrusion(fr, arc, thickness);
   if (!hit) return 0;
+  pay?.(openings.length);
   const voids: Array<[number, number]> = [];
   for (const o of openings) {
     const v = arcOpeningVoid(arc, o.at, o.width, thickness);
@@ -158,7 +167,7 @@ function arcIntrusionDepth(
   }
   for (const [lo, hi] of hit.runs) {
     if (hi - lo <= 1) continue;
-    if (solidRemains(lo, hi, voids)) return hit.depth;
+    if (solidRemains(lo, hi, voids, pay)) return hit.depth;
   }
   return 0;
 }
@@ -183,17 +192,24 @@ function bandMeetsRectOnPlanAxes(fr: BBox, s: { a: Point; b: Point }, f: SegFram
 }
 
 /** Is any > 1 mm of the interval [lo,hi] left uncovered by the `voids` intervals? */
-function solidRemains(lo: number, hi: number, voids: Array<[number, number]>): boolean {
+function solidRemains(lo: number, hi: number, voids: Array<[number, number]>, pay?: Pay): boolean {
+  pay?.(voids.length);
   let cuts = [lo, hi];
   for (const [a, b] of voids) {
     cuts.push(Math.max(lo, Math.min(hi, a)), Math.max(lo, Math.min(hi, b)));
   }
-  cuts = [...new Set(cuts)].sort((p, q) => p - q);
+  pay?.(cuts.length);
+  cuts = [...new Set(cuts)];
+  pay?.(cuts.length * (1 + Math.ceil(Math.log2(cuts.length))));
+  cuts.sort((p, q) => p - q);
   for (let i = 0; i < cuts.length - 1; i++) {
     const mid = (cuts[i]! + cuts[i + 1]!) / 2;
     const len = cuts[i + 1]! - cuts[i]!;
     if (len <= 1) continue;
-    const inVoid = voids.some(([a, b]) => mid > a && mid < b);
+    const inVoid = voids.some(([a, b]) => {
+      pay?.(1);
+      return mid > a && mid < b;
+    });
     if (!inVoid) return true;
   }
   return false;

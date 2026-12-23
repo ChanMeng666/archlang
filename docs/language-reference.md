@@ -862,9 +862,15 @@ while i < COUNT {
   coincident edges read forty, and each edge indexed the larger of forty and the index cells it
   fills, charged before it is inserted), placing the opening tags, at
   most 2,960,000 tests a storey, and cutting the walls where they cross, at most 3,374,000 units
-  a storey (one per index cell an edge fills, an eighth of one, rounded up, per edge's list of
-  pairs whose boxes are tested, one per pair whose boxes meet, and an eighth of one, rounded up, per
-  query for each index cell, key or entry it reads past its own cells, each charged before it is done). Each count is also summed over every storey, at most
+  a storey. Each edge costs one unit plus one for each index cell it fills after the first. Arcs
+  with identical bounding boxes share those extra cells. If an arc would fill more cells than there
+  are edges, the splitter keeps it in a list and checks for a shared cell once per pair instead.
+  Each pair of boxes tested costs an eighth of a unit, rounded up per edge. Each pair that meets
+  costs one more unit and each new split inside an arc costs five. A query also pays an eighth
+  per cell, key or entry it reads beyond its own cells, rounded up per query. This includes reads
+  of the separate list and the checks a listed arc makes. An arc walking its own cells pays that
+  rate for every bucket entry it reads, including repeats. A straight edge pays no extra for those
+  visits. The splitter charges before each operation. Each count is also summed over every storey, at most
   34,913,000 units, 2,960,000 tests and 3,374,000 units a plan. Each cap is at least ten times the largest storey, or
   the largest whole plan, of the shipped examples and the tests' plans; past one, the plan is
   `E_DRAWING_LIMIT` at the plan header, naming the storey being drawn when it ran out (and, past the
@@ -3454,7 +3460,8 @@ The plan shows a line at each riser and an arrow away from the surface, with `DN
 The footprint is plain paving colour without a hatch. A surface written later is drawn over the steps, as it is over any surface, so write a lawn
 that runs round the entrance first.
 
-The steps are not part of the surface's area, and the navigation grid does not read them. The 3D preview does not draw them yet.
+The steps are not part of the surface's area, and the navigation grid does not read them. The 3D preview builds them with the height `describe()`
+reports; where that has none, it lays them flat with the surface.
 A `balcony`, `water` or a `polygon`, and a value out of its range, is
 [`E_OUTDOOR_STEPS`](error-codes.md#e_outdoor_steps).
 

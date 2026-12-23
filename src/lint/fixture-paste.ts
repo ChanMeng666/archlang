@@ -24,6 +24,9 @@
  *     ring's axis-aligned edges and the wall face behind each. So does a room the layout could
  *     not place, read on the rectangle its `at` and `size` give.
  * Pure, bounded by the room's edge count times the plan's doors, walls and furniture.
+ *
+ * The WC side and wall collision rules use meteredFixtureCheck and nearbyFurniture here.
+ * Their step meters cover index construction, cells, candidates and source-order sorting.
  */
 
 import {
@@ -39,6 +42,9 @@ import {
   rotateForBackEdge,
   wallBackedEdges,
 } from "../analyze.js";
+import { diag, type Diagnostic } from "../diagnostics.js";
+import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../expr.js";
+import { costedOverlapIndex, type GridBox } from "../geometry/grid-index.js";
 import type { FurnitureAnchor } from "../ast.js";
 import { canonicalFixture } from "../elements/fixtures-glyphs.js";
 import {
@@ -50,7 +56,7 @@ import {
 } from "../fixtures-catalog.js";
 import { doorLeaves, segmentsOfWall, type WallSegment } from "../geometry.js";
 import { sectorIntersectsRect } from "../geometry/swing-overlap.js";
-import { pointInPolygon, VERTEX_EPS } from "../geometry/polygon.js";
+import { pointInPolygon, RING_READS_PER_STEP, VERTEX_EPS } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { type BBox, doorLandingRect, rectOverlapAmounts, rectsOverlap } from "../geometry/rect.js";
 import { wallIntrusionDepth } from "../geometry/wall-intrusion.js";
@@ -64,6 +70,76 @@ import type { LintContext } from "./context.js";
 import { frontGapMm, WALL_COLLISION_SLACK_MM } from "./measure.js";
 
 export { WALL_COLLISION_SLACK_MM } from "./measure.js";
+
+/** A finding starts with safe advice. Only replace it once a search completes. */
+type OfferHint = (fallback: string, search: (current: string) => string, nameWall?: () => string) => string[];
+
+/** Detection gets first use of the rule's storey budget. The searches share what remains
+ *  in source order. An interrupted search leaves its own and all later warnings intact.
+ *  These local steps stay outside reroll()'s pinned analysis tally, as on main. */
+export function meteredFixtureCheck(
+  name: string,
+  check: (ctx: LintContext, offer: OfferHint) => Diagnostic[],
+): (ctx: LintContext) => Diagnostic[] {
+  return (ctx) => {
+    const names: (() => void)[] = [];
+    const searches: (() => void)[] = [];
+    const offer: OfferHint = (fallback, search, nameWall) => {
+      const hints = [fallback];
+      if (nameWall) {
+        names.push(() => {
+          hints[0] = nameWall();
+        });
+      }
+      searches.push(() => {
+        hints[0] = search(hints[0]!);
+      });
+      return hints;
+    };
+    const run = withStepMeter(0, () => check(ctx, offer));
+    if ("value" in run) {
+      withStepMeter(run.used, () => {
+        // Name each wall before spending the remaining steps on the first offset.
+        for (const phase of [names, searches]) {
+          for (const refine of phase) {
+            chargeSteps(1);
+            refine();
+          }
+        }
+      });
+      return run.value;
+    }
+    const { span, file } = run.signal.at;
+    const message = `Checking ${name} exceeded ${MAX_EVAL_STEPS} steps. Split the plan.`;
+    return [diag("E_STEP_LIMIT", message, span, file === undefined ? undefined : { file })];
+  };
+}
+
+/** Same units as the enclosure index. */
+export const chargeFixtureReads = (reads: number): void => chargeSteps(Math.ceil(reads / RING_READS_PER_STEP));
+
+/** Charge before mapping the footprints and before materialising each answer.
+ *  Source order decides which equally near obstacle is named. */
+export function nearbyFurniture(pieces: readonly RFurniture[]): (box: GridBox) => RFurniture[] {
+  chargeSteps(pieces.length);
+  const query = costedOverlapIndex(
+    pieces.map((f) => {
+      const { x, y, w, h } = rectOf(f);
+      return { minX: x, minY: y, maxX: x + w, maxY: y + h };
+    }),
+    chargeFixtureReads,
+  );
+  return (box) => {
+    const indices = query(box);
+    chargeSteps(indices.length);
+    return indices.map((i) => pieces[i]!);
+  };
+}
+
+/** Equality of drawn footprints, including their position. The caller compares the turn. */
+export function sameFootprint(a: BBox, b: BBox): boolean {
+  return a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+}
 
 /** How {@link pasteFixture} slides a position along its edge: steps of this many mm, this many each way. */
 const SLIDE_MM = 50;
@@ -121,6 +197,10 @@ const FIXED_PIECES = new Set([
 /** A fixture whose front is measured: its footprint, quarter-turn and category. */
 type FrontOf = Pick<RFurniture, "at" | "size" | "rotate" | "category">;
 
+/** Only an offset trial supplies a meter. Its front checks can share cached wall facts
+ *  with other placements on the storey, so pay for those scans on a miss. */
+type PlacementContext = LintContext & { payPlacement?: (steps: number) => void };
+
 /** What the walls say of one piece, read once per piece and storey: {@link inFront} asks for
  *  every pair of pieces, and a walk of the walls per pair would grow as pieces squared times walls. */
 interface WallFacts {
@@ -146,9 +226,10 @@ function wallFacts(ctx: LintContext, f: FrontOf): WallFacts {
 
 /** How far ahead the first wall crosses the middle of the fixture's front strip. Which side of a
  *  curved wall in the strip another piece stands on is not measured. */
-function wallAhead(ctx: LintContext, f: FrontOf): number | "curved" {
+function wallAhead(ctx: PlacementContext, f: FrontOf): number | "curved" {
   const facts = wallFacts(ctx, f);
   if (facts.ahead !== undefined) return facts.ahead;
+  ctx.payPlacement?.(2 * ctx.wallSegs.length);
   const [front] = clearStrips(rectOf(f), f.rotate, "front", frontClearanceMm(f.category));
   const mid = (front!.lo + front!.hi) / 2;
   const line = { ...front!, lo: mid - 1, hi: mid + 1 };
@@ -162,9 +243,13 @@ function wallAhead(ctx: LintContext, f: FrontOf): number | "curved" {
 }
 
 /** The edges of a piece that stand on a wall. */
-function backedOf(ctx: LintContext, p: FrontOf): ReturnType<typeof wallBackedEdges> {
+function backedOf(ctx: PlacementContext, p: FrontOf): ReturnType<typeof wallBackedEdges> {
   const facts = wallFacts(ctx, p);
-  facts.backed ??= wallBackedEdges(rectOf(p), ctx.ir.walls, ctx.rules.fixtureWallTolMm, ctx.wallSegs);
+  if (facts.backed === undefined) {
+    const n = ctx.wallSegs.length;
+    ctx.payPlacement?.(n * (1 + Math.ceil(Math.log2(n + 1))));
+    facts.backed = wallBackedEdges(rectOf(p), ctx.ir.walls, ctx.rules.fixtureWallTolMm, ctx.wallSegs);
+  }
   return facts.backed;
 }
 
@@ -299,7 +384,7 @@ interface Standing {
   lo: Near<FrontOf>[];
 }
 const STANDING = new WeakMap<readonly RFurniture[], WeakMap<FrontOf, Standing>>();
-function standingBefore(ctx: LintContext, f: RFurniture, clear: number): Standing {
+function standingBefore(ctx: PlacementContext, f: RFurniture, clear: number): Standing {
   let byFront = STANDING.get(ctx.furniture);
   if (byFront === undefined) {
     byFront = new WeakMap();
@@ -307,6 +392,7 @@ function standingBefore(ctx: LintContext, f: RFurniture, clear: number): Standin
   }
   let s = byFront.get(f);
   if (s === undefined) {
+    ctx.payPlacement?.(ctx.furniture.length);
     s = { hi: [], lo: [] };
     const { from, to } = middleOf(f);
     for (const g of ctx.furniture) {
@@ -373,16 +459,21 @@ export function frontBlockers<T extends FrontOf>(
  * so neither quotes a position that trades its warning for another.
  */
 export function placementClear(
-  ctx: LintContext,
+  ctx: PlacementContext,
   fr: BBox,
   category: string,
   rotate: number,
   self?: RFurniture,
 ): boolean {
-  if (ctx.wallSegs.some((s) => wallIntrusionDepth(fr, s, ctx.wallOpenings) > WALL_COLLISION_SLACK_MM)) return false;
+  const pay = ctx.payPlacement;
+  for (const s of ctx.wallSegs) {
+    if (wallIntrusionDepth(fr, s, ctx.wallOpenings, pay) > WALL_COLLISION_SLACK_MM) return false;
+  }
+  pay?.(ctx.furniture.length);
   const others = ctx.furniture.filter((f) => f !== self);
   if (others.some((f) => rectsOverlap(fr, rectOf(f)))) return false;
   for (const d of ctx.doors) {
+    pay?.(1);
     if (doorLeaves(d).some((s) => sectorIntersectsRect(s, fr, ctx.rules.swingClearanceMm))) return false;
     const landing = doorLandingRect(d, ctx.rules.doorwayLandingMm);
     if (landing && rectsOverlap(landing, fr)) return false;
@@ -392,6 +483,7 @@ export function placementClear(
   // position keeps out of every opening's approach, wide or not, so a hint never parks a piece in
   // an open-plan join it narrows (the walk through it is `W_PATH_TOO_NARROW`'s, judged later).
   for (const o of ctx.openings) {
+    pay?.(1);
     const landing = doorLandingRect(o, ctx.rules.doorwayLandingMm);
     if (landing && rectsOverlap(landing, fr)) return false;
   }
@@ -399,15 +491,17 @@ export function placementClear(
   const clearance = frontClearanceMm(category);
   const piece = { at: { x: fr.x, y: fr.y }, size: { w: fr.w, h: fr.h }, rotate, category };
   if (clearance > 0) {
+    pay?.(others.length);
     if (frontBlockers(ctx, piece, clearance, others).length > 0) return false;
   }
+  pay?.(others.length);
   for (const f of others) {
     const c = frontClearanceMm(f.category);
     if (c > 0 && blocksFrontAt(ctx, f, c, piece, self)) return false;
   }
   // The clearance family (PS2.11a/b/e, PS2.46): a WC's sides, a piece beside a WC, a tall unit or a
   // hob over a window, a hob with a tall unit beside it.
-  return clearancesClear(ctx, fr, category, rotate, self);
+  return clearancesClear(ctx, fr, category, rotate, self, pay);
 }
 
 /** Why no statement could be quoted, for the hint to say so truthfully. */
