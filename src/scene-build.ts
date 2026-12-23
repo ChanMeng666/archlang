@@ -182,7 +182,12 @@ const NO_THICKNESSES: ReadonlySet<number> = new Set();
  * and a fence take no part in either (card SR7.1). A site plan's chain crosses the
  * garden it stands in; it no longer runs past the far edge of the garden.
  */
-function synthDims(ir: ResolvedPlan, sizes: RenderSizes, registry: Registry = BUILTIN_RUNTIME.registry): LaidDims {
+function synthDims(
+  ir: ResolvedPlan,
+  sizes: RenderSizes,
+  registry: Registry = BUILTIN_RUNTIME.registry,
+  keepShared = false,
+): LaidDims {
   const dims: RDim[] = [];
   let chained: ReadonlySet<Side>;
   // The thicknesses a walls chain already states: `walls` letters no figure for them.
@@ -190,7 +195,7 @@ function synthDims(ir: ResolvedPlan, sizes: RenderSizes, registry: Registry = BU
   if (ir.autoDims === "walls") ({ sides: chained, stated } = synthWallChains(ir, sizes, dims));
   else {
     chained = synthGbChains(ir, sizes, dims);
-    synthCurveDims(ir, dims);
+    synthCurveDims(ir, dims, keepShared);
   }
   const thickness: ThicknessFigure[] = [];
   if (ir.autoDims === "walls" || ir.autoDims === "all")
@@ -1592,12 +1597,14 @@ export function drawScene(
     const dimDef = registry.byKind.get("dim");
     if (dimDef) {
       const dimCtx = ctxFor("dim");
-      const laid = synthDims(ir, sizes, runtime.registry);
+      const laid = synthDims(ir, sizes, runtime.registry, true);
       thicknessLaid = laid.thickness;
       chains = chainLines(laid.dims, sizes, work);
       for (const dm of laid.dims) {
         const from = nodes.length;
-        for (const pushed of dimDef.render(dm, dimCtx)) nodes.push(pushed);
+        // A shared curve already has its nodes and CAD part in drawnElements. Its empty
+        // range keeps the surviving line in place for overlap lint without drawing twice.
+        if (!dm._curve) for (const pushed of dimDef.render(dm, dimCtx)) nodes.push(pushed);
         autoDims.push({ el: dm, from, to: nodes.length });
       }
     }

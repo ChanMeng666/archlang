@@ -143,10 +143,6 @@
 <line x1="8630.46" y1="6869.54" x2="8369.54" y2="7130.46" stroke="#0E5484" stroke-width="24.6"/>
 <line x1="8630.46" y1="3869.54" x2="8369.54" y2="4130.46" stroke="#0E5484" stroke-width="24.6"/>
 <text x="8715.25" y="5500" font-size="307.5" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 8715.25 5500)">R3000</text>
-<line x1="5500" y1="7000" x2="11500" y2="7000" stroke="#0E5484" stroke-width="24.6"/>
-<line x1="5630.46" y1="7130.46" x2="5369.54" y2="6869.54" stroke="#0E5484" stroke-width="24.6"/>
-<line x1="11630.46" y1="7130.46" x2="11369.54" y2="6869.54" stroke="#0E5484" stroke-width="24.6"/>
-<text x="8500" y="7215.25" font-size="307.5" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 8500 7215.25)">φ6000</text>
 </g>
 <g><polygon points="15495.63,-1279.44 15149.69,-172.44 15495.63,-414.59 15841.56,-172.44" fill="#333333" transform="rotate(0 15495.63 -587.56)"/><text x="15495.63" y="-1599.24" font-size="399.75" fill="#333333" text-anchor="middle" dominant-baseline="central">N</text></g>
 <g><rect x="812.5" y="16163.5" width="1000" height="215.25" fill="#333333"/><rect x="1812.5" y="16163.5" width="1000" height="215.25" fill="none" stroke="#333333" stroke-width="24.6"/><text x="812.5" y="16686.25" font-size="307.5" fill="#333333" text-anchor="start" dominant-baseline="central">0</text><text x="2812.5" y="16686.25" font-size="307.5" fill="#333333" text-anchor="middle" dominant-baseline="central">2 m</text></g>

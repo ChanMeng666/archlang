@@ -116,8 +116,8 @@ const BASELINE: [string, string, string][] = [
   ],
   [
     "examples/hexagon-pavilion.arch",
-    "114a888c0ed733efcb32ff2e3eecc1743aeff7bd1587137cfd5d84e39087ceec",
-    "f04f6e01e2d68fa29f4993b57798e89dd5efc02584d3384a5d8d8d83a9949afc",
+    "62e33d1d10f36f768462d1c9c842170a4453ab8914eb3479850668e68d2f136e", // RM9.367: remove duplicate φ6000 (was 114a888c)
+    "eb81ceacf567413e553bde4d13116aff1309a807be6c63120a5e3f275e6cbaad", // RM9.367: remove duplicate φ6000 (was f04f6e01)
   ],
   [
     "examples/hillside-villa.arch",
@@ -146,9 +146,9 @@ const BASELINE: [string, string, string][] = [
   [
     "examples/library.arch",
     // RM9.299: fridge redrawn (was e80db5cf) — DXF
-    "90a868c8e928778bf6b451a54e7090e991c10d8852d7961f1421a53b0752c57c",
+    "85ab7bee2c015bce3ad85fb61cc6740e1a8c386ffbe08dd8ccfd0cdbcabaca08", // RM9.367: remove duplicate R8000 and φ16000 (was 90a868c8)
     // RM9.299: fridge redrawn (was 3e3cf9ab) — PDF
-    "3448b3c52ffb31392d00540daead7983753addbd5ee91228d55ab66ea3991e19",
+    "b420e738633271f818d0b0c2a9b598cdeff327b3f64212927942c19b492eefd5", // RM9.367: remove duplicate R8000 and φ16000 (was 3448b3c5)
   ],
   [
     "examples/materials.arch",

@@ -41,8 +41,8 @@
     {
       "name": "@chanmeng666/archlang-markdown",
       "what": "Draws the `arch` blocks in a Markdown site when it builds: a markdown-it plugin (VitePress) and a remark plugin (Astro, Docusaurus).",
-      "use": "[See its README](https://github.com/ChanMeng666/archlang/tree/main/packages/markdown#readme)",
-      "page": "https://github.com/ChanMeng666/archlang/tree/main/packages/markdown",
+      "use": "npm install --save-dev @chanmeng666/archlang-markdown @chanmeng666/archlang",
+      "page": "https://archlang.uk/embed#in-a-markdown-site",
       "source": "https://github.com/ChanMeng666/archlang/tree/main/packages/markdown",
       "licence": "MIT"
     },

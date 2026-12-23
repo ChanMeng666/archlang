@@ -43,6 +43,9 @@ const REQUIRED_VALUES = [
   // reading (`carriedRoofs`, card RM9.199), never a plane worked out here. Feature-detected
   // (`adapter/adapt.ts`): on a core without it the roof is ledgered `roof-over-storey-above-not-read`.
   "carriedRoofs",
+  // Where a wing's roof meets the main one (card RM9.314): both roofs' planes as the core ends them at the valleys,
+  // never an intersection worked out here. Feature-detected: on a core without it each roof is as declared.
+  "roofValleys",
 ];
 
 const walk = (d: string): string[] =>

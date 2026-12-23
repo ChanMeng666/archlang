@@ -572,6 +572,19 @@ const AGREEMENT: [string, string][] = [
     "roof polygon + ridge + status",
     P(`  roof polygon (0,0) (9000,0) (9000,6000) (0,6000) ridge x pitch 30 status new`),
   ],
+  [
+    "roof ridge + sides",
+    P(`  roof overhang 400 wall w1 ridge x pitch 37 eaves 2500 up pitch 25 down eaves 2400 status new`),
+  ],
+  [
+    "roof ridge y + a side's three",
+    P(`  roof overhang 400 ridge y pitch 37 ceiling 1340 left pitch 30 eaves 2700 ceiling 1500`),
+  ],
+  ["roof verge", P(`  roof overhang 400 verge 500 wall w1 ridge x pitch 37`)],
+  ["roof verge after the wall", P(`  roof overhang 400 wall w1 verge 500 ridge x pitch 37`)],
+  ["roof side, no value", P(`  roof overhang 400 ridge x pitch 37 up`)],
+  ["roof side, out of order", P(`  roof overhang 400 ridge x pitch 37 up eaves 2500 pitch 25`)],
+  ["roof side before the pitch", P(`  roof overhang 400 ridge x up pitch 25 pitch 37`)],
   ["roof status, another word", P(`  roof overhang 600 status old`)],
   ["roof status before the planes", P(`  roof overhang 600 status new ridge x pitch 30`)],
   // …and the four shapes neither the parser nor a decoder may produce. `roof` takes no
@@ -806,6 +819,24 @@ plan "Sugar" {
     expect(parses(stair(`${f}\n${l}\n${f}`))).toBe(true);
     expect(accepts(rules, stair("    wall x thickness 100 { (0,0) (1,0) }"))).toBe(false);
     expect(accepts(rules, stair(f))).toBe(false);
+  });
+
+  it("agrees with the parser on a stair's `rail`, which stays on the stair's own line", () => {
+    const straight = (tail: string): string => `plan "d" {\n  stair at (0,0) size 900x2600 dir up${tail}\n}\n`;
+    const block = (tail: string): string =>
+      `plan "d" {\n  stair id=s dir up width 1000${tail} {\n    flight at (0,2000) size 1000x1000\n    landing at (0,1000) size 1000x1000\n    flight at (1000,1000) size 1000x1000\n  }\n}\n`;
+    const rows: [tail: string, ok: boolean][] = [
+      [" rail left", true],
+      ["  rail  left  right", true],
+      [" width 900  rail left, right", true],
+      ["\trail none", true],
+      ["\n  rail left", false],
+      [" rail\n  left", false],
+      [" rail", false],
+    ];
+    for (const [tail, ok] of rows)
+      for (const src of tail.includes("width") ? [straight(tail)] : [straight(tail), block(tail)])
+        expect([src, accepts(rules, src), parses(src)]).toEqual([src, ok, ok]);
   });
 
   it("accepts tricky-but-valid spellings the parser allows", () => {
