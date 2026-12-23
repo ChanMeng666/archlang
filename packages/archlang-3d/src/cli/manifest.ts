@@ -234,6 +234,8 @@ export const DIAGNOSTIC_CODES = [
   "E3D_NO_ROOF",
   "W3D_MIXED_HEIGHT_JOINT",
   "W3D_FLOOR_OVERLAP",
+  "W3D_TERRAIN_TOO_LARGE",
+  "W3D_TERRAIN_INCOMPLETE",
 ] as const;
 
 export function buildManifest() {

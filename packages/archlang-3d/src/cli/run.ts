@@ -32,6 +32,7 @@ import { type ReplayView, storeysOf, timeline, viewLabel, viewMesh } from "../re
 import { PLAYWRIGHT_MISSING } from "../replay/chromium.js";
 import { type KeyFrame, renderReplay, type VideoReport } from "../replay/video.js";
 import { ARCHLANG_3D_VERSION } from "../scene3d/build.js";
+import { meshWarnings } from "../scene3d/terrain.js";
 import { doorPose, HANDLERS, parseFlags, parseStorey, Usage } from "./commands.js";
 
 export const VIEW_USAGE =
@@ -174,8 +175,9 @@ async function view(args: Args): Promise<number> {
     return f ? { facts: f } : {};
   };
   // The package's own warnings of the shown view, as the replay writes them (card RM8.10).
+  const warnings = [...r.warnings, ...meshWarnings(mesh)];
   const noticesOf = (view: ReplayView) =>
-    r.warnings
+    warnings
       .filter((w) => view === "all" || w.level === storeys[view - 1])
       // The combined view of several storeys says which storey each is about.
       .map((w) => ({
@@ -255,7 +257,7 @@ async function view(args: Args): Promise<number> {
         doors: args.doors,
         roof,
         storeys: storeys.length,
-        warnings: r.warnings.map((w) => ({ code: w.code, level: w.level, message: w.message })),
+        warnings: warnings.map((w) => ({ code: w.code, level: w.level, message: w.message })),
         assumptions: mesh.assumptions.length,
       };
       process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
@@ -278,7 +280,7 @@ async function view(args: Args): Promise<number> {
     ...(video.strips ? { strips: video.strips } : {}),
     views,
     seekRoundTrip: video.seekRoundTrip,
-    warnings: r.warnings.map((w) => ({ code: w.code, level: w.level, message: w.message })),
+    warnings: warnings.map((w) => ({ code: w.code, level: w.level, message: w.message })),
     assumptions: mesh.assumptions.length,
   };
   if (args.json) process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
