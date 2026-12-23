@@ -124,3 +124,41 @@ export class SnapPoints {
     return [first((v) => v >= low), first((v) => v > high)];
   }
 }
+
+/** `x0 y0 x1 y1`, as `Rect` in `slab.ts`. */
+type Box = readonly [number, number, number, number];
+/** Whether two boxes share more than an edge. */
+const overlap = (a: Box, b: Box): boolean => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+
+/**
+ * Which of `rects` overlap a box, in the order they came, asked often from within `room`. They are filed by the cells
+ * of a grid over `room`, about as many cells as rectangles, so an answer reads only what lies near the box.
+ */
+export function rectReader<T extends Box>(rects: readonly T[], room: Box): (box: Box) => T[] {
+  const here = rects.filter((r) => overlap(r, room));
+  if (here.length < SMALL_RING) return (box) => here.filter((r) => overlap(r, box));
+  const n = Math.ceil(Math.sqrt(here.length));
+  // Never falls as v grows, so two boxes that overlap share a cell.
+  const cell = (v: number, axis: 0 | 1): number => {
+    const [lo, hi] = [room[axis], room[axis + 2] as number];
+    return Math.max(0, Math.min(n - 1, Math.floor(((v - lo) / (hi - lo)) * n)));
+  };
+  const cells: number[][] = Array.from({ length: n * n }, () => []);
+  const over = (b: Box, visit: (at: number[]) => void): void => {
+    const [i0, i1] = [cell(b[0], 0), cell(b[2], 0)];
+    for (let j = cell(b[1], 1); j <= cell(b[3], 1); j++)
+      for (let i = i0; i <= i1; i++) visit(cells[j * n + i] as number[]);
+  };
+  here.forEach((r, k) => {
+    over(r, (at) => {
+      at.push(k);
+    });
+  });
+  return (box) => {
+    const found = new Set<number>();
+    over(box, (at) => {
+      for (const k of at) if (overlap(here[k] as T, box)) found.add(k);
+    });
+    return [...found].sort((a, b) => a - b).map((k) => here[k] as T);
+  };
+}

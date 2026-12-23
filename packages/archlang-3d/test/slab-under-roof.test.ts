@@ -567,6 +567,41 @@ describe("the second review's cases", () => {
       expect(mesh.assumptions.filter((a) => a.id === "s2").map((a) => a.rule)).toContain("top-follows-roof");
     });
 
+  for (const [name, turn, back] of [
+    ["as drawn", undefined, undefined],
+    [turns[0][0], turns[0][1], undefined],
+    [turns[1][0], turns[1][1], (x: number) => x],
+  ] as const)
+    it(`nor does any stack of a row that begins at one that stops: ${name} (RM9.440)`, () => {
+      const more = (id: string, x: number, y0: number, y1: number): string =>
+        `wall id=${id} partition thickness 100 height 4000 { (${x},${y0}) (${x + 400},${y0}) (${x + 400},${y1}) (${x},${y1}) close }`;
+      // s3 lies half on s1 and half on s2, and s4 on s3; t3 lies on s2 alone, on its other side.
+      for (const row of [
+        [more("s3", 3200, 1000, 1200), more("s4", 3600, 1000, 1200)],
+        [more("s3", 3200, 1100, 1400)],
+        [more("t3", 2400, 1000, 1200)],
+      ]) {
+        const mesh = stub([pair("1200 1700", "1000 1200"), ...row].join("\n    "), turn);
+        expect(Math.max(...over(mesh, ["s1", "s2", "s3", "s4", "t3"], back))).toBeLessThan(-149);
+      }
+    });
+
+  it("a row whose first stack goes up goes up with it, and so does a wall round a room beside one that stops", () => {
+    const height = (mesh: Mesh3D, id: string): number =>
+      Math.max(
+        ...mesh.nodes
+          .filter((n) => n.id === id)
+          .flatMap((n) => n.shells.flatMap((s) => s.positions.filter((_, i) => i % 3 === 1))),
+      );
+    const third =
+      "wall id=s3 partition thickness 100 height 4000 { (3200,1000) (3600,1000) (3600,1200) (3200,1200) close }";
+    const up = stub(`${pair("1000 1200", "1200 1700")}\n    ${third}`);
+    expect([height(up, "s1"), height(up, "s3")]).toEqual([4_000_000, 4_000_000]);
+    const bay = `room id=cup at (3300,300) size 1000x500
+    wall id=bay partition thickness 100 height 4000 { (3200,100) (4400,100) (4400,1200) (3200,1200) }`;
+    expect(height(stub(`${pair("1200 1700", "1000 1200")}\n    ${bay}`), "bay")).toBe(4_000_000);
+  });
+
   it("a closed stack beside an open one that stops still goes up, and so do two that are both beside the floor", () => {
     const tops = (mesh: Mesh3D, id: string): number =>
       Math.max(

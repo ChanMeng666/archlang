@@ -13,7 +13,7 @@
  */
 import type { Assumption, Floor, Polygon, Pt, Ring3 } from "../scene3d/types.js";
 import { tidyRings, where } from "./extrude.js";
-import { ringReader, SnapPoints } from "./plan-index.js";
+import { rectReader, ringReader, SnapPoints } from "./plan-index.js";
 import { DEFAULT_CURVE_TOL_MM } from "../curves.js";
 
 /** An axis-aligned plan rectangle `[x0, y0, x1, y1]` (µm), x0 < x1, y0 < y1. */
@@ -125,6 +125,12 @@ export function unionRing(rects: readonly Rect[]): Pt[] | null {
   });
 }
 
+const boxOf = (r: readonly Pt[]): Rect =>
+  r.reduce<Rect>(
+    ([x0, y0, x1, y1], [x, y]) => [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)],
+    [Infinity, Infinity, -Infinity, -Infinity],
+  );
+
 /** Whether `room` lies in (or on) one of `rings`: its vertices and edge midpoints, and no ring vertex strictly inside it. */
 function covered(room: readonly Pt[], rings: readonly Ring3[]): boolean {
   const probes = room.flatMap((p, i) => {
@@ -136,7 +142,15 @@ function covered(room: readonly Pt[], rings: readonly Ring3[]): boolean {
 
 /** Whether `room` and every ring are apart: no vertex of either strictly inside the other. */
 function apart(room: readonly Pt[], rings: readonly Ring3[]): boolean {
-  return rings.every((r) => room.every((p) => where(p, r) !== true) && r.every((p) => where(p, room) !== true));
+  if (rings.length === 0) return true;
+  const inRoom = ringReader(room);
+  const [x0, y0, x1, y1] = boxOf(room);
+  return rings.every((r) => {
+    const b = boxOf(r);
+    if (b[0] >= x1 || b[2] <= x0 || b[1] >= y1 || b[3] <= y0) return true;
+    const inRing = ringReader(r);
+    return room.every((p) => inRing(p) !== true) && r.every((p) => inRoom(p) !== true);
+  });
 }
 
 /**
@@ -161,8 +175,11 @@ export function slabRegion(footprint: readonly Ring3[], floors: readonly Floor[]
       });
     };
     if (exact && rectilinear(room)) {
-      let pieces = rectsOf(room);
-      for (const t of taken) pieces = pieces.flatMap((p) => rectMinus(p, t));
+      // Only what overlaps a rectangle takes any of it: the rest of the slab is passed over.
+      const meeting = rectReader(taken, boxOf(room));
+      const pieces = rectsOf(room).flatMap((r) =>
+        meeting(r).reduce<Rect[]>((left, t) => left.flatMap((p) => rectMinus(p, t)), [r]),
+      );
       taken = [...taken, ...pieces];
       for (const p of pieces) out.push(rectPolygon(p));
       // Exact against every rectangle; an earlier room added whole is not one of them.
@@ -440,21 +457,32 @@ const edgeBoxes = (edges: ReadonlyArray<readonly [Pt, Pt]>, by = 0): Float64Arra
 /**
  * How often the edges {@link cutUnder} splits cross one another, counted no further than past `most`. A crossing
  * splits two edges; a corner of one that lies on another, as where many run along one line, splits one: a half.
+ * `met` is told, after each edge, how many others had a box that meets its own, each of which was read in full;
+ * once it refuses, the answer is past any `most`.
  */
-export function crossingCount(poly: Polygon, region: readonly Polygon[], most: number): number {
+export function crossingCount(
+  poly: Polygon,
+  region: readonly Polygon[],
+  most: number,
+  met: (pairs: number) => boolean = () => true,
+): number {
   const edges = (p: Polygon) => [p.outer, ...(p.holes ?? [])].flatMap(edgesOf);
   const own = edges(poly);
   const all = [...own, ...region.flatMap(edges)];
   const boxes = edgeBoxes(all, SNAP_UM / 2);
   let n = 0;
-  for (let i = 0; i < all.length; i++)
+  for (let i = 0; i < all.length; i++) {
+    let pairs = 0;
     for (let j = Math.max(i + 1, own.length); j < all.length; j++)
       if (!boxesApart(boxes, i, j)) {
+        pairs++;
         const [[a, b], [c, d]] = [all[i] as readonly [Pt, Pt], all[j] as readonly [Pt, Pt]];
         if (crossing(a, b, c, d)) n++;
         else n += (onEdge(a, c, d) === undefined ? 0 : 0.5) + (onEdge(c, a, b) === undefined ? 0 : 0.5);
         if (n > most) return n;
       }
+    if (pairs > 0 && !met(pairs)) return Infinity;
+  }
   return n;
 }
 
@@ -621,13 +649,28 @@ function reach(m: Pt, d: Pt, rings: ReadonlyArray<readonly Pt[]>): number {
  */
 const ALONG = 1.1;
 
+/** An edge of the storey above's wall outline: its outward normal, a wall's thickness long, and what of it leaves a ledge. */
+interface Side {
+  a: Pt;
+  b: Pt;
+  n: Pt;
+  on: Array<readonly [Pt, Pt]>;
+  /** The stretches of a wall's end, which leaves no ledge but where both its sides do. */
+  end?: Array<readonly [Pt, Pt]>;
+}
+
+/** How far (µm) past the corner of an upper wall's end the wall below is looked at: more than a corner is rounded by. */
+const BESIDE_UM = 10;
+
 /**
  * The storey above (`region`) as a wall below it meets it (card RM9.418): the region, and past each edge of
  * its walls' outlines (`upper`) that runs along inside the wall (`polys`, `thickness` µm), the rest of the
  * wall's thickness. A 300 mm wall under a 200 mm one is all under the storey above; the 50 mm it shows past
  * the upper wall is a ledge, not a wall that could go on up to a roof beside it. A room's edge without a wall
  * on it adds nothing: the wall below goes up beside it. Nor does an edge that crosses the wall, at 25° or more, nor
- * the end of one of the storey's `walls` that meets the wall below square on. `undefined` once `pay`, asked before
+ * the end of one of the storey's `walls` that meets the wall below square on, unless the wall below stays down
+ * beside that end and goes up on neither side of it, as at a corner whose other wall is thinner: a post would stand
+ * up alone there. `undefined` once `pay`, asked before
  * each round over the wall's edges with their number, refuses.
  */
 export function overWall(
@@ -664,16 +707,17 @@ export function overWall(
         );
       });
     });
-  for (const { outer } of upper) {
+  const all = upper.map(({ outer }) => {
     const turn = Math.sign(area2(outer));
     /** Each edge's outward normal, a wall's thickness long, and the stretches of it that run along the wall. */
-    const sides = edgesOf(outer).map(([a, b]) => {
+    const sides = edgesOf(outer).map(([a, b]): Side => {
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (len === 0) return { a, b, n: [0, 0] as Pt, on: [] };
       const d: Pt = [((b[1] - a[1]) / len) * turn, (-(b[0] - a[0]) / len) * turn];
       if (apart(a, b)) return { a, b, n: [d[0] * thickness, d[1] * thickness] as Pt, on: [] };
       paid &&= pay(wallEdges.length);
-      if (!paid || isEnd(a, b, d)) return { a, b, n: [0, 0] as Pt, on: [] };
+      if (!paid) return { a, b, n: [0, 0] as Pt, on: [] };
+      const end = isEnd(a, b, d);
       const cuts = wallEdges.flatMap(([c, e]) => {
         const p = crossing(a, b, c, e);
         return p ? [p] : [];
@@ -689,13 +733,67 @@ export function overWall(
           const wall = below.find(
             ([o, ...hs]) => where(m, o as Pt[]) === true && !hs.some((h) => where(m, h) !== false),
           );
-          return wall !== undefined && reach(m, d, wall) + reach(m, [-d[0], -d[1]], wall) <= ALONG * thickness;
+          if (wall === undefined) return false;
+          // Behind an end is the whole of its own wall, so only what lies before it is asked.
+          if (end) return reach(m, d, wall) <= ALONG * thickness;
+          return reach(m, d, wall) + reach(m, [-d[0], -d[1]], wall) <= ALONG * thickness;
         });
         return runs ? [[p, q] as const] : [];
       });
-      return { a, b, n: [d[0] * thickness, d[1] * thickness] as Pt, on };
+      return { a, b, n: [d[0] * thickness, d[1] * thickness] as Pt, on: end ? [] : on, ...(end ? { end: on } : {}) };
     });
-    const by = (p: Pt, n: Pt): Pt => [Math.round(p[0] + n[0]), Math.round(p[1] + n[1])];
+    return { turn, sides };
+  });
+  const by = (p: Pt, n: Pt): Pt => [Math.round(p[0] + n[0]), Math.round(p[1] + n[1])];
+  /** What the storey above covers near the wall, its ledges but for those of an end included; worked out for the first end. */
+  let covers: Polygon[] | undefined;
+  const coversHere = (): Polygon[] => {
+    paid &&= pay(region.length + all.reduce((n, { sides }) => n + sides.length, 0));
+    if (!paid) return [];
+    const [[x0, x1], [y0, y1]] = box as [readonly [number, number], readonly [number, number]];
+    const near = region.filter(({ outer }) => {
+      const b = boxOf(outer);
+      return b[0] <= x1 && b[2] >= x0 && b[1] <= y1 && b[3] >= y0;
+    });
+    const strips = all.flatMap(({ sides }) =>
+      sides.flatMap((s) => s.on.map(([p, q]) => ({ outer: [p, q, by(q, s.n), by(p, s.n)] }))),
+    );
+    return [...near, ...strips];
+  };
+  /**
+   * What the wall below does past the corner `c` of an end facing `d`, away from `from`: it stays `down` under the
+   * storey above or a ledge, is `clear` of both, or there is `none` of it. `flanked`: the end's own side runs along
+   * the wall below up to `c`; where that wall does no more than turn a corner there, nothing of it goes on either.
+   */
+  const beside = (c: Pt, from: Pt, d: Pt, flanked: boolean): "down" | "clear" | "none" => {
+    const len = Math.hypot(c[0] - from[0], c[1] - from[1]);
+    const t: Pt = [(c[0] - from[0]) / len, (c[1] - from[1]) / len];
+    const m: Pt = [c[0] + (t[0] + d[0]) * BESIDE_UM, c[1] + (t[1] + d[1]) * BESIDE_UM];
+    paid &&= pay(wallEdges.length);
+    const wall = below.find(([o, ...hs]) => where(m, o as Pt[]) === true && !hs.some((h) => where(m, h) !== false));
+    if (!paid || !wall || (flanked && reach(m, t, wall) <= ALONG * thickness)) return "none";
+    covers ??= coversHere();
+    paid &&= pay(covers.reduce((n, p) => n + p.outer.length, 0));
+    const down = covers.some((p) => where(m, p.outer) !== false && !(p.holes ?? []).some((h) => where(m, h) === true));
+    return down ? "down" : "clear";
+  };
+  for (const { sides } of all) {
+    const held = sides.map((s, k): boolean => {
+      if (!s.end?.length) return false;
+      const [prev, next] = [sides[(k + sides.length - 1) % sides.length], sides[(k + 1) % sides.length]] as [
+        Side,
+        Side,
+      ];
+      const d: Pt = [s.n[0] / thickness, s.n[1] / thickness];
+      const [before, after] = [prev.on.some(([, q]) => q === s.a), next.on.some(([p]) => p === s.b)];
+      const at = [beside(s.a, s.b, d, before), beside(s.b, s.a, d, after)];
+      return at.includes("down") && !at.includes("clear");
+    });
+    sides.forEach((s, k) => {
+      if (held[k]) s.on = s.end ?? [];
+    });
+  }
+  for (const { turn, sides } of all) {
     sides.forEach((s, k) => {
       for (const [p, q] of s.on) out.push({ outer: [p, q, by(q, s.n), by(p, s.n)] });
       // Round a corner both of whose sides run along the wall, out to where the two strips' far edges meet.

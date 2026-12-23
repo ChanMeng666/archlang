@@ -348,3 +348,184 @@ describe("the part of a wall clear of the storey above reaches the roof", () => 
     }
   });
 });
+
+/** `src` with every point given as `(x,y)` taken to `to(x,y)`, whole micrometres. */
+const moved = (src: string, to: (x: number, y: number) => readonly [number, number]): string =>
+  src.replace(
+    /\((-?[\d.]+),(-?[\d.]+)\)/g,
+    (_, x, y) =>
+      `(${to(+x, +y)
+        .map((v) => +v.toFixed(3))
+        .join(",")})`,
+  );
+const quarter = (x: number, y: number) => [5000 - y, x] as const;
+/** The plan of a house whose rooms and roof are all given by their points, so that it can stand at any angle. */
+const HIP =
+  "roof polygon (-400,-400) (8400,-400) (8400,5400) (-400,5400) edges eave verge eave verge pitch 35 eaves 3400";
+const free = (body: string, upper: string, shell = SHELL): string =>
+  plan(upper, body, HIP, shell).replaceAll(/at \(0,0\) size (\d+)x(\d+)/g, "polygon (0,0) ($1,0) ($1,$2) (0,$2)");
+
+describe("what was left of the walls at the storey above (RM9.440)", () => {
+  const upperWalls = (walls: string) => `room id=loft at (0,0) size 3500x5000 label "Loft" uses storage\n    ${walls}`;
+  const THICK = SHELL.replace("200", "300");
+  /** The strip of a 300 mm wall outside a 200 mm one, along the south wall and round the corner at (0,0). */
+  const STRIP = [-140, -125, -90, -40, 0, 40, 90, 120, 200, 1400, 1500, 1600, 3000].flatMap((x) =>
+    [-145, -125, -105].map((y) => [x, y] as const),
+  );
+
+  for (const [name, walls] of [
+    [
+      "the one thicker than the other",
+      `wall id=b exterior thickness 200 { (0,5000) (0,0) }
+    wall id=a exterior thickness 100 { (0,0) (3500,0) }`,
+    ],
+    [
+      "the one thinner than the other",
+      `wall id=b exterior thickness 100 { (0,5000) (0,0) }
+    wall id=a exterior thickness 200 { (0,0) (3500,0) }`,
+    ],
+    [
+      "a thick one that ends on a thin one",
+      `wall id=a exterior thickness 100 { (0,5000) (0,0) (3500,0) }
+    wall id=c partition thickness 200 { (1500,0) (1500,3000) }`,
+    ],
+  ] as const)
+    it(`no post stands up where two upper walls meet, ${name}`, () => {
+      const src = plan(upperWalls(walls), "", ROOF, THICK);
+      const turned = moved(free("", upperWalls(walls), THICK), quarter);
+      const m = built(src);
+      const t = built(turned);
+      for (const [x, y] of STRIP) {
+        expect(top(m, "L1/wall:shell", x, y), `${x},${y}`).toBe(2600);
+        expect(top(t, "L1/wall:shell", ...quarter(x, y)), `turned ${x},${y}`).toBe(2600);
+      }
+      // Past the loft it still goes up.
+      expect(top(m, "L1/wall:shell", 5000, -125)).toBeGreaterThan(3200);
+      expect(top(t, "L1/wall:shell", ...quarter(5000, -125))).toBeGreaterThan(3200);
+    });
+
+  it("where one upper wall alone comes to the corner, the wall below goes up beside its end as before", () => {
+    const m = built(plan(upperWalls("wall id=b exterior thickness 200 { (0,5000) (0,0) }"), "", ROOF, THICK));
+    for (const x of [-125, 0, 120, 1000, 3000]) expect(top(m, "L1/wall:shell", x, -125), `${x}`).toBeGreaterThan(3200);
+  });
+
+  const OLD = "wall id=old partition thickness 120 status demolish { (500,2500) (7500,2500) }";
+  it("a demolished wall goes up to the roof past the loft, and keeps its height under it", () => {
+    const key = "L1/wall:old:demolish";
+    const m = built(plan(LOFT, OLD));
+    atRoof(
+      m,
+      key,
+      range(3700, 7400, 250).flatMap((x) => [[x, 2450] as const, [x, 2550] as const]),
+    );
+    for (const x of [600, 2000, 3400]) expect(top(m, key, x, 2500)).toBe(2600);
+    // Under the loft altogether, and with nothing above, as before.
+    const inside = OLD.replace("7500", "3000");
+    expect(top(built(plan(LOFT, inside)), key, 1000, 2500)).toBe(2600);
+    atRoof(built(plan("", inside)), key, [[1000, 2450]]);
+  });
+
+  it("the house at any angle: walls, a demolished one and a post as in the plan that is not turned", () => {
+    const body = `${OLD}\n    wall id=skew partition thickness 120 { (1000,600) (7000,4400) }`;
+    const src = free(body, LOFT);
+    const at = [
+      ...GABLE.filter((_, i) => i % 3 === 0),
+      ...EAVES.filter((_, i) => i % 5 === 0),
+      ...([
+        [-60, 2500],
+        [1000, -60],
+        [3400, 5060],
+      ] as const),
+    ];
+    const still = built(src);
+    for (const deg of [30, 90, 137]) {
+      const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+      const turn = (x: number, y: number) => [x * c - y * s, x * s + y * c] as const;
+      const m = built(moved(src, turn));
+      const same = (key: string, x: number, y: number) =>
+        expect(top(m, key, ...turn(x, y)), `${deg}° ${key} ${x},${y}`).toBeCloseTo(top(still, key, x, y) as number, 0);
+      for (const [x, y] of at) same("L1/wall:shell", x, y);
+      for (const x of [600, 3300, 3700, 7000]) same("L1/wall:old:demolish", x, 2500);
+      for (const x of [1200, 3300, 3800, 6900]) same("L1/wall:skew", x, 600 + ((x - 1000) * 3800) / 6000);
+    }
+  });
+
+  it("a section draws a post at the edge of the roof no higher than the roof lets it, cut by the loft or not", () => {
+    // The roof ends at x = 3720: over the post's centre (3700), short of that of the piece past the loft (3750).
+    const roof =
+      "roof polygon (-400,-400) (3720,-400) (3720,5400) (-400,5400) edges eave verge eave verge pitch 35 eaves 3400";
+    const highest = (upper: string): number => {
+      const r = adaptPlan(plan(upper, "column id=edge at (3400,1000) size 600x600", roof));
+      if (!r.ok) throw new Error(r.refusal.message);
+      const { solids } = collectMesh(r.scene);
+      return Math.max(...solids.filter((s) => s.key === "L1/column:edge").map((s) => s.z1 / 1000));
+    };
+    const alone = highest("");
+    // The roof's underside at the post's low side, y = 1000; its eaves are written at y = -400 here.
+    expect(alone).toBeCloseTo(3250 + 1400 * Math.tan((35 * Math.PI) / 180), 1);
+    expect(highest(upperWalls(""))).toBeCloseTo(alone, 2);
+  });
+});
+
+describe("a gable that rises past a flat roof beside it (RM9.440)", () => {
+  const beside = (body = "", eaves = 3400, x = 8000): string =>
+    plan(
+      "",
+      `wall id=annex exterior thickness 200 { (8000,500) (12000,500) (12000,4500) (8000,4500) }
+    room id=garage at (8000,500) size 4000x4000 label "Garage" uses storage
+    roof polygon (${x},300) (12300,300) (12300,4700) (${x},4700)
+    ${body}`,
+      `roof overhang 400 wall shell ridge x pitch 35 eaves ${eaves}`,
+    );
+  const flat = (m: Mesh3D): MeshNode => m.nodes.find((n) => n.kind === "roof" && n.extras.form === "flat") as MeshNode;
+  /** Nothing of the flat roof lies in the gable. */
+  const apart = (m: Mesh3D): void =>
+    expect(sharedVolumes([...flat(m).shells, ...node(m, "L1/wall:shell").shells])).toEqual([]);
+  const through = (m: Mesh3D, id = "shell") => row(m, "wall-through-roof", id);
+
+  it("stops the flat roof at its face, and the ledger says that it goes through", () => {
+    for (const x of [8000, 7950]) {
+      const m = built(beside("", 3400, x));
+      apart(m);
+      const xs = flat(m).shells.flatMap((s) => s.positions.filter((_, i) => i % 3 === 0));
+      expect([Math.min(...xs), Math.max(...xs)]).toEqual([8_100_000, 12_300_000]);
+      expect(through(m)).toMatchObject([
+        { provenance: "derived", value: { top: 5070.54, roof_underside_low: 2600, roof: flat(m).id } },
+      ]);
+      atRoof(m, "L1/wall:shell", GABLE);
+    }
+  });
+
+  it("turned a quarter", () => {
+    const src = beside()
+      .replaceAll(/at \((\d+),(\d+)\) size (\d+)x(\d+)/g, (_, x, y, w, h) => {
+        const [a, b] = [+x + +w, +y + +h];
+        return `polygon (${x},${y}) (${a},${y}) (${a},${b}) (${x},${b})`;
+      })
+      .replace("ridge x", "ridge y");
+    const m = built(moved(src, quarter));
+    apart(m);
+    const ys = flat(m).shells.flatMap((s) => s.positions.filter((_, i) => i % 3 === 2));
+    expect(Math.min(...ys)).toBe(8_100_000);
+  });
+
+  it("a gable that passes through the slab's own thickness is cut where it is higher, whole under the rest", () => {
+    // Its underside is 2350 at the outer eaves face and reaches the flat roof's, 2600, 357 mm further in.
+    const m = built(beside("", 2500));
+    apart(m);
+    expect(through(m)).toHaveLength(1);
+    const over = (y: number) => top(m, flat(m).key, 8050, y);
+    expect(over(310)).toBe(undefined);
+    const low = built(beside("", 2300));
+    apart(low);
+    // 2150 there: 2600 is reached at y = 543, and the slab lies on the wall as far as that.
+    expect(top(low, flat(low).key, 8050, 400)).toBe(2750);
+    expect(top(low, flat(low).key, 8050, 700)).toBe(undefined);
+  });
+
+  it("a gable that ends under it leaves it whole", () => {
+    const under = built(beside("", 2300).replace("height 2600", "height 4600"));
+    expect(through(under)).toEqual([]);
+    expect(Math.min(...flat(under).shells.flatMap((s) => s.positions.filter((_, i) => i % 3 === 0)))).toBe(8_000_000);
+  });
+});

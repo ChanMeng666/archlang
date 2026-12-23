@@ -235,8 +235,10 @@ export class SolidSink {
       const parts = this.parts.get(poly);
       if (parts?.length) return parts.flatMap(owned);
       if (n.kind !== "column") return split(poly, regions);
-      const xs = poly.outer.map((p) => p[0]);
-      const ys = poly.outer.map((p) => p[1]);
+      // Its own centre, not that of the piece the storey above left of it.
+      const post = this.known(n).flatMap((m) => m.poly.outer);
+      const xs = post.map((p) => p[0]);
+      const ys = post.map((p) => p[1]);
       const mid: Pt = [(least(xs) - least(xs.map((x) => -x))) / 2, (least(ys) - least(ys.map((y) => -y))) / 2];
       const roof = covers.findIndex((c) => c.field.over(mid));
       return [{ poly, roofs: roof < 0 ? [] : [roof] }];

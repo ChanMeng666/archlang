@@ -7,19 +7,31 @@ import { sha256 } from "../../../test/helpers/digest.js";
 import { adaptPlan, buildMesh, type Mesh3D, type Pt } from "../src/index.js";
 import { where } from "../src/mesh/extrude.js";
 import { ringReader, SnapPoints } from "../src/mesh/plan-index.js";
-import { crossingCount } from "../src/mesh/slab.js";
+import { RoofCuts } from "../src/mesh/roof.js";
+import { crossingCount, type Rect, rectMinus, rectPolygon, rectsOf, slabRegion } from "../src/mesh/slab.js";
 import { MAX_SLAB_CUT_WORK, SlabCuts } from "../src/mesh/slab-cuts.js";
-import type { Polygon } from "../src/scene3d/types.js";
+import type { Floor, Polygon } from "../src/scene3d/types.js";
 
 /** What `cutUnder` is really given: the corners of each cut's polygon and region. */
-const given = vi.hoisted(() => ({ corners: [] as number[] }));
+const given = vi.hoisted(() => ({
+  corners: [] as number[],
+  cuts: [] as Array<{ least: number; paid: number; edges: number }>,
+  paid: 0,
+}));
 vi.mock("../src/mesh/slab.js", async (importOriginal) => {
   const slab = await importOriginal<typeof import("../src/mesh/slab.js")>();
   const corners = (p: Polygon): number => [p.outer, ...(p.holes ?? [])].reduce((n, r) => n + r.length, 0);
   return {
     ...slab,
     cutUnder: (...of: Parameters<typeof slab.cutUnder>) => {
-      given.corners.push(of[1].reduce((n, p) => n + corners(p), corners(of[0])));
+      const edges = of[1].reduce((n, p) => n + corners(p), corners(of[0]));
+      given.corners.push(edges);
+      if (of[2] === "roof" && given.paid)
+        given.cuts.push({
+          least: (edges + 2 * slab.crossingCount(of[0], of[1], Number.POSITIVE_INFINITY)) ** 2,
+          paid: given.paid,
+          edges,
+        });
       return slab.cutUnder(...of);
     },
   };
@@ -211,4 +223,199 @@ describe("a wall under the slab above", () => {
     expect(crossingCount(own, [box(-500, 500, 1500, 2000)], far)).toBe(2);
     expect(crossingCount(own, [box(-500, 1500, 1500, 2000)], far)).toBe(0);
   });
+
+  it("two edges whose boxes meet are charged in full, though they never cross (RM9.440)", () => {
+    // Slanted teeth, the second set's between the first's: every edge's box meets nearly every other's.
+    const comb = (off: number): Polygon => {
+      const teeth = Array.from({ length: 60 }, (_, i): Pt[] => {
+        const x = off + i * 20_000;
+        return [
+          [x, -1000],
+          [x + 9e6, 9e6],
+          [x + 9e6 + 4000, 9e6],
+          [x + 4000, -1000],
+        ];
+      });
+      return {
+        outer: [...teeth.flat(), [off + 12e5, -1000], [off + 12e5, -5000 - off], [off - 1, -5000 - off]],
+      };
+    };
+    const [own, theirs] = [comb(0), comb(8000)];
+    const box = (r: Pt[]) =>
+      r.map((p, k) => {
+        const q = r[(k + 1) % r.length] as Pt;
+        return [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1])] as const;
+      });
+    const all = [...box(own.outer), ...box(theirs.outer)];
+    let met = 0;
+    all.forEach((a, i) => {
+      for (let j = Math.max(i + 1, own.outer.length); j < all.length; j++) {
+        const b = all[j] as (typeof all)[number];
+        if (a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3]) met++;
+      }
+    });
+    const { made, spent } = charged(() => new SlabCuts().cut(own, [theirs]));
+    expect(made).not.toBeNull();
+    expect(met).toBeGreaterThan(all.length ** 2 / 8);
+    // Its share for the boxes alone, and the whole of each pair read.
+    expect(spent).toBeGreaterThan(all.length ** 2 / 8 + 8 * met);
+    // With nothing left for them, the cut is refused before it is made.
+    given.corners = [];
+    const poor = new SlabCuts();
+    poor.charge(MAX_SLAB_CUT_WORK - all.length ** 2);
+    expect(poor.cut(own, [theirs])).toBeNull();
+    expect(given.corners).toEqual([]);
+  });
+});
+
+/** A room with `n` square teeth, each `step` µm deeper than the one before, its left lower corner at `x`, `y`. */
+const toothed = (n: number, x: number, y: number, step: number): Pt[] => [
+  [x, y + 9e6],
+  [x, y],
+  ...Array.from({ length: n }, (_, i): Pt[] => {
+    const [at, top] = [x + i * 30_000, y + 3e6 + i * step];
+    return [
+      [at + 15_000, y],
+      [at + 15_000, top],
+      [at + 30_000, top],
+      [at + 30_000, i < n - 1 ? y : y + 9e6],
+    ];
+  }).flat(),
+];
+const floorsOf = (...rooms: Pt[][]) =>
+  rooms.map((outer, i) => ({ id: `r${i}`, polygon: { outer }, source: {} as Floor["source"] }));
+
+describe("the slab of a storey's rooms", () => {
+  it("is what each rectangle taken from every other gives: rooms that overlap, touch and stand apart (RM9.440)", () => {
+    const square: Pt[] = [
+      [0, 0],
+      [400_000, 0],
+      [400_000, 5e6],
+      [0, 5e6],
+    ];
+    const rooms = [
+      toothed(30, 0, 0, 7000),
+      toothed(30, 5000, 3000, 9000),
+      square,
+      toothed(8, 9e5, 0, 1e4),
+      toothed(9, 5e7, 0, 7000),
+    ];
+    const ring = toothed(12, -2e5, -4e5, 5000);
+    let taken: Rect[] = rectsOf(ring);
+    const want = [{ outer: ring }];
+    for (const room of rooms) {
+      let pieces = rectsOf(room);
+      for (const t of taken) pieces = pieces.flatMap((p) => rectMinus(p, t));
+      taken = [...taken, ...pieces];
+      want.push(...pieces.map((p) => rectPolygon(p) as { outer: Pt[] }));
+    }
+    expect(slabRegion([ring], floorsOf(...rooms), [])).toEqual(want);
+  });
+
+  it("takes seconds, not minutes, for two rooms with 300 teeth of different depths (RM9.440)", () => {
+    const made = slabRegion([], floorsOf(toothed(300, 0, 0, 7000), toothed(300, 2e7, 0, 9000)), []);
+    // Apart, so nothing is taken from either: a band for each depth, and in it what is left between the teeth.
+    expect(made).toHaveLength(2 * rectsOf(toothed(300, 0, 0, 7000)).length);
+  }, 30_000);
+});
+
+describe("past the limit, each wall and column has one row (RM9.440)", () => {
+  const LOWER = `wall id=shell exterior thickness 300 { (0,0) (8000,0) (8000,5000) (0,5000) close }
+    wall id=old partition thickness 120 status demolish { (500,2500) (7500,2500) }
+    column id=c at (3400,1000) size 300x300
+    room id=g at (0,0) size 8000x5000
+    roof overhang 400 wall shell ridge x pitch 35 eaves 3400`;
+  const LOFT = `room id=loft at (0,0) size 3500x5000
+    wall id=lw exterior thickness 200 { (3500,0) (0,0) (0,5000) (3500,5000) }`;
+  const rows = (m: Mesh3D): string[] =>
+    m.assumptions
+      .filter((a) => /^part-under-(slab|storey)-above-not-cut$/.test(a.rule ?? ""))
+      .map((a) => `${a.kind}:${a.id} ${a.value}`)
+      .sort();
+  const heights = (m: Mesh3D, id: string): number =>
+    Math.max(
+      ...m.nodes
+        .filter((n) => n.id === id)
+        .flatMap((n) => n.shells.flatMap((s) => s.positions.filter((_, i) => i % 3 === 1))),
+    ) / 1000;
+  /** `run` with `refuse` standing in for a method of the allowance. */
+  const refusing = (method: "charge" | "shared" | "cut", when: (n: number) => boolean, value: unknown): Mesh3D => {
+    let n = 0;
+    const real = SlabCuts.prototype[method] as (...a: unknown[]) => unknown;
+    const spy = vi.spyOn(SlabCuts.prototype, method as "charge").mockImplementation(function (this: SlabCuts, ...a) {
+      if (!when(n++)) return real.apply(this, a) as boolean;
+      this.refused++;
+      return value as boolean;
+    });
+    try {
+      return build(LOWER, LOFT);
+    } finally {
+      spy.mockRestore();
+    }
+  };
+
+  it("with nothing left at all: the demolished wall and the column too, whatever refused them first", () => {
+    const m = refusing("charge", () => true, false);
+    expect(rows(m)).toEqual([
+      "column:c not cut at the slab above: past the limit on the work",
+      "wall:old not cut at the storey above: past the limit on the work",
+      "wall:shell not cut at the slab above: past the limit on the work",
+    ]);
+    for (const id of ["shell", "old", "c"]) expect(heights(m, id), id).toBe(2600);
+  });
+
+  it("nothing left at any one step (`followOf`, `overWall`, `clearOf`): as cut, or kept with its row", () => {
+    const free = build(LOWER, LOFT);
+    expect(rows(free)).toEqual([]);
+    for (const id of ["shell", "old", "c"]) expect(heights(free, id), id).toBeGreaterThan(3200);
+    let calls = 0;
+    const count = (n: number): boolean => {
+      calls = n + 1;
+      return false;
+    };
+    refusing("charge", count, false);
+    const seen = new Set<string>();
+    // Every seventh step from which on nothing is left.
+    for (let from = 0; from < calls; from += 7) {
+      const m = refusing("charge", (n) => n >= from, false);
+      const said = rows(m);
+      expect(new Set(said.map((r) => r.split(" ")[0])).size, `${from}`).toBe(said.length);
+      for (const id of ["shell", "old", "c"])
+        if (heights(m, id) <= 2600)
+          expect(
+            said.some((r) => r.includes(`:${id} `)),
+            `${from} ${id}`,
+          ).toBe(true);
+      for (const r of said) seen.add(r.replace(/^\S+ /, ""));
+    }
+    expect(seen).toEqual(
+      new Set([
+        "not cut at the slab above: past the limit on the work",
+        "not cut at the storey above: past the limit on the work",
+      ]),
+    );
+  }, 30_000);
+});
+
+it("a slab cut under a carried roof is paid for with the corners that lie on one line, before it is made (RM9.440)", () => {
+  const charge = RoofCuts.prototype.charge;
+  const spy = vi.spyOn(RoofCuts.prototype, "charge").mockImplementation(function (this: RoofCuts, n: number) {
+    given.paid = n;
+    return charge.call(this, n);
+  });
+  given.cuts = [];
+  try {
+    build(
+      `wall id=main exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+       room id=living at (0,0) size 9000x7000
+       roof overhang 400 wall main ridge x pitch 37 eaves 1250`,
+      `wall id=a exterior thickness 200 { (0,1000) (9000,1000) (9000,6000) (0,6000) close }
+       room id=attic at (0,1000) size 9000x5000`,
+    );
+  } finally {
+    spy.mockRestore();
+    given.paid = 0;
+  }
+  expect(given.cuts.some(({ least, edges }) => least > edges ** 2)).toBe(true);
+  for (const { least, paid } of given.cuts) expect(paid).toBeGreaterThanOrEqual(least);
 });

@@ -13,6 +13,12 @@ import { coveredBy, crossingCount, cutUnder, type SlabSplit } from "./slab.js";
  */
 export const MAX_SLAB_CUT_WORK = 200_000_000;
 
+/**
+ * What two edges cost whose boxes meet, crossing or not: they are read in full by the count and again by the cut,
+ * and the points of each are looked for along the other. Measured against the rest of the charge.
+ */
+const PAIR_WORK = 8;
+
 /** What lies this near (µm) a polygon's box goes into its cut: more than any point is moved by. */
 const NEAR_UM = 5;
 
@@ -100,7 +106,7 @@ export class SlabCuts {
   /**
    * `cutUnder` along the polygons of `region` near `poly`, `null` when it does not resolve or cannot be paid. It is
    * charged first: every edge is read against every other to find the crossings, most of them by their boxes alone (so
-   * eight count as one), then every stretch between crossings is read against the edges at its height.
+   * eight count as one) and the rest in full ({@link PAIR_WORK}), then every stretch between crossings is read against the edges at its height.
    */
   cut(poly: Polygon, region: readonly Polygon[], mode: "slab" | "roof" = "slab"): SlabSplit | null {
     const own = this.read(poly);
@@ -109,7 +115,9 @@ export class SlabCuts {
     const edges = own.corners + near.corners;
     if (!this.charge(Math.ceil(edges ** 2 / 8))) return null;
     // Past this many crossings the charge below could not be paid, so the count stops there.
-    const stretches = edges + 2 * crossingCount(poly, near.polys, Math.ceil(this.remaining / edges));
+    const most = Math.ceil(this.remaining / edges);
+    const count = crossingCount(poly, near.polys, most, (pairs) => this.charge(PAIR_WORK * pairs));
+    const stretches = edges + 2 * count;
     if (!this.charge(stretches * (edges + Math.ceil(Math.sqrt(stretches))))) return null;
     return cutUnder(poly, near.polys, mode);
   }
