@@ -394,14 +394,23 @@ export const isLimitClass = (d: Diagnostic): boolean => d.code !== undefined && 
  * for an error the parser dropped). A new marker's span is the byte just past the 500th ordinary
  * diagnostic's span, or the end of the source when that one has no span or is measured in
  * another file.
+ *
+ * `blocking` is one error of `list` that is never dropped either: the drawing layer's, raised last of all
+ * and the only reason nothing is drawn, which 500 warnings before it would otherwise hide.
  */
-export function capDiagnostics(list: Diagnostic[], sourceLength: number, droppedError = false): Diagnostic[] {
+export function capDiagnostics(
+  list: Diagnostic[],
+  sourceLength: number,
+  droppedError = false,
+  blocking?: Diagnostic,
+): Diagnostic[] {
   if (list.length <= MAX_DIAGNOSTICS) return list;
+  const always = (d: Diagnostic): boolean => d === blocking || isLimitClass(d);
   let ordinary = 0;
   let upstream: Diagnostic | undefined;
   for (const d of list) {
     if (isMarker(d)) upstream ??= d;
-    else if (!isLimitClass(d)) ordinary++;
+    else if (!always(d)) ordinary++;
   }
   if (ordinary <= MAX_DIAGNOSTICS && upstream === undefined) return list;
   const anyError =
@@ -411,7 +420,7 @@ export function capDiagnostics(list: Diagnostic[], sourceLength: number, dropped
   let count = 0;
   for (const d of list) {
     if (isMarker(d)) continue;
-    if (isLimitClass(d)) kept.push(d);
+    if (always(d)) kept.push(d);
     else if (count < MAX_DIAGNOSTICS) {
       kept.push(d);
       lastOrdinary = d;

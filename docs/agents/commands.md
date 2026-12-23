@@ -191,11 +191,12 @@ One train at a time across sessions. Never name an ordinary same-repo branch `tr
      the new train head needs its own unless `law 3:` says not.
 3. **A PR dropped from a train** (if it conflicted with an earlier member, first let that member land),
    or one landing alone while BEHIND: dispatch `.github/workflows/sync.yml` with the PR number (its header
-   has the call and what it refuses). It runs `sync:main` in Actions and pushes only what a machine can
-   resolve fully; a hand conflict pushes nothing and is listed in the log and on the PR. Then, or
-   instead: `npm run sync:main -- --push` in the PR's worktree (never
-   `gh pr update-branch`: GitHub's textual merge stales generated artifacts). If it stops (exit 2),
-   resolve the listed files, then `--continue`. Then, in this order: wait for CI on the new head;
+   has the call). It pushes only a fully resolved merge and lists hand conflicts in the log and on the PR.
+   For conflicts or a local sync, run `npm run sync:main -- --push` in the PR's worktree. Never use
+   `gh pr update-branch` as it stales generated artifacts. Root and package changelogs require additions
+   under `[Unreleased]`. Only for deliberate history edits labelled `changelog-exempt`, start with
+   `npm run sync:main -- --push --changelog-exempt`. On exit 2, resolve and stage the files, then run
+   `npm run sync:main -- --continue`. Wait for CI on the new head,
    red-team the merged head with the focus block it printed (step 4); post `reviewed <new full sha>`
    (if `law 3:` says no review, the coordinator instead confirms `reviewed <pre-sync head>` is the
    newest approval and posts the printed re-pin); board the next train, or merge with

@@ -40,6 +40,7 @@ import { type WoflvFacts, woflvFacts } from "../analyze/woflv.js";
 import { liningReaches } from "./headroom.js";
 import { chromeBandBottom, GAP_F } from "../chrome-layout.js";
 import type { ResolvedPlan, RRoom } from "../ir.js";
+import type { Diagnostic } from "../diagnostics.js";
 import { farthest, outOfRange } from "../ir/checks.js";
 import type { StoreyLayer } from "../pipeline.js";
 import { primBBox } from "../label-placement.js";
@@ -232,7 +233,12 @@ export const woflvTableLayer: StoreyLayer = (storeys, span) => {
       if (!c) return;
       const far = drawTable(c, scene);
       if (far === undefined) return;
-      const error = outOfRange("The WoFlV area table", far, span);
+      const error: Diagnostic = {
+        ...outOfRange("The WoFlV area table", far, span),
+        hints: [
+          "The table stands beside or below the drawing and is what leaves the range, not the plan: move the plan nearer the origin, or compile it without the `woflv` overlay",
+        ],
+      };
       const level = storeys[i]!.level;
       onError?.(level === undefined ? error : { ...error, level });
     },

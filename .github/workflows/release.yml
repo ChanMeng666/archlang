@@ -115,9 +115,7 @@ jobs:
           npm install -g npm@11.18.0
           npm --version
 
-      # Idempotency: resolve each package's declared version and check whether it is already
-      # on the registry. `npm view pkg@ver version` prints the version if it exists, nothing
-      # if that version is absent, and errors if the package name is unknown (|| true).
+      # Only an exact version's HTTP 404 allows publication. Any other lookup failure stops the job.
       - name: Resolve versions and decide what to publish
         id: check
         run: |
@@ -128,24 +126,30 @@ jobs:
           # core whose CJK font can never resolve. Fail before anything reaches npm.
           # The comparison is scripts/check-font-pin.mjs (also run by test/font-cjk-pins.test.ts).
           node scripts/check-font-pin.mjs
-          font_on_registry=$(npm view "@chanmeng666/archlang-font-cjk@$font_version" version 2>/dev/null || true)
+          font_on_registry=$(node scripts/check-npm-version.mjs packages/font-cjk)
           if [ "$font_on_registry" = "$font_version" ]; then
             echo "font_exists=true" >> "$GITHUB_OUTPUT"
             echo "::notice::@chanmeng666/archlang-font-cjk@$font_version already on npm — skipping font publish."
-          else
+          elif [ "$font_on_registry" = "absent" ]; then
             echo "font_exists=false" >> "$GITHUB_OUTPUT"
             echo "::notice::Will publish @chanmeng666/archlang-font-cjk@$font_version to npm."
+          else
+            echo "::error::Unexpected npm probe result for @chanmeng666/archlang-font-cjk."
+            exit 1
           fi
           echo "core_version=$core_version" >> "$GITHUB_OUTPUT"
 
-          core_on_registry=$(npm view "@chanmeng666/archlang@$core_version" version 2>/dev/null || true)
+          core_on_registry=$(node scripts/check-npm-version.mjs .)
 
           if [ "$core_on_registry" = "$core_version" ]; then
             echo "core_exists=true" >> "$GITHUB_OUTPUT"
             echo "::notice::@chanmeng666/archlang@$core_version already on npm — skipping core publish."
-          else
+          elif [ "$core_on_registry" = "absent" ]; then
             echo "core_exists=false" >> "$GITHUB_OUTPUT"
             echo "::notice::Will publish @chanmeng666/archlang@$core_version to npm."
+          else
+            echo "::error::Unexpected npm probe result for @chanmeng666/archlang."
+            exit 1
           fi
 
       # The bundle is built because editors/vscode/test/stdio.test.ts fails under CI when the core is
@@ -234,21 +238,22 @@ jobs:
           npm install -g npm@11.18.0
           npm --version
 
-      # Idempotency: resolve each package's declared version and check whether it is already
-      # on the registry. `npm view pkg@ver version` prints the version if it exists, nothing
-      # if that version is absent, and errors if the package name is unknown (|| true).
+      # Only an exact version's HTTP 404 allows publication. Any other lookup failure stops the job.
       - name: Decide what the shim and the registry need
         id: check
         run: |
           mcp_version=$(node -p "require('./packages/mcp/package.json').version")
           echo "mcp_version=$mcp_version" >> "$GITHUB_OUTPUT"
-          mcp_on_registry=$(npm view "@chanmeng666/archlang-mcp@$mcp_version" version 2>/dev/null || true)
+          mcp_on_registry=$(node scripts/check-npm-version.mjs packages/mcp)
           if [ "$mcp_on_registry" = "$mcp_version" ]; then
             echo "mcp_exists=true" >> "$GITHUB_OUTPUT"
             echo "::notice::@chanmeng666/archlang-mcp@$mcp_version already on npm — skipping mcp npm publish."
-          else
+          elif [ "$mcp_on_registry" = "absent" ]; then
             echo "mcp_exists=false" >> "$GITHUB_OUTPUT"
             echo "::notice::Will publish @chanmeng666/archlang-mcp@$mcp_version to npm."
+          else
+            echo "::error::Unexpected npm probe result for @chanmeng666/archlang-mcp."
+            exit 1
           fi
 
           # The MCP-registry state is checked INDEPENDENTLY of npm: if a previous run
@@ -318,25 +323,9 @@ jobs:
       # retries below 404'd up to 13:38:01, and `npm view` first answered at 13:39:17 (docs/backlog.md
       # 4.7). This turns the blind retry into a precondition: poll every 20 s for up to 10 minutes,
       # go on as soon as the version resolves, and stop with an error if it never does.
-      # --prefer-online skips npm's local cache, which the "Decide" step filled with this same lookup
-      # while the version was still absent.
       - name: Wait for npm to show the shim version
         if: ${{ success() && steps.check.outputs.registry_synced != 'true' }}
-        env:
-          MCP_VERSION: ${{ steps.check.outputs.mcp_version }}
-        run: |
-          for attempt in $(seq 1 30); do
-            seen=$(npm view "@chanmeng666/archlang-mcp@$MCP_VERSION" version --prefer-online 2>/dev/null || true)
-            if [ "$seen" = "$MCP_VERSION" ]; then
-              echo "::notice::npm shows @chanmeng666/archlang-mcp@$MCP_VERSION (check $attempt/30)."
-              exit 0
-            fi
-            if [ "$attempt" -lt 30 ]; then
-              sleep 20
-            fi
-          done
-          echo "::error::npm still does not show @chanmeng666/archlang-mcp@$MCP_VERSION after 10 minutes; the MCP registry would reject it. Check the shim publish step, then re-run with gh run rerun --failed."
-          exit 1
+        run: node scripts/check-npm-version.mjs --wait packages/mcp
 
       # Bounded retry, and the reason is a RACE we have actually seen. The registry validates
       # `server.json` against the npm package it names — and on the v1.30.0 release that
@@ -461,13 +450,16 @@ jobs:
         id: check
         run: |
           version=$(node -p "require('./packages/web-component/package.json').version")
-          on_registry=$(npm view "@chanmeng666/arch-plan@$version" version 2>/dev/null || true)
+          on_registry=$(node scripts/check-npm-version.mjs packages/web-component)
           if [ "$on_registry" = "$version" ]; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
             echo "::notice::@chanmeng666/arch-plan@$version already on npm — skipping publish."
-          else
+          elif [ "$on_registry" = "absent" ]; then
             echo "exists=false" >> "$GITHUB_OUTPUT"
             echo "::notice::Will publish @chanmeng666/arch-plan@$version to npm."
+          else
+            echo "::error::Unexpected npm probe result for @chanmeng666/arch-plan."
+            exit 1
           fi
 
       - name: Publish arch-plan to npm (@chanmeng666/arch-plan)
@@ -511,13 +503,16 @@ jobs:
         id: check
         run: |
           version=$(node -p "require('./packages/markdown/package.json').version")
-          on_registry=$(npm view "@chanmeng666/archlang-markdown@$version" version 2>/dev/null || true)
+          on_registry=$(node scripts/check-npm-version.mjs packages/markdown)
           if [ "$on_registry" = "$version" ]; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
             echo "::notice::@chanmeng666/archlang-markdown@$version already on npm — skipping publish."
-          else
+          elif [ "$on_registry" = "absent" ]; then
             echo "exists=false" >> "$GITHUB_OUTPUT"
             echo "::notice::Will publish @chanmeng666/archlang-markdown@$version to npm."
+          else
+            echo "::error::Unexpected npm probe result for @chanmeng666/archlang-markdown."
+            exit 1
           fi
 
       - name: Run the package's tests
@@ -606,14 +601,7 @@ jobs:
       # The proof installs this release's core, which npm shows only minutes after `publish` returned.
       - name: Wait for npm to show the core
         if: ${{ success() && steps.check.outputs.publish == 'true' }}
-        run: |
-          core="@chanmeng666/archlang@$(node -p "require('./package.json').version")"
-          for attempt in $(seq 1 60); do
-            [ -n "$(npm view "$core" version --prefer-online 2>/dev/null || true)" ] && { echo "::notice::npm shows $core."; exit 0; }
-            sleep 10
-          done
-          echo "::error::npm does not show $core after 10 minutes; re-run with gh run rerun --failed."
-          exit 1
+        run: node scripts/check-npm-version.mjs --wait-core .
 
       # The real tarball, installed into an empty project beside the core on npm and used from
       # outside: every entry, the types, a checked GLB, a replay that fetches nothing.
@@ -628,9 +616,10 @@ jobs:
 
   # The last word: every package at its package.json version must be visible on npm, whatever
   # the publish jobs reported (a skipped or warned job used to look green). npm shows a new
-  # version minutes late, so each lookup polls (20 s apart, up to 10 minutes).
+  # version minutes late. Poll all six together (20 s apart, up to 10 minutes), with time for setup.
   verify:
     name: Verify the packages are on npm
+    timeout-minutes: 12
     needs: [publish, publish-mcp, publish-arch-plan, publish-archlang-3d, publish-archlang-markdown]
     if: ${{ always() }}
     runs-on: ubuntu-latest
@@ -646,25 +635,7 @@ jobs:
           check-latest: true
 
       - name: Every published package is on npm at its package.json version
-        run: |
-          missing=0
-          for dir in . packages/font-cjk packages/mcp packages/web-component packages/archlang-3d packages/markdown; do
-            name=$(node -p "require('./$dir/package.json').name")
-            version=$(node -p "require('./$dir/package.json').version")
-            seen=""
-            for attempt in $(seq 1 30); do
-              seen=$(npm view "$name@$version" version --prefer-online 2>/dev/null || true)
-              [ "$seen" = "$version" ] && break
-              [ "$attempt" -lt 30 ] && sleep 20
-            done
-            if [ "$seen" = "$version" ]; then
-              echo "::notice::$name@$version is on npm."
-            else
-              echo "::error::$name@$version is NOT on npm."
-              missing=1
-            fi
-          done
-          exit $missing
+        run: node scripts/check-npm-version.mjs --wait . packages/font-cjk packages/mcp packages/web-component packages/archlang-3d packages/markdown
 
   # ---------------------------------------------------------------------------
   # deploy.yml holds the docs deploy while package.json's core version is not on npm (the bump
