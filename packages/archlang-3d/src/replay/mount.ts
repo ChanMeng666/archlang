@@ -59,7 +59,7 @@ import {
   type KindMaterial,
   LIGHT,
   PALETTE,
-  siteColour,
+  replaySiteColour,
   slotColour,
   THEMES,
 } from "../materials.js";
@@ -383,6 +383,8 @@ export function mountReplay(
       }
       return mesh;
     };
+    // The same shade for the site surface and any sides redrawn as its neighbours rise.
+    const site = replaySiteColour(n, p.theme);
     const pair = pairs.get(n.key);
     if (pair) {
       // Two leaves share one element id but rotate about their own jambs.
@@ -404,17 +406,10 @@ export function mountReplay(
           add(run, slotColour(slot, p.theme, furniture), alpha < 1, alpha);
         }
       }
-    } else if (n.colour) {
-      // An outdoor surface or a fence (card RM8.3) in the colour its node carries, the GLB's too. A
-      // fence is edgeless: outlined, a picket fence's dozens of pickets a metre read as one dark
+    } else if (site) {
+      // A fence is edgeless: outlined, a picket fence's dozens of pickets a metre read as one dark
       // smudge at the preview's scale (rendered); its faces' shading tells its pieces apart.
-      add(
-        n.indices,
-        siteColour(n.colour, p.theme, THEMES.dark.colors.floor as string),
-        false,
-        1,
-        n.kind !== "fence" && flat === undefined,
-      );
+      add(n.indices, site, false, 1, n.kind !== "fence" && flat === undefined);
     } else if (n.finish) {
       // A floor in its finish (visual-assets V9): timber, tile or the neutral one.
       add(n.indices, finishColour(n.finish, p.theme, THEMES.dark.colors.floor as string), false, 1, flat === undefined);
@@ -453,9 +448,7 @@ export function mountReplay(
       // (vertical, so never its cap), edgeless like its body; `draw` shows one of the two.
       const colour = n.finish
         ? finishColour(n.finish, p.theme, THEMES.dark.colors.floor as string)
-        : n.colour
-          ? siteColour(n.colour, p.theme, THEMES.dark.colors.floor as string)
-          : (theme.colors[key] ?? theme.colors[n.kind] ?? furniture);
+        : (site ?? theme.colors[key] ?? theme.colors[n.kind] ?? furniture);
       patched.push({
         key: n.key,
         ...(parts.alone.length > 0 ? { alone: add(parts.alone, colour, false, 1, false) } : {}),

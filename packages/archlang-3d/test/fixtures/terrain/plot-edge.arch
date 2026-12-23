@@ -1,0 +1,19 @@
+plan "Plot edge" {
+  units mm
+  wall id=shell exterior thickness 250 { (0,0) (5400,0) (5400,4200) (0,4200) close }
+  room id=room at (0,0) size 5400x4200 label "Studio" uses living
+  door id=entry on shell at 13500 width 1000
+  window id=front on shell at 2600 width 1800
+  window id=side on shell at 7500 width 1300
+  outdoor paving id=path polygon (2000,4325) (3400,4325) (3400,6800) (2000,6800)
+  outdoor lawn id=terrain polygon (-1900,-400) (-500,-400) (-500,4900) (-1900,4900)
+  site {
+    ground -200
+    terrain {
+      tri (-2400,-2000,150) (8200,-2000,150) (8200,4000,-200)
+      tri (-2400,-2000,150) (8200,4000,-200) (-2400,4000,-200)
+      tri (-2400,4000,-200) (8200,4000,-200) (8200,6800,-200)
+      tri (-2400,4000,-200) (8200,6800,-200) (-2400,6800,-200)
+    }
+  }
+}
