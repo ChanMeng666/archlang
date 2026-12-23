@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 /**
  * The playground's static byte-identity sweep (ADR 0034): does the Worker script leave every
- * static path exactly as the asset layer alone serves it?
+ * static path as the asset layer serves it, except for the missing asset's cache policy?
  *
  * It serves the SAME built `playground/dist` twice under `wrangler dev --local`: once with a base
  * ref's `playground/wrangler.jsonc` (default `origin/main`), once with the working tree's, and
- * compares 34 requests (GET, HEAD and POST over 26 static paths: 200s, 404s and 405s) by status,
- * headers (minus per-request ones such as `date`) and body SHA-256. Exit 0 when all match, 1 when
- * any differs (each one printed), 2 on bad usage.
+ * compares 35 requests (GET, HEAD and POST over 27 static paths) by status, headers (minus
+ * per-request ones such as `date`) and body SHA-256. The missing /assets/ file must return
+ * 404 with Cache-Control: no-store. Only the change from immutable to no-store is expected.
+ * Exit 0 on success, 1 on any unexpected difference, 2 on bad usage.
  *
  * A MANUAL tool, never CI: it runs two local workerd processes, one after the other. Run it after
  * any change to `playground/worker/` or `playground/wrangler.jsonc`. Only the config comes from
@@ -23,10 +24,11 @@
  */
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PLAYGROUND = join(ROOT, "playground");
@@ -39,10 +41,7 @@ const BASE = opt("--base", "origin/main");
 const PORT = Number(opt("--port", "8791"));
 const WRANGLER_JS = opt("--wrangler", process.env.WRANGLER_JS);
 
-if (!existsSync(join(PLAYGROUND, "dist", "index.html"))) {
-  console.error("playground-static-sweep: playground/dist is missing; run `npm run playground:build` first.");
-  process.exit(2);
-}
+const MISSING_ASSET = "/assets/no-such-file.js";
 
 /** The wrangler command: a given wrangler.js under this Node, or the version deploy.yml pins via npx. */
 function wranglerCommand() {
@@ -110,37 +109,9 @@ async function probe(config) {
     if (!ready) throw new Error(`wrangler dev never answered on ${base}\n${log}`);
     const html = readFileSync(join(PLAYGROUND, "dist", "index.html"), "utf8");
     const entry = /<script\b[^>]*\bsrc="([^"]+)"/.exec(html)[1].replace(/^\.\//, "/");
-    const gets = [
-      "/",
-      "/index.html",
-      "/embed.html",
-      "/robots.txt",
-      "/sitemap.xml",
-      "/llms.txt",
-      "/examples/",
-      "/examples/index.html",
-      "/examples/one-room.html",
-      "/examples/one-room",
-      "/examples/thumbs/one-room.svg",
-      "/brand/archlang-icon-plum.svg",
-      "/brand/archlang-og.png",
-      entry,
-      "/no-such-page",
-      "/embed",
-      "/index",
-      "/_headers",
-      "/_redirects",
-      "/s",
-      "/api",
-      "/sx/abc",
-      "/apis/share",
-      "/favicon.ico",
-      "/examples/nope.html",
-      "/0aecad134b55ec669a7ef97b24f9e672.txt",
-    ];
     const rows = [];
-    for (const method of ["GET", "HEAD", "POST"]) {
-      for (const path of method === "GET" ? gets : ["/", "/embed.html", "/no-such-page", "/robots.txt"]) {
+    for (const [method, paths] of Object.entries(staticRequests(entry))) {
+      for (const path of paths) {
         const r = await fetch(base + path, { method, redirect: "manual", ...(method === "POST" ? { body: "x" } : {}) });
         const body = Buffer.from(await r.arrayBuffer());
         const headers = Object.fromEntries([...r.headers].filter(([k]) => !VOLATILE.has(k)).sort());
@@ -155,29 +126,90 @@ async function probe(config) {
   }
 }
 
-const baseConfig = ".static-sweep-base.wrangler.jsonc";
-const baseConfigPath = join(PLAYGROUND, baseConfig);
-let before;
-let after;
-try {
-  writeFileSync(baseConfigPath, execFileSync("git", ["show", `${BASE}:playground/wrangler.jsonc`], { cwd: ROOT }));
-  console.log(`sweep: ${BASE}'s playground/wrangler.jsonc over playground/dist …`);
-  before = await probe(baseConfig);
-} finally {
-  rmSync(baseConfigPath, { force: true });
+export function staticRequests(entry) {
+  const headAndPost = ["/", "/embed.html", "/no-such-page", "/robots.txt"];
+  return {
+    GET: [
+      "/",
+      "/index.html",
+      "/embed.html",
+      "/robots.txt",
+      "/sitemap.xml",
+      "/llms.txt",
+      "/examples/",
+      "/examples/index.html",
+      "/examples/one-room.html",
+      "/examples/one-room",
+      "/examples/thumbs/one-room.svg",
+      "/brand/archlang-icon-plum.svg",
+      "/brand/archlang-og.png",
+      entry,
+      MISSING_ASSET,
+      "/no-such-page",
+      "/embed",
+      "/index",
+      "/_headers",
+      "/_redirects",
+      "/s",
+      "/api",
+      "/sx/abc",
+      "/apis/share",
+      "/favicon.ico",
+      "/examples/nope.html",
+      "/0aecad134b55ec669a7ef97b24f9e672.txt",
+    ],
+    HEAD: headAndPost,
+    POST: headAndPost,
+  };
 }
-console.log("sweep: the working tree's playground/wrangler.jsonc over the same dist …");
-after = await probe(null);
 
-let same = 0;
-for (let i = 0; i < before.length; i++) {
-  const a = before[i];
-  const b = after[i];
-  if (JSON.stringify(a) === JSON.stringify(b)) {
-    same++;
-    continue;
+/** Even identical responses must satisfy the missing asset contract when both configs run the Worker. */
+export function compareStaticRow(base, tree) {
+  if (base.path === MISSING_ASSET) {
+    if (tree.status !== 404 || tree.headers["cache-control"] !== "no-store") return "diff";
+    if (base.headers["cache-control"] === "public, max-age=31536000, immutable") {
+      const expected = { ...base, headers: { ...base.headers, "cache-control": "no-store" } };
+      return isDeepStrictEqual(expected, tree) ? "no-store" : "diff";
+    }
   }
-  console.log(`DIFF ${a.method} ${a.path}\n  ${BASE}: ${JSON.stringify(a)}\n  tree: ${JSON.stringify(b)}`);
+  return isDeepStrictEqual(base, tree) ? "identical" : "diff";
 }
-console.log(`${same}/${before.length} requests identical (status, headers, body SHA-256)`);
-process.exit(same === before.length ? 0 : 1);
+
+async function main() {
+  if (!existsSync(join(PLAYGROUND, "dist", "index.html"))) {
+    console.error("playground-static-sweep: playground/dist is missing; run `npm run playground:build` first.");
+    process.exit(2);
+  }
+
+  const baseConfig = ".static-sweep-base.wrangler.jsonc";
+  const baseConfigPath = join(PLAYGROUND, baseConfig);
+  let before;
+  try {
+    writeFileSync(baseConfigPath, execFileSync("git", ["show", `${BASE}:playground/wrangler.jsonc`], { cwd: ROOT }));
+    console.log(`sweep: ${BASE}'s playground/wrangler.jsonc over playground/dist …`);
+    before = await probe(baseConfig);
+  } finally {
+    rmSync(baseConfigPath, { force: true });
+  }
+  console.log("sweep: the working tree's playground/wrangler.jsonc over the same dist …");
+  const after = await probe(null);
+
+  let same = 0;
+  let expected = 0;
+  for (const [i, a] of before.entries()) {
+    const b = after[i];
+    const result = compareStaticRow(a, b);
+    if (result === "identical") {
+      same++;
+    } else if (result === "no-store") {
+      expected++;
+      console.log(`EXPECTED ${a.method} ${a.path} 404: only Cache-Control changed to no-store`);
+    } else {
+      console.log(`DIFF ${a.method} ${a.path}\n  ${BASE}: ${JSON.stringify(a)}\n  tree: ${JSON.stringify(b)}`);
+    }
+  }
+  console.log(`${same}/${before.length} identical (status, headers, body SHA-256), expected changes: ${expected}`);
+  process.exit(same + expected === before.length ? 0 : 1);
+}
+
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) await main();
