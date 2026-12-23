@@ -452,6 +452,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/llm-spec-drift.test.ts` — Drift guard for `spec.llm.md` (the one-prompt agent spec). Imports `src/ast.ts`, `src/error-catalog.ts`, `src/grammar/tokens.ts`, `src/manifest.ts`.
 - `test/llms-full-drift.test.ts` — Drift guard for `llms-full.txt` (the bundled full agent context). Imports `src/error-catalog.ts`, `src/manifest.ts`.
 - `test/local-gate-hook.test.ts` — .claude/hooks/local-gate.mjs; .claude/hooks/local-gate.mjs RULES.
+- `test/lock-relabel.test.ts` — RM9.455: a new label neither breaks a lock nor hides another change from it. Imports `src/index.ts`, `test/tables/id-deltas.ts`.
 - `test/lock.test.ts` — The lock check (preview-and-remodel card B1, decision D6): `impact(before, after, { lock })` and `arch impact --against old.arch --lock <id,…>`. Imports `src/index.ts`, `test/helpers/cli.ts`.
 - `test/lsp-codeactions.test.ts` — codeActions. Imports `src/lsp.ts`.
 - `test/lsp-diagnostics.test.ts` — LSP diagnostics mapping. Imports `src/index.ts`, `test/helpers/cli.ts`.

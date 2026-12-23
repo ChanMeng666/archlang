@@ -229,9 +229,7 @@ function compareLocks(
     // A change row can follow a renamed room by label. A lock follows only its written id.
     const oneSided = !a ? "added" : !b ? "removed" : undefined;
     const row = byId.get(id);
-    const c = oneSided
-      ? { kind: (a ?? b)!.kind, change: oneSided, detail: oneSided }
-      : changeOf(row, a!, b!);
+    const c = oneSided ? { kind: (a ?? b)!.kind, change: oneSided, detail: oneSided } : changeOf(row, a!, b!);
     if (!c) continue;
     const kind = word((b ?? a)!.kind);
     const swung = a?.swing !== undefined && b?.swing !== undefined && a.swing !== b.swing;

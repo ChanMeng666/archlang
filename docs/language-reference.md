@@ -4235,7 +4235,10 @@ names elements that must not change between the two versions; it adds nothing to
 Each locked element that moved (an opening also when it slid along an unchanged wall), resized,
 was re-hosted, re-thickened, changed its door swing or another resolved field, vanished or
 appeared is an `E_LOCKED_ELEMENT_CHANGED` under `lock.violations` (`--json`), with its span on
-each side it exists on, and the command exits 2. A relabel is not a change. A lock names an
+each side it exists on, and the command exits 2. A new `label` on a room, a furniture piece, an
+`outdoor` surface or a `route` is not a change, and does not hide one: a locked room that gets a new
+label and a new `floor`, `uses` or label position is reported. A plugin's element is compared by
+every field, its label included. A lock names an
 element by the `id=` its author wrote: an assigned id such as `window_2` shifts when a statement
 is inserted ahead of it, so a lock on one, on a name neither version carries, or on an id found
 only above the lowest storey is refused with `E_LOCK_UNNAMED` and also exits 2. A lock also
