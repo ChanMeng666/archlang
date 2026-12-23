@@ -12,7 +12,7 @@
  */
 import type { RoofSeam, RoofValleys, RRoof } from "@chanmeng666/archlang";
 import { um, umPoint } from "../units.js";
-import type { Assumption, Roof, RoofDatum, RoofEdge, RoofPlane, Source } from "./types.js";
+import type { Assumption, Pt, Roof, RoofDatum, RoofEdge, RoofPlane, Source } from "./types.js";
 
 /** How near (mm) a plane's edge lies to an outline edge to be it: the core computes both from the same numbers. */
 const NEAR_MM = 0.01;
@@ -130,6 +130,17 @@ function datumOf(s: Surface): RoofDatum | undefined {
     : { z: um(d.z), source: s.source };
 }
 
+/**
+ * The side of the plan sheet that a gable's side with the support line `own` faces, away from `other`, the other
+ * side's; named as `elevation --side` names them. In a placed plan it is the side of this sheet, whatever word the
+ * placed file writes.
+ */
+export function sheetSide(own: readonly [Pt, Pt], other: readonly [Pt, Pt]): "top" | "right" | "bottom" | "left" {
+  const [dx, dy] = ([0, 1] as const).map((k) => own[0][k] + own[1][k] - other[0][k] - other[1][k]) as [number, number];
+  if (Math.abs(dx) > Math.abs(dy)) return dx > 0 ? "right" : "left";
+  return dy > 0 ? "bottom" : "top";
+}
+
 /** A roof's planes as the plan declares them, whatever wing meets it. */
 const declaredPlanes = (r: RRoof): RoofPlane[] =>
   (r.surfaces ?? []).flatMap((s) => (s.kind === "roof" ? (planeOf(s, r, undefined) ?? []) : []));
@@ -219,11 +230,14 @@ export function roofOf(
     return { id: r.id, source, form: "flat", ring, ...(wall ? { wall } : {}), provenance: "default" };
   }
   // The eaves the plan leaves unwritten are the storey's height, at the line the core measures them on.
-  const unwritten = declared.some((s) => s.source === "storey");
+  // A gable's side can write its own (card RM9.207): then the row names the side that does not.
+  const unwritten = declared.find((s) => s.source === "storey");
+  const other = unwritten && declared.find((s) => s.source !== "storey");
+  const [line, across] = [unwritten, other].map((s) => s?.datum.line?.map(umPoint) as [Pt, Pt] | undefined);
   if (unwritten)
     row({
       field: "eaves_mm",
-      value: (declared.find((s) => s.source === "storey") as Surface).datum.z,
+      value: line && across ? { side: sheetSide(line, across), height_mm: unwritten.datum.z } : unwritten.datum.z,
       provenance: "default",
       rule: "roof-eaves-storey-height",
     });

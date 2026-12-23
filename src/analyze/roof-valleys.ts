@@ -24,7 +24,7 @@
  *    valley's foot;
  *  - the two linings meet in the same way at a valley of their own: in the strip the wing's wall centrelines
  *    run on in, the ceiling is the higher of the two. Where either roof has no lining, or the wing's is still
- *    the higher one at the main roof's top edge, both linings stay as declared.
+ *    the higher one at the main lining's top edge, both linings stay as declared.
  *
  * Step meter: a pair costs one box test; past it every ring pass is charged in reads
  * ({@link RING_READS_PER_STEP}) before it runs. A storey with fewer than two such roofs is charged nothing.
@@ -386,7 +386,7 @@ interface Strip {
 /**
  * Is a wing's lining still the higher one at a place where the main lining ends on the way `e`? Such an end is an
  * edge of a patch of `linings` that faces `e`, but for the parts another patch goes on from: the far wall's face, and
- * on a main house that is no rectangle the wall of every recess and courtyard too. Past `top` the main roof falls
+ * on a main house that is no rectangle the wall of every recess and courtyard too. Past `top` the main lining falls
  * again and nothing is asked. `linings` are the declared ones, so no other wing's part reads as an end.
  */
 function endsUnder(linings: readonly RRoofSurface[], strips: readonly Strip[], e: Point, top: number): boolean {
@@ -441,23 +441,38 @@ function endsUnder(linings: readonly RRoofSurface[], strips: readonly Strip[], e
 }
 
 /**
+ * Where the main lining `mc` stops rising along `e`: under the main face's top edge `far`, but on a gable whose sides
+ * differ, at the lining's own ridge, or the edge of its collar nearest `far`. Sides alike keep `far` to the last bit.
+ */
+function liningTop(declared: readonly RRoofSurface[], mc: readonly RRoofSurface[], { e, far, meeting }: Found): number {
+  if (meeting.main.edges || declared.length - mc.length !== 2) return far;
+  const top = Math.max(...mc.flatMap((s) => s.z));
+  const at = mc.flatMap((s) => s.ring.filter((_, i) => top - s.z[i]! <= NOISE).map((p) => dot(p, e)));
+  const own = Math.max(Math.min(...at), Math.min(far, Math.max(...at)));
+  return Math.abs(own - far) <= NOISE ? far : own;
+}
+
+/**
  * The two linings where the wing runs into the main roof: in the strip of the wing's wall centrelines, up to
- * the main face's top edge, the higher of the two; none where the main lining ends below the wing's
- * ({@link endsUnder}). The wing's lining runs on from its end over that strip; `declared` and `wing` are the two
- * roofs as declared, for another end of the same wing, or another wing, says nothing about this one.
+ * the main lining's top edge ({@link liningTop}), the higher of the two; none where the main lining ends below the
+ * wing's ({@link endsUnder}). The wing's lining runs on from its end over that strip; `declared` and `wing` are the
+ * two roofs as declared, for another end of the same wing, or another wing, says nothing about this one.
  */
 function linings(
   main: readonly RRoofSurface[],
   declared: readonly RRoofSurface[],
   wing: readonly RRoofSurface[],
-  { e, far, band }: Found,
+  found: Found,
 ): { main: RRoofSurface[]; wing: RRoofSurface[]; lining: NonNullable<RoofMeeting["lining"]> } | undefined {
+  const { e, band } = found;
   const [mc, wc] = [declared, wing].map((s) => s.filter((p) => p.kind === "ceiling")) as [
     RRoofSurface[],
     RRoofSurface[],
   ];
   if (!mc.length || !wc.length) return undefined;
   charge([...mc, ...wc].reduce((n, s) => n + 8 * s.ring.length, 0));
+  // At most three patches, their corners in the charge above.
+  const far = liningTop(declared, mc, found);
   const across = { x: -e.y, y: e.x };
   const u = (p: Point): number => dot(p, across);
   const t = (p: Point): number => dot(p, e);
@@ -510,7 +525,7 @@ function linings(
         kept.push(part);
         continue;
       }
-      // Still higher at the main face's top edge: the two linings do not meet.
+      // Still higher at the main lining's top edge: the two linings do not meet.
       if (part.some((p, i) => t(p) >= far - NOISE && d[i]! > NOISE)) return undefined;
       const all = Math.min(...d) >= -NOISE;
       const over = patch(s.of, s.plane, all ? part : clipHalfPlane(part, above));
@@ -532,7 +547,7 @@ function linings(
       cut.push(m);
       continue;
     }
-    // What the strip leaves alone: either side of it, and past the main face's top edge.
+    // What the strip leaves alone: either side of it, and past the main lining's top edge.
     const past = clipHalfPlane(
       clipHalfPlane(m.ring, (p) => t(p) - far),
       (p) => u(p) - b0,

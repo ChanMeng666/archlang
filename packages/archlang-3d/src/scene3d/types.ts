@@ -315,7 +315,10 @@ export interface Roof {
   provenance: Provenance;
   /** The declared planes; present exactly when `form` is not `flat`. */
   planes?: RoofPlane[];
-  /** Where each stated fact of a pitched roof comes from; present with `planes`. */
+  /**
+   * Where each stated fact of a pitched roof comes from; present with `planes`. `eaves` is `default` when any
+   * plane's are unwritten; each plane's `datum.source` says which.
+   */
   fields?: { form: Provenance; eaves: Provenance; planes: Provenance };
 }
 

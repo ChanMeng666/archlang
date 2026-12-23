@@ -66,6 +66,9 @@
   It skips visibility comparisons for wall tops proved hidden under one slope. A refusal, whether in the
   geometry or while placing labels, names lower storeys and walls with an explicit `height` when either
   makes at least a tenth of the count.
+- Where only one side of a gable leaves its `eaves` to the storey's height (card RM9.207), the roof plan's note says which
+  side of the sheet that is, instead of saying the roof writes no eaves height. The ledger's `eaves_mm` row
+  (`roof-eaves-storey-height`) then has the value `{ side, height_mm }`; a roof that writes no `eaves` at all keeps the number.
 
 ## [0.13.0] - 2026-12-23
 

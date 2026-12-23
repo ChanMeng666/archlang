@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `--overlay woflv` (`overlays: ["woflv"]`) reports `E_OUT_OF_RANGE` when its area table would reach past the model range, about 33.5 km from the origin (card RM9.175). Until now the table was left out without a word and the compile succeeded; now nothing is drawn, on any storey. The same plan compiles as before without the overlay.
 - The library's `explain()` returns `null` for `constructor`, `__proto__` and `toString`, which are no error codes, instead of throwing (card RM0.7c).
 - `diffPlans` and `impact` no longer report a wall from `walls from rooms` as removed and added when only a room beside it was renamed (follow-up to card RM9.309, #1909). A wall no name pairs now pairs with the one on the same centreline, and an opening in it no longer reports another host (`hostBefore`, `hostAfter`). A door still reports the renamed room it joins (`betweenBefore`) unless the two rooms pair by label.
+- On a gable whose two sides differ (card RM9.207), two readings are corrected. `W_OPENING_ABOVE_LINING` names the `ceiling` of a side that is level at `flat` also where a wing joins the roof. A wing's lining is joined to the main one up to the main lining's own ridge or collar, which need not be under the outer ridge, so `headroom` and `woflv` read the wing's lining wherever it is the higher one there. A roof whose sides are alike reads as before.
 
 ### Security
 

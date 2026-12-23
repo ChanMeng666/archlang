@@ -19,7 +19,9 @@ import {
   roofValleys,
   type RRoof,
 } from "../src/index.js";
+import { pointInPolygon } from "../src/geometry/polygon.js";
 import { planeOf, zAt } from "../src/geometry/roof-plane.js";
+import { TURNS, turnedPlan } from "./helpers/turned-plan.js";
 import { WING_ATTIC } from "./tables/roof-storeys-plans.js";
 
 const tan = (deg: number): number => Math.tan((deg * Math.PI) / 180);
@@ -383,6 +385,85 @@ describe("the clear heights under the junction", () => {
     expect(Math.abs(Math.max(...ys) - at(2240))).toBeLessThan(UM);
     // At the strip's edge the wing's lining, carried on to the wall centreline, is 210 · tan 20° lower.
     expect(Math.abs(Math.min(...ys) - at(2100 - 210 * tan(20)))).toBeLessThan(UM);
+  });
+});
+
+describe("a main gable whose sides have a `ceiling` of their own (card RM9.207)", () => {
+  /** Walls 400: the main house y 0 to 7000, the wing on its north, x 2000 to 7000. The outer ridge is at y 3500. */
+  const house = (lining: string, kneewall = 3500) =>
+    plan(
+      ring("main", 0, 0, 9000, 7000, 400),
+      ring("wing", 2000, -4000, 7000, 0, 400),
+      "room id=hall polygon (0,0) (9000,0) (9000,7000) (0,7000)",
+      "room id=bed polygon (2000,-4000) (7000,-4000) (7000,0) (2000,0)",
+      roof("main", `ridge x pitch 45 eaves 2000 ${lining}`),
+      roof("wing", `ridge y pitch 30 eaves 3900 ceiling ${kneewall}`, 350),
+    );
+  /** The wing's lining over `x`, run on to the house, and the peak it has over x 4500. */
+  const wingAt = (x: number): number => 3500 + (2300 - Math.abs(x - 4500)) * tan(30);
+  const PEAK = wingAt(4500); // 4827.9
+  /**
+   * The main lining over `y`, its sides `north` and `south` high at the inner faces, y 200 and 6800. It rises to y 4000
+   * under kneewalls of 1300 and 2300, to y 3000 under 2300 and 1300, 5100 high both times, and meets the wing's
+   * peak at y 3727.9 or 2727.9.
+   */
+  const mainAt = (north: number, south: number, flat: number, y: number): number =>
+    Math.min(north + (y - 200), south + (6800 - y), flat);
+
+  const cases = [
+    ["its ridge past the outer one", "ceiling 2300 up ceiling 1300", 1300, 2300, 9999],
+    ["its ridge short of the outer one", "ceiling 1300 up ceiling 2300", 2300, 1300, 9999],
+    // The collar runs from y 3800 to 4200, or from 2800 to 3200.
+    ["its collar past the outer ridge", "ceiling 2300 flat 4900 up ceiling 1300", 1300, 2300, 4900],
+    ["its collar short of the outer ridge", "ceiling 1300 flat 4900 up ceiling 2300", 2300, 1300, 4900],
+  ] as const;
+
+  it.each(cases)("the linings are joined up to the main lining's own top: %s", (_, lining, north, south, flat) => {
+    // At the outer ridge the main lining is lower than the wing's: not yet as high, or on its way down again.
+    expect(mainAt(north, south, flat, 3500)).toBeLessThan(PEAK);
+    const src = house(lining);
+    for (const [how, turn] of TURNS) {
+      const { meetings, surfaces } = roofValleys(irOf(turnedPlan(src, turn)));
+      expect(meetings, how).toHaveLength(1);
+      const [m] = meetings;
+      const valleys = m!.lining?.valleys ?? [];
+      expect(valleys, how).toHaveLength(2);
+      // Foot, apex, foot: the feet on the wing's side wall centrelines, x 2000 and 7000.
+      const ends = valleys.flatMap((s) => s.line);
+      for (const x of [2000, 4500, 7000]) {
+        const [px, py] = turn(x, 200 + wingAt(x) - north);
+        expect(
+          ends.some((p) => Math.abs(p.x - px) < UM && Math.abs(p.y - py) < UM),
+          `${how}, x ${x}`,
+        ).toBe(true);
+      }
+      // The ceiling over the hall is the higher lining as far as the main one's top, and the main one past it.
+      const patches = [...surfaces.values()].flat().filter((s) => s.kind === "ceiling");
+      const top = north < south ? 4000 : 3000;
+      for (let x = 251; x < 8800; x += 487)
+        for (let y = 253; y < 6800; y += 311) {
+          const [px, py] = turn(x, y);
+          const over = patches.filter((s) => pointInPolygon(px, py, s.ring));
+          expect(over, `${how}, ${x},${y}`).toHaveLength(1);
+          const own = mainAt(north, south, flat, y);
+          const want = x > 2000 && x < 7000 && y < top ? Math.max(own, wingAt(x)) : own;
+          expect(Math.abs(zAt(planeOf(over[0]!)!, { x: px, y: py }) - want), `${how}, ${x},${y}`).toBeLessThan(UM);
+        }
+      // Higher than the main lining's own top, 5227.9 over 5100: not joined.
+      const [high] = roofValleys(irOf(turnedPlan(house(lining, 3900), turn))).meetings;
+      expect(high!.valleys, how).toHaveLength(2);
+      expect(high!.lining, how).toBeUndefined();
+    }
+  });
+
+  it("3.5 m² of the hall under the wing's lining goes to the band of 2 m and more, however the plan is turned", () => {
+    for (const [how, turn] of TURNS) {
+      const facts = describePlan(turnedPlan(house("ceiling 2300 up ceiling 1300"), turn), { facts: ["headroom"] });
+      const hall = facts.headroom!.rooms.find((r) => r.id === "hall")!;
+      // Below 2 m to y 900, over the 8.6 m between the walls less the wing's 5.
+      expect(hall.bands, how).toEqual({ from_2_m2: 54.24, from_1_to_2_m2: 2.52, under_1_m2: 0 });
+    }
+    expect(8.6 * 6.6 - 3.6 * 0.7).toBeCloseTo(54.24, 6);
   });
 });
 
