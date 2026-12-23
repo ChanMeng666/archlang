@@ -59,9 +59,11 @@ describe("chunkWalk (the startup-chunks gate's walk and `npm run size:embed`)", 
     const files = {
       "index.html": `<!doctype html><script type="module" crossorigin src="./assets/index-i1.js"></script>
 <link rel="modulepreload" crossorigin href="./assets/panels-p1.js">`,
-      "assets/index-i1.js": `import"./panels-p1.js";const c=()=>import("./compiler-c1.js"),a=()=>import("./actions-a1.js"),e=()=>import("./edit-mode-e1.js");`,
+      "assets/index-i1.js": `import"./panels-p1.js";const c=()=>import("./compiler-c1.js"),s=()=>import("./describe-s1.js"),a=()=>import("./actions-a1.js"),e=()=>import("./edit-mode-e1.js");`,
       "assets/panels-p1.js": "",
       "assets/compiler-c1.js": `import"./rolldown-runtime-r1.js";`,
+      // Card RM9.285: describe() loads with the compiler, so both index.html paths count it.
+      "assets/describe-s1.js": `import"./compiler-c1.js";`,
       "assets/rolldown-runtime-r1.js": "",
       "assets/actions-a1.js": `import"./chunk-L-l1.js";`,
       "assets/chunk-L-l1.js": `import"./compiler-c1.js";`,
@@ -70,10 +72,12 @@ describe("chunkWalk (the startup-chunks gate's walk and `npm run size:embed`)", 
     };
     const p = build(files).indexPaths();
     expect(p.compiler).toBe("assets/compiler-c1.js");
+    expect(p.describe).toBe("assets/describe-s1.js");
     expect(p.actions).toBe("assets/actions-a1.js");
     expect(p.startup).toEqual(["assets/index-i1.js", "assets/panels-p1.js"]);
     expect(p.compilerPath).toEqual([
       "assets/compiler-c1.js",
+      "assets/describe-s1.js",
       "assets/index-i1.js",
       "assets/panels-p1.js",
       "assets/rolldown-runtime-r1.js",
@@ -83,6 +87,7 @@ describe("chunkWalk (the startup-chunks gate's walk and `npm run size:embed`)", 
       "assets/actions-a1.js",
       "assets/chunk-L-l1.js",
       "assets/compiler-c1.js",
+      "assets/describe-s1.js",
       "assets/index-i1.js",
       "assets/panels-p1.js",
       "assets/rolldown-runtime-r1.js",
@@ -90,6 +95,12 @@ describe("chunkWalk (the startup-chunks gate's walk and `npm run size:embed`)", 
     // An entry that imports no compiler chunk, or two, is refused, not walked with none or a guess.
     const none = { ...files, "assets/index-i1.js": `import"./panels-p1.js";const a=()=>import("./actions-a1.js");` };
     expect(() => build(none).indexPaths()).toThrow(/imports 0 compiler chunks dynamically, not one/);
+    // Nor is one that imports no describe chunk: a renamed chunk must not drop out of the budgets.
+    const noDescribe = {
+      ...files,
+      "assets/index-i1.js": `const c=()=>import("./compiler-c1.js"),a=()=>import("./actions-a1.js");`,
+    };
+    expect(() => build(noDescribe).indexPaths()).toThrow(/imports 0 describe chunks dynamically, not one/);
     const two = {
       ...files,
       "assets/compiler-c2.js": "",

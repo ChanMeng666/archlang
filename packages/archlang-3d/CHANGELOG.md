@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- `archlang3d build --storey <n|all>` exports one storey to GLB at its original height.
+  As in `view`, 1 selects the lowest storey, including a cellar. The default is still the whole building.
+
 ### Fixed
 
 - A flat roof lies on the walls that carry it, no longer on the tallest wall of its storey (#2062). `roof
