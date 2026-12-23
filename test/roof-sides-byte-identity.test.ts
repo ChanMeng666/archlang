@@ -9,7 +9,7 @@
  * every storey's resolved roofs, their planes included), **measured against `src/` at `7c7257f56`** (`main` before
  * the form), that tree's compiler handed that very digest body and these very rows (`test/helpers/roof-sides-law.ts`).
  *
- * No row moved. `inline:malformed-after-gable` (`… eaves 2400 foo`) keeps its parse error's `expected` list too:
+ * No row moved for that form. RM9.367 (RM-D390) later moved the two rows marked below. `inline:malformed-after-gable` (`… eaves 2400 foo`) keeps its parse error's `expected` list too:
  * a side word is read only where it stands, as `edges` is.
  *
  * Proved able to fail: with the "equal sides meet midway" branch of `ridgeAt` dropped, `inline:gable-about-origin`
@@ -47,12 +47,12 @@ const BASELINE: [string, string][] = [
   ["0fbfb78a68df4a10427fab80739a8088fb0b2a601a3460912db79d599c9ec400", "examples/gallery-l.arch"],
   ["f3b6080d66c225aa5f1b51f5646ed717d467966d2d402b1854c3a22b64a363c6", "examples/garden-house.arch"],
   ["bbb8682a74d3be67a5278eddc65256dbdeb3b0dee75cbb5f465f0043f1730924", "examples/garden-loft.arch"],
-  ["5ae99dd9268388cf77661d29ff7578453378c8044508d248ad1b540144ee7a09", "examples/hexagon-pavilion.arch"],
+  ["b85370754f9c7a9b77d2024c04c39def8b370d530dbdb1b6019992d5963f3a4c", "examples/hexagon-pavilion.arch"], // RM9.367: remove duplicate φ6000 (was 5ae99dd9)
   ["6a32c0df14b573d53969faf6b260c627a911a5023f0344dcb5b1803dcbf89bb8", "examples/hillside-villa.arch"],
   ["482f8a845cc6d397ae64ea2dab999e03d0e9719eccfe4146bac65f71fc1524ce", "examples/imports.arch"],
   ["971f1173f28b12efdb16c7c05564f35f7c50e6a6d26c6f08f9680781e2f596e0", "examples/knob-flat.arch"],
   ["69c717a3a90d4a9724fd68714961a3f8ee195811cd14602cc98398234f72bcd8", "examples/laneway-house.arch"],
-  ["dcc2cbe0199a85d3d90eec21d7f18b651b6b4efa10cc782f04657a1f442d97e0", "examples/library.arch"],
+  ["9dbead9196e9411d2b2bd9680d7ceb76649502008ddce339d0c12729728fe3a4", "examples/library.arch"], // RM9.367: remove duplicate R8000 and φ16000 (was dcc2cbe0)
   ["346d7bc09796337d469bb230929f0e385e5b97a18a95c2a0c6ea26017b464bb0", "examples/materials.arch"],
   ["65d55eba364491af7f25d6e2b1d5ec04b9ca698168566b3784ec2c1a238a7a4a", "examples/museum-wing.arch"],
   ["1b2c23603b9586a11ae251e1eca24089b511e756da4af3ea5f8d25791d7c109e", "examples/museum-wings.arch"],

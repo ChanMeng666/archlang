@@ -662,6 +662,8 @@ export interface RSection extends RBase {
 }
 export interface RDim extends RBase {
   kind: "dim";
+  /** Resolved target of a curve call-out. A wall segment measures a radius, a room a diameter. */
+  _curve?: { target: string; segment?: number };
   from: Point;
   to: Point;
   offset: number;
