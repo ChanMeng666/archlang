@@ -190,3 +190,23 @@ red. No value or body changes, and the import graph of `compile()` does not chan
 is already loaded by every backend). Proof of no output change: over the 38 top-level files of `examples/`,
 the CLI's `compile` (every storey's SVG), `describe --json` and `lint --json` are byte-identical
 before and after.
+
+## Amendment 2026-12-23: the valleys between a wing's roof and the main roof
+
+A storey's roofs are declared one by one, and a wing's planes meet the main roof's in two valleys. The
+3D preview and the roof plan both have to end each roof there, and the clear heights already read the
+same lines, so a consumer that intersected the planes itself would be a second geometry beside the
+core's. **Export `roofValleys`** (`src/analyze/roof-valleys.ts`), `(ir: ResolvedPlan) => RoofValleys`, and
+the three types its signature reaches: **`RoofValleys`**, **`RoofMeeting`** and **`RoofSeam`**. It names each
+wing and main roof that meet, the lines they meet in, and both roofs' surfaces as the meeting leaves
+them. It never throws; a storey past its step budget reads `budget: true` with no meeting.
+
+`RRoof.surfaces` keeps the declared planes and no IR field is added, so a consumer that does not call the
+function sees what it saw. The function was chosen over a field on `RRoof` for that reason: a roof
+carried to the storey above, a roof window and the contradiction check all read the declared planes.
+
+Unlike the earlier amendments, this one arrives with a change of output, by owner ruling: in a plan with
+such a wing the clear-height facts, the opening checks and the drawn ridge follow the valleys. Proof that
+nothing else moves: over every `.arch` file of the corpus and the inline roof plans, each storey's SVG,
+`describe()`, `lint()` and `compile().diagnostics` are byte-identical before and after, and so are the
+clear-height facts and overlays of every plan but the one with a wing.
