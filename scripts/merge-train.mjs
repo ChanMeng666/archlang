@@ -54,7 +54,8 @@
  * side); none of them is ever a branch tip, CI-tested, deployed or on `main`'s first-parent line. Once
  * per train, not per merge: each `gen:all` costs minutes, and only the tip is checked (`check:drift`).
  * The CHANGELOG verdict (`changelogVerdict` of `scripts/check-changelog-unreleased.mjs`) is taken per
- * merge (to name the member at fault) and again on the tip against the base, as CI's `changelog` job will.
+ * merge (to name the member at fault) and again on the tip against the base, on the root changelog, as CI's
+ * `changelog` job will, and on each package's own.
  *
  * The train head is always a fresh commit, never the base or a member's head ({@link headIsFresh}, checked
  * before the push and again at landing): check-runs are matched to a SHA by name, so a head shared with a
@@ -96,20 +97,20 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { changelogVerdict } from "./check-changelog-unreleased.mjs";
 import { FIXES_FLAG, judgeMain, mainRunsPath, redMessage } from "./main-red.mjs";
 import { classify } from "./risk-tier.mjs";
 import {
   ARTIFACTS_JSON,
   artifactSets,
-  CHANGELOG,
   changedExports,
+  changelogVerdicts,
   defaultRunGen,
   EXPORT_GLOBS,
   focusFiles,
   focusJson,
   importLinked,
   importReader,
+  isChangelog,
   isRegenerated,
   law3Refusal,
   reportLines,
@@ -1032,24 +1033,21 @@ export function main(argv, opts = {}) {
           });
           continue;
         }
-        const diff = t
-          .gitRaw(["diff", "--cached", "--no-color", "--no-ext-diff", "--unified=1000000", "HEAD", "--", CHANGELOG])
-          .stdout.toString("utf8");
-        const cl = changelogVerdict(diff, { exempt: c.exempt });
-        if (cl.code !== 0) {
+        const cl = changelogVerdicts(t, ["--cached", "HEAD"], { exempt: c.exempt });
+        if (cl.bad.length > 0) {
           t.git("merge", "--abort");
           for (const l of cl.out) log(`#${c.number}: ${l}`);
           dropped.push({
             number: c.number,
             reason: "CHANGELOG lines outside `[Unreleased]` once merged (a release moved its entry)",
-            files: [CHANGELOG],
+            files: cl.bad,
             with: ["main"],
           });
           continue;
         }
         for (const f of scripted)
           log(
-            `#${c.number}: resolved ${f} (${f === CHANGELOG ? "union of both sides" : "the train's side, regenerated below"})`,
+            `#${c.number}: resolved ${f} (${isChangelog(f) ? "union of both sides" : "the train's side, regenerated below"})`,
           );
         t.git("commit", "-q", "-m", `Merge pull request #${c.number} from ${c.owner}/${c.branch}`, "-m", c.title);
         own.set(c.number, { mb, files });
@@ -1085,13 +1083,11 @@ export function main(argv, opts = {}) {
         );
       }
 
-      // 5. The CHANGELOG verdict on the tip against the base, as CI's changelog job reads it.
+      // 5. The CHANGELOG verdict on the tip against the base: CI's changelog job's rule, on each package's changelog too.
       const exempt = members.some((m) => m.exempt);
-      const fullDiff = t
-        .gitRaw(["diff", "--no-color", "--no-ext-diff", "--unified=1000000", base, "HEAD", "--", CHANGELOG])
-        .stdout.toString("utf8");
-      const cl = changelogVerdict(fullDiff, { exempt });
-      if (cl.code !== 0) throw new Stop(2, [...cl.out, "the train tip fails the CHANGELOG rule; nothing was pushed"]);
+      const cl = changelogVerdicts(t, [base, "HEAD"], { exempt });
+      if (cl.bad.length > 0)
+        throw new Stop(2, [...cl.out, "the train tip fails the CHANGELOG rule; nothing was pushed"]);
       for (const l of cl.out) log(l);
       const head = t.git("rev-parse", "HEAD");
       // Every boarded member got its own --no-ff merge commit, so the head is fresh unless every member was

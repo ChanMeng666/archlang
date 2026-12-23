@@ -1101,6 +1101,40 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     for (const f of [fake, failing, landing, resuming]) expect(f.shapesOk()).toEqual([]);
   }, 120_000);
 
+  it("a package's CHANGELOG boards as the root one does: a union, and a drop for an entry in a released section", () => {
+    const three = "packages/archlang-3d/CHANGELOG.md";
+    const r = setup();
+    r.commit(r.origin, { [three]: CHANGELOG_BASE }, "a package changelog");
+    r.git(r.work, "fetch", "-q", "origin", "main");
+    r.pr(1, "feat/a", { [three]: withEntry("- a entry") });
+    r.pr(2, "feat/b", { [three]: withEntry("- b entry") });
+    const err: string[] = [];
+    const out: string[] = [];
+    const build = (...prs: string[]) => {
+      err.length = 0;
+      out.length = 0;
+      return main([...prs, "--json", "--dry-run"], {
+        cwd: r.work,
+        out: (l: string) => out.push(l),
+        err: (l: string) => err.push(l),
+        gh: fakeGh(r).gh,
+        now: NOW,
+        runGen: () => true,
+      });
+    };
+    expect(build("1", "2"), err.join("\n")).toBe(0);
+    const j = JSON.parse(out.join("\n"));
+    expect(j.members.map((m: { number: number }) => m.number)).toEqual([1, 2]);
+    expect(j.focus["2"].scripted).toEqual([three]);
+    // A release on main moves the base entry into its section: #1's line would land there too.
+    const released = CHANGELOG_BASE.replace("## [Unreleased]\n", "## [Unreleased]\n\n## [1.1.0] - 2026-02-01\n");
+    r.commit(r.origin, { [three]: released }, "release 1.1.0");
+    expect(build("1")).toBe(2);
+    expect(err.join("\n")).toContain(`${three}:`);
+    expect(err.join("\n")).toContain('added under "## [1.1.0] - 2026-02-01": - a entry');
+    expect(err.join("\n")).toContain("nothing boarded");
+  });
+
   it("one up-to-date member still gets its own merge commit: a fresh head, law 3 waived by tree", () => {
     const r = setup();
     r.pr(1, "feat/a", { "src/a.ts": "export const a = 2;\n" });
