@@ -308,13 +308,15 @@ with the request it kept.
 For comparison, `validateIntent()` checks the new numbers on centrelines. Together
 with the drawing's own limits that leaves nine positions. Six meet the request.
 The study falls short at 4250, 4300 and 4350. Each rejected row shows why.
-If `intent.roomDimensions` gains a clear span check, it can take over the independent
-size check. Today a missing reading or a request for a particular clear direction
-gets “not checked”. So does a room with a wall that stops inside it, because the
-reading leaves that wall out. A shorter side gives no direction.
+A missing reading gets “not checked”. A room open on a side has none, and neither has one with
+a wall the reading leaves out: a wall that stops inside the room, a curved wall or a slanted one.
+A deleted or repeated limit gets no reading either. Nor does a request for a particular clear
+direction, because a shorter side gives no direction.
 
-The check does not limit what else a candidate changes, such as a wall's thickness.
-Of the new lint warnings it refuses just a disconnected room.
+The check does not limit what else a candidate changes. A change that moves a reading, such
+as a thicker partition, is judged by that reading. One that leaves every reading, limit and lock
+as it was, such as a new label, gets through. Of the new lint warnings the check
+refuses just a disconnected room.
 
 `by-hand.mjs` works from lengths alone. Each room loses half an outside wall and
 half the partition. Here the shorter sides are horizontal, so the living room has
@@ -322,8 +324,8 @@ x − 150 clear and the study has 7850 − x. The command compares both readings
 both decisions at every position. It picks no winner.
 
 `test/tools-editor-host-shared-wall.test.ts` also changes the width and wall thicknesses.
-It tries a lower, softer or deleted limit, a moved entrance, a missing or moved inner door
-and an extra wall, one at a time. These files stay in the repository, outside the npm package.
+It tries a lower, softer, repeated or deleted limit, a moved entrance, a missing or moved inner
+door, a missing outside wall and an extra wall, one at a time. These files stay in the repository, outside the npm package.
 
 ## Who may use a draft
 

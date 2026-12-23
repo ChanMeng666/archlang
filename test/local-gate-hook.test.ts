@@ -95,6 +95,9 @@ describe(".claude/hooks/local-gate.mjs", () => {
 
   it("treats every worktree of a repository as that repository", () => {
     expect(verdict("npm test", otherWorktree, other)).toBe("npm test");
+    // The hook gives the same answer for a folder whose repository it cannot read. It read this one: asked for
+    // our repository, it tells the worktree is another's.
+    expect(verdict("npm test", otherWorktree, here)).toBeNull();
   });
 
   it("fails closed when the target directory cannot be read or told", () => {
