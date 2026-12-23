@@ -36,7 +36,7 @@ import { assetFor, handedAt, isHandedAsset } from "../mesh/t0.js";
 import { um, umPoint } from "../units.js";
 import { inRing, measureJoints, type MixedHeightJoint, type Point, wallOwnership } from "../walls/ownership.js";
 import { roofJoints } from "../walls/roof-joints.js";
-import { DormerAllowance, dormerRows, dormersOmitted, NO_PLANES } from "./dormers.js";
+import { DormerAllowance, dormersOmitted, NO_PLANES } from "./dormers.js";
 import { groundLevelsOf, groundZOf, zeroOf } from "./ground.js";
 import { carryPolygons, type WrittenRoofs } from "./polygon-carry.js";
 import { terrainOf } from "./terrain.js";
@@ -942,7 +942,7 @@ export function assembleScene(
       const reason = allowance ? allowance.refusal(r, roof, lv, over, past) : NO_PLANES;
       if (reason === undefined) {
         withDormers.add(r);
-        ledger.push(...dormerRows(r));
+        ledger.push(...allowance!.rows(r));
         return;
       }
       ledger.push(dormersOmitted(r, reason));
@@ -953,7 +953,8 @@ export function assembleScene(
       for (const o of apart) {
         const beside = lv.roofs[roofs.indexOf(o)];
         if (!beside || o === r) continue;
-        const dormered = withDormers.has(o) ? opts.dormered : undefined;
+        // One whose turn is still to come keeps its dormers until it is asked about.
+        const dormered = withDormers.has(o) || roofs.indexOf(o) > k ? opts.dormered : undefined;
         beside.planes = roofOf(o, beside.source, [], undefined, beside.wall, valleys, dormered).planes;
         for (let n = ledger.length - 1; n >= 0; n--)
           if (ledger[n]?.rule === "roof-valley-from-planes" && ledger[n]?.id === o.id) ledger.splice(n, 1);

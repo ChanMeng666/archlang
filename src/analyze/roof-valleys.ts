@@ -774,16 +774,41 @@ function firstUnder(main: readonly RRoofSurface[], strips: readonly Strip[], { e
 }
 
 /**
+ * The floor under the main roof's dormers of no lining where the wing's roof is the highest of the three: the ceiling
+ * there is the wing's, and no other patch is left over it.
+ */
+function overBare({ meeting: { main }, e, ends }: Found, strips: readonly Strip[]): RRoofSurface[] {
+  const across = { x: -e.y, y: e.x };
+  const faces = ends.map((x) => planeOf(x.face)!);
+  charge(4 * main.dormers!.length);
+  return main.dormers!.flatMap((d) => {
+    if (!d.lining || !same(wayIn(d), e) || d.surfaces.some((s) => s.kind === "ceiling")) return [];
+    const roof = planeOf(d.surfaces[0]!)!;
+    charge(24 * strips.length * (faces.length + 2));
+    return strips.flatMap((s) => {
+      const sides = [(p: Point) => dot(p, across) - s.lo, (p: Point) => s.hi - dot(p, across)];
+      const higher = faces.map((f) => (p: Point) => zAt(f, p) - zAt(roof, p));
+      const ring = [...sides, ...higher].reduce((r, side) => clipHalfPlane(r, side), d.lining!.ring as Point[]);
+      return (ring.length >= 3 && patch(s.of, s.plane, ring)) || [];
+    });
+  });
+}
+
+/**
  * The two linings where the wing runs into the main roof: in the strip of the wing's wall centrelines, up to
  * the main lining's top edge ({@link liningTop}) or the line a rising one ends in ({@link firstUnder}), the higher of the two; none where the main lining ends below the
  * wing's ({@link endsUnder}). The wing's lining runs on from its end over that strip; `declared` and `wing` are the
  * two roofs as declared, for another end of the same wing, or another wing, says nothing about this one.
+ *
+ * `under`: a dormer of the main roof reaches in, and `main` has its lining. The wing's still ends where it would with no
+ * dormer there: the dormer covers part of the strip, and the line it is lower along says nothing about the rest.
  */
 function linings(
   main: readonly RRoofSurface[],
   declared: readonly RRoofSurface[],
   wing: readonly RRoofSurface[],
   found: Found,
+  under = false,
 ): { main: RRoofSurface[]; wing: RRoofSurface[]; lining: NonNullable<RoofMeeting["lining"]> } | undefined {
   const { e, band } = found;
   const [mc, wc] = [declared, wing].map((s) => s.filter((p) => p.kind === "ceiling")) as [
@@ -820,7 +845,7 @@ function linings(
       });
     }
   if (Math.abs(reach - (w1 - w0)) > NOISE * (1 + strips.length)) return undefined;
-  far = Math.min(far, firstUnder(main, strips, found, far));
+  far = Math.min(far, firstUnder(under ? mc : main, strips, found, far));
   if (endsUnder(mc, strips, e, far)) return undefined;
   const cut: RRoofSurface[] = [];
   const more: RRoofSurface[] = [];
@@ -884,6 +909,7 @@ function linings(
       if (p) cut.push(p);
     }
   }
+  if (under) more.push(...overBare(found, strips));
   return more.length > 0 ? { main: cut, wing: more, lining } : undefined;
 }
 
@@ -1047,7 +1073,7 @@ function joinStood(out: Joined, f: Found, cut: CutEnd, of: (r: RRoof) => RRoofSu
     const k = f.ends.findIndex((x) => x.face === wing.surfaces![i]);
     return k < 0 ? s : endedIn(s, f.ends[k]!, cut.ends[k]!, apex);
   });
-  const l = linings(of(main), main.surfaces!, wing.surfaces!, f);
+  const l = linings(of(main), main.surfaces!, wing.surfaces!, f, true);
   out.surfaces.set(wing, [...wings, ...beyond, ...(l?.wing ?? [])]);
   if (l) out.surfaces.set(main, l.main);
   Object.assign(f.meeting, seamsOf(cut.lines));

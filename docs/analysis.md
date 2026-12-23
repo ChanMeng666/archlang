@@ -1481,7 +1481,8 @@ strip's side, where the wing's lining stands above the main one. Each roof is re
 A wall dormer of the main roof may end under the wing's roof, or run through the whole of it. Three planes then stand over
 one floor and the highest is the roof: the wing's valley runs on along the dormer where their planes meet, and where the
 dormer's side stands above the wing, or the wing's above the dormer, there is a step. The linings are read in the same way.
-On a lined main roof a dormer with no `ceiling` still leaves its own floor `no-lining`, up to where the wing's lining begins.
+On a lined main roof a dormer with no `ceiling` leaves the floor `no-lining` where its own roof is the highest of the three;
+where the wing's is, the ceiling is the wing's lining.
 
 The last case can turn on one millimetre. A mono-pitch wing's lining rises toward the main roof, so its `ceiling`
 decides where the two would meet. With a wing `rise down pitch 10 eaves 2000 ceiling 1254` beside a main lining `ceiling 1340 flat 2240`

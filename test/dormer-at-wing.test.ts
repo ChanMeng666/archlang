@@ -157,6 +157,49 @@ it("the hall's low floor is what neither a wing nor a dormer covers", () => {
   low("an end deep under the wing", 850);
   low("a dormer through the whole wing", 850 + 350);
   low("a wing on each side", 0);
+  low("a narrow dormer inside a wing", 2850 + 1850);
+  low("a dormer higher than the wing's ridge", 850 + 350);
+  // This wing's lining is still above the main one's collar where the two would meet, so it stays as declared.
+  low("a mono-pitch wing", 850 + 3850);
+});
+
+it("a rising lining is read beside a dormer that covers part of it", () => {
+  const src = dormerCase(DORMER_CASES["a mono-pitch wing whose lining meets the main one"]!);
+  // The wing's lining is 1295 + 4000 tan 10° = 2000.3 up at the main wall's inner face and rises: no low floor from x 3000
+  // to 7000. The dormer's is 2 m up 100 / tan 20° in; that counts from x 1000 to 3000. The rest is the main one's.
+  expect(1295 + 4000 * tan(10)).toBeGreaterThan(2000);
+  const low = ((850 + 1850 + 8700) * 500) / tan(40) + (2000 * 100) / tan(20);
+  expect(low / 1e6).toBeCloseTo(7.34, 2);
+  const bare = room(src.replace(/ dormer up .*/, ""), "hall").bands!.from_1_to_2_m2;
+  for (const [name, turn] of TURNS) {
+    const got = room(turnDormers(turnedPlan(src, turn), turn), "hall").bands!.from_1_to_2_m2;
+    expect(Math.abs(got - low / 1e6), name).toBeLessThan(0.011);
+    expect(got, name).toBeLessThan(bare);
+  }
+});
+
+it.each([
+  // The main plane, 1720 + v tan 40°, is as high as the wing's, 1900 + (v + 4000) tan 15°.
+  ["a mono-pitch wing", 7350, 6041.71, 3559.06],
+  // At x 4200 the wing is 1350 in from its face, 2800 + 1350 tan 22° up; the dormer, 3300 + v tan 5°, is as high there.
+  ["a narrow dormer inside a wing", 4200, 4369.33, 3345.44],
+  // The dormer's foot, clear of the wing: 3900 + v tan 2° = 1720 + v tan 40°.
+  ["a dormer higher than the wing's ridge", 8500, 6560.84, 3994.67],
+] as const)("%s: a corner by hand", (name, x, y, z) => {
+  const v = y - 3850;
+  const c = DORMER_CASES[name]!;
+  const planes: Record<string, [number, number]> = {
+    "a mono-pitch wing": [1720 + v * tan(40), 1900 + (v + 4000) * tan(15)],
+    "a narrow dormer inside a wing": [2800 + 1350 * tan(22), 3300 + v * tan(5)],
+    "a dormer higher than the wing's ridge": [1720 + v * tan(40), 3900 + v * tan(2)],
+  };
+  for (const h of planes[name]!) expect(Math.abs(h - z)).toBeLessThan(0.01);
+  const corners = [...roofValleys(resolved(dormerCase(c))).surfaces.values()].flatMap((all) =>
+    all.filter((s) => s.kind === "roof").flatMap((s) => s.ring.map((p, i) => ({ ...p, z: s.z[i]! }))),
+  );
+  const at = corners.filter((p) => Math.hypot(p.x - x, p.y - y) < 0.01);
+  expect(at.length).toBeGreaterThan(1);
+  for (const p of at) expect(Math.abs(p.z - z)).toBeLessThan(0.01);
 });
 
 describe("an end at an exact place", () => {
@@ -177,6 +220,19 @@ it("a dormer with no ceiling leaves only its own floor without a lining, not the
   expect(room(src, "bath")).toMatchObject({ floor_m2: 12.54, bands: { from_2_m2: 12.54 } });
   expect(room(src, "bath").uncovered_m2).toBeUndefined();
   expect(room(src, "study").uncovered_reason).toBe("no-lining");
+});
+
+it("under a dormer with no ceiling the wing's lining counts where the wing's roof is the higher one", () => {
+  const src = dormerAtWing(6000).replace(" pitch 5 ceiling 2400", " pitch 5");
+  // The two roofs are as high as each other v tan 5° / tan 22° in from the wing's face, x 4850. The dormer's shows past
+  // the bath's edge, x 5050, in a triangle up to its foot.
+  const foot = 1080 / (tan(40) - tan(5));
+  const run = tan(5) / tan(22);
+  const bare = ((foot * run - 200) * (foot - 200 / run)) / 2 / 1e6;
+  expect(bare).toBeCloseTo(0.03, 2);
+  const bath = room(src, "bath");
+  expect(Math.abs(bath.uncovered_m2! - bare)).toBeLessThan(0.006);
+  expect(Math.abs(bath.bands!.from_2_m2 - (12.54 - bare))).toBeLessThan(0.011);
 });
 
 describe("a dormer of the wing itself, up to the main roof", () => {

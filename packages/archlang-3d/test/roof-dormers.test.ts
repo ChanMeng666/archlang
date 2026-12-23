@@ -489,6 +489,48 @@ describe("a dormer that ends under a wing's roof (card RM9.461)", () => {
     30_000,
   );
 
+  it("a dormer the wing's roof hides whole is not reported as left out, nor as built", () => {
+    const hidden = dormerCase({
+      ...DORMER_CASES["a narrow dormer inside a wing"]!,
+      dormer: { from: 4200, to: 5400, eaves: 2500, pitch: 5 },
+    });
+    const [mesh, plain] = [hidden, hidden.replace(/ dormer up .*/, "")].map((s) => buildMesh(sceneOf(s))) as [
+      Mesh3D,
+      Mesh3D,
+    ];
+    expect(rows(mesh, "roof-dormer-not-drawn")).toEqual([]);
+    expect(rows(mesh, "roof-dormer-from-planes")).toEqual([]);
+    expect(rows(mesh, "roof-valley-from-planes")).toEqual(rows(plain, "roof-valley-from-planes"));
+    expect(mesh.nodes).toEqual(plain.nodes);
+  });
+
+  it("where the main roof's dormers are past the budget, a wing written after it keeps its own", () => {
+    const many = Array.from(
+      { length: 60 },
+      (_, i) => ` dormer up ${100 + i * 140} ${200 + i * 140} eaves 2800 pitch 5`,
+    );
+    // Each crosses under every dormer.
+    const walls = [4600, 4900, 5200].map((y) => `wall id=p${y} partition thickness 100 { (150,${y}) (8850,${y}) }`);
+    const mesh = buildMesh(
+      sceneOf(`plan "Order" {
+  units mm
+  level 1 "Upper" height 2600 {
+    wall id=main exterior thickness 300 { (0,4000) (9000,4000) (9000,11000) (0,11000) close }
+    wall id=wing exterior thickness 300 { (3000,0) (7000,0) (7000,4000) (3000,4000) close }
+    ${walls.join("\n    ")}
+    room id=r polygon (3000,0) (7000,0) (7000,4000) (3000,4000)
+    roof overhang 400 wall main ridge x pitch 40 eaves 1720${many.join("")}
+    roof overhang 200 wall wing ridge y pitch 22 eaves 2800 dormer left 500 2500 eaves 3100 pitch 5
+  }
+}`),
+    );
+    expect(rows(mesh, "roof-dormer-not-drawn")).toMatchObject([
+      { id: "roof_1", value: { omitted: 60, reason: "exceeds the geometry budget" } },
+    ]);
+    expect(rows(mesh, "roof-dormer-from-planes")).toMatchObject([{ id: "roof_2", field: "dormer_1" }]);
+    expect(rows(mesh, "roof-valley-from-planes")).toEqual([]);
+  }, 30_000);
+
   it("where the dormers are left out, both roofs are built as declared and no valley is claimed", () => {
     const r = adaptPlan(dormerAtWing(), { world: WORLD });
     if (!r.ok) throw new Error(r.refusal.code);

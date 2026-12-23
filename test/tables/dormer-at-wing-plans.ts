@@ -30,9 +30,9 @@ export interface DormerCase {
   /** The main wall's length; it stands from y 4000 to 11000. */
   width: number;
   /** `dormer up` on the main roof: its two coordinates, eaves and pitch. */
-  dormer: { from: number; to: number; eaves: number; pitch: number };
+  dormer: { from: number; to: number; eaves: number; pitch: number; ceiling?: number };
   /** Each wing's two side walls, its slope word, pitch and eaves; it stands from y 0 to 4000. */
-  wings: { x: [number, number]; slope: "ridge y" | "rise down"; pitch: number; eaves: number }[];
+  wings: { x: [number, number]; slope: "ridge y" | "rise down"; pitch: number; eaves: number; ceiling?: number }[];
 }
 const GABLE = { slope: "ridge y", pitch: 22, eaves: 2800 } as const;
 const LOW = { eaves: 2800, pitch: 5 };
@@ -77,6 +77,11 @@ export const DORMER_CASES: Record<string, DormerCase> = {
     dormer: { from: 1000, to: 5000, ...LOW },
     wings: [{ x: [3000, 7000], slope: "rise down", pitch: 15, eaves: 1900 }],
   },
+  "a mono-pitch wing whose lining meets the main one": {
+    width: 9000,
+    dormer: { from: 1000, to: 5000, eaves: 2300, pitch: 20, ceiling: 1900 },
+    wings: [{ x: [3000, 7000], slope: "rise down", pitch: 10, eaves: 1700, ceiling: 1295 }],
+  },
 };
 
 /** The case as a plan `turnedPlan` can turn: the overhangs are 400 and 200, the main roof rises at 40° from 1720. */
@@ -88,14 +93,14 @@ export const dormerCase = ({ width, dormer: d, wings }: DormerCase): string => `
     ${wings
       .map(
         (
-          { x: [a, b], slope, pitch, eaves },
+          { x: [a, b], slope, pitch, eaves, ceiling = eaves - 401 },
           i,
         ) => `wall id=w${i} exterior thickness 300 { (${a},0) (${b},0) (${b},4000) (${a},4000) close }
     room id=r${i} polygon (${a},0) (${b},0) (${b},4000) (${a},4000)
-    roof overhang 200 wall w${i} ${slope} pitch ${pitch} eaves ${eaves} ceiling ${eaves - 401}${slope === "ridge y" ? ` flat ${Math.min(2400, eaves - 251)}` : ""}`,
+    roof overhang 200 wall w${i} ${slope} pitch ${pitch} eaves ${eaves} ceiling ${ceiling}${slope === "ridge y" ? ` flat ${Math.min(2400, eaves - 251)}` : ""}`,
       )
       .join("\n    ")}
-    roof overhang 400 wall main ridge x pitch 40 eaves 1720 ceiling 1500 flat 2400 dormer up ${d.from} ${d.to} eaves ${d.eaves} pitch ${d.pitch} ceiling 2400
+    roof overhang 400 wall main ridge x pitch 40 eaves 1720 ceiling 1500 flat 2400 dormer up ${d.from} ${d.to} eaves ${d.eaves} pitch ${d.pitch} ceiling ${d.ceiling ?? 2400}
   }
 }
 `;
