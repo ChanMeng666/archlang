@@ -5,7 +5,7 @@
  * imports dynamically: Format, Finish, Repair furniture, the DXF and TXT downloads). Each is
  * imported from its declaring module, never through `index.ts`.
  *
- * As an entry of its own it gives this code chunks apart from both what a first use loads
+ * As an entry of its own it gives this code chunks apart from both what a copied prompt reads
  * (`src/first-use-path.ts`) and edit mode's share of the core, so a first use, which mounts the
  * actions before its first render, loads none of it (`firstUsePathBudget`,
  * `playground/e2e/startup-chunks.baseline.json`), and the first press loads it, with lint's chunk

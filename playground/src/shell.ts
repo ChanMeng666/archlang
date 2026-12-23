@@ -30,8 +30,8 @@ export interface ShellCtx {
   whenReady(): Promise<unknown>;
   /** The plan on screen (the sheet's "Start from this plan" links to it). */
   getSource(): string;
-  /** Wire the sheet's chat links (`a[data-chat-host]`), drawn on its first open. */
-  wireChatLinks(links: HTMLAnchorElement[]): void;
+  /** Wire the sheet's chat links (`a[data-chat-host]`) and its Copy for LLM, drawn on its first open. */
+  wireChatLinks(links: HTMLAnchorElement[], copy: HTMLElement | null): void;
   /** The sheet opened: encode the plan for its chat links ahead of a click. */
   prepareChat(): void;
   /** The sheet's Copy for LLM (`#copyLlm`): copy the prompt and say so. */
@@ -138,7 +138,10 @@ export function mountShell(ctx: ShellCtx): Shell {
     sheet ??= import("./make-own.js").then(
       (m) => {
         const s = m.mountSheet(body, { getSource: ctx.getSource });
-        ctx.wireChatLinks([...body.querySelectorAll<HTMLAnchorElement>("a[data-chat-host]")]);
+        ctx.wireChatLinks(
+          [...body.querySelectorAll<HTMLAnchorElement>("a[data-chat-host]")],
+          body.querySelector<HTMLElement>("#copyLlm"),
+        );
         return s;
       },
       () => {

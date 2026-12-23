@@ -76,7 +76,7 @@ export function describeFiles(read, exists, compiler) {
   return exists("index.js") ? new Set([DESCRIBE_ENTRY, ...files]) : files;
 }
 
-/** The build entry whose imports beyond the compiler and describe chunks are the `first-use` chunk (src/first-use-path.ts). */
+/** The build entry whose imports beyond the compiler and describe chunks are the `fix-text` chunk (src/first-use-path.ts). */
 export const FIRST_USE_ENTRY = "first-use-path.js";
 
 /**
@@ -119,12 +119,13 @@ function entryFiles(entry, chunk, read, exists, stop) {
 }
 
 /**
- * The built core's files that make the playground's `first-use` chunk (card 3.18): the chunks
+ * The built core's files that make the playground's `fix-text` chunk (card 3.18): the chunks
  * `first-use-path.js` imports, transitively, that are in neither the compiler chunk nor the
- * `describe` chunk (`loaded`, {@link coreFiles} and {@link describeFiles} together). `first-use-path.js` (src/first-use-path.ts) names the core values a first
- * use loads beyond the compiler: what the header actions import statically (`diagnosticToJson`).
+ * `describe` chunk (`loaded`, {@link coreFiles} and {@link describeFiles} together). `first-use-path.js` (src/first-use-path.ts) names what a
+ * prompt the header actions copy reads beyond the compiler (`diagnosticToJson`), which since card
+ * RM9.447 loads after the first render, through the door playground/src/fix-text.ts.
  * esbuild splits them into chunks by the set of entries that reach each module; vite.config.js
- * puts exactly these files in one chunk, which the actions import. The compile worker's `lint` was
+ * puts exactly these files and the door in one chunk, which the actions import dynamically. The compile worker's `lint` was
  * named there too until card 3.19b; it is {@link lintFiles}'s now, which no view-mode render loads.
  * Pure over `read`/`exists`.
  *
@@ -134,15 +135,15 @@ function entryFiles(entry, chunk, read, exists, stop) {
  * @returns {Set<string>} the relative paths, in walk order
  */
 export function firstUseFiles(read, exists, loaded) {
-  return entryFiles(FIRST_USE_ENTRY, "the first use's chunk", read, exists, loaded);
+  return entryFiles(FIRST_USE_ENTRY, "the fix-text chunk", read, exists, loaded);
 }
 
-/** The build entry whose imports beyond the compiler, describe and first-use chunks are the `lint` chunk (src/lint-path.ts). */
+/** The build entry whose imports beyond the compiler, describe and fix-text chunks are the `lint` chunk (src/lint-path.ts). */
 export const LINT_ENTRY = "lint-path.js";
 
 /**
  * The built core's files that make the playground's `lint` chunk (card 3.19b): the chunks
- * `lint-path.js` imports, transitively, that are in none of the compiler, `describe` and `first-use`
+ * `lint-path.js` imports, transitively, that are in none of the compiler, `describe` and `fix-text`
  * chunks (`loaded`, {@link coreFiles}, {@link describeFiles} and {@link firstUseFiles} together). `lint-path.js`
  * (src/lint-path.ts) names `lint`, which no view-mode render runs. vite.config.js puts exactly these
  * files in one chunk with the playground's door to them (playground/src/lint-core.ts), which edit
@@ -152,7 +153,7 @@ export const LINT_ENTRY = "lint-path.js";
  *
  * @param {(rel: string) => string} read the text of a file under dist/, by its relative path
  * @param {(rel: string) => boolean} exists whether that file exists
- * @param {ReadonlySet<string>} loaded the compiler, describe and first-use chunks' files
+ * @param {ReadonlySet<string>} loaded the compiler, describe and fix-text chunks' files
  * @returns {Set<string>} the relative paths, in walk order
  */
 export function lintFiles(read, exists, loaded) {

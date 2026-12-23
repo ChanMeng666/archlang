@@ -4,8 +4,10 @@ import { splitLabel } from "../src/plan-label.js";
 import {
   BROKEN_PLAN,
   DEFAULT_PLAN,
+  emulateConnection,
   enterEdit,
   pickPlan,
+  SAVE_DATA,
   shareHash,
   waitForPlan,
   watchForProblems,
@@ -337,25 +339,17 @@ test.describe("boot without JavaScript", { tag: "@prod" }, () => {
 
 /**
  * Every request for the compiler's chunk, the example sources' (card MP5) or the header actions',
- * which the idle import warms with the core's lazy chunk they import (card RM0.7f).
+ * which the idle import warms (card RM0.7f), or the fix texts a copied prompt quotes (card RM9.447).
  */
 function watchCompiler(page: Page): string[] {
   const seen: string[] = [];
   page.on("request", (r) => {
-    if (/\/assets\/(?:compiler|examples|actions)-[^/]+\.js(?:\?.*)?$/.test(r.url())) seen.push(r.url());
+    if (/\/assets\/(?:compiler|examples|actions|fix-text)-[^/]+\.js(?:\?.*)?$/.test(r.url())) seen.push(r.url());
   });
   return seen;
 }
 const COMPILER_CHUNK = /\/assets\/compiler-[^/]+\.js(?:\?.*)?$/;
 const ACTIONS_CHUNK = /\/assets\/actions-[^/]+\.js(?:\?.*)?$/;
-
-/** Emulate a connection (`navigator.connection`, the Network Information API main.ts reads). */
-async function emulateConnection(page: Page, connection: { saveData: boolean; effectiveType: string }) {
-  await page.addInitScript((c) => {
-    Object.defineProperty(Navigator.prototype, "connection", { configurable: true, get: () => c });
-  }, connection);
-}
-const SAVE_DATA = { saveData: true, effectiveType: "4g" };
 
 /**
  * Card MP5 (ruling MP-D4): a visit on the built-in plan pays only for what it uses. The page holds
@@ -402,7 +396,7 @@ test.describe("boot without compiling (card MP5)", { tag: "@prod" }, () => {
       seen.some((u) => COMPILER_CHUNK.test(u)),
       "the idle import fetched the compiler",
     ).toBe(true);
-    // …and the header actions, with the core's lazy chunk they import (card RM0.7f), so the first
+    // …and the header actions, (card RM0.7f), so the first
     // use after an idle visit renders without waiting on them.
     expect(
       seen.some((u) => ACTIONS_CHUNK.test(u)),

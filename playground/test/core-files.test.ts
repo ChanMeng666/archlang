@@ -102,7 +102,7 @@ describe("coreFiles (vite.config.js's compiler chunk)", () => {
 
   it("firstUseFiles is first-use-path.js's imports, transitively, stopping at the compiler chunk's files", () => {
     // Card 3.18: diagnosticToJson and lint in two dist chunks (their entry sets differ) still make
-    // one `first-use` chunk; what only a press or edit mode reaches is not in it.
+    // one `fix-text` chunk; what only a press or edit mode reaches is not in it.
     const files = {
       "index.js":
         'import { compile } from "./chunk-A.js";\nimport { d } from "./chunk-D.js";\nexport { compile, d };\n',
@@ -139,9 +139,9 @@ describe("coreFiles (vite.config.js's compiler chunk)", () => {
     ).toThrow(/dist\/chunk-L\.js re-exports/);
   });
 
-  it("lintFiles is lint-path.js's imports, transitively, stopping at the compiler and first-use chunks' files", () => {
-    // Card 3.19b: lint's own chunks make the `lint` chunk; what the compiler or the first use has
-    // loaded already is theirs, and what only a press reaches is in neither.
+  it("lintFiles is lint-path.js's imports, transitively, stopping at the compiler and fix-text chunks' files", () => {
+    // Card 3.19b: lint's own chunks make the `lint` chunk; what the compiler or the fix-text
+    // chunk holds is theirs, and what only a press reaches is in neither.
     const files = {
       "index.js":
         'import { compile } from "./chunk-A.js";\nimport { d } from "./chunk-D.js";\nimport { lint } from "./chunk-L.js";\nexport { compile, d, lint };\n',
@@ -294,11 +294,12 @@ describe("coreFiles (vite.config.js's compiler chunk)", () => {
     expect(from('import { describe, diagnosticToJson } from "archlang";')).toEqual(["archlang"]);
   });
 
-  it("src/first-use-path.ts names exactly what the header actions and the compile job take from the core beyond the door", () => {
-    // Card EB.2: a name the actions or the compile worker import from `archlang` without the entry
-    // would sit in a core chunk with edit mode's code, which a first use would then load with them
-    // (firstUsePathBudget counts it); a name the entry keeps after they drop it holds code there for
-    // nobody. Names the compiler and describe doors serve (compile, describe, …) are those chunks'.
+  it("a first use takes nothing from the core beyond the doors, and src/first-use-path.ts names exactly what the fix-text door re-exports", () => {
+    // Cards EB.2 and RM9.447: a name the actions or the compile worker import from `archlang` would
+    // sit in a core chunk a first use then loads with them (firstUsePathBudget counts it). What the
+    // actions read after the first render comes through their lazy door, fix-text.ts, and a name that
+    // door and the entry do not share would sit with edit mode's code, or hold code there for nobody.
+    // Names the compiler and describe doors serve (compile, describe, …) are those chunks'.
     // Read from both modules and every playground module they import statically (share.ts,
     // snapshots.ts, raster-export.ts, …), which the bundler puts on the same path.
     const SRC = join(REPO, "playground/src");
@@ -327,7 +328,20 @@ describe("coreFiles (vite.config.js's compiler chunk)", () => {
     const door = new Set([...reexported(text("compiler.ts")), ...reexported(text("describe-core.ts"))]);
     const used = [...new Set([...reached].flatMap(imported))];
     const entry = reexported(readFileSync(join(REPO, "src/first-use-path.ts"), "utf8"));
-    expect(used).toContain("diagnosticToJson");
+    const fixText = reexported(text("fix-text.ts"));
+    expect(fixText).toContain("diagnosticToJson");
+    expect([...entry].sort()).toEqual([...fixText].sort());
+    // Imported by nothing a first use runs, and dynamically by the actions alone.
+    expect(reached.has("fix-text.ts"), "fix-text.ts is imported dynamically only").toBe(false);
+    const importers = readdirSync(SRC)
+      .filter((f) => /\.[jt]s$/.test(f))
+      .filter((f) =>
+        /\bfrom\s*"\.\/fix-text\.js"|(?<!\btypeof\s+)\bimport\s*\(\s*"\.\/fix-text\.js"\s*\)/.test(text(f)),
+      );
+    expect(importers).toEqual(["actions.ts"]);
+    expect(text("actions.ts")).not.toMatch(/\bfrom\s*"\.\/fix-text\.js"/);
+    // The probe is live: it reads the value a module does import from the core.
+    expect(imported("checks-panel.ts")).toContain("diagnosticToJson");
     // The door's names are subtracted below, so the other `describe` would pass there unseen.
     expect(used, "describe comes from the door, never from archlang").not.toContain("describe");
     // Card 3.18: what the actions run only on a press comes through their lazy door, never here.
@@ -336,7 +350,8 @@ describe("coreFiles (vite.config.js's compiler chunk)", () => {
     // Card 3.19b: the compile job's `lint` loads with the editor, through lint-core.ts, never here.
     expect(reached.has("lint-core.ts"), "the actions and the compile job do not import lint-core.ts").toBe(false);
     expect(used).not.toContain("lint");
-    expect(entry.sort()).toEqual(used.filter((n) => !door.has(n)).sort());
+    // Was `diagnosticToJson` until card RM9.447: the first use now takes nothing beyond the doors.
+    expect(used.filter((n) => !door.has(n))).toEqual([]);
   });
 
   it("src/lint-path.ts names exactly what lint-core.ts re-exports, which edit mode alone imports and the compile job loads by URL", () => {
