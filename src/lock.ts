@@ -186,7 +186,10 @@ function compareLocks(
         ? row
         : a?.resolved && b?.resolved
           ? geometryChange(a.resolved, b.resolved)
-          : undefined;
+          : a && b
+            ? undefined
+            : // On one side only, whatever `changed` lists: it leaves out a roof marked for demolition.
+              { id, kind: (a ?? b)!.kind, change: a ? "removed" : "added", detail: a ? "removed" : "added" };
     if (!c) continue;
     const kind = word((b ?? a)!.kind);
     const swung = a?.swing !== undefined && b?.swing !== undefined && a.swing !== b.swing;

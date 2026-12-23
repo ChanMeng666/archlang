@@ -429,6 +429,13 @@
           "const": true,
           "description": "The plan writes this wall's own height; absent when it takes its storey's."
         },
+        "line": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pt"
+          },
+          "description": "The wall's centreline as written, an arc in chords, a closed wall's back at its first point. Only on a storey with a flat roof that follows no wall."
+        },
         "thickness": {
           "$ref": "#/$defs/um"
         },
@@ -503,6 +510,16 @@
         },
         "slide": {
           "enum": ["left", "right", "both"]
+        },
+        "open": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "How far the plan draws a sliding, glazed_sliding, barn or pocket door open."
+        },
+        "mirror": {
+          "const": true,
+          "description": "A sliding or glazed_sliding door a place reflects: its panels swap tracks."
         }
       }
     },
@@ -768,6 +785,10 @@
         },
         "ring": {
           "$ref": "#/$defs/ring"
+        },
+        "wall": {
+          "$ref": "#/$defs/id",
+          "description": "The wall of this level a flat roof overhang follows, as the core's describe() names it (depends). Absent on a roof polygon."
         },
         "provenance": {
           "$ref": "#/$defs/provenance"

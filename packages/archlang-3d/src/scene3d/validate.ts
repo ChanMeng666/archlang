@@ -88,6 +88,10 @@ const slabUm: Check = (v, p, out) => {
 const treadCount: Check = (v, p, out) => {
   if (!Number.isInteger(v) || (v as number) < 1) fail(out, p, "must be an integer of at least 1");
 };
+/** A share of a whole, 0 to 1 (how far a door stands open). */
+const share: Check = (v, p, out) => {
+  if (typeof v !== "number" || !(v >= 0 && v <= 1)) fail(out, p, "must be a number from 0 to 1");
+};
 /** A place in a collection: a whole number, at least 0. */
 const index: Check = (v, p, out) => {
   if (!Number.isInteger(v) || (v as number) < 0) fail(out, p, "must be an integer of at least 0");
@@ -110,7 +114,7 @@ const wall = object(
     thickness: integer,
     cuts: array(string),
   },
-  { category: string, material: string, heightAuthored: oneOf(true), followsRoof: boolean },
+  { category: string, material: string, heightAuthored: oneOf(true), line: array(pt), followsRoof: boolean },
 );
 
 const LEVEL_COLLECTIONS: Record<string, Check> = {
@@ -136,6 +140,8 @@ const LEVEL_COLLECTIONS: Record<string, Check> = {
         hinge: oneOf("left", "right"),
         swing: oneOf("in", "out"),
         slide: oneOf("left", "right", "both"),
+        open: share,
+        mirror: oneOf(true),
       },
     ),
   ),
@@ -170,6 +176,7 @@ const LEVEL_COLLECTIONS: Record<string, Check> = {
     object(
       { id, source, form: oneOf("flat", "gable", "mono", "edges"), ring, provenance },
       {
+        wall: id,
         planes: array(
           object(
             {
@@ -277,6 +284,9 @@ function references(v: Obj, out: ValidationIssue[]): void {
       for (const k of ["planes", "fields"])
         if (k in r !== (r.form !== "flat"))
           fail(out, `${at}/${k}`, r.form === "flat" ? "a flat roof has none" : "is required on a pitched roof");
+      if ("wall" in r && r.form !== "flat") fail(out, `${at}/wall`, "a pitched roof has none");
+      else if ("wall" in r && !walls.has(String(r.wall)))
+        fail(out, `${at}/wall`, `names no wall of this level ("${String(r.wall)}")`);
       (Array.isArray(r.planes) ? r.planes : []).forEach((p, j) => {
         if (!isObj(p) || !Array.isArray(p.ring)) return;
         for (const k of ["z", "edges"])
