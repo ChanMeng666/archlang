@@ -13,7 +13,8 @@ import { worldOf } from "../src/lib-world.js";
 
 const read = (rel: string) => readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8").replace(/\r\n?/g, "\n");
 const KIT = read("examples/showcase/kit-of-parts.arch");
-const STUDIO = read("examples/studio.arch");
+/** Clean, and imports nothing. */
+const CLEAN = read("examples/laneway-house.arch");
 const NO_WINDOW = KIT.replace(/^ *window casement on r_bed2\.top.*\n/m, "");
 
 /** The slice of an element the panel touches. */
@@ -110,7 +111,7 @@ describe("the Checks panel and the drawing's library (RM9.356)", () => {
   });
 
   it("a plan that does not compile never stands under an old clean verdict, and names an unread import", () => {
-    panel.overlay(drawing(STUDIO), STUDIO, null, undefined);
+    panel.overlay(drawing(CLEAN), CLEAN, null, undefined);
     expect(head()).toBe(FOUND_NOTHING);
     panel.broken(false, []);
     expect(head()).toBe("Checks · default rules");
@@ -118,7 +119,7 @@ describe("the Checks panel and the drawing's library (RM9.356)", () => {
     panel.broken(true, ['Cannot resolve imported module "lib/nope.arch"']);
     expect(list()).toContain("lib/nope.arch");
     // The same source, drawn again: checked again.
-    panel.overlay(drawing(STUDIO), STUDIO, null, undefined);
+    panel.overlay(drawing(CLEAN), CLEAN, null, undefined);
     expect(head()).toBe(FOUND_NOTHING);
   });
 
