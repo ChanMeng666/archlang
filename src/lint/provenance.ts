@@ -204,6 +204,7 @@ const DEFAULTS: Readonly<Record<string, RuleProvenance>> = /* @__PURE__ */ pure(
   roomAreaFloorMode: conv('"at-least-generic" whenever a profile or the caller sets minRoomAreaM2'),
   assumeDwelling: CONVENTION,
   seatTableReachMm: CONVENTION,
+  frontBodyDepthMm: conv("An adult's depth, front to back; ArchLang's own figure, read from no source."),
   minDoubleBedroomAreaM2: OFF,
   minDoubleBedroomShortSideMm: OFF,
   minMainDoubleBedroomShortSideMm: OFF,

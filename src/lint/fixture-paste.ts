@@ -50,13 +50,17 @@ import { wallIntrusionDepth } from "../geometry/wall-intrusion.js";
 import type { RFurniture, RRoom } from "../ir.js";
 import { fmt2 } from "../num-format.js";
 import { backEdgeOfDeg } from "../algebra/d4.js";
-import type { Strip } from "../furniture-relation.js";
-import { clearancesClear, roomOf, wcWorld } from "./clearance-measure.js";
+import { clearStrips, polygonStandoff, type Strip, wallBody } from "../furniture-relation.js";
+import { clearancesClear, curvedNear, isWc, roomOf, wcWorld } from "./clearance-measure.js";
 import { wcZoneClear } from "./wc-front-zone.js";
 import type { LintContext } from "./context.js";
-import { WALL_COLLISION_SLACK_MM } from "./measure.js";
+import { frontGapMm, WALL_COLLISION_SLACK_MM } from "./measure.js";
 
 export { WALL_COLLISION_SLACK_MM } from "./measure.js";
+
+/** How {@link pasteFixture} slides a position along its edge: steps of this many mm, this many each way. */
+const SLIDE_MM = 50;
+const SLIDE_STEPS = 8;
 
 /** The anchors tried on each edge: the edge's middle, then its two corners. */
 const EDGE_ANCHORS: Readonly<Record<RectEdge, readonly FurnitureAnchor[]>> = {
@@ -66,31 +70,78 @@ const EDGE_ANCHORS: Readonly<Record<RectEdge, readonly FurnitureAnchor[]>> = {
   right: ["right", "top-right", "bottom-right"],
 };
 
-/** Only these three families check wall-backed appliances as well as free-standing pieces. */
+/** Only these three families check wall-backed pieces as well as free-standing pieces. */
 export function checksAppliances(category: string): boolean {
   const family = canonicalFixture(category);
   return family === "kitchen_sink" || family === "basin" || family === "wc";
 }
 
-// Share the catalogue aliases. Compact worktop runs and neighbouring sanitary fixtures stay exempt.
 const WALL_APPLIANCES = new Set(["washer", "dryer", "dishwasher", "fridge", "stove"]);
 
-/** Across the front, use the 1 mm tolerance of rectsOverlap so butted units stay clear.
- *  In depth, even a 1 mm shortfall matters. Ignore only floating-point noise there. */
-export function blocksFront(
-  zone: BBox,
-  rotate: number | undefined,
-  appliances: boolean,
-  category: string,
-  rect: BBox,
-): boolean {
-  if (!appliances) return !requiresWall(category) && rectsOverlap(zone, rect);
+/** Fixed pieces that block a sink, basin or WC only when nobody can get in front of it
+ *  ({@link LintRuleset.frontBodyDepthMm}). A water heater or boiler may hang on the wall, so neither is here. */
+const FIXED_PIECES = new Set([
+  "wc",
+  "basin",
+  "bidet",
+  "urinal",
+  "shower",
+  "bathtub",
+  "laundry_sink",
+  "kitchen_sink",
+  "counter",
+]);
+
+/** A fixture whose front is measured: its footprint, quarter-turn and category. */
+type FrontOf = Pick<RFurniture, "at" | "size" | "rotate" | "category">;
+
+/** Whether a wall crosses the middle of the fixture's front strip nearer than `gap`. A curved wall
+ *  in the strip counts: which side of it the other piece stands on is not measured. */
+function walledOff(ctx: LintContext, f: FrontOf, clear: number, gap: number): boolean {
+  const [front] = clearStrips(rectOf(f), f.rotate, "front", clear);
+  const mid = (front!.lo + front!.hi) / 2;
+  const line = { ...front!, lo: mid - 1, hi: mid + 1 };
+  if (curvedNear(ctx.wallSegs, [line])) return true;
+  return ctx.wallSegs.some((seg) => {
+    const body = wallBody(seg);
+    const at = body === null ? null : polygonStandoff(line, body);
+    return at !== null && at < gap;
+  });
+}
+
+/**
+ * Does a piece of `category` at `rect` block the front of `f`, `clear` deep?
+ *
+ * Across the front, use the 1 mm tolerance of rectsOverlap so butted units stay clear. In depth,
+ * even a 1 mm shortfall matters: ignore only floating-point noise there.
+ *
+ * In front of a sink, basin or WC an appliance blocks as soon as it enters the strip. Another
+ * sanitary fixture or a worktop often does so in a compact room and leaves the fixture usable from
+ * the side, so it blocks only when it leaves less than a body's depth at the middle of the front,
+ * with no wall between the two (card RM9.438). A person on a WC cannot move aside, so a piece whose
+ * edge is on the pan's centreline counts. At a sink or basin it must pass the middle: up to there,
+ * half the front is free to stand at.
+ */
+export function blocksFront(ctx: LintContext, f: FrontOf, clear: number, category: string, rect: BBox): boolean {
+  const zone = frontClearanceRect(f, clear);
+  if (!checksAppliances(f.category)) return !requiresWall(category) && rectsOverlap(zone, rect);
   if (cutPlaneLayer(category) !== "body") return false;
   if (!requiresWall(category)) return rectsOverlap(zone, rect);
-  if (!WALL_APPLIANCES.has(canonicalFixture(category) ?? category)) return false;
   const { ox, oy } = rectOverlapAmounts(zone, rect);
-  const back = backEdgeOfDeg(rotate);
-  return back === "top" || back === "bottom" ? ox > 1 && oy > VERTEX_EPS : oy > 1 && ox > VERTEX_EPS;
+  const back = backEdgeOfDeg(f.rotate);
+  const upright = back === "top" || back === "bottom";
+  if (!(upright ? ox > 1 && oy > VERTEX_EPS : oy > 1 && ox > VERTEX_EPS)) return false;
+  const family = canonicalFixture(category) ?? category;
+  if (WALL_APPLIANCES.has(family)) return true;
+  const body = ctx.rules.frontBodyDepthMm;
+  if (body === null || !FIXED_PIECES.has(family)) return false;
+  const mid = upright ? zone.x + zone.w / 2 : zone.y + zone.h / 2;
+  const lo = upright ? rect.x : rect.y;
+  const hi = lo + (upright ? rect.w : rect.h);
+  const touch = isWc(f.category) ? VERTEX_EPS : -VERTEX_EPS;
+  if (mid <= lo - touch || mid >= hi + touch) return false;
+  const gap = frontGapMm(rectOf(f), zone, rect, clear);
+  return gap < body - VERTEX_EPS && !walledOff(ctx, f, clear, gap);
 }
 
 /**
@@ -129,14 +180,12 @@ export function placementClear(
   // Check the proposed piece's front, then every existing front it could block.
   const clearance = frontClearanceMm(category);
   if (clearance > 0) {
-    const front = frontClearanceRect({ at: { x: fr.x, y: fr.y }, size: { w: fr.w, h: fr.h }, rotate }, clearance);
-    const appliances = checksAppliances(category);
-    if (others.some((f) => blocksFront(front, rotate, appliances, f.category, rectOf(f)))) return false;
+    const piece = { at: { x: fr.x, y: fr.y }, size: { w: fr.w, h: fr.h }, rotate, category };
+    if (others.some((f) => blocksFront(ctx, piece, clearance, f.category, rectOf(f)))) return false;
   }
   for (const f of others) {
     const c = frontClearanceMm(f.category);
-    if (c > 0 && blocksFront(frontClearanceRect(f, c), f.rotate, checksAppliances(f.category), category, fr))
-      return false;
+    if (c > 0 && blocksFront(ctx, f, c, category, fr)) return false;
   }
   // The clearance family (PS2.11a/b/e, PS2.46): a WC's sides, a piece beside a WC, a tall unit or a
   // hob over a window, a hob with a tall unit beside it.
@@ -195,14 +244,17 @@ export function pasteFixture(
   const box = ctx.roomRects.get(room.id);
   // On the room's floor, its back on a wall (what `W_FIXTURE_FLOATING`/`_BACK_TO_ROOM` read),
   // and clear of everything else.
-  const fits = (fr: BBox, edge: RectEdge) =>
+  const fits = (fr: BBox, edge: RectEdge, by = ctx) =>
     box !== undefined &&
     rectInRoomBox(fr, box) &&
     backingWallForRoomEdge(fr, edge, ctx.ir.walls, ctx.rules.fixtureWallTolMm, ctx.wallSegs) !== null &&
-    placementClear(ctx, fr, category, rotateForBackEdge(edge)) &&
+    placementClear(by, fr, category, rotateForBackEdge(edge)) &&
     (!zone || zoneClearIn(ctx, room, fr, category, rotateForBackEdge(edge)));
   let walled = false;
   let offGrid = false;
+  // The anchored positions only a fixed piece's front refuses ({@link blocksFront}, RM9.438).
+  const loose: LintContext = { ...ctx, rules: { ...ctx.rules, frontBodyDepthMm: null } };
+  const refused: { edge: RectEdge; fr: BBox }[] = [];
 
   if (!room.poly && room._unplaced !== true) {
     const rect = { x: room.at.x, y: room.at.y, w: room.size.w, h: room.size.h };
@@ -247,6 +299,27 @@ export function pasteFixture(
             rect: { x, y, w, h },
             rotate: rotateForBackEdge(edge),
           };
+        if (fits({ x, y, w, h }, edge, loose)) refused.push({ edge, fr: { x, y, w, h } });
+      }
+    }
+    // Such a position is slid along its edge, nearest first, to stand clear of that front.
+    for (const { edge, fr } of refused) {
+      const across = edge === "top" || edge === "bottom";
+      for (let k = 1; k <= SLIDE_STEPS; k++) {
+        for (const by of [-k * SLIDE_MM, k * SLIDE_MM]) {
+          const at = across ? { ...fr, x: fr.x + by } : { ...fr, y: fr.y + by };
+          const start = across ? at.x : at.y;
+          const span = across ? at.w : at.h;
+          const back = againstEdgeBack(ctx, rect, edge, start, start + span);
+          const stands = across ? (edge === "top" ? at.y : at.y + at.h) : edge === "left" ? at.x : at.x + at.w;
+          if (back === null || Math.abs(back - stands) > VERTEX_EPS || !fits(at, edge)) continue;
+          const offset = start + span / 2 - (across ? rect.x : rect.y);
+          return {
+            stmt: `furniture ${category} against ${room.id}.${edge} offset ${fmt2(offset)} size ${fmt2(along)}x${fmt2(depth)} in ${room.id}`,
+            rect: at,
+            rotate: rotateForBackEdge(edge),
+          };
+        }
       }
     }
     return { failure: walled ? "no-room" : "no-wall" };

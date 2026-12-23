@@ -101,7 +101,8 @@ export const furnitureOverlap: LintRule = {
 };
 
 /**
- * A wall-backed appliance can block the front of a sink, basin or WC. Other fixtures
+ * A wall-backed appliance can block the front of a sink, basin or WC, and so can a sanitary
+ * fixture or worktop that leaves nobody room to get there ({@link blocksFront}). Other fixtures
  * retain the free-standing check.
  *
  * The message states the catalogued clearance, the depth actually left, and the
@@ -118,7 +119,8 @@ export const furnClearance: LintRule = {
   layer: "validity",
   stage: "fixtures",
   codes: ["W_FURN_CLEARANCE"],
-  check({ furniture, at }: LintContext): Diagnostic[] {
+  check(ctx: LintContext): Diagnostic[] {
+    const { furniture, at } = ctx;
     const out: Diagnostic[] = [];
     for (const f of furniture) {
       const clear = frontClearanceMm(f.category);
@@ -134,7 +136,7 @@ export const furnClearance: LintRule = {
       for (const g of furniture) {
         if (g === f || isUnderlay(g.category)) continue;
         const rect = rectOf(g);
-        if (!blocksFront(zone, f.rotate, appliances, g.category, rect)) continue;
+        if (!blocksFront(ctx, f, clear, g.category, rect)) continue;
         // W_FURNITURE_OVERLAP already names this pair. Keep looking for a separate
         // obstruction, and leave placementClear's checks on both footprints intact.
         if (appliances && furnitureCollides(f, g)) continue;
