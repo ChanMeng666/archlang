@@ -79,6 +79,8 @@ export interface RoofStop {
   level: number;
   /** The roof's id. */
   roof: string;
+  /** Under the roof's wall dormers only (card RM9.430): which of them, from 1. The rest of the roof has a stop of its own. */
+  dormer?: number;
   /** The one height (µm, on the scene's z). */
   at: Um;
   /** Nothing that follows a roof on its storey is left: those walls and posts are inside it. A wall with its own height is not asked. */
@@ -108,6 +110,7 @@ interface Piece {
 
 interface Cover {
   roof: Roof;
+  dormer?: number;
   field: RoofField;
   region: Polygon[];
 }
@@ -199,22 +202,38 @@ export class SolidSink {
     if (!this.sloped) return;
     this.sloped = false;
     const covers: Cover[] = roofs.flatMap((r) => {
-      const field = roofField([r]);
-      return field ? [{ roof: r, field, region: (r.planes ?? []).map((p) => ({ outer: p.ring })) }] : [];
+      const cover = (planes: Roof["planes"], dormer?: number): Cover[] => {
+        const field = roofField([planes === r.planes ? r : { ...r, planes }]);
+        const region = (planes ?? []).map((p) => ({ outer: p.ring }));
+        return field ? [{ roof: r, ...(dormer ? { dormer } : {}), field, region }] : [];
+      };
+      const dormers = r.planes?.filter((p) => p.dormer) ?? [];
+      if (!dormers.length) return cover(r.planes);
+      // Each dormer's front goes up to its own eaves: a height a dormer, and one for the rest of the roof.
+      return [...cover(r.planes?.filter((p) => !p.dormer)), ...dormers.flatMap((p, k) => cover([p], k + 1))];
     });
     // A carried roof can have the same id as a local one. Use the actual roof from the mesh field.
-    const index = new Map(covers.map((c, i) => [c.roof, i] as const));
-    const owner = (p: WallPart) => {
-      const i = p.roof && index.get(p.roof);
-      return i === undefined ? [] : [i];
-    };
+    const index = new Map<Roof, number[]>();
+    covers.forEach((c, i) => {
+      index.set(c.roof, [...(index.get(c.roof) ?? []), i]);
+    });
     const regions = covers.map((c) => c.region);
+    /** The part of a wall one roof takes, whole; where that roof has dormers, in the pieces under each. */
+    const owned = (p: WallPart): Piece[] => {
+      const at = (p.roof && index.get(p.roof)) ?? [];
+      if (at.length < 2) return [{ ...p, roofs: at }];
+      const pieces = split(
+        p.poly,
+        at.map((i) => regions[i] as Polygon[]),
+      );
+      return pieces.map((q) => ({ ...q, roofs: q.roofs.map((k) => at[k] as number) }));
+    };
     const follower = (n: MeshNode): Made[] => this.known(n).filter((m) => m.follows);
     const standing = nodes.filter((n) => n.extras.status !== "demolish" && follower(n).length > 0);
     /** A post belongs whole to the roof its centre is under, as the mesh builds it; a wall is cut where roofs end. */
     const piecesOf = (n: MeshNode, poly: Polygon): Piece[] => {
       const parts = this.parts.get(poly);
-      if (parts?.length) return parts.map((p) => ({ ...p, roofs: owner(p) }));
+      if (parts?.length) return parts.flatMap(owned);
       if (n.kind !== "column") return split(poly, regions);
       const xs = poly.outer.map((p) => p[0]);
       const ys = poly.outer.map((p) => p[1]);
@@ -280,7 +299,7 @@ export class SolidSink {
       }
       // What fills an opening stops where the wall round it does, its casing past the cut too.
       const over =
-        this.lintels.get(o.id)?.flatMap((parts) => parts.flatMap(owner)) ??
+        this.lintels.get(o.id)?.flatMap((parts) => parts.flatMap(owned).flatMap((p) => p.roofs)) ??
         split({ outer: o.cut }, regions).flatMap((p) => p.roofs);
       const at = lowest(host, over);
       this.keep(n, (m) => [{ poly: m.poly, at }]);
@@ -289,7 +308,13 @@ export class SolidSink {
     covers.forEach((c, k) => {
       const at = stops[k] as number;
       if (at < Number.POSITIVE_INFINITY)
-        this.roofStops.push({ level: lv.level, roof: c.roof.id, at, inside: !left && at === lv.elevation });
+        this.roofStops.push({
+          level: lv.level,
+          roof: c.roof.id,
+          ...(c.dormer ? { dormer: c.dormer } : {}),
+          at,
+          inside: !left && at === lv.elevation,
+        });
     });
   }
 

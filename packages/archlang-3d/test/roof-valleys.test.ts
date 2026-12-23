@@ -440,7 +440,8 @@ describe("the boards over a low main wall, by themselves", () => {
       { id: "main", plan: [{ outer: [...front, ...comb] }], top: 1250e3 },
       { id: "wing", plan: lv.walls.find((w) => w.id === "wing")!.footprint },
     ];
-    return (above?: StoreyOver, allowance?: SlabCuts) => cheekBoards(main, [wing], walls, 0, above, allowance);
+    return (above?: StoreyOver, allowance?: SlabCuts) =>
+      cheekBoards(main, [wing], walls, 0, above, allowance ?? new SlabCuts());
   };
 
   it("never cut the main wall itself, whose corners can be any number: its square would be paid per cheek", () => {

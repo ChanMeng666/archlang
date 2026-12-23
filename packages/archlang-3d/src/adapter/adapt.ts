@@ -289,6 +289,8 @@ export function adaptPlan(source: string, opts: AdaptOptions = {}): AdaptResult 
   // each roof as the plan declares it, one passing through the other.
   const roofValleys = (core as Partial<typeof core>).roofValleys;
   const valleys = typeof roofValleys === "function" ? storeys.map((s) => roofValleys(s.ir)) : undefined;
+  // And a roof as its wall dormers leave it (card RM9.430): without it the main roof is built unbroken there.
+  const dormeredSurfaces = (core as Partial<typeof core>).dormeredSurfaces;
   const joints: Array<MixedHeightJoint & { level: number }> = [];
   const scene = assembleScene(
     storeys,
@@ -296,6 +298,7 @@ export function adaptPlan(source: string, opts: AdaptOptions = {}): AdaptResult 
       coreVersion: opts.coreVersion ?? "unknown",
       ...(carried.length > 0 ? { carried } : {}),
       ...(valleys ? { valleys } : {}),
+      ...(typeof dormeredSurfaces === "function" ? { dormered: dormeredSurfaces } : {}),
       readHeadroom: () =>
         core.describe(source, { world: opts.world, facts: ["headroom"] }).levels?.map((l) => l.headroom),
       ...(opts.curveTolMm !== undefined ? { curveTolMm: opts.curveTolMm } : {}),

@@ -130,6 +130,7 @@ const roofPlanes = array(
       edges: array(oneOf("eave", "verge", "wall", "high", "join", "valley", "cheek"), 3),
     },
     {
+      dormer: oneOf(true),
       datum: object(
         { z: integer, source: oneOf("wall-face", "edge", "inner-face", "flat", "storey") },
         { line: array(pt, 2, 2) },

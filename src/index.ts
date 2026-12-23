@@ -327,8 +327,9 @@ export type {
 // A roof carried up to the storeys above its own, as the surface over them.
 export { carriedRoofs } from "./analyze/carried-roof.js";
 export type { CarriedRoof, FloorLine, PlanBox } from "./analyze/carried-roof.js";
-// The valleys between a wing's roof and the main roof of one storey, and both roofs as they leave them.
-export { roofValleys } from "./analyze/roof-valleys.js";
+// The valleys between a wing's roof and the main roof of one storey, and both roofs as they leave them; and a roof as
+// its wall dormers leave it.
+export { dormeredSurfaces, roofValleys } from "./analyze/roof-valleys.js";
 export type { RoofMeeting, RoofSeam, RoofValleys } from "./analyze/roof-valleys.js";
 // Structured JSON I/O: the machine-native RPLAN/DStruct2Design plan shape.
 // `planFromJson` builds a PlanNode from JSON (catalogued E_JSON_* on bad shape),
