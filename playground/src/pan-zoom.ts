@@ -298,8 +298,8 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
   viewport.addEventListener(
     "wheel",
     (e) => {
-      // The knobs and Checks panels scroll their own lists; the drawing does not zoom under them.
-      if ((e.target as Element | null)?.closest(".knobs, .checks, .knobs-tip")) return;
+      // Scrolling a panel should leave the drawing at its current zoom.
+      if ((e.target as Element | null)?.closest(".room-card, .knobs, .checks, .knobs-tip")) return;
       e.preventDefault();
       settle();
       const rect = viewport.getBoundingClientRect();
