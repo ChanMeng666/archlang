@@ -736,8 +736,16 @@ export function cheekBoards(
             ),
           );
       };
+      let open = false;
+      /** `poly` cut along `region`; a cut that does not resolve is not "nothing there": the cheek counts as left open. */
+      const cutAt = (poly: Polygon, region: readonly Polygon[]): SlabSplit | null => {
+        if (!region.length) return { clear: [poly], under: [] };
+        const split = cutUnder(poly, region, "roof");
+        if (!split) open = true;
+        return split;
+      };
       const board = (poly: Polygon, foot = -Infinity): void => {
-        const over = above?.slab.length ? cutUnder(poly, above.slab, "roof") : undefined;
+        const over = above && cutAt(poly, above.slab);
         if (!above || !over) {
           solid(poly, foot);
           return;
@@ -745,38 +753,39 @@ export function cheekBoards(
         for (const q of over.clear) solid(q, foot);
         for (const q of over.under) {
           solid(q, foot, above.bottom);
-          const plans = above.walls.flatMap((w) => w.plan);
-          const free = plans.length ? cutUnder(q, plans, "roof")?.clear : [q];
-          for (const u of free ?? []) solid(u, Math.max(foot, above.top));
+          const free = cutAt(
+            q,
+            above.walls.flatMap((w) => w.plan),
+          );
+          for (const u of free?.clear ?? []) solid(u, Math.max(foot, above.top));
           for (const w of above.walls)
-            if (w.top !== undefined)
-              for (const u of cutUnder(q, w.plan, "roof")?.under ?? []) solid(u, Math.max(foot, w.top));
+            if (w.top !== undefined) for (const u of cutAt(q, w.plan)?.under ?? []) solid(u, Math.max(foot, w.top));
         }
       };
-      const all = walls.flatMap((w) => w.plan);
-      const split = all.length > 0 ? cutUnder(quad, all, "roof") : { clear: [quad], under: [] };
-      if (!split) {
-        board(quad);
-        return;
-      }
-      for (const poly of split.clear) board(poly);
-      if (!split.under.length) return;
-      // From the board on, the main wall has nothing over it but the wing's eaves, as far as the wing's own wall.
-      const face = wallFace(a, b, Math.sign(w), host.wall === undefined ? [] : walls.filter((o) => o.id === host.wall));
-      const strip = face && { outer: [move(a), move(b), face[1], face[0]] };
-      let open = false;
-      for (const o of walls) {
-        const { top } = o;
-        if (top === undefined) continue;
-        const across = split.under.flatMap((q) => cutUnder(q, o.plan, "roof")?.under ?? []);
-        for (const poly of across) board(poly, top);
-        if (!across.length || strip === null) continue;
-        const rest = walls.flatMap((x) => (x === o ? [] : x.plan));
-        for (const q of o.plan) {
-          const under = strip && cutUnder(q, [strip], "roof")?.under;
-          const free = under?.map((u) => (rest.length ? cutUnder(u, rest, "roof")?.clear : [u]));
-          if (!free || free.includes(undefined)) open = true;
-          for (const u of free ?? []) for (const poly of u ?? []) board(poly, top);
+      const split = cutAt(
+        quad,
+        walls.flatMap((x) => x.plan),
+      );
+      for (const poly of split?.clear ?? [quad]) board(poly);
+      if (split?.under.length) {
+        // From the board on, the main wall has nothing over it but the wing's eaves, as far as the wing's own wall.
+        const own = host.wall === undefined ? [] : walls.filter((o) => o.id === host.wall);
+        const face = wallFace(a, b, Math.sign(w), own);
+        const strip = face && { outer: [move(a), move(b), face[1], face[0]] };
+        for (const o of walls) {
+          const { top } = o;
+          if (top === undefined) continue;
+          const across = split.under.flatMap((q) => cutAt(q, o.plan)?.under ?? []);
+          for (const poly of across) board(poly, top);
+          if (!across.length || strip === null) continue;
+          if (!strip) {
+            open = true;
+            continue;
+          }
+          const rest = walls.flatMap((x) => (x === o ? [] : x.plan));
+          // The strip is cut, not the wall: a house's whole wall can have any number of corners.
+          for (const u of cutAt(strip, o.plan)?.under ?? [])
+            for (const poly of cutAt(u, rest)?.clear ?? []) board(poly, top);
         }
       }
       if (open) out.left++;
