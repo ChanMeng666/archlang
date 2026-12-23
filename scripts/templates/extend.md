@@ -26,6 +26,18 @@ are available only with the `nz` rules.
 
 With Node.js 20 or later, run `npx archlang-mep plan.arch`. [Source and MIT licence](https://github.com/bytesCaleb/archlang-mep)
 
+## Houses drawn with ArchLang
+
+gerontec drew [two houses in Bavaria](https://gerontec.github.io/archlang-houses/) with ArchLang, from the
+basement to the roof. Each has a 3D page and floor plans. The author calls the roof frames
+“a preliminary design, not a structural proof”.
+
+- [House 1](https://gerontec.github.io/archlang-houses/house-1/?lang=en): two homes under one roof.
+- [House 2](https://gerontec.github.io/archlang-houses/house-2/?lang=en): an apartment house with three dormers.
+
+This is the author's own work on the author's own site. ArchLang's maintainers have not reviewed the
+designs, and a link here is not an endorsement.
+
 ## ArchLang packages
 
 The ArchLang maintainers build these packages and examples. External examples have their own repositories.
