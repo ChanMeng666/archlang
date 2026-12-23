@@ -454,7 +454,8 @@ function drawSheet(
   }
   for (const s of slots) {
     if (s.roof.fields?.eaves !== "default") continue;
-    const datums = (s.roof.planes ?? []).flatMap((p) => p.datum ?? []);
+    // A wall dormer always writes its own.
+    const datums = (s.roof.planes ?? []).flatMap((p) => (p.dormer ? [] : (p.datum ?? [])));
     const own = datums.find((d) => d.source === "storey");
     if (!own) continue;
     const h = own.z;
@@ -748,7 +749,8 @@ function placeLabels(
     "gutters and downpipes",
     "tiles and membranes",
     "rafters and purlins",
-    "dormers",
+    // A wall dormer (card RM9.430) is drawn, so a sheet with one does not say otherwise.
+    ...(scene.levels.some((l) => l.roofs.some((r) => r.planes?.some((p) => p.dormer))) ? [] : ["dormers"]),
     "parapets",
   ]);
 

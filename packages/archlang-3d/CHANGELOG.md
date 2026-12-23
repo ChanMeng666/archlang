@@ -4,9 +4,14 @@
 
 ### Added
 
-- A wall dormer (`roof … dormer`, card RM9.430) is not built yet: the preview shows the main roof unbroken where it
-  stands, and the ledger says so with the number of dormers left out (`roof-dormer-not-drawn`). An attic whose floor such a
-  dormer rises through is built without the lower storey's roof over it.
+- Wall dormers (`roof … dormer`, card RM9.430, #2067, reported by SunboX) are built: the dormer's roof, the main roof
+  open under it, a board on each side between the two (`roof:<id>:cheek`), and the outer wall up to the dormer's
+  underside, so a window stands in it at its written height. The roof plan draws the dormer's edges, its valley, its
+  pitch and its eaves height; sections and elevations take the wall up to a height of its own there. Scene3D v1 gains
+  the optional `RoofPlane.dormer`. The ledger gives the line where the two roofs meet (`roof-dormer-from-planes`).
+  A building with more dormers than the geometry budget allows, or a core without `dormeredSurfaces`, shows the main
+  roof unbroken, and the ledger says why (`roof-dormer-not-drawn`). An attic whose floor a dormer rises through is
+  still built without the lower storey's roof over it. A plan without the clause builds the same output as before.
 - Where only one side of a gable leaves its `eaves` to the storey's height (card RM9.207), the roof plan's note says which
   side of the sheet that is, and the ledger's `eaves_mm` row (`roof-eaves-storey-height`) has the value
   `{ side, height_mm }`. A roof that writes no `eaves` at all has the number.

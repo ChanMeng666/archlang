@@ -1975,6 +1975,7 @@ function levelNodes(
   // The trim (card RM8.6, `openings.ts`): every opening's at once, so it never depends on the order
   // the plan writes them in (RM8.6b), round the storey's walls, columns, doorways and furniture,
   // each piece of furniture at the heights it is built to below (RM8.6b n3).
+  const dormers = covering.flatMap((r) => (r.planes ?? []).flatMap((p) => (p.dormer ? [{ outer: p.ring }] : [])));
   const trimInputs: TrimInput[] = lv.openings.flatMap((o) => {
     const host = hostOf.get(o.host);
     if (!host || nameless(o) || closed.has(o.id)) return [];
@@ -1984,20 +1985,25 @@ function levelNodes(
     const reach = { outer: grown(o.cut, o.centre) };
     const kept =
       cutOf(o).every((x) => x.free) && to ? pieceFollow({ poly: reach, stop: false, free: true }, to, 0) : to;
-    const wallTop =
-      field && to
-        ? field.solid(reach, 0, e, { ...kept, thickness: to.thickness }).low
-        : (wallHeight.get(o.host) ?? host.height);
+    const lowest = (p: Polygon): number | undefined =>
+      field && to ? field.solid(p, 0, e, { ...kept, thickness: to.thickness }).low : undefined;
+    // Beside a wall dormer (card RM9.430) the wall has two heights: the top is the one over the cut, and each piece of
+    // trim has its own.
+    const stepped = field && to && dormers.some((q) => overlapArea(reach, q) > TOUCH_UM2);
+    const wallTop = lowest(stepped ? { outer: o.cut } : reach) ?? wallHeight.get(o.host) ?? host.height;
     const top = cutOf(o).some((x) => x.stop) ? Math.min(ceiling, wallTop) : wallTop;
     // Beside the cut and proud of it, the trim stops under the slab above too, and at the part of its
     // wall that does.
     const plan = host.height > ceiling ? [...(parted.get(o.host)?.plan ?? []), ...slabAbove] : [];
     const ledges = (parted.get(o.host)?.body ?? []).some((x) => x.free) ? overhead : [];
-    const topAt = (p: Polygon): number => {
+    const level = (p: Polygon): number => {
       if (plan.some((q) => overlapArea(p, q) > TOUCH_UM2)) return Math.min(ceiling, top);
       return ledges.some((q) => overlapArea(p, q) > TOUCH_UM2) ? Math.min(host.height, top) : top;
     };
-    return [{ o, t: host.thickness, head, top, topAt }];
+    if (!stepped) return [{ o, t: host.thickness, head, top, topAt: level }];
+    const topAt = (p: Polygon): number => Math.min(level(p), lowest(p) ?? top);
+    const lowUnder = (p: Polygon): string => (topAt(p) < level(p) ? "roof" : "slab above");
+    return [{ o, t: host.thickness, head, top, topAt, lowUnder }];
   });
   // An opening that is not built is wall to its neighbours' trim.
   const site =
@@ -2587,6 +2593,12 @@ function levelNodes(
       { form },
     );
   };
+  // Once a storey, however many of its roofs have sides to close.
+  let known: StoreyOver | undefined;
+  const storeyAbove = (): StoreyOver | undefined => {
+    if (above) known ??= storeyOver(above, levels, slabAbove, ceiling, e);
+    return known;
+  };
   lv.roofs.forEach((r, i) => {
     if (!r.planes) {
       layFlat(
@@ -2645,7 +2657,7 @@ function levelNodes(
         rule: "roof-window-frame-default",
       });
     }
-    if (r.planes.some((p) => p.edges.includes("cheek"))) {
+    if (r.planes.some((p) => p.dormer || p.edges.includes("cheek"))) {
       const walls = lv.walls.map((w) => ({
         id: w.id,
         plan: w.footprint,
@@ -2656,7 +2668,7 @@ function levelNodes(
         lv.roofs.filter((o) => o !== r),
         walls,
         e,
-        above && storeyOver(above, levels, slabAbove, ceiling, e),
+        storeyAbove(),
         atSlab,
       );
       node("roof", r.id, i, shells, { form: r.form }, "cheek");
