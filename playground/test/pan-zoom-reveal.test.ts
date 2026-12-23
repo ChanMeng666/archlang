@@ -4,7 +4,7 @@
  * `pan-zoom.test.ts`; the assembled page is `e2e/checks.spec.ts`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPanZoom, fitTransform, type PanZoom, type ViewTransform } from "../src/pan-zoom.js";
+import { createPanZoom, fitTransform, MAX_SCALE, type PanZoom, type ViewTransform } from "../src/pan-zoom.js";
 
 /** The slice of an element the controller touches. */
 class El {
@@ -17,6 +17,8 @@ class El {
     add: (...c: string[]) => c.forEach((x) => void this.classes.add(x)),
     remove: (...c: string[]) => c.forEach((x) => void this.classes.delete(x)),
   };
+  /** The transitions the browser runs on it, where a test says so. */
+  getAnimations?: () => { transitionProperty: string }[];
   on = new Map<string, (e: unknown) => void>();
   addEventListener(type: string, fn: (e: unknown) => void) {
     this.on.set(type, fn);
@@ -254,6 +256,46 @@ describe("a reveal, and the view it goes back to (RM9.357)", () => {
     pz.glideFit(); // pressed again on the way: it goes on
     expect([...stage.classes]).toEqual(["pz-glide-base"]);
     glideOver();
+    expect([...stage.classes]).toEqual([]);
+  });
+
+  it("a glide the browser runs no transition for is over at once", () => {
+    let running = [{ transitionProperty: "transform" }];
+    stage.getAnimations = () => running;
+    pz.reveal(aside);
+    expect([...stage.classes]).toEqual(["pz-glide-base"]);
+    running = []; // let go as it begins: turned back before it moved
+    pz.unreveal();
+    expect(view()).toEqual(fitted());
+    expect([...stage.classes]).toEqual([]);
+  });
+
+  it("the + button at the scale limit leaves no glide behind", () => {
+    let running = [{ transitionProperty: "transform" }];
+    stage.getAnimations = () => running;
+    while (view().scale < MAX_SCALE) pz.zoomIn();
+    running = []; // a move of the last digit runs no transition
+    pz.glideIn();
+    expect(view().scale).toBe(MAX_SCALE);
+    expect([...stage.classes]).toEqual([]);
+  });
+
+  it("a frame that comes while the drawing is hidden starts no glide", () => {
+    resize(0, 0);
+    pz.setFrame({ x: 100, y: 50, w: 600, h: 300 });
+    expect([...stage.classes]).toEqual([]);
+  });
+
+  it("a glide cut off by the stage being hidden is over; one that another glide replaces goes on", () => {
+    const cancel = () => stage.on.get("transitioncancel")!({ target: stage, propertyName: "transform" });
+    let running = [{ transitionProperty: "transform" }];
+    stage.getAnimations = () => running;
+    pz.reveal(aside);
+    pz.unreveal();
+    cancel(); // the first glide's, while the second runs
+    expect([...stage.classes]).toEqual(["pz-glide-base"]);
+    running = [{ transitionProperty: "opacity" }];
+    cancel();
     expect([...stage.classes]).toEqual([]);
   });
 

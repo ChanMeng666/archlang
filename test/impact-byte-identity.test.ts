@@ -98,7 +98,7 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/slab-clear/levels.arch", "a85c5b291a5cea2a52863882598ad832171cadb43704e81e807213c0f0689c35"],
   ["test/fixtures/slab-clear/single.arch", "e19368e82963c17a948b4f033491946d0929babf8d7e1c0031a7a604c9bf55bd"],
   ["test/fixtures/star30.arch", "d156e0ff53eab7c8e46515efea1328493bcf8592eb336593bf18a05182069fee"],
-  ["test/fixtures/storeys-eaves-overflow.arch", "6562ff9bd3eca64207c3cb2615dcc0065f054903c98b9666831703e6b53484c3"],
+  ["test/fixtures/storeys-eaves-overflow.arch", "7370a615b4c2c0397a3c6e985a349aae2d5edceb7d0e85f3c534e1bf44ebc522"], // RM9.438: lint gains W_FURN_CLEARANCE (was 6562ff9b)
   ["test/fixtures/wall-closure/annex-garage.arch", "a335871958c83de2f6f8dca51a26d95104b9512590b772820df60ccd0aa1bc71"],
   ["test/fixtures/wall-closure/annex-porch.arch", "59b8ac2273a48bcf2abbcb48b7c83b4f2cab0d6542b0552ea851225c3e63bf59"],
   ["test/fixtures/wall-closure/not-boundary-wall.arch", "680e2dec09af4987b908afd24f751f7a518a7ebfc7a350d2808ce9f943cbc3a7"],

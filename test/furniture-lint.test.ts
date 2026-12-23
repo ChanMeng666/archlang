@@ -3,6 +3,13 @@
 import { readFileSync } from "node:fs";
 import { lintCodes as codes } from "./helpers/diag.js";
 import { describe, expect, it } from "vitest";
+import { buildLintContext } from "../src/lint/context.js";
+import { MAX_SLIDES, blocksFrontAt, frontBlockers, pasteFixture, placementClear } from "../src/lint/fixture-paste.js";
+import { furnClearance } from "../src/lint/rules/furniture.js";
+import { LINT_RULES } from "../src/lint/rules/index.js";
+import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
+import { newLintWork } from "../src/lint/work.js";
+import { resolvePlan } from "../src/analyze.js";
 import { lint, lintWithCoverage, compile, describe as describePlan, applyFixes, finish } from "../src/index.js";
 import { CATALOG_CATEGORIES, cutPlaneLayer, requiresWall } from "../src/fixtures-catalog.js";
 import { MAX_CLEARANCE_WALK_ROOMS } from "../src/lint/defining.js";
@@ -595,9 +602,10 @@ describe("appliances in front of sinks, basins and WCs (RM9.376)", () => {
     const exempt: string[] = [];
     for (const category of CATALOG_CATEGORIES) {
       if (!requiresWall(category) || cutPlaneLayer(category) !== "body") continue;
+      // 350 mm: inside the catalogue depth, but room for a person (RM9.438).
       const ds = front(
         plan(`furniture kitchen_sink at (1000,100) size 800x600
-        furniture ${category} at (1000,1000) size 600x600 rotate 180`),
+        furniture ${category} at (1000,1050) size 600x600 rotate 180`),
       );
       (ds.length ? appliances : exempt).push(category);
     }
@@ -665,7 +673,7 @@ describe("appliances in front of sinks, basins and WCs (RM9.376)", () => {
       ["stove", "dishwasher"],
     ] as const) {
       const src = plan(`furniture ${kind} at (1000,100) size 400x600
-        furniture ${neighbour} at (1000,1000) size 600x600 rotate 180`);
+        furniture ${neighbour} at (1000,1050) size 600x600 rotate 180`);
       expect(front(src), src).toEqual([]);
     }
   });
@@ -739,6 +747,358 @@ describe("appliances in front of sinks, basins and WCs (RM9.376)", () => {
     expect(source).toContain("furniture wc ");
     expect(source).toContain("furniture basin ");
     expect(front(source)).toEqual([]);
+  });
+});
+
+describe("sanitary fixtures and worktops nobody can get past (RM9.438)", () => {
+  const front = (src: string, ruleset = {}) => {
+    expect(compile(src).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    return lint(src, { ruleset }).filter((d) => d.code === "W_FURN_CLEARANCE");
+  };
+  const plan = (body: string) => `plan "Front" { units mm
+    grid 1
+    ${body}
+  }`;
+  // The face of each measured fixture runs from x 1000 to 1400 at y 700; its middle is x 1200.
+  const sink = "furniture kitchen_sink at (1000,100) size 400x600";
+  const basin = "furniture basin at (1000,100) size 400x600";
+  const wc = "furniture wc at (1000,100) size 400x600";
+  const at = (kind: string, x: number, gap: number) =>
+    `furniture ${kind} at (${x},${700 + gap}) size 600x600 rotate 180`;
+
+  it("reports every fixed piece, by any of its names, and nothing that may hang on the wall", () => {
+    const fires: string[] = [];
+    const quiet: string[] = [];
+    for (const category of CATALOG_CATEGORIES) {
+      if (!requiresWall(category) || cutPlaneLayer(category) !== "body") continue;
+      (front(plan(`${sink}\n    ${at(category, 1000, 300)}`)).length > 0 ? fires : quiet).push(category);
+    }
+    expect(quiet.sort()).toEqual(["boiler", "water_heater"]);
+    expect(fires).toEqual(
+      expect.arrayContaining(["counter", "worktop", "toilet", "lavatory", "bath", "tub", "laundry_tub", "urinal"]),
+    );
+  });
+
+  it("keeps the catalogue depth in the message and leaves cabinets and overheads as they were", () => {
+    expect(front(plan(`${sink}\n    ${at("counter", 1000, 0)}`))).toMatchObject([
+      {
+        severity: "warning",
+        message:
+          'Fixture "kitchen_sink" needs 550 mm of clear space in front but "counter" leaves 0 mm (550 mm short).',
+      },
+    ]);
+    // A tall cabinet is free-standing to the catalogue: it counts at any depth, as before.
+    expect(front(plan(`${sink}\n    ${at("tall_cabinet", 1000, 400)}`))).toHaveLength(1);
+    expect(front(plan(`${sink}\n    ${at("wall_cabinet", 1000, 0)}`))).toEqual([]);
+  });
+
+  it("starts below a body's depth, exactly", () => {
+    for (const f of [sink, basin, wc]) {
+      expect(front(plan(`${f}\n    ${at("shower", 1000, 329)}`))).toHaveLength(1);
+      expect(front(plan(`${f}\n    ${at("shower", 1000, 330)}`))).toEqual([]);
+    }
+    const near = plan(`${basin}\n    ${at("shower", 1000, 200)}`);
+    expect(front(near, { frontBodyDepthMm: 200 })).toEqual([]);
+    expect(front(near, { frontBodyDepthMm: null })).toEqual([]);
+    // The appliances keep the full depth whatever this number is.
+    expect(front(plan(`${basin}\n    ${at("washer", 1000, 400)}`), { frontBodyDepthMm: null })).toHaveLength(1);
+  });
+
+  it("counts the pan's centreline itself at a WC, and only past the middle at a sink or basin", () => {
+    // The edge on the middle, one mm past it and one mm short of it, from each side.
+    const hits = (f: string) =>
+      [1199, 1200, 1201, 599, 600, 601].map((x) => front(plan(`${f}\n    ${at("urinal", x, 100)}`)).length);
+    expect(hits(wc)).toEqual([1, 1, 0, 0, 1, 1]);
+    expect(hits(basin)).toEqual([1, 0, 0, 0, 0, 1]);
+    expect(hits(sink)).toEqual([1, 0, 0, 0, 0, 1]);
+  });
+
+  it("reads the same after every turn and reflection", () => {
+    for (const turn of [0, 90, 180, 270])
+      for (const mirror of ["", " mirror x", " mirror y"]) {
+        const placed = (f: string, other: string) =>
+          plan(`component pair() {
+            ${f}
+            ${other}
+          }
+          place pair() as p at (3000,3000) rotate ${turn}${mirror}`);
+        const label = `${turn}${mirror}`;
+        expect(front(placed(basin, at("shower", 1000, 300))), label).toHaveLength(1);
+        expect(front(placed(wc, at("urinal", 1200, 150))), label).toHaveLength(1);
+        expect(front(placed(basin, at("urinal", 1200, 150))), label).toEqual([]);
+        expect(front(placed(wc, at("shower", 1000, 330))), label).toEqual([]);
+      }
+  });
+
+  it("does not look through a wall, and keeps storeys apart", () => {
+    const across = (wall: string) => plan(`${wall}\n    ${wc}\n    ${at("shower", 1000, 300)}`);
+    // An open run, not closed into a room, still stands between the two.
+    expect(front(across("wall id=w partition thickness 100 { (800,850) (1600,850) }"))).toEqual([]);
+    // One that stops short of the middle does not.
+    expect(front(across("wall id=w partition thickness 100 { (800,850) (1100,850) }"))).toHaveLength(1);
+    // One behind the shower is not between them.
+    expect(front(across("wall id=w partition thickness 100 { (800,1650) (1600,1650) }"))).toHaveLength(1);
+    // A curved one in the strip is not measured: no warning, and the coverage says so.
+    const curved = across("wall id=w partition thickness 100 { (800,850) arc (1600,850) radius 2000 }");
+    expect(front(curved)).toEqual([]);
+    expect(JSON.stringify(lintWithCoverage(curved).coverage)).toContain('"curved-front-wall"');
+    expect(JSON.stringify(lintWithCoverage(across("")).coverage)).not.toContain('"curved-front-wall"');
+    // A doorway in the wall leaves the two in separate spaces all the same.
+    expect(
+      front(across("wall id=w partition thickness 100 { (400,850) (2000,850) }\n    door id=d on w at 800 width 800")),
+    ).toEqual([]);
+    expect(front(plan(`level 1 { ${wc} }\n    level 2 { ${at("basin", 1000, 100)} }`))).toEqual([]);
+  });
+
+  it("leaves a run never turned to its wall to W_FIXTURE_BACK_TO_ROOM", () => {
+    const run = (turn: string) =>
+      room(`furniture kitchen_sink at (100,100) size 600x600
+      furniture counter at (100,800) size 600x600${turn}`);
+    expect(front(run(""))).toEqual([]);
+    expect(codes(run(""))).toContain("W_FIXTURE_BACK_TO_ROOM");
+    // Turned to the wall, the worktop leaves the corner sink no front.
+    expect(front(run(" rotate 270"))).toMatchObject([{ message: expect.stringContaining('"counter" leaves 100 mm') }]);
+  });
+
+  it("says nothing of a basin that is itself turned the wrong way", () => {
+    const pair = (turn: string) =>
+      room(`furniture basin at (100,1200) size 450x600${turn}
+      furniture shower at (100,1900) size 900x900`);
+    expect(front(pair(""))).toEqual([]);
+    expect(codes(pair(""))).toContain("W_FIXTURE_BACK_TO_ROOM");
+    expect(front(pair(" rotate 270"))).toEqual([]);
+    // At no wall, or with its back on one, the turn is the author's and the front is measured.
+    expect(front(pair("").replace("(100,1200)", "(1000,1200)").replace("(100,1900)", "(1000,1900)"))).toHaveLength(1);
+  });
+
+  it("reads units that touch as one obstruction", () => {
+    const pair = (f: string, gapBetween: number, second = 200) =>
+      front(
+        plan(`${f}
+      furniture counter id=a at (600,900) size 600x600 rotate 180
+      furniture counter id=b at (${1200 + gapBetween},${700 + second}) size 600x600 rotate 180`),
+      );
+    expect(pair(sink, 0)).toMatchObject([{ message: expect.stringContaining('"counter" leaves 200 mm') }]);
+    expect(pair(basin, 1)).toHaveLength(1);
+    expect(pair(sink, 2)).toEqual([]); // a gap at the middle: each still stands to one side
+    expect(pair(sink, 0, 330)).toEqual([]); // the second leaves a body's depth
+    // Two that touch away from the middle do not reach it.
+    expect(
+      front(
+        plan(`${sink}
+      furniture counter at (0,900) size 600x600 rotate 180
+      furniture counter at (600,900) size 600x600 rotate 180`),
+      ),
+    ).toEqual([]);
+  });
+
+  it("refuses a suggested position that closes a front with what already stands there", () => {
+    const clear = (body: string) => {
+      const { ir } = resolvePlan(plan(body));
+      const ctx = buildLintContext(ir!, DEFAULT_RULESET, []);
+      return placementClear(ctx, { x: 1200, y: 900, w: 600, h: 600 }, "counter", 180);
+    };
+    expect(clear(sink)).toBe(true);
+    expect(clear(`${sink}\n    furniture counter at (600,900) size 600x600 rotate 180`)).toBe(false);
+    // Proposed the other way round, the sink reads the two worktops the same.
+    const { ir } = resolvePlan(
+      plan(`furniture counter at (600,900) size 600x600 rotate 180
+      furniture counter at (1200,900) size 600x600 rotate 180`),
+    );
+    const ctx = buildLintContext(ir!, DEFAULT_RULESET, []);
+    expect(placementClear(ctx, { x: 1000, y: 100, w: 400, h: 600 }, "kitchen_sink", 0)).toBe(false);
+  });
+
+  it("judges a proposed piece as the finished plan would, whatever stands there and whichever moves", () => {
+    // A fixed sequence: spans on a 1 mm lattice round the middle, x 1200, so seams and tolerances occur.
+    let seed = 7;
+    const next = (n: number) => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % n;
+    };
+    const spots = [-601, -600, -599, -300, -2, -1, 0, 1, 2, 300, 599, 600, 601];
+    const seen = { clear: 0, refused: 0 };
+    for (let t = 0; t < 400; t++) {
+      const piece = () => ({
+        x: 1200 + spots[next(spots.length)]!,
+        w: [1, 300, 600][next(3)]!,
+        y: 750 + next(4) * 100,
+      });
+      const standing = Array.from({ length: next(5) }, piece);
+      const moved = piece();
+      const fixture = next(2) === 0 ? wc : sink;
+      const put = (p: ReturnType<typeof piece>) => `furniture counter at (${p.x},${p.y}) size ${p.w}x600 rotate 180`;
+      const { ir } = resolvePlan(plan([fixture, ...standing.map(put), put(moved)].join("\n")));
+      const all = buildLintContext(ir!, DEFAULT_RULESET, []);
+      const self = all.furniture.at(-1)!;
+      // Read below placementClear, which refuses worktops that overlap one another first.
+      const [front] = all.furniture;
+      const clear = 450;
+      const blocks = frontBlockers(all, front!, clear, all.furniture.slice(1)).includes(self);
+      expect(blocksFrontAt(all, front!, clear, self, self), JSON.stringify({ standing, moved, fixture })).toBe(blocks);
+      seen[blocks ? "refused" : "clear"]++;
+    }
+    expect(Math.min(seen.clear, seen.refused)).toBeGreaterThan(50);
+  });
+
+  it("measures a front once, however many positions are then tried", () => {
+    // Fronts that all face the same worktop, and a shower tried 100 mm ahead of them, off the middle.
+    const reads = (fronts: number, tries: number): number => {
+      const src = plan(`${Array.from({ length: fronts }, () => sink).join("\n")}
+        furniture counter at (600,900) size 500x600 rotate 180`);
+      const ctx = buildLintContext(resolvePlan(src).ir!, DEFAULT_RULESET, []);
+      let count = 0;
+      for (const f of ctx.furniture) {
+        const at = f.at;
+        Object.defineProperty(f, "at", {
+          get: () => {
+            count++;
+            return at;
+          },
+        });
+      }
+      for (let i = 0; i < tries; i++)
+        expect(placementClear(ctx, { x: 1201, y: 800, w: 300 + i, h: 300 }, "shower", 0)).toBe(true);
+      return count;
+    };
+    // Each further try costs the same, and that cost follows the fronts.
+    const more = (fronts: number) => reads(fronts, 20) - reads(fronts, 10);
+    expect(reads(20, 30) - reads(20, 20)).toBe(more(20));
+    expect(more(40)).toBeLessThanOrEqual(2 * more(20));
+    // The first try of all measures each front against each piece once.
+    expect(reads(20, 1)).toBeLessThanOrEqual(8 * 21 * 21);
+  });
+
+  it("measures a counted number of slid positions in one run, and starts again in the next", () => {
+    // Rooms ringed by basins that face the walls: every place for a bath or shower blocks one.
+    const D = 6000;
+    const rooms = (n: number) => {
+      const out: string[] = [];
+      const pieces: string[] = [];
+      for (let i = 0; i < n; i++) {
+        const X = i * D;
+        out.push(`room id=b${i} at (${X},0) size ${D}x${D} label "Bath ${i}" uses bath`);
+        const put = (x: number, y: number, size: string, turn: number) =>
+          pieces.push(`furniture basin at (${X + x},${y}) size ${size} rotate ${turn}`);
+        for (let o = 1800; o <= 3900; o += 300) {
+          put(1000, o, "450x300", 90);
+          put(D - 1450, o, "450x300", 270);
+        }
+        for (let o = 100; o <= 5500; o += 300) {
+          put(o, 1000, "300x450", 180);
+          put(o, D - 1450, "300x450", 0);
+        }
+      }
+      return `plan "Ring" { units mm\n${out.join("\n")}\nwalls from rooms exterior 200 partition 100\n${pieces.join("\n")}\n}`;
+    };
+    const slides = (src: string) => {
+      const { ir } = resolvePlan(src);
+      const skips: string[] = [];
+      const work = newLintWork();
+      const ctx = buildLintContext(ir!, DEFAULT_RULESET, LINT_RULES, undefined, (reason) => skips.push(reason), work);
+      let passes = 0;
+      // One read of the storey's openings per placement measured, and nothing else reads them here.
+      const openings = ctx.openings;
+      Object.defineProperty(ctx, "openings", {
+        enumerable: true,
+        get: () => {
+          passes++;
+          return openings;
+        },
+      });
+      const failures = ctx.rooms.map((r) => pasteFixture(ctx, r, "shower", 900, 900));
+      return { passes, failures, skips };
+    };
+    const one = slides(rooms(1));
+    expect(one.failures).toEqual([{ failure: "no-room" }]);
+    const many = slides(rooms(12));
+    expect(many.failures.at(-1)).toEqual({ failure: "unverified" });
+    expect(many.skips).toEqual(["hint-budget"]);
+    // The anchored positions are a fixed number per room; the slides past them are capped.
+    expect(many.passes).toBeLessThanOrEqual(12 * 24 + MAX_SLIDES);
+    // The count belongs to the run: a second one says exactly what the first did.
+    const src = rooms(4);
+    expect(JSON.stringify(lintWithCoverage(src).coverage)).toContain('"hint-budget"');
+    expect(lintWithCoverage(src)).toEqual(lintWithCoverage(src));
+    expect(
+      lint(rooms(1))
+        .flatMap((d) => d.hints ?? [])
+        .join("\n"),
+    ).not.toContain("hint-budget");
+  });
+
+  it("walks the walls once per piece, however many pieces crowd one front", () => {
+    // Every WC has every shower 200 mm ahead, so each of the n² pairs reaches the wall question.
+    const reads = (n: number, m: number, blocker = "shower"): number => {
+      let count = 0;
+      const wallSegs = Array.from({ length: m }, (_, i) => ({
+        a: { x: 5000 + i, y: 0 },
+        b: { x: 5000 + i, y: 1000 },
+        thickness: 1,
+        get arc() {
+          count++;
+          return undefined;
+        },
+      }));
+      const piece = (category: string, y: number) => ({
+        id: category,
+        category,
+        at: { x: 0, y },
+        size: { w: 400, h: 600 },
+      });
+      const furniture = Array.from({ length: n }, () => [piece("wc", 0), piece(blocker, 800)]).flat();
+      const rules = { frontBodyDepthMm: 330, fixtureWallTolMm: 300 };
+      const ds = furnClearance.check({ furniture, wallSegs, rules, ir: { walls: [] }, at: () => ({}) } as never);
+      expect(ds).toHaveLength(n);
+      return count;
+    };
+    const one = reads(10, 10);
+    expect(one).toBeGreaterThan(0);
+    expect(reads(20, 10)).toBe(2 * one);
+    expect(reads(20, 20)).toBe(4 * one);
+    // A worktop has a back, so its own edges are read as well: once each, too.
+    const counters = reads(10, 10, "counter");
+    expect(reads(20, 10, "counter")).toBe(2 * counters);
+    expect(reads(20, 20, "counter")).toBe(4 * counters);
+  });
+
+  it("is silent once the hint's move is made", () => {
+    const [d] = front(plan(`${basin}\n    ${at("wc", 1000, 200)}`));
+    const by = Number(/Move "wc" (\d+) mm/.exec(d!.hints![0]!)![1]);
+    expect(by).toBe(250);
+    expect(front(plan(`${basin}\n    ${at("wc", 1000, 200 + by)}`))).toEqual([]);
+  });
+
+  it("names the nearest piece, and leaves a collision to its own warning", () => {
+    const pair = plan(`${basin}\n    ${at("shower", 1000, 200)}\n    furniture chair at (1000,800) size 400x90`);
+    expect(front(pair)).toMatchObject([{ message: expect.stringContaining('"chair" leaves 100 mm') }]);
+    const through = plan(`${basin}\n    ${at("shower", 1000, -50)}`);
+    expect(codes(through)).toContain("W_FURNITURE_OVERLAP");
+    expect(front(through)).toEqual([]);
+  });
+
+  it("stays quiet on the compact layouts of the examples and reports none of the shipped plans", () => {
+    const edited = ["cafe-bakery", "city-apartment", "courtyard-home", "renovation"].map((f) => `showcase/${f}`);
+    const compact = ["showcase/library-pavilion", "showcase/studio-office"];
+    for (const f of [...compact, ...edited, "garden-loft", "tiny-house", "two-storey"])
+      expect(front(readFileSync(`examples/${f}.arch`, "utf8")), f).toEqual([]);
+  });
+
+  it("moves a suggested shower along its wall instead of putting it in front of the basin", () => {
+    const src = readFileSync("test/recovery-corpus/two-storey.arch", "utf8");
+    const before = lint(src);
+    const hint = before.find((d) => d.code === "W_ROOM_MISSING_DEFINING" && d.message.includes('"Bath"'))!.hints![0]!;
+    const stmt = /`(furniture shower [^`]+)`/.exec(hint)![1]!;
+    expect(stmt).toContain("against bath.right offset");
+    const line = "    furniture basin in bath anchor bottom-right flush size 600x450";
+    expect(src).toContain(line);
+    const pasted = src.replace(line, `${line}\n    ${stmt}`);
+    expect(compile(pasted).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    const known = before.map((d) => d.message);
+    expect(lint(pasted).filter((d) => !known.includes(d.message))).toEqual([]);
+    // The anchored position it replaces does block the basin.
+    const old = src.replace(line, `${line}\n    furniture shower in bath anchor right flush size 900x900`);
+    expect(front(old)).toMatchObject([{ message: expect.stringContaining('"shower" leaves 200 mm') }]);
   });
 });
 
