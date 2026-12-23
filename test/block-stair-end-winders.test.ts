@@ -173,6 +173,41 @@ describe("the drawing", () => {
     }
   });
 
+  /** The walking line of `src`, its strokes end to end from the boarded edge: `[start, end]`, with an arc's sense. */
+  const walkOf = (src: string): { from: string; to: string; arc?: number }[] =>
+    lines(src)
+      .filter((n) => n.prim.t === "arc" || (n.prim.t === "line" && n.paint.stroke !== undefined))
+      .flatMap((n) => {
+        const key = (p: { x: number; y: number }) => `${p.x},${p.y}`;
+        if (n.prim.t === "arc") return [{ from: key(n.prim.start), to: key(n.prim.end), arc: n.prim.sweep }];
+        return n.prim.t === "line" ? [{ from: key(n.prim.a), to: key(n.prim.b) }] : [];
+      });
+  const QUARTER = (dir: string) =>
+    plan(
+      `stair id=s dir ${dir} width 1000 {\n flight at (3000,4000) size 1000x2000\n landing at (3000,3000) size 1000x1000\n flight at (4000,3000) size 1000x1000\n landing at (5000,3000) size 1000x1000 winders 3 turn right\n }`,
+    );
+  const DOG_LEG = (dir: string) =>
+    plan(
+      `stair id=s dir ${dir} width 1000 {\n flight at (3000,4000) size 1000x2000\n landing at (3000,2800) size 2000x1200\n flight at (4000,4000) size 1000x1000\n landing at (4000,5000) size 1000x1000 winders 3 turn left\n }`,
+    );
+  // The level landing's way, worked by hand: through its middle at right angles, never an arc.
+  it.each([
+    ["a quarter turn", QUARTER, ["3500,4000", "3500,3500", "4000,3500"]],
+    ["a dog-leg", DOG_LEG, ["3500,4000", "3500,3400", "4500,3400", "4500,4000"]],
+  ] as const)("%s in the middle: down is the way up reversed", (_, src, way) => {
+    const legs = way.slice(1).map((to, i) => ({ from: way[i]!, to }));
+    const [up, down] = [walkOf(src("up")), walkOf(src("down"))];
+    for (const l of legs) {
+      expect(up).toContainEqual(l);
+      expect(down).toContainEqual({ from: l.to, to: l.from });
+    }
+    // One arc each: the winders' at the end, in opposite senses.
+    const arcs = [up, down].map((w) => w.filter((l) => l.arc !== undefined));
+    expect(arcs.map((a) => a.length)).toEqual([1, 1]);
+    expect(arcs[0]![0]!.from).toBe(arcs[1]![0]!.to);
+    expect(arcs[0]![0]!.arc).toBe(1 - arcs[1]![0]!.arc!);
+  });
+
   it("the winder lines are the ones a following flight gives", () => {
     const fan = (src: string) =>
       lines(src).flatMap((n) => {
@@ -239,9 +274,19 @@ describe("`turn` stays a name", () => {
     expect(errors(src)).toEqual([]);
     expect(facts(src).landings![0]).toMatchObject({ turn: "left", exit: "left" });
   });
+  it("a slip of it is offered nowhere outside a stair block", () => {
+    const e = errors(plan("room id=q at (0,0) size 3000x3000 turnn 2"));
+    expect(e.length).toBeGreaterThan(0);
+    expect(JSON.stringify(e)).not.toContain("`turn`");
+    expect(e.flatMap((d) => d.fixes ?? [])).toEqual([]);
+  });
   it("only on the landing's own line", () => {
     const wrapped = plan(stair("top", " winders 4\n      turn left"));
-    expect(errors(wrapped).map((d) => d.code)).not.toEqual([]);
+    const [e] = errors(wrapped);
+    expect(e!.code).toBe("E_PARSE");
+    // There the words that fit are the ones they were.
+    expect(e!.expected).toContain("landing");
+    expect(e!.expected).not.toContain("turn");
   });
 });
 
@@ -306,6 +351,9 @@ describe("the readers of the head", () => {
     expect(stairCodes(house({ up: wall(950) }))).toEqual([]);
     // One millimetre nearer is one short; the hint's move clears it, as the row above.
     expect(message(house({ up: wall(951) }), "W_STAIR_NO_LANDING")).toContain("stands 999 mm past the top step");
+    // The exit is square to the flight, so a shorter flight would not clear it: the hint says to move only.
+    const hint = lint(house({ up: wall(951) })).find((d) => d.code === "W_STAIR_NO_LANDING")!.hints![0]!;
+    expect(hint).toMatch(/^Move `s` or wall "p" so 1000 mm/);
     // On a right turn that wall stands behind the stair.
     expect(stairCodes(house({ up: wall(951), turn: "right" }))).toEqual([]);
   });

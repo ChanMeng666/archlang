@@ -447,7 +447,8 @@ function blockStairGlyph(s: RBlockStair, theme: Theme, sizes: RenderSizes, text:
   frames.forEach((f, i) => {
     if (i > 0) {
       const before = frames[i - 1]!;
-      const landing = s.landings[up ? i - 1 : s.landings.length - i]!;
+      // Counted from the flights: a stair that ends on winders has a landing after its last one, too.
+      const landing = s.landings[up ? i - 1 : climb.length - 1 - i]!;
       points.push(...acrossLanding(before.at(before.length, 0), f.at(0, 0), walk[i - 1]!, walk[i]!, landing));
       const arc = winderArc(landing, walk[i - 1]!, walk[i]!, s.width);
       if (arc) arcs.set(points.length, arc);

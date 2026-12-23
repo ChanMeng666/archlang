@@ -134,7 +134,9 @@ function parseBlock(ctx: ParseCtx, id: string, line: number): StairNode {
     }
     // Read on any landing, so that one it does not belong on is refused by name, but only on the
     // landing's own line and only before `left` or `right`: `turn` stays a name everywhere else.
-    if (piece.kind === "landing" && ctx.isKeyword("turn") && ctx.peek().line === ctx.peek(-1).line) {
+    // (An error's list of words that fit gains it only there, and after `winders`.)
+    const sameLine = piece.kind === "landing" && ctx.peek().line === ctx.peek(-1).line;
+    if (sameLine && (piece.winders ? ctx.isKeyword("turn") : ctx.peek().value === "turn")) {
       const word = ctx.peek(1);
       if (word.line === ctx.peek().line && (STAIR_TURN_WORDS as readonly string[]).includes(word.value as string)) {
         ctx.next();

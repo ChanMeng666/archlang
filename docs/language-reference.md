@@ -2746,11 +2746,13 @@ stair id=s dir up width 1000 {
 }
 ```
 
-Pieces alternate, starting and ending with a `flight`, and each touches the next along the
+Pieces alternate, starting with a `flight` and ending with one, or with a landing with
+`winders` that says its `turn` (below), and each touches the next along the
 flight's whole `width`, which the block must state. Nothing lays them out: pieces that do not
 make one stair are refused ([`E_STAIR_PIECES`](error-codes.md#e_stair_pieces)), never moved.
 Pieces are in **climbing order on every storey**: to draw the storey above, copy the block and
-change only `dir`. `dir up` boards the first flight's foot and `dir down` the last flight's head.
+change only `dir`. `dir up` boards the first flight's foot and `dir down` the last flight's head,
+or the back edge of the last winder.
 A flight's direction comes from what it touches, never from its long side, so a square flight or
 one running along its short side reads correctly. `flight` and `landing` mean something only
 inside the block, so `room id=landing` is still a room.

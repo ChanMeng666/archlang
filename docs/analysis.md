@@ -876,10 +876,11 @@ above (the storey is reachable from either independently), or the neighbouring s
 different kind of run, the walk starts in front of the run's own entry edge(s) instead.
 
 A block stair on either stop is read on the flight itself: arriving from below, the head of the
-lower stop's last flight, on that flight's footprint, and from above the foot of the upper stop's
+lower stop's last flight (or the back edge of the last winder, where the stair ends on winders), on
+that piece's footprint, and from above the foot of the upper stop's
 first. No axis is asked of it, because the two ends of a turning stair run different ways. So a
-block that climbs on from a storey is stepped off at its last flight and boarded at its first, and
-the walk starts in the room that last flight stands in. A flight that ends where the stop draws
+block that climbs on from a storey is stepped off at its last piece and boarded at its first, and
+the walk starts in the room that last piece stands in. A last piece that ends where the stop draws
 none of its pieces ends in the open, and the stop's own pieces still stand in the way.
 
 Whether there is a landing at all is decided on the plan's geometry, not on the grid: at

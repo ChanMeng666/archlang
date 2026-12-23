@@ -458,11 +458,11 @@ describe("rooms, walls and metadata", () => {
     expect(lawn.report!.ids.some((c) => c.from === "lawn")).toBe(true);
   });
 
-  it("keeps an id spelled `datum`, `ground`, `sheet` or `status` on a wall its openings name (RM9.111)", () => {
+  it("keeps an id spelled `datum`, `ground`, `sheet` `status` or `turn` on a wall its openings name (RM9.111, ST.4)", () => {
     // The four clause words joined `UNRESERVED_KEYWORDS`: each is read only in its own place, so a
     // wall, a door on it and a room may all be named so, and the plan compiles clean. They were
     // renamed (`w_status`) before.
-    for (const id of ["datum", "ground", "sheet", "status"]) {
+    for (const id of ["datum", "ground", "sheet", "status", "turn"]) {
       const r = openPlan3dToArch(
         web({
           walls: BOX.map((w, i) => (i === 1 ? { ...w, id } : w)),

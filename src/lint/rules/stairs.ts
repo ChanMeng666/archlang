@@ -400,6 +400,7 @@ export const stairNoLanding: LintRule = {
           });
           return;
         }
+        // Off the winders a stair ends on, the way is square to the last flight: a shorter flight leaves it as it is.
         out.push({
           severity: "warning",
           code: "W_STAIR_NO_LANDING",
@@ -410,7 +411,7 @@ export const stairNoLanding: LintRule = {
               ? `Draw \`paving\`, a \`deck\` or another firm surface beyond the ${l.end} of \`${v.id}\` (water, a planting bed and a lawn in the air are no landing), or move the stair, so ${m.required} mm of it, ${mm(l.width)} mm wide, stands clear beyond its ${l.end}; a flight is stepped off straight ahead, not into a wall or a turn.`
               : "noFloor" in b.what && b.what.ground
                 ? `Extend the ground beyond the ${l.end} of \`${v.id}\`, or move the stair, so ${m.required} mm of it, ${mm(l.width)} mm wide, stands clear beyond its ${l.end}; a flight is stepped off straight ahead, not into a wall or a turn.`
-                : `Move or shorten \`${v.id}\`${blocker} so ${m.required} mm of floor, ${mm(l.width)} mm wide, stands clear beyond its ${l.end}; a flight is stepped off straight ahead, not into a wall or a turn.`,
+                : `${l.end === "head" && isBlockStair(v) && v.landings.at(-1)?.exit ? "Move" : "Move or shorten"} \`${v.id}\`${blocker} so ${m.required} mm of floor, ${mm(l.width)} mm wide, stands clear beyond its ${l.end}; a flight is stepped off straight ahead, not into a wall or a turn.`,
           ],
         });
       });

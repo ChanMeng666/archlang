@@ -736,6 +736,9 @@ export const RULES = {
  * keywords, they can be a misspelt word's did-you-mean (`flt` → `flat`) where none was offered before, but
  * only on a `roof` line (`ROOF_CLAUSE_WORDS`): after any other statement none of them is offered. The four words of
  * an `outdoor` surface's `steps` clause (`OUTDOOR_STEPS_WORDS`) are kept the same way, on an `outdoor` line.
+ *
+ * Nor is `turn`, read only after a `landing` in a block `stair` and before `left` or `right`: it is never offered
+ * for a misspelt word outside one.
  */
 export const UNRESERVED_KEYWORDS: readonly string[] = [
   "section",
@@ -757,6 +760,7 @@ export const UNRESERVED_KEYWORDS: readonly string[] = [
   "ground",
   "sheet",
   "status",
+  "turn",
   ...ROOF_CLAUSE_WORDS,
   ...OUTDOOR_STEPS_WORDS,
 ];
