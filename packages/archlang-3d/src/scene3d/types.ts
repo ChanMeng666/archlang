@@ -53,9 +53,15 @@ export interface Meta {
    * `datum level` storey, else the lowest storey), plus that storey's elevation. A plan that writes no
    * `ground` reads as `ground 0`: the datum storey's elevation (ledgered `ground-z-default-0`, or
    * `ground-z-terrain-not-read` when its `site` writes a `terrain`, which is not read here yet).
-   * Written by every build; absent only on a Scene3D written before it. Nothing in the mesh reads it.
+   * Written by every build; absent only on a Scene3D written before it. The mesh reads it only
+   * beside `groundLevels`.
    */
   groundZ?: Um;
+  /**
+   * The storeys (`Level.level`, ascending) whose outdoor surfaces, fences, posts and furniture stand on
+   * `groundZ` (card RM9.427). Present exactly when the plan writes `site { ground <mm> }`.
+   */
+  groundLevels?: number[];
   params?: Record<string, unknown>;
   assumptions: Assumption[];
 }

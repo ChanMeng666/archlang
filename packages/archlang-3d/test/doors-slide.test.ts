@@ -9,6 +9,7 @@
 import { toScene } from "@chanmeng666/archlang";
 import { describe, expect, it } from "vitest";
 import { adaptPlan, buildMesh, type Mesh3D, type Opening, type Pt, type Scene3D } from "../src/index.js";
+import { mirroredDoors } from "../src/adapter/adapt.js";
 import { checkScene, checkShells } from "../src/node.js";
 import { EXAMPLE_FILES, EXAMPLES_LIST, STRESS_PLANS, WORLD } from "./corpus.js";
 
@@ -270,6 +271,113 @@ describe("an open leaf clears the doorway (issue #1605)", () => {
     for (const same of [rows("pocket"), rows("barn"), rows("sliding", 200, "closed"), rows("pocket", 60, "closed")])
       expect(same).toEqual([]);
   });
+});
+
+describe("a closed `slide both` door is two leaves (card RM9.431)", () => {
+  const WAYS = [
+    [1, 0],
+    [0, 1],
+    [0.6, 0.8],
+  ] as const;
+
+  it.each(["barn", "pocket"])("%s: each half the doorway, meeting at its middle", (kind) => {
+    for (const way of WAYS) {
+      const name = `${kind} along ${way}`;
+      const pair = adapted(ring(kind, "slide both", way)).scene;
+      const one = buildMesh(adapted(ring(kind, "slide right", way)).scene);
+      const m = buildMesh(pair);
+      expect(checkShells(m).failures, name).toEqual([]);
+      const [node, ...rest] = leafNodes(m, "d");
+      expect(rest, name).toEqual([]);
+      expect(node!.extras, name).toMatchObject({ door_kind: kind, pose: "closed" });
+      const [a, b, ...more] = builtLeaves(m, doorOf(pair));
+      expect(more, name).toEqual([]);
+      for (const [got, want] of [
+        [a!.u0, 0],
+        [a!.u1, 1_000_000],
+        [b!.u0, 1_000_000],
+        [b!.u1, 2_000_000],
+        [a!.v, 0],
+        [b!.v, 0],
+      ] as const)
+        expect(Math.abs(got - want), name).toBeLessThanOrEqual(2);
+      // Together they stand exactly where the one panel of a one-leaf door does.
+      const box = (ps: readonly number[]) =>
+        [0, 1, 2].map((d) => {
+          const xs = ps.filter((_, k) => k % 3 === d);
+          return [Math.min(...xs), Math.max(...xs)];
+        });
+      const all = (mesh: Mesh3D) => leafNodes(mesh, "d").flatMap((n) => n.shells.flatMap((s) => [...s.positions]));
+      const want = box(all(one)).flat();
+      for (const [k, x] of box(all(m)).flat().entries()) expect(Math.abs(x - want[k]!), name).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it("in a mirrored place too", () => {
+    const r = adapted(`plan "M" {
+  units mm
+  component unit() {
+    wall id=w exterior thickness 200 { (0,0) (9000,0) (9000,6000) (0,6000) close }
+    door id=d barn at (3000,0) width 2000 wall w slide both
+  }
+  place unit() as a at (0,0) mirror x
+}
+`);
+    const o = r.scene.levels[0]!.openings[0]!;
+    // `+ 0`: a jamb at the frame's origin can read −0 on a reflected wall.
+    const ends = builtLeaves(buildMesh(r.scene), o).map((l) => [l.u0 + 0, l.u1 + 0]);
+    expect(ends).toEqual([
+      [0, 1_000_000],
+      [1_000_000, 2_000_000],
+    ]);
+  });
+
+  it("every other door that slides is still one closed panel", () => {
+    for (const kind of ["barn", "pocket", "sliding"])
+      for (const side of ["left", "right"]) {
+        const { scene } = adapted(ring(kind, `slide ${side}`));
+        const ends = builtLeaves(buildMesh(scene), doorOf(scene)).map((l) => [l.u0, l.u1]);
+        expect(ends, `${kind} ${side}`).toEqual([[0, 2_000_000]]);
+      }
+  });
+});
+
+it("`mirroredDoors` draws the bypass doors and nothing else of the storey", () => {
+  const r = adapted(`plan "P" {
+  units mm
+  component unit() {
+    wall id=w exterior thickness 200 { (0,0) (9000,0) (9000,6000) (0,6000) close }
+    door id=d sliding at (3000,0) width 2000 wall w slide right
+    door id=h at (6000,0) width 900 wall w
+    door id=b barn at (3000,6000) width 1000 wall w slide left
+    window id=v at (0,3000) width 1200 wall w
+  }
+  place unit() as a at (0,0) mirror x
+}
+`);
+  // Any other element that is read past what tells its kind, or the storey's walls, throws.
+  const sealed = <T extends object>(what: T, open: readonly PropertyKey[]): T =>
+    new Proxy(what, {
+      get(t, key) {
+        if (!open.includes(key)) throw new Error(`read ${String(key)}`);
+        return Reflect.get(t, key);
+      },
+    });
+  let others = 0;
+  const storeys = r.storeys.map((s) => ({
+    ...s,
+    ir: {
+      ...s.ir,
+      walls: sealed(s.ir.walls, []),
+      elements: s.ir.elements.map((e) => {
+        if (e.kind === "door" && e.doorKind === "sliding") return e;
+        others++;
+        return sealed(e, ["kind", "doorKind"]);
+      }),
+    },
+  }));
+  expect(others).toBeGreaterThanOrEqual(3);
+  expect(mirroredDoors(storeys)).toEqual([new Set(["a.d"])]);
 });
 
 describe("on the corpus", () => {

@@ -85,8 +85,8 @@ storey. `-f scene3d` needs all storeys because a roof can extend from one storey
 
 What a plan does not state is assumed, and `--json` lists each value under `assumptions`. Doors are
 closed unless you pass `--doors plan`, which opens them as the plan draws them: a hinged or double
-door at its swing, a sliding, barn or pocket door at its `open`. Bifold and garage doors stay closed. This is a preview of the plan, not a design or construction
-document.
+door at its swing, a sliding, barn or pocket door at its `open`. Bifold and garage doors stay closed.
+This is a preview of the plan, not a design or construction document.
 
 `npx archlang3d --version` prints the installed version. `npx archlang3d manifest --json` lists every command and flag, and `npx archlang3d schema scene3d`
 prints the Scene3D JSON Schema. Exit codes: `0` ok, `1` IO or environment, `2` the plan is refused, the
@@ -163,7 +163,8 @@ With a 2.450 m cellar, a ridge at +8.115 m then reads +5.665 m and eaves at +4.9
 +2.500 m. Use the declared level number. For a cellar at `level -1` and ground floor at
 `level 0`, write `datum level 0`. The section and elevation use the same zero. The
 `roof-plan-datum` entry in `--json` identifies that floor. `site { ground -280 }` sets the
-outdoor ground 280 mm below the chosen zero and leaves the zero in place.
+outdoor ground 280 mm below the chosen zero and leaves the zero in place. The 3D preview then lays the
+lawns, paving and fences of that floor on the ground; a `deck` and a `balcony` stay at the floor.
 
 Eaves levels are taken at the outer wall face for
 `roof overhang` and at the outline's edge for `roof polygon`. The outer wall face is dashed under a

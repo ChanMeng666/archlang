@@ -6,11 +6,23 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, type Mesh3D, type RoofEdge, type Scene3D, validateScene3D } from "../src/index.js";
-import { boardsOf } from "../src/mesh/roof.js";
+import { boardsOf, cheekBoards, type StoreyOver } from "../src/mesh/roof.js";
 import { checkShells } from "../src/node.js";
 import { facing, heightAt, inside, type V3 } from "./probe.js";
 
 const mode = vi.hoisted(() => ({ old: false }));
+/** The cut to refuse, counted from 0, how many were asked for, and the most corners of a polygon that was cut. */
+const cuts = vi.hoisted(() => ({ refuse: -1, asked: 0, corners: 0 }));
+vi.mock("../src/mesh/slab.js", async (importOriginal) => {
+  const slab = await importOriginal<typeof import("../src/mesh/slab.js")>();
+  return {
+    ...slab,
+    cutUnder: (...of: Parameters<typeof slab.cutUnder>) => {
+      cuts.corners = Math.max(cuts.corners, of[0].outer.length);
+      return cuts.asked++ === cuts.refuse ? null : slab.cutUnder(...of);
+    },
+  };
+});
 vi.mock("@chanmeng666/archlang", async (importOriginal) => {
   const core = await importOriginal<typeof import("@chanmeng666/archlang")>();
   return {
@@ -409,6 +421,75 @@ describe("the first review's cases", () => {
   });
 });
 
+describe("the boards over a low main wall, by themselves", () => {
+  /** The junction with a main wall 1250 high, its front from x 0 to 13000 and `teeth` notches in its back past x 10000. */
+  const junction = (teeth: number) => {
+    const lv = built(HOUSE.replace(DOOR, "")).scene.levels[0]!;
+    const [main, wing] = lv.roofs as [Scene3D["levels"][0]["roofs"][0], Scene3D["levels"][0]["roofs"][0]];
+    const comb = Array.from({ length: teeth }, (_, k) => {
+      const [x, w] = [13000 - (3000 * k) / teeth, 3000 / teeth / 4];
+      return [x, x - w, x - w, x - 2 * w].map((q, i) => [Math.round(q * 1000), i === 1 || i === 2 ? 4100e3 : 4200e3]);
+    }).flat() as Array<[number, number]>;
+    const front: Array<[number, number]> = [
+      [0, 4200e3],
+      [0, 3800e3],
+      [13000e3, 3800e3],
+    ];
+    const walls = [
+      { id: "main", plan: [{ outer: [...front, ...comb] }], top: 1250e3 },
+      { id: "wing", plan: lv.walls.find((w) => w.id === "wing")!.footprint },
+    ];
+    return (above?: StoreyOver) => cheekBoards(main, [wing], walls, 0, above);
+  };
+
+  it("never cut the main wall itself, whose corners can be any number: its square would be paid per cheek", () => {
+    for (const teeth of [1, 400]) {
+      cuts.corners = 0;
+      const { shells: made, left } = junction(teeth)();
+      expect(left).toBe(0);
+      // The wall's line is closed beside both boards: x 3600 and 9400, over the wall and under the wing.
+      for (const x of [3600, 9400])
+        expect(
+          made.some((s) => inside(s, at(x, 4000, 1500))),
+          String(x),
+        ).toBe(true);
+      // A board's strip, or what an earlier cut left of one.
+      expect(cuts.corners, `${teeth} teeth`).toBeLessThan(10);
+    }
+  });
+
+  it("count as left open when a cut is refused, whichever it is", () => {
+    // A storey above from y 3900 on, its slab at 1500 to 1700, one wall up to the roof and one that ends at 2000.
+    const box = (x0: number, y0: number, x1: number, y1: number) => ({
+      outer: [
+        [x0, y0],
+        [x1, y0],
+        [x1, y1],
+        [x0, y1],
+      ].map(([x, y]) => [x! * 1000, y! * 1000] as [number, number]),
+    });
+    const above: StoreyOver = {
+      slab: [box(0, 3900, 13000, 11000)],
+      bottom: 1500e3,
+      top: 1700e3,
+      walls: [{ plan: [box(0, 3900, 13000, 4000)] }, { plan: [box(0, 4000, 13000, 4050)], top: 2000e3 }],
+    };
+    const run = junction(1);
+    cuts.asked = 0;
+    expect(run(above).left).toBe(0);
+    const n = cuts.asked;
+    expect(n).toBeGreaterThan(10);
+    try {
+      for (let k = 0; k < n; k++) {
+        [cuts.asked, cuts.refuse] = [0, k];
+        expect(run(above).left, `cut ${k}`).toBe(1);
+      }
+    } finally {
+      cuts.refuse = -1;
+    }
+  });
+});
+
 describe("with a storey above, a roof window and a flat roof beside it", () => {
   /** The nodes with a solid at a point (mm), as `level/kind:part`. */
   const solidAt = (m: Mesh3D, x: number, y: number, z: number): string[] =>
@@ -446,6 +527,59 @@ describe("with a storey above, a roof window and a flat roof beside it", () => {
       for (const z of [2490, 2600, 2800, 3090])
         expect(solidAt(mesh, x, 40, z), `${x}, ${z}`).toEqual(["L1/roof:cheek"]);
     }
+  });
+
+  it("the loft's floor, the valley and a window over it: the floor ends under the roof and leaves the window alone", () => {
+    // The loft's floor is at 2600, its slab 200 thick, over the west half of the junction. A window in the main roof
+    // beside the wing's eaves line (x 3450), and one in the wing's own west slope.
+    const src = (sky: string) => `plan "Loft over the valley" {
+  units mm
+  level 1 "Ground" height 2600 {
+    ${[MAIN, WING, MAIN_ROOF, WING_ROOF].join("\n    ")}
+    room id=hall at (0,4000) size 9000x7000
+    room id=bed at (4000,0) size 5000x4000
+    ${sky}
+  }
+  level 2 "Loft" height 2200 {
+    room id=loft at (500,4600) size 6000x4400
+    wall id=lw exterior thickness 200 { (500,4600) (6500,4600) (6500,9000) (500,9000) close }
+  }
+}`;
+    const skies = [
+      "roof_window id=sky1 at (2700,5400) width 600 length 800 roof roof_1",
+      "roof_window id=sky2 at (5000,3300) width 600 length 800 roof roof_2",
+    ];
+    const { scene, mesh } = built(src(skies.join("\n    ")));
+    expect(scene.levels[0]!.roofWindows).toHaveLength(2);
+    expect(rules(mesh)).toContain("slab-cut-under-carried-roof");
+    const upper = (kind: string) => mesh.nodes.filter((n) => n.level === 2 && n.kind === kind).flatMap((n) => n.shells);
+    const [slab, floor, roof] = [upper("slab"), upper("floor"), shells(mesh, "roof")];
+    let [cut, kept] = [0, 0];
+    for (const x of range(437, 6563, 61))
+      for (const y of range(4537, 9063, 61)) {
+        // The joined roof's top by hand: the higher of the two planes, the wing's as far as its own eaves line.
+        const over = Math.max(Math.min(mainTop(y), mainTop(15000 - y)), x > WEST ? wingTop(x) : 0);
+        const [s, f] = [top(slab, x, y), top(floor, x, y)];
+        if (over > 2676) {
+          kept++;
+          expect(s, `slab ${x},${y}`).toBeCloseTo(2600, 3);
+        } else {
+          cut++;
+          // A wedge as high as the roof's underside, or nothing; never the finish.
+          expect(s, `slab ${x},${y}`).toBeLessThan(over - 149);
+          expect(f, `floor ${x},${y}`).toBe(-Infinity);
+        }
+        // No solid of the slab in the roof, its windows' frames and panes included, but in the lower half of its thickness.
+        for (const z of [over - 74, over - 10])
+          if (z > 2400 && slab.some((q) => inside(q, at(x, y, z)))) expect.fail(`slab in the roof at ${x},${y},${z}`);
+      }
+    expect(Math.min(cut, kept)).toBeGreaterThan(300);
+    expect(shells(mesh, "roof", "glass").length).toBe(2);
+    // The windows change their roof alone: the loft's slab and floor are as without them.
+    const bare = built(src("")).mesh;
+    const loft = (m: Mesh3D) => m.nodes.filter((n) => n.level === 2 && (n.kind === "slab" || n.kind === "floor"));
+    expect(loft(mesh)).toEqual(loft(bare));
+    expect(roof.length).toBeGreaterThan(shells(bare, "roof").length);
   });
 
   it("an attic wall that runs out in the valley's corner is a closed solid", () => {
