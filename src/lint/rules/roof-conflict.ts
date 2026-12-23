@@ -22,8 +22,8 @@ import type { LintContext, LintRule } from "../context.js";
 interface Cover {
   roof: RRoof;
   outline: Point[];
-  /** The centreline of the wall ring it follows (the `overhang` form). */
-  wall?: Point[];
+  /** The outline's box: least x and y, greatest x and y. */
+  box: readonly [number, number, number, number];
   faces: { ring: Point[]; plane: NonNullable<ReturnType<typeof planeOf>> }[];
   lined: boolean;
 }
@@ -73,9 +73,29 @@ function disagree(a: Cover, b: Cover): boolean {
   return false;
 }
 
-/** Two walls drawn on one ring are one ring, whatever their thickness and the roofs' overhangs. */
-const sameWall = (a: Cover, b: Cover): boolean =>
-  a.wall !== undefined && b.wall !== undefined && (a.roof._follows === b.roof._follows || sameOutline(a.wall, b.wall));
+const boxOf = (ring: readonly Point[]): Cover["box"] =>
+  ring.reduce<Cover["box"]>(
+    ([x0, y0, x1, y1], p) => [Math.min(x0, p.x), Math.min(y0, p.y), Math.max(x1, p.x), Math.max(y1, p.y)],
+    [Infinity, Infinity, -Infinity, -Infinity],
+  );
+
+/** Whether box `a` holds box `b`, to the tolerance two corners are one point by. */
+const holds = (a: Cover["box"], b: Cover["box"]): boolean =>
+  a[0] <= b[0] + VERTEX_EPS && a[1] <= b[1] + VERTEX_EPS && a[2] >= b[2] - VERTEX_EPS && a[3] >= b[3] - VERTEX_EPS;
+
+/**
+ * Whether two roofs follow one wall ring: one wall, or two drawn on the same centreline whatever their thickness
+ * and the roofs' overhangs. An outline is its ring moved outward, so over one ring one outline's box holds the
+ * other's: only then are the walls looked up and compared, and charged.
+ */
+function sameRing(a: Cover, b: Cover, ringOf: (wall: string) => Point[] | undefined): boolean {
+  const [v, w] = [a.roof._follows, b.roof._follows];
+  if (v === undefined || w === undefined) return false;
+  if (v === w) return true;
+  if (!holds(a.box, b.box) && !holds(b.box, a.box)) return false;
+  const [p, q] = [ringOf(v), ringOf(w)];
+  return p !== undefined && q !== undefined && sameOutline(p, q);
+}
 
 function headroom(a: Cover, b: Cover): string {
   if (a.lined && b.lined) return "Clear heights are omitted for rooms where the two ceiling linings overlap.";
@@ -93,13 +113,22 @@ function headroomOf(lined: number, own: boolean): string {
 function compare(ctx: LintContext, out: Diagnostic[]): void {
   chargeSteps(ctx.ir.elements.length);
   const previous: Cover[] = [];
-  let walls: Map<string, Point[]> | undefined;
+  const rings = new Map<string, Point[]>();
+  let read = false;
+  const ringOf = (id: string): Point[] | undefined => {
+    if (!read) {
+      chargeSteps(ctx.ir.walls.length + ctx.ir.walls.reduce((n, w) => n + 2 * w.points.length, 0));
+      for (const w of ctx.ir.walls) rings.set(w.id, effectiveVertices(w.points));
+      read = true;
+    }
+    return rings.get(id);
+  };
   for (const el of ctx.ir.elements) {
     if (el.kind !== "roof") continue;
     const roof = el as RRoof;
     if (!roof.surfaces?.length) continue;
     chargeSteps(1 + roof.surfaces.length + 2 * roof.ring.length);
-    const b: Cover = { roof, outline: effectiveVertices(roof.ring), faces: [], lined: false };
+    const b: Cover = { roof, outline: effectiveVertices(roof.ring), box: boxOf(roof.ring), faces: [], lined: false };
     for (const s of roof.surfaces) {
       if (s.kind === "ceiling") b.lined = true;
       else {
@@ -109,17 +138,6 @@ function compare(ctx: LintContext, out: Diagnostic[]): void {
       }
     }
     if (!b.faces.length) continue;
-    if (roof._follows !== undefined) {
-      if (!walls) {
-        chargeSteps(ctx.ir.walls.length);
-        walls = new Map(ctx.ir.walls.map((w) => [w.id, w.points]));
-      }
-      const ring = walls.get(roof._follows);
-      if (ring) {
-        chargeSteps(2 * ring.length);
-        b.wall = effectiveVertices(ring);
-      }
-    }
     // The earlier roofs this one contradicts, and which of them, with it, declare a lining.
     let count = 0;
     let first: { a: Cover; shared: boolean } | undefined;
@@ -142,7 +160,7 @@ function compare(ctx: LintContext, out: Diagnostic[]): void {
       chargeSteps(1);
       // A roof without a status is an existing one.
       if ((a.roof.status ?? "existing") !== (roof.status ?? "existing")) continue;
-      const shared = sameWall(a, b);
+      const shared = sameRing(a, b, ringOf);
       if ((!shared && !sameOutline(a.outline, b.outline)) || !disagree(a, b)) continue;
       count++;
       if (a.lined) lined++;

@@ -276,7 +276,7 @@ export function carrier(
 }
 
 /** The roofs of a layer over a room's floor `ring`, read layer by layer; charged for the ring once, then per layer. */
-function overOf(ring: readonly Point[]): (layer: readonly Standing[]) => Standing[] {
+function overOf(ring: readonly Point[], wholeOnly = false): (layer: readonly Standing[]) => Standing[] {
   charge(3 * ring.length);
   const b = boxOf(ring);
   const whole = Math.abs(ringArea2(ring)) / 2;
@@ -287,6 +287,7 @@ function overOf(ring: readonly Point[]): (layer: readonly Standing[]) => Standin
       // The floor the ring leaves out; under a millionth of the room's is float noise, as in the measurement.
       const left = [0];
       area(edges(ring, [[r.ring]], false), 2, b[0], b[2], [], () => 0, left);
+      if (wholeOnly) return left[0] === 0;
       return r.wall ? whole - left[0]! > 1e-6 * whole : left[0]! <= 1e-6 * whole;
     });
   };
@@ -402,8 +403,10 @@ function otherRoofs(layers: RoofLayers, c: CarriedRoof, b: PlanBox, cuts?: Point
       k <= own &&
       layer.some((r) => {
         if (r.carried === c || (r.drop !== undefined && r.top <= r.drop)) return false;
+        charge(4 * (r.ring.length + 4));
         const meets = (part: readonly Point[]): boolean => {
-          charge(4 * (part.length + 4));
+          // The whole ring is paid for above; a piece of a roof split at the floor is not.
+          if (part !== r.ring) charge(4 * (part.length + 4));
           const ring = clipToBox(part, ...b);
           if (Math.abs(ringArea2(ring)) <= 1) return false;
           if (!cuts) return true;
@@ -419,12 +422,12 @@ function otherRoofs(layers: RoofLayers, c: CarriedRoof, b: PlanBox, cuts?: Point
   });
 }
 
-/** What stands over a strip past a line: `"covered"` where one roof covers all of it, else the pieces that cover some. */
+/** What stands over a strip past a line: `"covered"` where a nearer storey's roof covers all of it, else the pieces that cover some. */
 export type StripCover = "covered" | Point[][];
 
 /**
- * Floor with no headroom for certain, every strip of any depth with what other roofs cover of it. A strip one
- * roof covers in full is `"covered"`, written down: a reader that finds no entry has found no proof of a cover.
+ * Floor with no headroom for certain, every strip of any depth with what other roofs cover of it. A strip a
+ * nearer roof covers in full, itself above the floor, is `"covered"`, written down: a reader that finds no entry has found no proof of a cover.
  * A partial footprint (even a wall ring, which would settle a room) only cuts out its own part.
  * The face measurement takes the union of those cuts. A junction is never a strip.
  */
@@ -435,11 +438,20 @@ export function floorPastRoofs(layers: RoofLayers): Map<PlanBox, StripCover> {
       if (!carried) continue;
       for (const b of carried.strips) {
         if (!(b[0] < b[2] && b[1] < b[3])) continue;
+        const over = overOf(corners(b), true);
+        let whole: Standing[] = [];
+        const first = layers.find((l) => {
+          whole = over(l);
+          return whole.length > 0;
+        });
+        // A nearer roof itself below this floor in part covers only the rest: then it is cut out like any other.
+        if (first && first !== layer && whole.some((r) => aboveFloor(r)[0] === r.ring)) {
+          past.set(b, "covered");
+          continue;
+        }
         const cuts: Point[][] = [];
         otherRoofs(layers, carried, b, cuts);
-        const whole = 2 * (b[2] - b[0]) * (b[3] - b[1]);
-        charge(cuts.reduce((n, cut) => n + cut.length, 0));
-        past.set(b, cuts.some((cut) => whole - Math.abs(ringArea2(cut)) <= 2 * SLIVER) ? "covered" : cuts);
+        past.set(b, cuts);
       }
     }
   return past;
