@@ -130,35 +130,128 @@ type Box = readonly [number, number, number, number];
 /** Whether two boxes share more than an edge. */
 const overlap = (a: Box, b: Box): boolean => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
-/**
- * Which of `rects` overlap a box, in the order they came, asked often from within `room`. They are filed by the cells
- * of a grid over `room`, about as many cells as rectangles, so an answer reads only what lies near the box.
- */
-export function rectReader<T extends Box>(rects: readonly T[], room: Box): (box: Box) => T[] {
-  const here = rects.filter((r) => overlap(r, room));
-  if (here.length < SMALL_RING) return (box) => here.filter((r) => overlap(r, box));
-  const n = Math.ceil(Math.sqrt(here.length));
+/** Whether `n` more reads are allowed; asked before they are made. */
+type Pay = (n: number) => boolean;
+
+/** A grid of `n` by `n` cells over `room`: the cells a box touches, how many they are, and each in turn. */
+function gridOver(
+  room: Box,
+  n: number,
+): { count: (b: Box) => number; each: (b: Box, visit: (k: number) => void) => void } {
   // Never falls as v grows, so two boxes that overlap share a cell.
   const cell = (v: number, axis: 0 | 1): number => {
     const [lo, hi] = [room[axis], room[axis + 2] as number];
-    return Math.max(0, Math.min(n - 1, Math.floor(((v - lo) / (hi - lo)) * n)));
+    return hi > lo ? Math.max(0, Math.min(n - 1, Math.floor(((v - lo) / (hi - lo)) * n))) : 0;
   };
+  return {
+    count: (b) => (cell(b[2], 0) - cell(b[0], 0) + 1) * (cell(b[3], 1) - cell(b[1], 1) + 1),
+    each: (b, visit) => {
+      const [i0, i1, j1] = [cell(b[0], 0), cell(b[2], 0), cell(b[3], 1)];
+      for (let j = cell(b[1], 1); j <= j1; j++) for (let i = i0; i <= i1; i++) visit(j * n + i);
+    },
+  };
+}
+
+/**
+ * Which of `rects` overlap a box, in the order they came, asked often from within `room`. They are filed by the cells
+ * of a grid over `room`, about as many cells as rectangles, so an answer reads only what lies near the box. All that is
+ * read is paid for first; the answer is `undefined` once `pay` refuses.
+ */
+export function rectReader<T extends Box>(rects: readonly T[], room: Box, pay: Pay): (box: Box) => T[] | undefined {
+  if (!pay(rects.length)) return () => undefined;
+  const here = rects.filter((r) => overlap(r, room));
+  if (here.length < SMALL_RING) return (box) => (pay(here.length) ? here.filter((r) => overlap(r, box)) : undefined);
+  const n = Math.ceil(Math.sqrt(here.length));
+  const grid = gridOver(room, n);
   const cells: number[][] = Array.from({ length: n * n }, () => []);
-  const over = (b: Box, visit: (at: number[]) => void): void => {
-    const [i0, i1] = [cell(b[0], 0), cell(b[2], 0)];
-    for (let j = cell(b[1], 1); j <= cell(b[3], 1); j++)
-      for (let i = i0; i <= i1; i++) visit(cells[j * n + i] as number[]);
-  };
-  here.forEach((r, k) => {
-    over(r, (at) => {
-      at.push(k);
-    });
-  });
+  for (const [k, r] of here.entries()) {
+    if (!pay(grid.count(r))) return () => undefined;
+    grid.each(r, (at) => cells[at]?.push(k));
+  }
   return (box) => {
+    let paid = pay(grid.count(box));
     const found = new Set<number>();
-    over(box, (at) => {
-      for (const k of at) if (overlap(here[k] as T, box)) found.add(k);
-    });
-    return [...found].sort((a, b) => a - b).map((k) => here[k] as T);
+    if (paid)
+      grid.each(box, (at) => {
+        const cell = cells[at] as number[];
+        paid &&= pay(cell.length);
+        if (paid) for (const k of cell) if (overlap(here[k] as T, box)) found.add(k);
+      });
+    return paid ? [...found].sort((a, b) => a - b).map((k) => here[k] as T) : undefined;
   };
+}
+
+/** What putting one found thing in its order costs, against reading a box. Measured. */
+const FOUND_WORK = 8;
+
+/** What would be filed in more cells than this is kept apart and read for every box. */
+const WIDE_CELLS = 64;
+
+/**
+ * Things with a box, one added after another, and which of them overlap a box, in the order they came. They are filed
+ * again, by a grid over them all, whenever as many have come since the last time as there were then; the newer ones are
+ * read one by one.
+ */
+export class BoxIndex<T extends { box: Box }> {
+  private readonly items: T[] = [];
+  private filed = 0;
+  private wide: number[] = [];
+  private cells: number[][] = [];
+  private grid = gridOver([0, 0, 0, 0], 1);
+
+  constructor(private readonly pay: Pay) {}
+
+  add(item: T): void {
+    this.items.push(item);
+  }
+
+  /** Files everything there is, `false` when it cannot be paid for. */
+  private file(): boolean {
+    const { items, pay } = this;
+    if (!pay(items.length)) return false;
+    let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const { box } of items) {
+      x0 = Math.min(x0, box[0]);
+      y0 = Math.min(y0, box[1]);
+      x1 = Math.max(x1, box[2]);
+      y1 = Math.max(y1, box[3]);
+    }
+    const n = Math.ceil(Math.sqrt(items.length));
+    this.grid = gridOver([x0, y0, x1, y1], n);
+    this.cells = Array.from({ length: n * n }, () => []);
+    this.wide = [];
+    for (const [k, { box }] of items.entries()) {
+      const count = this.grid.count(box);
+      if (count > WIDE_CELLS) this.wide.push(k);
+      else if (!pay(count)) return false;
+      else this.grid.each(box, (at) => this.cells[at]?.push(k));
+    }
+    this.filed = items.length;
+    return true;
+  }
+
+  /** What overlaps `box`, `undefined` when it cannot be paid for. */
+  near(box: Box): T[] | undefined {
+    const { items, pay } = this;
+    if (items.length - this.filed >= Math.max(SMALL_RING, this.filed) && !this.file()) return undefined;
+    let paid = pay(this.wide.length + items.length - this.filed);
+    if (!paid) return undefined;
+    const found = new Set<number>();
+    const read = (k: number): void => {
+      if (overlap((items[k] as T).box, box)) found.add(k);
+    };
+    this.wide.forEach(read);
+    for (let k = this.filed; k < items.length; k++) read(k);
+    if (this.filed > 0) {
+      paid = pay(this.grid.count(box));
+      if (paid)
+        this.grid.each(box, (at) => {
+          const cell = this.cells[at] as number[];
+          paid &&= pay(cell.length);
+          if (paid) cell.forEach(read);
+        });
+    }
+    if (!paid || !pay(FOUND_WORK * found.size)) return undefined;
+    return [...found].sort((a, b) => a - b).map((k) => items[k] as T);
+  }
 }

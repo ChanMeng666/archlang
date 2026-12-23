@@ -13,7 +13,7 @@
  */
 import type { Assumption, Floor, Polygon, Pt, Ring3 } from "../scene3d/types.js";
 import { tidyRings, where } from "./extrude.js";
-import { rectReader, ringReader, SnapPoints } from "./plan-index.js";
+import { BoxIndex, rectReader, ringReader, SnapPoints } from "./plan-index.js";
 import { DEFAULT_CURVE_TOL_MM } from "../curves.js";
 
 /** An axis-aligned plan rectangle `[x0, y0, x1, y1]` (µm), x0 < x1, y0 < y1. */
@@ -188,31 +188,47 @@ function rectLess(whole: Rect, taken: readonly Rect[], pay: (n: number) => boole
   return out;
 }
 
+/** What making a ring to compare a room with costs, against reading one corner. Measured. */
+const RING_WORK = 40;
+
+/** What of a slab lies in a box: one of its rectangles, or a `ring`, of the outline or of a room `added` whole. */
+interface Laid {
+  box: Rect;
+  ring?: Ring3;
+  added?: true;
+}
+
 /**
  * The slab's region on a storey: the wall outline's rings, then each room's part outside them
- * (declaration order), as polygons ready for the voids. A room that {@link MAX_SLAB_REGION_WORK} does not reach to
- * fit in is added whole, with a row.
+ * (declaration order), as polygons ready for the voids. Each room reads only what of the slab lies near it, and pays
+ * before it reads: the first that {@link MAX_SLAB_REGION_WORK} does not reach to fit in, and every one after it, is
+ * added whole, with a row.
  */
 export function slabRegion(footprint: readonly Ring3[], floors: readonly Floor[], ledger: Assumption[]): Polygon[] {
   const out: Polygon[] = footprint.map((r) => ({ outer: [...r] }));
   const exact = footprint.every(rectilinear);
   let left = MAX_SLAB_REGION_WORK;
+  let spent = false;
   const pay = (n: number): boolean => {
-    if (n > left) return false;
-    left -= n;
-    return true;
+    spent ||= n > left;
+    if (!spent) left -= n;
+    return !spent;
   };
-  const taken: Rect[] = exact ? footprint.flatMap(rectsOf) : [];
-  const added: Ring3[] = [];
+  const laid = new BoxIndex<Laid>(pay);
+  for (const ring of footprint) laid.add({ box: boxOf(ring), ring });
+  if (exact) for (const box of footprint.flatMap(rectsOf)) laid.add({ box });
   const cornersIn = (rings: readonly Ring3[]): number => rings.reduce((n, r) => n + r.length, 0);
-  /** A room's rectangles less those of the slab so far, `undefined` when the allowance does not reach. */
-  const fitted = (room: readonly Pt[]): Rect[] | undefined => {
-    if (!pay(taken.length)) return undefined;
+  /** A room's rectangles less those of the slab `near` it, `undefined` when the allowance does not reach. */
+  const fitted = (room: readonly Pt[], near: readonly Laid[]): Rect[] | undefined => {
+    // `rectsOf` reads every corner for each of its bands.
+    if (!pay(room.length) || !pay(4 * room.length * new Set(room.map((p) => p[1])).size)) return undefined;
     // Only what overlaps a rectangle takes any of it: the rest of the slab is passed over.
-    const meeting = rectReader(taken, boxOf(room));
+    const rects = near.flatMap((l) => (l.ring ? [] : [l.box]));
+    const meeting = rectReader(rects, boxOf(room), pay);
     const pieces: Rect[] = [];
     for (const r of rectsOf(room)) {
-      const some = rectLess(r, meeting(r), pay);
+      const by = meeting(r);
+      const some = by && rectLess(r, by, pay);
       if (!some) return undefined;
       for (const p of some) pieces.push(p);
     }
@@ -230,41 +246,46 @@ export function slabRegion(footprint: readonly Ring3[], floors: readonly Floor[]
         rule: "slab-room-unsplit",
       });
     };
-    if (exact && rectilinear(room)) {
-      const pieces = fitted(room);
+    const whole = (): void => {
+      out.push({ outer: [...room] });
+      if (!spent) laid.add({ box: boxOf(room), ring: room, added: true });
+    };
+    const box = boxOf(room);
+    const near = spent ? undefined : laid.near(box);
+    if (near && exact && rectilinear(room)) {
+      const pieces = fitted(room, near);
       if (pieces) {
         for (const p of pieces) {
-          taken.push(p);
+          laid.add({ box: p });
           out.push(rectPolygon(p));
         }
         // Exact against every rectangle; an earlier room added whole is not one of them.
+        const added = near.flatMap((l) => (l.added && l.ring ? [l.ring] : []));
         const checked = added.length === 0 || pay(pieces.length * cornersIn(added));
         if (!checked) unsplit("not compared with an earlier room added whole: past the limit on the work");
         else if (!pieces.every((p) => apart(rectPolygon(p).outer, added))) unsplit();
         continue;
       }
-    } else {
-      // Against everything already in the slab: the outline, the rooms added whole and the exact
-      // rectangles (red-team round 1: a room over an earlier room's rectangles was added unledgered).
-      const others = [...footprint, ...added, ...taken.map((t) => rectPolygon(t).outer)];
-      // What lies elsewhere is told by its box. What could cover the room is read whole for each of its corners and
-      // edges; for the rest a corner costs no more than its share of the bands of `ringReader`.
-      const box = boxOf(room);
-      const near = others.filter((o) => rectMinus(box, boxOf(o))[0] !== box);
-      const over = near.filter((o) => inside(box, boxOf(o)));
+    } else if (near) {
+      // Against everything already in the slab near the room: the outline, the rooms added whole and the exact
+      // rectangles (red-team round 1: a room over an earlier room's rectangles was added unledgered). What could
+      // cover the room is read whole for each of its corners and edges; for the rest a corner costs no more than its
+      // share of the bands of `ringReader`.
       const band = Math.ceil(Math.sqrt(room.length));
-      const work = near.length * room.length + band * cornersIn(near) + 3 * room.length * cornersIn(over);
-      if (pay(cornersIn(others) + work)) {
+      const work = near.reduce((n, l) => {
+        const corners = l.ring?.length ?? 4;
+        return n + RING_WORK + room.length + corners * (1 + band + (inside(box, l.box) ? 3 * room.length : 0));
+      }, 0);
+      if (pay(work)) {
+        const others = near.map((l) => l.ring ?? rectPolygon(l.box).outer);
         if (covered(room, others)) continue;
-        if (!apart(room, near)) unsplit();
-        out.push({ outer: [...room] });
-        added.push(room);
+        if (!apart(room, others)) unsplit();
+        whole();
         continue;
       }
     }
     unsplit("room not fitted to the slab, added whole: past the limit on the work");
-    out.push({ outer: [...room] });
-    added.push(room);
+    whole();
   }
   return out;
 }

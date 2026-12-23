@@ -6,9 +6,18 @@ import { describe, expect, it, vi } from "vitest";
 import { sha256 } from "../../../test/helpers/digest.js";
 import { adaptPlan, buildMesh, type Mesh3D, type Pt } from "../src/index.js";
 import { where } from "../src/mesh/extrude.js";
-import { ringReader, SnapPoints } from "../src/mesh/plan-index.js";
+import { BoxIndex, ringReader, SnapPoints } from "../src/mesh/plan-index.js";
 import { RoofCuts } from "../src/mesh/roof.js";
-import { crossingCount, planArea, type Rect, rectMinus, rectPolygon, rectsOf, slabRegion } from "../src/mesh/slab.js";
+import {
+  crossingCount,
+  MAX_SLAB_REGION_WORK,
+  planArea,
+  type Rect,
+  rectMinus,
+  rectPolygon,
+  rectsOf,
+  slabRegion,
+} from "../src/mesh/slab.js";
 import { MAX_SLAB_CUT_WORK, SlabCuts } from "../src/mesh/slab-cuts.js";
 import type { Assumption, Floor, Polygon } from "../src/scene3d/types.js";
 
@@ -357,6 +366,92 @@ describe("the slab of a storey's rooms", () => {
     for (const { id } of rows.slice(0, 20))
       expect(made).toContainEqual({ outer: squares[Number((id as string).slice(1))] });
   }, 30_000);
+
+  /** `n` triangles, 200 mm a side on a 300 mm grid, from `x` on. */
+  const triangles = (n: number, x: number): Pt[][] =>
+    Array.from({ length: n }, (_, i) => {
+      const [at, y] = [x + 3e5 * (i % 40), 3e5 * Math.floor(i / 40)];
+      return [
+        [at, y],
+        [at + 2e5, y],
+        [at, y + 2e5],
+      ];
+    });
+
+  it("a room that is not rectangular reads only what is near it: 2000 beside a room with 600 teeth (RM9.440)", () => {
+    const ledger: Assumption[] = [];
+    const comb = toothed(600, 0, 0, 3000);
+    const made = slabRegion([], floorsOf(comb, ...triangles(2000, 1e8)), ledger);
+    expect(ledger).toEqual([]);
+    expect(made).toHaveLength(rectsOf(comb).length + 2000);
+    // One that reaches into the teeth is still found to, and one a rectangle covers adds nothing.
+    const [over, within] = [triangles(1, 1e5)[0], triangles(1, 1e5)[0]?.map(([x, y]): Pt => [x, y + 8e6])] as Pt[][];
+    const near = slabRegion([], floorsOf(comb, ...triangles(100, 1e8), over as Pt[], within as Pt[]), ledger);
+    expect(ledger.map((a) => a.id)).toEqual(["r101"]);
+    expect(near).toHaveLength(rectsOf(comb).length + 101);
+  }, 30_000);
+
+  it("once the limit is spent, a room that is not rectangular reads nothing but itself (RM9.440)", () => {
+    // Combs with slanted teeth, all over one another: each is read against every one before it.
+    const combs = Array.from({ length: 300 }, (_, k) =>
+      toothed(100, 0, 0, 7000).map(([x, y], i): Pt => [x + (i % 4 === 3 ? 100 + k : 0), y]),
+    );
+    const reads: number[] = [];
+    const floors = floorsOf(...combs).map((f, k) => {
+      const outer = new Proxy(f.polygon.outer, {
+        get: (of, key, to) => {
+          if (typeof key === "string" && /^\d+$/.test(key)) reads[k] = (reads[k] ?? 0) + 1;
+          return Reflect.get(of, key, to);
+        },
+      });
+      return { ...f, polygon: { outer } };
+    });
+    const ledger: Assumption[] = [];
+    expect(slabRegion([], floors, ledger)).toHaveLength(300);
+    const past = ledger.flatMap((a, i) => (`${a.value}`.endsWith("past the limit on the work") ? [i] : []));
+    // Every one from the first that is refused, and there are enough on either side of it to tell.
+    const first = 300 - past.length;
+    expect([first > 10, past.length > 20]).toEqual([true, true]);
+    expect(past.map((i) => ledger[i]?.id)).toEqual(past.map((_, i) => `r${first + i}`));
+    const corners = combs[0]?.length as number;
+    for (let k = first + 1; k < 300; k++) expect(reads[k], `${k}`).toBeLessThanOrEqual(3 * corners);
+    expect(reads.reduce((n, r) => n + r, 0)).toBeLessThanOrEqual(MAX_SLAB_REGION_WORK);
+  }, 30_000);
+
+  it("the index gives what a plain scan gives, in its order, and pays for all it reads (RM9.440)", () => {
+    let seed = 7;
+    const next = (n: number): number => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % n;
+    };
+    let [paid, read] = [0, 0];
+    const index = new BoxIndex<{ box: Rect; id: number }>((n) => {
+      paid += n;
+      return true;
+    });
+    const all: Array<{ box: Rect; id: number }> = [];
+    for (let id = 0; id < 900; id++) {
+      const [x, y, size] = [next(9000), next(9000), id % 50 === 0 ? 8000 : 300];
+      const box: Rect = [x, y, x + 1 + next(size), y + 1 + next(size)];
+      all.push({ box, id });
+      index.add({
+        id,
+        get box() {
+          read++;
+          return box;
+        },
+      });
+      const [a, b, w] = [next(9000), next(9000), next(1500) + 1];
+      const want = all.filter(({ box: r }) => r[0] < a + w && a < r[2] && r[1] < b + w && b < r[3]);
+      expect(index.near([a, b, a + w, b + w])?.map((i) => i.id)).toEqual(want.map((i) => i.id));
+    }
+    // Three reads for one paid at most: the bounds, the count of cells, the filing.
+    expect(read).toBeLessThanOrEqual(3 * paid);
+    expect(read).toBeLessThan((900 * 900) / 2);
+    const poor = new BoxIndex<{ box: Rect; id: number }>(() => false);
+    for (const item of all) poor.add(item);
+    expect(poor.near([0, 0, 9000, 9000])).toBe(undefined);
+  });
 });
 
 describe("past the limit, each wall and column has one row (RM9.440)", () => {

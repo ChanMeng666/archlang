@@ -92,8 +92,9 @@
   in full, crossing or not.
 - Laying a storey's slab out of its rooms has a limit of its own (`MAX_SLAB_REGION_WORK`, card RM9.440), and each piece
   of a room reads only what overlaps it. Two rooms with 300 teeth of different depths took a minute and a half; one
-  such room with two large rooms over it took more than three minutes. Each takes about a second. A room past the
-  limit is added whole, and its row (`slab-room-unsplit`) says so.
+  such room with two large rooms over it took more than three minutes. Each takes about a second, and so
+  does a room with 600 teeth beside 2,000 small triangular ones, which took more than three minutes. The first room
+  past the limit and those after it are added whole, and their rows (`slab-room-unsplit`) say so.
 - Where two walls of the storey above that are not equally thick meet over a corner, or a thick one ends on a thin
   one, the thicker wall below no longer sends a thin post up to the roof beside them (card RM9.440).
 - A gable or another wall under a slope that rises past a flat roof beside it no longer stands in that roof's slab: the
