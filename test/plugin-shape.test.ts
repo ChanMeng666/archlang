@@ -6,7 +6,9 @@
  * Both ends are pinned: every built-in result over the examples passes the check (so the default
  * output cannot move, and the check never runs on a built-in `resolve` anyway), and a shapeless
  * plugin result is refused for each of the fifteen kinds. The table the check reads
- * (`PLUGIN_SHAPES`, `src/plugin-shape.ts`) is held to the resolved types by the TypeScript checker.
+ * (`PLUGIN_SHAPES`, `src/plugin-shape.ts`) is held to the resolved types by the TypeScript checker,
+ * and so is that of the four kinds RM9.311 added (`MEASURED_SHAPES`). What a refusal leaves behind
+ * for the rest of the plan is `test/plugin-refusal.test.ts`.
  */
 
 import { readFileSync } from "node:fs";
@@ -25,7 +27,7 @@ import {
 } from "../src/index.js";
 import { resolvePlan } from "../src/analyze.js";
 import { makeNodeWorld } from "../src/cli/io.js";
-import { PLUGIN_SHAPES, pluginShapeGaps } from "../src/plugin-shape.js";
+import { MEASURED_SHAPES, PLUGIN_SHAPES, pluginShapeGaps } from "../src/plugin-shape.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { isPluginElement } from "../src/ir/side-tables.js";
 import { REPO_ROOT, walkFiles } from "./helpers/corpus.js";
@@ -47,6 +49,14 @@ const TYPE_OF: Readonly<Record<string, string>> = {
   section: "RSection",
   elevator: "RElevator",
   escalator: "REscalator",
+};
+
+/** The same for the four kinds RM9.311 added. */
+const MEASURED_TYPE_OF: Readonly<Record<string, string>> = {
+  column: "RColumn",
+  dim: "RDim",
+  route: "RRoute",
+  roof_window: "RRoofWindow",
 };
 
 /** The smallest import-free shipped plan that writes each kind's statement. */
@@ -85,6 +95,7 @@ const shapeless = (kind: string): ElementDef => {
 suite("E_PLUGIN_SHAPE: the shape table", () => {
   it("checks exactly the fifteen kinds of the card", () => {
     expect(KINDS).toEqual(Object.keys(TYPE_OF));
+    expect(Object.keys(MEASURED_SHAPES)).toEqual(Object.keys(MEASURED_TYPE_OF));
   });
 
   it("names, per kind, exactly the fields its resolved type declares required", () => {
@@ -92,7 +103,8 @@ suite("E_PLUGIN_SHAPE: the shape table", () => {
     const program = ts.createProgram([file], { strict: true, target: ts.ScriptTarget.ES2022, noEmit: true });
     const checker = program.getTypeChecker();
     const exports = checker.getExportsOfModule(checker.getSymbolAtLocation(program.getSourceFile(file)!)!);
-    for (const [kind, name] of Object.entries(TYPE_OF)) {
+    const tables = { ...PLUGIN_SHAPES, ...MEASURED_SHAPES };
+    for (const [kind, name] of Object.entries({ ...TYPE_OF, ...MEASURED_TYPE_OF })) {
       const symbol = exports.find((s) => s.name === name);
       expect(symbol, name).toBeDefined();
       const required = checker
@@ -101,7 +113,7 @@ suite("E_PLUGIN_SHAPE: the shape table", () => {
         .filter((p) => !(p.flags & ts.SymbolFlags.Optional) && p.name !== "kind")
         .map((p) => p.name)
         .sort();
-      expect(Object.keys(PLUGIN_SHAPES[kind]!).sort(), name).toEqual(required);
+      expect(Object.keys(tables[kind]!).sort(), name).toEqual(required);
     }
   }, 120_000);
 });
@@ -110,22 +122,37 @@ suite("E_PLUGIN_SHAPE: every built-in result passes", () => {
   it("over every shipped plan and fixture, on every storey, derived walls and openings included", () => {
     const seen = new Set<string>();
     const failed: string[] = [];
-    for (const f of [...walkFiles(join(REPO_ROOT, "examples")), ...walkFiles(join(REPO_ROOT, "test/fixtures"))]) {
-      const name = f.slice(REPO_ROOT.length + 1).replace(/\\/g, "/");
-      const r = resolvePlan(readFileSync(f, "utf8"), { world: makeNodeWorld(dirname(f)) });
+    const files = [...walkFiles(join(REPO_ROOT, "examples")), ...walkFiles(join(REPO_ROOT, "test/fixtures"))];
+    const plans = files.map((f) => ({
+      name: f.slice(REPO_ROOT.length + 1).replace(/\\/g, "/"),
+      source: readFileSync(f, "utf8"),
+      world: makeNodeWorld(dirname(f)),
+    }));
+    // No shipped plan writes the last two kinds, so they are written here.
+    const written = `plan "P" {
+  units mm
+  room id=a at (0,0) size 4000x3000
+  walls from rooms exterior 200 partition 100
+  roof overhang 400 ridge x pitch 37 eaves 2800
+  roof_window at (1000,1000) width 500 length 500
+  route ped (0,0) (1000,0) (1000,2000)
+}`;
+    plans.push({ name: "written here", source: written, world: makeNodeWorld(REPO_ROOT) });
+    for (const { name, source, world } of plans) {
+      const r = resolvePlan(source, { world });
       const irs = [...(r.ir ? [r.ir] : []), ...r.levels.map((l) => l.ir)];
       for (const ir of irs) {
         for (const el of [...ir.elements, ...ir.walls]) {
-          if (!Object.hasOwn(PLUGIN_SHAPES, el.kind)) continue;
+          if (!Object.hasOwn(PLUGIN_SHAPES, el.kind) && !Object.hasOwn(MEASURED_SHAPES, el.kind)) continue;
           seen.add(el.kind);
-          const gaps = pluginShapeGaps(el, el.kind, free);
+          const gaps = pluginShapeGaps(el, el.kind, free, () => true);
           if (gaps !== null) failed.push(`${name} ${el.kind} ${el.id}: ${gaps.map((g) => g.field).join(", ")}`);
         }
       }
     }
     expect(failed).toEqual([]);
     // Not vacuous: every checked kind was met.
-    expect([...seen].sort()).toEqual([...KINDS].sort());
+    expect([...seen].sort()).toEqual([...KINDS, ...Object.keys(MEASURED_SHAPES)].sort());
   }, 120_000);
 
   it("a plugin that keeps the built-in `resolve` behind its own draws byte for byte as the core", () => {
@@ -173,8 +200,7 @@ suite("E_PLUGIN_SHAPE: a shapeless plugin result is refused, never thrown on", (
 
   it("on one-room.arch a refused wall or room is the only report: what stands on the wall follows it", () => {
     // `examples/one-room.arch`: a door and a window on the shell wall, furniture at fixed points.
-    // Nothing there names the room. A statement that does (`right-of`, `in`, `between`, a datum)
-    // still reports it as unknown: a residue on card RM9.287, not pinned here.
+    // Nothing there names the room (one that does: `test/plugin-refusal.test.ts`).
     const src = read("examples/one-room.arch");
     for (const [kind, head] of [
       ["wall", "wall id=shell"],
@@ -294,9 +320,7 @@ suite("E_PLUGIN_SHAPE: a shapeless plugin result is refused, never thrown on", (
     const out = compile(src, { plugins: [asWall], noCache: true });
     expect(out.diagnostics.map((d) => d.code)).toEqual(["E_PLUGIN_SHAPE"]);
     expect(out.diagnostics[0]!.message).toContain("to a `wall`");
-    // Standing for a kind the table does not check (`column`, whole here) is the plugin's own
-    // business, as before. A `column` without its `size` still reaches the built-in `bounds`
-    // unchecked: a residue on card RM9.287, not pinned here.
+    // Standing for a `column`, whole, passes (one without its `size`: `test/plugin-refusal.test.ts`).
     const asColumn = tree((node, ctx) => ({
       kind: "column",
       id: ctx.id,

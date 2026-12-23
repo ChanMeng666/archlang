@@ -57,7 +57,7 @@ import {
 import { markNativeEvaluator } from "./evaluator.js";
 import type { ResolveCtx, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY, pluginDefOf } from "./registry.js";
-import { pluginShapeGaps, pluginShapeMessage } from "./plugin-shape.js";
+import { pluginShapeGaps, pluginShapeMessage, type ShapeGap } from "./plugin-shape.js";
 import type { World } from "./world.js";
 import { NULL_WORLD } from "./world.js";
 import { idToken } from "./identity.js";
@@ -119,7 +119,10 @@ import {
   keepStateOfIr,
   stackedResultsOfIr,
   stackedStepsOfIr,
+  stampDerived,
   stepsOf,
+  thawed,
+  yieldedWalls,
 } from "./ir/side-tables.js";
 import { drawnLotLine, lotLinePages } from "./lot-line.js";
 import { exteriorDoorCells, type PaperOpeningTags } from "./opening-schedule.js";
@@ -157,6 +160,7 @@ import {
   afterDemolition,
   demolishedHostDiagnostic,
   hostWallOf,
+  refusedRoom,
   registerOpenings,
 } from "./ir/groups.js";
 import { siteBlock } from "./site-block.js";
@@ -245,16 +249,32 @@ const RESOLVE_CACHE_MAX = 32;
 /**
  * `el` marked as a plugin's shape (`_plugin`, RM9.287). Its object is the plugin's: an extensible
  * one is marked in place; a frozen or sealed one is listed beside the IR instead
- * (`frozenPluginElements`) and never copied. Only this mark spares it: the fields the core stamps
- * on every element (`_zone`, `_file`, `_placement`, `_idAuthored`) are still written, so a frozen
- * plugin element in a `zone`, an imported module or under a placement word throws as on `main`
- * (a residue on card RM9.287).
+ * (`frozenPluginElements`). One the core has a field of its own to write on is a writable copy by
+ * then ({@link stampable}, RM9.311).
  */
 function markedPlugin<T extends ResolvedElement>(el: T): T {
   if (Object.isExtensible(el)) el._plugin = true;
   else frozenPluginElements.add(el);
   return el;
 }
+
+/** `el` as the core may write on it: a frozen plugin element that `e` gives a field to is copied
+ *  (RM9.311), and every other one stays the plugin's own object, which it may look itself up by.
+ *  `rewalled`: the built-in `rewall` runs on it. The writes are those of the resolve loop below:
+ *  zone, file, `_placement` (`markPlacement`), `_idAuthored`, a derived rail. */
+function stampable<T extends ResolvedElement>(el: T, e: Entry, rewalled: boolean): T {
+  const k = el.kind;
+  const written =
+    e.zone !== undefined ||
+    e.file !== undefined ||
+    k === "wall" ||
+    k === "room" ||
+    k === "furniture" ||
+    ((k === "door" || k === "window" || k === "opening") && (e.idAuthored || el._placement !== "relational")) ||
+    (k === "outdoor" && (e.idAuthored || (rewalled && el.railDerived)));
+  return written ? thawed(el) : el;
+}
+
 /** Per-level synthetic PlanNodes, memoized so the resolve memo above can hit. */
 const levelPlanCache = new Map<string, PlanNode>();
 /** Whole multi-storey resolutions, memoized by the same (ast, registry, world) key. */
@@ -1287,23 +1307,36 @@ function resolveBody(
   /** Bumped by every evaluation that yields the error value (`POISON`), a refused type, a
    *  non-finite number or the stack budget's stand-in: the statement that read it is poisoned. */
   let poisonHits = 0;
+  /** Those of {@link poisonHits} that came only from what a refused plugin result left out (a short
+   *  wall list, a refused room's datum: `E_PLUGIN_SHAPE`, RM9.311), not from the error value. */
+  let refusalHits = 0;
   const isBad = (v: Value): boolean => v === POISON || v === BUDGET_SUBSTITUTE;
   /** Record a relational-placement diagnostic, owned by the room it is about. */
   const ownRoomDiag = (d: Diagnostic, room: RRoom | undefined): void => {
     const e = room ? entryOf.get(room) : undefined;
     if (e) ownerOf.set(d, e);
   };
+  /** Count one read of the error value, by an evaluation `refusalHits` stood at `before` when it
+   *  began: a refusal's when a refused room's datum was read in it and nothing else was reported. */
+  const countPoison = (before: number, reported: boolean): void => {
+    poisonHits++; // error value: passed on (the evaluation's own report, or the refused room's)
+    if (refusalHits > before && !reported) refusalHits++;
+  };
   // Marked as the compiler's own evaluator, so a plugin that wraps a built-in and replaces one of
   // `ResolveCtx`'s two evaluator members is honoured (`evaluatorOf`, `src/evaluator.ts`).
   const evalNum = markNativeEvaluator((e: Expr): number => {
+    const before = refusalHits;
+    const causes = rootCauses.size;
     const v = evalExpr(e, activeEnv, evalDiag);
     // error value: E_TYPE, E_NON_FINITE, passed on
-    if (isBad(v) || v.t !== "num" || !Number.isFinite(v.v)) poisonHits++;
+    if (isBad(v) || v.t !== "num" || !Number.isFinite(v.v)) countPoison(before, rootCauses.size > causes);
     return asNum(v, evalDiag, exprSpan(e));
   });
   const evalStr = (e: Expr): string => {
+    const before = refusalHits;
+    const causes = rootCauses.size;
     const v = evalExpr(e, activeEnv, evalDiag);
-    if (isBad(v)) poisonHits++; // error value: passed on
+    if (isBad(v)) countPoison(before, rootCauses.size > causes); // error value: passed on
     return asStr(v);
   };
   const evalPt = (p: ExprPoint): Point => ({ x: evalNum(p.x), y: evalNum(p.y) });
@@ -1424,14 +1457,49 @@ function resolveBody(
     ...(ast.imperial ? { imperial: ast.imperial } : {}),
   };
   /** A wall went for the error value (AF3: an authored wall that read it, or a `walls from
-   *  rooms` that read it or derived nothing for a room that did): from then on the wall list is
-   *  short of it, so a statement that reads the walls (a host by position, a back, a face, a
-   *  ring) read what the error value made, and goes with it. Never set on a plan without one. */
-  let wallsShort = false;
+   *  rooms` that read it or derived nothing for a room that did), or for a refused plugin result
+   *  (`E_PLUGIN_SHAPE`): from then on the wall list is short of it, so a statement that reads the
+   *  walls (a host by position, a back, a face, a ring) read what that made, and goes with it.
+   *  Never set on a plan without one. `error` wins over `refusal`. */
+  let wallsShort: "error" | "refusal" | undefined;
+  const shortenWalls = (by: "error" | "refusal"): void => {
+    if (wallsShort !== "error") wallsShort = by;
+  };
+  const readShortWalls = (): void => {
+    poisonHits++; // error value: passed on (the wall's own report)
+    if (wallsShort === "refusal") refusalHits++;
+  };
+  /** Each plugin result refused, by statement and fault (RM9.311): the one report it has, and how
+   *  many more elements of that statement it stands for. */
+  const shapeReports = new Map<string, { d: Diagnostic; more: number }>();
+  /** The ids of the refused results' statements, as the plan names them, with the kind each was, and
+   *  those of them refused without a report, for the error value they read (AF3). */
+  const refusedIds = new Map<string, string>();
+  const quietIds: string[] = [];
+  /** The rooms {@link refusedRoom} stands in for whose follower may still have a report of its own. */
+  const roomsOfRefusal = new WeakSet<RRoom>();
+  const planId = (e: Entry): string => (e.frame ? `${e.frame.prefix}.${e.id}` : e.id);
+  /** Refuse the plugin result of `e` (RM9.287, RM-D331): report it, once per statement and fault, and
+   *  leave the element out of the plan, as a `place` leaves out what it cannot carry. `follows`: it
+   *  read the error value (AF3), whose report is the root cause, so there is no second one. */
+  const refuseShape = (e: Entry, kind: string, gaps: readonly ShapeGap[], follows: boolean): void => {
+    dropped.add(e);
+    refusedIds.set(planId(e), e.node.kind === "room" ? "room" : kind);
+    if (follows) {
+      quietIds.push(planId(e));
+      return;
+    }
+    const span = e.node.span;
+    const message = pluginShapeMessage(kind, gaps);
+    const key = JSON.stringify([e.file, span, message]);
+    const held = shapeReports.get(key);
+    if (held) held.more++;
+    else shapeReports.set(key, { d: pushDiag({ severity: "error", code: "E_PLUGIN_SHAPE", message, span }), more: 0 });
+  };
   let wallsNow = ctx.walls;
   Object.defineProperty(ctx, "walls", {
     get: (): RWall[] => {
-      if (wallsShort) poisonHits++; // error value: passed on (the wall's own report)
+      if (wallsShort) readShortWalls();
       return wallsNow;
     },
     set: (v: RWall[]) => {
@@ -1440,7 +1508,7 @@ function resolveBody(
     enumerable: true,
   });
   function hostInfo(at: Point, ref?: string): { host: WallSegment | null; onWall: boolean } {
-    if (wallsShort) poisonHits++; // error value: passed on (the wall's own report)
+    if (wallsShort) readShortWalls();
     const key = `${at.x},${at.y},${ref ?? ""}`;
     if (key === hiKey && hiVal) return hiVal;
     if (!wallGrid) wallGrid = new WallGrid(ctx.walls);
@@ -1503,6 +1571,10 @@ function resolveBody(
     };
   };
 
+  /** Does the def that measures `kind` keep the built-in `bounds`, which reads the built-in's fields? */
+  const keepsBuiltinBounds = (kind: string): boolean =>
+    registry.byKind.get(kind)?.bounds === BUILTIN_REGISTRY.byKind.get(kind)?.bounds;
+
   const resolveGroup = (
     grp: ResolveGroup,
     grpWalls: RWall[],
@@ -1517,6 +1589,8 @@ function resolveBody(
     /** The ids of the walls this group sees that a pairwise form refused (no points), as the
      *  group names them; its own refused walls join as they resolve. */
     refusedWalls: Set<string>,
+    /** Collects the stand-ins of this group's rooms whose plugin result was refused. */
+    refusedRooms: RRoom[],
   ): DatumTable => {
     ctx.walls = grpWalls;
     ctx.unplacedWall = (ref) => refusedWalls.has(ref);
@@ -1552,46 +1626,56 @@ function resolveBody(
         ctx.id = e.id;
         ctx.defaults = e.defaults;
         const hits = poisonHits;
+        const refusals0 = refusalHits;
+        /** What this statement read of the error value came only from a refused plugin result. */
+        const byRefusal = (): boolean => poisonHits - hits === refusalHits - refusals0;
         let r = def.resolve(e.node, ctx);
         if (pluginDefOf(registry, def.kind) !== undefined) {
           // A plugin result that names a built-in kind must carry the fields the core reads for
           // it (RM9.287, RM-D331): one missing is refused here, at the statement, and the element
-          // is left out of the plan, as a `place` leaves out what it cannot carry. It joins no
-          // wall or room list and `ctx.group()` never sees it. A refused wall is recorded as a
-          // refused wall (below); a statement naming a refused ROOM (`right-of`, `in`, `between`,
-          // a datum) still reports it as unknown: a residue on card RM9.287.
-          const gaps = pluginShapeGaps(r, def.kind, chargeSteps);
+          // is left out of the plan. `ctx.group()` never sees it. A refused wall or room is
+          // recorded as one, so what names it or stands on it follows its report (RM9.311).
+          const gaps = pluginShapeGaps(r, def.kind, chargeSteps, keepsBuiltinBounds);
           if (gaps !== null) {
             const named = typeof r === "object" && r !== null && typeof r.kind === "string" ? r.kind : def.kind;
             // A result built from the error value (AF3) is not the plugin's fault: the evaluator's
-            // report is the root cause, and this would be a second report of it.
-            if (poisonHits === hits) {
-              pushDiag({
-                severity: "error",
-                code: "E_PLUGIN_SHAPE",
-                message: pluginShapeMessage(named, gaps),
-                span: e.node.span,
-              });
-            }
-            dropped.add(e);
+            // report is the root cause, and this would be a second report of it. One that read only
+            // what another refused result left out has its own fault to report.
+            const own = byRefusal();
+            refuseShape(e, named, gaps, !own);
             // A wall that is not there follows as a refused one does: an opening naming it is told
             // it could not be placed, and one hosted by position follows the wall's report.
             if (named === "wall" || named === "walls" || def.yieldsWalls) {
               if (named === "wall") refusedWalls.add(e.id);
-              wallsShort = true;
+              shortenWalls(own ? "refusal" : "error");
+            }
+            if (named === "room" || def.kind === "room") {
+              const gone = refusedRoom(e.id, e.node, roomsOfRefusal);
+              if (own) roomsOfRefusal.add(gone);
+              grpRooms.push(gone);
+              refusedRooms.push(gone);
             }
             continue;
           }
           // A plugin def's result is the plugin's shape, whatever kind it names (RM9.287).
-          r = markedPlugin(r);
+          const rewalled = early.includes(i) && def.rewall === BUILTIN_REGISTRY.byKind.get("outdoor")!.rewall;
+          r = markedPlugin(stampable(r, e, rewalled));
         }
         if (poisonHits !== hits) e.poisoned = true;
-        if (def.yieldsWalls && !e.poisoned && grpRooms.some((x) => x._errorValue) && def.yieldsWalls(r).length === 0) {
+        if (
+          def.yieldsWalls &&
+          !e.poisoned &&
+          grpRooms.some((x) => x._errorValue) &&
+          yieldedWalls(def, r).length === 0
+        ) {
           // It derived nothing because a room it derives from went (a clause named it, or the
           // rest no longer tile): it follows that room.
           e.poisoned = true;
         }
-        if (e.poisoned && (r.kind === "wall" || def.yieldsWalls)) wallsShort = true;
+        if (e.poisoned && (r.kind === "wall" || def.yieldsWalls))
+          shortenWalls(
+            byRefusal() && grpRooms.every((x) => !x._errorValue || roomsOfRefusal.has(x)) ? "refusal" : "error",
+          );
         e.resolved = r;
         entryOf.set(r, e);
         // An instance's element in its own frame names its instance too (RM9.122 (2)).
@@ -1612,6 +1696,7 @@ function resolveBody(
         if (e.poisoned && r.kind === "room") {
           r._unplaced = true;
           r._errorValue = true;
+          if (byRefusal()) roomsOfRefusal.add(r);
         }
         if (r.kind === "wall") {
           r._idAuthored = e.idAuthored === true;
@@ -1641,12 +1726,9 @@ function resolveBody(
         } else if (def.yieldsWalls) {
           // Derived walls join the group's wall list at once, before any opening resolves
           // (ADR 0028 §3); they carry the statement's zone and file, never an authored id.
-          const kids = def.yieldsWalls(r);
-          for (const w of kids) {
-            if (e.zone !== undefined) w._zone = e.zone;
-            if (e.file !== undefined) w._file = e.file;
-            grpWalls.push(w);
-          }
+          stampDerived(def, r, e);
+          const kids = yieldedWalls(def, r);
+          for (const w of kids) grpWalls.push(w);
           if (kids.length > 0) {
             wallGrid = null;
             hiKey = "";
@@ -1764,15 +1846,18 @@ function resolveBody(
       // A room left unplaced because what it is placed against read the error value (AF3) is
       // gone with it, to the end of the chain: one step per room per round, before the round.
       if (grpRooms.some((r) => r._errorValue)) {
-        const goneRooms = new Set<string>();
-        for (const r of grpRooms) if (r._errorValue) goneRooms.add(r.id);
+        const goneRooms = new Map<string, RRoom>();
+        for (const r of grpRooms) if (r._errorValue) goneRooms.set(r.id, r);
         for (let grew = true; grew; ) {
           grew = false;
           chargeSteps(grpRooms.length);
           for (const r of grpRooms) {
-            if (r._errorValue || !r._unplaced || r._rel === undefined || !goneRooms.has(r._rel.ref)) continue;
+            if (r._errorValue || !r._unplaced || r._rel === undefined) continue;
+            const ref = goneRooms.get(r._rel.ref);
+            if (ref === undefined) continue;
             r._errorValue = true;
-            goneRooms.add(r.id);
+            if (roomsOfRefusal.has(ref)) roomsOfRefusal.add(r);
+            goneRooms.set(r.id, r);
             grew = true;
           }
         }
@@ -1783,14 +1868,16 @@ function resolveBody(
       const tabled = tableReader(frozen, opts);
       // A datum of a room that read the error value (AF3) is the error value, read silently:
       // that room's own report is the one report. Only a group that holds such a room wraps.
-      const gone = new Set<string>();
-      for (const r of grpRooms) if (r._errorValue) gone.add(r.id);
+      const gone = new Map<string, RRoom>();
+      for (const r of grpRooms) if (r._errorValue) gone.set(r.id, r);
       const reader: typeof tabled =
         gone.size === 0
           ? tabled
           : (name, span, onError) => {
               const d = splitDatum(name);
-              if (d !== undefined && gone.has(d.room)) {
+              const room = d === undefined ? undefined : gone.get(d.room);
+              if (room !== undefined) {
+                if (roomsOfRefusal.has(room)) refusalHits++;
                 // error value: passed on (the room's own report)
                 poisonHits++;
                 return POISON;
@@ -1855,7 +1942,8 @@ function resolveBody(
     // exterior`, `against wall <category>`, a `dim` projection, a wall's height, a rail)
     // reads this array in this order, so it breaks a tie here exactly as it breaks it at
     // the root: the nearest-wall host is first-wins, so a coincident descendant wall wins.
-    const view = descendantView(grp, groups, placed, registry);
+    const view = descendantView(grp, groups, placed, registry, roomsOfRefusal);
+    const refusedRooms: RRoom[] = [];
     // The instance's own relational placement runs inside `resolveGroup`, after its rooms
     // and before its walls, in the LOCAL frame, because `right-of` means the COMPONENT's
     // right — resolving it after the transform would read the page's right instead (ADR
@@ -1875,6 +1963,7 @@ function resolveBody(
       },
       undefined,
       new Set(view.refusedWalls),
+      refusedRooms,
     );
     datumTables.set(f.prefix, table);
     // `undefined` where the statement was refused at resolve (`E_PLUGIN_SHAPE`).
@@ -1926,12 +2015,17 @@ function resolveBody(
       // returns is still the plugin's shape, so it keeps the mark (RM9.287).
       const carriedEl = t !== local && isPluginElement(local) ? markedPlugin(t) : t;
       e.resolved = carriedEl;
+      // The walls it derives carry their stamps through a built-in `transform`; a plugin's hook may
+      // have handed back the frozen ones it holds, unstamped (RM9.311).
+      const own = registry.byKind.get(e.node.kind);
+      if (own?.yieldsWalls && isPluginElement(local)) stampDerived(own, carriedEl, e);
+      if (roomsOfRefusal.has(local as RRoom)) roomsOfRefusal.add(carriedEl as RRoom);
       entryOf.set(carriedEl, e);
       // A budget crossed later while testing it (a room pair, a soil band) names this instance.
       elementFrames.set(carriedEl, e.frame);
       carried.push(carriedEl);
     }
-    placed.set(grp, { diagnostics: buffer, local: locals, carried });
+    placed.set(grp, { diagnostics: buffer, local: locals, carried, refusedRooms });
   }
   diagSink = diagnostics;
 
@@ -1959,7 +2053,11 @@ function resolveBody(
         if (t.points.length > 0) walls.push(t);
         else rootRefusedWalls.add(t.id);
       } else if (t.kind === "room") rooms2.push(t);
-      else derived.push(...(registry.byKind.get(t.kind)?.yieldsWalls?.(t) ?? []));
+      else derived.push(...yieldedWalls(registry.byKind.get(t.kind), t));
+    }
+    const prefix = grp.frame!.prefix;
+    for (const r of done.refusedRooms) {
+      rooms2.push(refusedRoom(`${prefix}.${r.id}`, r, roomsOfRefusal, prefix));
     }
     // A group's derived walls follow its authored ones (ADR 0028 §3), as they do in its
     // own resolution, so a first-wins search over the walls prefers the authored wall.
@@ -2009,21 +2107,31 @@ function resolveBody(
     if (grp.frame) continue;
     // The root's relational placement reads every room in SOURCE order (instances' carried
     // rooms included, as references), exactly the list it always read.
+    const refusedRooms: RRoom[] = [];
     const table = resolveGroup(
       grp,
       walls,
       rooms2,
       {
-        rooms: () =>
-          entries.filter((e) => !dropped.has(e) && e.resolved?.kind === "room").map((e) => e.resolved as RRoom),
+        // With the stand-ins of the refused rooms (RM9.311), which no entry holds.
+        rooms: () => [
+          ...entries.filter((e) => !dropped.has(e) && e.resolved?.kind === "room").map((e) => e.resolved as RRoom),
+          ...(refusedIds.size > 0 ? rooms2.filter((r) => refusedIds.has(r.id)) : []),
+        ],
         stamp: (d, room) => (room?._file !== undefined ? stampProvenance(d, undefined, room._file) : d),
         placeOf: (instance) => placeOfInstance(instance),
       },
       axes,
       rootRefusedWalls,
+      refusedRooms,
     );
     datumTables.set("", table);
   }
+
+  // One report per statement and fault (RM9.311) says how many more elements it stands for.
+  for (const { d, more } of shapeReports.values())
+    if (more > 0)
+      d.message += `. The same goes for ${more} more ${more === 1 ? "element" : "elements"} of this statement`;
 
   // 3. IR element list in source order (for rendering), less any element a `place` could
   //    not carry (`E_INSTANCE_NO_TRANSFORM` above). Relational placement has already run,
@@ -2052,14 +2160,21 @@ function resolveBody(
   //     but the evaluator's own: that report is the root cause, and the rest (a size that is
   //     not positive, a door off its wall) only describe the garbage 0 it was drawn from.
   const poisoned = new Set<ResolvedElement>();
-  for (const e of entries) if (e.poisoned && e.resolved && !dropped.has(e)) poisoned.add(e.resolved);
-  if (outside.size > 0 || poisoned.size > 0) {
+  for (const e of entries) {
+    if (!e.resolved || dropped.has(e)) continue;
+    // Once a plugin result was refused, a room placed against one that went is known by its mark:
+    // the plugin resolves the rooms, whose statements the sweep below cannot read (AF27). One that
+    // is out of range as well stays that error's, and takes nothing with it.
+    const r = e.resolved;
+    if (e.poisoned || (refusedIds.size > 0 && r.kind === "room" && r._errorValue && !outside.has(r))) poisoned.add(r);
+  }
+  if (outside.size > 0 || poisoned.size > 0 || refusedIds.size > 0) {
     // A dropped wall-deriving statement takes its derived walls with it (its bounds and
     // measures are theirs), and so the openings hosted on them below.
     const widen = (gone: Set<ResolvedElement>): void => {
       if (gone.size === 0) return;
       for (const el of [...gone]) {
-        for (const w of registry.byKind.get(el.kind)?.yieldsWalls?.(el) ?? []) gone.add(w);
+        for (const w of yieldedWalls(registry.byKind.get(el.kind), el)) gone.add(w);
       }
       for (const el of resolvedElements) {
         if ((el.kind === "door" || el.kind === "window" || el.kind === "opening") && el.host) {
@@ -2074,10 +2189,12 @@ function resolveBody(
     // between it and another, a piece in it, a dimension to it, and what reads those, to the
     // fixpoint. Its reports go too, so nothing left in the plan or its diagnostics names an
     // element the error value took. One step per statement per round, before the round.
-    if (poisoned.size > 0) {
-      const goneIds = new Set<string>();
+    // What names a refused plugin result (`E_PLUGIN_SHAPE`, RM9.311) goes the same way.
+    if (poisoned.size > 0 || refusedIds.size > 0) {
+      const goneIds = new Set<string>(refusedIds.keys());
       const readsOf = new Map<Entry, readonly string[]>();
       const present = new Set([...resolvedElements, ...walls].map((x) => x.id));
+      for (const id of refusedIds.keys()) present.add(id);
       // The wall-deriving statements (`walls from rooms`) of each group, by instance: an opening
       // placed by rooms (`between`, `on <room>.<edge>`) stands in the walls one of them derives.
       const derivers = new Map<string, string[]>();
@@ -2097,7 +2214,14 @@ function resolveBody(
           // when it declares none (AF27). A wrapper keeping the built-in `resolve` is read here.
           const plugin = pluginDefOf(registry, e.node.kind);
           const own = [...statementReadIds(e.node, plugin)];
-          const n = e.node as { attach?: { wall?: string }; wall?: string; against?: { wall?: string } };
+          const n = e.node as {
+            attach?: { wall?: string };
+            wall?: string;
+            against?: { wall?: string };
+            curve?: { ref: string };
+            roof?: string;
+            facing?: { target: string };
+          };
           if (!plugin) {
             // `in <room>` on a piece at fixed coordinates only says whose it is: still its room's.
             if (e.node.kind === "furniture" && e.node.room !== undefined) own.push(e.node.room);
@@ -2105,6 +2229,19 @@ function resolveBody(
             for (const w of [n.attach?.wall, n.wall, n.against?.wall]) if (typeof w === "string") own.push(w);
           }
           let out = own.map((id) => (inst ? `${inst}.${id}` : id));
+          // A refused element named where its kind cannot stand (a bed `in` a lift) was never what
+          // the statement read: what is wrong there is reported.
+          if (!plugin && refusedIds.size > 0)
+            out = out.filter((_, i) => {
+              const kind = refusedIds.get(out[i]!);
+              const slots =
+                kind === "wall"
+                  ? [n.attach?.wall, n.wall, n.against?.wall, n.curve?.ref]
+                  : kind === "roof"
+                    ? [n.roof]
+                    : [];
+              return kind === undefined || kind === "room" || [...slots, n.facing?.target].includes(own[i]);
+            });
           // A declared id that names no element or wall of the storey: the declaration is
           // invalid, so it proves nothing and takes none (AF27, as `depends.unknown` lists it).
           if (plugin) {
@@ -2128,10 +2265,14 @@ function resolveBody(
       };
       /** The groups (by instance) a room went from. */
       const roomGone = new Set<string>();
+      if (refusedIds.size > 0)
+        for (const r of rooms2) if (r._errorValue && refusedIds.has(r.id)) roomGone.add(r._instance ?? "");
       /** A wall-deriving statement that derived no wall where a room went: it stood on that room
        *  (a clause named it, or the rest no longer tile), so it is the room's follower too. */
       const derivedNothing = (el: ResolvedElement): boolean =>
-        roomGone.has(el._instance ?? "") && (registry.byKind.get(el.kind)?.yieldsWalls?.(el).length ?? 1) === 0;
+        roomGone.has(el._instance ?? "") &&
+        registry.byKind.get(el.kind)?.yieldsWalls !== undefined &&
+        yieldedWalls(registry.byKind.get(el.kind), el).length === 0;
       for (let grew = true; grew; ) {
         grew = false;
         for (const el of poisoned) {
@@ -2215,7 +2356,8 @@ function resolveBody(
   //    (a dropped room is still the room a piece of furniture names, so it raises no
   //    second error); the overlap check reads only what was kept.
   // A plan left empty because a loop or condition read the error value (AF3) is that error's.
-  if (!errorValue.skipped) checkPlanDrawable(resolvedElements, diagnostics);
+  // So is one left empty because a plugin result was refused (RM9.311).
+  if (!errorValue.skipped && refusedIds.size === 0) checkPlanDrawable(resolvedElements, diagnostics);
   const siteBeforeOverlaps = currentStepSite();
   const components = checkRoomOverlaps(
     elements,
@@ -2224,7 +2366,7 @@ function resolveBody(
     ast.grid,
   );
   stepSite(siteBeforeOverlaps?.span, siteBeforeOverlaps?.file, siteBeforeOverlaps?.frame);
-  checkFurnitureRooms(resolvedElements, diagnostics);
+  checkFurnitureRooms(resolvedElements, diagnostics, refusedIds);
 
   // 5. Positioning axes (定位轴线): evaluated before the root group resolved (step 3(ii)),
   //    because they are part of its datum table; what they raised is reported HERE, after
@@ -2439,11 +2581,9 @@ function resolveBody(
   if (landings && landings.size > 0) lowerLandingsOfIr.set(ir, landings);
   if (instanceBodies.size > 0) instanceBodiesOfIr.set(ir, instanceBodies);
   // Only on a storey the AF3 sweep dropped something from, so every other IR is the one it was.
-  if (poisoned.size > 0)
-    droppedForErrorValueOfIr.set(
-      ir,
-      [...poisoned].map((e) => e.id),
-    );
+  if (poisoned.size > 0 || quietIds.length > 0) {
+    droppedForErrorValueOfIr.set(ir, [...[...poisoned].map((e) => e.id), ...quietIds]);
+  }
 
   // 8. The storey's keeps (ADR 0033), last: measured against the plan as it resolved, in plan
   //    coordinates, in source order — on a `paper` plan's drawn pass only (R11). A keep reads, it
@@ -2457,10 +2597,12 @@ function resolveBody(
         ids = new Set();
         // Every id the author wrote, an element later dropped (out of range, not carried) included,
         // so a keep naming one is told it was dropped, not that it was never written.
-        for (const e of entries) if (e.idAuthored === true && e.resolved) ids.add(e.resolved.id);
-        // And one a plugin's result was refused for (`E_PLUGIN_SHAPE`), which has no element: at
-        // plan level its id is the statement's own.
-        for (const e of entries) if (e.idAuthored === true && !e.resolved && !e.frame && dropped.has(e)) ids.add(e.id);
+        // One a `place` could not carry, or a plugin's result was refused for (`E_PLUGIN_SHAPE`),
+        // has no element in plan coordinates: its id is the statement's, under its instance.
+        for (const e of entries) {
+          const id = dropped.has(e) ? planId(e) : e.resolved?.id;
+          if (e.idAuthored === true && id !== undefined) ids.add(id);
+        }
       }
       return ids.has(id);
     };

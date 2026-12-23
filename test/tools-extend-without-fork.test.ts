@@ -12,8 +12,19 @@
  * README's facts table names a public read path or says it is a gap.
  */
 import { spawnSync } from "node:child_process";
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import ts from "typescript";
 import { afterAll, beforeAll, describe as suite, expect, it } from "vitest";
 import { compile, describe, impact, lint, registerElement, resolvePlan, toScene } from "../src/index.js";
 import { MAX_DRAW_UNITS } from "../src/draw-budget.js";
@@ -404,6 +415,66 @@ suite("the recipes import only the package root and Node's modules", () => {
       for (const s of specifiers) expect(s === "@chanmeng666/archlang" || s!.startsWith("node:"), s).toBe(true);
     });
   }
+
+  // Every program in the folder, the strict TypeScript ones included, static and dynamic imports both.
+  // The one other way in is the sibling a program is copied with.
+  const SIBLINGS: Readonly<Record<string, readonly string[]>> = {
+    "author_check.mjs": ["./installed_proof.mjs"],
+    "preview.mjs": ["./survey_marker.mjs"],
+    // What `tsc` makes of `author/desk.mts`, in the receiver's folder.
+    "strict/receiver/draw.mts": ["./desk.mjs"],
+  };
+  const outside = (file: string, raw: string): string[] => {
+    // `receiver_install.mjs` writes its own programs, and names the package in them by its constant.
+    const text = raw.includes('const host = "@chanmeng666/archlang";')
+      ? raw.replaceAll(/\$\{host\}/g, "@chanmeng666/archlang")
+      : raw;
+    const found = ts.preProcessFile(text, true, true).importedFiles.map((f) => f.fileName);
+    // A dynamic import or a resolve whose name is not written out could reach anywhere.
+    for (const m of text.matchAll(/\bimport(?:\.meta\.resolve)?\s*\(\s*([^)]*)/g))
+      if (!/^["`]/.test(m[1]!)) found.push(m[0]);
+    for (const m of text.matchAll(/\bimport\.meta\.resolve\("([^"]+)"/g)) found.push(m[1]!);
+    return found.filter(
+      (s) => s !== "@chanmeng666/archlang" && !s.startsWith("node:") && !(SIBLINGS[file] ?? []).includes(s),
+    );
+  };
+  const programs = readdirSync(dir, { recursive: true, encoding: "utf8" })
+    .map((f) => f.replace(/\\/g, "/"))
+    .filter((f) => /\.m[jt]s$/.test(f))
+    .sort();
+
+  it("holds for every program in the folder, `preview.mjs` and `strict/` included", () => {
+    expect(programs).toEqual(
+      expect.arrayContaining([
+        "preview.mjs",
+        "author_check.mjs",
+        "receiver_install.mjs",
+        "strict/direct.mts",
+        "strict/author/desk.mts",
+        "strict/receiver/draw.mts",
+      ]),
+    );
+    for (const file of programs) expect(outside(file, read(file)), file).toEqual([]);
+  });
+
+  it("the check sees a path inside the package, however it is imported", () => {
+    const deep = "@chanmeng666/archlang/dist/index.js";
+    for (const line of [
+      `import { compile } from "${deep}";`,
+      `import type { ElementDef } from "${deep}";`,
+      `export { compile } from "${deep}";`,
+      `const host = await import("${deep}");`,
+      `const where = import.meta.resolve("${deep}");`,
+    ])
+      expect(outside("strict/author/desk.mts", line), line).toContain(deep);
+    expect(outside("preview.mjs", "const host = await import(name);")).toHaveLength(1);
+  });
+
+  it("the install lines make a package.json first, so npm stays in the new folder", () => {
+    const strict = read("strict/README.md");
+    expect(strict).toContain("```sh\nnpm init -y\nnpm install ");
+    expect(read("README.md")).toContain("In a new folder run `npm init -y` first");
+  });
 });
 
 // CI's unit shards have no dist. In that case stage the package inputs and bundle just the
@@ -677,6 +748,29 @@ suite("installed_proof.mjs", () => {
         status: "not proved",
         resolved: join(pkg, "index.mjs"),
         expected: join(cwd, "node_modules", "@chanmeng666", "archlang"),
+      });
+    });
+  }, 15000);
+
+  it("keeps where the package was found in its JSON when reading it fails", async () => {
+    await withTmpDir((root) => {
+      const pkg = join(root, "node_modules", "@chanmeng666", "archlang");
+      const script = join(root, "installed_proof.mjs");
+      copyFileSync(recipe("installed_proof.mjs"), script);
+      const run = () => {
+        const r = spawnSync(process.execPath, [script], { cwd: root, encoding: "utf8", timeout: 5000 });
+        expect(r.status, r.stderr).toBe(1);
+        return JSON.parse(r.stdout);
+      };
+      // Nothing installed: there is no place to name.
+      expect(run()).toMatchObject({ resolved: null, status: "failed", error: expect.stringContaining("archlang") });
+      // Installed, but its entry file is missing.
+      mkdirSync(pkg, { recursive: true });
+      writeFileSync(join(pkg, "package.json"), JSON.stringify({ exports: "./index.mjs" }));
+      expect(run()).toMatchObject({
+        resolved: join(pkg, "index.mjs"),
+        status: "failed",
+        error: expect.stringContaining("ENOENT"),
       });
     });
   }, 15000);
