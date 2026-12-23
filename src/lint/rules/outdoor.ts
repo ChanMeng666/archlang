@@ -188,11 +188,17 @@ export const outdoorOverlapsRoom: LintRule = {
         severity: "warning",
         message:
           `${steps ? `The steps of ${names.get(o)!} overlap` : `${capFirst(names.get(o)!)} overlaps`} the floor of ${ctx.nameOf(r, "room")}. ` +
-          `Ground and floor are reported in separate totals, so the overlapping ground is counted ` +
-          `twice by anything that adds them.`,
+          (steps
+            ? "Outside steps lead away from the building, so they most likely leave the wrong side of the surface."
+            : `Ground and floor are reported in separate totals, so the overlapping ground is counted ` +
+              `twice by anything that adds them.`),
         code: "W_OUTDOOR_OVERLAPS_ROOM",
         ...ctx.at(o),
-        hints: [`The surface is \`${o.id}\` and the room it overlaps is \`${r.id}\`.`],
+        hints: [
+          steps
+            ? `The surface whose steps these are is \`${o.id}\` and the room they overlap is \`${r.id}\`.`
+            : `The surface is \`${o.id}\` and the room it overlaps is \`${r.id}\`.`,
+        ],
       });
     return out;
   },

@@ -429,8 +429,17 @@ export type { KeepAt, KeepSkipped, KeepSummary } from "./keep.js";
 /** One surface's `steps`, as written, with the footprint they are drawn over. */
 function stepsSummary(o: ROutdoor, s: ROutdoorSteps): OutdoorStepsSummary {
   const { dir, side, risers, going, drop } = s;
-  const bbox = stepsBox(o)!;
-  return { dir, side, risers, treads: risers - 1, going, bbox, ...(drop !== undefined ? { drop } : {}) };
+  const b = stepsBox(o)!;
+  const bbox = { x: r2(b.x), y: r2(b.y), w: r2(b.w), h: r2(b.h) };
+  return {
+    dir,
+    side,
+    risers,
+    treads: risers - 1,
+    going: r2(going),
+    bbox,
+    ...(drop !== undefined ? { drop: r2(drop) } : {}),
+  };
 }
 
 /**

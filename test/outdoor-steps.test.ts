@@ -317,10 +317,17 @@ suite("reading the clause", () => {
     expect(line, clause).toBe(2);
   });
 
-  it("names the parenthesis a value may not open with", () => {
-    const e = run(plan(`  ${RECT} steps down left risers (2) going 300`)).diagnostics[0]!;
-    expect(e.code).toBe("E_PARSE");
-    expect(e.message).toContain("without parentheses");
+  it.each([
+    ["risers (2) going 300", "`risers 2`, not `risers (2)`"],
+    ["risers = 2 going 300", "`risers 2`, not `risers = 2`"],
+    ["risers 2 going (300)", "`going 300`, not `going (300)`"],
+    ["risers 2 going 300 drop (340)", "`drop 340`, not `drop (340)`"],
+    ["risers 2 going 300 drop = 340", "`drop 340`, not `drop = 340`"],
+  ])("`%s` is told how the value is written, and the words it names compile", (tail, says) => {
+    const errs = run(plan(`  ${RECT} steps down left ${tail}`)).diagnostics.filter((d) => d.severity === "error");
+    expect(errs.map((d) => d.code)).toEqual(["E_PARSE"]);
+    expect(errs[0]!.message).toContain(says);
+    expect(codes(plan(`  ${RECT} steps down left ${tail.replace(/= |[()]/g, "")}`))).toEqual([]);
   });
 
   it("is a clause only on the surface's own line", () => {
@@ -351,6 +358,12 @@ suite("the readers of the clause", () => {
     const bad = structuredClone(json) as unknown as { outdoor: { steps: Record<string, unknown> }[] };
     bad.outdoor[0]!.steps = { dir: "in", side: "left", risers: "2", going: 300 };
     expect(planFromJson(bad as never).diagnostics).toHaveLength(2);
+    bad.outdoor[0]!.steps = { dir: "down", side: "left", risers: 2, going: 300, dropp: 340 };
+    expect(
+      planFromJson(bad as never)
+        .diagnostics.map((d) => d.message)
+        .join(),
+    ).toMatch(/steps\/dropp.*unknown key/);
   });
 
   it("the overlap lint reads the footprint, and moving the steps clears it", () => {
@@ -359,8 +372,18 @@ suite("the readers of the clause", () => {
     const hits = lint(at("right")).filter((d) => d.code === "W_OUTDOOR_OVERLAPS_ROOM");
     expect(hits).toHaveLength(1);
     expect(hits[0]!.message).toMatch(/^The steps of .* overlap the floor of/);
+    // The steps' area is in no total, so the message does not say it is counted twice.
+    expect(hits[0]!.message).not.toContain("twice");
+    expect(hits[0]!.hints!.join()).toContain("The surface whose steps these are is `e`");
     expect(lint(at("left"))).toEqual([]);
     expect(lint(at("top"))).toEqual([]);
+  });
+
+  it("the report rounds a computed length", () => {
+    const s = steps(
+      plan("  outdoor deck at (0,0) size 2000x2000 steps down left risers 4 going 1000 / 3 drop 1000 / 7"),
+    )![0]!;
+    expect([s.going, s.drop, s.bbox.x, s.bbox.w]).toEqual([333.33, 142.86, -1000, 1000]);
   });
 
   it("the symmetry fact sees steps that are not symmetric", () => {

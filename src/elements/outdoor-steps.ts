@@ -32,6 +32,9 @@ export const MAX_STEP_RISERS = 64;
 
 const DIRS = ["down", "up"] as const;
 
+/** A value each word takes, for its message. */
+const SAMPLE = { risers: 2, going: 300, drop: 340 } as const;
+
 /** Does anything stand after the last token read, on its line? */
 const onLine = (ctx: ParseCtx): boolean => ctx.peek().line === ctx.peek(-1).line;
 
@@ -63,12 +66,14 @@ export function stepsClause(ctx: ParseCtx, rank: number, keep: (steps: OutdoorSt
           return fail(msg, words);
         return ctx.next().value as T;
       };
-      const value = (name: string): Expr => {
+      const value = (name: keyof typeof SAMPLE): Expr => {
         if (!isClause(ctx, name)) {
-          const called = onLine(ctx) && ctx.isKeyword(name);
+          const n = SAMPLE[name];
           fail(
-            called
-              ? `\`${name}\` takes its value without parentheses: \`${name} 300\`, not \`${name} (300)\``
+            onLine(ctx) && ctx.isKeyword(name)
+              ? `\`${name}\` takes its value with no sign or parenthesis before it: \`${name} ${n}\`, not \`${name} ${
+                  ctx.peek(1).type === "equals" ? `= ${n}` : `(${n})`
+                }\``
               : `Expected \`${name}\`: \`steps\` is written \`steps down|up <side> risers <n> going <mm> [drop <mm>]\`, on the surface's line`,
             [name],
           );
@@ -83,7 +88,8 @@ export function stepsClause(ctx: ParseCtx, rank: number, keep: (steps: OutdoorSt
       );
       const risers = value("risers");
       const going = value("going");
-      const drop = isClause(ctx, "drop") ? value("drop") : undefined;
+      // `drop (340)` and `drop = 340` end no clause: on this line they are the clause, written wrong.
+      const drop = onLine(ctx) && ctx.isKeyword("drop") ? value("drop") : undefined;
       if (first) keep({ dir, side, risers, going, ...(drop ? { drop } : {}), span: ctx.spanFrom(kw.start) });
     },
   };
