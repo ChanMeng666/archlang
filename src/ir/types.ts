@@ -831,6 +831,9 @@ export interface RRoof extends RBase {
   /** The `overhang` form: the id of the closed wall ring it follows, named or inferred.
    *  Read by `describe --facts depends` and by the lint rules `opening-head-slope` and `roof-conflict`. Internal. */
   _follows?: string;
+  /** The heights a side of a `ridge` roof writes of its own though both sides come out alike, so a hint that says to
+   *  raise the common clause can say that this one goes with it. Internal. */
+  _again?: readonly ("eaves" | "ceiling")[];
   /**
    * The declared planes (`roof … ridge|rise|edges … pitch …`), present only when the statement
    * declares them: the exterior planes first, then the interior ceiling's patches. Data for
