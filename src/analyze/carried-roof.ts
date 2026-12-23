@@ -76,6 +76,8 @@ export interface CarriedRoof {
   unlined: boolean;
   /** The centreline box of the wall ring the roof covers. */
   box: PlanBox;
+  /** Inset from the ring to its inside wall faces, for fitting a stair and its void. */
+  halfWall: number;
   /** The surface above the upper floor: rectangles, each corner's height in mm above that floor. */
   surfaces: { ring: Point[]; z: number[] }[];
   /** The floor past a {@link lines} line, where the surface is below the floor; of no depth when the line is on the ring. */
@@ -231,7 +233,19 @@ function carry(
   if (roof.dormers) charge(16 * roof.dormers.length);
   if (roof.dormers?.some((d) => dormerTop(d, unlined ? "roof" : "ceiling") > drop + LEVEL)) return "roof-not-carried";
   const all = boxOf(of.flatMap((s) => s.ring));
-  const out: CarriedRoof = { roof, from, onto, drop, unlined, box, surfaces: [], strips: [], junctions: [], lines: [] };
+  const out: CarriedRoof = {
+    roof,
+    from,
+    onto,
+    drop,
+    unlined,
+    box,
+    halfWall: self.half,
+    surfaces: [],
+    strips: [],
+    junctions: [],
+    lines: [],
+  };
   for (const { ring, z } of of) {
     const b = boxOf(ring);
     // An outer edge moves to the ring's centreline (a plane cut back, a lining prolonged); an inner one stays, unless

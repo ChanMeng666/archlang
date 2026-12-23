@@ -86,9 +86,12 @@ export interface StairUnderRoof {
   /** The roof's greatest height anywhere it is carried (inside its wall centrelines), mm above this storey's floor, before the cap: at a head
    *  moved to any place under this roof, {@link headUnderRoof} is at most this. */
   highest: number;
-  /** The most {@link headUnderRoof} can be with the head moved to any place under this roof and turned to none:
-   *  {@link highest} only where the head's edge runs along the slope's level lines. */
+  /** Best height across the head when moved without turning, with room for the whole stair and its void. */
   reach: number;
+  /** A flight, landing or void projects past the width of the head across the slope. */
+  wider: boolean;
+  /** At least one end of the usable section is an inside wall face. */
+  wallBound: boolean;
   /** How far the head's edge runs across the slope, mm. */
   across: number;
   /** The most {@link headUnderRoof} can be at a head whose edge runs along the slope's level lines, the whole run and its
@@ -225,10 +228,11 @@ function sectionOf(c: CarriedRoof, k: 0 | 1): Section {
 }
 
 /**
- * The greatest least height over a stretch `len` long across the slope, wherever it is put inside the wall
- * centrelines: the best stretch has an end where two pieces meet, or its two ends level.
+ * Best minimum height across the head. At an interior optimum an end is on a join or the
+ * two ends are level. Clamp those candidates to the feasible starts to include both limits.
  */
-function reachOf({ pieces, at }: Section, len: number): number {
+function reachOf({ pieces, at }: Section, len: number, lo: number, hi: number): number {
+  if (lo > hi) return 0;
   charge(2 * (4 * pieces.length + pieces.length * pieces.length) * pieces.length);
   const starts = pieces.flatMap(([a, b]) => [a, b, a - len, b - len]);
   for (const [a, b, za, zb] of pieces)
@@ -237,7 +241,10 @@ function reachOf({ pieces, at }: Section, len: number): number {
       const [p, q] = [(zb - za) / (b - a), (zf - ze) / (f - e)];
       if (b > a && f > e && p !== q) starts.push((ze + q * (len - e) - za + p * a) / (p - q));
     }
-  return starts.reduce((m, u) => Math.max(m, Math.min(at(u), at(u + len))), 0);
+  return starts.reduce((m, start) => {
+    const u = Math.max(lo, Math.min(start, hi));
+    return Math.max(m, Math.min(at(u), at(u + len)));
+  }, 0);
 }
 
 /**
@@ -321,26 +328,49 @@ export function readStairUnderRoof(
   const slope = c.surfaces.some((s) => s.z[0] !== s.z[3]) ? 1 : 0;
   const across = head[slope + 2]! - head[slope]!;
   const section = sectionOf(c, slope);
-  // How far the run and its void go behind the head's edge and past it, square to it.
-  const square = across > 0 ? 1 - slope : slope;
-  const spans = region.map((r) => boxOf(r));
-  const lesser = Math.max(0, head[square]! - Math.min(...spans.map((b) => b[square]!)));
-  const greater = Math.max(0, Math.max(...spans.map((b) => b[square + 2]!)) - head[square + 2]!);
+  // Each carried section has one continuous run above the floor. For a move or a turn it
+  // stops at the inside faces even where there is headroom over the wall itself.
+  const lo = Math.max(section.lo, c.box[slope] + c.halfWall);
+  const hi = Math.min(section.hi, c.box[slope + 2]! - c.halfWall);
+  const along = 1 - slope;
+  const breadth = c.box[along + 2]! - c.box[along]! - 2 * c.halfWall;
+  // Project every flight, landing and overlapping part of a void in the same pass.
+  const span: PlanBox = [...head];
+  for (const r of region) {
+    span[0] = Math.min(span[0], r.x);
+    span[1] = Math.min(span[1], r.y);
+    span[2] = Math.max(span[2], r.x + r.w);
+    span[3] = Math.max(span[3], r.y + r.h);
+  }
+  const length = (k: number) => span[k + 2]! - span[k]!;
+  const before = head[slope] - span[slope];
+  const after = span[slope + 2]! - head[slope + 2]!;
+  const square = across > 0 ? along : slope;
+  const lesser = head[square]! - span[square]!;
+  const greater = span[square + 2]! - head[square + 2]!;
   const drawn = edge === "top" || edge === "left" ? -1 : 1;
   const [back, front] = drawn < 0 ? [greater, lesser] : [lesser, greater];
   const either = isBlockStair(a.run) || a.run._tail !== undefined;
   const ways: (-1 | 1)[] = across === 0 ? [drawn] : either ? [-1, 1] : [-1];
+  const level: StairUnderRoof["level"] = ways.map((way) => ({
+    climbs: slope ? (way < 0 ? "up" : "down") : way < 0 ? "left" : "right",
+    height: length(1 - square) <= breadth ? levelReach({ ...section, lo, hi }, way, back, front) : 0,
+  }));
   return {
     roof: c,
     head: Math.min(headUnderRoof, cap),
     headUnderRoof,
     highest,
-    reach: across > 0 ? Math.max(headUnderRoof, reachOf(section, across)) : highest,
+    reach:
+      across === 0
+        ? level[0]!.height
+        : length(along) <= breadth
+          ? reachOf(section, across, lo + before, hi - across - after)
+          : 0,
+    wider: before > 0 || after > 0 || length(along) > breadth,
+    wallBound: lo > section.lo || hi < section.hi || length(1 - square) > breadth,
     across,
-    level: ways.map((way) => ({
-      climbs: slope ? (way < 0 ? "up" : "down") : way < 0 ? "left" : "right",
-      height: levelReach(section, way, back, front),
-    })),
+    level,
     flight: Math.min(...pieces.map((p) => least(c, boxOf(p))), cap),
     past,
     byStair,

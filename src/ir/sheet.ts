@@ -29,7 +29,7 @@ import {
   usablePlanMm,
 } from "../sheet.js";
 import { sheetText } from "../sheet-text.js";
-import { dimStrokes, dimTextPrim, synthCurveDims } from "../elements/dim.js";
+import { curveOnSheet, dimStrokes, dimTextPrim, synthCurveDims } from "../elements/dim.js";
 import { routeLabelPrim } from "../elements/route.js";
 import {
   chargeOpeningTagSetup,
@@ -111,13 +111,13 @@ export function sheetExtents(
   // `dimReach` reads them by, as `ink`: how far they reach past the rest of the drawing.
   // (`dims auto` chains are not elements; their band is reserved.) Its `R`/`φ` call-out on a
   // curve is drawn the same way, from the arc's centre, which can stand well past the building.
-  const dims = elements.filter((e): e is RDim => e.kind === "dim");
+  const wording = sheetText(text?.entries);
+  const dims = elements.filter((e): e is RDim => e.kind === "dim").map((dm) => curveOnSheet(dm, wording));
   // A shown route's label (RM9.79) is drawn beside its longest segment at the dimension font, and can
   // run past the route's points: measured at the denominator being tested, by the box `dimReach`
   // grows the page margin with (`textInkPoints`), as ink.
   const routes = elements.filter((e): e is RRoute => e.kind === "route" && e._shown === true && e.label !== undefined);
   if (autoDims && autoDims !== "walls") synthCurveDims({ walls, elements, sheetText: text }, dims);
-  const wording = sheetText(text?.entries);
   const fmt = wording.mm;
   // Fit, its overflow diagnostic and the issued page all read this storey's placement
   // at the chosen denominator. A finish pass may also measure other denominators.

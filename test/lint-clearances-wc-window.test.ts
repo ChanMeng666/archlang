@@ -311,6 +311,66 @@ describe("placementClear refuses what the two rules would report", () => {
     const { ir } = resolvePlan(src, {});
     return buildLintContext(ir!, DEFAULT_RULESET, LINT_RULES);
   };
+  it("doubling the pans and the positions tried costs at most four times the reads", () => {
+    const reads = (n: number) => {
+      const ctx = ctxOf(`plan "P" {
+        for i in 0..${n} { furniture wc at (i * 1200,100) size 400x700 }
+        furniture shower at (0,3000) size 700x700
+        furniture shower at (1200,3000) size 700x700
+      }`);
+      expect(ctx.furniture).toHaveLength(n + 2);
+      let count = 0;
+      for (const f of ctx.furniture) {
+        for (const key of ["at", "category"] as const) {
+          const value = f[key];
+          Object.defineProperty(f, key, {
+            get() {
+              count++;
+              return value;
+            },
+          });
+        }
+      }
+      for (let i = 0; i < n; i++) {
+        const fr = { x: i * 1200, y: 5000, w: 400, h: 700 };
+        expect(placementClear(ctx, fr, "wc", 0, ctx.furniture[i])).toBe(true);
+      }
+      return count;
+    };
+    const small = reads(20);
+    expect(small).toBeGreaterThan(0);
+    expect(reads(40)).toBeLessThanOrEqual(4 * small);
+  });
+
+  it("leaves the moved piece out, keeps the next obstacle and refuses an equal gap", () => {
+    // The right cheek is at 1300. Two short pieces overlap the strip in separate rows.
+    const ctx = ctxOf(
+      bath(`${wcAt(1000)}
+      furniture shower at (1320,150) size 100x100
+      furniture shower at (1420,350) size 100x100`),
+    );
+    const clear = (x: number, moving: number) =>
+      placementClear(ctx, { x, y: 550, w: 100, h: 100 }, "shower", 0, ctx.furniture[moving]);
+    expect(clear(1420, 2)).toBe(true);
+    expect(clear(1420, 1)).toBe(false);
+    expect(clear(1421, 1)).toBe(true);
+    expect(clear(1320, 2)).toBe(false);
+    expect(clear(1500, 1)).toBe(true);
+  });
+
+  it("a tied obstacle remains when either piece moves, also after a quarter turn", () => {
+    const ctx = ctxOf(`plan "Turn" {
+      furniture toilet at (100,900) size 700x400 rotate 90
+      furniture shower at (150,1320) size 100x100
+      furniture shower at (350,1320) size 100x100
+    }`);
+    for (const self of ctx.furniture.slice(1)) {
+      const clear = (y: number) => placementClear(ctx, { x: 550, y, w: 100, h: 100 }, "shower", 0, self);
+      expect(clear(1320)).toBe(false);
+      expect(clear(1321)).toBe(true);
+    }
+  });
+
   it("a corner WC is refused, the same pan 400 mm off the corner is not", () => {
     const ctx = ctxOf(bath(""));
     expect(placementClear(ctx, { x: 100, y: 100, w: 400, h: 700 }, "wc", 0)).toBe(false);

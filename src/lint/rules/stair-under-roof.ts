@@ -159,15 +159,19 @@ function headroomLow(ctx: LintContext, v: RStair, r: StairUnderRoof, level: numb
       : `${unlined ? "at most " : ""}${height} mm ${head}: ${below}.`;
   // The roof is below the limit everywhere: moving the stair under it cannot answer the warning.
   const nowhere = r.highest < ruleLimit;
-  // High enough somewhere, but not across the whole width of a head that runs up the slope: only a turn finds it, and
-  // only where the run, turned, stays under the roof the way it then climbs.
-  const tooWide = !nowhere && r.across > 0 && r.reach < ruleLimit;
+  // The move and turn must also leave room for the other flights and the void.
+  const needsTurn = !nowhere && r.across > 0 && r.reach < ruleLimit;
   const ways = r.level.filter((w) => w.height >= ruleLimit);
   const fits = ways.length > 0;
   const climbing = ways.length < r.level.length ? `, climbing ${CLIMBS[ways[0]?.climbs ?? "up"]}` : "";
   // Its edge along the level lines already, but the run goes out past the roof before it is where the roof is high enough.
   const runsOut = !nowhere && r.across === 0 && !fits;
   const roof = unlined ? "roof" : "lining";
+  const obstacle = r.wallBound ? `past the ${roof} or into a wall` : `past the ${roof}`;
+  const reason =
+    r.wider || r.wallBound
+      ? `the stair and its void cannot fit between the inside wall faces under the ${roof} with ${plainDigits(limit)} mm over the head`
+      : `its head runs ${fmt2(r.across)} mm across the slope, and no place is ${plainDigits(limit)} mm high over all of that`;
   const top = heightWords(r.highest, unlined, limit);
   const highest =
     unlined && Number(top) < settled(r.highest) ? "" : `, ${unlined ? "at most " : ""}${top} mm at its highest there`;
@@ -184,10 +188,10 @@ function headroomLow(ctx: LintContext, v: RStair, r: StairUnderRoof, level: numb
     hints: [
       nowhere
         ? `Moving \`${v.id}\` under this ${roof} does not help, as no place inside the wall centrelines is high enough: ${raiseWords(r.roof)}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
-        : tooWide
-          ? `Moving \`${v.id}\` under this ${roof} does not help as it is drawn: its head runs ${fmt2(r.across)} mm across the slope, and no place is ${plainDigits(limit)} mm high over all of that. ${fits ? `Turn it on every storey it is drawn on, so that its top step runs along the slope's level lines${climbing}, near where the ${roof} is highest; or ${raiseWords(r.roof)}` : `Turned to run along the slope it would go out past the ${roof} before its head is high enough: ${raiseWords(r.roof)}`}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
+        : needsTurn
+          ? `Moving \`${v.id}\` under this ${roof} does not help as it is drawn: ${reason}. ${fits ? `Turn it on every storey it is drawn on, so that its top step runs along the slope's level lines${climbing}, near where the ${roof} is highest; or ${raiseWords(r.roof)}` : `Turned to run along the slope it would go out ${obstacle} before its head is high enough: ${raiseWords(r.roof)}`}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
           : runsOut
-            ? `Moving \`${v.id}\` under this ${roof} does not help the way it climbs, as it would go out past the ${roof} before its head is where that is ${plainDigits(limit)} mm high: ${raiseWords(r.roof)}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
+            ? `Moving \`${v.id}\` under this ${roof} does not help the way it climbs, as it would go out ${obstacle} before its head is where that is ${plainDigits(limit)} mm high: ${raiseWords(r.roof)}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
             : `Move \`${v.id}\` on every storey it is drawn on so its head arrives where the roof is higher, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`,
       "In a loft conversion of a dwelling with no room for that, Approved Document K (2013) 1.13 and Diagram 1.4 accept less, measured at the centre and at the side of the stair's width: set `stairHeadroomMm` to the figure that applies, or to `null` to turn this check off. Only a library call sets another figure, `lint(source, { ruleset: { stairHeadroomMm: 1800 } })`; the command line takes only the one its `--profile` gives.",
       ...(unlined ? [UNLINED] : []),
