@@ -24,7 +24,9 @@
  *    each before its read: on the index's fallback the keys and buckets it reads, an overflow edge's
  *    range, and the overflow list. A direct arc query pays the same eighth for each bucket entry read,
  *    including repeats, stopping at earlier indices. Equal arc boxes share cells and pay one slot
- *    per edge plus the shared cells past the first. A new interior split of an arc costs five more
+ *    per edge plus the shared cells past the first. An arc that would fill more cells than there
+ *    are edges takes one slot in a separate list instead. A check against that list or by a
+ *    listed arc costs an eighth per entry read. A new interior split of an arc costs five more
  *    units for the sub-arc and its grouping key (RM9.182). A filled cell and a
  *    pair cut in each hold some 130 to 150 bytes; a cell takes about 200 ns, eight box tests 0.6 to
  *    1.2 µs, a pair cut in about 1 µs. A count of its own, not the classification's: the corpus's largest
@@ -98,7 +100,8 @@ export const MAX_TAG_TESTS_TOTAL = 2_960_000;
  * The work the wall joinery's split phase may take in one storey (card RM9.130): each index cell an
  * edge's box fills, an eighth (rounded up) for each edge's candidate pairs' box tests, each pair
  * intersected, and an eighth (rounded up per query) for each cell, key or entry a query reads past its
- * own cells. Arc queries include repeated bucket reads, and each new arc split costs five units.
+ * own cells. Arc queries include repeated bucket reads. Wide arcs pay for list reads instead of grid
+ * cells. Each new arc split costs five units.
  */
 export const MAX_JOINERY_SPLIT_WORK = 3_374_000;
 

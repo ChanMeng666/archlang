@@ -23,6 +23,7 @@
  */
 
 import { exampleNames } from "./helpers/corpus.js";
+import { sha256 } from "./helpers/digest.js";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -250,20 +251,54 @@ describe("overlapping arc walls (RM9.182)", () => {
     for (const swap of [false, true]) {
       const point = (x: number, y: number) => (swap ? `(${y},${x})` : `(${x},${y})`);
       for (const dir of ["cw", "ccw"]) {
-        // The straight edge queries first. Every arc sharing the bucket entry must get its split.
+        // Both orders must split every arc sharing an entry, including in the separate list.
         const bar = `wall interior thickness 120 { ${point(0, -4000)} ${point(0, 4000)} }`;
         const curve = `wall exterior thickness 200 { ${point(-3000, 0)} arc ${point(3000, 0)} radius 3000 ${dir} }`;
-        const draw = (n: number) =>
+        const draw = (n: number, barAt = 0) =>
           compile(
-            walls(n, (i) => (i === 0 ? bar : curve)),
+            walls(n, (i) => (i === barAt ? bar : curve)),
             { noCache: true },
           );
         const single = draw(2);
         expect(single.svg).toContain("A ");
         expect(draw(4).svg).toBe(single.svg);
+        const reversed = draw(2, 1);
+        expect(reversed.svg).toContain("A ");
+        expect(draw(4, 3).svg).toBe(reversed.svg);
       }
     }
   });
+
+  // Exact SVGs from main (b6e28c323). The bands are disjoint, but the arc boxes share
+  // enough cells to exceed the split limit if every arc walks every shared bucket.
+  it("draws 60 concentric rings 40 mm apart byte for byte", () => {
+    const src = `plan "Rings" {
+  units mm
+  for i in 0..60 {
+    wall exterior thickness 200 { (-3000 - i * 240, 0) arc (3000 + i * 240, 0) radius 3000 + i * 240 cw }
+  }
+}
+`;
+    const r = compile(src, { noCache: true });
+    expect(r.errors).toEqual([]);
+    expect(r.scene?.walls).toHaveLength(60);
+    expect(sha256(r.svg)).toBe("65782fa63ae7bf121505c8839057d3bd4be1aa1196f4468e603d283d311bb3fe");
+  }, 30_000);
+
+  it("draws both sides of the 46-tier arena byte for byte", () => {
+    const src = `plan "Arena" {
+  units mm
+  for i in 0..46 {
+    wall exterior thickness 400 { (-3700 - i * 700, -2000) arc (3700 + i * 700, -2000) radius 3700 + i * 700 cw }
+    wall exterior thickness 400 { (-3700 - i * 700, 2000) arc (3700 + i * 700, 2000) radius 3700 + i * 700 ccw }
+  }
+}
+`;
+    const r = compile(src, { noCache: true });
+    expect(r.errors).toEqual([]);
+    expect(r.scene?.walls).toHaveLength(92);
+    expect(sha256(r.svg)).toBe("73250c0cee63dc9ee25b88ee0f481b5ceb9bea8fcab5e16f257e4be6c51b1277");
+  }, 30_000);
 
   it("keeps concentric walls with space between their bands", () => {
     const r = compile(

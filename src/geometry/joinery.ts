@@ -199,6 +199,8 @@ interface Tagged {
   /** Earlier arc with this exact box. Only the last needs a place in the split index. */
   previous?: number;
   indexedByLater?: boolean;
+  /** This arc is cheaper to check once against each other edge than to put in every cell. */
+  wide?: boolean;
   /** Split parameters in `(0, 1)`, with the interned point each one lands on. */
   splits: Array<{ t: number; p: Point }>;
 }
@@ -246,6 +248,18 @@ const inGrownBox = (p: Point, b: GridBox): boolean =>
  */
 const boxesOverlap = (a: GridBox, b: GridBox): boolean =>
   a.minX <= b.maxX + SNAP_MM && b.minX <= a.maxX + SNAP_MM && a.minY <= b.maxY + SNAP_MM && b.minY <= a.maxY + SNAP_MM;
+
+/** Would the grid return b for this grown query? Test the same inclusive cell ranges for
+ * an arc kept out of the buckets. An overflow entry belongs to every query. */
+function sharesCell(query: GridBox, b: GridBox, size: number): boolean {
+  return (
+    (Math.floor(query.minX / size) <= Math.floor(b.maxX / size) &&
+      Math.floor(query.maxX / size) >= Math.floor(b.minX / size) &&
+      Math.floor(query.minY / size) <= Math.floor(b.maxY / size) &&
+      Math.floor(query.maxY / size) >= Math.floor(b.minY / size)) ||
+    overflows(b, size)
+  );
+}
 
 /** A point's parameter along an edge: the projection for a line, the angle for an arc. */
 function paramOf(e: Edge, p: Point): number {
@@ -360,7 +374,9 @@ const ARC_SPLIT_WORK = 5;
  * up per query, for each cell, key or entry a query reads past its own cells, each before its read
  * (see below); an eighth per candidate, rounded up, before collecting it; and one for each
  * pair whose boxes meet, before it is intersected. An arc's direct walk also pays an eighth per
- * entry it reads, even on a second visit in another shared cell (RM9.182).
+ * entry it reads, even on a second visit in another shared cell (RM9.182). A straight edge still
+ * pays nothing for visits inside its own range beyond the candidates they yield. Checking a wide
+ * arc for a shared cell costs an eighth per entry read, in place of filling and walking its cells.
  */
 function splitAll(universe: Tagged[], intern: PointInterner, work: CompileWork | undefined): Edge[] {
   // Pay the first slot per edge before building the index. Coincident arc boxes share all their
@@ -371,7 +387,11 @@ function splitAll(universe: Tagged[], intern: PointInterner, work: CompileWork |
   const last = new Map<string, number>();
   let extra = 0;
   for (const [i, t] of universe.entries()) {
+    const cells = cellsFilled(t.bbox, index.cellSize);
     if (t.edge.t === "arc") {
+      // Nested arcs can share thousands of cells without sharing a point. If even inserting
+      // this box costs more than one check per edge, keep it in a separate ordered list.
+      t.wide = cells > universe.length;
       const b = t.bbox;
       const key = `${b.minX}|${b.minY}|${b.maxX}|${b.maxY}`;
       const prev = last.get(key);
@@ -382,10 +402,15 @@ function splitAll(universe: Tagged[], intern: PointInterner, work: CompileWork |
         continue;
       }
     }
-    extra += cellsFilled(t.bbox, index.cellSize) - 1;
+    if (!t.wide) extra += cells - 1;
   }
   chargeDraw(2, extra);
-  for (const [i, t] of universe.entries()) if (!t.indexedByLater) index.insert(t.bbox, i);
+  const wide: number[] = [];
+  for (const [i, t] of universe.entries()) {
+    if (t.indexedByLater) continue;
+    if (t.wide) wide.push(i);
+    else index.insert(t.bbox, i);
+  }
 
   // Reuse one candidate buffer. An item can appear in every shared cell. The stamp collapses those
   // repeats without a `Set`, and the sort restores the canonical (index) order the
@@ -422,8 +447,6 @@ function splitAll(universe: Tagged[], intern: PointInterner, work: CompileWork |
     // `forEach` reports key reads and bucket visits to `pay`. Its overflow list is separate.
     eighths = 0;
     paid = 0;
-    const fallback = index.takesFallback(grown);
-    if (!fallback && (a.indexedByLater || overflows(a.bbox, index.cellSize))) pay(index.rangeCells(grown));
     const collect = (j: number): void => {
       if (j <= i || stamp[j] === i) return;
       stamp[j] = i;
@@ -433,21 +456,37 @@ function splitAll(universe: Tagged[], intern: PointInterner, work: CompileWork |
         candidates.push(k);
       }
     };
-    if (!fallback && a.edge.t === "arc") {
-      // A semicircle's box can cover hundreds of cells set by its short end caps. Read each
-      // bucket (including overflow) backwards: indices increase on insertion, so once we reach
-      // i all remaining pairs were already handled. Pay only for entries actually visited.
-      index.forEachBucket(grown, (bucket) => {
-        for (let k = bucket.length - 1; k >= 0; k--) {
-          pay(1);
-          const j = bucket[k]!;
-          if (j <= i) break;
-          collect(j);
-        }
-      });
-    } else {
-      pay(index.overflowSize);
-      index.forEach(grown, collect, fallback ? pay : undefined);
+    // A wide arc checks later edges in the universe. A bucketed edge checks just the later
+    // wide arcs here. Only the last index of each shared box expands its chain in collect().
+    // Use the grid's cell test so the candidate pairs (including near misses) stay identical.
+    const end = a.wide ? universe.length : wide.length;
+    const start = a.wide ? i + 1 : 0;
+    for (let k = end - 1; k >= start; k--) {
+      pay(1);
+      const j = a.wide ? k : wide[k]!;
+      if (j <= i) break;
+      const b = universe[j]!;
+      if (!b.indexedByLater && sharesCell(grown, b.bbox, index.cellSize)) collect(j);
+    }
+    if (!a.wide) {
+      const fallback = index.takesFallback(grown);
+      if (!fallback && (a.indexedByLater || overflows(a.bbox, index.cellSize))) pay(index.rangeCells(grown));
+      if (!fallback && a.edge.t === "arc") {
+        // A semicircle's box can cover hundreds of cells set by its short end caps. Read each
+        // bucket (including overflow) backwards: indices increase on insertion, so once we reach
+        // i all remaining pairs were already handled. Pay only for entries actually visited.
+        index.forEachBucket(grown, (bucket) => {
+          for (let k = bucket.length - 1; k >= 0; k--) {
+            pay(1);
+            const j = bucket[k]!;
+            if (j <= i) break;
+            collect(j);
+          }
+        });
+      } else {
+        pay(index.overflowSize);
+        index.forEach(grown, collect, fallback ? pay : undefined);
+      }
     }
     candidates.sort((x, y) => x - y);
     if (work) work.joinerySplitTests += candidates.length;
