@@ -32,7 +32,7 @@ import {
   type RWall,
   type RWindow,
 } from "@chanmeng666/archlang";
-import { DEFAULT_CURVE_TOL_MM, floorCircleRing, floorRingOfEdges, tessellateLoops } from "../curves.js";
+import { DEFAULT_CURVE_TOL_MM, floorCircleRing, floorRingOfEdges, tessellateLine, tessellateLoops } from "../curves.js";
 import { assetFor, handedAt, isHandedAsset } from "../mesh/t0.js";
 import { um, umPoint } from "../units.js";
 import { inRing, measureJoints, type MixedHeightJoint, type Point, wallOwnership } from "../walls/ownership.js";
@@ -141,6 +141,12 @@ export interface BuildOptions {
    * planes as the meeting leaves them. Omitted: every roof is as declared. `adaptPlan` fills it.
    */
   valleys?: ReadonlyArray<RoofValleys | undefined>;
+  /**
+   * Per storey (in `storeys` order), the wall each `roof overhang` follows, by the roof's id (card RM9.417):
+   * `Roof.wall`. Omitted: not known, and a flat roof lies as a `roof polygon` does. `adaptPlan` fills it from
+   * the core's `describe()`.
+   */
+  roofWalls?: ReadonlyArray<ReadonlyMap<string, string>>;
   /** Per storey, the core's room verdicts when an outline stands between a roof and a room. */
   headroom?: readonly (HeadroomVerdicts | undefined)[];
 }
@@ -605,6 +611,7 @@ function levelOf(
   slab: number | undefined,
   heightAuthored: BuildOptions["heightAuthored"],
   valleys: RoofValleys | undefined,
+  roofWalls: ReadonlyMap<string, string> | undefined,
 ): Level {
   const { ir, level } = s;
   const els = ir.elements;
@@ -644,8 +651,6 @@ function levelOf(
   // The core names the roof, not the plane. Locate the centre on the unrounded surfaces
   // retained by roofOf, so a dropped plane never shifts a later window's index.
   const retained = new Map<string, RRoofSurface[]>();
-  const scene = new Set(walls.map((w) => w.id));
-  const carrying = ir.walls.filter((w) => scene.has(w.id));
   if (valleys?.budget)
     ledger.push({
       kind: "roof",
@@ -654,11 +659,19 @@ function levelOf(
       provenance: "default",
       rule: "roof-valleys-not-read",
     });
+  const standingWalls = new Set(walls.map((w) => w.id));
   const roofs = standing.map((r): Roof => {
     const planes: RRoofSurface[] = [];
     retained.set(r.id, planes);
-    return roofOf(r, source(r), ledger, planes, carrying, valleys);
+    const wall = roofWalls?.get(r.id);
+    return roofOf(r, source(r), ledger, planes, wall && standingWalls.has(wall) ? wall : undefined, valleys);
   });
+  // What a flat roof that follows no wall is laid by: the walls' own lengths (`flat-roof.ts`).
+  if (roofs.some((r) => r.form === "flat" && !r.wall))
+    walls.forEach((w, i) => {
+      const own = ir.walls[i];
+      if (own) w.line = tessellateLine(own, tol).map(umPoint);
+    });
   const roofWindows = of("roof_window").flatMap(({ id, roof, at, footprint }) => {
     if (!footprint.length) return [];
     const plane = retained.get(roof)?.findIndex((s) => inRing(at, s.ring));
@@ -780,6 +793,7 @@ export function assembleScene(
       opts.slabs?.[i],
       opts.heightAuthored,
       opts.valleys?.[i],
+      opts.roofWalls?.[i],
     ),
   );
   let headroom = opts.headroom;

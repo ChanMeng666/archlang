@@ -90,7 +90,12 @@ interface Made {
   z0: Um;
   z1: Um;
   /** Present on a solid that follows a roof, `z1` its highest top: its lowest, and its top where no roof is over it. */
-  follows?: { low: Um; outside: Um | undefined };
+  follows?: {
+    low: Um;
+    outside: Um | undefined;
+    /** The part of a post that the storey above stops, while another part of it goes up to the roof (card RM9.418). */
+    capped: boolean;
+  };
 }
 
 /** A piece of a solid's plan and the roofs it stands under: one, none, or several where it could not be cut. */
@@ -160,13 +165,13 @@ export class SolidSink {
     shells: ReadonlyArray<Shell | null>,
     poly: Polygon,
     z0: Um,
-    { low, high }: { low: Um; high: Um },
+    { low, high, capped }: { low: Um; high: Um; capped: boolean },
     outside?: Um,
   ): void {
     let first = true;
     for (const s of shells) {
       if (!s) continue;
-      this.made.set(s, first ? { poly, z0, z1: high, follows: { low, outside } } : "with-the-first");
+      this.made.set(s, first ? { poly, z0, z1: high, follows: { low, outside, capped } } : "with-the-first");
       first = false;
     }
   }
@@ -221,7 +226,7 @@ export class SolidSink {
     const lows = new Map<string, number[]>();
     for (const n of standing) {
       const at = covers.map(() => Number.POSITIVE_INFINITY);
-      for (const m of follower(n))
+      for (const m of follower(n).filter((x) => !x.follows?.capped))
         for (const { poly, roofs, low: built } of piecesOf(n, m.poly))
           for (const roof of roofs) {
             if (built !== undefined) {
@@ -258,7 +263,12 @@ export class SolidSink {
       if (lows.has(n.key)) {
         const at = limits(n);
         this.keep(n, (m) =>
-          piecesOf(n, m.poly).map(({ poly, roofs, high }) => ({ poly, at: lowest(at, roofs), high })),
+          piecesOf(n, m.poly).map(({ poly, roofs, high }) => {
+            const low = lowest(at, roofs);
+            // A post built in parts: each no higher than its own lowest top.
+            const own = m.follows?.capped ? m.follows.low : undefined;
+            return { poly, at: own === undefined || low === undefined ? low : Math.min(low, own), high };
+          }),
         );
         continue;
       }

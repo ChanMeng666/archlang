@@ -409,6 +409,97 @@ describe("the first review's cases", () => {
   });
 });
 
+describe("with a storey above, a roof window and a flat roof beside it", () => {
+  /** The nodes with a solid at a point (mm), as `level/kind:part`. */
+  const solidAt = (m: Mesh3D, x: number, y: number, z: number): string[] =>
+    m.nodes
+      .filter((n) => ["wall", "roof", "slab"].includes(n.kind) && n.shells.some((s) => inside(s, at(x, y, z))))
+      .map((n) => `L${n.level}/${n.kind}${n.part ? `:${n.part}` : ""}`);
+
+  it("the closed line over a low main wall stops at the slab above and leaves its walls their place", () => {
+    // The main wall, y -180 to 180, is 1728 high; the wing's eaves line is at x 3648 - 83.5 - 460 = 3104.5 and its own
+    // wall begins at 3564.5. The loft's slab lies at 2500 to 2700 from y 65 on, its wall over it from y 65 to 265.
+    const { mesh } = built(`plan "Loft across the eaves line" {
+  units mm
+  level 1 "Ground" height 2700 {
+    wall id=main exterior thickness 360 height 1728 { (0,0) (9359,0) (9359,8689) (0,8689) close }
+    wall id=wing exterior thickness 167 { (3648,-4000) (7820,-4000) (7820,0) (3648,0) close }
+    room id=a at (0,0) size 9359x8689
+    room id=b at (3648,-4000) size 4172x4000
+    roof overhang 160 wall main ridge x pitch 45 eaves 2349
+    roof overhang 460 wall wing ridge y pitch 31 eaves 3532
+  }
+  level 2 "Loft" height 2300 {
+    room id=loft at (999,165) size 6299x2657
+    wall id=lw exterior thickness 200 { (999,165) (7298,165) (7298,2822) (999,2822) close }
+  }
+}`);
+    for (const x of range(3131, 3551, 60)) {
+      // Over y 100 the main roof's underside is 2349 + 280 - 150 = 2479, and the wing's is over 3100 all along.
+      for (const [z, by] of [
+        [2490, "L1/roof:cheek"],
+        [2600, "L2/slab"],
+        [2800, "L2/wall"],
+        [3090, "L2/wall"],
+      ] as const)
+        expect(solidAt(mesh, x, 100, z), `${x}, ${z}`).toEqual([by]);
+      for (const z of [2490, 2600, 2800, 3090])
+        expect(solidAt(mesh, x, 40, z), `${x}, ${z}`).toEqual(["L1/roof:cheek"]);
+    }
+  });
+
+  it("an attic wall that runs out in the valley's corner is a closed solid", () => {
+    // `built` checks every shell.
+    const { mesh } = built(`plan "Loft beside the valley" {
+  units mm
+  level 1 "Ground" height 2700 {
+    wall id=main exterior thickness 106 { (0,0) (12747,0) (12747,8638) (0,8638) close }
+    wall id=wing exterior thickness 256 { (3707,-4000) (8854,-4000) (8854,0) (3707,0) close }
+    room id=a at (0,0) size 12747x8638
+    room id=b at (3707,-4000) size 5147x4000
+    roof overhang 370 wall main ridge x pitch 48 eaves 1200
+    roof overhang 487 wall wing ridge y pitch 18 eaves 2219
+  }
+  level 2 "Loft" height 2300 {
+    room id=loft at (530,935) size 4993x3185
+    wall id=lw exterior thickness 200 { (530,935) (5523,935) (5523,4120) (530,4120) close }
+  }
+}`);
+    expect(mesh.nodes.some((n) => n.level === 2 && n.id === "lw")).toBe(true);
+  });
+
+  it("walls past a loft reach the joined roofs, a window opens the wing, and a garage keeps its flat roof", () => {
+    const ground = (sky: string) => `plan "House, wing, loft and garage" {
+  units mm
+  level 1 "Ground" height 2600 {
+    ${[MAIN, WING, MAIN_ROOF, WING_ROOF].join("\n    ")}
+    room id=hall at (0,4000) size 9000x7000
+    room id=bed at (4000,0) size 5000x4000
+    wall id=garage exterior thickness 200 height 2100 { (10000,0) (13000,0) (13000,3000) (10000,3000) close }
+    roof overhang 100 wall garage
+    ${sky}
+  }
+  level 2 "Loft" height 2200 {
+    room id=loft at (1200,6000) size 2300x3000
+    wall id=lw exterior thickness 200 { (1200,6000) (3500,6000) (3500,9000) (1200,9000) close }
+  }
+}`;
+    const { mesh } = built(ground("roof_window id=sky at (5200,3600) width 600 length 800 roof roof_2"));
+    const [walls, roof] = [shells(mesh, "wall"), shells(mesh, "roof")];
+    // The gable of the wing's wall, y -200 to 200, and the main's west gable up to its ridge: no loft over them.
+    for (const x of range(3830, 9170, 178)) expect(top(walls, x, 0)).toBeCloseTo(wingTop(x) - 150, 1);
+    for (const y of range(3830, 7480, 146)) expect(top(walls, 0, y)).toBeCloseTo(mainTop(y) - 150, 1);
+    // The whole wing keeps its roof to the valley but for the pane and its frame, which fill the hole.
+    const without = shells(built(ground("")).mesh, "roof");
+    for (const x of range(4850, 5550, 47))
+      for (const y of range(3150, 4050, 53)) expect(top(roof, x, y), `${x},${y}`).toBeCloseTo(top(without, x, y), 0);
+    expect(shells(mesh, "roof", "glass").length).toBeGreaterThan(0);
+    // The garage's slab lies on its own wall.
+    expect(top(roof, 11500, 1500)).toBe(2250);
+    expect(mesh.assumptions.some((a) => a.rule === "roof-cheek-board-default" && a.id === "roof_1")).toBe(true);
+  });
+});
+
 describe("what is left as it was", () => {
   const old = (src: string) => {
     mode.old = true;

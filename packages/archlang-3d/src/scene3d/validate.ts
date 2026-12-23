@@ -114,7 +114,7 @@ const wall = object(
     thickness: integer,
     cuts: array(string),
   },
-  { category: string, material: string, heightAuthored: oneOf(true), followsRoof: boolean },
+  { category: string, material: string, heightAuthored: oneOf(true), line: array(pt), followsRoof: boolean },
 );
 
 /** A pitched roof's planes, on its own storey or as a storey above reads them. */

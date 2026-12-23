@@ -1845,12 +1845,12 @@
           "t": 1,
           "theme": "light",
           "supersample": 3,
-          "frameSha256": "ac7cabd2fa2d40917bc09f9a128ce79dfd4dac6967a9a0139a5173d697e3d45f",
+          "frameSha256": "ebfccc8d9318e3c8bc7dca9b74eeff29973260ba9fe18fa7ab0d82f50ce45cc8",
           "webpQuality": 0.9,
           "environment": {
-            "platform": "win32",
+            "platform": "linux",
             "arch": "x64",
-            "chromium": "156.0.8078.4"
+            "chromium": "159.0.8154.112"
           }
         },
         {
@@ -1871,8 +1871,8 @@
         }
       ],
       "glb": {
-        "sha256": "dfd135425d5ba598d858aecbc5178a94032d77169c4a792d2e6508676dac82d4",
-        "contentSha256": "764e536cb16f7d1e6d67dd85a87f63d8cf42fb36494328dc0581586499d40e79",
+        "sha256": "9c5662537e866c7efc7ad39f8c805d171b1a445be927fa5bdbd24839c5ac4f0c",
+        "contentSha256": "89d88516d840ca3c6b729c71a029c42bd982190adeacb8d60bbe8aba7ca32f2a",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -1891,15 +1891,15 @@
       "files": [
         {
           "path": "library-pavilion.poster.webp",
-          "bytes": 60918,
-          "archlang": "1.74.1",
-          "archlang3d": "0.12.0"
+          "bytes": 60532,
+          "archlang": "1.75.0",
+          "archlang3d": "0.13.0"
         },
         {
           "path": "library-pavilion.poster.png",
-          "bytes": 228145,
-          "archlang": "1.74.1",
-          "archlang3d": "0.12.0"
+          "bytes": 226905,
+          "archlang": "1.75.0",
+          "archlang3d": "0.13.0"
         },
         {
           "path": "library-pavilion.poster-full.webp",
@@ -1915,9 +1915,9 @@
         },
         {
           "path": "library-pavilion.glb",
-          "bytes": 1427748,
-          "archlang": "1.74.1",
-          "archlang3d": "0.12.0"
+          "bytes": 1420616,
+          "archlang": "1.75.0",
+          "archlang3d": "0.13.0"
         },
         {
           "path": "library-pavilion.plan.png",

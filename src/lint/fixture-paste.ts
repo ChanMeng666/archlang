@@ -8,8 +8,8 @@
  * room's floor ({@link rectInRoomBox}, the room's own ring), no wall solid intruded past the
  * collision slack, clear of every door's swing ({@link sectorIntersectsRect}, with the active
  * ruleset's clearance) and doorway landing, clear of other furniture, and with its own frontal
- * use-space free of free-standing furniture. The first candidate that passes is quoted; when
- * none does, the caller says so rather than quote one.
+ * use-space clear under the same rule as the finished plan. The first candidate that passes
+ * is quoted; when none does, the caller says so rather than quote one.
  *
  * Candidates run along each walled edge of the room, back to the wall (so the catalogued depth
  * runs away from it, and the rotation is the one that faces the room):
@@ -39,12 +39,13 @@ import {
   rotateForBackEdge,
 } from "../analyze.js";
 import type { FurnitureAnchor } from "../ast.js";
-import { defaultFootprint, frontClearanceMm, requiresWall } from "../fixtures-catalog.js";
+import { canonicalFixture } from "../elements/fixtures-glyphs.js";
+import { cutPlaneLayer, defaultFootprint, frontClearanceMm, requiresWall } from "../fixtures-catalog.js";
 import { doorLeaves, segmentsOfWall } from "../geometry.js";
 import { sectorIntersectsRect } from "../geometry/swing-overlap.js";
-import { pointInPolygon } from "../geometry/polygon.js";
+import { pointInPolygon, VERTEX_EPS } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
-import { type BBox, doorLandingRect, rectsOverlap } from "../geometry/rect.js";
+import { type BBox, doorLandingRect, rectOverlapAmounts, rectsOverlap } from "../geometry/rect.js";
 import { wallIntrusionDepth } from "../geometry/wall-intrusion.js";
 import type { RFurniture, RRoom } from "../ir.js";
 import { fmt2 } from "../num-format.js";
@@ -64,6 +65,33 @@ const EDGE_ANCHORS: Readonly<Record<RectEdge, readonly FurnitureAnchor[]>> = {
   left: ["left", "top-left", "bottom-left"],
   right: ["right", "top-right", "bottom-right"],
 };
+
+/** Only these three families check wall-backed appliances as well as free-standing pieces. */
+export function checksAppliances(category: string): boolean {
+  const family = canonicalFixture(category);
+  return family === "kitchen_sink" || family === "basin" || family === "wc";
+}
+
+// Share the catalogue aliases. Compact worktop runs and neighbouring sanitary fixtures stay exempt.
+const WALL_APPLIANCES = new Set(["washer", "dryer", "dishwasher", "fridge", "stove"]);
+
+/** Across the front, use the 1 mm tolerance of rectsOverlap so butted units stay clear.
+ *  In depth, even a 1 mm shortfall matters. Ignore only floating-point noise there. */
+export function blocksFront(
+  zone: BBox,
+  rotate: number | undefined,
+  appliances: boolean,
+  category: string,
+  rect: BBox,
+): boolean {
+  if (!appliances) return !requiresWall(category) && rectsOverlap(zone, rect);
+  if (cutPlaneLayer(category) !== "body") return false;
+  if (!requiresWall(category)) return rectsOverlap(zone, rect);
+  if (!WALL_APPLIANCES.has(canonicalFixture(category) ?? category)) return false;
+  const { ox, oy } = rectOverlapAmounts(zone, rect);
+  const back = backEdgeOfDeg(rotate);
+  return back === "top" || back === "bottom" ? ox > 1 && oy > VERTEX_EPS : oy > 1 && ox > VERTEX_EPS;
+}
 
 /**
  * Is a piece of `category` with footprint `fr` and quarter-turn `rotate` clear of everything
@@ -98,18 +126,17 @@ export function placementClear(
     const landing = doorLandingRect(o, ctx.rules.doorwayLandingMm);
     if (landing && rectsOverlap(landing, fr)) return false;
   }
-  // Its own use-space must be free of free-standing furniture, and a free-standing piece must
-  // not stand in another fixture's.
+  // Check the proposed piece's front, then every existing front it could block.
   const clearance = frontClearanceMm(category);
   if (clearance > 0) {
     const front = frontClearanceRect({ at: { x: fr.x, y: fr.y }, size: { w: fr.w, h: fr.h }, rotate }, clearance);
-    if (others.some((f) => !requiresWall(f.category) && rectsOverlap(front, rectOf(f)))) return false;
+    const appliances = checksAppliances(category);
+    if (others.some((f) => blocksFront(front, rotate, appliances, f.category, rectOf(f)))) return false;
   }
-  if (!requiresWall(category)) {
-    for (const f of others) {
-      const c = frontClearanceMm(f.category);
-      if (c > 0 && rectsOverlap(frontClearanceRect(f, c), fr)) return false;
-    }
+  for (const f of others) {
+    const c = frontClearanceMm(f.category);
+    if (c > 0 && blocksFront(frontClearanceRect(f, c), f.rotate, checksAppliances(f.category), category, fr))
+      return false;
   }
   // The clearance family (PS2.11a/b/e, PS2.46): a WC's sides, a piece beside a WC, a tall unit or a
   // hob over a window, a hob with a tall unit beside it.
@@ -130,6 +157,8 @@ export type PasteFailure =
   | "squeeze"
   | "raises"
   | "unverified"
+  /** No single stove anchor fit and the separate allowance ran out before checking the run. */
+  | "stove-unverified"
   /** The set leaves its hob without the worktop either side (`W_HOB_NO_LANDING`, CV11) and no run here holds the landed set. */
   | "no-landing"
   /** As `no-landing`, but a run holds the landed set and the set was refused: it raises another code,
