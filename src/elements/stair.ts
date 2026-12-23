@@ -3,7 +3,7 @@
  * stairs drawn as the conventional plan symbol. Or the block form (issue #362),
  * `stair [id=] dir up|down width <mm> { flight … landing … flight … }`: one stair of
  * authored rectangles, in climbing order on every storey. Either takes `rail <sides>` after its
- * `width` (issue #2066): a fact for the 3D preview, which this symbol does not draw.
+ * `width`: a fact for the 3D preview, which this symbol does not draw.
  *
  * A stair is vertical circulation, so it is more than a drawing: the same `id` on two
  * `level` blocks declares one shaft, which is what lets `describe()` report a `vertical`
