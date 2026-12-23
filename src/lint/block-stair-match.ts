@@ -12,7 +12,7 @@
 
 import { VERTEX_EPS } from "../geometry/polygon.js";
 import type { BBox } from "../geometry/rect.js";
-import { isBlockStair, piecesOf, type RBlockStair, type RVertical } from "../vertical.js";
+import { isBlockStair, piecesOf, stairTurns, type RBlockStair, type RVertical } from "../vertical.js";
 import { mm } from "./measure.js";
 
 /** What differs between block stairs `v`, here, and `b`, on `level`: the first thing a person would
@@ -25,6 +25,13 @@ export function blockDiffers(v: RBlockStair, b: RBlockStair, level: number): { w
   if (v.flights.length !== b.flights.length) {
     return {
       why: `it has ${count(b.flights.length)} there and ${count(v.flights.length)} here`,
+      hint: `Draw \`${v.id}\` with the same pieces on both storeys, ${copy}`,
+    };
+  }
+  if (v.landings.length !== b.landings.length) {
+    const ends = (s: RBlockStair): string => (s.landings.length === s.flights.length ? "winders" : "a flight");
+    return {
+      why: `it ends on ${ends(b)} there and on ${ends(v)} here`,
       hint: `Draw \`${v.id}\` with the same pieces on both storeys, ${copy}`,
     };
   }
@@ -43,7 +50,15 @@ export function blockDiffers(v: RBlockStair, b: RBlockStair, level: number): { w
     // The same rectangles can still be two stairs: a landing of winders on one stop, a level
     // landing or another count of winders on the other.
     const j = v.landings.findIndex((l, i) => l.winders !== b.landings[i]!.winders);
-    if (j < 0) return null;
+    if (j < 0) {
+      // And the winders it ends on can turn the other way.
+      if (v.landings.at(-1)?.exit === b.landings.at(-1)?.exit) return null;
+      const turn = (s: RBlockStair): string => stairTurns(s).landings.at(-1)!;
+      return {
+        why: `the winders it ends on turn ${turn(b)} there and ${turn(v)} here`,
+        hint: `Draw \`${v.id}\` with the same \`turn\` on both storeys, ${copy}`,
+      };
+    }
     const landing = v.landings.length === 1 ? "the landing" : `landing ${j + 1}`;
     const steps = (n: number | undefined): string => (n === undefined ? "level" : `${n} winders`);
     return {

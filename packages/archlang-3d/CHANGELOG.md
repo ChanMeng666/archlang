@@ -4,6 +4,9 @@
 
 ### Added
 
+- A stair that ends on winders (`winders <n> turn left|right`, card ST.4, #532) is built: its last winder stands one
+  riser under the floor above, the side it is left by carries no balustrade, sections draw it on the same waist, and
+  the walk goes off it there. Scene3D v1 gains the optional `StairLanding.exit`. Every other stair builds as before.
 - The steps of an `outdoor` surface (`steps down|up …`, card RM9.432, #1587) are built. Each tread stands from the
   foot of the steps up to its own top (`outdoor:<id>:steps`), and a landing they lead down from is solid to that
   foot; treads that lead up stand on the surface's level. The height is the one the core's `describe()` reports.

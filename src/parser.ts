@@ -653,13 +653,15 @@ class Parser {
     if (!this.reportable() || this.isLanguageWord(t.value)) return [];
     if (this.toks[this.pos - 1]?.line !== t.line) return this.statementWords(scope);
     // A roof's plane clauses are read only on a `roof` line: elsewhere `sloped` is not rewritten to `slope`. So
-    // are the words of a surface's `steps` on an `outdoor` line.
+    // are the words of a surface's `steps` on an `outdoor` line. `turn` belongs in a `stair` block, which reports
+    // its own words, so it is offered nowhere here.
     let k = this.pos - 1;
     while (k > 0 && this.toks[k - 1]!.line === t.line) k--;
     const lead = this.toks[k]!.value;
     const elsewhere: readonly string[] = [
       ...(lead === "roof" ? [] : ROOF_CLAUSE_WORDS),
       ...(lead === "outdoor" ? [] : OUTDOOR_STEPS_WORDS),
+      "turn",
     ];
     return [
       ...(this.afterUses(t, true) ? USE_KINDS : []),

@@ -442,13 +442,13 @@ const STAIR_PIECE_ITEMS: readonly CompletionItem[] = [
     label: "flight",
     kind: "keyword",
     detail: "flight at (x, y) size WxH",
-    doc: "A flight of a block stair: treads along its run. The first and the last piece of the block are flights.",
+    doc: "A flight of a block stair: treads along its run. The first piece of the block is a flight, and so is the last unless the stair ends on winders.",
   },
   {
     label: "landing",
     kind: "keyword",
-    detail: "landing at (x, y) size WxH",
-    doc: "A landing between two flights of a block stair: its footprint, no treads. It replaces one going.",
+    detail: "landing at (x, y) size WxH [winders n [turn left|right]]",
+    doc: "A landing between two flights of a block stair: its footprint, no treads. It replaces one going. `winders n` makes a quarter turn of n tapered steps; with `turn left` or `turn right` after it, as a person climbs, the stair ends there.",
   },
 ];
 
