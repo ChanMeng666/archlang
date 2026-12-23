@@ -1,10 +1,11 @@
 /** A roof window in the mesh (card RM9.282): its hole, frame and pane against the declared slope. */
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, KIND_PALETTE, type Mesh3D, type Pt, type RoofPlane } from "../src/index.js";
 import { writeGlb } from "../src/glb.js";
 import { checkShells } from "../src/node.js";
 import { collectMesh } from "../src/mesh/build.js";
+import { RoofCuts } from "../src/mesh/roof.js";
 import { replayPayload } from "../src/replay/payload.js";
 import { sectionView } from "../src/section/view.js";
 import { area, facing } from "./probe.js";
@@ -212,6 +213,36 @@ describe("roof windows in the built roof", () => {
     expect(omitted(low)).toEqual([]);
     expect(roofs(low)).toEqual(roofs(built(fixture("gable")).mesh));
   });
+
+  it("says so where the roof with a closed chimney in its window cannot be built again", () => {
+    const source = more(fixture("gable"), stack(2800, 1900, 5500));
+    const r = adaptPlan(source);
+    if (!r.ok) throw new Error(r.refusal.message);
+    const real = RoofCuts.prototype.charge;
+    let kept = 0;
+    let calls = 0;
+    const counting = vi.spyOn(RoofCuts.prototype, "charge").mockImplementation(function (this: RoofCuts, n) {
+      calls++;
+      return real.call(this, n);
+    });
+    buildMesh(r.scene);
+    const all = calls;
+    for (let stop = 1; stop <= all; stop += Math.max(1, Math.floor(all / 150))) {
+      calls = 0;
+      counting.mockImplementation(function (this: RoofCuts, n) {
+        return ++calls <= stop ? real.call(this, n) : real.call(this, Number.POSITIVE_INFINITY);
+      });
+      const mesh = buildMesh(r.scene);
+      const rows = mesh.assumptions.filter((a) => a.rule === "roof-chimney-cut-unresolved");
+      if (rows.length) {
+        kept++;
+        expect(nodesOf(mesh, "glass").map((n) => n.id)).toContain("northLight");
+        expect(rows).toMatchObject([{ id: "roof_1", value: { wall: "ch" } }]);
+      }
+    }
+    counting.mockRestore();
+    expect(kept).toBeGreaterThan(0);
+  }, 30_000);
 
   it("keeps no default frame when no window is left", () => {
     const one = lessWindow(fixture("gable"), "southLight");

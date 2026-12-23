@@ -379,6 +379,40 @@ describe("the first review's cases", () => {
         }
   });
 
+  it("no board under a wing's eaves stands in the flue of a chimney of the storey above", () => {
+    // Card RM9.440. The stack stands across the wing's eaves line at x 5340.
+    for (const [t, height] of [
+      [100, 3000],
+      [140, 3000],
+      [100, 2600],
+    ] as const)
+      for (const mirror of [1, -1]) {
+        const p = (...of: Array<[number, number]>) => of.map(([x, y]) => `(${mirror * x},${y})`).join(" ");
+        const { mesh } = built(`plan "House" { units mm
+          level 2 "Upper" height 2570 slab 250 {
+            wall id=main exterior thickness 420 { ${p([0, 4400], [11500, 4400], [11500, 11940], [0, 11940])} close }
+            wall id=wing exterior thickness 420 { ${p([5900, 0], [11500, 0], [11500, 4400], [5900, 4400])} close }
+            room id=rest at (${mirror > 0 ? 0 : -11500},4400) size 11500x7540
+            room id=bed at (${mirror > 0 ? 5900 : -11500},0) size 5600x4400
+            roof overhang 400 wall main ridge x pitch 37 eaves 1250
+            roof overhang 350 wall wing ridge y pitch 10 eaves 3400
+          }
+          level 3 "Attic" height 2100 slab 220 {
+            wall id=ch partition thickness ${t} height ${height} { ${p([5090, 6250], [5590, 6250], [5590, 6750], [5090, 6750])} close }
+            room id=attic at (${mirror > 0 ? 0 : -11500},6200) size 11500x3940
+          }
+        }`);
+        const boards = mesh.nodes.filter((n) => n.part === "cheek").flatMap((n) => n.shells);
+        expect(boards.length).toBeGreaterThan(0);
+        for (const x of [5328, 5352])
+          for (const z of range(2620, 2570 + height, 40))
+            expect(
+              boards.some((q) => inside(q, at(mirror * x, 6500, z))),
+              `${t}, ${height}, ${mirror}: ${x}, ${z}`,
+            ).toBe(false);
+      }
+  });
+
   it("a chimney of an attic the wing is not carried up to opens the roof that is built there", () => {
     const attic = (wing: string, x: number, y: number, height: number, t: number) => `plan "House" {
   units mm

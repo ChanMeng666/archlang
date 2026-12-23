@@ -154,6 +154,8 @@ import {
   type ClearWall,
   coveredBy,
   cutUnder,
+  boxesNear,
+  cornersOf,
   extentOf,
   isPost,
   overWall,
@@ -1018,6 +1020,21 @@ function openRoofs(
           for (const n of w.nodes) sink?.node(n);
         }
       }
+      // The roof keeps its windows: one with a closed stack in it is as wrong as before, and the row says so.
+      for (const h of failed && lost ? stacks : [])
+        if (windows.some((w) => !w.row && standsIn(w, h)))
+          ledger.push({
+            kind: "roof",
+            id: r.id,
+            field: `opening(L${lv.level})`,
+            value: {
+              level: h.level,
+              wall: h.wall,
+              reason: "it stands in a roof window, and the roof could not be cut again",
+            },
+            provenance: "derived",
+            rule: "roof-chimney-cut-unresolved",
+          });
       if (!failed) changed.set(`L${lv.level}/roof:${r.id}`, new Map(parts.map((p) => [p.part, p.shells])));
       for (const { level, wall } of rings)
         ledger.push({
@@ -1192,6 +1209,12 @@ interface GroundSurfaces {
   laid: Array<{ polys: readonly Polygon[]; step: number }>;
 }
 
+/** A wall's plan with its flue, if it is a stack: over a stack the roof's boards close as over its walls. */
+const withFlue = (w: Level["walls"][number], stack: Stack | null | undefined): readonly Polygon[] => {
+  if (!stack) return w.footprint;
+  return w.footprint[0]?.holes?.length ? [stack.plan] : [...w.footprint, stack.plan];
+};
+
 /** The storey above as the boards under a wing's eaves meet it (card RM9.314). */
 function storeyOver(
   above: Level,
@@ -1199,11 +1222,12 @@ function storeyOver(
   slab: readonly Polygon[],
   bottom: number,
   e: number,
+  allowance: RoofCuts,
 ): StoreyOver {
   const field = roofField(roofsOver(above, levels));
   const top = above.elevation - e;
   const walls = above.walls.map((w) => ({
-    plan: w.footprint,
+    plan: withFlue(w, flue(w, above, allowance)),
     ...(field && (w.followsRoof ?? wallFollows(field, w, w.footprint)) ? {} : { top: top + w.height }),
   }));
   return { slab, bottom, top, walls };
@@ -1558,25 +1582,25 @@ function levelNodes(
     }
     return clearWalls.get(w);
   };
+  /** The storey's walls that take their height from it, each with its box; read once, when a post is first looked for. */
+  let wallBoxes: Array<{ o: Level["walls"][number]; box: readonly [number, number, number, number] }> | undefined;
   /** What of `w` would stand up alone at a corner of the storey above (`isPost`), and so stays down with the rest there. */
   const postsOf = (w: Level["walls"][number], polys: readonly Polygon[], pieces: readonly Piece[]): Polygon[] => {
-    const small = pieces.some((x) => x.free && extentOf(x.poly) <= POST_REACH * w.thickness);
-    const own = small ? clearWall(w, polys) : undefined;
-    if (!own || !atSlab.charge(lv.walls.length)) return [];
     const reach = POST_REACH * w.thickness;
+    const small = pieces.some((x) => x.free && extentOf(x.poly) <= reach);
+    const own = small ? clearWall(w, polys) : undefined;
+    if (!own) return [];
+    if (!wallBoxes) {
+      const takers = lv.walls.filter((o) => !o.heightAuthored);
+      if (!atSlab.charge(takers.reduce((n, o) => n + cornersOf(o.footprint), 0))) return [];
+      wallBoxes = takers.map((o) => ({ o, box: boxOf(o.footprint.flatMap((p) => p.outer)) }));
+    }
+    const boxes = wallBoxes;
+    if (!atSlab.charge(cornersOf(own.free))) return [];
     return own.free.filter((p) => {
-      if (extentOf(p) > reach) return false;
-      const box = boxOf(p.outer);
-      const near = lv.walls.filter(
-        (o) =>
-          o !== w &&
-          !o.heightAuthored &&
-          o.footprint.some(({ outer }) => {
-            const b = boxOf(outer);
-            return b[0] <= box[2] + reach && b[2] >= box[0] - reach && b[1] <= box[3] + reach && b[3] >= box[1] - reach;
-          }),
-      );
-      const walls = near.map((o) => clearWall(o, o.footprint));
+      if (extentOf(p) > reach || !atSlab.charge(boxes.length)) return false;
+      const near = boxes.filter((b) => b.o !== w && boxesNear(b.box, boxOf(p.outer), reach));
+      const walls = near.map(({ o }) => clearWall(o, o.footprint));
       // A neighbour that is not cut goes up or stays whole: nothing is known of a post beside it.
       return walls.every((o) => o !== undefined) && isPost(p, [own, ...walls], (n) => atSlab.charge(n));
     });
@@ -2988,7 +3012,7 @@ function levelNodes(
   // Once a storey, however many of its roofs have sides to close.
   let known: StoreyOver | undefined;
   const storeyAbove = (): StoreyOver | undefined => {
-    if (above) known ??= storeyOver(above, levels, slabAbove, ceiling, e);
+    if (above) known ??= storeyOver(above, levels, slabAbove, ceiling, e, chimneys.flat);
     return known;
   };
   lv.roofs.forEach((r, i) => {
@@ -3071,15 +3095,9 @@ function levelNodes(
       });
     }
     if (r.planes.some((p) => p.dormer || p.edges.includes("cheek"))) {
-      // A stack's flue is no place for a board: over the stack it is closed as over its walls.
-      const solidPlan = (w: Level["walls"][number]): readonly Polygon[] => {
-        const stack = flueOf(w);
-        if (!stack) return w.footprint;
-        return w.footprint[0]?.holes?.length ? [stack.plan] : [...w.footprint, stack.plan];
-      };
       const walls = lv.walls.map((w) => ({
         id: w.id,
-        plan: solidPlan(w),
+        plan: withFlue(w, flueOf(w)),
         ...(following.has(w.id) ? {} : { top: wallHeight.get(w.id) ?? w.height }),
       }));
       const { shells, left } = cheekBoards(

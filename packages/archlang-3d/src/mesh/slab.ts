@@ -16,6 +16,9 @@ import { tidyRings, where } from "./extrude.js";
 import { BoxIndex, rectReader, ringReader, SnapPoints } from "./plan-index.js";
 import { DEFAULT_CURVE_TOL_MM } from "../curves.js";
 
+/** Micrometres in a millimetre. */
+const MM = 1000;
+
 /** An axis-aligned plan rectangle `[x0, y0, x1, y1]` (µm), x0 < x1, y0 < y1. */
 export type Rect = [number, number, number, number];
 
@@ -917,10 +920,17 @@ export const extentOf = ({ outer }: Polygon): number => {
   const [x0, y0, x1, y1] = boxOf(outer);
   return Math.hypot(x1 - x0, y1 - y0);
 };
-/** Edges less than this apart in direction (as a sine) run the same way: the two faces of a wall, a curved one's too. */
-const SAME_WAY = 0.2;
-/** Points this near (µm) are one corner: each piece's own was rounded. */
-const SAME_POINT_UM = 5;
+/** Do two boxes come within `by` µm of each other? */
+export const boxesNear = (a: readonly number[], b: readonly number[], by: number): boolean =>
+  (a[0] as number) <= (b[2] as number) + by &&
+  (a[2] as number) >= (b[0] as number) - by &&
+  (a[1] as number) <= (b[3] as number) + by &&
+  (a[3] as number) >= (b[1] as number) - by;
+/** The corners of `ps`, holes included: what reading them all takes. */
+export const cornersOf = (ps: readonly Polygon[]): number =>
+  ps.reduce((n, p) => n + p.outer.length + (p.holes ?? []).reduce((m, h) => m + h.length, 0), 0);
+/** Two walls less than this apart in direction (as a sine) run on as one: about 1.7 degrees. */
+const SAME_WAY = 0.03;
 
 /** What of the walls that take their height from the storey is clear of the storey above, and what of them stays down. */
 export interface ClearWall {
@@ -930,75 +940,160 @@ export interface ClearWall {
   free: readonly Polygon[];
 }
 
+/** A wall seen from its faces: its centreline through `at`, its unit direction and half its thickness. */
+interface Arm {
+  at: Pt;
+  u: Pt;
+  half: number;
+}
+
+/** Two arms of a lower corner, and what of the plan round it is no more than that corner. */
+interface Corner {
+  at: Pt;
+  arms: readonly [Arm, Arm];
+  /** How far from `at` two walls cut off square can leave anything beside them. */
+  far: number;
+}
+
+/**
+ * The corners `walls` turn under the storey above: where two of them, or two runs of one, meet at an angle and both go
+ * on under it. A run is read from a wall's two faces, a thickness apart; a piece no longer than the wall is thick has
+ * no direction of its own. `under` says whether a point lies in a wall below and under the storey above.
+ */
+function cornersUnder(
+  walls: readonly ClearWall[],
+  near: (e: readonly [Pt, Pt]) => boolean,
+  under: (q: Pt) => boolean,
+  pay: (n: number) => boolean,
+): Corner[] {
+  const lines: Arm[] = [];
+  const dot = (a: Pt, b: Pt): number => a[0] * b[0] + a[1] * b[1];
+  const cross = (a: Pt, b: Pt): number => a[0] * b[1] - a[1] * b[0];
+  for (const { plan, thickness } of walls) {
+    if (!pay(cornersOf(plan))) return [];
+    const edges = plan
+      .flatMap((p) => [p.outer, ...(p.holes ?? [])].flatMap(edgesOf))
+      .filter((e) => Math.hypot(e[1][0] - e[0][0], e[1][1] - e[0][1]) > MM && near(e));
+    if (!pay(edges.length ** 2)) return [];
+    edges.forEach((e, i) => {
+      const len = Math.hypot(e[1][0] - e[0][0], e[1][1] - e[0][1]);
+      const u: Pt = [(e[1][0] - e[0][0]) / len, (e[1][1] - e[0][1]) / len];
+      for (const f of edges.slice(i + 1)) {
+        const [a, b] = f.map((q): Pt => [q[0] - e[0][0], q[1] - e[0][1]]) as [Pt, Pt];
+        const [off, end] = [cross(u, a), cross(u, b)];
+        if (Math.abs(Math.abs(off) - thickness) > MM || Math.abs(end - off) > MM) continue;
+        const run = Math.min(len, Math.max(dot(u, a), dot(u, b))) - Math.max(0, Math.min(dot(u, a), dot(u, b)));
+        if (run <= thickness) continue;
+        const at: Pt = [e[0][0] - (u[1] * off) / 2, e[0][1] + (u[0] * off) / 2];
+        // The two faces of one wall can be in several stretches.
+        const same = (l: Arm): boolean =>
+          Math.abs(cross(l.u, u)) < 1e-3 && Math.abs(cross(l.u, [at[0] - l.at[0], at[1] - l.at[1]])) <= MM;
+        if (!lines.some(same)) lines.push({ at, u, half: thickness / 2 });
+      }
+    });
+  }
+  const out: Corner[] = [];
+  if (!pay(lines.length ** 2)) return [];
+  lines.forEach((l, i) => {
+    for (const m of lines.slice(i + 1)) {
+      const sine = cross(l.u, m.u);
+      if (Math.abs(sine) <= SAME_WAY) continue;
+      const s = cross([m.at[0] - l.at[0], m.at[1] - l.at[1]], m.u) / sine;
+      const at: Pt = [l.at[0] + l.u[0] * s, l.at[1] + l.u[1] * s];
+      // Where the corner itself is clear, the storey above is cut back from it, and the wall there goes up.
+      if (!under(at)) continue;
+      const half = Math.max(l.half, m.half);
+      for (const a of [1, -1])
+        for (const b of [1, -1]) {
+          const ways = [
+            [l.u[0] * a, l.u[1] * a],
+            [m.u[0] * b, m.u[1] * b],
+          ] as [Pt, Pt];
+          // The mitre of the inner faces, and never less than the corner of a square end is from the walls' own.
+          const along = half * Math.max(Math.SQRT2, (1 + dot(...ways)) / Math.abs(sine));
+          const goesOn = ([x, y]: Pt): boolean => under([at[0] + x * (along + MM), at[1] + y * (along + MM)]);
+          if (!ways.every(goesOn)) continue;
+          out.push({
+            at,
+            arms: [
+              { at, u: ways[0], half: l.half },
+              { at, u: ways[1], half: m.half },
+            ],
+            far: Math.hypot(along, half),
+          });
+        }
+    }
+  });
+  return out;
+}
+
+/** Whether `q` lies in the corner itself: between the outer faces up to where they meet, or in a wall's square end. */
+function inCorner({ at, arms, far }: Corner, q: Pt): boolean {
+  const d: Pt = [q[0] - at[0], q[1] - at[1]];
+  if (Math.hypot(...d) > far + MM) return false;
+  const across = arms.map(({ u }) => u[0] * d[1] - u[1] * d[0]) as [number, number];
+  const [a, b] = arms;
+  // The other arm lies to the left of the first, or to its right: the outer face is on the other side.
+  const turn = Math.sign(a.u[0] * b.u[1] - a.u[1] * b.u[0]);
+  if (-turn * across[0] <= a.half + MM && turn * across[1] <= b.half + MM) return true;
+  return arms.some(
+    ({ u, half }, k) => Math.abs(across[k] as number) <= half + MM && u[0] * d[0] + u[1] * d[1] >= -half - MM,
+  );
+}
+
 /**
  * Whether `piece`, one of a wall's `free` pieces, would stand up alone past the storey above: a post at a corner of
  * the storey above, where its two walls are cut off square and the wall below turns round them. With the free pieces
- * it adjoins it is small, all of the walls round it stays down, and it is not the last of one wall that ends past the
- * storey above: that meets the part under it along one line, from the one face to the other. `walls` are those near
- * it, its own first. `pay` is asked before each reading of their edges with the number of them; once it refuses,
- * nothing is a post.
+ * it adjoins it is small, a wall that stays down is beside it, and all of it lies in one corner that the walls below
+ * turn under that storey (`cornersUnder`): a wall that runs on past the storey above, ends past it or turns away from
+ * it there leaves that corner. `walls` are those near it, its own first. `pay` is asked before each reading of their
+ * edges with the number of them; once it refuses, nothing is a post.
  */
 export function isPost(piece: Polygon, walls: readonly ClearWall[], pay: (n: number) => boolean): boolean {
   const reach = POST_REACH * (walls[0]?.thickness ?? 0);
-  const near = (ps: readonly Polygon[]): Polygon[] => {
-    const [x0, y0, x1, y1] = boxOf(piece.outer);
-    return ps.filter(({ outer }) => {
-      const b = boxOf(outer);
-      return b[0] <= x1 + reach && b[2] >= x0 - reach && b[1] <= y1 + reach && b[3] >= y0 - reach;
-    });
-  };
   if (extentOf(piece) > reach) return false;
-  if (!pay(walls.reduce((n, w) => n + w.plan.length + w.down.length + w.free.length, 0))) return false;
+  if (!pay(walls.reduce((n, w) => n + cornersOf(w.plan) + cornersOf(w.down) + cornersOf(w.free), 0))) return false;
+  const box = boxOf(piece.outer);
+  const near = (ps: readonly Polygon[]): Polygon[] => ps.filter(({ outer }) => boxesNear(boxOf(outer), box, reach));
   const here = walls.map((w) => ({ plan: near(w.plan), down: near(w.down), free: near(w.free) }));
   const ringsOf = (p: Polygon): Ring3[] => [p.outer, ...(p.holes ?? [])];
   const cutters = here.flatMap((w) => [...w.plan, ...w.down, ...w.free].flatMap(ringsOf)).flatMap(edgesOf);
   const within = (q: Pt, p: Polygon): boolean =>
     where(q, p.outer) !== false && !(p.holes ?? []).some((h) => where(q, h) === true);
-  const way = ([a, b]: readonly [Pt, Pt]): Pt => {
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    return [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
-  };
-  const apart = (a: Pt, b: Pt): boolean => Math.abs(a[0] * b[1] - a[1] * b[0]) > SAME_WAY;
-  /** The edges of the group along a wall that stays down, and those on the walls' outer faces. */
-  const [joint, faces]: [Array<readonly [Pt, Pt]>, Array<readonly [Pt, Pt]>] = [[], []];
+  let joined = false;
   const group = new Set([piece]);
-  let ofTwo = false;
   for (const own of group) {
     if (own.holes?.length) return false;
     const turn = Math.sign(area2(own.outer));
-    for (const e of edgesOf(own.outer)) {
+    for (const [a, b] of edgesOf(own.outer)) {
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const [dx, dy] = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
       if (!pay(cutters.length)) return false;
-      const [dx, dy] = way(e);
-      const beside = stretches(e[0], e[1], cutters).map(
+      const beside = stretches(a, b, cutters).map(
         (m): Pt => [m[0] + dy * turn * BESIDE_UM, m[1] - dx * turn * BESIDE_UM],
       );
       if (!pay(beside.length * cutters.length)) return false;
-      let [joined, bare] = [false, false];
       for (const q of beside) {
-        if (!here.some((w) => w.plan.some((p) => within(q, p)))) bare = true;
-        else {
-          // What is in a wall and in none of its free pieces stays down, a sliver left with them included.
-          const on = here.find((w) => w.free.some((p) => within(q, p)));
-          const next = on?.free.find((p) => within(q, p));
-          if (!next) {
-            joined = true;
-            continue;
-          }
-          group.add(next);
-          ofTwo ||= on !== here[0];
-        }
+        if (!here.some((w) => w.plan.some((p) => within(q, p)))) continue;
+        // What is in a wall and in none of its free pieces stays down, a sliver left with them included.
+        const next = here.flatMap((w) => w.free).find((p) => within(q, p));
+        if (next) group.add(next);
+        else joined = true;
       }
-      if (joined) joint.push(e);
-      if (bare) faces.push(e);
     }
     if (extentOf({ outer: [...group].flatMap((p) => p.outer) }) > reach) return false;
   }
-  const [first] = joint;
-  if (!first) return false;
-  // Pieces of two walls are at a corner, whichever way the storey above ends there.
-  if (ofTwo || joint.some((e) => apart(way(e), way(first)))) return true;
-  // All along one line: the faces that end on it are the two of a wall that ends here, or meet at its corner.
-  const near5 = (a: Pt, b: Pt): boolean => Math.hypot(a[0] - b[0], a[1] - b[1]) <= SAME_POINT_UM;
-  const ends = faces.filter((f) => joint.some((j) => f.some((p) => j.some((q) => near5(p, q))))).map(way);
-  return ends.length < 2 || ends.some((d) => apart(d, ends[0] as Pt));
+  if (!joined) return false;
+  const under = (q: Pt): boolean =>
+    pay(cutters.length) &&
+    here.some((w) => w.plan.some((p) => within(q, p))) &&
+    here.some((w) => w.down.some((p) => within(q, p)));
+  const beside = (e: readonly [Pt, Pt]): boolean => boxesNear(boxOf(e), box, reach);
+  const corners = cornersUnder(
+    here.map((w, k) => ({ ...w, thickness: walls[k]?.thickness ?? 0 })),
+    beside,
+    under,
+    pay,
+  );
+  return corners.some((c) => [...group].every((p) => p.outer.every((q) => inCorner(c, q))));
 }

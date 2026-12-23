@@ -68,7 +68,7 @@ describe("a lower wall round the corner of the storey above", () => {
     [280, 100],
     [100, 280],
   ] as const;
-  for (const angle of [45, 60, 75, 90, 105, 120, 135, 150])
+  for (const angle of [45, 60, 75, 90, 105, 120, 135, 150, 170])
     it(`sends no post up at ${angle}°, whichever wall is thicker, mirrored too`, () => {
       for (const lower of [300, 400])
         for (const pair of PAIRS)
@@ -109,5 +109,194 @@ describe("what a post is not", () => {
         const top = Math.max(...faces.map((f) => heightAt(f, [(3600 + run - 10) * 1000 + 0.3, 700.7], true))) / 1000;
         expect(top, `${run}, ${t} over ${lower}`).toBeGreaterThan(3200);
       }
+  });
+
+  /** The top (mm) of the ground floor's walls over (x, y), under the walls and the loft given, mirrored in x or not. */
+  const topOver = (mirror: number, lower: ReadonlyArray<Run>, loft: Run, at: readonly [number, number]): number => {
+    const wall = ([t, ps, close]: Run, k: number) =>
+      `wall id=w${k} exterior thickness ${t} { ${write(ps, mirror)} ${close ? "close" : ""} }`;
+    const ring = loft[1].length === 3 ? [...loft[1], [0, 3000] as const] : loft[1];
+    const roof = write(
+      [
+        [-600, -600],
+        [8600, -600],
+        [8600, 5600],
+        [-600, 5600],
+      ],
+      mirror,
+    );
+    const r = adaptPlan(`plan "End" { units mm
+      level 1 "Ground" height 2600 {
+        ${lower.map(wall).join("\n")}
+        room id=hall at (${mirror > 0 ? 0 : -8000},0) size 8000x5000
+        roof polygon ${roof} edges eave verge eave verge pitch 35 eaves 3400
+      }
+      level 2 "Loft" height 2400 { room id=loft polygon ${write(ring, mirror)}
+        ${wall(loft, 9)} }
+    }`);
+    if (!r.ok) throw new Error(r.refusal.message);
+    const mesh = buildMesh(r.scene);
+    expect(checkShells(mesh).failures).toEqual([]);
+    const faces = mesh.nodes
+      .filter((n) => n.kind === "wall" && n.level === 1)
+      .flatMap((n) => n.shells.flatMap((q) => facing(q, true)));
+    return Math.max(...faces.map((f) => heightAt(f, [mirror * at[0] * 1000 + 0.3, at[1] * 1000 + 0.7], true))) / 1000;
+  };
+  type Run = readonly [number, ReadonlyArray<readonly [number, number]>, boolean?];
+  const SQUARE = [
+    [3500, 3000],
+    [3500, 0],
+    [0, 0],
+  ] as const;
+  const POINTED = [
+    [0, -500],
+    [3000, -500],
+    [3500, 0],
+    [1000, 2500],
+    [0, 2500],
+  ] as const;
+
+  it("a second wall in line, a short return, and a wall under a corner that turns otherwise go up", () => {
+    for (const mirror of [1, -1])
+      for (const [lower, loft, at] of [
+        [
+          [
+            [
+              200,
+              [
+                [0, 0],
+                [3700, 0],
+              ],
+            ],
+            [
+              200,
+              [
+                [3700, 0],
+                [3900, 0],
+              ],
+            ],
+          ],
+          [200, SQUARE],
+          [3700, 0],
+        ],
+        [
+          [
+            [
+              300,
+              [
+                [0, 0],
+                [3500, 0],
+              ],
+            ],
+            [
+              300,
+              [
+                [3500, 0],
+                [3900, 0],
+              ],
+            ],
+          ],
+          [100, SQUARE],
+          [3700, 0],
+        ],
+        [
+          [
+            [
+              200,
+              [
+                [0, 0],
+                [3700, 0],
+                [3700, 200],
+              ],
+            ],
+          ],
+          [200, SQUARE],
+          [3700, 150],
+        ],
+        [
+          [
+            [
+              200,
+              [
+                [0, 0],
+                [3700, 0],
+              ],
+            ],
+            [
+              200,
+              [
+                [3700, 0],
+                [3700, 300],
+              ],
+            ],
+          ],
+          [200, SQUARE],
+          [3700, 0],
+        ],
+        [
+          [
+            [
+              200,
+              [
+                [0, 0],
+                [3700, 0],
+              ],
+            ],
+            [
+              200,
+              [
+                [3500, 0],
+                [3500, 3000],
+              ],
+            ],
+          ],
+          [200, SQUARE],
+          [3700, 0],
+        ],
+        [
+          [
+            [
+              300,
+              [
+                [0, 0],
+                [3900, 0],
+              ],
+            ],
+          ],
+          [200, POINTED, true],
+          [3900, 0],
+        ],
+        [
+          [
+            [
+              200,
+              [
+                [0, 0],
+                [3600, 0],
+              ],
+            ],
+          ],
+          [200, POINTED, true],
+          [3680, 0],
+        ],
+      ] as ReadonlyArray<readonly [ReadonlyArray<Run>, Run, readonly [number, number]]>)
+        expect(topOver(mirror, lower, loft, at), JSON.stringify([mirror, lower, loft[0]])).toBeGreaterThan(3200);
+  });
+
+  it("a corner the storey above is cut back from goes up", () => {
+    const shell = [
+      [0, 0],
+      [7000, 0],
+      [7000, 5000],
+      [0, 5000],
+    ] as const;
+    for (const mirror of [1, -1])
+      for (const lower of [300, 400])
+        for (const c of [300, 400])
+          for (const back of [[], [[c, c]]] as const) {
+            const loft: Run = [100, [[c, 0], [4000, 0], [4000, 3000], [0, 3000], [0, c], ...back], true];
+            const z = topOver(mirror, [[lower, shell, true]], loft, [-60, -60]);
+            expect(z, `${mirror}, ${lower}, ${c}, ${back.length}`).toBeGreaterThan(3200);
+          }
   });
 });

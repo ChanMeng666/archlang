@@ -123,7 +123,8 @@
   past the limit and those after it are added whole, and their rows (`slab-room-unsplit`) say so.
 - Where two walls of the storey above that are not equally thick meet over a corner, or a thick one ends on a thin
   one, the thicker wall below no longer sends a thin post up to the roof beside them (card RM9.440). The same holds at
-  corners that are not square, where equally thick walls left such posts too.
+  corners that are not square, where equally thick walls left such posts too, up to about 170 degrees. Only what is left
+  at a corner the walls below turn as well stays down: a wall that runs on, ends or turns away there goes up as before.
 - A gable or another wall under a slope that rises past a flat roof beside it no longer stands in that roof's slab: the
   slab stops at the wall's face, and the ledger says so (`wall-through-roof`, card RM9.440).
 - A demolished wall only partly under the storey above goes up to the roof past it, as a wall that stays does (card
@@ -196,8 +197,10 @@
   open, unless the tread there is already at the opening's head. The ledger says how a window beside each flight or
   landing was read (`stair-side-beside-opening`).
 - A wall that ends below the tread beside it, a low one or one the roof cuts, no longer counts as a wall there, with an
-  opening or without: that side gets its balustrade (card RM9.440). A wall whose written `height` is the storey's stands
-  beside the last treads as any other wall does. Beside a winder landing each tread is judged at its own height.
+  opening or without: that side gets its balustrade (card RM9.440). A free stretch of a flight's side is still judged
+  once, at its middle tread, so a wall that ends between that tread and the top ones leaves the top ones without. A wall
+  whose written `height` is the storey's stands beside the last treads as any other wall does. Beside a winder landing
+  each tread is judged at its own height.
 - A roof plan can now draw the gable over 20 low cellar walls from #1734 within the existing work limit.
   It skips visibility comparisons for wall tops proved hidden under one slope. A refusal, whether in the
   geometry or while placing labels, names lower storeys and walls with an explicit `height` when either

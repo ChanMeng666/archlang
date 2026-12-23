@@ -595,7 +595,21 @@ describe("points on a surface of many corners (card RM9.440)", () => {
           ).toBe(where(p, ring) !== false);
         }
         expect(read / asked).toBeLessThan(turned ? 60 : 20);
+        // A corner written twice is a side of no length, and changes nothing; just off a side is off the surface.
+        const doubled = onSurface(ring.flatMap((q) => [q, q]));
         for (const [i, a] of ring.entries()) {
+          for (const [dx, dy] of [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1],
+            [3, -3],
+          ] as const) {
+            const q: Pt = [a[0] + dx, a[1] + dy];
+            const is = where(q, ring) !== false;
+            expect([on(q), doubled(q)], `${n}, ${q}`).toEqual([is, is]);
+          }
+          expect(doubled(a)).toBe(true);
           const b = ring[(i + 1) % ring.length] as Pt;
           expect(on(a)).toBe(true);
           expect(on([Math.round((a[0] + b[0]) / 2), Math.round((a[1] + b[1]) / 2)])).toBe(true);
