@@ -2039,7 +2039,11 @@ the width, the [coverage report](#coverage-what-lint-did-not-check) says so inst
 (part of the width is under no declared plane), `roof-junction` (two roofs disagree over the opening,
 or it leads into a wing, or stands in the wing's own wall under the roof's eaves, and the junction is
 not declared), `curved-opening-host` and `slope-budget`. An opening off every wall is not judged:
-`W_DOOR_OFF_WALL` and its siblings report it.
+`W_DOOR_OFF_WALL` and its siblings report it. A gutter inside the wall's thickness counts, and so do two
+`roof polygon`s that meet over the wall between the two rooms a door joins: a head above both is reported.
+A roof that only comes up to the wall's face is not over it, so a door towards it stays a `roof-junction`.
+Under a `roof polygon`, a wing is told from the rooms drawn. Without them a door in a block's own wall is
+judged under that block's roof, even where it leads into a link.
 
 Two clearance rules read furniture against its surroundings, from the drawn shapes.
 `W_WC_SIDE_CLEARANCE` fires when a WC's centreline is nearer than the ruleset's
