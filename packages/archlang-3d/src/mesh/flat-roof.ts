@@ -1,5 +1,5 @@
 /**
- * Where a flat roof lies (card RM9.417, #2062). A roof without planes states an outline and no height, so
+ * Where a flat roof lies (card RM9.417). A roof without planes states an outline and no height, so
  * the preview takes the height of what carries it, never that of the storey's tallest wall: a chimney or a
  * building elsewhere on the storey carries nothing.
  *
