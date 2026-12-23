@@ -385,7 +385,7 @@ $ archlang describe plan.arch --facts depends --json --select depends
 # wall lengths, room perimeters, net floor area (and with 10% waste), door and window counts — geometry only
 $ archlang describe plan.arch --facts quantities --waste 10 --json --select quantities
 
-# each stair's drawn treads and risers per flight, a winder's going on the walking line, and the riser when the plan authors heights; a stair arriving under a lower storey's roof also carries `under_roof`
+# each stair's drawn treads and risers per flight, a winder's going on the walking line, and the riser when the plan authors heights; a stair arriving under a lower storey's roof also carries `under_roof`, or `under_roof_omitted` when a roof outline with no planes hides that roof
 $ archlang describe house.arch --facts stairs --json --select stairs
 
 # each room's floor from 2 m, 1–2 m and under 1 m of clear height under a declared roof lining, and the lines between them

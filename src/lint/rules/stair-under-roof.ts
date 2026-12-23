@@ -8,8 +8,9 @@
  *  - `W_STAIR_HEADROOM_LOW`: otherwise, the roof's own height at its head, where the top step meets this floor,
  *    is below the ruleset's `stairHeadroomMm`. Under a roof that declares no lining the height is read to its
  *    outer surface, an upper limit, so a figure under the limit is under it for certain; a figure over it says
- *    nothing, and nothing is said. Where that roof is below the limit everywhere, no move under it helps, so the
- *    message and the first hint say so instead of asking for one.
+ *    nothing, and nothing is said. Where that roof is below the limit everywhere inside its wall centrelines (as
+ *    far as it is carried; a mono-pitch is higher at its outer edge), no move under it helps, so the message and
+ *    the first hint say so and name the clauses that shape the surface read ({@link raiseWords}).
  *
  * **What is read.** The stairs the building context's roofs reader read (`RoofsAbove.stairs`,
  * `src/analyze/stair-headroom.ts`, the reading `describe --facts stairs` prints as `under_roof`). A stair two
@@ -29,7 +30,7 @@
 
 import type { Diagnostic } from "../../diagnostics.js";
 import { arrivalsOn, type PastLine, type StairArrival, type StairUnderRoof } from "../../analyze/stair-headroom.js";
-import type { FloorLine } from "../../analyze/carried-roof.js";
+import type { CarriedRoof, FloorLine } from "../../analyze/carried-roof.js";
 import type { RStair } from "../../ir.js";
 import { capFirst } from "../../naming.js";
 import { atDblDig, fmt2, plainDigits } from "../../num-format.js";
@@ -111,6 +112,19 @@ function pastRoof(ctx: LintContext, v: RStair, r: StairUnderRoof, level: number)
   };
 }
 
+/**
+ * How to raise the surface read. A lining is shaped by all it writes, and which of those is enough turns on where the
+ * head's edge falls under it, so each is named and none is said to be enough alone. The roof's `eaves` never move it.
+ */
+function raiseWords({ roof, unlined }: CarriedRoof): string {
+  const lining = (roof.surfaces ?? []).filter((s) => s.kind === "ceiling");
+  if (unlined)
+    return `raise the roof (its \`pitch\` or \`eaves\`${lining.length > 0 ? "; its lining does not reach above this floor, and is read instead once it does" : ""})`;
+  const shape = ["its `ceiling`", "its `slope` (the roof's `pitch` where it writes none)"];
+  if (lining.some((s) => s.source === "flat")) shape.push("its `flat`");
+  return `raise the lining by what shapes it, ${listOf(shape)} (one of them alone may not be enough, and the lining must stay under the roof's outer planes)`;
+}
+
 function headroomLow(ctx: LintContext, v: RStair, r: StairUnderRoof, level: number, ruleLimit: number): Diagnostic {
   const unlined = r.roof.unlined;
   const limit = atDblDig(ruleLimit);
@@ -126,8 +140,10 @@ function headroomLow(ctx: LintContext, v: RStair, r: StairUnderRoof, level: numb
   const roof = unlined ? "roof" : "lining";
   const top = heightWords(r.highest, unlined, limit);
   const highest =
-    unlined && Number(top) < settled(r.highest) ? "" : `, ${unlined ? "at most " : ""}${top} mm at its highest`;
-  const everywhere = nowhere ? ` That ${roof} is ${below} above this floor everywhere${highest}.` : "";
+    unlined && Number(top) < settled(r.highest) ? "" : `, ${unlined ? "at most " : ""}${top} mm at its highest there`;
+  const everywhere = nowhere
+    ? ` That ${roof} is ${below} above this floor everywhere inside the wall centrelines${highest}.`
+    : "";
   const limitIs =
     "the limit is the ruleset's `stairHeadroomMm` (by default 2000 mm: Approved Document K (2013) 1.11 and Diagram 1.3)";
   return cite(ctx.rules, "stairHeadroomMm", {
@@ -137,9 +153,9 @@ function headroomLow(ctx: LintContext, v: RStair, r: StairUnderRoof, level: numb
     message: `${capFirst(stairName(v, ctx))} arrives under the ${unlined ? "roof" : "roof's lining"} of level ${level} with ${reading}${everywhere}`,
     hints: [
       nowhere
-        ? `Moving \`${v.id}\` under this ${roof} does not help, as no place under it is high enough: raise the roof (its \`pitch\` or \`eaves\`), or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
+        ? `Moving \`${v.id}\` under this ${roof} does not help, as no place inside the wall centrelines is high enough: ${raiseWords(r.roof)}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
         : `Move \`${v.id}\` on every storey it is drawn on so its head arrives where the roof is higher, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`,
-      "In a loft conversion of a dwelling with no room for that, Approved Document K (2013) 1.13 and Diagram 1.4 accept less, measured at the centre and at the side of the stair's width: set `stairHeadroomMm` to the figure that applies, or to `null` to turn this check off. Only a library call sets it, `lint(source, { ruleset: { stairHeadroomMm: 1800 } })`; the command line has no option for it.",
+      "In a loft conversion of a dwelling with no room for that, Approved Document K (2013) 1.13 and Diagram 1.4 accept less, measured at the centre and at the side of the stair's width: set `stairHeadroomMm` to the figure that applies, or to `null` to turn this check off. Only a library call sets another figure, `lint(source, { ruleset: { stairHeadroomMm: 1800 } })`; the command line takes only the one its `--profile` gives.",
       ...(unlined ? [UNLINED] : []),
     ],
   });
