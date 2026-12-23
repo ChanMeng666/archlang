@@ -699,6 +699,13 @@ const POSITIVE: Snippet[] = [
   },
   {
     keyword: "roof",
+    note: "…a wall dormer on one eave, between two coordinates along it, with its own `eaves`, `pitch` and `ceiling`",
+    src: plan(
+      `${BOX}\n  roof overhang 600 wall w1 ridge x pitch 40 eaves 1720 ceiling 1500 dormer up 2000 5000 eaves 2600 pitch 10 ceiling 2400`,
+    ),
+  },
+  {
+    keyword: "roof",
     note: "…its own projection past the two gable ends (`verge`, after `overhang`)",
     src: plan(`${BOX}\n  roof overhang 600 verge 300 wall w1 ridge x pitch 35`),
   },
@@ -1269,6 +1276,14 @@ const NEGATIVE: Negative[] = [
     channel: "compile",
     note: "an overhang is a projection PAST the wall face, so it must be positive",
     src: plan(`${BOX}\n  roof overhang 0`),
+  },
+  {
+    code: "E_ROOF_DORMER",
+    channel: "compile",
+    note: "a wall dormer's two coordinates run from the smaller to the larger",
+    src: plan(
+      `${BOX}\n  roof overhang 600 wall w1 ridge x pitch 40 eaves 1720 dormer up 5000 2000 eaves 2600 pitch 10`,
+    ),
   },
   {
     code: "E_ROOF_AMBIGUOUS",

@@ -730,7 +730,7 @@ function rules(): [string, string][] {
      */
     [
       "roof-stmt",
-      `"roof" rws ( roof-overhang | roof-polygon ) ( rws ( roof-edges | roof-slope ) )? ( rws wall-status )?`,
+      `"roof" rws ( roof-overhang | roof-polygon ) ( rws ( roof-edges | roof-slope ( rws roof-dormer )* ) )? ( rws wall-status )?`,
     ],
     ["roof-overhang", `"overhang" ws expr ( rws "verge" ws expr )? ( rws "wall" rws ref )?`],
     ["roof-polygon", `"polygon" ws point ws point ws point ( ws point )*`],
@@ -743,6 +743,11 @@ function rules(): [string, string][] {
     [
       "roof-side",
       `"pitch" ws expr ( rws "eaves" ws expr )? ( rws "ceiling" ws expr )? | "eaves" ws expr ( rws "ceiling" ws expr )? | "ceiling" ws expr`,
+    ],
+    // Resolve refuses a dormer on `rise` or a `polygon`, and one on a side with no eave (`E_ROOF_DORMER`).
+    [
+      "roof-dormer",
+      `"dormer" rws ( "up" | "down" | "left" | "right" ) rws expr rws expr rws "eaves" ws expr rws "pitch" ws expr ( rws "ceiling" ws expr )?`,
     ],
     [
       "roof-pitch",

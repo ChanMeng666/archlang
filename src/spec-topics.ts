@@ -63,6 +63,7 @@ export const CODE_TOPICS: Readonly<Record<string, readonly string[]>> = {
   E_ROOF_AMBIGUOUS: ["roof"],
   E_ROOF_CEILING: ["roof"],
   E_ROOF_CURVED: ["roof"],
+  E_ROOF_DORMER: ["roof"],
   E_ROOF_EDGES: ["roof"],
   E_ROOF_OVERHANG: ["roof"],
   E_ROOF_PITCH: ["roof"],

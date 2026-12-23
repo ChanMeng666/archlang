@@ -848,6 +848,11 @@ export interface RRoof extends RBase {
    * eaves), each once. Drawn dashed and thin on the roof layer, like the outline; they lie inside it.
    */
   hips?: [Point, Point][];
+  /**
+   * The wall dormers of a `ridge` roof (card RM9.430), in written order. {@link surfaces} stays as declared, as
+   * though none stood there: each one says which part it replaces. Present only when one was written.
+   */
+  dormers?: RRoofDormer[];
   /** `status existing|demolish|new`, present only when written. Draws nothing; `demolish` is no ceiling. */
   status?: WallStatus;
 }
@@ -875,6 +880,28 @@ export interface RRoofSurface {
   source: "wall-face" | "edge" | "inner-face" | "flat" | "storey";
   /** A gable's ridge, the line this patch shares with its twin (absent when a flat collar cuts it). */
   ridge?: [Point, Point];
+}
+
+/** One wall dormer: a front on the bearing wall's outer face under a mono-pitch that runs up into the main roof. */
+export interface RRoofDormer {
+  /** Its exterior plane, from the main roof's eaves edge to {@link valley}, then its lining's patches, if it declares one. */
+  surfaces: RRoofSurface[];
+  /** Its two vertical sides, the one at the lesser coordinate first. */
+  cheeks: [RRoofCheek, RRoofCheek];
+  /** Where its plane and the main roof's meet, level: the main plane is gone from there to its eaves edge. */
+  valley: [Point, Point];
+  /** The rectangle of the main lining it takes away, and that lining's highest point over it, mm. Absent when it takes none. */
+  lining?: { ring: Point[]; top: number };
+}
+
+/** A dormer's side: upright on {@link line}, between the main plane and the dormer's. */
+export interface RRoofCheek {
+  /** From the wall's outer face to where the two planes meet. */
+  line: [Point, Point];
+  /** The dormer's height at each end of the line, mm above the storey's finished floor. */
+  dormer: [number, number];
+  /** The main plane's, less at the front and the same at the far end. */
+  main: [number, number];
 }
 
 /** A resolved floor void. `at` is the TOP-LEFT of the opening (the `room`/`column`
