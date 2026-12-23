@@ -814,7 +814,10 @@ function measureRoom(room: RRoom, st: Storey, over: readonly CarriedRoof[]): Hea
   // Polygonal pieces meet continuously, with their collar seams read in sweepFace.
   // Seams: patch A's far edge on patch B's near edge, along x (a vertical line) or along y.
   for (const [i, A] of subs.entries())
-    for (const [j, B] of subs.entries()) {
+    for (let j = 0; j < subs.length; j++) {
+      const B = subs[j]!;
+      // Most pairs share no edge: turned away before anything is allocated for them.
+      if (A.p.x1 !== B.p.x0 && A.p.y1 !== B.p.y0) continue;
       if (i === j || A.p.face || B.p.face) continue;
       for (const swap of [false, true]) {
         const [a0, a1, b0] = swap ? [A.p.y0, A.p.y1, B.p.y0] : [A.p.x0, A.p.x1, B.p.x0];
