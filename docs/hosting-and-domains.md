@@ -32,7 +32,7 @@ is a static-asset request: Cloudflare bills those at zero and they are unmetered
 paths `assets.run_worker_first` lists, `["/s/*", "/api/*"]`; every other path is still a static
 asset request, unmetered, byte for byte as before. A path the asset layer finds no file for reaches
 the script, which hands it straight back through the `ASSETS` binding, so a 404 is still the asset
-layer's own (with its `_headers`). `playground/test/share-worker.test.ts` holds the list to those
+layer's own (with its `_headers`; under `/assets/` the script makes it `no-store`, below). `playground/test/share-worker.test.ts` holds the list to those
 two entries.
 
 | Route | Answers |
@@ -385,7 +385,9 @@ The rest of the rules:
   default is `public, max-age=0, must-revalidate`, which revalidates every fingerprinted bundle on
   every page load. Vite and VitePress hash everything under `/assets/`, so those URLs can never
   change identity. Every other route keeps the revalidating default, which is what makes a deploy
-  visible immediately.
+  visible immediately. The rule binds to the path, so a **missing** file's 404 carries it too. The
+  playground's script replaces it with `no-store` on that 404 (ADR 0034, amendment of 2026-12-23); the
+  docs site has no script, so its 404 still says `immutable`.
 - **`/<page>.md` → `text/markdown; charset=utf-8`** (docs only), one exact-path rule per raw
   markdown copy. Cloudflare types `.md` as `text/markdown` with **no charset**; Vercel sent the
   charset. A `text/*` response without one is latin-1 by default in some clients, which mojibakes

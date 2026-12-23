@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `--overlay woflv` (`overlays: ["woflv"]`) reports `E_OUT_OF_RANGE` when its area table would reach past the model range, about 33.5 km from the origin (card RM9.175). Until now the table was left out without a word and the compile succeeded; now nothing is drawn, on any storey. The same plan compiles as before without the overlay.
 - The library's `explain()` returns `null` for `constructor`, `__proto__` and `toString`, which are no error codes, instead of throwing (card RM0.7c).
 - `diffPlans` and `impact` no longer report a wall from `walls from rooms` as removed and added when only a room beside it was renamed (follow-up to card RM9.309, #1909). A wall no name pairs now pairs with the one on the same centreline, and an opening in it whose placement names no room, such as `at (x,y)`, no longer reports another host (`hostBefore`, `hostAfter`). One placed by relation (`between a and b`) still does, because its text changed, and a door still reports the renamed room it joins (`betweenBefore`) unless the two rooms pair by label.
+- When the playground cannot find one of its own files, the 404 now says `no-store` (card RM9.443). It used to tell the browser to keep the 404 for a year, so a visitor who opened the playground or an embed in the seconds a new version was being published could go on seeing a blank page.
 
 ### Security
 
