@@ -2995,7 +2995,8 @@ roof polygon (x,y) … (ridge x|y | rise up|down|left|right) pitch <deg> [eaves 
   lining must stay under the roof plane, which is checked at the kneewall and at its highest
   point (the ridge, a mono-pitch's high inner face, or where it meets `flat`), and it must
   reach `flat` at least 1 mm in from the kneewall. `flat` adds a
-  level collar ceiling where the lining reaches that height. A `ceiling` needs the walls of
+  level collar ceiling where the lining reaches that height. With `flat` equal to `ceiling`
+  (`ceiling 2240 flat 2240`) the ceiling is level over the whole storey, and `slope` is refused. A `ceiling` needs the walls of
   `roof overhang`; a `polygon` roof, such as an entrance canopy, is an exterior plane only and
   covers no room.
 

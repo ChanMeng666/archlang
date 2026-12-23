@@ -45,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A roof's `flat` may equal its `ceiling` (card RM9.464, #1732, reported by SunboX): `roof overhang 400 ridge x pitch 25 eaves 2500 ceiling 2240 flat 2240` is a ceiling level over the whole storey, where it was refused with `E_ROOF_CEILING`. A `flat` below `ceiling`, or a `slope` on a ceiling that is level everywhere, is still refused. Where an opening's head is above such a ceiling, `W_OPENING_ABOVE_LINING` says to raise `ceiling` and `flat` together.
 - The hosted authoring workflow uses tool arguments and resources throughout. Hosted `explain` offers SVG or inline definitions for renderer, font and import-root problems. Playground short-link refusals suggest a smaller plan or a retry (RM9.185).
 - The playground Facts tab and `archlang describe` report omitted adjacency on upper storeys and name the level to inspect (RM9.188).
 - `archlang suggest --json` reports source errors with `ok: false` and diagnostics. Its advisory exit code stays 0. CLI JSON refusals include the MCP `error_kind` category, including per-file and per-block errors. `lintReport` and hosted `/check` follow `lint --json` (RM9.197).
