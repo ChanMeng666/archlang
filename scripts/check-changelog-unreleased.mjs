@@ -33,9 +33,9 @@ const RELEASE_HEADING = /^## \[\d+\.\d+\.\d+\]/;
 /**
  * Check a full-context unified diff of CHANGELOG.md. Returns `{ release, violations }`: `release`
  * says the diff adds a `## [x.y.z]` heading; each violation names the line (new-file number for an
- * added line, base-file number for a deleted one), its section and its text.
+ * added line, base-file number for a deleted one), its section and its text. `file` names the changelog.
  */
-export function checkChangelogDiff(diff) {
+export function checkChangelogDiff(diff, file = "CHANGELOG.md") {
   const violations = [];
   let release = false;
   let newHeading = null;
@@ -68,13 +68,13 @@ export function checkChangelogDiff(diff) {
       const unreleased = newHeading !== null && UNRELEASED.test(newHeading);
       const newRelease = newHeading !== null && newHeadingAdded && RELEASE_HEADING.test(newHeading);
       if (!unreleased && !newRelease) {
-        violations.push(`CHANGELOG.md:${newLine}: added ${where(newHeading)}: ${text}`);
+        violations.push(`${file}:${newLine}: added ${where(newHeading)}: ${text}`);
       }
     } else if (mark === "-") {
       oldLine++;
       if (text.startsWith("## ")) oldHeading = text;
       if (oldHeading === null || !UNRELEASED.test(oldHeading)) {
-        violations.push(`CHANGELOG.md (base):${oldLine}: deleted ${where(oldHeading)}: ${text}`);
+        violations.push(`${file} (base):${oldLine}: deleted ${where(oldHeading)}: ${text}`);
       }
     } else if (mark === " ") {
       newLine++;
@@ -90,9 +90,9 @@ export function checkChangelogDiff(diff) {
 }
 
 /** The exit code and the lines to print for a diff; `exempt` (the PR label) turns a refusal into notices. */
-export function changelogVerdict(diff, { exempt = false } = {}) {
-  if (diff.trim() === "") return { code: 0, out: ["check-changelog-unreleased: CHANGELOG.md unchanged."] };
-  const { release, violations } = checkChangelogDiff(diff);
+export function changelogVerdict(diff, { exempt = false, file = "CHANGELOG.md" } = {}) {
+  if (diff.trim() === "") return { code: 0, out: [`check-changelog-unreleased: ${file} unchanged.`] };
+  const { release, violations } = checkChangelogDiff(diff, file);
   const kind = release ? "a release PR: lines under its new `## [x.y.z]` section pass" : "not a release PR";
   if (violations.length === 0) {
     return { code: 0, out: [`check-changelog-unreleased: every changed CHANGELOG line is in place (${kind}).`] };
