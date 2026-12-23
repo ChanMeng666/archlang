@@ -378,10 +378,12 @@ test.describe("checks", () => {
   }
   walls from rooms exterior 200 partition 100
 }`;
-  /** Whether the chosen finding's every ring, and its badge, are on screen with nothing over them. */
+  /** Whether the chosen finding's every ring, and its badge, are on screen with nothing over them, and
+   *  the view has come to rest: a drag in the middle of a glide would keep a place on the way. */
   const seen = (page: Page) =>
     page.evaluate(() => {
       const view = document.querySelector(".pz-viewport")!;
+      if (document.querySelector(".pz-stage.pz-glide-fast, .pz-stage.pz-glide-base")) return false;
       const n = document.querySelector(".checks-list button[aria-current='true'] .checks-n")?.textContent;
       const rings = [...document.querySelectorAll(".pz-stage svg g.pg-checks-hl rect")];
       const badges = [...document.querySelectorAll(".pz-stage svg g.pg-checks-tags circle")].filter(
@@ -464,6 +466,63 @@ test.describe("checks", () => {
         await expect.poll(() => seen(page)).toBe(true);
         expect(await viewOf(page)).toBe(own);
       });
+
+  test("a finding chosen while the panel still fades in stands clear of the panel", async ({ page }) => {
+    await page.goto(`/${await shareHash(sampleSource(CHECKS_SAMPLE)!)}`);
+    await waitForPlan(page);
+    await turnOn(page);
+    await expect(items(page).first()).toBeVisible();
+    await dragDrawing(page, 900, 0);
+    // Shown again and chosen in one task: the panel stands at opacity 0, its fade begun, the rings drawn.
+    const at = await page.evaluate(() => {
+      const panel = document.querySelector<HTMLElement>(".checks")!;
+      panel.hidden = true;
+      void getComputedStyle(panel).display;
+      panel.hidden = false;
+      const opacity = getComputedStyle(panel).opacity;
+      const rings = document.querySelectorAll(".pz-stage svg g.pg-checks-hl").length;
+      panel.querySelector<HTMLElement>(".checks-list button[data-n]")!.click();
+      return { opacity, rings };
+    });
+    expect(at).toEqual({ opacity: "0", rings: 1 });
+    await expect(items(page).first()).toHaveAttribute("aria-current", "true");
+    await expect.poll(() => seen(page)).toBe(true);
+  });
+
+  test("a drawing dragged aside never scrolls its box, so a finding stands clear of the panel", async ({ page }) => {
+    await page.goto(`/${await shareHash(sampleSource(CHECKS_SAMPLE)!)}`);
+    await waitForPlan(page);
+    await turnOn(page);
+    await dragDrawing(page, 900, 0);
+    // What a browser does to bring something into view: a box that is only `hidden` scrolls.
+    const scrolled = await page.evaluate(() => {
+      const box = document.querySelector(".pz-viewport")!;
+      box.scrollLeft = 600;
+      document.querySelector(".pz-stage svg g.pg-checks-tags circle")!.scrollIntoView({ inline: "nearest" });
+      return box.scrollLeft;
+    });
+    expect(scrolled).toBe(0);
+    await items(page).first().click();
+    await expect.poll(() => seen(page)).toBe(true);
+  });
+
+  test("a finding let go as soon as it is chosen leaves the view at rest, with no glide behind", async ({ page }) => {
+    await page.goto(`/${await shareHash(sampleSource(CHECKS_SAMPLE)!)}`);
+    await waitForPlan(page);
+    await turnOn(page);
+    await dragDrawing(page, 900, 0);
+    const left = await viewOf(page);
+    // Both in one task: the browser cancels the transition as it begins, and says no `transitionend`.
+    await items(page)
+      .first()
+      .evaluate((b) => {
+        (b as HTMLElement).click();
+        (b as HTMLElement).click();
+      });
+    await expect(page.locator(".checks-list button[aria-current='true']")).toHaveCount(0);
+    await expect(page.locator(".pz-stage.pz-glide-fast, .pz-stage.pz-glide-base")).toHaveCount(0);
+    expect(await viewOf(page)).toBe(left);
+  });
 
   test("closing Checks goes back to the view; another plan never does, and starts unchosen", async ({ page }) => {
     await page.goto(`/${await shareHash(sampleSource(CHECKS_SAMPLE)!)}`);

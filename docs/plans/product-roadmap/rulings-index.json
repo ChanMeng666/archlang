@@ -404,6 +404,8 @@
     {"id":"RM-D401","question":"社区清单能不能收录采用 CC0 的项目（RM9.205）","ruling":"所有者决定（2026-12-23）：","section":"§6.160","anchor":"rm-d401","supersedes":[],"supersededBy":[]},
     {"id":"RM-D402","question":"审查时卡上没写的两条规则","ruling":"受托（所有者 2026-12-23：“请你帮我做出最佳决策，然后实施，不要事事都来问我”），可由所有者推翻。","section":"§6.160","anchor":"rm-d402","supersedes":[],"supersededBy":[]},
     {"id":"RM-D403","question":"在线编辑器找不到脚本的 404，要不要禁止浏览器长期保存（RM9.443）","ruling":"所有者决定（2026-12-23）：改。","section":"§6.160","anchor":"rm-d403","supersedes":[],"supersededBy":[]},
-    {"id":"RM-D404","question":"3D 预览“看不见就不画”的浏览器测试，能不能把等待放宽（TR44，#2152）","ruling":"所有者决定（2026-12-24）：","section":"§6.160","anchor":"rm-d404","supersedes":[],"supersededBy":[]}
+    {"id":"RM-D404","question":"3D 预览“看不见就不画”的浏览器测试，能不能把等待放宽（TR44，#2152）","ruling":"所有者决定（2026-12-24）：","section":"§6.160","anchor":"rm-d404","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D405","question":"夜间密钥扫描把 `packages/archlang-3d/test/pins.ts:99` 当成密钥，能不能在 `.gitleaksignore` 里放行（TR45，#2159）","ruling":"所有者决定（2026-12-24）：","section":"§6.160","anchor":"rm-d405","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D406","question":"七张公开示例图里有洁具或水槽正前方被挡住，要不要改图并加新提示（RM9.438，#2160）；改了就要更新一批锁定值","ruling":"所有者决定（2026-12-24）：","section":"§6.160","anchor":"rm-d406","supersedes":[],"supersededBy":[]}
   ]
 }

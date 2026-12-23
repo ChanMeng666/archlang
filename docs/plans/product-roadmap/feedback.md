@@ -65,7 +65,7 @@
 | [#2068](https://github.com/ChanMeng666/archlang/issues/2068) 墙上有窗时楼梯多出栏杆，SunboX | 12-22 21:51（开帖） | 12-23 | 已合到 `main`（#2109），未发布 | [RM9.425](cards.md#rm9-425) | 09:45Z 已告诉对方在 `main`，随下次发布。发布后等所有者说关 |
 | [#2057](https://github.com/ChanMeng666/archlang/issues/2057) 安装说明，cweiske | 12-23 06:30 | 12-23 | 安装页已上线（#2075）。他写了 tree-sitter 语法、Emacs 高亮与实时预览，同意收录并给了截图（许可证 CC0，[RM-D401](rulings.md#rm-d401)）。已收录进 `main`（#2140） | [RM9.422](cards.md#rm9-422)、[RM9.205](cards.md#rm9-205) | 12-23 11:04Z 已告诉对方上线。等所有者说关 |
 | [讨论 #2060](https://github.com/ChanMeng666/archlang/discussions/2060) 按内净尺寸写房间，cweiske | 12-23 05:36 | 12-23 | 已给可用的写法，也答了他的长例子。欠净尺寸的语法 | [RM9.87](cards.md#rm9-87) | 落地时 |
-| [讨论 #1924](https://github.com/ChanMeng666/archlang/discussions/1924) 真实住宅展示，gerontec | 12-23 08:00 | 12-23 | 他已把两栋房子换到不含街名的网址：[archlang-houses](https://gerontec.github.io/archlang-houses/)。欠链接 | [RM9.423](cards.md#rm9-423) | 链接上线时 |
+| [讨论 #1924](https://github.com/ChanMeng666/archlang/discussions/1924) 真实住宅展示，gerontec | 12-23 08:00 | 12-23 | 他已把两栋房子换到不含街名的网址：[archlang-houses](https://gerontec.github.io/archlang-houses/)。链接已合到 `main`（#2157） | [RM9.423](cards.md#rm9-423) | 12-23 已[告诉对方](https://github.com/ChanMeng666/archlang/discussions/1924#discussioncomment-20660335)两栋都已上线，并问 #1383 那张停车测试图里的街名要不要也换掉。对方答复前不改那两个文件 |
 
 ## 等对方
 
