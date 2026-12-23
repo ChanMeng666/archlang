@@ -348,7 +348,7 @@ export const STILL_OPEN: readonly RingRow[] = [
 ];
 
 /** {@link WING_ATTIC} with its east gable written as `lines`. */
-const eastGable = (...lines: string[]): string =>
+export const eastGable = (...lines: string[]): string =>
   edited(WING_ATTIC, [
     "    wall id=ge exterior thickness 420 { (11500,6200) (11500,10140) }\n",
     lines.map((l) => `    ${l}\n`).join(""),
@@ -386,6 +386,15 @@ export const roofless = (src: string): string =>
     .split("\n")
     .filter((l) => !/^ *roof /.test(l))
     .join("\n");
+
+/** The wing's attic with its east end left open on purpose, onto a balcony. */
+export const OPEN_END = eastGable("outdoor balcony at (11500,6200) size 2000x3940");
+
+/** The wing's attic with no east gable, the west one written with 600 mm returns. */
+export const RETURNS_ALONE = edited(eastGable(), [
+  "{ (0,6200) (0,10140) }",
+  "{ (600,6200) (0,6200) (0,10140) (600,10140) }",
+]);
 
 /** One storey, open on three sides on purpose: a lean-to's one exterior wall, its room as wide as the attic's. */
 export const LEAN_TO = `plan "Lean-to" {

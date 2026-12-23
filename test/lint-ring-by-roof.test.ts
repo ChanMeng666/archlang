@@ -27,10 +27,13 @@ import {
   ALSO_CLOSED,
   atticOf,
   divided,
+  eastGable,
   GABLES,
   gable,
   LEAN_TO,
+  OPEN_END,
   placed,
+  RETURNS_ALONE,
   RING_TABLE,
   roofless,
   STILL_OPEN,
@@ -183,10 +186,39 @@ suite("a whole gable missing: no warning, and no evidence that the storey is clo
         }
   }, 60_000);
 
-  it("the walls of the one gable left read as a lean-to's, open on purpose: nothing tells them apart", () => {
+  it("one straight exterior wall alone is no shell, the rest left out by mistake or on purpose", () => {
     const missing = GABLES.find((r) => r.bare === 0)!.src;
-    expect(shells(missing, 1)).toEqual(shells(LEAN_TO, 0));
-    expect(of(LEAN_TO)).toEqual([]);
+    for (const [src, storey] of [
+      [missing, 1],
+      [OPEN_END, 1],
+      [LEAN_TO, 0],
+    ] as const) {
+      const { levels, ir } = resolvePlan(src);
+      const walls = (levels[storey]?.ir ?? ir!).walls.filter((w) => w.category === "exterior");
+      expect(walls.map((w) => w.points.length)).toEqual([2]);
+      const { runs, ends } = shells(src, storey);
+      expect([runs, ends]).toEqual([[], []]);
+      expect(of(src)).toEqual([]);
+    }
+  });
+
+  it("a gable alone that writes short returns is not one straight line: it warns", () => {
+    for (const src of [RETURNS_ALONE, roofless(RETURNS_ALONE)]) expect(of(src).length).toBeGreaterThan(0);
+  });
+
+  it("the end 1000 mm shorter is too far inside the line for its distance to be given", () => {
+    // The line is y 5941.70 and the end at y 7200: 1258.3 mm inside, 1048.3 mm as drawn (half of 420 mm further).
+    const shorter = GABLES.find((r) => r.name === "the east gable 1000 mm shorter at one end")!.src;
+    const said = of(shorter).map((d) => d.message);
+    expect(said[0]).toBe(
+      "The exterior walls do not close: their ends stop 11543 mm apart from (0, 6200) to (11500, 7200), centreline to " +
+        "centreline on level 3. No wall joins them, so the shell encloses no floor and counts in no gross internal area.",
+    );
+    for (const m of said) expect(m).not.toContain("inside it");
+    // Drawn to within 1000 mm of the line it is given, a millimetre further in it is not.
+    const at = (y: number) => stops(eastGable(gable(11500, y, 10140, 420)));
+    expect(at(7151)).toEqual(["stops 1209.3 mm inside it"]);
+    expect(at(7152)).toEqual([]);
   });
 });
 
