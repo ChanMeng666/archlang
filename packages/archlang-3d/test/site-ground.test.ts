@@ -4,6 +4,7 @@
  * scene's z starts at the cellar floor, the ground floor is at 2300 mm, so `ground -600` over `datum level 1`
  * is 1700 mm. Every case is that house with something added, or another ground.
  */
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   adaptPlan,
@@ -17,8 +18,11 @@ import {
   validateScene3D,
   viewMesh,
 } from "../src/index.js";
-import { openEdges, replayPayload, signedVolume } from "../src/node.js";
+import { openEdges, replayPayload, signedVolume, writeGlb } from "../src/node.js";
 import { EXAMPLES_LIST, STRESS_PLANS, WORLD } from "./corpus.js";
+import { NO_GROUND_GLBS, PIN_GENERATOR } from "./pins.js";
+
+const sha256 = (data: string | Uint8Array): string => createHash("sha256").update(data).digest("hex");
 
 interface House {
   site?: string;
@@ -263,6 +267,94 @@ describe("the part of a surface over the building stays at the floor", () => {
   });
 });
 
+describe("a slab in several pieces", () => {
+  // The walls end at 9150, the veranda's rooms begin there: the slab is two pieces that share an edge.
+  const veranda = (map: NonNullable<House["map"]>, site = "site { ground -600 }"): string => `plan "Veranda" {
+  units mm
+  wall id=w exterior thickness 300 { ${poly(map, box(0, 0, 9000, 9000))} close }
+  room id=main polygon ${poly(map, box(0, 0, 9000, 9000))} label "Main"
+  room id=ver polygon ${poly(map, [
+    [9150, 0],
+    [12000, 0],
+    [12000, 12000],
+    [0, 12000],
+    [0, 9150],
+    [9150, 9150],
+  ])} label "Veranda"
+  column id=p ${placed(map, 11700, 9050, 200, 200)}
+  column id=seam ${placed(map, 9050, 5000, 200, 200)}
+  column id=edge ${placed(map, 11900, 3000, 200, 200)}
+  furniture tree id=t ${placed(map, 8650, 6500, 1000, 1000)}
+  fence id=along picket { ${poly(map, [
+    [9150, 1000],
+    [9150, 8000],
+  ])} }
+  fence id=off picket { ${poly(map, [
+    [9150, 4000],
+    [15000, 4000],
+  ])} }
+  ${site}
+}`;
+  // A 3-4-5 turn keeps every point on a whole millimetre, so the two pieces still meet along one line.
+  const slanted = (x: number, y: number): [number, number] => [(4 * x - 3 * y) / 5, (3 * x + 4 * y) / 5];
+
+  it("what stands on the seam between two pieces stays on the floor", () => {
+    const m = buildMesh(sceneOf(veranda(same)));
+    // A tree stands on the floor's 5 mm finish.
+    const feet = ["column:p", "column:seam", "furniture:t", "fence:along"].map((k) => [k, foot(m, `L1/${k}`)]);
+    expect(feet).toEqual([
+      ["column:p", 0],
+      ["column:seam", 0],
+      ["furniture:t", 5],
+      ["fence:along", 0],
+    ]);
+    // On the outer edge is beside it, and a run over the seam goes down only where the slab ends.
+    expect(foot(m, "L1/column:edge")).toBe(-600);
+    expect(foot(m, "L1/fence:off")).toBe(-600);
+    expect(rows(m, "column-on-ground").map((a) => a.id)).toEqual(["edge"]);
+    expect(rows(m, "fence-on-ground").map((a) => a.id)).toEqual(["off"]);
+    const onFloor = nodeAt(m, "L1/fence:off").shells.filter((s) => Math.min(...ysOf(s)) === 0);
+    // The last picket on the floor is within one pitch of the slab's edge.
+    const last = Math.max(...onFloor.flatMap((s) => s.positions.filter((_, i) => i % 3 === 0)));
+    expect(last).toBeGreaterThan(11_800_000);
+    expect(last).toBeLessThan(12_050_000);
+  });
+
+  it("on a slanted seam too", () => {
+    const m = buildMesh(sceneOf(veranda(slanted).replace(/^ {2}(column|furniture) .*$/gm, "")));
+    expect(foot(m, "L1/fence:along")).toBe(0);
+    expect(foot(m, "L1/fence:off")).toBe(-600);
+  });
+});
+
+describe("surfaces of two storeys at one ground", () => {
+  const yard = "outdoor deck id=yard at (9150,0) size 4000x6000";
+
+  it("a deck at the cellar's floor and the drive over it do not share a plane", () => {
+    const m = meshOf({ site: "ground -2300", cellar: yard });
+    expect(sceneOf(house({ site: "ground -2300", cellar: yard })).meta.groundLevels).toEqual([0, 1]);
+    expect(tops(m, "L0/outdoor:yard")).toEqual([0]);
+    expect(tops(m, "L1/outdoor:drive")).toEqual([0.5]);
+    // The garden overlaps the drive, and clears both.
+    expect(tops(m, "L1/outdoor:garden")).toEqual([1]);
+    expect(rows(m, "outdoor-overlap-lift").map((a) => [a.id, a.value])).toEqual([
+      ["drive", 0.5],
+      ["garden", 1],
+    ]);
+  });
+
+  it("two surfaces that both moved do not either", () => {
+    const m = meshOf({ site: "ground -2000", cellar: "outdoor lawn id=yard at (9150,0) size 4000x6000" });
+    expect(tops(m, "L0/outdoor:yard")).toEqual([300]);
+    expect(tops(m, "L1/outdoor:drive")).toEqual([300.5]);
+  });
+
+  it("a yard they do not overlap lifts nothing", () => {
+    const m = meshOf({ site: "ground -2300", cellar: "outdoor deck id=yard at (-6150,5000) size 6000x3000" });
+    expect(tops(m, "L1/outdoor:drive")).toEqual([0]);
+  });
+});
+
 describe("posts and furniture outdoors", () => {
   it("a post with nothing over it moves whole; one under a balcony keeps its top; one on a deck stays", () => {
     const extra = `column id=free at (14000,2000) size 200x200
@@ -438,6 +530,13 @@ describe("a plan that writes no `ground`", () => {
         name,
       ).toEqual([]);
     }
+  });
+
+  it("builds the GLBs `main` built before this card, byte for byte", async () => {
+    const lines: string[] = [];
+    for (const [name, scene] of plans)
+      lines.push(`${name} ${sha256(await writeGlb(buildMesh(scene), { generator: PIN_GENERATOR }))}\n`);
+    expect({ plans: lines.length, sha256: sha256(lines.join("")) }).toEqual(NO_GROUND_GLBS);
   });
 
   it("a ground at the floor itself builds the same nodes, and one 600 mm lower does not", () => {

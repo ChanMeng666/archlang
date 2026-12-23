@@ -82,3 +82,17 @@ export const PIN_TOOL = { archlang3d: PIN_VERSION, archlang: PIN_VERSION } as co
  * The main digest above still reproduces from these shells with the main writer and palette.
  */
 export const LANEWAY_GLB_SHA256 = "12ef84dd515e8b0db179943b6f7431f16c28d8aea444d34984d1aa391699d62d";
+
+/**
+ * The GLBs of every test-corpus plan that builds (the shipped examples and the stress plans; none
+ * writes `site { ground }`), as one SHA-256 over the lines `<name> <GLB SHA-256>\n`, in the corpus's
+ * order, written with `PIN_GENERATOR` (card RM9.427, `test/site-ground.test.ts`).
+ *
+ * Taken from `main` at 32e676491, which has none of that card: its own code built and wrote them, on
+ * Node 18, 20, 22 and 24 on Linux, all four alike. It moves with any mesh, any example, or the writer:
+ * then take it again from the code before the change, and say here what moved it.
+ */
+export const NO_GROUND_GLBS = {
+  plans: 49,
+  sha256: "8977f66613f2a9d76e5b6b122dd7ead144c45c5f6c9bfe6bf76fc1b8b3a445bf",
+} as const;

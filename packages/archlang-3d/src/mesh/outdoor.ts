@@ -5,7 +5,10 @@
  * default in the ledger (ADR 0030 decision 5): the slab's thickness, each kind's colour, each
  * style's height, colour and profile.
  *
- * Heights, per storey at its elevation `e` (µm):
+ * Heights, per storey at its elevation `e` (µm). They hold for a plan that writes no `site { ground }`.
+ * With one, on the storeys at the ground, what lies or stands clear of the building, of a deck and of a
+ * balcony is at the ground's height and not at `e` (card RM9.427, `site-ground.ts`: which surfaces, and
+ * where one is cut; `fencePieces`'s `standing`: which posts and rails).
  * - an outdoor surface is [e − 50 mm, e]: its top is the storey's floor level, the top of the
  *   building's slab, so a garden lies flush with the ground floor's slab and a balcony with its own
  *   storey's (the floor finish stands 5 mm above both). A surface never lies in the plane of a face

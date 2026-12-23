@@ -845,6 +845,12 @@ function shifted(piece: ReturnType<typeof fittedFurniture>[number], by: number):
   return { ...piece, shells: piece.shells.map((s) => s && up(s)) };
 }
 
+/** The outdoor surfaces on the declared ground so far, over every storey, and how many steps above it each lies. */
+interface GroundSurfaces {
+  z: number;
+  laid: Array<{ polys: readonly Polygon[]; step: number }>;
+}
+
 function levelNodes(
   lv: Level,
   ledger: Assumption[],
@@ -858,6 +864,7 @@ function levelNodes(
   sink?: SolidSink,
   covering: readonly Overhead[] = lv.roofs,
   ground?: StoreyGround,
+  onGround?: GroundSurfaces,
 ): MeshNode[] {
   const below = levels[at - 1];
   const above = levels[at + 1];
@@ -2419,8 +2426,6 @@ function levelNodes(
   const slabHere = slabRegion(lv.footprint, lv.floors, []).flatMap((r) => lessVoids(r.outer, lv.voids, "slab", []));
   const over = (p: Polygon, q: Polygon): boolean => overlapArea(p, q) > FLOOR_OVERLAP_MIN_UM2;
   const steps = new Map<string, number>();
-  // On the ground there are only the other surfaces to stay clear of.
-  const groundSteps = new Map<string, number>();
   lv.outdoor.forEach((o, i) => {
     const earlier = lv.outdoor.slice(0, i).filter((p) => over(p.polygon, o.polygon));
     const onSlab = slabHere.some((s) => over(s, o.polygon));
@@ -2435,17 +2440,18 @@ function levelNodes(
     while (taken.has(step * FLOOR_LIFT_UM)) step++;
     steps.set(o.id, step);
     const down = ground?.parts.get(o.id);
+    // On the ground there are only the other surfaces to stay clear of, a lower storey's among them.
     const groundStep = down
       ? Math.max(
           0,
-          ...lv.outdoor.slice(0, i).flatMap((p) => {
-            const theirs = ground?.parts.get(p.id)?.clear ?? [];
-            const meet = theirs.some((q) => down.clear.some((r) => over(q, r)));
-            return meet ? [1 + (groundSteps.get(p.id) ?? 0)] : [];
-          }),
+          ...(onGround?.laid ?? [])
+            .filter(({ polys }) => polys.some((q) => down.clear.some((r) => over(q, r))))
+            .map((p) => 1 + p.step),
         )
       : 0;
-    groundSteps.set(o.id, groundStep);
+    // A storey whose floor is at the ground moves nothing, and its surfaces are there all the same.
+    if (down) onGround?.laid.push({ polys: down.clear, step: groundStep });
+    else if (onGround?.z === e) onGround.laid.push({ polys: [o.polygon], step });
     const floorLift = step * FLOOR_LIFT_UM;
     // The lift that is said is the one that is built: the floor's where any of it stays there.
     const lift = down && down.under.length === 0 ? groundStep * FLOOR_LIFT_UM : floorLift;
@@ -2835,6 +2841,7 @@ function build(scene: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
       ? storeyGround(lv, scene.levels.slice(0, i), declared)
       : undefined,
   );
+  const onGround: GroundSurfaces | undefined = declared === undefined ? undefined : { z: declared, laid: [] };
   const rows = scene.meta.assumptions.filter((a) => !GROUND_Z_RULES.has(a.rule));
   const pitched = scene.levels.some((l) => l.roofs.some((r) => r.planes));
   const last = scene.levels[scene.levels.length - 1];
@@ -2984,6 +2991,7 @@ function build(scene: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
       sink,
       over,
       grounds[i],
+      onGround,
     );
     sink?.endStorey(lv, over);
     return made;

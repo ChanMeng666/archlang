@@ -65,6 +65,14 @@ describe("Scene3D v1: the schema and the validator agree", () => {
     // Card RM9.427: `meta.groundLevels`, the storeys at a ground the plan declares.
     ["an empty groundLevels", set((s) => Object.assign(s.meta, { groundLevels: [] })), true],
     ["a groundLevels entry that is not a number", set((s) => Object.assign(s.meta, { groundLevels: ["0"] })), true],
+    [
+      "groundLevels without a groundZ",
+      set((s) => {
+        Object.assign(s.meta, { groundLevels: [s.levels[0].level] });
+        Reflect.deleteProperty(s.meta, "groundZ");
+      }),
+      false,
+    ],
     ["a groundLevels entry naming no level", set((s) => Object.assign(s.meta, { groundLevels: [99] })), false],
     ["an unknown axis", set((s) => Object.assign(s.levels[0], { axes: [{ axis: "z", pos: 0, label: "1" }] })), true],
     ["an empty axis label", set((s) => Object.assign(s.levels[0], { axes: [{ axis: "x", pos: 0, label: "" }] })), true],

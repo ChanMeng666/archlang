@@ -16,7 +16,7 @@ import { buried } from "../scene3d/ground.js";
 import { overlapArea } from "../scene3d/overlap.js";
 import type { Level, Polygon, Pt, Stair, StairFlight, Um } from "../scene3d/types.js";
 import { prism, rect, where } from "./extrude.js";
-import { cutUnder, planArea, slabRegion } from "./slab.js";
+import { coveredBy, cutUnder, planArea, slabRegion } from "./slab.js";
 import type { Mesh3D, MeshNode } from "./types.js";
 
 /** The kinds built over the ground, not laid on it: they stay at their storey's floor. */
@@ -41,6 +41,19 @@ function onOutline(p: Pt, ring: readonly Pt[]): boolean {
     const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2));
     return Math.hypot(a[0] + dx * t - p[0], a[1] + dy * t - p[1]) <= ON_UM;
   });
+}
+
+/**
+ * Whether `p` is inside the union of `region`, further than {@link ON_UM} from its outline. A slab comes in
+ * pieces that share edges, and a point on such a seam is strictly inside neither piece: the little square
+ * round it is asked, against all of them together.
+ */
+function inside(p: Pt, region: readonly Polygon[]): boolean {
+  const [x, y] = p;
+  const near = region.filter(({ outer }) =>
+    [0, 1].every((k) => outer.some((q) => q[k]! >= p[k]! - ON_UM) && outer.some((q) => q[k]! <= p[k]! + ON_UM)),
+  );
+  return coveredBy(rect(x - ON_UM, y - ON_UM, x + ON_UM, y + ON_UM).outer, near);
 }
 
 /** Part of a straight run, on the ground or at the floor all along. */
@@ -79,8 +92,7 @@ export function storeyGround(lv: Level, lower: readonly Level[], z: Um): StoreyG
   const raised = lv.outdoor.filter((o) => FLOOR_SURFACES.has(o.surface) || uncut.has(o.id)).map((o) => o.polygon);
   const at = (p: Pt): boolean =>
     // On a deck's edge is on the deck; on the building's is beside it.
-    !raised.some((q) => onOutline(p, q.outer) || where(p, q.outer) === true) &&
-    !building.some((q) => where(p, q.outer) === true && !onOutline(p, q.outer));
+    !raised.some((q) => onOutline(p, q.outer) || where(p, q.outer) === true) && !inside(p, building);
   const edges = [...raised, ...building].flatMap(({ outer }) =>
     outer.map((a, i) => [a, outer[(i + 1) % outer.length] as Pt] as const),
   );
@@ -155,9 +167,7 @@ export function stairsOnGround(
       const p = pastEnd(s, end);
       if (!p || !ground.at(p)) return [];
       return [...ground.parts]
-        .filter(([, { clear }]) =>
-          clear.some((q) => where(p, q.outer) === true && !(q.holes ?? []).some((h) => where(p, h) !== false)),
-        )
+        .filter(([, { clear }]) => inside(p, clear))
         .map(([surface]) => ({ surface, stair: s.id, end }));
     });
   return [...met(arriving, "head"), ...met(leaving, "foot")];
