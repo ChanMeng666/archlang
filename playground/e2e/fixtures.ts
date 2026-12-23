@@ -416,3 +416,11 @@ export async function countCompiles(page: Page): Promise<CompileCounter> {
     });
   return count;
 }
+
+/** Emulate a connection (`navigator.connection`, the Network Information API save-data.ts reads). */
+export async function emulateConnection(page: Page, connection: { saveData: boolean; effectiveType: string }) {
+  await page.addInitScript((c) => {
+    Object.defineProperty(Navigator.prototype, "connection", { configurable: true, get: () => c });
+  }, connection);
+}
+export const SAVE_DATA = { saveData: true, effectiveType: "4g" };

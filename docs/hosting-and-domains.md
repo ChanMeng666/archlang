@@ -320,9 +320,15 @@ one.
 A green CI run on a push to `main` triggers (`workflow_run`) **`.github/workflows/deploy.yml`** (the "Deploy (Cloudflare)" workflow),
 which runs a two-site matrix: `npm ci` → `npm run docs:build` / `npm run playground:build` (each
 builds the **core first**, then the site) → `wrangler deploy` from the site's directory (twice for
-the playground, § Two versions at once) → the
-unchanged `scripts/smoke.mjs` check against the live origin. Merging a PR to `main` is what ships
-new site content. A branch push deploys nothing.
+the playground, § Two versions at once) → `scripts/smoke.mjs` against the live origin.
+Merging a PR to `main` ships new site content. A branch push deploys nothing.
+
+The docs site deploys in one step. For `/` and `/showcase`, smoke reads the HTML once and requests
+the scripts and module preloads it names under `/assets/`. Each attempt logs the UTC time, page,
+URL, status, `cf-ray`, `cf-cache-status`, `age` and `cache-control`. Search the deploy log for
+`docs page=` to see even a 404 that recovered on retry. Compare the names with the files Wrangler
+uploaded. An old file missing later cannot establish that a page asked for it during the deploy.
+The runner samples one location, and a successful check covers only the requests it made.
 
 The docs row waits for npm: while package.json's core version is not on the registry (a release's
 version bump reaches `main` before its tag publishes it, and the docs site pins that version on
@@ -383,12 +389,16 @@ So `deploy.yml` publishes the playground in two steps, with `scripts/deploy-brid
 1. `prepare` follows the hashed files the live pages name and copies those the new build lacks into it.
 2. The **bridge** version goes out: the new build with the live `index.html` and `embed.html`, and both
    builds' files.
-3. `settle` waits until the new scripts have answered 200 for 45 s without a miss (the longest delay on
-   record is 26.5 s), at most 120 s.
-4. The new build goes out, still carrying the live build's files. An open tab can load its lazy parts
+3. `settle` waits until the new scripts have answered 200 for 45 s without a miss, at most 120 s.
+   The [first bridge](https://github.com/ChanMeng666/archlang/actions/runs/51316708355) took 96 s
+   to settle, with 13 polls that saw a miss.
+4. The job writes its run ID and attempt to `/deploy-id.txt` in the final build only, even when
+   there was no bridge. This identifies a deploy that changed only the Worker or example pages.
+   The new build goes out, still carrying the live build's files. An open tab can load its lazy parts
    for one more deploy; after that they are dropped.
-5. `arrived` waits until `/` and `/embed.html` name the new build's scripts and those answer 200, and
-   fails the job after 120 s. The old pages keep working, so the smoke check alone could pass on one.
+5. `arrived --smoke` waits up to 120 s for one round in which the marker and both pages (`/` and
+   `/embed.html`) match the build, and both entry scripts answer 200. It then runs the playground
+   smoke checks, even on timeout. Either failure makes the job fail and skips IndexNow.
 
 There is no bridge, and the deploy is the single step it was, when the pages do not change, when the live
 site cannot be read within two minutes, or when a live page names a script or style that is not served.

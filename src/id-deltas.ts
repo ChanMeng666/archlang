@@ -8,7 +8,8 @@ import type { StatementIndex } from "./analyze/depends.js";
 import { statementBodies } from "./cursor.js";
 import { BUILTIN_NAMES } from "./builtins.js";
 import { moduleBindings } from "./import.js";
-import { chargeSteps, type Expr, withStepMeter } from "./expr.js";
+import { chargeSteps, type Expr, MAX_NEST_DEPTH, StepLimitSignal, withStepMeter } from "./expr.js";
+import { isPluginElement } from "./ir/side-tables.js";
 import type { ResolvedElement, ResolvedLevel, ResolvedPlan, RFurniture, ROpening, RWall } from "./ir.js";
 
 /** The `_` fields the core stamps on a resolved element of any kind (zone, file, instance,
@@ -357,30 +358,43 @@ interface Fact {
 }
 
 // Pay before copying or serialising. A short statement can expand into a
-// long label, a derived polygon or a plugin's collection.
-function reserveValue(v: unknown, visit?: (node: object) => void): void {
+// long label, a derived polygon or a plugin's collection. Plugin values have
+// no parser depth bound. Check the active path only: two fields may share a
+// child, and both copies must still be paid for before stripped() runs.
+function reserveValue(v: unknown, visit?: (node: object) => void, path?: Set<object>): void {
   chargeSteps(typeof v === "string" ? 2 + 6 * v.length : 1);
   if (!v || typeof v !== "object") return;
+  if (path) {
+    if (path.has(v) || path.size >= MAX_NEST_DEPTH) throw new StepLimitSignal({});
+    path.add(v);
+  }
   visit?.(v);
   if (Array.isArray(v)) {
     chargeSteps(v.length);
-    for (const item of v) reserveValue(item, visit);
+    for (const item of v) reserveValue(item, visit, path);
   } else if (v instanceof Set) {
     chargeSteps(v.size);
-    for (const item of v) reserveValue(item, visit);
+    for (const item of v) reserveValue(item, visit, path);
   } else if (v instanceof Map) {
     chargeSteps(v.size);
     for (const [key, item] of v) {
-      reserveValue(key, visit);
-      reserveValue(item, visit);
+      reserveValue(key, visit, path);
+      reserveValue(item, visit, path);
     }
   } else {
     for (const key in v) {
       if (!Object.hasOwn(v, key)) continue;
       chargeSteps(3 + key.length);
-      reserveValue((v as Record<string, unknown>)[key], visit);
+      reserveValue((v as Record<string, unknown>)[key], visit, path);
     }
   }
+  path?.delete(v);
+}
+
+/** Check before any fingerprint, including those impact needs before pairing. */
+export function reservePluginValue(value: unknown): void {
+  chargeSteps(1);
+  reserveValue(value, undefined, new Set());
 }
 
 /** The IR has no call/iteration trace. Collect the inputs that can change
@@ -524,7 +538,12 @@ function declarations(plan: PlanNode | undefined) {
         const params = scope.get(s.name)?.params;
         const known = first.get(s.name)?.params;
         chargeSteps((params?.length ?? 0) + (known?.length ?? 0));
-        if (params?.length !== known?.length || params?.some((p, i) => p !== known![i])) {
+        const different = (p: string, i: number) => {
+          const other = known![i]!;
+          chargeSteps(p.length + other.length);
+          return p !== other;
+        };
+        if (params?.length !== known?.length || params?.some(different)) {
           reserveValue(s.args);
           inputs.args(params, stripped(s.args) as Expr[]);
         }
@@ -644,7 +663,8 @@ function inventory(sites: Sites, ir: ResolvedPlan | undefined, index: StatementI
     const clause = e.kind === "opening" && e._derived ? index?.clause(e.span, e._file) : undefined;
     const s = clause?.stmt ?? index?.statement(e.span, e._file);
     const declaration = clause?.pair ?? s;
-    reserveValue(e);
+    if (plugin || isPluginElement(e)) reservePluginValue(e);
+    else reserveValue(e);
     if (declaration) reserveValue(declaration);
     chargeSteps(e.id.length + (e.span ? e.span.end - e.span.start : 0));
     const statement = declaration ? keyOf(declaration) : undefined;

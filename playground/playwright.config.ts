@@ -63,7 +63,8 @@ export default defineConfig({
   // engines may differ on, such as whether a failed `import()` is asked for again. CI
   // runs them in a step of their own (`--project firefox --project webkit`); locally
   // they need `npx playwright install firefox webkit`. No clipboard permissions there:
-  // Firefox refuses the names, and no tagged spec copies.
+  // Firefox refuses the names, and both let a page write in a press without one, which is what the
+  // tagged Copy for LLM specs (copy-prompt.spec.ts, card RM9.447) check.
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
     { name: "firefox", grep: /@engines/, use: { ...devices["Desktop Firefox"], permissions: [] } },
