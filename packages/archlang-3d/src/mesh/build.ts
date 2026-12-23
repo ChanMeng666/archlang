@@ -43,8 +43,10 @@
  *   follow it to the slope (ledgered `roof-over-storey-above`);
  * - a demolished wall (B3a): its own pieces [e, e + h], a ghost keyed `wall:<id>:demolish` with
  *   `extras.status` "demolish", never one of the standing walls;
- * - door: leaves 40 mm thick, [e + sill, e + head]. Closed by default (Q11): the core's leaves for a
- *   swinging door, one panel across the jambs for every other kind. `doors: "plan"` (`--doors plan`)
+ * - door: leaves 40 mm thick, [e + sill, e + head]; standing open, a bypass panel is 18 mm and a
+ *   pocket's leaf at most half its wall (ledgered `door-leaf-thinner`). Closed by default (Q11): the
+ *   core's leaves for a swinging door, two of half the width for a `slide both` pair (card RM9.431),
+ *   one panel across the jambs for every other kind. `doors: "plan"` (`--doors plan`)
  *   swings each of the core's leaves to the pose the plan draws (`openLeaf`) and stands a door that
  *   slides at its `open` (`door-slide.ts`, card RM9.145); a `bifold` or `garage` door (or an older
  *   Scene3D without the leaf's open tip or the door's `open`) keeps its closed panel, ledgered. The 3D
@@ -1826,7 +1828,17 @@ function levelNodes(
           rule: "door-pose-plan-no-swing",
         });
       }
-      const leaves = o.leaves ?? [[j0, j1]];
+      // A `slide both` pair (card RM9.431) closes as two leaves of half the width that meet at the
+      // doorway's middle, the one at its first jamb first, as `slidLeaves` orders them.
+      const mid: Pt = [Math.round((j0[0] + j1[0]) / 2), Math.round((j0[1] + j1[1]) / 2)];
+      const panels: Array<[Pt, Pt]> =
+        o.slide === "both"
+          ? [
+              [j0, mid],
+              [mid, j1],
+            ]
+          : [[j0, j1]];
+      const leaves = o.leaves ?? panels;
       const closed = { ...extras, door_kind: o.doorKind ?? "hinged", pose: "closed" };
       if (o.doorKind === "glazed_sliding") {
         // The core draws this kind's two panels in glass (`door-panels.ts`): each leaf is glazed in

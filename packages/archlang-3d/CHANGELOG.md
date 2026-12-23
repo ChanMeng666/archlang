@@ -23,6 +23,9 @@
 
 ### Fixed
 
+- A closed `barn` or `pocket` door written `slide both` is two leaves that meet at the middle of the doorway,
+  no longer one panel, and walking up to it moves each leaf past its own jamb (card RM9.431). The Mesh3D and GLB
+  of a plan with such a door change; every other plan keeps its bytes.
 - A flat roof lies on the walls that carry it, no longer on the tallest wall of its storey (#2062). `roof
   overhang` lies on its wall ring. A `roof polygon` without a pitch lies on the walls under its outline, at the
   height most of them have when they differ, or at the storey height when there are none. The assumed roof lies

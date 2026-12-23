@@ -1,11 +1,11 @@
 /**
  * `.arch` source → Scene3D, or a NAMED refusal. The one input path is the core's
  * `resolvePlan(source, { world })` (ADR 0031): parse → link → resolve, so imported and placed
- * content is present. Two facts the resolved plan keeps only in underscore fields come from the
+ * content is present. Three facts the resolved plan keeps only in underscore fields come from the
  * core's other public outputs, and only for a plan that needs them: a reflected piece's `mirror`
- * (Plan JSON, `mirroredIds`), a reflected sliding door's (its drawing, `mirroredDoors`) and a storey's `slab` (`describe()`, `authoredSlabs`). A plan the
- * core does not resolve, or one with nothing to raise, is refused with a code and the reason;
- * nothing is guessed.
+ * (Plan JSON, `mirroredIds`), a reflected sliding door's (its drawing, `mirroredDoors`) and a storey's
+ * `slab` (`describe()`, `authoredSlabs`). A plan the core does not resolve, or one with nothing to
+ * raise, is refused with a code and the reason; nothing is guessed.
  */
 import * as core from "@chanmeng666/archlang";
 import type { Diagnostic, PlanNode, Point, RDoor, RWall, World } from "@chanmeng666/archlang";
