@@ -42,7 +42,7 @@ import type { Point } from "../src/ast.js";
 import { MODEL_RANGE_MM } from "../src/num-format.js";
 import { CATALOG_CATEGORIES } from "../src/fixtures-catalog.js";
 import { DOOR_KINDS, WINDOW_KINDS } from "../src/grammar/tokens.js";
-import { crossCheck } from "./dxf-receiver/example.js";
+import { crossCheck, partition } from "./dxf-receiver/example.js";
 import { everyWord } from "../test/tables/sheet-text-plans.js";
 
 const CHECK = "e2e/dxf_check.py";
@@ -355,6 +355,12 @@ function main(): number {
     return 1;
   }
   console.log("Two-room DXF transfers agree across readers:", original.readable.join(", "));
+  // Exercise the file arguments, damaged deliveries through both readers and a writer that drops edits.
+  const receiver = spawnSync(python, ["-I", "scripts/dxf-receiver/test_readback.py"], {
+    input: partition().files.original,
+    stdio: ["pipe", "inherit", "inherit"],
+  });
+  if (receiver.status !== 0) return 1;
   const dir = mkdtempSync(join(tmpdir(), "archlang-dxf-"));
   try {
     const rows: Row[] = [];

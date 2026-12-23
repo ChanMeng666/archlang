@@ -38,6 +38,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- When an element is renamed and moved, `archlang impact --lock` reports `vanished` for the old id and `appeared` for the new one (card RM9.436). If a checked id also occurs on a higher storey, `lock.lowest_only` lists it. Only the lowest storey is checked, so `lock.ok` can still be true.
+- When a roof window changes hosts, `diffPlans` and `impact` say if the previous roof was removed or renumbered. `impact` also reports which stair rail sides changed alongside any move, resize or other change.
+- `archlang context --section constructor` exits 3 with a usage error, including with `--json`.
+- On an `edges` roof, `describe --facts depends`, `edit` and the editor now track parameters in `slope` and `flat`. Edits previously refused because those reads went unreported can now succeed.
+- If a `void` or balcony ends with `rail` and no edges, the error now points to `rail` even when another statement follows on the next line.
 - Publishing a new playground keeps the previous version's scripts and changes the pages last (card RM9.442). For some seconds both versions are served, and a page from one could request a script only the other had: a 404 that left the playground or an embed blank.
 - A `dim radius` or `dim diameter` that repeats the call-out `dims auto` draws is drawn once (card RM9.367), in the SVG and in PDF, PNG and DXF files. Until now the two lay on top of each other, and a DXF file held two dimensions. One with its own text or offset, or measured the other way round, still stands beside the automatic one.
 - `--overlay woflv` (`overlays: ["woflv"]`) reports `E_OUT_OF_RANGE` when its area table would reach past the model range, about 33.5 km from the origin (card RM9.175). Until now the table was left out without a word and the compile succeeded; now nothing is drawn, on any storey. The same plan compiles as before without the overlay.

@@ -156,6 +156,26 @@ describe("cursor.ts — statementExprs matches a reflective AST walk", () => {
 });
 
 describe("cursor.ts — statementExprs emits in the grammar's own order (regression pin)", () => {
+  it("visits both lining parameters after ceiling on an edges roof", () => {
+    const src = [
+      'plan "P" {',
+      "  units mm",
+      "  let rise = 1/2",
+      "  let collar = 2200",
+      "  wall id=s exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }",
+      "  roof overhang 400 wall s edges eave eave eave eave pitch 37 eaves 1500 ceiling 1300 slope rise flat collar",
+      "}",
+    ].join("\n");
+    const { plan, diagnostics } = parse(src);
+    expect(diagnostics).toEqual([]);
+    const refs: string[] = [];
+    eachExpr(plan!, (e) => {
+      if (e.t === "ref") refs.push(e.name);
+    });
+    expect(refs).toEqual(["rise", "collar"]);
+    checkSource(src);
+  });
+
   it("a wall with a material scale/angle, a height and an arc pins the exact sequence", () => {
     const src = [
       'plan "P" {',
