@@ -92,6 +92,25 @@ describe("roof windows in the built roof", () => {
       expect(rest(mesh)).toEqual(rest(plain.mesh));
     });
 
+  it("builds windows that touch, that overlap, and that reach the ridge or the eaves boards", () => {
+    const next = (at: string) =>
+      fixture("mono").replace(/}\s*$/, `roof_window id=next at (${at}) width 1000 length 1600 roof roof_1\n}`);
+    const moved = (y: number) => fixture("gable").replace("2800,1900", `2800,${y}`);
+    // The mono window is x 3700..4700, y 2900..3700; a window is 1000 × 800 in plan at 60°.
+    for (const [source, open] of [
+      [next("5200,3500"), 1.6e6],
+      [next("4900,3300"), 1.6e6 - 300 * 800],
+      [moved(3600), 1.6e6],
+      [moved(400), 1.6e6],
+    ] as const) {
+      const slab = (m: Mesh3D) =>
+        measureRoof({ ...m, nodes: m.nodes.filter((n) => n.extras.element === undefined) }).area;
+      const { mesh } = built(source);
+      expect(slab(built(without(source).replace(/roof_window .*$/gm, "")).mesh) - slab(mesh)).toBeCloseTo(open, -1);
+      expect(nodesOf(mesh, "glass")).toHaveLength(2);
+    }
+  });
+
   it("hides with the roof, and says what is a default", () => {
     const { mesh } = built(fixture("gable"));
     const parts = mesh.nodes.filter((n) => n.extras.element === "roof_window");
