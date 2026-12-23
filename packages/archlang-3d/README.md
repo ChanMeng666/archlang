@@ -136,7 +136,7 @@ A roof whose eaves are on one storey also shapes the storeys above that it rises
 outline when it has planes (`pitch` with `ridge`, `rise` or `edges`), covers at least one whole room of the
 storey above that no nearer roof covers, rises at least its own thickness (150 mm) above that room's floor, and every
 storey from its own up to the one below that room has a written `height`. Whatever else it lies over keeps its walls and
-its assumed flat roof: a room it covers in part or is too low over, and floor beside it, with a `room` drawn there or not.
+its assumed flat roof: a room it covers in part or is too low over, and floor with no `room` drawn, by the same rule.
 A flat canopy, a porch or a polygon over half of a room leaves the storey above as it is. `assumptions` says which roof was read (`roof-over-storey-above`) and which was not
 (`roof-over-storey-above-not-read`, and `roof-polygon-carry-allowance` where a plan has too many roofs and rooms to
 compare). The core's clear heights read a `roof overhang` alone.

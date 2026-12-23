@@ -151,6 +151,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `roof.ts` | The core's declared roof planes as Scene3D records (card RM9.77; `docs/plans/product-roadmap/design/pitched-roofs-3d-preview.md`, decided by RM-D197). A roof that declares its planes (`roof … ridge`, `rise` or `edges`) arrives with… | none |
 | `terrain.ts` | The plan's `site { terrain }` in the Scene3D (card RM9.428): the author's triangles as written, on the levels' z, with the storeys that stand at them. Nothing is triangulated again, snapped or extrapolated. A leaf with no core value… | none |
 | `types.ts` | Scene3D v1: a renderer-independent, plan-aligned 2.5D scene read off a resolved plan (archlang-3d plan §3.5, appendix A). Plan axes: x right, y DOWN; z up. Every length is an integer number of micrometres ({@link Um}); handedness is… | none |
+| `undrawn.ts` | The floor a storey's walls hold that the plan draws no `room` for: a landing, a loft left unnamed (card RM9.420). Found once, where a `roof polygon` of a storey below acts (`polygon-carry.ts`), and kept as `Level.undrawn`: such an area… | none |
 | `validate.ts` | The Scene3D v1 validator: zero dependencies, so it runs in the browser bundle. It checks what `scene3d.schema.json` states (shapes, integer micrometres, enums, no unknown keys) and what a JSON Schema cannot (ids unique per collection and… | none |
 
 ## `packages/archlang-3d/src/section/`

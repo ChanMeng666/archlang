@@ -342,6 +342,14 @@
             "$ref": "#/$defs/carriedRoof"
           }
         },
+        "undrawn": {
+          "type": "array",
+          "minItems": 1,
+          "description": "The floor the storey's walls hold that the plan draws no room for. Absent unless a roof polygon is carried onto the storey, and when there is none.",
+          "items": {
+            "$ref": "#/$defs/polygon"
+          }
+        },
         "axes": {
           "type": "array",
           "description": "The storey's declared positioning axes in the core's label order: an x axis is the line at plan x = pos, a y axis the line at plan y = pos. Absent when the plan declares none; never guessed.",
@@ -376,6 +384,15 @@
           "minItems": 1,
           "items": {
             "$ref": "#/$defs/id"
+          }
+        },
+        "outlinedAreas": {
+          "type": "array",
+          "minItems": 1,
+          "description": "For a polygon, the areas of the level's undrawn floor it lies over but does not shape, by index.",
+          "items": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "planes": {

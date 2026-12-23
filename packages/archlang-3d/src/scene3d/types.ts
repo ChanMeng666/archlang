@@ -381,6 +381,8 @@ export interface CarriedRoof {
    * but does not shape: a nearer roof covers it, or this one only laps it or is too low over it.
    */
   outlinedRooms?: string[];
+  /** For a `polygon`, the areas of `Level.undrawn` it lies over but does not shape, by index. */
+  outlinedAreas?: number[];
   /**
    * The roof's planes as the plan declares them, heights as in its own storey: written when a wing joined to it
    * (`valley`) is not carried onto this storey too. Its own `planes` are open there, under the wing's roof, which
@@ -444,6 +446,11 @@ export interface Level {
    * first, then as written. Absent when there is none, or the core is too old to say.
    */
   carried?: CarriedRoof[];
+  /**
+   * The floor the storey's walls hold that the plan draws no `room` for (card RM9.420). Absent unless a `roof polygon`
+   * is carried onto the storey, and when there is none.
+   */
+  undrawn?: Polygon[];
   /**
    * The storey's declared positioning axes in the core's label order (`ResolvedPlan.axes`). Absent
    * when the plan declares none: an axis is never guessed.

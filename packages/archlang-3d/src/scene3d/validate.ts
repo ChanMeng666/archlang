@@ -219,10 +219,11 @@ const level = object(
     carried: array(
       object(
         { level: integer, roof: index, drop: slabUm, box: array(integer, 4, 4) },
-        { polygon: oneOf(true), outlinedRooms: array(id, 1), planes: roofPlanes },
+        { polygon: oneOf(true), outlinedRooms: array(id, 1), outlinedAreas: array(index, 1), planes: roofPlanes },
       ),
       1,
     ),
+    undrawn: array(polygon, 1),
     axes: array(object({ axis: oneOf("x", "y"), pos: integer, label: id })),
   },
 );
@@ -333,6 +334,13 @@ function references(v: Obj, out: ValidationIssue[]): void {
         c.outlinedRooms.forEach((room, j) => {
           if (!floors.has(room))
             fail(out, `/levels/${li}/carried/${i}/outlinedRooms/${j}`, "names no room on this level");
+        });
+      }
+      if (Array.isArray(c.outlinedAreas)) {
+        const areas = Array.isArray(lv.undrawn) ? lv.undrawn.length : 0;
+        c.outlinedAreas.forEach((area, j) => {
+          if (typeof area === "number" && area >= areas)
+            fail(out, `/levels/${li}/carried/${i}/outlinedAreas/${j}`, "names no undrawn area of this level");
         });
       }
       const from = levels.slice(0, li).find((l) => isObj(l) && l.level === c.level);

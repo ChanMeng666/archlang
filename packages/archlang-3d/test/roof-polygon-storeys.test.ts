@@ -373,6 +373,51 @@ describe("floor the plan draws no room for", () => {
   });
 });
 
+describe("walls beside floor the plan draws no room for", () => {
+  it("a partition stands up to the flat roof over the landing, and on to the planes where they are higher", () => {
+    const mid = "wall id=mid partition thickness 100 { (3000,1650) (3000,5350) }";
+    const { scene, mesh } = built(house(roofTo(-650, 3200), `${RING}\n${STORE}\n${mid}`));
+    expect(scene.levels[1]?.undrawn).toHaveLength(1);
+    expect(scene.levels[1]?.carried?.[0]?.outlinedAreas).toEqual([0]);
+    const at = (y: number) => Math.max(...pointsOf(mesh, "L2/wall:mid").flatMap((p) => (p[1] === y ? [p[2]] : [])));
+    expect([at(1650), at(5350)]).toEqual([FLAT[0], FLAT[0]]);
+    expect(at(3500)).toBeCloseTo(PEAK, 2);
+    for (const x of [3100, 3300, 8000]) for (const y of [1700, 5300]) expect(slabAt(mesh, x, y)).toBe(true);
+    expect(slabAt(mesh, 2000, 3500)).toBe(false);
+  });
+
+  const CUPBOARD = 'room id=cupboard at (0,200) size 2000x1300 label "Cupboard" uses storage';
+  const FRONT = "wall id=front exterior thickness 300 { (0,1500) (9000,1500) }";
+  const BACK = "wall id=back exterior thickness 300 { (0,5500) (9000,5500) }";
+  /** A loft drawn to the walls' faces ends 300 short of the corner, as floor with no room does. */
+  const FACES = 'room id=loft at (150,1650) size 8700x3700 label "Loft" uses storage';
+  it.each([
+    ["four walls", `${FRONT}\n${BACK}\n${GABLES}`, "front"],
+    ["one closed run", RING, "shell2"],
+    ["a thin front between thick gables", `${FRONT.replace("300", "100")}\n${BACK}\n${GABLES}`, "front"],
+    ["a room drawn to the walls' faces", `${FACES}\n${FRONT}\n${BACK}\n${GABLES}`, "front"],
+  ])("a porch over a cupboard leaves the loft behind its walls and its whole slab: %s", (_, walls, id) => {
+    const { mesh } = built(house(PORCH, `${CUPBOARD}\n${walls}`));
+    expect(new Set(pointsOf(mesh, `L2/wall:${id}`).map((p) => p[2]))).toEqual(new Set([2600, FLAT[0]]));
+    for (const x of [1000, 8000]) for (const y of [1460, 1540, 1800]) expect(slabAt(mesh, x, y)).toBe(true);
+  });
+
+  it("floor the roof covers whole is shaped as a room is: no flat roof is left", () => {
+    const { scene, mesh } = built(house(roofTo(-650, 9650), `${RING}\n${STORE}`));
+    expect(scene.levels[1]?.undrawn).toHaveLength(1);
+    expect(scene.levels[1]?.carried?.[0]?.outlinedAreas).toBeUndefined();
+    expect(flatOver(mesh)).toBe(false);
+  });
+
+  it("a carry names only areas its level has", () => {
+    const { scene } = built(house(roofTo(-650, 3200), `${RING}\n${STORE}`));
+    const lv = scene.levels[1] as Level;
+    const bad = { ...scene, levels: [scene.levels[0], { ...lv, undrawn: undefined }] };
+    delete (bad.levels[1] as Partial<Level>).undrawn;
+    expect(validateScene3D(bad).map((e) => e.path)).toEqual(["/levels/1/carried/0/outlinedAreas/0"]);
+  });
+});
+
 describe("a room the roof only laps", () => {
   const CUPBOARD = 'room id=cupboard at (0,200) size 2000x1300 label "Cupboard" uses storage';
   const MAIN = 'room id=attic at (0,1500) size 9000x4000 label "Attic" uses storage';
@@ -608,7 +653,7 @@ describe("which roofs are polygons, and what the comparisons cost", () => {
         { level: 1, elevation: 0, roofs, floors: [] },
         { level: 2, elevation: 2e6, roofs: [], floors: [{ id: "one", polygon: { outer: square(0, 3e6) } }] },
         { level: 3, elevation: 4e6, roofs: [], floors },
-      ] as unknown as Level[];
+      ].map((lv) => ({ ...lv, walls: [], openings: [], outdoor: [], footprint: [] })) as unknown as Level[];
       const standing = [roofs.map(() => ({ kind: "roof" }) as RRoof), [], []];
       const told = carryPolygons(levels, standing, { isPolygon: () => true, heights: [true, true, true] }, () => {});
       return [told, levels.map((l) => l.carried?.length)];
@@ -632,6 +677,57 @@ describe("which roofs are polygons, and what the comparisons cost", () => {
     };
     expect(says(src)).toEqual([undefined, 1]);
     expect(says(ATTIC)).toEqual([1, 0]);
+  }, 60_000);
+
+  /** `roofs` one inside the other over `pairs` of rooms, one of each pair past them all, a partition at every edge. */
+  const nested = (roofs: number, pairs: number): string => {
+    const list = (n: number, f: (i: number) => string) => Array.from({ length: n }, (_, i) => f(i)).join("\n");
+    const w = pairs * 2000;
+    const north = (y: number) => `(-650,${y}) (${w + 650},${y}) (${w + 650},7000) (-650,7000)`;
+    return house(
+      list(roofs, (i) => `roof polygon ${north(1000 + 10 * i)} ridge x pitch 60 eaves 3000`),
+      list(pairs, (i) => {
+        const x = 2000 * i;
+        const wall = (at: number) => `wall id=p${at} partition thickness 100 { (${at},3200) (${at},6800) }`;
+        return `room id=a${i} at (${x},3200) size 1000x3600 label "A" uses storage
+    room id=b${i} at (${x + 1000},0) size 1000x8000 label "B" uses storage
+    roof polygon (${x + 1000},0) (${x + 2000},0) (${x + 2000},8000) (${x + 1000},8000)
+    ${wall(x + 1000)}\n${wall(x + 2000)}`;
+      }),
+    );
+  };
+
+  it("under many roofs a wall beside a lapped room is cut by those alone that shape it", () => {
+    const points = (roofs: number) => {
+      const { scene, mesh } = built(nested(roofs, 3));
+      expect(scene.levels[1]?.carried).toHaveLength(roofs);
+      return pointsOf(mesh, "L2/wall:p1000");
+    };
+    // The widest, written first, is the highest everywhere: the others leave no line on the wall.
+    expect(points(40)).toEqual(points(1));
+  });
+
+  it("past the allowance for the walls beside lapped rooms none of them acts, and the ledger says so", () => {
+    const [k, n] = [30, 200];
+    const w = k * 3000;
+    const cells = (f: (x: number, y: number, i: number) => string) =>
+      Array.from({ length: k * k }, (_, i) => f((i % k) * 3000, Math.floor(i / k) * 3000, i)).join("\n");
+    const over = (x: number, y: number, i: number) =>
+      i < n
+        ? `roof polygon (${x - 200},${y - 200}) (${x + 3200},${y - 200}) (${x + 3200},${y + 3200}) (${x - 200},${y + 3200}) ridge x pitch 40 eaves 3600`
+        : "";
+    const r = adaptPlan(
+      house(
+        cells(over),
+        `wall id=t exterior thickness 300 { (0,0) (${w},0) (${w},${w}) (0,${w}) close }
+    ${cells((x, y, i) => `room id=r${i} at (${x},${y}) size 3000x3000 label "R" uses storage`)}`,
+      ),
+      { world: WORLD },
+    );
+    if (!r.ok) throw new Error(r.refusal.message);
+    expect(r.scene.levels[1]?.carried).toBeUndefined();
+    expect(r.scene.levels[1]?.undrawn).toBeUndefined();
+    expect(r.scene.meta.assumptions.filter((a) => a.rule === "roof-polygon-carry-allowance")).toHaveLength(1);
   }, 60_000);
 
   it("a thousand partitions that end under the verge are each roofed, within the allowance", () => {
