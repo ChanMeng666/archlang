@@ -9,7 +9,8 @@ For strict TypeScript, [build the desk and hand it to a separate receiver](stric
 
 Checked against `@chanmeng666/archlang` 1.74.1. To [check a tarball](#check-a-tarball), start
 outside the project. For the other programs, copy a file into your own project and install the
-package beside it:
+package beside it. In a new folder run `npm init -y` first, or npm installs into the nearest folder
+above that has a `package.json`:
 
 ```sh
 npm install @chanmeng666/archlang
@@ -46,10 +47,11 @@ then restore it. Diagnostics include the source range when available (JavaScript
 offsets). To use your own trusted extension, change the import and call in `draw`.
 
 Reserve `markers.arch.preview.svg` for this command and reopen it after each run.
-Each run replaces it with “No current preview” before reading, or deletes it if that fails.
-If a killed run left `markers.arch.preview.svg.lock`, the next run names it; remove it when no
-preview is running. Only the latest run to
-claim the path can publish. Match its SVG comment to the printed run ID and input
+Each run replaces it with “No current preview” before reading, or deletes it if that fails. If neither
+works, because another program holds the file, the run says that the previous drawing is still there: delete it by hand.
+A run that was killed, or could not remove it, leaves `markers.arch.preview.svg.lock`. The next run waits
+2 seconds and names it. Remove it when no preview is running. A `.tmp` file from a killed run goes with the next run.
+Only the latest run to claim the path can publish, and only while the plan still holds the bytes it read. Match its SVG comment to the printed run ID and input
 SHA-256. Keep the logged package version and path with your code. Exit 1 means no
 preview for that run. Remove both marker lines in a copy for `archlang watch plain.arch`.
 
@@ -59,11 +61,15 @@ Copy `author_check.mjs` and `installed_proof.mjs` together. Use the [same local 
 Run `node author_check.mjs` or add `--json`. Exit 1 means some evidence failed or is unavailable,
 2 means the program could not run. Without `installed_proof.mjs` beside it, Node stops first with exit 1. Only run trusted code. Replace a `samples` entry with your
 definition, smallest success and refusal, expected error, plain twin, placement and one edit.
-Change only the named parameter for a reads check. Give hand-calculated millimetre vertices
-in order for one furniture polygon per plan. Anything else its `render` draws, and any `yieldsWalls` or `yieldsElements` hook,
+For a reads check, `param` names every name the element reads: one, or a list. Change nothing else in the edit.
+Give hand-calculated millimetre vertices in order for one furniture polygon per plan. For an element
+that also draws lines, make `points`, `moved` and `turned` lists in drawing order: the polygon, then
+each line's two ends (`"1000,800 1000,1200"`). Anything else its `render` draws, and any `yieldsWalls` or `yieldsElements` hook,
 makes the drawing rows fail and is listed as unmeasured. DXF checks all four coordinates of each A-FURN line.
 For collisions supply the ordered `plugins`. Set `replaces` to the exact previous definition
-only for a deliberate replacement with the same kind and keyword.
+only for a deliberate replacement with the same kind and keyword. For a built-in, the omit row then
+asks that the built-in is back, and the projection row that the document holds the element.
+The SVG row wants the outline drawn by your element, not the same outline from another one.
 
 The table separates available functions, declarations and observations. Lint runs only on a
 compiled success plan. `[]` there means zero findings. The author records both versions,
@@ -84,7 +90,7 @@ preview together, with a TypeScript archive from `npm pack typescript@5.9.3` (ru
 For a cached release append `@chanmeng666/archlang@1.74.1` to both npm commands before redirection.
 An offline cache hit restores a previous download. A first fetch with an empty cache fails with `ENOTCACHED`.
 
-Use trusted files only. Copy `receiver_install.mjs` outside the source tree. With Node 20.6+, npm 10+,
+Use trusted files only. Copy `receiver_install.mjs` outside the source tree. With Node 20.6+ (or 18.19+), npm 10+,
 `tar` and a local TypeScript archive, run once with the expected version.
 
 ```sh

@@ -36,7 +36,9 @@ function run(command, args, input, expected = 0) {
     env: { ...env, PATH: system ? process.env.PATH : dirname(process.execPath) },
     input,
     encoding: "utf8",
+    timeout: 120_000, // a hung npm must not hang the check
   });
+  if (result.error?.code === "ENOENT") throw new Error(`${command} is not on the PATH, or is not in the package`);
   if (result.error) throw result.error;
   if (result.status !== expected)
     throw new Error(`${command} exited ${result.status}, expected ${expected}\n${result.stderr}${result.stdout}`);
@@ -127,11 +129,14 @@ function check() {
   assert.ok(actual.includes("package/" + types.replace(/^\.\//, "")), `missing declaration ${types}`);
   write("use.mts", `import { describe } from "${host}"; const ok: boolean = describe("").ok;`);
   write("tsconfig.json", { compilerOptions: { strict: true, noEmit: true, module: "NodeNext", types: [] } });
+  assert.ok(existsSync(path("node_modules/typescript/bin/tsc")), `${typescript} has no bin/tsc`);
   const files = run(process.execPath, ["node_modules/typescript/bin/tsc", "-p", ".", "--listFiles"]).stdout;
   assert.ok(files.split(/\r?\n/).includes(path(pkg + "/" + types).replaceAll("\\", "/")), `unresolved ${types}`);
   console.log(`TypeScript ${lock["node_modules/typescript"].version} strict consumer passed`);
 
   assert.ok(manifest.bin?.archlang, "missing bin.archlang");
+  const executable = "package/" + manifest.bin.archlang.replace(/^\.\//, "");
+  assert.ok(actual.includes(executable), `missing executable ${manifest.bin.archlang}, named by bin.archlang`);
   const bin = windows ? ".\\node_modules\\.bin\\archlang.cmd" : "./node_modules/.bin/archlang";
   const target = real(path(pkg + "/" + manifest.bin.archlang));
   assert.ok(target.startsWith(path(pkg) + sep));

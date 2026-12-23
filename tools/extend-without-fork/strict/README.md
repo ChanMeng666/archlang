@@ -2,8 +2,10 @@
 
 Copy `author/desk.mts` and `receiver/draw.mts` into those folders in an empty directory.
 Run these commands there with Node.js 20 or later. The two projects share the installed host.
+`npm init` comes first: without a `package.json` here, npm installs into the nearest folder above that has one.
 
 ```sh
+npm init -y
 npm install @chanmeng666/archlang@1.74.1
 npm install --save-dev typescript@5.9.3
 npx tsc --strict --target ES2022 --module NodeNext --noEmitOnError --declaration --outDir receiver author/desk.mts

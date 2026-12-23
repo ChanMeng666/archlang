@@ -5,6 +5,8 @@ import * as host from "../src/index.js";
 import { check, report, samples, styles, table } from "../tools/extend-without-fork/author_check.mjs";
 // @ts-expect-error The package root in this recipe aliases to src/index.ts on the unit shards.
 import { loadHost } from "../tools/extend-without-fork/installed_proof.mjs";
+// @ts-expect-error The same alias.
+import { surveyMarker } from "../tools/extend-without-fork/survey_marker.mjs";
 
 const [desk, tree] = samples;
 type Row = { check: string; status: string; actual?: unknown };
@@ -215,4 +217,166 @@ it("fails the drawing rows when the element derives walls or elements it cannot 
       actual: expect.arrayContaining(["unmeasured " + hook]),
     });
   }
+}, 15000);
+
+const probe = (body: string) => `plan "Probe" { units mm ${body} }`;
+
+it("does not credit the SVG row with the same outline drawn by another element", () => {
+  // A room under the desk, corner for corner, draws the same polygon.
+  const room = "room id=under at (600,800) size 1400x700";
+  const both = { ...desk, success: edit(desk.success, "units mm", "units mm " + room), plain: probe(room) };
+  expect(get(check(host, both), "SVG").status).toBe("verified");
+  const withoutDesk = (svg: string) => {
+    const tag = svg.match(/<polygon (?:data-[^>]*data-arch-id="mine"[^>]*|points="[^"]*" fill="none")[^>]*>/)?.[0];
+    if (!tag) throw new Error("No desk to remove");
+    return edit(svg, tag, "");
+  };
+  // The desk goes from the plain SVG alone, then from the annotated one too. The room's outline stays.
+  for (const [everywhere, actual] of [
+    [false, "missing outline"],
+    [true, "drawn by another element"],
+  ] as const) {
+    const compile = (...args: Parameters<typeof host.compile>) => {
+      const r = host.compile(...args);
+      if (args[0] !== both.success || !args[1]?.plugins || (args[1].annotate && !everywhere)) return r;
+      const svg = withoutDesk(r.svg);
+      expect(svg).toContain(`points="${desk.points}"`);
+      return { ...r, svg };
+    };
+    expect(get(check({ ...host, compile }, both), "SVG")).toMatchObject({ status: "failed", actual });
+  }
+}, 15000);
+
+it("the lock row counts only a change of the locked element itself", () => {
+  const impactWith = (change: (v: object) => object) => (before: string, after: string, opts: object) => {
+    const r = host.impact(before, after, opts);
+    return { ...r, lock: { ...r.lock!, violations: r.lock!.violations.map(change) } };
+  };
+  const row = (change: (v: object) => object) => get(check({ ...host, impact: impactWith(change) }, desk), "lock");
+  expect(row((v) => v)).toMatchObject({ status: "verified", actual: [[], ["E_LOCKED_ELEMENT_CHANGED"]] });
+  // Gone or new is not an edit, and neither is a violation on another element, though the code is the same.
+  for (const wrong of [{ change: "vanished" }, { change: "appeared" }, { id: "other" }, { kind: "tree" }]) {
+    expect(
+      row((v) => ({ ...v, ...wrong })),
+      JSON.stringify(wrong),
+    ).toMatchObject({
+      status: "failed",
+      actual: [[], [expect.objectContaining(wrong)]],
+    });
+  }
+}, 15000);
+
+it("compares every name an element reads, in any order", () => {
+  const two = (r: number) => probe(`let X = 1000 let P = ${r} tree id=tree_1 (X,1000) r P`);
+  const sample = { ...tree, success: two(400), edit: two(500), plain: probe("let X = 1000 let P = 400") };
+  for (const param of [
+    ["P", "X"],
+    ["X", "P"],
+  ])
+    expect(get(check(host, { ...sample, param }), "reads")).toMatchObject({ status: "verified", actual: ["P", "X"] });
+  for (const param of ["P", ["P"], ["P", "X", "Y"]])
+    expect(get(check(host, { ...sample, param }), "reads").status, String(param)).toBe("failed");
+}, 15000);
+
+it("accepts one refusal reported twice, and still fails on another error beside it", () => {
+  const refusing = (codes: string[]) => ({
+    ...desk,
+    element: {
+      ...desk.element,
+      resolve(node: any, ctx: host.ResolveCtx) {
+        const e = desk.element.resolve(node, { ...ctx, diag: () => {} });
+        if (e.w <= 0)
+          for (const code of codes) ctx.diag({ severity: "error", code, message: "Refused", span: node.span } as any);
+        return e;
+      },
+    },
+  });
+  expect(get(check(host, refusing(["DESKPAD_SIZE", "DESKPAD_SIZE"])), "refusal").status).toBe("verified");
+  for (const codes of [["DESKPAD_SIZE", "E_OTHER"], ["E_OTHER"], []])
+    expect(get(check(host, refusing(codes)), "refusal").status, codes.join()).toBe("failed");
+}, 15000);
+
+it("a deliberate replacement of a built-in kind passes the omit and projection rows", () => {
+  const room = host.createRegistry().byKeyword.get("room")!;
+  const element = {
+    ...room,
+    render: (e: any) => {
+      const { x, y } = e.at;
+      const { w, h } = e.size;
+      const pts = [
+        { x, y },
+        { x: x + w, y },
+        { x: x + w, y: y + h },
+        { x, y: y + h },
+      ];
+      return [{ layer: "furniture", prim: { t: "polygon", pts }, paint: { fill: "none", stroke: "#000", width: 10 } }];
+    },
+  };
+  const r = (w: number) => `room id=r at (0,0) size ${w}x3000`;
+  const sample = {
+    ...desk,
+    element,
+    replaces: room,
+    id: "r",
+    success: probe(r(4000)),
+    edit: probe(r(5000)),
+    points: "0,0 4000,0 4000,3000 0,3000",
+    moved: "0,0 5000,0 5000,3000 0,3000",
+    placed: probe(`component c() { ${r(4000)} } place c() as a at (5000,0)`),
+    turned: "5000,0 9000,0 9000,3000 5000,3000",
+  };
+  const rows = check(host, sample);
+  for (const name of ["replacement", "draw", "transform", "edit", "reads", "lock", "SVG", "DXF"])
+    expect(get(rows, name), name).toMatchObject({ status: "verified" });
+  expect(get(rows, "omit plugin")).toMatchObject({ status: "verified", actual: ["built-in", []] });
+  expect(get(rows, "projection loss")).toMatchObject({ status: "verified", actual: ["in the document", "r"] });
+  // A document without the room, or a registry that keeps the plugin, fails them.
+  const planToJson = (_: string, o: object) => host.planToJson(probe(""), o);
+  expect(get(check({ ...host, planToJson }, sample), "projection loss").status).toBe("failed");
+  let kept: host.ElementDef[] = [];
+  const createRegistry = (plugins?: host.ElementDef[]) => {
+    if (plugins) kept = plugins;
+    return host.createRegistry(plugins ?? kept);
+  };
+  const sticky = check({ ...host, createRegistry }, sample);
+  expect(sticky.find((x: Row) => x.check === "omit plugin").status).not.toBe("verified");
+}, 15000);
+
+it("measures the survey marker's cross, line by line", () => {
+  const marker = (at: string, r: number) => `marker (${at}) r ${r}`;
+  const sample = {
+    ...desk,
+    element: surveyMarker,
+    id: "marker_1",
+    success: probe(marker("1000,1000", 200)),
+    refusal: probe(marker("1000,1000", 0)),
+    error: "MARKER_R",
+    points: ["1000,800 1200,1000 1000,1200 800,1000", "1000,800 1000,1200", "1200,1000 800,1000"],
+    edit: probe(marker("1000,1000", 300)),
+    moved: ["1000,700 1300,1000 1000,1300 700,1000", "1000,700 1000,1300", "1300,1000 700,1000"],
+    placed: probe(`component pin() { ${marker("0,0", 200)} } place pin() as a at (5000,0) rotate 90`),
+    // `transform` carries the marker's centre alone, so a quarter turn starts at the same corner.
+    turned: ["5000,-200 5200,0 5000,200 4800,0", "5000,-200 5000,200", "5200,0 4800,0"],
+  };
+  const rows = check(host, sample);
+  for (const name of [
+    "compile",
+    "refusal",
+    "draw",
+    "transform",
+    "edit",
+    "SVG",
+    "DXF",
+    "projection loss",
+    "omit plugin",
+  ])
+    expect(get(rows, name), name).toMatchObject({ status: "verified" });
+  // Each line counts: one moved end, one line too few, or no lines listed at all.
+  const wrong = [sample.points[0]!, "1000,800 1000,1300", sample.points[2]!];
+  for (const points of [wrong, sample.points.slice(0, 2), sample.points[0]!])
+    expect(get(check(host, { ...sample, points }), "draw").status, String(points)).toBe("failed");
+  expect(get(check(host, { ...sample, points: wrong }), "SVG")).toMatchObject({
+    status: "failed",
+    actual: [sample.points[0], "missing outline", sample.points[2]],
+  });
 }, 15000);

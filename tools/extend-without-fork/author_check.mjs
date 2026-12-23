@@ -83,21 +83,46 @@ export const samples = [
 ];
 
 const errors = (r) => r.diagnostics.filter((d) => d.severity === "error").map((d) => d.code);
-// Everything the element drew, read from annotate's element tags. Only a furniture polygon is
-// measured. Anything else is listed by layer and shape, so the row cannot pass without it.
+const list = (v) => (Array.isArray(v) ? v : [v]);
+const at = (p) => `${p.x},${p.y}`;
+// Everything the element drew, read from annotate's element tags. A furniture polygon is measured,
+// and a furniture line where the sample's `points` is a list (`lines`). Anything else is listed by
+// layer and shape, so the row cannot pass without it.
 // Walls and elements an element derives draw under other tags, so their hooks alone fail the rows.
-const drawn = (r, element) => [
+const drawn = (r, element, lines) => [
   ...["yieldsWalls", "yieldsElements"].filter((k) => typeof element[k] === "function").map((k) => `unmeasured ${k}`),
   ...r.scene.nodes
     .filter((n) => n.elementKind === element.kind)
-    .map((n) =>
-      n.prim.t === "polygon" && n.layer === "furniture"
-        ? n.prim.pts.map((p) => `${p.x},${p.y}`).join(" ")
-        : `unmeasured ${n.layer} ${n.prim.t}`,
-    ),
+    .map((n) => {
+      if (n.layer === "furniture" && n.prim.t === "polygon") return n.prim.pts.map(at).join(" ");
+      if (n.layer === "furniture" && n.prim.t === "line" && lines) return `${at(n.prim.a)} ${at(n.prim.b)}`;
+      return `unmeasured ${n.layer} ${n.prim.t}`;
+    }),
 ];
 
-// These single-outline plans export one A-FURN LINE per edge. DXF y is up.
+// The shape of one SVG polygon or line, as the samples write it.
+const shape = (tag) =>
+  / points="([^"]+)"/.exec(tag)?.[1] ??
+  / x1="([^"]+)" y1="([^"]+)" x2="([^"]+)" y2="([^"]+)"/
+    .exec(tag)
+    ?.slice(1)
+    .join(",")
+    .replace(/^([^,]+,[^,]+),/, "$1 ");
+const marks = (svg) => svg.match(/<(?:polygon|line) [^>]*>/g) ?? [];
+// The annotated SVG names each mark's element. The plain one must hold the same mark, as often:
+// another element can draw the same outline.
+function inSvg(plainSvg, taggedSvg, wanted, id, kind) {
+  const bare = (tag) => tag.replace(/ data-[a-z-]+="[^"]*"/g, "");
+  const count = (tags, tag) => tags.filter((t) => t === tag).length;
+  const [plain, tagged] = [marks(plainSvg), marks(taggedSvg)];
+  const own = tagged.find(
+    (t) => shape(t) === wanted && t.includes(` data-arch-id="${id}"`) && t.includes(` data-arch-kind="${kind}"`),
+  );
+  if (!own) return plain.some((t) => shape(t) === wanted) ? "drawn by another element" : "missing outline";
+  return count(plain, bare(own)) < count(tagged.map(bare), bare(own)) ? "missing outline" : wanted;
+}
+
+// These plans export one A-FURN LINE per edge, and one per line. DXF y is up.
 function edges(dxf) {
   const entities = dxf.replaceAll("\r", "").split("\nENTITIES\n")[1].split("\n0\nENDSEC")[0];
   return entities
@@ -175,6 +200,9 @@ export function check(host, sample) {
   const target = (e) => e.id === id && e.kind === element.kind;
   const register = () => registration(host, opts.plugins, element, sample.replaces);
   const mode = sample.replaces ? "replacement" : "registration";
+  // A deliberate replacement of a built-in: without the plugin, the built-in reads the statement again.
+  const builtin = sample.replaces && host.createRegistry?.().order.includes(sample.replaces);
+  const several = Array.isArray(points);
   const reg = probe(mode, "registerElement createRegistry", true, [], register);
   const blocked = reg.status !== "verified" && "registration not verified";
   let result;
@@ -188,7 +216,7 @@ export function check(host, sample) {
   }
   function outline(source) {
     const r = host.compile(source, tagged);
-    return errors(r).length ? errors(r) : drawn(r, element);
+    return errors(r).length ? errors(r) : drawn(r, element, several);
   }
   function dependencies() {
     const { ok, depends } = host.describe(success, { ...opts, facts: ["depends"] });
@@ -205,39 +233,69 @@ export function check(host, sample) {
     const a = host.planToJson(success, opts);
     const b = host.planToJson(plain, opts);
     if (!a.json || !b.json || errors(a).length || errors(b).length) return "invalid projection";
+    if (builtin) return [JSON.stringify(a.json).includes(JSON.stringify(id)) ? "in the document" : "missing", id];
     const loss = a.dropped?.find((d) => d.clause === "extension" && d.text === element.keyword && d.ids?.includes(id));
     return [same(a.json, b.json) ? "same document" : "different", loss ? id : "unreported"];
   }
-  const svg = () =>
-    [...result.svg.matchAll(/<polygon points="([^"]+)"/g)].find((m) => m[1] === points)?.[1] ?? "missing outline";
+  function svg() {
+    const tags = host.compile(success, tagged).svg;
+    const found = list(points).map((p) => inSvg(result.svg, tags, p, id, element.kind));
+    return several ? found : found[0];
+  }
   const dxf = () => edges(host.toDxf(result.scene));
-  const loop = points.split(" ").map((v, i, vs) => v + ">" + vs[(i + 1) % vs.length]);
+  const loop = list(points).flatMap((shape) => {
+    const vs = shape.split(" ");
+    return vs.length === 2 ? [vs.join(">")] : vs.map((v, i) => v + ">" + vs[(i + 1) % vs.length]);
+  });
   const lint = () => host.lint(success, opts).map((d) => d.code);
-  const omit = () => [errors(host.compile(success)), errors(host.compile(plain))];
-  const reject = () => errors(host.compile(refusal, opts));
+  function without() {
+    if (builtin)
+      return host.createRegistry().byKeyword.get(element.keyword) === sample.replaces ? "built-in" : "not restored";
+    // An unknown word can raise more than its E_PARSE: `marker (0,0)` also reads as an unknown component.
+    const codes = errors(host.compile(success));
+    return codes.includes("E_PARSE") ? ["E_PARSE"] : codes;
+  }
+  const omit = () => [without(), errors(host.compile(plain))];
+  // One mistake can be reported once per dimension. What counts is that nothing else is.
+  const reject = () => [...new Set(errors(host.compile(refusal, opts)))];
   const compiled = probe("compile", "compile", !!success, [], compile, blocked);
   const stop = compiled.status !== "verified" && "success plan did not compile";
   probe("parse", "resolvePlan", hook("parse"), [element.kind, id], identity, stop);
   probe("refusal", "compile", !!refusal, [sample.error], reject, blocked || (!refusal && "no refusal"));
   probe("lint", "lint", true, sample.lint ?? [], lint, stop);
-  const draw = probe("draw", "compile", hook("render"), [points], () => outline(success), stop);
+  const draw = probe("draw", "compile", hook("render"), list(points), () => outline(success), stop);
   // A placement that leaves the outline where it was cannot show that transform ran.
   const placement =
-    blocked || (!placed && "no placement") || (turned === points && "placement does not move the outline");
-  probe("transform", "compile", hook("transform"), [turned], () => outline(placed), placement);
-  const change = probe("edit", "compile", !!edit, [moved], () => outline(edit), blocked || (!edit && "no edit"));
+    blocked || (!placed && "no placement") || (same(turned, points) && "placement does not move the outline");
+  probe("transform", "compile", hook("transform"), list(turned), () => outline(placed), placement);
+  const change = probe("edit", "compile", !!edit, list(moved), () => outline(edit), blocked || (!edit && "no edit"));
   const noChange =
-    (draw.status !== "verified" || change.status !== "verified" || moved === points) && "no verified geometry change";
+    (draw.status !== "verified" || change.status !== "verified" || same(moved, points)) &&
+    "no verified geometry change";
   const noParam = noChange || (!param && hook("reads") && "no parameter edit");
-  const reads = probe("reads", "describe", hook("reads"), param ? [param] : "reads-undeclared", dependencies, noParam);
+  const reads = probe(
+    "reads",
+    "describe",
+    hook("reads"),
+    param ? [...list(param)].sort() : builtin && !hook("reads") ? [] : "reads-undeclared",
+    dependencies,
+    noParam,
+  );
   if (!hook("reads") && reads.actual === "reads-undeclared") reads.status = "not supported";
   const lock = () => [success, edit].map(lockOn);
   probe("lock", "impact", !!id, [[], ["E_LOCKED_ELEMENT_CHANGED"]], lock, noChange);
   probe("SVG", "compile", !!points, points, svg, stop);
   probe("DXF", "toDxf", !!points, loop, dxf, stop);
   const noTwin = stop || (!plain && "no plain twin");
-  probe("projection loss", "planToJson", !!plain, ["same document", id], projection, noTwin);
-  probe("omit plugin", "compile", !!plain, [["E_PARSE"], []], omit, noTwin);
+  probe(
+    "projection loss",
+    "planToJson",
+    !!plain,
+    [builtin ? "in the document" : "same document", id],
+    projection,
+    noTwin,
+  );
+  probe("omit plugin", "compile", !!plain, [builtin ? "built-in" : ["E_PARSE"], []], omit, noTwin);
   return rows;
 }
 
