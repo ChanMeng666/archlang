@@ -127,6 +127,16 @@ describe("the generator's contract", () => {
     expect(out.some((l) => l.includes("test/helpers/none.ts"))).toBe(false);
   });
 
+  it.each([
+    'it("x", async () => { await import("../src/a.js") })',
+    'const item = { name: "a", load: () => import("../src/a.js") };',
+    '/* label */ import { a } from "../src/a.js";',
+  ])("finds an import after a closed string or comment: %s", (source) => {
+    const files = new Map(base);
+    files.set("test/z.test.ts", source);
+    expect(directImports("test/z.test.ts", files)).toEqual(["src/a.ts"]);
+  });
+
   it("does not count a specifier in a comment line or in a fixture string", () => {
     const files = new Map([
       ["src/a.ts", "export const a = 1;\n"],

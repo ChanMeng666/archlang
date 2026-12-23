@@ -96,6 +96,12 @@ describe("driftWanted", () => {
     }
   });
 
+  it("tracks the workspace seam allowlist and skips CommonJS files no generator reads", () => {
+    expect(driftWanted(["test/workspace-seams.allow.ts"], artifacts)).toBe(true);
+    expect(driftWanted(["test/x.cts"], artifacts)).toBe(false);
+    expect(driftWanted(["packages/mcp/test/x.cjs"], artifacts)).toBe(false);
+  });
+
   it("runs for a generated file under a test folder (the hook's table of GENERATORS)", () => {
     // test/local-gate-hook.test.ts holds that table to GENERATORS.
     expect(artifacts.size).toBeGreaterThan(20);
