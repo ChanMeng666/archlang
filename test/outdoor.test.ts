@@ -19,9 +19,6 @@ import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan, lint, planToJson, toDxf } from "../src/index.js";
 import { renderAscii } from "../src/backends/ascii.js";
 import { OUTDOOR_KINDS } from "../src/ast.js";
-import { evaluationSteps, resolveAll } from "../src/ir.js";
-import { parse } from "../src/parser.js";
-import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { pointInPolygon } from "../src/geometry/polygon.js";
 import { FLOOR_PATTERNS, GROUND_MATERIALS, hatchPattern, hatchTileMm } from "../src/hatches.js";
 import { EXTRA_THIN_RATIO } from "../src/scene.js";
@@ -237,13 +234,6 @@ describe("outdoor balcony — the railing is derived from the walls", () => {
   it("`rail <edges>` overrides the derivation outright", () => {
     const src = against().replace("size 3000x1500", "size 3000x1500 rail top");
     expect(describePlan(src).outdoor![0]!.rail).toEqual(["top"]);
-  });
-
-  it("charges for each written balcony edge before removing repeats", () => {
-    const source = (n: number) => against().replace("3000x1500", "3000x1500 rail" + " top".repeat(n));
-    const steps = (n: number) => evaluationSteps(resolveAll(parse(source(n), BUILTIN_REGISTRY).plan!));
-    expect(describePlan(source(64)).outdoor).toEqual(describePlan(source(1)).outdoor);
-    expect(steps(64) - steps(1)).toBeGreaterThanOrEqual(63);
   });
 
   it("points a bare balcony rail at the clause, leaving the following room alone", () => {

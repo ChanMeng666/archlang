@@ -65,7 +65,6 @@
  * keeps it right when the polygon balcony that is deferred by name arrives). `rail
  * <edges>` overrides the derivation outright; on any other kind it is `E_OUTDOOR_RAIL`,
  * refused rather than ignored, the `E_DOOR_KIND_CLAUSE` precedent.
- * The step meter charges each written balcony rail edge before validation and deduplication.
  */
 
 import type { ExprPoint, OutdoorKind, OutdoorNode, Point, RailEdge, RailSide } from "../ast.js";
@@ -87,7 +86,7 @@ import {
   polygonSelfIntersects,
   rectRing,
 } from "../geometry/polygon.js";
-import { chargeSteps, closest, standingWalls } from "../expr.js";
+import { closest, standingWalls } from "../expr.js";
 import { patternId } from "../hatches.js";
 import { SIDE_NORMAL } from "../algebra/d4.js";
 import { MAX_RAIL_POSTS, railRun } from "./glyph-lib.js";
@@ -526,7 +525,6 @@ export const outdoor: ElementDef = {
     // without its balustrade), so the empty list is a value and not a fall-through.
     if (n.rail) {
       const words = n.rail;
-      chargeSteps(words.length);
       const bad = words.filter((w) => !(RAIL_EDGES as readonly string[]).includes(w));
       if (bad.length > 0) {
         ctx.diag({
