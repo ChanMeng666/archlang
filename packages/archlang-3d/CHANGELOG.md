@@ -21,13 +21,14 @@
 - A wing's roof now meets the main roof at two valleys, with no gap between them (card RM9.314, #1731, #1734). The
   planes are the core's own (`roofValleys`; an older core leaves each roof as declared): the wing runs on to the
   main roof, the main roof is open between the valleys, and the walls at the junction and a door in them follow the
-  wing. A 25 mm board closes the main roof's end under the wing's eaves (`roof-cheek-board-default`). The roof plan
-  draws the valleys as thin solid lines and no longer says the meeting is not declared. The ledger lists each valley
+  wing. A 25 mm board closes the main roof's end under the wing's eaves (`roof-cheek-board-default`); over a main
+  wall that ends lower, the wall line is closed as far as the wing's own wall. The roof plan draws the valleys as
+  thin solid lines and no longer says the meeting is not declared. The ledger lists each valley
   (`roof-valley-from-planes`), and Scene3D v1 names the new edges `valley` and `cheek` in `RoofPlane.edges`. A plan
   without such a wing builds the same Mesh3D and GLB as before. A wing as high as the main ridge is still drawn as
   declared. A roof window that reaches past the wing's eaves line or a valley is left out and listed
   (`roof-window-under-wing-omitted`). A roof plan with six or more wings on one side of a house can pass the limit
-  on its work and be refused.
+  on its work and be refused. A joined wing names its own wall in `Roof.wall`.
 - An attic's floor slab and its finish no longer stand out of the roof carried onto the storey from below (card
   RM9.380, #1731). In that issue's plan the slab came out by up to 150 mm at its four corners and the finish by up
   to 5 mm along the eaves. There the slab now stops at the roof's underside and the finish in the middle of

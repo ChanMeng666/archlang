@@ -2184,6 +2184,7 @@ function levelNodes(
     for (const p of parts) node("roof", r.id, i, p.shells, { form: r.form }, p.part);
     if (r.planes.some((p) => p.edges.includes("cheek"))) {
       const walls = lv.walls.map((w) => ({
+        id: w.id,
         plan: w.footprint,
         ...(following.has(w.id) ? {} : { top: wallHeight.get(w.id) ?? w.height }),
       }));

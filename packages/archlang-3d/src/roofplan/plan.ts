@@ -1119,7 +1119,7 @@ export function roofPlan(
     };
   }
   const { cand, meet: meeting } = counted;
-  const joined = joinedRoofs(hiders);
+  const joined = joinedRoofs(hiders, slots);
 
   const lines: RoofLine[] = [];
   const windows: RoofPlan["windows"] = [];
@@ -1385,8 +1385,8 @@ export function roofPlan(
   };
 }
 
-/** The roofs each roof meets in a valley. A valley edge names its roof once, so a pair is found by one lookup per edge. */
-function joinedRoofs(hiders: readonly Hider[]): Map<number, Set<number>> {
+/** The roofs each roof meets in a valley of its storey. A pair is found by one lookup per valley edge. */
+function joinedRoofs(hiders: readonly Hider[], slots: readonly RoofSlot[]): Map<number, Set<number>> {
   const out = new Map<number, Set<number>>();
   const valleyOf = new Map<string, number>();
   const add = (i: number, j: number): void => void out.set(i, (out.get(i) ?? new Set()).add(j));
@@ -1394,8 +1394,9 @@ function joinedRoofs(hiders: readonly Hider[]): Map<number, Set<number>> {
     h.edges?.forEach((word, e) => {
       if (word !== "valley") return;
       const ring = h.rings[0] as Pt[];
-      const key = [ring[e], ring[(e + 1) % ring.length]].map(String).sort().join(" ");
       const roof = h.roof as number;
+      const { level } = (slots[roof] as RoofSlot).ref;
+      const key = `${level} ${[ring[e], ring[(e + 1) % ring.length]].map(String).sort().join(" ")}`;
       const other = valleyOf.get(key);
       if (other === undefined) valleyOf.set(key, roof);
       else if (other !== roof) {

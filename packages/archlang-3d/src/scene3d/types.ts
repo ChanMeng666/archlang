@@ -302,7 +302,8 @@ export interface Roof {
   ring: Ring3;
   /**
    * A flat roof's own wall (card RM9.417): the id of the standing closed wall the outline runs parallel to all
-   * the way round, as `roof overhang` lays it. Absent when there is none, and on a pitched roof.
+   * the way round, as `roof overhang` lays it. Absent when there is none, and on a pitched roof, but for a wing
+   * that meets a main roof in valleys (card RM9.314).
    */
   wall?: string;
   provenance: Provenance;

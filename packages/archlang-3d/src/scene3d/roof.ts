@@ -168,7 +168,7 @@ function gapRound(roof: ReturnType<typeof facesOf>, wall: ReturnType<typeof face
 }
 
 /**
- * The closed wall a flat roof's outline is offset from (card RM9.417). The core keeps the wall a `roof
+ * The closed wall a flat roof's outline (card RM9.417), or a joined wing's, is offset from. The core keeps the wall a `roof
  * overhang` names to itself, so it is read off the two rings, which the core makes parallel; of two walls
  * the outline is parallel to (one inside the other) it is the nearer.
  */
@@ -184,8 +184,41 @@ export function wallUnder(r: RRoof, walls: readonly RWall[]): string | undefined
 }
 
 /** A roof's planes as the plan declares them, whatever wing meets it. */
-export const declaredPlanes = (r: RRoof): RoofPlane[] =>
+const declaredPlanes = (r: RRoof): RoofPlane[] =>
   (r.surfaces ?? []).flatMap((s) => (s.kind === "roof" ? (planeOf(s, r, undefined) ?? []) : []));
+
+/**
+ * A main roof's planes open only under the wings of `kept`, for a storey the other wings joined to it are not carried
+ * onto (card RM9.314): where one of those stood, the face runs down to its eave again. The planes as declared when a
+ * wing's part does not lie between two cheeks, so that its foot on the eave is not known.
+ */
+export function planesUnder(r: RRoof, valleys: RoofValleys, kept: readonly RRoof[]): RoofPlane[] {
+  const joined = valleys.surfaces.get(r);
+  const own = valleys.meetings.filter((m) => m.main === r);
+  const [stay, gone] = [own.filter((m) => kept.includes(m.wing)), own.filter((m) => !kept.includes(m.wing))];
+  if (!joined || !stay.length) return declaredPlanes(r);
+  const met = { valleys: stay.flatMap((m) => m.valleys), cheeks: stay.flatMap((m) => m.cheeks) };
+  const out: RoofPlane[] = [];
+  for (const s of joined) {
+    if (s.kind !== "roof") continue;
+    let surface = s;
+    for (const m of gone) {
+      const n = surface.ring.length;
+      const edge = (k: number): [P, P] => [surface.ring[k % n] as P, surface.ring[(k + 1) % n] as P];
+      const part = (k: number): boolean => onSeam(...edge(k), m.valleys) || onSeam(...edge(k), m.cheeks);
+      const from = surface.ring.findIndex((_, k) => part(k) && !part(k + n - 1));
+      if (from < 0) continue;
+      let count = 1;
+      while (count < n && part(from + count)) count++;
+      if (!onSeam(...edge(from), m.cheeks) || !onSeam(...edge(from + count - 1), m.cheeks)) return declaredPlanes(r);
+      const keep = surface.ring.flatMap((_, k) => ((k - from + n) % n > 0 && (k - from + n) % n < count ? [] : [k]));
+      surface = { ...surface, ring: keep.map((k) => surface.ring[k] as P), z: keep.map((k) => surface.z[k] as number) };
+    }
+    const plane = planeOf(surface, r, met);
+    if (plane) out.push(plane);
+  }
+  return out;
+}
 
 /** A resolved roof → its Scene3D record: its declared planes, else the flat roof the preview lays. */
 export function roofOf(
@@ -247,11 +280,14 @@ export function roofOf(
     });
   if ((r.surfaces ?? []).some((s) => s.kind === "ceiling"))
     row({ field: "ceiling", value: "not shown", provenance: "default", rule: "roof-lining-not-shown" });
+  // A wing's own wall is where the main wall under its eaves stops being the house's outside.
+  const wall = meetings.some((m) => m.wing === r) ? wallUnder(r, walls) : undefined;
   return {
     id: r.id,
     source,
     form: r.edges ? "edges" : declared.some((s) => s.ridge) ? "gable" : "mono",
     ring,
+    ...(wall ? { wall } : {}),
     provenance: "authored",
     planes,
     fields: { form: "authored", eaves: unwritten ? "default" : "authored", planes: "derived" },

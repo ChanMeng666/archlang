@@ -397,9 +397,13 @@ const RUNS_ON = Math.sin(Math.PI / 12);
  * lines cross; a boarded one that runs on from a bare one (a verge past the end of a wall) steps in
  * square at the vertex instead, so its board keeps its thickness and the bare edge its whole slab. A join
  * is drawn in by nothing, so two planes that share it keep sharing it, and their boards meet on it.
- * `undefined` when the plane is too small for its boards.
+ * `turned` are the edges the boards beside them leave no length, `out` the ones that end outside the plane: with
+ * either, the plane is too small for its boards.
  */
-function drawnIn(p: RoofPlane, boarded: (k: number) => boolean): Array<[Pt, Pt]> | undefined {
+function drawnIn(
+  p: RoofPlane,
+  boarded: (k: number) => boolean,
+): { edges: Array<[Pt, Pt]>; turned: number[]; out: number[] } {
   const n = p.ring.length;
   const ccw = area2(p.ring) > 0 ? 1 : -1;
   /** Edge `k`'s unit direction, and how far it is drawn in, to its left. */
@@ -430,11 +434,34 @@ function drawnIn(p: RoofPlane, boarded: (k: number) => boolean): Array<[Pt, Pt]>
   // Every edge must keep its direction and every vertex stay in the plane, or the boards overlap. A
   // vertex drawn in along a slanting hip is rounded, so it may lie a hair off its plane's ring.
   const inside = (q: Pt): boolean => where(q, p.ring) !== false || toRing(q, p.ring) <= ON_LINE_UM;
-  const kept = edges.every(([q, r], k) => {
+  const turned: number[] = [];
+  const out: number[] = [];
+  edges.forEach(([q, r], k) => {
     const { d } = line(k);
-    return inside(q) && inside(r) && d[0] * (r[0] - q[0]) + d[1] * (r[1] - q[1]) > 0;
+    if (d[0] * (r[0] - q[0]) + d[1] * (r[1] - q[1]) <= 0) turned.push(k);
+    else if (!inside(q) || !inside(r)) out.push(k);
   });
-  return kept ? edges : undefined;
+  return { edges, turned, out };
+}
+
+/**
+ * The inner lines of a plane's boarded edges, and the edges that go without a board. Beside a wing a main plane can
+ * end in a strip, or at a cheek, narrower than a board: the edges next to that one stay bare and the rest keep
+ * theirs. The plane is drawn in at most three times, however many wings stand against it: a second time without
+ * those, a third without any edge that still fails. No `edges` when it is too small even then.
+ */
+export function boardsOf(p: RoofPlane): { edges?: Array<[Pt, Pt]>; bare: ReadonlySet<number> } {
+  const n = p.ring.length;
+  const bare = new Set<number>();
+  const outer = (k: number): boolean => p.edges[k] === "eave" || p.edges[k] === "verge";
+  for (let pass = 0; pass < 3; pass++) {
+    const { edges, turned, out } = drawnIn(p, (k) => outer(k) && !bare.has(k));
+    if (!turned.length && !out.length) return { edges, bare };
+    if (!p.edges.includes("cheek")) break;
+    const beside = turned.flatMap((k) => [(k + n - 1) % n, (k + 1) % n]);
+    for (const k of pass === 0 && turned.length ? beside : [...beside, ...turned, ...out]) if (outer(k)) bare.add(k);
+  }
+  return { bare: new Set() };
 }
 
 /** Charge the candidate scans and the edge pairs of each local split before doing it. One
@@ -510,29 +537,14 @@ export function roofParts(roof: Roof, e: number, cuts?: RoofCuts, openings: read
       if (!pieces) failed = true;
       return pieces?.flatMap(solid) ?? [];
     };
-    const outer = p.edges.flatMap((w, k) => (w === "eave" || w === "verge" ? [k] : []));
-    let bareEdges: readonly number[] = [];
-    const boarded = (k: number): boolean => outer.includes(k) && !bareEdges.includes(k);
-    const any = outer.length > 0;
-    let inner = any ? drawnIn(p, boarded) : undefined;
-    // Beside a wing the main plane can end in a strip narrower than a board: only the edges of that strip go without.
-    if (any && !inner && p.edges.includes("cheek"))
-      for (const [m, k] of outer.entries()) {
-        for (const less of [[k], ...outer.slice(m + 1).map((j) => [k, j])]) {
-          if (inner && less.length >= bareEdges.length) continue;
-          const kept = bareEdges;
-          bareEdges = less;
-          const next = drawnIn(p, boarded);
-          if (next) inner = next;
-          else bareEdges = kept;
-        }
-      }
-    edgesBare += bareEdges.length;
+    const any = p.edges.some((w) => w === "eave" || w === "verge");
+    const { edges: inner, bare: without } = any ? boardsOf(p) : { bare: new Set<number>() };
+    edgesBare += without.size;
     if (any && !inner) bare++;
     slabs.push({ part: `plane-${i}`, shells: build({ outer: inner ? inner.flat() : p.ring }) });
     if (!inner) return;
     p.ring.forEach((a, k) => {
-      if (!boarded(k)) return;
+      if ((p.edges[k] !== "eave" && p.edges[k] !== "verge") || without.has(k)) return;
       const j = (k + 1) % p.ring.length;
       const [from, to] = inner[k] as [Pt, Pt];
       const quad = { outer: [a, p.ring[j] as Pt, to, from] };
@@ -558,12 +570,13 @@ export function roofParts(roof: Roof, e: number, cuts?: RoofCuts, openings: read
  * valley: without a board one would look into the house there. Each is {@link ROOF_BOARD_MM} thick, on the wing's
  * side of the line, from the main slab's underside up to the wing's. It gives way to a wall that follows the roof
  * (`top` left out), which reaches the wing's underside itself, and stands on one that ends lower, at `top` (µm over
- * the floor). `left` counts the cheeks no board could be built for.
+ * the floor). Such a wall runs on from the line to the wing's own wall under nothing but the wing's eaves, so it is
+ * closed there in the same way, over its whole thickness. `left` counts the cheeks left open.
  */
 export function cheekBoards(
   roof: Roof,
   others: readonly Roof[],
-  walls: ReadonlyArray<{ plan: readonly Polygon[]; top?: number }>,
+  walls: ReadonlyArray<{ id: string; plan: readonly Polygon[]; top?: number }>,
   e: number,
 ): { shells: Shell[]; left: number } {
   const out = { shells: [] as Shell[], left: 0 };
@@ -581,8 +594,9 @@ export function cheekBoards(
       const move = (q: Pt): Pt => [Math.round(q[0] + (b[1] - a[1]) * w), Math.round(q[1] - (b[0] - a[0]) * w)];
       const quad: Polygon = { outer: [a, b, move(b), move(a)] };
       const mid: Pt = [0, 1].map((n) => quad.outer.reduce((t, q) => t + (q[n] as number), 0) / 4) as Pt;
-      const wing = others.flatMap((r) => r.planes ?? []).find((q) => where(mid, q.ring) !== false);
-      if (!wing) {
+      const host = others.find((r) => r.planes?.some((q) => where(mid, q.ring) !== false));
+      const wing = host?.planes?.find((q) => where(mid, q.ring) !== false);
+      if (!host || !wing) {
         out.left++;
         return;
       }
@@ -615,12 +629,49 @@ export function cheekBoards(
       }
       for (const poly of split.clear) board(poly);
       if (!split.under.length) return;
-      for (const { plan, top } of walls) {
+      // From the board on, the main wall has nothing over it but the wing's eaves, as far as the wing's own wall.
+      const face = wallFace(a, b, Math.sign(w), host.wall === undefined ? [] : walls.filter((o) => o.id === host.wall));
+      const strip = face && { outer: [move(a), move(b), face[1], face[0]] };
+      let open = false;
+      for (const o of walls) {
+        const { top } = o;
         if (top === undefined) continue;
-        for (const poly of split.under.flatMap((q) => cutUnder(q, plan, "roof")?.under ?? [])) board(poly, top);
+        const across = split.under.flatMap((q) => cutUnder(q, o.plan, "roof")?.under ?? []);
+        for (const poly of across) board(poly, top);
+        if (!across.length || strip === null) continue;
+        const rest = walls.flatMap((x) => (x === o ? [] : x.plan));
+        for (const q of o.plan) {
+          const under = strip && cutUnder(q, [strip], "roof")?.under;
+          const free = under?.map((u) => (rest.length ? cutUnder(u, rest, "roof")?.clear : [u]));
+          if (!free || free.includes(undefined)) open = true;
+          for (const u of free ?? []) for (const poly of u ?? []) board(poly, top);
+        }
       }
+      if (open) out.left++;
     });
   return out;
+}
+
+/**
+ * The line `a`-`b` moved out (to `side`, 1 the right of the way) to the nearest face of a wing's wall that runs along
+ * it: `null` when that is within a board's thickness, `undefined` when no face does.
+ */
+function wallFace(a: Pt, b: Pt, side: number, walls: ReadonlyArray<{ plan: readonly Polygon[] }>) {
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const [nx, ny] = [((b[1] - a[1]) / len) * side, (-(b[0] - a[0]) / len) * side];
+  const off = (q: Pt): number => (q[0] - a[0]) * nx + (q[1] - a[1]) * ny;
+  const along = walls
+    .flatMap((w) => w.plan.flatMap((q) => edgesOf(q.outer)))
+    .flatMap(([u, v]) => {
+      const run = Math.hypot(v[0] - u[0], v[1] - u[1]);
+      // `a`-`b` can be short, and its ends are rounded: over the wall's length that turns it by so much.
+      const slack = 2 * (1 + run / len);
+      return run > MM && Math.abs(off(u) - off(v)) <= Math.min(slack, run / 100) ? [Math.max(off(u), off(v))] : [];
+    });
+  if (!along.length) return undefined;
+  const d = Math.min(...along);
+  if (d <= ROOF_BOARD_MM * MM) return null;
+  return [a, b].map((q): Pt => [Math.round(q[0] + nx * d), Math.round(q[1] + ny * d)]) as [Pt, Pt];
 }
 
 /** One part of a wall as extruded, with absolute top heights and no roof on the sheltered part. */
