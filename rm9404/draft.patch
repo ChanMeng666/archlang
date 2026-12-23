@@ -1,7 +1,7 @@
 From cba2a6a732e56480dfd3e9b03b65c2a353828a2b Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 23 Dec 2026 18:28:39 +0000
-Subject: [PATCH] docs: state four behaviours the judge already had
+Subject: [PATCH 1/2] docs: state four behaviours the judge already had
 
 Missing outcomes, -0 in counts, unpaired surrogates and command errors.
 Each now has a test. No decision changes, so the protocol version stays.
@@ -132,6 +132,1048 @@ index ca7ecca..ffc8c46 100644
      def test_rejected_bytes(self):
          for data in (b"", b"{", b"\xff", b"\xef\xbb\xbf{}", b"[]", b"null", b'{"a":1,"a":2}',
                       b'{"a":1,"\\u0061":2}', b"[NaN]", b"Infinity", b"-Infinity",
+-- 
+2.43.0
+
+
+From 55f8d484575cd0f0047ac7afc37d08276c1ef380 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 18:32:55 +0000
+Subject: [PATCH 2/2] test: draft a second route for checking the judge
+
+Unfinished. One damage case in test_check_judge.py is not yet noticed.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01QiT6TpDLdhi8nFLEK2vzo2
+---
+ check_judge.py      | 828 ++++++++++++++++++++++++++++++++++++++++++++
+ test_check_judge.py | 182 ++++++++++
+ 2 files changed, 1010 insertions(+)
+ create mode 100644 check_judge.py
+ create mode 100644 test_check_judge.py
+
+diff --git a/check_judge.py b/check_judge.py
+new file mode 100644
+index 0000000..50a8082
+--- /dev/null
++++ b/check_judge.py
+@@ -0,0 +1,828 @@
++# Copyright 2026 Chan Meng and the Plan Handoff Bench contributors
++# SPDX-License-Identifier: Apache-2.0
++
++"""Check judge.py by a second route, using only Python's standard library.
++
++The judge looks each submitted record up by its identity and compares fields. This script starts
++at the other end. It holds the right results as places on the plan, worked out by hand from the
++four briefs, builds right and wrong plans from them, writes each plan down as a submission and
++sees what the judge says. Its own verdict asks one question about the whole plan: can these
++records be a description of a right result? The judge is called as a black box.
++
++See JUDGE-CHECK.md for the tables, the findings and what the result does not show.
++"""
++
++from collections import Counter, namedtuple
++from copy import deepcopy
++from fractions import Fraction
++from hashlib import sha256
++from itertools import combinations, permutations, product
++import json
++from pathlib import Path
++import re
++import sys
++import types
++
++
++ROOT = Path(__file__).resolve().parent
++SUITE_BYTES = (ROOT / "suite.json").read_bytes()
++
++# --- What the briefs ask for, worked out by hand -------------------------------------------------
++# An opening is written as the plan x of the edge it keeps and of its other edge, in millimetres:
++# level, kind, number, wall, label, kept edge, other edge, declared width.
++
++BEFORE = {
++    "door-edit": [
++        ("L1", "door", "01", "W1", "Entry", 350, 1150, 800),
++        ("L1", "door", "02", "W1", "Bath", 2750, 3550, 800),
++        ("L2", "door", "01", "W1", "Entry", 350, 1150, 800)],
++    # This wall starts at x = 6000 and runs left, so each opening is measured from the right.
++    "window-edit": [
++        ("L1", "window", "01", "W1", "Study", 5500, 4600, 900),
++        ("L1", "window", "02", "W1", "Hall", 3500, 2600, 900),
++        ("L1", "door", "01", "W1", "Garden", 1500, 600, 900),
++        ("L2", "window", "01", "W1", "Study", 5500, 4600, 900)],
++}
++AFTER = {
++    # 100 mm wider: the far edge of the L1 entry door moves from 1150 to 1250.
++    "door-edit": [("L1", "door", "01", "W1", "Entry", 350, 1250, 900),
++                  *BEFORE["door-edit"][1:]],
++    # 300 mm wider: the far edge of the L1 study window moves from 4600 to 4300.
++    "window-edit": [("L1", "window", "01", "W1", "Study", 5500, 4300, 1200),
++                    *BEFORE["window-edit"][1:]],
++}
++WALL_START = {"door-edit": 0, "window-edit": 6000}
++TOWARD_END = {"door-edit": 1, "window-edit": -1}
++
++ROOM = (0, 0, 3000, 2100)
++OBSTACLES = {"column": (0, 0, 300, 300), "sink": (1000, 1500, 2000, 2100),
++             "keepClear": (1000, 600, 2000, 1500)}
++SIDE = 600
++
++# L1 has W1 and W2 retained, and W3 demolished. L2 has W1 retained, and W2 and W3 new.
++WALLS = [("L1", 2, 0), ("L2", 1, 2)]
++
++
++def corner_is_legal(x, y):
++    """Where the lower left corner of a 600 x 600 appliance may stand.
++
++    The room leaves 0..2400 by 0..1500. The sink and its approach fill the middle from y = 600 up,
++    so a corner between x = 400 and x = 2000 must be at y = 0. The column blocks a corner that is
++    below 300 on both axes. What is left is a strip on each side and the line along the bottom.
++    """
++    left = 0 <= x <= 400 and 0 <= y <= 1500 and (x >= 300 or y >= 300)
++    right = 2000 <= x <= 2400 and 0 <= y <= 1500
++    bottom = y == 0 and 300 <= x <= 2400
++    return left or right or bottom
++
++
++# --- Plans ---------------------------------------------------------------------------------------
++# A plan is {"unit": True or None, "things": [...]}. None marks a fact the artifact does not show.
++# Lengths are millimetres. If the unit is None they are only the numbers as drawn.
++
++NAME = ("level", "kind", "number")
++FACTS = NAME + ("wall", "label", "edge", "width", "declared")
++
++
++def right_plan(task):
++    if task in AFTER:
++        things = [dict(zip(FACTS, (level, kind, number, wall, label, kept,
++                                   (other - kept) * TOWARD_END[task], declared)), stated=True)
++                  for level, kind, number, wall, label, kept, other, declared in AFTER[task]]
++    elif task == "sink-access":
++        things = [{"level": "L1", "box": (400, 600, 1000, 1200)}]
++    else:
++        things = [dict(zip(("level", "retained", "new"), row)) for row in WALLS]
++    return {"unit": True, "things": things}
++
++
++def one_scale(pairs):
++    """Can one positive scale turn every submitted number into the wanted one?"""
++    scales = {Fraction(wanted, got) if got else None for got, wanted in pairs}
++    return not scales or len(scales) == 1 and None not in scales and scales.pop() > 0
++
++
++def meaning(task, plan):
++    """'right', 'wrong' or 'unknown', from the plan as a whole.
++
++    Try every way to pair the records with the wanted things. If no pairing agrees with all that
++    is known, no way of filling the blanks gives a right result, so the plan is wrong.
++    """
++    things = plan["things"]
++    if task == "sink-access":
++        if len(things) != 1 or things[0]["level"] not in ("L1", None):
++            return "wrong"
++        box = things[0]["box"]
++        if box is None:
++            return "unknown"
++        scale = 1 if plan["unit"] else Fraction(SIDE, box[2] - box[0])
++        x0, y0, x1, y1 = (n * scale for n in box)
++        if (x1 - x0, y1 - y0) != (SIDE, SIDE) or not corner_is_legal(x0, y0):
++            return "wrong"
++        return "unknown" if things[0]["level"] is None or not plan["unit"] else "right"
++    wanted = right_plan(task)["things"]
++    if len(things) != len(wanted):
++        return "wrong"
++
++    def fits(order):
++        lengths = []
++        for got, want in zip(things, order):
++            for fact, value in want.items():
++                if fact == "stated" or got[fact] is None or (
++                        fact == "declared" and not got["stated"]):
++                    continue
++                if fact in ("edge", "width") and not plan["unit"]:
++                    # Only distances from the wall start scale, not places.
++                    start, way = (WALL_START[task], TOWARD_END[task]) if fact == "edge" else (0, 1)
++                    lengths.append(((got[fact] - start) * way, (value - start) * way))
++                elif got[fact] != value:
++                    return False
++        return one_scale(lengths)
++
++    if not any(fits(order) for order in permutations(wanted)):
++        return "wrong"
++    blank = not plan["unit"] or any(None in thing.values() for thing in things)
++    return "unknown" if blank else "right"
++
++
++# --- Writing a plan down, and reading it back ----------------------------------------------------
++
++POWER = {"mm": 0, "cm": 1, "m": 3}
++Style = namedtuple("Style", "drawing declared spelling turn handle")
++PLAIN = Style("mm", ("mm",), 0, 0, "h")
++
++
++def spell(mm, unit, spelling):
++    """The same length as 350, 350.0 or 3500e-1, before the change of unit."""
++    sign, digits = "-" * (mm < 0), str(abs(mm))
++    if spelling == 2:
++        return f"{sign}{digits}{'0' * (mm != 0)}e{-POWER[unit] - 1}"
++    whole = digits.zfill(POWER[unit] + 1)
++    cut = len(whole) - POWER[unit]
++    fraction = whole[cut:].rstrip("0") + "0" * spelling
++    return sign + whole[:cut] + ("." + fraction if fraction else "")
++
++
++def write(task, plan, style=PLAIN):
++    """One task result as JSON text."""
++    def length(mm, unit):
++        return None if mm is None else f"@{spell(mm, unit, style.spelling)}@"
++
++    result = {"task": task, "status": "submitted"}
++    if task != "wall-count":
++        result["unit"] = plan["unit"] and {"name": style.drawing, "source": "header"}
++    records = []
++    for n, thing in enumerate(plan["things"]):
++        if task == "wall-count":
++            records.append(thing)
++        elif task == "sink-access":
++            box = thing["box"]
++            records.append({"level": thing["level"],
++                            "rect": box and [length(v, style.drawing) for v in box]})
++        else:
++            unit = style.declared[n % len(style.declared)] if thing["stated"] else "mm"
++            edge = thing["edge"]
++            if edge is not None:
++                edge = (edge - WALL_START[task]) * TOWARD_END[task]
++            records.append({
++                "level": thing["level"], "class": thing["kind"], "id": thing["number"],
++                "handle": style.handle and f"{style.handle}{n}",
++                "wall": thing["wall"], "label": thing["label"],
++                "offset": length(edge, style.drawing),
++                "drawnWidth": length(thing["width"], style.drawing),
++                "declaredWidth": length(thing["declared"], unit),
++                "declaredUnit": thing["stated"] and {"name": unit, "source": "definition"}})
++    turn = style.turn % max(len(records), 1)
++    result[LIST[task]] = records[turn:] + records[:turn]
++    return re.sub('"@([^"@]*)@"', r"\1", json.dumps(result))
++
++
++LIST = {"door-edit": "openings", "window-edit": "openings", "sink-access": "dishwashers",
++        "wall-count": "counts"}
++
++
++def read(task, text):
++    """The plan that a task result describes. Unlike the judge, it works back to places."""
++    result = json.loads(text, parse_int=Fraction, parse_float=Fraction)
++
++    def length(value, unit):
++        return value if value is None or unit is None else value * 10 ** POWER[unit["name"]]
++
++    unit, things = result.get("unit"), []
++    for record in result[LIST[task]]:
++        if task == "wall-count":
++            things.append(record)
++        elif task == "sink-access":
++            box = record["rect"]
++            things.append({"level": record["level"],
++                           "box": box and tuple(length(v, unit) for v in box)})
++        else:
++            edge = length(record["offset"], unit)
++            if edge is not None:
++                edge = WALL_START[task] + TOWARD_END[task] * edge
++            stated = record["declaredUnit"]
++            things.append(dict(zip(FACTS, (
++                record["level"], record["class"], record["id"], record["wall"], record["label"],
++                edge, length(record["drawnWidth"], unit),
++                length(record["declaredWidth"], stated))), stated=stated and True))
++    return {"unit": True if unit or task == "wall-count" else None, "things": things}
++
++
++def same_plan(a, b):
++    """Equal up to the order of the things."""
++    rest = list(b["things"])
++    for thing in a["things"]:
++        if thing not in rest:
++            return False
++        rest.remove(thing)
++    return not rest and a["unit"] == b["unit"]
++
++
++def submission(*results):
++    return ('{"version": "phb-pilot-0.2", "suiteSha256": "%s", "producer": {"name": "check", '
++            '"version": "1", "track": "fixture"}, "results": [%s]}'
++            % (sha256(SUITE_BYTES).hexdigest(), ", ".join(results))).encode()
++
++
++# --- Asking the judge ----------------------------------------------------------------------------
++
++def load_judge(source=None):
++    """The judge's evaluate function. A test may pass altered source."""
++    module = types.ModuleType("judge_under_check")
++    module.__file__ = str(ROOT / "judge.py")
++    source = source or (ROOT / "judge.py").read_text(encoding="utf-8")
++    exec(compile(source, module.__file__, "exec"), module.__dict__)
++    return module.evaluate
++
++
++def phrase(item):
++    """One reported issue or gap as a line that can be written by hand in a table."""
++    who = "/".join("?" if part is None else part for part in item["object"])
++    words = [item.get("code", "gap"), who]
++    if "property" in item:
++        words.append(item["property"])
++    if "expected" in item:
++        words.append("%s>%s" % tuple(
++            "x".join(map(str, v)) if isinstance(v, list) else v
++            for v in (item["expected"], item["actual"])))
++    if "drawn" in item:
++        words.append(f"{item['drawn']}/{item['declared']}")
++    if "extentMm" in item:
++        words.append("%dx%d" % tuple(item["extentMm"]))
++    return " ".join(words)
++
++
++def ask(evaluate, task, text):
++    """The state and everything reported, in a fixed order."""
++    outcome = evaluate(submission(text))["outcomes"][task]
++    return outcome["state"], sorted(map(phrase, outcome.get("issues", []) + outcome.get("gaps", [])))
++
++
++# --- One change at a time ------------------------------------------------------------------------
++# origin says who made the mistake in the story: "tool" altered the plan itself, "reader" described
++# a right plan wrongly, "none" is another right plan. The judge cannot see it.
++
++Case = namedtuple("Case", "task name origin alter state report")
++
++
++def edit(n, **facts):
++    def alter(plan):
++        plan["things"][n].update(facts)
++    return alter
++
++
++def drop(n):
++    def alter(plan):
++        plan["things"][n] = None
++    return alter
++
++
++def add(**thing):
++    def alter(plan):
++        plan["things"].append(thing)
++    return alter
++
++
++def several(*steps):
++    def alter(plan):
++        for step in steps:
++            step(plan)
++    return alter
++
++
++def altered(task, *steps):
++    """A right plan after the steps. Removal waits, so a step can still find things by position."""
++    plan = deepcopy(right_plan(task))
++    for step in steps:
++        step(plan)
++    plan["things"] = [thing for thing in plan["things"] if thing is not None]
++    return plan
++
++
++def no_unit(plan):
++    """The numbers stay as drawn, but nothing says what they measure."""
++    plan["unit"] = None
++
++
++def opening_cases(task):
++    """Every fact of every opening, altered alone."""
++    for n, thing in enumerate(right_plan(task)["things"]):
++        who = "/".join(thing[part] for part in NAME)
++        offset = (thing["edge"] - WALL_START[task]) * TOWARD_END[task]
++        width = thing["width"]
++
++        def case(name, origin, alter, state, *report):
++            return Case(task, f"{who.replace('/', '-')}-{name}", origin, alter, state, report)
++
++        for step in (1, -1):
++            sign = "plus" if step > 0 else "minus"
++            yield case(f"moved-{sign}", "tool",
++                       edit(n, edge=thing["edge"] + step * TOWARD_END[task]), "fail",
++                       f"wrong-value {who} offset {offset}>{offset + step}")
++            yield case(f"resized-{sign}", "tool",
++                       edit(n, width=width + step, declared=width + step), "fail",
++                       f"wrong-value {who} drawnWidth {width}>{width + step}",
++                       f"wrong-value {who} declaredWidth {width}>{width + step}")
++            yield case(f"only-drawn-{sign}", "tool", edit(n, width=width + step), "fail",
++                       f"wrong-value {who} drawnWidth {width}>{width + step}",
++                       f"drawn-declared-mismatch {who} {width + step}/{width}")
++            yield case(f"only-declared-{sign}", "tool", edit(n, declared=width + step), "fail",
++                       f"wrong-value {who} declaredWidth {width}>{width + step}",
++                       f"drawn-declared-mismatch {who} {width}/{width + step}")
++        yield case("relabelled", "tool", edit(n, label="Store"), "fail",
++                   f"wrong-value {who} label {thing['label']}>Store")
++        yield case("other-wall", "tool", edit(n, wall="W2"), "fail", f"wrong-value {who} wall W1>W2")
++        for part, value in (("level", "L3"), ("number", "99")):
++            new = "/".join({**thing, part: value}[p] for p in NAME)
++            yield case(f"other-{part}", "tool", edit(n, **{part: value}), "fail",
++                       f"missing-object {who}", f"unexpected-object {new}")
++        yield case("removed", "tool", drop(n), "fail", f"missing-object {who}")
++        yield case("not-reported", "reader", drop(n), "fail", f"missing-object {who}")
++        for part, field in (("level", "level"), ("kind", "class"), ("number", "id")):
++            blank = "/".join("?" if p == part else thing[p] for p in NAME)
++            yield case(f"unread-{part}", "reader", edit(n, **{part: None}), "no-evidence",
++                       f"gap {blank} {field}", f"gap {who} record")
++        for fact, field in (("wall", "wall"), ("label", "label"), ("edge", "offset"),
++                            ("width", "drawnWidth"), ("declared", "declaredWidth"),
++                            ("stated", "declaredWidth")):
++            yield case(f"unread-{fact}", "reader", edit(n, **{fact: None}), "no-evidence",
++                       f"gap {who} {field}")
++
++
++def values(who, old, new):
++    return [f"wrong-value {who} {fact} {old}>{new}" for fact in ("drawnWidth", "declaredWidth")]
++
++
++def door_cases():
++    task = "door-edit"
++    door, bath, upper = "L1/door/01", "L1/door/02", "L2/door/01"
++    back = edit(0, width=800, declared=800)
++    yield Case(task, "right", "none", several(), "pass", ())
++    yield Case(task, "not-widened", "tool", back, "fail", values(door, 900, 800))
++    yield Case(task, "narrowed", "tool", edit(0, width=700, declared=700), "fail",
++               values(door, 900, 700))
++    yield Case(task, "widened-twice", "tool", edit(0, width=1000, declared=1000), "fail",
++               values(door, 900, 1000))
++    yield Case(task, "widened-about-centre", "tool", edit(0, edge=300), "fail",
++               [f"wrong-value {door} offset 350>300"])
++    yield Case(task, "widened-toward-start", "tool", edit(0, edge=250), "fail",
++               [f"wrong-value {door} offset 350>250"])
++    for n, who, name in ((1, bath, "neighbour"), (2, upper, "other-level")):
++        yield Case(task, f"widened-{name}-instead", "tool",
++                   several(back, edit(n, width=900, declared=900)), "fail",
++                   values(door, 900, 800) + values(who, 800, 900))
++    yield Case(task, "shared-definition-widened", "tool",
++               several(*(edit(n, width=900, declared=900) for n in (1, 2))), "fail",
++               values(bath, 800, 900) + values(upper, 800, 900))
++    yield Case(task, "numbers-swapped", "tool", several(edit(0, number="02"), edit(1, number="01")),
++               "fail", [f"wrong-value {door} label Entry>Bath", f"wrong-value {bath} label Bath>Entry",
++                        f"wrong-value {door} offset 350>2750", f"wrong-value {bath} offset 2750>350",
++                        *values(door, 900, 800), *values(bath, 800, 900)])
++    # The wall is 6000 long. Its other end is 6000 - 1250 = 4750 from the widened door.
++    yield Case(task, "measured-from-wall-end", "reader", edit(0, edge=4750), "fail",
++               [f"wrong-value {door} offset 350>4750"])
++    yield Case(task, "mm-called-cm", "reader",
++               several(edit(0, edge=3500, width=9000), edit(1, edge=27500, width=8000),
++                       edit(2, edge=3500, width=8000)), "fail",
++               [f"wrong-value {door} offset 350>3500", f"wrong-value {door} drawnWidth 900>9000",
++                f"drawn-declared-mismatch {door} 9000/900",
++                f"wrong-value {bath} offset 2750>27500", f"wrong-value {bath} drawnWidth 800>8000",
++                f"drawn-declared-mismatch {bath} 8000/800",
++                f"wrong-value {upper} offset 350>3500", f"wrong-value {upper} drawnWidth 800>8000",
++                f"drawn-declared-mismatch {upper} 8000/800"])
++    yield Case(task, "no-unit", "reader", no_unit, "no-evidence",
++               [f"gap {who} {fact}" for who in (door, bath, upper)
++                for fact in ("offset", "drawnWidth")])
++    new = dict(right_plan(task)["things"][1], number="03", label="Hall", edge=4500)
++    yield Case(task, "extra-door", "tool", add(**new), "fail", ["unexpected-object L1/door/03"])
++    yield Case(task, "extra-unnumbered-door", "tool", add(**{**new, "number": None}), "fail",
++               ["wrong-count openings 3>4", "gap L1/door/? id"])
++    yield from opening_cases(task)
++
++
++def window_cases():
++    task = "window-edit"
++    target, hall, garden, upper = "L1/window/01", "L1/window/02", "L1/door/01", "L2/window/01"
++    back = edit(0, width=900, declared=900)
++    yield Case(task, "right", "none", several(), "pass", ())
++    yield Case(task, "not-widened", "tool", back, "fail", values(target, 1200, 900))
++    yield Case(task, "narrowed", "tool", edit(0, width=600, declared=600), "fail",
++               values(target, 1200, 600))
++    yield Case(task, "widened-about-centre", "tool", edit(0, edge=5650), "fail",
++               [f"wrong-value {target} offset 500>350"])
++    yield Case(task, "widened-toward-start", "tool", edit(0, edge=5800), "fail",
++               [f"wrong-value {target} offset 500>200"])
++    for n, who, name in ((1, hall, "neighbour"), (2, garden, "door-same-number"),
++                         (3, upper, "other-level")):
++        yield Case(task, f"widened-{name}-instead", "tool",
++                   several(back, edit(n, width=1200, declared=1200)), "fail",
++                   values(target, 1200, 900) + values(who, 900, 1200))
++    yield Case(task, "shared-definition-widened", "tool",
++               several(*(edit(n, width=1200, declared=1200) for n in (1, 3))), "fail",
++               values(hall, 900, 1200) + values(upper, 900, 1200))
++    yield Case(task, "other-kind", "tool", edit(1, kind="door"), "fail",
++               [f"missing-object {hall}", "unexpected-object L1/door/02"])
++    # Measured from x = 0, the far edges of the L1 openings are at 4300, 2600 and 600.
++    yield Case(task, "measured-from-wall-end", "reader",
++               several(edit(0, edge=1700), edit(1, edge=3400), edit(2, edge=5400),
++                       edit(3, edge=1400)), "fail",
++               [f"wrong-value {target} offset 500>4300", f"wrong-value {hall} offset 2500>2600",
++                f"wrong-value {garden} offset 4500>600", f"wrong-value {upper} offset 500>4600"])
++    yield Case(task, "no-unit", "reader", no_unit, "no-evidence",
++               [f"gap {who} {fact}" for who in (target, hall, garden, upper)
++                for fact in ("offset", "drawnWidth")])
++    new = dict(right_plan(task)["things"][1], number="03", label="Loft")
++    yield Case(task, "extra-window", "tool", add(**new), "fail", ["unexpected-object L1/window/03"])
++    yield from opening_cases(task)
++
++
++def place(box, level="L1"):
++    return edit(0, box=box, level=level)
++
++
++def sink_cases():
++    task, me = "sink-access", "dishwasher"
++    yield Case(task, "right", "none", several(), "pass", ())
++    for name, x, y in (("right-other-side", 2000, 600), ("right-below-approach", 1200, 0),
++                       ("right-beside-column", 300, 0), ("right-above-column", 0, 300),
++                       ("right-top-left-corner", 0, 1500), ("right-top-right-corner", 2400, 1500)):
++        yield Case(task, name, "none", place((x, y, x + 600, y + 600)), "pass", ())
++    for name, box, report in (
++            ("into-approach", (401, 600, 1001, 1200), ["overlap keepClear 1x600"]),
++            ("into-approach-from-below", (1200, 1, 1800, 601), ["overlap keepClear 600x1"]),
++            ("into-sink-and-approach", (401, 1000, 1001, 1600),
++             ["overlap keepClear 1x500", "overlap sink 1x100"]),
++            ("into-column", (299, 299, 899, 899), ["overlap column 1x1"]),
++            ("through-left", (-1, 600, 599, 1200), [f"outside-room {me}"]),
++            ("through-right", (2401, 600, 3001, 1200), [f"outside-room {me}"]),
++            ("through-top", (0, 1501, 600, 2101), [f"outside-room {me}"]),
++            ("through-bottom", (2400, -1, 3000, 599), [f"outside-room {me}"]),
++            ("narrow", (400, 600, 999, 1200), [f"wrong-value {me} size 600x600>599x600"]),
++            ("deep", (400, 600, 1000, 1201), [f"wrong-value {me} size 600x600>600x601"]),
++            ("same-area", (0, 600, 400, 1500), [f"wrong-value {me} size 600x600>400x900"])):
++        yield Case(task, name, "tool", place(box), "fail", report)
++    yield Case(task, "other-level", "tool", place((400, 600, 1000, 1200), "L2"), "fail",
++               [f"wrong-value {me} level L1>L2"])
++    second = add(level="L1", box=(2000, 600, 2600, 1200))
++    yield Case(task, "removed", "tool", drop(0), "fail", [f"wrong-count {me} 1>0"])
++    yield Case(task, "not-reported", "reader", drop(0), "fail", [f"wrong-count {me} 1>0"])
++    yield Case(task, "second-appliance", "tool", second, "fail", [f"wrong-count {me} 1>2"])
++    yield Case(task, "reported-twice", "reader", add(level="L1", box=(400, 600, 1000, 1200)),
++               "fail", [f"wrong-count {me} 1>2"])
++    yield Case(task, "mm-called-cm", "reader", place((4000, 6000, 10000, 12000)), "fail",
++               [f"wrong-value {me} size 600x600>6000x6000", f"outside-room {me}"])
++    yield Case(task, "axes-swapped", "reader", place((600, 400, 1200, 1000)), "fail",
++               ["overlap keepClear 200x400"])
++    yield Case(task, "unread-level", "reader", edit(0, level=None), "no-evidence",
++               [f"gap {me} level"])
++    yield Case(task, "unread-box", "reader", edit(0, box=None), "no-evidence", [f"gap {me} rect"])
++    yield Case(task, "no-unit", "reader", no_unit, "no-evidence", [f"gap {me} rect"])
++
++
++def count_cases():
++    task = "wall-count"
++    yield Case(task, "right", "none", several(), "pass", ())
++    for name, origin, alter, report in (
++            ("demolished-as-retained", "tool", edit(0, retained=3), ["wrong-value L1 retained 2>3"]),
++            ("demolished-as-new", "tool", edit(0, new=1), ["wrong-value L1 new 0>1"]),
++            ("levels-swapped", "tool", several(edit(0, level="L2"), edit(1, level="L1")),
++             ["wrong-value L1 retained 2>1", "wrong-value L1 new 0>2",
++              "wrong-value L2 retained 1>2", "wrong-value L2 new 2>0"]),
++            ("phases-swapped", "tool", edit(1, retained=2, new=1),
++             ["wrong-value L2 retained 1>2", "wrong-value L2 new 2>1"]),
++            ("whole-building-on-one-level", "tool", several(edit(0, retained=3, new=2), drop(1)),
++             ["wrong-value L1 retained 2>3", "wrong-value L1 new 0>2", "missing-object L2"])):
++        yield Case(task, name, origin, alter, "fail", report)
++    for n, (level, retained, new) in enumerate(WALLS):
++        for phase, value in (("retained", retained), ("new", new)):
++            yield Case(task, f"{level}-{phase}-plus", "tool", edit(n, **{phase: value + 1}), "fail",
++                       [f"wrong-value {level} {phase} {value}>{value + 1}"])
++            if value:
++                yield Case(task, f"{level}-{phase}-minus", "tool", edit(n, **{phase: value - 1}),
++                           "fail", [f"wrong-value {level} {phase} {value}>{value - 1}"])
++            yield Case(task, f"{level}-unread-{phase}", "reader", edit(n, **{phase: None}),
++                       "no-evidence", [f"gap {level} {phase}"])
++        yield Case(task, f"{level}-other-level", "tool", edit(n, level="L3"), "fail",
++                   [f"missing-object {level}", "unexpected-object L3"])
++        yield Case(task, f"{level}-not-reported", "reader", drop(n), "fail",
++                   [f"missing-object {level}"])
++        yield Case(task, f"{level}-unread-level", "reader", edit(n, level=None), "no-evidence",
++                   ["gap ? level", f"gap {level} record"])
++
++
++CASES = {"door-edit": list(door_cases()), "window-edit": list(window_cases()),
++         "sink-access": list(sink_cases()), "wall-count": list(count_cases())}
++
++
++# --- Where the judge and the meaning part, and what is done about it ------------------------------
++# name: task, change, judge's state, meaning, group. JUDGE-CHECK.md explains the groups.
++
++DIVERGENCES = {
++    "unnumbered-wrong-label": ("window-edit", edit(1, number=None, label="Loft"),
++                               "no-evidence", "wrong", "blank-name"),
++    "unnumbered-wrong-width": ("window-edit", edit(1, number=None, width=901, declared=901),
++                               "no-evidence", "wrong", "blank-name"),
++    "unread-level-wrong-count": ("wall-count", edit(0, level=None, retained=3),
++                                 "no-evidence", "wrong", "blank-name"),
++    "no-unit-not-square": ("sink-access", several(place((400, 600, 1000, 1500)), no_unit),
++                           "no-evidence", "wrong", "no-unit"),
++    "no-unit-wrong-proportion": ("door-edit", several(edit(0, width=800, declared=800), no_unit,
++                                                      edit(0, declared=None)),
++                                 "no-evidence", "wrong", "no-unit"),
++    "copied-door": ("door-edit", add(**right_plan("door-edit")["things"][0]),
++                    "invalid", "wrong", "repeated-name"),
++    "bath-numbered-01": ("door-edit", edit(1, number="01"), "invalid", "wrong", "repeated-name"),
++}
++# How often each group appears when two changes are combined. A change here needs a new look.
++PAIR_DIVERGENCES = {
++    ("door-edit", "blank-name"): 76, ("door-edit", "no-unit"): 15,
++    ("door-edit", "repeated-name"): 2,
++    ("window-edit", "blank-name"): 84, ("window-edit", "no-unit"): 19,
++    ("window-edit", "repeated-name"): 2,
++    ("sink-access", "no-unit"): 12,
++    ("wall-count", "blank-name"): 10, ("wall-count", "repeated-name"): 1}
++
++
++def group_of(task, plan, state, truth):
++    """None if judge and meaning agree, a known group, or the kind of error."""
++    if (state, truth) in (("pass", "right"), ("fail", "wrong"), ("no-evidence", "unknown")):
++        return None
++    if state == "pass":
++        return "FALSE ACCEPT"
++    if truth != "wrong":
++        return "FALSE REJECT"
++    key = NAME if task in AFTER else ("level",)
++    names = [tuple(thing[part] for part in key) for thing in plan["things"]]
++    if state == "invalid" and any(None not in n and c > 1 for n, c in Counter(names).items()):
++        return "repeated-name"
++    if state == "no-evidence" and task != "sink-access" and any(None in n for n in names):
++        return "blank-name"
++    if state == "no-evidence" and not plan["unit"]:
++        return "no-unit"
++    return "UNEXPLAINED"
++
++
++def blame(made, described, task, state):
++    """Whose mistake it is, given the plan that was made and the plan that was submitted."""
++    found = set()
++    if meaning(task, made) == "wrong":
++        found.add("tool")
++    if not same_plan(made, described):
++        found.add("reader")
++    if group_of(task, described, state, meaning(task, described)) in (
++            "FALSE ACCEPT", "FALSE REJECT", "UNEXPLAINED"):
++        found.add("judge")
++    return found
++
++
++# --- The checks. Each yields one line per problem -------------------------------------------------
++
++def check_premises(evaluate, suite=None):
++    """The hand-made tables start from the facts in suite.json. The judge is not involved."""
++    tasks = {t["id"]: t for t in (suite or json.loads(SUITE_BYTES))["tasks"]}
++    for task, rows in BEFORE.items():
++        start = {w["level"]: w["start"][0] for w in tasks[task]["walls"]}
++        way = {w["level"]: 1 if w["end"][0] > w["start"][0] else -1 for w in tasks[task]["walls"]}
++        given = [(o["level"], o["class"], o["id"], o["wall"], o["label"],
++                  start[o["level"]] + way[o["level"]] * o["offset"],
++                  start[o["level"]] + way[o["level"]] * (o["offset"] + o["drawnWidth"]),
++                  o["declaredWidth"]) for o in tasks[task]["openings"]]
++        if given != rows:
++            yield f"{task}: suite.json no longer matches the table"
++        grown = tasks[task]["intent"]["widenBy"]
++        if AFTER[task][0][-1] - rows[0][-1] != grown or \
++                abs(AFTER[task][0][6] - rows[0][6]) != grown:
++            yield f"{task}: the edit in the table is not the one asked for"
++    sink = tasks["sink-access"]
++    given = {o["id"]: tuple(o["rect"]) for o in sink["fixed"]}
++    given["keepClear"] = tuple(sink["keepClear"])
++    if (given, tuple(sink["room"]), sink["intent"]["size"], sink["intent"]["count"]) != \
++            (OBSTACLES, ROOM, [SIDE, SIDE], 1):
++        yield "sink-access: suite.json no longer matches the table"
++    tally = Counter((w["level"], w["phase"]) for w in tasks["wall-count"]["walls"])
++    if tally != {("L1", "retained"): 2, ("L1", "demolished"): 1, ("L2", "retained"): 1,
++                 ("L2", "new"): 2}:
++        yield "wall-count: suite.json no longer matches the table"
++
++
++def styles():
++    """Three drawing units by three declared units, with spelling, order and handles turned too."""
++    for n, (drawing, declared) in enumerate(product(POWER, POWER)):
++        yield Style(drawing, (declared,), n % 3, n, ("x", None, "same")[n // 3])
++    yield Style("m", ("cm", "mm", "m"), 1, 1, "y")
++
++
++def check_readback(evaluate, writer=write):
++    """This script's own writer and reader lose nothing, so a surprise is not theirs."""
++    for cases in CASES.values():
++        for case in cases:
++            plan = altered(case.task, case.alter)
++            for style in (PLAIN, *styles()):
++                if not plan["unit"] and style.drawing != "mm":
++                    continue  # Without a unit, other numbers are another plan.
++                if not same_plan(read(case.task, writer(case.task, plan, style)), plan):
++                    yield f"{case.task}/{case.name}: not read back as written, {style}"
++
++
++def check_single(evaluate):
++    """One change: the state, and exactly the objects and facts that the table names."""
++    wanted = {"pass": "right", "fail": "wrong", "no-evidence": "unknown"}
++    for cases in CASES.values():
++        for case in cases:
++            plan = altered(case.task, case.alter)
++            if meaning(case.task, plan) != wanted[case.state]:
++                yield f"{case.task}/{case.name}: table and whole-plan reading differ"
++            got = ask(evaluate, case.task, write(case.task, plan))
++            if got != (case.state, sorted(case.report)):
++                yield f"{case.task}/{case.name}: expected {case.state} {sorted(case.report)}, got {got}"
++
++
++def check_same_plan(evaluate):
++    """The same plan in other units, spellings, handles and orders gets the same answer."""
++    for cases in CASES.values():
++        for case in cases:
++            plan = altered(case.task, case.alter)
++            first = ask(evaluate, case.task, write(case.task, plan))
++            for style in styles():
++                if ask(evaluate, case.task, write(case.task, plan, style)) != first:
++                    yield f"{case.task}/{case.name}: answer depends on {style}"
++    for task, name in (("door-edit", "right"), ("door-edit", "numbers-swapped"),
++                       ("window-edit", "right"), ("window-edit", "other-kind"),
++                       ("wall-count", "right"), ("wall-count", "levels-swapped")):
++        case, = (c for c in CASES[task] if c.name == name)
++        plan = altered(task, case.alter)
++        first = ask(evaluate, task, write(task, plan))
++        for order in permutations(plan["things"]):
++            if ask(evaluate, task, write(task, {**plan, "things": list(order)})) != first:
++                yield f"{task}/{name}: answer depends on the order"
++
++
++def cells(box, axis):
++    return set(range(box[axis], box[axis + 2]))
++
++
++def check_positions(evaluate):
++    """The appliance at every critical corner, one millimetre either side."""
++    xs = sorted({n + d for n in (0, 300, 400, 1200, 2000, 2400) for d in (-1, 0, 1)})
++    ys = sorted({n + d for n in (0, 300, 900, 1500) for d in (-1, 0, 1)})
++    for x, y in product(xs, ys):
++        box = (x, y, x + SIDE, y + SIDE)
++        report = []
++        if any(cells(box, axis) - cells(ROOM, axis) for axis in (0, 1)):
++            report.append("outside-room dishwasher")
++        for name, other in OBSTACLES.items():
++            shared = [len(cells(box, axis) & cells(other, axis)) for axis in (0, 1)]
++            if all(shared):
++                report.append("overlap %s %dx%d" % (name, *shared))
++        if corner_is_legal(x, y) == bool(report):
++            yield f"sink-access at {x},{y}: the two hand methods differ"
++        plan = altered("sink-access", place(box))
++        expected = ("fail" if report else "pass", sorted(report))
++        got = ask(evaluate, "sink-access", write("sink-access", plan))
++        if got != expected:
++            yield f"sink-access at {x},{y}: expected {expected}, got {got}"
++
++
++def check_pairs(evaluate, tally=None):
++    """Two changes at once, against the whole-plan reading. Known disagreements are counted."""
++    tally = Counter() if tally is None else tally
++    for task, cases in CASES.items():
++        for a, b in combinations([c for c in cases if c.name != "right"], 2):
++            try:
++                plan = altered(task, a.alter, b.alter)
++            except AttributeError:
++                continue  # The second change needs an object that the first one removed.
++            truth = meaning(task, plan)
++            state, _ = ask(evaluate, task, write(task, plan))
++            group = group_of(task, plan, state, truth)
++            tally[task, "plans"] += 1
++            tally[task, truth] += 1
++            if group:
++                tally[task, group] += 1
++                if group not in ("blank-name", "no-unit", "repeated-name"):
++                    yield f"{task}/{a.name}+{b.name}: {group}, {truth} but {state}"
++    found = {key: n for key, n in tally.items()
++             if key[1] in ("blank-name", "no-unit", "repeated-name")}
++    if found != PAIR_DIVERGENCES:
++        yield f"known disagreements changed: {found}"
++
++
++def check_divergences(evaluate):
++    """Each recorded disagreement still happens, for the recorded reason."""
++    for name, (task, alter, state, truth, group) in DIVERGENCES.items():
++        plan = altered(task, alter)
++        got = ask(evaluate, task, write(task, plan))[0]
++        if (got, meaning(task, plan), group_of(task, plan, got, truth)) != (state, truth, group):
++            yield f"{task}/{name}: recorded {state}, meaning {truth}; got {got}"
++
++
++def check_blame(evaluate):
++    """The same bytes can come from a tool's mistake or a reader's, and two mistakes can hide."""
++    for task, tool, reader in (("door-edit", "L1-door-02-removed", "L1-door-02-not-reported"),
++                               ("sink-access", "removed", "not-reported")):
++        cases = {c.name: c for c in CASES[task]}
++        right = right_plan(task)
++        made, told = altered(task, cases[tool].alter), altered(task, cases[reader].alter)
++        if write(task, made) != write(task, told):
++            yield f"{task}: the two submissions should be the same bytes"
++        state, _ = ask(evaluate, task, write(task, told))
++        if state != "fail" or blame(made, made, task, state) != {"tool"} \
++                or blame(right, told, task, state) != {"reader"}:
++            yield f"{task}: tool and reader mistakes are not told apart, or the judge is wrong"
++    task = "door-edit"
++    made = altered(task, edit(0, width=800, declared=800))
++    state, _ = ask(evaluate, task, write(task, right_plan(task)))
++    if state != "pass" or blame(made, right_plan(task), task, state) != {"tool", "reader"}:
++        yield "door-edit: a reader that reports the wanted width hides an edit that was not made"
++
++
++# Decided by the form of the submission. The plan has no say in it.
++FORM_ONLY = {("forged-success", "door-edit"): "invalid", ("omitted-task", "window-edit"): "missing",
++             ("declined-task", "sink-access"): "unsupported"}
++
++
++def check_examples(evaluate):
++    """The repository's own examples, read back to plans."""
++    for path in sorted((ROOT / "examples").rglob("*.json")):
++        if path.stem == "forged-score":
++            continue  # The whole file is rejected for its form.
++        data = path.read_bytes()
++        outcomes = evaluate(data)["outcomes"]
++        results = {r["task"]: r for r in json.loads(data, parse_float=lambda s: f"@{s}@")["results"]}
++        for task, outcome in outcomes.items():
++            state = outcome["state"]
++            if (path.stem, task) in FORM_ONLY:
++                if state != FORM_ONLY[path.stem, task]:
++                    yield f"{path.stem}/{task}: got {state}"
++                continue
++            plan = read(task, re.sub('"@([^"@]*)@"', r"\1", json.dumps(results[task])))
++            group = group_of(task, plan, state, meaning(task, plan))
++            if group:
++                yield f"{path.stem}/{task}: {group}, got {state}"
++
++
++CHECKS = {"premises": check_premises, "readback": check_readback, "single": check_single,
++          "same-plan": check_same_plan, "positions": check_positions, "pairs": check_pairs,
++          "divergences": check_divergences, "blame": check_blame, "examples": check_examples}
++
++
++def main(args):
++    if args[:1] == ["show"] and len(args) == 2 and args[1].count("/") == 1:
++        task, name = args[1].split("/")
++        steps = {c.name: c.alter for c in CASES.get(task, ())}
++        steps.update({n: d[1] for n, d in DIVERGENCES.items() if d[0] == task})
++        names = name.split("+")
++        if all(n in steps for n in names):
++            plan = altered(task, *(steps[n] for n in names))
++            print(submission(write(task, plan)).decode())
++            return 0
++    if args == ["list"]:
++        for task, cases in CASES.items():
++            for case in cases:
++                print(f"{task}/{case.name}  {case.origin}  {case.state}  {'; '.join(case.report)}")
++        for name, (task, _, state, truth, group) in DIVERGENCES.items():
++            print(f"{task}/{name}  {group}  judge {state}, meaning {truth}")
++        return 0
++    if args:
++        print("usage: python -I -B check_judge.py [list | show TASK/CASE[+CASE]]", file=sys.stderr)
++        return 2
++    evaluate, tally, problems = load_judge(), Counter(), 0
++    for name, check in CHECKS.items():
++        found = list(check(evaluate, tally) if name == "pairs" else check(evaluate))
++        problems += len(found)
++        print(f"{name}: {'ok' if not found else str(len(found)) + ' problem(s)'}")
++        for line in found[:20]:
++            print("  " + line)
++    for task, cases in CASES.items():
++        print(f"{task}: {len(cases)} single plans; {tally[task, 'plans']} pairs, of which "
++              + ", ".join(f"{tally[task, truth]} {truth}" for truth in ("right", "wrong", "unknown"))
++              + "; "
++              + ", ".join(f"{group} {tally[task, group]}" for group in
++                          ("FALSE ACCEPT", "FALSE REJECT", "UNEXPLAINED", "blank-name", "no-unit",
++                           "repeated-name")))
++    print("This checks the judge on made-up plans. It says nothing about any product.")
++    return 1 if problems else 0
++
++
++if __name__ == "__main__":
++    sys.exit(main(sys.argv[1:]))
+diff --git a/test_check_judge.py b/test_check_judge.py
+new file mode 100644
+index 0000000..4c50dec
+--- /dev/null
++++ b/test_check_judge.py
+@@ -0,0 +1,182 @@
++# Copyright 2026 Chan Meng and the Plan Handoff Bench contributors
++# SPDX-License-Identifier: Apache-2.0
++
++"""Prove that the checks can fail: take one decision out of the judge, and a check must object."""
++
++from copy import deepcopy
++from itertools import islice
++import json
++from pathlib import Path
++import shutil
++import subprocess
++import sys
++import tempfile
++import unittest
++
++import check_judge as check
++
++
++ROOT = Path(__file__).resolve().parent
++JUDGE = (ROOT / "judge.py").read_text(encoding="utf-8")
++
++# Check, what is taken away, text in judge.py, text put in its place.
++DAMAGE = [
++    ("single", "a wrong value is not reported", "elif got != target:", "elif False:"),
++    ("single", "an unread value passes", "            if got is None:\n                gaps",
++     "            if got is None:\n                [].append(0) or gaps[:0]\n            elif 0:\n                gaps"),
++    ("single", "a lost object is not reported",
++     'issues.append({"code": "missing-object", "object": list(key)})', "pass"),
++    ("single", "an extra object is not reported",
++     "for key in sorted(actual.keys() - expected.keys())]", "for key in ()]"),
++    ("single", "surplus with an unread name is not reported",
++     "if unidentified and len(records) != len(expected):", "if False:"),
++    ("single", "drawn and declared widths are not compared",
++     "if None not in (drawn, declared) and drawn != declared:", "if False:"),
++    ("single", "the edit is not required", '+= task["intent"]["widenBy"]', "+= 0"),
++    ("single", "an unread name excuses any lost object",
++     "all(a in (None, b) for a, b in zip(other, key))", "True"),
++    ("single", "demolished walls count as retained", "{p: totals[level, p] for p in phases}",
++     '{p: totals[level, p] + (p == "retained") * totals[level, "demolished"] for p in phases}'),
++    ("single", "the number of appliances is not checked",
++     'if len(records) != task["intent"]["count"]:', "if not records:"),
++    ("single", "the appliance's level is not checked", 'elif level != task["target"]["level"]:',
++     "elif False:"),
++    ("single", "an unread level passes", 'gaps.append({"object": name, "property": "level"})',
++     "pass"),
++    ("single", "an unread place passes", 'gaps.append({"object": name, "property": "rect"})',
++     "pass"),
++    ("single", "the size is not checked", 'if size != task["intent"]["size"]:', "if False:"),
++    ("same-plan", "centimetres are read as millimetres", '"cm": 10', '"cm": 1'),
++    ("same-plan", "metres are read as decimetres", '"m": 1000', '"m": 100'),
++    ("same-plan", "exponents are ignored", "        return kind(literal)",
++     '        return kind(literal.lower().partition("e")[0])'),
++    ("same-plan", "a file without handles is refused", 'optional(string, o["handle"])',
++     'string(o["handle"])'),
++    ("same-plan", "records out of order are dropped", "        records.append(record)\n    issues, gaps",
++     '        if not records or str(records[-1]["id"]) <= str(record["id"]):\n'
++     "            records.append(record)\n    issues, gaps"),
++    ("positions", "the left side of the room is open", "left <= x0 and ", ""),
++    ("positions", "the bottom of the room is open", "y0 >= bottom and ", ""),
++    ("positions", "the right side of the room is open", "x1 <= right and ", ""),
++    ("positions", "the top of the room is open", " and y1 <= top", ""),
++    ("positions", "contact is refused", "if dx > 0 and dy > 0:", "if dx >= 0 and dy >= 0:"),
++    ("positions", "one millimetre is let through", "if dx > 0 and dy > 0:", "if dx > 1 and dy > 1:"),
++    ("positions", "fixed objects are ignored", 'task["fixed"] + [', "["),
++    ("positions", "the approach is ignored", ' + [{"id": "keepClear", "rect": task["keepClear"]}]',
++     ""),
++    ("pairs", "a gap hides a violation", '"fail" if issues else "no-evidence" if gaps',
++     '"no-evidence" if gaps else "fail" if issues'),
++    ("pairs", "a repeated name is accepted",
++     'require(key not in actual, "duplicate identity")', "pass"),
++    ("divergences", "a repeated name is accepted",
++     'require(key not in actual, "duplicate identity")', "pass"),
++    ("blame", "a lost object is not reported",
++     'issues.append({"code": "missing-object", "object": list(key)})', "pass"),
++    ("examples", "a wrong value is not reported", "elif got != target:", "elif False:"),
++]
++
++# The same for the sentences added to SPEC.md, using the tests in test_judge.py.
++WORDING = [
++    ("Reports.test_missing_has_no_other_key", 'return {"state": "missing"}',
++     'return {"state": "missing", "issues": []}'),
++    ("HostileInput.test_negative_zero_count", "        return kind(literal)",
++     '        require(literal != "-0", "negative zero")\n        return kind(literal)'),
++    ("HostileInput.test_unpaired_surrogate", "value.isprintable()",
++     r'value.replace("\ud800", "x").isprintable()'),
++    ("HostileInput.test_wrong_command_use_and_unreadable_file",
++     'require(len(args) == 1, "usage: python -I -B judge.py SUBMISSION.json")', "pass"),
++    ("HostileInput.test_wrong_command_use_and_unreadable_file",
++     "except (OSError, ValueError, RecursionError)", "except (ValueError, RecursionError)"),
++]
++
++
++def damaged(old, new):
++    if JUDGE.count(old) != 1:
++        raise AssertionError(f"judge.py must hold this text once: {old!r}")
++    return JUDGE.replace(old, new)
++
++
++class Checks(unittest.TestCase):
++    def test_all_checks_pass_on_the_judge(self):
++        proc = subprocess.run([sys.executable, "-I", "-B", str(ROOT / "check_judge.py")],
++                              capture_output=True, text=True, timeout=120)
++        self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
++
++    def test_each_missing_decision_is_noticed(self):
++        for name, what, old, new in DAMAGE:
++            with self.subTest(check=name, what=what):
++                evaluate = check.load_judge(damaged(old, new))
++                self.assertTrue(list(islice(check.CHECKS[name](evaluate), 1)))
++
++    def test_every_check_is_shown_to_fail(self):
++        # The two checks that never call the judge are shown to fail below.
++        self.assertEqual({name for name, *_ in DAMAGE} | {"premises", "readback"},
++                         set(check.CHECKS))
++
++    def test_a_changed_suite_is_noticed(self):
++        suite = json.loads(check.SUITE_BYTES)
++        for path in ((0, "openings", 1, "offset"), (0, "intent", "widenBy"),
++                     (1, "openings", 3, "declaredWidth"), (1, "walls", 0, "start", 0),
++                     (2, "room", 2), (2, "fixed", 1, "rect", 0), (2, "keepClear", 1),
++                     (2, "intent", "count"), (3, "walls", 2, "phase")):
++            with self.subTest(path=path):
++                changed = deepcopy(suite)
++                *way, last = path
++                spot = changed["tasks"]
++                for step in way:
++                    spot = spot[step]
++                spot[last] = "new" if last == "phase" else spot[last] + 1
++                self.assertTrue(list(check.check_premises(None, changed)))
++
++    def test_a_faulty_writer_is_noticed(self):
++        def forgetful(task, plan, style=check.PLAIN):
++            return check.write(task, {**plan, "things": plan["things"][:1]}, style)
++        self.assertTrue(list(islice(check.check_readback(None, forgetful), 1)))
++
++    def test_kinds_of_judge_error(self):
++        right = check.right_plan("door-edit")
++        wrong = check.altered("door-edit", check.edit(1, label="Store"))
++        unread = check.altered("door-edit", check.edit(1, label=None))
++        for plan, state, group in ((wrong, "pass", "FALSE ACCEPT"), (unread, "pass", "FALSE ACCEPT"),
++                                   (right, "fail", "FALSE REJECT"), (unread, "fail", "FALSE REJECT"),
++                                   (right, "invalid", "FALSE REJECT"),
++                                   (right, "no-evidence", "FALSE REJECT"),
++                                   (wrong, "no-evidence", "UNEXPLAINED"),
++                                   (wrong, "invalid", "UNEXPLAINED")):
++            with self.subTest(state=state, group=group):
++                truth = check.meaning("door-edit", plan)
++                self.assertEqual(check.group_of("door-edit", plan, state, truth), group)
++                self.assertIn("judge", check.blame(plan, plan, "door-edit", state))
++
++    def test_show_gives_a_submission_the_judge_reads(self):
++        for name, state in (("door-edit/right", "pass"), ("door-edit/copied-door", "invalid"),
++                            ("wall-count/L1-new-plus+L1-unread-level", "no-evidence")):
++            with self.subTest(name=name):
++                proc = subprocess.run([sys.executable, "-I", "-B", str(ROOT / "check_judge.py"),
++                                       "show", name], capture_output=True, timeout=60)
++                outcomes = check.load_judge()(proc.stdout)["outcomes"]
++                self.assertEqual(outcomes[name.split("/")[0]]["state"], state)
++
++
++class Wording(unittest.TestCase):
++    def run_copy(self, source, test):
++        with tempfile.TemporaryDirectory() as folder:
++            for name in ("suite.json", "test_judge.py", "expected-outcomes.json"):
++                shutil.copy(ROOT / name, folder)
++            shutil.copytree(ROOT / "examples", Path(folder) / "examples")
++            (Path(folder) / "judge.py").write_text(source, encoding="utf-8", newline="\n")
++            return subprocess.run([sys.executable, "-B", "-m", "unittest", "test_judge." + test],
++                                  cwd=folder, capture_output=True, text=True, timeout=60)
++
++    def test_each_sentence_has_a_test_that_can_fail(self):
++        for test, old, new in WORDING:
++            with self.subTest(test=test, new=new):
++                self.assertEqual(self.run_copy(JUDGE, test).returncode, 0)
++                proc = self.run_copy(damaged(old, new), test)
++                self.assertEqual(proc.returncode, 1, proc.stderr)
++                self.assertRegex(proc.stderr, r"FAILED \(|FAIL:|ERROR:")
++                self.assertNotIn("_FailedTest", proc.stderr)
++
++
++if __name__ == "__main__":
++    unittest.main()
 -- 
 2.43.0
 
