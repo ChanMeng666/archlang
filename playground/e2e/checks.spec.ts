@@ -378,10 +378,12 @@ test.describe("checks", () => {
   }
   walls from rooms exterior 200 partition 100
 }`;
-  /** Whether the chosen finding's every ring, and its badge, are on screen with nothing over them. */
+  /** Whether the chosen finding's every ring, and its badge, are on screen with nothing over them, and
+   *  the view has come to rest: a drag in the middle of a glide would keep a place on the way. */
   const seen = (page: Page) =>
     page.evaluate(() => {
       const view = document.querySelector(".pz-viewport")!;
+      if (document.querySelector(".pz-stage.pz-glide-fast, .pz-stage.pz-glide-base")) return false;
       const n = document.querySelector(".checks-list button[aria-current='true'] .checks-n")?.textContent;
       const rings = [...document.querySelectorAll(".pz-stage svg g.pg-checks-hl rect")];
       const badges = [...document.querySelectorAll(".pz-stage svg g.pg-checks-tags circle")].filter(

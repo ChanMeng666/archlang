@@ -17,6 +17,8 @@ class El {
     add: (...c: string[]) => c.forEach((x) => void this.classes.add(x)),
     remove: (...c: string[]) => c.forEach((x) => void this.classes.delete(x)),
   };
+  /** The transitions the browser runs on it, where a test says so. */
+  getAnimations?: () => { transitionProperty: string }[];
   on = new Map<string, (e: unknown) => void>();
   addEventListener(type: string, fn: (e: unknown) => void) {
     this.on.set(type, fn);
@@ -254,6 +256,30 @@ describe("a reveal, and the view it goes back to (RM9.357)", () => {
     pz.glideFit(); // pressed again on the way: it goes on
     expect([...stage.classes]).toEqual(["pz-glide-base"]);
     glideOver();
+    expect([...stage.classes]).toEqual([]);
+  });
+
+  it("a glide the browser runs no transition for is over at once", () => {
+    let running = [{ transitionProperty: "transform" }];
+    stage.getAnimations = () => running;
+    pz.reveal(aside);
+    expect([...stage.classes]).toEqual(["pz-glide-base"]);
+    running = []; // let go as it begins: turned back before it moved
+    pz.unreveal();
+    expect(view()).toEqual(fitted());
+    expect([...stage.classes]).toEqual([]);
+  });
+
+  it("a glide cut off by the stage being hidden is over; one that another glide replaces goes on", () => {
+    const cancel = () => stage.on.get("transitioncancel")!({ target: stage, propertyName: "transform" });
+    let running = [{ transitionProperty: "transform" }];
+    stage.getAnimations = () => running;
+    pz.reveal(aside);
+    pz.unreveal();
+    cancel(); // the first glide's, while the second runs
+    expect([...stage.classes]).toEqual(["pz-glide-base"]);
+    running = [{ transitionProperty: "opacity" }];
+    cancel();
     expect([...stage.classes]).toEqual([]);
   });
 

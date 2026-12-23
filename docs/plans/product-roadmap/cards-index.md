@@ -99,7 +99,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | TR42 | `check:quick` 总是跑五组便宜的守卫（2026-12-23 加） | `done` | 依赖无 |  | 第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开… | [↗](cards.md#tr42) |
 | TR43 | 同步、列车与发版脚本的评审余项（#2130、#2137、#2143） | `todo` | 依赖无 |  | 第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开… | [↗](cards.md#tr43) |
 | TR44 | 3D 预览“看不见就不画”的测试不再靠固定等待（#2148） | `done` | 依赖无 | RM-D404 | 第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开… | [↗](cards.md#tr44) |
-| TR45 | 3D 包的类型声明引用了旧核心没有的 `RoofValleys`（#2149） | `doing` | 依赖无 |  | 第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开… | [↗](cards.md#tr45) |
+| TR45 | 3D 包的类型声明引用了旧核心没有的 `RoofValleys`（#2149） | `done` | 依赖无 | RM-D405 | 第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开… | [↗](cards.md#tr45) |
 | AF10 | 量纲：先管过大，再数维度 | `doing` | 依赖无（第二步的警告也不依赖；升为错误要等 AF15） | RM-D81 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / B 波 · 修复推进到语义失分 | [↗](cards.md#af10) |
 | AF11 | lint 的可信度类别（RM-D60） | `todo` | 依赖无 | RM-D60 RM-D64 RM-D65 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / B 波 · 修复推进到语义失分 | [↗](cards.md#af11) |
 | AF12 | 源内的 `expect <CODE> reason "…"`（RM-D60） | `todo` |  | RM-D60 RM-D64 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / B 波 · 修复推进到语义失分 | [↗](cards.md#af12) |
@@ -364,7 +364,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.420 | 3D：带坡度的 `roof polygon` 也作用于上一层（#2065） | `todo` | 依赖 RM9.417、RM9.418，RM9.380 先合（同改 3D 网格） |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-420) |
 | RM9.421 | 楼梯可以不画栏杆，或只画一侧（#2066） | `done` | 依赖 spec 余量；`[语法]` | RM-D397 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-421) |
 | RM9.422 | 文档站：安装页与右侧目录的第二级（#2057、#2061） | `done` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-422) |
-| RM9.423 | 把 gerontec 的真实房子作为例子链接（讨论 #1924） | `todo` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-423) |
+| RM9.423 | 把 gerontec 的真实房子作为例子链接（讨论 #1924） | `done` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-423) |
 | RM9.424 | 两道墙的 L 形转角按斜接画（FS.4，#2058） | `todo` | 依赖无（[RM-D390](rulings.md#rm-d390) 已同意修订 ADR 0027） | RM-D143 RM-D299 RM-D390 RM-D393 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-424) |
 | RM9.425 | 3D：靠墙的楼梯不因墙上有窗而多出栏杆（#2068） | `done` | 依赖 RM9.418 先合（同改 `mesh/build.ts`） |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-425) |
 | RM9.426 | 斜墙的 `keep align` 与 `keep offset`（#2059） | `todo` | 依赖无（[RM-D390](rulings.md#rm-d390) 已同意修订 ADR 0033） | RM-D390 RM-D393 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-426) |
@@ -386,7 +386,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.442 | 演练场部署后，`/` 或 `/embed.html` 有一段时间是 404 | `doing` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-442) |
 | RM9.443 | 演练场缺失的 `/assets/*` 回 404 时不许浏览器保存 | `done` | 依赖 RM9.442（#2146）先合 | RM-D403 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-443) |
 | RM9.444 | 文档站部署后也可能缺脚本，而检查看不到（#2146） | `todo` | 依赖 RM9.442 合并并看过几次部署 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-444) |
-| RM9.445 | 演练场：视图动画与静态比对脚本的评审余项（#2088、#2150） | `todo` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-445) |
+| RM9.445 | 演练场：静态比对脚本与视图动画的评审余项（#2088、#2150） | `todo` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-445) |
 | RM9.414 | 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） | `todo` | 依赖无 | RM-D245 RM-D300 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-414) |
 | RM9.386 | 核对五个官方扩展与主仓库互用的文件并防止新增越界 | `parked` | 依赖无 | RM-D389 | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-386) |
 | RM9.387 | Playground 经公开入口导出 GLB | `parked` | 依赖 RM9.386 | RM-D389 | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-387) |

@@ -176,12 +176,10 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
   const apply = () => {
     drawn = `translate(${tx}px, ${ty}px) scale(${scale})`;
     stage.style.transform = drawn;
-    if (!gliding || from === null) return;
+    if (!gliding) return;
     // A glide to where the drawing stands runs no transition, so nothing would ever end it.
-    if (drawn === from) {
-      gliding = false;
-      stage.classList.remove(...GLIDES);
-    }
+    if (drawn === from) landed();
+    else landedIfStill();
     from = null;
   };
 
@@ -228,8 +226,7 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
       stage.style.willChange = "";
     });
   };
-  stage.addEventListener?.("transitionend", (e) => {
-    if (e.target !== stage || e.propertyName !== "transform") return;
+  const landed = () => {
     gliding = false;
     home = null;
     stage.classList.remove(...GLIDES);
@@ -237,6 +234,18 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
       rerasterAfterGlide = false;
       reraster();
     }
+  };
+  /** The browser runs no transition for a move too small to see, nor for one turned back as it
+   *  begins, and drops the one of a stage that gets hidden. None of them says `transitionend`. */
+  const landedIfStill = () => {
+    if (!gliding || typeof stage.getAnimations !== "function") return;
+    if (!stage.getAnimations().some((a) => (a as CSSTransition).transitionProperty === "transform")) landed();
+  };
+  stage.addEventListener?.("transitionend", (e) => {
+    if (e.target === stage && e.propertyName === "transform") landed();
+  });
+  stage.addEventListener?.("transitioncancel", (e) => {
+    if (e.target === stage && e.propertyName === "transform") landedIfStill();
   });
 
   /** Fit the whole content, or its frame (the first view), and mark the view as the page's own. */
