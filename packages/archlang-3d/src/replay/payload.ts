@@ -3,9 +3,11 @@
  * for `mesh`, whether the single-file HTML inlines it (`html.ts`, Node) or the playground's 3D
  * preview tab builds it in the browser (card A5) and mounts it with `mountReplay`.
  */
-import { type FloorFinish, FLOOR_FINISHES, type MaterialSlot, slotGroups } from "../materials.js";
+import { type FloorFinish, FLOOR_FINISHES, GROUND_PLANE, type MaterialSlot, slotGroups } from "../materials.js";
 import type { Mesh3D, MeshNode } from "../mesh/types.js";
-import { endElevation } from "./camera.js";
+import { prism, rect } from "../mesh/extrude.js";
+import { cutUnder } from "../mesh/slab.js";
+import { boxOfNodes, endElevation } from "./camera.js";
 import type { ReplayFacts } from "./strip.js";
 import { explodeLifts, type ReplayEvent, storeysOf, timeline } from "./timeline.js";
 
@@ -69,8 +71,12 @@ export interface ReplayPayload {
   /**
    * The ground plane's height (card RM8.3, `GROUND_PLANE`): the top of the lowest storey's slab, its
    * floor level, in micrometres. Absent when that storey has no slab: then no ground is drawn.
+   *
+   * On a plan that writes `site { ground <mm> }` (card RM9.427) it is that height, and where something is
+   * built or dug below it, `area` is the plane's own triangles, open there (positions as a node's), reaching
+   * the same margin past everything drawn.
    */
-  ground?: { y: number };
+  ground?: { y: number; area?: { positions: number[]; indices: number[] } };
   /**
    * For offline generation only (`renderReplay`'s `supersample`, product-roadmap card RM8.2): each
    * frame is the mean of k × k renders, a whole number from 1 to 4. Absent (1) everywhere else:
@@ -185,6 +191,7 @@ export function replayPayload(mesh: Mesh3D, opts: ReplayOptions): ReplayPayload 
     };
   };
   const roofs = mesh.nodes.filter((n) => n.hidden && n.kind === "roof");
+  const nodes = mesh.nodes.filter((n) => !n.hidden).map(nodeOf);
   return {
     title: opts.title,
     theme: opts.theme ?? "light",
@@ -195,10 +202,10 @@ export function replayPayload(mesh: Mesh3D, opts: ReplayOptions): ReplayPayload 
     viewBox: viewBoxOf(opts.svg),
     elevation: endElevation(storeysOf(mesh).length),
     ...(opts.facts ? { facts: opts.facts } : {}),
-    nodes: mesh.nodes.filter((n) => !n.hidden).map(nodeOf),
+    nodes,
     ...(roofs.length > 0 ? { roofs: roofs.map(nodeOf), ...(opts.roof ? { roofShown: true as const } : {}) } : {}),
     events: timeline(mesh),
-    ...groundOf(mesh),
+    ...groundOf(mesh, nodes),
   };
 }
 
@@ -209,16 +216,52 @@ export function replayPayload(mesh: Mesh3D, opts: ReplayOptions): ReplayPayload 
  * its own floor level the ground would stand an upper floor (and its balcony) on the earth, and at
  * the lowest storey's it would hang the floor in the air over a ground with nothing on it. A Mesh3D
  * without the row (written before card RM8.3) takes its own lowest storey.
+ *
+ * A declared ground (`Mesh3D.ground`) gives the height itself, and the plane is open over what is below it.
  */
-function groundOf(mesh: Mesh3D): { ground?: { y: number } } {
+function groundOf(mesh: Mesh3D, nodes: readonly ReplayNode[]): Pick<ReplayPayload, "ground"> {
   const row = mesh.assumptions.find((a) => a.rule === "ground-plane-viewer-only")?.value as
     | { level?: unknown }
     | undefined;
   const lowest = typeof row?.level === "number" ? row.level : storeysOf(mesh)[0];
   const slab = mesh.nodes.find((n) => n.level === lowest && n.kind === "slab" && !n.hidden);
   if (!slab) return {};
+  if (mesh.ground) return declaredGround(mesh.ground, nodes);
   let y = -Infinity;
   for (const s of slab.shells)
     for (let i = 1; i < s.positions.length; i += 3) y = Math.max(y, s.positions[i] as number);
   return Number.isFinite(y) ? { ground: { y } } : {};
+}
+
+function declaredGround(
+  { z, dug }: NonNullable<Mesh3D["ground"]>,
+  nodes: readonly ReplayNode[],
+): Pick<ReplayPayload, "ground"> {
+  if (dug.length === 0) return { ground: { y: z } };
+  // The plane `mount.ts` draws, in whole µm.
+  const { lo, hi } = boxOfNodes(nodes, { ghosts: true });
+  const m = GROUND_PLANE.marginMm;
+  const plane = rect(
+    Math.floor((lo[0] - m) * 1000),
+    Math.floor((lo[2] - m) * 1000),
+    Math.ceil((hi[0] + m) * 1000),
+    Math.ceil((hi[2] + m) * 1000),
+  );
+  const cut = cutUnder(plane, dug);
+  // One that cannot be opened would fill the cellar: none is drawn.
+  if (!cut) return {};
+  const positions: number[] = [];
+  const indices: number[] = [];
+  for (const piece of cut.clear) {
+    const s = prism(piece, z - 1, z);
+    if (!s) return {};
+    const base = positions.length / 3;
+    positions.push(...s.positions);
+    // Its top cap alone.
+    for (let i = 0; i < s.indices.length; i += 3) {
+      const t = s.indices.slice(i, i + 3);
+      if (t.every((k) => s.positions[3 * k + 1] === z)) indices.push(...t.map((k) => base + k));
+    }
+  }
+  return { ground: { y: z, area: { positions, indices } } };
 }

@@ -31,6 +31,7 @@ import { DEFAULT_THEME } from "@chanmeng666/archlang";
 import { FENCE_PALETTE, GROUND_SPLITS, GROUND_TINT, GROUND_WASH, type GroundTint } from "../materials.js";
 import type { Fence, Polygon, Pt } from "../scene3d/types.js";
 import { slab2d } from "./extrude.js";
+import type { StoreyGround } from "./site-ground.js";
 
 /** An outdoor surface's slab, mm: thin, its top at the storey's floor level. */
 export const OUTDOOR_MM = 50;
@@ -148,17 +149,22 @@ export function fencePosts(f: Pick<Fence, "points" | "closed" | "style">): Array
 /**
  * A fence's plan pieces, each with its [bottom, top] in mm above its base: a post on every tick the
  * core draws (`fencePosts`), and per run its rails and its pickets, each a box aligned with the run.
- * A fence with no run of positive length has no piece.
+ * A fence with no run of positive length has no piece. `standing` says where it leaves the floor for the
+ * ground (card RM9.427): a post and a picket stand on what is under their centre, a rail is cut at the change,
+ * and each piece then says which it is on.
  */
 export function fencePieces(
   f: Pick<Fence, "points" | "closed" | "style">,
   profile: FenceProfile,
   height: number,
+  standing?: Pick<StoreyGround, "at" | "stretches">,
 ): Array<{
   poly: Polygon;
   z: readonly [number, number];
+  ground?: boolean;
 }> {
-  const out: Array<{ poly: Polygon; z: readonly [number, number] }> = [];
+  const out: Array<{ poly: Polygon; z: readonly [number, number]; ground?: boolean }> = [];
+  const on = (p: Pt): { ground?: boolean } => (standing ? { ground: standing.at(p) } : {});
   // A box `w` long along the run a→b, `d` deep across it, centred on `c`.
   const box = (c: Pt, [a, b]: [Pt, Pt], w: number, d: number): Polygon => {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -168,16 +174,24 @@ export function fencePieces(
     return slab2d(p(-w / 2), p(w / 2), d);
   };
   for (const p of fencePosts(f))
-    out.push({ poly: box(p.at, p.run, profile.post * MM, profile.post * MM), z: [0, height] });
+    out.push({ poly: box(p.at, p.run, profile.post * MM, profile.post * MM), z: [0, height], ...on(p.at) });
   for (const [a, b] of fenceRuns(f).runs) {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
     for (const [depth, z0, z1] of profile.rails)
-      out.push({ poly: slab2d(a, b, depth * MM), z: [Math.min(z0, height), Math.min(z1, height)] });
+      for (const s of standing?.stretches(a, b) ?? [{ a, b }])
+        out.push({
+          poly: slab2d(s.a, s.b, depth * MM),
+          z: [Math.min(z0, height), Math.min(z1, height)],
+          ...("ground" in s ? { ground: s.ground } : {}),
+        });
     if (profile.pickets) {
       const [w, d, pitch] = profile.pickets;
       const m = Math.max(1, Math.min(MAX_FENCE_REPEAT, Math.ceil(len / (pitch * MM))));
       const pw = Math.min(w * MM, len / m);
-      for (let j = 0; j < m; j++) out.push({ poly: box(at(a, b, (j + 0.5) / m), [a, b], pw, d * MM), z: [0, height] });
+      for (let j = 0; j < m; j++) {
+        const c = at(a, b, (j + 0.5) / m);
+        out.push({ poly: box(c, [a, b], pw, d * MM), z: [0, height], ...on(c) });
+      }
     }
   }
   return out;

@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Added
+
+- `site { ground <mm> }` moves what is outdoors to that ground (#2071). Before, the 3D preview left it at the
+  floor whatever the plan wrote. The surfaces, fences, posts and furniture of the storey at the ground go to
+  its height. A `deck`, a `balcony`, whatever lies over the building and every higher storey stay. So write
+  the landing of an outside stair as a `deck`. A surface partly over the building is cut there, and a fence
+  where it crosses. A post that carries something keeps its top. The step at the door is shown as it is, and
+  so is the gap under a house without a cellar. The replay's ground plane lies at the same height, open over
+  a cellar or a sunken yard. A sloping `terrain` is not built yet. The ledger names each element that moved
+  (`outdoor-on-ground`, `fence-on-ground`, `column-on-ground`, `furniture-on-ground`), a stair that ends on
+  a surface that moved (`outdoor-on-ground-at-stair`), the gap (`slab-over-ground-gap`) and a surface that
+  could not be cut (`outdoor-ground-cut-unresolved`). Scene3D v1 gains the optional `meta.groundLevels`,
+  Mesh3D `ground` and the replay's data `ground.area`. Sections and elevations follow. A plan without
+  `ground` builds the same Mesh3D and GLB as before.
+
 ### Fixed
 
 - A flat roof lies on the walls that carry it, no longer on the tallest wall of its storey (#2062). `roof

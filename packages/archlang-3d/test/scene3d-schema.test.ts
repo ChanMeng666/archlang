@@ -62,6 +62,10 @@ describe("Scene3D v1: the schema and the validator agree", () => {
     ["a false mirror", set((s) => Object.assign(s.levels[0].furniture[0], { mirror: false })), true],
     // Card DS12: `meta.groundZ` and a level's `axes`.
     ["a millimetre float groundZ", set((s) => Object.assign(s.meta, { groundZ: 0.5 })), true],
+    // Card RM9.427: `meta.groundLevels`, the storeys at a ground the plan declares.
+    ["an empty groundLevels", set((s) => Object.assign(s.meta, { groundLevels: [] })), true],
+    ["a groundLevels entry that is not a number", set((s) => Object.assign(s.meta, { groundLevels: ["0"] })), true],
+    ["a groundLevels entry naming no level", set((s) => Object.assign(s.meta, { groundLevels: [99] })), false],
     ["an unknown axis", set((s) => Object.assign(s.levels[0], { axes: [{ axis: "z", pos: 0, label: "1" }] })), true],
     ["an empty axis label", set((s) => Object.assign(s.levels[0], { axes: [{ axis: "x", pos: 0, label: "" }] })), true],
     [

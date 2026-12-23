@@ -502,7 +502,8 @@ export function mountReplay(
   const top = hi.y + 1000;
 
   // The ground plane (card RM8.3, `GROUND_PLANE`): a backdrop the viewer draws, not an element of the
-  // building and not in the Mesh3D or the GLB. One upward quad at the lowest storey's floor level,
+  // building and not in the Mesh3D or the GLB. One upward quad at the lowest storey's floor level, or at
+  // the ground the plan declares,
   // reaching the margin past everything drawn; pushed back behind every face lying in its plane (the
   // slab's top, a lawn's), edgeless. It fades in as the core's drawing fades out
   // (`ReplayState.ground`): translucent while it does, so it is drawn with the translucent faces,
@@ -514,12 +515,11 @@ export function mountReplay(
     const m = GROUND_PLANE.marginMm;
     const [x0, z0, x1, z1] = [lo.x - m, lo.z - m, hi.x + m, hi.z + m];
     const geo = new BufferGeometry();
-    geo.setAttribute(
-      "position",
-      new BufferAttribute(new Float32Array([x0, y, z0, x0, y, z1, x1, y, z1, x1, y, z0]), 3),
-    );
-    geo.setAttribute("normal", new BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]), 3));
-    geo.setIndex([0, 1, 2, 0, 2, 3]);
+    // Open over what a declared ground has below it (card RM9.427), else the one quad.
+    const at = p.ground.area?.positions.map((v) => v / 1000) ?? [x0, y, z0, x0, y, z1, x1, y, z1, x1, y, z0];
+    geo.setAttribute("position", new BufferAttribute(new Float32Array(at), 3));
+    geo.setAttribute("normal", new BufferAttribute(new Float32Array(at.map((_, k) => (k % 3 === 1 ? 1 : 0))), 3));
+    geo.setIndex(p.ground.area?.indices ?? [0, 1, 2, 0, 2, 3]);
     const mat = new MeshLambertMaterial({
       color: new Color(p.theme === "light" ? GROUND_PLANE.light : GROUND_PLANE.dark),
       transparent: true,

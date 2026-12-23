@@ -36,7 +36,7 @@ import { assetFor, handedAt, isHandedAsset } from "../mesh/t0.js";
 import { um, umPoint } from "../units.js";
 import { inRing, measureJoints, type MixedHeightJoint, type Point, wallOwnership } from "../walls/ownership.js";
 import { roofJoints } from "../walls/roof-joints.js";
-import { groundZOf } from "./ground.js";
+import { groundLevelsOf, groundZOf } from "./ground.js";
 import { roofOf } from "./roof.js";
 import { FLOOR_OVERLAP_MIN_UM2, floorLifts, floorOverlaps, overlapArea } from "./overlap.js";
 import type {
@@ -776,6 +776,7 @@ export function assembleScene(
       for (const joint of measureJoints(wallOwnership(walls), measure)) joints.push({ ...joint, level: lv.level });
   });
   const groundZ = groundZOf(first.ir, levels, opts.datumLevel, ledger);
+  const groundLevels = groundLevelsOf(first.ir, levels, opts.datumLevel, groundZ);
   return {
     version: 1,
     kind: "scene3d",
@@ -786,6 +787,7 @@ export function assembleScene(
       north: typeof first.ir.north === "object" ? first.ir.north.deg : first.ir.north,
       ...(first.ir.siteBoundary ? { siteBoundary: ring(first.ir.siteBoundary) } : {}),
       groundZ,
+      ...(groundLevels ? { groundLevels } : {}),
       params: { curveTolMm: tol },
       assumptions: ledger,
     },

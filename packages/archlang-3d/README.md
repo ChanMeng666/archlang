@@ -147,7 +147,8 @@ With a 2.450 m cellar, a ridge at +8.115 m then reads +5.665 m and eaves at +4.9
 +2.500 m. Use the declared level number. For a cellar at `level -1` and ground floor at
 `level 0`, write `datum level 0`. The section and elevation use the same zero. The
 `roof-plan-datum` entry in `--json` identifies that floor. `site { ground -280 }` sets the
-outdoor ground 280 mm below the chosen zero and leaves the zero in place.
+outdoor ground 280 mm below the chosen zero and leaves the zero in place. The 3D preview then lays the
+lawns, paving and fences of that floor on the ground; a `deck` and a `balcony` stay at the floor.
 
 Eaves levels are taken at the outer wall face for
 `roof overhang` and at the outline's edge for `roof polygon`. The outer wall face is dashed under a
