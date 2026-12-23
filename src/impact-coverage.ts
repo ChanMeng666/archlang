@@ -20,14 +20,17 @@ export interface ImpactStoreys {
 /** What one part of the report read. */
 export interface ImpactCoveragePart {
   /** `compared`: the storeys in `before` and `after` were; one with no row there is unchanged as
-   *  that part reads it. `not_compared`: none were (`reason`). `unresolved`: a side does not resolve. */
+   *  that part reads it (`not_read`). `not_compared`: none were (`reason`). `unresolved`: a side does not resolve. */
   status: "compared" | "not_compared" | "unresolved";
-  /** The comparison ran out of its step budget. */
-  reason?: "budget";
+  /** `budget`: the comparison ran out of its steps. `no_common_storey`: it pairs storeys by their
+   *  number, and no number is on both sides. */
+  reason?: "budget" | "no_common_storey";
   before: ImpactStorey[];
   after: ImpactStorey[];
   /** The storeys it did not read, present when there is one: nothing is known of them. */
   not_compared?: ImpactStoreys;
+  /** What it does not read on a storey it compared: an edit of these has no row. */
+  not_read?: string[];
 }
 
 /** `ImpactReport.coverage`. */
@@ -36,15 +39,20 @@ export interface ImpactCoverage {
   storeys: { before: ImpactStorey[] | null; after: ImpactStorey[] | null };
   /** `changed`, `held`, `unknown` and `lock`. A roof or roof window has its own part. */
   elements: ImpactCoveragePart;
-  /** `roofs` and `roof_windows`. */
+  /** `roofs` and `roof_windows`. On a lowest storey with one number on both sides, `changed` shows
+   *  what these do not read; `not_read` is there when a side has another storey. */
   roofs: ImpactCoveragePart;
   totals: ImpactCoveragePart;
-  /** Unresolved: `broke` still lists the errors, but a missing diagnostic proves nothing. */
+  /** Unresolved: `broke` or `healed` still lists that side's errors, but a missing diagnostic
+   *  proves nothing. */
   diagnostics: ImpactCoveragePart;
   keeps: ImpactCoveragePart;
-  /** It translates the before side's ids, so a storey only the after side has is not read. */
+  /** It translates ids storey by storey, so a storey only one side has is not compared. */
   id_deltas: ImpactCoveragePart;
 }
+
+/** What the roof comparison leaves out (`src/diff-roofs.ts`, "What is compared"). */
+const ROOFS_NOT_READ = ["ceiling", "status existing", "status new"];
 
 /** What {@link coverageOf} reads of one side; `lowest` is the storey its top-level facts describe. */
 interface CoverageSide {
@@ -60,14 +68,15 @@ export function coverageOf(
 ): ImpactCoverage {
   const part = (before: ImpactStorey[], after: ImpactStorey[], budget = false): ImpactCoveragePart => {
     if (!a || !b) return { status: "unresolved", before: [], after: [] };
+    const reason = budget ? "budget" : before.length + after.length === 0 ? "no_common_storey" : undefined;
     const read = budget ? { before: [], after: [] } : { before, after };
     const left = {
       before: a.storeys.filter((s) => !read.before.includes(s)),
       after: b.storeys.filter((s) => !read.after.includes(s)),
     };
     return {
-      status: budget ? "not_compared" : "compared",
-      ...(budget ? { reason: "budget" as const } : {}),
+      status: reason ? "not_compared" : "compared",
+      ...(reason ? { reason } : {}),
       ...read,
       ...(left.before.length + left.after.length > 0 ? { not_compared: left } : {}),
     };
@@ -75,19 +84,18 @@ export function coverageOf(
   const [sa, sb] = [a?.storeys ?? [], b?.storeys ?? []];
   const lowest = (): ImpactCoveragePart => part(a ? [a.lowest] : [], b ? [b.lowest] : []);
   const every = (budget = false): ImpactCoveragePart => part([...sa], [...sb], budget);
-  const known = new Set(sa);
+  const roofs = every(exhausted.roofs);
+  if (roofs.status === "compared" && (sa.length > 1 || sb.length > 1 || a!.lowest !== b!.lowest))
+    roofs.not_read = [...ROOFS_NOT_READ];
+  const common = sa.filter((s) => sb.includes(s));
   return {
     storeys: { before: a ? [...sa] : null, after: b ? [...sb] : null },
     elements: lowest(),
-    roofs: every(exhausted.roofs),
+    roofs,
     totals: lowest(),
     diagnostics: every(),
     keeps: every(),
-    id_deltas: part(
-      [...sa],
-      sb.filter((s) => known.has(s)),
-      exhausted.ids,
-    ),
+    id_deltas: part([...common], [...common], exhausted.ids),
   };
 }
 
@@ -113,9 +121,12 @@ export function coverageLines(c: ImpactCoverage): string[] {
   const { before, after } = c.storeys;
   if (!before || !after) return [];
   const parts: Array<[string, ImpactCoveragePart]> = [
-    ["rooms, walls, openings, furniture and all other elements but roofs", c.elements],
+    ["rooms, walls, openings, furniture and all other elements but roofs, held, locks", c.elements],
     ["floor area totals", c.totals],
-    ["roofs and roof windows", c.roofs],
+    [
+      `roofs and roof windows${c.roofs.not_read ? " (their ceilings and `status existing|new` only on a common lowest storey)" : ""}`,
+      c.roofs,
+    ],
     ["diagnostics", c.diagnostics],
     ["keeps", c.keeps],
     ["automatic ids", c.id_deltas],
@@ -128,7 +139,7 @@ export function coverageLines(c: ImpactCoverage): string[] {
     const says =
       p.status === "compared"
         ? `${sidesPhrase(p)}${left ? ` (NOT ${left})` : ""}`
-        : `none, comparison budget exhausted (NOT ${left})`;
+        : `none, ${p.reason === "budget" ? "comparison budget exhausted" : "no storey number on both sides"} (NOT ${left})`;
     lines.set(says, [...(lines.get(says) ?? []), name]);
   }
   return [COVERAGE_HEAD, ...[...lines].map(([says, names]) => `  ${says}: ${names.join(", ")}`)];

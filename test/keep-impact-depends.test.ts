@@ -86,8 +86,8 @@ suite("keep · impact: the widening drill (design §9), through the CLI", () => 
       "    why: joins a (resized) ← reads AW (4000 → 4500)",
       // RM9.381: the drill has a second storey.
       "Storeys compared:",
-      "  level 1 (NOT level 2): rooms, walls, openings, furniture and all other elements but roofs, floor area totals",
-      "  levels 1, 2: roofs and roof windows, diagnostics, keeps, automatic ids",
+      "  level 1 (NOT level 2): rooms, walls, openings, furniture and all other elements but roofs, held, locks, floor area totals",
+      "  levels 1, 2: roofs and roof windows (their ceilings and `status existing|new` only on a common lowest storey), diagnostics, keeps, automatic ids",
       "Held (2):",
       "  wall p stayed at x 4000 while a.right / b.left moved to x 4500 (500 mm)",
       "  wall shell stayed at x 8000 while b.right moved to x 8500 (500 mm)",

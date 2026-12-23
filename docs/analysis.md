@@ -1617,21 +1617,29 @@ rows above. The main sections are listed below.
 
 | `status` | What a storey with no row means |
 |---|---|
-| `compared` | on a storey in the part's `before` and `after`: compared, and the same as that part reads it. On a storey in its `not_compared`: nothing is known |
-| `not_compared` | the comparison ran out of its step budget (`reason: "budget"`), so nothing is known |
-| `unresolved` | a side does not resolve, so nothing was compared. `diagnostics.broke` still lists the errors |
+| `compared` | on a storey in the part's `before` and `after`: compared, and the same as that part reads it (`not_read` names what it does not). On a storey in its `not_compared`: nothing is known |
+| `not_compared` | nothing is known: the comparison ran out of its step budget (`reason: "budget"`), or it pairs storeys by number and no number is on both sides (`"no_common_storey"`) |
+| `unresolved` | a side does not resolve, so nothing was compared. `diagnostics` still lists its errors, under `broke` for the after side and `healed` for the before side |
 
 The parts are `elements` (`changed`, `held`, `unknown` and `lock`; the lowest storey of each side),
 `totals` (the same storey), `roofs` (with `roof_windows`), `diagnostics` and `keeps` (every storey), and
-`id_deltas` (every storey the before side has). When the two lowest storeys have different numbers,
-`elements` names both: they were compared with each other. On a plan of several storeys the text
-carries it after `Changed`:
+`id_deltas` (every storey both sides have). When the two lowest storeys have different numbers,
+`elements` names both: they were compared with each other. A side that does not parse returns only its
+diagnostics, with no `coverage`.
+
+On every storey `roofs` reads a roof's outline, the directions its planes fall, its pitch, eaves and
+highest point, a window's host, place and size, and whether either is marked `status demolish`. It does
+not read the ceiling, nor tell `status existing` from `new`. On a lowest storey with the same number on
+both sides `changed[]` shows those too; elsewhere nothing does, and `roofs.not_read` says so.
+
+The text carries the section after `Changed` when a side has several storeys, when the two sides' storeys
+have different numbers, or when a budget ran out:
 
 ```text
 Changed (0): none
 Storeys compared:
-  level 1 (NOT level 2): rooms, walls, openings, furniture and all other elements but roofs, floor area totals
-  levels 1, 2: roofs and roof windows, diagnostics, keeps, automatic ids
+  level 1 (NOT level 2): rooms, walls, openings, furniture and all other elements but roofs, held, locks, floor area totals
+  levels 1, 2: roofs and roof windows (their ceilings and `status existing|new` only on a common lowest storey), diagnostics, keeps, automatic ids
 ```
 
 Every element is named as `describe()` names it; a wall `walls from rooms` derived is named by its
