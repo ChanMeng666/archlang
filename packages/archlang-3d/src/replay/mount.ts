@@ -205,6 +205,20 @@ const KEY_DOLLY = 0.9;
 const FOOTPRINT_MM = 12;
 
 /**
+ * The near plane (mm) of a camera `dist` from its target, everything drawn lying within `r` of that
+ * target: at the scene's edge, and inside the scene a fiftieth of the distance. A depth buffer's
+ * step grows with 1 / near, and where two site surfaces overlap the upper one stands only 0.5 mm
+ * higher (`outdoor-overlap-lift`): a fixed 10 mm let the lower one through (card RM9.419).
+ */
+export const nearPlane = (dist: number, r: number): number => Math.max(10, dist / 50, dist - r);
+
+/**
+ * The near plane (mm) at eye level, inside the walker's body (`walk.ts`), so no wall is cut. It can
+ * stay this close: the lower the eye, the further apart in depth two level surfaces are.
+ */
+export const WALK_NEAR = 25;
+
+/**
  * Mount the replay `p` on `out`: sizes the canvas to `p.width`×`p.height` and draws nothing yet.
  * `strip`, an element the host lays over the canvas, receives the metrics strip (card G4) as DOM
  * text at every `seek`; it is never drawn into the canvas, so `frameHash` is the same with and
@@ -626,7 +640,7 @@ export function mountReplay(
     const el = rad(elevation);
     persp.fov = fov;
     // Near and far hug the scene, so depth precision is spent where the building is.
-    persp.near = Math.max(10, dist - r);
+    persp.near = nearPlane(dist, r);
     persp.far = dist + r;
     persp.updateProjectionMatrix();
     persp.up.set(0, 0, -1);
@@ -722,13 +736,12 @@ export function mountReplay(
     opts.inspection?.onFrame();
   }
 
-  /** The near plane is a few centimetres away, even in a very large building. */
   function look({ position, yaw, pitch, fov }: WalkPose): void {
     persp.position.set(...position);
     persp.up.set(0, 1, 0);
     persp.rotation.set(pitch, -yaw, 0, "YXZ");
     persp.fov = fov ?? Math.min(85, Math.max(50, 90 - 14 * aspect));
-    persp.near = 25;
+    persp.near = WALK_NEAR;
     persp.far = reachFrom(persp.position);
     persp.updateProjectionMatrix();
     paint(persp);
@@ -795,7 +808,7 @@ export function mountReplay(
       // The orbit placed and aimed the camera; the clip range follows its target.
       const dist = persp.position.distanceTo(controls.target);
       const r = reachFrom(controls.target);
-      persp.near = Math.max(10, dist - r);
+      persp.near = nearPlane(dist, r);
       persp.far = dist + r;
       persp.updateProjectionMatrix();
       cam = persp;
