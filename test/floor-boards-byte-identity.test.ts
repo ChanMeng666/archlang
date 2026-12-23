@@ -62,7 +62,7 @@ const BASELINE: [string, string][] = [
   // RM9.299: the bicycle redrawn (was b23e8fb4)
   ["d2e64d738d6b768b9ffe27dd4ae6546ee1753bc4d97cac71137541683c00f68c", "examples/garden-house.arch"],
   // RM9.299: fridge redrawn (was 0e156cc7)
-  ["30e7c6fd6276e68be9bc835467b2ba128c2f23ff98ee456262433254c8aaaf8e", "examples/garden-loft.arch"],
+  ["c3ad3303c3e595f613cc868cfb076628a6511b636c2255375db7ce16deb85965", "examples/garden-loft.arch"], // RM9.438: example source edited (was 30e7c6fd)
   ["4e8e51f9b0f7436a320f7ae8701829c73c886625ab37c942235eda2cdeb9c3c2", "examples/hexagon-pavilion.arch"], // RM9.367: remove duplicate φ6000 (was 5e14cae9)
   // RM9.299: dishwasher, dryer, fridge redrawn (was bc081e81)
   ["96602d892eb43b05ede4aae195ed151e02c53d60a301d1f572d64884157ac6c4", "examples/hillside-villa.arch"],
@@ -91,7 +91,7 @@ const BASELINE: [string, string][] = [
   ["590c3bbdad5bf25c5960f6dd8b17b0bcaa491666b25b0b45c6f9f45a4336777d", "examples/terrace-row.arch"],
   ["b560bb35c21655923abdad5a3425836533c0341919ed3a1939bc538f9ebb60d1", "examples/themed.arch"],
   // RM9.299: fridge redrawn (was e3b75eb1)
-  ["2007cec18ec6189917973d0f298ebaeb22f945f17aa098a4153d4138a8885b86", "examples/tiny-house.arch"],
+  ["cf0acbf812c70f2f540f822a962968d2aeca4aaac4aab3a4ff7c6e98f73f495b", "examples/tiny-house.arch"], // RM9.438: example source edited (was 2007cec1)
   // RM9.299: fridge redrawn (was a8048bf0)
   ["ce645eaa1baafe8d6b58d8e8c50ac5d2b6ea372462316deb40a731056ab4f453", "examples/townhouse.arch"],
   ["c806b489447742f5b23c275f574cb3517bf03f9e19a81cedd53f554e50c786de", "examples/transit-hall.arch"],
@@ -99,7 +99,7 @@ const BASELINE: [string, string][] = [
   // RM9.299: fridge redrawn (was faa904f4)
   ["ba94c20998ccb7d7ffc2218b8b1f718b72aa5651a0a4649c17038feb9bf7d473", "examples/two-bed.arch"],
   // RM9.299: fridge redrawn (was b021c696)
-  ["626ffd42a360dd088c910f43d54836497f1853085b8d4a6458515b0b80cdc603", "examples/two-storey.arch"],
+  ["e40b0696d564fc6aa1fc48b53487922cd635cabcebdb1fd1e40b6c59edf50644", "examples/two-storey.arch"], // RM9.438: example source edited (was 626ffd42)
   ["e5413e84aa63c666a9a421ea15243601d87c41670692837c15aea2c5c0f99c94", "inline:two-rooms"],
   ["d63af7d699b1fd987cc43d1771c8a4a0ac8770b18caaf28348150fee3306e81f", "inline:older-floor-words"],
   ["a23bc33cffc4a97ada56a9487bf85009a013c5b080ae322b22fb8ab80016e711", "inline:bare-boards-word"],

@@ -46,7 +46,7 @@ const BASELINE: [string, string][] = [
   ["906c22fc8a5d389a3f21860c4526c98af7f5de75eb1cf672cab2438fc59dfd6d", "examples/furnished-flat.arch"],
   ["0fbfb78a68df4a10427fab80739a8088fb0b2a601a3460912db79d599c9ec400", "examples/gallery-l.arch"],
   ["f3b6080d66c225aa5f1b51f5646ed717d467966d2d402b1854c3a22b64a363c6", "examples/garden-house.arch"],
-  ["bbb8682a74d3be67a5278eddc65256dbdeb3b0dee75cbb5f465f0043f1730924", "examples/garden-loft.arch"],
+  ["8952df035fd8928f5d9d0899c97190ad89f0b898c4206a1e5550eeacbd5cf62a", "examples/garden-loft.arch"], // RM9.438: example source edited (was bbb8682a)
   ["b85370754f9c7a9b77d2024c04c39def8b370d530dbdb1b6019992d5963f3a4c", "examples/hexagon-pavilion.arch"], // RM9.367: remove duplicate φ6000 (was 5ae99dd9)
   ["6a32c0df14b573d53969faf6b260c627a911a5023f0344dcb5b1803dcbf89bb8", "examples/hillside-villa.arch"],
   ["482f8a845cc6d397ae64ea2dab999e03d0e9719eccfe4146bac65f71fc1524ce", "examples/imports.arch"],
@@ -66,12 +66,12 @@ const BASELINE: [string, string][] = [
   ["801ad2e1649925be60fa04c8a80d3c028c4eaaa7d06cd2551726c9916d86d03f", "examples/studio.arch"],
   ["c3ce52b79d44655b8fcffd96e3d2da87d33d5818f7006b6a4d3decf17155bcc9", "examples/terrace-row.arch"],
   ["08dad9b0bd38d01f5992975fba72db495b1bbc24d7d1fb1ca060a073e259967e", "examples/themed.arch"],
-  ["4de50ecb5328eb7306b078adfb18be8a88a3a0857aced2f32e043c83dd0f5fc1", "examples/tiny-house.arch"],
+  ["734bc34c4508bf0a31866bfcee55e16079bdd4ecbc30d291ff9f81a7cdc2a3a8", "examples/tiny-house.arch"], // RM9.438: example source edited (was 4de50ecb)
   ["7ee57d72949aa420b79e966f7198dbdada7a6a8aa432ba2ff1668e534ea4929c", "examples/townhouse.arch"],
   ["e18a890bfc13c69f158f962c443a28ed9be57230f6bee6e6e9fa8fd38404a73d", "examples/transit-hall.arch"],
   ["492ef9efd96a64edb32065e412f2bb84a1d2f4557bf2a7be66b4b4fbd18948dc", "examples/turning-stair.arch"],
   ["3a50d7b870612531d55fd208c7311581ec55c8a8e45e2071d6e49deddb85afda", "examples/two-bed.arch"],
-  ["e97dc12873205b3caed70e114d8edc20e92b6c5e1e705b7014505f0710d46a17", "examples/two-storey.arch"],
+  ["c1d1f3f0eabacf2d4b0546c9770e7146f1f8f530824197f9ec13a2c77a30c874", "examples/two-storey.arch"], // RM9.438: example source edited (was e97dc128)
   ["d58d91382f1e7ab24dfbdc895ca0e17d0243431ad807d5587a9cbc653664ad60", "inline:gable-storey"],
   ["07157653f9b2fca10bdd457563e259dcb318cbad8cc2c058b535afc343febccd", "inline:gable-lined"],
   ["734b2587135fb5b70a4fe3fff2766f5acd96f7fface24c33c27c866b95bdf982", "inline:gable-collar"],
