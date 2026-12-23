@@ -13,6 +13,8 @@
  * Taken: RM9.367 on 138fa273e, same 351 inputs (RM-D390). Match curve call-outs before drawing.
  * examples/library.arch — remove the extra R8000 and φ16000, charge target and key construction.
  * examples/hexagon-pavilion.arch — remove the extra φ6000, charge its target.
+ * Taken: RM9.376 on 5992e43c5. Only eval/goldens/compact-studio.arch changes (was 661e65e7).
+ * The stove clears the sink’s front strip. The first counter still leaves 400 mm. Resolution steps are unchanged.
  * Taken: RM9.299 kitchen review 1 on cf9e926fe. Only the drawings move. Resolution steps are unchanged.
  * examples/bungalow.arch — RM9.299: fridge redrawn (was 2b9b3da6)
  * examples/corner-cafe.arch — RM9.299: fridge redrawn (was c18463f7)
@@ -395,7 +397,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "eval/goldens/compact-studio.arch",
-    "661e65e7c7c8f958d6e62c6d5d7d2539821ecd65269e3d017eb7902f8c0dccb3",
+    "3ec6ba620f76d34c9a17cabab2dcf0288ef6b53bf8129f06d30ca2c9a06b5b77",
     312,
   ],
   [

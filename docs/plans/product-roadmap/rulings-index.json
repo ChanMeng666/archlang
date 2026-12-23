@@ -384,7 +384,7 @@
     {"id":"RM-D381","question":"3D 和 Kitchen 都读核心的公开接口，是否都要独立建仓","ruling":"所有者方向。","section":"§6.142","anchor":"rm-d381","supersedes":[],"supersededBy":[]},
     {"id":"RM-D382","question":"其他四个官方基础扩展是否也准备独立维护","ruling":"所有者要求“把这四个官方基础扩展的工程解耦工作纳入ArchLang的开发规划”。","section":"§6.143","anchor":"rm-d382","supersedes":[],"supersededBy":[]},
     {"id":"RM-D383","question":"是否启动独立开放的跨工具行业评测","ruling":"推翻 RM-D307，正式启动独立开放的行业 Benchmark。","section":"§6.143","anchor":"rm-d383","supersedes":["RM-D307"],"supersededBy":[]},
-    {"id":"RM-D384","question":"本机不再开发之后，各车道、列车与发版怎么走","ruling":"所有者决定（2026-12-22）：ArchLang 的全部工作改在云端代理上做，本机不再开发。","section":"§6.144","anchor":"rm-d384","supersedes":[],"supersededBy":["RM-D388"]},
+    {"id":"RM-D384","question":"本机不再开发之后，各车道、列车与发版怎么走","ruling":"所有者决定（2026-12-22）：ArchLang 的全部工作改在云端代理上做，本机不再开发。","section":"§6.144","anchor":"rm-d384","supersedes":[],"supersededBy":["RM-D388","RM-D400"]},
     {"id":"RM-D385","question":"讨论 #1587（gerontec）：建筑外、同一层上的几级台阶，要不要纳入 ArchLang 的范围","ruling":"在范围内。","section":"§6.145","anchor":"rm-d385","supersedes":[],"supersededBy":[]},
     {"id":"RM-D386","question":"发版流程约 35 分钟，其中 20 到 30 分钟是在一台机器上重跑提交上已经通过的整套测试，能否省去并把其余步骤并行","ruling":"所有者对五项提案答“我全部同意，请你开始优化发版速度”。","section":"§6.146","anchor":"rm-d386","supersedes":[],"supersededBy":[]},
     {"id":"RM-D387","question":"是否发布新版本；插件申诉未结案时发版会不会顶掉申诉","ruling":"所有者：“请你帮我自动跑发版全流程，发布新版本”，只管这一次，已用于 1.75.0。","section":"§6.147","anchor":"rm-d387","supersedes":[],"supersededBy":[]},
@@ -399,6 +399,7 @@
     {"id":"RM-D396","question":"AF54–AF57 按原依赖要等到 AF56 才能做换进程接手，先做哪张","ruling":"一、AF57 先做","section":"§6.156","anchor":"rm-d396","supersedes":[],"supersededBy":[]},
     {"id":"RM-D397","question":"RM9.340（#2089）、RM9.421（#2092）、RM9.410（#2094）三份稿末尾要所有者定的，以及谁先实施","ruling":"RM9.340 第 1 条由所有者亲定：“同意提升门例外”。","section":"§6.157","anchor":"rm-d397","supersedes":[],"supersededBy":[]},
     {"id":"RM-D398","question":"RM9.309（#2100）、RM9.429（#2097）两份稿末尾的问题；审查 RM9.324、RM9.417、RM9.308 时卡上没写的规则","ruling":"一、由现状图推导 `status`：","section":"§6.158","anchor":"rm-d398","supersedes":[],"supersededBy":[]},
-    {"id":"RM-D399","question":"RM9.367（#2073）因新配对计费而变的两个计步数能否更新","ruling":"就这件事问过所有者，所有者答：“请你帮我做出最佳决策，然后实施”。据此由合并会话决定：准。亭子 1009→1010、图书馆 2719→2777，上限不动。","section":"§6.158","anchor":"rm-d399","supersedes":[],"supersededBy":[]}
+    {"id":"RM-D399","question":"RM9.367（#2073）因新配对计费而变的两个计步数能否更新","ruling":"就这件事问过所有者，所有者答：“请你帮我做出最佳决策，然后实施”。据此由合并会话决定：准。亭子 1009→1010、图书馆 2719→2777，上限不动。","section":"§6.158","anchor":"rm-d399","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D400","question":"任务卡分散在多个平台和窗口，谁来统一派工、答复和合并","ruling":"所有者决定（2026-12-23）：只和一个总指挥说话。","section":"§6.159","anchor":"rm-d400","supersedes":["RM-D384"],"supersededBy":[]}
   ]
 }

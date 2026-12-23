@@ -4589,7 +4589,7 @@ furniture sofa at (350,2300) size 2000x900   # lint: crosses the partition at y3
 
 *warning* — A fixture's use-space is blocked.
 
-**Cause.** The activity clearance directly in front of a fixture (WC, basin, sink, counter, stove…) is intruded by a free-standing piece of furniture, so the fixture can't be used comfortably. Other plumbing/kitchen fixtures are ignored, so a compact bathroom/kitchen run does not trip this. The warning states the catalogued clearance, the depth actually left, and the shortfall.
+**Cause.** Furniture blocks the space needed to use a fixture. In front of a kitchen sink, basin or WC, a washer, dryer, dishwasher, fridge or stove also counts as an obstruction. Worktops and other sanitary fixtures are exempt. The warning gives the catalogue depth, the space left and the shortfall.
 
 **Fix.** Move or shrink the obstructing furniture by the shortfall the warning quotes, turn the fixture so its front faces clear floor (its back must stay on a wall), or move the fixture to a wall run with the clearance free in front of it.
 
