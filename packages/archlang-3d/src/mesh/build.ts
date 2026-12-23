@@ -804,7 +804,10 @@ function proudUnder(lv: Level, covering: readonly Overhead[]): Proud | undefined
   if (!lv.carried) return undefined;
   const own = lv.roofs;
   return proudOf(
-    covering.filter((r) => !own.includes(r)),
+    // Only what is built can be stood out of: under a wing the main roof is open, and the wing is there (RM9.314).
+    covering.flatMap((r) =>
+      own.includes(r) ? [] : (r.built?.map((b): Overhead => ({ ...b, rooms: r.rooms })) ?? [r]),
+    ),
     own,
     (region) => {
       const field = roofField(covering);
@@ -2104,12 +2107,13 @@ function levelNodes(
       );
       return;
     }
-    const { parts, bare } = roofParts(r, e);
+    const { parts, bare, edgesBare } = roofParts(r, e);
     for (const p of parts) node("roof", r.id, i, p.shells, { form: r.form }, p.part);
     if (r.planes.some((p) => p.edges.includes("cheek"))) {
-      // A wall that keeps a lower height of its own leaves the opening above it to the board.
-      const least = Math.min(...r.planes.flatMap((p) => p.z));
-      const walls = lv.walls.flatMap((w) => (w.heightAuthored && w.height < least ? [] : w.footprint));
+      const walls = lv.walls.map((w) => ({
+        plan: w.footprint,
+        ...(following.has(w.id) ? {} : { top: wallHeight.get(w.id) ?? w.height }),
+      }));
       const { shells, left } = cheekBoards(
         r,
         lv.roofs.filter((o) => o !== r),
@@ -2126,6 +2130,15 @@ function levelNodes(
         rule: "roof-cheek-board-default",
       });
     }
+    if (edgesBare > 0)
+      ledger.push({
+        kind: "roof",
+        id: r.id,
+        field: "edges_without_boards",
+        value: edgesBare,
+        provenance: "derived",
+        rule: "roof-strip-too-narrow-to-board",
+      });
     if (bare > 0)
       ledger.push({
         kind: "roof",

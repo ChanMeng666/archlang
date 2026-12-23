@@ -323,6 +323,12 @@ export interface CarriedRoof {
   box: [Um, Um, Um, Um];
   /** Rooms on this storey where an outline keeps this roof out, by floor id. */
   outlinedRooms?: string[];
+  /**
+   * The roof's planes as the plan declares them, heights as in its own storey: written when a wing joined to it
+   * (`valley`) is not carried onto this storey too. Its own `planes` are open there, under the wing's roof, which
+   * nothing on this storey would otherwise stop at (card RM9.314).
+   */
+  planes?: RoofPlane[];
 }
 
 /**

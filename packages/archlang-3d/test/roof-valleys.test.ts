@@ -186,6 +186,90 @@ describe("the same junction, written otherwise", () => {
   });
 });
 
+describe("the first review's cases", () => {
+  const roofAndWalls = (m: Mesh3D) => [...shells(m, "roof"), ...shells(m, "wall")];
+
+  it("a main wall that ends lower than the wing leaves no hole: the board stands on it", () => {
+    const low = (height: number) =>
+      built(HOUSE.replace(DOOR, "").replace("thickness 400 { (0,4000)", `thickness 400 height ${height} { (0,4000)`))
+        .mesh;
+    const under = wingTop(WEST) - 150;
+    expect(under).toBeCloseTo(2308.59, 2);
+    const mesh = low(1250);
+    for (const y of [3810, 4000, 4190])
+      for (const z of range(Math.max(1250, mainTop(y) - 150) + 3, under - 3, 47))
+        expect(
+          roofAndWalls(mesh).some((s) => inside(s, at(WEST + 12, y, z))),
+          `${y},${z}`,
+        ).toBe(true);
+    // A wall that ends part of the way up carries the board on its own top; one past the slab needs none.
+    const boards = (h: number) => shells(low(h), "roof", "cheek");
+    expect(boards(2000).some((s) => inside(s, at(WEST + 12, 4000, 1990)))).toBe(false);
+    expect(boards(2000).some((s) => inside(s, at(WEST + 12, 4000, 2010)))).toBe(true);
+    expect(boards(2400).some((s) => inside(s, at(WEST + 12, 4000, 2290)))).toBe(false);
+  });
+
+  it("an attic wall stops at the main roof where the wing is not carried up with it", () => {
+    const attic = (wing: string) => `plan "House" {
+  units mm
+  level 2 "Upper" height 2570 slab 250 {
+    wall id=main exterior thickness 420 { (0,4400) (11500,4400) (11500,11940) (0,11940) close }
+    wall id=wing exterior thickness 420 { (5900,0) (11500,0) (11500,4400) (5900,4400) close }
+    room id=rest at (0,4400) size 11500x7540
+    room id=bed at (5900,0) size 5600x4400
+    roof overhang 400 wall main ridge x pitch 37 eaves 1250
+    roof overhang 350 wall wing ${wing} pitch 20 eaves 2550
+  }
+  level 3 "Attic" height 2100 slab 220 {
+    wall id=part partition thickness 100 { (8700,6200) (8700,10140) }
+    room id=attic at (0,6200) size 11500x3940
+  }
+}`;
+    const { scene, mesh } = built(attic("edges eave eave verge eave"));
+    const carried = scene.levels[1]!.carried!;
+    expect(carried.map((c) => [c.roof, c.planes?.length])).toEqual([[0, 2]]);
+    expect(carried[0]!.planes!.flatMap((p) => p.edges)).not.toContain("valley");
+    const over = (y: number): number => 1250 + (y - 4190) * tan(37) - 150;
+    const wall = shells(mesh, "wall").filter((s) => s === mesh.nodes.find((n) => n.id === "part")?.shells[0]);
+    expect(wall).toHaveLength(1);
+    for (const y of range(6220, 7300, 97)) {
+      expect(top(wall, 8700, y), String(y)).toBeCloseTo(Math.max(2570, over(y)), 0);
+      expect(top(wall, 8700, y)).toBeLessThan(top(shells(mesh, "roof"), 8700, y));
+    }
+    // Carried together, both are read as joined, and nothing is written twice.
+    expect(built(attic("ridge y")).scene.levels[1]!.carried!.map((c) => c.planes)).toEqual([undefined, undefined]);
+  });
+
+  it("a roof window that crosses the wing's eaves line is left out and named, one clear of it stays", () => {
+    const sky = (x: number, y: number) =>
+      built(HOUSE.replace(/\}$/, `  roof_window id=sky at (${x},${y}) width 600 length 800 roof roof_1\n}`));
+    const rows = (s: Scene3D) => s.meta.assumptions.filter((a) => a.rule === "roof-window-under-wing-omitted");
+    // The line is at x 3450: 3100 to 3700 crosses it, 2700 to 3300 does not, 4400 to 5000 lies under the wing.
+    for (const [x, y] of [
+      [3400, 4700],
+      [4700, 4700],
+    ] as const) {
+      const { scene } = sky(x, y);
+      expect(scene.levels[0]!.roofWindows).toBeUndefined();
+      expect(rows(scene).map((a) => (a.value as { window: string }).window)).toEqual(["sky"]);
+    }
+    const clear = sky(3000, 4700).scene;
+    expect(clear.levels[0]!.roofWindows).toHaveLength(1);
+    expect(rows(clear)).toEqual([]);
+  });
+
+  it("a strip narrower than a board beside the wing goes without one, and the rest keeps its boards", () => {
+    // The wing's eaves line at x 9200 + 380, the main verge at 9600: 20 mm between them.
+    const { mesh } = built(HOUSE.replace("overhang 350", "overhang 380"));
+    expect(rules(mesh)).not.toContain("roof-plane-too-small-to-board");
+    expect(mesh.assumptions.find((a) => a.rule === "roof-strip-too-narrow-to-board")).toMatchObject({ value: 1 });
+    const eave = at(1000, 3412, 1250 - 400 * tan(37) - 60);
+    expect(shells(mesh, "roof", "fascia").some((s) => inside(s, eave))).toBe(true);
+    const roof = shells(mesh, "roof");
+    for (const y of range(3410, 7300, 211)) expect(top(roof, 9590, y)).toBeCloseTo(mainTop(y), 1);
+  });
+});
+
 describe("what is left as it was", () => {
   const old = (src: string) => {
     mode.old = true;

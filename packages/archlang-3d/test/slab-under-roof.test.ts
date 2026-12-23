@@ -180,6 +180,36 @@ describe("where something else keeps the place", () => {
     });
   });
 
+  it("under a wing that is not carried up, the attic keeps its floor", () => {
+    // The wing's end toward the house is written as an eave, so only the main roof is carried. Its slope is under
+    // the attic floor to y 5564.97; the wing's roof, 2600 + 2700 tan 22° = 3690.9 at x 6500, is over it there.
+    const upper = `wall id=main exterior thickness 400 { (0,4000) (9000,4000) (9000,11000) (0,11000) close }
+    wall id=wing exterior thickness 400 { (4000,0) (9000,0) (9000,4000) (4000,4000) close }
+    room id=living at (0,4000) size 9000x7000
+    room id=bed at (4000,0) size 5000x4000
+    roof overhang 400 wall main ridge x pitch 37 eaves 1250
+    roof overhang 350 wall wing edges eave eave verge eave pitch 22 eaves 2600`;
+    const attic = `wall id=a exterior thickness 200 { (0,5000) (9000,5000) (9000,9800) (0,9800) close }
+    room id=attic at (0,5000) size 9000x4800`;
+    const mesh = built(house(attic, upper));
+    const [slab, roof] = [reader(mesh, "slab"), reader(mesh, "roof", 2)];
+    expect(roof(6500, 5200)).toBeGreaterThan(500);
+    expect(slab(6500, 5200)).toBe(0);
+    expect(slab(1500, 5200)).toBeUndefined();
+    // Nor does it stand out of the wing itself: with eaves 2450 its foot is 120 mm under the attic floor.
+    const low = built(house(attic, upper.replace("eaves 2600", "eaves 2450")));
+    const [s, f, r] = [reader(low, "slab"), reader(low, "floor"), reader(low, "roof", 2)];
+    let looked = 0;
+    for (const x of range(3300, 9090, 73))
+      for (const y of range(4905, 6100, 61))
+        for (const z of [s(x, y), f(x, y)])
+          if (z !== undefined) {
+            looked++;
+            expect(z, `${x},${y}`).toBeLessThan((r(x, y) as number) - 74.9);
+          }
+    expect(looked).toBeGreaterThan(500);
+  });
+
   it("a storey no roof reaches is as it was, and the ledger has no row", () => {
     const high = house(
       "wall id=a exterior thickness 200 { (0,2000) (9000,2000) (9000,5000) (0,5000) close }\n    room id=attic at (0,2000) size 9000x3000",

@@ -67,7 +67,9 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `Level.carried`, is that storey's too, its planes lowered by the core's `drop`, `roofsOver`, and
   its slab and finishes stop in the middle of that roof's thickness (`proudOf`, `cutToRoof`); a
   wing's roof and the main one end at the core's valleys, `roofValleys`, read once in `scene3d/roof.ts`, which names
-  their edges `valley` and `cheek`; `cheekBoards` closes the main roof's end under the wing's eaves). The top storey
+  their edges `valley` and `cheek`; `cheekBoards` closes the main roof's end under the wing's eaves, down to the top of a wall that ends lower. The core carries
+  each roof onto an attic as declared, the preview as joined; where the wing is not carried up too, the main
+  roof's declared planes go with it, `Level.carried[].planes`). The top storey
   gets a flat slab on its wall footprint if it has no roof over it. When at least one roof has planes and
   all roof outlines together cover less than half the footprint, `defaultRoof` keeps that slab
   outside the planes and above walls that retain storey height. It subtracts the bands of those

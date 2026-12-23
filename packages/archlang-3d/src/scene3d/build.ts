@@ -38,12 +38,14 @@ import { um, umPoint } from "../units.js";
 import { inRing, measureJoints, type MixedHeightJoint, type Point, wallOwnership } from "../walls/ownership.js";
 import { roofJoints } from "../walls/roof-joints.js";
 import { groundZOf } from "./ground.js";
-import { roofOf } from "./roof.js";
+import { declaredPlanes, roofOf } from "./roof.js";
+import { fits } from "./validate.js";
 import { FLOOR_OVERLAP_MIN_UM2, floorLifts, floorOverlaps, overlapArea } from "./overlap.js";
 import type {
   Assumption,
   Axis,
   Box,
+  CarriedRoof,
   Fence,
   Floor,
   Furniture,
@@ -640,16 +642,21 @@ function levelOf(
     if (!footprint.length) return [];
     const plane = retained.get(roof)?.findIndex((s) => inRing(at, s.ring));
     const host = standing.find((r) => r.id === roof);
-    if (plane === -1 && host && valleys?.surfaces.has(host) && host.surfaces?.some((s) => inRing(at, s.ring)))
+    const outline = footprint.map(umPoint);
+    // A joined plane ends at the wing: the whole window must lie in what is left of it, not only its centre.
+    const joined = host !== undefined && valleys?.surfaces.has(host) === true;
+    const left = plane === undefined || plane < 0 ? undefined : roofs.find((r) => r.id === roof)?.planes?.[plane];
+    const cut = joined && !(left && fits(outline, left.ring));
+    if (cut && host.surfaces?.some((s) => inRing(at, s.ring)))
       ledger.push({
         kind: "roof",
         id: roof,
         field: `window(L${level})`,
-        value: { window: id, reason: "it stands where the wing's roof takes the main roof's place" },
+        value: { window: id, reason: "it reaches past the line where the wing's roof and the main one meet" },
         provenance: "derived",
         rule: "roof-window-under-wing-omitted",
       });
-    return plane === undefined || plane < 0 ? [] : [{ id, roof, plane, footprint: footprint.map(umPoint) }];
+    return cut || plane === undefined || plane < 0 ? [] : [{ id, roof, plane, footprint: outline }];
   });
   for (const k of ["elevator", "escalator"] as const) {
     for (const e of of(k)) {
@@ -754,6 +761,7 @@ export function assembleScene(
     ),
   );
   let headroom = opts.headroom;
+  const carriedOf = new Map<CarriedRoof, CarriedRoofFact>();
   // The core settles rooms before it rounds heights for print. Use that verdict, never
   // infer containment from the rounded Scene3D outlines or from the surviving planes.
   for (const c of opts.carried ?? []) {
@@ -793,7 +801,7 @@ export function assembleScene(
       }
       if (!read) continue;
     }
-    const record = {
+    const record: CarriedRoof = {
       level: from.level,
       roof,
       drop: um(c.drop),
@@ -802,6 +810,14 @@ export function assembleScene(
     };
     if (onto.carried) onto.carried.push(record);
     else onto.carried = [record];
+    carriedOf.set(record, c);
+  }
+  // Where a wing takes the main roof's place, the storey above stands under the wing. When the core does not carry
+  // the wing up there too, nothing else would stop its walls: the main roof is read there as the plan declares it.
+  for (const [record, c] of carriedOf) {
+    const beside = [...carriedOf.values()].filter((o) => o.from === c.from && o.onto === c.onto).map((o) => o.roof);
+    const wings = (opts.valleys?.[c.from]?.meetings ?? []).filter((m) => m.main === c.roof).map((m) => m.wing);
+    if (wings.some((w) => !beside.includes(w))) record.planes = declaredPlanes(c.roof);
   }
   levels.forEach((lv, i) => {
     const walls = (storeys[i] as Storey).ir.walls;
