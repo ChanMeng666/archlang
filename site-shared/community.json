@@ -182,7 +182,17 @@
       "source": "https://github.com/gerontec/hausverwaltung",
       "licence": "MIT",
       "on": "GitHub",
-      "picture": null
+      "picture": {
+        "src": "/community/hausverwaltung-documents.webp",
+        "width": 1080,
+        "height": 648,
+        "alt": "The page of a made-up flat in hausverwaltung, an independent community tool by gerontec (not reviewed by ArchLang's maintainers), listing the flat's plan as PNG, DXF, PDF and SVG files, beside the plan ArchLang drew. It is not a compliance check.",
+        "made": {
+          "with": "hausverwaltung, by its author (posted in issue 1985 on 2026-12-20; the commit was not stated)",
+          "input": "the project's fictional demo data (sql/sample.sql) and one ArchLang plan drawn for that demo",
+          "changes": "The author's screenshot and exported plan, side by side as posted, scaled down. Title and credit lines added; saved as WebP."
+        }
+      }
     }
   ]
 }
