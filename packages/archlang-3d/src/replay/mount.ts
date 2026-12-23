@@ -59,11 +59,12 @@ import {
   type KindMaterial,
   LIGHT,
   PALETTE,
-  siteColour,
+  replaySiteColour,
   slotColour,
   THEMES,
 } from "../materials.js";
 import { replayGeometry } from "./batches.js";
+import { type DepthOffset, GROUND_DEPTH, OUTDOOR_DEPTH, pushedBack, SLAB_DEPTH, stackLevels } from "./ground-depth.js";
 import type { ReplayPayload } from "./payload.js";
 import type { Mesh3D } from "../mesh/types.js";
 import { presentation, type Presentation, type PresentationOptions } from "./presentation.js";
@@ -210,8 +211,9 @@ const FOOTPRINT_MM = 12;
  * step grows with 1 / near, and where two site surfaces overlap the upper one stands only 0.5 mm
  * higher (`outdoor-overlap-lift`): a fixed 10 mm let the lower one through (card RM9.419).
  *
- * That holds up to a size. The worst distance is about `r`, where a 24-bit buffer parts the two by
- * some 169,500 / `dist` steps: 5.3 at 32 m, 2 at 85 m, 1 at 170 m. Below 2 they can still stripe.
+ * That is what the depth buffer can tell apart, and it holds up to a size. The worst distance is about `r`,
+ * where a 24-bit buffer parts the two by some 169,500 / `dist` steps: 5.3 at 32 m, 2 at 85 m, 1 at 170 m. The
+ * rasteriser moves them by more, so the surfaces are pushed apart as well (`ground-depth.ts`, card RM9.437).
  * Only front faces are drawn, so a wall whose face lies nearer the eye than the plane is left out.
  */
 export const nearPlane = (dist: number, r: number): number => Math.max(10, dist / 50, dist - r);
@@ -219,10 +221,16 @@ export const nearPlane = (dist: number, r: number): number => Math.max(10, dist 
 /**
  * The near plane (mm) at eye level, inside the walker's body (`walk.ts`), so no wall is cut. The
  * lower the eye, the further apart in depth two level surfaces are: 0.5 mm is 2 steps of a 24-bit
- * buffer or more within about 65 m of an eye 1.6 m above them. From upstairs it is not enough: from
- * an eye at 4.6 m it is 2 steps at 23 m and less than 1 beyond 46 m, so a road 50 m away can stripe.
+ * buffer or more within about 65 m of an eye 1.6 m above them. From upstairs, an eye at 4.6 m, it is 2
+ * steps at 23 m and less than 1 beyond 46 m; what keeps a road 50 m away whole is `ground-depth.ts`.
  */
 export const WALK_NEAR = 25;
+
+/**
+ * A plan that measures more than this corner to corner (mm) is a wide one (`spread`). Every example with site
+ * surfaces is smaller, so its replay keeps its frames.
+ */
+const WIDE_SITE_MM = 60_000;
 
 /**
  * Mount the replay `p` on `out`: sizes the canvas to `p.width`×`p.height` and draws nothing yet.
@@ -308,6 +316,9 @@ export function mountReplay(
       .filter((n) => n.kind === "door" && !n.part && n.shells.length === 2)
       .map((n) => [n.key, n.shells[0]!.indices.length]),
   );
+  // The site surfaces and slabs others lie over (card RM9.437), and the materials `spread` pushes back.
+  const stack = stackLevels(p.nodes, rankOf);
+  const stacked: Array<{ mat: MeshLambertMaterial; base: DepthOffset; level: number }> = [];
   for (const [ni, node] of p.nodes.entries()) {
     if (node.kind === "door" && (!node.part || node.part === "frame" || node.part === "glass"))
       doorPanels.add(node.key);
@@ -348,9 +359,15 @@ export function mountReplay(
         polygonOffsetFactor: 1,
         // A site surface (card RM8.3) lies in the plane of the slab's top and the ground's: pushed
         // back further still, so the slab wins where a lawn runs under the building, and the ground
-        // (`GROUND_PLANE`) further than both.
-        polygonOffsetUnits: n.kind === "outdoor" ? 8 : flatLaid ? 4 : 1,
+        // (`GROUND_PLANE`) further than both. One that others lie over goes back further (`spread`).
+        polygonOffsetUnits: n.kind === "outdoor" ? OUTDOOR_DEPTH.units : flatLaid ? SLAB_DEPTH.units : 1,
       });
+      const level = stack.get(ni);
+      if (level) {
+        // `motionBatches` draws many with one material: only those pushed back alike.
+        mat.userData.stackLevel = level;
+        stacked.push({ mat, base: n.kind === "slab" ? SLAB_DEPTH : OUTDOOR_DEPTH, level });
+      }
       owned.push(geo, mat);
       const mesh = new Mesh(geo, mat);
       if (opts.interactive) {
@@ -366,6 +383,8 @@ export function mountReplay(
       }
       return mesh;
     };
+    // The same shade for the site surface and any sides redrawn as its neighbours rise.
+    const site = replaySiteColour(n, p.theme);
     const pair = pairs.get(n.key);
     if (pair) {
       // Two leaves share one element id but rotate about their own jambs.
@@ -387,17 +406,10 @@ export function mountReplay(
           add(run, slotColour(slot, p.theme, furniture), alpha < 1, alpha);
         }
       }
-    } else if (n.colour) {
-      // An outdoor surface or a fence (card RM8.3) in the colour its node carries, the GLB's too. A
-      // fence is edgeless: outlined, a picket fence's dozens of pickets a metre read as one dark
+    } else if (site) {
+      // A fence is edgeless: outlined, a picket fence's dozens of pickets a metre read as one dark
       // smudge at the preview's scale (rendered); its faces' shading tells its pieces apart.
-      add(
-        n.indices,
-        siteColour(n.colour, p.theme, THEMES.dark.colors.floor as string),
-        false,
-        1,
-        n.kind !== "fence" && flat === undefined,
-      );
+      add(n.indices, site, false, 1, n.kind !== "fence" && flat === undefined);
     } else if (n.finish) {
       // A floor in its finish (visual-assets V9): timber, tile or the neutral one.
       add(n.indices, finishColour(n.finish, p.theme, THEMES.dark.colors.floor as string), false, 1, flat === undefined);
@@ -436,9 +448,7 @@ export function mountReplay(
       // (vertical, so never its cap), edgeless like its body; `draw` shows one of the two.
       const colour = n.finish
         ? finishColour(n.finish, p.theme, THEMES.dark.colors.floor as string)
-        : n.colour
-          ? siteColour(n.colour, p.theme, THEMES.dark.colors.floor as string)
-          : (theme.colors[key] ?? theme.colors[n.kind] ?? furniture);
+        : (site ?? theme.colors[key] ?? theme.colors[n.kind] ?? furniture);
       patched.push({
         key: n.key,
         ...(parts.alone.length > 0 ? { alone: add(parts.alone, colour, false, 1, false) } : {}),
@@ -545,13 +555,11 @@ export function mountReplay(
       transparent: true,
       opacity: 0,
       depthWrite: true,
-      // Twice the slope term every other face takes, not only more units: seen at a slant a quad this
-      // size and a lawn in its plane rasterise to depths that differ by more than a few units, and a
-      // units-only margin let the ground win over whole lawns (rendered, card RM8.3).
       polygonOffset: true,
-      polygonOffsetFactor: 2,
-      polygonOffsetUnits: 16,
+      polygonOffsetFactor: GROUND_DEPTH.factor,
+      polygonOffsetUnits: GROUND_DEPTH.units,
     });
+    if (stack.size > 0) stacked.push({ mat, base: GROUND_DEPTH, level: Math.max(...stack.values()) });
     owned.push(geo, mat);
     ground = new Mesh(geo, mat);
     groundMat = mat;
@@ -639,6 +647,17 @@ export function mountReplay(
   const reachFrom = (target: Vector3): number =>
     Math.max(endRadius, mid.distanceTo(target) + halfDiagonal) + (roofOn ? roofReach : 0);
 
+  /** The ground plane's corners. It reaches past everything drawn, and a written `ground` may lie far below. */
+  const groundCorners = ((): Vector3[] => {
+    if (!ground) return [];
+    ground.geometry.computeBoundingBox();
+    const { min, max } = ground.geometry.boundingBox!;
+    return [min.x, max.x].flatMap((x) => [min.z, max.z].map((z) => new Vector3(x, min.y, z)));
+  })();
+  /** The far plane of a camera the user holds: `far`, or as far as the ground plane goes, so none of it is cut off. */
+  const pastGround = (far: number): number =>
+    groundCorners.reduce((d, corner) => Math.max(d, persp.position.distanceTo(corner)), far);
+
   /** Aim the perspective camera from `f`, its near and far planes `r` either side of the target. */
   function place(f: FrameCamera, r: number): void {
     const { fov, dist, elevation, azimuth } = f;
@@ -719,7 +738,25 @@ export function mountReplay(
     ctx.putImageData(mean, 0, 0);
   }
 
+  /**
+   * Whether the stacked site surfaces are drawn apart in depth (`ground-depth.ts`): wherever the user can take
+   * the camera, and on a site past `WIDE_SITE_MM` in the replay's own frames and the presets too. A smaller
+   * plan's replay keeps its frames pixel for pixel.
+   */
+  let apart = false;
+  function spread(): void {
+    const on = holder === "free" || typeof holder === "object" || size.length() > WIDE_SITE_MM;
+    if (on === apart) return;
+    apart = on;
+    for (const { mat, base, level } of stacked) {
+      const { factor, units } = pushedBack(base, on ? level : 0);
+      mat.polygonOffsetFactor = factor;
+      mat.polygonOffsetUnits = units;
+    }
+  }
+
   function paint(cam: OrthographicCamera | PerspectiveCamera): void {
+    spread();
     if (samples === 1) {
       if (opts.renderScale) {
         const scale = holder === "free" || typeof holder === "object" ? opts.renderScale() : 1;
@@ -748,7 +785,7 @@ export function mountReplay(
     persp.rotation.set(pitch, -yaw, 0, "YXZ");
     persp.fov = fov ?? Math.min(85, Math.max(50, 90 - 14 * aspect));
     persp.near = WALK_NEAR;
-    persp.far = reachFrom(persp.position);
+    persp.far = pastGround(reachFrom(persp.position));
     persp.updateProjectionMatrix();
     paint(persp);
   }
@@ -815,7 +852,7 @@ export function mountReplay(
       const dist = persp.position.distanceTo(controls.target);
       const r = reachFrom(controls.target);
       persp.near = nearPlane(dist, r);
-      persp.far = dist + r;
+      persp.far = pastGround(dist + r);
       persp.updateProjectionMatrix();
       cam = persp;
     } else if (holder !== "replay" && holder !== "free") {

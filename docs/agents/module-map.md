@@ -110,6 +110,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `facts.ts` | The metrics strip's numbers (card G4), read from the core's public `describe()` and `lint()` for the same source the replay was built from: nothing is measured here and nothing is guessed. The strip itself (`strip.ts`) is browser-safe and… | none |
 | `finishes.ts` | Deterministic, tileable finish swatches. UVs are in plan space across room boundaries. | none |
 | `floor-lines.ts` | The outlines of the flat pieces in the 3D preview (the floors and the site's surfaces), browser-safe and pure: no line on the seam where two pieces of one finish meet at one height. | none |
+| `ground-depth.ts` | How far back in depth the viewer draws each site surface and slab (card RM9.437), browser-safe and pure. | none |
 | `html.ts` | The single-file replay HTML (card A3): the viewer and the pinned three.js as one inline script (`viewer-bundle.ts`; browser target, nothing loaded from a network), the mesh, the event table and the core's own SVG as an inline JSON… | none |
 | `inspection.ts` | Interactive inspection of the assembled scene. No changes to replay or export geometry. | none |
 | `leaves.ts` | Articulate the settled preview only. The authored cuts, trim, replay and export mesh stay fixed. | none |
