@@ -359,7 +359,16 @@ describe("the checks that read the line", () => {
     const open = (roof: string) => codes(storeys(roof, bent), "W_EXTERIOR_RING_OPEN").length;
     expect(open(GABLE)).toBe(0);
     expect(open(`${GABLE} dormer up 4000 6000 eaves 2800 pitch 5`)).toBe(0);
-    expect(open(`${GABLE} dormer up 0 9000 eaves 2800 pitch 5`)).toBe(0);
+    // The walls end at x 3000 and 8000: within the dormer's sides at one end, at both, and on them.
+    for (const [from, to] of [
+      [0, 6000],
+      [1000, 8500],
+      [0, 9000],
+      [3000, 8000],
+      [5000, 9000],
+      [0, 2000],
+    ])
+      expect(open(`${GABLE} dormer up ${from} ${to} eaves 2800 pitch 5`), `${from} ${to}`).toBe(0);
     // With `eaves 100` the roof meets this floor 2500 / tan 40° = 2979 in, at y 2829: the room's floor from its edge at
     // y 899 to there is under nothing, dormer or not but between x 4000 and 6000. So both walls stay open, 2 findings,
     // as with no roof at all.

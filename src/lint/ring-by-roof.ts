@@ -83,12 +83,17 @@ function* closing(
     .filter((b) => b.axis === axis && b.up === up && b.box[j]! < v && u < b.box[j + 2]!)
     .sort((a, b) => a.box[j]! - b.box[j]!);
   for (const { box } of here) {
-    const [a, b] = [Math.max(box[j]!, u), Math.min(box[j + 2]!, v)];
     const out = up > 0 ? box[k]! : box[k + 2]!;
-    if (a - from > LINE_MM) yield [point(from, at), point(a, at)];
-    if (box[j] === a) yield [point(a, at), point(a, out)];
-    if (box[j + 2] === b) yield [point(b, at), point(b, out)];
+    const [lo, hi] = [box[j]!, box[j + 2]!];
+    const aired = open.some(([s, t]) => s < hi && lo < t);
+    // A wall that ends within the dormer's sides opens onto all of its floor: that is gone round whole, and the line
+    // joins the wall's end to the side. Beside open-air ground only the stretch asked for is drawn.
+    const [a, b] = aired ? [Math.max(lo, u), Math.min(hi, v)] : [lo, hi];
+    if (Math.abs(a - from) > LINE_MM) yield [point(from, at), point(a, at)];
+    if (a === lo) yield [point(a, at), point(a, out)];
+    if (b === hi) yield [point(b, at), point(b, out)];
     if (!open.some(([s, t]) => s < b && a < t)) yield [point(a, out), point(b, out)];
+    if (b - v > LINE_MM) yield [point(v, at), point(b, at)];
     from = b;
   }
   if (v - from > LINE_MM) yield [point(from, at), point(v, at)];
