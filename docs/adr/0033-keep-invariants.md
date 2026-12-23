@@ -90,7 +90,7 @@ number.
    each axis, counts every wall body whatever its `height` (heights measure nothing), and reports the
    walls it could not read.
 
-   *Amended 2026-12-23 (ratified by the owner):* `align` and `offset` also read a
+   *Amended (owner ruling, 2026-12-23):* `align` and `offset` also read a
    straight **oblique** wall, or one oblique segment, across itself, on its normal. Nothing else
    changes, and every keep this admits was refused before.
    - Its two ends are put on the 0.001 mm lattice first and its direction there is reduced by the

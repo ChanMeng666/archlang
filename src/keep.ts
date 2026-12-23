@@ -85,7 +85,7 @@ function diffH(a: { raw: number; centre: boolean }, b: { raw: number; centre: bo
   return a.centre || b.centre ? lattice(2 * d) : 2 * lattice(d);
 }
 /**
- * An oblique wall's line, read across itself (ADR 0033 §2, amended 2026-12-23): its ends on the
+ * An oblique wall's line, read across itself (ADR 0033 §2, as amended): its ends on the
  * 0.001 mm lattice, its direction reduced by the gcd, its normal turned so `nx > 0`. Every field is
  * an exact integer but `len`, so the line is the same whichever end is written first, and two such
  * lines are parallel exactly when their `key`s are equal, never within a tolerance.
