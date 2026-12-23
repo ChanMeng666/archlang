@@ -2934,6 +2934,8 @@ roof overhang <mm> [verge <mm>] [wall <id>] (ridge x|y | rise up|down|left|right
 roof polygon (x,y) … (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>]
      # after a `ridge`, for a side with values of its own:
      [up|down|left|right [pitch <deg>] [eaves <mm>] [ceiling <mm>]]…
+     # after a `ridge` on `overhang`, for each wall dormer:
+     [dormer up|down|left|right <from> <to> eaves <mm> pitch <deg> [ceiling <mm>]]…
 ```
 
 - The clauses stay on the roof's line. A clause word followed by `=` or `(` starts a statement
@@ -3019,6 +3021,48 @@ a length on the `overhang` form. The `verge` of `edges` below is a word for one 
 [`E_ROOF_SIDE`](error-codes.md#e_roof_side) at the side word refuses a side the ridge does not
 have, a side named twice, a side after `rise` or `edges`, and two planes that would not meet
 between the walls; at the `verge` clause it refuses a roof without a `ridge`. A wrong value keeps its own code, at that side's clause.
+
+**Wall dormers.** A wall dormer is a front that carries the outer wall up past the eaves, under a
+shallower shed roof of its own that runs up into the main one. Write it after the common values and
+any side of its own: `dormer`, the side its eave is on, the two coordinates along that eave its sides
+stand at, then its own `eaves`, `pitch` and, for a lining, `ceiling`.
+
+```arch
+plan "Attic with a shed dormer" {
+  units mm
+  wall id=shell exterior thickness 300 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+  room id=attic at (0,0) size 9000x7000 label "Attic" uses bedroom
+  door at (3000,7000) width 900
+  window on shell at 4000 width 2000 sill 900 head 2200
+  roof overhang 500 ridge x pitch 40 eaves 1720 ceiling 1500 dormer up 2000 6000 eaves 2600 pitch 10 ceiling 2400
+}
+```
+
+The dormer stands from x 2000 to x 6000 on the north wall. Its roof starts 2.60 m up at the wall's outer
+face, 0.88 m above the main one there, and the two meet 1328 mm in, 2834 mm up.
+
+- The coordinates are the plan's: x with `ridge x`, y with `ridge y`, the smaller first, within the
+  wall's centreline. Put a negative second one in brackets, `dormer up -3000 (-1000)`: `-3000 -1000`
+  is a subtraction.
+- `eaves` is the height at the wall's outer face and `ceiling` at its inner face, as for the roof.
+  The dormer's roof runs out to the same eaves edge.
+- Under it the ceiling is the higher of the two linings, and never above a `flat` collar: the dormer's,
+  parallel to its own roof, until the main one reaches it. The room's clear heights, WoFlV figures and
+  headroom lines follow. A dormer with no `ceiling` leaves the floor under its roof with no lining
+  (`uncovered_m2`). On a roof with no `ceiling` the dormer's own lining is measured up to the main roof.
+- The plan draws nothing for it, nor for the wall's two sides of it. Draw the front's windows in the
+  outer wall as usual: `lint` checks their heads against the dormer.
+- A roof takes any number, on either eave; two on one eave must have roof between them.
+- The storey above does not read a lower roof whose dormer rises through its floor
+  (`roof-not-carried`), and a wing that would run into a dormer is read as declared, without valleys.
+- `resolvePlan()` gives each one as `RRoof.dormers`. The 3D preview does not build it yet, and its
+  ledger says so.
+
+[`E_ROOF_DORMER`](error-codes.md#e_roof_dormer) refuses one on `rise`, `edges` or `polygon`, on a side
+the ridge does not have, with its coordinates reversed or past the wall, overlapping or touching another,
+or with a roof that does not meet the main one between the wall and the ridge. A lining that does not
+fit is [`E_ROOF_CEILING`](error-codes.md#e_roof_ceiling). A dormer set back from the wall, or with a gable of
+its own, has no form yet.
 
 **Faces by edge.** Both outlines take `edges`. Use four `eave` words for a hip roof on a
 rectangle, or alternate `eave` and `verge` for a gable. The gable ridge runs parallel to the eaves.
@@ -5095,7 +5139,9 @@ The returned `PlanDiff` reports:
   (the directions the planes fall in, clockwise from up the page), `pitch…Deg`, `eaves…Mm` (the stated
   eaves height) and `ridge…Mm` (the highest point), both above that storey's finished floor. When a
   gable's sides are [unlike](#roof--the-eaves-projection-line-v129) in either plan, `sidesBefore`/`sidesAfter` stand in for the
-  pitch and eaves pairs, with each side's `fallDeg`, `pitchDeg` and `eavesMm`. A roof or roof
+  pitch and eaves pairs, with each side's `fallDeg`, `pitchDeg` and `eavesMm`. `dormersBefore`/`dormersAfter` list the wall
+  dormers when they differ, each with `fallDeg`, `pitchDeg`, `eavesMm`, `widthMm` and `atMm`, its distance from the
+  outline's end at the lesser coordinate. A roof or roof
   window marked `status demolish` counts as gone, as a demolished wall does, so marking one is a
   `removed`, unless a new roof stands in its place: when the two outlines share at least half of the
   area they cover together, the new roof is compared with the old one. `existing` and `new` are not told apart. A roof's ceiling lining is not compared, nor is any structure under it.

@@ -899,6 +899,8 @@ export interface RoofNode extends NodeBase {
    * no such faces. Never together with {@link slope}. Data, plus the hips drawn dashed.
    */
   edges?: RoofEdges;
+  /** `dormer …` after the planes, in written order (card RM9.430). Absent unless written. */
+  dormers?: RoofDormer[];
   /**
    * `status existing|demolish|new`, the statement's last clause: what becomes of the
    * roof in a remodel, as a wall's {@link WallNode.status}. Absent unless written. It draws
@@ -950,6 +952,20 @@ export interface RoofSide extends Pick<RoofSlope, "pitchSpan" | "eaves" | "eaves
   /** The side word, for `E_ROOF_SIDE`. */
   span: Span;
   pitch?: Expr;
+}
+
+/** `dormer <side> <from> <to> eaves <mm> pitch <deg> [ceiling <mm>]`: a wall dormer on one eave of a gable. */
+export interface RoofDormer extends Pick<RoofSlope, "pitch" | "pitchSpan" | "eavesSpan" | "ceiling" | "ceilingSpan"> {
+  side: RoofSide["side"];
+  /** Where its two cheeks stand, along the eave, in the plan's coordinates. */
+  from: Expr;
+  to: Expr;
+  /** The two coordinates, for `E_ROOF_DORMER`. */
+  rangeSpan: Span;
+  /** `dormer` and its side, for `E_ROOF_DORMER`. */
+  span: Span;
+  /** Height of its plane at the wall's outer face, mm above this storey's finished floor. */
+  eaves: Expr;
 }
 
 /**

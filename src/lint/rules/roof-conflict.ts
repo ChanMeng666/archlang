@@ -15,6 +15,7 @@ import type { Diagnostic } from "../../diagnostics.js";
 import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../../expr.js";
 import { lineLineParams, sub2 } from "../../geometry/intersect.js";
 import { effectiveVertices, pointInPolygon, VERTEX_EPS } from "../../geometry/polygon.js";
+import { withDormers } from "../../analyze/roof-valleys.js";
 import { planeOf, zAt } from "../../geometry/roof-plane.js";
 import type { RRoof } from "../../ir.js";
 import type { LintContext, LintRule } from "../context.js";
@@ -131,7 +132,7 @@ function compare(ctx: LintContext, out: Diagnostic[]): void {
     if (!roof.surfaces?.length) continue;
     chargeSteps(1 + roof.surfaces.length + 2 * roof.ring.length);
     const b: Cover = { roof, outline: effectiveVertices(roof.ring), box: boxOf(roof.ring), faces: [], lined: false };
-    for (const s of roof.surfaces) {
+    for (const s of roof.dormers ? withDormers(roof) : roof.surfaces) {
       if (s.kind === "ceiling") b.lined = true;
       else {
         chargeSteps(2 * s.ring.length);

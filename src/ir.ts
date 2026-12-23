@@ -195,6 +195,8 @@ export type {
   RElevator,
   REscalator,
   RRoof,
+  RRoofCheek,
+  RRoofDormer,
   RRoofSurface,
   RVoid,
   ROutdoor,

@@ -175,6 +175,7 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
     const sl = s.slope;
     if (sl) for (const e of [sl.pitch, sl.eaves, sl.ceiling, sl.slope, sl.flat]) if (e) out.push(e);
     for (const d of sl?.sides ?? []) for (const e of [d.pitch, d.eaves, d.ceiling]) if (e) out.push(e);
+    for (const d of s.dormers ?? []) for (const e of [d.from, d.to, d.eaves, d.pitch, d.ceiling]) if (e) out.push(e);
     const ed = s.edges;
     if (ed) for (const e of [ed.pitch, ed.eaves, ed.ceiling]) if (e) out.push(e);
   },

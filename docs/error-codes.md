@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**188 errors** · **129 warnings**
+**189 errors** · **129 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -129,6 +129,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`E_ROOF_AMBIGUOUS`](#e_roof_ambiguous) | error | `roof overhang` cannot tell which wall ring to follow. |
 | [`E_ROOF_CEILING`](#e_roof_ceiling) | error | A roof's `ceiling`, its `slope` or its `flat` collar cannot be placed. |
 | [`E_ROOF_CURVED`](#e_roof_curved) | error | `roof overhang` on a wall with a curved edge. |
+| [`E_ROOF_DORMER`](#e_roof_dormer) | error | A `roof`'s `dormer` does not fit the roof it stands on. |
 | [`E_ROOF_EDGES`](#e_roof_edges) | error | A `roof … edges …` names its edges in a way this release cannot build faces from. |
 | [`E_ROOF_OVERHANG`](#e_roof_overhang) | error | A roof's `overhang` or `verge` is zero or negative. |
 | [`E_ROOF_PITCH`](#e_roof_pitch) | error | A roof's declared planes have no valid `pitch` or no rectangle to stand on. |
@@ -2381,7 +2382,7 @@ plan "H" {
 
 *error* — A roof's `ceiling`, its `slope` or its `flat` collar cannot be placed.
 
-**Cause.** `ceiling <mm>` is the finished lining's height at the inner face of the bearing walls (the kneewall), so it needs the walls of `roof overhang`; a `roof polygon` has none, which is why an entrance canopy is an exterior plane only. The lining runs parallel to the roof under a vertical build-up, so the kneewall cannot sit above the roof plane at that face. A `slope <rise/run>` after `ceiling` gives the lining its own rise over run instead, read exactly as written (`slope 3/4`); it must be more than 0, the lining it rises along must stay under the roof plane at its peak or where it meets the collar, and it must reach a collar at least 1 mm in from the inner face (a steeper one leaves no sloped lining to speak of). A `flat <mm>` collar cuts the sloped lining, so it lies above `ceiling` and below the lining's peak; on one side of a `ridge` it may equal `ceiling`, and that side is level. A side's own `ceiling` needs a common one before it, and without a `flat` the two sides' linings must meet between the walls' inner faces.
+**Cause.** `ceiling <mm>` is the finished lining's height at the inner face of the bearing walls (the kneewall), so it needs the walls of `roof overhang`; a `roof polygon` has none, which is why an entrance canopy is an exterior plane only. The lining runs parallel to the roof under a vertical build-up, so the kneewall cannot sit above the roof plane at that face. A `slope <rise/run>` after `ceiling` gives the lining its own rise over run instead, read exactly as written (`slope 3/4`); it must be more than 0, the lining it rises along must stay under the roof plane at its peak or where it meets the collar, and it must reach a collar at least 1 mm in from the inner face (a steeper one leaves no sloped lining to speak of). A `flat <mm>` collar cuts the sloped lining, so it lies above `ceiling` and below the lining's peak; on one side of a `ridge` it may equal `ceiling`, and that side is level. A side's own `ceiling` needs a common one before it, and without a `flat` the two sides' linings must meet between the walls' inner faces. A `dormer`'s `ceiling` lies under its own roof, not below the main lining at that wall nor above the collar, and its lining must meet the main one before that ends.
 
 **Fix.** Use `roof overhang` for a ceiling, lower `ceiling` below the roof at the inner face (or raise `eaves`), give `slope` a rise above 0 that stays under the roof, or give `flat` a height between `ceiling` and the peak. For a `ceiling` on one side of a `ridge`, write the common one too, and bring the two heights closer or add a `flat`.
 
@@ -2415,6 +2416,26 @@ roof overhang 600 wall drum   # error: arc edge
 ```arch static
 wall id=drum exterior thickness 200 { (0,0) arc (6000,0) radius 4000 (6000,4000) (0,4000) close }
 roof polygon (0,0) (6000,0) (6000,4000) (0,4000)   # fixed: the outline stated
+```
+
+## E_ROOF_DORMER
+
+*error* — A `roof`'s `dormer` does not fit the roof it stands on.
+
+**Cause.** `dormer <side> <from> <to> eaves <mm> pitch <deg>` is a wall dormer: its front stands on the bearing wall of a `roof overhang … ridge x|y`, on the side of an eave, between two coordinates along that eave, and its own shed roof runs up into the main plane. It is refused where there is no such eave (`rise`, `edges`, `polygon`, or a side the ridge does not have), where the two coordinates are reversed or run past the wall, and where two dormers of one side overlap or touch. It is also refused where the two planes do not meet between the wall and the ridge: its `eaves` must be above the roof's own on that side, its `pitch` smaller, and the line they meet in short of the ridge.
+
+**Fix.** Name one of the two sides the ridge separates, write the smaller coordinate first and keep both within the wall, and leave roof between two dormers. If the planes do not meet, raise the dormer's `eaves` above the main roof's; if they meet past the ridge, lower its `eaves` or its `pitch`.
+
+```arch static
+wall exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+roof overhang 500 ridge x pitch 40 eaves 1720 dormer up 6000 2000 eaves 2600 pitch 10   # error: the larger coordinate first
+```
+
+**Fixed.**
+
+```arch static
+wall exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+roof overhang 500 ridge x pitch 40 eaves 1720 dormer up 2000 6000 eaves 2600 pitch 10   # fixed: x 2000 to 6000 of the eave at the top of the page
 ```
 
 ## E_ROOF_EDGES
@@ -2574,9 +2595,9 @@ roof overhang 600 wall w1   # fixed: a closed ring
 
 *error* — A `roof_window`'s footprint does not lie in one face of its roof.
 
-**Cause.** `width` runs along the plane's level line and `length` up the slope, so the window's plan footprint is `width × length · cos(pitch)` centred on `at`. It must lie inside the one declared face under `at`: a footprint that crosses a ridge or a hip into another face, or runs past the outline, has no single plane, and a `width` or `length` that is not positive has no footprint at all.
+**Cause.** `width` runs along the plane's level line and `length` up the slope, so the window's plan footprint is `width × length · cos(pitch)` centred on `at`. It must lie inside the one declared face under `at`: a footprint that crosses a ridge or a hip into another face, or runs past the outline, has no single plane. Where a `dormer` stands the main face is gone, and the dormer's own roof takes no window yet. And a `width` or `length` that is not positive has no footprint at all.
 
-**Fix.** Move the window, or make it smaller, so its footprint stays in one face between the ridge, the hips and the outline; give it a positive `width` and `length`.
+**Fix.** Move the window, or make it smaller, so its footprint stays in one face between the ridge, the hips, any `dormer` and the outline; give it a positive `width` and `length`.
 
 ```arch static
 roof polygon (0,0) (6000,0) (6000,4000) (0,4000) ridge x pitch 35
