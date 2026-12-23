@@ -514,8 +514,10 @@ function ownInTheWay({ meeting: { main, wing }, e, face, notch }: Found, under: 
 
 /** Does a dormer of the main roof reach into what it loses to the wing? Both stand on its eaves, so along those alone. */
 function reachesUnder({ meeting, e, notch }: Found): boolean {
+  // A main roof with no dormer is charged nothing for them.
+  const dormers = meeting.main.dormers;
+  if (!dormers) return false;
   const across = { x: -e.y, y: e.x };
-  const dormers = meeting.main.dormers ?? [];
   charge(4 * dormers.length + 2 * notch.length);
   const span = (ps: readonly Point[]): [number, number] => {
     const us = ps.map((p) => dot(p, across));
