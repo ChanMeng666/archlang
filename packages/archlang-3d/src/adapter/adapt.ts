@@ -4,19 +4,21 @@
  * content is present. Four facts the resolved plan keeps only in underscore fields come from the
  * core's other public outputs, and only for a plan that needs them: a reflected piece's `mirror`
  * (Plan JSON, `mirroredIds`), a reflected sliding door's (its drawing, `mirroredDoors`), a storey's `slab`
- * (`describe()`, `authoredSlabs`) and the wall a flat `roof overhang` or a joined wing's follows (`describe()`, `followedWalls`). A plan the
+ * (`describe()`, `authoredSlabs`) and the wall a flat `roof overhang` or a joined wing's follows (`describe()`, `followedWalls`)
+ * and the height of an `outdoor` surface's `steps` (`describe()`, `stepsFacts`). A plan the
  * core does not resolve, or one with nothing to raise, is refused with a code and the reason;
  * nothing is guessed.
  */
 import * as core from "@chanmeng666/archlang";
 import type { Diagnostic, PlanNode, Point, RDoor, RWall, World } from "@chanmeng666/archlang";
 import { assetFor, isHandedAsset } from "../mesh/t0.js";
-import { assembleScene, isBypass, type Storey } from "../scene3d/build.js";
+import { assembleScene, isBypass, type StepsFact, type Storey } from "../scene3d/build.js";
 import type { MixedHeightJoint } from "../walls/ownership.js";
 import { type FloorOverlap, floorOverlaps } from "../scene3d/overlap.js";
 import { writtenPolygons } from "../scene3d/polygon-carry.js";
 import { type TerrainIncomplete, type TerrainTooLarge, terrainTooLarge } from "../scene3d/terrain.js";
 import type { Scene3D } from "../scene3d/types.js";
+import { um } from "../units.js";
 
 /** A warning of the package's own, on one storey. */
 export type Warning3D = (MixedHeightJoint | FloorOverlap | TerrainTooLarge | TerrainIncomplete) & { level: number };
@@ -148,6 +150,38 @@ export function followedWalls(
       (depends?.elements ?? []).flatMap(
         (e): Array<[string, string]> => (e.kind === "roof" && e.hostWallId !== undefined ? [[e.id, e.hostWallId]] : []),
       ),
+    );
+  });
+}
+
+/**
+ * Per storey of `levels`, the height of each surface's `steps` by its id (card RM9.432), as the core's `describe()`
+ * reports it: `drop`, or why there is none. Nothing is worked out here. Where the core gives a `drop` and no
+ * `foot_level`, it does not know the level the steps start at. Called only for a plan that writes `steps`.
+ */
+export function stepsFacts(
+  source: string,
+  world: World | undefined,
+  levels: readonly number[],
+): Array<ReadonlyMap<string, StepsFact>> {
+  const d = core.describe(source, world ? { world } : {});
+  return levels.map((n) => {
+    const outdoor = d.levels ? d.levels.find((l) => l.level === n)?.outdoor : d.outdoor;
+    return new Map(
+      (outdoor ?? []).flatMap(({ id, steps }): Array<[string, StepsFact]> => {
+        if (!steps) return [];
+        if (steps.drop === undefined) return [[id, { omitted: steps.drop_omitted ?? "not-read" }]];
+        return [
+          [
+            id,
+            {
+              drop: um(steps.drop),
+              ...(steps.drop_from ? { from: steps.drop_from } : {}),
+              ...(steps.foot_level === undefined ? { startUnknown: true as const } : {}),
+            },
+          ],
+        ];
+      }),
     );
   });
 }
@@ -334,6 +368,15 @@ export function adaptPlan(source: string, opts: AdaptOptions = {}): AdaptResult 
           }
         : {}),
       ...(res.plan?.datum ? { datumLevel: res.plan.datum.level } : {}),
+      ...(storeys.some((s) => s.ir.elements.some((e) => e.kind === "outdoor" && e.steps))
+        ? {
+            steps: stepsFacts(
+              source,
+              opts.world,
+              storeys.map((s) => s.level),
+            ),
+          }
+        : {}),
       // Only a plan whose `level` blocks write a `slab` asks the core for its values (card RM6.1b).
       ...(res.plan && core.levelBlocks(res.plan).some((b) => b.slab !== undefined)
         ? {

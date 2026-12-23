@@ -118,6 +118,14 @@ describe("every clause is reported on the plan that has it, and alone", () => {
     );
   });
 
+  it("an `opening` with no `id=` is an auto id, a written one is not (card RM9.450)", () => {
+    const wall = "wall id=q partition thickness 100 { (5000,0) (5000,4000) }";
+    const dropped = (id: string) =>
+      planToJson(planWith(`${wall}\n  opening${id} at (5000,2000) width 900 wall q`)).dropped;
+    expect(dropped("")).toEqual([{ clause: "auto id", count: 1, ids: ["opening_1"] }]);
+    expect(dropped(" id=opening_1")).toBeUndefined();
+  });
+
   it("counts a `sheet text`'s words and says its decimal mark apart", async () => {
     const source = planWith('sheet text { decimal "," total "SUMME" name "RAUM" }');
     expect((await renderArtifact(source, "json", ARGS, ".", "all")).notes).toEqual([

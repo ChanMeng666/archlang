@@ -3460,7 +3460,8 @@ The plan shows a line at each riser and an arrow away from the surface, with `DN
 The footprint is plain paving colour without a hatch. A surface written later is drawn over the steps, as it is over any surface, so write a lawn
 that runs round the entrance first.
 
-The steps are not part of the surface's area, and the navigation grid does not read them. The 3D preview does not draw them yet.
+The steps are not part of the surface's area, and the navigation grid does not read them. The 3D preview builds them with the height `describe()`
+reports; where that has none, it lays them flat with the surface.
 A `balcony`, `water` or a `polygon`, and a value out of its range, is
 [`E_OUTDOOR_STEPS`](error-codes.md#e_outdoor_steps).
 
