@@ -19,6 +19,7 @@ import {
   resolvePlan,
 } from "../src/index.js";
 import { TURNS, turnedPlan } from "./helpers/turned-plan.js";
+import { dormerAtWing } from "./tables/dormer-at-wing-plans.js";
 
 const tan = (deg: number): number => Math.tan((deg * Math.PI) / 180);
 const SHELL = "wall id=shell exterior thickness 300 { (0,0) (9000,0) (9000,7000) (0,7000) close }";
@@ -458,6 +459,46 @@ describe("a dormer with no lining on a lined roof", () => {
       "(2000,0) (6000,0) (6000,1600) (2000,1600)",
     );
     expect(codes(storeys(below, part), "W_ROOM_PAST_ROOF")).toHaveLength(1);
+  });
+});
+
+/** Both halves of issue #2067 at once: a dormer that ends under a wing's roof (RM9.461) and rises through the floor. */
+describe("a dormer that ends under a wing's roof, below an attic", () => {
+  const withAttic = (to: number): string =>
+    dormerAtWing(to).replace(
+      /\}\n$/,
+      `  level 2 "Attic" height 1900 { room id=a at (0,4000) size 9000x7000 label "Attic" uses storage }\n}\n`,
+    );
+  // The main eaves wall is on y 4000, its outer face on y 3850. The wing's outer face is on x 4850.
+  it.each([4850, 6000])("one that ends at x %d", (to) => {
+    const src = withAttic(to);
+    const all = carriedRoofs(resolvePlan(src).levels.map((l) => l.ir)).filter((c) => c.roof.dormers);
+    expect(all).toHaveLength(1);
+    const over = (x: number, y: number): number[] =>
+      all[0]!.surfaces.filter((s) => pointInPolygon(x, y, s.ring)).map((s) => zAt(planeOf(s as never)!, { x, y }));
+    // 950 in, before the main roof's line: 2800 + tan 5° · 950 - 2600, and the main roof is under the floor.
+    expect(1720 + tan(40) * 950 - 2600).toBeLessThan(0);
+    expect(over(3000, 4800)).toEqual([expect.closeTo(200 + tan(5) * 950, 4)]);
+    expect(over(3000, 4800)[0]).toBeCloseTo(283.11, 2);
+    expect(over(4800, 4800)[0]).toBeCloseTo(283.11, 2);
+    expect(over(500, 4800)).toEqual([]);
+    // Under the wing's eaves nothing is said there, with the dormer over it or not.
+    expect(over(5500, 4800)).toEqual([]);
+    // 1150 in, past that line: the dormer's roof within its sides, the main one beyond them.
+    expect(over(3000, 5000)[0]).toBeCloseTo(200 + tan(5) * 1150, 4);
+    expect(over(5500, 5000)[0]).toBeCloseTo(to > 5500 ? 200 + tan(5) * 1150 : 1720 + tan(40) * 1150 - 2600, 4);
+
+    const line = 880 / tan(40) - 150;
+    const room = attic(src);
+    expect(room.omitted).toBeUndefined();
+    expect(room.uncovered_reason).toBe("roof-junction");
+    expect(room.uncovered_m2).toBeCloseTo((4.15 * line) / 1000, 2);
+    expect(room.no_headroom_m2).toBeCloseTo(((1 + 9) * line) / 1000, 2);
+  });
+
+  it("leaves the storey below as it is without the attic", () => {
+    const own = (src: string) => describePlan(src, { facts: ["headroom"] });
+    expect(own(withAttic(4850)).levels![0]!.headroom).toEqual(own(dormerAtWing()).headroom);
   });
 });
 
