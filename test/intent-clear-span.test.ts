@@ -211,6 +211,43 @@ it.each([{ min: Number.NaN }, { min: Number.POSITIVE_INFINITY }, { max: Number.N
     expect(r.measures).toMatchObject([{ measured: [3450], pass: false }]);
   },
 );
+it("past the step budget it says so, instead of the walls it was still reading", () => {
+  // Each of `n` stubs in the room is read against each of `n` curved walls outside it, twice.
+  const many = (n: number) =>
+    plan(
+      [
+        "room id=lounge at (0,0) size 100000x4200",
+        "wall exterior thickness 200 { (0,0) (100000,0) (100000,4200) (0,4200) close }",
+        ...Array.from(
+          { length: n },
+          (_, i) => `wall partition thickness 20 { (${100 + i * 40},1000) (${100 + i * 40},2000) }`,
+        ),
+        ...Array.from(
+          { length: n },
+          (_, i) => `wall partition thickness 20 { (${i * 3000},20000) arc (${i * 3000 + 1000},20000) radius 800 }`,
+        ),
+      ].join("\n"),
+    );
+  const said = (n: number) => validateIntent(many(n), brief).measures![0]!.clearSpanIssue;
+  expect(said(1000)).toContain("skipped segments");
+  expect(said(1700)).toBe("the measurement is over its counted cap");
+}, 30_000);
+
+it.each([
+  { min: Number.NaN, max: 5000 },
+  { min: 3000, max: Number.NaN },
+])("blames a bound that is not a number, never the span inside the other one: %j", (band) => {
+  const r = validateIntent(lounge, { roomDimensions: [{ room: "lounge", clearSpanMm: { ...band, source: "x" } }] });
+  expect(r.measures).toMatchObject([{ measured: [3450], residual: [0], pass: false }]);
+  expect(r.violations[0]!.message).toContain("a bound that is not a number");
+  expect(r.violations[0]!.message).not.toMatch(/ mm (over|short)/);
+});
+it("a real miss beside a bound that is not a number keeps its length", () => {
+  const clearSpan = { min: Number.NaN, max: 3400, source: "x" };
+  const r = validateIntent(lounge, { roomDimensions: [{ room: "lounge", clearSpanMm: clearSpan }] });
+  expect(r.measures).toMatchObject([{ residual: [50], pass: false }]);
+  expect(r.violations[0]!.message).toContain("50 mm over");
+});
 it("the text report gives the reason there is no value, and a tiny miss in full", async () => {
   const dir = mkdtempSync(join(tmpdir(), "arch-clear-span-"));
   const json = join(dir, "brief.json");

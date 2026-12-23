@@ -302,10 +302,11 @@ At the start the study is 3700 wide on centrelines but has just 3550 clear.
 `impact()` checks the three locks and reports a newly disconnected room.
 `describe()` shows which rooms the inner door joins. Its `keep min clear` rows
 give the measured spans. Subtracting each signed margin recovers the limit in that
-drawing. The host checks for changed or missing limits and compares each reading
-with the request it kept.
+drawing. The host checks for changed or missing limits.
 
-For comparison, `validateIntent()` checks the new numbers on centrelines. Together
+`validateIntent()` measures the new minimums between wall faces
+(`roomDimensions[].clearSpanMm`), and the host compares those readings with the request
+it kept. For comparison it also checks the same numbers on centrelines (`widthMm`). Together
 with the drawing's own limits that leaves nine positions. Six meet the request.
 The study falls short at 4250, 4300 and 4350. Each rejected row shows why.
 A missing reading gets “not checked”. A room open on a side has none, and neither has one with

@@ -83,7 +83,7 @@ it("shows all positions, including three centreline passes short of the study mi
     ["study 3500 < 3650"],
   ]);
   const output: string = present(session);
-  expect(output).toContain("Clear spans in intent: not checked");
+  expect(output).toContain("Clear spans: checked in intent");
   expect(output).toContain("Centrelines + source limits (9): 3950, 4000, 4050, 4100, 4150, 4200, 4250, 4300, 4350");
   expect(output).toContain("Kept request (6): 3950, 4000, 4050, 4100, 4150, 4200");
   expect(output).toContain("Refused on clear span: 4250, 4300, 4350");
