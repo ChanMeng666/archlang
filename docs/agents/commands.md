@@ -209,7 +209,7 @@ One train at a time across sessions. Never name an ordinary same-repo branch `tr
 ## Release
 
 `.claude/commands/release-check.md` is the checklist, the gate order (its items 5 and 6) and the human
-steps. `release.yml` publishes the MCP shim (npm and registry), `@chanmeng666/arch-plan`, archlang-3d and
+steps. `release.yml` publishes the MCP shim (npm and registry), `@chanmeng666/arch-plan`, archlang-3d, archlang-markdown and
 the MCPB bundle in their own jobs after the core, so a failure in one never blocks another; a step that fails after npm has
 published is finished by re-running the run (idempotent). The owner says "release" for each release;
 the agent then runs the whole path (release PR, tag, publish, Marketplace, Open VSX) and reports. A PR
