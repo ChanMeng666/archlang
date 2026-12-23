@@ -3,12 +3,15 @@
  * #1731): neither stands above the roof's top, and no floor a person could stand on is lost. Heights are read off
  * the mesh's faces and compared with the slopes, worked out here from the plan's numbers.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, type Mesh3D } from "../src/index.js";
-import { proudOf } from "../src/mesh/roof.js";
+import { proudOf } from "../src/mesh/proud.js";
+import { RoofCuts } from "../src/mesh/roof.js";
 import { checkShells } from "../src/node.js";
 import type { Polygon, Pt } from "../src/scene3d/types.js";
-import { facing, heightAt } from "./probe.js";
+import { attic, orientations, wing } from "./attic-plans.js";
+import { wrapped } from "./outline-plans.js";
+import { facing, heightAt, inside } from "./probe.js";
 
 const T = Math.tan((37 * Math.PI) / 180);
 /** The attic floor over the upper one, mm. */
@@ -25,13 +28,13 @@ const UPPER = `wall id=main exterior thickness 400 { (0,0) (9000,0) (9000,7000) 
     roof overhang 400 wall main ridge x pitch 37 eaves 1250`;
 const RING = "wall id=a exterior thickness 200 { (0,1000) (9000,1000) (9000,6000) (0,6000) close }";
 const ROOM = "room id=attic at (0,1000) size 9000x5000";
-const house = (attic: string, upper = UPPER): string => `plan "House" {
+const house = (walls: string, upper = UPPER): string => `plan "House" {
   units mm
   level 2 "Upper" height ${DROP} slab 250 {
     ${upper}
   }
   level 3 "Attic" height 1500 slab 220 {
-    ${attic}
+    ${walls}
   }
 }`;
 
@@ -176,7 +179,7 @@ describe("where something else keeps the place", () => {
     expect(rows(mesh).map(([rule]) => rule)).toEqual(["slab-cut-under-carried-roof", "floor-cut-under-carried-roof"]);
     // Near its own eaves, 2600 − 350 tan 22° = 2459 over the upper floor, the wing's top is under the attic's too.
     expect(mesh.assumptions.find((a) => a.rule === "slab-cut-under-carried-roof")?.value).toMatchObject({
-      roofs: "roof_1 roof_2",
+      roofs: "L2/roof_1 L2/roof_2",
     });
   });
 
@@ -221,6 +224,166 @@ describe("where something else keeps the place", () => {
   });
 });
 
+describe("the first review's cases", () => {
+  const areas = (mesh: Mesh3D) =>
+    mesh.assumptions
+      .filter((a) => /^(slab|floor)-cut-under/.test(a.rule))
+      .map((a) => (a.value as { area_mm2: number }).area_mm2);
+
+  it("a floor the roof passes far beneath stays: the slab over the gable's eaves in a wing", () => {
+    // The eaves of the 45° gable, 400 past its face at y −200, are at y −600: under `extra` the roof's top is 1720 to
+    // 1120 under the attic floor, the slab 200 thick.
+    const mesh = built(attic((x, y) => [x, y], wing));
+    const [slab, floor] = [reader(mesh, "slab"), reader(mesh, "floor")];
+    for (const x of range(4250, 8750, 450))
+      for (const y of range(-790, -10, 60)) {
+        expect(slab(x, y), `${x},${y}`).toBe(0);
+        expect(floor(x, y), `${x},${y}`).toBe(5);
+      }
+  });
+
+  it("behind a wall that keeps its own height the slab is whole, so no one looks in under the wall", () => {
+    const mesh = built(house(`${RING.replace("200 {", "200 height 1200 {")}\n    ${ROOM}`));
+    const slab = reader(mesh, "slab");
+    for (const x of range(-90, 9090, 340))
+      for (const y of range(910, 6090, 70)) expect(slab(x, y), `${x},${y}`).toBe(0);
+    expect(rows(mesh)).toEqual([]);
+  });
+
+  it("only beside that wall: the rest of the eaves is cut", () => {
+    // The south wall is 1200 high from x 0 to 4500 and follows the roof from there on.
+    const walls = `wall id=a exterior thickness 200 { (4500,1000) (9000,1000) (9000,6000) (0,6000) (0,1000) }
+    wall id=low exterior thickness 200 height 1200 { (0,1000) (4500,1000) }`;
+    const slab = reader(built(house(`${walls}\n    ${ROOM}`)), "slab");
+    for (const y of [1110, 1230, 1400]) {
+      expect(slab(2000, y), String(y)).toBe(0);
+      expect(slab(7000, y), String(y)).toBeUndefined();
+    }
+  });
+
+  it("a wall that follows the roof in one part only keeps the slab under the part that stands", () => {
+    const src = wrapped((x, y) => [x, y]).replace("eaves 2400", "eaves 1800");
+    const mesh = built(src);
+    const [walls, slab] = ["wall", "slab"].map((k) =>
+      mesh.nodes.filter((n) => n.kind === k && n.level === 2).flatMap((n) => n.shells),
+    );
+    let looked = 0;
+    for (const x of range(-93, 8093, 41))
+      for (const y of range(407, 5593, 43)) {
+        const over = walls!.some((s) => inside(s, [x * 1000, 2_401_000, y * 1000]));
+        if (!over) continue;
+        looked++;
+        expect(
+          slab!.some((s) => inside(s, [x * 1000, 2_399_000, y * 1000])),
+          `${x},${y}`,
+        ).toBe(true);
+      }
+    expect(looked).toBeGreaterThan(200);
+  });
+
+  it("a stack of the storey below goes up where the slab over it is gone", () => {
+    const stack =
+      "wall id=st partition thickness 100 height 4000 { (2800,1000) (3200,1000) (3200,1200) (2800,1200) close }";
+    const mesh = built(house(`${RING}\n    ${ROOM}`, `${UPPER}\n    ${stack}`));
+    const tops = mesh.nodes.filter((n) => n.id === "st").flatMap((n) => n.shells.flatMap((s) => s.positions));
+    expect(Math.max(...tops.filter((_, i) => i % 3 === 1))).toBe(4_000_000);
+    expect(mesh.assumptions.some((a) => a.rule === "stops-under-slab-above" && a.id === "st")).toBe(false);
+  });
+
+  it("the row names the storey each roof is written on", () => {
+    const value = built(house(`${RING}\n    ${ROOM}`)).assumptions.find(
+      (a) => a.rule === "slab-cut-under-carried-roof",
+    );
+    expect(value?.value).toMatchObject({ roofs: "L2/roof_1" });
+  });
+
+  it("is the same turned and mirrored, a stair's void across the line included", () => {
+    const plain = (t: (x: number, y: number) => [number, number]) =>
+      `plan "House" {
+  units mm
+  level 2 "Upper" height ${DROP} slab 250 {
+    wall id=main exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+    room id=living polygon (0,0) (9000,0) (9000,7000) (0,7000)
+    roof overhang 400 wall main ridge ${t(1, 0)[0] ? "x" : "y"} pitch 37 eaves 1250
+  }
+  level 3 "Attic" height 1500 slab 220 {
+    wall id=a exterior thickness 200 { (0,1000) (9000,1000) (9000,6000) (0,6000) close }
+    room id=attic polygon (0,1000) (9000,1000) (9000,6000) (0,6000)
+    void id=v polygon (2000,1400) (3000,1400) (3000,3400) (2000,3400)
+  }
+}`.replace(/\((-?\d+),(-?\d+)\)/g, (_, x, y) => `(${t(Number(x), Number(y))})`);
+    const [first, ...others] = orientations.map(([, t]) => built(plain(t)));
+    const [slab, floor] = areas(first!) as [number, number];
+    // As in the plan without a void, less the void's 1 m between y 1400 and the line.
+    expect(slab / 1e6).toBeCloseTo((2 * 9200 * (reach(0) - 900) - 1000 * (reach(0) - 1400)) / 1e6, 3);
+    expect(floor / 1e6).toBeCloseTo((2 * 9000 * (reach(5) - 1000) - 1000 * (reach(5) - 1400)) / 1e6, 3);
+    expect(reader(first!, "slab")(2500, 1600)).toBeUndefined();
+    for (const mesh of others)
+      for (const [i, a] of areas(mesh).entries()) expect(Math.abs(a - ([slab, floor][i] as number))).toBeLessThan(20);
+  });
+
+  it("under a mono-pitch only the low side is cut", () => {
+    const upper = UPPER.replace("ridge x pitch 37", "rise down pitch 37");
+    const slab = reader(built(house(`${RING}\n    ${ROOM}`, upper)), "slab");
+    // One slope over the whole depth, from its eaves at y −200.
+    expect(slab(4000, 1200)).toBeUndefined();
+    for (const y of [reach(0) + 1, 3500, 5900, 6090]) expect(slab(4000, y), String(y)).toBe(0);
+  });
+
+  it("a slab whose every part comes out is left out, with its row", () => {
+    // From y 1200 to 1400 in the first plan's roof: over it to y 1259, and too thin a wedge up to 1459.
+    const mesh = built(
+      house(
+        "wall id=a exterior thickness 100 { (0,1250) (9000,1250) (9000,1390) (0,1390) close }\n    room id=attic at (0,1250) size 9000x140",
+      ),
+    );
+    expect(mesh.nodes.some((n) => n.level === 3 && (n.kind === "slab" || n.kind === "floor"))).toBe(false);
+    expect(rows(mesh).map(([rule]) => rule)).toEqual(["slab-cut-under-carried-roof", "floor-cut-under-carried-roof"]);
+  });
+
+  it("a wedge that closes to nothing at two corners in a row is a closed solid without a doubled face", () => {
+    // Under both roofs near the valley the slab's wedge runs out in a corner cut into two by rounding.
+    const upper = `wall id=main exterior thickness 400 { (0,4000) (9000,4000) (9000,11000) (0,11000) close }
+    wall id=wing exterior thickness 400 { (4000,0) (9000,0) (9000,4000) (4000,4000) close }
+    room id=living at (0,4000) size 9000x7000
+    room id=bed at (4000,0) size 5000x4000
+    roof overhang 350 wall wing ridge y pitch 15 eaves 2350
+    roof overhang 400 wall main ridge x pitch 37 eaves 1467`;
+    const walls = `wall id=a exterior thickness 200 { (0,5247) (8167,5247) (8167,9851) (0,9851) close }
+    room id=attic at (0,5247) size 8167x4604`;
+    // `built` checks every shell.
+    const mesh = built(house(walls, upper).replace("slab 220", "slab 150"));
+    expect(rows(mesh).map(([rule]) => rule)).toEqual(["slab-cut-under-carried-roof", "floor-cut-under-carried-roof"]);
+  });
+
+  it("the work is paid for before it is done: past the allowance the slab is whole and the ledger says so", () => {
+    const stacks = Array.from({ length: 710 }, (_, k) => {
+      const [x, y] = [100 + 120 * (k % 71), 1050 + 100 * Math.floor(k / 71)];
+      return `wall id=s${k} partition thickness 10 height 3000 { (${x},${y}) (${x + 60},${y}) (${x + 60},${y + 60}) (${x},${y + 60}) close }`;
+    });
+    const rooms = Array.from({ length: 100 }, (_, k) => `room id=r${k} at (${10 * k},1000) size 8000x5000`);
+    let asked = 0;
+    let after = 0;
+    const charge = RoofCuts.prototype.charge;
+    const spy = vi.spyOn(RoofCuts.prototype, "charge").mockImplementation(function (this: RoofCuts, n: number) {
+      const paid = charge.call(this, n);
+      if (paid) asked += n;
+      else after++;
+      return paid;
+    });
+    try {
+      const mesh = built(house([RING, ...rooms, ...stacks].join("\n    ")));
+      expect(asked).toBeLessThanOrEqual(3 * 8_000_000);
+      expect(after).toBeGreaterThan(0);
+      expect(reader(mesh, "slab")(8500, 950)).toBe(0);
+      const said = mesh.assumptions.filter((a) => a.rule.includes("-not-cut-under-carried-roof")).map((a) => a.rule);
+      expect(new Set(said)).toEqual(new Set(["slab-not-cut-under-carried-roof", "floor-not-cut-under-carried-roof"]));
+    } finally {
+      spy.mockRestore();
+    }
+  }, 60_000);
+});
+
 it("a slab that cannot be cut is kept whole: the reader is told, never given a guess", () => {
   const square = (x0: number, y0: number, x1: number, y1: number): Pt[] =>
     [
@@ -237,8 +400,8 @@ it("a slab that cannot be cut is kept whole: the reader is told, never given a g
     },
   ];
   const roof = { id: "r", ring: square(0, 0, 1000, 1000), form: "gable", planes } as never;
-  const proud = proudOf([roof], [], () => [])!;
   const good: Polygon = { outer: square(100, 100, 900, 900) };
+  const proud = proudOf([roof], [], () => [], [good], -200_000, new RoofCuts())!;
   expect(proud.split(good, 0)?.under).toHaveLength(1);
   const bow = [good.outer[0], good.outer[2], good.outer[1], good.outer[3]] as Pt[];
   expect(proud.split({ outer: bow }, 0)).toBeNull();

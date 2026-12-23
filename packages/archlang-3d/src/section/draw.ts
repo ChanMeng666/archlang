@@ -454,6 +454,13 @@ function notesOf(c: CollectedMesh, zero: Um, storeys: Scene3D["levels"], rows: r
       zh: `坡屋面或上层楼板下截短或未画的门窗洞口：${openings} 个。`,
       en: `Doors, windows and openings cut short or left out under a pitched roof or the slab above: ${openings}.`,
     });
+  // A slab that stops under the roof carried onto its storey ends there in a wedge no view collects (card RM9.380).
+  const wedges = of("section-omits-not-collected").filter((a) => a.kind === "slab").length;
+  if (wedges > 0)
+    out.push({
+      zh: `未画楼板伸到坡屋面下的斜边（${wedges} 层）。`,
+      en: `Not drawn: the sloping edge of the floor slab where it ends under a pitched roof (storeys: ${wedges}).`,
+    });
   // Not drawn: a stair the view leaves out, all of it, saying why (`section-omits-stairs`, card DS15), and one built
   // nowhere (off the plan: a stair with nowhere to climb from). One built and kept is drawn, or hidden where it stands
   // behind something: neither is counted. Where one shows, the sheet says how it is drawn.

@@ -66,7 +66,7 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   the planes the plan declares, as 150 mm slabs with fascia and verge boards, and the wall, lintel and
   post tops that follow their underside, past the end of a storey above too (`clearOf`, `overWall`); a roof the core carries onto a storey above its own,
   `Level.carried`, is that storey's too, its planes lowered by the core's `drop`, `roofsOver`, and
-  its slab and finishes stop in the middle of that roof's thickness (`proudOf`, `cutToRoof`); a
+  its slab and finishes stop in the middle of that roof's thickness (`mesh/proud.ts`, whose head states which part goes; its work is charged to a `RoofCuts` of its own); a
   wing's roof and the main one end at the core's valleys, `roofValleys`, read once in `scene3d/roof.ts`, which names
   their edges `valley` and `cheek`; `cheekBoards` closes the main roof's end under the wing's eaves, down to
   the top of a wall that ends lower, and closes that wall's line as far as the wing's own wall

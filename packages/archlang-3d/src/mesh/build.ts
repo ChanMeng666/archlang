@@ -9,7 +9,7 @@
  *   storey's own `level … slab` when the plan writes one (`Level.slab`, card RM6.1b), else 200 mm
  *   (ledgered `slab-default-200`); an authored slab that reaches the floor of the storey below is laid
  *   down to that floor (ledgered `slab-above-too-thick`); where a roof carried onto the storey has its
- *   top below them, the slab and the finishes end inside that roof (`cutToRoof`, card RM9.380);
+ *   top below them, the slab and the finishes end inside that roof (`proud.ts`, card RM9.380);
  * - floor: each room, a 5 mm finish [e, e + 5 mm], a void inside it as a hole; a room overlapping
  *   an earlier one is lifted 0.5 mm per step (V-GEO-05, `Floor.lift`); laid in the finish its author
  *   wrote (`room … floor <word>`, `Floor.pattern`, `wordFinish`, card RM8.7), else the one its `uses`
@@ -111,7 +111,7 @@ import {
 } from "../materials.js";
 import { GROUND_Z_RULES } from "../scene3d/ground.js";
 import { FLOOR_LIFT_UM, FLOOR_OVERLAP_MIN_UM2, overlapArea } from "../scene3d/overlap.js";
-import type { Assumption, Level, Polygon, Pt, Roof, Scene3D, Stair } from "../scene3d/types.js";
+import type { Assumption, Level, Polygon, Pt, Roof, Scene3D, Stair, Um } from "../scene3d/types.js";
 import {
   cutSector,
   degenerateHoles,
@@ -166,9 +166,8 @@ import {
   T0_MOUNT_MM,
   t0Shells,
 } from "./t0.js";
+import { type Proud, proudOf, type Stand } from "./proud.js";
 import {
-  type Proud,
-  proudOf,
   areaUnder,
   coversRoom,
   type Overhead,
@@ -186,6 +185,7 @@ import {
   roofParts,
   thinStrip,
   type Underside,
+  type WallPart,
 } from "./roof.js";
 import { type LeftOut, type RoofStop, type Solid, SolidSink } from "./solids.js";
 import type { Mesh3D, MeshNode, NodeKind, Shell, Stage } from "./types.js";
@@ -808,30 +808,118 @@ function openRoofs(
   if (sink) update(sink.leftOut);
 }
 
+/** A storey's slab as laid: what of it is whole, and what a roof carried onto the storey cuts (card RM9.380). */
+interface LaidSlab extends SlabSplit {
+  /** Its underside, on the scene's z. */
+  bottom: Um;
+  proud?: Proud;
+  /** The plan of all that stands at its underside: what a wall of the storey below stops at. */
+  foot: Polygon[];
+  /** The rows of its making, for its own storey to write. */
+  ledger: Assumption[];
+}
+
+function laidSlab(lv: Level, below: Level | undefined, covering: readonly Overhead[], cuts: RoofCuts): LaidSlab {
+  const ledger: Assumption[] = [];
+  const bottom = slabBottom(lv, below);
+  const pieces = slabRegion(lv.footprint, lv.floors, ledger).flatMap((r) =>
+    lessVoids(r.outer, lv.voids, "slab", ledger),
+  );
+  // Where a roof carried onto this storey is lower than the slab, or than the finish on it, neither may come
+  // out of it (card RM9.380): the slab stops under the roof there and the finish is left out.
+  const proud = proudUnder(lv, covering, pieces, bottom - lv.elevation, cuts);
+  const split = cutToRoof(proud, lv, ledger, "slab", "slab", pieces, 0);
+  const foot = split.under.length && proud ? [...split.clear, ...proud.wedge(split.under)] : pieces;
+  return { ...split, bottom, proud, foot, ledger };
+}
+
 /** Where this storey's slab and finishes come out of a roof carried onto it, less what stands through that roof. */
-function proudUnder(lv: Level, covering: readonly Overhead[]): Proud | undefined {
+function proudUnder(
+  lv: Level,
+  covering: readonly Overhead[],
+  slab: readonly Polygon[],
+  bottom: Um,
+  cuts: RoofCuts,
+): Proud | undefined {
   if (!lv.carried) return undefined;
   const own = lv.roofs;
+  const stands = (region: readonly Polygon[]): Stand[] | null => {
+    const field = roofField(covering);
+    if (!field) return [];
+    const corners = (ps: readonly Polygon[]): number =>
+      ps.reduce((n, p) => n + p.outer.length + (p.holes ?? []).reduce((m, h) => m + h.length, 0), 0);
+    const [all, floors] = [corners(region), corners(lv.floors.map((f) => f.polygon))];
+    const out: Stand[] = [];
+    for (const w of lv.walls) {
+      const n = corners(w.footprint);
+      if (!cuts.charge(n * all)) return null;
+      if (!w.footprint.some((p) => region.some((c) => overlapArea({ outer: p.outer }, c) > 0))) continue;
+      if (
+        !cuts.charge(n * (corners(covering.flatMap((r) => (r.planes ?? []).map((p) => ({ outer: p.ring })))) + floors))
+      )
+        return null;
+      if (w.followsRoof ?? wallFollows(field, w, w.footprint)) {
+        // Beside a room an outline takes from the roof, or past the roof's edge, a part of it keeps its height.
+        const parts: WallPart[] = [];
+        for (const p of w.footprint) field.solid(p, 0, 0, { thickness: w.thickness, outside: w.height, parts });
+        out.push(...parts.flatMap((p) => (p.roof ? [] : [{ plan: p.poly, closes: true }])));
+        continue;
+      }
+      for (const p of w.footprint) {
+        // A closed stack holds no floor: the slab inside it is its own too.
+        const stack = w.heightAuthored && !lv.floors.some((f) => coveredBy(f.polygon.outer, [{ outer: p.outer }]));
+        const closed = stack && (p.holes?.length ?? 0) > 0;
+        out.push(closed ? { plan: { outer: p.outer }, closes: false } : { plan: p, closes: true });
+      }
+    }
+    return out;
+  };
   return proudOf(
     // Only what is built can be stood out of: under a wing the main roof is open, and the wing is there (RM9.314).
     covering.flatMap((r) =>
-      own.includes(r) ? [] : (r.built?.map((b): Overhead => ({ ...b, rooms: r.rooms })) ?? [r]),
+      own.includes(r) ? [] : (r.built?.map((b): Overhead => ({ ...b, rooms: r.rooms, level: r.level })) ?? [r]),
     ),
     own,
-    (region) => {
-      const field = roofField(covering);
-      return lv.walls.flatMap((w) => {
-        const near = w.footprint.some((p) => region.some((c) => overlapArea({ outer: p.outer }, c) > 0));
-        if (!near || !field || (w.followsRoof ?? wallFollows(field, w, w.footprint))) return [];
-        // A closed stack holds no floor: the slab inside it is its own too.
-        return w.footprint.map((p) =>
-          w.heightAuthored && !lv.floors.some((f) => coveredBy(f.polygon.outer, [{ outer: p.outer }]))
-            ? { outer: p.outer }
-            : p,
-        );
-      });
-    },
+    stands,
+    slab,
+    bottom,
+    cuts,
   );
+}
+
+/** A slab's or a finish's pieces, their top `level` µm over the floor, cut to the roofs carried onto the storey. */
+function cutToRoof(
+  proud: Proud | undefined,
+  lv: Level,
+  ledger: Assumption[],
+  kind: "slab" | "floor",
+  id: string,
+  polys: readonly Polygon[],
+  level: number,
+): SlabSplit {
+  const split: SlabSplit = { under: [], clear: [] };
+  let whole = false;
+  for (const p of polys) {
+    const s = proud ? proud.split(p, level) : { under: [], clear: [p] };
+    if (!s) whole = true;
+    split.under.push(...(s?.under ?? []));
+    split.clear.push(...(s?.clear ?? [p]));
+  }
+  const row = (value: Assumption["value"], provenance: "default" | "derived", rule: string) =>
+    ledger.push({ kind, id, field: `cut(L${lv.level})`, value, provenance, rule });
+  if (proud && split.under.length)
+    row(
+      {
+        area_mm2: Math.round(planArea(split.under) / (MM * MM)),
+        roofs: proud.roofs(split.under, level).join(" "),
+        // The viewer's walk reads the rooms as declared.
+        ...(kind === "floor" ? { walk_mode: "still walked on" } : {}),
+      },
+      "derived",
+      `${kind}-cut-under-carried-roof`,
+    );
+  if (whole) row("not cut to the roof carried onto this storey", "default", `${kind}-not-cut-under-carried-roof`);
+  return split;
 }
 
 function levelNodes(
@@ -842,11 +930,13 @@ function levelNodes(
   doors: DoorPose,
   chimneys: Chimneys,
   levels: readonly Level[],
+  slabs: ReadonlyArray<() => LaidSlab>,
   at: number,
   guards: Guard[] = [],
   sink?: SolidSink,
   covering: readonly Overhead[] = lv.roofs,
 ): MeshNode[] {
+  const laid = (slabs[at] as () => LaidSlab)();
   const below = levels[at - 1];
   const above = levels[at + 1];
   const e = lv.elevation;
@@ -919,7 +1009,7 @@ function levelNodes(
   // thick as the storey's own `level … slab` when the plan writes one (card RM6.1b), else 200 mm. An
   // authored slab that reaches the floor of the storey below stops at that floor: the core accepts
   // the plan (its clear height below is omitted, `slab-above-too-thick`), and so does the preview.
-  const bottom = slabBottom(lv, below);
+  const { bottom } = laid;
   if (below && slabTooThick(lv, below)) {
     ledger.push({
       kind: "slab",
@@ -935,38 +1025,8 @@ function levelNodes(
       rule: "slab-above-too-thick",
     });
   }
-  // Where a roof carried onto this storey is lower than the slab, or than the finish on it, neither may come
-  // out of it (card RM9.380): the slab stops under the roof there and the finish is left out.
-  const proud = proudUnder(lv, covering);
-  const cutToRoof = (kind: "slab" | "floor", id: string, polys: Polygon[], level: number): SlabSplit => {
-    const split: SlabSplit = { under: [], clear: [] };
-    let whole = false;
-    for (const p of polys) {
-      const s = proud ? proud.split(p, level) : { under: [], clear: [p] };
-      if (!s) whole = true;
-      split.under.push(...(s?.under ?? []));
-      split.clear.push(...(s?.clear ?? [p]));
-    }
-    const row = (value: Assumption["value"], provenance: "default" | "derived", rule: string) =>
-      ledger.push({ kind, id, field: `cut(L${lv.level})`, value, provenance, rule });
-    if (proud && split.under.length)
-      row(
-        {
-          area_mm2: Math.round(planArea(split.under) / (MM * MM)),
-          roofs: proud.roofs(split.under, level).join(" "),
-        },
-        "derived",
-        `${kind}-cut-under-carried-roof`,
-      );
-    if (whole) row("not cut to the roof carried onto this storey", "default", `${kind}-not-cut-under-carried-roof`);
-    return split;
-  };
-  const laid = cutToRoof(
-    "slab",
-    "slab",
-    slabRegion(lv.footprint, lv.floors, ledger).flatMap((r) => lessVoids(r.outer, lv.voids, "slab", ledger)),
-    0,
-  );
+  const { proud } = laid;
+  ledger.push(...laid.ledger);
   node(
     "slab",
     "slab",
@@ -974,7 +1034,7 @@ function levelNodes(
     [
       ...laid.clear.map((p) => prism(p, bottom, e)),
       // Its top slopes, which no section or elevation draws: the sheets count it as left out.
-      ...laid.under.flatMap((p) => proud?.lowered(p, bottom - e, 0, e).shells ?? []),
+      ...laid.under.flatMap((p) => proud?.lowered(p, 0, e).shells ?? []),
     ],
     { thickness_mm: lv.slab === undefined ? SLAB_MM : (e - bottom) / MM },
   );
@@ -1003,7 +1063,7 @@ function levelNodes(
       "floor",
       f.id,
       i,
-      cutToRoof("floor", f.id, pieces, z0 - e + FLOOR_FINISH_MM * MM).clear.map((p) =>
+      cutToRoof(proud, lv, ledger, "floor", f.id, pieces, z0 - e + FLOOR_FINISH_MM * MM).clear.map((p) =>
         prism(p, z0, z0 + FLOOR_FINISH_MM * MM),
       ),
       {
@@ -1029,10 +1089,7 @@ function levelNodes(
   // floor itself and what stands under that slab stops there, at no height, inside nothing.
   const ceiling = above ? slabBottom(above, lv) - e : 0;
   const filled = above !== undefined && slabTooThick(above, lv);
-  const slabAbove =
-    above && (ceiling > 0 || filled)
-      ? slabRegion(above.footprint, above.floors, []).flatMap((r) => lessVoids(r.outer, above.voids, "slab", []))
-      : [];
+  const slabAbove = above && (ceiling > 0 || filled) ? (slabs[at + 1] as () => LaidSlab)().foot : [];
   const stopped = (height: number, rings: ReadonlyArray<readonly Pt[]>): boolean =>
     height > ceiling && (ceiling > 0 || filled) && rings.every((r) => coveredBy(r, slabAbove));
   /** A piece of a wall's plan: whether it stands under the slab above, or free of the storey above. */
@@ -2704,6 +2761,12 @@ function build(scene: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
   const guards: Guard[] = [];
   const top = scene.levels.length - 1;
   const chimneys = new Chimneys();
+  // Each storey's slab is asked for by the storey below too, which stops its walls at it.
+  const slabCuts = new RoofCuts();
+  const slabs = scene.levels.map((lv, i) => {
+    let laid: LaidSlab | undefined;
+    return () => (laid ??= laidSlab(lv, scene.levels[i - 1], roofsOver(lv, scene.levels), slabCuts));
+  });
   const nodes = scene.levels.flatMap((lv, i) => {
     const over = roofsOver(lv, scene.levels);
     // A roof of a storey below that is this storey's too (card RM9.77): built once, on its own storey, and
@@ -2726,6 +2789,7 @@ function build(scene: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
       doors,
       chimneys,
       scene.levels,
+      slabs,
       i,
       guards,
       sink,
