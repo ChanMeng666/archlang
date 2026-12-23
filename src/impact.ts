@@ -162,7 +162,7 @@ import {
   roofWindowDetail,
 } from "./diff-roofs.js";
 import { closest, type Expr } from "./expr.js";
-import type { ResolvedElement, ResolvedPlan, RFurniture, ROpening, RRoofWindow, RRoom, RWall } from "./ir.js";
+import type { ResolvedElement, ResolvedPlan, RFurniture, ROpening, RRoofWindow, RRoom, RStair, RWall } from "./ir.js";
 import { idDeltas, idWritten, keyOf, pairFurniture, type IdDeltas } from "./id-deltas.js";
 import { lex } from "./lexer.js";
 import { keepResultsOf, type ResolvedLevel } from "./ir.js";
@@ -426,6 +426,8 @@ interface Side {
   /** Openings' resolved `at` and furniture's `at`/`size`, for move/resize phrases. */
   at: Map<string, { x: number; y: number }>;
   size: Map<string, { w: number; h: number }>;
+  /** Resolved stairs in plan coordinates, to distinguish rail-only edits from combined changes. */
+  stairs: Map<string, RStair>;
   /** Every accepted keep, measured (`undefined` when the side declares none or does not resolve). */
   keeps?: KeepResult[];
   /** The storeys, for reading a keep's targets on its own storey. */
@@ -611,6 +613,7 @@ function readSide(source: string, opts: ImpactOptions): Side {
     contactsTruncated: false,
     at: new Map(),
     size: new Map(),
+    stairs: new Map(),
     ...(keeps ? { keeps } : {}),
     levels,
     lock: { elements: new Map(), upper: new Set() },
@@ -640,6 +643,7 @@ function readSide(source: string, opts: ImpactOptions): Side {
     // A plugin's element is fingerprinted by its own fields (AF27): a lock on it sees them all.
     const plugin = index?.plugin(e.kind) === true;
     if (plugin) side.pluginKinds.add(e.kind);
+    else if (e.kind === "stair") side.stairs.set(e.id, e);
     const { host: _host, ...rest } = e as unknown as Record<string, unknown>;
     const opening = !plugin && (e.kind === "door" || e.kind === "window" || e.kind === "opening");
     side.fp.set(e.id, keyOf(opening ? rest : e, plugin));
@@ -668,7 +672,7 @@ function readSide(source: string, opts: ImpactOptions): Side {
 }
 
 /** The lowest storey's elements and walls by id (the first of a repeated id), as a lock reads
- *  them; and every id that stands only on a storey above it. */
+ *  them; and every id on a storey above it, including a repeat of a lowest-storey id. */
 function lockSideOf(
   ir: ResolvedPlan,
   levels: readonly ResolvedLevel[],
@@ -692,8 +696,8 @@ function lockSideOf(
   const upper = new Set<string>();
   for (const l of levels) {
     if (l.ir === ir) continue;
-    for (const e of l.ir.elements as ResolvedElement[]) if (!elements.has(e.id)) upper.add(e.id);
-    for (const w of l.ir.walls) if (!elements.has(w.id)) upper.add(w.id);
+    for (const e of l.ir.elements as ResolvedElement[]) upper.add(e.id);
+    for (const w of l.ir.walls) upper.add(w.id);
   }
   return { elements, upper };
 }
@@ -960,7 +964,7 @@ function rekeySide(s: Side, renames: ReadonlyMap<string, string>): void {
     }
     for (const [k, v] of held) map.set(k, v);
   };
-  for (const m of [s.kind, s.name, s.fp, s.stmt, s.rows, s.bodies, s.instance, s.at, s.size])
+  for (const m of [s.kind, s.name, s.fp, s.stmt, s.rows, s.bodies, s.instance, s.at, s.size, s.stairs])
     rekey(m as Map<string, unknown>);
   // `unknown` follows the pairing too (AF27): a paired piece is one entry, a removed one its own.
   s.unknown = s.unknown.map((u) => ({ ...u, id: renames.get(u.id) ?? u.id }));
@@ -1012,6 +1016,17 @@ function alignRoofs(
   A.demolished = new Set([...A.demolished].map((id) => moves.get(id) ?? id));
   rekeySide(A, moves);
   return rows;
+}
+
+/** Compare the rest of the resolved stair by the same rules as the whole element. */
+function stairDetail(before: RStair, after: RStair, detail: string): string {
+  const sides = (s: RStair) => (s.rail ? s.rail.join(" ") || "none" : "unspecified");
+  const from = sides(before);
+  const to = sides(after);
+  if (from === to) return detail;
+  const rail = `rail ${from} → ${to}`;
+  const withoutRail = (s: RStair) => keyOf({ ...s, rail: undefined });
+  return detail === "changed" && withoutRail(before) === withoutRail(after) ? rail : `${detail}; ${rail}`;
 }
 
 function buildChanges(
@@ -1085,7 +1100,7 @@ function buildChanges(
     // a lining, a drift within its tolerances) still shows below, from the fingerprint.
     const roof = isRoofKind(kind) ? roofRows?.get(id) : undefined;
     if (roof) {
-      const d = "roof" in roof ? roofWindowDetail(roof) : roofDetail(roof);
+      const d = "roof" in roof ? roofWindowDetail(roof, areas.roofs) : roofDetail(roof);
       set(roof.change, d, roof.change === "moved" ? d : roof.change);
       continue;
     }
@@ -1115,6 +1130,11 @@ function buildChanges(
       const d = `moved ${offsetPhrase({ dx: pb.x - pa.x, dy: pb.y - pa.y })}`;
       set("moved", d);
     } else set("changed", "changed");
+    if (kind === "stair") {
+      const from = A.stairs.get(id);
+      const to = B.stairs.get(id);
+      if (from && to) detail.set(id, stairDetail(from, to, detail.get(id)!));
+    }
   }
 
   const nameOfId = (id: string): string => B.name.get(id) ?? A.name.get(id) ?? id;
@@ -1639,7 +1659,7 @@ function summaryOf(r: ImpactReport, roofs?: RoofDiff): string[] {
     (rows ?? []).filter((x) => !roofs?.lowest?.rows.has(x));
   const above = [
     ...other(r.roofs).map((x) => `  ${roofName("roof", x)} ${roofDetail(x)}`),
-    ...other(r.roof_windows).map((x) => `  ${roofName("roof window", x)} ${roofWindowDetail(x)}`),
+    ...other(r.roof_windows).map((x) => `  ${roofName("roof window", x)} ${roofWindowDetail(x, roofs)}`),
   ];
   if (above.length > 0) {
     head("Roofs on other storeys", above.length);
@@ -1703,6 +1723,8 @@ function summaryOf(r: ImpactReport, roofs?: RoofDiff): string[] {
     out.push(
       `Locked (${l.locked.length}): ${!l.checked ? "not checked, a side does not resolve" : l.ok ? "none changed" : `${l.violations.length} changed, ${l.refused.length} refused`}`,
     );
+    if (l.lowest_only)
+      out.push(`  Checked only on the lowest storey (also present above): ${l.lowest_only.join(", ")}`);
     for (const v of l.violations) out.push(`  ${v.code}: ${v.message}`);
     for (const f of l.refused) out.push(`  ${f.code}: ${f.message} ${f.hint}`);
   }

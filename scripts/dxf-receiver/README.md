@@ -10,10 +10,19 @@ Use the checkout's Node development dependencies and a Python environment prepar
 [`e2e/requirements.txt`](../../e2e/requirements.txt). The second reader is
 [ezdxf](https://ezdxf.mozman.at/) (MIT, development only). The first reads the ASCII group codes
 with the repository's [TypeScript reader](../../test/helpers/dxf.ts). The report records both
-the Node and ezdxf versions. From the repository root, with those tools installed, run
+the Node and ezdxf versions. From the repository root, point the script at that Python interpreter.
+
+On a POSIX shell, run
 
 ```sh
 export ARCHLANG_DXF_PYTHON=/path/to/venv/bin/python
+node --import tsx scripts/dxf-receiver/example.ts > report.json
+```
+
+On Windows, use Command Prompt (`cmd.exe`) so redirection preserves the JSON bytes.
+
+```bat
+set "ARCHLANG_DXF_PYTHON=C:\path\to\venv\Scripts\python.exe"
 node --import tsx scripts/dxf-receiver/example.ts > report.json
 ```
 
@@ -78,7 +87,7 @@ loss. Set the order from the source and agreed deliverables before inspecting a 
 | Evidence | What it establishes |
 | --- | --- |
 | `readable` | Both readers extracted the same rows from the same input. A clean compile alone says nothing about whether the objects survived. |
-| `edits` | ezdxf changed one representative in memory per available class and read back the property. It shifted an insertion point or loop vertex by 1 mm, or changed dimension override text or a text value. An absent class is unchecked. |
+| `edits` | ezdxf edits one object per available class, saves a temporary DXF and reopens it to check the same object by handle. It shifts an insertion point or loop vertex by 1 mm, or changes dimension override text or a text value. A lost edit reads `failed`. An absent class is unchecked. |
 | `textRoundTrip` | ezdxf separately wrote and reread the unedited drawing in memory and compared model-space `TEXT` strings with multiplicity, decoding the square sign. This includes only the strings that arrived. |
 | Unchecked | CAD regeneration and associativity, saving edits in a target editor, byte fidelity, font metrics, glyphs and plotting. |
 

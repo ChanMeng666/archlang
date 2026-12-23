@@ -817,7 +817,7 @@ export function diffSides(
   // The roof sections' sentences, appended after the walls' the same way.
   for (const r of base.roofs) base.summary.push(`${capitalise(roofName("roof", r))}: ${roofDetail(r)}`);
   for (const w of base.roofWindows)
-    base.summary.push(`${capitalise(roofName("roof window", w))}: ${roofWindowDetail(w)}`);
+    base.summary.push(`${capitalise(roofName("roof window", w))}: ${roofWindowDetail(w, roofs)}`);
   if (base.roofsOmitted) base.summary.push("Roofs and roof windows not compared (comparison budget exhausted)");
   for (const c of base.circulation) {
     base.summary.push(

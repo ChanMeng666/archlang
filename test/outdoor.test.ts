@@ -236,6 +236,14 @@ describe("outdoor balcony — the railing is derived from the walls", () => {
     expect(describePlan(src).outdoor![0]!.rail).toEqual(["top"]);
   });
 
+  it("points a bare balcony rail at the clause, leaving the following room alone", () => {
+    const src = plan(`  outdoor balcony at (2000,5000) size 3000x1500 rail\n${ROOM}`);
+    const d = compile(src).diagnostics.find((x) => x.code === "E_PARSE")!;
+    expect(src.slice(d.span!.start, d.span!.end)).toBe("rail");
+    expect([d.expected, d.expectedAt]).toEqual([undefined, undefined]);
+    expect(errorsOf(src.replace("rail", "rail top"))).toEqual([]);
+  });
+
   it("`rail all` and `rail none` are the two whole-rectangle answers", () => {
     const all = against().replace("size 3000x1500", "size 3000x1500 rail all");
     const none = against().replace("size 3000x1500", "size 3000x1500 rail none");

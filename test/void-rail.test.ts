@@ -8,7 +8,7 @@ import { compile, describe, format, lint } from "../src/index.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { voidPieces } from "../src/elements/void.js";
-import type { RVoid } from "../src/ir.js";
+import { evaluationSteps, resolveAll, type RVoid } from "../src/ir.js";
 import { compareScenes, D4_ELEMENTS, frameFor, sceneOf } from "./helpers/d4-oracle.js";
 
 const L = "(1000,1000) (4000,1000) (4000,2000) (2000,2000) (2000,4000) (1000,4000)";
@@ -167,6 +167,27 @@ suite("void rail", () => {
     const edge3 = rails.findIndex((r) => r[0] === 2000 && r[1] === 2000 && r[2] === 2000 && r[3] === 4000);
     expect(rails[edge3 + 1]!.slice(0, 2)).toEqual([2000 - d, 2000 - d]);
     expect(describe(plan(`  void id=w polygon ${L} rail 3 2 3`)).voids![0]!.rail).toEqual([2, 3]);
+  });
+
+  it("charges for every rail entry, even when repeated entries resolve to a single side", () => {
+    for (const [shape, side] of [
+      ["at (1000,1000) size 3000x1000", "top"],
+      [`polygon ${L}`, "2"],
+    ] as const) {
+      const source = (n: number) => plan(`  void id=w ${shape} rail ${Array(n).fill(side).join(" ")}`);
+      const steps = (n: number) => evaluationSteps(resolveAll(parse(source(n), BUILTIN_REGISTRY).plan!));
+      expect(describe(source(64)).voids).toEqual(describe(source(1)).voids);
+      expect(steps(64) - steps(1)).toBeGreaterThanOrEqual(63);
+    }
+  });
+
+  it("puts a missing edge on rail itself when the next token belongs to another line", () => {
+    const body = "  void id=w at (1000,1000) size 3000x1000 rail";
+    const src = plan(`${body}\n  room id=b at (7000,0) size 2000x2000`);
+    const d = compile(src).diagnostics.find((x) => x.code === "E_PARSE")!;
+    expect(src.slice(d.span!.start, d.span!.end)).toBe("rail");
+    expect([d.expected, d.expectedAt]).toEqual([undefined, undefined]);
+    expect(errors(src.replace("rail", "rail top"))).toEqual([]);
   });
 
   it("draws nothing for `rail none`, but reports it", () => {
