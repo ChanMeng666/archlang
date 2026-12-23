@@ -1,6 +1,6 @@
 /** scripts/sync-pr.mjs and .github/workflows/sync.yml: what a sync refuses, what it takes from the PR's code, and where the token is. */
 
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -39,6 +39,28 @@ describe("what is refused", () => {
       mainSha: B,
       ...over,
     });
+
+  it.skipIf(process.platform === "win32")("prints each refusal on its own line, escaping only its data", () => {
+    const dir = tmp();
+    const script = [
+      "#!/bin/sh",
+      'case "$2" in',
+      "  *pulls\\?*) echo '[]' ;;",
+      "  *pulls/7) echo '" + JSON.stringify(pull({ state: "closed", base: { ref: "other%0A" } })) + "' ;;",
+      "  *train.yml*) echo '{\"workflow_runs\":[]}' ;;",
+      `  *heads/main) echo '{"object":{"sha":"${B}"}}' ;;`,
+      "  *) exit 1 ;;",
+      "esac",
+    ];
+    writeFileSync(join(dir, "gh"), script.join("\n"), { mode: 0o755 });
+    const result = spawnSync(process.execPath, [join(__dirname, "../scripts/sync-pr.mjs"), "check"], {
+      cwd: dir,
+      env: { PATH: dir, GITHUB_REPOSITORY: "o/r", PR: "7", GITHUB_SHA: B },
+      encoding: "utf8",
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe("sync-pr: refusing to sync #7:\n  not open (closed)\n  targets other%250A, not main\n");
+  });
 
   it("an open same-repository PR against main, no train: nothing", () => {
     expect(ask()).toEqual([]);

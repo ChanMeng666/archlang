@@ -739,6 +739,31 @@ describe("sync:main on a throwaway repository", { timeout: 30_000 }, () => {
     expect(r.git(r.work, "diff", "--name-only", "--diff-filter=U")).toBe("CHANGELOG.md");
   });
 
+  it("combines two new Fixed sections under one heading after a release", () => {
+    const empty = CHANGELOG_BASE.replace("### Added\n\n- base entry\n\n", "");
+    const r = setup({ ...BASE, "CHANGELOG.md": empty });
+    const fixed = (text: string) => empty.replace("## [Unreleased]", `## [Unreleased]\n\n### Fixed\n\n${text}`);
+    r.commit(r.work, { "CHANGELOG.md": fixed("- branch") }, "pr");
+    r.commit(r.origin, { "CHANGELOG.md": fixed("- main") }, "main");
+    const result = r.run(["--no-gen"]);
+    expect(result.code, result.err.join("\n")).toBe(0);
+    expect(readFileSync(join(r.work, "CHANGELOG.md"), "utf8")).toBe(fixed("- branch\n- main"));
+  });
+
+  it("unites complete entries only, under their own headings", () => {
+    const r = setup(BASE);
+    const shared = "- shared\n  whole entry";
+    const pr = `- branch\n${shared}\n- similar\n  first ending`;
+    const main = `${shared}\n- similar\n  second ending\n\n### Fixed\n\n${shared}`;
+    r.commit(r.work, { "CHANGELOG.md": withEntry(pr) }, "pr");
+    r.commit(r.origin, { "CHANGELOG.md": withEntry(main) }, "main");
+    const result = r.run(["--no-gen"]);
+    expect(result.code, result.err.join("\n")).toBe(0);
+    expect(readFileSync(join(r.work, "CHANGELOG.md"), "utf8")).toBe(
+      withEntry(`${pr}\n- similar\n  second ending\n\n### Fixed\n\n${shared}`),
+    );
+  });
+
   it("keeps a shared last line with each new entry, including in a package changelog", () => {
     const f = "packages/archlang-3d/CHANGELOG.md";
     const r = setup({ ...BASE, [f]: CHANGELOG_BASE });
@@ -822,6 +847,16 @@ describe("sync:main on a throwaway repository", { timeout: 30_000 }, () => {
       hand: [],
       focus: { overlap: [], hand: [], importLinked: [], changedExports: [], changedExportBodies: [] },
     });
+  });
+
+  it("keeps each dirty status on its own line and escapes the filename only once", () => {
+    const r = setup({ ...BASE, "src/80%.ts": "base\n" });
+    r.write(r.work, { "src/80%.ts": "edit\n", "src/b.txt": "edit\n" });
+    const dirty = r.run(["--no-gen"]);
+    expect(dirty.code).toBe(1);
+    const log = dirty.err.join("\n");
+    expect(log).toMatch(/M src\/80%25\.ts\n[^\n]*M src\/b\.txt/);
+    expect(log).not.toContain("%0A");
   });
 
   it("refuses on main, with tracked changes, or with --continue and no merge", () => {

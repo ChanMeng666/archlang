@@ -351,10 +351,10 @@ describe("pure cores", () => {
     expect(conflictedWith(["src/a.ts"], ["src/a.ts"], [{ number: 1, files: ["src/a.ts"] }])).toEqual(["main", 1]);
     expect(conflictedWith(["x"], [], [])).toEqual(["main"]);
     expect(dropRemedy(["main"], 3)).toBe(
-      "run `gh workflow run sync.yml --ref main -f pr=3` or `npm run sync:main -- --push`, then follow its `law 3:` line",
+      "run `gh api -X POST repos/ChanMeng666/archlang/actions/workflows/sync.yml/dispatches -f ref=main -f 'inputs[pr]=3'` or `npm run sync:main -- --push`, then follow its `law 3:` line",
     );
     expect(dropRemedy([1, 4], 3)).toBe(
-      "land after #1, #4, then run `gh workflow run sync.yml --ref main -f pr=3` or `npm run sync:main -- --push`, then follow its `law 3:` line",
+      "land after #1, #4, then run `gh api -X POST repos/ChanMeng666/archlang/actions/workflows/sync.yml/dispatches -f ref=main -f 'inputs[pr]=3'` or `npm run sync:main -- --push`, then follow its `law 3:` line",
     );
   });
 
@@ -942,7 +942,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
         files: ["src/a.ts"],
         with: [1],
         needs:
-          "land after #1, then run `gh workflow run sync.yml --ref main -f pr=3` or `npm run sync:main -- --push`, then follow its `law 3:` line",
+          "land after #1, then run `gh api -X POST repos/ChanMeng666/archlang/actions/workflows/sync.yml/dispatches -f ref=main -f 'inputs[pr]=3'` or `npm run sync:main -- --push`, then follow its `law 3:` line",
       },
     ]);
     expect(j.focus["2"].scripted.sort()).toEqual(["CHANGELOG.md", "gen/out.txt"]);
@@ -1136,6 +1136,35 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     expect(err.join("\n")).toContain(`${three}:`);
     expect(err.join("\n")).toContain('added under "## [1.1.0] - 2026-02-01": - a entry');
     expect(err.join("\n")).toContain("nothing boarded");
+  });
+
+  it.each([true, false])("preserves percentages in the PR and escapes them once in logs (dry run: %s)", (dry) => {
+    const r = setup();
+    const path = "80%.ts";
+    r.pr(1, "feat/a", { [path]: "first\n" });
+    r.prs[1]!.title = "80% done";
+    r.pr(2, "feat/b", { [path]: "second\n" });
+    const out: string[] = [];
+    const err: string[] = [];
+    const code = main(dry ? ["1", "2", "--dry-run"] : ["1", "2"], {
+      cwd: r.work,
+      out: (l: string) => out.push(l),
+      err: (l: string) => err.push(l),
+      gh: fakeGh(r).gh,
+      now: NOW,
+      runGen: () => true,
+    });
+    const log = out.join("\n");
+    expect(code, err.join("\n")).toBe(0);
+    expect(log).toContain("#1 80%25 done");
+    expect(log).toContain("80%25.ts");
+    expect(log).not.toContain("%2525");
+    if (!dry) {
+      const body = r.prs[99]!.body as string;
+      expect(body).toContain("#1 80% done");
+      expect(body).toContain("hand conflicts with the train: `80%.ts`");
+      expect(body).not.toContain("%25");
+    }
   });
 
   it.skipIf(process.platform === "win32")("escapes a dropped file in both train logs", () => {

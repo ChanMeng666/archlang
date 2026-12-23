@@ -92,7 +92,27 @@ describe("the npm release probes", () => {
     }
   });
 
-  it("starts all lookups together, retries only 404 and reports every failed package", async () => {
+  it.each([429, 503, "TimeoutError", "connection reset"])("recovers from one %s during a wait", async (error) => {
+    const { waitForVersions } = await load();
+    let calls = 0;
+    const request = async () => {
+      if (++calls > 1) return reply(200)();
+      if (typeof error === "number") return reply(error)();
+      throw new Error(error);
+    };
+    await expect(waitForVersions([pkg], request, () => {})).resolves.toBeUndefined();
+    expect(calls).toBe(2);
+  });
+
+  it("retains the last lookup error across later misses and reports it at exhaustion", async () => {
+    const { waitForVersions } = await load();
+    let calls = 0;
+    const request = () => reply([429, 503][calls++] ?? 404)();
+    await expect(waitForVersions([pkg], request, () => {})).rejects.toThrow(/30 checks.*503/);
+    expect(calls).toBe(30);
+  });
+
+  it("starts all lookups together, retries errors and 404s and reports every failed package", async () => {
     const { waitForVersions } = await load();
     const packages = ["ready", "late", "missing", "broken"].map((name) => ({ ...pkg, name }));
     const seen: string[] = [];
@@ -107,17 +127,46 @@ describe("the npm release probes", () => {
     const waiting = waitForVersions(packages, request, (ms: number) => delays.push(ms));
     expect(seen).toEqual(packages.map((p) => p.name));
     await expect(waiting).rejects.toThrow(/missing@1\.2\.3.*broken@1\.2\.3.*503/s);
-    expect(packages.map((p) => seen.filter((n) => n === p.name).length)).toEqual([1, 2, 30, 1]);
-    expect(delays).toHaveLength(30);
+    expect(packages.map((p) => seen.filter((n) => n === p.name).length)).toEqual([1, 2, 30, 30]);
+    expect(delays).toHaveLength(59);
     expect(delays.every((ms) => ms > 0 && ms <= 20_000)).toBe(true);
     await expect(waitForVersions([pkg], reply(200))).resolves.toBeUndefined();
+  });
+
+  const exact = "https://registry.npmjs.org/@example/pkg/1.2.3";
+  const document = "https://registry.npmjs.org/@example%2fpkg";
+  const visible = { name: pkg.name, versions: { [pkg.version]: pkg } };
+
+  it("waits until the core appears in the install metadata as well as at the exact URL", async () => {
+    const { waitForVersions } = await load();
+    const urls: string[] = [];
+    const signals: AbortSignal[] = [];
+    const request = async (url: string, options: RequestInit) => {
+      urls.push(url);
+      signals.push(options.signal!);
+      if (url === exact) return reply(200)();
+      if (urls.length === 2) return reply(503)();
+      if (urls.length === 4) return reply(200, { name: pkg.name, versions: {} })();
+      return reply(200, visible)();
+    };
+    await expect(waitForVersions([pkg], request, () => {}, true)).resolves.toBeUndefined();
+    expect(urls).toEqual([exact, document, exact, document, exact, document]);
+    expect(signals[0]).toBeInstanceOf(AbortSignal);
+    expect(signals[0]).toBe(signals[1]);
+    expect(signals[0]).not.toBe(signals[2]);
+  });
+
+  it("fails if only the exact version ever becomes visible", async () => {
+    const { waitForVersions } = await load();
+    const request = (url: string) => (url === exact ? reply(200)() : reply(200, { name: pkg.name, versions: {} })());
+    await expect(waitForVersions([pkg], request, () => {}, true)).rejects.toThrow("60 checks");
   });
 
   it("allows the last core poll and never waits after the last miss", async () => {
     const { waitForVersions } = await load();
     let calls = 0;
     const delays: number[] = [];
-    const last = () => reply(++calls === 60 ? 200 : 404)();
+    const last = (url: string) => (url === document ? reply(200, visible)() : reply(++calls === 60 ? 200 : 404)());
     const pause = (ms: number) => delays.push(ms);
     await expect(waitForVersions([pkg], last, pause, true)).resolves.toBeUndefined();
     expect(calls).toBe(60);
@@ -125,6 +174,14 @@ describe("the npm release probes", () => {
     expect(delays.every((ms) => ms > 0 && ms <= 10_000)).toBe(true);
     await expect(waitForVersions([pkg], reply(404), pause, true)).rejects.toThrow("60 checks");
     expect(delays).toHaveLength(118);
+  });
+
+  it("keeps the release checklist in sync with the verify job timeout", () => {
+    const minutes = /\n {2}verify:\n[^\n]+\n {4}timeout-minutes: (\d+)/.exec(release)?.[1];
+    expect(minutes).toBeDefined();
+    const checklist = read(".claude/commands/release-check.md");
+    expect(checklist).toContain(`\`verify\` has a ${minutes}-minute timeout`);
+    expect(checklist).not.toContain("well past its ~10");
   });
 
   it("uses the probe before each publish decision and bounds the shared verify window", () => {

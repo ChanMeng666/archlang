@@ -210,6 +210,8 @@ describe("check-quick.mjs refuses to run inside an uncommitted merge", () => {
           expect(squashed.status, squashed.stdout).toBe(2);
           expect(squashed.stderr).toContain("SQUASH_MSG");
           expect(squashed.stderr).not.toContain("git merge --abort");
+          expect(squashed.stderr).toContain("`git commit`");
+          expect(squashed.stderr).toContain("git rev-parse --git-path SQUASH_MSG");
           git("reset", "-q", "--merge", "HEAD");
           expect(list().stdout).toContain("test/z-mine.test.ts");
           return;
