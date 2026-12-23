@@ -96,8 +96,8 @@ const BASELINE: [string, string][] = [
   ["examples/two-storey.arch", "9b6166341a7fce71aa026f1a61eede07609c9928524231de4a10f9eddc3b304c"],
   ["inline:gable-attic", "1bd6df5d3c2f9eb2215561eafcdcb683091a04c822f284e1305d5cfa668ca11f"],
   // RM9.208: the roof conflict check reads both roofs of the wing (was 7c1a0e73) — lint work 955 → 1041, no drawn byte moved. Owner ruling RM-D361.
-  // RM9.314: the opening-head check joins the wing's roof to the main roof (was 3ab8bdbe) — lint work 1041 → 1227, no drawn byte, fact or warning moved. Owner ruling RM-D343.
-  ["inline:wing-attic", "81d9bde8c7b0fc8f41e1c6586455c99f4e8641b7fff9f03ea81d3c2819758dd4"],
+  // RM9.314: the opening-head check joins the wing's roof to the main roof (was 3ab8bdbe) — lint work 1041 → 1283, no drawn byte, fact or warning moved. Owner ruling RM-D343.
+  ["inline:wing-attic", "f50dc12e748338bce06f59766b390eab489020642171347c65f80bde687df625"],
   ["inline:section-attic", "46da5eaaf750b3ae8647c20dece00904e44efb702974ba5c6201338b712c9bdb"],
   ["inline:low-attic", "f60d68e306cd4e5a0fa614fc888a6375ced2006686303c04144bdbb0d04ab4d3"],
   ["inline:two-own-roofs", "6d6b27a3e3861c6ee7b760a50aaaf644f0c9fd0dab6169f6e03ec7c6077c8a3d"],

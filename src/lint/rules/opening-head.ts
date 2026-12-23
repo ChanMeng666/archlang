@@ -34,7 +34,8 @@
  *
  * **Where the junction is settled.** A wing the core joins to the main roof (`src/analyze/roof-valleys.ts`) is read
  * as the two leave each other: the main planes stop at the wing, and the ceiling between is the higher lining. An
- * opening in the wall the two rings share is then judged under them, though it joins two rooms.
+ * opening in the wall the two rings share is then judged under them, though it joins two rooms, and so is one
+ * inside the main ring where the wing's roof runs on over it.
  *
  * No fix is machine-applicable: lowering the head, moving the opening and raising the roof are all the
  * author's, and the first can leave a door too low to use. The hint quotes the highest whole head that clears
@@ -81,7 +82,14 @@ interface Cover {
   roof: RRoof;
   planes: { ring: Point[]; z: number[] }[];
   linings: { ring: Point[]; z: number[]; source?: string; datum?: RRoofSurface["datum"] }[];
-  /** The outline's box: least x, least y, greatest x, greatest y. Every plane and lining lies inside it. */
+  /**
+   * The planes as the plan writes them, on a roof joined to another whose linings are not: beside the wall, what a
+   * roof with no lining there leaves open is read off these.
+   */
+  written?: { ring: Point[]; z: number[] }[];
+  /** The roofs this one's lining is joined to: over any floor of theirs only one of the two has a lining. */
+  partners: ReadonlySet<RRoof>;
+  /** The box of the outline and of every plane and lining: least x, least y, greatest x, greatest y. */
   box: Box;
   /** How many vertices its rings have, all together. */
   vertices: number;
@@ -189,7 +197,7 @@ function readHead(
       const outline = c.planes.length > 0 ? c.planes : [{ ring: c.roof.ring, z: c.roof.ring.map(() => Number.NaN) }];
       return {
         body: outline.flatMap((s) => runsOver(s.ring, s.z, q, d, inward, w)),
-        off: outline.flatMap((s) => runsOver(s.ring, s.z, q, d, m, w)),
+        off: (c.written ?? outline).flatMap((s) => runsOver(s.ring, s.z, q, d, m, w)),
         lining: c.linings.flatMap((s) => runsOver(s.ring, s.z, q, d, m, w)),
       };
     });
@@ -253,9 +261,12 @@ function readHead(
     const lined = here.map((f) => f.some((o) => o.lining));
     here.forEach((f, side) => {
       if (!lined[side]) return;
-      const owners = f.flatMap((o, c) =>
-        o.off || o.lining ? [{ by: covers[c]!, planes: o.lining ? [o.lining] : [] }] : [],
-      );
+      const has = f.flatMap((o, c) => (o.lining ? [covers[c]!] : []));
+      const owners = f.flatMap((o, c) => {
+        const by = covers[c]!;
+        if (!o.lining && (!o.off || has.some((h) => h.partners.has(by.roof)))) return [];
+        return [{ by, planes: o.lining ? [o.lining] : [] }];
+      });
       linings[side] = judge(lo, hi, owners, linings[side]!, side);
     });
     // Over the wall's body, or over the room beside it.
@@ -286,9 +297,16 @@ function compareHeads(ctx: LintContext, out: Diagnostic[]): void {
     const of = (kind: "roof" | "ceiling") =>
       (joinedRoofs.surfaces.get(roof) ?? roof.surfaces ?? []).filter((s) => s.kind === kind);
     const [planes, linings] = [of("roof"), of("ceiling")];
-    const vertices = roof.ring.length + [...planes, ...linings].reduce((k, s) => k + s.ring.length, 0);
+    charge(joinedRoofs.meetings.length);
+    const mine = joinedRoofs.meetings.filter((m) => m.main === roof || m.wing === roof);
+    const partners = new Set(mine.flatMap((m) => (m.lining ? [m.main === roof ? m.wing : m.main] : [])));
+    const written =
+      mine.length > partners.size ? { written: roof.surfaces!.filter((s) => s.kind === "roof") } : undefined;
+    const rings = [...planes, ...linings, ...(written?.written ?? [])];
+    const vertices = roof.ring.length + rings.reduce((k, s) => k + s.ring.length, 0);
     charge(vertices);
-    return [{ roof, planes, linings, box: boxOf(roof.ring), vertices }];
+    const reach = mine.length > 0 ? [...roof.ring, ...rings.flatMap((s) => s.ring)] : roof.ring;
+    return [{ roof, planes, linings, partners, ...written, box: boxOf(reach), vertices }];
   });
   const planed = covers.filter((c) => c.planes.length > 0);
   const top = (of: (c: Cover) => Cover["linings"]): number =>
@@ -336,18 +354,26 @@ function compareHeads(ctx: LintContext, out: Diagnostic[]): void {
     };
     const p = { x: centre.x - (d.x * w) / 2, y: centre.y - (d.y * w) / 2 };
     const ends = [p, { x: p.x + d.x * w, y: p.y + d.y * w }];
-    /** Does the whole opening stand in the wall a joined wing shares with the main roof's ring? */
+    /**
+     * Is what stands over the opening settled by a meeting of `roof`: the whole of it in the wall the two rings
+     * share, or inside the main roof's ring, where the wing's roof runs on over the main one's rooms?
+     */
     const settled = (roof: RRoof): boolean => {
       charge(4 * joinedRoofs.meetings.length);
-      return joinedRoofs.meetings.some(
-        (m) =>
-          (m.main === roof || m.wing === roof) &&
-          m.walls.some(([s, t]) => ends.every((q) => distPointToSegment(q, s, t) <= half(host))),
-      );
+      return joinedRoofs.meetings.some((m) => {
+        if (m.main !== roof && m.wing !== roof) return false;
+        if (m.walls.some(([s, t]) => ends.every((q) => distPointToSegment(q, s, t) <= half(host)))) return true;
+        if (host.wallId === m.main._follows || host.wallId === m.wing._follows) return false;
+        charge(ctx.ir.walls.length);
+        const ring = ctx.ir.walls.find((v) => v.id === m.main._follows)!.points;
+        charge(4 * ring.length * 4);
+        return [...ends, ...probes].every((q) => pointInPolygon(q.x, q.y, ring));
+      });
     };
     const r = readHead(near(covers, ends, host.thickness), joins, { p, d, n, half: h, w, head, tie });
-    if (r.lining) out.push(report(ctx, peaks.lining, el, head, r.lining, "lining", p, d, n));
-    if (r.roof) out.push(report(ctx, peaks.roof, el, head, r.roof, "roof", p, d, n));
+    const drawn = (c: Conflict): boolean => settled(c.by.roof);
+    if (r.lining) out.push(report(ctx, peaks.lining, el, head, r.lining, "lining", p, d, n, drawn(r.lining)));
+    if (r.roof) out.push(report(ctx, peaks.roof, el, head, r.roof, "roof", p, d, n, drawn(r.roof)));
     if (r.bare) skip("no-roof-plane");
     if (r.unsure) skip("roof-junction");
   }
@@ -493,6 +519,8 @@ function report(
   p: Point,
   d: Point,
   n: Point,
+  /** The wing over it is drawn as a `roof` of its own already. */
+  drawn: boolean,
 ): Diagnostic {
   const m = deficitMm(head, c.z);
   const part =
@@ -518,7 +546,7 @@ function report(
       `and over ${part} the ${lining ? "ceiling lining" : "roof plane"} is lower, down to ${m.available} mm at ${where} (${m.short} mm too high).`,
     hints: [
       ...(clears > sill ? [`Write \`head ${clears}\` or less on ${ref}, which clears this warning.`] : []),
-      `${clears > sill ? `Or ${other}` : cap(other)}. If a dormer or a wing covers it, draw that part as its own \`roof\`.`,
+      `${clears > sill ? `Or ${other}` : cap(other)}.${drawn ? "" : " If a dormer or a wing covers it, draw that part as its own `roof`."}`,
     ],
   };
 }

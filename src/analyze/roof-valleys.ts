@@ -39,8 +39,10 @@ import {
   collinearOverlapLength,
   effectiveVertices,
   pointInPolygon,
+  pointOnPolygonEdge,
   polygonSignedArea2,
   polygonsOverlap,
+  segmentsProperlyCross,
 } from "../geometry/polygon.js";
 import { planeOf, zAt } from "../geometry/roof-plane.js";
 import { atDblDig } from "../num-format.js";
@@ -97,6 +99,8 @@ const grade = (pl: Plane, d: Point): number => pl.gx * d.x + pl.gy * d.y;
 interface Member {
   roof: RRoof;
   wall: RWall;
+  /** The wall ring's corners: a point written in the middle of a straight run is none. */
+  corners: Point[];
   box: [number, number, number, number];
 }
 
@@ -132,15 +136,16 @@ interface Found {
 }
 
 /** `m`'s and `w`'s shared centreline, and the wing's ring edge over it. */
-function sharedWalls(main: RWall, wing: RWall): { edge: [Point, Point]; run: [Point, Point] }[] {
-  charge(4 * main.points.length * wing.points.length);
-  return wing.points.flatMap((a, i) => {
-    const b = wing.points[(i + 1) % wing.points.length]!;
+function sharedWalls(main: Member, wing: Member): { edge: [Point, Point]; run: [Point, Point] }[] {
+  const [ours, theirs] = [wing.corners, main.corners];
+  charge(4 * ours.length * theirs.length);
+  return ours.flatMap((a, i) => {
+    const b = ours[(i + 1) % ours.length]!;
     const len = Math.hypot(b.x - a.x, b.y - a.y);
     if (len <= REACH) return [];
     const d = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
-    return main.points.flatMap((p, j) => {
-      const q = main.points[(j + 1) % main.points.length]!;
+    return theirs.flatMap((p, j) => {
+      const q = theirs[(j + 1) % theirs.length]!;
       if (!(collinearOverlapLength(a, b, p, q, REACH) > REACH)) return [];
       const [u, v] = [p, q].map((c) => dot({ x: c.x - a.x, y: c.y - a.y }, d)) as [number, number];
       const at = (s: number): Point => rounded({ x: a.x + d.x * s, y: a.y + d.y * s });
@@ -187,6 +192,17 @@ function endOf(wing: RRoof, a: Point, b: Point, e: Point): Found["ends"] | undef
   return out.map(({ face, from, to, z }) => ({ face, from, to, z }));
 }
 
+/** Is the whole of `notch` in `ring`? Its corners can be with a courtyard between them. */
+function holds(ring: readonly Point[], notch: readonly Point[]): boolean {
+  charge(14 * ring.length * notch.length);
+  const inside = (p: Point): boolean => pointInPolygon(p.x, p.y, notch, NOISE) && !pointOnPolygonEdge(p, notch, NOISE);
+  return ring.every((a, i) => {
+    const b = ring[(i + 1) % ring.length]!;
+    if (inside(a) || inside({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })) return false;
+    return !notch.some((p, k) => segmentsProperlyCross(a, b, p, notch[(k + 1) % notch.length]!));
+  });
+}
+
 /** The one main face the wing's end runs into, with its valleys, or undefined when they are not all in it. */
 function meet(main: Member, wing: Member, a: Point, b: Point, e: Point): Omit<Found, "band"> | undefined {
   charge(2 * main.roof.ring.length);
@@ -211,6 +227,16 @@ function meet(main: Member, wing: Member, a: Point, b: Point, e: Point): Omit<Fo
     });
     if (ends.some((s) => !s)) continue;
     const found = ends as Found["ends"];
+    // The ridge's end is one point of both faces, and goes to one point: worked out twice it would come out as two
+    // where the slopes close slowly.
+    const [f, g] = found;
+    if (g) {
+      const at = f!.from.findIndex((p) => g.from.some((q) => same(p, q)));
+      if (at < 0) return undefined;
+      const own = g.from.findIndex((q) => same(q, f!.from[at]!));
+      g.to[own] = f!.to[at]!;
+      g.z[own] = f!.z[at]!;
+    }
     if (!found.every((s) => s.to.every((p) => pointInPolygon(p.x, p.y, face.ring, NOISE)))) continue;
     const reach = face.ring.map((p) => dot(p, e));
     const [near, far] = [Math.min(...reach), Math.max(...reach)];
@@ -219,6 +245,7 @@ function meet(main: Member, wing: Member, a: Point, b: Point, e: Point): Omit<Fo
     const line: { p: Point; z: number }[] = [];
     for (const s of found)
       for (const [i, p] of s.to.entries()) if (!line.some((q) => same(q.p, p))) line.push({ p, z: s.z[i]! });
+    if (line.length !== found.length + 1) return undefined;
     line.sort((p, q) => dot(p.p, across) - dot(q.p, across));
     const eaves = (p: Point): Point => {
       const t = near - dot(p, e);
@@ -232,6 +259,7 @@ function meet(main: Member, wing: Member, a: Point, b: Point, e: Point): Omit<Fo
       notch.reverse();
       z.reverse();
     }
+    if (!holds(face.ring, notch)) return undefined;
     const wingAt = (p: Point): Plane => planeOf(found.find((s) => s.to.some((q) => same(q, p)))!.face)!;
     const n = notch.length;
     const valleys = z.slice(1).map((zb, i) => {
@@ -332,12 +360,13 @@ function patch(of: RRoofSurface, plane: Plane, points: readonly Point[]): RRoofS
 
 /**
  * The two linings where the wing runs into the main roof: in the strip of the wing's wall centrelines, up to
- * the main face's top edge, the higher of the two. The wing's lining runs on from its end over that strip.
+ * the main face's top edge or the end of the main lining there, the higher of the two. The wing's lining runs on
+ * from its end over that strip; `wing` is as declared, for another end of the same wing says nothing about this one.
  */
 function linings(
   main: readonly RRoofSurface[],
   wing: readonly RRoofSurface[],
-  { e, far, band }: Found,
+  { e, far: top, band }: Found,
 ): { main: RRoofSurface[]; wing: RRoofSurface[]; lining: NonNullable<RoofMeeting["lining"]> } | undefined {
   const [mc, wc] = [main, wing].map((s) => s.filter((p) => p.kind === "ceiling")) as [RRoofSurface[], RRoofSurface[]];
   if (!mc.length || !wc.length) return undefined;
@@ -360,9 +389,23 @@ function linings(
       const plane = planeOf(of);
       if (!plane) return undefined;
       reach += hi - lo;
-      strips.push({ of, plane, lo: lo - w0 <= NOISE ? b0 : lo, hi: w1 - hi <= NOISE ? b1 : hi });
+      strips.push({
+        of,
+        plane,
+        lo: lo - w0 <= NOISE ? b0 : Math.max(b0, lo),
+        hi: w1 - hi <= NOISE ? b1 : Math.min(b1, hi),
+      });
     }
   if (Math.abs(reach - (w1 - w0)) > NOISE * (1 + strips.length)) return undefined;
+  // A mono-pitch's lining stops at the far wall's face, short of the roof's own top edge.
+  charge(16 * mc.reduce((n, s) => n + s.ring.length + 2, 0));
+  const within = mc.flatMap((s) =>
+    clipHalfPlane(
+      clipHalfPlane(s.ring, (p) => u(p) - b0),
+      (p) => b1 - u(p),
+    ).map(t),
+  );
+  const far = within.reduce((m, v) => Math.max(m, v), -Infinity) < top ? Math.max(...within) : top;
   const cut: RRoofSurface[] = [];
   const more: RRoofSurface[] = [];
   const lining: NonNullable<RoofMeeting["lining"]> = { valleys: [], cheeks: [] };
@@ -425,7 +468,7 @@ function linings(
       if (p) cut.push(p);
     }
   }
-  return more.length > 0 ? { main: cut, wing: [...wing, ...more], lining } : undefined;
+  return more.length > 0 ? { main: cut, wing: more, lining } : undefined;
 }
 
 /** The storey's roofs that can meet, each with the ring it follows. */
@@ -437,9 +480,17 @@ function membersOf(roofs: readonly RRoof[], walls: readonly RWall[]): Member[] {
   return able.flatMap((roof) => {
     const wall = byId.get(roof._follows!);
     if (!wall) return [];
+    charge(4 * wall.points.length);
     const xs = roof.ring.map((p) => p.x);
     const ys = roof.ring.map((p) => p.y);
-    return [{ roof, wall, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }];
+    return [
+      {
+        roof,
+        wall,
+        corners: effectiveVertices(wall.points),
+        box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
+      },
+    ];
   });
 }
 
@@ -456,8 +507,10 @@ export function joinRoofs(roofs: readonly RRoof[], walls: readonly RWall[]): Roo
       const [a, b] = [main.box, wing.box];
       if (main === wing || main.wall === wing.wall) continue;
       if (!(a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3])) continue;
-      const shared = sharedWalls(main.wall, wing.wall);
-      if (shared.length === 0 || polygonsOverlap(main.wall.points, wing.wall.points, REACH)) continue;
+      const shared = sharedWalls(main, wing);
+      if (shared.length === 0) continue;
+      charge(2 * (main.wall.points.length + wing.wall.points.length));
+      if (polygonsOverlap(main.wall.points, wing.wall.points, REACH)) continue;
       const outline = effectiveVertices(wing.roof.ring);
       const [turn, wallTurn] = [turnOf(outline), turnOf(wing.wall.points)];
       charge(4 * outline.length * shared.length);
@@ -487,7 +540,9 @@ export function joinRoofs(roofs: readonly RRoof[], walls: readonly RWall[]): Roo
   }
   if (found.length === 0) return out;
   // A third roof over what the main roof loses, another wing's part of it, or a second main roof over the same end.
-  charge(found.length * (4 * roofs.length + 4 * found.length));
+  // Each pair's box test reads both rings whole, before the overlap test charges for itself.
+  const reads = [...roofs.map((r) => r.ring), ...found.map((f) => f.notch)].reduce((n, r) => n + 2 * r.length, 0);
+  charge(found.reduce((n, f) => n + reads + 2 * (roofs.length + found.length) * f.notch.length, 0));
   const alone = found.filter(
     (f) =>
       !roofs.some(
@@ -508,10 +563,10 @@ export function joinRoofs(roofs: readonly RRoof[], walls: readonly RWall[]): Roo
       const end = f.ends.find((x) => x.face === wing.surfaces![i]);
       return end ? prolonged(s, end, apex) : s;
     });
-    const l = linings(mains, wings, f);
+    const l = linings(mains, wing.surfaces!, f);
     if (l) {
       mains = l.main;
-      wings = l.wing;
+      wings = [...wings, ...l.wing];
       f.meeting.lining = l.lining;
     }
     out.surfaces.set(main, mains).set(wing, wings);

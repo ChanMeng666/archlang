@@ -1456,9 +1456,10 @@ linings, so floor near the main eaves can move to a higher band. The 2.00 m line
 strip's side, where the wing's lining stands above the main one. Each roof is read as declared when:
 
 - the wing's ridge is as high as the main ridge or higher, or its eaves run under the main eaves;
-- a valley would end outside the main roof's face, for example past its verge;
+- a valley would end outside the main roof's face, for example past its verge, or cross a courtyard in it;
 - a third roof stands over the junction, or the parts two wings take from the main roof overlap;
-- (the linings only) either roof has no `ceiling`, or the wing's lining never comes down to the main one.
+- (the linings only) either roof has no `ceiling`, or the wing's lining is still the
+  higher one where the main lining ends.
 
 A roof carried up to an attic is still read without valleys. `roofValleys(ir)` gives the lines and both roofs'
 surfaces for one storey of `resolvePlan()`; `RRoof.surfaces` stays as declared. If the storey runs out of steps, the

@@ -329,7 +329,7 @@ export function polygonLabelPoint(pts: readonly Point[]): Point {
 }
 
 /** Do the segments p1–p2 and p3–p4 cross *properly* (interiors meet at one point)? */
-function segmentsProperlyCross(p1: Point, p2: Point, p3: Point, p4: Point): boolean {
+export function segmentsProperlyCross(p1: Point, p2: Point, p3: Point, p4: Point): boolean {
   const d1 = cross3(p3, p4, p1);
   const d2 = cross3(p3, p4, p2);
   const d3 = cross3(p1, p2, p3);

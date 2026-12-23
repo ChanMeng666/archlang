@@ -428,18 +428,123 @@ describe("the opening heads and the drawn ridge", () => {
   });
 });
 
+describe("the review of the first version", () => {
+  const LINED = roof("main", "ridge x pitch 37 eaves 1250 ceiling 1340 flat 2240");
+  const LINED_WING = roof("wing", "ridge y pitch 20 eaves 2550 ceiling 1700 flat 2100", 350);
+  const ROOMS = ["room id=rest at (0,4400) size 11500x7540", "room id=bed at (5900,0) size 5600x4400"];
+  const roomsOf = (...lines: string[]) => describePlan(plan(...lines), { facts: ["headroom"] }).headroom!.rooms;
+
+  it("a point written in the middle of a straight wall changes nothing", () => {
+    const read = (main: string, wing: string) => roomsOf(main, wing, ...ROOMS, LINED, LINED_WING);
+    const whole = read(MAIN, WING);
+    // The hall between the wall faces: 11,080 by 7,120 mm.
+    expect(whole[0]!.floor_m2).toBe(78.89);
+    const wing = WING.replace("(5900,4400)", "(8700,4400) (5900,4400)");
+    const main = MAIN.replace("(11500,4400)", "(8000,4400) (11500,4400)");
+    for (const [m, w] of [
+      [MAIN, wing],
+      [main, WING],
+      [main, wing],
+    ] as const) {
+      expect(m === MAIN && w === WING).toBe(false);
+      expect(read(m, w)).toEqual(whole);
+      const [meeting] = joined(m, w, MAIN_ROOF, WING_ROOF).meetings;
+      expect(meeting!.walls).toEqual(joined(MAIN, WING, MAIN_ROOF, WING_ROOF).meetings[0]!.walls);
+    }
+  });
+
+  it("a wing lining still the higher one where a mono-pitch's lining ends is not joined", () => {
+    const main = roof("main", "rise down pitch 20 eaves 1250 ceiling 1340 flat 1900");
+    const wing = roof("wing", "ridge y pitch 22 eaves 2600 ceiling 2050 flat 2100", 350);
+    const [m] = joined(MAIN, WING, main, wing).meetings;
+    expect(m!.valleys).toHaveLength(2);
+    expect(m!.lining).toBeUndefined();
+    // Every part of the hall is under the main lining, 1900 at most.
+    expect(roomsOf(MAIN, WING, ...ROOMS, main, wing)[0]!.bands).toEqual({
+      from_2_m2: 0,
+      from_1_to_2_m2: 78.89,
+      under_1_m2: 0,
+    });
+  });
+
+  it("a wing between two houses has its lining joined at both ends, whatever the order", () => {
+    const house = ring("m2", 0, -7540, 11500, 0);
+    const second = roof("m2", "ridge x pitch 37 eaves 1250 ceiling 1340 flat 2240");
+    const south = "room id=south at (0,-7540) size 11500x7540";
+    const base = [MAIN, WING, house, ...ROOMS, south];
+    for (const roofs of [
+      [LINED, second, LINED_WING],
+      [second, LINED, LINED_WING],
+      [LINED_WING, second, LINED],
+    ]) {
+      expect(joined(...base, ...roofs).meetings.map((m) => m.lining !== undefined)).toEqual([true, true]);
+      const rooms = roomsOf(...base, ...roofs);
+      const of = (id: string) => rooms.find((r) => r.id === id)!;
+      // The two halls are mirror images, each as with one house alone.
+      expect(of("rest").bands).toEqual(roomsOf(MAIN, WING, ...ROOMS, LINED, LINED_WING)[0]!.bands);
+      expect(of("south").bands).toEqual(of("rest").bands);
+    }
+  });
+
+  it("an opening in the hall under the wing's lining is judged by that lining, and not told to draw the wing", () => {
+    const partition = "wall id=q partition thickness 100 { (4400,5200) (11500,5200) }";
+    const src = (head: number) =>
+      WING_ATTIC.replace(
+        "door id=d1 on",
+        `${partition}\n    door id=dq at (8700,5200) wall q width 900 head ${head}\n    door id=d1 on`,
+      );
+    const found = (head: number) =>
+      lintWithCoverage(src(head)).diagnostics.filter(
+        (d) => d.code?.startsWith("W_OPENING_ABOVE") && d.message.includes("partition wall at y 5200"),
+      );
+    // The wing's collar is at 2240; the main lining there, 1340 + 540 · tan 37° = 1747, is not the ceiling.
+    expect(found(2240)).toEqual([]);
+    const [warning, ...rest] = found(2300);
+    expect(rest).toEqual([]);
+    expect(warning!.code).toBe("W_OPENING_ABOVE_LINING");
+    expect(warning!.message).toContain("down to 2240 mm");
+    expect(warning!.hints!.join(" ")).not.toContain("draw that part");
+  });
+
+  it("slopes that close very slowly: one ridge end, and nothing thrown", () => {
+    const src = plan(
+      "height 95000",
+      MAIN,
+      WING,
+      roof("main", "ridge x pitch 0.0005 eaves 90000"),
+      roof("wing", "ridge y pitch 0.0001 eaves 90000.01", 350),
+    );
+    const [m] = roofValleys(irOf(src)).meetings;
+    expect(m!.valleys[0]!.line[1]).toEqual(m!.valleys[1]!.line[0]);
+    expect(() => lintWithCoverage(src)).not.toThrow();
+  });
+
+  it("a valley that would cross a courtyard of the main house is not joined; one beside it is", () => {
+    const court = (y0: number, y1: number) =>
+      joined(
+        `wall id=main exterior thickness 420 { (0,4400) (11500,4400) (11500,${y0}) (6800,${y0}) (6800,${y1}) (11500,${y1}) (11500,11940) (0,11940) close }`,
+        ring("wing", 4000, 0, 9000, 4400),
+        roof("main", "edges eave verge verge verge verge verge verge verge pitch 37 eaves 1250"),
+        WING_ROOF,
+      ).meetings;
+    // The right valley runs from (9560, 5794) to (6500, 7435); the first courtyard's outline is x 6400 on, y 6000 to 7000.
+    expect(court(5600, 7400)).toEqual([]);
+    expect(court(8800, 10400)).toHaveLength(1);
+  });
+});
+
 it("a storey past its step budget says so, and nothing is thrown or written to the plan", () => {
   const ir = irOf(plan(MAIN, WING, MAIN_ROOF, WING_ROOF));
   const before = JSON.stringify(ir);
   roofValleys(ir);
   expect(JSON.stringify(ir)).toBe(before);
-  // Each wall ring of 12,000 collinear points: the shared-centreline reads alone pass the budget.
+  // Each wall ring of 12,000 corners, 0.2 mm in and out: the shared-centreline reads alone pass the budget.
   const many = (w: (typeof ir.walls)[number]) => {
     const [a, b, ...rest] = w.points;
     const n = 12_000;
     const run = Array.from({ length: n }, (_, i) => ({
       x: a!.x + ((b!.x - a!.x) * i) / n,
-      y: a!.y + ((b!.y - a!.y) * i) / n,
+      y: a!.y + ((b!.y - a!.y) * i) / n + (i % 2) * 0.2,
     }));
     return { ...w, points: [...run, b!, ...rest] };
   };
