@@ -10,7 +10,7 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.424 on main 7edd65b6, same 351 inputs. The corner of two walls is mitred: only the drawings move. Resolution steps are unchanged.
+ * Taken: RM9.424 on main 7edd65b6, same 351 inputs. Checked again by the generator with trains to #2254 and #2207 merged: these two rows and no other. The corner of two walls is mitred: only the drawings move. Resolution steps are unchanged.
  * examples/materials.arch (was f32605a2)
  * test/plans/plan-soundness/audits/first-contact-plans/4-cafe.arch (was cf485d64)
  * Taken: RM9.458 on 3cb6886dd, same 351 inputs; decided by the coordinator (#2231). Resolution steps are unchanged.
