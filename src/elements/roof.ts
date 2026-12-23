@@ -42,7 +42,7 @@
  *
  * ## Declared planes (data only)
  *
- * A trailing `ridge x|y` (symmetric gable) or `rise up|down|left|right` (mono-pitch), then
+ * A trailing `ridge x|y` (gable) or `rise up|down|left|right` (mono-pitch), then
  * `pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]`, records `RRoof.surfaces`: each plane's
  * rectangle, its corner heights, its datum (height and the line it is measured on) and that
  * datum's source. It draws nothing, joins no `describe()` height, and moves no byte of the outline;
@@ -278,7 +278,7 @@ function selectRing(n: RoofNode, id: string, ctx: ResolveCtx): RWall | null {
  * Declared planes or undefined after a diagnostic. An edge envelope supplies its faces, a gable or
  * mono-pitch its direction (sloped-ceilings conventions C1–C10).
  *
- * On an axis-aligned rectangle a symmetric gable's two support lines are the faces parallel to
+ * On an axis-aligned rectangle a gable's two support lines are the faces parallel to
  * its ridge, which runs midway between them; a mono-pitch rises from the face opposite its side.
  * On the `overhang` form those faces are the bearing walls' outer faces (the outline inset by the
  * overhang) and the ceiling's are their inner faces (one wall thickness further in), so a longer
@@ -480,13 +480,20 @@ function planesOf(
       ss,
       sided ? [sided.lo.own ? own : source, sided.hi.own ? own : source] : [source, source],
     );
+  // A derived height points at the pitch it comes from: of a gable's two sides, the one whose plane holds it, and
+  // at the ridge they share the steeper.
+  const pitchOf = (z: number): Span | undefined => {
+    if (!sided) return sl.pitchSpan;
+    const [lo, hi] = [out[0]!.z.includes(z), out[1]!.z.includes(z)];
+    return sided.pitch[lo && hi ? (ss[0] >= ss[1] ? 0 : 1) : lo ? 0 : 1]![1];
+  };
   // A steep pitch over a wide span derives a peak no storey has; the lining stays below the roof.
   const top = Math.max(...out.flatMap((p) => p.z));
   if (top > MAX_HEIGHT)
     return diag(
       "E_HEIGHT_RANGE",
       `rises to ${fmtMessage(top)} mm at this \`pitch\`: a height must be no more than ${MAX_HEIGHT} mm (100 m)`,
-      sl.pitchSpan,
+      pitchOf(top),
     );
   // The plane runs on past its support line to the outline's edge: a long overhang at a steep pitch
   // derives a depth no building has, and terrain's ground is bounded at the same −100 m.
@@ -495,7 +502,7 @@ function planesOf(
     return diag(
       "E_HEIGHT_RANGE",
       `descends to ${fmtMessage(bottom)} mm at this \`pitch\`: a height must be no less than ${-MAX_HEIGHT} mm (−100 m)`,
-      sl.pitchSpan,
+      pitchOf(bottom),
     );
   if (h0 !== undefined) {
     const t = wall!.thickness;
@@ -725,14 +732,9 @@ function sidedLining(
   }
   if (lin !== undefined && !(ends[0]![1] <= MAX_HEIGHT))
     return ["E_HEIGHT_RANGE", `has a lining that rises past ${MAX_HEIGHT} mm (100 m) at this \`slope\``, sl.slopeSpan];
-  if (ends.some(([c, z]) => over(c, z)))
-    return lin === undefined
-      ? [
-          "E_ROOF_CEILING",
-          "has a lining that rises above the roof plane of its other side",
-          sl.flatSpan ?? sl.ceilingSpan,
-        ]
-      : ["E_ROOF_CEILING", "has a `slope` that lifts the lining above the roof plane", sl.slopeSpan];
+  // Parallel linings that start under their planes stay under them; one with a `slope` of its own may not.
+  if (lin !== undefined && ends.some(([c, z]) => over(c, z)))
+    return ["E_ROOF_CEILING", "has a `slope` that lifts the lining above the roof plane", sl.slopeSpan];
   return undefined;
 }
 
@@ -923,7 +925,8 @@ function readSides(ctx: ParseCtx, slope: RoofSlope | RoofEdges): void {
         `\`${d.side}\` takes at least one of \`pitch\`, \`eaves\` and \`ceiling\`, on the roof's line`,
         ctx.peek(),
       );
-    slope.sides = [...(slope.sides ?? []), d];
+    if (slope.sides) slope.sides.push(d);
+    else slope.sides = [d];
   }
   const t = ctx.peek();
   if (slope.sides && ["pitch", "eaves", "ceiling", "slope", "flat"].includes(t.value) && isClause(ctx, t.value))
