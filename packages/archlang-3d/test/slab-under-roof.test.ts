@@ -547,6 +547,47 @@ describe("the second review's cases", () => {
       expect(mesh.assumptions.some((a) => a.rule.startsWith("roof-opened-for-chimney"))).toBe(false);
     });
 
+  // Two closed stacks side by side: the one written second is left without the side they share.
+  const pair = (first: string, second: string): string =>
+    [first, second]
+      .map((ys, k) => {
+        const [a, b] = ys.split(" ");
+        return `wall id=s${k + 1} partition thickness 100 height 4000 { (2800,${a}) (3200,${a}) (3200,${b}) (2800,${b}) close }`;
+      })
+      .join("\n    ");
+
+  for (const [name, turn, back] of [
+    ["as drawn", undefined, undefined],
+    [turns[0][0], turns[0][1], undefined],
+    [turns[1][0], turns[1][1], (x: number) => x],
+  ] as const)
+    it(`the open side of a stack beside one that stops does not go up through the roof: ${name}`, () => {
+      const mesh = stub(pair("1200 1700", "1000 1200"), turn);
+      expect(Math.max(...over(mesh, ["s1", "s2"], back))).toBeLessThan(-149);
+      expect(mesh.assumptions.filter((a) => a.id === "s2").map((a) => a.rule)).toContain("top-follows-roof");
+    });
+
+  it("a closed stack beside an open one that stops still goes up, and so do two that are both beside the floor", () => {
+    const tops = (mesh: Mesh3D, id: string): number =>
+      Math.max(
+        ...mesh.nodes
+          .filter((n) => n.id === id)
+          .flatMap((n) => n.shells.flatMap((s) => s.positions.filter((_, i) => i % 3 === 1))),
+      );
+    expect(tops(stub(pair("1000 1200", "1200 1700")), "s1")).toBe(4_000_000);
+    const beside = stub(pair("1200 1400", "1000 1200"));
+    expect([tops(beside, "s1"), tops(beside, "s2")]).toEqual([4_000_000, 4_000_000]);
+  });
+
+  it("an outdoor surface where the roof took the floor away is not lifted off it (RM9.439)", () => {
+    const lifted = (y: number, depth: number): boolean =>
+      built(house(`${RING}\n    ${ROOM}\n    outdoor id=t deck at (3000,${y}) size 800x${depth}`)).assumptions.some(
+        (a) => a.id === "t" && a.rule === "outdoor-overlap-lift",
+      );
+    expect(lifted(1000, 200)).toBe(false);
+    expect(lifted(2000, 800)).toBe(true);
+  });
+
   it("a stack all under the slab as laid, or all beside it, is as it was", () => {
     const top = (ys: string): number => {
       const [a, b] = ys.split(" ");
