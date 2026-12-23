@@ -1,7 +1,8 @@
 /**
  * The viewer's own cameras and its clicks (card RM9.419), mounted without a browser: `mountReplay`
- * runs on a stand-in canvas and a renderer that draws nothing and keeps the camera it is given. Every camera it
- * draws from takes its near plane from `nearPlane`, and a click hits only what that camera draws.
+ * runs on a stand-in canvas and a renderer that draws nothing and keeps the camera it is given. The free
+ * camera and a camera the viewer places take their near plane from `nearPlane`, and a click hits only what
+ * the free camera draws. No pixel is drawn here, so nothing is proved about a picture.
  */
 import { compile } from "@chanmeng666/archlang";
 import type { PerspectiveCamera, Scene } from "three";
