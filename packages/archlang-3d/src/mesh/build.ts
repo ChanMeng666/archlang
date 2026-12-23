@@ -466,6 +466,13 @@ export function leafThroughWall(leaf: Polygon, walls: ReadonlyArray<{ body: Poly
   return false;
 }
 
+/**
+ * Whether a parked leaf stands in a wall: their plan areas overlap by more than 1 mm². Read off the
+ * outlines, never at sample points, so no wall is thin enough to slip between two of them.
+ */
+const leafInWall = (leaf: Polygon, walls: ReadonlyArray<{ body: Polygon[] }>): boolean =>
+  walls.some((w) => w.body.some((piece) => overlapArea(leaf, piece) > TOUCH_UM2));
+
 /** A stair's solids a void's railing must stand clear of, and the box they fill (mesh axes). */
 interface Guard {
   id: string;
@@ -1610,6 +1617,19 @@ function levelNodes(
         if (slid) {
           const z1 = e + head;
           const pose = { ...extras, door_kind: o.doorKind ?? "hinged", pose: "plan", open: o.open ?? 0 };
+          // `door-leaf-40` speaks for every other leaf: a bypass panel, or a pocket's leaf in a thin
+          // wall, is thinner, and says so for its door.
+          const depth = slid[0]?.depth ?? LEAF_MM * MM;
+          if (depth !== LEAF_MM * MM) {
+            ledger.push({
+              kind: "door",
+              id: o.id,
+              field: "leaf_mm",
+              value: depth / MM,
+              provenance: "default",
+              rule: "door-leaf-thinner",
+            });
+          }
           if (o.doorKind === "glazed_sliding") {
             const panels = slid.map((l) => glazedPanel(l, z0, z1, GLAZED_FRAME_MM * MM, GLASS_MM * MM));
             for (const part of ["glass", "frame"] as const) {
@@ -1636,7 +1656,7 @@ function levelNodes(
           const slabs = slid.map((l) => slab2d(l.a, l.b, l.depth));
           // A barn door's leaf runs on the room's side of its wall, where another wall can stand in its
           // way: built as drawn and ledgered, as a swung leaf is. A pocket's leaf is in the wall by design.
-          const through = o.doorKind === "barn" && slabs.some((leaf) => leafThroughWall(leaf, lv.walls));
+          const through = o.doorKind === "barn" && slabs.some((leaf) => leafInWall(leaf, lv.walls));
           if (through) {
             ledger.push({
               kind: "door",

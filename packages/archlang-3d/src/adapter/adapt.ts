@@ -8,7 +8,7 @@
  * nothing is guessed.
  */
 import * as core from "@chanmeng666/archlang";
-import type { Diagnostic, PlanNode, RDoor, RWall, World } from "@chanmeng666/archlang";
+import type { Diagnostic, PlanNode, Point, RDoor, RWall, World } from "@chanmeng666/archlang";
 import { assetFor, isHandedAsset } from "../mesh/t0.js";
 import { assembleScene, isBypass, type Storey } from "../scene3d/build.js";
 import type { MixedHeightJoint } from "../walls/ownership.js";
@@ -102,7 +102,8 @@ export function authoredSlabs(
  * their two panels swap tracks. The core's drawing says it (`toScene`, each node under its element's
  * id): it draws the fixed panel first, on the track `slide` times the wall's normal unless the door is
  * reflected. Plan JSON says it too, but refuses some plans that place mirrored storeys
- * (`E_JSON_DERIVED_IN_INSTANCE`). `null` (unknown) where a door's panels are not found in the drawing.
+ * (`E_JSON_DERIVED_IN_INSTANCE`). Only those doors are drawn, on a bare sheet, so the cost is theirs
+ * whatever else the storey holds. `null` (unknown) where a door's panels are not found in the drawing.
  * Called only for a plan that has such a door and writes a `mirror` (`writesMirror`); every other plan
  * reflects no door.
  */
@@ -111,13 +112,21 @@ export function mirroredDoors(storeys: readonly Storey[]): Array<ReadonlySet<str
     const doors = ir.elements.filter((e): e is RDoor => e.kind === "door" && isBypass(e));
     const ids = new Set<string>();
     if (doors.length === 0) return ids;
-    const { nodes } = core.toScene(ir, { annotate: true });
+    // Each door carries its own host, so it draws the same with nothing else on the page.
+    const { name, units, grid, north, storeyHeight, elevation, _heightsAuthored } = ir;
+    const base = { name, units, grid, north, storeyHeight, elevation, _heightsAuthored };
+    const bare = { ...base, walls: [], elements: doors };
+    const panels = new Map<string, Point[]>();
+    for (const n of core.toScene(bare, { annotate: true }).nodes) {
+      if (n.elementId === undefined || panels.has(n.elementId)) continue;
+      if (n.prim.t === "polygon" && n.paint.stroke !== undefined) panels.set(n.elementId, n.prim.pts);
+    }
     for (const d of doors) {
       const s = d.host ? core.doorSwing({ at: d.at, width: d.width, hinge: "left", swing: "in", host: d.host }) : null;
-      const fixed = nodes.find((n) => n.elementId === d.id && n.prim.t === "polygon" && n.paint.stroke !== undefined);
-      if (!s || fixed?.prim.t !== "polygon") return null;
+      const fixed = panels.get(d.id);
+      if (!s || !fixed) return null;
       const [ux, uy] = [s.farJamb.x - s.hinge.x, s.farJamb.y - s.hinge.y];
-      const side = fixed.prim.pts.reduce((m, p) => m + (p.y - s.hinge.y) * ux - (p.x - s.hinge.x) * uy, 0);
+      const side = fixed.reduce((m, p) => m + (p.y - s.hinge.y) * ux - (p.x - s.hinge.x) * uy, 0);
       if (side > 0 !== (d.slide === "right")) ids.add(d.id);
     }
     return ids;

@@ -129,11 +129,13 @@ describe("--doors plan stands a sliding door's leaves where the core draws them"
   place unit() as a at (0,0)${frame}
 }
 `;
-    for (const kind of ["sliding", "glazed_sliding", "pocket"]) {
+    for (const kind of ["sliding", "glazed_sliding", "pocket", "barn"]) {
       for (const frame of ["", " mirror x", " mirror y", " rotate 90 mirror x"]) {
         const r = adapted(src(frame, kind));
         const o = r.scene.levels[0]!.openings[0]!;
-        expect(o.mirror, `${kind}${frame}`).toBe(frame.includes("mirror") && kind !== "pocket" ? true : undefined);
+        expect(o.mirror, `${kind}${frame}`).toBe(
+          frame.includes("mirror") && kind.endsWith("sliding") ? true : undefined,
+        );
         expectAsDrawn(r, o.id, `${kind}${frame}`);
       }
     }
@@ -198,13 +200,44 @@ describe("an open leaf clears the doorway (issue #1605)", () => {
   });
 
   it("a barn leaf that crosses a wall in its way is built as drawn and ledgered", () => {
-    const src = ring("barn", "swing in slide right open 1").replace(
-      "door id=d",
-      "wall id=x partition thickness 100 { (7000,0) (7000,6000) }\n  door id=d",
-    );
-    const m = buildMesh(adapted(src).scene, { doors: "plan" });
-    expect(m.assumptions.filter((a) => a.rule === "door-leaf-through-wall").map((a) => a.id)).toEqual(["d"]);
-    expect(leafNodes(m, "d")[0]!.extras.through_wall).toBe(true);
+    // The parked leaf spans x 5900 to 8100. Wherever along it the partition stands it is found, a
+    // thin one too; a partition past the leaf is not.
+    const at = (x: number, thickness: number) => {
+      const src = ring("barn", "swing in slide right open 1").replace(
+        "door id=d",
+        `wall id=x partition thickness ${thickness} { (${x},0) (${x},6000) }\n  door id=d`,
+      );
+      const m = buildMesh(adapted(src).scene, { doors: "plan" });
+      const rows = m.assumptions.filter((a) => a.rule === "door-leaf-through-wall").map((a) => a.id);
+      expect(leafNodes(m, "d")[0]!.extras.through_wall === true, `x ${x}`).toBe(rows.length > 0);
+      return rows;
+    };
+    for (const x of [6300, 7000, 7055, 7110, 8000])
+      for (const t of [100, 20]) expect(at(x, t), `x ${x} t ${t}`).toEqual(["d"]);
+    expect(at(8300, 100)).toEqual([]);
+  });
+
+  it("the assumptions give the thickness of a leaf thinner than 40 mm, one row a door", () => {
+    const rows = (kind: string, wall = 200, doors: "plan" | "closed" = "plan") => {
+      const src = ring(kind, "slide right open 1").replace("exterior thickness 200", `exterior thickness ${wall}`);
+      const m = buildMesh(adapted(src).scene, { doors });
+      const own = leafNodes(m, "d").filter((n) => n.part !== "glass");
+      // What the row says is what is built: the leaf's extent across its wall, which runs along x.
+      const across = own.flatMap((n) =>
+        n.shells.map((s) => {
+          const zs = s.positions.filter((_, k) => k % 3 === 2);
+          return (Math.max(...zs) - Math.min(...zs)) / 1000;
+        }),
+      );
+      const said = m.assumptions.filter((a) => a.rule === "door-leaf-thinner").map((a) => [a.id, a.field, a.value]);
+      expect(new Set(across), `${kind} ${wall} ${doors}`).toEqual(new Set([said[0]?.[2] ?? 40]));
+      return said;
+    };
+    expect(rows("sliding")).toEqual([["d", "leaf_mm", 18]]);
+    expect(rows("glazed_sliding")).toEqual([["d", "leaf_mm", 18]]);
+    expect(rows("pocket", 60)).toEqual([["d", "leaf_mm", 30]]);
+    for (const same of [rows("pocket"), rows("barn"), rows("sliding", 200, "closed"), rows("pocket", 60, "closed")])
+      expect(same).toEqual([]);
   });
 });
 

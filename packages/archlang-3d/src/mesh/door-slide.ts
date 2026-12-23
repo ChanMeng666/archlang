@@ -71,7 +71,7 @@ export function slidLeaves(o: Opening, thickness: number): SlidLeaf[] | null {
   const single = (centre: number, width: number, dir: number, lap: number): SlidLeaf => {
     const u = centre + dir * width * open;
     if (o.doorKind === "pocket")
-      return leaf(u, Math.max(width / 2 - 0.05 * thickness, width / 4), 0, Math.min(full, thickness / 2));
+      return leaf(u, Math.max(width / 2 - 0.05 * thickness, width / 4), 0, Math.min(full, Math.round(thickness / 2)));
     // As far off the wall as drawn, and never into a neighbour's casing on a thin wall.
     const gap = Math.max(0.1 * thickness, OPENING_DETAIL.casingProud(thickness / MM) * MM);
     const v = (o.swing === "out" ? -1 : 1) * (thickness / 2 + gap + full / 2);
