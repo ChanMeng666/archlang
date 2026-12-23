@@ -367,7 +367,7 @@ describe("safety paths, in a throwaway git repository", () => {
     // launch just git status on Windows. The dirty-tree check must still run on every call.
     const related = graph.nearestTests(repo, [SRC]);
     expect(related).toEqual(["test/a.test.ts"]);
-    const spy = vi.spyOn(graph, "nearestTests").mockImplementation((root, files) => {
+    const spy = vi.spyOn(graph, "nearestTests").mockImplementation((root: unknown, files: unknown) => {
       expect(root).toBe(repo);
       expect(files).toEqual([SRC]);
       return [...related];

@@ -66,7 +66,7 @@ const deskpad = {
 const statement = "deskpad id=mine at (600,800) wide 1400 deep 700";
 const before = workshop.replace("\n}", `\n  ${statement}\n}`);
 // end deskpad
-export { deskpad };
+export { before as workshopPlan, deskpad };
 const edits = {
   none: before,
   wider: before.replace("wide 1400", "wide 1600"),

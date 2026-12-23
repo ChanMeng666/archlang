@@ -22,7 +22,7 @@ import { formatStats, main as roomStatsMain, roomStats } from "../tools/extend-w
 // @ts-expect-error a plain .mjs recipe, outside the TypeScript program on purpose
 import { engineFacts, main as engineMain } from "../tools/extend-without-fork/engine_facts.mjs";
 // @ts-expect-error a plain .mjs recipe, outside the TypeScript program on purpose
-import { deskpad, exitCode, inspect, loadHost } from "../tools/extend-without-fork/installed_proof.mjs";
+import { deskpad, exitCode, inspect, loadHost, workshopPlan } from "../tools/extend-without-fork/installed_proof.mjs";
 // @ts-expect-error a plain .mjs recipe, outside the TypeScript program on purpose
 import { compileWithMarkers, main as markerMain, surveyMarker } from "../tools/extend-without-fork/survey_marker.mjs";
 import { mkTmp, withTmpDir } from "./helpers/tmp.js";
@@ -537,14 +537,14 @@ suite("installed_proof.mjs", () => {
   });
 
   it("still has to compile the edit when both drafts resolve and neither introduces a new error", () => {
-    const before = 'plan "Desk" { units mm\n deskpad id=mine at (600,800) wide 1400 deep 700\n}';
-    const after = before.replace("wide 1400", "wide 1600");
+    const after = workshopPlan.replace("wide 1400", "wide 1600");
+    expect(after).not.toBe(workshopPlan);
     // The estimate also includes the four vertices, putting each draft over the drawing budget.
     const plugins = [registerElement({ ...deskpad, drawCost: () => MAX_DRAW_UNITS })];
-    const report = impact(before, after, { plugins });
+    const report = impact(workshopPlan, after, { plugins });
     expect(report.ok).toBe(true);
     expect(report.diagnostics.broke).toEqual([]);
-    expect(compile(after, { plugins }).errors.map((d) => d.code)).toEqual(["E_DRAWING_LIMIT"]);
+    expect(compile(after, { plugins }).diagnostics.map((d) => d.code)).toEqual(["E_DRAWING_LIMIT"]);
     expect(compile(after, { plugins: [registerElement(deskpad)] }).errors).toEqual([]);
   });
 
