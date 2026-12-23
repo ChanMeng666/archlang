@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `impact --lock` reports a locked element that only one side has as `vanished` or `appeared` even when `changed[]` has no row for it.
 - The docs site has an [install page](https://archlang.uk/install) for writing plans in your own editor without AI: Node.js, the `archlang` command, a first plan, `watch`, the VS Code extension and the PDF and PNG packages (card RM9.422, #2057). On the [language reference](https://archlang.uk/reference) and the [CLI reference](https://archlang.uk/cli), "On this page" now also lists each element and command (#2061).
 - A gable's two sides can differ (#1732, card RM9.207). After the common values of `roof … ridge x|y`, write `up` or `down` (`left` or `right` with `ridge y`) and that side's own `pitch`, `eaves` or `ceiling`: `roof overhang 400 ridge x pitch 37 eaves 1250 ceiling 1340 flat 2240 up pitch 25 eaves 2500 ceiling 2240`. The ridge stands where the two planes meet, and clear heights, the WoFlV figures and the 3D preview read the result. Side words that do not fit the ridge are refused with `E_ROOF_SIDE`. A roof without them is unchanged.
+- `verge <mm>` after `roof overhang <mm>` sets how far a `ridge x|y` roof runs past its two gable ends (#1732, card RM9.207), so `roof overhang 400 verge 500 ridge x pitch 37` projects 400 mm at the eaves and 500 mm at the gables. The drawn outline and the 3D preview's verge boards follow; no height moves. Without a `ridge` it is refused with `E_ROOF_SIDE`.
 
 ### Changed
 

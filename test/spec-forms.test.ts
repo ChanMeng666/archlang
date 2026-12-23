@@ -687,6 +687,11 @@ const POSITIVE: Snippet[] = [
   },
   {
     keyword: "roof",
+    note: "…its own projection past the two gable ends (`verge`, after `overhang`)",
+    src: plan(`${BOX}\n  roof overhang 600 verge 300 wall w1 ridge x pitch 35`),
+  },
+  {
+    keyword: "roof",
     note: "…a mono-pitch `rise`, on the explicit ring (no `ceiling` there)",
     src: plan(`  roof polygon (0,0) (9000,0) (9000,6000) (0,6000) rise left pitch 15`),
   },

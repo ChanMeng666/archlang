@@ -2871,7 +2871,7 @@ either.
 
 | refusal | when |
 | --- | --- |
-| [`E_ROOF_OVERHANG`](error-codes.md#e_roof_overhang) | the projection is zero or negative |
+| [`E_ROOF_OVERHANG`](error-codes.md#e_roof_overhang) | the projection, or a `verge`, is zero or negative |
 | [`E_ROOF_AMBIGUOUS`](error-codes.md#e_roof_ambiguous) | no closed `exterior` wall to infer from, or several |
 | [`E_ROOF_WALL`](error-codes.md#e_roof_wall) | `wall <id>` is unknown, or is not a closed ring |
 | [`E_ROOF_CURVED`](error-codes.md#e_roof_curved) | the ring has an `arc` edge |
@@ -2908,7 +2908,7 @@ patch that would reach the room instead gives `roof-not-carried` in both facts a
 `W_HEADROOM_NOT_DRAWN` on the headroom overlay. There is no carried floor line for lint to check.
 
 ```
-roof overhang <mm> [wall <id>] (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]
+roof overhang <mm> [verge <mm>] [wall <id>] (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]
 roof polygon (x,y) … (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>]
      # after a `ridge`, for a side with values of its own:
      [up|down|left|right [pitch <deg>] [eaves <mm>] [ceiling <mm>]]…
@@ -2988,9 +2988,15 @@ plan "Attic with one dwarf wall" {
 To the south the lining rises from a 1.34 m kneewall to the collar at 2.24 m; to the north the
 collar runs level to the wall. The ridge stands at y ≈ 3347 instead of 3500.
 
+**A verge of its own.** `verge <mm>`, right after `overhang <mm>`, is how far a `ridge` roof runs
+past its two gable ends; `overhang` then sets the eaves alone. It moves those two edges of the
+outline and nothing else: every height, wall face and lining stays. `roof overhang 400 verge 500
+ridge x pitch 37` projects 400 mm to the north and south and 500 mm to the east and west. (This is
+a length on the `overhang` form. The `verge` of `edges` below is a word for one edge.)
+
 [`E_ROOF_SIDE`](error-codes.md#e_roof_side) at the side word refuses a side the ridge does not
 have, a side named twice, a side after `rise` or `edges`, and two planes that would not meet
-between the walls. A wrong value keeps its own code, at that side's clause.
+between the walls; at the `verge` clause it refuses a roof without a `ridge`. A wrong value keeps its own code, at that side's clause.
 
 **Faces by edge.** Both outlines take `edges`. Use four `eave` words for a hip roof on a
 rectangle, or alternate `eave` and `verge` for a gable. The gable ridge runs parallel to the eaves.
