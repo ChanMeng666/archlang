@@ -195,10 +195,11 @@ export function compileUncachedWithoutErrorCard(
   if (pen) all.push(pen);
   const themeWord = plan ? unknownThemeDiagnostic(plan, runtime.themes) : undefined;
   if (themeWord) all.push(themeWord);
+  const hasError = () => all.some((d) => d.severity === "error");
   let draw: ReturnType<StoreyLayer>["draw"];
   // The drawing budget, before anything is drawn: estimated over every storey, and only for a
   // plan that would otherwise be drawn (an error already draws nothing).
-  if (plan && resolved && !all.some((d) => d.severity === "error")) {
+  if (plan && resolved && !hasError()) {
     const storeys = resolved.levels.length > 0 ? resolved.levels : [{ ir: resolved.ir }];
     const extra = layer?.(storeys, plan.headerSpan);
     const over = drawBudgetDiagnostic(storeys, registry, plan.headerSpan, extra?.units);
@@ -208,10 +209,6 @@ export function compileUncachedWithoutErrorCard(
       draw = extra.draw;
     }
   }
-  // At most MAX_DIAGNOSTICS, then one `E_DIAGNOSTIC_LIMIT` (EH-D8); a sub-cap list is `all` itself.
-  let diagnostics = capDiagnostics(all, source.length);
-  let errs = diagnostics.filter((d) => d.severity === "error");
-
   // Warnings never block rendering; any error (or no plan) aborts with svg = "".
   // The Scene is built once and serialized to SVG; it is also exposed on the
   // result so consumers can target other backends (toDxf/toPdf) without re-resolving.
@@ -230,7 +227,7 @@ export function compileUncachedWithoutErrorCard(
   }
   // The drawing's meter counts each storey against its own caps (`src/draw-meter.ts`).
   const metered = meterDraw(() => {
-    if (!resolved || errs.length > 0) return;
+    if (!resolved || hasError()) return;
     if (opts.view) {
       // The opt-in axonometric. One drawing of the WHOLE building, so a
       // multi-storey plan yields no `pages` — its storeys are stacked into this one
@@ -300,8 +297,6 @@ export function compileUncachedWithoutErrorCard(
   }
   if (layerError) all.push(layerError);
   if (metered.signal || layerError) {
-    diagnostics = capDiagnostics(all, source.length);
-    errs = diagnostics.filter((d) => d.severity === "error");
     svg = "";
     scene = undefined;
     pages = undefined;
@@ -325,11 +320,21 @@ export function compileUncachedWithoutErrorCard(
         ...(level === undefined ? {} : { level }),
       });
     }
-    diagnostics = capDiagnostics(all, source.length);
   }
-  const errors = errs.map((d) => toLegacy(source, d));
-  const warnings = diagnostics.filter((d) => d.severity === "warning").map((d) => toLegacy(source, d));
+  // Apply the diagnostic cap once, after the drawing and its layers have reported.
+  // A truncated error still blocks rendering above and yields E_DIAGNOSTIC_LIMIT here.
+  const diagnostics = capDiagnostics(all, source.length);
+  const legacy = (severity: Diagnostic["severity"]) =>
+    diagnostics.filter((d) => d.severity === severity).map((d) => toLegacy(source, d));
 
   // `pages` is spread so a single-storey result has no such key at all (append-only).
-  return { svg, errors, warnings, diagnostics, ast: plan, scene, ...(pages ? { pages } : {}) };
+  return {
+    svg,
+    errors: legacy("error"),
+    warnings: legacy("warning"),
+    diagnostics,
+    ast: plan,
+    scene,
+    ...(pages ? { pages } : {}),
+  };
 }
