@@ -136,6 +136,8 @@ export interface RoofsAbove {
   layers: RoofLayers;
   /** The floor past their lines with no headroom for certain (`floorPastRoofs`). */
   past: ReadonlyMap<PlanBox, StripCover>;
+  /** The floor beside a wing too low to stand under there (`lowJunctions`): for `W_FLOOR_UNASSIGNED` alone. */
+  low: ReadonlyMap<PlanBox, StripCover>;
   /** The number of the storey a carried roof is written on. */
   levelOf: (c: CarriedRoof) => number;
   /**

@@ -24,7 +24,10 @@ import {
   type RRoof,
   type RRoofSurface,
 } from "../src/index.js";
+import { ERROR_CATALOG } from "../src/error-catalog.js";
+import { KEYWORDS, ROOF_CLAUSE_WORDS } from "../src/grammar/tokens.js";
 import { TURNS, turnedPlan } from "./helpers/turned-plan.js";
+import { WING_ATTIC } from "./tables/roof-storeys-plans.js";
 
 const [T37, T25] = [0.7535540501, 0.4663076582];
 const COMMON = "ridge x pitch 37 eaves 1250 ceiling 1340 flat 2240";
@@ -303,13 +306,18 @@ describe("`verge`: the projection past the two gable ends", () => {
     expect(same).toEqual(none);
   });
 
-  it("a point written in the middle of an eave wall stays where it is", () => {
+  it("a point written in the middle of an eave wall leaves the ring its four corners", () => {
     const src = MODULE("ridge x pitch 37")
       .replace("(9000,0)", "(4000,0) (9000,0)")
       .replace("400 wall", "400 verge 500 wall");
     const r = roofIn(src);
     expect(box(r.ring)).toEqual([-700, 9700, -600, 7600]);
-    expect(r.ring.filter((p) => p.x > -700 && p.x < 9700).every((p) => p.x === 4000)).toBe(true);
+    expect(r.ring).toEqual([
+      { x: -700, y: -600 },
+      { x: 9700, y: -600 },
+      { x: 9700, y: 7600 },
+      { x: -700, y: 7600 },
+    ]);
   });
 
   it("`fmt` keeps it, and `verge(…)` on the next line stays a call", () => {
@@ -336,6 +344,62 @@ describe("`verge`: the projection past the two gable ends", () => {
       "E_ROOF_OVERHANG",
       "verge 0",
     ]);
+  });
+});
+
+describe("a `verge` in the wrong place (card RM9.435)", () => {
+  const errors = (line: string, before = "") =>
+    compile(MODULE("").replace(/ {2}roof overhang 400 wall main\s*\n/, `${before}  ${line}\n`)).diagnostics.filter(
+      (d) => d.severity === "error",
+    );
+
+  it.each([
+    ["after `wall`", "roof overhang 400 wall main verge 500 ridge x pitch 37"],
+    ["after the ridge's axis", "roof overhang 400 wall main ridge x verge 500 pitch 37"],
+    ["after `pitch`", "roof overhang 400 wall main ridge x pitch 37 verge 500 eaves 1250"],
+    ["after `status`", "roof overhang 400 wall main ridge x pitch 37 status new verge 500"],
+    [
+      "after a `dormer`",
+      "roof overhang 400 wall main ridge x pitch 37 dormer up 3000 5000 eaves 3000 pitch 5 verge 500",
+    ],
+    ["after `edges`", "roof overhang 400 wall main edges eave verge eave verge pitch 37 verge 500"],
+  ])("%s: the error stands on the word and says where it goes", (_, line) => {
+    const found = errors(line);
+    expect(found.map((d) => d.code)).toEqual(["E_PARSE"]);
+    expect(found[0]!.message).toContain("`verge <mm>` stands right after `roof overhang <mm>`");
+    const src = MODULE("").replace(/ {2}roof overhang 400 wall main\s*\n/, `  ${line}\n`);
+    expect(src.slice(found[0]!.span!.start, found[0]!.span!.end)).toBe("verge");
+  });
+
+  it("written twice, and on a `roof polygon`, each with its own words", () => {
+    expect(errors("roof overhang 400 verge 500 wall main verge 300 ridge x pitch 37")[0]!.message).toContain(
+      "written once",
+    );
+    const polygon = "roof polygon (0,0) (9000,0) (9000,7000) (0,7000)";
+    for (const tail of ["verge 500 ridge x pitch 30", "ridge x pitch 30 verge 500", "verge 500"])
+      expect(errors(`${polygon} ${tail}`).map((d) => d.message)).toEqual([
+        expect.stringContaining("a `roof polygon` takes no `verge`"),
+      ]);
+  });
+
+  it("the right place compiles, and a name or a call on the next line is no clause", () => {
+    expect(errors("roof overhang 400 verge 500 wall main ridge x pitch 37")).toEqual([]);
+    expect(errors("roof overhang 400 wall main ridge x pitch 37\n  verge = 5", "  let verge = 1\n")).toEqual([]);
+  });
+
+  it("`verge (500)` is told to drop the parentheses, and a slip is offered the word", () => {
+    const hints = (line: string) => errors(line).flatMap((d) => d.hints ?? []);
+    expect(hints("roof overhang 400 verge (500) wall main ridge x pitch 37").join()).toContain("(`verge 500`)");
+    expect(hints("roof overhang 400 vrge 500 wall main ridge x pitch 37")).toContain("did you mean `verge`?");
+  });
+
+  it("the catalogue's fix says which roof takes one", () => {
+    expect(ERROR_CATALOG.E_ROOF_SIDE!.fix).toContain("only on a `roof overhang <mm> verge <mm> … ridge x|y`");
+  });
+
+  it("is a roof clause word, so the editors colour it", () => {
+    expect(ROOF_CLAUSE_WORDS as readonly string[]).toContain("verge");
+    expect((KEYWORDS.attribute as readonly string[]).filter((w) => w === "verge")).toHaveLength(1);
   });
 });
 
@@ -413,6 +477,119 @@ describe("the opening-head hint names the height it asks to raise", () => {
     const higher = src.replace("flat 2240", "flat 2300");
     expect(found(read(higher))).toHaveLength(1);
     expect(found(read(higher.replace("ceiling 2240", "ceiling 2300")))).toEqual([]);
+  });
+
+  /** A 9 × 4 m house with a 200 mm wall along it, a door in that wall. */
+  const divided = (y: number, head: number, clause: string) => `plan "Two rooms" {
+  units mm
+  wall id=main exterior thickness 400 { (0,0) (9000,0) (9000,4000) (0,4000) close }
+  wall id=p partition thickness 200 { (0,${y}) (9000,${y}) }
+  door id=d at (4000,${y}) width 900 head ${head} wall p
+  roof overhang 400 wall main ${clause}
+}
+`;
+
+  it.each(TURNS)("a ridge in the wall's thickness: both sides are named, and one alone does not do: %s", (_, turn) => {
+    // Over the face at y 2360 the lower lining is 1200 + 1440 tan 37° = 2285.12, over the one at y 2160 the upper
+    // is 1400 + 1960 tan 25° = 2313.96: each a side of its own, both under the head.
+    const line = (up: number, down: number) =>
+      turnedPlan(
+        divided(2260, 2350, `ridge x pitch 37 eaves 1350 ceiling ${down} up pitch 25 eaves 1500 ceiling ${up}`),
+        turn,
+      );
+    expect([1200 + 1440 * T37, 1400 + 1960 * T25].map(Math.round)).toEqual([2285, 2314]);
+    const said = other(line(1400, 1200));
+    expect(said).toContain("raise the roof's `ceiling` of ");
+    for (const mm of ["1200 mm", "1400 mm"]) expect(said).toContain(mm);
+    expect(found(line(1400, 1300))).toHaveLength(1);
+    expect(found(line(1500, 1200))).toHaveLength(1);
+    expect(found(line(1500, 1300))).toEqual([]);
+  });
+
+  it("the same with a wall dormer elsewhere on the roof", () => {
+    const src = divided(
+      2260,
+      2350,
+      "ridge x pitch 37 eaves 1350 ceiling 1200 up pitch 25 eaves 1500 ceiling 1400 dormer down 500 2000 eaves 2300 pitch 10",
+    );
+    for (const mm of ["1200 mm", "1400 mm"]) expect(other(src)).toContain(mm);
+  });
+
+  it("a side that writes the common value again is told of: the common clause alone leaves it as low", () => {
+    const at = "at (3000,0) width 1200 sill 900 head 1700";
+    const src = (common: number, up: number) =>
+      plan(`ridge x pitch 37 eaves 1900 ceiling ${common} up ceiling ${up}`, at);
+    expect(other(src(1340, 1340))).toMatch(/raise the roof's `ceiling`, a side's own where it writes one\./);
+    expect(found(src(1700, 1340))).toHaveLength(1);
+    expect(found(src(1700, 1700))).toEqual([]);
+    // With none of its own, nothing is added.
+    expect(other(plan("ridge x pitch 37 eaves 1900 ceiling 1340", at))).toMatch(/raise the roof's `ceiling`\./);
+    const eaves = "at (3000,0) width 1200 sill 900 head 2300";
+    expect(other(plan("ridge x pitch 37 eaves 1900 up eaves 1900", eaves))).toMatch(
+      /raise the roof's `eaves`, a side's own where it writes one\./,
+    );
+  });
+
+  it("an `eaves` nobody wrote is not quoted as though it were", () => {
+    const src = plan("ridge x pitch 37 down eaves 2900", "at (3000,0) width 1200 sill 900 head 3000")
+      .replace("units mm\n", "units mm\n  height 2400\n")
+      .replace("exterior thickness 400", "exterior thickness 400 height 3500");
+    expect(other(src)).toMatch(/raise the roof's `eaves` of 2400 mm \(the storey's height: none is written\)\./);
+    expect(found(src.replace("pitch 37 down", "pitch 37 eaves 3000 down"))).toEqual([]);
+  });
+
+  /** `WING_ATTIC` with a door at (8700,5200) in the hall, under the wing's lining. */
+  const underWing = (main: string, wing: string) =>
+    WING_ATTIC.replace(
+      "    door id=d1",
+      "    wall id=q partition thickness 100 { (6500,5200) (11000,5200) }\n    door id=dq at (8700,5200) width 900 head 2300 wall q\n    door id=d1",
+    )
+      .replace("ceiling 1340 flat 2240", main)
+      .replace("ceiling 2100 flat 2240", wing);
+
+  it("a wing's collar raised past the main lining takes the main roof with it, and the hint says so", () => {
+    const low = (main: number, wing: number) =>
+      found(underWing(`ceiling 1340 flat ${main}`, `ceiling 2100 flat ${wing}`)).filter((d) =>
+        d.hints!.join(" ").includes("`dq`"),
+      );
+    const [d, ...more] = low(2240, 2240);
+    expect(more).toEqual([]);
+    expect(d!.message).toContain("down to 2240 mm");
+    expect(d!.hints!.at(-1)).toMatch(
+      /^Or raise the roof's `flat` to 2300 or more, and the main roof's `flat` with it, until that lining reaches 2300 mm: the two linings meet only while the wing's is no higher\./,
+    );
+    // The wing's alone: the two linings no longer meet, and the main one, 1746 mm there, is read.
+    expect(low(2240, 2300)[0]!.message).toContain("down to 1746 mm");
+    expect(low(2300, 2300)).toEqual([]);
+  });
+
+  it("the same for a mono-pitch wing, whose lining meets the main slope higher up than it ends", () => {
+    const low = (flat: number, ceiling: number | string) => {
+      const src = underWing(`ceiling 1340 flat ${flat}`, "")
+        .replace(/ridge y pitch 20 eaves 2550\s*$/m, `rise down pitch 10 eaves 2000 ceiling ${ceiling}`)
+        .replace("width 900 head 2300 wall q", "width 900 head 2200 wall q");
+      expect(compile(src).errors).toEqual([]);
+      return found(src).filter((d) => d.hints!.join(" ").includes("`dq`"));
+    };
+    const [d, ...more] = low(2240, 1100);
+    expect(more).toEqual([]);
+    expect(d!.message).toContain("down to 1971 mm");
+    const said =
+      /raise the roof's `ceiling`, by (\d+) mm, and the main roof's `flat` with it, until that lining reaches (\d+) mm/.exec(
+        d!.hints!.at(-1)!,
+      );
+    const [by, flat] = said!.slice(1).map(Number) as [number, number];
+    expect([by, flat]).toEqual([229, 2339]);
+    // The wing's alone: the linings part, and the main one is read.
+    expect(low(2240, 1100 + by)[0]!.message).toContain("down to 1746 mm");
+    expect(low(flat, 1100 + by)).toEqual([]);
+    expect(low(flat - 1, 1100 + by)).toHaveLength(1);
+
+    // With a collar of its own the wing's lining stops there, under the main one's 2240: nothing is asked of that.
+    const [collar, ...others] = low(2240, "1600 flat 2100");
+    expect(others).toEqual([]);
+    expect(collar!.hints!.at(-1)).toMatch(/^Or raise the roof's `flat` to 2200 or more: nothing under that collar/);
+    expect(low(2240, "1600 flat 2200")).toEqual([]);
   });
 });
 
