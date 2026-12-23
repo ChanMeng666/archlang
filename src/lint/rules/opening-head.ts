@@ -74,7 +74,7 @@ interface Over {
 /** One roof of the storey; `planes` is empty on an outline drawn without any. */
 interface Cover {
   roof: RRoof;
-  planes: { ring: Point[]; z: number[] }[];
+  planes: { ring: Point[]; z: number[]; source?: string; datum?: RRoofSurface["datum"] }[];
   linings: { ring: Point[]; z: number[]; source?: string; datum?: RRoofSurface["datum"] }[];
   /** The outline's box: least x, least y, greatest x, greatest y. Every plane and lining lies inside it. */
   box: Box;
@@ -431,29 +431,61 @@ function elsewhere(
   );
 }
 
+/** A sloped plane carried on past its patch: the height it starts at, its rise over run, and how far up its slope a point lies. */
+interface Slope {
+  from: number;
+  rise: number;
+  run(q: Point): number;
+}
+
+const slopesOf = (patches: Cover["linings"]): Slope[] =>
+  patches.flatMap((s) => {
+    if (s.source === "flat" || !s.datum?.line) return [];
+    const [a, b] = s.datum.line;
+    const l = Math.hypot(b.x - a.x, b.y - a.y);
+    const off = (q: Point): number => ((q.x - a.x) * (b.y - a.y) - (q.y - a.y) * (b.x - a.x)) / l;
+    // Any corner off the support line gives the rise.
+    const i = s.z.reduce((m, z, k) => (z > s.z[m]! ? k : m), 0);
+    const top = off(s.ring[i]!);
+    return [{ from: s.datum.z, rise: (s.z[i]! - s.datum.z) / Math.abs(top), run: (q) => off(q) * Math.sign(top) }];
+  });
+
+/**
+ * The slopes a cover's linings rise along. A gable's side whose `ceiling` is its `flat` has none of its own
+ * (`up … ceiling 2240` under `flat 2240`): it is added as the slope that would start at the collar, along its
+ * inner wall face, were the collar higher. It rises as its own roof plane does, or at a common `slope`, which
+ * is the other side's: the resolved roof does not say which, so the lower is taken.
+ */
+function liningSlopes(c: Cover, flat: Cover["linings"][number] | undefined): Slope[] {
+  const slopes = slopesOf(c.linings);
+  const planes = slopesOf(c.planes);
+  const start = c.linings.find((s) => s.source !== "flat")?.datum?.line?.[0];
+  if (!flat || !start || slopes.length !== 1 || planes.length !== 2) return slopes;
+  const level = planes[0]!.run(start) > planes[1]!.run(start) ? planes[0]! : planes[1]!;
+  const face = Math.min(...flat.ring.map(level.run));
+  const rise = Math.min(level.rise, slopes[0]!.rise);
+  return [...slopes, { from: flat.z[0]!, rise, run: (q) => level.run(q) - face }];
+}
+
 /** What else clears a conflict, as the hint says it: only what can. `peak` is the storey's highest plane of its kind. */
 function remedy(peak: number, c: Conflict, lining: boolean, head: number, ref: string, ends: Point[]): string {
-  const collar = lining ? c.by.linings.find((s) => s.source === "flat")?.datum?.z : undefined;
-  const clause = lining ? "ceiling" : "eaves";
-  if (collar !== undefined && head > collar + VERTEX_EPS) {
-    // The slopes carried on as if there were no collar: lowest at an end of the width, as a gable's are.
-    const slope = Math.min(
-      ...c.by.linings.flatMap((s) => {
-        if (s.source === "flat" || !s.datum?.line) return [];
-        const [a, b] = s.datum.line;
-        const l = Math.hypot(b.x - a.x, b.y - a.y);
-        const off = (q: Point): number => ((q.x - a.x) * (b.y - a.y) - (q.y - a.y) * (b.x - a.x)) / l;
-        // Any corner off the support line gives the rise.
-        const i = s.z.reduce((m, z, k) => (z > s.z[m]! ? k : m), 0);
-        return ends.map((q) => s.datum!.z + ((s.z[i]! - s.datum!.z) * off(q)) / off(s.ring[i]!));
-      }),
-    );
-    const to = Math.ceil(head - VERTEX_EPS);
+  const flat = lining ? c.by.linings.find((s) => s.source === "flat") : undefined;
+  const collar = flat?.datum?.z;
+  const slopes = lining ? liningSlopes(c.by, flat) : slopesOf(c.by.planes);
+  // Lowest at an end of the width, as a gable's are.
+  const least = slopes.map((s) => Math.min(...ends.map((q) => s.from + s.rise * s.run(q))));
+  const slope = Math.min(...least);
+  const to = Math.ceil(head - VERTEX_EPS);
+  // Where a gable's sides start at heights of their own, the clause to raise is named by its value: that holds
+  // in a placed plan too, whose `up` may stand on another side of this page.
+  const alike = slopes.every((s) => s.from === slopes[0]!.from);
+  const low = slopes.filter((_, i) => least[i]! <= Math.max(slope, to));
+  const of = alike ? "" : ` of ${[...new Set(low.map((s) => mm(s.from)))].join(" and ")} mm`;
+  if (collar !== undefined && head > collar + VERTEX_EPS)
     return slope > to
       ? `raise the roof's \`flat\` to ${to} or more: nothing under that collar is higher than ${mm(collar)} mm`
-      : `raise the roof's \`ceiling\` and its \`flat\` collar, at ${mm(collar)} mm, together`;
-  }
-  const raise = `raise the roof's \`${clause}\``;
+      : `raise the roof's \`ceiling\`${of} and its \`flat\` collar, at ${mm(collar)} mm, together`;
+  const raise = `raise the roof's \`${lining ? "ceiling" : "eaves"}\`${of}`;
   return peak >= head ? `move ${ref} to where the ${lining ? "ceiling" : "roof"} is higher, or ${raise}` : raise;
 }
 
