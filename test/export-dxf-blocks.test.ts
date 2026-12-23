@@ -1,5 +1,7 @@
 /** the Scene is the Scene it was; a Scene with no parts is the flat file; over the corpus; a block; a dimension; the drawing budget; the wiring. */
 
+import { partition } from "../scripts/dxf-receiver/example.js";
+import { readTags, reconcile, sha256 } from "../scripts/dxf-receiver/receiver.js";
 import { corpusFiles, exampleNames } from "./helpers/corpus.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -11,7 +13,16 @@ import { CATALOG_CATEGORIES } from "../src/fixtures-catalog.js";
 import { DOOR_KINDS, WINDOW_KINDS } from "../src/grammar/tokens.js";
 import { everyWord } from "./tables/sheet-text-plans.js";
 import { MAX_RUN_TREADS, TREAD_GOING_MM } from "../src/elements/vertical-glyphs.js";
-import { type DxfPair, dxfEntities, dxfPairs, dxfSection, dxfTableRows, groupOf } from "./helpers/dxf.js";
+import {
+  type DxfPair,
+  type DxfRecord,
+  dxfEntities,
+  dxfPairs,
+  dxfRecords,
+  dxfSection,
+  dxfTableRows,
+  groupOf,
+} from "./helpers/dxf.js";
 
 /**
  * Backlog U.13: doors, windows and catalogued furniture are a `BLOCK` with one `INSERT` each, and
@@ -577,5 +588,136 @@ suite("the wiring", () => {
   it("the core takes no dependency on it", () => {
     const pkg = JSON.parse(readFileSync("package.json", "utf8")) as { dependencies?: object };
     expect(Object.keys(pkg.dependencies ?? {})).toEqual([]);
+  });
+});
+
+suite("the offline DXF receiver", () => {
+  const { files, reference, expected } = partition();
+  const receive = (dxf: string) => reconcile(reference, reference, expected, dxf);
+  const counts = (dxf: string) => receive(dxf).classes.map((c) => c.received);
+
+  /** Plant faults in model space alone. In particular, leave anonymous dimension blocks intact. */
+  function change(edit: (entity: DxfRecord) => DxfRecord | null): string {
+    const records = dxfRecords(dxfPairs(files.original));
+    let model = false;
+    const lines: (number | string)[] = [];
+    for (const record of records) {
+      if (record.type === "ENDSEC") model = false;
+      const row = model ? edit(record) : record;
+      if (row) lines.push(0, row.type, ...row.pairs.flat());
+      if (record.type === "SECTION" && groupOf(record, 2) === "ENTITIES") model = true;
+    }
+    return lines.join("\n") + "\n";
+  }
+
+  function asLine(r: DxfRecord): DxfRecord {
+    return {
+      type: "LINE",
+      pairs: [
+        ...r.pairs.slice(0, 4),
+        [100, "AcDbLine"],
+        [10, groupOf(r, 13)!],
+        [20, groupOf(r, 23)!],
+        [11, groupOf(r, 14)!],
+        [21, groupOf(r, 24)!],
+      ],
+    };
+  }
+
+  it("accounts for the original, spread, structured clone and JSON, allowing a transfer to regain each class", () => {
+    const original = receive(files.original);
+    expect(original.mismatches).toEqual([]);
+    expect(original.units.status).toBe("mm");
+    expect(original.classes.every((c) => c.status === "match")).toBe(true);
+    expect(counts(files.original)).toEqual([18, 2, 2, 2, 1, 4]);
+    expect(readTags(files.original).items.loops).toEqual([
+      ["A-AREA", "left", "Living", true, 36],
+      ["A-AREA", "right", "Study", true, 60],
+    ]);
+    for (const [copy, keepNote] of [
+      [files.spread, true],
+      [files.structuredClone, false],
+      [files.json, false],
+    ] as const) {
+      // Keep the loss controls even if a future Scene copy carries more data.
+      const damaged = change((r) => {
+        if (r.type === "DIMENSION") return asLine(r);
+        if (r.type === "LWPOLYLINE" || r.type === "INSERT") return null;
+        if (!keepNote && groupOf(r, 1)?.startsWith("Room areas ")) return null;
+        return r;
+      });
+      expect(counts(damaged)).toEqual([0, 0, 0, 0, Number(keepNote), 4]);
+      const lost = receive(damaged).classes;
+      expect(lost.map((c) => c.missing?.length)).toEqual([18, 2, 2, 2, keepNote ? 0 : 1, 0]);
+      for (const [i, row] of receive(copy).classes.entries()) {
+        expect([lost[i], original.classes[i]]).toContainEqual(row);
+      }
+    }
+  });
+
+  it("separates a missing loop, a wrong CAD layer and a wrong model unit from stale delivery metadata", () => {
+    const missing = change((r) => (groupOf(r, 1000) === '["left","Living"]' ? null : r));
+    expect(receive(missing).classes).toContainEqual(
+      expect.objectContaining({ kind: "loops", status: "missing", missing: [["A-AREA", "left", "Living", true, 36]] }),
+    );
+    const moved = change((r) => {
+      if (r.type === "LWPOLYLINE") r.pairs.find(([c]) => c === 8)![1] = "A-FLOR";
+      return r;
+    });
+    expect(receive(moved).classes).toContainEqual(
+      expect.objectContaining({ kind: "loops", status: "wrong layer", received: 2 }),
+    );
+    const inches = files.original.replace("$INSUNITS\n70\n4\n", "$INSUNITS\n70\n1\n");
+    expect(receive(inches).units).toEqual({ status: "wrong units", expected: 4, received: 1 });
+    expect(receive(inches).mismatches).toEqual(["dxfSha256"]);
+    for (const [key, value] of Object.entries({
+      level: 1,
+      sourceSha256: sha256("old source"),
+      dependencies: { "old.arch": sha256("other") },
+      options: { ...reference.options, roomAreas: false },
+      units: "in",
+      dxfSha256: sha256("old DXF"),
+    })) {
+      const stale = reconcile(reference, { ...reference, [key]: value }, expected, files.original);
+      expect(stale.mismatches).toEqual([key]);
+    }
+  });
+
+  it("refuses LINE substitutes, a different dimension type and a misplaced window with unchanged counts", () => {
+    const lines = change((r) => (r.type === "DIMENSION" ? asLine(r) : r));
+    expect(ents(lines).filter((e) => e.type === "LINE" && e.layer === "A-ANNO-DIMS").length).toBeGreaterThanOrEqual(18);
+    expect(receive(lines).classes).toContainEqual(
+      expect.objectContaining({ kind: "dimensions", status: "missing", received: 0 }),
+    );
+    const wrong = change((r) => {
+      if (r.type === "DIMENSION") r.pairs.find(([c]) => c === 70)![1] = "161";
+      if (r.type === "INSERT" && groupOf(r, 8) === "A-GLAZ") r.pairs.find(([c]) => c === 10)![1] = "2000";
+      return r;
+    });
+    expect(counts(wrong)).toEqual(counts(files.original));
+    const missing = receive(wrong).classes.filter((c) => c.status === "missing");
+    expect(missing.map((c) => c.kind)).toEqual(["dimensions", "windows"]);
+  });
+
+  it("keeps unrequested loops and omitted sheet furniture independent", () => {
+    for (const [roomAreas, drawingOnly, omitted] of [
+      [false, false, ["loops"]],
+      [true, true, ["note"]],
+      [false, true, ["loops", "note"]],
+    ] as const) {
+      const bare = partition({ roomAreas, drawingOnly });
+      const report = reconcile(bare.reference, bare.reference, bare.expected, bare.files.original);
+      expect(report.classes.filter((c) => c.status === "not requested").map((c) => c.kind)).toEqual(omitted);
+      expect(report.classes.some((c) => c.status === "missing")).toBe(false);
+    }
+  });
+
+  it("distinguishes checked zeros in a wall-only drawing from unknown expectations", () => {
+    const walls = toDxf(sceneOf(plan(BOX)), { roomAreas: true });
+    const order = { dimensions: [], doors: [], windows: [], loops: [], note: [], labels: [] };
+    const onlyWalls = { ...reference, sourceSha256: sha256(plan(BOX)), dxfSha256: sha256(walls) };
+    const zero = reconcile(onlyWalls, onlyWalls, order, walls);
+    expect(zero.classes.every((c) => c.status === "match" && c.received === 0)).toBe(true);
+    expect(reconcile(onlyWalls, onlyWalls, {}, walls).classes.every((c) => c.status === "unchecked")).toBe(true);
   });
 });
