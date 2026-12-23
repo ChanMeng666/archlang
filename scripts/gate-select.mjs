@@ -666,17 +666,14 @@ export function budgetMisses({ ROOT, files, durations, related, exampleGuards })
 }
 
 // ---- the test list ----------------------------------------------------------------------------
-const EXTRA_MAX_FILES = 25;
-
 /**
  * What the gate would run, as a pure function of the change set. `related` is the import-distance order
  * (`nearestTests`), `files` the tracked and untracked files, `gone` the paths the branch deleted or renamed
  * away (only the text guards read them). Two parts:
  *   - capped by `max` (`--max`), together and in this order: the branch's own changed test files, the
  *     directory-scanning guards an `examples/` or `docs/**\/*.md` change wakes, then the nearest tests;
- *   - beyond `max`: up to `EXTRA_MAX_FILES` distinct files. Reserve the always-run and triggered text
- *     guards first, then named tests, tree scanners and corpus pins, each under its own budget.
- *     Count all candidates in `total` so the cut is visible.
+ *   - beyond `max`: the always-run and triggered text guards, named tests, tree scanners and
+ *     corpus pins. Each rule has its own budget so a full scanner list leaves room for corpus pins.
  * Returns `{ own, woken, guards, guardPick, extras, picked, total }`; each extra is `{ file, why, rule }`.
  */
 export function planTests({
@@ -729,7 +726,6 @@ export function planTests({
     );
   }
   const total = new Set([...related, ...guards.map((g) => g.file), ...extras.map((e) => e.file)]).size;
-  extras.splice(EXTRA_MAX_FILES);
   const picked = [...extras.map((e) => e.file), ...capped];
   return { own, woken, guards, guardPick, extras, picked, total };
 }

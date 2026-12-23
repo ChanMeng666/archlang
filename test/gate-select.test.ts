@@ -729,24 +729,28 @@ describe("planTests: what the gate runs for a change set", () => {
     expect(files_(namedTests([changed[0]], tests, durations))).toContain("test/roof-valleys.test.ts");
   }, 30_000);
 
-  it("allows at most 25 distinct extras in total and keeps required guards", () => {
-    const changed = ["src/error-catalog.ts", "test/cache.test.ts", "scripts/gen-doors.ts", "docs/analysis.md"];
-    const candidates = Array.from({ length: 30 }, (_, i) => `test/pin-${i}.test.ts`);
+  it("selects corpus pins for a src change even with a full set of tree scanners", () => {
+    const scanners = Array.from({ length: TREE_MAX_FILES }, (_, i) => `test/scanner-${i}.test.ts`);
+    const pins = Array.from({ length: 13 }, (_, i) => `test/pin-${i}.test.ts`);
     const dir = mkdtempSync(join(tmpdir(), "gate-extras-"));
     try {
       copyGate(dir);
+      for (const f of scanners) writeFileSync(join(dir, f), 'readdirSync("src").map((f) => readFileSync(f));');
       const corpusDir = "examples";
-      for (const f of candidates) writeFileSync(join(dir, f), `readdirSync("${corpusDir}"); digest();`);
-      const p = plan(changed, candidates, {
+      for (const f of pins) writeFileSync(join(dir, f), `readdirSync("${corpusDir}"); digest();`);
+      // Fill the nearest slot so only the corpus rule can select these reachable pins.
+      const near = "test/near.test.ts";
+      const p = plan(["src/lint.ts"], [near, ...pins], {
         ROOT: dir,
-        files: [...ALWAYS_GUARDS, ...candidates, ...TEXT_GUARDS],
-        max: 0,
-        pinSecs: 100,
+        files: [...ALWAYS_GUARDS, ...scanners, ...pins, near],
+        max: 1,
+        durations: Object.fromEntries(pins.map((f) => [f, 2])),
       });
-      expect(p.extras).toHaveLength(25);
-      expect(new Set(p.picked).size).toBe(25);
-      expect(p.picked).toEqual(expect.arrayContaining([...ALWAYS_GUARDS, FIX_TEXTS, OPAQUE_GUARD]));
-      expect(p.total).toBe(30 + ALWAYS_GUARDS.length + 2);
+      const by = (rule: string) => files_(p.extras.filter((g) => g.rule === rule)).sort();
+      expect(by("corpusPins")).toEqual([...pins].sort());
+      expect(by("treeGuards")).toEqual([...scanners].sort());
+      expect(p.picked).toEqual(expect.arrayContaining([...ALWAYS_GUARDS, near, ...scanners, ...pins]));
+      expect(new Set(p.picked).size).toBe(p.picked.length);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

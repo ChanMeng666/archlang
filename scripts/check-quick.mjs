@@ -23,9 +23,8 @@
  *      a corpus digest or docs tripwire lists the folder and never names the file, so the import
  *      graph cannot reach it (five PRs went red that way on 2026-10-28). See `scanningGuards`.
  *      `--max` caps exactly that list: the branch's own changed test files, the directory-scanning
- *      guards and the import-distance tests, together and in that order. At most 25 distinct extras
- *      run beyond it. Priority goes to the five `ALWAYS_GUARDS`, then triggered text guards, named
- *      tests, source-tree scanners and corpus pins. The individual budgets still apply:
+ *      guards and the import-distance tests, together and in that order. The five `ALWAYS_GUARDS`
+ *      run for every change. The other extras run beyond `--max`, each group under its own budget:
  *      scanners a changed `src/`, `scripts/`, `eval/`, `test/`, `packages/` or `.claude/` file wakes (`treeGuards`;
  *      `TREE_MAX_FILES` at most: every one under 1 recorded second, then the others within 55), the tests named after a
  *      changed module (`namedTests`; at most 5 files and 35 recorded seconds), the text guards CI failed on in #848, each woken only by its own
