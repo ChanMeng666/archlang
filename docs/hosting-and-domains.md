@@ -39,7 +39,7 @@ two entries.
 |-------|---------|
 | `POST /api/share` | body: a `#z=` payload (≤ 64 KiB, inflating to ≤ 64 KiB, a plan the parser accepts) → `{ id, url }`; refusals are JSON with a stable `error.code`. A contributed plan sends `{ z, contribute: true }` instead, and the Worker writes one `contribute` point to `EVENTS` itself, with the id it minted and the catalogued codes of its own compile (ruling RM-D87) |
 | `GET /api/share/<id>` | `{ id, z }`, `immutable` (what `embed.html#s=<id>` reads) |
-| `GET /s/<id>` | HTML: Open Graph/Twitter card metadata, then `location.replace("/#z=<payload>")`; `max-age=86400`, `noindex` |
+| `GET /s/<id>` | HTML: Open Graph/Twitter card metadata, then `location.replace("/#z=<payload>")`, with `&level=N` when the visitor opened `/s/<id>#level=N` (the storey is a fragment, so the server never sees it and the id names the plan alone); `max-age=86400`, `noindex` |
 | `GET /s/<id>.png` | the 1200×630 card image (`og:image`): the plan as `compile()` draws it, rasterised by `@resvg/resvg-wasm` with the core's Roboto; edge-cached, `immutable` |
 | `GET /s/<unknown>` | a 404 HTML page linking to the playground |
 | `POST /api/event` | one page event (≤ 1 KiB, a name from the closed list in `playground/worker/event-core.ts`) → 204; anything else (a `contribute` or an `id` among it) 400, another site 403, over the rate 429, each writing nothing; a request with `Sec-GPC: 1` or `DNT: 1` gets 204 and writes nothing (ruling RM-D86) |

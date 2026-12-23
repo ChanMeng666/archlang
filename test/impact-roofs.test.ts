@@ -1,6 +1,8 @@
 /** Card RM9.308: `impact` reports roofs and roof windows as `diffPlans` pairs them, on every storey. */
 import { describe, expect, it } from "vitest";
 import { impact } from "../src/impact.js";
+import type { ElementDef } from "../src/index.js";
+import { BUILTIN_REGISTRY } from "../src/registry.js";
 
 const rect = (x0: number, y0: number, x1: number, y1: number) =>
   `(${x0},${y0}) (${x1},${y0}) (${x1},${y1}) (${x0},${y1})`;
@@ -78,6 +80,39 @@ describe("impact and roofs", () => {
     expect(rows(impact(flat(gone(0)), flat(gone(-500))))).toEqual([["roof_1", "roof", "changed", "edited"]]);
     const inserted = impact(flat(gone(0), porch), flat(shed, gone(0), porch));
     expect(rows(inserted)).toEqual([["roof_1", "roof", "added", "edited"]]);
+  });
+
+  it("a lock sees a window marked for demolition that only one side has", () => {
+    const w = "roof_window id=w at (2000,6000) width 780 length 1180 status demolish";
+    const [a, b] = [flat(main(0), w), flat(main(0))];
+    const lock = (x: string, y: string) => impact(x, y, { lock: ["w"] }).lock!;
+    expect(lock(a, b)).toMatchObject({ ok: false, violations: [{ id: "w", kind: "roof_window", change: "vanished" }] });
+    expect(lock(b, a)).toMatchObject({ ok: false, violations: [{ id: "w", kind: "roof_window", change: "appeared" }] });
+    expect(lock(a, a).ok).toBe(true);
+    expect(impact(a, b).changed).toEqual([]);
+  });
+
+  it("a shed written ahead of a demolished host does not change the windows in it", () => {
+    const gone = `${main(0)} status demolish`;
+    const w = "roof_window id=w at (2000,6000) width 780 length 1180 status demolish";
+    const r = impact(flat(gone, w), flat(shed, gone, w), { lock: ["w"] });
+    expect(rows(r)).toEqual([["roof_1", "roof", "added", "edited"]]);
+    expect(r.lock!.ok).toBe(true);
+    const moved = impact(flat(gone, w), flat(shed, gone, w.replace("2000,6000", "3000,6000")));
+    expect(rows(moved).map((x) => x.slice(0, 3))).toContainEqual(["w", "roof_window", "moved"]);
+  });
+
+  it("a plugin's roof is compared as the plugin made it, and no private key is printed", () => {
+    const base = BUILTIN_REGISTRY.byKind.get("roof")!;
+    const plugins: ElementDef[] = [{ ...base, resolve: (n, ctx) => base.resolve!(n, ctx) }];
+    const text = (r: ReturnType<typeof impact>) => JSON.stringify(r) + r.summary.join("\n");
+    const same = impact(flat(main(0), porch), flat(main(0), porch), { plugins });
+    expect(same.changed).toEqual([]);
+    const shifted = impact(flat(main(0), porch), flat(shed, main(0), porch), { plugins });
+    expect(rows(shifted).map((x) => x.slice(0, 3))).toEqual([["roof_1", "roof", "added"]]);
+    const removed = impact(flat(main(0), porch), flat(main(0)), { plugins });
+    expect(removed.unknown!.map((u) => u.id)).toContain("roof_2");
+    for (const r of [shifted, removed]) for (const nul of ["\u0000", "\\u0000"]) expect(text(r)).not.toContain(nul);
   });
 
   it("status new, which the comparison does not read, still shows as `changed`", () => {

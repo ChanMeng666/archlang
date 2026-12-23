@@ -185,6 +185,35 @@ suite("one change at a time", () => {
     );
     expect(both(plain(L), plain("(0,8000) (4000,8000) (4000,4000) (9000,4000) (9000,0) (0,0)")).roofs).toEqual([]);
   });
+  it("figures round the same way in both directions", () => {
+    const r = one("roof polygon (0,-12.125) (9000,-12.125) (9000,8000) (0,8000) ridge x pitch 30 eaves 2500");
+    expect(r).toMatchObject([{ change: "resized", edges: { top: -12.13, bottom: 0 } }]);
+    expect(one(gable(0.5, 0, 9010.5, 8000))).toMatchObject([{ change: "resized", edges: { left: 0.5, right: 10.5 } }]);
+    const back = both(flat(gable(0, 0, 9010.5, 8000)), flat(base));
+    expect(back.summary[0]).toContain("right edge -11 mm");
+    expect(both(flat(base), flat(gable(0, 0, 9010.5, 8000))).summary[0]).toContain("right edge +11 mm");
+  });
+  it("which vertex an outline is written from decides nothing", () => {
+    const start = (pts: string, k: number) => {
+      const p = pts.split(" ");
+      return [...p.slice(k), ...p.slice(0, k)].join(" ");
+    };
+    const tail = "ridge x pitch 30 eaves 2500";
+    // 10 mm on one side and 20 mm on the other: a move seen from one corner only is a new outline.
+    const b = rect(10, 0, 9020, 8000);
+    const seen = [0, 1, 2, 3].flatMap((i) =>
+      [0, 1, 2, 3].map((k) =>
+        JSON.stringify(
+          both(
+            flat(`roof polygon ${start(rect(0, 0, 9000, 8000), i)} ${tail}`),
+            flat(`roof polygon ${start(b, k)} ${tail}`),
+          ).roofs,
+        ),
+      ),
+    );
+    expect(new Set(seen).size).toBe(1);
+    expect(JSON.parse(seen[0]!)).toMatchObject([{ change: "moved", offset: { dx: 15, dy: 0 } }]);
+  });
   it("a roof marked for demolition is gone; new and existing are not told apart", () => {
     expect(one(`${base} status new`)).toEqual([]);
     const gone = both(flat(base, "roof_window at (2000,2000) width 780 length 1180"), flat(`${base} status demolish`));
@@ -269,6 +298,13 @@ suite("roof windows", () => {
       "added",
     ]);
   });
+  it("two long rows of equal windows that all tie are still compared", () => {
+    const row = (y: number) =>
+      Array.from({ length: 1200 }, (_, i) => `roof_window at (${150 + i * 200},${y}) width 100 length 100 roof roof_1`);
+    const roof = gable(0, 0, 250000, 8000);
+    const d = diffPlans(flat(roof, ...row(1000)), flat(roof, ...row(2000)));
+    expect([d.roofsOmitted, d.roofs.length, d.roofWindows.length]).toEqual([undefined, 0, 2400]);
+  }, 60_000);
 });
 
 suite("laws", () => {

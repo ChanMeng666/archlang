@@ -18,13 +18,14 @@
  * `describe/types.ts`, room adjacency in `describe/adjacency.ts`, the vertical facts in
  * `describe/verticals.ts` and the diff fabric in `describe/fabric.ts`; the per-kind lists (rooms,
  * doors/windows/openings, furniture) are built in `describe/rooms.ts`, `openings.ts`,
- * `furniture.ts`. Every name that moved is re-exported from here.
+ * `furniture.ts`; the caption, which `compile()` writes too, in `describe/caption.ts`. Every public
+ * name that moved is re-exported from here. `compile()` does not reach this module (card RM9.285).
  * Nothing here charges the step meter; the resolve it calls does.
  *
- * It imports no reader of the clear-height facts (`headroom`, `woflv`), of a stair under the roof of a storey
- * below (the `stairs` fact's `under_roof`) or of the net floor rings: the public `describe()` (`describe-full.ts`)
- * hands them in (the facts' as {@link ClearHeightReaders}), and the playground's compiler chunk, which never asks
- * for any, serves {@link describeWithoutClearHeights} without them, refusing those three facts.
+ * It imports no reader of the clear-height facts (`headroom`, `woflv`), of the `symmetry`, `clearances` and
+ * `stairs` facts or of the net floor rings: the public `describe()` (`describe-full.ts`) hands them in (the
+ * facts' as {@link FactReaders}), and the playground's `describe` chunk, which never asks for any, serves
+ * {@link describeWithoutClearHeights} without them, refusing those five facts.
  */
 
 import type {
@@ -48,8 +49,14 @@ import type {
 } from "./ir.js";
 import type { PlanNode, Point } from "./ast.js";
 import type { CeilingFacts } from "./datum.js";
-import { roomCurveCount, roomEdges } from "./geometry/room-ring.js";
-import { polygonArea, polygonBounds, VERTEX_EPS } from "./geometry/polygon.js";
+import { polygonArea, polygonBounds } from "./geometry/polygon.js";
+import {
+  buildCaption,
+  buildingFloorArea,
+  type CaptionAreaBasis,
+  captionBasis,
+  storeyCaptions,
+} from "./describe/caption.js";
 import { voidPieces } from "./elements/void.js";
 import { storeyNetAreaBands, withNetAreaBudget } from "./analyze/net-area-memo.js";
 import { grossInternalArea } from "./analyze/gross-area.js";
@@ -65,7 +72,6 @@ import {
   buildDoorAccessGraph,
   buildingGround,
   outdoorsOf,
-  largestPerimeterGapEdges,
   DEFAULT_TOL,
   separateBalconies,
   type AnalyzeOptions,
@@ -74,7 +80,7 @@ import {
 import { outerFaceBounds, segmentsOfWall, type WallSegment } from "./geometry.js";
 import { computeCirculation, walkedFromShafts } from "./analyze/circulation.js";
 import { arrivalAccess, entranceInputs, walkAccessGraph, withMainEntrance } from "./analyze/entrance.js";
-import { symmetryFacts } from "./analyze/symmetry.js";
+import type { symmetryFacts } from "./analyze/symmetry.js";
 import { syntaxFacts } from "./analyze/syntax.js";
 import { dependsFacts, indexStatements, type StatementIndex } from "./analyze/depends.js";
 import { keepFacts } from "./analyze/keep-facts.js";
@@ -94,15 +100,14 @@ import {
   type VerticalKind,
   verticalsOf,
 } from "./vertical.js";
-import { fmt2 } from "./num-format.js";
 import { keepSummary } from "./keep.js";
 import { ceilingOf, datumElevationOf, drawnView, groundOf, keepResultsOf } from "./ir.js";
 import { embedmentOf } from "./terrain.js";
 import { type D4, fromSpelling, northQuarterTurns } from "./algebra/d4.js";
-import { clearanceFacts } from "./lint/clearance-facts.js";
+import type { clearanceFacts } from "./lint/clearance-facts.js";
 import { openRunsOf } from "./analyze.js";
 import { quantityFacts } from "./analyze/quantities.js";
-import { type StairUnderRoofFact, stairStepFacts } from "./lint/stair-step-facts.js";
+import type { StairUnderRoofFact, stairStepFacts } from "./lint/stair-step-facts.js";
 import type { HeadroomFacts, HeadroomMeasure } from "./analyze/headroom.js";
 import type { WoflvFacts } from "./analyze/woflv.js";
 import type {
@@ -301,19 +306,29 @@ export const DESCRIBE_FACTS = [
 /** One opt-in fact of {@link DESCRIBE_FACTS}. */
 export type DescribeFact = (typeof DESCRIBE_FACTS)[number];
 
-/** The opt-in facts read from the clear-height measurement ({@link ClearHeightReaders}), and `stairs`, whose
- *  stair under the roof of a storey below reads the same roofs ({@link ClearHeightReaders.stairs}). */
-const CLEAR_HEIGHT_FACTS = ["headroom", "woflv", "stairs"] as const satisfies readonly DescribeFact[];
+/** The opt-in facts whose readers are handed in ({@link FactReaders}): the clear-height two, and those
+ *  whose code no default summary runs (card RM9.285). */
+const HANDED_IN_FACTS = [
+  "symmetry",
+  "clearances",
+  "stairs",
+  "headroom",
+  "woflv",
+] as const satisfies readonly DescribeFact[];
 
-/** One of {@link CLEAR_HEIGHT_FACTS}. */
-type ClearHeightFact = (typeof CLEAR_HEIGHT_FACTS)[number];
+/** One of {@link HANDED_IN_FACTS}. */
+type HandedInFact = (typeof HANDED_IN_FACTS)[number];
 
 /**
- * The readers of the `headroom` and `woflv` facts, handed to the assembly instead of imported by it,
- * so that a build which never asks for either does not carry them (`src/describe-full.ts` hands
+ * The readers of the {@link HANDED_IN_FACTS}, handed to the assembly instead of imported by it,
+ * so that a build which never asks for one does not carry them (`src/describe-full.ts` hands
  * them to `describe()`; the clear-height overlays import what they draw themselves).
  */
-export interface ClearHeightReaders {
+export interface FactReaders {
+  symmetry: typeof symmetryFacts;
+  clearances: typeof clearanceFacts;
+  /** Each stair's treads and risers (the `stairs` fact). */
+  stairSteps: typeof stairStepFacts;
   /** The one measurement both facts are read from: each storey's rooms, lowest storey first. */
   measure(storeys: readonly ResolvedPlan[]): HeadroomMeasure[][];
   headroom(measured: readonly HeadroomMeasure[][]): HeadroomFacts[];
@@ -323,11 +338,11 @@ export interface ClearHeightReaders {
   stairs(storeys: readonly ResolvedPlan[]): ReadonlyMap<RStair, StairUnderRoofFact>[];
 }
 
-/** {@link DescribeOptions} without what {@link describeWithoutClearHeights} cannot read: the two
- * clear-height facts, the stairs and the net floor rings. */
+/** {@link DescribeOptions} without what {@link describeWithoutClearHeights} cannot read: the
+ * {@link HANDED_IN_FACTS} and the net floor rings. */
 export interface DescribeWithoutClearHeightsOptions extends Omit<DescribeOptions, "facts" | "netFloorRings"> {
-  /** {@link DescribeOptions.facts}, but never `"headroom"`, `"woflv"` or `"stairs"`. */
-  facts?: readonly Exclude<DescribeFact, ClearHeightFact>[];
+  /** {@link DescribeOptions.facts}, but never one of the {@link HANDED_IN_FACTS}. */
+  facts?: readonly Exclude<DescribeFact, HandedInFact>[];
   /** Never asked for here. */
   netFloorRings?: never;
 }
@@ -432,182 +447,6 @@ function streetlessLot(ring: readonly Point[] | undefined): { lot?: SiteLotFacts
 /** Compass north as page quarter-turns — D4 arithmetic, so it lives in `src/algebra/d4.ts`;
  *  re-exported here, its historical home, where `lint` and the tests import it from. */
 export { northQuarterTurns };
-
-/** How many rooms to name in a caption before collapsing the rest to "and N more". */
-const CAPTION_ROOM_CAP = 8;
-
-interface CaptionAreaBasis {
-  walled: Set<string>;
-  allWalled: boolean;
-}
-
-/** A wall-backed outline may be named more precisely. On large inputs the general
- * outline wording is always true, even when checking every edge would cost too much. */
-function captionBasis(ir: ResolvedPlan): CaptionAreaBasis {
-  const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
-  const segments = ir.walls.flatMap((w) => segmentsOfWall(w));
-  const straight = segments.filter((s) => !s.arc);
-  const walled = new Set<string>();
-  let remaining = 100_000;
-  for (const r of rooms) {
-    remaining -= roomCurveCount(r) * segments.length;
-    if (!segments.length || remaining < 0) break;
-    if (
-      roomEdges(r).every(
-        (edge) => largestPerimeterGapEdges([edge], edge.t === "arc" ? segments : straight, VERTEX_EPS) <= VERTEX_EPS,
-      )
-    ) {
-      walled.add(r.id);
-    }
-  }
-  return { walled, allWalled: rooms.length > 0 && rooms.every((r) => walled.has(r.id)) };
-}
-
-/** The minimal slice of a summary the caption is composed from. */
-interface CaptionInput {
-  plan: string;
-  rooms: Pick<RoomSummary, "id" | "label" | "area_m2" | "net_area_m2">[];
-  totals: SceneSummary["totals"];
-  /** Door/opening ids that connect the exterior to a room (from the access graph). */
-  entrances: string[];
-  /** On a plan of two or more storeys: this storey's level and the building's figures (RM9.2). */
-  building?: CaptionBuilding;
-}
-
-/** The building a storey's caption leads with: {@link storeyCaptions}. */
-interface CaptionBuilding {
-  level: number;
-  /** The storey's name (`level 1 "Ground floor"`), when the source gave one. */
-  name?: string;
-  levels: number;
-  rooms: number;
-  floor_area_m2: number;
-}
-
-const roomsText = (n: number): string => `${n} room${n === 1 ? "" : "s"}`;
-
-/**
- * One deterministic caption sentence for a plan, e.g.
- * `"Two-bed" — a 4-room floor plan, 42 m² total: Living / Kitchen (24 m²),
- * Bedroom (12 m²); 3 doors, 3 windows, entrance via d_main.`
- *
- * Composed **only** from already-computed summary fields, in the summary's own
- * (source) order, so it is byte-stable. Numbers route through {@link fmt2}. Long
- * plans list the first {@link CAPTION_ROOM_CAP} rooms then "and N more" so the
- * sentence stays bounded. Shared by `describe()` (`summary.caption`) and the
- * accessible-SVG `<desc>` so the two never diverge.
- *
- * On a plan of two or more storeys the total is the building's, and every figure of the storey
- * sits inside its level's clause, before its room list (RM9.2): `"House" — a 2-level floor plan,
- * 7 rooms, 112 m² total; level 1 "Ground" (3 rooms, 56 m², 3 doors, 2 windows; entrance via
- * front): Hall (15.4 m²), …`. Nothing after the opening clause is the building's.
- */
-export function buildCaption(s: CaptionInput, basis?: CaptionAreaBasis, buildingWalled = basis?.allWalled): string {
-  const area = (m2: number, walled = basis?.allWalled, rooms = s.totals.rooms): string =>
-    `${fmt2(m2)} m²${basis && rooms > 0 ? (walled ? " to wall centrelines" : " on room outlines") : ""}`;
-  const named = s.plan ? `"${s.plan}" — a` : "A";
-  let list = "";
-  if (s.rooms.length > 0) {
-    const shown = s.rooms.slice(0, CAPTION_ROOM_CAP);
-    const parts = shown.map((r) => {
-      const figure =
-        basis && r.net_area_m2 !== undefined
-          ? `${fmt2(r.net_area_m2)} m²${r.net_area_m2 === r.area_m2 ? "" : " net"}`
-          : area(r.area_m2, basis?.walled.has(r.id));
-      return `${r.label ?? r.id} (${figure})`;
-    });
-    const more = s.rooms.length - shown.length;
-    list = `: ${parts.join(", ")}${more > 0 ? `, and ${more} more` : ""}`;
-  }
-
-  const counts: string[] = [];
-  if (s.totals.doors > 0) counts.push(`${s.totals.doors} door${s.totals.doors === 1 ? "" : "s"}`);
-  if (s.totals.windows > 0) counts.push(`${s.totals.windows} window${s.totals.windows === 1 ? "" : "s"}`);
-
-  let entrance = "";
-  if (s.entrances.length === 1) entrance = `entrance via ${s.entrances[0]}`;
-  else if (s.entrances.length > 1) {
-    const first = s.entrances.slice(0, 2);
-    const extra = s.entrances.length - first.length;
-    entrance = `entrances via ${first.join(", ")}${extra > 0 ? `, and ${extra} more` : ""}`;
-  }
-
-  const b = s.building;
-  if (b) {
-    const facts = [roomsText(s.totals.rooms), area(s.totals.floor_area_m2), ...counts].join(", ");
-    const level = `level ${b.level}${b.name !== undefined ? ` "${b.name}"` : ""}`;
-    return `${named} ${b.levels}-level floor plan, ${roomsText(b.rooms)}, ${area(b.floor_area_m2, buildingWalled, b.rooms)} total; ${level} (${facts}${entrance ? `; ${entrance}` : ""})${list}.`;
-  }
-
-  let out = `${named} ${s.totals.rooms}-room floor plan, ${area(s.totals.floor_area_m2)} total${list}`;
-  if (counts.length > 0) out += `; ${counts.join(", ")}`;
-  if (entrance) out += `${counts.length > 0 ? ", " : "; "}${entrance}`;
-  return `${out}.`;
-}
-
-/**
- * The caption for an already-resolved plan (the {@link compile} path, which has the
- * IR but not a {@link SceneSummary}). Reuses the real {@link summarize} so it stays
- * byte-identical to the area-qualified `describe` caption; no re-parse. See ADR 0007's opt-in
- * pattern — this only runs in accessible mode.
- */
-export function captionForPlan(ir: ResolvedPlan, tol: number = DEFAULT_TOL): string {
-  return summarize(ir, tol, [], [], false, undefined, false, [], NO_DOORS, captionBasis(ir)).caption;
-}
-
-/**
- * The caption of each storey of a plan with two or more `level` blocks, lowest first, for the
- * pages' `<desc>` (the {@link compile} path): what `describe()` writes on each `levels[i]`, with
- * the building's figures first (RM9.2). One storey summary each, as {@link captionForPlan} runs.
- */
-export function levelCaptions(
-  levels: readonly { level: number; name?: string; ir: ResolvedPlan }[],
-  tol = DEFAULT_TOL,
-): string[] {
-  return storeyCaptions(
-    levels.map((l) => ({
-      level: l.level,
-      name: l.name,
-      basis: captionBasis(l.ir),
-      s: summarize(l.ir, tol, [], [], false, undefined, false),
-    })),
-  );
-}
-
-/** What a storey's caption is composed from. */
-type CaptionSource = Pick<SceneSummary, "plan" | "rooms" | "totals" | "access">;
-
-/**
- * The building's floor area: sum the printed storey totals, lowest first, and round once.
- */
-const buildingFloorArea = (storeys: readonly CaptionSource[]): number =>
-  r2(storeys.reduce((n, s) => n + s.totals.floor_area_m2, 0));
-
-/** Each storey's {@link buildCaption}, led by the building's figures. */
-function storeyCaptions(
-  storeys: readonly { level: number; name?: string; s: CaptionSource; basis?: CaptionAreaBasis }[],
-): string[] {
-  const all = storeys.map((x) => x.s);
-  const building = {
-    levels: storeys.length,
-    rooms: all.reduce((n, s) => n + s.totals.rooms, 0),
-    floor_area_m2: buildingFloorArea(all),
-  };
-  const buildingWalled = building.rooms > 0 && storeys.every((st) => st.s.rooms.length === 0 || st.basis?.allWalled);
-  return storeys.map(({ level, name, s, basis }) =>
-    buildCaption(
-      {
-        plan: s.plan,
-        rooms: s.rooms,
-        totals: s.totals,
-        entrances: s.access.entrances,
-        building: { ...building, level, ...(name !== undefined ? { name } : {}) },
-      },
-      basis,
-      buildingWalled,
-    ),
-  );
-}
 
 /** An all-zero {@link FreedomReport} (the failed-resolution path). */
 function emptyFreedom(): FreedomReport {
@@ -715,9 +554,6 @@ function summarizeStorey(
   upperStorey = false,
   /** The linked plan's statements, built only when `depends` is requested. */
   statements?: StatementIndex,
-  /** False on the caption path only: neither the gross internal area nor room adjacency is
-   *  computed at all. */
-  withGrossArea = true,
   /** The rooms a shaft delivers a person into on a storey with no door from the ground, those of
    *  `VerticalReach.arrivalRooms` an arriving shaft stops in (`arrivalSeedRooms`,
    *  `src/describe/verticals.ts`): where `access` counts that storey's rooms from (PS0.3). */
@@ -729,6 +565,8 @@ function summarizeStorey(
   /** Each storey's adjacency once measured, so the top level, which repeats the lowest storey,
    *  reuses its lists and its steps are counted once. */
   adjacencies?: Map<ResolvedPlan, Adjacency>,
+  /** The reader of the `symmetry` fact: without it the storey has none, asked for or not. */
+  symmetry?: typeof symmetryFacts,
 ): Omit<SceneSummary, "ok" | "diagnostics"> {
   const roomEls = ir.elements.filter((e): e is RRoom => e.kind === "room");
   const doorEls = ir.elements.filter((e): e is RDoor => e.kind === "door");
@@ -757,11 +595,9 @@ function summarizeStorey(
 
   const roomRects = new Map<string, RoomBox>(roomEls.map((r) => [r.id, roomBox(r)]));
 
-  // Under a step meter of its own: past it, the rooms it did not reach have no list. Not measured
-  // on the caption path (RM9.195): the caption reads no room's `adjacent` (`buildCaption`), so
-  // `compile()` spends no steps on it, and that summary's rooms, which nothing else reads, have none.
+  // Under a step meter of its own: past it, the rooms it did not reach have no list.
   let adjacency = adjacencies?.get(ir);
-  if (!adjacency && withGrossArea) {
+  if (!adjacency) {
     adjacency = meteredAdjacency(roomEls, roomRects, tol);
     adjacencies?.set(ir, adjacency);
     noteAnalysisSteps(adjacency.steps);
@@ -769,7 +605,7 @@ function summarizeStorey(
   // The storey's wall bands, once: every room's net area reads them.
   const bands = storeyNetAreaBands(ir.walls);
 
-  const rooms: RoomSummary[] = roomSummaries(roomEls, roomRects, adjacency?.rows ?? [], bands);
+  const rooms: RoomSummary[] = roomSummaries(roomEls, roomRects, adjacency.rows, bands);
 
   // Which rooms' perimeters does this opening sit on? (≤2 for a door, 1 for a window.)
   // Shared with the lint connectivity rules — see analyze.ts.
@@ -1028,11 +864,9 @@ function summarizeStorey(
   const union = ir._roomUnions;
   const netFloor = netRoomTotal(rooms, (r) => r.net_area_m2, union?.all);
   const floorArea = outlineRoomTotal(rooms, (r) => r.area_m2, union?.all);
-  // Skipped on the accessible-caption path (`captionForPlan`, inside `compile()`): the caption
-  // never reads it, so `compile()` does none of this unbudgeted work.
-  const gia = withGrossArea ? grossInternalArea(ir.walls) : null;
+  const gia = grossInternalArea(ir.walls);
   // Past its counted cap this says nothing: the figure stands, and no list is guessed at.
-  const shells = gia?.ok
+  const shells = gia.ok
     ? openShells({
         walls: ir.walls,
         segs: segs(),
@@ -1048,11 +882,7 @@ function summarizeStorey(
     floor_area_m2: floorArea,
     // The shell's enclosure, beside the centreline sum: every resolving summary carries exactly
     // one of the two keys.
-    ...(gia === null
-      ? {}
-      : gia.ok
-        ? { gross_internal_area_m2: r2(gia.mm2 / 1_000_000) }
-        : { gross_internal_area_omitted: gia.reason }),
+    ...(gia.ok ? { gross_internal_area_m2: r2(gia.mm2 / 1_000_000) } : { gross_internal_area_omitted: gia.reason }),
     ...(leavesOut.length > 0 ? { gross_internal_area_leaves_out: leavesOut } : {}),
     // Never a sum over a subset: one omitted room omits the total.
     ...(netFloor !== undefined ? { net_floor_area_m2: netFloor } : {}),
@@ -1190,7 +1020,7 @@ function summarizeStorey(
     ...(zones ? { zones } : {}),
     // Opt-in derived facts: computed and present ONLY when requested, so the default
     // summary is byte-identical. The logic lives in `analyze/symmetry.ts`/`analyze/syntax.ts`.
-    ...(facts.includes("symmetry") ? { symmetry: symmetryFacts(ir) } : {}),
+    ...(symmetry && facts.includes("symmetry") ? { symmetry: symmetry(ir) } : {}),
     ...(facts.includes("syntax") ? { syntax: syntaxFacts(access) } : {}),
     ...(facts.includes("depends") && statements ? { depends: dependsFacts(ir, statements) } : {}),
   };
@@ -1203,20 +1033,19 @@ function summarizeStorey(
 export function describeSource(
   source: string,
   opts: DescribeOptions,
-  clearHeights?: ClearHeightReaders,
+  readers?: FactReaders,
   quantities?: typeof quantityFacts,
 ): SceneSummary {
   const w = opts.wastePct;
   if (w !== undefined && !(Number.isFinite(w) && w >= 0 && w <= MAX_WASTE_PCT))
     throw new RangeError(`describe: wastePct must be a number from 0 to ${MAX_WASTE_PCT}, got ${String(w)}`);
-  return describeWithAutoIds(source, opts, clearHeights, quantities).summary;
+  return describeWithAutoIds(source, opts, readers, quantities).summary;
 }
 
 /**
- * `describe()` without the readers of the `headroom` and `woflv` facts and of the net floor rings:
- * every other option, and every summary that asks for none of them, is `describe()`'s. The playground's compiler chunk serves it as its
- * `describe` (`src/compile-path.ts`), so that chunk does not carry the readers. Not part of the
- * package surface. The option type refuses all three; asked for one anyway, it throws a
+ * `describe()` without the readers of the {@link HANDED_IN_FACTS} and of the net floor rings: every other option, and every summary that asks for none of them, is `describe()`'s. The playground's `describe` chunk serves it as its
+ * `describe` (`src/describe-path.ts`), so that chunk does not carry the readers. Not part of the
+ * package surface. The option type refuses them; asked for one anyway, it throws a
  * `RangeError` naming it, as `describe()` does for a bad `wastePct`: a caller's argument, never plan
  * source, and never a summary that leaves the fact out without a word.
  *
@@ -1227,7 +1056,7 @@ export function describeWithoutClearHeights(
   opts: DescribeWithoutClearHeightsOptions = {},
 ): SceneSummary {
   const asked: readonly DescribeFact[] = opts.facts ?? [];
-  const missing = CLEAR_HEIGHT_FACTS.find((f) => asked.includes(f));
+  const missing = HANDED_IN_FACTS.find((f) => asked.includes(f));
   if (missing) throw new RangeError(`describe: this build has no reader of the "${missing}" fact`);
   if (opts.netFloorRings) throw new RangeError("describe: this build has no reader of netFloorRings");
   return describeSource(source, opts);
@@ -1240,13 +1069,13 @@ export function describeWithoutClearHeights(
  * Not public API: `describe()`'s own output is exactly what it was (the flag never reaches
  * a `RoomSummary`), and the set is a side channel for the diff alone.
  *
- * Without `clearHeights` the summary has no `headroom` and no `woflv`, asked for or not, and its `stairs`
- * no `under_roof`: `diffPlans` reads none of them.
+ * Without `readers` the summary has none of the {@link HANDED_IN_FACTS}, asked for or not:
+ * `diffPlans` reads none of them.
  */
 export function describeWithAutoIds(
   source: string,
   opts: DescribeOptions = {},
-  clearHeights?: ClearHeightReaders,
+  readers?: FactReaders,
   quantities = quantityFacts,
 ): {
   summary: SceneSummary;
@@ -1263,15 +1092,15 @@ export function describeWithAutoIds(
   const statements = plan && opts.facts?.includes("depends") ? indexStatements(plan, opts.plugins) : undefined;
   return {
     // Each storey summarised under its own net-area total (U.22, `summarize`).
-    summary: summarizeResolved(ir, diagnostics, levels, opts, statements, plan, quantities, clearHeights),
+    summary: summarizeResolved(ir, diagnostics, levels, opts, statements, plan, quantities, readers),
     autoRoomIds,
     fabric: diffFabricOf(ir),
     resolved,
   };
 }
 
-/** @internal Takeoff reads the same summary, choosing its wall grouping on the same resolve. The two
- * clear-height facts are read only with `clearHeights` (takeoff asks for neither). */
+/** @internal Takeoff reads the same summary, choosing its wall grouping on the same resolve. The
+ * {@link HANDED_IN_FACTS} are read only with `readers` (takeoff asks for none). */
 export function summarizeResolved(
   ir: ReturnType<typeof resolvePlan>["ir"],
   diagnostics: Diagnostic[],
@@ -1280,7 +1109,7 @@ export function summarizeResolved(
   statements?: StatementIndex,
   plan?: PlanNode,
   quantities = quantityFacts,
-  clearHeights?: ClearHeightReaders,
+  readers?: FactReaders,
 ): SceneSummary {
   const tol = opts.adjacencyTolMm ?? DEFAULT_TOL;
   const keeps = ir ? keepResultsOf(ir, levels) : undefined;
@@ -1337,11 +1166,11 @@ export function summarizeResolved(
             arrivalsOn(l.level),
             building?.fromBelow.has(l.level) ?? false,
             statements,
-            true,
             arrivalRoomsOn(l.level),
             notWayInOn(l.level),
             bases[i],
             adjacencies,
+            readers?.symmetry,
           );
           return { level: l.level, ...(l.name !== undefined ? { name: l.name } : {}), ...facts };
         })
@@ -1355,11 +1184,11 @@ export function summarizeResolved(
     levels.length > 0 ? arrivalsOn(levels[0]!.level) : [],
     levels.length > 0 ? (building?.fromBelow.has(levels[0]!.level) ?? false) : false,
     statements,
-    true,
     levels.length > 0 ? arrivalRoomsOn(levels[0]!.level) : [],
     levels.length > 0 ? notWayInOn(levels[0]!.level) : NO_DOORS,
     levels.length ? bases[0] : basisOf(ir),
     adjacencies,
+    readers?.symmetry,
   );
   // RM9.2: on two or more storeys every caption leads with the building's figures; the top level
   // repeats the lowest storey's, as every top-level fact does. Assigned in place, so the key keeps
@@ -1384,8 +1213,8 @@ export function summarizeResolved(
     }
   }
   // PS2.72: the clearance measures, last among the opt-in facts, on each storey and the top.
-  if (opts.facts?.includes("clearances")) {
-    const c = clearanceFacts(ir, levels);
+  if (readers && opts.facts?.includes("clearances")) {
+    const c = readers.clearances(ir, levels);
     top.clearances = c.top;
     for (const l of perLevel ?? []) l.clearances = c.byLevel.get(l.level)!;
   }
@@ -1400,13 +1229,12 @@ export function summarizeResolved(
   }
   // BW13: each stair's treads and risers, after the quantities, on each storey and the top (the
   // lowest storey's, as every top-level fact is).
-  // RM9.298: a stair that arrives under the roof of a storey below, with the clear height over it, read only
-  // with the readers (`describeWithoutClearHeights` refuses the fact).
-  if (opts.facts?.includes("stairs")) {
-    const under = perLevel && clearHeights?.stairs(perLevel.map((l) => levels.find((x) => x.level === l.level)!.ir));
-    top.stairs = stairStepFacts(ir);
+  // RM9.298: a stair that arrives under the roof of a storey below, with the clear height over it.
+  if (readers && opts.facts?.includes("stairs")) {
+    const under = perLevel && readers.stairs(perLevel.map((l) => levels.find((x) => x.level === l.level)!.ir));
+    top.stairs = readers.stairSteps(ir);
     perLevel?.forEach((l, i) => {
-      l.stairs = stairStepFacts(levels.find((x) => x.level === l.level)!.ir, under?.[i]);
+      l.stairs = readers.stairSteps(levels.find((x) => x.level === l.level)!.ir, under?.[i]);
     });
   }
   // RM9.73: the clear-height bands under a declared lining, after the stairs, on each storey and the
@@ -1414,18 +1242,18 @@ export function summarizeResolved(
   // RM9.75 (RM-D189): the WoFlV counted area of the same measurement, after the headroom.
   const wantHeadroom = opts.facts?.includes("headroom");
   const wantWoflv = opts.facts?.includes("woflv");
-  if (clearHeights && (wantHeadroom || wantWoflv)) {
+  if (readers && (wantHeadroom || wantWoflv)) {
     const storeys = perLevel ? perLevel.map((l) => levels.find((x) => x.level === l.level)!.ir) : [ir];
-    const measured = clearHeights.measure(storeys);
+    const measured = readers.measure(storeys);
     if (wantHeadroom) {
-      const h = clearHeights.headroom(measured);
+      const h = readers.headroom(measured);
       top.headroom = perLevel ? structuredClone(h[0]!) : h[0]!;
       perLevel?.forEach((l, i) => {
         l.headroom = h[i]!;
       });
     }
     if (wantWoflv) {
-      const w = clearHeights.woflv(storeys, measured);
+      const w = readers.woflv(storeys, measured);
       top.woflv = perLevel ? structuredClone(w[0]!) : w[0]!;
       perLevel?.forEach((l, i) => {
         l.woflv = w[i]!;

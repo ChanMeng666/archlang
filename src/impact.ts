@@ -761,6 +761,7 @@ export function impact(before: string, after: string, opts: ImpactOptions = {}):
     totals: { before: { area_m2: 0 }, after: { area_m2: 0 } },
   };
   let totals: Pick<ImpactReport, "totals"> = {};
+  const displayIds = new Map(match?.displayIds);
   if (ok) {
     // `diffPlans`, with each side read in its own environment.
     const diff = diffSides(
@@ -770,7 +771,6 @@ export function impact(before: string, after: string, opts: ImpactOptions = {}):
       { world: opts.world, plugins: opts.plugins },
       areas,
     );
-    const displayIds = new Map(match?.displayIds);
     const rows = alignRoofs(A, B, areas.roofs, displayIds);
     buildChanges(A, B, diff, report, areas, rows, displayIds);
     if (diff.ok) totals = { totals: totalsOf(areas) };
@@ -786,7 +786,7 @@ export function impact(before: string, after: string, opts: ImpactOptions = {}):
       for (const u of us) unknown.set(u.id, { ...u, side });
   // A re-keyed id (a removed or colliding unnamed piece) prints as it was spelled.
   const shown = [...unknown.values()]
-    .map((u) => ({ ...u, id: match?.displayIds.get(u.id) ?? u.id }))
+    .map((u) => ({ ...u, id: displayIds.get(u.id) ?? u.id }))
     .sort((x, y) => cmp(x.id, y.id) || cmp(x.side, y.side));
   const roofs = areas.roofs;
   const deltas = ok ? idDeltas(A, B, match?.pairs ?? null) : undefined;
@@ -951,8 +951,9 @@ const isRoofKind = (kind: string | undefined): boolean => kind === "roof" || kin
 /**
  * Key the before side's roofs and roof windows by the after-side id the diff paired them with
  * (RM9.308), a removed one by a private key, so `changed` and `held` follow the roof and not its
- * number. One marked `status demolish` on both sides pairs by id: the diff does not read it, but an
- * edit of it is still a change of the source. Returns the lowest storey's diff rows by that key. Nothing is re-keyed when the
+ * number. Those marked `status demolish` on both sides follow their own pairs: they make no row of
+ * the diff, but an edit of one is still a change of the source. What the diff neither paired nor
+ * reported keeps its id. Returns the lowest storey's diff rows by key. Nothing is re-keyed when the
  * lowest storeys were not compared with each other, or when a new number is another kind's old id:
  * those pair by id, as every other kind does. Linear in the elements.
  */
@@ -964,28 +965,33 @@ function alignRoofs(
 ): Map<string, RoofChange | RoofWindowChange> | undefined {
   const lowest = roofs?.lowest;
   if (!lowest || !A.ir) return undefined;
-  const pairs = new Map([...lowest.roofs, ...lowest.windows]);
-  for (const id of B.kind.keys())
-    if (isRoofKind(B.kind.get(id)) && A.kind.has(id) && !isRoofKind(A.kind.get(id))) return undefined;
+  for (const [id, kind] of B.kind)
+    if (isRoofKind(kind) && A.kind.has(id) && !isRoofKind(A.kind.get(id))) return undefined;
   const removedKey = (id: string): string => `removed\u0000${id}`;
+  const rows = new Map([...lowest.rows].map((r) => [r.change === "removed" ? removedKey(r.id) : r.id, r]));
+  const pairs = new Map([...lowest.pairs, ...lowest.gone]);
+  const taken = new Set(pairs.values());
+  const mine = (A.ir.elements as ResolvedElement[]).filter((e) => isRoofKind(e.kind) && isRoofKind(A.kind.get(e.id)));
   const moves = new Map<string, string>();
-  for (const e of A.ir.elements as ResolvedElement[]) {
-    if (!isRoofKind(e.kind) || !isRoofKind(A.kind.get(e.id))) continue;
-    if (A.demolished.has(e.id) && B.demolished.has(e.id)) continue;
-    const to = pairs.get(e.id);
-    if (to === undefined) {
-      moves.set(e.id, removedKey(e.id));
-      if (A.demolished.delete(e.id)) A.demolished.add(removedKey(e.id));
-      displayIds.set(removedKey(e.id), e.id);
-      continue;
-    }
-    moves.set(e.id, to);
-    // Its fingerprint as the after side would number it: its own id, and a window's host.
-    const host = e.kind === "roof_window" ? { roof: lowest.roofs.get((e as RRoofWindow).roof) ?? null } : {};
-    A.fp.set(e.id, keyOf({ ...e, id: to, ...host }));
+  for (const { id } of mine) {
+    const sameId = !rows.has(removedKey(id)) && !rows.has(id) && !taken.has(id) && isRoofKind(B.kind.get(id));
+    const to = pairs.get(id) ?? (sameId ? id : removedKey(id));
+    moves.set(id, to);
+    if (to === removedKey(id)) displayIds.set(to, id);
   }
+  // Each fingerprint as the after side would number it: its own id, and a window's host.
+  for (const e of mine) {
+    const host = e.kind === "roof_window" ? (e as RRoofWindow).roof : undefined;
+    const renamed = {
+      ...e,
+      id: moves.get(e.id)!,
+      ...(host === undefined ? {} : { roof: lowest.hosts.get(host) ?? moves.get(host) ?? host }),
+    };
+    A.fp.set(e.id, keyOf(renamed, A.pluginKinds.has(e.kind)));
+  }
+  A.demolished = new Set([...A.demolished].map((id) => moves.get(id) ?? id));
   rekeySide(A, moves);
-  return new Map([...lowest.rows].map((r) => [r.change === "removed" ? removedKey(r.id) : r.id, r]));
+  return rows;
 }
 
 function buildChanges(

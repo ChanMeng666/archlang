@@ -109,11 +109,12 @@ export function chunkWalk(read, exists) {
   };
   /**
    * index.html's measured paths (card EB.2): the startup set (its module script and preloads,
-   * walked), the compiler path (`compilerPathBudget`: the startup set and the compiler chunk's
-   * walk) and the first use's path (`firstUsePathBudget`: that and the header actions' walk). The
-   * compiler and the actions are the chunks the entry imports dynamically as `compiler-*.js` and
-   * `actions-*.js` (main.ts `import("./compiler.js")`, `import("./actions.js")`), one each.
-   * @returns {{ compiler: string, actions: string, startup: string[], compilerPath: string[], firstUsePath: string[] }}
+   * walked), the compiler path (`compilerPathBudget`: the startup set and the walks of the compiler
+   * chunk and of the `describe` chunk, which every render runs with it, card RM9.285) and the first use's path (`firstUsePathBudget`: that and the header actions' walk). The
+   * compiler, `describe()` and the actions are the chunks the entry imports dynamically as
+   * `compiler-*.js`, `describe-*.js` and `actions-*.js` (main.ts `import("./compiler.js")`,
+   * `import("./describe-core.js")`, `import("./actions.js")`), one each.
+   * @returns {{ compiler: string, describe: string, actions: string, startup: string[], compilerPath: string[], firstUsePath: string[] }}
    */
   const indexPaths = () => {
     const { scripts, preloads } = pageRoots("index.html");
@@ -126,11 +127,12 @@ export function chunkWalk(read, exists) {
       return /** @type {string} */ (found[0]);
     };
     const compiler = only("compiler");
+    const describe = only("describe");
     const actions = only("actions");
     const startup = reach([...scripts, ...preloads]);
-    const compilerPath = reach([...startup, compiler]);
+    const compilerPath = reach([...startup, compiler, describe]);
     const firstUsePath = reach([...compilerPath, actions]);
-    return { compiler, actions, startup, compilerPath, firstUsePath };
+    return { compiler, describe, actions, startup, compilerPath, firstUsePath };
   };
   return { pageRoots, resolveFrom, imports, staticImports, reach, gz, size, embedPath, indexPaths };
 }

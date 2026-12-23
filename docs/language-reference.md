@@ -4341,8 +4341,9 @@ plan "Datum" {
 `describe --json` reports `elevation` `-2510`, `0` and `2660` on the three storeys, and
 `ground` `-450` on each. Each form opens the `heights` block on its own, and only the forms you
 write appear: a plan with neither describes exactly as it did. Neither draws anything or moves
-`--view`, and only `describe()` reads them. The 3D preview, `archlang3d`'s per-storey
-`elevation_mm` included, stays measured from the lowest floor. `lint()` never reads `datum` or
+`--view`, and in the core only `describe()` reads them. The levels written on `archlang3d`'s
+sections, elevations and roof plans are measured from the `datum level` storey too. The 3D
+preview, `archlang3d`'s per-storey `elevation_mm` included, stays measured from the lowest floor. `lint()` never reads `datum` or
 `ground`. `site { ground -450 }` needs no `street`; a `street` or a `hemisphere` brings that
 block's own lint rule ([`W_ROOM_NOT_EQUATOR_FACING`](error-codes.md#w_room_not_equator_facing)),
 and a `street` its derived facts.
@@ -5024,7 +5025,8 @@ The returned `PlanDiff` reports:
   (the directions the planes fall in, clockwise from up the page), `pitch…Deg`, `eaves…Mm` (the stated
   eaves height) and `ridge…Mm` (the highest point), both above that storey's finished floor. A roof or roof
   window marked `status demolish` counts as gone, as a demolished wall does, so marking one is a
-  `removed`; `existing` and `new` are not told apart. A roof's ceiling lining is not compared, nor is any structure under it.
+  `removed`, unless a new roof stands in its place: when the two outlines share at least half of the
+  area they cover together, the new roof is compared with the old one. `existing` and `new` are not told apart. A roof's ceiling lining is not compared, nor is any structure under it.
 - **`roofWindows`** — roof windows on every storey, `added` / `removed` / `resized` (`width…Mm`,
   `length…Mm`) / `rehosted` (`roofBefore` → `roof`) / `moved` (`offset` of the centre in plan).
 - **`roofsOmitted`** — present (`"budget"`) only when the roof comparison ran out of its step

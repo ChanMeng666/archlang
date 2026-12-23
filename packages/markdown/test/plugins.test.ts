@@ -179,4 +179,19 @@ describe("the package", () => {
     const pkg = JSON.parse(readFileSync(join(PKG, "package.json"), "utf8")) as { dependencies?: object };
     expect(pkg.dependencies).toBeUndefined();
   });
+
+  // As `packages/web-component/test/peer-range.test.ts`: a core MAJOR fails this on purpose. Re-check
+  // what the plugins read of `compile()`'s result (`ArchCompileResult`), then move the range.
+  it("has a caret peer range that admits the root core version", () => {
+    const read = (file: string) => JSON.parse(readFileSync(join(PKG, file), "utf8"));
+    const core = read("../../package.json").version as string;
+    const range = read("package.json").peerDependencies["@chanmeng666/archlang"] as string;
+    expect(range).toMatch(/^\^\d+\.\d+\.\d+$/);
+    const [floorMajor, floorMinor, floorPatch] = range.slice(1).split(".").map(Number) as [number, number, number];
+    const [major, minor, patch] = core.split(".").map(Number) as [number, number, number];
+    expect(major, `core ${core} is outside ${range}`).toBe(floorMajor);
+    expect(minor > floorMinor || (minor === floorMinor && patch >= floorPatch), `core ${core} is below ${range}`).toBe(
+      true,
+    );
+  });
 });
