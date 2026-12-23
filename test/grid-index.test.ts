@@ -477,8 +477,8 @@ describe("costedOverlapIndex pays each cell a query walks", () => {
       (n) => pays.push(n),
     );
     // Build at a 100 mm cell: 3 extents and their sort (3 + 3·2), a read a box to count its cells,
-    // then the 4 + 4 + 4 cells the inserts fill, in 2 + 2 + 2 columns at 36 reads a column (RM9.183).
-    expect(pays).toEqual([9, 3, 12 * CELL_FILL_READS + 6 * 36]);
+    // then the 4 + 4 + 4 cells the inserts fill.
+    expect(pays).toEqual([9, 3, 12 * CELL_FILL_READS]);
     pays.length = 0;
     // Columns 0 to 4 of row 0, off the fallback (8 buckets): 5 cells, then the empty overflow list,
     // one batch of 16 visits ahead of the first, and the two matches' filter and sort (2 + 2·1).

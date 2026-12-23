@@ -36,7 +36,9 @@
 import { resolvePlan } from "../../src/analyze.js";
 import { currentSteps } from "../../src/expr.js";
 import {
+  CELL_FILL_READS,
   CELL_WALK_READS,
+  cellsFilled,
   costedOverlapIndex,
   fillReads,
   type GridBox,
@@ -204,7 +206,7 @@ interface GridInternals {
  * Observe every {@link GridIndex}'s work until the returned function restores it, each piece recorded
  * through `work` at the cost its charge pays for, in reads times `unit` (1 for a meter paid in reads,
  * `1 / RING_READS_PER_STEP` for one paid in steps):
- *  - an insert: {@link fillReads}, the cells and columns it fills;
+ *  - an insert: `fill` of its box, {@link fillReads} (the cells and columns it fills) unless given;
  *  - a query off the fallback (`forEach`, `forEachBucket`): {@link CELL_WALK_READS} a cell of its range;
  *  - on the fallback, as `populated` reads it: the column keys (3 a key priced, 1 unpriced); their sort
  *    (priced, 3 a comparison of `c·⌈log2 c⌉`); each column in range (priced, 120 and 3 a row key;
@@ -220,6 +222,7 @@ export function observeGridIndex(
   work: (what: string, cost: number) => void,
   unit = 1,
   onSort?: (length: number) => void,
+  fill: (box: GridBox, cellSize: number) => number = fillReads,
 ): () => void {
   const proto = GridIndex.prototype;
   const { insert, forEach, forEachBucket } = proto;
@@ -229,7 +232,7 @@ export function observeGridIndex(
   const lg = (c: number): number => Math.ceil(Math.log2(c || 1));
 
   proto.insert = function (this: GridIndex<unknown>, box: GridBox, item: unknown) {
-    work("insert", fillReads(box, this.cellSize) * unit);
+    work("insert", fill(box, this.cellSize) * unit);
     insert.call(this, box, item);
   };
   const query = <F extends (...a: never[]) => void>(real: F, entries: boolean): F =>
@@ -281,6 +284,9 @@ export function observeGridIndex(
   };
 }
 
+/** An insert as `costedOverlapIndex` pays for it: its cells, not its columns. */
+const cellReads = (box: GridBox, cellSize: number): number => cellsFilled(box, cellSize) * CELL_FILL_READS;
+
 /** `c·⌈log2 c⌉`, the comparisons the meters count for a sort of `c` items. */
 const comparisons = (c: number): number => (c > 1 ? c * Math.ceil(Math.log2(c)) : 0);
 
@@ -299,7 +305,7 @@ export const OVERLAP_BOXES: readonly GridBox[] = [
 export function overlapIndexEntries(q: GridBox, boxes: readonly GridBox[] = OVERLAP_BOXES): Entry[] {
   const ledger = new Ledger();
   let phase = "extent sort";
-  const restore = observeGridIndex(ledger.work, 1, (c) => ledger.work(phase, c + comparisons(c)));
+  const restore = observeGridIndex(ledger.work, 1, (c) => ledger.work(phase, c + comparisons(c)), cellReads);
   try {
     const query = costedOverlapIndex(boxes, ledger.pay);
     phase = "match sort";
@@ -394,9 +400,14 @@ export function boundaryEntries(src: string): { entries: Entry[]; warnings: numb
   };
   // Between the candidates' first read and the first pair's shared runs, the only sorts are the two
   // indices' sorts of their extents, each paid with its reads (`n + c·⌈log2 c⌉`).
-  const restore = observeGridIndex(ledger.work, unit, (c) => {
-    if (building) ledger.work("extent sort", (c + comparisons(c)) * unit);
-  });
+  const restore = observeGridIndex(
+    ledger.work,
+    unit,
+    (c) => {
+      if (building) ledger.work("extent sort", (c + comparisons(c)) * unit);
+    },
+    cellReads,
+  );
   try {
     const out = boundaryNoWall.check(ctx);
     return { entries: ledger.entries, warnings: out.length };

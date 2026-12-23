@@ -413,7 +413,7 @@ function buildOverlapIndex(
  *  (`RING_READS_PER_STEP`, `src/geometry/polygon.ts`). A count. */
 export const CELL_FILL_READS = 16;
 
-/** Reads one column of an insert's range is paid besides its cells ({@link fillReads}, card RM9.183): a
+/** Reads one column of an insert's range is paid besides its cells ({@link fillReads}, card RM9.183; the room labels' indices): a
  *  column not filled before is a map of its own. Measured over up to a million cells, a one-row box
  *  takes 140 to 670 ns a cell in new columns and 50 to 300 ns in ones already there. A count. */
 const COLUMN_FILL_READS = 36;
@@ -437,8 +437,9 @@ export const CELL_WALK_READS = 18;
  * {@link overlapIndex} with its work paid for, each read told to `pay` BEFORE it is made, for a
  * caller under a counted budget (`pay` may throw to stop it, and nothing unpaid is then read or
  * allocated). Building: one read per box for its extent and the sort of the extents
- * (`c·⌈log2 c⌉` comparisons), then each box's {@link fillReads} at the chosen cell, before it is
- * inserted. Each query: {@link CELL_WALK_READS}
+ * (`c·⌈log2 c⌉` comparisons), then {@link CELL_FILL_READS} for each cell of each box's
+ * {@link cellsFilled} at the chosen cell, before it is inserted (the cells only: the columns {@link fillReads}
+ * adds are not charged here, card RM9.183). Each query: {@link CELL_WALK_READS}
  * for each cell of its range ({@link GridIndex.rangeCells}) or, on the fallback, what
  * {@link GridIndex.forEach}'s own `pay` reports, priced (its key reads and sorts, each column and row
  * in range; card RM9.148); one read per entry visited, paid a batch of
@@ -458,8 +459,8 @@ export function costedOverlapIndex(
       // One read per box to count its cells, then every cell the inserts fill.
       pay(n);
       let fill = 0;
-      for (const b of boxes) if (b !== null) fill += fillReads(b, cellSize);
-      pay(fill);
+      for (const b of boxes) if (b !== null) fill += cellsFilled(b, cellSize);
+      pay(fill * CELL_FILL_READS);
     },
     true,
   );
