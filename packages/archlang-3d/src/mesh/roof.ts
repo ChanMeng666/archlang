@@ -814,7 +814,7 @@ export function cheekBoards(
     if (split && (split.under.length ? short.length : fronts.size)) {
       // From the board on, the main wall has nothing over it but the wing's eaves, as far as the wing's own wall.
       const own = host.wall === undefined ? [] : walls.filter((o) => o.id === host.wall);
-      const face = dormer ? null : wallFace(a, b, Math.sign(w), own);
+      const face = wing.dormer ? null : wallFace(a, b, Math.sign(w), own);
       let strip: Polygon[] | null | undefined = face && [{ outer: [move(a), move(b), face[1], face[0]] }];
       if (face && !p.dormer) {
         // The valley runs on past the line's foot: up to it the wing's plane is what is over the wall.
@@ -843,18 +843,14 @@ export function cheekBoards(
     }
     if (open) out.left++;
   };
-  const own = (roof.planes ?? []).flatMap((p) =>
-    p.edges.flatMap((word, k): Cheek[] =>
-      word === "cheek"
-        ? [{ p, a: p.ring[k] as Pt, b: p.ring[(k + 1) % p.ring.length] as Pt, turn: area2(p.ring) }]
-        : [],
-    ),
-  );
+  const own = cheeksOf(roof);
   own.forEach(cheek);
   // Where a dormer ends on the line of a wing's eaves the main plane has no edge there: the board stands between the
   // dormer's plane and the wing's, on the side of the higher, and changes sides where the two cross.
+  // Where one reaches in under that roof (card RM9.461) the wing's plane has the edge, and the wing the board.
+  const theirs = others.flatMap((r) => cheeksOf(r));
   for (const d of dormers)
-    for (const [a, b, beside, turn] of sidesLeft(d, own)) {
+    for (const [a, b, beside, turn] of sidesLeft(d, [...own, ...theirs])) {
       const p = others.flatMap((r) => r.planes ?? []).find((q) => where(beside, q.ring) !== false);
       if (!p) {
         out.left++;
@@ -884,6 +880,16 @@ interface Cheek {
   turn: number;
 }
 
+/** The edges of a roof's planes that another plane stands above. */
+const cheeksOf = (roof: Roof): Cheek[] =>
+  (roof.planes ?? []).flatMap((p) =>
+    p.edges.flatMap((word, k): Cheek[] =>
+      word === "cheek"
+        ? [{ p, a: p.ring[k] as Pt, b: p.ring[(k + 1) % p.ring.length] as Pt, turn: area2(p.ring) }]
+        : [],
+    ),
+  );
+
 /**
  * What of a dormer's two sides, from the outer face of its wall in, no cheek of `own` stands on: each stretch as a
  * line with the dormer on its board's side, a point 1 mm past it, and the turn {@link Cheek} asks for.
@@ -901,9 +907,10 @@ function sidesLeft(d: RoofPlane, own: readonly Cheek[]): Array<[Pt, Pt, Pt, numb
     const [b, a] = [d.ring[k] as Pt, d.ring[(k + 1) % n] as Pt];
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const [da, db] = [off(a, ...face), off(b, ...face)];
-    const at = da / (da - db);
-    // The inner end is the one on the valley.
-    const inner = d.edges[(k + 1) % n] === "valley" ? 0 : 1;
+    // A side a wing cuts short may start behind the face.
+    const at = Math.min(1, Math.max(0, da / (da - db)));
+    // The inner end is the higher one: its roof rises all the way in.
+    const inner = (d.z[(k + 1) % n] as number) > (d.z[k] as number) ? 0 : 1;
     let gaps: Array<[number, number]> = [inner === 0 ? [0, at] : [at, 1]];
     for (const c of own) {
       if (Math.max(Math.abs(off(c.a, a, b)), Math.abs(off(c.b, a, b))) > MM) continue;

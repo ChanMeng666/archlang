@@ -1471,10 +1471,18 @@ strip's side, where the wing's lining stands above the main one. Each roof is re
 - the wing's ridge is as high as the main ridge or higher, or its eaves run under the main eaves;
 - a valley would end outside the main roof's face, for example past its verge, or cross a courtyard in it;
 - a third roof stands over the junction, or the parts two wings take from the main roof overlap;
-- a wall dormer of either roof stands in the part the wing takes from the main roof;
+- a wall dormer of the wing runs in over the main roof's eaves where the main roof comes up above the wing's beside it, or
+  where a dormer of the main roof reaches under the wing as well. A room both linings would then cover reads
+  `overlapping-ceilings`;
 - (the linings only) either roof has no `ceiling`, or the wing's lining is still the
   higher one where the main lining ends, on any part of the strip: at that lining's own ridge, the far wall,
   or the wall of a recess or a courtyard.
+
+A wall dormer of the main roof may end under the wing's roof, or run through the whole of it. Three planes then stand over
+one floor and the highest is the roof: the wing's valley runs on along the dormer where their planes meet, and where the
+dormer's side stands above the wing, or the wing's above the dormer, there is a step. The linings are read in the same way.
+On a lined main roof a dormer with no `ceiling` leaves the floor `no-lining` where its own roof is the highest of the three;
+where the wing's is, the ceiling is the wing's lining.
 
 The last case can turn on one millimetre. A mono-pitch wing's lining rises toward the main roof, so its `ceiling`
 decides where the two would meet. With a wing `rise down pitch 10 eaves 2000 ceiling 1254` beside a main lining `ceiling 1340 flat 2240`

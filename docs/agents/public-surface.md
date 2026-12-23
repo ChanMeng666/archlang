@@ -119,7 +119,7 @@ Totals: 759 exports (250 values, 509 types), 474 flagged (75 values).
 | `RoofMeeting` | type | none |
 | `RoofSeam` | type | `test` |
 | `RoofValleys` | type | `packages/archlang-3d` |
-| `dormeredSurfaces` | value | `packages/archlang-3d` |
+| `dormeredSurfaces` | value | `packages/archlang-3d`, `test` |
 | `roofValleys` | value | `packages/archlang-3d`, `test` |
 
 ## `src/analyze/symmetry.ts`
