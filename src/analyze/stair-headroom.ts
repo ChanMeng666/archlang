@@ -50,6 +50,7 @@ import { flightEnd, isBlockStair, piecesOf, type RVertical, verticalsOf } from "
 import {
   type CarriedRoof,
   carrier,
+  dormered,
   type FloorLine,
   type PlanBox,
   type RoofLayers,
@@ -93,6 +94,12 @@ export interface StairUnderRoof {
    *  ends ({@link StairArrival.landing}) included; `bareReach` is the same without those two. */
   reach: number;
   bareReach: number;
+  /**
+   * Under a roof whose wall dormers rise through this floor, the most {@link reach} (`moved`) and {@link level}
+   * (`turned`) could be under one of them, were it as wide as the house: a limit, not a place found. The others leave
+   * the dormers out.
+   */
+  dormer?: { moved: number; turned: number };
   /** A landing at one of its ends lies farther along the slope than the stair itself, so a move there needs floor for it. */
   landsAlong: boolean;
   /** An overlapping opening extends beyond the stair and may need a separate adjustment. */
@@ -194,10 +201,13 @@ function shares(a: PlanBox, b: PlanBox): boolean {
 function least(c: CarriedRoof, q: PlanBox): number {
   charge(4 * (c.surfaces.length + c.strips.length));
   let m = Number.POSITIVE_INFINITY;
+  const steps = dormered(c);
   for (const { ring, z } of c.surfaces) {
     const [x0, y0, x1, y1] = [ring[0]!.x, ring[0]!.y, ring[2]!.x, ring[2]!.y];
     const [a0, b0, a1, b1] = [Math.max(q[0], x0), Math.max(q[1], y0), Math.min(q[2], x1), Math.min(q[3], y1)];
     if (a0 > a1 || b0 > b1) continue;
+    // Along a dormer's side two pieces touch at two heights: one the box only touches is not over it.
+    if (steps && !shares(q, [x0, y0, x1, y1])) continue;
     // The corners run clockwise from the least x and y, and the height varies along one axis: it is
     // linear between them, so the least over the part is at one of its corners.
     const at = (x: number, y: number): number => {
@@ -222,13 +232,19 @@ interface Section {
   at(u: number): number;
 }
 
-function sectionOf(c: CarriedRoof, k: 0 | 1): Section {
-  const pieces = c.surfaces.map(({ ring, z }): Section["pieces"][number] => [
+/** `c`'s section, its wall dormers left out, or `over` them: then the highest anywhere along the ridge, wherever it is. */
+function sectionOf(c: CarriedRoof, k: 0 | 1, over = false): Section {
+  const steps = dormered(c);
+  if (steps) charge(2 * c.surfaces.length);
+  const main = over || !steps ? c.surfaces : c.surfaces.filter((s) => !s.dormer);
+  const every = main.map(({ ring, z }): Section["pieces"][number] => [
     ring[0]![k ? "y" : "x"],
     ring[2]![k ? "y" : "x"],
     z[0]!,
     z[2]!,
   ]);
+  // Beside each dormer stands the same section again.
+  const pieces = steps ? [...new Map(every.map((p) => [p.join(), p])).values()] : every;
   const lo = Math.min(...pieces.map((p) => p[0]));
   const hi = Math.max(...pieces.map((p) => p[1]));
   // `b - len + len` can round past `b`: that near an outer end is on it.
@@ -309,6 +325,8 @@ function covered(layers: RoofLayers, c: CarriedRoof, box: PlanBox): boolean {
   const whole = (box[2] - box[0]) * (box[3] - box[1]);
   if (whole - Math.abs(ringArea2(inside)) / 2 > SLIVER) return false;
   if (c.junctions.some((j) => j[0] < j[2] && j[1] < j[3] && shares(box, j))) return false;
+  if (c.gaps) charge(4 * c.gaps.length);
+  if (c.gaps?.some((g) => shares(box, g))) return false;
   return !roofedOver(layers, c, box);
 }
 
@@ -399,9 +417,9 @@ export function readStairUnderRoof(
   const headed = deep > 0 ? boxed(span, landingAt(flight, edge)) : span;
   const landed = deep > 0 ? boxed(headed, landingAt(foot.flight, foot.edge)) : span;
   const inside = [c.box[slope] + c.halfWall, c.box[slope + 2]! - c.halfWall] as const;
-  const reachWith = (way: -1 | 1, under: PlanBox, within: PlanBox): number =>
+  const reachWith = (way: -1 | 1, under: PlanBox, within: PlanBox, of = section): number =>
     within[1 - square + 2]! - within[1 - square]! <= breadth
-      ? levelReach(section, way, extent(under), extent(within), inside)
+      ? levelReach(of, way, extent(under), extent(within), inside)
       : 0;
   const level: StairUnderRoof["level"] = ways.map((way) => {
     const bare = reachWith(way, span, span);
@@ -412,15 +430,17 @@ export function readStairUnderRoof(
     };
   });
   /** The best height moved across the slope, what is `under` the roof and what is `within` the walls each in its own bounds. */
-  const moved = (under: PlanBox, within: PlanBox): number => {
+  const moved = (under: PlanBox, within: PlanBox, of = section): number => {
     if (within[along + 2]! - within[along]! > breadth) return 0;
-    const least = Math.max(section.lo + head[slope] - under[slope], inside[0] + head[slope] - within[slope]);
+    const least = Math.max(of.lo + head[slope] - under[slope], inside[0] + head[slope] - within[slope]);
     const most = Math.min(
-      section.hi - (under[slope + 2]! - head[slope + 2]!),
+      of.hi - (under[slope + 2]! - head[slope + 2]!),
       inside[1] - (within[slope + 2]! - head[slope + 2]!),
     );
-    return reachOf(section, across, least, most - across);
+    return reachOf(of, across, least, most - across);
   };
+  const above = c.surfaces.some((s) => s.dormer) ? sectionOf(c, slope, true) : undefined;
+  const turned = above ? ways.reduce((m, way) => Math.max(m, reachWith(way, headed, landed, above)), 0) : 0;
   const bareReach = across === 0 ? level[0]!.bare : moved(span, span);
   const landsAlong = landed[slope] < span[slope] || landed[slope + 2]! > span[slope + 2]!;
   // A straight stair across the slope has its landings beside it: only the walls at its sides can stop those.
@@ -432,6 +452,7 @@ export function readStairUnderRoof(
     highest,
     reach: across === 0 ? level[0]!.height : landsAlong ? moved(headed, landed) : beside ? bareReach : 0,
     bareReach,
+    ...(above ? { dormer: { moved: across === 0 ? turned : moved(headed, landed, above), turned } } : {}),
     landsAlong,
     voidExtends: holesUsed.some((h) => h.x < span[0] || h.y < span[1] || h.x + h.w > span[2] || h.y + h.h > span[3]),
     wider: before > 0 || after > 0 || length(along) > breadth,
