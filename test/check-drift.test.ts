@@ -111,6 +111,30 @@ describe("regenerate (scripts/check-drift.ts)", () => {
     expect(await run()).toMatchObject({ drifted: ["out/c.txt"] });
   }, 30_000);
 
+  it.each(["out", "out/missing.txt", "out/A.txt", "OUT/b.txt"])(
+    "reports %s unless it names a regular file with the exact tracked spelling",
+    async (path) => {
+      repo();
+      const result = await regenerate({
+        root,
+        generators: [{ script: "gen:noop", artifacts: [path, "out/c.txt"] }],
+        scripts: {},
+        runChild: () => {},
+      });
+      expect(result.drifted).toEqual([path]);
+    },
+    30_000,
+  );
+
+  it("allows a missing file to be restored and a staged file to stay in sync", async () => {
+    repo();
+    rmSync(join(root, "out", "a.txt"));
+    writeFileSync(join(root, "src", "b.txt"), "staged");
+    generate("b");
+    execFileSync("git", ["add", "out/b.txt"], { cwd: root });
+    expect(await run()).toMatchObject({ drifted: [], inProcess: ["gen:a"], child: ["gen:b", "gen:c"] });
+  }, 30_000);
+
   it("refuses an in-process generator with no main()", async () => {
     repo();
     await expect(regenerate({ root, generators, scripts, load: async () => ({}), write: () => {} })).rejects.toThrow(

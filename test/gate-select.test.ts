@@ -321,6 +321,13 @@ describe("listedTrees", () => {
     expect([...listedTrees(`readdirSync(d); const p = "../src/index.js"`)]).toEqual([]);
   });
 
+  it("distinguishes directory arguments from filenames, labels and other trees", () => {
+    const code = 'readdirSync(join(ROOT, "packages")); readFileSync(join(ROOT, "src", "index.ts"));';
+    expect([...listedTrees(code)]).toEqual(["packages"]);
+    expect([...listedTrees('readdirSync("data"); const label = "src";')]).toEqual([]);
+    expect([...listedTrees('readdirSync(join(ROOT, "test", "fixtures"));')]).toEqual([]);
+  });
+
   it("takes the folders a git-ls-files pattern names", () => {
     const text = `execFileSync("git", ["ls-files"]); const SCANNED = /^(?:scripts\\/.+|(?:src|eval)\\/.+\\.ts|\\.claude\\/hooks\\/[^/]+)$/;`;
     expect([...listedTrees(text)].sort()).toEqual([".claude", "eval", "scripts", "src"]);
@@ -363,6 +370,36 @@ describe("treeGuards: the scanners no import reaches", () => {
   });
 
   const files = tracked();
+
+  it("finds a scan in a helper and leaves unrelated paths out of the source scan", () => {
+    const scripts = files_(treeGuards(ROOT, ["scripts/gen-doors.ts"], files));
+    expect(scripts).toContain("test/sync-main.test.ts");
+    const src = files_(treeGuards(ROOT, ["src/lint.ts"], files, Infinity, Infinity));
+    for (const name of ["dataset", "docs-page-meta", "docs-sync-list"])
+      expect(src).not.toContain(`test/${name}.test.ts`);
+  }, 30_000);
+
+  it("follows helper cycles once and never follows another test", () => {
+    const dir = mkdtempSync(join(tmpdir(), "gate-helpers-"));
+    try {
+      mkdirSync(join(dir, "test"));
+      const modules = {
+        "test/guard.test.ts": 'import "./bridge.js";',
+        "test/other.test.ts": 'import "./guard.test.js";',
+        "test/bridge.ts": 'import "./walk.js";',
+        "test/walk.ts": 'import "./bridge.js"; readdirSync("packages").map((f) => readFileSync(f));',
+      };
+      for (const [f, source] of Object.entries(modules)) writeFileSync(join(dir, f), source);
+      const guards = treeGuards(dir, ["packages/demo/src/x.ts"], Object.keys(modules));
+      expect(files_(guards)).toEqual(["test/guard.test.ts"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps this test's synthetic core import out of the gate's import graph", () => {
+    expect(guardImports(ROOT, "test/gate-select.test.ts").has("src/index.ts")).toBe(false);
+  });
 
   it("a changed test file wakes no-cli-spawn", () => {
     expect(files_(treeGuards(ROOT, ["test/cache.test.ts"], files))).toContain("test/no-cli-spawn.test.ts");
@@ -638,6 +675,53 @@ describe("planTests: what the gate runs for a change set", () => {
     expect(rule(["src/cli/commands-analyze.ts"], "test/lint-provenance.test.ts")).toBe("treeGuards");
     expect(rule(["scripts/gen-module-map.ts"], "test/no-replace-chain-escapers.test.ts")).toBe("treeGuards");
     expect(rule(["src/lint/rules/room-contents.ts"], "test/lint-room-contents.test.ts")).toBe("namedTests");
+  }, 30_000);
+
+  it("selects the workspace seam guard exactly once for a package change", () => {
+    const p = plan(["packages/mcp/src/server.ts"], []);
+    expect(p.picked.filter((f) => f === "test/workspace-seams.test.ts")).toHaveLength(1);
+  }, 30_000);
+
+  it("keeps the exact core test at the named cutoff in the multi-module roof change (#2238)", () => {
+    const changed = ["src/analyze/roof-valleys.ts", "src/analyze/headroom.ts", "src/analyze/dormer-at-wing.ts"];
+    const tests = [
+      "test/headroom-meter.test.ts",
+      "test/describe-headroom.test.ts",
+      "test/headroom-ridge-byte-identity.test.ts",
+      "test/headroom-warning-work.test.ts",
+      "test/dormer-at-wing.test.ts",
+      "packages/archlang-3d/test/roof-valleys.test.ts",
+      "test/roof-valleys.test.ts",
+    ];
+    const durations = Object.fromEntries(tests.map((f, i) => [f, i < 2 ? 1.1 : 1.4]));
+    const related = [...Array.from({ length: 301 }, (_, i) => `test/far-${i}.test.ts`), "test/roof-valleys.test.ts"];
+    const p = plan(changed, related, { max: 300, files: [...ALWAYS_GUARDS, ...tests], durations });
+    expect(p.picked).toContain("test/roof-valleys.test.ts");
+    expect(p.extras.filter((g) => g.rule === "namedTests")).toHaveLength(5);
+    expect(files_(namedTests([changed[0]], tests, durations))).toContain("test/roof-valleys.test.ts");
+  }, 30_000);
+
+  it("allows at most 25 distinct extras in total and keeps required guards", () => {
+    const changed = ["src/error-catalog.ts", "test/cache.test.ts", "scripts/gen-doors.ts", "docs/analysis.md"];
+    const candidates = Array.from({ length: 30 }, (_, i) => `test/pin-${i}.test.ts`);
+    const dir = mkdtempSync(join(tmpdir(), "gate-extras-"));
+    try {
+      copyGate(dir);
+      const corpusDir = "examples";
+      for (const f of candidates) writeFileSync(join(dir, f), `readdirSync("${corpusDir}"); digest();`);
+      const p = plan(changed, candidates, {
+        ROOT: dir,
+        files: [...ALWAYS_GUARDS, ...candidates, ...TEXT_GUARDS],
+        max: 0,
+        pinSecs: 100,
+      });
+      expect(p.extras).toHaveLength(25);
+      expect(new Set(p.picked).size).toBe(25);
+      expect(p.picked).toEqual(expect.arrayContaining([...ALWAYS_GUARDS, FIX_TEXTS, OPAQUE_GUARD]));
+      expect(p.total).toBe(30 + ALWAYS_GUARDS.length + 2);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   }, 30_000);
 
   it("keeps each extra under its own cap whatever the change set", () => {
@@ -1137,6 +1221,13 @@ describe("the picks survive a table 1.3 times costlier (a frozen table and file 
   const related = pinGuards.map((g) => g.file);
   const misses = (durations: Record<string, number>): string[] =>
     budgetMisses({ ROOT: dir, files: [...files, ...named], durations, related, exampleGuards: pinGuards });
+
+  it("compares the refresh picks to independent expectations, including every trigger", () => {
+    expect(BUDGET_PICKS).toEqual({ scanners: SCANNERS, named: NAMED, pins: PINS, pinsFrom: "src/lint.ts" });
+    expect(SCANNERS).not.toBe(BUDGET_PICKS.scanners);
+    expect(NAMED).not.toBe(BUDGET_PICKS.named);
+    expect(PINS).not.toBe(BUDGET_PICKS.pins);
+  });
 
   it("budgetMisses (the refresh's live check) finds nothing on the frozen table, at either scale", () => {
     expect(BUDGET_SCALES).toEqual([1, 1.3]);
