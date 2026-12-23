@@ -147,7 +147,7 @@ plan "Corner Café & Bakery" {
 
   # ---- WCs ---------------------------------------------------------------------------------
   furniture wc against r_wc_acc.left offset 2300 in r_wc_acc
-  furniture basin against r_wc_acc.bottom offset 1600 in r_wc_acc
+  furniture basin against r_wc_acc.bottom offset 1300 size 600x350 in r_wc_acc
   furniture wc against r_wc.bottom offset 800 in r_wc
   furniture basin against r_wc.left offset 1500 in r_wc
 
