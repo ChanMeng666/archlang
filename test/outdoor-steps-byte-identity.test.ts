@@ -4,7 +4,7 @@
  * before the clause existed.
  *
  * The digests are {@link allStoreysDigestWithDiagnostics} (every storey's SVG, `describe()` and `lint()`, plus
- * `compile().diagnostics`), measured against `src/` at `ee473cf` (`main` without the clause) by this very digest
+ * `compile().diagnostics`), measured against `src/` at `dfb2a8d` (`main` without the clause) by this very digest
  * body and these very rows: every plan under `examples/` and `test/fixtures/` that draws an `outdoor`, then
  * `test/tables/outdoor-steps-plans.ts`, whose programs use the clause's four words as names of their own.
  *
@@ -32,9 +32,9 @@ const BASELINE: [digest: string, row: string][] = [
   ["b9ef5206f792cf84fac58334e3cb8ec22309318c809ee5b07bf60e5509671442", "examples/courtyard-house.arch"],
   ["d2e64d738d6b768b9ffe27dd4ae6546ee1753bc4d97cac71137541683c00f68c", "examples/garden-house.arch"],
   ["96602d892eb43b05ede4aae195ed151e02c53d60a301d1f572d64884157ac6c4", "examples/hillside-villa.arch"],
-  ["15eb69489581feb1b6dc341d585c0463c242c1fc8c7d0ab14dd42bb03f433592", "examples/showcase/cafe-bakery.arch"],
-  ["34ea0345d28523ceb8cdf554662de63b03b7985d77de2d49722429f4e2327b8e", "examples/showcase/city-apartment.arch"],
-  ["330b84582334d113273974902de3091c62b490d254a2a2593701551a1fbde3d9", "examples/showcase/courtyard-home.arch"],
+  ["86c46b0f9a0f6a659dac7e18c7c0e874cedb527107fcfe364f1431d8f7a48c60", "examples/showcase/cafe-bakery.arch"],
+  ["cb47d9a5cb192da53a53b91ee1ac72691bcf3efcf215ab47ed7c1f90929fb67d", "examples/showcase/city-apartment.arch"],
+  ["95042c997c82717fa2ae9ad664ae9828b228ed71b867c83020307824a40f91f4", "examples/showcase/courtyard-home.arch"],
   ["b30109efca34fac918ac34df42c611f005c8ebb42093fc46f2c004d83b57631a", "examples/showcase/drafting-sheets.arch"],
   [
     "7f28799e13cc9570adc2571f9d7e87d39bca30ea73140c5dce2b20217cd3c1e7",
@@ -69,7 +69,7 @@ const BASELINE: [digest: string, row: string][] = [
   ["4c4b7093f6ec6d185dec080d2f8f57cde2ef054697814f4cd9f635f09fc87736", "examples/showcase/kit-of-parts.arch"],
   ["4c4b7093f6ec6d185dec080d2f8f57cde2ef054697814f4cd9f635f09fc87736", "examples/showcase/kit-of-parts.inline.arch"],
   ["fea2963c3ded2b7ab068626ecc150591d444a7eec93fd1f2e1b651baf04fcad7", "examples/showcase/library-pavilion.arch"],
-  ["bb22ad57122a4acb0f3c842ba99ce5caf450892411de08baf5d2f66915903517", "examples/showcase/renovation.arch"],
+  ["848a7c7dd640740fda8d7ae029e2ccb2a199f2650e6c4f439c3288100c05a102", "examples/showcase/renovation.arch"],
   ["662f32808d4200ddbb586ef41000f848ac6f3cb9bd060b765cd10ba4d70757cd", "examples/showcase/riverside-house.arch"],
   ["16d6229c3762f1c29d4596a0ac195d99d07ef5d77925755cf1ef9a0a185e21bb", "examples/showcase/row-houses.arch"],
   ["31fdd59ab04ca85d828cca8c71577ac843d08fd4696ee55486890d7b75eb9134", "test/fixtures/sheet-text/sheet-text.arch"],
