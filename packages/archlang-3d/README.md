@@ -84,7 +84,8 @@ and assumptions still describe the whole build, so `--strict` also refuses for a
 storey. `-f scene3d` needs all storeys because a roof can extend from one storey into another.
 
 What a plan does not state is assumed, and `--json` lists each value under `assumptions`. Doors are
-closed unless you pass `--doors plan`. This is a preview of the plan, not a design or construction
+closed unless you pass `--doors plan`, which opens them as the plan draws them: a hinged or double
+door at its swing, a sliding, barn or pocket door at its `open`. Bifold and garage doors stay closed. This is a preview of the plan, not a design or construction
 document.
 
 `npx archlang3d --version` prints the installed version. `npx archlang3d manifest --json` lists every command and flag, and `npx archlang3d schema scene3d`
@@ -123,9 +124,11 @@ the roof. The sheet assumes a flat roof over the top storey's wall footprint whe
 It lies at the storey height, or on the walls where all of them are lower. A flat `roof overhang` you write
 lies on the wall it follows. A flat `roof polygon` lies at the storey height when a column, or a wall without
 a `height` of its own, stands under its outline. Otherwise it takes the height that the greatest length of
-wall inside the outline has. Lengths that differ by no more than the walls are thick are a tie, and the lower
-height is taken. A chimney never counts; without any wall the roof lies at the storey height. `assumptions`
-says which it was (`roof-flat-height`). A taller wall goes through a flat roof, and a closed chimney opens it.
+wall inside the outline has, taken along each wall's own line. Lengths within 1 mm of each other are a tie,
+and the lower height is taken. A wall counts when more of it lies inside than the storey's thickest wall is
+thick (and 1 mm for rounding), or all of it: less is a neighbour that ends in a shared corner. A chimney never
+counts. Without any wall the roof lies at the storey height. `assumptions` says which it was
+(`roof-flat-height`). A taller wall goes through a flat roof, and a closed chimney opens it.
 When at least one roof has planes and the roofs together cover less than half the footprint, the assumed
 flat roof covers the footprint outside those planes and stays over walls that keep the storey height.
 Under a declared plane, including one carried from below, the flat roof leaves rooms, walls cut by the

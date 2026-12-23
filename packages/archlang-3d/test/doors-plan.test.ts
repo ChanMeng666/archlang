@@ -2,7 +2,8 @@
  * `--doors plan` (card A7; plan Q11): each swinging leaf stands at the pose the plan draws instead
  * of closed. On the whole corpus: every vertex of every swung leaf lies inside the quarter-disc the
  * core's `doorLeaves` gives that leaf (a probe on each corpus door), at the door's own heights; every
- * shell stays closed; a kind that sweeps no leaf keeps its closed panel and is ledgered; only door
+ * shell stays closed; a bifold or garage door keeps its closed panel and is ledgered (a door that
+ * slides stands at its `open`: card RM9.145, `doors-slide.test.ts`); only door
  * nodes move; the replay's event table (its timing) is the closed build's; and the default build is
  * the closed one, byte for byte (the laneway pins in `mesh.test.ts`, `glb.test.ts` and
  * `replay.test.ts` hold it to the bytes). glTF-Validator on the swung GLBs is in `e2e/glb.e2e.ts`.
@@ -133,16 +134,24 @@ describe("--doors plan on the corpus", () => {
       expect(closed.assumptions.some((a) => a.rule === "door-leaf-through-wall")).toBe(false);
   });
 
-  it("a kind that sweeps no leaf keeps its closed panel, ledgered; the pose is a user parameter", () => {
+  it("a kind that neither swings nor slides keeps its closed panel, ledgered; the pose is a user parameter", () => {
     const kinds = new Map<string, number>();
     for (const { n, scene, closed, plan } of corpus) {
       for (const { lv, o } of doorsOf(scene)) {
         const kind = o.doorKind ?? "hinged";
-        kinds.set(
-          `${kind}:${o.leaves ? "swung" : "closed"}`,
-          (kinds.get(`${kind}:${o.leaves ? "swung" : "closed"}`) ?? 0) + 1,
-        );
+        const key = `${kind}:${o.leaves ? "swung" : o.open !== undefined ? "slid" : "closed"}`;
+        kinds.set(key, (kinds.get(key) ?? 0) + 1);
         if (o.leaves) continue;
+        if (o.open !== undefined) {
+          // Card RM9.145: it stands at its `open`, so it is not ledgered as left closed.
+          const own = plan.nodes.filter((x) => x.kind === "door" && x.level === lv.level && x.id === o.id);
+          expect(own.filter((x) => x.extras.pose === "plan").length, `${n} ${o.id}`).toBeGreaterThan(0);
+          expect(
+            plan.assumptions.some((a) => a.rule === "door-pose-plan-no-swing" && a.id === o.id),
+            `${n} ${o.id}`,
+          ).toBe(false);
+          continue;
+        }
         expect(nodeOf(plan, lv.level, o.id), `${n} ${o.id}`).toEqual(nodeOf(closed, lv.level, o.id));
         expect(
           plan.assumptions.some((a) => a.rule === "door-pose-plan-no-swing" && a.id === o.id),
@@ -157,11 +166,15 @@ describe("--doors plan on the corpus", () => {
         rule: "door-pose-plan",
       });
     }
-    // Only hinged and double doors swing; sliding, barn, bifold, pocket and garage stay closed.
+    // Hinged and double doors swing; sliding, glazed sliding, barn and pocket doors slide (card
+    // RM9.145); bifold and garage doors stay closed.
     for (const k of kinds.keys()) {
       const [kind, pose] = k.split(":");
-      expect(pose, k).toBe(kind === "hinged" || kind === "double" ? "swung" : "closed");
+      const want =
+        kind === "hinged" || kind === "double" ? "swung" : kind === "bifold" || kind === "garage" ? "closed" : "slid";
+      expect(pose, k).toBe(want);
     }
+    expect([...kinds.keys()].filter((k) => k.endsWith(":slid")).length).toBeGreaterThan(0);
     expect([...kinds.keys()].filter((k) => k.endsWith(":closed")).length).toBeGreaterThan(0);
     expect(kinds.get("double:swung") ?? 0).toBeGreaterThan(0);
   });
@@ -183,7 +196,10 @@ describe("--doors plan on the corpus", () => {
     const lane = corpus.find((c) => c.n === "laneway-house.arch");
     const old = structuredClone(lane?.scene) as Scene3D;
     for (const lv of old.levels)
-      for (const o of lv.openings) if (o.leaves) o.leaves = o.leaves.map((l) => [l[0], l[1]]);
+      for (const o of lv.openings) {
+        if (o.leaves) o.leaves = o.leaves.map((l) => [l[0], l[1]]);
+        delete o.open; // written since card RM9.145
+      }
     const m = buildMesh(old, { doors: "plan" });
     expect(m.nodes.filter((x) => x.kind === "door")).toEqual(lane?.closed.nodes.filter((x) => x.kind === "door"));
     const ledgered = m.assumptions.filter((a) => a.rule === "door-pose-plan-no-swing").map((a) => a.id);
@@ -222,7 +238,9 @@ describe("a `door glazed_sliding`", () => {
   const built = (kind: string) => {
     const r = adaptPlan(plan(kind));
     if (!r.ok) throw new Error(r.refusal.code);
-    return { scene: r.scene, mesh: buildMesh(r.scene, { doors: "plan" }) };
+    // The closed door (this built with `doors: "plan"` while that left a sliding door closed; its open
+    // panels are `doors-slide.test.ts`'s since card RM9.145).
+    return { scene: r.scene, mesh: buildMesh(r.scene) };
   };
 
   /** Door `t`'s leaf nodes: every node of it but its trim (`lining`, `casing`), in key order. */
@@ -234,7 +252,7 @@ describe("a `door glazed_sliding`", () => {
     const glazed = built("glazed_sliding");
     const sliding = built("sliding");
     expect(checkScene(glazed.scene).ok).toBe(true);
-    // The pane and the frame, each carrying the kind and the closed pose (no swing to pose).
+    // The pane and the frame, each carrying the kind and the closed pose.
     const own = doorNodes(glazed.mesh);
     expect(own.map((n) => n.part)).toEqual(["frame", "glass"]);
     for (const n of own) expect(n.extras).toMatchObject({ door_kind: "glazed_sliding", pose: "closed" });

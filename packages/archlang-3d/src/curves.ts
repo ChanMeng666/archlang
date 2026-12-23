@@ -7,7 +7,7 @@
  * share every vertex. A floor's curves are cut at absolute angles instead (`floorCircleRing`,
  * `floorRingOfEdges`), so two floors along one curve share every vertex. Pure and deterministic.
  */
-import type { Arc, EdgeLoop } from "@chanmeng666/archlang";
+import type { Arc, EdgeLoop, RWall } from "@chanmeng666/archlang";
 import type { Point, Ring } from "./walls/ownership.js";
 
 export const DEFAULT_CURVE_TOL_MM = 2;
@@ -29,6 +29,15 @@ function arcPoints(arc: Arc, tol: number): Point[] {
     out.push({ x: arc.center.x + arc.r * Math.cos(t), y: arc.center.y + arc.r * Math.sin(t) });
   }
   return out;
+}
+
+/** A wall's centreline: its points, each arc to the chord tolerance, a closed wall's back at its first point. */
+export function tessellateLine(wall: Pick<RWall, "points" | "arcs" | "closed">, tol: number): Point[] {
+  const ends = wall.closed ? [...wall.points, ...wall.points.slice(0, 1)] : wall.points;
+  return ends.flatMap((p, k) => {
+    const arc = k + 1 < ends.length ? wall.arcs?.[k] : undefined;
+    return arc ? arcPoints(arc, tol) : [p];
+  });
 }
 
 /** Closed loops → rings, lines as they are, arcs to the chord tolerance. */

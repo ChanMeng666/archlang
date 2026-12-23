@@ -1,17 +1,17 @@
 /**
  * `.arch` source → Scene3D, or a NAMED refusal. The one input path is the core's
  * `resolvePlan(source, { world })` (ADR 0031): parse → link → resolve, so imported and placed
- * content is present. Three facts the resolved plan keeps only in underscore fields come from the
+ * content is present. Four facts the resolved plan keeps only in underscore fields come from the
  * core's other public outputs, and only for a plan that needs them: a reflected piece's `mirror`
- * (Plan JSON, `mirroredIds`), a storey's `slab` (`describe()`, `authoredSlabs`) and the wall a flat
- * `roof overhang` follows (`describe()`, `followedWalls`). A plan the
+ * (Plan JSON, `mirroredIds`), a reflected sliding door's (its drawing, `mirroredDoors`), a storey's `slab`
+ * (`describe()`, `authoredSlabs`) and the wall a flat `roof overhang` follows (`describe()`, `followedWalls`). A plan the
  * core does not resolve, or one with nothing to raise, is refused with a code and the reason;
  * nothing is guessed.
  */
 import * as core from "@chanmeng666/archlang";
-import type { Diagnostic, PlanNode, RWall, World } from "@chanmeng666/archlang";
+import type { Diagnostic, PlanNode, Point, RDoor, RWall, World } from "@chanmeng666/archlang";
 import { assetFor, isHandedAsset } from "../mesh/t0.js";
-import { assembleScene, type Storey } from "../scene3d/build.js";
+import { assembleScene, isBypass, type Storey } from "../scene3d/build.js";
 import type { MixedHeightJoint } from "../walls/ownership.js";
 import { type FloorOverlap, floorOverlaps } from "../scene3d/overlap.js";
 import type { Scene3D } from "../scene3d/types.js";
@@ -98,16 +98,39 @@ export function authoredSlabs(
   return levels.map((n) => d.levels?.find((l) => l.level === n)?.heights?.slab);
 }
 
-/** Whether any storey draws a roof without a slope, whose height is that of the wall it follows, if any. */
-const hasFlatRoof = (storeys: readonly Storey[]): boolean =>
-  storeys.some((s) => s.ir.elements.some((e) => e.kind === "roof" && !e.surfaces?.length));
+/**
+ * Whether any storey keeps a flat roof that follows a wall: written `roof overhang`, without a slope and not
+ * `status demolish`. The parsed statement tells the form, found by its span as in {@link writtenHeights}; where
+ * two files of one plan give two roofs the same span, a `roof polygon` may count too, which costs a question and
+ * changes no answer.
+ */
+export function followsWall(plan: PlanNode | undefined, storeys: readonly Storey[]): boolean {
+  const flat = storeys.flatMap((s) =>
+    s.ir.elements.filter((e) => e.kind === "roof" && !e.surfaces?.length && e.status !== "demolish"),
+  );
+  if (flat.length === 0) return false;
+  const at = new Set(flat.map((r) => (r.span ? `${r.span.start}:${r.span.end}` : "")));
+  // Nothing says how a roof without its span was written, so the core is asked.
+  if (at.has("")) return true;
+  const seen = new Set<object>();
+  const work: unknown[] = [plan];
+  while (work.length > 0) {
+    const v = work.pop();
+    if (typeof v !== "object" || v === null || seen.has(v)) continue;
+    seen.add(v);
+    const n = v as { kind?: unknown; overhang?: unknown; span?: { start: number; end: number } };
+    if (n.kind === "roof" && n.overhang !== undefined && n.span && at.has(`${n.span.start}:${n.span.end}`)) return true;
+    for (const x of v instanceof Map ? v.values() : Object.values(v)) work.push(x);
+  }
+  return false;
+}
 
 /**
  * Per storey (by level number, in `levels` order), the wall each `roof overhang` follows, by the roof's id
  * (card RM9.417), read from the core's public `describe()` (`depends`: a roof's `hostWallId`, the wall the
  * plan names or the core infers). The resolved plan's own copy is an underscore field, outside the core's
  * promise (ADR 0031), so it is not read, and the roof's ring alone cannot tell: it may run parallel to more
- * walls than one. A `roof polygon` follows none. Called only for a plan with a flat roof.
+ * walls than one. A `roof polygon` follows none. Called only where {@link followsWall} says so.
  */
 export function followedWalls(
   source: string,
@@ -123,6 +146,59 @@ export function followedWalls(
       ),
     );
   });
+}
+
+/**
+ * Per storey, the ids of the `sliding` and `glazed_sliding` doors a `place` reflects (card RM9.145):
+ * their two panels swap tracks. The core's drawing says it (`toScene`, each node under its element's
+ * id): it draws the fixed panel first, on the track `slide` times the wall's normal unless the door is
+ * reflected. Plan JSON says it too, but refuses some plans that place mirrored storeys
+ * (`E_JSON_DERIVED_IN_INSTANCE`). Only those doors are drawn, on a bare sheet, so the cost is theirs
+ * whatever else the storey holds. `null` (unknown) where a door's panels are not found in the drawing.
+ * Called only for a plan that has such a door and writes a `mirror` (`writesMirror`); every other plan
+ * reflects no door.
+ */
+export function mirroredDoors(storeys: readonly Storey[]): Array<ReadonlySet<string> | null> {
+  return storeys.map(({ ir }) => {
+    const doors = ir.elements.filter((e): e is RDoor => e.kind === "door" && isBypass(e));
+    const ids = new Set<string>();
+    if (doors.length === 0) return ids;
+    // Each door carries its own host, so it draws the same with nothing else on the page. These are
+    // the fields `ResolvedPlan` requires; `_heightsAuthored` is handed on for its type, never read.
+    const { name, units, grid, north, storeyHeight, elevation, _heightsAuthored } = ir;
+    const base = { name, units, grid, north, storeyHeight, elevation, _heightsAuthored };
+    const bare = { ...base, walls: [], elements: doors };
+    const panels = new Map<string, Point[]>();
+    for (const n of core.toScene(bare, { annotate: true }).nodes) {
+      if (n.elementId === undefined || panels.has(n.elementId)) continue;
+      if (n.prim.t === "polygon" && n.paint.stroke !== undefined) panels.set(n.elementId, n.prim.pts);
+    }
+    for (const d of doors) {
+      // A door on no wall cuts none, so the scene has no opening for it.
+      if (!d.host) continue;
+      const s = core.doorSwing({ at: d.at, width: d.width, hinge: "left", swing: "in", host: d.host });
+      const fixed = panels.get(d.id);
+      if (!s || !fixed) return null;
+      const [ux, uy] = [s.farJamb.x - s.hinge.x, s.farJamb.y - s.hinge.y];
+      const side = fixed.reduce((m, p) => m + (p.y - s.hinge.y) * ux - (p.x - s.hinge.x) * uy, 0);
+      if (side > 0 !== (d.slide === "right")) ids.add(d.id);
+    }
+    return ids;
+  });
+}
+
+/** Whether the parsed plan, its components and imports included, writes a `mirror` anywhere. */
+export function writesMirror(plan: PlanNode | undefined): boolean {
+  const seen = new Set<object>();
+  const work: unknown[] = [plan];
+  while (work.length > 0) {
+    const v = work.pop();
+    if (typeof v !== "object" || v === null || seen.has(v)) continue;
+    seen.add(v);
+    if ("mirror" in v && v.mirror !== undefined) return true;
+    for (const x of v instanceof Map ? v.values() : Object.values(v)) work.push(x);
+  }
+  return false;
 }
 
 /** A wall statement: its place in its source and its category. */
@@ -218,8 +294,15 @@ export function adaptPlan(source: string, opts: AdaptOptions = {}): AdaptResult 
         core.describe(source, { world: opts.world, facts: ["headroom"] }).levels?.map((l) => l.headroom),
       ...(opts.curveTolMm !== undefined ? { curveTolMm: opts.curveTolMm } : {}),
       ...(hasHanded(storeys) ? { mirrored: mirroredIds(source, opts.world, storeys.length) } : {}),
+      ...(storeys.some((s) => s.ir.elements.some((e) => e.kind === "door" && isBypass(e)))
+        ? {
+            mirroredDoors: writesMirror(res.plan ?? undefined)
+              ? mirroredDoors(storeys)
+              : storeys.map(() => new Set<string>()),
+          }
+        : {}),
       heightAuthored: writtenHeights(res.plan ?? undefined),
-      ...(hasFlatRoof(storeys)
+      ...(followsWall(res.plan ?? undefined, storeys)
         ? {
             roofWalls: followedWalls(
               source,
