@@ -346,7 +346,23 @@ function unroofed(
       // solids actually drawn and the planes over them, with shared coverage counted once.
       const cover = solids
         .filter((s) => s.kind === "roof" && s.level === level.level)
-        .map(({ rings }) => ({ outer: rings[0] as Pt[], holes: rings.slice(1) }));
+        .map(({ rings }): Polygon => ({ outer: rings[0] as Pt[], holes: rings.slice(1) }));
+      // Where a wall goes through a flat slab the wall stands, and what is inside a chimney with it (card RM9.417).
+      const through = new Set(
+        rows.flatMap((a) =>
+          a.rule === "wall-through-roof" && a.field === `top_mm(L${level.level})` && "roof" in (a.value as object)
+            ? [a.id]
+            : [],
+        ),
+      );
+      const opened = new Set(
+        rows.flatMap((a) => {
+          const v = a.rule === "roof-opened-for-chimney" ? (a.value as { level: number; wall: string }) : undefined;
+          return v?.level === level.level ? [v.wall] : [];
+        }),
+      );
+      for (const w of level.walls)
+        if (through.has(w.id)) cover.push(...w.footprint.map((p) => (opened.has(w.id) ? { outer: p.outer } : p)));
       const rooms = level.floors
         .filter((f) => {
           const planes = roofs

@@ -1,9 +1,10 @@
 /**
  * `.arch` source → Scene3D, or a NAMED refusal. The one input path is the core's
  * `resolvePlan(source, { world })` (ADR 0031): parse → link → resolve, so imported and placed
- * content is present. Two facts the resolved plan keeps only in underscore fields come from the
+ * content is present. Four facts the resolved plan keeps only in underscore fields come from the
  * core's other public outputs, and only for a plan that needs them: a reflected piece's `mirror`
- * (Plan JSON, `mirroredIds`), a reflected sliding door's (its drawing, `mirroredDoors`) and a storey's `slab` (`describe()`, `authoredSlabs`). A plan the
+ * (Plan JSON, `mirroredIds`), a reflected sliding door's (its drawing, `mirroredDoors`), a storey's `slab`
+ * (`describe()`, `authoredSlabs`) and the wall a flat `roof overhang` follows (`describe()`, `followedWalls`). A plan the
  * core does not resolve, or one with nothing to raise, is refused with a code and the reason;
  * nothing is guessed.
  */
@@ -95,6 +96,56 @@ export function authoredSlabs(
 ): Array<number | undefined> {
   const d = core.describe(source, world ? { world } : {});
   return levels.map((n) => d.levels?.find((l) => l.level === n)?.heights?.slab);
+}
+
+/**
+ * Whether any storey keeps a flat roof that follows a wall: written `roof overhang`, without a slope and not
+ * `status demolish`. The parsed statement tells the form, found by its span as in {@link writtenHeights}; where
+ * two files of one plan give two roofs the same span, a `roof polygon` may count too, which costs a question and
+ * changes no answer.
+ */
+export function followsWall(plan: PlanNode | undefined, storeys: readonly Storey[]): boolean {
+  const flat = storeys.flatMap((s) =>
+    s.ir.elements.filter((e) => e.kind === "roof" && !e.surfaces?.length && e.status !== "demolish"),
+  );
+  if (flat.length === 0) return false;
+  const at = new Set(flat.map((r) => (r.span ? `${r.span.start}:${r.span.end}` : "")));
+  // Nothing says how a roof without its span was written, so the core is asked.
+  if (at.has("")) return true;
+  const seen = new Set<object>();
+  const work: unknown[] = [plan];
+  while (work.length > 0) {
+    const v = work.pop();
+    if (typeof v !== "object" || v === null || seen.has(v)) continue;
+    seen.add(v);
+    const n = v as { kind?: unknown; overhang?: unknown; span?: { start: number; end: number } };
+    if (n.kind === "roof" && n.overhang !== undefined && n.span && at.has(`${n.span.start}:${n.span.end}`)) return true;
+    for (const x of v instanceof Map ? v.values() : Object.values(v)) work.push(x);
+  }
+  return false;
+}
+
+/**
+ * Per storey (by level number, in `levels` order), the wall each `roof overhang` follows, by the roof's id
+ * (card RM9.417), read from the core's public `describe()` (`depends`: a roof's `hostWallId`, the wall the
+ * plan names or the core infers). The resolved plan's own copy is an underscore field, outside the core's
+ * promise (ADR 0031), so it is not read, and the roof's ring alone cannot tell: it may run parallel to more
+ * walls than one. A `roof polygon` follows none. Called only where {@link followsWall} says so.
+ */
+export function followedWalls(
+  source: string,
+  world: World | undefined,
+  levels: readonly number[],
+): Array<ReadonlyMap<string, string>> {
+  const d = core.describe(source, { ...(world ? { world } : {}), facts: ["depends"] });
+  return levels.map((n) => {
+    const depends = d.levels ? d.levels.find((l) => l.level === n)?.depends : d.depends;
+    return new Map(
+      (depends?.elements ?? []).flatMap(
+        (e): Array<[string, string]> => (e.kind === "roof" && e.hostWallId !== undefined ? [[e.id, e.hostWallId]] : []),
+      ),
+    );
+  });
 }
 
 /**
@@ -251,6 +302,15 @@ export function adaptPlan(source: string, opts: AdaptOptions = {}): AdaptResult 
           }
         : {}),
       heightAuthored: writtenHeights(res.plan ?? undefined),
+      ...(followsWall(res.plan ?? undefined, storeys)
+        ? {
+            roofWalls: followedWalls(
+              source,
+              opts.world,
+              storeys.map((s) => s.level),
+            ),
+          }
+        : {}),
       ...(res.plan?.datum ? { datumLevel: res.plan.datum.level } : {}),
       // Only a plan whose `level` blocks write a `slab` asks the core for its values (card RM6.1b).
       ...(res.plan && core.levelBlocks(res.plan).some((b) => b.slab !== undefined)
