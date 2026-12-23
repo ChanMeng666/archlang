@@ -125,6 +125,7 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   E_ROOF_PLACEMENT: "Move the `roof` line out to the plan body (or into the `level` block it belongs to).",
   E_ROOF_POLY_DEGENERATE: "Give at least three vertices that actually turn a corner.",
   E_ROOF_SELF_INTERSECT: "Reorder the vertices, or reduce the overhang — or state the outline explicitly with `roof polygon …`.",
+  E_ROOF_SIDE: "Name one of the two sides the ridge separates (`up`/`down` with `ridge x`, `left`/`right` with `ridge y`), each at most once and only after a `ridge`; where the two planes would meet outside the walls, bring their `eaves` closer or change a `pitch`.",
   E_ROOF_WALL: "Check the id, give the wall a `close` so its points form a ring, or name a wall that stays.",
   E_ROOF_WINDOW_FACE: "Move the window, or make it smaller, so its footprint stays in one face between the ridge, the hips and the outline; give it a positive `width` and `length`.",
   E_ROOF_WINDOW_HOST: "Write the window on the storey of a roof that declares planes (`ridge`, `rise` or `edges`), and where two roofs overlap name its host with `roof <id>`. A window that comes out with its roof is `status demolish`, as the roof is.",

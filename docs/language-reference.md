@@ -2910,13 +2910,15 @@ patch that would reach the room instead gives `roof-not-carried` in both facts a
 ```
 roof overhang <mm> [wall <id>] (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]
 roof polygon (x,y) … (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>]
+     # after a `ridge`, for a side with values of its own:
+     [up|down|left|right [pitch <deg>] [eaves <mm>] [ceiling <mm>]]…
 ```
 
 - The clauses stay on the roof's line. A clause word followed by `=` or `(` starts a statement
   instead (`flat = 2`, `ridge(1000)`), so write a height as `eaves 2000 + 400`, not
   `eaves (2000 + 400)`.
-- `ridge x|y` is a symmetric gable whose ridge runs along that axis, midway between the two faces
-  parallel to it. `rise <side>` is a mono-pitch rising toward that side of the page.
+- `ridge x|y` is a gable whose ridge runs along that axis. The two sides are alike, with the ridge
+  midway between the two faces parallel to it, unless a side is given values of its own (below). `rise <side>` is a mono-pitch rising toward that side of the page.
 - `pitch` is in degrees, strictly between 0 and 90. The rise over run is `tan(pitch)` with its
   float noise dropped at 15 significant digits, so 45° rises exactly 1 mm per mm.
 - `eaves` is the plane's height at its support line: the bearing walls' outer face on the
@@ -2955,6 +2957,40 @@ plan "Gable room" {
   roof overhang 500 ridge y pitch 45 eaves 600 ceiling 500
 }
 ```
+
+**Two unlike sides.** A gable's two sides often differ: a dwarf wall under one eave and a full
+storey under the other, or a shallower pitch on one side. Write the common values first, then a
+side word and what is different there.
+
+- The word names a side of the page, as `rise` does: `ridge x` has `up` and `down`, `ridge y` has
+  `left` and `right`. At least one of `pitch`, `eaves` and `ceiling` follows, in that order. What a
+  side leaves out keeps the common value. `polygon` takes the side words too, without `ceiling`.
+- The ridge is where the two planes meet, which is no longer midway. It must fall between the
+  bearing walls' outer faces (a `polygon`'s own edges).
+- `flat` belongs to both sides. A side whose `ceiling` equals `flat` has no slope: the level
+  ceiling runs on to its wall. Without `flat`, the two linings rise to a ridge of their own, which
+  need not stand under the roof's.
+- Each side's lining is parallel to its own plane. A common `slope` applies to both sides.
+- Only the merged values are checked, so a common `ceiling` equal to `flat` is fine when the other
+  side is lower. A side `ceiling` needs a common one.
+
+```arch
+plan "Attic with one dwarf wall" {
+  units mm
+  wall id=shell exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+  room id=attic at (0,0) size 9000x7000 label "Attic" uses bedroom
+  door at (3000,0) width 900
+  window at (0,3500) width 1200
+  roof overhang 400 ridge x pitch 37 eaves 1250 ceiling 1340 flat 2240 up pitch 25 eaves 2500 ceiling 2240
+}
+```
+
+To the south the lining rises from a 1.34 m kneewall to the collar at 2.24 m; to the north the
+collar runs level to the wall. The ridge stands at y ≈ 3347 instead of 3500.
+
+[`E_ROOF_SIDE`](error-codes.md#e_roof_side) at the side word refuses a side the ridge does not
+have, a side named twice, a side after `rise` or `edges`, and two planes that would not meet
+between the walls. A wrong value keeps its own code, at that side's clause.
 
 **Faces by edge.** Both outlines take `edges`. Use four `eave` words for a hip roof on a
 rectangle, or alternate `eave` and `verge` for a gable. The gable ridge runs parallel to the eaves.

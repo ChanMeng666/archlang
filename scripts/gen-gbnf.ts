@@ -733,7 +733,15 @@ function rules(): [string, string][] {
     ["roof-overhang", `"overhang" ws expr ( rws "wall" rws ref )?`],
     ["roof-polygon", `"polygon" ws point ws point ws point ( ws point )*`],
     ["roof-edges", `"edges" ( rws ( ${litAlt(ROOF_EDGE_WORDS)} ) )+ rws roof-pitch`],
-    ["roof-slope", `( "ridge" rws ( "x" | "y" ) | "rise" rws ( "up" | "down" | "left" | "right" ) ) rws roof-pitch`],
+    [
+      "roof-slope",
+      `"ridge" rws ( "x" rws roof-pitch ( rws ( "up" | "down" ) rws roof-side )* | "y" rws roof-pitch ( rws ( "left" | "right" ) rws roof-side )* ) | "rise" rws ( "up" | "down" | "left" | "right" ) rws roof-pitch`,
+    ],
+    // A side's own values after a gable's common ones: at least one of the three, in this order.
+    [
+      "roof-side",
+      `"pitch" ws expr ( rws "eaves" ws expr )? ( rws "ceiling" ws expr )? | "eaves" ws expr ( rws "ceiling" ws expr )? | "ceiling" ws expr`,
+    ],
     [
       "roof-pitch",
       `"pitch" ws expr ( rws "eaves" ws expr )? ( rws "ceiling" ws expr ( rws "slope" ws expr )? ( rws "flat" ws expr )? )?`,

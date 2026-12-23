@@ -69,6 +69,7 @@ export const CODE_TOPICS: Readonly<Record<string, readonly string[]>> = {
   E_ROOF_PLACEMENT: ["roof"],
   E_ROOF_POLY_DEGENERATE: ["roof"],
   E_ROOF_SELF_INTERSECT: ["roof"],
+  E_ROOF_SIDE: ["roof"],
   E_ROOF_WALL: ["roof"],
   E_ROOF_WINDOW_FACE: ["roof"],
   E_ROOF_WINDOW_HOST: ["roof"],

@@ -92,6 +92,13 @@ export const WALLS_ENTRIES = defineEntries({
     "roof polygon (0,0) (4000,4000) (4000,0) (0,4000)   # error: bow-tie",
     "roof polygon (0,0) (4000,0) (4000,4000) (0,4000)   # fixed: traced once around",
   ),
+  E_ROOF_SIDE: e(
+    "A `roof`'s side words do not fit its ridge.",
+    "After a `ridge`'s common values, `up`, `down`, `left` or `right` gives one side of the gable a `pitch`, `eaves` or `ceiling` of its own. The word names a side of the page, so `ridge x` has `up` and `down` and `ridge y` has `left` and `right`; `rise` and `edges` take one pitch and one eaves height and have no sides to tell apart. A side named twice is refused, and so are two sides whose planes would meet on or outside the bearing walls' outer faces, because one of them would then cover nothing.",
+    "Name one of the two sides the ridge separates (`up`/`down` with `ridge x`, `left`/`right` with `ridge y`), each at most once and only after a `ridge`; where the two planes would meet outside the walls, bring their `eaves` closer or change a `pitch`.",
+    "wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge x pitch 35 eaves 2400 left eaves 3000   # error: `ridge x` has no left side",
+    "wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge x pitch 35 eaves 2400 up eaves 3000   # fixed: the side at the top of the page",
+  ),
   E_ROOF_WALL: e(
     "`roof overhang … wall <id>` names a wall that cannot carry a roof.",
     "The named wall is not declared in this plan, it is not a closed ring, or it is marked `status demolish`. An overhang is offset from a loop; an open polyline has no inside to be outside of, and a demolished wall holds no roof.",

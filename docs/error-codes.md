@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**186 errors** · **129 warnings**
+**187 errors** · **129 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -135,6 +135,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`E_ROOF_PLACEMENT`](#e_roof_placement) | error | `roof` used inside a component body. |
 | [`E_ROOF_POLY_DEGENERATE`](#e_roof_poly_degenerate) | error | `roof polygon` outline has fewer than 3 effective vertices. |
 | [`E_ROOF_SELF_INTERSECT`](#e_roof_self_intersect) | error | The roof outline crosses itself. |
+| [`E_ROOF_SIDE`](#e_roof_side) | error | A `roof`'s side words do not fit its ridge. |
 | [`E_ROOF_WALL`](#e_roof_wall) | error | `roof overhang … wall <id>` names a wall that cannot carry a roof. |
 | [`E_ROOF_WINDOW_FACE`](#e_roof_window_face) | error | A `roof_window`'s footprint does not lie in one face of its roof. |
 | [`E_ROOF_WINDOW_HOST`](#e_roof_window_host) | error | A `roof_window` has no roof with declared planes to sit in. |
@@ -2526,6 +2527,26 @@ roof polygon (0,0) (4000,4000) (4000,0) (0,4000)   # error: bow-tie
 
 ```arch static
 roof polygon (0,0) (4000,0) (4000,4000) (0,4000)   # fixed: traced once around
+```
+
+## E_ROOF_SIDE
+
+*error* — A `roof`'s side words do not fit its ridge.
+
+**Cause.** After a `ridge`'s common values, `up`, `down`, `left` or `right` gives one side of the gable a `pitch`, `eaves` or `ceiling` of its own. The word names a side of the page, so `ridge x` has `up` and `down` and `ridge y` has `left` and `right`; `rise` and `edges` take one pitch and one eaves height and have no sides to tell apart. A side named twice is refused, and so are two sides whose planes would meet on or outside the bearing walls' outer faces, because one of them would then cover nothing.
+
+**Fix.** Name one of the two sides the ridge separates (`up`/`down` with `ridge x`, `left`/`right` with `ridge y`), each at most once and only after a `ridge`; where the two planes would meet outside the walls, bring their `eaves` closer or change a `pitch`.
+
+```arch static
+wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+roof overhang 500 ridge x pitch 35 eaves 2400 left eaves 3000   # error: `ridge x` has no left side
+```
+
+**Fixed.**
+
+```arch static
+wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+roof overhang 500 ridge x pitch 35 eaves 2400 up eaves 3000   # fixed: the side at the top of the page
 ```
 
 ## E_ROOF_WALL

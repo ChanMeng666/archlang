@@ -680,6 +680,13 @@ const POSITIVE: Snippet[] = [
   },
   {
     keyword: "roof",
+    note: "…a gable whose sides differ: common values, then `up|down|left|right` with that side's own; `ceiling` = `flat` is level there",
+    src: plan(
+      `${BOX}\n  roof overhang 600 ridge x pitch 35 eaves 2400 ceiling 900 flat 2200 up pitch 25 eaves 2600 ceiling 2200`,
+    ),
+  },
+  {
+    keyword: "roof",
     note: "…a mono-pitch `rise`, on the explicit ring (no `ceiling` there)",
     src: plan(`  roof polygon (0,0) (9000,0) (9000,6000) (0,6000) rise left pitch 15`),
   },
@@ -1296,6 +1303,12 @@ const NEGATIVE: Negative[] = [
     channel: "compile",
     note: "declared planes need a rectangle (the spec's `Pitch (rectangle; …)`)",
     src: plan(`  roof polygon (0,0) (6000,0) (6000,3000) (3000,3000) (3000,5000) (0,5000) rise up pitch 20`),
+  },
+  {
+    code: "E_ROOF_SIDE",
+    channel: "compile",
+    note: "a side word names one of the two sides of the `ridge`",
+    src: plan(`${BOX}\n  roof overhang 600 ridge x pitch 35 left eaves 2600`),
   },
   {
     code: "E_ROOF_CEILING",

@@ -123,7 +123,7 @@ const BASELINE: [string, string][] = [
   ["4d80a5c0024005a8da623d3e28cc9163b352e65d34e82ebb6f28102041598b9d", "inline:slope-as-names"],
   ["627e6b71b45c6e48f52d35e0cd00b50f95517daf7d7d6f0c582811ad55ded06c", "inline:slope-reassigned-after-roof"],
   ["8bf7ef47a96dde877cf515ec3d1802e5e228d25dd7a125b0241eaa69d3264d34", "inline:slope-called-after-roof"],
-  ["33d0f7d355c589870322e597e3b5d76f3267ae9d36875726210475c1fc973189", "inline:slope-after-flat"], // RM9.146 (was 70eaaca9): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 70eaaca9 · then roof status (was 719e619c): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives 719e619c
+  ["1f03ab3dc6852221617b3b1231d0b8052c7a88cb0ad5b349cf8357a792a8480c", "inline:slope-after-flat"], // RM9.146 (was 70eaaca9): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 70eaaca9 · then roof status (was 719e619c): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives 719e619c · then RM9.207 (was 33d0f7d3): its `E_PARSE.expected` gains `up` and `down`, the side words after a gable's common values; taking them back out of every `expected` gives 33d0f7d3
   ["3432fcd9e0152e1aa1b2066e35def2bb7c550175454b0d2c89606431f4e4931a", "inline:malformed-after-ceiling"],
   ["d09bf4e2242862ca59110899e5c1c61d8154e9bc0041d196ff1185894b5d76a0", "inline:placed-gable-turned"],
   ["ec87603edf0313fb26cf5b02174f1c57af2e21bb29c4ddea5b84b0545f2adcac", "inline:collar-edge-snap"],
@@ -134,7 +134,8 @@ const MOVED: Record<string, { now: string; was: string; back: () => LiningApi }>
   "inline:malformed-after-ceiling": {
     // RM9.146 (was 44ee875f): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 44ee875f.
     // roof status (was cbd5f0d8): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives cbd5f0d8.
-    now: "f671c7673a4b44955d80cf86c9e7819f025fd3155331e42d8dd2b8da2a2e4493",
+    // RM9.207 (was f671c767): its `E_PARSE.expected` gains `up` and `down`, the side words after a gable's common values; taking them back out of every `expected` gives f671c767.
+    now: "6105ef00b4f07420c5ecab610d6909b1987ff3820102b91520d8f5a2e135fe4a",
     was: "3432fcd9e0152e1aa1b2066e35def2bb7c550175454b0d2c89606431f4e4931a",
     back: () => WITHOUT_SLOPE,
   },
@@ -157,12 +158,12 @@ function writesSlope(src: string): boolean {
   return seen(parse(src, BUILTIN_REGISTRY).plan?.body);
 }
 
-/** {@link API} with `slope` taken out of every diagnostic's `expected` list, and `roof_window` (RM9.146) and the roof `status` clause, later words. */
+/** {@link API} with `slope` taken out of every diagnostic's `expected` list, and `roof_window` (RM9.146) the roof `status` clause and a gable's side words (RM9.207), later words. */
 const WITHOUT_SLOPE: LiningApi = (() => {
   const strip = <T>(v: T): T =>
     JSON.parse(JSON.stringify(v), (k, x) =>
       k === "expected" && Array.isArray(x)
-        ? x.filter((w) => w !== "slope" && w !== "roof_window" && w !== "status")
+        ? x.filter((w) => !["slope", "roof_window", "status", "up", "down"].includes(w))
         : x,
     ) as T;
   return {

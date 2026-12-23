@@ -930,6 +930,16 @@ export interface RoofSlope {
   flat?: Expr;
   /** The `flat` clause, word to value, for `E_HEIGHT_RANGE`/`E_ROOF_CEILING`. */
   flatSpan?: Span;
+  /** `up|down|left|right` after a `ridge`'s common values, in written order: what that side has of its own. */
+  sides?: RoofSide[];
+}
+
+/** One side of a gable: the clauses written for it. One not written keeps the common value. */
+export interface RoofSide extends Pick<RoofSlope, "pitchSpan" | "eaves" | "eavesSpan" | "ceiling" | "ceilingSpan"> {
+  side: "up" | "down" | "left" | "right";
+  /** The side word, for `E_ROOF_SIDE`. */
+  span: Span;
+  pitch?: Expr;
 }
 
 /**
