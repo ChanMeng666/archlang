@@ -22,6 +22,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  ALWAYS_GUARDS,
+  ALWAYS_MAX_SECS,
+  alwaysGuards,
   BUDGET_PICKS,
   BUDGET_SCALES,
   budgetMisses,
@@ -143,6 +146,79 @@ describe("missingBuild", () => {
   });
 });
 
+/** Copies the gate and every script it loads into `dir`, so it runs over that repository. */
+function copyGate(dir: string): void {
+  for (const f of [
+    "scripts/check-quick.mjs",
+    "scripts/biome-steps.mjs",
+    "scripts/gate-select.mjs",
+    "scripts/nearest-tests.mjs",
+    "scripts/workspaces.mjs",
+    ".claude/hooks/local-gate.mjs",
+  ]) {
+    mkdirSync(dirname(join(dir, f)), { recursive: true });
+    copyFileSync(join(ROOT, f), join(dir, f));
+  }
+}
+const gitIn =
+  (dir: string) =>
+  (...args: string[]) =>
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], {
+      cwd: dir,
+      stdio: "pipe",
+    });
+
+describe("check-quick.mjs refuses to run inside an uncommitted merge", () => {
+  it("counts main's files as the branch's own there, so it stops; once committed, the branch's test is picked", () => {
+    const dir = mkdtempSync(join(tmpdir(), "check-quick-merge-"));
+    try {
+      copyGate(dir);
+      const git = gitIn(dir);
+      const write = (f: string) => {
+        mkdirSync(dirname(join(dir, f)), { recursive: true });
+        writeFileSync(join(dir, f), `it("x", () => 1);\n`);
+      };
+      const list = () =>
+        spawnSync(
+          process.execPath,
+          [join(dir, "scripts", "check-quick.mjs"), "--base", "main", "--max", "3", "--list"],
+          {
+            cwd: dir,
+            encoding: "utf8",
+          },
+        );
+      writeFileSync(join(dir, "package.json"), `{ "workspaces": [] }\n`);
+      git("init", "-q", "-b", "main");
+      git("add", "-A");
+      git("commit", "-q", "-m", "base");
+      git("switch", "-q", "-c", "mine");
+      write("test/z-mine.test.ts");
+      git("add", "-A");
+      git("commit", "-q", "-m", "mine");
+      expect(list().stdout).toContain("test/z-mine.test.ts");
+      git("switch", "-q", "main");
+      for (let i = 0; i < 5; i++) write(`test/a-main-${i}.test.ts`);
+      git("add", "-A");
+      git("commit", "-q", "-m", "main moves on");
+      git("switch", "-q", "mine");
+      git("merge", "-q", "--no-ff", "--no-commit", "main");
+
+      const during = list();
+      expect(during.status, during.stdout).toBe(2);
+      expect(during.stderr).toMatch(/a merge is in progress.*commit it.*git merge --abort/s);
+      expect(during.stdout).toBe("check:quick EXIT=2\n");
+
+      git("commit", "-q", "-m", "merge main");
+      const after = list();
+      expect(after.status, after.stderr).toBe(0);
+      expect(after.stdout).toContain("test/z-mine.test.ts");
+      expect(after.stdout).not.toContain("a-main-");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+});
+
 describe("check-quick.mjs ends every run with `check:quick EXIT=<code>`", () => {
   const run = (args: string[]) => {
     try {
@@ -168,22 +244,8 @@ describe("check-quick.mjs ends every run with `check:quick EXIT=<code>`", () => 
   it("after a thrown error's trace (a copy in a repository with no package.json)", () => {
     const dir = mkdtempSync(join(tmpdir(), "check-quick-crash-"));
     try {
-      for (const f of [
-        "scripts/check-quick.mjs",
-        "scripts/biome-steps.mjs",
-        "scripts/gate-select.mjs",
-        "scripts/nearest-tests.mjs",
-        "scripts/workspaces.mjs",
-        ".claude/hooks/local-gate.mjs",
-      ]) {
-        mkdirSync(dirname(join(dir, f)), { recursive: true });
-        copyFileSync(join(ROOT, f), join(dir, f));
-      }
-      const git = (...args: string[]) =>
-        execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], {
-          cwd: dir,
-          stdio: "pipe",
-        });
+      copyGate(dir);
+      const git = gitIn(dir);
       git("init", "-q");
       git("commit", "-q", "--allow-empty", "-m", "x");
       // Both streams into one file, so the order of the trace and the EXIT line is the order they were written.
@@ -559,12 +621,62 @@ describe("planTests: what the gate runs for a change set", () => {
     expect(by("namedTests").length).toBeLessThanOrEqual(5);
   }, 30_000);
 
-  it("runs no extra for an examples change, and only docs-flags for a page it reads", () => {
+  it("beyond the always-run guards: no extra for an examples change, only docs-flags for a page it reads", () => {
+    const always = ALWAYS_GUARDS.map((f: string) => ["alwaysGuards", f]);
     expect(plan(["docs/agents/commands.md"], []).extras.map((e) => [e.rule, e.file])).toEqual([
+      ...always,
       ["textGuards", DOCS_FLAGS],
     ]);
-    expect(plan(["examples/studio.arch"], []).extras).toEqual([]);
+    // --max 0: with slots free, an examples/ change already lists no-duplicate-helpers as a scanning guard.
+    expect(plan(["examples/studio.arch"], [], { max: 0 }).extras.map((e) => [e.rule, e.file])).toEqual(always);
   }, 30_000);
+
+  describe("the always-run guards", () => {
+    it("are the five CI went red on after a green gate, each a tracked file, within their recorded seconds", () => {
+      expect([...ALWAYS_GUARDS].sort()).toEqual([
+        "packages/archlang-3d/test/package-meta.test.ts",
+        "test/agent-text-hygiene.test.ts",
+        "test/context-size.test.ts",
+        "test/no-duplicate-helpers.test.ts",
+        "test/workspace-seams.test.ts",
+      ]);
+      expect(files_(alwaysGuards(files))).toEqual(ALWAYS_GUARDS);
+      expect(ALWAYS_MAX_SECS).toBe(10);
+    });
+
+    // The changed paths are from the branches that went red: a workspace's source, README and test, the
+    // playground, a page, an agent rule, a workflow, and a change set that only deletes.
+    it.each([
+      ["packages/archlang-3d/src/mesh/flat-roof.ts"],
+      ["packages/archlang-3d/README.md"],
+      ["packages/archlang-3d/test/site-ground.test.ts"],
+      ["playground/src/compiler.ts"],
+      ["docs-site/agents.md"],
+      ["docs/agents/commands.md"],
+      [".claude/commands/release-check.md"],
+      [".github/workflows/release.yml"],
+      ["src/diff.ts"],
+      ["package.json"],
+    ])(
+      "run for a change to %s, outside --max",
+      (f) => {
+        expect(plan([f], [], { max: 0 }).picked).toEqual(expect.arrayContaining(ALWAYS_GUARDS));
+      },
+      30_000,
+    );
+
+    it("run when the branch only deletes files", () => {
+      expect(plan([], [], { gone: ["docs/old.md"] }).picked).toEqual(ALWAYS_GUARDS);
+    }, 30_000);
+
+    it("cost no other extra its place, and one the capped list holds is listed once", () => {
+      const p = plan(["src/lint.ts", "test/cache.test.ts"], ["test/workspace-seams.test.ts"]);
+      expect(p.picked).toEqual(
+        expect.arrayContaining(files_(treeGuards(ROOT, ["src/lint.ts", "test/cache.test.ts"], files))),
+      );
+      expect(new Set(p.picked).size).toBe(p.picked.length);
+    }, 30_000);
+  });
 
   describe("the text guards CI failed on (#848), each woken by its own inputs", () => {
     const guards = (changed: string[]) =>
@@ -975,6 +1087,13 @@ describe("the picks survive a table 1.3 times costlier (a frozen table and file 
       exampleGuards: pinGuards,
     });
     expect(gone.filter((m) => m.includes("dataset"))).toEqual([]);
+  });
+
+  it("budgetMisses reports the always-run guards once they pass their seconds", () => {
+    const at = (secs: number) =>
+      misses({ ...frozen, ...Object.fromEntries(ALWAYS_GUARDS.map((f: string) => [f, secs])) });
+    expect(at(1.5).filter((m) => m.includes("always-run"))).toEqual([]);
+    expect(at(1.9)).toContain(`x1.3: the always-run guards cost 12.5 s, over ALWAYS_MAX_SECS (${ALWAYS_MAX_SECS} s)`);
   });
 
   for (const k of BUDGET_SCALES as number[]) {
