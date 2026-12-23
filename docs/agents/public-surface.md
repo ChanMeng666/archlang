@@ -1232,7 +1232,7 @@ Totals: 759 exports (250 values, 509 types), 474 flagged (75 values).
 | `SuggestOptions` | type | none |
 | `Suggestion` | type | `playground` |
 | `SuggestionCandidate` | type | none |
-| `suggestTopology` | value | `packages/mcp`, `playground`, `src/cli`, `test` |
+| `suggestTopology` | value | `packages/mcp`, `playground`, `test` |
 
 ## `src/taste/advice.ts`
 

@@ -325,7 +325,10 @@ export function makeShareWorker(
       count(env, "refused", "rate");
       const d = core.rateLimited("share", SHARE_PER_PERIOD, RATE_PERIOD_SECONDS);
       return refuse(429, "rate_limited", d.message, {
-        diagnostic: core.diagnosticToJson("", d),
+        diagnostic: {
+          ...core.diagnosticToJson("", d),
+          fix: `Wait ${RATE_PERIOD_SECONDS} seconds and try sharing again.`,
+        },
         headers: { "retry-after": String(RATE_PERIOD_SECONDS) },
       });
     }
@@ -338,7 +341,9 @@ export function makeShareWorker(
         "share payload",
         false,
       )!;
-      return refuse(413, "payload_too_large", d.message, { diagnostic: core.diagnosticToJson("", d) });
+      return refuse(413, "payload_too_large", d.message, {
+        diagnostic: { ...core.diagnosticToJson("", d), fix: "Shorten the plan before creating a short link." },
+      });
     }
     const ask = readShareBody(body);
     if (!ask) {
@@ -354,7 +359,9 @@ export function makeShareWorker(
     if (source === "source_too_large") {
       count(env, "refused", "source-size");
       const d = core.inputTooLarge(SOURCE_CAP_BYTES + 1, SOURCE_CAP_BYTES, "plan source", false)!;
-      return refuse(413, "source_too_large", d.message, { diagnostic: core.diagnosticToJson("", d) });
+      return refuse(413, "source_too_large", d.message, {
+        diagnostic: { ...core.diagnosticToJson("", d), fix: "Shorten the plan before creating a short link." },
+      });
     }
     const result = core.compile(source, { noCache: true });
     const fault = result.diagnostics.find((d) => d.severity === "error" && NOT_A_PLAN.has(d.code ?? ""));

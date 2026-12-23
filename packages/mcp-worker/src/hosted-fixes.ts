@@ -1,12 +1,8 @@
 /**
  * The hosted server's wording of the catalogue fixes that direct a shell.
  *
- * The catalogue's `E_INPUT_TOO_LARGE` and `E_RATE_LIMITED` fixes name `npx` commands: right for
- * `archlang explain` and every CLI diagnostic, wrong for a caller of the hosted server, who has
- * no shell to run them in. Those two codes are the only ones the hosted server raises itself, and
- * `explain` there reads the same catalogue. The catalogue and the CLI keep their own bytes; the
- * hosted surface maps them through this table. The stdio server keeps the catalogue's wording: it
- * runs on a machine that has a shell.
+ * Both the Worker's own refusals and the CLI-only fixes returned by `explain` need
+ * wording a caller without a shell can use. The CLI and stdio keep the catalogue's bytes.
  *
  * `cli` is the catalogue's fix, exactly. A fix edited in the catalogue no longer matches: the
  * mapping then returns the catalogue's own text (a refusal never throws), and a test and the
@@ -22,6 +18,19 @@ export const HOSTED_REFUSAL_FIXES: Readonly<Record<string, { cli: string; hosted
   E_RATE_LIMITED: {
     cli: "Wait a minute and retry, or compile locally, where there is no limit: `npx -y @chanmeng666/archlang compile plan.arch`, or the stdio MCP server `npx -y @chanmeng666/archlang-mcp`.",
     hosted: "Wait a minute and retry, or compile where there is no limit, with the CLI or the stdio MCP server.",
+  },
+  E_PNG_DEPENDENCY: {
+    cli: "Install the optional dependency (`npm install @resvg/resvg-js`), or re-run with `--install` to fetch it automatically, or render to SVG/DXF (zero-dependency).",
+    hosted: 'Call `compile` with `format` "svg". The hosted server has no PNG renderer.',
+  },
+  W_CJK_FONT_MISSING: {
+    cli: "Install the font package (`npm install @chanmeng666/archlang-font-cjk`), or render to SVG, which uses the viewer's fonts.",
+    hosted: 'Call `compile` with `format` "svg" to use the viewer’s fonts for CJK labels.',
+  },
+  E_IMPORT_OUTSIDE_ROOT: {
+    cli: "Run `archlang` from a directory that contains both the plan and the library, or pass `--import-root <dir>` naming a directory that contains them.",
+    hosted:
+      "Only the command line raises this. Hosted tools read no files. Include the definitions in `source` to avoid `E_IMPORT_NOT_FOUND`.",
   },
 };
 

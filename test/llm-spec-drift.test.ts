@@ -178,6 +178,13 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
     const hosted = readFileSync(resolve(__dirname, "..", "llms-full.mcp.txt"), "utf8").replace(/\r\n/g, "\n");
     const workflow = hosted.slice(hosted.indexOf("## 2. Agent workflow"), hosted.indexOf("## 3. CLI reference"));
     expect(workflow.length).toBeGreaterThan(1000);
+    // Check continuations, examples and the optional sections too, including wrapped invocations.
+    expect(workflow).not.toMatch(/`archlang\s|--[a-z]|\bCLI\b|exit `?\d|at_stage\./);
+    for (const name of ["impact", "score", "suggest", "reference", "explain"]) {
+      expect(workflow).toContain(`\`${name}\` tool`);
+    }
+    expect(workflow).toContain("`plan_json`");
+    expect(workflow).toContain("`archlang://intent-schema`");
     expect(hosted).not.toMatch(/\bnpx\b/);
     expect(hosted).not.toMatch(/\bin a shell\b/i);
     expect(hosted).not.toMatch(/\brun `(?:npm|npx)\b/i);

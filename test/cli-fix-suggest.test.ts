@@ -372,6 +372,28 @@ describe("arch repair output", () => {
 });
 
 describe("arch suggest", () => {
+  it("distinguishes a resolve error from a valid plan with no candidates", async () => {
+    const suggest = async (width: number) => {
+      const r = await run(["suggest", "-", "--json"], `plan "P" { room at (0,0) size ${width}x3000 }`);
+      expect(r.status).toBe(0);
+      return JSON.parse(r.stdout);
+    };
+    const bad = await suggest(0);
+    expect(bad).toMatchObject({ ok: false, error_kind: "source", suggestions: [] });
+    expect(bad.diagnostics.map((d: { code: string }) => d.code)).toEqual(["E_ROOM_SIZE"]);
+    expect(await suggest(4000)).toEqual({ ok: true, suggestions: [] });
+  });
+
+  it("resolves the plan's own imports before offering suggestions", async () => {
+    await withTmpDir(async (dir) => {
+      const path = join(dir, "main.arch");
+      writeFileSync(path, 'plan "P" {\n  import "x.arch": box\n  box()\n}');
+      writeFileSync(join(dir, "x.arch"), 'plan "X" { component box() { room at (0,0) size 3000x3000 } }');
+      const r = await run(["suggest", path, "--json"]);
+      expect(JSON.parse(r.stdout)).toEqual({ ok: true, suggestions: [] });
+    });
+  });
+
   it("`suggest - --json` returns candidate statements for the topology faults, exit 0", async () => {
     const r = await run(["suggest", "-", "--json"], TOPO);
     expect(r.status).toBe(0);
