@@ -86,16 +86,18 @@ export interface StairUnderRoof {
   /** The roof's greatest height anywhere it is carried (inside its wall centrelines), mm above this storey's floor, before the cap: at a head
    *  moved to any place under this roof, {@link headUnderRoof} is at most this. */
   highest: number;
-  /** Best height across the head when moved without turning, with room for the whole stair and its void. */
+  /** Best height across the head when moved without turning, with room for all flights and landings. */
   reach: number;
-  /** A flight, landing or void projects past the width of the head across the slope. */
+  /** An overlapping opening extends beyond the stair and may need a separate adjustment. */
+  voidExtends: boolean;
+  /** A flight or landing projects past the width of the head across the slope. */
   wider: boolean;
   /** At least one end of the usable section is an inside wall face. */
   wallBound: boolean;
   /** How far the head's edge runs across the slope, mm. */
   across: number;
-  /** The most {@link headUnderRoof} can be at a head whose edge runs along the slope's level lines, the whole run and its
-   *  void, at their length, still under the roof: for each way the stair can climb then, on the page. Where
+  /** The most {@link headUnderRoof} can be at a head whose edge runs along the slope's level lines, with all flights and
+   *  landings under the roof, for each way the stair can climb on the page. Where
    *  {@link across} is 0 that is the way it is drawn. Else it is turned a quarter, and a straight run always climbs up the
    *  page or to its left; one in a `place` may be mirrored, and a block stair's flights are written, so both ways are here. */
   level: { climbs: "up" | "down" | "left" | "right"; height: number }[];
@@ -249,7 +251,7 @@ function reachOf({ pieces, at }: Section, len: number, lo: number, hi: number): 
 
 /**
  * The greatest height at a head whose edge runs along the slope's level lines, the stair climbing toward the lesser
- * coordinate (`way` -1) or the greater (1), its run going `back` behind the head and its void `front` past it, all of it
+ * coordinate (`way` -1) or the greater (1), its run extending `back` behind the head and `front` past it, all of it
  * where the roof is above the floor; 0 where it fits nowhere.
  */
 function levelReach({ pieces, lo, hi, at }: Section, way: -1 | 1, back: number, front: number): number {
@@ -334,9 +336,10 @@ export function readStairUnderRoof(
   const hi = Math.min(section.hi, c.box[slope + 2]! - c.halfWall);
   const along = 1 - slope;
   const breadth = c.box[along + 2]! - c.box[along]! - 2 * c.halfWall;
-  // Project every flight, landing and overlapping part of a void in the same pass.
+  // The flights and landings move together. A stair can move within a larger opening,
+  // so the opening counts for coverage and past lines above, but cannot rule out a move or turn.
   const span: PlanBox = [...head];
-  for (const r of region) {
+  for (const r of pieces) {
     span[0] = Math.min(span[0], r.x);
     span[1] = Math.min(span[1], r.y);
     span[2] = Math.max(span[2], r.x + r.w);
@@ -367,6 +370,7 @@ export function readStairUnderRoof(
         : length(along) <= breadth
           ? reachOf(section, across, lo + before, hi - across - after)
           : 0,
+    voidExtends: holesUsed.some((h) => h.x < span[0] || h.y < span[1] || h.x + h.w > span[2] || h.y + h.h > span[3]),
     wider: before > 0 || after > 0 || length(along) > breadth,
     wallBound: lo > section.lo || hi < section.hi || length(1 - square) > breadth,
     across,

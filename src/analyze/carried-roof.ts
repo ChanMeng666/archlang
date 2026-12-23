@@ -76,7 +76,7 @@ export interface CarriedRoof {
   unlined: boolean;
   /** The centreline box of the wall ring the roof covers. */
   box: PlanBox;
-  /** Inset from the ring to its inside wall faces, for fitting a stair and its void. */
+  /** Inset in mm from the wall centrelines to the inside faces, for fitting flights and landings. */
   halfWall: number;
   /** The surface above the upper floor: rectangles, each corner's height in mm above that floor. */
   surfaces: { ring: Point[]; z: number[] }[];
