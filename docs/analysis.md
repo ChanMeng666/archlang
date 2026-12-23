@@ -1866,9 +1866,11 @@ one another reach, or a storey whose walls, openings and furniture cost that muc
 warnings already found stand and the pairs left are not judged: the coverage report records
 `enclosure-budget` with the cap `room-pairs` when the count ran out comparing the pairs, and
 `wall-index` when it ran out building the index of the walls, openings and furniture those
-comparisons read, or when building and querying that index had spent more than half of the count. The count is per storey, so
-a plan's total grows with its storeys: ten storeys of 600 overlapping rooms each spend ten
-budgets, about 10 s of `lint()`. `W_FLOOR_UNASSIGNED` fires when a closed region of floor the
+comparisons read, or when building and querying that index had spent more than half of the count. A plan
+of two storeys or more has a total as well, 15,547,000 steps for one `lint()` run, which every
+rule counted in these steps draws on, the lowest storey first. Past it a rule keeps what it has
+found and the coverage report records `plan-budget`, with the rule's `codes` and the storeys it did
+not finish. A 24-storey tower of 200 flats a floor spends a tenth of it. `W_FLOOR_UNASSIGNED` fires when a closed region of floor the
 walls enclose is less than 95 % covered by rooms (an `outdoor` surface, a `void`, a stair and the
 floor past a [lower storey's roof](#an-attic-under-a-lower-storeys-roof) also count as cover), or, whatever the share, when one connected piece of the empty floor holds
 a circle 600 mm across and 0.5 m² of floor, so a person could stand in it (a bay beyond a room's
@@ -2184,6 +2186,7 @@ label, as in every lint message. The reasons:
 | `curved-room-under-roof` | enclosure checks | a round room, or one with a curved edge, stands under the roof of a storey below that meets its floor: `W_ROOM_PAST_ROOF` does not measure how far past the line it goes |
 | `overlapping-roofs` | enclosure checks | two roofs of one storey below stand over the same floor of a room, so which of them is its ceiling is not known and `W_ROOM_PAST_ROOF` judges neither |
 | `roof-line-budget` | enclosure checks | reading the roofs of the storeys below against this floor, or the rooms against their lines, passed the step budget: `W_ROOM_PAST_ROOF` does not judge the rooms not yet read, `W_FLOOR_UNASSIGNED` nothing on the storey when the roofs themselves passed it, and `W_EXTERIOR_RING_OPEN` drops no warning; filed by the stair checks too, when the stairs under those roofs were not read |
+| `plan-budget` | enclosure, opening, outdoor and stair checks | the storeys of the plan together took the steps one `lint()` run may spend, so the rule that raises the listed `codes` did not finish the listed `levels`. What it had found stands; past the total `W_EXTERIOR_RING_OPEN` drops no warning. |
 | `stair-roof-unclear` | stair checks | a stair arrives where two roofs of the storeys below stand over it, or some of it has no single roof over it (outside the roof's ring, by another roof's eaves, or under another roof): `W_STAIR_PAST_ROOF` and `W_STAIR_HEADROOM_LOW` do not judge it |
 
 Two more reasons are reserved for families that do not exist yet: `no-brief` and

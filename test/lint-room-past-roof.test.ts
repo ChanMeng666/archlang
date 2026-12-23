@@ -697,7 +697,7 @@ describe("a strip with no entry among the covers", () => {
   it("counts as past the line; one written down as covered does not", () => {
     const { levels } = resolvePlan(ringed(FULL));
     const roofs = roofsAbove(levels)(1);
-    if (!roofs || roofs === "budget") throw new Error("no roofs");
+    if (!roofs || typeof roofs === "string") throw new Error("no roofs");
     const [c] = roofs.layers.flatMap((l) => l.flatMap((r) => r.carried ?? []));
     const room = [
       { x: 0, y: 0 },
@@ -715,7 +715,7 @@ describe("a strip with no entry among the covers", () => {
     // The strip a nearer roof covers whole is written down as covered, and only it.
     const own = resolvePlan(ringed(FULL, "    roof polygon (0,0) (9000,0) (9000,2000) (0,2000)\n")).levels;
     const read = roofsAbove(own)(1);
-    if (!read || read === "budget") throw new Error("no roofs");
+    if (!read || typeof read === "string") throw new Error("no roofs");
     expect([...read.past.values()].map((v) => v === "covered").sort()).toEqual([false, true]);
   });
 });

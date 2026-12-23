@@ -1,0 +1,260 @@
+/**
+ * One `lint()` run's total over the storeys of a plan (card RM9.151): the step-metered rules held each
+ * storey to `MAX_EVAL_STEPS`, so ten storeys of 600 overlapping rooms spent ten budgets. The plan now
+ * has a total as well (`MAX_LINT_PLAN_STEPS`, `src/lint/plan-steps.ts`), at least ten times the largest
+ * whole plan of the tests, and past it the coverage report names the checks and storeys left unread.
+ */
+
+import { readFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { describe, expect, it } from "vitest";
+import { countAnalysisSteps } from "../src/analysis-steps.js";
+import { resolvePlan } from "../src/analyze.js";
+import { chargeSteps, MAX_EVAL_STEPS } from "../src/expr.js";
+import { lintWithCoverage } from "../src/index.js";
+import { buildLintContext } from "../src/lint/context.js";
+import { coverageLine, SKIP_WHY } from "../src/lint/coverage.js";
+import { MAX_LINT_PLAN_STEPS, meterStorey, storeyAllowance } from "../src/lint/plan-steps.js";
+import { roofsAbove } from "../src/lint/roofs-above.js";
+import { LINT_RULES } from "../src/lint/rules/index.js";
+import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
+import { lintStoreys } from "../src/lint/storeys.js";
+import { NULL_WORLD, type World } from "../src/world.js";
+import { corpusFiles } from "./helpers/corpus.js";
+import { sha256 } from "./helpers/digest.js";
+import { worldFor } from "./helpers/world.js";
+import { LOW_ATTIC } from "./tables/roof-storeys-plans.js";
+import { defect } from "./tables/stair-transfer-plans.js";
+
+const levels = (n: number, body: (k: number) => string, before = ""): string =>
+  `plan "P" {\n  units mm\n${before}${Array.from({ length: n }, (_, k) => `  level ${k} {\n${body(k)}\n  }`).join("\n")}\n}\n`;
+
+/** The card's storey: two rows of `n` rooms, each over the next and meeting the other row. */
+const rows = (n: number): string =>
+  `    for i in 0..${n} { room at (i*10,0) size 3000x1000 }\n    for i in 0..${n} { room at (i*10,1000) size 3000x1000 }`;
+
+/** The 24-storey tower of 200 flats a floor, as `test/drawing-budget.test.ts` builds it. */
+const tower24 = (): string =>
+  levels(
+    24,
+    () =>
+      "    for i in 0..20 {\n      for j in 0..10 {\n        flat(i * 4000, j * 5000, i * 10 + j)\n      }\n    }\n" +
+      "    for i in 0..21 { column at (i * 4000 - 150, -2000) size 300x300 }",
+    `  component flat(x, y, n) {
+    room at (x, y) size 4000x5000 label "Flat {n}"
+    wall interior thickness 100 { (x, y) (x + 4000, y) }
+    door at (x + 2000, y) width 900
+  }\n`,
+  );
+
+/** A ten-storey apartment building: four flats and a stair and lift core on each floor. */
+const flats10 = (): string =>
+  levels(
+    10,
+    (k) => `    place flat() as a at (0,0)
+    place flat() as b at (0,8000)
+    place flat() as c at (24000,0) mirror x
+    place flat() as d at (24000,8000) mirror x
+    room id=core at (10000,0) size 4000x16000 label "Landing" uses circulation
+    wall id=n exterior thickness 300 { (10000,0) (14000,0) }
+    wall id=s exterior thickness 300 { (10000,16000) (14000,16000) }
+    ${k === 0 ? "door at (12000,0) width 1200" : "window at (12000,0) width 1200"}
+    stair id=st at (10400,8000) size 1200x4000 dir up
+    elevator id=lift at (12200,9000) size 1500x1500`,
+    `  component flat() {
+    room id=living at (0,0) size 4000x8000 label "Kitchen / Living" uses kitchen living
+    room id=bed1 at (4000,0) size 6000x3600 label "Master Bedroom"
+    room id=hall at (4000,3600) size 6000x1400 label "Hall"
+    room id=bath at (4000,5000) size 2400x3000 label "Bathroom"
+    room id=bed2 at (6400,5000) size 3600x3000 label "Bedroom 2"
+    wall id=shell exterior thickness 300 { (0,0) (10000,0) (10000,8000) (0,8000) close }
+    wall id=w1 partition thickness 100 { (4000,0) (4000,3600) (10000,3600) }
+    wall id=w2 partition thickness 100 { (4000,8000) (4000,5000) (10000,5000) }
+    wall id=w3 partition thickness 100 { (6400,5000) (6400,8000) }
+    door at (10000,4300) width 900
+    door at (5000,3600) width 900
+    door at (5000,5000) width 650
+    door at (8000,5000) width 900
+    window at (2000,0) width 2000
+    window at (7000,0) width 2400
+    furniture bed at (4400,150) size 1800x2100
+    furniture wc at (5600,7150) size 400x700
+    furniture table at (800,5800) size 1300x800
+  }\n`,
+  );
+
+/** Every rule over every storey, the plan's total starting at `left`: what it spent, and the rules it stopped. */
+function run(src: string, world: World = NULL_WORLD, left = MAX_LINT_PLAN_STEPS): { spent: number; stopped: string[] } {
+  const { ir, levels: storeys, plan } = resolvePlan(src, { world });
+  const read = lintStoreys(ir!, storeys, DEFAULT_RULESET.tolMm, { plan, roofs: roofsAbove });
+  const total = read[0]!.building?.planSteps;
+  if (!total) return { spent: 0, stopped: [] };
+  total.left = left;
+  const stopped = new Set<string>();
+  for (const s of read) {
+    let rule = "";
+    const ctx = buildLintContext(s.ir, DEFAULT_RULESET, LINT_RULES, s.building, (reason) => {
+      if (reason === "plan-budget") stopped.add(rule);
+    });
+    for (const r of LINT_RULES) {
+      rule = r.name;
+      r.check(ctx);
+    }
+  }
+  return { spent: left - total.left, stopped: [...stopped] };
+}
+
+describe("the plan's total of lint steps", () => {
+  it("is ten times the largest whole plan, rounded up to thousands, and at least a storey's meter", () => {
+    const { spent } = run(tower24());
+    // 1,554,648 when measured.
+    expect(MAX_LINT_PLAN_STEPS).toBeGreaterThanOrEqual(10 * spent);
+    expect(MAX_LINT_PLAN_STEPS).toBeLessThan(10 * spent + 1000);
+    expect(MAX_LINT_PLAN_STEPS).toBeGreaterThanOrEqual(MAX_EVAL_STEPS);
+  }, 60_000);
+
+  it("is far from every plan of the corpus", () => {
+    // `examples/showcase/library-pavilion.arch` spent the most, 8,671, when measured.
+    const most = Math.max(...corpusFiles().map((f) => run(readFileSync(f, "utf8"), worldFor(dirname(f))).spent));
+    expect(most).toBeGreaterThan(0);
+    expect(most).toBeLessThan(MAX_LINT_PLAN_STEPS / 1000);
+  }, 120_000);
+
+  it("exists only on a plan of two storeys or more", () => {
+    const of = (src: string) => {
+      const { ir, levels: storeys } = resolvePlan(src);
+      return lintStoreys(ir!, storeys, DEFAULT_RULESET.tolMm).map((s) => s.building?.planSteps);
+    };
+    expect(of('plan "P" {\n  units mm\n  room at (0,0) size 3000x3000\n}\n')).toEqual([undefined]);
+    expect(of(levels(1, () => "    room at (0,0) size 3000x3000"))).toEqual([undefined]);
+    const two = of(levels(2, () => "    room at (0,0) size 3000x3000"));
+    expect(two[0]).toEqual({ left: MAX_LINT_PLAN_STEPS });
+    expect(two[1]).toBe(two[0]);
+  });
+});
+
+describe("the card's plan: ten storeys of two rows of 300 rooms", () => {
+  it("returns within the total, keeps what it found, and says what it did not read", () => {
+    const { value, steps } = countAnalysisSteps(() => lintWithCoverage(levels(10, () => rows(300))));
+    const open = value.diagnostics.filter((d) => d.code === "W_BOUNDARY_NO_WALL");
+    // Three storeys each stop at their own meter, as they did; the fourth stops on what is left (547,000 steps).
+    const at = (k: number): number => open.filter((d) => d.level === k).length;
+    expect(at(0)).toBeGreaterThan(30_000);
+    expect([at(1), at(2)]).toEqual([at(0), at(0)]);
+    expect(at(3)).toBeLessThan(at(0));
+    expect(open.length).toBe(3 * at(0) + at(3));
+    // Every other rule still judges every storey.
+    const small = value.diagnostics.filter((d) => d.code === "W_ROOM_TOO_SMALL");
+    expect(small.length).toBe(6000);
+    // The rules' steps, and the room labels lint's own drawing moved, which have caps of their own: ten
+    // storeys spent 55,816,830 before.
+    expect(steps).toBeGreaterThan(MAX_LINT_PLAN_STEPS);
+    expect(steps).toBeLessThan(MAX_LINT_PLAN_STEPS + 7_000_000);
+    const enclosure = value.coverage!.families.find((f) => f.family === "enclosure")!;
+    expect(enclosure.status).toBe("partial");
+    expect(enclosure.skipped).toEqual([
+      {
+        reason: "enclosure-budget",
+        why: "too many rooms meeting one another to compare every shared boundary",
+        cap: "room-pairs",
+        levels: [0, 1, 2],
+      },
+      {
+        reason: "plan-budget",
+        why: SKIP_WHY["plan-budget"],
+        codes: ["W_BOUNDARY_NO_WALL"],
+        levels: [3, 4, 5, 6, 7, 8, 9],
+      },
+    ]);
+    expect(coverageLine(value.coverage!)).toContain(
+      `enclosure checks W_BOUNDARY_NO_WALL on levels 3, 4, 5, 6, 7, 8 and 9 (${SKIP_WHY["plan-budget"]})`,
+    );
+  }, 60_000);
+});
+
+describe("a ten-storey apartment building", () => {
+  it("has every diagnostic main gave it before the total, byte for byte", () => {
+    const { diagnostics, coverage } = lintWithCoverage(flats10());
+    expect(diagnostics).toHaveLength(451);
+    // SHA-256 of the diagnostics, taken with `main`'s `src/` at b6e28c3 (unpacked with `git archive`).
+    expect(sha256(JSON.stringify(diagnostics))).toBe(
+      "9fac44e7bd31cec2ac841f313824b3693d1b7f66a9b9b7db141415f5b78c1639",
+    );
+    expect(JSON.stringify(coverage)).not.toContain("plan-budget");
+  }, 30_000);
+});
+
+describe("every rule that draws on the total says so when it is spent", () => {
+  const files = [
+    "examples/showcase/ferry-terminal.arch",
+    "examples/hillside-villa.arch",
+    "test/fixtures/roof-planes/measured-living-room.arch",
+  ];
+  const roofs = levels(
+    2,
+    () => `    wall id=main exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+    room at (0,0) size 9000x7000
+    roof overhang 400 wall main ridge x pitch 37 eaves 1250
+    roof overhang 400 wall main rise up pitch 37 eaves 1250`,
+  );
+
+  it("files plan-budget from each of them, and none with the total whole", () => {
+    const plans: [string, World][] = [
+      ...files.map((f): [string, World] => [readFileSync(f, "utf8"), worldFor(dirname(f))]),
+      [defect, NULL_WORLD],
+      [roofs, NULL_WORLD],
+      [LOW_ATTIC, NULL_WORLD],
+    ];
+    const stopped = new Set<string>();
+    for (const [src, world] of plans) {
+      expect(run(src, world).stopped).toEqual([]);
+      const spent = run(src, world, 0);
+      expect(spent.spent).toBe(0);
+      for (const r of spent.stopped) stopped.add(r);
+    }
+    expect([...stopped].sort()).toEqual([
+      "boundary-no-wall",
+      "exterior-ring-open",
+      "floor-unassigned",
+      "opening-head-slope",
+      "outdoor-overlaps-room",
+      "roof-conflict",
+      "room-past-roof",
+      "stair-no-transfer",
+      "stair-under-roof",
+    ]);
+  }, 30_000);
+});
+
+describe("which count stops a rule", () => {
+  const spend = (n: number) => () => {
+    for (let i = 0; i < n; i++) chargeSteps(1);
+    return "done";
+  };
+
+  it("the plan's total when it has less left than the storey's meter, exact to the step", () => {
+    const plan = { left: 100 };
+    expect(meterStorey(plan, 0, spend(60))).toEqual({ value: "done", spent: 60 });
+    expect(meterStorey(plan, 0, spend(40))).toEqual({ value: "done", spent: 40 });
+    expect(plan.left).toBe(0);
+    expect(meterStorey(plan, 0, spend(0))).toEqual({ value: "done", spent: 0 });
+    const over = { left: 100 };
+    const seen = countAnalysisSteps(() => meterStorey(over, 0, spend(101)));
+    expect(seen).toEqual({ value: { stop: "plan-budget", spent: 100 }, steps: 100 });
+    expect(over.left).toBe(0);
+  });
+
+  it("the storey's meter when both have the same left, or there is no total", () => {
+    expect(meterStorey({ left: 10 }, MAX_EVAL_STEPS - 10, spend(11))).toEqual({ stop: "budget", spent: 10 });
+    expect(meterStorey(undefined, MAX_EVAL_STEPS - 10, spend(11))).toEqual({ stop: "budget", spent: 10 });
+  });
+
+  it("an allowance refuses what does not fit, takes nothing for it, and goes on", () => {
+    const plan = { left: 100 };
+    const a = storeyAllowance(plan);
+    expect([a.take(60), a.take(41), a.take(40), a.take(MAX_EVAL_STEPS)]).toEqual([true, false, true, false]);
+    expect([...a.refused]).toEqual(["plan-budget", "budget"]);
+    expect(plan.left).toBe(0);
+    expect([...storeyAllowance(undefined).refused]).toEqual([]);
+  });
+});

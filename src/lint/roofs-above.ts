@@ -5,22 +5,19 @@
  * import it.
  */
 
-import { noteAnalysisSteps } from "../analysis-steps.js";
 import { carrier, floorPastRoofs, lowJunctions, type RoofLayers } from "../analyze/carried-roof.js";
 import { type StairArrival, stairsUnderRoof } from "../analyze/stair-headroom.js";
-import { MAX_EVAL_STEPS, withStepMeter } from "../expr.js";
 import type { RoofReader, RoofsAbove } from "./context.js";
+import { meterStorey, type StepStop } from "./plan-steps.js";
 
-/** Each fresh reading has its own meter and contributes its steps to the analysis tally. */
-function metered<T>(read: () => T): T | "budget" {
-  const run = withStepMeter(0, read);
-  noteAnalysisSteps(Math.min(run.used, MAX_EVAL_STEPS));
-  return "signal" in run ? "budget" : run.value;
-}
-
-export const roofsAbove: RoofReader = (levels) => {
+export const roofsAbove: RoofReader = (levels, plan) => {
+  // Each fresh reading has its own storey meter, held to what the plan's total has left.
+  const metered = <T>(read: () => T): T | StepStop => {
+    const run = meterStorey(plan, 0, read);
+    return run.stop ?? run.value;
+  };
   const onto = carrier(levels.map((l) => l.ir));
-  const read = new Map<number, RoofsAbove | "budget" | undefined>();
+  const read = new Map<number, RoofsAbove | StepStop | undefined>();
   // Keep only the last arrivals table and its reading, local to this storey and this lint call.
   const stairsOn = (i: number, layers: RoofLayers): RoofsAbove["stairs"] => {
     let last: { arrivals: readonly StairArrival[]; result: ReturnType<RoofsAbove["stairs"]> } | undefined;

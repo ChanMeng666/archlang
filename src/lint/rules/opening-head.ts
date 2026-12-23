@@ -54,7 +54,6 @@
  * opening, and the ring reads, crossings and cuts of only the roofs whose boxes meet it.
  */
 
-import { noteAnalysisSteps } from "../../analysis-steps.js";
 import { joinRoofs, type RoofMeeting, withDormers } from "../../analyze/roof-valleys.js";
 import { pointInRoomBox } from "../../analyze.js";
 import type { Point } from "../../ast.js";
@@ -62,7 +61,7 @@ import type { Diagnostic } from "../../diagnostics.js";
 import { planeOf, zAt } from "../../geometry/roof-plane.js";
 import { standingRoof } from "../../elements/roof.js";
 import { inDormer } from "../../elements/roof-dormers.js";
-import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../../expr.js";
+import { chargeSteps } from "../../expr.js";
 import {
   clippedArea,
   distPointToSegment,
@@ -75,6 +74,7 @@ import { distPointToWallSegment, segmentsOfWall, type WallSegment } from "../../
 import { roomRing } from "../../geometry/room-ring.js";
 import type { RRoof, RRoofDormer, RRoofSurface, RRoom } from "../../ir.js";
 import type { LintContext, LintRule } from "../context.js";
+import { meterStorey } from "../plan-steps.js";
 import type { LintSkipReason } from "../coverage.js";
 import { type Hosted, openingName } from "../element-phrases.js";
 import { inLineRunOf } from "../in-line-run.js";
@@ -907,8 +907,7 @@ export function openingHeadMetered(ctx: LintContext, used: number): Diagnostic[]
   if (!ctx.ir.elements.some((e) => standingRoof(e) && e.surfaces)) return [];
   // Past the budget the openings not yet compared are not judged; the warnings already found stand.
   const out: Diagnostic[] = [];
-  const run = withStepMeter(used, () => compareHeads(ctx, out));
-  noteAnalysisSteps(Math.min(run.used, MAX_EVAL_STEPS) - used);
-  if ("signal" in run) ctx.skip("slope-budget");
+  const { stop } = meterStorey(ctx.building.planSteps, used, () => compareHeads(ctx, out));
+  if (stop) ctx.skip(stop === "budget" ? "slope-budget" : stop);
   return out;
 }

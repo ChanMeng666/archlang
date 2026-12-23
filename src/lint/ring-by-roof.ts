@@ -36,17 +36,17 @@
  */
 
 import { isOpenAir, outdoorsOf } from "../analyze.js";
-import { noteAnalysisSteps } from "../analysis-steps.js";
 import { carriedOver, type CarriedRoof, type FloorLine, type PlanBox, roofedOver } from "../analyze/carried-roof.js";
 import { charge } from "../analyze/charged-slabs.js";
 import { type OpenShells, type OpenShellsRefused, roomsOutside, type ShellEnd } from "../analyze/open-shell.js";
 import type { Point } from "../ast.js";
 import { outdoorRing } from "../elements/outdoor.js";
-import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../expr.js";
+import { chargeSteps } from "../expr.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { clipToBox, edgesOf, ringArea2, sideCover } from "../geometry/slab-area.js";
 import type { RRoom, RWall } from "../ir.js";
 import type { LintContext, RoofsAbove } from "./context.js";
+import { meterStorey, type StepStop } from "./plan-steps.js";
 
 /**
  * How far inside the line a wall's drawn end may stop and still meet the roof (mm). The line is worked out from
@@ -259,18 +259,19 @@ function piecesOfRoof(
 
 /**
  * The storey's open shells against the roofs carried onto it; `undefined` with none carried. `"budget"`: the
- * step meter ran out; `refused`: the second reading of the walls did. The meter starts at `used`.
+ * step meter ran out (`"plan-budget"`: the whole plan's total did); `refused`: the second reading of
+ * the walls did. The meter starts at `used`.
  */
 export function ringByRoof(
   ctx: LintContext,
   open: OpenShells,
   used = 0,
-): RingByRoof | OpenShellsRefused | "budget" | undefined {
+): RingByRoof | OpenShellsRefused | StepStop | undefined {
   const roofs = ctx.building.roofs?.();
-  if (!roofs || roofs === "budget") return roofs;
+  if (!roofs || typeof roofs === "string") return roofs;
   const ends = new Map<string, EndAtRoof>();
   const interior = new Set<string>();
-  const run = withStepMeter(used, () => {
+  const run = meterStorey(ctx.building.planSteps, used, () => {
     charge(ctx.ir.elements.length + ctx.rooms.length);
     const [ground, sky] = [outdoorsOf(ctx.ir), ctx.rooms.filter(isOpenAir)];
     const air = [...ground.map(outdoorRing), ...sky.map((r) => roomRing(r))];
@@ -282,8 +283,7 @@ export function ringByRoof(
     }
     return pieces;
   });
-  noteAnalysisSteps(Math.min(run.used, MAX_EVAL_STEPS) - used);
-  if ("signal" in run) return "budget";
+  if (run.stop) return run.stop;
   if (run.value.length === 0) return { ends, interior, closed: false, left: open.rooms };
   const left = roomsOutside([...ctx.ir.walls, ...run.value], ctx.rooms);
   return "refused" in left ? left : { ends, interior, closed: left.length === 0, left };

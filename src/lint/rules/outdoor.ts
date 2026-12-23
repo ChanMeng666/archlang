@@ -8,7 +8,6 @@
 import type { Point } from "../../ast.js";
 import type { ROutdoor, RRoom, RWindow } from "../../ir.js";
 import type { Diagnostic } from "../../diagnostics.js";
-import { MAX_EVAL_STEPS } from "../../expr.js";
 import { rectCorners } from "../../geometry.js";
 import {
   distToPolygonEdge,
@@ -20,6 +19,7 @@ import {
 } from "../../geometry/polygon.js";
 import { stepsRing } from "../../elements/outdoor-steps.js";
 import type { LintContext, LintRule } from "../context.js";
+import { storeyAllowance } from "../plan-steps.js";
 import { mm } from "../measure.js";
 import { fmtMessage } from "../../num-format.js";
 import { capFirst } from "../../naming.js";
@@ -151,8 +151,8 @@ export const outdoorOverlapsRoom: LintRule = {
     // Lint runs after the resolution, where the step meter is off, so each surface's pairs are
     // added up first, on the same count and the same budget. In source order, a surface whose
     // pairs no longer fit is not judged, the rest still are, and the skip says so.
-    let left = MAX_EVAL_STEPS;
-    let skipped = false;
+    // A plan of several storeys holds them to its own total too.
+    const allowance = storeyAllowance(ctx.building.planSteps);
     const hits: Array<{ o: ROutdoor; r: RRoom; steps: boolean }> = [];
     for (const o of outdoors) {
       const ring = ringOf(o);
@@ -163,11 +163,7 @@ export const outdoorOverlapsRoom: LintRule = {
         const box = ctx.roomRects.get(r.id);
         if (box) for (const s of shapes) cost += polygonsOverlapCost(s, box.poly ?? rectRing(box));
       }
-      if (cost > left) {
-        skipped = true;
-        continue;
-      }
-      left -= cost;
+      if (!allowance.take(cost)) continue;
       // One warning per surface: a lawn laid over the whole building would otherwise
       // emit one per room and bury the finding in its own repetitions.
       for (const s of shapes) {
@@ -180,7 +176,7 @@ export const outdoorOverlapsRoom: LintRule = {
         break;
       }
     }
-    if (skipped) ctx.skip("outdoor-budget");
+    for (const stop of allowance.refused) ctx.skip(stop === "budget" ? "outdoor-budget" : stop);
     // Named by place alone (reach -1): "off" the very room it overlaps would say nothing.
     const names = surfaceNames(
       ctx,

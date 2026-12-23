@@ -1,0 +1,79 @@
+/**
+ * The steps one `lint()` run may spend over every storey of a plan (card RM9.151).
+ *
+ * Each rule that counts its work in evaluator steps holds a storey to `MAX_EVAL_STEPS` of its own,
+ * which bounds a run only by storeys × rules × that. A plan of several storeys therefore also carries
+ * one total ({@link PlanSteps}, made by `buildingContexts`, `./storeys.ts`), which every such rule draws on
+ * in the order the run asks: storeys lowest first, rules in `LINT_RULES` order. A single-storey plan has
+ * no total and is held by the storey meters alone. Past the total a rule stops as it does past its
+ * storey's meter (what it had found stands) and files the `plan-budget` skip, so the coverage report
+ * names the checks and the storeys left unread. Counts, never time.
+ *
+ * Not drawn on: the caps kept in other units, each still a storey's own (`MAX_ANNOTATION_WORK`,
+ * `MAX_STAIR_WORK`, the wall-face caps), and lint's own drawing, which has whole-plan caps
+ * already (`src/draw-meter.ts`).
+ */
+
+import { noteAnalysisSteps } from "../analysis-steps.js";
+import { MAX_EVAL_STEPS, withStepMeter } from "../expr.js";
+
+/**
+ * The most evaluator steps one `lint()` run's rules may spend over all the storeys of a plan. By the rule
+ * the drawing's whole-plan caps keep (`src/draw-meter.ts`): ten times the largest whole plan of the
+ * corpus and the tests, rounded up to thousands, and at least a storey's meter. That plan is the 24-storey
+ * tower of 200 flats a floor (`test/drawing-budget.test.ts`). `test/lint-plan-budget.test.ts` pins the
+ * margin.
+ */
+export const MAX_LINT_PLAN_STEPS = 15_547_000;
+
+/** What is left of {@link MAX_LINT_PLAN_STEPS} in this run; shared by every storey's context. */
+export interface PlanSteps {
+  left: number;
+}
+
+/** Which count stopped a rule: the storey's own meter, or the whole plan's total. */
+export type StepStop = "budget" | "plan-budget";
+
+/** What {@link meterStorey} ran: the value when `fn` finished, else what stopped it, and the steps spent. */
+export type StoreyRun<T> = { value: T; stop?: undefined; spent: number } | { stop: StepStop; spent: number };
+
+/**
+ * Run `fn` under a storey meter starting at `used` steps, or nearer its limit when `plan` has less
+ * left than the storey does. What it spent (never the charge that crossed, whose work did not run) is
+ * taken off `plan` and noted to the analysis tally.
+ */
+export function meterStorey<T>(plan: PlanSteps | undefined, used: number, fn: () => T): StoreyRun<T> {
+  const start = plan ? Math.max(used, MAX_EVAL_STEPS - plan.left) : used;
+  const run = withStepMeter(start, fn);
+  const spent = Math.min(run.used, MAX_EVAL_STEPS) - start;
+  if (plan) plan.left -= spent;
+  noteAnalysisSteps(spent);
+  if ("signal" in run) return { stop: start > used ? "plan-budget" : "budget", spent };
+  return { value: run.value, spent };
+}
+
+/** A storey's allowance for a rule that adds a piece of work's cost up before it starts it. */
+export interface StoreyAllowance {
+  /** Take `units` off the storey's allowance and the plan's total; false, taking nothing, when either is short. */
+  take(units: number): boolean;
+  /** Which counts refused a piece so far. */
+  readonly refused: ReadonlySet<StepStop>;
+}
+
+export function storeyAllowance(plan: PlanSteps | undefined): StoreyAllowance {
+  let left = MAX_EVAL_STEPS;
+  const refused = new Set<StepStop>();
+  return {
+    refused,
+    take(units) {
+      if (units > left) refused.add("budget");
+      else if (plan && units > plan.left) refused.add("plan-budget");
+      else {
+        left -= units;
+        if (plan) plan.left -= units;
+        return true;
+      }
+      return false;
+    },
+  };
+}
