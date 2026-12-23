@@ -419,12 +419,12 @@ describe("where no dormer is built", () => {
     room id=a at (0,0) size 9000x7000 }`;
       const low = `${GABLE.replace("1720 ceiling 1500", "1000 ceiling 800")} dormer up 2000 6000 eaves 1700 pitch 10 ceiling 1500`;
       sceneOf(attic(low, "", upper));
-      // This one's dormer rises through the floor above, so the core does not carry the roof there.
+      // This one's dormer rises through the floor above, and the core carries both roofs there.
       sceneOf(attic(`${GABLE}${DORMER}`, "", upper));
       expect(refusal.mock.calls.map(([, , , over, past]) => [over, past].map((ls) => ls!.map((l) => l.level)))).toEqual(
         [
           [[2], []],
-          [[], [2]],
+          [[2], []],
         ],
       );
     } finally {
