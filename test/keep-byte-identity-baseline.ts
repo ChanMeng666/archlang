@@ -11,7 +11,7 @@
  * reason recorded below and the moved files listed in that commit's message.
  *
  * Taken: RM9.376 on 5992e43c5. Only eval/goldens/compact-studio.arch changes (was 661e65e7).
- * The stove hint clears the sink. Resolution steps are unchanged.
+ * The stove clears the sink’s front strip. The first counter still leaves 400 mm. Resolution steps are unchanged.
  * Taken: RM9.299 kitchen review 1 on cf9e926fe. Only the drawings move. Resolution steps are unchanged.
  * examples/bungalow.arch — RM9.299: fridge redrawn (was 2b9b3da6)
  * examples/corner-cafe.arch — RM9.299: fridge redrawn (was c18463f7)

@@ -3,7 +3,9 @@
 import { readFileSync } from "node:fs";
 import { lintCodes as codes } from "./helpers/diag.js";
 import { describe, expect, it } from "vitest";
-import { lint, compile, describe as describePlan, applyFixes, finish } from "../src/index.js";
+import { lint, lintWithCoverage, compile, describe as describePlan, applyFixes, finish } from "../src/index.js";
+import { CATALOG_CATEGORIES, cutPlaneLayer, requiresWall } from "../src/fixtures-catalog.js";
+import { MAX_CLEARANCE_WALK_ROOMS } from "../src/lint/defining.js";
 import { runArch } from "./helpers/cli.js";
 import { format } from "../src/format.js";
 import { arcBandIntrusion } from "../src/geometry/arc-band.js";
@@ -459,6 +461,31 @@ describe("appliances in front of sinks, basins and WCs (RM9.376)", () => {
     ${body}
   }`;
 
+  const gridRoom = (pieces: string) => room(pieces).replace("units mm", "units mm\n    grid 1");
+
+  it("ignores rounding noise and 1 mm of sideways overlap between adjacent units", () => {
+    const butted = gridRoom(`furniture fridge against r.top offset 400.1
+      furniture kitchen_sink against r.top offset 1100.1`);
+    const adjacent = (x: number) =>
+      gridRoom(`furniture fridge at (100,100) size 600x650
+        furniture kitchen_sink at (${x},100) size 800x600`);
+    for (const src of [butted, adjacent(699)]) {
+      expect(front(src)).toEqual([]);
+      expect(codes(src)).not.toContain("W_FURNITURE_OVERLAP");
+    }
+  });
+
+  it("ignores dust in depth and keeps the reported gap and deficit consistent at 549.5 mm", () => {
+    const gap = (offset: number) =>
+      gridRoom(`furniture kitchen_sink at (100,100) size 800x600
+        furniture fridge against r.left offset ${offset} size 600x650`);
+    expect(front(gap(1549.9999995))).toEqual([]);
+    const ds = front(gap(1549.5));
+    expect(ds).toHaveLength(1);
+    expect(ds[0]!.message).toContain('needs 550 mm of clear space in front but "fridge" leaves 549 mm (1 mm short)');
+    expect(ds[0]!.hints?.[0]).toContain('Move "fridge" 1 mm');
+  });
+
   for (const [kind, appliance, depth] of [
     ["kitchen_sink", "dishwasher", 550],
     ["wc", "washer", 450],
@@ -473,12 +500,13 @@ describe("appliances in front of sinks, basins and WCs (RM9.376)", () => {
       message: `Fixture "${kind}" needs ${depth} mm of clear space in front but "${appliance}" leaves ${gap} mm (${depth - gap} mm short).`,
     });
 
-    it(`${kind}: counts a 1 mm corner but neither edge contact nor overlapping use-spaces alone`, () => {
+    it(`${kind}: counts a 2 × 1 mm corner but neither edge contact nor overlapping use-spaces alone`, () => {
       expect(front(pair(300))).toMatchObject([warning(300)]);
       expect(front(pair(depth - 1))).toMatchObject([warning(depth - 1)]);
       expect(front(pair(depth))).toEqual([]);
       expect(front(pair(300, 1400))).toEqual([]);
-      expect(front(pair(depth - 1, 1399))).toMatchObject([warning(depth - 1)]);
+      expect(front(pair(depth - 1, 1399))).toEqual([]);
+      expect(front(pair(depth - 1, 1398))).toMatchObject([warning(depth - 1)]);
       expect(front(room(`${fixture}\n    furniture ${appliance} at (1400,100) size 600x600`))).toEqual([]);
       expect(front(pair(600))).toEqual([]); // Both use-spaces reach into the gap.
     });
@@ -486,21 +514,28 @@ describe("appliances in front of sinks, basins and WCs (RM9.376)", () => {
     it(`${kind}: measures the resolved face after each turn and reflection`, () => {
       for (const turn of [0, 90, 180, 270]) {
         for (const mirror of ["", " mirror x", " mirror y"]) {
-          const src = plan(`component pair() {
+          const rotated = (piece: string) =>
+            plan(`component pair() {
             ${fixture}
-            ${other(300)}
+            ${piece}
           }
           place pair() as p at (3000,3000) rotate ${turn}${mirror}`);
+          const src = rotated(other(300));
           expect(front(src), src).toMatchObject([warning(300)]);
+          expect(front(rotated(other(depth - 1, 1398)))).toMatchObject([warning(depth - 1)]);
+          expect(front(rotated(other(300, 1399)))).toEqual([]);
         }
       }
     });
 
-    it(`${kind}: keeps storeys separate and ignores rugs, overheads and wall-hung screens`, () => {
+    it(`${kind}: keeps storeys separate and ignores rugs and overheads but still counts a TV`, () => {
       expect(front(plan(`level 1 { ${fixture} }\n    level 2 { ${other(300)} }`))).toEqual([]);
-      for (const category of ["rug", "mirror", "wall_cabinet", "tv"]) {
+      for (const category of ["rug", "mirror", "wall_cabinet"]) {
         expect(front(plan(`${fixture}\n    furniture ${category} at (1000,800) size 600x100`))).toEqual([]);
       }
+      expect(front(plan(`${fixture}\n    furniture tv at (1000,800) size 600x100`))).toMatchObject([
+        { code: "W_FURN_CLEARANCE", message: expect.stringContaining('"tv" leaves 100 mm') },
+      ]);
     });
 
     it(`${kind}: selects the closest footprint once and breaks ties independently of source order`, () => {
@@ -555,6 +590,50 @@ describe("appliances in front of sinks, basins and WCs (RM9.376)", () => {
     ]);
   });
 
+  it("classifies every wall-backed body in the catalogue as an appliance or an exemption", () => {
+    const appliances: string[] = [];
+    const exempt: string[] = [];
+    for (const category of CATALOG_CATEGORIES) {
+      if (!requiresWall(category) || cutPlaneLayer(category) !== "body") continue;
+      const ds = front(
+        plan(`furniture kitchen_sink at (1000,100) size 800x600
+        furniture ${category} at (1000,1000) size 600x600 rotate 180`),
+      );
+      (ds.length ? appliances : exempt).push(category);
+    }
+    expect(appliances.sort()).toEqual([
+      "cooktop",
+      "dishwasher",
+      "dryer",
+      "fridge",
+      "hob",
+      "refrigerator",
+      "stove",
+      "washer",
+      "washing_machine",
+    ]);
+    expect(exempt.sort()).toEqual([
+      "basin",
+      "bath",
+      "bathtub",
+      "bidet",
+      "boiler",
+      "counter",
+      "kitchen_sink",
+      "laundry_sink",
+      "laundry_tub",
+      "lavatory",
+      "shower",
+      "sink",
+      "toilet",
+      "tub",
+      "urinal",
+      "water_heater",
+      "wc",
+      "worktop",
+    ]);
+  });
+
   it("uses the fixture's catalogue depth for wall-backed appliances and their aliases", () => {
     for (const [kind, blocker, depth] of [
       ["sink", "washing_machine", 550],
@@ -597,6 +676,10 @@ describe("appliances in front of sinks, basins and WCs (RM9.376)", () => {
         furniture chair at (${x},1000) size 400x400`);
     expect(front(withChair(1799))).toEqual([]);
     expect(front(withChair(1798))).toMatchObject([{ code: "W_FURN_CLEARANCE" }]);
+    const collision = plan(`furniture kitchen_sink at (100,100) size 800x600
+      furniture chair at (100,600) size 400x400`);
+    expect(codes(collision)).toContain("W_FURNITURE_OVERLAP");
+    expect(front(collision)).toEqual([]);
   });
 
   it("keeps a sink drawn into a compact island part of one footprint", () => {
@@ -612,6 +695,21 @@ describe("appliances in front of sinks, basins and WCs (RM9.376)", () => {
     const pasted = `${src.slice(0, src.lastIndexOf("}"))}${run.map((m) => m[1]).join("\n")}\n}`;
     expect(front(pasted)).toEqual([]);
     expect(lint(pasted).map((d) => d.message)).toEqual(before.filter((d) => d !== missing).map((d) => d.message));
+  });
+
+  it("explains an unverified stove run without pointing to a missing hint-budget note", () => {
+    const src = readFileSync("eval/goldens/compact-studio.arch", "utf8");
+    // The first verification charges the walk for both the original plan and the proposed run.
+    const rooms = Array.from(
+      { length: Math.floor(MAX_CLEARANCE_WALK_ROOMS / 2) + 1 },
+      (_, i) =>
+        `room id=extra_${i} at (${5500 + (i % 6) * 1000},${Math.floor(i / 6) * 1000}) size 1000x1000 label "Storage" uses storage`,
+    );
+    const { diagnostics, coverage } = lintWithCoverage(`${src.slice(0, src.lastIndexOf("}"))}${rooms.join("\n")}\n}`);
+    const hint = diagnostics.find((d) => d.code === "W_ROOM_MISSING_DEFINING")?.hints?.[0];
+    expect(hint).toContain("limit for checking stove placements between worktops");
+    expect(hint).not.toContain("hint-budget");
+    expect(coverage!.families.flatMap((f) => f.skipped ?? []).map((s) => s.reason)).not.toContain("hint-budget");
   });
 
   it("offers a basin clear of the washer and keeps authored pieces in place", () => {

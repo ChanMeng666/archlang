@@ -40,16 +40,10 @@ import {
 } from "../analyze.js";
 import type { FurnitureAnchor } from "../ast.js";
 import { canonicalFixture } from "../elements/fixtures-glyphs.js";
-import {
-  cutPlaneLayer,
-  defaultFootprint,
-  frontClearanceMm,
-  isClearOfFloor,
-  requiresWall,
-} from "../fixtures-catalog.js";
+import { cutPlaneLayer, defaultFootprint, frontClearanceMm, requiresWall } from "../fixtures-catalog.js";
 import { doorLeaves, segmentsOfWall } from "../geometry.js";
 import { sectorIntersectsRect } from "../geometry/swing-overlap.js";
-import { pointInPolygon } from "../geometry/polygon.js";
+import { pointInPolygon, VERTEX_EPS } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { type BBox, doorLandingRect, rectOverlapAmounts, rectsOverlap } from "../geometry/rect.js";
 import { wallIntrusionDepth } from "../geometry/wall-intrusion.js";
@@ -81,15 +75,22 @@ export function checksAppliances(category: string): boolean {
 // Share the catalogue aliases. Compact worktop runs and neighbouring sanitary fixtures stay exempt.
 const WALL_APPLIANCES = new Set(["washer", "dryer", "dishwasher", "fridge", "stove"]);
 
-/** Test the footprint, never the other piece's use-space. Free-standing furniture keeps its
- *  usual overlap tolerance. An appliance must enter the strip, even if only by 1 mm. */
-export function blocksFront(zone: BBox, appliances: boolean, category: string, rect: BBox): boolean {
+/** Across the front, use the 1 mm tolerance of rectsOverlap so butted units stay clear.
+ *  In depth, even a 1 mm shortfall matters. Ignore only floating-point noise there. */
+export function blocksFront(
+  zone: BBox,
+  rotate: number | undefined,
+  appliances: boolean,
+  category: string,
+  rect: BBox,
+): boolean {
   if (!appliances) return !requiresWall(category) && rectsOverlap(zone, rect);
-  if (cutPlaneLayer(category) !== "body" || isClearOfFloor(category)) return false;
+  if (cutPlaneLayer(category) !== "body") return false;
   if (!requiresWall(category)) return rectsOverlap(zone, rect);
   if (!WALL_APPLIANCES.has(canonicalFixture(category) ?? category)) return false;
   const { ox, oy } = rectOverlapAmounts(zone, rect);
-  return ox > 0 && oy > 0;
+  const back = backEdgeOfDeg(rotate);
+  return back === "top" || back === "bottom" ? ox > 1 && oy > VERTEX_EPS : oy > 1 && ox > VERTEX_EPS;
 }
 
 /**
@@ -130,11 +131,12 @@ export function placementClear(
   if (clearance > 0) {
     const front = frontClearanceRect({ at: { x: fr.x, y: fr.y }, size: { w: fr.w, h: fr.h }, rotate }, clearance);
     const appliances = checksAppliances(category);
-    if (others.some((f) => blocksFront(front, appliances, f.category, rectOf(f)))) return false;
+    if (others.some((f) => blocksFront(front, rotate, appliances, f.category, rectOf(f)))) return false;
   }
   for (const f of others) {
     const c = frontClearanceMm(f.category);
-    if (c > 0 && blocksFront(frontClearanceRect(f, c), checksAppliances(f.category), category, fr)) return false;
+    if (c > 0 && blocksFront(frontClearanceRect(f, c), f.rotate, checksAppliances(f.category), category, fr))
+      return false;
   }
   // The clearance family (PS2.11a/b/e, PS2.46): a WC's sides, a piece beside a WC, a tall unit or a
   // hob over a window, a hob with a tall unit beside it.
@@ -155,6 +157,8 @@ export type PasteFailure =
   | "squeeze"
   | "raises"
   | "unverified"
+  /** No single stove anchor fit and the separate allowance ran out before checking the run. */
+  | "stove-unverified"
   /** The set leaves its hob without the worktop either side (`W_HOB_NO_LANDING`, CV11) and no run here holds the landed set. */
   | "no-landing"
   /** As `no-landing`, but a run holds the landed set and the set was refused: it raises another code,

@@ -40,7 +40,7 @@ import {
 } from "../../fixtures-catalog.js";
 import type { LintContext, LintRule } from "../context.js";
 import { blocksFront, checksAppliances, placementClear, WALL_COLLISION_SLACK_MM } from "../fixture-paste.js";
-import { frontGapMm, mm, shortfall } from "../measure.js";
+import { deficitMm, frontGapMm, mm } from "../measure.js";
 
 function furnitureCollides(a: RFurniture, b: RFurniture): boolean {
   return collidesInPlan(a.category, b.category) && rectsOverlap(rectOf(a), rectOf(b));
@@ -134,7 +134,7 @@ export const furnClearance: LintRule = {
       for (const g of furniture) {
         if (g === f || isUnderlay(g.category)) continue;
         const rect = rectOf(g);
-        if (!blocksFront(zone, appliances, g.category, rect)) continue;
+        if (!blocksFront(zone, f.rotate, appliances, g.category, rect)) continue;
         // W_FURNITURE_OVERLAP already names this pair. Keep looking for a separate
         // obstruction, and leave placementClear's checks on both footprints intact.
         if (appliances && furnitureCollides(f, g)) continue;
@@ -149,17 +149,17 @@ export const furnClearance: LintRule = {
       }
       if (gn === undefined) continue;
       const fn = f.label ?? f.category;
-      const short = shortfall(clear, gap);
+      const { required, available, short } = deficitMm(clear, gap);
       out.push({
         severity: "warning",
         code: "W_FURN_CLEARANCE",
         ...at(f),
-        message: `Fixture "${fn}" needs ${mm(clear)} mm of clear space in front but "${gn}" leaves ${mm(gap)} mm (${mm(short)} mm short).`,
+        message: `Fixture "${fn}" needs ${required} mm of clear space in front but "${gn}" leaves ${available} mm (${short} mm short).`,
         hints: [
-          `Move "${gn}" ${mm(short)} mm further from the front of "${fn}".`,
-          `Or shrink "${gn}" by ${mm(short)} mm on the axis facing "${fn}".`,
+          `Move "${gn}" ${short} mm further from the front of "${fn}".`,
+          `Or shrink "${gn}" by ${short} mm on the axis facing "${fn}".`,
           `Or turn "${fn}" (\`rotate 0|90|180|270\`) so its front faces clear floor — its back must stay on a wall.`,
-          `Or move "${fn}" to a wall run with ${mm(clear)} mm of free floor in front of it.`,
+          `Or move "${fn}" to a wall run with ${required} mm of free floor in front of it.`,
         ],
       });
     }
