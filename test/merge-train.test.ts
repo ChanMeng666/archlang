@@ -350,9 +350,11 @@ describe("pure cores", () => {
     expect(conflictedWith(["src/a.ts"], ["src/a.ts"], [{ number: 1, files: ["src/b.ts"] }])).toEqual(["main"]);
     expect(conflictedWith(["src/a.ts"], ["src/a.ts"], [{ number: 1, files: ["src/a.ts"] }])).toEqual(["main", 1]);
     expect(conflictedWith(["x"], [], [])).toEqual(["main"]);
-    expect(dropRemedy(["main"])).toBe("`npm run sync:main -- --push`, then what its `law 3:` line says");
-    expect(dropRemedy([1, 4])).toBe(
-      "land after #1, #4, then `npm run sync:main -- --push`, then what its `law 3:` line says",
+    expect(dropRemedy(["main"], 3)).toBe(
+      "dispatch `sync.yml` with `pr=3` or run `npm run sync:main -- --push`, then follow its `law 3:` line",
+    );
+    expect(dropRemedy([1, 4], 3)).toBe(
+      "land after #1, #4, then dispatch `sync.yml` with `pr=3` or run `npm run sync:main -- --push`, then follow its `law 3:` line",
     );
   });
 
@@ -939,7 +941,8 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
         reason: "hand conflicts with the train",
         files: ["src/a.ts"],
         with: [1],
-        needs: "land after #1, then `npm run sync:main -- --push`, then what its `law 3:` line says",
+        needs:
+          "land after #1, then dispatch `sync.yml` with `pr=3` or run `npm run sync:main -- --push`, then follow its `law 3:` line",
       },
     ]);
     expect(j.focus["2"].scripted.sort()).toEqual(["CHANGELOG.md", "gen/out.txt"]);
@@ -1133,6 +1136,28 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     expect(err.join("\n")).toContain(`${three}:`);
     expect(err.join("\n")).toContain('added under "## [1.1.0] - 2026-02-01": - a entry');
     expect(err.join("\n")).toContain("nothing boarded");
+  });
+
+  it.skipIf(process.platform === "win32")("escapes a dropped file in both train logs", () => {
+    const r = setup();
+    const path = "pr%0A\n::warning::x";
+    r.pr(1, "feat/a", { [path]: "first\n" });
+    r.pr(2, "feat/b", { [path]: "second\n" });
+    const out: string[] = [];
+    const err: string[] = [];
+    const code = main(["1", "2", "--dry-run"], {
+      cwd: r.work,
+      out: (l: string) => out.push(l),
+      err: (l: string) => err.push(l),
+      gh: fakeGh(r).gh,
+      now: NOW,
+      runGen: () => true,
+    });
+    expect(code, err.join("\n")).toBe(0);
+    for (const log of [out, err]) {
+      expect(log.join("\n")).toContain("pr%250A%0A%3A%3Awarning%3A%3Ax");
+      expect(log.join("\n")).not.toContain(path);
+    }
   });
 
   it("one up-to-date member still gets its own merge commit: a fresh head, law 3 waived by tree", () => {

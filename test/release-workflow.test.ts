@@ -58,6 +58,75 @@ describe("tests that need the build", () => {
   });
 });
 
+describe("the npm release probes", () => {
+  // @ts-expect-error — a zero-dep .mjs script with no type declarations.
+  const load = () => import("../scripts/check-npm-version.mjs");
+  const pkg = { name: "@example/pkg", version: "1.2.3" };
+  const reply =
+    (status: number, body: unknown = pkg) =>
+    async () =>
+      new Response(JSON.stringify(body), { status });
+
+  it("uses the exact public version, a bounded request and no redirects", async () => {
+    const { published } = await load();
+    const request = async (url: string, options: RequestInit) => {
+      expect(url).toBe("https://registry.npmjs.org/@example/pkg/1.2.3");
+      expect(options.signal).toBeInstanceOf(AbortSignal);
+      expect(options.redirect).toBe("error");
+      return reply(200)();
+    };
+    await expect(published(pkg, request)).resolves.toBe(true);
+    await expect(published(pkg, reply(404))).resolves.toBe(false);
+  });
+
+  it("only 404 means absent, even when the registry times out or returns invalid metadata", async () => {
+    const { published } = await load();
+    for (const status of [201, 301, 401, 403, 408, 429, 500, 503]) {
+      await expect(published(pkg, reply(status))).rejects.toThrow(String(status));
+    }
+    for (const body of [null, {}, { ...pkg, name: "another" }, { ...pkg, version: "1.2.4" }])
+      await expect(published(pkg, reply(200, body))).rejects.toThrow();
+    await expect(published(pkg, async () => new Response("bad json"))).rejects.toThrow();
+    for (const message of ["TimeoutError", "connection reset"]) {
+      await expect(published(pkg, () => Promise.reject(new Error(message)))).rejects.toThrow(message);
+    }
+  });
+
+  it("starts all lookups together, retries only 404 and reports every failed package", async () => {
+    const { waitForVersions } = await load();
+    const packages = ["ready", "late", "missing", "broken"].map((name) => ({ ...pkg, name }));
+    const seen: string[] = [];
+    const request = async (url: string) => {
+      const name = url.split("/").at(-2)!;
+      seen.push(name);
+      if (name === "broken") return reply(503)();
+      if (name === "missing" || (name === "late" && seen.filter((n) => n === name).length === 1)) return reply(404)();
+      return reply(200, { ...pkg, name })();
+    };
+    const delays: number[] = [];
+    const waiting = waitForVersions(packages, request, (ms: number) => delays.push(ms));
+    expect(seen).toEqual(packages.map((p) => p.name));
+    await expect(waiting).rejects.toThrow(/missing@1\.2\.3.*broken@1\.2\.3.*503/s);
+    expect(packages.map((p) => seen.filter((n) => n === p.name).length)).toEqual([1, 2, 30, 1]);
+    expect(delays).toHaveLength(30);
+    expect(delays.every((ms) => ms > 0 && ms <= 20_000)).toBe(true);
+    await expect(waitForVersions([pkg], reply(200))).resolves.toBeUndefined();
+  });
+
+  it("uses the probe before each publish decision and bounds the shared verify window", () => {
+    const probe = "node scripts/check-npm-version.mjs";
+    for (const dir of [".", "packages/font-cjk", "packages/mcp", "packages/web-component", "packages/markdown"]) {
+      expect(release).toContain(`_registry=$(${probe} ${dir})`);
+    }
+    expect(release).not.toMatch(/^[^#\n]*npm view .*\|\| true/m);
+    const verify = release.split("\n  verify:\n")[1]!.split("\n  redeploy:\n")[0]!;
+    expect(verify).toMatch(/if: \$\{\{ always\(\) \}\}/);
+    expect(verify).toContain("timeout-minutes: 12");
+    expect(verify).toContain(`run: ${probe} --wait . packages/`);
+    expect(read("scripts/release-ship.mjs")).toContain('waitRun(commit, "release.yml", 60)');
+  });
+});
+
 describe("release:prepare", () => {
   const log =
     "# Changelog\n\n## [Unreleased]\n\n### Changed\n\n- a\n\n### Added\n\n- b\n\n### Changed\n\n- c\n\n## [1.0.0] - 2026-01-01\n\n- old\n";

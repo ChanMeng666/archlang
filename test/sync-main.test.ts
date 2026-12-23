@@ -725,6 +725,32 @@ describe("sync:main on a throwaway repository", { timeout: 30_000 }, () => {
     expect(said).not.toContain("resolved CHANGELOG.md");
   });
 
+  it.each([true, false])("leaves a continuation beside a competing bullet for hand merge (main: %s)", (onMain) => {
+    const r = setup(BASE);
+    const continuation = withEntry("  still part of the base entry");
+    const bullet = withEntry("- new entry");
+    r.commit(r.work, { "CHANGELOG.md": onMain ? bullet : continuation }, "pr");
+    r.commit(r.origin, { "CHANGELOG.md": onMain ? continuation : bullet }, "main");
+    const head = r.git(r.work, "rev-parse", "HEAD");
+    const stopped = r.run(["--no-gen"]);
+    expect(stopped.code).toBe(2);
+    expect(stopped.err.join("\n")).toContain("  CHANGELOG.md");
+    expect(r.git(r.work, "rev-parse", "HEAD")).toBe(head);
+    expect(r.git(r.work, "diff", "--name-only", "--diff-filter=U")).toBe("CHANGELOG.md");
+  });
+
+  it("keeps a shared last line with each new entry, including in a package changelog", () => {
+    const f = "packages/archlang-3d/CHANGELOG.md";
+    const r = setup({ ...BASE, [f]: CHANGELOG_BASE });
+    const pr = "- branch entry\n  same tail";
+    const main = "- main entry\n  same tail";
+    r.commit(r.work, { [f]: withEntry(pr) }, "pr");
+    r.commit(r.origin, { [f]: withEntry(main) }, "main");
+    const res = r.run(["--no-gen"]);
+    expect(res.code, res.err.join("\n")).toBe(0);
+    expect(readFileSync(join(r.work, f), "utf8")).toBe(withEntry(`${pr}\n${main}`));
+  });
+
   it("a package's CHANGELOG follows the same rule: two insertions are united, two edits of one entry stop", () => {
     const three = "packages/archlang-3d/CHANGELOG.md";
     const vscode = "editors/vscode/CHANGELOG.md";
@@ -781,6 +807,7 @@ describe("sync:main on a throwaway repository", { timeout: 30_000 }, () => {
     expect(res.code).toBe(2);
     expect(res.err.join("\n")).toContain('added under "## [1.1.0] - 2026-02-01": - branch entry');
     expect(res.err.join("\n")).toContain("--changelog-exempt");
+    expect(res.err.join("\n")).toContain("npm run sync:main -- --continue --no-gen --changelog-exempt");
     expect(r.git(r.work, "rev-parse", "HEAD")).toBe(oldHead);
     expect(r.git(r.work, "rev-parse", "-q", "--verify", "MERGE_HEAD")).toMatch(/^[0-9a-f]{40}$/);
     // Moving the line under [Unreleased] and continuing commits it; CHANGELOG is records, not a hand conflict.
