@@ -42,6 +42,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Overlapping arc walls can now reach `E_DRAWING_LIMIT` earlier (RM9.182). The wall splitter counts the grid entries it visits for a curve and the new arc pieces it creates. Identical arc boxes share space in the index.
+- Headroom now charges for a void's parts and each ceiling patch before building them (RM9.196). The WoFlV deduction check also considers elevators and escalators, omitted from the RM9.158 entry in 1.75.0. As for stairs, columns and fireplaces, less than 0.005 m² of measured floor under one does not withhold the room's counted area.
 - Radius and diameter call-outs now use the sheet's decimal mark, so `decimal ","` gives `R3000,2` for both written and automatic dimensions. An explicit text override keeps its spelling (RM9.446, #2182).
 - `W_STAIR_HEADROOM_LOW` now checks that every flight and landing fits between the inside wall faces under the roof before suggesting a move or turn. A stair can move within a larger `void` (RM9.446, #2182).
 - `W_OPENING_ABOVE_ROOF` and `W_OPENING_ABOVE_LINING` miss less (card RM9.281). They now report a door between two rooms whose two `roof polygon`s meet over its wall when its head is above both, a head above a gutter that lies inside the wall's thickness, and an opening in the main wall of a room with a bay past the outline; the first and the last were filed as `roof-junction`. Where the lining is steeper than the roof, the hint to raise `flat` also says how far to raise `eaves`, since the collar alone would be refused with `E_ROOF_CEILING`. An `opening` whose written id looks automatic (`opening_1`) is named by it.
