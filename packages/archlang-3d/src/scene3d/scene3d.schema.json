@@ -837,7 +837,7 @@
         "edges": {
           "type": "array",
           "items": {
-            "enum": ["eave", "verge", "wall", "high", "join"]
+            "enum": ["eave", "verge", "wall", "high", "join", "valley", "cheek"]
           },
           "minItems": 3
         },

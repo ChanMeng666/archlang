@@ -88,8 +88,8 @@ export interface WallRef {
   id: string;
 }
 
-/** What a visible stretch of a roof plane's edge is (§ 4): its outline (`eave`, `verge`, `high`, `wall`) or a ridge or hip. */
-export type RoofLineKind = "eave" | "verge" | "high" | "wall" | "ridge" | "hip";
+/** What a visible stretch of a roof plane's edge is (§ 4): its outline (`eave`, `verge`, `high`, `wall`), a ridge or hip, or a valley between two roofs. */
+export type RoofLineKind = "eave" | "verge" | "high" | "wall" | "ridge" | "hip" | "valley";
 
 /** A visible stretch of a declared plane's edge (edge `edge` of plane `plane`), with its height at each end. */
 export interface RoofLine {
@@ -1255,6 +1255,8 @@ export function roofPlan(
         }
       // An edge two planes share is drawn once, from the first of them.
       if (word === "join" && twinBefore(slot.roof, h.plane as number, a, b)) return;
+      // The main roof stops there under the wing's eaves, whose line it is.
+      if (word === "cheek") return;
       const kind: RoofLineKind = word === "join" ? joinKind(a, b, za, zb) : word;
       for (const [t0, t1] of drawn)
         lines.push({
@@ -1316,7 +1318,21 @@ export function roofPlan(
     ];
     return [{ roof: s.ref, by }];
   });
+  // Each valley edge names its roof once, so a pair is found by one lookup per edge.
+  const joined = new Set<string>();
+  const valleyOf = new Map<string, number>();
+  for (const h of hiders)
+    h.edges?.forEach((word, e) => {
+      if (word !== "valley") return;
+      const ring = h.rings[0] as Pt[];
+      const key = [ring[e], ring[(e + 1) % ring.length]].map(String).sort().join(" ");
+      const other = valleyOf.get(key);
+      if (other === undefined) valleyOf.set(key, h.roof as number);
+      else joined.add([other, h.roof as number].sort((x, y) => x - y).join(" "));
+    });
   const meetings = meeting.flatMap(([i, j]): RoofMeeting[] => {
+    // Two roofs that meet in valleys do not overlap, whatever their declared outlines do.
+    if (joined.has(`${i} ${j}`) && !above[i]?.has(j) && !above[j]?.has(i)) return [];
     const box = overlapBox(
       (slots[i] as RoofSlot).roof.ring,
       counted.roofInside[i] as 1 | -1,

@@ -9,6 +9,14 @@
 
 ### Fixed
 
+- A wing's roof now meets the main roof at two valleys, with no gap between them (card RM9.314, #1731, #1734). The
+  planes are the core's own (`roofValleys`; an older core leaves each roof as declared): the wing runs on to the
+  main roof, the main roof is open between the valleys, and the walls at the junction and a door in them follow the
+  wing. A 25 mm board closes the main roof's end under the wing's eaves (`roof-cheek-board-default`). The roof plan
+  draws the valleys as thin solid lines and no longer says the meeting is not declared. The ledger lists each valley
+  (`roof-valley-from-planes`), and Scene3D v1 names the new edges `valley` and `cheek` in `RoofPlane.edges`. A plan
+  without such a wing builds the same Mesh3D and GLB as before. A wing as high as the main ridge is still drawn as
+  declared.
 - A flat roof lies on the walls that carry it, no longer on the tallest wall of its storey (#2062). `roof
   overhang` lies on its wall ring. A `roof polygon` without a pitch lies on the walls under its outline, at the
   height most of them have when they differ, or at the storey height when there are none. The assumed roof lies

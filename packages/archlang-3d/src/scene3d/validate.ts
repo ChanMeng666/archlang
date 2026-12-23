@@ -176,7 +176,7 @@ const LEVEL_COLLECTIONS: Record<string, Check> = {
             {
               ring,
               z: array(integer, 3),
-              edges: array(oneOf("eave", "verge", "wall", "high", "join"), 3),
+              edges: array(oneOf("eave", "verge", "wall", "high", "join", "valley", "cheek"), 3),
             },
             {
               datum: object(

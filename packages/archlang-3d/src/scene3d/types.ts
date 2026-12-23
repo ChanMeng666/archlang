@@ -240,13 +240,14 @@ export interface Fence {
 /**
  * What one edge of a roof plane is: an `eave` (its foot), a `verge` (a gabled or open side), a `wall`
  * it dies into (`edges … wall`), the `high` level side of a mono-pitch, or a `join` (a ridge or a hip
- * it shares with another plane).
+ * it shares with another plane). Where a wing's roof meets the main one (card RM9.314): a `valley` it shares with
+ * a plane of the other roof, or, on the main roof alone, a `cheek`, where it stops under the wing's eaves line.
  */
-export type RoofEdge = "eave" | "verge" | "wall" | "high" | "join";
+export type RoofEdge = "eave" | "verge" | "wall" | "high" | "join" | "valley" | "cheek";
 
 /**
- * One declared roof plane (card RM9.77), the core's own (`RRoofSurface`, kind `roof`): any simple ring
- * (a face of `edges` can be non-convex), the top surface's height at each vertex above its storey's
+ * One declared roof plane (card RM9.77), the core's own (`RRoofSurface`, kind `roof`), ended where the core's
+ * `roofValleys` ends it when a wing's roof meets a main one: any simple ring (one with a notch can be non-convex), the top surface's height at each vertex above its storey's
  * finished floor, and what each edge (from `ring[i]` to the next vertex) is.
  */
 export interface RoofPlane {

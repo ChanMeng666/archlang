@@ -143,7 +143,7 @@ npx archlang3d roof-plan plan.arch -o roof-plan.svg
 The roof plan shows the roofs that remain after demolition on one SVG sheet, seen from above
 in the plan's orientation.
 It draws outlines and level ridges in solid lines. On an `edges` roof, thinner solid lines show
-the hips. Each `roof_window` appears as a thin solid outline at its projected size. Higher roofs
+the hips; where a wing's roof meets the main one they show the two valleys. Each `roof_window` appears as a thin solid outline at its projected size. Higher roofs
 and wall tops hide the parts beneath them. Labels and arrows stay clear of the window opening.
 A shared edge appears once, with the roof line taking precedence.
 Where space allows, a downhill arrow shows the fall and a figure gives the pitch in degrees
@@ -165,7 +165,7 @@ Eaves levels are taken at the outer wall face for
 roof and solid elsewhere. A visible `north` setting adds a north point. The sheet always says
 示意，非施工图 / Schematic, not for construction.
 
-Where roofs overlap, the higher one at each point hides the other. The sheet explains when the
+Where roofs overlap without meeting at valleys, the higher one at each point hides the other. The sheet explains when the
 meeting is undeclared. If the roofs cross, the line where they cross is not drawn. The sheet also
 reports wholly hidden roofs and the number of labels that did not fit. A fully hidden window
 gets one `roof-plan-window-hidden` row with its id in the JSON ledger. A roof without planes

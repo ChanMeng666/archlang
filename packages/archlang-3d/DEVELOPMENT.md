@@ -64,7 +64,9 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `treadCount`; built once per climb, on the storey it climbs from), a hidden roof (`roof.ts`:
   the planes the plan declares, as 150 mm slabs with fascia and verge boards, and the wall, lintel and
   post tops that follow their underside, past the end of a storey above too (`clearOf`, `overWall`); a roof the core carries onto a storey above its own,
-  `Level.carried`, is that storey's too, its planes lowered by the core's `drop`, `roofsOver`). The top storey
+  `Level.carried`, is that storey's too, its planes lowered by the core's `drop`, `roofsOver`; a
+  wing's roof and the main one end at the core's valleys, `roofValleys`, read once in `scene3d/roof.ts`, which names
+  their edges `valley` and `cheek`; `cheekBoards` closes the main roof's end under the wing's eaves). The top storey
   gets a flat slab on its wall footprint if it has no roof over it. When at least one roof has planes and
   all roof outlines together cover less than half the footprint, `defaultRoof` keeps that slab
   outside the planes and above walls that retain storey height. It subtracts the bands of those
@@ -155,6 +157,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   layout spends what remains after the first pass even though it replaces the first pass's ledger.
   A rise into an `edges` plane counts as a valley only beyond what micrometre rounding of its
   ring and of the join explains. An apparent rise reserves a further ring scan.
+  A `valley` edge is two roofs' own, never that error; roofs that share one leave no meeting, and a `cheek`
+  draws nothing, for the wing's eaves are the line there.
   Stroke ownership at equal height follows source order. At a common eave the rise on the shared
   side decides visibility. Planes within 1 µm of each other over all they share both stay visible. Clip from the unrounded front
   before placing the arrow on the grid. For equal arrow fronts prefer the lower midpoint, then smaller y, then smaller x.

@@ -446,7 +446,7 @@ describe("an outline settles whole rooms", () => {
     it(`${orientation}, a wrapped wall keeps the outline room's gable and window in elevation`, () => {
       const src = wrapped(transform)
         .replace("sill 400", "sill 800")
-        .replace(/      (wall id=slit|column id=post).*\n/g, "");
+        .replace(/ {6}(wall id=slit|column id=post).*\n/g, "");
       const { scene, mesh } = built(src);
       const wall = pointsOf(nodeOf(mesh, "L2/wall:tw"), 2400);
       expect(wall).toContainEqual([...transform(-100, 2700), 2000]);

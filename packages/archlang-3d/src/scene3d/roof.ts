@@ -6,8 +6,11 @@
  * moved, so two planes that share a ridge or a hip in the core share it here. A pitch is never
  * inferred (R1): a roof without planes stays the flat one. A `ceiling` surface is the interior
  * lining, which the preview does not show (R4); its absence is ledgered.
+ *
+ * Where a wing's roof meets the main one (card RM9.314) the planes are the core's joined ones (`roofValleys`):
+ * the wing's run on to the valleys and the main roof is open between them. No line is worked out here.
  */
-import type { RRoof, RWall } from "@chanmeng666/archlang";
+import type { RoofSeam, RoofValleys, RRoof, RWall } from "@chanmeng666/archlang";
 import { um, umPoint } from "../units.js";
 import type { Assumption, Roof, RoofDatum, RoofEdge, RoofPlane, Source } from "./types.js";
 
@@ -55,17 +58,36 @@ function outlineEdge(a: P, b: P, ring: readonly P[]): number {
   return covered >= len - 2 * NEAR_MM ? middle : -1;
 }
 
+const onSeam = (a: P, b: P, seams: readonly RoofSeam[]): boolean =>
+  seams.some(({ line: [p, q] }) => distanceToSegment(a, p, q) <= NEAR_MM && distanceToSegment(b, p, q) <= NEAR_MM);
+
+/** The outline edge that a joined wing's edge `a`-`b` runs on from, past the outline's end, or -1. */
+function prolongedEdge(a: P, b: P, ring: readonly P[]): number {
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  if (len <= NEAR_MM) return -1;
+  const off = (p: P): number => Math.abs((p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x)) / len;
+  const along = (p: P): number => ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / len;
+  return ring.findIndex((p, k) => {
+    const q = ring[(k + 1) % ring.length] as P;
+    if (off(p) > NEAR_MM || off(q) > NEAR_MM) return false;
+    return Math.min(len, Math.max(along(p), along(q))) - Math.max(0, Math.min(along(p), along(q))) > NEAR_MM;
+  });
+}
+
 /**
  * What the edge from vertex `i` to the next is. With `edges`, the word the plan writes on the outline
  * edge it lies on; else read off the plane: a level edge at its foot is the `eave`, a level one above
  * it `high` (a mono-pitch's upper side), a sloping one a `verge`. An edge the plane shares with
- * another (a ridge or a hip) is a `join`: it lies on no outline edge.
+ * another (a ridge or a hip) is a `join`: it lies on no outline edge. On a roof in a meeting the seams come first.
  */
-function edgeOf(s: Surface, i: number, r: RRoof): RoofEdge {
+function edgeOf(s: Surface, i: number, r: RRoof, met: Seams | undefined): RoofEdge {
   const n = s.ring.length;
   const j = (i + 1) % n;
   const [a, b] = [s.ring[i] as P, s.ring[j] as P];
-  const on = outlineEdge(a, b, r.ring);
+  if (met && onSeam(a, b, met.valleys)) return "valley";
+  if (met && onSeam(a, b, met.cheeks)) return "cheek";
+  const at = outlineEdge(a, b, r.ring);
+  const on = at < 0 && met ? prolongedEdge(a, b, r.ring) : at;
   if (on < 0) return "join";
   const word = r.edges?.[on];
   if (word) return word;
@@ -74,7 +96,13 @@ function edgeOf(s: Surface, i: number, r: RRoof): RoofEdge {
   return za - Math.min(...s.z) > NEAR_MM ? "high" : "eave";
 }
 
-function planeOf(s: Surface, r: RRoof): RoofPlane | undefined {
+/** The seams of one roof's meetings: its valleys, and as the main roof its cheeks. */
+interface Seams {
+  valleys: RoofSeam[];
+  cheeks: RoofSeam[];
+}
+
+function planeOf(s: Surface, r: RRoof, met: Seams | undefined): RoofPlane | undefined {
   const at = s.ring.map(umPoint);
   // Two vertices that round to one micrometre point are one: the edge between them has no length.
   const keep = at.flatMap((p, i) => {
@@ -85,7 +113,7 @@ function planeOf(s: Surface, r: RRoof): RoofPlane | undefined {
   const plane: RoofPlane = {
     ring: keep.map((i) => at[i] as [number, number]),
     z: keep.map((i) => um(s.z[i] as number)),
-    edges: keep.map((i) => edgeOf(s, i, r)),
+    edges: keep.map((i) => edgeOf(s, i, r, met)),
   };
   const datum = datumOf(s);
   if (datum) plane.datum = datum;
@@ -162,14 +190,32 @@ export function roofOf(
   ledger: Assumption[],
   retained?: Surface[],
   walls: readonly RWall[] = [],
+  valleys?: RoofValleys,
 ): Roof {
   const ring = r.ring.map(umPoint);
   const row = (a: Omit<Assumption, "kind" | "id">): void => {
     ledger.push({ kind: "roof", id: r.id, ...a });
   };
-  const declared = (r.surfaces ?? []).filter((s) => s.kind === "roof");
+  const joined = valleys?.surfaces.get(r);
+  const meetings = joined ? (valleys?.meetings ?? []).filter((m) => m.main === r || m.wing === r) : [];
+  const met = joined && {
+    valleys: meetings.flatMap((m) => m.valleys),
+    cheeks: meetings.flatMap((m) => (m.main === r ? m.cheeks : [])),
+  };
+  const declared = (joined ?? r.surfaces ?? []).filter((s) => s.kind === "roof");
+  meetings
+    .filter((m) => m.wing === r)
+    .flatMap((m) => m.valleys.map((v) => ({ main: m.main.id, v })))
+    .forEach(({ main, v }, k) => {
+      row({
+        field: `valley_${k + 1}`,
+        value: { main, line_um: v.line.map(umPoint), z_um: v.wing.map(um) },
+        provenance: "derived",
+        rule: "roof-valley-from-planes",
+      });
+    });
   const planes = declared.flatMap((s) => {
-    const plane = planeOf(s, r);
+    const plane = planeOf(s, r, met);
     if (!plane) return [];
     retained?.push(s);
     return [plane];

@@ -180,12 +180,16 @@ export function adaptPlan(source: string, opts: AdaptOptions = {}): AdaptResult 
   const carriedRoofs = (core as Partial<typeof core>).carriedRoofs;
   const carried =
     storeys.length > 1 && typeof carriedRoofs === "function" ? carriedRoofs(storeys.map((s) => s.ir)) : [];
+  // Where a wing's roof meets the main one (card RM9.314), feature-detected too: a core that cannot say leaves
+  // each roof as the plan declares it, one passing through the other.
+  const roofValleys = (core as Partial<typeof core>).roofValleys;
   const joints: Array<MixedHeightJoint & { level: number }> = [];
   const scene = assembleScene(
     storeys,
     {
       coreVersion: opts.coreVersion ?? "unknown",
       ...(carried.length > 0 ? { carried } : {}),
+      ...(typeof roofValleys === "function" ? { valleys: storeys.map((s) => roofValleys(s.ir)) } : {}),
       readHeadroom: () =>
         core.describe(source, { world: opts.world, facts: ["headroom"] }).levels?.map((l) => l.headroom),
       ...(opts.curveTolMm !== undefined ? { curveTolMm: opts.curveTolMm } : {}),

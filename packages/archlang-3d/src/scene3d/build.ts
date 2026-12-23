@@ -24,6 +24,7 @@ import {
   type ROutdoor,
   type RRoof,
   type RRoofSurface,
+  type RoofValleys,
   type RRoom,
   type RStair,
   type RStairPiece,
@@ -126,6 +127,11 @@ export interface BuildOptions {
    * `Level.carried`. Omitted: none is, as on a core too old to say. `adaptPlan` fills it.
    */
   carried?: readonly CarriedRoofFact[];
+  /**
+   * Per storey, the core's `roofValleys` (card RM9.314): where a wing's roof meets the main one, and both roofs'
+   * planes as the meeting leaves them. Omitted: every roof is as declared. `adaptPlan` fills it.
+   */
+  valleys?: ReadonlyArray<RoofValleys | undefined>;
   /** Per storey, the core's room verdicts when an outline stands between a roof and a room. */
   headroom?: readonly (HeadroomVerdicts | undefined)[];
 }
@@ -575,8 +581,9 @@ function levelOf(
   mirrored: ReadonlySet<string> | null,
   slab: number | undefined,
   heightAuthored: BuildOptions["heightAuthored"],
+  valleys: RoofValleys | undefined,
 ): Level {
-  const { ir } = s;
+  const { ir, level } = s;
   const els = ir.elements;
   const byId = new Map(els.map((e) => [e.id, e] as const));
   const of = <K extends ResolvedElement["kind"]>(k: K): Extract<ResolvedElement, { kind: K }>[] =>
@@ -616,14 +623,32 @@ function levelOf(
   const retained = new Map<string, RRoofSurface[]>();
   const scene = new Set(walls.map((w) => w.id));
   const carrying = ir.walls.filter((w) => scene.has(w.id));
+  if (valleys?.budget)
+    ledger.push({
+      kind: "roof",
+      field: `valleys(L${level})`,
+      value: "not worked out: the storey is past the core's step budget",
+      provenance: "default",
+      rule: "roof-valleys-not-read",
+    });
   const roofs = standing.map((r): Roof => {
     const planes: RRoofSurface[] = [];
     retained.set(r.id, planes);
-    return roofOf(r, source(r), ledger, planes, carrying);
+    return roofOf(r, source(r), ledger, planes, carrying, valleys);
   });
   const roofWindows = of("roof_window").flatMap(({ id, roof, at, footprint }) => {
     if (!footprint.length) return [];
     const plane = retained.get(roof)?.findIndex((s) => inRing(at, s.ring));
+    const host = standing.find((r) => r.id === roof);
+    if (plane === -1 && host && valleys?.surfaces.has(host) && host.surfaces?.some((s) => inRing(at, s.ring)))
+      ledger.push({
+        kind: "roof",
+        id: roof,
+        field: `window(L${level})`,
+        value: { window: id, reason: "it stands where the wing's roof takes the main roof's place" },
+        provenance: "derived",
+        rule: "roof-window-under-wing-omitted",
+      });
     return plane === undefined || plane < 0 ? [] : [{ id, roof, plane, footprint: footprint.map(umPoint) }];
   });
   for (const k of ["elevator", "escalator"] as const) {
@@ -717,7 +742,16 @@ export function assembleScene(
   ];
   const standing = storeys.map((s) => standingRoofs(s, ledger));
   const levels = storeys.map((s, i) =>
-    levelOf(s, standing[i]!, ledger, tol, opts.mirrored?.[i] ?? null, opts.slabs?.[i], opts.heightAuthored),
+    levelOf(
+      s,
+      standing[i]!,
+      ledger,
+      tol,
+      opts.mirrored?.[i] ?? null,
+      opts.slabs?.[i],
+      opts.heightAuthored,
+      opts.valleys?.[i],
+    ),
   );
   let headroom = opts.headroom;
   // The core settles rooms before it rounds heights for print. Use that verdict, never

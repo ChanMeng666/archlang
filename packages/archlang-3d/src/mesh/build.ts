@@ -78,7 +78,9 @@
  *   them (card RM9.77, `roof.ts`): each a slab whose top is the declared plane, 150 mm thick measured
  *   vertically (`roof:<id>:plane-<i>`), with a board along its eaves (`roof:<id>:fascia`) and its
  *   verges (`roof:<id>:verge`) and none where it dies into a wall. The outer face of a closed chimney
- *   opens both slab and boards (`roof-opened-for-chimney`). A roof without planes is a 150 mm
+ *   opens both slab and boards (`roof-opened-for-chimney`). Where a wing's roof meets the main one the
+ *   planes end at the core's valleys (card RM9.314), and a board closes the main roof's end under the
+ *   wing's eaves (`roof:<id>:cheek`, `roof-cheek-board-default`). A roof without planes is a 150 mm
  *   flat slab on its ring, on the walls that carry it (`flat-roof.ts`, card RM9.417): the wall ring a
  *   `roof overhang` follows, the walls under a `roof polygon`, else the storey height. Where the top
  *   storey needs a default slab, it covers the footprint clear of planes and walls keeping storey
@@ -165,6 +167,7 @@ import {
   wallFollows,
   RoofCuts,
   roofField,
+  cheekBoards,
   roofParts,
   thinStrip,
   type Underside,
@@ -766,7 +769,8 @@ function openRoofs(
   const keep = (n: MeshNode | LeftOut): boolean => {
     if (n.kind !== "roof" || !n.part) return true;
     const parts = changed.get(`L${n.level}/roof:${n.id}`);
-    if (!parts) return true;
+    // The boards under a wing's eaves are not the slab's own parts, and no chimney opens them.
+    if (!parts || n.part === "cheek") return true;
     const shells = parts.get(n.part);
     if (!shells?.length) return false;
     if ("why" in n) n.shells = shells.length;
@@ -2030,6 +2034,26 @@ function levelNodes(
     }
     const { parts, bare } = roofParts(r, e);
     for (const p of parts) node("roof", r.id, i, p.shells, { form: r.form }, p.part);
+    if (r.planes.some((p) => p.edges.includes("cheek"))) {
+      // A wall that keeps a lower height of its own leaves the opening above it to the board.
+      const least = Math.min(...r.planes.flatMap((p) => p.z));
+      const walls = lv.walls.flatMap((w) => (w.heightAuthored && w.height < least ? [] : w.footprint));
+      const { shells, left } = cheekBoards(
+        r,
+        lv.roofs.filter((o) => o !== r),
+        walls,
+        e,
+      );
+      node("roof", r.id, i, shells, { form: r.form }, "cheek");
+      ledger.push({
+        kind: "roof",
+        id: r.id,
+        field: `cheeks(L${lv.level})`,
+        value: { thickness_mm: ROOF_BOARD_MM, ...(left > 0 ? { left_open: left } : {}) },
+        provenance: "default",
+        rule: "roof-cheek-board-default",
+      });
+    }
     if (bare > 0)
       ledger.push({
         kind: "roof",

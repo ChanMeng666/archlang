@@ -16,7 +16,7 @@
  */
 import earcut from "earcut";
 import { overlapArea } from "../scene3d/overlap.js";
-import type { Level, Polygon, Pt, Roof, RoofPlane, Wall } from "../scene3d/types.js";
+import type { Level, Polygon, Pt, Roof, RoofEdge, RoofPlane, Wall } from "../scene3d/types.js";
 import { splitTJunctions, tidyRings, where } from "./extrude.js";
 import { cutUnder } from "./slab.js";
 import type { Shell } from "./types.js";
@@ -506,6 +506,59 @@ export function roofParts(roof: Roof, e: number, cuts?: RoofCuts, openings: read
   };
 }
 
+/**
+ * The boards that close a main roof's cheeks (card RM9.314), at its storey's elevation `e` (µm). The main roof
+ * stops at the wing's eaves lines, and the wing's eaves stand above it from its own eaves to the foot of the
+ * valley: without a board one would look into the house there. Each is {@link ROOF_BOARD_MM} thick, on the wing's
+ * side of the line, from the main slab's underside up to the wing's, and gives way to `walls`, which reach the
+ * wing's underside themselves. `left` counts the cheeks no board could be built for.
+ */
+export function cheekBoards(
+  roof: Roof,
+  others: readonly Roof[],
+  walls: readonly Polygon[],
+  e: number,
+): { shells: Shell[]; left: number } {
+  const out = { shells: [] as Shell[], left: 0 };
+  const under = (p: RoofPlane): Height => {
+    const top = heightOf(p.ring, p.z);
+    return (q) => Math.round(top(q)) - ROOF_BUILDUP_MM * MM;
+  };
+  for (const p of roof.planes ?? [])
+    p.edges.forEach((word, k) => {
+      if (word !== "cheek") return;
+      const [a, b] = [p.ring[k] as Pt, p.ring[(k + 1) % p.ring.length] as Pt];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const w = (ROOF_BOARD_MM * MM * (area2(p.ring) > 0 ? 1 : -1)) / len;
+      // Off the line, away from the plane.
+      const move = (q: Pt): Pt => [Math.round(q[0] + (b[1] - a[1]) * w), Math.round(q[1] - (b[0] - a[0]) * w)];
+      const quad: Polygon = { outer: [a, b, move(b), move(a)] };
+      const mid: Pt = [0, 1].map((n) => quad.outer.reduce((t, q) => t + (q[n] as number), 0) / 4) as Pt;
+      const wing = others.flatMap((r) => r.planes ?? []).find((q) => where(mid, q.ring) !== false);
+      if (!wing) {
+        out.left++;
+        return;
+      }
+      const [low, high] = [under(p), under(wing)];
+      const clear = walls.length > 0 ? cutUnder(quad, walls, "roof")?.clear : [quad];
+      for (const poly of clear ?? [quad]) {
+        const pts = new Points();
+        const cells = cellsOf(poly, pts);
+        const at = (i: number): Pt => pts.at[i] as Pt;
+        for (const group of connected(cells))
+          out.shells.push(
+            ...solidOver(
+              group,
+              pts,
+              (i) => e + Math.min(low(at(i)), high(at(i))),
+              (i) => e + high(at(i)),
+            ),
+          );
+      }
+    });
+  return out;
+}
+
 /** One part of a wall as extruded, with absolute top heights and no roof on the sheltered part. */
 export interface WallPart {
   poly: Polygon;
@@ -576,6 +629,9 @@ interface Cover {
   bends: Line[];
   rims: Line[];
 }
+
+/** The edges a wall under the roof is cut along though the roof does not end there for the storey: another plane runs on. */
+const BENDS: ReadonlySet<RoofEdge> = new Set(["join", "valley", "cheek"]);
 
 /** The lines whose own span reaches `poly`'s box: each is then cut along its whole length. */
 function near(poly: Polygon, lines: readonly Line[]): Line[] {
@@ -723,7 +779,8 @@ export function areaUnder(poly: Polygon, rings: ReadonlyArray<readonly Pt[]>): n
  * The underside of a storey's declared planes, or `undefined` when it declares none. A region under
  * one roof alone is cut where that roof bends. Under several it is also cut where each of them ends, so
  * every piece lies under one plane of one roof; where two lie one over the other the first in the
- * plan's order is the one a wall follows (how compound roofs meet is RM9.78's).
+ * plan's order is the one a wall follows (two that the core joins at valleys do not:
+ * each plane ends there, RM9.314).
  */
 export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
   const covers: Cover[] = roofs.flatMap((r, roof) => {
@@ -740,7 +797,7 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
         const key = `${u[0]},${u[1]},${v[0]},${v[1]}`;
         if (seen.has(key)) return;
         seen.add(key);
-        (p.edges[k] === "join" ? bends : rims).push([u, v]);
+        (BENDS.has(p.edges[k] as RoofEdge) ? bends : rims).push([u, v]);
       });
     return [{ faces, bends, rims, rooms: r.rooms }];
   });

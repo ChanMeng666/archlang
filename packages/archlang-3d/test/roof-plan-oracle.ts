@@ -16,10 +16,10 @@
  *   and something is named as hiding it.
  * - The outer wall face, sampled every 50 mm, is drawn exactly where no other wall ring lies just outside it and no
  *   drawn wall top runs along it, `under` exactly where a roof's outline holds the point just inside the building.
- * - Two roofs with planes whose outlines share a grid point have a meeting whose extent holds every such point, and
- *   whose `above` says which stands higher at some of them.
+ * - Two roofs whose planes both cover a grid point have a meeting whose extent holds every point their outlines
+ *   share, and whose `above` says which stands higher at some of them. Two that the core ends at valleys share none.
  */
-import { resolvePlan, type World } from "@chanmeng666/archlang";
+import { resolvePlan, roofValleys, type World } from "@chanmeng666/archlang";
 import type { Scene3D } from "../src/index.js";
 import type { RoofPlan } from "../src/roofplan/plan.js";
 
@@ -111,11 +111,12 @@ export function surfacesOf(source: string, world: World, scene: Scene3D): Read {
     if (!ir) continue;
     const up = ir.elevation * 1000;
     const roofs = ir.elements.filter((e) => e.kind === "roof");
+    const joined = roofValleys(ir).surfaces;
     roofs.forEach((roof, n) => {
       if (roof.kind !== "roof") return;
       const outline = roof.ring.map((p): P => [p.x * 1000, p.y * 1000]);
       outlines.push({ key: `${level}#${n}`, ring: outline });
-      (roof.surfaces ?? [])
+      (joined.get(roof) ?? roof.surfaces ?? [])
         .filter((s) => s.kind === "roof")
         .forEach((s, plane) => {
           const ring = s.ring.map((p): P => [p.x * 1000, p.y * 1000]);
@@ -128,7 +129,12 @@ export function surfacesOf(source: string, world: World, scene: Scene3D): Read {
             z,
             at,
             outline: edges(ring).map(([a, b]) =>
-              edges(outline).some(([c, d]) => near(a, c, d) <= ON && near(b, c, d) <= ON),
+              edges(outline).some(
+                ([c, d]) =>
+                  (near(a, c, d) <= ON && near(b, c, d) <= ON) ||
+                  // A joined wing's eaves hold their outline edge and run on past it.
+                  (joined.has(roof) && near(c, a, b) <= ON && near(d, a, b) <= ON),
+              ),
             ),
             datum: {
               z: up + s.datum.z * 1000,
@@ -195,14 +201,15 @@ function ridgeHeight(s: Surface, i: number): number | undefined {
 type Detail = ["hip" | "ridge" | "roof-window", P, P];
 
 /** The sheet's expected joins and windows from the core. An interior edge must have a second
- * incident plane. Split at other roofs' boundaries and height crossings and inspect each interval
+ * incident plane, of its own roof or, at a valley, of another that is as high there. Where the other is higher or
+ * lower the edge is a cheek or an eave run on, and no join. Split at other roofs' boundaries and height crossings and inspect each interval
  * by a vertical ray. Keep adjoining visible intervals together. */
 export function visibleDetails(read: Read): Detail[] {
   const result: Detail[] = [];
   for (const s of read.surfaces) {
     if (!s.at) continue;
     const others = read.surfaces.filter((o) => o.key !== s.key);
-    const candidates: Detail[] = [];
+    const candidates: Array<[...Detail, Surface?]> = [];
     // Sample the intervals between corners of adjacent panes. A point on a
     // host edge belongs to the roof, one on a previous outline to that pane.
     const prior: P[][] = [
@@ -235,11 +242,18 @@ export function visibleDetails(read: Read): Detail[] {
       const kind = ridgeHeight(s, i) === undefined ? "hip" : "ridge";
       const middle: P = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       const twin = read.surfaces.find((o) => o !== s && o.key === s.key && onEdgeOf(middle, o));
-      if (!twin) throw new Error(`unpaired edge at ${middle}`);
+      if (!twin) {
+        const across = others.filter((o) => o.at && onEdgeOf(middle, o));
+        const level = across.find((o) => Math.abs(o.z(...middle) - s.z(...middle)) <= TOL);
+        if (level) {
+          if (read.surfaces.indexOf(s) < read.surfaces.indexOf(level)) candidates.push([kind, a, b, level]);
+        } else if (!across.length) throw new Error(`unpaired edge at ${middle}`);
+        continue;
+      }
       if (twin.plane < s.plane) continue;
       candidates.push([kind, a, b]);
     }
-    for (const [kind, a, b] of candidates) {
+    for (const [kind, a, b, partner] of candidates) {
       const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
       const point = (t: number): P => [a[0] + dx * t, a[1] + dy * t];
       const cuts = new Set([0, 1]);
@@ -264,6 +278,10 @@ export function visibleDetails(read: Read): Detail[] {
           if (t > 0 && t < 1) cuts.add(t);
         }
       }
+      // A cut a rounding off an end leaves a piece shorter than any line is known to.
+      const add = (p: P, q: P): void => {
+        if (Math.hypot(q[0] - p[0], q[1] - p[1]) > ON) result.push([kind, p, q]);
+      };
       let start: P | undefined;
       let prev = 0;
       for (const t of [...cuts].sort((x, y) => x - y)) {
@@ -272,17 +290,18 @@ export function visibleDetails(read: Read): Detail[] {
         const z = s.z(...p);
         const lost = others.some(
           (o) =>
+            o !== partner &&
             onEdgeOf(p, o) &&
             (o.z(...p) > z || (o.z(...p) === z && read.surfaces.indexOf(o) < read.surfaces.indexOf(s))),
         );
         if (!lost && highest(p, z, others)) start ??= point(prev);
         else if (start) {
-          result.push([kind, start, point(prev)]);
+          add(start, point(prev));
           start = undefined;
         }
         prev = t;
       }
-      if (start) result.push([kind, start, b]);
+      if (start) add(start, b);
     }
   }
   return result;
@@ -512,6 +531,11 @@ export function check(rp: RoofPlan, read: Read): Verdict {
       const m = rp.meetings.find((g) => g.roofs.map(keyOf).join() === [k1, k2].join());
       if (shared.length === 0) continue;
       v.counts.meetings += shared.length;
+      const inside = (key: string, p: P): boolean => planes.some((s) => s.key === key && strictlyIn(p, s));
+      if (!shared.some((p) => inside(k1, p) && inside(k2, p))) {
+        if (m) v.wrong.meetings.push(`${k1} and ${k2}: a meeting, though no place is under both`);
+        continue;
+      }
       if (!m) {
         v.wrong.meetings.push(`${k1} and ${k2}: they overlap, and no meeting says so`);
         continue;
