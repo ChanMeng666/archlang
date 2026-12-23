@@ -16,7 +16,10 @@ export const OUTDOOR_STEPS_INLINE: Readonly<Record<string, string>> = {
   ),
   ...Object.fromEntries(
     WORDS.flatMap((w) => [
-      [`component ${w} after a surface`, inline(`  component ${w}(w) { column at (0,0) size w x w }\n${SURFACE}\n  ${w}(200)`)],
+      [
+        `component ${w} after a surface`,
+        inline(`  component ${w}(w) { column at (0,0) size w x w }\n${SURFACE}\n  ${w}(200)`),
+      ],
       [
         `binding ${w} after a surface`,
         inline(`  let ${w} = 3\n${SURFACE}\n  ${w} = 200\n  column at (500,500) size ${w} x ${w}`),

@@ -3323,6 +3323,7 @@ plan "Railed well" {
 
 ```
 outdoor [id=<id>] <kind> at (x,y) size <w>x<h> [label "…"] [rail <edges>]
+        [steps down|up <side> risers <n> going <mm> [drop <mm>]]
 outdoor [id=<id>] <kind> polygon (x,y) (x,y) (x,y) … [label "…"]
 ```
 
@@ -3420,6 +3421,39 @@ closes cleanly instead of the two rails crossing in a small square.
 On any other kind, `rail` is [`E_OUTDOOR_RAIL`](error-codes.md#e_outdoor_rail) — refused,
 never silently ignored.
 
+#### Entrance steps
+
+`steps down|up <side> risers <n> going <mm> [drop <mm>]` leads outside steps off one side of a
+rectangular surface, such as the landing at a front door:
+
+```
+outdoor id=landing paving at (-1320,990) size 1200x1500 label "Podest"
+        steps down left risers 2 going 300 drop 340
+```
+
+(One line in a plan; it is wrapped here only for width. The whole clause stands on the surface's own line.)
+
+- `down` or `up` says which way the steps go as you walk off the surface; `<side>` is `top`, `bottom`, `left` or
+  `right` **on the page**. In a placed component the side turns and mirrors with the surface.
+- `risers` is a whole number from 2 to 64. There is one tread fewer than risers, because the surface and the ground
+  are the first and the last step: two risers have one tread.
+- `going` is the depth of one tread. Like a wall's thickness it is not rounded to the `grid`.
+- `drop` is the whole height of the steps, always positive. It is data: `describe()` and Plan JSON report it, and the
+  plan prints no height.
+- `risers`, `going` and `drop` take their value without an opening parenthesis: `going 300`, not `going (300)`.
+
+The steps are never placed by hand. They start on that side's edge, are as wide as the whole side, and reach
+`(risers - 1) × going` outward, so the example's one tread covers 300 × 1500 mm left of the landing. For steps narrower than the
+surface, or off a `polygon`, put a small rectangular `paving` at the edge and write them there.
+
+The plan shows a line at each riser and an arrow away from the surface, with `DN` or `UP` at its tail as on a stair.
+The footprint is plain paving colour without a hatch. A surface written later is drawn over the steps, as it is over any surface, so write a lawn
+that runs round the entrance first.
+
+The steps are not part of the surface's area, and the navigation grid does not read them. The 3D preview does not draw them yet.
+A `balcony`, `water` or a `polygon`, and a value out of its range, is
+[`E_OUTDOOR_STEPS`](error-codes.md#e_outdoor_steps).
+
 #### Facts and rules
 
 `describe --json` gains `outdoor[]` and `totals.outdoor_area_m2`, both only when the plan
@@ -3431,16 +3465,20 @@ declares a surface:
     "bbox": { "x": -6000, "y": -6000, "w": 22000, "h": 18000 } },
   { "id": "b", "kind": "balcony", "area_m2": 4.5,
     "bbox": { "x": 2000, "y": 5000, "w": 3000, "h": 1500 },
-    "rail": ["bottom", "left", "right"] }
+    "rail": ["bottom", "left", "right"] },
+  { "id": "landing", "kind": "paving", "area_m2": 1.8,
+    "bbox": { "x": -1320, "y": 990, "w": 1200, "h": 1500 },
+    "steps": { "dir": "down", "side": "left", "risers": 2, "treads": 1, "going": 300,
+               "bbox": { "x": -1620, "y": 990, "w": 300, "h": 1500 }, "drop": 340 } }
 ],
 "totals": { "rooms": 2, "doors": 2, "windows": 1,
-            "floor_area_m2": 84, "outdoor_area_m2": 400.5 }
+            "floor_area_m2": 84, "outdoor_area_m2": 402.3 }
 ```
 
 Two advisory rules:
 [`W_OUTDOOR_OVERLAPS_ROOM`](error-codes.md#w_outdoor_overlaps_room) (ground laid over a
 room's floor — double-counted by anything adding the two totals; a surface merely *abutting*
-the house does not trip it) and
+the house does not trip it; the footprint of a surface's `steps` is read too) and
 [`W_BALCONY_NO_DOOR`](error-codes.md#w_balcony_no_door) (a balcony with no door **or
 window** within a wall thickness of any edge; a window whose authored `sill` is above 0 does not
 count, one with no `sill` clause does).
@@ -3452,7 +3490,7 @@ a `balcony` given a ring — a railing is derived per named edge, and a ring has
 
 With `legend`, each ground material used adds a row with a real swatch, beside the wall
 materials. Inside a `component` both spellings are allowed and transform exactly — a placed
-wing may carry its own terrace, and under `mirror` the rail edges move with it.
+wing may carry its own terrace, and under `mirror` the rail edges and the side of its `steps` move with it.
 
 `examples/garden-house.arch` is the worked example: twelve surfaces across eight of the nine
 kinds, on a sheet, with the fixtures and the fence below.

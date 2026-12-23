@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**189 errors** · **129 warnings**
+**190 errors** · **129 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -114,6 +114,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`E_OUTDOOR_POLY_SELF_INTERSECT`](#e_outdoor_poly_self_intersect) | error | An outdoor ring crosses itself. |
 | [`E_OUTDOOR_RAIL`](#e_outdoor_rail) | error | A `rail` clause on something that is not a balcony, or an unknown edge word. |
 | [`E_OUTDOOR_SIZE`](#e_outdoor_size) | error | An outdoor surface must have a positive size. |
+| [`E_OUTDOOR_STEPS`](#e_outdoor_steps) | error | A surface's `steps` clause cannot be drawn. |
 | [`E_OUT_OF_RANGE`](#e_out_of_range) | error | A coordinate, length or drawing setting is outside the modelling range. |
 | [`E_PARSE`](#e_parse) | error | The source could not be read: its SHAPE is wrong. |
 | [`E_PARTITION_TOO_SHORT`](#e_partition_too_short) | error | `walls from rooms`, or a `wall … between`, meets a shared edge shorter than the wall's thickness. |
@@ -2146,6 +2147,24 @@ outdoor lawn at (0,0) size 0x4000   # error: zero width
 
 ```arch static
 outdoor lawn at (0,0) size 4000x4000   # fixed: a positive width
+```
+
+## E_OUTDOOR_STEPS
+
+*error* — A surface's `steps` clause cannot be drawn.
+
+**Cause.** `outdoor … steps down|up <side> risers <n> going <mm> [drop <mm>]` leads outside steps off one side of a rectangular surface. It is refused on a `balcony`, on `water` and on a `polygon`, whose sides have no name; for `risers` that is not a whole number from 2 to 64 (one riser has no tread: it is a kerb); and for a `going` or a `drop` that is not positive (`down` or `up` already says the direction). The surface is kept and drawn without its steps.
+
+**Fix.** Write the steps on a rectangular surface other than a `balcony` or `water` (a raised platform is a `deck`), with `risers` 2 to 64 and a positive `going` and `drop`. For steps off a ring, or narrower than the surface, put a small rectangular `paving` at its edge and write them there.
+
+```arch static
+outdoor paving at (0,0) size 1200x1500 steps down left risers 1 going 300   # error: one riser has no tread
+```
+
+**Fixed.**
+
+```arch static
+outdoor paving at (0,0) size 1200x1500 steps down left risers 2 going 300   # fixed: two risers, one tread
 ```
 
 ## E_OUT_OF_RANGE

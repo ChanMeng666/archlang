@@ -36,14 +36,32 @@ const BASELINE: [digest: string, row: string][] = [
   ["34ea0345d28523ceb8cdf554662de63b03b7985d77de2d49722429f4e2327b8e", "examples/showcase/city-apartment.arch"],
   ["330b84582334d113273974902de3091c62b490d254a2a2593701551a1fbde3d9", "examples/showcase/courtyard-home.arch"],
   ["b30109efca34fac918ac34df42c611f005c8ebb42093fc46f2c004d83b57631a", "examples/showcase/drafting-sheets.arch"],
-  ["7f28799e13cc9570adc2571f9d7e87d39bca30ea73140c5dce2b20217cd3c1e7", "examples/showcase/drafting-sheets.blueprint.arch"],
+  [
+    "7f28799e13cc9570adc2571f9d7e87d39bca30ea73140c5dce2b20217cd3c1e7",
+    "examples/showcase/drafting-sheets.blueprint.arch",
+  ],
   ["a29729b72c07ddef7ea42b5e0693d9549d9be28d26064dd947a3d3ec2c647cca", "examples/showcase/drafting-sheets.dark.arch"],
-  ["54e75c6eb25fc21c04fac104259fada903899f72ee1cfa899cf1969a270d8d07", "examples/showcase/drafting-sheets.materials.arch"],
+  [
+    "54e75c6eb25fc21c04fac104259fada903899f72ee1cfa899cf1969a270d8d07",
+    "examples/showcase/drafting-sheets.materials.arch",
+  ],
   ["ca8eedb9eb9a3f1553fdd4f7d15eab8129c2700423e00a27e91b2387193dab06", "examples/showcase/drafting-sheets.mono.arch"],
-  ["df0907892934263d67ec32a2760ee6ffd41df8074a20debdeb7a8c7e0fabce46", "examples/showcase/drafting-sheets.presentation.arch"],
-  ["6be1348e6ff1349d9c4c6bdf8a524bc5afac44e7178011b36f0a4e45311996ed", "examples/showcase/drafting-sheets.rendered.arch"],
-  ["7c4437e99b3b30e951c60a5022381cb32eaf8c41c9148a50e2441a94cf1e98c5", "examples/showcase/drafting-sheets.theme-from.arch"],
-  ["b87003b5cc23bdadb573cfc9ab9e8b3352d2b719e157c153d1011ac2bdd98429", "examples/showcase/drafting-sheets.theme-override.arch"],
+  [
+    "df0907892934263d67ec32a2760ee6ffd41df8074a20debdeb7a8c7e0fabce46",
+    "examples/showcase/drafting-sheets.presentation.arch",
+  ],
+  [
+    "6be1348e6ff1349d9c4c6bdf8a524bc5afac44e7178011b36f0a4e45311996ed",
+    "examples/showcase/drafting-sheets.rendered.arch",
+  ],
+  [
+    "7c4437e99b3b30e951c60a5022381cb32eaf8c41c9148a50e2441a94cf1e98c5",
+    "examples/showcase/drafting-sheets.theme-from.arch",
+  ],
+  [
+    "b87003b5cc23bdadb573cfc9ab9e8b3352d2b719e157c153d1011ac2bdd98429",
+    "examples/showcase/drafting-sheets.theme-override.arch",
+  ],
   ["7d6609852a31ab5814328cdfdc8dab1af162d50e6e0dd4396695ae6f1c8bb756", "examples/showcase/ferry-terminal.arch"],
   ["f071aba65e71973564159434603d87275d9631706a4eaab6a6e906e3e0c42571", "examples/showcase/garden-cottage.arch"],
   ["5845f0d3682e756f0c48a8d9cfb283dbee2e38d79e1c9e9be35c3728323e1b82", "examples/showcase/garden-courtyard.arch"],

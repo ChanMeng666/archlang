@@ -83,6 +83,7 @@ export const readers = [
   ],
   ["void", "void id=b at (p,0) size 800x800", "void"],
   ["outdoor", "outdoor id=b patio at (p,0) size 800x800", "outdoor"],
+  ["outdoor", "outdoor id=b patio at (0,0) size 800x800 steps down left risers 2 going p", "outdoor"],
   ["fence", "fence id=b picket { (0,5000) (p,5000) }", "fence"],
   ["section", "section A (0,3000)->(p,3000) look north", "section"],
   ["route", "route id=b ped (0,0) (p,0)", "route"],

@@ -106,6 +106,13 @@ export const SITE_ENTRIES = defineEntries({
     "outdoor deck at (0,0) size 3000x2000 rail all   # error: a deck has no railing",
     "outdoor deck at (0,0) size 3000x2000   # fixed: the clause deleted",
   ),
+  E_OUTDOOR_STEPS: e(
+    "A surface's `steps` clause cannot be drawn.",
+    "`outdoor … steps down|up <side> risers <n> going <mm> [drop <mm>]` leads outside steps off one side of a rectangular surface. It is refused on a `balcony`, on `water` and on a `polygon`, whose sides have no name; for `risers` that is not a whole number from 2 to 64 (one riser has no tread: it is a kerb); and for a `going` or a `drop` that is not positive (`down` or `up` already says the direction). The surface is kept and drawn without its steps.",
+    "Write the steps on a rectangular surface other than a `balcony` or `water` (a raised platform is a `deck`), with `risers` 2 to 64 and a positive `going` and `drop`. For steps off a ring, or narrower than the surface, put a small rectangular `paving` at its edge and write them there.",
+    "outdoor paving at (0,0) size 1200x1500 steps down left risers 1 going 300   # error: one riser has no tread",
+    "outdoor paving at (0,0) size 1200x1500 steps down left risers 2 going 300   # fixed: two risers, one tread",
+  ),
   E_FENCE_CURVED: e(
     "A fence cannot have a curved (`arc`) edge.",
     "An `arc … radius …` clause appeared inside a `fence { … }` body. The post pitch, the panel offset and the reported `length_mm` are all measured along a STRAIGHT run, so a faceted curve would silently measure the facets rather than the arc — this release refuses rather than approximating (the same decision `roof` makes with `E_ROOF_CURVED`).",

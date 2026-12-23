@@ -39,6 +39,7 @@ import { pointInPolygon, VERTEX_EPS } from "../geometry/polygon.js";
 import { fnv1aStream } from "../hash.js";
 import { inkWidth } from "../text-metrics.js";
 import { northBearingDeg } from "../algebra/d4.js";
+import { OUTDOOR_LAYERS } from "../elements/outdoor.js";
 
 /**
  * The `<title>`/`<desc>` id prefix for this compile: the caller's `idPrefix` reduced to
@@ -281,7 +282,7 @@ export const KNOCKOUT_MAX_WORK = 4_000_000;
 /**
  * The knock-out of the floor and ground hatches (card SR7.37): for each floor-pass `hatch` node (a
  * room's `floor` pattern, a ground surface's hatch) that a text on the `labels` pass stands in (its
- * anchor inside the hatch's ring: a room's name and area figure, a ground surface's label and area),
+ * anchor inside the hatch's ring: a room's name and area figure, a ground surface's label, area and `DN`),
  * a `<mask>` that is white over the hatch and black over {@link knockoutBox} round every line of
  * those texts. The serializer draws that hatch through its mask, so the pattern stops short of the
  * text and the tint under it shows through.
@@ -312,7 +313,10 @@ export function knockoutMasks(
   nodes: readonly SceneNode[],
   prefix: string,
 ): { defs: string; maskOf: Map<SceneNode, string> } {
-  const texts = nodes.flatMap((n) => (n.layer === "labels" && n.prim.t === "text" ? [n.prim] : []));
+  // The `DN` of a ground surface's steps is on another pass, with a stair's, and stands in the same hatch.
+  const texts = nodes.flatMap((n) =>
+    (n.layer === "labels" || OUTDOOR_LAYERS.includes(n.layerName ?? "")) && n.prim.t === "text" ? [n.prim] : [],
+  );
   const maskOf = new Map<SceneNode, string>();
   if (texts.length === 0) return { defs: "", maskOf };
   // The anchors' grid: about one anchor per cell over the anchors' own extent.

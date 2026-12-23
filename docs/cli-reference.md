@@ -747,7 +747,7 @@ print the full bundled agent context (spec + workflow + CLI + errors)
 | Flag | Does |
 | --- | --- |
 | `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 201 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 201 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 43 KB; errors = the diagnostic catalog, 92 KB) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 201 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 43 KB; errors = the diagnostic catalog, 93 KB) |
 | `--for <topic,…>` | print only these parts of the spec (at most 8, comma-separated): a section (rules, start, structure, clauses, scripting, keywords, cli, examples) or one Elements line by its keyword (door, furniture, …); an unknown name lists every topic and the nearest spelling |
 | `--json` | structured result on stdout, messages on stderr |
 
@@ -760,7 +760,7 @@ $ archlang context
 # one screen for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes
 $ archlang context --level starter
 
-# just the diagnostic catalog (92 KB) — read one section instead of paying for the whole 201 KB bundle
+# just the diagnostic catalog (93 KB) — read one section instead of paying for the whole 201 KB bundle
 $ archlang context --section errors
 
 # just the door and furniture lines of the spec, when a plan needs them and the starter does not say

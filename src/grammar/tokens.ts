@@ -40,6 +40,10 @@ export const ROOF_CLAUSE_WORDS = [
   "dormer",
 ] as const;
 
+/** The words of an `outdoor` surface's `steps` clause (card RM9.432), read, and offered as a did-you-mean, only on
+ *  such a line. */
+export const OUTDOOR_STEPS_WORDS = ["steps", "risers", "going", "drop"] as const;
+
 /**
  * What one outline edge of `roof … edges …` is (card RM9.140), the words read after `edges`:
  * `eave` a face's low edge, `verge` a gable or open side, `wall` the line where the roof meets a wall.
@@ -132,6 +136,8 @@ export const ATTRIBUTE_KEYWORDS = [
   // rule that put `street`/`hemisphere`/`overhang` here and their VALUES in `enum`.
   "rail",
   "boundary",
+  // `outdoor … steps down left risers 2 going 300 drop 340`.
+  ...OUTDOOR_STEPS_WORDS,
   // The vertical datum layer. `sill` and `head` LEAD a clause of a `window` /
   // `door` / `opening` line (`window … sill 900 head 2100`), which is the rule that put
   // `thickness` and `overhang` here rather than in `enum`: those hold the VALUES a
@@ -725,7 +731,8 @@ export const RULES = {
  * `roof` statement's line after its outline and never before `=` or `(`, so a plan that names a room or a
  * binding `flat`, or reassigns or calls one on the next line, parses as it did before them. Being
  * keywords, they can be a misspelt word's did-you-mean (`flt` → `flat`) where none was offered before, but
- * only on a `roof` line (`ROOF_CLAUSE_WORDS`): after any other statement none of them is offered.
+ * only on a `roof` line (`ROOF_CLAUSE_WORDS`): after any other statement none of them is offered. The four words of
+ * an `outdoor` surface's `steps` clause (`OUTDOOR_STEPS_WORDS`) are kept the same way, on an `outdoor` line.
  */
 export const UNRESERVED_KEYWORDS: readonly string[] = [
   "section",
@@ -748,6 +755,7 @@ export const UNRESERVED_KEYWORDS: readonly string[] = [
   "sheet",
   "status",
   ...ROOF_CLAUSE_WORDS,
+  ...OUTDOOR_STEPS_WORDS,
 ];
 
 /**
