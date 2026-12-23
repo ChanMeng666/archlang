@@ -4,6 +4,20 @@
 
 ### Added
 
+- The steps of an `outdoor` surface (`steps down|up …`, card RM9.432, #1587) are built. Each tread stands from the
+  foot of the steps up to its own top (`outdoor:<id>:steps`), and a landing they lead down from is solid to that
+  foot; treads that lead up stand on the surface's level. The height is the one the core's `describe()` reports.
+  A surface whose steps have a height stays at its storey's floor on a `ground` and on a `terrain`, as a `deck`
+  does, and the terrain is open where it would cover the treads. The viewer's ground plane goes down to the lowest
+  foot of the lowest storey's steps, or, on a written `ground`, is open over treads below it. The exported file has
+  no such plane. Where the plan states no height the steps are part of the flat surface, and the ledger says why
+  (`outdoor-steps-flat`); it gives the height of the others and where it came from (`outdoor-steps-solid`), and
+  says so where the level they start at is not known (`outdoor-steps-start-at-floor`). At most 20,000 treads are
+  built, and the plane is opened over at most 500 flights. Over a building, a landing and its treads are 50 mm
+  thick, not solid (`outdoor-steps-over-building`). A lawn or other surface over the steps is open there, on a flat
+  `ground` and with none too (`outdoor-open-over-steps`). Sections and elevations follow, and say where treads at
+  or below their ground line are not drawn. Scene3D v1 gains the
+  optional `Outdoor.steps`. A plan without the clause builds the same Mesh3D and GLB as before.
 - A `roof polygon` with planes now shapes the storeys above it, as a `roof overhang` does (card RM9.420, #2065,
   reported by SunboX). Inside its outline their walls without a `height` end at its underside, and no flat roof is
   assumed under it. It acts when its outline covers a whole room there that no nearer roof covers, its underside

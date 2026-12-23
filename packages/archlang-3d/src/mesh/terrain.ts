@@ -20,6 +20,7 @@ import { FENCE_PROFILES, type FenceProfile, fenceRuns, fenceUprights } from "./o
 import { chained, planArea, polygonsOf, type SlabSplit } from "./slab.js";
 import { SlabCuts } from "./slab-cuts.js";
 import { edgesOn, type GroundPart, plateOf, type StoreyGround, stairPlans, storeyGround } from "./site-ground.js";
+import { flightsBelow } from "./steps.js";
 import type { MeshNode, Shell } from "./types.js";
 
 /** How thick the bare ground is built, µm: as an outdoor surface, so the two show one edge. */
@@ -59,7 +60,7 @@ const perimeter = (p: Polygon): number =>
       }, 0),
     0,
   );
-const isNothing = (p: Polygon): boolean => 2 * planArea([p]) <= NOTHING_UM * perimeter(p);
+export const isNothing = (p: Polygon): boolean => 2 * planArea([p]) <= NOTHING_UM * perimeter(p);
 
 /** The author's triangles, read by plan point. */
 export class TerrainField {
@@ -600,6 +601,9 @@ export function layTerrain(
         ground?.parts.has(o.id) ? [] : [{ polys: [o.polygon], from: lv.elevation, of: { storey: i, order } }],
       ),
       { polys: stairPlans(lv, levels[i + 1]), from: lv.elevation + 1 },
+      // Steps stand on their foot, so the ground is open over a flight from the top of its lowest tread up. So is a
+      // surface written after them: unlike a deck, treads carry nothing.
+      ...flightsBelow(lv, Number.POSITIVE_INFINITY).map(({ plan, top }): Dug => ({ polys: [plan], from: top })),
     ];
   });
   const covered = grounds.flatMap((g) => [...(g?.parts.values() ?? [])].flatMap((p) => (p.on ? p.clear : [])));
