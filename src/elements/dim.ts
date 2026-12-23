@@ -2,7 +2,8 @@
  *  or `dim radius <wallId> [segment <n>]` / `dim diameter <roomId>` — a GB/T curve call-out
  *  whose geometry and text are DERIVED from the referenced element.
  *  The step meter charges one step per resolved curve target and one per matching key
- *  plus the lengths of its target ID, instance path and text, before key construction. */
+ *  plus the lengths of its target ID, instance path and text, before key construction.
+ *  Fitting a `paper` sheet runs under the meter; the drawing passes make the same keys outside it. */
 
 import type { DimNode, DimRef, ExprPoint, Point, SegmentSelect, SheetTextNode } from "../ast.js";
 import { DIM_REFS } from "../ast.js";
@@ -524,7 +525,9 @@ function measureCurve(n: DimNode, ctx: ResolveCtx): RDim | null {
   return dm;
 }
 
-// Written and automatic call-outs measure the very same ordered stations.
+// Written and automatic call-outs measure the same ordered stations. In a placed instance the
+// written one is moved with its frame and the automatic one measured on the moved curve, so the two
+// can differ in the last bits.
 function radiusDim(arc: Arc, fmt: (n: number) => string): RDim {
   return mkDim(arc.center, arcPointAt(arc, 0.5), 0, radiusText(arc.r, fmt));
 }
@@ -533,12 +536,14 @@ function diameterDim({ c, r }: NonNullable<RRoom["circle"]>, fmt: (n: number) =>
   return mkDim({ x: c.x - r, y: c.y }, { x: c.x + r, y: c.y }, 0, diameterText(r, fmt));
 }
 
-/** One storey at a time. Use exact, ordered stations: a turn can reverse a diameter.
- *  No segment means a room diameter. A literal two-point dim has no such target. */
+/** One storey at a time. No segment means a room diameter. A literal two-point dim has no such target. */
 function curveKey(dm: RDim, instance: string | undefined, target: string, segment?: number): string {
   chargeSteps(1 + target.length + (instance?.length ?? 0) + (dm.text?.length ?? 0));
-  return JSON.stringify([instance, target, segment, dm.from.x, dm.from.y, dm.to.x, dm.to.y, dm.text]);
+  return JSON.stringify([instance, target, segment, dm.text]);
 }
+
+/** The same ordered stations, but for the arithmetic: 0.01 mm. A turn can reverse a diameter. */
+const sameStation = (a: Point, b: Point): boolean => Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01;
 
 /**
  * `dims auto` for CURVES — the GB/T 50104 convention for anything round: a linear chain
@@ -568,7 +573,8 @@ export function synthCurveDims(
     written.set(key, el);
   }
   function emit(dm: RDim, target?: RWall | RRoom, segment?: number): void {
-    const match = target && written?.get(curveKey(dm, target._instance, target.id, segment));
+    let match = target && written?.get(curveKey(dm, target._instance, target.id, segment));
+    if (match && !(sameStation(match.from, dm.from) && sameStation(match.to, dm.to))) match = undefined;
     // Drawing retains the written reference for lint. Fit and cost need only the new dimensions.
     if (!match || keepShared) dims.push(match ?? dm);
   }

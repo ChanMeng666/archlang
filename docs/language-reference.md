@@ -1987,7 +1987,8 @@ so a circle written as two semicircles gets one call-out) and one `φ` per circu
 while the linear chains stay on the straight facades — a curved facade carries no chain and
 no tick. The `φ` call-out sits **on** the diameter, through the centre, which is where a
 room name would otherwise be: move the *name* with `label "…" at (x,y)`, since the compiler
-never relocates a dimension to make room for a label. Arc-length dimensions are not
+never relocates a dimension to make room for a label. A `dim radius` or `dim diameter` you wrote
+yourself that says the same as the automatic one, at the same place, is drawn once. Arc-length dimensions are not
 implemented.
 
 ### Strip (v1.13)

@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The playground's embed page no longer loads the code behind `describe()` (card RM9.285, #1788, reported by gerontec), so an embedded plan downloads less JavaScript before it draws. The published package's exports, `compile()`, `describe()` and `lint()` output are unchanged.
 - The playground keeps the storey you picked (card RM9.352): reloading the page stays on it, and Copy short link opens on it, as Copy full link already did. Links already shared open as before, and a plan keeps one short link whichever storey is on screen.
 
+### Fixed
+
+- A `dim radius` or `dim diameter` that repeats the call-out `dims auto` draws is drawn once (card RM9.367), in the SVG and in PDF, PNG and DXF files. Until now the two lay on top of each other, and a DXF file held two dimensions. One with its own text or offset, or measured the other way round, still stands beside the automatic one.
+
 ### Security
 
 - Dev and CI tooling takes patched `tinypool` 2, `minimatch` 11, `glob` 14 and `ws`; none of them ships. `semver` moves to 7.8.6, which the next VS Code extension build bundles. No npm package changes.

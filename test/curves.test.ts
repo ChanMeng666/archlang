@@ -546,6 +546,26 @@ suite("dimensioning a curve", () => {
     ]);
   });
 
+  it("matches in a placed instance, where the two are worked out in different frames", () => {
+    // A quarter turn puts the arc's middle at y 3000 by the frame and at 2999.9999999999995 by the angle.
+    const bay = (how: string) => `component bay() {
+    wall id=w exterior thickness 200 { (0,0) arc (6000,0) radius 3000 }
+    dim radius w
+  }
+  place bay() as a at (0,0) ${how}`;
+    for (const how of ["", "rotate 90", "rotate 180", "rotate 270"]) {
+      expect(figures(bay(how), "R3000"), how).toEqual(["dim"]);
+    }
+    expect(figures(bay("mirror x"), "R3000")).toEqual(["dim", "auto"]);
+    // (2743.2 + 2743.2) + 10000 against (2743.2 + 10000) + 2743.2: the last bit differs.
+    const drum = `component drum() {
+    room id=c circle at (2743.2,2743.2) radius 2743.2
+    dim diameter c
+  }
+  place drum() as a at (10000,0)`;
+    expect(figures(drum, "φ5486.4")).toEqual(["dim"]);
+  });
+
   it("a match on one storey leaves the same target on the next storey alone", () => {
     const src = plan(
       `level 1 "Lower" {\n    ${round}\n    dim diameter c\n  }\n  level 2 "Upper" {\n    ${round}\n  }`,
