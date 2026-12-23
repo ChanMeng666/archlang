@@ -121,7 +121,7 @@ import {
 } from "./extrude.js";
 import { coveredBy, cutUnder, overWall, planArea, type Rect, rectMinus, slabRegion, unionRing } from "./slab.js";
 import { storeyTrim, type TrimInput } from "./openings.js";
-import { stairDetail, stairParts } from "./stair.js";
+import { STAIR_DETAIL, stairDetail, stairParts } from "./stair.js";
 import { assumedHeight, flatHeight, type FlatHeight } from "./flat-roof.js";
 import {
   CORE_POST_PITCH_MM,
@@ -628,6 +628,15 @@ function defaultRoof(
     });
   return pieces;
 }
+
+/**
+ * Whether an opening still closes the wall beside a stair's tread `tread` µm over the floor (card RM9.425).
+ * A window does with wall under it: its wall, frame and glass stand along the climb, whether its sill is over
+ * the tread or, further up, under it. A window down to the floor, a door and a passage are open, until the
+ * tread is at their head or over it: the wall over them is beside the climb there.
+ */
+const openingCloses = (o: Level["openings"][number], tread: number): boolean =>
+  (o.kind === "window" && o.sill > 0) || o.head <= tread;
 
 /** How far (µm) a casing may reach past its cut: its greatest width and its proud face, rounded up. */
 const CASING_REACH_UM = 110 * MM;
@@ -1144,12 +1153,36 @@ function levelNodes(
       climbs.push({ s, order: lv.stairs.length + i, rise: above.elevation - e, from: "above" });
   });
   const stairFloor = e + FLOOR_FINISH_MM * MM;
-  // The probe a stair's balustrade asks (card RM8.6): is this plan point inside a wall's body (not
-  // in one of its openings) or a column of the storey?
-  const solidAt = (p: Pt): boolean =>
+  // The probe a stair's balustrade asks (card RM8.6): is this plan point inside a wall's body or a
+  // column of the storey, or in an opening that closes the wall beside the tread there (`openingCloses`)?
+  const inSolid = (p: Pt): boolean =>
     lv.walls.some((w) => w.body.some((b) => inRing(p, b.outer) && !(b.holes ?? []).some((r) => inRing(p, r)))) ||
     lv.columns.some((c) => p[0] > c.at[0] && p[0] < c.at[0] + c.size.w && p[1] > c.at[1] && p[1] < c.at[1] + c.size.h);
   for (const { s, order, rise, from } of climbs) {
+    /** The openings the balustrade's probe met, for the ledger. */
+    const beside: Assumption[] = [];
+    const solidAt = (p: Pt, z: number): boolean => {
+      if (inSolid(p)) return true;
+      const o = lv.openings.find((x) => inRing(p, x.cut));
+      if (!o) return false;
+      const closes = openingCloses(o, z - stairFloor);
+      // What needs no word: a door or a passage open beside the climb, a window wholly over the handrail.
+      if (o.kind === "window" ? o.sill < z - stairFloor + STAIR_DETAIL.railHeight * MM : closes)
+        beside.push({
+          kind: "stair",
+          id: s.id,
+          field: `beside(${o.id})`,
+          value: {
+            sill: o.sill / MM,
+            head: o.head / MM,
+            tread: (z - stairFloor) / MM,
+            read_as: closes ? "wall" : "open",
+          },
+          provenance: "derived",
+          rule: "stair-side-beside-opening",
+        });
+      return closes;
+    };
     const solid = stairDetail(s, stairFloor, rise, solidAt);
     if (!solid) {
       ledger.push({
@@ -1278,6 +1311,7 @@ function levelNodes(
         provenance: "derived" as const,
         rule: "stair-balustrade-side",
       })),
+      ...beside,
       // The stair builds no guard of its own round the void of the storey above; a railing the plan
       // draws round that void is the void's (`void-rail-*`, card RM9.134), built with the storey above.
       ...(above

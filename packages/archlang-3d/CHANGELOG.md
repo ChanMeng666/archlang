@@ -15,6 +15,10 @@
 - A wall or a post only partly under the storey above reaches the roof where it is clear of it (#2063). The
   whole wall used to keep its storey's height, which left a gap at the eaves and an open gable beside a loft.
   The part under the storey above is unchanged.
+- A stair along a wall no longer gets a balustrade because the wall has a window there (#2068). A window with
+  wall under it closes the side as the wall does; a door, a passage and a window down to the floor leave it
+  open, unless the tread there is already at the opening's head. The ledger says how a window beside the climb
+  was read (`stair-side-beside-opening`).
 - A roof plan can now draw the gable over 20 low cellar walls from #1734 within the existing work limit.
   It skips visibility comparisons for wall tops proved hidden under one slope. A refusal, whether in the
   geometry or while placing labels, names lower storeys and walls with an explicit `height` when either
