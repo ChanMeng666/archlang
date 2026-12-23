@@ -4,6 +4,11 @@
  * It takes only resolved walls from the compiler. The generator supplies room
  * rectangles, terrace footprints, and roof positions from rise and pitch.
  * This is a differential check, not a proof for gaps finer than the grid.
+ *
+ * What it cannot find, because the flood is built on the rule's own figures: an error in the 100 mm by which a
+ * wall may stop short of the line, in the half wall and 100 mm the line runs on past the roof's ring and an
+ * end may stand off it, in the 0.1 m² a room must have outside to count, and in the eaves line beside a lower
+ * wing, which both take as whole wall. Those four have to be judged against the design, not by this run.
  */
 import { compile, lint, resolvePlan, makeVirtualWorld } from "../src/index.js";
 import { placed } from "../test/tables/ring-by-roof-plans.js";
@@ -273,6 +278,61 @@ function terrace({ pick, ri }: Dice): Trial {
   };
 }
 
+// A wall between two rooms has a gap that starts under a deck at the eaves. The deck has walls round it, walls on
+// one side, or none. Every closed case the rule still warns about is counted, not refused: it reads a gap that
+// a deck lies over as one that may lead outside.
+function deckOverGap({ pick, ri }: Dice): Trial {
+  const W = ri(8000, 12000),
+    H = ri(7000, 9000),
+    t = pick([200, 300, 400]);
+  const y = RISE / TAN - t / 2,
+    a = Math.ceil(y),
+    b = H - a;
+  const c = Math.round(W / 2),
+    l = c - ri(700, 1500),
+    r = c + ri(700, 1500);
+  const m = a + ri(1000, 1500),
+    from = a + ri(300, 800),
+    to = m + ri(200, 900);
+  const cheeks = pick(["walled", "one side", "none"]);
+  const outline = `polygon (${l},${a}) (${r},${a}) (${r},${m}) (${l},${m})`;
+  const src = `plan "Deck over a gap" {
+  units mm
+  level 1 height 2570 slab 250 {
+    wall id=main exterior thickness ${t} { (0,0) (${W},0) (${W},${H}) (0,${H}) close }
+    room id=z at (0,0) size ${W}x${H}
+    roof overhang 400 wall main ridge x pitch 37 eaves 1250
+  }
+  level 2 height 2100 {
+    wall exterior thickness 200 { (0,${a}) (0,${b}) }
+    wall exterior thickness 200 { (${W},${a}) (${W},${b}) }
+    wall exterior thickness 200 { (${c},${a}) (${c},${from}) }
+    wall exterior thickness 200 { (${c},${to}) (${c},${b}) }
+${cheeks === "none" ? "" : `    wall exterior thickness 200 { (${l},${a}) (${l},${m}) (${r},${m})${cheeks === "walled" ? ` (${r},${a})` : ""} }\n`}    outdoor deck ${outline}
+    room id=a polygon (0,${a}) (${l},${a}) (${l},${m}) (${c},${m}) (${c},${b}) (0,${b}) label "A" uses storage
+    room id=b polygon (${W},${a}) (${W},${b}) (${c},${b}) (${c},${m}) (${r},${m}) (${r},${a}) label "B" uses storage
+  }
+}
+`;
+  return {
+    src,
+    W,
+    H,
+    rooms: [
+      [0, a, l, m],
+      [0, m, c, b],
+      [r, a, W, m],
+      [c, m, W, b],
+    ],
+    lines: [
+      { axis: 1, at: y, up: 1, lo: -t / 2, hi: W + t / 2 },
+      { axis: 1, at: H - y, up: -1, lo: -t / 2, hi: W + t / 2 },
+    ],
+    cuts: [[l, a, r, m]],
+    tags: ["deck over a gap", cheeks],
+  };
+}
+
 function flood({ src, W, H, rooms, lines, cuts }: Trial): number {
   // The grid. Walls as drawn: the body, and a square cap of half the thickness past each segment's end.
   const ir = resolvePlan(src).levels[1]!.ir;
@@ -414,3 +474,4 @@ function run(generate: (dice: Dice) => Trial, seed: number, count: number) {
 }
 for (const seed of [10007, 20007, 30007]) run(attic, seed, 1500);
 run(terrace, 40007, 300);
+run(deckOverGap, 50007, 300);

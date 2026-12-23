@@ -114,10 +114,17 @@ export class GridIndex<T> {
    * Whether the fallback reports what it costs in reads ({@link populated}, card RM9.148) rather than
    * the key counts it always reported. Only the step meter's index ({@link costedOverlapIndex}) prices
    * it so far. The wall joinery's split weighs a reported read on a scale of its own (an eighth of a
-   * unit), and pricing it would refuse plans its cap now admits. The room labels' count is in reads at
-   * the same 10 ns scale; their indices are not priced yet.
+   * unit), and pricing it would refuse plans its cap now admits, so an
+   * unpriced index keeps its keys in order between queries instead ({@link order}, card RM9.183). The
+   * room labels' count is in reads at the same 10 ns scale; their indices are not priced yet.
    */
   private readonly priced: boolean | undefined;
+  /**
+   * The unpriced fallback's columns in order, each with its rows' keys and buckets in order once read
+   * (card RM9.183): sorted again only when a column or a row was added since, so a later query does what
+   * its count pays for. Keys are only ever added, so a list as long as its map is up to date.
+   */
+  private order: { cx: number; col: Map<number, T[]>; rows: number[]; cells: T[][] }[] = [];
 
   constructor(cellSize: number, priced?: boolean) {
     this.cellSize = cellSize > 0 ? cellSize : 1;
@@ -222,7 +229,8 @@ export class GridIndex<T> {
         pay?.(b.length);
         for (const item of b) visit(item);
       }
-    } else {
+    } else if (y0 <= y1) {
+      // A range inverted on one axis holds no cell ({@link rangeCells} counts 0): walk no column of it.
       for (let cx = x0; cx <= x1; cx++) {
         const col = this.buckets.get(cx);
         if (!col) continue;
@@ -250,7 +258,8 @@ export class GridIndex<T> {
     const y1 = this.idx(box.maxY);
     if (this.sparse(x0, x1, y0, y1)) {
       for (const b of this.populated(x0, x1, y0, y1, pay)) visit(b);
-    } else {
+    } else if (y0 <= y1) {
+      // A range inverted on one axis holds no cell ({@link rangeCells} counts 0): walk no column of it.
       for (let cx = x0; cx <= x1; cx++) {
         const col = this.buckets.get(cx);
         if (!col) continue;
@@ -280,7 +289,9 @@ export class GridIndex<T> {
   /**
    * The populated buckets inside the cell range, in `(cx, cy)` order. `pay`, when given, is told each
    * read before it is made (see {@link forEach}). Unpriced: the column count before the column keys are
-   * read, and each in-range column's row count before its rows are.
+   * read, and each in-range column's row count before its rows are; the keys come from {@link order}. Over
+   * 15,000 to 600,000 buckets a later query then takes 0.1 to 1.6 µs per eight reads (one unit of the
+   * joinery's split); copied and sorted afresh each time, 1.0 to 4.4 µs.
    *
    * Priced ({@link priced}, card RM9.148), in reads of the 10 ns a read is calibrated to
    * (`RING_READS_PER_STEP`, `src/geometry/polygon.ts`), each the worst measured as `CELL_WALK_READS` is
@@ -297,16 +308,31 @@ export class GridIndex<T> {
    */
   private populated(x0: number, x1: number, y0: number, y1: number, pay?: (reads: number) => void): T[][] {
     const out: T[][] = [];
-    const priced = this.priced ? pay : undefined;
-    pay?.(this.buckets.size * (priced ? 3 : 1));
+    if (!this.priced) {
+      const sorted = (m: Map<number, unknown>): number[] => [...m.keys()].sort((a, b) => a - b);
+      pay?.(this.buckets.size);
+      if (this.order.length !== this.buckets.size)
+        this.order = sorted(this.buckets).map((cx) => ({ cx, col: this.buckets.get(cx)!, rows: [], cells: [] }));
+      for (const c of this.order) {
+        if (c.cx < x0 || c.cx > x1) continue;
+        pay?.(c.col.size);
+        if (c.rows.length !== c.col.size) {
+          c.rows = sorted(c.col);
+          c.cells = c.rows.map((cy) => c.col.get(cy)!);
+        }
+        for (let i = 0; i < c.rows.length; i++) if (c.rows[i]! >= y0 && c.rows[i]! <= y1) out.push(c.cells[i]!);
+      }
+      return out;
+    }
+    pay?.(this.buckets.size * 3);
     const cols = [...this.buckets.keys()].filter((cx) => cx >= x0 && cx <= x1);
-    priced?.(cols.length * Math.ceil(Math.log2(cols.length || 1)) * 3);
+    pay?.(cols.length * Math.ceil(Math.log2(cols.length || 1)) * 3);
     cols.sort((a, b) => a - b);
     for (const cx of cols) {
       const col = this.buckets.get(cx)!;
-      pay?.(priced ? 120 + col.size * 3 : col.size);
+      pay?.(120 + col.size * 3);
       const rows = [...col.keys()].filter((cy) => cy >= y0 && cy <= y1);
-      priced?.(rows.length * (40 + Math.ceil(Math.log2(rows.length || 1)) * 3));
+      pay?.(rows.length * (40 + Math.ceil(Math.log2(rows.length || 1)) * 3));
       rows.sort((a, b) => a - b);
       for (const cy of rows) out.push(col.get(cy)!);
     }

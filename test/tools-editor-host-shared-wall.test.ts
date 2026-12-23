@@ -1,12 +1,12 @@
 /**
  * The editor-host shared wall compares every compiled position with the two inside
  * faces worked out on paper. Changing the drawing must not change the request.
- * 23 + 23 positions, seven single faults, one position off the whole millimetre, one unsupported measure. Each check calls
+ * 23 + 23 positions, ten single faults, one position off the whole millimetre, one unsupported measure. Each check calls
  * compile once and impact once (two more compiles, one per side).
  */
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { describe } from "../src/index.js";
+import { describe, impact } from "../src/index.js";
 import { settleWorkerRpc } from "./helpers/event-loop.js";
 import {
   candidate,
@@ -83,7 +83,7 @@ it("shows all positions, including three centreline passes short of the study mi
     ["study 3500 < 3650"],
   ]);
   const output: string = present(session);
-  expect(output).toContain("Clear spans in intent: not checked");
+  expect(output).toContain("Clear spans: checked in intent");
   expect(output).toContain("Centrelines + source limits (9): 3950, 4000, 4050, 4100, 4150, 4200, 4250, 4300, 4350");
   expect(output).toContain("Kept request (6): 3950, 4000, 4050, 4100, 4150, 4200");
   expect(output).toContain("Refused on clear span: 4250, 4300, 4350");
@@ -140,8 +140,13 @@ it("deleting the inner door disconnects the study", () => {
 }, 15_000);
 
 it("an inner door moved to an outside wall leaves the two rooms unconnected", () => {
-  const row = plant(4100, "id=inner between living and study at center", "id=inner on study.bottom at center");
-  expect(row.diagnostics.map((d) => d.code)).not.toContain("W_ROOM_DISCONNECTED");
+  const [from, to] = ["id=inner between living and study at center", "id=inner on study.bottom at center"];
+  const row = plant(4100, from, to);
+  // lint() finds a disconnected room and compile() never does, so ask impact(), as the host does.
+  const broke = (source: string) => impact(startingPlan(), source).diagnostics.broke.map((d) => d.code);
+  const draft: string = candidate(startingPlan(), 4100).source;
+  expect(broke(draft.replace(from, to))).not.toContain("W_ROOM_DISCONNECTED");
+  expect(broke(draft.replace(/ {2}door id=inner.*\n/, ""))).toContain("W_ROOM_DISCONNECTED");
   expect(row.faults).toEqual(["inner door: no connection"]);
   expect(row.reasons).toEqual(row.faults);
 }, 15_000);
@@ -158,6 +163,40 @@ it("a wall that stops inside the study leaves its clear span unchecked", () => {
   expect(row.faults).toEqual([]);
   expect(row.spans).toEqual({ living: 3950, study: null });
   expect(row.reasons).toEqual(["study shorter clear span between wall faces not checked"]);
+}, 15_000);
+
+it("a repeated limit is ambiguous, though both copies hold", () => {
+  const keep = "keep min clear study 3300";
+  const row = plant(4100, keep, `${keep}\n  ${keep}`);
+  expect(row.faults).toEqual(["study limit missing or ambiguous"]);
+  expect(row.spans).toEqual({ living: 3950, study: null });
+}, 15_000);
+
+it("an outside wall left open gives no clear span, though the keeps still read one", () => {
+  const shell = "wall id=shell exterior thickness 200 { (0,5000) (0,0) (8000,0) (8000,5000) }";
+  const original = (startingPlan() as string)
+    .replace(
+      "walls from rooms exterior 200 partition 100",
+      `${shell}\n  wall id=mid partition thickness 100 { (wall_x,0) (wall_x,5000) }`,
+    )
+    .replace("id=entry on living.bottom", "id=entry on living.top");
+  const draft = candidate(original, 4100);
+  const plan = describe(draft.source);
+  expect(plan.totals.gross_internal_area_m2).toBeUndefined();
+  expect(plan.keeps?.map((k) => k.measured_mm)).toEqual([3950, 3750]);
+  const row: Row = check(original, draft);
+  expect(row.faults).toEqual([]);
+  expect(row.spans).toEqual({ living: null, study: null });
+  expect(row.qualifies).toBe(false);
+}, 15_000);
+
+it("a request below the drawing's own limit does not lower that limit", () => {
+  const original = startingPlan();
+  const study = { ...request.study, minMm: 3000 };
+  const row: Row = check(original, candidate(original, 4600), { ...request, study });
+  expect(row.faults).toEqual([]);
+  expect(row.spans.study).toBe(3250);
+  expect(row.reasons).toEqual(["study 3250 < original 3300"]);
 }, 15_000);
 
 it("a position off the whole millimetre does not read as a changed limit", () => {

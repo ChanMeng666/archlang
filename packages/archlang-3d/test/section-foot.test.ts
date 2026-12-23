@@ -980,6 +980,89 @@ describe("a fan between its readings (§ 9.3)", () => {
     expect(rays(wrong).wrong.length).toBeGreaterThan(0);
   });
 
+  it.each(hands)(
+    "looking $look near the visible back end: refuses a cut, and a soffit drawn at a wrong depth",
+    ({ look, tread }) => {
+      // At z = 1625 the ray passes 25 mm over the soffit's back end (1600), so the check cannot tell it from what is
+      // behind. On the plane, where the faults draw it, the soffit is up to 173 mm higher (y = 937.5).
+      const solids = [{ ...tread, z1: 2000 * MM }];
+      const v = section(look, 2500);
+      const bands = bandsOf(rawEnvelope(solids, v));
+      const rays = (bs: Band[]) => checkSolids(solids, v, bs, 0).aimed;
+      const clean = rays(bands);
+      expect(clean.wrong).toEqual([]);
+      expect(clean.between).toBeGreaterThan(0);
+      const full = (bands[bands.length - 1] as Band).cells;
+      const change = (cells: (b: Band) => readonly Cell[]) =>
+        bands.map((b) => (b.z0 === 1600 * MM ? { ...b, cells: [...cells(b)] } : b));
+      const at = (d: number) => (c: Cell) => ({
+        ...c,
+        d0: d,
+        d1: d,
+        ...(c.top ? { top: { ...c.top, d0: d, d1: d } } : {}),
+      });
+      for (const [name, bad] of Object.entries({
+        filled: change(() => full),
+        "on the plane": change((b) => b.cells.map(at(MM))),
+        "20 mm behind it": change((b) => b.cells.map(at(20 * MM))),
+      })) {
+        const got = rays(bad);
+        expect(got.between, name).toBe(clean.between);
+        // The scatter's row between the readings 1600 and 1650, not the points on a reading, which any fault turns red.
+        expect(got.wrong.filter((w) => w.includes(", 1625000.75)")).length, name).toBeGreaterThan(0);
+      }
+    },
+  );
+
+  it("a door, a window or a fence cut just under the fan is cut as itself, and as nothing else", () => {
+    // At x = 2187.5, y = 500 the soffit is at 1654.5: z = 1625 is in the open under it, inside the other solid.
+    for (const kind of ["door", "window", "fence"] as const) {
+      const key = `L0/${kind}:d`;
+      const under: Solid = { ...solid("d", box(1900, 400, 3100, 600), 0, 3000), kind, key };
+      const solids = [{ ...winder, z1: 2000 * MM }, under];
+      const v = section("up", 500);
+      const bands = bandsOf(rawEnvelope(solids, v));
+      const rays = (bs: Band[]) => checkSolids(solids, v, bs, 0).aimed;
+      expect(rays(bands).wrong, kind).toEqual([]);
+      const other = bands.map((b) => ({
+        ...b,
+        cells: b.cells.map((c) => (c.key === key ? { ...c, key: `L0/${kind}:other` } : c)),
+      }));
+      expect(rays(other).wrong.filter((w) => w.includes("(2187500.5, 1625000.75)")).length, kind).toBeGreaterThan(0);
+    }
+  });
+
+  it("two fans on one sight line: the nearer one decides, in either order of the list", () => {
+    const near: Solid = { ...winder, z1: 2000 * MM };
+    // One metre further along the view and 50 mm lower.
+    const back = ([x, y]: Pt): Pt => [x, y - 1000 * MM];
+    const far: Solid = {
+      ...near,
+      id: "f",
+      key: "L0/stair:f",
+      rings: near.rings.map((r) => r.map(back)),
+      foot: {
+        ...fan,
+        apex: back(fan.apex),
+        from: back(fan.from),
+        to: back(fan.to),
+        z0: 1550 * MM,
+        z1: 1750 * MM,
+        stair: "f",
+      },
+    };
+    const v = section("up", 500);
+    const bands = bandsOf(rawEnvelope([near, far], v));
+    const ask = (solids: Solid[]) => {
+      const { uniform, aimed } = checkSolids(solids, v, bands, 300);
+      return { wrong: [...uniform.wrong, ...aimed.wrong], between: uniform.between + aimed.between };
+    };
+    const got = ask([near, far]);
+    expect(got.wrong).toEqual([]);
+    expect(got.between).toBeGreaterThan(0);
+    expect(ask([far, near])).toEqual(got);
+  });
+
   /** Every sloping cut line over the winder in sections every 20 mm across it, both ways. */
   const cuts = () => {
     const out: Array<{ p: (u: number) => Pt; l: ViewLine }> = [];

@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
+import { entriesRun } from "./helpers/entry-loaded.js";
 import { settleWorkerRpc } from "./helpers/event-loop.js";
 // @ts-expect-error plain repository example outside the TypeScript program
 import { handTo, nextTask, order, pack, receive } from "../tools/editor-host/handoff.mjs";
@@ -365,10 +366,11 @@ it("answers when the second process does not", () => {
   expect(unstarted.reason.found).toMatch(/^E[A-Z0-9]+$/);
 }, 30_000);
 
-// About the process itself: the package on a pipe, a clean stderr, the version it loads.
+// About the process itself: the package on a pipe, a clean stderr, the version it reads, and that it
+// ran the source, not a built dist/, which would answer the same.
 it("runs as a second process", async () => {
   await settleWorkerRpc();
-  const run = (version: string) =>
+  const run = (version: string, env = process.env) =>
     spawnSync(
       process.execPath,
       [...loaders, "handoff.mjs", JSON.stringify({ sent: order({ ...right, tool: version }), permit: host.permit })],
@@ -377,10 +379,12 @@ it("runs as a second process", async () => {
         input: pack({ ...right, tool: version }),
         encoding: "utf8",
         timeout: 50_000,
+        env,
       },
     );
   const { version } = JSON.parse(readFileSync("package.json", "utf8"));
-  const good = run(version);
+  const { result: good, entries } = entriesRun((env) => run(version, env));
+  expect(entries).toEqual(["src/index.ts"]);
   expect(good.stderr).toBe("");
   expect(JSON.parse(good.stdout)).toMatchObject({ answer: "next-draft", change: { x: 4100 } });
   expect(JSON.parse(run("0.0.1").stdout)).toMatchObject({
