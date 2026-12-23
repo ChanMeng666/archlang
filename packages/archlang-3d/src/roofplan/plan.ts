@@ -1525,14 +1525,17 @@ function wallFacesOf(
     const tops = c.tops.map((w) => counted.hiders[w] as Hider);
     ring.forEach((p, e) => {
       const q = ring[(e + 1) % ring.length] as Pt;
+      // The two ends come first: an edge that meets nothing is still one stretch.
       const ts = [
-        ...new Set(
-          [
+        ...new Set([
+          0,
+          1,
+          ...[
             ...c.others.map((j) => faces[j] as Pt[]),
             ...c.roofs.map((k) => (slots[k] as RoofSlot).roof.ring),
             ...tops.flatMap((w) => w.rings),
           ].flatMap((r) => cutsOf(p, q, r)),
-        ),
+        ]),
       ].sort((x, y) => x - y);
       const len = lengthOf(p, q);
       let open: { t0: number; t1: number; under: boolean } | undefined;

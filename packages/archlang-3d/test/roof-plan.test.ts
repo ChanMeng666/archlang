@@ -1322,3 +1322,60 @@ describe("coverage inside the parapet", () => {
     expect(rp.looks).toBe(12529);
   });
 });
+
+describe("an outside wall that touches nothing (#1734)", () => {
+  /** SunboX's house with a shed that stands apart and has no `roof`; `shed` is the shed's outline. */
+  const withShed = (shed: string): string => `plan "House with a separate shed" {
+  units mm
+  level 1 "Ground floor" height 2600 {
+    wall id=house exterior thickness 300 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+    room id=living at (0,0) size 9000x7000 label "Living" uses living
+    wall id=shed exterior thickness 200 { ${shed} }
+    roof overhang 300 wall house ridge x pitch 30 eaves 2600
+  }
+}`;
+  /** The stretches drawn solid, each from its lower end, in order. */
+  const open = (rp: RoofPlan): string[] =>
+    rp.wallFaces
+      .filter((f) => !f.under)
+      .map((f) => [f.a, f.b].sort((p, q) => p[0] - q[0] || p[1] - q[1]).join(" "))
+      .sort();
+  const SHED = "(14000,1000) (17000,1000) (17000,4000) (14000,4000) close";
+  const rect = (x0: number, y0: number, x1: number, y1: number): string[] =>
+    [
+      [x0, y0, x1, y0],
+      [x1, y0, x1, y1],
+      [x0, y1, x1, y1],
+      [x0, y0, x0, y1],
+    ]
+      .map((l) => `${l.slice(0, 2)} ${l.slice(2)}`)
+      .sort();
+
+  it("a shed apart from the house is drawn whole, and the plan says a part has no roof", () => {
+    const rp = planOf(sceneOf(withShed(SHED)));
+    expect(open(rp)).toEqual(rect(13_900_000, 900_000, 17_100_000, 4_100_000));
+    expect(rp.noRoofWritten).toBe(true);
+    // The house's own lines are those of the plan without a shed.
+    const alone = planOf(sceneOf(withShed(SHED).replace(/^ *wall id=shed .*\n/m, "")));
+    expect(alone.noRoofWritten).toBe(false);
+    expect(rp.wallFaces.filter((f) => f.under)).toEqual(alone.wallFaces);
+    expect(rp.lines).toEqual(alone.lines);
+  });
+  it.each(transforms)("%s: the shed is drawn as it is turned", (_, move) => {
+    const rp = planOf(moved(sceneOf(withShed(SHED)), move));
+    expect(rp.wallFaces.filter((f) => !f.under)).toHaveLength(4);
+    expect(rp.noRoofWritten).toBe(true);
+  });
+  it("a wall that does not close, and an oblique one, are drawn all round", () => {
+    const strip = planOf(sceneOf(withShed("(14000,1000) (17000,1000)")));
+    // A free end runs on by half the wall's thickness.
+    expect(open(strip)).toEqual(rect(13_900_000, 900_000, 17_100_000, 1_100_000));
+    const slant = planOf(sceneOf(withShed("(14000,1000) (16000,4000)")));
+    expect(open(slant)).toHaveLength(4);
+  });
+  it("the same shed on two storeys is drawn once", () => {
+    const wall = `wall id=shed exterior thickness 200 { ${SHED} }`;
+    const src = withShed(SHED).replace(/}\s*$/, `  level 2 "Loft" height 2400 {\n    ${wall}\n  }\n}`);
+    expect(open(planOf(sceneOf(src)))).toEqual(rect(13_900_000, 900_000, 17_100_000, 4_100_000));
+  });
+});
