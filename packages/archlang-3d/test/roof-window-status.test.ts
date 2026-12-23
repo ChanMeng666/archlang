@@ -128,6 +128,15 @@ describe("what takes its place", () => {
     expect(mesh.assumptions.some((a) => a.rule === "roof-window-omitted")).toBe(false);
   });
 
+  it("one marked `status existing` is built as one without a status is", () => {
+    const [marked, plain] = [SPARE.replace("demolish", "existing"), SPARE.replace("status demolish", "")].map(
+      (l) => built(add(fixture("gable"), l)).mesh,
+    ) as [Mesh3D, Mesh3D];
+    expect(marked.nodes.some((n) => n.id === "spare")).toBe(true);
+    expect(marked.nodes).toEqual(plain.nodes);
+    expect(marked.assumptions).toEqual(plain.assumptions);
+  });
+
   it("in a roof that comes out too, the roof's row speaks for it", () => {
     const outline = "roof polygon (0,0) (12000,0) (12000,8000) (0,8000) ridge x";
     const { scene } = built(`plan "Both" {

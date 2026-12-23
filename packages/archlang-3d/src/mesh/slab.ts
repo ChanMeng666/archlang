@@ -231,23 +231,31 @@ const edgesOf = (r: readonly Pt[]): Array<readonly [Pt, Pt]> =>
  * 2. its inside: every stretch of a region edge strictly inside the ring has the region on both
  *    sides ({@link PROBE_OFF} off it). An edge two polygons share does; the edge of a gap, or of a
  *    hole wholly inside the ring, does not.
+ * `pay` is asked before each round over the edges, with their number; once it refuses, the answer is `false`.
  */
-export function coveredBy(ring: readonly Pt[], region: readonly Polygon[]): boolean {
+export function coveredBy(
+  ring: readonly Pt[],
+  region: readonly Polygon[],
+  pay: (n: number) => boolean = () => true,
+): boolean {
   if (region.length === 0 || ring.length < 3) return false;
-  const inRegion = (p: Pt): boolean =>
-    region.some((s) => where(p, s.outer) !== false && !(s.holes ?? []).some((h) => where(p, h) === true));
   const ringEdges = edgesOf(ring);
   const regionEdges = region.flatMap((s) => [s.outer, ...(s.holes ?? [])].flatMap(edgesOf));
+  const inRegion = (p: Pt): boolean =>
+    pay(regionEdges.length) &&
+    region.some((s) => where(p, s.outer) !== false && !(s.holes ?? []).some((h) => where(p, h) === true));
   for (const [a, b] of ringEdges) {
-    if (!inRegion(a)) return false;
+    if (!inRegion(a) || !pay(regionEdges.length)) return false;
     if (!stretches(a, b, regionEdges).every(inRegion)) return false;
   }
   for (const [a, b] of regionEdges) {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (len === 0) continue;
+    if (!pay(ring.length)) return false;
     const nx = (-(b[1] - a[1]) / len) * PROBE_OFF;
     const ny = ((b[0] - a[0]) / len) * PROBE_OFF;
     for (const m of stretches(a, b, ringEdges)) {
+      if (!pay(ring.length)) return false;
       if (where(m, ring) !== true) continue;
       if (!inRegion([m[0] + nx, m[1] + ny]) || !inRegion([m[0] - nx, m[1] - ny])) return false;
     }
@@ -413,32 +421,40 @@ export const planArea = (polys: readonly Polygon[]): number =>
     0,
   );
 
-/** Whether the boxes of two edges are apart, given each edge's (`x0 y0 x1 y1`, four numbers an edge). */
+/** Whether the boxes of two edges, each grown by `by`, are apart (`x0 y0 x1 y1`, four numbers an edge). */
 const boxesApart = (at: Float64Array, i: number, j: number): boolean =>
   (at[4 * i] as number) > (at[4 * j + 2] as number) ||
   (at[4 * j] as number) > (at[4 * i + 2] as number) ||
   (at[4 * i + 1] as number) > (at[4 * j + 3] as number) ||
   (at[4 * j + 1] as number) > (at[4 * i + 3] as number);
-const edgeBoxes = (edges: ReadonlyArray<readonly [Pt, Pt]>): Float64Array =>
+const edgeBoxes = (edges: ReadonlyArray<readonly [Pt, Pt]>, by = 0): Float64Array =>
   Float64Array.from(
-    edges.flatMap(([a, b]) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]),
+    edges.flatMap(([a, b]) => [
+      Math.min(a[0], b[0]) - by,
+      Math.min(a[1], b[1]) - by,
+      Math.max(a[0], b[0]) + by,
+      Math.max(a[1], b[1]) + by,
+    ]),
   );
 
-/** How often the edges {@link cutUnder} splits cross one another, counted no further than past `most`. */
+/**
+ * How often the edges {@link cutUnder} splits cross one another, counted no further than past `most`. A crossing
+ * splits two edges; a corner of one that lies on another, as where many run along one line, splits one: a half.
+ */
 export function crossingCount(poly: Polygon, region: readonly Polygon[], most: number): number {
   const edges = (p: Polygon) => [p.outer, ...(p.holes ?? [])].flatMap(edgesOf);
   const own = edges(poly);
   const all = [...own, ...region.flatMap(edges)];
-  const boxes = edgeBoxes(all);
+  const boxes = edgeBoxes(all, SNAP_UM / 2);
   let n = 0;
   for (let i = 0; i < all.length; i++)
     for (let j = Math.max(i + 1, own.length); j < all.length; j++)
-      if (
-        !boxesApart(boxes, i, j) &&
-        crossing(...(all[i] as readonly [Pt, Pt]), ...(all[j] as readonly [Pt, Pt])) &&
-        ++n > most
-      )
-        return n;
+      if (!boxesApart(boxes, i, j)) {
+        const [[a, b], [c, d]] = [all[i] as readonly [Pt, Pt], all[j] as readonly [Pt, Pt]];
+        if (crossing(a, b, c, d)) n++;
+        else n += (onEdge(a, c, d) === undefined ? 0 : 0.5) + (onEdge(c, a, b) === undefined ? 0 : 0.5);
+        if (n > most) return n;
+      }
   return n;
 }
 
@@ -610,17 +626,44 @@ const ALONG = 1.1;
  * its walls' outlines (`upper`) that runs along inside the wall (`polys`, `thickness` µm), the rest of the
  * wall's thickness. A 300 mm wall under a 200 mm one is all under the storey above; the 50 mm it shows past
  * the upper wall is a ledge, not a wall that could go on up to a roof beside it. A room's edge without a wall
- * on it adds nothing: the wall below goes up beside it. Nor does an edge that crosses the wall, at 25° or more.
+ * on it adds nothing: the wall below goes up beside it. Nor does an edge that crosses the wall, at 25° or more, nor
+ * the end of one of the storey's `walls` that meets the wall below square on. `undefined` once `pay`, asked before
+ * each round over the wall's edges with their number, refuses.
  */
 export function overWall(
   region: readonly Polygon[],
   upper: readonly Polygon[],
+  walls: ReadonlyArray<{ footprint: readonly Polygon[]; thickness: number }>,
   polys: readonly Polygon[],
   thickness: number,
-): Polygon[] {
+  pay: (n: number) => boolean,
+): Polygon[] | undefined {
   const out: Polygon[] = [...region];
-  const walls = polys.map((p) => [p.outer, ...(p.holes ?? [])]);
-  const wallEdges = walls.flatMap((w) => w.flatMap(edgesOf));
+  const below = polys.map((p) => [p.outer, ...(p.holes ?? [])]);
+  const wallEdges = below.flatMap((w) => w.flatMap(edgesOf));
+  const [xs, ys] = [0, 1].map((k) => polys.flatMap((p) => p.outer.map((q) => q[k] as number))) as [number[], number[]];
+  const box = [xs, ys].map((v) => [v.reduce((m, n) => Math.min(m, n)), v.reduce((m, n) => Math.max(m, n))] as const);
+  const apart = (a: Pt, b: Pt): boolean =>
+    box.some(
+      ([lo, hi], k) => Math.max(a[k] as number, b[k] as number) < lo || Math.min(a[k] as number, b[k] as number) > hi,
+    );
+  let paid = true;
+  /** Whether `ab`, facing `d`, is a wall's end: no longer than the wall is thick, with more than that behind it. */
+  const isEnd = (a: Pt, b: Pt, d: Pt): boolean =>
+    walls.some((w) => {
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) > ALONG * w.thickness) return false;
+      const m: Pt = [(a[0] + b[0]) / 2 - d[0], (a[1] + b[1]) / 2 - d[1]];
+      return w.footprint.some((p) => {
+        const rings = [p.outer, ...(p.holes ?? [])];
+        paid &&= pay(rings.reduce((n, r) => n + r.length, 0));
+        return (
+          paid &&
+          where(m, p.outer) === true &&
+          !rings.slice(1).some((h) => where(m, h) !== false) &&
+          reach(m, [-d[0], -d[1]], rings) > ALONG * w.thickness
+        );
+      });
+    });
   for (const { outer } of upper) {
     const turn = Math.sign(area2(outer));
     /** Each edge's outward normal, a wall's thickness long, and the stretches of it that run along the wall. */
@@ -628,6 +671,9 @@ export function overWall(
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (len === 0) return { a, b, n: [0, 0] as Pt, on: [] };
       const d: Pt = [((b[1] - a[1]) / len) * turn, (-(b[0] - a[0]) / len) * turn];
+      if (apart(a, b)) return { a, b, n: [d[0] * thickness, d[1] * thickness] as Pt, on: [] };
+      paid &&= pay(wallEdges.length);
+      if (!paid || isEnd(a, b, d)) return { a, b, n: [0, 0] as Pt, on: [] };
       const cuts = wallEdges.flatMap(([c, e]) => {
         const p = crossing(a, b, c, e);
         return p ? [p] : [];
@@ -636,9 +682,11 @@ export function overWall(
       const at = [a, ...cuts.sort((p, q) => along(p) - along(q)), b];
       const on = at.slice(1).flatMap((q, k) => {
         const p = at[k] as Pt;
+        paid &&= pay(3 * wallEdges.length);
+        if (!paid) return [];
         const runs = [0.25, 0.5, 0.75].some((f) => {
           const m: Pt = [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f];
-          const wall = walls.find(
+          const wall = below.find(
             ([o, ...hs]) => where(m, o as Pt[]) === true && !hs.some((h) => where(m, h) !== false),
           );
           return wall !== undefined && reach(m, d, wall) + reach(m, [-d[0], -d[1]], wall) <= ALONG * thickness;
@@ -659,5 +707,5 @@ export function overWall(
       out.push({ outer: [s.b, by(s.b, s.n), by(s.b, mitre), by(s.b, t.n)] });
     });
   }
-  return out;
+  return paid ? out : undefined;
 }

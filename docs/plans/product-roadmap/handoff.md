@@ -22,8 +22,8 @@
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
 | Claude 云端 | 线程数见 `cloud.md` § Usage | [RM9.436](cards.md#rm9-436)、[RM9.432](cards.md#rm9-432)、[RM9.430](cards.md#rm9-430)，再 RM9.223、RM9.335 的循环值、RM9.401 → 403。AF32 接在其后，EMB.3 等外部触发 | `src/impact.ts`；`src/elements/`；`src/lint/rules/` | `cloud.md` § Merging |
-| 本机 Claude Code（[RM-D392](rulings.md#rm-d392)） | 两个会话 | RM9.357（#2088） | `playground/` | 同上 |
-| Codex 云端 | 两个执行者 | **下次发布前要合：** [RM9.334](cards.md#rm9-334) → [RM9.439](cards.md#rm9-439)；再 RM9.440、[RM9.420](cards.md#rm9-420)、[RM9.428](cards.md#rm9-428) | 3D 包 `mesh/build.ts` | 同上，不自己合并 |
+| 本机 Claude Code（[RM-D392](rulings.md#rm-d392)） | 一个总指挥会话（[RM-D400](rulings.md#rm-d400)），另有一个审查与合并会话 | 派工与答复；合并与记录 | — | 同上 |
+| Codex 云端 | 两个执行者 | **下次发布前要合：** [RM9.439](cards.md#rm9-439)；再 RM9.440、[RM9.420](cards.md#rm9-420)、[RM9.428](cards.md#rm9-428) | 3D 包 `mesh/build.ts` | 同上，不自己合并 |
 | Grok Build | 一张小卡 | 待派 | — | 同上，不自己合并 |
 | 视觉（[RM-D330](rulings.md#rm-d330)） | 云端已停（[RM-D370](rulings.md#rm-d370)） | 3D 四卡已合，RM9.301、RM9.323 暂缓。2D 已合 10/24，[余下 14 项与候选图](cards.md#rm9-299)暂缓。 | `mesh/t0*.ts`、`materials.ts`、查看器、`src/elements/glyphs-*.ts` | 同上 |
 

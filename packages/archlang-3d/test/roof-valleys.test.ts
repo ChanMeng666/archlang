@@ -7,6 +7,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, type Mesh3D, type RoofEdge, type Scene3D, validateScene3D } from "../src/index.js";
 import { boardsOf, cheekBoards, type StoreyOver } from "../src/mesh/roof.js";
+import { SlabCuts } from "../src/mesh/slab-cuts.js";
 import { checkShells } from "../src/node.js";
 import { facing, heightAt, inside, type V3 } from "./probe.js";
 
@@ -439,7 +440,7 @@ describe("the boards over a low main wall, by themselves", () => {
       { id: "main", plan: [{ outer: [...front, ...comb] }], top: 1250e3 },
       { id: "wing", plan: lv.walls.find((w) => w.id === "wing")!.footprint },
     ];
-    return (above?: StoreyOver) => cheekBoards(main, [wing], walls, 0, above);
+    return (above?: StoreyOver, allowance?: SlabCuts) => cheekBoards(main, [wing], walls, 0, above, allowance);
   };
 
   it("never cut the main wall itself, whose corners can be any number: its square would be paid per cheek", () => {
@@ -456,6 +457,17 @@ describe("the boards over a low main wall, by themselves", () => {
       // A board's strip, or what an earlier cut left of one.
       expect(cuts.corners, `${teeth} teeth`).toBeLessThan(10);
     }
+  });
+
+  it("take their cuts from the build's allowance, and count as left open past it", () => {
+    const spent = new SlabCuts();
+    while (spent.charge(1_000_000));
+    while (spent.charge(1));
+    const run = junction(1);
+    cuts.asked = 0;
+    // Both of them: x 3600 and 9400.
+    expect(run(undefined, spent).left).toBe(2);
+    expect(cuts.asked).toBe(0);
   });
 
   it("count as left open when a cut is refused, whichever it is", () => {

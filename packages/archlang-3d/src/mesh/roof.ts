@@ -20,6 +20,7 @@ import { overlapArea, type Tri, triangles, trianglesOverlap } from "../scene3d/o
 import type { Level, Polygon, Pt, Roof, RoofEdge, RoofPlane, Wall } from "../scene3d/types.js";
 import { splitTJunctions, tidyRings, where } from "./extrude.js";
 import { cutUnder, type SlabSplit } from "./slab.js";
+import { SlabCuts } from "./slab-cuts.js";
 import type { Shell } from "./types.js";
 
 const MM = 1000;
@@ -692,6 +693,7 @@ export function cheekBoards(
   walls: ReadonlyArray<{ id: string; plan: readonly Polygon[]; top?: number }>,
   e: number,
   above?: StoreyOver,
+  cuts = new SlabCuts(),
 ): { shells: Shell[]; left: number } {
   const out = { shells: [] as Shell[], left: 0 };
   const under = (p: RoofPlane): Height => {
@@ -737,10 +739,10 @@ export function cheekBoards(
           );
       };
       let open = false;
-      /** `poly` cut along `region`; a cut that does not resolve is not "nothing there": the cheek counts as left open. */
+      /** `poly` cut along `region`; a cut that does not resolve or cannot be paid is not "nothing there": the cheek counts as left open. */
       const cutAt = (poly: Polygon, region: readonly Polygon[]): SlabSplit | null => {
         if (!region.length) return { clear: [poly], under: [] };
-        const split = cutUnder(poly, region, "roof");
+        const split = cuts.cut(poly, region, "roof");
         if (!split) open = true;
         return split;
       };

@@ -369,6 +369,178 @@ test.describe("checks", () => {
     await expect(page.locator('.pz-stage svg [data-arch-kind="furniture"]').first()).toBeAttached();
   });
 
+  // Card RM9.357: choosing a finding brings its ring, its number and the walls round it clear of the
+  // panels over the drawing. Seen as a visitor would: what is topmost at the ring's own edge.
+  const COPIES = `plan "Copies" {
+  units mm
+  for i in 0..2 {
+    room at (i * 4000, 0) size 4000x4000 label "Bedroom" uses bedroom
+  }
+  walls from rooms exterior 200 partition 100
+}`;
+  /** Whether the chosen finding's every ring, and its badge, are on screen with nothing over them. */
+  const seen = (page: Page) =>
+    page.evaluate(() => {
+      const view = document.querySelector(".pz-viewport")!;
+      const n = document.querySelector(".checks-list button[aria-current='true'] .checks-n")?.textContent;
+      const rings = [...document.querySelectorAll(".pz-stage svg g.pg-checks-hl rect")];
+      const badges = [...document.querySelectorAll(".pz-stage svg g.pg-checks-tags circle")].filter(
+        (c) => c.nextElementSibling?.textContent === n,
+      );
+      const clear = (el: Element) => {
+        const r = el.getBoundingClientRect();
+        return [0.02, 0.5, 0.98].every((x) =>
+          [0.02, 0.5, 0.98].every((y) => {
+            const top = document.elementFromPoint(r.left + r.width * x, r.top + r.height * y);
+            return !!top && view.contains(top) && !top.closest(".checks, .pz-toolbar, .knobs, .knobs-tip, .room-card");
+          }),
+        );
+      };
+      return rings.length > 0 && badges.length > 0 && [...rings, ...badges].every(clear);
+    });
+  const viewOf = (page: Page) => page.locator(".pz-stage").evaluate((s) => (s as HTMLElement).style.transform);
+  const scaleOf = (transform: string) => Number(/scale\(([^)]+)\)/.exec(transform)![1]);
+  /** Drag the drawing by hand, from a point of the stage no panel covers. */
+  async function dragDrawing(page: Page, dx: number, dy: number) {
+    const from = await page.evaluate(() => {
+      const r = document.querySelector(".pz-viewport")!.getBoundingClientRect();
+      for (let y = r.bottom - 8; y > r.top; y -= 12)
+        for (let x = r.left + 8; x < r.right; x += 12)
+          if (
+            document.elementFromPoint(x, y)?.closest(".pz-viewport") &&
+            !document.elementFromPoint(x, y)?.closest("button, .checks, .pz-toolbar, .knobs, .knobs-tip, .room-card")
+          )
+            return { x, y };
+      throw new Error("the drawing is covered");
+    });
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + dx / 2, from.y + dy / 2);
+    await page.mouse.move(from.x + dx, from.y + dy);
+    await page.mouse.up();
+  }
+
+  for (const [width, height] of [
+    [1280, 800],
+    [390, 844],
+    [320, 640],
+  ] as const)
+    for (const reducedMotion of ["no-preference", "reduce"] as const)
+      test(`a chosen finding is brought into view at ${width} px, motion ${reducedMotion}`, async ({ page }) => {
+        await page.setViewportSize({ width, height });
+        await page.emulateMedia({ reducedMotion });
+        await page.goto(`/${await shareHash(sampleSource(CHECKS_SAMPLE)!)}`);
+        await waitForPlan(page);
+        await turnOn(page);
+        // The number on the drawing is part of the entry's name.
+        const entry = page.getByRole("button", { name: /^1 W_BEDROOM_NO_WINDOW/ });
+        await expect(entry).toBeVisible();
+        // The bedroom dragged off the stage: chosen, by keyboard, it comes back at the same scale or,
+        // where the stage is too small for it, smaller.
+        await dragDrawing(page, width, 0);
+        const left = await viewOf(page);
+        await entry.focus();
+        await page.keyboard.press("Enter");
+        await expect.poll(() => seen(page)).toBe(true);
+        await expect(entry).toBeFocused();
+        const shown = await viewOf(page);
+        expect(shown).not.toBe(left);
+        expect(scaleOf(shown)).toBeLessThanOrEqual(scaleOf(left));
+        if (width === 1280) expect(scaleOf(shown)).toBe(scaleOf(left));
+        // Let go: the view the visitor had.
+        await page.keyboard.press("Enter");
+        await expect(page.locator(".checks-list button[aria-current='true']")).toHaveCount(0);
+        await expect.poll(() => viewOf(page)).toBe(left);
+        // Chosen with a pointer, then moved by hand: the view is the visitor's, and letting go keeps it.
+        await entry.click();
+        await expect.poll(() => seen(page)).toBe(true);
+        await dragDrawing(page, 4, 0);
+        const own = await viewOf(page);
+        await entry.click();
+        await expect(page.locator(".checks-list button[aria-current='true']")).toHaveCount(0);
+        expect(await viewOf(page)).toBe(own);
+        // Already in view: choosing it moves nothing.
+        await entry.click();
+        await expect.poll(() => seen(page)).toBe(true);
+        expect(await viewOf(page)).toBe(own);
+      });
+
+  test("closing Checks goes back to the view; another plan never does, and starts unchosen", async ({ page }) => {
+    await page.goto(`/${await shareHash(sampleSource(CHECKS_SAMPLE)!)}`);
+    await waitForPlan(page);
+    await turnOn(page);
+    await dragDrawing(page, 900, 0);
+    const left = await viewOf(page);
+    await items(page).first().click();
+    await expect.poll(() => seen(page)).toBe(true);
+    await checksBtn(page).click();
+    await expect.poll(() => viewOf(page)).toBe(left);
+    await checksBtn(page).click();
+    await expect(page.locator(".checks-list button[aria-current='true']")).toHaveCount(0);
+    await items(page).first().click();
+    await expect.poll(() => seen(page)).toBe(true);
+    await pickPlan(page, "Studio (1BR)");
+    await expect(items(page).locator("code")).toHaveText("W_SCALE_WITHOUT_PAPER");
+    const fitted = await viewOf(page);
+    await checksBtn(page).click();
+    await expect(overlay(page)).toHaveCount(0);
+    expect(await viewOf(page)).toBe(fitted);
+  });
+
+  test("a finding on one of several copies moves nothing and says why it is not ringed", async ({ page }) => {
+    const sheet = (await review())(COPIES);
+    if ("kind" in sheet) throw new Error(sheet.kind);
+    const m = sheet.marks.find((x) => x.unringed?.reason === "repeated")!;
+    await page.goto(`/${await shareHash(COPIES)}`);
+    await waitForPlan(page);
+    await turnOn(page);
+    const more = page.locator(".checks-more");
+    if (await more.count()) await more.click();
+    const item = page.locator(`.checks-list button[data-n="${m.n}"]`);
+    await expect(item).toContainText("copies of a repeated statement");
+    const before = await viewOf(page);
+    await item.click();
+    await expect(item).toHaveAttribute("aria-current", "true");
+    await expect(page.locator(".pz-stage svg g.pg-checks-hl rect")).toHaveCount(0);
+    expect(await viewOf(page)).toBe(before);
+  });
+
+  test("over the drawing the list leads with one finding and how many more; the Checks tab lists all", async ({
+    page,
+  }) => {
+    const sheet = (await review())(CHECKS_PLAN);
+    if ("kind" in sheet) throw new Error(sheet.kind);
+    const total = sheet.marks.length;
+    await page.goto(`/${await shareHash(CHECKS_PLAN)}`);
+    await waitForPlan(page);
+    await turnOn(page);
+    const shown = page.locator(".checks-list button[data-n]:visible");
+    await expect(page.locator(".checks-head")).toContainText(`${total} findings`);
+    await expect(shown).toHaveCount(1);
+    const more = page.locator(".checks-more");
+    await expect(more).toHaveText(`Show ${total - 1} more`);
+    await more.click();
+    await expect(more).toHaveAttribute("aria-expanded", "true");
+    await expect(shown).toHaveCount(total);
+    await page.goto("about:blank");
+    await gotoEdit(page, await shareHash(CHECKS_PLAN));
+    await page.locator("#tab-checks").click();
+    await expect(shown).toHaveCount(total);
+    await expect(more).toBeHidden();
+  });
+
+  test("a finding chosen in edit mode's Checks tab is in view when the drawing is opened again", async ({ page }) => {
+    await gotoEdit(page, await shareHash(sampleSource(CHECKS_SAMPLE)!));
+    await checksBtn(page).click();
+    await expect(overlay(page)).toHaveCount(1);
+    await dragDrawing(page, 900, 0);
+    await page.locator("#tab-checks").click();
+    await items(page).first().click();
+    await expect(page.locator(".cm-activeLine")).toContainText("r_bed");
+    await page.locator("#tab-preview").click();
+    await expect.poll(() => seen(page)).toBe(true);
+  });
+
   test("the open Checks tab, pressed again, asks for a library that failed to load", async ({ page }) => {
     let down = true;
     await page.route(LIBRARY, (r) => (down ? r.abort() : r.continue()));
@@ -582,5 +754,114 @@ test.describe("checks", () => {
     await expect(page.locator("#statusText")).toContainText("The compiler failed on this plan");
     await expect(page.locator(".checks-list")).toHaveText("The compiler failed on this plan, so it is not checked.");
     await expect(items(page)).toHaveCount(0);
+  });
+
+  /** The view once it is still: no glide left on the stage. */
+  async function restingView(page: Page): Promise<string> {
+    await expect(page.locator(".pz-stage:not(.pz-glide-base):not(.pz-glide-fast)")).toHaveCount(1);
+    return viewOf(page);
+  }
+  /** Two views that draw the same to a twentieth of a pixel. */
+  function expectSameView(a: string, b: string) {
+    const numbers = (t: string) => (t.match(/-?[\d.]+/g) ?? []).map(Number);
+    const want = numbers(b);
+    expect(want).toHaveLength(3);
+    for (const [i, v] of numbers(a).entries()) expect(v).toBeCloseTo(want[i]!, 1);
+  }
+
+  test("a plan picked while the drawing is hidden is fitted before its finding is shown", async ({ page }) => {
+    await gotoEdit(page, await shareHash(sampleSource(CHECKS_SAMPLE)!));
+    await checksBtn(page).click();
+    await expect(overlay(page)).toHaveCount(1);
+    const fit = await restingView(page);
+    await pickPlan(page, "Riverside House (2 levels)");
+    expect(await restingView(page)).not.toBe(fit);
+    await page.locator("#tab-checks").click();
+    await pickPlan(page, CHECKS_SAMPLE);
+    await items(page).click();
+    await page.locator("#tab-preview").click();
+    await expect.poll(() => seen(page)).toBe(true);
+    // At its fit the bedroom is in view already, so the fit is where the plan stands.
+    expectSameView(await restingView(page), fit);
+  });
+
+  test("the window resized while the drawing is hidden: the plan is fitted before its finding is shown", async ({
+    page,
+  }) => {
+    await gotoEdit(page, await shareHash(sampleSource(CHECKS_SAMPLE)!));
+    await checksBtn(page).click();
+    await expect(overlay(page)).toHaveCount(1);
+    const chosen = page.locator(".checks-list button[aria-current='true']");
+    await page.locator("#tab-checks").click();
+    await page.setViewportSize({ width: 960, height: 520 });
+    await items(page).click();
+    await page.locator("#tab-preview").click();
+    await expect.poll(() => seen(page)).toBe(true);
+    const shown = await restingView(page);
+    // The view it has when chosen from the plan's fit at this size: that fit's scale, moved clear.
+    await page.locator("#tab-checks").click();
+    await items(page).click();
+    await expect(chosen).toHaveCount(0);
+    await page.locator("#tab-preview").click();
+    await page.locator("[data-pz='fit']").click();
+    const fit = await restingView(page);
+    expect(scaleOf(shown)).toBeCloseTo(scaleOf(fit), 6);
+    await page.locator("#tab-checks").click();
+    await items(page).click();
+    await expect(chosen).toHaveCount(1);
+    await page.locator("#tab-preview").click();
+    expectSameView(await restingView(page), shown);
+  });
+
+  test("turning Checks off in edit mode gives the view back", async ({ page }) => {
+    await gotoEdit(page, await shareHash(sampleSource(CHECKS_SAMPLE)!));
+    await checksBtn(page).click();
+    await expect(overlay(page)).toHaveCount(1);
+    await dragDrawing(page, 900, 0);
+    const left = await viewOf(page);
+    await page.locator("#tab-checks").click();
+    await items(page).click();
+    await page.locator("#tab-preview").click();
+    await expect.poll(() => seen(page)).toBe(true);
+    await checksBtn(page).click();
+    await expect.poll(() => viewOf(page)).toBe(left);
+  });
+
+  test("a phone turned on its side shows the chosen finding still, and letting go fits the plan", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/${await shareHash(sampleSource(CHECKS_SAMPLE)!)}`);
+    await waitForPlan(page);
+    await turnOn(page);
+    const fit = await restingView(page);
+    await items(page).click();
+    await expect.poll(() => seen(page)).toBe(true);
+    const upright = await restingView(page);
+    expect(upright).not.toBe(fit);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect.poll(() => viewOf(page)).not.toBe(upright);
+    await expect.poll(() => seen(page)).toBe(true);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(() => viewOf(page)).toBe(upright);
+    await items(page).click();
+    await expect.poll(() => viewOf(page)).toBe(fit);
+  });
+
+  test("an overlap of two rooms one loop made rings both and does not say otherwise", async ({ page }) => {
+    const loop = `plan "Loop" {
+  units mm
+  for i in 0..2 {
+    room at (i * 3000, 0) size 4000x4000 label "Bay {i}" uses storage
+  }
+  wall exterior thickness 200 { (0,0) (7000,0) (7000,4000) (0,4000) close }
+}`;
+    await page.goto(`/${await shareHash(loop)}`);
+    await waitForPlan(page);
+    await turnOn(page);
+    const more = page.locator(".checks-more");
+    if (await more.isVisible()) await more.click();
+    const item = items(page).filter({ hasText: "W_ROOM_OVERLAP" });
+    await item.click();
+    await expect(page.locator(".pz-stage svg g.pg-checks-hl rect")).toHaveCount(2);
+    await expect(item).not.toContainText("not ringed");
   });
 });
