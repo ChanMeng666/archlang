@@ -46,6 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A curved wall that lands almost along another wall no longer throws straight lines across the plan. Where two walls' faces ran within a few hundredths of a millimetre of each other for some millimetres (a half circle landing mid-wall, two half circles making a ring, two straight walls a hair off parallel), an outline could come back open and was closed by a straight line, with no warning. Such outlines, hatches and `joinWallSet` loops now close wherever the misread edges can be told, and a gross area or an enclosure check read from one can change with it. Plans whose outlines and hatches already closed are drawn as before.
 - The hosted authoring workflow uses tool arguments and resources throughout. Hosted `explain` offers SVG or inline definitions for renderer, font and import-root problems. Playground short-link refusals suggest a smaller plan or a retry (RM9.185).
 - The playground Facts tab and `archlang describe` report omitted adjacency on upper storeys and name the level to inspect (RM9.188).
 - `archlang suggest --json` reports source errors with `ok: false` and diagnostics. Its advisory exit code stays 0. CLI JSON refusals include the MCP `error_kind` category, including per-file and per-block errors. `lintReport` and hosted `/check` follow `lint --json` (RM9.197).

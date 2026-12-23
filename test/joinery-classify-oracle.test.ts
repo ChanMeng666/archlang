@@ -43,6 +43,7 @@ import {
 import { GridIndex, type GridBox } from "../src/geometry/grid-index.js";
 import { perp } from "../src/geometry/intersect.js";
 import type { classify } from "../src/geometry/joinery-classify.js";
+import { CERTAIN, type Doubt, STEPPED_OVER, doubtAt } from "../src/geometry/joinery-settle.js";
 import { type EdgeGroup, type JoineryCut, type JoineryWall, bandBBox, joinWalls } from "../src/geometry/joinery.js";
 import { distPointToSegment } from "../src/geometry.js";
 import { hatchKey, hatchOf } from "../src/hatches.js";
@@ -166,6 +167,8 @@ interface Before {
   /** Additions to the verbatim oracle, for the tallies only: the entries its scan read, and its cell. */
   n: number;
   cell: string;
+  /** Added with `src/geometry/joinery-settle.ts`, and off this scan's own distances: the reading's doubt. */
+  doubt: Doubt;
   d: number;
   plus: Owner;
   minus: Owner;
@@ -236,15 +239,18 @@ function classifyBefore(
   const seen = new Int32Array(slotOf.size).fill(-1);
   let query = 0;
   let scanned = 0;
+  let doubt: Doubt = CERTAIN;
   const contextAt = (mid: Point, cap: number): { walls: JoineryWall[]; dmin: number } => {
     const stamp = query++;
     const walls: JoineryWall[] = [];
     let dmin = Number.POSITIVE_INFINITY;
     scanned = 0;
+    doubt = cap < SNAP_MM ? STEPPED_OVER : CERTAIN;
     wallIndex.forEach(pointBox(mid), (i) => {
       scanned++;
       const en = entries[i]!;
       const d = edgeDist(mid, en.edge);
+      if (doubtAt(d) > doubt) doubt = doubtAt(d);
       if (d >= SNAP_MM && d < dmin) dmin = d;
       if (d > en.reach || seen[en.slot] === stamp) return;
       seen[en.slot] = stamp;
@@ -253,6 +259,7 @@ function classifyBefore(
     cutIndex.forEach(pointBox(mid), (c) => {
       for (const e of c.loop) {
         const d = edgeDist(mid, e);
+        if (doubtAt(d) > doubt) doubt = doubtAt(d);
         if (d >= SNAP_MM && d < dmin) dmin = d;
       }
     });
@@ -269,6 +276,7 @@ function classifyBefore(
     if (g.rep.t === "arc") cap = Math.min(cap, g.rep.arc.r / 4);
     const ctx = contextAt(g.mid, cap);
     const at = {
+      doubt,
       n: scanned,
       cell: `${Math.floor(g.mid.x / wallIndex.cellSize)}:${Math.floor(g.mid.y / wallIndex.cellSize)}`,
     };
@@ -653,6 +661,7 @@ function check(inp: Input, { args, result }: Call, tally: Tally, global: boolean
     const a = result[i]!;
     const where = `${inp.name}${faces ? " (split)" : ""}, group ${i}`;
     if (!Object.is(a.d, b.d)) throw new Error(`${where}: offset ${a.d} vs ${b.d}`);
+    if (a.doubt !== b.doubt) throw new Error(`${where}: doubt ${a.doubt} vs ${b.doubt}`);
     if (a.plus !== b.plus || a.minus !== b.minus) throw new Error(`${where}: owners differ`);
     if (a.plusFace !== b.plusFace || a.minusFace !== b.minusFace) throw new Error(`${where}: faces differ`);
     tally.groups++;
