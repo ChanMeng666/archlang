@@ -121,9 +121,9 @@ const loadJobs = (): Promise<Jobs> =>
 let jobs: Jobs | undefined;
 let compiler: CompileClient | undefined;
 /**
- * The header actions (actions.ts), mounted by `up` before its first render. Their chunk imports the
- * core's lazy chunk statically (`diagnosticToJson`: card RM0.7f split it out of the compiler
- * chunk), so the idle import warms it too, and a first use after an idle visit waits on neither.
+ * The header actions (actions.ts), mounted by `up` before its first render. The idle import
+ * warms their chunk too, so a first use after an idle visit does not wait on it. The fix texts a
+ * copied prompt quotes (fix-text.ts, card RM9.447) load after the first render, when idle.
  * What the actions run only on a press (Format, Finish, Repair, the DXF and TXT downloads) loads
  * with the press (press-core.ts, card 3.18), and the compile worker's `lint` with edit mode
  * (lint-core.ts, card 3.19b). A failed load is forgotten.
@@ -681,7 +681,11 @@ const shell = mountShell({
   leaveEdit,
   whenReady: () => up(),
   getSource: () => currentSource(),
-  wireChatLinks: (links) => void up().then(() => actions?.addChatLinks(links)),
+  wireChatLinks: (links, copy) =>
+    void up().then(() => {
+      actions?.addChatLinks(links);
+      if (copy) actions?.warmOnApproach(copy);
+    }),
   prepareChat: () => void up().then(() => actions?.prepareChat()),
   copyForLlm: () => void actions?.copyForLlm(),
 });
@@ -1774,7 +1778,7 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
   // Header actions: format, finish, repair, embed, copy link, snapshots, download, and the
   // pane divider. Their code reads the compiler, so it loads with it; until it is mounted
   // their buttons are disabled in index.html.
-  const { mountActions } = await loadActions();
+  const { mountActions, warmFixTextWhenIdle } = await loadActions();
   actions = mountActions({
     getSource: currentSource,
     loadSource,
@@ -1832,12 +1836,13 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
   // The e2e specs' "the app is up" signal (fixtures.ts `waitForPlan`).
   delete root.dataset.booting;
   delete root.dataset.bootFailed;
+  // The drawing is on screen: what only a copied prompt reads may load now (card RM9.447).
+  warmFixTextWhenIdle();
 }
 
 /**
  * The idle import (ruling MP-D4): once the page has loaded and the browser has time to spare, fetch
- * and run the compiler, describe, example sources and header actions (the actions with the
- * core's lazy chunk they import, card RM0.7f), so the first use finds them in, and add
+ * and run the compiler, describe, example sources and header actions, so the first use finds them in, and add
  * the gallery's samples group (data from the examples chunk), and nothing more: no compile, no
  * describe, no render, the built-in drawing stays the element it is.
  * The first use compiles (`up`). Never under Save-Data or on a 2g connection, where a visit pays
@@ -1853,10 +1858,12 @@ function importWhenIdle() {
   if (sparesData(navigator)) return;
   const warm = () =>
     void Promise.all([loadCore(), loadExamples(), loadJobs(), loadActions(), tipReady]).then(
-      ([, examples]) => {
+      ([, examples, , { warmFixTextWhenIdle }]) => {
         // The gallery's samples group is data, not a compile: it joins the gallery now, as at boot.
         fillGallery(examples);
         delete root.dataset.booting;
+        // After the rest, which a first use waits on: what only a copied prompt reads (card RM9.447).
+        warmFixTextWhenIdle();
       },
       (err: unknown) => console.warn("The compiler did not load in the background (a use retries):", err),
     );

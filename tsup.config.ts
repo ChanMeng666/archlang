@@ -27,9 +27,9 @@ export default defineConfig({
   // the rest of `dist/index.js` reaches, so the playground's `compiler` group can take the first
   // and leave the rest (`finish`, `repair`, `toDxf`, …) to the lazy chunks that use it. Its own
   // file holds only imports and exports; it is not a package export and not in the npm tarball.
-  // `src/first-use-path.ts` (card EB.2) does the same for the rest: what the header actions reach
-  // (`diagnosticToJson`) goes in chunks apart from what only edit mode, the intent panel, takeoff
-  // and the 3D preview reach, so a first use loads only the first. Not exported, not in the
+  // `src/first-use-path.ts` (card EB.2) does the same for the rest: what a prompt the header actions copy
+  // reads (`diagnosticToJson`) goes in chunks apart from what only edit mode, the intent panel, takeoff
+  // and the 3D preview reach; a first use loads neither (card RM9.447). Not exported, not in the
   // tarball either. `src/actions-path.ts` (card 3.18) splits off what the header actions run only
   // on a press (`finish`, `repair`, `format`, `toDxf`, `renderAscii`), which the playground loads
   // with the press, not with the first use. Not exported, not in the tarball.

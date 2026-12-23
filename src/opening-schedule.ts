@@ -705,7 +705,9 @@ export function openingTagFrames(
     // The annotations pass holds only the lot line here (the tables come after the tags).
     if (n.layer === "annotations") continue;
     if (n.layerName === ROOF_LAYER) continue;
-    if (n.layerName !== undefined && OUTDOOR_LAYERS.includes(n.layerName)) continue;
+    // The one word the ground draws among the symbols, the `DN` of an `outdoor` surface's steps, is read as a stair's.
+    const word = n.layer === "furniture" && n.prim.t === "text";
+    if (!word && n.layerName !== undefined && OUTDOOR_LAYERS.includes(n.layerName)) continue;
     if (n.prim.t === "line") {
       // A line is its stroke, not its box: a dimension or an axis line crosses a whole room.
       const l = bandObstacle(n.prim.a, n.prim.b, (n.paint.width ?? 0) / 2);

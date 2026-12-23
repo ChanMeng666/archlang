@@ -656,6 +656,39 @@ suite("PS4.2 — `arch impact`", () => {
     expect(lines.slice(1)).toEqual(impact(read(before), read(`${REPRO}/widen-after.arch`)).summary);
   });
 
+  it("prints the automatic id refusal and preserves a checked lock when rereading long place parameters", async () => {
+    // The CLI has no plugin input. Reach the same refusal through 500 place
+    // calls per draft whose two 2500-character names differ at the last letter.
+    const dir = mkdtempSync(join(tmpdir(), "arch-impact-"));
+    const file = join(dir, "main.arch");
+    const bay = (last: string) => `component bay(${"p".repeat(2499)}${last}) { column at (0,0) size 200x200 }`;
+    const calls = Array.from({ length: 500 }, (_, i) => `place bay(0) as p${i} at (0,0)`).join("\n");
+    writeFileSync(
+      join(dir, "kit.arch"),
+      plan(`${bay("a")}\ncomponent row() {\n${calls}\n}\ncolumn at (500,0) size 200x200`),
+    );
+    writeFileSync(
+      file,
+      plan(`import "kit.arch": row
+import "kit.arch" as kit
+${bay("b")}
+column id=post at (0,0) size 200x200
+kit()`),
+    );
+    const args = ["impact", file, "--against", file, "--lock", "post"];
+    const human = await run(args);
+    expect(human.status).toBe(0);
+    expect(human.stdout).toContain("Automatic ids undecided (comparison budget exhausted)");
+    const json = await run([...args, "--json"]);
+    expect(json.status).toBe(0);
+    expect(JSON.parse(json.stdout)).toMatchObject({
+      ok: true,
+      id_deltas: { status: "undecided", reason: "budget" },
+      coverage: { id_deltas: { status: "not_compared", reason: "budget" } },
+      lock: { ok: true, checked: true },
+    });
+  }, 30_000);
+
   it("--json carries the set and the whole report; --against gives the same sections", async () => {
     const j = JSON.parse((await run(["impact", before, "--set", "AW=4500", "--json"])).stdout);
     expect(j.ok).toBe(true);

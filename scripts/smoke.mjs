@@ -8,9 +8,8 @@
  *
  * Why more than `curl -o /dev/null`: a deploy can serve a 200 on `/` while the
  * things machines actually consume are gone — the raw `/<page>.md` copies, `/llms-full.txt`,
- * the JSON schemas, the GBNF grammar, the example SVGs, or (on the playground) the hashed
- * JS bundle the shell page loads. Those are the site's real contract, so they are what we
- * check. The docs route list is PARSED out of `docs-site/sync-docs.mjs` rather than retyped,
+ * the JSON schemas, the GBNF grammar, the example SVGs, or the hashed scripts the pages
+ * load. The docs route list is PARSED out of `docs-site/sync-docs.mjs` rather than retyped,
  * so adding a page or an example there extends this smoke test automatically (a generator
  * retyped by hand is exactly how a template goes stale — AGENTS.md).
  *
@@ -22,7 +21,7 @@
  * Exit codes: 0 all checks passed · 1 at least one check failed · 2 bad usage.
  */
 
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -34,6 +33,7 @@ const CANONICAL_LINE_HTML = CANONICAL_LINE.replace(/&/g, "&amp;").replace(/</g, 
 
 const ATTEMPTS = 6;
 const RETRY_MS = 5000;
+const DOCS_SCRIPT_TIMEOUT_MS = 15_000;
 
 // ---------------------------------------------------------------------------
 // Route discovery — derived from docs-site/sync-docs.mjs, never retyped.
@@ -180,7 +180,17 @@ const json =
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function fetchOk(url, init = {}) {
+// Keep even the misses that a later retry recovers. A page and its scripts can hit different edges.
+function trace(page, url, attempt, res) {
+  const header = (name) => res?.headers.get(name) ?? "-";
+  console.log(
+    `${new Date().toISOString()} docs page=${page} GET ${url} attempt=${attempt} status=${res?.status ?? "error"} ` +
+      `cf-ray=${header("cf-ray")} cf-cache-status=${header("cf-cache-status")} age=${header("age")} ` +
+      `cache-control=${header("cache-control")}`,
+  );
+}
+
+async function fetchOk(url, init = {}, { page, timeoutMs } = {}) {
   let last = "no attempt made";
   let ray = "";
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
@@ -188,12 +198,16 @@ async function fetchOk(url, init = {}) {
       const res = await fetch(url, {
         redirect: "follow",
         ...init,
+        ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
         headers: { "user-agent": "archlang-smoke/1", ...(init.headers ?? {}) },
       });
-      if (res.status === 200) return { res, body: await res.text() };
+      const body = res.status === 200 ? await res.text() : undefined;
+      if (page) trace(page, url, attempt, res);
+      if (res.status === 200) return { res, body };
       last = `HTTP ${res.status}`;
       ray = `, cf-ray ${res.headers.get("cf-ray") ?? "none"}`;
     } catch (e) {
+      if (page) trace(page, url, attempt);
       last = `network error: ${e.message}`;
       ray = "";
     }
@@ -209,10 +223,18 @@ async function fetchOk(url, init = {}) {
  * An assertion may push a short string onto `ctx.notes` to annotate the PASS line.
  */
 function route(path, ...assertions) {
+  return checkedRoute(path, assertions);
+}
+
+function docsPage(path, ...assertions) {
+  return checkedRoute(path, [...assertions, docsScripts], path);
+}
+
+function checkedRoute(path, assertions, tracePage) {
   return {
     name: path,
     run: async (base) => {
-      const { res, body } = await fetchOk(base + path);
+      const { res, body } = await fetchOk(base + path, {}, { page: tracePage });
       const ctx = { base, path, notes: [] };
       for (const assert of assertions) await assert(body, res, ctx);
       return ctx.notes;
@@ -285,12 +307,12 @@ function redirectCheck(path, location) {
 // Site definitions.
 // ---------------------------------------------------------------------------
 
-function docsChecks() {
+export function docsChecks() {
   const syncSrc = readFileSync(join(ROOT, "docs-site", "sync-docs.mjs"), "utf8");
   return [
     // Homepage marker: the hand-written "built for agents" band in docs-site/index.md.
     // It is prose in the page source (not a component), so it survives a theme refactor.
-    route("/", contentType("text/html"), contains("An interface, not just an image.")),
+    docsPage("/", contentType("text/html"), contains("An interface, not just an image.")),
     // The crawler policy and the sitemap that carries it. Both are static files, so
     // the only way they break is a deploy that dropped public/ — which is exactly the
     // class of failure this script runs after a deploy to catch.
@@ -365,7 +387,7 @@ function docsChecks() {
     // and the HTML twin must not inherit it. `_headers` binds to the request path, so
     // only a served response shows either half.
     route("/showcase.md", header("x-robots-tag", "noindex")),
-    route("/showcase", contentType("text/html"), noHeader("x-robots-tag")),
+    docsPage("/showcase", contentType("text/html"), noHeader("x-robots-tag")),
     // The raw plan and model files are de-indexed too (generated by scripts/gen-docs-headers.ts).
     route("/examples/one-room.arch", contentType("text/plain"), header("x-robots-tag", "noindex")),
     route("/3d/bungalow.glb", header("x-robots-tag", "noindex")),
@@ -392,6 +414,35 @@ function docsChecks() {
   ];
 }
 
+/** VitePress emits a module entry and modulepreloads, including a different lean chunk per page.
+ * Read the served HTML once. Never chase the inline manifest, other origins or redirects. */
+export const MAX_DOCS_SCRIPTS = 32;
+async function docsScripts(body, _res, ctx) {
+  const page = new URL(ctx.path, ctx.base);
+  const urls = new Set();
+  let entry = false;
+  for (const [tag, kind] of body.matchAll(/<(script|link)\s[^<>]*>/gi)) {
+    const script = kind.toLowerCase() === "script";
+    if (!script && !/\srel=["']modulepreload["']/i.test(tag)) continue;
+    const attr = script ? /\ssrc=["']([^"']+)["']/i : /\shref=["']([^"']+)["']/i;
+    const src = attr.exec(tag)?.[1];
+    if (!src) continue;
+    const url = new URL(src, page);
+    if (url.origin !== page.origin || url.username || url.password) continue;
+    if (!url.pathname.startsWith("/assets/") || !url.pathname.endsWith(".js")) continue;
+    url.hash = "";
+    if (script) entry = true;
+    urls.add(url.href);
+    if (urls.size > MAX_DOCS_SCRIPTS) throw new Error(`more than ${MAX_DOCS_SCRIPTS} scripts in ${ctx.path}`);
+  }
+  if (!entry) throw new Error(`no /assets/ entry script in ${ctx.path}`);
+  // Ask together so one script's retries can't hide another's initial 404.
+  const results = await Promise.allSettled([...urls].map((url) => checkScript(url, ctx.path)));
+  const failed = results.filter((r) => r.status === "rejected");
+  if (failed.length) throw new Error(failed.map((r) => r.reason.message).join("; "));
+  ctx.notes.push(`${urls.size} scripts`);
+}
+
 /**
  * The playground is a Vite SPA: index.html is a shell that loads ONE hashed module script.
  * A 200 on `/` therefore proves nothing about the build — so pull the entry `<script src>`
@@ -402,12 +453,19 @@ const entryScript = () => async (body, _res, ctx) => {
   const entry = tags.find((src) => /assets\/.*\.js$/.test(src)) ?? tags.find((src) => src.endsWith(".js"));
   if (!entry) throw new Error(`no <script src="…js"> entry found in ${ctx.path}`);
   const url = new URL(entry, ctx.base + ctx.path).href;
-  const { res, body: js } = await fetchOk(url);
+  const bytes = await checkScript(url);
+  ctx.notes.push(`entry ${entry} (${bytes} bytes)`);
+};
+
+async function checkScript(url, page) {
+  const { res, body: js } = page
+    ? await fetchOk(url, { redirect: "manual" }, { page, timeoutMs: DOCS_SCRIPT_TIMEOUT_MS })
+    : await fetchOk(url);
   const ct = res.headers.get("content-type") ?? "";
   if (!ct.toLowerCase().includes("javascript")) throw new Error(`${url} served as "${ct}", expected JavaScript`);
   if (js.trim().length === 0) throw new Error(`${url} is empty`);
-  ctx.notes.push(`entry ${entry} (${js.length} bytes)`);
-};
+  return js.length;
+}
 
 /**
  * Pull the first `url(/assets/*.woff2)` out of a page's inline @font-face rules and
@@ -778,13 +836,7 @@ function parseArgs(argv) {
   return opts;
 }
 
-async function main() {
-  const opts = parseArgs(process.argv.slice(2));
-  if (opts.error) {
-    process.stderr.write(`${opts.error}\nusage: node scripts/smoke.mjs --site docs|playground|mcp --base <url>\n`);
-    process.exit(2);
-  }
-
+export async function runSmoke(opts) {
   const checks = await SITES[opts.site]();
   process.stdout.write(`smoke: ${opts.site} @ ${opts.base} — ${checks.length} checks\n`);
 
@@ -803,10 +855,16 @@ async function main() {
 
   const passed = checks.length - failures.length;
   process.stdout.write(`\n${passed}/${checks.length} checks passed for ${opts.site} @ ${opts.base}\n`);
-  if (failures.length > 0) {
-    for (const f of failures) process.stderr.write(`::error::smoke ${opts.site} ${f.name}: ${f.reason}\n`);
-    process.exit(1);
-  }
+  for (const f of failures) process.stderr.write(`::error::smoke ${opts.site} ${f.name}: ${f.reason}\n`);
+  return failures.length > 0 ? 1 : 0;
 }
 
-await main();
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const opts = parseArgs(process.argv.slice(2));
+  if (opts.error) {
+    process.stderr.write(`${opts.error}\nusage: node scripts/smoke.mjs --site docs|playground|mcp --base <url>\n`);
+    process.exit(2);
+  }
+
+  process.exitCode = await runSmoke(opts);
+}

@@ -22,8 +22,8 @@ export interface ImpactCoveragePart {
   /** `compared`: the storeys in `before` and `after` were; one with no row there is unchanged as
    *  that part reads it (`not_read`). `not_compared`: none were (`reason`). `unresolved`: a side does not resolve. */
   status: "compared" | "not_compared" | "unresolved";
-  /** `budget`: the comparison ran out of its steps. `no_common_storey`: it pairs storeys by their
-   *  number, and no number is on both sides. */
+  /** `budget`: the comparison exceeded its steps or found a cyclic or too deeply nested plugin value.
+   *  `no_common_storey`: it pairs storeys by their number, and no number is on both sides. */
   reason?: "budget" | "no_common_storey";
   before: ImpactStorey[];
   after: ImpactStorey[];
@@ -72,7 +72,7 @@ interface CoverageSide {
 export function coverageOf(
   a: CoverageSide | null,
   b: CoverageSide | null,
-  exhausted: { roofs: boolean; ids: boolean },
+  exhausted: { roofs: boolean; ids: boolean; elements?: boolean; keeps?: boolean },
 ): ImpactCoverage {
   const part = (before: ImpactStorey[], after: ImpactStorey[], budget = false): ImpactCoveragePart => {
     if (!a || !b) return { status: "unresolved", before: [], after: [] };
@@ -92,11 +92,11 @@ export function coverageOf(
   const [sa, sb] = [a?.storeys ?? [], b?.storeys ?? []];
   const lowest = (): ImpactCoveragePart => part(a ? [a.lowest] : [], b ? [b.lowest] : []);
   const every = (budget = false): ImpactCoveragePart => part([...sa], [...sb], budget);
-  const elements = lowest();
+  const elements = exhausted.elements ? part([], [], true) : lowest();
   if (elements.status === "compared") elements.not_read = [...WALLS_NOT_READ];
   const roofs = every(exhausted.roofs);
   if (roofs.status === "compared") {
-    const lowestOnly = sa.length === 1 && sb.length === 1 && a!.lowest === b!.lowest;
+    const lowestOnly = !exhausted.elements && sa.length === 1 && sb.length === 1 && a!.lowest === b!.lowest;
     roofs.not_read = [...(lowestOnly ? LOWEST_ROOFS_NOT_READ : ROOFS_NOT_READ)];
   }
   const common = sa.filter((s) => sb.includes(s));
@@ -106,7 +106,7 @@ export function coverageOf(
     roofs,
     totals: lowest(),
     diagnostics: every(),
-    keeps: every(),
+    keeps: every(exhausted.keeps),
     id_deltas: part([...common], [...common], exhausted.ids),
   };
 }
