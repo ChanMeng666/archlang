@@ -465,6 +465,33 @@ suite("the hint for a roof too low everywhere names the clauses that shape the s
     }
   });
 
+  it("a gable whose sides differ: the hint sends a side with values of its own to those", () => {
+    const own = "a side's own where it writes one";
+    for (const roof of [
+      "ridge x pitch 35 eaves 1250 up pitch 30",
+      "ridge x pitch 35 eaves 1250 down eaves 1500",
+      "ridge x pitch 35 eaves 1250 ceiling 1100 up ceiling 1000",
+      // The side that starts at the collar has no sloped lining.
+      "ridge x pitch 50 eaves 4000 ceiling 1100 flat 3000 up ceiling 3000",
+    ])
+      expect(low(roof).hints![0], roof).toContain(own);
+    expect(low("ridge x pitch 35 eaves 1250 up pitch 35").hints![0]).not.toContain(own);
+    // Here the common `pitch` moves nothing, and a side's own does.
+    const sides = "ridge x pitch 35 eaves 1250 up pitch 34 down pitch 33";
+    const before = highest(low(sides));
+    expect(highest(low(sides.replace("pitch 35", "pitch 60")))).toBe(before);
+    expect(highest(low(sides.replace("pitch 34", "pitch 36")))).toBeGreaterThan(before);
+  });
+
+  it("a gable whose ridge lies over the wall: its greatest height is read inside the centrelines", () => {
+    // The up side starts at 4300 on the wall's outer face, y -200, and the two sides meet 100 mm further in, short of
+    // the centreline, so inside it the down side alone is the roof: 1250 + 7200 tan 23.14° − 2570 over y 0.
+    const top = r2(1250 + 7200 * Math.tan((23.14 * Math.PI) / 180) - 2570);
+    expect(top).toBe(1757);
+    expect(highest(low("ridge x pitch 35 eaves 4300 down pitch 23.14 eaves 1250"))).toBeCloseTo(top, 1);
+    expect(highest(low("ridge x pitch 35 eaves 4300 up pitch 23.14 eaves 1250"))).toBeCloseTo(top, 1);
+  });
+
   it("a lining wholly below the attic floor: the outer planes are read, and the hint says when the lining is", () => {
     // `flat 2240` is under the floor at 2570; without it the lining peaks at 500 + 3300 tan 28° = 2254.64.
     for (const roof of [

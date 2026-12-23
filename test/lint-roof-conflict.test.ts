@@ -181,6 +181,26 @@ suite("two roofs over one ring", () => {
       expect(more).toEqual([]);
       expect(d!.message).toContain("over the same wall ring");
     }
+    // A `verge` moves the gable edges alone, so neither outline's box holds the other's.
+    const again = (roof: string) => roof.replace("wall main", "wall again");
+    const crossed = (roof: string) => [roof, again(roof.replace("ridge x", "ridge y"))];
+    const wide = GABLE.replace("overhang 400", "overhang 400 verge 800");
+    const short = GABLE.replace("overhang 400", "overhang 400 verge 100");
+    for (const [a, b] of [
+      crossed(wide),
+      crossed(short),
+      [wide, again(MONO.replace("400", "600"))],
+      [short, again(MONO.replace("400", "200"))],
+    ])
+      for (const pair of [
+        [a!, b!],
+        [b!, a!],
+      ]) {
+        const found = conflicts(over(second(same), ...pair));
+        expect(found, pair.join("\n")).toHaveLength(1);
+        expect(found[0]!.message).toContain("over the same wall ring");
+      }
+    expect(conflicts(over(second(same), wide, again(short)))).toEqual([]);
     // Another ring, and the same planes on both, are no conflict.
     expect(conflicts(over(second("(0,0) (6000,0) (6000,7000) (0,7000)"), GABLE, other))).toEqual([]);
     expect(conflicts(over(second(same), GABLE, GABLE.replace("400 wall main", "700 wall again")))).toEqual([]);

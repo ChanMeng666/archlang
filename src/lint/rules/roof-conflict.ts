@@ -79,20 +79,22 @@ const boxOf = (ring: readonly Point[]): Cover["box"] =>
     [Infinity, Infinity, -Infinity, -Infinity],
   );
 
-/** Whether box `a` holds box `b`, to the tolerance two corners are one point by. */
-const holds = (a: Cover["box"], b: Cover["box"]): boolean =>
-  a[0] <= b[0] + VERTEX_EPS && a[1] <= b[1] + VERTEX_EPS && a[2] >= b[2] - VERTEX_EPS && a[3] >= b[3] - VERTEX_EPS;
+/** Whether box `a` reaches as far as box `b` at both ends of axis `k` (0: x, 1: y), to the tolerance two corners are one point by. */
+const spans = (a: Cover["box"], b: Cover["box"], k: 0 | 1): boolean =>
+  a[k] <= b[k] + VERTEX_EPS && a[k + 2]! >= b[k + 2]! - VERTEX_EPS;
 
 /**
  * Whether two roofs follow one wall ring: one wall, or two drawn on the same centreline whatever their thickness
- * and the roofs' overhangs. An outline is its ring moved outward, so over one ring one outline's box holds the
- * other's: only then are the walls looked up and compared, and charged.
+ * and the roofs' projections. An outline is its ring moved outward, on each axis as far at one end as at the
+ * other, but not as far on both axes: a `verge` moves the two gable edges alone. So over one ring one box spans
+ * the other on x and one does on y, not always the same one. Only then are the walls looked up and compared, and
+ * charged.
  */
 function sameRing(a: Cover, b: Cover, ringOf: (wall: string) => Point[] | undefined): boolean {
   const [v, w] = [a.roof._follows, b.roof._follows];
   if (v === undefined || w === undefined) return false;
   if (v === w) return true;
-  if (!holds(a.box, b.box) && !holds(b.box, a.box)) return false;
+  if (!([0, 1] as const).every((k) => spans(a.box, b.box, k) || spans(b.box, a.box, k))) return false;
   const [p, q] = [ringOf(v), ringOf(w)];
   return p !== undefined && q !== undefined && sameOutline(p, q);
 }

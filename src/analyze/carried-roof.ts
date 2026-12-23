@@ -202,8 +202,11 @@ function carry(
   const out: CarriedRoof = { roof, from, onto, drop, unlined, box, surfaces: [], strips: [], junctions: [], lines: [] };
   for (const { ring, z } of of) {
     const b = boxOf(ring);
-    // An outer edge moves to the ring's centreline (a plane cut back, a lining prolonged); an inner one stays.
-    const n = b.map((v, i) => (v === all[i] ? box[i] : v)) as PlanBox;
+    // An outer edge moves to the ring's centreline (a plane cut back, a lining prolonged); an inner one stays, unless
+    // the ridge of a gable with unlike sides lies past the centreline, over the wall.
+    const n = b.map((v, i) => (v === all[i] ? box[i] : i < 2 ? Math.max(v, box[i]!) : Math.min(v, box[i]!))) as PlanBox;
+    // The side past such a ridge has nothing inside the centrelines.
+    if (n[0] >= n[2] || n[1] >= n[3]) continue;
     // The corners run clockwise from the least x and y (`RRoofSurface.ring`); `k`: the axis the height varies along.
     const k = z[0] === z[1] ? 1 : 0;
     const [lo, hi, zl, zh] = [b[k]!, b[k + 2]!, z[0]!, z[k ? 3 : 1]!];
