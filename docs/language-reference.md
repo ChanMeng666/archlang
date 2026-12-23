@@ -4225,7 +4225,14 @@ Each form may end with a grade, `hard` (the default), `soft` or `advisory`.
 **Datums.** A `<d>` is a line: a rectangular room's `left`, `right`, `top`, `bottom`, `cx` or
 `cy` (or a compass word where room datums take one), `axis <label>` from the plan's `axes`, or
 a straight wall read as its centreline (`p`, or `p segment 1` for one segment of a longer wall).
-A vertical line's value is an x, a horizontal one's a y (`+y` down). A keep reads a datum as an
+A vertical line's value is an x, a horizontal one's a y (`+y` down). `align` and `offset` also
+read a straight oblique wall, across it: its value is its distance from the origin on its normal,
+`+` to the right of the line, and it compares only with walls parallel to it (the same direction
+on the 0.001 mm lattice, reduced), so `keep offset b from a 1200` holds two parallel slanted walls
+1200 mm apart between centrelines, as for any wall: the clear gap is smaller by half of each wall's
+thickness. The sign can turn round when a level wall becomes slightly slanted: `+` is down for a
+level wall, but points up for one from (0,0) to (3000,1), whose right is up. `fixed` and `on axis`
+refuse an oblique wall: it has no x or y. A keep reads a datum as an
 expression in the plan would, grid-snapped; the keep's own `<mm>` is never snapped. The
 residual, the difference of what the keep compares, goes on the 0.001 mm lattice once
 (`sign(v)·round(|v|·1000)`) and is compared exactly, at twice its value when a centre line is

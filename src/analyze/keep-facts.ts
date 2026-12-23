@@ -39,7 +39,10 @@
  *   lattice unit **conflicts**, with the path it cannot hold together with and the gap. A
  *   difference of exactly one lattice unit (0.001 mm) is claimed neither way: the evaluator rounds
  *   a residual once, on the difference (R6 as amended), and a literal at a lattice tie can land
- *   either side of it. A `min clear` is redundant by an earlier one on the same room that demands
+ *   either side of it. Across an **oblique** wall a true distance is seldom on the lattice, so each
+ *   written one is rounded and the roundings add up along a path: a conflict is claimed only when
+ *   the gap is more than half a lattice unit for every equality on it (this one included), and an
+ *   equality is implied only by one that compares the same two targets. A `min clear` is redundant by an earlier one on the same room that demands
  *   at least as much, or a later one that demands more (by-weaker by the same grade rule). A
  *   `stacked` keep's nodes are its own (each storey's resolved footprint edge, which is not
  *   snapped the way a datum is), so it is implied only by another `stacked` keep.
@@ -203,8 +206,8 @@ class Potentials {
   }
 
   /** The labels on the forest path from `a` to `b` (they are joined), in path order, once each,
-   *  and the weakest rank among them. */
-  path(a: string, b: string): { labels: string[]; rank: number } {
+   *  the weakest rank among them, and how many edges it has. */
+  path(a: string, b: string): { labels: string[]; rank: number; edges: number } {
     const back = new Map<string, { from: string; label: string; rank: number }>();
     const queue = [a];
     const seen = new Set([a]);
@@ -226,7 +229,7 @@ class Potentials {
       rank = Math.min(rank, step.rank);
       cur = step.from;
     }
-    return { labels: [...new Set(labels.reverse())], rank };
+    return { labels: [...new Set(labels.reverse())], rank, edges: labels.length };
   }
 }
 
@@ -501,6 +504,9 @@ export function keepFacts(
   for (const st of storeys) for (const e of implicationsOf(st, grid)) pot.enter(e);
   let impliedPaths = 0;
   let conflictPaths = 0;
+  /** The equalities on oblique normals that joined two components, by their two lines: no path has
+   *  more of them. */
+  const obliqueJoins = new Set<string>();
   /** `min clear` demands seen, per storey and room: the value, the keep that said it, its rank. */
   const clears = new Map<string, { h: number; label: string; rank: number; row: KeepFact }[]>();
 
@@ -530,8 +536,9 @@ export function keepFacts(
     const constrains = sorted(withChains(names));
 
     // the equalities
-    const vertical = r.vertical;
-    const axisWord = vertical === undefined ? "x" : vertical ? "x" : "y";
+    // An oblique wall's lines are measured on their normal (`n(4,-3)`): one way of their own.
+    const axisWord = r.axis ?? "x";
+    const oblique = axisWord.length > 1;
     const ix = st ? indexOn(st) : undefined;
     const lineNode = (ref: KeepRef): string => {
       if (ref.t === "axis") return `axis|${ref.label}`;
@@ -627,9 +634,15 @@ export function keepFacts(
     let undecided = 0;
     for (const { eq: e, text, axis } of equations) {
       const got = pot.enter(e);
-      if (got.joined) continue;
+      if (got.joined) {
+        if (oblique) obliqueJoins.add(`${e.x} ${e.y}`);
+        continue;
+      }
       const gap = e.c - got.implied;
-      if (gap === 0) {
+      // Across oblique walls, rounded distances that add up to this one do not make it hold: only
+      // the same two lines compared before do.
+      const same = !oblique || obliqueJoins.has(`${e.x} ${e.y}`) || obliqueJoins.has(`${e.y} ${e.x}`);
+      if (gap === 0 && same) {
         if (impliedPaths < MAX_KEEP_PATHS) {
           impliedPaths++;
           const path = pot.path(e.y, e.x);
@@ -647,8 +660,12 @@ export function keepFacts(
         undecided++;
       } else if (conflictPaths < MAX_KEEP_PATHS) {
         conflictPaths++;
-        conflicts.push({ equation: text, with: pot.path(e.y, e.x).labels, axis, gap_mm: mmNumber(gap) });
-      } else row.conflicts_truncated = true;
+        const path = pot.path(e.y, e.x);
+        // Each distance on the path, and this one, is up to half a lattice unit (1 half-unit) out.
+        if (oblique && Math.abs(gap) <= path.edges + 1) undecided++;
+        else conflicts.push({ equation: text, with: path.labels, axis, gap_mm: mmNumber(gap) });
+      } else if (oblique && Math.abs(gap) <= obliqueJoins.size + 1) undecided++;
+      else row.conflicts_truncated = true;
     }
     if (implied.length > 0) row.implied = implied;
     if (entered && undecided === 0 && equations.length > 0 && implied.length === equations.length) {
