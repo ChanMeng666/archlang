@@ -153,8 +153,22 @@ describe("what a side takes from the common values", () => {
   it("only the merged values are checked: a common `ceiling` at `flat` stands when one side is lower", () => {
     const swapped = planes("ridge x pitch 25 eaves 2500 ceiling 2240 flat 2240 down pitch 37 eaves 1250 ceiling 1340");
     expect(swapped).toEqual(planes(`${COMMON} ${NORTH}`));
-    expect(refusal(MODULE("ridge x pitch 25 eaves 2500 ceiling 2240 flat 2240"))[0]).toBe("E_ROOF_CEILING");
-    expect(refusal(MODULE("ridge x pitch 25 eaves 2500 ceiling 2240 flat 2240 up pitch 24"))[0]).toBe("E_ROOF_CEILING");
+    // Level on both sides (RM9.464): one patch at 2240 between the inner faces. A `flat` under `ceiling` is refused.
+    for (const own of ["", " up pitch 24"]) {
+      const level = of(planes(`ridge x pitch 25 eaves 2500 ceiling 2240 flat 2240${own}`), "ceiling");
+      expect(level.map((p) => [p.source, p.datum, run(p)])).toEqual([
+        [
+          "flat",
+          { z: 2240 },
+          [
+            [200, 2240],
+            [6800, 2240],
+          ],
+        ],
+      ]);
+      const under = refusal(MODULE(`ridge x pitch 25 eaves 2500 ceiling 2240 flat 2239${own}`));
+      expect(under[0]).toBe("E_ROOF_CEILING");
+    }
   });
 
   it("a common `slope` is the lining's on both sides", () => {

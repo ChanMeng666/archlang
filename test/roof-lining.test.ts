@@ -314,3 +314,71 @@ describe("fmt, describe(), lint(), Plan JSON and the frame", () => {
     }
   });
 });
+
+describe("`flat` at `ceiling`: a ceiling level over the whole storey (card RM9.464)", () => {
+  const ROOM = (roof: string, head = 2100) => `plan "Level" {
+  units mm
+  wall id=main exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+  room id=r at (0,0) size 9000x7000 label "Living" uses living
+  door id=d on main at 2000 width 900
+  window id=w at (4500,0) width 1200 sill 800 head ${head}
+  roof overhang 400 wall main ${roof}
+}
+`;
+  const FORMS = [
+    "ridge x pitch 25 eaves 2500",
+    "ridge y pitch 25 eaves 2500",
+    "rise up pitch 5 eaves 2500",
+    "rise left pitch 5 eaves 2500",
+  ];
+
+  it.each(FORMS)("`%s`: one level patch from inner face to inner face, no sliver at the walls", (form) => {
+    const s = lining(ROOM(`${form} ceiling 2240 flat 2240`));
+    expect(s.map((p) => [p.source, p.datum])).toEqual([["flat", { z: 2240 }]]);
+    expect(zAt(s[0]!)).toEqual(["200,200:2240", "200,6800:2240", "8800,200:2240", "8800,6800:2240"].sort());
+  });
+
+  it("`edges`: every face's lining is level", () => {
+    const s = lining(ROOM("edges eave eave eave eave pitch 25 eaves 2500 ceiling 2240 flat 2240"));
+    expect(s.length).toBe(4);
+    expect(s.every((p) => p.source === "flat" && p.z.every((z) => z === 2240))).toBe(true);
+  });
+
+  it("two sides of unlike pitch, both level, give the same patch", () => {
+    const level = "ridge x pitch 25 eaves 2500 ceiling 2240 flat 2240";
+    expect(lining(ROOM(`${level} up pitch 24`))).toEqual(lining(ROOM(level)));
+  });
+
+  it.each([...FORMS, "edges eave eave eave eave pitch 25 eaves 2500"])(
+    "`%s`: drawing, clear heights and lint are those of a `ceiling` 1 mm lower",
+    (form) => {
+      const read = (h: number) => {
+        const src = ROOM(`${form} ceiling ${h} flat 2240`);
+        return [compile(src).svg, describePlan(src, { facts: ["headroom", "woflv"] }), lint(src).map((d) => d.message)];
+      };
+      expect(read(2240)).toEqual(read(2239));
+    },
+  );
+
+  it.each(["", " up pitch 24"])("a `flat` 1 mm under `ceiling` is still refused (sides: `%s`)", (sides) => {
+    const src = ROOM(`ridge x pitch 25 eaves 2500 ceiling 2240 flat 2239${sides}`);
+    expect(errors(src).map((d) => d.code)).toEqual(["E_ROOF_CEILING"]);
+  });
+
+  it.each(["", " up pitch 24"])(
+    "a `slope` has nothing to rise along and is refused at the `slope` (sides: `%s`)",
+    (sides) => {
+      const src = ROOM(`ridge x pitch 25 eaves 2500 ceiling 2240 slope 1/4 flat 2240${sides}`);
+      expect(errors(src).map((d) => [d.code, text(src, d)])).toEqual([["E_ROOF_CEILING", "slope 1/4"]]);
+    },
+  );
+
+  it("a head above it: the hint raises `ceiling` and `flat` together, and doing so clears the warning", () => {
+    const at = (h: number) => ROOM(`ridge x pitch 25 eaves 2500 ceiling ${h} flat ${h}`, 2400);
+    const found = (src: string) => lint(src).filter((d) => d.code === "W_OPENING_ABOVE_LINING");
+    const [d] = found(at(2240));
+    expect(d!.hints!.join(" ")).toContain("raise the roof's `ceiling` and its `flat` collar, at 2240 mm, together");
+    expect(errors(at(2400))).toEqual([]);
+    expect(found(at(2400))).toEqual([]);
+  });
+});

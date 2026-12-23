@@ -436,7 +436,7 @@ function planesOf(
       const i = gable && d < 0 ? 1 : 0;
       const [z0, k] = [zs[i], ks[i]];
       // A side whose lining starts at the collar has no slope: the collar runs on to its wall.
-      if (zm !== undefined && z0 === fl) continue;
+      if (z0 === fl) continue;
       const more: Partial<RRoofSurface> = { datum: { z: z0, line: [at(f, g0), at(f, g1)] }, source: sources[i] };
       if (fl === undefined && gable) more.ridge = [at(m, b0), at(m, b1)];
       let c = Number.NaN;
@@ -556,10 +556,10 @@ function planesOf(
     }
     if (h0 > eaves + s * t)
       return diag("E_ROOF_CEILING", "has a `ceiling` above the roof plane at the wall's inner face", sl.ceilingSpan);
-    if (flat !== undefined && !(flat > h0 && flat < h0 + k * run))
+    if (flat !== undefined && !(flat >= h0 && flat < h0 + k * run))
       return diag(
         "E_ROOF_CEILING",
-        "has a `flat` collar outside the lining: it must lie above `ceiling` and below its peak",
+        "has a `flat` collar outside the lining: it must lie no lower than `ceiling` and below its peak",
         sl.flatSpan,
       );
     if (lin !== undefined) {
@@ -727,13 +727,13 @@ function sidedLining(
     ends.push([m, h[0] + k[0] * (m - inner[0])]);
   } else {
     const run = [(flat - h[0]) / k[0], (flat - h[1]) / k[1]] as const;
-    if (!(run[0] + run[1] > 0 && inner[0] + run[0] < inner[1] - run[1]))
+    if (!(inner[0] + run[0] < inner[1] - run[1]))
       return [
         "E_ROOF_CEILING",
-        "has a `flat` collar outside the lining: it must lie above `ceiling` and below its peak",
+        "has a `flat` collar outside the lining: it must lie no lower than `ceiling` and below its peak",
         sl.flatSpan,
       ];
-    if (lin !== undefined && run.some((d) => d > 0 && d < 1))
+    if (lin !== undefined && (run.some((d) => d > 0 && d < 1) || run[0] + run[1] === 0))
       return [
         "E_ROOF_CEILING",
         "has a `slope` that reaches the `flat` collar less than 1 mm from the wall's inner face",
