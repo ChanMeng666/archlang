@@ -176,8 +176,9 @@ working practice. Product behaviour is as the docs describe it at the time of wr
   writes `NEED-DECISION: <question>`, the options and its recommendation as text, and ends the turn.
   The coordinator decides by default and reports afterwards (RM-D400), a golden update included when the
   card asks for the behaviour, each value is listed with old, new and why, the new result is shown to be
-  right and a fresh review agrees. Only § Owner-only, a weakened check (`REVIEW.md`) and a baseline
-  raised outside the re-take rules in `iron-laws.md` § Owner policies go to the owner.
+  right and a fresh review agrees. Only what RM-D400 leaves to the owner goes there: § Owner-only, public
+  words in the owner's name, a weakened check (`REVIEW.md`), a baseline raised outside the re-take
+  rules in `iron-laws.md` § Owner policies, and what those policies reserve.
 - After the push that opens the PR (the claim), an executor pushes once, when the work is reviewable,
   says so in the PR body and ends the turn; it never merges and does not poll CI. The coordinator sends
   a red CI or review findings back to the same session. Grok Build takes no follow-up: it waits for CI
