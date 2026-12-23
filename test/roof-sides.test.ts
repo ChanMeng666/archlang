@@ -562,6 +562,27 @@ describe("the opening-head hint names the height it asks to raise", () => {
     expect(low(2240, 2300)[0]!.message).toContain("down to 1746 mm");
     expect(low(2300, 2300)).toEqual([]);
   });
+
+  it("the same for a mono-pitch wing, whose lining meets the main slope higher up than it ends", () => {
+    const low = (flat: number, ceiling: number) =>
+      found(
+        underWing(`ceiling 1340 flat ${flat}`, "")
+          .replace(/ridge y pitch 20 eaves 2550\s*$/m, `rise down pitch 10 eaves 2000 ceiling ${ceiling}`)
+          .replace("width 900 head 2300 wall q", "width 900 head 2200 wall q"),
+      ).filter((d) => d.hints!.join(" ").includes("`dq`"));
+    const [d, ...more] = low(2240, 1100);
+    expect(more).toEqual([]);
+    expect(d!.message).toContain("down to 1971 mm");
+    const said =
+      /raise the roof's `ceiling`, and the main roof's `flat` with it, until that lining reaches (\d+) mm/.exec(
+        d!.hints!.at(-1)!,
+      );
+    const flat = Number(said![1]);
+    // The wing's alone, by the 229 mm asked for: the linings part, and the main one is read.
+    expect(low(2240, 1330)[0]!.message).toContain("down to 1746 mm");
+    expect(low(flat, 1330)).toEqual([]);
+    expect(low(flat - 5, 1330)).toHaveLength(1);
+  });
 });
 
 describe("refusals, at the words that cause them", () => {

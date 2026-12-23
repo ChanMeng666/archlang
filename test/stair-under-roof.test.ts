@@ -346,20 +346,45 @@ suite("a head too wide for the ridge (card RM9.435)", () => {
   /** Stair `a` as 3100 × 900 up the page's x, its middle on the ridge at y 3500, under a 43° gable. */
   const centred = edited(only("a"), ["pitch 50", "pitch 43"]);
 
-  it("under the ridge already: no move is asked for, and turning it or raising the roof clears it", () => {
+  it("under the ridge already: no move is asked for, and raising the roof clears it", () => {
     // 1250 + 3700 tan 43° − 2570 = 2130.32 at the ridge, 450 tan 43° less at the head's two ends.
     expect([r2(3700 * tan43 - 1320), r2(3250 * tan43 - 1320)]).toEqual([2130.31, 1710.67]);
     const [d] = ofCodes(centred);
     expect(d!.message).toContain("at most 1710.68 mm");
     expect(d!.message).not.toContain("everywhere");
     expect(d!.hints![0]).toMatch(
-      /^Moving `a` under this roof does not help as it is drawn: its head runs 900 mm across the slope, and no place is 2000 mm high over all of that\. Turn it on every storey/,
+      /^Moving `a` under this roof does not help as it is drawn: its head runs 900 mm across the slope, and no place is 2000 mm high over all of that\. Turned to run along the slope it is too long to stay under the roof: raise the roof/,
     );
     expect(d!.hints![0]).toContain("raise the roof (its `pitch` or `eaves`)");
-    // Turned a quarter: its top step at y 3500, along the ridge (the flight climbs toward its lesser y).
-    const turned = centred.replaceAll("at (2950,3050) size 3100x900", "at (2950,3500) size 900x2200");
-    expect(ofCodes(turned)).toEqual([]);
+    expect(d!.hints![0]).not.toContain("Turn it");
     expect(ofCodes(centred.replace("pitch 43", "pitch 50"))).toEqual([]);
+  });
+
+  /** The same with `a` turned to climb up the page from `y + len` to its top step at `y`. */
+  const turned = (len: number, y: number, src = centred) =>
+    src.replaceAll("at (2950,3050) size 3100x900", `at (2950,${y}) size 900x${len}`);
+
+  it("a turn is offered only where the run fits under the roof at its own length", () => {
+    // 2000 mm is reached from y 3360.25 on, and the roof meets the floor at y 5784.47: 2424.22 between them.
+    const far = 7000 - 1215.53 - (3500 - 130.32 / tan43);
+    expect(far).toBeCloseTo(2424.2, 0);
+    const wide = (len: number) => centred.replaceAll("size 3100x900", `size ${len}x900`);
+    const hint = (src: string) => ofCodes(src)[0]!.hints![0]!;
+    expect(hint(wide(2424))).toContain("Turn it on every storey it is drawn on");
+    expect(hint(wide(2426))).toContain("it is too long to stay under the roof");
+    // Followed, it clears.
+    expect(ofCodes(turned(2424, 3360.3))).toEqual([]);
+    // At 3100, no place does: the head too low, or the run past the line.
+    for (let y = 1300; y <= 3800; y += 100) expect(ofCodes(turned(3100, y)), `y ${y}`).toHaveLength(1);
+  });
+
+  it("turned already and too long, it is not told to move", () => {
+    const [d] = ofCodes(turned(3100, 2600));
+    expect(d!.code).toBe(LOW);
+    expect(d!.hints![0]).toMatch(/^Moving `a` under this roof does not help, as it is too long: .* raise the roof/);
+    const [e] = ofCodes(turned(2200, 3000));
+    expect(e!.hints![0]).toMatch(/^Move `a` on every storey/);
+    expect(ofCodes(turned(2200, 3500))).toEqual([]);
   });
 
   it("off the ridge, where a move is enough, it still asks for the move", () => {

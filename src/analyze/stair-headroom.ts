@@ -91,6 +91,9 @@ export interface StairUnderRoof {
   reach: number;
   /** How far the head's edge runs across the slope, mm. */
   across: number;
+  /** The most {@link headUnderRoof} can be at a head whose edge runs along the slope's level lines (the stair turned a
+   *  quarter, where {@link across} is not 0), the whole run and its void, at their length, still under the roof. */
+  level: number;
   /** The least height over the run's footprint, mm above this storey's floor; 0 where it is past a line. */
   flight: number;
   /** The lines the run or its void goes more than 1 mm past (`runsPast`), each once. */
@@ -189,25 +192,42 @@ function least(c: CarriedRoof, q: PlanBox): number {
   return Math.max(m, 0);
 }
 
-/**
- * The greatest least height over a stretch `len` long across the slope of `c`, wherever it is put inside its wall
- * centrelines. The surface is a gable's or a mono-pitch's section, with or without a collar: up to three straight
- * pieces, never rising again once they fall. So the best stretch has an end where two pieces meet, or its two ends level.
- */
-function reachOf(c: CarriedRoof, k: 0 | 1, len: number): number {
-  // Each piece as `[from, to, height at from, height at to]` along the slope; past a line the height is 0.
-  const pieces = c.surfaces.map(({ ring, z }): [number, number, number, number] => [
+/** The section of a carried roof along its slope: the height at `u` (0 past a line), its pieces and where they begin and end. */
+interface Section {
+  /** `[from, to, height at from, height at to]`: a gable's or a mono-pitch's, with or without a collar, so up to
+   *  three, never rising again once they fall. */
+  pieces: [number, number, number, number][];
+  lo: number;
+  hi: number;
+  at(u: number): number;
+}
+
+function sectionOf(c: CarriedRoof, k: 0 | 1): Section {
+  const pieces = c.surfaces.map(({ ring, z }): Section["pieces"][number] => [
     ring[0]![k ? "y" : "x"],
     ring[2]![k ? "y" : "x"],
     z[0]!,
     z[2]!,
   ]);
-  charge(2 * (2 * pieces.length + pieces.length * pieces.length) * pieces.length);
-  const at = (u: number): number =>
-    pieces.reduce(
+  const lo = Math.min(...pieces.map((p) => p[0]));
+  const hi = Math.max(...pieces.map((p) => p[1]));
+  // `b - len + len` can round past `b`: that near an outer end is on it.
+  const at = (v: number): number => {
+    const u = v < lo && v > lo - 1e-6 ? lo : v > hi && v < hi + 1e-6 ? hi : v;
+    return pieces.reduce(
       (m, [a, b, za, zb]) => (u < a || u > b ? m : Math.max(m, b === a ? za : za + ((zb - za) * (u - a)) / (b - a))),
       0,
     );
+  };
+  return { pieces, lo, hi, at };
+}
+
+/**
+ * The greatest least height over a stretch `len` long across the slope, wherever it is put inside the wall
+ * centrelines: the best stretch has an end where two pieces meet, or its two ends level.
+ */
+function reachOf({ pieces, at }: Section, len: number): number {
+  charge(2 * (4 * pieces.length + pieces.length * pieces.length) * pieces.length);
   const starts = pieces.flatMap(([a, b]) => [a, b, a - len, b - len]);
   for (const [a, b, za, zb] of pieces)
     for (const [e, f, ze, zf] of pieces) {
@@ -216,6 +236,23 @@ function reachOf(c: CarriedRoof, k: 0 | 1, len: number): number {
       if (b > a && f > e && p !== q) starts.push((ze + q * (len - e) - za + p * a) / (p - q));
     }
   return starts.reduce((m, u) => Math.max(m, Math.min(at(u), at(u + len))), 0);
+}
+
+/**
+ * The greatest height at a head whose edge runs along the slope's level lines, the run going `behind` before it and
+ * `ahead` after it along the slope, either way round, and staying where the roof is above the floor; 0 where it fits nowhere.
+ */
+function levelReach({ pieces, lo, hi, at }: Section, behind: number, ahead: number): number {
+  charge(2 * (2 + 2 * pieces.length) * pieces.length);
+  let most = 0;
+  for (const [a, b] of [
+    [lo + behind, hi - ahead],
+    [lo + ahead, hi - behind],
+  ] as const)
+    if (a <= b)
+      for (const u of [a, b, ...pieces.flatMap((p) => [p[0], p[1]])])
+        if (u >= a && u <= b) most = Math.max(most, at(u));
+  return most;
 }
 
 /** How far the farthest of the boxes `rs` is past `line` of `c`, along the runs {@link runsPast} finds it past; 0 for none. */
@@ -286,13 +323,20 @@ export function readStairUnderRoof(
   const highest = c.surfaces.reduce((m, s) => Math.max(m, ...s.z), 0);
   const slope = c.surfaces.some((s) => s.z[0] !== s.z[3]) ? 1 : 0;
   const across = head[slope + 2]! - head[slope]!;
+  const section = sectionOf(c, slope);
+  // How far the run and its void go to each side of the head's edge, square to it.
+  const square = across > 0 ? 1 - slope : slope;
+  const spans = region.map((r) => boxOf(r));
+  const behind = Math.max(0, head[square]! - Math.min(...spans.map((b) => b[square]!)));
+  const ahead = Math.max(0, Math.max(...spans.map((b) => b[square + 2]!)) - head[square + 2]!);
   return {
     roof: c,
     head: Math.min(headUnderRoof, cap),
     headUnderRoof,
     highest,
-    reach: across > 0 ? Math.max(headUnderRoof, reachOf(c, slope, across)) : highest,
+    reach: across > 0 ? Math.max(headUnderRoof, reachOf(section, across)) : highest,
     across,
+    level: levelReach(section, behind, ahead),
     flight: Math.min(...pieces.map((p) => least(c, boxOf(p))), cap),
     past,
     byStair,

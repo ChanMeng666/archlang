@@ -21,7 +21,8 @@
  * eaves edge, the space past the line may be open into it, so that stretch is a `junction` instead, floor
  * nothing is said about. It does when it rises above the upper floor (or has no planes to tell), its outer
  * outline reaches the eaves' outer wall face within 1 mm from outside, and its wall centrelines cover more
- * than 1 mm of the edge; the stretch runs to its outer faces.
+ * than 1 mm of the edge; the stretch runs to its outer faces. Where every such roof is a mono-pitch under 1000 mm
+ * there, the stretch is also `low`: floor `W_FLOOR_UNASSIGNED` asks no room for.
  *
  * Which room: the search is per room, its own storey first, then down; the first storey with a roof over
  * the room settles it ({@link carriedOver}), and a storey's own roof is not carried, so the room then reads
@@ -81,6 +82,8 @@ export interface CarriedRoof {
   strips: PlanBox[];
   /** The floor past a line where another roof stands against the eaves. */
   junctions: PlanBox[];
+  /** The {@link junctions} under nothing but mono-pitches too low to stand under there ({@link lowOver}); absent for none. */
+  low?: PlanBox[];
   lines: FloorLine[];
 }
 
@@ -96,8 +99,6 @@ interface Standing {
   outer: readonly Point[];
   /** The highest any plane of it stands above its own storey's floor; `Infinity` with none to tell. */
   top: number;
-  /** As {@link top}, inside the wall centrelines alone; read once, when first asked ({@link topInside}). */
-  inside?: { top: number };
   /** How far the storey read stands above this roof's own, mm; absent on a roof of the storey itself. */
   drop?: number;
   carried?: CarriedRoof;
@@ -112,6 +113,9 @@ export type RoofLayers = readonly (readonly Standing[])[];
 
 /** How near the eaves face another roof must reach, and how much of the edge it must cover, mm. */
 const REACH = 1;
+
+/** The least clear height that counts, mm: the lower of `HEADROOM_THRESHOLDS_MM` (`./headroom.ts`, which imports this module). */
+const LEAST_HEIGHT = 1000;
 
 /** A height above the floor this near 0 is on it: float noise, mm. */
 const LEVEL = 1e-6;
@@ -157,26 +161,22 @@ function roofsOn(ir: ResolvedPlan, read: Map<ResolvedPlan, Standing[]>): Standin
 }
 
 /**
- * The highest a roof stands inside its wall centrelines (their box: more, never less): a mono-pitch's high edge runs
- * on over the overhang, and no floor lies under that part. (Only a mono-pitch's does, and it takes no dormer.) A `polygon`, or a roof with no planes, is its {@link Standing.top}.
+ * Whether nobody can stand under mono-pitch `o` over the junction `b`: its outer plane, run on over that floor to the
+ * line where the main roof meets it, stays under the least height the clear-height facts count, everywhere. Any other
+ * roof is not asked. The plane is an upper limit: a lining under it is lower.
  */
-function topInside(o: Standing): number {
-  const { wall, box } = o;
-  const surfaces = o.roof.surfaces;
-  if (!wall || !surfaces) return o.top;
-  if (o.inside) return o.inside.top;
-  charge(surfaces.reduce((n, s) => n + 8 * (s.ring.length + 4), 0));
-  let top = 0;
-  for (const s of surfaces) {
-    const plane = planeOf(s);
-    if (!plane) return o.top;
-    for (const p of clipToBox(s.ring, ...box)) top = Math.max(top, zAt(plane, p));
-  }
-  o.inside = { top };
-  return top;
+function lowOver(o: Standing, b: PlanBox, drop: number): boolean {
+  const { surfaces, edges: hips } = o.roof;
+  // A mono-pitch has its plane, a lining and a collar at most.
+  if (!o.wall || !surfaces || hips || surfaces.length > 3) return false;
+  const [s, ...more] = surfaces.filter((f) => f.kind === "roof");
+  if (!s || more.length > 0) return false;
+  charge(4 * s.ring.length);
+  const plane = planeOf(s);
+  return plane !== undefined && corners(b).every((p) => zAt(plane, p) - drop < LEAST_HEIGHT - LEVEL);
 }
 
-/** The stretches of an eaves edge that other roofs of the storey stand against, ascending and apart. */
+/** The stretches of an eaves edge that other roofs of the storey stand against, ascending and apart, each with those roofs. */
 function valleys(
   self: Standing,
   on: readonly Standing[],
@@ -186,23 +186,24 @@ function valleys(
   up: 1 | -1,
   lo: number,
   hi: number,
-): [number, number][] {
+): [number, number, Standing[]][] {
   charge(on.length);
-  const out: [number, number][] = [];
+  const out: [number, number, Standing[]][] = [];
   for (const o of on) {
     if (o === self || o.top <= drop) continue;
     const e = edges(o.outer, [], swap);
     charge(2 * e.length);
-    // One that rises above this floor only over its overhang covers no floor here, so it is no junction.
     for (const [a, b] of sideCover(e, 1, face - up * REACH, -up as 1 | -1))
-      if (Math.min(b - o.half, hi) - Math.max(a + o.half, lo) > REACH && topInside(o) > drop + LEVEL)
-        out.push([Math.max(a, lo), Math.min(b, hi)]);
+      if (Math.min(b - o.half, hi) - Math.max(a + o.half, lo) > REACH)
+        out.push([Math.max(a, lo), Math.min(b, hi), [o]]);
   }
   out.sort((p, q) => p[0] - q[0]);
-  return out.reduce<[number, number][]>((m, s) => {
+  return out.reduce<[number, number, Standing[]][]>((m, s) => {
     const last = m[m.length - 1];
-    if (last && s[0] <= last[1]) last[1] = Math.max(last[1], s[1]);
-    else m.push(s);
+    if (last && s[0] <= last[1]) {
+      last[1] = Math.max(last[1], s[1]);
+      last[2].push(...s[2]);
+    } else m.push(s);
     return m;
   }, []);
 }
@@ -264,8 +265,10 @@ function carry(
       const face = (up > 0 ? p : q) - up * self.half;
       const runs: [number, number][] = [];
       let u = c0;
-      for (const [s, t] of valleys(self, on, drop, k === 1, face, up, c0, c1)) {
-        out.junctions.push(past(s, t));
+      for (const [s, t, by] of valleys(self, on, drop, k === 1, face, up, c0, c1)) {
+        const junction = past(s, t);
+        out.junctions.push(junction);
+        if (by.every((o) => lowOver(o, junction, drop))) out.low = [...(out.low ?? []), junction];
         if (s > u) runs.push([u, s]);
         u = t;
       }
@@ -494,12 +497,21 @@ export type StripCover = "covered" | Point[][];
  * A partial footprint (even a wall ring, which would settle a room) only cuts out its own part.
  * The face measurement takes the union of those cuts. A junction is never a strip.
  */
-export function floorPastRoofs(layers: RoofLayers): Map<PlanBox, StripCover> {
+export const floorPastRoofs = (layers: RoofLayers): Map<PlanBox, StripCover> => coverOf(layers, (c) => c.strips);
+
+/**
+ * The junctions too low to stand in ({@link CarriedRoof.low}), read as {@link floorPastRoofs} reads the strips. They
+ * have some headroom, so only `W_FLOOR_UNASSIGNED` takes them as no floor to give a room; every other reader has them
+ * as junctions.
+ */
+export const lowJunctions = (layers: RoofLayers): Map<PlanBox, StripCover> => coverOf(layers, (c) => c.low ?? []);
+
+function coverOf(layers: RoofLayers, boxes: (c: CarriedRoof) => readonly PlanBox[]): Map<PlanBox, StripCover> {
   const past = new Map<PlanBox, StripCover>();
   for (const layer of layers)
     for (const { carried } of layer) {
       if (!carried) continue;
-      for (const b of carried.strips) {
+      for (const b of boxes(carried)) {
         if (!(b[0] < b[2] && b[1] < b[3])) continue;
         const over = overOf(corners(b), true);
         const first = layers.find((l) => over(l).length > 0);
