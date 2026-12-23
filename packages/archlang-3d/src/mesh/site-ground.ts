@@ -63,9 +63,17 @@ export interface Stretch {
   foot?: readonly [Um, Um];
 }
 
+/** The sides of an outline. */
+const sidesOf = ({ outer }: Polygon): Array<readonly [Pt, Pt]> =>
+  outer.map((a, i) => [a, outer[(i + 1) % outer.length] as Pt] as const);
+
+/** Every side a run outdoors on `lv` may be cut at, over the storeys `lower`: the building's and the surfaces'. */
+export const edgesOn = (lv: Level, lower: readonly Level[]): Array<readonly [Pt, Pt]> =>
+  [...[lv, ...lower].flatMap(plateOf), ...lv.outdoor.map((o) => o.polygon)].flatMap(sidesOf);
+
 /**
- * A surface's part on the ground (`clear`) and the part over the building, which stays at the floor (`under`). On a terrain `on` is the first in the triangles'
- * planes, and `off` what of it lies past them on the flat ground.
+ * A surface's part on the ground (`clear`) and the part over the building, which stays at the floor (`under`).
+ * On a terrain `on` is the first in the triangles' planes, and `off` what of it lies past them on the flat ground.
  */
 export interface GroundPart {
   under: Polygon[];
@@ -73,6 +81,8 @@ export interface GroundPart {
   on?: Sloped[];
   /** At the floor: past a terrain, on a plan that writes no `ground`. */
   past?: Polygon[];
+  /** At the floor: on a deck, or on another surface that stays there, written before it (on a terrain). */
+  raised?: Polygon[];
   off?: Polygon[];
 }
 
@@ -84,10 +94,10 @@ export interface StoreyGround {
   zAt(p: Pt): Um;
   /** The surfaces with a part on the ground. */
   parts: Map<string, GroundPart>;
-  /** The surfaces that stay whole at the floor, and where they could not be cut. */
-  uncut: Map<string, "at the building" | "along the terrain">;
-  /** Leaves a surface that could not be cut along the terrain at the floor, with what stands on it. */
-  keep(id: string): void;
+  /** The surfaces that stay whole at the floor, and why. */
+  uncut: Map<string, "not cut at the building" | "not cut along the terrain" | "nothing of it is left on the ground">;
+  /** Leaves a surface whole at the floor, with what stands on it. */
+  keep(id: string, why: "not cut along the terrain" | "nothing of it is left on the ground"): void;
   /** Whether what stands at `p` stands on the ground. */
   at(p: Pt): boolean;
   /** Whether `p` is outdoors and past the terrain's triangles. */
@@ -122,7 +132,7 @@ export function storeyGround(
   for (const o of lv.outdoor) {
     if (FLOOR_SURFACES.has(o.surface)) continue;
     const cut = cutUnder(o.polygon, building);
-    if (!cut) uncut.set(o.id, "at the building");
+    if (!cut) uncut.set(o.id, "not cut at the building");
     else if (cut.clear.length > 0) parts.set(o.id, cut);
   }
   const raised = lv.outdoor.filter((o) => FLOOR_SURFACES.has(o.surface) || uncut.has(o.id)).map((o) => o.polygon);
@@ -136,20 +146,19 @@ export function storeyGround(
     const tri = land?.under(p);
     return tri === undefined ? flat : (land as TerrainField).height(tri, p);
   };
-  const sides = ({ outer }: Polygon) => outer.map((a, i) => [a, outer[(i + 1) % outer.length] as Pt] as const);
-  const edges = [...raised, ...building].flatMap(sides);
-  const keep = (id: string): void => {
+  const edges = [...raised, ...building].flatMap(sidesOf);
+  const keep: StoreyGround["keep"] = (id, why) => {
     const o = lv.outdoor.find((s) => s.id === id);
     if (!o || !parts.delete(id)) return;
-    uncut.set(id, "along the terrain");
+    uncut.set(id, why);
     raised.push(o.polygon);
-    edges.push(...sides(o.polygon));
+    edges.push(...sidesOf(o.polygon));
   };
   const stretches = (a: Pt, b: Pt): Stretch[] => {
     const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
     const len2 = dx * dx + dy * dy;
     const len = Math.sqrt(len2);
-    const folds = (land?.along(a, b).found ?? []).flatMap((i) => sides({ outer: land?.plans[i] as Pt[] }));
+    const folds = (land?.along(a, b).found ?? []).flatMap((i) => sidesOf({ outer: land?.plans[i] as Pt[] }));
     const cuts = [...edges, ...folds].flatMap(([c, d]) => {
       const [ex, ey] = [d[0] - c[0], d[1] - c[1]];
       const den = dx * ey - dy * ex;

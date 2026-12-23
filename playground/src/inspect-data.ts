@@ -298,6 +298,8 @@ export function catalogue(
       ? buildup.vertical
       : undefined;
   const elements: Element3d[] = [];
+  // A terrain's bare ground reaches as far as the survey: the tools are sized by the rest, as the camera is.
+  const sized: Element3d[] = [];
   const byKey = new Map<string, Element3d>();
   for (const [i, lv] of scene.levels.entries()) {
     const groups = new Map<string, MeshNode[]>();
@@ -319,11 +321,10 @@ export function catalogue(
           : undefined;
       const e = detail(parts, lv, storeys[i].ir, summary, plan, syntax, stair, vertical);
       elements.push(e);
+      if (parts.some((n) => n.part !== TERRAIN_PART)) sized.push(e);
       for (const key of e.keys) byKey.set(key, e);
     }
   }
-  // A terrain's bare ground reaches as far as the survey: the tools are sized by the rest, as the camera is.
-  const sized = elements.filter((e) => !e.keys.every((k) => k.endsWith(`:${TERRAIN_PART}`)));
   return { elements, byKey, box: bounds(sized.length ? sized : elements) };
 }
 export type Catalogue = ReturnType<typeof catalogue>;

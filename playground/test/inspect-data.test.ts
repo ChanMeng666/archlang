@@ -49,6 +49,10 @@ describe("inspection of the assembled building", () => {
     const [near, far] = [of(source(20000)), of(source(400000))];
     expect(far.byKey.get("L1/outdoor:terrain:ground")).toBeDefined();
     expect(far.box).toEqual(near.box);
+    // A surface the plan calls so is no terrain.
+    const lawn = of(source(20000).replace(/site \{.*\}(?= \}$)/s, "outdoor lawn id=ground at (9000,0) size 9000x2000"));
+    expect(lawn.byKey.get("L1/outdoor:ground")).toBeDefined();
+    expect(lawn.box.hi[0]).toBeGreaterThanOrEqual(18);
   });
   it("links all door parts to one local statement and separates authored, resolved and default facts", () => {
     const d = byKey.get("L1/door:d_study")!;

@@ -2770,8 +2770,9 @@ function levelNodes(
     if (down) onGround?.laid.push({ polys: down.clear, step: groundStep });
     else if (onGround?.z === e) onGround.laid.push({ polys: [o.polygon], step });
     const floorLift = step * FLOOR_LIFT_UM;
+    const atFloor = down ? [...down.under, ...(down.past ?? []), ...(down.raised ?? [])] : [];
     // The lift that is said is the one that is built: the floor's where any of it stays there.
-    const lift = down && down.under.length === 0 && !down.past?.length ? groundStep * FLOOR_LIFT_UM : floorLift;
+    const lift = down && atFloor.length === 0 ? groundStep * FLOOR_LIFT_UM : floorLift;
     if (lift > 0) {
       ledger.push({
         kind: "outdoor",
@@ -2816,7 +2817,7 @@ function levelNodes(
     if (ground && down) {
       const up = groundStep * FLOOR_LIFT_UM;
       const { shells: laid, tops } = layOn(down, ground, onGround?.field, OUTDOOR_MM * MM, up);
-      shells.push(...[...down.under, ...(down.past ?? [])].map((p) => slabAt(p, e + floorLift)), ...laid(prism));
+      shells.push(...atFloor.map((p) => slabAt(p, e + floorLift)), ...laid(prism));
       ledger.push({
         kind: "outdoor",
         id: o.id,
@@ -2824,6 +2825,7 @@ function levelNodes(
         value: {
           ...(tops.length > 0 ? { top: heightsMm(tops) } : {}),
           ...(down.under.length > 0 ? { over_the_building: (e + floorLift) / MM } : {}),
+          ...(down.raised?.length ? { over_a_deck: (e + floorLift) / MM } : {}),
           ...(down.past?.length ? { past_the_terrain: (e + floorLift) / MM } : {}),
         },
         provenance: "derived",
@@ -2835,7 +2837,7 @@ function levelNodes(
         kind: "outdoor",
         id: o.id,
         field: `top_mm(L${lv.level})`,
-        value: `whole at the floor: not cut ${ground.uncut.get(o.id)}`,
+        value: `whole at the floor: ${ground.uncut.get(o.id)}`,
         provenance: "default",
         rule: "outdoor-ground-cut-unresolved",
       });

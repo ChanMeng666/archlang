@@ -25,7 +25,7 @@ import {
   validateScene3D,
 } from "../src/index.js";
 import type { Fence, Level } from "../src/scene3d/types.js";
-import { storeyGround } from "../src/mesh/site-ground.js";
+import { edgesOn, storeyGround } from "../src/mesh/site-ground.js";
 import { main } from "../src/cli/run.js";
 import { SlabCuts } from "../src/mesh/slab-cuts.js";
 import { drape, fenceReads, layTerrain, TerrainField } from "../src/mesh/terrain.js";
@@ -558,6 +558,98 @@ describe("a surface over what is dug into the slope", () => {
     }
   });
 
+  describe("a pond and a deck", () => {
+    const deck = "outdoor deck id=dk polygon {{[8000,0],[13000,0],[13000,5000],[8000,5000]}}";
+    const pond = (x: number) =>
+      `outdoor water id=pond polygon {{[${x},1000],[${x + 2000},1000],[${x + 2000},3000],[${x},3000]}}`;
+    const at = (mesh: Mesh3D, id: string, p: [number, number]) =>
+      tops(node(mesh, `L1/outdoor:${id}`), p.map((v) => v * 1000) as Pt);
+    const said = (mesh: Mesh3D) =>
+      mesh.assumptions.filter((a) => a.id === "pond" && a.field === "top_mm(L1)").map((a) => [a.rule, a.value]);
+
+    // The ground at the floor, over it, and under it.
+    for (const h of [0, 300, -300]) {
+      const level = sheet(-9000, -9000, 24000, 15000, 1, 1, () => h);
+      const mesh = (...inside: string[]) => built(house({ tris: level, inside: inside.join("\n") })).mesh;
+
+      it(`keeps the pond on the deck it is written after, with the ground at ${h}`, () => {
+        const m = mesh(deck, pond(9000));
+        expect(at(m, "pond", [10_030, 1870])).toEqual([500]);
+        expect(at(m, "dk", [10_030, 1870])).toEqual([0]);
+        expect(said(m)).toEqual([]);
+        expect(rows(m, "outdoor-overlap-lift").map((a) => [a.id, a.value])).toEqual([["pond", 0.5]]);
+      });
+
+      it(`keeps both halves of one that is half on it, with the ground at ${h}`, () => {
+        const m = mesh(deck, pond(12_000));
+        expect(at(m, "pond", [12_430, 1870])).toEqual([500]);
+        expect(at(m, "pond", [13_430, 1870])).toEqual([h * 1000]);
+        expect(said(m)).toEqual([["outdoor-on-ground", { top: h, over_a_deck: 0.5 }]]);
+      });
+
+      it(`builds or names one written before the deck, with the ground at ${h}`, () => {
+        const m = mesh(pond(9000), deck);
+        expect(at(m, "dk", [10_030, 1870])).toEqual([500]);
+        expect(at(m, "pond", [10_030, 1870])).toEqual([h < 0 ? h * 1000 : 0]);
+        expect(said(m)).toEqual([
+          h < 0
+            ? ["outdoor-on-ground", { top: h }]
+            : ["outdoor-ground-cut-unresolved", "whole at the floor: nothing of it is left on the ground"],
+        ]);
+      });
+    }
+
+    const mesh3 = (...inside: string[]) =>
+      built(house({ tris: sheet(-9000, -9000, 24000, 15000, 1, 1, () => 300), inside: inside.join("\n") })).mesh;
+
+    it("lays a third surface on both", () => {
+      const m = mesh3(
+        deck,
+        pond(12_000),
+        "outdoor paving id=pv polygon {{[12500,1500],[13500,1500],[13500,2500],[12500,2500]}}",
+      );
+      expect(at(m, "pv", [12_830, 1870])).toEqual([1000]);
+      expect(at(m, "pv", [13_230, 1870])).toEqual([300_500]);
+    });
+  });
+
+  it("says so where a surface could not be opened", () => {
+    const { scene } = built(
+      house({
+        tris,
+        inside:
+          "outdoor lawn id=lot polygon {{[7000,0],[12000,0],[12000,10000],[7000,10000]}}\n" +
+          "outdoor deck id=dk polygon {{[8000,1000],[10000,1000],[10000,3000],[8000,3000]}}",
+      }),
+    );
+    const terrain = scene.meta.terrain as NonNullable<Scene3D["meta"]["terrain"]>;
+    const lay = (cuts: SlabCuts) =>
+      layTerrain(
+        terrain,
+        scene.levels,
+        () => 0,
+        () => undefined,
+        cuts,
+      );
+    let made = 0;
+    class Fails extends SlabCuts {
+      constructor(private readonly at: number) {
+        super();
+      }
+      private n = 0;
+      override cut(...a: Parameters<SlabCuts["cut"]>) {
+        made = Math.max(made, ++this.n);
+        return this.n === this.at ? null : super.cut(...a);
+      }
+    }
+    lay(new Fails(0));
+    // The surfaces are opened last.
+    const { ledger } = lay(new Fails(made));
+    expect(ledger.filter((a) => a.id === "lot").map((a) => [a.rule, a.value])).toEqual([
+      ["outdoor-ground-cut-unresolved", { pieces_not_opened: 1 }],
+    ]);
+  });
+
   it("is open over an outside stair that starts in the cellar, and not under one that starts at the ground", () => {
     const stair = "stair id=s at (12650,2000) size 1000x3000 dir up";
     const yard = SLOPE.replace('label "Cellar" uses storage', 'label "Cellar" uses storage\n    ' + stair);
@@ -577,11 +669,11 @@ describe("the work", () => {
   /** 4000 cells of 1 m by 10 m along x. */
   const strip = sheet(-2000, -2000, 3_998_000, 8000, 4000, 1, (x) => -100 - ((x / 1000) % 3) * 20);
   const um = (tris: Tri[]) => tris.map((t) => t.map((p) => p.map((v) => v * 1000)) as Tri);
-  const reads = (field: TerrainField, f: Fence) => {
+  const bare = { level: 1, elevation: 0, footprint: [], floors: [], outdoor: [] } as unknown as Level;
+  const reads = (field: TerrainField, f: Fence, lv: Level = bare) => {
     const under = vi.spyOn(field, "under");
     const along = vi.spyOn(field, "along");
-    // The very pieces the mesh stands along the fence, on a storey of nothing else.
-    const lv = { level: 1, elevation: 0, footprint: [], floors: [], outdoor: [] } as unknown as Level;
+    // The very pieces the mesh stands along the fence.
     const ground = storeyGround(lv, [], undefined, field);
     fencePieces(f, FENCE_PROFILES[f.style] as FenceProfile, 1100, ground);
     return (
@@ -654,9 +746,47 @@ describe("the work", () => {
         const field = new TerrainField(um(tris));
         expect(field.listed).toBeLessThanOrEqual(8 * tris.length);
         const f = fence(points, style);
-        const charged = fenceReads(field, f);
+        const charged = fenceReads(field, f, []);
         expect(reads(field, f), `${style} ${points[0]}`).toBeLessThanOrEqual(charged);
       }
+  });
+
+  it("charges the cuts at the decks and the building a fence passes", () => {
+    const field = new TerrainField(
+      um([
+        [
+          [-90_000, -90_000, 0],
+          [190_000, -90_000, 0],
+          [50_000, 190_000, 0],
+        ],
+      ]),
+    );
+    const box = (x: number) =>
+      [
+        [x, -500],
+        [x + 400, -500],
+        [x + 400, 500],
+        [x, 500],
+      ].map((p) => p.map((v) => v * 1000));
+    const lv = {
+      ...bare,
+      footprint: [box(50_000)],
+      outdoor: Array.from({ length: 100 }, (_, i) => ({
+        id: `d${i}`,
+        surface: "deck",
+        polygon: { outer: box(i * 450) },
+      })),
+    } as unknown as Level;
+    const f = fence(
+      [
+        [-1000, 0],
+        [54_000, 0],
+      ],
+      "post",
+    );
+    const done = reads(field, f, lv);
+    expect(done).toBeGreaterThan(fenceReads(field, f, []));
+    expect(done).toBeLessThanOrEqual(fenceReads(field, f, edgesOn(lv, [])));
   });
 });
 

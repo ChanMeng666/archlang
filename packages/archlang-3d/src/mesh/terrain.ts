@@ -12,14 +12,14 @@
  * built: `layTerrain` gives only the row that says so.
  */
 import { TERRAIN_COLOUR, TERRAIN_PART } from "../materials.js";
-import { type Box, boxOf, FLOOR_SURFACES, heightIn, meet, TERRAIN_INCOMPLETE_RULE } from "../scene3d/terrain.js";
+import { type Box, boxOf, heightIn, meet, TERRAIN_INCOMPLETE_RULE } from "../scene3d/terrain.js";
 import type { Assumption, Fence, Level, Polygon, Pt, Terrain, TerrainCorner, Um } from "../scene3d/types.js";
 import { capsOf } from "./caps.js";
 import { prism } from "./extrude.js";
 import { FENCE_PROFILES, type FenceProfile, fenceRuns, fenceUprights } from "./outdoor.js";
 import { chained, planArea, polygonsOf, type SlabSplit } from "./slab.js";
 import { SlabCuts } from "./slab-cuts.js";
-import { type GroundPart, plateOf, type StoreyGround, stairPlans, storeyGround } from "./site-ground.js";
+import { edgesOn, type GroundPart, plateOf, type StoreyGround, stairPlans, storeyGround } from "./site-ground.js";
 import type { MeshNode, Shell } from "./types.js";
 
 /** How thick the bare ground is built, µm: as an outdoor surface, so the two show one edge. */
@@ -30,6 +30,10 @@ const ON_UM = 2;
 const UPRIGHT_LOOKUPS = 12;
 /** The same for a rail, a triangle on its way: nine cuts, two at each. */
 const RAIL_LOOKUPS = 18;
+/** The same for one side of a deck or of the building: three cuts, two at each. */
+const EDGE_LOOKUPS = 6;
+/** Further than this (µm) from a run a side does not cut it. */
+const NEAR_UM = 10;
 /** The same for a post, a piece of furniture or a stair. */
 const THING_LOOKUPS = 24;
 /** How often a triangle may be filed in {@link TerrainField}'s cells, on the average. */
@@ -426,16 +430,23 @@ export function layOn(
   };
 }
 
-/** What a fence's uprights and rails ask of the triangles, in triangles read: never less than they do. */
-export function fenceReads(field: TerrainField, f: Fence): number {
+/**
+ * What a fence's uprights and rails ask of the triangles, in triangles read: never less than they do. `edges`: every
+ * side a rail may be cut at besides the triangles' (`edgesOn`), each of them read once a rail too.
+ */
+export function fenceReads(field: TerrainField, f: Fence, edges: ReadonlyArray<readonly [Pt, Pt]>): number {
   const style = f.style in FENCE_PROFILES ? f.style : "picket";
   const profile = FENCE_PROFILES[style] as FenceProfile;
   return fenceRuns(f).runs.reduce((sum, [a, b]) => {
     const { found, reads } = field.along(a, b);
     const deepest = field.deepestIn(boxOf([a, b]), profile.post * 1000);
     const uprights = fenceUprights({ points: [a, b], closed: false, style }, profile) * UPRIGHT_LOOKUPS * deepest;
+    const [x0, y0, x1, y1] = boxOf([a, b]);
+    const near: Box = [x0 - NEAR_UM, y0 - NEAR_UM, x1 + NEAR_UM, y1 + NEAR_UM];
+    const crossed = edges.filter((e) => meet(near, boxOf(e))).length;
     // Once here, and once a rail; a triangle on the way cuts a rail at no more than its sides and corners.
-    return sum + uprights + reads + profile.rails.length * (reads + (1 + found.length * RAIL_LOOKUPS) * deepest);
+    const lookups = 1 + found.length * RAIL_LOOKUPS + crossed * EDGE_LOOKUPS;
+    return sum + uprights + reads + edges.length + profile.rails.length * (reads + edges.length + lookups * deepest);
   }, 0);
 }
 
@@ -485,11 +496,13 @@ export function layTerrain(
   if (!cuts.charge((3 + FILED) * terrain.triangles.length)) return refused;
   const field = new TerrainField(terrain.triangles);
   // What stands on the ground is found by point: paid for here, before the first is asked.
-  for (const lv of levels) {
+  for (const [i, lv] of levels.entries()) {
     if (!terrain.levels.includes(lv.level)) continue;
     const things = lv.columns.length + lv.furniture.length + lv.stairs.length;
     if (!cuts.charge(things * THING_LOOKUPS * field.deepest)) return refused;
-    for (const f of lv.fences) if (!cuts.charge(fenceReads(field, f))) return refused;
+    if (lv.fences.length === 0) continue;
+    const edges = edgesOn(lv, levels.slice(0, i));
+    for (const f of lv.fences) if (!cuts.charge(fenceReads(field, f, edges))) return refused;
   }
   const outline = field.outline();
   if (!outline) return { ledger: [notCut("not built: its outline does not close")] };
@@ -527,7 +540,31 @@ export function layTerrain(
     const here = terrain.levels.includes(lv.level);
     const ground = storeyGround(lv, levels.slice(0, i), flat, here ? field : undefined);
     if (!ground || !here) return ground;
-    for (const [id, part] of [...ground.parts]) {
+    for (const [n, { id }] of lv.outdoor.entries()) {
+      const whole = ground.parts.get(id);
+      if (!whole) continue;
+      // What is written after a deck lies on it. So with every surface at the floor: those before this one are settled.
+      const below = lv.outdoor.slice(0, n).filter((o) => !ground.parts.has(o.id));
+      const apart = whole.clear.map((p) =>
+        along(
+          p,
+          below.map((o) => o.polygon),
+        ),
+      );
+      if (apart.includes(null)) {
+        ground.keep(id, "not cut along the terrain");
+        continue;
+      }
+      const raised = apart.flatMap((s) => s?.under ?? []).filter((p) => !isNothing(p));
+      const part: GroundPart =
+        raised.length === 0
+          ? whole
+          : { ...whole, raised, clear: apart.flatMap((s) => s?.clear ?? []).filter((p) => !isNothing(p)) };
+      if (part.clear.length === 0) {
+        // At the floor whole, as without a terrain.
+        ground.parts.delete(id);
+        continue;
+      }
       const on = onto(part.clear);
       const area = planArea(part.clear);
       // Off by no more than the cuts' corners can have been moved.
@@ -535,7 +572,7 @@ export function layTerrain(
       const past = on && area - planArea(on.map((s) => s.poly)) > slack;
       const split = past ? part.clear.map((p) => cuts.cut(p, outline, "roof")) : [];
       if (!on || split.includes(null)) {
-        ground.keep(id);
+        ground.keep(id, "not cut along the terrain");
         continue;
       }
       const off = split.flatMap((s) => s?.clear ?? []).filter((p) => !isNothing(p));
@@ -545,7 +582,7 @@ export function layTerrain(
       else if (on.length === 0) ground.parts.delete(id);
       else {
         const clear = past ? split.flatMap((s) => s?.under ?? []) : part.clear;
-        ground.parts.set(id, { under: part.under, past: off, clear, on, off: [] });
+        ground.parts.set(id, { ...part, past: off, clear, on, off: [] });
       }
     }
     return ground;
@@ -554,29 +591,31 @@ export function layTerrain(
 
   // What the ground and the surfaces on it are open over, from the height the ground must reach there. A stair that
   // starts at the ground's own height is on it.
-  const dug = levels.flatMap((lv, i) => {
+  type Dug = { polys: Polygon[]; from: Um; of?: { storey: number; order: number } };
+  const dug = levels.flatMap((lv, i): Dug[] => {
     const ground = grounds[i];
-    const stays = lv.outdoor.filter((o) => FLOOR_SURFACES.has(o.surface) || !ground?.parts.has(o.id));
     return [
       { polys: plates[i] as Polygon[], from: footOf(i) },
-      { polys: stays.map((o) => o.polygon), from: lv.elevation },
+      ...lv.outdoor.flatMap((o, order) =>
+        ground?.parts.has(o.id) ? [] : [{ polys: [o.polygon], from: lv.elevation, of: { storey: i, order } }],
+      ),
       { polys: stairPlans(lv, levels[i + 1]), from: lv.elevation + 1 },
     ];
   });
   const covered = grounds.flatMap((g) => [...(g?.parts.values() ?? [])].flatMap((p) => (p.on ? p.clear : [])));
   /** What is open in the triangle `tri`; `undefined` when a cut fails. */
-  const openIn = (tri: number): Polygon[] | undefined => {
-    const region: Polygon[] = [];
-    for (const { polys, from } of dug) {
+  const openIn = (tri: number): Dug[] | undefined => {
+    const region: Dug[] = [];
+    for (const { polys, from, of } of dug) {
       const high = field.atOrOver(tri, from);
       if (!high) continue;
       if (high.outer === field.plans[tri]) {
-        region.push(...polys);
+        region.push({ polys, from, of });
         continue;
       }
       const cut = along(high, polys);
       if (!cut) return undefined;
-      region.push(...cut.under);
+      region.push({ polys: cut.under, from, of });
     }
     return region;
   };
@@ -585,23 +624,40 @@ export function layTerrain(
   let missing = 0;
   for (const [tri, plan] of field.plans.entries()) {
     const region = open[tri];
-    const cut = region && along({ outer: plan }, [...covered, ...region]);
+    const cut = region && along({ outer: plan }, [...covered, ...region.flatMap((d) => d.polys)]);
     if (cut) bare.push(...cut.clear.filter((p) => !isNothing(p)).map((poly) => ({ poly, tri })));
     else missing++;
   }
-  // A surface over a deck or a stair in the ground is open there too.
-  for (const ground of grounds)
-    for (const [id, part] of ground?.parts ?? []) {
-      if (!part.on) continue;
+  // A surface is open there too: for a stair, and for a deck written after it. On one written before it, it lies.
+  for (const [i, ground] of grounds.entries())
+    for (const [order, { id }] of (levels[i] as Level).outdoor.entries()) {
+      const part = ground?.parts.get(id);
+      if (!ground || !part?.on) continue;
+      let uncut = 0;
       const on = part.on.flatMap(({ poly, tri }) => {
-        const region = open[tri];
-        const cut = region && along(poly, region);
-        if (!cut) return [{ poly, tri }];
-        return cut.under.length === 0
-          ? [{ poly, tri }]
-          : cut.clear.filter((p) => !isNothing(p)).map((p) => ({ poly: p, tri }));
+        const region = open[tri]?.filter(({ of }) => !(of?.storey === i && of.order < order));
+        const cut =
+          region &&
+          along(
+            poly,
+            region.flatMap((d) => d.polys),
+          );
+        if (!cut) uncut++;
+        if (!cut || cut.under.length === 0) return [{ poly, tri }];
+        return cut.clear.filter((p) => !isNothing(p)).map((p) => ({ poly: p, tri }));
       });
-      ground?.parts.set(id, { ...part, on });
+      if (uncut > 0)
+        ledger.push({
+          kind: "outdoor",
+          id,
+          field: `open(L${(levels[i] as Level).level})`,
+          value: { pieces_not_opened: uncut },
+          provenance: "default",
+          rule: "outdoor-ground-cut-unresolved",
+        });
+      const pieces = [on, part.off, part.under, part.past, part.raised];
+      if (pieces.every((p) => !p?.length)) ground.keep(id, "nothing of it is left on the ground");
+      else ground.parts.set(id, { ...part, on });
     }
   if (cuts.refused) return refused;
 
