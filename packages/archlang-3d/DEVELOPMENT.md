@@ -176,8 +176,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   spans one solid across a side, where the roof has two heights. `scene3d/dormers.ts` counts what the dormers of a
   building add before any of it is done, and decides for each roof as a whole: past `MAX_DORMER_WORK` the roof is as
   declared (`roof-dormer-not-drawn`), so the mesh, the sections and the roof plan read the same planes.
-  Where a dormer rises through the floor above, the core does not carry that roof up (`carriedRoofs`), so the attic
-  there is built without the roof over it.
+  Where a dormer rises through the floor above, the core carries the roof up with it (`carriedRoofs`, RM9.463), and the
+  attic's walls end under the dormer between its sides and under the main roof beside it, from those same planes.
   `RoofCuts` filters by plan extent and passes all nearby outlines together to `cutUnder` once
   per slab or board. It keeps narrow offcuts. Each mesh allows eight million units for scans,
   room and neighbour checks and squared local edge counts. A refused charge spends nothing.

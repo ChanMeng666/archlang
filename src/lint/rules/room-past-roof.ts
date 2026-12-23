@@ -411,6 +411,13 @@ function report(
   const whole = past.every(({ roof: { box }, line: { axis, runs } }) =>
     axis === "y" ? runs[0]![0] === box[0] && runs[0]![1] === box[2] : runs[0]![0] === box[1] && runs[0]![1] === box[3],
   );
+  // A stretch left out of a line is where another roof stands, or where a dormer of this one rises through the floor.
+  const broken = past.some(
+    ({ roof, line }) => line.dormer || roof.bays?.some((b) => b.axis === line.axis && b.up === line.up),
+  );
+  const beside = !broken
+    ? ", along the stretch given; beside it another roof stands against this one"
+    : `, ${several ? "each along the stretch given for it, as" : "along the stretch given;"} a dormer of this roof breaks the line${past.some((p) => p.roof.junctions.length > 0) ? " or another roof stands against it" : ""}`;
   const d: Diagnostic = {
     severity: "warning",
     code: "W_ROOM_PAST_ROOF",
@@ -423,7 +430,7 @@ function report(
         : `and the room's floor past ${them} has no headroom at all.`),
     hints: [
       some
-        ? `End the room at ${targets(past)}, the first ${grid > 0 ? `multiple of \`grid ${fmt3(grid)}\`` : "whole millimetre"} under the roof${whole ? "" : ", along the stretch given; beside it another roof stands against this one"}${roofed ? ", except where the other roof covers the floor" : ""}.`
+        ? `End the room at ${targets(past)}, the first ${grid > 0 ? `multiple of \`grid ${fmt3(grid)}\`` : "whole millimetre"} under the roof${whole ? "" : beside}${roofed ? ", except where the other roof covers the floor" : ""}.`
         : roofed
           ? "Keep the part under the other roof and trim the room to that roof's outline."
           : "None of the room is under the roof: take it out, or move it to where the roof is above this floor.",

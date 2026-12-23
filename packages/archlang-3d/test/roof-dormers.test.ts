@@ -4,6 +4,7 @@
  * `roof polygon`s beside the clause, and heights worked out here from the written pitch and eaves. `checkShells` asks
  * only that each solid is closed, so {@link insideRoof} also asks that no wall, post or window stands in a roof.
  */
+import { readFileSync } from "node:fs";
 import type { RRoof } from "@chanmeng666/archlang";
 import { describe, expect, it, vi } from "vitest";
 import { TURNS, turnedPlan } from "../../../test/helpers/turned-plan.js";
@@ -444,5 +445,76 @@ describe("where no dormer is built", () => {
     // 500 dormers cost 80 M reads to tell apart: two such roofs fit, a third does not.
     expect([1, 2, 3].map(() => allowance.surfaces(wide) !== undefined)).toEqual([true, true, false]);
     expect(allowance.refusal(wide, level.roofs[0]!, level, [])).toBe("exceeds the geometry budget");
+  });
+});
+
+/** Issue #2067's plan of an attic above a dormer (card RM9.463), as posted. */
+describe("an attic whose floor a dormer rises through", () => {
+  const SOURCE = readFileSync(new URL("./fixtures/roofs/dormer-attic.arch", import.meta.url), "utf8");
+  /** The wall's top over the page's `y`, both ends of the building's gable at x 0. */
+  const top = (mesh: Mesh3D, key: string, y: number): number =>
+    highest(nodeOf(mesh, key), (_, v) => Math.abs(v - y) < 0.5);
+
+  it("the gables end at the main roof's underside, with no flat roof over them", async () => {
+    const scene = sceneOf(SOURCE);
+    const mesh = buildMesh(scene);
+    await expectSound(scene, mesh);
+    const bare = buildMesh(sceneOf(SOURCE.replace(/ dormer up.*/, "")));
+    for (const key of ["L2/wall:west", "L2/wall:east"]) {
+      // The ridge, 3650 in from the outer face, less the build-up.
+      expect(highest(nodeOf(mesh, key))).toBeCloseTo(1720 + tan(40) * 3650 - 150, 1);
+      expect(nodeOf(mesh, key)).toEqual(nodeOf(bare, key));
+    }
+    expect(mesh.nodes.filter((n) => n.key.startsWith("L2/roof"))).toEqual([]);
+    expect(rows(mesh, "roof-over-storey-above")).toHaveLength(1);
+  });
+
+  const upper = (walls: string) => `level 2 "Attic" height 1900 {
+    room id=a at (0,0) size 9000x7000
+    ${walls}
+  }`;
+  const wall = (id: string, x: number) => `wall id=${id} partition thickness 100 { (${x},0) (${x},7000) }`;
+
+  it("a wall under the dormer ends at the dormer's roof there, one beside it at the main roof", async () => {
+    const roof = GABLE.replace(" ceiling 1500", "");
+    const scene = sceneOf(
+      attic(`${roof} dormer up 2000 6000 eaves 2800 pitch 5`, "", upper(`${wall("in", 4000)}\n${wall("by", 1000)}`)),
+    );
+    const mesh = buildMesh(scene);
+    await expectSound(scene, mesh);
+    for (const key of ["L2/wall:in", "L2/wall:by"]) expect(highest(nodeOf(mesh, key))).toBeCloseTo(4632.7, 0);
+    // Where the two roofs meet, 1436.9 in from the outer face, both walls are as high as at the back.
+    expect(top(mesh, "L2/wall:in", 1286.914)).toBeCloseTo(1720 + tan(40) * 1436.914 - 150, 0);
+    const low = (key: string, front: boolean) =>
+      nodeOf(mesh, key).shells.flatMap(({ positions: p }) =>
+        Array.from({ length: p.length / 3 }, (_, i) => (p[3 * i + 2] as number) / 1000).filter(
+          (y) => y < 3500 === front,
+        ),
+      );
+    // The dormer's underside, 2650 at the outer face, is 63 over the floor at the wall's centreline: the wall stands to its end,
+    // half its thickness past that.
+    expect(Math.min(...low("L2/wall:in", true))).toBeCloseTo(-50, 0);
+    // The main roof's underside meets the floor (2600 - 1570) / tan 40° in from the outer face.
+    expect(Math.min(...low("L2/wall:by", true))).toBeCloseTo(1030 / tan(40) - 150, 0);
+    expect(Math.max(...low("L2/wall:in", false))).toBeCloseTo(7150 - 1030 / tan(40), 0);
+  });
+
+  it("agrees with the same house drawn by hand as `roof polygon`s, to the millimetre they are rounded to", () => {
+    // The outlines run out 500 past the outer face: 1720 - tan 40° · 500 and 2800 - tan 5° · 500 up.
+    const hand = SOURCE.replace(
+      /roof overhang.*/,
+      `roof polygon (-650,-650) (2000,-650) (2000,1287) (6000,1287) (6000,-650) (9650,-650) (9650,7650) (-650,7650) edges eave verge verge verge eave verge eave verge pitch 40 eaves 1300
+    roof polygon (2000,-650) (6000,-650) (6000,1287) (2000,1287) edges eave verge verge verge pitch 5 eaves 2756`,
+    );
+    const [ours, theirs] = [SOURCE, hand].map((src) => buildMesh(sceneOf(src)));
+    for (const key of ["L2/wall:west", "L2/wall:east"])
+      for (const [y0, y1] of [
+        [1300, 1400],
+        [5600, 5700],
+        [0, 7000],
+      ] as const) {
+        const at = (m: Mesh3D) => highest(nodeOf(m, key), (_, y) => y >= y0 && y <= y1);
+        expect(Math.abs(at(ours!) - at(theirs!))).toBeLessThan(2);
+      }
   });
 });

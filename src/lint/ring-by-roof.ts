@@ -65,6 +65,35 @@ const LINE_MM = 2;
 /** Float noise on a coordinate, mm. */
 const NOISE = 1e-6;
 
+/**
+ * What closes the storey along `line` between `u` and `v`: the line, and round the floor of each of the roof's dormers
+ * there, whose sides and front stand past it. Not the outer edge of one with open-air ground over some of it (`open`).
+ */
+function* closing(
+  { bays = [] }: CarriedRoof,
+  { axis, at, up }: FloorLine,
+  [u, v]: readonly [number, number],
+  open: readonly (readonly [number, number])[],
+): Generator<[Point, Point]> {
+  const [k, j] = axis === "y" ? [1, 0] : [0, 1];
+  const point = (along: number, w: number): Point => (axis === "y" ? { x: along, y: w } : { x: w, y: along });
+  chargeSteps(bays.length * (1 + open.length));
+  let from = u;
+  const here = bays
+    .filter((b) => b.axis === axis && b.up === up && b.box[j]! < v && u < b.box[j + 2]!)
+    .sort((a, b) => a.box[j]! - b.box[j]!);
+  for (const { box } of here) {
+    const [a, b] = [Math.max(box[j]!, u), Math.min(box[j + 2]!, v)];
+    const out = up > 0 ? box[k]! : box[k + 2]!;
+    if (a - from > LINE_MM) yield [point(from, at), point(a, at)];
+    if (box[j] === a) yield [point(a, at), point(a, out)];
+    if (box[j + 2] === b) yield [point(b, at), point(b, out)];
+    if (!open.some(([s, t]) => s < b && a < t)) yield [point(a, out), point(b, out)];
+    from = b;
+  }
+  if (v - from > LINE_MM) yield [point(from, at), point(v, at)];
+}
+
 /** An end of an open shell against the line of a roof carried onto the storey. */
 export interface EndAtRoof {
   /** The nearest line, and its roof. */
@@ -218,6 +247,8 @@ function piecesOfRoof(
   };
   for (const { roof, half } of ceilings(roofs, open.rooms)) {
     for (const line of roof.lines) {
+      // A dormer's own line bounds its bay, which the main roof's line goes round ({@link closing}).
+      if (line.dormer) continue;
       if (roofedOver(roofs.layers, roof, edgeFloor(roof, line))) continue;
       const { axis, at, up } = line;
       const o = axis === "y" ? "x" : "y";
@@ -248,8 +279,10 @@ function piecesOfRoof(
       }
       let from = along.reduce((m, u) => Math.min(m, u));
       const to = along.reduce((m, u) => Math.max(m, u));
-      for (const [a, b] of [...openAirOver(air, roof, line), [to, to] as const]) {
-        if (Math.min(a, to) - from > LINE_MM) piece(met[0]!.wall, LINE_MM, onLine(from), onLine(Math.min(a, to)));
+      const ground = openAirOver(air, roof, line);
+      for (const [a, b] of [...ground, [to, to] as const]) {
+        if (Math.min(a, to) - from > LINE_MM)
+          for (const [p, q] of closing(roof, line, [from, Math.min(a, to)], ground)) piece(met[0]!.wall, LINE_MM, p, q);
         from = Math.max(from, b);
       }
     }
