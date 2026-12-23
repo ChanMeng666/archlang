@@ -107,16 +107,16 @@ export const readers = [
   ["set", "set window(sill: (p))", null],
   // A string is one token, but its braces read the name too.
   [
-    "unknown",
+    "room",
     'room id=b polygon (5000,0) (14000,0) (14000,6500) arc (9500,2000) radius (4496 + len("{p}")) arc (5000,6500) radius 4500',
     null,
+    "b",
   ],
   // Spellings no walk reads as an expression, a word and a string: the edit is refused.
   ["unknown", "column id=p at (0,5000) size 200x200", null],
   ["unknown", 'title { project "{p}" }', null],
-  // Fields no walk reads: the name is still written there, so the edit is refused.
   [
-    "unknown",
+    "room",
     "room id=b polygon (5000,0) (14000,0) (14000,6500) arc (9500,2000) radius (p + 1500) arc (5000,6500) radius 4500",
     "room",
   ],
