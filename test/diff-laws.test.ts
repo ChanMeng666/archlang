@@ -337,6 +337,29 @@ describe("diffPlans — antisymmetry over the example fixture pairs", () => {
 describe("diffPlans — antisymmetry over fast-check-mutated pairs", () => {
   const shiftArb = fc.integer({ min: -800, max: 800 }).filter((n) => n !== 0);
 
+  it("a roof split around a window on a generated plan changes the host in both directions", () => {
+    fc.assert(
+      fc.property(planSpec, fc.integer({ min: 3, max: 9 }), (spec, half) => {
+        const src = renderPlan(spec);
+        const roof = (l: number, r: number) =>
+          `  roof polygon (${l},0) (${r},0) (${r},8000) (${l},8000) ridge x pitch 30 eaves 2500`;
+        const withRoofs = (...parts: string[]) =>
+          `${src.slice(0, src.lastIndexOf("}"))}${parts.join("\n")}\n  roof_window at (1500,2000) width 800 length 1200\n}\n`;
+        const x = half * 1000;
+        const a = withRoofs(roof(0, 2 * x));
+        const b = withRoofs(roof(0, x), roof(x, 2 * x));
+        const ab = diffPlans(a, b);
+        const ba = diffPlans(b, a);
+        expect(ab.ok && ba.ok).toBe(true);
+        expect(ab.roofs.map((r) => r.change)).toEqual(["removed", "added", "added"]);
+        expect(ab.roofWindows).toMatchObject([{ change: "rehosted" }]);
+        assertAntisymmetric(ab, ba);
+        for (const d of [ab, ba]) expect(d.summary.join("\n")).toContain("roof roof_1 (removed) → roof roof_1");
+      }),
+      { numRuns: runs(20) },
+    );
+  }, 30_000);
+
   it("same room ids, resized + relabeled geometry", () => {
     fc.assert(
       fc.property(planSpec, shiftArb, (base, shift) => {

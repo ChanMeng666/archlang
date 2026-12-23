@@ -118,6 +118,47 @@ suite("B1 — change classes and refusals", () => {
     return l.violations[0]!;
   };
 
+  it("a move under a new id loses the old lock and gains the new one, in either direction", () => {
+    const room = (id: string, x: number) => plan(`  room id=${id} at (${x},0) size 4000x3000 label "Hall"`);
+    const a = room("hall", 0);
+    const b = room("entry", 500);
+    for (const [x, y, oldId, newId] of [
+      [a, b, "hall", "entry"],
+      [b, a, "entry", "hall"],
+    ] as const) {
+      const r = impact(x, y, { lock: [oldId, newId] });
+      expect(r.changed.some((c) => c.kind === "room" && c.change === "moved")).toBe(true);
+      const vs = r.lock!.violations;
+      expect(vs.map((v) => [v.id, v.change, v.detail])).toEqual([
+        [oldId, "vanished", "vanished"],
+        [newId, "appeared", "appeared"],
+      ]);
+      expect(slice(x, vs[0]!.before)).toContain(`id=${oldId}`);
+      expect(slice(y, vs[1]!.after)).toContain(`id=${newId}`);
+      expect([vs[0]!.after, vs[1]!.before]).toEqual([undefined, undefined]);
+    }
+  });
+
+  it("qualifies a successful lock when another storey also has that id", () => {
+    const floors = (id: string, size: number) =>
+      plan(`  level 1 { room id=a at (0,0) size 4000x3000 }
+  level 2 { room id=${id} at (0,0) size ${size}x3000 }`);
+    const a = floors("a", 4000);
+    const b = floors("a", 3000);
+    for (const upper of [a, b, floors("b", 3000)]) {
+      const r = impact(a, upper, { lock: ["a"] });
+      expect(r.lock).toMatchObject({ ok: true, checked: true, lowest_only: ["a"] });
+      expect(r.coverage.elements.not_compared).toEqual({ before: [2], after: [2] });
+      expect(r.summary.at(-1)).toBe("  Checked only on the lowest storey (also present above): a");
+    }
+    const unique = floors("b", 4000);
+    const single = impact(unique, unique, { lock: ["a"] });
+    expect(single.lock).not.toHaveProperty("lowest_only");
+    expect(single.summary.at(-1)).toBe("Locked (1): none changed");
+    const moved = impact(a, b.replace("4000x3000", "3500x3000"), { lock: ["a"] });
+    expect(moved.lock?.violations).toMatchObject([{ id: "a", change: "resized" }]);
+  });
+
   it("a door's swing", () => {
     const v = one(
       BEFORE.replace("door id=entry on shell at 1000 width 900", "door id=entry on shell at 1000 width 900 swing out"),

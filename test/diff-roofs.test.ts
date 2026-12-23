@@ -378,6 +378,27 @@ suite("roof windows", () => {
     expect(d.roofWindows).toEqual([{ id: "roof_window_1", change: "rehosted", roof: "roof_2", roofBefore: "roof_1" }]);
     expect(d.summary).toEqual(["Roof window roof_window_1: re-hosted: roof roof_1 → roof roof_2"]);
   });
+  it("distinguishes a lost host from one that kept its geometry under a different number", () => {
+    const w = "roof_window id=w at (2000,2000) width 780 length 1180";
+    const left = gable(0, 0, 4500, 8000);
+    const right = gable(4500, 0, 9000, 8000);
+    const split = both(flat(roof, w), flat(left, right, w));
+    expect(split.roofWindows).toEqual([{ id: "w", change: "rehosted", roofBefore: "roof_1", roof: "roof_1" }]);
+    expect(split.summary.at(-1)).toBe("Roof window w: re-hosted: roof roof_1 (removed) → roof roof_1");
+
+    const far = gable(-9000, 0, -1000, 8000);
+    const moved = both(flat(roof, w), flat(far, roof, w.replace("(2000,", "(-3000,")));
+    expect(moved.summary.at(-1)).toContain("re-hosted: roof roof_1 (now roof_2) → roof roof_1");
+  });
+
+  it("names the former host's new number even when the window moves to a third number", () => {
+    const far = gable(-9000, 0, -1000, 8000);
+    const east = gable(10000, 0, 19000, 8000);
+    const w = (x: number) => win(x, 2000).replace("roof_window", "roof_window id=w");
+    const d = both(flat(roof, east, w(2000)), flat(far, roof, east, w(12000)));
+    expect(d.summary.at(-1)).toContain("re-hosted: roof roof_1 (now roof_2) → roof roof_3");
+  });
+
   it("a window id written on both sides pairs wherever it went", () => {
     const named = (x: number, w: number) => win(x, 2000, w).replace("roof_window", "roof_window id=velux");
     expect(pair([named(2000, 780)], [named(7000, 940)]).roofWindows).toMatchObject([
@@ -393,6 +414,36 @@ suite("roof windows", () => {
       "added",
     ]);
   });
+  it("does not accumulate a list of every accepted pair of tied windows", () => {
+    // Observe the old pass's hits.push([a, b]) directly. Heap deltas depend on GC timing.
+    const n = 64;
+    const row = (y: number) => flat(roof, ...Array.from({ length: n }, (_, i) => win(200 + i * 130, y, 100, 100)));
+    const a = row(1000);
+    const b = row(2000);
+    const push = Array.prototype.push;
+    let longest = 0;
+    let planted: number;
+    let d: PlanDiff;
+    try {
+      Array.prototype.push = function (this: unknown[], ...items: unknown[]) {
+        const length = push.apply(this, items);
+        if (Array.isArray(items[0]) && items[0].length === 2) longest = Math.max(longest, length);
+        return length;
+      };
+      // Positive control for the previous storage strategy.
+      const hits: number[][] = [];
+      for (let i = 0; i < n * n; i++) hits.push([Math.floor(i / n), i % n]);
+      planted = longest;
+      longest = 0;
+      d = diffPlans(a, b);
+    } finally {
+      Array.prototype.push = push;
+    }
+    expect(planted).toBe(n * n);
+    expect(d.roofWindows).toHaveLength(2 * n);
+    expect(longest).toBeLessThanOrEqual(2 * n);
+  });
+
   it("two long rows of equal windows that all tie are still compared", () => {
     const row = (y: number) =>
       Array.from({ length: 1200 }, (_, i) => `roof_window at (${150 + i * 200},${y}) width 100 length 100 roof roof_1`);
