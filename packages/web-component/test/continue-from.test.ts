@@ -1,3 +1,4 @@
+import { webcrypto } from "node:crypto";
 import { describe as group, expect, it } from "vitest";
 import { compile, describe as facts, lint } from "@chanmeng666/archlang";
 import {
@@ -23,6 +24,11 @@ import {
   REPLY_TURNED,
   scriptedAnswer,
 } from "../examples/streamdown/src/two-desks.mjs";
+
+// Node 18 has no global `crypto`, which every browser has; give it Node's.
+if (!(globalThis as { crypto?: unknown }).crypto) {
+  Object.defineProperty(globalThis, "crypto", { value: webcrypto, configurable: true });
+}
 
 // "Use this version" in the streamed-reply example (card EMB.10).
 
