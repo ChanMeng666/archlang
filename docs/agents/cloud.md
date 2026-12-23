@@ -63,6 +63,11 @@ Coordination, for every platform:
 repository (in the cloud: with it alone attached); Codex and Grok load no `.claude/` hook at all. So every brief repeats the rules
 below, and none of them may be routed around (wrappers, other shells, env vars, `#allow-local-heavy`).
 
+A permission prompt in a cloud session has nobody to answer it. Where the hooks load,
+`.claude/hooks/cloud-no-prompt.mjs` refuses the call at once instead; elsewhere, avoid what always
+prompts: `rm` of a file directly under `/`, of the working directory or its parents, and
+`rm -rf "$DIR"/*` (write `"${DIR:?}"/*`).
+
 Enforced by GitHub whatever the session loads:
 
 - A hand-edited generated file: CI's drift check (in the required `Node 22` and `Windows (tests + drift)`
