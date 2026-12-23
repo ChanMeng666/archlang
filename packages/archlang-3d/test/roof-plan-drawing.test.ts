@@ -376,7 +376,7 @@ function placedSheet(source: string, transform: string) {
 describe("labels on their own surfaces", () => {
   const narrow = `plan "Narrow strip" {
     units mm
-    wall id=shell exterior thickness 200 { (-9000,9000) (-6000,9000) (-6000,11000) (-9000,11000) close }
+    wall id=shell exterior thickness 200 { (-3500,500) (-1500,500) (-1500,2500) (-3500,2500) close }
     roof polygon (0,0) (6000,0) (6000,3000) (0,3000) rise down pitch 10 eaves 3000
     roof polygon (-4000,-3000) (6000,-3000) (6000,0) (-4000,0) rise up pitch 5 eaves 2500
     roof polygon (-500,50) (6500,50) (6500,3500) (-500,3500) rise down pitch 45 eaves 2943
@@ -441,6 +441,27 @@ describe("labels on their own surfaces", () => {
     expect((centre - top) * s.denom).toBeGreaterThan(3000);
     expect((centre - top) * s.denom).toBeLessThan(3130);
   });
+
+  it("a small building far from the three roofs is drawn, and the smaller scale leaves out +3.000 (RM9.462)", () => {
+    const far = narrow.replace(
+      "(-3500,500) (-1500,500) (-1500,2500) (-3500,2500)",
+      "(-9000,9000) (-6000,9000) (-6000,11000) (-9000,11000)",
+    );
+    expect(far).not.toBe(narrow);
+    const { rp, d } = drawSource(far);
+    // Its outer wall face, 100 out from the wall's line, whole and under no roof.
+    const ends = rp.wallFaces.filter((f) => !f.under).flatMap((f) => [f.a, f.b]);
+    expect(ends).toHaveLength(8);
+    expect(new Set(ends.map(String))).toEqual(
+      new Set(["-9100000,8900000", "-5900000,8900000", "-5900000,11100000", "-9100000,11100000"]),
+    );
+    const sheet = readSheet(d.svg);
+    expect(sheet.lines.filter((l) => l.name === "wall-face-open")).toHaveLength(4);
+    expect(sheet.denom).toBe(100);
+    expect(sheet.texts.map((t) => t.text)).not.toContain("+3.000");
+    expect(d.notes.map((n) => n.en)).toContain("Labels omitted for lack of space: 3.");
+    expect(sheet.texts.some((t) => t.text.includes("Labels omitted for lack of space: 3."))).toBe(true);
+  }, 30_000);
 
   it("omits the figure when only the neighbouring roofs have room", () => {
     const r = drawView(narrow.replace("2943", "2999"), { kind: "roof-plan" });
