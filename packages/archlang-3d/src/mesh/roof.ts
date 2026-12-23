@@ -18,7 +18,7 @@ import earcut from "earcut";
 import { overlapArea } from "../scene3d/overlap.js";
 import type { Level, Polygon, Pt, Roof, RoofPlane, Wall } from "../scene3d/types.js";
 import { splitTJunctions, tidyRings, where } from "./extrude.js";
-import { cutUnder } from "./slab.js";
+import { cutUnder, type SlabSplit } from "./slab.js";
 import type { Shell } from "./types.js";
 
 const MM = 1000;
@@ -411,17 +411,45 @@ function drawnIn(p: RoofPlane, boarded: (k: number) => boolean): Array<[Pt, Pt]>
 /** Charge the candidate scans and the edge pairs of each local split before doing it. One
  * allowance per mesh, including carried roofs. No line of a flue is extended across a plane. */
 export class RoofCuts {
+  /** How often {@link charge} has refused: what was asked for in between is not known. */
+  refused = 0;
   private remaining = 8_000_000;
   private readonly boxes = new Map<Polygon, ReturnType<typeof box>>();
 
   charge(n: number): boolean {
-    if (n > this.remaining) return false;
+    if (n > this.remaining) {
+      this.refused++;
+      return false;
+    }
     this.remaining -= n;
     return true;
   }
 
+  /** The plan area (µm²) `p` and `q` share, or `undefined` when the allowance does not reach to find it. */
+  shared(p: Polygon, q: Polygon): number | undefined {
+    const [a, b] = [this.bounds(p), this.bounds(q)];
+    if (!a || !b || !this.charge(1)) return undefined;
+    if (!(a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1)) return 0;
+    const corners = (r: Polygon): number => (r.holes ?? []).reduce((n, h) => n + h.length, r.outer.length);
+    return this.charge(corners(p) * corners(q)) ? overlapArea(p, q) : undefined;
+  }
+
+  private bounds(p: Polygon): ReturnType<typeof box> | undefined {
+    const known = this.boxes.get(p);
+    if (known || !this.charge(p.outer.length)) return known;
+    const b = box(p.outer);
+    this.boxes.set(p, b);
+    return b;
+  }
+
   split(poly: Polygon, openings: readonly Polygon[]): Polygon[] | null {
-    if (!openings.length) return [poly];
+    return this.divide(poly, openings)?.clear ?? null;
+  }
+
+  /** `poly` cut along `openings`, the part in them kept too. One they miss is returned as it was given. */
+  divide(poly: Polygon, openings: readonly Polygon[]): SlabSplit | null {
+    const whole: SlabSplit = { under: [], clear: [poly] };
+    if (!openings.length) return whole;
     if (!this.charge(openings.length + poly.outer.length)) return null;
     const bounds = box(poly.outer);
     const here: Polygon[] = [];
@@ -434,12 +462,12 @@ export class RoofCuts {
       }
       if (bounds.x0 < b.x1 && b.x0 < bounds.x1 && bounds.y0 < b.y1 && b.y0 < bounds.y1) here.push(h);
     }
-    if (!here.length) return [poly];
+    if (!here.length) return whole;
     const n = here.reduce((sum, h) => sum + h.outer.length, poly.outer.length);
     if (!this.charge(n * n)) return null;
     const split = cutUnder(poly, here, "roof-opening");
     if (!split?.clear.every((p) => tidyRings(p))) return null;
-    return split.under.length ? split.clear : [poly];
+    return split.under.length ? split : whole;
   }
 }
 

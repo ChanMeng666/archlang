@@ -771,7 +771,7 @@
         },
         "wall": {
           "$ref": "#/$defs/id",
-          "description": "A flat roof's own wall: the closed wall of this level its outline runs parallel to all the way round, as roof overhang lays it."
+          "description": "The wall of this level a flat roof overhang follows, as the core's describe() names it (depends). Absent on a roof polygon."
         },
         "provenance": {
           "$ref": "#/$defs/provenance"
