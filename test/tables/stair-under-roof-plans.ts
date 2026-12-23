@@ -88,6 +88,11 @@ const throughBetween = (outline: string): string =>
   ]);
 export const OUTLINED_BETWEEN = throughBetween(OUTLINE);
 export const NO_OUTLINE_BETWEEN = throughBetween("");
+/** The same outline in two halves, which meet at x 4500, over the middle of the stair. */
+export const HALVES_BETWEEN = throughBetween(
+  "    roof polygon (-600,-600) (4500,-600) (4500,7600) (-600,7600)\n" +
+    "    roof polygon (4500,-600) (9600,-600) (9600,7600) (4500,7600)\n",
+);
 
 /** Stair `a` alone under a 35° roof: its ridge is 1270.77 mm above the attic floor, below the limit everywhere. */
 export const LOW_ATTIC_STAIR = edited(only("a"), ["pitch 50", "pitch 35"]);

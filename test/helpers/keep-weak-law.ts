@@ -18,13 +18,15 @@
  * additive facts instead (as `validate`'s `summary` is removed): `describe`'s
  * `depends.elements[].contacts` ({@link withoutContacts}) and `impact`'s contact `held` steps
  * with the rows and summary lines they make ({@link withoutContactHeld}). RM9.46's areas and
- * RM9.308's roof report are removed the same way ({@link withoutImpactAreas}, {@link withoutImpactRoofs}).
+ * RM9.308's roof report are removed the same way ({@link withoutImpactAreas}, {@link withoutImpactRoofs}),
+ * and so is RM9.381's coverage (`./impact-coverage.ts`).
  *
  * Beside the digest, the resolver's evaluation-step count of the whole resolution (every storey),
  * which a keep-free plan must not move either.
  */
 
 import { sha256 } from "./digest.js";
+import { withoutCoverage } from "./impact-coverage.js";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, resolve as resolvePath } from "node:path";
 import { cmdImpact, cmdValidate } from "../../src/cli/commands-analyze.js";
@@ -218,9 +220,20 @@ export function withoutImpactRoofs(stdout: string): string {
   return `${exit}${JSON.stringify(j, null, 2)}\n`;
 }
 
+/** {@link withoutCoverage} (RM9.381) on `impact --json`'s output; not JSON comes back as it is. */
+function withoutImpactCoverage(stdout: string): string {
+  const nl = stdout.indexOf("\n");
+  try {
+    const j = JSON.parse(stdout.slice(nl + 1)) as { summary?: string[] };
+    return "coverage" in j ? `${stdout.slice(0, nl + 1)}${JSON.stringify(withoutCoverage(j), null, 2)}\n` : stdout;
+  } catch {
+    return stdout;
+  }
+}
+
 /** `impact`'s output less every fact added since the baseline. */
 const impactPayload = (argv: string[]): string =>
-  withoutImpactRoofs(withoutImpactAreas(withoutContactHeld(runCli(cmdImpact, argv))));
+  withoutImpactRoofs(withoutImpactAreas(withoutContactHeld(withoutImpactCoverage(runCli(cmdImpact, argv)))));
 
 /** The weak law's payload for one file (see the header). */
 export function keepWeakLawPayload(file: string): string {

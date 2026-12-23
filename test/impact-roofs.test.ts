@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { impact } from "../src/impact.js";
 import type { ElementDef } from "../src/index.js";
+import { withoutCoverage } from "./helpers/impact-coverage.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 
 const rect = (x0: number, y0: number, x1: number, y1: number) =>
@@ -39,6 +40,19 @@ describe("impact and roofs", () => {
     expect(r.changed[0]!.detail).toBe("resized (81.0 m² → 72.0 m²; top edge +1000 mm); ridge 5098 mm → 4809 mm");
     expect(r.roofs).toHaveLength(1);
     expect(r.summary.join("\n")).not.toContain("Roofs on other storeys");
+  });
+
+  it("a gable's unlike sides are listed side by side, on the lowest storey and above it", () => {
+    const gable = (up: string) => `${main(0)} up ${up}`;
+    const says =
+      "sides up 25° from 2500 mm and down 30° from 2500 mm → up 25° from 2700 mm and down 30° from 2500 mm, ridge ";
+    const r = impact(flat(gable("pitch 25")), flat(gable("pitch 25 eaves 2700")));
+    expect(rows(r)).toEqual([["roof_1", "roof", "changed", "edited"]]);
+    expect(r.changed[0]!.detail).toContain(says);
+    const above = impact(upper(gable("pitch 25")), upper(gable("pitch 25 eaves 2700")));
+    expect(above.changed).toEqual([]);
+    expect(above.roofs).toMatchObject([{ level: 2, sidesAfter: [{ eavesMm: 2700 }, { eavesMm: 2500 }] }]);
+    expect(above.summary.join("\n")).toContain(says);
   });
 
   it("a roof written ahead of the others is the only change, windows and hosts included", () => {
@@ -125,7 +139,8 @@ describe("impact and roofs", () => {
     const src = upper(main(0), porch, win);
     const r = impact(src, `# revision\n${src}`);
     expect(Object.keys(r).filter((k) => k.startsWith("roof"))).toEqual([]);
-    expect(r.summary.filter((l) => /roof/i.test(l))).toEqual([]);
+    // The coverage (RM9.381) names roofs whether or not one changed.
+    expect(withoutCoverage(r).summary.filter((l) => /roof/i.test(l))).toEqual([]);
   });
 
   it("lowest storeys with different numbers: `changed` pairs by id, the lists by level", () => {

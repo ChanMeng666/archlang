@@ -7,6 +7,7 @@ import { join } from "node:path";
 import fc from "fast-check";
 import { describe as suite, expect, it } from "vitest";
 import { diffPlans, type PlanDiff } from "../src/diff.js";
+import { makeVirtualWorld } from "../src/index.js";
 import { runs } from "./setup/fast-check.js";
 import { invertRoof, invertRoofWindow, sortKeys } from "./helpers/invert-roof-changes.js";
 
@@ -143,6 +144,100 @@ suite("one change at a time", () => {
     expect(both(mono("up"), mono("right")).roofs).toEqual([
       { id: "roof_1", change: "changed", fallsBeforeDeg: [180], fallsAfterDeg: [270] },
     ]);
+  });
+  // RM9.207: the depth is 8,000; `up` is the side the page's top edge belongs to.
+  const sided = (tail: string) => gable(0, 0, 9000, 8000, `ridge x pitch 37 eaves 2500 ${tail}`);
+  const side = (fallDeg: number, pitchDeg: number, eavesMm: number) => ({ fallDeg, pitchDeg, eavesMm });
+  it("a gable's two sides swapped, though its falls, steepest pitch, lowest eaves and ridge are the same", () => {
+    const swapped = gable(0, 0, 9000, 8000, "ridge x pitch 25 eaves 2500 up pitch 37");
+    const d = both(flat(sided("up pitch 25")), flat(swapped));
+    expect(d.roofs).toEqual([
+      {
+        id: "roof_1",
+        change: "changed",
+        sidesBefore: [side(0, 25, 2500), side(180, 37, 2500)],
+        sidesAfter: [side(0, 37, 2500), side(180, 25, 2500)],
+      },
+    ]);
+    expect(d.summary).toEqual([
+      "Roof roof_1: sides up 25° from 2500 mm and down 37° from 2500 mm → up 37° from 2500 mm and down 25° from 2500 mm",
+    ]);
+  });
+  it("the two sides' values swapped, on the upper storey: one row (what RM9.381's report rests on)", () => {
+    const plan = (tail: string) => upper(gable(0, 0, 9000, 8000, `ridge x ${tail}`));
+    const [north, south] = ["pitch 25 eaves 2500", "pitch 37 eaves 1250"];
+    const d = both(plan(`${south} up ${north}`), plan(`${south} down ${north} up ${south}`));
+    expect(d.roofs).toEqual([
+      {
+        id: "roof_1",
+        level: 2,
+        change: "changed",
+        sidesBefore: [side(0, 25, 2500), side(180, 37, 1250)],
+        sidesAfter: [side(0, 37, 1250), side(180, 25, 2500)],
+      },
+    ]);
+    expect(d.summary).toHaveLength(1);
+  });
+  it("one side's pitch or eaves height, and a side given its own", () => {
+    const [before, down] = [[side(0, 25, 2500), side(180, 37, 2500)], side(180, 37, 2500)];
+    const from = (tail: string) => both(flat(sided("up pitch 25")), flat(sided(tail))).roofs;
+    expect(from("up pitch 30")).toMatchObject([{ sidesBefore: before, sidesAfter: [side(0, 30, 2500), down] }]);
+    expect(from("up pitch 25 eaves 2700")).toMatchObject([
+      { sidesBefore: before, sidesAfter: [side(0, 25, 2700), down] },
+    ]);
+    // The same roof with its sides alike has one pitch, read in each direction.
+    const [alike] = from("");
+    expect(alike).toMatchObject({ sidesBefore: before, sidesAfter: [side(0, 37, 2500), down] });
+    expect(Object.keys(alike!).filter((k) => /pitch|eaves/.test(k))).toEqual([]);
+    // Written on a side, but the common values again: a plain gable.
+    expect(both(flat(sided("up pitch 37")), flat(sided(""))).roofs).toEqual([]);
+  });
+  it("sides nearer each other than the tolerance keep their own figures", () => {
+    const from = (a: string, b: string) => both(flat(sided(a)), flat(sided(b))).roofs;
+    // 2 mm on one side is no change, whichever side of the 10 mm between the two it falls.
+    expect(from("up eaves 2510", "up eaves 2512")).toEqual([]);
+    expect(from("up pitch 37.04", "up pitch 37.06")).toEqual([]);
+    // 18 mm on one side is one, though both heights are within 10 mm of the other side's.
+    expect(from("up eaves 2491", "up eaves 2509")).toMatchObject([
+      {
+        change: "changed",
+        sidesBefore: [side(0, 37, 2491), side(180, 37, 2500)],
+        sidesAfter: [side(0, 37, 2509), side(180, 37, 2500)],
+      },
+    ]);
+    // The same 2 mm on a roof 20 m away: still that roof, moved.
+    const far = gable(20000, 0, 29000, 8000, "ridge x pitch 37 eaves 2500 up eaves 2512");
+    expect(both(flat(sided("up eaves 2510")), flat(far)).roofs).toMatchObject([
+      { id: "roof_1", change: "moved", offset: { dx: 20000, dy: 0 } },
+    ]);
+  });
+  it.each([
+    ["mirror x", 0, 180],
+    ["mirror y", 180, 0],
+    ["rotate 90", 90, 270],
+  ])("a side changed in an imported file placed with `%s`, on the upper storey", (placement, up, down) => {
+    const roofs = (from: number, to: number) => {
+      const wing = (eaves: number) => flat(sided(`up pitch 25 eaves ${eaves}`));
+      const world = makeVirtualWorld({ "a.arch": wing(from), "b.arch": wing(to) });
+      const plan = (file: string) =>
+        upper(`place wing() as w at (20000,20000) ${placement}`).replace(
+          "  units mm\n",
+          `  units mm\n  import "${file}.arch" as wing\n`,
+        );
+      const d = diffPlans(plan("a"), plan("b"), { world });
+      expect(d.diagnostics).toEqual([]);
+      return d.roofs;
+    };
+    const byFall = (eaves: number) => [side(up, 25, eaves), side(down, 37, 2500)].sort((a, b) => a.fallDeg - b.fallDeg);
+    const [r, ...rest] = roofs(2700, 2900);
+    expect(rest).toEqual([]);
+    expect(r).toMatchObject({ level: 2, change: "changed", sidesBefore: byFall(2700), sidesAfter: byFall(2900) });
+    expect(roofs(2700, 2700)).toEqual([]);
+  });
+  it("a roof with unlike sides added", () => {
+    const d = both(flat(), flat(sided("up pitch 25")));
+    expect(d.roofs).toMatchObject([{ change: "added", sidesAfter: [side(0, 25, 2500), side(180, 37, 2500)] }]);
+    expect(d.summary[0]).toContain("sides up 25° from 2500 mm and down 37° from 2500 mm");
   });
   it("planes declared on an outline that had none", () => {
     const d = both(flat(`roof polygon ${rect(0, 0, 9000, 8000)}`), flat(base));
@@ -331,8 +426,12 @@ suite("laws", () => {
         fc.integer({ min: 2, max: 12 }),
         fc.constantFrom("ridge x", "ridge y", "rise up"),
         fc.constantFrom(20, 35),
+        fc.constantFrom("", " pitch 25", " pitch 35"),
       )
-      .map(([x, y, w, h, dir, p]) => gable(x, y, x + w * 500, y + h * 500, `${dir} pitch ${p} eaves 2500`));
+      .map(([x, y, w, h, dir, p, own]) => {
+        const at = own && dir !== "rise up" ? `${dir === "ridge x" ? " up" : " left"}${own}` : "";
+        return gable(x, y, x + w * 500, y + h * 500, `${dir} pitch ${p} eaves 2500${at}`);
+      });
     const list = fc.array(one, { minLength: 0, maxLength: 5 });
     fc.assert(
       fc.property(list, list, (a, b) => {

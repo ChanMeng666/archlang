@@ -47,6 +47,17 @@ suite("a derived wall whose rooms were renamed", () => {
       },
     ]);
   });
+  it("still reports the host of a door whose placement as written names the renamed room", () => {
+    const door = (b: string) => plan(b, { more: `door id=d between a and ${b} at center width 900` });
+    expect(diffPlans(door("b"), door("c")).openings).toMatchObject([
+      {
+        id: "d",
+        hostBefore: 'the partition between "a" and "b"',
+        relationBefore: "between a and b",
+        relationAfter: "between a and c",
+      },
+    ]);
+  });
   it("is removed and added when it also moved: nothing proves which wall it was", () => {
     expect(rows(plan("b"), plan("c", { x: 4500 })).filter(([n]) => n!.includes("partition"))).toEqual([
       ['the partition between "a" and "b"', "removed"],
@@ -57,15 +68,15 @@ suite("a derived wall whose rooms were renamed", () => {
     expect(rows(plan("b"), plan("b", { x: 4500 }))).toEqual([['the partition between "a" and "b"', "moved"]]);
   });
   it("pairs whatever the last bit of a sum of the rooms' sizes", () => {
-    const split = `plan "W" { units mm
-      room id=p at (0,0) size 1000.1x3000
-      room id=q at (1000.1,0) size 1000.2x3000
-      walls from rooms exterior 200 partition 100 }`;
-    const whole = `plan "W" { units mm
-      room id=r at (0,0) size 2000.3x3000
-      walls from rooms exterior 200 partition 100 }`;
+    // In renamed instances, so the ring has another name and only its centreline can pair it.
+    const unit = (rooms: string, as: string) => `plan "W" { units mm
+      component unit() { ${rooms}
+        walls from rooms exterior 200 partition 100 }
+      place unit() as ${as} at (0,0) }`;
+    const split = unit("room id=p at (0,0) size 1000.1x3000\nroom id=q at (1000.1,0) size 1000.2x3000", "west");
+    const whole = unit("room id=r at (0,0) size 2000.3x3000", "w2");
     expect(1000.1 + 1000.2).not.toBe(2000.3);
-    expect(rows(split, whole)).toEqual([['the partition between "p" and "q"', "removed"]]);
+    expect(rows(split, whole)).toEqual([['the partition between "west.p" and "west.q"', "removed"]]);
   });
   it("renaming any one room of a shipped plan leaves its walls alone", () => {
     const src = readFileSync(join(__dirname, "../examples/two-bed.arch"), "utf8");
