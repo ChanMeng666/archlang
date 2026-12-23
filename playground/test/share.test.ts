@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { compile, describe as describePlan } from "archlang";
-import { levelFromHash, linkLevel, linkLevelNote, selectPage, withLinkLevel } from "../src/levels.js";
+import { levelFromHash, linkLevel, linkLevelNote, selectPage, shortLinkLevel, withLinkLevel } from "../src/levels.js";
 import { describe, expect, it, vi } from "vitest";
 import {
   b64urlToBytes,
@@ -259,7 +259,46 @@ describe("full links to a storey", () => {
     expect(linkLevelNote(all)).toContain("all storeys");
     expect(linkLevel(pages, null, 2, false)).toBe(2);
     expect(linkLevelNote(2)).toContain("L2");
-    expect(linkLevelNote(2)).toContain("plain URL");
+    // RM9.352: a reload and a short link keep the storey too, so the note no longer warns of a reset.
+    expect(linkLevelNote(2)).toContain("reload");
+    expect(linkLevelNote(2)).not.toContain("reset");
+  });
+
+  it("names a storey in an address without a plan, and takes it off again (RM9.352)", () => {
+    expect(withLinkLevel("https://p.example/", 2)).toBe("https://p.example/#level=2");
+    expect(withLinkLevel("https://p.example/", null)).toBe("https://p.example/");
+    expect(withLinkLevel("https://p.example/", undefined)).toBe("https://p.example/");
+    expect(withLinkLevel("https://p.example/#edit", 2)).toBe("https://p.example/#level=2&edit");
+    expect(withLinkLevel("https://p.example/#z=abc&level=1&3d&edit", 2)).toBe(
+      "https://p.example/#z=abc&level=2&3d&edit",
+    );
+  });
+
+  it("a short link carries the storey only when it would not open there anyway (RM9.352)", () => {
+    const pages = [{ level: -1 }, { level: 0 }, { level: 1 }];
+    expect(shortLinkLevel(pages, 1)).toBe("#level=1");
+    expect(shortLinkLevel(pages, 0)).toBe("#level=0");
+    // The lowest storey, nothing picked, All, and a plan of one storey: today's link, byte for byte.
+    expect(shortLinkLevel(pages, -1)).toBe("");
+    expect(shortLinkLevel(pages, undefined)).toBe("");
+    expect(shortLinkLevel(pages, null)).toBe("");
+    expect(shortLinkLevel(undefined, undefined)).toBe("");
+  });
+
+  it("updateHash puts the storey after the plan and before the flags, read at the write (RM9.352)", async () => {
+    const writes: string[] = [];
+    vi.stubGlobal("window", { history: { replaceState: (_s: unknown, _t: string, h: string) => writes.push(h) } });
+    try {
+      let level: number | null | undefined = 1;
+      const pending = updateHash(SRC, true, true, () => level);
+      level = 2;
+      await pending;
+      expect(writes[0]).toBe(`${await encodeSrc(SRC)}&level=2&3d&edit`);
+      for (level of [null, undefined]) await updateHash(SRC, false, false, () => level);
+      expect(writes.slice(1)).toEqual([await encodeSrc(SRC), await encodeSrc(SRC)]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("round-trips basement and zero, falls back on deletion, and hides the note for one page", () => {

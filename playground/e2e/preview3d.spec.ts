@@ -253,7 +253,7 @@ test.describe("3D preview tab follows the editor", () => {
     const hash = await shareHash(src);
     await page.goto(`/${hash}&level=2&3d&edit`);
     await waitFor3d(page);
-    expect(new URL(page.url()).hash).toBe(`${hash}&3d&edit`);
+    expect(new URL(page.url()).hash).toBe(`${hash}&level=2&3d&edit`);
     await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "L2");
     await page.locator("#tab-preview").click();
     await expect(page.locator('#storeys button[aria-pressed="true"]')).toHaveText("L2");
@@ -2009,6 +2009,11 @@ test.describe("startup chunks", () => {
     expect(paths.compiler, "the shared walk's compiler is the compiler chunk").toBe(compiler);
     expect(paths.startup, "the shared walk's startup set is this one").toEqual(startup);
     const { compilerPath } = paths;
+    // Card RM9.285: `describe()`'s chunk loads with the compiler on every render, so the walk counts it.
+    const describes = one(/^describe-[\w-]{8}\.js$/, "one describe chunk");
+    expect(paths.describe, "the shared walk's describe() is the describe chunk").toBe(describes);
+    expect(compilerPath, "the compiler path counts describe()'s chunk").toContain(describes);
+    expect(reach([compiler]), "the compiler does not import describe()").not.toContain(describes);
 
     // The `import()`s a visit makes on its first use, or when idle (main.ts `up`): the compiler
     // and the example sources and samples (the gallery), and the header actions once the
@@ -2019,9 +2024,11 @@ test.describe("startup chunks", () => {
     const mainTs = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "main.ts"), "utf8");
     const entryDynamic = imports(scripts[0] as string, DYNAMIC);
     // The compile job and its worker (card MP6) load with the compiler, so they are a boot import too.
-    const boot = ["compiler", "examples", "samples", "actions", "compile-worker"].map((name) => {
+    const boot = ["compiler", "describe-core", "examples", "samples", "actions", "compile-worker"].map((name) => {
       expect(mainTs, `main.ts imports ./${name}.js on first use`).toContain(`import("./${name}.js")`);
-      const found = entryDynamic.filter((f) => new RegExp(`^assets/${name}-[\\w-]+\\.js$`).test(f));
+      // The door's chunk is the `describe` group's (vite.config.js).
+      const chunk = name === "describe-core" ? "describe" : name;
+      const found = entryDynamic.filter((f) => new RegExp(`^assets/${chunk}-[\\w-]+\\.js$`).test(f));
       expect(found, `the built entry imports one ${name} chunk dynamically`).toHaveLength(1);
       return found[0] as string;
     });
@@ -2145,10 +2152,14 @@ test.describe("startup chunks", () => {
     const embedChunk = embedPath.find((f) => /^assets\/embed-[\w-]+\.js$/.test(f)) as string;
     expect(imports(embedChunk, DYNAMIC), "the embed imports error-card.js dynamically").toContain(errorCard);
     expect(embedPath, "the error card is not on the embed path").not.toContain(errorCard);
+    // Card RM9.285: the embed draws and never describes, so describe()'s chunk is not on its path.
+    expect(embedPath, "describe() is not on the embed path").not.toContain(describes);
     const cardReach = reach([errorCard]);
     const firstUseAndEmbed = [...firstUseOrBooted, ...embedPath];
     // Check each string on the path that uses it too, so removing or renaming a marker fails.
     const sentinels: [string, string, readonly string[], readonly string[]][] = [
+      ["src/describe.ts", "this build has no reader of", reach([workerChunk]), embedPath],
+      ["src/analyze/gross-area.ts", "exterior-ring-subdivided", reach([workerChunk]), embedPath],
       ["src/backends/error-svg.ts", "could not render", cardReach, firstUseAndEmbed],
       ["src/error-catalog-fixes.ts", "alongside `units`/`north`", cardReach, [...compilerPath, ...embedPath]],
       ["src/lint/rules/circulation-facts.ts", "the bottleneck is the", lintReach, firstUseAndEmbed],
