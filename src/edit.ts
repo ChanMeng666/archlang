@@ -1,6 +1,8 @@
 /**
- * Replace a root room's literal width or its named integer binding, checking both drafts against the compiler.
- * The edit's step meter pays for text passes, copies, tokens and node visits before the work.
+ * Replace a root room's literal width or its named integer binding, checking both drafts against the compiler
+ * and then once against each other with `impact`, whose verdict on the requested locks decides the edit.
+ * The edit's step meters pay for text passes, copies, tokens, node visits, locks and report rows before the
+ * work. The comparison runs outside them, under its own.
  */
 import type { FloorClause, LetNode, PlanNode, RoomNode, Statement } from "./ast.js";
 import { compile } from "./compile.js";
@@ -9,8 +11,10 @@ import type { Diagnostic, Span } from "./diagnostics.js";
 import { chargeSteps, type Expr, withStepMeter } from "./expr.js";
 import { Data } from "./fix-apply.js";
 import { idSpanOf } from "./id-spans.js";
+import { impact, type ImpactReport } from "./impact.js";
+import { geometryChange } from "./impact-geometry.js";
 import { utf8ByteLength } from "./input-limit.js";
-import { resolve, type ResolvedPlan, type RRoom } from "./ir.js";
+import { drawnView, resolve, type ResolvedPlan, type RRoom, type RWall } from "./ir.js";
 import { lex, type Token } from "./lexer.js";
 import { MODEL_RANGE_MM } from "./num-format.js";
 import { siteBlock } from "./site-block.js";
@@ -20,7 +24,23 @@ export interface EditRequest {
   set: string;
   old: string;
   via?: string;
+  /** Written ids that must not change, in any order. Omit it for no lock: an empty list is refused.
+   *  A room's lock covers its outline only, never the doors, windows or furniture in it: name those too. */
+  lock?: readonly string[];
 }
+
+/** What became of each requested id, deduplicated and in the order asked for. "Unchanged" is about
+ *  geometry: a new label is no change. `impact.lock` says how one changed or why it was not checked. */
+type LockColumns =
+  | { requested: false }
+  | {
+      requested: true;
+      /** The comparison ran to its end. When false every id is in `unchecked`. */
+      checked: boolean;
+      unchanged: string[];
+      changed: string[];
+      unchecked: string[];
+    };
 
 type Side = "parent" | "candidate";
 interface ParameterRead {
@@ -29,11 +49,12 @@ interface ParameterRead {
   line: number;
   /** `unknown`: the name is written there, but no walk of the syntax tree reached it. */
   kind: Statement["kind"] | "axes" | "site" | "height" | "clear" | "unknown";
-  /** Eligible for an element row in impact.changed/held. A particular change may still be silent. */
+  /** impact shows what changing it does to its statement. In a refusal without `impact` nothing was
+   *  compared yet: it is then the kind of read that impact has a row for. */
   reported: boolean;
 }
 
-type Refusal = {
+type Rejection = {
   ok: false;
   written: false;
   reason:
@@ -58,32 +79,43 @@ type Refusal = {
     | "unchanged"
     | "grid-snapped"
     | "compile-error"
+    | "empty-lock"
+    | "invalid-lock"
+    | "comparison-failed"
+    | "lock-changed"
+    | "lock-unchecked"
+    | "unreported-wall"
     | "step-limit";
   parameter?: string;
+  /** `unreported-wall`: the wall that changed. impact.changed does not say so, or not how. */
+  wall?: string;
   reads?: ParameterRead[];
   line?: number;
   side?: Side;
   diagnostics?: Diagnostic[];
 };
 
-export type EditResult =
-  | Refusal
-  | {
-      ok: true;
-      written: false;
-      target: { room: string; field: "size.w"; via?: string };
-      reads?: ParameterRead[];
-      /** Half-open [start, end) in the parent's UTF-8 bytes. Diagnostics keep their own coordinates. */
-      span: { start: number; end: number };
-      span_unit: "utf8-byte";
-      old: string;
-      replacement: string;
-      source: string;
-      before_mm: number;
-      after_mm: number;
-    };
+interface Draft {
+  ok: true;
+  written: false;
+  target: { room: string; field: "size.w"; via?: string };
+  reads?: ParameterRead[];
+  /** Half-open [start, end) in the parent's UTF-8 bytes. Diagnostics keep their own coordinates. */
+  span: { start: number; end: number };
+  span_unit: "utf8-byte";
+  old: string;
+  replacement: string;
+  source: string;
+  before_mm: number;
+  after_mm: number;
+}
 
-function refuse(reason: Refusal["reason"]): Refusal {
+/** A refusal carries no patch and no new source. Its `impact` is there once the two drafts were compared. */
+export type EditResult =
+  | (Rejection & { impact?: ImpactReport; locks: LockColumns })
+  | (Draft & { impact: ImpactReport; locks: LockColumns });
+
+function refuse(reason: Rejection["reason"]): Rejection {
   return { ok: false, written: false, reason };
 }
 
@@ -163,16 +195,26 @@ function parameterReads(
   binding: LetNode,
   widthStart: number,
   tokens: Token[],
-): ParameterRead[] | undefined {
+): Pick<Location, "reads" | "walls"> | undefined {
   chargeSteps(2 * (ir.elements.length + ir.walls.length));
   const rows = new Map<number, string>();
   for (const e of ir.elements) {
     if (e.span && e.kind !== "wall" && e.kind !== "walls") rows.set(e.span.start, e.kind);
   }
-  for (const w of ir.walls) if (w.span && !w._derived) rows.set(w.span.start, "wall");
+  const wallIds = new Map<number, string[]>();
+  for (const w of ir.walls) {
+    if (!w.span || w._derived) continue;
+    rows.set(w.span.start, "wall");
+    const ids = wallIds.get(w.span.start);
+    if (ids) ids.push(w.id);
+    else wallIds.set(w.span.start, [w.id]);
+  }
 
   type Kind = ParameterRead["kind"];
   const uses = new Map<number, { kind: Kind; reported: boolean }>();
+  // Reads of the walls that stand, each with the ids its statement made.
+  const wallReads = new Map<number, string[]>();
+  let wall: string[] | undefined;
   let ambiguous = false;
   const matches = (name: string) => {
     chargeSteps(name.length);
@@ -188,7 +230,10 @@ function parameterReads(
       const s = e.span;
       chargeSteps(2 * e.name.length + 1);
       if (!s || s.end - s.start !== e.name.length || source.slice(s.start, s.end) !== e.name) ambiguous = true;
-      else uses.set(s.start, { kind, reported });
+      else {
+        uses.set(s.start, { kind, reported });
+        if (reported && wall) wallReads.set(s.start, wall);
+      }
     }
     // A number cannot be a callee. Even a dormant call makes the binding suspect.
     if (e.t === "call" && matches(e.callee)) ambiguous = true;
@@ -220,6 +265,7 @@ function parameterReads(
     if (s !== binding && (s.kind === "let" || s.kind === "assign") && matches(s.name)) ambiguous = true;
     if (s.kind === "for" && matches(s.varName)) ambiguous = true;
     const reported = !!s.span && rows.get(s.span.start) === s.kind;
+    wall = reported && s.kind === "wall" ? wallIds.get(s.span!.start) : undefined;
     const read = (e: Expr) => visit(e, s.kind, reported);
     // Avoid spreading an unbounded argument list into the cursor's sink.
     if (s.kind === "instance" || s.kind === "place") {
@@ -297,6 +343,7 @@ function parameterReads(
   // reads and counts lines and bytes, with disjoint slices even for many uses.
   chargeSteps(3 * source.length + 2 * uses.size + binding.name.length);
   const reads: ParameterRead[] = [];
+  const walls: Location["walls"] = new Map();
   const length = utf8ByteLength(binding.name);
   let line = 1,
     start = 0,
@@ -307,9 +354,11 @@ function parameterReads(
     if (!use) continue;
     start += utf8ByteLength(source.slice(previous, i));
     previous = i;
+    const ids = wallReads.get(i);
+    if (ids) walls.set(reads.length, ids);
     reads.push({ ...use, line, span: { start, end: start + length } });
   }
-  return reads;
+  return { reads, walls };
 }
 
 interface Location {
@@ -319,12 +368,15 @@ interface Location {
   width: number;
   binding?: Span;
   reads?: ParameterRead[];
-  fail: (reason: Refusal["reason"]) => Refusal;
+  /** For each read (by its index) of a wall that stands: the ids of the walls its statement made. */
+  walls?: Map<number, string[]>;
+  ir: ResolvedPlan;
+  fail: (reason: Rejection["reason"]) => Rejection;
 }
 
-function locate(source: string, id: string, side: Side, via?: string): Location | Refusal {
+function locate(source: string, id: string, side: Side, via?: string): Location | Rejection {
   const { ast, diagnostics, errors } = compile(source, { noCache: true });
-  const fail = (reason: Refusal["reason"]): Refusal => ({ ...refuse(reason), side, diagnostics });
+  const fail = (reason: Rejection["reason"]): Rejection => ({ ...refuse(reason), side, diagnostics });
   if (!ast) return fail("compile-error");
   if (ast.imports.length) return fail("imports");
   chargeSteps(ast.body.length);
@@ -400,11 +452,12 @@ function locate(source: string, id: string, side: Side, via?: string): Location 
       const number = bindingNumber(source, tokens, binding);
       if (!number || !binding.span || binding.span.end > span.start) return fail("expression");
       if (lostExpression(tokens, diagnostics, via)) return fail("ambiguous-parameter");
-      const reads = parameterReads(source, ast, ir, binding, start, tokens);
-      if (!reads) return fail("ambiguous-parameter");
+      const found = parameterReads(source, ast, ir, binding, start, tokens);
+      if (!found?.reads) return fail("ambiguous-parameter");
+      const { reads, walls } = found;
       chargeSteps(reads.length);
       const hidden = reads.find((r) => !r.reported);
-      const reject = (reason: Refusal["reason"]): Refusal =>
+      const reject = (reason: Rejection["reason"]): Rejection =>
         side === "parent" ? { ...fail(reason), parameter: via, reads } : fail(reason);
       if (hidden) return { ...reject("unreported-read"), line: hidden.line };
       return {
@@ -412,6 +465,8 @@ function locate(source: string, id: string, side: Side, via?: string): Location 
         declaration: span,
         binding: binding.span,
         reads,
+        walls,
+        ir,
         span: number,
         width: room.size.w,
         fail: reject,
@@ -421,7 +476,7 @@ function locate(source: string, id: string, side: Side, via?: string): Location 
   }
   if (size.w.t !== "num" || t.num !== size.w.value) return fail("expression");
   if (via !== undefined) return fail("unexpected-via");
-  return { ok: true, declaration: span, span: { start, end: stop }, width: room.size.w, fail };
+  return { ok: true, declaration: span, span: { start, end: stop }, width: room.size.w, ir, fail };
 }
 
 function sameBinding(before: Location, after: Location, byte: number, delta: number): boolean {
@@ -442,12 +497,24 @@ function sameBinding(before: Location, after: Location, byte: number, delta: num
   });
 }
 
-function attempt(current: string, expected: string, request: EditRequest): EditResult {
+function attempt(
+  current: string,
+  expected: string,
+  request: EditRequest,
+  lock: readonly string[] | undefined,
+): Rejection | { draft: Draft; before: Location; after: Location } {
   chargeSteps(current.length + expected.length);
   if (current !== expected) return refuse("changed-draft");
   const { room, old, set, via } = request;
   chargeSteps(current.length + room.length + old.length + set.length + (via?.length ?? 0));
   if ([current, room, old, set, via ?? ""].some((s) => /[\uD800-\uDFFF]/u.test(s))) return refuse("invalid-text");
+  if (lock) {
+    if (!lock.length) return refuse("empty-lock");
+    for (const id of lock) {
+      chargeSteps(id.length + 1);
+      if (/[\uD800-\uDFFF]/u.test(id)) return refuse("invalid-text");
+    }
+  }
   // Before the old number: `old` for another field would otherwise read as a changed width.
   if (!set.startsWith("size.w=")) return refuse("unsupported-field");
   const before = locate(current, room, "parent", via);
@@ -474,7 +541,7 @@ function attempt(current: string, expected: string, request: EditRequest): EditR
   data.replaceRange(start, end, replacement);
   const source = data.render();
   const after = locate(source, room, "candidate", via);
-  const rejected = (failure: Refusal): Refusal =>
+  const rejected = (failure: Rejection): Rejection =>
     before.reads ? { ...failure, parameter: via, reads: before.reads } : failure;
   if (!after.ok) return rejected(after);
   if (
@@ -489,7 +556,7 @@ function attempt(current: string, expected: string, request: EditRequest): EditR
   chargeSteps(2 * start);
   const byte = utf8ByteLength(current.slice(0, start));
   if (!sameBinding(before, after, byte, delta)) return rejected(after.fail("ambiguous-parameter"));
-  return {
+  const draft: Draft = {
     ok: true,
     written: false,
     target: { room, field: "size.w", ...(via !== undefined ? { via } : {}) },
@@ -502,9 +569,118 @@ function attempt(current: string, expected: string, request: EditRequest): EditR
     before_mm: before.width,
     after_mm: after.width,
   };
+  return { draft, before, after };
 }
 
+/** Without its elements compared, an empty `changed` proves nothing, even in a report that is `ok`. */
+const compared = (report: ImpactReport): boolean => report.ok && report.coverage.elements.status === "compared";
+
+/** Sort the requested ids by impact's own verdict. Nothing it left unread counts as unchanged. */
+function lockColumns(ids: readonly string[] | undefined, report?: ImpactReport): LockColumns {
+  if (!ids) return { requested: false };
+  const lock = report && compared(report) ? report.lock : undefined;
+  const out = { requested: true as const, checked: false, unchanged: [], changed: [], unchecked: [...ids] };
+  if (!lock?.checked) return out;
+  chargeSteps(2 * ids.length + lock.violations.length + lock.refused.length);
+  const changed = new Set(lock.violations.map((v) => v.id));
+  const refused = new Set(lock.refused.map((v) => v.id));
+  return {
+    ...out,
+    checked: true,
+    unchanged: ids.filter((id) => !changed.has(id) && !refused.has(id)),
+    changed: ids.filter((id) => changed.has(id)),
+    unchecked: ids.filter((id) => refused.has(id)),
+  };
+}
+
+// The authored walls that changed without impact saying so, in parent order. It has no row for a wall that
+// moved by 10 mm or less or is to be demolished, and never says that a height or a hatch changed. Read
+// each wall as its lock would, however its position is written.
+function unreportedWalls(before: ResolvedPlan, after: ResolvedPlan, report: ImpactReport): Map<string, RWall> {
+  const was = drawnView(before).walls;
+  const now = drawnView(after).walls;
+  chargeSteps(2 * (was.length + now.length) + report.changed.length);
+  const rows = new Set<string | undefined>();
+  for (const row of report.changed) if (row.kind === "wall") rows.add(row.id);
+  const next = new Map(now.map((w) => [w.id, w]));
+  const out = new Map<string, RWall>();
+  for (const a of was) {
+    if (a._derived) continue;
+    const b = next.get(a.id);
+    const unsaid = b && (a.height !== b.height || a.hatchScale !== b.hatchScale || a.hatchAngle !== b.hatchAngle);
+    if (unsaid || (!rows.has(a.id) && (!b || geometryChange(a, b)))) out.set(a.id, a);
+  }
+  return out;
+}
+
+function lineOf(source: string, at: number): number {
+  chargeSteps(at);
+  let line = 1;
+  for (let i = 0; i < at; i++) if (source[i] === "\n") line++;
+  return line;
+}
+
+/** The most text impact builds for one lock it cannot check, besides the id it repeats. */
+const LOCK_TEXT = 400;
+
+/**
+ * Change one room's centreline width in `current`, which must be the text `expectedSource` it was
+ * chosen from. Returns the new source with impact's report on the pair, or a refusal without one.
+ */
 export function edit(current: string, expectedSource: string, request: EditRequest): EditResult {
-  const result = withStepMeter(0, () => attempt(current, expectedSource, request));
-  return "signal" in result ? refuse("step-limit") : result.value;
+  // Linear in a list the caller already holds. Every answer names these ids, a stopped edit's too.
+  // A JavaScript caller can pass anything: a bare string would otherwise be read as one id per letter.
+  const asked: unknown = request.lock;
+  const listed: unknown[] | undefined = Array.isArray(asked) ? [...new Set(asked)] : undefined;
+  if (asked !== undefined && !listed?.every((id) => typeof id === "string")) {
+    return { ...refuse("invalid-lock"), locks: lockColumns([]) };
+  }
+  const ids = listed as string[] | undefined;
+  const none = (rejection: Rejection): EditResult => ({ ...rejection, locks: lockColumns(ids) });
+  const tried = withStepMeter(0, () => attempt(current, expectedSource, request, ids));
+  if ("signal" in tried) return none(refuse("step-limit"));
+  if (!("draft" in tried.value)) return none(tried.value);
+  const { draft, before, after } = tried.value;
+  const paid = withStepMeter(0, () => {
+    for (const id of ids ?? []) chargeSteps(LOCK_TEXT + 3 * id.length);
+  });
+  if ("signal" in paid) return none(refuse("step-limit"));
+
+  // Outside the meters above, so this is the report the same call gives on its own.
+  const report = impact(current, draft.source, ids ? { lock: ids } : {});
+  const judged = withStepMeter(0, (): EditResult => {
+    const locks = lockColumns(ids, report);
+    const silent = unreportedWalls(before.ir, after.ir, report);
+    // Every read of a wall statement answers for all the walls it made. Its reads share one list.
+    const said = new Map<string[], boolean>();
+    chargeSteps(draft.reads?.length ?? 0);
+    const reads = draft.reads?.map((read, i) => {
+      const made = before.walls?.get(i);
+      if (!made) return read;
+      let all = said.get(made);
+      if (all === undefined) {
+        chargeSteps(made.length);
+        all = !made.some((id) => silent.has(id));
+        said.set(made, all);
+      }
+      return all ? read : { ...read, reported: false };
+    });
+    const reject = (reason: Rejection["reason"], more: Partial<Rejection> = {}): EditResult => ({
+      ...refuse(reason),
+      ...(reads ? { parameter: draft.target.via, reads } : {}),
+      ...more,
+      impact: report,
+      locks,
+    });
+    if (!compared(report)) return reject("comparison-failed");
+    if (locks.requested) {
+      if (locks.changed.length) return reject("lock-changed");
+      if (locks.unchecked.length) return reject("lock-unchecked");
+    }
+    for (const [wall, { span }] of silent) {
+      return reject("unreported-wall", { wall, ...(span ? { line: lineOf(current, span.start) } : {}) });
+    }
+    return { ...draft, ...(reads ? { reads } : {}), impact: report, locks };
+  });
+  return "signal" in judged ? none(refuse("step-limit")) : judged.value;
 }
