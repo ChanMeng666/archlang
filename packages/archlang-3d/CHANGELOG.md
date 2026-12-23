@@ -198,6 +198,13 @@
   It skips visibility comparisons for wall tops proved hidden under one slope. A refusal, whether in the
   geometry or while placing labels, names lower storeys and walls with an explicit `height` when either
   makes at least a tenth of the count.
+- A roof plan draws every outer wall of a building that touches nothing, such as a shed apart from the house with no
+  `roof` of its own (#1734, reported and fixed by SunboX). It was missing from the sheet, and no note said so. Its
+  walls are now solid lines, and the sheet says that part of the building has no roof.
+- A roof plan compares each edge of the outer walls only with what that edge's own box reaches, no longer with
+  everything that touches the whole outline (#1734, from SunboX's patch). Larger houses are drawn within the same work
+  limit: the 20 cellar walls with a dormer cost 595,572 looks in place of 2,791,084. A sheet that was drawn before
+  is unchanged.
 
 ## [0.13.0] - 2026-12-23
 

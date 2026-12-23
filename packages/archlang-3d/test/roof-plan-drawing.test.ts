@@ -376,7 +376,7 @@ function placedSheet(source: string, transform: string) {
 describe("labels on their own surfaces", () => {
   const narrow = `plan "Narrow strip" {
     units mm
-    wall id=shell exterior thickness 200 { (-9000,9000) (-6000,9000) (-6000,11000) (-9000,11000) close }
+    wall id=shell exterior thickness 200 { (-3500,500) (-1500,500) (-1500,2500) (-3500,2500) close }
     roof polygon (0,0) (6000,0) (6000,3000) (0,3000) rise down pitch 10 eaves 3000
     roof polygon (-4000,-3000) (6000,-3000) (6000,0) (-4000,0) rise up pitch 5 eaves 2500
     roof polygon (-500,50) (6500,50) (6500,3500) (-500,3500) rise down pitch 45 eaves 2943
@@ -441,6 +441,27 @@ describe("labels on their own surfaces", () => {
     expect((centre - top) * s.denom).toBeGreaterThan(3000);
     expect((centre - top) * s.denom).toBeLessThan(3130);
   });
+
+  it("a small building far from the three roofs is drawn, and the smaller scale leaves out +3.000 (RM9.462)", () => {
+    const far = narrow.replace(
+      "(-3500,500) (-1500,500) (-1500,2500) (-3500,2500)",
+      "(-9000,9000) (-6000,9000) (-6000,11000) (-9000,11000)",
+    );
+    expect(far).not.toBe(narrow);
+    const { rp, d } = drawSource(far);
+    // Its outer wall face, 100 out from the wall's line, whole and under no roof.
+    const ends = rp.wallFaces.filter((f) => !f.under).flatMap((f) => [f.a, f.b]);
+    expect(ends).toHaveLength(8);
+    expect(new Set(ends.map(String))).toEqual(
+      new Set(["-9100000,8900000", "-5900000,8900000", "-5900000,11100000", "-9100000,11100000"]),
+    );
+    const sheet = readSheet(d.svg);
+    expect(sheet.lines.filter((l) => l.name === "wall-face-open")).toHaveLength(4);
+    expect(sheet.denom).toBe(100);
+    expect(sheet.texts.map((t) => t.text)).not.toContain("+3.000");
+    expect(d.notes.map((n) => n.en)).toContain("Labels omitted for lack of space: 3.");
+    expect(sheet.texts.some((t) => t.text.includes("Labels omitted for lack of space: 3."))).toBe(true);
+  }, 30_000);
 
   it("omits the figure when only the neighbouring roofs have room", () => {
     const r = drawView(narrow.replace("2943", "2999"), { kind: "roof-plan" });
@@ -711,8 +732,8 @@ describe("roof window outlines", () => {
   );
 
   it("charges both the touching pair and the clipping of a partly covered window", () => {
-    expect(drawSource(adjacent()).rp.looks).toBe(472);
-    expect(drawn("window-covered").rp.looks).toBe(5886);
+    expect(drawSource(adjacent()).rp.looks).toBe(484);
+    expect(drawn("window-covered").rp.looks).toBe(5290);
   });
 
   it.each(["", "mirror x", "rotate 90"])(
@@ -1276,8 +1297,24 @@ describe("the low cellar walls of #1734", () => {
     expect(lower.lowerFaces).toBe(bare.rp.looks - roofPlanLooks(bare.scene));
   });
 
-  it("still refuses 20 oblique walls and names the work on lower storeys", () => {
-    const r = drawView(cellar(20, 100), { kind: "roof-plan" }, { world: WORLD });
+  it("draws 20 slightly turned walls, whose tops are each compared, as the cellar without them", () => {
+    const bare = drawSource(cellar(0));
+    const full = drawSource(cellar(20, 100));
+    expect(full.rp).toEqual({ ...bare.rp, looks: full.rp.looks });
+    expect(full.d.svg).toBe(bare.d.svg);
+    // Refused at 2,135,436 while every edge was compared with all that met its whole outline.
+    expect(full.rp.looks).toBe(546_524);
+  });
+
+  /** Long oblique walls side by side: the box of each edge reaches every other wall. */
+  const slanting = (n: number, height: string): string =>
+    Array.from(
+      { length: n },
+      (_, i) => `wall id=s${i} exterior thickness 100${height} { (${600 + i * 200},700) (${3600 + i * 200},7000) }`,
+    ).join("\n    ");
+
+  it("still refuses 12 long oblique walls and names the work on lower storeys", () => {
+    const r = drawView(cellar(0, 0, { below: slanting(12, " height 900") }), { kind: "roof-plan" }, { world: WORLD });
     if (r.ok) throw new Error("expected the full comparison cost");
     expect(r.refusal.code).toBe("E3D_VIEW_TOO_LARGE");
     expect(r.refusal.message).toContain("Lower storeys");
@@ -1308,13 +1345,23 @@ describe("the low cellar walls of #1734", () => {
   ${rows(" height 900")}
 }`;
 
+  it("draws 60 lower walls without a height as the cellar without them", () => {
+    const bare = drawSource(cellar(0));
+    const full = drawSource(cellar(0, 0, { below: rows("") }));
+    expect(full.rp).toEqual({ ...bare.rp, looks: full.rp.looks });
+    expect(full.d.svg).toBe(bare.d.svg);
+    // Refused at 2,125,458 before.
+    expect(full.rp.looks).toBe(155_330);
+  });
+
   it.each([
     ["a lower storey without walls", cellar(0, 0, { above: STACK }).replace(/^ *wall id=c0 .*\n/m, ""), false, false],
     ["one wall proved hidden", cellar(1, 0, { above: STACK }), false, false],
-    ["lower walls without a height", cellar(0, 0, { below: rows("") }), true, false],
+    ["lower walls without a height", cellar(0, 0, { below: slanting(24, "") }), true, false],
     ["walls with a height and no lower storey", single, false, true],
     ["few walls and many labels", cellar(1, 0, { above: spread(600) }), false, false],
-    ["many walls and many labels", cellar(12, 100, { above: spread(300) }), true, true],
+    ["many short walls and many labels", cellar(12, 100, { above: spread(300) }), false, true],
+    ["many walls and many labels", cellar(0, 0, { below: slanting(8, " height 900"), above: spread(300) }), true, true],
   ])(
     "a refusal names lower storeys and explicit heights only where they are a real part of the count: %s",
     (name, src, lower, height) => {
@@ -1323,11 +1370,70 @@ describe("the low cellar walls of #1734", () => {
       expect(r.refusal.code).toBe("E3D_VIEW_TOO_LARGE");
       expect(r.refusal.message.includes(LOWER_TIP)).toBe(lower);
       expect(r.refusal.message.includes(HEIGHT_TIP)).toBe(height);
-      // The last two pass the geometry count and are refused while labels are placed.
+      // The last three pass the geometry count and are refused while labels are placed.
       expect(r.refusal.message.includes("labels and lines")).toBe(name.endsWith("many labels"));
     },
     30_000,
   );
+});
+
+describe("whole houses within the limit (RM9.462)", () => {
+  /** SunboX's small plan with a dormer: 20 cellar walls, and the dormer gives its plane more than four corners. */
+  it("the cellar with 20 walls and a dormer: refused at 2,791,084 before", () => {
+    const src = cellar(20).replace("eaves 2500\n", "eaves 2500 dormer up 4000 8000 eaves 3400 pitch 10\n");
+    const { rp } = drawSource(src);
+    expect(rp.looks).toBe(595_572);
+    expect(rp.wallTops).toEqual([]);
+  });
+
+  /**
+   * An approximation of SunboX's own house, whose source is not published: a cellar and a ground floor with a
+   * 12-cornered outline, an upper floor of a house and a wing, 12 short walls with their own height, and two gable
+   * roofs that meet in valleys.
+   */
+  const house = ({ dormer = "", extra = "" } = {}): string => {
+    const outline = `(0,4400) (3000,4400) (3000,4000) (5900,4000) (5900,0) (11500,0) (11500,11940) (7000,11940)
+      (7000,12300) (4000,12300) (4000,11940) (0,11940) close`;
+    const low = (level: number, n: number, height: number): string =>
+      Array.from({ length: n }, (_, i) => {
+        const [x, y] = [700 + (i % 4) * 2700, 5400 + Math.floor(i / 4) * 2000];
+        return `wall id=t${level}_${i} exterior thickness 200 height ${height} { (${x},${y}) (${x + 1000},${y}) }`;
+      }).join("\n    ");
+    return `plan "Three storeys" {
+  units mm
+  level 0 "Cellar" height 2450 slab 200 {
+    wall id=c0 exterior thickness 400 { ${outline} }
+    ${low(0, 5, 900)}
+  }
+  level 1 "Ground floor" height 2700 slab 250 {
+    wall id=g0 exterior thickness 420 { ${outline} }
+    ${low(1, 4, 1100)}
+  }
+  level 2 "Upper floor" height 2570 slab 250 {
+    wall id=main exterior thickness 420 { (0,4400) (11500,4400) (11500,11940) (0,11940) close }
+    wall id=wing exterior thickness 420 { (5900,0) (11500,0) (11500,4400) (5900,4400) close }
+    ${low(2, 3, 1000)}
+    ${extra}
+    roof overhang 400 wall main ridge x pitch 37 eaves 1250${dormer}
+    roof overhang 350 wall wing ridge y pitch 20 eaves 2550
+  }
+}`;
+  };
+  it.each([
+    ["two gable roofs", house(), 5_181_710, 1_161_252],
+    [
+      "and a lean-to over the entrance",
+      house({ extra: "roof polygon (1000,2600) (2900,2600) (2900,3790) (1000,3790) rise down pitch 10 eaves 2300" }),
+      5_394_485,
+      1_182_473,
+    ],
+    ["and a dormer", house({ dormer: " dormer up 1500 4500 eaves 3200 pitch 10" }), 7_091_961, 1_535_149],
+  ])("a house of three storeys, %s", (_, src, before, looks) => {
+    expect(before).toBeGreaterThan(MAX_VIEW_LOOKS);
+    const { rp } = drawSource(src);
+    expect(rp.looks).toBe(looks);
+    expect(rp.lines.some((l) => l.kind === "valley")).toBe(true);
+  });
 });
 
 describe("the roof plan datum above a cellar (#1734)", () => {
