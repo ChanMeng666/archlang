@@ -933,7 +933,7 @@ export interface ClearWall {
 /**
  * Whether `piece`, one of a wall's `free` pieces, would stand up alone past the storey above: a post at a corner of
  * the storey above, where its two walls are cut off square and the wall below turns round them. With the free pieces
- * it adjoins it is small, all of the walls round it stays down, and it is not the last of a wall that ends past the
+ * it adjoins it is small, all of the walls round it stays down, and it is not the last of one wall that ends past the
  * storey above: that meets the part under it along one line, from the one face to the other. `walls` are those near
  * it, its own first. `pay` is asked before each reading of their edges with the number of them; once it refuses,
  * nothing is a post.
@@ -962,6 +962,7 @@ export function isPost(piece: Polygon, walls: readonly ClearWall[], pay: (n: num
   /** The edges of the group along a wall that stays down, and those on the walls' outer faces. */
   const [joint, faces]: [Array<readonly [Pt, Pt]>, Array<readonly [Pt, Pt]>] = [[], []];
   const group = new Set([piece]);
+  let ofTwo = false;
   for (const own of group) {
     if (own.holes?.length) return false;
     const turn = Math.sign(area2(own.outer));
@@ -977,9 +978,11 @@ export function isPost(piece: Polygon, walls: readonly ClearWall[], pay: (n: num
         if (!here.some((w) => w.plan.some((p) => within(q, p)))) bare = true;
         else if (here.some((w) => w.down.some((p) => within(q, p)) && w.plan.some((p) => within(q, p)))) joined = true;
         else {
-          const next = here.flatMap((w) => w.free).find((p) => within(q, p));
+          const on = here.find((w) => w.free.some((p) => within(q, p)));
+          const next = on?.free.find((p) => within(q, p));
           if (!next) return false;
           group.add(next);
+          ofTwo ||= on !== here[0];
         }
       }
       if (joined) joint.push(e);
@@ -989,7 +992,8 @@ export function isPost(piece: Polygon, walls: readonly ClearWall[], pay: (n: num
   }
   const [first] = joint;
   if (!first) return false;
-  if (joint.some((e) => apart(way(e), way(first)))) return true;
+  // Pieces of two walls are at a corner, whichever way the storey above ends there.
+  if (ofTwo || joint.some((e) => apart(way(e), way(first)))) return true;
   // All along one line: the faces that end on it are the two of a wall that ends here, or meet at its corner.
   const near5 = (a: Pt, b: Pt): boolean => Math.hypot(a[0] - b[0], a[1] - b[1]) <= SAME_POINT_UM;
   const ends = faces.filter((f) => joint.some((j) => f.some((p) => j.some((q) => near5(p, q))))).map(way);

@@ -323,6 +323,33 @@ describe("beside a dormer's side", () => {
     }
   });
 
+  it("no board stands in a chimney's flue, and over a chimney that ends below the roof it goes on", () => {
+    // Card RM9.440. The stack stands across the dormer's side at x 2000; the flue is what its walls leave.
+    for (const side of ["up", "down"] as const)
+      for (const [t, height] of [
+        [100, 1900],
+        [100, 2350],
+        [60, 2400],
+        [150, 6000],
+      ] as const) {
+        const y = (v: number) => (side === "up" ? v : 7000 - v);
+        const ring = `(1750,${y(450)}) (2250,${y(450)}) (2250,${y(950)}) (1750,${y(950)})`;
+        const mesh = buildMesh(
+          sceneOf(
+            attic(`wall id=ch partition thickness ${t} height ${height} { ${ring} close }
+    ${GABLE}${DORMER.replace("up", side)}`),
+          ),
+        );
+        const boards = nodeOf(mesh, "L1/roof:roof_1:cheek").shells;
+        const at = (z: number) =>
+          [1990, 2010].some((x) => boards.some((s) => inside(s, [x * 1000, z * 1000 + 3, y(700) * 1000])));
+        // The two undersides over (2000, 700) are at 2160 and 2640 mm.
+        for (let z = 1700; z < Math.min(height, 2700); z += 20) expect(at(z), `${side}, ${height}, ${z}`).toBe(false);
+        if (height < 2600) expect(at(Math.max(height, 2300) + 60), `${side}, ${height}`).toBe(true);
+        expect(checkShells(mesh).ok).toBe(true);
+      }
+  });
+
   it("a side on a wing's eaves line is closed up to the wing's roof where that is the higher", () => {
     // Card RM9.440. The two undersides cross on the way in for the first and the last.
     for (const t of [200, 300, 400])
@@ -436,6 +463,17 @@ describe("where no dormer is built", () => {
     expect(rows(mesh, "roof-dormer-from-planes")).toEqual([]);
     expect(scene.levels[0]!.roofs[0]!.planes).toEqual(plain.levels[0]!.roofs[0]!.planes);
     expect(mesh.nodes).toEqual(buildMesh(plain).nodes);
+  });
+
+  it("an opening beside a dormer is counted with it, as far as its trim reaches", () => {
+    // Card RM9.440: the cut ends `gap` mm short of the dormer's side at x 2000, and its casing up to 110 mm past that.
+    const work = (gap: number) => {
+      const level = sceneOf(attic(`${GABLE}${DORMER}\n door id=d on shell at ${1550 - gap} width 900`)).levels[0]!;
+      return dormerWork(level.roofs[0]!, [level]);
+    };
+    expect(work(50)).toBe(work(-100));
+    expect(work(100)).toBe(work(-100));
+    expect(work(150)).toBeLessThan(work(-100));
   });
 
   it("walls marked demolished are counted, and so is a storey the roof rises past without being carried onto it", () => {

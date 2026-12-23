@@ -21,6 +21,9 @@ const LINES = 8;
 /** The pieces of an opening's trim that ask for the wall's top over them: the cut itself, the whole reach, two legs and a head, two horns each for a sill and two boards. */
 const TRIM_READS = 11;
 
+/** How far (µm) a casing may reach past its cut: its greatest width and its proud face, rounded up. */
+export const CASING_REACH_UM = 110_000;
+
 const cornersOf = (p: Polygon): number => (p.holes ?? []).reduce((n, h) => n + h.length, p.outer.length);
 
 type Box = [number, number, number, number];
@@ -59,12 +62,13 @@ export function dormerWork(
   const boxes = planes.flatMap((p) => (p.dormer ? [boxOf(p.ring)] : []));
   const whole = boxOf(planes.flatMap((p) => p.ring));
   let work = c * c;
-  const read = (p: Polygon, follows: boolean, times = 1): void => {
+  const read = (p: Polygon, follows: boolean, times = 1, past = 0): void => {
     if (work > left) return;
     const v = cornersOf(p);
     work += times * (v + c) ** 2;
     if (!follows) return;
-    const own = boxOf(p.outer);
+    const [x0, y0, x1, y1] = boxOf(p.outer);
+    const own: Box = [x0 - past, y0 - past, x1 + past, y1 + past];
     if (!meets(own, whole)) return;
     const d = boxes.reduce((n, b) => n + (meets(own, b) ? 1 : 0), 0);
     const cells = (v + 2 * LINES * (d + 1)) * 3 * (d + 2);
@@ -74,7 +78,8 @@ export function dormerWork(
     if (work > left) return;
     for (const w of lv.walls) for (const p of [...w.footprint, ...w.body]) read(p, true);
     for (const w of lv.demolished ?? []) for (const p of w.body) read(p, true);
-    for (const o of lv.openings) read({ outer: o.cut }, true, 1 + TRIM_READS);
+    // The trim is under a dormer the cut itself is only beside.
+    for (const o of lv.openings) read({ outer: o.cut }, true, 1 + TRIM_READS, CASING_REACH_UM);
     for (const { at, size } of lv.columns)
       read(
         {

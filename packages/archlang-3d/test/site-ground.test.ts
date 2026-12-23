@@ -17,6 +17,8 @@ import {
   validateScene3D,
   viewMesh,
 } from "../src/index.js";
+import { where } from "../src/mesh/extrude.js";
+import { onSurface } from "../src/mesh/site-ground.js";
 import { openEdges, replayPayload, signedVolume, writeGlb } from "../src/node.js";
 import { sha256 } from "../../../test/helpers/digest.js";
 import { EXAMPLES_LIST, STRESS_PLANS, WORLD } from "./corpus.js";
@@ -552,4 +554,52 @@ describe("a plan that writes no `ground`", () => {
     // The examples with something outdoors on their lowest storey.
     expect(moved).toBeGreaterThanOrEqual(3);
   }, 60_000);
+});
+
+describe("points on a surface of many corners (card RM9.440)", () => {
+  /** A deck with `n` teeth, 50 mm wide and 1 m long, along x, and turned by the 3-4-5 triangle. */
+  const comb = (n: number, turned: boolean): Pt[] => {
+    const ring: Pt[] = [[0, -2_000_000]];
+    ring.push([n * 100_000, -2_000_000]);
+    for (let i = n - 1; i >= 0; i--)
+      for (const [x, y] of [
+        [i * 100_000 + 100_000, -500_000],
+        [i * 100_000 + 50_000, -500_000],
+        [i * 100_000 + 50_000, 500_000],
+        [i * 100_000, 500_000],
+      ] as const)
+        ring.push([x, y]);
+    return turned ? ring.map(([x, y]) => [x * 0.8 - y * 0.6, x * 0.6 + y * 0.8].map(Math.round) as Pt) : ring;
+  };
+
+  it("are answered as the outline's own test answers them, from the few sides beside each", () => {
+    for (const turned of [false, true])
+      for (const n of [3, 40, 1000]) {
+        const ring = comb(n, turned);
+        const on = onSurface(ring);
+        const [xs, ys] = [ring.map((p) => p[0]), ring.map((p) => p[1])];
+        const [x0, y0, x1, y1] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+        let read = 0;
+        const asked = 1500;
+        for (let i = 0; i < asked; i++) {
+          // Over the whole box and past it, by two steps that never fall in with the teeth.
+          const p: Pt = [
+            Math.round(x0 - 1000 + ((i * 0.618034) % 1) * (x1 - x0 + 2000)),
+            Math.round(y0 - 1000 + ((i * 0.754878) % 1) * (y1 - y0 + 2000)),
+          ];
+          expect(
+            on(p, (sides) => {
+              read += sides;
+            }),
+            `${n}, ${p}`,
+          ).toBe(where(p, ring) !== false);
+        }
+        expect(read / asked).toBeLessThan(turned ? 60 : 20);
+        for (const [i, a] of ring.entries()) {
+          const b = ring[(i + 1) % ring.length] as Pt;
+          expect(on(a)).toBe(true);
+          expect(on([Math.round((a[0] + b[0]) / 2), Math.round((a[1] + b[1]) / 2)])).toBe(true);
+        }
+      }
+  });
 });

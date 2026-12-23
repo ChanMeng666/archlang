@@ -245,6 +245,20 @@ describe("roof windows in the built roof", () => {
     }
   });
 
+  it("leaves the roof whole and names every window where the cut is past its limit", () => {
+    const of = (n: number) => `plan "Many" { units mm
+      wall id=shell exterior thickness 200 { (500,500) (61500,500) (61500,14500) (500,14500) close }
+      roof polygon (0,0) (62000,0) (62000,15000) (0,15000) rise up pitch 30 eaves 2500
+      ${Array.from({ length: n }, (_, i) => `roof_window id=w${i} at (${1000 + (i % 75) * 800},${1000 + Math.floor(i / 75) * 1100}) width 500 length 700 roof roof_1`).join("\n")}
+    }`;
+    const { mesh } = built(of(750));
+    expect(roofs(mesh)).toEqual(roofs(built(of(0)).mesh));
+    expect(omitted(mesh)).toEqual(
+      Array.from({ length: 750 }, (_, i) => [`w${i}`, { omitted: "the roof could not be cut there" }]),
+    );
+    expect(frames(mesh)).toBe(0);
+  }, 30_000);
+
   it("names a window that came back in what a section leaves out", () => {
     const source = more(
       fixture("gable"),

@@ -118,6 +118,7 @@ import {
   TRIM_MATERIAL,
   wordFinish,
 } from "../materials.js";
+import { CASING_REACH_UM } from "../scene3d/dormers.js";
 import { GROUND_Z_RULES } from "../scene3d/ground.js";
 import { FLOOR_LIFT_UM, FLOOR_OVERLAP_MIN_UM2, overlapArea } from "../scene3d/overlap.js";
 import type { Assumption, Level, Polygon, Pt, Roof, Scene3D, Stair, Um } from "../scene3d/types.js";
@@ -706,8 +707,6 @@ function defaultRoof(
 const openingCloses = (o: Level["openings"][number], tread: number): boolean =>
   (o.kind === "window" && o.sill > 0) || o.head <= tread;
 
-/** How far (µm) a casing may reach past its cut: its greatest width and its proud face, rounded up. */
-const CASING_REACH_UM = 110 * MM;
 /** A casing over less than this (µm², 1 mm²) of what stands under the slab above only touches it. */
 const TOUCH_UM2 = 1e6;
 /** `ring` with every corner moved {@link CASING_REACH_UM} further from `centre`. */
@@ -3068,9 +3067,15 @@ function levelNodes(
       });
     }
     if (r.planes.some((p) => p.dormer || p.edges.includes("cheek"))) {
+      // A stack's flue is no place for a board: over the stack it is closed as over its walls.
+      const solidPlan = (w: Level["walls"][number]): readonly Polygon[] => {
+        const stack = flueOf(w);
+        if (!stack) return w.footprint;
+        return w.footprint[0]?.holes?.length ? [stack.plan] : [...w.footprint, stack.plan];
+      };
       const walls = lv.walls.map((w) => ({
         id: w.id,
-        plan: w.footprint,
+        plan: solidPlan(w),
         ...(following.has(w.id) ? {} : { top: wallHeight.get(w.id) ?? w.height }),
       }));
       const { shells, left } = cheekBoards(
