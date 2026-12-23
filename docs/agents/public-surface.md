@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 735 exports (247 values, 488 types), 460 flagged (75 values).
+Totals: 741 exports (248 values, 493 types), 464 flagged (75 values).
 
 ## `src/algebra/d4.ts`
 
@@ -111,6 +111,15 @@ Totals: 735 exports (247 values, 488 types), 460 flagged (75 values).
 | `RoomQuantity` | type | none |
 | `WallQuantity` | type | none |
 | `WindowQuantity` | type | none |
+
+## `src/analyze/roof-valleys.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `RoofMeeting` | type | none |
+| `RoofSeam` | type | `test` |
+| `RoofValleys` | type | none |
+| `roofValleys` | value | `test` |
 
 ## `src/analyze/symmetry.ts`
 
@@ -443,6 +452,13 @@ Totals: 735 exports (247 values, 488 types), 460 flagged (75 values).
 | `formatDiagnostic` | value | `src/cli`, `test`, `tools` |
 | `offsetToLineCol` | value | `packages/markdown`, `playground`, `src/cli`, `test` |
 | `strictDiagnostics` | value | `packages/mcp`, `src/cli` |
+
+## `src/diff-roofs.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `RoofChange` | type | none |
+| `RoofWindowChange` | type | none |
 
 ## `src/diff.ts`
 
@@ -1064,7 +1080,7 @@ Totals: 735 exports (247 values, 488 types), 460 flagged (75 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `toScene` | value | `test` |
+| `toScene` | value | `packages/archlang-3d`, `test` |
 
 ## `src/scene.ts`
 

@@ -104,3 +104,16 @@ The spec is at 29,983 characters and its test requires fewer than 30,000, so E a
 ## Step 1 becomes a card
 
 Taken as recommended on 2026-12-23 ([comment on #2100](https://github.com/ChanMeng666/archlang/pull/2100#issuecomment-7973659198)): pair derived walls by geometry when their room names changed, for `diffPlans` and `impact`. The card starts with the list of rows that would change today. That list goes to the owner before any code, and the owner can change this.
+
+### The rows that change, measured
+
+Every room of the 26 import-free examples with `walls from rooms` was renamed, one at a time: 213 comparisons that resolve. A rename moves no wall, so every wall row is false.
+
+| Row | Before | After |
+|---|---|---|
+| `diffPlans` derived wall `removed` | 617 | 0 |
+| `diffPlans` derived wall `added` | 617 | 0 |
+| `diffPlans` opening `rehosted` / `removed` / `added` | 583 / 75 / 75 | the same: the placement as written, or the name of an `open between`, did change |
+| `impact` wall rows and derived openings | 1384 | 150, all of them openings |
+
+**Decided, 2026-12-23**, by the executing session under the owner's delegation of that date (“所有需要我决定的事项，都请你帮我做出最佳决策，然后实施。”), for this list only; the owner can change it. These rows go. A derived wall that no name pairs, pairs by exactly the same centreline in the same category, when it is the only one on each side. No pair made by name changes. A wall both renamed and moved stays `removed` and `added`: nothing proves which wall it was. Partitions without an id are left as they are.

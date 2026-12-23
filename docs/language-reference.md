@@ -5057,17 +5057,34 @@ The returned `PlanDiff` reports:
   `moved` (with its `offset`) / `resized` (centreline length before and after) /
   `rethickened` (thickness before and after; a moved or resized wall carries these too when
   its thickness also changed). An authored wall carries its `id`; a derived one has no id an
-  author can type, so it is named by its rooms (`name`, `derived: true`). A wall placed by
+  author can type, so it is named by its rooms (`name`, `derived: true`). Walls pair by
+  that name first. A derived wall no name pairs, because its rooms were renamed, pairs with the one on
+  the same centreline, so it has no row if it did not move; one renamed and moved is `removed` and
+  `added`. Two rooms that swap names keep the names paired, so their walls are reported. A wall placed by
   relation (derived, or `wall … between`/`around`) that moved or resized while its rooms did
   lists those rooms in `follows`; a derived exterior ring follows every room that changed.
 - **`furniture`** — fixtures `added` / `removed`, by category.
+- **`roofs`** — roofs on **every storey** (each entry carries its `level`), `added` / `removed` /
+  `resized` (another outline: plan area before and after, and the signed mm delta of its outermost
+  line on each side) / `moved` (with its `offset`) / `changed` (the same outline under other
+  planes). Whichever of these differ come as before/after pairs: `fallsBeforeDeg`/`fallsAfterDeg`
+  (the directions the planes fall in, clockwise from up the page), `pitch…Deg`, `eaves…Mm` (the stated
+  eaves height) and `ridge…Mm` (the highest point), both above that storey's finished floor. A roof or roof
+  window marked `status demolish` counts as gone, as a demolished wall does, so marking one is a
+  `removed`, unless a new roof stands in its place: when the two outlines share at least half of the
+  area they cover together, the new roof is compared with the old one. `existing` and `new` are not told apart. A roof's ceiling lining is not compared, nor is any structure under it.
+- **`roofWindows`** — roof windows on every storey, `added` / `removed` / `resized` (`width…Mm`,
+  `length…Mm`) / `rehosted` (`roofBefore` → `roof`) / `moved` (`offset` of the centre in plan).
+- **`roofsOmitted`** — present (`"budget"`) only when the roof comparison ran out of its step
+  budget: the two lists are then empty because nothing was compared.
 - **`circulation`** — per-room walk-distance and bottleneck (pinch) deltas, from the
   [circulation](#circulation) model.
 - **`totals`** — floor area and room count before and after.
 - **`summary`** — human-readable one-line sentences describing each change above: rooms,
   then openings (a re-hosted opening's `… re-hosted: …` and `… joins … → …` lines follow its
   own entry), then furniture, then walls (`Moved the partition between "a" and "b" 500 mm
-  right, following Bed`), then the trailing `Walk to …` block.
+  right, following Bed`), then roofs and roof windows (`Roof roof_1 on level 2: resized (98.4 m² →
+  85.0 m²; top edge +1340 mm)`), then the trailing `Walk to …` block.
 
 **Matching** is by **id**, with two label rules for rooms. An `id` here is the element's
 **resolved id** — the explicit `id=` if you wrote one, otherwise the deterministic auto id
@@ -5082,11 +5099,21 @@ reported under its **after** id (an id change alone is not a change). Circulatio
 pairing, and so does the test of which spaces an opening joins. Walls pair by resolved id too:
 an authored wall by its `id=`, a derived wall by its rooms, and a wall with no `id=` by its
 positional auto id (e.g. `partition_3`), which shifts when a wall is inserted ahead of it. On a multi-storey plan `diffPlans` compares the **lowest storey only**, exactly as
-`describe()`'s top-level `rooms[]` does.
+`describe()`'s top-level `rooms[]` does, except for `roofs` and `roofWindows`: they cover every
+storey, level *n* against level *n* (a plan without `level` blocks against the other's lowest).
+
+**Roofs pair by geometry**, since a `roof` takes no `id=`. Within a storey, in this order: the same outline and planes; the same outline within 10 mm; outlines that
+share at least half of the area they cover together, so a roof whose edge moved by a metre is
+still that roof; and the same outline and planes elsewhere on the storey. An automatic id is never
+read, so a roof inserted ahead of the others is the only one reported (`idBefore` gives a paired roof's
+old id when it changed). Except for exact copies, a roof pairs only when it is the one candidate of its one
+candidate: otherwise it is reported as `removed` and `added`, not guessed at. A roof cut into two halves is
+one `removed` and two `added`. Roof windows pair by an `id=` written on both sides, then the same way by centre, size, host and footprint.
 
 **Noise thresholds** keep sub-perceptual jitter out of the diff: a room counts as *resized* only
 past **0.05 m²** of area drift or **10 mm** on any bbox edge; a circulation change is reported only
-past **250 mm** of walk distance or **50 mm** of pinch width. Differences below these are ignored.
+past **250 mm** of walk distance or **50 mm** of pinch width; a roof's outline, eaves or ridge only past
+**10 mm**, and its pitch or fall direction only past **0.05°**. Differences below these are ignored.
 A room that is measured on one side and blocked by furniture (`circulation.blocked`) or
 unmeasured (`circulation.unmeasured`) on the other — or unmeasured for a different reason — has
 no `circulation` entry, since it has no walk to compare, and is reported as a trailing
