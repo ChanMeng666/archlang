@@ -3427,11 +3427,10 @@ never silently ignored.
 rectangular surface, such as the landing at a front door:
 
 ```
-outdoor id=landing paving at (-1320,990) size 1200x1500 label "Podest"
-        steps down left risers 2 going 300 drop 340
+outdoor id=landing paving at (-1320,990) size 1200x1500 steps down left risers 2 going 300 drop 340
 ```
 
-(One line in a plan; it is wrapped here only for width. The whole clause stands on the surface's own line.)
+The whole clause stands on the surface's own line. It may come before or after `label`.
 
 - `down` or `up` says which way the steps go as you walk off the surface; `<side>` is `top`, `bottom`, `left` or
   `right` **on the page**. In a placed component the side turns and mirrors with the surface.
