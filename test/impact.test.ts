@@ -569,6 +569,38 @@ suite("PS4.2 — held", () => {
     expect(r2.changed.map((c) => `${c.name} ${c.change} ${c.root}`)).toEqual(["a relabeled edited"]);
     expect(r2.held).toEqual([]);
   });
+
+  it.each([
+    ["floor", " floor boards 150 x 1200"],
+    ["uses", " uses kitchen"],
+    ["label position", " at (1000,1000)"],
+  ])("a relabel together with a new %s says so and holds what the other change alone holds (RM9.458)", (_, more) => {
+    const src = (label: string, rest: string) =>
+      plan(`  room id=a at (0,0) size 3000x3000 label "${label}"${rest}
+  room id=b right-of a align top gap 0 size 3000x3000 label "B"
+  furniture id=t table in a anchor top-left size 800x800`);
+    const alone = impact(src("A", ""), src("A", more));
+    const both = impact(src("A", ""), src("Alpha", more));
+    const [row] = both.changed;
+    expect(both.changed).toHaveLength(1);
+    expect([row!.name, row!.change, row!.detail, row!.root]).toEqual([
+      "a",
+      "relabeled",
+      'relabeled "Alpha"; its other fields changed',
+      "edited",
+    ]);
+    expect(both.held.map((h) => h.name)).toEqual(["b", "t"]);
+    expect(both.held).toEqual(alone.held);
+  });
+
+  it("a room relabeled together with another change is held against, never named as why a move happened", () => {
+    const src = (label: string, x: number) =>
+      plan(`  let X = ${x}
+  room id=a at (0,0) size 3000x3000 label "${label}"${label === "A" ? "" : " floor tile"}
+  dim (a.left, X) -> (a.right, X) offset 300`);
+    const dim = impact(src("A", 4000), src("Alpha", 4500)).changed.find((c) => c.kind === "dim")!;
+    expect([dim.why, dim.root]).toEqual([[{ via: "param", name: "X", change: "4000 → 4500" }], "let"]);
+  });
 });
 
 suite("RM9.458 — rooms in a strip say why they changed", () => {
