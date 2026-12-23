@@ -10,7 +10,6 @@ import {
   MeshLambertMaterial,
   Plane,
   Raycaster,
-  Vector2,
   Vector3,
   type PerspectiveCamera,
   type Scene,
@@ -20,6 +19,7 @@ import type { Mesh3D, MeshNode } from "../mesh/types.js";
 import { KIND_PALETTE } from "../materials.js";
 import type { Box, Vec3 } from "./camera.js";
 import { replayGeometry } from "./batches.js";
+import { aimRay, clipToCamera } from "./pick.js";
 import { kept, type Section, sectionFaces } from "./section.js";
 
 export interface InspectionState {
@@ -153,14 +153,6 @@ export function inspectionLayer(
     objects.push(...roofs.filter((m) => m.visible), ...caps);
     return ray.intersectObjects(objects, false).find((h) => kept(state?.section, h.point.toArray()));
   }
-  const forward = new Vector3();
-  function cameraRange() {
-    // Clipping planes are perpendicular to the lens axis. Raycaster distances
-    // are radial, so an off-centre ray travels further before hitting each one.
-    const cosine = camera.getWorldDirection(forward).dot(ray.ray.direction);
-    ray.near = camera.near / cosine;
-    ray.far = camera.far / cosine;
-  }
   function snap(obj: Mesh, x: number, y: number, surface: Vector3, normal: Vector3) {
     const w = canvas.clientWidth,
       h = canvas.clientHeight;
@@ -210,7 +202,7 @@ export function inspectionLayer(
       const to = new Vector3(...point).sub(camera.position);
       const dist = to.length();
       ray.set(camera.position, to.normalize());
-      cameraRange();
+      clipToCamera(ray, camera);
       if ((first()?.distance ?? Infinity) >= dist - 0.5)
         return { point, snap: point === vertex ? ("Endpoint" as const) : ("Edge" as const) };
     }
@@ -233,8 +225,7 @@ export function inspectionLayer(
     focus,
     pick(x, y, mode) {
       if (!state) return;
-      ray.setFromCamera(new Vector2(2 * x - 1, 1 - 2 * y), camera);
-      cameraRange();
+      aimRay(ray, camera, x, y);
       const hit = first();
       if (!hit) return;
       const key = hit.object.name;

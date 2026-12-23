@@ -23,6 +23,31 @@ export const GROUND_Z_TERRAIN_RULE = "ground-z-terrain-not-read";
 export const GROUND_Z_RULES: ReadonlySet<string> = new Set([GROUND_Z_DEFAULT_RULE, GROUND_Z_TERRAIN_RULE]);
 
 /**
+ * Whether a storey is mostly buried: the outdoor ground (`ground`, on the levels' z) is over half its height.
+ * The storey over it is then the nearer to the ground.
+ */
+export const buried = (lv: Pick<Level, "elevation" | "storeyHeight">, ground: Um): boolean =>
+  ground - lv.elevation > lv.storeyHeight / 2;
+
+/**
+ * `meta.groundLevels` (card RM9.427): the storeys whose outdoor surfaces lie on the declared ground. From the
+ * storey whose floor is nearest the ground (`buried`) up to the `datum level` storey when that one is higher: a
+ * garden is drawn on the ground floor also where the ground is down at the cellar's door. `undefined` for a
+ * plan that writes no `ground`.
+ */
+export function groundLevelsOf(
+  ir: Pick<ResolvedPlan, "site" | "siteWithoutStreet">,
+  levels: readonly Pick<Level, "level" | "elevation" | "storeyHeight">[],
+  datumLevel: number | undefined,
+  ground: Um,
+): number[] | undefined {
+  if ((ir.site ?? ir.siteWithoutStreet)?.ground === undefined) return undefined;
+  const nearest = levels.reduce((n, _, i) => (i > 0 && buried(levels[i - 1] as Level, ground) ? i : n), 0);
+  const datum = levels.findIndex((l) => l.level === datumLevel);
+  return levels.slice(nearest, Math.max(nearest, datum) + 1).map((l) => l.level);
+}
+
+/**
  * `meta.groundZ` (DS12): the plan's `site { ground <mm> }`, measured from ±0 (the floor of the
  * `datum level` storey, else the lowest storey's), moved onto the Scene3D's z by adding that storey's
  * elevation. A plan that writes no `ground` reads as `ground 0` (ledgered: `ground-z-default-0`, or

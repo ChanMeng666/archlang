@@ -17,7 +17,9 @@
 #     5. the 3D preview    @chanmeng666/archlang-3d (packages/archlang-3d) → npm, with provenance,
 #        in its OWN job (publish-archlang-3d) on the same terms; it does nothing at all until the
 #        package exists on npm and its version in package.json is new
-#     6. the MCPB bundle → the GitHub Release, and the OpenAI plugin ZIP → a workflow artifact, in their
+#     6. the Markdown plugins @chanmeng666/archlang-markdown (packages/markdown) → npm, with
+#        provenance, in their OWN job (publish-archlang-markdown) on the same terms
+#     7. the MCPB bundle → the GitHub Release, and the OpenAI plugin ZIP → a workflow artifact, in their
 #        OWN job (attach-mcpb), best-effort
 #   Each step is idempotent: it reads the version from the package's own package.json and
 #   skips the publish when that exact version already exists on the registry, so re-running
@@ -27,8 +29,8 @@
 #   Not here. scripts/release-guard.sh refuses a commit whose ci.yml push run did not run every leg
 #   green (or was not proven by a full train or release PR run), and that run is the whole suite on
 #   Node 18, 20, 22 and Windows, plus `npm run test:dist` for the tests that need the build. This
-#   workflow repeats only `test:dist`, on the files it is about to publish. `prepublishOnly` still
-#   runs the whole suite for a publish by hand, where no guard has read CI.
+#   workflow repeats `test:dist` for the core, and the package tests of archlang-3d and
+#   archlang-markdown before a new version of either. `prepublishOnly` still runs the whole suite for a core publish by hand, where no guard has read CI.
 #
 # TRUSTED PUBLISHING — NO NPM TOKEN EXISTS ANYWHERE
 #   Publishing authenticates via GitHub OIDC (`permissions: id-token: write`), not a stored
@@ -38,7 +40,7 @@
 #     npmjs.com → each package → Settings → Trusted Publisher → GitHub Actions, with
 #       Owner/Repo = ChanMeng666/archlang  and  Workflow filename = release.yml
 #   @chanmeng666/archlang, @chanmeng666/archlang-mcp, @chanmeng666/archlang-font-cjk,
-#   @chanmeng666/arch-plan AND @chanmeng666/archlang-3d must each have that one-time registration pointing at THIS file. npm only offers the Trusted
+#   @chanmeng666/arch-plan, @chanmeng666/archlang-3d AND @chanmeng666/archlang-markdown must each have that one-time registration pointing at THIS file. npm only offers the Trusted
 #   Publisher setting on a package that already EXISTS, so a brand-new package's very first
 #   version is published once BY HAND by the owner (`npm publish -w packages/font-cjk
 #   --access public`, with 2FA) — see CONTRIBUTING.md#releasing — and only then registered. Without it, `npm publish` here fails with an auth
@@ -472,6 +474,60 @@ jobs:
         if: ${{ success() && steps.check.outputs.exists != 'true' }}
         run: npm publish -w packages/web-component --provenance --access public
 
+  # The Markdown plugins, on the same terms as arch-plan. The owner publishes 0.1.0 by hand (no
+  # provenance), so until package.json has a newer version this job skips. Register the trusted
+  # publisher (npmjs.com → @chanmeng666/archlang-markdown → Settings → Trusted Publisher → GitHub
+  # Actions, repo ChanMeng666/archlang, workflow release.yml, no environment) only when a core release
+  # is about to go, with a bumped version here: an unused registration lapses after 2 days.
+  publish-archlang-markdown:
+    name: Publish archlang-markdown (npm)
+    needs: publish
+    if: ${{ github.actor == github.repository_owner }}
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # OIDC token exchange for npm trusted publishing
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          check-latest: true
+          registry-url: 'https://registry.npmjs.org' # required for OIDC token exchange
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts && npm rebuild esbuild # no install script runs in an id-token job except esbuild's
+
+      # Same pin and reason as the publish job.
+      - name: Pin npm to 11.x (trusted-publishing minimum)
+        run: |
+          npm install -g npm@11.18.0
+          npm --version
+
+      - name: Resolve the version and decide whether to publish
+        id: check
+        run: |
+          version=$(node -p "require('./packages/markdown/package.json').version")
+          on_registry=$(npm view "@chanmeng666/archlang-markdown@$version" version 2>/dev/null || true)
+          if [ "$on_registry" = "$version" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::@chanmeng666/archlang-markdown@$version already on npm — skipping publish."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Will publish @chanmeng666/archlang-markdown@$version to npm."
+          fi
+
+      - name: Run the package's tests
+        if: ${{ success() && steps.check.outputs.exists != 'true' }}
+        run: npx vitest run packages/markdown
+
+      - name: Publish archlang-markdown to npm (@chanmeng666/archlang-markdown)
+        if: ${{ success() && steps.check.outputs.exists != 'true' }}
+        run: npm publish -w packages/markdown --provenance --access public
+
   # The 3D preview, in its own job for the same reason as arch-plan, and quieter still: a core
   # release must never go red because of it. OIDC cannot create a package, so while the name is not
   # on npm this job skips with a notice. The plan: the owner publishes 0.1.0 by hand (no provenance),
@@ -575,7 +631,7 @@ jobs:
   # version minutes late, so each lookup polls (20 s apart, up to 10 minutes).
   verify:
     name: Verify the packages are on npm
-    needs: [publish, publish-mcp, publish-arch-plan, publish-archlang-3d]
+    needs: [publish, publish-mcp, publish-arch-plan, publish-archlang-3d, publish-archlang-markdown]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     permissions:
@@ -592,7 +648,7 @@ jobs:
       - name: Every published package is on npm at its package.json version
         run: |
           missing=0
-          for dir in . packages/font-cjk packages/mcp packages/web-component packages/archlang-3d; do
+          for dir in . packages/font-cjk packages/mcp packages/web-component packages/archlang-3d packages/markdown; do
             name=$(node -p "require('./$dir/package.json').name")
             version=$(node -p "require('./$dir/package.json').version")
             seen=""

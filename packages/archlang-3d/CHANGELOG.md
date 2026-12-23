@@ -4,6 +4,18 @@
 
 ### Added
 
+- `site { ground <mm> }` moves what is outdoors to that ground (#2071). Before, the 3D preview left it at the
+  floor whatever the plan wrote. The surfaces, fences, posts and furniture of the storey at the ground go to
+  its height. A `deck`, a `balcony`, whatever lies over the building and every higher storey stay. So write
+  the landing of an outside stair as a `deck`. A surface partly over the building is cut there, and a fence
+  where it crosses. A post that carries something keeps its top. The step at the door is shown as it is, and
+  so is the gap under a house without a cellar. The replay's ground plane lies at the same height, open over
+  a cellar or a sunken yard. A sloping `terrain` is not built yet. The ledger names each element that moved
+  (`outdoor-on-ground`, `fence-on-ground`, `column-on-ground`, `furniture-on-ground`), a stair that ends on
+  a surface that moved (`outdoor-on-ground-at-stair`), the gap (`slab-over-ground-gap`) and a surface that
+  could not be cut (`outdoor-ground-cut-unresolved`). Scene3D v1 gains the optional `meta.groundLevels`,
+  Mesh3D `ground` and the replay's data `ground.area`. Sections and elevations follow. A plan without
+  `ground` builds the same Mesh3D and GLB as before.
 - Each `roof_window` opens the roof in the 3D preview, with a 40 mm frame and a pane in the slope (#1608). The
   GLB names them `roof:<id>:frame` and `roof:<id>:glass`. Both hide and show with the roof. The replay page
   shows the opening and its frame without the glass. The frame's size is a default
@@ -18,12 +30,18 @@
   ledgered `door-leaf-through-wall`, and a leaf thinner than 40 mm (a bypass panel's 18 mm, a pocket leaf
   in a thin wall) `door-leaf-thinner`. Scene3D v1 carries `Opening.open`, and `mirror` on a reflected
   `sliding` or `glazed_sliding` door; a Scene3D without `open` still builds those doors closed. The default
-  build (closed doors) keeps its Mesh3D and GLB bytes.
+  build (closed doors) keeps its Mesh3D and GLB bytes, except for a `slide both` door (see Fixed).
 - `archlang3d build --storey <n|all>` exports one storey to GLB at its original height.
   As in `view`, 1 selects the lowest storey, including a cellar. The default is still the whole building.
 
 ### Fixed
 
+- Where two `outdoor` surfaces overlap, the upper one now covers the lower one after zooming in too. The
+  lower one came through in stripes, or covered it completely (#2064). On a site more than about 60 m
+  across it can still come through, seen from about as far away as the site measures corner to corner.
+- A closed `barn` or `pocket` door written `slide both` is two leaves that meet at the middle of the doorway,
+  no longer one panel, and walking up to it moves each leaf past its own jamb (card RM9.431). The Mesh3D and GLB
+  of a plan with such a door change; every other plan keeps its bytes.
 - A wing's roof now meets the main roof at two valleys, with no gap between them (card RM9.314, #1731, #1734). The
   planes are the core's own (`roofValleys`; an older core leaves each roof as declared): the wing runs on to the
   main roof, the main roof is open between the valleys, and the walls at the junction and a door in them follow the

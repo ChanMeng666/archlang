@@ -38,8 +38,8 @@ export const WALLS_ENTRIES = defineEntries({
   ),
   E_ROOF_CEILING: e(
     "A roof's `ceiling`, its `slope` or its `flat` collar cannot be placed.",
-    "`ceiling <mm>` is the finished lining's height at the inner face of the bearing walls (the kneewall), so it needs the walls of `roof overhang`; a `roof polygon` has none, which is why an entrance canopy is an exterior plane only. The lining runs parallel to the roof under a vertical build-up, so the kneewall cannot sit above the roof plane at that face. A `slope <rise/run>` after `ceiling` gives the lining its own rise over run instead, read exactly as written (`slope 3/4`); it must be more than 0, the lining it rises along must stay under the roof plane at its peak or where it meets the collar, and it must reach a collar at least 1 mm in from the inner face (a steeper one leaves no sloped lining to speak of). A `flat <mm>` collar cuts the sloped lining, so it lies above `ceiling` and below the lining's peak.",
-    "Use `roof overhang` for a ceiling, lower `ceiling` below the roof at the inner face (or raise `eaves`), give `slope` a rise above 0 that stays under the roof, or give `flat` a height between `ceiling` and the peak.",
+    "`ceiling <mm>` is the finished lining's height at the inner face of the bearing walls (the kneewall), so it needs the walls of `roof overhang`; a `roof polygon` has none, which is why an entrance canopy is an exterior plane only. The lining runs parallel to the roof under a vertical build-up, so the kneewall cannot sit above the roof plane at that face. A `slope <rise/run>` after `ceiling` gives the lining its own rise over run instead, read exactly as written (`slope 3/4`); it must be more than 0, the lining it rises along must stay under the roof plane at its peak or where it meets the collar, and it must reach a collar at least 1 mm in from the inner face (a steeper one leaves no sloped lining to speak of). A `flat <mm>` collar cuts the sloped lining, so it lies above `ceiling` and below the lining's peak; on one side of a `ridge` it may equal `ceiling`, and that side is level. A side's own `ceiling` needs a common one before it, and without a `flat` the two sides' linings must meet between the walls' inner faces.",
+    "Use `roof overhang` for a ceiling, lower `ceiling` below the roof at the inner face (or raise `eaves`), give `slope` a rise above 0 that stays under the roof, or give `flat` a height between `ceiling` and the peak. For a `ceiling` on one side of a `ridge`, write the common one too, and bring the two heights closer or add a `flat`.",
     "wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge x pitch 40 eaves 600 ceiling 1200   # error: the kneewall is above the roof",
     "wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge x pitch 40 eaves 600 ceiling 500   # fixed: under the roof at the inner face",
   ),
@@ -51,15 +51,15 @@ export const WALLS_ENTRIES = defineEntries({
     "wall id=drum exterior thickness 200 { (0,0) arc (6000,0) radius 4000 (6000,4000) (0,4000) close }\nroof polygon (0,0) (6000,0) (6000,4000) (0,4000)   # fixed: the outline stated",
   ),
   E_ROOF_OVERHANG: e(
-    "`roof overhang` is zero or negative.",
+    "A roof's `overhang` or `verge` is zero or negative.",
     "An overhang is a distance the roof projects PAST the wall's outer face, so it must be positive. Zero would draw the outline on the wall face (say nothing instead), and a negative value would draw it inside the building.",
-    "Give a positive projection in mm, e.g. `roof overhang 600`.",
+    "Give a positive projection in mm, e.g. `roof overhang 600`; leave `verge` out to project the same on every side.",
     "roof overhang 0   # error: must be positive",
     "wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }\nroof overhang 600   # fixed: a positive overhang",
   ),
   E_ROOF_PITCH: e(
     "A roof's declared planes have no valid `pitch` or no rectangle to stand on.",
-    "`ridge x|y` (a symmetric gable) and `rise up|down|left|right` (a mono-pitch) declare planes only on an outline that is an axis-aligned rectangle, whose faces are the support lines; any other outline names its planes edge by edge with `roof … edges eave|verge|wall … pitch <deg>` (hips only, see `E_ROOF_EDGES`). The `pitch` is in degrees and must lie strictly between 0 and 90 on either form: a flat or vertical plane has no slope to declare.",
+    "`ridge x|y` (a gable) and `rise up|down|left|right` (a mono-pitch) declare planes only on an outline that is an axis-aligned rectangle, whose faces are the support lines; any other outline names its planes edge by edge with `roof … edges eave|verge|wall … pitch <deg>` (hips only, see `E_ROOF_EDGES`). The `pitch` is in degrees and must lie strictly between 0 and 90 on either form: a flat or vertical plane has no slope to declare.",
     "Give a pitch between 0 and 90 degrees. Keep `ridge` or `rise` for an axis-aligned rectangle; for an irregular outline, write `roof polygon (x,y)… edges eave|verge|wall… pitch <deg>`, one word per point.",
     "wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge x pitch 0   # error: no slope",
     "wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge x pitch 35   # fixed: a pitch between 0 and 90",
@@ -91,6 +91,13 @@ export const WALLS_ENTRIES = defineEntries({
     "Reorder the vertices, or reduce the overhang — or state the outline explicitly with `roof polygon …`.",
     "roof polygon (0,0) (4000,4000) (4000,0) (0,4000)   # error: bow-tie",
     "roof polygon (0,0) (4000,0) (4000,4000) (0,4000)   # fixed: traced once around",
+  ),
+  E_ROOF_SIDE: e(
+    "A `roof`'s side words or `verge` do not fit its ridge.",
+    "After a `ridge`'s common values, `up`, `down`, `left` or `right` gives one side of the gable a `pitch`, `eaves` or `ceiling` of its own. The word names a side of the page, so `ridge x` has `up` and `down` and `ridge y` has `left` and `right`; `rise` and `edges` take one pitch and one eaves height and have no sides to tell apart. A side named twice is refused, and so are two sides whose planes would meet on or outside the bearing walls' outer faces, because one of them would then cover nothing. `verge <mm>` is the projection past the two gable ends, so it too needs a `ridge`.",
+    "Name one of the two sides the ridge separates (`up`/`down` with `ridge x`, `left`/`right` with `ridge y`), each at most once and only after a `ridge`; where the two planes would meet outside the walls, bring their `eaves` closer or change a `pitch`. Keep `verge <mm>` for a `ridge` roof; elsewhere `overhang` alone sets the projection.",
+    "wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge x pitch 35 eaves 2400 left eaves 3000   # error: `ridge x` has no left side",
+    "wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge x pitch 35 eaves 2400 up eaves 3000   # fixed: the side at the top of the page",
   ),
   E_ROOF_WALL: e(
     "`roof overhang … wall <id>` names a wall that cannot carry a roof.",

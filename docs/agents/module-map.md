@@ -81,6 +81,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `outdoor.ts` | The site in 3D (product-roadmap card RM8.3, backlog VA.2): each `outdoor` surface a thin slab and each `fence` a low-poly solid per style, built from the Scene3D's `outdoor` and `fences` (the core's `ROutdoor` and `RFence`, read as they… | none |
 | `proud.ts` | An attic's floor under the roof carried onto it from below (card RM9.380): which parts of its slab, and of the finish on it, end inside that roof, so that neither stands out of the slope. | none |
 | `roof.ts` | The declared roof planes in the mesh (card RM9.77; `docs/plans/product-roadmap/design/pitched-roofs-3d-preview.md` §3, §4, decided by RM-D197): | none |
+| `site-ground.ts` | What stands on the outdoor ground (card RM9.427; `docs/plans/product-roadmap/design/outdoor-ground-3d.md`). Only for a plan that writes `site { ground <mm> }`: without it nothing here is asked, and the mesh is what it was. | none |
 | `slab.ts` | The storey slab's plan region (archlang-3d plan §4.2; card A2b): the rooms ∪ the wall outline, before the voids are cut. The wall outline (its outer rings, holes dropped) already covers every room the walls enclose; what a room adds is… | none |
 | `solids.ts` | The vertical prisms a Mesh3D is built of, kept as they are extruded (card DS13): a section or an elevation reads a plan polygon between two heights, which a shell's triangles no longer say. The mesh builder writes into a {@link SolidSink}… | none |
 | `stair.ts` | A stair as stepped solids (card X3, `stairSolid`) and in its parts (card RM8.6, `stairDetail`: what the mesh builds), from the Scene3D's flights and landings, which are the core's own (`scene3d/build.ts`): nothing here re-derives a stair… | none |
@@ -108,6 +109,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `lighting.ts` | Optional daylight rig. Depth-based contact shading uses camera-space mm at any zoom. | none |
 | `mount.ts` | The replay's renderer (card A3), browser-only: `mountReplay(canvas, payload)` draws the frame at replay time `t` into `canvas`, synchronously, and hashes the composed frame (plan §6.5). Two hosts use it: the single-file replay HTML… | none |
 | `payload.ts` | The replay's data (card A3), browser-safe: `replayPayload(mesh, opts)` is what a replay carries for `mesh`, whether the single-file HTML inlines it (`html.ts`, Node) or the playground's 3D preview tab builds it in the browser (card A5)… | none |
+| `pick.ts` | Pointer rays for the settled scene: they hit only what the camera draws. | none |
 | `presentation.ts` | Optional settled-scene controls. The caller supplies the interactive frame clock. | none |
 | `section.ts` | Axis-aligned cuts in scene millimetres. Slice the original closed shells, before rendering removes adjoining faces. Even/odd spans preserve holes and separate islands. | none |
 | `strip-dom.ts` | The strip's DOM half, apart from `strip.ts` so that the types of `.` and `./node` need no DOM lib. | none |
@@ -553,7 +555,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | --- | --- | --- |
 | `column.ts` | `column [id=] at (x,y) size WxH` — a solid structural column. | none |
 | `defs.ts` | The built-in element definitions, as a flat array in canonical order. | none |
-| `dim.ts` | `dim [faces\|clear] (x,y)->(x,y) [offset N] [text "…"]` — dimension line with ticks + length, or `dim radius <wallId> [segment <n>]` / `dim diameter <roomId>` — a GB/T curve call-out whose geometry and text are DERIVED from the referenced… | none |
+| `dim.ts` | `dim [faces\|clear] (x,y)->(x,y) [offset N] [text "…"]` — dimension line with ticks + length, or `dim radius <wallId> [segment <n>]` / `dim diameter <roomId>` — a GB/T curve call-out whose geometry and text are DERIVED from the referenced… | charges the step meter |
 | `door-panels.ts` | How each NON-HINGED door kind is drawn in its reveal. | none |
 | `door.ts` | `door [id=] [<kind>] at (x,y) width N [wall ref] [hinge <side>] [swing <dir>] [slide <dir>] [open <0..1>] [head <mm>]` — opening + leaf + swing arc, or (for a non-hinged kind) opening + panels/track/cavity. The clauses after the placement… | none |
 | `elevator.ts` | `elevator [id=] at (x,y) size WxH` — a lift shaft, drawn as the car rectangle with the conventional crossed diagonals. | none |
@@ -576,7 +578,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `reprint.ts` | The memo and step charge for a fix that re-prints its whole statement (door, window, opening, and the endpoint-swapped text a `dim` carries for `W_DIM_INSIDE`). | charges the step meter |
 | `roof-edges.ts` | The faces of `roof … edges eave\|verge\|wall … pitch <deg> [eaves <mm>]` (card RM9.140, `docs/plans/product-roadmap/design/roof-polygon-pitches.md`): the plan geometry only. Heights are the caller's (`src/elements/roof.ts`): each face's… | charges the step meter |
 | `roof-window.ts` | `roof_window [id=…] at (x,y) width <mm> length <mm> [roof <id>] [status existing\|demolish\|new]` — a window in a declared roof plane (card RM9.146, `docs/plans/product-roadmap/design/roof-window.md`, option A). | charges the step meter |
-| `roof.ts` | `roof overhang <mm> [wall <id>]` — or `roof polygon (x,y) (x,y) (x,y) …` — the eaves projection line. | charges the step meter |
+| `roof.ts` | `roof overhang <mm> [verge <mm>] [wall <id>]` — or `roof polygon (x,y) (x,y) (x,y) …` — the eaves projection line. | charges the step meter |
 | `room.ts` | `room [id=] (at (x,y) \| DIR ref [align E] [gap n]) size WxH [label "…"]` or `room [id=] polygon (x,y) (x,y) (x,y) … [label "…" [at (x,y)]]` or `room [id=] circle at (cx,cy) radius R [label "…"]` — floor fill + label + computed area. The… | charges the step meter |
 | `route.ts` | `route [id=…] <ped\|veh\|fire\|service> (x,y) (x,y) … [label "…"]` — a route across the plan (DS16; RM9.79): a pedestrian, vehicle, fire-access or service route, as a polyline in plan millimetres. | none |
 | `section.ts` | `section <id\|int> (x,y)->(x,y) look <compass>` — a section mark on the plan (RM6.1, design `docs/plans/product-roadmap/design/slab-and-section.md` §2): where a section cuts the building and which way it looks, drawn as GB/T 50001 and ISO… | none |
