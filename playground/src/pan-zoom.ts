@@ -142,7 +142,7 @@ export interface PanZoom {
 }
 
 /**
- * @param viewport  the clipping box (overflow:hidden, position:relative)
+ * @param viewport  the clipping box (overflow: clip, position: relative)
  * @param stage     the transformed wrapper holding the <svg>
  */
 export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoom {
