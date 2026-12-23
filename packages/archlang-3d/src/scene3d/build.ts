@@ -614,10 +614,12 @@ function levelOf(
   // The core names the roof, not the plane. Locate the centre on the unrounded surfaces
   // retained by roofOf, so a dropped plane never shifts a later window's index.
   const retained = new Map<string, RRoofSurface[]>();
+  const scene = new Set(walls.map((w) => w.id));
+  const carrying = ir.walls.filter((w) => scene.has(w.id));
   const roofs = standing.map((r): Roof => {
     const planes: RRoofSurface[] = [];
     retained.set(r.id, planes);
-    return roofOf(r, source(r), ledger, planes);
+    return roofOf(r, source(r), ledger, planes, carrying);
   });
   const roofWindows = of("roof_window").flatMap(({ id, roof, at, footprint }) => {
     if (!footprint.length) return [];

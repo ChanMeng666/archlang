@@ -70,7 +70,12 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   outside the planes and above walls that retain storey height. It subtracts the bands of those
   walls from each plane before cutting the footprint, so a porch lapping just the wall leaves the
   slab intact. Rooms, walls following the slope and walls with a written height get no assumed slab
-  under a plane. The slab stays at the tallest declared wall height, even above a lower wing.
+  under a plane. The slab lies at the storey height, or at the tallest wall where every wall is lower
+  (`assumedHeight`, `flat-roof.ts`). A flat roof the plan writes lies on the walls that carry it (`flatHeight`):
+  the closed wall its outline runs parallel to (`Roof.wall`, which `scene3d/roof.ts` reads off the two rings, because
+  the core keeps the wall an `overhang` follows in an underscore field), else the height most of the walls under
+  the outline have, else the storey height. `layFlat` ledgers a taller wall going through (`wall-through-roof`) and
+  cuts a chimney's opening before the prisms are made, with an allowance of its own (`Chimneys.flat`).
   The ledger records omitted offcuts of 1 cm² or less or narrower than 1 mm (`roof-default-sliver`)
   and failed cuts (`roof-default-cut-unresolved`). A section or elevation names a room whose
   coverage it cannot resolve in `section-room-roof-cut-unresolved`.

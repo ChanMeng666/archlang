@@ -187,7 +187,7 @@ describe("Mesh3D on the shipped corpus", () => {
     expect(d?.shells.length).toBe(2);
   });
 
-  it("hides the roof by default and puts it on the tallest wall", () => {
+  it("hides the roof by default", () => {
     const roofs = corpus.flatMap((c) => c.mesh.nodes.filter((x) => x.kind === "roof"));
     expect(roofs.length).toBeGreaterThan(0);
     expect(roofs.every((x) => x.hidden === true)).toBe(true);
