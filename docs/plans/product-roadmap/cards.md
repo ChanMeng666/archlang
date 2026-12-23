@@ -4188,6 +4188,17 @@ cweiske 想装命令行、用自己的编辑器写图、不用 AI，[没有找�
 
 **不许。** 正面后退的老虎窗、双坡老虎窗、三面相交；抬 spec 上限；未获批准就改 spec。
 
+<a id="rm9-431"></a>
+### RM9.431 · 3D：关着的 `slide both` 门是两扇，走看时各退过自己的门边 — `todo` · P2 · 0.5 日 · opus · 依赖 RM9.145（#2096）先合（同改 `mesh/build.ts`）
+
+[#2096](https://github.com/ChanMeng666/archlang/pull/2096) 的卡外发现，2026-12-23 读代码核对：`barn`、`pocket` 写 `slide both` 时，`--doors plan` 建两扇，默认的关门却仍是一整块门板（`packages/archlang-3d/src/mesh/build.ts`）；`leafMotion`（`src/replay/leaves.ts`）没有 `both` 的分支，走看时整块滑向一侧。
+
+**要做。** 关着的门建成两扇，各宽 `width/2`，在门洞中点相接，厚度、高度与墙内位置不变。`leafMotion` 按扇号让第一扇退过起点门边，第二扇退过终点门边，各走 `width/2`。只动 `packages/archlang-3d`。与 [RM9.417](#rm9-417)、[RM9.418](#rm9-418)、[RM9.425](#rm9-425) 同改 `mesh/build.ts`，错开做。
+
+**验收。** 两种门各一例：关着是两扇、中点相接、合起来与原门板同宽；全开时门洞净空。斜墙与镜像各一例。单扇 `slide left|right`、`double`、`sliding`、`garage` 的动作不变。不含 `slide both` 的方案，Mesh3D 与 GLB 逐字节不变。列出受影响的已发布资产：开卡时仓库里没有 `.arch` 用 `slide both`，预计为零，用 `npm run gen:3d-assets -- --check` 证实。更新 3D 包 CHANGELOG。
+
+**不许。** 改核心、语法或 `describe()`；改 `--doors plan` 的结果；为过关更新关键帧基线。
+
 <a id="rm9-414"></a>
 ### RM9.414 · 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） — `todo` · P3 · 设计 1 日 · opus · 依赖无
 
