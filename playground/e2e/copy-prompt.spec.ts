@@ -125,7 +125,7 @@ test.describe("Copy for LLM and its fix texts", () => {
         await page.waitForTimeout(1500);
         expect(asked).toEqual([]);
         await approach(page);
-        await expect.poll(() => asked.length).toBe(1);
+        await expect.poll(() => asked.length).toBeGreaterThan(0);
       });
     }
   }

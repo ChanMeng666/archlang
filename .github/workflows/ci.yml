@@ -968,7 +968,7 @@ jobs:
       matrix:
         include:
           - shard: 1
-            specs: e2e/cli-link.spec.ts e2e/preview3d.spec.ts e2e/takeoff.spec.ts
+            specs: e2e/cli-link.spec.ts e2e/copy-prompt.spec.ts e2e/preview3d.spec.ts e2e/takeoff.spec.ts
           - shard: 2
             specs: >-
               e2e/editing.spec.ts e2e/embed.spec.ts e2e/front-door.spec.ts e2e/gallery.spec.ts
