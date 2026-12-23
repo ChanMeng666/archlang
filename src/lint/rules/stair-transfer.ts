@@ -7,11 +7,10 @@
  * then reserves the painting and flood work before allocating the grid.
  */
 import { oppositeSide } from "../../algebra/d4.js";
-import { noteAnalysisSteps } from "../../analysis-steps.js";
 import { neighbours4 } from "../../analyze/grid.js";
 import { DOOR_HEAD } from "../../datum.js";
 import type { Diagnostic } from "../../diagnostics.js";
-import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../../expr.js";
+import { chargeSteps } from "../../expr.js";
 import { segmentsOfWall } from "../../geometry.js";
 import { loopBBox, openingCut, PointInterner } from "../../geometry/band.js";
 import { boxesMeet, type GridBox } from "../../geometry/grid-index.js";
@@ -19,6 +18,7 @@ import { rectsOverlap } from "../../geometry/rect.js";
 import type { RStair } from "../../ir.js";
 import { isBlockStair, tailEdge, type RVertical } from "../../vertical.js";
 import type { LintContext, LintRule } from "../context.js";
+import { meterStorey } from "../plan-steps.js";
 import { beyond, rectOf, type StairFacts, storeyStairs } from "../stair-facts.js";
 import { hasWalkGrid } from "./circulation-facts.js";
 import { lowParts, STAIR_HEADROOM_MM } from "./stairs.js";
@@ -233,10 +233,9 @@ export const stairNoTransfer: LintRule = {
       isBlockStair(to)
     )
       return [];
-    const run = withStepMeter(0, () => transfer(ctx, from, to));
-    noteAnalysisSteps(Math.min(run.used, MAX_EVAL_STEPS));
-    if ("signal" in run) {
-      ctx.skip("stair-budget");
+    const run = meterStorey(ctx.building.planSteps, 0, () => transfer(ctx, from, to));
+    if (run.stop) {
+      ctx.skip(run.stop === "budget" ? "stair-budget" : run.stop);
       return [];
     }
     return run.value;
