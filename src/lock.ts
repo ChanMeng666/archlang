@@ -21,6 +21,7 @@
  *
  * Pure, synchronous, deterministic. After indexing the rows, each locked id costs map
  * lookups and at most a linear comparison of that element's geometry and fields.
+ * Its points, and a plugin's whole value, are charged to the step meter before they are compared.
  */
 
 import { chargeSteps, withStepMeter } from "./expr.js";

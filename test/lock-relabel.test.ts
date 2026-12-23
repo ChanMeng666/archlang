@@ -109,7 +109,11 @@ suite("RM9.455: a lock reads past a label", () => {
 
   it.each(["rotate 90", "rotate 180", "mirror x"])("holds in a %s frame", (frame) => {
     const part = (origin: number, label: string) =>
-      `component C() {\n  room id=r at (0,0) size 3000x2000 label "${label}" floor boards 100 x 2000 origin (${origin},0)\n  furniture crate id=k at (300,300) size 600x400 label "${label}"\n}\n${plan(`  place C() as u at (9000,9000) ${frame}`)}`;
+      plan(`  component c() {
+    room id=r at (0,0) size 3000x2000 label "${label}" floor boards 100 x 2000 origin (${origin},0)
+    furniture crate id=k at (300,300) size 600x400 label "${label}"
+  }
+  place c() as u at (9000,9000) ${frame}`);
     const ids = ["u.r", "u.k"];
     expect(lockOf(part(0, "A"), part(0, "B"), ids).ok).toBe(true);
     expect(verdict(lockOf(part(0, "A"), part(50, "A"), ids))).toEqual(["u.r"]);
@@ -117,12 +121,9 @@ suite("RM9.455: a lock reads past a label", () => {
   });
 
   it("a new label does not hide a piece mirrored in its own footprint", () => {
-    const at = (y: number, label: string, m = "") =>
-      `component C() {\n  furniture sofa id=k at (0,0) size 2000x1000 label "${label}"\n}\n${plan(`  place C() as u at (0,${y})${m}`)}`;
-    const alone = lockOf(at(0, "A"), at(1000, "A", " mirror y"), ["u.k"]);
-    const both = lockOf(at(0, "A"), at(1000, "B", " mirror y"), ["u.k"]);
-    expect(alone.ok).toBe(false);
-    expect(both.ok).toBe(false);
+    const piece = (label: string, mirror = "") => plan(`  furniture id=k sofa_l at (0,0) label "${label}"${mirror}`);
+    for (const label of ["A", "B"])
+      expect(lockOf(piece("A"), piece(label, " mirror"), ["k"]).violations).toMatchObject([{ detail: "mirrored" }]);
   });
 
   it("only the lowest storey is read, and an upper repeat is named", () => {
@@ -148,7 +149,12 @@ suite("RM9.455: a lock reads past a label", () => {
         } as never;
       },
       resolve: (n, ctx) =>
-        ({ ...marker.resolve!(n, ctx), kind, label: ctx.evalStr((n as unknown as { label: never }).label) }) as never,
+        ({
+          ...marker.resolve!(n, ctx),
+          kind,
+          points: [],
+          label: ctx.evalStr((n as unknown as { label: never }).label),
+        }) as never,
     });
     const opts = { plugins: [beacon("beacon")] };
     const at = (x: number, label: string) => plan(`  beacon id=m (${x},0) "${label}"`);
