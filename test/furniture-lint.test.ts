@@ -939,7 +939,13 @@ describe("sanitary fixtures and worktops nobody can get past (RM9.438)", () => {
       let passes = 0;
       // One read of the storey's openings per placement measured, and nothing else reads them here.
       const openings = ctx.openings;
-      Object.defineProperty(ctx, "openings", { enumerable: true, get: () => (passes++, openings) });
+      Object.defineProperty(ctx, "openings", {
+        enumerable: true,
+        get: () => {
+          passes++;
+          return openings;
+        },
+      });
       const failures = ctx.rooms.map((r) => pasteFixture(ctx, r, "shower", 900, 900));
       return { passes, failures, skips };
     };
