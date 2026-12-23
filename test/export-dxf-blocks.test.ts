@@ -3,6 +3,7 @@
 import { partition } from "../scripts/dxf-receiver/example.js";
 import { readTags, reconcile, sha256 } from "../scripts/dxf-receiver/receiver.js";
 import { corpusFiles, exampleNames } from "./helpers/corpus.js";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
@@ -595,6 +596,39 @@ suite("the offline DXF receiver", () => {
   const { files, reference, expected } = partition();
   const receive = (dxf: string) => reconcile(reference, reference, expected, dxf);
   const counts = (dxf: string) => receive(dxf).classes.map((c) => c.received);
+
+  it("limits the editing claim to ezdxf and says what a CAD user still needs to check", () => {
+    const page = readFileSync("docs-site/text-to-dxf-floor-plan.md", "utf8");
+    const paragraph = page
+      .split("\n\n")
+      .find((p) => p.includes("/scripts/dxf-receiver"))
+      ?.replaceAll("\n", " ");
+    expect(paragraph).toMatch(/ezdxf can (edit|change)/);
+    expect(paragraph).toContain("does not test saving edits in a CAD program");
+  });
+
+  it("shows how to select the reader and save the sender report in both shells", () => {
+    const readme = readFileSync("scripts/dxf-receiver/README.md", "utf8");
+    expect(readme).toContain("export ARCHLANG_DXF_PYTHON=");
+    expect(readme).toContain('set "ARCHLANG_DXF_PYTHON=');
+    expect(readme).toContain("cmd.exe");
+    expect(readme).toContain("node --import tsx scripts/dxf-receiver/example.ts > report.json");
+  });
+
+  // CI installs the pinned reader in the builds job, where check:dxf requires this same suite.
+  const python = process.env.ARCHLANG_DXF_PYTHON ?? (process.platform === "win32" ? "python" : "python3");
+  const hasReader = spawnSync(python, ["-I", "-c", "import ezdxf"]).status === 0;
+  it.skipIf(!hasReader && !process.env.ARCHLANG_DXF_PYTHON)(
+    "checks saved edits and actual file deliveries with ezdxf",
+    () => {
+      const result = spawnSync(python, ["-I", "scripts/dxf-receiver/test_readback.py"], {
+        input: files.original,
+        encoding: "utf8",
+      });
+      expect(result.status, result.stderr).toBe(0);
+    },
+    60_000,
+  );
 
   /** Plant faults in model space alone. In particular, leave anonymous dimension blocks intact. */
   function change(edit: (entity: DxfRecord) => DxfRecord | null): string {

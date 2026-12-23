@@ -65,6 +65,19 @@ describe("impact and roofs", () => {
     expect(JSON.stringify(back)).not.toContain("\\u0000");
   });
 
+  it("names a removed host even if a half of it reuses its number, on either storey", () => {
+    const halves = [rect(0, 0, 4500, 8000), rect(4500, 0, 9000, 8000)].map(
+      (ring) => `roof polygon ${ring} ridge x pitch 30 eaves 2500`,
+    );
+    const detail = "re-hosted: roof roof_1 (removed) → roof roof_1";
+    for (const plan of [flat, upper]) {
+      const r = impact(plan(main(0), win), plan(...halves, win));
+      expect(r.roof_windows).toMatchObject([{ change: "rehosted", roofBefore: "roof_1", roof: "roof_1" }]);
+      expect(r.summary.filter((s) => s.includes(detail))).toHaveLength(1);
+      if (plan === flat) expect(r.changed.find((c) => c.kind === "roof_window")?.detail).toBe(detail);
+    }
+  });
+
   it("a window that stays while its host is re-cut is held by it", () => {
     // Only a written host is a recorded dependency; its number shifts with the shed that goes.
     const r = impact(flat(shed, main(-1000), `${win} roof roof_2`), flat(main(0), `${win} roof roof_1`));

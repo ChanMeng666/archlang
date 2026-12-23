@@ -415,7 +415,9 @@ export const outdoor: ElementDef = {
             if (ctx.isType("comma")) ctx.next();
           }
           if (words.length === 0) {
-            failExpected(ctx, `A \`rail\` clause needs at least one edge (${RAIL_EDGES.join("|")})`, RAIL_EDGES);
+            const msg = `A \`rail\` clause needs at least one edge (${RAIL_EDGES.join("|")})`;
+            if (ctx.peek().line !== railKw.line) ctx.failAt(msg, { start: railKw.start, end: railKw.end });
+            failExpected(ctx, msg, RAIL_EDGES);
           }
           if (!keep) return;
           rail.rail = words;

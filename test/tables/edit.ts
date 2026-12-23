@@ -47,10 +47,14 @@ export const targets = [
   [room.replace("3000x", "missing x "), "r", "compile-error", "E_UNKNOWN_REF"],
 ] as const;
 
-// One additional p per fragment. The last column is the observed element
-// kind besides r, if any. A generator or call can move a different kind.
+// One additional p per fragment. The third column is the changed kind besides r, if any.
+// The optional fourth names a held element. A generator or call can move a different kind.
 const host = "wall id=h exterior thickness 200 { (0,7000) (9000,7000) } ";
 const roof = "roof polygon (0,0) (8000,0) (8000,6000) (0,6000) ridge x pitch 26";
+const lined =
+  "wall id=w1 exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close } roof overhang 400 wall w1 edges eave eave eave eave pitch 37 eaves 1250 ceiling 800";
+const collar = lined + " slope 3/4 flat p - 760";
+const interpolated = lined + ' slope 3/4 flat 2236 + len("{p}")';
 export const readers = [
   ["room", "room id=b at (p,0) size 2000x2000", "room"],
   ["wall", "wall id=b partition thickness 100 { (0,5000) (p,5000) }", "wall"],
@@ -65,6 +69,13 @@ export const readers = [
   ["escalator", "escalator id=b at (p,0) size 1400x9000 dir up", "escalator"],
   ["roof", "roof polygon (0,0) (p,0) (8000,6000) (0,6000)", "roof"],
   ["roof", roof + " eaves 2400 up eaves p", "roof"],
+  ["roof", lined + " slope p / 5000 flat 2000", "roof"],
+  ["roof", collar, "roof"],
+  // Both values of p have four digits. The lining stays put but its dependency is visible.
+  ["roof", interpolated, null, "roof_1"],
+  // The same references still block an edit when the roof never reaches the report.
+  ["roof", `if false { ${collar} }`, null],
+  ["roof", `if false { ${interpolated} }`, null],
   [
     "roof",
     "wall id=w1 exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close } roof overhang 400 wall w1 ridge x pitch 40 eaves 1720 dormer up p 7000 eaves 2600 pitch 10",
@@ -95,21 +106,11 @@ export const readers = [
     'room id=b polygon (5000,0) (14000,0) (14000,6500) arc (9500,2000) radius (4496 + len("{p}")) arc (5000,6500) radius 4500',
     null,
   ],
-  [
-    "unknown",
-    'wall id=w1 exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close } roof overhang 400 wall w1 edges eave eave eave eave pitch 37 eaves 1250 ceiling 800 slope 3/4 flat 2236 + len("{p}")',
-    null,
-  ],
   // Fields no walk reads: the name is still written there, so the edit is refused.
   [
     "unknown",
     "room id=b polygon (5000,0) (14000,0) (14000,6500) arc (9500,2000) radius (p + 1500) arc (5000,6500) radius 4500",
     "room",
-  ],
-  [
-    "unknown",
-    "wall id=w1 exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close } roof overhang 400 wall w1 edges eave eave eave eave pitch 37 eaves 1250 ceiling 800 slope 3/4 flat p - 760",
-    "roof",
   ],
   ["instance", "component c(q) { column id=b at (q,0) size 200x200 } c(p)", "column"],
   ["place", "component c() { column id=b at (0,0) size 200x200 } place c() as b at (p,0)", "column"],

@@ -4176,9 +4176,14 @@ was re-hosted, re-thickened, changed its door swing or another resolved field, v
 appeared is an `E_LOCKED_ELEMENT_CHANGED` under `lock.violations` (`--json`), with its span on
 each side it exists on, and the command exits 2. A relabel is not a change. A lock names an
 element by the `id=` its author wrote: an assigned id such as `window_2` shifts when a statement
-is inserted ahead of it, so a lock on one, on a name neither version carries, or on an element
-above the lowest storey (which `impact` does not compare yet) is refused with `E_LOCK_UNNAMED`
-and also exits 2. A lock also works with `--set`.
+is inserted ahead of it, so a lock on one, on a name neither version carries, or on an id found
+only above the lowest storey is refused with `E_LOCK_UNNAMED` and also exits 2. A lock also
+works with `--set`.
+
+Locks check only the lowest storey. If a checked id also occurs on a higher storey in either
+version, `lock.lowest_only` lists it. For example, if both storeys have a room with `id=a`
+and only the upper room changes, `lock.lowest_only` contains `a` and `lock.ok` can still be true.
+The report omits `lock.lowest_only` when no checked id repeats above the lowest storey.
 
 `describe --facts depends` adds `depends.keeps[]` (every keep on the top-level `depends`, a
 storey's own on its `levels[]` entry): the targets, `constrains` (the `let`s and parameters that can move or remove it: what the
@@ -5152,6 +5157,8 @@ The returned `PlanDiff` reports:
   area they cover together, the new roof is compared with the old one. `existing` and `new` are not told apart. A roof's ceiling lining is not compared, nor is any structure under it.
 - **`roofWindows`** — roof windows on every storey, `added` / `removed` / `resized` (`width…Mm`,
   `length…Mm`) / `rehosted` (`roofBefore` → `roof`) / `moved` (`offset` of the centre in plan).
+  `roofBefore` can equal `roof` when a different roof takes the old host's number, for example
+  when one roof splits into two and the window ends up on the first.
 - **`roofsOmitted`** — present (`"budget"`) only when the roof comparison ran out of its step
   budget: the two lists are then empty because nothing was compared.
 - **`circulation`** — per-room walk-distance and bottleneck (pinch) deltas, from the

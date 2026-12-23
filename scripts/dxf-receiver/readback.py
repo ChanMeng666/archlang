@@ -1,7 +1,9 @@
-"""Second reader for partition.arch. Only the in-memory copy is ever edited or written."""
+"""Second reader for partition.arch. Save edits only to a temporary copy."""
 import io
 import json
+from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 
 import ezdxf
 from ezdxf.math import area
@@ -20,17 +22,36 @@ def strings(doc):
 
 
 def edit_one(e):
-    """Check one named property on one representative. No claim about regeneration."""
+    """Change one property and return the check to apply to the saved entity."""
     if e.dxftype() == "INSERT":
         before = e.dxf.insert
         e.dxf.insert = before + (1, 0, 0)
-        return "insert x +1" if e.dxf.insert.x == before.x + 1 else "failed"
+        return "insert x +1", lambda saved: saved.dxf.insert.x == before.x + 1
     if e.dxftype() == "LWPOLYLINE":
         x, y = e[0][:2]
         e[0] = (x + 1, y)
-        return "vertex x +1" if e[0][0] == x + 1 else "failed"
-    e.dxf.text = "probe"
-    return "text override" if e.dxf.text == "probe" else "failed"
+        return "vertex x +1", lambda saved: len(saved) > 0 and saved[0][0] == x + 1
+    value = "probe" if e.dxf.text != "probe" else "probe 2"
+    e.dxf.text = value
+    return "text override", lambda saved: saved.dxf.text == value
+
+
+def saved_edits(doc, example, kinds):
+    edits = dict.fromkeys(kinds, "unchecked")
+    if not example:
+        return edits
+    # Handles identify the chosen representatives within this one drawing, even if order changes.
+    checks = {k: (e.dxf.handle, e.dxftype(), edit_one(e)) for k, e in example.items()}
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "edited.dxf"
+        doc.saveas(path)
+        reopened = ezdxf.readfile(path)
+    owner = reopened.modelspace().layout_key
+    for kind, (handle, entity_type, (label, matches)) in checks.items():
+        e = reopened.entitydb.get(handle)
+        ok = e is not None and e.dxftype() == entity_type and e.dxf.owner == owner and matches(e)
+        edits[kind] = label if ok else "failed"
+    return edits
 
 
 def probe(data):
@@ -42,7 +63,7 @@ def probe(data):
         layer = e.dxf.layer
         if e.dxftype() == "DIMENSION":
             kind = "dimensions"
-            block = doc.blocks.get(e.dxf.geometry)
+            block = e.get_geometry_block()
             row = [layer, e.dimtype, block is not None and len(block) > 0]
         elif e.dxftype() == "INSERT":
             name = e.dxf.name
@@ -76,7 +97,7 @@ def probe(data):
     stream = io.StringIO()
     read(data).write(stream)
     after = strings(read(stream.getvalue()))
-    edits = {k: edit_one(example[k]) if k in example else "unchecked" for k in kinds}
+    edits = saved_edits(doc, example, kinds)
     return {
         "reading": reading,
         "edits": edits,
