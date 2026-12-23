@@ -878,7 +878,7 @@ export interface RoofNode extends NodeBase {
    *  {@link RoofNode.overhang}. */
   polygon?: ExprPoint[];
   /**
-   * The declared planes (sloped-ceilings design, RM-D188): `ridge x|y` a symmetric gable whose
+   * The declared planes (sloped-ceilings design, RM-D188): `ridge x|y` a gable whose
    * ridge runs along that axis, `rise up|down|left|right` a mono-pitch rising toward that page
    * side. Absent = the outline alone, as before. Data only: they draw nothing.
    */

@@ -243,10 +243,17 @@ describe("the frame, the storey above, and the printed line", () => {
   }
 }
 `;
+    // One metre over the floor, 3570: north at −200 + 1070/tan 25°, south at 7200 − 2320/tan 37°.
+    expect(-200 + 1070 / T25).toBeCloseTo(2094.62, 2);
+    expect(7200 - 2320 / T37).toBeCloseTo(4121.26, 2);
     // South: 7200 − (2570 − 1250)/tan 37° = 5448.30. North: −200 + 70/tan 25° = −49.9, inside the wall.
     expect(7200 - 1320 / T37).toBeCloseTo(5448.3, 1);
-    const facts = JSON.stringify(describePlan(src, { facts: ["headroom"] }));
-    expect(facts).toContain("5448.3");
+    const rooms = describePlan(src, { facts: ["headroom"] }).levels!.flatMap((l) => l.headroom?.rooms ?? []);
+    expect(rooms.find((r) => r.id === "high")!.lines!.map((l) => [l.threshold_mm, l.from, l.to])).toEqual([
+      [0, { x: 200, y: 5448.3 }, { x: 8800, y: 5448.3 }],
+      [1000, { x: 200, y: 2094.62 }, { x: 8800, y: 2094.62 }],
+      [1000, { x: 200, y: 4121.26 }, { x: 8800, y: 4121.26 }],
+    ]);
   });
 
   it("`fmt` prints every side clause and is a fixed point", () => {
@@ -260,6 +267,44 @@ describe("the frame, the storey above, and the printed line", () => {
     const src = MODULE(`${COMMON}\n  up = 5`).replace("  units mm\n", "  units mm\n  let up = 1\n");
     expect(compile(src).diagnostics.map((d) => d.code)).not.toContain("E_PARSE");
     expect(roofIn(src).surfaces).toEqual(planes(COMMON));
+  });
+});
+
+describe("the opening-head hint names the height it asks to raise", () => {
+  const plan = (clause: string, window: string) =>
+    MODULE(clause).replace("window at (0,3500) width 1200", `window id=v ${window}`);
+  const found = (src: string) => lint(src).filter((d) => d.code?.startsWith("W_OPENING_ABOVE_"));
+  const other = (src: string) => {
+    const [d, ...rest] = found(src);
+    expect(rest).toEqual([]);
+    return d!.hints!.at(-1)!;
+  };
+
+  it("over a side that is level at `flat`: its `ceiling` and the collar together, and that clears it", () => {
+    const at = "at (3000,0) width 1200 sill 900 head 2300";
+    const src = plan(`${COMMON} ${NORTH}`, at);
+    expect(other(src)).toMatch(
+      /^Or raise the roof's `ceiling` of 2240 mm and its `flat` collar, at 2240 mm, together\./,
+    );
+    // The collar alone, which it does not offer, leaves the warning.
+    const higher = COMMON.replace("flat 2240", "flat 2300");
+    expect(found(plan(`${higher} ${NORTH}`, at))).toHaveLength(1);
+    expect(found(plan(`${higher} ${NORTH.replace("ceiling 2240", "ceiling 2300")}`, at))).toEqual([]);
+  });
+
+  it("deep in the gable wall the collar alone is in the way", () => {
+    // At y 3000 to 3800 the slopes carried on are over 3500; the collar is at 2240.
+    const at = "at (0,3400) width 800 sill 900 head 2300";
+    const src = plan(`${COMMON} ${NORTH}`, at);
+    expect(other(src)).toMatch(/^Or raise the roof's `flat` to 2300 or more/);
+    expect(found(src.replace("flat 2240", "flat 2300"))).toEqual([]);
+  });
+
+  it("over a side with `eaves` of its own, that height", () => {
+    const at = "at (3000,0) width 1200 sill 900 head 2500";
+    const src = plan("ridge x pitch 37 eaves 2900 up eaves 2100", at);
+    expect(other(src)).toMatch(/raise the roof's `eaves` of 2100 mm\./);
+    expect(found(src.replace("eaves 2100", "eaves 2500"))).toEqual([]);
   });
 });
 
@@ -279,6 +324,18 @@ describe("refusals, at the words that cause them", () => {
   ])("%s", (_name, clause, code, text, words) => {
     const [gotCode, gotText, message] = refusal(MODULE(clause));
     expect([gotCode, gotText]).toEqual([code, text]);
+    expect(message).toMatch(words);
+  });
+
+  it.each([
+    // The north plane falls (400 mm out at tan 89.9° = 573) to about −227 933 mm at the outline.
+    ["a side that falls too far", "ridge x pitch 37 eaves 1250 up pitch 89.9", "pitch 89.9", /descends/],
+    ["the common pitch, the other side's own", "ridge x pitch 89.9 eaves 1250 up pitch 37", "89.9", /descends/],
+    ["two that rise too far, at the steeper", "ridge x pitch 88.2 up pitch 88.3", "pitch 88.3", /rises/],
+    ["and where that is the common one", "ridge x pitch 88.3 up pitch 88.2", "88.3", /rises/],
+  ])("a derived height past 100 m points at the pitch it comes from: %s", (_name, clause, text, words) => {
+    const [code, at, message] = refusal(MODULE(clause));
+    expect([code, at]).toEqual(["E_HEIGHT_RANGE", text]);
     expect(message).toMatch(words);
   });
 
