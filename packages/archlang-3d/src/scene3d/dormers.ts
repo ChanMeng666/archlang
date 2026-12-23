@@ -8,7 +8,7 @@
  * building share one {@link MAX_DORMER_WORK}: one that would pass what is left of it is as declared, with no dormer,
  * and the ledger says why.
  */
-import type { RRoof } from "@chanmeng666/archlang";
+import type { RRoof, RRoofDormer } from "@chanmeng666/archlang";
 import { um, umPoint } from "../units.js";
 import type { Dormered } from "./roof-valleys.js";
 import type { Assumption, Level, Polygon, Pt, Roof } from "./types.js";
@@ -112,6 +112,8 @@ export const NO_PLANES = "the core gives no planes for them";
 export class DormerAllowance {
   private left = MAX_DORMER_WORK;
   private readonly refused = new Set<RRoof>();
+  /** Of each roof the core gave planes for, the dormers with one: a wing's roof may hide another whole. */
+  private readonly shown = new Map<RRoof, readonly RRoofDormer[]>();
   private readonly dormered: Dormered;
 
   constructor(dormered: Dormered) {
@@ -119,12 +121,28 @@ export class DormerAllowance {
   }
 
   /** The core's planes of `r`, while there is work left to read them with. */
-  readonly surfaces: Dormered = (r, surfaces) =>
-    r.dormers && !this.take(r, readWork(r)) ? undefined : this.dormered(r, surfaces);
+  readonly surfaces: Dormered = (r, surfaces) => {
+    if (!r.dormers) return this.dormered(r, surfaces);
+    if (!this.take(r, readWork(r))) return undefined;
+    const planes = this.dormered(r, surfaces);
+    if (planes) {
+      const datums = new Set(planes.map((s) => s.datum));
+      this.shown.set(
+        r,
+        r.dormers.filter((d) => datums.has((d.surfaces[0] as RRoofDormer["surfaces"][number]).datum)),
+      );
+    }
+    return planes;
+  };
+
+  /** One row for each dormer built. */
+  readonly rows = (r: RRoof): Assumption[] => dormerRows(r, this.shown.get(r) ?? []);
 
   /** Why the dormers of `r`, built as `roof`, are left out, or undefined: then their work is taken. */
   refusal(r: RRoof, roof: Roof, level: Level, over: readonly Level[], past: readonly Level[] = []): string | undefined {
     if (this.refused.has(r)) return PAST;
+    // A wing's roof may hide every one: then none is missing.
+    if (this.shown.get(r)?.length === 0) return undefined;
     if (!roof.planes?.some((p) => p.dormer)) return NO_PLANES;
     // A storey the roof is carried onto may read its planes once more (`planesUnder`).
     const again = readWork(r) * over.length;
@@ -141,16 +159,22 @@ export class DormerAllowance {
   }
 }
 
-/** One row for each dormer built: the line where its roof meets the main one, and the height there. */
-export function dormerRows(r: RRoof): Assumption[] {
-  return (r.dormers ?? []).map((d, k) => ({
-    kind: "roof",
-    id: r.id,
-    field: `dormer_${k + 1}`,
-    value: { valley_um: d.valley.map(umPoint), z_um: um(d.cheeks[0].dormer[1]) },
-    provenance: "derived",
-    rule: "roof-dormer-from-planes",
-  }));
+/** One row for each dormer in `shown`: the line where its roof meets the main one, and the height there. */
+function dormerRows(r: RRoof, shown: readonly RRoofDormer[]): Assumption[] {
+  return (r.dormers ?? []).flatMap((d, k): Assumption[] =>
+    shown.includes(d)
+      ? [
+          {
+            kind: "roof",
+            id: r.id,
+            field: `dormer_${k + 1}`,
+            value: { valley_um: d.valley.map(umPoint), z_um: um(d.cheeks[0].dormer[1]) },
+            provenance: "derived",
+            rule: "roof-dormer-from-planes",
+          },
+        ]
+      : [],
+  );
 }
 
 /** The one row of a roof whose dormers are left out. */
