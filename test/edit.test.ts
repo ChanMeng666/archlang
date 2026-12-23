@@ -218,6 +218,9 @@ it("checks injected trivia and the achieved parameter width in both drafts", () 
   expect(after).toMatchObject({ side: "candidate", reads: [{ span: { start: source.indexOf("p x") } }] });
 });
 
+/** The kind of row that answers for a read. A strip has none of its own: its rooms have. */
+const rowKind = (kind: string): string => (kind === "strip" ? "room" : kind);
+
 for (const [kind, body, changed, held] of readers) {
   it(`measures the ${kind} reader in ${body}`, () => {
     const source = plan(`${parameter}\n${body}\n`);
@@ -230,7 +233,7 @@ for (const [kind, body, changed, held] of readers) {
       held ? [{ name: held, id: held, kind, because: [{ via: "param", name: "p", change: "3000 → 3200" }] }] : [],
     );
     const result = edit(source, source, named);
-    const reported = changed === kind || held !== undefined;
+    const reported = changed === rowKind(kind) || held !== undefined;
     const start = source.indexOf(body) + body.search(/\bp\b/);
     expect(result.reads).toEqual([
       { kind: "room", reported: true, line: 2, span: { start: source.indexOf("p x"), end: source.indexOf("p x") + 1 } },
@@ -261,7 +264,11 @@ it("never calls a read reported when impact has no row for what it moved a littl
       const rows = [...result.impact.changed, ...result.impact.held].filter((row) => row.id !== "r");
       for (const read of result.reads!) {
         if (read.line === 2) continue;
-        expect([body, width, read.reported]).toEqual([body, width, rows.some((row) => row.kind === read.kind)]);
+        expect([body, width, read.reported]).toEqual([
+          body,
+          width,
+          rows.some((row) => row.kind === rowKind(read.kind)),
+        ]);
       }
     }
   }
