@@ -1319,7 +1319,7 @@ function resolveBody(
   /** Count one read of the error value, by an evaluation `refusalHits` stood at `before` when it
    *  began: a refusal's when a refused room's datum was read in it and nothing else was reported. */
   const countPoison = (before: number, reported: boolean): void => {
-    poisonHits++;
+    poisonHits++; // error value: passed on (the evaluation's own report, or the refused room's)
     if (refusalHits > before && !reported) refusalHits++;
   };
   // Marked as the compiler's own evaluator, so a plugin that wraps a built-in and replaces one of
@@ -1877,9 +1877,9 @@ function resolveBody(
               const d = splitDatum(name);
               const room = d === undefined ? undefined : gone.get(d.room);
               if (room !== undefined) {
+                if (roomsOfRefusal.has(room)) refusalHits++;
                 // error value: passed on (the room's own report)
                 poisonHits++;
-                if (roomsOfRefusal.has(room)) refusalHits++;
                 return POISON;
               }
               return tabled(name, span, onError);
