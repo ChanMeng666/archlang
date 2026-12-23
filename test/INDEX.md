@@ -130,6 +130,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/cli-validate-next.test.ts` — validate --json · next is purely additive; validate · next tiers through the CLI. Imports `src/next.ts`, `test/helpers/cli.ts`, `test/helpers/event-loop.ts`, `test/helpers/validate-json-run.ts`.
 - `test/cli.test.ts` — CLI — agent contract; CLI — compile file-writing side effects. Imports `src/index.ts`, `test/helpers/cli.ts`.
 - `test/closed-vocabularies.test.ts` — Every CLOSED value set in the language must be highlightable. Imports `src/ast.ts`, `src/grammar/tokens.ts`, `src/sheet.ts`.
+- `test/cloud-no-prompt-hook.test.ts` — The hook that answers a permission prompt in a cloud session with "no" (.claude/hooks/cloud-no-prompt.mjs).
 - `test/compile-path-intent.test.ts` — Card NR.10's premise, pinned: `compile()` never raises an intent violation (`E_INTENT_*`, only `validateIntent` does), so the compile path's fix column (`src/error-catalog-fixes.ts`) leaves those rows out and `compile... Imports `src/index.ts`, `test/helpers/import-walk.ts`.
 - `test/compile.test.ts` — compile — valid studio; compile — determinism; compile — grid snap; compile — string escaping; compile — error cases. Imports `src/index.ts`, `src/ir.ts`, `src/parser.ts`.
 - `test/compose-assoc.test.ts` — `place` composes ASSOCIATIVELY: every level reaches into its own descendants the way the root does, and none reaches out (ADR 0016 §3, backlog E.16). Imports `src/analyze.ts`, `src/frame.ts`, `src/index.ts`, `src/ir.ts`.
