@@ -1303,6 +1303,59 @@ describe("the low cellar walls of #1734", () => {
   );
 });
 
+describe("the roof plan datum above a cellar (#1734)", () => {
+  const plan = cellar(19).replace("north up", "north up\n  section A (-1000,2000)->(13000,2000) look north");
+  const figures = (d: DrawnView) =>
+    readSheet(d.svg)
+      .texts.map((t) => t.text)
+      .filter((text) => FIGURE.test(text))
+      .sort();
+  const note = (d: DrawnView) =>
+    readSheet(d.svg)
+      .texts.map((t) => t.text)
+      .join(" ");
+
+  it("moves the zero only for datum level and leaves the roof geometry in place", () => {
+    const base = drawSource(plan);
+    const ground = drawSource(plan.replace("north up", "north up\n  site { ground -280 }"));
+    const shifted = drawSource(plan.replace("north up", "north up\n  datum level 1"));
+    for (const x of [base, ground]) {
+      expect(x.rp).toEqual(base.rp);
+      expect(figures(x.d)).toEqual(["+4.950", "+4.950", "+8.115"]);
+      const datum = x.d.assumptions.find((a) => a.rule === "roof-plan-datum");
+      expect(datum?.value).toEqual({ storey: "Cellar", level: 0 });
+      expect(note(x.d)).toContain('the floor of the storey "Cellar"');
+    }
+    expect(shifted.rp).toEqual(base.rp);
+    expect(figures(shifted.d)).toEqual(["+2.500", "+2.500", "+5.665"]);
+    expect(note(shifted.d)).toContain('the floor of the storey "Ground floor"');
+    expect(shifted.d.assumptions.find((a) => a.rule === "roof-plan-datum")?.value).toEqual({
+      storey: "Ground floor",
+      level: 1,
+    });
+  });
+
+  it("uses the same ground floor in all three drawings with a negative basement level", () => {
+    const src = plan
+      .replace("level 0", "level -1")
+      .replace("level 1", "level 0")
+      .replace("north up", "north up\n  datum level 0\n  site { ground -280 }");
+    const { d } = drawSource(src);
+    expect(figures(d)).toEqual(["+2.500", "+2.500", "+5.665"]);
+    expect(d.assumptions.find((a) => a.rule === "roof-plan-datum")?.value).toEqual({
+      storey: "Ground floor",
+      level: 0,
+    });
+    for (const ask of [{ kind: "section" }, { kind: "elevation", side: "south" }] as const) {
+      const result = drawView(src, ask, { world: WORLD });
+      if (!result.ok) throw new Error(result.refusal.message);
+      const texts = readSheet(result.svg).texts.map((t) => t.text);
+      expect(texts).toContain("±0.000 Ground floor");
+      expect(texts).toContain("-2.450 Cellar");
+    }
+  });
+});
+
 describe("bounds on a roof plan", () => {
   // Count visits as they happen. A later reservation must never pay for an earlier visit.
   function measured(src: string) {
