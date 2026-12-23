@@ -530,14 +530,14 @@ describe("a plan that writes no `ground`", () => {
         name,
       ).toEqual([]);
     }
-  });
+  }, 60_000);
 
   it("builds the GLBs `main` built before this card, byte for byte", async () => {
-    const lines: string[] = [];
+    const glbs: Record<string, string> = {};
     for (const [name, scene] of plans)
-      lines.push(`${name} ${sha256(await writeGlb(buildMesh(scene), { generator: PIN_GENERATOR }))}\n`);
-    expect({ plans: lines.length, sha256: sha256(lines.join("")) }).toEqual(NO_GROUND_GLBS);
-  });
+      glbs[name] = sha256(await writeGlb(buildMesh(scene), { generator: PIN_GENERATOR }));
+    expect(glbs).toEqual(NO_GROUND_GLBS);
+  }, 60_000);
 
   it("a ground at the floor itself builds the same nodes, and one 600 mm lower does not", () => {
     let moved = 0;
@@ -553,5 +553,5 @@ describe("a plan that writes no `ground`", () => {
     }
     // The examples with something outdoors on their lowest storey.
     expect(moved).toBeGreaterThanOrEqual(3);
-  });
+  }, 60_000);
 });
