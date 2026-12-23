@@ -13,7 +13,7 @@ import { adaptPlan, type Scene3D } from "../src/index.js";
 import { type RoofLine, type RoofPlan, roofPlan, roofPlanLooks } from "../src/roofplan/plan.js";
 import { levelFigure, MAX_VIEW_LOOKS } from "../src/section/draw.js";
 import { REPO, WORLD } from "./corpus.js";
-import { check, FAULTS, type Read, surfacesOf } from "./roof-plan-oracle.js";
+import { check, FAULTS, type Read, surfacesOf, visibleDetails } from "./roof-plan-oracle.js";
 
 const ROOFS = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "roofs");
 const CORE = join(REPO, "test", "fixtures", "roof-planes");
@@ -89,6 +89,12 @@ function swapRoofs(src: string): string {
   expect(out).not.toBe(src);
   return out;
 }
+/** #1734's plan with the wing's eaves at 3200: its ridge, 4295.6, passes the main one, so the core joins nothing. */
+const higherWing = (): string => {
+  const out = source("main-and-wing").replace("eaves 2550", "eaves 3200");
+  expect(out).not.toBe(source("main-and-wing"));
+  return out;
+};
 /** Every drawn roof line as where it lies, either way round, and its heights: what it is, not whose. */
 const geometry = (p: RoofPlan): string[] =>
   p.lines
@@ -131,11 +137,20 @@ describe("#1734's main gable with a wing: § 5's table by hand", () => {
     expect(rp.marks.find((m) => m.kind === "ridge" && m.roof?.id === "roof_1")?.z).toBe(r?.za);
   });
 
-  it("the wing's ridge: x 8700 from y −560 to 4960, at +3.646", () => {
+  // The valleys, by hand: where the main slope reaches the wing's height at its eaves' edge and at its ridge.
+  const wingEdge = 2550 - Math.tan(deg(20)) * wing.over;
+  const footY = main.y0 + (wingEdge - 1250) / Math.tan(deg(37));
+  const headY = main.y0 + (wingZ - 1250) / Math.tan(deg(37));
+
+  // Was y −560 to 4960, the wing's own outline (RM9.314).
+  it("the wing's ridge: x 8700 from y −560 to the head of the valleys, 7369.0, at +3.646", () => {
     const [r] = lines("roof_2", "ridge");
     expect(lines("roof_2", "ridge")).toHaveLength(1);
     expect([r?.a[0], r?.b[0]]).toEqual([wingX * MM, wingX * MM]);
-    expect(span(r as RoofLine, 1)).toEqual([(wing.y0 - wing.over) * MM, (wing.y1 + wing.over) * MM]);
+    const [from, to] = span(r as RoofLine, 1);
+    expect(from).toBe((wing.y0 - wing.over) * MM);
+    expect(headY).toBeCloseTo(7369.0, 1);
+    expect(Math.abs(to - headY * MM)).toBeLessThanOrEqual(1);
     for (const z of [r?.za, r?.zb]) expect(Math.abs((z as number) - wingZ * MM)).toBeLessThanOrEqual(1);
     expect(levelFigure(r?.za as number)).toBe("+3.646");
   });
@@ -166,19 +181,45 @@ describe("#1734's main gable with a wing: § 5's table by hand", () => {
     expect([wing.x0 - wing.over, wing.x1 + wing.over]).toEqual([5340, 12060]);
   });
 
-  it("the wing stands above the main roof wherever they overlap, and its outline is whole", () => {
+  // Was one meeting, not declared, with the wing ending at its own outline in seven lines (RM9.314).
+  it("the two roofs meet in two valleys, each drawn once, and nothing is left undeclared", () => {
+    expect(rp.meetings).toEqual([]);
+    expect(footY).toBeCloseTo(5746.1, 1);
+    const valleys = rp.lines.filter((l) => l.kind === "valley");
+    expect(valleys).toHaveLength(2);
+    const foot = (x: number): string => `${x * MM},${Math.round(footY * MM)}`;
+    const head = `${wingX * MM},${Math.round(headY * MM)}`;
+    expect(valleys.map((l) => [String(l.a), String(l.b)].sort().join(" ")).sort()).toEqual(
+      [foot(wing.x0 - wing.over), foot(wing.x1 + wing.over)].map((f) => [f, head].sort().join(" ")).sort(),
+    );
+    for (const l of valleys)
+      expect([l.za, l.zb].sort((a, b) => a - b).map((z) => z / MM)).toEqual([
+        expect.closeTo(wingEdge, 2),
+        expect.closeTo(wingZ, 2),
+      ]);
+    // The wing's eaves run on to the valleys' feet; its own line, not the main roof's end under it, is drawn there.
+    expect(lines("roof_2", "eave").map((l) => span(l, 1))).toEqual([
+      [(wing.y0 - wing.over) * MM, Math.round(footY * MM)],
+      [(wing.y0 - wing.over) * MM, Math.round(footY * MM)],
+    ]);
+    // Its two eaves, two verges and ridge.
+    expect(rp.lines.filter((l) => l.roof.id === "roof_2")).toHaveLength(5);
+  });
+
+  it("a wing as high as the main roof is not joined: the higher is drawn, and the meeting is not declared", () => {
+    const apart = planOf(sceneOf(higherWing()));
+    expect(apart.lines.filter((l) => l.kind === "valley")).toEqual([]);
     // Over the overlap (y 3790..4960) the main roof rises from its overhang's edge; the wing's lowest is its eaves' edge.
     const mainTop = 1250 + Math.tan(deg(37)) * (wing.y1 + wing.over - main.y0);
-    const wingLow = 2550 - Math.tan(deg(20)) * wing.over;
-    expect(mainTop).toBeLessThan(wingLow);
-    expect(rp.meetings).toEqual([
+    expect(mainTop).toBeLessThan(3200 - Math.tan(deg(20)) * wing.over);
+    expect(apart.meetings).toEqual([
       {
         roofs: [ref(2, 0, "roof_1"), ref(2, 1, "roof_2")],
         box: [5340 * MM, 3790 * MM, 12060 * MM, 4960 * MM],
         above: "second",
       },
     ]);
-    expect(rp.lines.filter((l) => l.roof.id === "roof_2")).toHaveLength(7);
+    expect(apart.lines.filter((l) => l.roof.id === "roof_2")).toHaveLength(7);
   });
 
   it("pitches 37.0° and 20.0°, from the planes", () => {
@@ -452,6 +493,76 @@ describe("the oracle finds nothing wrong on any plan that declares roof planes, 
   }, 60_000);
 });
 
+describe("a wing joined to its house, turned or mirrored, is drawn as the straight one", () => {
+  const HOUSE = `plan "House with a wing" {
+  units mm
+  height 2600
+  wall id=main exterior thickness 400 { (0,4000) (9000,4000) (9000,11000) (0,11000) close }
+  wall id=wing exterior thickness 400 { (4000,0) (9000,0) (9000,4000) (4000,4000) close }
+  room id=hall polygon (0,4000) (9000,4000) (9000,11000) (0,11000)
+  room id=bed polygon (4000,0) (9000,0) (9000,4000) (4000,4000)
+  roof overhang 400 wall main edges eave verge eave verge pitch 37 eaves 1250
+  roof overhang 350 wall wing edges verge eave verge eave pitch 22 eaves 2600
+}`;
+  /** (x, y) → ((x·c − y·s)/d, (x·s + y·c)/d), `m` −1 with x reversed first. */
+  const turned = (c: number, s: number, d: number, m: 1 | -1): string =>
+    HOUSE.replace(/\((\d+),(\d+)\)/g, (_, x, y) => {
+      const [a, b] = [m * Number(x), Number(y)];
+      return `((${a * c - b * s})/${d},(${a * s + b * c})/${d})`;
+    });
+  it.each([
+    [1, 0, 1, 1],
+    [1, 0, 1, -1],
+    [5, 12, 13, 1],
+    [5, 12, 13, -1],
+    [12, 5, 13, 1],
+    [-12, 5, 13, 1],
+    [-5, -12, 13, 1],
+    [3, 4, 5, -1],
+    [20, 21, 29, 1],
+  ] as const)("direction (%i, %i)/%i, x times %i", (c, s, d, m) => {
+    const src = turned(c, s, d, m);
+    const scene = sceneOf(src);
+    const rp = planOf(scene);
+    expect(rp.lines.filter((l) => l.kind === "valley")).toHaveLength(2);
+    expect(rp.meetings).toEqual([]);
+    const straight = planOf(sceneOf(HOUSE));
+    expect(rp.lines.map((l) => l.kind).sort()).toEqual(straight.lines.map((l) => l.kind).sort());
+    const { wrong } = check(rp, surfacesOf(src, WORLD, scene));
+    expect(Object.values(wrong).flat()).toEqual([]);
+  });
+
+  it("the oracle lets an edge go unpaired only where the core joins the two roofs", () => {
+    const read = surfacesOf(HOUSE, WORLD, sceneOf(HOUSE));
+    expect(() => visibleDetails(read)).not.toThrow();
+    const apart = { ...read, surfaces: read.surfaces.map((s) => ({ ...s, joined: new Set<string>() })) };
+    expect(() => visibleDetails(apart)).toThrow("unpaired edge");
+  });
+
+  it("the oracle demands one height of the two roofs on every line the core calls a valley", () => {
+    const read = surfacesOf(HOUSE, WORLD, sceneOf(HOUSE));
+    const wing = read.surfaces.find((s) => s.valleys?.length && s.key !== read.surfaces[0]?.key)?.key;
+    const raised = read.surfaces.map((s) =>
+      s.key === wing ? { ...s, z: (x: number, y: number) => s.z(x, y) + 5000 } : s,
+    );
+    expect(() => visibleDetails({ ...read, surfaces: raised })).toThrow("a valley between two heights");
+  });
+
+  it("the same two roofs on two storeys are joined on both", () => {
+    const body = HOUSE.slice(HOUSE.indexOf("\n", HOUSE.indexOf("height")), HOUSE.lastIndexOf("}"));
+    const two = `plan "Two" {
+  units mm
+  level 1 "Low" height 2600 {${body}}
+  level 2 "High" height 2600 {${body}}
+}`;
+    const rp = planOf(sceneOf(two));
+    // Roofs of different storeys stand over each other, which is stated; the two of one storey are joined.
+    const levels = rp.meetings.map((m) => m.roofs.map((r) => r.level));
+    expect(levels).toHaveLength(4);
+    for (const [a, b] of levels) expect(a).not.toBe(b);
+  });
+});
+
 describe("each fault planted is found, and only once it is planted", () => {
   let src: string;
   let scene: Scene3D;
@@ -471,7 +582,10 @@ describe("each fault planted is found, and only once it is planted", () => {
   it("hiding by the order of writing, not by height", () => {
     // The plan writes the main roof first and the wing over it, so by order the wing hides the main roof as height
     // does. Written the other way round, the order puts the main roof on top: the same roof plan by height, and a
-    // wrong one by order.
+    // wrong one by order. The wing is the higher one, which is not joined: joined roofs hide nothing of each other.
+    const src = higherWing();
+    const scene = sceneOf(src);
+    const rp = planOf(scene);
     const sc = sceneOf(swapRoofs(src));
     const right = planOf(sc);
     expect(geometry(right)).toEqual(geometry(rp));
@@ -506,7 +620,18 @@ describe("each fault planted is found, and only once it is planted", () => {
   });
   it("a meeting's roofs swapped in `above`", () => {
     expect(green.wrong.meetings).toEqual([]);
+    const scene = sceneOf(higherWing());
+    const [rp, all] = [planOf(scene), surfacesOf(higherWing(), WORLD, scene)];
+    expect(check(rp, all).wrong.meetings).toEqual([]);
     expect(check(FAULTS.meetingsSwapped(rp), all).wrong.meetings.length).toBeGreaterThan(0);
+  });
+  it("a meeting said of two roofs that valleys part", () => {
+    const [one, two] = [ref(2, 0, "roof_1"), ref(2, 1, "roof_2")];
+    const said = {
+      ...rp,
+      meetings: [{ roofs: [one, two] as [typeof one, typeof two], box: [0, 0, 1, 1], above: "neither" }],
+    };
+    expect(check(said as RoofPlan, all).wrong.meetings.length).toBeGreaterThan(0);
   });
   it("a mark written off its plane", () => {
     expect(green.wrong.marks).toEqual([]);
@@ -809,9 +934,10 @@ describe("hips from declared faces", () => {
  * The looks each plan costs (§ 8), counted before any stretch is worked out: far below the limit. A row moves with
  * the plan or with the count's rule, only with the reason in the commit.
  * Veranda adds 5 + 3 + 5 edge visits to check the inward slope on both sides of each join.
+ * main-and-wing was 15749: the main roof's north plane has nine corners round the wing instead of four (RM9.314).
  */
 const LOOKS: ReadonlyArray<readonly [plan: string, looks: number]> = [
-  ["main-and-wing", 15749],
+  ["main-and-wing", 28059],
   ["gable-cottage", 19242],
   ["mono-canopy", 387],
   ["veranda", 4472],

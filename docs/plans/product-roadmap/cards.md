@@ -4199,7 +4199,7 @@ cweiske 想装命令行、用自己的编辑器写图、不用 AI，[没有找�
 <a id="rm9-431"></a>
 ### RM9.431 · 3D：关着的 `slide both` 门是两扇，走看时各退过自己的门边 — `todo` · P2 · 0.5 日 · opus · 依赖 RM9.145（#2096）先合（同改 `mesh/build.ts`）
 
-[#2096](https://github.com/ChanMeng666/archlang/pull/2096) 的卡外发现，2026-12-23 读代码核对：`barn`、`pocket` 写 `slide both` 时，`--doors plan` 建两扇，默认的关门却仍是一整块门板（`packages/archlang-3d/src/mesh/build.ts`）；`leafMotion`（`src/replay/leaves.ts`）没有 `both` 的分支，走看时整块滑向一侧。
+[#2096](https://github.com/ChanMeng666/archlang/pull/2096) 的卡外发现，2026-12-23 读代码核对：`barn`、`pocket` 写 `slide both` 时，`--doors plan` 建两扇，默认的关门却仍是一整块门板（`packages/archlang-3d/src/mesh/build.ts`）；`leafMotion`（`packages/archlang-3d/src/replay/leaves.ts`）没有 `both` 的分支，走看时整块滑向一侧。
 
 **要做。** 关着的门建成两扇，各宽 `width/2`，在门洞中点相接，厚度、高度与墙内位置不变。`leafMotion` 按扇号让第一扇退过起点门边，第二扇退过终点门边，各走 `width/2`。只动 `packages/archlang-3d`。与 [RM9.417](#rm9-417)、[RM9.418](#rm9-418)、[RM9.425](#rm9-425) 同改 `mesh/build.ts`，错开做。
 

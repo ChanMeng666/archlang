@@ -23,7 +23,6 @@ import {
   PerspectiveCamera,
   Raycaster,
   Scene,
-  Vector2,
   Vector3,
   WebGLRenderer,
 } from "three";
@@ -69,6 +68,7 @@ import type { ReplayPayload } from "./payload.js";
 import type { Mesh3D } from "../mesh/types.js";
 import { presentation, type Presentation, type PresentationOptions } from "./presentation.js";
 import { type Inspection, inspectionLayer } from "./inspection.js";
+import { aimRay } from "./pick.js";
 import type { WalkPose } from "./walk.js";
 import { stripAt } from "./strip.js";
 import { paintStrip } from "./strip-dom.js";
@@ -203,6 +203,26 @@ const KEY_DOLLY = 0.9;
  * red-team, PR #330).
  */
 const FOOTPRINT_MM = 12;
+
+/**
+ * The near plane (mm) of a camera `dist` from its target, everything drawn lying within `r` of that
+ * target: at the scene's edge, and inside the scene a fiftieth of the distance. A depth buffer's
+ * step grows with 1 / near, and where two site surfaces overlap the upper one stands only 0.5 mm
+ * higher (`outdoor-overlap-lift`): a fixed 10 mm let the lower one through (card RM9.419).
+ *
+ * That holds up to a size. The worst distance is about `r`, where a 24-bit buffer parts the two by
+ * some 169,500 / `dist` steps: 5.3 at 32 m, 2 at 85 m, 1 at 170 m. Below 2 they can still stripe.
+ * Only front faces are drawn, so a wall whose face lies nearer the eye than the plane is left out.
+ */
+export const nearPlane = (dist: number, r: number): number => Math.max(10, dist / 50, dist - r);
+
+/**
+ * The near plane (mm) at eye level, inside the walker's body (`walk.ts`), so no wall is cut. The
+ * lower the eye, the further apart in depth two level surfaces are: 0.5 mm is 2 steps of a 24-bit
+ * buffer or more within about 65 m of an eye 1.6 m above them. From upstairs it is not enough: from
+ * an eye at 4.6 m it is 2 steps at 23 m and less than 1 beyond 46 m, so a road 50 m away can stripe.
+ */
+export const WALK_NEAR = 25;
 
 /**
  * Mount the replay `p` on `out`: sizes the canvas to `p.width`×`p.height` and draws nothing yet.
@@ -626,7 +646,7 @@ export function mountReplay(
     const el = rad(elevation);
     persp.fov = fov;
     // Near and far hug the scene, so depth precision is spent where the building is.
-    persp.near = Math.max(10, dist - r);
+    persp.near = nearPlane(dist, r);
     persp.far = dist + r;
     persp.updateProjectionMatrix();
     persp.up.set(0, 0, -1);
@@ -722,13 +742,12 @@ export function mountReplay(
     opts.inspection?.onFrame();
   }
 
-  /** The near plane is a few centimetres away, even in a very large building. */
   function look({ position, yaw, pitch, fov }: WalkPose): void {
     persp.position.set(...position);
     persp.up.set(0, 1, 0);
     persp.rotation.set(pitch, -yaw, 0, "YXZ");
     persp.fov = fov ?? Math.min(85, Math.max(50, 90 - 14 * aspect));
-    persp.near = 25;
+    persp.near = WALK_NEAR;
     persp.far = reachFrom(persp.position);
     persp.updateProjectionMatrix();
     paint(persp);
@@ -795,7 +814,7 @@ export function mountReplay(
       // The orbit placed and aimed the camera; the clip range follows its target.
       const dist = persp.position.distanceTo(controls.target);
       const r = reachFrom(controls.target);
-      persp.near = Math.max(10, dist - r);
+      persp.near = nearPlane(dist, r);
       persp.far = dist + r;
       persp.updateProjectionMatrix();
       cam = persp;
@@ -1087,7 +1106,7 @@ export function mountReplay(
     return {
       floorAt(x, y) {
         if (disposed || tNow !== 1) return;
-        ray.setFromCamera(new Vector2(2 * x - 1, 1 - 2 * y), persp);
+        aimRay(ray, persp, x, y);
         const hit = ray.intersectObjects(
           solids.filter((m) => m.visible && m.parent?.visible),
           false,

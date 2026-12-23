@@ -556,8 +556,10 @@ function placeLabels(
   };
   const roofSegs = {
     outlineOnly: rp.outlines.map((l) => seg(l.a, l.b)),
-    outline: rp.lines.filter((l) => l.kind !== "ridge" && l.kind !== "hip").map((l) => seg(l.a, l.b)),
-    hip: rp.lines.filter((l) => l.kind === "hip").map((l) => seg(l.a, l.b)),
+    outline: rp.lines
+      .filter((l) => l.kind !== "ridge" && l.kind !== "hip" && l.kind !== "valley")
+      .map((l) => seg(l.a, l.b)),
+    hip: rp.lines.filter((l) => l.kind === "hip" || l.kind === "valley").map((l) => seg(l.a, l.b)),
     ridge: rp.lines.filter((l) => l.kind === "ridge").map((l) => seg(l.a, l.b)),
     windows: rp.windows.map((l) => seg(l.a, l.b)),
     wallTop: rp.wallTops.map((l) => seg(l.a, l.b)),
