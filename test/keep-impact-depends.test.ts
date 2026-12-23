@@ -73,7 +73,7 @@ suite("keep · impact: the widening drill (design §9), through the CLI", () => 
     const lines = r.stdout.trimEnd().split("\n");
     // Today's sections, unchanged but for the keep code, which is not among them. Held: the
     // walls written at fixed coordinates that lay on the edges that moved (PS4.5 contacts).
-    expect(lines.slice(0, 13)).toEqual([
+    expect(lines.slice(0, 16)).toEqual([
       "AW: 4000 → 4500",
       "Lets (1):",
       "  AW: 4000 → 4500",
@@ -84,6 +84,10 @@ suite("keep · impact: the widening drill (design §9), through the CLI", () => 
       "    why: on a (resized) ← reads AW (4000 → 4500)",
       "  door door_2 re-hosted: joins a and b → nothing",
       "    why: joins a (resized) ← reads AW (4000 → 4500)",
+      // RM9.381: the drill has a second storey.
+      "Storeys compared:",
+      "  level 1 (NOT level 2): rooms, walls, openings, furniture and all other elements but roofs, floor area totals",
+      "  levels 1, 2: roofs and roof windows, diagnostics, keeps, automatic ids",
       "Held (2):",
       "  wall p stayed at x 4000 while a.right / b.left moved to x 4500 (500 mm)",
       "  wall shell stayed at x 8000 while b.right moved to x 8500 (500 mm)",
@@ -123,6 +127,7 @@ suite("keep · impact: the widening drill (design §9), through the CLI", () => 
       "diagnostics",
       "keeps",
       "totals",
+      "coverage",
       "summary",
     ]);
     expect(j.keeps).toEqual({

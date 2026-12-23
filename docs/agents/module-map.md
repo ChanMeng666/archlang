@@ -378,6 +378,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `id-deltas.ts` | Shared comparison of resolved elements. Never change a resolver id or a lock key. The step meter pays for pairing, declaration and storey indexes and shared candidate lists before allocation. | charges the step meter |
 | `id-spans.ts` | The byte span of an element statement's `id=<name>` name, and of the one word a did-you-mean fix rewrites (AF2), kept beside the AST. A leaf: the parser records spans here and the resolver reads them, so reading one never loads the parser. | none |
 | `identity.ts` | Process-local stable identity tokens for cache keying. | none |
+| `impact-coverage.ts` | Which storeys each part of an `impact` report compared (card RM9.381, #1909). Rooms, walls, openings and furniture are compared on the lowest storey only, so `Changed (0): none` on a plan of several storeys says nothing about the others.… | none |
 | `impact-geometry.ts` | Movement phrases shared by impact and its lock, and the lock-only geometry comparison, which charges the step meter for the segments and jambs it reads before walking them. | charges the step meter |
 | `impact.ts` | `impact(before, after)` (plan-soundness card PS4.2): change one number, see what follows, what stays put, and what breaks. The executable answer to "what changes, what must not". | none |
 | `import.ts` | Module linking — the `import` system. | none |

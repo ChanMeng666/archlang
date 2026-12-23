@@ -1610,6 +1610,29 @@ rows above. The main sections are listed below.
 | `diagnostics` | `broke` (only after), `healed` (only before) and `unchanged_count`, matched by code, element (for furniture with no written id, its statement) and storey over the compile and lint diagnostics of both sides |
 | `id_deltas` | optional translation of automatic ids on every storey, described below |
 | `roofs`, `roof_windows` | the roofs and roof windows that changed on **every storey**, each present only when it has a row: `diffPlans`' `roofs` and `roofWindows` entries as they are ([language reference](language-reference.md#comparing-two-plans--diffplans)), with the `level`. The report's text lists those above the lowest storey under `Roofs on other storeys`. `roofs_omitted: "budget"` means they were not compared |
+| `coverage` | on every report, the storeys each part above compared, described below |
+
+`coverage.storeys` gives each side's `level` numbers, lowest first (`[null]` for a plan without
+`level` blocks, `null` for a side that does not resolve). Each part then has a `status`:
+
+| `status` | What a storey with no row means |
+|---|---|
+| `compared` | on a storey in the part's `before` and `after`: compared, and the same as that part reads it. On a storey in its `not_compared`: nothing is known |
+| `not_compared` | the comparison ran out of its step budget (`reason: "budget"`), so nothing is known |
+| `unresolved` | a side does not resolve, so nothing was compared. `diagnostics.broke` still lists the errors |
+
+The parts are `elements` (`changed`, `held`, `unknown` and `lock`; the lowest storey of each side),
+`totals` (the same storey), `roofs` (with `roof_windows`), `diagnostics` and `keeps` (every storey), and
+`id_deltas` (every storey the before side has). When the two lowest storeys have different numbers,
+`elements` names both: they were compared with each other. On a plan of several storeys the text
+carries it after `Changed`:
+
+```text
+Changed (0): none
+Storeys compared:
+  level 1 (NOT level 2): rooms, walls, openings, furniture and all other elements but roofs, floor area totals
+  levels 1, 2: roofs and roof windows, diagnostics, keeps, automatic ids
+```
 
 Every element is named as `describe()` names it; a wall `walls from rooms` derived is named by its
 rooms (`the partition between "a" and "b"`), an `open between` opening by its clause, never by an
@@ -1717,7 +1740,7 @@ partial list replacement or several coordinates edited together can stay undecid
 - **Only the lowest storey** contributes to `changed[]` and `held[]`, as in the top-level
   facts of `describe()`. Diagnostics, `id_deltas`, `roofs` and `roof_windows` cover every storey.
   So `Changed (0): none` on a multi-storey plan says nothing about an upper storey's rooms, walls,
-  openings or furniture.
+  openings or furniture. `coverage` and the text's `Storeys compared:` say so in the report itself.
 - **A bound name is one entry** however many places bind it: a component-local `let`, a loop
   variable and a top-level `let` of the same name are not told apart, and a name that reads a
   changed one counts as changed even when its value did not (PS4.7). A component parameter an

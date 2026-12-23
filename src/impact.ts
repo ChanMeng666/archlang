@@ -88,6 +88,10 @@
  * other storeys' rows under Changed (`Roofs on other storeys`). `roofs_omitted` says that comparison
  * ran out of its budget.
  *
+ * **coverage** (RM9.381), on every report: the storeys of each side each part above compared, those it
+ * did not, and whether a side failed to resolve (`src/impact-coverage.ts`). On a plan of several
+ * storeys the summary says the same after Changed (`Storeys compared:`).
+ *
  * **id_deltas**: a separate comparison of automatic ids on every storey. It reads the
  * original IR and the furniture pairs, never the private keys or the diff's conclusions.
  *
@@ -164,6 +168,7 @@ import { keepResultsOf, type ResolvedLevel } from "./ir.js";
 import { type KeepAt, type KeepResult, keepHalfOf, keepRefsOf, mmNumber } from "./keep.js";
 import { lint } from "./lint.js";
 import { checkLocks, type ImpactLock, type ResolvedLockElement, type ResolvedLockSide, lockSpanOf } from "./lock.js";
+import { coverageLines, coverageOf, type ImpactCoverage } from "./impact-coverage.js";
 import { mm, offsetPhrase, wallDetail } from "./impact-geometry.js";
 import { liesOnLine, type RoomEdge, roomEdgeLine } from "./analyze/contacts.js";
 import { fmtHalfLattice } from "./num-format.js";
@@ -353,6 +358,8 @@ export interface ImpactReport {
   roof_windows?: RoofWindowChange[];
   /** The roof comparison ran out of its step budget: no list above means nothing was compared. */
   roofs_omitted?: "budget";
+  /** Which storeys of each side every part of this report compared (RM9.381, appended). */
+  coverage: ImpactCoverage;
   /** The report as human lines (sections Lets / Changed / Held, Unknown dependencies and
    *  Automatic ids when present, Broke / Healed, then the keeps' and the lock's when present). */
   summary: string[];
@@ -742,7 +749,7 @@ export function impact(before: string, after: string, opts: ImpactOptions = {}):
   const B = readSide(after, opts);
   const ok = A.ok && B.ok;
   const match = ok ? alignFurniture(A, B) : undefined;
-  const report: ImpactReport = {
+  const report: Omit<ImpactReport, "coverage"> = {
     ok,
     lets: [],
     changed: [],
@@ -797,6 +804,10 @@ export function impact(before: string, after: string, opts: ImpactOptions = {}):
     ...(roofs?.roofs.length ? { roofs: roofs.roofs } : {}),
     ...(roofs?.windows.length ? { roof_windows: roofs.windows } : {}),
     ...(roofs?.omitted ? { roofs_omitted: roofs.omitted } : {}),
+    coverage: coverageOf(storeysRead(A), storeysRead(B), {
+      roofs: roofs?.omitted !== undefined,
+      ids: deltas !== undefined && !Array.isArray(deltas),
+    }),
   };
   const { summary: _summary, ...head } = report;
   const out: ImpactReport = opts.lock
@@ -809,6 +820,13 @@ export function impact(before: string, after: string, opts: ImpactOptions = {}):
     : { ...head, ...tail, summary: [] };
   out.summary = summaryOf(out, roofs);
   return out;
+}
+
+/** A side's storeys, and the one its `ir` (every index of {@link Side}) reads; null when unresolved. */
+function storeysRead(s: Side): Parameters<typeof coverageOf>[0] {
+  if (!s.ir) return null;
+  if (s.levels.length === 0) return { storeys: [null], lowest: null };
+  return { storeys: s.levels.map((l) => l.level), lowest: s.levels.find((l) => l.ir === s.ir)!.level };
 }
 
 /** An {@link ImpactAreaDelta} between two sides' figures (either absent: a room on one side only). */
@@ -998,7 +1016,7 @@ function buildChanges(
   A: Side,
   B: Side,
   diff: PlanDiff,
-  report: ImpactReport,
+  report: Omit<ImpactReport, "coverage">,
   areas: DiffAreas,
   roofRows: ReadonlyMap<string, RoofChange | RoofWindowChange> | undefined,
   displayIds: ReadonlyMap<string, string>,
@@ -1626,6 +1644,7 @@ function summaryOf(r: ImpactReport, roofs?: RoofDiff): string[] {
     out.push(...above);
   }
   if (r.roofs_omitted) out.push("Roofs and roof windows not compared (comparison budget exhausted)");
+  out.push(...coverageLines(r.coverage));
   head("Held", r.held.length);
   for (const h of r.held) out.push(`  ${who(h)} ${heldPhrase(h)}`);
   if (r.contacts_truncated)

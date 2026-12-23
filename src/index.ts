@@ -465,6 +465,7 @@ export type {
   KeepImpact,
   LetOverride,
 } from "./impact.js";
+export type { ImpactCoverage, ImpactCoveragePart, ImpactStorey, ImpactStoreys } from "./impact-coverage.js";
 // The lock check (preview-and-remodel B1): `impact(before, after, { lock })` reports every
 // locked id that changed (`E_LOCKED_ELEMENT_CHANGED`) or names no written id (`E_LOCK_UNNAMED`).
 export { checkLocks, parseLockList } from "./lock.js";
