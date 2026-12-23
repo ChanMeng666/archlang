@@ -387,7 +387,7 @@
     {"id":"RM9.447","title":"给语言说明和演练场首次加载腾地方","status":"done","depends":"依赖无","rulings":["RM-D83"],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-447"},
     {"id":"RM9.448","title":"3D：带坡度的 `roof polygon` 作用于上一层的评审余项（#2170）","status":"todo","depends":"依赖 RM9.440 第一部分（#2181）先合（同改 `mesh/`）","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-448"},
     {"id":"RM9.449","title":"洁具与家具检查里没有计费的循环","status":"doing","depends":"依赖 RM9.446（#2182）先合","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-449"},
-    {"id":"RM9.450","title":"楼梯、翼部衬面与门头提示的评审余项（#2182、#2179、#2166）","status":"doing","depends":"依赖 RM9.446（#2182）先合","rulings":["RM-D407"],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-450"},
+    {"id":"RM9.450","title":"楼梯、翼部衬面与门头提示的评审余项（#2182、#2179、#2166）","status":"done","depends":"依赖 RM9.446（#2182）先合","rulings":["RM-D407"],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-450"},
     {"id":"RM9.451","title":"坡屋面剖面与立面（一）：图上的说明说真话","status":"todo","depends":"依赖 RM9.440 第一部分（#2181）先合；**等所有者答锁定结果可否移动（见下）**","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-451"},
     {"id":"RM9.452","title":"坡屋面剖面与立面（二）：画出屋面和屋面下的墙","status":"todo","depends":"依赖 RM9.451；等所有者答同一问","rulings":["RM-D407"],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-452"},
     {"id":"RM9.453","title":"坡屋面剖面与立面（三）：老虎窗侧面、楼板斜边与屋面窗","status":"todo","depends":"依赖 RM9.452；等所有者答同一问","rulings":["RM-D197"],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-453"},
