@@ -872,13 +872,17 @@ export interface RoofNode extends NodeBase {
   kind: "roof";
   /** Projection past the wall's OUTER face, in mm (`roof overhang <mm>`). */
   overhang?: Expr;
+  /** `verge <mm>`: a `ridge` roof's own projection past its two gable walls. Absent = {@link overhang}. */
+  verge?: Expr;
+  /** The `verge` clause, word to value, for `E_ROOF_SIDE`/`E_ROOF_OVERHANG`. */
+  vergeSpan?: Span;
   /** The closed wall ring to derive from; absent = infer the one closed `exterior` wall. */
   wall?: string;
   /** An explicit, implicitly-closed ring (`roof polygon …`) — mutually exclusive with
    *  {@link RoofNode.overhang}. */
   polygon?: ExprPoint[];
   /**
-   * The declared planes (sloped-ceilings design, RM-D188): `ridge x|y` a symmetric gable whose
+   * The declared planes (sloped-ceilings design, RM-D188): `ridge x|y` a gable whose
    * ridge runs along that axis, `rise up|down|left|right` a mono-pitch rising toward that page
    * side. Absent = the outline alone, as before. Data only: they draw nothing.
    */
@@ -930,6 +934,16 @@ export interface RoofSlope {
   flat?: Expr;
   /** The `flat` clause, word to value, for `E_HEIGHT_RANGE`/`E_ROOF_CEILING`. */
   flatSpan?: Span;
+  /** `up|down|left|right` after a `ridge`'s common values, in written order: what that side has of its own. */
+  sides?: RoofSide[];
+}
+
+/** One side of a gable: the clauses written for it. One not written keeps the common value. */
+export interface RoofSide extends Pick<RoofSlope, "pitchSpan" | "eaves" | "eavesSpan" | "ceiling" | "ceilingSpan"> {
+  side: "up" | "down" | "left" | "right";
+  /** The side word, for `E_ROOF_SIDE`. */
+  span: Span;
+  pitch?: Expr;
 }
 
 /**

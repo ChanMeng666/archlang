@@ -64,6 +64,7 @@ export const readers = [
   ["elevator", "elevator id=b at (p,0) size 2000x2000", "elevator"],
   ["escalator", "escalator id=b at (p,0) size 1400x9000 dir up", "escalator"],
   ["roof", "roof polygon (0,0) (p,0) (8000,6000) (0,6000)", "roof"],
+  ["roof", roof + " eaves 2400 up eaves p", "roof"],
   ["void", "void id=b at (p,0) size 800x800", "void"],
   ["outdoor", "outdoor id=b patio at (p,0) size 800x800", "outdoor"],
   ["fence", "fence id=b picket { (0,5000) (p,5000) }", "fence"],
