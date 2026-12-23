@@ -160,3 +160,204 @@ hosted 18 个、35,100 B），抬高要所有者批准。现有工具每个占 1
 量出确切字节，再去请示。未获准时只交库函数，不改这两个数。
 AF35 要改的是家具实例（`cards.md:1366–1368`），本设计没有家具或实例的定位方法，须由 AF35 自己写。
 建议维持宿主独占写权，任何生产覆盖、放宽铁律、发布或付费评测均另议。本提案不申请这些权限。
+
+## 第四、五步（D、E）动手之前：说明草稿与字节数
+
+**待所有者批准，未实现。** 2026-12-23 在 `641c396d2` 上量。做法：把草稿临时接进 `packages/mcp/src/tools.ts` 和
+`src/manifest.ts`，跑 `packages/mcp/scripts/tool-bytes.ts`（`tool-bytes.test.ts` 用的就是它的 `measureToolBytes`）和
+`npm run gen:all`，量完撤掉。动手时按当时的 `main` 重量，超出批准的数就停下来问。
+
+### 给所有者的结论
+
+1. **请批准一件事：** 给两种 MCP 服务器各加一个工具 `edit`（改一间房的宽度，先核对再交回新稿）。
+2. **要抬的数（短版，建议）：** 工具说明总量，本地服务器 35,047 → **37,159** 字节，托管服务器 35,100 → **37,212** 字节，各抬 2,112。工具数 17 → 18、18 → 19。
+3. **长版也备好了：** 要抬到 38,929 和 38,982，各抬 3,882。多出的 1,770 字节每次会话都要付，换来的主要是少走几次被拒的弯路。
+4. **为什么要抬：** 助手每次对话都会先读全部工具说明，所以这个总量有上限，加工具必须由你点头。现在离上限只剩 41 字节，省不出一个新工具。
+5. **命令行不用再批：** 语言说明的长度一个字都不增加，上限不动，还剩 710 个字符。全文说明多约 1.6 KB，它没有上限。
+6. **回复里不另附诊断摘要：** 一次成功的回复已有 6.4 KB，新出现的警告也已经在里面。
+7. **不批准会怎样：** 只有能写代码的接入者用得上这项功能，聊天助手仍得自己改文字再检查；命令行那一步排在它后面，也会等着。
+8. **插件申诉不受影响：** 实测插件和技能目录没有一个文件变动；这次也不发版。
+
+### 1. MCP 工具 `edit`
+
+| | 说明 | 参数表 | 整条 | 本地总数（17 → 18 个） | 托管总数（18 → 19 个） |
+|---|---:|---:|---:|---:|---:|
+| 现在实测 | | | | 35,006 | 35,059 |
+| 现在的上限 | | | | 35,047 | 35,100 |
+| 加短版（建议） | 1,125 | 725 | 2,153 | **37,159**（抬 2,112） | **37,212**（抬 2,112） |
+| 加长版 | 2,507 | 1,108 | 3,923 | **38,929**（抬 3,882） | **38,982**（抬 3,882） |
+
+两种服务器的 `edit` 条目逐字相同，各 2,153 或 3,923 字节。新上限取实测总数，不留余量。握手说明不改，仍是 898 字节。
+两版说明里的示例都真的调用过，返回 `ok:true`；也都过了描述的三条禁令（不提 ADR 编号、仓库文件名和裸 `arch` 命令）。
+
+**短版（建议）**
+
+```text
+name:  edit
+title: Change one room's width, checked
+
+description:
+Change one rectangular room's width by replacing one number in `source`; the new text comes back only if every check passes. Widths are whole mm between wall centrelines, so a clear width is smaller by half of each side wall. If the width is a name, pass it as `via`: its `let` changes, and all that reads it can move. An edit that changes a `lock` id, or cannot check it, is refused; a room's lock covers its outline, not what is in it. Use it for one settled width; `impact` previews other edits, `validate` gates the result. Example: { "source": "plan \"A\" {\n  room id=a at (0,0) size 3000x3000\n}", "expected_hash": "3cbd65c3be833794eb7e9f4ead89a23dc9d0aec8893cb512f84bb83b6d6496d9", "room": "a", "set": "size.w=3200", "old": "3000" }. Returns { ok, source, output_hash, impact, locks, … }; nothing is written, so save `source` yourself. A refusal is `ok:false` with `error_kind` and a `reason`, no new text: on `changed-draft` read the plan again, on `parameter` pass the name it gives as `via`, and never drop a lock without asking. A plan with `import` or `level` is refused. The same call returns the same result.
+
+arguments:
+source: string
+    ArchLang source.
+expected_hash: string
+    The `source_hash` a tool returned for the text you chose this change from.
+room: string
+    The room's written `id=`.
+set: string
+    `size.w=` and the new width, e.g. `size.w=3200`.
+old: string
+    The width written now, e.g. `3000`.
+via?: string
+    The `let` the width reads.
+lock?: string[]
+    Written ids that must not change.
+```
+
+**长版**
+
+```text
+name:  edit
+title: Change one room's width, checked
+
+description:
+Change the width of one rectangular room by replacing one number in `source`, compare the plan before and after, and return the new text only if every check passes. `set` is `size.w=` and the new width, `old` the width written now: both whole millimetres in digits only, between wall centrelines as `size` is, so a clear width is smaller by half of each side wall. Only that number changes: a neighbour placed at its own coordinates does not follow. When the width is a name (`size split x 1500`), pass it as `via`: its one top-level `let` is changed, everything that reads it can move, and `reads` lists each place. `lock` names ids whose geometry must not change: if one does, or cannot be checked (an id not written as `id=`), the edit is refused. A room's lock covers its outline, not the doors, windows and furniture in it, so name those too. Use it for one width you have settled; `impact` previews any other edit, and `validate` gates the result. Example: { "source": "plan \"Two\" {\n  room id=a at (0,0) size 3000x3000\n  room id=b at (5000,0) size 3000x3000\n}", "expected_hash": "eb7935fd2b9c142c2ddf46330277e2770084b1d2675a05af7a760a0caf3c2c75", "room": "a", "set": "size.w=3200", "old": "3000", "lock": ["b"] }. Returns { ok, written, target, reads?, span, span_unit, old, replacement, source, before_mm, after_mm, impact, locks, source_hash, output_hash }. `source` is the whole new plan and `written` is always false: save `source` yourself, and pass `output_hash` as the next `expected_hash`. `span` is the replaced range in UTF-8 bytes of the text you sent. `impact` is the `impact` tool's report, and `locks` sorts the locked ids into `unchanged`, `changed` and `unchecked`. A refusal is `ok:false` with `error_kind`, a `reason`, no new text, and whichever of `parameter`, `line`, `reads`, `diagnostics` and `impact` apply. `changed-draft`: `source` is not the text `expected_hash` names, so read the plan again. `changed-number`: `old` is not what is written. `parameter`: the width is the name in `parameter`; call again with it as `via` if everything that reads it may move. `lock-changed` or `lock-unchecked`: see `locks`; choose another width, or ask before you drop a lock. `grid-snapped`: the width is off the plan's `grid`. A plan with `import` or `level`, and a room that is in a component or loop, in a `strip`, placed relative to another, not a rectangle, or whose width is calculated, is refused: edit the text and check it with `impact`. The same call returns the same result.
+
+arguments:
+source: string
+    ArchLang source: the plan to edit.
+expected_hash: string
+    SHA-256 of the text you chose this change from: the `source_hash` a tool returned for it, or the last edit's `output_hash`.
+room: string
+    The id written on the room, as in `room id=r_hall` (never a label or an assigned id such as `room_3`).
+set: string
+    `size.w=` and the new width in whole mm, e.g. `size.w=3200`. No other field is supported.
+old: string
+    The width as written now, digits only, e.g. `3000`; with `via`, the number its `let` is given.
+via?: string
+    The top-level `let` the width reads, e.g. `split`. Omit it when the width is a number.
+lock?: string[]
+    Written ids that must not change (e.g. ["r_main", "w_main"]). Omit it for no lock; an empty list is refused.
+```
+
+**短版少说了什么，代理会因此做错什么**
+
+| 短版没说 | 可能的错误 | 后果 |
+|---|---|---|
+| 用自己坐标放置的邻房不跟着动 | 以为邻房会让位 | 用 `walls from rooms` 的图会以 `compile-error` 拒绝。手画墙的图可能放行，要靠说明里提到的 `validate` |
+| `reads` 列出参数的每个读取处 | 点名 `via` 后不看还动了哪里 | 用户没料到的房间变了。没锁的都不拦，`impact` 会列出 |
+| 房间锁不含门、窗、家具，“请另外点名” | 只锁房间 | 短版说了不含，没说该怎么办。门可能移动而锁仍通过 |
+| `span` 按 UTF-8 字节计 | 当成字符串下标自己拼接 | 中文图拼错位置。短版让代理直接存 `source` |
+| 只收纯数字，新宽要合 `grid` | 写 `3.2m` 或 3250 | 拒绝，多一次调用 |
+| 组件、循环、`strip`、相对放置、算出来的宽不支持 | 对这些房间试一次 | 拒绝，多一次调用 |
+| `changed-number`、`lock-changed` 等理由的含义 | 靠理由的字面猜 | 多一次调用。短版保留了“不得擅自去掉锁” |
+
+最后三行只会被拒绝，不会产生错稿。前四行可能悄悄出错，但回复里的 `impact` 会列出多动了什么，或另有检查兜底，所以建议短版。
+有一处没有任何检查能兜住：把用户说的净宽直接当成中线宽，图合法而房间窄了。所以短版保留了
+“so a clear width is smaller by half of each side wall” 这半句。删掉它能再省 55 字节（总数 37,104 和 37,157），不建议。
+
+**接入时的约定。** `expected_hash` 必填：服务器先算 `source` 的摘要，不符就以 `changed-draft` 拒绝。
+原稿编译不过、含 `import` 或 `level` 时 `error_kind` 是 `source`，其余拒绝是 `arguments`，
+核心没有 `edit` 导出时是 `environment`。`side` 为 `candidate` 的诊断指向代理没有的新稿，须去掉行列和 span，
+做法同 `impact` 的 `set`。说明没有点名的理由（如 #2218 新增的两个）随回复给出，不必写进说明。
+
+### 2. 回复里要不要附诊断摘要：不附
+
+实测用[改一间房](../../../edit-one-room.md)的原稿（994 字节），玄关 3000 → 3200，`via` 为 `split`，经真实 MCP 客户端调用。
+字节数是回复里 JSON 正文的长度。
+
+| 例子 | 回复 | 其中 `impact` | 其中新稿 |
+|---|---:|---:|---:|
+| 成功，锁 `r_main,w_main` | **6,426** | 4,677 | 1,029 |
+| 拒绝，另锁 `d_front`（门右移 100 mm，`lock-changed`） | **5,520** | 4,992 | 无 |
+| 成功，但改到 5300，新出 5 条警告 | 8,089 | 6,340 | 1,029 |
+| 拒绝，稿已换（`changed-draft`） | 262 | 无 | 无 |
+| 拒绝，漏了 `via`（`parameter`） | 311 | 无 | 无 |
+
+- **没附摘要就已超过 2 KB**，成功例是它的三倍。按卡上的停止条件，不附。
+- **附了也没有新信息。** 新稿有错误就会被拒，所以成功时“前 5 条错误”恒为空。新警告已在 `impact.diagnostics.broke` 里，
+  带代码、元素和整句说明，只缺行列号。改到 5300 那例，`broke` 的 5 条与 `lint` 查新稿得到的 5 条代码逐一相同。
+- 摘要本身不大：没有警告时 58 字节，5 条警告时 297 字节（只有代码和行列）或 852 字节（带整句）。不附是因为重复，不是因为它大。
+- 能否减少轮数没有测过，那要跑付费评测。不宣称收益。
+
+### 3. CLI 条目草稿与说明的增量
+
+放在 `src/manifest.ts` 的 `impact` 之前：
+
+```ts
+{
+  name: "edit",
+  summary: "change one room's width in the source text, checked against the plan and the locks you name",
+  flags: [
+    { flag: "--room", arg: "<id>", description: "the room, by its written `id=`: a rectangle with its own `at` and `size`, directly in the plan" },
+    {
+      flag: "--set",
+      arg: "<size.w=mm>",
+      description: "the new width between wall centrelines, whole mm in digits only (`size.w=3200`)",
+    },
+    { flag: "--old", arg: "<mm>", description: "the width as written now; refused when the file says another number" },
+    {
+      flag: "--via",
+      arg: "<name>",
+      description: "the top-level `let` the width reads, when it is a name: that `let` changes, and all that reads it can move",
+    },
+    {
+      flag: "--expected-hash",
+      arg: "<sha256>",
+      description:
+        "required: the SHA-256 of the file this change was chosen from (`source_hash` in a --json result); any other bytes are refused with E_STALE_SOURCE (exit 4)",
+    },
+    {
+      flag: "--lock",
+      arg: "<id[,id…]>",
+      description: "written ids that must not change; the edit is refused when one does or cannot be checked",
+    },
+    JSON_FLAG,
+    QUIET_FLAG,
+  ],
+  input: "<file.arch>",
+  output:
+    "the new source on stdout and a report on stderr; the file is never written. --json: { ok, written: false, target, reads?, span (UTF-8 bytes), span_unit, old, replacement, source, before_mm, after_mm, impact, locks, source_hash, output_hash }, or { ok: false, written: false, reason, … } with no new source (exit 2)",
+  examples: [
+    {
+      cmd: "archlang edit old.arch --room r_hall --set size.w=3200 --old 3000 --via split --expected-hash <sha256> --lock r_main,w_main --json",
+      note: "widen one room through the `let` its width reads, with two elements that must stay as they are",
+    },
+  ],
+},
+```
+
+`spec.llm.md` 改三处（在 `scripts/gen-llm-spec.ts` 里改模板，再生成）：
+
+| 改动 | UTF-16 单位 |
+|---|---:|
+| 命令名单加 `edit`（自动生成） | +8 |
+| “reads source from a file or stdin” 改成 “reads a file or, except `edit`, stdin”（`edit` 不收 stdin，原句会变成假话） | +4 |
+| “The flags that matter:” 改成 “Key flags:” | −12 |
+| 合计 | **0** |
+
+| 文件 | 现在 | 之后 | 增加 | 上限与余量 |
+|---|---:|---:|---:|---|
+| `spec.llm.md`，单位（测试量的） | 29,289 | 29,289 | 0 | 须小于 30,000，前后都还能加 710 |
+| `spec.llm.md`，字节 | 29,586 | 29,586 | 0 | 不按字节设限 |
+| `llms-full.txt`，字节 | 201,209 | 202,764 | 1,555 | 没有上限 |
+| `llms-full.mcp.txt`，字节 | 200,505 | 202,060 | 1,555 | 没有上限 |
+| `docs/cli-reference.md`，字节 | 54,321 | 55,939 | 1,618 | 没有上限 |
+
+规格书零增长，在 [RM-D369](../rulings.md#rm-d369) 同意的“净增 3 个单位”之内，不用再批。上文按旧 `main` 估的 29,983 单位和 1,275 字节由本表取代。
+两份全文只受一条约束：`docs-site/agents.md` 写的“约 200 KB”与实际相差不得超过 10%，202.8 KB 仍在内。
+取整后的大小表由全文 201、CLI 43 变为 203、45 kB。
+
+### 4. 哪些文件不会动
+
+把短版工具、CLI 条目和规格书改动一起接上，跑完 `npm run gen:all` 再看 `git status`：
+
+- **没有变动：** `plugins/`（`archlang` 与 `archlang-cursor` 两个插件）、`skills/`、`.claude-plugin/`、`.cursor-plugin/`、
+  `integrations/`、`gemini-extension.json`、`packages/mcp/server.json`。版本号、握手说明和插件里的服务器地址都没有改。
+- **生成物有变动：** `docs/agents/public-surface.md`、`docs/cli-reference.md`、`llms-full.txt`、`llms-full.mcp.txt`、
+  `packages/mcp/capabilities.md`、`spec.llm.md`、`src/context-size.ts`。新增测试文件时另有 `test/INDEX.md`。
+- 实施时再做一次同样的比较。上面第一组有任何一个文件变了，就停下来等申诉结案。在技能里介绍 `edit` 也等结案后另做。
+
+**没有量的：** 游乐场的首屏体积、完整测试和真实代理使用两版说明的差别。前两项由实施时的 CI 回答。
