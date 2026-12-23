@@ -37,6 +37,7 @@ import {
   rectInRoomBox,
   rectOf,
   rotateForBackEdge,
+  wallBackedEdges,
 } from "../analyze.js";
 import type { FurnitureAnchor } from "../ast.js";
 import { canonicalFixture } from "../elements/fixtures-glyphs.js";
@@ -109,8 +110,21 @@ function walledOff(ctx: LintContext, f: FrontOf, clear: number, gap: number): bo
   });
 }
 
+/** Whether `g` stands along a wall at the side of `f` with its own back on none: a run down that wall
+ *  whose pieces were never turned to it (`W_FIXTURE_BACK_TO_ROOM`). Which way `f`, the piece in
+ *  its corner, is meant to face is then not known. */
+function unturnedRun(ctx: LintContext, f: FrontOf, g: FrontOf): boolean {
+  const edgesOf = (p: FrontOf) => wallBackedEdges(rectOf(p), ctx.ir.walls, ctx.rules.fixtureWallTolMm, ctx.wallSegs);
+  const other = edgesOf(g);
+  if (other[backEdgeOfDeg(g.rotate)] !== null) return false;
+  const back = backEdgeOfDeg(f.rotate);
+  const sides = back === "top" || back === "bottom" ? (["left", "right"] as const) : (["top", "bottom"] as const);
+  const mine = edgesOf(f);
+  return sides.some((e) => mine[e] !== null && other[e] !== null);
+}
+
 /**
- * Does a piece of `category` at `rect` block the front of `f`, `clear` deep?
+ * Does the piece `g` block the front of `f`, `clear` deep?
  *
  * Across the front, use the 1 mm tolerance of rectsOverlap so butted units stay clear. In depth,
  * even a 1 mm shortfall matters: ignore only floating-point noise there.
@@ -120,9 +134,12 @@ function walledOff(ctx: LintContext, f: FrontOf, clear: number, gap: number): bo
  * the side, so it blocks only when it leaves less than a body's depth at the middle of the front,
  * with no wall between the two (card RM9.438). A person on a WC cannot move aside, so a piece whose
  * edge is on the pan's centreline counts. At a sink or basin it must pass the middle: up to there,
- * half the front is free to stand at.
+ * half the front is free to stand at. A run that was never turned to its wall is
+ * left to its own warning ({@link unturnedRun}).
  */
-export function blocksFront(ctx: LintContext, f: FrontOf, clear: number, category: string, rect: BBox): boolean {
+export function blocksFront(ctx: LintContext, f: FrontOf, clear: number, g: FrontOf): boolean {
+  const { category } = g;
+  const rect = rectOf(g);
   const zone = frontClearanceRect(f, clear);
   if (!checksAppliances(f.category)) return !requiresWall(category) && rectsOverlap(zone, rect);
   if (cutPlaneLayer(category) !== "body") return false;
@@ -141,7 +158,7 @@ export function blocksFront(ctx: LintContext, f: FrontOf, clear: number, categor
   const touch = isWc(f.category) ? VERTEX_EPS : -VERTEX_EPS;
   if (mid <= lo - touch || mid >= hi + touch) return false;
   const gap = frontGapMm(rectOf(f), zone, rect, clear);
-  return gap < body - VERTEX_EPS && !walledOff(ctx, f, clear, gap);
+  return gap < body - VERTEX_EPS && !walledOff(ctx, f, clear, gap) && !unturnedRun(ctx, f, g);
 }
 
 /**
@@ -179,13 +196,13 @@ export function placementClear(
   }
   // Check the proposed piece's front, then every existing front it could block.
   const clearance = frontClearanceMm(category);
+  const piece = { at: { x: fr.x, y: fr.y }, size: { w: fr.w, h: fr.h }, rotate, category };
   if (clearance > 0) {
-    const piece = { at: { x: fr.x, y: fr.y }, size: { w: fr.w, h: fr.h }, rotate, category };
-    if (others.some((f) => blocksFront(ctx, piece, clearance, f.category, rectOf(f)))) return false;
+    if (others.some((f) => blocksFront(ctx, piece, clearance, f))) return false;
   }
   for (const f of others) {
     const c = frontClearanceMm(f.category);
-    if (c > 0 && blocksFront(ctx, f, c, category, fr)) return false;
+    if (c > 0 && blocksFront(ctx, f, c, piece)) return false;
   }
   // The clearance family (PS2.11a/b/e, PS2.46): a WC's sides, a piece beside a WC, a tall unit or a
   // hob over a window, a hob with a tall unit beside it.

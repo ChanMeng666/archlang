@@ -824,18 +824,30 @@ describe("sanitary fixtures and worktops nobody can get past (RM9.438)", () => {
   });
 
   it("does not look through a wall, and keeps storeys apart", () => {
-    const across = (wall: string) => plan(`${wall}\n    ${wc}\n    ${at("basin", 1000, 300)}`);
+    const across = (wall: string) => plan(`${wall}\n    ${wc}\n    ${at("shower", 1000, 300)}`);
     // An open run, not closed into a room, still stands between the two.
     expect(front(across("wall id=w partition thickness 100 { (800,850) (1600,850) }"))).toEqual([]);
     // One that stops short of the middle does not.
     expect(front(across("wall id=w partition thickness 100 { (800,850) (1100,850) }"))).toHaveLength(1);
-    // One behind the basin is not between them.
+    // One behind the shower is not between them.
     expect(front(across("wall id=w partition thickness 100 { (800,1650) (1600,1650) }"))).toHaveLength(1);
+    // A curved one in the strip is not measured, so nothing is said.
+    expect(front(across("wall id=w partition thickness 100 { (800,850) arc (1600,850) radius 2000 }"))).toEqual([]);
     // A doorway in the wall leaves the two in separate spaces all the same.
     expect(
       front(across("wall id=w partition thickness 100 { (400,850) (2000,850) }\n    door id=d on w at 800 width 800")),
     ).toEqual([]);
     expect(front(plan(`level 1 { ${wc} }\n    level 2 { ${at("basin", 1000, 100)} }`))).toEqual([]);
+  });
+
+  it("leaves a run never turned to its wall to W_FIXTURE_BACK_TO_ROOM", () => {
+    const run = (turn: string) =>
+      room(`furniture kitchen_sink at (100,100) size 600x600
+      furniture counter at (100,800) size 600x600${turn}`);
+    expect(front(run(""))).toEqual([]);
+    expect(codes(run(""))).toContain("W_FIXTURE_BACK_TO_ROOM");
+    // Turned to the wall, the worktop leaves the corner sink no front.
+    expect(front(run(" rotate 270"))).toMatchObject([{ message: expect.stringContaining('"counter" leaves 100 mm') }]);
   });
 
   it("is silent once the hint's move is made", () => {

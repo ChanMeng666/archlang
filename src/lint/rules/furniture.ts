@@ -136,7 +136,7 @@ export const furnClearance: LintRule = {
       for (const g of furniture) {
         if (g === f || isUnderlay(g.category)) continue;
         const rect = rectOf(g);
-        if (!blocksFront(ctx, f, clear, g.category, rect)) continue;
+        if (!blocksFront(ctx, f, clear, g)) continue;
         // W_FURNITURE_OVERLAP already names this pair. Keep looking for a separate
         // obstruction, and leave placementClear's checks on both footprints intact.
         if (appliances && furnitureCollides(f, g)) continue;
