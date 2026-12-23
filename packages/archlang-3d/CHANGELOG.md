@@ -13,7 +13,10 @@
   no such plane. Where the plan states no height the steps are part of the flat surface, and the ledger says why
   (`outdoor-steps-flat`); it gives the height of the others and where it came from (`outdoor-steps-solid`), and
   says so where the level they start at is not known (`outdoor-steps-start-at-floor`). At most 20,000 treads are
-  built, and the plane is opened over at most 500 flights. Sections and elevations follow. Scene3D v1 gains the
+  built, and the plane is opened over at most 500 flights. Over a building, a landing and its treads are 50 mm
+  thick, not solid (`outdoor-steps-over-building`). A lawn or other surface over the steps is open there, on a flat
+  `ground` and with none too (`outdoor-open-over-steps`). Sections and elevations follow, and say where treads at
+  or below their ground line are not drawn. Scene3D v1 gains the
   optional `Outdoor.steps`. A plan without the clause builds the same Mesh3D and GLB as before.
 - A `roof polygon` with planes now shapes the storeys above it, as a `roof overhang` does (card RM9.420, #2065,
   reported by SunboX). Inside its outline their walls without a `height` end at its underside, and no flat roof is

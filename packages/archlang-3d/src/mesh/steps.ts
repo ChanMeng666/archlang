@@ -47,12 +47,15 @@ export function treadsOf(o: Pick<Outdoor, "polygon">, s: SolidSteps, e: Um): Arr
   return treadPlans(o.polygon, s).map((plan, k) => ({ plan, z: [foot, treadTop(s, e, k + 1)] }));
 }
 
+/** The top of a flight's lowest tread. */
+export const lowestTop = (s: SolidSteps, e: Um): Um => Math.min(treadTop(s, e, 1), treadTop(s, e, s.risers - 1));
+
 /** The flights of `lv` with a tread whose top lies below `z`, and the lowest such top: there the ground is over them. */
 export const flightsBelow = (lv: Level, z: Um): Array<{ plan: Polygon; top: Um }> =>
   lv.outdoor.flatMap((o) => {
     const s = solidSteps(o);
     if (!s) return [];
-    const top = Math.min(treadTop(s, lv.elevation, 1), treadTop(s, lv.elevation, s.risers - 1));
+    const top = lowestTop(s, lv.elevation);
     if (top >= z) return [];
     return [{ plan: flightPlan(o.polygon, s), top }];
   });

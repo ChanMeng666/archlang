@@ -26,6 +26,7 @@ import { aboveGround } from "../src/section/draw.js";
 import type { ViewLine } from "../src/section/lines.js";
 import { sectionView } from "../src/section/view.js";
 import { SlabCuts } from "../src/mesh/slab-cuts.js";
+import { StepsPlace } from "../src/mesh/steps-place.js";
 import { MAX_OPENED_FLIGHTS, MAX_STEP_TREADS, settleSteps, treadsOf } from "../src/mesh/steps.js";
 import { openEdges, replayPayload, signedVolume } from "../src/node.js";
 import { sha256 } from "../../../test/helpers/digest.js";
@@ -485,8 +486,35 @@ describe("the sheets", () => {
     const r = drawView(plan(`${PODEST} drop 340${mark}`), { kind: "section", at: "A" });
     const bare = drawView(plan(`${PODEST.replace(/ steps.*/, "")}${mark}`), { kind: "section", at: "A" });
     if (!r.ok || !bare.ok) throw new Error("refused");
-    const lines = (svg: string) => svg.split("\n").filter((l) => !l.includes('class="poche"'));
-    expect(lines(r.svg)).toEqual(lines(bare.svg));
+    const lines = (svg: string) =>
+      svg.split("\n").filter((l) => /<(line|path|polyline)/.test(l) && !l.includes('class="poche"'));
+    // The note of what is not drawn moves the whole drawing up: heights are read from the ground's own line.
+    const placed = (svg: string) => {
+      const all = lines(svg);
+      const zero = Number(/ d="M[\d.]+ ([\d.]+)/.exec(all[0] ?? "")?.[1]);
+      return all
+        .filter((l) => /class="(cut|cut-secondary|storeys|levels)"/.test(l))
+        .map((l) => l.replace(/([ML][\d.]+ |V)([\d.]+)/g, (_, to, y) => `${to}${(Number(y) - zero).toFixed(2)}`));
+    };
+    expect(placed(bare.svg).length).toBeGreaterThan(3);
+    expect(placed(r.svg)).toEqual(placed(bare.svg));
+  });
+
+  it("say that treads in the earth are not drawn, once, and only then", () => {
+    const count = (inside: string, site: string, ask: Parameters<typeof drawView>[1]) => {
+      const r = drawView(plan(`${inside}${mark}`, site), ask);
+      if (!r.ok) throw new Error(r.refusal.message);
+      return r.svg.split("Not drawn: treads of outside steps at or below the ground line (flights: 1).").length - 1;
+    };
+    const sides = ["top", "bottom", "left", "right"] as const;
+    for (const ask of [
+      { kind: "section", at: "A" } as const,
+      ...sides.map((side) => ({ kind: "elevation", side }) as const),
+    ]) {
+      expect(count(`${PODEST} drop 340`, "", ask)).toBe(1);
+      expect(count(PODEST, "ground -340", ask)).toBe(0);
+      expect(count(PODEST.replace(/ steps.*/, ""), "", ask)).toBe(0);
+    }
   });
 });
 
@@ -540,6 +568,158 @@ describe("what else reads the plan of an outdoor surface", () => {
     ];
     const looks = (source: string) => terrainLooks(tri, sceneOf(source).levels, 1e9);
     expect(looks(plan(`${PODEST} drop 340`))).toBeGreaterThan(looks(plan(PODEST.replace(/ steps.*/, ""))));
+  });
+});
+
+describe("steps over a building", () => {
+  const terrace = (outdoor: string, lower = "(0,0) (8000,0) (8000,4000) (0,4000)", size = "8000x4000") => `plan "Roof" {
+  units mm
+  site { ground -200 }
+  level 0 height 2800 {
+    wall id=w0 exterior thickness 200 { ${lower} close }
+    room id=living at (0,0) size ${size}
+  }
+  level 1 height 2800 {
+    wall id=w1 exterior thickness 200 { (0,0) (4000,0) (4000,4000) (0,4000) close }
+    room id=bed at (0,0) size 4000x4000
+    ${outdoor}
+  }
+}`;
+  const DECK = "outdoor id=t deck at (4100,0) size 3900x4000 steps down right risers 17 going 250 drop 3000";
+
+  it("a roof terrace keeps its 50 mm over the room, and its treads are solid past the wall only", () => {
+    const m = meshOf(terrace(DECK));
+    expect(boxes(m, "L1/outdoor:t")).toEqual([{ x: [4100, 8000], y: [0, 4000], z: [2750, 2800] }]);
+    expect(nodeAt(m, "L1/outdoor:t").extras.thickness_mm).toBe(50);
+    const treads = boxes(m, "L1/outdoor:t:steps");
+    // The lower wall's outer face is at x 8100: nothing left of it reaches lower than 50 mm under its own top.
+    for (const b of treads) if (b.x[0] < 8100) expect(b.z[1] - b.z[0]).toBeCloseTo(50, 2);
+    expect(treads.filter((b) => b.z[0] === -200)).toHaveLength(16);
+    expect(rows(m, "outdoor-steps-over-building").map((a) => a.value)).toEqual([
+      { thickness_mm: 50, landing: true, treads: 1 },
+    ]);
+  });
+
+  it("a landing half over the lower storey is solid on the clear half", () => {
+    // The lower walls end at x 6100.
+    const m = meshOf(terrace(DECK, "(0,0) (6000,0) (6000,4000) (0,4000)", "6000x4000"));
+    expect(boxes(m, "L1/outdoor:t").sort((a, b) => a.x[0] - b.x[0])).toEqual([
+      { x: [4100, 6100], y: [0, 4000], z: [2750, 2800] },
+      { x: [6100, 8000], y: [0, 4000], z: [-200, 2800] },
+    ]);
+    expect(rows(m, "outdoor-steps-over-building")[0]?.value).toEqual({ thickness_mm: 50, landing: true, treads: 0 });
+  });
+
+  it("a porch over a cellar wider than the house leaves the cellar empty", () => {
+    const m = meshOf(
+      terrace("outdoor id=t paving at (4100,0) size 3000x2000 steps down right risers 2 going 300 drop 340").replace(
+        "site { ground -200 }",
+        "datum level 1\n  site { ground -340 }",
+      ),
+    );
+    expect(boxes(m, "L1/outdoor:t")).toEqual([{ x: [4100, 7100], y: [0, 2000], z: [2750, 2800] }]);
+    expect(boxes(m, "L1/outdoor:t:steps")).toEqual([{ x: [7100, 7400], y: [0, 2000], z: [2580, 2630] }]);
+  });
+
+  it("a building below the foot, and one that only touches the landing, change nothing", () => {
+    const own = meshOf(plan(`${PODEST} drop 340`));
+    expect(rows(own, "outdoor-steps-over-building")).toEqual([]);
+    const above = meshOf(terrace(DECK.replace("drop 3000", "drop 100").replace("(4100,0)", "(8100,0)")));
+    expect(boxes(above, "L1/outdoor:t")).toEqual([{ x: [8100, 12000], y: [0, 4000], z: [2700, 2800] }]);
+  });
+});
+
+describe("a lawn over the whole lot", () => {
+  const LAWN = "outdoor id=lawn lawn at (-9000,-9000) size 24000x22000";
+  /** The highest top of a node's shells over a plan point, mm; `undefined` where it has none. */
+  const topAt = (m: Mesh3D, key: string, [px, py]: Pt): number | undefined => {
+    let top: number | undefined;
+    for (const { positions: p, indices: t } of nodeAt(m, key).shells)
+      for (let i = 0; i < t.length; i += 3) {
+        const [a, b, c] = [0, 1, 2].map((k) => {
+          const v = 3 * (t[i + k] as number);
+          return [p[v] as number, p[v + 2] as number, p[v + 1] as number];
+        }) as [number[], number[], number[]];
+        const side = (u: number[], w: number[]) =>
+          Math.sign((w[0]! - u[0]!) * (py * 1000 - u[1]!) - (w[1]! - u[1]!) * (px * 1000 - u[0]!));
+        if (Math.abs(side(a, b) + side(b, c) + side(c, a)) !== 3) continue;
+        top = Math.max(top ?? Number.NEGATIVE_INFINITY, a[2]! / 1000);
+      }
+    return top;
+  };
+  const lot = (steps: string, site: string) => {
+    const m = meshOf(plan(`${LAWN}\n  ${PODEST.replace(/steps .*/, steps)}`, site));
+    return (p: Pt) => topAt(m, "L1/outdoor:lawn", p);
+  };
+  /** On the landing, on the first tread, on the second, and beside them. */
+  const [ON, FIRST, SECOND, BESIDE]: Pt[] = [
+    [-703, 1501],
+    [-1403, 1501],
+    [-1703, 1501],
+    [-1403, 503],
+  ] as Pt[];
+
+  it("on a ground over the floor, is open over the landing and the steps up", () => {
+    const top = lot("steps up left risers 3 going 300 drop 500", "ground 500");
+    expect([ON, FIRST, SECOND, BESIDE].map((p) => top(p as Pt))).toEqual([undefined, undefined, undefined, 500]);
+  });
+
+  it("on a ground over the foot, is open over the flight, also where the lowest tread is level with it", () => {
+    for (const risers of [5, 4]) {
+      const top = lot(`steps down left risers ${risers} going 300 drop ${risers * 100}`, "ground -300");
+      expect([FIRST, SECOND, BESIDE].map((p) => top(p as Pt))).toEqual([undefined, undefined, -300]);
+    }
+  });
+
+  it("with no ground, is open over the flight on every side", () => {
+    for (const [side, on] of [
+      ["left", [-1403, 1501]],
+      ["top", [-703, 903]],
+      ["bottom", [-703, 2553]],
+    ] as Array<[string, Pt]>) {
+      const top = lot(`steps down ${side} risers 2 going 300 drop 340`, "");
+      expect(top(on), side).toBeUndefined();
+      expect(top([-3003, 503]), side).toBe(0.5);
+    }
+  });
+
+  it("on the ground the steps lead to, stays whole under them", () => {
+    const top = lot("steps down left risers 2 going 300", "ground -340");
+    expect([ON, FIRST, BESIDE].map((p) => top(p as Pt))).toEqual([-340, -340, -340]);
+    const m = meshOf(plan(`${LAWN}\n  ${PODEST}`, "ground -340"));
+    expect(rows(m, "outdoor-open-over-steps")).toEqual([]);
+  });
+
+  it("keeps the lift it had, and says that it is open", () => {
+    const m = meshOf(
+      plan(`${LAWN}\n  outdoor id=path paving at (-9000,500) size 8000x3000\n  ${PODEST} drop 700`, "ground -300"),
+    );
+    expect(nodeAt(m, "L1/outdoor:path").extras.lift_mm).toBe(0.5);
+    expect(rows(m, "outdoor-open-over-steps").map((a) => [a.id, a.value])).toEqual([
+      ["lawn", { opened: true }],
+      ["path", { opened: true }],
+    ]);
+  });
+
+  it("leaves the outline the lifts are read from as it was, so that no pair is read hole by hole", () => {
+    const { levels } = sceneOf(plan(`${LAWN}\n  ${PODEST} drop 340`));
+    const clear = [(levels[0] as Level).outdoor[0]!.polygon];
+    const parts = new Map([["lawn", { under: [], clear }]]);
+    new StepsPlace(levels).open([{ flat: 0, parts } as never]);
+    const lawn = parts.get("lawn") as { clear: unknown; off?: unknown[] };
+    expect(lawn.clear).toBe(clear);
+    expect(lawn.off).toHaveLength(1);
+    expect(lawn.off?.[0]).not.toBe(clear[0]);
+  });
+
+  it("past the allowance stays whole, and says so", () => {
+    const { levels } = sceneOf(plan(`${LAWN}\n  ${PODEST} drop 340`));
+    const place = new StepsPlace(levels);
+    expect(place.open([], 0).map((a) => a.value)).toEqual([
+      { opened: false, why: "not cut: it is whole over the steps under it" },
+    ]);
+    expect(place.atFloor[0]?.size).toBe(0);
+    expect(new StepsPlace(levels).open([], 1).map((a) => a.value)).toEqual([{ opened: true }]);
   });
 });
 

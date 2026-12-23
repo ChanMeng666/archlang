@@ -27,6 +27,7 @@ import { type Box, type Layer, type Mark, type Quad, type Seg, writeSvg } from "
 import { BESIDE_ROOF } from "../mesh/roof-beside.js";
 import { type CollectedMesh, collectMesh, OUTLINED_ROOF, PARTIAL_ROOF, roofsOver } from "../mesh/build.js";
 import { coversRoom } from "../mesh/roof.js";
+import { flightsInEarth } from "../mesh/steps-place.js";
 import { hanging, openUnder, ringsOf } from "../mesh/site-ground.js";
 import { cutUnder, planArea } from "../mesh/slab.js";
 import type { Solid } from "../mesh/solids.js";
@@ -410,7 +411,13 @@ function loses(a: Assumption, storeys: Scene3D["levels"]): boolean {
 }
 
 /** What the sheet's reader is told: what is not there, and what the plan does not say. */
-function notesOf(c: CollectedMesh, zero: Um, storeys: Scene3D["levels"], rows: readonly Assumption[]): Words[] {
+function notesOf(
+  c: CollectedMesh,
+  zero: Um,
+  ground: Um,
+  storeys: Scene3D["levels"],
+  rows: readonly Assumption[],
+): Words[] {
   const of = (rule: string): Assumption[] => rows.filter((a) => a.rule === rule);
   const out: Words[] = [];
   const roofs = of(SLOPED_ROOF_RULE).length;
@@ -484,6 +491,12 @@ function notesOf(c: CollectedMesh, zero: Um, storeys: Scene3D["levels"], rows: r
       zh: "平面图没有写室外地面标高，按 ±0.000 画。",
       en: "The plan gives no ground level; it is taken as ±0.000.",
     });
+  const flights = flightsInEarth(storeys, ground);
+  if (flights > 0)
+    out.push({
+      zh: `未画室外地面线及以下的室外踏步（${flights} 处）。`,
+      en: `Not drawn: treads of outside steps at or below the ground line (flights: ${flights}).`,
+    });
   const assumed = of("roof-default-footprint")[0];
   if (assumed?.value === OUTLINED_ROOF)
     out.push({
@@ -556,7 +569,7 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
         : "there is nothing to draw: nothing of the plan shows above the ground on this side",
     );
   const rows: Assumption[] = [...scene.meta.assumptions.filter((a) => GROUND_Z_RULES.has(a.rule)), ...assumptions];
-  const notes = notesOf(built, zero, scene.levels, rows);
+  const notes = notesOf(built, zero, ground, scene.levels, rows);
   const assume = (field: string, value: unknown, rule: string): void => {
     rows.push({ kind: "view", field, value, provenance: "default", rule });
   };

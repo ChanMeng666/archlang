@@ -152,7 +152,9 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   the mesh is built. `section/draw.ts` builds the plan without the terrain.
   Entrance steps (`mesh/steps.ts`): `settleSteps` decides first, against `MAX_STEP_TREADS`, which flights are built
   with their height; every other becomes part of its flat surface there, so no later stage sees it. A surface with
-  steps that are built stays at the floor (`staysAtFloor`).
+  steps that are built stays at the floor (`staysAtFloor`). `mesh/steps-place.ts` finds what of a landing and its
+  treads is over a building, where they are thin, and opens the surfaces that lie over steps on a flat ground or at a
+  floor (`MAX_OPENING_WORK`); `layTerrain` opens those on its triangles.
   The site (`outdoor.ts`:
   each `outdoor` surface a 50 mm slab at its storey's floor level, coloured from the core's theme;
   each `fence` its style's posts, rails and pickets; a balcony's railing on each side the core

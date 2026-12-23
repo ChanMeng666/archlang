@@ -60,7 +60,7 @@ const perimeter = (p: Polygon): number =>
       }, 0),
     0,
   );
-const isNothing = (p: Polygon): boolean => 2 * planArea([p]) <= NOTHING_UM * perimeter(p);
+export const isNothing = (p: Polygon): boolean => 2 * planArea([p]) <= NOTHING_UM * perimeter(p);
 
 /** The author's triangles, read by plan point. */
 export class TerrainField {
