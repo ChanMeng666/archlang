@@ -25,7 +25,8 @@ export interface EditRequest {
   old: string;
   via?: string;
   /** Written ids that must not change, in any order. Omit it for no lock: an empty list is refused.
-   *  A room's lock covers its outline only, never the doors, windows or furniture in it: name those too. */
+   *  A room's lock covers the room's own fields: its outline, its `floor` finish and its `uses`. It never
+   *  covers the doors, windows or furniture in it: name those too. */
   lock?: readonly string[];
 }
 
