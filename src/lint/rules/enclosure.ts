@@ -77,6 +77,7 @@ import {
   type FaceRoom,
   type FaceWork,
   faceCover,
+  roomInFace,
   roomOutside,
   type WallFaces,
   type WallFacesRefused,
@@ -882,7 +883,8 @@ function emptyFloor(
  * cuts are read together, because fixes are applied together: each may be harmless and the sum not. Empty floor only
  * grows with a cut, so where all of them are harmless any of them is.
  *
- * A face is measured at most twice, with the cuts and as it is, however many rooms are cut on it. Every measurement
+ * A face is measured at most twice, with the cuts and as it is, however many rooms are cut on it; when its cuts are
+ * to be refused, each of those rooms once more, alone, for the floor it has on the face. Every measurement
  * is counted before it runs, in reads ({@link RING_READS_PER_STEP} to a step), out of the `left` steps given: a face
  * that does not fit is not measured, spends nothing more, and its cuts are refused. `used` is the steps spent.
  */
@@ -937,7 +939,13 @@ export function cutsLeavingUnassigned(
       // Reported already, so the cuts add no finding.
       if (!short && before !== null && before !== "unread") continue;
     }
-    for (const r of here) refused.add(r);
+    // A box is only a filter: a room in the notch of an L-shaped face takes no floor from it. With no steps to
+    // measure the face, that is not asked either.
+    const unread = short;
+    for (const r of here) {
+      const shared = unread || refused.has(r) ? null : roomInFace(wf, fi, r, admit);
+      if (shared === null || shared > 1) refused.add(r);
+    }
   }
   return { refused, used };
 }

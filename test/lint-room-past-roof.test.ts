@@ -522,6 +522,27 @@ describe("what else the fix has to leave right", () => {
     expect([...of(out), ...of(out, EMPTY)]).toEqual([]);
   });
 
+  it("keeps the fix of a room that only stands in the notch of the face", () => {
+    // The hall is an L round room A, walled off from it. Of its 41.9 m² the dormers, 1200 × 1351.7, and 48.3 × 8600
+    // at the near line are empty, 95.1 %; its cut leaves 48.3 × 4250 more, 94.6 %.
+    const src = edited(twice(slots(500, 500, 200)), [
+      'room id=attic at (0,1600) size 9000x5400 label "Attic" uses storage',
+      'room id=attic polygon (0,1600) (9000,1600) (9000,3500) (4500,3500) (4500,7000) (0,7000) label "Hall" uses storage\n' +
+        '    room id=a at (4500,3500) size 4500x3500 label "A" uses storage\n' +
+        "    wall id=cross partition thickness 100 { (4500,7000) (4500,3500) (9000,3500) }",
+    ]);
+    expect(of(src, EMPTY)).toEqual([]);
+    const found = of(src);
+    expect(found.map((d) => [/"(\w+)"/.exec(d.message)![1], d.fixes?.length ?? 0])).toEqual([
+      ["Hall", 0],
+      ["A", 1],
+    ]);
+    const out = applyFixes(src, found[1]!.fixes!).output;
+    expect(out).toContain('at (4500,3500) size 4500x1900 label "A"');
+    expect(of(out, EMPTY)).toEqual([]);
+    expect(of(edited(src, ["(4500,7000) (0,7000)", "(4500,5400) (0,5400)"]), EMPTY)).toHaveLength(1);
+  });
+
   it("withholds a cut that joins two strips into a place to stand, whatever the share", () => {
     const src = cornered("at (700,0) size 700x2800");
     expect(of(src, EMPTY)).toEqual([]);

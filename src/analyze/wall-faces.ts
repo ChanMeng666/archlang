@@ -530,6 +530,22 @@ export function faceCover(
   };
 }
 
+/**
+ * The floor of `r` inside face `fi` (mm²), or `null` when it is not measured: too many curves, or `admit` refused
+ * a count of the work, offered as {@link faceCover} offers its own.
+ */
+export function roomInFace(wf: WallFaces, fi: number, r: FaceRoom, admit: NetAreaAdmit): number | null {
+  const { box, curves: walls } = wf.faces[fi]!;
+  const reg = roomRegion(r);
+  const curves = [...walls, ...reg.curves];
+  if (curves.length > MAX_NET_CURVES || !admit(netAreaPairWork(curves.length))) return null;
+  const splits = splitCurves(curves);
+  if (!admit(netAreaProbeWork(pieceCount(splits), Math.max(1, wf.budget.loopsPerCell), 1 + reg.insideCost)))
+    return null;
+  const inside = (p: Point): boolean => wf.faceAt(p) === fi && reg.inside(p);
+  return regionBoundary(curves, inside, { x: box.minX, y: box.minY }, undefined, splits);
+}
+
 /** What {@link roomOutside} measures for one room. */
 export interface RoomOutside {
   /** The room's floor area (mm²), from its own shape. */

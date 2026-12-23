@@ -1853,7 +1853,7 @@ Where the roofs of the room's own storey or of a storey between cover the whole 
 settle a room, however low they are. A roof over only part of it covers the floor it stands above and no more:
 where a dormer on the lower storey is itself below
 this floor, that floor has no headroom either, and both rules read it so. A roof on a wall ring is read inside the
-wall centrelines, so one that rises above this floor only over its overhang covers none. A `roof polygon` is read by its outer
+wall centrelines, so one that rises above this floor only over its overhang covers none of the strip. A `roof polygon` is read by its outer
 planes there; an outline with no planes covers all it is drawn over.
 For example, a dormer's `roof polygon` can be on the room's storey, on a storey between, or beside the
 main roof on the lower storey. The floor under the dormer still needs a room. Extend the attic over it

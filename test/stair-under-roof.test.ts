@@ -41,6 +41,7 @@ import { settleWorkerRpc } from "./helpers/event-loop.js";
 import { GABLE_ATTIC } from "./tables/roof-storeys-plans.js";
 import {
   CAPPED,
+  HALVES_BETWEEN,
   LINED,
   LINED_CAPPED,
   LOW_ATTIC_STAIR,
@@ -512,9 +513,11 @@ suite("an eaves outline over the stair", () => {
   it("on a storey between, it keeps the roof below from the stair on the storey above it too", () => {
     expect(underRoof(NO_OUTLINE_BETWEEN, 4).a).toMatchObject({ roof_level: 2, unlined: true });
     expect(findings(NO_OUTLINE_BETWEEN)).toEqual([`${LOW}@a`]);
-    expect(findings(OUTLINED_BETWEEN)).toEqual([]);
-    const [a] = describe(OUTLINED_BETWEEN, { facts: ["stairs"] }).levels!.find((l) => l.level === 4)!.stairs!;
-    expect([a!.id, a!.under_roof, a!.under_roof_omitted]).toEqual(["a", undefined, "roof-outline"]);
+    for (const src of [OUTLINED_BETWEEN, HALVES_BETWEEN]) {
+      expect(findings(src)).toEqual([]);
+      const [a] = describe(src, { facts: ["stairs"] }).levels!.find((l) => l.level === 4)!.stairs!;
+      expect([a!.id, a!.under_roof, a!.under_roof_omitted]).toEqual(["a", undefined, "roof-outline"]);
+    }
     const stairs = lintWithCoverage(OUTLINED_BETWEEN).coverage!.families.find((f) => f.family === "stairs")!;
     expect(stairs.skipped?.filter((s) => s.reason === "roof-outline").map((s) => s.levels)).toEqual([[3, 4]]);
   });
