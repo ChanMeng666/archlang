@@ -64,7 +64,7 @@ import type { Diagnostic } from "../../diagnostics.js";
 import { planeOf, zAt } from "../../geometry/roof-plane.js";
 import { standingRoof } from "../../elements/roof.js";
 import { inDormer } from "../../elements/roof-dormers.js";
-import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../../expr.js";
+import { chargeSteps } from "../../expr.js";
 import {
   clippedArea,
   distPointToSegment,
@@ -77,6 +77,7 @@ import { distPointToWallSegment, segmentsOfWall, type WallSegment } from "../../
 import { roomRing } from "../../geometry/room-ring.js";
 import type { RRoof, RRoofDormer, RRoofSurface, RRoom } from "../../ir.js";
 import type { LintContext, LintRule } from "../context.js";
+import { drawStorey, meterStorey } from "../plan-steps.js";
 import type { LintSkipReason } from "../coverage.js";
 import { type Hosted, openingName } from "../element-phrases.js";
 import { inLineRunOf } from "../in-line-run.js";
@@ -882,7 +883,7 @@ function lowered(wing: RRoof, mains: readonly RRoofSurface[]): { roof: RRoof; fr
  * Adds to each of the warnings `apart` the wing whose lining, a little lower, would join the main one and stand over the
  * opening. The storey is compared again with that wing: said only where the opening is then clear for certain and no
  * other opening is worse off. Once per wing, all on one step meter of their own, so that they take nothing from the
- * comparison itself; past it no more is said. Returns the steps spent.
+ * comparison itself; past it, or the plan's total, no more is said. Returns the steps spent.
  */
 function hintAtWings(ctx: LintContext, { found, apart }: Verdicts): number {
   let used = 0;
@@ -907,9 +908,9 @@ function hintAtWings(ctx: LintContext, { found, apart }: Verdicts): number {
   for (const { warning, at, meetings } of apart)
     for (const m of meetings) {
       if (!tried.has(m)) {
-        const run = withStepMeter(used, () => tryLower(m));
-        used = Math.min(run.used, MAX_EVAL_STEPS);
-        if ("signal" in run) return used;
+        const run = drawStorey(ctx.building.planSteps, used, () => tryLower(m));
+        used += run.spent;
+        if (run.stop) return used;
         tried.set(m, run.value);
       }
       const t = tried.get(m);
@@ -1095,9 +1096,8 @@ export function openingHeadMetered(ctx: LintContext, used: number): Diagnostic[]
   // Past the budget the openings not yet compared are not judged; the warnings already found stand.
   const out: Diagnostic[] = [];
   const verdicts: Verdicts = { found: new Set(), apart: [] };
-  const run = withStepMeter(used, () => compareHeads(ctx, out, verdicts));
-  noteAnalysisSteps(Math.min(run.used, MAX_EVAL_STEPS) - used);
-  if ("signal" in run) ctx.skip("slope-budget");
+  const { stop } = meterStorey(ctx.building.planSteps, used, () => compareHeads(ctx, out, verdicts));
+  if (stop) ctx.skip(stop === "budget" ? "slope-budget" : stop);
   else if (verdicts.apart.length > 0) noteAnalysisSteps(hintAtWings(ctx, verdicts));
   return out;
 }

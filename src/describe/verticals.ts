@@ -36,7 +36,7 @@ export function blockStairFacts(v: RBlockStair): Pick<VerticalSummary, "flights"
     landings: v.landings.map((l, i) =>
       l.winders === undefined
         ? { bbox: rectOf(l), turn: turns.landings[i]! }
-        : { bbox: rectOf(l), turn: turns.landings[i]!, winders: l.winders },
+        : { bbox: rectOf(l), turn: turns.landings[i]!, winders: l.winders, ...(l.exit ? { exit: l.exit } : {}) },
     ),
     turn: turns.whole,
   };

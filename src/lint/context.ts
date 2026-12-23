@@ -23,6 +23,7 @@ import type { Runtime } from "../registry.js";
 import { type ArrivingRun, type RVertical, type VerticalConnection, verticalsOf } from "../vertical.js";
 import type { DwellingReading } from "../analyze/dwelling.js";
 import type { EnclosureBudgetCap, LintFamily, LintSkipReason } from "./coverage.js";
+import type { PlanSteps, StepStop } from "./plan-steps.js";
 import { makeNaming, type NameableRoom, type Naming, nameableOf } from "../naming.js";
 import type { LintRuleset } from "./ruleset.js";
 import { voidPieces } from "../elements/void.js";
@@ -66,6 +67,9 @@ export interface BuildingContext {
    * Absent on a single-storey plan, whose one drawing counts afresh. A count, never a time.
    */
   drawn?: number[];
+  /** What the run may still spend on its step-metered rules over every storey (`./plan-steps.ts`, card
+   *  RM9.151): one object, shared by the storeys. Absent on a single-storey plan. */
+  planSteps?: PlanSteps;
   /** How many storeys the building has (`level` blocks). A message names the storey only when
    *  this is more than one: a plan of a single `level` block has nothing to tell apart. */
   storeyCount?: number;
@@ -118,11 +122,11 @@ export interface BuildingContext {
   /**
    * The roofs of the storeys below carried up onto THIS one (`src/analyze/carried-roof.ts`, the record the
    * clear-height facts read), or `undefined` when none is. Read once, at the first call, under a step meter
-   * of its own; `"budget"` past it, and then nothing is known of them. Absent on the lowest storey and on a
-   * single-storey plan. In a context built without {@link RoofReader} (`describe()`'s, `repair`'s) it throws:
-   * no rule that reads it runs there.
+   * of its own; `"budget"` past it, `"plan-budget"` when the plan's total stopped it, and then nothing is
+   * known of them. Absent on the lowest storey and on a single-storey plan. In a context built without
+   * {@link RoofReader} (`describe()`'s, `repair`'s) it throws: no rule that reads it runs there.
    */
-  roofs?: () => RoofsAbove | "budget" | undefined;
+  roofs?: () => RoofsAbove | StepStop | undefined;
   /** What the author wrote for THIS storey: its `level` block's statements and the plan's shared ones.
    *  Absent on a single-storey plan and in a context built without the source's tree; a fix that has to
    *  know what else a statement feeds is then not offered. */
@@ -132,7 +136,10 @@ export interface BuildingContext {
 }
 
 /** Reads the roofs carried onto each of a plan's storeys, lowest first, by the storey's index. */
-export type RoofReader = (levels: readonly ResolvedLevel[]) => (i: number) => RoofsAbove | "budget" | undefined;
+export type RoofReader = (
+  levels: readonly ResolvedLevel[],
+  plan?: PlanSteps,
+) => (i: number) => RoofsAbove | StepStop | undefined;
 
 /** The roofs carried onto one storey ({@link BuildingContext.roofs}). */
 export interface RoofsAbove {
@@ -152,7 +159,7 @@ export interface RoofsAbove {
    */
   stairs: (
     arrivals: readonly StairArrival[],
-  ) => ReadonlyMap<RStair, StairUnderRoof | { omitted: StairUnderRoofOmitted }> | "budget";
+  ) => ReadonlyMap<RStair, StairUnderRoof | { omitted: StairUnderRoofOmitted }> | StepStop;
 }
 
 /** One neighbouring stop of a shaft: the storey and the run as drawn there. */

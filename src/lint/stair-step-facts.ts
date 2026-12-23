@@ -40,7 +40,8 @@ export interface StairStepLanding {
   /** The tapered steps it is divided into (`landing … winders <n>`); absent on a level landing. */
   winders?: number;
   /** The risers drawn across it: n − 1 on a landing of n winders, 0 on a level landing. The riser
-   *  up onto it is the head riser of the flight before it. */
+   *  up onto it is the head riser of the flight before it. On the winders a stair ends on, n: the last
+   *  is the one off them, onto the floor above. */
   risers: number;
   /** A winder's going on the walking line, the quarter arc of radius `width / 2` round the inner
    *  corner, over its winders (mm, at 0.001 mm). Present only where winder lines are drawn. */

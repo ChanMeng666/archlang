@@ -61,7 +61,7 @@ check is a gap: say so in the PR.
 
 | Place | What the kind must answer | Caught by |
 | --- | --- | --- |
-| `src/elements/facets.ts` `KIND_FACETS` | one row: `cropped`, `shell`, `stacked`, `unprojected`, `opening`, `vertical`, `styled`, `label` | `tsc` (TS1360, `satisfies Record<ElementKind, KindFacets>`) + `test/element-facets.test.ts`, one `it` per facet |
+| `src/elements/facets.ts` `KIND_FACETS` | one row with `cropped`, `shell`, `stacked`, `tracksId`, `unprojected`, `opening`, `vertical`, `styled`, `label` | `tsc` checks every kind and matches `tracksId` to the resolved type's `_idAuthored` field. `test/element-facets.test.ts` checks each facet. |
 | `src/cursor.ts` `STATEMENT_EXPRS` | every expression field, in source order | `tsc` (TS2741) + `test/cursor-exhaustive.test.ts` |
 | `src/cursor.ts` `statementBodies` | nested statement lists (none for an element) | `tsc` (`nonElementKind` in the `default`) |
 | `src/statement-print.ts` `statementText` | the canonical printed form | `tsc` (TS2366, return type `Doc` with no `default`) |
