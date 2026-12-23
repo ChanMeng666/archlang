@@ -26,7 +26,8 @@
  * - **held**: an element that did NOT change although something it depends on (by the same
  *   four edges) changed geometry or value. A wall changes only as `diffPlans` sees it (points,
  *   arcs, closure, thickness): an opening widened in it is not a change of the wall. The "should it have followed?" signal. A
- *   relabel never makes a dependant held. One more edge counts here and only here, `contact`
+ *   relabel alone never makes a dependant held; a room relabeled together with another change of it
+ *   does, as that change alone would (RM9.458). One more edge counts here and only here, `contact`
  *   (PS4.5): an authored wall or a furniture piece that lay ON a rectangular room's edge on
  *   the before side (its `depends` row's `contacts`, `src/analyze/contacts.ts`) is held when
  *   that edge's line moved and the element did not, with the room, the edge and the gap
@@ -725,7 +726,7 @@ const m2 = (v: number): string => `${v.toFixed(1).replace(/\.0$/, "")} m²`;
 
 const spaces = (s: readonly string[] | undefined): string => (!s || s.length === 0 ? "nothing" : s.join(" and "));
 
-function roomDetail(r: RoomChange): string {
+function roomDetail(r: RoomChange, alsoChanged = false): string {
   if (r.change === "moved") return `moved ${offsetPhrase(r.offset!)}`;
   if (r.change === "resized") {
     const edges = Object.entries(r.edges!)
@@ -733,9 +734,13 @@ function roomDetail(r: RoomChange): string {
       .map(([k, v]) => `${k} edge ${v > 0 ? "+" : ""}${mm(v)}`);
     return `resized (${m2(r.areaBeforeM2!)} → ${m2(r.areaAfterM2!)}${edges.length > 0 ? `; ${edges.join(", ")}` : ""})`;
   }
-  if (r.change === "relabeled") return `relabeled "${r.label ?? ""}"`;
+  if (r.change === "relabeled") return `relabeled "${r.label ?? ""}"${alsoChanged ? "; its other fields changed" : ""}`;
   return r.change;
 }
+
+/** A room's fingerprint without its label. */
+const unlabeled = (side: Side, id: string): string =>
+  keyOf({ ...side.rooms.get(id), label: undefined }, side.pluginKinds.has("room"));
 
 function openingDetail(o: OpeningChange): string {
   const parts: string[] = [];
@@ -1091,6 +1096,8 @@ function buildChanges(
   // 2. Element and wall changes, by id (internal ids stay internal: `name` is what is shown).
   const nodes = new Map<string, Node>();
   const detail = new Map<string, string>();
+  /** The rooms relabeled together with another change. */
+  const alsoChanged = new Set<string>();
   const roomById = new Map(diff.rooms.map((r) => [r.id, r]));
   // The rooms the diff paired for a room row it reported (RM9.46): the row's own two rooms.
   const pairOf = (id: string) => {
@@ -1111,7 +1118,10 @@ function buildChanges(
     };
     if (kind === "room" && roomById.has(id)) {
       const r = roomById.get(id)!;
-      set(r.change, roomDetail(r), r.change === "moved" ? roomDetail(r) : r.change);
+      // `diffPlans` stops at the new label. What else changed is said too, and holds its dependants (RM9.458).
+      const also = r.change === "relabeled" && unlabeled(A, id) !== unlabeled(B, id);
+      if (also) alsoChanged.add(id);
+      set(r.change, roomDetail(r, also), r.change === "moved" ? roomDetail(r) : also ? "changed" : r.change);
       continue;
     }
     if (kind === "wall") {
@@ -1356,7 +1366,7 @@ function buildChanges(
     if (A.fp.get(id) !== B.fp.get(id)) continue;
     const because: ImpactStep[] = [
       ...edges(id)
-        .filter((e) => e.via !== "joins" && moves(e.key))
+        .filter((e) => e.via !== "joins" && (moves(e.key) || alsoChanged.has(e.key)))
         .map((e) => ({ via: e.via, name: display(e.key), change: brief(e.key) })),
       ...contactSteps(id),
     ];

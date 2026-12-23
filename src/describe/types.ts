@@ -76,11 +76,11 @@ export interface RoomSummary {
   /** Ids of rooms whose edges touch this one (within the adjacency tolerance). */
   adjacent: string[];
   /**
-   * Present only when {@link adjacent} was not measured: `budget`, the storey's adjacency reached
-   * its step budget (`MAX_EVAL_STEPS`) before this room, so `adjacent` is `[]` and says nothing.
-   * Rooms are measured in element order; every room before the first omitted one has its list.
+   * Present only when {@link adjacent} was not measured. `budget` means the storey's step budget
+   * ran short, `plan-budget` the total for adjacency across storeys, lowest first. In either case
+   * `adjacent` is `[]` and says nothing. Each storey keeps its finished lists in element order.
    */
-  adjacent_omitted?: "budget";
+  adjacent_omitted?: "budget" | "plan-budget";
   /** The `place`d instance this room was drawn inside; absent at plan level. */
   instance?: string;
   /** The component {@link RoomSummary.instance} was made from. */

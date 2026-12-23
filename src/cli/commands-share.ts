@@ -60,7 +60,7 @@ export function cmdLink(args: Args, io: CliIo): number {
           );
       }
     }
-    if (args.json) emitJson(io, result);
+    if (args.json) emitJson(io, result, "verdict");
     else io.stdout.write(`${result.playground}\n`);
     return EXIT.OK;
   });

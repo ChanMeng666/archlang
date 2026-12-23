@@ -878,7 +878,7 @@ function updateAnalysis() {
   renderFacts(factsEl, summary, ok, source, activeLevel, showingAll() ? whole.levels : undefined);
   // Describe (the Facts tab) and Lint (the Checks tab) are edit mode's (edit-mode.ts): a visit that
   // never opens the editor never runs `lint()`.
-  edit?.updatePanels(source, ok, summary, activeLevel, lint);
+  edit?.updatePanels(source, ok, summary, activeLevel, lint, whole);
 }
 
 /**
