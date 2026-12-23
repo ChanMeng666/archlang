@@ -704,8 +704,9 @@ export class WallGrid {
 /**
  * Outer-face extent of a building: the union of every wall's **offset rectangle**
  * (so the box lands on the wall faces, half a thickness outside each centerline)
- * and any sized-element rectangles passed in. This is the box a GB/T overall
- * dimension measures and what `describe().bbox_outer` reports — distinct from the
+ * and any sized-element rectangles passed in. Every end is read with a square cap of its
+ * own half thickness, so it can stand further out than the drawn corner of two walls of
+ * unequal thickness (ADR 0027). This is what `describe().bbox_outer` reports — distinct from the
  * centerline extent (`describe().bbox`, the union of raw wall points + room rects).
  *
  * Falls back to the supplied rectangles when there are no walls, and to a

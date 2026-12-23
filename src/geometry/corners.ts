@@ -27,8 +27,9 @@
  * - **Past the mitre limit** (`MITER_LIMIT` × the mean of the two half thicknesses, one wall's own limit
  *   when they are equal) the corner is bevelled as `wallBand` bevels a bend: each wall ends flush on the
  *   point, and the triangle between the outer corners belongs to the thicker (the earlier on a tie).
- * - **A wall too short for its mitre** (the inner face would lose more than half the end segment) leaves
- *   both ends capped: past that a face could turn inside out.
+ * - **A wall too short for its mitre** (the inner face would lose more than half the end segment, or
+ *   more than the wall's own next bend leaves of it) leaves both ends capped: past that a face could
+ *   turn inside out.
  *
  * Step meter: the box index that asks whether anything else stands on a corner's point
  * (`costedOverlapIndex`), at `RING_READS_PER_STEP` reads a step, charged before they are made. It is
@@ -65,6 +66,9 @@ interface End {
   dir: Vec2;
   half: number;
   length: number;
+  /** How far the wall's own bend at the segment's other end cuts back its right face (mm); the left
+   *  face is cut back by the opposite. 0 where the wall has no straight bend there. */
+  bend: number;
 }
 
 /** The straight ends of `w`, none for a wall whose run closes on itself (its seam is mitred already). */
@@ -75,12 +79,20 @@ function straightEnds(w: CornerWall, wall: number, segs: readonly WallSegment[])
   const last = segs[segs.length - 1]!;
   if (near(first.a, last.b)) return [];
   const out: End[] = [];
-  const add = (which: End["which"], at: Point, from: Point): void => {
+  const add = (which: End["which"], at: Point, from: Point, before?: Point): void => {
     const run = sub2(at, from);
-    out.push({ wall, which, at, dir: unit2(run), half, length: Math.hypot(run.x, run.y) });
+    const dir = unit2(run);
+    // The mitre of a bend that turns by t stands h·tan(t/2) along the face on the inside of the turn.
+    const into = before ? unit2(sub2(from, before)) : dir;
+    // Past the mitre limit (`1 / cos(t/2)`) the bend is bevelled and cuts neither face back.
+    const open = 1 + dot2(into, dir);
+    const bend = 2 > MITER_LIMIT * MITER_LIMIT * open ? 0 : (half * cross2(into, dir)) / open;
+    out.push({ wall, which, at, dir, half, length: Math.hypot(run.x, run.y), bend });
   };
-  if (!first.arc) add("start", first.a, first.b);
-  if (!last.arc) add("end", last.b, last.a);
+  const second = segs[1];
+  const lastButOne = segs[segs.length - 2];
+  if (!first.arc) add("start", first.a, first.b, second && !second.arc ? second.b : undefined);
+  if (!last.arc) add("end", last.b, last.a, lastButOne && !lastButOne.arc ? lastButOne.a : undefined);
   return out;
 }
 
@@ -157,18 +169,27 @@ function cornerOf(a: End, b: End): [WallEndFace | undefined, WallEndFace | undef
   const reach = Math.max(Math.hypot(m1.x - a.at.x, m1.y - a.at.y), Math.hypot(m2.x - a.at.x, m2.y - a.at.y));
   if (reach <= (MITER_LIMIT * (a.half + b.half)) / 2) {
     if (!inRange(m1) || !inRange(m2)) return none;
-    const setback = (e: End): number => Math.max(-dot2(sub2(m1, e.at), e.dir), -dot2(sub2(m2, e.at), e.dir));
-    if (setback(a) > a.length / 2 || setback(b) > b.length / 2) return none;
+    // Each corner may take half the segment, so two of them never cross over on one face, and it may
+    // not reach past what the wall's own bend at the other end has left of that face.
+    const fits = (e: End, right: Point, left: Point): boolean => {
+      const r = -dot2(sub2(right, e.at), e.dir);
+      const l = -dot2(sub2(left, e.at), e.dir);
+      return Math.max(r, l) <= e.length / 2 && r + e.bend <= e.length && l - e.bend <= e.length;
+    };
+    if (!fits(a, m1, m2) || !fits(b, m2, m1)) return none;
     return [faceOf(a, m1, m2), faceOf(b, m2, m1)];
   }
   // Bevelled. The outer side is the one the walls turn away from: the right of `a` when `b` arrives
   // from its left. The thicker wall takes the triangle between the two outer corners.
   const outer = turn > 0 ? 1 : -1;
-  const flush = (e: End): WallEndFace => faceOf(e, side(e, 1), side(e, -1));
+  // Both faces are drawn through one point, the earlier wall's: the ends may differ by up to `SNAP_MM`.
+  const c = a.at;
+  const corner = (e: End, k: 1 | -1): Point => plus(c, perp(e.dir), k * e.half);
+  const flush = (e: End): WallEndFace => faceOf(e, corner(e, 1), corner(e, -1));
   const wedge = (e: End, k: 1 | -1, tip: Point): WallEndFace =>
-    faceOf(e, side(e, 1), side(e, -1), k === 1 ? [tip, e.at] : [e.at, tip]);
-  const inA = side(a, outer);
-  const inB = side(b, outer === 1 ? -1 : 1);
+    faceOf(e, corner(e, 1), corner(e, -1), k === 1 ? [tip, c] : [c, tip]);
+  const inA = corner(a, outer);
+  const inB = corner(b, outer === 1 ? -1 : 1);
   return a.half >= b.half ? [wedge(a, outer, inB), flush(b)] : [flush(a), wedge(b, outer === 1 ? -1 : 1, inA)];
 }
 

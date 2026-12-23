@@ -6,8 +6,9 @@
 
 import { describe, expect, it } from "vitest";
 import type { Point } from "../src/ast.js";
-import { compile, describe as describePlan, joinWallSet, resolvePlan, toDxf } from "../src/index.js";
+import { compile, describe as describePlan, joinWallSet, lint, resolvePlan, toDxf } from "../src/index.js";
 import { type EdgeLoop, loopArea, loopBBox, PointInterner, wallBand } from "../src/geometry/band.js";
+import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { wallCorners } from "../src/geometry/corners.js";
 import { evaluationSteps, resolveAll } from "../src/ir.js";
 import { parse } from "../src/parser.js";
@@ -137,6 +138,82 @@ describe("a corner at any other angle is the bent wall's", () => {
     }
   });
 
+  it("a short wall with a corner at each end never has a face turned inside out", () => {
+    // At 45 degrees each corner takes 200 / tan(22.5°) = 482.8 mm of the inner face.
+    const trapezium = (len: number): W[] => [
+      {
+        t: 400,
+        pts: [
+          [3000, 3000],
+          [0, 0],
+        ],
+      },
+      {
+        t: 400,
+        pts: [
+          [0, 0],
+          [len, 0],
+        ],
+      },
+      {
+        t: 400,
+        pts: [
+          [len, 0],
+          [len - 3000, 3000],
+        ],
+      },
+    ];
+    for (const [len, both] of [
+      [970, true],
+      [900, false],
+      [500, false],
+    ] as const) {
+      const corners = wallCorners(trapezium(len).map(hand));
+      expect(corners?.[1] !== undefined, `${len}`).toBe(both);
+      if (!both) continue;
+      const { start, end } = corners![1]!;
+      // The faces still run the wall's way on both sides.
+      expect(end!.plus.x).toBeGreaterThan(start!.plus.x);
+      expect(end!.minus.x).toBeGreaterThan(start!.minus.x);
+    }
+  });
+
+  it("nor one that bends just before its corner", () => {
+    // The bend takes 482.8 mm of the inner face and the 135 degree corner 82.8 mm: 565.7 in all.
+    const bent = (len: number): W[] => [
+      {
+        t: 400,
+        pts: [
+          [3000, 3000],
+          [0, 0],
+          [len, 0],
+        ],
+      },
+      {
+        t: 400,
+        pts: [
+          [len, 0],
+          [len + 2000, 2000],
+        ],
+      },
+    ];
+    expect(wallCorners(bent(560).map(hand))).toBeNull();
+    const face = wallCorners(bent(570).map(hand))![0]!.end!;
+    expect(face.plus.x).toBeCloseTo(570 - 82.84, 1);
+    // Turned the other way the bend is on the far face, and the corner stands.
+    const away: W[] = [
+      bent(560)[0]!,
+      {
+        t: 400,
+        pts: [
+          [560, 0],
+          [2560, -2000],
+        ],
+      },
+    ];
+    expect(wallCorners(away.map(hand))?.[0]?.end).toBeDefined();
+  });
+
   it("two thicknesses meet face to face", () => {
     // The 300 wall's outer face is y = -150; the diagonal's outer face is (4000,0) moved 50 out.
     const d = 50 * Math.SQRT2;
@@ -161,6 +238,23 @@ describe("a corner at any other angle is the bent wall's", () => {
       expect(reach).toBeLessThanOrEqual(6000 + Math.max(a, b) / 2);
       expect(reach).toBeGreaterThanOrEqual(6000);
     }
+  });
+
+  it("past the limit both walls stop on one point, when their ends differ by a rounding step", () => {
+    const [a, b] = wallCorners([
+      hand({ t: 200, pts: [NEEDLE[0]!, NEEDLE[1]!] }),
+      hand({ t: 100, pts: [[6000.01, 0], NEEDLE[2]!] }),
+    ])!;
+    const mid = (f: { plus: Point; minus: Point }): Pt => [(f.plus.x + f.minus.x) / 2, (f.plus.y + f.minus.y) / 2];
+    const wedge = a!.end!;
+    const flush = b!.start!;
+    for (const m of [mid(wedge), mid(flush)]) {
+      expect(m[0]).toBeCloseTo(6000, 6);
+      expect(m[1]).toBeCloseTo(0, 6);
+    }
+    // The triangle's far corner is the thin wall's own, to the last digit.
+    expect(wedge.via).toHaveLength(2);
+    expect([flush.plus, flush.minus]).toContainEqual(wedge.via!.find((p) => p.x !== 6000 || p.y !== 0));
   });
 
   it("under every turn and mirror", () => {
@@ -390,6 +484,78 @@ describe("every reader has the same corner", () => {
   });
 });
 
+describe("a component's corners, and a building's", () => {
+  // A 300 mm and a 100 mm wall square on, and two of 200 mm and 100 mm at 135 degrees.
+  const pts: Pt[] = [
+    [0, 0],
+    [4000, 0],
+    [4000, 3000],
+    [2000, 5000],
+    [0, 5000],
+  ];
+  const body = wallsSrc(ring(pts, [300, 100, 200, 100, 100]));
+  const drawn = (rest: string): EdgeLoop[] => joinWallSet(wallsOf(rest), [])!.result.outline;
+  const own = drawn(`plan "own" {\n  units mm\n${body}\n}\n`);
+
+  it.each([
+    ["placed", "", ([x, y]: Pt): Pt => [x + 7000, y + 9000]],
+    ["turned", " rotate 90", ([x, y]: Pt): Pt => [7000 - y, 9000 + x]],
+    ["mirrored", " mirror x", ([x, y]: Pt): Pt => [7000 - x, y + 9000]],
+  ] as const)("%s, an instance draws the corners it was written with", (_name, how, to) => {
+    const got = drawn(
+      `plan "c" {\n  units mm\n  component unit() {\n${body}\n  }\n  place unit() as u at (7000,9000)${how}\n}\n`,
+    );
+    expect(areaOf(got)).toBeCloseTo(areaOf(own), 3);
+    for (const p of pts) {
+      const want = near(own, p).map((v) => {
+        const [x, y] = to(v.split(",").map(Number) as unknown as Pt);
+        return `${+x.toFixed(2)},${+y.toFixed(2)}`;
+      });
+      expect(near(got, to(p))).toEqual(want.sort());
+    }
+  });
+
+  it("each storey makes its own corners", () => {
+    const beyond = "  room id=beyond at (4000,0) size 2000x3000 uses circulation";
+    const storey = (t: number): string => `${wallsSrc(ring(BOX, [t, 100, 100, 100]))}\n${beyond}`;
+    const src = `plan "two" {\n  units mm\n  level 0 {\n${storey(300)}\n  }\n  level 1 {\n${storey(100)}\n  }\n}\n`;
+    const levels = resolveAll(parse(src).plan!).levels;
+    expect(levels.map((l) => near(joinWallSet(l.ir.walls, [])!.result.outline, [4000, 0]))).toEqual([
+      ["3950,150", "4050,-150"],
+      ["3950,50", "4050,-50"],
+    ]);
+    const nets = describePlan(src).levels!.map((l) => l.rooms![0]!.net_area_m2);
+    expect(nets).toEqual([5.85, 5.85]);
+  });
+});
+
+describe("the sheet and the warnings read the same corner", () => {
+  it("a stamp the sheet step measures first prints the area describe() gives", () => {
+    const src = (sheet: string, at: string): string =>
+      `plan "stamp" {\n  units mm\n${sheet}${wallsSrc(ring(BOX, [1000, 100, 100, 100]))}\n  room id=beyond at (4000,0) size 2000x3000 label "Beyond"${at} uses circulation\n}\n`;
+    for (const sheet of ["", "  paper A4 landscape\n  scale 1:50\n"]) {
+      for (const at of ["", " at (5000,2950)"]) {
+        const plan = src(sheet, at);
+        expect(describePlan(plan).rooms![0]!.net_area_m2).toBe(5.85);
+        const stamps = [...compile(plan).svg!.matchAll(/>([\d.]+) m²</g)].map((m) => m[1]);
+        expect(stamps, sheet + at).toEqual(["5.9"]);
+      }
+    }
+  });
+
+  it("a slit beside a corner is named by its drawn width", () => {
+    const src = (x: number): string =>
+      `plan "slit" {\n  units mm\n  wall id=h exterior thickness 300 { (0,0) (4000,0) }\n  wall id=v exterior thickness 100 { (4000,0) (4000,3000) }\n  wall id=c exterior thickness 100 { (${x},0) (8000,0) (8000,3000) (4000,3000) }\n}\n`;
+    const short = (x: number): string[] =>
+      lint(src(x))
+        .filter((d) => d.code === "W_WALL_END_SHORT")
+        .map((d) => d.message);
+    // The thick wall's drawn end stands at 4050 and the third wall's at x - 50.
+    expect(short(4180)).toEqual([expect.stringContaining("ends 80 mm short")]);
+    expect(short(4100)).toEqual([]);
+  });
+});
+
 describe("the work is bounded", () => {
   const zigzag = (n: number): W[] =>
     Array.from({ length: n }, (_, i) => ({
@@ -430,6 +596,19 @@ describe("the work is bounded", () => {
     };
     expect(steps(10, 200)).toBe(0);
     expect(steps(60, 200)).toBeGreaterThan(0);
+  });
+
+  it("a budget that runs out on the index names the first wall", () => {
+    // Loops of nothing use the budget up to just under what the corner search needs.
+    const src = (walls: readonly W[], rounds: number): string =>
+      plan(walls, `  for i in 1..${rounds} { for j in 1..1000 { } }`);
+    const spent = (rounds: number) => evaluationSteps(resolveAll(parse(src(apart, rounds)).plan!));
+    const walls = zigzag(1500);
+    const apart = walls.map((w, i): W => ({ t: w.t, pts: w.pts.map(([x, y]): Pt => [x, y + i * 5000]) }));
+    const round = spent(3) - spent(2);
+    const text = src(walls, Math.floor((MAX_EVAL_STEPS - spent(2)) / round));
+    const stop = resolveAll(parse(text).plan!).diagnostics.find((d) => d.code === "E_STEP_LIMIT")!;
+    expect(text.slice(stop.span!.start, stop.span!.end)).toMatch(/^wall id=w0 /);
   });
 });
 

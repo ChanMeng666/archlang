@@ -215,13 +215,16 @@ stop on the line between those two points.
   unequal walls the thicker now stops at the thinner's outer face, and owns the overlap as before.
 - A free end, a T, two walls in line, a curved end, a junction of three or more ends and an end with
   another wall running through it keep the square cap. So do both walls when one is too short for the
-  mitre (the corner would take more than half its end segment), and an end an `open between` clause
+  mitre (the corner would take more than half its end segment, or more than the wall's own next bend
+  leaves of that face), and an end an `open between` clause
   voids.
 - Standing and demolished walls are read as two sets, so a wall being taken down never shapes the
   corner of one that stays.
 
 The corner is worked out once for each storey and `wallBand()` reads it, so the drawing, DXF, net
-area, gross internal area, the takeoff, a wall's extent and the 3D preview have one solid. Finding
+area, gross internal area, the takeoff, the page's extent, the overall dimensions and the 3D preview
+have one solid. `bbox_outer` and the sheet fit do not: they still read a square cap on every wall end,
+so `bbox_outer` can stand further out than the drawn corner. Finding
 corners is linear in the walls on a plan with a few of them, and charges nothing; with many, the index
 that asks whether anything else stands on each point is charged to the evaluation step meter.
 

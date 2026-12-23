@@ -44,6 +44,7 @@ import {
   currentStepSite,
   DIAGNOSTIC_STEPS,
   elementFrames,
+  elementSite,
   evalExpr,
   exprSpan,
   MAX_EVAL_STEPS,
@@ -2181,6 +2182,21 @@ function resolveBody(
   }
   const elements = outside.size > 0 ? resolvedElements.filter((e) => !outside.has(e)) : resolvedElements;
 
+  // 3b'. Where two straight wall ends meet, the face each stops on (`geometry/corners.ts`): as soon as
+  //     the walls are final, and before anything below measures one (the sheet reads the net areas a
+  //     pinned stamp prints), so every reader of a wall's band has the same corner. The range check
+  //     above reads square caps, since it decides which walls there are; nothing keeps what it read,
+  //     and `wallCorners` makes no corner that would leave the range. The standing walls and the demolished ones are
+  //     two sets: neither is part of the other's solid. A crossing of the step budget names a wall.
+  const siteBeforeCorners = currentStepSite();
+  for (const demolished of [false, true]) {
+    const set = walls.filter((w) => (w.status === "demolish") === demolished);
+    if (set.length > 0) elementSite(set[0]!);
+    const corners = wallCorners(set);
+    for (const [i, w] of set.entries()) wallEndsOfPoints.set(w.points, corners?.[i] ?? null);
+  }
+  stepSite(siteBeforeCorners?.span, siteBeforeCorners?.file, siteBeforeCorners?.frame);
+
   // 3c. Register openings: each hosted door/window voids its wall's solid.
   registerOpenings(elements, walls);
   // 3d. A demolished wall hosts nothing (B3a). An authored door, window or opening the hosting
@@ -2366,15 +2382,6 @@ function resolveBody(
   if (grounds && terrain && extras.level === undefined && !diagnostics.some((d) => d.severity === "error")) {
     const misses = terrainMissesPlan(terrain.span, [grounds]);
     if (misses) diagnostics.push(misses);
-  }
-
-  // Where two straight wall ends meet, the face each stops on (`geometry/corners.ts`), before anything
-  // measures a wall, so every reader of a wall's band has the same corner. The standing walls and the
-  // demolished ones are two sets: neither is part of the other's solid.
-  for (const demolished of [false, true]) {
-    const set = walls.filter((w) => (w.status === "demolish") === demolished);
-    const corners = wallCorners(set);
-    for (const [i, w] of set.entries()) wallEndsOfPoints.set(w.points, corners?.[i] ?? null);
   }
 
   const ir: ResolvedPlan = {

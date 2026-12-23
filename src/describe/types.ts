@@ -814,7 +814,8 @@ export interface SceneSummary {
    * Overall extent in mm measured on the **outer wall faces** — the building as a
    * builder or a GB/T overall dimension sees it: `bbox` plus half a wall thickness at
    * each end (a 7000×6000 centerline plan inside a 200 shell is 7200×6200 outside).
-   * This is what `dims auto`'s outermost chain prints. Use `bbox` for authoring
+   * Every wall end is read with a square cap of its own half thickness, so at a corner of unequal
+   * walls or an oblique one it can differ from what `dims auto`'s outermost chain prints. Use `bbox` for authoring
    * coordinates and `bbox_outer` when quoting the building's size.
    */
   bbox_outer: { w: number; h: number };

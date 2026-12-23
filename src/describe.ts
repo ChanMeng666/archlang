@@ -894,7 +894,7 @@ function summarizeStorey(
   const bbox = minX === Infinity ? { w: 0, h: 0 } : { w: maxX - minX, h: maxY - minY };
   // Outer-face extent: the same union taken over each wall's OFFSET rectangle, so the
   // box lands on the wall faces rather than their centerlines (the shared helper the
-  // `dims auto` overall chain measures with).
+  // sheet fit measures with; square caps, not the drawn corners).
   const ob = outerFaceBounds(ir.walls, [...roomRects.values()]);
   const bbox_outer = Number.isFinite(ob.minX) ? { w: ob.maxX - ob.minX, h: ob.maxY - ob.minY } : { w: 0, h: 0 };
 
