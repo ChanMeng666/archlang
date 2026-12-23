@@ -90,6 +90,8 @@ interface Run {
 
 /** One roof over one face of the wall: over the wall's body, and over the floor just off the face. */
 interface Over {
+  /** The runs of each patch on its own, `body` being all of them. */
+  patches: Run[][];
   body: Run[];
   off: Run[];
   lining: Run[];
@@ -253,15 +255,24 @@ function readHead(
     return covers.map((c): Over => {
       // An outline with no planes is there, at no height.
       const outline = c.planes.length > 0 ? c.planes : [{ ring: c.roof.ring, z: c.roof.ring.map(() => Number.NaN) }];
+      const patches = outline.map((s) => runsOver(s.ring, s.z, q, d, inward, w));
       return {
-        body: outline.flatMap((s) => runsOver(s.ring, s.z, q, d, inward, w)),
+        patches,
+        body: patches.flat(),
         off: (c.written ?? outline).flatMap((s) => runsOver(s.ring, s.z, q, d, m, w)),
         lining: c.linings.flatMap((s) => runsOver(s.ring, s.z, q, d, m, w)),
       };
     });
   });
-  charge(2 * covers.reduce((t, c) => t + c.planes.reduce((k, s) => k + s.ring.length, 0), 0));
-  const seams = covers.map((c) => c.planes.flatMap((s) => edgesWithin(s, g)));
+  // A patch over the same stretches of both faces has no edge along the wall between them, and is not read again.
+  const alike = (a: readonly Run[], b: readonly Run[]): boolean =>
+    a.length === b.length &&
+    a.every((x, i) => Math.abs(x.u0 - b[i]!.u0) <= VERTEX_EPS && Math.abs(x.u1 - b[i]!.u1) <= VERTEX_EPS);
+  const seams = covers.map((c, k) => {
+    const split = c.planes.filter((_, i) => !alike(faces[0]![k]!.patches[i]!, faces[1]![k]!.patches[i]!));
+    if (split.length > 0) charge(2 * split.reduce((t, s) => t + s.ring.length, 0));
+    return split.flatMap((s) => edgesWithin(s, g));
+  });
   const runs = [...faces.flatMap((f) => f.flatMap((o) => [...o.body, ...o.off, ...o.lining])), ...seams.flat()];
   // The cuts: every end, and every place two heights, or a height and the head, cross. At most one cut per
   // pair. Between two cuts every run is looked up, each roof's six lists are read (`covers`, which holds
