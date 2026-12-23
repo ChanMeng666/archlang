@@ -658,6 +658,57 @@ ${roofs}`);
     expect(half.skips).toContain("roof-junction: A, B");
   });
 
+  it("a wing's roof that only comes up to the wall leaves the door into it unsettled", () => {
+    // The main roof is 1200 to 1400 over the wall; the wing's, from the outer face on, is 2450 at the jambs.
+    const wing = (x: number) =>
+      plan(`${SHELL}
+  wall id=wing exterior thickness 200 { (6100,1000) (9000,1000) (9000,3000) (6100,3000) }
+  room id=wing_room at (6100,1000) size 2900x2000 label "Wing"
+  door id=d1 at (6100,2000) width 900 head 2100
+  roof polygon (-200,-200) (6200,-200) (6200,4200) (-200,4200) ridge y pitch 45 eaves 1200
+  roof polygon (${x},900) (9100,900) (9100,3100) (${x},3100) ridge x pitch 45 eaves 1800`);
+    // Drawn to the outer face, to the centreline and to the inner one: never a warning.
+    for (const x of [6200, 6100, 6000])
+      for (const rotate of [0, 90, 180, 270])
+        for (const mirror of ["", " mirror x", " mirror y"]) {
+          const turn = `${rotate ? ` rotate ${rotate}` : ""}${mirror}`;
+          const src = `plan "W" {\n  units mm\n  import "m.arch" as m\n  place m() as g at (1300, -700)${turn}\n}\n`;
+          const { found, skips } = read(src, { "m.arch": wing(x) });
+          expect(found, `${x}${turn}`).toEqual([]);
+          expect(skips.join(), `${x}${turn}`).toMatch(/^roof-junction: (Attic, Wing|Wing, Attic)$/);
+        }
+  });
+
+  it("a room that wraps round an outline of many edges is read within the steps charged", () => {
+    // The reviewer's plan, smaller: cutting the room by the outline would gain corners at every one of its edges.
+    const src = (edges: number, turns: number) => {
+      const half = edges / 2;
+      const ring = Array.from({ length: edges + 1 }, (_, k) => k - half).map(
+        (i) => `(${1400 * i},${i * i - half * half})`,
+      );
+      const far = 1400 * half - 440;
+      const room = Array.from({ length: turns }, (_, j) => [
+        `(${-far - j},-10)`,
+        `(0,${-3 * half * half - 20 * j - 10})`,
+        `(${far + j},-10)`,
+        `(0,${-3 * half * half - 20 * j - 20})`,
+      ]).flat();
+      const close = [`(${-far - turns},-10)`, `(${-far + 560},-2)`, `(${far / 2},-2)`, `(${far / 2},-900)`];
+      return plan(`  roof polygon ${ring.join(" ")} edges ${"verge ".repeat(edges)}eave pitch 1 eaves 1000
+  room id=z polygon ${[...room, ...close].join(" ")}
+  wall id=w partition thickness 100 { (0,-2) (${far / 2 - 1000},-2) }
+  window at (${Math.round(far / 4)},-2) width 1000 sill 300 head 2000`);
+    };
+    const steps = (edges: number, turns: number) => {
+      const ctx = buildLintContext(resolvePlan(src(edges, turns)).ir!, DEFAULT_RULESET, LINT_RULES);
+      return countAnalysisSteps(() => openingHeadMetered(ctx, 0)).steps;
+    };
+    const [one, both] = [steps(100, 25), steps(200, 50)];
+    // The outline's edges times the room's, six reads each at 14 to the step: four times as much for twice of both.
+    expect(both).toBeGreaterThan((6 * 200 * 200) / 14);
+    expect(both).toBeLessThan(5 * one);
+  });
+
   it("a gutter inside the wall's thickness is lower than both its faces", () => {
     // 45 degrees and a 200 mm wall: 2100 at either face, 2000 on the line between them.
     const { found, skips } = read(halves(200, 2050, HALVES(2000, 45)));
@@ -697,6 +748,23 @@ ${opening}
     // The collar alone, or a millimetre less, does not compile.
     for (const more of [0, Number(by) - 1])
       expect(compile(raised(more)).diagnostics.map((d) => d.code)).toContain("E_ROOF_CEILING");
+  });
+
+  it("the same where one side is level at the collar, or writes an `eaves` of its own", () => {
+    // The right side starts at the collar, so its lining would rise from there at the common slope.
+    const src = plan(
+      `${SHELL}\n${top(3000, 600, 1700)}\n  roof overhang 500 ridge y pitch 20 eaves 1500 ceiling 1000 slope 1/1 flat 1600 right eaves 1550 ceiling 1600`,
+    );
+    const hint = read(src).found[0]!.hints![1]!;
+    const said = /`eaves` of (\d+) mm and (\d+) mm, each by (\d+) mm or more and its `flat` to (\d+): /.exec(hint)!;
+    expect(said.slice(1, 3)).toEqual(["1500", "1550"]);
+    const raised = (by: number) =>
+      src
+        .replace("eaves 1500", `eaves ${1500 + by}`)
+        .replace("eaves 1550", `eaves ${1550 + by}`)
+        .replace("flat 1600", `flat ${said[4]}`);
+    expect(read(raised(Number(said[3])))).toEqual({ found: [], skips: [] });
+    expect(compile(raised(Number(said[3]) - 1)).diagnostics.map((d) => d.code)).toContain("E_ROOF_CEILING");
   });
 
   it("an opening's written id is quoted whatever it looks like", () => {

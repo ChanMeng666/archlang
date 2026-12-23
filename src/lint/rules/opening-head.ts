@@ -388,6 +388,15 @@ function compareHeads(ctx: LintContext, out: Diagnostic[]): void {
   const top = (of: (c: Cover) => Cover["linings"]): number =>
     covers.reduce((t, c) => of(c).reduce((u, s) => s.z.reduce((v, z) => Math.max(v, z), u), t), 0);
   const peaks = { lining: top((c) => c.linings), roof: top((c) => c.planes) };
+  // Once per roof and room, however many openings the room has.
+  const mostly = new Map<Cover, Map<RRoom, boolean>>();
+  const fills = (c: Cover, room: RRoom): boolean => {
+    const rows = mostly.get(c) ?? new Map<RRoom, boolean>();
+    mostly.set(c, rows);
+    const known = rows.get(room) ?? mostlyUnder(c, roomRing(room));
+    rows.set(room, known);
+    return known;
+  };
   for (const e of elements) {
     if (e.kind !== "door" && e.kind !== "window" && e.kind !== "opening") continue;
     const el = e as Hosted;
@@ -426,14 +435,27 @@ function compareHeads(ctx: LintContext, out: Diagnostic[]): void {
       const [a, b] = probes.map((q) => pointInPolygon(q.x, q.y, ring));
       if (settled(c.roof)) return false;
       if (rooms.length > 1 && (follows === host.wallId || (a !== b && !shared(c, probes[a ? 1 : 0]!)))) return true;
-      return follows === undefined ? elsewhere(ctx, c, planed, rooms, host) : outside(ctx, centre, follows, host);
+      return follows === undefined
+        ? elsewhere(ctx, c, planed, rooms, host, fills)
+        : outside(ctx, centre, follows, host);
     };
-    /** Does another roof that names no wall declare planes over `q`, the side of the opening `c` leaves open? */
+    /**
+     * Does another roof that names no wall declare planes over `q`, the side of the opening `c` leaves open, and over
+     * the wall along the whole width? One that only comes up to the wall is not compared there, so it settles nothing.
+     */
     const shared = (c: Cover, q: Point): boolean => {
       if (c.roof._follows !== undefined) return false;
       const others = near(planed, [q], 0).filter((o) => o !== c && o.roof._follows === undefined);
-      charge(others.reduce((t, o) => t + o.roof.ring.length, 0));
-      return others.some((o) => pointInPolygon(q.x, q.y, o.roof.ring));
+      charge(3 * others.reduce((t, o) => t + o.roof.ring.length, 0));
+      return others.some(({ roof: { ring } }) => {
+        if (!pointInPolygon(q.x, q.y, ring)) return false;
+        const level = ring.map(() => 0);
+        return [1, -1].some((s) => {
+          const face = { x: p.x + n.x * h * s, y: p.y + n.y * h * s };
+          const over = runsOver(ring, level, face, d, { x: -n.x * s, y: -n.y * s }, w);
+          return over.some((r) => r.u0 <= VERTEX_EPS && w - r.u1 <= VERTEX_EPS);
+        });
+      });
     };
     const p = { x: centre.x - (d.x * w) / 2, y: centre.y - (d.y * w) / 2 };
     const ends = [p, { x: p.x + d.x * w, y: p.y + d.y * w }];
@@ -564,11 +586,13 @@ function elsewhere(
   planed: readonly Cover[],
   rooms: readonly RRoom[],
   host: WallSegment,
+  /** {@link mostlyUnder}, remembered. */
+  fills: (c: Cover, room: RRoom) => boolean,
 ): boolean {
   const own = rooms.length > 0 ? rooms.map(roomRing) : [[host.a, host.b]];
   const tol = host.thickness;
   if (own.every((ps) => beneath(planed, ps, tol))) return false;
-  if (rooms.length === 1 && mostlyUnder(c, own[0]!)) {
+  if (rooms.length === 1 && fills(c, rooms[0]!)) {
     const { run } = inLineRunOf(ctx, host);
     if (beneath(planed, [run.a, run.b], tol)) return false;
   }
@@ -579,7 +603,12 @@ function elsewhere(
   );
 }
 
-/** Does `c`'s outline cover more than half of the ring `ps`? Said only of a convex outline, which it is cut to exactly. */
+/**
+ * Does `c`'s outline cover more than half of the ring `ps`? Said only of a convex outline. The shared area is the signed
+ * sum, over the ring's edges, of what the outline shares with the triangle from the ring's first corner to that edge.
+ * A convex outline stays convex under the three cuts and gains at most a corner at each, so the work is known
+ * beforehand; the ring cut by the outline could gain corners at every cut.
+ */
 function mostlyUnder(c: Cover, ps: readonly Point[]): boolean {
   const { ring } = c.roof;
   charge(ring.length + ps.length);
@@ -588,9 +617,15 @@ function mostlyUnder(c: Cover, ps: readonly Point[]): boolean {
     return (b.x - a.x) * (e.y - b.y) - (b.y - a.y) * (e.x - b.x);
   });
   if (turns.some((t) => t > 0) && turns.some((t) => t < 0)) return false;
-  // Each cut can add a corner or more to what is left of the ring.
-  charge(2 * ring.length * (ps.length + ring.length));
-  return 2 * clippedArea(ps, ring) > Math.abs(polygonSignedArea2(ps)) / 2;
+  charge(6 * ps.length * (ring.length + 3));
+  let shared = 0;
+  for (let i = 1; i + 1 < ps.length; i++) {
+    const part = [ps[0]!, ps[i]!, ps[i + 1]!];
+    const turn = polygonSignedArea2(part);
+    if (turn !== 0) shared += Math.sign(turn) * clippedArea(ring, part);
+  }
+  // Exactly half is not more, whatever the sum rounds to.
+  return 4 * Math.abs(shared) > Math.abs(polygonSignedArea2(ps)) * (1 + 1e-9);
 }
 
 /** A sloped plane carried on past its patch: the height it starts at, its rise over run, and how far up its slope a point lies. */
@@ -623,6 +658,25 @@ const slopesOf = (patches: Cover["linings"]): Slope[] =>
   });
 
 /**
+ * A gable with one side's lining level at the collar: that side's `plane` and how far up it the inner wall `face` is, the
+ * `other` side's plane and its lining, `side`, and the height of the `collar`.
+ */
+function levelSide(roof: RRoof): { plane: Slope; other: Slope; side: Slope; face: number; collar: number } | undefined {
+  const declared = roof.surfaces!;
+  // Two planes, one slope and the collar.
+  if (declared.length !== 4) return undefined;
+  const own = (kind: RRoofSurface["kind"]) => declared.filter((s) => s.kind === kind);
+  const linings = own("ceiling");
+  const [sides, planes] = [slopesOf(linings), slopesOf(own("roof"))];
+  const flat = linings.find((s) => s.source === "flat");
+  const start = linings.find((s) => s.source !== "flat")?.datum.line?.[0];
+  if (!flat || !start || sides.length !== 1 || planes.length !== 2) return undefined;
+  const [a, b] = [planes[0]!, planes[1]!];
+  const [plane, other] = a.run(start) > b.run(start) ? [a, b] : [b, a];
+  return { plane, other, side: sides[0]!, face: Math.min(...flat.ring.map(plane.run)), collar: flat.z[0]! };
+}
+
+/**
  * The slopes a cover's linings rise along. A gable's side whose `ceiling` is its `flat` has none of its own
  * (`up … ceiling 2240` under `flat 2240`): it is added as the slope that would start at the collar, along its
  * inner wall face, were the collar higher. It rises as its own roof plane does, or at a common `slope`, which
@@ -632,30 +686,28 @@ const slopesOf = (patches: Cover["linings"]): Slope[] =>
  */
 function liningSlopes(c: Pick<Cover, "linings" | "roof">): Slope[] {
   const slopes = slopesOf(c.linings);
-  const declared = c.roof.surfaces!;
-  // Two planes, one slope and the collar.
-  if (declared.length !== 4) return slopes;
-  const own = (kind: RRoofSurface["kind"]) => declared.filter((s) => s.kind === kind);
-  const linings = own("ceiling");
-  const [sides, planes] = [slopesOf(linings), slopesOf(own("roof"))];
-  const flat = linings.find((s) => s.source === "flat");
-  const start = linings.find((s) => s.source !== "flat")?.datum.line?.[0];
-  if (!flat || !start || sides.length !== 1 || planes.length !== 2) return slopes;
-  const level = planes[0]!.run(start) > planes[1]!.run(start) ? planes[0]! : planes[1]!;
-  const face = Math.min(...flat.ring.map(level.run));
-  const rise = Math.min(level.rise, sides[0]!.rise);
-  return [...slopes, { from: flat.z[0]!, rise, run: (q) => level.run(q) - face }];
+  const level = levelSide(c.roof);
+  if (!level) return slopes;
+  const { plane, side, face, collar } = level;
+  return [...slopes, { from: collar, rise: Math.min(plane.rise, side.rise), run: (q) => plane.run(q) - face }];
 }
 
 /**
  * How far above `roof`'s own planes its lining would come, with a `flat` at `to`: 0 where it stays under them. Each slope
  * is carried on to that height, and read against the plane that rises the same way over it. Only a lining whose `slope`
- * is steeper than the roof can come through.
+ * is steeper than the roof can come through. A gable's side level at the collar rises from it at the common `slope`, where
+ * the other side's shows that there is one.
  */
 function throughRoof(roof: RRoof, to: number): number {
   const surfaces = roof.surfaces ?? [];
   charge(8 * surfaces.length * surfaces.length + surfaces.reduce((t, s) => t + s.ring.length, 0));
   const planes = slopesOf(surfaces.filter((s) => s.kind === "roof"));
+  const level = levelSide(roof);
+  const steep = level && Math.abs(level.side.rise - level.other.rise) > 1e-9 ? level.side.rise : 0;
+  const least =
+    level && steep > 0
+      ? Math.max(0, to - (level.plane.from + level.plane.rise * (level.face + (to - level.collar) / steep)))
+      : 0;
   return surfaces.reduce((most, s) => {
     const start = s.datum.line?.[0];
     const [lining] = s.kind === "ceiling" && start ? slopesOf([s]) : [];
@@ -671,7 +723,7 @@ function throughRoof(roof: RRoof, to: number): number {
     const plane = over.reduce((x, y) => (Math.abs(y.run(start)) < Math.abs(x.run(start)) ? y : x));
     const run = plane.run(start) + (to - lining.from) / lining.rise;
     return Math.max(most, to - (plane.from + plane.rise * run));
-  }, 0);
+  }, least);
 }
 
 /**
@@ -754,8 +806,19 @@ function remedy(
   };
   if (collar !== undefined && head > collar + VERTEX_EPS) {
     const through = slope > to ? throughRoof(c.by.roof, to) : 0;
-    if (through > VERTEX_EPS)
-      return `raise the roof's \`eaves\` by ${mm(Math.ceil(through + VERTEX_EPS))} mm or more and its \`flat\` to ${to}${withMain(to, 0)}: a lining this steep would come through the roof as it is before it reached ${to} mm`;
+    if (through > VERTEX_EPS) {
+      // Every side by as much, so that the ridge stays where it is.
+      const eaves = [
+        ...new Set(slopesOf(own(c.by.roof.surfaces!.filter((s) => s.kind === "roof"))).map((s) => s.from)),
+      ];
+      const which =
+        eaves.length > 1
+          ? ` of ${eaves.map((z) => `${mm(z)} mm`).join(" and ")}, each`
+          : c.by.roof._again?.includes("eaves")
+            ? ", a side's own where it writes one,"
+            : "";
+      return `raise the roof's \`eaves\`${which} by ${mm(Math.ceil(through + VERTEX_EPS))} mm or more and its \`flat\` to ${to}${withMain(to, 0)}: a lining this steep would come through the roof as it is before it reached ${to} mm`;
+    }
     return slope > to
       ? `raise the roof's \`flat\` to ${to} or more${withMain(to, 0) || `: nothing under that collar is higher than ${mm(collar)} mm`}`
       : `raise the ${whose}'s \`ceiling\`${of} and ${dormer ? "the roof's" : "its"} \`flat\` collar, at ${mm(collar)} mm, together${withMain(to, 0)}`;

@@ -1278,8 +1278,7 @@ const symbolWithId = (el: ResolvedElement): string =>
 
 /**
  * A ground surface for a hint (SR7.71): the deck "Terrace", by its kind and the label it prints.
- * No id: resolve marks an authored id only on rooms, pieces, doors and windows ({@link idAuthored}),
- * and an assigned one is no handle to edit by.
+ * No id: an assigned one is no handle to edit by ({@link idAuthored}), and the label names the surface.
  */
 const groundWord = (g: ROutdoor): string => `the ${g.surface} "${g.label}"`;
 
