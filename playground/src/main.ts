@@ -1709,9 +1709,12 @@ async function builtInLabelFor(src: string, examples: Examples): Promise<string 
 }
 
 async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<void> {
-  // Both core and the worker import describe. Observe both failures immediately if that
-  // chunk is refused, even while the example sources are still loading.
-  const [loadedCore, loadedJobs, examples] = await Promise.all([loadCore(), loadJobs(), loadExamples()]);
+  const corePending = loadCore();
+  const jobsPending = loadJobs();
+  // Both imports can reject if describe fails. Observe them now without making the
+  // gallery wait for the compiler. The awaits below still report a failure to up().
+  void Promise.allSettled([corePending, jobsPending]);
+  const examples = await loadExamples();
   const { DEFAULT_EXAMPLE, EXAMPLES } = examples;
   fillGallery(examples);
   await tipReady;
@@ -1758,8 +1761,8 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
     docChosen();
   }
 
-  core = loadedCore;
-  jobs = loadedJobs;
+  core = await corePending;
+  jobs = await jobsPending;
   // Renders compile in the worker from here on; on a browser where it cannot run, on the page. A
   // source that may `import` waits for the bundled library modules first (libs.ts, card SR8.2).
   compiler ??= jobs.createCompileClient(undefined, { filesFor: examples.libFilesFor, onFrames: framePlan });
