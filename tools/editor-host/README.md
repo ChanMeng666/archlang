@@ -356,14 +356,16 @@ It is not a security boundary.
 
 This host accepts just a change to the number in `wall_x`.
 It checks the rooms, partition and inner door against the original.
-It checks thickness even when a wall moves. It replays the edit to catch
-extra text. Drawing comments and tool input cannot grant permission.
+It checks thickness even when a wall moves. A move of less than 10 mm is judged like
+any other. It replays the edit to catch extra text. Drawing comments and tool input cannot grant permission.
 
 Each side supplies its own `source` and optional in-memory `imports`.
 The host compares the files actually read. A changed import is out of scope.
 Even with unchanged imports the shared-wall check cannot read them.
 That gives `unknown`, as does a failed compile, a missing import or an
-object the host cannot pair. The host keeps the differences it can read.
+object the host cannot pair, a plan of two storeys, a limit that is not there exactly
+once and a span it cannot measure. A draft that throws when it is read is `unknown`
+too, and counts as a try. The host keeps the differences it can read.
 An unknown result cannot become the next draft.
 
 ## Handing a draft to a second process

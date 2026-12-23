@@ -77,6 +77,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `E_OUT_OF_RANGE` of `--overlay woflv` says what to do, and 500 warnings before it no longer hide it (card RM9.435).
 - `reroll()` stops analysing the plan itself once no loop can be proven within its budget (card RM9.181). The plan's own `describe()` and `lint()`, which every proof compares against, were cut off only between the two; their steps are now counted as they run, so the storeys after the one that uses up the room are not analysed. Ten storeys of 40 overlapping round rooms note 3,046,488 analysis steps where they noted 10,238,808, and `complete` is `false` with no loop offered, as before. The budget, what a proof is charged and every example's loops are unchanged.
 - The 1.75.0 notes give `reroll()` times that disagree (card RM9.181): about 8 s and about 4 s for 2,000 small rooms with long labels in two entries, 1 to 3.5 s in a third, which is the later measurement. Measured again on one machine: about 2 s for that plan and for 3,000 overlapping rectangles, and about 3 s for 300 overlapping round rooms, each `complete: false` with no loop offered. The budget counts steps, so the time depends on the machine.
+- `tools/editor-host`: `grant.mjs` accepts a requested width change that moves other rooms by less than 10 mm, which it refused as outside the scope, and counts a draft that throws when it is read as a try, with the reason `unreadable-draft` (card RM9.332).
 
 ### Security
 
