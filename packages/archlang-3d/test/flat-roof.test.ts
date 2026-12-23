@@ -1,5 +1,6 @@
 /** Where a flat roof lies (card RM9.417, #2062): on what carries it, a taller wall going through.
  * Heights below are the plans' own numbers, read back off the mesh. */
+import { describe as describePlan } from "@chanmeng666/archlang";
 import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, type Mesh3D, type Scene3D, validateScene3D } from "../src/index.js";
 import { checkShells } from "../src/node.js";
@@ -7,10 +8,16 @@ import { collectMesh } from "../src/mesh/build.js";
 import { flatHeight } from "../src/mesh/flat-roof.js";
 import { RoofCuts } from "../src/mesh/roof.js";
 import * as slab from "../src/mesh/slab.js";
-import { overlapArea } from "../src/scene3d/overlap.js";
+import * as overlap from "../src/scene3d/overlap.js";
+import type { Polygon, Pt } from "../src/scene3d/types.js";
 import { drawView } from "../src/section/draw.js";
 import { house as storeyHouse, orientations, strip } from "./attic-plans.js";
 import { measureRoof } from "./roof-opening-probe.js";
+
+vi.mock("@chanmeng666/archlang", async (original) => {
+  const core = await original<typeof import("@chanmeng666/archlang")>();
+  return { ...core, describe: vi.fn(core.describe) };
+});
 
 function sceneOf(source: string): Scene3D {
   const r = adaptPlan(source);
@@ -51,7 +58,7 @@ function flush(m: Mesh3D): number {
         const on = (f: typeof r) => ({
           outer: f.at.map((q): [number, number] => [q[0]! * -r.nz + q[2]! * r.nx, q[1]!]),
         });
-        shared += overlapArea(on(r), on(w));
+        shared += overlap.overlapArea(on(r), on(w));
       }
   return shared / 1e6;
 }
@@ -355,11 +362,11 @@ describe("a flat roof lies on what carries it", () => {
       expect(flush(mesh)).toBe(0);
       // The slab and the wall's solid part at its height tile the footprint: no gap, nothing twice.
       const lv = scene.levels[0]!;
-      const size = (p: { outer: [number, number][] }) => overlapArea(p, p) / 1e6;
+      const size = (p: { outer: [number, number][] }) => overlap.overlapArea(p, p) / 1e6;
       const plate = lv.footprint.reduce((s, outer) => s + size({ outer }), 0);
       const tall = lv.walls.find((w) => w.id === "garage")!;
       const open = body.includes("window") ? 1200 * 300 : 0;
-      const solid = tall.footprint.reduce((s, p) => s + overlapArea(p, p) / 1e6, 0) - open;
+      const solid = tall.footprint.reduce((s, p) => s + overlap.overlapArea(p, p) / 1e6, 0) - open;
       expect(area).toBeCloseTo(plate - solid, 0);
       const x = body.includes("(20000") ? 23000 : 12000;
       expect(hit(x, 3000)).toBeCloseTo(2750, 3);
@@ -428,6 +435,78 @@ describe("a flat roof lies on what carries it", () => {
     expect(span(mesh, "L1/roof:roof_1")).toEqual([2400, 2550]);
   });
 
+  it("reads a wall that ends in a shared corner the same at every length, from either end, and turned", () => {
+    const hall = "wall id=hall exterior thickness 300 height 6000 { (0,0) (6000,0) (6000,5000) (0,5000) close }";
+    const outline = "roof polygon (-150,-150) (6150,-150) (6150,5150) (-150,5150)";
+    // By the angle of a 3-4-5 triangle: every corner stays on a whole millimetre.
+    const askew = (x: number, y: number): [number, number] => [
+      Math.round((4 * x - 3 * y) / 5),
+      Math.round((3 * x + 4 * y) / 5),
+    ];
+    for (const leg of [3000, 4000, 5000, 6000]) {
+      const points = ["(6000,0)", `(${6000 + leg},0)`, `(${6000 + leg},5000)`, "(6000,5000)"];
+      for (const line of [points, [...points].reverse()]) {
+        const body = plan(`${hall}\nwall id=lean exterior thickness 300 { ${line.join(" ")} }\n${outline}`);
+        for (const source of [body, turnedBy(body, askew)])
+          expect(span(built(source).mesh, "L1/roof:roof_1"), `${leg} ${line[0]}`).toEqual([6000, 6150]);
+      }
+    }
+  });
+
+  it("asks the core which wall a roof follows for a flat overhang that stays, and for no other roof", () => {
+    const read = vi.mocked(describePlan);
+    for (const [roof, times] of [
+      ["roof overhang 500 wall shell", 1],
+      ["roof overhang 500 wall shell status new", 1],
+      ["roof overhang 500 wall shell status demolish", 0],
+      ["roof overhang 500 wall shell ridge x pitch 30", 0],
+      ["roof polygon (0,0) (9000,0) (9000,7000) (0,7000)", 0],
+      ["", 0],
+    ] as const) {
+      read.mockClear();
+      sceneOf(plan(`${house}\n${roof}`));
+      expect(read, roof).toHaveBeenCalledTimes(times);
+    }
+  });
+
+  it("does not count a wall that is not under the outline, however short", () => {
+    const tall = "wall id=tall exterior thickness 300 height 6000 { (0,0) (6000,0) }";
+    const tick = "wall id=tick exterior thickness 300 { (20000,0) (20001,0) }";
+    const { mesh } = built(plan(`${tall}\n${tick}\nroof polygon (-500,-500) (6500,-500) (6500,500) (-500,500)`));
+    expect(span(mesh, "L1/roof:roof_1")).toEqual([6000, 6150]);
+  });
+
+  it("cuts an outline into triangles once, however many pieces it is compared with, and charges for it", () => {
+    const outline: Polygon = {
+      outer: Array.from({ length: 200 }, (_, k): Pt => {
+        const t = (2 * Math.PI * k) / 200;
+        return [Math.round(5e6 * Math.cos(t)), Math.round(5e6 * Math.sin(t))];
+      }),
+    };
+    const piece = (k: number): Polygon => ({
+      outer: [
+        [k * 1000, 0],
+        [k * 1000 + 500, 0],
+        [k * 1000 + 500, 500],
+        [k * 1000, 500],
+      ],
+    });
+    const cut = vi.spyOn(overlap, "triangles");
+    try {
+      const cuts = new RoofCuts();
+      for (let k = 0; k < 50; k++) expect(cuts.shared(piece(k), outline)).toBeCloseTo(250_000, 3);
+      expect(cut.mock.calls.filter(([p]) => p === outline)).toHaveLength(1);
+      // 200 corners are 40,000 comparisons: an allowance short of that is refused before the work.
+      const short = new RoofCuts();
+      short.charge(8_000_000 - 39_000);
+      cut.mockClear();
+      expect(short.shared(piece(0), outline)).toBeUndefined();
+      expect(cut.mock.calls.filter(([p]) => p === outline)).toHaveLength(0);
+    } finally {
+      cut.mockRestore();
+    }
+  });
+
   it("charges a cut for the corners of holes too, so many chimneys and low walls end at the allowance", () => {
     // Each wall that ends within the slab is cut out of it by itself, every chimney's opening gone over again.
     const at = (k: number) => [600 + (k % 20) * 900, 600 + Math.floor(k / 20) * 1500] as const;
@@ -472,7 +551,7 @@ describe("a flat roof lies on what carries it", () => {
     expect(rows(mesh, "roof-walls-unresolved")).toMatchObject([
       { value: { walls: ["long"], reason: expect.stringContaining("crosses the walls too often") } },
     ]);
-    expect(measureRoof(mesh).area).toBeCloseTo(overlapArea({ outer: ring }, { outer: ring }) / 1e6, 3);
+    expect(measureRoof(mesh).area).toBeCloseTo(overlap.overlapArea({ outer: ring }, { outer: ring }) / 1e6, 3);
   });
 
   it("stops at a curved wall that goes through, with no sliver", () => {
@@ -489,7 +568,7 @@ describe("a flat roof lies on what carries it", () => {
       expect(rows(mesh, "roof-walls-unresolved")).toEqual([]);
       expect(flush(mesh)).toBe(0);
       const lv = scene.levels[0]!;
-      const size = (p: { outer: [number, number][] }) => overlapArea(p, p) / 1e6;
+      const size = (p: { outer: [number, number][] }) => overlap.overlapArea(p, p) / 1e6;
       const plate = lv.roofs[0]
         ? size({ outer: lv.roofs[0].ring })
         : lv.footprint.reduce((n, outer) => n + size({ outer }), 0);

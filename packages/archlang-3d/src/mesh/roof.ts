@@ -15,7 +15,7 @@
  * vertex. Whole micrometres throughout, no boolean.
  */
 import earcut from "earcut";
-import { overlapArea } from "../scene3d/overlap.js";
+import { overlapArea, type Tri, triangles, trianglesOverlap } from "../scene3d/overlap.js";
 import type { Level, Polygon, Pt, Roof, RoofPlane, Wall } from "../scene3d/types.js";
 import { splitTJunctions, tidyRings, where } from "./extrude.js";
 import { cutUnder, type SlabSplit } from "./slab.js";
@@ -418,6 +418,7 @@ export class RoofCuts {
   refused = 0;
   private remaining = 8_000_000;
   private readonly boxes = new Map<Polygon, ReturnType<typeof box>>();
+  private readonly cutUp = new Map<Polygon, Tri[]>();
 
   charge(n: number): boolean {
     if (n > this.remaining) {
@@ -433,10 +434,17 @@ export class RoofCuts {
     const [a, b] = [this.bounds(p), this.bounds(q)];
     if (!a || !b || !this.charge(1)) return undefined;
     if (!(a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1)) return 0;
-    const [m, n] = [cornersOf(p), cornersOf(q)];
-    // Each hole is joined to its outline by a scan of all the corners before the triangles are compared.
-    const joins = (p.holes?.length ?? 0) * m + (q.holes?.length ?? 0) * n;
-    return this.charge(m * n + joins) ? overlapArea(p, q) : undefined;
+    const [s, t] = [this.triangles(p), this.triangles(q)];
+    return s && t && this.charge(cornersOf(p) * cornersOf(q)) ? trianglesOverlap(s, t) : undefined;
+  }
+
+  /** `p` in triangles, made once, and charged as every corner looked at for every corner, the joins of its holes included. */
+  private triangles(p: Polygon): Tri[] | undefined {
+    const known = this.cutUp.get(p);
+    if (known || !this.charge(cornersOf(p) ** 2)) return known;
+    const t = triangles(p);
+    this.cutUp.set(p, t);
+    return t;
   }
 
   private bounds(p: Polygon): ReturnType<typeof box> | undefined {

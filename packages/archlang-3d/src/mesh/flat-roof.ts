@@ -86,7 +86,7 @@ export function flatHeight(
   for (const w of lv.walls) {
     const run = w.line && lengthInside(w.line, w.thickness / 2 - TIE_UM, roof.ring, charge);
     if (!run) return unread();
-    if (run.inside <= joint && run.inside < run.length - TIE_UM) continue;
+    if (!run.inside || (run.inside <= joint + TIE_UM && run.inside < run.length - TIE_UM)) continue;
     if (!w.heightAuthored) {
       under ??= "wall without a height of its own";
       continue;

@@ -293,7 +293,7 @@ function onEdge(p: Pt, a: Pt, b: Pt, off: number = SNAP_UM): number | undefined 
 }
 
 /**
- * How much (µm) of a wall's `line` lies in `ring` or on it, and the whole length of it. Each stretch is read
+ * How much (whole µm) of a wall's `line` lies in `ring` or on it, and the whole length of it. Each stretch is read
  * where it is and `side` to either hand, and the most of the three counts, so an outline drawn within the wall's
  * thickness still has the wall. A point within {@link SNAP_UM} of an edge is on it, whichever way the corners of
  * a slanted wall were rounded. `charge` is asked before each scan; `undefined` when it refuses.
@@ -344,7 +344,7 @@ export function lengthInside(
     inside += most;
     length += len;
   }
-  return { inside, length };
+  return { inside: Math.round(inside), length };
 }
 
 const keyOf = (p: Pt): string => `${p[0]},${p[1]}`;

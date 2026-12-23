@@ -79,8 +79,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   takes the height that the greatest length of wall inside the outline has, measured along each wall's own line
   (`Wall.line`, `lengthInside`), never on its owned region, whose corners go to the wall written first. Lengths
   within 1 mm of each other are a tie, and the lower height is taken. An outline drawn within a wall's thickness
-  has the wall. A wall counts when more of it lies inside than the storey's thickest wall is thick, or all of it:
-  less is a neighbour that ends in a shared corner.
+  has the wall. A wall counts when more of it lies inside than the storey's thickest wall is thick (and 1 mm for
+  rounding), or all of it: less is a neighbour that ends in a shared corner.
   A chimney never counts; without any wall it is the storey height. `roof-flat-height` ledgers the choice.
   `layFlat` ledgers a taller wall going through (`wall-through-roof`) and cuts the slab before the prisms are made:
   a closed chimney opens it, any other wall is cut out along its faces, and over a wall that ends within the
