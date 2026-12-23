@@ -447,6 +447,22 @@ suite("placement, rooms left out, and the plan's own words", () => {
     }
   });
 
+  it("explains why a curved partition withholds every band, without inventing a counted area", () => {
+    // The open semicircle and its two square caps lie wholly in the 12 m² full-height strip.
+    // Its footprint is π (1.1² − 0.9²) / 2 + 2 × 0.1 × 0.2 m², leaving 23.33 m² net.
+    const src = GABLE.replace("  room id=attic", "  wall id=bow partition thickness 200 { (2000,2000) arc (4000,2000) radius 1000 cw }\n  room id=attic");
+    const d = describe(src, { facts: ["woflv"] });
+    expect(d.rooms![0]!.net_area_m2).toBe(23.33);
+    expect(d.woflv!.rooms).toEqual([{ id: "attic", withheld: "coverage", withheld_by: ["curved-wall"] }]);
+    expect(d.woflv!.totals).toEqual({});
+    expect(svgTexts(compile(src, ON).svg).slice(6)).toEqual([
+      ...["Attic", "(a)", "(a)", "(a)", "(a)"],
+      ...["TOTAL", "(t)", "(t)", "(t)", "(t)"],
+      "(a) headroom measurement cannot subtract a nearby curved wall from the height bands",
+      WOFLV_NOTES.rooms,
+    ]);
+  });
+
   it("a round room under a lining, which the measurement leaves out: its row prints (c), every total (t); nothing else is said", () => {
     const src = GABLE.replace(
       "room id=attic at (-100,-100) size 6200x4200",
@@ -488,6 +504,21 @@ suite("placement, rooms left out, and the plan's own words", () => {
       }
     }
   }, 30_000);
+
+  it("uses the plan's WoFlV caption and four headings only with the overlay on", () => {
+    const plain = PAPER(TABLES(GABLE));
+    const src = plain.replace("  wall id=shell", '  sheet text { woflv_areas "LIVING AREA" woflv_from_2 "HIGH" woflv_1_to_2 "MID" woflv_under_1 "LOW" woflv_counted "COUNTED" }\n  wall id=shell');
+    const off = compile(src);
+    expect(off.errors).toEqual([]);
+    expect(off.svg).toBe(compile(plain).svg);
+    const on = compile(src, ON);
+    expect(svgTexts(on.svg)).toEqual([
+      ...["LIVING AREA", "NAME", "HIGH", "MID", "LOW", "COUNTED"],
+      ...["Attic", "12.00", "8.00", "4.00", "16.00"],
+      ...["TOTAL", "12.00", "8.00", "4.00", "16.00"],
+    ]);
+    expect(groups(on.svg).get("A-ANNO")).toBe(groups(off.svg).get("A-ANNO"));
+  });
 
   it("the plan's `sheet text`: its NAME and TOTAL words and its decimal comma", () => {
     const src = GABLE.replace(
