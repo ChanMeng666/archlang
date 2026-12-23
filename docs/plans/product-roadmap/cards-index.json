@@ -343,7 +343,7 @@
     {"id":"RM9.380","title":"阁楼楼板和地面饰层穿出坡屋面（#1731）","status":"done","depends":"依赖 RM9.310、RM9.331，RM9.314 先合（同改 3D 网格）","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-380"},
     {"id":"RM9.381","title":"`impact` 明说哪些楼层没有比较（#1909）","status":"done","depends":"依赖无","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-381"},
     {"id":"RM9.382","title":"整面山墙缺失时外环检查能说明什么（#1733）","status":"done","depends":"依赖 RM9.199","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-382"},
-    {"id":"RM9.383","title":"坡屋面在剖面和立面里的截线与缺件说明","status":"todo","depends":"依赖 DS13、RM9.77、RM9.310","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-383"},
+    {"id":"RM9.383","title":"坡屋面在剖面和立面里的截线与缺件说明","status":"doing","depends":"依赖 DS13、RM9.77、RM9.310","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-383"},
     {"id":"RM9.384","title":"核实贡献者在不同工具版本遇到的失败（#533、#1586、#1657）","status":"todo","depends":"依赖无","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-384"},
     {"id":"RM9.385","title":"木地板端缝、错缝和连续铺设超过备料长度（#1323）","status":"parked","depends":"依赖 RM9.68、实际排板样例","rulings":["RM-D180"],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-385"},
     {"id":"RM9.410","title":"设计稿：室外入口台阶（discussion #1587，RM-D385）","status":"done","depends":"依赖无","rulings":["RM-D188","RM-D207","RM-D385"],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-410"},
