@@ -66,8 +66,9 @@ export interface StairArrival {
   v: RStair;
   /** The run that climbs to it: the stop below, or {@link v} itself. */
   run: RStair;
-  /** How deep a landing it needs at its head and at its foot, mm, for {@link StairUnderRoof.level}; none where nobody asks where it could go. */
-  landing?: number;
+  /** How deep a landing it needs at its head and at its foot, mm, for {@link StairUnderRoof.reach} and
+   *  {@link StairUnderRoof.level}: read only where the head is lower than `below`, as only then is it told where to go. */
+  landing?: { depth: number; below: number };
 }
 
 /** A line the run or its void goes past, and how far past it the farthest of it is, mm. */
@@ -88,8 +89,12 @@ export interface StairUnderRoof {
   /** The roof's greatest height anywhere it is carried (inside its wall centrelines), mm above this storey's floor, before the cap: at a head
    *  moved to any place under this roof, {@link headUnderRoof} is at most this. */
   highest: number;
-  /** Best height across the head when moved without turning, with room for all flights and landings. */
+  /** Best height across the head when moved without turning, with room for all flights and landings, those at its two
+   *  ends ({@link StairArrival.landing}) included; `bareReach` is the same without those two. */
   reach: number;
+  bareReach: number;
+  /** A landing at one of its ends lies farther along the slope than the stair itself, so a move there needs floor for it. */
+  landsAlong: boolean;
   /** An overlapping opening extends beyond the stair and may need a separate adjustment. */
   voidExtends: boolean;
   /** A flight or landing projects past the width of the head across the slope. */
@@ -386,7 +391,8 @@ export function readStairUnderRoof(
     return drawn < 0 ? { back: greater, front: lesser } : { back: lesser, front: greater };
   };
   // The landing at the head is under the roof; the one at the foot is a storey down, and only the walls bound it.
-  const deep = a.landing ?? 0;
+  // Read only for a stair that is told where to go: one low enough, and past no line, which is another warning.
+  const deep = a.landing && past.length === 0 && headUnderRoof < a.landing.below ? a.landing.depth : 0;
   const foot = flightEnd(a.run, false);
   const landingAt = (f: RStair, e: typeof edge): BBox =>
     beyond({ x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h }, e, deep, a.run.width);
@@ -405,17 +411,28 @@ export function readStairUnderRoof(
       bare,
     };
   });
+  /** The best height moved across the slope, what is `under` the roof and what is `within` the walls each in its own bounds. */
+  const moved = (under: PlanBox, within: PlanBox): number => {
+    if (within[along + 2]! - within[along]! > breadth) return 0;
+    const least = Math.max(section.lo + head[slope] - under[slope], inside[0] + head[slope] - within[slope]);
+    const most = Math.min(
+      section.hi - (under[slope + 2]! - head[slope + 2]!),
+      inside[1] - (within[slope + 2]! - head[slope + 2]!),
+    );
+    return reachOf(section, across, least, most - across);
+  };
+  const bareReach = across === 0 ? level[0]!.bare : moved(span, span);
+  const landsAlong = landed[slope] < span[slope] || landed[slope + 2]! > span[slope + 2]!;
+  // A straight stair across the slope has its landings beside it: only the walls at its sides can stop those.
+  const beside = landed[along + 2]! - landed[along]! <= breadth;
   return {
     roof: c,
     head: Math.min(headUnderRoof, cap),
     headUnderRoof,
     highest,
-    reach:
-      across === 0
-        ? level[0]!.height
-        : length(along) <= breadth
-          ? reachOf(section, across, lo + before, hi - across - after)
-          : 0,
+    reach: across === 0 ? level[0]!.height : landsAlong ? moved(headed, landed) : beside ? bareReach : 0,
+    bareReach,
+    landsAlong,
     voidExtends: holesUsed.some((h) => h.x < span[0] || h.y < span[1] || h.x + h.w > span[2] || h.y + h.h > span[3]),
     wider: before > 0 || after > 0 || length(along) > breadth,
     wallBound: lo > section.lo || hi < section.hi || length(1 - square) > breadth,

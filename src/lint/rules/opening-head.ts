@@ -81,6 +81,7 @@ import type { LintSkipReason } from "../coverage.js";
 import { type Hosted, openingName } from "../element-phrases.js";
 import { inLineRunOf } from "../in-line-run.js";
 import { deficitMm, mm } from "../measure.js";
+import { atDblDig, plainDigits } from "../../num-format.js";
 
 /** A stretch `u0..u1` of the width (mm from the first jamb) under one patch, with the height at each end. */
 interface Run {
@@ -383,6 +384,7 @@ function compareHeads(ctx: LintContext, out: Diagnostic[], verdicts: Verdicts): 
   charge(elements.length);
   const joinedRoofs = joinRoofs(elements.filter(standingRoof), ctx.ir.walls);
   const tie = joinedRoofs.meetings.length > 0 ? VERTEX_EPS : 0;
+  const apart = joinedRoofs.meetings.filter((m) => !m.lining);
   const covers = elements.flatMap((roof): Cover[] => {
     if (!standingRoof(roof) || roof.ring.length < 3) return [];
     const of = (kind: "roof" | "ceiling") =>
@@ -513,8 +515,8 @@ function compareHeads(ctx: LintContext, out: Diagnostic[], verdicts: Verdicts): 
       });
       out.push(warning);
       verdicts.found.add(`${at} lining`);
-      charge(joinedRoofs.meetings.length);
-      const meetings = joinedRoofs.meetings.filter((x) => x.main === r.lining!.by.roof && !x.lining);
+      charge(apart.length);
+      const meetings = apart.filter((x) => x.main === r.lining!.by.roof);
       if (meetings.length > 0) verdicts.apart.push({ warning, at, meetings });
     }
     if (r.roof) {
@@ -786,46 +788,81 @@ function meetingHeights(wing: RRoof, mains: readonly RRoofSurface[], by: number)
 }
 
 /**
- * How far the wing's outer planes can rise, the main roof left as it is, before a valley reaches the top of the main face:
- * from there on the two are read as declared (`roof-valleys.ts`), with nothing settled over the wall they share.
+ * How much higher the main roof must go, mm, for a wing whose planes with the eaves heights `raised` go up by `by` to go
+ * on meeting it: a valley that reached the top of the main face would leave the two as declared (`roof-valleys.ts`),
+ * with nothing settled over the wall they share. Under 0 where there is room as it is.
  */
-function riseLeft({ main, wing, valleys }: RoofMeeting): number {
+function riseNeeded({ main, wing, valleys }: RoofMeeting, raised: (from: number) => boolean, by: number): number {
   charge(valleys.length * 8 * (main.surfaces!.length + wing.surfaces!.length));
-  return valleys.reduce((least, v) => {
+  const faces = valleys.flatMap((v) => {
     const face = (r: RRoof, z: readonly number[]) =>
       r.surfaces!.flatMap((s) => {
         const plane = s.kind === "roof" ? planeOf(s) : undefined;
         return plane && v.line.every((q, i) => Math.abs(zAt(plane, q) - z[i]!) <= 1e-3) ? [{ s, plane }] : [];
       })[0];
     const [m, w] = [face(main, v.main), face(wing, v.wing)];
-    if (!m || !w) return least;
+    if (!m || !w) return [];
+    const top = v.main[0]! > v.main[1]! ? 0 : 1;
+    return [{ m, w, up: raised(w.s.datum.z), top: v.line[top]!, z: v.main[top]! }];
+  });
+  return faces.reduce((most, { m, w, up, top, z }, i) => {
+    // A gable's two valleys end where its ridge meets the main face: there each side has its say.
+    const other = faces.find((f, k) => k !== i && Math.hypot(f.top.x - top.x, f.top.y - top.y) <= 1e-3);
     const steep = Math.hypot(m.plane.gx, m.plane.gy);
-    const rise = (w.plane.gx * m.plane.gx + w.plane.gy * m.plane.gy) / steep;
-    // A wing `d` higher meets the main face `steep · d / (steep - rise)` higher up.
-    return Math.min(least, ((Math.max(...m.s.z) - Math.max(...v.main)) * (steep - rise)) / steep);
-  }, Infinity);
+    // Up the main face from the valley: `1 / a` along its rise for each mm a wing plane alone goes up.
+    const climb = (g: { gx: number; gy: number }) => (g.gx * m.plane.gx + g.gy * m.plane.gy) / steep;
+    const alone = steep / (steep - climb(w.plane));
+    if (!other) return Math.max(most, (up ? by : 0) - (Math.max(...m.s.z) - z) / alone);
+    // The point where the main face and both sides are level, each side's own rise `d` with the main roof left as it is.
+    const level = (d1: number, d2: number): number => {
+      const [ax, ay] = [m.plane.gx - w.plane.gx, m.plane.gy - w.plane.gy];
+      const [bx, by2] = [m.plane.gx - other.w.plane.gx, m.plane.gy - other.w.plane.gy];
+      const det = ax * by2 - ay * bx;
+      return (m.plane.gx * (d1 * by2 - d2 * ay) + m.plane.gy * (ax * d2 - bx * d1)) / det;
+    };
+    const all = level(1, 1);
+    const mine = level(up ? 1 : 0, other.up ? 1 : 0);
+    if (!(all > 0) || !Number.isFinite(mine)) return most;
+    return Math.max(most, (by * mine - (Math.max(...m.s.z) - z)) / all);
+  }, Number.NEGATIVE_INFINITY);
 }
 
 /** The clause a wing's `eaves` can take with it, as {@link remedy} says it. */
 const RUNS_INTO = "the `eaves` of the roof it runs into, on every side,";
 
-/** How much higher the roofs a wing runs into must go when its `eaves` go up by `by`, for them to go on meeting; 0 for nothing. */
-function mainRise(wing: RRoof, meetings: readonly RoofMeeting[], by: number): number {
-  charge(meetings.length);
-  const left = meetings.reduce((l, m) => (m.wing === wing ? Math.min(l, riseLeft(m)) : l), Infinity);
-  return by < left - VERTEX_EPS ? 0 : Math.floor(by - left + VERTEX_EPS) + 1;
+/**
+ * How much higher the roofs a wing runs into must go, in whole mm, when those of its `eaves` that stand at a height
+ * `raised` go up by `by`, for them to go on meeting; 0 for nothing.
+ */
+function mainRise(
+  wing: RRoof,
+  meetings: readonly RoofMeeting[],
+  by: number,
+  raised: (from: number) => boolean = () => true,
+): number {
+  // The opening's own look-up has charged for a pass over the meetings.
+  const need = meetings.reduce(
+    (l, m) => (m.wing === wing ? Math.max(l, riseNeeded(m, raised, by)) : l),
+    Number.NEGATIVE_INFINITY,
+  );
+  return need < -VERTEX_EPS ? 0 : Math.floor(need + VERTEX_EPS) + 1;
 }
 
 /**
- * `wing` with its `ceiling` lowered by the fewest whole millimetres for its lining to meet the slope of the main lining
+ * `wing` with its `ceiling` lowered to the highest whole millimetre at which its lining meets the slope of the main lining
  * `mains` no higher than that one goes. Only for a mono-pitch wing whose lining stops at no collar, the one kind whose
  * lining keeps its outline when it is lowered; none where it is low enough already.
  */
 function lowered(wing: RRoof, mains: readonly RRoofSurface[]): { roof: RRoof; from: number; to: number } | undefined {
   const top = Math.max(...mains.flatMap((s) => s.z));
   const high = Math.max(...meetingHeights(wing, mains, 0));
-  const by = Math.ceil((high - top) / (high - Math.max(...meetingHeights(wing, mains, -1))) - VERTEX_EPS);
-  if (!(by > 0 && Number.isFinite(by))) return undefined;
+  const drop = (high - top) / (high - Math.max(...meetingHeights(wing, mains, -1)));
+  if (!(drop > 0 && Number.isFinite(drop))) return undefined;
+  const from = wing.surfaces!.find((s) => s.kind === "ceiling")!.datum.z;
+  // A `ceiling` may be written with a fraction, and the figure to write instead is whole.
+  const to = Math.floor(from - drop + VERTEX_EPS);
+  const by = from - to;
+  if (!(by > 0 && to > 0)) return undefined;
   const down = (s: RRoofSurface): RRoofSurface =>
     s.kind === "ceiling"
       ? {
@@ -834,12 +871,10 @@ function lowered(wing: RRoof, mains: readonly RRoofSurface[]): { roof: RRoof; fr
           datum: { ...s.datum, z: s.datum.z - by },
         }
       : s;
-  const from = wing.surfaces!.find((s) => s.kind === "ceiling")!.datum.z;
-  if (!(from - by > 0)) return undefined;
   return {
     roof: { ...wing, surfaces: wing.surfaces!.map(down) },
     from,
-    to: from - by,
+    to,
   };
 }
 
@@ -880,7 +915,7 @@ function hintAtWings(ctx: LintContext, { found, apart }: Verdicts): number {
       const t = tried.get(m);
       if (!t || t.worse || t.found.has(`${at} lining`) || t.found.has(`${at} unsure`)) continue;
       warning.hints!.push(
-        `Or lower the wing's \`ceiling\` of ${mm(t.from)} mm to ${mm(t.to)}: its lining is still above this one where this one stops rising, so the two do not meet and only this one is read here; once they meet, the wing's, the higher of the two, is the ceiling over the opening.`,
+        `Or lower the wing's \`ceiling\` of ${plainDigits(atDblDig(t.from))} mm to ${mm(t.to)}: its lining is still above this one where this one stops rising, so the two do not meet and only this one is read here; once they meet, the wing's, the higher of the two, is the ceiling over the opening.`,
       );
       break;
     }
@@ -973,7 +1008,8 @@ function remedy(
   // By whole millimetres, as the clause is written: a fraction less is not enough for the main roof beside it.
   const by = Math.ceil(to - slope - VERTEX_EPS);
   const top = collar ?? Math.max(...c.by.roof.surfaces!.flatMap((s) => (s.kind === "ceiling" ? s.z : []))) + by;
-  const more = lining || dormer ? 0 : mainRise(c.by.roof, meetings, by);
+  const more =
+    lining || dormer ? 0 : mainRise(c.by.roof, meetings, by, (from) => alike || low.some((s) => s.from === from));
   const along =
     more > 0
       ? `, by ${mm(by)} mm, and with it ${RUNS_INTO} by ${mm(more)} mm or more: the two meet only while the wing's roof comes in below the top of that roof's slope`

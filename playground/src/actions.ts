@@ -5,8 +5,9 @@
  * sheet's, which the shell hands over once the sheet is drawn), and the draggable pane divider.
  * Each is wired from an explicit context so main.ts stays composition-only.
  */
-import { diagnosticToJson, type FinishResult, type Scene } from "archlang";
+import type { FinishResult, Scene } from "archlang";
 import { compile } from "./compiler.js";
+import { copyText, TextNotReady } from "./copy-text.js";
 import { describe } from "./describe-core.js";
 import { worldFor } from "./lib-world.js";
 import { escapeHtml } from "./escape.js";
@@ -44,6 +45,27 @@ const loadActionsCore = lazyOnce((): Promise<ActionsCore> => import("./press-cor
 const warmActionsCore = () => {
   if (!sparesData(navigator)) void loadActionsCore().catch(() => {});
 };
+/**
+ * The fix texts a prompt gives for the plan's diagnostics (fix-text.ts, card RM9.447): loaded after
+ * the first render, never before it. Kept once in, so a press then needs no wait and no network.
+ */
+type FixText = typeof import("./fix-text.js");
+let fixText: FixText | undefined;
+const loadFixText = lazyOnce(async (): Promise<FixText> => (fixText = await import("./fix-text.js")));
+/** Load them ahead of a press, silently: the press that needs them says so if they do not come. */
+const warmFixText = () => void loadFixText().catch(() => {});
+/** A browser with no `requestIdleCallback` (Safari) waits this long instead, as main.ts's idle import does. */
+const IDLE_FALLBACK_MS = 3000;
+/**
+ * Load them when the browser has time to spare (main.ts calls it once a drawing is on screen), so
+ * Copy for LLM works offline from then on. Not under Save-Data or on 2g (ruling MP-D4), where the
+ * pointer, the focus or a press on a button that copies a prompt loads them.
+ */
+export function warmFixTextWhenIdle(): void {
+  if (sparesData(navigator)) return;
+  if ("requestIdleCallback" in window) requestIdleCallback(warmFixText);
+  else setTimeout(warmFixText, IDLE_FALLBACK_MS);
+}
 /** The message of a load failure, for the status. */
 const reason = (err: unknown) => (err as { message?: string })?.message ?? err;
 
@@ -117,6 +139,8 @@ export interface ActionsHandle {
   sourceChanged: () => void;
   /** Wire chat links (the Make-your-own sheet's, drawn on its first open), and encode ahead of a click. */
   addChatLinks: (links: HTMLAnchorElement[]) => void;
+  /** Load the fix texts when `button` (the sheet's Copy for LLM) is pointed at, focused or pressed. */
+  warmOnApproach: (button: HTMLElement) => void;
   /** The sheet opened: encode the plan for its chat links now, ahead of a click. */
   prepareChat: () => void;
   /** Copy for LLM: the paste-ready prompt to the clipboard, and say so in the status. */
@@ -288,12 +312,7 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
   // AI assistant. All client-side; no API key. Same clipboard UX as Copy link. Its button is in the
   // Make-your-own sheet (`#copyLlm`), which the shell forwards here.
   async function copyForLlm() {
-    try {
-      await navigator.clipboard.writeText(llmPrompt());
-      flash("LLM prompt copied");
-    } catch {
-      flash(COPY_FAILED.prompt);
-    }
+    if (await copyPrompt()) flash("LLM prompt copied");
   }
 
   // Copy SVG / Copy PNG (Share → Export): the export-clean drawing on screen, the storey selected.
@@ -338,18 +357,45 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
     }
   });
 
-  /** The full paste-ready prompt (source + facts + diagnostics) for the current plan. */
-  function llmPrompt(): string {
+  /**
+   * The full paste-ready prompt (source + facts + diagnostics) for the current plan: the text, or,
+   * for a plan with diagnostics whose fix texts are not in yet, a promise of it. Either way it is
+   * the plan as it is now.
+   */
+  function llmPrompt(): string | Promise<string> {
     const source = getSource();
     // A plan that imports reads the bundled library modules (libs.ts, card SR8.2), as its render did.
     const world = worldFor(source);
     const facts = describe(source, world);
     const { diagnostics } = compile(source, world);
-    return buildLlmPrompt({
-      source,
-      facts,
-      diagnostics: (diagnostics ?? []).map((d) => diagnosticToJson(source, d)),
-    });
+    const prompt = (texts: FixText | undefined) =>
+      buildLlmPrompt({
+        source,
+        facts,
+        diagnostics: texts ? (diagnostics ?? []).map((d) => texts.diagnosticToJson(source, d)) : [],
+      });
+    return fixText || !diagnostics?.length ? prompt(fixText) : loadFixText().then(prompt);
+  }
+
+  /**
+   * Copy the prompt; true when it is on the clipboard. When it is not, the status has said why. The
+   * write starts before any await (copy-text.ts), so a press made while the fix texts load still
+   * may copy, and the stage says it is being prepared meanwhile.
+   */
+  async function copyPrompt(): Promise<boolean> {
+    try {
+      const prompt = llmPrompt();
+      const copied = copyText(prompt);
+      if (typeof prompt === "string") await copied;
+      else {
+        working("Preparing the prompt…");
+        await copied.finally(() => working(null));
+      }
+      return true;
+    } catch (err) {
+      flash(err instanceof TextNotReady ? COPY_FAILED.promptNotLoaded : COPY_FAILED.prompt);
+      return false;
+    }
   }
 
   // Open in Claude / ChatGPT — open the chat host with a short prompt carrying the
@@ -396,12 +442,7 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
    *  make the clipboard write fail. If the popup is then refused, say where to paste. */
   async function copyThenOpen(host: ChatHost, why: string) {
     const { name, base } = CHAT_HOSTS[host];
-    try {
-      await navigator.clipboard.writeText(llmPrompt());
-    } catch {
-      flash(COPY_FAILED.prompt);
-      return;
-    }
+    if (!(await copyPrompt())) return;
     const tab = window.open(base, "_blank");
     if (tab) {
       tab.opener = null;
@@ -416,7 +457,10 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
     const host = link.dataset.chatHost;
     if (!isChatHost(host)) return;
     for (const type of ["pointerenter", "focus", "pointerdown"])
-      link.addEventListener(type, () => void encodeForChat());
+      link.addEventListener(type, () => {
+        void encodeForChat();
+        warmFixText();
+      });
     link.addEventListener("click", (e) => {
       const fresh = chatEncoded?.source === getSource();
       const { url, fits } = chatTarget(host);
@@ -432,10 +476,9 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
       const fresh = chatEncoded?.source === getSource();
       if (fresh && chatTarget(host).fits) return;
       if (!fresh) e.preventDefault();
-      navigator.clipboard.writeText(llmPrompt()).then(
-        () => flash(`Full prompt copied, paste it into ${CHAT_HOSTS[host].name}`),
-        () => flash(COPY_FAILED.prompt),
-      );
+      void copyPrompt().then((copied) => {
+        if (copied) flash(`Full prompt copied, paste it into ${CHAT_HOSTS[host].name}`);
+      });
     });
   }
   for (const link of els.chatLinks) wireChatLink(link);
@@ -773,6 +816,9 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
       }
       syncChatLinks();
       void encodeForChat();
+    },
+    warmOnApproach(button) {
+      for (const type of ["pointerenter", "focus", "pointerdown"]) button.addEventListener(type, warmFixText);
     },
     prepareChat: () => void encodeForChat(),
     copyForLlm,

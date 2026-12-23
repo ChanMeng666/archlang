@@ -14,9 +14,13 @@ import * as bridgeScript from "../scripts/deploy-bridge.mjs";
 import { probe } from "../scripts/probe-deploy.mjs";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import { compareStaticRow, staticRequests } from "../scripts/playground-static-sweep.mjs";
+// @ts-expect-error — a zero-dep .mjs script with no type declarations.
+import { docsChecks, MAX_DOCS_SCRIPTS } from "../scripts/smoke.mjs";
 
 const { arrived, entryOf, hashedNames, main, MAX_FILES, PAGES, prepare, settle } = bridgeScript;
 const BASE = "https://play.example";
+const yml = readFileSync(new URL("../.github/workflows/deploy.yml", import.meta.url), "utf8");
+const matrix = (key: string) => `\${{ matrix.${key} }}`;
 type Files = Record<string, string>;
 
 /** A build: two pages, each with an entry; a lazy chunk, a stylesheet and its font behind them. */
@@ -250,6 +254,61 @@ describe("arrived", () => {
     expect(await cli(dist, { ...clock(), fetchImpl: site(next, live) })).toBe(1);
   });
 
+  it.each(["index.html", "embed.html"])("waits for an HTML-only edit of %s with the same entry", async (path) => {
+    const c = clock();
+    const edited = { ...live, [path]: `<title>Changed</title>${live[path]}` };
+    const fetchImpl = (url: string) => site(c.now() < 6_000 ? live : edited, live)(url);
+    expect(await cli(scratch(edited), { ...c, fetchImpl })).toBe(0);
+    expect(c.now()).toBe(6_000);
+  });
+
+  const marked = { ...next, "deploy-id.txt": "123-2\n" };
+  // Use the workflow's actual switch. With the old invocation, the timeout still failed the job
+  // but the smoke spy below never ran.
+  const verify = (dist: string, deps: object) => {
+    const command = /run: node scripts\/deploy-bridge\.mjs (arrived .+)/.exec(yml)![1]!;
+    const args = command
+      .replace(matrix("url"), BASE)
+      .replace(`${matrix("dir")}/dist`, "DIST")
+      .split(" ");
+    args[args.indexOf("DIST")] = dist;
+    return main(args, deps);
+  };
+
+  it("runs smoke once after the full arrival timeout and stays red even when smoke passes", async () => {
+    const c = clock();
+    const smoke = vi.fn(async () => 0);
+    const fetchImpl = vi.fn(site(live, { ...live, ...marked }));
+    expect(await verify(scratch(marked), { ...c, fetchImpl, smoke })).toBe(1);
+    expect(c.now()).toBe(117_000);
+    expect(fetchImpl.mock.calls.filter(([url]) => url === `${BASE}/`)).toHaveLength(40);
+    expect(smoke).toHaveBeenCalledExactlyOnceWith({ site: "playground", base: BASE });
+    expect(smoke.mock.invocationCallOrder[0]).toBeGreaterThan(fetchImpl.mock.invocationCallOrder.at(-1)!);
+  });
+
+  it("requires this deploy's marker even for unchanged pages, then keeps smoke's verdict", async () => {
+    const dist = scratch(marked);
+    const c = clock();
+    const old = { ...next, "deploy-id.txt": "123-1\n" };
+    const fetchImpl = (url: string) => site(next, c.now() < 3_000 ? next : c.now() < 6_000 ? old : marked)(url);
+    const smoke = vi.fn(async () => 0);
+    expect(await verify(dist, { ...c, fetchImpl, smoke })).toBe(0);
+    expect(c.now()).toBe(6_000);
+    expect(smoke).toHaveBeenCalledTimes(1);
+    expect(await verify(dist, { ...c, fetchImpl, smoke: async () => 1 })).toBe(1);
+    const stale = vi.fn(site(next, old));
+    const started = performance.now();
+    expect(await verify(dist, { ...clock(), fetchImpl: stale, smoke })).toBe(1);
+    expect(stale).toHaveBeenCalledTimes(40 * 5);
+    console.info(`arrival with a stale marker, 200 mock GETs: ${(performance.now() - started).toFixed(1)} ms`);
+  });
+
+  it("fails closed and still runs smoke if the job omitted the marker", async () => {
+    const smoke = vi.fn(async () => 0);
+    expect(await verify(scratch(next), { ...clock(), fetchImpl: site(next, next), smoke })).toBe(1);
+    expect(smoke).toHaveBeenCalledTimes(1);
+  });
+
   it("passes once both new pages and their scripts answer", async () => {
     const c = clock();
     const fetchImpl = (url: string) => site(c.now() < 9_000 ? live : next, { ...live, ...next })(url);
@@ -264,15 +323,16 @@ describe("arrived", () => {
 });
 
 describe("the deploy workflow", () => {
-  const yml = readFileSync(new URL("../.github/workflows/deploy.yml", import.meta.url), "utf8");
+  const docsSmoke = `smoke.mjs --site ${matrix("name")}`;
   it("runs prepare, the bridge, the wait, the deploy, the arrival check and the smoke check in that order", () => {
     const steps = [
       "deploy-bridge.mjs prepare",
       "wrangler deploy --assets",
       "deploy-bridge.mjs settle",
+      "playground/dist/deploy-id.txt",
       "run: wrangler deploy\n",
       "deploy-bridge.mjs arrived",
-      "smoke.mjs --site ${{ matrix.name }}",
+      docsSmoke,
     ].map((s) => yml.indexOf(s));
     expect(steps.every((i) => i > 0)).toBe(true);
     expect(steps).toEqual([...steps].sort((a, b) => a - b));
@@ -285,7 +345,12 @@ describe("the deploy workflow", () => {
     expect(cond("deploy-bridge.mjs prepare")).toBe(playground);
     expect(cond("wrangler deploy --assets")).toBe("steps.bridge.outputs.bridge == 'true'");
     expect(cond("deploy-bridge.mjs settle")).toBe("steps.bridge.outputs.bridge == 'true'");
+    expect(cond("playground/dist/deploy-id.txt")).toBe(playground);
+    expect(step("playground/dist/deploy-id.txt")).toContain('"$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"');
     expect(cond("deploy-bridge.mjs arrived")).toBe(playground);
+    expect(step("deploy-bridge.mjs arrived")).toMatch(/ --smoke$/m);
+    const docs = "steps.npm.outputs.run == 'true' && matrix.name == 'docs'";
+    expect(cond(docsSmoke)).toBe(docs);
     expect(step("deploy-bridge.mjs prepare")).toMatch(/^ {8}timeout-minutes: 4$/m);
     expect(yml.match(/continue-on-error/g)).toHaveLength(1);
     expect(step("deploy-bridge.mjs prepare")).toContain("continue-on-error: true");
@@ -303,6 +368,92 @@ describe("the deploy workflow", () => {
     expect(r.stdout).toContain("::warning::no bridge");
     expect(readFileSync(output, "utf8")).toBe("bridge=false\n");
   }, 30_000);
+});
+
+describe("docs smoke during a deploy", () => {
+  const base = "https://docs.example";
+  const entry = "/assets/app.12345678.js";
+  const chunk = "/assets/index.md.Abcd_012.lean.js";
+  const module = `<script type="module" src="${entry}"></script>`;
+  const preload = `<link href='${chunk}' rel='modulepreload'>`;
+  const page = (tags: string) =>
+    new Response(`An interface, not just an image.${tags}`, { headers: { "content-type": "text/html" } });
+  const js = () => new Response("0", { headers: { "content-type": "text/javascript" } });
+  const missing = () => new Response("", { status: 404, headers: { "cf-ray": "abc-ORD", "cf-cache-status": "HIT" } });
+  const run = (path: string) =>
+    docsChecks()
+      .find((check: { name: string }) => check.name === path)
+      .run(base);
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+    vi.spyOn(console, "log").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it.each(["/", "/showcase"])("reads %s once and logs a script miss even on eventual success", async (path) => {
+    let first = true;
+    const html = module + preload + preload + '<script src="https://other.example/assets/a.js"></script>';
+    const get = vi.fn(async (url: string) => {
+      if (url === base + path) return page(html);
+      if (url === base + chunk && first) {
+        first = false;
+        return missing();
+      }
+      return js();
+    });
+    vi.stubGlobal("fetch", get);
+    const result = run(path);
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(get.mock.calls.map(([url]) => url)).toEqual([base + path, base + entry, base + chunk]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await result).toEqual(["2 scripts"]);
+    expect(get).toHaveBeenCalledTimes(4);
+    const log = vi.mocked(console.log).mock.calls.flat().join("\n");
+    expect(log).toContain(`00:00:00.000Z docs page=${path} GET ${base}${path} attempt=1 status=200`);
+    expect(log).toContain(`${chunk} attempt=1 status=404 cf-ray=abc-ORD cf-cache-status=HIT`);
+    expect(log).toContain(`00:00:05.000Z docs page=${path} GET ${base}${chunk} attempt=2 status=200`);
+  });
+
+  it("fails after six misses per script, even at the page limit, without retrying the HTML", async () => {
+    // About 200 kB of unfinished tags and irrelevant links before the real entries. Log elapsed
+    // time for review, but assert only on work counts and the simulated retry schedule.
+    const noise = "<script ".repeat(12_500) + "<link >".repeat(14_286);
+    const tags = Array.from({ length: MAX_DOCS_SCRIPTS }, (_, i) => module.replace(entry, `/assets/app.${i}.js`));
+    const get = vi.fn(async (url: string) => (url === `${base}/` ? page(noise + tags.join("")) : missing()));
+    vi.stubGlobal("fetch", get);
+    const started = performance.now();
+    const failure = expect(run("/")).rejects.toThrow(
+      "HTTP 404 (after 6 attempts, 5s apart) at https://docs.example/assets/app.0.js, cf-ray abc-ORD",
+    );
+    await vi.advanceTimersByTimeAsync(25_000);
+    await failure;
+    expect(get).toHaveBeenCalledTimes(1 + MAX_DOCS_SCRIPTS * 6);
+    const elapsed = (performance.now() - started).toFixed(1);
+    console.info(`docs, ${noise.length} B prefix and ${get.mock.calls.length} mock GETs: ${elapsed} ms`);
+    get.mockClear();
+    tags.push(module);
+    await expect(run("/")).rejects.toThrow("more than");
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects a preload without an entry, HTML in place of JS and empty scripts without retries", async () => {
+    const get = vi.fn(async () => js());
+    vi.stubGlobal("fetch", get);
+    get.mockResolvedValueOnce(page(preload));
+    await expect(run("/")).rejects.toThrow("no /assets/ entry");
+    get.mockResolvedValueOnce(page(module)).mockResolvedValueOnce(page("fallback"));
+    await expect(run("/")).rejects.toThrow("expected JavaScript");
+    const empty = new Response(" ", { headers: { "content-type": "text/javascript" } });
+    get.mockResolvedValueOnce(page(module)).mockResolvedValueOnce(empty);
+    await expect(run("/")).rejects.toThrow("is empty");
+    expect(get).toHaveBeenCalledTimes(5);
+  });
 });
 
 describe("probe-deploy", () => {

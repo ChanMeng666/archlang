@@ -898,6 +898,28 @@ describe("what a hint says of a roof joined to another (card RM9.450)", () => {
     expect(last(3321)).toContain("on every side, by 1 mm or more");
   });
 
+  it.each(TURNS)(
+    "a gable wing whose sides start apart takes the main roof only as far as the raised side asks: %s",
+    (_, turn) => {
+      const src = (main: number, left: number, head: number) =>
+        turnedPlan(house(main, `ridge y pitch 20 eaves ${left} right eaves 3000`, head), turn);
+      const last = (head: number) => FOR(src(1250, 2550, head), "d")[0]!.hints!.at(-1)!;
+      const meetings = (s: string) => roofValleys(irOf(s)).meetings.length;
+      // The ridge goes up by half of what one side does: it is 4249.15 - (2550 + 3000 + 6020 tan 20°) / 2 = 378.6 below
+      // the main one, so the side can rise 757 mm alone.
+      expect(2 * (1250 + 3980 * tan(37)) - (5550 + 6020 * tan(20))).toBeCloseTo(757.2, 1);
+      expect(last(3200)).toContain("of 2550 mm");
+      expect(last(3200)).not.toContain("and with it");
+      expect(FOR(src(1250, 2550 + 483, 3200), "d")).toEqual([]);
+      // 983 mm of it lifts the ridge 491.5: the main roof goes up by the 112.9 more.
+      expect(last(3700)).toContain("of 2550 mm, by 983 mm, and with it");
+      expect(last(3700)).toContain("on every side, by 113 mm or more");
+      expect(meetings(src(1250 + 112, 2550 + 983, 3700))).toBe(0);
+      expect(FOR(src(1250 + 113, 2550 + 983, 3700), "d")).toEqual([]);
+      expect(meetings(src(1250 + 113, 2550 + 983, 3700))).toBe(1);
+    },
+  );
+
   /** A door in the hall under where a mono-pitch wing's lining would run on. */
   const hall = (ceiling: number, head: number, pitch = 10, extra = "") =>
     plan(
@@ -911,7 +933,7 @@ describe("what a hint says of a roof joined to another (card RM9.450)", () => {
       roof("main", "ridge x pitch 37 eaves 1250 ceiling 1340 flat 2240"),
       roof("wing", `rise down pitch ${pitch} eaves 2000 ceiling ${ceiling}`, 350),
     );
-  const LOWER = /^Or lower the wing's `ceiling` of (\d+) mm to (\d+): its lining is still above this one/;
+  const LOWER = /^Or lower the wing's `ceiling` of ([\d.]+) mm to (\d+): its lining is still above this one/;
   const lower = (src: string) => FOR(src, "dq")[0]!.hints!.flatMap((h) => LOWER.exec(h)?.slice(1).map(Number) ?? []);
 
   it.each(TURNS)(
@@ -921,7 +943,7 @@ describe("what a hint says of a roof joined to another (card RM9.450)", () => {
       expect(2240 - (4610 + 900 / tan(37) - 210) * tan(10)).toBeCloseTo(1253.57, 2);
       const src = (ceiling: number, head = 1900) => turnedPlan(hall(ceiling, head), turn);
       expect(FOR(src(1253), "dq")).toEqual([]);
-      for (const c of [1254, 1300, 1500]) {
+      for (const c of [1253.6, 1254, 1254.5, 1300.25, 1500]) {
         expect(FOR(src(c), "dq")).toHaveLength(1);
         expect(lower(src(c))).toEqual([c, 1253]);
         expect(codes(src(1253)).filter((k) => !codes(src(c)).includes(k))).toEqual([]);

@@ -184,9 +184,11 @@ function headroomLow(
   const floor = `, with ${plainDigits(landing)} mm of floor clear past each end of the stair for its landings (extend the floor there if it stops short)`;
   const obstacle = r.wallBound ? `past the ${roof} or into a wall` : `past the ${roof}`;
   const reason =
-    r.wider || r.wallBound
-      ? `the flights and landings cannot fit between the inside wall faces under the ${roof} with ${plainDigits(limit)} mm over the head`
-      : `its head runs ${fmt2(r.across)} mm across the slope, and no place is ${plainDigits(limit)} mm high over all of that`;
+    needsTurn && r.bareReach >= ruleLimit
+      ? noLanding
+      : r.wider || r.wallBound
+        ? `the flights and landings cannot fit between the inside wall faces under the ${roof} with ${plainDigits(limit)} mm over the head`
+        : `its head runs ${fmt2(r.across)} mm across the slope, and no place is ${plainDigits(limit)} mm high over all of that`;
   const top = heightWords(r.highest, unlined, limit);
   const highest =
     unlined && Number(top) < settled(r.highest) ? "" : `, ${unlined ? "at most " : ""}${top} mm at its highest there`;
@@ -207,7 +209,7 @@ function headroomLow(
           ? `Moving \`${v.id}\` under this ${roof} does not help as it is drawn: ${reason}. ${fits ? `Turn it on every storey it is drawn on, so that its top step runs along the slope's level lines${climbing}, near where the ${roof} is highest${floor}${opening}; or ${raiseWords(r.roof)}` : `Turned to run along the slope ${cramped ? `it does not fit, as ${noLanding}` : `it would go out ${obstacle} before its head is high enough`}: ${raiseWords(r.roof)}`}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
           : runsOut
             ? `Moving \`${v.id}\` under this ${roof} does not help the way it climbs, as ${cramped ? noLanding : `it would go out ${obstacle} before its head is where that is ${plainDigits(limit)} mm high`}: ${raiseWords(r.roof)}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
-            : `Move \`${v.id}\` on every storey it is drawn on so its head arrives where the roof is higher${r.across === 0 ? floor : ""}${opening}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`,
+            : `Move \`${v.id}\` on every storey it is drawn on so its head arrives where the roof is higher${r.across === 0 || r.landsAlong ? floor : ""}${opening}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`,
       "In a loft conversion of a dwelling with no room for that, Approved Document K (2013) 1.13 and Diagram 1.4 accept less, measured at the centre and at the side of the stair's width: set `stairHeadroomMm` to the figure that applies, or to `null` to turn this check off. Only a library call sets another figure, `lint(source, { ruleset: { stairHeadroomMm: 1800 } })`; the command line takes only the one its `--profile` gives.",
       ...(unlined ? [UNLINED] : []),
     ],
@@ -217,11 +219,12 @@ function headroomLow(
 /** The stairs that arrive on the storey (`arrivalsOn`), read off the shaft's stops the context holds, uncharged; each with the
  *  landing it needs at each end. */
 function arrivals(ctx: LintContext): StairArrival[] {
+  const limit = ctx.rules.stairHeadroomMm;
   const stops = ctx.building.shaftNeighbours;
   if (!stops) return [];
   return arrivalsOn(ctx.verticals, (id) => stops.get(id)?.below?.run).map((a) => ({
     ...a,
-    landing: landingDepth(a.run.width, ctx),
+    ...(limit === null ? {} : { landing: { depth: landingDepth(a.run.width, ctx), below: limit } }),
   }));
 }
 
@@ -234,7 +237,7 @@ function readStairs(ctx: LintContext, roofs: RoofsAbove, arriving: readonly Stai
   }
   const out: Diagnostic[] = [];
   const limit = ctx.rules.stairHeadroomMm;
-  const landings = new Map(arriving.map((a) => [a.v, a.landing!]));
+  const landings = new Map(arriving.map((a) => [a.v, a.landing?.depth ?? 0]));
   for (const [v, r] of read) {
     if ("omitted" in r) {
       ctx.skip(r.omitted === "roof-outline" ? "roof-outline" : "stair-roof-unclear");

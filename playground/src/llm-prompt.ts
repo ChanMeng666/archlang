@@ -12,7 +12,7 @@ export interface LlmPromptInput {
   source: string;
   /** `describe()` output for the same source (diagnostics field is ignored here). */
   facts: SceneSummary;
-  /** The current diagnostics, already projected via `diagnosticToJson`. */
+  /** The current diagnostics, already projected via `diagnosticToJson` (fix-text.ts). */
   diagnostics: DiagnosticJson[];
 }
 

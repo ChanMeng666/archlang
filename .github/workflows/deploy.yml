@@ -235,9 +235,14 @@ jobs:
         if: steps.bridge.outputs.bridge == 'true'
         run: node scripts/deploy-bridge.mjs settle --base ${{ matrix.url }} --dist ${{ matrix.dir }}/dist
 
+      # Only the final version gets this marker. A Worker or example change need not change either
+      # HTML page. Keep the marker outside /assets/ so a browser revalidates it on every deploy.
+      - name: Identify the final playground build
+        if: steps.npm.outputs.run == 'true' && matrix.name == 'playground'
+        run: printf '%s-%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > playground/dist/deploy-id.txt
+
       # Uploads the asset directory named by ${{ matrix.dir }}/wrangler.jsonc and
-      # attaches/keeps its custom domain. Idempotent: an unchanged asset set
-      # uploads nothing.
+      # attaches/keeps its custom domain. The playground marker changes on every attempt.
       - name: Deploy to Cloudflare
         if: steps.npm.outputs.run == 'true'
         working-directory: ${{ matrix.dir }}
@@ -246,20 +251,15 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: wrangler deploy
 
-      # An old page still works, because its files were carried, so a check that lands on one proves
-      # nothing about this build. This step fails the job unless both pages name the new scripts
-      # within 2 minutes.
-      - name: Wait for the new pages (playground only; fails if they never show up)
+      # Run smoke once even if arrival times out. Either failure blocks IndexNow and fails the job.
+      - name: Wait for the new build and smoke check the playground
         if: steps.npm.outputs.run == 'true' && matrix.name == 'playground'
-        run: node scripts/deploy-bridge.mjs arrived --base ${{ matrix.url }} --dist ${{ matrix.dir }}/dist
+        run: node scripts/deploy-bridge.mjs arrived --base ${{ matrix.url }} --dist ${{ matrix.dir }}/dist --smoke
 
-      - name: Smoke check (machine routes + assets; retries ~30s for propagation)
-        if: steps.npm.outputs.run == 'true'
-        # A 200 on `/` proved almost nothing — the site's real contract is the machine
-        # routes (/llms-full.txt, the raw /<page>.md copies, the schemas, the GBNF grammar,
-        # the example SVGs) and, on the playground, the hashed JS bundle the shell loads.
-        # scripts/smoke.mjs checks those; it is zero-dep Node and derives the docs route
-        # list from docs-site/sync-docs.mjs, so a new page is covered automatically.
+      - name: Smoke check docs (machine routes and page scripts)
+        if: steps.npm.outputs.run == 'true' && matrix.name == 'docs'
+        # The same zero-dependency script as the playground. Log the page and each script attempt
+        # from this runner, including transient failures that pass on retry.
         run: node scripts/smoke.mjs --site ${{ matrix.name }} --base ${{ matrix.url }}
 
       - name: Ping IndexNow (never fails the deploy)

@@ -554,6 +554,52 @@ suite("a head too wide for the ridge (card RM9.435)", () => {
     expect(hint(only("b"))).not.toContain("landing");
   });
 
+  it("an L-shaped stair whose lower flight runs along the slope is told to move only where both landings fit", () => {
+    // The run is `len` + 900 deep under its head's flight, which stands across the slope 1200 to 2100 as drawn.
+    const ell = (len: number, eaves: number, dy = 0) => {
+      const run = `flight at (4000,${2100 + dy}) size 900x${len} landing at (4000,${1200 + dy}) size 900x900 flight at (2000,${1200 + dy}) size 2000x900`;
+      return `plan "L" {
+  units mm
+  level 2 "Upper floor" height 2570 slab 250 {
+    wall id=main exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+    room id=living at (0,0) size 9000x7000 label "Living" uses living
+    door id=d on main at 30500 width 900
+    stair id=a dir up width 900 { ${run} }
+    roof overhang 400 wall main ridge x pitch 50 eaves ${eaves}
+  }
+  level 3 "Attic" height 2400 slab 220 {
+    wall id=gn exterior thickness 400 { (0,0) (9000,0) }
+    wall id=gs exterior thickness 400 { (0,7000) (9000,7000) }
+    room id=attic at (0,0) size 9000x7000 label "Attic" uses storage
+    stair id=a dir down width 900 { ${run} }
+  }
+}`;
+    };
+    const stairs = (src: string) =>
+      lint(src).filter((d) => ["W_STAIR_HEADROOM_LOW", "W_STAIR_PAST_ROOF", "W_STAIR_NO_LANDING"].includes(d.code!));
+    /** Does it clear anywhere from the north wall's face to 900 mm short of the south one's, a landing past its foot? */
+    const somewhere = (len: number, eaves: number) => {
+      for (let dy = -1000; dy <= 6800 - 2100 - len; dy += 20) if (stairs(ell(len, eaves, dy)).length === 0) return true;
+      return false;
+    };
+    const said = (len: number, eaves: number) => ofCodes(ell(len, eaves))[0]!.hints![0]!;
+    // Moved 1300 mm the head's low side is at y 2500, 1250 + 2700 tan 50° - 2570 = 1897.74 mm; at 1400 it clears and
+    // 800 mm is left at the foot.
+    expect(ofCodes(ell(2500, 1250, 1300))[0]!.message).toContain("1897.74 mm");
+    expect(stairs(ell(2500, 1250, 1400)).map((d) => d.code)).toEqual(["W_STAIR_NO_LANDING"]);
+    expect(said(2500, 1250)).toMatch(
+      /^Moving `a` under this roof does not help as it is drawn: where the roof is high enough there is no room for the 900 mm landing at each end of the stair\./,
+    );
+    expect(somewhere(2500, 1250)).toBe(false);
+    for (const [len, eaves] of [
+      [2000, 1250],
+      [2500, 1600],
+    ] as const) {
+      expect(said(len, eaves)).toMatch(/^Move `a` .* with 900 mm of floor clear past each end of the stair/);
+      expect(somewhere(len, eaves)).toBe(true);
+    }
+  }, 60_000);
+
   it("a building other than a dwelling asks 1200 mm of landing", () => {
     // 2 m high up to y 1210 at 29° and y 1449 at 30°; the landing needs y 1400.
     const office = (pitch: number) =>
