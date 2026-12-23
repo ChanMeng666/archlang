@@ -5,7 +5,12 @@
  * of being attached to the nearest line, then the statuses that must never read as a pass.
  */
 
-import { describe, expect, it } from "vitest";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, describe, expect, it } from "vitest";
 import { type FreeDimsReport, renderFreeDims, reviewFreeDims } from "../scripts/probe-free-dims.js";
 import { lint, makeVirtualWorld, resolvePlan } from "../src/index.js";
 
@@ -146,10 +151,43 @@ describe("what is not judged, and why", () => {
       'wall "t"',
     ],
     ["a column's side", "column id=c at (4100,-200) size 300x400", 'column "c"'],
+    [
+      "a wall that starts there, along the dimension",
+      "wall id=t partition thickness 100 { (4100,-100) (9000,-100) }",
+      'wall "t"',
+    ],
+    ["a fence that starts there, along the dimension", "fence id=f { (4100,-100) (9000,-100) }", 'fence "f"'],
+    ["a fence across it", "fence id=f { (4100,-3000) (4100,3000) }", 'fence "f"'],
+    ["a room's edge", "room id=r at (4100,-1000) size 1000x2000", 'room "r"'],
+    [
+      "the jamb of a door in a wall drawn over it",
+      "wall id=t exterior thickness 200 { (2000,0) (9000,0) }\n  door id=d at (4550,0) width 900 wall t",
+      'door "d"',
+    ],
   ])("%s at the old corner leaves the intent open", (_, extra, rival) => {
     const r = shortened(extra);
     expect(r.suggestions).toEqual([]);
     expect(reasons(r)).toEqual([`ambiguous-before wall "w" ${rival}`]);
+  });
+
+  it("another leg of the same wall at the old corner leaves the intent open", () => {
+    // The hook's tip stops on the inner face of its own first leg, which is what the dimension measures.
+    const hook = (y: number) =>
+      `wall id=w exterior thickness 200 { (0,0) (4000,0) (4000,3000) (2000,3000) (2000,${y}) }`;
+    const clear = "dim (2100,100)->(2100,2900) offset 500";
+    const r = compared(plan(hook(200), clear), plan(hook(1000), clear));
+    expect(r.suggestions).toEqual([]);
+    expect(reasons(r)).toEqual(['ambiguous-before wall "w" another leg of wall "w"', "no-wall-end"]);
+  });
+
+  it("a wall that took over a demolished wall's door is not its own rival", () => {
+    const old =
+      "wall id=old partition thickness 200 status demolish { (1000,0) (3000,0) }\n  door id=d at (2000,0) width 900";
+    const src = plan(old, wall(4000), DIM);
+    const { ir } = resolvePlan(src);
+    // The premise: the standing wall is a copy, so it is not the object the drawn list holds.
+    expect(ir!.drawn!.walls).not.toContain(ir!.walls.find((w) => w.id === "w"));
+    expect(compared(src, plan(old, wall(3400), DIM)).suggestions.map((s) => s.delta.dx)).toEqual([-600]);
   });
 
   it.each([
@@ -171,6 +209,12 @@ describe("what is not judged, and why", () => {
     ],
     ["another id", before, plan(wall(3400, "x"), DIM), "wall-gone"],
     ["both ends moved", before, plan("wall id=w exterior thickness 200 { (500,0) (3400,0) }", DIM), "wall-reshaped"],
+    [
+      "a new position, moved whole",
+      before,
+      plan("wall id=w exterior thickness 200 { (0,500) (4000,500) }", DIM),
+      "wall-reshaped",
+    ],
     ["another thickness", before, plan(wall(3400).replace("200", "300"), DIM), "wall-reshaped"],
     [
       "turned off its line",
@@ -195,20 +239,33 @@ describe("what is not judged, and why", () => {
     expect(r.notJudged.map((n) => n.reason)).toEqual([want]);
   });
 
+  it("a new dimension that only shares the old corner is not the deleted one", () => {
+    const next = "wall id=n exterior thickness 200 { (4200,0) (9000,0) }";
+    const r = compared(before, plan(wall(3400), next, "dim (4100,-100)->(9000,-100) offset 500"));
+    expect(r.suggestions).toEqual([]);
+    expect(r).toMatchObject({ held: 1, newDims: 1 });
+    expect(r.notJudged.map((n) => n.reason)).toEqual(["dim-unpaired"]);
+  });
+
   it("two dimensions on the same two points are not told apart", () => {
     const r = compared(plan(wall(4000), DIM, DIM), plan(wall(3400), DIM, DIM));
     expect(r.suggestions).toEqual([]);
     expect(r.notJudged.map((n) => n.reason)).toEqual(["dim-unpaired", "dim-unpaired"]);
   });
 
-  it("a dimension the compiler attaches itself is not a free one", () => {
+  it("a dimension the compiler attaches itself is not a free one, and is counted", () => {
     const own = ["dim faces (4000,0)->(0,0) offset 500", "dim clear (4000,0)->(0,0) offset 900"];
     const cross = "wall id=a exterior thickness 200 { (0,-2000) (0,-300) }";
     expect(compared(plan(wall(4000), cross, ...own), plan(wall(3400), cross, ...own))).toMatchObject({
       suggestions: [],
       notJudged: [],
       newDims: 0,
+      notFree: 2,
     });
+    const zero = plan(wall(4000), "dim (4100,-100)->(4100,-100) offset 500");
+    const r = compared(zero, zero);
+    expect(r).toMatchObject({ notJudged: [], notFree: 1 });
+    expect(renderFreeDims(r)).toContain("1 dimension(s) of the before draft not looked at");
   });
 });
 
@@ -317,9 +374,56 @@ describe("not compared is never a pass", () => {
     expect(reviewFreeDims(src, src).status).toBe("over-budget");
   }, 60_000);
 
+  it("curves are charged like straight lines", () => {
+    // One wall of 1500 arcs, and 1200 dimensions on the end of another: few lines, many curves.
+    const arcs = Array.from({ length: 1500 }, (_, i) => `arc (${(i + 1) * 300},9000) radius 400`).join(" ");
+    const src = plan(
+      wall(4000),
+      `wall id=wavy exterior thickness 200 { (0,9000) ${arcs} }`,
+      "for i in 1..1200 { dim (4100,-100)->(-1000 - i,-100) offset 500 }",
+    );
+    expect(resolvePlan(src).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    expect(reviewFreeDims(src, src).status).toBe("over-budget");
+  }, 60_000);
+
   it("the text lists what was not judged and never says it passed", () => {
     const text = renderFreeDims(shortened("axes { x at 0, 4100 }"));
     expect(text).toContain("NOT JUDGED dim from (4100,-100) (before draft, line 6:3, bytes");
     expect(text).not.toMatch(/pass|ok\b/i);
   });
+});
+
+describe("the command", () => {
+  const dir = mkdtempSync(join(tmpdir(), "free-dims-"));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  const file = (name: string, text?: string) => {
+    const path = join(dir, name);
+    if (text !== undefined) writeFileSync(path, text);
+    return path;
+  };
+  const run = (...args: string[]) => {
+    const r = spawnSync(process.execPath, ["--import", "tsx", "scripts/probe-free-dims.ts", ...args], {
+      cwd: fileURLToPath(new URL("..", import.meta.url)),
+      encoding: "utf8",
+    });
+    return { code: r.status, out: r.stdout, err: r.stderr };
+  };
+
+  it("exits 0 when it compared, 2 with no before draft, 3 when it cannot be run", () => {
+    const a = file("a.arch", plan(wall(4000), DIM));
+    const b = file("b.arch", plan(wall(3400), DIM));
+    const ok = run(a, b, "--json");
+    expect(ok.code).toBe(0);
+    expect(JSON.parse(ok.out)).toMatchObject({ status: "compared", suggestions: [{ endpoint: "from" }] });
+
+    const none = run(file("absent.arch"), b);
+    expect(none).toMatchObject({ code: 2, err: "" });
+    expect(none.out).toContain("NOT COMPARED (no-baseline)");
+
+    for (const bad of [run(a), run(a, file("absent.arch")), run(dir, b)]) {
+      expect(bad).toMatchObject({ code: 3, out: "" });
+      expect(bad.err).toContain("usage:");
+      expect(bad.err).not.toMatch(/\n\s+at /);
+    }
+  }, 60_000);
 });

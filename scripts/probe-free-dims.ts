@@ -11,8 +11,9 @@
  * moved along its wall and the endpoint has not. Distance to the nearest line is never evidence, and
  * a line that crosses the old point in the after draft never clears a finding.
  *
- * Everything else is listed as NOT JUDGED with a reason ({@link Reason}). A missing before draft, a
- * draft that does not resolve and a crossed step budget are statuses of their own ({@link Status}),
+ * Every other free endpoint is listed as NOT JUDGED with a reason ({@link Reason}). Dimensions that are
+ * not free (`faces|clear`, `radius|diameter`) or have no length are only counted. A missing before
+ * draft, a draft that does not resolve and a crossed step budget are statuses of their own ({@link Status}),
  * so silence is never read as a pass. Two neighbouring defects are the compiler's own findings and
  * are quoted under their own kind, never merged with this one: a number that contradicts its
  * coordinates (`W_DIM_TEXT_MISMATCH`) and a `dim faces|clear` that found no wall (`W_DIM_NO_WALL`).
@@ -20,10 +21,11 @@
  * Coordinates are plan coordinates: inside a `place`d component the source writes local ones.
  *
  * Run: `npx tsx scripts/probe-free-dims.ts <before.arch> <after.arch> [--json]`.
- * Exit 0: compared (read the suggestions and the not-judged list). 2: not compared. 3: usage.
+ * Exit 0: compared (read the suggestions and the not-judged list). 2: not compared, a missing before
+ * file included. 3: usage, or a file that cannot be read.
  */
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { resolvePlan } from "../src/analyze.js";
 import type { Point } from "../src/ast.js";
@@ -31,8 +33,9 @@ import { makeNodeWorld } from "../src/cli/io.js";
 import { offsetToLineCol, type Diagnostic, type Span } from "../src/diagnostics.js";
 import { chargeSteps, withStepMeter } from "../src/expr.js";
 import { add, length, mul, normal, sub, unit } from "../src/geometry.js";
-import { distPointToArc } from "../src/geometry/arc.js";
-import { PointInterner, wallBand } from "../src/geometry/band.js";
+import { type Arc, distPointToArc } from "../src/geometry/arc.js";
+import { type Edge, openingCut, PointInterner, wallBand } from "../src/geometry/band.js";
+import { distPointToSegment } from "../src/geometry/polygon.js";
 import type { RDim, ResolvedElement, ResolvedPlan, RWall } from "../src/ir.js";
 import { lint } from "../src/lint.js";
 import { fmt3 } from "../src/num-format.js";
@@ -126,6 +129,8 @@ export interface FreeDimsReport {
   followed: number;
   /** Free dimensions of the after draft with no counterpart before: nothing is known about them. */
   newDims: number;
+  /** Dimensions of the before draft that were not looked at: `faces|clear`, `radius|diameter`, no length. */
+  notFree: number;
   other: OtherFinding[];
 }
 
@@ -136,13 +141,7 @@ const round = (n: number): number => Math.round(n * 1000) / 1000 + 0;
 const roundPoint = (p: Point): Point => ({ x: round(p.x), y: round(p.y) });
 const key = (p: Point): string => `${fmt3(p.x)},${fmt3(p.y)}`;
 
-function onSegment(p: Point, a: Point, b: Point): boolean {
-  const d = sub(b, a);
-  const len = length(d);
-  if (!(len > 0)) return same(p, a);
-  const t = Math.max(0, Math.min(1, ((p.x - a.x) * d.x + (p.y - a.y) * d.y) / (len * len)));
-  return same(p, add(a, mul(d, t)));
-}
+const onSegment = (p: Point, a: Point, b: Point): boolean => distPointToSegment(p, a, b) <= LATTICE_MM;
 
 const parallel = (u: Point, v: Point): boolean => Math.abs(u.x * v.y - u.y * v.x) <= 1e-9;
 const square = (u: Point, v: Point): boolean => Math.abs(u.x * v.x + u.y * v.y) <= 1e-9;
@@ -192,16 +191,19 @@ function capsOf(wall: RWall): Cap[] {
 }
 
 type Line = { a: Point; b: Point };
-/** Something drawn that a dimension could measure to: its straight lines, and a test for its curves. */
+/** Something drawn that a dimension could measure to: its straight lines and its curves. */
 interface Rival {
   name: string;
   el?: ResolvedElement;
   lines: Line[];
-  onCurve?: (p: Point) => boolean;
+  arcs: Arc[];
 }
 
 const chain = (pts: readonly Point[], closed: boolean): Line[] =>
   pts.slice(closed ? 0 : 1).map((p, i) => ({ a: closed ? p : pts[i]!, b: closed ? pts[(i + 1) % pts.length]! : p }));
+
+const linesOf = (edges: readonly Edge[]): Line[] => edges.flatMap((e) => (e.t === "line" ? [{ a: e.a, b: e.b }] : []));
+const arcsOf = (edges: readonly Edge[]): Arc[] => edges.flatMap((e) => (e.t === "arc" ? [e.arc] : []));
 
 function rivalsOf(ir: ResolvedPlan): Rival[] {
   const drawn = ir.drawn ?? ir;
@@ -209,16 +211,12 @@ function rivalsOf(ir: ResolvedPlan): Rival[] {
   for (const w of drawn.walls) {
     chargeSteps(1 + w.points.length);
     const edges = wallBand(w, new PointInterner()).flat();
-    const arcs = [...(w.arcs ?? []), ...edges.map((e) => (e.t === "arc" ? e.arc : undefined))].filter((a) => !!a);
     out.push({
       name: `wall "${w.id}"`,
       el: w,
       // The faces, and the centreline, which is as fair a thing to dimension to.
-      lines: [
-        ...edges.flatMap((e) => (e.t === "line" ? [{ a: e.a, b: e.b }] : [])),
-        ...chain(w.points, w.closed).filter((_, i) => !w.arcs?.[i]),
-      ],
-      onCurve: (p) => arcs.some((arc) => distPointToArc(p, arc) <= LATTICE_MM),
+      lines: [...linesOf(edges), ...chain(w.points, w.closed).filter((_, i) => !w.arcs?.[i])],
+      arcs: [...(w.arcs ?? []).filter((a) => !!a), ...arcsOf(edges)],
     });
   }
   for (const e of drawn.elements) {
@@ -226,10 +224,10 @@ function rivalsOf(ir: ResolvedPlan): Rival[] {
     const name = `${e.kind} "${e.id}"`;
     if (e.kind === "door" || e.kind === "window" || e.kind === "opening") {
       if (!e.host) continue;
-      const u = unit(sub(e.host.b, e.host.a));
-      const across = mul(normal(u), e.host.thickness / 2);
-      const jambs = [-1, 1].map((s) => add(e.at, mul(u, (s * e.width) / 2)));
-      out.push({ name, el: e, lines: jambs.map((j) => ({ a: sub(j, across), b: add(j, across) })) });
+      // The hole as it is cut, on the one segment that hosts it: its jambs are the lines across.
+      const { a, b, arc, thickness } = e.host;
+      const cut = openingCut({ points: [a, b], arcs: [arc], thickness, closed: false }, e, new PointInterner()) ?? [];
+      out.push({ name, el: e, lines: linesOf(cut), arcs: arcsOf(cut) });
       continue;
     }
     const ring =
@@ -237,7 +235,7 @@ function rivalsOf(ir: ResolvedPlan): Rival[] {
     if (ring || e.kind === "fence") {
       const pts = ring ?? (e.kind === "fence" ? e.points : []);
       chargeSteps(1 + pts.length);
-      out.push({ name, el: e, lines: chain(pts, e.kind !== "fence" || e.closed) });
+      out.push({ name, el: e, lines: chain(pts, e.kind !== "fence" || e.closed), arcs: [] });
       continue;
     }
     // Any other element: the box around it. A box can only WITHHOLD a judgement, never place one.
@@ -253,23 +251,44 @@ function rivalsOf(ir: ResolvedPlan): Rival[] {
       { x: x1, y: y1 },
       { x: x0, y: y1 },
     ];
-    out.push({ name, el: e, lines: chain(box, true) });
+    out.push({ name, el: e, lines: chain(box, true), arcs: [] });
   }
-  if (ir.siteBoundary) out.push({ name: "the site boundary", lines: chain(ir.siteBoundary, true) });
+  if (ir.siteBoundary) out.push({ name: "the site boundary", lines: chain(ir.siteBoundary, true), arcs: [] });
   return out;
 }
 
+/** Whether a drawn wall is this one. A standing wall that takes over a demolished wall's opening is a
+ *  copy of the drawn one (`afterDemolition`, `src/ir/groups.ts`); both hold the same vertex list. */
+const isWall = (el: ResolvedElement | undefined, w: RWall): boolean => el?.kind === "wall" && el.points === w.points;
+
+/** The cap itself, or a face of the leg it closes: a line along that leg from one of its corners. */
+const isOwnLeg = (l: Line, cap: Cap): boolean =>
+  (same(l.a, cap.a) && same(l.b, cap.b)) ||
+  (same(l.a, cap.b) && same(l.b, cap.a)) ||
+  ([l.a, l.b].some((q) => same(q, cap.a) || same(q, cap.b)) && parallel(unit(sub(l.b, l.a)), cap.out));
+
 /**
  * What passes through `p` and could be what a dimension running along `dir` measures there. A line
- * PARALLEL to the dimension fixes no station on it, so it is no rival.
+ * PARALLEL to the dimension fixes no station on it, except where it ends: that is a corner like any
+ * other. `own` is the wall the endpoint is judged against: of a {@link Cap}'s wall only the cap and
+ * its leg are left out (another leg is as good a thing to measure); a plain wall is left out whole.
  */
-function rivalsAt(p: Point, dir: Point, rivals: Rival[], ir: ResolvedPlan, except?: RWall): string[] {
+function rivalsAt(p: Point, dir: Point, rivals: Rival[], ir: ResolvedPlan, own: Cap | RWall): string[] {
   const names: string[] = [];
+  const cap = "out" in own ? own : undefined;
+  const wall = "out" in own ? own.wall : own;
   for (const r of rivals) {
-    if (r.el === except && except) continue;
-    chargeSteps(1 + r.lines.length);
-    const hit = r.lines.some((l) => onSegment(p, l.a, l.b) && !parallel(unit(sub(l.b, l.a)), dir));
-    if (hit || r.onCurve?.(p)) names.push(r.name);
+    chargeSteps(1 + r.lines.length + r.arcs.length);
+    const mine = isWall(r.el, wall);
+    if (mine && !cap) continue;
+    const hit =
+      r.lines.some(
+        (l) =>
+          onSegment(p, l.a, l.b) &&
+          (!parallel(unit(sub(l.b, l.a)), dir) || same(p, l.a) || same(p, l.b)) &&
+          !(mine && isOwnLeg(l, cap!)),
+      ) || r.arcs.some((arc) => distPointToArc(p, arc) <= LATTICE_MM);
+    if (hit) names.push(mine ? `another leg of ${r.name}` : r.name);
   }
   for (const ax of ir.axes ?? []) {
     chargeSteps(1);
@@ -306,6 +325,23 @@ function endShift(before: RWall, after: RWall, which: "start" | "end"): number |
   return null;
 }
 
+/** Whether two dimensions that share an end run from it along one line, to the same side. */
+function sameRun(d: RDim, o: RDim): boolean {
+  for (const [p, q] of [
+    [d.from, d.to],
+    [d.to, d.from],
+  ] as const) {
+    for (const [s, r] of [
+      [o.from, o.to],
+      [o.to, o.from],
+    ] as const) {
+      // The nearer far end lies on the way to the farther one.
+      if (same(p, s) && (onSegment(q, p, r) || onSegment(r, p, q))) return true;
+    }
+  }
+  return false;
+}
+
 /** Pair the storey's free dimensions across the drafts. A pair is made only where it is unique on
  *  both sides; positional ids are never evidence (RM2.2). */
 function pairDims(before: RDim[], after: RDim[]): Map<RDim, RDim> {
@@ -313,7 +349,7 @@ function pairDims(before: RDim[], after: RDim[]): Map<RDim, RDim> {
   const taken = new Set<RDim>();
   const scope = (d: RDim): string => `${d._instance ?? ""}\n${d._component ?? ""}`;
   const ends = (d: RDim): string => [key(d.from), key(d.to)].sort().join(";");
-  const pass = (keys: (d: RDim) => string[]): void => {
+  const pass = (keys: (d: RDim) => string[], fits: (d: RDim, o: RDim) => boolean = () => true): void => {
     const index = (dims: RDim[]): Map<string, RDim[]> => {
       const m = new Map<string, RDim[]>();
       for (const d of dims) {
@@ -337,6 +373,7 @@ function pairDims(before: RDim[], after: RDim[]): Map<RDim, RDim> {
       for (const d of list) {
         for (const o of other) {
           chargeSteps(1);
+          if (!fits(d, o)) continue;
           if (!found.has(d)) found.set(d, new Set());
           if (!back.has(o)) back.set(o, new Set());
           found.get(d)!.add(o);
@@ -352,10 +389,11 @@ function pairDims(before: RDim[], after: RDim[]): Map<RDim, RDim> {
     }
   };
   // Untouched; then the same two points with another offset or text (or the ends swapped); then one
-  // end kept, the other moved by hand.
+  // end kept, the other moved by hand along the same line and on the same side of it. A dimension that
+  // merely starts at the same point and runs elsewhere is another dimension.
   pass((d) => [`${scope(d)}\n${ends(d)}\n${fmt3(d.offset)}\n${d.text ?? ""}`]);
   pass((d) => [`${scope(d)}\n${ends(d)}`]);
-  pass((d) => [d.from, d.to].map((p) => `${scope(d)}\n${key(p)}\n${fmt3(Math.abs(d.offset))}`));
+  pass((d) => [d.from, d.to].map((p) => `${scope(d)}\n${key(p)}\n${fmt3(Math.abs(d.offset))}`), sameRun);
   return pairs;
 }
 
@@ -400,6 +438,7 @@ function reviewStorey(
   const newDims = after?.elements.filter(isFree) ?? [];
   const pairs = pairDims(oldDims, newDims);
   out.newDims += newDims.length - pairs.size;
+  out.notFree += before.elements.filter((e) => e.kind === "dim").length - oldDims.length;
   if (oldDims.length === 0) return;
   const caps = before.walls.flatMap(capsOf);
   const rivals = rivalsOf(before);
@@ -432,7 +471,7 @@ function reviewStorey(
         skip("square-to-wall", names);
         continue;
       }
-      const others = rivalsAt(p, dir, rivals, before, wall);
+      const others = rivalsAt(p, dir, rivals, before, cap);
       if (under.length > 1 || others.length > 0) {
         skip("ambiguous-before", [...new Set([...under.map((c) => `wall "${c.wall.id}"`), ...others])]);
         continue;
@@ -526,6 +565,7 @@ export function reviewFreeDims(
     held: 0,
     followed: 0,
     newDims: 0,
+    notFree: 0,
     other: [],
   });
   const stop = (status: Status, detail: string): FreeDimsReport => ({ ...empty(), status, detail });
@@ -587,6 +627,11 @@ export function renderFreeDims(r: FreeDimsReport): string {
   const lines = [
     `${r.suggestions.length} endpoint(s) to review, ${r.notJudged.length} not judged, ${r.held} on a wall end that held, ${r.followed} moved with it, ${r.newDims} new dimension(s) not judged.`,
   ];
+  if (r.notFree > 0) {
+    lines.push(
+      `${r.notFree} dimension(s) of the before draft not looked at: \`faces|clear\`, \`radius|diameter\` or no length.`,
+    );
+  }
   for (const s of r.suggestions) {
     lines.push(
       `REVIEW dim ${s.endpoint} ${pointText(s.at)} (${place(s)}): the end of wall "${s.wall}" it stood on is now at ${pointText(s.now)}, ${fmt3(s.delta.distance)} mm away (dx ${fmt3(s.delta.dx)}, dy ${fmt3(s.delta.dy)}). It measures ${fmt3(s.spanMm)} mm; moved along, ${fmt3(s.spanIfMovedMm)} mm. Look at ${pointText({ x: s.region.minX, y: s.region.minY })} to ${pointText({ x: s.region.maxX, y: s.region.maxY })}.${s.nowThere.length > 0 ? ` Now at the old point: ${s.nowThere.join(", ")}.` : ""}`,
@@ -602,13 +647,23 @@ export function renderFreeDims(r: FreeDimsReport): string {
 }
 
 function main(argv: string[]): number {
-  const files = argv.filter((a) => a !== "--json");
-  if (files.length !== 2 || files.some((f) => f.startsWith("--"))) {
-    process.stderr.write("usage: npx tsx scripts/probe-free-dims.ts <before.arch> <after.arch> [--json]\n");
+  const refuse = (why: string): number => {
+    process.stderr.write(`${why}usage: npx tsx scripts/probe-free-dims.ts <before.arch> <after.arch> [--json]\n`);
     return 3;
-  }
+  };
+  const files = argv.filter((a) => a !== "--json");
+  if (files.length !== 2 || files.some((f) => f.startsWith("--"))) return refuse("");
   const [before, after] = files.map((f) => resolve(f)) as [string, string];
-  const r = reviewFreeDims(readFileSync(before, "utf8"), readFileSync(after, "utf8"), {
+  let old: string | null = null;
+  let now: string;
+  try {
+    now = readFileSync(after, "utf8");
+    // A before file that is not there is a draft without a baseline, not a mistake in the call.
+    if (existsSync(before)) old = readFileSync(before, "utf8");
+  } catch (e) {
+    return refuse(`cannot read a draft: ${(e as Error).message}\n`);
+  }
+  const r = reviewFreeDims(old, now, {
     worldBefore: makeNodeWorld(dirname(before)),
     worldAfter: makeNodeWorld(dirname(after)),
   });
