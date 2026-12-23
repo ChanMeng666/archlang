@@ -12,16 +12,15 @@
  *            pages included, with the live `index.html` and `embed.html` in place of its own.
  *   settle   after the bridge is deployed, waits until the new pages' scripts have answered 200
  *            without a miss for a while.
- *   arrived  after the new build is deployed, waits until `/` and `/embed.html` name the new build's
- *            scripts and those answer 200. The live build's files stay up, so an old page works: only
- *            this step says the new one is being served.
+ *   arrived  waits for the new HTML and its scripts. In the deploy job `--smoke` also requires the
+ *            final build's marker, then runs every playground smoke check even on an arrival failure.
  *
  * Live → bridge leaves those two pages alone, and the bridge has every file the live ones name;
  * bridge → new changes them, and both versions hold both sets of files.
  *
  *   node scripts/deploy-bridge.mjs prepare --base <url> --dist <dir> --out <dir>
  *   node scripts/deploy-bridge.mjs settle  --base <url> --dist <dir>
- *   node scripts/deploy-bridge.mjs arrived --base <url> --dist <dir>
+ *   node scripts/deploy-bridge.mjs arrived --base <url> --dist <dir> [--smoke]
  *
  * `prepare` prints `bridge=true|false` to $GITHUB_OUTPUT. False: both live pages are already the new
  * build's; or, with a `::warning::`, the live site could not be read in time, or a live page has no
@@ -54,7 +53,7 @@ const TIMEOUT_MS = 15_000;
 const TRIES = 3;
 const PARALLEL = 8;
 
-/** The longest a new file was seen missing after a deploy is 26.5 s (953 deploy logs, to 2026-12-23). */
+/** The old smoke logs saw delays up to 26.5 s. The first bridge saw a miss about 50 s in (#2146). */
 export const QUIET_MS = 45_000;
 export const SETTLE_CAP_MS = 120_000;
 /** The longest `arrived` waits for the new pages before the job fails. */
@@ -218,25 +217,37 @@ export async function settle(
 const SERVED = { "index.html": "/", "embed.html": "/embed.html" };
 
 /**
- * Poll `/` and `/embed.html` until, in one round, each names the entry script `dist` has for it and
- * that script answers 200. Gives up at `capMs`. Returns whether it did, and what each page last gave.
+ * In one round both pages must match dist and their entries must answer 200. A Worker-only or
+ * examples-only change leaves both pages identical, so the job also checks a file written AFTER
+ * the bridge was copied. A standalone check of an unmarked local build compares just the pages.
  */
 export async function arrived(
-  { base, dist },
+  { base, dist, smoke },
   { fetchImpl = fetch, capMs = ARRIVE_CAP_MS, pollMs = POLL_MS, now = Date.now, wait = sleep } = {},
 ) {
-  const want = PAGES.map((p) => [SERVED[p], entryOf(readFileSync(join(dist, p), "utf8"))]);
+  const want = PAGES.map((p) => {
+    const html = readFileSync(join(dist, p), "utf8");
+    return { path: SERVED[p], html, entry: entryOf(html) };
+  });
+  const marker = "deploy-id.txt";
+  if (smoke || existsSync(join(dist, marker))) {
+    const id = readFileSync(join(dist, marker), "utf8");
+    if (!id.trim()) throw new Error("empty deploy ID");
+    want.push({ path: `/${marker}`, id });
+  }
   const ask = async (path) => {
     const res = await fetchImpl(base + path, { signal: AbortSignal.timeout(TIMEOUT_MS) });
     return { status: res.status, body: await res.text() };
   };
-  const look = async ([path, entry]) => {
-    if (!entry) return `the new build's page for ${path} names no entry script`;
+  const look = async ({ path, html, entry, id }) => {
+    if (!id && !entry) return `the new build's page for ${path} names no entry script`;
     try {
       const page = await ask(path);
       if (page.status !== 200) return `${path} is HTTP ${page.status}`;
+      if (id) return page.body === id ? null : `${path} does not match this deploy`;
       const got = entryOf(page.body);
       if (got !== entry) return `${path} names ${got ?? "no script"}, not ${entry}`;
+      if (page.body !== html) return `${path} names ${entry} but its HTML differs from the new build`;
       const script = await ask(entry);
       return script.status === 200 ? null : `${path} is the new page, but ${entry} is HTTP ${script.status}`;
     } catch (e) {
@@ -255,6 +266,10 @@ export async function arrived(
 function parse(argv) {
   const opts = { command: argv[0] };
   for (let i = 1; i < argv.length; i += 2) {
+    if (opts.command === "arrived" && argv[i] === "--smoke" && i === argv.length - 1) {
+      opts.smoke = true;
+      break;
+    }
     const key = /^--(base|dist|out)$/.exec(argv[i])?.[1];
     if (!key || argv[i + 1] === undefined) throw new Error(`unexpected argument ${argv[i]}`);
     opts[key] = argv[i + 1].replace(/\/+$/, "");
@@ -285,11 +300,23 @@ export async function main(argv, deps = {}) {
     return 0;
   }
   if (opts.command === "arrived") {
-    const r = await arrived(opts, deps);
-    if (r.arrived) console.log("arrived: both pages name the new build's scripts, and those answer 200");
-    else
-      console.log(`::error::the new build is not being served after ${ARRIVE_CAP_MS / 1000} s: ${r.wrong.join("; ")}`);
-    return r.arrived ? 0 : 1;
+    let ok = false;
+    try {
+      const r = await arrived(opts, deps);
+      ok = r.arrived;
+      if (ok) console.log("arrived: both pages match the new build and their scripts answer 200");
+      else
+        console.log(
+          `::error::the new build is not being served after ${ARRIVE_CAP_MS / 1000} s: ${r.wrong.join("; ")}`,
+        );
+    } catch (e) {
+      console.log(`::error::arrival check failed: ${e.message}`);
+    }
+    if (!opts.smoke) return ok ? 0 : 1;
+    // Keep both verdicts. Returning early on a timeout used to skip the entire smoke step.
+    const smoke = deps.smoke ?? (await import("./smoke.mjs")).runSmoke;
+    const status = await smoke({ site: "playground", base: opts.base });
+    return ok && status === 0 ? 0 : 1;
   }
   let bridge = false;
   try {
