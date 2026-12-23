@@ -86,6 +86,28 @@ describe("evidence that must survive", () => {
     expect(compared(before, plan(wall(3400), other, DIM)).suggestions[0]!.nowThere).toEqual(['wall "other"']);
   });
 
+  it("a column centred there only afterwards cannot clear the review", () => {
+    const r = compared(before, plan(wall(3400), "column id=c at (3950,-300) size 300x400", DIM));
+    expect(r.suggestions.map((s) => s.nowThere)).toEqual([['column "c"']]);
+  });
+
+  it("a point inside a column but 1 mm off its centre is still a wall end", () => {
+    expect(shortened("column id=c at (3951,-300) size 300x400").suggestions).toHaveLength(1);
+  });
+
+  it("counts the column centre up to and including one lattice step", () => {
+    const at = (y: number) => {
+      const src = (x: number) =>
+        plan(wall(x), "column id=c at (3950,-200) size 300x400", `dim (4100,${y})->(-100,${y}) offset 500`).replace(
+          "grid 1",
+          "grid 0",
+        );
+      return compared(src(4000), src(3400));
+    };
+    expect(reasons(at(0.001))).toEqual(['ambiguous-before wall "w" column "c"']);
+    expect(at(0.002).suggestions).toHaveLength(1);
+  });
+
   it("a line in both drafts that runs along the dimension is no rival for what it measures", () => {
     const r = shortened("wall id=other partition thickness 100 { (3000,-100) (9000,-100) }");
     expect(r.suggestions).toHaveLength(1);
@@ -309,6 +331,19 @@ describe("storeys and instances", () => {
     expect(s!.delta.distance).toBe(600);
     expect(Math.abs(s!.delta.dy)).toBe(600);
     expect(s!.source.line).toBe(5);
+  });
+
+  it("a mirrored and turned column competes only on its own storey", () => {
+    const src = (x: number) =>
+      plan(
+        `component A() { ${wall(x)}\n column id=c at (3950,-300) size 300x400\n ${DIM} }`,
+        `component B() { ${wall(x)}\n ${DIM} }`,
+        "level 1 { place A() as a at (1000,2000) rotate 90 mirror x }",
+        "level 2 { place B() as b at (1000,2000) rotate 90 mirror x }",
+      );
+    const r = compared(src(4000), src(3400));
+    expect(reasons(r)).toEqual(['ambiguous-before wall "a.w" column "a.c"']);
+    expect(r.suggestions.map((s) => s.level)).toEqual([2]);
   });
 
   it("two instances at the same coordinates are not told apart", () => {
