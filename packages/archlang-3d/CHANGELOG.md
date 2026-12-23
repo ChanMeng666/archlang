@@ -4,6 +4,12 @@
 
 ### Added
 
+- Each `roof_window` opens the roof in the 3D preview, with a 40 mm frame and a pane in the slope (#1608). The
+  GLB names them `roof:<id>:frame` and `roof:<id>:glass`. Both hide and show with the roof. The replay page
+  shows the opening and its frame without the glass. The frame's size is a default
+  (`roof-window-frame-default`); a window too small for it, one that overlaps another and one a
+  chimney passes through are not built (`roof-window-omitted`). A plan without a roof window builds the same
+  Mesh3D and GLB as before.
 - `--doors plan` opens doors that slide as the plan draws them, at their `open` (half open where the plan
   writes none; card RM9.145, issue #1605). A `barn` leaf parks on its `swing` face of the wall beside the
   doorway, a `pocket` leaf inside the wall, and `slide both` parks one leaf past each jamb. A `sliding` or
@@ -21,6 +27,9 @@
 - Where two `outdoor` surfaces overlap, the upper one now covers the lower one after zooming in too. The
   lower one came through in stripes, or covered it completely (#2064). On a site more than about 60 m
   across it can still come through, seen from about as far away as the site measures corner to corner.
+- A closed `barn` or `pocket` door written `slide both` is two leaves that meet at the middle of the doorway,
+  no longer one panel, and walking up to it moves each leaf past its own jamb (card RM9.431). The Mesh3D and GLB
+  of a plan with such a door change; every other plan keeps its bytes.
 - A flat roof lies on what carries it, no longer on the tallest wall of its storey (#2062). `roof overhang` lies
   on the wall it follows. A `roof polygon` without a pitch lies at the storey height when a column, or a wall
   without a `height` of its own, stands under its outline. Otherwise it takes the height that the greatest
@@ -37,6 +46,14 @@
   geometry, in Mesh3D and in GLB, though the ledger can gain a `roof-flat-height` row; every other one moves. It
   is lower than before, except where all the walls of the storey are lower than the storey and a `roof polygon`
   stands over a column or over no wall: that one is higher, at the storey height.
+- A wall or a post only partly under the storey above reaches the roof where it is clear of it (#2063). The
+  whole wall used to keep its storey's height, which left a gap at the eaves and an open gable beside a loft.
+  The part under the storey above is unchanged.
+- A stair along a wall no longer gets a balustrade because the wall has a window there (#2068). A window with
+  wall under it closes the side as the wall does; a door, a passage and a window down to the floor leave it
+  open, unless the tread there is already at the opening's head. In a wall whose written height the tread has
+  reached, any opening leaves it open. The ledger says how a window beside each flight or landing was read
+  (`stair-side-beside-opening`).
 - A roof plan can now draw the gable over 20 low cellar walls from #1734 within the existing work limit.
   It skips visibility comparisons for wall tops proved hidden under one slope. A refusal, whether in the
   geometry or while placing labels, names lower storeys and walls with an explicit `height` when either
