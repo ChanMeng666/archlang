@@ -176,6 +176,40 @@ suite("one change at a time", () => {
     // Written on a side, but the common values again: a plain gable.
     expect(both(flat(sided("up pitch 37")), flat(sided(""))).roofs).toEqual([]);
   });
+  it("sides nearer each other than the tolerance keep their own figures", () => {
+    const from = (a: string, b: string) => both(flat(sided(a)), flat(sided(b))).roofs;
+    // 2 mm on one side is no change, whichever side of the 10 mm between the two it falls.
+    expect(from("up eaves 2510", "up eaves 2512")).toEqual([]);
+    expect(from("up pitch 37.04", "up pitch 37.06")).toEqual([]);
+    // 18 mm on one side is one, though both heights are within 10 mm of the other side's.
+    expect(from("up eaves 2491", "up eaves 2509")).toMatchObject([
+      {
+        change: "changed",
+        sidesBefore: [side(0, 37, 2491), side(180, 37, 2500)],
+        sidesAfter: [side(0, 37, 2509), side(180, 37, 2500)],
+      },
+    ]);
+    // The same 2 mm on a roof 20 m away: still that roof, moved.
+    const far = gable(20000, 0, 29000, 8000, "ridge x pitch 37 eaves 2500 up eaves 2512");
+    expect(both(flat(sided("up eaves 2510")), flat(far)).roofs).toMatchObject([
+      { id: "roof_1", change: "moved", offset: { dx: 20000, dy: 0 } },
+    ]);
+  });
+  it.each([
+    ["mirror x", 0, 180],
+    ["mirror y", 180, 0],
+    ["rotate 90", 90, 270],
+  ])("a side changed inside a component placed with `%s`, on the upper storey", (placement, up, down) => {
+    const plan = (eaves: number) =>
+      upper(`place wing() as w at (20000,20000) ${placement}`).replace(
+        "  units mm\n",
+        `  units mm\n  component wing() { ${sided(`up pitch 25 eaves ${eaves}`)} }\n`,
+      );
+    const [r, ...rest] = both(plan(2700), plan(2900)).roofs;
+    expect(rest).toEqual([]);
+    const byFall = (eaves: number) => [side(up, 25, eaves), side(down, 37, 2500)].sort((a, b) => a.fallDeg - b.fallDeg);
+    expect(r).toMatchObject({ level: 2, change: "changed", sidesBefore: byFall(2700), sidesAfter: byFall(2900) });
+  });
   it("a roof with unlike sides added", () => {
     const d = both(flat(), flat(sided("up pitch 25")));
     expect(d.roofs).toMatchObject([{ change: "added", sidesAfter: [side(0, 25, 2500), side(180, 37, 2500)] }]);

@@ -193,6 +193,8 @@ interface WindowFact {
 
 const payReads = (reads: number): void => chargeSteps(Math.ceil(reads / RING_READS_PER_STEP));
 const DEG = 180 / Math.PI;
+/** Two figures of one roof this close (mm or degrees) were written as one. */
+const ROUNDING_EPS = 1e-6;
 
 /** The exterior planes' figures, or undefined for a roof that declares none. */
 function planesOf(r: RRoof): Planes | undefined {
@@ -221,7 +223,13 @@ function planesOf(r: RRoof): Planes | undefined {
   }
   if (eaves === Infinity) return undefined;
   const [a, b] = sides;
-  const unlike = planes === 2 && a && b && !sameSide(a, { ...b, fall: a.fall });
+  // Only what no rounding gives is alike: within the tolerances of a CHANGE the two sides still have figures of
+  // their own, and reading one for both would print, or miss, a change the plan does not have.
+  const unlike =
+    planes === 2 &&
+    a &&
+    b &&
+    (Math.abs(a.pitch - b.pitch) > ROUNDING_EPS || Math.abs(a.eaves - b.eaves) > ROUNDING_EPS);
   return {
     falls: falls.sort((p, q) => p - q),
     pitch,
