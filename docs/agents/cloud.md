@@ -1,9 +1,10 @@
 # Working in the cloud
 
 Every maintainer session is a cloud session (owner decision, RM-D384): a fresh Ubuntu VM cloned from
-GitHub, on Claude Code cloud, Codex cloud or Grok Build. Nothing runs on the owner's machine; the
-owner gives approvals only (§ Owner-only). GitHub Actions is the deterministic backbone: required
-checks, the merge train, scheduled jobs and owner-gated releases.
+GitHub, on Claude Code cloud, Codex cloud or Grok Build. The one exception: Claude Code on the owner's
+machine takes the cards assigned to it by name (RM-D392). The owner gives approvals only (§ Owner-only).
+GitHub Actions is the deterministic backbone: required checks, the merge train, scheduled jobs and
+owner-gated releases.
 
 ## Lanes
 
@@ -182,8 +183,8 @@ the Projects docs describe it at the time of writing; the UI labels may move.
 Cloud work counts against the plan's model usage. These limits are owner rulings (product-roadmap
 `rulings.md`, cloud-first split; the review-model rule, RM-D171):
 
-- At most 3 Claude threads at once, at most 2 Codex executors, at most 5 executors across platforms,
-  unless the owner says otherwise (RM-D194, RM-D384); one thread per card.
+- Claude threads may exceed 3 at once, and the old total of 5 executors is relaxed (owner, RM-D392). The
+  coordinator's working total across platforms is 8. At most 2 Codex executors; one thread per card.
 - New work after a thread has sat idle for more than an hour goes to a fresh thread with a short
   handoff: resuming an old thread re-reads its whole conversation.
 - Attach only the repositories a task needs. Every attached repository's `CLAUDE.md`, rules, skills and

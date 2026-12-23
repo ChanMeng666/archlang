@@ -109,6 +109,10 @@ and the sheet names each and why. Not drawn yet: pitched roofs. Under a pitched 
 one height, the lowest the roof comes over the outer walls, so a gable is drawn without its triangle. A
 wall whose `height` the plan writes keeps that height, and so does one with half or less of its plan under
 the roof. The sheet assumes a flat roof over the top storey's wall footprint when there is no roof over it.
+It lies at the storey height, or on the walls where all of them are lower. A flat `roof` you write lies on
+the walls that carry it: `roof overhang` on its wall ring, `roof polygon` on the walls under its outline
+(where their heights differ, on the height most of them have), or at the storey height when there are none.
+A taller wall goes through a flat roof, and a closed chimney opens it.
 When at least one roof has planes and the roofs together cover less than half the footprint, the assumed
 flat roof covers the footprint outside those planes and stays over walls that keep the storey height.
 Under a declared plane, including one carried from below, the flat roof leaves rooms, walls cut by the
@@ -135,7 +139,17 @@ Where space allows, a downhill arrow shows the fall and a figure gives the pitch
 (rounded to one decimal). A short slope can carry the figure alone. The JSON ledger records
 omitted arrows and each missing label, including a pitch without a visible place to anchor it.
 Levels are in metres from ±0.000 for ridges, eaves, mono-pitch high sides
-and the tops of walls with a written `height`. Eaves levels are taken at the outer wall face for
+and the tops of walls with a written `height`. By default ±0.000 is the lowest finished floor.
+To use the ground floor above a cellar, put
+[`datum level 1`](https://archlang.uk/reference#the-datum-storey-and-the-ground-level)
+beside the `level` blocks if the cellar is `level 0` and the ground floor is `level 1`.
+With a 2.450 m cellar, a ridge at +8.115 m then reads +5.665 m and eaves at +4.950 m read
++2.500 m. Use the declared level number. For a cellar at `level -1` and ground floor at
+`level 0`, write `datum level 0`. The section and elevation use the same zero. The
+`roof-plan-datum` entry in `--json` identifies that floor. `site { ground -280 }` sets the
+outdoor ground 280 mm below the chosen zero and leaves the zero in place.
+
+Eaves levels are taken at the outer wall face for
 `roof overhang` and at the outline's edge for `roof polygon`. The outer wall face is dashed under a
 roof and solid elsewhere. A visible `north` setting adds a north point. The sheet always says
 示意，非施工图 / Schematic, not for construction.

@@ -113,7 +113,7 @@ What the community projects make, one picture each:
 <td width="50%" align="center" valign="top"><a href="https://archlang.uk/community/two-storey-roof.svg"><img src="./docs-site/public/community/two-storey-roof.svg" width="100%" alt="The first floor of ArchLang's two-storey example beside a timber roof frame and cut list from archlang-roof, an independent community package by gerontec (not reviewed by ArchLang's maintainers). The frame is not a structural design or a compliance check." /></a><br><sub>archlang-roof by gerontec · MIT licence · independent package, not reviewed by ArchLang's maintainers</sub></td>
 </tr>
 <tr>
-<td width="50%" align="center" valign="top">No picture yet.<br><sub>hausverwaltung by gerontec · MIT licence · independent tool, not reviewed by ArchLang's maintainers</sub></td>
+<td width="50%" align="center" valign="top"><a href="https://archlang.uk/community/hausverwaltung-documents.webp"><img src="./docs-site/public/community/hausverwaltung-documents.webp" width="100%" alt="The page of a made-up flat in hausverwaltung, an independent community tool by gerontec (not reviewed by ArchLang's maintainers), listing the flat's plan as PNG, DXF, PDF and SVG files, beside the plan ArchLang drew. It is not a compliance check." /></a><br><sub>hausverwaltung by gerontec · MIT licence · independent tool, not reviewed by ArchLang's maintainers</sub></td>
 </tr>
 </table>
 
