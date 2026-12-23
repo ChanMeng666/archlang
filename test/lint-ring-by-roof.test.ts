@@ -28,6 +28,7 @@ import {
   atticOf,
   divided,
   eastGable,
+  eastWall,
   GABLES,
   gable,
   LEAN_TO,
@@ -312,6 +313,27 @@ suite("what the warning says", () => {
   });
 });
 
+suite("where a gable that runs past the line crosses it", () => {
+  it("a crossing past the roof's own length does not carry the line there", () => {
+    // The wall's end stands at x = 9000, over the wall below. It crosses the line at `x`, and the roof's line ends
+    // at 9200, half a wall past the ring. From 9200 on nothing closes the storey between the end and the line.
+    const round = (x: number) => eastWall(`(9000,500) (${x},500) (${x},5448) (9000,5448)`, x);
+    for (const [x, open] of [
+      [9150, 0],
+      [9300, 1],
+      [10000, 1],
+    ] as const)
+      expect(of(round(x)), String(x)).toHaveLength(open);
+  });
+
+  it("a crossing on an arc is not read: the line stops at the wall's end, and the warning stays", () => {
+    const wall = (way: string) => eastWall(`(8000,500) ${way} (9000,5448)`, 8200);
+    expect(of(wall("(9000,3500)"))).toEqual([]);
+    expect(of(wall("arc (9000,3500) radius 20000"))).toHaveLength(1);
+    expect(of(wall("arc (9000,3500) radius 20000 cw"))).toHaveLength(1);
+  });
+});
+
 suite("past a budget: a coverage skip, and every warning stays", () => {
   const src = rowOf("gables on the line");
   const openOf = (ctx: ReturnType<typeof atticContext>) => {
@@ -334,6 +356,41 @@ suite("past a budget: a coverage skip, and every warning stays", () => {
     expect(ringByRoof(ctx, open)).toMatchObject({ closed: true, left: [] });
     expect(ringByRoof(ctx, open, MAX_EVAL_STEPS - 1)).toBe("budget");
   });
+
+  /** The steps `src` takes: the fewest left on the meter that are enough. */
+  const cost = (src: string): number => {
+    const ctx = atticContext(src);
+    const open = openOf(ctx);
+    let [lo, hi] = [0, 100_000];
+    expect(typeof ringByRoof(ctx, open, MAX_EVAL_STEPS - hi)).toBe("object");
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (ringByRoof(ctx, open, MAX_EVAL_STEPS - mid) === "budget") lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+
+  it("each corner past the line, each piece of open-air ground and each of its corners costs steps", () => {
+    // A gable that runs on past the line for `n` corners: the walk back to the line takes one step a corner.
+    const past = (n: number) => {
+      const pts = Array.from({ length: n }, (_, i) => `(${9000 - (i % 2)},${1000 - (n - i) * 500})`);
+      return eastWall(`${pts.join(" ")} (9000,5448)`, 9000);
+    };
+    expect(cost(past(21)) - cost(past(1))).toBeGreaterThanOrEqual(20);
+    // Decks beside the house: each is read against both lines and against both ends of the gap between the rooms,
+    // four readings of three steps.
+    const decks = (n: number) =>
+      divided(true, ...Array.from({ length: n }, (_, i) => `outdoor deck at (${20000 + i * 1000},0) size 900x900`));
+    expect(cost(decks(100)) - cost(decks(0))).toBeGreaterThanOrEqual(1200);
+    // One deck whose edge crosses the strip along the line at every corner.
+    const teeth = (n: number) => {
+      const edge = Array.from({ length: n }, (_, i) => `(${3000 + i * 10},${i % 2 ? 1500 : 1600})`);
+      const deck = `outdoor deck polygon (3000,600) ${edge.join(" ")} (6900,600)`;
+      return eastWall("(9000,1552) (9000,5448)", 9000, deck);
+    };
+    expect(cost(teeth(102)) - cost(teeth(2))).toBeGreaterThanOrEqual(200);
+  }, 30_000);
 
   it("the second reading's: the walls and the roof's pieces run under the caps of the first", () => {
     const ctx = atticContext(src);
