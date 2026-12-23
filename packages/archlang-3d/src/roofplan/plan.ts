@@ -25,8 +25,9 @@
  * a stretch lies along). `looksOf` adds up, before any stretch is worked out, an upper bound on the looks of every
  * loop below: building the surfaces, comparing every pair of boxes, then for each pair whose boxes meet each
  * segment's test against the other's rings ({@link sharedCost}, the cut points then each piece placed), the twin
- * search, the fallback a plane needs when none of its own edges or eaves is seen, the outer wall face against the
- * rings and the wall-top lines it may lie under, and the roofs' overlaps. A loop over what a counted step produced
+ * search, the fallback a plane needs when none of its own edges or eaves is seen, each edge of the outer wall face
+ * against the boxes near its ring and then against the rings its own box reaches and the wall-top lines it may lie
+ * under, and the roofs' overlaps. A loop over what a counted step produced
  * (its pieces, sorted or merged) is that step's: no more pieces than the step's looks, the sort's comparisons not
  * counted. Outside the sum too: its own additions, one per candidate (each found by a counted box comparison), and
  * naming a hiding wall once, one set lookup per tested candidate. This is the geometry subtotal.
@@ -56,6 +57,7 @@ import {
   heightOf,
   insideSpans,
   MIN_PIECE_UM,
+  ON_EDGE_UM,
   onSegment,
   pointAt,
   rest,
@@ -375,7 +377,7 @@ const footprintsOf = (scene: Scene3D): Pt[][] => scene.levels.flatMap((l) => l.f
 /** The storey of each of those rings. */
 const faceLevelsOf = (scene: Scene3D): number[] => scene.levels.flatMap((l) => l.footprint.map(() => l.level));
 
-/** What a wall-face ring is tested against: another footprint, a roof's outline, and wall tops (hider indices). */
+/** What one edge of a wall-face ring is tested against: other footprints, roofs' outlines, and wall tops (hider indices). */
 interface FaceCandidates {
   others: number[];
   roofs: number[];
@@ -407,7 +409,8 @@ interface Counted {
   looks: number;
   shares: CountShares;
   cand: number[][];
-  faceCand: FaceCandidates[];
+  /** For each wall-face ring, what each of its edges can meet. */
+  faceCand: FaceCandidates[][];
   faceBoxes: Box[];
   faceInside: Array<1 | -1>;
   roofInside: Array<1 | -1>;
@@ -608,41 +611,59 @@ function looksOf(
     looks += cost;
     shares.wallTops += cost - compared(mine.filter((j) => !isTop(j)));
   });
-  // The outer wall face: each edge against the near rings (footprints, roof outlines, wall tops), each stretch then
-  // placed against them once more, and on an edge of each of a wall top's rings against that edge's seen pieces: at
-  // most `Q`, one more than the stretches the top's candidates can hide of one segment.
+  // The outer wall face: each edge finds which of its ring's near surfaces its own box reaches, then is cut by those
+  // rings (footprints, roof outlines, wall tops), each stretch placed against them once more, and on an edge of each
+  // of a wall top's rings against that edge's seen pieces: at most `Q`, one more than the stretches the top's
+  // candidates can hide of one segment.
   const Q = hiders.map((h, w) =>
     h.wall ? 1 + sum((cand[w] as number[]).map((j) => 2 * ringLength(hiders[j] as Hider) + 1)) : 0,
   );
-  faces.forEach((ring, i) => {
+  const against = (others: readonly number[], roofs: readonly number[], by: readonly number[]): number => {
+    const near =
+      sum(others.map((j) => (faces[j] as Pt[]).length)) +
+      sum(roofs.map((k) => (slots[k] as RoofSlot).roof.ring.length)) +
+      sum(by.map((w) => ringLength(hiders[w] as Hider)));
+    return sharedCost(near) + (2 * near + 1) * sum(by.map((w) => (Q[w] as number) * (hiders[w] as Hider).rings.length));
+  };
+  let filtered = 0;
+  for (const [i, ring] of faces.entries()) {
     const box = faceBoxes[i] as Box;
-    const c: FaceCandidates = {
-      others: faces.flatMap((_, j) => (j !== i && boxesMeet(box, faceBoxes[j] as Box) ? [j] : [])),
-      roofs: slots.flatMap((_, k) => (boxesMeet(box, roofBoxes[k] as Box) ? [k] : [])),
-      tops: tops.filter((w) => boxesMeet(box, (hiders[w] as Hider).box)),
-    };
-    faceCand.push(c);
-    const against = (others: readonly number[], by: readonly number[]): number => {
-      const near =
-        sum(others.map((j) => (faces[j] as Pt[]).length)) +
-        sum(c.roofs.map((k) => (slots[k] as RoofSlot).roof.ring.length)) +
-        sum(by.map((w) => ringLength(hiders[w] as Hider)));
-      return (
-        ring.length *
-        (sharedCost(near) + (2 * near + 1) * sum(by.map((w) => (Q[w] as number) * (hiders[w] as Hider).rings.length)))
-      );
-    };
-    const cost = against(c.others, c.tops);
-    looks += cost;
-    shares.wallTops += cost - against(c.others, []);
-    shares.lowerFaces += isLower(i)
-      ? cost
-      : cost -
-        against(
-          c.others.filter((j) => !isLower(j)),
-          c.tops,
-        );
-  });
+    const others = faces.flatMap((_, j) => (j !== i && boxesMeet(box, faceBoxes[j] as Box) ? [j] : []));
+    const roofs = slots.flatMap((_, k) => (boxesMeet(box, roofBoxes[k] as Box) ? [k] : []));
+    const by = tops.filter((w) => boxesMeet(box, (hiders[w] as Hider).box));
+    // Its two ends into an edge's box, then that box against each. This filter runs here, so it is charged and held
+    // to the limit first; on its own, so that an ordinary refusal still says what the whole plan comes to.
+    const filter = ring.length * (2 + others.length + roofs.length + by.length);
+    looks += filter;
+    filtered += filter;
+    shares.wallTops += ring.length * by.length;
+    shares.lowerFaces += isLower(i) ? filter : ring.length * others.filter(isLower).length;
+    if (filtered > limit) return { ...out, looks };
+    faceCand.push(
+      ring.map((p, e) => {
+        const [x0, y0, x1, y1] = boxOf([[p, ring[(e + 1) % ring.length] as Pt]]);
+        // A point is on an edge within ON_EDGE_UM of it.
+        const reach: Box = [x0 - ON_EDGE_UM, y0 - ON_EDGE_UM, x1 + ON_EDGE_UM, y1 + ON_EDGE_UM];
+        const c: FaceCandidates = {
+          others: others.filter((j) => boxesMeet(reach, faceBoxes[j] as Box)),
+          roofs: roofs.filter((k) => boxesMeet(reach, roofBoxes[k] as Box)),
+          tops: by.filter((w) => boxesMeet(reach, (hiders[w] as Hider).box)),
+        };
+        const cost = against(c.others, c.roofs, c.tops);
+        looks += cost;
+        shares.wallTops += cost - against(c.others, c.roofs, []);
+        shares.lowerFaces += isLower(i)
+          ? cost
+          : cost -
+            against(
+              c.others.filter((j) => !isLower(j)),
+              c.roofs,
+              c.tops,
+            );
+        return c;
+      }),
+    );
+  }
   for (let x = 0; x < planed.length; x++)
     for (let y = x + 1; y < planed.length; y++) {
       const [i, j] = [planed[x] as number, planed[y] as number];
@@ -1520,19 +1541,22 @@ function wallFacesOf(
   let noRoofWritten = false;
   const out: WallFaceLine[] = [];
   faces.forEach((ring, i) => {
-    const c = counted.faceCand[i] as FaceCandidates;
     const inside = counted.faceInside[i] as 1 | -1;
-    const tops = c.tops.map((w) => counted.hiders[w] as Hider);
     ring.forEach((p, e) => {
       const q = ring[(e + 1) % ring.length] as Pt;
+      const c = counted.faceCand[i]?.[e] as FaceCandidates;
+      const tops = c.tops.map((w) => counted.hiders[w] as Hider);
+      // The two ends come first: an edge that meets nothing is still one stretch.
       const ts = [
-        ...new Set(
-          [
+        ...new Set([
+          0,
+          1,
+          ...[
             ...c.others.map((j) => faces[j] as Pt[]),
             ...c.roofs.map((k) => (slots[k] as RoofSlot).roof.ring),
             ...tops.flatMap((w) => w.rings),
           ].flatMap((r) => cutsOf(p, q, r)),
-        ),
+        ]),
       ].sort((x, y) => x - y);
       const len = lengthOf(p, q);
       let open: { t0: number; t1: number; under: boolean } | undefined;
