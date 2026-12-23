@@ -773,11 +773,17 @@ const knobsPanel = mountKnobsPanel({
   getSource: () => currentSource(),
   // A knob being dragged redraws the plan, but Checks and the 3D preview wait for it to be let go
   // (`keepKnob`). Its compile runs in the worker like any render's (card MP8); the panel acts on
-  // the verdict when it lands (a value that does not compile snaps back).
-  tryRender: (source) => renderKnob(source),
+  // the verdict when it lands (a value that does not compile snaps back, and what waited for the
+  // knob is of that plan again at once: Checks had said it does not compile).
+  tryRender: (source, back) => (back && settledWanted() ? render(source) : renderKnob(source)),
   commit: keepKnob,
   flash,
 });
+
+/** Whether something on screen waits for a knob to be let go: Checks, or the 3D preview. */
+function settledWanted(): boolean {
+  return reviewWanted() || in3d();
+}
 
 /**
  * Keep a source a knob made, which has just compiled. With no editor it is the document at once,
@@ -796,7 +802,10 @@ function keepKnob(source: string, final: boolean) {
     knobsTip?.dismiss();
   }
   if (edit) {
-    if (final) edit.setDoc(source);
+    if (!final) return;
+    edit.setDoc(source);
+    // The text may be the one the editor had, and then no change of it renders.
+    if (settledWanted()) void render(source);
     return;
   }
   doc = source;
@@ -805,7 +814,7 @@ function keepKnob(source: string, final: boolean) {
   if (!final) return;
   // Let go: Checks and the 3D preview catch up with the plan the knob left (the drag drew it
   // without the rings, and left the 3D preview where it was).
-  if (reviewWanted() || in3d()) void render(source);
+  if (settledWanted()) void render(source);
   writeStr(KEYS.source, source);
   void updateHash(source, () => editing, in3d, getLinkLevel);
   void syncPlanMark(source); // no longer the example word for word: "Edited plan"
@@ -1011,8 +1020,7 @@ function renderKnob(source: string): Promise<boolean | null> {
 /** `render` and `renderKnob`: ask for a drawing, unless it is the one on screen or in the worker. */
 function request(source: string, refit: boolean, knobMoving: boolean): Promise<Landed & { own: number }> {
   if (!core || !jobs || !compiler) return Promise.resolve({ ok: false, seq: -1, own: 0 }); // boot renders once it is in
-  // Everything the drawing depends on is in the key, so two requests with one key are one render.
-  const key = JSON.stringify([source, renderState(), knobMoving]);
+  const key = renderKey(source, knobMoving);
   // The drawing on screen is this request's, complete, and nothing newer has been asked for: its
   // verdict stands, and nothing is compiled (card MP9). A re-fit is never answered from the
   // screen: a request for one compiles, as a new plan does, and is fitted when it lands.
@@ -1028,9 +1036,9 @@ function request(source: string, refit: boolean, knobMoving: boolean): Promise<L
     return done.then((landed) => ({ ...landed, own }));
   }
   const req = renderRequest(source);
-  // A new plan (a re-fit): on `paper`, the worker also measures its drawing's box, framed once it
-  // arrives (card SR4c). An edit never asks, so it never re-frames.
-  if (refit) req.frame = true;
+  // A new plan (a re-fit, this one or one still owed): on `paper`, the worker also measures its
+  // drawing's box, framed once it arrives (card SR4c). An edit never asks, so it never re-frames.
+  if (refitPending) req.frame = true;
   const done = new Promise<Landed>((resolve) => {
     renderWaiters.push({ seq: req.seq, resolve });
   });
@@ -1068,6 +1076,11 @@ function renderFailed(req: CompileRequest, err: unknown) {
   console.warn("A render did not compile:", err);
 }
 
+/** Everything a render depends on: two requests with one key are one render. */
+function renderKey(source: string, knobMoving: boolean): string {
+  return JSON.stringify([source, renderState(), knobMoving]);
+}
+
 /** What else a render's drawing and panels depend on besides its request (`render`'s key). */
 function renderState(): unknown[] {
   return [
@@ -1092,12 +1105,17 @@ function renderState(): unknown[] {
 function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, key: string): boolean {
   const { source } = req;
   const refit = refitPending;
-  refitPending = false;
   // Every render waiting on this request or an older one is over: the drawing is at least theirs.
   const ok = result.errors.length === 0;
   // An import that was not read may be a library that failed to load: the same source asks again.
   const unread = result.diagnostics.filter((d) => d.code === "E_IMPORT_NOT_FOUND");
-  onScreen = knobMoving || unread.length > 0 ? undefined : { key, seq: req.seq, ok };
+  const noLibrary = unread.length > 0 && !req.files;
+  // A new plan whose library did not load is still to be fitted, when it is asked for again.
+  refitPending = refit && noLibrary;
+  // Something it depends on changed on the way (the Checks tab left): it lands as things are now, so
+  // it is not what the request, asked again, would show.
+  const asAsked = key === renderKey(source, knobMoving);
+  onScreen = knobMoving || unread.length > 0 || !asAsked ? undefined : { key, seq: req.seq, ok };
   // In the order they were made, so what each does next happens in that order too.
   while (renderWaiters.length > 0 && renderWaiters[0]!.seq <= req.seq)
     renderWaiters.shift()!.resolve({ ok, seq: req.seq });
@@ -1157,7 +1175,7 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
     // half-typed statement does not flicker it), and so does a Checks list of it.
     if (hasDrawing) root.dataset.stale = "";
     // An import with no library to read it from: the library did not load, whatever the plan is.
-    if (unread.length > 0 && !req.files) checks?.unchecked("library");
+    if (noLibrary) checks?.unchecked("library");
     else
       checks?.broken(
         refit || !lastGood
@@ -1256,6 +1274,7 @@ function loadChecks(): Promise<ChecksPanel | undefined> {
         viewport: pzViewport,
         stage: pzStage,
         isEditing: () => editing && edit !== undefined,
+        getSource: currentSource,
         jumpToOffset,
         lintProfile: () => {
           // The Lint selector once edit mode has filled it, else the profile it will restore.

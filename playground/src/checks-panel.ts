@@ -23,6 +23,7 @@ import { type Box, HIGHLIGHT_CLASS, highlightMarkup, ringsOverlay, withOverlay }
 import { escapeHtml } from "./escape.js";
 import { worldOf } from "./lib-world.js";
 import type { LibFiles } from "./libs.js";
+import { spanInText } from "./mark-span.js";
 import { CHECKS_SAMPLE } from "./samples.js";
 
 /** A drawing a list belongs to: its source, its storey and the library it compiled with. */
@@ -67,6 +68,8 @@ interface ChecksOpts {
   stage: HTMLElement;
   /** Whether the editor is open (a finding then jumps to its statement). */
   isEditing: () => boolean;
+  /** The document now: a finding jumps only into the text it was found in. */
+  getSource: () => string;
   jumpToOffset: (offset: number) => void;
   /** The Lint section's profile, by name, or "" for its default. */
   lintProfile: () => string;
@@ -84,6 +87,7 @@ const NOT_CHECKED = "The plan does not compile, so it is not checked.";
 const FAILED = {
   library: "The parts library did not load, so the plan is not checked.",
   compiler: "The compiler failed on this plan, so it is not checked.",
+  review: "The check failed on this plan, so it is not checked.",
 };
 
 /** One finding as the list shows it. */
@@ -109,6 +113,7 @@ export function mountChecks({
   viewport,
   stage,
   isEditing,
+  getSource,
   jumpToOffset,
   lintProfile,
   openSample,
@@ -129,10 +134,9 @@ export function mountChecks({
 
   let findings: Finding[] = [];
   let chosen: number | null = null;
-  /** The source and storey the list and `rings` were made for ("": none), and the library. */
-  let key = "";
-  let keyFiles: LibFiles | undefined;
-  /** The overlay for `key`: a re-render of the same plan (a theme, Paths) reuses it. */
+  /** The drawing the list and `rings` were made for, if any. */
+  let listed: Drawing | undefined;
+  /** The overlay for `listed`: a re-render of the same plan (a theme, Paths) reuses it. */
   let rings: string | null = null;
 
   function highlight() {
@@ -145,9 +149,8 @@ export function mountChecks({
     }
   }
 
-  const keyOf = (source: string, level: number | null) => `${level}\u0000${source}`;
   /** Whether the list was made from `d`. */
-  const isOf = (d: Drawing) => key === keyOf(d.source, d.level) && keyFiles === d.files;
+  const isOf = (d: Drawing) => listed?.source === d.source && listed.level === d.level && listed.files === d.files;
 
   /** Say when Lint reads another profile than the default rules Checks reads. */
   function noteProfile() {
@@ -158,12 +161,12 @@ export function mountChecks({
 
   /** Nothing checked is on the list, and the next good drawing is checked afresh. */
   function clear(notes: readonly string[]) {
-    key = "";
-    keyFiles = undefined;
+    listed = undefined;
     findings = [];
     chosen = null;
     rings = null;
     renderList(notes);
+    highlight(); // the drawing may stay: no box of a finding that is gone
   }
 
   function renderList(notes?: readonly string[]) {
@@ -208,7 +211,10 @@ export function mountChecks({
     chosen = chosen === n ? null : n;
     highlight();
     const f = findings.find((x) => x.n === n);
-    if (chosen !== null && f?.span && !f.imported && isEditing()) jumpToOffset(f.span[0]);
+    if (chosen === null || !f?.span || f.imported || !listed || !isEditing()) return;
+    // An edit since (half typed, undone) leaves the list dimmed: its places are not that text's.
+    const span = spanInText(f.span.join(":"), listed.source, getSource());
+    if (span) jumpToOffset(Number.parseInt(span, 10));
   });
 
   return {
@@ -225,15 +231,14 @@ export function mountChecks({
         r = reviewSheetAndWarnings(source, { ...worldOf(files), ...(level === null ? {} : { level }) });
       } catch (err) {
         console.warn("A plan was not checked:", err);
-        clear([FAILED.compiler]);
+        clear([FAILED.review]);
         return svg;
       }
       if ("kind" in r) {
         clear([r.kind === "errors" ? NOT_CHECKED : "No such storey."]);
         return svg;
       }
-      key = keyOf(source, level);
-      keyFiles = files;
+      listed = { source, level, files };
       chosen = null;
       findings = r.sheet.marks.map((m, i) => ({
         n: m.n,

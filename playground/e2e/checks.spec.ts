@@ -6,6 +6,7 @@ import type { buildReviewSheet as BuildReviewSheet } from "../../src/cli/review.
 import { CHECKS_SAMPLE, SAMPLE_GROUP, SAMPLES, sampleSource } from "../src/samples.js";
 import {
   BROKEN_PLAN,
+  countCompiles,
   downloadFromShare,
   enterEdit,
   expectPlanNamed,
@@ -99,6 +100,18 @@ async function turnOn(page: Page) {
   await checksBtn(page).click();
   await expect(checksBtn(page)).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".checks")).toBeVisible();
+}
+
+/**
+ * `waitForPlan` for a visit whose plan does not compile: no drawing comes, so the app is waited for,
+ * and its verdict (and, in edit mode, the editor).
+ */
+async function gotoBroken(page: Page, hash: string, mode: "view" | "edit" = "view") {
+  await page.goto(`/${hash}${mode === "edit" ? "&edit" : ""}`);
+  await expect(page.locator("html[data-booting]")).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.locator("html[data-rendering]")).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator("#status")).toHaveClass(/err/);
+  if (mode === "edit") await expect(page.locator(".cm-content")).toBeVisible();
 }
 
 test.describe("checks", () => {
@@ -359,14 +372,95 @@ test.describe("checks", () => {
   test("the open Checks tab, pressed again, asks for a library that failed to load", async ({ page }) => {
     let down = true;
     await page.route(LIBRARY, (r) => (down ? r.abort() : r.continue()));
-    await gotoEdit(page, await shareHash(KIT));
+    await gotoBroken(page, await shareHash(KIT), "edit");
     await page.locator("#tab-checks").click();
     await expect(page.locator(".checks-list")).toHaveText(LIBRARY_FAILED);
-    await waitForPlan(page);
+    await expect(page.locator("html[data-rendering]")).toHaveCount(0);
     down = false;
     // Nothing has changed but the library: the very same request is not answered from the screen.
     await page.locator("#tab-checks").click();
     await expect(page.locator(".checks-head")).toHaveText(FOUND_NOTHING);
+  });
+
+  test("a plan whose library failed to load is fitted when it is drawn at last", async ({ page }) => {
+    let down = true;
+    await page.route(LIBRARY, (r) => (down ? r.abort() : r.continue()));
+    const place = () => page.locator(".pz-stage").evaluate((s) => (s as HTMLElement).style.transform);
+    await page.goto("/");
+    await waitForPlan(page);
+    const first = await place();
+    await turnOn(page);
+    await pickPlan(page, KIT_LABEL);
+    await expect(page.locator(".checks-list")).toHaveText(LIBRARY_FAILED);
+    down = false;
+    await checksBtn(page).click();
+    await expect(page.locator('.pz-stage svg [data-arch-kind="furniture"]').first()).toBeAttached();
+    await expect.poll(place).not.toBe(first);
+    await expect(page.locator(".pz-stage.pz-glide-base")).toHaveCount(0);
+    const recovered = await place();
+    // Picked again with the library in, it is fitted as any plan is: to the same place.
+    await pickPlan(page, "Studio (1BR)");
+    await expect.poll(place).not.toBe(recovered);
+    await pickPlan(page, KIT_LABEL);
+    await expect.poll(place).toBe(recovered);
+  });
+
+  test("the Checks tab left before a plan lands reviews it when it is opened again", async ({ page }) => {
+    let letGo = () => {};
+    const held = new Promise<void>((resolve) => {
+      letGo = resolve;
+    });
+    await page.route(LIBRARY, async (r) => {
+      await held;
+      await r.continue();
+    });
+    // From a plan with a finding, so its verdict cannot pass for the next one's.
+    await gotoEdit(page, await shareHash(sampleSource(CHECKS_SAMPLE)!));
+    await page.locator("#tab-checks").click();
+    await expect(items(page)).toHaveCount(1);
+    await openGallery(page);
+    await planCard(page, KIT_LABEL).click();
+    await expect(page.locator("html[data-rendering]")).toHaveCount(1);
+    // The debounced render of the same pick rides on it, so nothing else is asked for.
+    await page.waitForTimeout(400);
+    await page.locator("#tab-preview").click();
+    letGo();
+    await waitForPlan(page);
+    await expect(page.locator('.pz-stage svg [data-arch-kind="furniture"]').first()).toBeAttached();
+    await page.locator("#tab-checks").click();
+    await expect(page.locator(".checks-head")).toHaveText(FOUND_NOTHING);
+  });
+
+  test("a knob value that is refused leaves the plan checked, in edit mode too", async ({ page }) => {
+    // parametric indexes `names[i]` for i < COUNT, and names has three entries: COUNT = 4 fails.
+    await gotoEdit(page, await shareHash(readExample("parametric")));
+    await checksBtn(page).click();
+    await expect(overlay(page)).toHaveCount(1);
+    await page.locator("#tab-checks").click();
+    await expect(page.locator(".checks-head")).toHaveText(/: (nothing found|\d+ findings?)$/);
+    const verdict = (await page.locator(".checks-head").textContent())!;
+    await page.locator("#tab-preview").click();
+    const count = page.locator('details.knobs input[type="range"][data-knob="COUNT"]');
+    await count.fill("4");
+    await expect(count).toHaveValue("3");
+    await expect(overlay(page)).toHaveCount(1);
+    await expect(page.locator(".checks")).not.toHaveClass(/checks-pending/);
+    await expect(page.locator(".checks-head")).toHaveText(verdict);
+  });
+
+  test("a finding of a text undone since moves no caret", async ({ page }) => {
+    await gotoBroken(page, await shareHash(BROKEN_PLAN), "edit");
+    await pickPlan(page, CHECKS_SAMPLE);
+    await page.locator("#tab-checks").click();
+    await expect(items(page)).toHaveCount(1);
+    await page.locator(".cm-content").click();
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(page.locator(".checks")).toHaveClass(/checks-pending/);
+    await page.keyboard.press("ControlOrMeta+Home");
+    await expect(page.locator(".cm-activeLine")).toContainText("plan");
+    await items(page).click();
+    await expect(items(page)).toHaveAttribute("aria-current", "true");
+    await expect(page.locator(".cm-activeLine")).toContainText("plan");
   });
 
   test("a library that arrives after another plan was picked changes nothing", async ({ page }) => {
@@ -378,6 +472,7 @@ test.describe("checks", () => {
       await held;
       await r.continue();
     });
+    const compiles = await countCompiles(page);
     await page.goto("/");
     await waitForPlan(page);
     await turnOn(page);
@@ -386,10 +481,18 @@ test.describe("checks", () => {
     await expect(page.locator("html[data-rendering]")).toHaveCount(1);
     await pickPlan(page, CHECKS_SAMPLE);
     await expect(items(page).locator("code")).toHaveText("W_BEDROOM_NO_WINDOW");
+    // Past the pick's own debounced render, so any compile from here is the late plan's.
+    await page.waitForTimeout(400);
+    await compiles.reset();
     const arrived = page.waitForResponse(LIBRARY);
     letGo();
-    await (await arrived).finished();
-    // The library is in: the plan that wants it draws, so its late reply had its chance.
+    // Imported here too, the module is in for the page, and whoever waited for it has run.
+    const url = (await arrived).url();
+    await page.evaluate(async (u) => {
+      await import(u);
+      await new Promise((done) => setTimeout(done, 100));
+    }, url);
+    expect(await compiles()).toBe(0);
     await expect(items(page).locator("code")).toHaveText("W_BEDROOM_NO_WINDOW");
     await expect(page.locator(".pz-stage svg g.pg-checks-tags circle")).toHaveCount(1);
     await pickPlan(page, KIT_LABEL);
@@ -452,8 +555,7 @@ test.describe("checks", () => {
   test("another plan that does not compile, put back by Undo, does not keep the findings on screen", async ({
     page,
   }) => {
-    await page.goto(`/${await shareHash(BROKEN_PLAN)}`);
-    await waitForPlan(page);
+    await gotoBroken(page, await shareHash(BROKEN_PLAN));
     await turnOn(page);
     await pickPlan(page, CHECKS_SAMPLE);
     await expect(items(page)).toHaveCount(1);

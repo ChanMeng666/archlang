@@ -46,8 +46,9 @@ interface KnobsPanelOpts {
   /**
    * Compile and show `source` (in the worker, card MP8); settles with whether it compiled without
    * errors, or null when another request's drawing landed instead (a newer one superseded it).
+   * `back`: the last value that compiled, after one that did not; no release may follow.
    */
-  tryRender: (source: string) => Promise<boolean | null>;
+  tryRender: (source: string, back?: boolean) => Promise<boolean | null>;
   /** Keep `source`, which compiled; `final` when the slider was let go (or stepped by a key). */
   commit: (source: string, final: boolean) => void;
   /** A short status message. */
@@ -282,7 +283,7 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
       // release keeps (the slider may have passed good values on its way here).
       own = before;
       show(name, k.value);
-      void tryRender(before);
+      void tryRender(before, true);
       if (final) {
         keep(before, true);
         // No readout for a value that did not compile; what is kept is the drawing `whole`

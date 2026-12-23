@@ -52,17 +52,55 @@ class El {
     this.children.push(e);
   }
   setAttribute() {}
-  addEventListener() {}
-  querySelector() {
-    return null;
+  /** The click listener, called with a target of the test's own (`press`). */
+  onClick?: (e: { target: unknown }) => void;
+  addEventListener(type: string, fn: (e: { target: unknown }) => void) {
+    if (type === "click") this.onClick = fn;
   }
-  querySelectorAll() {
-    return [];
+  removeAttribute() {}
+  /** The buttons its markup holds, one double each, made again when the markup changes. */
+  private buttons: El[] = [];
+  private parsed = "";
+  parse(): El[] {
+    if (this.parsed === this.innerHTML) return this.buttons;
+    this.parsed = this.innerHTML;
+    this.buttons = [...this.innerHTML.matchAll(/<button [^>]*?(?:data-n="(\d+)"|class="(checks-more)")/g)].map((m) => {
+      const b = new El();
+      if (m[1]) b.dataset.n = m[1];
+      b.className = m[2] ?? "";
+      b.parentElement = new El();
+      return b;
+    });
+    return this.buttons;
+  }
+  /** The stage's group the chosen finding's box is drawn into. */
+  highlight: El | null = null;
+  querySelector(sel: string) {
+    if (sel.includes("pg-checks-hl")) return this.highlight;
+    return sel === ".checks-more" ? (this.parse().find((b) => b.className === "checks-more") ?? null) : null;
+  }
+  querySelectorAll(sel: string) {
+    return sel === "button[data-n]" ? this.parse().filter((b) => b.dataset.n) : [];
   }
 }
 
 let panel: ChecksPanel;
 let el: El;
+let stage: El;
+/** The document in the editor (null: view mode), and where findings put its caret. */
+let text: string | null;
+let jumps: number[];
+/** Press a button of the list: `closest` finds it by the selector its own markup answers to. */
+const press = (b: El) =>
+  el.children[2]!.onClick!({
+    target: {
+      closest: (sel: string) =>
+        (sel === ".checks-more" && b.className === "checks-more") || (sel === "button[data-n]" && b.dataset.n)
+          ? b
+          : null,
+    },
+  });
+const entries = () => el.children[2]!.querySelectorAll("button[data-n]");
 const head = () => el.children[0]!.textContent;
 const list = () => el.children[2]!.innerHTML;
 const count = () => (list().match(/data-n="/g) ?? []).length;
@@ -71,11 +109,15 @@ const FOUND_NOTHING = "Checks · default rules: nothing found";
 beforeEach(() => {
   vi.stubGlobal("document", { createElement: () => new El(), getElementById: () => null });
   const viewport = new El();
+  stage = new El();
+  text = null;
+  jumps = [];
   panel = mountChecks({
     viewport: viewport as unknown as HTMLElement,
-    stage: new El() as unknown as HTMLElement,
-    isEditing: () => false,
-    jumpToOffset: () => {},
+    stage: stage as unknown as HTMLElement,
+    isEditing: () => text !== null,
+    getSource: () => text ?? "",
+    jumpToOffset: (at) => void jumps.push(at),
     lintProfile: () => "",
     openSample: () => {},
   });
@@ -216,9 +258,48 @@ describe("the Checks panel and the drawing's library (RM9.356)", () => {
     const svg = drawing(CLEAN);
     expect(panel.overlay(svg, CLEAN, null, undefined)).toBe(svg);
     expect(count()).toBe(0);
-    expect(list()).toContain("The compiler failed on this plan");
+    // The drawing compiled: it is the check that failed.
+    expect(list()).toContain("The check failed on this plan");
+    expect(list()).not.toContain("compiler");
     failing.on = false;
     panel.overlay(svg, CLEAN, null, undefined);
     expect(head()).toBe(FOUND_NOTHING);
+  });
+
+  it("a finding puts the caret in the text it was found in, never in another", () => {
+    const src = TWO;
+    const at = src.indexOf("room id=r");
+    text = src;
+    panel.overlay(drawing(src), src, 1, undefined);
+    press(entries()[0]!);
+    expect(jumps).toEqual([at]);
+    press(entries()[0]!); // let go: no jump
+    expect(jumps).toEqual([at]);
+    // The same text with the line endings the editor gives it.
+    const crlf = src.replaceAll("\n", "\r\n");
+    panel.overlay(drawing(crlf), crlf, 1, undefined);
+    press(entries()[0]!);
+    expect(jumps).toEqual([at, at]);
+    press(entries()[0]!);
+    // A line half typed above it, or another text put back by an undo: the list is dimmed, and stays put.
+    for (const other of [src.replace("  units mm\n", "  units mm\n  room at (\n"), "plan"]) {
+      panel.overlay(drawing(src), src, 1, undefined);
+      text = other;
+      panel.broken(of(src, 1), []);
+      expect(count()).toBe(1);
+      press(entries()[0]!);
+      expect(jumps).toEqual([at, at]);
+      press(entries()[0]!);
+      text = src;
+    }
+  });
+
+  it("the chosen finding's box leaves the drawing with its list", () => {
+    stage.highlight = new El();
+    panel.overlay(drawing(TWO), TWO, 1, undefined);
+    press(entries()[0]!);
+    expect(stage.highlight.innerHTML).toContain("<rect");
+    panel.broken(undefined, []);
+    expect(stage.highlight.innerHTML).toBe("");
   });
 });
