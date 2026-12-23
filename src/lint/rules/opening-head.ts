@@ -636,8 +636,10 @@ function remedy(
     return slope > to
       ? `raise the roof's \`flat\` to ${to} or more${withMain(to, 0) || `: nothing under that collar is higher than ${mm(collar)} mm`}`
       : `raise the ${whose}'s \`ceiling\`${of} and ${dormer ? "the roof's" : "its"} \`flat\` collar, at ${mm(collar)} mm, together${withMain(to, 0)}`;
-  const top = collar ?? Math.max(...c.by.roof.surfaces!.flatMap((s) => (s.kind === "ceiling" ? s.z : []))) + to - slope;
-  const raise = `raise the ${whose}'s \`${lining ? "ceiling" : "eaves"}\`${of.replace(/,$/, "")}${lining ? withMain(top, to - slope) : ""}`;
+  // By whole millimetres, as the clause is written: a fraction less is not enough for the main roof beside it.
+  const by = Math.ceil(to - slope - VERTEX_EPS);
+  const top = collar ?? Math.max(...c.by.roof.surfaces!.flatMap((s) => (s.kind === "ceiling" ? s.z : []))) + by;
+  const raise = `raise the ${whose}'s \`${lining ? "ceiling" : "eaves"}\`${of.replace(/,$/, "")}${lining ? withMain(top, by) : ""}`;
   return peak >= head ? `move ${ref} to where the ${lining ? "ceiling" : "roof"} is higher, or ${raise}` : raise;
 }
 
