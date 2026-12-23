@@ -178,9 +178,88 @@ describe("roof windows in the built roof", () => {
       { id: "northLight", value: { omitted: "a chimney passes through it" } },
     ]);
     // The slope the window took and the chimney does not is roof again.
-    const slope = (m: Mesh3D) =>
-      m.nodes.filter((n) => n.kind === "roof" && n.extras.element === undefined && n.part !== "plane-1");
+    const slope = (m: Mesh3D) => m.nodes.filter((n) => n.kind === "roof" && n.extras.element === undefined);
     expect(slope(mesh)).toEqual(slope(built(source.replace(/^ *roof_window id=northLight.*$/m, "")).mesh));
+  });
+
+  // Card RM9.440: what a window gives way to, and what comes back when it does.
+  const omitted = (m: Mesh3D) =>
+    m.assumptions.filter((a) => a.rule === "roof-window-omitted").map((a) => [a.id, a.value]);
+  const frames = (m: Mesh3D) => m.assumptions.filter((a) => a.rule === "roof-window-frame-default").length;
+  const roofs = (m: Mesh3D) => m.nodes.filter((n) => n.kind === "roof");
+  /** A stack of two flights' width round (x, y), its walls `t` thick and `height` high. */
+  const stack = (x: number, y: number, height: number, t = 120) =>
+    `wall id=ch partition thickness ${t} height ${height} { (${x - 300},${y - 250}) (${x + 300},${y - 250}) (${x + 300},${y + 250}) (${x - 300},${y + 250}) close }\n`;
+  const more = (source: string, lines: string) => source.replace(/}\s*$/, `${lines}}`);
+  const lessWindow = (source: string, id: string) => source.replace(new RegExp(`^ *roof_window id=${id} .*$`, "m"), "");
+
+  it("gives way to a chimney that stands in it and does not open the roof", () => {
+    // The underside there climbs from 5100 to 6180 mm: a stack that ends between comes into the hole, and no further.
+    for (const [x, y, id, stays] of [
+      [2800, 1900, "northLight", "southLight"],
+      [8700, 6100, "southLight", "northLight"],
+    ] as const)
+      for (const t of [80, 120, 200]) {
+        const source = more(fixture("gable"), stack(x, y, 5500, t));
+        const { mesh } = built(source);
+        expect(mesh.assumptions.some((a) => a.rule === "roof-chimney-closed")).toBe(true);
+        expect(omitted(mesh), `${id}, ${t}`).toEqual([[id, { omitted: "a chimney stands in it" }]]);
+        expect(nodesOf(mesh, "frame").map((n) => n.id)).toEqual([stays]);
+        expect(roofs(mesh)).toEqual(roofs(built(lessWindow(source, id)).mesh));
+      }
+    // One that ends under the slope there leaves the window.
+    const low = built(more(fixture("gable"), stack(2800, 1900, 4900))).mesh;
+    expect(omitted(low)).toEqual([]);
+    expect(roofs(low)).toEqual(roofs(built(fixture("gable")).mesh));
+  });
+
+  it("keeps no default frame when no window is left", () => {
+    const one = lessWindow(fixture("gable"), "southLight");
+    expect(frames(built(one).mesh)).toBe(1);
+    for (const height of [5500, 9000]) expect(frames(built(more(one, stack(2800, 1900, height))).mesh)).toBe(0);
+    expect(frames(built(more(fixture("gable"), stack(2800, 1900, 9000))).mesh)).toBe(1);
+  });
+
+  it("brings back a window that overlapped only one that went, as if that one were not written", () => {
+    const next = (id: string, x: number) => `roof_window id=${id} at (${x},1900) width 1000 length 1600 roof roof_1\n`;
+    for (const height of [5500, 9000]) {
+      const source = more(fixture("gable"), next("b", 3500) + next("c", 4300) + stack(2600, 1900, height));
+      const { mesh } = built(source);
+      expect(omitted(built(more(fixture("gable"), next("b", 3500) + next("c", 4300))).mesh)).toEqual([
+        ["b", { omitted: "overlaps roof window northLight" }],
+      ]);
+      const alone = built(lessWindow(source, "northLight")).mesh;
+      expect(roofs(mesh)).toEqual(roofs(alone));
+      expect(nodesOf(mesh, "glass").map((n) => n.id)).toEqual(["b", "southLight"]);
+      expect(new Map(omitted(mesh) as Array<[string, unknown]>)).toEqual(
+        new Map<string, unknown>([
+          ["northLight", { omitted: height > 5500 ? "a chimney passes through it" : "a chimney stands in it" }],
+          ["c", { omitted: "overlaps roof window b" }],
+        ]),
+      );
+      // One the chimney meets too does not come back, and says the chimney is why.
+      const both = built(more(fixture("gable"), next("b", 3200) + stack(2900, 1900, height))).mesh;
+      expect(nodesOf(both, "glass").map((n) => n.id)).toEqual(["southLight"]);
+      expect(omitted(both).map(([id]) => id)).toEqual(["b", "northLight"]);
+      expect(omitted(both)[0]?.[1]).toEqual(omitted(both)[1]?.[1]);
+    }
+  });
+
+  it("names a window that came back in what a section leaves out", () => {
+    const source = more(
+      fixture("gable"),
+      `roof_window id=b at (3500,1900) width 1000 length 1600 roof roof_1\n${stack(2600, 1900, 9000)}`,
+    );
+    const left = (src: string) => {
+      const r = adaptPlan(src);
+      if (!r.ok) throw new Error(r.refusal.message);
+      const { leftOut } = collectMesh(r.scene);
+      return leftOut
+        .filter((l) => l.kind === "roof")
+        .map((l) => l.key)
+        .sort();
+    };
+    expect(left(source)).toEqual(left(lessWindow(source, "northLight")));
   });
 
   it("leaves the roof closed where the frame leaves no glass", () => {

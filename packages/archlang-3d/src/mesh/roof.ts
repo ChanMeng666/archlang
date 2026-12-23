@@ -713,7 +713,7 @@ export interface StoreyOver {
  *
  * A wall dormer's two sides (card RM9.430) are cheeks as well, against a plane of the same roof. They start at the
  * outer face of the wall its front stands on, and it has no side wall of its own for a lower wall to run on to. One
- * that ends on the line of a wing's eaves stands over the wing's plane there.
+ * that ends on the line of a wing's eaves stands over the wing's plane there, or under it where the wing is higher.
  */
 export function cheekBoards(
   roof: Roof,
@@ -728,6 +728,18 @@ export function cheekBoards(
   const under = (p: RoofPlane): Height => {
     const top = heightOf(p.ring, p.z);
     return (q) => Math.round(top(q)) - ROOF_BUILDUP_MM * MM;
+  };
+  const short = walls.filter((o) => o.top !== undefined);
+  const known = new Map<RoofPlane, Set<unknown>>();
+  /** The walls that end low and have a face along the line the plane's height is measured at; looked for once a plane. */
+  const frontsOf = (p: RoofPlane): Set<unknown> => {
+    const [u, v] = p.datum?.line ?? [];
+    let found = known.get(p);
+    if (!found) {
+      found = new Set(u && v ? short.filter((o) => hasFace(u, v, o.plan)) : []);
+      known.set(p, found);
+    }
+    return found;
   };
   /** One cheek: the lower plane `p`, its line, and the turn of the ring that `a`-`b` goes round, to whose right or left it stands. */
   const cheek = ({ p, a, b, turn }: Cheek): void => {
@@ -797,24 +809,35 @@ export function cheekBoards(
       walls.flatMap((x) => x.plan),
     );
     for (const poly of split?.clear ?? [quad]) board(poly);
-    if (split?.under.length) {
+    // The main roof's own wall can have its corner past the board, between it and the wing's wall.
+    const fronts = dormer ? new Set() : frontsOf(p);
+    if (split && (split.under.length ? short.length : fronts.size)) {
       // From the board on, the main wall has nothing over it but the wing's eaves, as far as the wing's own wall.
       const own = host.wall === undefined ? [] : walls.filter((o) => o.id === host.wall);
       const face = dormer ? null : wallFace(a, b, Math.sign(w), own);
-      const strip = face && { outer: [move(a), move(b), face[1], face[0]] };
-      for (const o of walls) {
-        const { top } = o;
-        if (top === undefined) continue;
+      let strip: Polygon[] | null | undefined = face && [{ outer: [move(a), move(b), face[1], face[0]] }];
+      if (face && !p.dormer) {
+        // The valley runs on past the line's foot: up to it the wing's plane is what is over the wall.
+        const far = wing.ring.reduce((m, q) => Math.max(m, Math.hypot(q[0] - a[0], q[1] - a[1])), len) / len;
+        const on = (q: Pt, f: number): Pt => [
+          Math.round(q[0] + (b[0] - a[0]) * f),
+          Math.round(q[1] + (b[1] - a[1]) * f),
+        ];
+        const band: Polygon = { outer: [on(move(a), -far), on(move(b), far), on(face[1], far), on(face[0], -far)] };
+        strip = cutAt(band, [{ outer: wing.ring }])?.under ?? strip;
+      }
+      for (const o of short) {
+        const top = o.top as number;
         const across = split.under.flatMap((q) => cutAt(q, o.plan)?.under ?? []);
         for (const poly of across) board(poly, top);
-        if (!across.length || strip === null) continue;
+        if ((!across.length && !fronts.has(o)) || strip === null) continue;
         if (!strip) {
-          open = true;
+          if (across.length) open = true;
           continue;
         }
         const rest = walls.flatMap((x) => (x === o ? [] : x.plan));
         // The strip is cut, not the wall: a house's whole wall can have any number of corners.
-        for (const u of cutAt(strip, o.plan)?.under ?? [])
+        for (const u of strip.flatMap((q) => cutAt(q, o.plan)?.under ?? []))
           for (const poly of cutAt(u, rest)?.clear ?? []) board(poly, top);
       }
     }
@@ -828,12 +851,29 @@ export function cheekBoards(
     ),
   );
   own.forEach(cheek);
-  // Where a dormer ends on the line of a wing's eaves the main plane has no edge there: the wing's plane is the lower.
-  for (const [a, b, beside, turn] of dormers.flatMap((d) => sidesLeft(d, own))) {
-    const p = others.flatMap((r) => r.planes ?? []).find((q) => where(beside, q.ring) !== false);
-    if (p) cheek({ p, a, b, turn });
-    else out.left++;
-  }
+  // Where a dormer ends on the line of a wing's eaves the main plane has no edge there: the board stands between the
+  // dormer's plane and the wing's, on the side of the higher, and changes sides where the two cross.
+  for (const d of dormers)
+    for (const [a, b, beside, turn] of sidesLeft(d, own)) {
+      const p = others.flatMap((r) => r.planes ?? []).find((q) => where(beside, q.ring) !== false);
+      if (!p) {
+        out.left++;
+        continue;
+      }
+      const [dormer, wing] = [heightOf(d.ring, d.z), heightOf(p.ring, p.z)];
+      /** How much higher the wing is. */
+      const [ha, hb] = [wing(a) - dormer(a), wing(b) - dormer(b)];
+      const stretch = (u: Pt, v: Pt, over: number): void => {
+        if (Math.hypot(v[0] - u[0], v[1] - u[1]) <= MM) return;
+        cheek(over > 0 ? { p: d, a: v, b: u, turn } : { p, a: u, b: v, turn });
+      };
+      if (Math.min(ha, hb) < -MM && Math.max(ha, hb) > MM) {
+        const t = ha / (ha - hb);
+        const at: Pt = [Math.round(a[0] + (b[0] - a[0]) * t), Math.round(a[1] + (b[1] - a[1]) * t)];
+        stretch(a, at, ha);
+        stretch(at, b, hb);
+      } else stretch(a, b, ha + hb);
+    }
   return out;
 }
 
@@ -885,6 +925,15 @@ function sidesLeft(d: RoofPlane, own: readonly Cheek[]): Array<[Pt, Pt, Pt, numb
     const past = turn > 0 ? MM : -MM;
     return gaps.map(([u, v]): [Pt, Pt, Pt, number] => [point(u), point(v), point((u + v) / 2, past), turn]);
   });
+}
+
+/** Whether a face longer than 1 mm lies in the line through `a` and `b`, to the millimetre. */
+function hasFace(a: Pt, b: Pt, plan: readonly Polygon[]): boolean {
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const off = (q: Pt): number => Math.abs(cross(a, b, q)) / len;
+  return plan.some((q) =>
+    edgesOf(q.outer).some(([u, v]) => Math.hypot(v[0] - u[0], v[1] - u[1]) > MM && off(u) <= MM && off(v) <= MM),
+  );
 }
 
 /**

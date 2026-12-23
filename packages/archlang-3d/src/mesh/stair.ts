@@ -671,9 +671,22 @@ export function stairDetail(
         )
         .map(([fa, fb, fc, fd]): [number, number] => (horizontal ? [fa, fc] : [fb, fd]));
       const free = freeRuns(a0, a1, flightRuns, np);
-      const open = free.filter(([r0, r1]) => {
+      const openAt = ([r0, r1, over]: readonly [number, number, number]): boolean => {
         const m = Math.round((r0 + r1) / 2);
-        return !solidAt(horizontal ? [m, at + dir * p] : [at + dir * p, m], top, `landing ${k}, ${side}`);
+        return !solidAt(horizontal ? [m, at + dir * p] : [at + dir * p, m], over, `landing ${k}, ${side}`);
+      };
+      // Beside a winder landing each tread is asked at its own top; the open ones next to each other are one stretch.
+      const open = free.flatMap(([r0, r1]): Array<[number, number]> => {
+        const parts = piecesAlong(r0, r1);
+        const bare = parts.filter(openAt);
+        if (bare.length === parts.length) return [[r0, r1]];
+        const runs: Array<[number, number]> = [];
+        for (const [q0, q1] of bare) {
+          const last = runs[runs.length - 1];
+          if (last && q0 - last[1] <= 1) last[1] = q1;
+          else runs.push([q0, q1]);
+        }
+        return runs;
       });
       const sideAt = out.sides.length;
       out.sides.push({

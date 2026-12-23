@@ -322,6 +322,54 @@ describe("beside a dormer's side", () => {
       expect(checkShells(mesh).ok).toBe(true);
     }
   });
+
+  it("a side on a wing's eaves line is closed up to the wing's roof where that is the higher", () => {
+    // Card RM9.440. The two undersides cross on the way in for the first and the last.
+    for (const t of [200, 300, 400])
+      for (const [eaves, pitch, wing, slope] of [
+        [2100, 10, 3000, 40],
+        [2100, 10, 2600, 30],
+        [2600, 30, 2900, 10],
+      ] as const)
+        for (const [name, turn] of TURNS) {
+          const along = (v: number): number => turn(v, 0)[0] + turn(v, 0)[1] + 0;
+          const side = 5500 - t / 2;
+          const src = turnedPlan(
+            attic(`wall id=wg exterior thickness ${t} { (6000,7000) (9000,7000) (9000,10000) (6000,10000) close }
+    ${GABLE.replace(" ceiling 1500", "")} dormer down 1000 ${side} eaves ${eaves} pitch ${pitch}
+    roof overhang 500 wall wg ridge y pitch ${slope} eaves ${wing}`).replace("thickness 300", `thickness ${t}`),
+            turn,
+          ).replace(/dormer (\w+) (\d+) (\d+)/, (_, way, from, to) => {
+            const [a, b] = [along(Number(from)), along(Number(to))].sort((m, n) => m - n);
+            return `dormer ${way} ${a} (${b})`;
+          });
+          const scene = sceneOf(src);
+          const mesh = buildMesh(scene);
+          const planes = scene.levels[0]!.roofs.flatMap((r) => r.planes ?? []);
+          const under = (x: number, y: number): number => {
+            const q = turn(x, y).map((v) => v * 1000) as [number, number];
+            return (
+              Math.max(...planes.filter((p) => where(q, p.ring) === true).map((p) => heightOf(p.ring, p.z)(q))) -
+              150_000
+            );
+          };
+          const solids = mesh.nodes.filter((n) => n.kind === "wall" || n.kind === "roof").flatMap((n) => n.shells);
+          for (let y = 5500; y < 7000 - t / 2; y += 45) {
+            const [lo, hi] = [under(side - 1, y), under(side + 1, y)].sort((a, b) => a - b) as [number, number];
+            if (!(hi - lo > 30_000)) continue;
+            for (const f of [0.1, 0.5, 0.9])
+              expect(
+                [side - 10, side + 10].some((x) => {
+                  const [px, py] = turn(x, y);
+                  return solids.some((s) => inside(s, [px * 1000, lo + (hi - lo) * f, py * 1000]));
+                }),
+                `${name}, ${t} thick, eaves ${eaves} and ${wing}, y ${y}, ${f}`,
+              ).toBe(true);
+          }
+          expect(rows(mesh, "roof-cheek-board-default").map((a) => a.value)).toEqual([{ thickness_mm: 25 }]);
+          expect(checkShells(mesh).ok).toBe(true);
+        }
+  }, 30_000);
 });
 
 describe("the roof plan", () => {

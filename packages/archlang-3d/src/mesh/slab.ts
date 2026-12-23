@@ -125,7 +125,7 @@ export function unionRing(rects: readonly Rect[]): Pt[] | null {
   });
 }
 
-const boxOf = (r: readonly Pt[]): Rect =>
+export const boxOf = (r: readonly Pt[]): Rect =>
   r.reduce<Rect>(
     ([x0, y0, x1, y1], [x, y]) => [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)],
     [Infinity, Infinity, -Infinity, -Infinity],
@@ -908,4 +908,90 @@ export function overWall(
     });
   }
   return paid ? out : undefined;
+}
+
+/** A piece longer than this many times its wall's thickness, corner to corner, is a stretch of wall, not a post. */
+export const POST_REACH = 3;
+/** How far (µm) a piece reaches, corner to corner of its box. */
+export const extentOf = ({ outer }: Polygon): number => {
+  const [x0, y0, x1, y1] = boxOf(outer);
+  return Math.hypot(x1 - x0, y1 - y0);
+};
+/** Edges less than this apart in direction (as a sine) run the same way: the two faces of a wall, a curved one's too. */
+const SAME_WAY = 0.2;
+/** Points this near (µm) are one corner: each piece's own was rounded. */
+const SAME_POINT_UM = 5;
+
+/** What of the walls that take their height from the storey is clear of the storey above, and what of them stays down. */
+export interface ClearWall {
+  plan: readonly Polygon[];
+  thickness: number;
+  down: readonly Polygon[];
+  free: readonly Polygon[];
+}
+
+/**
+ * Whether `piece`, one of a wall's `free` pieces, would stand up alone past the storey above: a post at a corner of
+ * the storey above, where its two walls are cut off square and the wall below turns round them. With the free pieces
+ * it adjoins it is small, all of the walls round it stays down, and it is not the last of a wall that ends past the
+ * storey above: that meets the part under it along one line, from the one face to the other. `walls` are those near
+ * it, its own first. `pay` is asked before each reading of their edges with the number of them; once it refuses,
+ * nothing is a post.
+ */
+export function isPost(piece: Polygon, walls: readonly ClearWall[], pay: (n: number) => boolean): boolean {
+  const reach = POST_REACH * (walls[0]?.thickness ?? 0);
+  const near = (ps: readonly Polygon[]): Polygon[] => {
+    const [x0, y0, x1, y1] = boxOf(piece.outer);
+    return ps.filter(({ outer }) => {
+      const b = boxOf(outer);
+      return b[0] <= x1 + reach && b[2] >= x0 - reach && b[1] <= y1 + reach && b[3] >= y0 - reach;
+    });
+  };
+  if (extentOf(piece) > reach) return false;
+  if (!pay(walls.reduce((n, w) => n + w.plan.length + w.down.length + w.free.length, 0))) return false;
+  const here = walls.map((w) => ({ plan: near(w.plan), down: near(w.down), free: near(w.free) }));
+  const ringsOf = (p: Polygon): Ring3[] => [p.outer, ...(p.holes ?? [])];
+  const cutters = here.flatMap((w) => [...w.plan, ...w.down, ...w.free].flatMap(ringsOf)).flatMap(edgesOf);
+  const within = (q: Pt, p: Polygon): boolean =>
+    where(q, p.outer) !== false && !(p.holes ?? []).some((h) => where(q, h) === true);
+  const way = ([a, b]: readonly [Pt, Pt]): Pt => {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+  };
+  const apart = (a: Pt, b: Pt): boolean => Math.abs(a[0] * b[1] - a[1] * b[0]) > SAME_WAY;
+  /** The edges of the group along a wall that stays down, and those on the walls' outer faces. */
+  const [joint, faces]: [Array<readonly [Pt, Pt]>, Array<readonly [Pt, Pt]>] = [[], []];
+  const group = new Set([piece]);
+  for (const own of group) {
+    if (own.holes?.length) return false;
+    const turn = Math.sign(area2(own.outer));
+    for (const e of edgesOf(own.outer)) {
+      if (!pay(cutters.length)) return false;
+      const [dx, dy] = way(e);
+      const beside = stretches(e[0], e[1], cutters).map(
+        (m): Pt => [m[0] + dy * turn * BESIDE_UM, m[1] - dx * turn * BESIDE_UM],
+      );
+      if (!pay(beside.length * cutters.length)) return false;
+      let [joined, bare] = [false, false];
+      for (const q of beside) {
+        if (!here.some((w) => w.plan.some((p) => within(q, p)))) bare = true;
+        else if (here.some((w) => w.down.some((p) => within(q, p)) && w.plan.some((p) => within(q, p)))) joined = true;
+        else {
+          const next = here.flatMap((w) => w.free).find((p) => within(q, p));
+          if (!next) return false;
+          group.add(next);
+        }
+      }
+      if (joined) joint.push(e);
+      if (bare) faces.push(e);
+    }
+    if (extentOf({ outer: [...group].flatMap((p) => p.outer) }) > reach) return false;
+  }
+  const [first] = joint;
+  if (!first) return false;
+  if (joint.some((e) => apart(way(e), way(first)))) return true;
+  // All along one line: the faces that end on it are the two of a wall that ends here, or meet at its corner.
+  const near5 = (a: Pt, b: Pt): boolean => Math.hypot(a[0] - b[0], a[1] - b[1]) <= SAME_POINT_UM;
+  const ends = faces.filter((f) => joint.some((j) => f.some((p) => j.some((q) => near5(p, q))))).map(way);
+  return ends.some((d) => apart(d, ends[0] as Pt));
 }
