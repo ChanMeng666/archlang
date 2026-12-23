@@ -11,19 +11,23 @@ import { describe, expect, it } from "vitest";
 import { countAnalysisSteps } from "../src/analysis-steps.js";
 import { resolvePlan } from "../src/analyze.js";
 import { chargeSteps, MAX_EVAL_STEPS } from "../src/expr.js";
-import { lintWithCoverage } from "../src/index.js";
+import type { Diagnostic } from "../src/diagnostics.js";
+import { lint, lintWithCoverage } from "../src/index.js";
 import { buildLintContext } from "../src/lint/context.js";
 import { coverageLine, SKIP_WHY } from "../src/lint/coverage.js";
 import { MAX_LINT_PLAN_STEPS, meterStorey, storeyAllowance } from "../src/lint/plan-steps.js";
 import { roofsAbove } from "../src/lint/roofs-above.js";
+import { faceWork } from "../src/lint/rules/enclosure.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";
+import { roomPastRoofMetered } from "../src/lint/rules/room-past-roof.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import { lintStoreys } from "../src/lint/storeys.js";
 import { NULL_WORLD, type World } from "../src/world.js";
 import { corpusFiles } from "./helpers/corpus.js";
 import { sha256 } from "./helpers/digest.js";
 import { worldFor } from "./helpers/world.js";
-import { LOW_ATTIC } from "./tables/roof-storeys-plans.js";
+import { ringed } from "./tables/room-past-roof-plans.js";
+import { LOW_ATTIC, SECTION_ATTIC, STAIRS_ATTIC, WING_ATTIC } from "./tables/roof-storeys-plans.js";
 import { defect } from "./tables/stair-transfer-plans.js";
 
 const levels = (n: number, body: (k: number) => string, before = ""): string =>
@@ -83,14 +87,20 @@ const flats10 = (): string =>
   }\n`,
   );
 
-/** Every rule over every storey, the plan's total starting at `left`: what it spent, and the rules it stopped. */
-function run(src: string, world: World = NULL_WORLD, left = MAX_LINT_PLAN_STEPS): { spent: number; stopped: string[] } {
+/** Every rule over every storey, the plan's total starting at `left`: what it spent, the rules it stopped, and
+ *  what they reported. */
+function run(
+  src: string,
+  world: World = NULL_WORLD,
+  left = MAX_LINT_PLAN_STEPS,
+): { spent: number; stopped: string[]; found: Diagnostic[] } {
   const { ir, levels: storeys, plan } = resolvePlan(src, { world });
   const read = lintStoreys(ir!, storeys, DEFAULT_RULESET.tolMm, { plan, roofs: roofsAbove });
   const total = read[0]!.building?.planSteps;
-  if (!total) return { spent: 0, stopped: [] };
+  if (!total) return { spent: 0, stopped: [], found: [] };
   total.left = left;
   const stopped = new Set<string>();
+  const found: Diagnostic[] = [];
   for (const s of read) {
     let rule = "";
     const ctx = buildLintContext(s.ir, DEFAULT_RULESET, LINT_RULES, s.building, (reason) => {
@@ -98,10 +108,10 @@ function run(src: string, world: World = NULL_WORLD, left = MAX_LINT_PLAN_STEPS)
     });
     for (const r of LINT_RULES) {
       rule = r.name;
-      r.check(ctx);
+      found.push(...r.check(ctx));
     }
   }
-  return { spent: left - total.left, stopped: [...stopped] };
+  return { spent: left - total.left, stopped: [...stopped], found };
 }
 
 describe("the plan's total of lint steps", () => {
@@ -204,6 +214,7 @@ describe("every rule that draws on the total says so when it is spent", () => {
       [defect, NULL_WORLD],
       [roofs, NULL_WORLD],
       [LOW_ATTIC, NULL_WORLD],
+      [STAIRS_ATTIC, NULL_WORLD],
     ];
     const stopped = new Set<string>();
     for (const [src, world] of plans) {
@@ -226,6 +237,145 @@ describe("every rule that draws on the total says so when it is spent", () => {
   }, 30_000);
 });
 
+/** The storeys of `src`, 2 and 3, as 12 and 13 over four storeys that spend the plan's total. */
+const overRows = (src: string): string => {
+  const body = src
+    .slice(src.indexOf("  level 2 "))
+    .replace("  level 2 ", "  level 12 ")
+    .replace("  level 3 ", "  level 13 ");
+  return levels(4, () => rows(300)).replace(/\n}\n$/, () => `\n${body}`);
+};
+
+describe("storeys above the ones that spent the total", () => {
+  it("call no exterior ring open that the roof below may close", () => {
+    for (const attic of [LOW_ATTIC, SECTION_ATTIC, STAIRS_ATTIC, WING_ATTIC]) {
+      expect(run(attic, NULL_WORLD, 0).stopped).toContain("exterior-ring-open");
+      for (const left of [0, 1, 5, 20, 60, 200, MAX_LINT_PLAN_STEPS])
+        expect(run(attic, NULL_WORLD, left).found.filter((d) => d.code === "W_EXTERIOR_RING_OPEN")).toEqual([]);
+    }
+    const src = overRows(LOW_ATTIC);
+    const first = lintWithCoverage(src);
+    expect(first.diagnostics.filter((d) => d.code === "W_EXTERIOR_RING_OPEN")).toEqual([]);
+    expect(first.diagnostics.some((d) => d.level === 13)).toBe(true);
+    const cut = first.coverage!.families.flatMap((f) => f.skipped ?? []).filter((s) => s.reason === "plan-budget");
+    expect(cut.flatMap((s) => s.codes!)).toContain("W_BOUNDARY_NO_WALL");
+    // Linted again, also after another ruleset has read the same resolved plan: the same answer.
+    lint(src, { profile: "accessibility-advisory" });
+    const again = lintWithCoverage(src);
+    expect(again.diagnostics).toEqual(first.diagnostics);
+    expect(again.coverage).toEqual(first.coverage);
+  }, 60_000);
+
+  it("still call one open where no roof can reach, and still judge the floor there", () => {
+    // Storey 1 has written heights below it and no roof anywhere; its shell is open, and so is half its floor.
+    const src = `plan "P" {
+  units mm
+  level 0 height 2600 {
+    room at (0,0) size 9000x7000
+  }
+  level 1 height 2600 {
+    wall id=u exterior thickness 200 { (9000,0) (0,0) (0,7000) (9000,7000) }
+    room at (0,0) size 9000x7000
+  }
+  level 2 height 2600 {
+    wall id=c exterior thickness 200 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+    room at (0,0) size 4000x7000
+    door at (2000,0) width 900
+  }
+}
+`;
+    const codes = (left: number) =>
+      run(src, NULL_WORLD, left)
+        .found.map((d) => d.code)
+        .filter((c) => c === "W_EXTERIOR_RING_OPEN" || c === "W_FLOOR_UNASSIGNED");
+    expect(codes(MAX_LINT_PLAN_STEPS)).toEqual(["W_EXTERIOR_RING_OPEN", "W_FLOOR_UNASSIGNED"]);
+    expect(codes(0)).toEqual(["W_EXTERIOR_RING_OPEN", "W_FLOOR_UNASSIGNED"]);
+    expect(run(src, NULL_WORLD, 0).stopped).not.toContain("room-past-roof");
+  });
+
+  it("keep no walled faces read without the roofs for a later run", () => {
+    const { ir, levels: storeys, plan } = resolvePlan(LOW_ATTIC);
+    const work = (left: number) => {
+      const { building } = lintStoreys(ir!, storeys, DEFAULT_RULESET.tolMm, { plan, roofs: roofsAbove })[0]!;
+      building!.planSteps!.left = left;
+      // The lower storey's walls close, so it has faces; its context is handed the attic's roofs.
+      const roofs = lintStoreys(ir!, storeys, DEFAULT_RULESET.tolMm, { plan, roofs: roofsAbove })[1]!.building!;
+      roofs.planSteps!.left = left;
+      return buildLintContext(storeys[0]!.ir, DEFAULT_RULESET, LINT_RULES, { ...building!, roofs: roofs.roofs! });
+    };
+    const cut = work(0);
+    const short = faceWork(cut);
+    expect(short).not.toBeNull();
+    // One reading a context, and none of it left for a context that knows the roofs, or the other way round.
+    expect(faceWork(cut)).toBe(short);
+    const whole = faceWork(work(MAX_LINT_PLAN_STEPS));
+    expect(whole).not.toBe(short);
+    expect(faceWork(work(MAX_LINT_PLAN_STEPS))).toBe(whole);
+    expect(faceWork(work(0))).not.toBe(whole);
+  });
+
+  it("offer no fix whose check the total has no room for, and keep its warning", () => {
+    const src = ringed("at (0,0) size 9000x7000");
+    const past = (left: number) => {
+      const { ir, levels: storeys, plan } = resolvePlan(src);
+      const { building } = lintStoreys(ir!, storeys, DEFAULT_RULESET.tolMm, { plan, roofs: roofsAbove })[1]!;
+      const skips: string[] = [];
+      const ctx = buildLintContext(storeys[1]!.ir, DEFAULT_RULESET, LINT_RULES, building, (r) => skips.push(r));
+      // The roofs are read already; `left` is for the rooms and for the fixes' check.
+      building!.roofs!();
+      building!.planSteps!.left = left;
+      const found = roomPastRoofMetered(ctx, 0);
+      return { fixes: found.map((d) => d.fixes?.length ?? 0), skips, spent: left - building!.planSteps!.left };
+    };
+    const { spent, fixes } = past(MAX_LINT_PLAN_STEPS);
+    expect(fixes).toEqual([1]);
+    expect(past(spent)).toEqual({ fixes: [1], skips: [], spent });
+    expect(past(spent - 1)).toMatchObject({ fixes: [0], skips: [] });
+  });
+});
+
+/** Six storeys: on 2 to 5 the stair rule asks for more than a storey's steps in one charge and is refused; 6 has two
+ *  bedrooms with no wall between them. */
+const refusedTower = (): string => {
+  const shell = "wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,8000) (0,8000) close }";
+  const x = (k: number) => (k % 2 ? 1000 : 2500);
+  const hall = 'room id=h at (100,100) size 7800x7800 label "Landing" uses hall';
+  const mid = (k: number) => `level ${k} { ${shell}
+    ${hall}
+    pins()
+    stair id=s${k - 1} at (${x(k - 1)},3000) size 1000x3000 dir down
+    void id=v at (${x(k - 1)},3000) size 1000x3000
+    stair id=s${k} at (${x(k)},3000) size 1000x3000 dir up
+  }`;
+  return `plan "Tower" {
+  units mm
+  component pins() { for i in 0..135 { wall partition thickness 1 { (4000+i*15,300+i*10) (4000+i*15,3000+i*10) } } }
+  level 1 { ${shell}
+    ${hall}
+    door at (6000,8000) width 1000 wall w
+    stair id=s1 at (1000,3000) size 1000x3000 dir up
+  }
+  ${[2, 3, 4, 5].map(mid).join("\n  ")}
+  level 6 { ${shell}
+    void id=v at (${x(5)},3000) size 1000x3000
+    stair id=s5 at (${x(5)},3000) size 1000x3000 dir down
+    room id=a at (100,100) size 3900x7800 label "A" uses bedroom
+    room id=b at (4000,100) size 3900x7800 label "B" uses bedroom
+  }
+}
+`;
+};
+
+describe("work a meter refused", () => {
+  it("is not paid by the plan: four storeys refused a grid leave the rest of the building judged", () => {
+    const { diagnostics, coverage } = lintWithCoverage(refusedTower());
+    expect(diagnostics.filter((d) => d.code === "W_BOUNDARY_NO_WALL").map((d) => d.level)).toEqual([6]);
+    const skips = coverage!.families.flatMap((f) => f.skipped ?? []);
+    expect(skips.find((s) => s.reason === "stair-budget")?.levels).toEqual([2, 3, 4, 5]);
+    expect(skips.some((s) => s.reason === "plan-budget")).toBe(false);
+  }, 30_000);
+});
+
 describe("which count stops a rule", () => {
   const spend = (n: number) => () => {
     for (let i = 0; i < n; i++) chargeSteps(1);
@@ -242,6 +392,24 @@ describe("which count stops a rule", () => {
     const seen = countAnalysisSteps(() => meterStorey(over, 0, spend(101)));
     expect(seen).toEqual({ value: { stop: "plan-budget", spent: 100 }, steps: 100 });
     expect(over.left).toBe(0);
+  });
+
+  it("only what ran before a large charge is paid, and a charge past the storey's meter is the storey's", () => {
+    const large = (n: number) => () => {
+      chargeSteps(30);
+      chargeSteps(n);
+    };
+    const plan = { left: 100 };
+    expect(meterStorey(plan, 0, large(71)).stop).toBe("plan-budget");
+    expect(plan.left).toBe(70);
+    expect(meterStorey(plan, 0, large(MAX_EVAL_STEPS)).stop).toBe("budget");
+    expect(plan.left).toBe(40);
+    expect(meterStorey(plan, 0, large(10)).stop).toBeUndefined();
+    expect(plan.left).toBe(0);
+    // The analysis tally keeps counting a stopped run as all it had left (`reroll()` charges by it).
+    const whole = { left: MAX_LINT_PLAN_STEPS };
+    expect(countAnalysisSteps(() => meterStorey(whole, 0, large(MAX_EVAL_STEPS))).steps).toBe(MAX_EVAL_STEPS);
+    expect(whole.left).toBe(MAX_LINT_PLAN_STEPS - 30);
   });
 
   it("the storey's meter when both have the same left, or there is no total", () => {

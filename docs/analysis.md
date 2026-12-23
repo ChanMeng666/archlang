@@ -1212,7 +1212,7 @@ coordinates in `net_floor_rings` are not rounded.
 | Key | Holds |
 |-----|-------|
 | `walls[]` | per wall category, sorted by name: `count`, `length_centreline_mm`, `length_face_mm`, and `face_area_before_openings_m2` when the plan authors a height |
-| `faces_omitted` | present only when the storey's face lengths are not measured: `too-many-edges` or `too-much-work` (the caps below), or `plan-budget` (the storey's net-area total was spent first) |
+| `faces_omitted` | present only when the storey's face lengths are not measured: `too-many-edges` or `too-much-work` (the caps below), or `plan-budget` (the storey's net-area total was spent first; not the total of `lint()`'s [coverage reason](#coverage-what-lint-did-not-check) of that name) |
 | `rooms[]` | per room, in source order: `perimeter_centreline_mm`, `perimeter_net_mm`, `area_net_m2` (the room's `net_area_m2`), and on request `net_floor_rings` or `net_floor_rings_omitted` (below) |
 | `floor_area_net_m2` | the storey's `totals.net_floor_area_m2` |
 | `waste_pct`, `floor_area_with_waste_m2` | only when a waste percentage is passed (`--waste <pct>`, 0 to 100); never a default |
@@ -1279,7 +1279,7 @@ with more than 8,000 band edges, or whose walk would cost more than net area's w
 caps has no `perimeter_net_mm`. Both are charged to the storey's net-area total (the one
 `net_area_m2` is held to), after every room's area and the faces last: past it a room has no
 `perimeter_net_mm` and the storey reports `faces_omitted: "plan-budget"`, so the walls never take
-a room's share. No shipped plan comes near either.
+a room's share. (`lint()`'s coverage reason `plan-budget` is another total: the steps of its rules over all storeys.) No shipped plan comes near either.
 
 `archlang takeoff plan.arch --format csv|md [--waste <pct>]` adds `area_centreline_m2` to each quantity room, from the same storey’s `rooms[].area_m2`, and writes the result as a table (Markdown by default). The CSV has one row per figure. Its first six columns are
 `level,section,item,width_mm,field,value`. A multi-storey
@@ -1957,8 +1957,8 @@ The fix ends the room at the next whole millimetre inside the line, or the next 
   could stand on in no room;
 - the cuts offered on one walled face of the storey would together, with the floor already in no room, raise
   `W_FLOOR_UNASSIGNED` there, by the share the rooms cover or by a piece a person could stand in: then none of
-  them is offered, since fixes are applied together. Nor is any where the storey's step budget has no room for
-  measuring that face; the warnings stay, and no room goes unread for it;
+  them is offered, since fixes are applied together. Nor is any where the storey's step budget, or what is left of the
+  [plan's total](#coverage-what-lint-did-not-check), has no room for measuring that face; the warnings stay, and no room goes unread for it;
 - it is a bath or WC, whose new edge would have no wall;
 - a door, window, opening, stair (with its landing), void or piece of furniture stands on the removed floor or
   on its edge;
@@ -1970,8 +1970,8 @@ Walls, columns, outdoor surfaces and written `dim`s stay where they are. The fix
 left between the new edge and a piece of furniture, nor the areas and widths a residential-advisory profile
 asks for. A room with a curved edge is a
 `curved-room-under-roof` skip, one under two roofs of the same storey `overlapping-roofs`, and the rooms left
-when the step budget runs out `roof-line-budget`; on a storey whose roofs alone pass it, `W_FLOOR_UNASSIGNED`
-files that skip too, since it does not know which floor has headroom.
+when the step budget runs out `roof-line-budget` (`plan-budget` when it was the total of the whole plan); on a
+storey whose roofs alone pass either, `W_FLOOR_UNASSIGNED` files that skip too, since it does not know which floor has headroom.
 
 **A roof closes the exterior ring.** `W_EXTERIOR_RING_OPEN` names the gaps between exterior walls that stand
 on a room and close nothing. An attic's gables end at the eaves with no wall to meet, because the roof comes
@@ -1996,7 +1996,8 @@ end stops short of its nearest line gives the distance when the wall as drawn st
 "the end at (0, 2552) stops 1000.3 mm inside it", measured from the wall's last point. An end further in is given
 none, and neither is the edge of a hole where the wall runs away from the line. Only this warning reads the line as a wall:
 `describe()` still says `no-closed-exterior-ring`, and no area changes. A budget that runs out
-(`roof-line-budget`, `enclosure-budget`) is a coverage skip, and then no warning is dropped.
+(`roof-line-budget`, `enclosure-budget`) is a coverage skip, and then no warning is dropped. Where the total of
+the whole plan ran out first (`plan-budget`), the storey's gaps are not reported, since the roof may close them.
 
 **No warning does not mean the storey is closed.** The check pairs the free ends of exterior walls that could
 make a ring. Exterior walls that all lie on one straight line could not, as a lean-to's wall or a boundary wall
@@ -2153,6 +2154,10 @@ If no stair arrives under a lower storey's roof, the roof rule has nothing to me
 files no skip. Coverage counts that rule as having run. The listed reasons say why
 the other checks were skipped.
 
+An entry gives its `reason` and `why`, and what it applies to: `rooms`, `roomIds` and `level` for
+rooms, `levels` for whole storeys, `cap` for the limit an `enclosure-budget` skip met, and `codes` for
+the warnings a `plan-budget` skip left unfinished on those `levels`.
+
 A skip names its rooms the way a message does,
 by label, with the ids in `roomIds`; an id appears in the names only where a room has no
 label, as in every lint message. The reasons:
@@ -2186,7 +2191,7 @@ label, as in every lint message. The reasons:
 | `curved-room-under-roof` | enclosure checks | a round room, or one with a curved edge, stands under the roof of a storey below that meets its floor: `W_ROOM_PAST_ROOF` does not measure how far past the line it goes |
 | `overlapping-roofs` | enclosure checks | two roofs of one storey below stand over the same floor of a room, so which of them is its ceiling is not known and `W_ROOM_PAST_ROOF` judges neither |
 | `roof-line-budget` | enclosure checks | reading the roofs of the storeys below against this floor, or the rooms against their lines, passed the step budget: `W_ROOM_PAST_ROOF` does not judge the rooms not yet read, `W_FLOOR_UNASSIGNED` nothing on the storey when the roofs themselves passed it, and `W_EXTERIOR_RING_OPEN` drops no warning; filed by the stair checks too, when the stairs under those roofs were not read |
-| `plan-budget` | enclosure, opening, outdoor and stair checks | the storeys of the plan together took the steps one `lint()` run may spend, so the rule that raises the listed `codes` did not finish the listed `levels`. What it had found stands; past the total `W_EXTERIOR_RING_OPEN` drops no warning. |
+| `plan-budget` | enclosure, opening, outdoor and stair checks | the storeys of the plan together took the steps one `lint()` run may spend, so the rule that raises the listed `codes` did not finish the listed `levels`. What it had found stands. A storey that a lower storey's roof could close gets no `W_EXTERIOR_RING_OPEN` when that roof was not read. Not the `plan-budget` of `faces_omitted`, which is a storey's net-area total |
 | `stair-roof-unclear` | stair checks | a stair arrives where two roofs of the storeys below stand over it, or some of it has no single roof over it (outside the roof's ring, by another roof's eaves, or under another roof): `W_STAIR_PAST_ROOF` and `W_STAIR_HEADROOM_LOW` do not judge it |
 
 Two more reasons are reserved for families that do not exist yet: `no-brief` and

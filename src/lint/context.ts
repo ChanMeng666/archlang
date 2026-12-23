@@ -123,8 +123,8 @@ export interface BuildingContext {
    * The roofs of the storeys below carried up onto THIS one (`src/analyze/carried-roof.ts`, the record the
    * clear-height facts read), or `undefined` when none is. Read once, at the first call, under a step meter
    * of its own; `"budget"` past it, `"plan-budget"` when the plan's total stopped it, and then nothing is
-   * known of them. Absent on the lowest storey and on a single-storey plan. In a context built without {@link RoofReader} (`describe()`'s, `repair`'s) it throws:
-   * no rule that reads it runs there.
+   * known of them. Absent on the lowest storey and on a single-storey plan. In a context built without
+   * {@link RoofReader} (`describe()`'s, `repair`'s) it throws: no rule that reads it runs there.
    */
   roofs?: () => RoofsAbove | StepStop | undefined;
   /** What the author wrote for THIS storey: its `level` block's statements and the plan's shared ones.

@@ -34,21 +34,23 @@ export interface PlanSteps {
 /** Which count stopped a rule: the storey's own meter, or the whole plan's total. */
 export type StepStop = "budget" | "plan-budget";
 
-/** What {@link meterStorey} ran: the value when `fn` finished, else what stopped it, and the steps spent. */
+/** What {@link meterStorey} ran: the value when `fn` finished, else what stopped it, and the steps noted. */
 export type StoreyRun<T> = { value: T; stop?: undefined; spent: number } | { stop: StepStop; spent: number };
 
 /**
  * Run `fn` under a storey meter starting at `used` steps, or nearer its limit when `plan` has less
- * left than the storey does. What it spent (never the charge that crossed, whose work did not run) is
- * taken off `plan` and noted to the analysis tally.
+ * left than the storey does. `plan` pays for the work that ran, never for the charge that crossed: a rule may
+ * reserve millions of steps in one charge and be refused. The analysis tally, and `spent`, count a stopped run as
+ * all it had left, as every rule did before the total, so what `reroll()` charges a proof does not move.
+ * A charge neither count has room for is the storey's (`"budget"`), as in {@link storeyAllowance}.
  */
 export function meterStorey<T>(plan: PlanSteps | undefined, used: number, fn: () => T): StoreyRun<T> {
   const start = plan ? Math.max(used, MAX_EVAL_STEPS - plan.left) : used;
   const run = withStepMeter(start, fn);
   const spent = Math.min(run.used, MAX_EVAL_STEPS) - start;
-  if (plan) plan.left -= spent;
+  if (plan) plan.left -= ("signal" in run ? run.signal.before : run.used) - start;
   noteAnalysisSteps(spent);
-  if ("signal" in run) return { stop: start > used ? "plan-budget" : "budget", spent };
+  if ("signal" in run) return { stop: run.used - start + used > MAX_EVAL_STEPS ? "budget" : "plan-budget", spent };
   return { value: run.value, spent };
 }
 

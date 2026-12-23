@@ -740,14 +740,17 @@ const CAP_OF: Readonly<Record<WallFacesRefused["refused"], EnclosureBudgetCap>> 
   "too-many-candidate-tests": "point-tests",
 };
 
-/** The faces of a storey, computed once per resolved plan and shared by both rules. */
-const FACES = new WeakMap<ResolvedPlan, WallFaces | WallFacesRefused | null>();
+/** The faces of a storey, computed once per resolved plan and shared by both rules. What the plan's total leaves
+ *  unread follows from the ruleset and not from the plan alone, so a reading without the roofs it stopped is kept
+ *  for its own context only. */
+const FACES = new WeakMap<ResolvedPlan | LintContext, WallFaces | WallFacesRefused | null>();
 const readFaces = (ctx: LintContext): WallFaces | WallFacesRefused | null => {
-  const ir = ctx.ir;
+  const { ir } = ctx;
+  const key = ctx.building.roofs?.() === "plan-budget" ? ctx : ir;
   // The budget is charged against everything the two rules will measure: the cover each face is
   // measured against (rooms, surfaces, voids, runs) and the rooms measured against the faces.
-  if (!FACES.has(ir)) FACES.set(ir, wallFaces(ir.walls, [...ctx.rooms, ...nonRoomCover(ctx)], ctx.rooms));
-  return FACES.get(ir) ?? null;
+  if (!FACES.has(key)) FACES.set(key, wallFaces(ir.walls, [...ctx.rooms, ...nonRoomCover(ctx)], ctx.rooms));
+  return FACES.get(key) ?? null;
 };
 /** The point tests the storey's faces have cost so far, or null with no faces.
  *
@@ -1587,7 +1590,8 @@ function roofWords(
  * An end between two such enclosed rooms, with no open-air ground on its wall's line, is then internal and
  * needs no roof contact
  * ({@link ringByRoof}); else every warning stays, and says how far an end stops inside the line. Where the roofs
- * or the second reading of the walls pass their budget nothing is dropped, and the coverage report says so.
+ * or the second reading of the walls pass the storey's budget nothing is dropped; where the plan's total stopped them
+ * no gap of the storey is reported. The coverage report says so.
  *
  * One warning per gap, in source order, on the wall the gap's earlier end belongs to (one end with
  * no other end to pair it is named alone). The gap is quoted between centreline ends, the points
@@ -1633,7 +1637,13 @@ export const exteriorRingOpen: LintRule = {
     if (gaps.length + alone.length === 0) return [];
 
     const met = ringByRoof(ctx, read);
-    if (typeof met === "string") ctx.skip(met === "budget" ? "roof-line-budget" : met);
+    // The storeys below spent the plan's total, on whatever they hold: which gaps the roof closes is not known, so
+    // none is called open.
+    if (met === "plan-budget") {
+      ctx.skip(met);
+      return [];
+    }
+    if (typeof met === "string") ctx.skip("roof-line-budget");
     else if (met && "refused" in met) skipRefused(ctx, met);
     const roof = typeof met === "string" || (met && "refused" in met) ? undefined : met;
     const open = (...es: ShellEnd[]): boolean =>

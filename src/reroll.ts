@@ -854,9 +854,9 @@ export interface RerollResult {
  * They are proxies, not meters: a proof's unmetered work (`lint()`'s other rules, whose own caps
  * are counts not calibrated to steps) is covered only as far as it grows with what is counted.
  * The metered analyses run under a step meter of their own PER STOREY, so a plan of n storeys
- * may spend n × `MAX_EVAL_STEPS` on each, and its baseline is that much longer: ten storeys of two
- * rows of 300 rectangles spend 50,000,000 steps in `lint()` (about 10 s). No wall-clock bound,
- * hosted or local, follows from this budget.
+ * may spend n × `MAX_EVAL_STEPS` in `describe()`, and its baseline is that much longer; `lint()`'s
+ * step-metered rules have a total over the storeys too (`MAX_LINT_PLAN_STEPS`,
+ * `src/lint/plan-steps.ts`). No wall-clock bound, hosted or local, follows from this budget.
  *
  * Measured, one machine (times for information): 300 overlapping round rooms, 3,000 overlapping
  * rectangles in two rows, walls whose run lookups walk many cells of a small grid, and 200 rooms

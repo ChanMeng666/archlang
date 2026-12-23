@@ -31,8 +31,8 @@
  * Nothing here is drawn, and `describe()` still says `no-closed-exterior-ring`: its areas are the author's walls'.
  *
  * The roofs and ends are read under a step meter of the storey's own, charged before each piece of work; the
- * second reading of the walls runs under the caps of the first. Past either nothing is closed, and the rule
- * says so in the coverage report.
+ * second reading of the walls runs under the caps of the first. Past either nothing is closed; past the plan's
+ * total nothing is known, and the rule reports no gap. It says so in the coverage report.
  */
 
 import { isOpenAir, outdoorsOf } from "../analyze.js";
