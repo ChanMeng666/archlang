@@ -25,12 +25,14 @@ export interface EditRequest {
   old: string;
   via?: string;
   /** Written ids that must not change, in any order. Omit it for no lock: an empty list is refused.
-   *  A room's lock covers its outline only, never the doors, windows or furniture in it: name those too. */
+   *  A room's lock covers the room's own fields (its outline, `floor`, `uses` and label position, not its label),
+   *  never the doors, windows or furniture in it: name those too. */
   lock?: readonly string[];
 }
 
 /** What became of each requested id, deduplicated and in the order asked for. "Unchanged" is about
- *  geometry: a new label is no change. `impact.lock` says how one changed or why it was not checked. */
+ *  the fields a lock reads: a new label is no change. `impact.lock` says how one changed or why it was not
+ *  checked. */
 type LockColumns =
   | { requested: false }
   | {
