@@ -13,7 +13,16 @@
  * (`statementReads`, RM9.287). Outside a resolution no meter runs.
  */
 
-import type { AstElement, ComponentDef, ExprPoint, OpeningAttach, PlanNode, Statement } from "./ast.js";
+import type {
+  AstElement,
+  ComponentDef,
+  ExprPoint,
+  FloorClause,
+  OpeningAttach,
+  PlanNode,
+  Statement,
+  WallArcNode,
+} from "./ast.js";
 import { nonElementKind } from "./elements/facets.js";
 import type { Span } from "./diagnostics.js";
 import type { Expr } from "./expr.js";
@@ -49,6 +58,26 @@ const openingLead = (
   }
 };
 
+/** A chain's vertices in source order: the arc clause trails the point it arrives at, so its
+ *  radius follows that point. A wall and a `room polygon` index their arcs alike. */
+const chain = (out: ExprSink, points: readonly ExprPoint[], arcs: readonly (WallArcNode | undefined)[] = []): void => {
+  points.forEach((p, i) => {
+    pt(out, p);
+    const arc = i > 0 ? arcs[i - 1] : undefined;
+    if (arc) out.push(arc.radius);
+  });
+};
+
+/** The measures of a room's `floor boards` clause (a strip's room child carries one too). */
+const floor = (out: ExprSink, f: FloorClause | undefined): void => {
+  const b = f?.boards;
+  if (!b) return;
+  out.push(b.size.w, b.size.h);
+  if (b.joint !== undefined) out.push(b.joint);
+  if (typeof b.along === "object") out.push(b.along);
+  pt(out, b.origin);
+};
+
 /**
  * One `Expr`-collecting handler per {@link Statement} kind, keyed by `kind` so adding
  * a new statement kind fails typecheck here until it is handled — the switch this
@@ -77,17 +106,11 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
     if (s.materialScale !== undefined) out.push(s.materialScale);
     if (s.materialAngle !== undefined) out.push(s.materialAngle);
     if (s.height !== undefined) out.push(s.height);
-    // Each vertex, then (source order: the arc clause trails the point it arrives at)
-    // the radius of the arc arriving at it, if any.
-    s.points.forEach((p, i) => {
-      pt(out, p);
-      const arc = i > 0 ? s.arcs?.[i - 1] : undefined;
-      if (arc) out.push(arc.radius);
-    });
+    chain(out, s.points, s.arcs);
   },
   room: (s, out) => {
     pt(out, s.at);
-    for (const p of s.polygon ?? []) pt(out, p);
+    chain(out, s.polygon ?? [], s.arcs);
     if (s.circle) {
       pt(out, s.circle.c);
       out.push(s.circle.r);
@@ -98,6 +121,7 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
     if (s.size) out.push(s.size.w, s.size.h);
     if (s.label) out.push(s.label);
     pt(out, s.labelAt);
+    floor(out, s.floor);
   },
   door: (s, out) => {
     openingLead(out, s);
@@ -151,6 +175,7 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
       for (const p of s.pieces) {
         pt(out, p.at);
         out.push(p.size.w, p.size.h);
+        if (p.winders !== undefined) out.push(p.winders);
       }
       return;
     }
@@ -226,6 +251,7 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
       out.push(r.main);
       if (r.cross !== undefined) out.push(r.cross);
       if (r.label) out.push(r.label);
+      floor(out, r.floor);
     }
   },
   let: (s, out) => out.push(s.value),
