@@ -38,3 +38,38 @@ export const PLAN_B = plan(
 
 /** A again with one difference outside the brief: the armchair faces the other way. */
 export const PLAN_A_TURNED = PLAN_A.replace("size 800x800 rotate 0", "size 800x800 rotate 180");
+
+const reply = (id, words, source, more = {}) => ({
+  id,
+  revision: 1,
+  text: `${words}\n\n\`\`\`arch\n${source}\`\`\`\n`,
+  ...more,
+});
+
+export const BRIEF = {
+  confirmed: ["The living room keeps at least 3,600 mm of clear width, measured between wall faces."],
+  open: ["Whether the study window opens inwards over a desk: no sill height or opening was given."],
+};
+
+export const REPLY_A = reply("reply-1", "Both desks along the long wall. The living room has 3,850 mm clear.", PLAN_A);
+export const REPLY_B = reply("reply-2", "The desks side by side. The living room has 3,600 mm clear.", PLAN_B);
+/** Meets the brief as A does; only the armchair differs. */
+export const REPLY_TURNED = reply("reply-late", "The first plan again, the armchair turned round.", PLAN_A_TURNED);
+
+export const INSTRUCTION = "Make the desk nearest the door 1,600 mm long.";
+
+/**
+ * The example's stand-in for a model: the one edit above, made on the source the request carries
+ * and on nothing else. A real host puts its model here.
+ */
+export function scriptedAnswer(request) {
+  const source = request.source
+    .replace("desk_near_door at (100,2300) size 700x1500", "desk_near_door at (100,2300) size 700x1600")
+    .replace("desk_near_door at (1650,100) size 1500x700", "desk_near_door at (1600,100) size 1600x700");
+  const id = `reply-to-${request.id.slice(0, 8)}`;
+  if (source === request.source)
+    return { id, revision: 1, text: "This scripted reply only knows the desk edit.", answers: request.id };
+  return reply(id, "The desk nearest the door is 1,600 mm long. Nothing else changed.", source, {
+    answers: request.id,
+  });
+}

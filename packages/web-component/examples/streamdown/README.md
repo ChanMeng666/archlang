@@ -107,6 +107,39 @@ should not draw the SVG itself. Show the source, or display the drawing in an is
 or as an image produced by `archlang compile`, and keep the same rule: never put the model's text
 into a document as markup.
 
+## Continue from the plan a person chose
+
+Open `#continue` (`npm run preview`, then the "Continue from a chosen plan" link). Two replies each
+hold a plan that meets the same brief, so no check can say which one the person wants.
+
+- **Use this version** on a plan makes it the parent of the next edit, and nothing else does: not a
+  newer reply, a late one, a preview, full screen, scrolling or a reload. With nothing chosen, asking for an edit
+  is answered with a question. There is no "latest plan" default, and an answer is not taken as the
+  next parent either.
+- **Cancel the choice** leaves nothing chosen. Choosing the same plan twice, or pressing Send twice,
+  is one edit: the request's id comes from the round, the version, the instruction and the brief.
+- **A policy** may choose instead of a person (`Handoff.applyPolicy`), only in the conversation,
+  round and replies its scope names, only when its rule accepts exactly one plan, and never over
+  what a person chose or cancelled in that round. The choice records the policy, who allowed it, its rule and its scope.
+- **What is saved** (`sessionStorage`, one tab) is a reference: conversation, message, revision,
+  drawing options, compiler version, source hash and who chose it. The plan, the brief and the
+  instruction are not saved. After a reload the source comes from the host's own replies, or from
+  the store the host gives as `recall`, and must match the hash. If it is missing, refused or
+  different, the panel asks; it never substitutes another version.
+- **A host that takes no context** (untick the box), or one that refuses the request, gets the
+  request as text to copy, with the confirmed conditions, the open questions and the original
+  source, plus the source on its own. Nothing is sent without a press of the button.
+
+[`src/continue-from.ts`](src/continue-from.ts) holds these rules without React or a DOM;
+[`src/continue-ui.tsx`](src/continue-ui.tsx) is the button and the panel. To use them, put a reply in
+`Handoff.receive` once it is complete, and wrap it in `MessageContext`; a block outside them shows
+no button. A plan that does not draw cannot be chosen, and that includes one that imports a file,
+because a reply holds only the one source. The button needs Web Crypto (HTTPS or localhost).
+
+This page's "model" is a script that knows one edit ([`src/two-desks.mjs`](src/two-desks.mjs)), and
+its answers live only in the page: after a reload the two first replies come back and an answer does
+not, so an answer chosen before the reload is asked about again. A real host reads its own transcript.
+
 ## What `npm run verify` checks
 
 Each line is one check in [`verify.mjs`](verify.mjs); the run writes `verify-output/report.json`
@@ -127,17 +160,21 @@ and a screenshot per width.
   they were blocked and show the source and the exact drawn SVG to select; Download saves nothing
   and claims nothing; full screen opens the in-page dialog, Tab and Shift+Tab stay inside it, and
   Escape closes it and returns focus.
+- `#continue`: nothing is chosen at the start, or by viewing B full screen; A stays chosen after a late
+  reply and a reload, with no plan text in storage; the plan shown, the copy, the file and the
+  request's parent are all A; two clicks send one edit; without host context the copied request
+  holds the chosen source; cancelling leaves nothing chosen.
 - `npm run dev` draws both plans.
 
 ## Measured on this example (not a product budget)
 
 Module requests in the production build (`vite build`), gzip level 9, as `verify` recorded them
-on 2026-12-15. They are this example's numbers, with Streamdown's own bundle in them; they set no
+on 2026-12-23. They are this example's numbers, with Streamdown's own bundle in them; they set no
 budget for ArchLang.
 
 | Page state | Scripts requested | Raw | Gzip |
 |---|---|---:|---:|
-| A reply with no plan | the app (React, Streamdown), Streamdown's code highlighter | 842,374 B | 254,054 B |
-| Added by the first plan | `arch-plan` (the element), the ArchLang compiler (`slim-core`) | 1,166,362 B | 398,375 B |
+| A reply with no plan | the app (React, Streamdown, the `#continue` page), Streamdown's code highlighter | 855,643 B | 258,809 B |
+| Added by the first plan | `arch-plan` (the element), the ArchLang compiler (`slim-core`) | 1,166,362 B | 398,377 B |
 
 The compiler arrives once per page, with the first complete plan; later plans add no request.

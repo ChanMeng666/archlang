@@ -54,12 +54,12 @@ export interface VersionRef {
   compiler: string;
 }
 
-/** A host rule that may choose without a person, only among the replies its scope names. */
+/** A host rule that may choose without a person, only in the round and among the replies its scope names. */
 export interface Policy {
   id: string;
   /** Who allowed it, in the host's words. */
   grantedBy: string;
-  scope: { conversation: string; messages: readonly string[] };
+  scope: { conversation: string; round: number; messages: readonly string[] };
   /** The rule as a sentence, kept with the choice. */
   rule: string;
   /** The versions the rule accepts. The choice stands only when that is exactly one. */
@@ -142,7 +142,7 @@ export function archBlocks(text: string): string[] {
   const found: string[] = [];
   let open: { ticks: number; drawn: boolean; lines: string[] } | undefined;
   for (const line of text.split("\n")) {
-    const fence = /^(`{3,})(.*)$/.exec(line);
+    const fence = /^(`{3,})([^`]*)$/.exec(line);
     if (!open) {
       if (!fence?.[1]) continue;
       const info = (fence[2] ?? "").trim().split(/\s+/);
@@ -164,10 +164,24 @@ const refKey = (r: VersionRef) =>
     r.sourceHash,
     r.options.level ?? null,
     r.options.theme ?? null,
-    r.compiler,
   ]);
 
+/** The same version of the same plan. The compiler is recorded, not compared: an upgrade does not undo a choice. */
 export const sameVersion = (a: VersionRef, b: VersionRef): boolean => refKey(a) === refKey(b);
+
+const revisionKey = (message: string, revision: number) => JSON.stringify([message, revision]);
+const newlines = (s: string) => s.replaceAll("\r\n", "\n");
+
+/** A reply's plans by their text with LF line ends, read once per reply: every block shown asks. */
+const plans = new WeakMap<Reply, Map<string, string>>();
+function plansOf(reply: Reply): Map<string, string> {
+  let found = plans.get(reply);
+  if (!found) {
+    found = new Map(archBlocks(reply.text).map((s) => [newlines(s), s]));
+    plans.set(reply, found);
+  }
+  return found;
+}
 
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null;
 
@@ -180,7 +194,8 @@ function readSaved(x: unknown, conversation: string): Saved | undefined {
     if (!isRecord(x.choice) || !isRecord(x.choice.ref) || !isRecord(x.choice.by)) return undefined;
     const { ref, by } = x.choice;
     if (ref.conversation !== conversation || !isRecord(ref.options)) return undefined;
-    if (typeof ref.message !== "string" || typeof ref.sourceHash !== "string") return undefined;
+    if (typeof ref.message !== "string" || typeof ref.revision !== "number") return undefined;
+    if (typeof ref.sourceHash !== "string" || typeof ref.compiler !== "string") return undefined;
     if (by.kind !== "person" && by.kind !== "policy") return undefined;
   }
   return x as unknown as Saved;
@@ -191,7 +206,9 @@ export class Handoff {
   readonly #compiler: string;
   readonly #recall: Recall | undefined;
   readonly #onChange: ((saved: Saved) => void) | undefined;
-  readonly #replies = new Map<string, Reply>();
+  /** The latest revision of each message, and every revision seen (a chosen one may be regenerated). */
+  readonly #latest = new Map<string, Reply>();
+  readonly #revisions = new Map<string, Reply>();
   #state: Saved;
   brief: Brief;
 
@@ -227,22 +244,25 @@ export class Handoff {
    * starts with nothing chosen: the answer is not taken as the next parent.
    */
   receive(reply: Reply): void {
-    const known = this.#replies.get(reply.id);
-    if (!known || reply.revision >= known.revision) this.#replies.set(reply.id, reply);
+    const known = this.#latest.get(reply.id);
+    if (!known || reply.revision >= known.revision) this.#latest.set(reply.id, reply);
+    this.#revisions.set(revisionKey(reply.id, reply.revision), reply);
     if (reply.answers !== undefined && reply.answers === this.#state.pending)
       this.#set({ round: this.#state.round + 1, choice: null, settled: false, pending: null });
   }
 
   /** The reference of a plan shown in a reply; undefined when the reply does not hold that plan. */
   async refOf(message: string, source: string): Promise<VersionRef | undefined> {
-    const reply = this.#replies.get(message);
-    if (!reply || !archBlocks(reply.text).includes(source)) return undefined;
+    const reply = this.#latest.get(message);
+    // Match on the text, hash the reply's own bytes: a Markdown renderer may normalise line ends.
+    const own = reply && plansOf(reply).get(newlines(source));
+    if (!reply || own === undefined) return undefined;
     return {
       conversation: this.#conversation,
       message,
       revision: reply.revision,
       inputKind: "source",
-      sourceHash: await sha256Hex(source),
+      sourceHash: await sha256Hex(own),
       options: { ...reply.options },
       compiler: this.#compiler,
     };
@@ -256,7 +276,9 @@ export class Handoff {
   #choose(choice: Choice): void {
     const now = this.#state.choice;
     if (now && sameVersion(now.ref, choice.ref) && now.by.kind === choice.by.kind) return;
-    this.#set({ choice, settled: true, pending: null });
+    // Confirming the same version by hand records the person, and keeps the request in flight.
+    const same = now !== null && sameVersion(now.ref, choice.ref);
+    this.#set({ choice, settled: true, pending: same ? this.#state.pending : null });
   }
 
   /** The person withdrew the choice. No version takes its place. */
@@ -266,11 +288,12 @@ export class Handoff {
 
   /**
    * Let a policy choose. It never replaces what a person did in this round, never looks outside
-   * the replies its scope names, and chooses only when its rule accepts exactly one version.
+   * the round and the replies its scope names, and chooses only when its rule accepts exactly one version.
    */
   async applyPolicy(policy: Policy): Promise<PolicyResult> {
     if (policy.scope.conversation !== this.#conversation) return { ok: false, why: "out-of-scope" };
-    const replies = policy.scope.messages.map((id) => this.#replies.get(id));
+    if (policy.scope.round !== this.#state.round) return { ok: false, why: "out-of-scope" };
+    const replies = policy.scope.messages.map((id) => this.#latest.get(id));
     if (replies.length === 0 || replies.some((r) => !r)) return { ok: false, why: "out-of-scope" };
     const round = this.#state.round;
     const fits: { message: string; source: string }[] = [];
@@ -284,7 +307,7 @@ export class Handoff {
     if (this.#state.settled || this.#state.round !== round) return { ok: false, why: "settled" };
     if (!ref) return { ok: false, why: "no-single-match" };
     const { id, grantedBy, rule } = policy;
-    const scope = { conversation: policy.scope.conversation, messages: [...policy.scope.messages] };
+    const scope = { ...policy.scope, messages: [...policy.scope.messages] };
     this.#choose({ ref, by: { kind: "policy", id, grantedBy, rule, scope } });
     return { ok: true, ref };
   }
@@ -293,12 +316,12 @@ export class Handoff {
   async #source(ref: VersionRef): Promise<{ source: string } | { ask: Ask }> {
     let changed = false;
     const from = async (reply: Reply | undefined): Promise<string | undefined> => {
-      if (!reply || reply.id !== ref.message) return undefined;
+      if (!reply || reply.id !== ref.message || reply.revision !== ref.revision) return undefined;
       for (const s of archBlocks(reply.text)) if ((await sha256Hex(s)) === ref.sourceHash) return s;
       changed = true;
       return undefined;
     };
-    const here = await from(this.#replies.get(ref.message));
+    const here = await from(this.#revisions.get(revisionKey(ref.message, ref.revision)));
     if (here !== undefined) return { source: here };
     let stored: Reply | "missing" | "denied" = "missing";
     try {
@@ -339,18 +362,29 @@ export class Handoff {
     };
   }
 
-  /** The host took the request (sent it), or the person copied it: its answer now ends the round. */
-  sent(request: EditRequest): boolean {
+  /**
+   * The request is leaving: its answer now ends the round. "again" means it already left and no
+   * answer has come, so a host need not send it twice; "moved-on" that the choice is another now.
+   */
+  handOver(request: EditRequest): "first" | "again" | "moved-on" {
     const { choice, round, pending } = this.#state;
-    if (!choice || request.round !== round || !sameVersion(choice.ref, request.parent)) return false;
-    if (pending !== request.id) this.#set({ pending: request.id });
-    return true;
+    if (!choice || request.round !== round || !sameVersion(choice.ref, request.parent)) return "moved-on";
+    if (pending === request.id) return "again";
+    this.#set({ pending: request.id });
+    return "first";
+  }
+
+  /** The host did not take the request after all. The choice stays. */
+  notTaken(request: EditRequest): void {
+    if (this.#state.pending === request.id) this.#set({ pending: null });
   }
 }
 
 /** The request as text for a host that takes no context: everything the next editor needs, source included. */
 export function requestText(r: EditRequest): string {
-  const ticks = "`".repeat(Math.max(3, ...[...r.source.matchAll(/`+/g)].map((m) => m[0].length + 1)));
+  let longest = 2;
+  for (const run of r.source.matchAll(/`+/g)) longest = Math.max(longest, run[0].length);
+  const ticks = "`".repeat(longest + 1);
   const list = (items: readonly string[], none: string) => (items.length ? items.map((i) => `- ${i}`) : [`- ${none}`]);
   const by = r.by.kind === "person" ? "a person" : `policy ${r.by.id} (${r.by.rule}; allowed by ${r.by.grantedBy})`;
   const { level, theme } = r.parent.options;
