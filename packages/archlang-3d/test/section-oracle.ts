@@ -370,6 +370,8 @@ export function stairBodies(scene: Scene3D, mesh: Mesh3D, view: View): Body[] {
       R += f.treads + 1;
       const w = landings[i]?.winders;
       if (i < flights.length - 1 && w?.length) R += w.length - 1;
+      // The winders it ends on (card ST.4): all of them, the last riser off their back edge onto the floor above.
+      else if (landings[i]?.exit && w?.length) R += w.length;
     });
     const top = (k: number): number => e + Math.round((rise * k) / R);
     const solids: Solid[] = [];
@@ -452,7 +454,7 @@ export function stairBodies(scene: Scene3D, mesh: Mesh3D, view: View): Body[] {
       });
       k0 += ts + 1;
       const landing = landings[i];
-      if (!landing || i >= flights.length - 1) return;
+      if (!landing || (i >= flights.length - 1 && !landing.exit)) return;
       const soffitFoot: Foot = { kind: "plane", from: P(0, c0), to: P(run, c0), z0: s0, z1: s1 };
       const box = (x0: number, y0: number, x1: number, y1: number): Array<[number, number]> => [
         [x0, y0],
@@ -474,7 +476,15 @@ export function stairBodies(scene: Scene3D, mesh: Mesh3D, view: View): Body[] {
           ];
           return Math.hypot(Math.max(x0 - p[0], 0, p[0] - x1), Math.max(y0 - p[1], 0, p[1] - y1));
         };
-        const gap = (p: [number, number]): number => flightGap(p) + flightGap(p, flights[i + 1]);
+        /** How far from the side the stair is left by, where no flight follows. */
+        const exitGap = (p: [number, number]): number => {
+          const [x, y] = [p[0] - landing.at[0], p[1] - landing.at[1]];
+          if (landing.exit === "left") return Math.abs(x);
+          if (landing.exit === "right") return Math.abs(landing.size.w - x);
+          return Math.abs(landing.exit === "top" ? y : landing.size.h - y);
+        };
+        const next = flights[i + 1];
+        const gap = (p: [number, number]): number => flightGap(p) + (next ? flightGap(p, next) : exitGap(p));
         const apex = (rings[0] as Array<[number, number]>)
           .filter((p) => rings.every((r) => r.some((q) => q[0] === p[0] && q[1] === p[1])))
           .sort((p, q) => gap(p) - gap(q))[0] as [number, number];

@@ -825,7 +825,11 @@ let meter: StepMeter | null = null;
 
 /** Thrown when a resolution spends past its step budget; caught by the resolution itself. */
 export class StepLimitSignal {
-  constructor(readonly at: StepSite) {}
+  /** `before`: the meter's count before the charge that crossed, whose work did not run. */
+  constructor(
+    readonly at: StepSite,
+    readonly before = 0,
+  ) {}
 }
 
 /** An optional measurement may omit its figure before doing work it cannot afford. */
@@ -840,7 +844,8 @@ export function tryChargeSteps(n: number): boolean {
 export function chargeSteps(n: number): void {
   if (meter === null) return;
   meter.used += n;
-  if (meter.used > meter.limit) throw new StepLimitSignal({ span: meter.span, file: meter.file, frame: meter.frame });
+  if (meter.used > meter.limit)
+    throw new StepLimitSignal({ span: meter.span, file: meter.file, frame: meter.frame }, meter.used - n);
 }
 
 /**

@@ -12,19 +12,20 @@
  * README's facts table names a public read path or says it is a gap.
  */
 import { spawnSync } from "node:child_process";
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { describe as suite, expect, it } from "vitest";
-import { compile, describe, lint, resolvePlan, toScene } from "../src/index.js";
+import { afterAll, beforeAll, describe as suite, expect, it } from "vitest";
+import { compile, describe, impact, lint, registerElement, resolvePlan, toScene } from "../src/index.js";
+import { MAX_DRAW_UNITS } from "../src/draw-budget.js";
 // @ts-expect-error a plain .mjs recipe, outside the TypeScript program on purpose
 import { formatStats, main as roomStatsMain, roomStats } from "../tools/extend-without-fork/room_stats.mjs";
 // @ts-expect-error a plain .mjs recipe, outside the TypeScript program on purpose
 import { engineFacts, main as engineMain } from "../tools/extend-without-fork/engine_facts.mjs";
 // @ts-expect-error a plain .mjs recipe, outside the TypeScript program on purpose
-import { exitCode, inspect, loadHost } from "../tools/extend-without-fork/installed_proof.mjs";
+import { deskpad, exitCode, inspect, loadHost, workshopPlan } from "../tools/extend-without-fork/installed_proof.mjs";
 // @ts-expect-error a plain .mjs recipe, outside the TypeScript program on purpose
 import { compileWithMarkers, main as markerMain, surveyMarker } from "../tools/extend-without-fork/survey_marker.mjs";
-import { withTmpDir } from "./helpers/tmp.js";
+import { mkTmp, withTmpDir } from "./helpers/tmp.js";
 
 const dir = new URL("../tools/extend-without-fork/", import.meta.url);
 const read = (f: string): string => readFileSync(new URL(f, dir), "utf8");
@@ -427,9 +428,15 @@ async function packRoot(root: string) {
   return stage;
 }
 
-it("runs both extension page programs from just the offline package in an empty project", async () => {
-  await withTmpDir(async (root) => {
-    const cwd = join(root, "author");
+suite("the extension page programs in an empty project with only the offline package", () => {
+  let root: string;
+  let cwd: string;
+  let readme: string;
+  const page = readFileSync("docs-site/extend.md", "utf8");
+
+  beforeAll(async () => {
+    root = mkTmp();
+    cwd = join(root, "author");
     const pkg = join(cwd, "node_modules", "@chanmeng666", "archlang");
     const from = await packRoot(root);
     const pack = spawnSync("npm", ["pack", "--offline", "--dry-run", "--ignore-scripts", "--json"], {
@@ -444,27 +451,57 @@ it("runs both extension page programs from just the offline package in an empty 
       mkdirSync(dirname(join(pkg, path)), { recursive: true });
       copyFileSync(join(from, path), join(pkg, path));
     }
-    const readme = readFileSync(join(pkg, "README.md"), "utf8");
-    const page = readFileSync("docs-site/extend.md", "utf8");
+    readme = readFileSync(join(pkg, "README.md"), "utf8");
+  }, 45_000);
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+  it("points both readers to the extension start", () => {
     const address = "https://archlang.uk/extend#without-a-fork";
     expect(readme).toContain(address);
     expect(readFileSync("llms.txt", "utf8")).toContain(address);
-    const program = (text: string, name: string) => {
+  });
+
+  function program(name: string) {
+    const extract = (text: string) => {
       const marker = "Save as `" + name + "`";
       const block = text.split(marker)[1]?.split("```js\n")[1]?.split("```")[0];
       if (!block) throw new Error(`Missing program for ${name}`);
       return block;
     };
-    function run(name: string) {
-      const source = program(readme, name);
-      expect(source).toBe(program(page, name));
-      writeFileSync(join(cwd, name), source);
-      const result = spawnSync(process.execPath, [name], { cwd, encoding: "utf8", timeout: 5000 });
-      expect(result.status, result.stderr).toBe(0);
-      return result.stdout;
-    }
-    expect(run("window.mjs")).toBe("light 1200 mm\n1000 pass\n1400 reject\n");
-    expect(run("desk.mjs")).toBe("desk.svg\nwider.svg\nE_PARSE\nplain.svg\n");
+    const source = extract(readme);
+    expect(source).toBe(extract(page));
+    return source;
+  }
+
+  function execute(name: string, source = program(name)) {
+    writeFileSync(join(cwd, name), source);
+    return spawnSync(process.execPath, [name], { cwd, encoding: "utf8", timeout: 5000 });
+  }
+
+  it("checks the window against both minimum widths", () => {
+    const source = program("window.mjs");
+    expect(source).not.toContain("statement");
+    const result = execute("window.mjs", source);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toBe("light 1200 mm\n1000 pass\n1400 reject\n");
+  }, 10_000);
+
+  it("stops on a missing window or a source error before giving any verdict", () => {
+    const source = program("window.mjs");
+    const unknown = execute("unknown.mjs", source.replace("id=light", "id=other"));
+    expect(unknown.status).toBe(1);
+    expect(unknown.stderr).toBe("unknown\n");
+    expect(unknown.stdout).toBe("");
+    const bad = execute("broken.mjs", source.replace("window id=light", "typo id=light"));
+    expect(bad.status).toBe(1);
+    expect(bad.stderr).toContain("E_PARSE");
+    expect(bad.stdout).toBe("");
+  }, 15_000);
+
+  it("widens the desk, omits its definition and then removes the desk", () => {
+    const result = execute("desk.mjs");
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toBe("desk.svg\nwider.svg\nE_PARSE\nplain.svg\n");
     const svg = (file: string) => readFileSync(join(cwd, file), "utf8");
     expect(svg("desk.svg")).toContain('<polygon points="600,800 2000,800 2000,1500 600,1500"');
     expect(svg("wider.svg")).toContain('<polygon points="600,800 2200,800 2200,1500 600,1500"');
@@ -472,15 +509,45 @@ it("runs both extension page programs from just the offline package in an empty 
     expect(svg("plain.svg")).toContain("<svg");
     expect(svg("plain.svg")).toContain('<polygon points="0,0 4000,0 4000,3000 0,3000"');
     expect(svg("plain.svg")).not.toContain('<polygon points="600,800 ');
-    const invalid = program(readme, "desk.mjs").replace("wide 1400", "wide 0");
-    writeFileSync(join(cwd, "invalid.mjs"), invalid);
-    const bad = spawnSync(process.execPath, ["invalid.mjs"], { cwd, encoding: "utf8", timeout: 5000 });
+  }, 10_000);
+
+  it("reports the plugin error after the edit in the instructions", () => {
+    const invalid = program("desk.mjs").replace("wide 1400", "wide 0");
+    const bad = execute("invalid.mjs", invalid);
     expect(bad.status).toBe(1);
     expect(bad.stderr).toContain("DESKPAD_SIZE");
-  });
-}, 60000);
+  }, 10_000);
+});
 
 suite("installed_proof.mjs", () => {
+  it("keeps the edit acceptance checks together on the published page", () => {
+    const page = readFileSync("docs-site/extend.md", "utf8");
+    const steps = page.split("### Can I accept an edit to a plugin plan?")[1]?.split("\n### ")[0];
+    const text = steps?.split("For an edit on the lowest storey")[1]?.replace(/\s+/g, " ");
+    expect(text).toContain("Pass `{ plugins }` to `resolvePlan()` for each source");
+    expect(text).toContain("vertices against the intended edit");
+    expect(text).toContain('Call `impact(before, after, { plugins, lock: ["mine"] })` once');
+    expect(text).toContain("require no error in `diagnostics.broke`");
+    expect(text).toContain("Run `compile(after, { plugins })` and require no errors there too");
+    expect(text).toContain("Read `keeps.broke`");
+    expect(text).toContain("require `lock.checked`, `mine` in `lock.locked` and `lock.ok`");
+    expect(text).toContain("Keep any decision that needs dependency evidence pending while `unknown` lists the desk");
+    expect(text).toContain("It cannot establish that the desk stayed");
+    expect(text).toContain("`planToJson(source, { plugins }).dropped` for an `extension` row naming `mine`");
+  });
+
+  it("still has to compile the edit when both drafts resolve and neither introduces a new error", () => {
+    const after = workshopPlan.replace("wide 1400", "wide 1600");
+    expect(after).not.toBe(workshopPlan);
+    // The estimate also includes the four vertices, putting each draft over the drawing budget.
+    const plugins = [registerElement({ ...deskpad, drawCost: () => MAX_DRAW_UNITS })];
+    const report = impact(workshopPlan, after, { plugins });
+    expect(report.ok).toBe(true);
+    expect(report.diagnostics.broke).toEqual([]);
+    expect(compile(after, { plugins }).diagnostics.map((d) => d.code)).toEqual(["E_DRAWING_LIMIT"]);
+    expect(compile(after, { plugins: [registerElement(deskpad)] }).errors).toEqual([]);
+  });
+
   it("resolves and loads only the same package root", () => {
     const source = read("installed_proof.mjs");
     expect([...source.matchAll(/\bimport(?:\.meta\.resolve)?\(([^)]+)\)/g)].map((m) => m[1])).toEqual([
