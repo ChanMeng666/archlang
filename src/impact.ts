@@ -81,6 +81,13 @@
  * list says so, where silence would read as "follows nothing"; the summary gives it its own
  * section, `Unknown dependencies (n)`, after Held.
  *
+ * **roofs**, **roof_windows** (RM9.308), each present only when it has a row: `diffPlans`' two lists,
+ * which cover EVERY storey. On the lowest storey `changed` says the same in the same words, with
+ * its `why`: a roof has no `id=`, so {@link alignRoofs} re-keys the before side by the diff's geometric
+ * pairs and an inserted roof does not read as a change of the ones after it. The summary lists the
+ * other storeys' rows under Changed (`Roofs on other storeys`). `roofs_omitted` says that comparison
+ * ran out of its budget.
+ *
  * **id_deltas**: a separate comparison of automatic ids on every storey. It reads the
  * original IR and the furniture pairs, never the private keys or the diff's conclusions.
  *
@@ -92,7 +99,7 @@
  * expansion order: deleting the first call and moving the second reads as the first moved and
  * the second removed); only the
  * lowest storey's elements are compared (as `describe()`'s top-level facts and `diffPlans`
- * do), while diagnostics cover every storey; a bound name is one entry however many places
+ * do), roofs and roof windows excepted, while diagnostics cover every storey; a bound name is one entry however many places
  * bind it (a component parameter and a `let` of the same name are not told apart, PS4.7); and
  * an element whose position comes
  * from geometry it does not record as a dependency, and that does not lie on a rectangular
@@ -140,8 +147,17 @@ import {
   type RoomChange,
   type WallChange,
 } from "./diff.js";
+import {
+  demolishedRoof,
+  type RoofChange,
+  type RoofDiff,
+  roofDetail,
+  roofName,
+  type RoofWindowChange,
+  roofWindowDetail,
+} from "./diff-roofs.js";
 import { closest, type Expr } from "./expr.js";
-import type { ResolvedElement, ResolvedPlan, RFurniture, ROpening, RRoom, RWall } from "./ir.js";
+import type { ResolvedElement, ResolvedPlan, RFurniture, ROpening, RRoofWindow, RRoom, RWall } from "./ir.js";
 import { idDeltas, idWritten, keyOf, pairFurniture, type IdDeltas } from "./id-deltas.js";
 import { lex } from "./lexer.js";
 import { keepResultsOf, type ResolvedLevel } from "./ir.js";
@@ -331,6 +347,12 @@ export interface ImpactReport {
   unknown?: ImpactUnknown[];
   /** Changes of automatic ids across all storeys. Absent on failure or when there are none. */
   id_deltas?: IdDeltas;
+  /** `diffPlans`' `roofs` and `roofWindows` (RM9.308, appended): every storey's, each row with its
+   *  `level`; absent when there is no row. */
+  roofs?: RoofChange[];
+  roof_windows?: RoofWindowChange[];
+  /** The roof comparison ran out of its step budget: no list above means nothing was compared. */
+  roofs_omitted?: "budget";
   /** The report as human lines (sections Lets / Changed / Held, Unknown dependencies and
    *  Automatic ids when present, Broke / Healed, then the keeps' and the lock's when present). */
   summary: string[];
@@ -375,6 +397,8 @@ interface Side {
   name: Map<string, string>;
   /** True for a derived wall or a derived opening with no typed id. */
   derived: Set<string>;
+  /** Roofs and roof windows marked `status demolish`: gone for the diff, still in the source. */
+  demolished: Set<string>;
   /** The statement each element came from, span-blind. */
   stmt: Map<string, string>;
   lets: Map<string, LetFact>;
@@ -568,6 +592,7 @@ function readSide(source: string, opts: ImpactOptions): Side {
     kind: new Map(),
     name: new Map(),
     derived: new Set(),
+    demolished: new Set(),
     stmt: new Map(),
     lets: bound.lets,
     places: bound.places,
@@ -596,6 +621,7 @@ function readSide(source: string, opts: ImpactOptions): Side {
   for (const e of ir.elements as ResolvedElement[]) {
     if (e.kind === "walls" || e.kind === "wall" || side.kind.has(e.id)) continue;
     side.kind.set(e.id, e.kind);
+    if (demolishedRoof(e)) side.demolished.add(e.id);
     if (e.kind === "room") side.rooms.set(e.id, e as RRoom);
     if (e.kind === "furniture") side.bodies.set(e.id, e as RFurniture);
     const n = nameOf(e);
@@ -735,6 +761,7 @@ export function impact(before: string, after: string, opts: ImpactOptions = {}):
     totals: { before: { area_m2: 0 }, after: { area_m2: 0 } },
   };
   let totals: Pick<ImpactReport, "totals"> = {};
+  const displayIds = new Map(match?.displayIds);
   if (ok) {
     // `diffPlans`, with each side read in its own environment.
     const diff = diffSides(
@@ -744,7 +771,8 @@ export function impact(before: string, after: string, opts: ImpactOptions = {}):
       { world: opts.world, plugins: opts.plugins },
       areas,
     );
-    buildChanges(A, B, diff, report, areas, match?.displayIds);
+    const rows = alignRoofs(A, B, areas.roofs, displayIds);
+    buildChanges(A, B, diff, report, areas, rows, displayIds);
     if (diff.ok) totals = { totals: totalsOf(areas) };
   }
   // After `keeps`, before `summary`, as the JSON prints it; then `totals` (RM9.46, appended)
@@ -758,13 +786,17 @@ export function impact(before: string, after: string, opts: ImpactOptions = {}):
       for (const u of us) unknown.set(u.id, { ...u, side });
   // A re-keyed id (a removed or colliding unnamed piece) prints as it was spelled.
   const shown = [...unknown.values()]
-    .map((u) => ({ ...u, id: match?.displayIds.get(u.id) ?? u.id }))
+    .map((u) => ({ ...u, id: displayIds.get(u.id) ?? u.id }))
     .sort((x, y) => cmp(x.id, y.id) || cmp(x.side, y.side));
+  const roofs = areas.roofs;
   const deltas = ok ? idDeltas(A, B, match?.pairs ?? null) : undefined;
   const tail = {
     ...totals,
     ...(deltas ? { id_deltas: deltas } : {}),
     ...(shown.length > 0 ? { unknown: shown } : {}),
+    ...(roofs?.roofs.length ? { roofs: roofs.roofs } : {}),
+    ...(roofs?.windows.length ? { roof_windows: roofs.windows } : {}),
+    ...(roofs?.omitted ? { roofs_omitted: roofs.omitted } : {}),
   };
   const { summary: _summary, ...head } = report;
   const out: ImpactReport = opts.lock
@@ -775,7 +807,7 @@ export function impact(before: string, after: string, opts: ImpactOptions = {}):
         summary: [],
       }
     : { ...head, ...tail, summary: [] };
-  out.summary = summaryOf(out);
+  out.summary = summaryOf(out, roofs);
   return out;
 }
 
@@ -892,7 +924,14 @@ function alignFurniture(A: Side, B: Side): FurnitureMatch | undefined {
       if (was && partner.get(was) !== b) remove(was);
     }
   }
-  const rekey = (map: Map<string, unknown>, renames: ReadonlyMap<string, string>): void => {
+  rekeySide(A, moves);
+  rekeySide(B, aliases);
+  return { key, displayIds, pairs };
+}
+
+/** Give the elements in `renames` another key in every private index of one side. */
+function rekeySide(s: Side, renames: ReadonlyMap<string, string>): void {
+  const rekey = (map: Map<string, unknown>): void => {
     const held: [string, unknown][] = [];
     for (const [id, k] of renames) {
       if (id === k || !map.has(id)) continue;
@@ -901,16 +940,58 @@ function alignFurniture(A: Side, B: Side): FurnitureMatch | undefined {
     }
     for (const [k, v] of held) map.set(k, v);
   };
-  for (const [s, renames] of [
-    [A, moves],
-    [B, aliases],
-  ] as const) {
-    for (const m of [s.kind, s.name, s.fp, s.stmt, s.rows, s.bodies, s.instance, s.at, s.size])
-      rekey(m as Map<string, unknown>, renames);
-    // `unknown` follows the pairing too (AF27): a paired piece is one entry, a removed one its own.
-    s.unknown = s.unknown.map((u) => ({ ...u, id: renames.get(u.id) ?? u.id }));
+  for (const m of [s.kind, s.name, s.fp, s.stmt, s.rows, s.bodies, s.instance, s.at, s.size])
+    rekey(m as Map<string, unknown>);
+  // `unknown` follows the pairing too (AF27): a paired piece is one entry, a removed one its own.
+  s.unknown = s.unknown.map((u) => ({ ...u, id: renames.get(u.id) ?? u.id }));
+}
+
+const isRoofKind = (kind: string | undefined): boolean => kind === "roof" || kind === "roof_window";
+
+/**
+ * Key the before side's roofs and roof windows by the after-side id the diff paired them with
+ * (RM9.308), a removed one by a private key, so `changed` and `held` follow the roof and not its
+ * number. Those marked `status demolish` on both sides follow their own pairs: they make no row of
+ * the diff, but an edit of one is still a change of the source. What the diff neither paired nor
+ * reported keeps its id. Returns the lowest storey's diff rows by key. Nothing is re-keyed when the
+ * lowest storeys were not compared with each other, or when a new number is another kind's old id:
+ * those pair by id, as every other kind does. Linear in the elements.
+ */
+function alignRoofs(
+  A: Side,
+  B: Side,
+  roofs: RoofDiff | undefined,
+  displayIds: Map<string, string>,
+): Map<string, RoofChange | RoofWindowChange> | undefined {
+  const lowest = roofs?.lowest;
+  if (!lowest || !A.ir) return undefined;
+  for (const [id, kind] of B.kind)
+    if (isRoofKind(kind) && A.kind.has(id) && !isRoofKind(A.kind.get(id))) return undefined;
+  const removedKey = (id: string): string => `removed\u0000${id}`;
+  const rows = new Map([...lowest.rows].map((r) => [r.change === "removed" ? removedKey(r.id) : r.id, r]));
+  const pairs = new Map([...lowest.pairs, ...lowest.gone]);
+  const taken = new Set(pairs.values());
+  const mine = (A.ir.elements as ResolvedElement[]).filter((e) => isRoofKind(e.kind) && isRoofKind(A.kind.get(e.id)));
+  const moves = new Map<string, string>();
+  for (const { id } of mine) {
+    const sameId = !rows.has(removedKey(id)) && !rows.has(id) && !taken.has(id) && isRoofKind(B.kind.get(id));
+    const to = pairs.get(id) ?? (sameId ? id : removedKey(id));
+    moves.set(id, to);
+    if (to === removedKey(id)) displayIds.set(to, id);
   }
-  return { key, displayIds, pairs };
+  // Each fingerprint as the after side would number it: its own id, and a window's host.
+  for (const e of mine) {
+    const host = e.kind === "roof_window" ? (e as RRoofWindow).roof : undefined;
+    const renamed = {
+      ...e,
+      id: moves.get(e.id)!,
+      ...(host === undefined ? {} : { roof: lowest.hosts.get(host) ?? moves.get(host) ?? host }),
+    };
+    A.fp.set(e.id, keyOf(renamed, A.pluginKinds.has(e.kind)));
+  }
+  A.demolished = new Set([...A.demolished].map((id) => moves.get(id) ?? id));
+  rekeySide(A, moves);
+  return rows;
 }
 
 function buildChanges(
@@ -919,7 +1000,8 @@ function buildChanges(
   diff: PlanDiff,
   report: ImpactReport,
   areas: DiffAreas,
-  displayIds?: ReadonlyMap<string, string>,
+  roofRows: ReadonlyMap<string, RoofChange | RoofWindowChange> | undefined,
+  displayIds: ReadonlyMap<string, string>,
 ): void {
   // 1. Bound names: a changed binding, then (at most one pass per name) any name whose
   // bindings read a changed one. `before`/`after` are the `let` text as written, when there is
@@ -979,6 +1061,16 @@ function buildChanges(
       if (w) set(w.change, wallDetail(w), w.change === "moved" ? wallDetail(w) : w.change);
       continue;
     }
+    // A roof or roof window changes as `diffPlans` sees it; what that does not compare (a `status`,
+    // a lining, a drift within its tolerances) still shows below, from the fingerprint.
+    const roof = isRoofKind(kind) ? roofRows?.get(id) : undefined;
+    if (roof) {
+      const d = "roof" in roof ? roofWindowDetail(roof) : roofDetail(roof);
+      set(roof.change, d, roof.change === "moved" ? d : roof.change);
+      continue;
+    }
+    // Marked for demolition where it stands alone: absent from the diff's side, as such a wall is.
+    if (!(inA && inB) && (inA ? A : B).demolished.has(id)) continue;
     if (!inA || !inB) {
       set(inB ? "added" : "removed", inB ? "added" : "removed");
       continue;
@@ -1147,7 +1239,7 @@ function buildChanges(
     const kind = B.kind.get(id) ?? A.kind.get(id)!;
     report.changed.push({
       name: nameOfId(id),
-      ...(derived ? {} : { id: displayIds?.get(id) ?? id }),
+      ...(derived ? {} : { id: displayIds.get(id) ?? id }),
       kind,
       ...(derived ? { derived: true as const } : {}),
       change: n.change,
@@ -1206,7 +1298,7 @@ function buildChanges(
     const derived = B.derived.has(id);
     report.held.push({
       name: nameOfId(id),
-      ...(derived ? {} : { id: displayIds?.get(id) ?? id }),
+      ...(derived ? {} : { id: displayIds.get(id) ?? id }),
       kind: B.kind.get(id)!,
       ...(derived ? { derived: true as const } : {}),
       because,
@@ -1496,7 +1588,7 @@ function heldPhrase(h: ImpactHeld): string {
 /** `room a`, or a derived element's phrase alone (it already says what it is). */
 const who = (x: { kind: string; name: string; derived?: true }): string => (x.derived ? x.name : `${x.kind} ${x.name}`);
 
-function summaryOf(r: ImpactReport): string[] {
+function summaryOf(r: ImpactReport, roofs?: RoofDiff): string[] {
   const out: string[] = [];
   if (!r.ok)
     out.push(
@@ -1521,6 +1613,19 @@ function summaryOf(r: ImpactReport): string[] {
           : "";
     out.push(`    why: ${[chain, end].filter((x) => x !== "").join("; ")}${c.truncated ? " (truncated)" : ""}`);
   }
+  // The rows `changed` does not carry: every storey but the lowest, or all of them when the two
+  // lowest storeys were not compared with each other.
+  const other = <T extends RoofChange | RoofWindowChange>(rows: readonly T[] | undefined): T[] =>
+    (rows ?? []).filter((x) => !roofs?.lowest?.rows.has(x));
+  const above = [
+    ...other(r.roofs).map((x) => `  ${roofName("roof", x)} ${roofDetail(x)}`),
+    ...other(r.roof_windows).map((x) => `  ${roofName("roof window", x)} ${roofWindowDetail(x)}`),
+  ];
+  if (above.length > 0) {
+    head("Roofs on other storeys", above.length);
+    out.push(...above);
+  }
+  if (r.roofs_omitted) out.push("Roofs and roof windows not compared (comparison budget exhausted)");
   head("Held", r.held.length);
   for (const h of r.held) out.push(`  ${who(h)} ${heldPhrase(h)}`);
   if (r.contacts_truncated)
