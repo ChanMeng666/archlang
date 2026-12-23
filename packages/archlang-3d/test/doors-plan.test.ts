@@ -318,7 +318,7 @@ describe("a `door glazed_sliding`", () => {
 
   it("is drawn translucent in the replay, as a window's glass is (review m1)", () => {
     // The glass the replay draws translucent and edgeless, and the GLB in its alpha.
-    expect([...GLASS_KEYS].sort()).toEqual(["door:glass", "window:glass"]);
+    expect([...GLASS_KEYS].sort()).toEqual(["door:glass", "roof:glass", "window:glass"]);
     for (const k of GLASS_KEYS) expect(KIND_PALETTE[k].alpha, k).toBeLessThan(1);
     // `mount.ts` decides a node's glass by that set alone: a hard-coded key there would leave a
     // glazed door's lites opaque.

@@ -169,6 +169,7 @@ import {
   RoofCuts,
   roofField,
   isRoofWindow,
+  type RoofLight,
   roofLight,
   roofParts,
   thinStrip,
@@ -733,8 +734,18 @@ class Chimneys extends Map<Roof["ring"], Chimney[]> {
   readonly flat = new RoofCuts();
   /** The roof windows' own too, and the holes they made, which a chimney's rebuild of the roof keeps. */
   readonly lights = new RoofCuts();
-  readonly opened = new Map<Roof["ring"], Polygon[]>();
+  readonly opened = new Map<Roof["ring"], Array<{ id: string; opening: Polygon }>>();
 }
+
+/** The row of a roof window that is not built. */
+const windowOmitted = (level: number, id: string, reason: string): Assumption => ({
+  kind: "roof_window",
+  id,
+  field: `geometry(L${level})`,
+  value: { omitted: reason },
+  provenance: "derived",
+  rule: "roof-window-omitted",
+});
 
 /** All walls have now been measured, including those on storeys above the roof's own.
  * Rebuild only roofs they pierce. Keep the old nodes, order and section omissions, updating
@@ -747,6 +758,7 @@ function openRoofs(
   sink?: SolidSink,
 ): void {
   const changed = new Map<string, Map<string, Shell[]>>();
+  const gone = new Set<string>();
   for (const lv of scene.levels)
     for (const r of lv.roofs) {
       const stacks = chimneys.get(r.ring);
@@ -763,10 +775,20 @@ function openRoofs(
             rule: "roof-chimney-closed",
           });
       if (!rings.length) continue;
+      // A window a chimney passes through goes, and its hole with it: the chimney's own opening stands there.
+      const windows = (chimneys.opened.get(r.ring) ?? []).map((w) => ({
+        ...w,
+        struck: rings.some((h) => (chimneys.cuts.shared(w.opening, h.plan) ?? 0) > OVERLAP_MIN_UM2),
+      }));
       const { parts, failed } = roofParts(r, lv.elevation, chimneys.cuts, [
-        ...(chimneys.opened.get(r.ring) ?? []),
+        ...windows.flatMap((w) => (w.struck ? [] : [w.opening])),
         ...rings.map((h) => h.plan),
       ]);
+      for (const w of failed ? [] : windows)
+        if (w.struck) {
+          gone.add(`L${lv.level}/roof:${w.id}`);
+          ledger.push(windowOmitted(lv.level, w.id, "a chimney passes through it"));
+        }
       if (!failed) changed.set(`L${lv.level}/roof:${r.id}`, new Map(parts.map((p) => [p.part, p.shells])));
       for (const { level, wall } of rings)
         ledger.push({
@@ -779,7 +801,8 @@ function openRoofs(
         });
     }
   const keep = (n: MeshNode | LeftOut): boolean => {
-    if (n.kind !== "roof" || !n.part || isRoofWindow(n)) return true;
+    if (n.kind !== "roof" || !n.part) return true;
+    if (isRoofWindow(n)) return !gone.has(`L${n.level}/roof:${n.id}`);
     const parts = changed.get(`L${n.level}/roof:${n.id}`);
     if (!parts) return true;
     const shells = parts.get(n.part);
@@ -2006,16 +2029,8 @@ function levelNodes(
     }
     return flues.get(w.id);
   };
-  /** Ledgers a roof window the roof stays closed at. */
   const unlit = (id: string, reason: string): void => {
-    ledger.push({
-      kind: "roof_window",
-      id,
-      field: `geometry(L${lv.level})`,
-      value: { omitted: reason },
-      provenance: "derived",
-      rule: "roof-window-omitted",
-    });
+    ledger.push(windowOmitted(lv.level, id, reason));
   };
   /**
    * What of a wall's plan stands solid at a flat roof, [z0, z1] over the floor: all of it but an opening that
@@ -2154,17 +2169,23 @@ function levelNodes(
       );
       return;
     }
-    const lights = (lv.roofWindows ?? []).flatMap((w) => {
+    const lights: Array<RoofLight & { id: string }> = [];
+    for (const w of lv.roofWindows ?? []) {
       const plane = w.roof === r.id ? r.planes?.[w.plane] : undefined;
-      const light = plane && roofLight(plane, w.footprint, e, FRAME_WIDTH_MM * MM, GLASS_MM * MM);
-      if (plane && !light) unlit(w.id, "no glass between the frame's members");
-      return light ? [{ id: w.id, ...light }] : [];
-    });
+      if (!plane) continue;
+      const light = roofLight(plane, w.footprint, e, FRAME_WIDTH_MM * MM, GLASS_MM * MM);
+      // Two windows cannot stand in one place: the one the plan writes first is built.
+      const first =
+        light && lights.find((l) => (chimneys.lights.shared(l.opening, light.opening) ?? 0) > OVERLAP_MIN_UM2);
+      if (!light) unlit(w.id, "no glass between the frame's members");
+      else if (first) unlit(w.id, `overlaps roof window ${first.id}`);
+      else lights.push({ id: w.id, ...light });
+    }
     const holes = lights.map((l) => l.opening);
     const opened = holes.length ? roofParts(r, e, chimneys.lights, holes) : undefined;
     if (opened?.failed) for (const l of lights) unlit(l.id, "the roof could not be cut there");
     const lit = opened && !opened.failed;
-    if (lit) chimneys.opened.set(r.ring, holes);
+    if (lit) chimneys.opened.set(r.ring, lights);
     const { parts, bare } = lit ? opened : roofParts(r, e);
     for (const p of parts) node("roof", r.id, i, p.shells, { form: r.form }, p.part);
     for (const l of lit ? lights : []) {

@@ -135,12 +135,15 @@ export const KIND_PALETTE = {
 export type KindMaterial = keyof typeof KIND_PALETTE;
 
 /**
- * The glass among {@link KIND_PALETTE}'s entries that the replay draws: a window's pane and a glazed
- * door's lites (card SR0b). The replay draws a node keyed by one of these translucent and edgeless
- * (`mount.ts`), the GLB in its alpha (`BLEND`). A roof window's pane (`roof:glass`) is in the GLB alone
- * (`payload.ts`).
+ * The glass among {@link KIND_PALETTE}'s entries: a window's pane and a glazed door's lites (card
+ * SR0b), and a roof window's. The replay draws a wall window's or a door's translucent and edgeless
+ * (`mount.ts`) and leaves a roof window's out (`payload.ts`); the GLB writes each in its alpha (`BLEND`).
  */
-export const GLASS_KEYS: ReadonlySet<KindMaterial> = new Set<KindMaterial>(["window:glass", "door:glass"]);
+export const GLASS_KEYS: ReadonlySet<KindMaterial> = new Set<KindMaterial>([
+  "window:glass",
+  "door:glass",
+  "roof:glass",
+]);
 
 /**
  * What each trim part (card RM8.6) is built in, as the ledger records it (`trim-material-default`,

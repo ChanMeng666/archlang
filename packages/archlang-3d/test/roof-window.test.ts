@@ -92,14 +92,13 @@ describe("roof windows in the built roof", () => {
       expect(rest(mesh)).toEqual(rest(plain.mesh));
     });
 
-  it("builds windows that touch, that overlap, and that reach the ridge or the eaves boards", () => {
+  it("builds windows that touch, and that reach the ridge or the eaves boards", () => {
     const next = (at: string) =>
       fixture("mono").replace(/}\s*$/, `roof_window id=next at (${at}) width 1000 length 1600 roof roof_1\n}`);
     const moved = (y: number) => fixture("gable").replace("2800,1900", `2800,${y}`);
     // The mono window is x 3700..4700, y 2900..3700; a window is 1000 × 800 in plan at 60°.
     for (const [source, open] of [
       [next("5200,3500"), 1.6e6],
-      [next("4900,3300"), 1.6e6 - 300 * 800],
       [moved(3600), 1.6e6],
       [moved(400), 1.6e6],
     ] as const) {
@@ -156,6 +155,32 @@ describe("roof windows in the built roof", () => {
     expect(roof.hit(6300, 1750)).toBeUndefined();
     expect(roof.hit(5000, 1900)).toBeDefined();
     expect(nodesOf(mesh, "frame")).toHaveLength(2);
+  });
+
+  it("builds the first of two windows that overlap, and ledgers the other", () => {
+    const { mesh } = built(
+      fixture("mono").replace(/}\s*$/, "roof_window id=next at (4900,3300) width 1000 length 1600 roof roof_1\n}"),
+    );
+    expect(nodesOf(mesh, "frame").map((n) => n.id)).toEqual(["light"]);
+    expect(mesh.assumptions.filter((a) => a.rule === "roof-window-omitted")).toMatchObject([
+      { id: "next", value: { omitted: "overlaps roof window light" } },
+    ]);
+  });
+
+  it("gives way to a chimney that passes through it", () => {
+    const flue =
+      "wall id=ch partition thickness 120 height 9000 { (3000,1600) (3600,1600) (3600,2100) (3000,2100) close }\n}";
+    const source = fixture("gable").replace(/}\s*$/, flue);
+    const { mesh } = built(source);
+    expect(nodesOf(mesh, "frame").map((n) => n.id)).toEqual(["southLight"]);
+    expect(nodesOf(mesh, "glass").map((n) => n.id)).toEqual(["southLight"]);
+    expect(mesh.assumptions.filter((a) => a.rule === "roof-window-omitted")).toMatchObject([
+      { id: "northLight", value: { omitted: "a chimney passes through it" } },
+    ]);
+    // The slope the window took and the chimney does not is roof again.
+    const slope = (m: Mesh3D) =>
+      m.nodes.filter((n) => n.kind === "roof" && n.extras.element === undefined && n.part !== "plane-1");
+    expect(slope(mesh)).toEqual(slope(built(source.replace(/^ *roof_window id=northLight.*$/m, "")).mesh));
   });
 
   it("leaves the roof closed where the frame leaves no glass", () => {

@@ -42,7 +42,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   plane, a frame of four 40 mm members the slab's depth and a 16 mm pane. Its nodes are of kind `roof`
   (`roof:<id>:frame`, `:glass`; `extras.element` is `roof_window`), so whatever hides a roof hides them.
   `RoofCuts` has an allowance for them of its own (`Chimneys.lights`), and a chimney's rebuild of the
-  roof keeps their holes. A window that cannot be built leaves the roof closed there (`roof-window-omitted`).
+  roof keeps their holes, but not one it passes through. The second of two windows that overlap, and one
+  that cannot be built, leaves the roof closed there (`roof-window-omitted`).
   The replay leaves the glass out (`payload.ts`): `mount.ts` draws every roof node opaque.
   `overlap.ts`: `W3D_FLOOR_OVERLAP` (V-GEO-05), rooms overlapping by more than 1 cm², the later one
   lifted 0.5 mm per step; `ground.ts`: `meta.groundZ`, the plan's `site { ground }` on the levels'
