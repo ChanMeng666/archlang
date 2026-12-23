@@ -22,8 +22,9 @@
  *      a corpus digest or docs tripwire lists the folder and never names the file, so the import
  *      graph cannot reach it (five PRs went red that way on 2026-10-28). See `scanningGuards`.
  *      `--max` caps exactly that list: the branch's own changed test files, the directory-scanning
- *      guards and the import-distance tests, together and in that order. It does NOT cap the extras, four
- *      kinds of test the import graph ranks too far away, each under its own cap: the source-tree
+ *      guards and the import-distance tests, together and in that order. It does NOT cap the extras,
+ *      tests the import graph ranks too far away or cannot reach: the cheap whole-tree guards that run for
+ *      every change (`ALWAYS_GUARDS`, five files); then four kinds, each under its own cap: the source-tree
  *      scanners a changed `src/`, `scripts/`, `eval/`, `test/` or `.claude/` file wakes (`treeGuards`;
  *      `TREE_MAX_FILES` at most: every one under 1 recorded second, then the others within 55), the tests named after a
  *      changed module (`namedTests`; at most 5 files and 35 recorded seconds), the text guards CI failed on in #848, each woken only by its own
@@ -122,7 +123,7 @@ const DEV_ROOTS = /^(test|eval|dataset|scripts|bench)\//;
 // `scripts/nearest-tests.mjs` (shared with the nightly mutant sampler, `scripts/mutants.mjs`).
 
 // ---- 2b. the guards the import graph cannot reach --------------------------------------------
-// `scripts/gate-select.mjs`: directory-scanning guards, source-tree scanners, tests named after a changed
+// `scripts/gate-select.mjs`: the always-run guards, directory-scanning guards, source-tree scanners, tests named after a changed
 // module, corpus pins, the text guards (uncapped, each on its own inputs), and the list `planTests`
 // builds from them.
 
@@ -157,6 +158,7 @@ if (!flag("--no-drift") && driftWanted([...changed, ...gone], generatedArtifacts
 let cutNote = "";
 const guardNotes = [];
 const EXTRA_LABELS = {
+  alwaysGuards: "cheap whole-tree guards, run for every change",
   treeGuards: "source-tree scanners",
   namedTests: "tests named after a changed module",
   textGuards:
