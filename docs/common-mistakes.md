@@ -18,6 +18,19 @@ in `--json` output, and `archlang fix plan.arch --dry-run` previews the machine-
 | A bathroom reached only through a bedroom | `W_BATH_VIA_BEDROOM` | Join it to a hall or living space. |
 | A door that swings into furniture | `W_SWING_OBSTRUCTED`, `W_DOORWAY_BLOCKED` | `hinge right`, `swing in`, move the piece (`archlang repair`), or use a sliding or pocket door. |
 
+### Why two curve dimensions appear
+
+A written `dim radius` or `dim diameter` can share a [curve call-out](language-reference.md#dimensioning-a-curve-v1-24)
+with `dims auto` on the same storey and in the same component instance. Write the dimension
+beside the wall or room it measures. A reference from outside a placed instance keeps both
+call-outs. Mirroring the instance puts the written text on the other side, so both remain.
+Turning a diameter end for end also keeps both.
+
+The two measurements must name the same room or wall segment, start and end at the same
+points in the same order, and have the same text and zero offset. With
+`sheet text { decimal "," }`, both derive a label such as `R3000,2`. An explicit
+`text "R3000.2"` keeps the point. Omit the override to share the automatic label.
+
 ## Checking and editing
 
 | Mistake | What you see | Fix |

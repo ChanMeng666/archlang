@@ -364,6 +364,86 @@ suite("a head too wide for the ridge (card RM9.435)", () => {
   const turned = (len: number, y: number, src = centred) =>
     src.replaceAll("at (2950,3050) size 3100x900", `at (2950,${y}) size 900x${len}`);
 
+  it("a turn must fit between wall faces, including at the high end of a mono-pitch", () => {
+    const hint = (src: string) => ofCodes(src)[0]!.hints![0]!;
+    // At the high centreline y 0 there are 2037 mm, at the inner face y 200 only 1944.
+    const mono = roofed("rise up pitch 25 eaves 1250");
+    expect(hint(mono)).not.toContain("Turn it");
+    expect(hint(mono)).toContain("wall");
+    expect(hint(mono)).toContain("raise the roof");
+    expect(ofCodes(turned(3100, 200, mono))).toHaveLength(1);
+    expect(ofCodes(turned(3100, 200, mono.replace("pitch 25", "pitch 26")))).toEqual([]);
+
+    // With a 30° gable the head must reach y 3437.31. The foot has to stop at 6800.
+    const gable = roofed("ridge x pitch 30 eaves 2470");
+    const wide = (len: number) => gable.replaceAll("3100x900", `${len}x900`);
+    expect(hint(wide(3363))).not.toContain("Turn it");
+    expect(hint(wide(3362))).toContain("Turn it");
+    expect(ofCodes(turned(3362, 3438, gable))).toEqual([]);
+    // The extra 1 mm belongs to the opening. It can be trimmed for the same turn.
+    const longer = wide(3362).replace("void id=va at (2950,3050) size 3362", "void id=va at (2950,3050) size 3363");
+    expect(hint(longer)).toContain("Turn it on every storey");
+    expect(hint(longer)).toContain("you may need to move or resize the void");
+  });
+
+  it("a stair can move inside a larger void, even one drawn to the wall centrelines", () => {
+    const gallery = only("b").replace(
+      "void id=vb at (1200,5000) size 3100x900",
+      "void id=vb at (1200,1500) size 3100x4400",
+    );
+    const wallToWall = gallery.replace("(1200,1500) size 3100x4400", "(0,1500) size 9000x4400");
+    const moved = (src: string) => src.replaceAll("stair id=b at (1200,5000)", "stair id=b at (1200,3050)");
+    for (const src of [gallery, wallToWall]) {
+      expect(findings(src)).toEqual([`${LOW}@b`]);
+      const hint = ofCodes(src)[0]!.hints![0]!;
+      expect(hint).toMatch(/^Move `b` on every storey/);
+      expect(hint).toContain("you may need to move or resize the void");
+      expect(findings(moved(src))).toEqual([]);
+    }
+    // Only the wall-to-wall opening cuts through the landing after the move.
+    const warnings = (src: string) =>
+      lint(moved(src))
+        .filter((d) => d.code?.startsWith("W_STAIR_"))
+        .map((d) => d.code);
+    expect(warnings(gallery)).toEqual([]);
+    expect(warnings(wallToWall)).toEqual(["W_STAIR_HEAD_VOID"]);
+  });
+
+  it("a move needs room for the lower flight of an L even when the void can change", () => {
+    // The 50° roof gives 2 m from y 2585.81. The far floor line is y 6092.39.
+    const bend = (len: number, y = 1200) =>
+      only("a")
+        .replace(
+          /stair id=a .*?dir (up|down)/g,
+          `stair id=a dir $1 width 900 {
+      flight at (4000,${y + 900}) size 900x${len}
+      landing at (4000,${y}) size 900x900
+      flight at (2000,${y}) size 2000x900
+    }`,
+        )
+        .replace(/ {4}void id=va .*\n/, "");
+    const hint = (src: string) => ofCodes(src)[0]!.hints![0]!;
+    // A 3200 mm lower flight puts its foot at y 6700 after the move, still inside the wall.
+    expect(hint(bend(3200))).not.toMatch(/^Move /);
+    expect(hint(bend(3200))).toContain("Turn it");
+    expect(hint(bend(3200))).toContain("raise the roof");
+    expect(findings(bend(3200, 2600))).toEqual([`${PAST}@a`]);
+    const turnedL = bend(3200)
+      .replaceAll("(4000,2100) size 900x3200", "(2900,4600) size 3200x900")
+      .replaceAll("(4000,1200)", "(2000,4600)")
+      .replaceAll("(2000,1200) size 2000x900", "(2000,2600) size 900x2000")
+      .replace("room id=attic", "void at (2000,2600) size 900x2000\n    room id=attic");
+    expect(findings(turnedL)).toEqual([]);
+    expect(lint(turnedL).filter((d) => d.code?.startsWith("W_STAIR_"))).toEqual([]);
+    expect(hint(bend(2400))).toMatch(/^Move /);
+    expect(findings(bend(2400, 2600))).toEqual([]);
+    const extra = "void at (4100,3400) size 600x2000";
+    const withVoid = (y: number) => bend(2400, y).replace("room id=attic", `${extra}\n    room id=attic`);
+    expect(hint(withVoid(1200))).toMatch(/^Move `a` on every storey/);
+    expect(hint(withVoid(1200))).toContain("you may need to move or resize the void");
+    expect(findings(withVoid(2600))).toEqual([]);
+  });
+
   it("a turn is offered only where the run fits under the roof at its own length", () => {
     // 2000 mm is reached from y 3360.25 on, and the roof meets the floor at y 5784.47: 2424.22 between them.
     const far = 7000 - 1215.53 - (3500 - 130.32 / tan43);

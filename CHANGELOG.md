@@ -40,6 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Radius and diameter call-outs now use the sheet's decimal mark, so `decimal ","` gives `R3000,2` for both written and automatic dimensions. An explicit text override keeps its spelling (RM9.446, #2182).
+- `W_STAIR_HEADROOM_LOW` now checks that every flight and landing fits between the inside wall faces under the roof before suggesting a move or turn. A stair can move within a larger `void` (RM9.446, #2182).
 - `W_OPENING_ABOVE_ROOF` and `W_OPENING_ABOVE_LINING` miss less (card RM9.281). They now report a door between two rooms whose two `roof polygon`s meet over its wall when its head is above both, a head above a gutter that lies inside the wall's thickness, and an opening in the main wall of a room with a bay past the outline; the first and the last were filed as `roof-junction`. Where the lining is steeper than the roof, the hint to raise `flat` also says how far to raise `eaves`, since the collar alone would be refused with `E_ROOF_CEILING`. An `opening` whose written id looks automatic (`opening_1`) is named by it.
 - When an element is renamed and moved, `archlang impact --lock` reports `vanished` for the old id and `appeared` for the new one (card RM9.436). If a checked id also occurs on a higher storey, `lock.lowest_only` lists it. Only the lowest storey is checked, so `lock.ok` can still be true.
 - When a roof window changes hosts, `diffPlans` and `impact` say if the previous roof was removed or renumbered. `impact` also reports which stair rail sides changed alongside any move, resize or other change.
