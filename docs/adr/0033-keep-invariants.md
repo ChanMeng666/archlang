@@ -89,7 +89,7 @@ number.
    each axis, counts every wall body whatever its `height` (heights measure nothing), and reports the
    walls it could not read.
 
-   *Amended 2026-12-23 (oblique walls, RM-D390):* `align` and `offset` also read a straight **oblique** wall
+   *Amended 2026-12-23 (oblique walls):* `align` and `offset` also read a straight **oblique** wall
    (or segment), on its normal: its value is its signed distance from the origin across the line,
    `+` to the right (the normal is the wall's direction on the 0.001 mm lattice, reduced by the gcd
    and turned a quarter so its x is positive). Two lines compare only when they run the same way:
