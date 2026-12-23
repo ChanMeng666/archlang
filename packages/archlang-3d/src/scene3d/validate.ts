@@ -187,6 +187,7 @@ const LEVEL_COLLECTIONS: Record<string, Check> = {
           1,
         ),
         landings: array(object({ at: pt, size: sized("w", "h") }, { winders: array(ring, 2) })),
+        rail: array(oneOf("top", "bottom", "left", "right")),
       },
     ),
   ),

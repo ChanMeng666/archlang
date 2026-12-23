@@ -42,6 +42,7 @@ import type { Point } from "../src/ast.js";
 import { MODEL_RANGE_MM } from "../src/num-format.js";
 import { CATALOG_CATEGORIES } from "../src/fixtures-catalog.js";
 import { DOOR_KINDS, WINDOW_KINDS } from "../src/grammar/tokens.js";
+import { crossCheck } from "./dxf-receiver/example.js";
 import { everyWord } from "../test/tables/sheet-text-plans.js";
 
 const CHECK = "e2e/dxf_check.py";
@@ -341,6 +342,19 @@ function main(): number {
     console.error(`\n*** SKIPPED check:dxf: ${why} ***\n`);
     return 0;
   }
+  // Cross-check the four transfers before the corpus sweep. The copied drawings may regain data.
+  const { reports } = crossCheck(python);
+  const original = reports[0]!;
+  if (
+    original.classes.some((c) => c.status !== "match") ||
+    original.units.status !== "mm" ||
+    Object.values(original.edits).some((edit) => edit === "failed" || edit === "unchecked") ||
+    reports.some((report) => report.textRoundTrip !== "preserved")
+  ) {
+    console.error("FAIL check:dxf: two-room receiver", JSON.stringify(reports));
+    return 1;
+  }
+  console.log("Two-room DXF transfers agree across readers:", original.readable.join(", "));
   const dir = mkdtempSync(join(tmpdir(), "archlang-dxf-"));
   try {
     const rows: Row[] = [];

@@ -24,6 +24,7 @@ import { chooseSheet, type Sheet } from "../drawing/sheet.js";
 import { INK, MARGIN, TEXT, widthOf } from "../drawing/style.js";
 import { type Layer, type Mark, type Quad, type Seg, writeSvg } from "../drawing/svg.js";
 import type { Storey } from "../scene3d/build.js";
+import { sheetSide } from "../scene3d/roof.js";
 import type { Assumption, Pt, Scene3D, Um } from "../scene3d/types.js";
 import { type DrawOptions, type DrawResult, levelFigure, MAX_VIEW_LOOKS, zeroOf } from "../section/draw.js";
 import { boxesMeet, boxOf, heightAt, heightOf, sideOf } from "./geometry.js";
@@ -450,9 +451,22 @@ function drawSheet(
   }
   for (const s of slots) {
     if (s.roof.fields?.eaves !== "default") continue;
-    const h = s.roof.planes?.find((p) => p.datum?.source === "storey")?.datum?.z;
-    if (h === undefined) continue;
+    const datums = (s.roof.planes ?? []).flatMap((p) => p.datum ?? []);
+    const own = datums.find((d) => d.source === "storey");
+    if (!own) continue;
+    const h = own.z;
     const a = named(s.ref);
+    const other = datums.find((d) => d.source !== "storey");
+    if (own.line && other?.line) {
+      // The other side writes its own (card RM9.207).
+      const side = sheetSide(own.line, other.line);
+      const zh = { top: "上方", right: "右侧", bottom: "下方", left: "左侧" }[side];
+      notes.push({
+        zh: `屋面 ${a.zh} 朝图纸${zh}的一面没有写檐口高度，该面按层高 ${h / MM} mm 取。`,
+        en: `Roof ${a.en} writes no eaves height for its side toward the ${side} of the sheet; the storey's ${h / MM} mm is taken there.`,
+      });
+      continue;
+    }
     notes.push({
       zh: `屋面 ${a.zh} 没有写檐口高度，按层高 ${h / MM} mm 取。`,
       en: `Roof ${a.en} writes no eaves height; the storey's ${h / MM} mm is taken.`,

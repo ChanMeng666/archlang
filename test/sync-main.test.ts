@@ -79,6 +79,18 @@ describe("pure parts", () => {
     // CHANGELOG.md deleted on one side (no stage 2 or 3) is not a union merge.
     expect(classifyUnmerged("CHANGELOG.md", sets, [1, 3])).toBe("conflict");
     expect(classifyUnmerged("CHANGELOG.md", sets, [2, 3])).toBe("changelog");
+    // Each package's own changelog follows the root one's rule; a namesake elsewhere does not.
+    for (const f of ["packages/archlang-3d/CHANGELOG.md", "editors/vscode/CHANGELOG.md"]) {
+      expect(classifyUnmerged(f, sets), f).toBe("changelog");
+      expect(classifyUnmerged(f, sets, [1, 2]), f).toBe("conflict");
+    }
+    for (const f of [
+      "docs/CHANGELOG.md",
+      "packages/a/b/CHANGELOG.md",
+      "packages/CHANGELOG.md",
+      "x/packages/a/CHANGELOG.md",
+    ])
+      expect(classifyUnmerged(f, sets), f).toBe("conflict");
   });
 
   it("a diff3 hunk with base lines is two edits of one entry; an empty base is two insertions", () => {
@@ -711,6 +723,52 @@ describe("sync:main on a throwaway repository", { timeout: 30_000 }, () => {
     expect(said).toContain("  CHANGELOG.md");
     expect(said).toContain("  gen/new.txt");
     expect(said).not.toContain("resolved CHANGELOG.md");
+  });
+
+  it("a package's CHANGELOG follows the same rule: two insertions are united, two edits of one entry stop", () => {
+    const three = "packages/archlang-3d/CHANGELOG.md";
+    const vscode = "editors/vscode/CHANGELOG.md";
+    const r = setup({ ...BASE, [three]: CHANGELOG_BASE, [vscode]: CHANGELOG_BASE });
+    r.commit(r.work, { [three]: withEntry("- branch entry"), [vscode]: withEntry("- branch entry") }, "pr");
+    r.commit(r.origin, { [three]: withEntry("- main entry"), [vscode]: withEntry("- main entry") }, "main");
+    const res = r.run(["--no-gen", "--json"]);
+    expect(res.code, res.err.join("\n")).toBe(0);
+    expect(res.json()).toMatchObject({ scripted: [vscode, three], hand: [], focus: { overlap: [] } });
+    for (const f of [three, vscode]) {
+      const text = readFileSync(join(r.work, f), "utf8");
+      expect(text.match(/^- .*$/gm)?.sort(), f).toEqual([
+        "- base entry",
+        "- branch entry",
+        "- main entry",
+        "- old entry",
+      ]);
+      expect(text).not.toMatch(/^[<=>|]{7}/m);
+    }
+    r.commit(r.work, { [three]: CHANGELOG_BASE.replace("- base entry", "- base entry, by the PR") }, "reword");
+    r.commit(r.origin, { [three]: CHANGELOG_BASE.replace("- base entry", "- base entry, on main") }, "reword");
+    const head = r.git(r.work, "rev-parse", "HEAD");
+    const stopped = r.run(["--no-gen"]);
+    expect(stopped.code).toBe(2);
+    expect(stopped.err.join("\n")).toContain(`  ${three}`);
+    expect(stopped.err.join("\n")).not.toContain(`resolved ${three}`);
+    expect(r.git(r.work, "rev-parse", "HEAD")).toBe(head);
+  });
+
+  it("a package entry the merge leaves inside a just-released section stops the sync, naming that file", () => {
+    const three = "packages/archlang-3d/CHANGELOG.md";
+    const r = setup({ ...BASE, [three]: CHANGELOG_BASE });
+    r.commit(r.work, { [three]: withEntry("- branch entry"), "CHANGELOG.md": withEntry("- root entry") }, "pr");
+    const released = CHANGELOG_BASE.replace("## [Unreleased]\n", "## [Unreleased]\n\n## [1.1.0] - 2026-02-01\n");
+    r.commit(r.origin, { [three]: released }, "release 1.1.0");
+    const res = r.run(["--no-gen"]);
+    const said = res.err.join("\n");
+    expect(res.code).toBe(2);
+    expect(said).toMatch(
+      /packages\/archlang-3d\/CHANGELOG\.md:\d+: added under "## \[1\.1\.0\] - 2026-02-01": - branch entry/,
+    );
+    expect(said).toContain(`\`git add ${three}\``);
+    expect(said).not.toContain("- root entry");
+    expect(r.run(["--continue", "--no-gen", "--changelog-exempt"]).code).toBe(0);
   });
 
   it("a branch entry the merge leaves inside a just-released section stops the sync, uncommitted", () => {

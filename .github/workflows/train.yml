@@ -28,7 +28,7 @@
 # member may change a workflow file; Actions, Commit statuses, Metadata: read; a short expiry). It is
 # an environment secret of the `train` environment, whose deployment branches are `main` only, so no PR
 # branch's workflow can read it; never a repository secret. Create the environment (with that branch
-# rule) before the first dispatch: a dispatch naming a missing environment creates it with no rule.
+# rule) before the first dispatch (done): a dispatch naming a missing environment creates it with no rule.
 # Creating the environment and the token is the owner's (docs/agents/cloud.md § Owner-only). The first
 # step proves the token can read check runs (the landing waits on them; fine-grained tokens offer no
 # Checks permission, and the train would otherwise wait 90 minutes on a 403).

@@ -17,7 +17,7 @@ owner-gated releases.
 | Codex cloud | Main implementation lane beside Claude, and the same visual QA; never merges; `@codex review` as an extra P0/P1 net, never the review of record | `codex/<card>-<slug>` |
 | Grok Build cloud | Very simple cards only: about three files, no design judgement; anything else goes back to Claude or Codex; never merges | `grok/<card>-<slug>` |
 | Grok Bot | Scheduled, daily and growth work (research and competitor work in the growth repository), syncs and logged-in browser work (directories; the OpenAI directory also by any agent with the owner's browser, § Releases); syncs, logged-in browser work and sends only on the owner's schedule and approved text | none |
-| GitHub Actions | Required checks (`ci.yml`, CodeQL), the merge train (`train.yml`), deploys, scheduled jobs, publishing | `train/<stamp>` |
+| GitHub Actions | Required checks (`ci.yml`, CodeQL), the merge train (`train.yml`), syncing a PR with `main` (`sync.yml`), deploys, scheduled jobs, publishing | `train/<stamp>` |
 | Owner | Approvals: releases, paid evals, money, secrets, repo settings, sends | none |
 
 The split between these platforms is the owner's decision of 2026-12-23. It replaces RM-D384's sentences
@@ -129,14 +129,16 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
   move `main` under an open `train/*` PR.
 - A single PR that is up to date with `main` and green may merge directly:
   `gh api -X PUT repos/ChanMeng666/archlang/pulls/<n>/merge -f sha=<full 40-char head sha> -f merge_method=merge`.
-  A PR behind `main` is brought up to date with `npm run sync:main -- --push` in its checkout
+  A PR behind `main` is brought up to date by dispatching `.github/workflows/sync.yml` (`inputs[pr]=<n>`; its
+  header has the call), or with `npm run sync:main -- --push` in its checkout when that run lists hand conflicts
   (never GitHub's branch update, which stales generated artifacts; `commands.md` § Merging a PR), then
   waits for CI on the new head and, at medium/high, a fresh `reviewed` line (or the re-pin its `law 3:`
   line prints).
 - Several code PRs waiting at once ride the train (`commands.md` § Merging a PR): a Claude cloud
   session cannot run `npm run train` (GraphQL), so the coordinator dispatches `.github/workflows/train.yml`
-  over REST (`mode=build`, then `mode=land`; its header has the calls). If it stops on a missing
-  `TRAIN_TOKEN` (the owner's to create), land them one at a time as above, and tell the owner.
+  over REST (`mode=build`, then `mode=land`; its header has the calls). Its `TRAIN_TOKEN` and the `train`
+  environment are in place; the token expires. If a run stops on a missing or refused token
+  (the owner's to renew), land them one at a time as above, and tell the owner.
 - Once a PR merges or closes, stop watching it: a watched PR wakes the thread and spends usage.
 
 ## Releases: the cloud prepares, the owner decides
@@ -202,7 +204,8 @@ working practice. Product behaviour is as the docs describe it at the time of wr
   PR's comments; a delegated decision never contradicts one.
 - Keep PR auto-fix off (the docs put it in the PR's ⋯ menu in the thread's Changes card): with it a red
   CI or any comment, `reviewed <sha>` included, wakes the thread and it pushes. After the pin the thread
-  pushes nothing unless the coordinator asks for `sync:main` (then a fresh pin, § Merging).
+  pushes nothing unless the coordinator asks for `sync:main` (then a fresh pin, § Merging; a `sync.yml` run
+  needs no thread at all).
 - Resolve a thread once its PR merges or closes (thread menu → Resolve).
 
 ## Usage

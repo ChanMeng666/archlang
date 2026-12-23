@@ -78,6 +78,18 @@ polyline on the non-plotting layer `A-AREA`. Measure those loops once, leaving t
 `A-FLOR` strokes out of the sum. The `ARCHLANG` XDATA on each loop holds its room id and
 label as a JSON pair. Compiling the same source again gives the same bytes.
 
+## Check what the receiver can edit
+
+When using the library, call `toDxf(scene, { roomAreas: true })` on the Scene returned by
+`compile` before sending the drawing to another process. Copying the Scene can leave visible
+lines where the original had dimensions and door or window blocks. Room outlines can disappear
+even when the area text remains. To export elsewhere, send the source and its imports and
+compile them there.
+
+The [offline receiver example](https://github.com/ChanMeng666/archlang/tree/main/scripts/dxf-receiver)
+checks a two-room drawing with two independent readers. It shows which objects survived, which
+properties the receiver could change in memory and which text survived a separate save and read.
+
 ## Where it opens
 
 Any CAD program that reads DXF. The repository's CI reads every exported file with

@@ -33,7 +33,7 @@ index of what the names and headers don't say.
   `tsup --watch`, not a web server (`playground:dev` / `docs:dev` are the sites).
 - `npm run size:embed` (`scripts/embed-path-size.mjs`) prints the playground's embed, compiler and
   first-use path sizes against their budgets, with the startup-chunks gate's own walk.
-- `npm run sync:main` (`scripts/sync-main.mjs`) and the train (`scripts/merge-train.mjs`, run by
+- `npm run sync:main` (`scripts/sync-main.mjs`; `.github/workflows/sync.yml` runs it for a PR by number) and the train (`scripts/merge-train.mjs`, run by
   `.github/workflows/train.yml`; `npm run train` where GraphQL works): § Merging a PR. The focus `sync:main` prints says where to look first, never that the review can be skipped.
 - `e2e:playground` / `e2e:docs` run Playwright against the BUILT site. `E2E_BASE_URL=<origin>` drops
   the preview server and drives that origin instead (nightly uses it with `--grep @prod`).
@@ -138,8 +138,8 @@ A merge does not establish a package release.
 Code PRs land by merge train: one full CI run for several reviewed PRs. The train is
 `scripts/merge-train.mjs`, run by `.github/workflows/train.yml` (dispatched over REST; its header has
 the calls, the token and why GITHUB_TOKEN cannot do it). `npm run train -- <args>` runs the same script
-from a checkout whose `gh` can use GraphQL; a Claude cloud session's cannot. While `train.yml` cannot
-run (its token is the owner's to create), land PRs one at a time (`cloud.md` § Merging). Before merging
+from a checkout whose `gh` can use GraphQL; a Claude cloud session's cannot. The token and its `train`
+environment are in place; should `train.yml` stop on an expired one (the owner's to renew), land PRs one at a time (`cloud.md` § Merging). Before merging
 anything into `main`, check for an open `train/*` PR and do not move `main` under it
 (`--search "head:train/"` can miss a train opened minutes ago; run this, one line; the second is the
 REST form):
@@ -189,7 +189,10 @@ One train at a time across sessions. Never name an ordinary same-repo branch `tr
      a run while `main` moved stops with "dispatch again": do so); the members' reviews hold,
      the new train head needs its own unless `law 3:` says not.
 3. **A PR dropped from a train** (if it conflicted with an earlier member, first let that member land),
-   or one landing alone while BEHIND: `npm run sync:main -- --push` in the PR's worktree (never
+   or one landing alone while BEHIND: dispatch `.github/workflows/sync.yml` with the PR number (its header
+   has the call and what it refuses). It runs `sync:main` in Actions and pushes only what a machine can
+   resolve fully; a hand conflict pushes nothing and is listed in the log and on the PR. Then, or
+   instead: `npm run sync:main -- --push` in the PR's worktree (never
    `gh pr update-branch`: GitHub's textual merge stales generated artifacts). If it stops (exit 2),
    resolve the listed files, then `--continue`. Then, in this order: wait for CI on the new head;
    red-team the merged head with the focus block it printed (step 4); post `reviewed <new full sha>`
