@@ -825,14 +825,20 @@ describe("roof window outlines", () => {
     ]);
     const bare = structuredClone(scene);
     for (const lv of bare.levels) delete lv.roofWindows;
-    // The windows open the roof and add their frames and panes (card RM9.282), and change nothing else.
-    const [lit, plain] = [buildMesh(scene), buildMesh(bare)];
-    const parts = (m: typeof lit) => m.nodes.filter((n) => n.kind === "roof").map((n) => n.key);
-    expect(lit.nodes.filter((n) => n.kind !== "roof")).toEqual(plain.nodes.filter((n) => n.kind !== "roof"));
-    expect(lit.assumptions.filter((a) => a.rule !== "roof-window-frame-default")).toEqual(plain.assumptions);
-    expect(parts(lit).filter((k) => !parts(plain).includes(k))).toEqual(
-      windows.flatMap((w) => [`L1/roof:${w.id}:frame`, `L1/roof:${w.id}:glass`]),
-    );
+    // The windows open their own roof and add a frame and a pane each (card RM9.282); no other node moves.
+    const [cut, whole] = [buildMesh(scene), buildMesh(bare)];
+    const before = new Map(whole.nodes.map((n) => [n.key, n]));
+    const moved = cut.nodes.filter((n) => JSON.stringify(n) !== JSON.stringify(before.get(n.key))).map((n) => n.key);
+    expect(moved.sort()).toEqual([
+      "L1/roof:northLight:frame",
+      "L1/roof:northLight:glass",
+      "L1/roof:roof_1:plane-0",
+      "L1/roof:roof_1:plane-1",
+      "L1/roof:southLight:frame",
+      "L1/roof:southLight:glass",
+    ]);
+    expect(whole.nodes.every((n) => cut.nodes.some((m) => m.key === n.key))).toBe(true);
+    expect(cut.assumptions.filter((x) => x.kind !== "roof_window")).toEqual(whole.assumptions);
     expect(drawn("gable-cottage").scene.levels[0]).not.toHaveProperty("roofWindows");
   });
 
