@@ -13,6 +13,29 @@ import { attic, orientations, wing } from "./attic-plans.js";
 import { wrapped } from "./outline-plans.js";
 import { facing, heightAt, inside } from "./probe.js";
 
+/** The work of the cuts asked for: the square of the edges and crossings of each. One past any allowance is not made. */
+const cuts = vi.hoisted(() => ({ counting: false, work: 0 }));
+vi.mock("../src/mesh/slab.js", async (importOriginal) => {
+  const slab = await importOriginal<typeof import("../src/mesh/slab.js")>();
+  const edges = (p: Polygon) =>
+    [p.outer, ...(p.holes ?? [])].flatMap((r) => r.map((a, i) => [a, r[(i + 1) % r.length]] as [Pt, Pt]));
+  const side = ([a, b]: [Pt, Pt], p: Pt) => Math.sign((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]));
+  return {
+    ...slab,
+    cutUnder: (...of: Parameters<typeof slab.cutUnder>) => {
+      if (cuts.counting) {
+        const [own, theirs] = [edges(of[0]), of[1].flatMap(edges)];
+        let n = own.length + theirs.length;
+        for (const e of own)
+          for (const f of theirs) if (side(e, f[0]) * side(e, f[1]) < 0 && side(f, e[0]) * side(f, e[1]) < 0) n++;
+        cuts.work += n * n;
+        if (n * n > 1e8) return null;
+      }
+      return slab.cutUnder(...of);
+    },
+  };
+});
+
 const T = Math.tan((37 * Math.PI) / 180);
 /** The attic floor over the upper one, mm. */
 const DROP = 2570;
@@ -382,6 +405,97 @@ describe("the first review's cases", () => {
       spy.mockRestore();
     }
   }, 60_000);
+});
+
+describe("the second review's cases", () => {
+  const LOW = RING.replace("200 {", "200 height 1200 {");
+  /** The slab where the whole floor is asked for: y 1110 to 1650, between the low wall and where the roof covers it. */
+  const wholeBehind = (mesh: Mesh3D, but: (x: number, y: number) => boolean = () => false) => {
+    const slab = reader(mesh, "slab");
+    for (const x of [...range(110, 8890, 190), 1990, 2010, 2990, 3010])
+      for (const y of range(1005, 1700, 23)) if (!but(x, y)) expect(slab(x, y), `${x},${y}`).toBe(0);
+  };
+
+  it("a void cuts the slab into pieces, and the low wall closes all of them", () => {
+    const over = (y0: number, y1: number) => (x: number, y: number) => x > 1995 && x < 3005 && y > y0 - 5 && y < y1 + 5;
+    wholeBehind(built(house(`${LOW}\n    ${ROOM}\n    void id=v at (2000,1100) size 1000x2000`)), over(1100, 3100));
+    // A trench: the floor goes on past it to the wall.
+    wholeBehind(built(house(`${LOW}\n    ${ROOM}\n    void id=v at (2000,1300) size 1000x100`)), over(1300, 1400));
+    wholeBehind(built(house(`${LOW}\n    ${ROOM}\n    void id=v at (100,1300) size 8800x100`)), (_, y) =>
+      over(1300, 1400)(2500, y),
+    );
+  });
+
+  it("a low wall drawn by itself closes the floor that ends at it", () => {
+    const sides = `wall id=w exterior thickness 200 { (0,1000) (0,6000) }
+    wall id=e exterior thickness 200 { (9000,1000) (9000,6000) }`;
+    const low = (y: number) => `wall id=low exterior thickness 200 height 1200 { (0,${y}) (9000,${y}) }`;
+    wholeBehind(built(house(`${sides}\n    ${low(1000)}\n    ${ROOM}`)));
+    // The same, with the room ending at the wall's inner face.
+    const inner = "room id=attic at (0,1100) size 9000x4900";
+    wholeBehind(built(house(`${sides}\n    ${low(1000)}\n    ${inner}`)), (_, y) => y < 1105);
+  });
+
+  it("a wall past the roof's edge closes the floor that runs on to it", () => {
+    // The roof ends at y −600, the wall stands at −1000.
+    const walls = `wall id=w exterior thickness 200 { (0,-1000) (0,6000) }
+    wall id=e exterior thickness 200 { (9000,-1000) (9000,6000) }
+    wall id=s exterior thickness 200 { (0,-1000) (9000,-1000) }`;
+    const slab = reader(built(house(`${walls}\n    room id=attic at (0,-1000) size 9000x7000`)), "slab");
+    for (const x of range(200, 8800, 410))
+      for (const y of range(-880, 1700, 47)) expect(slab(x, y), `${x},${y}`).toBe(0);
+  });
+
+  it("crossings are paid for: a comb of a room under a comb of walls is refused, not worked out", () => {
+    const um = (ps: Array<[number, number]>): Polygon => ({ outer: ps.map(([x, y]) => [x * 1000, y * 1000]) });
+    const box = (x0: number, y0: number, x1: number, y1: number): Array<[number, number]> => [
+      [x0, y0],
+      [x1, y0],
+      [x1, y1],
+      [x0, y1],
+    ];
+    // 200 teeth of a room down one slope, 200 thin walls across them: 160,000 crossings from 1,600 edges.
+    const teeth = Array.from({ length: 200 }, (_, k) => {
+      const [x, y] = [100 + 40 * k, 1200 + k];
+      return [
+        [x, 5900],
+        [x, y],
+        [x + 20, y],
+        [x + 20, 5900],
+      ] as Array<[number, number]>;
+    }).flat();
+    const room = um([...teeth, [8400, 5950], [50, 5990]]);
+    const walls = Array.from({ length: 200 }, (_, k) => ({
+      plan: um(box(50, 1300 + 20 * k, 8300, 1304 + 20 * k)),
+      closes: true,
+    }));
+    const ring = um(box(0, 0, 9000, 7000)).outer;
+    const z = [-300, -300, 300, 300].map((v) => v * 1000);
+    const roof = { id: "r", ring, form: "mono", planes: [{ ring, z, edges: ["eave", "verge", "ridge", "verge"] }] };
+    const allowance = new RoofCuts();
+    cuts.counting = true;
+    cuts.work = 0;
+    try {
+      const proud = proudOf([roof as never], [], () => walls, [room], -220_000, allowance)!;
+      expect(proud.split(room, 0)).toBeNull();
+    } finally {
+      cuts.counting = false;
+    }
+    expect(cuts.work).toBeLessThanOrEqual(8_000_000);
+    expect(allowance.refused).toBeGreaterThan(0);
+  });
+
+  it("a stack of the storey below that straddles the floor's new edge stops whole", () => {
+    const stack =
+      "wall id=st partition thickness 100 height 4000 { (2800,1300) (3200,1300) (3200,1700) (2800,1700) close }";
+    const mesh = built(house(`${RING}\n    ${ROOM}`, `${UPPER}\n    ${stack}`));
+    const ys = mesh.nodes
+      .filter((n) => n.id === "st")
+      .flatMap((n) => n.shells.flatMap((s) => s.positions.filter((_, i) => i % 3 === 1)));
+    // Under the slab, 220 thick: 2350 over the storey's floor.
+    expect(Math.max(...ys)).toBe(2_350_000);
+    expect(mesh.assumptions.some((a) => a.rule === "roof-opened-for-chimney")).toBe(false);
+  });
 });
 
 it("a slab that cannot be cut is kept whole: the reader is told, never given a guess", () => {

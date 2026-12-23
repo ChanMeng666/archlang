@@ -5,17 +5,17 @@
  * A roof is asked where its top is less than {@link ROOF_COVER_MM} over the slab's. There it is either at the slab
  * (its body, from the slab's underside up) or passes beneath it. Going down the slope from the body, the part above
  * the roof is the end of the floor at the eaves: it goes too, when it ends over that roof with nothing on it. It
- * stays, and the body's part with it, when a wall stands on the way down: the floor behind it is indoors. It stays
+ * stays, and the body's part with it, when a wall stands on the way down: the floor behind it is indoors. The way
+ * down is followed to the end of the whole floor, over the pieces it is laid in and past the voids in it. It stays
  * also when the floor runs on past the roof's edge or to a part the storey roofs itself, and wherever the roof only
  * passes beneath a floor it never meets.
  *
  * Every scan and cut is charged to a {@link RoofCuts} allowance before it is made. When that runs out, nothing is
  * cut and the caller says so.
  */
-import { overlapArea } from "../scene3d/overlap.js";
 import type { Polygon, Pt, Roof, RoofPlane, Um } from "../scene3d/types.js";
 import { tidyRings, where } from "./extrude.js";
-import { cutUnder, type SlabSplit } from "./slab.js";
+import { crossingCount, cutUnder, type SlabSplit } from "./slab.js";
 import {
   areaOf,
   type Cell,
@@ -81,7 +81,6 @@ interface Part {
   poly: Polygon;
   of: Bands;
   roof: string;
-  slab: Polygon;
   body: boolean;
 }
 
@@ -122,6 +121,14 @@ function stretches(c: Pt, d: Pt, poly: Polygon): Array<[number, number]> {
   return at.flatMap((x, i) => (i % 2 === 0 ? [[x, at[i + 1] as number] as [number, number]] : []));
 }
 
+/** How far down the ray from `c` the polygons go on without a gap wider than a millimetre between them. */
+function runOf(c: Pt, d: Pt, polys: readonly Polygon[]): number {
+  let end = 0;
+  for (const [a, b] of polys.flatMap((p) => stretches(c, d, p)).sort((x, y) => x[0] - y[0]))
+    if (a <= end + MM) end = Math.max(end, b);
+  return end;
+}
+
 /** Whether two polygons share a stretch of edge longer than a millimetre. */
 function abut(a: Polygon, b: Polygon): boolean {
   return edgesIn(a).some(([p, q]) => {
@@ -139,7 +146,7 @@ function abut(a: Polygon, b: Polygon): boolean {
 
 /**
  * `carried` are the roofs carried onto the storey, `own` its own; `stands` gives what stands on the slab over a
- * region, `null` when it could not be asked. `slab` is the storey's whole slab, `bottom` its underside (µm over the
+ * region, `null` when it could not be asked. `slab` is the storey's whole slab before its voids are cut, `bottom` its underside (µm over the
  * floor, so below 0). `undefined` when nothing is carried.
  */
 export function proudOf(
@@ -153,7 +160,8 @@ export function proudOf(
   const field = roofField(carried.map(({ rooms: _, ...r }) => r));
   if (!field) return undefined;
 
-  const bandsOf = (p: RoofPlane, clear: number): Bands => {
+  const bandsOf = (p: RoofPlane, clear: number): Bands | null => {
+    if (!cuts.charge(4 * p.ring.length ** 2)) return null;
     const top = heightOf(p.ring, p.z);
     const face: Face = { roof: 0, ring: p.ring, under: top };
     const pts = new Points();
@@ -181,11 +189,28 @@ export function proudOf(
     return out;
   };
 
+  /** The parts of `roofs`' planes that are over a slab whose cover ends at `clear`. */
+  const oversOf = (roofs: readonly { planes?: readonly RoofPlane[] }[], clear: number): Polygon[] | null => {
+    const bands = roofs.flatMap((r) => (r.planes ?? []).map((p) => bandsOf(p, clear)));
+    return bands.some((b) => !b) ? null : bands.flatMap((b) => (b as Bands).over);
+  };
+  /** Whether `poly` shares more than `least` with one of `region`; `undefined` when the allowance does not reach. */
+  const meetsAny = (poly: Polygon, region: readonly Polygon[], least: number): boolean | undefined => {
+    for (const c of region) {
+      const area = cuts.shared(poly, c);
+      if (area === undefined) return undefined;
+      if (area > least) return true;
+    }
+    return false;
+  };
+
   /** `cutUnder`, over the polygons of `region` that lie on `poly`, paid for first. */
   const cut = (poly: Polygon, region: readonly Polygon[]): SlabSplit | null => {
     if (!cuts.charge(edgesIn(poly).length * (1 + count(region)))) return null;
     // A sliver two roundings of one line leave is no overlap; but what touches `poly` goes in with what overlaps it.
-    if (!region.some((c) => overlapArea(poly, c) > OVERLAP_MIN_UM2)) return { under: [], clear: [poly] };
+    const met = meetsAny(poly, region, OVERLAP_MIN_UM2);
+    if (met === undefined) return null;
+    if (!met) return { under: [], clear: [poly] };
     const here = boxOf(poly.outer);
     const near = region.filter((c) => {
       const b = boxOf(c.outer);
@@ -193,7 +218,11 @@ export function proudOf(
         here[0] <= b[2] + NEAR_UM && b[0] <= here[2] + NEAR_UM && here[1] <= b[3] + NEAR_UM && b[1] <= here[3] + NEAR_UM
       );
     });
-    if (!cuts.charge((edgesIn(poly).length + count(near)) ** 2)) return null;
+    // Every edge against every edge to find where they cross; then every stretch between crossings against all of them.
+    const edges = edgesIn(poly).length + count(near);
+    if (!cuts.charge(edges ** 2)) return null;
+    const crossed = crossingCount(poly, near, Math.sqrt(cuts.left) / 2);
+    if (!cuts.charge((edges + 2 * crossed) ** 2)) return null;
     return cutUnder(poly, near, "roof");
   };
   const solidPart = (q: Polygon): boolean => areaOf(q) > OVERLAP_MIN_UM2 && !thinStrip(q);
@@ -202,17 +231,27 @@ export function proudOf(
   const work = (level: number): Gone | null => {
     const clear = level + ROOF_COVER_MM * MM;
     const bands = carried.map((r) => ({ roof: nameOf(r), of: (r.planes ?? []).map((p) => bandsOf(p, clear)) }));
-    const all = bands.flatMap((b) => b.of);
+    if (bands.some((b) => b.of.includes(null))) return null;
+    const all = bands.flatMap((b) => b.of as Bands[]);
     const rings = all.map((b) => ({ outer: b.ring as Pt[] }));
     const low = all.flatMap((b) => [...b.body, ...b.beneath]);
     if (!low.length) return [];
-    if (!cuts.charge(count(slab) * count(low))) return null;
-    if (!slab.some((s) => low.some((c) => overlapArea(s, c) > 0))) return [];
-    const standing = stands(low);
-    if (!standing) return null;
+    const met = slab.map((s) => meetsAny(s, low, 0));
+    if (met.includes(undefined)) return null;
+    if (!met.includes(true)) return [];
+    // A wall may stand past the roof's edge, on floor that runs on from there.
+    const past: Polygon[] = [];
+    for (const s of slab) {
+      const off = cut(s, rings)?.clear;
+      if (!off) return null;
+      past.push(...off.filter(solidPart));
+    }
+    const standing = stands([...low, ...past]);
+    const owned = oversOf(own, clear);
+    if (!standing || !owned) return null;
     // What this storey roofs or walls off itself: the floor runs on to it, and does not end at the eaves.
     const rooms = [
-      ...own.flatMap((r) => (r.planes ?? []).flatMap((p) => bandsOf(p, clear).over)),
+      ...owned,
       ...own.flatMap((r) => (r.planes ? [] : [{ outer: r.ring }])),
       ...carried.flatMap((r) => r.rooms?.outlined ?? []),
     ];
@@ -224,7 +263,7 @@ export function proudOf(
     const parts: Part[] = [];
     for (const s of slab)
       for (const { roof, of } of bands)
-        for (const b of of)
+        for (const b of of as Bands[])
           for (const body of [true, false]) {
             const region = body ? b.body : b.beneath;
             if (!region.length) continue;
@@ -233,7 +272,7 @@ export function proudOf(
             for (const u of under) {
               const free = kept.length ? cut(u, kept)?.clear : [u];
               if (!free) return null;
-              parts.push(...free.filter(solidPart).map((poly) => ({ poly, of: b, roof, slab: s, body })));
+              parts.push(...free.filter(solidPart).map((poly) => ({ poly, of: b, roof, body })));
             }
           }
     const ends = eavesEnds(
@@ -255,28 +294,29 @@ export function proudOf(
       // Cut along the slope wherever something begins or ends beside it, so that one line down speaks for a cell.
       const across = (q: Pt): number => q[0] * down[1] - q[1] * down[0];
       const [from, to] = [Math.min(...poly.outer.map(across)), Math.max(...poly.outer.map(across))];
-      const marks = [part.slab, ...beside]
+      const marks = [...slab, ...beside]
         .flatMap((p) => edgesIn(p).map(([q]) => q))
         .filter((q) => across(q) > from + MM && across(q) < to - MM)
         .sort((p, q) => across(p) - across(q));
       const lines = marks.filter((q, i) => i === 0 || across(q) - across(marks[i - 1] as Pt) > MM);
-      const reads = count([part.slab, ...beside]);
+      const reads = count([...slab, ...beside]);
       if (!cuts.charge(reads + (lines.length + 1) * (edgesIn(poly).length + lines.length + reads))) return null;
       const pts = new Points();
       let cells = cellsOf(poly, pts);
-      for (const q of lines) cells = cutCells(cells, [q, [q[0] + down[0] * 1e6, q[1] + down[1] * 1e6]], pts);
+      for (const q of lines) {
+        if (!cuts.charge(cells.reduce((n, c) => n + c.length, 0))) return null;
+        cells = cutCells(cells, [q, [q[0] + down[0] * 1e6, q[1] + down[1] * 1e6]], pts);
+      }
       if (!cuts.charge(cells.length * reads)) return null;
       const goes = cells.filter((c) => {
         const at = centreOf(c, pts);
-        const end = crossings(at, down, part.slab)[0] ?? 0;
+        const end = runOf(at, down, slab);
         const meets = (k: Polygon): boolean => stretches(at, down, k).some(([a, b]) => Math.min(b, end) - a > MM);
-        if (walls.some(meets)) return false;
+        // The wall may also begin where the floor ends.
+        if (walls.some((k) => stretches(at, down, k).some(([a, b]) => a < end + MM && b - a > MM))) return false;
         if (body) return true;
         if (rooms.some(meets)) return false;
-        let over = 0;
-        for (const [a, b] of rings.flatMap((r) => stretches(at, down, r)).sort((x, y) => x[0] - y[0]))
-          if (a <= over + MM) over = Math.max(over, b);
-        return over >= end - MM;
+        return runOf(at, down, rings) >= end - MM;
       });
       if (goes.length === cells.length) out.push({ roof, poly });
       else out.push(...goes.map((c) => ({ roof, poly: { outer: c.map((i) => pts.at[i] as Pt) } })));
@@ -287,8 +327,8 @@ export function proudOf(
   /** The parts over a roof that hang on to where that roof meets the slab; the others it only passes beneath. */
   const eavesEnds = (parts: readonly Part[], covers: readonly Polygon[]): Set<Part> | null => {
     const n = count(parts.map((p) => p.poly));
-    if (!cuts.charge(n * n + n * count(covers))) return null;
-    const work = parts.filter(({ poly, of, slab: s }) =>
+    if (!cuts.charge(n * n + n * (count(covers) + count(slab)))) return null;
+    const work = parts.filter(({ poly, of }) =>
       edgesIn(poly).some(([a, b]) => {
         const { down } = of;
         if (!down || Math.hypot(b[0] - a[0], b[1] - a[1]) < MM) return false;
@@ -296,7 +336,7 @@ export function proudOf(
         const up: Pt = [(a[0] + b[0]) / 2 - down[0] * MM, (a[1] + b[1]) / 2 - down[1] * MM];
         const within = (p: Polygon): boolean =>
           where(up, p.outer) === true && !(p.holes ?? []).some((h) => where(up, h) !== false);
-        return within({ outer: of.ring as Pt[] }) && within(s) && !covers.some(within);
+        return within({ outer: of.ring as Pt[] }) && slab.some(within) && !covers.some(within);
       }),
     );
     const out = new Set(work);
@@ -333,13 +373,13 @@ export function proudOf(
     },
     lowered: (poly, level, e) => field.solid(poly, bottom, e, { cap: level }),
     wedge: (parts) => {
-      const deep = carried.flatMap((r) =>
-        (r.planes ?? []).flatMap((p) => bandsOf(p, bottom + ROOF_BUILDUP_MM * MM).over),
-      );
+      const deep = oversOf(carried, bottom + ROOF_BUILDUP_MM * MM);
+      if (!deep) return [...parts];
       return parts.flatMap((p) => cut(p, deep)?.under ?? [p]);
     },
     roofs: (parts, level) => [
-      ...new Set((goneAt(level) ?? []).filter((g) => parts.some((p) => overlapArea(p, g.poly) > 0)).map((g) => g.roof)),
+      // One the allowance does not reach to ask about is named.
+      ...new Set((goneAt(level) ?? []).filter((g) => meetsAny(g.poly, parts, 0) !== false).map((g) => g.roof)),
     ],
   };
 }

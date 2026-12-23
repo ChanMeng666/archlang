@@ -858,6 +858,8 @@ interface LaidSlab extends SlabSplit {
   /** Its underside, on the scene's z. */
   bottom: Um;
   proud?: Proud;
+  /** Its pieces before the roof carried onto the storey took any of it. */
+  pieces: Polygon[];
   /** The plan of all that stands at its underside: what a wall of the storey below stops at. */
   foot: Polygon[];
   /** The rows of its making, for its own storey to write. */
@@ -867,15 +869,14 @@ interface LaidSlab extends SlabSplit {
 function laidSlab(lv: Level, below: Level | undefined, covering: readonly Overhead[], cuts: RoofCuts): LaidSlab {
   const ledger: Assumption[] = [];
   const bottom = slabBottom(lv, below);
-  const pieces = slabRegion(lv.footprint, lv.floors, ledger).flatMap((r) =>
-    lessVoids(r.outer, lv.voids, "slab", ledger),
-  );
+  const region = slabRegion(lv.footprint, lv.floors, ledger);
+  const pieces = region.flatMap((r) => lessVoids(r.outer, lv.voids, "slab", ledger));
   // Where a roof carried onto this storey is lower than the slab, or than the finish on it, neither may come
   // out of it (card RM9.380): the slab stops under the roof there and the finish is left out.
-  const proud = proudUnder(lv, covering, pieces, bottom - lv.elevation, cuts);
+  const proud = proudUnder(lv, covering, region, bottom - lv.elevation, cuts);
   const split = cutToRoof(proud, lv, ledger, "slab", "slab", pieces, 0);
   const foot = split.under.length && proud ? [...split.clear, ...proud.wedge(split.under)] : pieces;
-  return { ...split, bottom, proud, foot, ledger };
+  return { ...split, bottom, proud, pieces, foot, ledger };
 }
 
 /** Where this storey's slab and finishes come out of a roof carried onto it, less what stands through that roof. */
@@ -893,12 +894,20 @@ function proudUnder(
     if (!field) return [];
     const corners = (ps: readonly Polygon[]): number =>
       ps.reduce((n, p) => n + p.outer.length + (p.holes ?? []).reduce((m, h) => m + h.length, 0), 0);
-    const [all, floors] = [corners(region), corners(lv.floors.map((f) => f.polygon))];
+    const floors = corners(lv.floors.map((f) => f.polygon));
     const out: Stand[] = [];
     for (const w of lv.walls) {
       const n = corners(w.footprint);
-      if (!cuts.charge(n * all)) return null;
-      if (!w.footprint.some((p) => region.some((c) => overlapArea({ outer: p.outer }, c) > 0))) continue;
+      const outlines = w.footprint.map((p): Polygon => ({ outer: p.outer }));
+      let met = false;
+      for (const p of outlines)
+        for (const c of region) {
+          if (met) break;
+          const area = cuts.shared(p, c);
+          if (area === undefined) return null;
+          met = area > 0;
+        }
+      if (!met) continue;
       if (
         !cuts.charge(n * (corners(covering.flatMap((r) => (r.planes ?? []).map((p) => ({ outer: p.ring })))) + floors))
       )
@@ -1151,7 +1160,21 @@ function levelNodes(
   // floor itself and what stands under that slab stops there, at no height, inside nothing.
   const ceiling = above ? slabBottom(above, lv) - e : 0;
   const filled = above !== undefined && slabTooThick(above, lv);
-  const slabAbove = above && (ceiling > 0 || filled) ? (slabs[at + 1] as () => LaidSlab)().foot : [];
+  const laidAbove = above && (ceiling > 0 || filled) ? (slabs[at + 1] as () => LaidSlab)() : undefined;
+  const slabAbove = laidAbove?.foot ?? [];
+  /**
+   * A closed stack that the slab above was declared over and the roof left a part of: it stops whole. One side of it
+   * alone would go up through the roof, open on the slab's side.
+   */
+  const straddles = (w: Level["walls"][number], rings: ReadonlyArray<readonly Pt[]>): boolean =>
+    laidAbove !== undefined &&
+    laidAbove.foot !== laidAbove.pieces &&
+    w.heightAuthored === true &&
+    rings.every((r) => coveredBy(r, laidAbove.pieces)) &&
+    (w.footprint.some(
+      (p) => (p.holes?.length ?? 0) > 0 && !lv.floors.some((f) => coveredBy(f.polygon.outer, [{ outer: p.outer }])),
+    ) ||
+      flue(w, lv, chimneys.cuts) !== undefined);
   const stopped = (height: number, rings: ReadonlyArray<readonly Pt[]>): boolean =>
     height > ceiling && (ceiling > 0 || filled) && rings.every((r) => coveredBy(r, slabAbove));
   /** A piece of a wall's plan: whether it stands under the slab above, or free of the storey above. */
@@ -1642,8 +1665,11 @@ function levelNodes(
         const o = openings.get(id);
         return o ? [o] : [];
       });
-      const whole = stopped(w.height, [...w.body.map((p) => p.outer), ...cut.map((o) => o.cut)]);
-      const part = whole ? undefined : partOf(w, cut);
+      const rings = [...w.body.map((p) => p.outer), ...cut.map((o) => o.cut)];
+      const under = stopped(w.height, rings);
+      const reaches = under ? undefined : partOf(w, cut);
+      const whole = under || (reaches !== undefined && straddles(w, rings));
+      const part = whole ? undefined : reaches;
       // All but a sliver of it (1 cm²) under the slab: the whole wall stops.
       const stop = whole || (part !== undefined && !(part.clear > FLOOR_OVERLAP_MIN_UM2));
       if (part && !stop) parted.set(w.id, part);
