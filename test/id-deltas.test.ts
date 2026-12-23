@@ -26,6 +26,7 @@ import {
   invalid,
   marker,
   markers,
+  plan,
   named,
   namedChair,
   namedFirst,
@@ -155,6 +156,34 @@ it("distinguishes calls of a bare component and values of an extension kind", ()
     { kind: "marker", before: "marker_2", after: "marker_1" },
   ]);
 });
+
+// The lowest storey fingerprints the value before the building-wide id comparison.
+// The upper storey reaches the value through that comparison alone.
+for (const floor of ["lowest", "upper"]) {
+  for (const via of ["direct", "two objects", "array"]) {
+    it(`refuses a plugin cycle via ${via} on the ${floor} storey`, () => {
+      const plugin: typeof marker = {
+        ...marker,
+        resolve(node, ctx) {
+          const value: { ref?: unknown } = {};
+          value.ref = via === "direct" ? value : via === "array" ? [value] : { a: { b: value } };
+          return { ...marker.resolve(node, ctx), value };
+        },
+      };
+      const level = floor === "lowest" ? 0 : 1;
+      const source = plan(`level 0 { column id=post at (0,0) size 200x200 ${level === 0 ? "marker (1000,0)" : ""} }
+level 1 { column at (0,0) size 200x200 ${level === 1 ? "marker (1000,0)" : ""} }`);
+      const report = impact(source, source, { plugins: [plugin], lock: ["post"] });
+      expect(report.ok).toBe(true);
+      expect(report.id_deltas).toEqual({ status: "undecided", reason: "budget" });
+      expect(report.coverage.id_deltas).toMatchObject({ status: "not_compared", reason: "budget" });
+      expect(report.summary).toContain("Automatic ids undecided (comparison budget exhausted)");
+      expect(translate(wire(report), ["marker_1"], level)).toBeNull();
+      expect(report.lock).toMatchObject({ checked: level === 1, ok: level === 1 });
+      expect(report.coverage.elements.status).toBe(level === 0 ? "not_compared" : "compared");
+    }, 30_000);
+  }
+}
 
 it("exposes no synthetic wall or opening name and makes no comparison on failure", () => {
   const r = impact(derived(two), derived(reversed));
