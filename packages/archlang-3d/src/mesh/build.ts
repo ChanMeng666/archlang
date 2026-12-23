@@ -137,7 +137,7 @@ import { capsOf } from "./caps.js";
 import { type BesideRoof, besideRoof, layBeside } from "./roof-beside.js";
 import { SlabCuts } from "./slab-cuts.js";
 import { heightsMm, layOn, layTerrain, leaning, outsideTerrain, type TerrainField } from "./terrain.js";
-import { flightFoot, lowestFoot, settleSteps, solidSteps, treadsOf } from "./steps.js";
+import { flightFoot, lowestFoot, openedFlights, settleSteps, solidSteps, treadsOf } from "./steps.js";
 import {
   declaredPlane,
   dugUnder,
@@ -3223,6 +3223,7 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
   const lowest = (land && terrain?.walls?.[0]) ?? declared;
   /** The plan gives no ground: the viewer's plane goes down to where the lowest storey's steps end. */
   const stepsTo = declared === undefined && !land && scene.levels[0] ? lowestFoot(scene.levels[0]) : undefined;
+  const opened = declared === undefined ? undefined : openedFlights(scene.levels, declared);
   const rows = scene.meta.assumptions.filter((a) => !GROUND_Z_RULES.has(a.rule));
   const pitched = scene.levels.some((l) => l.roofs.some((r) => r.planes));
   const last = scene.levels[scene.levels.length - 1];
@@ -3312,6 +3313,7 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
       rule: "ground-plane-viewer-only",
     },
     ...settled.ledger,
+    ...(opened?.ledger ?? []),
     ...(laidLand?.ledger ?? []),
     // A house with no cellar over a lower ground: the gap is left, as an elevation leaves it.
     ...(lowest === undefined
@@ -3402,7 +3404,11 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
           ground: declaredPlane(
             nodes,
             declared,
-            [...dugUnder(scene.levels, declared, (i) => grounds[i]), ...(land?.outline ?? [])],
+            [
+              ...dugUnder(scene.levels, declared, (i) => grounds[i]),
+              ...(opened?.plans ?? []),
+              ...(land?.outline ?? []),
+            ],
             land && capsOf,
           ),
         };

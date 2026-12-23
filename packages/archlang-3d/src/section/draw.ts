@@ -263,12 +263,22 @@ function dugOut(bands: readonly Band[], ground: Um): Array<[Um, Um]> {
   return out;
 }
 
-/** `lines` less what lies in the earth: below the ground, outside the stretches dug out. */
-export function aboveGround(lines: readonly ViewLine[], ground: Um, dug: ReadonlyArray<[Um, Um]>): ViewLine[] {
+/**
+ * `lines` less what lies in the earth: below the ground, outside the stretches dug out. `steps`: the plan has a
+ * landing solid down to its foot (card RM9.432), whose side against the building would show under the slab.
+ */
+export function aboveGround(
+  lines: readonly ViewLine[],
+  ground: Um,
+  dug: ReadonlyArray<[Um, Um]>,
+  steps = false,
+): ViewLine[] {
   return lines.flatMap((l): ViewLine[] => {
     if (l.u0 !== l.u1 && l.z0 !== l.z1) return sloping(l, ground, dug);
     if (l.u0 === l.u1) {
-      if (l.z0 >= ground || dug.some(([a, b]) => a <= l.u0 && l.u0 <= b)) return [l];
+      // On the edge of what is dug out stands the building's own side; what the site has there is in the earth.
+      const inDug = dug.some(([a, b]) => (steps && l.cls === "site" ? a < l.u0 && l.u0 < b : a <= l.u0 && l.u0 <= b));
+      if (l.z0 >= ground || inDug) return [l];
       return l.z1 > ground ? [{ ...l, z0: ground }] : [];
     }
     if (l.z0 >= ground) return [l];
@@ -531,7 +541,12 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
   const ground = scene.meta.groundZ ?? 0;
   const section = view.kind === "section";
   const dug = section ? dugOut(bands, ground) : [];
-  const shown = aboveGround(lines, ground, dug);
+  const shown = aboveGround(
+    lines,
+    ground,
+    dug,
+    scene.levels.some((l) => l.outdoor.some((o) => o.steps)),
+  );
   // A line at the ground's own height is the ground line's, not the building's.
   if (!shown.some((l) => l.z0 < ground || l.z1 > ground))
     return refuse(

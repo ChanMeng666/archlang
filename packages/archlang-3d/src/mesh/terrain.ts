@@ -601,10 +601,9 @@ export function layTerrain(
         ground?.parts.has(o.id) ? [] : [{ polys: [o.polygon], from: lv.elevation, of: { storey: i, order } }],
       ),
       { polys: stairPlans(lv, levels[i + 1]), from: lv.elevation + 1 },
-      // Steps stand on their foot, so the ground is open over a flight from the top of its lowest tread up.
-      ...flightsBelow(lv, Number.POSITIVE_INFINITY).map(
-        ({ plan, order, top }): Dug => ({ polys: [plan], from: top, of: { storey: i, order } }),
-      ),
+      // Steps stand on their foot, so the ground is open over a flight from the top of its lowest tread up. So is a
+      // surface written after them: unlike a deck, treads carry nothing.
+      ...flightsBelow(lv, Number.POSITIVE_INFINITY).map(({ plan, top }): Dug => ({ polys: [plan], from: top })),
     ];
   });
   const covered = grounds.flatMap((g) => [...(g?.parts.values() ?? [])].flatMap((p) => (p.on ? p.clear : [])));

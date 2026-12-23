@@ -18,7 +18,7 @@ import { overlapArea } from "../scene3d/overlap.js";
 import type { Level, Polygon, Pt, Stair, StairFlight, Um } from "../scene3d/types.js";
 import { prism, rect, where } from "./extrude.js";
 import { coveredBy, cutUnder, planArea, slabRegion } from "./slab.js";
-import { flightsBelow, staysAtFloor } from "./steps.js";
+import { staysAtFloor } from "./steps.js";
 import type { Sloped, TerrainField } from "./terrain.js";
 import type { Mesh3D, MeshNode } from "./types.js";
 
@@ -243,7 +243,7 @@ export const stairPlans = (lv: Level, above: Level | undefined): Polygon[] =>
 
 /**
  * The plan of everything built or dug below the ground: the storeys whose floor is under it, their surfaces
- * that stay under it, and the stairs that start there; and the steps that go under it from any floor. The viewer's plane is open over it, or it would fill a cellar.
+ * that stay under it, and the stairs that start there. The viewer's plane is open over it, or it would fill a cellar.
  */
 export function dugUnder(
   levels: readonly Level[],
@@ -251,16 +251,13 @@ export function dugUnder(
   onGround: (i: number) => StoreyGround | undefined,
 ): Polygon[] {
   return levels.flatMap((lv, i) => {
-    // Steps reach below the ground from a floor over it too.
-    const flights = flightsBelow(lv, z).map((f) => f.plan);
-    if (lv.elevation >= z) return flights;
+    if (lv.elevation >= z) return [];
     const moved = onGround(i)?.parts;
     return [
       ...plateOf(lv),
       // The part of a moved surface over the building is in the plate already.
       ...lv.outdoor.filter((o) => !moved?.has(o.id)).map((o) => o.polygon),
       ...stairPlans(lv, levels[i + 1]),
-      ...flights,
     ];
   });
 }

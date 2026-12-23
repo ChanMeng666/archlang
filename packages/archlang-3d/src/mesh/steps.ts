@@ -16,6 +16,13 @@ import type { Assumption, Level, Outdoor, OutdoorSteps, Polygon, Um } from "../s
  *  built flat, and the ledger says so. */
 export const MAX_STEP_TREADS = 20_000;
 
+/**
+ * The most flights the viewer's plane on a declared ground is opened over: the cut is read edge against edge, so its
+ * time goes with the square of their number (0.3 s at this many). Past it the plane stays whole over all of them, and
+ * the ledger says so.
+ */
+export const MAX_OPENED_FLIGHTS = 500;
+
 /** Steps that are built with their height. */
 export type SolidSteps = OutdoorSteps & { drop: Um };
 
@@ -40,13 +47,14 @@ export function treadsOf(o: Pick<Outdoor, "polygon">, s: SolidSteps, e: Um): Arr
   return treadPlans(o.polygon, s).map((plan, k) => ({ plan, z: [foot, treadTop(s, e, k + 1)] }));
 }
 
-/** The flights of `lv` that go below `z`, and the lowest height the top of one of their treads has. */
-export const flightsBelow = (lv: Level, z: Um): Array<{ plan: Polygon; order: number; top: Um }> =>
-  lv.outdoor.flatMap((o, order) => {
+/** The flights of `lv` with a tread whose top lies below `z`, and the lowest such top: there the ground is over them. */
+export const flightsBelow = (lv: Level, z: Um): Array<{ plan: Polygon; top: Um }> =>
+  lv.outdoor.flatMap((o) => {
     const s = solidSteps(o);
-    if (!s || flightFoot(s, lv.elevation) >= z) return [];
+    if (!s) return [];
     const top = Math.min(treadTop(s, lv.elevation, 1), treadTop(s, lv.elevation, s.risers - 1));
-    return [{ plan: flightPlan(o.polygon, s), order, top }];
+    if (top >= z) return [];
+    return [{ plan: flightPlan(o.polygon, s), top }];
   });
 
 /** The lowest foot of the steps that lead down from a surface of `lv`; `undefined` when none do. */
@@ -57,6 +65,20 @@ export function lowestFoot(lv: Level): Um | undefined {
     if (s?.dir === "down") low = Math.min(low ?? lv.elevation, flightFoot(s, lv.elevation));
   }
   return low;
+}
+
+/** The plans the viewer's plane at `z` is opened over for the steps under it, or the row that says why it is not. */
+export function openedFlights(levels: readonly Level[], z: Um): { plans: Polygon[]; ledger: Assumption[] } {
+  const plans = levels.flatMap((lv) => flightsBelow(lv, z).map((f) => f.plan));
+  if (plans.length <= MAX_OPENED_FLIGHTS) return { plans, ledger: [] };
+  const row: Assumption = {
+    kind: "ground",
+    field: "open_over_steps",
+    value: { opened: false, flights_below_the_ground: plans.length, limit: MAX_OPENED_FLIGHTS },
+    provenance: "default",
+    rule: "ground-plane-over-steps",
+  };
+  return { plans: [], ledger: [row] };
 }
 
 /**
