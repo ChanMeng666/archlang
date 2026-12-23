@@ -102,8 +102,11 @@ function datumOf(s: Surface): RoofDatum | undefined {
     : { z: um(d.z), source: s.source };
 }
 
-/** A resolved roof → its Scene3D record: its declared planes, else the flat roof the preview lays. */
-export function roofOf(r: RRoof, source: Source, ledger: Assumption[], retained?: Surface[]): Roof {
+/**
+ * A resolved roof → its Scene3D record: its declared planes, else the flat roof the preview lays, with the
+ * `wall` its `overhang` follows where the core names one (`Roof.wall`).
+ */
+export function roofOf(r: RRoof, source: Source, ledger: Assumption[], retained?: Surface[], wall?: string): Roof {
   const ring = r.ring.map(umPoint);
   const row = (a: Omit<Assumption, "kind" | "id">): void => {
     ledger.push({ kind: "roof", id: r.id, ...a });
@@ -124,7 +127,7 @@ export function roofOf(r: RRoof, source: Source, ledger: Assumption[], retained?
     });
   if (planes.length === 0) {
     row({ field: "form", value: "flat", provenance: "default", rule: "roof-default-flat" });
-    return { id: r.id, source, form: "flat", ring, provenance: "default" };
+    return { id: r.id, source, form: "flat", ring, ...(wall ? { wall } : {}), provenance: "default" };
   }
   // The eaves the plan leaves unwritten are the storey's height, at the line the core measures them on.
   const unwritten = declared.some((s) => s.source === "storey");
