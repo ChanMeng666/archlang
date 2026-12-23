@@ -394,6 +394,10 @@ export interface VerticalSummary {
   bbox: BBox;
   /** Flight width across the run (mm) — `stair` only. */
   flight_width?: number;
+  /** The sides of the page that may carry a balustrade (`stair … rail left`), `[]` for `none`; absent
+   *  when the statement does not say. `all` on a straight stair is its two long sides.
+   *  `stair` only; for the 3D preview, which does not read it yet, and not drawn here. */
+  rail?: RailSide[];
   /** A block stair's flights, in climbing order on every storey; absent on any other run. */
   flights?: StairFlightSummary[];
   /** A block stair's landings, in climbing order; absent on any other run. */

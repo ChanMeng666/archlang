@@ -500,6 +500,18 @@ const POSITIVE: Snippet[] = [
     note: "dir up + the optional flight width",
     src: plan(`  stair id=s1 at (1000,1000) size 1200x3000 dir up width 1000`),
   },
+  {
+    keyword: "stair",
+    note: "rail, one long side",
+    src: plan(`  stair id=s1 at (1000,1000) size 1200x3000 dir up width 1000 rail left`),
+  },
+  {
+    keyword: "stair",
+    note: "rail on the block form, before its brace",
+    src: plan(
+      `  stair id=s dir up width 1000 rail none {\n    flight at (2630,1100) size 1000x1530\n    landing at (2630,100) size 1000x1000\n    flight at (1100,100) size 1530x1000\n  }`,
+    ),
+  },
   { keyword: "stair", note: "dir down", src: plan(`  stair id=s2 at (1000,1000) size 1200x3000 dir down`) },
   {
     keyword: "stair",
@@ -677,6 +689,18 @@ const POSITIVE: Snippet[] = [
     keyword: "roof",
     note: "…the lining at its own rise over run (`slope`, after `ceiling`), exact as written",
     src: plan(`${BOX}\n  roof overhang 600 ridge x pitch 45 eaves 2400 ceiling 900 slope 3/4 flat 2200`),
+  },
+  {
+    keyword: "roof",
+    note: "…a gable whose sides differ: common values, then `up|down|left|right` with that side's own; `ceiling` = `flat` is level there",
+    src: plan(
+      `${BOX}\n  roof overhang 600 ridge x pitch 35 eaves 2400 ceiling 900 flat 2200 up pitch 25 eaves 2600 ceiling 2200`,
+    ),
+  },
+  {
+    keyword: "roof",
+    note: "…its own projection past the two gable ends (`verge`, after `overhang`)",
+    src: plan(`${BOX}\n  roof overhang 600 verge 300 wall w1 ridge x pitch 35`),
   },
   {
     keyword: "roof",
@@ -945,6 +969,12 @@ const NEGATIVE: Negative[] = [
     channel: "compile",
     note: "a broken hard keep (the default grade) is a compile-channel warning with a signed residual",
     src: plan(`  room id=a at (0,0) size 3000x3000\n  keep fixed a.left at 100`),
+  },
+  {
+    code: "E_STAIR_RAIL",
+    channel: "compile",
+    note: "a straight stair has two long sides; the other two are its ends",
+    src: plan(`  stair id=s at (1000,1000) size 1200x3000 dir up rail top`),
   },
   {
     code: "E_STAIR_PIECES",
@@ -1296,6 +1326,12 @@ const NEGATIVE: Negative[] = [
     channel: "compile",
     note: "declared planes need a rectangle (the spec's `Pitch (rectangle; …)`)",
     src: plan(`  roof polygon (0,0) (6000,0) (6000,3000) (3000,3000) (3000,5000) (0,5000) rise up pitch 20`),
+  },
+  {
+    code: "E_ROOF_SIDE",
+    channel: "compile",
+    note: "a side word names one of the two sides of the `ridge`",
+    src: plan(`${BOX}\n  roof overhang 600 ridge x pitch 35 left eaves 2600`),
   },
   {
     code: "E_ROOF_CEILING",
