@@ -1077,8 +1077,15 @@ export function describeWithAutoIds(
   opts: DescribeOptions = {},
   readers?: FactReaders,
   quantities = quantityFacts,
-): { summary: SceneSummary; autoRoomIds: ReadonlySet<string>; fabric: DiffFabric } {
-  const { ir, diagnostics, levels, plan } = resolvePlan(source, opts);
+): {
+  summary: SceneSummary;
+  autoRoomIds: ReadonlySet<string>;
+  fabric: DiffFabric;
+  /** The resolve itself, for the roofs `diffPlans` compares on every storey (`src/diff-roofs.ts`). */
+  resolved: ReturnType<typeof resolvePlan>;
+} {
+  const resolved = resolvePlan(source, opts);
+  const { ir, diagnostics, levels, plan } = resolved;
   const autoRoomIds = new Set<string>();
   if (ir)
     for (const e of ir.elements) if (e.kind === "room" && (e as RRoom)._idAuthored !== true) autoRoomIds.add(e.id);
@@ -1088,6 +1095,7 @@ export function describeWithAutoIds(
     summary: summarizeResolved(ir, diagnostics, levels, opts, statements, plan, quantities, readers),
     autoRoomIds,
     fabric: diffFabricOf(ir),
+    resolved,
   };
 }
 
