@@ -206,7 +206,8 @@ for (const [kind, body, changed, held] of readers) {
       held ? [{ name: held, id: held, kind, because: [{ via: "param", name: "p", change: "3000 → 3200" }] }] : [],
     );
     const result = edit(source, source, named);
-    const reported = changed === kind || held !== undefined;
+    // A strip has no row of its own: what it reads is reported on its rooms.
+    const reported = changed === (kind === "strip" ? "room" : kind) || held !== undefined;
     const start = source.indexOf(body) + body.search(/\bp\b/);
     expect(result.reads).toEqual([
       { kind: "room", reported: true, line: 2, span: { start: source.indexOf("p x"), end: source.indexOf("p x") + 1 } },

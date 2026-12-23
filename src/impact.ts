@@ -133,7 +133,7 @@
  * user source.
  */
 
-import type { ComponentDef, LetNode, PlanNode, Statement } from "./ast.js";
+import type { ComponentDef, LetNode, PlanNode, Statement, StripNode } from "./ast.js";
 import { exprChildren, statementBodies } from "./cursor.js";
 import type { DescribeOptions } from "./describe.js";
 import type { DependsEntry, DependsUnknown, DerivedWallDepends } from "./analyze/depends.js";
@@ -415,6 +415,8 @@ interface Side {
   demolished: Set<string>;
   /** The statement each element came from, span-blind. */
   stmt: Map<string, string>;
+  /** What its `strip` gives each room of one (RM9.458), span-blind; the rooms share the text. */
+  strip: Map<string, string>;
   lets: Map<string, LetFact>;
   /** Each `place`, by instance path: the names its `at` reads, and per component parameter
    *  the names its argument reads. */
@@ -610,6 +612,7 @@ function readSide(source: string, opts: ImpactOptions): Side {
     derived: new Set(),
     demolished: new Set(),
     stmt: new Map(),
+    strip: new Map(),
     lets: bound.lets,
     places: bound.places,
     instance: new Map(),
@@ -644,6 +647,7 @@ function readSide(source: string, opts: ImpactOptions): Side {
 function indexElements(side: Side, opts: ImpactOptions): void {
   const { ir, index, levels } = side;
   if (!ir) return;
+  const sharedKeys = new Map<StripNode, string>();
   for (const e of ir.elements as ResolvedElement[]) {
     if (e.kind === "walls" || e.kind === "wall" || side.kind.has(e.id)) continue;
     side.kind.set(e.id, e.kind);
@@ -665,6 +669,17 @@ function indexElements(side: Side, opts: ImpactOptions): void {
     side.fp.set(e.id, keyOf(opening ? rest : e, plugin));
     const s = index?.statement(e.span, e._file);
     if (s && !n.derived) side.stmt.set(e.id, keyOf(s));
+    const line = !s && e.kind === "room" && !plugin && !isPluginElement(e) && index?.stripRoom(e.span, e._file);
+    if (line) {
+      let shared = sharedKeys.get(line.shared);
+      if (shared === undefined) {
+        shared = keyOf(line.shared);
+        sharedKeys.set(line.shared, shared);
+      }
+      side.strip.set(e.id, shared);
+      // The room it follows is part of what it says, as the reference of `right-of <room>` is.
+      side.stmt.set(e.id, `${line.previous?.id ?? ""}\u0000${keyOf(line.own)}`);
+    }
     const p = e as { at?: { x: number; y: number }; size?: { w: number; h: number } };
     if (p.at && typeof p.at.x === "number") side.at.set(e.id, p.at);
     if (p.size && typeof p.size.w === "number") side.size.set(e.id, p.size);
@@ -1230,12 +1245,19 @@ function buildChanges(
         out.push({ via: "joins", key: r });
     return out;
   };
+  const editedMemo = new Map<string, boolean>();
   const edited = (key: string): boolean => {
     if (isLetNode(key) || key.startsWith("axis\u0000")) return false;
     const a = A.stmt.get(key);
     const b = B.stmt.get(key);
     if (a === undefined && b === undefined) return false;
-    return a !== b;
+    // Once per element: every step of every chain asks, and a strip's text can be long.
+    let known = editedMemo.get(key);
+    if (known === undefined) {
+      known = a !== b || A.strip.get(key) !== B.strip.get(key);
+      editedMemo.set(key, known);
+    }
+    return known;
   };
 
   /** How a node is a root of a chain, or undefined when it is not one. */

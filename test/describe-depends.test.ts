@@ -71,6 +71,29 @@ suite("`on`: one case per source", () => {
     expect(entry(f, "a").on).toEqual([]);
   });
 
+  it("a room in a strip reads the room before it, its own clauses and what the strip gives it (RM9.458)", () => {
+    const f = depends(
+      plan(`  let X = 100
+  let G = 50
+  let H = 4000
+  let W = 3000
+  let D = 2000
+  let B = 1200
+  strip right at (X,0) gap G height H {
+    room id=a size W
+    room id=b size 3000 x D
+    room size W floor boards 150 x B
+  }`),
+    );
+    const reads = f.elements.map((e) => [e.id, e.on, e.params]);
+    // No room comes before `a`, so no gap moves it; `b` writes its own depth, so the strip's is not read.
+    expect(reads).toEqual([
+      ["a", [], ["H", "W", "X"]],
+      ["b", ["a"], ["D", "G", "X"]],
+      ["room_3", ["b"], ["B", "G", "H", "W", "X"]],
+    ]);
+  });
+
   it("`door between A and B` reads both rooms; its derived host is `hostWallId` only", () => {
     const f = depends(plan(`${DERIVED}\n  door id=d between a and b at center width 800`));
     expect(entry(f, "d")).toEqual({ id: "d", kind: "door", on: ["a", "b"], params: [], axes: [], hostWallId: "a|b" });
