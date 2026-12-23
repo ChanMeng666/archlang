@@ -52,12 +52,16 @@ export function check(original, { x, source }, brief = request) {
   const after = describe(source);
   const change = impact(original, source, { lock: brief.fixed });
   const { lock } = change;
-  const centre = validateIntent(source, {
+  const { measures = [] } = validateIntent(source, {
     roomDimensions: rooms.map((room) => ({
       room,
       widthMm: { min: brief[room].minMm, source: `${room} minimum applied to centreline width` },
+      ...(brief[room].measure === clear
+        ? { clearSpanMm: { min: brief[room].minMm, source: `${room} minimum between wall faces` } }
+        : {}),
     })),
   });
+  const centre = measures.filter((m) => m.path.endsWith("/widthMm"));
 
   const faults = [];
   const reasons = [];
@@ -85,23 +89,24 @@ export function check(original, { x, source }, brief = request) {
       faults.push(`${room} limit changed from ${minimum(old)} to ${minimum(row)} (${row.grade})`);
     }
 
-    // The candidate supplies a reading, never the requested minimum. A deleted
-    // keep leaves no reading. Do not fill the gap with a centreline or the hand calculation.
+    // The candidate supplies a reading, never the requested minimum. A deleted keep is not
+    // read past: no span is given. Do not fill a gap with a centreline or the hand calculation.
     const { minMm, measure } = brief[room];
-    // A wall that stops inside the room is left out of the reading, and counted in `skipped_walls`.
-    const whole = after.totals.gross_internal_area_m2 != null && !row?.skipped_walls;
-    const mm = measure === clear && whole ? row?.measured_mm : undefined;
+    // The intent check gives no number for a room open on a side, or with a wall it cannot read.
+    // The drawing's own keep does.
+    const read = measures.find((m) => m.path === `/roomDimensions/${rooms.indexOf(room)}/clearSpanMm`);
+    const mm = measure === clear && row ? read?.measured?.[0] : undefined;
     spans[room] = mm ?? null;
     if (mm == null) reasons.push(`${room} ${measure} not checked`);
     else if (mm < minMm) reasons.push(`${room} ${mm} < ${minMm}`);
     else if (mm < minimum(old)) reasons.push(`${room} ${mm} < original ${minimum(old)}`);
   }
-  const nominal = Boolean(drawing.svg) && !drawing.errors.length && sourceHolds && centre.ok;
+  const nominal = Boolean(drawing.svg) && !drawing.errors.length && sourceHolds && centre.every((m) => m.pass);
   reasons.push(...faults);
   return {
     x,
     spans,
-    centre: centre.measures,
+    centre,
     sourceHolds,
     nominal,
     qualifies: reasons.length === 0,
@@ -140,7 +145,7 @@ export function present({ request: brief, results }) {
   const places = (rows) => rows.map((r) => r.x).join(", ") || "none";
   return [
     `Minimum (mm)   living ${brief.living.minMm}   study ${brief.study.minMm}`,
-    "Clear spans in intent: not checked. Read from keep min clear.",
+    "Clear spans: checked in intent. The keep min clear limits must stay as drawn.",
     "x     living  study  decision",
     ...results.map(
       ({ x, spans, reasons }) =>

@@ -110,7 +110,7 @@ export const HOSTED_SKILL_STEPS: readonly { id: string; cli: string; hosted: str
     id: "learn",
     cli: "Run `archlang spec` and read it — the entire language in one page.\n   (`archlang context` prints *everything*: spec + this workflow + CLI reference + error catalog; a small model starts with `archlang context --level starter`, one screen.)",
     hosted:
-      "Read the `archlang://spec` resource — the entire language in one page.\n   (`archlang://context` is *everything*: spec + this workflow + CLI reference + error catalog.)",
+      "Read the `archlang://spec` resource — the entire language in one page.\n   (`archlang://context` is *everything*: spec + this workflow + reference + error catalog.)",
   },
   {
     id: "render",
@@ -246,7 +246,169 @@ export const HOSTED_SKILL_STEPS: readonly { id: string; cli: string; hosted: str
     hosted:
       "`fix`, `repair` and `finish` return the rewritten source and write nothing; keep it only if the user agrees.",
   },
+  {
+    id: "dimensions",
+    cli: "`archlang describe plan.arch --json --select bbox,bbox_outer`",
+    hosted: "The `describe` tool (`bbox`, `bbox_outer`)",
+  },
+  {
+    id: "strict-keep",
+    cli: "failing `validate --strict`",
+    hosted: "failing `validate` with `strict:true`",
+  },
+  {
+    id: "hosted-formats",
+    cli: "Compile `.arch` to SVG, DXF, TXT, PDF, PNG or Plan JSON",
+    hosted: "Compile `.arch` to SVG, text or Plan JSON",
+  },
+  {
+    id: "soundness",
+    cli: "`validate --strict` and `lint`",
+    hosted: "`validate` with `strict:true` and `lint`",
+  },
+  {
+    id: "facts",
+    cli: "`describe` reports rooms, areas and adjacency; `takeoff` reports quantities as csv or md.",
+    hosted: "`describe` reports rooms, areas, adjacency and door connections.",
+  },
+  {
+    id: "lock",
+    cli: "`impact --against old.arch --lock <ids>` exits 2 when a locked element moved: edit in place, never redraw.",
+    hosted: "`impact` compares `source` with `against`. Check `lock.ok` for the ids in `lock`.",
+  },
+  {
+    id: "set",
+    cli: "`impact --set NAME=value`",
+    hosted: "`impact` with `set` equal to `NAME=value`",
+  },
+  {
+    id: "intent",
+    cli: "`validate --intent` checks a plan against a brief; `score` measures it.",
+    hosted: "`validate` checks `intent`. The `score` tool measures satisfaction of the same `brief`.",
+  },
+  {
+    id: "plan-json",
+    cli: "Plan JSON in (`compile --from-json`) and out (`-f json`).",
+    hosted: '`compile` accepts `plan_json` and exports Plan JSON with `format` "json".',
+  },
+  {
+    id: "links",
+    cli: "`link` prints a playground URL; `preview` renders a PNG.",
+    hosted: "`link` returns a playground URL. The `compile` tool returns an SVG drawing.",
+  },
+  {
+    id: "room",
+    cli: "`archlang describe --room west.main`",
+    hosted: "`west.main` in the `describe` result",
+  },
+  {
+    id: "zone",
+    cli: "`describe().zones`, `archlang describe --zone west` and the",
+    hosted: "`zones` in the `describe` result and the",
+  },
+  {
+    id: "instance",
+    cli: "`archlang describe --json` → `instances[]`",
+    hosted: "the `describe` tool’s `instances[]`",
+  },
+  {
+    id: "freedom",
+    cli: "`archlang describe --json`'s **`freedom`**",
+    hosted: "the `describe` tool’s **`freedom`**",
+  },
+  {
+    id: "diagnostics",
+    cli: "`archlang compile --json` returns every problem",
+    hosted: "The `compile` tool returns every problem",
+  },
+  {
+    id: "suggest",
+    cli: "**`archlang suggest plan.arch --json`**",
+    hosted: "**The `suggest` tool**",
+  },
+  {
+    id: "site",
+    cli: "`describe --json` gains a `site`",
+    hosted: "`describe` gains a `site`",
+  },
+  {
+    id: "heights",
+    cli: "`describe --json` reports them",
+    hosted: "`describe` reports them",
+  },
+  {
+    id: "datum",
+    cli: "`archlang manifest --json`'s `datum` block",
+    hosted: "the `height` topic of the `archlang://spec` resource",
+  },
+  {
+    id: "fixtures",
+    cli: "(`archlang manifest --json` →\n  `fixtureCategories`)",
+    hosted: "(see `furniture` in `archlang://spec`)",
+  },
+  {
+    id: "model",
+    cli: "`intent.json` — its checkable",
+    hosted: "`intent` object — its checkable",
+  },
+  {
+    id: "keep-change",
+    cli: "fails `--strict`,\n   and `archlang impact --set` lists",
+    hosted: "fails strict validation,\n   and the `impact` tool with `set` lists",
+  },
 ];
+
+/** Whole passages whose CLI procedure has no hosted equivalent. Require both boundaries exactly once. */
+function hostedWorkflow(text: string): string {
+  let out = text;
+  function rewrite(start: string, end: string, replacement: string): void {
+    const a = out.indexOf(start);
+    const b = out.indexOf(end);
+    if (a < 0 || b <= a || a !== out.lastIndexOf(start) || b !== out.lastIndexOf(end)) {
+      throw new Error(`the skill changed between "${start}" and "${end}": check the hosted workflow`);
+    }
+    out = out.slice(0, a) + replacement + out.slice(b);
+  }
+  rewrite(
+    "`archlang impact plan.arch --set W=3600",
+    "If `diagnostics.broke`",
+    'Call the `impact` tool on the original `source` with `set` equal to\n  `W=3600` and `lock` equal to `["bedroom"]` to preview a resize. For an edited copy, use it as\n  `source` with the original as `against` and the same lock. Check `coverage` and `lock.ok`.\n  Locks cover authored ids on the lowest storey only. Resolve a refusal or violation before\n  keeping an edit. Put adjustable sizes in top-level `let` bindings. ',
+  );
+  rewrite(
+    "The author's loop is compile",
+    "**The order inside the loop**",
+    "After each stage, call `compile` and `validate`. Start with `next`, check all diagnostics\n   and fix earlier decisions first. Later work can change earlier results, so check again after\n   each edit. The hosted tools report the whole plan at every stage.\n   ",
+  );
+  rewrite(
+    "**Review, once that loop is clean:**",
+    "8. **Check the plan",
+    "**Review the result.** Call `validate` with `taste` set to `generic` for advisory feedback.\n   Compare the drawing from `compile` and the `access` graph from `describe` with the brief.\n   **Editing an existing plan.** First call `validate` on the original. Check the proposed edit\n   with `impact` as above. Repeat steps 3 to 7 on the copy and check for new warnings.\n",
+  );
+  rewrite(
+    "Gate with\n   `archlang validate",
+    "A number or relation the brief",
+    "Pass the object\n   to the `validate` tool as `intent`. Read violations and correct gating misses before continuing.\n   Adjacency and reachability are advisory. Pass the same object as `brief` to the `score` tool to\n   track satisfaction across edits. See `archlang://intent-schema`. ",
+  );
+  rewrite(
+    "- **A whole FILE can be the component:",
+    "- **A `place`d instance",
+    "- **Keep components in the same source.** Hosted tools cannot read imported files.\n",
+  );
+  rewrite(
+    "## Ask the CLI,",
+    "- **The `fix` tool** writes nothing",
+    "## Read the facts you need\n\n- Ask the `reference` tool for specific `topics` or the `explain` tool for a diagnostic `code`.\n  See `archlang://capabilities` for tool availability and formats.\n- Read `ok` and `diagnostics` first. In the `describe` result, find the room by id in `rooms`\n  and check the doors and windows that touch it. Use `levels` for other storeys.\n",
+  );
+  rewrite(
+    "## Structured authoring & constrained generation",
+    "## Key rules (full detail",
+    "## Structured authoring\n\n- Pass a Plan JSON object to the `compile` tool as `plan_json` instead of `source`.\n  See `archlang://schema` for the object shape and `archlang://grammar` for the grammar.\n\n",
+  );
+  return dropSections(out, ["Task skills"]).replace(
+    "Treat the CLI as the source of truth — author, render, and verify through it rather than reasoning\nabout SVG by hand.",
+    "Use the tools to render and verify the plan. Never draw the SVG by hand.",
+  );
+}
 
 /** `markdown` with each {@link HOSTED_SKILL_STEPS} step reworded; throws unless each `cli` text appears exactly once. */
 export function wordHostedSkill(markdown: string): string {
@@ -257,7 +419,7 @@ export function wordHostedSkill(markdown: string): string {
     }
     out = out.replace(cli, () => hosted);
   }
-  return out;
+  return hostedWorkflow(out);
 }
 
 /**
@@ -272,7 +434,7 @@ export const SERVED_FIXES: Readonly<Record<string, { cli: string; served: string
     served: HOSTED_REFUSAL_FIXES.E_INPUT_TOO_LARGE!.hosted,
   },
   E_PNG_DEPENDENCY: {
-    cli: "Install the optional dependency (`npm install @resvg/resvg-js`), or re-run with `--install` to fetch it automatically, or render to SVG/DXF (zero-dependency).",
+    cli: HOSTED_REFUSAL_FIXES.E_PNG_DEPENDENCY!.cli,
     served:
       "Render to SVG or DXF (zero-dependency), or render PNG or PDF where the optional renderer `@resvg/resvg-js` is installed (the CLI's `--install` fetches it).",
   },
@@ -281,7 +443,7 @@ export const SERVED_FIXES: Readonly<Record<string, { cli: string; served: string
     served: HOSTED_REFUSAL_FIXES.E_RATE_LIMITED!.hosted,
   },
   W_CJK_FONT_MISSING: {
-    cli: "Install the font package (`npm install @chanmeng666/archlang-font-cjk`), or render to SVG, which uses the viewer's fonts.",
+    cli: HOSTED_REFUSAL_FIXES.W_CJK_FONT_MISSING!.cli,
     served:
       "Render to SVG, which uses the viewer's fonts, or render PDF or PNG where the font package `@chanmeng666/archlang-font-cjk` is installed.",
   },
@@ -289,16 +451,9 @@ export const SERVED_FIXES: Readonly<Record<string, { cli: string; served: string
 
 /**
  * Catalogue fixes worded for the hosted context only (`llms-full.mcp.txt`); the CLI bundle keeps the
- * catalogue's own. `cli` is the catalogue's fix, exactly (the render throws on a mismatch). The hosted
- * tools read no files, so an `import` never reaches the CLI-only E_IMPORT_OUTSIDE_ROOT.
+ * catalogue's own. `cli` is the catalogue's fix, exactly (the render throws on a mismatch). The Worker uses the same rows for `explain`.
  */
-export const HOSTED_FIXES: Readonly<Record<string, { cli: string; hosted: string }>> = {
-  E_IMPORT_OUTSIDE_ROOT: {
-    cli: "Run `archlang` from a directory that contains both the plan and the library, or pass `--import-root <dir>` naming a directory that contains them.",
-    hosted:
-      "Only the command line raises this. The hosted tools read no files, so a missing or unreadable `import` there is reported as `E_IMPORT_NOT_FOUND`.",
-  },
-};
+export const HOSTED_FIXES = HOSTED_REFUSAL_FIXES;
 
 /** A catalogue entry's fix as the served bundle states it ({@link SERVED_FIXES}). */
 function servedFix(code: string, fix: string, hosted: boolean): string {
@@ -384,8 +539,10 @@ function diagnosticCatalog(
   const errors = codes.filter((c) => catalog[c]?.severity === "error");
   const warnings = codes.filter((c) => catalog[c]?.severity === "warning");
   return [
-    `Every diagnostic carries a stable code and a \`fix\`. Look one up with \`${CLI_NAME} explain <CODE>\`.`,
-    `**${errors.length} errors** (abort rendering) · **${warnings.length} warnings** (advisory; \`validate --strict\` fails on them too).`,
+    hosted
+      ? "Look up a diagnostic code and its fix with the `explain` tool."
+      : `Every diagnostic carries a stable code and a \`fix\`. Look one up with \`${CLI_NAME} explain <CODE>\`.`,
+    `**${errors.length} errors** (abort rendering) · **${warnings.length} warnings** (advisory; \`${hosted ? "validate" : "validate --strict"}\`${hosted ? " with `strict:true`" : ""} fails on them too).`,
     "",
     "### Errors",
     "",
@@ -408,7 +565,7 @@ export function renderLlmsFull(inputs: LlmsFullInputs): string {
 
 /**
  * Render `llms-full.mcp.txt`, the hosted surface's `archlang://context`: the same bundle with the
- * skill's CLI steps and one CLI-only catalogue fix worded for a reader with no shell
+ * skill's CLI steps and shell fixes worded for a reader with no shell
  * ({@link HOSTED_SKILL_STEPS}, {@link HOSTED_FIXES}). `llms-full.txt` stays the CLI's.
  */
 export function renderLlmsFullMcp(inputs: LlmsFullInputs): string {

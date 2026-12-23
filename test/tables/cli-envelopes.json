@@ -1,15 +1,15 @@
 {
-  "_reason": "RM9.381: impact says which storeys each part compared (coverage)",
+  "_reason": "RM9.197 on 51ae2dfe6: classify CLI refusals and include suggest source diagnostics",
   "rows": {
     "compile ok": ["bytes", "diagnostics", "format", "ok", "output", "summary"],
-    "compile user": ["diagnostics", "format", "ok"],
-    "compile strict": ["diagnostics", "format", "ok", "strict"],
+    "compile user": ["diagnostics", "error_kind", "format", "ok"],
+    "compile strict": ["diagnostics", "error_kind", "format", "ok", "strict"],
     "batch ok": ["ok", "results"],
-    "batch user": ["ok", "results"],
+    "batch user": ["error_kind", "ok", "results"],
     "md ok": ["blocks", "images", "ok", "output"],
-    "md user": ["blocks", "images", "ok", "output"],
+    "md user": ["blocks", "error_kind", "images", "ok", "output"],
     "preview ok": ["bytes", "diagnostics", "format", "ok", "output", "scale", "width"],
-    "preview user": ["diagnostics", "format", "ok"],
+    "preview user": ["diagnostics", "error_kind", "format", "ok"],
     "link ok": ["bytes", "embed", "ok", "playground"],
     "link user": ["bytes", "embed", "errors", "ok", "playground"],
     "validate ok": ["diagnostics", "next", "ok", "strict", "summary"],
@@ -42,6 +42,7 @@
       "circulation",
       "diagnostics",
       "doors",
+      "error_kind",
       "freedom",
       "furniture",
       "input_graph",
@@ -54,7 +55,7 @@
       "windows"
     ],
     "takeoff ok": ["diagnostics", "ok", "plan", "quantities", "units"],
-    "takeoff user": ["diagnostics", "ok", "plan"],
+    "takeoff user": ["diagnostics", "error_kind", "ok", "plan"],
     "score ok": [
       "advisory",
       "capped",
@@ -67,15 +68,15 @@
       "uncapped",
       "validity"
     ],
-    "score user": ["diagnostics", "ok", "strict", "summary"],
+    "score user": ["diagnostics", "error_kind", "ok", "strict", "summary"],
     "lint ok": ["coverage", "diagnostics", "ok", "strict", "summary"],
-    "lint user": ["diagnostics", "ok", "strict", "summary"],
+    "lint user": ["diagnostics", "error_kind", "ok", "strict", "summary"],
     "ast ok": ["ast", "diagnostics", "ok"],
-    "ast user": ["ast", "diagnostics", "ok"],
+    "ast user": ["ast", "diagnostics", "error_kind", "ok"],
     "complete ok": ["items", "ok"],
     "complete user": ["items", "ok"],
     "fmt ok": ["changed", "formatted", "ok", "output_hash", "parsed", "source_hash"],
-    "fmt user": ["changed", "diagnostics", "formatted", "ok", "output_hash", "parsed", "source_hash"],
+    "fmt user": ["changed", "diagnostics", "error_kind", "formatted", "ok", "output_hash", "parsed", "source_hash"],
     "repair ok": ["changed", "changes", "ok", "output_hash", "source", "source_hash", "unresolved"],
     "repair user": ["changed", "changes", "ok", "output_hash", "source", "source_hash", "unresolved"],
     "fix ok": [
@@ -90,7 +91,18 @@
       "unresolved",
       "wrote"
     ],
-    "fix user": ["applied", "ok", "output_hash", "passes", "skipped", "source_hash", "target", "unresolved", "wrote"],
+    "fix user": [
+      "applied",
+      "error_kind",
+      "ok",
+      "output_hash",
+      "passes",
+      "skipped",
+      "source_hash",
+      "target",
+      "unresolved",
+      "wrote"
+    ],
     "finish ok": [
       "changed",
       "changes",
@@ -107,6 +119,7 @@
       "changed",
       "changes",
       "diagnostics",
+      "error_kind",
       "ok",
       "output_hash",
       "source",
@@ -116,11 +129,11 @@
       "wrote"
     ],
     "reroll ok": ["complete", "ok", "source_hash", "suggestions"],
-    "reroll user": ["complete", "diagnostics", "ok", "source_hash", "suggestions"],
+    "reroll user": ["complete", "diagnostics", "error_kind", "ok", "source_hash", "suggestions"],
     "impact ok": ["changed", "coverage", "diagnostics", "held", "lets", "ok", "summary", "totals"],
-    "impact user": ["diagnostics", "ok"],
+    "impact user": ["diagnostics", "error_kind", "ok"],
     "suggest ok": ["ok", "suggestions"],
-    "suggest user": ["ok", "suggestions"],
+    "suggest user": ["diagnostics", "error_kind", "ok", "suggestions"],
     "manifest ok": [
       "commands",
       "datum",
@@ -139,6 +152,7 @@
     ],
     "spec ok": ["ok", "spec"],
     "context ok": ["context", "ok", "section"],
+    "context user": ["error_kind", "hint", "ok", "reason", "topics_available", "unknown"],
     "new ok": ["ok", "template"],
     "import ok": [
       "counts",
@@ -154,8 +168,8 @@
       "source",
       "units"
     ],
-    "import user": ["diagnostics", "ok"],
+    "import user": ["diagnostics", "error_kind", "ok"],
     "explain ok": ["code", "entry", "ok"],
-    "explain user": ["code", "ok"]
+    "explain user": ["code", "error_kind", "ok"]
   }
 }

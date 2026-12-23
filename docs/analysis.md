@@ -87,7 +87,7 @@ matter — run it yourself for the full object):
 | `rooms[].floor_polygon` | the room's floor as a closed ring: a rectangle's four corners, or the polygon's own vertices. This — not `bbox` — is the room's shape |
 | `rooms[].bbox` | the room's **vertex extent**. For a polygon room it is the box the ring fits in, which is bigger than the floor |
 | `rooms[].adjacent` | ids of rooms whose walls touch this one within tolerance (a shared corner alone doesn't count) |
-| `rooms[].adjacent_omitted` | `"budget"` when the room's `adjacent` was not measured: a storey's adjacency is counted against the evaluator's step budget, rooms in element order, and the rooms it did not reach report `adjacent: []` with this key. About 94 overlapping round rooms on one storey reach it; no shipped example comes near. Each storey has its own budget of 5,000,000 steps, and the top level repeats the lowest storey's lists, so a plan spends at most one budget per storey. **Present only then** |
+| `rooms[].adjacent_omitted` | **Present only when the room's adjacency list could not be completed.** `"budget"` means the next measurement would exceed the storey's 5,000,000 steps (about 94 overlapping round rooms reach this limit). `"plan-budget"` means it would exceed the 20,000,000 steps shared across all storeys. In either case, `adjacent: []` leaves adjacency unknown. `describe()` measures storeys lowest first and rooms in element order. The top-level summary reuses the lowest storey's lists. `--level` filters the result without resetting either budget. |
 | `doors[].between` / `openings[].between` | the two spaces the connector joins — a room id or the literal `"exterior"`. For a connector on a wall it is the space probed one wall thickness either side of that wall's centreline, half a thickness past each face (on no floor behind an exterior wall: `"exterior"`), not which room edges the connector's centre point touches. A probe that lands on the boundary two rooms share picks the room covering more of the opening on that side. A side counts only for a room the connector's point touches, so behind a thick wall a probe that reaches a room beyond a shallow one decides nothing |
 | `doors[].straddles` / `openings[].straddles` | every room the opening covers on one side of its wall when that is more than one: a wall runs into the opening (measured just inside each jamb). Listed even when those rooms are the `between` pair. **Present only then** |
 | `doors[].centreline_at` / `openings[].centreline_at` | where an opening placed `between` two rooms landed: `{x, y}`, the centre of its span on its host wall's centreline, in plan mm. Its `from start` counts from the shared run, so the source alone does not show this. **Present only on a `between` door or cased opening** |
@@ -1610,11 +1610,17 @@ archlang describe attic.arch --facts woflv --json --select woflv
 `compile(src, { overlays: ["woflv"] })` — `archlang compile attic.arch --overlay woflv` — prints these
 figures on each storey's page as a separate table, **WoFlV AREAS (m²)**, at the end of the table row:
 a row per room (named as the ROOM SCHEDULE names it), the columns **NAME**, **FROM 2 m**, **1–2 m**,
-**UNDER 1 m** and **COUNTED (WoFlV)**, and the storey's **TOTAL**; NAME, TOTAL and the decimal mark are
-the plan's `sheet text` words. It prints the `woflv` fact and computes nothing of its own: a figure the
-fact withholds prints as a marker, `(u)` use, `(d)` deduction, `(c)` coverage, `(b)` the step budget,
-and in the TOTAL row `(o)` overlap, `(b)` budget or `(t)` a withheld room, and a footnote line under the
-table says what each marker it uses means. A storey prints the table when a lining reaches one of its
+**UNDER 1 m** and **COUNTED (WoFlV)**, and the storey's **TOTAL**. The plan's
+[`sheet text`](language-reference.md#sheet-text) can replace the caption, every heading, TOTAL and
+the decimal mark. The figures come directly from the `woflv` fact.
+
+Each withheld figure has a marker and a footnote. In a room row, `(u)` means use, `(d)` deduction,
+`(c)` incomplete coverage and `(b)` the step budget. For `coverage` with reason `curved-wall`, the row
+uses `(a)` because the headroom measurement cannot subtract a nearby curved wall from the height bands.
+The room can still have a net area. In the TOTAL row, `(o)` means overlap, `(b)` the step budget and
+`(t)` a withheld room.
+
+A storey prints the table when a lining reaches one of its
 rooms, a room the measurement leaves out (a round room, `(c)`) included; a storey with no lining over
 any room prints none. An `unlined` room's row prints `(c)` in every column, and a storey with no room
 under a lining but `unlined` ones prints no table.

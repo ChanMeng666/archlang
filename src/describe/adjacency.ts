@@ -13,12 +13,13 @@
  * pair with a ring side its edge pairs, {@link ADJACENCY_EDGE_PAIRS_PER_STEP} to a step).
  * Overlapping round rooms are quadratic in rooms and in their 48 edges: 300 of them took
  * `describe()` 10 s. Outside a meter nothing is counted, as before; `describe()` runs it under a
- * meter of its own per storey ({@link meteredAdjacency}).
+ * storey meter and a whole-plan total ({@link meteredAdjacency}).
  */
 
 import type { RRoom } from "../ir.js";
 import { roomsAdjacent, type RoomBox } from "../analyze.js";
-import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../expr.js";
+import { chargeSteps, MAX_EVAL_STEPS } from "../expr.js";
+import { drawStorey, type PlanSteps, type StepStop } from "../lint/plan-steps.js";
 import { RING_READS_PER_STEP } from "../geometry/polygon.js";
 
 /**
@@ -71,28 +72,37 @@ function chargePairs(
 }
 
 /**
- * The step-metered `describe()` reading of {@link roomAdjacency}: run under a meter of its own
- * ({@link withStepMeter}, `MAX_EVAL_STEPS`), so a storey's lists never depend on another storey or
- * on what ran before. A room the meter has not reached when it runs out has no list: `rows` holds
- * every room before it, and `cut` is true. `steps` is what the meter counted, at most its limit.
+ * Twice the largest locked plan (two storeys of 91 round rooms, 9,440,340 steps), rounded
+ * up to whole storey budgets. This also fits the ten-storey headroom stress plan (17,896,410
+ * steps for 49,990 separate rooms). The largest shipped plan used 5,310 (library-pavilion).
+ */
+export const MAX_ADJACENCY_PLAN_STEPS = 4 * MAX_EVAL_STEPS;
+
+/**
+ * Measure rooms in order under the storey's meter and, on a multi-storey plan, the remaining
+ * total. Only a finished list goes into `rows`. A refused charge leaves room for cheaper work
+ * on a later storey, just as it does for lint.
  */
 export function meteredAdjacency(
   roomEls: readonly RRoom[],
   roomRects: ReadonlyMap<string, RoomBox>,
   tol: number,
+  plan?: PlanSteps,
 ): Adjacency {
   const rows: string[][] = [];
-  const run = withStepMeter(0, () => adjacencyRows(roomEls, roomRects, tol, rows));
-  // The charge that crossed the limit paid for work that never ran: the count stops at the limit.
-  return { rows, cut: "signal" in run, steps: Math.min(run.used, MAX_EVAL_STEPS) };
+  const before = plan?.left ?? 0;
+  const run = drawStorey(plan, 0, () => adjacencyRows(roomEls, roomRects, tol, rows));
+  // Count the actual debit across storeys, so a refused charge cannot count the same remaining
+  // steps repeatedly. A single storey's tally still counts a stopped run as its full budget.
+  return { rows, stop: run.stop, steps: plan ? before - plan.left : run.spent };
 }
 
 /** What {@link meteredAdjacency} measured of one storey. */
 export interface Adjacency {
   /** Room `i`'s `adjacent` list, for every room the meter reached (element order). */
   rows: string[][];
-  /** The meter ran out before the last room. */
-  cut: boolean;
+  /** Which budget prevented the next room's list from being measured. */
+  stop?: StepStop;
   /** The steps the meter counted, at most `MAX_EVAL_STEPS`. */
   steps: number;
 }

@@ -2074,6 +2074,9 @@
             "items": {
               "$ref": "#/components/schemas/Diagnostic"
             }
+          },
+          "error_kind": {
+            "type": "string"
           }
         },
         "required": [

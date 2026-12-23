@@ -137,7 +137,7 @@ import type {
   LevelSummary,
   SceneSummary,
 } from "./describe/types.js";
-import { type Adjacency, meteredAdjacency } from "./describe/adjacency.js";
+import { type Adjacency, MAX_ADJACENCY_PLAN_STEPS, meteredAdjacency } from "./describe/adjacency.js";
 import { noteAnalysisSteps } from "./analysis-steps.js";
 import { roomSummaries } from "./describe/rooms.js";
 import { doorSummaries, openingSummaries, windowSummaries } from "./describe/openings.js";
@@ -600,7 +600,7 @@ function summarizeStorey(
   basis?: CaptionAreaBasis,
   /** Each storey's adjacency once measured, so the top level, which repeats the lowest storey,
    *  reuses its lists and its steps are counted once. */
-  adjacencies?: Map<ResolvedPlan, Adjacency>,
+  adjacencies?: { byStorey: Map<ResolvedPlan, Adjacency>; plan?: { left: number } },
   /** The reader of the `symmetry` fact: without it the storey has none, asked for or not. */
   symmetry?: typeof symmetryFacts,
 ): Omit<SceneSummary, "ok" | "diagnostics"> {
@@ -632,16 +632,16 @@ function summarizeStorey(
   const roomRects = new Map<string, RoomBox>(roomEls.map((r) => [r.id, roomBox(r)]));
 
   // Under a step meter of its own: past it, the rooms it did not reach have no list.
-  let adjacency = adjacencies?.get(ir);
+  let adjacency = adjacencies?.byStorey.get(ir);
   if (!adjacency) {
-    adjacency = meteredAdjacency(roomEls, roomRects, tol);
-    adjacencies?.set(ir, adjacency);
+    adjacency = meteredAdjacency(roomEls, roomRects, tol, adjacencies?.plan);
+    adjacencies?.byStorey.set(ir, adjacency);
     noteAnalysisSteps(adjacency.steps);
   }
   // The storey's wall bands, once: every room's net area reads them.
   const bands = storeyNetAreaBands(ir.walls);
 
-  const rooms: RoomSummary[] = roomSummaries(roomEls, roomRects, adjacency.rows, bands);
+  const rooms: RoomSummary[] = roomSummaries(roomEls, roomRects, adjacency, bands);
 
   // Which rooms' perimeters does this opening sit on? (≤2 for a door, 1 for a window.)
   // Shared with the lint connectivity rules — see analyze.ts.
@@ -1190,7 +1190,10 @@ export function summarizeResolved(
   // `levels` adds one same-shaped summary per storey. `summarize` is reused verbatim per
   // level, so a storey's facts can never be computed a second, different way.
   const basisOf = (plan: ResolvedPlan) => (opts.captionAreaBasis ? captionBasis(plan) : undefined);
-  const adjacencies = new Map<ResolvedPlan, Adjacency>();
+  const adjacencies = {
+    byStorey: new Map<ResolvedPlan, Adjacency>(),
+    plan: levels.length > 1 ? { left: MAX_ADJACENCY_PLAN_STEPS } : undefined,
+  };
   const bases = levels.map((l) => basisOf(l.ir));
   const perLevel: LevelSummary[] | undefined =
     levels.length > 0

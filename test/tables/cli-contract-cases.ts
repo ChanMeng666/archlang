@@ -142,7 +142,7 @@ export const CASES: Record<string, Case> = {
     user: {
       argv: (d) => ["suggest", join(d, "bad.arch"), "--json"],
       exit: EXIT.OK,
-      note: "no suggestions is not a failure",
+      note: "advisory exit 0 even on a refusal: ok is false with source diagnostics and no suggestions",
     },
   },
   manifest: {
@@ -156,7 +156,9 @@ export const CASES: Record<string, Case> = {
   context: {
     ok: () => ["context", "--section", "cli", "--json"],
     user: {
-      none: "its only user error is an unknown --section, a usage error that prints no envelope (exit 3, as the usage run)",
+      argv: () => ["context", "--for", "dorr", "--json"],
+      exit: EXIT.USAGE,
+      note: "an unknown topic returns an argument refusal and the available topics",
     },
   },
   new: {

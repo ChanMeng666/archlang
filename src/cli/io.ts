@@ -531,8 +531,14 @@ export function makeNodeWorld(baseDir: string, root?: string): World {
 /** Base dir for import resolution given the input path (cwd for stdin). */
 export const baseDirOf = (io: CliIo, input: string): string => (input === "-" ? io.cwd() : dirname(resolvePath(input)));
 
-export function emitJson(io: CliIo, obj: unknown): void {
-  io.stdout.write(JSON.stringify(obj, null, 2) + "\n");
+/** The MCP vocabulary. A completed verdict (validate, score or a working link) can be false
+ * without refusing the call. Ordinary refusals are source errors unless the caller says otherwise.
+ * Append the key only to the envelope, preserving the order of all existing fields. */
+export type ErrorKind = "arguments" | "source" | "environment" | "internal";
+
+export function emitJson(io: CliIo, obj: unknown, failure: ErrorKind | "verdict" = "source"): void {
+  const value = failure !== "verdict" && isRecord(obj) && obj.ok === false ? { ...obj, error_kind: failure } : obj;
+  io.stdout.write(JSON.stringify(value, null, 2) + "\n");
 }
 
 /**
@@ -959,8 +965,14 @@ export function writeBack(o: {
   return backup === undefined ? {} : { backup };
 }
 
-export function ioError(io: CliIo, msg: string, json?: boolean, extra?: Record<string, unknown>): number {
-  if (json) emitJson(io, { ok: false, error: msg, ...extra });
+export function ioError(
+  io: CliIo,
+  msg: string,
+  json?: boolean,
+  extra?: Record<string, unknown>,
+  kind: ErrorKind = "environment",
+): number {
+  if (json) emitJson(io, { ok: false, error: msg, ...extra }, kind);
   else io.stderr.write(`error: ${msg}\n`);
   return EXIT.INTERNAL;
 }

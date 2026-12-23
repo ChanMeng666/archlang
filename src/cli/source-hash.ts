@@ -98,15 +98,19 @@ function staleSource(
       : `${name} changed while the command ran: expected sha256 ${short(expected)}, the file now hashes to ${short(actual)}; nothing was written`;
   const d: Diagnostic = { severity: "error", code: "E_STALE_SOURCE", message };
   if (args.json)
-    emitJson(io, {
-      ok: false,
-      code: "E_STALE_SOURCE",
-      error: message,
-      expected_hash: expected,
-      actual_hash: actual,
-      source_hash: read,
-      diagnostics: [diagnosticToJson("", d)],
-    });
+    emitJson(
+      io,
+      {
+        ok: false,
+        code: "E_STALE_SOURCE",
+        error: message,
+        expected_hash: expected,
+        actual_hash: actual,
+        source_hash: read,
+        diagnostics: [diagnosticToJson("", d)],
+      },
+      when === "read" ? "arguments" : "environment",
+    );
   else emitDiagnosticsHuman(io, "", [d], args.quiet);
   return EXIT.STALE;
 }
