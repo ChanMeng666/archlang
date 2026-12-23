@@ -516,6 +516,36 @@ suite("dimensioning a curve", () => {
     expect(sheet).toEqual(written);
   });
 
+  it("letters written radii and diameters with the sheet decimal mark before matching", () => {
+    const body = `sheet text { decimal "," }
+  ${round}.2
+  wall id=w exterior thickness 200 { (9000,0) arc (15000,0) radius 3000.2 }
+  dim diameter c
+  dim radius w`;
+    for (const src of [plan(body), plan(body).replace("dims auto overall", "")]) {
+      const out = compile(src, { annotate: true });
+      expect(out.errors).toEqual([]);
+      const cad = dxfRecords(dxfSection(toDxf(out.scene!), "ENTITIES")).filter((e) => e.type === "DIMENSION");
+      for (const label of ["R3000,2", "φ6000,4"]) {
+        expect(out.svg.split(`>${label}</text>`)).toHaveLength(2);
+        expect(out.svg).not.toContain(`>${label.replace(",", ".")}<`);
+        expect(cad.filter((e) => groupOf(e, 1) === label.replace("φ", "\\U+03C6"))).toHaveLength(1);
+      }
+    }
+    expect(figures(body, "φ6000,4")).toEqual(["dim"]);
+    const override = body.replace("dim diameter c", 'dim diameter c text "φ6000.4"');
+    expect(figures(override, "φ6000.4")).toEqual(["dim"]);
+    expect(figures(override, "φ6000,4")).toEqual(["auto"]);
+    const placed = `sheet text { decimal "," }
+  component bay() {
+    wall id=w exterior thickness 200 { (0,0) arc (6000,0) radius 3000.2 }
+    dim radius w
+  }
+  place bay() as a at (0,0)`;
+    expect(figures(`${placed} rotate 90`, "R3000,2")).toEqual(["dim"]);
+    expect(figures(`${placed} mirror x`, "R3000,2")).toEqual(["dim", "auto"]);
+  });
+
   it("keeps both written copies, other circles, overrides and literal point dimensions", () => {
     expect(figures(`${round}\n  dim diameter c\n  dim diameter c`)).toEqual(["dim", "dim"]);
     expect(figures(`${round}\n  room id=d circle at (12000,4000) radius 3000\n  dim diameter c`)).toEqual([
