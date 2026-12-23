@@ -66,7 +66,7 @@ import {
   endsOfWall,
   inDrawnWall,
   isFreeWallEnd,
-  segmentEndsOf,
+  drawnEnds,
   isStraightRun,
   openShells,
   type OpenShellsRefused,
@@ -1232,7 +1232,7 @@ export const wallOutsideShell: LintRule = {
       ctx.skip("enclosure-budget");
       return [];
     }
-    const endsAt = segmentEndsOf(ctx.ir.walls);
+    const drawn = drawnEnds(ctx.ir.walls);
     let budget = MAX_GROSS_AREA_TESTS;
     const overBudget = () => {
       ctx.skip("enclosure-budget", undefined, "point-tests");
@@ -1244,7 +1244,7 @@ export const wallOutsideShell: LintRule = {
       for (const end of endsOfWall(wall)) {
         budget -= END_STATIONS * ctx.wallSegs.length;
         if (budget < 0) return overBudget();
-        if (isFreeWallEnd(ctx.wallSegs, wall, end, endsAt)) {
+        if (isFreeWallEnd(ctx.wallSegs, wall, end, drawn)) {
           ctx.skip("open-exterior-run");
           return [];
         }
@@ -1375,7 +1375,7 @@ function scanShortEnds(ctx: LintContext): ShortEnd[] {
   const configured = ctx.rules.wallGapMm;
   if (configured === null || !(configured > 0)) return [];
   const limit = Math.min(configured, MAX_WALL_GAP_SCAN_MM);
-  const endsAt = segmentEndsOf(ctx.ir.walls);
+  const drawn = drawnEnds(ctx.ir.walls);
   const out: ShortEnd[] = [];
   for (const w of ctx.ir.walls) {
     for (const { e, from, seg, which } of endsOfWall(w)) {
@@ -1393,11 +1393,11 @@ function scanShortEnds(ctx: LintContext): ShortEnd[] {
         (s) => s.wallId !== w.id && !s.arc && distPointToWallSegment(tip, s) <= limit + s.thickness + 1,
       );
       if (near.length === 0) continue;
-      if (near.some((s) => inDrawnWall(tip, s, endsAt(s)))) continue;
+      if (near.some((s) => inDrawnWall(tip, s, drawn))) continue;
       let hit: { gap: number; s: WallSegment } | undefined;
       for (let g = END_SCAN_STEP_MM; g <= limit && !hit; g += END_SCAN_STEP_MM) {
         const p = { x: tip.x + d.x * g, y: tip.y + d.y * g };
-        const s = near.find((o) => inDrawnWall(p, o, endsAt(o)));
+        const s = near.find((o) => inDrawnWall(p, o, drawn));
         if (s) hit = { gap: g, s };
       }
       if (!hit) continue;

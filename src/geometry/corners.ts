@@ -39,11 +39,10 @@
 
 import type { Point } from "../ast.js";
 import { chargeSteps } from "../expr.js";
-import { distPointToWallSegment, segmentsOfWall, type WallSegment } from "../geometry.js";
+import { distPointToWallSegment, segBox, segmentsOfWall, type WallSegment } from "../geometry.js";
 import { MODEL_RANGE_MM } from "../num-format.js";
 import { MITER_LIMIT } from "../scene.js";
-import { arcExtremes } from "./arc.js";
-import { type BandWall, SNAP_MM, type WallEndFace, type WallEnds } from "./band.js";
+import { type BandWall, PointInterner, SNAP_MM, type WallEndFace, type WallEnds } from "./band.js";
 import { CELL_FILL_READS, costedOverlapIndex, type GridBox } from "./grid-index.js";
 import { cross2, dot2, meetLines, perp, sub2, unit2, type Vec2 } from "./intersect.js";
 import { RING_READS_PER_STEP } from "./polygon.js";
@@ -53,9 +52,6 @@ export type CornerWall = BandWall & { _derived?: { open?: unknown } };
 
 /** |sin| under which two ends run in line, and |cos| under which they are square. */
 const ANGLE_EPS = 1e-9;
-
-/** The pairing grid's cell: its diagonal is under `SNAP_MM`, and `SNAP_MM` spans under two of them. */
-const CELL_MM = SNAP_MM / 1.5;
 
 /** One straight end of an open wall. */
 interface End {
@@ -99,41 +95,16 @@ function straightEnds(w: CornerWall, wall: number, segs: readonly WallSegment[])
 const near = (p: Point, q: Point): boolean => Math.hypot(p.x - q.x, p.y - q.y) <= SNAP_MM;
 
 /** The ends in pairs that have only each other within `SNAP_MM`, in wall order. */
-function pairedEnds(ends: readonly End[]): Array<[End, End]> {
-  // A cell's diagonal is under SNAP_MM, so the ends in one all have each other: three there settle it,
-  // and no more are kept. An end's partners are at most two cells away, so a scan reads 75 at most.
-  const cell = (v: number): number => Math.floor(v / CELL_MM);
-  const byCell = new Map<number, Map<number, End[]>>();
+function pairedEnds(ends: readonly End[]): End[][] {
+  const intern = new PointInterner();
+  const at = new Map<Point, End[]>();
   for (const e of ends) {
-    const x = cell(e.at.x);
-    const y = cell(e.at.y);
-    const col = byCell.get(x) ?? new Map<number, End[]>();
-    byCell.set(x, col);
-    const list = col.get(y);
-    if (!list) col.set(y, [e]);
-    else if (list.length < 3) list.push(e);
+    const p = intern.get(e.at);
+    const list = at.get(p);
+    if (list) list.push(e);
+    else at.set(p, [e]);
   }
-  // The one other end at `e`: undefined for none, null for several (the scan stops at the second).
-  const other = (e: End): End | null | undefined => {
-    let found: End | undefined;
-    for (let dx = -2; dx <= 2; dx++) {
-      const col = byCell.get(cell(e.at.x) + dx);
-      if (!col) continue;
-      for (let dy = -2; dy <= 2; dy++)
-        for (const o of col.get(cell(e.at.y) + dy) ?? []) {
-          if (o === e || !near(o.at, e.at)) continue;
-          if (found) return null;
-          found = o;
-        }
-    }
-    return found;
-  };
-  const out: Array<[End, End]> = [];
-  for (const e of ends) {
-    const o = other(e);
-    if (o && e.wall < o.wall && other(o) === e) out.push([e, o]);
-  }
-  return out;
+  return [...at.values()].filter((l) => l.length === 2 && l[0]!.wall !== l[1]!.wall);
 }
 
 const plus = (p: Point, d: Vec2, k: number): Point => ({ x: p.x + d.x * k, y: p.y + d.y * k });
@@ -205,7 +176,7 @@ export function wallCorners(walls: readonly CornerWall[]): Array<WallEnds | unde
     ),
   );
   const found = pairedEnds(walls.flatMap((w, i) => straightEnds(w, i, segs[i]!)))
-    .map(([a, b]) => ({ a, b, faces: cornerOf(a, b) }))
+    .map(([a, b]) => ({ a: a!, b: b!, faces: cornerOf(a!, b!) }))
     .filter(({ faces }) => faces[0] || faces[1]);
   if (found.length === 0) return null;
 
@@ -218,15 +189,7 @@ export function wallCorners(walls: readonly CornerWall[]): Array<WallEnds | unde
     const every = all.map((_, i) => i);
     segsAt = () => every;
   } else {
-    segsAt = costedOverlapIndex(
-      all.map((s) => {
-        const pts = s.arc ? arcExtremes(s.arc) : [s.a, s.b];
-        const xs = pts.map((p) => p.x);
-        const ys = pts.map((p) => p.y);
-        return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
-      }),
-      (reads) => chargeSteps(Math.ceil(reads / RING_READS_PER_STEP)),
-    );
+    segsAt = costedOverlapIndex(all.map(segBox), (reads) => chargeSteps(Math.ceil(reads / RING_READS_PER_STEP)));
   }
   const out: Array<WallEnds | undefined> = walls.map(() => undefined);
   let any = false;

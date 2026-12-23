@@ -53,8 +53,7 @@ import type { RRoom, RWall } from "../ir.js";
 import { DEFAULT_RULESET } from "../lint/ruleset.js";
 import { junctionSpans } from "../opening-junctions.js";
 import { exteriorRuns, MAX_GROSS_AREA_TESTS } from "./gross-area.js";
-import type { WallEndFace, WallEnds } from "../geometry/band.js";
-import { perp, sub2, unit2 } from "../geometry/intersect.js";
+import { edgeStart, PointInterner, wallBand } from "../geometry/band.js";
 import { pointInPolygon } from "../geometry/polygon.js";
 import { wallEndsOf } from "../ir/side-tables.js";
 import { roomOutside, wallFaces, type WallFacesRefused } from "./wall-faces.js";
@@ -69,52 +68,40 @@ const EPS = 1e-6;
  */
 export const WALL_BODY_SLACK_MM = 50;
 
-/** The corner faces at the ends of one segment; an end not listed is capped square. */
-export interface SegmentEnds {
-  a?: WallEndFace;
-  b?: WallEndFace;
-}
+/** The drawn outlines {@link drawnEnds} gives, by the wall's id and the segment's index. */
+export type DrawnEnds = ReadonlyMap<string, readonly Point[]>;
 
-/** Which ends of a storey's segments stop on a corner's face: asked per segment, by its wall's id. */
-export function segmentEndsOf(walls: readonly RWall[]): (s: WallSegment) => SegmentEnds | undefined {
-  const byId = new Map<string, { ends: WallEnds; last: number }>();
+const endKey = (s: { wallId: string; index: number }): string => `${s.index}|${s.wallId}`;
+
+/** The outline of each end segment that stops on a corner's face instead of a square cap (ADR 0027 §1). */
+export function drawnEnds(walls: readonly RWall[]): DrawnEnds {
+  const out = new Map<string, readonly Point[]>();
   for (const w of walls) {
     const ends = w.closed ? undefined : wallEndsOf(w);
-    if (ends) byId.set(w.id, { ends, last: w.points.length - 2 });
+    if (!ends) continue;
+    const last = w.points.length - 2;
+    for (const index of new Set([0, last])) {
+      const start = index === 0 ? ends.start : undefined;
+      const end = index === last ? ends.end : undefined;
+      if (w.arcs?.[index] || !(start || end)) continue;
+      const alone = { thickness: w.thickness, closed: false, points: w.points.slice(index, index + 2) };
+      const [loop] = wallBand(alone, new PointInterner(), undefined, { start, end });
+      if (loop) out.set(endKey({ wallId: w.id, index }), loop.map(edgeStart));
+    }
   }
-  return (s) => {
-    const w = byId.get(s.wallId);
-    if (!w) return undefined;
-    const a = s.index === 0 ? w.ends.start : undefined;
-    const b = s.index === w.last ? w.ends.end : undefined;
-    return a || b ? { ...(a ? { a } : {}), ...(b ? { b } : {}) } : undefined;
-  };
-}
-
-/** The outline of a straight segment whose ends are `ends`, each square cap in place of one not given. */
-function drawnSegment(s: WallSegment, ends: SegmentEnds): Point[] {
-  const h = s.thickness / 2;
-  const d = unit2(sub2(s.b, s.a));
-  const n = perp(d);
-  const cap = (p: Point, out: number, side: number): Point => ({
-    x: p.x + d.x * h * out + n.x * h * side,
-    y: p.y + d.y * h * out + n.y * h * side,
-  });
-  const a = ends.a ?? { plus: cap(s.a, -1, 1), minus: cap(s.a, -1, -1) };
-  const b = ends.b ?? { plus: cap(s.b, 1, 1), minus: cap(s.b, 1, -1) };
-  return [a.plus, b.plus, ...(b.via ?? []), b.minus, a.minus, ...[...(a.via ?? [])].reverse()];
+  return out;
 }
 
 /**
  * Whether `p` lies in the DRAWN outline of a wall segment: the band of half its thickness round
  * the centreline, and, on a straight segment, the square cap the renderer adds half a thickness
- * beyond each end. An end of the wall that makes a corner with another wall's stops on the face
- * `ends` gives it instead (ADR 0027 §1). A bend of the wall itself is read as capped: that only
+ * beyond each end. A segment in `drawn` has a corner with another wall's end, and that outline. A bend of the wall itself is read as capped: that only
  * over-covers it, so the rule can miss a slit there, never invent one.
  */
-export function inDrawnWall(p: Point, s: WallSegment, ends?: SegmentEnds): boolean {
+export function inDrawnWall(p: Point, s: WallSegment, drawn: DrawnEnds): boolean {
+  const outline = drawn.get(endKey(s));
+  if (outline) return pointInPolygon(p.x, p.y, outline, EPS);
   const h = s.thickness / 2;
-  if (ends && segmentLength(s) >= EPS) return pointInPolygon(p.x, p.y, drawnSegment(s, ends), EPS);
   const dx = s.b.x - s.a.x;
   const dy = s.b.y - s.a.y;
   const len = Math.hypot(dx, dy);
@@ -175,10 +162,10 @@ function endMeetsWall(
   w: RWall,
   end: WallEnd,
   own: WallSegment,
-  endsAt: (s: WallSegment) => SegmentEnds | undefined,
+  drawn: DrawnEnds,
 ): boolean {
   // An end with a corner's face is one of two walls that meet.
-  if (endsAt(own)?.[end.which === 0 ? "a" : "b"]) return true;
+  if (wallEndsOf(w)?.[end.which === 0 ? "start" : "end"]) return true;
   const tangent = segmentDirAt(own, end.e);
   const d = end.which === 0 ? { x: -tangent.x, y: -tangent.y } : tangent;
   const h = w.thickness / 2;
@@ -189,9 +176,7 @@ function endMeetsWall(
       const across = stepAcross * h;
       const p = { x: end.e.x + d.x * along - d.y * across, y: end.e.y + d.y * along + d.x * across };
       if (
-        others.some((s) =>
-          s.arc ? distPointToWallSegment(p, s) <= s.thickness / 2 + EPS : inDrawnWall(p, s, endsAt(s)),
-        )
+        others.some((s) => (s.arc ? distPointToWallSegment(p, s) <= s.thickness / 2 + EPS : inDrawnWall(p, s, drawn)))
       )
         return true;
     }
@@ -200,14 +185,9 @@ function endMeetsWall(
 }
 
 /** Both shell checks read the same drawn cap against the same storey's standing walls. */
-export function isFreeWallEnd(
-  segs: readonly WallSegment[],
-  wall: RWall,
-  end: WallEnd,
-  endsAt: (s: WallSegment) => SegmentEnds | undefined,
-): boolean {
+export function isFreeWallEnd(segs: readonly WallSegment[], wall: RWall, end: WallEnd, drawn: DrawnEnds): boolean {
   const own = segs.find((s) => s.wallId === wall.id && s.index === end.seg);
-  return own !== undefined && !endMeetsWall(segs, wall, end, own, endsAt);
+  return own !== undefined && !endMeetsWall(segs, wall, end, own, drawn);
 }
 
 /** The straight pieces and whole curves of a wall from a free end to where the walk stopped. */
@@ -350,7 +330,7 @@ export function openShells(input: StoreyShellInput): OpenShells | OpenShellsRefu
   if ("refused" in left) return left;
   const leftRings = left.map((r) => roomRing(rects.get(r.id)!));
 
-  const endsAt = segmentEndsOf(walls);
+  const drawn = drawnEnds(walls);
   const runs: RWall[][] = [];
   const ends: ShellEnd[] = [];
   for (const run of read.runs) {
@@ -358,7 +338,7 @@ export function openShells(input: StoreyShellInput): OpenShells | OpenShellsRefu
     for (const w of run.walls) {
       if (w.height < DOOR_HEAD) continue;
       for (const end of endsOfWall(w)) {
-        if (!isFreeWallEnd(segs, w, end, endsAt)) continue;
+        if (!isFreeWallEnd(segs, w, end, drawn)) continue;
         const st = lastStretch(w, end.which, exterior);
         if (!leftRings.some((ring) => standsOn(st, ring))) continue;
         found.push({ wall: w, at: end.e, which: end.which, shell: runs.length });
