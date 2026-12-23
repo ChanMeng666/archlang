@@ -44,6 +44,7 @@ import {
   currentStepSite,
   DIAGNOSTIC_STEPS,
   elementFrames,
+  elementSite,
   evalExpr,
   exprSpan,
   MAX_EVAL_STEPS,
@@ -61,6 +62,7 @@ import { pluginShapeGaps, pluginShapeMessage, type ShapeGap } from "./plugin-sha
 import type { World } from "./world.js";
 import { NULL_WORLD } from "./world.js";
 import { idToken } from "./identity.js";
+import { wallCorners } from "./geometry/corners.js";
 import type { WallSegment } from "./geometry.js";
 import { hostInfoForWalls, WallGrid } from "./geometry.js";
 import type { LevelStamp } from "./chrome-layout.js";
@@ -121,6 +123,7 @@ import {
   stackedStepsOfIr,
   stampDerived,
   stepsOf,
+  wallEndsOfPoints,
   thawed,
   yieldedWalls,
 } from "./ir/side-tables.js";
@@ -2319,6 +2322,21 @@ function resolveBody(
     for (const w of keptWalls) walls.push(w);
   }
   const elements = outside.size > 0 ? resolvedElements.filter((e) => !outside.has(e)) : resolvedElements;
+
+  // 3b'. Where two straight wall ends meet, the face each stops on (`geometry/corners.ts`): as soon as
+  //     the walls are final, and before anything below measures one (the sheet reads the net areas a
+  //     pinned stamp prints), so every reader of a wall's band has the same corner. The range check
+  //     above reads square caps, since it decides which walls there are; nothing keeps what it read,
+  //     and `wallCorners` makes no corner that would leave the range. The standing walls and the demolished ones are
+  //     two sets: neither is part of the other's solid. A crossing of the step budget names a wall.
+  const siteBeforeCorners = currentStepSite();
+  for (const demolished of [false, true]) {
+    const set = walls.filter((w) => (w.status === "demolish") === demolished);
+    if (set.length > 0) elementSite(set[0]!);
+    const corners = wallCorners(set);
+    for (const [i, w] of set.entries()) wallEndsOfPoints.set(w.points, corners?.[i] ?? null);
+  }
+  stepSite(siteBeforeCorners?.span, siteBeforeCorners?.file, siteBeforeCorners?.frame);
 
   // 3c. Register openings: each hosted door/window voids its wall's solid.
   registerOpenings(elements, walls);

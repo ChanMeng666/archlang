@@ -49,6 +49,7 @@
  */
 
 import type { Point } from "../../ast.js";
+import { wallEndsOf } from "../../ir/side-tables.js";
 import { buildingOutlines, MAX_GROSS_AREA_TESTS } from "../../analyze/gross-area.js";
 import { arcCurve, curvesOfLoop, lineBox, shellCrossings } from "../../analyze/net-area.js";
 import {
@@ -65,6 +66,7 @@ import {
   endsOfWall,
   inDrawnWall,
   isFreeWallEnd,
+  drawnEnds,
   isStraightRun,
   openShells,
   type OpenShellsRefused,
@@ -1230,6 +1232,7 @@ export const wallOutsideShell: LintRule = {
       ctx.skip("enclosure-budget");
       return [];
     }
+    const drawn = drawnEnds(ctx.ir.walls);
     let budget = MAX_GROSS_AREA_TESTS;
     const overBudget = () => {
       ctx.skip("enclosure-budget", undefined, "point-tests");
@@ -1241,7 +1244,7 @@ export const wallOutsideShell: LintRule = {
       for (const end of endsOfWall(wall)) {
         budget -= END_STATIONS * ctx.wallSegs.length;
         if (budget < 0) return overBudget();
-        if (isFreeWallEnd(ctx.wallSegs, wall, end)) {
+        if (isFreeWallEnd(ctx.wallSegs, wall, end, drawn)) {
           ctx.skip("open-exterior-run");
           return [];
         }
@@ -1372,6 +1375,7 @@ function scanShortEnds(ctx: LintContext): ShortEnd[] {
   const configured = ctx.rules.wallGapMm;
   if (configured === null || !(configured > 0)) return [];
   const limit = Math.min(configured, MAX_WALL_GAP_SCAN_MM);
+  const drawn = drawnEnds(ctx.ir.walls);
   const out: ShortEnd[] = [];
   for (const w of ctx.ir.walls) {
     for (const { e, from, seg, which } of endsOfWall(w)) {
@@ -1379,17 +1383,21 @@ function scanShortEnds(ctx: LintContext): ShortEnd[] {
       const len = Math.hypot(e.x - from.x, e.y - from.y);
       if (len < EPS) continue;
       const d = { x: (e.x - from.x) / len, y: (e.y - from.y) / len };
-      // The drawn end: the square cap's face, half a thickness past the last point.
-      const tip = { x: e.x + (d.x * w.thickness) / 2, y: e.y + (d.y * w.thickness) / 2 };
+      // The drawn end: the square cap's face, half a thickness past the last point, or the middle of
+      // the face a corner gives it.
+      const face = wallEndsOf(w)?.[which === 0 ? "start" : "end"];
+      const tip = face
+        ? { x: (face.plus.x + face.minus.x) / 2, y: (face.plus.y + face.minus.y) / 2 }
+        : { x: e.x + (d.x * w.thickness) / 2, y: e.y + (d.y * w.thickness) / 2 };
       const near = ctx.wallSegs.filter(
         (s) => s.wallId !== w.id && !s.arc && distPointToWallSegment(tip, s) <= limit + s.thickness + 1,
       );
       if (near.length === 0) continue;
-      if (near.some((s) => inDrawnWall(tip, s))) continue;
+      if (near.some((s) => inDrawnWall(tip, s, drawn))) continue;
       let hit: { gap: number; s: WallSegment } | undefined;
       for (let g = END_SCAN_STEP_MM; g <= limit && !hit; g += END_SCAN_STEP_MM) {
         const p = { x: tip.x + d.x * g, y: tip.y + d.y * g };
-        const s = near.find((o) => inDrawnWall(p, o));
+        const s = near.find((o) => inDrawnWall(p, o, drawn));
         if (s) hit = { gap: g, s };
       }
       if (!hit) continue;
