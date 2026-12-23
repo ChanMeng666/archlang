@@ -93,6 +93,7 @@
     {"id":"TR43","title":"同步、列车与发版脚本的评审余项（#2130、#2137、#2143）","status":"doing","depends":"依赖无","rulings":[],"topic":"第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开…","anchor":"tr43"},
     {"id":"TR44","title":"3D 预览“看不见就不画”的测试不再靠固定等待（#2148）","status":"done","depends":"依赖无","rulings":["RM-D404"],"topic":"第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开…","anchor":"tr44"},
     {"id":"TR45","title":"3D 包的类型声明引用了旧核心没有的 `RoofValleys`（#2149）","status":"done","depends":"依赖无","rulings":["RM-D405"],"topic":"第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开…","anchor":"tr45"},
+    {"id":"TR46","title":"给 CI 里较慢的测试写明各自的超时","status":"todo","depends":"依赖无","rulings":[],"topic":"第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开…","anchor":"tr46"},
     {"id":"AF10","title":"量纲：先管过大，再数维度","status":"doing","depends":"依赖无（第二步的警告也不依赖；升为错误要等 AF15）","rulings":["RM-D81"],"topic":"第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / B 波 · 修复推进到语义失分","anchor":"af10"},
     {"id":"AF11","title":"lint 的可信度类别（RM-D60）","status":"todo","depends":"依赖无","rulings":["RM-D60","RM-D64","RM-D65"],"topic":"第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / B 波 · 修复推进到语义失分","anchor":"af11"},
     {"id":"AF12","title":"源内的 `expect <CODE> reason \"…\"`（RM-D60）","status":"todo","depends":"","rulings":["RM-D60","RM-D64"],"topic":"第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / B 波 · 修复推进到语义失分","anchor":"af12"},
