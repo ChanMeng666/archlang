@@ -101,6 +101,6 @@ The spec is at 29,983 characters and its test requires fewer than 30,000, so E a
 
 **When to look at D again:** when two independent hosts keep the same record and both need the derived status inside the official drawing; or when an example fails for the host after step 1 although the comparison is right. Neither exists today.
 
-## Still open
+## Step 1 becomes a card
 
-Whether step 1 becomes a card. The owner has not decided this.
+Taken as recommended on 2026-12-23 ([comment on #2100](https://github.com/ChanMeng666/archlang/pull/2100#issuecomment-7973659198)): pair derived walls by geometry when their room names changed, for `diffPlans` and `impact`. The card starts with the list of rows that would change today. That list goes to the owner before any code, and the owner can change this.
