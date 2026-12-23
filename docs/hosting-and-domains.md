@@ -319,11 +319,11 @@ one.
 
 A green CI run on a push to `main` triggers (`workflow_run`) **`.github/workflows/deploy.yml`** (the "Deploy (Cloudflare)" workflow),
 which runs a two-site matrix: `npm ci` → `npm run docs:build` / `npm run playground:build` (each
-builds the **core first**, then the site) → `wrangler deploy` from the site's directory (twice for
-the playground, § Two versions at once) → `scripts/smoke.mjs` against the live origin.
+builds the **core first**, then the site) → `wrangler deploy` from the site's directory (twice
+when a bridge is needed) → `scripts/smoke.mjs` against the live origin.
 Merging a PR to `main` ships new site content. A branch push deploys nothing.
 
-The docs site deploys in one step. For `/` and `/showcase`, smoke reads the HTML once and requests
+For `/` and `/showcase`, docs smoke reads the HTML once and requests
 the scripts and module preloads it names under `/assets/`. Each attempt logs the UTC time, page,
 URL, status, `cf-ray`, `cf-cache-status`, `age` and `cache-control`. Search the deploy log for
 `docs page=` to see even a 404 that recovered on retry. Compare the names with the files Wrangler
@@ -367,6 +367,39 @@ repository secret while the owner is the only collaborator; when a collaborator 
 Cloudflare secrets into `production` and `OPENAI_API_KEY` into `eval`, and give each Environment
 required reviewers. `test/deploy-workflow-trust.test.ts`, `test/eval-workflow-security.test.ts` and
 `test/release-authorization.test.ts` pin the workflow side.
+
+### Two versions of the docs site
+
+`scripts/docs-bridge.mjs` reads the live VitePress homepage, the pages listed in its embedded
+page map and the 404 page. It follows script tags, module preloads, the map's navigation modules
+and their imports. Both uploads carry the missing old scripts alongside the new build. An
+unreferenced script from a previous rollout drops out. The job logs the number and bytes of
+scripts added, file counts, total bytes and largest file. It checks both directories against
+the smaller [Workers static asset limits](https://developers.cloudflare.com/workers/platform/limits/#static-assets)
+of 20,000 files and 25 MiB per file.
+
+1. The bridge serves the live pages and page map with the new build's styles and fonts. New
+   routes wait until the final upload. The job requires all new scripts to work for 45 seconds
+   without a miss, within 120 seconds.
+2. The final upload switches to the new pages, still with both sets of scripts. Smoke runs
+   immediately. Before IndexNow the job also waits up to 120 seconds for `/` and `/showcase`
+   to match the new HTML and both entry scripts to answer 200.
+
+Identical pages need only the final upload. So does a first publish, identified by 404s for
+all three of `/`, `/hashmap.json` and `/sitemap.xml`. A read error, inconsistent page maps, a
+missing required file or an exceeded preparation budget stops the job before either upload.
+
+**Recovery.** If the wait fails or the second upload never happens, the bridge still serves
+the previous pages with their scripts. Check the failed step and the last successful
+`Current Version ID`. Resolve the read, propagation or upload problem, then rerun the normal
+green-main deploy from the build step. It reads the pages actually live and stages the bridge
+again if needed. For a rollback, select the known good final version ID from the earlier job.
+The preceding version may itself be a bridge.
+
+The docs Worker remains static. Valid hashed scripts keep their immutable caching. **A visitor's
+browser can still cache a missing script's 404 for a year.** A rollout cannot clear that cached
+response. If the URL works in a fresh browser but still fails in an affected one, clear that
+site's cached data. Tabs older than the previous build can still reference retired scripts.
 
 ### Two versions at once: why the playground deploys twice
 

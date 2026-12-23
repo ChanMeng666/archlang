@@ -4,12 +4,15 @@
  * answers the files that page reaches, no request is a 404. The control shows a one-step deploy breaks it.
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import * as bridgeScript from "../scripts/deploy-bridge.mjs";
+// @ts-expect-error — a zero-dep .mjs script with no type declarations.
+import * as docsBridge from "../scripts/docs-bridge.mjs";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import { probe } from "../scripts/probe-deploy.mjs";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
@@ -322,8 +325,217 @@ describe("arrived", () => {
   });
 });
 
+function docsBuild(hash: string): Files {
+  const map = JSON.stringify({ "index.md": hash, "showcase.md": hash });
+  const html = (slug: string) =>
+    `An interface, not just an image.<script type="module" src="/assets/app.${hash}.js"></script>` +
+    `<link rel="modulepreload" href="/assets/${slug}.md.${hash}.lean.js">` +
+    `<link rel="preload stylesheet" href="/assets/style.${hash}.css" as="style">` +
+    `<script>window.__VP_HASH_MAP__=JSON.parse(${JSON.stringify(map)});</script>`;
+  return {
+    "index.html": html("index"),
+    "404.html": html("index"),
+    "showcase.html": html("showcase"),
+    "hashmap.json": map,
+    [`assets/app.${hash}.js`]: `import("./search.${hash}.js")`,
+    [`assets/search.${hash}.js`]: `import{a}from"./lazy.${hash}.js"`,
+    [`assets/lazy.${hash}.js`]: "export const a=1",
+    [`assets/index.md.${hash}.lean.js`]: "1",
+    [`assets/index.md.${hash}.js`]: "2",
+    [`assets/showcase.md.${hash}.lean.js`]: "3",
+    [`assets/showcase.md.${hash}.js`]: "4",
+    [`assets/style.${hash}.css`]: "body{}",
+  };
+}
+
+const docsFile = (path: string) =>
+  path === "/" ? "index.html" : path.includes(".") ? path.slice(1) : `${path.slice(1)}.html`;
+const mime = (path: string) => (path.endsWith(".js") ? "text/javascript" : "text/html");
+const docsServer = (files: Files) => async (url: string) => {
+  const path = new URL(url).pathname;
+  const body = files[docsFile(path)];
+  return new Response(body, { status: body === undefined ? 404 : 200, headers: { "content-type": mime(path) } });
+};
+
+describe("docs bridge (RM9.444)", () => {
+  const live: Files = { ...docsBuild("ZKakIM__"), "assets/unused.AAAAAAAA.js": "older", "private.txt": "unused" };
+  const next = docsBuild("CppkvRv5");
+  const args = () => ({ base: "https://docs.example", dist: scratch(next), out: join(scratch({}), "bridge") });
+  beforeEach(() => void vi.spyOn(console, "log").mockImplementation(() => {}));
+  afterEach(() => void vi.restoreAllMocks());
+
+  it("replays the old page then the new page across both uploads on a local HTTP server", async () => {
+    let serving: Files = live;
+    const server = createServer((req, res) => {
+      const path = req.url!;
+      const body = serving[docsFile(path)];
+      res.writeHead(body === undefined ? 404 : 200, { "content-type": mime(path) });
+      res.end(body);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const address = server.address();
+      if (!address || typeof address === "string") throw new Error("missing test port");
+      const base = `http://127.0.0.1:${address.port}`;
+      const { dist, out } = args();
+      const entry = async () => entryOf(await (await fetch(`${base}/`)).text());
+      const status = async (path: string) => {
+        const response = await fetch(base + path);
+        await response.arrayBuffer();
+        return response.status;
+      };
+      const old = await entry();
+      expect(old).toBe("/assets/app.ZKakIM__.js");
+      const six = () => Promise.all(Array.from({ length: 6 }, () => status(old)));
+      serving = next;
+      expect(await six()).toEqual(Array(6).fill(404)); // one upload, as in run 51391892543
+      serving = live;
+      const result = await docsBridge.prepareDocs({ base, dist, out });
+      expect(result).toMatchObject({ bridge: true, pages: 3, carried: 7 });
+      serving = read(out);
+      expect(await entry()).toBe(old);
+      expect(await six()).toEqual(Array(6).fill(200));
+      expect(serving["hashmap.json"]).toBe(live["hashmap.json"]);
+      expect(serving["index.html"]).toContain("/assets/style.CppkvRv5.css");
+      const c = clock();
+      await docsBridge.main(["settle", base, dist], c);
+      expect(c.now()).toBe(45_000);
+      const staged = serving;
+      serving = read(dist);
+      expect(await six()).toEqual(Array(6).fill(200));
+      expect(await entry()).toBe("/assets/app.CppkvRv5.js");
+      await docsBridge.main(["arrived", base, dist], clock());
+      for (const files of [staged, serving]) {
+        for (const [path, body] of Object.entries({ ...next, ...live })) {
+          if (path.endsWith(".js") && !path.includes("unused")) expect(files[path], path).toBe(body);
+        }
+        expect(Object.keys(files)).not.toContain("private.txt");
+        expect(Object.keys(files)).not.toContain("assets/unused.AAAAAAAA.js");
+        expect(Object.keys(files)).not.toContain("assets/style.ZKakIM__.css");
+      }
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+  }, 30_000);
+
+  it("serves removed nested routes until the switch and withholds new ones until their scripts settle", async () => {
+    const a = args();
+    const before: Files = {};
+    for (const [path, body] of Object.entries(live)) {
+      const file = path === "showcase.html" ? "adr/old.html" : path.replaceAll("showcase", "adr_old");
+      before[file] = body.replaceAll("showcase", "adr_old");
+    }
+    before["assets/lazy.ZKakIM__.js"] = 'import("./chunks/@localSearchIndexroot.abcdefgh.js")';
+    const chunk = "assets/chunks/@localSearchIndexroot.abcdefgh.js";
+    before[chunk] = "export default {}";
+    await docsBridge.prepareDocs(a, { fetchImpl: docsServer(before) });
+    expect(() => readFileSync(join(a.out, "showcase.html"))).toThrow(/ENOENT/);
+    expect(readFileSync(join(a.out, "adr/old.html"), "utf8")).toContain("/assets/adr_old.md.ZKakIM__.lean.js");
+    expect(() => readFileSync(join(a.dist, "adr/old.html"))).toThrow(/ENOENT/);
+    expect(readFileSync(join(a.dist, "showcase.html"), "utf8")).toBe(next["showcase.html"]);
+    for (const dir of [a.out, a.dist]) expect(readFileSync(join(dir, chunk), "utf8")).toBe(before[chunk]);
+  });
+
+  it("keeps a usable bridge on a failed wait and can prepare again from it", async () => {
+    const a = args();
+    const result = await docsBridge.prepareDocs(a, { fetchImpl: docsServer(live) });
+    const staged = read(a.out);
+    const server = docsServer(staged);
+    const fetchImpl = (url: string) => (url.endsWith("lazy.CppkvRv5.js") ? docsServer({})(url) : server(url));
+    const c = clock();
+    await expect(docsBridge.main(["settle", a.base, a.dist], { ...c, fetchImpl })).rejects.toThrow("did not settle");
+    expect(c.now()).toBe(120_000);
+    await expect(docsBridge.main(["arrived", a.base, a.dist], { ...clock(), fetchImpl: server })).rejects.toThrow(
+      "did not arrive",
+    );
+    const retry = args();
+    expect(await docsBridge.prepareDocs(retry, { fetchImpl: server })).toEqual(result);
+    expect(read(retry.out)).toEqual(staged);
+    expect(read(retry.dist)).toEqual(read(a.dist));
+  }, 30_000);
+
+  it("distinguishes first publish from an unavailable site and refuses partial reads before staging", async () => {
+    const a = args();
+    const down = vi.fn(async () => new Response("", { status: 503 }));
+    await expect(docsBridge.prepareDocs(a, { fetchImpl: down, retryMs: 0 })).rejects.toThrow("HTTP 503");
+    expect(down).toHaveBeenCalledTimes(3);
+    const { "assets/lazy.ZKakIM__.js": _missing, ...broken } = live;
+    await expect(docsBridge.prepareDocs(a, { fetchImpl: docsServer(broken) })).rejects.toThrow("lazy.ZKakIM__");
+    const mixed = { ...live, "showcase.html": next["showcase.html"]! };
+    await expect(docsBridge.prepareDocs(a, { fetchImpl: docsServer(mixed) })).rejects.toThrow("different VitePress");
+    const absent = vi.fn(docsServer({}));
+    await expect(docsBridge.prepareDocs(a, { fetchImpl: absent })).resolves.toMatchObject({
+      bridge: false,
+      reason: "first publish",
+    });
+    expect(absent.mock.calls.map(([url]) => new URL(url).pathname)).toEqual(["/", "/hashmap.json", "/sitemap.xml"]);
+    expect(read(a.dist)).toEqual(next);
+    expect(existsSync(a.out)).toBe(false);
+  });
+
+  it("refuses a missing homepage on an existing site and paths outside the docs tree", async () => {
+    const a = args();
+    const partial = async (url: string) =>
+      url.endsWith(".json")
+        ? new Response("{}", { headers: { "content-type": "application/json" } })
+        : docsServer({})(url);
+    await expect(docsBridge.prepareDocs(a, { fetchImpl: partial })).rejects.toThrow("existing site");
+    const bad = { ...live, "index.html": live["index.html"]!.replaceAll("index.md", "../escape.md") };
+    const get = vi.fn(docsServer(bad));
+    await expect(docsBridge.prepareDocs(a, { fetchImpl: get })).rejects.toThrow("page name");
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(existsSync(a.out)).toBe(false);
+  });
+
+  it("bounds import discovery, deduplicates cycles and refuses one script over the limit", async () => {
+    const files: Files = { ...live };
+    const noise = 'import("./'.repeat(20_000);
+    const imports = Array.from({ length: MAX_FILES - 7 }, (_, i) => {
+      const name = `extra-${i}.abcdefgh.js`;
+      files[`assets/${name}`] = 'import("./app.ZKakIM__.js")';
+      return `import("./${name}")`;
+    });
+    const entry = "assets/app.ZKakIM__.js";
+    files[entry] += `;/*${noise}*/${imports.join(";")}`;
+    const get = vi.fn(docsServer(files));
+    const started = performance.now();
+    const result = await docsBridge.prepareDocs(args(), { fetchImpl: get });
+    expect(result.carried).toBe(MAX_FILES);
+    expect(get).toHaveBeenCalledTimes(MAX_FILES + 3);
+    console.info(
+      `docs prepare, ${noise.length} B noise and ${get.mock.calls.length} GETs: ${performance.now() - started} ms`,
+    );
+    files[entry] += ';import("./overflow.abcdefgh.js")';
+    await expect(docsBridge.prepareDocs(args(), { fetchImpl: get })).rejects.toThrow(`more than ${MAX_FILES}`);
+  }, 30_000);
+
+  it("skips the extra upload when the pages already match, even with older scripts on the live site", async () => {
+    const a = args();
+    const fetchImpl = vi.fn(docsServer({ ...live, ...next }));
+    expect(await docsBridge.prepareDocs(a, { fetchImpl })).toMatchObject({ bridge: false, reason: "identical pages" });
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(existsSync(a.out)).toBe(false);
+    expect(read(a.dist)).toEqual(next);
+  });
+});
+
 describe("the deploy workflow", () => {
   const docsSmoke = `smoke.mjs --site ${matrix("name")}`;
+  it("gates both docs uploads and runs the original smoke before verifying final arrival", () => {
+    const steps = [
+      "docs-bridge.mjs prepare",
+      'wrangler deploy --assets "$RUNNER_TEMP/docs-bridge"',
+      "docs-bridge.mjs settle",
+      "run: wrangler deploy\n",
+      docsSmoke,
+      "docs-bridge.mjs arrived",
+      "node scripts/indexnow.mjs",
+    ].map((s) => yml.indexOf(s));
+    expect(steps.every((i) => i > 0)).toBe(true);
+    expect(steps).toEqual([...steps].sort((a, b) => a - b));
+  });
+
   it("runs prepare, the bridge, the wait, the deploy, the arrival check and the smoke check in that order", () => {
     const steps = [
       "deploy-bridge.mjs prepare",
@@ -350,6 +562,13 @@ describe("the deploy workflow", () => {
     expect(cond("deploy-bridge.mjs arrived")).toBe(playground);
     expect(step("deploy-bridge.mjs arrived")).toMatch(/ --smoke$/m);
     const docs = "steps.npm.outputs.run == 'true' && matrix.name == 'docs'";
+    expect(cond("docs-bridge.mjs prepare")).toBe(docs);
+    expect(cond('wrangler deploy --assets "$RUNNER_TEMP/docs-bridge"')).toBe(
+      "steps.docs_bridge.outputs.bridge == 'true'",
+    );
+    expect(cond("docs-bridge.mjs settle")).toBe("steps.docs_bridge.outputs.bridge == 'true'");
+    expect(cond("docs-bridge.mjs arrived")).toBe(docs);
+    expect(cond("run: wrangler deploy\n")).toBe("steps.npm.outputs.run == 'true'");
     expect(cond(docsSmoke)).toBe(docs);
     expect(step("deploy-bridge.mjs prepare")).toMatch(/^ {8}timeout-minutes: 4$/m);
     expect(yml.match(/continue-on-error/g)).toHaveLength(1);
