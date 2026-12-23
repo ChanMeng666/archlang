@@ -34,6 +34,8 @@
       // The compiler door's build entry (vite.config.js aliases it to `dist/compile-path.js`, which
       // the build gives no declaration file, card 3.19): its types are read from the source.
       "archlang/compile-path": ["../src/compile-path.ts"],
+      // The describe door's build entry, likewise (card RM9.285).
+      "archlang/describe-path": ["../src/describe-path.ts"],
       "@chanmeng666/archlang-3d": ["../packages/archlang-3d/src/index.ts"],
       "@chanmeng666/archlang-3d/browser": ["../packages/archlang-3d/src/browser.ts"]
     }

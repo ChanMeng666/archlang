@@ -178,6 +178,11 @@ const PAGE_META = [
     "Five ways to get a floor plan from your AI, from no install at all to your own coding agent, each with the exact link, prompt or command to use.",
   ],
   [
+    "/install",
+    "Install ArchLang on your computer",
+    "Install ArchLang with npm, write a floor plan in your own text editor, compile it to a drawing and redraw it on every save. It needs Node.js and no AI.",
+  ],
+  [
     "/gallery",
     "Floor plans written by an AI agent",
     "Eleven floor plans an AI agent wrote from one-paragraph briefs: each brief, the ArchLang source the agent delivered, completed with arch finish, and the drawing.",
@@ -687,6 +692,13 @@ function structuredData(
   return JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replace(/</g, "\\u003c");
 }
 
+/**
+ * The pages whose "On this page" list goes down to the third heading level: look-up pages, where the
+ * reader wants one element (`### Room`) or one command and the second level is a chapter (#2061).
+ * Set here because both are copied from docs/, which GitHub renders too, so they carry no frontmatter.
+ */
+const DEEP_OUTLINE: ReadonlySet<string> = new Set(["/reference", "/cli"]);
+
 // ArchLang docs site (T6.1). Static, isomorphic — no backend. Pages re-use the
 // canonical docs maintained in the repo root (language reference, error catalog)
 // so the site never drifts from the source of truth.
@@ -737,6 +749,7 @@ export default defineConfig({
       // to it would read "… — ArchLang — ArchLang".
       if (route === "/") patch.titleTemplate = false;
     }
+    if (DEEP_OUTLINE.has(route)) patch.frontmatter = { ...pageData.frontmatter, outline: [2, 3] };
     return patch;
   },
   // Canonical, per-page social cards, the machine-readable alternates and JSON-LD.
@@ -916,6 +929,7 @@ export default defineConfig({
             items: [
               { text: "Words in pictures", link: "/words" },
               { text: "What it can do, in pictures", link: "/features" },
+              { text: "Install it on your computer", link: "/install" },
               { text: "What is ArchLang?", link: "/guide" },
               { text: "Examples", link: "/examples" },
               { text: "Showcase", link: "/showcase" },
@@ -978,6 +992,7 @@ export default defineConfig({
           { text: "Get a plan from your AI", link: "/start" },
           { text: "Words in pictures", link: "/words" },
           { text: "What it can do, in pictures", link: "/features" },
+          { text: "Install it on your computer", link: "/install" },
           { text: "What is ArchLang?", link: "/guide" },
           { text: "Examples gallery", link: "/examples" },
           { text: "Plans written by an agent", link: "/gallery" },

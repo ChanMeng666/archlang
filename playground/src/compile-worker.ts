@@ -27,12 +27,13 @@
  * The page and the worker run the same function on the same compiler build, so a request gives
  * byte-identical results in both (playground/test/compile-worker.test.ts, e2e/editing.spec.ts).
  *
- * Its static imports are the compiler and nothing of the page's: a worker that imported the
+ * Its static imports are the compiler, `describe()` and nothing of the page's: a worker that imported the
  * page's entry chunk would run the page's code, which needs a document, and fail
  * (e2e/preview3d.spec.ts, "startup chunks", walks this chunk's imports).
  */
 import type { CompileOptions, Diagnostic, LintOptions, PlanNode, Scene, SceneSummary } from "archlang";
-import { compile, describe, makeVirtualWorld, THEMES } from "./compiler.js";
+import { compile, makeVirtualWorld, THEMES } from "./compiler.js";
+import { describe } from "./describe-core.js";
 
 // `lint` is no compile's, embed's or view-mode render's (only edit mode's requests ask for it), so
 // it is neither in the compiler chunk (card EB.2, src/compile-path.ts) nor on the first use's path

@@ -39,6 +39,14 @@
       "licence": "MIT"
     },
     {
+      "name": "@chanmeng666/archlang-markdown",
+      "what": "Draws the `arch` blocks in a Markdown site when it builds: a markdown-it plugin (VitePress) and a remark plugin (Astro, Docusaurus).",
+      "use": "[See its README](https://github.com/ChanMeng666/archlang/tree/main/packages/markdown#readme)",
+      "page": "https://github.com/ChanMeng666/archlang/tree/main/packages/markdown",
+      "source": "https://github.com/ChanMeng666/archlang/tree/main/packages/markdown",
+      "licence": "MIT"
+    },
+    {
       "name": "@chanmeng666/archlang-font-cjk",
       "what": "The optional font for Chinese, Japanese and Korean labels in PDF and PNG exports.",
       "use": "npm install @chanmeng666/archlang-font-cjk",
@@ -185,7 +193,17 @@
       "source": "https://github.com/gerontec/hausverwaltung",
       "licence": "MIT",
       "on": "GitHub",
-      "picture": null,
+      "picture": {
+        "src": "https://archlang.uk/community/hausverwaltung-documents.webp",
+        "width": 1080,
+        "height": 648,
+        "alt": "The page of a made-up flat in hausverwaltung, an independent community tool by gerontec (not reviewed by ArchLang's maintainers), listing the flat's plan as PNG, DXF, PDF and SVG files, beside the plan ArchLang drew. It is not a compliance check.",
+        "made": {
+          "with": "hausverwaltung, by its author (posted in issue 1985 on 2026-12-20; the commit was not stated)",
+          "input": "the project's fictional demo data (sql/sample.sql) and one ArchLang plan drawn for that demo",
+          "changes": "The author's screenshot and exported plan, side by side as posted, scaled down. Title and credit lines added; saved as WebP."
+        }
+      },
       "marking": "An independent project by another person. ArchLang's maintainers have not reviewed it, listing is not an endorsement, and it is not a compliance check."
     }
   ]

@@ -7,9 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The docs site has an [install page](https://archlang.uk/install) for writing plans in your own editor without AI: Node.js, the `archlang` command, a first plan, `watch`, the VS Code extension and the PDF and PNG packages (card RM9.422, #2057). On the [language reference](https://archlang.uk/reference) and the [CLI reference](https://archlang.uk/cli), "On this page" now also lists each element and command (#2061).
 ### Changed
 
 - Where exactly two straight wall ends meet, the corner is drawn as one bent wall would draw it (card RM9.424, #2058): outer face to outer face, inner to inner, bevelled past the mitre limit. A thicker wall no longer stands past a thinner one at an outside corner, and two walls at an oblique angle no longer leave a notch. The drawing, DXF, areas, takeoff and 3D preview share the corner. Areas can move slightly: a room outside a corner of a 300 mm and a 100 mm wall goes from 5.84 to 5.85 m² net, and `length_face_mm` follows the new outline. Free ends, T joins, thickness changes in line, curved ends, junctions of three or more ends and equal walls at a right angle are unchanged.
+- The playground's embed page no longer loads the code behind `describe()` (card RM9.285, #1788, reported by gerontec), so an embedded plan downloads less JavaScript before it draws. The published package's exports, `compile()`, `describe()` and `lint()` output are unchanged.
+- The playground keeps the storey you picked (card RM9.352): reloading the page stays on it, and Copy short link opens on it, as Copy full link already did. Links already shared open as before, and a plan keeps one short link whichever storey is on screen.
 
 ### Security
 

@@ -51,6 +51,11 @@ export const ALLOW: readonly Seam[] = [
   },
   {
     file: "playground/tsconfig.json",
+    specifier: "paths archlang/describe-path",
+    why: "types for the describe door's build entry come from src/: the build emits no declaration for dist/describe-path.js (card RM9.285)",
+  },
+  {
+    file: "playground/tsconfig.json",
     specifier: "paths @chanmeng666/archlang-3d",
     why: "mirrors the Vite alias: archlang-3d is read from source, its published exports name a dist/ that may not be built",
   },
@@ -83,6 +88,11 @@ export const ALLOW: readonly Seam[] = [
     file: "playground/vite.config.js",
     specifier: "alias archlang/compile-path",
     why: "the compiler door reads compileWithoutErrorCard from its build entry (dist/compile-path.js), which dist/index.js does not export, so the compiler chunk carries no error card (card 3.19); listed before the bare name (prefix match)",
+  },
+  {
+    file: "playground/vite.config.js",
+    specifier: "alias archlang/describe-path",
+    why: "the describe door reads describeWithoutClearHeights from its build entry (dist/describe-path.js), which dist/index.js does not export, so the embed page loads none of describe() (card RM9.285); listed before the bare name (prefix match)",
   },
   {
     file: "playground/vite.config.js",
@@ -300,6 +310,11 @@ export const ALLOW: readonly Seam[] = [
     file: "vitest.config.ts",
     specifier: "alias archlang/compile-path",
     why: "the playground's compiler door imports its build entry by name; to src/compile-path.ts, listed before the bare name (prefix match)",
+  },
+  {
+    file: "vitest.config.ts",
+    specifier: "alias archlang/describe-path",
+    why: "the playground's describe door imports its build entry by name; to src/describe-path.ts, listed before the bare name (prefix match)",
   },
   {
     file: "vitest.config.ts",

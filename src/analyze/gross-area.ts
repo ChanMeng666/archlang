@@ -42,9 +42,8 @@
  * **Where it runs.** `describe()` (its storey summary; `validateIntent` reads it there), and
  * `lint()` through {@link exteriorRuns}, the same tree read for what the figure does not add
  * (`src/analyze/open-shell.ts`). It is never computed inside `compile()`: the accessible-SVG caption (`compile(…, { accessible:
- * true })` → `captionForPlan` → the storey summary, `src/scene-build.ts`) passes
- * `withGrossArea = false`, because the caption reads only the plan name, the rooms, the
- * centreline total and the entrances. So `compile()`'s step and drawing budgets need no charge
+ * true })` → `captionForPlan`, `src/describe/caption.ts`) reads only the plan name, the rooms, the
+ * centreline total and the entrances, and that module does not import this one. So `compile()`'s step and drawing budgets need no charge
  * for it (`test/brief-bound-caption.test.ts` counts zero calls there). Measured on the 300-ring
  * stress plan (300 free-standing closed exterior rings): this rule ~36 ms of a ~48 ms
  * `describe()`; `compile(…, { accessible: true })` ~39 ms against ~35 ms without the caption.
