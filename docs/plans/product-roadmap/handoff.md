@@ -21,7 +21,7 @@
 
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
-| Claude 云端 | 线程数见 `cloud.md` § Usage | [RM9.440](cards.md#rm9-440)（#2195），[RM9.424](cards.md#rm9-424)（#2103）→ 460，[RM9.461](cards.md#rm9-461)–463，RM9.196（#2222）。AF32 接在其后，EMB.3 等外部触发 | `src/elements/`；`src/lint/rules/` | `cloud.md` § Merging |
+| Claude 云端 | 线程数见 `cloud.md` § Usage | [RM9.440](cards.md#rm9-440)（#2195），[RM9.424](cards.md#rm9-424)（#2103）→ 460，[RM9.461](cards.md#rm9-461)–463，RM9.183（#2222），RM9.458，再 AF32，EMB.3 等外部触发 | `src/elements/`；`src/lint/rules/` | `cloud.md` § Merging |
 | 本机 Claude Code（[RM-D392](rulings.md#rm-d392)） | 一个总指挥会话（[RM-D400](rulings.md#rm-d400)），另有一个审查与合并会话 | 派工与答复；合并与记录 | — | 同上 |
 | Codex 云端 | 两个执行者 | RM9.173 一组（#2236），TR30（#2237）→ [RM9.448](cards.md#rm9-448)、465（RM9.440 后） | 3D `mesh/build.ts` | 同上，不自己合并 |
 | Grok Build | 一张小卡 | 待派 | — | 同上，不自己合并 |
