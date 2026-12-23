@@ -8,18 +8,17 @@ import { fileURLToPath } from "node:url";
 
 export const MESSAGE =
   "Refused by .claude/hooks/cloud-no-prompt.mjs: this call needs a person's approval and nobody is watching " +
-  "this cloud session. It was not run. Do not send it again and do not work around it. If it is clean-up, " +
-  "leave the file where it is. Keep temporary files under the scratchpad or `mktemp -d`, and write " +
-  'paths as `"$' +
-  '{DIR:?}/file"`, so that an unset variable stops the command. If the task cannot go on without this ' +
-  "call, write a NEED-DECISION comment on the PR and end the turn.";
+  "this cloud session. It was not run; the same call will be refused again. If it was clean-up, leave the file " +
+  "where it is. Keep temporary files under the scratchpad or `mktemp -d`. If the task cannot go on without this " +
+  "call, write NEED-DECISION, what the call is for and the alternatives, as a PR comment and in your last " +
+  "message, and end the turn (a subagent reports it to its parent).";
 
 /** The answer to a question box or a plan box. */
 export const NOT_ASKED =
   "Refused by .claude/hooks/cloud-no-prompt.mjs: nobody is watching this cloud session, so no one will answer " +
   "this box. Decide it yourself if the card, the code or a sensible default settles it, and say so in the PR. " +
-  "Otherwise write a NEED-DECISION comment on the PR (the options, your advice and why); the coordinator reads " +
-  "it. Go on with what does not depend on the answer.";
+  "Otherwise write NEED-DECISION (the options, your advice and why) as a PR comment and in your last message; the " +
+  "coordinator reads it. Go on with what does not depend on the answer.";
 
 const BOXES = new Set(["AskUserQuestion", "ExitPlanMode"]);
 

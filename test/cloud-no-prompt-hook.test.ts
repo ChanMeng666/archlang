@@ -47,9 +47,20 @@ describe("cloud-no-prompt hook", () => {
     const { hooks } = JSON.parse(readFileSync(join(here, ".claude", "settings.json"), "utf8"));
     expect(hooks.PermissionRequest).toHaveLength(1);
     const [entry] = hooks.PermissionRequest;
-    expect(entry.hooks[0].command).toContain(".claude/hooks/cloud-no-prompt.mjs");
-    const matches = (tool: string) => new RegExp(`^(?:${entry.matcher})$`).test(tool);
-    for (const t of ["Bash", "Edit", "Write", "WebFetch", "mcp__github__add_repo", "AskUserQuestion", "ExitPlanMode"])
-      expect(matches(t), t).toBe(true);
+    expect(entry.hooks).toEqual([
+      {
+        type: "command",
+        command: "node",
+        // Not a shell line: PowerShell reads `$CLAUDE_PROJECT_DIR` as nothing.
+        args: [`\${CLAUDE_PROJECT_DIR}/.claude/hooks/cloud-no-prompt.mjs`],
+        onFailure: "continue",
+      },
+    ]);
+    // Claude Code tests a matcher with these characters as an unanchored regular expression.
+    for (const t of [
+      ...["Bash", "PowerShell", "Edit", "Write", "MultiEdit", "NotebookEdit", "WebFetch", "WebSearch", "Read"],
+      ...["mcp__github__add_repo", "AskUserQuestion", "ExitPlanMode"],
+    ])
+      expect(new RegExp(entry.matcher).test(t), t).toBe(true);
   });
 });
