@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 757 exports (250 values, 507 types), 476 flagged (76 values).
+Totals: 756 exports (249 values, 507 types), 475 flagged (75 values).
 
 ## `src/algebra/d4.ts`
 
@@ -256,7 +256,6 @@ Totals: 757 exports (250 values, 507 types), 476 flagged (76 values).
 | `RouteNode` | type | none |
 | `SCHEDULE_SUBJECTS` | value | none |
 | `SITE_FIELDS` | value | none |
-| `STAIR_TURN_WORDS` | value | none |
 | `STRIP_DIRS` | value | none |
 | `ScheduleSubject` | type | none |
 | `SectionNode` | type | none |

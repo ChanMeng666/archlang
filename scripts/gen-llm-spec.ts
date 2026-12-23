@@ -28,7 +28,6 @@ import {
   NORTH_DIRS,
   OUTDOOR_KINDS,
   RAIL_EDGES,
-  STAIR_TURN_WORDS,
   REL_DIRS,
   REL_DIR_AXIS,
   SCHEDULE_SUBJECTS,
@@ -37,6 +36,7 @@ import {
   VERTICAL_DIRS,
 } from "../src/ast.js";
 import { BUILTIN_NAMES } from "../src/builtins.js";
+import { STAIR_TURN_WORDS } from "../src/elements/stair.js";
 import { CANONICAL_FIXTURES, seatDrawingFamilies } from "../src/elements/fixtures-glyphs.js";
 import { defaultFootprint, orientationMatters } from "../src/fixtures-catalog.js";
 import {

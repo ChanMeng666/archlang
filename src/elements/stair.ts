@@ -28,7 +28,7 @@
  */
 
 import type { Point, RailEdge, RailSide, StairNode, StairPiece, StairTurnWord, VerticalDir } from "../ast.js";
-import { RAIL_EDGES, RAIL_SIDES, STAIR_TURN_WORDS, VERTICAL_DIRS } from "../ast.js";
+import { RAIL_EDGES, RAIL_SIDES, VERTICAL_DIRS } from "../ast.js";
 import { oppositeSide, type Side, SIDES_CW } from "../algebra/d4.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
 import { chargeSteps } from "../expr.js";
@@ -45,6 +45,9 @@ import { breakLineEnds, runTooLong, runTreads, stairGlyph } from "./vertical-gly
 import { failExpected, failNear } from "../clause-order.js";
 import { railSides } from "./outdoor.js";
 import { TOKEN_TEXT } from "../grammar/tokens.js";
+
+/** The words of the `turn` clause, for its one reader and the language spec's generator. */
+export const STAIR_TURN_WORDS: readonly StairTurnWord[] = ["left", "right"];
 
 /** The pieces a block `stair`'s `{ … }` holds, each read by its word. */
 const STAIR_PIECES = ["flight", "landing"] as const;
@@ -138,7 +141,7 @@ function parseBlock(ctx: ParseCtx, id: string, line: number): StairNode {
     const sameLine = piece.kind === "landing" && ctx.peek().line === ctx.peek(-1).line;
     if (sameLine && (piece.winders ? ctx.isKeyword("turn") : ctx.peek().value === "turn")) {
       const word = ctx.peek(1);
-      if (word.line === ctx.peek().line && (STAIR_TURN_WORDS as readonly string[]).includes(word.value as string)) {
+      if (word.line === ctx.peek().line && (STAIR_TURN_WORDS as readonly unknown[]).includes(word.value)) {
         ctx.next();
         piece.turn = ctx.next().value as StairTurnWord;
         piece.span = ctx.spanFrom(t.start);

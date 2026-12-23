@@ -833,10 +833,8 @@ export interface StairNode extends NodeBase {
   railSpan?: Span;
 }
 
-/** The words of a last winder landing's `turn` clause: the sense of `describe`'s `turn`. */
-export const STAIR_TURN_WORDS = Object.freeze(["left", "right"] as const);
-/** See {@link STAIR_TURN_WORDS}. */
-export type StairTurnWord = (typeof STAIR_TURN_WORDS)[number];
+/** The word of a last winder landing's `turn` clause: the sense of `describe`'s `turn`. */
+export type StairTurnWord = "left" | "right";
 
 /** One rectangle of a block `stair`: `flight|landing at (x,y) size WxH [winders <n> [turn left|right]]`. */
 export interface StairPiece {
