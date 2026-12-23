@@ -190,6 +190,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/docs-hero-source.test.ts` — The landing hero streams a plan WITHOUT its leading comment header, and nothing else about the file changes. Imports `src/index.ts`.
 - `test/docs-home-copy.test.ts` — The docs home page's copy contract (public-surfaces PS-D1, card D2). Imports `src/index.ts`, `test/helpers/corpus.ts`.
 - `test/docs-indented-code.test.ts` — An indented code block on a published page renders as the site's fenced block (card SR6.2).
+- `test/docs-install.test.ts` — The docs site's install page (`docs-site/install.md`) says what the packages do, and is found. Imports `src/index.ts`, `src/manifest.ts`, `test/helpers/cli.ts`.
 - `test/docs-level-svgs.test.ts` — The docs gallery's PER-STOREY file names must be the CLI's file names. Imports `src/cli/io.ts`, `test/helpers/tmp.ts`.
 - `test/docs-nav-groups.test.ts` — The docs site's Docs menu and sidebar are grouped by what a visitor wants to do (card RM9.231): try it, have your AI draw a plan, change a plan, put a plan on a website, look something up, with the contributors' "Desi...
 - `test/docs-page-meta.test.ts` — The docs site's PER-PAGE METADATA gate.
