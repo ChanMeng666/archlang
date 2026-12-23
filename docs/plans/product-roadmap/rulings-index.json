@@ -402,6 +402,7 @@
     {"id":"RM-D399","question":"RM9.367（#2073）因新配对计费而变的两个计步数能否更新","ruling":"就这件事问过所有者，所有者答：“请你帮我做出最佳决策，然后实施”。据此由合并会话决定：准。亭子 1009→1010、图书馆 2719→2777，上限不动。","section":"§6.158","anchor":"rm-d399","supersedes":[],"supersededBy":[]},
     {"id":"RM-D400","question":"任务卡分散在多个平台和窗口，谁来统一派工、答复和合并","ruling":"所有者决定（2026-12-23）：只和一个总指挥说话。","section":"§6.159","anchor":"rm-d400","supersedes":["RM-D384"],"supersededBy":[]},
     {"id":"RM-D401","question":"社区清单能不能收录采用 CC0 的项目（RM9.205）","ruling":"所有者决定（2026-12-23）：","section":"§6.160","anchor":"rm-d401","supersedes":[],"supersededBy":[]},
-    {"id":"RM-D402","question":"审查时卡上没写的两条规则","ruling":"受托（所有者 2026-12-23：“请你帮我做出最佳决策，然后实施，不要事事都来问我”），可由所有者推翻。","section":"§6.160","anchor":"rm-d402","supersedes":[],"supersededBy":[]}
+    {"id":"RM-D402","question":"审查时卡上没写的两条规则","ruling":"受托（所有者 2026-12-23：“请你帮我做出最佳决策，然后实施，不要事事都来问我”），可由所有者推翻。","section":"§6.160","anchor":"rm-d402","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D403","question":"在线编辑器找不到脚本的 404，要不要禁止浏览器长期保存（RM9.443）","ruling":"所有者决定（2026-12-23）：改。","section":"§6.160","anchor":"rm-d403","supersedes":[],"supersededBy":[]}
   ]
 }
