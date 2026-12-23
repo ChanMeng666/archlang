@@ -41,6 +41,7 @@ import { settleWorkerRpc } from "./helpers/event-loop.js";
 import { GABLE_ATTIC } from "./tables/roof-storeys-plans.js";
 import {
   CAPPED,
+  HALVES_BETWEEN,
   LINED,
   LINED_CAPPED,
   LOW_ATTIC_STAIR,
@@ -325,6 +326,26 @@ suite("a roof below the limit everywhere", () => {
   });
 });
 
+suite("a gable whose sides differ (RM9.207)", () => {
+  const tan = (deg: number): number => Math.tan((deg * Math.PI) / 180);
+  // 45° from 3400 at one eaves face, 10° from 2200 at the other: they meet 89.11 mm in from the steep side's face,
+  // outside its wall's centreline (200 mm in). Inside it the roof is the shallow plane alone, highest on that line.
+  it.each(["up", "down"])(
+    "a ridge outside the `%s` wall's centreline: the greatest height is the one on that line",
+    (side) => {
+      expect(r2((2200 + 7400 * tan(10) - 3400) / (1 + tan(10)))).toBe(89.11);
+      // 899.554 mm; an upper limit is printed rounded up.
+      const top = Math.ceil((2200 + 7200 * tan(10) - 2570) * 100) / 100;
+      expect(top).toBe(899.56);
+      const other = side === "up" ? "down" : "up";
+      const [d] = ofCodes(roofed(`ridge x pitch 10 eaves 2200 ${side} pitch 45 eaves 3400`));
+      expect(d!.message).toContain(`at most ${top} mm at its highest there.`);
+      // The same roof written from the other side.
+      expect(ofCodes(roofed(`ridge x pitch 45 eaves 3400 ${other} pitch 10 eaves 2200`))[0]!.message).toBe(d!.message);
+    },
+  );
+});
+
 suite("the hint for a roof too low everywhere names the clauses that shape the surface read", () => {
   const CLAUSES = ["pitch", "eaves", "ceiling", "slope", "flat"] as const;
   /** The roof's clauses the hint asks to raise; the roof's `pitch` only where it writes no `slope`. */
@@ -464,6 +485,39 @@ suite("the hint for a roof too low everywhere names the clauses that shape the s
     }
   });
 
+  it("a gable whose sides differ: the hint sends a side with values of its own to those", () => {
+    const own = "a side's own where it writes one";
+    for (const roof of [
+      "ridge x pitch 35 eaves 1250 up pitch 30",
+      "ridge x pitch 35 eaves 1250 down eaves 1500",
+      "ridge x pitch 35 eaves 1250 ceiling 1100 up ceiling 1000",
+      // The side that starts at the collar has no sloped lining.
+      "ridge x pitch 50 eaves 4000 ceiling 1100 flat 3000 up ceiling 3000",
+    ])
+      expect(low(roof).hints![0], roof).toContain(own);
+    expect(low("ridge x pitch 35 eaves 1250 up pitch 35").hints![0]).not.toContain(own);
+    // Only the surface read counts: the outer planes under a lining below the floor, then the lining.
+    for (const roof of [
+      "ridge x pitch 35 eaves 1250 ceiling 1100 flat 2240 up ceiling 1000",
+      "ridge x pitch 35 eaves 1250 ceiling 1100 down eaves 1500",
+    ])
+      expect(low(roof).hints![0], roof).not.toContain(own);
+    // Here the common `pitch` moves nothing, and a side's own does.
+    const sides = "ridge x pitch 35 eaves 1250 up pitch 34 down pitch 33";
+    const before = highest(low(sides));
+    expect(highest(low(sides.replace("pitch 35", "pitch 60")))).toBe(before);
+    expect(highest(low(sides.replace("pitch 34", "pitch 36")))).toBeGreaterThan(before);
+  });
+
+  it("a gable whose ridge lies over the wall: its greatest height is read inside the centrelines", () => {
+    // The up side starts at 4300 on the wall's outer face, y -200, and the two sides meet 100 mm further in, short of
+    // the centreline, so inside it the down side alone is the roof: 1250 + 7200 tan 23.14° − 2570 over y 0.
+    const top = r2(1250 + 7200 * Math.tan((23.14 * Math.PI) / 180) - 2570);
+    expect(top).toBe(1757);
+    expect(highest(low("ridge x pitch 35 eaves 4300 down pitch 23.14 eaves 1250"))).toBeCloseTo(top, 1);
+    expect(highest(low("ridge x pitch 35 eaves 4300 up pitch 23.14 eaves 1250"))).toBeCloseTo(top, 1);
+  });
+
   it("a lining wholly below the attic floor: the outer planes are read, and the hint says when the lining is", () => {
     // `flat 2240` is under the floor at 2570; without it the lining peaks at 500 + 3300 tan 28° = 2254.64.
     for (const roof of [
@@ -512,9 +566,11 @@ suite("an eaves outline over the stair", () => {
   it("on a storey between, it keeps the roof below from the stair on the storey above it too", () => {
     expect(underRoof(NO_OUTLINE_BETWEEN, 4).a).toMatchObject({ roof_level: 2, unlined: true });
     expect(findings(NO_OUTLINE_BETWEEN)).toEqual([`${LOW}@a`]);
-    expect(findings(OUTLINED_BETWEEN)).toEqual([]);
-    const [a] = describe(OUTLINED_BETWEEN, { facts: ["stairs"] }).levels!.find((l) => l.level === 4)!.stairs!;
-    expect([a!.id, a!.under_roof, a!.under_roof_omitted]).toEqual(["a", undefined, "roof-outline"]);
+    for (const src of [OUTLINED_BETWEEN, HALVES_BETWEEN]) {
+      expect(findings(src)).toEqual([]);
+      const [a] = describe(src, { facts: ["stairs"] }).levels!.find((l) => l.level === 4)!.stairs!;
+      expect([a!.id, a!.under_roof, a!.under_roof_omitted]).toEqual(["a", undefined, "roof-outline"]);
+    }
     const stairs = lintWithCoverage(OUTLINED_BETWEEN).coverage!.families.find((f) => f.family === "stairs")!;
     expect(stairs.skipped?.filter((s) => s.reason === "roof-outline").map((s) => s.levels)).toEqual([[3, 4]]);
   });
@@ -785,6 +841,8 @@ suite("the printed height", () => {
     // What a product and a difference leave in the last digits of a height.
     expect(heightWords(1306.0000000000002, true, 2000)).toBe("1306");
     expect(heightWords(3000.1 - 2570, false, 2000)).toBe("430.1");
+    // More than that noise is a height of its own, and an upper limit is rounded up.
+    expect(heightWords(1306.00001, true, 2000)).toBe("1306.01");
     // A hair under the limit is still under it.
     expect(heightWords(2000 - 1e-9, false, 2000)).toBe("1999.99");
     expect(heightWords(2000 - 1e-9, true, 2000)).toBe("1999.99");
@@ -837,6 +895,17 @@ suite("the step meter", () => {
     expect(read(a)).toEqual(first);
     expect(reader()(a)).toEqual(first);
     expect(read([]).ids).toEqual([]);
+  });
+
+  it("a reading that ran out of steps is kept too: the same table is not read again", () => {
+    const { levels } = resolvePlan(THREE_STAIRS);
+    const [one] = stairArrivalsByStorey(levels.map((l) => l.ir))[1]!;
+    const roofs = roofsAbove(levels)(1);
+    if (!roofs || roofs === "budget") throw new Error("expected the attic roof");
+    const each = countAnalysisSteps(() => roofs.stairs([one!])).steps;
+    const many = Array.from({ length: Math.ceil((2 * MAX_EVAL_STEPS) / each) }, () => one!);
+    expect(countAnalysisSteps(() => roofs.stairs(many))).toEqual({ value: "budget", steps: MAX_EVAL_STEPS });
+    expect(countAnalysisSteps(() => roofs.stairs(many))).toEqual({ value: "budget", steps: 0 });
   });
 
   it("every reading is charged before it runs: a meter one step from its end stops it", () => {

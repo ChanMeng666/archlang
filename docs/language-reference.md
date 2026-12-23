@@ -3115,7 +3115,9 @@ The window that comes out keeps its sill and head on the old slope in `describe`
 The opening height check compares only doors, windows and openings in walls.
 
 [`W_ROOF_CONFLICT`](error-codes.md#w_roof_conflict) compares roofs only when their statuses
-match, a roof without `status` counting as `existing`.
+match, a roof without `status` counting as `existing`. An `existing` roof beside a `new` one over the
+same walls is not reported. When the new roof takes the old one's place, mark the old one `demolish`:
+left `existing`, both still stand when the work is done.
 
 ```arch
 plan "Roof in a remodel" {
@@ -5079,7 +5081,8 @@ The returned `PlanDiff` reports:
   author can type, so it is named by its rooms (`name`, `derived: true`). Walls pair by
   that name first. A derived wall no name pairs, because its rooms were renamed, pairs with the one on
   the same centreline, so it has no row if it did not move; one renamed and moved is `removed` and
-  `added`. Two rooms that swap names keep the names paired, so their walls are reported. A wall placed by
+  `added`. When two rooms swap names and both
+  border the same third room, the names pair, so those walls are reported. A wall placed by
   relation (derived, or `wall … between`/`around`) that moved or resized while its rooms did
   lists those rooms in `follows`; a derived exterior ring follows every room that changed.
 - **`furniture`** — fixtures `added` / `removed`, by category.
@@ -5088,7 +5091,9 @@ The returned `PlanDiff` reports:
   line on each side) / `moved` (with its `offset`) / `changed` (the same outline under other
   planes). Whichever of these differ come as before/after pairs: `fallsBeforeDeg`/`fallsAfterDeg`
   (the directions the planes fall in, clockwise from up the page), `pitch…Deg`, `eaves…Mm` (the stated
-  eaves height) and `ridge…Mm` (the highest point), both above that storey's finished floor. A roof or roof
+  eaves height) and `ridge…Mm` (the highest point), both above that storey's finished floor. When a
+  gable's sides are [unlike](#roof--the-eaves-projection-line-v129) in either plan, `sidesBefore`/`sidesAfter` stand in for the
+  pitch and eaves pairs, with each side's `fallDeg`, `pitchDeg` and `eavesMm`. A roof or roof
   window marked `status demolish` counts as gone, as a demolished wall does, so marking one is a
   `removed`, unless a new roof stands in its place: when the two outlines share at least half of the
   area they cover together, the new roof is compared with the old one. `existing` and `new` are not told apart. A roof's ceiling lining is not compared, nor is any structure under it.

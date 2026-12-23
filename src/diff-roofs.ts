@@ -37,7 +37,8 @@
  * ## What is compared
  *
  * A roof's outline, and of its declared exterior planes the directions they fall in, the pitch, the stated eaves
- * height and the highest point. Not its ceiling lining or anything under it (RM-D245).
+ * height and the highest point. Where a gable's two sides differ in pitch or eaves height, on either side of
+ * the comparison, each direction's own are compared in their place. Not its ceiling lining or anything under it (RM-D245).
  * Both sides are read after the demolition, as every other comparison reads walls: a roof or roof
  * window marked `status demolish` is not there. `existing` and `new` are not told apart. So marking a
  * roof is a `removed`, unless a new roof stands where it did and pairs with it.
@@ -100,6 +101,17 @@ export interface RoofChange {
   /** The highest point of its planes, on the same datum: the ridge, or a mono-pitch's upper edge. */
   ridgeBeforeMm?: number;
   ridgeAfterMm?: number;
+  /** A gable whose two sides have a pitch or an eaves height of their own, on either side of the comparison: each
+   *  plane's figures, by direction. They stand in for the roof's one `pitch…` and `eaves…`, which it has not. */
+  sidesBefore?: RoofSideFigures[];
+  sidesAfter?: RoofSideFigures[];
+}
+
+/** One plane of a gable with unlike sides: the direction it falls in, its pitch and its stated eaves height. */
+export interface RoofSideFigures {
+  fallDeg: number;
+  pitchDeg: number;
+  eavesMm: number;
 }
 
 /** One roof window's change. */
@@ -153,6 +165,13 @@ interface Planes {
   pitch: number;
   eaves: number;
   ridge: number;
+  /** The two planes of a gable whose pitches or eaves heights differ; `pitch` and `eaves` then speak for neither. */
+  sides?: Side[];
+}
+interface Side {
+  fall: number;
+  pitch: number;
+  eaves: number;
 }
 interface RoofFact {
   id: string;
@@ -174,6 +193,8 @@ interface WindowFact {
 
 const payReads = (reads: number): void => chargeSteps(Math.ceil(reads / RING_READS_PER_STEP));
 const DEG = 180 / Math.PI;
+/** Two figures of one roof this close (mm or degrees) were written as one. */
+const ROUNDING_EPS = 1e-6;
 
 /** The exterior planes' figures, or undefined for a roof that declares none. */
 function planesOf(r: RRoof): Planes | undefined {
@@ -181,22 +202,54 @@ function planesOf(r: RRoof): Planes | undefined {
   let pitch = 0;
   let eaves = Infinity;
   let ridge = -Infinity;
+  const sides: Side[] = [];
+  let planes = 0;
   for (const s of r.surfaces ?? []) {
     if (s.kind !== "roof") continue;
     payReads(4 * s.ring.length);
+    planes++;
     eaves = Math.min(eaves, s.datum.z);
     for (const z of s.z) ridge = Math.max(ridge, z);
     const p = planeOf(s);
     if (!p) continue;
-    // Every plane of one roof has the statement's one pitch; the largest reads past rounding.
-    pitch = Math.max(pitch, Math.atan(Math.hypot(p.gx, p.gy)) * DEG);
+    // Every plane of one roof has the statement's one pitch, but for a gable's two sides; the largest reads past rounding.
+    const steep = Math.atan(Math.hypot(p.gx, p.gy)) * DEG;
+    pitch = Math.max(pitch, steep);
     // Downhill is −(gx, gy); clockwise from up the page (−y) is atan2(x, −y).
     const fall = (Math.atan2(-p.gx, p.gy) * DEG + 360) % 360;
     if (!falls.some((f) => sameAngle(f, fall))) falls.push(fall);
+    if (planes <= 2) sides.push({ fall, pitch: steep, eaves: s.datum.z });
     chargeSteps(1 + falls.length);
   }
-  return eaves === Infinity ? undefined : { falls: falls.sort((a, b) => a - b), pitch, eaves, ridge };
+  if (eaves === Infinity) return undefined;
+  const [a, b] = sides;
+  // Only what no rounding gives is alike: within the tolerances of a CHANGE the two sides still have figures of
+  // their own, and reading one for both would print, or miss, a change the plan does not have.
+  const unlike =
+    planes === 2 &&
+    a &&
+    b &&
+    (Math.abs(a.pitch - b.pitch) > ROUNDING_EPS || Math.abs(a.eaves - b.eaves) > ROUNDING_EPS);
+  return {
+    falls: falls.sort((p, q) => p - q),
+    pitch,
+    eaves,
+    ridge,
+    ...(unlike ? { sides: sides.sort((p, q) => direction(p.fall) - direction(q.fall)) } : {}),
+  };
 }
+
+const sameSide = (a: Side, b: Side): boolean =>
+  sameAngle(a.fall, b.fall) &&
+  Math.abs(a.pitch - b.pitch) <= ANGLE_EPS_DEG &&
+  Math.abs(a.eaves - b.eaves) <= EDGE_EPS_MM;
+
+/** Each side's figures: a roof whose planes are alike has its one pitch and eaves height in every direction it falls. */
+const sidesOf = (p: Planes): Side[] => p.sides ?? p.falls.map((fall) => ({ fall, pitch: p.pitch, eaves: p.eaves }));
+const sameSides = (a: readonly Side[], b: readonly Side[]): boolean => {
+  chargeSteps(1 + Math.ceil((a.length * b.length) / RING_READS_PER_STEP));
+  return a.length === b.length && a.every((s) => b.some((t) => sameSide(s, t)));
+};
 
 const sameAngle = (a: number, b: number): boolean => {
   const d = Math.abs(a - b) % 360;
@@ -210,11 +263,18 @@ const sameFalls = (a: readonly number[], b: readonly number[]): boolean => {
 /** Which plane figures differ, past the tolerances; a side with no planes differs in all of them. */
 function planeChanges(a: Planes | undefined, b: Planes | undefined): Array<keyof Planes> {
   if (!a && !b) return [];
-  if (!a || !b) return ["falls", "pitch", "eaves", "ridge"];
+  const sided = a?.sides !== undefined || b?.sides !== undefined;
+  if (!a || !b) return ["falls", ...(sided ? ["sides" as const] : ["pitch" as const, "eaves" as const]), "ridge"];
   return [
     ...(sameFalls(a.falls, b.falls) ? [] : ["falls" as const]),
-    ...(Math.abs(a.pitch - b.pitch) <= ANGLE_EPS_DEG ? [] : ["pitch" as const]),
-    ...(Math.abs(a.eaves - b.eaves) <= EDGE_EPS_MM ? [] : ["eaves" as const]),
+    ...(sided
+      ? sameSides(sidesOf(a), sidesOf(b))
+        ? []
+        : ["sides" as const]
+      : [
+          ...(Math.abs(a.pitch - b.pitch) <= ANGLE_EPS_DEG ? [] : ["pitch" as const]),
+          ...(Math.abs(a.eaves - b.eaves) <= EDGE_EPS_MM ? [] : ["eaves" as const]),
+        ]),
     ...(Math.abs(a.ridge - b.ridge) <= EDGE_EPS_MM ? [] : ["ridge" as const]),
   ];
 }
@@ -507,6 +567,10 @@ const m2 = (mm2: number): number => r2(mm2 / 1e6);
 /** A direction as printed: 359.999° is 0°. */
 const direction = (d: number): number => r2(d) % 360;
 const directions = (falls: readonly number[]): number[] => falls.map(direction).sort((a, b) => a - b);
+const sideFigures = (p: Planes): RoofSideFigures[] =>
+  sidesOf(p)
+    .map((s) => ({ fallDeg: direction(s.fall), pitchDeg: r2(s.pitch), eavesMm: r2(s.eaves) }))
+    .sort((a, b) => a.fallDeg - b.fallDeg);
 
 /** The changed plane figures of the sides given, as before/after fields. */
 function planeFields(
@@ -522,6 +586,8 @@ function planeFields(
     ...(has("pitch") && b ? { pitchAfterDeg: r2(b.pitch) } : {}),
     ...(has("eaves") && a ? { eavesBeforeMm: r2(a.eaves) } : {}),
     ...(has("eaves") && b ? { eavesAfterMm: r2(b.eaves) } : {}),
+    ...(has("sides") && a ? { sidesBefore: sideFigures(a) } : {}),
+    ...(has("sides") && b ? { sidesAfter: sideFigures(b) } : {}),
     ...(has("ridge") && a ? { ridgeBeforeMm: r2(a.ridge) } : {}),
     ...(has("ridge") && b ? { ridgeAfterMm: r2(b.ridge) } : {}),
   };
@@ -626,6 +692,9 @@ const area = (v: number): string => `${v.toFixed(1)} m²`;
 const FALL_WORDS: Readonly<Record<number, string>> = { 0: "up", 90: "right", 180: "down", 270: "left" };
 const fallsPhrase = (f: readonly number[]): string => f.map((d) => FALL_WORDS[d] ?? `${d}°`).join(" and ") || "nowhere";
 
+const sidesPhrase = (sides: readonly RoofSideFigures[]): string =>
+  sides.map((s) => `${fallsPhrase([s.fallDeg])} ${s.pitchDeg}° from ${mm(s.eavesMm)}`).join(" and ");
+
 /** `pitch 26° → 30°, ridge 3450 mm → 3600 mm`; a side without planes reads `none`. */
 function planesPhrase(r: RoofChange): string[] {
   const part = <T>(word: string, a: T | undefined, b: T | undefined, say: (v: T) => string): string[] => {
@@ -637,6 +706,7 @@ function planesPhrase(r: RoofChange): string[] {
     ...part("falls", r.fallsBeforeDeg, r.fallsAfterDeg, fallsPhrase),
     ...part("pitch", r.pitchBeforeDeg, r.pitchAfterDeg, (d) => `${d}°`),
     ...part("eaves", r.eavesBeforeMm, r.eavesAfterMm, mm),
+    ...part("sides", r.sidesBefore, r.sidesAfter, sidesPhrase),
     ...part("ridge", r.ridgeBeforeMm, r.ridgeAfterMm, mm),
   ];
 }

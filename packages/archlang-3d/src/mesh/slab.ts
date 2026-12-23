@@ -410,6 +410,18 @@ export const planArea = (polys: readonly Polygon[]): number =>
     0,
   );
 
+/** How often the edges {@link cutUnder} splits cross one another, counted no further than past `most`. */
+export function crossingCount(poly: Polygon, region: readonly Polygon[], most: number): number {
+  const edges = (p: Polygon) => [p.outer, ...(p.holes ?? [])].flatMap(edgesOf);
+  const own = edges(poly);
+  const all = [...own, ...region.flatMap(edges)];
+  let n = 0;
+  for (let i = 0; i < all.length; i++)
+    for (let j = Math.max(i + 1, own.length); j < all.length; j++)
+      if (crossing(...(all[i] as readonly [Pt, Pt]), ...(all[j] as readonly [Pt, Pt])) && ++n > most) return n;
+  return n;
+}
+
 /**
  * `poly` cut along the edges of `region` (the union of its polygons, each less its holes): the part
  * under it and the part clear of it, which share every point of the cut. The only points added are the

@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import { applyLetOverride, describe, ERROR_CATALOG, impact, MAX_WHY_DEPTH, type ImpactReport } from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
+import { WHOLE_PLAN, withoutCoverage } from "./helpers/impact-coverage.js";
 import { withoutImpactAreas } from "./helpers/keep-weak-law.js";
 
 const REPRO = "test/plans/plan-soundness/repro";
@@ -99,6 +100,7 @@ suite("PS4.2 — the widening drill (§7 row 4 acceptance)", () => {
     const { summary: _s, ...json } = impact(before, after);
     expect(json).toEqual({
       ok: true,
+      coverage: WHOLE_PLAN,
       lets: [{ name: "AW", before: "4000", after: "4500" }],
       changed: [
         {
@@ -277,6 +279,7 @@ suite("PS4.2 — the studio widening drill (`--against`)", () => {
     const { summary: _s, diagnostics, ...json } = impact(before, after);
     expect(json).toEqual({
       ok: true,
+      coverage: WHOLE_PLAN,
       lets: [],
       changed: [
         {
@@ -843,7 +846,7 @@ suite("RM9.46 — the areas behind `impact --json`", () => {
       "area_m2",
       "net_area_m2",
     ]);
-    expect(Object.keys(r)).toEqual(["ok", "lets", "changed", "held", "diagnostics", "totals", "summary"]);
+    expect(Object.keys(r)).toEqual(["ok", "lets", "changed", "held", "diagnostics", "totals", "coverage", "summary"]);
     expect(r.summary).toEqual([
       "Changed (3):",
       "  room r_bed resized (36 m² → 48 m²; left edge -1000 mm, right edge +2000 mm)",
@@ -910,7 +913,8 @@ suite("RM9.46 — the areas behind `impact --json`", () => {
   });
 
   it("the keep law's strip removes exactly the areas, and nothing when there are none", () => {
-    const out = `exit 0\n${JSON.stringify(impact(before, after), null, 2)}\n`;
+    // Less the coverage (RM9.381), whose parts are named after the report's keys, `totals` among them.
+    const out = `exit 0\n${JSON.stringify(withoutCoverage(impact(before, after)), null, 2)}\n`;
     const stripped = withoutImpactAreas(out);
     expect(stripped).not.toBe(out);
     expect(stripped).not.toMatch(/area_m2|"totals"/);

@@ -23,7 +23,9 @@
  * The height judged is the roof's own at the head: where only the storey's clear height under a storey above is
  * below the limit (the cap `under_roof` applies), that is not the roof's doing and not this rule's to report.
  * The headroom the warning prints is the capped one, `under_roof`'s: the true headroom there, which is lower
- * than the roof's height when the cap binds, and so below the limit too.
+ * than the roof's height when the cap binds, and so below the limit too. It is given in hundredths of a
+ * millimetre ({@link heightWords}), or left out where no hundredth under the limit is true, so it can differ from
+ * the fact, which is rounded to the nearest 0.001 mm.
  *
  * The headroom of the flight on the storey it climbs from is not read here.
  */
@@ -31,7 +33,8 @@
 import type { Diagnostic } from "../../diagnostics.js";
 import { arrivalsOn, type PastLine, type StairArrival, type StairUnderRoof } from "../../analyze/stair-headroom.js";
 import type { CarriedRoof, FloorLine } from "../../analyze/carried-roof.js";
-import type { RStair } from "../../ir.js";
+import { planeOf } from "../../geometry/roof-plane.js";
+import type { RRoof, RStair } from "../../ir.js";
 import { capFirst } from "../../naming.js";
 import { atDblDig, fmt2, plainDigits } from "../../num-format.js";
 import type { LintContext, LintRule, RoofsAbove } from "../context.js";
@@ -113,16 +116,33 @@ function pastRoof(ctx: LintContext, v: RStair, r: StairUnderRoof, level: number)
 }
 
 /**
+ * Whether a gable's two sides differ in the surface read (its outer planes or its lining), so that one of them writes
+ * a value of its own (`up pitch 30`) that the common clause does not change. A side whose lining starts at the collar
+ * has no sloped lining at all.
+ */
+function sidesDiffer({ surfaces = [] }: RRoof, read: "roof" | "ceiling"): boolean {
+  const differ = (xs: number[]): boolean => Math.max(...xs) - Math.min(...xs) > 1e-6;
+  const sloped = (kind: "roof" | "ceiling") => surfaces.filter((s) => s.kind === kind && s.source !== "flat");
+  const of = sloped(read);
+  if (read === "ceiling" && of.length === 1) return sloped("roof").length === 2;
+  return (
+    of.length === 2 &&
+    (differ(of.map((s) => s.datum.z)) || differ(of.map((s) => planeOf(s)).map((p) => (p ? Math.hypot(p.gx, p.gy) : 0))))
+  );
+}
+
+/**
  * How to raise the surface read. A lining is shaped by all it writes, and which of those is enough turns on where the
  * head's edge falls under it, so each is named and none is said to be enough alone. The roof's `eaves` never move it.
  */
 function raiseWords({ roof, unlined }: CarriedRoof): string {
   const lining = (roof.surfaces ?? []).filter((s) => s.kind === "ceiling");
+  const own = sidesDiffer(roof, unlined ? "roof" : "ceiling") ? ", a side's own where it writes one" : "";
   if (unlined)
-    return `raise the roof (its \`pitch\` or \`eaves\`${lining.length > 0 ? "; its lining does not reach above this floor, and is read instead once it does" : ""})`;
+    return `raise the roof (its \`pitch\` or \`eaves\`${own}${lining.length > 0 ? "; its lining does not reach above this floor, and is read instead once it does" : ""})`;
   const shape = ["its `ceiling`", "its `slope` (the roof's `pitch` where it writes none)"];
   if (lining.some((s) => s.source === "flat")) shape.push("its `flat`");
-  return `raise the lining by what shapes it, ${listOf(shape)} (one of them alone may not be enough, and the lining must stay under the roof's outer planes)`;
+  return `raise the lining by what shapes it, ${listOf(shape)}${own} (one of them alone may not be enough, and the lining must stay under the roof's outer planes)`;
 }
 
 function headroomLow(ctx: LintContext, v: RStair, r: StairUnderRoof, level: number, ruleLimit: number): Diagnostic {
