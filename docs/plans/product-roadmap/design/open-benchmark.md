@@ -22,6 +22,10 @@
 
 **两条候选读写路径。** 先核 [IfcOpenShell 的项目单位](https://docs.ifcopenshell.org/autoapi/ifcopenshell/util/unit/index.html)和 [ezdxf 的块与模型单位](https://ezdxf.readthedocs.io/en/stable/concepts/units.html)。后者不隐式换算块单位。[DXF 块引用](https://ezdxf.readthedocs.io/en/stable/blocks/insert.html)可以带属性，但不能假设每份文件都包含楼层、阶段与对象标识。先冻结映射与比例，再读回。缺少信息记为缺证，禁止从预期答案补齐。这里核的是读写约定，尚未用真实工具跑题。
 
+## 覆盖核对（RM9.401）
+
+进行中，核对结果写入本节。
+
 ## 第一批反例和报告口径
 
 1. 改宽指定楼层的一扇门。另一层有同名门，检查是否改错对象或误动其他属性。
