@@ -45,8 +45,9 @@
  *   `extras.status` "demolish", never one of the standing walls;
  * - door: leaves 40 mm thick, [e + sill, e + head]. Closed by default (Q11): the core's leaves for a
  *   swinging door, one panel across the jambs for every other kind. `doors: "plan"` (`--doors plan`)
- *   swings each of the core's leaves to the pose the plan draws (`openLeaf`); a kind that sweeps no
- *   leaf (or a pre-A7 Scene3D leaf without its open tip) keeps its closed panel, ledgered. The 3D
+ *   swings each of the core's leaves to the pose the plan draws (`openLeaf`) and stands a door that
+ *   slides at its `open` (`door-slide.ts`, card RM9.145); a `bifold` or `garage` door (or an older
+ *   Scene3D without the leaf's open tip or the door's `open`) keeps its closed panel, ledgered. The 3D
  *   leaf is a fixed 40 mm (at most half the leaf) where the core draws max(40 mm, 2 pens) capped at
  *   6 % of the width, so the two slabs can differ by a few mm in thickness; both share the hinge
  *   edge on the open radius and lie inside the one sector (not a misalignment). A `glazed_sliding`
@@ -122,6 +123,7 @@ import {
   where as ringWhere,
 } from "./extrude.js";
 import { coveredBy, cutUnder, overWall, planArea, type Rect, rectMinus, slabRegion, unionRing } from "./slab.js";
+import { BYPASS_LEAF_MM, glazedPanel, slidLeaves } from "./door-slide.js";
 import { storeyTrim, type TrimInput } from "./openings.js";
 import { stairDetail, stairParts } from "./stair.js";
 import { assumedHeight, flatHeight, type FlatHeight } from "./flat-roof.js";
@@ -418,7 +420,7 @@ export type DoorPose = "closed" | "plan";
 export const DOOR_POSES: readonly DoorPose[] = ["closed", "plan"];
 
 export interface MeshOptions {
-  /** Default `closed`: every leaf across its doorway. `plan`: each swinging leaf at its drawn swing. */
+  /** Default `closed`: every leaf across its doorway. `plan`: each swinging or sliding leaf as the plan draws it. */
   doors?: DoorPose;
   /**
    * The caller's view starts with the roof shown (`archlang3d view --roof`, card RM9.77): ledgered, as
@@ -472,6 +474,13 @@ export function leafThroughWall(leaf: Polygon, walls: ReadonlyArray<{ body: Poly
   }
   return false;
 }
+
+/**
+ * Whether a parked leaf stands in a wall: their plan areas overlap by more than 1 mm². Read off the
+ * outlines, never at sample points, so no wall is thin enough to slip between two of them.
+ */
+const leafInWall = (leaf: Polygon, walls: ReadonlyArray<{ body: Polygon[] }>): boolean =>
+  walls.some((w) => w.body.some((piece) => overlapArea(leaf, piece) > TOUCH_UM2));
 
 /** A stair's solids a void's railing must stand clear of, and the box they fill (mesh axes). */
 interface Guard {
@@ -1707,8 +1716,72 @@ function levelNodes(
         return;
       }
       if (doors === "plan") {
-        // No swing to draw (a sliding, barn, bifold, pocket or garage door: the core's `doorLeaves`
-        // gives none; or a pre-A7 leaf without its tip): it stays closed, and the ledger says so.
+        const host = hostOf.get(o.host);
+        const slid = host ? slidLeaves(o, host.thickness) : null;
+        if (slid) {
+          const z1 = e + head;
+          const pose = { ...extras, door_kind: o.doorKind ?? "hinged", pose: "plan", open: o.open ?? 0 };
+          // `door-leaf-40` speaks for every other leaf: a bypass panel, or a pocket's leaf in a thin
+          // wall, is thinner, and says so for its door.
+          const depth = slid[0]?.depth ?? LEAF_MM * MM;
+          if (depth !== LEAF_MM * MM) {
+            ledger.push({
+              kind: "door",
+              id: o.id,
+              field: "leaf_mm",
+              value: depth / MM,
+              provenance: "default",
+              rule: "door-leaf-thinner",
+            });
+          }
+          if (o.doorKind === "glazed_sliding") {
+            const panels = slid.map((l) => glazedPanel(l, z0, z1, GLAZED_FRAME_MM * MM, GLASS_MM * MM));
+            for (const part of ["glass", "frame"] as const) {
+              const pieces = panels.flatMap((p) => p[part]);
+              node(
+                "door",
+                o.id,
+                i,
+                pieces.map(([poly, a, b]) => prism(poly, a, b)),
+                pose,
+                part,
+              );
+            }
+            ledger.push({
+              kind: "door",
+              id: o.id,
+              field: "glazed_mm",
+              value: { frame: [GLAZED_FRAME_MM, BYPASS_LEAF_MM], glass: GLASS_MM, panels: 2 },
+              provenance: "default",
+              rule: "door-glazed-frame-default",
+            });
+            return;
+          }
+          const slabs = slid.map((l) => slab2d(l.a, l.b, l.depth));
+          // A barn door's leaf runs on the room's side of its wall, where another wall can stand in its
+          // way: built as drawn and ledgered, as a swung leaf is. A pocket's leaf is in the wall by design.
+          const through = o.doorKind === "barn" && slabs.some((leaf) => leafInWall(leaf, lv.walls));
+          if (through) {
+            ledger.push({
+              kind: "door",
+              id: o.id,
+              field: "leaf",
+              value: "through-wall",
+              provenance: "derived",
+              rule: "door-leaf-through-wall",
+            });
+          }
+          node(
+            "door",
+            o.id,
+            i,
+            slabs.map((leaf) => prism(leaf, z0, z1)),
+            { ...pose, ...(through ? { through_wall: true } : {}) },
+          );
+          return;
+        }
+        // No pose to draw (a bifold or garage door; or an older Scene3D, without the leaf's open tip or
+        // the door's `open`): it stays closed, and the ledger says so.
         ledger.push({
           kind: "door",
           id: o.id,
