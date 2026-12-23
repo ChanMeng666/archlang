@@ -5014,9 +5014,10 @@ The returned `PlanDiff` reports:
   `moved` (with its `offset`) / `resized` (centreline length before and after) /
   `rethickened` (thickness before and after; a moved or resized wall carries these too when
   its thickness also changed). An authored wall carries its `id`; a derived one has no id an
-  author can type, so it is named by its rooms (`name`, `derived: true`). When its rooms
-  were renamed, it pairs with the wall on exactly the same centreline, so a wall that did not move has no
-  row; one that was renamed and moved is `removed` and `added`. A wall placed by
+  author can type, so it is named by its rooms (`name`, `derived: true`). Walls pair by
+  that name first. A derived wall no name pairs, because its rooms were renamed, pairs with the one on
+  the same centreline, so it has no row if it did not move; one renamed and moved is `removed` and
+  `added`. Two rooms that swap names keep the names paired, so their walls are reported. A wall placed by
   relation (derived, or `wall … between`/`around`) that moved or resized while its rooms did
   lists those rooms in `follows`; a derived exterior ring follows every room that changed.
 - **`furniture`** — fixtures `added` / `removed`, by category.
