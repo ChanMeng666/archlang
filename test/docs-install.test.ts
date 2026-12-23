@@ -41,13 +41,8 @@ function fences(info: string): string[] {
   return out;
 }
 
-/** Every command line in the page's bash blocks, its trailing comment taken off. */
-const commands = fences("bash").flatMap((b) =>
-  b
-    .split("\n")
-    .map((l) => l.split(" #")[0]!.trim())
-    .filter(Boolean),
-);
+/** Every command line in the page's bash blocks, exactly as a reader pastes it. */
+const commands = fences("bash").flatMap((b) => b.split("\n").filter(Boolean));
 const plan = `${fences("arch static")[0]}\n`;
 
 describe("the install page", () => {
@@ -69,11 +64,25 @@ describe("the install page", () => {
     expect(commands).toContain(`code --install-extension ${ext.publisher}.${ext.name}`);
   });
 
+  it("can be pasted block by block: no comment, and never update and remove together", () => {
+    // zsh and Windows cmd pass a trailing `# …` to the command.
+    for (const c of commands) expect(c).not.toContain("#");
+    for (const [cmd, name] of [
+      ["i", `${pkg.name}@latest`],
+      ["rm", pkg.name],
+    ])
+      expect(fences("bash")).toContain(`npm ${cmd} -g ${name}`);
+  });
+
   it("names the optional package of each format that needs one, and says the others need none", () => {
     const optional = manifest.formats.flatMap((f) => (f.zeroDep ? [] : [f.optionalDep!]));
     expect(optional.length).toBeGreaterThan(0);
     for (const dep of optional) {
       expect(page).toContain(`\`${dep}\``);
+      expect(
+        commands.find((c) => c.startsWith("npm i -g ") && c.split(" ").includes(dep)),
+        dep,
+      ).toBeDefined();
       expect(pkg.optionalDependencies, "npm installs it with the package, as the page says").toHaveProperty([dep]);
     }
     for (const id of ["svg", "dxf"]) expect(manifest.formats.find((f) => f.id === id)?.zeroDep, id).toBe(true);

@@ -84,6 +84,13 @@ test.describe("the On this page outline is bounded by its own column", () => {
     }
   }
 
+  test("the outline of /reference links to each element", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/reference");
+    for (const id of ["wall", "room", "door"])
+      await expect(page.locator(`.VPDocAside a.outline-link[href="#${id}"]`)).toHaveCount(1);
+  });
+
   test("a taller-than-the-viewport outline still scrolls inside the aside", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/errors");

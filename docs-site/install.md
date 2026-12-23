@@ -11,7 +11,9 @@ no account and no AI.
 
 ## 1. Check that you have Node.js
 
-ArchLang runs on [Node.js](https://nodejs.org), version 18 or later. See which version you have:
+You type the commands on this page in a terminal: Terminal on macOS and Linux, Command Prompt on
+Windows. ArchLang runs on [Node.js](https://nodejs.org), version 18 or later. See which version you
+have:
 
 ```bash
 node --version
@@ -38,9 +40,16 @@ Linux, macOS and Git Bash already have another command with that name. If npm st
 names `arch`, that command is in the way: use the `npx` form above instead.
 :::
 
+If the install stops with another message:
+
+- **"running scripts is disabled on this system"** (Windows): you are in PowerShell. Open Command
+  Prompt and run the same command there.
+- **`EACCES` or "permission denied"** (macOS, Linux): npm may not write to its shared folder. Use the
+  `npx` form above, which needs no such permission.
+
 ## 3. Draw your first plan
 
-Save this as `plan.arch`, in any text editor:
+Make a new folder and save this in it as `plan.arch`, as plain text, in any text editor:
 
 ```arch static
 plan "My first flat" {
@@ -55,11 +64,15 @@ plan "My first flat" {
 }
 ```
 
-Then, in the same folder:
+Go to that folder in the terminal: type `cd` and a space, drag the folder onto the terminal window and
+press Enter. Then draw the plan:
 
 ```bash
 archlang compile plan.arch
 ```
+
+If it says `cannot read plan.arch`, the terminal is in another folder, or the editor saved the file
+under another name, such as `plan.arch.txt`.
 
 This writes `plan.svg` beside it. Open that file in a web browser: it is the drawing at the top of
 this page. Sizes are in millimetres. Change `5000x4000` to `6000x4000`, compile again and reload the
@@ -88,21 +101,33 @@ Any other text editor works too: a plan is a plain text file.
 
 ## Other file formats
 
+The name after `-o` decides the format. DXF is for a CAD program, PDF for printing, PNG is an image:
+
 ```bash
-archlang compile plan.arch -o plan.dxf    # for a CAD program
-archlang compile plan.arch -o plan.pdf    # for printing
-archlang compile plan.arch -o plan.png    # an image
+archlang compile plan.arch -o plan.dxf
+archlang compile plan.arch -o plan.pdf
+archlang compile plan.arch -o plan.png
 ```
 
 SVG and DXF need nothing more. PDF and PNG use two optional packages, `pdfkit` and `@resvg/resvg-js`,
-which npm normally installs with ArchLang. If one is missing, the command stops and names it; install
-that package the same way you installed ArchLang.
+which npm normally installs with ArchLang. If the command stops and names one of them, install both:
+
+```bash
+npm i -g pdfkit @resvg/resvg-js
+```
 
 ## Update or remove it
 
+To update to the newest version:
+
 ```bash
-npm i -g @chanmeng666/archlang@latest     # update
-npm rm -g @chanmeng666/archlang           # remove
+npm i -g @chanmeng666/archlang@latest
+```
+
+To remove it:
+
+```bash
+npm rm -g @chanmeng666/archlang
 ```
 
 ## What next
