@@ -109,6 +109,8 @@ import {
   droppedForErrorValueOfIr,
   frozenPluginElements,
   groundOfIr,
+  stepsGroundOfIr,
+  lowerLandingsOfIr,
   instanceBodiesOfIr,
   isPluginElement,
   lotLineOffIr,
@@ -166,6 +168,8 @@ import {
   type WallGround,
   wallGrounds,
 } from "./terrain.js";
+import { stepsFoot } from "./elements/outdoor-steps.js";
+import { lowerLandings } from "./steps-height.js";
 
 export type {
   RBase,
@@ -221,6 +225,7 @@ export {
   datumTablesOf,
   droppedForErrorValue,
   groundOf,
+  stepsGroundOf,
   instanceBodiesOf,
   keepResultsOf,
   evaluationSteps,
@@ -814,12 +819,13 @@ function resolveLevelsImpl(
         levels.map((l) => groundOfIr.get(l.ir)),
       );
     if (misses) planWide.push(misses);
-    // RM9.125: a terrain or an absolute datum measured from a basement's floor, because no `datum
+    // RM9.125: a terrain, an absolute datum or (with outside steps, RM9.432) a ground measured from a basement's floor, because no `datum
     // level` names another storey (`datumLowestStorey`, `src/terrain.ts`).
     const lowest = datumLowestStorey(
       siteBlock(ast),
       levels.map((l) => l.level),
       ast.datum,
+      levels.some((l) => l.ir.elements.some((e) => e.kind === "outdoor" && (e as ROutdoor).steps)),
     );
     if (lowest) planWide.push(lowest);
   }
@@ -2293,6 +2299,7 @@ function resolveBody(
   //     is drawn and nothing else reads them. A single storey reports a terrain no wall stands on
   //     here; a building does once every storey has resolved (`resolveLevelsImpl`).
   let grounds: Map<RWall, WallGround> | undefined;
+  let stepsGrounds: Map<ROutdoor, WallGround> | undefined;
   if (terrain && !terrain.refused && !extras.probe && terrainSound) {
     const siteBeforeGround = currentStepSite();
     stepSite(terrain.span);
@@ -2303,8 +2310,17 @@ function resolveBody(
     const rooms = elements.filter((e): e is RRoom => e.kind === "room");
     for (const w of interiorWalls(walls, rooms))
       grounds.set(w, { omitted: "interior", touches: grounds.get(w)!.touches });
+    // The foot of a surface's `steps`, read as a wall along it would be, at the same charge.
+    const feet = elements.flatMap((o) => {
+      const points = o.kind === "outdoor" ? stepsFoot(o as ROutdoor) : undefined;
+      return points ? [{ o: o as ROutdoor, points, closed: false }] : [];
+    });
+    if (feet.length > 0) stepsGrounds = new Map([...wallGrounds(terrain, feet)].map(([f, g]) => [f.o, g]));
     stepSite(siteBeforeGround?.span, siteBeforeGround?.file, siteBeforeGround?.frame);
   }
+
+  // 5e. The surfaces another flight of steps ends on, on the drawn pass, for the height facts (RM9.432).
+  const landings = extras.probe ? undefined : lowerLandings(elements, ast.grid);
 
   // `schedule outdoor`: the sheet fit, the drawing budget, `toScene` and `describe()` each derive the
   // OUTDOOR SCHEDULE from this storey's elements and zones; that work is charged here, before any runs.
@@ -2419,6 +2435,8 @@ function resolveBody(
   if (paper?.openingTags) openingTagsOfIr.set(ir, paper.openingTags);
   datumTablesOfIr.set(ir, datumTables);
   if (grounds) groundOfIr.set(ir, grounds);
+  if (stepsGrounds) stepsGroundOfIr.set(ir, stepsGrounds);
+  if (landings && landings.size > 0) lowerLandingsOfIr.set(ir, landings);
   if (instanceBodies.size > 0) instanceBodiesOfIr.set(ir, instanceBodies);
   // Only on a storey the AF3 sweep dropped something from, so every other IR is the one it was.
   if (poisoned.size > 0)
