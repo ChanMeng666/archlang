@@ -69,7 +69,16 @@ export interface StairStepFact {
    * `describeWithoutClearHeights` does not read the `stairs` fact.
    */
   under_roof?: StairUnderRoofFact;
+  /**
+   * Why a stair that arrives here has no {@link under_roof} though the roof of a storey below reaches it: a roof
+   * with no planes (an eaves outline), of this storey or one between, keeps that roof from it. The reason the
+   * `headroom` fact gives a room there. A key of its own: {@link under_roof} still speaks only of a roof over the stair.
+   */
+  under_roof_omitted?: "roof-outline";
 }
+
+/** What the clear-height reader finds over one arriving stair: its {@link StairStepFact.under_roof}, or why it has none. */
+export type StairRoofReading = Pick<StairStepFact, "under_roof" | "under_roof_omitted">;
 
 /**
  * The least clear height over a stair that arrives under the roof of a storey below, mm above the floor it
@@ -99,12 +108,16 @@ export type StairUnderRoofFact =
       flight_at_most_mm: number;
       /** The stair or its void goes more than 1 mm past the line where the roof meets this floor (`W_STAIR_PAST_ROOF`). */
       past_line?: true;
+      /** With `past_line`: how far past it, mm (at 0.001 mm), the farthest of the stair and its void is; past two
+       *  lines, the greater of the two distances. */
+      past_mm?: number;
     }
   | {
       roof_level: number;
       head_mm: number;
       flight_mm: number;
       past_line?: true;
+      past_mm?: number;
     }
   | {
       /** Not measured: two roofs of the storeys below stand over the stair (`overlapping-ceilings`), some
@@ -143,12 +156,8 @@ function stairSteps(v: RStair, ir: ResolvedPlan): StairStepFact {
 
 /** Every stair on the storey `ir`, in source order: `[]` when it has none. `underRoof` gives, by stair, what
  *  {@link StairStepFact.under_roof} reads. */
-export function stairStepFacts(ir: ResolvedPlan, underRoof?: ReadonlyMap<RStair, StairUnderRoofFact>): StairStepFact[] {
+export function stairStepFacts(ir: ResolvedPlan, underRoof?: ReadonlyMap<RStair, StairRoofReading>): StairStepFact[] {
   return verticalsOf(ir)
     .filter((v): v is RStair => v.kind === "stair")
-    .map((v) => {
-      const fact = stairSteps(v, ir);
-      const under = underRoof?.get(v);
-      return under ? { ...fact, under_roof: under } : fact;
-    });
+    .map((v) => ({ ...stairSteps(v, ir), ...underRoof?.get(v) }));
 }

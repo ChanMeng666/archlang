@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 738 exports (248 values, 490 types), 461 flagged (75 values).
+Totals: 740 exports (248 values, 492 types), 463 flagged (75 values).
 
 ## `src/algebra/d4.ts`
 
@@ -451,6 +451,13 @@ Totals: 738 exports (248 values, 490 types), 461 flagged (75 values).
 | `formatDiagnostic` | value | `src/cli`, `test`, `tools` |
 | `offsetToLineCol` | value | `packages/markdown`, `playground`, `src/cli`, `test` |
 | `strictDiagnostics` | value | `packages/mcp`, `src/cli` |
+
+## `src/diff-roofs.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `RoofChange` | type | none |
+| `RoofWindowChange` | type | none |
 
 ## `src/diff.ts`
 
@@ -1072,7 +1079,7 @@ Totals: 738 exports (248 values, 490 types), 461 flagged (75 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `toScene` | value | `test` |
+| `toScene` | value | `packages/archlang-3d`, `test` |
 
 ## `src/scene.ts`
 
