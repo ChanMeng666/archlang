@@ -12,6 +12,7 @@ import { roomUses, type RoomBox } from "../analyze.js";
 import { roomTypeForUses } from "../plan-json/room-types.js";
 import type { EdgeLoop } from "../geometry/band.js";
 import type { FloorArcSummary, RoomSummary } from "./types.js";
+import type { Adjacency } from "./adjacency.js";
 import { roomAreaFigures } from "./caption.js";
 import { instanceOf } from "./shared.js";
 
@@ -32,18 +33,16 @@ function floorArcs(edges: EdgeLoop): FloorArcSummary[] {
   );
 }
 
-/** One summary per room, in element order. `adjacency[i]` is room `i`'s `adjacent` list, absent for
- *  a room the step meter did not reach (`adjacent: []` and `adjacent_omitted: "budget"`); `bands` is
- *  the storey's wall bands. */
+/** One summary per room, in element order. A room past either budget reports why it has no list. */
 export function roomSummaries(
   roomEls: readonly RRoom[],
   roomRects: Map<string, RoomBox>,
-  adjacency: readonly string[][],
+  adjacency: Adjacency,
   bands: readonly NetAreaBand[],
 ): RoomSummary[] {
   return roomEls.map((r, i) => {
     const rect = roomRects.get(r.id)!;
-    const adjacent = adjacency[i];
+    const adjacent = adjacency.rows[i];
     const uses = roomUses(r);
     return {
       id: r.id,
@@ -67,7 +66,7 @@ export function roomSummaries(
       // An arc-edged ring's curves (card ARC2), beside its authored vertices: only when present.
       ...(r.edges ? { floor_arcs: floorArcs(r.edges) } : {}),
       adjacent: adjacent ? [...adjacent] : [],
-      ...(adjacent ? {} : { adjacent_omitted: "budget" as const }),
+      ...(adjacent ? {} : { adjacent_omitted: adjacency.stop }),
       ...instanceOf(r),
     };
   });
