@@ -31,7 +31,14 @@ import { redMessage, readMainState } from "./main-red.mjs";
 const REPO = "ChanMeng666/archlang";
 const SHA = /^[0-9a-f]{40}$/;
 /** The packages a release publishes, by folder. */
-export const PACKAGES = [".", "packages/font-cjk", "packages/mcp", "packages/web-component", "packages/archlang-3d"];
+export const PACKAGES = [
+  ".",
+  "packages/font-cjk",
+  "packages/mcp",
+  "packages/web-component",
+  "packages/archlang-3d",
+  "packages/markdown",
+];
 
 /** `{ pr, sha, yes, out }` from the command line, or a throw that says what is missing. */
 export function parseArgs(argv) {

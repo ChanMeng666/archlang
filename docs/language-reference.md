@@ -1987,7 +1987,8 @@ so a circle written as two semicircles gets one call-out) and one `φ` per circu
 while the linear chains stay on the straight facades — a curved facade carries no chain and
 no tick. The `φ` call-out sits **on** the diameter, through the centre, which is where a
 room name would otherwise be: move the *name* with `label "…" at (x,y)`, since the compiler
-never relocates a dimension to make room for a label. Arc-length dimensions are not
+never relocates a dimension to make room for a label. A `dim radius` or `dim diameter` you wrote
+yourself that says the same as the automatic one, at the same place, is drawn once. Arc-length dimensions are not
 implemented.
 
 ### Strip (v1.13)
@@ -2670,8 +2671,8 @@ wall.
 ### Vertical circulation — `stair`, `elevator`, `escalator` (v1.21)
 
 ```
-stair     [id=<id>] at (x,y) size <w>x<h> dir up|down [width <mm>]
-stair     [id=<id>] dir up|down width <mm> { flight … landing … flight … }
+stair     [id=<id>] at (x,y) size <w>x<h> dir up|down [width <mm>] [rail <sides>]
+stair     [id=<id>] dir up|down width <mm> [rail <sides>] { flight … landing … flight … }
 elevator  [id=<id>] at (x,y) size <w>x<h>
 escalator [id=<id>] at (x,y) size <w>x<h> dir up|down
 ```
@@ -2713,6 +2714,25 @@ was authored with, and a mirrored stair's break line is drawn mirrored.
 footprint's cross-axis extent, and may not exceed it
 ([`E_STAIR_WIDTH`](error-codes.md#e_stair_width)). A straight stair draws **one flight**: a
 narrower `width` centres the flight band in the footprint and leaves the remainder undrawn.
+
+**`rail` (stairs only)** states which sides may carry a balustrade in the 3D preview: `top`,
+`bottom`, `left`, `right`, `all` or `none`. They are the sides of the **page**, as on a
+`void`, not left and right as you climb:
+
+```arch static
+stair id=attic at (2500,1500) size 700x1700 dir up width 700 rail none
+stair id=attic at (2500,1500) size 700x1700 dir up width 700 rail left
+```
+
+**The 3D preview does not read it yet**, and still puts a balustrade on every open side; `describe()`
+reports it. The clause will only take a balustrade away; a side against a wall has none either way. A straight stair
+can name its two long sides, because the other two are where you step on and off
+([`E_STAIR_RAIL`](error-codes.md#e_stair_rail)); a turning stair can name any side. Every side
+written must be a legal one; then a `none` among the words wins, then an `all`. Write it on the storey the stair climbs from, on the statement's own line.
+**The plan does not change**: its stair symbol has no balustrade. In `describe()`, `rail` is `[]`
+for `none`, a straight stair's two long sides for `all`, and absent when it is not written.
+`diffPlans` does not compare stairs, and `impact` says only that the stair changed. The railing round the hole above is the `void`'s own.
+Whether a stair may go without a balustrade is not something ArchLang checks.
 
 **A turning stair** is one `stair` of authored pieces:
 
@@ -2871,7 +2891,7 @@ either.
 
 | refusal | when |
 | --- | --- |
-| [`E_ROOF_OVERHANG`](error-codes.md#e_roof_overhang) | the projection is zero or negative |
+| [`E_ROOF_OVERHANG`](error-codes.md#e_roof_overhang) | the projection, or a `verge`, is zero or negative |
 | [`E_ROOF_AMBIGUOUS`](error-codes.md#e_roof_ambiguous) | no closed `exterior` wall to infer from, or several |
 | [`E_ROOF_WALL`](error-codes.md#e_roof_wall) | `wall <id>` is unknown, or is not a closed ring |
 | [`E_ROOF_CURVED`](error-codes.md#e_roof_curved) | the ring has an `arc` edge |
@@ -2908,15 +2928,17 @@ patch that would reach the room instead gives `roof-not-carried` in both facts a
 `W_HEADROOM_NOT_DRAWN` on the headroom overlay. There is no carried floor line for lint to check.
 
 ```
-roof overhang <mm> [wall <id>] (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]
+roof overhang <mm> [verge <mm>] [wall <id>] (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]
 roof polygon (x,y) … (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>]
+     # after a `ridge`, for a side with values of its own:
+     [up|down|left|right [pitch <deg>] [eaves <mm>] [ceiling <mm>]]…
 ```
 
 - The clauses stay on the roof's line. A clause word followed by `=` or `(` starts a statement
   instead (`flat = 2`, `ridge(1000)`), so write a height as `eaves 2000 + 400`, not
   `eaves (2000 + 400)`.
-- `ridge x|y` is a symmetric gable whose ridge runs along that axis, midway between the two faces
-  parallel to it. `rise <side>` is a mono-pitch rising toward that side of the page.
+- `ridge x|y` is a gable whose ridge runs along that axis. The two sides are alike, with the ridge
+  midway between the two faces parallel to it, unless a side is given values of its own (below). `rise <side>` is a mono-pitch rising toward that side of the page.
 - `pitch` is in degrees, strictly between 0 and 90. The rise over run is `tan(pitch)` with its
   float noise dropped at 15 significant digits, so 45° rises exactly 1 mm per mm.
 - `eaves` is the plane's height at its support line: the bearing walls' outer face on the
@@ -2955,6 +2977,46 @@ plan "Gable room" {
   roof overhang 500 ridge y pitch 45 eaves 600 ceiling 500
 }
 ```
+
+**Two unlike sides.** A gable's two sides often differ: a dwarf wall under one eave and a full
+storey under the other, or a shallower pitch on one side. Write the common values first, then a
+side word and what is different there.
+
+- The word names a side of the page, as `rise` does: `ridge x` has `up` and `down`, `ridge y` has
+  `left` and `right`. At least one of `pitch`, `eaves` and `ceiling` follows, in that order. What a
+  side leaves out keeps the common value. `polygon` takes the side words too, without `ceiling`.
+- The ridge is where the two planes meet, which is no longer midway. It must fall between the
+  bearing walls' outer faces (a `polygon`'s own edges).
+- `flat` belongs to both sides. A side whose `ceiling` equals `flat` has no slope: the level
+  ceiling runs on to its wall. Without `flat`, the two linings rise to a ridge of their own, which
+  need not stand under the roof's.
+- Each side's lining is parallel to its own plane. A common `slope` applies to both sides.
+- Only the merged values are checked, so a common `ceiling` equal to `flat` is fine when the other
+  side is lower. A side `ceiling` needs a common one.
+
+```arch
+plan "Attic with one dwarf wall" {
+  units mm
+  wall id=shell exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+  room id=attic at (0,0) size 9000x7000 label "Attic" uses bedroom
+  door at (3000,0) width 900
+  window at (0,3500) width 1200
+  roof overhang 400 ridge x pitch 37 eaves 1250 ceiling 1340 flat 2240 up pitch 25 eaves 2500 ceiling 2240
+}
+```
+
+To the south the lining rises from a 1.34 m kneewall to the collar at 2.24 m; to the north the
+collar runs level to the wall. The ridge stands at y ≈ 3347 instead of 3500.
+
+**A verge of its own.** `verge <mm>`, right after `overhang <mm>`, is how far a `ridge` roof runs
+past its two gable ends; `overhang` then sets the eaves alone. It moves those two edges of the
+outline and nothing else: every height, wall face and lining stays. `roof overhang 400 verge 500
+ridge x pitch 37` projects 400 mm to the north and south and 500 mm to the east and west. (This is
+a length on the `overhang` form. The `verge` of `edges` below is a word for one edge.)
+
+[`E_ROOF_SIDE`](error-codes.md#e_roof_side) at the side word refuses a side the ridge does not
+have, a side named twice, a side after `rise` or `edges`, and two planes that would not meet
+between the walls; at the `verge` clause it refuses a roof without a `ridge`. A wrong value keeps its own code, at that side's clause.
 
 **Faces by edge.** Both outlines take `edges`. Use four `eave` words for a hip roof on a
 rectangle, or alternate `eave` and `verge` for a gable. The gable ridge runs parallel to the eaves.

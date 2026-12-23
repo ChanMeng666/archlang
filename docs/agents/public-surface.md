@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 740 exports (248 values, 492 types), 462 flagged (75 values).
+Totals: 741 exports (248 values, 493 types), 463 flagged (75 values).
 
 ## `src/algebra/d4.ts`
 
@@ -244,6 +244,7 @@ Totals: 740 exports (248 values, 492 types), 462 flagged (75 values).
 | `RepeatedSettingSlot` | type | none |
 | `RoofEdges` | type | none |
 | `RoofNode` | type | none |
+| `RoofSide` | type | none |
 | `RoofSlope` | type | none |
 | `RoofWindowNode` | type | none |
 | `RoomNode` | type | none |

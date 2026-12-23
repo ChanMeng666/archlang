@@ -879,8 +879,8 @@
         "width": 1600,
         "height": 1131,
         "sheet": true,
-        "sha256": "eb3978e470c91835521cc0503568c6815e8b2d9455c25c6097c0d4c2d1baa2fd",
-        "pixelsSha256": "0583d92136cd9592173b41eb5c9b509994986efe6bf1748430c8de2867119907"
+        "sha256": "75aed7560c7eb66213cacafffb63153aa5e8a88e9afb5e09b5f3d379d0854256",
+        "pixelsSha256": "8cef2116911c903e8bf6ec7f10d567f6f86d589fb731a3990517300e4f3ce2ce"
       },
       "files": [
         {
@@ -903,9 +903,9 @@
         },
         {
           "path": "library.plan.png",
-          "bytes": 160145,
-          "archlang": "1.74.1",
-          "archlang3d": "0.12.0"
+          "bytes": 160050,
+          "archlang": "1.75.0",
+          "archlang3d": "0.13.0"
         }
       ]
     },

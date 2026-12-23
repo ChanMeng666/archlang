@@ -68,6 +68,16 @@ Draw [stairs](https://archlang.uk/reference#vertical-circulation-—-stair-eleva
 
 Starting from a photo? [archlang.uk/from-an-image](https://archlang.uk/from-an-image) · Change one room? [archlang.uk/edit-one-room](https://archlang.uk/edit-one-room)
 
+## Put plans in your own site or repository
+
+- **A Markdown site** (VitePress, Astro, Docusaurus): draw the `arch` code blocks when the site builds. [Setup →](https://archlang.uk/embed#in-a-markdown-site)
+
+  ```bash
+  npm install --save-dev @chanmeng666/archlang-markdown @chanmeng666/archlang
+  ```
+- **A GitHub repository**: [`actions/compile`](actions/compile) turns each `.arch` file into an SVG in GitHub Actions, for a README or a pull request.
+- **Any web page**: the `<arch-plan>` element. [How to →](https://archlang.uk/embed)
+
 <!-- community:start -->
 <!-- community:end -->
 
