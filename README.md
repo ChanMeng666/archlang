@@ -96,6 +96,16 @@ Draw [stairs](https://archlang.uk/reference#vertical-circulation-—-stair-eleva
 
 Starting from a photo? [archlang.uk/from-an-image](https://archlang.uk/from-an-image) · Change one room? [archlang.uk/edit-one-room](https://archlang.uk/edit-one-room)
 
+## Put plans in your own site or repository
+
+- **A Markdown site** (VitePress, Astro, Docusaurus): draw the `arch` code blocks when the site builds. [Setup →](https://archlang.uk/embed#in-a-markdown-site)
+
+  ```bash
+  npm install --save-dev @chanmeng666/archlang-markdown @chanmeng666/archlang
+  ```
+- **A GitHub repository**: [`actions/compile`](actions/compile) turns each `.arch` file into an SVG in GitHub Actions, for a README or a pull request.
+- **Any web page**: the `<arch-plan>` element. [How to →](https://archlang.uk/embed)
+
 <!-- community:start -->
 ## Packages and extensions
 
@@ -113,7 +123,7 @@ What the community projects make, one picture each:
 <td width="50%" align="center" valign="top"><a href="https://archlang.uk/community/two-storey-roof.svg"><img src="./docs-site/public/community/two-storey-roof.svg" width="100%" alt="The first floor of ArchLang's two-storey example beside a timber roof frame and cut list from archlang-roof, an independent community package by gerontec (not reviewed by ArchLang's maintainers). The frame is not a structural design or a compliance check." /></a><br><sub>archlang-roof by gerontec · MIT licence · independent package, not reviewed by ArchLang's maintainers</sub></td>
 </tr>
 <tr>
-<td width="50%" align="center" valign="top">No picture yet.<br><sub>hausverwaltung by gerontec · MIT licence · independent tool, not reviewed by ArchLang's maintainers</sub></td>
+<td width="50%" align="center" valign="top"><a href="https://archlang.uk/community/hausverwaltung-documents.webp"><img src="./docs-site/public/community/hausverwaltung-documents.webp" width="100%" alt="The page of a made-up flat in hausverwaltung, an independent community tool by gerontec (not reviewed by ArchLang's maintainers), listing the flat's plan as PNG, DXF, PDF and SVG files, beside the plan ArchLang drew. It is not a compliance check." /></a><br><sub>hausverwaltung by gerontec · MIT licence · independent tool, not reviewed by ArchLang's maintainers</sub></td>
 </tr>
 </table>
 
@@ -125,6 +135,7 @@ What the community projects make, one picture each:
 | [@chanmeng666/archlang-3d](https://archlang.uk/3d) | A 3D preview (GLB, replay) read from the same `.arch` source and checked against the plan. | `npm install @chanmeng666/archlang-3d @chanmeng666/archlang` | MIT |
 | [@chanmeng666/archlang-mcp](https://archlang.uk/mcp) | An MCP server, so an AI client can write, compile, check and fix plans. | `claude mcp add archlang -- npx -y @chanmeng666/archlang-mcp` | MIT |
 | [@chanmeng666/arch-plan](https://archlang.uk/embed) | The `<arch-plan>` web component: compiles a plan in the browser and shows the drawing or its diagnostics. | `npm install @chanmeng666/arch-plan` | MIT |
+| [@chanmeng666/archlang-markdown](https://archlang.uk/embed#in-a-markdown-site) | Draws the `arch` blocks in a Markdown site when it builds: a markdown-it plugin (VitePress) and a remark plugin (Astro, Docusaurus). | `npm install --save-dev @chanmeng666/archlang-markdown @chanmeng666/archlang` | MIT |
 | [@chanmeng666/archlang-font-cjk](https://www.npmjs.com/package/@chanmeng666/archlang-font-cjk) | The optional font for Chinese, Japanese and Korean labels in PDF and PNG exports. | `npm install @chanmeng666/archlang-font-cjk` | OFL-1.1 |
 | [ArchLang for VS Code](https://marketplace.visualstudio.com/items?itemName=ChanMeng.archlang) | Highlighting, live diagnostics, hover, completion, rename and formatting for `.arch` files. | From the [Marketplace](https://marketplace.visualstudio.com/items?itemName=ChanMeng.archlang) or [Open VSX](https://open-vsx.org/extension/ChanMeng/archlang) | MIT |
 | [ArchLang Kitchen](https://github.com/ChanMeng666/archlang-kitchen) | Compare dishwasher positions, check the space in front of a sink and save the chosen `.arch` plan. An external example by Chan Meng in its own repository. | [Download the ZIP](https://github.com/ChanMeng666/archlang-kitchen/archive/57fac24c27ee1f734886ddc593cc75b9bd1348bf.zip), unzip it and open `index.html` | MIT |

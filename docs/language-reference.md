@@ -1987,7 +1987,8 @@ so a circle written as two semicircles gets one call-out) and one `φ` per circu
 while the linear chains stay on the straight facades — a curved facade carries no chain and
 no tick. The `φ` call-out sits **on** the diameter, through the centre, which is where a
 room name would otherwise be: move the *name* with `label "…" at (x,y)`, since the compiler
-never relocates a dimension to make room for a label. Arc-length dimensions are not
+never relocates a dimension to make room for a label. A `dim radius` or `dim diameter` you wrote
+yourself that says the same as the automatic one, at the same place, is drawn once. Arc-length dimensions are not
 implemented.
 
 ### Strip (v1.13)
@@ -2670,8 +2671,8 @@ wall.
 ### Vertical circulation — `stair`, `elevator`, `escalator` (v1.21)
 
 ```
-stair     [id=<id>] at (x,y) size <w>x<h> dir up|down [width <mm>]
-stair     [id=<id>] dir up|down width <mm> { flight … landing … flight … }
+stair     [id=<id>] at (x,y) size <w>x<h> dir up|down [width <mm>] [rail <sides>]
+stair     [id=<id>] dir up|down width <mm> [rail <sides>] { flight … landing … flight … }
 elevator  [id=<id>] at (x,y) size <w>x<h>
 escalator [id=<id>] at (x,y) size <w>x<h> dir up|down
 ```
@@ -2713,6 +2714,25 @@ was authored with, and a mirrored stair's break line is drawn mirrored.
 footprint's cross-axis extent, and may not exceed it
 ([`E_STAIR_WIDTH`](error-codes.md#e_stair_width)). A straight stair draws **one flight**: a
 narrower `width` centres the flight band in the footprint and leaves the remainder undrawn.
+
+**`rail` (stairs only)** states which sides may carry a balustrade in the 3D preview: `top`,
+`bottom`, `left`, `right`, `all` or `none`. They are the sides of the **page**, as on a
+`void`, not left and right as you climb:
+
+```arch static
+stair id=attic at (2500,1500) size 700x1700 dir up width 700 rail none
+stair id=attic at (2500,1500) size 700x1700 dir up width 700 rail left
+```
+
+**The 3D preview does not read it yet**, and still puts a balustrade on every open side; `describe()`
+reports it. The clause will only take a balustrade away; a side against a wall has none either way. A straight stair
+can name its two long sides, because the other two are where you step on and off
+([`E_STAIR_RAIL`](error-codes.md#e_stair_rail)); a turning stair can name any side. Every side
+written must be a legal one; then a `none` among the words wins, then an `all`. Write it on the storey the stair climbs from, on the statement's own line.
+**The plan does not change**: its stair symbol has no balustrade. In `describe()`, `rail` is `[]`
+for `none`, a straight stair's two long sides for `all`, and absent when it is not written.
+`diffPlans` does not compare stairs, and `impact` says only that the stair changed. The railing round the hole above is the `void`'s own.
+Whether a stair may go without a balustrade is not something ArchLang checks.
 
 **A turning stair** is one `stair` of authored pieces:
 
@@ -2871,7 +2891,7 @@ either.
 
 | refusal | when |
 | --- | --- |
-| [`E_ROOF_OVERHANG`](error-codes.md#e_roof_overhang) | the projection is zero or negative |
+| [`E_ROOF_OVERHANG`](error-codes.md#e_roof_overhang) | the projection, or a `verge`, is zero or negative |
 | [`E_ROOF_AMBIGUOUS`](error-codes.md#e_roof_ambiguous) | no closed `exterior` wall to infer from, or several |
 | [`E_ROOF_WALL`](error-codes.md#e_roof_wall) | `wall <id>` is unknown, or is not a closed ring |
 | [`E_ROOF_CURVED`](error-codes.md#e_roof_curved) | the ring has an `arc` edge |
@@ -2908,15 +2928,17 @@ patch that would reach the room instead gives `roof-not-carried` in both facts a
 `W_HEADROOM_NOT_DRAWN` on the headroom overlay. There is no carried floor line for lint to check.
 
 ```
-roof overhang <mm> [wall <id>] (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]
+roof overhang <mm> [verge <mm>] [wall <id>] (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>] [ceiling <mm> [slope <rise/run>] [flat <mm>]]
 roof polygon (x,y) … (ridge x|y | rise up|down|left|right) pitch <deg> [eaves <mm>]
+     # after a `ridge`, for a side with values of its own:
+     [up|down|left|right [pitch <deg>] [eaves <mm>] [ceiling <mm>]]…
 ```
 
 - The clauses stay on the roof's line. A clause word followed by `=` or `(` starts a statement
   instead (`flat = 2`, `ridge(1000)`), so write a height as `eaves 2000 + 400`, not
   `eaves (2000 + 400)`.
-- `ridge x|y` is a symmetric gable whose ridge runs along that axis, midway between the two faces
-  parallel to it. `rise <side>` is a mono-pitch rising toward that side of the page.
+- `ridge x|y` is a gable whose ridge runs along that axis. The two sides are alike, with the ridge
+  midway between the two faces parallel to it, unless a side is given values of its own (below). `rise <side>` is a mono-pitch rising toward that side of the page.
 - `pitch` is in degrees, strictly between 0 and 90. The rise over run is `tan(pitch)` with its
   float noise dropped at 15 significant digits, so 45° rises exactly 1 mm per mm.
 - `eaves` is the plane's height at its support line: the bearing walls' outer face on the
@@ -2955,6 +2977,46 @@ plan "Gable room" {
   roof overhang 500 ridge y pitch 45 eaves 600 ceiling 500
 }
 ```
+
+**Two unlike sides.** A gable's two sides often differ: a dwarf wall under one eave and a full
+storey under the other, or a shallower pitch on one side. Write the common values first, then a
+side word and what is different there.
+
+- The word names a side of the page, as `rise` does: `ridge x` has `up` and `down`, `ridge y` has
+  `left` and `right`. At least one of `pitch`, `eaves` and `ceiling` follows, in that order. What a
+  side leaves out keeps the common value. `polygon` takes the side words too, without `ceiling`.
+- The ridge is where the two planes meet, which is no longer midway. It must fall between the
+  bearing walls' outer faces (a `polygon`'s own edges).
+- `flat` belongs to both sides. A side whose `ceiling` equals `flat` has no slope: the level
+  ceiling runs on to its wall. Without `flat`, the two linings rise to a ridge of their own, which
+  need not stand under the roof's.
+- Each side's lining is parallel to its own plane. A common `slope` applies to both sides.
+- Only the merged values are checked, so a common `ceiling` equal to `flat` is fine when the other
+  side is lower. A side `ceiling` needs a common one.
+
+```arch
+plan "Attic with one dwarf wall" {
+  units mm
+  wall id=shell exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+  room id=attic at (0,0) size 9000x7000 label "Attic" uses bedroom
+  door at (3000,0) width 900
+  window at (0,3500) width 1200
+  roof overhang 400 ridge x pitch 37 eaves 1250 ceiling 1340 flat 2240 up pitch 25 eaves 2500 ceiling 2240
+}
+```
+
+To the south the lining rises from a 1.34 m kneewall to the collar at 2.24 m; to the north the
+collar runs level to the wall. The ridge stands at y ≈ 3347 instead of 3500.
+
+**A verge of its own.** `verge <mm>`, right after `overhang <mm>`, is how far a `ridge` roof runs
+past its two gable ends; `overhang` then sets the eaves alone. It moves those two edges of the
+outline and nothing else: every height, wall face and lining stays. `roof overhang 400 verge 500
+ridge x pitch 37` projects 400 mm to the north and south and 500 mm to the east and west. (This is
+a length on the `overhang` form. The `verge` of `edges` below is a word for one edge.)
+
+[`E_ROOF_SIDE`](error-codes.md#e_roof_side) at the side word refuses a side the ridge does not
+have, a side named twice, a side after `rise` or `edges`, and two planes that would not meet
+between the walls; at the `verge` clause it refuses a roof without a `ridge`. A wrong value keeps its own code, at that side's clause.
 
 **Faces by edge.** Both outlines take `edges`. Use four `eave` words for a hip roof on a
 rectangle, or alternate `eave` and `verge` for a gable. The gable ridge runs parallel to the eaves.
@@ -3053,7 +3115,9 @@ The window that comes out keeps its sill and head on the old slope in `describe`
 The opening height check compares only doors, windows and openings in walls.
 
 [`W_ROOF_CONFLICT`](error-codes.md#w_roof_conflict) compares roofs only when their statuses
-match, a roof without `status` counting as `existing`.
+match, a roof without `status` counting as `existing`. An `existing` roof beside a `new` one over the
+same walls is not reported. When the new roof takes the old one's place, mark the old one `demolish`:
+left `existing`, both still stand when the work is done.
 
 ```arch
 plan "Roof in a remodel" {
@@ -4341,8 +4405,9 @@ plan "Datum" {
 `describe --json` reports `elevation` `-2510`, `0` and `2660` on the three storeys, and
 `ground` `-450` on each. Each form opens the `heights` block on its own, and only the forms you
 write appear: a plan with neither describes exactly as it did. Neither draws anything or moves
-`--view`, and only `describe()` reads them. The 3D preview, `archlang3d`'s per-storey
-`elevation_mm` included, stays measured from the lowest floor. `lint()` never reads `datum` or
+`--view`, and in the core only `describe()` reads them. The levels written on `archlang3d`'s
+sections, elevations and roof plans are measured from the `datum level` storey too. The 3D
+preview, `archlang3d`'s per-storey `elevation_mm` included, stays measured from the lowest floor. `lint()` never reads `datum` or
 `ground`. `site { ground -450 }` needs no `street`; a `street` or a `hemisphere` brings that
 block's own lint rule ([`W_ROOM_NOT_EQUATOR_FACING`](error-codes.md#w_room_not_equator_facing)),
 and a `street` its derived facts.
@@ -5013,17 +5078,37 @@ The returned `PlanDiff` reports:
   `moved` (with its `offset`) / `resized` (centreline length before and after) /
   `rethickened` (thickness before and after; a moved or resized wall carries these too when
   its thickness also changed). An authored wall carries its `id`; a derived one has no id an
-  author can type, so it is named by its rooms (`name`, `derived: true`). A wall placed by
+  author can type, so it is named by its rooms (`name`, `derived: true`). Walls pair by
+  that name first. A derived wall no name pairs, because its rooms were renamed, pairs with the one on
+  the same centreline, so it has no row if it did not move; one renamed and moved is `removed` and
+  `added`. When two rooms swap names and both
+  border the same third room, the names pair, so those walls are reported. A wall placed by
   relation (derived, or `wall … between`/`around`) that moved or resized while its rooms did
   lists those rooms in `follows`; a derived exterior ring follows every room that changed.
 - **`furniture`** — fixtures `added` / `removed`, by category.
+- **`roofs`** — roofs on **every storey** (each entry carries its `level`), `added` / `removed` /
+  `resized` (another outline: plan area before and after, and the signed mm delta of its outermost
+  line on each side) / `moved` (with its `offset`) / `changed` (the same outline under other
+  planes). Whichever of these differ come as before/after pairs: `fallsBeforeDeg`/`fallsAfterDeg`
+  (the directions the planes fall in, clockwise from up the page), `pitch…Deg`, `eaves…Mm` (the stated
+  eaves height) and `ridge…Mm` (the highest point), both above that storey's finished floor. When a
+  gable's sides are [unlike](#roof--the-eaves-projection-line-v129) in either plan, `sidesBefore`/`sidesAfter` stand in for the
+  pitch and eaves pairs, with each side's `fallDeg`, `pitchDeg` and `eavesMm`. A roof or roof
+  window marked `status demolish` counts as gone, as a demolished wall does, so marking one is a
+  `removed`, unless a new roof stands in its place: when the two outlines share at least half of the
+  area they cover together, the new roof is compared with the old one. `existing` and `new` are not told apart. A roof's ceiling lining is not compared, nor is any structure under it.
+- **`roofWindows`** — roof windows on every storey, `added` / `removed` / `resized` (`width…Mm`,
+  `length…Mm`) / `rehosted` (`roofBefore` → `roof`) / `moved` (`offset` of the centre in plan).
+- **`roofsOmitted`** — present (`"budget"`) only when the roof comparison ran out of its step
+  budget: the two lists are then empty because nothing was compared.
 - **`circulation`** — per-room walk-distance and bottleneck (pinch) deltas, from the
   [circulation](#circulation) model.
 - **`totals`** — floor area and room count before and after.
 - **`summary`** — human-readable one-line sentences describing each change above: rooms,
   then openings (a re-hosted opening's `… re-hosted: …` and `… joins … → …` lines follow its
   own entry), then furniture, then walls (`Moved the partition between "a" and "b" 500 mm
-  right, following Bed`), then the trailing `Walk to …` block.
+  right, following Bed`), then roofs and roof windows (`Roof roof_1 on level 2: resized (98.4 m² →
+  85.0 m²; top edge +1340 mm)`), then the trailing `Walk to …` block.
 
 **Matching** is by **id**, with two label rules for rooms. An `id` here is the element's
 **resolved id** — the explicit `id=` if you wrote one, otherwise the deterministic auto id
@@ -5038,11 +5123,21 @@ reported under its **after** id (an id change alone is not a change). Circulatio
 pairing, and so does the test of which spaces an opening joins. Walls pair by resolved id too:
 an authored wall by its `id=`, a derived wall by its rooms, and a wall with no `id=` by its
 positional auto id (e.g. `partition_3`), which shifts when a wall is inserted ahead of it. On a multi-storey plan `diffPlans` compares the **lowest storey only**, exactly as
-`describe()`'s top-level `rooms[]` does.
+`describe()`'s top-level `rooms[]` does, except for `roofs` and `roofWindows`: they cover every
+storey, level *n* against level *n* (a plan without `level` blocks against the other's lowest).
+
+**Roofs pair by geometry**, since a `roof` takes no `id=`. Within a storey, in this order: the same outline and planes; the same outline within 10 mm; outlines that
+share at least half of the area they cover together, so a roof whose edge moved by a metre is
+still that roof; and the same outline and planes elsewhere on the storey. An automatic id is never
+read, so a roof inserted ahead of the others is the only one reported (`idBefore` gives a paired roof's
+old id when it changed). Except for exact copies, a roof pairs only when it is the one candidate of its one
+candidate: otherwise it is reported as `removed` and `added`, not guessed at. A roof cut into two halves is
+one `removed` and two `added`. Roof windows pair by an `id=` written on both sides, then the same way by centre, size, host and footprint.
 
 **Noise thresholds** keep sub-perceptual jitter out of the diff: a room counts as *resized* only
 past **0.05 m²** of area drift or **10 mm** on any bbox edge; a circulation change is reported only
-past **250 mm** of walk distance or **50 mm** of pinch width. Differences below these are ignored.
+past **250 mm** of walk distance or **50 mm** of pinch width; a roof's outline, eaves or ridge only past
+**10 mm**, and its pitch or fall direction only past **0.05°**. Differences below these are ignored.
 A room that is measured on one side and blocked by furniture (`circulation.blocked`) or
 unmeasured (`circulation.unmeasured`) on the other — or unmeasured for a different reason — has
 no `circulation` entry, since it has no walk to compare, and is reported as a trailing

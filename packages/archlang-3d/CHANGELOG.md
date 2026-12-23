@@ -2,6 +2,102 @@
 
 ## [Unreleased]
 
+### Added
+
+- `site { ground <mm> }` moves what is outdoors to that ground (#2071). Before, the 3D preview left it at the
+  floor whatever the plan wrote. The surfaces, fences, posts and furniture of the storey at the ground go to
+  its height. A `deck`, a `balcony`, whatever lies over the building and every higher storey stay. So write
+  the landing of an outside stair as a `deck`. A surface partly over the building is cut there, and a fence
+  where it crosses. A post that carries something keeps its top. The step at the door is shown as it is, and
+  so is the gap under a house without a cellar. The replay's ground plane lies at the same height, open over
+  a cellar or a sunken yard. A sloping `terrain` is not built yet. The ledger names each element that moved
+  (`outdoor-on-ground`, `fence-on-ground`, `column-on-ground`, `furniture-on-ground`), a stair that ends on
+  a surface that moved (`outdoor-on-ground-at-stair`), the gap (`slab-over-ground-gap`) and a surface that
+  could not be cut (`outdoor-ground-cut-unresolved`). Scene3D v1 gains the optional `meta.groundLevels`,
+  Mesh3D `ground` and the replay's data `ground.area`. Sections and elevations follow. A plan without
+  `ground` builds the same Mesh3D and GLB as before.
+- Each `roof_window` opens the roof in the 3D preview, with a 40 mm frame and a pane in the slope (#1608). The
+  GLB names them `roof:<id>:frame` and `roof:<id>:glass`. Both hide and show with the roof. The replay page
+  shows the opening and its frame without the glass. The frame's size is a default
+  (`roof-window-frame-default`); a window too small for it, one that overlaps another and one a
+  chimney passes through are not built (`roof-window-omitted`). A plan without a roof window builds the same
+  Mesh3D and GLB as before.
+- `--doors plan` opens doors that slide as the plan draws them, at their `open` (half open where the plan
+  writes none; card RM9.145, issue #1605). A `barn` leaf parks on its `swing` face of the wall beside the
+  doorway, a `pocket` leaf inside the wall, and `slide both` parks one leaf past each jamb. A `sliding` or
+  `glazed_sliding` door shows its two panels on two tracks, so at most half the doorway is clear. `bifold`
+  and `garage` doors stay closed (`door-pose-plan-no-swing`). A barn leaf that crosses another wall is
+  ledgered `door-leaf-through-wall`, and a leaf thinner than 40 mm (a bypass panel's 18 mm, a pocket leaf
+  in a thin wall) `door-leaf-thinner`. Scene3D v1 carries `Opening.open`, and `mirror` on a reflected
+  `sliding` or `glazed_sliding` door; a Scene3D without `open` still builds those doors closed. The default
+  build (closed doors) keeps its Mesh3D and GLB bytes, except for a `slide both` door (see Fixed).
+- `archlang3d build --storey <n|all>` exports one storey to GLB at its original height.
+  As in `view`, 1 selects the lowest storey, including a cellar. The default is still the whole building.
+
+### Fixed
+
+- Where two `outdoor` surfaces overlap, the upper one now covers the lower one after zooming in too. The
+  lower one came through in stripes, or covered it completely (#2064). On a site more than about 60 m
+  across it can still come through, seen from about as far away as the site measures corner to corner.
+- A closed `barn` or `pocket` door written `slide both` is two leaves that meet at the middle of the doorway,
+  no longer one panel, and walking up to it moves each leaf past its own jamb (card RM9.431). The Mesh3D and GLB
+  of a plan with such a door change; every other plan keeps its bytes.
+- A wing's roof now meets the main roof at two valleys, with no gap between them (card RM9.314, #1731, #1734). The
+  planes are the core's own (`roofValleys`; an older core leaves each roof as declared): the wing runs on to the
+  main roof, the main roof is open between the valleys, and the walls at the junction and a door in them follow the
+  wing. A 25 mm board closes the main roof's end under the wing's eaves (`roof-cheek-board-default`); over a main
+  wall that ends lower, the wall line is closed as far as the wing's own wall. Where the storey above stands in the way, the
+  boards stop at its slab and go on from it beside its walls. The roof plan draws the valleys as
+  thin solid lines and no longer says the meeting is not declared. The ledger lists each valley
+  (`roof-valley-from-planes`), and Scene3D v1 names the new edges `valley` and `cheek` in `RoofPlane.edges`. A plan
+  without such a wing builds the same Mesh3D and GLB as before. A wing as high as the main ridge is still drawn as
+  declared. A roof window that reaches past the wing's eaves line or a valley is left out and listed
+  (`roof-window-under-wing-omitted`). A roof plan with six or more wings on one side of a house can pass the limit
+  on its work and be refused. A joined wing names its own wall in `Roof.wall`.
+- An attic's floor slab and its finish no longer stand out of the roof carried onto the storey from below (card
+  RM9.380, #1731). In that issue's plan the slab came out by up to 150 mm at its four corners and the finish by up
+  to 5 mm along the eaves. Where the floor ends over the roof's eaves the slab now stops at the roof's underside and
+  the finish in the middle of the roof's thickness; the rooms' areas and the clear heights stay as they were. The
+  slab stays whole behind a wall that stands there at its own height, under the attic's own roof, in a room its
+  outline covers, under a wall or a chimney that stands on it, and over a roof that only passes beneath. An open
+  terrace over the eaves, with no wall round it, goes too when it shares an edge with the attic's floor. A wall or
+  stack of the storey below goes on up where the slab over it is gone; a closed stack that only a part of the slab is
+  gone over stops under the slab, whole. The ledger gives the area and the roofs
+  (`slab-cut-under-carried-roof`, `floor-cut-under-carried-roof`); `slab-not-cut-under-carried-roof` and
+  `floor-not-cut-under-carried-roof` say that a cut could not be made or would pass the limit on this work, and the
+  slab or finish is whole. A section or an elevation leaves out the slab's sloping wedge and says so in its notes.
+  The viewer's walk still walks on the declared room. No published example changes.
+- A solid under a sloped roof that closes to nothing at two corners in a row no longer has a doubled triangle
+  there.
+- A flat roof lies on what carries it, no longer on the tallest wall of its storey (#2062). `roof overhang` lies
+  on the wall it follows. A `roof polygon` without a pitch lies at the storey height when a column, or a wall
+  without a `height` of its own, stands under its outline. Otherwise it takes the height that the greatest
+  length of wall inside the outline has, measured along each wall's own line (`Wall.line`, new in Scene3D v1);
+  lengths within 1 mm of each other are a tie, and the lower height is taken. A wall counts when more of it lies
+  inside than the storey's thickest wall is thick (and 1 mm for rounding), or all of it: less is a neighbour that
+  ends in a shared corner. A chimney never counts. Without any wall it is the storey height. The assumed roof
+  lies at the storey height, or on the walls when all of them are lower. A taller wall goes through
+  (`wall-through-roof`): the slab stops at its faces, and a closed chimney opens it along its outer face, as in a
+  pitched roof (`roof-opened-for-chimney`). A slab whose cut round a wall does not resolve, such as a comb-shaped
+  one over a long wall, stays whole (`roof-walls-unresolved`). The ledger gives the height and where it comes
+  from when it is not the tallest wall's or the walls differ (`roof-flat-height`). Scene3D v1 names the wall a
+  flat `roof overhang` follows in `Roof.wall`. A flat roof that still lies on its storey's tallest wall keeps its
+  geometry, in Mesh3D and in GLB, though the ledger can gain a `roof-flat-height` row; every other one moves. It
+  is lower than before, except where all the walls of the storey are lower than the storey and a `roof polygon`
+  stands over a column or over no wall: that one is higher, at the storey height.
+- A wall or a post only partly under the storey above reaches the roof where it is clear of it (#2063). The
+  whole wall used to keep its storey's height, which left a gap at the eaves and an open gable beside a loft.
+  The part under the storey above is unchanged.
+- A stair along a wall no longer gets a balustrade because the wall has a window there (#2068). A window with
+  wall under it closes the side as the wall does; a door, a passage and a window down to the floor leave it
+  open, unless the tread there is already at the opening's head. In a wall whose written height the tread has
+  reached, any opening leaves it open. The ledger says how a window beside each flight or landing was read
+  (`stair-side-beside-opening`).
+- A roof plan can now draw the gable over 20 low cellar walls from #1734 within the existing work limit.
+  It skips visibility comparisons for wall tops proved hidden under one slope. A refusal, whether in the
+  geometry or while placing labels, names lower storeys and walls with an explicit `height` when either
+  makes at least a tenth of the count.
+
 ## [0.13.0] - 2026-12-23
 
 The core peer range stays `^1.61.0` (`MIN_CORE`). A roof that covers a storey above its own is read only

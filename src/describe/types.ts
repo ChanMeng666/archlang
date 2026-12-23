@@ -394,6 +394,10 @@ export interface VerticalSummary {
   bbox: BBox;
   /** Flight width across the run (mm) — `stair` only. */
   flight_width?: number;
+  /** The sides of the page that may carry a balustrade (`stair … rail left`), `[]` for `none`; absent
+   *  when the statement does not say. `all` on a straight stair is its two long sides.
+   *  `stair` only; for the 3D preview, which does not read it yet, and not drawn here. */
+  rail?: RailSide[];
   /** A block stair's flights, in climbing order on every storey; absent on any other run. */
   flights?: StairFlightSummary[];
   /** A block stair's landings, in climbing order; absent on any other run. */
@@ -1086,7 +1090,8 @@ export interface SceneSummary {
    * landing (a winder's going on the walking line), and the riser on the storey height where the
    * plan authors heights. The counts the drawing, the 3D preview and `W_STAIR_RISER_TOO_HIGH` read.
    * On a storey of several, a stair that arrives under the roof of a storey below also carries
-   * `under_roof`, its least clear height there, which only a `describe()` with the clear-height readers gives.
+   * `under_roof`, its least clear height there, or, where a roof outline with no planes keeps that roof from it,
+   * `under_roof_omitted`, which says so. Only a `describe()` with the clear-height readers gives either.
    * Present **only when requested** (`facts: ["stairs"]`). See {@link StairStepFact}.
    */
   stairs?: StairStepFact[];

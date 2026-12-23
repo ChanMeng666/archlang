@@ -69,7 +69,16 @@ export interface StairStepFact {
    * `describeWithoutClearHeights` does not read the `stairs` fact.
    */
   under_roof?: StairUnderRoofFact;
+  /**
+   * Why a stair that arrives here has no {@link under_roof} though the roof of a storey below reaches it: a roof
+   * with no planes (an eaves outline), of this storey or one between, keeps that roof from it. The reason the
+   * `headroom` fact gives a room there. A key of its own: {@link under_roof} still speaks only of a roof over the stair.
+   */
+  under_roof_omitted?: "roof-outline";
 }
+
+/** What the clear-height reader finds over one arriving stair: its {@link StairStepFact.under_roof}, or why it has none. */
+export type StairRoofReading = Pick<StairStepFact, "under_roof" | "under_roof_omitted">;
 
 /**
  * The least clear height over a stair that arrives under the roof of a storey below, mm above the floor it
@@ -78,7 +87,9 @@ export interface StairStepFact {
  * 0. Each is capped at the storey's clear height, as `describe --facts headroom` caps it.
  *
  * `W_STAIR_HEADROOM_LOW` judges the roof, not that cap: it warns only when the roof itself is below
- * `stairHeadroomMm` at the stair's head, and then prints this head figure, the headroom there. A low ceiling
+ * `stairHeadroomMm` at the stair's head, and then gives this headroom in
+ * hundredths of a millimetre, always under the limit, or only as less than the limit where no hundredth says it
+ * truly. The figure here is to the nearest 0.001 mm, so an `at_most` can be up to 0.0005 mm under the height read. A low ceiling
  * alone (a storey above whose slab leaves less clear height than the roof does) is the clear-height rules' to
  * report: under a 50° gable 2553.20 mm over a stair's head, an attic 2100 mm high under a 220 mm slab reads
  * 1880 mm here, and the stair rule says nothing.
@@ -99,12 +110,16 @@ export type StairUnderRoofFact =
       flight_at_most_mm: number;
       /** The stair or its void goes more than 1 mm past the line where the roof meets this floor (`W_STAIR_PAST_ROOF`). */
       past_line?: true;
+      /** With `past_line`: how far past it, mm (at 0.001 mm), the farthest of the stair and its void is; past two
+       *  lines, the greater of the two distances. */
+      past_mm?: number;
     }
   | {
       roof_level: number;
       head_mm: number;
       flight_mm: number;
       past_line?: true;
+      past_mm?: number;
     }
   | {
       /** Not measured: two roofs of the storeys below stand over the stair (`overlapping-ceilings`), some
@@ -143,12 +158,8 @@ function stairSteps(v: RStair, ir: ResolvedPlan): StairStepFact {
 
 /** Every stair on the storey `ir`, in source order: `[]` when it has none. `underRoof` gives, by stair, what
  *  {@link StairStepFact.under_roof} reads. */
-export function stairStepFacts(ir: ResolvedPlan, underRoof?: ReadonlyMap<RStair, StairUnderRoofFact>): StairStepFact[] {
+export function stairStepFacts(ir: ResolvedPlan, underRoof?: ReadonlyMap<RStair, StairRoofReading>): StairStepFact[] {
   return verticalsOf(ir)
     .filter((v): v is RStair => v.kind === "stair")
-    .map((v) => {
-      const fact = stairSteps(v, ir);
-      const under = underRoof?.get(v);
-      return under ? { ...fact, under_roof: under } : fact;
-    });
+    .map((v) => ({ ...stairSteps(v, ir), ...underRoof?.get(v) }));
 }

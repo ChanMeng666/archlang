@@ -32,6 +32,11 @@
  * declared outlines taken together, where that roof already has a whole room or wall ring under it. All are
  * coverage skips, never a guess.
  *
+ * **Where the junction is settled.** A wing the core joins to the main roof (`src/analyze/roof-valleys.ts`) is read
+ * as the two leave each other: the main planes stop at the wing, and the ceiling between is the higher lining. An
+ * opening in the wall the two rings share is then judged under them, though it joins two rooms, and so is one
+ * inside the main ring where the wing's roof runs on over it.
+ *
  * No fix is machine-applicable: lowering the head, moving the opening and raising the roof are all the
  * author's, and the first can leave a door too low to use. The hint quotes the highest whole head that clears
  * the warning, and offers a move or a raised clause only where that can help: nothing under a `flat` collar is
@@ -42,12 +47,13 @@
  */
 
 import { noteAnalysisSteps } from "../../analysis-steps.js";
+import { joinRoofs } from "../../analyze/roof-valleys.js";
 import { pointInRoomBox } from "../../analyze.js";
 import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { standingRoof } from "../../elements/roof.js";
 import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../../expr.js";
-import { pointInPolygon, RING_READS_PER_STEP, VERTEX_EPS } from "../../geometry/polygon.js";
+import { distPointToSegment, pointInPolygon, RING_READS_PER_STEP, VERTEX_EPS } from "../../geometry/polygon.js";
 import { distPointToWallSegment, segmentsOfWall, type WallSegment } from "../../geometry.js";
 import { roomRing } from "../../geometry/room-ring.js";
 import type { RRoof, RRoofSurface, RRoom } from "../../ir.js";
@@ -74,9 +80,16 @@ interface Over {
 /** One roof of the storey; `planes` is empty on an outline drawn without any. */
 interface Cover {
   roof: RRoof;
-  planes: { ring: Point[]; z: number[] }[];
+  planes: { ring: Point[]; z: number[]; source?: string; datum?: RRoofSurface["datum"] }[];
   linings: { ring: Point[]; z: number[]; source?: string; datum?: RRoofSurface["datum"] }[];
-  /** The outline's box: least x, least y, greatest x, greatest y. Every plane and lining lies inside it. */
+  /**
+   * The planes as the plan writes them, on a roof joined to another whose linings are not: beside the wall, what a
+   * roof with no lining there leaves open is read off these.
+   */
+  written?: { ring: Point[]; z: number[] }[];
+  /** The roofs this one's lining is joined to: over any floor of theirs only one of the two has a lining. */
+  partners: ReadonlySet<RRoof>;
+  /** The box of the outline and of every plane and lining: least x, least y, greatest x, greatest y. */
   box: Box;
   /** How many vertices its rings have, all together. */
   vertices: number;
@@ -164,14 +177,15 @@ interface Reading {
 /**
  * `el`'s written `head` against every roof in `covers`. `p` is the first jamb on the host's centreline, `d` the
  * wall's direction, `n` its normal and `half` half its thickness. `joins` says a roof proves nothing alone
- * there; it is asked only of a roof lower than the head.
+ * there; it is asked only of a roof lower than the head. Two ends whose heights differ by no more than `tie` are
+ * level, and the first is quoted: a valley's rounded corners tilt a level run by less than a rounding error.
  */
 function readHead(
   covers: readonly Cover[],
   joins: (c: Cover) => boolean,
-  g: { p: Point; d: Point; n: Point; half: number; w: number; head: number },
+  g: { p: Point; d: Point; n: Point; half: number; w: number; head: number; tie: number },
 ): Reading {
-  const { p, d, n, half, w, head } = g;
+  const { p, d, n, half, w, head, tie } = g;
   // Both faces: the outlines over the body and off the face, and the lining off it.
   charge(6 * covers.reduce((t, c) => t + c.vertices, 0));
   const faces = [1, -1].map((side) => {
@@ -183,7 +197,7 @@ function readHead(
       const outline = c.planes.length > 0 ? c.planes : [{ ring: c.roof.ring, z: c.roof.ring.map(() => Number.NaN) }];
       return {
         body: outline.flatMap((s) => runsOver(s.ring, s.z, q, d, inward, w)),
-        off: outline.flatMap((s) => runsOver(s.ring, s.z, q, d, m, w)),
+        off: (c.written ?? outline).flatMap((s) => runsOver(s.ring, s.z, q, d, m, w)),
         lining: c.linings.flatMap((s) => runsOver(s.ring, s.z, q, d, m, w)),
       };
     });
@@ -230,7 +244,7 @@ function readHead(
     // Every roof there is lower than the head; the highest of them is what must still be cleared.
     const at = (v: number): number => Math.max(...owners.map((o) => under(o, v)));
     const [zl, zh] = [at(lo), at(hi)];
-    const low = zl <= zh ? { z: zl, u: lo } : { z: zh, u: hi };
+    const low = zl <= zh + tie ? { z: zl, u: lo } : { z: zh, u: hi };
     const width = (into?.width ?? 0) + hi - lo;
     const by = owners.find((o) => under(o, low.u) === low.z)!.by;
     return into && into.z <= low.z ? { ...into, width } : { ...low, width, by, side };
@@ -247,9 +261,12 @@ function readHead(
     const lined = here.map((f) => f.some((o) => o.lining));
     here.forEach((f, side) => {
       if (!lined[side]) return;
-      const owners = f.flatMap((o, c) =>
-        o.off || o.lining ? [{ by: covers[c]!, planes: o.lining ? [o.lining] : [] }] : [],
-      );
+      const has = f.flatMap((o, c) => (o.lining ? [covers[c]!] : []));
+      const owners = f.flatMap((o, c) => {
+        const by = covers[c]!;
+        if (!o.lining && (!o.off || has.some((h) => h.partners.has(by.roof)))) return [];
+        return [{ by, planes: o.lining ? [o.lining] : [] }];
+      });
       linings[side] = judge(lo, hi, owners, linings[side]!, side);
     });
     // Over the wall's body, or over the room beside it.
@@ -273,13 +290,23 @@ const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 function compareHeads(ctx: LintContext, out: Diagnostic[]): void {
   const { elements } = ctx.ir;
   charge(elements.length);
+  const joinedRoofs = joinRoofs(elements.filter(standingRoof), ctx.ir.walls);
+  const tie = joinedRoofs.meetings.length > 0 ? VERTEX_EPS : 0;
   const covers = elements.flatMap((roof): Cover[] => {
     if (!standingRoof(roof) || roof.ring.length < 3) return [];
-    const of = (kind: "roof" | "ceiling") => (roof.surfaces ?? []).filter((s) => s.kind === kind);
+    const of = (kind: "roof" | "ceiling") =>
+      (joinedRoofs.surfaces.get(roof) ?? roof.surfaces ?? []).filter((s) => s.kind === kind);
     const [planes, linings] = [of("roof"), of("ceiling")];
-    const vertices = roof.ring.length + [...planes, ...linings].reduce((k, s) => k + s.ring.length, 0);
+    charge(joinedRoofs.meetings.length);
+    const mine = joinedRoofs.meetings.filter((m) => m.main === roof || m.wing === roof);
+    const partners = new Set(mine.flatMap((m) => (m.lining ? [m.main === roof ? m.wing : m.main] : [])));
+    const written =
+      mine.length > partners.size ? { written: roof.surfaces!.filter((s) => s.kind === "roof") } : undefined;
+    const rings = [...planes, ...linings, ...(written?.written ?? [])];
+    const vertices = roof.ring.length + rings.reduce((k, s) => k + s.ring.length, 0);
     charge(vertices);
-    return [{ roof, planes, linings, box: boxOf(roof.ring), vertices }];
+    const reach = mine.length > 0 ? [...roof.ring, ...rings.flatMap((s) => s.ring)] : roof.ring;
+    return [{ roof, planes, linings, partners, ...written, box: boxOf(reach), vertices }];
   });
   const planed = covers.filter((c) => c.planes.length > 0);
   const top = (of: (c: Cover) => Cover["linings"]): number =>
@@ -321,14 +348,41 @@ function compareHeads(ctx: LintContext, out: Diagnostic[]): void {
       const { ring, _follows: follows } = c.roof;
       charge(2 * ring.length);
       const [a, b] = probes.map((q) => pointInPolygon(q.x, q.y, ring));
+      if (settled(c.roof)) return false;
       if (rooms.length > 1 && (follows === host.wallId || a !== b)) return true;
       return follows === undefined ? elsewhere(ctx, c, planed, rooms, host) : outside(ctx, centre, follows, host);
     };
     const p = { x: centre.x - (d.x * w) / 2, y: centre.y - (d.y * w) / 2 };
     const ends = [p, { x: p.x + d.x * w, y: p.y + d.y * w }];
-    const r = readHead(near(covers, ends, host.thickness), joins, { p, d, n, half: h, w, head });
-    if (r.lining) out.push(report(ctx, peaks.lining, el, head, r.lining, "lining", p, d, n));
-    if (r.roof) out.push(report(ctx, peaks.roof, el, head, r.roof, "roof", p, d, n));
+    /**
+     * Is what stands over the opening settled by a meeting of `roof`: the whole of it in the wall the two rings
+     * share, or inside the main roof's ring, where the wing's roof runs on over the main one's rooms?
+     */
+    const settled = (roof: RRoof): boolean => {
+      charge(4 * joinedRoofs.meetings.length);
+      return joinedRoofs.meetings.some((m) => {
+        if (m.main !== roof && m.wing !== roof) return false;
+        if (m.walls.some(([s, t]) => ends.every((q) => distPointToSegment(q, s, t) <= half(host)))) return true;
+        if (host.wallId === m.main._follows || host.wallId === m.wing._follows) return false;
+        charge(ctx.ir.walls.length);
+        const ring = ctx.ir.walls.find((v) => v.id === m.main._follows)!.points;
+        charge(4 * ring.length * 4);
+        return [...ends, ...probes].every((q) => pointInPolygon(q.x, q.y, ring));
+      });
+    };
+    const r = readHead(near(covers, ends, host.thickness), joins, { p, d, n, half: h, w, head, tie });
+    /** Is the wing drawn as its own roof already, there: the opening is in a shared wall, or the wing's roof is over it? */
+    const drawn = (c: Conflict): boolean =>
+      settled(c.by.roof) &&
+      joinedRoofs.meetings.some((m) => {
+        if (m.main !== c.by.roof && m.wing !== c.by.roof) return false;
+        if (m.walls.some(([s, t]) => ends.every((q) => distPointToSegment(q, s, t) <= half(host)))) return true;
+        const over = joinedRoofs.surfaces.get(m.wing) ?? [];
+        charge(16 * over.reduce((k, s) => k + s.ring.length, 0));
+        return over.some((s) => [...ends, ...probes].some((q) => pointInPolygon(q.x, q.y, s.ring)));
+      });
+    if (r.lining) out.push(report(ctx, peaks.lining, el, head, r.lining, "lining", p, d, n, drawn(r.lining)));
+    if (r.roof) out.push(report(ctx, peaks.roof, el, head, r.roof, "roof", p, d, n, drawn(r.roof)));
     if (r.bare) skip("no-roof-plane");
     if (r.unsure) skip("roof-junction");
   }
@@ -431,29 +485,61 @@ function elsewhere(
   );
 }
 
+/** A sloped plane carried on past its patch: the height it starts at, its rise over run, and how far up its slope a point lies. */
+interface Slope {
+  from: number;
+  rise: number;
+  run(q: Point): number;
+}
+
+const slopesOf = (patches: Cover["linings"]): Slope[] =>
+  patches.flatMap((s) => {
+    if (s.source === "flat" || !s.datum?.line) return [];
+    const [a, b] = s.datum.line;
+    const l = Math.hypot(b.x - a.x, b.y - a.y);
+    const off = (q: Point): number => ((q.x - a.x) * (b.y - a.y) - (q.y - a.y) * (b.x - a.x)) / l;
+    // Any corner off the support line gives the rise.
+    const i = s.z.reduce((m, z, k) => (z > s.z[m]! ? k : m), 0);
+    const top = off(s.ring[i]!);
+    return [{ from: s.datum.z, rise: (s.z[i]! - s.datum.z) / Math.abs(top), run: (q) => off(q) * Math.sign(top) }];
+  });
+
+/**
+ * The slopes a cover's linings rise along. A gable's side whose `ceiling` is its `flat` has none of its own
+ * (`up … ceiling 2240` under `flat 2240`): it is added as the slope that would start at the collar, along its
+ * inner wall face, were the collar higher. It rises as its own roof plane does, or at a common `slope`, which
+ * is the other side's: the resolved roof does not say which, so the lower is taken.
+ */
+function liningSlopes(c: Cover, flat: Cover["linings"][number] | undefined): Slope[] {
+  const slopes = slopesOf(c.linings);
+  const planes = slopesOf(c.planes);
+  const start = c.linings.find((s) => s.source !== "flat")?.datum?.line?.[0];
+  if (!flat || !start || slopes.length !== 1 || planes.length !== 2) return slopes;
+  const level = planes[0]!.run(start) > planes[1]!.run(start) ? planes[0]! : planes[1]!;
+  const face = Math.min(...flat.ring.map(level.run));
+  const rise = Math.min(level.rise, slopes[0]!.rise);
+  return [...slopes, { from: flat.z[0]!, rise, run: (q) => level.run(q) - face }];
+}
+
 /** What else clears a conflict, as the hint says it: only what can. `peak` is the storey's highest plane of its kind. */
 function remedy(peak: number, c: Conflict, lining: boolean, head: number, ref: string, ends: Point[]): string {
-  const collar = lining ? c.by.linings.find((s) => s.source === "flat")?.datum?.z : undefined;
-  const clause = lining ? "ceiling" : "eaves";
-  if (collar !== undefined && head > collar + VERTEX_EPS) {
-    // The slopes carried on as if there were no collar: lowest at an end of the width, as a gable's are.
-    const slope = Math.min(
-      ...c.by.linings.flatMap((s) => {
-        if (s.source === "flat" || !s.datum?.line) return [];
-        const [a, b] = s.datum.line;
-        const l = Math.hypot(b.x - a.x, b.y - a.y);
-        const off = (q: Point): number => ((q.x - a.x) * (b.y - a.y) - (q.y - a.y) * (b.x - a.x)) / l;
-        // Any corner off the support line gives the rise.
-        const i = s.z.reduce((m, z, k) => (z > s.z[m]! ? k : m), 0);
-        return ends.map((q) => s.datum!.z + ((s.z[i]! - s.datum!.z) * off(q)) / off(s.ring[i]!));
-      }),
-    );
-    const to = Math.ceil(head - VERTEX_EPS);
+  const flat = lining ? c.by.linings.find((s) => s.source === "flat") : undefined;
+  const collar = flat?.datum?.z;
+  const slopes = lining ? liningSlopes(c.by, flat) : slopesOf(c.by.planes);
+  // Lowest at an end of the width, as a gable's are.
+  const least = slopes.map((s) => Math.min(...ends.map((q) => s.from + s.rise * s.run(q))));
+  const slope = Math.min(...least);
+  const to = Math.ceil(head - VERTEX_EPS);
+  // Where a gable's sides start at heights of their own, the clause to raise is named by its value: that holds
+  // in a placed plan too, whose `up` may stand on another side of this page.
+  const alike = slopes.every((s) => s.from === slopes[0]!.from);
+  const low = slopes.filter((_, i) => least[i]! <= Math.max(slope, to));
+  const of = alike ? "" : ` of ${[...new Set(low.map((s) => mm(s.from)))].join(" and ")} mm`;
+  if (collar !== undefined && head > collar + VERTEX_EPS)
     return slope > to
       ? `raise the roof's \`flat\` to ${to} or more: nothing under that collar is higher than ${mm(collar)} mm`
-      : `raise the roof's \`ceiling\` and its \`flat\` collar, at ${mm(collar)} mm, together`;
-  }
-  const raise = `raise the roof's \`${clause}\``;
+      : `raise the roof's \`ceiling\`${of} and its \`flat\` collar, at ${mm(collar)} mm, together`;
+  const raise = `raise the roof's \`${lining ? "ceiling" : "eaves"}\`${of}`;
   return peak >= head ? `move ${ref} to where the ${lining ? "ceiling" : "roof"} is higher, or ${raise}` : raise;
 }
 
@@ -474,6 +560,8 @@ function report(
   p: Point,
   d: Point,
   n: Point,
+  /** The wing over it is drawn as a `roof` of its own already. */
+  drawn: boolean,
 ): Diagnostic {
   const m = deficitMm(head, c.z);
   const part =
@@ -499,7 +587,7 @@ function report(
       `and over ${part} the ${lining ? "ceiling lining" : "roof plane"} is lower, down to ${m.available} mm at ${where} (${m.short} mm too high).`,
     hints: [
       ...(clears > sill ? [`Write \`head ${clears}\` or less on ${ref}, which clears this warning.`] : []),
-      `${clears > sill ? `Or ${other}` : cap(other)}. If a dormer or a wing covers it, draw that part as its own \`roof\`.`,
+      `${clears > sill ? `Or ${other}` : cap(other)}.${drawn ? "" : " If a dormer or a wing covers it, draw that part as its own `roof`."}`,
     ],
   };
 }

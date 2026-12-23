@@ -219,7 +219,7 @@ export function localMcpManifest(): string {
 }
 
 /**
- * `plugins/archlang/mcp.json`, also the OpenAI ZIP's (`scripts/build-openai-plugin.ts`): the hosted
+ * `plugins/archlang/mcp.json`, and the base of the OpenAI ZIP's (`scripts/build-openai-plugin.ts`): the hosted
  * server over Streamable HTTP, no sign-in, because both directories that read this folder take a
  * remote HTTPS server and refuse a local one (from an unverified publisher, in Anthropic's case).
  */

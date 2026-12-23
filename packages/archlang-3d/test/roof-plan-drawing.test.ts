@@ -19,7 +19,7 @@ import { buildManifest } from "../src/cli/manifest.js";
 import { main } from "../src/cli/run.js";
 import { widthOf } from "../src/drawing/style.js";
 import { drawRoofPlan, planExtent } from "../src/roofplan/draw.js";
-import { type RoofPlan, roofPlan, roofPlanLooks } from "../src/roofplan/plan.js";
+import { type CountShares, type RoofPlan, roofPlan, roofPlanLooks } from "../src/roofplan/plan.js";
 import type { Pt, Scene3D } from "../src/scene3d/types.js";
 import { levelFigure, zeroOf } from "../src/section/draw.js";
 import { surfacesOf, visibleDetails } from "./roof-plan-oracle.js";
@@ -164,7 +164,7 @@ function faultsOf(svg: string, x: Drawn): Array<[Fault, string]> {
     ...rp.outlines.map((l): [string, Pt, Pt] => ["outline-only", l.a, l.b]),
     ...visibleDetails(surfacesOf(x.src, WORLD, x.scene)),
     ...rp.lines
-      .filter((l) => l.kind !== "hip" && l.kind !== "ridge")
+      .filter((l) => l.kind !== "hip" && l.kind !== "ridge" && l.kind !== "valley")
       .map((l): [string, Pt, Pt] => ["roof-outline", l.a, l.b]),
     ...rp.wallTops.map((l): [string, Pt, Pt] => ["wall-top", l.a, l.b]),
   ];
@@ -630,7 +630,8 @@ describe("north point and letter", () => {
 });
 
 describe("#1734's main gable with a wing, on the sheet (§ 5's table)", () => {
-  it("both ridges, four eaves, the pitches, and the wing ending at its own outline, said", () => {
+  // Was also a sentence that the meeting is not declared, the wing ending at its own outline (RM9.314).
+  it("both ridges, four eaves, the pitches and two valleys as solid thin lines, with nothing to excuse", () => {
     const { d } = drawn("main-and-wing");
     const s = readSheet(d.svg);
     const figures = s.texts.filter((t) => FIGURE.test(t.text)).map((t) => t.text);
@@ -642,13 +643,13 @@ describe("#1734's main gable with a wing, on the sheet (§ 5's table)", () => {
         .sort(),
     ).toEqual(["20°", "20°", "37°", "37°"]);
     expect(d.sheet).toEqual({ scale: "1:100", w_mm: 210, h_mm: 297, paper: "A4 portrait" });
-    expect(d.notes.map((n) => n.en)).toEqual([
-      'Levels in metres from ±0.000, the floor of the storey "Upper floor".',
-      "Where roofs roof_1 and roof_2 meet is not declared (no valleys): where they overlap only the higher, roof_2, is drawn, and each ends at its own outline.",
+    expect(d.notes.map((n) => n.en)).toEqual(['Levels in metres from ±0.000, the floor of the storey "Upper floor".']);
+    expect(s.lines.filter((l) => l.name === "hip")).toHaveLength(2);
+    expect(d.assumptions.filter((a) => a.rule === "roof-valley-from-planes").map((a) => a.id)).toEqual([
+      "roof_2",
+      "roof_2",
     ]);
-    expect(d.notes[1]?.zh).toBe(
-      "屋面 roof_1 与 roof_2 怎样相交（天沟）没有声明：重叠处只画较高的 roof_2，各自止于自己的轮廓。",
-    );
+    expect(d.assumptions.map((a) => a.rule)).not.toContain("roof-plan-meeting-not-declared");
     // The main roof's north eaves are drawn outside the wing only; the wing's outline whole (§ 5, B).
     const north = s.lines.filter((l) => l.name === "roof-outline" && l.y0 === l.y1);
     expect(north.length).toBeGreaterThanOrEqual(4);
@@ -656,6 +657,19 @@ describe("#1734's main gable with a wing, on the sheet (§ 5's table)", () => {
     expect(s.circles).toHaveLength(1);
     const n = s.texts.find((t) => t.text === "N") as SvgText;
     expect(n.y).toBeLessThan((s.circles[0] as { y: number }).y);
+  });
+
+  it("a wing as high as the main roof is not joined, and the sheet still says so", () => {
+    // Its ridge, 3200 + tan 20° × 3010 = 4295.6, passes the main one's 4249.1.
+    const src = drawn("main-and-wing").src.replace("eaves 2550", "eaves 3200");
+    const { d } = drawSource(src);
+    expect(readSheet(d.svg).lines.filter((l) => l.name === "hip")).toEqual([]);
+    expect(d.notes[1]?.en).toBe(
+      "Where roofs roof_1 and roof_2 meet is not declared (no valleys): where they overlap only the higher, roof_2, is drawn, and each ends at its own outline.",
+    );
+    expect(d.notes[1]?.zh).toBe(
+      "屋面 roof_1 与 roof_2 怎样相交（天沟）没有声明：重叠处只画较高的 roof_2，各自止于自己的轮廓。",
+    );
   });
 });
 
@@ -825,7 +839,20 @@ describe("roof window outlines", () => {
     ]);
     const bare = structuredClone(scene);
     for (const lv of bare.levels) delete lv.roofWindows;
-    expect(buildMesh(scene)).toEqual(buildMesh(bare));
+    // The windows open their own roof and add a frame and a pane each (card RM9.282); no other node moves.
+    const [cut, whole] = [buildMesh(scene), buildMesh(bare)];
+    const before = new Map(whole.nodes.map((n) => [n.key, n]));
+    const moved = cut.nodes.filter((n) => JSON.stringify(n) !== JSON.stringify(before.get(n.key))).map((n) => n.key);
+    expect(moved.sort()).toEqual([
+      "L1/roof:northLight:frame",
+      "L1/roof:northLight:glass",
+      "L1/roof:roof_1:plane-0",
+      "L1/roof:roof_1:plane-1",
+      "L1/roof:southLight:frame",
+      "L1/roof:southLight:glass",
+    ]);
+    expect(whole.nodes.every((n) => cut.nodes.some((m) => m.key === n.key))).toBe(true);
+    expect(cut.assumptions.filter((x) => x.kind !== "roof_window")).toEqual(whole.assumptions);
     expect(drawn("gable-cottage").scene.levels[0]).not.toHaveProperty("roofWindows");
   });
 
@@ -1099,6 +1126,260 @@ describe("no roof planes: refused, with a line that draws", () => {
       expect(r.refusal.message).toContain("roof overhang 400 wall shell ridge x pitch 35");
     }
     expect(drawView(room("roof overhang 400 wall shell ridge x pitch 35"), { kind: "roof-plan" }).ok).toBe(true);
+  });
+});
+
+/**
+ * The 6-column cellar grid from #1734. The third row straddles the ridge. `below` and `above` add statements to the
+ * cellar and to the ground floor, whose south eaves level is +4.950 on the outer wall face, y = -200, and whose roof
+ * edge is 400 further out, y = -600.
+ */
+function cellar(count: number, skew = 0, { below = "", above = "", pitch = 37 } = {}): string {
+  const walls = Array.from({ length: count }, (_, i) => {
+    const x = 800 + (i % 6) * 1800;
+    const y = 1000 + Math.floor(i / 6) * 1500;
+    return `wall id=p${i + 1} exterior thickness 200 height 900 { (${x},${y}) (${x + 1000},${y + skew}) }`;
+  });
+  return `plan "Gable over a cellar with low walls" {
+  units mm
+  north up
+  level 0 "Cellar" height 2450 slab 150 {
+    wall id=c0 exterior thickness 400 { (0,0) (12000,0) (12000,8000) (0,8000) close }
+    room id=cellar at (0,0) size 12000x8000 label "Cellar" uses storage
+    ${walls.join("\n    ")}
+    ${below}
+  }
+  level 1 "Ground floor" height 2700 slab 250 {
+    wall id=main exterior thickness 400 { (0,0) (12000,0) (12000,8000) (0,8000) close }
+    room id=living at (0,0) size 12000x8000 label "Living" uses living
+    door id=d on main at 2000 width 900
+    window id=w at (6000,8000) width 1500 sill 800 head 2100
+    roof overhang 400 wall main ridge x pitch ${pitch} eaves 2500
+    ${above}
+  }
+}`;
+}
+/** A cellar wall 200 thick from x 2000 to 4000 on the line `y`. */
+const lowWall = (height: number, y: number): string =>
+  `wall id=x exterior thickness 200 height ${height} { (2000,${y}) (4000,${y}) }`;
+/** The seen lines of a wall's top, as the data gives them, once the sheet is found to draw exactly as many. */
+function topsSeen(x: Drawn): Array<[Pt, Pt, number]> {
+  expect(readSheet(x.d.svg).lines.filter((l) => l.name === "wall-top")).toHaveLength(x.rp.wallTops.length);
+  return x.rp.wallTops.map((t) => [t.a, t.b, t.z]);
+}
+/** What a count's two named kinds of input came to. */
+function sharesOf(scene: Scene3D): CountShares {
+  const shares: CountShares = { lowerFaces: 0, wallTops: 0 };
+  roofPlan(scene, MAX_VIEW_LOOKS, shares);
+  return shares;
+}
+const LOWER_TIP = "Lower storeys";
+const HEIGHT_TIP = "explicit height";
+
+describe("the low cellar walls of #1734", () => {
+  it("draws the same lines, occlusion, marks and sheet with all 20 walls within the original limit", () => {
+    const bare = drawSource(cellar(0));
+    const full = drawSource(cellar(20));
+    expect(MAX_VIEW_LOOKS).toBe(2_000_000);
+    expect(full.rp.looks).toBeGreaterThan(bare.rp.looks);
+    expect(full.rp.looks).toBeLessThan(MAX_VIEW_LOOKS);
+    expect(roofPlanLooks(full.scene)).toBe(full.rp.looks);
+    expect(full.rp).toEqual({ ...bare.rp, looks: full.rp.looks });
+    expect(full.rp.marks.map((m) => [m.kind, levelFigure(m.z)])).toEqual([
+      ["ridge", "+8.115"],
+      ["eaves", "+4.950"],
+      ["eaves", "+4.950"],
+    ]);
+    expect(full.d.svg).toBe(bare.d.svg);
+  });
+
+  it("reserves the first proof before skipping a comparison, and keeps uncertain tops", () => {
+    const { scene, rp } = drawSource(cellar(1));
+    const base = roofPlanLooks(scene, 1);
+    expect(roofPlan(scene, base)).toEqual({ tooLarge: true, looks: base + 29, limit: base });
+    const wall = scene.levels[0]?.walls.find((w) => w.id === "p1");
+    if (!wall) throw new Error("missing p1");
+    wall.cuts.push("opening");
+    const unfiltered = roofPlanLooks(scene);
+    expect(unfiltered).toBeGreaterThan(rp.looks);
+    wall.cuts.pop();
+    wall.height = 9_000_000;
+    const high = roofPlan(scene);
+    expect(high.looks).toBe(unfiltered + 29);
+    if ("tooLarge" in high || "invalidJoin" in high) throw new Error("missing high top");
+    expect(high.wallTops.map((t) => t.wall.id)).toEqual(["p1", "p1", "p1", "p1"]);
+    wall.height = 5_900_000;
+    const partial = roofPlan(scene);
+    if ("tooLarge" in partial || "invalidJoin" in partial) throw new Error("missing partial top");
+    expect(partial.wallTops).toHaveLength(3);
+    for (const p of scene.levels[1]?.roofs[0]?.planes ?? []) p.z.fill(wall.height - 2_450_000);
+    expect(roofPlanLooks(scene)).toBe(unfiltered + 29); // flush
+  });
+
+  // Each wall below stands wholly under the eaves level (+4.950), so only its corners can say that it is seen.
+  /** Where the 37° slope passes 1 µm over a top at +4.800: 149.999 mm below the eaves level, out from the wall face. */
+  const POKES = Math.round(-200_000 - 149_999 / Math.tan((37 * Math.PI) / 180));
+  const POKING: Array<[Pt, Pt, number]> = [
+    [[1_900_000, POKES], [1_900_000, -500_000], 4_800_000],
+    [[1_900_000, -500_000], [4_100_000, -500_000], 4_800_000],
+    [[4_100_000, -500_000], [4_100_000, POKES], 4_800_000],
+  ];
+
+  it("draws a top below the eaves level where its outer corners pass up through the slope", () => {
+    expect(topsSeen(drawSource(cellar(0, 0, { below: lowWall(4800, -400) })))).toEqual(POKING);
+  });
+
+  it("draws the part of a low top outside the only slope it meets", () => {
+    expect(topsSeen(drawSource(cellar(0, 0, { below: lowWall(900, -600) })))).toEqual([
+      [[1_900_000, -600_000], [1_900_000, -700_000], 900_000],
+      [[1_900_000, -700_000], [4_100_000, -700_000], 900_000],
+      [[4_100_000, -700_000], [4_100_000, -600_000], 900_000],
+    ]);
+  });
+
+  it("keeps a top flush with the slope at its outer edge, to the last micrometre that hides nothing", () => {
+    // At 45° the slope is at +4.650 over the wall's outer edge, y = -500.
+    const at = (height: number): Drawn => drawSource(cellar(0, 0, { pitch: 45, below: lowWall(height, -400) }));
+    const outer = (z: number): [Pt, Pt, number] => [[1_900_000, -500_000], [4_100_000, -500_000], z];
+    expect(topsSeen(at(4650))).toContainEqual(outer(4_650_000));
+    expect(topsSeen(at(4649.999))).toEqual([outer(4_649_999)]);
+    expect(topsSeen(at(4649.998))).toEqual([]);
+  });
+
+  it("draws a top with an opening as the same top without one, and never proves it hidden", () => {
+    const door = "\n    door id=xd on x at 1000 width 800";
+    const [plain, open] = ["", door].map((d) => drawSource(cellar(0, 0, { below: lowWall(4800, -400) + d })));
+    if (!plain || !open) throw new Error("missing sheet");
+    expect(topsSeen(open)).toEqual(POKING);
+    expect(open.d.svg).toBe(plain.d.svg);
+    expect(open.rp.looks).toBe(plain.rp.looks - 29);
+    // Hidden either way: the sheet is that of the bare cellar with the same free-standing wall.
+    const [shut, under] = ["", door].map((d) => drawSource(cellar(0, 0, { below: lowWall(2300, 2000) + d })));
+    if (!shut || !under) throw new Error("missing sheet");
+    expect(topsSeen(under)).toEqual([]);
+    expect(under.d.svg).toBe(shut.d.svg);
+    expect(under.rp.looks).toBeGreaterThan(shut.rp.looks);
+  });
+
+  it.each([
+    ["proved hidden", cellar(3)],
+    ["compared", cellar(3, 100)],
+    ["poking through", cellar(0, 0, { below: lowWall(4800, -400) })],
+  ])("counts as the wall tops' share just what goes without their heights: %s", (_, src) => {
+    const [full, bare] = [src, src.replaceAll(/ height (900|4800) \{/g, " {")].map((s) => drawSource(s));
+    if (!full || !bare) throw new Error("missing sheet");
+    expect(sharesOf(full.scene).wallTops).toBe(full.rp.looks - bare.rp.looks);
+    // And as the lower storeys' share just what goes without their outlines.
+    const lower = sharesOf(bare.scene);
+    expect(lower.wallTops).toBe(0);
+    for (const l of bare.scene.levels) if (l.level === 0) l.footprint = [];
+    expect(lower.lowerFaces).toBe(bare.rp.looks - roofPlanLooks(bare.scene));
+  });
+
+  it("still refuses 20 oblique walls and names the work on lower storeys", () => {
+    const r = drawView(cellar(20, 100), { kind: "roof-plan" }, { world: WORLD });
+    if (r.ok) throw new Error("expected the full comparison cost");
+    expect(r.refusal.code).toBe("E3D_VIEW_TOO_LARGE");
+    expect(r.refusal.message).toContain("Lower storeys");
+    expect(r.refusal.message).toContain("explicit height");
+  });
+
+  /** 40 slopes on one another, far more work than the limit, away from the gable. */
+  const STACK = Array.from(
+    { length: 40 },
+    () => "roof polygon (20000,0) (26000,0) (26000,4000) (20000,4000) rise down pitch 10 eaves 2500",
+  ).join("\n    ");
+  /** Separate slopes, away from the gable: little to compare and many labels to place. */
+  const spread = (n: number): string =>
+    Array.from({ length: n }, (_, i) => {
+      const [x, y] = [20_000 + (i % 20) * 3000, Math.floor(i / 20) * 3000];
+      return `roof polygon (${x},${y}) (${x + 2000},${y}) (${x + 2000},${y + 2000}) (${x},${y + 2000}) rise up pitch 10 eaves 2500`;
+    }).join("\n    ");
+  /** 60 short walls in five rows, `height` on each. */
+  const rows = (height: string): string =>
+    Array.from({ length: 60 }, (_, i) => {
+      const [x, y] = [600 + (i % 12) * 900, 700 + Math.floor(i / 12) * 1200];
+      return `wall id=q${i} exterior thickness 100${height} { (${x},${y}) (${x + 400},${y}) }`;
+    }).join("\n    ");
+  const single = `plan "One storey" {
+  units mm
+  wall id=main exterior thickness 400 { (0,0) (12000,0) (12000,8000) (0,8000) close }
+  roof overhang 400 wall main ridge x pitch 37 eaves 2500
+  ${rows(" height 900")}
+}`;
+
+  it.each([
+    ["a lower storey without walls", cellar(0, 0, { above: STACK }).replace(/^ *wall id=c0 .*\n/m, ""), false, false],
+    ["one wall proved hidden", cellar(1, 0, { above: STACK }), false, false],
+    ["lower walls without a height", cellar(0, 0, { below: rows("") }), true, false],
+    ["walls with a height and no lower storey", single, false, true],
+    ["few walls and many labels", cellar(1, 0, { above: spread(600) }), false, false],
+    ["many walls and many labels", cellar(12, 100, { above: spread(300) }), true, true],
+  ])(
+    "a refusal names lower storeys and explicit heights only where they are a real part of the count: %s",
+    (name, src, lower, height) => {
+      const r = drawView(src, { kind: "roof-plan" }, { world: WORLD });
+      if (r.ok) throw new Error("expected a refusal");
+      expect(r.refusal.code).toBe("E3D_VIEW_TOO_LARGE");
+      expect(r.refusal.message.includes(LOWER_TIP)).toBe(lower);
+      expect(r.refusal.message.includes(HEIGHT_TIP)).toBe(height);
+      // The last two pass the geometry count and are refused while labels are placed.
+      expect(r.refusal.message.includes("labels and lines")).toBe(name.endsWith("many labels"));
+    },
+    30_000,
+  );
+});
+
+describe("the roof plan datum above a cellar (#1734)", () => {
+  const plan = cellar(19).replace("north up", "north up\n  section A (-1000,2000)->(13000,2000) look north");
+  const figures = (d: DrawnView) =>
+    readSheet(d.svg)
+      .texts.map((t) => t.text)
+      .filter((text) => FIGURE.test(text))
+      .sort();
+  const note = (d: DrawnView) =>
+    readSheet(d.svg)
+      .texts.map((t) => t.text)
+      .join(" ");
+
+  it("moves the zero only for datum level and leaves the roof geometry in place", () => {
+    const base = drawSource(plan);
+    const ground = drawSource(plan.replace("north up", "north up\n  site { ground -280 }"));
+    const shifted = drawSource(plan.replace("north up", "north up\n  datum level 1"));
+    for (const x of [base, ground]) {
+      expect(x.rp).toEqual(base.rp);
+      expect(figures(x.d)).toEqual(["+4.950", "+4.950", "+8.115"]);
+      const datum = x.d.assumptions.find((a) => a.rule === "roof-plan-datum");
+      expect(datum?.value).toEqual({ storey: "Cellar", level: 0 });
+      expect(note(x.d)).toContain('the floor of the storey "Cellar"');
+    }
+    expect(shifted.rp).toEqual(base.rp);
+    expect(figures(shifted.d)).toEqual(["+2.500", "+2.500", "+5.665"]);
+    expect(note(shifted.d)).toContain('the floor of the storey "Ground floor"');
+    expect(shifted.d.assumptions.find((a) => a.rule === "roof-plan-datum")?.value).toEqual({
+      storey: "Ground floor",
+      level: 1,
+    });
+  });
+
+  it("uses the same ground floor in all three drawings with a negative basement level", () => {
+    const src = plan
+      .replace("level 0", "level -1")
+      .replace("level 1", "level 0")
+      .replace("north up", "north up\n  datum level 0\n  site { ground -280 }");
+    const { d } = drawSource(src);
+    expect(figures(d)).toEqual(["+2.500", "+2.500", "+5.665"]);
+    expect(d.assumptions.find((a) => a.rule === "roof-plan-datum")?.value).toEqual({
+      storey: "Ground floor",
+      level: 0,
+    });
+    for (const ask of [{ kind: "section" }, { kind: "elevation", side: "south" }] as const) {
+      const result = drawView(src, ask, { world: WORLD });
+      if (!result.ok) throw new Error(result.refusal.message);
+      const texts = readSheet(result.svg).texts.map((t) => t.text);
+      expect(texts).toContain("±0.000 Ground floor");
+      expect(texts).toContain("-2.450 Cellar");
+    }
   });
 });
 
@@ -1427,6 +1708,8 @@ describe("archlang3d roof-plan", () => {
  * Placing labels on their own slope moved measured-living-room, mono-canopy, entry-canopy, veranda,
  * courtyard, set-back, roof-on-wall-face and flush-pair. Courtyard also names the missing crossing lines.
  * Veranda now draws its three hip stretches and loses the omission note and ledger row.
+ * RM9.314 moved main-and-wing alone (was 67db4df6…): the wing runs on to its two valleys, drawn as solid lines, its
+ * ridge ends at their head (y 7369, was 4960), and the sentence and row that the meeting is not declared are gone.
  */
 const PINS: ReadonlyArray<readonly [plan: string, sha256: string]> = [
   ["window-gable", "a9283bf6c04c232978511ba18012325d88593b1269df02a7573d592d32db1cc3"],
@@ -1435,7 +1718,7 @@ const PINS: ReadonlyArray<readonly [plan: string, sha256: string]> = [
   ["window-hip", "5ee82150c393ebda2108d6b08b36634d82c9467f51fa5501ba03298fd2a76088"],
   ["window-wall", "df6e3d8d9adec2175dbfe9149289b1e3f58a6268bcf99494d314f56c51091143"],
   ["window-covered", "d4444b4166891f8914f28187fb00d0e1c2f3a02344903ce0bf311751685c351b"],
-  ["main-and-wing", "67db4df6e7a73c7c6d3ea33581e708639bb0d226b57fe5f9914b95bcd79f0944"],
+  ["main-and-wing", "b713f389b3791c72b77f4073e3b0fe986c3319c20991b5de8aab6405e37530c1"],
   ["gable-cottage", "7ccdc7c26d7daf4028d566695c743a146dd489b228703373702e227cdf57768b"],
   ["mono-canopy", "807d6555878587a6a4aa16be9e1c996101c2605bd187ef499a45930fb40b0dff"],
   ["veranda", "4bc3cf589acd130d731b423202b08127b343e710c3949e076031c504e12dce23"],

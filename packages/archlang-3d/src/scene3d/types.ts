@@ -53,9 +53,15 @@ export interface Meta {
    * `datum level` storey, else the lowest storey), plus that storey's elevation. A plan that writes no
    * `ground` reads as `ground 0`: the datum storey's elevation (ledgered `ground-z-default-0`, or
    * `ground-z-terrain-not-read` when its `site` writes a `terrain`, which is not read here yet).
-   * Written by every build; absent only on a Scene3D written before it. Nothing in the mesh reads it.
+   * Written by every build; absent only on a Scene3D written before it. The mesh reads it only
+   * beside `groundLevels`.
    */
   groundZ?: Um;
+  /**
+   * The storeys (`Level.level`, ascending) whose outdoor surfaces, fences, posts and furniture stand on
+   * `groundZ` (card RM9.427). Present exactly when the plan writes `site { ground <mm> }`.
+   */
+  groundLevels?: number[];
   params?: Record<string, unknown>;
   assumptions: Assumption[];
 }
@@ -93,6 +99,12 @@ export interface Wall {
    * follows its underside.
    */
   heightAuthored?: true;
+  /**
+   * The wall's centreline as written, an arc in chords, a closed wall's back at its first point (card RM9.417):
+   * its own length, which its owned region does not tell, because a shared corner is one wall's. Only on a storey
+   * with a flat roof that follows no wall.
+   */
+  line?: Pt[];
   /** For a wall rejoined at the roof cut, the decision on the original body and openings. */
   followsRoof?: boolean;
   thickness: Um;
@@ -126,6 +138,12 @@ export interface Opening {
   hinge?: "left" | "right";
   swing?: "in" | "out";
   slide?: "left" | "right" | "both";
+  /** How far the plan draws a door that slides open, 0 to 1 (the core's `open`): on a `sliding`,
+   *  `glazed_sliding`, `barn` or `pocket` door only (card RM9.145). Absent (a Scene3D written before
+   *  it, or a bypass door whose reflection the core could not say): closed under `--doors plan`. */
+  open?: number;
+  /** `true` on a `sliding` or `glazed_sliding` door a `place` reflects: its two panels swap tracks. */
+  mirror?: true;
 }
 
 export interface Furniture {
@@ -240,13 +258,14 @@ export interface Fence {
 /**
  * What one edge of a roof plane is: an `eave` (its foot), a `verge` (a gabled or open side), a `wall`
  * it dies into (`edges … wall`), the `high` level side of a mono-pitch, or a `join` (a ridge or a hip
- * it shares with another plane).
+ * it shares with another plane). Where a wing's roof meets the main one (card RM9.314): a `valley` it shares with
+ * a plane of the other roof, or, on the main roof alone, a `cheek`, where it stops under the wing's eaves line.
  */
-export type RoofEdge = "eave" | "verge" | "wall" | "high" | "join";
+export type RoofEdge = "eave" | "verge" | "wall" | "high" | "join" | "valley" | "cheek";
 
 /**
- * One declared roof plane (card RM9.77), the core's own (`RRoofSurface`, kind `roof`): any simple ring
- * (a face of `edges` can be non-convex), the top surface's height at each vertex above its storey's
+ * One declared roof plane (card RM9.77), the core's own (`RRoofSurface`, kind `roof`), ended where the core's
+ * `roofValleys` ends it when a wing's roof meets a main one: any simple ring (one with a notch can be non-convex), the top surface's height at each vertex above its storey's
  * finished floor, and what each edge (from `ring[i]` to the next vertex) is.
  */
 export interface RoofPlane {
@@ -273,7 +292,7 @@ export interface RoofDatum {
   source: RoofDatumSource;
 }
 
-/** A resolved roof window in plan. The mesh still builds the uncut roof. */
+/** A resolved roof window in plan. The mesh opens its plane there, with a frame and glass in it (card RM9.282). */
 export interface RoofWindow {
   id: string;
   /** Id of a roof of this level. */
@@ -293,6 +312,12 @@ export interface Roof {
    */
   form: "flat" | "gable" | "mono" | "edges";
   ring: Ring3;
+  /**
+   * The wall of this level a flat `roof overhang` follows (card RM9.417), as the core's `describe()` names it
+   * (`depends`). Also that of a wing whose roof meets a main roof in valleys (card RM9.314). Absent on a `roof
+   * polygon`, whatever its outline runs along, and on any other pitched roof.
+   */
+  wall?: string;
   provenance: Provenance;
   /** The declared planes; present exactly when `form` is not `flat`. */
   planes?: RoofPlane[];
@@ -317,6 +342,12 @@ export interface CarriedRoof {
   box: [Um, Um, Um, Um];
   /** Rooms on this storey where an outline keeps this roof out, by floor id. */
   outlinedRooms?: string[];
+  /**
+   * The roof's planes as the plan declares them, heights as in its own storey: written when a wing joined to it
+   * (`valley`) is not carried onto this storey too. Its own `planes` are open there, under the wing's roof, which
+   * nothing on this storey would otherwise stop at (card RM9.314).
+   */
+  planes?: RoofPlane[];
 }
 
 /**

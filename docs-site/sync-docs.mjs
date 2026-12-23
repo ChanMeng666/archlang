@@ -106,6 +106,7 @@ const SITE_PAGES = [
   ["docs-site/words.md", "words.md"],
   ["docs-site/features.md", "features.md"],
   ["docs-site/vs-code.md", "vs-code.md"],
+  ["docs-site/install.md", "install.md"],
 ];
 
 /**

@@ -702,7 +702,7 @@ coordinates with different ids stay two different shafts.
 Two fields carry it, and they sit at deliberately different levels:
 
 - **`levels[i].verticals`** — the runs drawn on *that* storey, as facts:
-  `{ id, kind, dir?, room, bbox, flight_width?, flights?, landings?, turn? }`. `room` is the
+  `{ id, kind, dir?, room, bbox, flight_width?, rail?, flights?, landings?, turn? }`. `room` is the
   room whose rectangle contains the footprint's centre (or `null`); on a block stair, the centre
   of the flight boarded on that storey. Absent when a storey draws none. A block stair's `bbox` is the union of its pieces, which holds floor that is no stair,
   so only that form adds `flights[]` (`bbox`, `run_mm`, `entry`, in climbing order), `landings[]`
@@ -1328,6 +1328,7 @@ unchanged. A storey with no stair reports `[]`.
 | `flights[]` | per flight, in climbing order: `treads`, and `risers`, one per tread plus one at its head onto the landing or the floor above |
 | `landings[]` | per landing between flights, in climbing order (none on a straight stair): `risers` drawn across it (n − 1 for `winders n`, 0 on a level landing; the riser up onto it is the head riser of the flight before), `winders`, and `walking_line_going_mm` |
 | `under_roof` | only on a stair that arrives on this storey under [the roof of a storey below](#an-attic-under-a-lower-storeys-roof): the least clear height, to 0.001 mm, at its head (along the edge where its top step meets this floor, across the flight's width) and over its footprint, and `roof_level`, the storey the roof is written on; see below |
+| `under_roof_omitted` | `roof-outline`, in place of `under_roof`: a roof with no planes (an eaves outline) keeps a lower storey's roof from the stair |
 
 A stair arrives on a storey when the stop of its id on the nearest storey below is `dir up`, or, with none,
 when it is drawn `dir down` there. `under_roof` reads the record `describe --facts headroom` reads: floor past
@@ -1336,7 +1337,10 @@ the headroom fact caps it. Under a roof that declares no lining above this floor
 roof's outer surface, so it is an upper limit: the keys are `head_at_most_mm` and `flight_at_most_mm`, with
 `unlined: true`, and the clear height is less by the roof's build-up. A declared lining gives `head_mm` and
 `flight_mm`. `past_line: true` says the stair or the void over it goes more than 1 mm past that line
-(`W_STAIR_PAST_ROOF`). A stair two roofs stand over, or one some of which no single roof covers, reads
+(`W_STAIR_PAST_ROOF`), and `past_mm` how far the farther of the two goes, to 0.001 mm (past two lines, the
+greater distance). A stair under a roof with no planes (an eaves outline), of its storey or one between, that
+keeps a lower storey's roof from it has no `under_roof` but `"under_roof_omitted": "roof-outline"`, the reason
+the headroom fact gives a room there. A stair two roofs stand over, or one some of which no single roof covers, reads
 `{ "omitted": "overlapping-ceilings" }` or `{ "omitted": "partly-uncovered" }`, and past the step budget
 `{ "omitted": "budget" }`. At that budget's edge `lint` and `describe` can part: `lint` reads the roofs and the
 stairs under a meter each, `describe` both under one, so one can finish where the other stops. The head figure is
@@ -1447,6 +1451,25 @@ never reported as zeros. On the 6 m × 4 m test room of the sloped-ceiling desig
 0.50 m kneewall) the bands are 12, 8 and 4 m² with lines 0.50 m and 1.50 m in from each long wall;
 raising the lining 0.50 m gives 16, 8 and 0 m².
 
+### A wing's roof against the main roof
+
+Where two `roof overhang`s of one storey declare their planes and the wing's wall ring shares more than
+1 mm of centreline with the main one, the core works out the two valleys: the lines where the declared planes have the same
+height. In the strip the wing's wall centrelines run on in, the ceiling is the higher of the two
+linings, so floor near the main eaves can move to a higher band. The 2.00 m line then turns at the
+strip's side, where the wing's lining stands above the main one. Each roof is read as declared when:
+
+- the wing's ridge is as high as the main ridge or higher, or its eaves run under the main eaves;
+- a valley would end outside the main roof's face, for example past its verge, or cross a courtyard in it;
+- a third roof stands over the junction, or the parts two wings take from the main roof overlap;
+- (the linings only) either roof has no `ceiling`, or the wing's lining is still the
+  higher one where the main lining ends, on any part of the strip: at the main ridge, the far wall, or the
+  wall of a recess or a courtyard.
+
+A roof carried up to an attic is still read without valleys. `roofValleys(ir)` gives the lines and both roofs'
+surfaces for one storey of `resolvePlan()`; `RRoof.surfaces` stays as declared. If the storey runs out of steps, the
+result has `budget: true` and no meeting.
+
 ### An attic under a lower storey's roof
 
 A `roof overhang` whose roof and lining patches are all axis-aligned rectangles can also serve as
@@ -1468,7 +1491,7 @@ the room writes its `height` (its own, or the plan's); over the 3000 mm default 
   storey's flat ceiling with `clear <mm>` on its `level` instead of the roof's `flat <mm>`.
 - **Which rooms.** The search is per room: its own storey first, then each storey below, and the first
   with a roof over the room settles it. A roof marked `status demolish` does not count. An `overhang` counts by its wall ring, not by its eaves, and a
-  `polygon` only when it covers the whole room. So an upper storey that writes a roof of its own reads
+  `polygon` only when it covers the whole room, by itself or together with others of its storey. So an upper storey that writes a roof of its own reads
   that one: `no-lining` when its planes declare no lining, and `roof-outline` when it has no planes at all
   (an eaves outline) while a lower storey's roof would otherwise be read; with the overlay on,
   `W_HEADROOM_NOT_DRAWN` names that statement. `roof-outline` is given only where the room would
@@ -1579,7 +1602,8 @@ NOTES…) at the row's top, or, on a page with no table, where the row would sta
 of anything already there (a label pinned below the building). With it on, only the table, the page's
 size, its background and the area-basis footer at the page's foot change (owner ruling RM-D251); the
 ROOM SCHEDULE, every other table and everything else is byte-identical. A table that would reach past
-the model range (±33,554,432 mm, the bound of `E_OUT_OF_RANGE`) is not drawn. In DXF it sits on the layer `A-AREA-WOFL`, its
+the model range (±33,554,432 mm) is an `E_OUT_OF_RANGE` error, and nothing is drawn: move the plan nearer the origin,
+or compile it without the overlay. In DXF it sits on the layer `A-AREA-WOFL`, its
 entities and layer row numbered after every other, and in PDF it is drawn last (owner ruling RM-D241,
 as for the headroom lines). `describe()` and `lint()` never learn the option, and without it every
 output is byte-identical.
@@ -1604,11 +1628,49 @@ rows above. The main sections are listed below.
 | Part | Meaning |
 |------|---------|
 | `lets` | the bound names whose binding changed (a `let` anywhere, a `for` variable's range, the argument a component parameter is given), and those whose binding reads one (`reads`); `before`/`after` are the `let`'s text as written when there is one |
-| `changed[]` | every element that changed: rooms, openings and walls as `diffPlans` classifies them (`moved`, `resized`, `rehosted`, `rethickened`, `relabeled`, `added`, `removed`); other kinds, and a door that slid along a wall that did not move, from their resolved position (`moved`, `resized`, `changed`). Elements pair by id. Furniture with no written id pairs by its statement and then its geometry (see the limits below). `id` is the after side's, and a `removed` row's is the before side's |
+| `changed[]` | every element that changed: rooms, openings and walls as `diffPlans` classifies them (`moved`, `resized`, `rehosted`, `rethickened`, `relabeled`, `added`, `removed`); other kinds, and a door that slid along a wall that did not move, from their resolved position (`moved`, `resized`, `changed`). Elements pair by id. A wall from `walls from rooms` whose rooms were renamed pairs by its centreline. Furniture with no written id pairs by its statement and then its geometry (see the limits below). Roofs and roof windows pair by their geometry, so one written ahead of the others is the only row. `id` is the after side's, and a `removed` row's is the before side's |
 | `changed[].why` | the chain from the element back to what changed first: each step names the dependency it followed (`on`, `host`, `axis`, `param` (a name the element or its `place … at` reads), and `joins` for a re-hosted opening only: a room whose change moved the spaces it joins) and how that dependency changed. Where several dependencies changed, the chain takes the first, in that edge order and then by id in code-unit order, that leads to a root, else the first that changed: an order, not a judgement of which cause mattered most. `root` says how the chain ends: `let` (a binding's text changed), `edited` (that element's own statement changed), `axis`, or `unexplained` (no recorded dependency reaches a change) |
-| `held[]` | elements that did not change although a dependency did (`because`): the "should it have followed?" signal. A relabel never makes a dependant held, and an element that moved at all, even within `diffPlans`' 10 mm tolerance, is not held. A wall or piece that lay on a room edge (its before-side `contacts`) is held when that edge's line moved and the element still stands exactly on the line it lay on: the step is `via: "contact"`, named as the datum (`a.right`), with `contact: { room, edge, axis, stayed_mm, moved_to_mm, gap_mm }`. An edge that only grew or shrank along its own line has not moved; a wall `diffPlans` calls `moved` or `resized` is under `changed`, so it is never held. One line per held row; edges that moved to the same line share it (`a.right / b.left`). When the before side's contacts were truncated, `contacts_truncated: true` and a note under Held say `held` may be incomplete |
+| `held[]` | elements that did not change although a dependency did (`because`): the "should it have followed?" signal. A relabel never makes a dependant held, and an element that moved at all, even within `diffPlans`' 10 mm tolerance, is not held. A wall or piece that lay on a room edge (its before-side `contacts`) is held when that edge's line moved and the element still stands exactly on the line it lay on: the step is `via: "contact"`, named as the datum (`a.right`), with `contact: { room, edge, axis, stayed_mm, moved_to_mm, gap_mm }`. An edge that only grew or shrank along its own line has not moved; a wall `diffPlans` calls `moved` or `resized` is under `changed`, so it is never held. A derived wall whose own name changed is not listed here either, even when it stayed while a room beside it was resized. One line per held row; edges that moved to the same line share it (`a.right / b.left`). When the before side's contacts were truncated, `contacts_truncated: true` and a note under Held say `held` may be incomplete |
 | `diagnostics` | `broke` (only after), `healed` (only before) and `unchanged_count`, matched by code, element (for furniture with no written id, its statement) and storey over the compile and lint diagnostics of both sides |
 | `id_deltas` | optional translation of automatic ids on every storey, described below |
+| `roofs`, `roof_windows` | the roofs and roof windows that changed on **every storey**, each present only when it has a row: `diffPlans`' `roofs` and `roofWindows` entries as they are ([language reference](language-reference.md#comparing-two-plans--diffplans)), with the `level`. The report's text lists those above the lowest storey under `Roofs on other storeys`. `roofs_omitted: "budget"` means they were not compared |
+| `coverage` | on every report, the storeys each part above compared, described below |
+
+`coverage.storeys` gives each side's `level` numbers, lowest first (`[null]` for a plan without
+`level` blocks, `null` for a side that does not resolve). Each part then has a `status`:
+
+| `status` | What a storey with no row means |
+|---|---|
+| `compared` | on a storey in the part's `before` and `after`: compared, and the same as that part reads it (`not_read` names what it does not). On a storey in its `not_compared`: nothing is known |
+| `not_compared` | nothing is known: the comparison ran out of its step budget (`reason: "budget"`), or it pairs storeys by number and no number is on both sides (`"no_common_storey"`) |
+| `unresolved` | a side does not resolve, so nothing was compared. `diagnostics` still lists the errors only one side has, under `broke` for the after side and `healed` for the before side; one both share is in `unchanged_count` |
+
+The parts are `elements` (`changed`, `held`, `unknown` and `lock`; the lowest storey of each side),
+`totals` (the same storey), `roofs` (with `roof_windows`), `diagnostics` and `keeps` (every storey), and
+`id_deltas` (every storey both sides have). When the two lowest storeys have different numbers,
+`elements` names both: they were compared with each other. A side that does not parse returns only its
+diagnostics, with no `coverage`.
+
+An edit of only what `not_read` names has no row, though the storey was compared:
+
+| `not_read` | What an edit there leaves out |
+|---|---|
+| `elements` | of a wall, everything but its line, closure and thickness: `wall.category`, `wall.height`, `wall.material` (with its scale and angle), `wall.retaining`, `wall.status` (`existing` against `new`); `wall.demolished`, all of a wall marked `status demolish` (marking one is a `removed`); `wall.within_tolerance`, a line that moved 10 mm or less |
+| `roofs` | of a roof, everything but its outline, the directions its planes fall, its pitch and eaves (each side's where a gable's sides differ) and its highest point, and of a roof window everything but its host, place and size: `roof.ceiling`, `roof.edges` (the `edges` words, and how the planes they give divide the outline), `roof.status`; `roof.demolished`, all of one marked `status demolish`; `roof.within_tolerance`, 10 mm or 0.05° |
+
+`changed[]` also reads the roofs of the lowest storey, and shows those edits where it pairs a roof with
+itself. So when each side has one storey, with the same number, `roofs.not_read` is only
+`roof.demolished_one_side`: a roof or roof window already marked that only one side has.
+
+The text carries the section after `Changed` when a side has several storeys, when the two sides' storeys
+have different numbers, or when a budget ran out:
+
+```text
+Changed (0): none
+Storeys compared:
+  level 1 (NOT level 2): rooms, walls (line and thickness of those not demolished), openings, furniture and all other elements but roofs, held, locks, floor area totals
+  levels 1, 2: roofs and roof windows (outline, planes, place and size of those not demolished), diagnostics, keeps, automatic ids
+```
 
 Every element is named as `describe()` names it; a wall `walls from rooms` derived is named by its
 rooms (`the partition between "a" and "b"`), an `open between` opening by its clause, never by an
@@ -1714,7 +1776,9 @@ partial list replacement or several coordinates edited together can stay undecid
   says the first bed moved 5,200 mm and the second was removed. An id written in the component
   would repeat (`E_DUP_ID`); `place` the component instead, whose instances keep the calls apart.
 - **Only the lowest storey** contributes to `changed[]` and `held[]`, as in the top-level
-  facts of `describe()`. Diagnostics and `id_deltas` cover every storey.
+  facts of `describe()`. Diagnostics, `id_deltas`, `roofs` and `roof_windows` cover every storey.
+  So `Changed (0): none` on a multi-storey plan says nothing about an upper storey's rooms, walls,
+  openings or furniture. `coverage` and the text's `Storeys compared:` say so in the report itself.
 - **A bound name is one entry** however many places bind it: a component-local `let`, a loop
   variable and a top-level `let` of the same name are not told apart, and a name that reads a
   changed one counts as changed even when its value did not (PS4.7). A component parameter an
@@ -1804,19 +1868,33 @@ room most of whose floor is inside walls: with no closed shell around it, it say
 measured exactly.
 
 `W_STAIR_PAST_ROOF` fires when a stair that arrives on the storey, or the `void` over it, goes more than
-1 mm past that same line: one finding for the stair and its void, and no fix. Otherwise `W_STAIR_HEADROOM_LOW`
+1 mm past that same line: one finding for the stair and its void, which says how far past, and no fix. Otherwise `W_STAIR_HEADROOM_LOW`
 fires when the roof itself is below the ruleset's `stairHeadroomMm` at the stair's head: 2000 mm by default
 (Approved Document K (2013) 1.11 and Diagram 1.3), 2032 mm under `us-residential-advisory` (IRC (2021)
-R311.7.2), `null` to turn it off. It prints the head figure of `under_roof` (`describe --facts stairs`), the
-headroom there, which that fact caps at the storey's clear height; the rule judges the roof before the cap, so a
+R311.7.2), `null` to turn it off. Only a library call sets another figure,
+`lint(source, { ruleset: { stairHeadroomMm: 1800 } })`: `archlang lint` takes a profile's figure and no other. Where
+the roof is below the limit everywhere inside the wall centrelines, no move under it helps: the message gives its
+greatest height there (a mono-pitch roof is higher still at its outer edge) and the hint asks for a higher roof
+instead, by the clauses that shape the surface that was read. With no declared lining those are the roof's `pitch`
+and `eaves`. A lining is shaped by its `ceiling`, its `slope` (the roof's `pitch` where it writes none) and its `flat`
+where it has one, never by `eaves`. One of them alone may not be enough: a `flat` must stay below the lining's peak, and
+a higher one does nothing for a head whose edge is under the slope. A lining must also stay under the roof's outer
+planes. One that does not reach above the floor is not read until it does. The warning gives the headroom at the
+head, which `under_roof` (`describe --facts stairs`) gives too, capped at the storey's clear height. The warning writes it in hundredths of a millimetre, always as a
+figure under the limit, or only as less than the limit where no hundredth says it truly; the fact is to the
+nearest 0.001 mm, so an `at_most` figure can be up to 0.0005 mm under the height read. The rule judges the roof before the cap, so a
 low ceiling alone is the clear-height rules' to report. Under a roof 2553.20 mm over a stair's head, an attic
 2100 mm high under a 220 mm slab reads 1880 mm in `under_roof`, and no warning is given. Under a roof with no declared lining
 the height is an upper limit, so a figure under the limit is under it for certain; a figure over it says
 nothing, and nothing is said. The headroom over the flight on the storey it climbs from is not read here.
 
 `W_ROOF_CONFLICT` points to the second of two roofs on the same storey that follow the same
-wall or trace the same outline and give different outer heights somewhere over their shared
-area. It compares roofs with matching `status`; a roof without one counts as `existing`. A different
+wall, or two walls drawn on one ring, or trace the same outline, and give different outer heights
+somewhere over their shared area. A later roof is reported once: the warning is on the first earlier roof
+it contradicts and says how many it contradicts in all. It compares roofs with matching `status`; a roof
+without one counts as `existing`. An `existing` roof beside a `new` one is not reported, on purpose. If the
+new roof takes the old one's place, mark the old one `demolish`: left `existing`, both stand when the work is
+done. A different
 starting corner, winding or extra point on a straight edge makes no difference. Two roofs
 can share a wall and have different overhangs. A wing that overlaps only part of the main
 roof is outside this check. The warning says which roof supplies a ceiling lining for
@@ -1825,9 +1903,18 @@ clear heights on this storey. A room where two linings overlap is omitted.
 `W_ROOM_PAST_ROOF` fires when a room has floor more than 1 mm past the 0 m line of
 [a lower storey's roof](#an-attic-under-a-lower-storeys-roof) that no other roof covers. It reports the
 room once and gives the coordinate of each such line. It reads the same roof as `describe --facts headroom`.
-A roof of the room's own storey over the whole room settles it. At a valley there is no line.
+A roof of the room's own storey over the whole room settles it. So does a roof of a storey between, even one
+wholly below this floor: the room then stands on that roof, as a top storey set back on a flat roof does, and the
+roof further down is not its ceiling. Two or more roofs of one storey that cover the room only together settle it
+too. At a valley there is no line.
 
 Beyond the line, `W_FLOOR_UNASSIGNED` counts the strip as assigned except where another roof covers it.
+Where the roofs of the room's own storey or of a storey between cover the whole strip, they settle it as they
+settle a room, however low they are. A roof over only part of it covers the floor it stands above and no more:
+where a dormer on the lower storey is itself below
+this floor, that floor has no headroom either, and both rules read it so. A roof on a wall ring is read inside the
+wall centrelines, so one that rises above this floor only over its overhang covers none of the strip. A `roof polygon` is read by its outer
+planes there; an outline with no planes covers all it is drawn over.
 For example, a dormer's `roof polygon` can be on the room's storey, on a storey between, or beside the
 main roof on the lower storey. The floor under the dormer still needs a room. Extend the attic over it
 or draw the bay as a separate room. Either clears both warnings for that floor, even when two roofs
@@ -1844,11 +1931,16 @@ The fix ends the room at the next whole millimetre inside the line, or the next 
 - cutting it would leave nothing, two pieces, less than `minPathClearWidthMm` (700 mm) between its own edges,
   less than its use's least area, or its pinned label outside, or a coarse `grid` would leave floor a person
   could stand on in no room;
+- the cuts offered on one walled face of the storey would together, with the floor already in no room, raise
+  `W_FLOOR_UNASSIGNED` there, by the share the rooms cover or by a piece a person could stand in: then none of
+  them is offered, since fixes are applied together. Nor is any where the storey's step budget has no room for
+  measuring that face; the warnings stay, and no room goes unread for it;
 - it is a bath or WC, whose new edge would have no wall;
 - a door, window, opening, stair (with its landing), void or piece of furniture stands on the removed floor or
   on its edge;
-- anything else on the storey takes its position from the room, including in a component called without `place`;
-- a plugin statement has no declared `reads`, so it may use the room's position without naming the room.
+- anything else on the storey takes its position from the room, including in a component called without `place` (one nothing calls is
+  not read);
+- a plugin statement, there or on the storey, has no declared `reads`, so it may use the room's position without naming the room.
 
 Walls, columns, outdoor surfaces and written `dim`s stay where they are. The fix does not measure the way
 left between the new edge and a piece of furniture, nor the areas and widths a residential-advisory profile
@@ -1866,18 +1958,38 @@ as a piece of exterior wall between the outermost wall ends that reach it:
   point) stops no more than 100 mm inside it. Along the line it may stand up to half the lower wall's thickness
   beyond the roof's ring. The 100 mm are the rule's own, for eaves and a pitch measured on site: `wallGapMm`
   does not change them.
-- The gaps are dropped only when the walls and those lines leave no room of the storey outside. A missing gable,
-  a hole in one, an open annex, or a room that runs on past the line keeps every warning.
+- The gaps are dropped only when the walls and those lines leave no room of the storey outside. With a hole in a
+  gable, an open annex, or a room that runs on past the line, the roof drops nothing: the warnings are those the
+  walls give without it. The roof never adds one.
 - A line is read only where its roof is the ceiling of the rooms over its ring, and not where another roof stands
   over the floor at the line (a dormer may be open there), or where a storey's `height` is not written.
 - The line is broken where open-air ground, an `outdoor` surface or a room open to the sky, reaches it or comes
-  within 100 mm of it. A balcony cut into the roof there keeps every warning until exterior walls round it run out
-  to the line. One set further back does not break the line, so its sides are not checked.
+  within 100 mm of it. Over a balcony cut into the roof there, no warning is dropped until exterior walls round it run
+  out to the line. One set further back does not break the line, so its sides are not checked.
 
 So gables may be written to the line or full width, as on the storey below. A warning that stays because an
-end stops short of its nearest line gives the distance: "the end at (0, 2552) stops 1000.3 mm inside it". Only this warning reads the line as a wall:
+end stops short of its nearest line gives the distance when the wall as drawn stops no more than 1000 mm inside it:
+"the end at (0, 2552) stops 1000.3 mm inside it", measured from the wall's last point. An end further in is given
+none, and neither is the edge of a hole where the wall runs away from the line. Only this warning reads the line as a wall:
 `describe()` still says `no-closed-exterior-ring`, and no area changes. A budget that runs out
-(`roof-line-budget`, `enclosure-budget`) is a coverage skip, and then every warning stays.
+(`roof-line-budget`, `enclosure-budget`) is a coverage skip, and then no warning is dropped.
+
+**No warning does not mean the storey is closed.** The check pairs the free ends of exterior walls that could
+make a ring. Exterior walls that all lie on one straight line could not, as a lean-to's wall or a boundary wall
+could not, so when a whole gable is missing and the other, a straight one, is the only exterior wall left, there is no gap to
+report, with the roof or without it. With an exterior cross wall beside it, or short returns at its ends, the walls are not on
+one line, and the check warns. A wall that is not written leaves nothing behind that tells it from one left out on purpose. The
+attic of issue #1733 beside a wing, its gables 3940 mm long:
+
+| Exterior walls written | Warnings without the roof | With the roof |
+|---|---|---|
+| both gables | 2 | 0: the roof closes the two gaps |
+| one straight gable, the other missing | 0: no gap to pair | 0: nothing for the roof to drop |
+| both, with a 900 mm hole in one | 2 | 2 |
+| both, one end 1000 mm shorter | 2 | 2: that end is 1258.3 mm inside the line, too far for a distance to be given |
+
+`describe()` reads `no-closed-exterior-ring` in every row, since it counts written walls alone. Where a gable
+could be missing, look at the drawing or list the storey's exterior walls.
 
 `W_WALL_OUTSIDE_SHELL` measures a partition or interior wall against the outer face of the
 closed exterior shell on its storey. If either drawn end of any exterior wall with a
@@ -2037,10 +2149,13 @@ label, as in every lint message. The reasons:
 | `roof-junction` | opening checks | an opening's `head` is above one roof's plane but not settled by it: another roof stands over the opening and disagrees or declares no plane, or the opening leads into a wing, or stands in the wing's own wall, whose junction with that roof is not declared |
 | `curved-opening-host` | opening checks | an opening that writes a `head` stands on a curved wall, on a storey whose roofs declare planes |
 | `slope-budget` | opening checks | comparing the storey's written heads with its roof planes would pass the step budget, so the openings not yet compared are not judged |
+| `no-storey-height` | stair checks | the plan writes no height anywhere, so `W_STAIR_TOO_STEEP` and `W_STAIR_RISER_TOO_HIGH` do not judge a stair against a storey height nobody stated |
+| `stair-budget` | stair checks | measuring the storey's stairs against its doors, walls and furniture, or the walk between two flights, would pass the counted work limit, so the stair rule that asked does not judge them |
+| `roof-outline` | stair checks | a stair arrives under a roof with no planes (an eaves outline), of its storey or one between, that keeps a lower storey's roof from it: `W_STAIR_PAST_ROOF` and `W_STAIR_HEADROOM_LOW` do not judge it. `describe --facts stairs` and `--facts headroom` give the same reason |
 | `roof-conflict-budget` | enclosure checks | the step budget ran out while comparing roofs on this storey. Warnings already proved stand and the remaining pairs are unchecked |
 | `curved-room-under-roof` | enclosure checks | a round room, or one with a curved edge, stands under the roof of a storey below that meets its floor: `W_ROOM_PAST_ROOF` does not measure how far past the line it goes |
 | `overlapping-roofs` | enclosure checks | two roofs of one storey below stand over the same floor of a room, so which of them is its ceiling is not known and `W_ROOM_PAST_ROOF` judges neither |
-| `roof-line-budget` | enclosure checks | reading the roofs of the storeys below against this floor, or the rooms against their lines, passed the step budget: `W_ROOM_PAST_ROOF` does not judge the rooms not yet read, `W_FLOOR_UNASSIGNED` nothing on the storey when the roofs themselves passed it, and `W_EXTERIOR_RING_OPEN` keeps every warning; filed by the stair checks too, when the stairs under those roofs were not read |
+| `roof-line-budget` | enclosure checks | reading the roofs of the storeys below against this floor, or the rooms against their lines, passed the step budget: `W_ROOM_PAST_ROOF` does not judge the rooms not yet read, `W_FLOOR_UNASSIGNED` nothing on the storey when the roofs themselves passed it, and `W_EXTERIOR_RING_OPEN` drops no warning; filed by the stair checks too, when the stairs under those roofs were not read |
 | `stair-roof-unclear` | stair checks | a stair arrives where two roofs of the storeys below stand over it, or some of it has no single roof over it (outside the roof's ring, by another roof's eaves, or under another roof): `W_STAIR_PAST_ROOF` and `W_STAIR_HEADROOM_LOW` do not judge it |
 
 Two more reasons are reserved for families that do not exist yet: `no-brief` and
