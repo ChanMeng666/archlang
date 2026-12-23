@@ -968,9 +968,16 @@ function openRoofs(
       };
       /** Why a window goes, and its hole with it: the chimney stands there. */
       const struck = new Map<Light, string>();
+      /** The closed ones that stand in a window that is built. */
+      const closed = new Set<Chimney>();
       for (const w of windows)
         if (rings.some((h) => meets(w, h))) struck.set(w, "a chimney passes through it");
-        else if (stacks.some((h) => standsIn(w, h))) struck.set(w, "a chimney stands in it");
+        else {
+          const inIt = stacks.find((h) => standsIn(w, h));
+          if (!inIt) continue;
+          struck.set(w, "a chimney stands in it");
+          if (!w.row) closed.add(inIt);
+        }
       for (const { level, wall, reason } of stacks)
         if (reason)
           ledger.push({
@@ -1021,20 +1028,19 @@ function openRoofs(
         }
       }
       // The roof keeps its windows: one with a closed stack in it is as wrong as before, and the row says so.
-      for (const h of failed && lost ? stacks : [])
-        if (windows.some((w) => !w.row && standsIn(w, h)))
-          ledger.push({
-            kind: "roof",
-            id: r.id,
-            field: `opening(L${lv.level})`,
-            value: {
-              level: h.level,
-              wall: h.wall,
-              reason: "it stands in a roof window, and the roof could not be cut again",
-            },
-            provenance: "derived",
-            rule: "roof-chimney-cut-unresolved",
-          });
+      for (const h of failed ? closed : [])
+        ledger.push({
+          kind: "roof",
+          id: r.id,
+          field: `opening(L${lv.level})`,
+          value: {
+            level: h.level,
+            wall: h.wall,
+            reason: "it stands in a roof window, and the roof could not be cut again",
+          },
+          provenance: "derived",
+          rule: "roof-chimney-cut-unresolved",
+        });
       if (!failed) changed.set(`L${lv.level}/roof:${r.id}`, new Map(parts.map((p) => [p.part, p.shells])));
       for (const { level, wall } of rings)
         ledger.push({

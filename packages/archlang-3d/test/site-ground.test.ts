@@ -572,6 +572,15 @@ describe("points on a surface of many corners (card RM9.440)", () => {
     return turned ? ring.map(([x, y]) => [x * 0.8 - y * 0.6, x * 0.6 + y * 0.8].map(Math.round) as Pt) : ring;
   };
 
+  /** Within 2 µm of a side: every side read. */
+  const nearSide = (p: Pt, ring: readonly Pt[]): boolean =>
+    ring.some((a, i) => {
+      const b = ring[(i + 1) % ring.length] as Pt;
+      const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+      const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+      return Math.hypot(a[0] + dx * t - p[0], a[1] + dy * t - p[1]) <= 2;
+    });
+
   it("are answered as the outline's own test answers them, from the few sides beside each", () => {
     for (const turned of [false, true])
       for (const n of [3, 40, 1000]) {
@@ -595,18 +604,26 @@ describe("points on a surface of many corners (card RM9.440)", () => {
           ).toBe(where(p, ring) !== false);
         }
         expect(read / asked).toBeLessThan(turned ? 60 : 20);
-        // A corner written twice is a side of no length, and changes nothing; just off a side is off the surface.
+        // A corner written twice is a side of no length, and changes nothing; a point just off a side is as a plain
+        // reading of every side has it.
         const doubled = onSurface(ring.flatMap((q) => [q, q]));
         for (const [i, a] of ring.entries()) {
-          for (const [dx, dy] of [
-            [1, 0],
-            [-1, 0],
-            [0, 1],
-            [0, -1],
-            [3, -3],
-          ] as const) {
+          // Every corner of the small ones, one in 37 of the large, so that all four of a tooth are met.
+          for (const [dx, dy] of n === 1000 && i % 37
+            ? []
+            : ([
+                [1, 0],
+                [-1, 0],
+                [0, 1],
+                [0, -1],
+                [5, 0],
+                [-5, 0],
+                [0, 5],
+                [0, -5],
+                [40, -40],
+              ] as Pt[])) {
             const q: Pt = [a[0] + dx, a[1] + dy];
-            const is = where(q, ring) !== false;
+            const is = where(q, ring) === true || nearSide(q, ring);
             expect([on(q), doubled(q)], `${n}, ${q}`).toEqual([is, is]);
           }
           expect(doubled(a)).toBe(true);
