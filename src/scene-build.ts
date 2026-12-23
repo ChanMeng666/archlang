@@ -78,7 +78,7 @@ import { roomAreaMm2, roomCorners, roomRing } from "./geometry/room-ring.js";
 import { CHAIN_BASE, CHAIN_STEP, DIM_TEXT_GAP, drawingBounds, renderSizes } from "./sheet.js";
 import { textWidth } from "./text-metrics.js";
 import { type Box, boxesMeet, type TextBox, textBox } from "./text-layout.js";
-import { dimTextPrim, mkDim, synthCurveDims } from "./elements/dim.js";
+import { curveOnSheet, dimTextPrim, mkDim, synthCurveDims } from "./elements/dim.js";
 import type { LabelGroup } from "./label-placement.js";
 import type { ElementNodes } from "./label-fit.js";
 import {
@@ -1437,7 +1437,8 @@ export function drawScene(
   const primaried = new Set<string>();
   /** How many unnamed rooms have been seen, so the next one can be told from them. */
   let unnamedRooms = 0;
-  for (const el of renderOrder(ir.elements)) {
+  for (const item of renderOrder(ir.elements)) {
+    const el = item.kind === "dim" ? curveOnSheet(item, wording) : item;
     if (el.kind === "wall") continue;
     const def = registry.byKind.get(el.kind);
     if (!def) continue;

@@ -1,6 +1,8 @@
 /** `dim [faces|clear] (x,y)->(x,y) [offset N] [text "…"]` — dimension line with ticks + length,
  *  or `dim radius <wallId> [segment <n>]` / `dim diameter <roomId>` — a GB/T curve call-out
- *  whose geometry and text are DERIVED from the referenced element.
+ *  whose geometry and text are DERIVED from the referenced element unless text is overridden.
+ *  A written call-out shares an automatic one only on the same storey, in the same instance,
+ *  with the same target, segment, ordered stations, text and text side, at zero offset.
  *  The step meter charges one step per resolved curve target and one per matching key
  *  plus the lengths of its target ID, instance path and text, before key construction.
  *  Fitting a `paper` sheet runs under the meter; the drawing passes make the same keys outside it. */
@@ -20,7 +22,7 @@ import { printDoc } from "../doc.js";
 import { statementText } from "../statement-print.js";
 import { reprint } from "./reprint.js";
 import { fmt2 } from "../num-format.js";
-import { sheetText } from "../sheet-text.js";
+import { type SheetText, sheetText } from "../sheet-text.js";
 import { parseSegmentSelect, segmentSelectText } from "../segment-select.js";
 import { DIM_TEXT_GAP, textWidth } from "../text-metrics.js";
 
@@ -331,7 +333,7 @@ export const dim: ElementDef = {
     const from = ctx.evalPt(n.from);
     const to = ctx.evalPt(n.to);
     const measured = n.curve && measureCurve(n, ctx);
-    const r = measured ?? mkDim(from, to, 0);
+    const r: SheetDim = measured ?? mkDim(from, to, 0);
     if (n.ref) {
       const dir = unit(sub(to, from));
       // Each endpoint is pushed along the measurement axis, AWAY from the other one.
@@ -358,7 +360,10 @@ export const dim: ElementDef = {
     r.id = ctx.id;
     // Fold negative zero and let explicit text override a curve's derived value.
     r.offset = evaluateIn(ctx, n.offset) + 0;
-    if (n.text !== undefined) r.text = ctx.evalStr(n.text);
+    if (n.text !== undefined) {
+      r.text = ctx.evalStr(n.text);
+      if (r._curve) r._curveTextOverride = true;
+    }
     r.span = n.span;
     if (measured === null) return r;
     // Carried for the `W_DIM_INSIDE` lint fix (which sees the IR, not the AST):
@@ -536,6 +541,17 @@ function diameterDim({ c, r }: NonNullable<RRoom["circle"]>, fmt: (n: number) =>
   return mkDim({ x: c.x - r, y: c.y }, { x: c.x + r, y: c.y }, 0, diameterText(r, fmt));
 }
 
+// _textSpan only records a plain literal. Interpolated text is just as much the author's.
+type SheetDim = RDim & { _curveTextOverride?: true };
+
+/** Keep the measured text in the model. Only a derived figure takes the sheet decimal mark,
+ * before matching, measuring ink or drawing the dimension and its CAD part. */
+export function curveOnSheet(dm: SheetDim, wording: SheetText): RDim {
+  if (!dm._curve || dm._curveTextOverride || dm.text === undefined) return dm;
+  const text = wording.num(dm.text);
+  return text === dm.text ? dm : { ...dm, text };
+}
+
 /** One storey at a time. No segment means a room diameter. A literal two-point dim has no such target. */
 function curveKey(dm: RDim, instance: string | undefined, target: string, segment?: number): string {
   chargeSteps(1 + target.length + (instance?.length ?? 0) + (dm.text?.length ?? 0));
@@ -553,24 +569,25 @@ const sameStation = (a: Point, b: Point): boolean => Math.abs(a.x - b.x) < 0.01 
  * One `R<r>` leader per distinct arc edge, drawn from the centre out to the arc's
  * midpoint (so it reads as the radius it measures), and one `phi<d>` across every circular
  * room through its centre. Deduplicated by (centre, radius) so a full circle written as
- * two semicircles gets ONE call-out, not two. Presentation only — like every other
- * `dims auto` chain it never touches the IR, `describe()` or `lint()`, and a plan with no
- * curve emits nothing here.
+ * two semicircles gets one call-out. The shared line still counts for sheet fit and
+ * annotation lint. A mirrored written figure has its text on the opposite side and stays.
  */
 export function synthCurveDims(
   ir: { walls: readonly RWall[]; elements: readonly ResolvedElement[]; sheetText?: SheetTextNode },
   dims: RDim[],
   keepShared = false,
 ): void {
-  const { mm } = sheetText(ir.sheetText?.entries);
+  const wording = sheetText(ir.sheetText?.entries);
+  const { mm } = wording;
   // Index only possible matches. Auto call-outs have zero offset and the unreflected
   // text side. Missing provenance (e.g. literal points from Plan JSON) keeps both.
   let written: Map<string, RDim> | undefined;
   for (const el of ir.elements) {
     if (el.kind !== "dim" || !el._curve || el.offset !== 0 || el._mirror) continue;
-    const key = curveKey(el, el._instance, el._curve.target, el._curve.segment);
+    const drawn = curveOnSheet(el, wording);
+    const key = curveKey(drawn, el._instance, el._curve.target, el._curve.segment);
     written ??= new Map();
-    written.set(key, el);
+    written.set(key, drawn);
   }
   function emit(dm: RDim, target?: RWall | RRoom, segment?: number): void {
     let match = target && written?.get(curveKey(dm, target._instance, target.id, segment));
