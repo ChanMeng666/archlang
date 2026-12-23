@@ -76,6 +76,26 @@ suite("the ring closed by the roof", () => {
     expect(open === 0 || open === bare).toBe(true);
   });
 
+  it("under a room that stands on roofs of a storey between, alone or together, the roof further down closes nothing", () => {
+    const on = (roofs: string) =>
+      edited(
+        atticOf(gable(0, 1552, 5448), gable(9000, 1552, 5448), ROOM),
+        ["height 2570 slab 250", "height 2170 slab 250"],
+        [
+          "  level 3 ",
+          `  level 3 "Mid" height 400 slab 200 {\n    room id=mid at (0,3000) size 9000x1000\n${roofs}  }\n  level 4 `,
+        ],
+      );
+    // 172.2 at the most, under the 400 of its storey.
+    const deck = (x0: number, x1: number) =>
+      `    roof polygon (${x0},0) (${x1},0) (${x1},7000) (${x0},7000) rise down pitch 1 eaves 50\n`;
+    expect(of(on(""))).toEqual([]);
+    expect(of(on(deck(0, 4500)))).toEqual([]);
+    const whole = of(on(deck(0, 9000)));
+    expect(whole.length).toBeGreaterThan(0);
+    expect(of(on(deck(0, 4500) + deck(4500, 9000))).map((d) => d.message)).toEqual(whole.map((d) => d.message));
+  });
+
   const FRAMES = [0, 90, 180, 270].flatMap((r) => [false, true].map((m) => [r as 0 | 90 | 180 | 270, m] as const));
   it.each(FRAMES)(
     "every row placed at rotate %d, mirror %s: the same gaps, at the same distances",
