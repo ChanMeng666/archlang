@@ -4,7 +4,7 @@
  * content is present. Four facts the resolved plan keeps only in underscore fields come from the
  * core's other public outputs, and only for a plan that needs them: a reflected piece's `mirror`
  * (Plan JSON, `mirroredIds`), a reflected sliding door's (its drawing, `mirroredDoors`), a storey's `slab`
- * (`describe()`, `authoredSlabs`) and the wall a flat `roof overhang` follows (`describe()`, `followedWalls`). A plan the
+ * (`describe()`, `authoredSlabs`) and the wall a flat `roof overhang` or a joined wing's follows (`describe()`, `followedWalls`). A plan the
  * core does not resolve, or one with nothing to raise, is refused with a code and the reason;
  * nothing is guessed.
  */
@@ -130,7 +130,8 @@ export function followsWall(plan: PlanNode | undefined, storeys: readonly Storey
  * (card RM9.417), read from the core's public `describe()` (`depends`: a roof's `hostWallId`, the wall the
  * plan names or the core infers). The resolved plan's own copy is an underscore field, outside the core's
  * promise (ADR 0031), so it is not read, and the roof's ring alone cannot tell: it may run parallel to more
- * walls than one. A `roof polygon` follows none. Called only where {@link followsWall} says so.
+ * walls than one. A `roof polygon` follows none. Called only where {@link followsWall} says so
+ * or a wing's roof, always a `roof overhang`, meets a main one.
  */
 export function followedWalls(
   source: string,
@@ -284,12 +285,17 @@ export function adaptPlan(source: string, opts: AdaptOptions = {}): AdaptResult 
   const carriedRoofs = (core as Partial<typeof core>).carriedRoofs;
   const carried =
     storeys.length > 1 && typeof carriedRoofs === "function" ? carriedRoofs(storeys.map((s) => s.ir)) : [];
+  // Where a wing's roof meets the main one (card RM9.314), feature-detected too: a core that cannot say leaves
+  // each roof as the plan declares it, one passing through the other.
+  const roofValleys = (core as Partial<typeof core>).roofValleys;
+  const valleys = typeof roofValleys === "function" ? storeys.map((s) => roofValleys(s.ir)) : undefined;
   const joints: Array<MixedHeightJoint & { level: number }> = [];
   const scene = assembleScene(
     storeys,
     {
       coreVersion: opts.coreVersion ?? "unknown",
       ...(carried.length > 0 ? { carried } : {}),
+      ...(valleys ? { valleys } : {}),
       readHeadroom: () =>
         core.describe(source, { world: opts.world, facts: ["headroom"] }).levels?.map((l) => l.headroom),
       ...(opts.curveTolMm !== undefined ? { curveTolMm: opts.curveTolMm } : {}),
@@ -302,7 +308,7 @@ export function adaptPlan(source: string, opts: AdaptOptions = {}): AdaptResult 
           }
         : {}),
       heightAuthored: writtenHeights(res.plan ?? undefined),
-      ...(followsWall(res.plan ?? undefined, storeys)
+      ...(valleys?.some((v) => v.meetings.length > 0) || followsWall(res.plan ?? undefined, storeys)
         ? {
             roofWalls: followedWalls(
               source,

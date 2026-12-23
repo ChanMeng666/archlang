@@ -81,7 +81,9 @@
  *   them (card RM9.77, `roof.ts`): each a slab whose top is the declared plane, 150 mm thick measured
  *   vertically (`roof:<id>:plane-<i>`), with a board along its eaves (`roof:<id>:fascia`) and its
  *   verges (`roof:<id>:verge`) and none where it dies into a wall. The outer face of a closed chimney
- *   opens both slab and boards (`roof-opened-for-chimney`). A roof without planes is a 150 mm
+ *   opens both slab and boards (`roof-opened-for-chimney`). Where a wing's roof meets the main one the
+ *   planes end at the core's valleys (card RM9.314), and a board closes the main roof's end under the
+ *   wing's eaves (`roof:<id>:cheek`, `roof-cheek-board-default`). A roof without planes is a 150 mm
  *   flat slab on its ring, at the height of what carries it (`flat-roof.ts`, card RM9.417): the wall a
  *   `roof overhang` follows; for a `roof polygon` the storey height over a column or a wall without a
  *   `height` of its own, else the height the greatest length of wall under it has. Where the top
@@ -170,10 +172,12 @@ import {
   wallFollows,
   RoofCuts,
   roofField,
+  cheekBoards,
   isRoofWindow,
   type RoofLight,
   roofLight,
   roofParts,
+  type StoreyOver,
   thinStrip,
   type Underside,
 } from "./roof.js";
@@ -819,7 +823,8 @@ function openRoofs(
     if (n.kind !== "roof" || !n.part) return true;
     if (isRoofWindow(n)) return !gone.has(`L${n.level}/roof:${n.id}`);
     const parts = changed.get(`L${n.level}/roof:${n.id}`);
-    if (!parts) return true;
+    // The boards under a wing's eaves are not the slab's own parts, and no chimney opens them.
+    if (!parts || n.part === "cheek") return true;
     const shells = parts.get(n.part);
     if (!shells?.length) return false;
     if ("why" in n) n.shells = shells.length;
@@ -833,6 +838,23 @@ function openRoofs(
   };
   update(nodes);
   if (sink) update(sink.leftOut);
+}
+
+/** The storey above as the boards under a wing's eaves meet it (card RM9.314). */
+function storeyOver(
+  above: Level,
+  levels: readonly Level[],
+  slab: readonly Polygon[],
+  bottom: number,
+  e: number,
+): StoreyOver {
+  const field = roofField(roofsOver(above, levels));
+  const top = above.elevation - e;
+  const walls = above.walls.map((w) => ({
+    plan: w.footprint,
+    ...(field && (w.followsRoof ?? wallFollows(field, w, w.footprint)) ? {} : { top: top + w.height }),
+  }));
+  return { slab, bottom, top, walls };
 }
 
 function levelNodes(
@@ -2299,7 +2321,7 @@ function levelNodes(
     if (opened?.failed) for (const l of lights) unlit(l.id, "the roof could not be cut there");
     const lit = opened && !opened.failed;
     if (lit) chimneys.opened.set(r.ring, lights);
-    const { parts, bare } = lit ? opened : roofParts(r, e);
+    const { parts, bare, edgesBare } = lit ? opened : roofParts(r, e);
     for (const p of parts) node("roof", r.id, i, p.shells, { form: r.form }, p.part);
     for (const l of lit ? lights : []) {
       // Of the roof's kind, so that whatever hides a roof hides its windows; `element` says what it is.
@@ -2321,6 +2343,38 @@ function levelNodes(
         rule: "roof-window-frame-default",
       });
     }
+    if (r.planes.some((p) => p.edges.includes("cheek"))) {
+      const walls = lv.walls.map((w) => ({
+        id: w.id,
+        plan: w.footprint,
+        ...(following.has(w.id) ? {} : { top: wallHeight.get(w.id) ?? w.height }),
+      }));
+      const { shells, left } = cheekBoards(
+        r,
+        lv.roofs.filter((o) => o !== r),
+        walls,
+        e,
+        above && storeyOver(above, levels, slabAbove, ceiling, e),
+      );
+      node("roof", r.id, i, shells, { form: r.form }, "cheek");
+      ledger.push({
+        kind: "roof",
+        id: r.id,
+        field: `cheeks(L${lv.level})`,
+        value: { thickness_mm: ROOF_BOARD_MM, ...(left > 0 ? { left_open: left } : {}) },
+        provenance: "default",
+        rule: "roof-cheek-board-default",
+      });
+    }
+    if (edgesBare > 0)
+      ledger.push({
+        kind: "roof",
+        id: r.id,
+        field: "edges_without_boards",
+        value: edgesBare,
+        provenance: "derived",
+        rule: "roof-strip-too-narrow-to-board",
+      });
     if (bare > 0)
       ledger.push({
         kind: "roof",
