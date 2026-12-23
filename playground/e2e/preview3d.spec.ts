@@ -48,7 +48,7 @@ const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 const LABEL =
   "Same source, plan and 3D preview. The 3D preview is extruded from the same .arch file by the separate archlang-3d package, and checked against the plan: every 3D element comes from the plan's elements, and every solid is closed.";
 const LIMITS =
-  "3D preview: walls, openings, floors, stairs, furniture, outdoor surfaces and fences in plain colours; the ground is the viewer's, not part of the building and not in the file; the viewer hides the roof until you show it, and it is pitched where the plan declares its slopes; no sections, elevations or BIM.";
+  "3D preview: walls, openings, floors, stairs, furniture, outdoor surfaces and fences in plain colours, and the terrain a plan writes; any other ground is the viewer's, not part of the building and not in the file; the viewer hides the roof until you show it, and it is pitched where the plan declares its slopes; no sections, elevations or BIM.";
 
 interface Handle {
   seek: (t: number) => void;
@@ -248,12 +248,49 @@ async function open3d(page: Page): Promise<void> {
 }
 
 test.describe("3D preview tab follows the editor", () => {
+  function sharedCamera(level: number | null) {
+    const shot = {
+      level,
+      view: { camera: "iso", storeys: "all" },
+      light: { mode: "Architectural", bearing: 295, hour: 14 },
+      eye: 1600,
+    };
+    return Buffer.from(JSON.stringify(shot)).toString("base64url");
+  }
+
+  test("a shared camera opens on its floor but cannot undo a later pick on reload", async ({ page }) => {
+    const src = readFileSync(new URL("../../examples/two-storey.arch", import.meta.url), "utf8");
+    const camera = sharedCamera(2);
+    await page.goto(`/${await shareHash(src)}&3d&camera=${camera}`);
+    await waitFor3d(page);
+    const preview = page.locator("#preview3d");
+    await expect(preview).toHaveAttribute("data-view", "L2", { timeout: 15_000 });
+    await expect.poll(() => new URL(page.url()).hash).toContain("level=2");
+    expect(new URL(page.url()).hash).toContain(`&camera=${camera}`);
+    await page.locator('#storeys [data-level="1"]').click();
+    await expect(preview).toHaveAttribute("data-view", "L1", { timeout: 15_000 });
+    await expect.poll(() => new URL(page.url()).hash).toMatch(/&level=1&3d$/);
+    await page.reload();
+    await waitFor3d(page);
+    await expect(preview).toHaveAttribute("data-view", "L1");
+    await expect(page.locator('#storeys [aria-pressed="true"]')).toHaveText("L1");
+  });
+
+  test("a later storey in the address wins over a camera saved on All", async ({ page }) => {
+    const src = readFileSync(new URL("../../examples/two-storey.arch", import.meta.url), "utf8");
+    const camera = sharedCamera(null);
+    await page.goto(`/${await shareHash(src)}&camera=${camera}&level=2&3d`);
+    await waitFor3d(page);
+    await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "L2");
+    await expect(page.locator('#storeys [aria-pressed="true"]')).toHaveText("L2");
+  });
+
   test("a Riverside link keeps the view flags, and All copies 3D without a storey", async ({ page }) => {
     const src = readFileSync(new URL("../../examples/showcase/riverside-house.arch", import.meta.url), "utf8");
     const hash = await shareHash(src);
     await page.goto(`/${hash}&level=2&3d&edit`);
     await waitFor3d(page);
-    expect(new URL(page.url()).hash).toBe(`${hash}&3d&edit`);
+    expect(new URL(page.url()).hash).toBe(`${hash}&level=2&3d&edit`);
     await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "L2");
     await page.locator("#tab-preview").click();
     await expect(page.locator('#storeys button[aria-pressed="true"]')).toHaveText("L2");
@@ -1759,28 +1796,67 @@ test.describe("3D draws only when someone can see it (card MP3)", () => {
         return (draw as (...b: unknown[]) => void).apply(this, a);
       } as typeof draw;
     });
-  /** The frames drawn in the next `ms`. */
+  /**
+   * The frames drawn in the next `ms`, and until the page has had `WINDOW_TICKS` animation frames of
+   * its own: on a slow machine a window by the clock alone can end before the loop's next turn, and
+   * "no frames" would say nothing. `ticks` falls short only if the page stops producing frames.
+   */
+  const WINDOW_TICKS = 5;
   const framesIn = (page: Page, ms: number) =>
-    page.evaluate(async (wait) => {
-      const w = window as Window & { __frames?: number };
-      const from = w.__frames ?? 0;
-      await new Promise((r) => setTimeout(r, wait));
-      return (w.__frames ?? 0) - from;
-    }, ms);
+    page.evaluate(
+      async ([wait, least]) => {
+        const w = window as Window & { __frames?: number };
+        const from = w.__frames ?? 0;
+        const start = performance.now();
+        let ticks = 0;
+        let raf = requestAnimationFrame(function tick() {
+          ticks += 1;
+          raf = requestAnimationFrame(tick);
+        });
+        do await new Promise((r) => setTimeout(r, 50));
+        while (performance.now() - start < wait || (ticks < least && performance.now() - start < 5000));
+        cancelAnimationFrame(raf);
+        return { frames: (w.__frames ?? 0) - from, ticks };
+      },
+      [ms, WINDOW_TICKS] as const,
+    );
+  /**
+   * Nobody sees the stage: once it has settled, not one frame in a second. The settling is real: the
+   * page learns that the canvas left the screen from an IntersectionObserver, which reports a frame
+   * or more after the fact, so the loop's requested frames still draw (25 to 50 ms on a fast machine,
+   * over 300 ms on a loaded one).
+   */
+  const expectStill = async (page: Page, message: string) => {
+    const still = { frames: 0, enough: true };
+    const windowOf = async (ms: number) => {
+      const { frames, ticks } = await framesIn(page, ms);
+      return { frames, enough: ticks >= WINDOW_TICKS };
+    };
+    await expect.poll(() => windowOf(300), { message: `${message}: it settles`, timeout: 15_000 }).toEqual(still);
+    expect(await windowOf(1000), message).toEqual(still);
+  };
+  /** The stage is seen again: the loop goes on (three frames, more than any single redraw). */
+  const expectGoesOn = async (page: Page, message: string) => {
+    const drawn = () => page.evaluate(() => (window as Window & { __frames?: number }).__frames ?? 0);
+    const from = await drawn();
+    await expect.poll(async () => (await drawn()) - from, { message, timeout: 15_000 }).toBeGreaterThanOrEqual(3);
+  };
 
   test("no frames under the gallery, Make your own or off screen; they go on once it is seen", async ({ page }) => {
+    // Four one-second windows, each after a bounded wait for the stage to settle: a loaded machine
+    // can need more than the default 30 s.
+    test.slow();
     await countFrames(page);
     // The session's first open: the replay plays, then the turntable turns.
     await page.goto(`/${await shareHash(SIMPLE_PLAN)}&3d`);
     await waitFor3d(page);
     await page.waitForFunction(() => (window as W).__preview3d !== undefined);
-    await expect.poll(() => framesIn(page, 500), { message: "it plays on an uncovered stage" }).toBeGreaterThan(0);
+    await expectGoesOn(page, "it plays on an uncovered stage");
 
     // The gallery over the stage: not one frame.
     await page.locator("#gallery > summary").click();
     await expect(page.locator("#gallery")).toHaveAttribute("open", "");
-    await page.waitForTimeout(200);
-    expect(await framesIn(page, 1000), "no frames with the gallery open").toBe(0);
+    await expectStill(page, "no frames with the gallery open");
     await page.keyboard.press("Escape");
     await expect(page.locator("#gallery")).not.toHaveAttribute("open", "");
     // Under the software WebGL these specs run on (SwiftShader), Chromium stops producing frames for
@@ -1792,16 +1868,15 @@ test.describe("3D draws only when someone can see it (card MP3)", () => {
     const box = await page.locator(PREVIEW_CANVAS).boundingBox();
     if (!box) throw new Error("no canvas");
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    expect(await framesIn(page, 1000), "frames again once the gallery is shut").toBeGreaterThan(0);
+    await expectGoesOn(page, "frames again once the gallery is shut");
 
-    // The Make your own dialog over it: not one frame; shut, they go on within a second.
+    // The Make your own dialog over it: not one frame; shut, they go on.
     await page.locator("#makeOwn").click();
     await expect(page.locator("#makeOwnDialog")).toBeVisible();
-    await page.waitForTimeout(200);
-    expect(await framesIn(page, 1000), "no frames under Make your own").toBe(0);
+    await expectStill(page, "no frames under Make your own");
     await page.keyboard.press("Escape");
     await expect(page.locator("#makeOwnDialog")).toBeHidden();
-    expect(await framesIn(page, 1000), "frames again once the dialog is shut").toBeGreaterThan(0);
+    await expectGoesOn(page, "frames again once the dialog is shut");
 
     // Share → Embed: a modal <dialog> over the page: not one frame under it.
     await page.locator("#share > summary").click();
@@ -1809,19 +1884,16 @@ test.describe("3D draws only when someone can see it (card MP3)", () => {
     await page.locator("#embed").click();
     await expect(page.locator(".embed-dialog")).toBeVisible();
     await expect(page.locator("#share")).not.toHaveAttribute("open", "");
-    await page.waitForTimeout(200);
-    expect(await framesIn(page, 1000), "no frames under the Embed sheet").toBe(0);
+    await expectStill(page, "no frames under the Embed sheet");
     await page.locator(".embed-dialog .embed-close").click();
     await expect(page.locator(".embed-dialog")).toHaveCount(0);
-    expect(await framesIn(page, 1000), "frames again once the Embed sheet is shut").toBeGreaterThan(0);
+    await expectGoesOn(page, "frames again once the Embed sheet is shut");
 
     // Off screen: the canvas pushed 80 % out of its stage (which clips it), under half visible.
     await page.addStyleTag({ content: "#preview3d canvas.p3d-canvas { translate: 0 80%; }" });
-    await page.waitForTimeout(300);
-    expect(await framesIn(page, 1000), "no frames with the canvas mostly off screen").toBe(0);
+    await expectStill(page, "no frames with the canvas mostly off screen");
     await page.addStyleTag({ content: "#preview3d canvas.p3d-canvas { translate: none; }" });
-    await page.waitForTimeout(300);
-    expect(await framesIn(page, 1000), "frames again once it is back").toBeGreaterThan(0);
+    await expectGoesOn(page, "frames again once it is back");
   });
 
   test("the desktop's drawing buffer is unchanged: CSS size × the pixel ratio, up to 2", async ({ browser }) => {
@@ -1911,7 +1983,7 @@ type Marked = Window & { __preview3d?: Handle & { __old?: boolean } };
  * "Startup chunks" are the files index.html names AND everything they import statically, walked
  * through the built files (card PG5a): no lazy heavyweight (three.js, CodeMirror, glTF-Transform,
  * jsPDF and html2canvas, the takeoff panel) is reachable from them, from the `import()`s a visit
- * makes on its first use (main.ts: the compiler, the examples and samples, the header actions),
+ * makes on its first use (compiler, describe, compile worker, examples, samples and header actions),
  * from the files embed.html names, nor, but for the editor itself, from the editor's chunk.
  *
  * Five size gates, all on SUMS of gzip sizes, never per chunk (a per-chunk ±1 % fired on ordinary
@@ -1920,11 +1992,10 @@ type Marked = Window & { __preview3d?: Handle & { __old?: boolean } };
  *
  * - `viewBudget` (60,000 B, PS-D5 / PG-D7): the view path — what the entry and every preload
  *   reach, the whole startup set since MP5 — is a hard ceiling, not a growth allowance.
- * - `compilerPathBudget`: the view path and the compiler with what it reaches, the JS that loads by
- *   the end of the first compile (on first use). A hard ceiling too; the baseline file says how it
- *   was set.
- * - `embedPathBudget`: what embed.html's script and preloads reach (the embed imports the core
- *   statically). A hard ceiling, set the same way.
+ * - `compilerPathBudget`: the view path and the static imports of both the compiler and describe
+ *   chunks, including the chunks themselves. The baseline file records how the ceiling was set.
+ * - `embedPathBudget`: what embed.html's script and preloads reach. The embed loads the compiler
+ *   without the describe chunk.
  * - `firstUsePathBudget` (card RM0.7f): that compiler path and the header actions with what they
  *   import, the JS a first use has loaded before its first render (main.ts `up` awaits the actions
  *   first, and the idle import warms them). The actions' chunk imports the core's `first-use`
@@ -2009,6 +2080,11 @@ test.describe("startup chunks", () => {
     expect(paths.compiler, "the shared walk's compiler is the compiler chunk").toBe(compiler);
     expect(paths.startup, "the shared walk's startup set is this one").toEqual(startup);
     const { compilerPath } = paths;
+    // Card RM9.285: `describe()`'s chunk loads with the compiler on every render, so the walk counts it.
+    const describes = one(/^describe-[\w-]{8}\.js$/, "one describe chunk");
+    expect(paths.describe, "the shared walk's describe() is the describe chunk").toBe(describes);
+    expect(compilerPath, "the compiler path counts describe()'s chunk").toContain(describes);
+    expect(reach([compiler]), "the compiler does not import describe()").not.toContain(describes);
 
     // The `import()`s a visit makes on its first use, or when idle (main.ts `up`): the compiler
     // and the example sources and samples (the gallery), and the header actions once the
@@ -2019,20 +2095,21 @@ test.describe("startup chunks", () => {
     const mainTs = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "main.ts"), "utf8");
     const entryDynamic = imports(scripts[0] as string, DYNAMIC);
     // The compile job and its worker (card MP6) load with the compiler, so they are a boot import too.
-    const boot = ["compiler", "examples", "samples", "actions", "compile-worker"].map((name) => {
+    const boot = ["compiler", "describe-core", "examples", "samples", "actions", "compile-worker"].map((name) => {
       expect(mainTs, `main.ts imports ./${name}.js on first use`).toContain(`import("./${name}.js")`);
-      const found = entryDynamic.filter((f) => new RegExp(`^assets/${name}-[\\w-]+\\.js$`).test(f));
+      // The door's chunk is the `describe` group's (vite.config.js).
+      const chunk = name === "describe-core" ? "describe" : name;
+      const found = entryDynamic.filter((f) => new RegExp(`^assets/${chunk}-[\\w-]+\\.js$`).test(f));
       expect(found, `the built entry imports one ${name} chunk dynamically`).toHaveLength(1);
       return found[0] as string;
     });
     expect(boot, "the boot import of ./compiler.js is the compiler chunk").toContain(compiler);
-    // The worker runs the compile job's chunk and what it imports statically: the compiler, and no
-    // page code (the entry and the startup chunks run page code, which needs a document), so it
-    // never runs the view path in a worker. Its `lint` it imports by URL for the editor (card 3.19b,
-    // below).
+    // The worker imports the compiler and describe statically. It cannot run the view path,
+    // which needs a document. It imports lint by URL for the editor (card 3.19b, below).
     const workerChunk = boot[boot.length - 1] as string;
     const inWorker = reach([workerChunk]);
     expect(inWorker, "the compile worker imports the compiler").toContain(compiler);
+    expect(inWorker, "the compile worker imports describe").toContain(describes);
     for (const file of viewPath)
       expect(inWorker, `the compile worker does not import the view path's ${file}`).not.toContain(file);
     const booted = reach([...compilerPath, ...boot]);
@@ -2145,10 +2222,14 @@ test.describe("startup chunks", () => {
     const embedChunk = embedPath.find((f) => /^assets\/embed-[\w-]+\.js$/.test(f)) as string;
     expect(imports(embedChunk, DYNAMIC), "the embed imports error-card.js dynamically").toContain(errorCard);
     expect(embedPath, "the error card is not on the embed path").not.toContain(errorCard);
+    // Card RM9.285: the embed draws and never describes, so describe()'s chunk is not on its path.
+    expect(embedPath, "describe() is not on the embed path").not.toContain(describes);
     const cardReach = reach([errorCard]);
     const firstUseAndEmbed = [...firstUseOrBooted, ...embedPath];
     // Check each string on the path that uses it too, so removing or renaming a marker fails.
     const sentinels: [string, string, readonly string[], readonly string[]][] = [
+      ["src/describe.ts", "this build has no reader of", reach([workerChunk]), embedPath],
+      ["src/analyze/gross-area.ts", "exterior-ring-subdivided", reach([workerChunk]), embedPath],
       ["src/backends/error-svg.ts", "could not render", cardReach, firstUseAndEmbed],
       ["src/error-catalog-fixes.ts", "alongside `units`/`north`", cardReach, [...compilerPath, ...embedPath]],
       ["src/lint/rules/circulation-facts.ts", "the bottleneck is the", lintReach, firstUseAndEmbed],

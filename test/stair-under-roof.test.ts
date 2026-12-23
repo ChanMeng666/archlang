@@ -27,6 +27,7 @@ import {
 import { countAnalysisSteps } from "../src/analysis-steps.js";
 import { carrier } from "../src/analyze/carried-roof.js";
 import { stairArrivalsByStorey, stairsUnderRoof, stairUnderRoofFacts } from "../src/analyze/stair-headroom.js";
+import { ERROR_CATALOG } from "../src/error-catalog.js";
 import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
 import { buildLintContext } from "../src/lint/context.js";
 import type { LintSkipReason } from "../src/lint/coverage.js";
@@ -41,25 +42,37 @@ import { settleWorkerRpc } from "./helpers/event-loop.js";
 import { GABLE_ATTIC } from "./tables/roof-storeys-plans.js";
 import {
   CAPPED,
+  edited,
+  HALVES_BETWEEN,
   LINED,
   LINED_CAPPED,
+  LOW_ATTIC_STAIR,
   LOWER_FILE,
+  MONO,
+  NO_OUTLINE_BETWEEN,
   only,
+  OUTLINE_ALONE,
+  OUTLINED,
+  OUTLINED_BETWEEN,
   OWN_ROOF,
   PARTLY_OUT,
+  PARTLY_OUTLINED,
   placed,
+  roofed,
   SELF_RUN,
   THREE_STAIRS,
   TWO_ROOFS,
   UPPER_FILE,
   VOID_A_PAST,
   VOID_BOTH_LINES,
+  VOID_FARTHER,
   WITHOUT_VOID_C,
 } from "./tables/stair-under-roof-plans.js";
 
 const PAST = "W_STAIR_PAST_ROOF";
 const LOW = "W_STAIR_HEADROOM_LOW";
 const r2 = (v: number): number => Math.round(v * 100) / 100;
+const r3 = (v: number): number => Math.round(v * 1000) / 1000;
 
 /** The two codes, each as `code@stair` (the stair as its first hint names it), in the order raised. */
 function findings(src: string, opts: Parameters<typeof lint>[1] = {}): string[] {
@@ -109,7 +122,7 @@ suite("the issue's plan, by hand", () => {
     expect(underRoof(THREE_STAIRS, 3)).toEqual({
       a: { roof_level: 2, unlined: true, head_at_most_mm: 2553.199, flight_at_most_mm: 2553.199 },
       b: { roof_level: 2, unlined: true, head_at_most_mm: 229.28, flight_at_most_mm: 229.28 },
-      c: { roof_level: 2, unlined: true, head_at_most_mm: 0, flight_at_most_mm: 0, past_line: true },
+      c: { roof_level: 2, unlined: true, head_at_most_mm: 0, flight_at_most_mm: 0, past_line: true, past_mm: 407.612 },
     });
     expect(r2(above(3050))).toBe(r2(2553.199));
   });
@@ -128,12 +141,12 @@ suite("the issue's plan, by hand", () => {
     );
     expect(low!.hints).toEqual([
       "Move `b` on every storey it is drawn on so its head arrives where the roof is higher, or give this `level` its own `roof` over the stair; the limit is the ruleset's `stairHeadroomMm` (by default 2000 mm: Approved Document K (2013) 1.11 and Diagram 1.3).",
-      "In a loft conversion of a dwelling with no room for that, Approved Document K (2013) 1.13 and Diagram 1.4 accept less, measured at the centre and at the side of the stair's width: set `stairHeadroomMm` to the figure that applies.",
+      "In a loft conversion of a dwelling with no room for that, Approved Document K (2013) 1.13 and Diagram 1.4 accept less, measured at the centre and at the side of the stair's width: set `stairHeadroomMm` to the figure that applies, or to `null` to turn this check off. Only a library call sets another figure, `lint(source, { ruleset: { stairHeadroomMm: 1800 } })`; the command line takes only the one its `--profile` gives.",
       "That roof declares no ceiling lining above this floor, so the height is read to its outer surface: the clear height is less by the roof's build-up.",
     ]);
     const [past] = ofCodes(only("c"));
     expect(past!.message).toBe(
-      'The stair in "Attic" on level 3 and the void over it run past the roof: the roof of level 2 meets this floor on the line y 907.61 (x 0 to 9000), and both go past that line, where there is no headroom at all.',
+      'The stair in "Attic" on level 3 and the void over it run past the roof: the roof of level 2 meets this floor on the line y 907.61 (x 0 to 9000), and both go 407.61 mm past that line, where there is no headroom at all.',
     );
     expect(past!.hints).toEqual([
       "Move `c` and its void on every storey it is drawn on to where the roof is above this floor, or give this `level` its own `roof` over the stair: a storey's own roof is read first.",
@@ -169,14 +182,14 @@ suite("a stair and its void", () => {
     const STAIR = 'the stair in "Attic" on level 3';
     const messages = (src: string) => ofCodes(src).map((d) => d.message);
     expect(messages(only("c"))).toEqual([
-      `The stair in "Attic" on level 3 and the void over it run past the roof: ${LINE}, and both go past that line, where there is no headroom at all.`,
+      `The stair in "Attic" on level 3 and the void over it run past the roof: ${LINE}, and both go 407.61 mm past that line, where there is no headroom at all.`,
     ]);
     expect(messages(WITHOUT_VOID_C).slice(-1)).toEqual([
-      `The stair in "Attic" on level 3 runs past the roof: ${LINE}, and the stair goes past that line, where there is no headroom at all.`,
+      `The stair in "Attic" on level 3 runs past the roof: ${LINE}, and the stair goes 407.61 mm past that line, where there is no headroom at all.`,
     ]);
     // The stair itself arrives under 2553.20 mm of roof: only its void is past the line, and the opening says so.
     expect(messages(VOID_A_PAST)).toEqual([
-      `The void over ${STAIR} runs past the roof: ${LINE}, and the void goes past that line, where there is no headroom at all.`,
+      `The void over ${STAIR} runs past the roof: ${LINE}, and the void goes 407.61 mm past that line, where there is no headroom at all.`,
     ]);
     // The void past the line does not lower the heights over the stair: the fact says so with `past_line`.
     expect(underRoof(VOID_A_PAST, 3).a).toEqual({
@@ -185,13 +198,14 @@ suite("a stair and its void", () => {
       head_at_most_mm: 2553.199,
       flight_at_most_mm: 2553.199,
       past_line: true,
+      past_mm: 407.612,
     });
   });
 
   it("a stair and its void past different lines are each named with their own", () => {
     // c (y 500 to 1400) passes y 907.61 only; its void, y 500 to 6500, passes both lines.
     expect(ofCodes(VOID_BOTH_LINES).map((d) => d.message)).toEqual([
-      'The stair in "Attic" on level 3 and the void over it run past the roof: the roof of level 2 meets this floor on the lines y 907.61 (x 0 to 9000) and y 6092.39 (x 0 to 9000), and the stair goes past the line y 907.61 and the void over it past the lines y 907.61 and y 6092.39, where there is no headroom at all.',
+      'The stair in "Attic" on level 3 and the void over it run past the roof: the roof of level 2 meets this floor on the lines y 907.61 (x 0 to 9000) and y 6092.39 (x 0 to 9000), and the stair goes 407.61 mm past the line y 907.61 and the void over it 407.61 mm past the line y 907.61 and 407.61 mm past the line y 6092.39, where there is no headroom at all.',
     ]);
   });
 
@@ -209,7 +223,14 @@ suite("eight orientations", () => {
     const want = {
       "p.a": { roof_level: 2, unlined: true, head_at_most_mm: 2553.199, flight_at_most_mm: 2553.199 },
       "p.b": { roof_level: 2, unlined: true, head_at_most_mm: 229.28, flight_at_most_mm: 229.28 },
-      "p.c": { roof_level: 2, unlined: true, head_at_most_mm: 0, flight_at_most_mm: 0, past_line: true },
+      "p.c": {
+        roof_level: 2,
+        unlined: true,
+        head_at_most_mm: 0,
+        flight_at_most_mm: 0,
+        past_line: true,
+        past_mm: 407.612,
+      },
       "p.d": { roof_level: 2, unlined: true, head_at_most_mm: 2016.91, flight_at_most_mm: 467.63 },
     } satisfies Record<string, StairUnderRoofFact>;
     for (const rotate of [0, 90, 180, 270] as const)
@@ -240,17 +261,450 @@ suite("no lining: an upper limit, said in the keys and the words, and nothing ab
     // The lining rises from 1100 mm at the kneewall (the ring's inner face, y 200) parallel to the roof, flat at
     // 3000 mm: it meets the attic floor (1470 mm above the kneewall) 1233.48 mm in, at y 1433.48 and 5566.52.
     expect([r2(200 + (2570 - 1100) / TAN), r2(6800 - (2570 - 1100) / TAN)]).toEqual([1433.48, 5566.52]);
+    const LINED_IN = (2570 - 1100) / TAN;
     expect(underRoof(LINED, 3)).toEqual({
       a: { roof_level: 2, head_mm: 430, flight_mm: 430 },
-      b: { roof_level: 2, head_mm: 0, flight_mm: 0, past_line: true },
-      c: { roof_level: 2, head_mm: 0, flight_mm: 0, past_line: true },
+      b: { roof_level: 2, head_mm: 0, flight_mm: 0, past_line: true, past_mm: r3(5900 - (6800 - LINED_IN)) },
+      c: { roof_level: 2, head_mm: 0, flight_mm: 0, past_line: true, past_mm: r3(200 + LINED_IN - 500) },
     });
     expect(findings(LINED)).toEqual([`${LOW}@a`, `${PAST}@b`, `${PAST}@c`]);
     const [low] = ofCodes(LINED);
     expect(low!.message).toBe(
-      'The stair in "Attic" on level 3 arrives under the roof\'s lining of level 2 with 430 mm of headroom at its head, where its top step meets this floor: less than 2000 mm.',
+      'The stair in "Attic" on level 3 arrives under the roof\'s lining of level 2 with 430 mm of headroom at its head, where its top step meets this floor: less than 2000 mm. That lining is less than 2000 mm above this floor everywhere inside the wall centrelines, 430 mm at its highest there.',
     );
     expect(low!.hints).toHaveLength(2);
+  });
+});
+
+suite("how far past the line", () => {
+  it("a stair and its void going differently far are each given their own distance; the fact gives the greater", () => {
+    // The line is y 907.61: c starts at y 500, its void at y 300.
+    expect([r2(NEAR - 500), r2(NEAR - 300)]).toEqual([407.61, 607.61]);
+    expect(ofCodes(VOID_FARTHER)[0]!.message).toContain(
+      "and the stair goes 407.61 mm past the line y 907.61 and the void over it 607.61 mm past the line y 907.61, where",
+    );
+    expect(underRoof(VOID_FARTHER, 3).c).toMatchObject({ past_line: true, past_mm: r3(NEAR - 300) });
+  });
+
+  it("moving the stair and its void by the distance given clears the warning; 2 mm less does not", () => {
+    const at = (y: number) => only("c").replaceAll("at (4700,500)", `at (4700,${y})`);
+    expect(findings(at(500 + 408))).toEqual([`${LOW}@c`]);
+    expect(findings(at(500 + 406))).toEqual([`${PAST}@c`]);
+  });
+});
+
+suite("a roof below the limit everywhere", () => {
+  // The 35° roof reaches (3500 + 200) mm in from the eaves face at the ridge: 1250 + 3700 tan 35° − 2570.
+  const TOP = 1250 + 3700 * Math.tan((35 * Math.PI) / 180) - 2570;
+
+  it("the message gives its greatest height, and the hint no longer asks to move the stair under it", () => {
+    expect(r2(TOP)).toBe(1270.77);
+    const [low] = ofCodes(LOW_ATTIC_STAIR);
+    expect(low!.code).toBe(LOW);
+    expect(low!.message).toMatch(
+      /: less than 2000 mm\. That roof is less than 2000 mm above this floor everywhere inside the wall centrelines, at most 1270\.77 mm at its highest there\.$/,
+    );
+    expect(low!.hints![0]).toMatch(
+      /^Moving `a` under this roof does not help, as no place inside the wall centrelines is high enough: raise the roof \(its `pitch` or `eaves`\), or give/,
+    );
+    expect(low!.hints!.join(" ")).not.toContain("where the roof is higher");
+  });
+
+  it("turns on the roof's greatest height against the limit in force, a millimetre either side", () => {
+    // The head is 900 mm across the slope, so moved under the ridge it is 450 tan 35° lower than that.
+    const WIDE = TOP - 450 * Math.tan((35 * Math.PI) / 180);
+    expect(r2(WIDE)).toBe(955.67);
+    // 1000 mm off the ridge, where a move does help.
+    const off = LOW_ATTIC_STAIR.replaceAll("at (2950,3050)", "at (2950,4050)");
+    const hint = (src: string, stairHeadroomMm: number) =>
+      /^Mov(e|ing `a` under this roof does not help( as it is drawn|, as no place))/.exec(
+        ofCodes(src, { ruleset: { stairHeadroomMm } })[0]!.hints![0]!,
+      )![0];
+    expect(hint(off, 955)).toBe("Move");
+    for (const src of [off, LOW_ATTIC_STAIR])
+      for (const [limit, said] of [
+        [957, "as it is drawn"],
+        [1270, "as it is drawn"],
+        [1272, ", as no place"],
+      ] as const)
+        expect(hint(src, limit)).toContain(said);
+  });
+
+  it("a lining is named, without `at most`; a limit no hundredth fits under leaves the height out", () => {
+    // LINED is flat at 3000 mm, 430 mm above the attic floor.
+    const [lined] = ofCodes(LINED);
+    expect(lined!.message).toContain(
+      "less than 2000 mm. That lining is less than 2000 mm above this floor everywhere inside the wall centrelines, 430 mm at its highest there.",
+    );
+    const tight = ofCodes(LOW_ATTIC_STAIR, { ruleset: { stairHeadroomMm: TOP + 1e-4 } })[0]!.message;
+    expect(tight).toMatch(/above this floor everywhere inside the wall centrelines\.$/);
+  });
+});
+
+suite("a head too wide for the ridge (card RM9.435)", () => {
+  const tan43 = Math.tan((43 * Math.PI) / 180);
+  /** Stair `a` as 3100 × 900 up the page's x, its middle on the ridge at y 3500, under a 43° gable. */
+  const centred = edited(only("a"), ["pitch 50", "pitch 43"]);
+
+  it("under the ridge already: no move is asked for, and raising the roof clears it", () => {
+    // 1250 + 3700 tan 43° − 2570 = 2130.32 at the ridge, 450 tan 43° less at the head's two ends.
+    expect([r2(3700 * tan43 - 1320), r2(3250 * tan43 - 1320)]).toEqual([2130.31, 1710.67]);
+    const [d] = ofCodes(centred);
+    expect(d!.message).toContain("at most 1710.68 mm");
+    expect(d!.message).not.toContain("everywhere");
+    expect(d!.hints![0]).toMatch(
+      /^Moving `a` under this roof does not help as it is drawn: its head runs 900 mm across the slope, and no place is 2000 mm high over all of that\. Turned to run along the slope it would go out past the roof before its head is high enough: raise the roof/,
+    );
+    expect(d!.hints![0]).toContain("raise the roof (its `pitch` or `eaves`)");
+    expect(d!.hints![0]).not.toContain("Turn it");
+    expect(ofCodes(centred.replace("pitch 43", "pitch 50"))).toEqual([]);
+  });
+
+  /** The same with `a` turned to climb up the page from `y + len` to its top step at `y`. */
+  const turned = (len: number, y: number, src = centred) =>
+    src.replaceAll("at (2950,3050) size 3100x900", `at (2950,${y}) size 900x${len}`);
+
+  it("a turn is offered only where the run fits under the roof at its own length", () => {
+    // 2000 mm is reached from y 3360.25 on, and the roof meets the floor at y 5784.47: 2424.22 between them.
+    const far = 7000 - 1215.53 - (3500 - 130.32 / tan43);
+    expect(far).toBeCloseTo(2424.2, 0);
+    const wide = (len: number) => centred.replaceAll("size 3100x900", `size ${len}x900`);
+    const hint = (src: string) => ofCodes(src)[0]!.hints![0]!;
+    expect(hint(wide(2424))).toContain("Turn it on every storey it is drawn on");
+    expect(hint(wide(2426))).toContain("it would go out past the roof");
+    // Followed, it clears.
+    expect(ofCodes(turned(2424, 3360.3))).toEqual([]);
+    // At 3100, no place does: the head too low, or the run past the line.
+    for (let y = 1300; y <= 3800; y += 100) expect(ofCodes(turned(3100, y)), `y ${y}`).toHaveLength(1);
+  });
+
+  it("turned already, with no place for it, it is not told to move", () => {
+    const [d] = ofCodes(turned(3100, 2600));
+    expect(d!.code).toBe(LOW);
+    expect(d!.hints![0]).toMatch(
+      /^Moving `a` under this roof does not help the way it climbs, as it would go out past the roof .* raise the roof/,
+    );
+    const [e] = ofCodes(turned(2200, 3000));
+    expect(e!.hints![0]).toMatch(/^Move `a` on every storey/);
+    expect(ofCodes(turned(2200, 3500))).toEqual([]);
+  });
+
+  it("under a mono-pitch the turn is offered only where the turned stair climbs toward the high side", () => {
+    const under = (rise: string) => edited(only("a"), ["ridge x pitch 50", `rise ${rise} pitch 26`]);
+    const hint = (src: string) => ofCodes(src)[0]!.hints![0]!;
+    // Turned, a stair climbs up the page: away from the high side of `rise down`, toward that of `rise up`.
+    expect(hint(under("down"))).toContain("Turned to run along the slope it would go out past the roof");
+    // Below y 3900 its foot is out past the wall, and it is not judged.
+    for (let y = 200; y <= 3800; y += 200) expect(ofCodes(turned(3100, y, under("down"))).length, `y ${y}`).toBe(1);
+    expect(hint(turned(3100, 3700, under("down")))).toMatch(
+      /^Moving `a` under this roof does not help the way it climbs/,
+    );
+    expect(hint(under("up"))).toContain("Turn it on every storey");
+    expect(hint(turned(3100, 1200, under("up")))).toMatch(/^Move `a` on every storey/);
+    expect(ofCodes(turned(3100, 200, under("up")))).toEqual([]);
+  });
+
+  it("in a `place`, which may mirror it, the turn says which way it must climb", () => {
+    const mono = (src: string) => src.replace(/ridge x pitch \d+/, "rise down pitch 26");
+    const world = makeVirtualWorld({ "lower.arch": mono(LOWER_FILE), "upper.arch": UPPER_FILE });
+    const hints = (extra: string) => ofCodes(placed(extra), { world }).map((d) => d.hints![0]!);
+    expect(hints("").join(" ")).toContain("level lines, climbing down the page, near where");
+    expect(hints(" mirror y").join(" ")).toContain("level lines, climbing up the page, near where");
+  });
+
+  it("off the ridge, where a move is enough, it still asks for the move", () => {
+    const off = edited(only("a")).replaceAll("at (2950,3050)", "at (2950,3900)");
+    expect(ofCodes(off)[0]!.hints![0]).toMatch(/^Move `a` on every storey/);
+    expect(ofCodes(only("a"))).toEqual([]);
+  });
+
+  it("an unlike pair of sides: the best place is where the two ends are level, not at the ridge", () => {
+    // Up 43°, down 60° from eaves 1250: read against a scan of every whole millimetre.
+    const [c] = [roofed("ridge x pitch 43 eaves 1250 down pitch 60")];
+    const at = (y: number) =>
+      ofCodes(c.replaceAll("at (2950,3050)", `at (2950,${y})`), { ruleset: { stairHeadroomMm: 9999 } });
+    const height = (y: number) => {
+      const d = at(y).find((x) => x.code === LOW);
+      return d ? Number(/at most ([\d.]+) mm of headroom/.exec(d.message)![1]) : 0;
+    };
+    let best = 0;
+    for (let y = 2900; y <= 4600; y += 10) best = Math.max(best, height(y));
+    const said = (limit: number) =>
+      ofCodes(c, { ruleset: { stairHeadroomMm: limit } })[0]!.hints![0]!.startsWith("Move ");
+    // The ridge leans to the steeper side; `a` at y 3050 is below the best place.
+    expect(height(3050)).toBeLessThan(best - 100);
+    expect(said(Math.floor(best))).toBe(true);
+    expect(said(Math.ceil(best) + 10)).toBe(false);
+  }, 30_000);
+
+  it("the catalogue says when a lining below the floor is read", () => {
+    const { cause, fix } = ERROR_CATALOG[LOW]!;
+    expect(cause).toContain("is read instead of the outer surface once it is raised above it");
+    expect(fix).toContain("A lining below the floor is read only once it is raised above it");
+  });
+});
+
+suite("a gable whose sides differ (RM9.207)", () => {
+  const tan = (deg: number): number => Math.tan((deg * Math.PI) / 180);
+  // 45° from 3400 at one eaves face, 10° from 2200 at the other: they meet 89.11 mm in from the steep side's face,
+  // outside its wall's centreline (200 mm in). Inside it the roof is the shallow plane alone, highest on that line.
+  it.each(["up", "down"])(
+    "a ridge outside the `%s` wall's centreline: the greatest height is the one on that line",
+    (side) => {
+      expect(r2((2200 + 7400 * tan(10) - 3400) / (1 + tan(10)))).toBe(89.11);
+      // 899.554 mm; an upper limit is printed rounded up.
+      const top = Math.ceil((2200 + 7200 * tan(10) - 2570) * 100) / 100;
+      expect(top).toBe(899.56);
+      const other = side === "up" ? "down" : "up";
+      const [d] = ofCodes(roofed(`ridge x pitch 10 eaves 2200 ${side} pitch 45 eaves 3400`));
+      expect(d!.message).toContain(`at most ${top} mm at its highest there.`);
+      // The same roof written from the other side.
+      expect(ofCodes(roofed(`ridge x pitch 45 eaves 3400 ${other} pitch 10 eaves 2200`))[0]!.message).toBe(d!.message);
+    },
+  );
+});
+
+suite("the hint for a roof too low everywhere names the clauses that shape the surface read", () => {
+  const CLAUSES = ["pitch", "eaves", "ceiling", "slope", "flat"] as const;
+  /** The roof's clauses the hint asks to raise; the roof's `pitch` only where it writes no `slope`. */
+  const named = (d: Diagnostic, roof: string): string[] => {
+    const raise = /: raise (.*), or give this/.exec(d.hints![0]!)![1]!;
+    const own = "its `slope` (the roof's `pitch` where it writes none)";
+    const read = raise.replace(own, / slope /.test(roof) ? "`slope`" : "`pitch`");
+    return CLAUSES.filter((c) => read.includes(`\`${c}\``));
+  };
+  const highest = (d: Diagnostic): number => Number(/([\d.]+) mm at its highest there\.$/.exec(d.message)![1]);
+  const low = (roof: string): Diagnostic => {
+    expect(findings(roofed(roof)), roof).toEqual([`${LOW}@a`]);
+    return ofCodes(roofed(roof))[0]!;
+  };
+
+  /** A roof too low everywhere, the clauses that shape it, those that move its greatest height alone, each written
+   *  clause raised to a value the check still finds too low, and the roof with the hint followed. */
+  interface Form {
+    name: string;
+    roof: string;
+    shape: readonly string[];
+    moves: readonly string[];
+    higher: Readonly<Record<string, string>>;
+    followed: string;
+  }
+  const FORMS: readonly Form[] = [
+    {
+      name: "no lining",
+      roof: "ridge x pitch 35 eaves 1250",
+      shape: ["pitch", "eaves"],
+      moves: ["pitch", "eaves"],
+      higher: { pitch: "38", eaves: "1500" },
+      followed: "ridge x pitch 50 eaves 1250",
+    },
+    {
+      name: "no lining, a mono-pitch",
+      roof: "rise up pitch 23 eaves 1250",
+      shape: ["pitch", "eaves"],
+      moves: ["pitch", "eaves"],
+      higher: { pitch: "24", eaves: "1300" },
+      followed: "rise up pitch 46 eaves 1250",
+    },
+    {
+      name: "a lining with a flat",
+      roof: "ridge x pitch 50 eaves 1250 ceiling 1100 flat 3000",
+      shape: ["pitch", "ceiling", "flat"],
+      moves: ["flat"],
+      higher: { pitch: "60", eaves: "5000", ceiling: "1300", flat: "3500" },
+      followed: "ridge x pitch 55 eaves 1250 ceiling 1200 flat 4700",
+    },
+    {
+      name: "a lining with a slope of its own and a flat",
+      roof: "ridge x pitch 50 eaves 1250 ceiling 1100 slope 11/10 flat 3000",
+      shape: ["ceiling", "slope", "flat"],
+      moves: ["flat"],
+      higher: { pitch: "60", eaves: "1500", ceiling: "1300", slope: "23/20", flat: "3500" },
+      followed: "ridge x pitch 50 eaves 1250 ceiling 1300 slope 23/20 flat 4600",
+    },
+    {
+      name: "a lining parallel to the roof",
+      roof: "ridge x pitch 35 eaves 1250 ceiling 1100",
+      shape: ["pitch", "ceiling"],
+      moves: ["pitch", "ceiling"],
+      higher: { pitch: "38", eaves: "1500", ceiling: "1300" },
+      followed: "ridge x pitch 52 eaves 1250 ceiling 1200",
+    },
+    {
+      name: "a lining with a slope of its own",
+      roof: "ridge x pitch 50 eaves 1250 ceiling 1100 slope 7/10",
+      shape: ["ceiling", "slope"],
+      moves: ["ceiling", "slope"],
+      higher: { pitch: "60", eaves: "1500", ceiling: "1300", slope: "3/4" },
+      followed: "ridge x pitch 50 eaves 1250 ceiling 1300 slope 23/20",
+    },
+    {
+      // Its outer planes have to rise with it, as the hint says.
+      name: "a lining whose own slope is the roof's",
+      roof: "ridge x pitch 45 eaves 1250 ceiling 1100 slope 1/1",
+      shape: ["ceiling", "slope"],
+      moves: ["ceiling", "slope"],
+      higher: { pitch: "60", eaves: "1500", ceiling: "1200", slope: "101/100" },
+      followed: "ridge x pitch 50 eaves 1250 ceiling 1300 slope 23/20",
+    },
+  ];
+  it.each(FORMS.map((f) => [f.name, f] as const))("%s", (_name, { roof, shape, moves, higher, followed }) => {
+    const before = low(roof);
+    expect(named(before, roof)).toEqual(shape);
+    for (const [clause, to] of Object.entries(higher)) {
+      const raised = roof.replace(new RegExp(`\\b${clause} \\S+`), `${clause} ${to}`);
+      expect(raised).not.toBe(roof);
+      const [was, is] = [highest(before), highest(low(raised))];
+      if (moves.includes(clause)) expect(is, raised).toBeGreaterThan(was);
+      else expect(is, raised).toBe(was);
+    }
+    expect(findings(roofed(followed)), followed).toEqual([]);
+  });
+
+  it("the lining's flat, the 900 mm stair where it is: no `flat` alone clears it, the clauses named together do", () => {
+    const LINING = "pitch 50 eaves 1250 ceiling 1100 flat 3000";
+    expect(LINED).toContain(LINING);
+    const at = (lining: string) => LINED.replace(LINING, lining);
+    const others = [`${PAST}@b`, `${PAST}@c`];
+    const [d] = ofCodes(LINED);
+    expect(d!.hints![0]).toMatch(
+      /^Moving `a` under this lining does not help, as no place inside the wall centrelines is high enough: raise the lining by what shapes it, its `ceiling`, its `slope` \(the roof's `pitch` where it writes none\) and its `flat` \(one of them alone may not be enough, and the lining must stay under the roof's outer planes\), or give/,
+    );
+    // The roof's `eaves` or `pitch` alone leave the figure where it was.
+    for (const lining of ["pitch 60 eaves 1250 ceiling 1100 flat 3000", "pitch 50 eaves 5000 ceiling 1100 flat 3000"]) {
+      expect(findings(at(lining))[0]).toBe(`${LOW}@a`);
+      expect(ofCodes(at(lining))[0]!.message).toContain("with 430 mm of headroom");
+    }
+    // The lining peaks at 1100 + 3300 tan 50° = 5032.79 mm, so 5032 is the highest `flat` it takes. The slope is
+    // 1100 + 2850 tan 50° − 2570 = 1926.50 mm over the edges of `a`, y 3050 and 3950, and no `flat` lifts that.
+    expect([r2(1100 + 3300 * TAN), r2(1100 + 2850 * TAN - 2570)]).toEqual([5032.79, 1926.5]);
+    for (const flat of [4600, 4700, 5032]) {
+      const src = at(`pitch 50 eaves 1250 ceiling 1100 flat ${flat}`);
+      expect(findings(src), String(flat)).toEqual([`${LOW}@a`, ...others]);
+      expect(ofCodes(src)[0]!.message).toContain("with 1926.49 mm of headroom");
+    }
+    expect(findings(at("pitch 55 eaves 1250 ceiling 1100 flat 4700"))).toEqual(others);
+  });
+
+  it("a flat under a peak that is too low as well: the `flat` alone is refused, a clause named beside it raised too clears", () => {
+    // The lining peaks at 1100 + 3300 tan 40° = 3869 mm, 1299 mm above the attic floor; with `slope 4/5`, at 3740.
+    for (const [roof, beside, also] of [
+      ["ridge x pitch 40 eaves 1250 ceiling 1100 flat 3000", ["pitch", "ceiling", "flat"], ["pitch 40", "pitch 55"]],
+      [
+        "ridge x pitch 55 eaves 1250 ceiling 1100 slope 4/5 flat 3000",
+        ["ceiling", "slope", "flat"],
+        ["slope 4/5", "slope 13/10"],
+      ],
+    ] as const) {
+      expect(named(low(roof), roof)).toEqual(beside);
+      const flat = roof.replace("flat 3000", "flat 4600");
+      expect(compile(roofed(flat), { noCache: true }).diagnostics.map((d) => d.code)).toContain("E_ROOF_CEILING");
+      expect(findings(roofed(flat.replace(also[0], also[1])))).toEqual([]);
+    }
+  });
+
+  it("a gable whose sides differ: the hint sends a side with values of its own to those", () => {
+    const own = "a side's own where it writes one";
+    for (const roof of [
+      "ridge x pitch 35 eaves 1250 up pitch 30",
+      "ridge x pitch 35 eaves 1250 down eaves 1500",
+      "ridge x pitch 35 eaves 1250 ceiling 1100 up ceiling 1000",
+      // The side that starts at the collar has no sloped lining.
+      "ridge x pitch 50 eaves 4000 ceiling 1100 flat 3000 up ceiling 3000",
+    ])
+      expect(low(roof).hints![0], roof).toContain(own);
+    expect(low("ridge x pitch 35 eaves 1250 up pitch 35").hints![0]).not.toContain(own);
+    // Only the surface read counts: the outer planes under a lining below the floor, then the lining.
+    for (const roof of [
+      "ridge x pitch 35 eaves 1250 ceiling 1100 flat 2240 up ceiling 1000",
+      "ridge x pitch 35 eaves 1250 ceiling 1100 down eaves 1500",
+    ])
+      expect(low(roof).hints![0], roof).not.toContain(own);
+    // Here the common `pitch` moves nothing, and a side's own does.
+    const sides = "ridge x pitch 35 eaves 1250 up pitch 34 down pitch 33";
+    const before = highest(low(sides));
+    expect(highest(low(sides.replace("pitch 35", "pitch 60")))).toBe(before);
+    expect(highest(low(sides.replace("pitch 34", "pitch 36")))).toBeGreaterThan(before);
+  });
+
+  it("a gable whose ridge lies over the wall: its greatest height is read inside the centrelines", () => {
+    // The up side starts at 4300 on the wall's outer face, y -200, and the two sides meet 100 mm further in, short of
+    // the centreline, so inside it the down side alone is the roof: 1250 + 7200 tan 23.14° − 2570 over y 0.
+    const top = r2(1250 + 7200 * Math.tan((23.14 * Math.PI) / 180) - 2570);
+    expect(top).toBe(1757);
+    expect(highest(low("ridge x pitch 35 eaves 4300 down pitch 23.14 eaves 1250"))).toBeCloseTo(top, 1);
+    expect(highest(low("ridge x pitch 35 eaves 4300 up pitch 23.14 eaves 1250"))).toBeCloseTo(top, 1);
+  });
+
+  it("a lining wholly below the attic floor: the outer planes are read, and the hint says when the lining is", () => {
+    // `flat 2240` is under the floor at 2570; without it the lining peaks at 500 + 3300 tan 28° = 2254.64.
+    for (const roof of [
+      "ridge x pitch 28 eaves 1250 ceiling 500 flat 2240",
+      "ridge x pitch 28 eaves 1250 ceiling 500",
+    ]) {
+      const d = low(roof);
+      expect(d.message).toContain("That roof is less than 2000 mm above this floor everywhere");
+      expect(d.hints![0]).toContain(
+        "raise the roof (its `pitch` or `eaves`; its lining does not reach above this floor, and is read instead once it does), or give",
+      );
+    }
+    // The first lining stays below, so the outer planes alone clear it; the second rises past the floor and is read.
+    expect(findings(roofed("ridge x pitch 50 eaves 1250 ceiling 500 flat 2240"))).toEqual([]);
+    expect(low("ridge x pitch 50 eaves 1250 ceiling 500").message).toContain("arrives under the roof's lining");
+    expect(low("ridge x pitch 35 eaves 1250").hints![0]).toContain("(its `pitch` or `eaves`), or give");
+  });
+
+  it("speaks of the floor inside the wall centrelines: a mono-pitch stands over the limit further out", () => {
+    const T = Math.tan((24 * Math.PI) / 180);
+    const over = (y: number) => 1250 + (7200 - y) * T - 2570;
+    expect([r2(over(0)), r2(over(-200)), r2(over(-600))]).toEqual([1885.65, 1974.69, 2152.78]);
+    expect(ofCodes(MONO)[0]!.message).toMatch(
+      /less than 2000 mm above this floor everywhere inside the wall centrelines, at most 1885\.65 mm at its highest there\.$/,
+    );
+  });
+});
+
+suite("an eaves outline over the stair", () => {
+  it("is named in the fact and the coverage, as the headroom fact names it for the room", () => {
+    expect(findings(OUTLINED)).toEqual([]);
+    const omitted = { omitted: "roof-outline" };
+    const stairFacts = describe(OUTLINED, { facts: ["stairs"] }).levels!.find((l) => l.level === 3)!.stairs!;
+    expect(stairFacts.map((s) => [s.id, s.under_roof_omitted, "under_roof" in s])).toEqual([
+      ["a", "roof-outline", false],
+      ["b", "roof-outline", false],
+      ["c", "roof-outline", false],
+    ]);
+    const level = describe(OUTLINED, { facts: ["headroom"] }).levels!.find((l) => l.level === 3)!;
+    expect(level.headroom!.rooms[0]).toMatchObject(omitted);
+    const stairs = lintWithCoverage(OUTLINED).coverage!.families.find((f) => f.family === "stairs")!;
+    expect(stairs.status).toBe("partial");
+    expect(stairs.skipped?.map((s) => [s.reason, s.levels])).toEqual([["roof-outline", [3]]]);
+  });
+
+  it("on a storey between, it keeps the roof below from the stair on the storey above it too", () => {
+    expect(underRoof(NO_OUTLINE_BETWEEN, 4).a).toMatchObject({ roof_level: 2, unlined: true });
+    expect(findings(NO_OUTLINE_BETWEEN)).toEqual([`${LOW}@a`]);
+    for (const src of [OUTLINED_BETWEEN, HALVES_BETWEEN]) {
+      expect(findings(src)).toEqual([]);
+      const [a] = describe(src, { facts: ["stairs"] }).levels!.find((l) => l.level === 4)!.stairs!;
+      expect([a!.id, a!.under_roof, a!.under_roof_omitted]).toEqual(["a", undefined, "roof-outline"]);
+    }
+    const stairs = lintWithCoverage(OUTLINED_BETWEEN).coverage!.families.find((f) => f.family === "stairs")!;
+    expect(stairs.skipped?.filter((s) => s.reason === "roof-outline").map((s) => s.levels)).toEqual([[3, 4]]);
+  });
+
+  it("over part of the stair only, it settles nothing: the stair is partly uncovered, not under the outline", () => {
+    expect(findings(PARTLY_OUTLINED)).toEqual([]);
+    const [a] = describe(PARTLY_OUTLINED, { facts: ["stairs"] }).levels!.find((l) => l.level === 3)!.stairs!;
+    expect([a!.id, a!.under_roof, a!.under_roof_omitted]).toEqual(["a", { omitted: "partly-uncovered" }, undefined]);
+    const stairs = lintWithCoverage(PARTLY_OUTLINED).coverage!.families.find((f) => f.family === "stairs")!;
+    expect(stairs.skipped?.map((s) => [s.reason, s.levels])).toEqual([["stair-roof-unclear", [3]]]);
+  });
+
+  it("with no roof below for it to hide, it is no reason: nothing is said", () => {
+    const [b] = describe(OUTLINE_ALONE, { facts: ["stairs"] }).levels!.find((l) => l.level === 3)!.stairs!;
+    expect([b!.id, b!.under_roof, b!.under_roof_omitted]).toEqual(["b", undefined, undefined]);
+    expect(lintWithCoverage(OUTLINE_ALONE).coverage!.families.find((f) => f.family === "stairs")!.status).toBe("ran");
   });
 });
 
@@ -321,14 +775,14 @@ suite("the paths the issue's plan does not take", () => {
     // The lining is 430 mm over a's head; the attic's clear height under the loft's slab is 620 − 220 = 400 mm.
     expect(underRoof(LINED_CAPPED, 3)).toEqual({ a: { roof_level: 2, head_mm: 400, flight_mm: 400 } });
     expect(ofCodes(LINED_CAPPED).map((d) => d.message)).toEqual([
-      'The stair in "Attic" on level 3 arrives under the roof\'s lining of level 2 with 400 mm of headroom at its head, where its top step meets this floor: less than 2000 mm.',
+      'The stair in "Attic" on level 3 arrives under the roof\'s lining of level 2 with 400 mm of headroom at its head, where its top step meets this floor: less than 2000 mm. That lining is less than 2000 mm above this floor everywhere inside the wall centrelines, 430 mm at its highest there.',
     ]);
   });
 
   it("past the step budget, describe reads `budget` for every stair that arrives on the storey", () => {
     const storeys = resolvePlan(THREE_STAIRS).levels.map((l) => l.ir);
     const facts = stairUnderRoofFacts(storeys, MAX_EVAL_STEPS - 1);
-    expect(facts.map((m) => [...m].map(([v, f]) => [v.id, f]))).toEqual([
+    expect(facts.map((m) => [...m].map(([v, f]) => [v.id, f.under_roof]))).toEqual([
       [],
       [
         ["a", { omitted: "budget" }],
@@ -505,6 +959,8 @@ suite("the printed height", () => {
     // What a product and a difference leave in the last digits of a height.
     expect(heightWords(1306.0000000000002, true, 2000)).toBe("1306");
     expect(heightWords(3000.1 - 2570, false, 2000)).toBe("430.1");
+    // More than that noise is a height of its own, and an upper limit is rounded up.
+    expect(heightWords(1306.00001, true, 2000)).toBe("1306.01");
     // A hair under the limit is still under it.
     expect(heightWords(2000 - 1e-9, false, 2000)).toBe("1999.99");
     expect(heightWords(2000 - 1e-9, true, 2000)).toBe("1999.99");
@@ -558,6 +1014,17 @@ suite("the step meter", () => {
     expect(reader()(a)).toEqual(first);
     expect(read([]).ids).toEqual([]);
   });
+
+  it("a reading that ran out of steps is kept too: the same table is not read again", () => {
+    const { levels } = resolvePlan(THREE_STAIRS);
+    const [one] = stairArrivalsByStorey(levels.map((l) => l.ir))[1]!;
+    const roofs = roofsAbove(levels)(1);
+    if (!roofs || roofs === "budget") throw new Error("expected the attic roof");
+    const each = countAnalysisSteps(() => roofs.stairs([one!])).steps;
+    const many = Array.from({ length: Math.ceil((2 * MAX_EVAL_STEPS) / each) }, () => one!);
+    expect(countAnalysisSteps(() => roofs.stairs(many))).toEqual({ value: "budget", steps: MAX_EVAL_STEPS });
+    expect(countAnalysisSteps(() => roofs.stairs(many))).toEqual({ value: "budget", steps: 0 });
+  }, 30_000);
 
   it("every reading is charged before it runs: a meter one step from its end stops it", () => {
     const { levels } = resolvePlan(THREE_STAIRS);

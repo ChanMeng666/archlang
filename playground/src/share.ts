@@ -236,10 +236,17 @@ const read = (f: Flag): boolean => (typeof f === "function" ? f() : f);
  *  history spam on every keystroke). `edit` keeps the edit-mode flag after the token and
  *  `view3d` the 3D flag; without them the hash is exactly `encodeSrc(src)`, as it always was.
  *  Given as functions, the flags are read after the (async) compression, at the write: a mode
- *  or view switched meanwhile has already written its flag, and this must not put back the old. */
-export async function updateHash(src: string, edit: Flag = false, view3d: Flag = false): Promise<void> {
+ *  or view switched meanwhile has already written its flag, and this must not put back the old.
+ *  `level` is the storey on screen, read then too (RM9.352): a reload stays on it. */
+export async function updateHash(
+  src: string,
+  edit: Flag = false,
+  view3d: Flag = false,
+  level: () => number | null | undefined = () => null,
+): Promise<void> {
   const token = await encodeSrc(src);
-  const hash = withFlags(token, read(view3d), read(edit));
+  const n = level();
+  const hash = withFlags(typeof n === "number" ? `${token}&level=${n}` : token, read(view3d), read(edit));
   // NB: in main.js `history` is shadowed by CodeMirror's import, so callers reach
   // the global via `window.history`; here we do the same for safety.
   window.history.replaceState(null, "", hash);

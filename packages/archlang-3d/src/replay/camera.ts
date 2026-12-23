@@ -6,6 +6,7 @@
  * up × back, true up = back × right, world up +Y).
  */
 
+import { TERRAIN_PART } from "../materials.js";
 import { type ReplayEvent, type ReplayState, stateAt } from "./timeline.js";
 
 export type Vec3 = [number, number, number];
@@ -158,8 +159,8 @@ export const endElevation = (_storeys: number): number => 45;
 /**
  * The scene's box (mm) from the payload's nodes: positions in micrometres, each node lifted by its
  * `lift` (the combined view's exploded storeys). A demolished wall's ghost (`part` "demolish") is not
- * the building and is left out of a fit (`timeline.ts`'s header), unless nothing else is there;
- * `ghosts: true` keeps it, for a box that must hold everything drawn (the viewer's clip range).
+ * the building and is left out of a fit (`timeline.ts`'s header), and so is a terrain's bare ground, unless
+ * nothing else is there; `ghosts: true` keeps both, for a box that must hold everything drawn (the viewer's clip range).
  * `settle` (`ReplayState.settle`) lowers each lift to `settledLift(lift, settle)`: 1 is the
  * assembled building, every storey at the height it stands at (the end frame's).
  */
@@ -169,7 +170,7 @@ export function boxOfNodes(
 ): Box {
   const lo: Vec3 = [Infinity, Infinity, Infinity];
   const hi: Vec3 = [-Infinity, -Infinity, -Infinity];
-  const standing = opts.ghosts ? nodes : nodes.filter((n) => n.part !== "demolish");
+  const standing = opts.ghosts ? nodes : nodes.filter((n) => n.part !== "demolish" && n.part !== TERRAIN_PART);
   for (const n of standing.length > 0 ? standing : nodes) {
     const lift = opts.settle === undefined ? (n.lift ?? 0) : settledLift(n.lift, opts.settle);
     for (let i = 0; i < n.positions.length; i += 3) {

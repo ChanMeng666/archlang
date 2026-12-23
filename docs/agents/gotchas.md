@@ -177,7 +177,7 @@ the GitHub proxy): `docs/agents/cloud.md`.
 - **Run every pre-tag proof on the release branch head before merging the version-bump PR**, so that after
   the merge only pull, tag and push remain (a merged bump deploys a site that names a core npm lacks until
   the tag publishes it). An unattended critical path holds no command that can raise a permission prompt.
-- **`vitest -u` (the owner's update command) on `test/fixture-byte-identity.test.ts`** is scoped
+- **`vitest -u` (run only on a decision under the owner's RM-D400) on `test/fixture-byte-identity.test.ts`** is scoped
   `-u -t "re-blessed when redrawn"`; confirm group 1 is untouched in the diff.
 - **`compile()`'s memo lives in `src/compile-memo.ts`**: an old branch that edits the memo in
   `src/index.ts` moves its edit there on a rebase, and diffs the moved body.

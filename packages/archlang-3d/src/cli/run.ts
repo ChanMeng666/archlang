@@ -7,8 +7,8 @@
  *                   [--doors closed|plan] [--roof] [--json]
  *
  * `--storey all` (the default) replays the storeys combined; `--storey <n>` (1-based, lowest first)
- * replays storey n on its own over its own page of the core's drawing. `--doors plan` swings each
- * hinged or double leaf to the pose the plan draws (Q11: closed by default; `mesh/build.ts`); the
+ * replays storey n on its own over its own page of the core's drawing. `--doors plan` stands each
+ * leaf as the plan draws it, swung or slid (Q11: closed by default; `mesh/build.ts`); the
  * timing is the same either way, since the event table reads no geometry. `--roof` starts with the roof
  * shown (card RM9.77; hidden by default, with a "Roof" button in the page), ledgered `roof-view-shown`. With `--json` the report
  * carries the key frames of EVERY view (`views`), the rendered one's also at the top level.
@@ -32,7 +32,8 @@ import { type ReplayView, storeysOf, timeline, viewLabel, viewMesh } from "../re
 import { PLAYWRIGHT_MISSING } from "../replay/chromium.js";
 import { type KeyFrame, renderReplay, type VideoReport } from "../replay/video.js";
 import { ARCHLANG_3D_VERSION } from "../scene3d/build.js";
-import { doorPose, HANDLERS, parseFlags, Usage } from "./commands.js";
+import { meshWarnings } from "../scene3d/terrain.js";
+import { doorPose, HANDLERS, parseFlags, parseStorey, Usage } from "./commands.js";
 
 export const VIEW_USAGE =
   "usage: archlang3d view <plan.arch|-> --replay -o <out.html> [--video <out.mp4>] [--seconds <n>] [--fps <n>] [--size <W>x<H>] [--theme light|dark] [--storey <n>|all] [--curve-tol <mm>] [--doors closed|plan] [--roof] [--json]";
@@ -85,12 +86,8 @@ function parse(argv: string[]): Args {
     else if (f === "--json") a.json = true;
     else if (f === "--roof") a.roof = true;
     else if (f === "--doors") a.doors = doorPose(v() ?? true);
-    else if (f === "--storey") {
-      const t = v();
-      if (t === "all") a.storey = "all";
-      else if (t !== undefined && /^[1-9]\d*$/.test(t)) a.storey = Number(t);
-      else throw new Usage("--storey takes a storey number (1 = the lowest) or all");
-    } else if (f === "--theme") {
+    else if (f === "--storey") a.storey = parseStorey(v());
+    else if (f === "--theme") {
       const t = v();
       if (t !== "light" && t !== "dark") throw new Usage("--theme takes light or dark");
       a.theme = t;
@@ -178,8 +175,9 @@ async function view(args: Args): Promise<number> {
     return f ? { facts: f } : {};
   };
   // The package's own warnings of the shown view, as the replay writes them (card RM8.10).
+  const warnings = [...r.warnings, ...meshWarnings(mesh)];
   const noticesOf = (view: ReplayView) =>
-    r.warnings
+    warnings
       .filter((w) => view === "all" || w.level === storeys[view - 1])
       // The combined view of several storeys says which storey each is about.
       .map((w) => ({
@@ -259,7 +257,7 @@ async function view(args: Args): Promise<number> {
         doors: args.doors,
         roof,
         storeys: storeys.length,
-        warnings: r.warnings.map((w) => ({ code: w.code, level: w.level, message: w.message })),
+        warnings: warnings.map((w) => ({ code: w.code, level: w.level, message: w.message })),
         assumptions: mesh.assumptions.length,
       };
       process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
@@ -282,7 +280,7 @@ async function view(args: Args): Promise<number> {
     ...(video.strips ? { strips: video.strips } : {}),
     views,
     seekRoundTrip: video.seekRoundTrip,
-    warnings: r.warnings.map((w) => ({ code: w.code, level: w.level, message: w.message })),
+    warnings: warnings.map((w) => ({ code: w.code, level: w.level, message: w.message })),
     assumptions: mesh.assumptions.length,
   };
   if (args.json) process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);

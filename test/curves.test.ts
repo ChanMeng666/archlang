@@ -12,9 +12,12 @@ import {
   lint,
   loadClipperBackend,
   repair,
+  toDxf,
   setGeometryBackend,
 } from "../src/index.js";
 import { parse } from "../src/parser.js";
+import { synthCurveDims } from "../src/elements/dim.js";
+import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
 import { resolve } from "../src/ir.js";
 import { segmentsOfWall } from "../src/geometry.js";
 import {
@@ -30,8 +33,10 @@ import {
   distPointToArc,
   minArcRadius,
 } from "../src/geometry/arc.js";
-import type { RRoom, RWall } from "../src/ir.js";
+import type { RDim, RRoom, RWall } from "../src/ir.js";
 import { runArch } from "./helpers/cli.js";
+import { dxfRecords, dxfSection, groupOf } from "./helpers/dxf.js";
+import { curveDimCases } from "./tables/curve-dims.js";
 
 /**
  * Curved geometry — `arc (x,y) radius R [cw|ccw] [major]` wall edges and
@@ -456,6 +461,122 @@ suite("dimensioning a curve", () => {
       (12000,0) arc (0,0) radius 6000 arc (12000,0) radius 6000 } }`;
     const svg = compile(full).svg;
     expect(svg.match(/>R6000</g)).toHaveLength(1);
+  });
+
+  it.each(curveDimCases)("counts curve dimensions in SVG and CAD ($name, $mode)", ({ src, labels, mode, count }) => {
+    const out = compile(src, { annotate: true });
+    expect(out.errors).toEqual([]);
+    const scene = out.scene!;
+    const dxf = toDxf(scene);
+    const dimensions = dxfRecords(dxfSection(dxf, "ENTITIES")).filter((e) => e.type === "DIMENSION");
+    const blocks = dxfRecords(dxfSection(dxf, "BLOCKS")).filter((e) => e.type === "BLOCK");
+    for (const label of labels) {
+      expect(out.svg.split(`>${label}</text>`).length - 1).toBe(count);
+      const text = scene.nodes.filter((n) => n.layer === "dims" && n.prim.t === "text" && n.prim.value === label);
+      expect(text).toHaveLength(count);
+      if (count) expect(text[0]!.elementKind).toBe(mode === "automatic" ? undefined : "dim");
+      const cad = dimensions.filter((e) => groupOf(e, 1) === label.replace("φ", "\\U+03C6"));
+      expect(cad).toHaveLength(count);
+      for (const entity of cad) {
+        expect(blocks.filter((b) => groupOf(b, 2) === groupOf(entity, 2))).toHaveLength(1);
+      }
+    }
+  });
+
+  it("retains the sheet fit and the overlap of the surviving diameter with the room label", () => {
+    const { src } = curveDimCases.find((c) => c.name === "circle" && c.mode === "both")!;
+    const automatic = src.replace("dim diameter r", "");
+    expect(describe(src).sheet).toEqual(describe(automatic).sheet);
+    expect(lint(automatic).some((d) => d.code === "W_ANNOTATION_OVERLAP")).toBe(true);
+    expect(lint(src)).toEqual(lint(automatic));
+  });
+
+  const round = "room id=c circle at (4000,4000) radius 3000";
+  const plan = (body: string) => `plan "P" {\n  dims auto overall\n  ${body}\n}`;
+  function figures(body: string, label = "φ6000") {
+    const out = compile(plan(body), { annotate: true });
+    expect(out.errors).toEqual([]);
+    return out
+      .scene!.nodes.filter((n) => n.layer === "dims" && n.prim.t === "text" && n.prim.value === label)
+      .map((n) => n.elementKind ?? "auto");
+  }
+
+  it("charges before indexing and uses the same decision with and without the written sheet dimensions", () => {
+    const ir = resolve(parse(plan(`${round}\n  dim diameter c`)).plan!).ir;
+    const written = ir.elements.filter((el): el is RDim => el.kind === "dim");
+    expect(written).toHaveLength(1);
+    const automatic: RDim[] = [];
+    const stopped = withStepMeter(MAX_EVAL_STEPS, () => synthCurveDims(ir, automatic));
+    expect("signal" in stopped).toBe(true);
+    expect(automatic).toEqual([]);
+    synthCurveDims(ir, automatic);
+    expect(automatic).toEqual([]);
+    const sheet = [...written];
+    synthCurveDims(ir, sheet);
+    expect(sheet).toEqual(written);
+  });
+
+  it("keeps both written copies, other circles, overrides and literal point dimensions", () => {
+    expect(figures(`${round}\n  dim diameter c\n  dim diameter c`)).toEqual(["dim", "dim"]);
+    expect(figures(`${round}\n  room id=d circle at (12000,4000) radius 3000\n  dim diameter c`)).toEqual([
+      "dim",
+      "auto",
+    ]);
+    expect(figures(`${round}\n  dim diameter c offset 100`)).toEqual(["dim", "auto"]);
+    const custom = `${round}\n  dim diameter c text "Custom"`;
+    expect(figures(custom, "Custom")).toEqual(["dim"]);
+    expect(figures(custom)).toEqual(["auto"]);
+    expect(figures(`${round}\n  dim (1000,4000)->(7000,4000) offset 0 text "φ6000"`)).toEqual(["dim", "auto"]);
+  });
+
+  it("selects the first automatic arc before matching the referenced wall and segment", () => {
+    const drum = "wall id=w exterior thickness 200 { (0,0) arc (6000,0) radius 3000 arc (0,0) radius 3000 }";
+    expect(figures(`${drum}\n  dim radius exterior segment 0`, "R3000")).toEqual(["dim"]);
+    expect(figures(`${drum}\n  dim radius w segment 1`, "R3000")).toEqual(["dim", "auto"]);
+  });
+
+  it("matches in the instance frame, preserving a reversed diameter and a mirrored text side", () => {
+    const placed = `component drum() {\n    ${round}\n    dim diameter c\n  }\n  place drum() as a at (0,0)`;
+    expect(figures(placed)).toEqual(["dim"]);
+    expect(figures(`${placed} rotate 180`)).toEqual(["dim", "auto"]);
+    expect(figures(`${placed} mirror y`)).toEqual(["dim", "auto"]);
+    expect(figures(`component drum() { ${round} }\n  place drum() as a at (0,0)\n  dim diameter a.c`)).toEqual([
+      "dim",
+      "auto",
+    ]);
+  });
+
+  it("matches in a placed instance, where the two are worked out in different frames", () => {
+    // A quarter turn puts the arc's middle at y 3000 by the frame and at 2999.9999999999995 by the angle.
+    const bay = (how: string) => `component bay() {
+    wall id=w exterior thickness 200 { (0,0) arc (6000,0) radius 3000 }
+    dim radius w
+  }
+  place bay() as a at (0,0) ${how}`;
+    for (const how of ["", "rotate 90", "rotate 180", "rotate 270"]) {
+      expect(figures(bay(how), "R3000"), how).toEqual(["dim"]);
+    }
+    expect(figures(bay("mirror x"), "R3000")).toEqual(["dim", "auto"]);
+    // (2743.2 + 2743.2) + 10000 against (2743.2 + 10000) + 2743.2: the last bit differs.
+    const drum = `component drum() {
+    room id=c circle at (2743.2,2743.2) radius 2743.2
+    dim diameter c
+  }
+  place drum() as a at (10000,0)`;
+    expect(figures(drum, "φ5486.4")).toEqual(["dim"]);
+  });
+
+  it("a match on one storey leaves the same target on the next storey alone", () => {
+    const src = plan(
+      `level 1 "Lower" {\n    ${round}\n    dim diameter c\n  }\n  level 2 "Upper" {\n    ${round}\n  }`,
+    );
+    const out = compile(src, { annotate: true });
+    expect(out.errors).toEqual([]);
+    expect(
+      out.pages?.map((p) =>
+        p.scene.nodes.filter((n) => n.prim.t === "text" && n.prim.value === "φ6000").map((n) => n.elementKind),
+      ),
+    ).toEqual([["dim"], [undefined]]);
   });
 
   it("never puts a linear chain tick on a curved facade", () => {

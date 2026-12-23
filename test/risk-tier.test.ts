@@ -51,6 +51,7 @@ describe("scripts/risk-tier.mjs", () => {
     expect(tier("scripts/merge-train.mjs")).toBe("high");
     expect(tier("scripts/main-red.mjs")).toBe("high");
     expect(tier("scripts/sync-main.mjs")).toBe("high");
+    expect(tier("scripts/sync-pr.mjs")).toBe("high");
     expect(tier("scripts/gate-select.mjs")).toBe("high");
     expect(tier("scripts/nearest-tests.mjs")).toBe("high");
     expect(tier("scripts/workspaces.mjs")).toBe("high");

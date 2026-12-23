@@ -4,7 +4,7 @@
  *
  * Pure and DOM-free on purpose, the way `pan-zoom.ts`'s geometry and `share.ts`'s codec
  * are: everything here is exercised by `playground/test/levels.test.ts` in Node, so the
- * selection rules are proved without a browser. `preview.ts` owns the buttons and
+ * selection rules are proved without a browser. `level-switcher.ts` owns the buttons and
  * `main.ts` owns the state; this module owns only the answers.
  *
  * It deliberately imports NOTHING — not even the core's `CompilePage` type. The whole
@@ -48,16 +48,24 @@ export function levelFromHash(hash: string): number | null {
   return match && Number.isSafeInteger(Number(match[1])) ? Number(match[1]) : null;
 }
 
-/** Add the page to the full link before shareableHref normalises its view flags.
- * The existing 3D flag alone means All, and a single-storey link stays as it was. */
+/** Name the page in an address, for the full link and the address bar alike (RM9.352), replacing
+ * the one it named. The existing 3D flag alone means All, and a single-storey link stays as it was. */
 export function withLinkLevel(href: string, level: number | null | undefined): string {
   const at = href.indexOf("#");
-  if (at < 0 || level === undefined) return href;
-  const params = href
-    .slice(at + 1)
+  if (level === undefined) return href;
+  if (at < 0) return level === null ? href : `${href}#level=${level}`;
+  // A saved camera also names a storey. Keep it for the initial view and its reload,
+  // but never let it put back a floor the reader has left (including a switch to All).
+  const hash = href.slice(at);
+  const previous = levelFromHash(hash);
+  const dropCamera = previous !== null && previous !== level;
+  const params = hash
+    .slice(1)
     .split("&")
-    .filter((p) => !p.startsWith("level="));
-  if (level !== null) params.push(`level=${level}`);
+    .filter((p) => !p.startsWith("level=") && !(dropCamera && p.startsWith("camera=")));
+  // Before the view flags, where `updateHash` writes it, so an address is spelled one way.
+  const flags = params.findIndex((p) => p === "3d" || p === "edit");
+  if (level !== null) params.splice(flags < 0 ? params.length : flags, 0, `level=${level}`);
   return params.length ? href.slice(0, at + 1) + params.join("&") : href.slice(0, at);
 }
 
@@ -75,10 +83,18 @@ export function linkLevel(
   return pick === null ? undefined : selectPage(pages, pick)!.level;
 }
 
+/** What a short link carries after its id (RM9.352): the storey, unless it opens there anyway (the
+ * lowest, or All, which a short link never opened). A fragment never reaches the server, so the id
+ * and what is stored name the plan alone; the page `/s/<id>` answers hands it on. */
+export function shortLinkLevel(pages: readonly LevelPage[] | undefined, level: number | null | undefined): string {
+  return typeof level !== "number" || level === pages?.[0]?.level ? "" : `#level=${level}`;
+}
+
 export function linkLevelNote(level: number | null | undefined): string {
-  return level === undefined
-    ? ""
-    : `The full link opens ${level === null ? "all storeys in 3D preview" : `L${level}`}. A plain URL may reset the storey.`;
+  if (level === undefined) return "";
+  return level === null
+    ? "The full link and a reload show all storeys in 3D. The short link opens the drawing at the lowest storey."
+    : `Both links and a page reload open L${level}.`;
 }
 
 /** The compact button face — `L1`, `L-1` for a basement. The name goes in the title. */

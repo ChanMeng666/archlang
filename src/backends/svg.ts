@@ -281,7 +281,7 @@ export const KNOCKOUT_MAX_WORK = 4_000_000;
 /**
  * The knock-out of the floor and ground hatches (card SR7.37): for each floor-pass `hatch` node (a
  * room's `floor` pattern, a ground surface's hatch) that a text on the `labels` pass stands in (its
- * anchor inside the hatch's ring: a room's name and area figure, a ground surface's label and area),
+ * anchor inside the hatch's ring: a room's name and area figure, a ground surface's label, area and `DN`),
  * a `<mask>` that is white over the hatch and black over {@link knockoutBox} round every line of
  * those texts. The serializer draws that hatch through its mask, so the pattern stops short of the
  * text and the tint under it shows through.
@@ -312,7 +312,13 @@ export function knockoutMasks(
   nodes: readonly SceneNode[],
   prefix: string,
 ): { defs: string; maskOf: Map<SceneNode, string> } {
-  const texts = nodes.flatMap((n) => (n.layer === "labels" && n.prim.t === "text" ? [n.prim] : []));
+  // The `DN` of a ground surface's steps is on another pass, with a stair's, but on the CAD layer of its ground hatch.
+  const hatched = new Set(nodes.flatMap((n) => (n.layer === "floor" && n.prim.t === "hatch" ? [n.layerName] : [])));
+  const texts = nodes.flatMap((n) =>
+    n.prim.t === "text" && (n.layer === "labels" || (n.layerName !== undefined && hatched.has(n.layerName)))
+      ? [n.prim]
+      : [],
+  );
   const maskOf = new Map<SceneNode, string>();
   if (texts.length === 0) return { defs: "", maskOf };
   // The anchors' grid: about one anchor per cell over the anchors' own extent.

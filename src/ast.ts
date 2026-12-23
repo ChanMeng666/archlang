@@ -812,6 +812,7 @@ export type VerticalDir = (typeof VERTICAL_DIRS)[number];
  * The block form, `stair [id=] dir up|down width <expr> { flight … landing … flight … }`, is one
  * stair of authored rectangles in climbing order (issue #362). It has `pieces` and no `at` or
  * `size`; the straight form has exactly the reverse, and the word after the id decides which.
+ * Either may end its head with `rail <sides>`.
  */
 export interface StairNode extends NodeBase {
   kind: "stair";
@@ -825,6 +826,11 @@ export interface StairNode extends NodeBase {
   width?: Expr;
   /** The block form's flights and landings, in climbing order. */
   pieces?: StairPiece[];
+  /** `rail <sides>` — which sides of the PAGE may carry a balustrade, in source order without repeats, on either form. A
+   *  fact for readers of the plan (the 3D preview): the symbol draws none. Absent = not stated. */
+  rail?: RailEdge[];
+  /** Byte span of the `rail` clause itself, for `E_STAIR_RAIL`. */
+  railSpan?: Span;
 }
 
 /** One rectangle of a block `stair`: `flight|landing at (x,y) size WxH [winders <n>]`. */
@@ -872,13 +878,17 @@ export interface RoofNode extends NodeBase {
   kind: "roof";
   /** Projection past the wall's OUTER face, in mm (`roof overhang <mm>`). */
   overhang?: Expr;
+  /** `verge <mm>`: a `ridge` roof's own projection past its two gable walls. Absent = {@link overhang}. */
+  verge?: Expr;
+  /** The `verge` clause, word to value, for `E_ROOF_SIDE`/`E_ROOF_OVERHANG`. */
+  vergeSpan?: Span;
   /** The closed wall ring to derive from; absent = infer the one closed `exterior` wall. */
   wall?: string;
   /** An explicit, implicitly-closed ring (`roof polygon …`) — mutually exclusive with
    *  {@link RoofNode.overhang}. */
   polygon?: ExprPoint[];
   /**
-   * The declared planes (sloped-ceilings design, RM-D188): `ridge x|y` a symmetric gable whose
+   * The declared planes (sloped-ceilings design, RM-D188): `ridge x|y` a gable whose
    * ridge runs along that axis, `rise up|down|left|right` a mono-pitch rising toward that page
    * side. Absent = the outline alone, as before. Data only: they draw nothing.
    */
@@ -889,6 +899,8 @@ export interface RoofNode extends NodeBase {
    * no such faces. Never together with {@link slope}. Data, plus the hips drawn dashed.
    */
   edges?: RoofEdges;
+  /** `dormer …` after the planes, in written order (card RM9.430). Absent unless written. */
+  dormers?: RoofDormer[];
   /**
    * `status existing|demolish|new`, the statement's last clause: what becomes of the
    * roof in a remodel, as a wall's {@link WallNode.status}. Absent unless written. It draws
@@ -930,6 +942,30 @@ export interface RoofSlope {
   flat?: Expr;
   /** The `flat` clause, word to value, for `E_HEIGHT_RANGE`/`E_ROOF_CEILING`. */
   flatSpan?: Span;
+  /** `up|down|left|right` after a `ridge`'s common values, in written order: what that side has of its own. */
+  sides?: RoofSide[];
+}
+
+/** One side of a gable: the clauses written for it. One not written keeps the common value. */
+export interface RoofSide extends Pick<RoofSlope, "pitchSpan" | "eaves" | "eavesSpan" | "ceiling" | "ceilingSpan"> {
+  side: "up" | "down" | "left" | "right";
+  /** The side word, for `E_ROOF_SIDE`. */
+  span: Span;
+  pitch?: Expr;
+}
+
+/** `dormer <side> <from> <to> eaves <mm> pitch <deg> [ceiling <mm>]`: a wall dormer on one eave of a gable. */
+export interface RoofDormer extends Pick<RoofSlope, "pitch" | "pitchSpan" | "eavesSpan" | "ceiling" | "ceilingSpan"> {
+  side: RoofSide["side"];
+  /** Where its two cheeks stand, along the eave, in the plan's coordinates. */
+  from: Expr;
+  to: Expr;
+  /** The two coordinates, for `E_ROOF_DORMER`. */
+  rangeSpan: Span;
+  /** `dormer` and its side, for `E_ROOF_DORMER`. */
+  span: Span;
+  /** Height of its plane at the wall's outer face, mm above this storey's finished floor. */
+  eaves: Expr;
 }
 
 /**
@@ -1010,7 +1046,26 @@ export const RAIL_SIDES = Object.freeze(["top", "bottom", "left", "right"] as co
 export type RailSide = (typeof RAIL_SIDES)[number];
 
 /**
- * `outdoor [id=] <kind> (at (x,y) size WxH | polygon (x,y) …) [label "…"] [rail <edges>]`
+ * `outdoor … steps down|up <side> risers <n> going <mm> [drop <mm>]`: a flight of outside steps off one side of a
+ * rectangular surface. `side` is a side of the page, as `rail`'s are.
+ */
+export interface OutdoorSteps {
+  /** Which way the steps go from the surface. */
+  dir: "down" | "up";
+  /** The side of the page they leave the surface on. */
+  side: RailSide;
+  /** How many risers: `n` have `n - 1` treads between them. */
+  risers: Expr;
+  /** The depth of one tread, in mm. */
+  going: Expr;
+  /** The whole height, always positive: data, never printed. */
+  drop?: Expr;
+  /** Byte span of the clause, for `E_OUTDOOR_STEPS`. */
+  span: Span;
+}
+
+/**
+ * `outdoor [id=] <kind> (at (x,y) size WxH | polygon (x,y) …) [label "…"] [rail <edges>] [steps …]`
  * — a ground surface OUTSIDE the building: lawn, paving, a deck, a pool, a balcony.
  *
  * Two spellings of one element, exactly as `room` has `at`+`size` / `polygon`: `at`+`size`
@@ -1038,6 +1093,8 @@ export interface OutdoorNode extends NodeBase {
   rail?: RailEdge[];
   /** Byte span of the `rail` clause itself, for `E_OUTDOOR_RAIL`. */
   railSpan?: Span;
+  /** `steps down|up <side> …`: the steps that leave a rectangle. */
+  steps?: OutdoorSteps;
 }
 
 /**

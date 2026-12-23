@@ -155,7 +155,51 @@
         },
         "groundZ": {
           "$ref": "#/$defs/um",
-          "description": "The outdoor ground level on the levels' z (above the lowest storey's floor): the plan's site ground, measured from its datum storey's floor, plus that storey's elevation. A plan that writes no ground reads as ground 0, the datum storey's elevation (ledgered ground-z-default-0, or ground-z-terrain-not-read when its site writes a terrain, not read here yet). Absent only on a scene written before it."
+          "description": "The outdoor ground level on the levels' z (above the lowest storey's floor): the plan's site ground, measured from its datum storey's floor, plus that storey's elevation. A plan that writes no ground reads as ground 0, the datum storey's elevation (ledgered ground-z-default-0, or ground-z-terrain-not-read when its site writes a terrain, which is meta.terrain and never this one height). Absent only on a scene written before it."
+        },
+        "groundLevels": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 1,
+          "description": "The storeys (their level numbers, ascending) whose outdoor surfaces, fences, posts and furniture stand on groundZ. Present exactly when the plan writes a site ground."
+        },
+        "terrain": {
+          "type": "object",
+          "required": ["triangles", "levels"],
+          "additionalProperties": false,
+          "description": "The plan's site terrain: its triangles as written, each corner [x, y, z] with z on the levels' z. Absent when the plan writes none, or one too large to build (ledgered terrain-too-large).",
+          "properties": {
+            "triangles": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 3,
+                "items": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": { "type": "integer" }
+                }
+              }
+            },
+            "levels": {
+              "type": "array",
+              "items": { "type": "integer" },
+              "minItems": 1,
+              "description": "The storeys (their level numbers, ascending) whose outdoor surfaces, fences, posts and furniture stand on it."
+            },
+            "walls": {
+              "type": "array",
+              "items": { "type": "integer" },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "The lowest and the highest ground along the outer walls; absent when none of them is on the triangles."
+            }
+          }
         },
         "params": {
           "type": "object"
@@ -293,9 +337,17 @@
         "carried": {
           "type": "array",
           "minItems": 1,
-          "description": "The pitched roofs of storeys below that rise past this storey's floor and cover it, as the core carries them: the storey that writes each (level), its index in that storey's roofs, how far its heights are lowered (drop) and the centreline box of the wall ring it covers. Absent when the core carries none onto this storey.",
+          "description": "The pitched roofs of storeys below that rise past this storey's floor and cover it, as the core carries them, or a roof polygon over a whole room of it: the storey that writes each (level), its index in that storey's roofs, how far its heights are lowered (drop) and the centreline box of the wall ring it covers, or the polygon's own box. Absent when there is none.",
           "items": {
             "$ref": "#/$defs/carriedRoof"
+          }
+        },
+        "undrawn": {
+          "type": "array",
+          "minItems": 1,
+          "description": "The floor the storey's walls hold that the plan draws no room for. Absent unless a roof polygon is carried onto the storey, and when there is none.",
+          "items": {
+            "$ref": "#/$defs/polygon"
           }
         },
         "axes": {
@@ -323,11 +375,32 @@
           "type": "integer",
           "exclusiveMinimum": 0
         },
+        "polygon": {
+          "const": true,
+          "description": "The roof is a roof polygon: it acts inside its outline alone, and a room of the top storey that no roof covers keeps the assumed flat roof."
+        },
         "outlinedRooms": {
           "type": "array",
           "minItems": 1,
           "items": {
             "$ref": "#/$defs/id"
+          }
+        },
+        "outlinedAreas": {
+          "type": "array",
+          "minItems": 1,
+          "description": "For a polygon, the areas of the level's undrawn floor it lies over but does not shape, by index.",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "planes": {
+          "type": "array",
+          "minItems": 1,
+          "description": "The roof's planes as the plan declares them, heights as on its own storey. Written when a wing joined to it at valleys is not carried onto this storey too: the roof's own planes are open under that wing.",
+          "items": {
+            "$ref": "#/$defs/roofPlane"
           }
         },
         "box": {
@@ -429,6 +502,13 @@
           "const": true,
           "description": "The plan writes this wall's own height; absent when it takes its storey's."
         },
+        "line": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pt"
+          },
+          "description": "The wall's centreline as written, an arc in chords, a closed wall's back at its first point. Only on a storey with a flat roof that follows no wall."
+        },
         "thickness": {
           "$ref": "#/$defs/um"
         },
@@ -503,6 +583,16 @@
         },
         "slide": {
           "enum": ["left", "right", "both"]
+        },
+        "open": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "How far the plan draws a sliding, glazed_sliding, barn or pocket door open."
+        },
+        "mirror": {
+          "const": true,
+          "description": "A sliding or glazed_sliding door a place reflects: its panels swap tracks."
         }
       }
     },
@@ -638,6 +728,13 @@
             }
           }
         },
+        "rail": {
+          "type": "array",
+          "description": "The sides of the page the plan lets carry a balustrade, empty for none; absent when the plan does not say (every open side carries one).",
+          "items": {
+            "enum": ["top", "bottom", "left", "right"]
+          }
+        },
         "landings": {
           "type": "array",
           "items": {
@@ -769,6 +866,10 @@
         "ring": {
           "$ref": "#/$defs/ring"
         },
+        "wall": {
+          "$ref": "#/$defs/id",
+          "description": "The wall of this level a flat roof overhang follows, as the core's describe() names it (depends). Also the one a wing's follows where that roof meets a main roof in valleys. Absent on a roof polygon and on any other pitched roof."
+        },
         "provenance": {
           "$ref": "#/$defs/provenance"
         },
@@ -833,9 +934,13 @@
         "edges": {
           "type": "array",
           "items": {
-            "enum": ["eave", "verge", "wall", "high", "join"]
+            "enum": ["eave", "verge", "wall", "high", "join", "valley", "cheek"]
           },
           "minItems": 3
+        },
+        "dormer": {
+          "const": true,
+          "description": "The roof of a wall dormer, in the notch of the main plane beside it."
         },
         "datum": {
           "$ref": "#/$defs/roofDatum"

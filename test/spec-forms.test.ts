@@ -500,6 +500,18 @@ const POSITIVE: Snippet[] = [
     note: "dir up + the optional flight width",
     src: plan(`  stair id=s1 at (1000,1000) size 1200x3000 dir up width 1000`),
   },
+  {
+    keyword: "stair",
+    note: "rail, one long side",
+    src: plan(`  stair id=s1 at (1000,1000) size 1200x3000 dir up width 1000 rail left`),
+  },
+  {
+    keyword: "stair",
+    note: "rail on the block form, before its brace",
+    src: plan(
+      `  stair id=s dir up width 1000 rail none {\n    flight at (2630,1100) size 1000x1530\n    landing at (2630,100) size 1000x1000\n    flight at (1100,100) size 1530x1000\n  }`,
+    ),
+  },
   { keyword: "stair", note: "dir down", src: plan(`  stair id=s2 at (1000,1000) size 1200x3000 dir down`) },
   {
     keyword: "stair",
@@ -680,6 +692,25 @@ const POSITIVE: Snippet[] = [
   },
   {
     keyword: "roof",
+    note: "…a gable whose sides differ: common values, then `up|down|left|right` with that side's own; `ceiling` = `flat` is level there",
+    src: plan(
+      `${BOX}\n  roof overhang 600 ridge x pitch 35 eaves 2400 ceiling 900 flat 2200 up pitch 25 eaves 2600 ceiling 2200`,
+    ),
+  },
+  {
+    keyword: "roof",
+    note: "…a wall dormer on one eave, between two coordinates along it, with its own `eaves`, `pitch` and `ceiling`",
+    src: plan(
+      `${BOX}\n  roof overhang 600 wall w1 ridge x pitch 40 eaves 1720 ceiling 1500 dormer up 2000 5000 eaves 2600 pitch 10 ceiling 2400`,
+    ),
+  },
+  {
+    keyword: "roof",
+    note: "…its own projection past the two gable ends (`verge`, after `overhang`)",
+    src: plan(`${BOX}\n  roof overhang 600 verge 300 wall w1 ridge x pitch 35`),
+  },
+  {
+    keyword: "roof",
     note: "…a mono-pitch `rise`, on the explicit ring (no `ceiling` there)",
     src: plan(`  roof polygon (0,0) (9000,0) (9000,6000) (0,6000) rise left pitch 15`),
   },
@@ -735,6 +766,13 @@ const POSITIVE: Snippet[] = [
     keyword: "outdoor",
     note: "…and the derived rail — no clause at all is the common case",
     src: plan(`${BOX}\n  outdoor balcony at (0,5200) size 4000x1600 label "Terrace"`),
+  },
+  {
+    keyword: "outdoor",
+    note: "steps off a landing, with and without the whole height",
+    src: plan(
+      `  outdoor paving at (0,0) size 1200x1500 label "Podest" steps down left risers 2 going 300 drop 340\n  outdoor deck at (4000,0) size 3000x2000 steps up top risers 5 going 280`,
+    ),
   },
   // Every remaining kind, so the accept-set is EXERCISED and not merely rendered. The
   // four above cover `lawn`/`paving`/`balcony`; these are the other six, one statement
@@ -945,6 +983,12 @@ const NEGATIVE: Negative[] = [
     channel: "compile",
     note: "a broken hard keep (the default grade) is a compile-channel warning with a signed residual",
     src: plan(`  room id=a at (0,0) size 3000x3000\n  keep fixed a.left at 100`),
+  },
+  {
+    code: "E_STAIR_RAIL",
+    channel: "compile",
+    note: "a straight stair has two long sides; the other two are its ends",
+    src: plan(`  stair id=s at (1000,1000) size 1200x3000 dir up rail top`),
   },
   {
     code: "E_STAIR_PIECES",
@@ -1241,6 +1285,14 @@ const NEGATIVE: Negative[] = [
     src: plan(`${BOX}\n  roof overhang 0`),
   },
   {
+    code: "E_ROOF_DORMER",
+    channel: "compile",
+    note: "a wall dormer's two coordinates run from the smaller to the larger",
+    src: plan(
+      `${BOX}\n  roof overhang 600 wall w1 ridge x pitch 40 eaves 1720 dormer up 5000 2000 eaves 2600 pitch 10`,
+    ),
+  },
+  {
     code: "E_ROOF_AMBIGUOUS",
     channel: "compile",
     note: "no closed `exterior` wall to infer the ring from",
@@ -1296,6 +1348,12 @@ const NEGATIVE: Negative[] = [
     channel: "compile",
     note: "declared planes need a rectangle (the spec's `Pitch (rectangle; …)`)",
     src: plan(`  roof polygon (0,0) (6000,0) (6000,3000) (3000,3000) (3000,5000) (0,5000) rise up pitch 20`),
+  },
+  {
+    code: "E_ROOF_SIDE",
+    channel: "compile",
+    note: "a side word names one of the two sides of the `ridge`",
+    src: plan(`${BOX}\n  roof overhang 600 ridge x pitch 35 left eaves 2600`),
   },
   {
     code: "E_ROOF_CEILING",
@@ -1383,6 +1441,12 @@ const NEGATIVE: Negative[] = [
     channel: "compile",
     note: "`rail` on a kind that has no railing is refused, never ignored",
     src: plan(`  outdoor deck at (0,0) size 3000x2000 rail all`),
+  },
+  {
+    code: "E_OUTDOOR_STEPS",
+    channel: "compile",
+    note: "one riser has no tread between risers",
+    src: plan(`  outdoor paving at (0,0) size 1200x1500 steps down left risers 1 going 300`),
   },
   {
     code: "E_FENCE_CURVED",

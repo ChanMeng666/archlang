@@ -159,7 +159,8 @@ const DESCRIPTION = "A floor plan written in ArchLang. Open it in the playground
  * The page `/s/<id>` answers: card metadata for a crawler (which runs no script), then straight
  * on to the editor with the plan in its `#z=` fragment. `location.replace` keeps the short link
  * out of the back button; the `<noscript>` refresh and the visible link cover a browser with
- * scripts off.
+ * scripts off. A storey behind the id (`/s/<id>#level=2`, RM9.352) is the visitor's fragment, which
+ * no server sees: the script hands it on as the `&level=` a full link carries, and nothing else.
  */
 export function sharePageHtml(p: SharePage): string {
   const url = `${p.origin}/s/${p.id}`;
@@ -194,7 +195,7 @@ export function sharePageHtml(p: SharePage): string {
 <meta name="twitter:description" content="${DESCRIPTION}">
 <meta name="twitter:image" content="${img}">
 <noscript><meta http-equiv="refresh" content="0; url=${escapeHtml(target)}"></noscript>
-<script>location.replace(${js});</script>
+<script>location.replace(${js}+(/^#level=-?\\d{1,15}$/.test(location.hash)?"&"+location.hash.slice(1):""));</script>
 </head>
 <body>
 <p><a href="${escapeHtml(target)}">Open ${title} in the ArchLang playground</a></p>

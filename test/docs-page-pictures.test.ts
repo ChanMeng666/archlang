@@ -137,6 +137,7 @@ const PAGES = [
   "docs-site/relational.md",
   "docs/repair-a-room.md",
   "spec.llm.md",
+  "docs-site/install.md",
   "docs-site/vs-mermaid.md",
   "docs/whats-new.md",
 ];

@@ -218,7 +218,7 @@ export function cmdContext(args: Args, io: CliIo): number {
     return EXIT.OK;
   }
 
-  if (!(name in SECTIONS)) {
+  if (!SECTION_NAMES.includes(name)) {
     const hint = closest(name, SECTION_NAMES);
     return usageError(
       io,

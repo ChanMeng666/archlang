@@ -53,6 +53,7 @@ import type { Diagnostic } from "../diagnostics.js";
 import { chargeSteps, withStepMeter } from "../expr.js";
 import { headroomCaps, measureHeadroom, type HeadroomMeasure, type HeadroomOmitted } from "../analyze/headroom.js";
 import type { ResolvedPlan, RRoof, RRoom } from "../ir.js";
+import { roofValleys } from "../analyze/roof-valleys.js";
 import { isOpenAir } from "../analyze/rooms.js";
 import { ceilingOf } from "../ir/side-tables.js";
 import { fmtMessage } from "../num-format.js";
@@ -97,6 +98,8 @@ const WHY: Record<Exclude<HeadroomOmitted, "roof-outline">, string> = {
   "out-of-range": "one of its figures falls outside the model range",
   budget: "the measurement ran out of its step budget before it",
 };
+const WHY_DORMER =
+  "a lower storey's roof reaches this floor with a dormer that rises through it, and such a roof is not carried up";
 const WHY_TWO_BELOW = "two roofs of a storey below cover the same floor in it";
 const WHY_UNLINED =
   "the roof of a storey below covers it, but no lining of that roof rises above this floor, so only the line where the roof meets the floor can be drawn";
@@ -217,7 +220,11 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
           ? [
               {
                 span: roof.span,
-                message: outlined ? "this roof has no planes" : "this roof has a nonrectangular patch",
+                message: outlined
+                  ? "this roof has no planes"
+                  : roof.dormers
+                    ? "a dormer of this roof rises through that floor"
+                    : "this roof has a nonrectangular patch",
                 ...(roof._file !== undefined ? { file: roof._file } : {}),
               },
             ]
@@ -232,7 +239,9 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
               ? whyOutlined(m, i, (s) => storeys[s]!.level)
               : m.carried && m.omitted === "overlapping-ceilings"
                 ? WHY_TWO_BELOW
-                : WHY[m.omitted as keyof typeof WHY]
+                : m.notCarried?.dormers && m.omitted === "roof-not-carried"
+                  ? WHY_DORMER
+                  : WHY[m.omitted as keyof typeof WHY]
         }`,
         code: "W_HEADROOM_NOT_DRAWN",
         hints: unlined
@@ -405,13 +414,18 @@ export function liningReaches(ir: ResolvedPlan): (room: RRoom) => boolean {
 }
 
 /** An edge gable draws its own ridge among the hips, but only on its own storey. */
-const ridgeOf = (roof: RRoof): [Point, Point] | undefined =>
-  roof.surfaces?.find((s) => s.kind === "roof" && s.ridge)?.ridge;
+const ridgeOf = (surfaces: RRoof["surfaces"]): [Point, Point] | undefined =>
+  surfaces?.find((s) => s.kind === "roof" && s.ridge)?.ridge;
 
-/** The ridge of every `ridge x|y` roof drawn on its own storey, including demolition work. */
+/**
+ * The ridge of every `ridge x|y` roof drawn on its own storey, including demolition work. A wing's ends at the
+ * main roof, where its two valleys meet (`src/analyze/roof-valleys.ts`).
+ */
 function ridgesOf(ir: ResolvedPlan): { a: Point; b: Point }[] {
+  const joined = roofValleys(ir).surfaces;
   return ir.elements.flatMap((e) => {
-    const ridge = e.kind === "roof" && !(e as RRoof).hips ? ridgeOf(e as RRoof) : undefined;
+    const ridge =
+      e.kind === "roof" && !(e as RRoof).hips ? ridgeOf(joined.get(e as RRoof) ?? (e as RRoof).surfaces) : undefined;
     return ridge ? [{ a: ridge[0], b: ridge[1] }] : [];
   });
 }
@@ -430,7 +444,7 @@ function carriedRidges(measured: readonly HeadroomMeasure[], rooms: readonly RRo
   const by = new Map<RRoof, { along: "x" | "y"; at: number; spans: [number, number][] }>();
   measured.forEach((m, k) => {
     for (const { roof, box } of m.under ?? []) {
-      const ridge = ridgeOf(roof);
+      const ridge = ridgeOf(roof.surfaces);
       if (!ridge) continue;
       const [a, b] = ridge;
       const along = a.y === b.y ? "x" : a.x === b.x ? "y" : undefined;
@@ -477,7 +491,11 @@ function carriedRidges(measured: readonly HeadroomMeasure[], rooms: readonly RRo
 /** The boxes of the ceiling linings that stay on the storey. */
 function ceilingBoxes(ir: ResolvedPlan): Box[] {
   return ir.elements.flatMap((e) =>
-    standingRoof(e) ? (e.surfaces ?? []).flatMap((s) => (s.kind === "ceiling" ? [boxOf(s.ring)] : [])) : [],
+    standingRoof(e)
+      ? [...(e.surfaces ?? []), ...(e.dormers ?? []).flatMap((d) => d.surfaces)].flatMap((s) =>
+          s.kind === "ceiling" ? [boxOf(s.ring)] : [],
+        )
+      : [],
   );
 }
 

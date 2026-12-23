@@ -1,0 +1,15 @@
+# class: clearances
+# origin: RM9.376, opposed fixtures on the inner faces of 200 mm walls
+# expect: W_FURN_CLEARANCE
+# status: done
+# fact: the wc ends at y 800 and the washer starts at y 1100, leaving 300 mm of the 450 mm in front
+plan "WC opposite a washer" {
+  units mm
+  grid 1
+  wall id=shell exterior thickness 200 { (0,0) (4400,0) (4400,1800) (0,1800) close }
+  room id=r at (0,0) size 4400x1800 label "Utility"
+  door id=entry at (3500,1800) width 900 wall shell
+  window at (3400,0) width 1200 wall shell
+  furniture wc against r.top offset 1200
+  furniture washer against r.bottom offset 1200
+}

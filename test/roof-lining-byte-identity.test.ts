@@ -75,8 +75,8 @@ const BASELINE: [string, string][] = [
   // RM9.299: the bicycle redrawn (was a8fffe66)
   ["f3b6080d66c225aa5f1b51f5646ed717d467966d2d402b1854c3a22b64a363c6", "examples/garden-house.arch"],
   // RM9.299: fridge redrawn (was a9d0f332)
-  ["bbb8682a74d3be67a5278eddc65256dbdeb3b0dee75cbb5f465f0043f1730924", "examples/garden-loft.arch"],
-  ["5ae99dd9268388cf77661d29ff7578453378c8044508d248ad1b540144ee7a09", "examples/hexagon-pavilion.arch"],
+  ["8952df035fd8928f5d9d0899c97190ad89f0b898c4206a1e5550eeacbd5cf62a", "examples/garden-loft.arch"], // RM9.438: example source edited (was bbb8682a)
+  ["b85370754f9c7a9b77d2024c04c39def8b370d530dbdb1b6019992d5963f3a4c", "examples/hexagon-pavilion.arch"], // RM9.367: remove duplicate φ6000 (was 5ae99dd9)
   // RM9.299: dishwasher, dryer, fridge redrawn (was 7852702a)
   ["6a32c0df14b573d53969faf6b260c627a911a5023f0344dcb5b1803dcbf89bb8", "examples/hillside-villa.arch"],
   ["482f8a845cc6d397ae64ea2dab999e03d0e9719eccfe4146bac65f71fc1524ce", "examples/imports.arch"],
@@ -84,7 +84,7 @@ const BASELINE: [string, string][] = [
   // RM9.299: fridge redrawn (was 0b88dc17)
   ["69c717a3a90d4a9724fd68714961a3f8ee195811cd14602cc98398234f72bcd8", "examples/laneway-house.arch"],
   // RM9.299: fridge redrawn (was 0dd9f903)
-  ["dcc2cbe0199a85d3d90eec21d7f18b651b6b4efa10cc782f04657a1f442d97e0", "examples/library.arch"],
+  ["9dbead9196e9411d2b2bd9680d7ceb76649502008ddce339d0c12729728fe3a4", "examples/library.arch"], // RM9.367: remove duplicate R8000 and φ16000 (was dcc2cbe0)
   ["346d7bc09796337d469bb230929f0e385e5b97a18a95c2a0c6ea26017b464bb0", "examples/materials.arch"],
   ["65d55eba364491af7f25d6e2b1d5ec04b9ca698168566b3784ec2c1a238a7a4a", "examples/museum-wing.arch"],
   ["1b2c23603b9586a11ae251e1eca24089b511e756da4af3ea5f8d25791d7c109e", "examples/museum-wings.arch"],
@@ -104,7 +104,7 @@ const BASELINE: [string, string][] = [
   ["c3ce52b79d44655b8fcffd96e3d2da87d33d5818f7006b6a4d3decf17155bcc9", "examples/terrace-row.arch"],
   ["08dad9b0bd38d01f5992975fba72db495b1bbc24d7d1fb1ca060a073e259967e", "examples/themed.arch"],
   // RM9.299: fridge redrawn (was d73c648e)
-  ["4de50ecb5328eb7306b078adfb18be8a88a3a0857aced2f32e043c83dd0f5fc1", "examples/tiny-house.arch"],
+  ["734bc34c4508bf0a31866bfcee55e16079bdd4ecbc30d291ff9f81a7cdc2a3a8", "examples/tiny-house.arch"], // RM9.438: example source edited (was 4de50ecb)
   // RM9.299: fridge redrawn (was 77db1a84)
   ["7ee57d72949aa420b79e966f7198dbdada7a6a8aa432ba2ff1668e534ea4929c", "examples/townhouse.arch"],
   ["e18a890bfc13c69f158f962c443a28ed9be57230f6bee6e6e9fa8fd38404a73d", "examples/transit-hall.arch"],
@@ -112,7 +112,7 @@ const BASELINE: [string, string][] = [
   // RM9.299: fridge redrawn (was 343ea614)
   ["3a50d7b870612531d55fd208c7311581ec55c8a8e45e2071d6e49deddb85afda", "examples/two-bed.arch"],
   // RM9.299: fridge redrawn (was 0f949708)
-  ["e97dc12873205b3caed70e114d8edc20e92b6c5e1e705b7014505f0710d46a17", "examples/two-storey.arch"],
+  ["c1d1f3f0eabacf2d4b0546c9770e7146f1f8f530824197f9ec13a2c77a30c874", "examples/two-storey.arch"], // RM9.438: example source edited (was e97dc128)
   ["6fd86b0b7a0f6c3dff94d01244ee4e6b02052d8ff5fa45cfadac6866d4ba088c", "inline:gable-ceiling"],
   ["4a5acacf3c52b0612247bdb3e05fe207531b34ec5d2d62a9c9f33d3f35aca9c4", "inline:gable-ceiling-flat"],
   ["1acae12026c9b22ce92039cc86b7b78a7b1f989af4ae0fec2ee00768759cd924", "inline:mono-ceiling-flat"],

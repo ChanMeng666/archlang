@@ -722,6 +722,18 @@ export const PAGE_PICTURES = [
     show: { strip: [{ after: "## Start here: rooms first" }] },
   },
   {
+    page: "docs-site/install.md",
+    key: "first-plan",
+    component: true,
+    first: true,
+    fit: 320,
+    alt: [
+      "The floor plan of a small flat: a living room on the left with the front door below, and a bedroom on the right through a door in the wall between them.",
+    ],
+    caption: "What you will have at the end of step 3: a text file and the drawing made from it.",
+    show: { strip: [{ after: "## 3. Draw your first plan" }] },
+  },
+  {
     page: "docs-site/vs-mermaid.md",
     key: "kitchen-dining",
     component: true,

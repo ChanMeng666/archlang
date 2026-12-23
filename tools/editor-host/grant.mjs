@@ -121,11 +121,14 @@ function inspect(original, draft, grant) {
   return { difference };
 }
 
-export function openGrant(original, { trial = true, choose = "never", write = false, tries = 23, expires } = {}) {
+export function openGrant(
+  original,
+  { trial = true, choose = "never", write = false, tries = 23, expires, limits = request } = {},
+) {
   const parent = structuredClone(files(original));
   const kept = {
     goal: { from: "client", value: "Give the study more clear space and keep the living room usable." },
-    limits: { from: "client", value: request },
+    limits: { from: "client", value: structuredClone(limits) },
     preserve: { from: "original", value: "Keep both minimums and all wall thicknesses." },
     suggestions: { from: "designer", value: ["Slide the partition", "Move the inner door with it"] },
     preference: { from: "client", value: "Wider study" },

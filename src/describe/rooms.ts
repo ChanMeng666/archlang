@@ -7,17 +7,13 @@
 
 import type { RRoom } from "../ir.js";
 import { roomCorners } from "../geometry/room-ring.js";
-import { memoRoomNetAreaMm2 } from "../analyze/net-area-memo.js";
 import type { NetAreaBand } from "../analyze/net-area.js";
-import { roomAreaMm2, roomUses, type RoomBox } from "../analyze.js";
+import { roomUses, type RoomBox } from "../analyze.js";
 import { roomTypeForUses } from "../plan-json/room-types.js";
 import type { EdgeLoop } from "../geometry/band.js";
 import type { FloorArcSummary, RoomSummary } from "./types.js";
-import { instanceOf, r2 } from "./shared.js";
-
-/** A room's `net_area_m2` key: the rounded figure, or no key at all when it is omitted. */
-const netField = (mm2: number | undefined): { net_area_m2?: number } =>
-  mm2 === undefined ? {} : { net_area_m2: r2(mm2 / 1_000_000) };
+import { roomAreaFigures } from "./caption.js";
+import { instanceOf } from "./shared.js";
 
 /** An arc-edged ring's curved edges as `floor_arcs` (card ARC2), in ring order. */
 function floorArcs(edges: EdgeLoop): FloorArcSummary[] {
@@ -54,8 +50,7 @@ export function roomSummaries(
       ...(r.label !== undefined ? { label: r.label } : {}),
       uses: [...uses],
       room_type: roomTypeForUses(uses),
-      area_m2: r2(roomAreaMm2(r) / 1_000_000),
-      ...netField(memoRoomNetAreaMm2(r, bands)),
+      ...roomAreaFigures(r, bands),
       // `bbox` stays a plain {x,y,w,h} — never the RoomBox, whose `poly` would leak a
       // fifth key into the JSON. A polygon room's true floor is `floor_polygon`.
       bbox: { x: rect.x, y: rect.y, w: rect.w, h: rect.h },

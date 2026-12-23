@@ -5,7 +5,8 @@
  *   - `dist/viewer.iife.js` is, byte for byte, what `viewerScript()` bundles from source, so the
  *     replay the key-frame baseline tests is the one a consumer gets;
  *   - no module of the browser entries' graph imports a Node builtin;
- *   - `dist/` never imports esbuild, a devDependency.
+ *   - `dist/` never imports esbuild, a devDependency;
+ *   - the declarations name nothing of the core's that the peer floor does not export (`scripts/core-names.ts`).
  * The tarball installed into an empty project is `scripts/prove-pack.ts` (needs the registry).
  */
 import { execSync } from "node:child_process";
@@ -15,6 +16,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { describe, expect, it } from "vitest";
+import { coreNamesIn } from "../scripts/core-names.js";
+import { MIN_CORE } from "../src/index.js";
 import { viewerScript } from "../src/node.js";
 
 const PKG = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -90,6 +93,33 @@ describe("npm pack (what the first publish would send)", () => {
     // Either spelling: tsup strips `node:` unless told otherwise.
     const builtin = (i: string) => i.startsWith("node:") || builtinModules.includes(i);
     expect([...seen].flatMap((f) => imports(f).filter(builtin))).toEqual([]);
+  });
+
+  it("the declarations name only what the floor core exports (issue #2149)", () => {
+    const floor = JSON.parse(readFileSync(join(PKG, "e2e/fixtures/core-floor-exports.json"), "utf8")) as {
+      core: string;
+      names: string[];
+    };
+    expect(floor.core).toBe(MIN_CORE); // a moved floor takes the list again: `scripts/core-names.ts` says how
+    const has = new Set(floor.names);
+    const missing = (text: string) => coreNamesIn(text).filter((n) => !has.has(n));
+    const files = readdirSync(join(PKG, "dist")).filter((f) => f.endsWith(".d.ts"));
+    // The names are really read: the public types take a plan, a wall and the world from the core.
+    expect(files.flatMap((f) => coreNamesIn(dist(f)))).toEqual(
+      expect.arrayContaining(["ResolvedPlan", "RWall", "World"]),
+    );
+    expect(files.flatMap((f) => missing(dist(f)).map((n) => `${f}: ${n}`))).toEqual([]);
+    // Each way a declaration can name one is seen, and another module's name is not.
+    const core = "@chanmeng666/archlang";
+    for (const text of [
+      `import { World, RoofValleys } from "${core}";`,
+      `import { type RoofValleys as V } from "${core}";`,
+      `export { RoofValleys as V } from "${core}";`,
+      `import * as c from "${core}"; declare const v: c.RoofValleys[];`,
+      `declare const v: Map<string, import("${core}").RoofValleys>;`,
+    ])
+      expect(missing(text), text).toEqual(["RoofValleys"]);
+    expect(missing('import { RoofValleys } from "./types.js";')).toEqual([]);
   });
 
   it("dist/glb.js bundles for a browser with no option, from dist/ alone", async () => {

@@ -1,0 +1,20 @@
+# A wing with its eaves at another height, its roof a `roof polygon` beside the main `roof overhang` (card RM9.420).
+plan "Wing under a polygon roof" {
+  units mm
+  level 1 "Upper floor" height 2600 {
+    wall id=shell exterior thickness 300 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+    wall id=wing exterior thickness 300 { (3000,7000) (3000,11000) (7000,11000) (7000,7000) }
+    room id=main at (0,0) size 9000x7000 label "Upper floor" uses living
+    room id=annex at (3000,7000) size 4000x4000 label "Wing" uses living
+    door id=front on shell at 1500 width 1000
+    roof overhang 500 wall shell ridge x pitch 40 eaves 1720
+    roof polygon (2350,3900) (7650,3900) (7650,11650) (2350,11650) ridge y pitch 45 eaves 1500
+  }
+  level 2 "Attic" height 1900 {
+    room id=attic at (0,1500) size 9000x4000 label "Attic" uses storage
+    room id=loft at (4000,5500) size 2000x5500 label "Loft" uses storage
+    wall id=west exterior thickness 300 { (0,1500) (0,5500) }
+    wall id=east exterior thickness 300 { (9000,1500) (9000,5500) }
+    wall id=south exterior thickness 300 { (4000,11000) (6000,11000) }
+  }
+}

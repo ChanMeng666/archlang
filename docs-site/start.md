@@ -12,6 +12,8 @@ New to the words on this site? [See ten of them in pictures →](/words)
 
 Want to see what it can do? [See it in pictures →](/features)
 
+Rather write the plan yourself, without AI? [Install ArchLang and use your own editor →](/install)
+
 <StartDoors />
 
 ## Watch every step

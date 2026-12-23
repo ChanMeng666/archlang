@@ -133,14 +133,10 @@ export interface FixtureSpec {
    *     keeps the furniture-free control in `furnitureSealed` and the body-radius ladder in
    *     `measureWaysIn` agreeing with the main grid: they call `buildNav` again with different
    *     parameters, and there is no per-call-site exemption for them to disagree about.
-   *   - `W_FURN_CLEARANCE` needs nothing added. An overhead piece is above a fixture's frontal
-   *     use-space rather than in it, so it should never be the thing blocking one — and today
-   *     it never is, because every overhead family (five since RM8.9's wall unit and picture) is also
-   *     {@link requiresWall} and that
-   *     rule already skips every services fixture as an obstruction. A second, currently
-   *     unreachable arm would be untested code. **Revisit the moment an overhead family is NOT
-   *     wall-requiring** — a ceiling pendant or a projector hangs off the slab, not the fabric,
-   *     and would be the first to need it.
+   *   - `W_FURN_CLEARANCE` checks only the body layer for appliances and furniture in front
+   *     of a kitchen sink, basin or WC. Other fixtures ignore all wall-requiring pieces,
+   *     which includes every overhead family. Revisit that exemption if an overhead piece
+   *     ever hangs from the ceiling without requiring a wall.
    *
    * `W_FURNITURE_WALL_COLLISION` deliberately still applies, on the underlay precedent: a piece
    * drawn through a wall solid is a drawing error at any height.

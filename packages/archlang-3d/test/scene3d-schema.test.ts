@@ -62,6 +62,18 @@ describe("Scene3D v1: the schema and the validator agree", () => {
     ["a false mirror", set((s) => Object.assign(s.levels[0].furniture[0], { mirror: false })), true],
     // Card DS12: `meta.groundZ` and a level's `axes`.
     ["a millimetre float groundZ", set((s) => Object.assign(s.meta, { groundZ: 0.5 })), true],
+    // Card RM9.427: `meta.groundLevels`, the storeys at a ground the plan declares.
+    ["an empty groundLevels", set((s) => Object.assign(s.meta, { groundLevels: [] })), true],
+    ["a groundLevels entry that is not a number", set((s) => Object.assign(s.meta, { groundLevels: ["0"] })), true],
+    [
+      "groundLevels without a groundZ",
+      set((s) => {
+        Object.assign(s.meta, { groundLevels: [s.levels[0].level] });
+        Reflect.deleteProperty(s.meta, "groundZ");
+      }),
+      false,
+    ],
+    ["a groundLevels entry naming no level", set((s) => Object.assign(s.meta, { groundLevels: [99] })), false],
     ["an unknown axis", set((s) => Object.assign(s.levels[0], { axes: [{ axis: "z", pos: 0, label: "1" }] })), true],
     ["an empty axis label", set((s) => Object.assign(s.levels[0], { axes: [{ axis: "x", pos: 0, label: "" }] })), true],
     [
@@ -98,6 +110,23 @@ describe("Scene3D v1: the schema and the validator agree", () => {
       expect(validateScene3D(bad).length, `${n} points`).toBeGreaterThan(0);
       expect(schemaValid(bad), `${n} points`).toBe(false);
     }
+  });
+
+  // Card RM9.145: how far a door that slides stands open, and the reflection of its tracks.
+  it("takes a door's `open` from 0 to 1 and its `mirror` only as `true`", () => {
+    const base = scenes.find(([n]) => n === "laneway-house.arch")?.[1];
+    const judged = (patch: object) => {
+      const sc: any = structuredClone(base);
+      Object.assign(
+        sc.levels[0].openings.find((o: any) => o.doorKind === "sliding"),
+        patch,
+      );
+      return [schemaValid(sc), validateScene3D(sc).length === 0];
+    };
+    for (const patch of [{ open: 0 }, { open: 0.3 }, { open: 1 }, { mirror: true }])
+      expect(judged(patch), JSON.stringify(patch)).toEqual([true, true]);
+    for (const patch of [{ open: -0.1 }, { open: 1.5 }, { open: "half" }, { mirror: false }, { mirror: "yes" }])
+      expect(judged(patch), JSON.stringify(patch)).toEqual([false, false]);
   });
 
   // Card RM6.1b: no shipped example writes a `slab`, so the corpus never shows `Level.slab`. The

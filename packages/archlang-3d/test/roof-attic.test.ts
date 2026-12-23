@@ -26,6 +26,7 @@ const areas = (n: MeshNode) =>
 const plain = orientations[0][1];
 const flat = (src: string) => node(built(src).mesh, "L1/roof:roof");
 
+// On the third storey's 1500 mm walls the slab is 4070 to 4220 mm up, whatever the 2100 mm chimney reaches.
 describe("the assumed slab stays over walls keeping storey height", () => {
   // Explicit heights even when numerically equal to the storey's: a plane
   // still takes the slab away there, unlike the unwritten controls below.
@@ -39,7 +40,7 @@ describe("the assumed slab stays over walls keeping storey height", () => {
       expect(areas(roof)).toEqual([5400 * 400 + 2 * 4000 * 400]);
       const hit = (x: number, y: number) => {
         const [u, v] = turn(x, y);
-        return roof.shells.some((s) => inside(s, [u * 1000, 4_700_000, v * 1000]));
+        return roof.shells.some((s) => inside(s, [u * 1000, 4_100_000, v * 1000]));
       };
       for (const x of [4000, 9000]) {
         expect(hit(x, 199)).toBe(true);
@@ -127,7 +128,7 @@ describe("the assumed slab stays over walls keeping storey height", () => {
       expect(areas(roof)).toEqual([5400 * 400 + 2 * 3200 * 400]);
       const hit = (x: number, y: number) => {
         const [u, v] = turn(x, y);
-        return roof.shells.some((s) => inside(s, [u * 1000, 4_700_000, v * 1000]));
+        return roof.shells.some((s) => inside(s, [u * 1000, 4_100_000, v * 1000]));
       };
       expect(hit(4000, -601)).toBe(true);
       expect(hit(4000, -599)).toBe(false);
@@ -139,12 +140,17 @@ describe("the assumed slab stays over walls keeping storey height", () => {
       ]);
     });
 
-  it("keeps the lid on a separate chimney clear of the planes", () => {
-    const { mesh } = built(attic(plain, writtenWing.replaceAll("4300", "-3000").replaceAll("4800", "-2500")));
+  it("a taller chimney clear of the planes goes through, one as high as the walls keeps its lid", () => {
+    // The roof lies on the 1500 mm walls (RM9.417), no longer on the chimney's 2100.
+    const src = attic(plain, writtenWing.replaceAll("4300", "-3000").replaceAll("4800", "-2500"));
+    const lid = (roof: MeshNode) => roof.shells.some((s) => inside(s, [2_500_000, 4_100_000, -2_750_000]));
+    const through = node(built(src).mesh, "L3/roof:roof");
+    expect(areas(through)).toEqual([4_720_000]);
+    expect(lid(through)).toBe(false);
     // A 600 × 500 centreline ring and 60 mm on each side.
-    const roof = node(mesh, "L3/roof:roof");
-    expect(areas(roof)).toEqual([720 * 620, 4_720_000]);
-    expect(roof.shells.some((s) => inside(s, [2_500_000, 4_700_000, -2_750_000]))).toBe(true);
+    const level = node(built(src.replace("height 2100", "height 1500")).mesh, "L3/roof:roof");
+    expect(areas(level)).toEqual([720 * 620, 4_720_000]);
+    expect(lid(level)).toBe(true);
   });
 
   it("an overhanging strip splits the slab and an outline without planes takes nothing away", () => {

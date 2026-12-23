@@ -128,9 +128,14 @@ describe("community.json", () => {
       expect(e.licence, e.name).toMatch(/\S/);
       expect(e.source, e.name).toMatch(/^https:\/\/github\.com\//);
     }
-    // Both listing tiers require an OSI-approved licence (docs/language-reference.md § Community
-    // packages), and the /extend cards say "Free to use" on that ground: hold every entry to a short
-    // explicit list of OSI-approved SPDX identifiers.
+    expect(c.communityNote).toMatch(/have not reviewed/);
+    expect(c.communityNote).toMatch(/not an endorsement/);
+    expect(c.communityNote).toMatch(/compliance check/);
+  });
+
+  it("requires an OSI-approved licence or CC0-1.0 for every listed community project and external example", () => {
+    // Keep the checked OSI identifiers separate from the CC0 dedication (Community packages in
+    // docs/language-reference.md). The /extend cards say "Free to use" on this basis.
     const OSI = [
       "MIT",
       "Apache-2.0",
@@ -145,14 +150,16 @@ describe("community.json", () => {
       "AGPL-3.0-only",
       "AGPL-3.0-or-later",
     ];
+    const accepted = (licence: string) => OSI.includes(licence) || licence === "CC0-1.0";
+    expect(accepted("MIT")).toBe(true);
+    expect(accepted("CC0-1.0")).toBe(true);
+    expect(accepted("CC-BY-4.0")).toBe(false);
+    expect(accepted("CC0-1.1")).toBe(false);
     for (const e of [...c.community, ...examples])
       expect(
-        OSI,
-        `${e.name}: licence ${e.licence} is not in this list of OSI-approved licences; the listing criteria (docs/language-reference.md § Community packages) require one, and the /extend card calls it "Free to use"`,
-      ).toContain(e.licence);
-    expect(c.communityNote).toMatch(/have not reviewed/);
-    expect(c.communityNote).toMatch(/not an endorsement/);
-    expect(c.communityNote).toMatch(/compliance check/);
+        accepted(e.licence),
+        `${e.name}: expected a listed OSI-approved licence or CC0-1.0, got ${e.licence}`,
+      ).toBe(true);
   });
 
   it("keeps versions out (npm and tags carry them), except in what a picture was made with", () => {
@@ -673,6 +680,25 @@ describe("the /extend page", () => {
       ids.filter((id) => /-\d+$/.test(id)),
       "a heading repeated",
     ).toEqual([]);
+  });
+
+  it("links gerontec's two houses as credited examples, outside the package list", () => {
+    const from = page.indexOf("## Houses drawn with ArchLang");
+    expect(from).toBeGreaterThan(0);
+    const section = page.slice(from, page.indexOf("\n## ", from + 1));
+    const site = "https://gerontec.github.io/archlang-houses/";
+    // The author's neutral addresses only: the pages were moved so that no link names a street.
+    expect([...section.matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1])).toEqual([
+      site,
+      `${site}house-1/?lang=en`,
+      `${site}house-2/?lang=en`,
+    ]);
+    expect(section).toMatch(/^gerontec drew /m);
+    expect(section).toContain("a preliminary design, not a structural proof");
+    expect(section).toContain("not an endorsement");
+    // Linked, never copied: no picture, and no entry in the list that asks for a licence.
+    expect(section).not.toMatch(/!\[|<img/);
+    expect(JSON.stringify(c)).not.toContain("archlang-houses");
   });
 
   it("gives every community card its own picture from community.json, no special slot", () => {

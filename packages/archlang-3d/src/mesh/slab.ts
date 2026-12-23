@@ -13,6 +13,7 @@
  */
 import type { Assumption, Floor, Polygon, Pt, Ring3 } from "../scene3d/types.js";
 import { tidyRings, where } from "./extrude.js";
+import { ringReader, SnapPoints } from "./plan-index.js";
 import { DEFAULT_CURVE_TOL_MM } from "../curves.js";
 
 /** An axis-aligned plan rectangle `[x0, y0, x1, y1]` (µm), x0 < x1, y0 < y1. */
@@ -230,23 +231,31 @@ const edgesOf = (r: readonly Pt[]): Array<readonly [Pt, Pt]> =>
  * 2. its inside: every stretch of a region edge strictly inside the ring has the region on both
  *    sides ({@link PROBE_OFF} off it). An edge two polygons share does; the edge of a gap, or of a
  *    hole wholly inside the ring, does not.
+ * `pay` is asked before each round over the edges, with their number; once it refuses, the answer is `false`.
  */
-export function coveredBy(ring: readonly Pt[], region: readonly Polygon[]): boolean {
+export function coveredBy(
+  ring: readonly Pt[],
+  region: readonly Polygon[],
+  pay: (n: number) => boolean = () => true,
+): boolean {
   if (region.length === 0 || ring.length < 3) return false;
-  const inRegion = (p: Pt): boolean =>
-    region.some((s) => where(p, s.outer) !== false && !(s.holes ?? []).some((h) => where(p, h) === true));
   const ringEdges = edgesOf(ring);
   const regionEdges = region.flatMap((s) => [s.outer, ...(s.holes ?? [])].flatMap(edgesOf));
+  const inRegion = (p: Pt): boolean =>
+    pay(regionEdges.length) &&
+    region.some((s) => where(p, s.outer) !== false && !(s.holes ?? []).some((h) => where(p, h) === true));
   for (const [a, b] of ringEdges) {
-    if (!inRegion(a)) return false;
+    if (!inRegion(a) || !pay(regionEdges.length)) return false;
     if (!stretches(a, b, regionEdges).every(inRegion)) return false;
   }
   for (const [a, b] of regionEdges) {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (len === 0) continue;
+    if (!pay(ring.length)) return false;
     const nx = (-(b[1] - a[1]) / len) * PROBE_OFF;
     const ny = ((b[0] - a[0]) / len) * PROBE_OFF;
     for (const m of stretches(a, b, ringEdges)) {
+      if (!pay(ring.length)) return false;
       if (where(m, ring) !== true) continue;
       if (!inRegion([m[0] + nx, m[1] + ny]) || !inRegion([m[0] - nx, m[1] - ny])) return false;
     }
@@ -292,10 +301,65 @@ function onEdge(p: Pt, a: Pt, b: Pt, off: number = SNAP_UM): number | undefined 
   return t > 0 && t < 1 && (p[0] !== a[0] || p[1] !== a[1]) && (p[0] !== b[0] || p[1] !== b[1]) ? t : undefined;
 }
 
+/**
+ * How much (whole µm) of a wall's `line` lies in `ring` or on it, and the whole length of it. Each stretch is read
+ * where it is and `side` to either hand, and the most of the three counts, so an outline drawn within the wall's
+ * thickness still has the wall. A point within {@link SNAP_UM} of an edge is on it, whichever way the corners of
+ * a slanted wall were rounded. `charge` is asked before each scan; `undefined` when it refuses.
+ */
+export function lengthInside(
+  line: readonly Pt[],
+  side: number,
+  ring: readonly Pt[],
+  charge: (n: number) => boolean,
+): { inside: number; length: number } | undefined {
+  if (!charge(ring.length)) return undefined;
+  const sides = edgesOf(ring);
+  const [xs, ys] = [ring.map((p) => p[0]), ring.map((p) => p[1])];
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const within = (p: Pt): boolean =>
+    where(p, ring) !== false ||
+    sides.some(([c, d]) => onEdge(p, c, d) !== undefined || Math.hypot(p[0] - c[0], p[1] - c[1]) <= SNAP_UM);
+  /** The length of p to q inside; `null` past the allowance. */
+  const read = (p: Pt, q: Pt, len: number): number | null => {
+    if (!charge(1)) return null;
+    if (Math.max(p[0], q[0]) < x0 || Math.min(p[0], q[0]) > x1) return 0;
+    if (Math.max(p[1], q[1]) < y0 || Math.min(p[1], q[1]) > y1) return 0;
+    if (!charge(ring.length)) return null;
+    const at = [0, 1];
+    for (const [c, d] of sides) at.push(...meets(p, q, c, d), ...[onEdge(c, p, q)].flatMap((t) => t ?? []));
+    if (!charge(at.length * ring.length)) return null;
+    at.sort((x, y) => x - y);
+    let run = 0;
+    for (let i = 1; i < at.length; i++) {
+      const [t0, t1] = [at[i - 1] as number, at[i] as number];
+      const t = (t0 + t1) / 2;
+      if (t1 > t0 && within([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t])) run += (t1 - t0) * len;
+    }
+    return run;
+  };
+  let [inside, length] = [0, 0];
+  for (let k = 1; k < line.length; k++) {
+    const [p, q] = [line[k - 1] as Pt, line[k] as Pt];
+    const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (len === 0) continue;
+    const [nx, ny] = [(p[1] - q[1]) / len, (q[0] - p[0]) / len];
+    let most = 0;
+    for (const off of side > 0 ? [0, side, -side] : [0]) {
+      const run = read([p[0] + nx * off, p[1] + ny * off], [q[0] + nx * off, q[1] + ny * off], len);
+      if (run === null) return undefined;
+      most = Math.max(most, run);
+    }
+    inside += most;
+    length += len;
+  }
+  return { inside: Math.round(inside), length };
+}
+
 const keyOf = (p: Pt): string => `${p[0]},${p[1]}`;
 
 /** Directed edges, the region on the left of each, chained into rings; `null` when one does not close. */
-function chained(edges: ReadonlyArray<readonly [Pt, Pt]>): Pt[][] | null {
+export function chained(edges: ReadonlyArray<readonly [Pt, Pt]>): Pt[][] | null {
   const from = new Map<string, Array<readonly [Pt, Pt]>>();
   for (const e of edges) from.set(keyOf(e[0]), [...(from.get(keyOf(e[0])) ?? []), e]);
   const rings: Pt[][] = [];
@@ -330,12 +394,14 @@ const area2 = (r: readonly Pt[]): number =>
   }, 0);
 
 /** Rings (outer counter-clockwise in plan numbers, holes the other way) as polygons; `null` when a hole has no outer. */
-function polygonsOf(rings: readonly Pt[][]): Polygon[] | null {
+export function polygonsOf(rings: readonly Pt[][]): Polygon[] | null {
   const out: Polygon[] = rings.filter((r) => area2(r) > 0).map((outer) => ({ outer }));
-  for (const hole of rings.filter((r) => area2(r) < 0)) {
-    const home = out
-      .filter((p) => hole.every((q) => where(q, p.outer) !== false))
-      .sort((a, b) => area2(a.outer) - area2(b.outer))[0];
+  const holes = rings.filter((r) => area2(r) < 0);
+  const homes = holes.length ? out.map((p) => ({ p, reads: ringReader(p.outer), area: area2(p.outer) })) : [];
+  for (const hole of holes) {
+    const home = homes
+      .filter(({ reads }) => hole.every((q) => reads(q) !== false))
+      .sort((a, b) => a.area - b.area)[0]?.p;
     if (!home) return null;
     home.holes = [...(home.holes ?? []), hole];
   }
@@ -354,6 +420,43 @@ export const planArea = (polys: readonly Polygon[]): number =>
     (s, p) => s + Math.abs(area2(p.outer)) / 2 - (p.holes ?? []).reduce((h, r) => h + Math.abs(area2(r)) / 2, 0),
     0,
   );
+
+/** Whether the boxes of two edges, each grown by `by`, are apart (`x0 y0 x1 y1`, four numbers an edge). */
+const boxesApart = (at: Float64Array, i: number, j: number): boolean =>
+  (at[4 * i] as number) > (at[4 * j + 2] as number) ||
+  (at[4 * j] as number) > (at[4 * i + 2] as number) ||
+  (at[4 * i + 1] as number) > (at[4 * j + 3] as number) ||
+  (at[4 * j + 1] as number) > (at[4 * i + 3] as number);
+const edgeBoxes = (edges: ReadonlyArray<readonly [Pt, Pt]>, by = 0): Float64Array =>
+  Float64Array.from(
+    edges.flatMap(([a, b]) => [
+      Math.min(a[0], b[0]) - by,
+      Math.min(a[1], b[1]) - by,
+      Math.max(a[0], b[0]) + by,
+      Math.max(a[1], b[1]) + by,
+    ]),
+  );
+
+/**
+ * How often the edges {@link cutUnder} splits cross one another, counted no further than past `most`. A crossing
+ * splits two edges; a corner of one that lies on another, as where many run along one line, splits one: a half.
+ */
+export function crossingCount(poly: Polygon, region: readonly Polygon[], most: number): number {
+  const edges = (p: Polygon) => [p.outer, ...(p.holes ?? [])].flatMap(edgesOf);
+  const own = edges(poly);
+  const all = [...own, ...region.flatMap(edges)];
+  const boxes = edgeBoxes(all, SNAP_UM / 2);
+  let n = 0;
+  for (let i = 0; i < all.length; i++)
+    for (let j = Math.max(i + 1, own.length); j < all.length; j++)
+      if (!boxesApart(boxes, i, j)) {
+        const [[a, b], [c, d]] = [all[i] as readonly [Pt, Pt], all[j] as readonly [Pt, Pt]];
+        if (crossing(a, b, c, d)) n++;
+        else n += (onEdge(a, c, d) === undefined ? 0 : 0.5) + (onEdge(c, a, b) === undefined ? 0 : 0.5);
+        if (n > most) return n;
+      }
+  return n;
+}
 
 /**
  * `poly` cut along the edges of `region` (the union of its polygons, each less its holes): the part
@@ -386,13 +489,12 @@ export function cutUnder(
     Math.min(a[1], b[1]) <= box[3] + SNAP_UM;
   const ownRings = rings.map(edgesOf);
   const own = ownRings.flat();
-  const points: Pt[] = own.map(([a]) => a);
+  const points = new SnapPoints(
+    own.map(([a]) => a),
+    SNAP_UM,
+  );
   /** The point already there within {@link SNAP_UM} of `p`, else `p` itself. */
-  const snap = (p: Pt): Pt => {
-    const there = points.find((q) => Math.abs(q[0] - p[0]) <= SNAP_UM && Math.abs(q[1] - p[1]) <= SNAP_UM);
-    if (!there) points.push(p);
-    return there ?? p;
-  };
+  const snap = (p: Pt): Pt => points.snap(p);
   // The region's rings with every point near `poly` snapped; only the edges near it are split or cut.
   const slab = region.map((s) =>
     [s.outer, ...(s.holes ?? [])].map((r) => {
@@ -411,8 +513,10 @@ export function cutUnder(
   // proper crossings combined: re-entry on a concavity or intersections between flues
   // can exhaust it. Count before snapping or storing either edge's split points.
   let crossings = 0;
+  const boxes = edgeBoxes(all);
   for (let i = 0; i < all.length; i++)
     for (let j = Math.max(i + 1, own.length); j < all.length; j++) {
+      if (boxesApart(boxes, i, j)) continue;
       const [d, e] = [all[i] as readonly [Pt, Pt], all[j] as readonly [Pt, Pt]];
       const p = crossing(...d, ...e);
       if (!p) continue;
@@ -423,7 +527,8 @@ export function cutUnder(
   /** An edge in its stretches between the points that lie on it. */
   const stretched = (e: readonly [Pt, Pt]): Array<readonly [Pt, Pt]> => {
     const [a, b] = e;
-    const on = points.flatMap((p) => {
+    // No point {@link onEdge} finds is farther from the edge than twice {@link SNAP_UM}.
+    const on = points.near(a, b, 3 * SNAP_UM).flatMap((p) => {
       const t = onEdge(p, a, b, crossed.get(e)?.has(p) ? 2 * SNAP_UM : SNAP_UM);
       return t === undefined ? [] : [[t, p] as const];
     });
@@ -433,12 +538,15 @@ export function cutUnder(
   const ownSplit = ownRings.map((r) => r.flatMap(stretched));
   const slabSplit = slab.map((s) => s.map((r) => r.flatMap((x) => (x.near ? stretched(x.e) : [x.e]))));
   const ringOf = (es: ReadonlyArray<readonly [Pt, Pt]>): Pt[] => es.map(([a]) => a);
-  const slabRings = slabSplit.map((s) => s.map(ringOf));
+  const slabRings = slabSplit.map((s) => {
+    const [o, ...holes] = s.map((r) => ringReader(ringOf(r)));
+    return { o: o as ReturnType<typeof ringReader>, holes };
+  });
   const inRegion = (p: Pt): boolean =>
-    slabRings.some(([o, ...holes]) => where(p, o as Pt[]) !== false && !holes.some((h) => where(p, h) === true));
-  const [ownOuter, ...ownHoles] = ownSplit.map(ringOf);
+    slabRings.some(({ o, holes }) => o(p) !== false && !holes.some((h) => h(p) === true));
+  const [ownOuter, ...ownHoles] = ownSplit.map((r) => ringReader(ringOf(r)));
   const inPoly = (p: Pt): boolean =>
-    where(p, ownOuter as Pt[]) === true && !ownHoles.some((h) => where(p, h) !== false);
+    (ownOuter as ReturnType<typeof ringReader>)(p) === true && !ownHoles.some((h) => h(p) !== false);
   /** The point beside the middle of `ab`, on its left in plan numbers (`by` > 0) or its right. */
   const beside = ([a, b]: readonly [Pt, Pt], by: number): Pt => {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -491,4 +599,113 @@ export function cutUnder(
   // Off by no more than its own edges can have moved to the points on them.
   const round = own.reduce((s, [a, b]) => s + Math.hypot(b[0] - a[0], b[1] - a[1]), 0) * SNAP_UM;
   return Math.abs(planArea(split.under) + planArea(split.clear) - planArea([poly])) <= round ? split : null;
+}
+
+/** How far (µm) from `m`, inside `rings`, the outline is along the unit direction `d`. */
+function reach(m: Pt, d: Pt, rings: ReadonlyArray<readonly Pt[]>): number {
+  let best = Number.POSITIVE_INFINITY;
+  for (const [a, b] of rings.flatMap(edgesOf)) {
+    const [ex, ey] = [b[0] - a[0], b[1] - a[1]];
+    const den = d[0] * ey - d[1] * ex;
+    if (den === 0) continue;
+    const t = ((a[0] - m[0]) * ey - (a[1] - m[1]) * ex) / den;
+    const u = ((a[0] - m[0]) * d[1] - (a[1] - m[1]) * d[0]) / den;
+    if (t > 0 && u >= 0 && u <= 1) best = Math.min(best, t);
+  }
+  return best;
+}
+
+/**
+ * A line across a wall within this of its thickness runs square across it: the edge it is square to runs along.
+ * That takes an edge up to 24.6° off the wall for one along it, as a curve's chords are.
+ */
+const ALONG = 1.1;
+
+/**
+ * The storey above (`region`) as a wall below it meets it (card RM9.418): the region, and past each edge of
+ * its walls' outlines (`upper`) that runs along inside the wall (`polys`, `thickness` µm), the rest of the
+ * wall's thickness. A 300 mm wall under a 200 mm one is all under the storey above; the 50 mm it shows past
+ * the upper wall is a ledge, not a wall that could go on up to a roof beside it. A room's edge without a wall
+ * on it adds nothing: the wall below goes up beside it. Nor does an edge that crosses the wall, at 25° or more, nor
+ * the end of one of the storey's `walls` that meets the wall below square on. `undefined` once `pay`, asked before
+ * each round over the wall's edges with their number, refuses.
+ */
+export function overWall(
+  region: readonly Polygon[],
+  upper: readonly Polygon[],
+  walls: ReadonlyArray<{ footprint: readonly Polygon[]; thickness: number }>,
+  polys: readonly Polygon[],
+  thickness: number,
+  pay: (n: number) => boolean,
+): Polygon[] | undefined {
+  const out: Polygon[] = [...region];
+  const below = polys.map((p) => [p.outer, ...(p.holes ?? [])]);
+  const wallEdges = below.flatMap((w) => w.flatMap(edgesOf));
+  const [xs, ys] = [0, 1].map((k) => polys.flatMap((p) => p.outer.map((q) => q[k] as number))) as [number[], number[]];
+  const box = [xs, ys].map((v) => [v.reduce((m, n) => Math.min(m, n)), v.reduce((m, n) => Math.max(m, n))] as const);
+  const apart = (a: Pt, b: Pt): boolean =>
+    box.some(
+      ([lo, hi], k) => Math.max(a[k] as number, b[k] as number) < lo || Math.min(a[k] as number, b[k] as number) > hi,
+    );
+  let paid = true;
+  /** Whether `ab`, facing `d`, is a wall's end: no longer than the wall is thick, with more than that behind it. */
+  const isEnd = (a: Pt, b: Pt, d: Pt): boolean =>
+    walls.some((w) => {
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) > ALONG * w.thickness) return false;
+      const m: Pt = [(a[0] + b[0]) / 2 - d[0], (a[1] + b[1]) / 2 - d[1]];
+      return w.footprint.some((p) => {
+        const rings = [p.outer, ...(p.holes ?? [])];
+        paid &&= pay(rings.reduce((n, r) => n + r.length, 0));
+        return (
+          paid &&
+          where(m, p.outer) === true &&
+          !rings.slice(1).some((h) => where(m, h) !== false) &&
+          reach(m, [-d[0], -d[1]], rings) > ALONG * w.thickness
+        );
+      });
+    });
+  for (const { outer } of upper) {
+    const turn = Math.sign(area2(outer));
+    /** Each edge's outward normal, a wall's thickness long, and the stretches of it that run along the wall. */
+    const sides = edgesOf(outer).map(([a, b]) => {
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (len === 0) return { a, b, n: [0, 0] as Pt, on: [] };
+      const d: Pt = [((b[1] - a[1]) / len) * turn, (-(b[0] - a[0]) / len) * turn];
+      if (apart(a, b)) return { a, b, n: [d[0] * thickness, d[1] * thickness] as Pt, on: [] };
+      paid &&= pay(wallEdges.length);
+      if (!paid || isEnd(a, b, d)) return { a, b, n: [0, 0] as Pt, on: [] };
+      const cuts = wallEdges.flatMap(([c, e]) => {
+        const p = crossing(a, b, c, e);
+        return p ? [p] : [];
+      });
+      const along = (p: Pt): number => (p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1]);
+      const at = [a, ...cuts.sort((p, q) => along(p) - along(q)), b];
+      const on = at.slice(1).flatMap((q, k) => {
+        const p = at[k] as Pt;
+        paid &&= pay(3 * wallEdges.length);
+        if (!paid) return [];
+        const runs = [0.25, 0.5, 0.75].some((f) => {
+          const m: Pt = [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f];
+          const wall = below.find(
+            ([o, ...hs]) => where(m, o as Pt[]) === true && !hs.some((h) => where(m, h) !== false),
+          );
+          return wall !== undefined && reach(m, d, wall) + reach(m, [-d[0], -d[1]], wall) <= ALONG * thickness;
+        });
+        return runs ? [[p, q] as const] : [];
+      });
+      return { a, b, n: [d[0] * thickness, d[1] * thickness] as Pt, on };
+    });
+    const by = (p: Pt, n: Pt): Pt => [Math.round(p[0] + n[0]), Math.round(p[1] + n[1])];
+    sides.forEach((s, k) => {
+      for (const [p, q] of s.on) out.push({ outer: [p, q, by(q, s.n), by(p, s.n)] });
+      // Round a corner both of whose sides run along the wall, out to where the two strips' far edges meet.
+      const t = sides[(k + 1) % sides.length] as (typeof sides)[number];
+      if (!s.on.some(([, q]) => q === s.b) || !t.on.some(([p]) => p === t.a)) return;
+      const dot = (s.n[0] * t.n[0] + s.n[1] * t.n[1]) / (thickness * thickness);
+      if ((s.n[0] * t.n[1] - s.n[1] * t.n[0]) * turn <= 0 || dot < -0.9) return;
+      const mitre: Pt = [(s.n[0] + t.n[0]) / (1 + dot), (s.n[1] + t.n[1]) / (1 + dot)];
+      out.push({ outer: [s.b, by(s.b, s.n), by(s.b, mitre), by(s.b, t.n)] });
+    });
+  }
+  return paid ? out : undefined;
 }

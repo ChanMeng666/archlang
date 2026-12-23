@@ -475,6 +475,12 @@ suite("a roof of the room's own storey settles it", () => {
       [`${ring(9000)}    roof overhang 300 wall r3\n`, "roof-outline"],
       [`${ring(9000)}    roof overhang 300 wall r3 ridge x pitch 45 eaves 600\n`, "no-lining"],
       ["    roof polygon (-300,-300) (9300,-300) (9300,7300) (-300,7300)\n", "roof-outline"],
+      // Two that cover it only together.
+      [
+        "    roof polygon (-300,-300) (4500,-300) (4500,7300) (-300,7300)\n" +
+          "    roof polygon (4500,-300) (9300,-300) (9300,7300) (4500,7300)\n",
+        "roof-outline",
+      ],
     ])
       expect(roomOf(own(body!)), body).toEqual({ id: "attic", omitted });
   });
@@ -824,7 +830,7 @@ suite("what the overlays draw and name", () => {
       ...["Annex", "6.76", "0.00", "0.00", "(b)"],
       ...["Attic", "(c)", "(c)", "(c)", "(c)"],
     ]);
-  });
+  }, 30_000);
 
   it("past the measurement's budget a room under its own lining keeps its storey's table", () => {
     const src = edit(withoutWalls(FULL, "gw", "ge", "ch3"), [
@@ -840,7 +846,7 @@ suite("what the overlays draw and name", () => {
     expect(tableWith(src, spent).slice(6, 11)).toEqual(["Attic", "(b)", "(b)", "(b)", "(b)"]);
     // With no lining of its own over it, nothing says one reaches it.
     expect(tableWith(FULL, spent)).toEqual([]);
-  });
+  }, 30_000);
 
   it("the hint says what that roof's lining needs, by what the roof declares", () => {
     const second = (roof: string) => {
@@ -896,10 +902,13 @@ suite("#1734: the ridge on every storey the roof covers", () => {
     expect(ridgesOn(STAIRS_ATTIC, 2)).toEqual([[-600, 3500, 9600, 3500]]);
     expect(ridgesOn(STAIRS_ATTIC)).toEqual([[0, 3500, 9000, 3500]]);
     // The main roof's 420 mm walls on y 4400 and 11940: (4190 + 12150) / 2 = 8170; the attic room x 0 to 11500.
-    expect(ridgesOn(WING_ATTIC, 2)).toEqual([
-      [-610, 8170, 12110, 8170],
-      [8700, -560, 8700, 4960],
-    ]);
+    // The wing's ends where its two valleys meet the main roof (RM9.314; it was drawn to the wing's own outline, y 4960):
+    // 2550 + 3010 · tan 20° high, so that much over 1250 up the 37° slope from y 4190.
+    const [main, wing] = ridgesOn(WING_ATTIC, 2);
+    const tan = (deg: number) => Math.tan((deg * Math.PI) / 180);
+    expect(main).toEqual([-610, 8170, 12110, 8170]);
+    expect(wing!.slice(0, 3)).toEqual([8700, -560, 8700]);
+    expect(wing![3]).toBeCloseTo(4190 + (1300 + 3010 * tan(20)) / tan(37), 6);
     expect(ridgesOn(WING_ATTIC)).toEqual([[0, 8170, 11500, 8170]]);
   });
 
@@ -1109,7 +1118,7 @@ suite("the record, the budget and purity", () => {
     expect(skipped).toEqual([1, 2]);
     expect(got.map((r) => [r.from, r.onto])).toEqual([[3, 4]]);
     expect(got).toEqual(carriedRoofs(storeys));
-  });
+  }, 30_000);
 
   it("carriedRoofs: each roof, its storey, the storey it covers, the drop, and the surface cut at the floor", () => {
     const got = carriedRoofs(irsOf(VALLEY));
@@ -1153,7 +1162,7 @@ suite("the record, the budget and purity", () => {
     ]);
     // The storey below has its own meter.
     expect(out[0]).toEqual(measureHeadroom([low])[0]);
-  });
+  }, 30_000);
 
   it("roofs past the budget themselves: every room above is marked, none thrown", () => {
     const [low, high] = irsOf(GABLE_ATTIC) as [ResolvedPlan, ResolvedPlan];

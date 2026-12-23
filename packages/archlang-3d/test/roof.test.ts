@@ -396,3 +396,45 @@ describe("wall outlines under a sloping top", () => {
     }
   });
 });
+
+describe("a gable whose sides differ, with a verge of its own (card RM9.207)", () => {
+  // The design's room: 9000 × 7000 on the centreline of a 400 mm wall, faces at y -200 and 7200.
+  const { scene, mesh } = built(`plan "Attic" {
+  units mm
+  wall id=main exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+  room id=attic at (0,0) size 9000x7000 label "Attic" uses bedroom
+  door at (0,3300) width 900
+  roof overhang 400 verge 500 wall main ridge x pitch 37 eaves 1250 ceiling 1340 flat 2240 up pitch 25 eaves 2500 ceiling 2240
+}
+`);
+  const ridgeY = (1250 - 2500 + tan(25) * -200 + tan(37) * 7200) / (tan(25) + tan(37));
+  const ridgeZ = 1250 + tan(37) * (7200 - ridgeY);
+
+  it("carries both planes over, each with its own foot, meeting at the ridge", () => {
+    const planes = scene.levels[0]?.roofs[0]?.planes ?? [];
+    expect(planes.map((p) => [...p.edges].sort())).toEqual([
+      ["eave", "join", "verge", "verge"],
+      ["eave", "join", "verge", "verge"],
+    ]);
+    const [north, south] = planes.map((p) => [Math.min(...p.z) / 1000, Math.max(...p.z) / 1000]);
+    expect(north?.[0]).toBeCloseTo(2500 - 400 * tan(25), 2);
+    expect(south?.[0]).toBeCloseTo(1250 - 400 * tan(37), 2);
+    expect(north?.[1]).toBeCloseTo(ridgeZ, 2);
+    expect(north?.[1]).toBe(south?.[1]);
+  });
+
+  it("stands the verge boards at the new edge and each fascia under its own eave", () => {
+    const xs = pointsOf(nodeOf(mesh, "L1/roof:roof_1:verge")).map((p) => p[0] as number);
+    expect([...new Set(xs)].sort((a, b) => a - b)).toEqual([-700, -675, 9675, 9700]);
+    const fascia = pointsOf(nodeOf(mesh, "L1/roof:roof_1:fascia"));
+    const top = (y: number) => Math.max(...fascia.filter((p) => p[1] === y).map((p) => p[2] as number));
+    // A board is 25 mm thick, so its top at its inner edge is the plane's, 25 mm in from the outline.
+    expect(top(-575)).toBeCloseTo(2500 - 375 * tan(25), 2);
+    expect(top(7575)).toBeCloseTo(1250 - 375 * tan(37), 2);
+  });
+
+  it("runs the gable walls up to the ridge's underside", () => {
+    const [, top] = span(nodeOf(mesh, "L1/wall:main"));
+    expect(top).toBeCloseTo(ridgeZ - 150, 1);
+  });
+});

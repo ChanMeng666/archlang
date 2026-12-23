@@ -1,16 +1,41 @@
 /**
  * What `check:quick` (`scripts/check-quick.mjs`) selects, as pure functions of the changed paths and
- * the tracked files: the directory-scanning guards, the source-tree scanners, the tests named after a
+ * the tracked files: the always-run guards, the directory-scanning guards, the source-tree scanners, the tests named after a
  * changed module, the text guards and the corpus pins, and `planTests`, which orders them under their caps; and
  * `driftWanted` and `missingBuild` for the drift and typecheck steps. No npm dependencies. Besides the files it is
  * handed it reads `test/.durations.json`, the root `package.json` (`missingBuild`) and the generated-artifact JSON
  * through `.claude/hooks/local-gate.mjs` (`generatedArtifacts`: the table is TypeScript, which plain Node cannot
  * import). `test/gate-select.test.ts` pins it.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
 import { generatedArtifacts as hookArtifacts } from "../.claude/hooks/local-gate.mjs";
 import { CODE, isTest, QUOTED, resolveSpec, SPEC, TEST_DIRS } from "./nearest-tests.mjs";
+
+// ---- the always-run guards --------------------------------------------------------------------
+/**
+ * Whole-tree guards that run for ANY change. Other rules reach some of them on some inputs:
+ * `namedTests` finds context-size for src/context-size.ts but misses the pages whose size claims it
+ * checks. A source-tree scanner can also read workspaces and READMEs outside TREE_ROOTS.
+ * `budgetMisses` reports the list once its recorded seconds pass `ALWAYS_MAX_SECS`.
+ */
+export const ALWAYS_GUARDS = [
+  "test/agent-text-hygiene.test.ts",
+  "test/context-size.test.ts",
+  "test/no-duplicate-helpers.test.ts",
+  "test/workspace-seams.test.ts",
+  "packages/archlang-3d/test/package-meta.test.ts",
+];
+export const ALWAYS_MAX_SECS = 10;
+
+/** A tracked but unstaged deletion still appears in ls-files. Require the file itself too. */
+export function alwaysGuards(files, ROOT = process.cwd()) {
+  const missing = ALWAYS_GUARDS.filter(
+    (f) => !files.includes(f) || !statSync(join(ROOT, f), { throwIfNoEntry: false })?.isFile(),
+  );
+  if (missing.length > 0) throw new Error(`missing ALWAYS_GUARDS: ${missing.join(", ")}`);
+  return ALWAYS_GUARDS.map((file) => ({ file, why: "runs for every change" }));
+}
 
 // ---- the directory-scanning guards -----------------------------------------------------------
 // A folder whose files a suite LISTS rather than names. `touches` says which changed path wakes them.
@@ -167,6 +192,7 @@ export function treeGuards(
   if (woken.length === 0) return [];
   const found = [];
   for (const t of files.filter((f) => isTest(f) && existsSync(join(ROOT, f)))) {
+    if (ALWAYS_GUARDS.includes(t)) continue;
     const scanned = scannedTrees(readFileSync(join(ROOT, t), "utf8"), t);
     const roots = [...scanned].filter((r) => woken.includes(r));
     if (roots.length > 0) {
@@ -547,8 +573,8 @@ export const scaleTable = (durations, k) =>
   Object.fromEntries(Object.entries(durations).map(([f, s]) => [f, Math.round(s * k * 10) / 10]));
 
 /**
- * Every `BUDGET_PICKS` pick that no longer fits its budget at a `BUDGET_SCALES` scale, and every sub-second
- * scanner cut below the ceiling on files, each as one line naming the file, the scale and the budget; [] when
+ * Every `BUDGET_PICKS` pick that no longer fits its budget at a `BUDGET_SCALES` scale, every sub-second
+ * scanner cut below the ceiling on files, and the always-run guards once they pass `ALWAYS_MAX_SECS`, each as one line naming the file, the scale and the budget; [] when
  * all fit. `related` is the import-distance order from `BUDGET_PICKS.pinsFrom` (`nearestTests`), and
  * `exampleGuards` the corpus guards (`scanningGuards` over `examples/` by default). A pick the tree no longer
  * offers (deleted, renamed, no longer a scanner, a named test or a reached pin) is skipped: no budget picks it.
@@ -561,6 +587,11 @@ export function budgetMisses({ ROOT, files, durations, related, exampleGuards })
   const misses = [];
   for (const k of BUDGET_SCALES) {
     const d = scaleTable(durations, k);
+    const always = ALWAYS_GUARDS.reduce((sum, f) => sum + (d[f] ?? UNKNOWN_SCAN_SECS), 0);
+    if (always > ALWAYS_MAX_SECS)
+      misses.push(
+        `x${k}: the always-run guards cost ${always.toFixed(1)} s, over ALWAYS_MAX_SECS (${ALWAYS_MAX_SECS} s)`,
+      );
     for (const [name, changed, want] of BUDGET_PICKS.scanners) {
       const got = fileOf(treeGuards(ROOT, changed, files, TREE_MAX_FILES, TREE_MAX_SECS, d));
       const all = fileOf(treeGuards(ROOT, changed, files, Infinity, Infinity, d));
@@ -601,7 +632,8 @@ export function budgetMisses({ ROOT, files, durations, related, exampleGuards })
  * away (only the text guards read them). Two parts:
  *   - capped by `max` (`--max`), together and in this order: the branch's own changed test files, the
  *     directory-scanning guards an `examples/` or `docs/**\/*.md` change wakes, then the nearest tests;
- *   - beyond `max`, each under its own cap: the source-tree scanners (`TREE_MAX_FILES` files and
+ *   - beyond `max`: the always-run guards (`ALWAYS_GUARDS`, for any change, a deletion included); then, each
+ *     under its own cap, the source-tree scanners (`TREE_MAX_FILES` files and
  *     `TREE_MAX_SECS` seconds), the tests named after a changed module (`NAMED_MAX_FILES`, `NAMED_MAX_SECS`),
  *     the text guards (`TEXT_GUARDS`, each woken only by its own inputs; uncapped, at most three) and, for a change under `src/`, the corpus pins
  *     (`pinSecs` seconds).
@@ -617,14 +649,18 @@ export function planTests({
   pinSecs = PIN_SECS,
   durations = readDurations(ROOT),
 }) {
-  const own = related.filter((f) => changed.includes(f));
+  // Charge these once, to their own budget, before any other rule spends a slot on them.
+  const always = alwaysGuards(files, ROOT);
+  const candidates = files.filter((f) => !ALWAYS_GUARDS.includes(f));
+  const nearest = related.filter((f) => !ALWAYS_GUARDS.includes(f));
+  const own = nearest.filter((f) => changed.includes(f));
   const woken = SCANNED_DIRS.filter((s) => changed.some(s.touches));
   const guards =
     woken.length > 0
       ? scanningGuards(
           ROOT,
           woken.map((s) => s.dir),
-          files,
+          candidates,
           SCANNED_DIRS,
           durations,
         ).filter((g) => !own.includes(g.file))
@@ -633,7 +669,7 @@ export function planTests({
   const capped = [
     ...own,
     ...guardPick.map((g) => g.file),
-    ...related.filter((f) => !own.includes(f) && !guardPick.some((g) => g.file === f)),
+    ...nearest.filter((f) => !own.includes(f) && !guardPick.some((g) => g.file === f)),
   ].slice(0, max);
   const extras = [];
   const addExtras = (rule, list) => {
@@ -642,13 +678,14 @@ export function planTests({
         extras.push({ file: g.file, why: g.why, rule });
     }
   };
+  addExtras("alwaysGuards", always);
   addExtras("treeGuards", treeGuards(ROOT, changed, files, TREE_MAX_FILES, TREE_MAX_SECS, durations));
-  addExtras("namedTests", namedTests(changed, files, durations));
+  addExtras("namedTests", namedTests(changed, candidates, durations));
   addExtras("textGuards", textGuards(ROOT, changed, files, gone));
   if (changed.some((f) => f.startsWith("src/") && CODE.test(f))) {
     addExtras(
       "corpusPins",
-      corpusPins(scanningGuards(ROOT, ["examples"], files, SCANNED_DIRS, durations), related, pinSecs, durations),
+      corpusPins(scanningGuards(ROOT, ["examples"], candidates, SCANNED_DIRS, durations), nearest, pinSecs, durations),
     );
   }
   const picked = [...extras.map((e) => e.file), ...capped];

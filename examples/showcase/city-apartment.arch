@@ -71,7 +71,7 @@ plan "City Apartment" {
 
     # ---- WC and laundry ----
     furniture wc against r_wc.right offset 900 in r_wc
-    furniture basin against r_wc.top offset 1050 size 450x350 in r_wc
+    furniture basin against r_wc.top offset 600 size 450x350 in r_wc
     furniture washer against r_store.right offset 850 in r_store
     furniture water_heater against r_store.top offset 1300 size 500x500 in r_store
 

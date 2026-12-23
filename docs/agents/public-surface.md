@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 734 exports (247 values, 487 types), 459 flagged (75 values).
+Totals: 755 exports (249 values, 506 types), 475 flagged (75 values).
 
 ## `src/algebra/d4.ts`
 
@@ -111,6 +111,16 @@ Totals: 734 exports (247 values, 487 types), 459 flagged (75 values).
 | `RoomQuantity` | type | none |
 | `WallQuantity` | type | none |
 | `WindowQuantity` | type | none |
+
+## `src/analyze/roof-valleys.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `RoofMeeting` | type | none |
+| `RoofSeam` | type | `test` |
+| `RoofValleys` | type | `packages/archlang-3d` |
+| `dormeredSurfaces` | value | `packages/archlang-3d` |
+| `roofValleys` | value | `packages/archlang-3d`, `test` |
 
 ## `src/analyze/symmetry.ts`
 
@@ -215,6 +225,7 @@ Totals: 734 exports (247 values, 487 types), 459 flagged (75 values).
 | `OpeningNode` | type | none |
 | `OutdoorKind` | type | none |
 | `OutdoorNode` | type | none |
+| `OutdoorSteps` | type | none |
 | `PLAN_SETTING_KEYWORDS` | value | none |
 | `PlaceNode` | type | none |
 | `PlaceRotate` | type | none |
@@ -233,8 +244,10 @@ Totals: 734 exports (247 values, 487 types), 459 flagged (75 values).
 | `RelAlign` | type | none |
 | `RelDir` | type | none |
 | `RepeatedSettingSlot` | type | none |
+| `RoofDormer` | type | none |
 | `RoofEdges` | type | none |
 | `RoofNode` | type | none |
+| `RoofSide` | type | none |
 | `RoofSlope` | type | none |
 | `RoofWindowNode` | type | none |
 | `RoomNode` | type | none |
@@ -394,6 +407,7 @@ Totals: 734 exports (247 values, 487 types), 459 flagged (75 values).
 | `InstanceSummary` | type | none |
 | `LevelSummary` | type | none |
 | `OpeningSummary` | type | none |
+| `OutdoorStepsSummary` | type | none |
 | `OutdoorSummary` | type | none |
 | `RetainingWall` | type | none |
 | `RoofWindowSummary` | type | none |
@@ -442,6 +456,15 @@ Totals: 734 exports (247 values, 487 types), 459 flagged (75 values).
 | `formatDiagnostic` | value | `src/cli`, `test`, `tools` |
 | `offsetToLineCol` | value | `packages/markdown`, `playground`, `src/cli`, `test` |
 | `strictDiagnostics` | value | `packages/mcp`, `src/cli` |
+
+## `src/diff-roofs.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `RoofChange` | type | none |
+| `RoofDormerFigures` | type | none |
+| `RoofSideFigures` | type | none |
+| `RoofWindowChange` | type | none |
 
 ## `src/diff.ts`
 
@@ -631,6 +654,15 @@ Totals: 734 exports (247 values, 487 types), 459 flagged (75 values).
 | --- | --- | --- |
 | `IdDeltas` | type | `test` |
 
+## `src/impact-coverage.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `ImpactCoverage` | type | none |
+| `ImpactCoveragePart` | type | none |
+| `ImpactStorey` | type | none |
+| `ImpactStoreys` | type | none |
+
 ## `src/impact.ts`
 
 | Export | Kind | In-repo consumers |
@@ -753,8 +785,11 @@ Totals: 734 exports (247 values, 487 types), 459 flagged (75 values).
 | `RFence` | type | `packages/archlang-3d` |
 | `RFurniture` | type | `packages/archlang-3d` |
 | `ROpening` | type | `packages/archlang-3d` |
-| `ROutdoor` | type | `packages/archlang-3d` |
+| `ROutdoor` | type | `packages/archlang-3d`, `test` |
+| `ROutdoorSteps` | type | none |
 | `RRoof` | type | `packages/archlang-3d`, `test` |
+| `RRoofCheek` | type | none |
+| `RRoofDormer` | type | `packages/archlang-3d` |
 | `RRoofSurface` | type | `packages/archlang-3d`, `test` |
 | `RRoofWindow` | type | `test` |
 | `RRoom` | type | `packages/archlang-3d`, `test` |
@@ -1001,6 +1036,7 @@ Totals: 734 exports (247 values, 487 types), 459 flagged (75 values).
 | `OpeningJson` | type | none |
 | `OpeningOnJson` | type | none |
 | `OutdoorJson` | type | none |
+| `OutdoorStepsJson` | type | none |
 | `PaperJson` | type | none |
 | `PlanJson` | type | `src/cli`, `test` |
 | `PointJson` | type | none |
@@ -1063,7 +1099,7 @@ Totals: 734 exports (247 values, 487 types), 459 flagged (75 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `toScene` | value | `test` |
+| `toScene` | value | `packages/archlang-3d`, `test` |
 
 ## `src/scene.ts`
 

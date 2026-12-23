@@ -187,10 +187,30 @@ describe("Mesh3D on the shipped corpus", () => {
     expect(d?.shells.length).toBe(2);
   });
 
-  it("hides the roof by default and puts it on the tallest wall", () => {
+  it("hides the roof by default", () => {
     const roofs = corpus.flatMap((c) => c.mesh.nodes.filter((x) => x.kind === "roof"));
     expect(roofs.length).toBeGreaterThan(0);
     expect(roofs.every((x) => x.hidden === true)).toBe(true);
+  });
+
+  it("lays every flat roof of the corpus on the tallest wall, or ledgers where else it lies (RM9.417)", () => {
+    const at: string[] = [];
+    let told = 0;
+    for (const { n, r, mesh } of corpus)
+      for (const x of mesh.nodes.filter((m) => m.kind === "roof" && m.extras.form === "flat")) {
+        const lv = r.scene.levels.find((l) => l.level === x.level)!;
+        const low = Math.min(...x.shells.flatMap((s) => s.positions.filter((_, i) => i % 3 === 1)));
+        const row = mesh.assumptions.find(
+          (a) => a.rule === "roof-flat-height" && a.id === x.id && a.field === `bottom_mm(L${x.level})`,
+        );
+        if (row) told++;
+        const own = (row?.value as { bottom: number } | undefined)?.bottom;
+        const want = own === undefined ? Math.max(...lv.walls.map((w) => w.height)) : own * 1000;
+        if (low - lv.elevation !== want) at.push(`${n} ${x.key}: ${low - lv.elevation}, not ${want}`);
+      }
+    expect(at).toEqual([]);
+    // No shipped plan has a wall taller than what carries its flat roof.
+    expect(told).toBe(0);
   });
 
   it("V-FUR-01: every piece declared in a room stands over a floor of its storey", () => {

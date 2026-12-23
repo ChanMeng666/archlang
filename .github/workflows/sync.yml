@@ -1,0 +1,188 @@
+# Sync one PR with main (docs/agents/commands.md § Merging a PR, step 3): `scripts/sync-main.mjs` run by
+# GitHub Actions, so a PR that is BEHIND or conflicts with main needs no checkout and no session.
+# Dispatch it over REST, one run per PR:
+#
+#   gh api -X POST repos/ChanMeng666/archlang/actions/workflows/sync.yml/dispatches \
+#     -f ref=main -f 'inputs[pr]=<pr>'
+#
+# Find the run and read its jobs' logs as for train.yml (its header). A green run either pushed the merge
+# (the `Push` job's log ends with the re-review focus, the `law 3:` line and the new head) or found the
+# branch up to date (`Push` skipped). A run with a hand conflict pushes nothing, lists the files in the
+# log and in one PR comment, and ends red.
+#
+# A SYNC VOIDS THE REVIEW: `reviewed <old head>` does not name the new head. The `law 3:` line says whether
+# a new review is needed, or prints the re-pin (which the coordinator posts, never this workflow).
+#
+# It refuses a fork, a base other than main, a `train/`, `release/` or `main` branch, a run while a
+# `train/` PR is open or train.yml has a run queued or going, and a run whose commit is no longer main's
+# tip. All of it is read again just before the push, which is never forced.
+#
+# WHY THE PR'S CODE CANNOT READ A TOKEN. The merged tree's `npm ci` and `gen:all` are code of the PR's
+# branch, and unlike a train member it may be unreviewed. Removing the token from that code's environment
+# (merge-train.mjs `withoutSecrets`) would not be enough: a process can read its parent's. So:
+#   - `prepare` runs that code. It is outside the `train` environment, so TRAIN_TOKEN does not exist on its
+#     machine; its GITHUB_TOKEN can only read this public repository. The code itself runs in a container
+#     (sync-pr.mjs `dockerArgs`) with no environment variable, no Docker socket, no runner directory, no
+#     root and no capability: not even that token, nor the runner's own, with which it could write main's
+#     Actions cache (a run on `main` has main's cache scope). No step here restores or saves a cache.
+#   - `push` holds TRAIN_TOKEN and runs none of that code: no `npm`, no script of the PR's tree. It repeats
+#     the merge on a fresh machine with main's copy of the scripts, takes from `prepare` only the text of
+#     generated artifacts that a committed list names (never under `.github/`, never through a symlink),
+#     and gives the token to its last step alone. A tampered text reaches only the PR's own branch, where
+#     CI's drift check compares it with the generators' output.
+#   - `report` comments as github-actions[bot], never as the owner, so its comment can never be a pin.
+# The token is train.yml's (its header says why GITHUB_TOKEN cannot do it: a push by it starts no CI).
+
+name: Sync PR
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: the PR number to bring up to date with main
+        required: true
+        type: string
+
+permissions: {}
+
+# One sync per PR at a time. Not the `train` group, where a pending dispatch replaces another pending one.
+concurrency:
+  group: sync-${{ inputs.pr }}
+  cancel-in-progress: false
+
+env:
+  PR: ${{ inputs.pr }}
+  # Git reads no system configuration, so no filter a PR's .gitattributes could name is defined.
+  GIT_CONFIG_NOSYSTEM: "1"
+  GIT_TERMINAL_PROMPT: "0"
+
+jobs:
+  prepare:
+    name: Merge and regenerate (no secret)
+    # Only main's copy of this file runs, and only for the owner, re-runs included (as train.yml).
+    if: ${{ github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read # is a merge train running?
+    outputs:
+      branch: ${{ steps.check.outputs.branch }}
+      head: ${{ steps.check.outputs.head }}
+      exempt: ${{ steps.check.outputs.exempt }}
+      state: ${{ steps.merge.outputs.state }}
+      conflicts: ${{ steps.merge.outputs.conflicts }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          check-latest: true
+          package-manager-cache: false
+
+      - name: May this PR be synced now
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/sync-pr.mjs check
+
+      - name: Trial merge, and regenerate in a container
+        id: merge
+        env:
+          HEAD_SHA: ${{ steps.check.outputs.head }}
+          BRANCH: ${{ steps.check.outputs.branch }}
+          EXEMPT: ${{ steps.check.outputs.exempt }}
+        run: node scripts/sync-pr.mjs prepare "$RUNNER_TEMP/pr" "$RUNNER_TEMP/regenerated.json"
+
+      - name: Hand over the regenerated artifacts
+        if: steps.merge.outputs.state == 'ready'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: regenerated
+          path: ${{ runner.temp }}/regenerated.json
+          if-no-files-found: error
+          retention-days: 1
+
+  push:
+    name: Push (runs no PR code)
+    needs: prepare
+    if: ${{ needs.prepare.outputs.state == 'ready' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner }}
+    runs-on: ubuntu-latest
+    environment: train
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      HEAD_SHA: ${{ needs.prepare.outputs.head }}
+      BRANCH: ${{ needs.prepare.outputs.branch }}
+      EXEMPT: ${{ needs.prepare.outputs.exempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          check-latest: true
+          package-manager-cache: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: regenerated
+          path: ${{ runner.temp }}/payload
+
+      # The re-review focus, the `law 3:` line and the new head are printed here, before the push.
+      - name: Merge again, with git and the regenerated text only
+        run: |
+          node scripts/sync-pr.mjs merge "$RUNNER_TEMP/pr" "$RUNNER_TEMP/payload/regenerated.json" 2>&1 | tee sync.log
+          status=${PIPESTATUS[0]}
+          {
+            echo "### Sync #$PR (exit $status)"
+            echo '```text'
+            tail -c 60000 sync.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - name: Push it to the PR's branch
+        env:
+          GH_TOKEN: ${{ secrets.TRAIN_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::TRAIN_TOKEN is not set in the train environment (expired? owner action: docs/agents/cloud.md § Owner-only)."
+            exit 1
+          fi
+          gh auth setup-git
+          node scripts/sync-pr.mjs push "$RUNNER_TEMP/pr"
+
+  report:
+    name: List the hand conflicts on the PR
+    needs: prepare
+    if: ${{ needs.prepare.outputs.state == 'conflict' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write # the comment
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Comment, then fail the run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ needs.prepare.outputs.head }}
+          BRANCH: ${{ needs.prepare.outputs.branch }}
+          CONFLICTS: ${{ needs.prepare.outputs.conflicts }}
+        run: |
+          node scripts/sync-pr.mjs report
+          echo "::error::hand conflicts: nothing was pushed (the files are above and on the PR)."
+          exit 1

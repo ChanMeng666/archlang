@@ -2,7 +2,8 @@
 
 - **Status:** Accepted. The design and the storage decision are the owner's (checker-reach plan;
   the storage decision approved in words on 2026-11-05). Amends
-  [ADR 0019](0019-cloudflare-workers-hosting.md).
+  [ADR 0019](0019-cloudflare-workers-hosting.md). Decision 1 amended 2026-12-23 (a missing
+  `/assets/` file is `no-store`, last section).
 - **Date:** 2026-11
 - **Relates to:** [ADR 0019](0019-cloudflare-workers-hosting.md) (both sites static, "a future
   feature that wants a request handler must justify the cap it buys"),
@@ -44,7 +45,7 @@ other request is served by the asset layer as before.
    asset layer without the script running, as it was. A path the asset layer finds no file for
    reaches the script (that is the platform's rule once a script exists); the script hands it
    straight back through the `ASSETS` binding, so the answer is the asset layer's own 404, with
-   the `_headers` it carried before. `/embed.html` stays a literal 200, `/` stays the `_redirects`
+   the `_headers` it carried before *(amended below for `/assets/`)*. `/embed.html` stays a literal 200, `/` stays the `_redirects`
    rewrite, and a mistyped path stays a bare 404. Measured on `wrangler dev` before and after: 34
    requests over 26 static paths (GET, HEAD and POST; 200s, 404s and 405s) gave the same status,
    headers and body SHA-256; a deliberately broken fallback changed 14 of them. Re-run it after any
@@ -198,3 +199,23 @@ asset requests. The owner can set usage notifications in the Cloudflare dashboar
   deploy cannot bind `SHARE`.
 - **Usage notifications:** Billing → Notifications in the Cloudflare dashboard.
 - **Removal requests:** `wrangler kv key delete` as above.
+
+## Amendment (owner decision, 2026-12-23): a missing `/assets/` file is `no-store`
+
+Decision 1 said the script hands the asset layer's 404 back with the `_headers` it carried. Under
+`/assets/` those headers are `Cache-Control: public, max-age=31536000, immutable`: a `_headers` rule
+binds to the path, whatever the status. For some seconds after a deploy the edge serves the old and the
+new version side by side, so a page can ask for a hashed script the answering version lacks
+([hosting](../hosting-and-domains.md)). A browser that met that 404 was told to keep it for a year, and
+could go on showing a blank playground or embed after the site had recovered.
+
+The owner decided on 2026-12-23 that this 404 must not be stored.
+
+- **What changes.** For a path under `/assets/` that the asset layer answers with a 404, the script sets
+  `Cache-Control: no-store`. The status, the body and every other header stay the asset layer's.
+- **What does not.** A file that exists keeps its year of `immutable`. Every other path, `/embed.html`'s
+  direct 200, `/s/*` and `/api/*` answer as before. `run_worker_first` is still exactly
+  `["/s/*", "/api/*"]`.
+- **No new invocations.** A missing file already reached the script; a file that exists never does.
+  Checked on `wrangler dev` with a script that marks whatever passes through it.
+- **The docs Worker** has the same 404 header and stays script-less (decision 2), so it is unchanged.

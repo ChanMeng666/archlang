@@ -3,7 +3,7 @@
  *
  *   import { compile } from "@chanmeng666/archlang";
  *   import { remarkArch } from "@chanmeng666/archlang-markdown/remark";
- *   // astro.config.mjs: markdown: { remarkPlugins: [[remarkArch, { compile }]] }
+ *   unified().use(remarkParse).use(remarkArch, { compile })
  *
  * `as: "html"` (default) inserts a raw HTML node: right for Astro's Markdown and any pipeline that
  * keeps raw HTML. `as: "image"` inserts an image with the SVG as a data URL: right for MDX

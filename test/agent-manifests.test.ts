@@ -177,7 +177,7 @@ describe("agent-directory manifests", () => {
     for (const a of server.args) expect(a).not.toMatch(/@[^/]*$|@latest/);
   });
 
-  it("plugins/archlang/mcp.json (the OpenAI ZIP's too) declares exactly the hosted server, Streamable HTTP, per the vendored schema", () => {
+  it("plugins/archlang/mcp.json (the base of the OpenAI ZIP's) declares exactly the hosted server, Streamable HTTP, per the vendored schema", () => {
     const schema = readJson("test/fixtures/schemas/agent-plugin-mcp.schema.json");
     const mcp = JSON.parse(hostedMcpManifest());
     // the folder Anthropic's and OpenAI's directories read starts no local server

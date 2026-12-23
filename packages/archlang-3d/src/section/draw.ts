@@ -23,12 +23,13 @@ import {
 import { chooseSheet, type Sheet } from "../drawing/sheet.js";
 import { MARGIN, type PenName, POCHE } from "../drawing/style.js";
 import { type Box, type Layer, type Mark, type Quad, type Seg, writeSvg } from "../drawing/svg.js";
+import { BESIDE_ROOF } from "../mesh/roof-beside.js";
 import { type CollectedMesh, collectMesh, OUTLINED_ROOF, PARTIAL_ROOF, roofsOver } from "../mesh/build.js";
 import { coversRoom } from "../mesh/roof.js";
+import { hanging, openUnder, ringsOf } from "../mesh/site-ground.js";
 import { cutUnder, planArea } from "../mesh/slab.js";
 import type { Solid } from "../mesh/solids.js";
 import { GROUND_Z_DEFAULT_RULE, GROUND_Z_RULES, GROUND_Z_TERRAIN_RULE } from "../scene3d/ground.js";
-import { overlapArea } from "../scene3d/overlap.js";
 import type { Assumption, Level, Polygon, Pt, Scene3D, Um } from "../scene3d/types.js";
 import type { Storey } from "../scene3d/build.js";
 import { drawRoofPlan } from "../roofplan/draw.js";
@@ -314,20 +315,6 @@ const SLOPED_ROOF_RULE = "section-omits-sloped-roof";
 /** Less than this of a storey's plan (µm², a tenth of a square metre) uncovered is a wall's step, not an open part. */
 const OPEN_MIN_UM2 = 1e11;
 
-const ringsOf = (l: Level): Array<readonly Pt[]> => [...l.footprint, ...l.floors.map((f) => f.polygon.outer)];
-/**
- * Whether more than a wall's step of a polygon lies under none of `rings`. Each ring takes away the area it shares,
- * one inside a larger ring nothing; where two others overlap what both cover is taken twice, so nothing is called
- * open that may not be. It costs a pair of outlines at a time, however many free-standing walls a storey has.
- */
-function openUnder(rings: ReadonlyArray<readonly Pt[]>): (p: Polygon) => boolean {
-  const kept: Polygon[] = [];
-  const sized = rings.map((r) => ({ outer: [...r] })).map((p) => ({ p, area: planArea([p]) }));
-  for (const { p, area } of sized.sort((a, b) => b.area - a.area))
-    if (!kept.some((k) => area - overlapArea(p, k) <= OPEN_MIN_UM2)) kept.push(p);
-  return (p) => planArea([p]) - kept.reduce((sum, k) => sum + overlapArea(p, k), 0) > OPEN_MIN_UM2;
-}
-
 /**
  * The rooms of each storey that neither a roof the plan writes, its own, one carried onto it from below (the roofs the
  * mesh reads, `roofsOver`) or one further up, nor anything of a storey above covers.
@@ -341,12 +328,28 @@ function unroofed(
   return levels.flatMap((level, i) => {
     const roofs = roofsOver(level, levels);
     if (assumed && i === levels.length - 1) {
-      if (assumed.value !== PARTIAL_ROOF && assumed.value !== OUTLINED_ROOF) return [];
+      if (![PARTIAL_ROOF, OUTLINED_ROOF, BESIDE_ROOF].includes(assumed.value as string)) return [];
       // An open wall run can leave a room beyond the assumed slab. Count only the flat
       // solids actually drawn and the planes over them, with shared coverage counted once.
       const cover = solids
         .filter((s) => s.kind === "roof" && s.level === level.level)
-        .map(({ rings }) => ({ outer: rings[0] as Pt[], holes: rings.slice(1) }));
+        .map(({ rings }): Polygon => ({ outer: rings[0] as Pt[], holes: rings.slice(1) }));
+      // Where a wall goes through a flat slab the wall stands, and what is inside a chimney with it (card RM9.417).
+      const through = new Set(
+        rows.flatMap((a) =>
+          a.rule === "wall-through-roof" && a.field === `top_mm(L${level.level})` && "roof" in (a.value as object)
+            ? [a.id]
+            : [],
+        ),
+      );
+      const opened = new Set(
+        rows.flatMap((a) => {
+          const v = a.rule === "roof-opened-for-chimney" ? (a.value as { level: number; wall: string }) : undefined;
+          return v?.level === level.level ? [v.wall] : [];
+        }),
+      );
+      for (const w of level.walls)
+        if (through.has(w.id)) cover.push(...w.footprint.map((p) => (opened.has(w.id) ? { outer: p.outer } : p)));
       const rooms = level.floors
         .filter((f) => {
           const planes = roofs
@@ -379,25 +382,6 @@ function unroofed(
       })
       .map((f) => f.id);
     return rooms.length > 0 ? [{ level, rooms }] : [];
-  });
-}
-
-/**
- * How far the slab of a storey that should stand on the ground hangs over it (µm): the lowest storey, and the one
- * over a storey mostly buried where it reaches past that one. A storey higher up may overhang as it likes.
- */
-function hanging(levels: readonly Level[], solids: readonly Solid[], ground: Um): Array<{ level: Level; gap: Um }> {
-  return levels.flatMap((level, i) => {
-    const below = levels[i - 1];
-    if (below && ground - below.elevation <= below.storeyHeight / 2) return [];
-    const foot = solids.reduce(
-      (z, s) => (s.kind === "slab" && s.level === level.level ? Math.min(z, s.z0) : z),
-      Number.POSITIVE_INFINITY,
-    );
-    if (foot === Number.POSITIVE_INFINITY || foot <= ground) return [];
-    const plan = ringsOf(level).map((r): Polygon => ({ outer: [...r] }));
-    const open = plan.some(openUnder(levels.slice(0, i).flatMap(ringsOf)));
-    return open ? [{ level, gap: foot - ground }] : [];
   });
 }
 
@@ -445,6 +429,13 @@ function notesOf(c: CollectedMesh, zero: Um, storeys: Scene3D["levels"], rows: r
       zh: `坡屋面或上层楼板下截短或未画的门窗洞口：${openings} 个。`,
       en: `Doors, windows and openings cut short or left out under a pitched roof or the slab above: ${openings}.`,
     });
+  // A slab that stops under the roof carried onto its storey ends there in a wedge no view collects (card RM9.380).
+  const wedges = of("section-omits-not-collected").filter((a) => a.kind === "slab").length;
+  if (wedges > 0)
+    out.push({
+      zh: `未画楼板伸到坡屋面下的斜边（${wedges} 层）。`,
+      en: `Not drawn: the sloping edge of the floor slab where it ends under a pitched roof (storeys: ${wedges}).`,
+    });
   // Not drawn: a stair the view leaves out, all of it, saying why (`section-omits-stairs`, card DS15), and one built
   // nowhere (off the plan: a stair with nowhere to climb from). One built and kept is drawn, or hidden where it stands
   // behind something: neither is counted. Where one shows, the sheet says how it is drawn.
@@ -488,6 +479,11 @@ function notesOf(c: CollectedMesh, zero: Um, storeys: Scene3D["levels"], rows: r
       zh: "下层轮廓屋面遮挡坡屋面的顶层房间，未覆盖部分按平屋面画。",
       en: "A flat roof is assumed over uncovered parts of top-storey rooms above a lower roof outline.",
     });
+  else if (assumed?.value === BESIDE_ROOF)
+    out.push({
+      zh: "下层的坡屋面没有盖住，或没有高出其楼面的顶层部分，按平屋面画。",
+      en: "A flat roof is assumed over the parts of the top storey that the pitched roof from a storey below does not cover or does not rise above.",
+    });
   else if (assumed?.value === PARTIAL_ROOF)
     out.push({
       zh: "顶层墙体轮廓内，已声明的坡面未覆盖的部分和保持层高的墙顶按平屋面画。",
@@ -513,8 +509,13 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
   if (ask.kind === "roof-plan") return drawRoofPlan(source, opts);
   const plan = adaptPlan(source, opts);
   if (!plan.ok) return plan;
-  const { scene, storeys, warnings } = plan;
-  const built = collectMesh(scene);
+  const { scene, storeys } = plan;
+  // No sheet draws a terrain, so none is missing from it.
+  const warnings = plan.warnings.filter((w) => w.code !== "W3D_TERRAIN_TOO_LARGE");
+  // The sheets draw the ground level, and say so (`ground-z-terrain-not-read`): what follows a terrain would
+  // stand off that line, so the view is of the plan without it.
+  const { terrain: _, ...meta } = scene.meta;
+  const built = collectMesh({ ...scene, meta });
   const chosen = choose(source, ask, opts, scene, built.solids);
   if ("ok" in chosen) return chosen;
   const { view, said, name, title, ends } = chosen;
@@ -568,7 +569,11 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
     assume("cut", "nothing", "section-cuts-nothing");
     notes.push({ zh: "剖切线没有切到墙、柱或楼板。", en: "The section line cuts no wall, post or slab." });
   }
-  for (const { level, gap } of hanging(scene.levels, built.solids, ground)) {
+  const slabFoot = (l: Level): Um | undefined => {
+    const feet = built.solids.flatMap((s) => (s.kind === "slab" && s.level === l.level ? [s.z0] : []));
+    return feet.length > 0 ? feet.reduce((a, b) => Math.min(a, b)) : undefined;
+  };
+  for (const { level, gap } of hanging(scene.levels, slabFoot, ground)) {
     assume(`below_slab_mm(L${level.level})`, { omitted: gap / MM }, "section-omits-below-slab");
     notes.push({
       zh: `未画楼板与室外地面之间的部分（${gap / MM} mm）。`,

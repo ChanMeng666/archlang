@@ -110,14 +110,14 @@ const BASELINE: [string, string, string][] = [
   [
     "examples/garden-loft.arch",
     // RM9.299: fridge redrawn (was 7a20fc59) — DXF
-    "59f7f50cacbbea2e38b5c26f6f466a84880ebaf01837fb9b9a34162f818a44aa",
+    "3741f49d78dc032ec352fce41c717a437285d6810a25eb738361493c207f2b41", // RM9.438: example source edited (was 59f7f50c)
     // RM9.299: fridge redrawn (was db621a31) — PDF
-    "b5455276bcf005896dd19405c19aa6a0b4dfee54749b493fb3e711c7f1fc9141",
+    "9cc264ef79af082ba00baf90484e09a402bb80535b257322d6d84939ff38a1dc", // RM9.438: example source edited (was b5455276)
   ],
   [
     "examples/hexagon-pavilion.arch",
-    "114a888c0ed733efcb32ff2e3eecc1743aeff7bd1587137cfd5d84e39087ceec",
-    "f04f6e01e2d68fa29f4993b57798e89dd5efc02584d3384a5d8d8d83a9949afc",
+    "62e33d1d10f36f768462d1c9c842170a4453ab8914eb3479850668e68d2f136e", // RM9.367: remove duplicate φ6000 (was 114a888c)
+    "eb81ceacf567413e553bde4d13116aff1309a807be6c63120a5e3f275e6cbaad", // RM9.367: remove duplicate φ6000 (was f04f6e01)
   ],
   [
     "examples/hillside-villa.arch",
@@ -146,9 +146,9 @@ const BASELINE: [string, string, string][] = [
   [
     "examples/library.arch",
     // RM9.299: fridge redrawn (was e80db5cf) — DXF
-    "90a868c8e928778bf6b451a54e7090e991c10d8852d7961f1421a53b0752c57c",
+    "85ab7bee2c015bce3ad85fb61cc6740e1a8c386ffbe08dd8ccfd0cdbcabaca08", // RM9.367: remove duplicate R8000 and φ16000 (was 90a868c8)
     // RM9.299: fridge redrawn (was 3e3cf9ab) — PDF
-    "3448b3c52ffb31392d00540daead7983753addbd5ee91228d55ab66ea3991e19",
+    "b420e738633271f818d0b0c2a9b598cdeff327b3f64212927942c19b492eefd5", // RM9.367: remove duplicate R8000 and φ16000 (was 3448b3c5)
   ],
   [
     "examples/materials.arch",
@@ -228,9 +228,9 @@ const BASELINE: [string, string, string][] = [
   [
     "examples/tiny-house.arch",
     // RM9.299: fridge redrawn (was b525afbb) — DXF
-    "b64afb0ee974f0d217341191f5124a3077d09bea1627dd8711dd0435f9d0df2d",
+    "5bcc005520f83275eab67ecd74cc8507f6fc1a50a1f6f3ec6b855aa77bc8b72e", // RM9.438: example source edited (was b64afb0e)
     // RM9.299: fridge redrawn (was ed34b5cf) — PDF
-    "b963ba23a16eb1d6e327686558a4f8006fdbc2f8266c144f9d2402e449d68779",
+    "2283bfb13d29e9861ab0762a89983e83efa396a1792fe187bedfe8a88e300b3c", // RM9.438: example source edited (was b963ba23)
   ],
   [
     "examples/townhouse.arch",
@@ -259,9 +259,9 @@ const BASELINE: [string, string, string][] = [
   [
     "examples/two-storey.arch",
     // RM9.299: fridge redrawn (was f63da5fe) — DXF
-    "5eb468fdb62b1fd4785182c630f4d33d2e733c2df3fce14367e0d42f09c886c9",
+    "fddd7b210d0509b0a381560af2dde15d4b801c9bd65a7cc32b9764fb1556d898", // RM9.438: example source edited (was 5eb468fd)
     // RM9.299: fridge redrawn (was b3ec0d78) — PDF
-    "0eec74a0dcf2150b282ab41df2a5adcf8cf0545ede42eff2cf67261fbfbbefda",
+    "54e86b1f6fc6c205151b5376b2b210b7cd20ea1d9f80094d01b2bfc8bec59347", // RM9.438: example source edited (was 0eec74a0)
   ],
   [
     "test/fixtures/roof-planes/entry-canopy.arch",

@@ -13,10 +13,9 @@
  *   `sceneFor`) and no whole AST (the knobs read only the plan's `grid` and its top-level `let`
  *   and `assign` statements, `extractKnobs` in knobs.ts).
  * - the worker: this same module, started as a module Worker from its own URL (`WORKER_URL`).
- *   It is a chunk of the page's build, not a separate worker build, so the worker imports the very
- *   compiler chunk the page has already loaded (an HTTP-cache hit, never a second download of the
- *   ~430 KB compiler). Inside a worker it answers each request with the job's result; on the page
- *   it registers nothing.
+ *   It is part of the page's build, so the worker imports the same compiler and describe chunks
+ *   as the page and can reuse the cached files. Inside a worker it answers each request with the
+ *   job's result. On the page it registers nothing.
  * - `createCompileClient`: the page's side. At most one request is in the worker and one waits;
  *   a newer request replaces the waiting one, and a reply to a request older than the latest sent
  *   is dropped (sequence numbers), so the last edit always wins. When the worker cannot be made or
@@ -27,12 +26,13 @@
  * The page and the worker run the same function on the same compiler build, so a request gives
  * byte-identical results in both (playground/test/compile-worker.test.ts, e2e/editing.spec.ts).
  *
- * Its static imports are the compiler and nothing of the page's: a worker that imported the
+ * Its static imports are the compiler, `describe()` and nothing of the page's: a worker that imported the
  * page's entry chunk would run the page's code, which needs a document, and fail
  * (e2e/preview3d.spec.ts, "startup chunks", walks this chunk's imports).
  */
 import type { CompileOptions, Diagnostic, LintOptions, PlanNode, Scene, SceneSummary } from "archlang";
-import { compile, describe, makeVirtualWorld, THEMES } from "./compiler.js";
+import { compile, makeVirtualWorld, THEMES } from "./compiler.js";
+import { describe } from "./describe-core.js";
 
 // `lint` is no compile's, embed's or view-mode render's (only edit mode's requests ask for it), so
 // it is neither in the compiler chunk (card EB.2, src/compile-path.ts) nor on the first use's path

@@ -154,6 +154,15 @@
       "twin": "../defect-corpus/clearances/fridge-over-window-end.clean.arch"
     },
     {
+      "id": "clearances/sink-opposite-dishwasher",
+      "column": "default",
+      "profile": null,
+      "expect": "W_FURN_CLEARANCE",
+      "rule": null,
+      "plan": "../defect-corpus/clearances/sink-opposite-dishwasher.arch",
+      "twin": "../defect-corpus/clearances/sink-opposite-dishwasher.clean.arch"
+    },
+    {
       "id": "clearances/garage-door-undersized",
       "column": "default",
       "profile": null,

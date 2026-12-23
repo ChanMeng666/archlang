@@ -16,7 +16,7 @@ import { ERROR_CODES } from "../src/index.js";
 import { reach } from "./helpers/import-walk.js";
 
 describe("Plan JSON export stays off the compiler path", () => {
-  it.each(["src/describe-full.ts", "src/describe.ts", "src/compile-path.ts"])(
+  it.each(["src/describe-full.ts", "src/describe.ts", "src/compile-path.ts", "src/describe-path.ts"])(
     "%s keeps the exporter and schema unloaded",
     (entry) => {
       const files = reach(entry);
@@ -29,7 +29,7 @@ describe("Plan JSON export stays off the compiler path", () => {
 
 describe("The opt-in fact readers stay off the compiler path", () => {
   // `describe()`'s opt-in `headroom` and `woflv` facts, and the slab geometry only they and the two
-  // overlays read, and the net floor rings. The compile path serves `describeWithoutClearHeights`, whose file imports none of them.
+  // overlays read, the net floor rings, and the `symmetry`, `clearances` and `stairs` facts (card RM9.285). The describe path serves `describeWithoutClearHeights`, whose file imports none of them.
   const READERS = [
     "src/analyze/headroom.ts",
     "src/analyze/woflv.ts",
@@ -37,6 +37,10 @@ describe("The opt-in fact readers stay off the compiler path", () => {
     "src/analyze/carried-roof.ts",
     "src/analyze/charged-slabs.ts",
     "src/describe/net-floor.ts",
+    "src/analyze/symmetry.ts",
+    "src/lint/clearance-facts.ts",
+    "src/lint/clearance-measure.ts",
+    "src/lint/stair-step-facts.ts",
   ];
 
   it("the public describe() reaches them (the walk is live)", () => {
@@ -44,10 +48,40 @@ describe("The opt-in fact readers stay off the compiler path", () => {
     for (const f of [...READERS, "src/describe.ts"]) expect(files, f).toContain(f);
   });
 
-  it("the compile path reaches describe()'s assembly, and no reader", () => {
-    const files = reach("src/compile-path.ts");
+  it("the describe path reaches describe()'s assembly, and no reader; the compile path no reader either", () => {
+    const files = reach("src/describe-path.ts");
     expect(files).toContain("src/describe.ts");
-    for (const f of [...READERS, "src/describe-full.ts"]) expect(files, f).not.toContain(f);
+    for (const f of [...READERS, "src/describe-full.ts"]) {
+      expect(files, f).not.toContain(f);
+      expect(reach("src/compile-path.ts"), f).not.toContain(f);
+    }
+  });
+});
+
+describe("RM9.285: compile() reaches the caption, never describe()", () => {
+  // What only `describe()` runs: its assembly, and the analyses nothing else on the path reads.
+  // The embed page draws and never describes, so its chunk, built from this path, holds none.
+  const DESCRIBE_ONLY = [
+    "src/describe.ts",
+    "src/describe/adjacency.ts",
+    "src/describe/fabric.ts",
+    "src/describe/rooms.ts",
+    "src/analyze/gross-area.ts",
+    "src/analyze/keep-facts.ts",
+    "src/analyze/quantities.ts",
+  ];
+
+  it("neither the compile path nor compile() itself reaches them; the describe path reaches each (the walk is live)", () => {
+    const describes = reach("src/describe-path.ts");
+    for (const f of DESCRIBE_ONLY) expect(describes, f).toContain(f);
+    for (const entry of ["src/compile-path.ts", "src/compile.ts"]) {
+      const files = reach(entry);
+      expect(files, "the accessible drawing's <desc> is written here").toContain("src/describe/caption.ts");
+      expect(
+        files.filter((f) => DESCRIBE_ONLY.includes(f)),
+        entry,
+      ).toEqual([]);
+    }
   });
 });
 

@@ -46,6 +46,9 @@ the dimension follow.
 npm i -g @chanmeng666/archlang     # puts `archlang` on your path
 ```
 
+New to the command line? [Install ArchLang](/install) goes one step at a time, from Node.js to your first
+drawing.
+
 No install at all: write `npx -y @chanmeng666/archlang` wherever this page writes `archlang`. The
 package also installs `arch` as an alias, but on Linux, macOS and Git Bash that name is the
 coreutils command, so the docs never use it.

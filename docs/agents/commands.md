@@ -6,8 +6,9 @@ index of what the names and headers don't say.
 ## Non-obvious scripts
 
 - `npm run check:quick` (`scripts/check-quick.mjs`, selection in `scripts/gate-select.mjs`) is the local
-  pre-push check; its header says what it runs. It cannot see a guard that scans a directory in a way no
-  selection rule reads, and the expensive corpus pins (`keep-byte-identity`, `rendered-theme`) and
+  pre-push check; its header says what it runs. Five cheap whole-tree guards run for every change (`ALWAYS_GUARDS`).
+  It refuses to run inside an uncommitted merge: commit the merge first.
+  It cannot see any other guard that scans a directory in a way no selection rule reads, and the expensive corpus pins (`keep-byte-identity`, `rendered-theme`) and
   `typecheck:all` are CI's, so a quick pass is never merge evidence. Commit and push only after reading
   `check:quick EXIT=0` on the exact tree you then commit: a chained `check; commit; push` pushes past a
   failed gate.
@@ -33,7 +34,7 @@ index of what the names and headers don't say.
   `tsup --watch`, not a web server (`playground:dev` / `docs:dev` are the sites).
 - `npm run size:embed` (`scripts/embed-path-size.mjs`) prints the playground's embed, compiler and
   first-use path sizes against their budgets, with the startup-chunks gate's own walk.
-- `npm run sync:main` (`scripts/sync-main.mjs`) and the train (`scripts/merge-train.mjs`, run by
+- `npm run sync:main` (`scripts/sync-main.mjs`; `.github/workflows/sync.yml` runs it for a PR by number) and the train (`scripts/merge-train.mjs`, run by
   `.github/workflows/train.yml`; `npm run train` where GraphQL works): § Merging a PR. The focus `sync:main` prints says where to look first, never that the review can be skipped.
 - `e2e:playground` / `e2e:docs` run Playwright against the BUILT site. `E2E_BASE_URL=<origin>` drops
   the preview server and drives that origin instead (nightly uses it with `--grep @prod`).
@@ -138,8 +139,8 @@ A merge does not establish a package release.
 Code PRs land by merge train: one full CI run for several reviewed PRs. The train is
 `scripts/merge-train.mjs`, run by `.github/workflows/train.yml` (dispatched over REST; its header has
 the calls, the token and why GITHUB_TOKEN cannot do it). `npm run train -- <args>` runs the same script
-from a checkout whose `gh` can use GraphQL; a Claude cloud session's cannot. While `train.yml` cannot
-run (its token is the owner's to create), land PRs one at a time (`cloud.md` § Merging). Before merging
+from a checkout whose `gh` can use GraphQL; a Claude cloud session's cannot. The token and its `train`
+environment are in place; should `train.yml` stop on an expired one (the owner's to renew), land PRs one at a time (`cloud.md` § Merging). Before merging
 anything into `main`, check for an open `train/*` PR and do not move `main` under it
 (`--search "head:train/"` can miss a train opened minutes ago; run this, one line; the second is the
 REST form):
@@ -189,9 +190,13 @@ One train at a time across sessions. Never name an ordinary same-repo branch `tr
      a run while `main` moved stops with "dispatch again": do so); the members' reviews hold,
      the new train head needs its own unless `law 3:` says not.
 3. **A PR dropped from a train** (if it conflicted with an earlier member, first let that member land),
-   or one landing alone while BEHIND: `npm run sync:main -- --push` in the PR's worktree (never
-   `gh pr update-branch`: GitHub's textual merge stales generated artifacts). If it stops (exit 2),
-   resolve the listed files, then `--continue`. Then, in this order: wait for CI on the new head;
+   or one landing alone while BEHIND: dispatch `.github/workflows/sync.yml` with the PR number (its header
+   has the call). It pushes only a fully resolved merge and lists hand conflicts in the log and on the PR.
+   For conflicts or a local sync, run `npm run sync:main -- --push` in the PR's worktree. Never use
+   `gh pr update-branch` as it stales generated artifacts. Root and package changelogs require additions
+   under `[Unreleased]`. Only for deliberate history edits labelled `changelog-exempt`, start with
+   `npm run sync:main -- --push --changelog-exempt`. On exit 2, resolve and stage the files, then run
+   `npm run sync:main -- --continue`. Wait for CI on the new head,
    red-team the merged head with the focus block it printed (step 4); post `reviewed <new full sha>`
    (if `law 3:` says no review, the coordinator instead confirms `reviewed <pre-sync head>` is the
    newest approval and posts the printed re-pin); board the next train, or merge with
@@ -209,7 +214,7 @@ One train at a time across sessions. Never name an ordinary same-repo branch `tr
 ## Release
 
 `.claude/commands/release-check.md` is the checklist, the gate order (its items 5 and 6) and the human
-steps. `release.yml` publishes the MCP shim (npm and registry), `@chanmeng666/arch-plan`, archlang-3d and
+steps. `release.yml` publishes the MCP shim (npm and registry), `@chanmeng666/arch-plan`, archlang-3d, archlang-markdown and
 the MCPB bundle in their own jobs after the core, so a failure in one never blocks another; a step that fails after npm has
 published is finished by re-running the run (idempotent). The owner says "release" for each release;
 the agent then runs the whole path (release PR, tag, publish, Marketplace, Open VSX) and reports. A PR

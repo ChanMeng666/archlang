@@ -1,0 +1,14 @@
+plan "Partition" {
+  units mm
+  paper A3 landscape
+  scale 1:100
+  dims auto all
+  wall id=shell exterior thickness 200 { (0,0) (12000,0) (12000,8000) (0,8000) close }
+  wall id=divider partition thickness 100 { (4500,0) (4500,8000) }
+  room id=left at (0,0) size 4500x8000 label "Living" uses living
+  room id=right at (4500,0) size 7500x8000 label "Study" uses office
+  door id=entry at (2000,8000) width 900 wall shell
+  door id=inner at (4500,4000) width 800 wall divider
+  window at (2000,0) width 1500 wall shell
+  window at (8000,0) width 1500 wall shell
+}

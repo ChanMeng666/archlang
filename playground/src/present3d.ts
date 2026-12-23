@@ -5,6 +5,7 @@ import { icon, iconButton } from "./stage3d.js";
 import { closePanel, isPanelClosing, openPanel, shutPanel, swapPanelBody } from "./panel-motion.js";
 import { sourceDigest } from "./source-digest.js";
 import { bytesToB64url, b64urlToBytes, encodeSrc, LINK_INFLATE_CAP_BYTES } from "./share.js";
+import { levelFromHash } from "./levels.js";
 import { type Bookmark, type Shot, MAX_VIEWS, modes, readBookmarks, readShot } from "./viewpoints.js";
 import { tourControls } from "./tour3d.js";
 import { download3d, recording, videoType } from "./capture3d.js";
@@ -32,7 +33,11 @@ function readLink() {
   if (!token || token.length > 6000 || !/[#&](?:z|src)=/.test(location.hash)) return;
   try {
     const bytes = b64urlToBytes(token);
-    if (bytes) return readShot(JSON.parse(new TextDecoder().decode(bytes)));
+    if (!bytes) return;
+    const shot = readShot(JSON.parse(new TextDecoder().decode(bytes)));
+    // A camera of All has no previous level in the address. A later explicit pick wins.
+    const level = levelFromHash(location.hash);
+    if (level === null || level === shot?.level) return shot;
   } catch {
     /* Bad links fall back to the standard view. */
   }

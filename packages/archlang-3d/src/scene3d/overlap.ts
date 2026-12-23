@@ -25,9 +25,10 @@ export interface FloorOverlap {
   message: string;
 }
 
-type Tri = [Pt, Pt, Pt];
+export type Tri = [Pt, Pt, Pt];
 
-function triangles(p: Polygon): Tri[] {
+/** A polygon less its holes, in triangles (earcut). */
+export function triangles(p: Polygon): Tri[] {
   const rings = [p.outer, ...(p.holes ?? [])];
   const flat: number[] = [];
   const holes: number[] = [];
@@ -92,9 +93,14 @@ const apart = (a: BBox, b: BBox): boolean => a[2] <= b[0] || b[2] <= a[0] || a[3
 /** Overlap area of two polygons (µm²). */
 export function overlapArea(p: Polygon, q: Polygon): number {
   if (apart(bboxOf(p.outer), bboxOf(q.outer))) return 0;
-  const tq = triangles(q).map((t) => [t, bboxOf(t)] as const);
+  return trianglesOverlap(triangles(p), triangles(q));
+}
+
+/** {@link overlapArea} of two polygons already in triangles. */
+export function trianglesOverlap(p: readonly Tri[], q: readonly Tri[]): number {
+  const tq = q.map((t) => [t, bboxOf(t)] as const);
   let s = 0;
-  for (const t of triangles(p)) {
+  for (const t of p) {
     const bt = bboxOf(t);
     for (const [u, bu] of tq) if (!apart(bt, bu)) s += triOverlap(t, u);
   }

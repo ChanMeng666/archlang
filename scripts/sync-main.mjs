@@ -21,14 +21,16 @@
  *      - a generated artifact takes main's side and is regenerated in step 4, but only when it is a
  *        whole-file artifact on BOTH sides (a key of `.artifacts` in `.claude/hooks/generated-artifacts.json`
  *        at OLD_HEAD and at main's tip, listed in neither side's `.partial`; read, never retyped);
- *      - `CHANGELOG.md` is union-merged from its three index stages, unless a diff3 merge shows both
- *        sides editing the same existing lines ({@link diff3EditsBase}): that is a hand conflict;
+ *      - `CHANGELOG.md`, the root one or a package's ({@link isChangelog}), is union-merged from its three
+ *        index stages if diff3 shows independent entries. Overlapping edits or a continuation
+ *        without its entry need a hand merge ({@link changelogUnion});
  *      - anything else is a real conflict, a `.partial` artifact included (its generator owns only a
  *        marked region; the rest is hand-written). The merge is left in progress, the files are printed,
  *        exit 2. Fix them, `git add` them, then `--continue`.
  *   4. `npm run gen:all` (not with `--no-gen`), then stage only the generated artifacts it changed.
- *   5. The `CHANGELOG.md` rule of `scripts/check-changelog-unreleased.mjs` (every added line under
- *      `[Unreleased]`): its own {@link changelogVerdict}, on the STAGED merge against main's tip. Running
+ *   5. The rule of `scripts/check-changelog-unreleased.mjs` (every added line under `[Unreleased]`; CI
+ *      applies it to the root file only) on every changelog that differs from main's: its own
+ *      {@link changelogVerdict}, on the STAGED merge against main's tip. Running
  *      that script before the commit would diff `origin/main...HEAD`, and HEAD is still the pre-merge
  *      branch, so it would never see what the merge did; after the commit `origin/main...HEAD` is the same
  *      diff as this one (main's tip is then the merge base). A violation leaves the merge uncommitted, exit 2.
@@ -46,7 +48,7 @@
  *      `scripts/nearest-tests.mjs` ({@link importLinked}); (d) in `.ts`/`.mjs` files, the export
  *      declarations main's side added or removed, and the exports whose body it changed, read from the
  *      hunk headers of a `-U0` diff ({@link changedExports}), so the red team greps their callers in the
- *      PR. Whole-file artifacts, `CHANGELOG.md` and low-tier paths (`classify()` of
+ *      PR. Whole-file artifacts, changelogs and low-tier paths (`classify()` of
  *      `scripts/risk-tier.mjs`) are left out. Every `--name-only` diff is `--no-renames`, so a rename
  *      counts both paths.
  *   8. `git push origin <branch>` only with `--push`, after the focus is computed: a failed push still
@@ -77,7 +79,9 @@ import { CODE, resolveSpec, SPEC } from "./nearest-tests.mjs";
 import { classify } from "./risk-tier.mjs";
 
 export const ARTIFACTS_JSON = ".claude/hooks/generated-artifacts.json";
-export const CHANGELOG = "CHANGELOG.md";
+/** The root changelog and each published package's own: the same format, so the same merge rule. */
+const CHANGELOGS = /^(?:(?:packages|editors)\/[^/]+\/)?CHANGELOG\.md$/;
+export const isChangelog = (path) => CHANGELOGS.test(path);
 const STATE = "sync-main.json";
 const MAIN = "main";
 const REMOTE = "origin";
@@ -133,11 +137,11 @@ export function scriptableSets(ours, theirs) {
  * How an unmerged path is resolved: `"generated"` (take main's side; the generator rewrites it),
  * `"changelog"` (union of the three stages) or `"conflict"` (an agent resolves it). `sets` comes from
  * {@link scriptableSets}. An artifact whose generator owns only a marked region is a conflict: taking
- * main's side would drop the branch's hand edits outside the region. A `CHANGELOG.md` missing its ours or
+ * main's side would drop the branch's hand edits outside the region. A changelog missing its ours or
  * theirs stage (deleted on one side) is a conflict too.
  */
 export function classifyUnmerged(path, { artifacts, partial }, stages = [1, 2, 3]) {
-  if (path === CHANGELOG) return stages.includes(2) && stages.includes(3) ? "changelog" : "conflict";
+  if (isChangelog(path)) return stages.includes(2) && stages.includes(3) ? "changelog" : "conflict";
   if (artifacts.has(path) && !partial.has(path)) return "generated";
   return "conflict";
 }
@@ -146,7 +150,7 @@ export function classifyUnmerged(path, { artifacts, partial }, stages = [1, 2, 3
  * Whether a `git merge-file --diff3 -p` result has a conflict hunk whose base section is not empty: both
  * sides changed the same existing lines (an entry edited on one side and reworded on the other, or a
  * heading moved by a release), which a union would turn into a duplicated or garbled record. Two sides
- * that only insert at one place leave the base section empty, and the union keeps both.
+ * that only insert at one place leave the base section empty. Check their entry boundaries separately.
  */
 export function diff3EditsBase(text) {
   let section = null;
@@ -164,6 +168,84 @@ export function diff3EditsBase(text) {
   }
   return false;
 }
+
+/**
+ * Combine two insertions in encounter order. Bullets before the first new heading still belong
+ * to the preceding section. Only identical whole entries in the same section can be shared.
+ */
+function mergeInsertions(ours, theirs) {
+  const sections = new Map();
+  function section(heading) {
+    if (!sections.has(heading)) sections.set(heading, { header: [], entries: new Map(), tail: [] });
+    return sections.get(heading);
+  }
+  for (const lines of [ours, theirs]) {
+    let group = section("");
+    let i = 0;
+    while (i < lines.length) {
+      const start = i;
+      if (lines[i].startsWith("### ")) group = section(lines[i++]);
+      while (i < lines.length && !lines[i].trim()) i++;
+      if (group.header.length === 0) group.header = lines.slice(start, i);
+
+      while (i < lines.length && !lines[i].startsWith("### ")) {
+        // A continuation without its bullet or a release boundary needs a hand merge.
+        if (!lines[i].startsWith("- ")) return null;
+        const first = i++;
+        while (i < lines.length && !/^(?:- |#{2,3} )/.test(lines[i])) i++;
+        let end = i;
+        while (!lines[end - 1].trim()) end--;
+        const entry = lines.slice(first, end).join("\n");
+        const gap = lines.slice(end, i);
+        const last = !lines[i]?.startsWith("- ");
+        if (last && gap.length > group.tail.length) group.tail = gap;
+        if (!group.entries.has(entry)) group.entries.set(entry, last ? [] : gap);
+      }
+    }
+  }
+  return Array.from(sections.values()).flatMap(({ header, entries, tail }) => [
+    ...header,
+    ...Array.from(entries).flatMap(([entry, gap]) => [entry, ...gap]),
+    ...tail,
+  ]);
+}
+
+/** Keep diff3's complete entries. A second merge with --union can coalesce matching tails.
+ * Leave edits to the base and malformed markers for a human. */
+function changelogUnion(text) {
+  if (diff3EditsBase(text)) return null;
+  const out = [];
+  let section = null;
+  let ours;
+  let theirs;
+  for (const line of text.split("\n")) {
+    if (line.startsWith("<<<<<<<")) {
+      if (section !== null) return null;
+      section = "ours";
+      ours = [];
+      theirs = [];
+    } else if (line.startsWith("|||||||")) {
+      if (section !== "ours") return null;
+      section = "base";
+    } else if (line.startsWith("=======")) {
+      if (section !== "base") return null;
+      section = "theirs";
+    } else if (line.startsWith(">>>>>>>")) {
+      if (section !== "theirs") return null;
+      const merged = mergeInsertions(ours, theirs);
+      if (!merged) return null;
+      for (const entry of merged) out.push(entry);
+      section = null;
+    } else if (section === "ours") ours.push(line);
+    else if (section === "theirs") theirs.push(line);
+    else out.push(line);
+  }
+  return section === null ? out.join("\n") : null;
+}
+
+/** Keep untrusted log text on one line. Neutralize both forms of Actions command, including after whitespace. */
+const LOG_ESCAPES = { "%": "%25", "\r": "%0D", "\n": "%0A", "::": "%3A%3A", "##[": "%23%23[" };
+export const logText = (s) => s.replace(/[%\r\n]|::|##\[/g, (part) => LOG_ESCAPES[part]);
 
 const uniqSorted = (xs) => [...new Set(xs)].sort();
 /** A path the risk tiers call low (internal prose): never a re-review focus. */
@@ -310,8 +392,8 @@ export function mergeStages(io, path, mode) {
 /**
  * Resolve the unmerged `paths` of a merge in progress by {@link classifyUnmerged}: a generated artifact
  * takes the side `keep` names (3, theirs: `sync:main`'s main; 2, ours: the merge train's main plus the
- * earlier members) and is staged, or removed when that side deleted it; `CHANGELOG.md` is the union of its
- * stages unless {@link diff3EditsBase} finds both sides editing one entry. `io` is `{ root, git, run, show }`
+ * earlier members) and is staged, or removed when that side deleted it; a changelog is the union of its
+ * stages only for independent insertions. `io` is `{ root, git, run, show }`
  * (`git(...args)` returns trimmed stdout). Returns `{ scripted, hand }`; `hand` is left unmerged.
  */
 export function resolveUnmerged(io, paths, sets, keep = 3) {
@@ -323,7 +405,11 @@ export function resolveUnmerged(io, paths, sets, keep = 3) {
       ...new Set(split0(git("ls-files", "-u", "-z", "--", path)).map((l) => Number(l.split("\t")[0].split(" ")[2]))),
     ];
     let kind = classifyUnmerged(path, sets, stages);
-    if (kind === "changelog" && diff3EditsBase(mergeStages(io, path, "--diff3").toString("utf8"))) kind = "conflict";
+    let union;
+    if (kind === "changelog") {
+      union = changelogUnion(mergeStages(io, path, "--diff3").toString("utf8"));
+      if (union === null) kind = "conflict";
+    }
     if (kind === "generated") {
       if (stages.includes(keep)) {
         git("checkout", keep === 3 ? "--theirs" : "--ours", "--", path);
@@ -333,7 +419,7 @@ export function resolveUnmerged(io, paths, sets, keep = 3) {
       }
       scripted.push(path);
     } else if (kind === "changelog") {
-      writeFileSync(join(root, path), mergeStages(io, path, "--union"));
+      writeFileSync(join(root, path), union);
       git("add", "--", path);
       scripted.push(path);
     } else {
@@ -341,6 +427,30 @@ export function resolveUnmerged(io, paths, sets, keep = 3) {
     }
   }
   return { scripted, hand };
+}
+
+/**
+ * {@link changelogVerdict} on every changelog ({@link isChangelog}) the diff `range` changes, and always on
+ * the root one. `range` is `git diff`'s own arguments. Returns `{ bad, out }`: the changelogs refused, and
+ * the lines to print (the refusals only, when there are any).
+ */
+export function changelogVerdicts(io, range, { exempt = false } = {}) {
+  const changed = io.names("diff", "--name-only", "--no-renames", ...range).filter(isChangelog);
+  const all = uniqSorted(["CHANGELOG.md", ...changed]).map((file) => {
+    const diff = io.git(
+      "diff",
+      "--no-color",
+      "--no-ext-diff",
+      "--no-renames",
+      "--unified=1000000",
+      ...range,
+      "--",
+      file,
+    );
+    return { file, ...changelogVerdict(diff, { exempt, file }) };
+  });
+  const bad = all.filter((v) => v.code !== 0);
+  return { bad: bad.map((v) => v.file), out: (bad.length > 0 ? bad : all).flatMap((v) => v.out) };
 }
 
 /**
@@ -363,12 +473,12 @@ export function stageRegenerated(io, sets, untrackedBefore) {
 /**
  * Focus (a) and (b). `prFiles` = what the PR changed (BASE..OLD_HEAD), `mainFiles` = what main brought in
  * (BASE..main), `hand` = conflicts an agent resolved, `sets` = {@link artifactSets}. Overlap leaves out
- * whole-file artifacts, `CHANGELOG.md` and low-tier paths; `hand` leaves out low-tier paths. Both sorted.
+ * whole-file artifacts, changelogs and low-tier paths; `hand` leaves out low-tier paths. Both sorted.
  */
 export function focusFiles({ prFiles, mainFiles, hand = [], sets = {} }) {
   const main = new Set(mainFiles);
   const overlap = uniqSorted(prFiles).filter(
-    (f) => main.has(f) && f !== CHANGELOG && !isRegenerated(f, sets) && !isLowTier(f),
+    (f) => main.has(f) && !isChangelog(f) && !isRegenerated(f, sets) && !isLowTier(f),
   );
   return { overlap, hand: uniqSorted(hand).filter((f) => !isLowTier(f)) };
 }
@@ -556,8 +666,10 @@ export function defaultRunGen(cwd) {
  * `opts.runGen(root)` regenerates (default `npm run gen:all`). Returns the exit code.
  */
 export function main(argv, opts = {}) {
-  const out = opts.out ?? ((l) => process.stdout.write(`${l}\n`));
-  const err = opts.err ?? ((l) => process.stderr.write(`${l}\n`));
+  const write = opts.out ?? ((l) => process.stdout.write(`${l}\n`));
+  const warn = opts.err ?? ((l) => process.stderr.write(`${l}\n`));
+  const out = (l) => write(args.json ? l : logText(l));
+  const err = (l) => warn(logText(l));
   const runGen = opts.runGen ?? defaultRunGen;
   let args;
   try {
@@ -623,8 +735,12 @@ export function main(argv, opts = {}) {
     if (!args.resume) {
       if (merging)
         throw new Stop(1, ["refusing: a merge is in progress; finish it with --continue, or `git merge --abort`"]);
-      const dirty = git("status", "--porcelain", "--untracked-files=no");
-      if (dirty !== "") throw new Stop(1, ["refusing: the working tree has changes to tracked files:", dirty]);
+      // Porcelain quotes newlines inside names. Each physical line is a separate status record.
+      const dirty = gitRaw(["status", "--porcelain", "--untracked-files=no"])
+        .stdout.toString()
+        .split("\n")
+        .filter(Boolean);
+      if (dirty.length) throw new Stop(1, ["refusing: the working tree has changes to tracked files:", ...dirty]);
       log(`fetching ${REMOTE} ${MAIN}`);
       git("fetch", "-q", REMOTE, MAIN);
       const oldHead = git("rev-parse", "HEAD");
@@ -684,7 +800,7 @@ export function main(argv, opts = {}) {
       const { scripted, hand } = resolveUnmerged(io, paths, sets, 3);
       state = { ...state, scripted, hand };
       saveState(state);
-      for (const f of scripted) log(`resolved ${f} (${f === CHANGELOG ? "union of both sides" : "main's side"})`);
+      for (const f of scripted) log(`resolved ${f} (${isChangelog(f) ? "union of both sides" : "main's side"})`);
       if (hand.length > 0) throw new Stop(2, conflictLines(hand, sets.partial, continueHint(args)));
     } else {
       if (!merging) throw new Stop(1, ["--continue: no merge in progress (no MERGE_HEAD)"]);
@@ -768,26 +884,16 @@ export function main(argv, opts = {}) {
     }
 
     // ---- 5. CHANGELOG lines under [Unreleased] ----
-    const diff = gitRaw([
-      "diff",
-      "--cached",
-      "--no-color",
-      "--no-ext-diff",
-      "--unified=1000000",
-      state.mainHead,
-      "--",
-      CHANGELOG,
-    ]).stdout.toString("utf8");
-    const cl = changelogVerdict(diff, { exempt: args.exempt });
-    if (cl.code !== 0) {
+    const verdicts = changelogVerdicts(io, ["--cached", state.mainHead], { exempt: args.exempt });
+    if (verdicts.bad.length > 0) {
       throw new Stop(2, [
-        ...cl.out,
-        "the merge is left uncommitted: move the branch's lines under `## [Unreleased]`, `git add CHANGELOG.md`,",
+        ...verdicts.out,
+        `the merge is left uncommitted: move the branch's lines under \`## [Unreleased]\`, \`git add ${verdicts.bad.join(" ")}\`,`,
         `then \`${continueHint(args)}\`. A deliberate edit of released history (the PR is labelled`,
-        "`changelog-exempt`) passes with `--changelog-exempt` instead.",
+        `\`changelog-exempt\`) passes with \`${continueHint({ ...args, exempt: true })}\` instead.`,
       ]);
     }
-    for (const l of cl.out) log(l);
+    for (const l of verdicts.out) log(l);
 
     // ---- 6. commit ----
     git("commit", "-q", "--no-edit");

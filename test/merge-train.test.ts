@@ -350,9 +350,11 @@ describe("pure cores", () => {
     expect(conflictedWith(["src/a.ts"], ["src/a.ts"], [{ number: 1, files: ["src/b.ts"] }])).toEqual(["main"]);
     expect(conflictedWith(["src/a.ts"], ["src/a.ts"], [{ number: 1, files: ["src/a.ts"] }])).toEqual(["main", 1]);
     expect(conflictedWith(["x"], [], [])).toEqual(["main"]);
-    expect(dropRemedy(["main"])).toBe("`npm run sync:main -- --push`, then what its `law 3:` line says");
-    expect(dropRemedy([1, 4])).toBe(
-      "land after #1, #4, then `npm run sync:main -- --push`, then what its `law 3:` line says",
+    expect(dropRemedy(["main"], 3)).toBe(
+      "run `gh api -X POST repos/ChanMeng666/archlang/actions/workflows/sync.yml/dispatches -f ref=main -f 'inputs[pr]=3'` or `npm run sync:main -- --push`, then follow its `law 3:` line",
+    );
+    expect(dropRemedy([1, 4], 3)).toBe(
+      "land after #1, #4, then run `gh api -X POST repos/ChanMeng666/archlang/actions/workflows/sync.yml/dispatches -f ref=main -f 'inputs[pr]=3'` or `npm run sync:main -- --push`, then follow its `law 3:` line",
     );
   });
 
@@ -939,7 +941,8 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
         reason: "hand conflicts with the train",
         files: ["src/a.ts"],
         with: [1],
-        needs: "land after #1, then `npm run sync:main -- --push`, then what its `law 3:` line says",
+        needs:
+          "land after #1, then run `gh api -X POST repos/ChanMeng666/archlang/actions/workflows/sync.yml/dispatches -f ref=main -f 'inputs[pr]=3'` or `npm run sync:main -- --push`, then follow its `law 3:` line",
       },
     ]);
     expect(j.focus["2"].scripted.sort()).toEqual(["CHANGELOG.md", "gen/out.txt"]);
@@ -1100,6 +1103,91 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     expect(r.git(r.work, "branch", "--list", BRANCH)).toBe("");
     for (const f of [fake, failing, landing, resuming]) expect(f.shapesOk()).toEqual([]);
   }, 120_000);
+
+  it("a package's CHANGELOG boards as the root one does: a union, and a drop for an entry in a released section", () => {
+    const three = "packages/archlang-3d/CHANGELOG.md";
+    const r = setup();
+    r.commit(r.origin, { [three]: CHANGELOG_BASE }, "a package changelog");
+    r.git(r.work, "fetch", "-q", "origin", "main");
+    r.pr(1, "feat/a", { [three]: withEntry("- a entry") });
+    r.pr(2, "feat/b", { [three]: withEntry("- b entry") });
+    const err: string[] = [];
+    const out: string[] = [];
+    const build = (...prs: string[]) => {
+      err.length = 0;
+      out.length = 0;
+      return main([...prs, "--json", "--dry-run"], {
+        cwd: r.work,
+        out: (l: string) => out.push(l),
+        err: (l: string) => err.push(l),
+        gh: fakeGh(r).gh,
+        now: NOW,
+        runGen: () => true,
+      });
+    };
+    expect(build("1", "2"), err.join("\n")).toBe(0);
+    const j = JSON.parse(out.join("\n"));
+    expect(j.members.map((m: { number: number }) => m.number)).toEqual([1, 2]);
+    expect(j.focus["2"].scripted).toEqual([three]);
+    // A release on main moves the base entry into its section: #1's line would land there too.
+    const released = CHANGELOG_BASE.replace("## [Unreleased]\n", "## [Unreleased]\n\n## [1.1.0] - 2026-02-01\n");
+    r.commit(r.origin, { [three]: released }, "release 1.1.0");
+    expect(build("1")).toBe(2);
+    expect(err.join("\n")).toContain(`${three}:`);
+    expect(err.join("\n")).toContain('added under "## [1.1.0] - 2026-02-01": - a entry');
+    expect(err.join("\n")).toContain("nothing boarded");
+  });
+
+  it.each([true, false])("preserves percentages in the PR and escapes them once in logs (dry run: %s)", (dry) => {
+    const r = setup();
+    const path = "80%.ts";
+    r.pr(1, "feat/a", { [path]: "first\n" });
+    r.prs[1]!.title = "80% done";
+    r.pr(2, "feat/b", { [path]: "second\n" });
+    const out: string[] = [];
+    const err: string[] = [];
+    const code = main(dry ? ["1", "2", "--dry-run"] : ["1", "2"], {
+      cwd: r.work,
+      out: (l: string) => out.push(l),
+      err: (l: string) => err.push(l),
+      gh: fakeGh(r).gh,
+      now: NOW,
+      runGen: () => true,
+    });
+    const log = out.join("\n");
+    expect(code, err.join("\n")).toBe(0);
+    expect(log).toContain("#1 80%25 done");
+    expect(log).toContain("80%25.ts");
+    expect(log).not.toContain("%2525");
+    if (!dry) {
+      const body = r.prs[99]!.body as string;
+      expect(body).toContain("#1 80% done");
+      expect(body).toContain("hand conflicts with the train: `80%.ts`");
+      expect(body).not.toContain("%25");
+    }
+  });
+
+  it.skipIf(process.platform === "win32")("escapes a dropped file in both train logs", () => {
+    const r = setup();
+    const path = "pr%0A\n::warning::x";
+    r.pr(1, "feat/a", { [path]: "first\n" });
+    r.pr(2, "feat/b", { [path]: "second\n" });
+    const out: string[] = [];
+    const err: string[] = [];
+    const code = main(["1", "2", "--dry-run"], {
+      cwd: r.work,
+      out: (l: string) => out.push(l),
+      err: (l: string) => err.push(l),
+      gh: fakeGh(r).gh,
+      now: NOW,
+      runGen: () => true,
+    });
+    expect(code, err.join("\n")).toBe(0);
+    for (const log of [out, err]) {
+      expect(log.join("\n")).toContain("pr%250A%0A%3A%3Awarning%3A%3Ax");
+      expect(log.join("\n")).not.toContain(path);
+    }
+  });
 
   it("one up-to-date member still gets its own merge commit: a fresh head, law 3 waived by tree", () => {
     const r = setup();

@@ -16,6 +16,7 @@ import type {
   Hemisphere,
   OutdoorKind,
   RailEdge,
+  RailSide,
   UseKind,
 } from "../ast.js";
 import type { FloorMaterial } from "../hatches.js";
@@ -326,7 +327,7 @@ export interface ColumnJson extends InstanceMark {
 }
 
 /**
- * `outdoor [id=] <kind> (at (x,y) size WxH | polygon …) [label "…"] [rail …]` (RM3.1, PS0.21): a
+ * `outdoor [id=] <kind> (at (x,y) size WxH | polygon …) [label "…"] [rail …] [steps …]` (RM3.1, PS0.21): a
  * ground surface outside the building. Not a room: it is in no `rooms` row, no area total and no
  * `edges`/`input_graph` fact. `x`/`y`/`width`/`height` are the resolved extent (a polygon's
  * bounding box), as on a room.
@@ -348,6 +349,17 @@ export interface OutdoorJson extends InstanceMark {
    * writes the clause: a derived rail is left out and derived again on the way back.
    */
   rail?: RailEdge[];
+  /** The `steps` clause: outside steps off one side of the rectangle, outside `x`/`y`/`width`/`height`. */
+  steps?: OutdoorStepsJson;
+}
+
+/** `steps down|up <side> risers <n> going <mm> [drop <mm>]` on an `outdoor` row; lengths in mm. */
+export interface OutdoorStepsJson {
+  dir: "down" | "up";
+  side: RailSide;
+  risers: number;
+  going: number;
+  drop?: number;
 }
 
 /** `fence [id=] [picket|panel|post] { (x,y) … [close] }` (RM3.1, PS0.21): a boundary line on the

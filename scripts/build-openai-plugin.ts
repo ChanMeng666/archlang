@@ -11,15 +11,16 @@
  * The ZIP holds, at its root, the portable "Agent Plugins" layout the directory reads
  * (https://developers.openai.com/plugins/build/plugins): `plugin.json` with the listing under
  * `extensions["com.openai"]`, `mcp.json`, `skills/` and `assets/icon.png`. It differs from the
- * folder in two ways, both on purpose:
+ * folder in three ways, all on purpose:
  *   - `plugin.json` gains `"version"` (the core's, root `package.json`, unless named), which final
  *     submission requires and every update must change; the repository's manifest names no version.
  *   - each skill's install commands name the core's version, because the directory's scan flags an
  *     unpinned package as a mutable source, and a reviewed skill should run the CLI it was written
  *     for; the repository's skills name no version. A skill's `@chanmeng666/archlang-3d` command
  *     (the 3D preview line) is pinned the same way, to `packages/archlang-3d/package.json`'s version.
- * Its `mcp.json` is the folder's own, the hosted server (Streamable HTTP, no sign-in), because a
- * public submission takes a remote HTTPS server and excludes a local one; the builder still checks it.
+ *   - `mcp.json` is the folder's own, the hosted server (a public submission excludes a local one),
+ *     plus `extensions["com.openai"].auth.type: "none"` (no sign-in), which OpenAI requires in every
+ *     uploaded ZIP. The portable schema refuses that field, so the folder's file stays without it.
  * `.claude-plugin/` is another host's folder, and `README.md`, `LICENSE.txt` and `SECURITY.md` are not part of the
  * listing layout; they stay out (the Cursor plugin, with its rule and local server, has its own folder,
  * `plugins/archlang-cursor/`).
@@ -77,6 +78,13 @@ function withVersion(manifestText: string, version: string): string {
   return `${JSON.stringify(out, null, 2)}\n`;
 }
 
+/** The hosted server's `mcp.json` with the sign-in declaration OpenAI requires: none. */
+export function openaiMcpManifest(): string {
+  const mcp = JSON.parse(hostedMcpManifest()) as { mcpServers: Record<string, Record<string, unknown>> };
+  mcp.mcpServers.archlang!.extensions = { "com.openai": { auth: { type: "none" } } };
+  return `${JSON.stringify(mcp, null, 2)}\n`;
+}
+
 /** A command that installs or runs the core CLI, with no version named. */
 export const UNPINNED_CLI = /\b(npx -y|npm i -g) @chanmeng666\/archlang(?![\w@-])/g;
 /** A command that installs or runs the separate 3D package's CLI, with no version named. */
@@ -116,7 +124,7 @@ export function openaiPluginFiles(
   assertFolderInSync();
   return [
     { name: "plugin.json", data: Buffer.from(withVersion(portableManifest(), version), "utf8") },
-    { name: "mcp.json", data: Buffer.from(hostedMcpManifest(), "utf8") },
+    { name: "mcp.json", data: Buffer.from(openaiMcpManifest(), "utf8") },
     { name: "assets/icon.png", data: bytes(PLUGIN_ICON) },
     ...skillFiles().map((f) => ({
       name: f,
@@ -194,7 +202,8 @@ export function checkOpenaiZip(
   const mcp = JSON.parse(entries.get("mcp.json")!.toString("utf8"));
   const servers = Object.keys(mcp.mcpServers ?? {});
   if (servers.length !== 1 || servers[0] !== "archlang") fail(`mcp.json servers ${JSON.stringify(servers)}`);
-  if (!isDeepStrictEqual(mcp, JSON.parse(hostedMcpManifest()))) fail("mcp.json is not the hosted server");
+  if (!isDeepStrictEqual(mcp, JSON.parse(openaiMcpManifest())))
+    fail("mcp.json is not the hosted server with its OpenAI sign-in declaration");
   const server = mcp.mcpServers.archlang as Record<string, unknown>;
   if (server.type !== "streamable-http" || !String(server.url).startsWith("https://") || "headers" in server)
     fail(`mcp.json server ${JSON.stringify(server)} is not a header-free HTTPS Streamable HTTP server`);

@@ -190,7 +190,7 @@ it("checks injected trivia and the achieved parameter width in both drafts", () 
   expect(after).toMatchObject({ side: "candidate", reads: [{ span: { start: source.indexOf("p x") } }] });
 });
 
-for (const [kind, body, changed] of readers) {
+for (const [kind, body, changed, held] of readers) {
   it(`measures the ${kind} reader in ${body}`, () => {
     const source = plan(`${parameter}\n${body}\n`);
     const copy = source.replace("let p=3000", "let p=3200");
@@ -198,9 +198,11 @@ for (const [kind, body, changed] of readers) {
     expect(report.ok).toBe(true);
     expect(report.changed).toContainEqual(expect.objectContaining({ id: "r", change: "resized" }));
     expect(report.changed.filter((e) => e.id !== "r").map((e) => e.kind)).toEqual(changed ? [changed] : []);
-    expect(report.held).toEqual([]);
+    expect(report.held).toEqual(
+      held ? [{ name: held, id: held, kind, because: [{ via: "param", name: "p", change: "3000 → 3200" }] }] : [],
+    );
     const result = edit(source, source, named);
-    const reported = changed === kind;
+    const reported = changed === kind || held !== undefined;
     const start = source.indexOf(body) + body.search(/\bp\b/);
     expect(result.reads).toEqual([
       { kind: "room", reported: true, line: 2, span: { start: source.indexOf("p x"), end: source.indexOf("p x") + 1 } },

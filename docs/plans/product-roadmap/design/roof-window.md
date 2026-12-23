@@ -49,7 +49,8 @@ These go in the roof slab RM9.77 builds:
 - a cut through the slab at the footprint;
 - a frame of four members with the window frame's 40 mm face and material;
 - a glass pane in the plane;
-- ledger rows (`roof-window-frame-default`) and node ids `roof_window:<id>:frame` and `:glass`.
+- ledger rows (`roof-window-frame-default`) and node ids `roof:<id>:frame` and `:glass`, with `extras.element` `roof_window`:
+  of the roof's own kind, so that whatever hides a roof hides them.
 
 The window is hidden with the roof behind RM-D197's toggle. There is no lining reveal, since the lining is not in 3D (RM-D197, R4). Laneway has no roof window, so its pins hold.
 

@@ -764,7 +764,7 @@ test.describe("Share: one menu for the links, Embed and every export (ruling PG-
     await expect(share.locator("#shareNote")).toHaveText(
       "A short link stores this plan on archlang.uk's server; the full link does not.",
     );
-    await expect(share.locator("#copyShortLink")).toHaveAttribute("aria-describedby", "shareNote");
+    await expect(share.locator("#copyShortLink")).toHaveAttribute("aria-describedby", "shareNote linkLevel");
     await expect(share.locator("#copyLink")).toHaveAttribute("aria-describedby", "shareNote linkLevel");
     expect(
       await share

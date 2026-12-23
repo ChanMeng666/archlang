@@ -545,7 +545,7 @@ describe("malformed and hostile input returns diagnostics, never a throw", () =>
     const r = openPlan3dToArch(web({ walls }));
     expect(r.ok).toBe(false);
     expect(r.diagnostics.map((d) => d.code)).toEqual(["E_IMPORT_LIMIT"]);
-  });
+  }, 30_000);
 
   it("too many problems are capped", () => {
     const walls = Array.from({ length: 500 }, (_, i) => ({

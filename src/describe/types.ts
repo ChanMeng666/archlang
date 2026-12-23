@@ -394,6 +394,10 @@ export interface VerticalSummary {
   bbox: BBox;
   /** Flight width across the run (mm) — `stair` only. */
   flight_width?: number;
+  /** The sides of the page that may carry a balustrade (`stair … rail left`), `[]` for `none`; absent
+   *  when the statement does not say. `all` on a straight stair is its two long sides.
+   *  `stair` only; read by the 3D preview, not drawn here. */
+  rail?: RailSide[];
   /** A block stair's flights, in climbing order on every storey; absent on any other run. */
   flights?: StairFlightSummary[];
   /** A block stair's landings, in climbing order; absent on any other run. */
@@ -483,6 +487,25 @@ export interface OutdoorSummary {
   /** Which edges carry a railing — `balcony` only, and absent on every other kind. An
    *  empty array is a real answer (`rail none`), distinct from the key being absent. */
   rail?: RailSide[];
+  /** The outside steps off one side (`outdoor … steps …`). Present only when the clause is written; `area_m2` and
+   *  `bbox` stay the surface's own. */
+  steps?: OutdoorStepsSummary;
+}
+
+/** The outside steps of one ground surface, lengths in mm. */
+export interface OutdoorStepsSummary {
+  dir: "down" | "up";
+  /** The side of the page they leave the surface on. */
+  side: RailSide;
+  risers: number;
+  /** Always `risers - 1`. */
+  treads: number;
+  /** The depth of one tread. */
+  going: number;
+  /** The steps' own footprint, outside the surface. */
+  bbox: { x: number; y: number; w: number; h: number };
+  /** The whole height, only when the clause writes `drop`. */
+  drop?: number;
 }
 
 /** One fence run. Present only when the storey declares at least one. */
@@ -1086,7 +1109,8 @@ export interface SceneSummary {
    * landing (a winder's going on the walking line), and the riser on the storey height where the
    * plan authors heights. The counts the drawing, the 3D preview and `W_STAIR_RISER_TOO_HIGH` read.
    * On a storey of several, a stair that arrives under the roof of a storey below also carries
-   * `under_roof`, its least clear height there, which only a `describe()` with the clear-height readers gives.
+   * `under_roof`, its least clear height there, or, where a roof outline with no planes keeps that roof from it,
+   * `under_roof_omitted`, which says so. Only a `describe()` with the clear-height readers gives either.
    * Present **only when requested** (`facts: ["stairs"]`). See {@link StairStepFact}.
    */
   stairs?: StairStepFact[];

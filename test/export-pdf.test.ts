@@ -84,6 +84,7 @@ import { groundMaterial, groundTintUnder, isGroundSurfacePattern } from "../src/
 import { tintUnderPattern } from "../src/sheet-tables.js";
 import { DEFAULT_THEME, mergeTheme, THEMES, type Theme } from "../src/theme.js";
 import { examples } from "./helpers/corpus.js";
+import { curveDimCases } from "./tables/curve-dims.js";
 import { worldFor } from "./helpers/world.js";
 
 async function hasPdfkit(): Promise<boolean> {
@@ -331,6 +332,17 @@ describe("PDF export", () => {
     }
     return;
   }
+
+  it.each(curveDimCases)(
+    "prints each curve call-out once or less ($name, $mode)",
+    async ({ src, labels, count }) => {
+      const out = compile(src);
+      expect(out.errors).toEqual([]);
+      const strings = pdfStrings(await toPdf(out.scene!));
+      for (const label of labels) expect(strings.filter((s) => s === label)).toHaveLength(count);
+    },
+    30_000,
+  );
 
   const scene = sceneOf(ROOM);
 

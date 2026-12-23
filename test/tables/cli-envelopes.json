@@ -1,5 +1,5 @@
 {
-  "_reason": "RM9.179: reroll user refusal answers ok:false with diagnostics (no error_kind, as fmt)",
+  "_reason": "RM9.381: impact says which storeys each part compared (coverage)",
   "rows": {
     "compile ok": ["bytes", "diagnostics", "format", "ok", "output", "summary"],
     "compile user": ["diagnostics", "format", "ok"],
@@ -117,7 +117,7 @@
     ],
     "reroll ok": ["complete", "ok", "source_hash", "suggestions"],
     "reroll user": ["complete", "diagnostics", "ok", "source_hash", "suggestions"],
-    "impact ok": ["changed", "diagnostics", "held", "lets", "ok", "summary", "totals"],
+    "impact ok": ["changed", "coverage", "diagnostics", "held", "lets", "ok", "summary", "totals"],
     "impact user": ["diagnostics", "ok"],
     "suggest ok": ["ok", "suggestions"],
     "suggest user": ["ok", "suggestions"],

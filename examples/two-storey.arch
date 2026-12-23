@@ -87,7 +87,7 @@ plan "Two-storey house" {
 
     furniture bed in bed1 anchor top-right flush inset 300 size 1500x2000 label "Double"
     furniture bed in bed2 anchor bottom flush inset 300 size 1000x2000 label "Single"
-    furniture wc against bath.right offset 1100 size 400x700
+    furniture wc against bath.right offset 900 size 400x700
     furniture basin in bath anchor bottom-right flush size 600x450
     furniture shower in bath anchor bottom-left flush size 900x900
     stair id=stair at (100,1000) size 900x3250 dir down

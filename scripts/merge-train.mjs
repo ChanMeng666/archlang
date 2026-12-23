@@ -54,7 +54,8 @@
  * side); none of them is ever a branch tip, CI-tested, deployed or on `main`'s first-parent line. Once
  * per train, not per merge: each `gen:all` costs minutes, and only the tip is checked (`check:drift`).
  * The CHANGELOG verdict (`changelogVerdict` of `scripts/check-changelog-unreleased.mjs`) is taken per
- * merge (to name the member at fault) and again on the tip against the base, as CI's `changelog` job will.
+ * merge (to name the member at fault) and again on the tip against the base, on the root changelog, as CI's
+ * `changelog` job will, and on each package's own.
  *
  * The train head is always a fresh commit, never the base or a member's head ({@link headIsFresh}, checked
  * before the push and again at landing): check-runs are matched to a SHA by name, so a head shared with a
@@ -96,22 +97,23 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { changelogVerdict } from "./check-changelog-unreleased.mjs";
 import { FIXES_FLAG, judgeMain, mainRunsPath, redMessage } from "./main-red.mjs";
 import { classify } from "./risk-tier.mjs";
 import {
   ARTIFACTS_JSON,
   artifactSets,
-  CHANGELOG,
   changedExports,
+  changelogVerdicts,
   defaultRunGen,
   EXPORT_GLOBS,
   focusFiles,
   focusJson,
   importLinked,
   importReader,
+  isChangelog,
   isRegenerated,
   law3Refusal,
+  logText,
   reportLines,
   resolveUnmerged,
   scriptableSets,
@@ -438,15 +440,19 @@ export function conflictedWith(files, mainFiles, earlier) {
 }
 
 /** What a dropped PR needs before it can land: `sync:main` against main, or to wait for a member. */
-export function dropRemedy(withList) {
+export function dropRemedy(withList, number) {
   const members = (withList ?? []).filter((w) => w !== "main");
   const parts = [];
   if (members.length > 0) parts.push(`land after ${members.map((k) => `#${k}`).join(", ")}, then`);
-  parts.push("`npm run sync:main -- --push`, then what its `law 3:` line says");
+  parts.push(
+    `run \`gh api -X POST repos/ChanMeng666/archlang/actions/workflows/sync.yml/dispatches -f ref=main -f 'inputs[pr]=${number}'\` or \`npm run sync:main -- --push\`, then follow its \`law 3:\` line`,
+  );
   return parts.join(" ");
 }
 
 const escapeChars = (s, table) => Array.from(String(s), (c) => table[c] ?? c).join("");
+/** Keep a PR title or path on one line without applying Actions log escapes to Markdown. */
+const bodyLine = (s) => escapeChars(s, { "\r": "\\r", "\n": "\\n" });
 /** Prose that cannot open an HTML comment (a record marker) in the body. */
 export const htmlText = (s) => escapeChars(s, { "<": "&lt;", ">": "&gt;", "&": "&amp;" });
 /** JSON whose strings cannot hold a record marker. */
@@ -528,11 +534,11 @@ export function renderBody({ rec, law, focusText, cap = FOCUS_CAP }) {
   if (rec.dropped.length > 0) {
     lines.push("", "Dropped:");
     for (const d of rec.dropped) {
-      const files = d.files.length > 0 ? `: ${d.files.map((f) => `\`${htmlText(f)}\``).join(", ")}` : "";
+      const files = d.files.length > 0 ? `: ${d.files.map((f) => `\`${htmlText(bodyLine(f))}\``).join(", ")}` : "";
       const withText = d.with
         ? ` (conflicts with ${d.with.map((w) => (w === "main" ? "main" : `#${w}`)).join(", ")})`
         : "";
-      lines.push(`- #${d.number} ${htmlText(d.reason)}${files}${withText}; needs: ${dropRemedy(d.with)}`);
+      lines.push(`- #${d.number} ${htmlText(d.reason)}${files}${withText}; needs: ${dropRemedy(d.with, d.number)}`);
     }
   }
   lines.push(
@@ -736,8 +742,10 @@ const samePath = (a, b) => {
  * `unknownPoll` and `blockedPoll` (the poll bounds). Returns the exit code.
  */
 export function main(argv, opts = {}) {
-  const out = opts.out ?? ((l) => process.stdout.write(`${l}\n`));
-  const err = opts.err ?? ((l) => process.stderr.write(`${l}\n`));
+  const write = opts.out ?? ((l) => process.stdout.write(`${l}\n`));
+  const warn = opts.err ?? ((l) => process.stderr.write(`${l}\n`));
+  const out = (l) => write(args.json ? l : logText(l));
+  const err = (l) => warn(logText(l));
   const log = (l) => err(`train: ${l}`);
   const runGen = opts.runGen ?? defaultRunGen;
   const install = opts.install ?? defaultInstall;
@@ -1023,7 +1031,7 @@ export function main(argv, opts = {}) {
             t.names("diff", "--name-only", "--no-renames", mb, base),
             members.map((k) => ({ number: k.number, files: own.get(k.number).files })),
           );
-          log(`#${c.number}: dropped, hand conflicts in ${hand.join(", ")}; needs: ${dropRemedy(withList)}`);
+          log(`#${c.number}: dropped, hand conflicts in ${hand.join(", ")}; needs: ${dropRemedy(withList, c.number)}`);
           dropped.push({
             number: c.number,
             reason: "hand conflicts with the train",
@@ -1032,24 +1040,21 @@ export function main(argv, opts = {}) {
           });
           continue;
         }
-        const diff = t
-          .gitRaw(["diff", "--cached", "--no-color", "--no-ext-diff", "--unified=1000000", "HEAD", "--", CHANGELOG])
-          .stdout.toString("utf8");
-        const cl = changelogVerdict(diff, { exempt: c.exempt });
-        if (cl.code !== 0) {
+        const cl = changelogVerdicts(t, ["--cached", "HEAD"], { exempt: c.exempt });
+        if (cl.bad.length > 0) {
           t.git("merge", "--abort");
           for (const l of cl.out) log(`#${c.number}: ${l}`);
           dropped.push({
             number: c.number,
             reason: "CHANGELOG lines outside `[Unreleased]` once merged (a release moved its entry)",
-            files: [CHANGELOG],
+            files: cl.bad,
             with: ["main"],
           });
           continue;
         }
         for (const f of scripted)
           log(
-            `#${c.number}: resolved ${f} (${f === CHANGELOG ? "union of both sides" : "the train's side, regenerated below"})`,
+            `#${c.number}: resolved ${f} (${isChangelog(f) ? "union of both sides" : "the train's side, regenerated below"})`,
           );
         t.git("commit", "-q", "-m", `Merge pull request #${c.number} from ${c.owner}/${c.branch}`, "-m", c.title);
         own.set(c.number, { mb, files });
@@ -1058,7 +1063,9 @@ export function main(argv, opts = {}) {
       if (members.length === 0)
         throw new Stop(2, [
           "nothing boarded: every PR was dropped",
-          ...dropped.map((d) => `  #${d.number}: ${d.reason}: ${d.files.join(", ")}; needs: ${dropRemedy(d.with)}`),
+          ...dropped.map(
+            (d) => `  #${d.number}: ${d.reason}: ${d.files.join(", ")}; needs: ${dropRemedy(d.with, d.number)}`,
+          ),
         ]);
 
       // 4. Regenerate once, on the tip.
@@ -1085,13 +1092,11 @@ export function main(argv, opts = {}) {
         );
       }
 
-      // 5. The CHANGELOG verdict on the tip against the base, as CI's changelog job reads it.
+      // 5. The CHANGELOG verdict on the tip against the base: CI's changelog job's rule, on each package's changelog too.
       const exempt = members.some((m) => m.exempt);
-      const fullDiff = t
-        .gitRaw(["diff", "--no-color", "--no-ext-diff", "--unified=1000000", base, "HEAD", "--", CHANGELOG])
-        .stdout.toString("utf8");
-      const cl = changelogVerdict(fullDiff, { exempt });
-      if (cl.code !== 0) throw new Stop(2, [...cl.out, "the train tip fails the CHANGELOG rule; nothing was pushed"]);
+      const cl = changelogVerdicts(t, [base, "HEAD"], { exempt });
+      if (cl.bad.length > 0)
+        throw new Stop(2, [...cl.out, "the train tip fails the CHANGELOG rule; nothing was pushed"]);
       for (const l of cl.out) log(l);
       const head = t.git("rev-parse", "HEAD");
       // Every boarded member got its own --no-ff merge commit, so the head is fresh unless every member was
@@ -1133,14 +1138,11 @@ export function main(argv, opts = {}) {
           changedExportBodies: ex.bodies,
         };
       }
-      const focusText = members
-        .flatMap((m) => [
-          `#${m.number} ${m.title}`,
-          ...reportLines({ head, scripted: m.scripted, focus: focus[m.number], other: OTHER_SIDE }).map(
-            (l) => `  ${l}`,
-          ),
-        ])
-        .join("\n");
+      const focusLines = members.flatMap((m) => [
+        `#${m.number} ${m.title}`,
+        ...reportLines({ head, scripted: m.scripted, focus: focus[m.number], other: OTHER_SIDE }).map((l) => `  ${l}`),
+      ]);
+      const focusText = focusLines.map(bodyLine).join("\n");
 
       const rec = {
         v: 1,
@@ -1166,7 +1168,7 @@ export function main(argv, opts = {}) {
       if (args.dryRun) {
         log("--dry-run: nothing pushed, no PR opened; removing the worktree");
         removeTrainWorktree(branch, { ours: true });
-        print(report, body, focusText);
+        print(report, body, focusLines);
         return 0;
       }
       log(`pushing ${branch}`);
@@ -1201,7 +1203,7 @@ export function main(argv, opts = {}) {
       }
       report.trainPr = Number(num);
       report.url = created.stdout.trim();
-      print(report, body, focusText);
+      print(report, body, focusLines);
       return 0;
     } catch (e) {
       if (!pushed) {
@@ -1253,7 +1255,7 @@ export function main(argv, opts = {}) {
     }
   }
 
-  function print(report, body, focusText) {
+  function print(report, body, focusLines) {
     const { rec } = report;
     if (args.json) {
       out(
@@ -1265,7 +1267,7 @@ export function main(argv, opts = {}) {
           base: rec.base,
           head: rec.head,
           members: rec.members,
-          dropped: rec.dropped.map((d) => ({ ...d, needs: dropRemedy(d.with) })),
+          dropped: rec.dropped.map((d) => ({ ...d, needs: dropRemedy(d.with, d.number) })),
           regenerated: report.regenerated,
           law3: report.law,
           mainRun: report.mainRun,
@@ -1280,13 +1282,13 @@ export function main(argv, opts = {}) {
     out(`members: ${rec.members.map((m) => `#${m.number} (${m.pinned})`).join(", ")}`);
     if (rec.dropped.length === 0) out("dropped: none");
     for (const d of rec.dropped)
-      out(`dropped: #${d.number} (${d.reason}: ${d.files.join(", ")}); needs: ${dropRemedy(d.with)}`);
+      out(`dropped: #${d.number} (${d.reason}: ${d.files.join(", ")}); needs: ${dropRemedy(d.with, d.number)}`);
     if (report.regenerated.length > 0) out(`regenerated: ${report.regenerated.join(", ")}`);
     out(
       `law 3: ${report.law.required ? `post \`reviewed ${rec.head}\` after the red team reads the head` : "no new review needed"} (${report.law.why})`,
     );
     out("re-review focus:");
-    for (const l of focusText.split("\n")) out(`  ${l}`);
+    for (const l of focusLines) out(`  ${l}`);
     if (report.dryRun) {
       out("body:");
       for (const l of body.split("\n")) out(`  ${l}`);

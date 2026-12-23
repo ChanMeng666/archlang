@@ -136,13 +136,14 @@ export function pasteSet(ctx: LintContext, room: RRoom, items: readonly FurnishI
  * the {@link pasteSet} those hints quoted before, with a cooking surface quoted between two landing
  * worktops ({@link landingRun}) and, in a room with a WC, no piece quoted into its access zone
  * (`pasteFixture`'s `zone`). Tried after `main` is quoted, verified out of an allowance of its own
- * ({@link MAX_CLEARANCE_VERIFICATIONS}), so every set `main` quotes is still quoted and the run's
+ * ({@link MAX_CLEARANCE_VERIFICATIONS}, and `MAX_CLEARANCE_SLIDES` for its slid positions), so every set `main` quotes is still quoted and the run's
  * coverage is unchanged; kept only when it quotes every item with the word `main` quotes it with.
  * Otherwise `main`. Also tried when `main` was refused only because it leaves its hob without a
  * landing (`no-landing`, CV11's `W_HOB_NO_LANDING` reads furniture): the landed set is quoted in its
  * place on the same terms, and when it is not, the failure says why: no run holds it (`no-landing`),
  * the clearance allowance ran out (`landing-unverified`), or it raises another code or changes a word
- * (`landing-refused`).
+ * (`landing-refused`). If only the hob is missing, the run can also reach an offset that none
+ * of the single-piece anchors can.
  */
 export function withClearances(
   ctx: LintContext,
@@ -150,6 +151,15 @@ export function withClearances(
   items: readonly FurnishItem[],
   main: PasteSetResult,
 ): PasteSetResult {
+  // A run can put the hob outside the sink's front strip when all single anchors fail.
+  // The worktops may still enter that strip. Verify the run with the clearance allowance.
+  if (!("stmts" in main) && main.failure === "no-room" && items.length === 1 && isCookingSurface(main.item.category)) {
+    const run = landingRun(ctx, room, items);
+    if (!run || run.pieces[1]!.category !== main.item.category) return main;
+    const got = pasteSetOf(ctx, room, items, run, false, true);
+    if (!("stmts" in got) && got.failure === "unverified") return { ...got, failure: "stove-unverified" };
+    return "stmts" in got ? { stmts: got.stmts, rects: got.rects } : got;
+  }
   // CV11: `main` would leave its hob without a worktop either side (`W_HOB_NO_LANDING`, which reads
   // furniture): the landed set is tried in its place, and quoted only when it lands the hob with
   // the words `main` places; otherwise the failure says which of the three refused it.
@@ -213,7 +223,7 @@ function pasteSetOf(
     let first: { footprint: { along: number; depth: number } | null; failure: PasteFailure } | null = null;
     let placed = false;
     for (const [w, fp] of itemWords(item).flatMap((w) => footprintsOf(item, w).map((fp) => [w, fp] as const))) {
-      const paste = pasteFixture(here, room, w, fp.along, fp.depth, zone);
+      const paste = pasteFixture(here, room, w, fp.along, fp.depth, zone, own);
       if ("stmt" in paste) {
         stmts.push(paste.stmt);
         rects.push({ ...paste.rect, rotate: paste.rotate });

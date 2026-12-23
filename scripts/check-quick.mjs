@@ -22,8 +22,9 @@
  *      a corpus digest or docs tripwire lists the folder and never names the file, so the import
  *      graph cannot reach it (five PRs went red that way on 2026-10-28). See `scanningGuards`.
  *      `--max` caps exactly that list: the branch's own changed test files, the directory-scanning
- *      guards and the import-distance tests, together and in that order. It does NOT cap the extras, four
- *      kinds of test the import graph ranks too far away, each under its own cap: the source-tree
+ *      guards and the import-distance tests, together and in that order. It does NOT cap the extras,
+ *      tests the import graph ranks too far away or cannot reach: the cheap whole-tree guards that run for
+ *      every change (`ALWAYS_GUARDS`, five files); then four kinds, each under its own cap: the source-tree
  *      scanners a changed `src/`, `scripts/`, `eval/`, `test/` or `.claude/` file wakes (`treeGuards`;
  *      `TREE_MAX_FILES` at most: every one under 1 recorded second, then the others within 55), the tests named after a
  *      changed module (`namedTests`; at most 5 files and 35 recorded seconds), the text guards CI failed on in #848, each woken only by its own
@@ -33,6 +34,8 @@
  *      or renamed away too), both by a module they import; and, for a change under `src/`, the cheapest reachable tests
  *      that pin their output over the examples corpus (`corpusPins`; within `--pins` recorded seconds).
  *      All of it is in `scripts/gate-select.mjs`.
+ *
+ * It refuses an unfinished merge (MERGE_HEAD or SQUASH_MSG) or missing required guards with exit 2.
  *
  * Flags: `--base <ref>` (default origin/main), `--max <n>` (default 20), `--pins <secs>` (default 30),
  * `--fix` (let Biome write its fixes), `--no-drift`, `--no-tests`, `--digests` (last, also run the optional
@@ -49,6 +52,7 @@ import { existsSync, writeSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  alwaysGuards,
   driftWanted,
   generatedArtifacts,
   missingBuild,
@@ -87,6 +91,28 @@ const lines = (s) =>
     .filter(Boolean);
 
 // ---- 1. what changed -------------------------------------------------------------------------
+// Until a merge is committed, HEAD's merge base is still the old one, so every file the merge brings in counts
+// as this branch's change and takes the slots of its own tests: a green run that never ran them. Stop instead.
+const inMerge = spawnSync("git", ["rev-parse", "-q", "--verify", "MERGE_HEAD"], { cwd: ROOT, encoding: "utf8" });
+if (inMerge.status === 0) {
+  console.error(
+    "check:quick: a merge is in progress (MERGE_HEAD), so the merged-in files would count as this branch's " +
+      "changes and push its own tests out of the plan. For sync:main, resolve and stage the files, then run " +
+      "`npm run sync:main -- --continue`. Otherwise finish the merge and commit it (or `git merge --abort`). " +
+      "Run `npm run check:quick` again before you push.",
+  );
+  process.exit(2);
+}
+// --squash leaves no MERGE_HEAD. Git keeps the message in this worktree's git directory.
+if (existsSync(resolve(ROOT, git("rev-parse", "--git-path", "SQUASH_MSG")))) {
+  console.error(
+    "check:quick: unfinished squash merge (SQUASH_MSG). Its files would displace this branch's tests. " +
+      "For a wanted squash, stage any resolutions and run `git commit`. For a sync, save your work, undo " +
+      "the squash and run `npm run sync:main` from a clean branch. If the tree is clean and only a stale " +
+      "message remains, remove the file printed by `git rev-parse --git-path SQUASH_MSG`.",
+  );
+  process.exit(2);
+}
 let mergeBase;
 try {
   mergeBase = git("merge-base", "HEAD", BASE);
@@ -108,6 +134,14 @@ const gone = lines(git("diff", "--name-only", "--no-renames", "--diff-filter=D",
   .map((f) => f.replace(/\\/g, "/"))
   .filter((f) => !existsSync(join(ROOT, f)) && !f.startsWith(".claude/worktrees/"));
 
+const files = lines(git("ls-files", "--cached", "--others", "--exclude-standard")).map((f) => f.replace(/\\/g, "/"));
+try {
+  alwaysGuards(files, ROOT);
+} catch (e) {
+  console.error(`check:quick: ${e.message}`);
+  process.exit(2);
+}
+
 if (changed.length === 0 && gone.length === 0) {
   console.log(`check:quick: nothing changed against ${BASE}.`);
   process.exit(0);
@@ -122,7 +156,7 @@ const DEV_ROOTS = /^(test|eval|dataset|scripts|bench)\//;
 // `scripts/nearest-tests.mjs` (shared with the nightly mutant sampler, `scripts/mutants.mjs`).
 
 // ---- 2b. the guards the import graph cannot reach --------------------------------------------
-// `scripts/gate-select.mjs`: directory-scanning guards, source-tree scanners, tests named after a changed
+// `scripts/gate-select.mjs`: the always-run guards, directory-scanning guards, source-tree scanners, tests named after a changed
 // module, corpus pins, the text guards (uncapped, each on its own inputs), and the list `planTests`
 // builds from them.
 
@@ -157,6 +191,7 @@ if (!flag("--no-drift") && driftWanted([...changed, ...gone], generatedArtifacts
 let cutNote = "";
 const guardNotes = [];
 const EXTRA_LABELS = {
+  alwaysGuards: "cheap whole-tree guards, run for every change",
   treeGuards: "source-tree scanners",
   namedTests: "tests named after a changed module",
   textGuards:
@@ -164,7 +199,6 @@ const EXTRA_LABELS = {
   corpusPins: `corpus pins reachable from src/ (within ${PIN_SECS}s of recorded time)`,
 };
 if (!flag("--no-tests")) {
-  const files = lines(git("ls-files", "--cached", "--others", "--exclude-standard")).map((f) => f.replace(/\\/g, "/"));
   const related = nearestTestsOf(ROOT, changed);
   // `planTests` (`scripts/gate-select.mjs`): the capped list (the branch's own changed test files, the
   // directory-scanning guards, the nearest tests), then the extras the import graph ranks too far away.

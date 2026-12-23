@@ -80,7 +80,7 @@ plan "Tiny House" {
   door id=d_ward bifold on w_ward at 1000 width 1600 swing out
 
   # ---- windows --------------------------------------------------------------
-  window id=n_galley at (700,0)     width 900  wall shell   # over the sink
+  window id=n_galley at (700,0)     width 900  wall shell   # over the worktop
   window id=n_bed    at (3700,0)    width 1200 wall shell   # over the bed
   window id=w_gable  at (0,1400)    width 900  wall shell
   window id=s_bench  at (4300,2800) width 1200 wall shell
@@ -91,13 +91,13 @@ plan "Tiny House" {
   # run, walked from (0,0) — and most footprints come from the catalogue, so no width,
   # depth or wall face is written down twice. The stove stands past the window's end, off
   # the flames' curtain, and the fridge is a 500 mm slimline: it keeps a worktop's 350 mm
-  # from the stove and still ends where the bed begins. A worktop also turns the corner onto
-  # the west wall (segment 3, walked from (0,2800)): a
+  # from the stove and still ends where the bed begins. A worktop fills the corner and the sink
+  # stands past it on the west wall (segment 3, walked from (0,2800)), its front clear: a
   # 400 mm module, so the gable window keeps its schedule tag clear.
-  furniture kitchen_sink against wall shell segment 0 offset 400  size 600x600 in r_main
+  furniture counter      against wall shell segment 0 offset 400  size 600x600 in r_main
   furniture stove        against wall shell segment 0 offset 1450 in r_main
   furniture fridge       against wall shell segment 0 offset 2350 size 500x650 in r_main
-  furniture counter      against wall shell segment 3 offset 1900 size 400x600 in r_main
+  furniture kitchen_sink against wall shell segment 3 offset 1900 size 400x600 in r_main
 
   # ---- wet room -------------------------------------------------------------
   # Placed from the room, so each piece measures from the backing wall's inner face rather

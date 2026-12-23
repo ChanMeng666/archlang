@@ -1,0 +1,37 @@
+plan "House on a slope" {
+  units mm
+  datum level 1
+  level 0 "Cellar" height 2300 {
+    wall id=c_shell exterior thickness 300 { (0,0) (9000,0) (9000,9000) (0,9000) close }
+    room id=cellar at (0,0) size 9000x9000 label "Cellar" uses storage
+    door double id=gate on c_shell at 4500 width 2400
+    window id=cw on c_shell at 15000 width 900 sill 1300 head 1900
+  }
+  level 1 "Ground floor" height 2600 {
+    wall id=shell exterior thickness 300 { (0,0) (9000,0) (9000,9000) (0,9000) close }
+    room id=main at (0,0) size 9000x9000 label "Ground floor" uses living
+    door id=front on shell at 22500 width 1000
+    window id=w1 on shell at 2500 width 1400
+    window id=w2 on shell at 6500 width 1400
+    window id=w3 on shell at 13500 width 1800
+    window id=w4 on shell at 19800 width 1400
+    window id=w5 on shell at 25200 width 1400
+    roof overhang 500 ridge x pitch 35 eaves 2750
+    outdoor paving id=street polygon (-4000,10500) (16000,10500) (16000,13500) (-4000,13500) label "Street"
+    outdoor paving id=drive polygon (9150,10500) (12650,10500) (12650,-5000) (-150,-5000) (-150,-150) (9150,-150) label "Drive and yard"
+    outdoor lawn id=garden_e polygon (12650,10500) (16000,10500) (16000,-5000) (12650,-5000) label "Garden"
+    outdoor lawn id=garden_w polygon (-4000,10500) (9150,10500) (9150,9150) (-150,9150) (-150,-5000) (-4000,-5000) label "Garden"
+    fence id=along picket { (12650,10500) (12650,-5000) }
+    fence id=front_fence picket { (-4000,10500) (3000,10500) }
+  }
+  site {
+    terrain {
+      tri (-4000,-5000,-2300) (16000,-5000,-2300) (16000,0,-2300)
+      tri (-4000,-5000,-2300) (16000,0,-2300) (-4000,0,-2300)
+      tri (-4000,0,-2300) (16000,0,-2300) (16000,9000,-200)
+      tri (-4000,0,-2300) (16000,9000,-200) (-4000,9000,-200)
+      tri (-4000,9000,-200) (16000,9000,-200) (16000,13500,-100)
+      tri (-4000,9000,-200) (16000,13500,-100) (-4000,13500,-100)
+    }
+  }
+}
