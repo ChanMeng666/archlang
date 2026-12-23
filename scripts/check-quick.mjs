@@ -35,7 +35,7 @@
  *      that pin their output over the examples corpus (`corpusPins`; within `--pins` recorded seconds).
  *      All of it is in `scripts/gate-select.mjs`.
  *
- * It refuses to run while a merge is uncommitted (`MERGE_HEAD`, exit 2): commit the merge, then run it.
+ * It refuses an unfinished merge (MERGE_HEAD or SQUASH_MSG) or missing required guards with exit 2.
  *
  * Flags: `--base <ref>` (default origin/main), `--max <n>` (default 20), `--pins <secs>` (default 30),
  * `--fix` (let Biome write its fixes), `--no-drift`, `--no-tests`, `--digests` (last, also run the optional
@@ -52,6 +52,7 @@ import { existsSync, writeSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  alwaysGuards,
   driftWanted,
   generatedArtifacts,
   missingBuild,
@@ -96,8 +97,19 @@ const inMerge = spawnSync("git", ["rev-parse", "-q", "--verify", "MERGE_HEAD"], 
 if (inMerge.status === 0) {
   console.error(
     "check:quick: a merge is in progress (MERGE_HEAD), so the merged-in files would count as this branch's " +
-      "changes and push its own tests out of the plan. Finish the merge and commit it (or `git merge --abort`), " +
-      "then run check:quick again before you push.",
+      "changes and push its own tests out of the plan. For sync:main, resolve and stage the files, then run " +
+      "`npm run sync:main -- --continue`. Otherwise finish the merge and commit it (or `git merge --abort`). " +
+      "Run `npm run check:quick` again before you push.",
+  );
+  process.exit(2);
+}
+// --squash leaves no MERGE_HEAD. Git keeps the message in this worktree's git directory.
+if (existsSync(resolve(ROOT, git("rev-parse", "--git-path", "SQUASH_MSG")))) {
+  console.error(
+    "check:quick: unfinished squash merge (SQUASH_MSG). Its files would displace this branch's tests. " +
+      "For a wanted squash, stage any resolutions and run `git commit`. For a sync, save your work, undo " +
+      "the squash and run `npm run sync:main` from a clean branch. If the tree is clean and only a stale " +
+      "message remains, remove the file printed by `git rev-parse --git-path SQUASH_MSG`.",
   );
   process.exit(2);
 }
@@ -121,6 +133,14 @@ const changed = [
 const gone = lines(git("diff", "--name-only", "--no-renames", "--diff-filter=D", mergeBase))
   .map((f) => f.replace(/\\/g, "/"))
   .filter((f) => !existsSync(join(ROOT, f)) && !f.startsWith(".claude/worktrees/"));
+
+const files = lines(git("ls-files", "--cached", "--others", "--exclude-standard")).map((f) => f.replace(/\\/g, "/"));
+try {
+  alwaysGuards(files, ROOT);
+} catch (e) {
+  console.error(`check:quick: ${e.message}`);
+  process.exit(2);
+}
 
 if (changed.length === 0 && gone.length === 0) {
   console.log(`check:quick: nothing changed against ${BASE}.`);
@@ -179,7 +199,6 @@ const EXTRA_LABELS = {
   corpusPins: `corpus pins reachable from src/ (within ${PIN_SECS}s of recorded time)`,
 };
 if (!flag("--no-tests")) {
-  const files = lines(git("ls-files", "--cached", "--others", "--exclude-standard")).map((f) => f.replace(/\\/g, "/"));
   const related = nearestTestsOf(ROOT, changed);
   // `planTests` (`scripts/gate-select.mjs`): the capped list (the branch's own changed test files, the
   // directory-scanning guards, the nearest tests), then the extras the import graph ranks too far away.
