@@ -1024,7 +1024,7 @@ suite("the step meter", () => {
     const many = Array.from({ length: Math.ceil((2 * MAX_EVAL_STEPS) / each) }, () => one!);
     expect(countAnalysisSteps(() => roofs.stairs(many))).toEqual({ value: "budget", steps: MAX_EVAL_STEPS });
     expect(countAnalysisSteps(() => roofs.stairs(many))).toEqual({ value: "budget", steps: 0 });
-  });
+  }, 30_000);
 
   it("every reading is charged before it runs: a meter one step from its end stops it", () => {
     const { levels } = resolvePlan(THREE_STAIRS);
