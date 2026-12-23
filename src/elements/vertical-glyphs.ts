@@ -31,9 +31,12 @@ import type { Theme } from "../theme.js";
 import type { RElevator, REscalator, RStair, RStairPiece } from "../ir.js";
 import { rectCorners } from "../geometry.js";
 import type { BBox } from "../geometry/rect.js";
+import { SIDE_NORMAL } from "../algebra/d4.js";
 import {
+  flightEnd,
   flightsOf,
   isBlockStair,
+  pastLanding,
   type RBlockStair,
   runAxis,
   type RVertical,
@@ -353,7 +356,8 @@ function winderArc(
 /**
  * The walk's length on one landing between two flights in climbing order: {@link acrossLanding}'s.
  * A winder landing is measured as the level landing it stands for, out to the turn and on (its two
- * legs, `width` in all), not along its arc: this length only chooses the flight that carries the
+ * legs, `width` in all), and so is one the stair ends on ({@link cutFlight}), not along its arc: this
+ * length only chooses the flight that carries the
  * break line ({@link cutFlight}), which `winders` therefore never moves.
  */
 function landingWalk(before: RStair, after: RStair, landing: RStairPiece): number {
@@ -379,7 +383,11 @@ function landingWalk(before: RStair, after: RStair, landing: RStairPiece): numbe
 export function cutFlight(s: RBlockStair): number {
   const flights = flightsOf(s);
   const walks = s.landings.map((l, i) =>
-    s.dir === "up" ? landingWalk(flights[i]!, flights[i + 1]!, l) : landingWalk(flights[i + 1]!, flights[i]!, l),
+    i + 1 >= flights.length
+      ? s.width
+      : s.dir === "up"
+        ? landingWalk(flights[i]!, flights[i + 1]!, l)
+        : landingWalk(flights[i + 1]!, flights[i]!, l),
   );
   const runs = flights.map((f) => runFrame(f, 0).length);
   const half = (runs.reduce((a, b) => a + b, 0) + walks.reduce((a, b) => a + b, 0)) / 2;
@@ -396,7 +404,8 @@ export function cutFlight(s: RBlockStair): number {
 /**
  * One stair of several pieces: each flight as a straight one draws, each landing its outline and
  * no treads, one break line ({@link cutFlight}), and one walking line through the middle of every
- * piece, boarded where {@link RStair.dir} says, to one arrowhead, with one UP/DN in the first tread
+ * piece, boarded where {@link RStair.dir} says, to one arrowhead (on the back edge of the last winder
+ * where the stair climbs to end on winders, {@link endWalk}), with one UP/DN in the first tread
  * cell of the flight boarded. The treads stay at the nominal going whatever the storey height:
  * nothing here reads a height.
  *
@@ -415,7 +424,7 @@ function blockStairGlyph(s: RBlockStair, theme: Theme, sizes: RenderSizes, text:
     if (landing) {
       nodes.push(footprint(landing, layer, theme, sizes));
       const stroke: Paint = { stroke: theme.furnitureStroke, width: sizes.thin, fill: "none" };
-      for (const [a, b] of winderTreads(landing, rectOfPiece(f), rectOfPiece(climb[i + 1]!)))
+      for (const [a, b] of winderTreads(landing, rectOfPiece(f), pastLanding(s, i)))
         nodes.push(line(a, b, layer, stroke));
     }
   });
@@ -425,12 +434,16 @@ function blockStairGlyph(s: RBlockStair, theme: Theme, sizes: RenderSizes, text:
   const frames = walk.map((f) => runFrame(f, s.width));
   const first = frames[0]!;
   const last = frames[frames.length - 1]!;
+  const end = endWalk(s);
   const step = first.length / treadCount(first.length);
   const lastStep = last.length / treadCount(last.length);
   const head = last.length - Math.min(lastStep * 0.4, last.length * 0.12);
-  const points: Point[] = [first.at(Math.min(step * 1.2, first.length * 0.3), 0)];
+  // Coming down off the winders a stair ends on, the walk starts on their arc, past the word.
+  const points: Point[] =
+    end && !up ? [end.pastWord, first.at(0, 0)] : [first.at(Math.min(step * 1.2, first.length * 0.3), 0)];
   // The stretches that are arcs, by the index in `points` of the point each ends on.
   const arcs = new Map<number, NonNullable<ReturnType<typeof winderArc>>>();
+  if (end && !up) arcs.set(1, end.arc);
   frames.forEach((f, i) => {
     if (i > 0) {
       const before = frames[i - 1]!;
@@ -442,7 +455,11 @@ function blockStairGlyph(s: RBlockStair, theme: Theme, sizes: RenderSizes, text:
     }
     if (i < frames.length - 1) points.push(f.at(f.length, 0));
   });
-  points.push(last.at(head, 0));
+  // Climbing onto them, it goes on from the last flight's head to the last winder's back edge.
+  if (end && up) {
+    points.push(last.at(last.length, 0), end.off);
+    arcs.set(points.length - 1, end.arc);
+  } else points.push(last.at(head, 0));
 
   const ink: Paint = { stroke: inkOf(theme), width: sizes.thin, fill: "none" };
   for (let i = 1; i < points.length; i++) {
@@ -458,11 +475,52 @@ function blockStairGlyph(s: RBlockStair, theme: Theme, sizes: RenderSizes, text:
         : line(points[i - 1]!, points[i]!, layer, ink),
     );
   }
-  const barb = Math.min(last.width * 0.28, head * 0.25);
-  nodes.push(line(last.at(head, 0), last.at(head - barb, barb * 0.6), layer, ink));
-  nodes.push(line(last.at(head, 0), last.at(head - barb, -barb * 0.6), layer, ink));
-  nodes.push(runWord(first, step, text.word(s.dir), layer, theme, sizes));
+  const [tip, reach] = end && up ? [end.frame, end.frame.length] : [last, head];
+  const barb = Math.min(tip.width * 0.28, reach * 0.25);
+  nodes.push(line(tip.at(reach, 0), tip.at(reach - barb, barb * 0.6), layer, ink));
+  nodes.push(line(tip.at(reach, 0), tip.at(reach - barb, -barb * 0.6), layer, ink));
+  const board = end && !up ? end.frame : first;
+  nodes.push(runWord(board, board.length / treadCount(board.length), text.word(s.dir), layer, theme, sizes));
   return nodes;
+}
+
+/**
+ * The walking line over the winders a stair ends on (`turn`), or null where it ends on a flight: the
+ * arc {@link winderArc} draws between two flights, here between the last flight's head and `off`, the
+ * middle of the last winder's back edge. `frame` is the landing as a run boarded or left across that
+ * edge, which carries the arrowhead on a stop that climbs and the word on one that comes down, where
+ * the arc starts at `pastWord`, as far round as a straight flight's line starts along.
+ */
+function endWalk(
+  s: RBlockStair,
+): { arc: NonNullable<ReturnType<typeof winderArc>>; off: Point; pastWord: Point; frame: RunFrame } | null {
+  const i = s.landings.length - 1;
+  const landing = s.landings[i];
+  if (landing?.exit === undefined) return null;
+  const before = flightsOf(s)[i]!;
+  const center = winderCorner(landing, rectOfPiece(before), pastLanding(s, i));
+  if (center === null) return null;
+  const run = flightEnd(s, true).flight;
+  const frame = runFrame(run, s.width);
+  const up = s.dir === "up";
+  const off = frame.at(up ? frame.length : 0, 0);
+  const out = SIDE_NORMAL[landing.exit];
+  const r = s.width / 2;
+  // The travel off the winders against the travel onto them, as this stop walks them.
+  const [d0, d1] = up ? [travelVector(before), travelVector(run)] : [travelVector(run), travelVector(before)];
+  const sweep = d0.x * d1.y - d0.y * d1.x > 0 ? 1 : 0;
+  const step = frame.length / treadCount(frame.length);
+  const turned = Math.min(step * 1.2, frame.length * 0.3) / r;
+  const [c, d] = [Math.cos(turned), r * Math.sin(turned)];
+  return {
+    arc: { center, r, sweep },
+    off,
+    pastWord: {
+      x: center.x + (off.x - center.x) * c - out.x * d,
+      y: center.y + (off.y - center.y) * c - out.y * d,
+    },
+    frame,
+  };
 }
 
 /** The lift symbol: the car rectangle with the conventional crossed diagonals. */

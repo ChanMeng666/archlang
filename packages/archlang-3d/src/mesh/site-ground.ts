@@ -199,6 +199,13 @@ export function storeyGround(
 function pastEnd(s: Stair, end: "foot" | "head"): Pt | undefined {
   const f: StairFlight | undefined = end === "foot" ? s.flights?.[0] : s.flights?.[s.flights.length - 1];
   if (!f) return undefined;
+  const last = s.landings?.[s.landings.length - 1];
+  if (end === "head" && last?.exit) {
+    const { at, size, exit } = last;
+    if (exit === "top" || exit === "bottom")
+      return [at[0] + size.w / 2, exit === "top" ? at[1] - PAST_STAIR_UM : at[1] + size.h + PAST_STAIR_UM];
+    return [exit === "left" ? at[0] - PAST_STAIR_UM : at[0] + size.w + PAST_STAIR_UM, at[1] + size.h / 2];
+  }
   const [x, y, w, h] = [f.at[0], f.at[1], f.size.w, f.size.h];
   const low = f.foot === "top" || f.foot === "left";
   const near = (end === "foot") === low;

@@ -26,6 +26,7 @@ import {
   flightRun,
   flightsOf,
   isBlockStair,
+  pastLanding,
   piecesOf,
   type RBlockStair,
   runAxis,
@@ -86,6 +87,11 @@ export const rectOf = (v: { at: Point; size: { w: number; h: number } }): BBox =
 
 /** The run's length along its flight axis; on a block stair, the sum of its flights. */
 export const runLength = (v: RStair): number => flightsOf(v).reduce((n, f) => n + flightRun(f), 0);
+
+/** The stretch a climb of `v` spreads its rise over: its flights, and the walking line over the winders
+ *  it ends on ({@link walkingLineArc}), which climb on past the last flight. */
+export const climbLength = (v: RStair): number =>
+  runLength(v) + (isBlockStair(v) && v.landings.at(-1)?.exit !== undefined ? walkingLineArc(v.width) : 0);
 
 /**
  * The rectangle beyond edge `e` of `r`, `depth` deep and `width` wide, centred on the edge (the
@@ -179,7 +185,7 @@ function readsTurns(v: RBlockStair, ctx: LintContext): boolean {
 function turnLegs(v: RStair, ctx: LintContext): Array<[Landing, Landing]> {
   if (!isBlockStair(v) || !readsTurns(v, ctx)) return [];
   const flights = flightsOf(v);
-  const total = runLength(v);
+  const total = climbLength(v);
   const up = v.dir === "up";
   const along = (f: RStair, l: RStairPiece): number => (runAxis(f) === "y" ? l.size.h : l.size.w);
   let walked = 0;
@@ -802,11 +808,14 @@ const rectOfPiece = (p: { at: Point; size: { w: number; h: number } }): BBox => 
 /** Per landing of `v` in climbing order, the risers drawn across it beyond the one step a level
  *  landing is: one per line {@link winderTreads} draws across it, as the plan's glyph draws them (a
  *  landing of `winders n` beside both its flights draws n − 1, splitting it into n steps; a level
- *  landing, 0). None on a straight stair. `describe --facts stairs` reports these counts. */
+ *  landing, 0). The winders a stair ends on climb one more, off the last of them onto the floor above,
+ *  the riser a last flight has at its head. None on a straight stair. `describe --facts stairs` reports these counts. */
 export function landingRisers(v: RStair): number[] {
   if (!isBlockStair(v)) return [];
   const flights = flightsOf(v);
-  return v.landings.map((l, i) => winderTreads(l, rectOfPiece(flights[i]!), rectOfPiece(flights[i + 1]!)).length);
+  return v.landings.map(
+    (l, i) => winderTreads(l, rectOfPiece(flights[i]!), pastLanding(v, i)).length + (l.exit === undefined ? 0 : 1),
+  );
 }
 
 /** The tapered steps a block stair's winder landings draw beyond the one step a level landing is:

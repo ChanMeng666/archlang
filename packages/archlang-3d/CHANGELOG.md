@@ -4,6 +4,9 @@
 
 ### Added
 
+- A stair that ends on winders (`winders <n> turn left|right`, card ST.4, #532) is built: its last winder stands one
+  riser under the floor above, the side it is left by carries no balustrade, sections draw it on the same waist, and
+  the walk goes off it there. Scene3D v1 gains the optional `StairLanding.exit`. Every other stair builds as before.
 - A `roof polygon` with planes now shapes the storeys above it, as a `roof overhang` does (card RM9.420, #2065,
   reported by SunboX). Inside its outline their walls without a `height` end at its underside, and no flat roof is
   assumed under it. It acts when its outline covers a whole room there that no nearer roof covers, its underside

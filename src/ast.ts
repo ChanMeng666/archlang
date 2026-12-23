@@ -833,7 +833,12 @@ export interface StairNode extends NodeBase {
   railSpan?: Span;
 }
 
-/** One rectangle of a block `stair`: `flight|landing at (x,y) size WxH [winders <n>]`. */
+/** The words of a last winder landing's `turn` clause: the sense of `describe`'s `turn`. */
+export const STAIR_TURN_WORDS = Object.freeze(["left", "right"] as const);
+/** See {@link STAIR_TURN_WORDS}. */
+export type StairTurnWord = (typeof STAIR_TURN_WORDS)[number];
+
+/** One rectangle of a block `stair`: `flight|landing at (x,y) size WxH [winders <n> [turn left|right]]`. */
 export interface StairPiece {
   kind: "flight" | "landing";
   at: ExprPoint;
@@ -841,6 +846,9 @@ export interface StairPiece {
   /** On a landing only: the tapered steps (winders) it is divided into, instead of a level
    *  landing. A quarter turn of `width` × `width`; a winder is never a true helix. */
   winders?: Expr;
+  /** On the winder landing a stair ends on: which way it turns, as a person climbing turns. Nothing
+   *  else in the statement says it, because no flight follows. */
+  turn?: StairTurnWord;
   span: Span;
 }
 

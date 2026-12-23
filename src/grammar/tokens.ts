@@ -93,6 +93,7 @@ export const ATTRIBUTE_KEYWORDS = [
   "flight",
   "landing",
   "winders",
+  "turn",
   // The `title { … }` field words, from their one list.
   ...TITLE_FIELDS,
   "from",

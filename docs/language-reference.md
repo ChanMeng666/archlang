@@ -2799,7 +2799,39 @@ stair id=s dir up width 1000 {
 ```
 
 On a half-turn landing, or one larger than the flights, `winders` is refused (`E_STAIR_PIECES`);
-draw that turn as a level landing. All of this is arithmetic on what the plan says, not a statement that a
+draw that turn as a level landing.
+
+A stair may end on its winders, so that the top one steps straight onto the floor above. No flight
+is left there to show which way it turns, so say it after the count, as a person climbing the stair
+turns: `turn left` or `turn right`, the same on `dir up` and on `dir down`. One flight is then
+enough. The edge the last winder is left by is where the stair meets the floor above: the landing at
+its head, the `void` over it and the stop above are read there, and the stair climbs one more riser
+off it.
+
+```arch static
+stair id=s dir up width 1000 {
+  flight at (1195, 140) size 2700x1000
+  landing at (3895, 140) size 1000x1000 winders 4 turn right
+}
+```
+
+A placed copy that is mirrored turns the other way, and `describe()` reports the turn as drawn.
+This one is written `turn right` and reads `"turn": "left"`:
+
+```arch static
+component flight_up() {
+  stair id=s dir up width 1000 {
+    flight at (0, 0) size 2700x1000
+    landing at (2700, 0) size 1000x1000 winders 4 turn right
+  }
+}
+place flight_up() as a at (1195, 140) mirror y
+```
+
+`turn` is refused (`E_STAIR_PIECES`) on a landing that a flight follows and on one without `winders`.
+A stair does not start on a landing, with winders or without, and does not end on a level one.
+
+All of this is arithmetic on what the plan says, not a statement that a
 stair complies with anything.
 
 **What it does to circulation.** The footprint obstructs the
