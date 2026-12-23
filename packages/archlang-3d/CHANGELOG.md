@@ -10,7 +10,8 @@
 ### Fixed
 
 - Where two `outdoor` surfaces overlap, the upper one now covers the lower one after zooming in too. The
-  lower one came through in stripes, or covered it completely (#2064).
+  lower one came through in stripes, or covered it completely (#2064). On a site more than about 60 m
+  across it can still come through, seen from about as far away as the site measures corner to corner.
 - A roof plan can now draw the gable over 20 low cellar walls from #1734 within the existing work limit.
   It skips visibility comparisons for wall tops proved hidden under one slope. A refusal, whether in the
   geometry or while placing labels, names lower storeys and walls with an explicit `height` when either

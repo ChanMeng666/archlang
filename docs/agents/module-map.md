@@ -105,6 +105,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `lighting.ts` | Optional daylight rig. Depth-based contact shading uses camera-space mm at any zoom. | none |
 | `mount.ts` | The replay's renderer (card A3), browser-only: `mountReplay(canvas, payload)` draws the frame at replay time `t` into `canvas`, synchronously, and hashes the composed frame (plan §6.5). Two hosts use it: the single-file replay HTML… | none |
 | `payload.ts` | The replay's data (card A3), browser-safe: `replayPayload(mesh, opts)` is what a replay carries for `mesh`, whether the single-file HTML inlines it (`html.ts`, Node) or the playground's 3D preview tab builds it in the browser (card A5)… | none |
+| `pick.ts` | Pointer rays for the settled scene: they hit only what the camera draws. | none |
 | `presentation.ts` | Optional settled-scene controls. The caller supplies the interactive frame clock. | none |
 | `section.ts` | Axis-aligned cuts in scene millimetres. Slice the original closed shells, before rendering removes adjoining faces. Even/odd spans preserve holes and separate islands. | none |
 | `strip-dom.ts` | The strip's DOM half, apart from `strip.ts` so that the types of `.` and `./node` need no DOM lib. | none |

@@ -23,7 +23,6 @@ import {
   PerspectiveCamera,
   Raycaster,
   Scene,
-  Vector2,
   Vector3,
   WebGLRenderer,
 } from "three";
@@ -69,6 +68,7 @@ import type { ReplayPayload } from "./payload.js";
 import type { Mesh3D } from "../mesh/types.js";
 import { presentation, type Presentation, type PresentationOptions } from "./presentation.js";
 import { type Inspection, inspectionLayer } from "./inspection.js";
+import { aimRay } from "./pick.js";
 import type { WalkPose } from "./walk.js";
 import { stripAt } from "./strip.js";
 import { paintStrip } from "./strip-dom.js";
@@ -209,12 +209,18 @@ const FOOTPRINT_MM = 12;
  * target: at the scene's edge, and inside the scene a fiftieth of the distance. A depth buffer's
  * step grows with 1 / near, and where two site surfaces overlap the upper one stands only 0.5 mm
  * higher (`outdoor-overlap-lift`): a fixed 10 mm let the lower one through (card RM9.419).
+ *
+ * That holds up to a size. The worst distance is about `r`, where a 24-bit buffer parts the two by
+ * some 169,500 / `dist` steps: 5.3 at 32 m, 2 at 85 m, 1 at 170 m. Below 2 they can still stripe.
+ * Only front faces are drawn, so a wall whose face lies nearer the eye than the plane is left out.
  */
 export const nearPlane = (dist: number, r: number): number => Math.max(10, dist / 50, dist - r);
 
 /**
- * The near plane (mm) at eye level, inside the walker's body (`walk.ts`), so no wall is cut. It can
- * stay this close: the lower the eye, the further apart in depth two level surfaces are.
+ * The near plane (mm) at eye level, inside the walker's body (`walk.ts`), so no wall is cut. The
+ * lower the eye, the further apart in depth two level surfaces are: 0.5 mm is 2 steps of a 24-bit
+ * buffer or more within about 65 m of an eye 1.6 m above them. From upstairs it is not enough: from
+ * an eye at 4.6 m it is 2 steps at 23 m and less than 1 beyond 46 m, so a road 50 m away can stripe.
  */
 export const WALK_NEAR = 25;
 
@@ -1100,7 +1106,7 @@ export function mountReplay(
     return {
       floorAt(x, y) {
         if (disposed || tNow !== 1) return;
-        ray.setFromCamera(new Vector2(2 * x - 1, 1 - 2 * y), persp);
+        aimRay(ray, persp, x, y);
         const hit = ray.intersectObjects(
           solids.filter((m) => m.visible && m.parent?.visible),
           false,

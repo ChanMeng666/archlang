@@ -2,7 +2,8 @@
  * Overlapping site surfaces in the viewer's depth buffer (card RM9.419, #2064). The upper surface
  * stands 0.5 mm above the lower one, so what decides whether it covers it is the near plane. This is
  * worked out from the camera, for a 24-bit depth buffer: a software renderer can draw a clean
- * picture where a graphics card does not.
+ * picture where a graphics card does not. That the viewer draws from these near planes is
+ * `viewer-camera.test.ts`'s.
  */
 import { compile } from "@chanmeng666/archlang";
 import { PerspectiveCamera, Vector3 } from "three";
@@ -146,16 +147,21 @@ describe("overlapping outdoor surfaces keep their order in depth", () => {
       }
   });
 
-  it("cuts no wall at the closest zoom: the walls the free camera is aimed at lie well past the near plane", () => {
-    for (const { plan, reach, limits } of [RIVERSIDE, PLOT]) {
+  it("leaves out only a wall that stands within a narrow band before the eye", () => {
+    // A wall is drawn from its front faces alone, so one whose near face the plane clips is not drawn
+    // at all. The band where that happens is the near plane's own depth: widest just inside the
+    // scene's edge, narrowest at the closest zoom.
+    for (const [{ plan, reach, limits }, closest, widest] of [
+      [RIVERSIDE, 140, 650],
+      [PLOT, 210, 1100],
+    ] as const) {
       const corners = plan.levels.flatMap((l) => l.footprint.flat());
       expect(corners.length).toBeGreaterThan(3);
       for (const [x, y] of corners) {
         const target: Vec3 = [x / 1000, 1500, y / 1000];
-        const near = nearPlane(limits.min, reach(target));
-        expect(near).toBeLessThan(0.05 * limits.min);
-        // Even a wall no thicker than this between the eye and the target keeps its far face.
-        expect(near).toBeLessThan(300);
+        const r = reach(target);
+        expect(nearPlane(limits.min, r)).toBeLessThan(closest);
+        expect(nearPlane(r, r)).toBeLessThan(widest);
       }
     }
   });
