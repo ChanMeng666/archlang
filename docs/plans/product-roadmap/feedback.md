@@ -53,7 +53,7 @@
 | [#1605](https://github.com/ChanMeng666/archlang/issues/1605) 推拉门在 3D 里停开，gerontec | 12-15（开帖） | 12-23 | 3D 停开已合（#2096），未发布 | [RM9.145](cards.md#rm9-145) | 发布后等所有者说关 |
 | [#1608](https://github.com/ChanMeng666/archlang/issues/1608) 屋面窗与屋架，gerontec | 12-20 07:30 | 12-19 | 屋面窗（RM9.146）与 3D 里的洞、框和玻璃（#2111）已合，未发布；屋架留社区包 | [RM9.282](cards.md#rm9-282)（RM-D244、RM-D245） | 发布后等所有者说关。他最后一条是确认，无须再答 |
 | [#1985](https://github.com/ChanMeng666/archlang/issues/1985) 收录 hausverwaltung（已关），gerontec | 12-20 21:33 | 12-22 | 配图已上线（#2077） | [RM9.413](cards.md#rm9-413) | 现在可告诉他 |
-| [讨论 #1587](https://github.com/ChanMeng666/archlang/discussions/1587) 室外台阶，gerontec | 12-15（开帖） | 12-22 | 设计稿已合（#2094），问题已定（RM-D397）。第一步已合到 `main`（#2174），未发布：`steps` 子句与平面图。欠高差读数与 3D | [RM9.410](cards.md#rm9-410)、[RM9.432](cards.md#rm9-432) | 现在可贴链接 |
+| [讨论 #1587](https://github.com/ChanMeng666/archlang/discussions/1587) 室外台阶，gerontec | 12-15（开帖） | 12-22 | 设计稿已合（#2094），问题已定（RM-D397）。前两步已合到 `main`（#2174、#2190），未发布：`steps` 子句、平面图与高差读数。欠 3D | [RM9.410](cards.md#rm9-410)、[RM9.432](cards.md#rm9-432) | 现在可贴链接 |
 | [#1146](https://github.com/ChanMeng666/archlang/pull/1146) 外部编辑器用的尺寸刻度（已合），LB-Mike | 12-04（PR） | 12-04 | Plan JSON 带上 `keep`，他的编辑器要用（`dims` 已有，他在 PR 正文里确认） | [PS4.10](../plan-soundness/cards.md#fork-editor-evidence) | 落地时 |
 | [#2062](https://github.com/ChanMeng666/archlang/issues/2062) 平屋面浮在最高的墙上，SunboX | 12-22 21:46（开帖） | 12-23 | 已合到 `main`（#2106），未发布 | [RM9.417](cards.md#rm9-417) | 09:45Z 已告诉对方在 `main`，随下次发布。发布后等所有者说关 |
 | [#2063](https://github.com/ChanMeng666/archlang/issues/2063) 上层只盖一部分时墙不接屋面，SunboX | 12-22 21:47（开帖） | 12-23 | 已合到 `main`（#2107），未发布 | [RM9.418](cards.md#rm9-418) | 同上 |
