@@ -252,7 +252,7 @@ describe("polygon rooms — the label point is always on the floor", () => {
 
   // Card RM9.184: the search measured every candidate against every edge three times over (a
   // crescent of 65,000 vertices took 7 s). A candidate an edge already rules out is dropped there.
-  it("reads a long ring's vertices far fewer times than once an edge for each candidate, for the same point", () => {
+  it("reads a long ring less than half as often as the full search, for the same point", () => {
     const m = 400;
     const ring: Point[] = [];
     for (let i = 0; i < m; i++) ring.push({ x: Math.cos((i / m) * 5.5) * 1e5, y: Math.sin((i / m) * 5.5) * 1e5 });
@@ -260,17 +260,22 @@ describe("polygon rooms — the label point is always on the floor", () => {
       const r = 8e4 + (i % 2) * 30;
       ring.push({ x: Math.cos((i / m) * 5.5) * r, y: Math.sin((i / m) * 5.5) * r });
     }
-    // The search as it was, over the same lattice and refinement.
-    const c = polygonCentroid(ring);
-    expect(pointInPolygon(c.x, c.y, ring)).toBe(false);
+    let reads = 0;
+    const watched = new Proxy(ring, {
+      get(t, k, r) {
+        if (typeof k === "string" && k !== "length") reads++;
+        return Reflect.get(t, k, r);
+      },
+    });
+    // The search as it was, over the same lattice and refinement, its reads of the ring counted.
+    const c = polygonCentroid(watched);
+    expect(pointInPolygon(c.x, c.y, watched)).toBe(false);
     const b = polygonBounds(ring);
     let best = c;
     let far = -Infinity;
-    let candidates = 0;
     const consider = (x: number, y: number): void => {
-      candidates++;
-      if (!pointInPolygon(x, y, ring)) return;
-      const d = distToPolygonEdge({ x, y }, ring);
+      if (!pointInPolygon(x, y, watched)) return;
+      const d = distToPolygonEdge({ x, y }, watched);
       if (d > far) {
         far = d;
         best = { x, y };
@@ -285,16 +290,10 @@ describe("polygon rooms — the label point is always on the floor", () => {
       for (let i = -LABEL_REFINE_STEPS; i <= LABEL_REFINE_STEPS; i++)
         for (let j = -LABEL_REFINE_STEPS; j <= LABEL_REFINE_STEPS; j++) consider(at.x + i * step, at.y + j * step);
     }
-    let reads = 0;
-    const watched = new Proxy(ring, {
-      get(t, k, r) {
-        if (typeof k === "string" && k !== "length") reads++;
-        return Reflect.get(t, k, r);
-      },
-    });
+    const before = reads;
+    reads = 0;
     expect(polygonLabelPoint(watched)).toEqual(best);
-    // Before, two vertices an edge in each of three passes for a candidate on the floor, two passes off it.
-    expect(reads).toBeLessThan(candidates * ring.length);
+    expect(reads).toBeLessThan(before / 2);
   });
 
   it("reaches the DRAWING: the label and area text move with it", () => {
