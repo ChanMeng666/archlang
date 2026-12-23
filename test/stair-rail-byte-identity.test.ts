@@ -57,9 +57,9 @@ const BASELINE: [digest: string, row: string][] = [
   ["16d6229c3762f1c29d4596a0ac195d99d07ef5d77925755cf1ef9a0a185e21bb", "examples/showcase/row-houses.arch"],
   ["ce645eaa1baafe8d6b58d8e8c50ac5d2b6ea372462316deb40a731056ab4f453", "examples/townhouse.arch"],
   ["96bc8c1a796d342ba4815ffec3efe494ac9bef300ccfa4f80a2815d994ebe4af", "examples/turning-stair.arch"],
-  ["626ffd42a360dd088c910f43d54836497f1853085b8d4a6458515b0b80cdc603", "examples/two-storey.arch"],
+  ["e40b0696d564fc6aa1fc48b53487922cd635cabcebdb1fd1e40b6c59edf50644", "examples/two-storey.arch"], // RM9.438: example source edited (was 626ffd42)
   ["31fdd59ab04ca85d828cca8c71577ac843d08fd4696ee55486890d7b75eb9134", "test/fixtures/sheet-text/sheet-text.arch"],
-  ["9cf9db2bbfe43f17d13393855dc57b7082515519bc4d36421b14b11c41e6906e", "test/fixtures/storeys-eaves-overflow.arch"],
+  ["3302ed7123b0bd6d87fbc8b4bafe2c75f84bc0a0483dbd7bb9514141fa6d5cac", "test/fixtures/storeys-eaves-overflow.arch"], // RM9.438: lint gains W_FURN_CLEARANCE (was 9cf9db2b)
   ["21c4b504af358718519aea5578a13c3a441ea218c01732f688c8cafff5059d1c", "test/fixtures/zones-levels.arch"],
   ["770267995cacebf1ced9c8cfdca7f932910b2ec388074556d0ad3a7d910f250c", "component rail after a stair"],
   ["aa0bea6e87639d8e0f684deaca9892fd5b8d60b18da42f29a2360f8766d3350a", "binding rail after a stair"],

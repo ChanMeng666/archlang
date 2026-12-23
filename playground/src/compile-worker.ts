@@ -13,10 +13,9 @@
  *   `sceneFor`) and no whole AST (the knobs read only the plan's `grid` and its top-level `let`
  *   and `assign` statements, `extractKnobs` in knobs.ts).
  * - the worker: this same module, started as a module Worker from its own URL (`WORKER_URL`).
- *   It is a chunk of the page's build, not a separate worker build, so the worker imports the very
- *   compiler chunk the page has already loaded (an HTTP-cache hit, never a second download of the
- *   ~430 KB compiler). Inside a worker it answers each request with the job's result; on the page
- *   it registers nothing.
+ *   It is part of the page's build, so the worker imports the same compiler and describe chunks
+ *   as the page and can reuse the cached files. Inside a worker it answers each request with the
+ *   job's result. On the page it registers nothing.
  * - `createCompileClient`: the page's side. At most one request is in the worker and one waits;
  *   a newer request replaces the waiting one, and a reply to a request older than the latest sent
  *   is dropped (sequence numbers), so the last edit always wins. When the worker cannot be made or

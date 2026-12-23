@@ -36,9 +36,11 @@ import { assetFor, handedAt, isHandedAsset } from "../mesh/t0.js";
 import { um, umPoint } from "../units.js";
 import { inRing, measureJoints, type MixedHeightJoint, type Point, wallOwnership } from "../walls/ownership.js";
 import { roofJoints } from "../walls/roof-joints.js";
-import { groundLevelsOf, groundZOf } from "./ground.js";
+import { DormerAllowance, dormerRows, dormersOmitted, NO_PLANES } from "./dormers.js";
+import { groundLevelsOf, groundZOf, zeroOf } from "./ground.js";
+import { terrainOf } from "./terrain.js";
 import { planesUnder, roofOf } from "./roof.js";
-import type { RoofValleys } from "./roof-valleys.js";
+import type { Dormered, RoofValleys } from "./roof-valleys.js";
 import { fits } from "./validate.js";
 import { FLOOR_OVERLAP_MIN_UM2, floorLifts, floorOverlaps, overlapArea } from "./overlap.js";
 import type {
@@ -141,6 +143,11 @@ export interface BuildOptions {
    * planes as the meeting leaves them. Omitted: every roof is as declared. `adaptPlan` fills it.
    */
   valleys?: ReadonlyArray<RoofValleys | undefined>;
+  /**
+   * The core's `dormeredSurfaces` (card RM9.430): a roof's planes as its wall dormers leave them. Omitted: no dormer
+   * is built. `adaptPlan` fills it.
+   */
+  dormered?: Dormered;
   /**
    * Per storey (in `storeys` order), the wall each `roof overhang` follows, by the roof's id (card RM9.417):
    * `Roof.wall`. Omitted: not known, and a flat roof lies as a `roof polygon` does. `adaptPlan` fills it from
@@ -613,6 +620,7 @@ function levelOf(
   heightAuthored: BuildOptions["heightAuthored"],
   valleys: RoofValleys | undefined,
   roofWalls: ReadonlyMap<string, string> | undefined,
+  dormered: Dormered | undefined,
 ): Level {
   const { ir, level } = s;
   const els = ir.elements;
@@ -665,7 +673,7 @@ function levelOf(
     const planes: RRoofSurface[] = [];
     retained.set(r.id, planes);
     const wall = roofWalls?.get(r.id);
-    return roofOf(r, source(r), ledger, planes, wall && standingWalls.has(wall) ? wall : undefined, valleys);
+    return roofOf(r, source(r), ledger, planes, wall && standingWalls.has(wall) ? wall : undefined, valleys, dormered);
   });
   // What a flat roof that follows no wall is laid by: the walls' own lengths (`flat-roof.ts`).
   if (roofs.some((r) => r.form === "flat" && !r.wall))
@@ -798,6 +806,7 @@ export function assembleScene(
     },
   ];
   const standing = storeys.map((s) => standingRoofs(s, ledger));
+  const allowance = opts.dormered && new DormerAllowance(opts.dormered);
   const levels = storeys.map((s, i) =>
     levelOf(
       s,
@@ -810,6 +819,7 @@ export function assembleScene(
       opts.heightAuthored,
       opts.valleys?.[i],
       opts.roofWalls?.[i],
+      allowance?.surfaces,
     ),
   );
   let headroom = opts.headroom;
@@ -864,13 +874,34 @@ export function assembleScene(
     else onto.carried = [record];
     carriedOf.set(record, c);
   }
+  // A roof's dormers are built all together or not at all, whichever storeys read them.
+  const withDormers = new Set<RRoof>();
+  standing.forEach((roofs, i) => {
+    const lv = levels[i] as Level;
+    roofs.forEach((r, k) => {
+      const roof = lv.roofs[k] as Roof;
+      if (!r.dormers || !roof.planes) return;
+      const over = levels.filter((l) => l.carried?.some((c) => c.level === lv.level && c.roof === k));
+      const top = lv.elevation + Math.max(...roof.planes.flatMap((p) => p.z));
+      const past = levels.filter((l) => l.elevation > lv.elevation && l.elevation < top && !over.includes(l));
+      const reason = allowance ? allowance.refusal(r, roof, lv, over, past) : NO_PLANES;
+      if (reason === undefined) {
+        withDormers.add(r);
+        ledger.push(...dormerRows(r));
+        return;
+      }
+      ledger.push(dormersOmitted(r, reason));
+      roof.planes = roofOf(r, roof.source, [], undefined, roof.wall, opts.valleys?.[i]).planes;
+    });
+  });
   // Where a wing takes the main roof's place, the storey above stands under the wing. When the core does not carry
   // the wing up there too, nothing else would stop its walls: the main roof is read there as if that wing were not.
   for (const [record, c] of carriedOf) {
     const beside = [...carriedOf.values()].filter((o) => o.from === c.from && o.onto === c.onto).map((o) => o.roof);
     const wings = (opts.valleys?.[c.from]?.meetings ?? []).filter((m) => m.main === c.roof).map((m) => m.wing);
     const found = opts.valleys?.[c.from];
-    if (found && wings.some((w) => !beside.includes(w))) record.planes = planesUnder(c.roof, found, beside);
+    if (found && wings.some((w) => !beside.includes(w)))
+      record.planes = planesUnder(c.roof, found, beside, withDormers.has(c.roof) ? opts.dormered : undefined);
   }
   levels.forEach((lv, i) => {
     const walls = (storeys[i] as Storey).ir.walls;
@@ -880,6 +911,8 @@ export function assembleScene(
   });
   const groundZ = groundZOf(first.ir, levels, opts.datumLevel, ledger);
   const groundLevels = groundLevelsOf(first.ir, levels, opts.datumLevel, groundZ);
+  const heights = { zero: zeroOf(levels, opts.datumLevel), ground: groundZ, written: groundLevels !== undefined };
+  const terrain = terrainOf(first.ir.site ?? first.ir.siteWithoutStreet, levels, opts.datumLevel, heights, ledger);
   return {
     version: 1,
     kind: "scene3d",
@@ -891,6 +924,7 @@ export function assembleScene(
       ...(first.ir.siteBoundary ? { siteBoundary: ring(first.ir.siteBoundary) } : {}),
       groundZ,
       ...(groundLevels ? { groundLevels } : {}),
+      ...(terrain ? { terrain } : {}),
       params: { curveTolMm: tol },
       assumptions: ledger,
     },

@@ -79,8 +79,14 @@ function viewLedger(
     row("view", undefined, "glass", "opaque", "section-glass-opaque");
   for (const r of roofStops) {
     const at = `(L${r.level})`;
-    row("roof", r.roof, `walls_stop_mm${at}`, r.at / MM, "section-one-height-under-roof");
-    if (r.inside)
+    row(
+      "roof",
+      r.roof,
+      `${r.dormer ? `dormer_${r.dormer}_` : ""}walls_stop_mm${at}`,
+      r.at / MM,
+      "section-one-height-under-roof",
+    );
+    if (r.inside && !r.dormer)
       row("roof", r.roof, `storey${at}`, { omitted: "what ends at the roof" }, "section-storey-inside-roof");
   }
   const cut = underSlope(leftOut);

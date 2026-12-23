@@ -68,7 +68,7 @@ const BASELINE: [string, string][] = [
   // RM9.299: the bicycle redrawn (was b23e8fb4)
   ["examples/garden-house.arch", "d2e64d738d6b768b9ffe27dd4ae6546ee1753bc4d97cac71137541683c00f68c"],
   // RM9.299: fridge redrawn (was 0e156cc7)
-  ["examples/garden-loft.arch", "30e7c6fd6276e68be9bc835467b2ba128c2f23ff98ee456262433254c8aaaf8e"],
+  ["examples/garden-loft.arch", "c3ad3303c3e595f613cc868cfb076628a6511b636c2255375db7ce16deb85965"], // RM9.438: example source edited (was 30e7c6fd)
   ["examples/hexagon-pavilion.arch", "4e8e51f9b0f7436a320f7ae8701829c73c886625ab37c942235eda2cdeb9c3c2"], // RM9.367: remove duplicate φ6000 (was 5e14cae9)
   // RM9.299: dishwasher, dryer, fridge redrawn (was bc081e81)
   ["examples/hillside-villa.arch", "96602d892eb43b05ede4aae195ed151e02c53d60a301d1f572d64884157ac6c4"],
@@ -95,15 +95,15 @@ const BASELINE: [string, string][] = [
   ["examples/remodel.arch", "c040566daf93de50857536ae225c364cf39db157fca1bb2e719474967349f2d7"],
   ["examples/sheet-notes.arch", "4b57206ddc28314545753b20e4a1b560f48de9d4d613d29a90de924b66b34f7f"],
   // RM9.299: dishwasher, fridge redrawn (was fa34161f)
-  ["examples/showcase/cafe-bakery.arch", "15eb69489581feb1b6dc341d585c0463c242c1fc8c7d0ab14dd42bb03f433592"],
+  ["examples/showcase/cafe-bakery.arch", "86c46b0f9a0f6a659dac7e18c7c0e874cedb527107fcfe364f1431d8f7a48c60"], // RM9.438: example source edited (was 15eb6948)
   // RM9.299: condenser, dishwasher, fridge redrawn (was 4eed0e3d)
   // RM9.299: the bidet redrawn (was ce3110e0)
   // RM9.299: vanity redrawn (was 3cb8c464)
-  ["examples/showcase/city-apartment.arch", "34ea0345d28523ceb8cdf554662de63b03b7985d77de2d49722429f4e2327b8e"],
+  ["examples/showcase/city-apartment.arch", "cb47d9a5cb192da53a53b91ee1ac72691bcf3efcf215ab47ed7c1f90929fb67d"], // RM9.438: example source edited (was 34ea0345)
   // RM9.299: dishwasher, fridge redrawn (was 008ddfd0)
   // RM9.299: the bicycle redrawn (was 310ea148)
   // RM9.299: bunk_bed and crib redrawn (was bb73aa8a)
-  ["examples/showcase/courtyard-home.arch", "330b84582334d113273974902de3091c62b490d254a2a2593701551a1fbde3d9"],
+  ["examples/showcase/courtyard-home.arch", "95042c997c82717fa2ae9ad664ae9828b228ed71b867c83020307824a40f91f4"], // RM9.438: example source edited (was 330b8458)
   // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 91c3a002)
   ["examples/showcase/drafting-sheets.arch", "b30109efca34fac918ac34df42c611f005c8ebb42093fc46f2c004d83b57631a"],
   [
@@ -159,7 +159,7 @@ const BASELINE: [string, string][] = [
   // RM9.299: fridge redrawn (was ab9bf8a5)
   ["examples/showcase/library-pavilion.arch", "fea2963c3ded2b7ab068626ecc150591d444a7eec93fd1f2e1b651baf04fcad7"],
   // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was df63aca9)
-  ["examples/showcase/renovation.arch", "bb22ad57122a4acb0f3c842ba99ce5caf450892411de08baf5d2f66915903517"],
+  ["examples/showcase/renovation.arch", "848a7c7dd640740fda8d7ae029e2ccb2a199f2650e6c4f439c3288100c05a102"], // RM9.438: example source edited (was bb22ad57)
   // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 27899b44)
   ["examples/showcase/riverside-house.arch", "662f32808d4200ddbb586ef41000f848ac6f3cb9bd060b765cd10ba4d70757cd"],
   // RM9.299: fridge redrawn (was 6294fee6)
@@ -173,7 +173,7 @@ const BASELINE: [string, string][] = [
   ["examples/terrace-row.arch", "590c3bbdad5bf25c5960f6dd8b17b0bcaa491666b25b0b45c6f9f45a4336777d"],
   ["examples/themed.arch", "b560bb35c21655923abdad5a3425836533c0341919ed3a1939bc538f9ebb60d1"],
   // RM9.299: fridge redrawn (was e3b75eb1)
-  ["examples/tiny-house.arch", "2007cec18ec6189917973d0f298ebaeb22f945f17aa098a4153d4138a8885b86"],
+  ["examples/tiny-house.arch", "cf0acbf812c70f2f540f822a962968d2aeca4aaac4aab3a4ff7c6e98f73f495b"], // RM9.438: example source edited (was 2007cec1)
   // RM9.299: fridge redrawn (was a8048bf0)
   ["examples/townhouse.arch", "ce645eaa1baafe8d6b58d8e8c50ac5d2b6ea372462316deb40a731056ab4f453"],
   ["examples/transit-hall.arch", "c806b489447742f5b23c275f574cb3517bf03f9e19a81cedd53f554e50c786de"],
@@ -181,7 +181,7 @@ const BASELINE: [string, string][] = [
   // RM9.299: fridge redrawn (was faa904f4)
   ["examples/two-bed.arch", "ba94c20998ccb7d7ffc2218b8b1f718b72aa5651a0a4649c17038feb9bf7d473"],
   // RM9.299: fridge redrawn (was b021c696)
-  ["examples/two-storey.arch", "626ffd42a360dd088c910f43d54836497f1853085b8d4a6458515b0b80cdc603"],
+  ["examples/two-storey.arch", "e40b0696d564fc6aa1fc48b53487922cd635cabcebdb1fd1e40b6c59edf50644"], // RM9.438: example source edited (was 626ffd42)
   ["test/fixtures/axes-grid.arch", "a5707603286515132e9d1bdc2fd68d8e371a79cc3886324c4eb08fbb107bd0d3"],
   ["test/fixtures/chain30.arch", "1fcb35a67ad17035f6b2f02b2fe4508af217fde6dcc08bc04a9d5bfd69bc94f5"],
   [
@@ -216,7 +216,7 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/slab-clear/single.arch", "065fe3fdf04851b6813c11db93514a2f56c323f96fb8aa9d28487897c69e9ee5"],
   ["test/fixtures/star30.arch", "e7e9ea55219ba15cfdf493c37e53ad1020ca1cfb24e390be276d7b4b18c39447"],
   // RM9.299: fridge redrawn (was 770d2088)
-  ["test/fixtures/storeys-eaves-overflow.arch", "9cf9db2bbfe43f17d13393855dc57b7082515519bc4d36421b14b11c41e6906e"],
+  ["test/fixtures/storeys-eaves-overflow.arch", "3302ed7123b0bd6d87fbc8b4bafe2c75f84bc0a0483dbd7bb9514141fa6d5cac"], // RM9.438: lint gains W_FURN_CLEARANCE (was 9cf9db2b)
   ["test/fixtures/wall-closure/annex-garage.arch", "5654674bdec5df43b945cb89c0bfdd99b6dc6e64ee235ad976927d53c0ee9a5e"],
   ["test/fixtures/wall-closure/annex-porch.arch", "667548115b384b2a44b4e1358f175cadb0d34068c90e63de22f5e5bea9add30d"],
   [

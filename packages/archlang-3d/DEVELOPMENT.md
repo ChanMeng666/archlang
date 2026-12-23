@@ -52,6 +52,9 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   z; unwritten, it is `ground 0`, the datum storey's elevation, ledgered `ground-z-default-0` (or
   `ground-z-terrain-not-read` when the site has a terrain); both rows stay out of the Mesh3D.
   `meta.groundLevels` (present only with a written `ground`): the storeys whose outdoor things stand on it.
+  `terrain.ts`: `meta.terrain`, the triangles as written on the levels' z, the storeys that stand on them (from
+  the one nearest the lowest ground along the outer walls to the one nearest the highest) and the count of
+  boxes and pairs a cut would take. Over `MAX_TERRAIN_LOOKS` it is absent (`W3D_TERRAIN_TOO_LARGE`).
 - `src/curves.ts`: arcs to a chord tolerance (default 2 mm).
 - `src/mesh/`: Mesh3D — slab (rooms ∪ wall outline less voids, `slab.ts`; as thick as the storey's
   `level … slab`, `Level.slab`, else 200 mm ledgered `slab-default-200`), floors, columns, walls
@@ -134,6 +137,12 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   On a declared ground (`site-ground.ts`): which surfaces, fence stretches, posts and furniture of a storey
   at the ground stand on it, by kind, storey and place; what is dug below it (`Mesh3D.ground`, the hole in
   the viewer's plane); and the gap under a slab, which the elevations read too (`hanging`).
+  On a terrain (`terrain.ts`): the surfaces cut along the triangles, the bare ground less the building and the
+  surfaces, each node's pieces joined into one shell (`drape`) so no line shows along a fold; every cut is
+  charged to a `SlabCuts` of its own first, and so is what each fence asks of the triangles (`fenceReads`).
+  `TerrainField` files the triangles in square cells of the plan. `caps.ts` triangulates a piece whose rings touch
+  in a point, which `prism` refuses. What is missing is told by `meshWarnings` (`W3D_TERRAIN_INCOMPLETE`), after
+  the mesh is built. `section/draw.ts` builds the plan without the terrain.
   The site (`outdoor.ts`:
   each `outdoor` surface a 50 mm slab at its storey's floor level, coloured from the core's theme;
   each `fence` its style's posts, rails and pickets; a balcony's railing on each side the core
@@ -150,7 +159,11 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   Once every storey has been measured, `openRoofs` rebuilds each pierced roof on its own
   storey, cutting the slab and boards along the wall's outer face (`roof-opened-for-chimney`).
   The preview omits flashing, fire clearance and the interior lining (`roof-lining-not-shown`).
-  A wall dormer (`RRoof.dormers`) is ledgered `roof-dormer-not-drawn`, and the main roof is built unbroken.
+  A wall dormer (`RRoof.dormers`) is one more plane of its roof, after the others (`RoofPlane.dormer`), and the core's
+  `dormeredSurfaces` notches the main plane under it. Its two sides are cheeks like a wing's, and `roofField` never
+  spans one solid across a side, where the roof has two heights. `scene3d/dormers.ts` counts what the dormers of a
+  building add before any of it is done, and decides for each roof as a whole: past `MAX_DORMER_WORK` the roof is as
+  declared (`roof-dormer-not-drawn`), so the mesh, the sections and the roof plan read the same planes.
   Where a dormer rises through the floor above, the core does not carry that roof up (`carriedRoofs`), so the attic
   there is built without the roof over it.
   `RoofCuts` filters by plan extent and passes all nearby outlines together to `cutUnder` once

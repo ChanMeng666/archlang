@@ -4,7 +4,7 @@
  *
  * Pure and DOM-free on purpose, the way `pan-zoom.ts`'s geometry and `share.ts`'s codec
  * are: everything here is exercised by `playground/test/levels.test.ts` in Node, so the
- * selection rules are proved without a browser. `preview.ts` owns the buttons and
+ * selection rules are proved without a browser. `level-switcher.ts` owns the buttons and
  * `main.ts` owns the state; this module owns only the answers.
  *
  * It deliberately imports NOTHING — not even the core's `CompilePage` type. The whole
@@ -54,10 +54,15 @@ export function withLinkLevel(href: string, level: number | null | undefined): s
   const at = href.indexOf("#");
   if (level === undefined) return href;
   if (at < 0) return level === null ? href : `${href}#level=${level}`;
-  const params = href
-    .slice(at + 1)
+  // A saved camera also names a storey. Keep it for the initial view and its reload,
+  // but never let it put back a floor the reader has left (including a switch to All).
+  const hash = href.slice(at);
+  const previous = levelFromHash(hash);
+  const dropCamera = previous !== null && previous !== level;
+  const params = hash
+    .slice(1)
     .split("&")
-    .filter((p) => !p.startsWith("level="));
+    .filter((p) => !p.startsWith("level=") && !(dropCamera && p.startsWith("camera=")));
   // Before the view flags, where `updateHash` writes it, so an address is spelled one way.
   const flags = params.findIndex((p) => p === "3d" || p === "edit");
   if (level !== null) params.splice(flags < 0 ? params.length : flags, 0, `level=${level}`);
@@ -88,7 +93,7 @@ export function shortLinkLevel(pages: readonly LevelPage[] | undefined, level: n
 export function linkLevelNote(level: number | null | undefined): string {
   if (level === undefined) return "";
   return level === null
-    ? "The full link opens all storeys in 3D preview; the short link opens the drawing."
+    ? "The full link and a reload show all storeys in 3D. The short link opens the drawing at the lowest storey."
     : `Both links and a page reload open L${level}.`;
 }
 

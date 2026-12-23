@@ -14,10 +14,11 @@ import { assetFor, isHandedAsset } from "../mesh/t0.js";
 import { assembleScene, isBypass, type Storey } from "../scene3d/build.js";
 import type { MixedHeightJoint } from "../walls/ownership.js";
 import { type FloorOverlap, floorOverlaps } from "../scene3d/overlap.js";
+import { type TerrainIncomplete, type TerrainTooLarge, terrainTooLarge } from "../scene3d/terrain.js";
 import type { Scene3D } from "../scene3d/types.js";
 
 /** A warning of the package's own, on one storey. */
-export type Warning3D = (MixedHeightJoint | FloorOverlap) & { level: number };
+export type Warning3D = (MixedHeightJoint | FloorOverlap | TerrainTooLarge | TerrainIncomplete) & { level: number };
 
 export type RefusalCode = "E3D_CORE_TOO_OLD" | "E3D_PLAN_ERRORS" | "E3D_NO_WALLS";
 
@@ -35,7 +36,8 @@ export type AdaptResult =
       storeys: Storey[];
       /** The core's diagnostics (warnings only: an error refuses). */
       diagnostics: Diagnostic[];
-      /** The package's own warnings, per storey (`W3D_MIXED_HEIGHT_JOINT`, `W3D_FLOOR_OVERLAP`). */
+      /** The package's own warnings, per storey (`W3D_MIXED_HEIGHT_JOINT`, `W3D_FLOOR_OVERLAP`,
+       *  `W3D_TERRAIN_TOO_LARGE`). */
       warnings: Warning3D[];
     }
   | { ok: false; refusal: Refusal };
@@ -289,6 +291,8 @@ export function adaptPlan(source: string, opts: AdaptOptions = {}): AdaptResult 
   // each roof as the plan declares it, one passing through the other.
   const roofValleys = (core as Partial<typeof core>).roofValleys;
   const valleys = typeof roofValleys === "function" ? storeys.map((s) => roofValleys(s.ir)) : undefined;
+  // And a roof as its wall dormers leave it (card RM9.430): without it the main roof is built unbroken there.
+  const dormeredSurfaces = (core as Partial<typeof core>).dormeredSurfaces;
   const joints: Array<MixedHeightJoint & { level: number }> = [];
   const scene = assembleScene(
     storeys,
@@ -296,6 +300,7 @@ export function adaptPlan(source: string, opts: AdaptOptions = {}): AdaptResult 
       coreVersion: opts.coreVersion ?? "unknown",
       ...(carried.length > 0 ? { carried } : {}),
       ...(valleys ? { valleys } : {}),
+      ...(typeof dormeredSurfaces === "function" ? { dormered: dormeredSurfaces } : {}),
       readHeadroom: () =>
         core.describe(source, { world: opts.world, facts: ["headroom"] }).levels?.map((l) => l.headroom),
       ...(opts.curveTolMm !== undefined ? { curveTolMm: opts.curveTolMm } : {}),
@@ -339,6 +344,7 @@ export function adaptPlan(source: string, opts: AdaptOptions = {}): AdaptResult 
     warnings: [
       ...joints,
       ...scene.levels.flatMap((lv) => floorOverlaps(lv.floors).map((w) => ({ ...w, level: lv.level }))),
+      ...terrainTooLarge(scene.meta.assumptions).map((w) => ({ ...w, level: storeys[0]?.level ?? 0 })),
     ],
   };
 }

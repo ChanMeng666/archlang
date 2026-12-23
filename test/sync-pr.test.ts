@@ -1,6 +1,6 @@
 /** scripts/sync-pr.mjs and .github/workflows/sync.yml: what a sync refuses, what it takes from the PR's code, and where the token is. */
 
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -39,6 +39,28 @@ describe("what is refused", () => {
       mainSha: B,
       ...over,
     });
+
+  it.skipIf(process.platform === "win32")("prints each refusal on its own line, escaping only its data", () => {
+    const dir = tmp();
+    const script = [
+      "#!/bin/sh",
+      'case "$2" in',
+      "  *pulls\\?*) echo '[]' ;;",
+      "  *pulls/7) echo '" + JSON.stringify(pull({ state: "closed", base: { ref: "other%0A" } })) + "' ;;",
+      "  *train.yml*) echo '{\"workflow_runs\":[]}' ;;",
+      `  *heads/main) echo '{"object":{"sha":"${B}"}}' ;;`,
+      "  *) exit 1 ;;",
+      "esac",
+    ];
+    writeFileSync(join(dir, "gh"), script.join("\n"), { mode: 0o755 });
+    const result = spawnSync(process.execPath, [join(__dirname, "../scripts/sync-pr.mjs"), "check"], {
+      cwd: dir,
+      env: { PATH: dir, GITHUB_REPOSITORY: "o/r", PR: "7", GITHUB_SHA: B },
+      encoding: "utf8",
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe("sync-pr: refusing to sync #7:\n  not open (closed)\n  targets other%250A, not main\n");
+  });
 
   it("an open same-repository PR against main, no train: nothing", () => {
     expect(ask()).toEqual([]);
@@ -131,6 +153,36 @@ describe("the comment and the container", () => {
     expect(body).not.toMatch(/^reviewed/m);
   });
 
+  it("gives complete commands and reserves the package changelog exemption for labelled PRs", () => {
+    const body = conflictComment({
+      files: ["packages/x/CHANGELOG.md"],
+      branch: "claude/x",
+      head: A,
+      mainSha: B,
+      runUrl: "https://example.test/1",
+    });
+    const docs = readFileSync(new URL("../docs/agents/commands.md", import.meta.url), "utf8");
+    for (const text of [body, docs]) {
+      expect(text).toContain("`npm run sync:main -- --push`");
+      expect(text).toContain("`npm run sync:main -- --continue`");
+      expect(text).toMatch(/package changelogs/i);
+      expect(text).toContain("`changelog-exempt`");
+      expect(text).toContain("`npm run sync:main -- --push --changelog-exempt`");
+    }
+  });
+
+  it("escapes command delimiters and literal percent escapes once, leaving ordinary paths alone", () => {
+    expect(syncPr.conflictLog(["src/a.ts", "x%0A\r\n::warning::y##[error]"])).toEqual([
+      "  src/a.ts",
+      "  x%250A%0D%0A%3A%3Awarning%3A%3Ay%23%23[error]",
+    ]);
+  });
+
+  it("escapes a long sequence of partial command markers and percent signs in one pass", () => {
+    const name = "#%:\n".repeat(50_000);
+    expect(syncPr.conflictLog([name])).toEqual([`  ${"#%25:%0A".repeat(50_000)}`]);
+  });
+
   it("the container gets two read-only mounts and nothing else of the host", () => {
     const args: string[] = dockerArgs({ tree: "/t", scripts: "/s", user: "1001:1001" });
     const options = args.slice(1, args.indexOf(IMAGE));
@@ -204,6 +256,40 @@ describe("a sync on throwaway repositories", { timeout: 60_000 }, () => {
     expect(readFileSync(join(again.dir, "gen/out.txt"), "utf8")).toBe("3\n");
     expect(again.lines.filter((l) => l.startsWith("law 3: "))).toHaveLength(1);
     expect(again.lines).toContain(`head: ${head}`);
+  });
+
+  it("pushes the checked merge to the exact PR branch and refuses a reset, deletion or other tip", () => {
+    const r = setup({ "src/b.txt": "b\n" }, { "src/c.txt": "c\n" });
+    writeFileSync(r.payload, files({}));
+    const again = r.sync();
+    const args = { dir: again.dir, branch: "feat", head: r.head, mainSha: r.mainSha };
+    const push = () => syncPr.pushMerge(args);
+    expect(push).toThrow(/parents/);
+    const merged = again.result();
+    expect(merged.state).toBe("ready");
+    const remote = () => git(r.url, "rev-parse", "refs/heads/feat");
+    const base = git(r.url, "rev-parse", "feat^");
+    for (const moved of [base, r.mainSha]) {
+      git(r.url, "update-ref", "refs/heads/feat", moved);
+      expect(push).toThrow(/moved/);
+      expect(remote()).toBe(moved);
+    }
+    git(r.url, "update-ref", "-d", "refs/heads/feat");
+    expect(push).toThrow(/moved/);
+    expect(git(r.url, "branch", "--list", "feat")).toBe("");
+    git(r.url, "update-ref", "refs/heads/feat", r.head);
+    expect(push()).toBe(merged.head);
+    expect(remote()).toBe(merged.head);
+    expect(git(r.url, "rev-parse", "main")).toBe(r.mainSha);
+  });
+
+  it.skipIf(process.platform === "win32")("keeps raw conflict paths as data and escapes the merge log", () => {
+    const path = "x%0A\n::error::f";
+    const r = setup({ [path]: "pr\n" }, { [path]: "main\n" });
+    const trial = r.sync();
+    expect(trial.result().conflicts).toEqual([path]);
+    expect(trial.lines.join("\n")).toContain("x%250A%0A%3A%3Aerror%3A%3Af");
+    expect(trial.lines.join("\n")).not.toContain(path);
   });
 
   it("a hand conflict names its files and never regenerates; a branch that has main is up to date", () => {

@@ -187,7 +187,10 @@ export type LintSkipReason =
    *  reason `describe --facts headroom` gives a room there. */
   | "roof-outline"
   /** The storey's roof pairs still to compare when the step meter ran out. */
-  | "roof-conflict-budget";
+  | "roof-conflict-budget"
+  /** A curved wall crosses the space in front of a sink, basin or WC, so which side of it a fixed piece
+   *  near that front stands on is not measured (`W_FURN_CLEARANCE`, RM9.438): that piece is not judged. */
+  | "curved-front-wall";
 
 /** What each family checks, as the human coverage line names it. */
 export const FAMILY_NOUN: Readonly<Record<LintFamily, string>> = {
@@ -262,6 +265,7 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "roof-outline":
     "a stair arrives under a roof outline with no planes, which keeps the roof of the storeys below from it, so the headroom over it is not measured",
   "roof-conflict-budget": "too many roof faces or pairs to compare on this storey",
+  "curved-front-wall": "a curved wall crosses the space in front of a sink, basin or WC",
 };
 
 /**

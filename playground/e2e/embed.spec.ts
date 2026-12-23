@@ -1,6 +1,17 @@
 import { expect, test } from "@playwright/test";
 import { expectReadableAtBothWidths } from "../../e2e/control-contrast.js";
-import { BROKEN_PLAN, SIMPLE_PLAN, embedHash, waitForPlan, watchForProblems } from "./fixtures.js";
+import { SAMPLES } from "../src/samples.js";
+import {
+  BROKEN_PLAN,
+  SIMPLE_PLAN,
+  embedHash,
+  expectPlanNamed,
+  openGallery,
+  planCard,
+  shareHash,
+  waitForPlan,
+  watchForProblems,
+} from "./fixtures.js";
 
 /**
  * The chrome-less embed page — the thing third-party blogs `<iframe>` in.
@@ -66,6 +77,60 @@ test.describe("embed page", () => {
     await waitForPlan(page);
     await expect(page.locator(".pz-stage svg")).toContainText("Main");
     expect(fetched, "no jsPDF or html2canvas chunk is fetched by the embed").toEqual([]);
+  });
+
+  test("refusing only describe leaves the embed working and the full page able to retry", async ({ page }) => {
+    const describeChunk = /\/assets\/describe-[\w-]+\.js(?:\?.*)?$/;
+    const refused: string[] = [];
+    await page.route(describeChunk, (route) => {
+      refused.push(route.request().url());
+      return route.abort();
+    });
+    await page.goto(`/embed.html${await embedHash(SIMPLE_PLAN)}`);
+    await waitForPlan(page);
+    await expect(page.locator(".pz-stage svg")).toContainText("Main");
+    expect(refused).toEqual([]);
+
+    // Positive control on the same build. A renamed chunk must not turn the first half green.
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto(`/${await shareHash(SIMPLE_PLAN)}`);
+    await expect(page.locator("html[data-boot-failed]")).toHaveCount(1, { timeout: 15_000 });
+    expect(refused.length).toBeGreaterThan(0);
+    await expect(page.locator("#statusLive")).toContainText("Couldn't load the compiler");
+    await page.unroute(describeChunk);
+    await page.locator("#share > summary").click();
+    await waitForPlan(page);
+    await expect(page.locator("#copyLink")).toBeEnabled();
+    await expect(page.locator("html[data-boot-failed]")).toHaveCount(0);
+    await expect(page.locator(".pz-stage svg")).toContainText("Main");
+    expect(errors).toEqual([]);
+  });
+
+  test("the gallery lists the samples and names the linked plan while the compiler is pending", async ({ page }) => {
+    const compilerChunk = /\/assets\/compiler-[\w-]+\.js(?:\?.*)?$/;
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(compilerChunk, async (route) => {
+      await held;
+      await route.continue();
+    });
+    // Example cards ship in the HTML. Only the samples prove that fillGallery has run.
+    const sample = SAMPLES[0];
+    const requested = page.waitForRequest(compilerChunk);
+    try {
+      await page.goto(`/${await shareHash(sample.source)}`, { waitUntil: "domcontentloaded" });
+      await requested;
+      await openGallery(page);
+      for (const { label } of SAMPLES) await expect(planCard(page, label)).toBeVisible();
+      await expectPlanNamed(page, sample.label);
+      await expect(page.locator("#planName")).toHaveText(sample.label);
+    } finally {
+      release();
+    }
+    await waitForPlan(page);
   });
 
   test("editable=1 shows the editor and live-recompiles", async ({ page }) => {
