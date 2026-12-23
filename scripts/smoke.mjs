@@ -182,6 +182,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function fetchOk(url, init = {}) {
   let last = "no attempt made";
+  let ray = "";
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
     try {
       const res = await fetch(url, {
@@ -191,12 +192,16 @@ async function fetchOk(url, init = {}) {
       });
       if (res.status === 200) return { res, body: await res.text() };
       last = `HTTP ${res.status}`;
+      ray = `, cf-ray ${res.headers.get("cf-ray") ?? "none"}`;
     } catch (e) {
       last = `network error: ${e.message}`;
+      ray = "";
     }
     if (attempt < ATTEMPTS) await sleep(RETRY_MS);
   }
-  throw new Error(`${last} (after ${ATTEMPTS} attempts, ${RETRY_MS / 1000}s apart)`);
+  // The URL, because a check may fetch a second file its page names: a 404 of that file used to
+  // read as a 404 of the page (RM9.442).
+  throw new Error(`${last} (after ${ATTEMPTS} attempts, ${RETRY_MS / 1000}s apart) at ${url}${ray}`);
 }
 
 /**

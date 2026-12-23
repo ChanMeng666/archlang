@@ -4,6 +4,9 @@
 
 ### Added
 
+- A wall dormer (`roof … dormer`, card RM9.430) is not built yet: the preview shows the main roof unbroken where it
+  stands, and the ledger says so with the number of dormers left out (`roof-dormer-not-drawn`). An attic whose floor such a
+  dormer rises through is built without the lower storey's roof over it.
 - Where only one side of a gable leaves its `eaves` to the storey's height (card RM9.207), the roof plan's note says which
   side of the sheet that is, and the ledger's `eaves_mm` row (`roof-eaves-storey-height`) has the value
   `{ side, height_mm }`. A roof that writes no `eaves` at all has the number.

@@ -241,6 +241,10 @@ export function roofOf(
       provenance: "default",
       rule: "roof-eaves-storey-height",
     });
+  // The core gives a wall dormer beside the planes, which stay as declared (card RM9.430): the preview still builds the
+  // main roof unbroken there.
+  if (r.dormers?.length)
+    row({ field: "dormers", value: r.dormers.length, provenance: "derived", rule: "roof-dormer-not-drawn" });
   if ((r.surfaces ?? []).some((s) => s.kind === "ceiling"))
     row({ field: "ceiling", value: "not shown", provenance: "default", rule: "roof-lining-not-shown" });
   // A wing's own wall is where the main wall under its eaves stops being the house's outside.

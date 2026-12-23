@@ -32,7 +32,7 @@ is a static-asset request: Cloudflare bills those at zero and they are unmetered
 paths `assets.run_worker_first` lists, `["/s/*", "/api/*"]`; every other path is still a static
 asset request, unmetered, byte for byte as before. A path the asset layer finds no file for reaches
 the script, which hands it straight back through the `ASSETS` binding, so a 404 is still the asset
-layer's own (with its `_headers`). `playground/test/share-worker.test.ts` holds the list to those
+layer's own (with its `_headers`; under `/assets/` the script makes it `no-store`, below). `playground/test/share-worker.test.ts` holds the list to those
 two entries.
 
 | Route | Answers |
@@ -319,7 +319,8 @@ one.
 
 A green CI run on a push to `main` triggers (`workflow_run`) **`.github/workflows/deploy.yml`** (the "Deploy (Cloudflare)" workflow),
 which runs a two-site matrix: `npm ci` → `npm run docs:build` / `npm run playground:build` (each
-builds the **core first**, then the site) → `wrangler deploy` from the site's directory → the
+builds the **core first**, then the site) → `wrangler deploy` from the site's directory (twice for
+the playground, § Two versions at once) → the
 unchanged `scripts/smoke.mjs` check against the live origin. Merging a PR to `main` is what ships
 new site content. A branch push deploys nothing.
 
@@ -355,6 +356,50 @@ Cloudflare secrets into `production` and `OPENAI_API_KEY` into `eval`, and give 
 required reviewers. `test/deploy-workflow-trust.test.ts`, `test/eval-workflow-security.test.ts` and
 `test/release-authorization.test.ts` pin the workflow side.
 
+### Two versions at once: why the playground deploys twice
+
+For some seconds after `wrangler deploy` the edge serves the old version and the new one side by side.
+A page names its script by content hash, and a version holds only its own hashes, so a page from one
+version whose script request reaches the other gets a 404 and stays blank. The post-deploy check
+reported this as "`/` is 404", because it fetches the script the page names inside the page's check and
+printed no URL; it prints the URL now.
+
+What the logs of 953 playground deploys show (2026-11-09 to 2026-12-23, card RM9.442; a deploy that
+passed on the old page after a retry is in both of those rows):
+
+| Deploys | `/` | `/embed.html` |
+|---|---|---|
+| Page and script unchanged by the build: check failed | 0 of 570 | 0 of 653 |
+| Script changed: passed, but on the **old** page (its script name is not the one just built) | 44 of 383 | 19 of 300 |
+| Script changed: passed after one or more retries | 18 of 383 | 9 of 300 |
+| Script changed: 404 on all six tries, 25 s | 18 of 383 | 6 of 300 |
+
+The check reads the page once and then retries the script, so an old page's script, gone from the new
+version, stays a 404 for all six tries. That is the likely cause of the 24 red runs, not a proven one:
+their logs hold no URL. The old page after a deploy is on record (the second row).
+
+So `deploy.yml` publishes the playground in two steps, with `scripts/deploy-bridge.mjs`:
+
+1. `prepare` follows the hashed files the live pages name and copies those the new build lacks into it.
+2. The **bridge** version goes out: the new build with the live `index.html` and `embed.html`, and both
+   builds' files.
+3. `settle` waits until the new scripts have answered 200 for 45 s without a miss (the longest delay on
+   record is 26.5 s), at most 120 s.
+4. The new build goes out, still carrying the live build's files. An open tab can load its lazy parts
+   for one more deploy; after that they are dropped.
+5. `arrived` waits until `/` and `/embed.html` name the new build's scripts and those answer 200, and
+   fails the job after 120 s. The old pages keep working, so the smoke check alone could pass on one.
+
+There is no bridge, and the deploy is the single step it was, when the pages do not change, when the live
+site cannot be read within two minutes, or when a live page names a script or style that is not served.
+
+**A rollback goes back two versions, or names one.** The version before the current one is usually the
+bridge: the previous `index.html` and `embed.html`, but the new Worker script, headers and example pages.
+Take the id from the deploy log of the build you want (`Current Version ID`, the last one in its job) and
+run `wrangler rollback <version-id>`.
+
+To watch a deploy, run `node scripts/probe-deploy.mjs --seconds 300` across it.
+
 ### `_headers` and `_redirects`, and why each rule exists
 
 `docs-site/public/_headers`, `docs-site/public/_redirects`, `playground/public/_headers` and `playground/public/_redirects` are
@@ -385,7 +430,9 @@ The rest of the rules:
   default is `public, max-age=0, must-revalidate`, which revalidates every fingerprinted bundle on
   every page load. Vite and VitePress hash everything under `/assets/`, so those URLs can never
   change identity. Every other route keeps the revalidating default, which is what makes a deploy
-  visible immediately.
+  visible immediately. The rule binds to the path, so a **missing** file's 404 carries it too. The
+  playground's script replaces it with `no-store` on that 404 (ADR 0034, amendment of 2026-12-23); the
+  docs site has no script, so its 404 still says `immutable`.
 - **`/<page>.md` → `text/markdown; charset=utf-8`** (docs only), one exact-path rule per raw
   markdown copy. Cloudflare types `.md` as `text/markdown` with **no charset**; Vercel sent the
   charset. A `text/*` response without one is latin-1 by default in some clients, which mojibakes

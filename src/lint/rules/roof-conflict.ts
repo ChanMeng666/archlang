@@ -14,7 +14,14 @@ import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../../expr.js";
 import { lineLineParams, sub2 } from "../../geometry/intersect.js";
-import { effectiveVertices, pointInPolygon, VERTEX_EPS } from "../../geometry/polygon.js";
+import {
+  clipHalfPlane,
+  effectiveVertices,
+  pointInPolygon,
+  polygonSignedArea2,
+  VERTEX_EPS,
+} from "../../geometry/polygon.js";
+import { exteriorPieces } from "../../elements/roof-dormers.js";
 import { planeOf, zAt } from "../../geometry/roof-plane.js";
 import type { RRoof } from "../../ir.js";
 import type { LintContext, LintRule } from "../context.js";
@@ -24,8 +31,21 @@ interface Cover {
   outline: Point[];
   /** The outline's box: least x and y, greatest x and y. */
   box: readonly [number, number, number, number];
-  faces: { ring: Point[]; plane: NonNullable<ReturnType<typeof planeOf>> }[];
+  faces: Face[];
   lined: boolean;
+}
+interface Face {
+  ring: Point[];
+  plane: NonNullable<ReturnType<typeof planeOf>>;
+}
+
+/** Do two faces stand at different heights over `p`? */
+function differs(f: Face, g: Face, p: Point): boolean {
+  const u = zAt(f.plane, p);
+  const v = zAt(g.plane, p);
+  // At equality the two plane evaluations can round in opposite directions.
+  const roundoff = Number.EPSILON * (Math.abs(f.plane.z0) + Math.abs(g.plane.z0) + Math.abs(u) + Math.abs(v));
+  return Math.abs(u - v) > VERTEX_EPS + roundoff;
 }
 
 /** The first corner of a simple ring occurs just once. Walk both ways from its match. */
@@ -45,29 +65,58 @@ function sameOutline(a: Point[], b: Point[]): boolean {
  * This also covers concave faces bounded by verges, and unequal overhangs on one wall.
  */
 function disagree(a: Cover, b: Cover): boolean {
+  if (a.roof.dormers || b.roof.dormers) return disagreeInside(a, b);
   for (const f of a.faces) {
     for (const g of b.faces) {
       const x = f.ring;
       const y = g.ring;
       // Two boundary and containment walks in each direction, then every edge pair.
       chargeSteps(5 * x.length * y.length);
-      const differs = (p: Point) => {
-        const u = zAt(f.plane, p);
-        const v = zAt(g.plane, p);
-        // At equality the two plane evaluations can round in opposite directions.
-        const roundoff = Number.EPSILON * (Math.abs(f.plane.z0) + Math.abs(g.plane.z0) + Math.abs(u) + Math.abs(v));
-        return Math.abs(u - v) > VERTEX_EPS + roundoff;
-      };
-      const inside = (r: Point[], s: Point[]) => r.some((p) => differs(p) && pointInPolygon(p.x, p.y, s, 0));
+      const inside = (r: Point[], s: Point[]) => r.some((p) => differs(f, g, p) && pointInPolygon(p.x, p.y, s, 0));
       if (inside(x, y) || inside(y, x)) return true;
       for (const [i, p] of x.entries()) {
         const d = sub2(x[(i + 1) % x.length]!, p);
         for (const [j, q] of y.entries()) {
           const t = lineLineParams(p, d, q, sub2(y[(j + 1) % y.length]!, q));
-          if (t && t.s >= 0 && t.s <= 1 && t.u >= 0 && t.u <= 1 && differs({ x: p.x + t.s * d.x, y: p.y + t.s * d.y }))
+          if (
+            t &&
+            t.s >= 0 &&
+            t.s <= 1 &&
+            t.u >= 0 &&
+            t.u <= 1 &&
+            differs(f, g, { x: p.x + t.s * d.x, y: p.y + t.s * d.y })
+          )
             return true;
         }
       }
+    }
+  }
+  return false;
+}
+
+/**
+ * {@link disagree} where a dormer stands: along its sides a roof has two heights, so faces that only touch say
+ * nothing. Two faces are compared at the corners of the floor they share. A dormer's roof is a rectangle in
+ * {@link exteriorPieces}, and one over the same ring or outline is over a rectangle too, so every face is convex.
+ */
+function disagreeInside(a: Cover, b: Cover): boolean {
+  for (const f of a.faces) {
+    const box = boxOf(f.ring);
+    for (const g of b.faces) {
+      chargeSteps(1 + g.ring.length);
+      const other = boxOf(g.ring);
+      if (box[2] <= other[0] || other[2] <= box[0] || box[3] <= other[1] || other[3] <= box[1]) continue;
+      chargeSteps(g.ring.length * (f.ring.length + g.ring.length));
+      const turn = Math.sign(polygonSignedArea2(g.ring));
+      let shared: Point[] = f.ring;
+      for (const [i, p] of g.ring.entries()) {
+        const d = sub2(g.ring[(i + 1) % g.ring.length]!, p);
+        shared = clipHalfPlane(shared, (q) => turn * (d.x * (q.y - p.y) - d.y * (q.x - p.x)));
+      }
+      // Thinner than two corners that are one point: a touch.
+      const reach = box[2] - box[0] + box[3] - box[1];
+      if (shared.length < 3 || Math.abs(polygonSignedArea2(shared)) <= 2 * VERTEX_EPS * reach) continue;
+      if (shared.some((p) => differs(f, g, p))) return true;
     }
   }
   return false;
@@ -131,7 +180,10 @@ function compare(ctx: LintContext, out: Diagnostic[]): void {
     if (!roof.surfaces?.length) continue;
     chargeSteps(1 + roof.surfaces.length + 2 * roof.ring.length);
     const b: Cover = { roof, outline: effectiveVertices(roof.ring), box: boxOf(roof.ring), faces: [], lined: false };
-    for (const s of roof.surfaces) {
+    if (roof.dormers) b.lined = roof.dormers.some((d) => d.surfaces.length > 1);
+    for (const s of roof.dormers
+      ? [...roof.surfaces.filter((s) => s.kind === "ceiling"), ...exteriorPieces(roof)]
+      : roof.surfaces) {
       if (s.kind === "ceiling") b.lined = true;
       else {
         chargeSteps(2 * s.ring.length);

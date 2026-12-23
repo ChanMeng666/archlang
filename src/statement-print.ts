@@ -23,6 +23,7 @@ import type {
   OpeningAttach,
   OpeningBetween,
   RoofEdges,
+  RoofDormer,
   RoofSlope,
   RoomRel,
   Statement,
@@ -221,6 +222,18 @@ function roofSlopeStr(sl: RoofSlope | RoofEdges | undefined): string {
     .join("")}`;
 }
 
+/** A roof's dormers. A second coordinate that starts with a sign or a bracket would run on from the first: it is bracketed. */
+function dormersStr(ds: readonly RoofDormer[] | undefined): string {
+  return (ds ?? [])
+    .map((d) => {
+      const [from, to] = [exprStr(d.from), exprStr(d.to)];
+      const apart = /^[-+([]/.test(to);
+      const [a, b] = [apart && /[A-Za-z_]\w*$/.test(from) ? `(${from})` : from, /^[-+[]/.test(to) ? `(${to})` : to];
+      return ` dormer ${d.side} ${a} ${b} eaves ${exprStr(d.eaves)} pitch ${exprStr(d.pitch)}${d.ceiling ? ` ceiling ${exprStr(d.ceiling)}` : ""}`;
+    })
+    .join("");
+}
+
 /**
  * Print one non-block statement, canonically. `format.ts` embeds the result directly
  * into its wider Doc tree (so a `wall`'s point list still wraps at the pretty-printer's
@@ -364,6 +377,7 @@ export function statementText(s: LeafStatement): Doc {
           ? `roof polygon ${s.polygon.map(ptStr).join(" ")}`
           : `roof overhang ${exprStr(s.overhang!)}${s.verge ? ` verge ${exprStr(s.verge)}` : ""}${s.wall ? ` wall ${s.wall}` : ""}`) +
         roofSlopeStr(s.edges ?? s.slope) +
+        dormersStr(s.dormers) +
         (s.status !== undefined ? ` status ${s.status}` : "")
       );
     case "void": {

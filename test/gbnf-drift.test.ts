@@ -580,6 +580,17 @@ const AGREEMENT: [string, string][] = [
     "roof ridge y + a side's three",
     P(`  roof overhang 400 ridge y pitch 37 ceiling 1340 left pitch 30 eaves 2700 ceiling 1500`),
   ],
+  [
+    "roof dormers",
+    P(
+      `  roof overhang 400 wall w1 ridge x pitch 40 eaves 1720 ceiling 1500 up pitch 37 dormer up 2000 5000 eaves 2600 pitch 10 ceiling 2400 dormer down 1000 (2000) eaves 2600 pitch 10 status new`,
+    ),
+  ],
+  ["roof dormer, no pitch", P(`  roof overhang 400 ridge x pitch 40 dormer up 2000 5000 eaves 2600`)],
+  [
+    "roof dormer before a side",
+    P(`  roof overhang 400 ridge x pitch 40 dormer up 2000 5000 eaves 2600 pitch 10 up pitch 30`),
+  ],
   ["roof verge", P(`  roof overhang 400 verge 500 wall w1 ridge x pitch 37`)],
   ["roof verge after the wall", P(`  roof overhang 400 wall w1 verge 500 ridge x pitch 37`)],
   ["roof side, no value", P(`  roof overhang 400 ridge x pitch 37 up`)],

@@ -98,6 +98,8 @@ const WHY: Record<Exclude<HeadroomOmitted, "roof-outline">, string> = {
   "out-of-range": "one of its figures falls outside the model range",
   budget: "the measurement ran out of its step budget before it",
 };
+const WHY_DORMER =
+  "a lower storey's roof reaches this floor with a dormer that rises through it, and such a roof is not carried up";
 const WHY_TWO_BELOW = "two roofs of a storey below cover the same floor in it";
 const WHY_UNLINED =
   "the roof of a storey below covers it, but no lining of that roof rises above this floor, so only the line where the roof meets the floor can be drawn";
@@ -218,7 +220,11 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
           ? [
               {
                 span: roof.span,
-                message: outlined ? "this roof has no planes" : "this roof has a nonrectangular patch",
+                message: outlined
+                  ? "this roof has no planes"
+                  : roof.dormers
+                    ? "a dormer of this roof rises through that floor"
+                    : "this roof has a nonrectangular patch",
                 ...(roof._file !== undefined ? { file: roof._file } : {}),
               },
             ]
@@ -233,7 +239,9 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
               ? whyOutlined(m, i, (s) => storeys[s]!.level)
               : m.carried && m.omitted === "overlapping-ceilings"
                 ? WHY_TWO_BELOW
-                : WHY[m.omitted as keyof typeof WHY]
+                : m.notCarried?.dormers && m.omitted === "roof-not-carried"
+                  ? WHY_DORMER
+                  : WHY[m.omitted as keyof typeof WHY]
         }`,
         code: "W_HEADROOM_NOT_DRAWN",
         hints: unlined
@@ -483,7 +491,11 @@ function carriedRidges(measured: readonly HeadroomMeasure[], rooms: readonly RRo
 /** The boxes of the ceiling linings that stay on the storey. */
 function ceilingBoxes(ir: ResolvedPlan): Box[] {
   return ir.elements.flatMap((e) =>
-    standingRoof(e) ? (e.surfaces ?? []).flatMap((s) => (s.kind === "ceiling" ? [boxOf(s.ring)] : [])) : [],
+    standingRoof(e)
+      ? [...(e.surfaces ?? []), ...(e.dormers ?? []).flatMap((d) => d.surfaces)].flatMap((s) =>
+          s.kind === "ceiling" ? [boxOf(s.ring)] : [],
+        )
+      : [],
   );
 }
 

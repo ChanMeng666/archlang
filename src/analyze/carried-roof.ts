@@ -41,6 +41,7 @@
 import type { Point } from "../ast.js";
 import { axisRectangle } from "../geometry/roof-plane.js";
 import { offsetRingOutward, standingRoof } from "../elements/roof.js";
+import { dormerTop } from "../elements/roof-dormers.js";
 import { chargeSteps, withStepMeter } from "../expr.js";
 import { RING_READS_PER_STEP } from "../geometry/polygon.js";
 import { clipToBox, ringArea2, sideCover } from "../geometry/slab-area.js";
@@ -98,8 +99,10 @@ interface Standing {
   /** How far the storey read stands above this roof's own, mm; absent on a roof of the storey itself. */
   drop?: number;
   carried?: CarriedRoof;
-  /** Rises above this floor, but cannot be represented by the rectangular strip reader. */
+  /** Rises above this floor, or has a wall dormer that does, and the rectangular strip reader cannot say how. */
   notCarried?: true;
+  /** As {@link notCarried}, whether or not the caller asked to be told: {@link aboveFloor} counts it whole, as it does hips. */
+  refused?: true;
 }
 
 /** The roofs a storey's rooms are settled by, nearest storey first: its own, then each storey's below. */
@@ -198,6 +201,10 @@ function carry(
   const lining = roof.surfaces.filter((s) => s.kind === "ceiling");
   const unlined = !lining.some((s) => s.z.some((z) => z > drop));
   const of = unlined ? roof.surfaces.filter((s) => s.kind === "roof") : lining;
+  // A dormer that stays below this floor leaves the roof above it as declared; past that its cheeks and its own slope
+  // rise through the floor, which the strips do not say.
+  if (roof.dormers) charge(16 * roof.dormers.length);
+  if (roof.dormers?.some((d) => dormerTop(d, unlined ? "roof" : "ceiling") > drop + LEVEL)) return "roof-not-carried";
   const all = boxOf(of.flatMap((s) => s.ring));
   const out: CarriedRoof = { roof, from, onto, drop, unlined, box, surfaces: [], strips: [], junctions: [], lines: [] };
   for (const { ring, z } of of) {
@@ -267,9 +274,9 @@ export function carrier(
         on.map((s) => {
           const carried = carry(s, on, j, onto, drop);
           if (carried === "roof-not-carried") {
-            if (!reportOmissions) return { ...s, drop };
+            if (!reportOmissions) return { ...s, drop, refused: true as const };
             any = true;
-            return { ...s, drop, notCarried: true as const };
+            return { ...s, drop, refused: true as const, notCarried: true as const };
           }
           any ||= carried !== undefined;
           return carried ? { ...s, drop, carried } : { ...s, drop };
@@ -407,7 +414,9 @@ function aboveFloor(r: Standing): (readonly Point[])[] {
     return [...carried.surfaces.map((s) => s.ring), ...carried.junctions.map(corners)];
   }
   if (r.wall) {
-    // Only hips are left out of the carry with something of them above the floor.
+    // Only hips, and a roof whose dormer rises through the floor, are left out of the carry with something of them
+    // above it.
+    if (r.refused) return [ring];
     if (!roof.edges) return [];
     charge(5 * roof.surfaces.length);
     return roof.surfaces.some((s) => !axisRectangle(s.ring)) ? [ring] : [];

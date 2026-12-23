@@ -54,6 +54,11 @@
  * outline's vertices, then at most five four-corner patches). A derived height over 100 m or under −100 m (terrain's
  * lower bound) is `E_HEIGHT_RANGE` at the `pitch` (a lining's own rise, at its `slope`); a clause's own refusal points at that clause; a ring stays in its corner order under a `place` frame.
  *
+ * ## Wall dormers
+ *
+ * `dormer <side> <from> <to> eaves <mm> pitch <deg> [ceiling <mm>]` after a `ridge`'s values, any number of them:
+ * `RRoof.dormers` (`src/elements/roof-dormers.ts`, `E_ROOF_DORMER`). They draw nothing, and `surfaces` stays as declared.
+ *
  * ## Faces by edge
  *
  * `roof … edges eave|verge|wall… pitch <deg> [eaves <mm>]` names each outline edge, one word
@@ -67,7 +72,7 @@
 
 import { wallPhraseOf } from "../wall-ref.js";
 import { wallClauseAt } from "../attach.js";
-import type { ExprPoint, Point, RoofEdges, RoofNode, RoofSide, RoofSlope } from "../ast.js";
+import type { ExprPoint, Point, RoofDormer, RoofEdges, RoofNode, RoofSide, RoofSlope } from "../ast.js";
 import type { Span } from "../diagnostics.js";
 import { evaluateIn } from "../evaluator.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";
@@ -76,7 +81,7 @@ import { weightWidth } from "../scene.js";
 import type { Theme } from "../theme.js";
 import type { ResolvedElement, RRoof, RRoofSurface, RWall } from "../ir.js";
 import { MAX_HEIGHT, heightRangeDiagnostic, isDrawableHeight } from "../datum.js";
-import { chargeSteps } from "../expr.js";
+import { chargeSteps, type Expr } from "../expr.js";
 import { axisRectangle } from "../geometry/roof-plane.js";
 import { wallHasArc } from "../geometry.js";
 import {
@@ -89,6 +94,7 @@ import {
 import { atDblDig, fmtMessage } from "../num-format.js";
 import { dashedPattern } from "./glyph-lib.js";
 import { ROOF_EDGE_WORDS, type RoofEdgeWord } from "../grammar/tokens.js";
+import { resolveDormers, transformDormer } from "./roof-dormers.js";
 import { canonicalHips, deriveEdgeFaces, wallCorners, type EdgeFace, type WallRuns } from "./roof-edges.js";
 import { parseWallStatus } from "./wall.js";
 
@@ -838,6 +844,7 @@ function edgesOf(ctx: ParseCtx, node: RoofNode): RoofNode | undefined {
   };
   readHeights(ctx, edges);
   readSides(ctx, edges);
+  readDormers(ctx, node);
   const other = ctx.peek();
   if (other.line === ctx.peek(-1).line && other.type === "ident" && (other.value === "ridge" || other.value === "rise"))
     ctx.fail(
@@ -860,7 +867,11 @@ export function isClause(ctx: ParseCtx, word: string): boolean {
 /** The clauses after either spelling, on its line: `ridge x|y` or `rise <side>`, then `pitch`, `eaves`, `ceiling`, `slope`, `flat`. */
 function slopeOf(ctx: ParseCtx, node: RoofNode): RoofNode {
   const gable = isClause(ctx, "ridge");
-  if (!gable && !isClause(ctx, "rise")) return node;
+  if (!gable && !isClause(ctx, "rise")) {
+    if (ctx.peek().value === "dormer" && isClause(ctx, "dormer"))
+      ctx.fail("a `dormer` stands on a gable's eave: write `ridge x|y pitch <degrees>` before it", ctx.peek());
+    return node;
+  }
   ctx.next();
   const t = ctx.peek();
   const dir = ctx.eatIdent().value as RoofSlope["dir"];
@@ -888,6 +899,7 @@ function slopeOf(ctx: ParseCtx, node: RoofNode): RoofNode {
   };
   readHeights(ctx, slope);
   readSides(ctx, slope);
+  readDormers(ctx, node);
   node.slope = slope;
   return node;
 }
@@ -936,6 +948,74 @@ function readSides(ctx: ParseCtx, slope: RoofSlope | RoofEdges): void {
     );
 }
 
+/**
+ * `dormer <side> <from> <to> eaves <mm> pitch <deg> [ceiling <mm>]`…, after the planes. `rise` and `edges` read it
+ * too, so that `resolve` can say why they take none (`E_ROOF_DORMER`). Contextual lookahead, as for the side words.
+ */
+function readDormers(ctx: ParseCtx, node: RoofNode): void {
+  const onLine = () => ctx.peek().line === ctx.peek(-1).line;
+  while (ctx.peek().value === "dormer" && isClause(ctx, "dormer")) {
+    const start = ctx.next().start;
+    if (!onLine() || !SIDES.includes(ctx.peek().value))
+      ctx.fail(
+        "`dormer` takes the side its eave is on, `up`, `down`, `left` or `right`, on the roof's line",
+        ctx.peek(),
+      );
+    const side = ctx.eatIdent().value as RoofDormer["side"];
+    const span = ctx.spanFrom(start);
+    const at = ctx.peek().start;
+    const both = (): void => {
+      if (!onLine() || isClause(ctx, "eaves") || isClause(ctx, "pitch"))
+        ctx.fail(
+          `\`dormer ${side}\` takes the two coordinates its sides stand at, then \`eaves <mm> pitch <degrees>\`; put a negative second one in brackets, \`-3000 (-1000)\``,
+          ctx.peek(),
+        );
+    };
+    both();
+    const from = ctx.parseExpr();
+    both();
+    const to = ctx.parseExpr();
+    const rangeSpan = ctx.spanFrom(at);
+    const clause = (w: "eaves" | "pitch" | "ceiling"): [Expr, Span] | undefined => {
+      if (!isClause(ctx, w)) return undefined;
+      const s = ctx.next().start;
+      const e = ctx.parseExpr();
+      return [e, ctx.spanFrom(s)];
+    };
+    const eaves = clause("eaves");
+    const pitch = eaves && clause("pitch");
+    if (!pitch)
+      ctx.fail(
+        "a `dormer`'s two coordinates are followed by `eaves <mm>`, `pitch <degrees>` and, for its lining, `ceiling <mm>`, in that order, on the roof's line",
+        ctx.peek(),
+      );
+    const ceiling = clause("ceiling");
+    node.dormers ??= [];
+    node.dormers.push({
+      side,
+      span,
+      from,
+      to,
+      rangeSpan,
+      eaves: eaves![0],
+      eavesSpan: eaves![1],
+      pitch: pitch![0],
+      pitchSpan: pitch![1],
+      ...(ceiling ? { ceiling: ceiling[0], ceilingSpan: ceiling[1] } : {}),
+    });
+  }
+  const t = ctx.peek();
+  if (
+    node.dormers &&
+    [...SIDES, "eaves", "pitch", "ceiling", "slope", "flat"].includes(t.value) &&
+    isClause(ctx, t.value)
+  )
+    ctx.fail(
+      "a `dormer` takes `eaves`, `pitch` and `ceiling` once each, in that order; the roof's own values and its side words come before the first `dormer`",
+      t,
+    );
+}
+
 /** The roof's `status existing|demolish|new`: its last clause, on its line. */
 function statusOf(ctx: ParseCtx, node: RoofNode): RoofNode {
   if (!isClause(ctx, "status")) return node;
@@ -966,7 +1046,8 @@ function resolveRoof(n: RoofNode, ctx: ResolveCtx): RRoof {
         code: "E_ROOF_SELF_INTERSECT",
         span: n.span,
       });
-    } else if (n.edges || n.slope) return { kind: "roof", id, ring, span: n.span, ...planesOf(n, id, ctx, ring) };
+    } else if (n.edges || n.slope)
+      return withDormers(n, ctx, { kind: "roof", id, ring, span: n.span, ...planesOf(n, id, ctx, ring) });
     return { kind: "roof", id, ring, span: n.span };
   }
 
@@ -1039,7 +1120,16 @@ function resolveRoof(n: RoofNode, ctx: ResolveCtx): RRoof {
     return { kind: "roof", id, ring: [], span: n.span };
   }
   const r: RRoof = { kind: "roof", id, ring, _follows: wall.id, span: n.span };
-  return n.edges || n.slope ? { ...r, ...planesOf(n, id, ctx, ring, wall, overhang, verge) } : r;
+  return n.edges || n.slope
+    ? withDormers(n, ctx, { ...r, ...planesOf(n, id, ctx, ring, wall, overhang, verge) }, wall)
+    : r;
+}
+
+/** `r` with the dormers its statement writes; as it is with none, or when its planes were refused. */
+function withDormers(n: RoofNode, ctx: ResolveCtx, r: RRoof, wall?: RWall): RRoof {
+  if (!n.dormers || !r.surfaces) return r;
+  const dormers = resolveDormers(n, r.id, ctx, r, wall);
+  return dormers.length > 0 ? { ...r, dormers } : r;
 }
 
 export const roof: ElementDef = {
@@ -1120,6 +1210,12 @@ export const roof: ElementDef = {
       doc: "The lining's own rise over run (`3/4`), after `ceiling`.",
     },
     { name: "flat", type: "number", optional: true, doc: "A flat collar ceiling's height, mm." },
+    {
+      name: "dormer",
+      type: "up|down|left|right",
+      optional: true,
+      doc: "A wall dormer on that eave of a `ridge` roof: two coordinates along it, then its own `eaves`, `pitch` and `ceiling`.",
+    },
   ],
 
   parse(ctx: ParseCtx): RoofNode {
@@ -1168,7 +1264,8 @@ export const roof: ElementDef = {
   },
 
   /** The declared planes' heights: their coordinates lie inside the outline {@link bounds} lists. */
-  measures: (r) => (r as RRoof).surfaces?.flatMap((s) => s.z) ?? [],
+  measures: (r) =>
+    [...((r as RRoof).surfaces ?? []), ...((r as RRoof).dormers ?? []).flatMap((d) => d.surfaces)].flatMap((s) => s.z),
 
   /** At most 1 primitive (the drawing budget, `MAX_DRAW_UNITS`) for its dashed outline, plus one per hip (`edges`). */
   drawCost: (r) => 1 + ((r as RRoof).hips?.length ?? 0),
@@ -1199,6 +1296,30 @@ export const roof: ElementDef = {
     // would have nowhere useful to point.
     const el = resolved as RRoof;
     const { id } = t;
+    const surface = (s: RRoofSurface): RRoofSurface => {
+      const pts = (ps: Point[]) => ps.map((p) => t.point(p)) as [Point, Point];
+      const datum = s.datum.line ? { ...s.datum, line: pts(s.datum.line) } : s.datum;
+      const ring: Point[] = pts(s.ring);
+      const xs = ring.map((p) => p.x);
+      const ys = ring.map((p) => p.y);
+      const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      const rect = [
+        [x0, y0],
+        [x1, y0],
+        [x1, y1],
+        [x0, y1],
+      ].map(([x, y]) => ring.findIndex((p) => p.x === x && p.y === y));
+      // A face of `edges` (any simple polygon) is put back the same way: clockwise on the page,
+      // its least-y (then least-x) corner first, which is a rectangle's least-x, least-y corner.
+      const order = ring.length === 4 && !rect.includes(-1) ? rect : faceOrder(ring);
+      return {
+        ...s,
+        ring: order.map((i) => ring[i]!),
+        z: order.map((i) => s.z[i]!),
+        datum,
+        ...(s.ridge ? { ridge: pts(s.ridge) } : {}),
+      };
+    };
     return {
       ...el,
       id,
@@ -1210,34 +1331,8 @@ export const roof: ElementDef = {
       // Heights are invariant; every plan point rides through the frame. A turn moves the ring's
       // start and a mirror reverses its winding, so the ring is put back in its order (least x and y
       // first, then clockwise on the page), each corner taking its height with it.
-      ...(el.surfaces
-        ? {
-            surfaces: el.surfaces.map((s) => {
-              const pts = (ps: Point[]) => ps.map((p) => t.point(p)) as [Point, Point];
-              const datum = s.datum.line ? { ...s.datum, line: pts(s.datum.line) } : s.datum;
-              const ring: Point[] = pts(s.ring);
-              const xs = ring.map((p) => p.x);
-              const ys = ring.map((p) => p.y);
-              const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-              const rect = [
-                [x0, y0],
-                [x1, y0],
-                [x1, y1],
-                [x0, y1],
-              ].map(([x, y]) => ring.findIndex((p) => p.x === x && p.y === y));
-              // A face of `edges` (any simple polygon) is put back the same way: clockwise on the page,
-              // its least-y (then least-x) corner first, which is a rectangle's least-x, least-y corner.
-              const order = ring.length === 4 && !rect.includes(-1) ? rect : faceOrder(ring);
-              return {
-                ...s,
-                ring: order.map((i) => ring[i]!),
-                z: order.map((i) => s.z[i]!),
-                datum,
-                ...(s.ridge ? { ridge: pts(s.ridge) } : {}),
-              };
-            }),
-          }
-        : {}),
+      ...(el.surfaces ? { surfaces: el.surfaces.map(surface) } : {}),
+      ...(el.dormers ? { dormers: el.dormers.map((d) => transformDormer(d, t.point, surface)) } : {}),
     };
   },
 };

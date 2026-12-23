@@ -150,6 +150,9 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   Once every storey has been measured, `openRoofs` rebuilds each pierced roof on its own
   storey, cutting the slab and boards along the wall's outer face (`roof-opened-for-chimney`).
   The preview omits flashing, fire clearance and the interior lining (`roof-lining-not-shown`).
+  A wall dormer (`RRoof.dormers`) is ledgered `roof-dormer-not-drawn`, and the main roof is built unbroken.
+  Where a dormer rises through the floor above, the core does not carry that roof up (`carriedRoofs`), so the attic
+  there is built without the roof over it.
   `RoofCuts` filters by plan extent and passes all nearby outlines together to `cutUnder` once
   per slab or board. It keeps narrow offcuts. Each mesh allows eight million units for scans,
   room and neighbour checks and squared local edge counts. A refused charge spends nothing.

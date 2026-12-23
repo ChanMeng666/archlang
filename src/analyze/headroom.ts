@@ -30,10 +30,13 @@
  * the strip the wing's wall centrelines run on in, the ceiling is the higher of the two, and a line may run
  * along the strip's side, where the wing's lining stands above the main one.
  *
+ * Under a wall dormer (`src/elements/roof-dormers.ts`) the ceiling between its cheeks is the dormer's lining up to
+ * where the main one reaches it, and a line may run along a cheek in the same way.
+ *
  * A room is measured or omitted with its reason, never given zeros: `no-lining` (no patch over it),
  * `roof-outline` (no patch over it, and a roof with no planes, of its own storey or one between, keeps a roof
  * below from being carried over it: `src/analyze/carried-roof.ts`, `settledOver`), `roof-not-carried`
- * (a nonrectangular roof patch prevents that carry), `curved-room` (a circle or
+ * (a nonrectangular roof patch, or a dormer that rises through the floor, prevents that carry), `curved-room` (a circle or
  * an arc edge), `curved-wall` (a wall with an arc near it),
  * `overlapping-ceilings` (two roofs' patches over the same floor), `out-of-range` (a figure past
  * `MODEL_RANGE_MM`) or `budget`. Floor no patch covers is `uncovered_m2`, beside the bands: `no-lining`, or
@@ -67,7 +70,7 @@ import { atDblDig, fmt2, MODEL_RANGE_MM } from "../num-format.js";
 import { r2 } from "../describe/shared.js";
 import { type CarriedRoof, carrier, type Outline, type PlanBox, type RoofLayers, settledOver } from "./carried-roof.js";
 import { area, charge, edges } from "./charged-slabs.js";
-import { joinRoofs, type RoofMeeting, type RoofSeam } from "./roof-valleys.js";
+import { dormerSeams, joinRoofs, type RoofMeeting, type RoofSeam } from "./roof-valleys.js";
 import { storeyNetAreaBands } from "./net-area-memo.js";
 import { rectOf } from "./rooms.js";
 
@@ -110,7 +113,7 @@ export interface HeadroomMeasure {
   /** On a `roof-outline` room: the outlines that settle it, nearest first, and the roofs they keep from it. */
   outlines?: readonly Outline[];
   hidden?: readonly CarriedRoof[];
-  /** Lower roof that reaches this storey but has a nonrectangular patch. */
+  /** Lower roof that reaches this storey but has a nonrectangular patch, or a dormer that rises through its floor. */
   notCarried?: RRoof;
   /** The budget ran out within reach of several refused roofs, with no single roof to name. */
   possibleRoof?: true;
@@ -398,7 +401,11 @@ function storeyOf(ir: ResolvedPlan, cap: number, layers?: RoofLayers): Storey {
   const roofs = ir.elements.filter(standingRoof);
   const lined = roofs.filter((r) => r._follows !== undefined && r.surfaces?.some((s) => s.kind === "ceiling"));
   // One lining meets no other, so a storey with fewer than two pays nothing for the valleys.
-  const { meetings, surfaces } = lined.length > 1 ? joinRoofs(roofs, ir.walls) : { meetings: [], surfaces: undefined };
+  // A dormer is read by the same join, whatever stands beside its roof.
+  const { meetings, surfaces } =
+    lined.length > 1 || roofs.some((r) => r.dormers)
+      ? joinRoofs(roofs, ir.walls)
+      : { meetings: [], surfaces: undefined };
   const joined = meetings.filter((m) => m.lining);
   const meeting = new Set(joined.flatMap((m) => [m.main, m.wing]));
   for (const e of ir.elements) {
@@ -409,7 +416,7 @@ function storeyOf(ir: ResolvedPlan, cap: number, layers?: RoofLayers): Storey {
       const byWall = roof._follows !== undefined && roof.edges !== undefined;
       if (byWall) charge(5 * (roof.surfaces?.length ?? 0));
       const polygon = meeting.has(roof) || (byWall && roof.surfaces?.some((s) => !axisRectangle(s.ring)));
-      for (const s of (meeting.has(roof) ? surfaces?.get(roof) : roof.surfaces) ?? [])
+      for (const s of (meeting.has(roof) || roof.dormers ? surfaces?.get(roof) : roof.surfaces) ?? [])
         if (s.kind === "ceiling") {
           if (byWall || polygon) charge(5 * s.ring.length);
           patches.push(patchOf(s.ring, s.z, roof, polygon ? s : undefined));
@@ -419,6 +426,8 @@ function storeyOf(ir: ResolvedPlan, cap: number, layers?: RoofLayers): Storey {
   }
   const overlaps = sharedBoxes(patches, joined);
   const seams = joined.flatMap(({ lining }) => [...lining!.valleys, ...lining!.cheeks]);
+  // Rectangles find their own seams; a roof a wing has cut is read as polygons, which do not.
+  for (const r of meeting) if (r.dormers) seams.push(...dormerSeams(r));
   if (!patches.length && !layers) return { cap, patches, overlaps, seams, cutters: [] };
   charge(ir.walls.length);
   for (const wall of ir.walls) if (followed.has(wall.id)) bearings.push(wall.points);
@@ -510,7 +519,9 @@ function sweepFace(
   const sameRoof = subs.filter(({ p }) => p.roof === patch.roof);
   // A placed component transforms each copy of a datum independently.
   const parts = sameRoof.filter(({ p }) => {
-    const line = p.face!.datum.line;
+    const { z, line } = p.face!.datum;
+    // A dormer's lining may start on the main one's own line, but never at its height.
+    if (z !== face.datum.z) return false;
     return (
       line === face.datum.line ||
       line?.every((a, i) => {
