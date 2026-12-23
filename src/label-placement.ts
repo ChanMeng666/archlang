@@ -480,9 +480,11 @@ export class BoxSums {
     }
     if (!this.grid) {
       if (pay) {
+        // A read a box to count what it fills, then what the inserts fill (card RM9.184).
+        pay(boxes.length);
         let fill = 0;
         for (const b of boxes) fill += gridSafe(b) ? cellsFilled(gridBox(b), this.cellSize()) * CELL_FILL_READS : 1;
-        pay(boxes.length + fill);
+        pay(fill);
       }
       this.grid = new GridIndex<number>(this.cell);
       for (let i = 0; i < boxes.length; i++) this.index(i);
@@ -1060,9 +1062,10 @@ function relocate(
   // Every read below is charged before it is made (card RM9.152): here the groups' nodes, read three
   // times over (their own set, their texts' boxes, the plot order's keys), and every node of the
   // drawing; each node boxed as an obstacle and each text measured is charged as it is read.
+  pay(groups.length);
   let groupNodes = 0;
   for (const g of groups) groupNodes += Math.max(0, g.to - g.from);
-  pay(3 * groupNodes + nodes.length + groups.length);
+  pay(3 * groupNodes + nodes.length);
 
   // Nodes a room contributed are not obstacles to their own room; the label text is
   // tracked as a sequentially-placed rect below, and the floor fill is what the label

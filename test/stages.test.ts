@@ -429,10 +429,17 @@ describe("intent, --graph and taste under --stage", () => {
       JSON.stringify({ roomDimensions: [{ room: "lounge", widthMm: band, clearSpanMm: band }] }),
     );
     type M = Out & { intent: Out["intent"] & { measures: Array<{ path: string }> } };
-    const paths = (s: string) =>
-      (run([plan, "--json", "--intent", brief, "--stage", s]).out as M).intent.measures.map((m) => m.path);
+    const at = (s: string) => run([plan, "--json", "--intent", brief, "--stage", s]).out as M;
+    const paths = (s: string) => at(s).intent.measures.map((m) => m.path);
     expect(paths("rooms")).toEqual(["/roomDimensions/0/widthMm"]);
     expect(paths("walls")).toEqual(["/roomDimensions/0/widthMm", "/roomDimensions/0/clearSpanMm"]);
+    // The plan has no wall, so the span cannot be measured: held back at rooms, a miss at walls.
+    const [rooms, walls] = [at("rooms"), at("walls")];
+    expect(rooms.at_stage).toMatchObject({ clean: true, intent: { satisfied: 1, total: 1 } });
+    expect(walls.at_stage).toMatchObject({ clean: false, intent: { satisfied: 1, total: 2 } });
+    expect(rooms.at_stage!.held_back - walls.at_stage!.held_back).toBe(1);
+    expect(rooms.intent.violations).toEqual([]);
+    expect(walls.intent.violations.map((v) => v.stage)).toEqual(["walls"]);
   });
 
   it("the text report always says the stage, with --intent or --graph too", () => {

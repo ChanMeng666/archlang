@@ -16,7 +16,16 @@ import { HOSTED_REFUSAL_FIXES } from "../src/hosted-fixes.js";
 import { CHECK_SCOPE, checkRequest, KNOWN_TOOLS, makeWorker } from "../src/app.js";
 import { BODY_CAP_BYTES, CHECK_PER_PERIOD, RATE_PERIOD_SECONDS, SOURCE_CAP_BYTES } from "../src/limits.js";
 import { readMe } from "../src/server.js";
-import { KEEP_SHORT, KEEP_SHORT_SOFT, MISSED_BRIEF, ROOMS_OVERLAP } from "./keep-short.js";
+import {
+  ADVISED_BRIEF,
+  KEEP_SHORT,
+  KEEP_SHORT_ADVISORY,
+  KEEP_SHORT_SOFT,
+  MISSED_BRIEF,
+  NOTES_TOO_LONG,
+  ROOMS_OVERLAP,
+  STUDY_SHUT,
+} from "./keep-short.js";
 
 // Node 18 has no global `crypto`, which the MCP transport calls (as in worker.test.ts); the scope
 // tests below call `validate` over `/mcp`.
@@ -220,20 +229,27 @@ describe("a /check report says what it does not check (card AF50)", () => {
     expect(v.next.code).toBe("W_KEEP_VIOLATED");
   }, 60_000);
 
-  it("a soft keep that does not hold: strict /check and strict validate are both clean; describe says holds: false", async () => {
-    const [validate, describeTool] = scopeOf(CHECK_SCOPE).tools as [string, string];
-    const res = await checkJson({ source: KEEP_SHORT_SOFT, strict: true });
-    const body = await res.text();
-    expect(`${body}\n`).toBe(await cliStrict(KEEP_SHORT_SOFT));
-    expect(JSON.parse(body)).toMatchObject({ ok: true, diagnostics: [] });
-    expect(res.headers.get(SCOPE)).toBe(CHECK_SCOPE);
-    const v = await callTool(validate, { source: KEEP_SHORT_SOFT, strict: true });
-    expect(v).toMatchObject({ ok: true, diagnostics: [] });
-    const d = await callTool(describeTool, { source: KEEP_SHORT_SOFT });
-    expect(d.keeps).toEqual([
-      expect.objectContaining({ keep: "min clear lounge 3600", grade: "soft", holds: false, measured_mm: 3450 }),
-    ]);
-  }, 60_000);
+  it.each([
+    ["soft", KEEP_SHORT_SOFT],
+    ["advisory", KEEP_SHORT_ADVISORY],
+  ])(
+    "a keep graded %s that does not hold: strict /check and strict validate are both clean; describe says holds: false",
+    async (grade, source) => {
+      const [validate, describeTool] = scopeOf(CHECK_SCOPE).tools as [string, string];
+      const res = await checkJson({ source, strict: true });
+      const body = await res.text();
+      expect(`${body}\n`).toBe(await cliStrict(source));
+      expect(JSON.parse(body)).toMatchObject({ ok: true, diagnostics: [] });
+      expect(res.headers.get(SCOPE)).toBe(CHECK_SCOPE);
+      const v = await callTool(validate, { source, strict: true });
+      expect(v).toMatchObject({ ok: true, diagnostics: [] });
+      const d = await callTool(describeTool, { source });
+      expect(d.keeps).toEqual([
+        expect.objectContaining({ keep: "min clear lounge 3600", grade, holds: false, measured_mm: 3450 }),
+      ]);
+    },
+    60_000,
+  );
 
   it("what only compiling raises: strict /check is clean on two overlapping rooms, strict validate reports W_ROOM_OVERLAP", async () => {
     const res = await checkJson({ source: ROOMS_OVERLAP, strict: true });
@@ -245,6 +261,29 @@ describe("a /check report says what it does not check (card AF50)", () => {
     const v = await callTool(scopeOf(CHECK_SCOPE).tools[0]!, { source: ROOMS_OVERLAP, strict: true });
     expect(v.ok).toBe(false);
     expect(codes(v as never)).toEqual(["W_ROOM_OVERLAP"]);
+  }, 60_000);
+
+  it("what only drawing refuses: strict /check is clean on notes past the lines a drawing holds, validate reports E_DRAWING_LIMIT", async () => {
+    const res = await checkJson({ source: NOTES_TOO_LONG, strict: true });
+    const body = await res.text();
+    expect(`${body}\n`).toBe(await cliStrict(NOTES_TOO_LONG));
+    expect(JSON.parse(body)).toMatchObject({ ok: true, diagnostics: [] });
+    expect(res.headers.get(SCOPE)).toBe(CHECK_SCOPE);
+    const v = await callTool(scopeOf(CHECK_SCOPE).tools[0]!, { source: NOTES_TOO_LONG, strict: true });
+    expect(v.ok).toBe(false);
+    expect(codes(v as never)).toEqual(["E_DRAWING_LIMIT"]);
+  }, 60_000);
+
+  it("a missing door between two rooms and a room out of reach only advise: validate says ok and lists both", async () => {
+    const v = await callTool(scopeOf(CHECK_SCOPE).tools[0]!, { source: STUDY_SHUT, intent: ADVISED_BRIEF });
+    expect(v.ok).toBe(true);
+    expect(v.intent.ok).toBe(true);
+    expect(v.intent.violations.map((x: { code: string; gate: boolean }) => [x.code, x.gate])).toEqual([
+      ["E_INTENT_NOT_ADJACENT", false],
+      ["E_INTENT_UNREACHABLE", false],
+    ]);
+    // The text that sends a reader to `validate` says so.
+    expect(readMe("https://mcp.test")).toContain("so read `intent.violations` as well");
   }, 60_000);
 
   it("the header's scope is the code's: compile, keep and intent are left out, and the named tools check them", async () => {
