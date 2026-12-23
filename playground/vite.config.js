@@ -11,7 +11,7 @@ const CORE_DOOR = resolve(__dirname, "src/compiler.ts").replace(/\\/g, "/");
 // imports (src/compile-path.ts, card RM0.7f: compile, THEMES). Not
 // every file under dist/: the chunks only the rest of `index.js` reaches (`finish`, `repair`,
 // `lint`, `toDxf`, `planToJson`, `validateIntent`, `completion`, …; split again by
-// src/first-use-path.ts, card EB.2, so the header actions' share loads apart from edit mode's),
+// src/first-use-path.ts, card EB.2, so a copied prompt's share loads apart from edit mode's),
 // `cli/review.js` (the Checks overlay's
 // review sheet, card P6) and the chunk holding its code are reached only by lazy imports, so they
 // stay out of the `compiler` chunk and land in the lazy chunks that use them.
@@ -31,16 +31,21 @@ const DESCRIBE_FILES = describeFiles(
 const DESCRIBE_DOOR = resolve(__dirname, "src/describe-core.ts").replace(/\\/g, "/");
 const isDescribe = (id) =>
   id === DESCRIBE_DOOR || (id.startsWith(CORE_DIST) && DESCRIBE_FILES.has(id.slice(CORE_DIST.length)));
-// The built core's files the first use loads beyond those two (scripts/core-files.mjs, card
-// 3.18): the chunks `first-use-path.js` imports (src/first-use-path.ts: `diagnosticToJson`, which the
-// header actions import statically), in one `first-use` chunk. What the actions run only on a press
-// (press-core.ts) is no such file, nor, since card 3.19b, the compile worker's `lint`.
+// The built core's files a copied prompt reads beyond those two (scripts/core-files.mjs, card
+// 3.18): the chunks `first-use-path.js` imports (src/first-use-path.ts: `diagnosticToJson` and the
+// catalogue's fix column), with the playground's door to them (src/fix-text.ts), in one `fix-text`
+// chunk. Until card RM9.447 the header actions imported it statically and it was the `first-use`
+// chunk; they now load it after the first render, so no first use waits for it
+// (firstUsePathBudget). What the actions run only on a press (press-core.ts) is no such file, nor,
+// since card 3.19b, the compile worker's `lint`.
 const FIRST_USE_FILES = firstUseFiles(
   (rel) => readFileSync(CORE_DIST + rel, "utf8"),
   (rel) => existsSync(CORE_DIST + rel),
   new Set([...CORE_FILES, ...DESCRIBE_FILES]),
 );
-const isFirstUse = (id) => id.startsWith(CORE_DIST) && FIRST_USE_FILES.has(id.slice(CORE_DIST.length));
+const FIX_TEXT_DOOR = resolve(__dirname, "src/fix-text.ts").replace(/\\/g, "/");
+const isFixText = (id) =>
+  id === FIX_TEXT_DOOR || (id.startsWith(CORE_DIST) && FIRST_USE_FILES.has(id.slice(CORE_DIST.length)));
 // `lint`'s built files beyond those (card 3.19b: the chunks `lint-path.js` imports,
 // src/lint-path.ts) and the playground's door to them (src/lint-core.ts), in one `lint` chunk: edit
 // mode imports the door statically, and the compile worker imports that chunk by its own URL
@@ -150,7 +155,7 @@ export default defineConfig({
       // the core's shared chunk any chunk uses), ~57 KB gzip on the path every first compile loads.
       // This file is no core file (scripts/core-files.mjs), so it lands in the lazy chunk that
       // needs it. The fix column `diagnosticToJson` reads (`src/error-catalog-fixes.ts`) is in
-      // neither: since card 3.19 it rides the `first-use` chunk, off the compiler chunk.
+      // neither: it rides the `fix-text` chunk, which no first use waits for (card RM9.447).
       // e2e/startup-chunks.baseline.json measures the paths.
       "archlang/error-catalog": resolve(__dirname, "../dist/error-catalog.js"),
       // The compiler door's build entry (src/compile-path.ts, card 3.19): `compileWithoutErrorCard`,
@@ -211,7 +216,7 @@ export default defineConfig({
         // and a Rolldown upgrade or a new shared dependency may move it again. What holds it is
         // the startup gate (playground/e2e/preview3d.spec.ts, "startup chunks"), which walks the
         // static imports from both pages and fails when jsPDF or another lazy chunk is reached.
-        // `first-use` (card 3.18) is the core the header actions load beyond the compiler
+        // `fix-text` (cards 3.18, RM9.447) is what a copied prompt reads beyond the compiler
         // (FIRST_USE_FILES above); `lint` (card 3.19b) is `lint()` and its door, which edit mode,
         // the Checks overlay, the press-only core and the compile worker share (LINT_FILES above).
         codeSplitting: {
@@ -220,7 +225,7 @@ export default defineConfig({
             { name: "jspdf", test: /node_modules[\\/]jspdf[\\/]/ },
             { name: "compiler", test: (id) => isCompiler(id.replace(/\\/g, "/")) },
             { name: "describe", test: (id) => isDescribe(id.replace(/\\/g, "/")) },
-            { name: "first-use", test: (id) => isFirstUse(id.replace(/\\/g, "/")) },
+            { name: "fix-text", test: (id) => isFixText(id.replace(/\\/g, "/")) },
             { name: "lint", test: (id) => isLint(id.replace(/\\/g, "/")) },
           ],
         },

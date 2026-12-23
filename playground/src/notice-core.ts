@@ -21,6 +21,8 @@ export const COPY_FAILED = {
   link: "Couldn't copy the link — it is in the address bar",
   drawing: "Couldn't copy — use Download instead",
   prompt: "Couldn't copy the prompt — click the page and try again",
+  promptNotLoaded:
+    "Couldn't copy the prompt: its fix texts did not load. Check the connection and press again, or reload the page",
   snippet: "Couldn't copy — select the text and copy it",
 } as const;
 

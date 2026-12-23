@@ -1998,11 +1998,11 @@ type Marked = Window & { __preview3d?: Handle & { __old?: boolean } };
  *   without the describe chunk.
  * - `firstUsePathBudget` (card RM0.7f): that compiler path and the header actions with what they
  *   import, the JS a first use has loaded before its first render (main.ts `up` awaits the actions
- *   first, and the idle import warms them). The actions' chunk imports the core's `first-use`
- *   chunk (`diagnosticToJson`, split out of the compiler chunk; since card 3.18 finish, repair,
- *   format and the DXF/TXT exports load on a press, and since card 3.19b the compile worker's
- *   `lint` with edit mode, not here), so
- *   this is the gate a leak into that chunk trips, as `compilerPathBudget` did before the split.
+ *   first, and the idle import warms them). The actions' chunk imports no core chunk beyond those: since
+ *   card 3.18 finish, repair, format and the DXF/TXT exports load on a press, since card 3.19b the
+ *   compile worker's `lint` with edit mode, and since card RM9.447 the fix texts a copied prompt
+ *   quotes (`diagnosticToJson`, the `fix-text` chunk) after the first render. A leak of any of them
+ *   back onto the path trips this gate, as it tripped `compilerPathBudget` before the split.
  *   A hard ceiling, set the same way.
  * - `growthBudget` (20,000 B): that compiler path, against the baseline. The 3D
  *   chunk is ~150,500 B gzip (three.js and the package, measured at A8), so a leak of even an eighth
@@ -2155,6 +2155,13 @@ test.describe("startup chunks", () => {
       for (const file of firstUseOrBooted)
         expect(holds(file), `${file} carries ${fn}'s code ("${sentinel}"), which only a press loads`).toBe(false);
     }
+    // Card RM9.447: the fix texts a copied prompt quotes load after the first render (actions.ts
+    // `loadFixText`), through the actions' other dynamic import, off the first use's path and in no
+    // boot import. Edit mode's panels import the same chunk.
+    const fixText = one(/^fix-text-[\w-]+\.js$/, "one fix-text chunk");
+    expect(imports(actionsChunk, DYNAMIC), "the header actions import fix-text.js dynamically").toContain(fixText);
+    expect(firstUsePath, "the fix texts are not on the first use's path").not.toContain(fixText);
+    expect(booted, "the fix texts are loaded by no boot import").not.toContain(fixText);
     // Card 3.19b: `lint` (the compile job's, which only the editor asks for) is the `lint` chunk,
     // which edit mode imports statically and which no boot import or first use reaches: the job
     // imports it by its URL (lint-core.ts `LINT_URL`) for the editor's first request, so not even a
@@ -2216,8 +2223,8 @@ test.describe("startup chunks", () => {
     // Card 3.19: compile()'s error card (its renderer, and the catalogue's fix column it prints) is
     // on neither the compiler path nor the embed path: the compiler door's `compile` draws no card
     // and the embed loads it through its dynamic import of error-card.js on a broken plan. The fix
-    // column rides the first use's path (diagnosticToJson, Copy for LLM); the card's renderer does
-    // not. Each sentinel is checked in its source first, and found in what error-card.js reaches.
+    // column is not on the first use's path either (card RM9.447: fix-text.js, for a copied prompt),
+    // nor is the card's renderer. Each sentinel is checked in its source first, and found in what error-card.js reaches.
     const errorCard = one(/^error-card-[\w-]+\.js$/, "one error-card chunk");
     const embedChunk = embedPath.find((f) => /^assets\/embed-[\w-]+\.js$/.test(f)) as string;
     expect(imports(embedChunk, DYNAMIC), "the embed imports error-card.js dynamically").toContain(errorCard);
@@ -2231,7 +2238,8 @@ test.describe("startup chunks", () => {
       ["src/describe.ts", "this build has no reader of", reach([workerChunk]), embedPath],
       ["src/analyze/gross-area.ts", "exterior-ring-subdivided", reach([workerChunk]), embedPath],
       ["src/backends/error-svg.ts", "could not render", cardReach, firstUseAndEmbed],
-      ["src/error-catalog-fixes.ts", "alongside `units`/`north`", cardReach, [...compilerPath, ...embedPath]],
+      ["src/error-catalog-fixes.ts", "alongside `units`/`north`", cardReach, firstUseAndEmbed],
+      ["src/error-catalog-fixes.ts", "alongside `units`/`north`", reach([fixText]), firstUseAndEmbed],
       // RM9.447: the deprecated axonometric (`compile()`'s `view`), which no page asks for.
       ["src/view/iso.ts", "plan-oblique axonometric", pressReach, firstUseAndEmbed],
       ["src/lint/rules/circulation-facts.ts", "the bottleneck is the", lintReach, firstUseAndEmbed],
