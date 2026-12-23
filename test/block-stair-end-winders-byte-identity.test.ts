@@ -47,7 +47,7 @@ const BASELINE: [string, string][] = [
   ["78121ce7f68f9a8fff844f0c369160855971c9e9dec82f60d8195f6ccac71658", "examples/knob-flat.arch"],
   ["280a574d745a0740d87b2510e3238504aea87d8ecc750981ceed3d44eca70b44", "examples/laneway-house.arch"],
   ["d14896a61e680552837bd3f818930faf57fbe462dd8eef32cb6c68cad0e2e5e4", "examples/library.arch"],
-  ["576019fb694e0f1179d86e7df05040471fe1d5b69063690a9b4c546ebc52245e", "examples/materials.arch"],
+  ["84ed2b03da481fe3ef881dedd8a5c8996f4b3bf8a3a6418e77f1b626fdb3bc53", "examples/materials.arch"], // RM9.424: the corner of two walls is mitred (was 576019fb)
   ["4533ff6cff3dab15d558c785314f3b72bccc72a9f49e37b5dcaab815ce5ce6b6", "examples/museum-wing.arch"],
   ["c6dbf64c3a35e4021c173e5a10e875cb9abdc6319bb2d1cd297bdde36a6a3794", "examples/museum-wings.arch"],
   ["65efe54e8fc184e91b697802cfcb2e493e8af25f78002ee8449dcc2eb3af16b3", "examples/museum.arch"],

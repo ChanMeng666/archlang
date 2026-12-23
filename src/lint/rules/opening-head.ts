@@ -967,8 +967,8 @@ function remedy(
   const whose = dormer ? "dormer" : "roof";
   // Lowest at an end of the width, as a gable's are, on the face where the plane is lower.
   const least = slopes.map((s) => Math.min(...ends.map((q) => s.from + s.rise * s.run(q))));
-  // A dormer's lining level at the collar has no slope of its own: its `ceiling` is what stops at the collar.
-  const slope = dormer && least.length === 0 ? Number.NEGATIVE_INFINITY : Math.min(...least);
+  // A lining level at the collar all over has no slope of its own: its `ceiling` is what stops at the collar.
+  const slope = least.length === 0 ? Number.NEGATIVE_INFINITY : Math.min(...least);
   const to = Math.ceil(head - VERTEX_EPS);
   // Where a gable's sides start at heights of their own, the clause to raise is named by its value: that holds
   // in a placed plan too, whose `up` may stand on another side of this page.

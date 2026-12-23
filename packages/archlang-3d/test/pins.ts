@@ -115,7 +115,7 @@ export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
   "knob-flat.arch": "f8855f0e7088d2e1bc895cfb9ef6094faa8da1f87f0f4dbea970f772c641c2a0",
   "laneway-house.arch": "12ef84dd515e8b0db179943b6f7431f16c28d8aea444d34984d1aa391699d62d",
   "library.arch": "db67f3e659a180cee99d2e37617ab3f3227322f8b6ed67ace62326c0d3040c4d",
-  "materials.arch": "3260808167ecfcf019b2a3999a8da1ae9348aef8c9a84d494d566515aa06904a",
+  "materials.arch": "94ff41ba4130e889f97a3a162020925fdb9306082306cbb13119d60988a16ff1", // RM9.424: the corner of two walls is mitred (was 32608081)
   "museum-wing.arch": "a9143e0a7950b7e2fc4fee74c0d7e29ddf2f99ada0f55d4e64802c44d0c9f83c",
   "museum-wings.arch": "895de6b8c64c1783ed8a03ee4a144663bdb9de6c790f0b011b307ad575177c58",
   "museum.arch": "28614f5fd5bd9c86a035eb7f0758fb548cb18e1cc828cf46c9f4ffd0b21e4ee3",
@@ -172,7 +172,7 @@ export const NO_STEPS_MESHES: Readonly<Record<string, string>> = {
   "knob-flat.arch": "b7392222eb2fc5c9cdbc567c2f746d3345c7647fad96537fc601fe7ab2e026e1",
   "laneway-house.arch": "e78858b1b5866495f7a0a54ef132c44e3a416768abb0a150f05851c13001e89d",
   "library.arch": "956c323748e0c6464aa16a0e9ffcab2bbaa3b57070de6b4220d8aea036a9ef09",
-  "materials.arch": "7921cee7ab045a83183b224f8834e7714d4bb37ae8351d392a931634d09aadb5",
+  "materials.arch": "f6726d3cf0479e35d4b7c78cec08b1188f8699944126d9dc0f9c14a731a94128", // RM9.424: the corner of two walls is mitred (was 7921cee7)
   "museum-wing.arch": "8f34648eacd50c21e9e2152bfb1ca55a3532bdcea15324285c1324f9a603c4ac",
   "museum-wings.arch": "9ccc2f318828ac41ad7cc0db763da44390ae5b893bcb30532ecd9a92c24d4165",
   "museum.arch": "d21a2d5bbfbc67ecf0c48c3061603986f21c61f02d25dc7c1c4d51ba82503fd3",

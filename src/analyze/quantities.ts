@@ -8,9 +8,9 @@
  *   its arc length; a closed run includes its closing segment).
  * - `length_face_mm`: the length of the OUTLINE of the storey's wall solid: the union of every
  *   wall's band (`wallBand()`, the solid the drawing draws before openings are cut: faces at ±
- *   half the thickness, square caps at a free end, mitred joints, true arcs). Both sides of a wall
- *   count, an exposed end cap counts, and a stretch of face inside another wall's solid (a
- *   partition's end in an exterior wall, the overlap of two caps at a corner) does not. Openings
+ *   half the thickness, square caps at a free end, mitred joints and corners of two straight walls,
+ *   true arcs). Both sides of a wall count, an exposed end cap counts, and a stretch of face inside
+ *   another wall's solid (a partition's end in an exterior wall, an overlap at a corner) does not. Openings
  *   do not shorten a face. Each piece of the outline is credited to the wall whose band edge it
  *   lies on; where two walls' edges coincide, to the wall first in `ir.walls` (source) order.
  * - `perimeter_centreline_mm`: the room's own shape's perimeter (a rectangle, a polygon's ring, a

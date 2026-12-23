@@ -53,7 +53,7 @@ const BASELINE: [string, string][] = [
   ["971f1173f28b12efdb16c7c05564f35f7c50e6a6d26c6f08f9680781e2f596e0", "examples/knob-flat.arch"],
   ["69c717a3a90d4a9724fd68714961a3f8ee195811cd14602cc98398234f72bcd8", "examples/laneway-house.arch"],
   ["9dbead9196e9411d2b2bd9680d7ceb76649502008ddce339d0c12729728fe3a4", "examples/library.arch"], // RM9.367: remove duplicate R8000 and φ16000 (was dcc2cbe0)
-  ["346d7bc09796337d469bb230929f0e385e5b97a18a95c2a0c6ea26017b464bb0", "examples/materials.arch"],
+  ["f767bb9933e9f509a7f4558e304e62e39bcf1fe5c9a0ccf63893635830650d96", "examples/materials.arch"], // RM9.424: the corner of two walls is mitred (was 346d7bc0)
   ["65d55eba364491af7f25d6e2b1d5ec04b9ca698168566b3784ec2c1a238a7a4a", "examples/museum-wing.arch"],
   ["1b2c23603b9586a11ae251e1eca24089b511e756da4af3ea5f8d25791d7c109e", "examples/museum-wings.arch"],
   ["2e07883602444af7574435591d14585498fceb03896c37f8e052ceb86859ff03", "examples/museum.arch"],
@@ -81,7 +81,7 @@ const BASELINE: [string, string][] = [
   ["35f0bbb73c4ee6c2c3e030c22c6dac09a37dd2a1237fc43fdca44a2f8b37b0db", "inline:mono"],
   ["17f31151fa4260c566052116a7da9d866fba4dd17e123a8d426b4ecf67c35e0e", "inline:edges"],
   ["d03bc482c95f0ee825c2654e1ebb38356dc5b2a534092a79a4a47a1e883cd76a", "inline:refused-kneewall"],
-  ["5375457db27789cbc2005780e7c27a62e0169bd9bb589e08d712edfe14369561", "inline:refused-collar"],
+  ["87845ec0804fe613a259c85994fb486b7365eaa44a06eea0cf569c9fe8d906ce", "inline:refused-collar"], // RM9.464 (was 5375457d): only the refusal's sentence moved, "must lie above `ceiling`" to "must lie no lower than `ceiling`"; swapping it back gives 5375457d
   ["ed45a12bdec98083c3e9190d1c29afa2aec4ebc3f88e6ba40b867befc5159557", "inline:side-words-as-names"],
   ["62e37296fc0a9e427e6ec4ba31e2a29f548fd53e98f31a77937fb761a7d6fd69", "inline:up-reassigned-after-roof"],
   ["011252d393a7111811e1b8af6c89f7f686507d2ed49e0ca3f8037d77e243e1b4", "inline:verge-called-after-roof"],

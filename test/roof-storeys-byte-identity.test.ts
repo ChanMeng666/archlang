@@ -82,7 +82,7 @@ const BASELINE: [string, string][] = [
   ["examples/lib/furniture.arch", "adf16d60e17d76d76f092f95fb24dab4b7ba5ebaa977ed32bcc3a8eaddc7e05b"],
   // RM9.299: fridge redrawn (was 9814b7cb)
   ["examples/library.arch", "d14896a61e680552837bd3f818930faf57fbe462dd8eef32cb6c68cad0e2e5e4"], // RM9.367: remove duplicate R8000 and φ16000 (was 505c9984)
-  ["examples/materials.arch", "576019fb694e0f1179d86e7df05040471fe1d5b69063690a9b4c546ebc52245e"],
+  ["examples/materials.arch", "84ed2b03da481fe3ef881dedd8a5c8996f4b3bf8a3a6418e77f1b626fdb3bc53"], // RM9.424: the corner of two walls is mitred (was 576019fb)
   ["examples/museum-wing.arch", "4533ff6cff3dab15d558c785314f3b72bccc72a9f49e37b5dcaab815ce5ce6b6"],
   ["examples/museum-wings.arch", "6ba8e1e8ad2ef611284a39f7948f23ec877b64d7281c7b5a52c7032eef3c6820"],
   ["examples/museum.arch", "65efe54e8fc184e91b697802cfcb2e493e8af25f78002ee8449dcc2eb3af16b3"],
@@ -198,7 +198,7 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/zones-wings.arch", "765e742eb1654f83f553e480944b676eca5a4ca9e758d683bdeb68deb125a2ed"],
   ["test/recovery-corpus/attached.arch", "d337c30863b6fa49153709bd8040af20ae9c909454d99f27a3466440d57c505d"],
   ["test/recovery-corpus/clinic.arch", "ec668c04ae35258788c0374c32ffe3378cf2688a2d819815c79b5705e0df695e"],
-  ["test/recovery-corpus/materials.arch", "a87f36ff20507dfda80cf6fe5e93a00fe59e00be1be8d81bf40eeac19e5a793c"],
+  ["test/recovery-corpus/materials.arch", "7faad0c010c9a59cdaa463183661f13b30425edcc8b399bf2d3ab755cbfa775d"], // RM9.424: the corner of two walls is mitred (was a87f36ff)
   ["test/recovery-corpus/parametric.arch", "d79c84a2c4f12e11aa44d7a8be88a11329d9d5f17bb1175b8eb05b98f874baaf"],
   // RM9.299: fridge redrawn (was f33d2325)
   ["test/recovery-corpus/studio.arch", "cf29579b2e7c1212501d8e8765f49abf930b43321a4400904123757423fdae24"], // RM9.438: lint gains W_FURN_CLEARANCE (was 1c832c85)
@@ -257,7 +257,7 @@ const BASELINE: [string, string][] = [
   ["inline:constructed-section-degrees", "5edfd2f9ac33799ce7c78984e720e53d37fac31c1dcf90aaeba90e260c573cab"],
   ["inline:polygon-rise", "321584850150ada8672e5634e725127ba0825e09394dfac6c300cc87c2975b0d"],
   ["inline:refused-kneewall", "e42925fafe67d24d77fe60eb9f149459003911b100afd678a46a97fe1ac75c03"],
-  ["inline:refused-collar", "813f48b59d98b2f38bd11921d8edc1abef31ae5763819115d84e94c9c9f2c675"],
+  ["inline:refused-collar", "6fcc4f13f1acefdf0d0d24f697718e269a94c9ef97d0cd887cfca47031633f83"], // RM9.464 (was 813f48b5): only the refusal's sentence moved, "must lie above `ceiling`" to "must lie no lower than `ceiling`"; swapping it back gives 813f48b5
   ["inline:slope-as-names", "d7b3d475cc4449e680a2a4ac9943cb4730cd1e6da1ca1b44002fe6b985142d82"],
   ["inline:slope-reassigned-after-roof", "8ad06fdabb16d1baed81561d579c39c587e371c5607bf7a4427d4466d55a4f9a"],
   ["inline:slope-called-after-roof", "b6fa7ba4895953097cf59afe2b48756f208a8413dea8b05afcef2546c12c640e"],
@@ -290,7 +290,7 @@ const CLEAR_HEIGHT: [string, string][] = [
   // RM9.200 wide rule: each room with no lining on a storey with no measured headroom is named (was 0781dd05)
   ["inline:polygon-rise", "5b5402831650568b3d2eb937c09a0d25ac28e0d5b3133f275e52848dd8dec9ad"],
   ["inline:refused-kneewall", "b7adaa6550e5a51e8c3a270a07e5e21d1beeed66d6a44d4b12995b2952b41f41"],
-  ["inline:refused-collar", "3d9daee19c698638272440f149baef2852482b16b9a8cc11e959338859d6de24"],
+  ["inline:refused-collar", "8cd4bd7797884cafb00118d5aec5c89dfea5cf9e6cd715f3c14156ea56289910"], // RM9.464 (was 3d9daee1): only the refusal's sentence moved, "must lie above `ceiling`" to "must lie no lower than `ceiling`"; swapping it back gives 3d9daee1
   ["inline:slope-as-names", "5b0eff456a420d9bbcb1635582ed22edbb2ca7d82b6fdb78ae8828cc6369d240"],
   ["inline:slope-reassigned-after-roof", "2aedd364b81842d3f7b81fe1d98873632adf911cbf0a110c9f37080d8848dd3a"],
   ["inline:slope-called-after-roof", "595a3e1587ba0466e0dc460e089ae785c10d6453b775759f3d0889c52f21aa7a"],

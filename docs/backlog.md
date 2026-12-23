@@ -40,7 +40,6 @@ is to be started until its question is answered; the entry named holds the evide
 | M.9 | Should grid snap and `fmt2` round half away from zero, so a mirror image snaps alike? It moves output. |
 | M.14 | Should a roof's acute corner be bevelled or miter-limited, and at what limit? |
 | SR.45 | Export `evaluateIn` from the public surface, so a third-party element reading `ctx.evaluate` can apply the wrapper rule? It changes the public surface (ADR 0018). |
-| FS.4 | At an L corner or wall-end junction of unequal walls, who owns the step: should the thicker wall's cap stop at the thinner wall's face? It moves `materials`; decide after FS.1 lands. |
 
 ---
 
@@ -382,7 +381,8 @@ wall end lands inside the continuous run of one other wall (not at its endpoint)
 is clipped at the other wall's far face (an offset line, or a concentric arc on a curved run), so an
 off-centre, angled or curved T stands proud nowhere; for a square T on the centreline that equals a
 cap of the smaller half-thickness. Only the wall whose run holds the end counts. Free ends, L
-corners, collinear thickness changes and junctions of several wall ends keep ADR 0027's cap (FS.4).
+corners, collinear thickness changes and junctions of several wall ends kept ADR 0027's cap (FS.4, which has
+since given two-end L corners a mitre).
 Over the 38 examples only `townhouse` has such a joint (`spine` 200 mm on `w_back` 100 mm, once a
 storey). Every consumer of `wallBand` (net area, quantities, the wall's `bounds()`, the facade, the
 joinery and the 3D preview reading it) gets the same clipped solid. Every other example stays
@@ -393,24 +393,16 @@ consequence, the two "square cap at a free end" notes in `docs/analysis.md`, and
 under Changed in `CHANGELOG.md`. A compiler change, not a small card: `v3.md` §3 stage 1b core lane,
 after 1.70.0.
 
-### FS.4 · Thicker walls stand proud at L corners and wall-end junctions — `decision`
+### FS.4 · Thicker walls stand proud in line and where three or more ends meet — `note`
 
-RM-D299 keeps these joins out of FS.1. Reopen with a measured corner, its intended outline and the effect on area.
+Decided by RM-D390 (2026-12-23) on the three corners measured in #2058: where exactly two straight wall
+ends meet, the corner is the one a bent wall has, and the thicker wall owns what the mitre leaves over
+(ADR 0027, "Corners of two walls"; `src/geometry/corners.ts`; `test/wall-corners.test.ts`). `materials`'
+300 mm `w_north` no longer stands 50 mm and 35 mm proud of `w_west` and `w_east`.
 
-The [external join experiment](https://github.com/LB-Mike/archlang/commit/f8b6be8a0ab5c28861a6de628eac3e3cee2bd6ed)
-changed the SVGs of classroom-block, hillside-villa, materials, remodel and townhouse.
-Use these cases to distinguish T clipping from free ends, angled corners and ownership of
-overlapping areas. Compare a bend with two joined walls, including DXF, demolition outlines
-and work bounds. The experiment changes free ends and skips curved junctions. RM-D143
-governs FS.1.
-
-RM-D143 left these out of FS.1. At an L corner of unequal walls, at a collinear thickness change and
-where several wall ends meet, a thicker wall's square cap stands past the thinner wall's face:
-`materials`' `p_spine` (150 mm) at (12000,5800) pokes 25 mm into `r_wc` past `p_wc_n` and leaves a
-25 × 75 mm nib past `p_wc_w` into `r_shop`; its 300 mm `w_north` stands 50 mm and 35 mm proud of
-`w_west` (200 mm) and `w_east` (230 mm) on the outside at its two corners. Unlike a T there is no
-single wall to clip against, so first decide who owns the step (often the thicker wall really does
-run on, as at an outside corner). Moves `materials` and possibly more; decide after FS.1 lands.
+Unchanged by the same ruling: free ends, T joins (FS.1), thickness changes in line, curved ends and
+junctions of three or more ends. `materials`' `p_spine` (150 mm) at (12000,5800) is one of the last: it
+still pokes 25 mm into `r_wc` past `p_wc_n` and leaves a 25 × 75 mm nib past `p_wc_w` into `r_shop`.
 
 ### FS.2 · A door casing's inner edge line stipples where it meets the lining — `todo`
 

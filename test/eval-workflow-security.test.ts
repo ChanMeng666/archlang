@@ -16,7 +16,7 @@ describe.each(WORKFLOWS)("%s protects the paid API key", (file, evalStepName) =>
 
   it("accepts only owner dispatches from main", () => {
     expect(yml).toMatch(
-      /\n  [a-z0-9-]+:\n    name: [^\n]+\n    if: \$\{\{ github\.ref == 'refs\/heads\/main' && github\.actor == github\.repository_owner \}\}\n/,
+      /\n {2}[a-z0-9-]+:\n {4}name: [^\n]+\n {4}if: \$\{\{ github\.ref == 'refs\/heads\/main' && github\.actor == github\.repository_owner \}\}\n/,
     );
     expect(yml).toContain("    environment: eval\n");
     expect(yml).toMatch(

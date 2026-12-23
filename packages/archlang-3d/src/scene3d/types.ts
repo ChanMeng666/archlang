@@ -413,9 +413,10 @@ export interface CarriedRoof {
   /** For a `polygon`, the areas of `Level.undrawn` it lies over but does not shape, by index. */
   outlinedAreas?: number[];
   /**
-   * The roof's planes as the plan declares them, heights as in its own storey: written when a wing joined to it
+   * The roof's planes as this storey reads them, heights as in its own storey: written when a wing joined to it
    * (`valley`) is not carried onto this storey too. Its own `planes` are open there, under the wing's roof, which
-   * nothing on this storey would otherwise stop at (card RM9.314).
+   * nothing on this storey would otherwise stop at (card RM9.314). They stay open at the wings that are carried here,
+   * and under its wall dormers where those are built (card RM9.430); else they are as declared.
    */
   planes?: RoofPlane[];
 }

@@ -39,7 +39,9 @@
   A building with more dormers than the geometry budget allows, or a core without `dormeredSurfaces`, shows the main
   roof unbroken, and the ledger says why (`roof-dormer-not-drawn`). An attic whose floor a dormer rises through has
   the lower storey's roof over it (card RM9.463): its walls end under the dormer between the dormer's sides and under
-  the main roof beside it, and no flat roof is assumed there. A plan without the clause builds the same output as before.
+  the main roof beside it, and no flat roof is assumed there. A side on the line of a wing's eaves is closed between
+  the two roofs whichever is the higher, and no board stands in a chimney's flue. A plan without the clause builds the
+  same output as before.
 - Where only one side of a gable leaves its `eaves` to the storey's height (card RM9.207), the roof plan's note says which
   side of the sheet that is, and the ledger's `eaves_mm` row (`roof-eaves-storey-height`) has the value
   `{ side, height_mm }`. A roof that writes no `eaves` at all has the number.
@@ -78,8 +80,9 @@
 - Each `roof_window` opens the roof in the 3D preview, with a 40 mm frame and a pane in the slope (#1608). The
   GLB names them `roof:<id>:frame` and `roof:<id>:glass`. Both hide and show with the roof. The replay page
   shows the opening and its frame without the glass. The frame's size is a default
-  (`roof-window-frame-default`); a window too small for it, one that overlaps another and one a
-  chimney passes through are not built (`roof-window-omitted`). A plan without a roof window builds the same
+  (`roof-window-frame-default`); a window too small for it, one that overlaps another, one a chimney passes
+  through or ends in, and any in a roof that could not be cut are not built (`roof-window-omitted`). Where a window
+  gives way to a chimney, one that overlapped only that window is built. A plan without a roof window builds the same
   Mesh3D and GLB as before.
 - `--doors plan` opens doors that slide as the plan draws them, at their `open` (half open where the plan
   writes none; card RM9.145, issue #1605). A `barn` leaf parks on its `swing` face of the wall beside the
@@ -112,13 +115,17 @@
   `part-under-storey-above-not-cut`), once a storey for each. A demolished wall has the row too (card RM9.440). The
   boards of a wing's cheeks are cut within the same limit. Two edges that lie across each other's extent are counted
   in full, crossing or not.
+- A long fence over a `deck` of many corners, on a plan with a `ground` or a `terrain`, reads only the edges beside each
+  post, picket and rail (card RM9.440). What is built is the same.
 - Laying a storey's slab out of its rooms has a limit of its own (`MAX_SLAB_REGION_WORK`, card RM9.440), and each piece
   of a room reads only what overlaps it. Two rooms with 300 teeth of different depths took a minute and a half; one
   such room with two large rooms over it took more than three minutes. Each takes about a second, and so
   does a room with 600 teeth beside 2,000 small triangular ones, which took more than three minutes. The first room
   past the limit and those after it are added whole, and their rows (`slab-room-unsplit`) say so.
 - Where two walls of the storey above that are not equally thick meet over a corner, or a thick one ends on a thin
-  one, the thicker wall below no longer sends a thin post up to the roof beside them (card RM9.440).
+  one, the thicker wall below no longer sends a thin post up to the roof beside them (card RM9.440). The same holds at
+  corners that are not square, where equally thick walls left such posts too, up to about 170 degrees. Only what is left
+  at a corner the walls below turn as well stays down: a wall that runs on, ends or turns away there goes up as before.
 - A gable or another wall under a slope that rises past a flat roof beside it no longer stands in that roof's slab: the
   slab stops at the wall's face, and the ledger says so (`wall-through-roof`, card RM9.440).
 - A demolished wall only partly under the storey above goes up to the roof past it, as a wall that stays does (card
@@ -147,10 +154,12 @@
   planes are the core's own (`roofValleys`; an older core leaves each roof as declared): the wing runs on to the
   main roof, the main roof is open between the valleys, and the walls at the junction and a door in them follow the
   wing. A 25 mm board closes the main roof's end under the wing's eaves (`roof-cheek-board-default`); over a main
-  wall that ends lower, the wall line is closed as far as the wing's own wall. Where the storey above stands in the way, the
+  wall that ends lower, the wall line is closed as far as the wing's own wall, at the house's corner and up to the
+  valley too. Where the storey above stands in the way, the
   boards stop at its slab and go on from it beside its walls. The roof plan draws the valleys as
   thin solid lines and no longer says the meeting is not declared. The ledger lists each valley
-  (`roof-valley-from-planes`), and Scene3D v1 names the new edges `valley` and `cheek` in `RoofPlane.edges`. A plan
+  (`roof-valley-from-planes`); a chimney of an attic the wing is not carried up to opens the wing's roof where it comes
+  out there, not the main one's that is open under it (card RM9.440). Scene3D v1 names the new edges `valley` and `cheek` in `RoofPlane.edges`. A plan
   without such a wing builds the same Mesh3D and GLB as before. A wing as high as the main ridge is still drawn as
   declared. A roof window that reaches past the wing's eaves line or a valley is left out and listed
   (`roof-window-under-wing-omitted`). A roof plan with six or more wings on one side of a house can pass the limit
@@ -192,9 +201,13 @@
   The part under the storey above is unchanged.
 - A stair along a wall no longer gets a balustrade because the wall has a window there (#2068). A window with
   wall under it closes the side as the wall does; a door, a passage and a window down to the floor leave it
-  open, unless the tread there is already at the opening's head. In a wall whose written height the tread has
-  reached, any opening leaves it open. The ledger says how a window beside each flight or landing was read
-  (`stair-side-beside-opening`).
+  open, unless the tread there is already at the opening's head. The ledger says how a window beside each flight or
+  landing was read (`stair-side-beside-opening`).
+- A wall that ends below the tread beside it, a low one or one the roof cuts, no longer counts as a wall there, with an
+  opening or without: that side gets its balustrade (card RM9.440). A free stretch of a flight's side is still judged
+  once, at its middle tread, so a wall that ends between that tread and the top ones leaves the top ones without. A wall
+  whose written `height` is the storey's stands beside the last treads as any other wall does. Beside a winder landing
+  each tread is judged at its own height.
 - A roof plan can now draw the gable over 20 low cellar walls from #1734 within the existing work limit.
   It skips visibility comparisons for wall tops proved hidden under one slope. A refusal, whether in the
   geometry or while placing labels, names lower storeys and walls with an explicit `height` when either

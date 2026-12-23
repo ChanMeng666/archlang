@@ -408,6 +408,13 @@
     {"id":"RM-D405","question":"夜间密钥扫描把 `packages/archlang-3d/test/pins.ts:99` 当成密钥，能不能在 `.gitleaksignore` 里放行（TR45，#2159）","ruling":"所有者决定（2026-12-24）：","section":"§6.160","anchor":"rm-d405","supersedes":[],"supersededBy":[]},
     {"id":"RM-D406","question":"七张公开示例图里有洁具或水槽正前方被挡住，要不要改图并加新提示（RM9.438，#2160）；改了就要更新一批锁定值","ruling":"所有者决定（2026-12-24）：","section":"§6.160","anchor":"rm-d406","supersedes":[],"supersededBy":[]},
     {"id":"RM-D407","question":"坡屋面在剖面与立面里怎样画（设计稿第 1、2、5 问，#2185）；单坡翼部的衬面接不上主屋时要不要改读数（#2182）","ruling":"受托（协调会话，2026-12-24；依据 RM-D400）：","section":"§6.160","anchor":"rm-d407","supersedes":[],"supersededBy":[]},
-    {"id":"RM-D408","question":"块式楼梯结束在带 `winders` 的平台上时，怎样写它转向哪边（ST.4，#2204；补充 RM-D38）","ruling":"受托（协调会话，2026-12-24；依据 RM-D400）：","section":"§6.160","anchor":"rm-d408","supersedes":[],"supersededBy":[]}
+    {"id":"RM-D408","question":"块式楼梯结束在带 `winders` 的平台上时，怎样写它转向哪边（ST.4，#2204；补充 RM-D38）","ruling":"受托（协调会话，2026-12-24；依据 RM-D400）：","section":"§6.160","anchor":"rm-d408","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D409","question":"接下来还派不派卡","ruling":"所有者决定：","section":"§6.161","anchor":"rm-d409","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D410","question":"柱子算不算洁具正前方的障碍物（RM9.377，#2175）","ruling":"所有者同意：算。","section":"§6.161","anchor":"rm-d410","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D411","question":"剖面画出屋面后，三张示例的锁定结果能否移动（RM9.451–453）","ruling":"所有者同意：","section":"§6.161","anchor":"rm-d411","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D412","question":"剖面里要不要画室内吊顶（设计稿第 4 问）","ruling":"所有者同意：画成一条细线。","section":"§6.161","anchor":"rm-d412","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D413","question":"文档站取不到脚本的 404 会被浏览器保存一年（RM9.459）","ruling":"所有者同意：","section":"§6.161","anchor":"rm-d413","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D414","question":"MCP 要不要加“改一间房宽度”的工具，工具说明的字节上限抬多少（AF13，#2219）","ruling":"所有者同意加。","section":"§6.161","anchor":"rm-d414","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D415","question":"`strip` 里的房间补上漏报的依赖后，六行锁定摘要能否更新（RM9.458，#2231）","ruling":"所有者同意：","section":"§6.161","anchor":"rm-d415","supersedes":[],"supersededBy":[]}
   ]
 }

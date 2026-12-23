@@ -93,7 +93,7 @@ describe("W_BOUNDARY_NO_WALL's enclosure-budget skip names what spent the budget
   for i in 0..20 { wall partition thickness 10 { (i * 113, -9000) (i * 113 + 1, -9000) } }
   wall partition thickness 10 { (0, -20000) (6000, -20000) }
 `;
-      const src = tiny + overlappingRows(n).replace(/^plan "A" \{\n  units mm\n/, "");
+      const src = tiny + overlappingRows(n).replace(/^plan "A" \{\n {2}units mm\n/, "");
       const real = run(src, 0);
       expect(real.steps).toBe(MAX_EVAL_STEPS);
       expect(real.caps).toEqual(["room-pairs"]);

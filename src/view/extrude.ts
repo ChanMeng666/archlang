@@ -27,8 +27,9 @@
  * same height — which is every plan that writes no `height` clause — has exactly one
  * subset and therefore one seamless solid, with its courtyards and its door and window
  * holes already cut. A plan that mixes heights gets one solid per height, and those
- * solids are NOT trimmed against each other: where a wall of one height meets a wall of
- * another, each runs to its own centreline and the two interpenetrate. The centroid-keyed
+ * solids are NOT trimmed against each other. Where exactly two straight wall ends meet, each
+ * stops on the corner's own face (ADR 0027), so at an oblique corner they touch and do not
+ * overlap; at a right angle, a T, or a junction of three or more ends the two interpenetrate. The centroid-keyed
  * painter can then draw the nearer-by-centroid solid over a face that really hides it, so
  * a mixed-height joint is drawn wrongly (`docs/backlog.md` V.1).
  *

@@ -1029,7 +1029,10 @@ line drawn inside a neighbouring wall's solid. It is closed-form and zero-depend
 there is no geometry engine to install, and nothing you install can change the drawing.
 Where two walls of different thickness share a centreline, the thicker one owns the
 overlap — a thin partition drawn along a thick shell disappears into it rather than
-drawing its own faces inside the poché.
+drawing its own faces inside the poché. Where exactly two straight wall ends meet, the
+corner is the one a single bent wall has, whatever the two thicknesses: outer face to outer
+face and inner to inner, bevelled where the corner is very sharp. Any other wall end is
+square, half the wall's thickness past its last point.
 
 **Materials** select the hatch pattern: `poche` (default), `concrete`, `brick`,
 `insulation`, `tile`, `none`. An unknown material warns and uses the default.
@@ -2995,7 +2998,8 @@ roof polygon (x,y) … (ridge x|y | rise up|down|left|right) pitch <deg> [eaves 
   lining must stay under the roof plane, which is checked at the kneewall and at its highest
   point (the ridge, a mono-pitch's high inner face, or where it meets `flat`), and it must
   reach `flat` at least 1 mm in from the kneewall. `flat` adds a
-  level collar ceiling where the lining reaches that height. A `ceiling` needs the walls of
+  level collar ceiling where the lining reaches that height. With `flat` equal to `ceiling`
+  (`ceiling 2240 flat 2240`) the ceiling is level over the whole storey, and `slope` is refused. A `ceiling` needs the walls of
   `roof overhang`; a `polygon` roof, such as an entrance canopy, is an exterior plane only and
   covers no room.
 

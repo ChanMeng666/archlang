@@ -6,10 +6,12 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, type Mesh3D, type RoofEdge, type Scene3D, validateScene3D } from "../src/index.js";
-import { boardsOf, cheekBoards, type StoreyOver } from "../src/mesh/roof.js";
+import { where } from "../src/mesh/extrude.js";
+import { boardsOf, cheekBoards, heightOf, type StoreyOver } from "../src/mesh/roof.js";
 import { SlabCuts } from "../src/mesh/slab-cuts.js";
 import { checkShells } from "../src/node.js";
 import { facing, heightAt, inside, type V3 } from "./probe.js";
+import { measureRoof } from "./roof-opening-probe.js";
 
 const mode = vi.hoisted(() => ({ old: false }));
 /** The cut to refuse, counted from 0, how many were asked for, and the most corners of a polygon that was cut. */
@@ -328,6 +330,132 @@ describe("the first review's cases", () => {
     };
     // At most three passes, each reading the ring at most twice for each of its edges' two ends.
     for (const n of [3, 30, 200]) expect(comb(n), String(n)).toBeLessThan(3 * 5);
+  });
+
+  it("over a low main wall it is closed at the house's own corner too, and up to the valley", () => {
+    // Card RM9.440. The house starts between the wing's eaves line and the wing's wall, or its valley ends in the wall.
+    const TILT = 36.86989764584402;
+    for (const [x0, half, eaves, pitch] of [
+      [3700, 200, 2600, 22],
+      [3700, 100, 2600, 22],
+      [3700, 200, 1500, 22],
+      [0, 200, 1450, 40],
+      [3600, 100, 1450, 40],
+    ] as const)
+      for (const height of [1250, 1800])
+        for (const [turn, mirror] of [
+          [0, 1],
+          [0, -1],
+          [TILT, 1],
+        ] as const) {
+          const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
+          const p = (x: number, y: number) => [mirror * x * c - y * s, mirror * x * s + y * c] as const;
+          const ring = (...of: Array<[number, number]>) =>
+            of.map(([x, y]) => `(${p(x, y).map((v) => +v.toFixed(1))})`).join(" ");
+          const { scene, mesh } = built(
+            plan(
+              `wall id=main exterior thickness ${2 * half} height ${height} { ${ring([x0, 4000], [13000, 4000], [13000, 11000], [x0, 11000])} close }`,
+              `wall id=wing exterior thickness ${2 * half} { ${ring([4000, 0], [9000, 0], [9000, 4000], [4000, 4000])} close }`,
+              "roof overhang 400 wall main edges eave verge eave verge pitch 37 eaves 1250",
+              `roof overhang 350 wall wing edges verge eave verge eave pitch ${pitch} eaves ${eaves}`,
+            ),
+          );
+          const planes = scene.levels[0]!.roofs.flatMap((r) => r.planes ?? []);
+          expect(planes.flatMap((q) => q.edges).filter((w) => w === "valley")).toHaveLength(4);
+          const solids = roofAndWalls(mesh);
+          const under = (x: number, y: number): number =>
+            Math.max(
+              ...planes
+                .filter((q) => where(p(x, y).map((v) => v * 1000) as [number, number], q.ring) === true)
+                .map((q) => heightOf(q.ring, q.z)(p(x, y).map((v) => v * 1000) as [number, number]) / 1000 - 150),
+            );
+          const [out, west] = [4000 - half, Math.max(4000 - half - 320, x0 - half + 5)];
+          for (const x of [...range(west, out - 5, 53), ...range(9000 + half + 5, 9000 + half + 320, 53)])
+            for (const z of range(height + 5, under(x, out + 4) - 5, 37))
+              expect(
+                range(out + 4, 3995 + half, half / 8).some((y) => solids.some((q) => inside(q, at(...p(x, y), z)))),
+                `${[x0, half, eaves, height, turn, mirror]}: ${x},${z}`,
+              ).toBe(true);
+        }
+  });
+
+  it("no board under a wing's eaves stands in the flue of a chimney of the storey above", () => {
+    // Card RM9.440. The stack stands across the wing's eaves line at x 5340.
+    for (const [t, height] of [
+      [100, 3000],
+      [140, 3000],
+      [100, 2600],
+    ] as const)
+      for (const mirror of [1, -1]) {
+        const p = (...of: Array<[number, number]>) => of.map(([x, y]) => `(${mirror * x},${y})`).join(" ");
+        const { mesh } = built(`plan "House" { units mm
+          level 2 "Upper" height 2570 slab 250 {
+            wall id=main exterior thickness 420 { ${p([0, 4400], [11500, 4400], [11500, 11940], [0, 11940])} close }
+            wall id=wing exterior thickness 420 { ${p([5900, 0], [11500, 0], [11500, 4400], [5900, 4400])} close }
+            room id=rest at (${mirror > 0 ? 0 : -11500},4400) size 11500x7540
+            room id=bed at (${mirror > 0 ? 5900 : -11500},0) size 5600x4400
+            roof overhang 400 wall main ridge x pitch 37 eaves 1250
+            roof overhang 350 wall wing ridge y pitch 10 eaves 3400
+          }
+          level 3 "Attic" height 2100 slab 220 {
+            wall id=ch partition thickness ${t} height ${height} { ${p([5090, 6250], [5590, 6250], [5590, 6750], [5090, 6750])} close }
+            room id=attic at (${mirror > 0 ? 0 : -11500},6200) size 11500x3940
+          }
+        }`);
+        const boards = mesh.nodes.filter((n) => n.part === "cheek").flatMap((n) => n.shells);
+        expect(boards.length).toBeGreaterThan(0);
+        for (const x of [5328, 5352])
+          for (const z of range(2620, 2570 + height, 40))
+            expect(
+              boards.some((q) => inside(q, at(mirror * x, 6500, z))),
+              `${t}, ${height}, ${mirror}: ${x}, ${z}`,
+            ).toBe(false);
+      }
+  });
+
+  it("a chimney of an attic the wing is not carried up to opens the roof that is built there", () => {
+    const attic = (wing: string, x: number, y: number, height: number, t: number) => `plan "House" {
+  units mm
+  level 2 "Upper" height 2570 slab 250 {
+    wall id=main exterior thickness 420 { (0,4400) (11500,4400) (11500,11940) (0,11940) close }
+    wall id=wing exterior thickness 420 { (5900,0) (11500,0) (11500,4400) (5900,4400) close }
+    room id=rest at (0,4400) size 11500x7540
+    room id=bed at (5900,0) size 5600x4400
+    roof overhang 400 wall main ridge x pitch 37 eaves 1250
+    roof overhang 350 wall wing ${wing} pitch 20 eaves 2550
+  }
+  level 3 "Attic" height 2100 slab 220 {
+    wall id=ch partition thickness ${t} height ${height} { (${x - 250},${y - 250}) (${x + 250},${y - 250}) (${x + 250},${y + 250}) (${x - 250},${y + 250}) close }
+    room id=attic at (0,6200) size 11500x3940
+  }
+}`;
+    const slabs = (m: Mesh3D) => m.nodes.filter((n) => n.kind === "roof").map((n) => [n.key, n.shells]);
+    const named = (m: Mesh3D) => m.assumptions.filter((a) => /^roof-(opened|chimney)/.test(a.rule)).map((a) => a.id);
+    // Under the wing's slopes, on its valleys, and clear of it.
+    for (const [x, y, roofs] of [
+      [8700, 6400, ["roof_2"]],
+      [7000, 5600, ["roof_2"]],
+      [7000, 6300, ["roof_1", "roof_2"]],
+      [10400, 6300, ["roof_1", "roof_2"]],
+      [3000, 7000, ["roof_1"]],
+    ] as const)
+      for (const [height, t] of [
+        [3300, 100],
+        [5000, 160],
+      ] as const) {
+        const { mesh } = built(attic("edges eave eave verge eave", x, y, height, t));
+        const carried = built(attic("ridge y", x, y, height, t)).mesh;
+        expect(named(mesh), `${x},${y}`).toEqual(named(carried));
+        expect(named(mesh), `${x},${y}`).toEqual(roofs);
+        const roof = measureRoof(mesh);
+        for (const [dx, dy] of [
+          [0, 0],
+          [240, 240],
+          [-240, -240],
+        ] as const)
+          expect(roof.hit(x + dx, y + dy), `${x + dx},${y + dy}`).toBeUndefined();
+        if (roofs.length === 1 && x === 3000) expect(slabs(mesh).length).toBe(slabs(carried).length);
+      }
   });
 
   it("where one of two wings is carried up, the attic reads the main roof open under that one only", () => {

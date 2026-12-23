@@ -85,7 +85,7 @@ const BASELINE: [string, string][] = [
   ["69c717a3a90d4a9724fd68714961a3f8ee195811cd14602cc98398234f72bcd8", "examples/laneway-house.arch"],
   // RM9.299: fridge redrawn (was 0dd9f903)
   ["9dbead9196e9411d2b2bd9680d7ceb76649502008ddce339d0c12729728fe3a4", "examples/library.arch"], // RM9.367: remove duplicate R8000 and φ16000 (was dcc2cbe0)
-  ["346d7bc09796337d469bb230929f0e385e5b97a18a95c2a0c6ea26017b464bb0", "examples/materials.arch"],
+  ["f767bb9933e9f509a7f4558e304e62e39bcf1fe5c9a0ccf63893635830650d96", "examples/materials.arch"], // RM9.424: the corner of two walls is mitred (was 346d7bc0)
   ["65d55eba364491af7f25d6e2b1d5ec04b9ca698168566b3784ec2c1a238a7a4a", "examples/museum-wing.arch"],
   ["1b2c23603b9586a11ae251e1eca24089b511e756da4af3ea5f8d25791d7c109e", "examples/museum-wings.arch"],
   ["2e07883602444af7574435591d14585498fceb03896c37f8e052ceb86859ff03", "examples/museum.arch"],
@@ -119,7 +119,7 @@ const BASELINE: [string, string][] = [
   ["85a6220999fb6da97511601b62cb3a6ac5e543dbb5ff5818bce96577577274f4", "inline:constructed-section-degrees"],
   ["a33462122fc95170a0048cea6599df25f5c5865eb6446731b9454e1559f1f8bd", "inline:polygon-rise"],
   ["ef60a0034b485753dc9dbf21938cc812be062f6ccd87990cb211b17095818121", "inline:refused-kneewall"],
-  ["c65688b9a96814c9304f1c4a52ee07c80c92cf048c9836d4385fb267d09a77f1", "inline:refused-collar"],
+  ["235d0e24e763edcc296bdd145ab8d1a2dadb4295f161379f2aa0af691d6f23f8", "inline:refused-collar"], // RM9.464 (was c65688b9): only the refusal's sentence moved, "must lie above `ceiling`" to "must lie no lower than `ceiling`"; swapping it back gives c65688b9
   ["4d80a5c0024005a8da623d3e28cc9163b352e65d34e82ebb6f28102041598b9d", "inline:slope-as-names"],
   ["627e6b71b45c6e48f52d35e0cd00b50f95517daf7d7d6f0c582811ad55ded06c", "inline:slope-reassigned-after-roof"],
   ["8bf7ef47a96dde877cf515ec3d1802e5e228d25dd7a125b0241eaa69d3264d34", "inline:slope-called-after-roof"],
