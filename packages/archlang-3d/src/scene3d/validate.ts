@@ -219,7 +219,7 @@ const level = object(
     carried: array(
       object(
         { level: integer, roof: index, drop: slabUm, box: array(integer, 4, 4) },
-        { outlinedRooms: array(id, 1), planes: roofPlanes },
+        { polygon: oneOf(true), outlinedRooms: array(id, 1), planes: roofPlanes },
       ),
       1,
     ),

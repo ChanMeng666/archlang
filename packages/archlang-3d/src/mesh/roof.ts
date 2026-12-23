@@ -72,9 +72,9 @@ interface Rooms {
 /**
  * `built`: where the storey reads other planes than the roof is built with (`CarriedRoof.planes`), what is built
  * there, lowered: the roof itself, and the wings joined to it that the core does not carry. `level`: the storey a
- * carried roof is written on.
+ * carried roof is written on. `polygon`: a carried `roof polygon` (`CarriedRoof.polygon`).
  */
-export type Overhead = Roof & { rooms?: Rooms; built?: Roof[]; level?: number };
+export type Overhead = Roof & { rooms?: Rooms; built?: Roof[]; level?: number; polygon?: true };
 
 const valleysOf = (r: Roof): string[] =>
   (r.planes ?? []).flatMap((p) =>
@@ -105,12 +105,12 @@ export function roofsOver(lv: Level, levels: readonly Level[]): Overhead[] {
         !lv.carried?.some((d) => d.level === c.level && d.roof === k) && valleysOf(o).some((key) => seams.has(key)),
     );
     const built = c.planes ? { built: [r, ...wings].map((o) => ({ ...o, planes: lower(o.planes ?? []) })) } : {};
-    const { level } = c;
-    if (!c.outlinedRooms) return [{ ...r, planes, level, ...built }];
+    const from = { level: c.level, ...(c.polygon ? { polygon: c.polygon } : {}) };
+    if (!c.outlinedRooms) return [{ ...r, planes, ...from, ...built }];
     const ids = new Set(c.outlinedRooms);
     const outlined = lv.floors.filter((f) => ids.has(f.id)).map((f) => f.polygon);
     const other = lv.floors.filter((f) => !ids.has(f.id)).map((f) => f.polygon);
-    return [{ ...r, planes, level, ...built, rooms: { outlined, other } }];
+    return [{ ...r, planes, ...from, ...built, rooms: { outlined, other } }];
   });
   return [...lv.roofs, ...carried];
 }

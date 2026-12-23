@@ -38,6 +38,7 @@ import { inRing, measureJoints, type MixedHeightJoint, type Point, wallOwnership
 import { roofJoints } from "../walls/roof-joints.js";
 import { DormerAllowance, dormerRows, dormersOmitted, NO_PLANES } from "./dormers.js";
 import { groundLevelsOf, groundZOf } from "./ground.js";
+import { carryPolygons, type WrittenRoofs } from "./polygon-carry.js";
 import { planesUnder, roofOf } from "./roof.js";
 import type { Dormered, RoofValleys } from "./roof-valleys.js";
 import { fits } from "./validate.js";
@@ -137,6 +138,11 @@ export interface BuildOptions {
    * `Level.carried`. Omitted: none is, as on a core too old to say. `adaptPlan` fills it.
    */
   carried?: readonly CarriedRoofFact[];
+  /**
+   * What the parsed plan says of its roofs (card RM9.420), for a `roof polygon` with planes over a storey above.
+   * Omitted: none acts there. `adaptPlan` fills it.
+   */
+  writtenRoofs?: WrittenRoofs;
   /**
    * Per storey, the core's `roofValleys` (card RM9.314): where a wing's roof meets the main one, and both roofs'
    * planes as the meeting leaves them. Omitted: every roof is as declared. `adaptPlan` fills it.
@@ -873,6 +879,11 @@ export function assembleScene(
     else onto.carried = [record];
     carriedOf.set(record, c);
   }
+  if (opts.writtenRoofs)
+    carryPolygons(levels, standing, opts.writtenRoofs, (record, roof, from, onto) => {
+      const { drop, box } = record;
+      carriedOf.set(record, { roof, from, onto, drop, box });
+    });
   // A roof's dormers are built all together or not at all, whichever storeys read them.
   const withDormers = new Set<RRoof>();
   standing.forEach((roofs, i) => {

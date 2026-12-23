@@ -131,6 +131,13 @@ counts. Without any wall the roof lies at the storey height. `assumptions` says 
 (`roof-flat-height`). A taller wall goes through a flat roof, and a closed chimney opens it.
 When at least one roof has planes and the roofs together cover less than half the footprint, the assumed
 flat roof covers the footprint outside those planes and stays over walls that keep the storey height.
+A roof whose eaves are on one storey also shapes the storeys above that it rises past: their walls without a
+`height` end at its underside, and no flat roof is assumed under it. A `roof polygon` does so inside its
+outline when it has planes (`pitch` with `ridge`, `rise` or `edges`), covers at least one whole room of the
+storey above that no nearer roof covers, and every storey from its own up to the one below that room has a written
+`height`. Rooms beside it keep their assumed flat roof. A flat canopy, a porch or a polygon over half of a room leaves
+the storey above as it is. `assumptions` says which roof was read (`roof-over-storey-above`) and which was not
+(`roof-over-storey-above-not-read`). The core's clear heights read a `roof overhang` alone.
 Under a declared plane, including one carried from below, the flat roof leaves rooms, walls cut by the
 slope and walls with a written height clear. Any other part with no written roof and no storey over it
 is drawn open, and the sheet names its storey. The sheet omits whatever stands between a raised floor

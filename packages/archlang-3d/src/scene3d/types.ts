@@ -344,8 +344,8 @@ export interface Roof {
 
 /**
  * A pitched roof of a storey below that is this storey's roof too (card RM9.77): the core's
- * record of a roof carried onto the storey above its own (`carriedRoofs`, the clear-height reading's), never
- * worked out here. The roof's planes are its own storey's (`Level.roofs`), lowered by `drop` to stand over
+ * record of a roof carried onto the storey above its own (`carriedRoofs`, the clear-height reading's), or a `roof
+ * polygon` over a whole room of this storey, which the core does not carry (`polygon`, card RM9.420). The roof's planes are its own storey's (`Level.roofs`), lowered by `drop` to stand over
  * this storey's floor.
  */
 export interface CarriedRoof {
@@ -355,9 +355,14 @@ export interface CarriedRoof {
   roof: number;
   /** How far the roof's heights are lowered: this storey's elevation above the roof's own storey's. */
   drop: Um;
-  /** The centreline box of the wall ring the roof covers, `[x0, y0, x1, y1]`. */
+  /** The centreline box of the wall ring the roof covers, `[x0, y0, x1, y1]`; the outline's own for a `polygon`. */
   box: [Um, Um, Um, Um];
-  /** Rooms on this storey where an outline keeps this roof out, by floor id. */
+  /**
+   * The roof is a `roof polygon` (card RM9.420): it acts inside its outline alone, and a room of the top storey that
+   * no roof covers keeps the assumed flat roof.
+   */
+  polygon?: true;
+  /** Rooms on this storey where an outline, or for a `polygon` any nearer roof, keeps this roof out, by floor id. */
   outlinedRooms?: string[];
   /**
    * The roof's planes as the plan declares them, heights as in its own storey: written when a wing joined to it
@@ -418,8 +423,8 @@ export interface Level {
   /** In statement order, absent when the level has none. */
   roofWindows?: RoofWindow[];
   /**
-   * The roofs of storeys below that rise past this storey's floor and cover it (card RM9.77), in the core's
-   * order, nearest storey's first. Absent when the core carries no roof onto it, or is too old to say.
+   * The roofs of storeys below that rise past this storey's floor and cover it (card RM9.77), nearest storey's
+   * first, then as written. Absent when there is none, or the core is too old to say.
    */
   carried?: CarriedRoof[];
   /**

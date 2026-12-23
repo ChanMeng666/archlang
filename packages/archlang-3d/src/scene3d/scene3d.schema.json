@@ -301,7 +301,7 @@
         "carried": {
           "type": "array",
           "minItems": 1,
-          "description": "The pitched roofs of storeys below that rise past this storey's floor and cover it, as the core carries them: the storey that writes each (level), its index in that storey's roofs, how far its heights are lowered (drop) and the centreline box of the wall ring it covers. Absent when the core carries none onto this storey.",
+          "description": "The pitched roofs of storeys below that rise past this storey's floor and cover it, as the core carries them, or a roof polygon over a whole room of it: the storey that writes each (level), its index in that storey's roofs, how far its heights are lowered (drop) and the centreline box of the wall ring it covers, or the polygon's own box. Absent when there is none.",
           "items": {
             "$ref": "#/$defs/carriedRoof"
           }
@@ -330,6 +330,10 @@
         "drop": {
           "type": "integer",
           "exclusiveMinimum": 0
+        },
+        "polygon": {
+          "const": true,
+          "description": "The roof is a roof polygon: it acts inside its outline alone, and a room of the top storey that no roof covers keeps the assumed flat roof."
         },
         "outlinedRooms": {
           "type": "array",
