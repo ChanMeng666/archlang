@@ -4,6 +4,7 @@
  *
  * Every `.arch` file of the repository with more than one storey that builds, SHA-256 of both together with
  * `PIN_TOOL` for the versions. Taken with this test's own digest from `src/` at 8b8982b13, which has none of the card.
+ * The plans edited since were taken again from `src/` at 63aee0b12, which has none of it either.
  *
  * An edited plan: take its value again from the code before the change. An intended change of the mesh: first check
  * that the old code still gives these, name the plans that moved and why, then take them from the new code. A new plan
@@ -26,7 +27,7 @@ const BEFORE: Readonly<Record<string, string>> = {
   "examples/showcase/row-houses.arch": "bb091cbb90525811cb3ec3495b93dba86b7009475e19e92fb35fdc8f0e992188",
   "examples/townhouse.arch": "5663672ebd32c36f5f0eccc032fa5996f523ae7130c4307a620989becd5a1393",
   "examples/turning-stair.arch": "8da1da96857b35c12500b2dbe2eb961f6262f4bf7cc09682605fbe736fae4984",
-  "examples/two-storey.arch": "038b159ec81fb8502d79a0423eb0221e3a52f3afb37aa375eeb6c395b986c1ac",
+  "examples/two-storey.arch": "8bbbd0f34dcd5dc6ba84aa8c4f13d0408f85ff8bb8ae27ad019f1a15d46ebe2c",
   "test/check-set/cross-jurisdiction/uk-stair-pitch.arch":
     "47a30d52b70a1cfdaac99fcb9ea622580992bf339ee2e5c44d8f99c0d65d7842",
   "test/check-set/cross-jurisdiction/uk-stair-pitch.clean.arch":
@@ -77,9 +78,9 @@ const BEFORE: Readonly<Record<string, string>> = {
   "test/main-entrance-fixtures/q7-basement.arch": "0b701c075103a978a78bed7045e9bee08791bfbac90958e7c08c66f31c850742",
   "test/recovery-corpus/two-storey.arch": "02d1ede204231880a3eaa5d795947a54bcf1d5c641923e6f83c1571a3c53daa2",
   "test/stair-facts-fixtures/haus_winders.arch": "3d6432868d252315194079795978d9b2498e62bf0118a843cddd512b88f80057",
-  "test/taste-corpus/r20-bath-off-the-stack.arch": "8c249557996174918e9ca7bc00bc4d6d82df8eccc6348a24de8996c002a1d2cd",
+  "test/taste-corpus/r20-bath-off-the-stack.arch": "9572ef94cccc166a088992f49bb507ec9a8e88fc734c868e8e8775810d005451",
   "test/taste-corpus/r20-bath-off-the-stack.good.arch":
-    "bc308a339313ccdd8e879ecd47e617170a9e86ef1a76ca4cc1a1085d19347df6",
+    "f02159bc9d93ff0c04c47f5a529e2ee63ce90138b6e7f9722ed85b70f0df1204",
   "test/title-block/h15-215-west-gwinnett.arch": "56bae054af43fb6e227970c88529bb06be08ba6793f15716323429ecd1e2b52e",
   "packages/archlang-3d/test/fixtures/outdoor/site-edges.arch":
     "098e83a7127fc2d78b1971cf6b38f617bf634ce57b3bda497954aed6ccb016f9",
