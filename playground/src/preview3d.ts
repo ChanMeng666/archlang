@@ -62,7 +62,8 @@
 import { parse } from "archlang";
 import { catalogue } from "./inspect-data.js";
 import { inspectionDock, type InspectLinks } from "./inspect3d.js";
-import { compile, describe, describeLevel } from "./compiler.js";
+import { compile } from "./compiler.js";
+import { describe, describeLevel } from "./describe-core.js";
 import { storeysOf, viewMesh } from "@chanmeng666/archlang-3d";
 import {
   mountReplay,

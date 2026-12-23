@@ -73,7 +73,7 @@ import "./styles/chrome.css";
 import "./styles/editor.css";
 import "./styles/panels.css";
 
-type Core = typeof import("./compiler.js");
+type Core = typeof import("./describe-core.js");
 /** The example sources, and the playground-only samples (samples.ts) the gallery offers after them. */
 type Examples = typeof import("./examples.js") & { samples: typeof import("./samples.js") };
 
@@ -82,10 +82,13 @@ type Examples = typeof import("./examples.js") & { samples: typeof import("./sam
 let coreP: Promise<Core> | undefined;
 let examplesP: Promise<Examples> | undefined;
 const loadCore = (): Promise<Core> =>
-  (coreP ??= import("./compiler.js").catch((err: unknown) => {
-    coreP = undefined;
-    throw err;
-  }));
+  (coreP ??= Promise.all([import("./describe-core.js"), import("./compiler.js")]).then(
+    ([describes]) => describes,
+    (err: unknown) => {
+      coreP = undefined;
+      throw err;
+    },
+  ));
 const loadExamples = (): Promise<Examples> =>
   (examplesP ??= Promise.all([import("./examples.js"), import("./samples.js")]).then(
     ([examples, samples]) => ({ ...examples, samples }),
@@ -94,7 +97,7 @@ const loadExamples = (): Promise<Examples> =>
       throw err;
     },
   ));
-/** The compiler, once loaded. Nothing compiles before it. */
+/** `describe()`'s door, once it and the compiler have loaded (card RM9.285). Nothing compiles before. */
 let core: Core | undefined;
 /**
  * The compile job and the worker that runs it (compile-worker.ts, card MP6): loaded with the
