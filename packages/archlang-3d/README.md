@@ -84,7 +84,8 @@ and assumptions still describe the whole build, so `--strict` also refuses for a
 storey. `-f scene3d` needs all storeys because a roof can extend from one storey into another.
 
 What a plan does not state is assumed, and `--json` lists each value under `assumptions`. Doors are
-closed unless you pass `--doors plan`. This is a preview of the plan, not a design or construction
+closed unless you pass `--doors plan`, which opens them as the plan draws them: a hinged or double
+door at its swing, a sliding, barn or pocket door at its `open`. Bifold and garage doors stay closed. This is a preview of the plan, not a design or construction
 document.
 
 `npx archlang3d --version` prints the installed version. `npx archlang3d manifest --json` lists every command and flag, and `npx archlang3d schema scene3d`

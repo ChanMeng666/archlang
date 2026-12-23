@@ -1063,7 +1063,7 @@ Totals: 734 exports (247 values, 487 types), 459 flagged (75 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `toScene` | value | `test` |
+| `toScene` | value | `packages/archlang-3d`, `test` |
 
 ## `src/scene.ts`
 
