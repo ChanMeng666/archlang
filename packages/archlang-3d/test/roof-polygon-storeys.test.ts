@@ -344,6 +344,46 @@ describe("more roofs than one", () => {
   });
 });
 
+describe("on a sloping terrain", () => {
+  /** Falls 2 m across the plan, from 200 below the floor at y -4000; a lawn and a fence lie beside the house. */
+  const TERRAIN = `site {
+    terrain {
+      tri (-4000,-4000,-200) (14000,-4000,-200) (14000,12000,-2200)
+      tri (-4000,-4000,-200) (14000,12000,-2200) (-4000,12000,-2200)
+    }
+  }
+`;
+  const YARD = `outdoor lawn id=yard polygon (9150,-4000) (14000,-4000) (14000,12000) (9150,12000)
+    fence id=edge picket { (13000,-3000) (13000,11000) }
+    room id=main`;
+  const yard = change(ATTIC, ["room id=main", YARD]);
+  const onSlope = (src: string): string => src.replace(/\}\s*$/, `  ${TERRAIN}}\n`);
+  const outdoors = (m: Mesh3D) => m.nodes.filter((n) => n.kind === "outdoor" || n.kind === "fence");
+  const building = (m: Mesh3D) => m.nodes.filter((n) => n.kind !== "outdoor" && n.kind !== "fence");
+
+  it("the roof shapes the attic, the yard follows the ground, and neither moves the other", () => {
+    const both = built(onSlope(yard)).mesh;
+    const roofAlone = built(yard).mesh;
+    const groundAlone = built(onSlope(change(yard, [" ridge x pitch 40 eaves 1300", ""]))).mesh;
+    for (const id of ["west", "east"]) expect(top(both, `L2/wall:${id}`), id).toBeCloseTo(PEAK, 2);
+    expect(flatOver(both)).toBe(false);
+    expect(rows(both, READ)).toEqual([["roof_1", "over(L2)"]]);
+    expect(building(both)).toEqual(building(roofAlone));
+    expect(
+      outdoors(both)
+        .map((n) => n.key)
+        .sort(),
+    ).toEqual(["L1/fence:edge", "L1/outdoor:terrain:ground", "L1/outdoor:yard"]);
+    expect(outdoors(both)).toEqual(outdoors(groundAlone));
+    // Each half does something: the yard lies elsewhere without the terrain, the attic stands taller with a canopy.
+    expect(outdoors(both)).not.toEqual(outdoors(roofAlone));
+    expect(top(groundAlone, "L2/wall:west")).toBe(FLAT[0]);
+    const [low, high] = range(both, "L1/outdoor:yard", 2);
+    expect(high).toBeCloseTo(-200, 0);
+    expect(low).toBeLessThan(-2100);
+  });
+});
+
 describe("which roofs are polygons, and what the comparisons cost", () => {
   it("a span that a polygon and an overhang share names neither", () => {
     const { plan } = resolvePlan(ATTIC);

@@ -342,7 +342,9 @@ function drawSheet(
   rp: RoofPlan,
   budget: PlacementBudget,
 ): DrawResult {
-  const { scene, storeys, warnings } = plan;
+  const { scene, storeys } = plan;
+  // The sheet draws no terrain, so none is missing from it.
+  const warnings = plan.warnings.filter((w) => w.code !== "W3D_TERRAIN_TOO_LARGE");
   const slots: Slot[] = scene.levels.flatMap((l) =>
     l.roofs.map((roof, i) => ({ ref: { level: l.level, roof: i, id: roof.id }, roof })),
   );

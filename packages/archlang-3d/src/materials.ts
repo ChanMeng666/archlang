@@ -400,6 +400,10 @@ export const BALCONY_RAIL_PALETTE: SlotMaterial = FENCE_PALETTE.post;
  * replay themes. Ledgered in every Mesh3D (`ground-plane-viewer-only`) so a reader of the file
  * knows the preview shows a ground the file does not contain.
  */
+/** The bare ground of a plan's `terrain` (card RM9.428), a node of the file: the plane's own light colour. */
+export const TERRAIN_COLOUR = "#e2ddd3";
+/** That node's part, no element of the plan has it: the camera frames the building and its surfaces, not the hill. */
+export const TERRAIN_PART = "ground";
 export const GROUND_PLANE = { light: "#e2ddd3", dark: "#16293d", marginMm: 6000 } as const;
 
 /**
