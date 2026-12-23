@@ -574,14 +574,15 @@ describe("the opening-head hint names the height it asks to raise", () => {
     expect(more).toEqual([]);
     expect(d!.message).toContain("down to 1971 mm");
     const said =
-      /raise the roof's `ceiling`, and the main roof's `flat` with it, until that lining reaches (\d+) mm/.exec(
+      /raise the roof's `ceiling`, by (\d+) mm, and the main roof's `flat` with it, until that lining reaches (\d+) mm/.exec(
         d!.hints!.at(-1)!,
       );
-    const flat = Number(said![1]);
-    // The wing's alone, by the 229 mm asked for: the linings part, and the main one is read.
-    expect(low(2240, 1330)[0]!.message).toContain("down to 1746 mm");
-    expect(low(flat, 1330)).toEqual([]);
-    expect(low(flat - 5, 1330)).toHaveLength(1);
+    const [by, flat] = said!.slice(1).map(Number) as [number, number];
+    expect([by, flat]).toEqual([229, 2339]);
+    // The wing's alone: the linings part, and the main one is read.
+    expect(low(2240, 1100 + by)[0]!.message).toContain("down to 1746 mm");
+    expect(low(flat, 1100 + by)).toEqual([]);
+    expect(low(flat - 1, 1100 + by)).toHaveLength(1);
   });
 });
 

@@ -630,7 +630,9 @@ function remedy(
     const top = Math.max(highest, ...meetingHeights(c.by.roof, linings, by));
     if (dormer || linings.length === 0 || top <= Math.max(...linings.flatMap((s) => s.z)) + VERTEX_EPS) return "";
     const level = linings.some((s) => s.source === "flat");
-    return `, and the main roof's \`${level ? "flat" : "ceiling"}\` with it, until that lining reaches ${mm(Math.ceil(top - VERTEX_EPS))} mm: the two linings meet only while the wing's is no higher`;
+    // A rising lining asks more of the main one than it is raised by, so how far it is raised is said too.
+    const far = top > highest ? `, by ${mm(by)} mm` : "";
+    return `${far}, and the main roof's \`${level ? "flat" : "ceiling"}\` with it, until that lining reaches ${mm(Math.ceil(top - VERTEX_EPS))} mm: the two linings meet only while the wing's is no higher`;
   };
   if (collar !== undefined && head > collar + VERTEX_EPS)
     return slope > to
