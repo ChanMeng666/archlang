@@ -171,7 +171,7 @@ function cmdContextStarter(io: CliIo, args: Args): number {
 /**
  * `context --for <topic,…>` (AF43): the named topics of the shipped spec, each once, in the order
  * named (`src/spec-reference.ts`). An empty, unknown or too long list is a usage error (exit 3) that
- * lists every topic and the nearest spelling, in JSON as `{ ok: false, reason, topics_available, hint }`.
+ * lists every topic and the nearest spelling, in JSON as `{ ok: false, reason, topics_available, hint, error_kind }`.
  */
 function cmdContextFor(io: CliIo, args: Args, wanted: string): number {
   if (args.section !== undefined || args.contextLevel !== undefined) {
@@ -183,7 +183,7 @@ function cmdContextFor(io: CliIo, args: Args, wanted: string): number {
   if (!found.ok) {
     if (found.reason === "layout") return ioError(io, found.hint, args.json);
     if (args.json) {
-      emitJson(io, found);
+      emitJson(io, found, "arguments");
       return EXIT.USAGE;
     }
     return usageError(io, found.hint);
@@ -246,7 +246,7 @@ export function cmdExplain(args: Args, io: CliIo): number {
   const upper = code.toUpperCase();
   const entry = ERROR_CATALOG[upper];
   if (!entry) {
-    if (args.json) emitJson(io, { ok: false, code: upper });
+    if (args.json) emitJson(io, { ok: false, code: upper }, "arguments");
     else io.stderr.write(`error: unknown error code "${code}"\n`);
     return EXIT.USAGE;
   }

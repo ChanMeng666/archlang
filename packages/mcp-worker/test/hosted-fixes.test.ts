@@ -1,5 +1,5 @@
 /**
- * The hosted wording of the catalogue's `npx` fixes (`src/hosted-fixes.ts`): the table keeps to the
+ * The hosted wording of the catalogue's shell fixes (`src/hosted-fixes.ts`): the table keeps to the
  * catalogue's exact text, covers every fix that names `npx`, and leaves the CLI and the stdio
  * server on the catalogue's own bytes.
  */
@@ -10,15 +10,15 @@ import { HOSTED_REFUSAL_FIXES, hostedDiagnostic, hostedEntry, hostedFix } from "
 import { call, connect } from "../../mcp/test/helpers.js";
 
 describe("hosted fix wording", () => {
-  it("has a row for exactly the catalogue fixes that name npx, keyed to the catalogue's own text", () => {
-    const withNpx = Object.entries(ERROR_CATALOG)
-      .filter(([, e]) => /\bnpx\b/.test(e.fix))
+  it("covers exactly the catalogue fixes that require a shell, including every npx fix", () => {
+    const shellFixes = Object.entries(ERROR_CATALOG)
+      .filter(([, e]) => /\bnpx\b|`npm\b|--import-root/.test(e.fix))
       .map(([code]) => code)
       .sort();
-    expect(Object.keys(HOSTED_REFUSAL_FIXES).sort()).toEqual(withNpx);
+    expect(Object.keys(HOSTED_REFUSAL_FIXES).sort()).toEqual(shellFixes);
     for (const [code, { cli, hosted }] of Object.entries(HOSTED_REFUSAL_FIXES)) {
       expect(ERROR_CATALOG[code]!.fix, code).toBe(cli);
-      expect(hosted, code).not.toMatch(/\bnpx\b|`npm\b|--install/);
+      expect(hosted, code).not.toMatch(/\bnpx\b|`npm\b|--install|--import-root/);
     }
   });
 
@@ -41,6 +41,7 @@ describe("hosted fix wording", () => {
     for (const code of Object.keys(HOSTED_REFUSAL_FIXES)) {
       const r = await runArch(["explain", code, "--json"]);
       expect(r.status).toBe(0);
+      expect(r.stdout).toBe(JSON.stringify({ ok: true, code, entry: ERROR_CATALOG[code] }, null, 2) + "\n");
       expect(JSON.parse(r.stdout).entry.fix, code).toBe(ERROR_CATALOG[code]!.fix);
       expect(JSON.parse(r.stdout).entry.fix, code).toBe(HOSTED_REFUSAL_FIXES[code]!.cli);
     }

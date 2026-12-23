@@ -66,6 +66,8 @@ import {
   type PageSelect,
   type PerFile,
   aggregateExit,
+  aggregateKind,
+  renderFailure,
   compileToFile,
   perFileJson,
   renderArtifact,
@@ -192,7 +194,7 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
         const fix = ERROR_CATALOG[r.errorCode]?.fix;
         if (fix) o.fix = fix;
       }
-      emitJson(io, o);
+      emitJson(io, o, renderFailure(r));
       return EXIT.INTERNAL;
     }
     return ioError(io, r.error, false, { format });
@@ -638,7 +640,7 @@ export async function cmdPreview(args: Args, io: CliIo, preread?: string): Promi
         const fix = ERROR_CATALOG[r.errorCode]?.fix;
         if (fix) o.fix = fix;
       }
-      emitJson(io, o);
+      emitJson(io, o, renderFailure(r));
       return EXIT.INTERNAL;
     }
     return ioError(io, r.error, false, { format });
@@ -770,11 +772,15 @@ async function cmdPreviewReview(io: CliIo, args: Args, input: string): Promise<n
     if (isOptionalDepError(e)) {
       if (args.json) {
         const fix = ERROR_CATALOG.E_PNG_DEPENDENCY?.fix;
-        emitJson(io, { ok: false, format, error: message, code: "E_PNG_DEPENDENCY", ...(fix ? { fix } : {}) });
+        emitJson(
+          io,
+          { ok: false, format, error: message, code: "E_PNG_DEPENDENCY", ...(fix ? { fix } : {}) },
+          "environment",
+        );
         return EXIT.INTERNAL;
       }
     }
-    return ioError(io, message, args.json, { format });
+    return ioError(io, message, args.json, { format }, "internal");
   }
   if (target === "-") {
     io.stdout.write(bytes);
@@ -868,8 +874,9 @@ export async function cmdBatch(args: Args, io: CliIo): Promise<number> {
     jobs,
   );
 
+  const exit = aggregateExit(results);
   if (args.json) {
-    emitJson(io, { ok: results.every((r) => r.ok), results: results.map(perFileJson) });
+    emitJson(io, { ok: exit === EXIT.OK, results: results.map(perFileJson) }, aggregateKind(results, exit));
   } else if (!args.quiet) {
     for (const r of results) {
       if (r.ok) io.stdout.write(`✓ ${r.input} → ${r.output} (${r.bytes} bytes, ${format.toUpperCase()})\n`);
@@ -878,7 +885,7 @@ export async function cmdBatch(args: Args, io: CliIo): Promise<number> {
   }
   // What `-f json` left out, as `compile` says it: one stderr line each, never a diagnostic.
   if (!args.quiet) for (const r of results) if (r.ok) for (const n of r.notes ?? []) io.stderr.write(`${n}\n`);
-  return aggregateExit(results);
+  return exit;
 }
 
 /** Alt text for an embedded block's image link. */
@@ -939,6 +946,7 @@ export async function cmdMd(args: Args, io: CliIo): Promise<number> {
         format,
         error: r.error,
         errorCode: r.errorCode,
+        renderFailure: renderFailure(r),
         diagnostics: r.diagnostics,
         source: b.source,
       });
@@ -987,20 +995,25 @@ export async function cmdMd(args: Args, io: CliIo): Promise<number> {
     }
   }
 
+  const exit = aggregateExit(images);
   if (args.json) {
-    emitJson(io, {
-      ok: images.every((i) => i.ok),
-      output: target === "-" ? null : outAbs,
-      blocks: blocks.length,
-      images: images.map(perFileJson),
-    });
+    emitJson(
+      io,
+      {
+        ok: exit === EXIT.OK,
+        output: target === "-" ? null : outAbs,
+        blocks: blocks.length,
+        images: images.map(perFileJson),
+      },
+      aggregateKind(images, exit),
+    );
   } else if (!args.quiet) {
     const rendered = images.filter((i) => i.ok).length;
     io.stdout.write(
       `✓ ${input} → ${target} (${blocks.length} block${blocks.length === 1 ? "" : "s"}, ${rendered} rendered)\n`,
     );
   }
-  return aggregateExit(images);
+  return exit;
 }
 
 /**
@@ -1061,6 +1074,7 @@ async function mdInPlace(args: Args, io: CliIo, input: string, format: "svg" | "
         format,
         error: r.error,
         errorCode: r.errorCode,
+        renderFailure: renderFailure(r),
         diagnostics: r.diagnostics,
         source: b.source,
       });
@@ -1120,17 +1134,22 @@ async function mdInPlace(args: Args, io: CliIo, input: string, format: "svg" | "
     writtenHash = sha256Hex(out);
   }
 
+  const exit = failed.size > 0 ? EXIT.INTERNAL : aggregateExit(images);
   if (args.json) {
-    emitJson(io, {
-      ok: images.every((i) => i.ok),
-      output: mdAbs,
-      blocks: blocks.length,
-      changed,
-      updated_images: updated,
-      source_hash: read.hash,
-      ...(writtenHash === undefined ? {} : { written_hash: writtenHash }),
-      images: images.map(perFileJson),
-    });
+    emitJson(
+      io,
+      {
+        ok: exit === EXIT.OK,
+        output: mdAbs,
+        blocks: blocks.length,
+        changed,
+        updated_images: updated,
+        source_hash: read.hash,
+        ...(writtenHash === undefined ? {} : { written_hash: writtenHash }),
+        images: images.map(perFileJson),
+      },
+      aggregateKind(images, exit),
+    );
   } else if (!args.quiet) {
     const rendered = images.filter((i) => i.ok).length;
     const what =
@@ -1139,5 +1158,5 @@ async function mdInPlace(args: Args, io: CliIo, input: string, format: "svg" | "
       `✓ ${input} (${blocks.length} block${blocks.length === 1 ? "" : "s"}, ${rendered} rendered, ${what})\n`,
     );
   }
-  return failed.size > 0 ? EXIT.INTERNAL : aggregateExit(images);
+  return exit;
 }

@@ -90,6 +90,7 @@ const WITH_RULE = { rule: diagnosticRule, overprint: diagnosticOverprint } as co
 // The zero-dep levenshtein behind every "did you mean" hint the CLI prints.
 import { closest } from "../expr.js";
 import { parse } from "../parser.js";
+import { adjacencyOmittedNote } from "../../site-shared/adjacency-note.js";
 import { CLI_NAME } from "../manifest.js";
 import {
   type Args,
@@ -474,27 +475,21 @@ export function cmdDescribe(args: Args, io: CliIo): number {
               full.totals.floor_area_all_levels_m2!,
             )}; level ${inView.level}${inView.name !== undefined ? ` "${inView.name}"` : ""}: `
           : `${summary.plan}${storey} — `;
+      // With room/zone filters count only the displayed rooms, even on a selected level.
+      const omitted = adjacencyOmittedNote(wantRooms || wantZones ? { rooms: summary.rooms } : summary);
       const lines = [
         `${head}${roomsArea(summary.totals.rooms, summary.totals.floor_area_m2)}${filtered ? ` (showing ${summary.rooms.length})` : ""}`,
         ...summary.rooms.map(
           (r) =>
             `  ${r.id}${r.label ? ` "${r.label}"` : ""}: ${r.area_m2} m²${r.adjacent.length ? ` — adj: ${r.adjacent.join(", ")}` : ""}`,
         ),
-        ...adjacencyOmittedLines(summary),
+        ...(omitted ? [omitted] : []),
         ...factLines(summary),
       ];
       io.stdout.write(lines.join("\n") + "\n");
     }
     return summary.ok ? EXIT.OK : EXIT.USER;
   });
-}
-
-/** The one line saying adjacency was left out (none when every shown room has its list). */
-function adjacencyOmittedLines(s: SceneSummary): string[] {
-  const n = s.rooms.filter((r) => r.adjacent_omitted).length;
-  return n
-    ? [`adjacency left out for ${n} of ${s.rooms.length} room(s): the plan is too large to measure every pair`]
-    : [];
 }
 
 /** One compact human line per requested opt-in fact (`--facts` without `--json`). */
@@ -775,22 +770,26 @@ function report(
   const summary = stagedSummary(diagnosticsSummary(diags), staged);
 
   if (args.json) {
-    emitJson(io, {
-      // First, so a reader who cuts the output short still sees the count and the codes.
-      summary,
-      ok,
-      strict: args.strict ?? false,
-      ...(active ? { filtered: true, total_diagnostics: diags.length } : {}),
-      diagnostics: shown.map((d) => withStage(diagnosticToJson(source, d, WITH_RULE), staged?.stageOf(d))),
-      ...(coverage ? { coverage } : {}),
-      // PS7.1: only under `--stage`, before `keeps` and `next`.
-      ...(staged?.at ? { at_stage: atStageJson(staged.at) } : {}),
-      // ADR 0033: the plan's keeps, only when it declares one, before `next`.
-      ...(keeps ? { keeps: keeps.map(keepValidateRow) } : {}),
-      // `validate` only (PS5.3): appended LAST, so every byte before it is what it was; its own
-      // `see` (AF43), the spec topics that teach its code, is last inside it.
-      ...(next !== undefined ? { next: withSee(next) } : {}),
-    });
+    emitJson(
+      io,
+      {
+        // First, so a reader who cuts the output short still sees the count and the codes.
+        summary,
+        ok,
+        strict: args.strict ?? false,
+        ...(active ? { filtered: true, total_diagnostics: diags.length } : {}),
+        diagnostics: shown.map((d) => withStage(diagnosticToJson(source, d, WITH_RULE), staged?.stageOf(d))),
+        ...(coverage ? { coverage } : {}),
+        // PS7.1: only under `--stage`, before `keeps` and `next`.
+        ...(staged?.at ? { at_stage: atStageJson(staged.at) } : {}),
+        // ADR 0033: the plan's keeps, only when it declares one, before `next`.
+        ...(keeps ? { keeps: keeps.map(keepValidateRow) } : {}),
+        // `validate` only (PS5.3): appended LAST, so every byte before it is what it was; its own
+        // `see` (AF43), the spec topics that teach its code, is last inside it.
+        ...(next !== undefined ? { next: withSee(next) } : {}),
+      },
+      staged ? "verdict" : "source",
+    );
   } else {
     // PS7.6: the first line of the report, only when there is something to count. The filter
     // note sits under it too, so the line cannot be read as describing the shown set.
@@ -1218,7 +1217,7 @@ function reportWithChecks(
     if (keeps) o.keeps = keeps.map(keepValidateRow);
     // PS5.3: appended LAST, so every byte before it is what it was; `see` (AF43) last inside it.
     o.next = withSee(next);
-    emitJson(io, o);
+    emitJson(io, o, "verdict");
   } else {
     // As in `report`: under `--stage` the summary line is always printed, so the stage is said.
     if ((diags.length || at) && !args.quiet) {
@@ -1282,17 +1281,21 @@ export function cmdScore(args: Args, io: CliIo): number {
     // rounded to 4 decimals so the meter is deterministic across runs.
     const score = result.total === 0 ? 1 : Math.round((result.satisfied / result.total) * 10000) / 10000;
     if (args.json) {
-      emitJson(io, {
-        ok: result.ok,
-        satisfied: result.satisfied,
-        total: result.total,
-        score,
-        subscores: result.subscores,
-        violations: result.violations.map(violationJson),
-        ...measuresJson(result),
-        // AF31: what was checked, apart from the score; last, so every byte before it is unchanged.
-        scope: intentScope(source, it, result, { world }),
-      });
+      emitJson(
+        io,
+        {
+          ok: result.ok,
+          satisfied: result.satisfied,
+          total: result.total,
+          score,
+          subscores: result.subscores,
+          violations: result.violations.map(violationJson),
+          ...measuresJson(result),
+          // AF31: what was checked, apart from the score; last, so every byte before it is unchanged.
+          scope: intentScope(source, it, result, { world }),
+        },
+        "verdict",
+      );
     } else if (!args.quiet) {
       const pct = Math.round(score * 100);
       io.stdout.write(`score ${result.satisfied}/${result.total} (${pct}%) · ${result.ok ? "ok" : "gated"}\n`);
@@ -1322,7 +1325,7 @@ function cmdScoreTaste(io: CliIo, args: Args, profile: string): number {
     const errs = diagnostics.filter((d) => d.severity === "error");
     if (errs.length) return report(io, source, errs, args);
     const r = taste(source, { profile, world });
-    if (args.json) emitJson(io, r);
+    if (args.json) emitJson(io, r, "verdict");
     else if (!args.quiet) printTaste(io, r);
     // The meter always exits 0 on a successful measurement: taste never gates.
     return EXIT.OK;
@@ -1457,8 +1460,10 @@ export function cmdImpact(args: Args, io: CliIo): number {
     if (hasSet) {
       const o = applyLetOverride(source, setName, setValue);
       if (!o.ok) {
-        if (args.json) emitJson(io, { ok: false, diagnostics: o.diagnostics.map((d) => diagnosticToJson(source, d)) });
-        else emitDiagnosticsHuman(io, source, o.diagnostics, args.quiet);
+        if (args.json) {
+          const kind = o.diagnostics[0]?.code === "E_SET_OVERRIDE" ? "arguments" : "source";
+          emitJson(io, { ok: false, diagnostics: o.diagnostics.map((d) => diagnosticToJson(source, d)) }, kind);
+        } else emitDiagnosticsHuman(io, source, o.diagnostics, args.quiet);
         return EXIT.USER;
       }
       after = o.source;
@@ -1483,8 +1488,11 @@ export function cmdImpact(args: Args, io: CliIo): number {
     }
     const report = impact(before, after, { world, beforeWorld, ...(lock ? { lock } : {}) });
     const { ok, ...rest } = report;
-    if (args.json) emitJson(io, { ok, ...(set ? { set } : {}), ...rest });
-    else if (!args.quiet) {
+    if (args.json) {
+      // Only the override failed if the unedited plan resolved. Coverage already knows both sides.
+      const kind = set && report.coverage.storeys.before !== null ? "arguments" : "source";
+      emitJson(io, { ok, ...(set ? { set } : {}), ...rest }, kind);
+    } else if (!args.quiet) {
       const head = set ? `${set.name}: ${set.before} → ${set.after}` : `${args.against} → ${input}`;
       // Where each changed locked element's statement stands on each side (line:col in its file).
       const where = (s: LockSpan | undefined, text: string, file: string): string => {

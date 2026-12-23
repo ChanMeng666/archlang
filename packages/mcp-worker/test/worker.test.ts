@@ -1047,10 +1047,11 @@ describe("the hosted wording of the shell fixes: no npx where there is no shell"
     expect(JSON.stringify(msg) + JSON.stringify(out)).not.toMatch(NPX);
   });
 
-  it("explain words the two refusals for the hosted surface and returns every other entry as catalogued", async () => {
+  it("explain words all shell fixes for the hosted surface and returns every other entry as catalogued", async () => {
     for (const [code, row] of Object.entries(HOSTED_REFUSAL_FIXES)) {
       const out = toolText(await rpc("tools/call", { name: "explain", arguments: { code } }));
       expect(out.entry).toEqual({ ...ERROR_CATALOG[code], fix: row.hosted });
+      expect(out.entry.fix).not.toMatch(/`npm\b|--install|--import-root/);
       expect(JSON.stringify(out)).not.toMatch(NPX);
     }
     // Every catalogue code: no `npx` in what the hosted surface returns, and only the table's rows differ.
