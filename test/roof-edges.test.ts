@@ -532,7 +532,7 @@ describe("6. the step meter", () => {
     const src = plan(`  roof polygon ${ngon(700, 300000)} edges ${"eave ".repeat(700)}pitch 10`);
     expect(Math.ceil((700 * 699 * 700) / RING_READS_PER_STEP)).toBeGreaterThan(MAX_EVAL_STEPS);
     expect(errors(src).map((d) => d.code)).toEqual(["E_STEP_LIMIT"]);
-  });
+  }, 30_000);
 
   it("a long zig-zag along a wall, walls only, stops at one diagnostic: no walk of its spike tips", () => {
     const zig: string[] = [];

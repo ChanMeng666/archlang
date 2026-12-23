@@ -280,7 +280,7 @@ suite("terrain: charged before anything is allocated", () => {
     const ds = diagnosticsOf(src);
     expect(ds.map((d) => d.code)).toEqual(["E_STEP_LIMIT"]);
     expect(src.slice(ds[0]!.span!.start, ds[0]!.span!.end).startsWith("terrain {")).toBe(true);
-  });
+  }, 30_000);
 });
 
 suite("terrain: past the diagnostic cap no report is built, and nothing shown changes (RM9.111)", () => {

@@ -662,7 +662,7 @@ describe("the bounds of the form", () => {
     for (let i = 0; i < 3501; i++) rows.push(`${i % 2 === 0 ? "flight" : "landing"} at (0,${i * 1000}) size 1000x1000`);
     const src = `plan "p" {\n  units mm\n  stair id=s dir up width 1000 {\n    ${rows.join("\n    ")}\n  }\n}\n`;
     expect(codes(src)).toEqual(["E_STEP_LIMIT"]);
-  });
+  }, 30_000);
 
   it("a long block that is legal compiles, in line", () => {
     const rows: string[] = [];

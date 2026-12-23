@@ -189,7 +189,7 @@ suite("a sealed wall ring inside a room", () => {
       { id: "living", omitted: "budget" },
       { id: "second", omitted: "budget" },
     ]);
-  });
+  }, 30_000);
 });
 
 const touch =

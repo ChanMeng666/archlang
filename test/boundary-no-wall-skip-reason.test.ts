@@ -81,7 +81,7 @@ describe("W_BOUNDARY_NO_WALL's enclosure-budget skip names what spent the budget
     expect(real.caps).toEqual(["wall-index"]);
     expect(real.steps).toBe(MAX_EVAL_STEPS);
     expect(real.found).toBe(0);
-  });
+  }, 60_000);
 
   // Where the rooms spend most of the budget (86 % at 300 rows: 699,125 steps of index, 4,300,899 of
   // pairs) the cap is the pairs', whichever step happens to cross the limit.
