@@ -31,7 +31,7 @@ import {
   type RWall,
   type RWindow,
 } from "@chanmeng666/archlang";
-import { DEFAULT_CURVE_TOL_MM, floorCircleRing, floorRingOfEdges, tessellateLoops } from "../curves.js";
+import { DEFAULT_CURVE_TOL_MM, floorCircleRing, floorRingOfEdges, tessellateLine, tessellateLoops } from "../curves.js";
 import { assetFor, handedAt, isHandedAsset } from "../mesh/t0.js";
 import { um, umPoint } from "../units.js";
 import { inRing, measureJoints, type MixedHeightJoint, type Point, wallOwnership } from "../walls/ownership.js";
@@ -104,6 +104,13 @@ export interface BuildOptions {
    * handed piece stands as a grey box. `adaptPlan` fills it from the core's Plan JSON.
    */
   mirrored?: ReadonlyArray<ReadonlySet<string> | null>;
+  /**
+   * Per storey (in `storeys` order), the ids of the doors a `place` reflects, or `null` where that is
+   * unknown (card RM9.145); read only for a `sliding` or `glazed_sliding` door, whose panels swap
+   * tracks. Omitted: unknown everywhere, so such a door carries no `open` and stays closed under
+   * `--doors plan`. `adaptPlan` fills it.
+   */
+  mirroredDoors?: ReadonlyArray<ReadonlySet<string> | null>;
   /**
    * The storey the plan's `datum level <n>` names, whose floor is ±0 for `site { ground }`
    * (`meta.groundZ`). Omitted: ±0 is the lowest storey's floor, as in the core. `adaptPlan` fills
@@ -429,6 +436,7 @@ function wallsAndOpenings(
   byId: ReadonlyMap<string, ResolvedElement>,
   tol: number,
   authored: (w: RWall) => { heightAuthored?: true },
+  mirroredDoors: ReadonlySet<string> | null,
 ): { walls: Wall[]; openings: Opening[]; footprint: Ring3[] } {
   const own = wallOwnership(ir.walls, (loops) => tessellateLoops(loops, tol));
   const cutsOf = new Map<number, string[]>();
@@ -469,6 +477,7 @@ function wallsAndOpenings(
       head: um(head),
       ...(door ? { hinge: door.hinge, swing: door.swing } : {}),
       ...(door?.slide ? { slide: door.slide } : {}),
+      ...(door ? slidOpen(door, mirroredDoors) : {}),
     });
     cutsOf.set(cut.wall, [...(cutsOf.get(cut.wall) ?? []), id]);
   }
@@ -543,6 +552,17 @@ function demolishedOf(
   });
 }
 
+/** The kinds with two panels on two tracks, whose tracks a reflection swaps. */
+export const isBypass = (d: RDoor): boolean => d.doorKind === "sliding" || d.doorKind === "glazed_sliding";
+
+/** How far a door that slides is drawn open, and whether a `place` reflects it (`Opening.open`, `mirror`). */
+function slidOpen(d: RDoor, mirrored: ReadonlySet<string> | null): Pick<Opening, "open" | "mirror"> {
+  if (d.open === undefined) return {};
+  if (d.doorKind === "barn" || d.doorKind === "pocket") return { open: d.open };
+  if (!isBypass(d) || mirrored === null) return {};
+  return { open: d.open, ...(mirrored.has(d.id) ? { mirror: true as const } : {}) };
+}
+
 /**
  * An opening's two jambs on its host's centreline: the core's own chord through the doorway (on a
  * curved host the two ends of the joinery's cut, where the core draws the jambs and hangs a door's
@@ -579,6 +599,7 @@ function levelOf(
   ledger: Assumption[],
   tol: number,
   mirrored: ReadonlySet<string> | null,
+  mirroredDoors: ReadonlySet<string> | null,
   slab: number | undefined,
   heightAuthored: BuildOptions["heightAuthored"],
   roofWalls: ReadonlyMap<string, string> | undefined,
@@ -591,7 +612,7 @@ function levelOf(
   const ownHeight = heightAuthored ?? ((w: RWall, storey: number) => w.height !== storey);
   const authored = (w: RWall): { heightAuthored?: true } =>
     ownHeight(w, ir.storeyHeight) ? { heightAuthored: true } : {};
-  const { walls, openings, footprint } = wallsAndOpenings(ir, byId, tol, authored);
+  const { walls, openings, footprint } = wallsAndOpenings(ir, byId, tol, authored, mirroredDoors);
   const demolished = demolishedOf(ir, walls, ledger, tol, authored);
   for (const w of demolished) {
     ledger.push({
@@ -628,6 +649,12 @@ function levelOf(
     const wall = roofWalls?.get(r.id);
     return roofOf(r, source(r), ledger, planes, wall && standingWalls.has(wall) ? wall : undefined);
   });
+  // What a flat roof that follows no wall is laid by: the walls' own lengths (`flat-roof.ts`).
+  if (roofs.some((r) => r.form === "flat" && !r.wall))
+    walls.forEach((w, i) => {
+      const own = ir.walls[i];
+      if (own) w.line = tessellateLine(own, tol).map(umPoint);
+    });
   const roofWindows = of("roof_window").flatMap(({ id, roof, at, footprint }) => {
     if (!footprint.length) return [];
     const plane = retained.get(roof)?.findIndex((s) => inRing(at, s.ring));
@@ -730,6 +757,7 @@ export function assembleScene(
       ledger,
       tol,
       opts.mirrored?.[i] ?? null,
+      opts.mirroredDoors?.[i] ?? null,
       opts.slabs?.[i],
       opts.heightAuthored,
       opts.roofWalls?.[i],

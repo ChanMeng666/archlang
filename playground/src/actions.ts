@@ -6,7 +6,8 @@
  * Each is wired from an explicit context so main.ts stays composition-only.
  */
 import { diagnosticToJson, type FinishResult, type Scene } from "archlang";
-import { compile, describe } from "./compiler.js";
+import { compile } from "./compiler.js";
+import { describe } from "./describe-core.js";
 import { worldFor } from "./lib-world.js";
 import { escapeHtml } from "./escape.js";
 import { embedSnippets, exampleImageUrl } from "./embed-snippets.js";
@@ -70,6 +71,8 @@ interface ActionsCtx {
   getLevel: () => number | null;
   /** The full link follows the visible view. All in 3D has no storey, even with a Plan page. */
   getLinkLevel: () => number | null | undefined;
+  /** What a short link carries after its id (levels.ts `shortLinkLevel`). */
+  getShortLinkLevel: () => string;
   /** Surface an export failure in the status/errors UI. */
   onExportError: (format: string, err: unknown) => void;
   /** Say on the stage that something is under way (`null`: it is over, the status goes back). */
@@ -226,7 +229,7 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
   // the 3D preview it keeps `&3d` (card X5), so it opens on the 3D preview.
   els.copyLinkBtn.addEventListener("click", async () => {
     closeMenu(els.shareMenu);
-    await updateHash(getSource(), isEditing, is3d); // ensure the URL reflects the latest edit
+    await updateHash(getSource(), isEditing, is3d, ctx.getLinkLevel); // ensure the URL reflects the latest edit
     try {
       await navigator.clipboard.writeText(fullLink());
       flash("Link copied");
@@ -238,18 +241,20 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
 
   // Copy short link (ADR 0034) — the one action that sends the plan to a server, and only
   // because it was chosen next to the note that says so. Any failure (offline, refused, a host
-  // with no server) copies the full link instead, which always works. A short link names the plan
-  // alone (`/s/<id>` lands on its `#z=` link), so it opens on the drawing even from the 3D
-  // preview; the full link it falls back to keeps `&3d`.
+  // with no server) copies the full link instead, which always works. A short link's id names the
+  // plan alone (`/s/<id>` lands on its `#z=` link) and the storey rides behind it (RM9.352), so it
+  // opens on the drawing even from the 3D preview; the full link it falls back to keeps `&3d`.
   els.copyShortLinkBtn?.addEventListener("click", async () => {
     closeMenu(els.shareMenu);
-    await updateHash(getSource(), isEditing, is3d);
+    await updateHash(getSource(), isEditing, is3d, ctx.getLinkLevel);
     const full = fullLink();
+    const storey = ctx.getShortLinkLevel();
     // The server call can take a few seconds (share.ts's timeout): say so while it runs.
     working("Making a short link…");
     let short: string | null;
     try {
-      short = await createShortLink(set3dFlag(new URL(shareableHref()).hash, false));
+      const plan = await createShortLink(set3dFlag(new URL(withLinkLevel(shareableHref(), null)).hash, false));
+      short = plan && plan + storey;
     } finally {
       working(null);
     }

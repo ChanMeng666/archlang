@@ -155,6 +155,10 @@ describe("T5.5 — explain", () => {
     expect(explain("E_NOPE")).toBeNull();
   });
 
+  it.each(["constructor", "__proto__", "toString"])("returns null for the inherited name %s", (code) => {
+    expect(explain(code)).toBeNull();
+  });
+
   it("every catalog entry has non-empty cause/fix/example", () => {
     for (const c of ERROR_CODES) {
       const e = ERROR_CATALOG[c]!;

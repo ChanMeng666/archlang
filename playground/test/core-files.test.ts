@@ -2,7 +2,16 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { coreFiles, ENTRY, FIRST_USE_ENTRY, firstUseFiles, LINT_ENTRY, lintFiles } from "../scripts/core-files.mjs";
+import {
+  coreFiles,
+  DESCRIBE_ENTRY,
+  describeFiles,
+  ENTRY,
+  FIRST_USE_ENTRY,
+  firstUseFiles,
+  LINT_ENTRY,
+  lintFiles,
+} from "../scripts/core-files.mjs";
 
 /** An in-memory dist/: relative path → text. */
 const dist = (files: Record<string, string>) =>
@@ -66,6 +75,29 @@ describe("coreFiles (vite.config.js's compiler chunk)", () => {
       "chunk-B.js": "",
     };
     expect(() => dist(deep)).toThrow(/dist\/chunk-A\.js re-exports/);
+  });
+
+  it("describeFiles is describe-path.js and its imports, transitively, stopping at the compiler chunk's files", () => {
+    // Card RM9.285: what only describe() reaches is the `describe` chunk's, never the compiler's.
+    const files: Record<string, string> = {
+      "index.js":
+        'import { compile } from "./chunk-A.js";\nimport { d } from "./chunk-D.js";\nexport { compile, d };\n',
+      [ENTRY]: 'import { compile } from "./chunk-A.js";\nexport { compile };\n',
+      [DESCRIBE_ENTRY]: 'import { d } from "./chunk-D.js";\nexport { d };\n',
+      "chunk-A.js": "var compile = 1;\nexport { compile };\n",
+      "chunk-D.js":
+        'import { compile } from "./chunk-A.js";\nimport { m } from "./chunk-M.js";\nvar d = 2;\nexport { d };\n',
+      "chunk-M.js": "var m = 3;\nexport { m };\n",
+    };
+    const over = (f: Record<string, string>) => {
+      const read = (rel: string) => f[rel]!;
+      const exists = (rel: string) => rel in f;
+      return describeFiles(read, exists, coreFiles(read, exists));
+    };
+    expect([...over(files)]).toEqual([DESCRIBE_ENTRY, "chunk-D.js", "chunk-M.js"]);
+    const { [DESCRIBE_ENTRY]: _entry, ...without } = files;
+    expect(() => over(without)).toThrow(/describe-path\.js is missing/);
+    expect([...over({})]).toEqual([]);
   });
 
   it("firstUseFiles is first-use-path.js's imports, transitively, stopping at the compiler chunk's files", () => {
@@ -155,6 +187,39 @@ describe("coreFiles (vite.config.js's compiler chunk)", () => {
     expect(doorText).toMatch(/^export\s*\{[^}]*\}\s*from\s*"archlang\/compile-path";$/m);
   });
 
+  it("src/describe-path.ts names exactly what the describe door re-exports, and no module of the embed page reaches that door (card RM9.285)", () => {
+    const SRC = join(REPO, "playground/src");
+    const text = (rel: string) => readFileSync(join(SRC, rel), "utf8");
+    const door = reexported(text("describe-core.ts"), "imported");
+    expect(door).toContain("describeWithoutClearHeights");
+    expect(reexported(readFileSync(join(REPO, "src/describe-path.ts"), "utf8")).sort()).toEqual([...door].sort());
+    expect(text("describe-core.ts")).toMatch(/^export\s*\{[^}]*\}\s*from\s*"archlang\/describe-path";$/m);
+    /** The playground modules `entry` imports or re-exports statically, transitively. */
+    const reached = (entry: string) => {
+      const seen = new Set<string>();
+      const visit = (rel: string) => {
+        if (seen.has(rel)) return;
+        seen.add(rel);
+        for (const m of text(rel).matchAll(
+          /^(?:import|export)\s+(?!type\s)(?:[^;]*?\sfrom\s*)?"\.\/([\w.-]+)\.js";?$/gm,
+        ))
+          visit(existsSync(join(SRC, `${m[1]}.ts`)) ? `${m[1]}.ts` : `${m[1]}.js`);
+      };
+      visit(entry);
+      return seen;
+    };
+    // The page's compile job reaches the door (the walk is live); the embed page does not, nor does it
+    // take `describe` or `describeLevel` from the package, whose import would load the same chunk.
+    expect(reached("compile-worker.ts")).toContain("describe-core.ts");
+    const embed = reached("embed.ts");
+    expect(embed).toContain("compiler.ts");
+    expect(embed).not.toContain("describe-core.ts");
+    for (const f of embed)
+      expect(text(f), `${f}, on the embed path, imports describe`).not.toMatch(
+        /^(?:import|export)\s*\{[^}]*\bdescribe(?:Level|WithoutClearHeights)?\b[^}]*\}\s*from/m,
+      );
+  });
+
   it("no playground module imports compile() itself, so no path carries its error card (card 3.19)", () => {
     // `compile` from `archlang` is the one that draws `onError: "svg"`'s card, and with it the
     // card's renderer and the catalogue's fix column; the door's `compile` is
@@ -223,8 +288,8 @@ describe("coreFiles (vite.config.js's compiler chunk)", () => {
     const DESCRIBES = /^(?:import|export)\s*\{[^}]*\bdescribe\b[^}]*\}\s*from\s*"([^"]+)";?$/gm;
     const from = (text: string) => [...text.matchAll(DESCRIBES)].map((m) => m[1]);
     for (const f of ["actions.ts", "compile-worker.ts"])
-      expect(from(readFileSync(join(SRC, f), "utf8")), f).toEqual(["./compiler.js"]);
-    expect(from(readFileSync(join(SRC, "compiler.ts"), "utf8"))).toEqual(["archlang/compile-path"]);
+      expect(from(readFileSync(join(SRC, f), "utf8")), f).toEqual(["./describe-core.js"]);
+    expect(from(readFileSync(join(SRC, "describe-core.ts"), "utf8"))).toEqual(["archlang/describe-path"]);
     // The probe is live.
     expect(from('import { describe, diagnosticToJson } from "archlang";')).toEqual(["archlang"]);
   });
@@ -233,7 +298,7 @@ describe("coreFiles (vite.config.js's compiler chunk)", () => {
     // Card EB.2: a name the actions or the compile worker import from `archlang` without the entry
     // would sit in a core chunk with edit mode's code, which a first use would then load with them
     // (firstUsePathBudget counts it); a name the entry keeps after they drop it holds code there for
-    // nobody. Names the compiler door serves (compile, describe, …) are the compiler chunk's.
+    // nobody. Names the compiler and describe doors serve (compile, describe, …) are those chunks'.
     // Read from both modules and every playground module they import statically (share.ts,
     // snapshots.ts, raster-export.ts, …), which the bundler puts on the same path.
     const SRC = join(REPO, "playground/src");
@@ -259,7 +324,7 @@ describe("coreFiles (vite.config.js's compiler chunk)", () => {
           .map((n) => n.trim())
           .filter((n) => n && !n.startsWith("type ")),
       );
-    const door = new Set(reexported(text("compiler.ts")));
+    const door = new Set([...reexported(text("compiler.ts")), ...reexported(text("describe-core.ts"))]);
     const used = [...new Set([...reached].flatMap(imported))];
     const entry = reexported(readFileSync(join(REPO, "src/first-use-path.ts"), "utf8"));
     expect(used).toContain("diagnosticToJson");

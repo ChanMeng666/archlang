@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import type * as Core from "../../dist/index.js";
 import { expectReadableAtBothWidths } from "../../e2e/control-contrast.js";
@@ -135,6 +136,45 @@ test.describe("short links", () => {
     await back.expectFlash("Link copied");
     const full = await page.evaluate(() => navigator.clipboard.readText());
     expect(decodePlanHash(new URL(full).hash.slice("#z=".length))).toBe(SIMPLE_PLAN);
+  });
+
+  test("a short link opens at the storey on screen; the id and what is stored are the plan's alone (RM9.352)", async ({
+    page,
+  }) => {
+    const riverside = readFileSync(new URL("../../examples/showcase/riverside-house.arch", import.meta.url), "utf8");
+    const store = await serveShortLinks(page);
+    const storey = (n: string) => page.locator("#storeys button", { hasText: n });
+    const pressed = page.locator('#storeys button[aria-pressed="true"]');
+    const copyShort = async () => {
+      const status = await watchStatus(page);
+      await chooseLink(page, "short");
+      await status.expectFlash("Short link copied");
+      return page.evaluate(() => navigator.clipboard.readText());
+    };
+    await page.goto(`/${await shareHash(riverside)}`);
+    await waitForPlan(page);
+    const plain = await copyShort();
+    expect(plain).toMatch(/\/s\/[0-9A-Za-z]{8}$/);
+    await storey("L2").click();
+    await expect(pressed).toHaveText("L2");
+    const upper = await copyShort();
+    expect(upper).toBe(`${plain}#level=2`);
+    await storey("L1").click();
+    await expect(pressed).toHaveText("L1");
+    expect(await copyShort()).toBe(plain);
+    expect(store.size).toBe(1);
+
+    await page.evaluate(() => localStorage.clear());
+    for (const [link, level] of [
+      [upper, "L2"],
+      [plain, "L1"],
+    ] as const) {
+      await page.goto("about:blank");
+      await page.goto(link);
+      await page.waitForURL((u) => u.pathname === "/" && u.hash.startsWith("#z="));
+      await waitForPlan(page);
+      await expect(pressed).toHaveText(level);
+    }
   });
 
   test("the same plan shared twice gets the same short link", async ({ page }) => {

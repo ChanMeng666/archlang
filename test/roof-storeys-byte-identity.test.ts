@@ -212,7 +212,7 @@ const BASELINE: [string, string][] = [
   ["eval/goldens/anchor-furniture.arch", "d0cdcc6424ae2919c8b662dbe1e8331ec6326aa218f126df7dffde2d2e51085f"],
   ["eval/goldens/attach-openings.arch", "617ce2770236f6bb3cb5f7c17985c8fa7e7491266392a2f407fddd466f7d3864"],
   ["eval/goldens/bungalow.arch", "2dd3b1c94834fe56f913b8d569de45d9c535352989f0be2b1d2ec5c0c7542916"],
-  ["eval/goldens/compact-studio.arch", "3724a180f3613ad50d2e12186c9e6ec1c73f97aefe090eaf3207778071bcd53f"],
+  ["eval/goldens/compact-studio.arch", "a7ccfca0f1d7b647a3504844afa39ad7eef477cbc234da93405395640563ac29"],
   ["eval/goldens/core-and-shell.arch", "c8a9da404d055a30e123def89980244de52c81aea6a8b2dfc44626414788a13b"],
   ["eval/goldens/dims-auto-cottage.arch", "fc95c51a41b795eb80ac4c0bf40825b7d0da14b3cace9c95b73fcfe95bed02c2"],
   // RM9.299: fridge redrawn (was 312847c1)
@@ -302,7 +302,8 @@ const CLEAR_HEIGHT: [string, string][] = [
   ["inline:attic-flat-2000", "17e4e5c9a840c495e815df6e350462656e963511e7b03976434775fdcc09c612"],
   ["inline:attic-partition-void", "4049aaa038e0f107a0daada0f2b993e2815bcca3f8377b97f005fcb0ebf997c7"],
   ["inline:attic-partly-covered", "688f3768b2586cb3c1d72b8453e79a065458a9482604393394caf2d8c30f7e7d"],
-  ["inline:wing-attic", "3a0657aa014dc9dfa3ba49ce5781129c53a1797939b85d3d61ef47b6aad3a525"],
+  // RM9.314 (owner ruling RM-D343): the hall's floor under the wing's lining goes to the 2 m band (11.93 to 7.21 m² under it), the 2.00 m line turns at the wing, the wing's ridge ends at its valleys (was 3a0657aa)
+  ["inline:wing-attic", "d2b527f82f4c0045132ef833b9e08d9b8bcff711c72ab5881e60b617046a38fc"],
   ["inline:section-attic", "89c9e5e282c6452c13723b3d31ff452ff9162334e40b18a486a76a9f9e0233ec"],
   ["inline:low-attic", "7db56388b0a6cc392b03ec6e398bc55a581c6a6f17fa475b1e21c013bd7b63bf"],
   ["inline:two-own-roofs", "dfec8032d704d879ea9d5eee79f257e7819143ac87313a19440b0f260998264d"],
@@ -378,7 +379,7 @@ suite("a roof carried across storeys — the byte-identity law", () => {
   });
 
   it("pins every roof plane except the gable with flues, plus the original refusals", () => {
-    expect(allRows.size).toBe(610); // RM9.226: the next-flight pair (was 608)
+    expect(allRows.size).toBe(614); // RM9.376: two appliance pairs (was 610)
     const due = [...allRows.keys()].filter(planedOrRefused);
     expect(CLEAR_HEIGHT.map(([name]) => name)).toEqual(due.filter((name) => name !== GABLE));
     expect(due.filter((name) => !CLEAR.has(name))).toEqual([GABLE]);

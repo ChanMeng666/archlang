@@ -28,6 +28,11 @@ export interface Command {
 }
 
 const JSON_FLAG: Flag = { flag: "--json", description: "structured result on stdout, messages on stderr" };
+const STOREY: Flag = {
+  flag: "--storey",
+  arg: "<n|all>",
+  description: "one storey (1 = the lowest) or all combined (default)",
+};
 const CURVE_TOL: Flag = {
   flag: "--curve-tol",
   arg: "<mm>",
@@ -38,7 +43,7 @@ const DOORS: Flag = {
   flag: "--doors",
   arg: "<closed|plan>",
   description:
-    "closed (default): every leaf across its doorway; plan: each hinged or double leaf swung as the plan draws it (other kinds stay closed)",
+    "closed (default): every leaf across its doorway; plan: each leaf as the plan draws it, swung or slid to its open (bifold and garage doors stay closed)",
 };
 
 const SVG_OUT: Flag = {
@@ -63,6 +68,7 @@ export const COMMANDS: readonly Command[] = [
         description: "output file, or '-' for stdout (default: the input path with .glb, or .scene3d.json)",
       },
       { flag: "--format", alias: "-f", arg: "<glb|scene3d>", description: "output format (default glb)" },
+      { ...STOREY, description: `GLB only: ${STOREY.description}` },
       CURVE_TOL,
       DOORS,
       { flag: "--strict", description: "refuse a build with any W3D_* warning: E3D_STRICT, exit 2, nothing written" },
@@ -72,6 +78,7 @@ export const COMMANDS: readonly Command[] = [
     output: "a .glb (or .scene3d.json) file, or stdout with -o -",
     examples: [
       { cmd: "archlang3d build plan.arch -o plan.glb --json", note: "build, check and report the GLB" },
+      { cmd: "archlang3d build plan.arch --storey 1 -o lowest.glb", note: "export the lowest storey" },
       { cmd: "archlang3d build - -o - < plan.arch > plan.glb", note: "stdin to stdout" },
       { cmd: "archlang3d build plan.arch -f scene3d -o plan.scene3d.json", note: "the plan-aligned Scene3D" },
     ],
@@ -102,7 +109,7 @@ export const COMMANDS: readonly Command[] = [
       { flag: "--fps", arg: "<n>", description: "video frame rate (default 30)" },
       { flag: "--size", arg: "<W>x<H>", description: "canvas size (default 1920x1080)" },
       { flag: "--theme", arg: "<light|dark>", description: "light (default); dark for exports only" },
-      { flag: "--storey", arg: "<n|all>", description: "one storey (1 = the lowest) or all combined (default)" },
+      STOREY,
       CURVE_TOL,
       DOORS,
       {
@@ -118,7 +125,7 @@ export const COMMANDS: readonly Command[] = [
       { cmd: "archlang3d view plan.arch --replay -o plan.html --json", note: "the replay and its key-frame hashes" },
       {
         cmd: "archlang3d view plan.arch --replay -o plan.html --doors plan",
-        note: "doors swung as the plan draws them",
+        note: "doors open as the plan draws them",
       },
       { cmd: "archlang3d view plan.arch --replay -o plan.html --roof", note: "the replay with the roof shown" },
     ],

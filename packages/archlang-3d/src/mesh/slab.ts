@@ -292,6 +292,61 @@ function onEdge(p: Pt, a: Pt, b: Pt, off: number = SNAP_UM): number | undefined 
   return t > 0 && t < 1 && (p[0] !== a[0] || p[1] !== a[1]) && (p[0] !== b[0] || p[1] !== b[1]) ? t : undefined;
 }
 
+/**
+ * How much (whole µm) of a wall's `line` lies in `ring` or on it, and the whole length of it. Each stretch is read
+ * where it is and `side` to either hand, and the most of the three counts, so an outline drawn within the wall's
+ * thickness still has the wall. A point within {@link SNAP_UM} of an edge is on it, whichever way the corners of
+ * a slanted wall were rounded. `charge` is asked before each scan; `undefined` when it refuses.
+ */
+export function lengthInside(
+  line: readonly Pt[],
+  side: number,
+  ring: readonly Pt[],
+  charge: (n: number) => boolean,
+): { inside: number; length: number } | undefined {
+  if (!charge(ring.length)) return undefined;
+  const sides = edgesOf(ring);
+  const [xs, ys] = [ring.map((p) => p[0]), ring.map((p) => p[1])];
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const within = (p: Pt): boolean =>
+    where(p, ring) !== false ||
+    sides.some(([c, d]) => onEdge(p, c, d) !== undefined || Math.hypot(p[0] - c[0], p[1] - c[1]) <= SNAP_UM);
+  /** The length of p to q inside; `null` past the allowance. */
+  const read = (p: Pt, q: Pt, len: number): number | null => {
+    if (!charge(1)) return null;
+    if (Math.max(p[0], q[0]) < x0 || Math.min(p[0], q[0]) > x1) return 0;
+    if (Math.max(p[1], q[1]) < y0 || Math.min(p[1], q[1]) > y1) return 0;
+    if (!charge(ring.length)) return null;
+    const at = [0, 1];
+    for (const [c, d] of sides) at.push(...meets(p, q, c, d), ...[onEdge(c, p, q)].flatMap((t) => t ?? []));
+    if (!charge(at.length * ring.length)) return null;
+    at.sort((x, y) => x - y);
+    let run = 0;
+    for (let i = 1; i < at.length; i++) {
+      const [t0, t1] = [at[i - 1] as number, at[i] as number];
+      const t = (t0 + t1) / 2;
+      if (t1 > t0 && within([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t])) run += (t1 - t0) * len;
+    }
+    return run;
+  };
+  let [inside, length] = [0, 0];
+  for (let k = 1; k < line.length; k++) {
+    const [p, q] = [line[k - 1] as Pt, line[k] as Pt];
+    const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (len === 0) continue;
+    const [nx, ny] = [(p[1] - q[1]) / len, (q[0] - p[0]) / len];
+    let most = 0;
+    for (const off of side > 0 ? [0, side, -side] : [0]) {
+      const run = read([p[0] + nx * off, p[1] + ny * off], [q[0] + nx * off, q[1] + ny * off], len);
+      if (run === null) return undefined;
+      most = Math.max(most, run);
+    }
+    inside += most;
+    length += len;
+  }
+  return { inside: Math.round(inside), length };
+}
+
 const keyOf = (p: Pt): string => `${p[0]},${p[1]}`;
 
 /** Directed edges, the region on the left of each, chained into rings; `null` when one does not close. */

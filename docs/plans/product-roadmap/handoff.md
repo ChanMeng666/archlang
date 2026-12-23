@@ -21,15 +21,15 @@
 
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
-| Claude 云端 | 线程数见 `cloud.md` § Usage | [RM9.381](cards.md#rm9-381)、[RM9.376](cards.md#rm9-376)，再 RM9.367、RM9.415、RM9.223、RM9.335 的循环值、RM9.401 → 403。AF32 接在其后，EMB.3 等外部触发 | `src/impact.ts`；`src/lint/rules/furniture.ts` | `cloud.md` § Merging |
-| 本机 Claude Code（[RM-D392](rulings.md#rm-d392)） | 两个会话 | [RM9.422](cards.md#rm9-422) → RM9.416；RM9.423 与 RM9.413；[RM9.285](cards.md#rm9-285) → RM9.352 → RM9.356 → RM9.357 | 文档站、`packages/markdown`；`playground/` | 同上 |
-| Codex 云端 | 两个执行者 | [RM9.417](cards.md#rm9-417) → RM9.418 → RM9.425；[RM9.419](cards.md#rm9-419)，再 RM9.175 | 3D 包 `mesh/build.ts`、`replay/mount.ts`；`src/analyze/woflv.ts` | 同上，不自己合并 |
-| Grok Build | 一张小卡 | [RM0.7c](cards.md#rm0-7c) | `src/error-catalog.ts` | 同上，不自己合并 |
+| Claude 云端 | 线程数见 `cloud.md` § Usage | [RM9.381](cards.md#rm9-381)（#2121）、[RM9.376](cards.md#rm9-376)（#2119），再 RM9.223、RM9.335 的循环值、RM9.401 → 403。AF32 接在其后，EMB.3 等外部触发 | `src/impact.ts`；`src/lint/rules/furniture.ts` | `cloud.md` § Merging |
+| 本机 Claude Code（[RM-D392](rulings.md#rm-d392)） | 两个会话 | RM9.416 第二个 PR；RM9.423；[RM9.356](cards.md#rm9-356) → RM9.357 | 文档站、`packages/markdown`；`playground/` | 同上 |
+| Codex 云端 | 两个执行者 | [RM9.417](cards.md#rm9-417) → RM9.418 → RM9.425；[RM9.419](cards.md#rm9-419) | 3D 包 `mesh/build.ts`、`replay/mount.ts` | 同上，不自己合并 |
+| Grok Build | 一张小卡 | 待派 | — | 同上，不自己合并 |
 | 视觉（[RM-D330](rulings.md#rm-d330)） | 云端已停（[RM-D370](rulings.md#rm-d370)） | 3D 四卡已合，RM9.301、RM9.323 暂缓。2D 已合 10/24，[余下 14 项与候选图](cards.md#rm9-299)暂缓。 | `mesh/t0*.ts`、`materials.ts`、查看器、`src/elements/glyphs-*.ts` | 同上 |
 
 **协调者：** Claude 插件审查被拒，已申诉（RM-D322，CASE-341598A0）：由 Grok Bot 或所有者在浏览器查看；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。镜像工作流 `plugin-branch-mirror.yml` 已停用（RM-D387），结案后 `gh workflow enable` 恢复。
 
-**核心车道（云端）**　先看开着的 PR。依次：[RM9.314](cards.md#rm9-314)（谷线，RM9.208 已合）→ 问所有者 [RM-D335](rulings.md#rm-d335) 第三项（带翼的图能否公开）；[RM9.344](cards.md#rm9-344)（RM9.305 收尾）；AF84（AF39 已合）；AF87 → AF88（AF86 已合）；AF13 C 步（RM9.337 已合），D 步的 MCP 工具说明字节等所有者批准，E 步按 [RM-D369](rulings.md#rm-d369)；[RM9.343](cards.md#rm9-343)（共享的 vitest 2.1.9，锁文件 3.2.7）。已到期：growth 需求读数、测量、插件申诉。评审余项 RM9.321–RM9.345。`spec.llm.md` 离上限 4 字，加语法先腾位；spec 文字随 PR（[RM-D303](rulings.md#rm-d303)）。再按 v3 §3 取卡。AF43 第 4 步等审核，RM9.159 的 stdio 源码上限、RM9.136 (2) 与 RM9.138 (1) 归所有者。RM9.94 (1)、RM9.109 (3) 另余。
+**核心车道（云端）**　先看开着的 PR。依次：[RM9.314](cards.md#rm9-314) 的 3D（#2115）→ [RM9.432](cards.md#rm9-432)、[RM9.421](cards.md#rm9-421)（第一步 #2112；第二步**下次发布前要合**）→ 问所有者 [RM-D335](rulings.md#rm-d335) 第三项（带翼的图能否公开）；[RM9.344](cards.md#rm9-344)（RM9.305 收尾）；AF84（AF39 已合）；AF87 → AF88（AF86 已合）；AF13 C 步（RM9.337 已合），D 步的 MCP 工具说明字节等所有者批准，E 步按 [RM-D369](rulings.md#rm-d369)；[RM9.343](cards.md#rm9-343)（共享的 vitest 2.1.9，锁文件 3.2.7）。已到期：growth 需求读数、测量、插件申诉。评审余项 RM9.321–RM9.345。`spec.llm.md` 离上限 4 字，加语法先腾位；spec 文字随 PR（[RM-D303](rulings.md#rm-d303)）。再按 v3 §3 取卡。AF43 第 4 步等审核，RM9.159 的 stdio 源码上限、RM9.136 (2) 与 RM9.138 (1) 归所有者。RM9.94 (1)、RM9.109 (3) 另余。
 
 **剖面车道（云端）**　DS13、DS15、RM9.77 已合。[DS23](../drawing-set/design/roof-plan.md) 已合；BW12 另出稿（RM-D286、RM-D293）。楼梯画好前不在公共页面宣传剖面立面。余项 RM9.288、RM9.291、RM9.295、RM9.297。
 

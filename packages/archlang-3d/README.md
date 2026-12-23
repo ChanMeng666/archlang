@@ -64,6 +64,7 @@ installed.
 
 ```sh
 npx archlang3d build plan.arch -o plan.glb --json
+npx archlang3d build plan.arch --storey 1 -o lowest.glb
 npx archlang3d check plan.glb --json
 ```
 
@@ -72,8 +73,19 @@ plan: its nodes are the ones built from the plan, each named for its element (`w
 under a `level:L<n>` node, with its facts in `extras.archlang`), the shells are closed, and Khronos
 glTF-Validator reports 0 errors and 0 warnings. The same plan and versions give the same bytes.
 
+To export one storey, count from the lowest as in `view`. For a cellar at `level -1` and a
+ground floor at `level 0`, `--storey 1` exports the cellar and `--storey 2` the ground floor.
+Each keeps its original position and the same nodes as in the combined GLB. Omit the flag or
+use `--storey all` for the whole building. A number outside the range exits 3 without writing.
+Without `-o` the file is `plan.storey-1.glb`, beside the whole building's `plan.glb`. A stair is
+in the storey it climbs from, and a roof in the storey that declares it. The `--json` report names
+the storey under `view` and gives counts and bounds for the exported nodes. Input levels, warnings
+and assumptions still describe the whole build, so `--strict` also refuses for a warning on another
+storey. `-f scene3d` needs all storeys because a roof can extend from one storey into another.
+
 What a plan does not state is assumed, and `--json` lists each value under `assumptions`. Doors are
-closed unless you pass `--doors plan`. This is a preview of the plan, not a design or construction
+closed unless you pass `--doors plan`, which opens them as the plan draws them: a hinged or double
+door at its swing, a sliding, barn or pocket door at its `open`. Bifold and garage doors stay closed. This is a preview of the plan, not a design or construction
 document.
 
 `npx archlang3d --version` prints the installed version. `npx archlang3d manifest --json` lists every command and flag, and `npx archlang3d schema scene3d`
@@ -112,9 +124,11 @@ the roof. The sheet assumes a flat roof over the top storey's wall footprint whe
 It lies at the storey height, or on the walls where all of them are lower. A flat `roof overhang` you write
 lies on the wall it follows. A flat `roof polygon` lies at the storey height when a column, or a wall without
 a `height` of its own, stands under its outline. Otherwise it takes the height that the greatest length of
-wall inside the outline has. Lengths that differ by no more than the walls are thick are a tie, and the lower
-height is taken. A chimney never counts; without any wall the roof lies at the storey height. `assumptions`
-says which it was (`roof-flat-height`). A taller wall goes through a flat roof, and a closed chimney opens it.
+wall inside the outline has, taken along each wall's own line. Lengths within 1 mm of each other are a tie,
+and the lower height is taken. A wall counts when more of it lies inside than the storey's thickest wall is
+thick (and 1 mm for rounding), or all of it: less is a neighbour that ends in a shared corner. A chimney never
+counts. Without any wall the roof lies at the storey height. `assumptions` says which it was
+(`roof-flat-height`). A taller wall goes through a flat roof, and a closed chimney opens it.
 When at least one roof has planes and the roofs together cover less than half the footprint, the assumed
 flat roof covers the footprint outside those planes and stays over walls that keep the storey height.
 Under a declared plane, including one carried from below, the flat roof leaves rooms, walls cut by the

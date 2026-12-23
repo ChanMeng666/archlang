@@ -15,7 +15,7 @@
  * vertex. Whole micrometres throughout, no boolean.
  */
 import earcut from "earcut";
-import { overlapArea } from "../scene3d/overlap.js";
+import { overlapArea, type Tri, triangles, trianglesOverlap } from "../scene3d/overlap.js";
 import type { Level, Polygon, Pt, Roof, RoofPlane, Wall } from "../scene3d/types.js";
 import { splitTJunctions, tidyRings, where } from "./extrude.js";
 import { cutUnder, type SlabSplit } from "./slab.js";
@@ -408,6 +408,9 @@ function drawnIn(p: RoofPlane, boarded: (k: number) => boolean): Array<[Pt, Pt]>
   return kept ? edges : undefined;
 }
 
+/** Every corner of a polygon, its holes' too: what a cut or a triangulation goes over. */
+const cornersOf = (p: Polygon): number => (p.holes ?? []).reduce((n, h) => n + h.length, p.outer.length);
+
 /** Charge the candidate scans and the edge pairs of each local split before doing it. One
  * allowance per mesh, including carried roofs. No line of a flue is extended across a plane. */
 export class RoofCuts {
@@ -415,6 +418,7 @@ export class RoofCuts {
   refused = 0;
   private remaining = 8_000_000;
   private readonly boxes = new Map<Polygon, ReturnType<typeof box>>();
+  private readonly cutUp = new Map<Polygon, Tri[]>();
 
   charge(n: number): boolean {
     if (n > this.remaining) {
@@ -430,8 +434,17 @@ export class RoofCuts {
     const [a, b] = [this.bounds(p), this.bounds(q)];
     if (!a || !b || !this.charge(1)) return undefined;
     if (!(a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1)) return 0;
-    const corners = (r: Polygon): number => (r.holes ?? []).reduce((n, h) => n + h.length, r.outer.length);
-    return this.charge(corners(p) * corners(q)) ? overlapArea(p, q) : undefined;
+    const [s, t] = [this.triangles(p), this.triangles(q)];
+    return s && t && this.charge(cornersOf(p) * cornersOf(q)) ? trianglesOverlap(s, t) : undefined;
+  }
+
+  /** `p` in triangles, made once, and charged as every corner looked at for every corner, the joins of its holes included. */
+  private triangles(p: Polygon): Tri[] | undefined {
+    const known = this.cutUp.get(p);
+    if (known || !this.charge(cornersOf(p) ** 2)) return known;
+    const t = triangles(p);
+    this.cutUp.set(p, t);
+    return t;
   }
 
   private bounds(p: Polygon): ReturnType<typeof box> | undefined {
@@ -463,7 +476,7 @@ export class RoofCuts {
       if (bounds.x0 < b.x1 && b.x0 < bounds.x1 && bounds.y0 < b.y1 && b.y0 < bounds.y1) here.push(h);
     }
     if (!here.length) return whole;
-    const n = here.reduce((sum, h) => sum + h.outer.length, poly.outer.length);
+    const n = here.reduce((sum, h) => sum + cornersOf(h), cornersOf(poly));
     if (!this.charge(n * n)) return null;
     const split = cutUnder(poly, here, "roof-opening");
     if (!split?.clear.every((p) => tidyRings(p))) return null;
