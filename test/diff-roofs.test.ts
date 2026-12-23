@@ -7,6 +7,7 @@ import { join } from "node:path";
 import fc from "fast-check";
 import { describe as suite, expect, it } from "vitest";
 import { diffPlans, type PlanDiff } from "../src/diff.js";
+import { makeVirtualWorld } from "../src/index.js";
 import { runs } from "./setup/fast-check.js";
 import { invertRoof, invertRoofWindow, sortKeys } from "./helpers/invert-roof-changes.js";
 
@@ -199,16 +200,24 @@ suite("one change at a time", () => {
     ["mirror x", 0, 180],
     ["mirror y", 180, 0],
     ["rotate 90", 90, 270],
-  ])("a side changed inside a component placed with `%s`, on the upper storey", (placement, up, down) => {
-    const plan = (eaves: number) =>
-      upper(`place wing() as w at (20000,20000) ${placement}`).replace(
-        "  units mm\n",
-        `  units mm\n  component wing() { ${sided(`up pitch 25 eaves ${eaves}`)} }\n`,
-      );
-    const [r, ...rest] = both(plan(2700), plan(2900)).roofs;
-    expect(rest).toEqual([]);
+  ])("a side changed in an imported file placed with `%s`, on the upper storey", (placement, up, down) => {
+    const roofs = (from: number, to: number) => {
+      const wing = (eaves: number) => flat(sided(`up pitch 25 eaves ${eaves}`));
+      const world = makeVirtualWorld({ "a.arch": wing(from), "b.arch": wing(to) });
+      const plan = (file: string) =>
+        upper(`place wing() as w at (20000,20000) ${placement}`).replace(
+          "  units mm\n",
+          `  units mm\n  import "${file}.arch" as wing\n`,
+        );
+      const d = diffPlans(plan("a"), plan("b"), { world });
+      expect(d.diagnostics).toEqual([]);
+      return d.roofs;
+    };
     const byFall = (eaves: number) => [side(up, 25, eaves), side(down, 37, 2500)].sort((a, b) => a.fallDeg - b.fallDeg);
+    const [r, ...rest] = roofs(2700, 2900);
+    expect(rest).toEqual([]);
     expect(r).toMatchObject({ level: 2, change: "changed", sidesBefore: byFall(2700), sidesAfter: byFall(2900) });
+    expect(roofs(2700, 2700)).toEqual([]);
   });
   it("a roof with unlike sides added", () => {
     const d = both(flat(), flat(sided("up pitch 25")));
