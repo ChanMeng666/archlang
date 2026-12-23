@@ -976,11 +976,14 @@ export function isPost(piece: Polygon, walls: readonly ClearWall[], pay: (n: num
       let [joined, bare] = [false, false];
       for (const q of beside) {
         if (!here.some((w) => w.plan.some((p) => within(q, p)))) bare = true;
-        else if (here.some((w) => w.down.some((p) => within(q, p)) && w.plan.some((p) => within(q, p)))) joined = true;
         else {
+          // What is in a wall and in none of its free pieces stays down, a sliver left with them included.
           const on = here.find((w) => w.free.some((p) => within(q, p)));
           const next = on?.free.find((p) => within(q, p));
-          if (!next) return false;
+          if (!next) {
+            joined = true;
+            continue;
+          }
           group.add(next);
           ofTwo ||= on !== here[0];
         }
@@ -997,5 +1000,5 @@ export function isPost(piece: Polygon, walls: readonly ClearWall[], pay: (n: num
   // All along one line: the faces that end on it are the two of a wall that ends here, or meet at its corner.
   const near5 = (a: Pt, b: Pt): boolean => Math.hypot(a[0] - b[0], a[1] - b[1]) <= SAME_POINT_UM;
   const ends = faces.filter((f) => joint.some((j) => f.some((p) => j.some((q) => near5(p, q))))).map(way);
-  return ends.some((d) => apart(d, ends[0] as Pt));
+  return ends.length < 2 || ends.some((d) => apart(d, ends[0] as Pt));
 }
