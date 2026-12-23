@@ -674,6 +674,73 @@ suite("describe(), lint(), the memo and the playground", () => {
   });
 });
 
+suite("WoFlV table coordinates (RM9.175)", () => {
+  // The roof ends at y + 4800. The table extends to y + 6786.8 after the drawing and chrome.
+  const attic = (y: number) => `
+  wall id=shell exterior thickness 200 { (-100,${y - 100}) (6100,${y - 100}) (6100,${y + 4100}) (-100,${y + 4100}) close }
+  room id=attic at (-100,${y - 100}) size 6200x4200 label "Attic" uses bedroom
+  roof overhang 500 ridge y pitch 45 eaves 600 ceiling 500`;
+  const plan = (y: number) => `plan "Gable room" {
+  units mm${attic(y)}
+}`;
+  const edge = plan(33_549_600);
+
+  it("reports the farthest table coordinate at the plan header and returns no partial drawing", () => {
+    expect(describe(edge, { facts: ["woflv"] }).woflv!.totals.counted_m2).toBe(16);
+    expect(compile(edge).errors).toEqual([]);
+    expect(compile(edge, { ...ON, drawingOnly: true }).errors).toEqual([]);
+    const result = compile(edge, ON);
+    expect(result.diagnostics).toMatchObject([
+      {
+        code: "E_OUT_OF_RANGE",
+        severity: "error",
+        span: { start: 0, end: 'plan "Gable room"'.length },
+        message: expect.stringContaining(
+          "The WoFlV area table reaches 33556386.8 mm, outside the modelling range of ±33554432 mm",
+        ),
+      },
+    ]);
+    expect(result.errors).toHaveLength(1);
+    expect(result.svg).toBe("");
+    expect(result.scene).toBeUndefined();
+    expect(compile(edge, { ...ON, onError: "svg" }).svg).toContain("E_OUT_OF_RANGE");
+  });
+
+  it("accepts the table just inside the limit and refuses it one millimetre farther out", () => {
+    const inside = compile(plan(33_547_645), ON);
+    expect(inside.errors).toEqual([]);
+    expect(svgTexts(inside.svg)).toContain("16.00");
+    expect(compile(plan(33_547_646), ON).diagnostics.map((d) => d.code)).toEqual(["E_OUT_OF_RANGE"]);
+  });
+
+  it("carries a later page's error through combined overlays and withholds the whole set", () => {
+    const src = `plan "Gable room" {
+  units mm
+  level 1 "Ground" {${attic(0)}
+  }
+  level 2 "Upper" {${attic(33_549_600)}
+  }
+}`;
+    expect(compile(src, { overlays: ["headroom"] }).pages).toHaveLength(2);
+    const result = compile(src, { overlays: ["headroom", "woflv"] });
+    expect(result.diagnostics.filter((d) => d.severity === "error")).toMatchObject([
+      { code: "E_OUT_OF_RANGE", level: 2 },
+    ]);
+    expect(result.pages).toBeUndefined();
+    expect(result.scene).toBeUndefined();
+    expect(result.svg).toBe("");
+  });
+
+  it("fails CLI compilation with the range error in the JSON envelope", async () => {
+    const result = await runArch(["compile", "-", "--overlay", "woflv", "--json"], { input: edge });
+    expect(result.status).toBe(2);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      ok: false,
+      diagnostics: [{ code: "E_OUT_OF_RANGE", severity: "error", line: 1, col: 1 }],
+    });
+  }, 30_000);
+});
+
 suite("storeys", () => {
   const TWO = `plan "Two" {
   units mm

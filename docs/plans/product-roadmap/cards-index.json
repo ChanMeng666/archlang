@@ -361,6 +361,7 @@
     {"id":"RM9.428","title":"3D：画出 `terrain`，室外面和围栏贴着坡走（#2071）","status":"todo","depends":"依赖 RM9.427","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-428"},
     {"id":"RM9.429","title":"给屋面的新写法腾出 spec 位置：可删文字清单（#1732、#2067）","status":"todo","depends":"依赖无","rulings":["RM-D206","RM-D395"],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-429"},
     {"id":"RM9.430","title":"墙身老虎窗：`roof overhang` 的 `dormer` 子句（#2067）","status":"todo","depends":"依赖 RM9.314、RM9.207、RM9.429 的清单获批；`[语法]`","rulings":["RM-D394"],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-430"},
+    {"id":"RM9.431","title":"3D：关着的 `slide both` 门是两扇，走看时各退过自己的门边","status":"todo","depends":"依赖 RM9.145（#2096）先合（同改 `mesh/build.ts`）","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-431"},
     {"id":"RM9.414","title":"设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii）","status":"todo","depends":"依赖无","rulings":["RM-D245","RM-D300"],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-414"},
     {"id":"RM9.386","title":"核对五个官方扩展与主仓库互用的文件并防止新增越界","status":"parked","depends":"依赖无","rulings":["RM-D389"],"topic":"3D 包独立维护的工程准备","anchor":"rm9-386"},
     {"id":"RM9.387","title":"Playground 经公开入口导出 GLB","status":"parked","depends":"依赖 RM9.386","rulings":["RM-D389"],"topic":"3D 包独立维护的工程准备","anchor":"rm9-387"},

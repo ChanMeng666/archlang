@@ -27,9 +27,15 @@ import {
   ALSO_CLOSED,
   atticOf,
   divided,
+  eastGable,
+  GABLES,
   gable,
+  LEAN_TO,
+  OPEN_END,
   placed,
+  RETURNS_ALONE,
   RING_TABLE,
+  roofless,
   STILL_OPEN,
   TWO_ROOFS,
 } from "./tables/ring-by-roof-plans.js";
@@ -143,6 +149,77 @@ suite("the ring closed by the roof", () => {
       expect(JSON.stringify(parse(src).plan)).toBe(before);
     }
   }, 30_000);
+});
+
+suite("a whole gable missing: no warning, and no evidence that the storey is closed", () => {
+  const shells = (src: string, storey: number) => {
+    const { levels, ir } = resolvePlan(src);
+    const ctx = buildLintContext(levels[storey]?.ir ?? ir!, DEFAULT_RULESET, LINT_RULES);
+    const read = openShells({ walls: ctx.ir.walls, segs: ctx.wallSegs, rooms: ctx.rooms, rects: ctx.roomRects });
+    if ("refused" in read) throw new Error(read.refused);
+    return read;
+  };
+
+  it.each(GABLES.map((r) => [r.name, r] as const))("%s", (_name, { src, ends, bare, open }) => {
+    // The candidates come from the walls, the same with the roof and without it; the roof only takes away.
+    expect([shells(src, 1).ends.length, shells(roofless(src), 1).ends.length]).toEqual([ends, ends]);
+    expect(of(roofless(src))).toHaveLength(bare);
+    expect(of(src)).toHaveLength(open);
+    // Neither count says a ring closes: `describe()` counts written walls alone and says none does.
+    for (const s of [src, roofless(src)]) {
+      const attic = describe(s).levels!.find((l) => l.level === 3)!;
+      expect(JSON.stringify(attic.totals)).toContain('"gross_internal_area_omitted":"no-closed-exterior-ring"');
+    }
+  });
+
+  it("the same in every frame", () => {
+    for (const { name, src, bare, open } of GABLES)
+      for (const [rotate, mirror] of [0, 90, 180, 270].flatMap((r) =>
+        [false, true].map((m) => [r as 0 | 90 | 180 | 270, m] as const),
+      ))
+        for (const [s, n] of [
+          [src, open],
+          [roofless(src), bare],
+        ] as const) {
+          const { src: turned, modules } = placed(s, rotate, mirror);
+          expect(of(turned, modules), name).toHaveLength(n);
+        }
+  }, 60_000);
+
+  it("one straight exterior wall alone is no shell, the rest left out by mistake or on purpose", () => {
+    const missing = GABLES.find((r) => r.bare === 0)!.src;
+    for (const [src, storey] of [
+      [missing, 1],
+      [OPEN_END, 1],
+      [LEAN_TO, 0],
+    ] as const) {
+      const { levels, ir } = resolvePlan(src);
+      const walls = (levels[storey]?.ir ?? ir!).walls.filter((w) => w.category === "exterior");
+      expect(walls.map((w) => w.points.length)).toEqual([2]);
+      const { runs, ends } = shells(src, storey);
+      expect([runs, ends]).toEqual([[], []]);
+      expect(of(src)).toEqual([]);
+    }
+  });
+
+  it("a gable alone that writes short returns is not one straight line: it warns", () => {
+    for (const src of [RETURNS_ALONE, roofless(RETURNS_ALONE)]) expect(of(src).length).toBeGreaterThan(0);
+  });
+
+  it("the end 1000 mm shorter is too far inside the line for its distance to be given", () => {
+    // The line is y 5941.70 and the end at y 7200: 1258.3 mm inside, 1048.3 mm as drawn (half of 420 mm further).
+    const shorter = GABLES.find((r) => r.name === "the east gable 1000 mm shorter at one end")!.src;
+    const said = of(shorter).map((d) => d.message);
+    expect(said[0]).toBe(
+      "The exterior walls do not close: their ends stop 11543 mm apart from (0, 6200) to (11500, 7200), centreline to " +
+        "centreline on level 3. No wall joins them, so the shell encloses no floor and counts in no gross internal area.",
+    );
+    for (const m of said) expect(m).not.toContain("inside it");
+    // Drawn to within 1000 mm of the line it is given, a millimetre further in it is not.
+    const at = (y: number) => stops(eastGable(gable(11500, y, 10140, 420)));
+    expect(at(7151)).toEqual(["stops 1209.3 mm inside it"]);
+    expect(at(7152)).toEqual([]);
+  });
 });
 
 suite("what the warning says", () => {
