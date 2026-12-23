@@ -308,6 +308,7 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
       "stair-roof-unclear",
       "roof-outline",
       "roof-conflict-budget",
+      "curved-front-wall",
     ]);
     const withSkip = (reason: string) => ({
       rules: "default",

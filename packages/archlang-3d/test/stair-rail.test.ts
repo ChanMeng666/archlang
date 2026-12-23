@@ -276,7 +276,7 @@ describe("under a void's railing", () => {
 describe("what does not move", () => {
   // Taken from `main` before the clause was read, over plans with a straight and a turning stair.
   it.each([
-    ["two-storey.arch", "190ee3b0cc136126f218e5490cde8483e904ea37ccbaa2e67aff85efb87cd932"],
+    ["two-storey.arch", "eea88c2953f7c522512cc4b2756817bd51c766cc0f41614ff3e634860ee9a649"], // RM9.438: example source edited, the upstairs WC moved 200 mm (was 190ee3b0)
     ["turning-stair.arch", "5efd1a6ddb2798fc3c1397032d86a493396bdff4e25dd25442a3574fe10c9427"],
   ])("%s, which writes no clause, builds the Mesh3D it built before", (name, pin) => {
     const src = EXAMPLES_LIST.find(([n]) => n === name)?.[1] ?? "";

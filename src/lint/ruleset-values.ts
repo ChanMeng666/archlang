@@ -22,6 +22,7 @@ type NullableKey = { [K in keyof LintRuleset]: null extends LintRuleset[K] ? K :
  */
 const NULLABLE: { readonly [K in NullableKey]: true } = {
   seatTableReachMm: true,
+  frontBodyDepthMm: true,
   minDoubleBedroomAreaM2: true,
   minDoubleBedroomShortSideMm: true,
   minMainDoubleBedroomShortSideMm: true,

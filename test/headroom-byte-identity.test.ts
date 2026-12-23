@@ -45,7 +45,7 @@ const BASELINE: [string, string][] = [
   ["22949af166f83c1bb014792294aa7bef1e930e9a3dfcb704f61901c3f9972650", "examples/gallery-l.arch"],
   ["1173c14cc7bd85d32f9d163cdab6e98a00e9712171fdeebc3e7506744a2b6855", "examples/garden-house.arch"], // RM9.299: dryer, fridge redrawn (was 065a05ff). RM9.299: the bicycle redrawn (was 95168deb)
   // RM9.299: fridge redrawn (was e31bd732)
-  ["14b302580852a4cc5e958a5788dd4d994c17fc1ed1fd58b234ca1c1bd9142f3c", "examples/garden-loft.arch"],
+  ["059c664d3c9bfe75ebf30a3ad458938ee2ab36e8a361a99a3d9c3d293e703c47", "examples/garden-loft.arch"], // RM9.438: example source edited (was 14b30258)
   ["07ab7d2992d85b56d69b92700363e7fc0146e53761eaa7db595cfe3574ae4be0", "examples/hexagon-pavilion.arch"], // RM9.367: remove duplicate φ6000 (was 9c421fb0)
   // RM9.299: dishwasher, dryer, fridge redrawn (was 11d02fc0)
   ["87c812dd6fdcdd8d3ecd5f8de3dbb70cabec09b6a8e77ac94e29816101e012c7", "examples/hillside-villa.arch"],
@@ -74,7 +74,7 @@ const BASELINE: [string, string][] = [
   ["036bc3631b1710c38bd8638e8f1f72acad1ca6158e74b249b63ba85100b3a7e1", "examples/terrace-row.arch"],
   ["e2650d1ae0d2a7d9f73082f99377b8f9adf965a6ca1fb36415d205384d1a8190", "examples/themed.arch"],
   // RM9.299: fridge redrawn (was fbc79fae)
-  ["8a24f7193b30feaf6756b35378419e3fe7e9f37d26288ac4178118628a9d9298", "examples/tiny-house.arch"],
+  ["28c6e60ebfc68af7bdd2f2b8e7c02385475c9f950ce916c99b3e383830c43a91", "examples/tiny-house.arch"], // RM9.438: example source edited (was 8a24f719)
   // RM9.299: fridge redrawn (was 83127768)
   ["2529c5a94b356292bbe3b5f77fbd94631b0765561cc017743434e7058082a298", "examples/townhouse.arch"],
   ["adec7405168864e02b506918f65d67887eebc8b0c69090bcd8d88414e96d8a39", "examples/transit-hall.arch"],
@@ -82,7 +82,7 @@ const BASELINE: [string, string][] = [
   // RM9.299: fridge redrawn (was 2f57a225)
   ["b820e6b5dfc92957cdfae950be2447f894898326332fe6315d11eda29d89a106", "examples/two-bed.arch"],
   // RM9.299: fridge redrawn (was bb2b156a)
-  ["d78f7e11ed6494b934da7ce958c8eb968ea5bface664e6376083c46ba87099c4", "examples/two-storey.arch"],
+  ["790222dc4f3a9a2bf309f0fe09e2b12060a0ba9863fd9b3095ccc7dfb3cc2134", "examples/two-storey.arch"], // RM9.438: example source edited (was d78f7e11)
   ["16abd04dcd0c9aac4fe64cc96c90f3d79aba8a2def51ec325a374dea4075f67d", "test/fixtures/roof-planes/entry-canopy.arch"],
   ["1d8f3940588b712cc53f73e5c58796989680ff1e005fb1b624620d4a5f0c316b", "test/fixtures/roof-planes/gable-room.arch"],
   [
