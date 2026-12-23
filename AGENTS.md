@@ -1,7 +1,7 @@
 # AGENTS.md
 
 ArchLang compiles declarative `.arch` to SVG floor plans; the root core (`@chanmeng666/archlang`)
-also runs in browsers. Maintainer sessions run in the cloud: set up with `bash scripts/cloud-setup.sh`
+also runs in browsers. Executor sessions run in the cloud: set up with `bash scripts/cloud-setup.sh`
 (`npm ci`, build) before using the CLI (`npm run cli -- <command>`).
 
 ## How to work

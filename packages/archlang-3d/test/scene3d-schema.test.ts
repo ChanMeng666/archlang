@@ -104,6 +104,23 @@ describe("Scene3D v1: the schema and the validator agree", () => {
     }
   });
 
+  // Card RM9.145: how far a door that slides stands open, and the reflection of its tracks.
+  it("takes a door's `open` from 0 to 1 and its `mirror` only as `true`", () => {
+    const base = scenes.find(([n]) => n === "laneway-house.arch")?.[1];
+    const judged = (patch: object) => {
+      const sc: any = structuredClone(base);
+      Object.assign(
+        sc.levels[0].openings.find((o: any) => o.doorKind === "sliding"),
+        patch,
+      );
+      return [schemaValid(sc), validateScene3D(sc).length === 0];
+    };
+    for (const patch of [{ open: 0 }, { open: 0.3 }, { open: 1 }, { mirror: true }])
+      expect(judged(patch), JSON.stringify(patch)).toEqual([true, true]);
+    for (const patch of [{ open: -0.1 }, { open: 1.5 }, { open: "half" }, { mirror: false }, { mirror: "yes" }])
+      expect(judged(patch), JSON.stringify(patch)).toEqual([false, false]);
+  });
+
   // Card RM6.1b: no shipped example writes a `slab`, so the corpus never shows `Level.slab`. The
   // core's RM6.1 fixture does (320 mm on two of its three storeys): both judges accept it.
   it("accepts a level's `slab` (the core's slab-clear fixture)", () => {

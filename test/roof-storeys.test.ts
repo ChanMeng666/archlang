@@ -896,10 +896,13 @@ suite("#1734: the ridge on every storey the roof covers", () => {
     expect(ridgesOn(STAIRS_ATTIC, 2)).toEqual([[-600, 3500, 9600, 3500]]);
     expect(ridgesOn(STAIRS_ATTIC)).toEqual([[0, 3500, 9000, 3500]]);
     // The main roof's 420 mm walls on y 4400 and 11940: (4190 + 12150) / 2 = 8170; the attic room x 0 to 11500.
-    expect(ridgesOn(WING_ATTIC, 2)).toEqual([
-      [-610, 8170, 12110, 8170],
-      [8700, -560, 8700, 4960],
-    ]);
+    // The wing's ends where its two valleys meet the main roof (RM9.314; it was drawn to the wing's own outline, y 4960):
+    // 2550 + 3010 · tan 20° high, so that much over 1250 up the 37° slope from y 4190.
+    const [main, wing] = ridgesOn(WING_ATTIC, 2);
+    const tan = (deg: number) => Math.tan((deg * Math.PI) / 180);
+    expect(main).toEqual([-610, 8170, 12110, 8170]);
+    expect(wing!.slice(0, 3)).toEqual([8700, -560, 8700]);
+    expect(wing![3]).toBeCloseTo(4190 + (1300 + 3010 * tan(20)) / tan(37), 6);
     expect(ridgesOn(WING_ATTIC)).toEqual([[0, 8170, 11500, 8170]]);
   });
 
