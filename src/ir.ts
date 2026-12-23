@@ -200,6 +200,7 @@ export type {
   RRoofSurface,
   RVoid,
   ROutdoor,
+  ROutdoorSteps,
   RFence,
   ResolvedElement,
   DerivedWallRow,

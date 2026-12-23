@@ -14,6 +14,7 @@ import { assetFor, isHandedAsset } from "../mesh/t0.js";
 import { assembleScene, isBypass, type Storey } from "../scene3d/build.js";
 import type { MixedHeightJoint } from "../walls/ownership.js";
 import { type FloorOverlap, floorOverlaps } from "../scene3d/overlap.js";
+import { writtenPolygons } from "../scene3d/polygon-carry.js";
 import { type TerrainIncomplete, type TerrainTooLarge, terrainTooLarge } from "../scene3d/terrain.js";
 import type { Scene3D } from "../scene3d/types.js";
 
@@ -245,6 +246,12 @@ export function writtenHeights(plan: PlanNode | undefined): (w: RWall, storeyHei
   };
 }
 
+/** Per storey, whether the plan writes its `height`: on its `level`, or on the plan for every storey without one. */
+export function writtenStoreyHeights(plan: PlanNode, storeys: readonly Storey[]): boolean[] {
+  const blocks = new Map(core.levelBlocks(plan).map((b) => [b.level, b]));
+  return storeys.map((s) => (blocks.get(s.level)?.height ?? plan.height) !== undefined);
+}
+
 export function adaptPlan(source: string, opts: AdaptOptions = {}): AdaptResult {
   // Feature-detect the export instead of failing with a TypeError on a published core that
   // predates ADR 0031 (its downstream contract, item 3).
@@ -313,6 +320,10 @@ export function adaptPlan(source: string, opts: AdaptOptions = {}): AdaptResult 
           }
         : {}),
       heightAuthored: writtenHeights(res.plan ?? undefined),
+      // Only a roof with planes below another storey can reach it (card RM9.420).
+      ...(res.plan && storeys.slice(0, -1).some((s) => s.ir.elements.some((e) => e.kind === "roof" && e.surfaces))
+        ? { writtenRoofs: { isPolygon: writtenPolygons(res.plan), heights: writtenStoreyHeights(res.plan, storeys) } }
+        : {}),
       ...(valleys?.some((v) => v.meetings.length > 0) || followsWall(res.plan ?? undefined, storeys)
         ? {
             roofWalls: followedWalls(

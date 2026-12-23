@@ -441,10 +441,11 @@ export const annotationOverlap: LintRule = {
         }
         continue;
       }
-      if (n.elementKind === "outdoor" && n.prim.t === "text") {
+      if (n.elementKind === "outdoor" && n.layer === "labels" && n.prim.t === "text") {
         const el = groundById.get(n.elementId);
         if (!el) continue;
-        // `outdoor.render` draws the name first, then the area figure, and only for a labelled surface.
+        // `outdoor.render` draws the name first, then the area figure, and only for a labelled surface; the `DN` of
+        // its steps is a symbol's word, on another pass.
         const isName = !groundNamed.has(el);
         groundNamed.add(el);
         groundTexts.push({

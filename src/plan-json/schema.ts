@@ -17,6 +17,7 @@ import {
   HEMISPHERES,
   OUTDOOR_KINDS,
   RAIL_EDGES,
+  RAIL_SIDES,
   USE_KINDS,
 } from "../ast.js";
 import { FLOOR_MATERIALS } from "../hatches.js";
@@ -571,6 +572,20 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             description:
               "`rail <edges>` as written, on a `balcony` only: on output the sides it rails (an empty array is `rail none`); on input `all` and `none` are accepted too. Omitted when the rail is derived (every edge with no wall behind it), which the way back derives again.",
             items: { enum: [...RAIL_EDGES] },
+          },
+          steps: {
+            type: "object",
+            description:
+              "`steps down|up <side> risers <n> going <mm> [drop <mm>]`: outside steps off one side of the rectangle, over that side's full width and (risers - 1) x going deep, outside x/y/width/height. Not on a `balcony`, `water` or a `polygon`.",
+            additionalProperties: false,
+            required: ["dir", "side", "risers", "going"],
+            properties: {
+              dir: { enum: ["down", "up"], description: "Which way the steps go from the surface." },
+              side: { enum: [...RAIL_SIDES], description: "The side of the page they leave the surface on." },
+              risers: { type: "integer", minimum: 2, maximum: 64, description: "How many risers." },
+              going: { type: "number", description: "The depth of one tread in millimetres." },
+              drop: { type: "number", description: "The whole height in millimetres, always positive." },
+            },
           },
         },
       },
