@@ -1880,13 +1880,20 @@ function levelNodes(
     return made;
   };
   /** The stacks a wall was left open towards: the closed one it shares a side with, or those of a row. */
-  const opens = new Map<string, Level["walls"][number][]>();
+  const opens = new Map<string, { to: Level["walls"][number][]; limit: boolean }>();
   const paidAtSlab = { charge: (n: number) => atSlab.charge(n) };
-  const openTo = (w: Level["walls"][number], cuts: Pick<RoofCuts, "charge">): Level["walls"][number][] => {
+  const openTo = (
+    w: Level["walls"][number],
+    cuts: Pick<RoofCuts, "charge">,
+  ): { to: Level["walls"][number][]; limit: boolean } => {
     const known = opens.get(w.id);
     if (known) return known;
+    const refusals = (): number => atSlab.refused + chimneys.cuts.refused;
+    const before = refusals();
     const on = flue(w, lv, cuts)?.on;
-    const made = on === undefined ? besides(w, lv, paidAtSlab.charge) : lv.walls.filter((o) => o.id === on);
+    const to = on === undefined ? besides(w, lv, paidAtSlab.charge) : lv.walls.filter((o) => o.id === on);
+    // Kept with what was found: whoever asks for it later is told that the work's limit cut it short.
+    const made = { to, limit: refusals() !== before };
     opens.set(w.id, made);
     return made;
   };
@@ -1897,14 +1904,24 @@ function levelNodes(
     const made: Standing = { under, ...(reaches ? { reaches } : {}), whole };
     // The three sides of a stack beside one that stops would go up open on the side the two share. In a row each
     // is asked for the one it is open to, as far as the closed one the row begins at.
-    if (!under && !limit && laidAbove && laidAbove.foot !== laidAbove.pieces) {
+    // A wall that ends under the slab (a log store, a hearth's side) has no open side up there to close, and leads to none.
+    if (!under && !limit && w.height > ceiling && laidAbove && laidAbove.foot !== laidAbove.pieces) {
       const before = atSlab.refused;
-      const row = new Set(openTo(w, chimneys.cuts));
-      for (const o of row) for (const next of openTo(o, paidAtSlab)) row.add(next);
+      const first = openTo(w, chimneys.cuts);
+      let short = first.limit;
+      const row = new Set(first.to);
+      for (const o of row) {
+        if (!(o.height > ceiling)) continue;
+        const { to, limit } = openTo(o, paidAtSlab);
+        short ||= limit;
+        for (const next of to) row.add(next);
+      }
       row.delete(w);
       const closed = [...row].some((o) => flue(o, lv, paidAtSlab) !== undefined);
       if (closed && [...row].some((o) => alone(o).whole)) made.whole = true;
-      if (atSlab.refused !== before) {
+      // One of the row that the limit kept from being cut keeps its height for that; so does this one, with its row.
+      short ||= [...row].some((o) => alone(o).limit);
+      if (short || atSlab.refused !== before) {
         notCut("wall", w.id, "slab", true);
         made.whole = whole;
       }
@@ -2627,7 +2644,11 @@ function levelNodes(
     z1: number,
   ): { solid: Polygon[]; level: Array<{ poly: Polygon; top: number }> } | null => {
     const out = { solid: [] as Polygon[], level: [] as Array<{ poly: Polygon; top: number }> };
+    const planes = covering.reduce((n, r) => (r.planes ?? []).reduce((m, p) => m + p.ring.length, n), 0);
     for (const x of solidIn(w, z, z1)) {
+      // Every corner of the piece is read against every plane over the storey, for each flat roof the wall meets.
+      const corners = (x.poly.holes ?? []).reduce((n, h) => n + h.length, x.poly.outer.length);
+      if (!chimneys.flat.charge(corners * planes)) return null;
       const [empty, parts]: [Polygon[], WallPart[]] = [[], []];
       const built = (field as RoofField).solid(x.poly, z, e, { ...pieceFollow(x, to, w.thickness), empty, parts });
       if (built.high <= z) continue;
@@ -2655,6 +2676,7 @@ function levelNodes(
     const unraised: string[] = [];
     /** `solid`: what the slab stops at; `level`: the parts of it that end at one height, which it may go on over. */
     const through: Array<{ wall: string; solid: Polygon[]; level: Array<{ polys: Polygon[]; top: number }> }> = [];
+    const before = chimneys.flat.refused;
     const throughRow = (w: Level["walls"][number], provenance: Assumption["provenance"], built: number): void => {
       ledger.push({
         kind: "wall",
@@ -2764,7 +2786,10 @@ function levelNodes(
             : "the cut does not resolve: the outline crosses the walls too often, or its parts do not add up",
       });
     if (unraised.length)
-      roofRow("roof-walls-unresolved", "walls", { walls: unraised, reason: "a wall under a slope was not cut" });
+      roofRow("roof-walls-unresolved", "walls", {
+        walls: unraised,
+        reason: chimneys.flat.refused > before ? "exceeds the geometry budget" : "a wall under a slope was not cut",
+      });
     const kept = (q: Polygon): boolean => {
       if (planArea([q]) > OVERLAP_MIN_UM2 && !thinStrip(q)) return true;
       roofRow("roof-flat-sliver", "omitted_mm2", planArea([q]) / (MM * MM));

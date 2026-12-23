@@ -89,9 +89,11 @@
   its height, and its row says that the limit is why (`part-under-slab-above-not-cut`,
   `part-under-storey-above-not-cut`), once a storey for each. A demolished wall has the row too (card RM9.440). The
   boards of a wing's cheeks are cut within the same limit. Two edges that lie across each other's extent are counted
-  in full, crossing or not. Laying the slab itself out of a storey's rooms is not part of the limit: it grows with
-  the pieces the rooms fall into, and reads only the ones near each other. Two rooms with 300 teeth of different
-  depths, 90,000 pieces, took a minute and a half and take a second.
+  in full, crossing or not.
+- Laying a storey's slab out of its rooms has a limit of its own (`MAX_SLAB_REGION_WORK`, card RM9.440), and each piece
+  of a room reads only what overlaps it. Two rooms with 300 teeth of different depths took a minute and a half; one
+  such room with two large rooms over it took more than three minutes. Each takes about a second. A room past the
+  limit is added whole, and its row (`slab-room-unsplit`) says so.
 - Where two walls of the storey above that are not equally thick meet over a corner, or a thick one ends on a thin
   one, the thicker wall below no longer sends a thin post up to the roof beside them (card RM9.440).
 - A gable or another wall under a slope that rises past a flat roof beside it no longer stands in that roof's slab: the

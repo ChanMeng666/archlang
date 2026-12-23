@@ -131,13 +131,19 @@ const boxOf = (r: readonly Pt[]): Rect =>
     [Infinity, Infinity, -Infinity, -Infinity],
   );
 
+const inside = (a: Rect, b: Rect): boolean => a[0] >= b[0] && a[1] >= b[1] && a[2] <= b[2] && a[3] <= b[3];
+
 /** Whether `room` lies in (or on) one of `rings`: its vertices and edge midpoints, and no ring vertex strictly inside it. */
 function covered(room: readonly Pt[], rings: readonly Ring3[]): boolean {
   const probes = room.flatMap((p, i) => {
     const q = room[(i + 1) % room.length] as Pt;
     return [p, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] as Pt];
   });
-  return rings.some((r) => probes.every((p) => where(p, r) !== false) && !r.some((p) => where(p, room) === true));
+  const own = boxOf(room);
+  return rings.some(
+    (r) =>
+      inside(own, boxOf(r)) && probes.every((p) => where(p, r) !== false) && !r.some((p) => where(p, room) === true),
+  );
 }
 
 /** Whether `room` and every ring are apart: no vertex of either strictly inside the other. */
@@ -154,43 +160,109 @@ function apart(room: readonly Pt[], rings: readonly Ring3[]): boolean {
 }
 
 /**
+ * What laying one storey's slab may spend: a rectangle or a corner read for a piece of a room counts as one. A room
+ * with 300 teeth of different depths and two rooms over it take about half of it.
+ */
+export const MAX_SLAB_REGION_WORK = 100_000_000;
+
+/**
+ * `whole` less each of `taken` in turn, in the order that gives; `undefined` once `pay` refuses. A piece is followed
+ * to its end before the next, and hands on only the rectangles that overlap it: one large room over many small
+ * rectangles would otherwise read all its pieces again for each of them.
+ */
+function rectLess(whole: Rect, taken: readonly Rect[], pay: (n: number) => boolean): Rect[] | undefined {
+  const out: Rect[] = [];
+  const open: Array<{ piece: Rect; by: readonly Rect[]; from: number }> = [{ piece: whole, by: taken, from: 0 }];
+  for (let at = open.pop(); at; at = open.pop()) {
+    const { piece, by, from } = at;
+    if (!pay(1 + by.length - from)) return undefined;
+    const left: Rect[] = [];
+    for (let k = from; k < by.length; k++) {
+      const t = by[k] as Rect;
+      if (t[0] < piece[2] && piece[0] < t[2] && t[1] < piece[3] && piece[1] < t[3]) left.push(t);
+    }
+    const first = left[0];
+    if (!first) out.push(piece);
+    else for (const p of rectMinus(piece, first).reverse()) open.push({ piece: p, by: left, from: 1 });
+  }
+  return out;
+}
+
+/**
  * The slab's region on a storey: the wall outline's rings, then each room's part outside them
- * (declaration order), as polygons ready for the voids.
+ * (declaration order), as polygons ready for the voids. A room that {@link MAX_SLAB_REGION_WORK} does not reach to
+ * fit in is added whole, with a row.
  */
 export function slabRegion(footprint: readonly Ring3[], floors: readonly Floor[], ledger: Assumption[]): Polygon[] {
   const out: Polygon[] = footprint.map((r) => ({ outer: [...r] }));
   const exact = footprint.every(rectilinear);
-  let taken: Rect[] = exact ? footprint.flatMap(rectsOf) : [];
+  let left = MAX_SLAB_REGION_WORK;
+  const pay = (n: number): boolean => {
+    if (n > left) return false;
+    left -= n;
+    return true;
+  };
+  const taken: Rect[] = exact ? footprint.flatMap(rectsOf) : [];
   const added: Ring3[] = [];
+  const cornersIn = (rings: readonly Ring3[]): number => rings.reduce((n, r) => n + r.length, 0);
+  /** A room's rectangles less those of the slab so far, `undefined` when the allowance does not reach. */
+  const fitted = (room: readonly Pt[]): Rect[] | undefined => {
+    if (!pay(taken.length)) return undefined;
+    // Only what overlaps a rectangle takes any of it: the rest of the slab is passed over.
+    const meeting = rectReader(taken, boxOf(room));
+    const pieces: Rect[] = [];
+    for (const r of rectsOf(room)) {
+      const some = rectLess(r, meeting(r), pay);
+      if (!some) return undefined;
+      for (const p of some) pieces.push(p);
+    }
+    return pieces;
+  };
   for (const f of floors) {
     const room = f.polygon.outer;
-    const unsplit = (): void => {
+    const unsplit = (why = "room overlaps the outline or an earlier room: added whole"): void => {
       ledger.push({
         kind: "slab",
         id: f.id,
         field: "union",
-        value: "room overlaps the outline or an earlier room: added whole",
+        value: why,
         provenance: "default",
         rule: "slab-room-unsplit",
       });
     };
     if (exact && rectilinear(room)) {
-      // Only what overlaps a rectangle takes any of it: the rest of the slab is passed over.
-      const meeting = rectReader(taken, boxOf(room));
-      const pieces = rectsOf(room).flatMap((r) =>
-        meeting(r).reduce<Rect[]>((left, t) => left.flatMap((p) => rectMinus(p, t)), [r]),
-      );
-      taken = [...taken, ...pieces];
-      for (const p of pieces) out.push(rectPolygon(p));
-      // Exact against every rectangle; an earlier room added whole is not one of them.
-      if (!pieces.every((p) => apart(rectPolygon(p).outer, added))) unsplit();
-      continue;
+      const pieces = fitted(room);
+      if (pieces) {
+        for (const p of pieces) {
+          taken.push(p);
+          out.push(rectPolygon(p));
+        }
+        // Exact against every rectangle; an earlier room added whole is not one of them.
+        const checked = added.length === 0 || pay(pieces.length * cornersIn(added));
+        if (!checked) unsplit("not compared with an earlier room added whole: past the limit on the work");
+        else if (!pieces.every((p) => apart(rectPolygon(p).outer, added))) unsplit();
+        continue;
+      }
+    } else {
+      // Against everything already in the slab: the outline, the rooms added whole and the exact
+      // rectangles (red-team round 1: a room over an earlier room's rectangles was added unledgered).
+      const others = [...footprint, ...added, ...taken.map((t) => rectPolygon(t).outer)];
+      // What lies elsewhere is told by its box. What could cover the room is read whole for each of its corners and
+      // edges; for the rest a corner costs no more than its share of the bands of `ringReader`.
+      const box = boxOf(room);
+      const near = others.filter((o) => rectMinus(box, boxOf(o))[0] !== box);
+      const over = near.filter((o) => inside(box, boxOf(o)));
+      const band = Math.ceil(Math.sqrt(room.length));
+      const work = near.length * room.length + band * cornersIn(near) + 3 * room.length * cornersIn(over);
+      if (pay(cornersIn(others) + work)) {
+        if (covered(room, others)) continue;
+        if (!apart(room, near)) unsplit();
+        out.push({ outer: [...room] });
+        added.push(room);
+        continue;
+      }
     }
-    // Against everything already in the slab: the outline, the rooms added whole and the exact
-    // rectangles (red-team round 1: a room over an earlier room's rectangles was added unledgered).
-    const others = [...footprint, ...added, ...taken.map((t) => rectPolygon(t).outer)];
-    if (covered(room, others)) continue;
-    if (!apart(room, others)) unsplit();
+    unsplit("room not fitted to the slab, added whole: past the limit on the work");
     out.push({ outer: [...room] });
     added.push(room);
   }
@@ -761,8 +833,9 @@ export function overWall(
     return [...near, ...strips];
   };
   /**
-   * What the wall below does past the corner `c` of an end facing `d`, away from `from`: it stays `down` under the
-   * storey above or a ledge, is `clear` of both, or there is `none` of it. `flanked`: the end's own side runs along
+   * What the wall below does past the corner `c` of an end facing `d`, away from `from`, from there out to its face: all
+   * of it stays `down` under the storey above or a ledge, some is `clear` of both (a room of the storey above ends
+   * inside it), or there is `none` of it. `flanked`: the end's own side runs along
    * the wall below up to `c`; where that wall does no more than turn a corner there, nothing of it goes on either.
    */
   const beside = (c: Pt, from: Pt, d: Pt, flanked: boolean): "down" | "clear" | "none" => {
@@ -773,9 +846,17 @@ export function overWall(
     const wall = below.find(([o, ...hs]) => where(m, o as Pt[]) === true && !hs.some((h) => where(m, h) !== false));
     if (!paid || !wall || (flanked && reach(m, t, wall) <= ALONG * thickness)) return "none";
     covers ??= coversHere();
-    paid &&= pay(covers.reduce((n, p) => n + p.outer.length, 0));
-    const down = covers.some((p) => where(m, p.outer) !== false && !(p.holes ?? []).some((h) => where(m, h) === true));
-    return down ? "down" : "clear";
+    const far = reach(m, d, wall);
+    const cutters = covers.flatMap((p) => [p.outer, ...(p.holes ?? [])].flatMap(edgesOf));
+    paid &&= pay(cutters.length);
+    if (!paid) return "none";
+    const out = stretches(m, [m[0] + d[0] * far, m[1] + d[1] * far], cutters);
+    paid &&= pay(out.length * cutters.length);
+    if (!paid) return "none";
+    const over = covers;
+    const isDown = (q: Pt): boolean =>
+      over.some((p) => where(q, p.outer) !== false && !(p.holes ?? []).some((h) => where(q, h) === true));
+    return out.every(isDown) ? "down" : "clear";
   };
   for (const { sides } of all) {
     const held = sides.map((s, k): boolean => {

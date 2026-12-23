@@ -1,10 +1,11 @@
 /** Walls and posts only partly under the storey above: the rest goes up to the roof (card RM9.418, #2063).
  * Heights are the plan's own numbers: the outer wall face is at y = -100, the roof's top there 3400 mm, its
  * underside 150 mm lower, the pitch 35°, the ridge at y = 2500, the slab above from 2400 to 2600 mm. */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, drawView, type Mesh3D, type MeshNode, validateScene3D } from "../src/index.js";
 import { checkShells } from "../src/node.js";
 import { collectMesh } from "../src/mesh/build.js";
+import { RoofCuts } from "../src/mesh/roof.js";
 import { facing, heightAt, sharedVolumes } from "./probe.js";
 
 const LOFT = `room id=loft at (0,0) size 3500x5000 label "Loft" uses storage
@@ -409,6 +410,21 @@ describe("what was left of the walls at the storey above (RM9.440)", () => {
     for (const x of [-125, 0, 120, 1000, 3000]) expect(top(m, "L1/wall:shell", x, -125), `${x}`).toBeGreaterThan(3200);
   });
 
+  it("an upper wall that ends inside the wall below, under the room, leaves no groove past the room", () => {
+    // Its own end cap is 60 further out than it is drawn: from the centreline, where the room ends too, inwards.
+    for (const y of [60, 100, 140]) {
+      const p = `wall id=p partition thickness 120 { (1500,${y}) (1500,3000) }`;
+      const at = [1400, 1450, 1500, 1550, 1600].flatMap((x) => [-90, -50, -10].map((v) => [x, v] as const));
+      const m = built(plan(upperWalls(p)));
+      atRoof(m, "L1/wall:shell", at);
+      for (const x of [1400, 1500, 1600]) expect(top(m, "L1/wall:shell", x, 50), `${y} ${x}`).toBe(2400);
+      const t = built(moved(free("", upperWalls(p)), quarter));
+      // The eaves of `HIP` are written at y = -400, not at the wall's face.
+      const up = 300 * Math.tan((35 * Math.PI) / 180);
+      for (const [x, v] of at) expect(top(t, "L1/wall:shell", ...quarter(x, v))).toBeCloseTo(under(v) + up, 1);
+    }
+  });
+
   const OLD = "wall id=old partition thickness 120 status demolish { (500,2500) (7500,2500) }";
   it("a demolished wall goes up to the roof past the loft, and keeps its height under it", () => {
     const key = "L1/wall:old:demolish";
@@ -522,6 +538,63 @@ describe("a gable that rises past a flat roof beside it (RM9.440)", () => {
     expect(top(low, flat(low).key, 8050, 400)).toBe(2750);
     expect(top(low, flat(low).key, 8050, 700)).toBe(undefined);
   });
+
+  it("goes on through a window of the gable that is open from its one face to the other, and only there", () => {
+    const m = (window: string): Mesh3D =>
+      built(
+        plan(
+          "",
+          `wall id=annex exterior thickness 200 height 2000 { (8000,500) (12000,500) (12000,4500) (8000,4500) close }
+    room id=garage at (8000,500) size 4000x4000 label "Garage" uses storage
+    window id=w on shell at 10500 width 1000 ${window}
+    roof overhang 200 wall annex`,
+          "roof overhang 400 wall shell ridge x pitch 35 eaves 3400",
+        ),
+      );
+    // The flat roof is from 2000 to 2150, the window from y = 2000 to 3000.
+    for (const [window, slab] of [
+      ["sill 1500 head 2400", 2150],
+      ["sill 1500 head 2100", undefined],
+      ["sill 2050 head 2400", undefined],
+    ] as const) {
+      const made = m(window);
+      apart(made);
+      for (const y of [2100, 2500, 2900]) expect(top(made, flat(made).key, 8050, y), window).toBe(slab);
+      for (const y of [1000, 1900, 3100, 4000]) expect(top(made, flat(made).key, 8050, y), window).toBe(undefined);
+    }
+  });
+
+  it("past the limit on the work the flat roof is laid through the gable, with a row", () => {
+    const r = adaptPlan(beside());
+    if (!r.ok) throw new Error(r.refusal.message);
+    const real = RoofCuts.prototype.charge;
+    let calls = 0;
+    const from = (n: number): Mesh3D => {
+      calls = 0;
+      const spy = vi.spyOn(RoofCuts.prototype, "charge").mockImplementation(function (this: RoofCuts, k: number) {
+        if (calls++ < n) return real.call(this, k);
+        this.refused++;
+        return false;
+      });
+      try {
+        return buildMesh(r.scene);
+      } finally {
+        spy.mockRestore();
+      }
+    };
+    expect(row(from(Number.POSITIVE_INFINITY), "roof-walls-unresolved", "roof_1")).toEqual([]);
+    const steps = calls;
+    const said = new Set<string>();
+    for (let n = 0; n < steps; n++) {
+      const m = from(n);
+      const rows = m.assumptions.filter((a) => a.rule === "roof-walls-unresolved");
+      const xs = flat(m).shells.flatMap((s) => s.positions.filter((_, i) => i % 3 === 0));
+      if (Math.min(...xs) < 8_100_000) expect(rows.length, `${n}`).toBeGreaterThan(0);
+      for (const a of rows) said.add(JSON.stringify(a.value));
+    }
+    // The wall under the slope could not be paid for: its own row, not that of the walls that were cut.
+    expect(said).toContain('{"walls":["shell"],"reason":"exceeds the geometry budget"}');
+  }, 30_000);
 
   it("a gable that ends under it leaves it whole", () => {
     const under = built(beside("", 2300).replace("height 2600", "height 4600"));

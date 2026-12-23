@@ -8,9 +8,9 @@ import { adaptPlan, buildMesh, type Mesh3D, type Pt } from "../src/index.js";
 import { where } from "../src/mesh/extrude.js";
 import { ringReader, SnapPoints } from "../src/mesh/plan-index.js";
 import { RoofCuts } from "../src/mesh/roof.js";
-import { crossingCount, type Rect, rectMinus, rectPolygon, rectsOf, slabRegion } from "../src/mesh/slab.js";
+import { crossingCount, planArea, type Rect, rectMinus, rectPolygon, rectsOf, slabRegion } from "../src/mesh/slab.js";
 import { MAX_SLAB_CUT_WORK, SlabCuts } from "../src/mesh/slab-cuts.js";
-import type { Floor, Polygon } from "../src/scene3d/types.js";
+import type { Assumption, Floor, Polygon } from "../src/scene3d/types.js";
 
 /** What `cutUnder` is really given: the corners of each cut's polygon and region. */
 const given = vi.hoisted(() => ({
@@ -318,6 +318,44 @@ describe("the slab of a storey's rooms", () => {
     const made = slabRegion([], floorsOf(toothed(300, 0, 0, 7000), toothed(300, 2e7, 0, 9000)), []);
     // Apart, so nothing is taken from either: a band for each depth, and in it what is left between the teeth.
     expect(made).toHaveLength(2 * rectsOf(toothed(300, 0, 0, 7000)).length);
+  }, 30_000);
+
+  it("reads what overlaps a piece, not all pieces again for each rectangle: a room over 300 teeth, and two (RM9.440)", () => {
+    const comb = toothed(300, 0, 0, 7000);
+    const square: Pt[] = [
+      [0, 0],
+      [9e6, 0],
+      [9e6, 9e6],
+      [0, 9e6],
+    ];
+    for (const over of [1, 2]) {
+      const ledger: Assumption[] = [];
+      const made = slabRegion([], floorsOf(comb, ...Array.from({ length: over }, () => square)), ledger);
+      // Within the limit, and together they are the square once.
+      expect(ledger).toEqual([]);
+      expect(made.reduce((n, p) => n + planArea([p]), 0)).toBe(81e12);
+    }
+  }, 30_000);
+
+  it("past the limit a room is added whole, with a row (RM9.440)", () => {
+    // Each square lies half on the one before it, and is cut by all of them.
+    const squares = Array.from({ length: 1500 }, (_, i): Pt[] => {
+      const [x, y] = [i * 3000, i * 2000];
+      return [
+        [x, y],
+        [x + 2e6, y],
+        [x + 2e6, y + 3e6],
+        [x, y + 3e6],
+      ];
+    });
+    const ledger: Assumption[] = [];
+    const made = slabRegion([], floorsOf(...squares), ledger);
+    const value = "room not fitted to the slab, added whole: past the limit on the work";
+    const rows = ledger.filter((a) => a.value === value);
+    expect(rows.length).toBeGreaterThan(0);
+    expect(new Set(ledger.map((a) => a.rule))).toEqual(new Set(["slab-room-unsplit"]));
+    for (const { id } of rows.slice(0, 20))
+      expect(made).toContainEqual({ outer: squares[Number((id as string).slice(1))] });
   }, 30_000);
 });
 
