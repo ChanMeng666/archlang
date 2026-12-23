@@ -362,6 +362,7 @@ export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carr
       ...(o.poly ? { polygon: o.poly.map((pt) => ({ x: pt.x, y: pt.y })) } : {}),
       ...(o.label !== undefined ? { label: o.label } : {}),
       ...(o.rail !== undefined && !o.railDerived ? { rail: [...o.rail] } : {}),
+      ...(o.steps ? { steps: { ...o.steps } } : {}),
       ...mark(o),
     }));
 

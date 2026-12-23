@@ -658,6 +658,14 @@ const AGREEMENT: [string, string][] = [
   ["outdoor rail before label", P(`  outdoor balcony at (0,0) size 4000x1600 rail all label "B"`)],
   ["outdoor size last, id= after the kind", P(`  outdoor balcony id=b at (0,0) rail all label "B" size 4000x1600`)],
   // …and the shapes neither the parser nor a decoder may produce.
+  [
+    "outdoor steps",
+    P(`  outdoor paving at (0,0) size 1200x1500 label "P" steps down left risers 2 going 300 drop 340`),
+  ],
+  ["outdoor steps, no drop", P(`  outdoor deck at (0,0) size 1200x1500 steps up top risers 5 going 300`)],
+  ["outdoor steps before size", P(`  outdoor deck at (0,0) steps up top risers 5 going 300 size 1200x1500 label "P"`)],
+  ["outdoor steps, no direction", P(`  outdoor deck at (0,0) size 1200x1500 steps left risers 2 going 300`)],
+  ["outdoor steps, no going", P(`  outdoor deck at (0,0) size 1200x1500 steps down left risers 2`)],
   ["outdoor no kind", P(`  outdoor at (0,0) size 8000x6000`)],
   ["outdoor rect, no size", P(`  outdoor lawn at (0,0) label "G"`)],
   ["outdoor polygon then size", P(`  outdoor lawn polygon (0,0) (4000,0) (4000,3000) size 1x1`)],
@@ -690,6 +698,12 @@ const AGREEMENT: [string, string][] = [
  * compiler itself flags is the grammar doing its job, not a hole in it.
  */
 const NARROWER: [string, string, string][] = [
+  // A ring has no named side to lead steps off.
+  [
+    "outdoor polygon + steps",
+    P(`  outdoor deck polygon (0,0) (4000,0) (4000,3000) steps down left risers 2 going 300`),
+    "E_OUTDOOR_STEPS",
+  ],
   // `flush` needs an anchored edge; on a centred piece it is always E_FURN_FLUSH.
   ["furn centered + flush", P(`  furniture id=f bed in r1 centered flush size 1000x2000`), "E_FURN_FLUSH"],
   // Every recognised style key is a colour, so a numeric value is a parse error and

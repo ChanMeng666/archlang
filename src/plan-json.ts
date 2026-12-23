@@ -58,6 +58,7 @@ export type {
   DimJson,
   ColumnJson,
   OutdoorJson,
+  OutdoorStepsJson,
   FenceJson,
   TitleJson,
   EdgeJson,

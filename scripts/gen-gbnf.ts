@@ -779,7 +779,7 @@ function rules(): [string, string][] {
      */
     [
       "outdoor-stmt",
-      `"outdoor" rws id-opt outdoor-kind rws id-after ( "at" ws point ${anyOrder("outdoor-clause", "outdoor-size")} | outdoor-poly ${anyOrder("outdoor-clause")} )`,
+      `"outdoor" rws id-opt outdoor-kind rws id-after ( "at" ws point ( ws outdoor-clause | blank outdoor-steps )* ws outdoor-size ( ws ( outdoor-clause | outdoor-size ) | blank outdoor-steps )* | outdoor-poly ${anyOrder("outdoor-clause")} )`,
     ],
     ["outdoor-kind", litAlt(OUTDOOR_KINDS)],
     ["outdoor-size", `"size" ws dims`],
@@ -787,6 +787,12 @@ function rules(): [string, string][] {
     ["outdoor-poly", `"polygon" ws point ws point ws point ( ws point )*`],
     ["outdoor-label", `"label" ws string`],
     ["outdoor-rail", `"rail" rws rail-edge ( ( ws "," ws | rws ) rail-edge )*`],
+    // Only on the rectangle, and on the surface's own line (`blank`). `risers` and `going` take no value that
+    // opens with a parenthesis; `expr` is wider there, as it is for a roof's plane clauses.
+    [
+      "outdoor-steps",
+      `"steps" blank ( "down" | "up" ) blank ( ${litAlt(RAIL_SIDES)} ) blank "risers" ws expr blank "going" ws expr ( blank "drop" ws expr )?`,
+    ],
     ["rail-edge", litAlt(RAIL_EDGES)],
     // The style word LEADS and is optional (the `door-kind` shape). A fence body is a
     // point list with an optional `close`, exactly like a wall's — minus `arc`, which is

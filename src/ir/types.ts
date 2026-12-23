@@ -926,6 +926,18 @@ export interface RVoid extends RBase {
   railEdges?: number[];
 }
 
+/** The resolved `steps` clause of an `outdoor` surface. `risers` risers have `risers - 1` treads between them. */
+export interface ROutdoorSteps {
+  dir: "down" | "up";
+  /** The side of the page they leave the surface on. */
+  side: RailSide;
+  risers: number;
+  /** The depth of one tread, in mm. */
+  going: number;
+  /** The whole height as written, always positive. Absent when the clause has none. */
+  drop?: number;
+}
+
 /**
  * A resolved ground surface. Like {@link RRoom}, it carries BOTH a rectangle and — for
  * the `polygon` spelling — the ring that is the honest datum.
@@ -954,6 +966,9 @@ export interface ROutdoor extends RBase {
   /** True when the rail set above was DERIVED rather than written. `describe()` does not
    *  report this — it is what `arch fmt` reads to decide whether to re-emit the clause. */
   railDerived?: boolean;
+  /** The steps that leave one side of the rectangle (`steps down left …`). Their footprint is outside `at`/`size`:
+   *  read it with `stepsBox` (`src/elements/outdoor-steps.ts`). */
+  steps?: ROutdoorSteps;
   /** The author wrote this surface's `id=` (set only then). Read by `schedule outdoor`, which
    *  lists a surface only when it has a written id or a label. Internal. */
   _idAuthored?: true;

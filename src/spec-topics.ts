@@ -58,6 +58,7 @@ export const CODE_TOPICS: Readonly<Record<string, readonly string[]>> = {
   E_OUTDOOR_POLY_SELF_INTERSECT: ["outdoor"],
   E_OUTDOOR_RAIL: ["outdoor"],
   E_OUTDOOR_SIZE: ["outdoor"],
+  E_OUTDOOR_STEPS: ["outdoor"],
   E_PLACE_POLY: ["place"],
   E_PLACE_REF: ["place"],
   E_ROOF_AMBIGUOUS: ["roof"],

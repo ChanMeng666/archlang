@@ -767,6 +767,13 @@ const POSITIVE: Snippet[] = [
     note: "…and the derived rail — no clause at all is the common case",
     src: plan(`${BOX}\n  outdoor balcony at (0,5200) size 4000x1600 label "Terrace"`),
   },
+  {
+    keyword: "outdoor",
+    note: "steps off a landing, with and without the whole height",
+    src: plan(
+      `  outdoor paving at (0,0) size 1200x1500 label "Podest" steps down left risers 2 going 300 drop 340\n  outdoor deck at (4000,0) size 3000x2000 steps up top risers 5 going 280`,
+    ),
+  },
   // Every remaining kind, so the accept-set is EXERCISED and not merely rendered. The
   // four above cover `lawn`/`paving`/`balcony`; these are the other six, one statement
   // each, in one plan.
@@ -1434,6 +1441,12 @@ const NEGATIVE: Negative[] = [
     channel: "compile",
     note: "`rail` on a kind that has no railing is refused, never ignored",
     src: plan(`  outdoor deck at (0,0) size 3000x2000 rail all`),
+  },
+  {
+    code: "E_OUTDOOR_STEPS",
+    channel: "compile",
+    note: "one riser has no tread between risers",
+    src: plan(`  outdoor paving at (0,0) size 1200x1500 steps down left risers 1 going 300`),
   },
   {
     code: "E_FENCE_CURVED",
