@@ -2714,7 +2714,7 @@ footprint's cross-axis extent, and may not exceed it
 ([`E_STAIR_WIDTH`](error-codes.md#e_stair_width)). A straight stair draws **one flight**: a
 narrower `width` centres the flight band in the footprint and leaves the remainder undrawn.
 
-**`rail` (stairs only)** says which sides may carry a balustrade in the 3D preview: `top`,
+**`rail` (stairs only)** states which sides may carry a balustrade in the 3D preview: `top`,
 `bottom`, `left`, `right`, `all` or `none`. They are the sides of the **page**, as on a
 `void`, not left and right as you climb:
 
@@ -2723,12 +2723,14 @@ stair id=attic at (2500,1500) size 700x1700 dir up width 700 rail none
 stair id=attic at (2500,1500) size 700x1700 dir up width 700 rail left
 ```
 
-The clause only takes a balustrade away; a side against a wall has none either way. A straight stair
+**The 3D preview does not read it yet**, and still puts a balustrade on every open side; `describe()`
+reports it. The clause will only take a balustrade away; a side against a wall has none either way. A straight stair
 can name its two long sides, because the other two are where you step on and off
-([`E_STAIR_RAIL`](error-codes.md#e_stair_rail)); a turning stair can name any side. A `none` among the
-words wins, then an `all`. Write it on the storey the stair climbs from, on the statement's own line.
-**The plan does not change**: its stair symbol has no balustrade. `describe()` reports `rail`, `[]`
-for `none`, and nothing when it is not written. The railing round the hole above is the `void`'s own.
+([`E_STAIR_RAIL`](error-codes.md#e_stair_rail)); a turning stair can name any side. Every side
+written must be a legal one; then a `none` among the words wins, then an `all`. Write it on the storey the stair climbs from, on the statement's own line.
+**The plan does not change**: its stair symbol has no balustrade. In `describe()`, `rail` is `[]`
+for `none`, a straight stair's two long sides for `all`, and absent when it is not written.
+`diffPlans` does not compare stairs, and `impact` says only that the stair changed. The railing round the hole above is the `void`'s own.
 Whether a stair may go without a balustrade is not something ArchLang checks.
 
 **A turning stair** is one `stair` of authored pieces:

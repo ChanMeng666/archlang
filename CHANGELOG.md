@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - The docs site has an [install page](https://archlang.uk/install) for writing plans in your own editor without AI: Node.js, the `archlang` command, a first plan, `watch`, the VS Code extension and the PDF and PNG packages (card RM9.422, #2057). On the [language reference](https://archlang.uk/reference) and the [CLI reference](https://archlang.uk/cli), "On this page" now also lists each element and command (#2061).
-- `stair … rail <sides>` (card RM9.421, #2066, reported by gerontec) says which sides of a stair may carry a balustrade in the 3D preview: `top`, `bottom`, `left`, `right`, `all` or `none`, on a straight or a turning stair. The sides are the page's, as on a `void`. `describe()` reports `rail`; the plan's stair symbol, and every plan without the clause, are unchanged. Naming a side the flight is entered or left by is the new `E_STAIR_RAIL`.
+- `stair … rail <sides>` (card RM9.421, #2066, reported by gerontec) says which sides of a stair may carry a balustrade in the 3D preview: `top`, `bottom`, `left`, `right`, `all` or `none`, on a straight or a turning stair. The sides are the page's, as on a `void`. `describe()` reports `rail`; the 3D preview does not read it yet. The plan's stair symbol, and every plan without the clause, are unchanged. Naming a side the flight is entered or left by is the new `E_STAIR_RAIL`.
 
 ### Changed
 

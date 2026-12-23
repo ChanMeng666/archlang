@@ -808,6 +808,24 @@ plan "Sugar" {
     expect(accepts(rules, stair(f))).toBe(false);
   });
 
+  it("agrees with the parser on a stair's `rail`, which stays on the stair's own line", () => {
+    const straight = (tail: string): string => `plan "d" {\n  stair at (0,0) size 900x2600 dir up${tail}\n}\n`;
+    const block = (tail: string): string =>
+      `plan "d" {\n  stair id=s dir up width 1000${tail} {\n    flight at (0,2000) size 1000x1000\n    landing at (0,1000) size 1000x1000\n    flight at (1000,1000) size 1000x1000\n  }\n}\n`;
+    const rows: [tail: string, ok: boolean][] = [
+      [" rail left", true],
+      ["  rail  left  right", true],
+      [" width 900  rail left, right", true],
+      ["\trail none", true],
+      ["\n  rail left", false],
+      [" rail\n  left", false],
+      [" rail", false],
+    ];
+    for (const [tail, ok] of rows)
+      for (const src of tail.includes("width") ? [straight(tail)] : [straight(tail), block(tail)])
+        expect([src, accepts(rules, src), parses(src)]).toEqual([src, ok, ok]);
+  });
+
   it("accepts tricky-but-valid spellings the parser allows", () => {
     const ok = [
       `plan "d" {\n  room at (4000,-100) size 4000 x 6000\n}\n`, // spaced dimension, negative coord

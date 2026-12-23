@@ -705,10 +705,10 @@ function rules(): [string, string][] {
     ["column-stmt", `"column" rws id-opt "at" ws point ws "size" ws dims`],
     [
       "stair-stmt",
-      `"stair" rws id-opt ( "at" ws point ws "size" ws dims ws "dir" rws vert-dir ( ws "width" ws expr )? ( sp1 stair-rail )? | "dir" rws vert-dir ws "width" ws expr ( sp1 stair-rail )? ws "{" ws stair-piece ( ws stair-piece )+ ws "}" )`,
+      `"stair" rws id-opt ( "at" ws point ws "size" ws dims ws "dir" rws vert-dir ( ws "width" ws expr )? ( blank stair-rail )? | "dir" rws vert-dir ws "width" ws expr ( blank stair-rail )? ws "{" ws stair-piece ( ws stair-piece )+ ws "}" )`,
     ],
-    // On the stair's own line: `sp1`, never `rws`, which may cross to the next one.
-    ["stair-rail", `"rail" sp1 rail-edge ( ( sp "," sp | sp1 ) rail-edge )*`],
+    // On the stair's own line, so `blank`: `sp1`, `rws` and `ws` may each cross to the next one.
+    ["stair-rail", `"rail" blank rail-edge ( ( sp "," sp | blank ) rail-edge )*`],
     [
       "stair-piece",
       `"flight" rws "at" ws point ws "size" ws dims | "landing" rws "at" ws point ws "size" ws dims ( ws "winders" ws expr )?`,
@@ -874,6 +874,7 @@ function rules(): [string, string][] {
     ["ws", `sp cont*`],
     ["rws", `sp1 ws`],
     ["sp", `[ \\t\\r]{0,80}`],
+    ["blank", `[ \\t\\r] sp`],
     ["sp1", `[ \\t\\r] | comment "\\n" | "\\n"`],
     ["cont", `comment "\\n" sp | "\\n" sp`],
     ["comment", `"#" [^\\n]*`],

@@ -22,7 +22,8 @@ suite("stair rail: accepted and reported", () => {
     ["left", ["left"]],
     ["right left", ["left", "right"]],
     ["left, right", ["left", "right"]],
-    ["all", ["top", "bottom", "left", "right"]],
+    ["all", ["left", "right"]],
+    ["left left", ["left"]],
     ["none", []],
     ["left none", []],
   ])("`rail %s` on a straight stair", (words, sides) => {
@@ -45,6 +46,13 @@ suite("stair rail: accepted and reported", () => {
     const src = plan(U(" rail top left"));
     expect(errorsOf(src)).toEqual([]);
     expect(railOf(src)).toEqual(["top", "left"]);
+    expect(railOf(plan(U(" rail all")))).toEqual(["top", "bottom", "left", "right"]);
+  });
+
+  it("runs a square stair top to bottom, so its long sides are left and right", () => {
+    const square = "stair id=t at (2000,1500) size 1700x1700 dir down rail";
+    expect(railOf(plan(`  ${square} all`))).toEqual(["left", "right"]);
+    expect(errorsOf(plan(`  ${square} top`)).map((d) => d.code)).toEqual(["E_STAIR_RAIL"]);
   });
 
   it("moves neither the drawing nor a lint finding", () => {
@@ -68,6 +76,17 @@ suite("stair rail: refused", () => {
       'Stair "t" is entered or left across its top side, so `rail` can name only `left` and `right`',
     );
     expect(src.slice(d!.span!.start, d!.span!.end)).toBe("rail left top");
+  });
+
+  it.each(["none top", "all top"])("a wrong side beside `%s`'s winning word", (words) => {
+    expect(errorsOf(plan(`  ${UPRIGHT} rail ${words}`)).map((d) => d.code)).toEqual(["E_STAIR_RAIL"]);
+  });
+
+  it("a bare `rail` that ends its line is blamed on `rail`, not on the next line", () => {
+    const src = plan(`  ${UPRIGHT} rail\n  column at (500,500) size 200x200`);
+    const [d] = errorsOf(src);
+    expect(d!.code).toBe("E_PARSE");
+    expect(d!.span).toEqual({ start: src.indexOf(" rail\n") + 1, end: src.indexOf(" rail\n") + 5 });
   });
 
   it.each(["", " 0 2", " near"])("`rail%s` names no side", (words) => {
@@ -111,6 +130,40 @@ suite("stair rail: frames and round trips", () => {
   ])("`place … %s` turns the side", (how, sides) => {
     expect(placed(how)).toEqual(sides);
   });
+
+  // The oracle is a small void drawn against the railed side: wherever the frame puts it, that side of
+  // the stair is the railed one.
+  const FRAMES = ["", "rotate 90", "rotate 270", "mirror x", "mirror y", "rotate 90 mirror x", "rotate 270 mirror y"];
+  const STAIRS = {
+    straight: "stair id=t at (0,0) size 700x1700 dir up rail left",
+    "straight, dir down": "stair id=t at (0,0) size 700x1700 dir down rail left",
+    turning:
+      "stair id=t dir up width 900 rail left {\n flight at (1000,900) size 900x2000\n landing at (0,0) size 1900x900\n flight at (0,900) size 900x2000\n }",
+  };
+  const byMarker = (src: string): string[] => {
+    const facts = describe(src);
+    const b = facts.verticals![0]!.bbox;
+    const v = facts.voids![0]!;
+    const cx = v.at.x + v.size.w / 2;
+    const cy = v.at.y + v.size.h / 2;
+    if (cx < b.x) return ["left"];
+    if (cx > b.x + b.w) return ["right"];
+    return cy < b.y ? ["top"] : ["bottom"];
+  };
+  it.each(Object.entries(STAIRS).flatMap(([name, st]) => FRAMES.map((how) => [name, how, st] as const)))(
+    "%s under `place … %s`, and under a second place",
+    (_name, how, st) => {
+      const inner = `  component c() {\n ${st}\n void at (-100,500) size 100x100\n }\n`;
+      const once = plan(`${inner}  place c() as p at (2500,2500) ${how}`);
+      expect(errorsOf(once)).toEqual([]);
+      expect(railOf(once)).toEqual(byMarker(once));
+      const twice = plan(
+        `${inner}  component o() { place c() as p at (0,0) ${how} }\n  place o() as q at (2500,2500) rotate 90 mirror y`,
+      );
+      expect(errorsOf(twice)).toEqual([]);
+      expect(railOf(twice)).toEqual(byMarker(twice));
+    },
+  );
 
   it.each([`  ${UPRIGHT} rail left right`, `  ${UPRIGHT} rail none`, U(" rail all")])(
     "formats back to itself",

@@ -25,7 +25,7 @@
  * the id joins two stops, never geometry.
  */
 
-import type { Point, RailEdge, StairNode, StairPiece, VerticalDir } from "../ast.js";
+import type { Point, RailEdge, RailSide, StairNode, StairPiece, VerticalDir } from "../ast.js";
 import { RAIL_EDGES, RAIL_SIDES, VERTICAL_DIRS } from "../ast.js";
 import { oppositeSide, type Side } from "../algebra/d4.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
@@ -64,7 +64,8 @@ export function parseVerticalDir(ctx: ParseCtx, keyword: string): VerticalDir {
 /**
  * The optional `rail <sides>` after a stair's `width`, on either form. The word, and each side after
  * it, is the clause only on the statement's own line, and `rail` never before `=` or `(`, so a
- * binding or a component of that name on the next line stays what it was.
+ * binding or a component of that name on the next line stays what it was. A repeated side is read
+ * once, so the list never outgrows {@link RAIL_EDGES} and needs no charge on the step meter.
  */
 function parseRail(ctx: ParseCtx, node: StairNode): void {
   const sameLine = (): boolean => ctx.peek().line === ctx.peek(-1).line;
@@ -73,11 +74,15 @@ function parseRail(ctx: ParseCtx, node: StairNode): void {
   const kw = ctx.next();
   const words: RailEdge[] = [];
   while (sameLine() && ctx.isType("ident") && (RAIL_EDGES as readonly string[]).includes(ctx.peek().value)) {
-    words.push(ctx.next().value as RailEdge);
+    const word = ctx.next().value as RailEdge;
+    if (!words.includes(word)) words.push(word);
     if (ctx.isType("comma")) ctx.next();
   }
-  if (words.length === 0)
-    failExpected(ctx, `A \`rail\` clause needs at least one side (${RAIL_EDGES.join("|")})`, RAIL_EDGES);
+  if (words.length === 0) {
+    // With nothing left on the line, the clause itself is at fault, not the next line's first word.
+    const at = sameLine() ? {} : { span: { start: kw.start, end: kw.end } };
+    failExpected(ctx, `A \`rail\` clause needs at least one side (${RAIL_EDGES.join("|")})`, RAIL_EDGES, at);
+  }
   node.rail = words;
   node.railSpan = { start: kw.start, end: ctx.peek(-1).end };
 }
@@ -414,7 +419,7 @@ export const stair: ElementDef = {
       type: RAIL_EDGES.join("|"),
       optional: true,
       default: "not stated: the 3D preview puts a balustrade on every open side",
-      doc: "The sides of the page that may carry a balustrade in the 3D preview; a straight stair's two long sides, any side of a turning stair. The plan's symbol does not change. A `none` among the words wins, then an `all`.",
+      doc: "The sides of the page that may carry a balustrade in the 3D preview, which does not read it yet; a straight stair's two long sides, any side of a turning stair. The plan's symbol does not change. Every side written must be one of those; then a `none` among the words wins, then an `all`.",
     },
   ],
 
@@ -468,7 +473,7 @@ export const stair: ElementDef = {
       }
     }
     // Only a long side can carry a balustrade: the flight is entered and left across the other two.
-    const sides: readonly RailEdge[] = flightAxis(size) === "y" ? ["left", "right"] : ["top", "bottom"];
+    const sides: readonly RailSide[] = flightAxis(size) === "y" ? ["left", "right"] : ["top", "bottom"];
     const end = n.rail?.find((w) => w !== "all" && w !== "none" && !sides.includes(w));
     if (end !== undefined) {
       ctx.diag({
@@ -488,7 +493,7 @@ export const stair: ElementDef = {
       size,
       dir: n.dir,
       width,
-      ...(n.rail ? { rail: railSides(n.rail) } : {}),
+      ...(n.rail ? { rail: railSides(n.rail).filter((s) => sides.includes(s)) } : {}),
       ...(n.width !== undefined ? { _widthAuthored: true } : {}),
       span: n.span,
     };
