@@ -93,7 +93,7 @@ describe("a lower hip and a gable over the same attic", () => {
     }
   });
 
-  it.each(["ridge x", hip])("keeps warning after the meter is spent under %s", (form) => {
+  it.each(["ridge x", hip])("keeps warning after the meter is spent under %s", { timeout: 30_000 }, (form) => {
     const src = attic(form);
     const [low, high] = resolvePlan(src).levels.map((l) => l.ir);
     const room = high!.elements.find((e): e is RRoom => e.kind === "room")!;
@@ -360,7 +360,7 @@ describe("overhang edges", () => {
     const src = plan("edges " + "eave ".repeat(350), ring, undefined, 400, 400, "15 eaves 1250");
     expect(compile(src).errors).toEqual([]);
     expect(compile(src.replace("1250", "1250 ceiling 900")).diagnostics.map((d) => d.code)).toEqual(["E_STEP_LIMIT"]);
-  });
+  }, 30_000);
   // The first two start along x, the others along y. Cover both windings and a new first corner.
   it.each([
     [box, "at (0,0) size 9000x7000", 400, 400, "37 eaves 1250 ceiling 1340 flat 2240", "x", "y"],

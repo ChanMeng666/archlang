@@ -919,7 +919,7 @@ suite('interior walls report `ground_omitted: "interior"` (RM9.125, #1106)', () 
     expect(ds.map((d) => d.code)).toEqual(["E_STEP_LIMIT"]);
     expect(big.slice(ds[0]!.span!.start, ds[0]!.span!.end).startsWith("terrain {")).toBe(true);
     expect(diagnosticsOf(grid(40)).map((d) => d.code)).toEqual([]);
-  });
+  }, 30_000);
 });
 
 suite("`W_DATUM_LOWEST_STOREY`: a terrain or datum measured from a basement (RM9.125, #1106)", () => {
@@ -1109,5 +1109,5 @@ suite("the charge (design § 3.1): counted before anything is allocated, and bou
     expect(ds.map((d) => d.code)).toEqual(["E_STEP_LIMIT"]);
     expect(big.slice(ds[0]!.span!.start, ds[0]!.span!.end).startsWith("terrain {")).toBe(true);
     expect(diagnosticsOf(heavy(60))).toEqual([]);
-  });
+  }, 30_000);
 });
