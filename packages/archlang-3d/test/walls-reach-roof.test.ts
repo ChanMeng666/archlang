@@ -240,6 +240,39 @@ describe("the part of a wall clear of the storey above reaches the roof", () => 
     expect(node(m, "L1/wall:shell").extras.top_high_mm).toBe(5070.54);
   });
 
+  /** A partition of the loft that runs down over the shell's south wall and ends there, on its centreline. */
+  const END = `room id=loft at (0,0) size 3500x5000 label "Loft" uses storage
+    wall id=p partition thickness 120 { (1500,0) (1500,3000) }`;
+  const over = [1430, 1450, 1500, 1550, 1570];
+
+  it("the end of an upper wall that meets it square on is no ledge: the wall goes up beside it (RM9.439)", () => {
+    // The partition stands over y -60 to its other end; the shell's outer face is at y -100.
+    atRoof(
+      built(plan(END)),
+      "L1/wall:shell",
+      over.flatMap((x) => [-95, -80, -65].map((y) => [x, y] as const)),
+    );
+    const north = END.replace("(1500,0) (1500,3000)", "(1500,5000) (1500,2000)");
+    atRoof(
+      built(plan(north)),
+      "L1/wall:shell",
+      over.flatMap((x) => [5065, 5080, 5095].map((y) => [x, y] as const)),
+    );
+    const west = END.replace("(1500,0) (1500,3000)", "(0,2500) (2500,2500)");
+    atRoof(
+      built(plan(west)),
+      "L1/wall:shell",
+      [2450, 2500, 2550].flatMap((y) => [-95, -80, -65].map((x) => [x, y] as const)),
+    );
+  });
+
+  it("an upper wall that runs along it still leaves its ledge down, a short one too", () => {
+    const along = (to: number) => built(plan(END.replace("(1500,0) (1500,3000)", `(1000,0) (${to},0)`)));
+    for (const to of [3000, 1300])
+      for (const y of [-95, -65])
+        expect(top(along(to), "L1/wall:shell", 1150, y), `${to} ${y}`).toBeLessThanOrEqual(2600);
+  });
+
   it("a curved wall, the storey above ending across its curve", () => {
     const wall =
       "wall id=bow partition thickness 120 { (2500,1000) (3500,1000) arc (3500,4000) radius 1500 cw (2500,4000) }";

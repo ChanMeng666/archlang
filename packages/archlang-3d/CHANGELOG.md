@@ -51,8 +51,17 @@
   in its place opens the roof as usual; before, a new window that overlapped the old one was left out. The ledger has
   a `roof-window-demolish-omitted` row for each, and the roof plan says it once. Without such a window nothing changes.
 - A wall under a storey whose floor has many teeth is cut along that floor much faster: with 100 teeth over a wall
-  folded 40 times, about 1 s where it took 16. What is built is the same. The work has a limit now
-  (`MAX_SLAB_CUT_WORK`); a wall past it keeps its height and is listed (`part-under-slab-above-not-cut`).
+  folded 40 times, about 1 s where it took 16. What is built is the same.
+- Finding what of a storey stands under the one above, and cutting it there, has a limit on its work now
+  (`MAX_SLAB_CUT_WORK`, card RM9.439), and reads only the slab near each wall or column: 300 short walls that each
+  cross the edge of a room with 300 teeth took two minutes, and take 3 s. A wall or a column past the limit keeps
+  its height, and its row says that the limit is why (`part-under-slab-above-not-cut`,
+  `part-under-storey-above-not-cut`). The boards of a wing's cheeks are cut within the same limit.
+- Where a wall of the storey above ends on a lower wall, square to it, the lower wall now goes up to the roof beside
+  that end (card RM9.439). A groove as wide as the upper wall was left in it, without a row.
+- Of two chimneys that share a side, one written without it no longer goes up through the roof open on that side when
+  the other stops under the attic floor (card RM9.439): both stop.
+- An `outdoor` surface where a carried roof took the attic's floor away is no longer lifted by 0.5 mm as if it lay on it.
 - Where two `outdoor` surfaces overlap, the upper one now covers the lower one after zooming in too. The
   lower one came through in stripes, or covered it completely (#2064). On a site more than about 60 m
   across it can still come through, seen from about as far away as the site measures corner to corner.
