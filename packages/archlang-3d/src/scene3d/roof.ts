@@ -8,10 +8,13 @@
  * lining, which the preview does not show (R4); its absence is ledgered.
  *
  * Where a wing's roof meets the main one (card RM9.314) the planes are the core's joined ones (`roofValleys`):
- * the wing's run on to the valleys and the main roof is open between them. No line is worked out here.
+ * the wing's run on to the valleys and the main roof is open between them. A wall dormer (card RM9.430) is one more
+ * plane of its roof, after the others, in the notch the core leaves for it (`dormeredSurfaces`). No line is worked
+ * out here.
  */
-import type { RoofSeam, RoofValleys, RRoof } from "@chanmeng666/archlang";
+import type { RRoof, RRoofDormer } from "@chanmeng666/archlang";
 import { um, umPoint } from "../units.js";
+import type { Dormered, RoofValleys, Surface } from "./roof-valleys.js";
 import type { Assumption, Pt, Roof, RoofDatum, RoofEdge, RoofPlane, Source } from "./types.js";
 
 /** How near (mm) a plane's edge lies to an outline edge to be it: the core computes both from the same numbers. */
@@ -21,7 +24,10 @@ interface P {
   x: number;
   y: number;
 }
-type Surface = NonNullable<RRoof["surfaces"]>[number];
+/** A line two planes meet in, or one stands over the other along. */
+interface Seam {
+  line: readonly [P, P];
+}
 
 const distanceToSegment = (p: P, a: P, b: P): number => {
   const [dx, dy] = [b.x - a.x, b.y - a.y];
@@ -58,7 +64,7 @@ function outlineEdge(a: P, b: P, ring: readonly P[]): number {
   return covered >= len - 2 * NEAR_MM ? middle : -1;
 }
 
-const onSeam = (a: P, b: P, seams: readonly RoofSeam[]): boolean =>
+const onSeam = (a: P, b: P, seams: readonly Seam[]): boolean =>
   seams.some(({ line: [p, q] }) => distanceToSegment(a, p, q) <= NEAR_MM && distanceToSegment(b, p, q) <= NEAR_MM);
 
 /** The outline edge that a joined wing's edge `a`-`b` runs on from, past the outline's end, or -1. */
@@ -85,9 +91,13 @@ function edgeOf(s: Surface, i: number, r: RRoof, met: Seams | undefined): RoofEd
   const j = (i + 1) % n;
   const [a, b] = [s.ring[i] as P, s.ring[j] as P];
   if (met && onSeam(a, b, met.valleys)) return "valley";
-  if (met && onSeam(a, b, met.cheeks)) return "cheek";
+  const dormer = r.dormers?.some((d) => d.surfaces[0] === s) === true;
+  if (met && !dormer && onSeam(a, b, met.cheeks)) return "cheek";
+  // A dormer's own sides, and the main plane's beside its eaves, are free edges.
+  if (met?.sides && onSeam(a, b, met.sides)) return "verge";
+  if (dormer) return "eave";
   const at = outlineEdge(a, b, r.ring);
-  const on = at < 0 && met ? prolongedEdge(a, b, r.ring) : at;
+  const on = at < 0 && met?.wing ? prolongedEdge(a, b, r.ring) : at;
   if (on < 0) return "join";
   const word = r.edges?.[on];
   if (word) return word;
@@ -96,10 +106,62 @@ function edgeOf(s: Surface, i: number, r: RRoof, met: Seams | undefined): RoofEd
   return za - Math.min(...s.z) > NEAR_MM ? "high" : "eave";
 }
 
-/** The seams of one roof's meetings: its valleys, and as the main roof its cheeks. */
+/**
+ * The seams of one roof's meetings (`wing`: it has one with another roof) and of its dormers: its valleys, and as the
+ * main roof its cheeks. `sides`: the dormers' whole sides, from their eaves to their valleys.
+ */
 interface Seams {
-  valleys: RoofSeam[];
-  cheeks: RoofSeam[];
+  valleys: Seam[];
+  cheeks: Seam[];
+  sides?: Seam[];
+  wing: boolean;
+}
+
+/** `met` with the seams of the dormers `r` has. */
+function withDormerSeams(met: Seams | undefined, r: RRoof): Seams {
+  const dormers = r.dormers ?? [];
+  const sidesOf = ({ surfaces, valley }: RRoofDormer): Seam[] => {
+    const ring = (surfaces[0] as Surface).ring;
+    const ends = ring.map((p) => valley.some((v) => distanceToSegment(p, v, v) <= NEAR_MM));
+    return ring.flatMap((a, k) => {
+      const j = (k + 1) % ring.length;
+      return ends[k] === ends[j] ? [] : [{ line: [a, ring[j] as P] }];
+    });
+  };
+  return {
+    valleys: [...(met?.valleys ?? []), ...dormers.map((d) => ({ line: d.valley }))],
+    cheeks: [...(met?.cheeks ?? []), ...dormers.flatMap((d) => d.cheeks)],
+    sides: dormers.flatMap(sidesOf),
+    wing: met?.wing ?? false,
+  };
+}
+
+/** The main plane `s` with a corner where each cheek of a dormer starts, at the wall's outer face: past it the side is open. */
+function cornered(s: Surface, r: RRoof): Surface {
+  const [ring, z] = [[...s.ring], [...s.z]];
+  for (const c of (r.dormers ?? []).flatMap((d) => d.cheeks)) {
+    const p = c.line[0];
+    if (ring.some((q) => distanceToSegment(q, p, p) <= NEAR_MM)) continue;
+    const k = ring.findIndex((a, i) => distanceToSegment(p, a, ring[(i + 1) % ring.length] as P) <= NEAR_MM);
+    if (k < 0) continue;
+    ring.splice(k + 1, 0, p);
+    z.splice(k + 1, 0, c.main[0]);
+  }
+  return ring.length === s.ring.length ? s : { ...s, ring, z };
+}
+
+/** The exterior planes of `surfaces`, `r`'s own as its wings and dormers leave them, and the surface each came from. */
+function planesOf(surfaces: readonly Surface[], r: RRoof, met: Seams | undefined): Array<[RoofPlane, Surface]> {
+  const own = new Set((r.dormers ?? []).map((d) => d.surfaces[0]));
+  const standing = surfaces.some((s) => own.has(s));
+  const seams = standing ? withDormerSeams(met, r) : met;
+  return surfaces.flatMap((s): Array<[RoofPlane, Surface]> => {
+    if (s.kind !== "roof") return [];
+    const plane = planeOf(standing && !own.has(s) ? cornered(s, r) : s, r, seams);
+    if (!plane) return [];
+    if (own.has(s)) plane.dormer = true;
+    return [[plane, s]];
+  });
 }
 
 function planeOf(s: Surface, r: RRoof, met: Seams | undefined): RoofPlane | undefined {
@@ -142,21 +204,22 @@ export function sheetSide(own: readonly [Pt, Pt], other: readonly [Pt, Pt]): "to
 }
 
 /** A roof's planes as the plan declares them, whatever wing meets it. */
-const declaredPlanes = (r: RRoof): RoofPlane[] =>
-  (r.surfaces ?? []).flatMap((s) => (s.kind === "roof" ? (planeOf(s, r, undefined) ?? []) : []));
+const declaredPlanes = (r: RRoof, dormered?: Dormered): RoofPlane[] =>
+  planesOf(dormered?.(r) ?? r.surfaces ?? [], r, undefined).map(([p]) => p);
 
 /**
  * A main roof's planes open only under the wings of `kept`, for a storey the other wings joined to it are not carried
  * onto (card RM9.314): where one of those stood, the face runs down to its eave again. The planes as declared when a
  * wing's part does not lie between two cheeks, so that its foot on the eave is not known.
  */
-export function planesUnder(r: RRoof, valleys: RoofValleys, kept: readonly RRoof[]): RoofPlane[] {
-  const joined = valleys.surfaces.get(r);
+export function planesUnder(r: RRoof, valleys: RoofValleys, kept: readonly RRoof[], dormered?: Dormered): RoofPlane[] {
+  const met = valleys.surfaces.get(r);
+  const joined = met && (dormered?.(r, met) ?? met);
   const own = valleys.meetings.filter((m) => m.main === r);
   const [stay, gone] = [own.filter((m) => kept.includes(m.wing)), own.filter((m) => !kept.includes(m.wing))];
-  if (!joined || !stay.length) return declaredPlanes(r);
-  const met = { valleys: stay.flatMap((m) => m.valleys), cheeks: stay.flatMap((m) => m.cheeks) };
-  const out: RoofPlane[] = [];
+  if (!joined || !stay.length) return declaredPlanes(r, dormered);
+  const seams = { valleys: stay.flatMap((m) => m.valleys), cheeks: stay.flatMap((m) => m.cheeks), wing: true };
+  const out: Surface[] = [];
   for (const s of joined) {
     if (s.kind !== "roof") continue;
     let surface = s;
@@ -168,14 +231,14 @@ export function planesUnder(r: RRoof, valleys: RoofValleys, kept: readonly RRoof
       if (from < 0) continue;
       let count = 1;
       while (count < n && part(from + count)) count++;
-      if (!onSeam(...edge(from), m.cheeks) || !onSeam(...edge(from + count - 1), m.cheeks)) return declaredPlanes(r);
+      if (!onSeam(...edge(from), m.cheeks) || !onSeam(...edge(from + count - 1), m.cheeks))
+        return declaredPlanes(r, dormered);
       const keep = surface.ring.flatMap((_, k) => ((k - from + n) % n > 0 && (k - from + n) % n < count ? [] : [k]));
       surface = { ...surface, ring: keep.map((k) => surface.ring[k] as P), z: keep.map((k) => surface.z[k] as number) };
     }
-    const plane = planeOf(surface, r, met);
-    if (plane) out.push(plane);
+    out.push(surface);
   }
-  return out;
+  return planesOf(out, r, seams).map(([p]) => p);
 }
 
 /**
@@ -189,6 +252,7 @@ export function roofOf(
   retained?: Surface[],
   wall?: string,
   valleys?: RoofValleys,
+  dormered?: Dormered,
 ): Roof {
   const ring = r.ring.map(umPoint);
   const row = (a: Omit<Assumption, "kind" | "id">): void => {
@@ -199,8 +263,11 @@ export function roofOf(
   const met = joined && {
     valleys: meetings.flatMap((m) => m.valleys),
     cheeks: meetings.flatMap((m) => (m.main === r ? m.cheeks : [])),
+    wing: true,
   };
-  const declared = (joined ?? r.surfaces ?? []).filter((s) => s.kind === "roof");
+  const standing = joined ?? r.surfaces ?? [];
+  const declared = standing.filter((s) => s.kind === "roof");
+  const built = r.dormers ? (dormered?.(r, standing) ?? standing) : standing;
   meetings
     .filter((m) => m.wing === r)
     .flatMap((m) => m.valleys.map((v) => ({ main: m.main.id, v })))
@@ -212,16 +279,14 @@ export function roofOf(
         rule: "roof-valley-from-planes",
       });
     });
-  const planes = declared.flatMap((s) => {
-    const plane = planeOf(s, r, met);
-    if (!plane) return [];
-    retained?.push(s);
-    return [plane];
-  });
-  if (planes.length < declared.length)
+  const made = planesOf(built, r, met);
+  retained?.push(...made.map(([, s]) => s));
+  const planes = made.map(([p]) => p);
+  const asked = built.filter((s) => s.kind === "roof").length;
+  if (planes.length < asked)
     row({
       field: "planes_dropped",
-      value: declared.length - planes.length,
+      value: asked - planes.length,
       provenance: "derived",
       rule: "roof-plane-degenerate",
     });
@@ -241,10 +306,6 @@ export function roofOf(
       provenance: "default",
       rule: "roof-eaves-storey-height",
     });
-  // The core gives a wall dormer beside the planes, which stay as declared (card RM9.430): the preview still builds the
-  // main roof unbroken there.
-  if (r.dormers?.length)
-    row({ field: "dormers", value: r.dormers.length, provenance: "derived", rule: "roof-dormer-not-drawn" });
   if ((r.surfaces ?? []).some((s) => s.kind === "ceiling"))
     row({ field: "ceiling", value: "not shown", provenance: "default", rule: "roof-lining-not-shown" });
   // A wing's own wall is where the main wall under its eaves stops being the house's outside.

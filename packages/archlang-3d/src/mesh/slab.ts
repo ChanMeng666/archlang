@@ -359,7 +359,7 @@ export function lengthInside(
 const keyOf = (p: Pt): string => `${p[0]},${p[1]}`;
 
 /** Directed edges, the region on the left of each, chained into rings; `null` when one does not close. */
-function chained(edges: ReadonlyArray<readonly [Pt, Pt]>): Pt[][] | null {
+export function chained(edges: ReadonlyArray<readonly [Pt, Pt]>): Pt[][] | null {
   const from = new Map<string, Array<readonly [Pt, Pt]>>();
   for (const e of edges) from.set(keyOf(e[0]), [...(from.get(keyOf(e[0])) ?? []), e]);
   const rings: Pt[][] = [];
@@ -394,7 +394,7 @@ const area2 = (r: readonly Pt[]): number =>
   }, 0);
 
 /** Rings (outer counter-clockwise in plan numbers, holes the other way) as polygons; `null` when a hole has no outer. */
-function polygonsOf(rings: readonly Pt[][]): Polygon[] | null {
+export function polygonsOf(rings: readonly Pt[][]): Polygon[] | null {
   const out: Polygon[] = rings.filter((r) => area2(r) > 0).map((outer) => ({ outer }));
   const holes = rings.filter((r) => area2(r) < 0);
   const homes = holes.length ? out.map((p) => ({ p, reads: ringReader(p.outer), area: area2(p.outer) })) : [];

@@ -4485,12 +4485,12 @@ exports[`golden SVG snapshots > renders garden-loft.arch deterministically 1`] =
 <line x1="5668" y1="4717.18" x2="5668" y2="4687.52" stroke="#a8a29a" stroke-width="8.32"/>
 <line x1="5532" y1="4717.18" x2="5532" y2="4687.52" stroke="#a8a29a" stroke-width="8.32"/>
 <circle cx="5600" cy="4816" r="16" fill="#a8a29a" stroke="#a8a29a" stroke-width="8.32"/>
-<path d="M 6873,4900 L 6327,4900 A 27 27 0 0 1 6300,4873 L 6300,4477 A 27 27 0 0 1 6327,4450 L 6873,4450 A 27 27 0 0 1 6900,4477 L 6900,4873 A 27 27 0 0 1 6873,4900 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="11.52"/>
-<path d="M 6372,4639 A 120.17 120.17 0 0 1 6425.21,4539.21 A 313.68 313.68 0 0 1 6774.79,4539.21 A 120.17 120.17 0 0 1 6828,4639 A 120.17 120.17 0 0 1 6774.79,4738.79 A 313.68 313.68 0 0 1 6425.21,4738.79 A 120.17 120.17 0 0 1 6372,4639 Z" fill="#ffffff" stroke="#6c6864" stroke-width="11.52"/>
-<path d="M 6402.6,4639 A 92.52 92.52 0 0 1 6446.37,4560.37 A 291.54 291.54 0 0 1 6753.63,4560.37 A 92.52 92.52 0 0 1 6797.4,4639 A 92.52 92.52 0 0 1 6753.63,4717.63 A 291.54 291.54 0 0 1 6446.37,4717.63 A 92.52 92.52 0 0 1 6402.6,4639 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="8.32"/>
-<circle cx="6600" cy="4848.25" r="15.75" fill="#a8a29a" stroke="#a8a29a" stroke-width="8.32"/>
-<line x1="6600" y1="4848.25" x2="6600" y2="4760.5" stroke="#a8a29a" stroke-width="8.32"/>
-<circle cx="6600" cy="4623.7" r="13.5" fill="#a8a29a" stroke="#a8a29a" stroke-width="8.32"/>
+<path d="M 5327,3250 L 5873,3250 A 27 27 0 0 1 5900,3277 L 5900,3673 A 27 27 0 0 1 5873,3700 L 5327,3700 A 27 27 0 0 1 5300,3673 L 5300,3277 A 27 27 0 0 1 5327,3250 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="11.52"/>
+<path d="M 5828,3511 A 120.17 120.17 0 0 1 5774.79,3610.79 A 313.68 313.68 0 0 1 5425.21,3610.79 A 120.17 120.17 0 0 1 5372,3511 A 120.17 120.17 0 0 1 5425.21,3411.21 A 313.68 313.68 0 0 1 5774.79,3411.21 A 120.17 120.17 0 0 1 5828,3511 Z" fill="#ffffff" stroke="#6c6864" stroke-width="11.52"/>
+<path d="M 5797.4,3511 A 92.52 92.52 0 0 1 5753.63,3589.63 A 291.54 291.54 0 0 1 5446.37,3589.63 A 92.52 92.52 0 0 1 5402.6,3511 A 92.52 92.52 0 0 1 5446.37,3432.37 A 291.54 291.54 0 0 1 5753.63,3432.37 A 92.52 92.52 0 0 1 5797.4,3511 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="8.32"/>
+<circle cx="5600" cy="3301.75" r="15.75" fill="#a8a29a" stroke="#a8a29a" stroke-width="8.32"/>
+<line x1="5600" y1="3301.75" x2="5600" y2="3389.5" stroke="#a8a29a" stroke-width="8.32"/>
+<circle cx="5600" cy="3526.3" r="13.5" fill="#a8a29a" stroke="#a8a29a" stroke-width="8.32"/>
 <path d="M 1940,890 L 2260,890 A 60 60 0 0 1 2320,950 L 2320,1290 A 60 60 0 0 1 2260,1350 L 1940,1350 A 60 60 0 0 1 1880,1290 L 1880,950 A 60 60 0 0 1 1940,890 Z" fill="#ffffff" stroke="#6c6864" stroke-width="11.52"/>
 <path d="M 1880,850 L 2320,850 A 30 30 0 0 1 2350,880 A 30 30 0 0 1 2320,910 L 1880,910 A 30 30 0 0 1 1850,880 A 30 30 0 0 1 1880,850 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="11.52"/>
 <path d="M 2260,2810 L 1940,2810 A 60 60 0 0 1 1880,2750 L 1880,2410 A 60 60 0 0 1 1940,2350 L 2260,2350 A 60 60 0 0 1 2320,2410 L 2320,2750 A 60 60 0 0 1 2260,2810 Z" fill="#ffffff" stroke="#6c6864" stroke-width="11.52"/>
@@ -4545,8 +4545,8 @@ exports[`golden SVG snapshots > renders garden-loft.arch deterministically 1`] =
 <text x="2100" y="3444.4" font-size="158.4" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">19.4 m²</text>
 <text x="6020" y="596.8" font-size="216" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Bedroom</text>
 <text x="6020" y="834.4" font-size="158.4" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">8.1 m²</text>
-<text x="5600" y="3786.8" font-size="216" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Bath</text>
-<text x="5600" y="4024.4" font-size="158.4" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">4.4 m²</text>
+<text x="6440" y="4326.8" font-size="216" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Bath</text>
+<text x="6440" y="4564.4" font-size="158.4" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">4.4 m²</text>
 </g>
 <g id="A-ANNO-DIMS" inkscape:groupmode="layer" inkscape:label="A-ANNO-DIMS">
 <line x1="-100" y1="5100" x2="-100" y2="5272.8" stroke="#0E5484" stroke-width="8.06"/>
@@ -12541,10 +12541,8 @@ exports[`golden SVG snapshots > renders tiny-house.arch deterministically 1`] = 
 </g>
 <g id="A-FURN" inkscape:groupmode="layer" inkscape:label="A-FURN">
 <polygon points="100,100 700,100 700,700 100,700" fill="#f4f2ee" stroke="#6c6864" stroke-width="12.8"/>
-<path d="M 185.8,220 L 614.2,220 A 43.8 43.8 0 0 1 658,263.8 L 658,614.2 A 43.8 43.8 0 0 1 614.2,658 L 185.8,658 A 43.8 43.8 0 0 1 142,614.2 L 142,263.8 A 43.8 43.8 0 0 1 185.8,220 Z" fill="#ffffff" stroke="#6c6864" stroke-width="12.8"/>
-<circle cx="400" cy="439" r="28.47" fill="#ffffff" stroke="#a8a29a" stroke-width="9.24"/>
-<circle cx="400" cy="163" r="21" fill="none" stroke="#a8a29a" stroke-width="9.24"/>
-<line x1="400" y1="184" x2="400" y2="307.6" stroke="#a8a29a" stroke-width="9.24"/>
+<line x1="100" y1="127" x2="700" y2="127" stroke="#a8a29a" stroke-width="9.24"/>
+<line x1="100" y1="664" x2="700" y2="664" stroke="#a8a29a" stroke-width="9.24"/>
 <polygon points="1150,100 1750,100 1750,700 1150,700" fill="#f4f2ee" stroke="#6c6864" stroke-width="12.8"/>
 <path d="M 1201,136 L 1699,136 A 15 15 0 0 1 1714,151 L 1714,529 A 15 15 0 0 1 1699,544 L 1201,544 A 15 15 0 0 1 1186,529 L 1186,151 A 15 15 0 0 1 1201,136 Z" fill="none" stroke="#a8a29a" stroke-width="9.24"/>
 <circle cx="1324.12" cy="244.12" r="76.7" fill="none" stroke="#a8a29a" stroke-width="9.24"/>
@@ -12568,8 +12566,10 @@ exports[`golden SVG snapshots > renders tiny-house.arch deterministically 1`] = 
 <line x1="2400" y1="142.5" x2="2400" y2="207.5" stroke="#a8a29a" stroke-width="9.24"/>
 <line x1="2450" y1="142.5" x2="2450" y2="207.5" stroke="#a8a29a" stroke-width="9.24"/>
 <polygon points="100,1100 100,700 700,700 700,1100" fill="#f4f2ee" stroke="#6c6864" stroke-width="12.8"/>
-<line x1="127" y1="1100" x2="127" y2="700" stroke="#a8a29a" stroke-width="9.24"/>
-<line x1="664" y1="1100" x2="664" y2="700" stroke="#a8a29a" stroke-width="9.24"/>
+<path d="M 220,1037.6 L 220,762.4 A 34.4 34.4 0 0 1 254.4,728 L 637.6,728 A 34.4 34.4 0 0 1 672,762.4 L 672,1037.6 A 34.4 34.4 0 0 1 637.6,1072 L 254.4,1072 A 34.4 34.4 0 0 1 220,1037.6 Z" fill="#ffffff" stroke="#6c6864" stroke-width="12.8"/>
+<circle cx="446" cy="900" r="22.36" fill="#ffffff" stroke="#a8a29a" stroke-width="9.24"/>
+<circle cx="163" cy="900" r="14" fill="none" stroke="#a8a29a" stroke-width="9.24"/>
+<line x1="177" y1="900" x2="310.4" y2="900" stroke="#a8a29a" stroke-width="9.24"/>
 <path d="M 5386,100 L 6214,100 A 36 36 0 0 1 6250,136 L 6250,964 A 36 36 0 0 1 6214,1000 L 5386,1000 A 36 36 0 0 1 5350,964 L 5350,136 A 36 36 0 0 1 5386,100 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="12.8"/>
 <path d="M 5422,154 L 6178,154 A 18 18 0 0 1 6196,172 L 6196,928 A 18 18 0 0 1 6178,946 L 5422,946 A 18 18 0 0 1 5404,928 L 5404,172 A 18 18 0 0 1 5422,154 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="9.24"/>
 <line x1="5423.09" y1="173.09" x2="5765" y2="515" stroke="#a8a29a" stroke-width="9.24"/>
@@ -15443,12 +15443,12 @@ exports[`golden SVG snapshots > renders two-storey.arch as one page per level > 
 <polygon points="5570,6000 4630,6000 4630,4790 4790,4630 5570,4630" fill="#f4f2ee" stroke="#a8a29a" stroke-width="6.5"/>
 <polygon points="5570,6000 4630,6000 4630,5800 5570,5800" fill="#ffffff" stroke="#a8a29a" stroke-width="6.5"/>
 <polygon points="4630,4790 4790,4630 4790,4790" fill="#ffffff" stroke="#a8a29a" stroke-width="6.5"/>
-<path d="M 2150,5853.52 L 2150,6146.48 A 23.52 23.52 0 0 1 2126.48,6170 L 2005.52,6170 A 23.52 23.52 0 0 1 1982,6146.48 L 1982,5853.52 A 23.52 23.52 0 0 1 2005.52,5830 L 2126.48,5830 A 23.52 23.52 0 0 1 2150,5853.52 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="9"/>
-<path d="M 1488.5,6000 A 121.51 121.51 0 0 1 1545.52,5897.02 A 373.97 373.97 0 0 1 1942.48,5897.02 A 121.51 121.51 0 0 1 1999.5,6000 A 121.51 121.51 0 0 1 1942.48,6102.98 A 373.97 373.97 0 0 1 1545.52,6102.98 A 121.51 121.51 0 0 1 1488.5,6000 Z" fill="#ffffff" stroke="#6c6864" stroke-width="9"/>
-<path d="M 1526.9,6000 A 91.53 91.53 0 0 1 1570.51,5922.01 A 294.71 294.71 0 0 1 1879.09,5922.01 A 91.53 91.53 0 0 1 1922.7,6000 A 91.53 91.53 0 0 1 1879.09,6077.99 A 294.71 294.71 0 0 1 1570.51,6077.99 A 91.53 91.53 0 0 1 1526.9,6000 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="1967.18" y1="5932" x2="1937.52" y2="5932" stroke="#a8a29a" stroke-width="6.5"/>
-<line x1="1967.18" y1="6068" x2="1937.52" y2="6068" stroke="#a8a29a" stroke-width="6.5"/>
-<circle cx="2066" cy="6000" r="16" fill="#a8a29a" stroke="#a8a29a" stroke-width="6.5"/>
+<path d="M 2150,5653.52 L 2150,5946.48 A 23.52 23.52 0 0 1 2126.48,5970 L 2005.52,5970 A 23.52 23.52 0 0 1 1982,5946.48 L 1982,5653.52 A 23.52 23.52 0 0 1 2005.52,5630 L 2126.48,5630 A 23.52 23.52 0 0 1 2150,5653.52 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="9"/>
+<path d="M 1488.5,5800 A 121.51 121.51 0 0 1 1545.52,5697.02 A 373.97 373.97 0 0 1 1942.48,5697.02 A 121.51 121.51 0 0 1 1999.5,5800 A 121.51 121.51 0 0 1 1942.48,5902.98 A 373.97 373.97 0 0 1 1545.52,5902.98 A 121.51 121.51 0 0 1 1488.5,5800 Z" fill="#ffffff" stroke="#6c6864" stroke-width="9"/>
+<path d="M 1526.9,5800 A 91.53 91.53 0 0 1 1570.51,5722.01 A 294.71 294.71 0 0 1 1879.09,5722.01 A 91.53 91.53 0 0 1 1922.7,5800 A 91.53 91.53 0 0 1 1879.09,5877.99 A 294.71 294.71 0 0 1 1570.51,5877.99 A 91.53 91.53 0 0 1 1526.9,5800 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="6.5"/>
+<line x1="1967.18" y1="5732" x2="1937.52" y2="5732" stroke="#a8a29a" stroke-width="6.5"/>
+<line x1="1967.18" y1="5868" x2="1937.52" y2="5868" stroke="#a8a29a" stroke-width="6.5"/>
+<circle cx="2066" cy="5800" r="16" fill="#a8a29a" stroke="#a8a29a" stroke-width="6.5"/>
 <path d="M 2123,6900 L 1577,6900 A 27 27 0 0 1 1550,6873 L 1550,6477 A 27 27 0 0 1 1577,6450 L 2123,6450 A 27 27 0 0 1 2150,6477 L 2150,6873 A 27 27 0 0 1 2123,6900 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="9"/>
 <path d="M 1622,6639 A 120.17 120.17 0 0 1 1675.21,6539.21 A 313.68 313.68 0 0 1 2024.79,6539.21 A 120.17 120.17 0 0 1 2078,6639 A 120.17 120.17 0 0 1 2024.79,6738.79 A 313.68 313.68 0 0 1 1675.21,6738.79 A 120.17 120.17 0 0 1 1622,6639 Z" fill="#ffffff" stroke="#6c6864" stroke-width="9"/>
 <path d="M 1652.6,6639 A 92.52 92.52 0 0 1 1696.37,6560.37 A 291.54 291.54 0 0 1 2003.63,6560.37 A 92.52 92.52 0 0 1 2047.4,6639 A 92.52 92.52 0 0 1 2003.63,6717.63 A 291.54 291.54 0 0 1 1696.37,6717.63 A 92.52 92.52 0 0 1 1652.6,6639 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="6.5"/>

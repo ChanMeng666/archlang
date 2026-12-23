@@ -262,6 +262,13 @@ export interface LintRuleset {
    */
   seatTableReachMm: number | null;
   /**
+   * The depth (mm) a person's body takes up at the middle of a sink's, basin's or WC's front. A
+   * sanitary fixture or worktop standing there blocks it when it leaves less than this
+   * (`W_FURN_CLEARANCE`, card RM9.438); one that leaves this much, or stands clear of the middle, is
+   * a compact layout and is not reported. Default 330. `null` never counts those pieces.
+   */
+  frontBodyDepthMm: number | null;
+  /**
    * `W_ROOM_TOO_SMALL`'s floor (m²) for a DOUBLE bedroom: a bedroom whose beds read as one
    * (`bedroomBeds`, `src/lint/rules/per-room.ts`: a `double_bed`, a `bed` wider than
    * {@link DOUBLE_BED_MIN_WIDTH_MM}, or two or more beds). It joins the per-use floors as one
@@ -552,6 +559,7 @@ export const DEFAULT_RULESET: LintRuleset = {
   roomAreaFloorMode: "by-use",
   assumeDwelling: false,
   seatTableReachMm: 600,
+  frontBodyDepthMm: 330,
   minDoubleBedroomAreaM2: null,
   minRoomShortSideByUseMm: Object.freeze({}),
   minDoubleBedroomShortSideMm: null,

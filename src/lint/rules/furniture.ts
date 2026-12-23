@@ -39,7 +39,7 @@ import {
   requiresWall,
 } from "../../fixtures-catalog.js";
 import type { LintContext, LintRule } from "../context.js";
-import { blocksFront, checksAppliances, placementClear, WALL_COLLISION_SLACK_MM } from "../fixture-paste.js";
+import { checksAppliances, frontBlockers, placementClear, WALL_COLLISION_SLACK_MM } from "../fixture-paste.js";
 import { deficitMm, frontGapMm, mm } from "../measure.js";
 
 function furnitureCollides(a: RFurniture, b: RFurniture): boolean {
@@ -101,7 +101,8 @@ export const furnitureOverlap: LintRule = {
 };
 
 /**
- * A wall-backed appliance can block the front of a sink, basin or WC. Other fixtures
+ * A wall-backed appliance can block the front of a sink, basin or WC, and so can a sanitary
+ * fixture or worktop that leaves nobody room to get there ({@link frontBlockers}). Other fixtures
  * retain the free-standing check.
  *
  * The message states the catalogued clearance, the depth actually left, and the
@@ -118,8 +119,10 @@ export const furnClearance: LintRule = {
   layer: "validity",
   stage: "fixtures",
   codes: ["W_FURN_CLEARANCE"],
-  check({ furniture, at }: LintContext): Diagnostic[] {
+  check(ctx: LintContext): Diagnostic[] {
+    const { furniture, at } = ctx;
     const out: Diagnostic[] = [];
+    const curved = () => ctx.skip("curved-front-wall");
     for (const f of furniture) {
       const clear = frontClearanceMm(f.category);
       if (clear <= 0) continue;
@@ -131,10 +134,9 @@ export const furnClearance: LintRule = {
       const appliances = checksAppliances(f.category);
       let gap = clear;
       let gn: string | undefined;
-      for (const g of furniture) {
-        if (g === f || isUnderlay(g.category)) continue;
+      const others = furniture.filter((g) => g !== f && !isUnderlay(g.category));
+      for (const g of frontBlockers(ctx, f, clear, others, curved)) {
         const rect = rectOf(g);
-        if (!blocksFront(zone, f.rotate, appliances, g.category, rect)) continue;
         // W_FURNITURE_OVERLAP already names this pair. Keep looking for a separate
         // obstruction, and leave placementClear's checks on both footprints intact.
         if (appliances && furnitureCollides(f, g)) continue;

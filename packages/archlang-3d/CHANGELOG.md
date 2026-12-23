@@ -4,9 +4,14 @@
 
 ### Added
 
-- A wall dormer (`roof … dormer`, card RM9.430) is not built yet: the preview shows the main roof unbroken where it
-  stands, and the ledger says so with the number of dormers left out (`roof-dormer-not-drawn`). An attic whose floor such a
-  dormer rises through is built without the lower storey's roof over it.
+- Wall dormers (`roof … dormer`, card RM9.430, #2067, reported by SunboX) are built: the dormer's roof, the main roof
+  open under it, a board on each side between the two (`roof:<id>:cheek`), and the outer wall up to the dormer's
+  underside, so a window stands in it at its written height. The roof plan draws the dormer's edges, its valley, its
+  pitch and its eaves height; sections and elevations take the wall up to a height of its own there. Scene3D v1 gains
+  the optional `RoofPlane.dormer`. The ledger gives the line where the two roofs meet (`roof-dormer-from-planes`).
+  A building with more dormers than the geometry budget allows, or a core without `dormeredSurfaces`, shows the main
+  roof unbroken, and the ledger says why (`roof-dormer-not-drawn`). An attic whose floor a dormer rises through is
+  still built without the lower storey's roof over it. A plan without the clause builds the same output as before.
 - Where only one side of a gable leaves its `eaves` to the storey's height (card RM9.207), the roof plan's note says which
   side of the sheet that is, and the ledger's `eaves_mm` row (`roof-eaves-storey-height`) has the value
   `{ side, height_mm }`. A roof that writes no `eaves` at all has the number.
@@ -23,12 +28,25 @@
   the landing of an outside stair as a `deck`. A surface partly over the building is cut there, and a fence
   where it crosses. A post that carries something keeps its top. The step at the door is shown as it is, and
   so is the gap under a house without a cellar. The replay's ground plane lies at the same height, open over
-  a cellar or a sunken yard. A sloping `terrain` is not built yet. The ledger names each element that moved
+  a cellar or a sunken yard. The ledger names each element that moved
   (`outdoor-on-ground`, `fence-on-ground`, `column-on-ground`, `furniture-on-ground`), a stair that ends on
   a surface that moved (`outdoor-on-ground-at-stair`), the gap (`slab-over-ground-gap`) and a surface that
   could not be cut (`outdoor-ground-cut-unresolved`). Scene3D v1 gains the optional `meta.groundLevels`,
   Mesh3D `ground` and the replay's data `ground.area`. Sections and elevations follow. A plan without
   `ground` builds the same Mesh3D and GLB as before.
+- `site { terrain { tri … } }` is built in the 3D preview and in the GLB (#2071, card RM9.428). The triangles are
+  the ground as you wrote them, 50 mm thick and open where the building reaches down into them, so a cellar door
+  on the low side is clear. Lawns, paving and drives are cut along the triangles' edges and lie on the slope.
+  Fence posts and pickets stand upright on the ground under them, with the rails along the slope; outdoor posts
+  and furniture stand there too. A `deck` and a `balcony` stay at the floor. Nothing is guessed past the
+  triangles: what lies there is at the plan's `ground` where it writes one, else at the floor, and the ledger
+  names it (`outside-terrain`). Both the ground and the surfaces on it are open over a deck or an outside stair
+  that lies lower than the slope; a surface written after a deck lies on it. No retaining wall and no earthwork is added. A terrain too large to cut is left
+  out whole, with the warning `W3D_TERRAIN_TOO_LARGE`; one that is not built, or not all of it, once the cuts are
+  made has the warning `W3D_TERRAIN_INCOMPLETE`, which `meshWarnings(mesh)` gives a caller of `buildMesh`. The CLI,
+  `--strict` and the playground read both. The bare ground is the node `outdoor:terrain:ground`, and the camera does not frame
+  it. Scene3D v1 gains the optional `meta.terrain`. Sections, elevations and roof plans still draw the ground
+  level and say so. A plan without a `terrain` builds the same Mesh3D and GLB as before.
 - Each `roof_window` opens the roof in the 3D preview, with a 40 mm frame and a pane in the slope (#1608). The
   GLB names them `roof:<id>:frame` and `roof:<id>:glass`. Both hide and show with the roof. The replay page
   shows the opening and its frame without the glass. The frame's size is a default
