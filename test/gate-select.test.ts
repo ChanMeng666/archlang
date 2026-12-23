@@ -155,6 +155,7 @@ function copyGate(dir: string): void {
     "scripts/nearest-tests.mjs",
     "scripts/workspaces.mjs",
     ".claude/hooks/local-gate.mjs",
+    ...ALWAYS_GUARDS,
   ]) {
     mkdirSync(dirname(join(dir, f)), { recursive: true });
     copyFileSync(join(ROOT, f), join(dir, f));
@@ -189,7 +190,6 @@ describe("check-quick.mjs refuses to run inside an uncommitted merge", () => {
               encoding: "utf8",
             },
           );
-        for (const f of ALWAYS_GUARDS) write(f);
         writeFileSync(join(dir, "package.json"), `{ "workspaces": [] }\n`);
         git("init", "-q", "-b", "main");
         git("add", "-A");

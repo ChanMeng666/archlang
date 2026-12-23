@@ -156,6 +156,11 @@ describe("the comment and the container", () => {
     ]);
   });
 
+  it("escapes a long sequence of partial command markers and percent signs in one pass", () => {
+    const name = "#%:\n".repeat(50_000);
+    expect(syncPr.conflictLog([name])).toEqual([`  ${"#%25:%0A".repeat(50_000)}`]);
+  });
+
   it("the container gets two read-only mounts and nothing else of the host", () => {
     const args: string[] = dockerArgs({ tree: "/t", scripts: "/s", user: "1001:1001" });
     const options = args.slice(1, args.indexOf(IMAGE));

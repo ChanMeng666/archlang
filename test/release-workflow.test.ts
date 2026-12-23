@@ -113,11 +113,28 @@ describe("the npm release probes", () => {
     await expect(waitForVersions([pkg], reply(200))).resolves.toBeUndefined();
   });
 
+  it("allows the last core poll and never waits after the last miss", async () => {
+    const { waitForVersions } = await load();
+    let calls = 0;
+    const delays: number[] = [];
+    const last = () => reply(++calls === 60 ? 200 : 404)();
+    const pause = (ms: number) => delays.push(ms);
+    await expect(waitForVersions([pkg], last, pause, true)).resolves.toBeUndefined();
+    expect(calls).toBe(60);
+    expect(delays).toHaveLength(59);
+    expect(delays.every((ms) => ms > 0 && ms <= 10_000)).toBe(true);
+    await expect(waitForVersions([pkg], reply(404), pause, true)).rejects.toThrow("60 checks");
+    expect(delays).toHaveLength(118);
+  });
+
   it("uses the probe before each publish decision and bounds the shared verify window", () => {
     const probe = "node scripts/check-npm-version.mjs";
     for (const dir of [".", "packages/font-cjk", "packages/mcp", "packages/web-component", "packages/markdown"]) {
       expect(release).toContain(`_registry=$(${probe} ${dir})`);
     }
+    expect(release.match(/elif \[ "\$\w*on_registry" = "absent" \]; then/g)).toHaveLength(5);
+    expect(release).toContain(`run: ${probe} --wait packages/mcp`);
+    expect(release).toContain(`run: ${probe} --wait-core .`);
     expect(release).not.toMatch(/^[^#\n]*npm view .*\|\| true/m);
     const verify = release.split("\n  verify:\n")[1]!.split("\n  redeploy:\n")[0]!;
     expect(verify).toMatch(/if: \$\{\{ always\(\) \}\}/);

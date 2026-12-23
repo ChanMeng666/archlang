@@ -113,6 +113,7 @@ import {
   isChangelog,
   isRegenerated,
   law3Refusal,
+  logText,
   reportLines,
   resolveUnmerged,
   scriptableSets,
@@ -439,11 +440,13 @@ export function conflictedWith(files, mainFiles, earlier) {
 }
 
 /** What a dropped PR needs before it can land: `sync:main` against main, or to wait for a member. */
-export function dropRemedy(withList) {
+export function dropRemedy(withList, number) {
   const members = (withList ?? []).filter((w) => w !== "main");
   const parts = [];
   if (members.length > 0) parts.push(`land after ${members.map((k) => `#${k}`).join(", ")}, then`);
-  parts.push("`npm run sync:main -- --push`, then what its `law 3:` line says");
+  parts.push(
+    `run \`gh workflow run sync.yml --ref main -f pr=${number}\` or \`npm run sync:main -- --push\`, then follow its \`law 3:\` line`,
+  );
   return parts.join(" ");
 }
 
@@ -529,11 +532,11 @@ export function renderBody({ rec, law, focusText, cap = FOCUS_CAP }) {
   if (rec.dropped.length > 0) {
     lines.push("", "Dropped:");
     for (const d of rec.dropped) {
-      const files = d.files.length > 0 ? `: ${d.files.map((f) => `\`${htmlText(f)}\``).join(", ")}` : "";
+      const files = d.files.length > 0 ? `: ${d.files.map((f) => `\`${htmlText(logText(f))}\``).join(", ")}` : "";
       const withText = d.with
         ? ` (conflicts with ${d.with.map((w) => (w === "main" ? "main" : `#${w}`)).join(", ")})`
         : "";
-      lines.push(`- #${d.number} ${htmlText(d.reason)}${files}${withText}; needs: ${dropRemedy(d.with)}`);
+      lines.push(`- #${d.number} ${htmlText(d.reason)}${files}${withText}; needs: ${dropRemedy(d.with, d.number)}`);
     }
   }
   lines.push(
@@ -737,8 +740,10 @@ const samePath = (a, b) => {
  * `unknownPoll` and `blockedPoll` (the poll bounds). Returns the exit code.
  */
 export function main(argv, opts = {}) {
-  const out = opts.out ?? ((l) => process.stdout.write(`${l}\n`));
-  const err = opts.err ?? ((l) => process.stderr.write(`${l}\n`));
+  const write = opts.out ?? ((l) => process.stdout.write(`${l}\n`));
+  const warn = opts.err ?? ((l) => process.stderr.write(`${l}\n`));
+  const out = (l) => write(args.json ? l : logText(l));
+  const err = (l) => warn(logText(l));
   const log = (l) => err(`train: ${l}`);
   const runGen = opts.runGen ?? defaultRunGen;
   const install = opts.install ?? defaultInstall;
@@ -1024,7 +1029,7 @@ export function main(argv, opts = {}) {
             t.names("diff", "--name-only", "--no-renames", mb, base),
             members.map((k) => ({ number: k.number, files: own.get(k.number).files })),
           );
-          log(`#${c.number}: dropped, hand conflicts in ${hand.join(", ")}; needs: ${dropRemedy(withList)}`);
+          log(`#${c.number}: dropped, hand conflicts in ${hand.join(", ")}; needs: ${dropRemedy(withList, c.number)}`);
           dropped.push({
             number: c.number,
             reason: "hand conflicts with the train",
@@ -1056,7 +1061,9 @@ export function main(argv, opts = {}) {
       if (members.length === 0)
         throw new Stop(2, [
           "nothing boarded: every PR was dropped",
-          ...dropped.map((d) => `  #${d.number}: ${d.reason}: ${d.files.join(", ")}; needs: ${dropRemedy(d.with)}`),
+          ...dropped.map(
+            (d) => `  #${d.number}: ${d.reason}: ${d.files.join(", ")}; needs: ${dropRemedy(d.with, d.number)}`,
+          ),
         ]);
 
       // 4. Regenerate once, on the tip.
@@ -1136,6 +1143,7 @@ export function main(argv, opts = {}) {
             (l) => `  ${l}`,
           ),
         ])
+        .map(logText)
         .join("\n");
 
       const rec = {
@@ -1261,7 +1269,7 @@ export function main(argv, opts = {}) {
           base: rec.base,
           head: rec.head,
           members: rec.members,
-          dropped: rec.dropped.map((d) => ({ ...d, needs: dropRemedy(d.with) })),
+          dropped: rec.dropped.map((d) => ({ ...d, needs: dropRemedy(d.with, d.number) })),
           regenerated: report.regenerated,
           law3: report.law,
           mainRun: report.mainRun,
@@ -1276,13 +1284,13 @@ export function main(argv, opts = {}) {
     out(`members: ${rec.members.map((m) => `#${m.number} (${m.pinned})`).join(", ")}`);
     if (rec.dropped.length === 0) out("dropped: none");
     for (const d of rec.dropped)
-      out(`dropped: #${d.number} (${d.reason}: ${d.files.join(", ")}); needs: ${dropRemedy(d.with)}`);
+      out(`dropped: #${d.number} (${d.reason}: ${d.files.join(", ")}); needs: ${dropRemedy(d.with, d.number)}`);
     if (report.regenerated.length > 0) out(`regenerated: ${report.regenerated.join(", ")}`);
     out(
       `law 3: ${report.law.required ? `post \`reviewed ${rec.head}\` after the red team reads the head` : "no new review needed"} (${report.law.why})`,
     );
     out("re-review focus:");
-    for (const l of focusText.split("\n")) out(`  ${l}`);
+    for (const l of focusText.split("\n")) write(`  ${l}`);
     if (report.dryRun) {
       out("body:");
       for (const l of body.split("\n")) out(`  ${l}`);

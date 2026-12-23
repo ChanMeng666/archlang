@@ -351,10 +351,10 @@ describe("pure cores", () => {
     expect(conflictedWith(["src/a.ts"], ["src/a.ts"], [{ number: 1, files: ["src/a.ts"] }])).toEqual(["main", 1]);
     expect(conflictedWith(["x"], [], [])).toEqual(["main"]);
     expect(dropRemedy(["main"], 3)).toBe(
-      "dispatch `sync.yml` with `pr=3` or run `npm run sync:main -- --push`, then follow its `law 3:` line",
+      "run `gh workflow run sync.yml --ref main -f pr=3` or `npm run sync:main -- --push`, then follow its `law 3:` line",
     );
     expect(dropRemedy([1, 4], 3)).toBe(
-      "land after #1, #4, then dispatch `sync.yml` with `pr=3` or run `npm run sync:main -- --push`, then follow its `law 3:` line",
+      "land after #1, #4, then run `gh workflow run sync.yml --ref main -f pr=3` or `npm run sync:main -- --push`, then follow its `law 3:` line",
     );
   });
 
@@ -942,7 +942,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
         files: ["src/a.ts"],
         with: [1],
         needs:
-          "land after #1, then dispatch `sync.yml` with `pr=3` or run `npm run sync:main -- --push`, then follow its `law 3:` line",
+          "land after #1, then run `gh workflow run sync.yml --ref main -f pr=3` or `npm run sync:main -- --push`, then follow its `law 3:` line",
       },
     ]);
     expect(j.focus["2"].scripted.sort()).toEqual(["CHANGELOG.md", "gen/out.txt"]);
