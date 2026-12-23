@@ -74,6 +74,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | --- | --- | --- |
 | `build.ts` | Scene3D → Mesh3D (archlang-3d M1a, card A2). Every solid is a closed prism over a Scene3D polygon (`extrude.ts`); no boolean is computed here, because the core's joinery already gave each wall its owned pieces with the openings removed… | none |
 | `c16.ts` | The 16-gon's exact table, used by the T0 generators (`t0.ts`: round sections). Pure, browser-safe, no import. | none |
+| `caps.ts` | A plan polygon in triangles, also where its rings touch: a hole that meets another, or the outer ring, in one point (card RM9.428). `prism` refuses such a polygon, since the upright edge at that point would be four faces'; `drape` gives… | none |
 | `door-slide.ts` | Where a door that slides stands under `--doors plan` (product-roadmap card RM9.145): its leaves at the door's own `open`, each on the track the plan draws it on. The core draws these kinds in `src/elements/door-panels.ts` and exports no… | none |
 | `extrude.ts` | Prisms: a plan polygon (with holes) between two heights → one closed triangle shell, in the exporters' axes (X = plan x, Y = up, Z = plan y), integer micrometres. Caps are earcut's (ISC) triangles after `splitTJunctions`; neither adds a… | none |
 | `flat-roof.ts` | Where a flat roof lies (card RM9.417). A roof without planes states an outline and no height, so the preview takes the height of what carries it, never that of the storey's tallest wall: a chimney or a building elsewhere on the storey… | none |

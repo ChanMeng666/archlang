@@ -64,14 +64,15 @@ export interface Stretch {
 }
 
 /**
- * A surface's part on the ground (`clear`) and the part that stays at the floor (`under`): what is over the
- * building, and past a terrain where the plan writes no `ground`. On a terrain `on` is the first in the triangles'
+ * A surface's part on the ground (`clear`) and the part over the building, which stays at the floor (`under`). On a terrain `on` is the first in the triangles'
  * planes, and `off` what of it lies past them on the flat ground.
  */
 export interface GroundPart {
   under: Polygon[];
   clear: Polygon[];
   on?: Sloped[];
+  /** At the floor: past a terrain, on a plan that writes no `ground`. */
+  past?: Polygon[];
   off?: Polygon[];
 }
 
@@ -83,8 +84,10 @@ export interface StoreyGround {
   zAt(p: Pt): Um;
   /** The surfaces with a part on the ground. */
   parts: Map<string, GroundPart>;
-  /** The surfaces that could not be cut at the building or along the terrain: whole at the floor. */
-  uncut: Set<string>;
+  /** The surfaces that stay whole at the floor, and where they could not be cut. */
+  uncut: Map<string, "at the building" | "along the terrain">;
+  /** Leaves a surface that could not be cut along the terrain at the floor, with what stands on it. */
+  keep(id: string): void;
   /** Whether what stands at `p` stands on the ground. */
   at(p: Pt): boolean;
   /** Whether `p` is outdoors and past the terrain's triangles. */
@@ -115,11 +118,11 @@ export function storeyGround(
   if (!land && (z === undefined || z === lv.elevation)) return undefined;
   const building = [lv, ...lower].flatMap(plateOf);
   const parts = new Map<string, GroundPart>();
-  const uncut = new Set<string>();
+  const uncut: StoreyGround["uncut"] = new Map();
   for (const o of lv.outdoor) {
     if (FLOOR_SURFACES.has(o.surface)) continue;
     const cut = cutUnder(o.polygon, building);
-    if (!cut) uncut.add(o.id);
+    if (!cut) uncut.set(o.id, "at the building");
     else if (cut.clear.length > 0) parts.set(o.id, cut);
   }
   const raised = lv.outdoor.filter((o) => FLOOR_SURFACES.has(o.surface) || uncut.has(o.id)).map((o) => o.polygon);
@@ -133,19 +136,20 @@ export function storeyGround(
     const tri = land?.under(p);
     return tri === undefined ? flat : (land as TerrainField).height(tri, p);
   };
-  const edges = [...raised, ...building].flatMap(({ outer }) =>
-    outer.map((a, i) => [a, outer[(i + 1) % outer.length] as Pt] as const),
-  );
+  const sides = ({ outer }: Polygon) => outer.map((a, i) => [a, outer[(i + 1) % outer.length] as Pt] as const);
+  const edges = [...raised, ...building].flatMap(sides);
+  const keep = (id: string): void => {
+    const o = lv.outdoor.find((s) => s.id === id);
+    if (!o || !parts.delete(id)) return;
+    uncut.set(id, "along the terrain");
+    raised.push(o.polygon);
+    edges.push(...sides(o.polygon));
+  };
   const stretches = (a: Pt, b: Pt): Stretch[] => {
     const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
     const len2 = dx * dx + dy * dy;
     const len = Math.sqrt(len2);
-    const folds = (land?.plans ?? []).flatMap((t) => {
-      const apart = [0, 1].some(
-        (k) => t.every((p) => p[k]! < Math.min(a[k]!, b[k]!)) || t.every((p) => p[k]! > Math.max(a[k]!, b[k]!)),
-      );
-      return apart ? [] : t.map((p, k) => [p, t[(k + 1) % 3] as Pt] as const);
-    });
+    const folds = (land?.along(a, b).found ?? []).flatMap((i) => sides({ outer: land?.plans[i] as Pt[] }));
     const cuts = [...edges, ...folds].flatMap(([c, d]) => {
       const [ex, ey] = [d[0] - c[0], d[1] - c[1]];
       const den = dx * ey - dy * ex;
@@ -179,7 +183,7 @@ export function storeyGround(
       return { a: ends[0], b: ends[1], ...(ground === "floor" ? {} : { foot: [foot(ends[0]), foot(ends[1])] }) };
     });
   };
-  return { flat, zAt, parts, uncut, at, past, stretches };
+  return { flat, zAt, parts, uncut, keep, at, past, stretches };
 }
 
 /** The plan point just past the foot or the head of a stair's climb; `undefined` for a stair with no flights. */
@@ -250,12 +254,14 @@ export function dugUnder(
 
 /**
  * The viewer's plane on a declared ground (`Mesh3D.ground`): whole, or its triangles where it is open over `dug`.
- * It reaches the margin past everything drawn, as `mount.ts`'s own quad does.
+ * It reaches the margin past everything drawn, as `mount.ts`'s own quad does. `capsOf` (on a terrain): for a piece
+ * whose openings touch in a point.
  */
 export function declaredPlane(
   nodes: readonly MeshNode[],
   z: Um,
   dug: readonly Polygon[],
+  capsOf?: (p: Polygon) => ReadonlyArray<readonly [Pt, Pt, Pt]> | undefined,
 ): NonNullable<Mesh3D["ground"]> {
   if (dug.length === 0) return { z };
   const [lo, hi] = [
@@ -276,8 +282,16 @@ export function declaredPlane(
   const cut = cutUnder(rect(lo[0] - m, lo[1] - m, hi[0] + m, hi[1] + m), dug);
   for (const piece of cut?.clear ?? []) {
     const s = prism(piece, z - 1, z);
-    if (!s) return { z, area: { positions: [], indices: [] } };
     const base = area.positions.length / 3;
+    if (!s) {
+      const caps = capsOf?.(piece);
+      if (!caps) return { z, area: { positions: [], indices: [] } };
+      for (const [x, y] of caps.flat()) {
+        area.indices.push(area.positions.length / 3);
+        area.positions.push(x, z, y);
+      }
+      continue;
+    }
     area.positions.push(...s.positions);
     // Its top cap alone.
     for (let i = 0; i < s.indices.length; i += 3) {

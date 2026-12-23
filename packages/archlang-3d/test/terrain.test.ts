@@ -4,23 +4,31 @@
  * other grounds. The ground is read back from the mesh point by point and held against the author's triangles,
  * which the test reads on its own.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   adaptPlan,
   boxOfNodes,
   buildMesh,
   drawView,
+  FENCE_PROFILES,
+  type FenceProfile,
+  fencePieces,
   type Mesh3D,
+  meshWarnings,
   type MeshNode,
   type Pt,
   type Scene3D,
   SIDES,
   validateScene3D,
 } from "../src/index.js";
+import type { Fence, Level } from "../src/scene3d/types.js";
+import { storeyGround } from "../src/mesh/site-ground.js";
+import { main } from "../src/cli/run.js";
 import { SlabCuts } from "../src/mesh/slab-cuts.js";
-import { drape, layTerrain, TerrainField } from "../src/mesh/terrain.js";
+import { drape, fenceReads, layTerrain, TerrainField } from "../src/mesh/terrain.js";
 import { openEdges, replayPayload, signedVolume } from "../src/node.js";
 import { MAX_TERRAIN_LOOKS } from "../src/scene3d/terrain.js";
 import { REPO } from "./corpus.js";
@@ -324,7 +332,8 @@ describe("other grounds", () => {
     expect(span(mesh)).toEqual(span(flat));
     // The slab is 200 thick and stands clear of a ground 300 down, which runs on under it.
     holds(mesh, tris, same, () => false);
-    expect(rows(mesh, "ground-gap-under-slab").length).toBe(rows(flat, "ground-gap-under-slab").length);
+    // From the slab's underside, 200 down, to the ground.
+    for (const m of [mesh, flat]) expect(rows(m, "slab-over-ground-gap").map((r) => r.value)).toEqual([100]);
   });
 
   it("follows a bank so steep that its face is nearly upright", () => {
@@ -403,6 +412,9 @@ describe("outside the triangles", () => {
     expect(off).toHaveLength(1);
     expect(off[0]).toBeGreaterThanOrEqual(0);
     expect(tops(lawn, [8_999_000, 2_870_000])).toEqual([-500_000]);
+    // Past the triangles is not over the building.
+    const said = rows(mesh, "outdoor-on-ground").find((r) => r.id === "lawn")?.value;
+    expect(said).toEqual({ top: -500, past_the_terrain: 0 });
     expect(about(mesh)).toEqual(
       expect.arrayContaining([
         ["outdoor", "lawn", 0],
@@ -469,6 +481,185 @@ describe("what stands on it", () => {
   });
 });
 
+describe("openings that touch in a point", () => {
+  // Level ground 100 under the floor; every height is -100 mm.
+  const big: Tri[] = [
+    [
+      [-20000, -10000, -100],
+      [30000, -10000, -100],
+      [5000, 40000, -100],
+    ],
+  ];
+  const two = sheet(-9000, -9000, 12300 + 9000, 12300 + 9000, 1, 1, () => -100).map(
+    // The diagonal from lower left to upper right goes through the house's corner at (6150, 6150).
+    (t) => t.map(([x, y, z]) => [x === 21300 ? 21150 : x, y === 21300 ? 21150 : y, z]) as Tri,
+  );
+  const pavers = (...at: Array<[number, number]>) =>
+    at
+      .map(([x, y], k) => `outdoor paving id=p${k} polygon {{${JSON.stringify(box(x, y, 1000, 1000)).slice(1, -1)}}}`)
+      .join("\n");
+
+  it.each([
+    ["a path at the house's corner", big, pavers([6150, 6150])],
+    ["two pavers corner to corner", big, pavers([8000, 0], [9000, 1000])],
+    ["a house's corner on a triangle's edge", two, pavers([9000, 0])],
+    ["a ring of pavers", big, pavers([9000, 0], [10000, 1000], [9000, 2000], [8000, 1000])],
+  ])("%s", (_, tris, inside) => {
+    // The slab stands on the ground, so the ground is open under all of it.
+    for (const map of [same, turned, mirrored]) {
+      const { mesh } = built(house({ tris, inside, map }));
+      expect(rows(mesh, "terrain-cut-unresolved")).toEqual([]);
+      expect(meshWarnings(mesh)).toEqual([]);
+      const ground = node(mesh, "L1/outdoor:terrain:ground");
+      // The ring closes one square metre off from the rest.
+      expect(ground.shells.length).toBe(_ === "a ring of pavers" ? 2 : 1);
+      holds(mesh, tris, map, inBox(-150, -150, 6150, 6150));
+    }
+  });
+
+  it("cuts any set of pavers on a grid whole, whatever corners meet", () => {
+    let seed = 7;
+    const next = () => {
+      seed = (seed * 48271) % 2147483647;
+      return seed / 2147483647;
+    };
+    for (let k = 0; k < 40; k++) {
+      const at: Array<[number, number]> = [];
+      for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) if (next() < 0.45) at.push([8000 + i * 1000, j * 1000]);
+      const tris = sheet(-3000, -3000, 15000, 9000, 6, 4, () => -100);
+      const { mesh } = built(house({ tris, inside: pavers(...at) }));
+      expect(meshWarnings(mesh)).toEqual([]);
+      for (let i = 0; i < 5; i++)
+        for (let j = 0; j < 5; j++)
+          expect(groundAt(mesh, [8000 + i * 1000 + 413, j * 1000 + 287]), `${k}: ${i},${j}`).toEqual([-100_000]);
+    }
+  });
+});
+
+describe("a surface over what is dug into the slope", () => {
+  const tris = sheet(-9000, -9000, 15000, 15000, 3, 3, (x) => (x > 6000 ? 200 : 0));
+
+  it("is open over a deck the slope rises above, as the bare ground is", () => {
+    const inside =
+      "outdoor lawn id=lot polygon {{[-4000,-4000],[12000,-4000],[12000,10000],[-4000,10000]}}\n" +
+      "outdoor deck id=dk polygon {{[8000,1000],[10000,1000],[10000,3000],[8000,3000]}}";
+    for (const map of [same, turned, mirrored]) {
+      const { mesh } = built(house({ tris, inside, map }));
+      const lot = node(mesh, "L1/outdoor:lot");
+      const um = (x: number, y: number) => map(x, y).map((v) => v * 1000) as Pt;
+      expect(tops(lot, um(9030, 1870))).toEqual([]);
+      // The deck alone, at its floor, a step or two up over the lawn it is drawn on.
+      const there = groundAt(mesh, map(9030, 1870));
+      expect(there).toHaveLength(1);
+      expect(FLOOR).toContain(there[0]);
+      // Up to the deck's edge and no further.
+      expect(tops(lot, um(7999, 1870))).toHaveLength(1);
+      expect(tops(lot, um(8001, 1870))).toEqual([]);
+    }
+  });
+
+  it("is open over an outside stair that starts in the cellar, and not under one that starts at the ground", () => {
+    const stair = "stair id=s at (12650,2000) size 1000x3000 dir up";
+    const yard = SLOPE.replace('label "Cellar" uses storage', 'label "Cellar" uses storage\n    ' + stair);
+    const { mesh } = built(yard);
+    // The slope there is 467 mm over the cellar's floor at y = 2000, and more further up.
+    expect(groundAt(mesh, [13_150, 3_300])).toEqual([]);
+    const level = house({
+      tris: sheet(-3000, -3000, 15000, 9000, 1, 1, () => 0),
+      inside:
+        "outdoor lawn id=l polygon {{[7000,0],[14000,0],[14000,8000],[7000,8000]}}\n  stair id=s at (9000,2000) size 1000x3000 dir up",
+    });
+    expect(groundAt(built(level).mesh, [9_500, 3_300]).length).toBe(1);
+  });
+});
+
+describe("the work", () => {
+  /** 4000 cells of 1 m by 10 m along x. */
+  const strip = sheet(-2000, -2000, 3_998_000, 8000, 4000, 1, (x) => -100 - ((x / 1000) % 3) * 20);
+  const um = (tris: Tri[]) => tris.map((t) => t.map((p) => p.map((v) => v * 1000)) as Tri);
+  const reads = (field: TerrainField, f: Fence) => {
+    const under = vi.spyOn(field, "under");
+    const along = vi.spyOn(field, "along");
+    // The very pieces the mesh stands along the fence, on a storey of nothing else.
+    const lv = { level: 1, elevation: 0, footprint: [], floors: [], outdoor: [] } as unknown as Level;
+    const ground = storeyGround(lv, [], undefined, field);
+    fencePieces(f, FENCE_PROFILES[f.style] as FenceProfile, 1100, ground);
+    return (
+      under.mock.calls.reduce((n, [p]) => n + field.deepestIn([p[0], p[1], p[0], p[1]], 0), 0) +
+      along.mock.results.reduce((n, r) => n + (r.value as { reads: number }).reads, 0)
+    );
+  };
+  const fence = (points: Array<[number, number]>, style = "picket") =>
+    ({ id: "f", style, closed: false, points: points.map(([x, y]) => [x * 1000, y * 1000]) }) as unknown as Fence;
+
+  it("finds the ground in a long strip without reading the strip", () => {
+    const field = new TerrainField(um(strip));
+    expect(field.listed).toBeLessThanOrEqual(8 * strip.length);
+    expect(field.deepest).toBeLessThanOrEqual(12);
+    const along = fence(Array.from({ length: 73 }, (_, i) => [-1000 + 55_000 * i, 7000 + (i % 2) * 300]));
+    const done = reads(field, along);
+    expect(done).toBeGreaterThan(100_000);
+    expect(done).toBeLessThan(10_000_000);
+  });
+
+  it("charges a fence no less than it reads, along a strip, past it and round a fan of thin triangles", () => {
+    const fan = Array.from({ length: 1500 }, (_, k): Tri => {
+      const at = (i: number): P3 => [
+        Math.round(30000 * Math.cos((i * Math.PI) / 1500)),
+        Math.round(30000 * Math.sin((i * Math.PI) / 1500)),
+        -i,
+      ];
+      return [[0, 0, 0], at(k), at(k + 1)];
+    });
+    for (const [tris, points] of [
+      [
+        strip,
+        [
+          [-1000, 7000],
+          [54_000, 7300],
+          [109_000, 7000],
+        ],
+      ],
+      [
+        strip,
+        [
+          [3_990_000, 1000],
+          [4_050_000, 1200],
+          [3_990_000, 1400],
+        ],
+      ],
+      [
+        strip,
+        [
+          [5000, -5000],
+          [5000, 9000],
+        ],
+      ],
+      [
+        fan,
+        [
+          [-20_000, 1000],
+          [20_000, 1100],
+        ],
+      ],
+      [
+        fan,
+        [
+          [-25_000, 0],
+          [25_000, 0],
+        ],
+      ],
+    ] as Array<[Tri[], Array<[number, number]>]>)
+      for (const style of ["picket", "panel", "post"]) {
+        const field = new TerrainField(um(tris));
+        expect(field.listed).toBeLessThanOrEqual(8 * tris.length);
+        const f = fence(points, style);
+        const charged = fenceReads(field, f);
+        expect(reads(field, f), `${style} ${points[0]}`).toBeLessThanOrEqual(charged);
+      }
+  });
+});
+
 describe("limits", () => {
   it("leaves a terrain out whole, with a warning that gives the count, before a cut is made", () => {
     const tris = sheet(-90000, -90000, 90000, 90000, 60, 60, () => -300);
@@ -484,6 +675,10 @@ describe("limits", () => {
     const w = r.warnings.find((x) => x.code === "W3D_TERRAIN_TOO_LARGE");
     expect(w?.message).toContain("7200 triangles");
     expect(w?.message).toContain(String(MAX_TERRAIN_LOOKS));
+    // A sheet that draws no terrain misses none.
+    const drawn = drawView(house({ tris, inside }), { kind: "elevation", side: "bottom" });
+    if (!drawn.ok) throw new Error(drawn.refusal.message);
+    expect(drawn.warnings).toEqual([]);
     // Then the surfaces are what they are without one.
     const plain = adaptPlan(house({ inside }));
     if (!plain.ok) throw new Error(plain.refusal.message);
@@ -503,6 +698,64 @@ describe("limits", () => {
     );
     expect(laid).not.toHaveProperty("grounds");
     expect(laid.ledger.map((a) => a.rule)).toEqual(["terrain-cut-unresolved"]);
+    const [w] = meshWarnings({ assumptions: laid.ledger, nodes: [{ level: 1 }, { level: 0 }] });
+    expect(w).toMatchObject({ code: "W3D_TERRAIN_INCOMPLETE", level: 0 });
+    expect(w?.message).toContain("not built");
+  });
+
+  it("says what is missing of one that is built in part, and not that it is as written", () => {
+    const { scene } = built(SURVEY);
+    const terrain = scene.meta.terrain as NonNullable<Scene3D["meta"]["terrain"]>;
+    class OneFails extends SlabCuts {
+      private n = 0;
+      override cut(...a: Parameters<SlabCuts["cut"]>) {
+        return this.n++ === 0 ? null : super.cut(...a);
+      }
+    }
+    const laid = layTerrain(
+      terrain,
+      scene.levels,
+      () => 0,
+      () => undefined,
+      new OneFails(),
+    );
+    expect(laid.ledger.map((a) => a.rule)).toEqual(["terrain-cut-unresolved"]);
+    expect(meshWarnings({ assumptions: laid.ledger, nodes: [] })[0]?.message).toContain("1 triangles");
+  });
+
+  it("refuses a strict build of a plan whose terrain is not built", async () => {
+    // A comb of 150 teeth over 1800 triangles, three times: more than the cuts may take.
+    const comb = (k: number) => {
+      const teeth = Array.from({ length: 150 }, (_, i) => {
+        const x = -15000 + i * 200;
+        return [
+          [x, 12000 + k],
+          [x + 100, 12000 + k],
+          [x + 100, 28000 + k],
+          [x + 190, 28000 + k],
+        ];
+      }).flat();
+      return `outdoor lawn id=c${k} polygon {{${JSON.stringify([[-15000, 40000], ...teeth, [20000, 40000]]).slice(1, -1)}}}`;
+    };
+    const dir = mkdtempSync(join(tmpdir(), "archlang-terrain-"));
+    const plan = join(dir, "comb.arch");
+    writeFileSync(
+      plan,
+      house({
+        tris: sheet(-20000, -20000, 40000, 40000, 30, 30, () => -300),
+        inside: [0, 20, 40].map(comb).join("\n"),
+      }),
+    );
+    const said: string[] = [];
+    const err = vi.spyOn(process.stderr, "write").mockImplementation((s) => said.push(String(s)) > 0);
+    try {
+      expect(await main(["build", plan, "--strict", "-o", join(dir, "out.glb")])).toBe(2);
+    } finally {
+      err.mockRestore();
+    }
+    expect(said.join("")).toContain("E3D_STRICT W3D_TERRAIN_INCOMPLETE");
+    expect(existsSync(join(dir, "out.glb"))).toBe(false);
+    rmSync(dir, { recursive: true });
   });
 });
 
@@ -515,9 +768,9 @@ describe("a terrain's sheet", () => {
       t([1000, 1000, 0], [2000, 1000, 0], [1000, 2000, 0]),
     ]);
     const pieces = field.plans.map((outer, tri) => ({ poly: { outer }, tri }));
-    const shells = drape(field, pieces, 50, 0);
-    expect(shells).toHaveLength(2);
-    for (const s of shells) expect(s && openEdges(s)).toBe(0);
+    const { shells, lost } = drape(field, pieces, 50, 0);
+    expect([shells.length, lost]).toEqual([2, 0]);
+    for (const s of shells) expect(openEdges(s)).toBe(0);
   });
 
   it("does not depend on the order or the turn the triangles are written in", () => {

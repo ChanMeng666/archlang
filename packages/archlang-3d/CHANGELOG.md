@@ -35,9 +35,11 @@
   Fence posts and pickets stand upright on the ground under them, with the rails along the slope; outdoor posts
   and furniture stand there too. A `deck` and a `balcony` stay at the floor. Nothing is guessed past the
   triangles: what lies there is at the plan's `ground` where it writes one, else at the floor, and the ledger
-  names it (`outside-terrain`). No retaining wall and no earthwork is added. A terrain too large to cut is left
-  out whole, with the warning `W3D_TERRAIN_TOO_LARGE`; one whose cuts run out later has a ledger row
-  (`terrain-cut-unresolved`). The bare ground is the node `outdoor:terrain:ground`, and the camera does not frame
+  names it (`outside-terrain`). Both the ground and the surfaces on it are open over a deck or an outside stair
+  that lies lower than the slope. No retaining wall and no earthwork is added. A terrain too large to cut is left
+  out whole, with the warning `W3D_TERRAIN_TOO_LARGE`; one that is not built, or not all of it, once the cuts are
+  made has the warning `W3D_TERRAIN_INCOMPLETE`, which `meshWarnings(mesh)` gives a caller of `buildMesh`. The CLI,
+  `--strict` and the playground read both. The bare ground is the node `outdoor:terrain:ground`, and the camera does not frame
   it. Scene3D v1 gains the optional `meta.terrain`. Sections, elevations and roof plans still draw the ground
   level and say so. A plan without a `terrain` builds the same Mesh3D and GLB as before.
 - Each `roof_window` opens the roof in the 3D preview, with a 40 mm frame and a pane in the slope (#1608). The

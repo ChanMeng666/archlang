@@ -12,9 +12,11 @@
  * built: `layTerrain` gives only the row that says so.
  */
 import { TERRAIN_COLOUR, TERRAIN_PART } from "../materials.js";
-import { type Box, boxOf, FLOOR_SURFACES, heightIn, meet } from "../scene3d/terrain.js";
-import type { Assumption, Level, Polygon, Pt, Terrain, TerrainCorner, Um } from "../scene3d/types.js";
+import { type Box, boxOf, FLOOR_SURFACES, heightIn, meet, TERRAIN_INCOMPLETE_RULE } from "../scene3d/terrain.js";
+import type { Assumption, Fence, Level, Polygon, Pt, Terrain, TerrainCorner, Um } from "../scene3d/types.js";
+import { capsOf } from "./caps.js";
 import { prism } from "./extrude.js";
+import { FENCE_PROFILES, type FenceProfile, fenceRuns, fenceUprights } from "./outdoor.js";
 import { chained, planArea, polygonsOf, type SlabSplit } from "./slab.js";
 import { SlabCuts } from "./slab-cuts.js";
 import { type GroundPart, plateOf, type StoreyGround, stairPlans, storeyGround } from "./site-ground.js";
@@ -24,6 +26,14 @@ import type { MeshNode, Shell } from "./types.js";
 export const TERRAIN_UM = 50_000;
 /** A point within this of a triangle (µm) is on it: a corner of a cut is rounded to the micrometre. */
 const ON_UM = 2;
+/** How often one upright asks for the triangle under a point: whether its centre is on the ground, then its foot. */
+const UPRIGHT_LOOKUPS = 12;
+/** The same for a rail, a triangle on its way: nine cuts, two at each. */
+const RAIL_LOOKUPS = 18;
+/** The same for a post, a piece of furniture or a stair. */
+const THING_LOOKUPS = 24;
+/** How often a triangle may be filed in {@link TerrainField}'s cells, on the average. */
+const FILED = 8;
 /** A piece no wider than this (µm) is what rounding left of nothing. */
 const NOTHING_UM = 2;
 
@@ -52,9 +62,18 @@ export class TerrainField {
   /** The triangles' plans, turned the one way (positive area in plan numbers). */
   readonly plans: Array<[Pt, Pt, Pt]>;
   readonly lowest: Um;
-  private readonly bands: number[][];
-  private readonly y0: number;
-  private readonly y1: number;
+  /**
+   * The triangles by square cells of the plan, each filed where its box is, in the order written. The cells are as
+   * many as the triangles, or fewer where that would file them more than {@link FILED} times each: long thin ones.
+   */
+  private readonly cells: number[][];
+  private readonly across: readonly [number, number];
+  private readonly lo: Pt;
+  private readonly hi: Pt;
+  /** How often a triangle is filed, over all the cells. */
+  readonly listed: number;
+  /** The most triangles one cell has, so the most {@link under} reads. */
+  readonly deepest: number;
   /** One height a plan point, whichever triangle it was asked of, so pieces that meet share their corners. */
   private readonly heights = new Map<string, Um>();
 
@@ -65,37 +84,93 @@ export class TerrainField {
         ? [flat(a), flat(b), flat(c)]
         : [flat(a), flat(c), flat(b)],
     );
-    let [lowest, y0, y1] = [Infinity, Infinity, -Infinity];
-    for (const t of triangles)
-      for (const [, y, z] of t) {
-        lowest = Math.min(lowest, z);
-        y0 = Math.min(y0, y);
-        y1 = Math.max(y1, y);
-      }
-    [this.lowest, this.y0, this.y1] = [lowest, y0, y1];
-    this.bands = Array.from({ length: Math.ceil(Math.sqrt(triangles.length)) }, () => []);
-    this.plans.forEach((t, i) => {
-      const ys = t.map((p) => p[1]);
-      for (let k = this.band(Math.min(...ys) - ON_UM); k <= this.band(Math.max(...ys) + ON_UM); k++)
-        this.bands[k]?.push(i);
+    this.lowest = triangles.reduce((low, t) => Math.min(low, t[0][2], t[1][2], t[2][2]), Infinity);
+    const boxes = this.plans.map((t) => boxOf(t));
+    const all = boxOf(
+      boxes.flatMap(([x0, y0, x1, y1]) => [
+        [x0, y0],
+        [x1, y1],
+      ]),
+    );
+    [this.lo, this.hi] = [
+      [all[0] - ON_UM, all[1] - ON_UM],
+      [all[2] + ON_UM, all[3] + ON_UM],
+    ];
+    const n = triangles.length;
+    const [w, h] = [this.hi[0] - this.lo[0], this.hi[1] - this.lo[1]];
+    const side = Math.sqrt((w * h) / n);
+    let across: [number, number] = [w, h].map((d) => Math.max(1, Math.min(n, Math.ceil(d / side)))) as [number, number];
+    const total = (): number =>
+      boxes.reduce((sum, b) => {
+        const [i0, j0, i1, j1] = this.span(b, across);
+        return sum + (i1 - i0 + 1) * (j1 - j0 + 1);
+      }, 0);
+    let listed = total();
+    while (listed > FILED * n && (across[0] > 1 || across[1] > 1)) {
+      across = [Math.ceil(across[0] / 2), Math.ceil(across[1] / 2)];
+      listed = total();
+    }
+    [this.across, this.listed] = [across, listed];
+    this.cells = Array.from({ length: across[0] * across[1] }, () => []);
+    boxes.forEach((b, i) => {
+      for (const c of this.cellsOf(b)) this.cells[c]?.push(i);
     });
+    this.deepest = this.cells.reduce((m, c) => Math.max(m, c.length), 0);
   }
 
-  private band(y: number): number {
-    const n = this.bands.length;
-    return Math.max(0, Math.min(n - 1, Math.floor(((y - this.y0) / (this.y1 - this.y0)) * n)));
+  /** The first and the last cell of the box, along x and y. */
+  private span([x0, y0, x1, y1]: Box, across = this.across): [number, number, number, number] {
+    const at = (v: number, k: 0 | 1): number => {
+      const i = Math.floor(((v - this.lo[k]) / (this.hi[k] - this.lo[k])) * across[k]);
+      return Math.max(0, Math.min(across[k] - 1, i));
+    };
+    return [at(x0 - ON_UM, 0), at(y0 - ON_UM, 1), at(x1 + ON_UM, 0), at(y1 + ON_UM, 1)];
+  }
+
+  private cellsOf(b: Box): number[] {
+    const [i0, j0, i1, j1] = this.span(b);
+    const out: number[] = [];
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) out.push(j * this.across[0] + i);
+    return out;
   }
 
   /** The triangle under `p`, the first written of those it lies on the edge of. */
   under(p: Pt): number | undefined {
-    if (!(p[1] >= this.y0 - ON_UM && p[1] <= this.y1 + ON_UM)) return undefined;
-    return this.bands[this.band(p[1])]?.find((i) =>
-      (this.plans[i] as [Pt, Pt, Pt]).every((a, k, t) => {
-        const b = t[(k + 1) % 3] as Pt;
+    if (!(p[0] >= this.lo[0] && p[0] <= this.hi[0] && p[1] >= this.lo[1] && p[1] <= this.hi[1])) return undefined;
+    const [i, j] = this.span([p[0], p[1], p[0], p[1]].map((v, k) => v + (k < 2 ? ON_UM : -ON_UM)) as unknown as Box);
+    return this.cells[j * this.across[0] + i]?.find((t) =>
+      (this.plans[t] as [Pt, Pt, Pt]).every((a, k, tri) => {
+        const b = tri[(k + 1) % 3] as Pt;
         const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
         return dx * (p[1] - a[1]) - dy * (p[0] - a[0]) >= -ON_UM * Math.hypot(dx, dy);
       }),
     );
+  }
+
+  /** The most triangles {@link under} reads for a point no further than `off` from the box. */
+  deepestIn([x0, y0, x1, y1]: Box, off: Um): number {
+    const near = this.cellsOf([x0 - off, y0 - off, x1 + off, y1 + off]);
+    return near.reduce((m, c) => Math.max(m, (this.cells[c] as number[]).length), 1);
+  }
+
+  /** The triangles the run `a`→`b` may cross or lie along, and what finding them reads. */
+  along(a: Pt, b: Pt): { found: number[]; reads: number } {
+    const box = boxOf([a, b]);
+    if (box[2] < this.lo[0] || box[0] > this.hi[0] || box[3] < this.lo[1] || box[1] > this.hi[1])
+      return { found: [], reads: 1 };
+    const cells = this.cellsOf(box);
+    const filed = cells.flatMap((c) => this.cells[c] as number[]);
+    const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+    const off = ON_UM * Math.hypot(dx, dy);
+    const found = [...new Set(filed)]
+      .filter((t) => {
+        const plan = this.plans[t] as [Pt, Pt, Pt];
+        if (!meet(box, boxOf(plan))) return false;
+        const sides = plan.map((p) => dx * (p[1] - a[1]) - dy * (p[0] - a[0]));
+        return !sides.every((s) => s > off) && !sides.every((s) => s < -off);
+      })
+      .sort((i, j) => i - j);
+    return { found, reads: cells.length + filed.length };
   }
 
   /** The height at `p` in the plane of the triangle `tri`. */
@@ -136,89 +211,147 @@ export class TerrainField {
   }
 }
 
-/** Directed edges by name, without a string's cost where a shell has thousands: the pair of vertex numbers. */
-const pairOf = (a: number, b: number, n: number): number => a * n + b;
+/** A point is on the edge `a`→`b` of a triangle, between its ends. */
+function between(p: Pt, a: Pt, b: Pt): boolean {
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+  const len = Math.hypot(dx, dy);
+  const t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len;
+  return t > 0 && t < len && Math.abs(dx * (p[1] - a[1]) - dy * (p[0] - a[0])) <= ON_UM * len;
+}
 
 /**
- * Pieces side by side as closed solids `thick` deep under their planes, `lift` over them. Pieces that share an edge
- * are one shell with no wall between them, so no line is drawn along a fold or a cut that the ground runs over.
- * `null` for a piece that is no solid.
+ * The pieces with every corner that lies on a triangle's edge in the pieces on both sides of it. A cut that only
+ * touches the edge has its corner on one side alone, and the pieces would not meet along it.
  */
-export function drape(field: TerrainField, pieces: readonly Sloped[], thick: Um, lift: Um): Array<Shell | null> {
-  const ids = new Map<string, number>();
-  const tops: number[][] = [];
-  const idOf = (x: number, z: number, tri: number): number => {
-    const key = `${x},${z}`;
-    let id = ids.get(key);
-    if (id === undefined) {
-      id = tops.length;
-      ids.set(key, id);
-      tops.push([x, field.height(tri, [x, z]) + lift, z]);
-    }
-    return id;
+function meeting(field: TerrainField, pieces: readonly Sloped[]): Sloped[] {
+  const name = (p: Pt): string => `${p[0]},${p[1]}`;
+  const edgesOf = (tri: number) => {
+    const t = field.plans[tri] as [Pt, Pt, Pt];
+    return t.map((a, k) => {
+      const b = t[(k + 1) % 3] as Pt;
+      return { a, b, key: [name(a), name(b)].sort().join(" ") };
+    });
   };
-  const failed: null[] = [];
-  /** Each piece's cap triangles and its outline's edges, on the shared plan points, solid on the left. */
-  const made: Array<{ caps: Array<[number, number, number]>; rim: Array<[number, number]> }> = [];
-  for (const { poly, tri } of pieces) {
-    const s = prism(poly, 0, 1);
-    if (!s) {
-      failed.push(null);
-      continue;
+  const corners = new Map<string, Map<string, Pt>>();
+  for (const { poly, tri } of pieces)
+    for (const { a, b, key } of edgesOf(tri))
+      for (const p of [poly.outer, ...(poly.holes ?? [])].flat())
+        if (between(p, a, b)) corners.set(key, (corners.get(key) ?? new Map()).set(name(p), p));
+  if (corners.size === 0) return [...pieces];
+  return pieces.map(({ poly, tri }) => {
+    const edges = edgesOf(tri).flatMap((e) => {
+      const on = corners.get(e.key);
+      return on ? [{ ...e, on: [...on.values()] }] : [];
+    });
+    if (edges.length === 0) return { poly, tri };
+    const filled = (ring: readonly Pt[]): Pt[] =>
+      ring.flatMap((p, i) => {
+        const q = ring[(i + 1) % ring.length] as Pt;
+        const e = edges.find(({ a, b }) =>
+          [p, q].every((c) => name(c) === name(a) || name(c) === name(b) || between(c, a, b)),
+        );
+        if (!e) return [p];
+        const far = (c: Pt): number => Math.hypot(c[0] - p[0], c[1] - p[1]);
+        const more = e.on.filter((c) => name(c) !== name(p) && name(c) !== name(q) && between(c, p, q));
+        return [p, ...more.sort((c, d) => far(c) - far(d))];
+      });
+    return {
+      poly: { outer: filled(poly.outer), ...(poly.holes ? { holes: poly.holes.map(filled) } : {}) },
+      tri,
+    };
+  });
+}
+
+/**
+ * Pieces side by side as closed solids `thick` deep under their tops. Pieces that share an edge are one shell with
+ * no wall between them, so no line is drawn along a fold or a cut that the ground runs over. Where a sheet meets
+ * itself in one point each side has its own upright edge there. `lost`: the pieces that no triangles cover.
+ */
+export function sheets(
+  pieces: ReadonlyArray<{ poly: Polygon; top: (p: Pt) => Um }>,
+  thick: Um,
+): { shells: Shell[]; lost: number } {
+  const ids = new Map<string, number>();
+  const tops: Array<[number, number, number]> = [];
+  /** The plan points of the triangles, three a triangle: a corner of one is its place here. */
+  const corners: number[] = [];
+  let lost = 0;
+  for (const { poly, top } of pieces) {
+    const caps = capsOf(poly);
+    if (!caps) lost++;
+    for (const p of (caps ?? []).flat()) {
+      const key = `${p[0]},${p[1]}`;
+      const id = ids.get(key) ?? tops.length;
+      if (id === tops.length) {
+        ids.set(key, id);
+        tops.push([p[0], top(p), p[1]]);
+      }
+      corners.push(id);
     }
-    const at = (v: number): number => idOf(s.positions[3 * v] as number, s.positions[3 * v + 2] as number, tri);
-    const caps: Array<[number, number, number]> = [];
-    for (let i = 0; i < s.indices.length; i += 3) {
-      const t = s.indices.slice(i, i + 3) as [number, number, number];
-      if (t.every((v) => s.positions[3 * v + 1] === 1)) caps.push([at(t[0]), at(t[1]), at(t[2])]);
-    }
-    made.push({ caps, rim: [] });
   }
   const n = tops.length;
-  // A cap's edge with no reverse in its own piece is the piece's rim.
-  const ownerOf = new Map<number, number>();
-  made.forEach((m, k) => {
-    const ways = new Set(m.caps.flatMap(([a, b, c]) => [pairOf(a, b, n), pairOf(b, c, n), pairOf(c, a, n)]));
-    for (const w of ways) {
-      const [a, b] = [Math.floor(w / n), w % n];
-      if (ways.has(pairOf(b, a, n))) continue;
-      m.rim.push([a, b]);
-      ownerOf.set(w, k);
-    }
+  const next = (c: number): number => (c % 3 === 2 ? c - 2 : c + 1);
+  /** The corner each directed edge starts at; -1 for one that two triangles have, which joins nothing. */
+  const starts = new Map<number, number>();
+  const edge = (c: number): number => (corners[c] as number) * n + (corners[next(c)] as number);
+  corners.forEach((_, c) => {
+    starts.set(edge(c), starts.has(edge(c)) ? -1 : c);
   });
-  // Pieces that share an edge are of one shell.
-  const group = made.map((_, k) => k);
-  const root = (k: number): number => {
-    let r = k;
-    while (group[r] !== r) r = group[r] as number;
-    group[k] = r;
-    return r;
+  /** The corner across the edge that starts at `c`. */
+  const across = (c: number): number | undefined => {
+    const back = starts.get((corners[next(c)] as number) * n + (corners[c] as number));
+    return back === undefined || back < 0 || (starts.get(edge(c)) as number) < 0 ? undefined : back;
   };
-  made.forEach((m, k) => {
-    for (const [a, b] of m.rim) {
-      const other = ownerOf.get(pairOf(b, a, n));
-      if (other !== undefined) group[root(other)] = root(k);
+  const groups = (): { join: (a: number, b: number) => void; root: (a: number) => number } => {
+    const up = corners.map((_, c) => c);
+    const root = (c: number): number => {
+      let r = c;
+      while (up[r] !== r) {
+        up[r] = up[up[r] as number] as number;
+        r = up[r] as number;
+      }
+      return r;
+    };
+    return {
+      root,
+      join: (a, b) => {
+        const [p, q] = [root(a), root(b)];
+        up[Math.max(p, q)] = Math.min(p, q);
+      },
+    };
+  };
+  // Corners that meet round a point by the edges between them are one vertex; triangles that do, one shell.
+  const [vertex, shell] = [groups(), groups()];
+  corners.forEach((_, c) => {
+    if (c % 3 === 0) {
+      shell.join(c, c + 1);
+      shell.join(c, c + 2);
     }
+    const other = across(c);
+    if (other === undefined) return;
+    vertex.join(c, next(other));
+    vertex.join(next(c), other);
+    shell.join(c, other);
   });
-  const shellOf = (members: readonly number[]): Shell | undefined => {
+  const members = new Map<number, number[]>();
+  for (let c = 0; c < corners.length; c += 3) {
+    const of = members.get(shell.root(c));
+    if (of) of.push(c);
+    else members.set(shell.root(c), [c]);
+  }
+  const shells = [...members.values()].map((tris): Shell => {
     const local = new Map<number, number>();
     const used: number[] = [];
-    const v = (id: number): number => {
-      let i = local.get(id);
-      if (i === undefined) {
-        i = used.length;
-        local.set(id, i);
-        used.push(id);
+    const v = (c: number): number => {
+      const r = vertex.root(c);
+      const i = local.get(r) ?? used.length;
+      if (i === used.length) {
+        local.set(r, i);
+        used.push(corners[c] as number);
       }
       return i;
     };
-    const caps = members.flatMap((k) => (made[k] as (typeof made)[number]).caps.map((t) => t.map(v)));
-    const own = new Set(members);
-    const rim = members.flatMap((k) =>
-      (made[k] as (typeof made)[number]).rim.filter(([a, b]) => !own.has(ownerOf.get(pairOf(b, a, n)) ?? -1)),
-    );
-    // Where an outline meets itself in a point, that point's upright edge would be four faces'.
-    if (new Set(rim.map(([a]) => a)).size !== rim.length) return undefined;
+    for (const c of tris) for (const k of [c, c + 1, c + 2]) v(k);
     const m = used.length;
     const positions = [0, thick].flatMap((down) =>
       used.flatMap((id) => {
@@ -227,20 +360,31 @@ export function drape(field: TerrainField, pieces: readonly Sloped[], thick: Um,
       }),
     );
     const indices = [
-      ...caps.flatMap(([a, b, c]) => [a, b, c, a! + m, c! + m, b! + m] as number[]),
-      ...rim.flatMap(([a, b]) => [v(a), v(a) + m, v(b) + m, v(a), v(b) + m, v(b)]),
+      ...tris.flatMap((c) => [v(c), v(c + 1), v(c + 2), v(c) + m, v(c + 2) + m, v(c + 1) + m]),
+      ...tris
+        .flatMap((c) => [c, c + 1, c + 2])
+        .filter((c) => across(c) === undefined)
+        .flatMap((c) => {
+          const [a, b] = [v(c), v(next(c))];
+          return [a, a + m, b + m, a, b + m, b];
+        }),
     ];
     return { positions, indices };
-  };
-  const members = new Map<number, number[]>();
-  made.forEach((_, k) => {
-    const r = root(k);
-    const of = members.get(r);
-    if (of) of.push(k);
-    else members.set(r, [k]);
   });
-  return [...[...members.values()].flatMap((ks) => shellOf(ks) ?? ks.map((k) => shellOf([k]) ?? null)), ...failed];
+  return { shells, lost };
 }
+
+/** {@link sheets} of pieces in the triangles' planes, `lift` over them. */
+export const drape = (
+  field: TerrainField,
+  pieces: readonly Sloped[],
+  thick: Um,
+  lift: Um,
+): { shells: Shell[]; lost: number } =>
+  sheets(
+    meeting(field, pieces).map(({ poly, tri }) => ({ poly, top: (p) => field.height(tri, p) + lift })),
+    thick,
+  );
 
 /** The one height of `zs`, or the lowest and the highest, mm. */
 export const heightsMm = (zs: readonly Um[]): number | { low: number; high: number } => {
@@ -264,12 +408,35 @@ export function layOn(
   const flat = part.off ?? part.clear;
   const top = ground.flat + up;
   return {
-    shells: (make) => [...(field ? drape(field, on, thick, up) : []), ...flat.map((p) => make(p, top - thick, top))],
+    shells: (make) => {
+      if (!field) return flat.map((p) => make(p, top - thick, top));
+      const laid = [
+        drape(field, on, thick, up),
+        sheets(
+          flat.map((poly) => ({ poly, top: () => top })),
+          thick,
+        ),
+      ];
+      return laid.flatMap(({ shells, lost }) => [...shells, ...Array<null>(lost).fill(null)]);
+    },
     tops: [
       ...on.flatMap((s) => s.poly.outer.map((p) => (field as TerrainField).height(s.tri, p) + up)),
       ...flat.map(() => top),
     ],
   };
+}
+
+/** What a fence's uprights and rails ask of the triangles, in triangles read: never less than they do. */
+export function fenceReads(field: TerrainField, f: Fence): number {
+  const style = f.style in FENCE_PROFILES ? f.style : "picket";
+  const profile = FENCE_PROFILES[style] as FenceProfile;
+  return fenceRuns(f).runs.reduce((sum, [a, b]) => {
+    const { found, reads } = field.along(a, b);
+    const deepest = field.deepestIn(boxOf([a, b]), profile.post * 1000);
+    const uprights = fenceUprights({ points: [a, b], closed: false, style }, profile) * UPRIGHT_LOOKUPS * deepest;
+    // Once here, and once a rail; a triangle on the way cuts a rail at no more than its sides and corners.
+    return sum + uprights + reads + profile.rails.length * (reads + (1 + found.length * RAIL_LOOKUPS) * deepest);
+  }, 0);
 }
 
 /** The row for what stands or lies outdoors past the triangles: at `z`, the plan's `ground` or the floor. */
@@ -298,7 +465,7 @@ const notCut = (value: unknown): Assumption => ({
   field: "terrain",
   value,
   provenance: "default",
-  rule: "terrain-cut-unresolved",
+  rule: TERRAIN_INCOMPLETE_RULE,
 });
 
 /**
@@ -313,10 +480,19 @@ export function layTerrain(
   cuts = new SlabCuts(),
 ): LaidTerrain | { ledger: Assumption[] } {
   const ledger: Assumption[] = [];
-  const field = new TerrainField(terrain.triangles);
   const refused = { ledger: [notCut("not built: the cuts take more than the allowance")] };
-  const outline = cuts.charge(3 * field.plans.length) ? field.outline() : undefined;
-  if (!outline) return cuts.refused ? refused : { ledger: [notCut("not built: its outline does not close")] };
+  // The outline's edges, and the triangles in the field's cells.
+  if (!cuts.charge((3 + FILED) * terrain.triangles.length)) return refused;
+  const field = new TerrainField(terrain.triangles);
+  // What stands on the ground is found by point: paid for here, before the first is asked.
+  for (const lv of levels) {
+    if (!terrain.levels.includes(lv.level)) continue;
+    const things = lv.columns.length + lv.furniture.length + lv.stairs.length;
+    if (!cuts.charge(things * THING_LOOKUPS * field.deepest)) return refused;
+    for (const f of lv.fences) if (!cuts.charge(fenceReads(field, f))) return refused;
+  }
+  const outline = field.outline();
+  if (!outline) return { ledger: [notCut("not built: its outline does not close")] };
   const plates = levels.map(plateOf);
   // The viewer's plane is cut along the outline too, where there is one (`declaredPlane`).
   const rim = outline.reduce((n, p) => n + p.outer.length + (p.holes ?? []).reduce((m, h) => m + h.length, 0), 0);
@@ -359,8 +535,7 @@ export function layTerrain(
       const past = on && area - planArea(on.map((s) => s.poly)) > slack;
       const split = past ? part.clear.map((p) => cuts.cut(p, outline, "roof")) : [];
       if (!on || split.includes(null)) {
-        ground.parts.delete(id);
-        ground.uncut.add(id);
+        ground.keep(id);
         continue;
       }
       const off = split.flatMap((s) => s?.clear ?? []).filter((p) => !isNothing(p));
@@ -370,49 +545,74 @@ export function layTerrain(
       else if (on.length === 0) ground.parts.delete(id);
       else {
         const clear = past ? split.flatMap((s) => s?.under ?? []) : part.clear;
-        ground.parts.set(id, { under: [...part.under, ...off], clear, on, off: [] });
+        ground.parts.set(id, { under: part.under, past: off, clear, on, off: [] });
       }
     }
     return ground;
   });
   if (cuts.refused) return refused;
 
-  // What the ground is open over, from the height the ground must reach there.
+  // What the ground and the surfaces on it are open over, from the height the ground must reach there. A stair that
+  // starts at the ground's own height is on it.
   const dug = levels.flatMap((lv, i) => {
     const ground = grounds[i];
     const stays = lv.outdoor.filter((o) => FLOOR_SURFACES.has(o.surface) || !ground?.parts.has(o.id));
     return [
       { polys: plates[i] as Polygon[], from: footOf(i) },
-      { polys: [...stays.map((o) => o.polygon), ...stairPlans(lv, levels[i + 1])], from: lv.elevation },
+      { polys: stays.map((o) => o.polygon), from: lv.elevation },
+      { polys: stairPlans(lv, levels[i + 1]), from: lv.elevation + 1 },
     ];
   });
   const covered = grounds.flatMap((g) => [...(g?.parts.values() ?? [])].flatMap((p) => (p.on ? p.clear : [])));
-  const bare: Sloped[] = [];
-  let missing = 0;
-  for (const [tri, plan] of field.plans.entries()) {
-    const region = [...covered];
-    let whole = true;
+  /** What is open in the triangle `tri`; `undefined` when a cut fails. */
+  const openIn = (tri: number): Polygon[] | undefined => {
+    const region: Polygon[] = [];
     for (const { polys, from } of dug) {
       const high = field.atOrOver(tri, from);
       if (!high) continue;
-      if (high.outer === plan) {
+      if (high.outer === field.plans[tri]) {
         region.push(...polys);
         continue;
       }
       const cut = along(high, polys);
-      if (cut) region.push(...cut.under);
-      else whole = false;
+      if (!cut) return undefined;
+      region.push(...cut.under);
     }
-    const cut = whole ? along({ outer: plan }, region) : null;
+    return region;
+  };
+  const open = field.plans.map((_, tri) => openIn(tri));
+  const bare: Sloped[] = [];
+  let missing = 0;
+  for (const [tri, plan] of field.plans.entries()) {
+    const region = open[tri];
+    const cut = region && along({ outer: plan }, [...covered, ...region]);
     if (cut) bare.push(...cut.clear.filter((p) => !isNothing(p)).map((poly) => ({ poly, tri })));
     else missing++;
   }
+  // A surface over a deck or a stair in the ground is open there too.
+  for (const ground of grounds)
+    for (const [id, part] of ground?.parts ?? []) {
+      if (!part.on) continue;
+      const on = part.on.flatMap(({ poly, tri }) => {
+        const region = open[tri];
+        const cut = region && along(poly, region);
+        if (!cut) return [{ poly, tri }];
+        return cut.under.length === 0
+          ? [{ poly, tri }]
+          : cut.clear.filter((p) => !isNothing(p)).map((p) => ({ poly: p, tri }));
+      });
+      ground?.parts.set(id, { ...part, on });
+    }
   if (cuts.refused) return refused;
-  if (missing > 0) ledger.push(notCut({ triangles_left_out: missing }));
 
-  const built = drape(field, bare, TERRAIN_UM, 0);
-  const shells = built.filter((s): s is Shell => s !== null);
-  if (shells.length < built.length) ledger.push(notCut({ pieces_left_out: built.length - shells.length }));
+  const { shells, lost } = drape(field, bare, TERRAIN_UM, 0);
+  if (missing + lost > 0)
+    ledger.push(
+      notCut({
+        ...(missing > 0 ? { triangles_left_out: missing } : {}),
+        ...(lost > 0 ? { pieces_left_out: lost } : {}),
+      }),
+    );
   const level = levels[0]?.level ?? 0;
   const taken = new Set(levels.flatMap((lv) => lv.outdoor.map((o) => o.id)));
   let id = "terrain";
@@ -436,13 +636,14 @@ export function layTerrain(
           },
           shells,
         };
-  ledger.push({
-    kind: "site",
-    field: "terrain",
-    value: { triangles: terrain.triangles.length, thickness_mm: TERRAIN_UM / 1000, colour: TERRAIN_COLOUR },
-    provenance: "default",
-    rule: "terrain-as-written",
-  });
+  if (missing + lost === 0)
+    ledger.push({
+      kind: "site",
+      field: "terrain",
+      value: { triangles: terrain.triangles.length, thickness_mm: TERRAIN_UM / 1000, colour: TERRAIN_COLOUR },
+      provenance: "default",
+      rule: "terrain-as-written",
+    });
   return { grounds, field, outline, node, ledger };
 }
 

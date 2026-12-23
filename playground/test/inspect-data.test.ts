@@ -33,6 +33,23 @@ describe("inspection of the assembled building", () => {
       origin: "Plan",
     });
   });
+  it("sizes the tools by the building and its surfaces, not by the hill", () => {
+    const source = (r: number) => `plan "Hill" { units mm
+      wall id=w exterior thickness 300 { (0,0) (6000,0) (6000,6000) (0,6000) close }
+      room id=r at (0,0) size 6000x6000
+      site { terrain { tri (-${r},-${r},-300) (${r},-${r},-300) (0,${r},-300) } } }`;
+    const of = (text: string) => {
+      const result = adaptPlan(text);
+      if (!result.ok) throw new Error(result.refusal.message);
+      const facts = summary(text);
+      return catalogue(buildMesh(result.scene), result.scene, result.storeys, parse(text).plan!, (n) =>
+        describeLevel(facts, n),
+      );
+    };
+    const [near, far] = [of(source(20000)), of(source(400000))];
+    expect(far.byKey.get("L1/outdoor:terrain:ground")).toBeDefined();
+    expect(far.box).toEqual(near.box);
+  });
   it("links all door parts to one local statement and separates authored, resolved and default facts", () => {
     const d = byKey.get("L1/door:d_study")!;
     expect(byKey.get("L1/door:d_study:casing")).toBe(d);

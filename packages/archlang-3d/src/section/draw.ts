@@ -503,7 +503,9 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
   if (ask.kind === "roof-plan") return drawRoofPlan(source, opts);
   const plan = adaptPlan(source, opts);
   if (!plan.ok) return plan;
-  const { scene, storeys, warnings } = plan;
+  const { scene, storeys } = plan;
+  // No sheet draws a terrain, so none is missing from it.
+  const warnings = plan.warnings.filter((w) => w.code !== "W3D_TERRAIN_TOO_LARGE");
   // The sheets draw the ground level, and say so (`ground-z-terrain-not-read`): what follows a terrain would
   // stand off that line, so the view is of the plan without it.
   const { terrain: _, ...meta } = scene.meta;

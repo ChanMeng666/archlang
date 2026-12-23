@@ -131,6 +131,7 @@ import {
   tidyRings,
   where as ringWhere,
 } from "./extrude.js";
+import { capsOf } from "./caps.js";
 import { SlabCuts } from "./slab-cuts.js";
 import { heightsMm, layOn, layTerrain, leaning, outsideTerrain, type TerrainField } from "./terrain.js";
 import {
@@ -2770,7 +2771,7 @@ function levelNodes(
     else if (onGround?.z === e) onGround.laid.push({ polys: [o.polygon], step });
     const floorLift = step * FLOOR_LIFT_UM;
     // The lift that is said is the one that is built: the floor's where any of it stays there.
-    const lift = down && down.under.length === 0 ? groundStep * FLOOR_LIFT_UM : floorLift;
+    const lift = down && down.under.length === 0 && !down.past?.length ? groundStep * FLOOR_LIFT_UM : floorLift;
     if (lift > 0) {
       ledger.push({
         kind: "outdoor",
@@ -2815,12 +2816,16 @@ function levelNodes(
     if (ground && down) {
       const up = groundStep * FLOOR_LIFT_UM;
       const { shells: laid, tops } = layOn(down, ground, onGround?.field, OUTDOOR_MM * MM, up);
-      shells.push(...down.under.map((p) => slabAt(p, e + floorLift)), ...laid(prism));
+      shells.push(...[...down.under, ...(down.past ?? [])].map((p) => slabAt(p, e + floorLift)), ...laid(prism));
       ledger.push({
         kind: "outdoor",
         id: o.id,
         field: `top_mm(L${lv.level})`,
-        value: { top: heightsMm(tops), ...(down.under.length > 0 ? { over_the_building: (e + floorLift) / MM } : {}) },
+        value: {
+          ...(tops.length > 0 ? { top: heightsMm(tops) } : {}),
+          ...(down.under.length > 0 ? { over_the_building: (e + floorLift) / MM } : {}),
+          ...(down.past?.length ? { past_the_terrain: (e + floorLift) / MM } : {}),
+        },
         provenance: "derived",
         rule: "outdoor-on-ground",
       });
@@ -2830,7 +2835,7 @@ function levelNodes(
         kind: "outdoor",
         id: o.id,
         field: `top_mm(L${lv.level})`,
-        value: "whole at the floor: not cut at the building",
+        value: `whole at the floor: not cut ${ground.uncut.get(o.id)}`,
         provenance: "default",
         rule: "outdoor-ground-cut-unresolved",
       });
@@ -3344,10 +3349,12 @@ function build(scene: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
         ? { ground: { z: land.field.lowest, area: { positions: [], indices: [] } } }
         : {}
       : {
-          ground: declaredPlane(nodes, declared, [
-            ...dugUnder(scene.levels, declared, (i) => grounds[i]),
-            ...(land?.outline ?? []),
-          ]),
+          ground: declaredPlane(
+            nodes,
+            declared,
+            [...dugUnder(scene.levels, declared, (i) => grounds[i]), ...(land?.outline ?? [])],
+            land && capsOf,
+          ),
         };
   return { version: 0, kind: "mesh3d", name: scene.meta.name, assumptions, ...ground, nodes };
 }

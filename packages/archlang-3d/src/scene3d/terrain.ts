@@ -27,6 +27,16 @@ interface SiteLike {
   terrain?: { tris: ReadonlyArray<{ pts: ReadonlyArray<{ x: number; y: number; z: number }> }> };
 }
 
+/** The mesh's row for a terrain that is not built, or not all of it. */
+export const TERRAIN_INCOMPLETE_RULE = "terrain-cut-unresolved";
+
+export interface TerrainIncomplete {
+  code: "W3D_TERRAIN_INCOMPLETE";
+  /** The lowest storey, where the ground is shown. */
+  level: number;
+  message: string;
+}
+
 export interface TerrainTooLarge {
   code: "W3D_TERRAIN_TOO_LARGE";
   triangles: number;
@@ -181,4 +191,25 @@ export function terrainTooLarge(assumptions: readonly Assumption[]): TerrainTooL
         message: `The terrain is not built in 3D: its ${triangles} triangles against the plan's outdoor surfaces, walls and fences take at least ${looks} looks, over the limit of ${MAX_TERRAIN_LOOKS}. Outdoor surfaces stay as without it. Fewer triangles make it smaller.`,
       };
     });
+}
+
+/**
+ * What a reader is told of a built Mesh3D: today, a terrain that is missing or has parts missing. It is known only
+ * once the mesh is built, so it is read beside `adaptPlan`'s own warnings.
+ */
+export function meshWarnings(mesh: {
+  assumptions: readonly Assumption[];
+  nodes: ReadonlyArray<{ level: number }>;
+}): TerrainIncomplete[] {
+  const rows = mesh.assumptions.filter((a) => a.rule === TERRAIN_INCOMPLETE_RULE);
+  if (rows.length === 0) return [];
+  const whole = rows.find((a) => typeof a.value === "string");
+  const level = mesh.nodes.reduce((low, n) => Math.min(low, n.level), Infinity);
+  const message = whole
+    ? `The terrain is not built in 3D (${whole.value}). Outdoor surfaces stay as without it. Fewer triangles, or outdoor surfaces with fewer corners, make it smaller.`
+    : `Parts of the terrain are missing in 3D: ${rows
+        .flatMap((a) => Object.entries(a.value as Record<string, number>))
+        .map(([k, n]) => `${n} ${k.split("_")[0]}`)
+        .join(", ")} could not be cut round the building and the outdoor surfaces.`;
+  return [{ code: "W3D_TERRAIN_INCOMPLETE", level: Number.isFinite(level) ? level : 0, message }];
 }

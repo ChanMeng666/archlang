@@ -139,7 +139,10 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   the viewer's plane); and the gap under a slab, which the elevations read too (`hanging`).
   On a terrain (`terrain.ts`): the surfaces cut along the triangles, the bare ground less the building and the
   surfaces, each node's pieces joined into one shell (`drape`) so no line shows along a fold; every cut is
-  charged to a `SlabCuts` of its own first. `section/draw.ts` builds the plan without it.
+  charged to a `SlabCuts` of its own first, and so is what each fence asks of the triangles (`fenceReads`).
+  `TerrainField` files the triangles in square cells of the plan. `caps.ts` triangulates a piece whose rings touch
+  in a point, which `prism` refuses. What is missing is told by `meshWarnings` (`W3D_TERRAIN_INCOMPLETE`), after
+  the mesh is built. `section/draw.ts` builds the plan without the terrain.
   The site (`outdoor.ts`:
   each `outdoor` surface a 50 mm slab at its storey's floor level, coloured from the core's theme;
   each `fence` its style's posts, rails and pickets; a balcony's railing on each side the core

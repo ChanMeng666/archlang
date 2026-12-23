@@ -14,11 +14,11 @@ import { assetFor, isHandedAsset } from "../mesh/t0.js";
 import { assembleScene, isBypass, type Storey } from "../scene3d/build.js";
 import type { MixedHeightJoint } from "../walls/ownership.js";
 import { type FloorOverlap, floorOverlaps } from "../scene3d/overlap.js";
-import { type TerrainTooLarge, terrainTooLarge } from "../scene3d/terrain.js";
+import { type TerrainIncomplete, type TerrainTooLarge, terrainTooLarge } from "../scene3d/terrain.js";
 import type { Scene3D } from "../scene3d/types.js";
 
 /** A warning of the package's own, on one storey. */
-export type Warning3D = (MixedHeightJoint | FloorOverlap | TerrainTooLarge) & { level: number };
+export type Warning3D = (MixedHeightJoint | FloorOverlap | TerrainTooLarge | TerrainIncomplete) & { level: number };
 
 export type RefusalCode = "E3D_CORE_TOO_OLD" | "E3D_PLAN_ERRORS" | "E3D_NO_WALLS";
 

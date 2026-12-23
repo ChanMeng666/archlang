@@ -149,6 +149,23 @@ export function fencePosts(f: Pick<Fence, "points" | "closed" | "style">): Array
   return out;
 }
 
+/** How many pickets the run `a`→`b` has. */
+const picketsOn = (a: Pt, b: Pt, pitch: number): number =>
+  Math.max(1, Math.min(MAX_FENCE_REPEAT, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (pitch * MM))));
+
+/** How many posts and pickets {@link fencePieces} stands along `f`. */
+export function fenceUprights(f: Pick<Fence, "points" | "closed" | "style">, profile: FenceProfile): number {
+  const { runs, ring } = fenceRuns(f);
+  const pitch = profile.pickets?.[2];
+  return runs.reduce(
+    (n, [a, b]) =>
+      n +
+      corePostCount(Math.hypot(b[0] - a[0], b[1] - a[1]), f.style) +
+      (pitch === undefined ? 0 : picketsOn(a, b, pitch)),
+    ring || runs.length === 0 ? 0 : 1,
+  );
+}
+
 /**
  * A fence's plan pieces, each with its [bottom, top] in mm above its base: a post on every tick the
  * core draws (`fencePosts`), and per run its rails and its pickets, each a box aligned with the run.
@@ -193,7 +210,7 @@ export function fencePieces(
         });
     if (profile.pickets) {
       const [w, d, pitch] = profile.pickets;
-      const m = Math.max(1, Math.min(MAX_FENCE_REPEAT, Math.ceil(len / (pitch * MM))));
+      const m = picketsOn(a, b, pitch);
       const pw = Math.min(w * MM, len / m);
       for (let j = 0; j < m; j++) {
         const c = at(a, b, (j + 0.5) / m);
