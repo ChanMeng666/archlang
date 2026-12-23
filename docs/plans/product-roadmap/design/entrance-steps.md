@@ -59,7 +59,7 @@ outdoor … at (x,y) size <W>x<H> … [steps down|up top|bottom|left|right riser
 4. **`drop <mm>`** is the whole height, always positive, as data. Not written: the plan is the same, and the height is taken from `site { ground }` where the steps go `down` and that ground lies below the storey's floor. Otherwise there is no height, and nothing is assumed.
 5. **One side only**, on the `at … size` form only, and on any surface except `balcony` and `water`. A second side (a stoop with steps round the corner) needs a rule for the corner and is left for later.
 6. **`E_OUTDOOR_STEPS`**, at the clause, for each breach of rules 2, 3 and 5, and for a `drop` that is not positive.
-7. `steps`, `risers`, `going` and `drop` are read as clauses only on the surface's own line and never before `=` or `(`.
+7. `steps` is read as a clause only on the surface's own line and never before `=` or `(`. Inside the clause, on that line, `risers`, `going` and `drop` are its words: before `=` or `(` they are an `E_PARSE` that shows the right form.
 
 ## By hand, on the example
 

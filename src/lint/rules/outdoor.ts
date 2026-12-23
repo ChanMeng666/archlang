@@ -40,7 +40,7 @@ function ringOf(o: ROutdoor): Point[] | null {
  * `reach` of it, so a plan with a thousand rooms and a thousand surfaces pays for neither unless
  * something warns.
  */
-function surfaceNames(ctx: LintContext, surfaces: readonly ROutdoor[], reach: number): Map<ROutdoor, string> {
+export function surfaceNames(ctx: LintContext, surfaces: readonly ROutdoor[], reach: number): Map<ROutdoor, string> {
   const names = new Map<ROutdoor, string>();
   const base = new Map<ROutdoor, string>();
   for (const o of surfaces) {
@@ -82,7 +82,11 @@ function surfaceNames(ctx: LintContext, surfaces: readonly ROutdoor[], reach: nu
   }
   // Two surfaces worded alike are told apart by their place in the reading order.
   const alike = new Map<string, ROutdoor[]>();
-  for (const [o, b] of base) alike.set(b, [...(alike.get(b) ?? []), o]);
+  for (const [o, b] of base) {
+    const group = alike.get(b);
+    if (group) group.push(o);
+    else alike.set(b, [o]);
+  }
   for (const [b, group] of alike) {
     const ordered = [...group].sort((p, q) => p.at.y - q.at.y || p.at.x - q.at.x);
     for (const [i, o] of ordered.entries()) names.set(o, group.length > 1 ? `${b} (${i + 1} of ${group.length})` : b);
@@ -188,11 +192,17 @@ export const outdoorOverlapsRoom: LintRule = {
         severity: "warning",
         message:
           `${steps ? `The steps of ${names.get(o)!} overlap` : `${capFirst(names.get(o)!)} overlaps`} the floor of ${ctx.nameOf(r, "room")}. ` +
-          `Ground and floor are reported in separate totals, so the overlapping ground is counted ` +
-          `twice by anything that adds them.`,
+          (steps
+            ? "Outside steps lead away from the building, so they most likely leave the wrong side of the surface."
+            : `Ground and floor are reported in separate totals, so the overlapping ground is counted ` +
+              `twice by anything that adds them.`),
         code: "W_OUTDOOR_OVERLAPS_ROOM",
         ...ctx.at(o),
-        hints: [`The surface is \`${o.id}\` and the room it overlaps is \`${r.id}\`.`],
+        hints: [
+          steps
+            ? `The surface whose steps these are is \`${o.id}\` and the room they overlap is \`${r.id}\`.`
+            : `The surface is \`${o.id}\` and the room it overlaps is \`${r.id}\`.`,
+        ],
       });
     return out;
   },
