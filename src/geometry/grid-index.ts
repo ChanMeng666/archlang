@@ -222,7 +222,8 @@ export class GridIndex<T> {
         pay?.(b.length);
         for (const item of b) visit(item);
       }
-    } else {
+    } else if (y0 <= y1) {
+      // A range inverted on one axis holds no cell ({@link rangeCells} counts 0): walk no column of it.
       for (let cx = x0; cx <= x1; cx++) {
         const col = this.buckets.get(cx);
         if (!col) continue;
@@ -250,7 +251,8 @@ export class GridIndex<T> {
     const y1 = this.idx(box.maxY);
     if (this.sparse(x0, x1, y0, y1)) {
       for (const b of this.populated(x0, x1, y0, y1, pay)) visit(b);
-    } else {
+    } else if (y0 <= y1) {
+      // A range inverted on one axis holds no cell ({@link rangeCells} counts 0): walk no column of it.
       for (let cx = x0; cx <= x1; cx++) {
         const col = this.buckets.get(cx);
         if (!col) continue;
