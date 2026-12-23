@@ -24,7 +24,6 @@ import {
   type ROutdoor,
   type RRoof,
   type RRoofSurface,
-  type RoofValleys,
   type RRoom,
   type RStair,
   type RStairPiece,
@@ -40,6 +39,7 @@ import { roofJoints } from "../walls/roof-joints.js";
 import { DormerAllowance, dormerRows, dormersOmitted, NO_PLANES } from "./dormers.js";
 import { groundLevelsOf, groundZOf } from "./ground.js";
 import { type Dormered, planesUnder, roofOf } from "./roof.js";
+import type { RoofValleys } from "./roof-valleys.js";
 import { fits } from "./validate.js";
 import { FLOOR_OVERLAP_MIN_UM2, floorLifts, floorOverlaps, overlapArea } from "./overlap.js";
 import type {

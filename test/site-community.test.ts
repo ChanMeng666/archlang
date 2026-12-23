@@ -682,6 +682,25 @@ describe("the /extend page", () => {
     ).toEqual([]);
   });
 
+  it("links gerontec's two houses as credited examples, outside the package list", () => {
+    const from = page.indexOf("## Houses drawn with ArchLang");
+    expect(from).toBeGreaterThan(0);
+    const section = page.slice(from, page.indexOf("\n## ", from + 1));
+    const site = "https://gerontec.github.io/archlang-houses/";
+    // The author's neutral addresses only: the pages were moved so that no link names a street.
+    expect([...section.matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1])).toEqual([
+      site,
+      `${site}house-1/?lang=en`,
+      `${site}house-2/?lang=en`,
+    ]);
+    expect(section).toMatch(/^gerontec drew /m);
+    expect(section).toContain("a preliminary design, not a structural proof");
+    expect(section).toContain("not an endorsement");
+    // Linked, never copied: no picture, and no entry in the list that asks for a licence.
+    expect(section).not.toMatch(/!\[|<img/);
+    expect(JSON.stringify(c)).not.toContain("archlang-houses");
+  });
+
   it("gives every community card its own picture from community.json, no special slot", () => {
     // The page hands the cards nothing: each card reads its entry's picture (test "community pictures").
     expect(page).not.toContain("</PackageCards>");
