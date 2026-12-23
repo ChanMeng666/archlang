@@ -23,13 +23,18 @@ export const RULES = [
   ["high", /^(package\.json|vitest\.config\.ts|scripts\/check-[^/]+)$/, "what CI runs and checks"],
   [
     "high",
+    /^scripts\/(direct-run\.ts|release-guard\.sh|(ci-push-range|docs-leg|playwright-flaky|release-ci-run)\.mjs)$/,
+    "generator, CI, nightly or release gate",
+  ],
+  [
+    "high",
     /^scripts\/(ci-proven|merge-train|main-red|release-ship|sync-main|sync-pr|gate-select|nearest-tests|workspaces|biome-steps)\.mjs$/,
     "merge machinery",
   ],
   ["high", /^test\/sequencer\.ts$/, "merge machinery: which shard runs each test file"],
   ["high", /(^|\/)[^/]*baseline[^/]*\.json$/, "a pinned baseline"],
   ["high", /^\.(gitleaksignore|gitleaks\.toml|gitattributes)$/, "secret scan or byte handling"],
-  ["high", /^\.claude\/(settings\.json|hooks\/)/, "agent permissions or hooks"],
+  ["high", /^\.claude\/(settings\.json|hooks\/|agents\/|.*\.mjs$)/, "agent settings, hooks, definitions or scripts"],
   ["high", /^(AGENTS\.md|CLAUDE\.md|docs\/agents\/iron-laws\.md)$/, "owner rules"],
   ["high", /^brand\/archlang-logo-master\.svg$/, "byte-sacred logo master"],
   ["high", /^(dataset\/canary\.ts|eval\/rubric\.md)$/, "frozen eval artifact"],
@@ -39,7 +44,8 @@ export const RULES = [
   // Internal prose that ships nowhere and that no check reads as truth.
   ["low", /^docs\/(plans|agents)\/.*\.md$/, "internal prose"],
   ["low", /^docs\/(cli-reference|error-codes)\.md$/, "generated; the drift gate catches hand edits"],
-  ["low", /^\.claude\/(rules|commands|agents)\//, "agent prose"],
+  // Commands default to medium even with shell lines. The high rules above still take precedence.
+  ["low", /^\.claude\/rules\//, "agent rule prose"],
   ["low", /^\.github\/ISSUE_TEMPLATE\/|^(CONTRIBUTING|CODE_OF_CONDUCT|SUPPORT)\.md$/, "contributor prose"],
   // Everything else is medium: code, tests, examples, tooling, published and public text.
 ];
