@@ -111,7 +111,9 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
 ## Merging
 
 - Only the coordinator dispatches the train and merges; a reviewer posts at most its own pin.
-- Its machine has no proxy, so nothing but § Owner-only stops a tag or a branch deletion there. It
+  A commit the coordinator writes gets a fresh-context reviewer like any other.
+- § Owner-only and § Rules no hook enforces here bind the coordinator too: its machine has no proxy to
+  stop a tag or a branch deletion. It
   merges a single PR with `gh pr merge <n> --merge --match-head-commit <full sha>`, which the red-`main`
   hook sees; the REST calls below are for a session behind the proxy.
 - Tier with `node scripts/risk-tier.mjs origin/main`. Low: merge on green CI. Medium/high: one fresh
