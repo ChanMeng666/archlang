@@ -1759,28 +1759,67 @@ test.describe("3D draws only when someone can see it (card MP3)", () => {
         return (draw as (...b: unknown[]) => void).apply(this, a);
       } as typeof draw;
     });
-  /** The frames drawn in the next `ms`. */
+  /**
+   * The frames drawn in the next `ms`, and until the page has had `WINDOW_TICKS` animation frames of
+   * its own: on a slow machine a window by the clock alone can end before the loop's next turn, and
+   * "no frames" would say nothing. `ticks` falls short only if the page stops producing frames.
+   */
+  const WINDOW_TICKS = 5;
   const framesIn = (page: Page, ms: number) =>
-    page.evaluate(async (wait) => {
-      const w = window as Window & { __frames?: number };
-      const from = w.__frames ?? 0;
-      await new Promise((r) => setTimeout(r, wait));
-      return (w.__frames ?? 0) - from;
-    }, ms);
+    page.evaluate(
+      async ([wait, least]) => {
+        const w = window as Window & { __frames?: number };
+        const from = w.__frames ?? 0;
+        const start = performance.now();
+        let ticks = 0;
+        let raf = requestAnimationFrame(function tick() {
+          ticks += 1;
+          raf = requestAnimationFrame(tick);
+        });
+        do await new Promise((r) => setTimeout(r, 50));
+        while (performance.now() - start < wait || (ticks < least && performance.now() - start < 5000));
+        cancelAnimationFrame(raf);
+        return { frames: (w.__frames ?? 0) - from, ticks };
+      },
+      [ms, WINDOW_TICKS] as const,
+    );
+  /**
+   * Nobody sees the stage: once it has settled, not one frame in a second. The settling is real: the
+   * page learns that the canvas left the screen from an IntersectionObserver, which reports a frame
+   * or more after the fact, so the loop's requested frames still draw (25 to 50 ms on a fast machine,
+   * over 300 ms on a loaded one).
+   */
+  const expectStill = async (page: Page, message: string) => {
+    const still = { frames: 0, enough: true };
+    const windowOf = async (ms: number) => {
+      const { frames, ticks } = await framesIn(page, ms);
+      return { frames, enough: ticks >= WINDOW_TICKS };
+    };
+    await expect.poll(() => windowOf(300), { message: `${message}: it settles`, timeout: 15_000 }).toEqual(still);
+    expect(await windowOf(1000), message).toEqual(still);
+  };
+  /** The stage is seen again: the loop goes on (three frames, more than any single redraw). */
+  const expectGoesOn = async (page: Page, message: string) => {
+    const drawn = () => page.evaluate(() => (window as Window & { __frames?: number }).__frames ?? 0);
+    const from = await drawn();
+    await expect.poll(async () => (await drawn()) - from, { message, timeout: 15_000 }).toBeGreaterThanOrEqual(3);
+  };
 
   test("no frames under the gallery, Make your own or off screen; they go on once it is seen", async ({ page }) => {
+    // Four one-second windows, each after a bounded wait for the stage to settle: a loaded machine
+    // can need more than the default 30 s.
+    test.slow();
     await countFrames(page);
     // The session's first open: the replay plays, then the turntable turns.
     await page.goto(`/${await shareHash(SIMPLE_PLAN)}&3d`);
     await waitFor3d(page);
     await page.waitForFunction(() => (window as W).__preview3d !== undefined);
-    await expect.poll(() => framesIn(page, 500), { message: "it plays on an uncovered stage" }).toBeGreaterThan(0);
+    await expectGoesOn(page, "it plays on an uncovered stage");
 
     // The gallery over the stage: not one frame.
     await page.locator("#gallery > summary").click();
     await expect(page.locator("#gallery")).toHaveAttribute("open", "");
-    await page.waitForTimeout(200);
-    expect(await framesIn(page, 1000), "no frames with the gallery open").toBe(0);
+    await expectStill(page, "no frames with the gallery open");
     await page.keyboard.press("Escape");
     await expect(page.locator("#gallery")).not.toHaveAttribute("open", "");
     // Under the software WebGL these specs run on (SwiftShader), Chromium stops producing frames for
@@ -1792,16 +1831,15 @@ test.describe("3D draws only when someone can see it (card MP3)", () => {
     const box = await page.locator(PREVIEW_CANVAS).boundingBox();
     if (!box) throw new Error("no canvas");
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    expect(await framesIn(page, 1000), "frames again once the gallery is shut").toBeGreaterThan(0);
+    await expectGoesOn(page, "frames again once the gallery is shut");
 
-    // The Make your own dialog over it: not one frame; shut, they go on within a second.
+    // The Make your own dialog over it: not one frame; shut, they go on.
     await page.locator("#makeOwn").click();
     await expect(page.locator("#makeOwnDialog")).toBeVisible();
-    await page.waitForTimeout(200);
-    expect(await framesIn(page, 1000), "no frames under Make your own").toBe(0);
+    await expectStill(page, "no frames under Make your own");
     await page.keyboard.press("Escape");
     await expect(page.locator("#makeOwnDialog")).toBeHidden();
-    expect(await framesIn(page, 1000), "frames again once the dialog is shut").toBeGreaterThan(0);
+    await expectGoesOn(page, "frames again once the dialog is shut");
 
     // Share → Embed: a modal <dialog> over the page: not one frame under it.
     await page.locator("#share > summary").click();
@@ -1809,19 +1847,16 @@ test.describe("3D draws only when someone can see it (card MP3)", () => {
     await page.locator("#embed").click();
     await expect(page.locator(".embed-dialog")).toBeVisible();
     await expect(page.locator("#share")).not.toHaveAttribute("open", "");
-    await page.waitForTimeout(200);
-    expect(await framesIn(page, 1000), "no frames under the Embed sheet").toBe(0);
+    await expectStill(page, "no frames under the Embed sheet");
     await page.locator(".embed-dialog .embed-close").click();
     await expect(page.locator(".embed-dialog")).toHaveCount(0);
-    expect(await framesIn(page, 1000), "frames again once the Embed sheet is shut").toBeGreaterThan(0);
+    await expectGoesOn(page, "frames again once the Embed sheet is shut");
 
     // Off screen: the canvas pushed 80 % out of its stage (which clips it), under half visible.
     await page.addStyleTag({ content: "#preview3d canvas.p3d-canvas { translate: 0 80%; }" });
-    await page.waitForTimeout(300);
-    expect(await framesIn(page, 1000), "no frames with the canvas mostly off screen").toBe(0);
+    await expectStill(page, "no frames with the canvas mostly off screen");
     await page.addStyleTag({ content: "#preview3d canvas.p3d-canvas { translate: none; }" });
-    await page.waitForTimeout(300);
-    expect(await framesIn(page, 1000), "frames again once it is back").toBeGreaterThan(0);
+    await expectGoesOn(page, "frames again once it is back");
   });
 
   test("the desktop's drawing buffer is unchanged: CSS size × the pixel ratio, up to 2", async ({ browser }) => {

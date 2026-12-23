@@ -208,6 +208,33 @@ jobs:
         # version at least 14 days old that npm does not mark deprecated
         run: npm i -g wrangler@4.151.3
 
+      # The playground goes out in two versions (RM9.442, docs/hosting-and-domains.md § Two versions at
+      # once): while a deploy spreads, a page from one version could ask the other for a hashed script
+      # it lacks and get a 404. The bridge is the new build with the live index.html and embed.html,
+      # holding both builds' files. No bridge (pages unchanged, or the live site unreadable, broken or
+      # too slow) means the deploy below is the only one. A failed deploy of the bridge fails the job,
+      # with the live site as it was.
+      - name: Prepare the bridge version (playground only)
+        id: bridge
+        if: steps.npm.outputs.run == 'true' && matrix.name == 'playground'
+        # The script stops itself after 2 minutes; this is the backstop. Cut off, it leaves no output,
+        # so the two steps below are skipped.
+        timeout-minutes: 4
+        continue-on-error: true
+        run: node scripts/deploy-bridge.mjs prepare --base ${{ matrix.url }} --dist ${{ matrix.dir }}/dist --out "$RUNNER_TEMP/bridge"
+
+      - name: Deploy the bridge version (live pages, both builds' files)
+        if: steps.bridge.outputs.bridge == 'true'
+        working-directory: ${{ matrix.dir }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: wrangler deploy --assets "$RUNNER_TEMP/bridge"
+
+      - name: Wait for the bridge version to reach the edge
+        if: steps.bridge.outputs.bridge == 'true'
+        run: node scripts/deploy-bridge.mjs settle --base ${{ matrix.url }} --dist ${{ matrix.dir }}/dist
+
       # Uploads the asset directory named by ${{ matrix.dir }}/wrangler.jsonc and
       # attaches/keeps its custom domain. Idempotent: an unchanged asset set
       # uploads nothing.
@@ -218,6 +245,13 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: wrangler deploy
+
+      # An old page still works, because its files were carried, so a check that lands on one proves
+      # nothing about this build. This step fails the job unless both pages name the new scripts
+      # within 2 minutes.
+      - name: Wait for the new pages (playground only; fails if they never show up)
+        if: steps.npm.outputs.run == 'true' && matrix.name == 'playground'
+        run: node scripts/deploy-bridge.mjs arrived --base ${{ matrix.url }} --dist ${{ matrix.dir }}/dist
 
       - name: Smoke check (machine routes + assets; retries ~30s for propagation)
         if: steps.npm.outputs.run == 'true'

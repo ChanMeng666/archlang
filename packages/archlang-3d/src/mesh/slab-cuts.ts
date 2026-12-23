@@ -1,17 +1,20 @@
 /**
- * The allowance for cutting walls along the slab above them (`partOf` in `build.ts`), one for the whole build. It
- * stands apart from the roof's `RoofCuts`, which charges a cut the square of its crossings: `cutUnder` reads its
+ * The allowance for finding what of a storey stands under the one above and cutting it there (`stopped`, `partOf`
+ * and `clearOf` in `build.ts`), and for the boards of a wing's cheeks, one for the whole build. It stands apart from the roof's `RoofCuts`, which charges a cut the square of its crossings: `cutUnder` reads its
  * points through `plan-index.ts`, so a cut costs little more than its crossings times the edges it was given.
  */
 import { type Tri, triangles, trianglesOverlap } from "../scene3d/overlap.js";
 import type { Polygon, Pt } from "../scene3d/types.js";
-import { crossingCount } from "./slab.js";
+import { coveredBy, crossingCount, cutUnder, type SlabSplit } from "./slab.js";
 
 /**
  * What a build may spend. A wall folded 40 times under a room with 100 teeth (16,000 crossings) takes about a quarter
  * of it.
  */
 export const MAX_SLAB_CUT_WORK = 200_000_000;
+
+/** What lies this near (µm) a polygon's box goes into its cut: more than any point is moved by. */
+const NEAR_UM = 5;
 
 /** A polygon as this allowance reads it, worked out once. */
 interface Read {
@@ -22,11 +25,16 @@ interface Read {
 }
 
 export class SlabCuts {
+  /** How often {@link charge} has refused. */
+  refused = 0;
   private remaining = MAX_SLAB_CUT_WORK;
   private readonly known = new Map<Polygon, Read>();
 
   charge(n: number): boolean {
-    if (n > this.remaining) return false;
+    if (n > this.remaining) {
+      this.refused++;
+      return false;
+    }
     this.remaining -= n;
     return true;
   }
@@ -67,26 +75,42 @@ export class SlabCuts {
     return this.charge(a.corners * b.corners) ? trianglesOverlap(a.tris as Tri[], b.tris as Tri[]) : undefined;
   }
 
-  /**
-   * Whether it can pay for `cutUnder(poly, region)`, charged first: every edge near `poly` is read against every other
-   * to find the crossings, most of them by their boxes alone (so eight count as one), then every stretch between
-   * crossings is read against the edges at its height.
-   */
-  pays(poly: Polygon, region: readonly Polygon[]): boolean {
-    const own = this.read(poly);
-    if (!own || !this.charge(region.length)) return false;
-    const near: Polygon[] = [];
-    let edges = own.corners;
+  /** The polygons of `region` whose boxes meet `own`'s, and their corners; `undefined` when it cannot be paid. */
+  private near(own: Read, region: readonly Polygon[]): { polys: Polygon[]; corners: number } | undefined {
+    if (!this.charge(region.length)) return undefined;
+    const out = { polys: [] as Polygon[], corners: 0 };
     for (const r of region) {
       const b = this.read(r);
-      if (!b) return false;
-      if (b.lo[0] > own.hi[0] || b.hi[0] < own.lo[0] || b.lo[1] > own.hi[1] || b.hi[1] < own.lo[1]) continue;
-      near.push(r);
-      edges += b.corners;
+      if (!b) return undefined;
+      if ([0, 1].some((k) => (b.lo[k] as number) > (own.hi[k] as number) + NEAR_UM)) continue;
+      if ([0, 1].some((k) => (b.hi[k] as number) < (own.lo[k] as number) - NEAR_UM)) continue;
+      out.polys.push(r);
+      out.corners += b.corners;
     }
-    if (!this.charge(Math.ceil(edges ** 2 / 8))) return false;
+    return out;
+  }
+
+  /** `coveredBy`, paid for as it goes; `false` too when the allowance does not reach ({@link refused} tells). */
+  covers(ring: readonly Pt[], region: readonly Polygon[]): boolean {
+    const own = this.read({ outer: [...ring] });
+    const near = own && this.near(own, region);
+    return near !== undefined && coveredBy(ring, near.polys, (n) => this.charge(n));
+  }
+
+  /**
+   * `cutUnder` along the polygons of `region` near `poly`, `null` when it does not resolve or cannot be paid. It is
+   * charged first: every edge is read against every other to find the crossings, most of them by their boxes alone (so
+   * eight count as one), then every stretch between crossings is read against the edges at its height.
+   */
+  cut(poly: Polygon, region: readonly Polygon[], mode: "slab" | "roof" = "slab"): SlabSplit | null {
+    const own = this.read(poly);
+    const near = own && this.near(own, region);
+    if (!near) return null;
+    const edges = own.corners + near.corners;
+    if (!this.charge(Math.ceil(edges ** 2 / 8))) return null;
     // Past this many crossings the charge below could not be paid, so the count stops there.
-    const stretches = edges + 2 * crossingCount(poly, near, Math.ceil(this.remaining / edges));
-    return this.charge(stretches * (edges + Math.ceil(Math.sqrt(stretches))));
+    const stretches = edges + 2 * crossingCount(poly, near.polys, Math.ceil(this.remaining / edges));
+    if (!this.charge(stretches * (edges + Math.ceil(Math.sqrt(stretches))))) return null;
+    return cutUnder(poly, near.polys, mode);
   }
 }

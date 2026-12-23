@@ -14,7 +14,8 @@
  * (a maker's 780 × 1180 is `width 780 length 1180`), so the plan footprint is the rectangle
  * `width × length · cos(pitch)` centred on `at`. A footprint not inside that one face (it crosses
  * a ridge or a hip, or leaves the outline), or a `width` or `length` that is not positive, is
- * `E_ROOF_WINDOW_FACE`.
+ * `E_ROOF_WINDOW_FACE`, and so is one where a wall dormer (`RRoof.dormers`) has taken the face away: a dormer's own
+ * roof takes no window yet.
  *
  * ## What it draws and reports
  *
@@ -40,7 +41,7 @@ import { weightWidth } from "../scene.js";
 import type { RRoof, RRoofSurface, RRoofWindow } from "../ir.js";
 import { heightRangeDiagnostic, isDrawableHeight, isPlacedHeight } from "../datum.js";
 import { chargeSteps } from "../expr.js";
-import { RING_READS_PER_STEP, pointInPolygon } from "../geometry/polygon.js";
+import { RING_READS_PER_STEP, pointInPolygon, polygonsOverlap } from "../geometry/polygon.js";
 import { atDblDig, fmtMessage } from "../num-format.js";
 import { dashedPattern } from "./glyph-lib.js";
 import { planeOf, zAt } from "../geometry/roof-plane.js";
@@ -195,6 +196,13 @@ function resolveRoofWindow(n: RoofWindowNode, ctx: ResolveCtx): RRoofWindow {
     return fail(
       FACE,
       `does not fit in one face of roof "${host.id}": its footprint crosses a ridge or a hip, or leaves the outline`,
+    );
+  const dormers = host.dormers ?? [];
+  chargeSteps(dormers.length);
+  if (dormers.some((d) => polygonsOverlap(footprint, d.surfaces[0]!.ring, 1e-6)))
+    return fail(
+      FACE,
+      `stands where a \`dormer\` of roof "${host.id}" is: the face ends at the dormer, whose own roof takes no window yet`,
     );
   const z = zAt(plane, at);
   const sill = atDblDig(z - (length / 2) * sin);

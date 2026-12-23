@@ -1451,6 +1451,14 @@ never reported as zeros. On the 6 m × 4 m test room of the sloped-ceiling desig
 0.50 m kneewall) the bands are 12, 8 and 4 m² with lines 0.50 m and 1.50 m in from each long wall;
 raising the lining 0.50 m gives 16, 8 and 0 m².
 
+### Under a wall dormer
+
+Between a `dormer`'s two sides the ceiling is the higher of its lining and the main one. Under the attic with a shed dormer of
+the [language reference](language-reference.md#roof--the-eaves-projection-line-v129) the dormer moves about 2.4 m² to the
+upper band, from 47.92 to 50.31 m², and the 2.00 m line runs along both sides of it. A dormer with no
+`ceiling` leaves the floor from the inner face to where the two roofs meet in `uncovered_m2`, `no-lining`: 4.11 m²
+there. The roof's own `ceiling` measures nothing in that part, since the main roof is not there.
+
 ### A wing's roof against the main roof
 
 Where two `roof overhang`s of one storey declare their planes and the wing's wall ring shares more than
@@ -1462,6 +1470,7 @@ strip's side, where the wing's lining stands above the main one. Each roof is re
 - the wing's ridge is as high as the main ridge or higher, or its eaves run under the main eaves;
 - a valley would end outside the main roof's face, for example past its verge, or cross a courtyard in it;
 - a third roof stands over the junction, or the parts two wings take from the main roof overlap;
+- a wall dormer of either roof stands in the part the wing takes from the main roof;
 - (the linings only) either roof has no `ceiling`, or the wing's lining is still the
   higher one where the main lining ends, on any part of the strip: at that lining's own ridge, the far wall,
   or the wall of a recess or a courtyard.
@@ -1485,6 +1494,9 @@ the room writes its `height` (its own, or the plan's); over the 3000 mm default 
   `carriedRoofs()` supplies no surface or floor line for this roof. Lint checks that use
   carried roofs, including `W_ROOM_PAST_ROOF` and `W_STAIR_PAST_ROOF`, have no such line to check.
   Their silence gives no assurance of headroom.
+- **Wall dormers.** A roof with a [dormer](language-reference.md#roof--the-eaves-projection-line-v129) is
+  carried as though it had none while the dormer's surface stays below this floor, and is
+  `roof-not-carried` where it rises through it.
 - **Which surface.** The declared lining, where it rises above the upper floor. Otherwise the roof's
   outer planes, and the room is `unlined`: nobody has said how thick the roof is, so the bands and the
   1.00 m and 2.00 m lines are upper limits. When the lining does run on past the floor, end the lower
@@ -1656,7 +1668,7 @@ An edit of only what `not_read` names has no row, though the storey was compared
 | `not_read` | What an edit there leaves out |
 |---|---|
 | `elements` | of a wall, everything but its line, closure and thickness: `wall.category`, `wall.height`, `wall.material` (with its scale and angle), `wall.retaining`, `wall.status` (`existing` against `new`); `wall.demolished`, all of a wall marked `status demolish` (marking one is a `removed`); `wall.within_tolerance`, a line that moved 10 mm or less |
-| `roofs` | of a roof, everything but its outline, the directions its planes fall, its pitch and eaves (each side's where a gable's sides differ) and its highest point, and of a roof window everything but its host, place and size: `roof.ceiling`, `roof.edges` (the `edges` words, and how the planes they give divide the outline), `roof.status`; `roof.demolished`, all of one marked `status demolish`; `roof.within_tolerance`, 10 mm or 0.05° |
+| `roofs` | of a roof, everything but its outline, the directions its planes fall, its pitch and eaves (each side's where a gable's sides differ), its highest point and its wall dormers' place, pitch and eaves, and of a roof window everything but its host, place and size: `roof.ceiling`, `roof.edges` (the `edges` words, and how the planes they give divide the outline), `roof.status`; `roof.demolished`, all of one marked `status demolish`; `roof.within_tolerance`, 10 mm or 0.05° |
 
 `changed[]` also reads the roofs of the lowest storey, and shows those edits where it pairs a roof with
 itself. So when each side has one storey, with the same number, `roofs.not_read` is only

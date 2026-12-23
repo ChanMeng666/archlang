@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 746 exports (248 values, 498 types), 468 flagged (75 values).
+Totals: 750 exports (248 values, 502 types), 472 flagged (75 values).
 
 ## `src/algebra/d4.ts`
 
@@ -242,6 +242,7 @@ Totals: 746 exports (248 values, 498 types), 468 flagged (75 values).
 | `RelAlign` | type | none |
 | `RelDir` | type | none |
 | `RepeatedSettingSlot` | type | none |
+| `RoofDormer` | type | none |
 | `RoofEdges` | type | none |
 | `RoofNode` | type | none |
 | `RoofSide` | type | none |
@@ -458,6 +459,7 @@ Totals: 746 exports (248 values, 498 types), 468 flagged (75 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `RoofChange` | type | none |
+| `RoofDormerFigures` | type | none |
 | `RoofSideFigures` | type | none |
 | `RoofWindowChange` | type | none |
 
@@ -782,6 +784,8 @@ Totals: 746 exports (248 values, 498 types), 468 flagged (75 values).
 | `ROpening` | type | `packages/archlang-3d` |
 | `ROutdoor` | type | `packages/archlang-3d` |
 | `RRoof` | type | `packages/archlang-3d`, `test` |
+| `RRoofCheek` | type | none |
+| `RRoofDormer` | type | none |
 | `RRoofSurface` | type | `packages/archlang-3d`, `test` |
 | `RRoofWindow` | type | `test` |
 | `RRoom` | type | `packages/archlang-3d`, `test` |

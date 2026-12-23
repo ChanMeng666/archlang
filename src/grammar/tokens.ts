@@ -28,7 +28,17 @@ export type TitleField = (typeof TITLE_FIELDS)[number];
  * A roof's plane clauses, in their one written order: read only on a `roof` statement's line after its
  * outline, so the parser offers one as a did-you-mean only on such a line.
  */
-export const ROOF_CLAUSE_WORDS = ["ridge", "rise", "edges", "pitch", "eaves", "ceiling", "slope", "flat"] as const;
+export const ROOF_CLAUSE_WORDS = [
+  "ridge",
+  "rise",
+  "edges",
+  "pitch",
+  "eaves",
+  "ceiling",
+  "slope",
+  "flat",
+  "dormer",
+] as const;
 
 /**
  * What one outline edge of `roof … edges …` is (card RM9.140), the words read after `edges`:
@@ -711,7 +721,7 @@ export const RULES = {
  * `room id status at …` gets the missing-`=` fix, and the importer keeps an id spelled as one of
  * them, which it renamed before (`w_status`).
  *
- * Nor are a roof's plane clauses (`ridge`, `rise`, `edges`, `pitch`, `eaves`, `ceiling`, `slope`, `flat`), read only on a
+ * Nor are a roof's plane clauses (`ridge`, `rise`, `edges`, `pitch`, `eaves`, `ceiling`, `slope`, `flat`, `dormer`), read only on a
  * `roof` statement's line after its outline and never before `=` or `(`, so a plan that names a room or a
  * binding `flat`, or reassigns or calls one on the next line, parses as it did before them. Being
  * keywords, they can be a misspelt word's did-you-mean (`flt` → `flat`) where none was offered before, but

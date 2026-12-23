@@ -105,6 +105,20 @@ export interface RoofChange {
    *  plane's figures, by direction. They stand in for the roof's one `pitch…` and `eaves…`, which it has not. */
   sidesBefore?: RoofSideFigures[];
   sidesAfter?: RoofSideFigures[];
+  /** Its wall dormers, when they differ: empty on a side that has none (on an added or removed roof: only when it has some). */
+  dormersBefore?: RoofDormerFigures[];
+  dormersAfter?: RoofDormerFigures[];
+}
+
+/** One wall dormer: the direction its roof falls in, where it stands along the eave, and its own pitch and eaves height. */
+export interface RoofDormerFigures {
+  fallDeg: number;
+  /** From the outer face of the wall's end at the lesser coordinate to the dormer's nearer side, mm: a roof moved whole
+   *  keeps it, whatever its overhang and verge. */
+  atMm: number;
+  widthMm: number;
+  pitchDeg: number;
+  eavesMm: number;
 }
 
 /** One plane of a gable with unlike sides: the direction it falls in, its pitch and its stated eaves height. */
@@ -169,6 +183,15 @@ interface Planes {
   ridge: number;
   /** The two planes of a gable whose pitches or eaves heights differ; `pitch` and `eaves` then speak for neither. */
   sides?: Side[];
+  /** Its wall dormers, only when it has any. */
+  dormers?: Dormer[];
+}
+interface Dormer extends Side {
+  /** Along the eave: its nearer side's plan coordinate, that less the wall's end, and the wall's length. */
+  pos: number;
+  at: number;
+  wall: number;
+  width: number;
 }
 interface Side {
   fall: number;
@@ -238,8 +261,50 @@ function planesOf(r: RRoof): Planes | undefined {
     eaves,
     ridge,
     ...(unlike ? { sides: sides.sort((p, q) => direction(p.fall) - direction(q.fall)) } : {}),
+    ...(r.dormers ? { dormers: dormersOf(r) } : {}),
   };
 }
+
+/** Each dormer's figures, by direction and then along the eave. */
+function dormersOf(r: RRoof): Dormer[] {
+  payReads(32 * r.dormers!.length);
+  // The bearing wall's outer face, which neither the overhang nor a verge moves; both eaves' are as long.
+  const line = r.surfaces!.find((s) => s.kind === "roof")!.datum.line!;
+  return r
+    .dormers!.map((d) => {
+      const [s, p] = [d.surfaces[0]!, planeOf(d.surfaces[0]!)!];
+      const [a, b] = d.valley;
+      const k = a.y === b.y ? "x" : "y";
+      const [pos, end] = [Math.min(a[k], b[k]), Math.min(line[0][k], line[1][k])];
+      return {
+        fall: (Math.atan2(-p.gx, p.gy) * DEG + 360) % 360,
+        pitch: Math.atan(Math.hypot(p.gx, p.gy)) * DEG,
+        eaves: s.datum.z,
+        pos,
+        at: pos - end,
+        wall: Math.abs(line[1][k] - line[0][k]),
+        width: Math.hypot(b.x - a.x, b.y - a.y),
+      };
+    })
+    .sort((p, q) => direction(p.fall) - direction(q.fall) || p.at - q.at);
+}
+/**
+ * Along the eave, is a dormer where it was? At the same distance from the wall's end, as on a roof moved whole; or,
+ * where that wall is longer, shorter or thicker, in the same place on the plan.
+ */
+const samePlace = (a: Dormer, b: Dormer): boolean =>
+  Math.abs(a.at - b.at) <= EDGE_EPS_MM ||
+  (Math.abs(a.wall - b.wall) > EDGE_EPS_MM && Math.abs(a.pos - b.pos) <= EDGE_EPS_MM);
+const sameDormers = (a: readonly Dormer[] = [], b: readonly Dormer[] = []): boolean => {
+  chargeSteps(1 + Math.ceil(a.length / RING_READS_PER_STEP));
+  return (
+    a.length === b.length &&
+    a.every((s, i) => {
+      const t = b[i]!;
+      return sameSide(s, t) && samePlace(s, t) && Math.abs(s.width - t.width) <= EDGE_EPS_MM;
+    })
+  );
+};
 
 const sameSide = (a: Side, b: Side): boolean =>
   sameAngle(a.fall, b.fall) &&
@@ -266,7 +331,9 @@ const sameFalls = (a: readonly number[], b: readonly number[]): boolean => {
 function planeChanges(a: Planes | undefined, b: Planes | undefined): Array<keyof Planes> {
   if (!a && !b) return [];
   const sided = a?.sides !== undefined || b?.sides !== undefined;
-  if (!a || !b) return ["falls", ...(sided ? ["sides" as const] : ["pitch" as const, "eaves" as const]), "ridge"];
+  const dormers = a?.dormers || b?.dormers ? ["dormers" as const] : [];
+  if (!a || !b)
+    return ["falls", ...(sided ? ["sides" as const] : ["pitch" as const, "eaves" as const]), "ridge", ...dormers];
   return [
     ...(sameFalls(a.falls, b.falls) ? [] : ["falls" as const]),
     ...(sided
@@ -278,6 +345,7 @@ function planeChanges(a: Planes | undefined, b: Planes | undefined): Array<keyof
           ...(Math.abs(a.eaves - b.eaves) <= EDGE_EPS_MM ? [] : ["eaves" as const]),
         ]),
     ...(Math.abs(a.ridge - b.ridge) <= EDGE_EPS_MM ? [] : ["ridge" as const]),
+    ...(dormers.length === 0 || sameDormers(a.dormers, b.dormers) ? [] : dormers),
   ];
 }
 
@@ -573,6 +641,14 @@ const sideFigures = (p: Planes): RoofSideFigures[] =>
   sidesOf(p)
     .map((s) => ({ fallDeg: direction(s.fall), pitchDeg: r2(s.pitch), eavesMm: r2(s.eaves) }))
     .sort((a, b) => a.fallDeg - b.fallDeg);
+const dormerFigures = (p: Planes): RoofDormerFigures[] =>
+  (p.dormers ?? []).map((d) => ({
+    fallDeg: direction(d.fall),
+    atMm: r2(d.at),
+    widthMm: r2(d.width),
+    pitchDeg: r2(d.pitch),
+    eavesMm: r2(d.eaves),
+  }));
 
 /** The changed plane figures of the sides given, as before/after fields. */
 function planeFields(
@@ -592,6 +668,8 @@ function planeFields(
     ...(has("sides") && b ? { sidesAfter: sideFigures(b) } : {}),
     ...(has("ridge") && a ? { ridgeBeforeMm: r2(a.ridge) } : {}),
     ...(has("ridge") && b ? { ridgeAfterMm: r2(b.ridge) } : {}),
+    ...(has("dormers") && a ? { dormersBefore: dormerFigures(a) } : {}),
+    ...(has("dormers") && b ? { dormersAfter: dormerFigures(b) } : {}),
   };
 }
 
@@ -706,6 +784,13 @@ const fallsPhrase = (f: readonly number[]): string => f.map((d) => FALL_WORDS[d]
 const sidesPhrase = (sides: readonly RoofSideFigures[]): string =>
   sides.map((s) => `${fallsPhrase([s.fallDeg])} ${s.pitchDeg}° from ${mm(s.eavesMm)}`).join(" and ");
 
+const dormersPhrase = (ds: readonly RoofDormerFigures[]): string =>
+  ds
+    .map(
+      (d) => `${fallsPhrase([d.fallDeg])} ${mm(d.widthMm)} wide at ${mm(d.atMm)}, ${d.pitchDeg}° from ${mm(d.eavesMm)}`,
+    )
+    .join(" and ") || "none";
+
 /** `pitch 26° → 30°, ridge 3450 mm → 3600 mm`; a side without planes reads `none`. */
 function planesPhrase(r: RoofChange): string[] {
   const part = <T>(word: string, a: T | undefined, b: T | undefined, say: (v: T) => string): string[] => {
@@ -719,6 +804,7 @@ function planesPhrase(r: RoofChange): string[] {
     ...part("eaves", r.eavesBeforeMm, r.eavesAfterMm, mm),
     ...part("sides", r.sidesBefore, r.sidesAfter, sidesPhrase),
     ...part("ridge", r.ridgeBeforeMm, r.ridgeAfterMm, mm),
+    ...part("dormers", r.dormersBefore, r.dormersAfter, dormersPhrase),
   ];
 }
 

@@ -76,6 +76,11 @@ export const readers = [
   // The same references still block an edit when the roof never reaches the report.
   ["roof", `if false { ${collar} }`, null],
   ["roof", `if false { ${interpolated} }`, null],
+  [
+    "roof",
+    "wall id=w1 exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close } roof overhang 400 wall w1 ridge x pitch 40 eaves 1720 dormer up p 7000 eaves 2600 pitch 10",
+    "roof",
+  ],
   ["void", "void id=b at (p,0) size 800x800", "void"],
   ["outdoor", "outdoor id=b patio at (p,0) size 800x800", "outdoor"],
   ["fence", "fence id=b picket { (0,5000) (p,5000) }", "fence"],

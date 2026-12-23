@@ -175,6 +175,7 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
     const sl = s.edges ?? s.slope;
     if (sl) for (const e of [sl.pitch, sl.eaves, sl.ceiling, sl.slope, sl.flat]) if (e) out.push(e);
     for (const d of sl?.sides ?? []) for (const e of [d.pitch, d.eaves, d.ceiling]) if (e) out.push(e);
+    for (const d of s.dormers ?? []) for (const e of [d.from, d.to, d.eaves, d.pitch, d.ceiling]) if (e) out.push(e);
   },
   void: (s, out) => {
     // Exactly one of the two spellings is present; the `rail` edges are words and literal

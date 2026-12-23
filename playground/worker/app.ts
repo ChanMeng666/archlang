@@ -2,8 +2,8 @@
  * The playground Worker's request handler (ADR 0034). It runs ONLY for the paths
  * `assets.run_worker_first` lists in `playground/wrangler.jsonc` (`/s/*`, `/api/*`), plus any
  * request the asset layer finds no file for, which it hands straight back to the asset layer
- * (`env.ASSETS`) so a 404 is the asset layer's own. Every other path is served as a static asset
- * without this code running.
+ * (`env.ASSETS`) so a 404 is the asset layer's own, with one header changed under `/assets/`
+ * ({@link missingAsset}). Every other path is served as a static asset without this code running.
  *
  *   POST /api/share        body: a `#z=` payload → `{ id, url }`, the plan stored in KV; or
  *                          `{ z, contribute: true }`, the same, plus one `contribute` point
@@ -129,6 +129,17 @@ function refuse(
     { error: { code, message, ...(extra.diagnostic ? { diagnostic: extra.diagnostic } : {}) } },
     { "cache-control": "no-store", ...extra.headers },
   );
+}
+
+/**
+ * The asset layer's 404 for a file missing under `/assets/`, as `no-store` (ADR 0034, amendment of
+ * 2026-12-23). `public/_headers` marks that path `immutable` for a year and binds to the path, not
+ * the status, so a browser that asked while a deploy was spreading could keep the 404 for a year.
+ */
+function missingAsset(res: Response): Response {
+  const out = new Response(res.body, res);
+  out.headers.set("cache-control", "no-store");
+  return out;
 }
 
 function html(status: number, body: string, cache: string, method: string): Response {
@@ -557,8 +568,10 @@ export function makeShareWorker(
       return page(req, rest, env);
     }
     // Not one of ours: the asset layer found no file for it (or it is a listed prefix we do not
-    // serve). Hand it back so the answer is the asset layer's own, byte for byte.
-    return env.ASSETS.fetch(req);
+    // serve). Hand it back so the answer is the asset layer's own, byte for byte, but for how long a
+    // missing /assets/ file may be remembered.
+    const res = await env.ASSETS.fetch(req);
+    return res.status === 404 && pathname.startsWith("/assets/") ? missingAsset(res) : res;
   }
 
   return {
