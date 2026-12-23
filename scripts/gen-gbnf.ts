@@ -705,8 +705,10 @@ function rules(): [string, string][] {
     ["column-stmt", `"column" rws id-opt "at" ws point ws "size" ws dims`],
     [
       "stair-stmt",
-      `"stair" rws id-opt ( "at" ws point ws "size" ws dims ws "dir" rws vert-dir ( ws "width" ws expr )? | "dir" rws vert-dir ws "width" ws expr ws "{" ws stair-piece ( ws stair-piece )+ ws "}" )`,
+      `"stair" rws id-opt ( "at" ws point ws "size" ws dims ws "dir" rws vert-dir ( ws "width" ws expr )? ( sp1 stair-rail )? | "dir" rws vert-dir ws "width" ws expr ( sp1 stair-rail )? ws "{" ws stair-piece ( ws stair-piece )+ ws "}" )`,
     ],
+    // On the stair's own line: `sp1`, never `rws`, which may cross to the next one.
+    ["stair-rail", `"rail" sp1 rail-edge ( ( sp "," sp | sp1 ) rail-edge )*`],
     [
       "stair-piece",
       `"flight" rws "at" ws point ws "size" ws dims | "landing" rws "at" ws point ws "size" ws dims ( ws "winders" ws expr )?`,

@@ -2670,8 +2670,8 @@ wall.
 ### Vertical circulation — `stair`, `elevator`, `escalator` (v1.21)
 
 ```
-stair     [id=<id>] at (x,y) size <w>x<h> dir up|down [width <mm>]
-stair     [id=<id>] dir up|down width <mm> { flight … landing … flight … }
+stair     [id=<id>] at (x,y) size <w>x<h> dir up|down [width <mm>] [rail <sides>]
+stair     [id=<id>] dir up|down width <mm> [rail <sides>] { flight … landing … flight … }
 elevator  [id=<id>] at (x,y) size <w>x<h>
 escalator [id=<id>] at (x,y) size <w>x<h> dir up|down
 ```
@@ -2713,6 +2713,23 @@ was authored with, and a mirrored stair's break line is drawn mirrored.
 footprint's cross-axis extent, and may not exceed it
 ([`E_STAIR_WIDTH`](error-codes.md#e_stair_width)). A straight stair draws **one flight**: a
 narrower `width` centres the flight band in the footprint and leaves the remainder undrawn.
+
+**`rail` (stairs only)** says which sides may carry a balustrade in the 3D preview: `top`,
+`bottom`, `left`, `right`, `all` or `none`. They are the sides of the **page**, as on a
+`void`, not left and right as you climb:
+
+```arch static
+stair id=attic at (2500,1500) size 700x1700 dir up width 700 rail none
+stair id=attic at (2500,1500) size 700x1700 dir up width 700 rail left
+```
+
+The clause only takes a balustrade away; a side against a wall has none either way. A straight stair
+can name its two long sides, because the other two are where you step on and off
+([`E_STAIR_RAIL`](error-codes.md#e_stair_rail)); a turning stair can name any side. A `none` among the
+words wins, then an `all`. Write it on the storey the stair climbs from, on the statement's own line.
+**The plan does not change**: its stair symbol has no balustrade. `describe()` reports `rail`, `[]`
+for `none`, and nothing when it is not written. The railing round the hole above is the `void`'s own.
+Whether a stair may go without a balustrade is not something ArchLang checks.
 
 **A turning stair** is one `stair` of authored pieces:
 

@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**186 errors** · **129 warnings**
+**187 errors** · **129 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -164,6 +164,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`E_SITE_DUP`](#e_site_dup) | error | Two `site` blocks in one plan. |
 | [`E_SITE_NO_STREET`](#e_site_no_street) | error | A `site` block declares nothing. |
 | [`E_STAIR_PIECES`](#e_stair_pieces) | error | A stair's flights and landings do not make one stair. |
+| [`E_STAIR_RAIL`](#e_stair_rail) | error | A stair's `rail` clause names a side the flight is entered or left by. |
 | [`E_STAIR_WIDTH`](#e_stair_width) | error | Stair flight `width` is outside the footprint. |
 | [`E_STALE_SOURCE`](#e_stale_source) | error | The file is not the revision `--expected-hash` names. |
 | [`E_STEP_LIMIT`](#e_step_limit) | error | Evaluation did more work than any plan needs. |
@@ -3077,6 +3078,24 @@ stair id=s dir up width 1000 { flight at (0,1000) size 1000x1000 flight at (0,0)
 
 ```arch static
 stair id=s dir up width 1000 { flight at (0,2000) size 1000x1000 landing at (0,1000) size 1000x1000 flight at (0,0) size 1000x1000 }   # fixed: a landing between
+```
+
+## E_STAIR_RAIL
+
+*error* — A stair's `rail` clause names a side the flight is entered or left by.
+
+**Cause.** `rail` on a `stair` says which sides of the page may carry a balustrade in the 3D preview. A straight flight has two long sides; its other two are where you step on and off, so a railing there would close the stair. The flight runs along the footprint's long axis, and that decides which two are left.
+
+**Fix.** Name one of the two long sides, or write `all` or `none`: `left` and `right` on a footprint taller than it is wide, `top` and `bottom` on a wider one.
+
+```arch static
+stair id=s at (0,0) size 900x2600 dir up rail top   # error: entered or left across the top
+```
+
+**Fixed.**
+
+```arch static
+stair id=s at (0,0) size 900x2600 dir up rail left   # fixed: a long side
 ```
 
 ## E_STAIR_WIDTH

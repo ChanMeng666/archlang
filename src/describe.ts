@@ -676,7 +676,7 @@ function summarizeStorey(
     ...(v.kind === "elevator" ? {} : { dir: v.dir }),
     room: roomOfVertical(v, roomEls),
     bbox: rectOf(v),
-    ...(v.kind === "stair" ? { flight_width: v.width } : {}),
+    ...(v.kind === "stair" ? { flight_width: v.width, ...(v.rail ? { rail: [...v.rail] } : {}) } : {}),
     ...(isBlockStair(v) ? blockStairFacts(v) : {}),
   }));
 
