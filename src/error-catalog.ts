@@ -106,8 +106,8 @@ export const ERROR_CODES: readonly string[] = /* @__PURE__ */ Object.keys(ERROR_
 
 /** Render a catalog entry as a plain-text block for `arch explain`, or null. */
 export function explain(code: string): string | null {
-  const e = ERROR_CATALOG[code];
-  if (!e) return null;
+  if (!Object.hasOwn(ERROR_CATALOG, code)) return null;
+  const e = ERROR_CATALOG[code]!;
   return [
     `${e.code}  (${e.severity})`,
     `  ${e.message}`,
