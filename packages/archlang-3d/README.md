@@ -202,6 +202,16 @@ hide and show with the roof. The frame's size is a default (`roof-window-frame-d
 lining below the window is not modelled. The replay page shows the opening and its frame without
 the glass. Sections and elevations leave roof windows out, as they do sloped roofs.
 
+A window is left out, and the roof stays closed where it was, in these cases. Each has a row in the ledger
+(`roof-window-omitted`, with the reason) unless another rule is named:
+
+- its frame would leave no glass between the members;
+- it overlaps a window the plan writes earlier; when that one gives way to a chimney, this one is built;
+- a chimney passes through it, or ends inside the roof there;
+- the roof could not be cut within the limit on that work: then the whole roof stays closed;
+- it reaches past a wing's eaves line or a valley (`roof-window-under-wing-omitted`);
+- it is marked `status demolish` (`roof-window-demolish-omitted`), or its roof is.
+
 The roof plan, section and elevation leave out roofs marked `status demolish` and their skylights.
 Each sheet and stderr report the omission once. The JSON ledger lists each omitted roof separately.
 A `roof_window` marked `status demolish` in a roof that stays is left out of the 3D preview, the GLB and

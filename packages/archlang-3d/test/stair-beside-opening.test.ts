@@ -164,3 +164,98 @@ describe("a flight along a wall with an opening", () => {
     ]);
   });
 });
+
+describe("a wall beside the climb, by where it ends (card RM9.440)", () => {
+  /** A wall 100 thick on the open side of the flight, its middle tread 1405 mm up. */
+  const low = (y0: number, y1: number, height: number | string, what = "", stair = STEPS) =>
+    built(plan(`wall id=low partition thickness 100 ${height} { (1110,${y0}) (1110,${y1}) }\n${what}`, stair));
+  const RIGHT = "side(flight 1, right)";
+
+  it("a low wall the climb has passed is beside nothing, with an opening or without", () => {
+    for (const [height, read] of [
+      [1200, "open"],
+      [1400, "open"],
+      [1410, "wall"],
+      [1600, "wall"],
+    ] as const) {
+      expect(sides(low(900, 4600, `height ${height}`))[RIGHT], `${height}`).toBe(read);
+      const gap = `opening id=gap at (1110,${MIDDLE}) wall low width 1200 head 1000`;
+      expect(sides(low(900, 4600, `height ${height}`, gap))[RIGHT], `${height}, an opening`).toBe(read);
+    }
+  });
+
+  it("a wall whose written height is the storey's is beside the last treads too", () => {
+    // A landing leaves only the last treads of the flight on their own: the stretch is asked near the top.
+    const short = `stair id=steps dir up width 900 {
+      flight at (150,3000) size 900x1500
+      landing at (150,2100) size 900x900
+      flight at (150,1500) size 900x600
+    }`;
+    const window = "window id=w at (1110,1650) wall low width 700 sill 900 head 2200";
+    for (const height of ["", "height 2600", "height 2700"]) {
+      const m = low(900, 4600, height, window, short);
+      const last = m.assumptions.find((a) => a.field === "beside(w, flight 2, right)");
+      expect(last, height || "the storey's").toMatchObject({ value: { read_as: "wall" } });
+      expect(sides(m)["side(flight 2, right)"], height || "the storey's").toBe("wall");
+    }
+  });
+});
+
+describe("a wall the roof cuts, and a winder landing (card RM9.440)", () => {
+  /** The flight runs up under the slope; the wall beside it follows the roof, 934 mm high at its centre. */
+  const under = (what: string, t: number, eaves: number, mirror = false) => {
+    const x = (v: number) => (mirror ? 5000 - v : v);
+    return built(`plan "Under a slope" { units mm
+      level 1 "Ground floor" height 2600 {
+        wall id=shell exterior thickness ${t} { (0,0) (5000,0) (5000,7000) (0,7000) close }
+        room id=hall at (0,0) size 5000x7000
+        ${what.replace("@", `(${x(0)},3650) wall shell`)}
+        stair id=steps at (${mirror ? 4100 - t / 2 : t / 2},2000) size 900x3300 dir up width 900
+        roof overhang 400 wall shell ridge y pitch 40 eaves ${eaves}
+      }
+    }`);
+  };
+
+  it("where the roof has cut the wall below the tread nothing stands beside the climb, with an opening or without", () => {
+    for (const mirror of [false, true])
+      for (const t of [200, 300])
+        for (const [eaves, read] of [
+          [1000, "open"],
+          [1700, "wall"],
+        ] as const)
+          for (const what of [
+            "",
+            "opening id=o at @ width 900 head 1100",
+            "window id=o at @ width 900 sill 300 head 1100",
+          ])
+            expect(
+              sides(under(what, t, eaves, mirror))[mirror ? "side(flight 1, right)" : LEFT],
+              `${eaves}, ${t}, ${what}`,
+            ).toBe(read);
+  });
+
+  it("each tread of a winder landing is asked at its own height", () => {
+    const winder = (height: number, mirror: boolean) => {
+      const x = (v: number, w = 0) => (mirror ? 5000 - v - w : v);
+      return built(
+        plan(
+          `wall id=low partition thickness 200 height ${height} { (${x(900)},900) (${x(900)},2050) }`,
+          `stair id=steps dir up width 900 {
+            flight at (${x(1000, 900)},2000) size 900x2400
+            landing at (${x(1000, 900)},1100) size 900x900 winders 3
+            flight at (${x(1900, 1500)},1100) size 1500x900
+          }`,
+        ),
+      );
+    };
+    for (const mirror of [false, true]) {
+      const side = `side(landing 1, ${mirror ? "right" : "left"})`;
+      const [over, part, low] = [2100, 1500, 1200].map((h) => winder(h, mirror)) as [Mesh3D, Mesh3D, Mesh3D];
+      expect([over, part, low].map((m) => sides(m)[side])).toEqual(["wall", "open", "open"]);
+      const count = (m: Mesh3D) => rails(m)?.length as number;
+      // A wall between the first tread's height and the second's leaves the rail to the second alone.
+      expect(count(part)).toBeGreaterThan(count(over));
+      expect(count(low)).toBeGreaterThan(count(part));
+    }
+  });
+});

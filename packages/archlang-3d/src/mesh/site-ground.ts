@@ -16,7 +16,7 @@ import { GROUND_PLANE } from "../materials.js";
 import { buried } from "../scene3d/ground.js";
 import { overlapArea } from "../scene3d/overlap.js";
 import type { Level, Polygon, Pt, Stair, StairFlight, Um } from "../scene3d/types.js";
-import { prism, rect, where } from "./extrude.js";
+import { prism, rect } from "./extrude.js";
 import { coveredBy, cutUnder, planArea, slabRegion } from "./slab.js";
 import { staysAtFloor } from "./steps.js";
 import type { Sloped, TerrainField } from "./terrain.js";
@@ -33,14 +33,67 @@ const PAST_STAIR_UM = 50_000;
 export const plateOf = (lv: Level): Polygon[] =>
   slabRegion(lv.footprint, lv.floors, []).map((r): Polygon => ({ outer: r.outer }));
 
-function onOutline(p: Pt, ring: readonly Pt[]): boolean {
-  return ring.some((a, i) => {
-    const b = ring[(i + 1) % ring.length] as Pt;
-    const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
-    const len2 = dx * dx + dy * dy;
-    const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2));
-    return Math.hypot(a[0] + dx * t - p[0], a[1] + dy * t - p[1]) <= ON_UM;
-  });
+function onSide(p: Pt, a: Pt, b: Pt): boolean {
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+  const len2 = dx * dx + dy * dy;
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2));
+  return Math.hypot(a[0] + dx * t - p[0], a[1] + dy * t - p[1]) <= ON_UM;
+}
+
+/** The sides of an outline by their place along one axis: those that can matter to a point are in its bin. */
+interface Bins {
+  from: number;
+  step: number;
+  bins: Array<ReadonlyArray<readonly [Pt, Pt]>>;
+}
+/** The bins hold each side this many times on average at the most. */
+const BIN_SHARE = 8;
+
+/** `ring`'s sides in as many bins along axis `k` as it has corners, or fewer where long sides would fill them. */
+function binned(ring: readonly Pt[], k: 0 | 1): Bins {
+  const sides = ring.map((a, i) => [a, ring[(i + 1) % ring.length] as Pt] as const);
+  let [lo, hi] = [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+  for (const q of ring) [lo, hi] = [Math.min(lo, q[k]), Math.max(hi, q[k])];
+  // A point this much past a side is still on it.
+  const [from, to] = [lo - 2 * ON_UM, hi + 2 * ON_UM];
+  for (let n = ring.length; ; n = Math.ceil(n / 2)) {
+    const step = (to - from) / n;
+    const at = (v: number): number => Math.max(0, Math.min(n - 1, Math.floor((v - from) / step)));
+    const spans = sides.map(([a, b]) => [
+      at(Math.min(a[k], b[k]) - 2 * ON_UM),
+      at(Math.max(a[k], b[k]) + 2 * ON_UM),
+    ]) as Array<[number, number]>;
+    if (n > 1 && spans.reduce((sum, [i, j]) => sum + j - i + 1, 0) > BIN_SHARE * ring.length) continue;
+    const bins = Array.from({ length: n }, (): Array<readonly [Pt, Pt]> => []);
+    spans.forEach(([i, j], s) => {
+      for (let m = i; m <= j; m++) bins[m]?.push(sides[s] as readonly [Pt, Pt]);
+    });
+    return { from, step, bins };
+  }
+}
+
+/**
+ * Whether a point is in an outline or on it (within {@link ON_UM}), for any number of points: a long fence over a deck of
+ * thousands of corners asks for thousands. Of the two axes the one with fewer sides beside the point is read.
+ */
+export function onSurface(ring: readonly Pt[]): (p: Pt, read?: (sides: number) => void) => boolean {
+  const axes = [binned(ring, 0), binned(ring, 1)] as const;
+  return (p, read) => {
+    const near = axes.map(({ from, step, bins }, k) => bins[Math.floor(((p[k] as number) - from) / step)] ?? []);
+    const k = (near[0] as readonly unknown[]).length <= (near[1] as readonly unknown[]).length ? 0 : 1;
+    const sides = near[k] as ReadonlyArray<readonly [Pt, Pt]>;
+    read?.(sides.length);
+    let within = false;
+    for (const [a, b] of sides) {
+      if (onSide(p, a, b)) return true;
+      // Across the axis, along the other.
+      if (a[k] > p[k] === b[k] > p[k]) continue;
+      const j = 1 - k;
+      const met = (((b[j] as number) - (a[j] as number)) * (p[k] - a[k])) / (b[k] - a[k]) + (a[j] as number);
+      if ((p[j] as number) < met) within = !within;
+    }
+    return within;
+  };
 }
 
 /**
@@ -137,9 +190,14 @@ export function storeyGround(
     else if (cut.clear.length > 0) parts.set(o.id, cut);
   }
   const raised = lv.outdoor.filter((o) => staysAtFloor(o) || uncut.has(o.id)).map((o) => o.polygon);
+  const surfaces = new Map<Polygon, ReturnType<typeof onSurface>>();
   const outdoors = (p: Pt): boolean =>
     // On a deck's edge is on the deck; on the building's is beside it.
-    !raised.some((q) => onOutline(p, q.outer) || where(p, q.outer) === true) && !inside(p, building);
+    !raised.some((q) => {
+      const on = surfaces.get(q) ?? onSurface(q.outer);
+      surfaces.set(q, on);
+      return on(p);
+    }) && !inside(p, building);
   const at = (p: Pt): boolean => (z !== undefined || land?.under(p) !== undefined) && outdoors(p);
   const past = (p: Pt): boolean => land !== undefined && land.under(p) === undefined && outdoors(p);
   const flat = z ?? lv.elevation;

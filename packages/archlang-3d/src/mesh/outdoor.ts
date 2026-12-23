@@ -201,8 +201,9 @@ export function fencePieces(
     out.push({ z: [0, height], ...upright(p.at, box(p.at, p.run, profile.post * MM, profile.post * MM)) });
   for (const [a, b] of fenceRuns(f).runs) {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const stretches = standing?.stretches(a, b) ?? [{ a, b, foot: undefined }];
     for (const [depth, z0, z1] of profile.rails)
-      for (const s of standing?.stretches(a, b) ?? [{ a, b, foot: undefined }])
+      for (const s of stretches)
         out.push({
           poly: slab2d(s.a, s.b, depth * MM),
           z: [Math.min(z0, height), Math.min(z1, height)],
