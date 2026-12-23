@@ -40,7 +40,6 @@ import {
   CELL_WALK_READS,
   cellsFilled,
   costedOverlapIndex,
-  fillReads,
   type GridBox,
   GridIndex,
 } from "../../src/geometry/grid-index.js";
@@ -48,9 +47,7 @@ import { RING_READS_PER_STEP } from "../../src/geometry/polygon.js";
 import type { BBox } from "../../src/geometry/rect.js";
 import type { ResolvedPlan, RRoom } from "../../src/ir.js";
 import { drawStorey, meterDraw, storeyDrawn } from "../../src/draw-meter.js";
-import { arcSteps, type Arc } from "../../src/geometry/arc.js";
-import { edgeLines } from "../../src/label-fit.js";
-import { BoxSums, type LabelGroup, meanExtent, relocateLabels, wallBands } from "../../src/label-placement.js";
+import { BoxSums, type LabelGroup, relocateLabels } from "../../src/label-placement.js";
 import type { RenderSizes, SceneNode } from "../../src/scene.js";
 import { buildLintContext } from "../../src/lint/context.js";
 import { BOUNDARY_EDGE_PAIR_READS, boundaryNoWall } from "../../src/lint/rules/enclosure.js";
@@ -206,7 +203,7 @@ interface GridInternals {
  * Observe every {@link GridIndex}'s work until the returned function restores it, each piece recorded
  * through `work` at the cost its charge pays for, in reads times `unit` (1 for a meter paid in reads,
  * `1 / RING_READS_PER_STEP` for one paid in steps):
- *  - an insert: `fill` of its box, {@link fillReads} (the cells and columns it fills) unless given;
+ *  - an insert: {@link CELL_FILL_READS} a cell it fills ({@link cellsFilled});
  *  - a query off the fallback (`forEach`, `forEachBucket`): {@link CELL_WALK_READS} a cell of its range;
  *  - on the fallback, as `populated` reads it: the column keys (3 a key priced, 1 unpriced); their sort
  *    (priced, 3 a comparison of `c·⌈log2 c⌉`); each column in range (priced, 120 and 3 a row key;
@@ -222,7 +219,6 @@ export function observeGridIndex(
   work: (what: string, cost: number) => void,
   unit = 1,
   onSort?: (length: number) => void,
-  fill: (box: GridBox, cellSize: number) => number = fillReads,
 ): () => void {
   const proto = GridIndex.prototype;
   const { insert, forEach, forEachBucket } = proto;
@@ -232,7 +228,7 @@ export function observeGridIndex(
   const lg = (c: number): number => Math.ceil(Math.log2(c || 1));
 
   proto.insert = function (this: GridIndex<unknown>, box: GridBox, item: unknown) {
-    work("insert", fill(box, this.cellSize) * unit);
+    work("insert", cellsFilled(box, this.cellSize) * CELL_FILL_READS * unit);
     insert.call(this, box, item);
   };
   const query = <F extends (...a: never[]) => void>(real: F, entries: boolean): F =>
@@ -284,9 +280,6 @@ export function observeGridIndex(
   };
 }
 
-/** An insert as `costedOverlapIndex` pays for it: its cells, not its columns. */
-const cellReads = (box: GridBox, cellSize: number): number => cellsFilled(box, cellSize) * CELL_FILL_READS;
-
 /** `c·⌈log2 c⌉`, the comparisons the meters count for a sort of `c` items. */
 const comparisons = (c: number): number => (c > 1 ? c * Math.ceil(Math.log2(c)) : 0);
 
@@ -305,7 +298,7 @@ export const OVERLAP_BOXES: readonly GridBox[] = [
 export function overlapIndexEntries(q: GridBox, boxes: readonly GridBox[] = OVERLAP_BOXES): Entry[] {
   const ledger = new Ledger();
   let phase = "extent sort";
-  const restore = observeGridIndex(ledger.work, 1, (c) => ledger.work(phase, c + comparisons(c)), cellReads);
+  const restore = observeGridIndex(ledger.work, 1, (c) => ledger.work(phase, c + comparisons(c)));
   try {
     const query = costedOverlapIndex(boxes, ledger.pay);
     phase = "match sort";
@@ -400,14 +393,9 @@ export function boundaryEntries(src: string): { entries: Entry[]; warnings: numb
   };
   // Between the candidates' first read and the first pair's shared runs, the only sorts are the two
   // indices' sorts of their extents, each paid with its reads (`n + c·⌈log2 c⌉`).
-  const restore = observeGridIndex(
-    ledger.work,
-    unit,
-    (c) => {
-      if (building) ledger.work("extent sort", (c + comparisons(c)) * unit);
-    },
-    cellReads,
-  );
+  const restore = observeGridIndex(ledger.work, unit, (c) => {
+    if (building) ledger.work("extent sort", (c + comparisons(c)) * unit);
+  });
   try {
     const out = boundaryNoWall.check(ctx);
     return { entries: ledger.entries, warnings: out.length };
@@ -499,7 +487,7 @@ export function unpricedFallbackEntries(): Entry[] {
     for (let i = 0; i < 12; i++) {
       const x = (i % 4) * 100;
       const y = Math.floor(i / 4) * 100;
-      ledger.pay(fillReads({ minX: x, minY: y, maxX: x + 50, maxY: y + 50 }, 100));
+      ledger.pay(CELL_FILL_READS);
       g.insert({ minX: x, minY: y, maxX: x + 50, maxY: y + 50 }, i);
     }
     const all: GridBox = { minX: -1e5, minY: -1e5, maxX: 1e5, maxY: 1e5 };
@@ -513,100 +501,24 @@ export function unpricedFallbackEntries(): Entry[] {
   return ledger.entries;
 }
 
-/** The reads a piece of a wall banded and a stroke of a label's line spans are charged (`BAND_READS`,
- *  `src/label-placement.ts`; `SPAN_READS`, `src/label-fit.ts`). */
-const BAND_READS = 100;
-const SPAN_READS = 50;
-
-/** `o` with the first read of its property `key` recorded through `first`. */
-function firstRead<T extends object>(o: T, key: keyof T, first: () => void): T {
-  const value = o[key];
-  let read = false;
-  return Object.defineProperty({ ...o }, key, {
-    enumerable: true,
-    get() {
-      if (!read) first();
-      read = true;
-      return value;
-    },
-  });
-}
-
 /**
- * Record the first `for … of` over each array of boxes as the read `meanExtent` makes of it (a read a box),
- * until the returned function restores it. The relocation's other loops over the same lists come later.
+ * The room-label relocation's first loop over its groups (`relocateLabels`, card RM9.184), a read a group,
+ * its charges read off the drawing's meter: one room label on an empty floor.
  */
-function observeMeanExtent(work: (what: string, cost: number) => void): () => void {
-  const iterate = Array.prototype[Symbol.iterator];
-  const seen = new WeakSet<object>();
-  Array.prototype[Symbol.iterator] = function <T>(this: T[]) {
-    const b = this[0] as Partial<BBox> | undefined;
-    if (typeof b === "object" && b !== null && "w" in b && "h" in b && !seen.has(this)) {
-      seen.add(this);
-      work("mean extent", this.length);
-    }
-    return iterate.call(this) as ReturnType<typeof iterate>;
-  } as typeof iterate;
-  return () => {
-    Array.prototype[Symbol.iterator] = iterate;
-  };
-}
-
-/** `n` straight walls a metre apart and a quarter arc, the first read of each one's thickness, and of the
- *  arc's own first point, recorded: what `wallBands` does once it has paid for the wall, or for the arc. */
-function bandedWalls(n: number, work: (what: string, cost: number) => void): ResolvedPlan {
-  const wall = (points: { x: number; y: number }[], arcs?: Arc[]) =>
-    firstRead({ id: "w", kind: "wall", points, thickness: 100, closed: false, arcs }, "thickness", () =>
-      work("wall banded", points.length * BAND_READS),
-    );
-  const [a, b] = [
-    { x: 5000, y: 0 },
-    { x: 0, y: 5000 },
-  ];
-  const arc = { center: { x: 0, y: 0 }, r: 5000, a, b, start: 0, sweep: Math.PI / 2 } as Arc;
-  const watched = firstRead(arc, "a", () => work("arc banded", arcSteps(arc) * BAND_READS));
-  const walls = Array.from({ length: n }, (_, i) =>
-    wall([
-      { x: i * 1000, y: 0 },
-      { x: i * 1000, y: 900 },
-    ]),
-  );
-  return { walls: [...walls, wall([a, b], [watched])], elements: [] } as unknown as ResolvedPlan;
-}
-
-/** `wallBands` and `meanExtent` (card RM9.184) given a `pay`: each wall, each arc and the boxes' read. */
-export function setupEntries(): Entry[] {
-  const ledger = new Ledger();
-  const restore = observeMeanExtent(ledger.work);
-  try {
-    const bands = wallBands(bandedWalls(3, ledger.work), 10, ledger.pay);
-    ledger.fence();
-    meanExtent(bands, ledger.pay);
-  } finally {
-    restore();
-  }
-  return ledger.entries;
-}
-
-/**
- * The room-label relocation's setup (`relocateLabels`, card RM9.184) over twelve walls and an arc and one
- * room label clear of them, its charges read off the drawing's meter: the groups read (their first loop, a
- * read a group), each wall banded, and the read `meanExtent` makes of the obstacles.
- */
-export function relocationSetupEntries(): Entry[] {
+export function relocationGroupEntries(): Entry[] {
   const ledger = new Ledger(() => storeyDrawn()![3]!);
   const node = {
     layer: "labels",
-    prim: { t: "text", at: { x: 50_000, y: 50_000 }, value: "A", size: 200, anchor: "middle" },
+    prim: { t: "text", at: { x: 5000, y: 5000 }, value: "A", size: 200, anchor: "middle" },
     paint: {},
   } as unknown as SceneNode;
   const ring = [
-    { x: 40_000, y: 40_000 },
-    { x: 60_000, y: 40_000 },
-    { x: 60_000, y: 60_000 },
-    { x: 40_000, y: 60_000 },
+    { x: 0, y: 0 },
+    { x: 10_000, y: 0 },
+    { x: 10_000, y: 10_000 },
+    { x: 0, y: 10_000 },
   ];
-  const groups: LabelGroup[] = [{ ring, anchor: { x: 50_000, y: 50_000 }, fixed: false, from: 0, to: 1 }];
+  const groups: LabelGroup[] = [{ ring, anchor: { x: 5000, y: 5000 }, fixed: false, from: 0, to: 1 }];
   let first = true;
   Object.defineProperty(groups, Symbol.iterator, {
     configurable: true,
@@ -616,50 +528,10 @@ export function relocationSetupEntries(): Entry[] {
       return Array.prototype[Symbol.iterator].call(this);
     },
   });
-  const restore = observeMeanExtent(ledger.work);
-  try {
-    meterDraw(() => {
-      drawStorey();
-      relocateLabels([node], groups, bandedWalls(12, ledger.work), { roomFont: 200 } as RenderSizes);
-    });
-  } finally {
-    restore();
-  }
+  const ir = { walls: [], elements: [] } as unknown as ResolvedPlan;
+  meterDraw(() => {
+    drawStorey();
+    relocateLabels([node], groups, ir, { roomFont: 200 } as RenderSizes);
+  });
   return ledger.entries;
-}
-
-/**
- * A labelled surface's edge lines (`edgeLines` and its `strokeLines`, `src/label-fit.ts`; card RM9.184), a ring
- * of six edges, built and then asked for the lines near a box: the strokes boxed (from the ring's first
- * coordinate read), the read `meanExtent` makes of them, and the grid's own work
- * ({@link observeGridIndex}). `before` is what the drawing's meter counted before the lines were asked.
- */
-export function edgeLineEntries(): { entries: Entry[]; before: number; near: number } {
-  const ledger = new Ledger(() => storeyDrawn()![3]!);
-  const pts = [
-    [0, 0],
-    [4000, 0],
-    [4000, 2000],
-    [2000, 2000],
-    [2000, 4000],
-    [0, 4000],
-  ].map(([x, y]) => ({ x: x!, y: y! }));
-  pts[0] = firstRead(pts[0]!, "x", () => ledger.work("strokes boxed", pts.length * SPAN_READS));
-  const nodes = [{ prim: { t: "polygon", pts }, paint: { stroke: "#000" } }] as unknown as SceneNode[];
-  let before = -1;
-  let near = 0;
-  const unwatch = observeMeanExtent(ledger.work);
-  const restore = observeGridIndex(ledger.work);
-  try {
-    meterDraw(() => {
-      drawStorey();
-      const lines = edgeLines(nodes, 0, 1)!;
-      before = storeyDrawn()![3]!;
-      near = lines.near({ x: 100, y: -10, w: 500, h: 20 }).length;
-    });
-  } finally {
-    restore();
-    unwatch();
-  }
-  return { entries: ledger.entries, before, near };
 }

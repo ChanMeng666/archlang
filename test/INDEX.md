@@ -791,7 +791,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/helpers/block-stair-winders-law.ts` — imports `test/tables/block-stair-plans.ts`.
 - `test/helpers/byte-identity-digest.ts` — imports `test/helpers/byte-identity-payload.ts`.
 - `test/helpers/byte-identity-payload.ts` — imports `src/index.ts`, `src/world.ts`.
-- `test/helpers/charge-order.ts` — imports `src/analyze.ts`, `src/draw-meter.ts`, `src/expr.ts`, `src/geometry/arc.ts`, `src/geometry/grid-index.ts`, `src/geometry/polygon.ts`, `src/geometry/rect.ts`, `src/ir.ts`, `src/label-fit.ts`, `src/label-placement.ts`, `src/lint/context.ts`, `src/lint/rules/enclosure.ts`, `src/lint/rules/index.ts`, `src/lint/ruleset.ts`, `src/lint/storeys.ts`, `src/scene.ts`.
+- `test/helpers/charge-order.ts` — imports `src/analyze.ts`, `src/draw-meter.ts`, `src/expr.ts`, `src/geometry/grid-index.ts`, `src/geometry/polygon.ts`, `src/geometry/rect.ts`, `src/ir.ts`, `src/label-placement.ts`, `src/lint/context.ts`, `src/lint/rules/enclosure.ts`, `src/lint/rules/index.ts`, `src/lint/ruleset.ts`, `src/lint/storeys.ts`, `src/scene.ts`.
 - `test/helpers/clause-order-law.ts` — imports `src/world.ts`, `test/helpers/byte-identity-digest.ts`.
 - `test/helpers/cli.ts` — imports `src/cli/io.ts`, `src/cli/run.ts`.
 - `test/helpers/d4-oracle.ts` — imports `src/analyze.ts`, `src/analyze/circulation-overlay.ts`, `src/analyze/circulation.ts`, `src/ast.ts`, `src/describe.ts`, `src/diagnostics.ts`, `src/expr-source.ts`, `src/expr.ts`, `src/format.ts`, `src/frame.ts`, `src/index.ts`, `src/ir.ts`, `src/lint.ts`, `src/lint/context.ts`, `src/lint/roofs-above.ts`, `src/lint/storeys.ts`, `src/parser.ts`, `src/vertical.ts`, `test/helpers/corpus.ts`.

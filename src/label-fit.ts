@@ -128,7 +128,7 @@
 
 import type { Point } from "./ast.js";
 import { type DoorSwing, tangentDoorLeaves } from "./geometry.js";
-import { CELL_WALK_READS, fillReads, GridIndex, type GridBox } from "./geometry/grid-index.js";
+import { CELL_WALK_READS, GridIndex, type GridBox } from "./geometry/grid-index.js";
 import { chargeDraw } from "./draw-meter.js";
 import {
   clippedArea,
@@ -1519,10 +1519,6 @@ export function edgeLines(
   return strokeLines(spans, work);
 }
 
-/** Reads one stroke of {@link strokeLines}' spans is charged as it is boxed: 300 to 600 ns a span of
- *  one stroke, besides its grid cells. A count. */
-const SPAN_READS = 50;
-
 /**
  * Line spans as the label placer reads them, or `undefined` for none. `through` counts the spans that
  * run through a text as drawn: some stroke of the span read against the text's {@link chainReadBox}
@@ -1539,9 +1535,7 @@ const SPAN_READS = 50;
  * (`relocateLabels`, `src/label-placement.ts`), so each read is charged to its count on the drawing's
  * meter (`chargeDraw`, count 3; card RM9.152) before it is made: {@link CELL_WALK_READS} a cell the
  * read walks (or what the walk reports on the grid's fallback), and a span's strokes and one more for
- * each span handed to it. The build is charged too, on the first read that needs it (card RM9.184):
- * {@link SPAN_READS} a stroke, a read a span for the grid's cell, and each insert's {@link fillReads}
- * before it.
+ * each span handed to it.
  */
 function strokeLines(spans: readonly DimStroke[][], work?: CompileWork): ChainLines | undefined {
   if (spans.length === 0) return undefined;
@@ -1551,63 +1545,44 @@ function strokeLines(spans: readonly DimStroke[][], work?: CompileWork): ChainLi
     w: Math.abs(b.x - a.x),
     h: Math.abs(b.y - a.y),
   });
-  const pay = (reads: number): void => chargeDraw(3, reads);
-  // Built on the first read, inside the relocation, so its charges stop there as every other does.
-  const build = () => {
-    let strokeCount = 0;
-    pay(spans.length);
-    for (const strokes of spans) strokeCount += strokes.length;
-    pay(strokeCount * SPAN_READS);
-    const read = spans.map((strokes) => {
-      const box = emptyBox();
-      for (const st of strokes) {
-        grow(box, st.a);
-        grow(box, st.b);
-      }
-      const extents = strokes.map(extent);
-      return { strokes, box, near: { line: extents[0]!, strokes: extents } };
-    });
-    const index = new GridIndex<number>(
-      meanExtent(
-        read.map(({ box: b }) => ({ x: b.minX, y: b.minY, w: b.maxX - b.minX, h: b.maxY - b.minY })),
-        pay,
-      ),
-      true,
-    );
-    for (let i = 0; i < read.length; i++) {
-      pay(fillReads(read[i]!.box, index.cellSize));
-      index.insert(read[i]!.box, i);
+  const read = spans.map((strokes) => {
+    const box = emptyBox();
+    for (const st of strokes) {
+      grow(box, st.a);
+      grow(box, st.b);
     }
-    return { read, index };
-  };
-  let built: ReturnType<typeof build> | undefined;
+    const extents = strokes.map(extent);
+    return { strokes, box, near: { line: extents[0]!, strokes: extents } };
+  });
+  const index = new GridIndex<number>(
+    meanExtent(read.map(({ box: b }) => ({ x: b.minX, y: b.minY, w: b.maxX - b.minX, h: b.maxY - b.minY }))),
+  );
+  for (let i = 0; i < read.length; i++) index.insert(read[i]!.box, i);
   const apart = (a: Box, b: Box): boolean => a.maxX < b.minX || b.maxX < a.minX || a.maxY < b.minY || b.maxY < a.minY;
   const finite = (b: Box): boolean =>
     Number.isFinite(b.minX) && Number.isFinite(b.minY) && Number.isFinite(b.maxX) && Number.isFinite(b.maxY);
   /** `seen[i] === stamp` once span `i` is handed to this read. */
-  const seen = new Int32Array(spans.length);
+  const seen = new Int32Array(read.length);
   let stamp = 0;
   /** Hands `take` each span in the cells `q` touches once (every span for a box the grid cannot hold). */
   const visit = (q: Box, take: (i: number) => void): void => {
-    built ??= build();
-    const { read, index } = built;
     if (stamp === 0x7fffffff) {
       seen.fill(0);
       stamp = 0;
     }
     const mine = ++stamp;
     const hand = (i: number): void => {
-      pay(1);
+      chargeDraw(3, 1);
       if (seen[i] === mine) return;
       seen[i] = mine;
       if (work) work.labelChainReads++;
-      pay(read[i]!.strokes.length);
+      chargeDraw(3, read[i]!.strokes.length);
       take(i);
     };
     if (finite(q)) {
-      if (!index.takesFallback(q)) pay(index.rangeCells(q) * CELL_WALK_READS);
-      pay(index.overflowSize);
-      index.forEach(q, hand, pay);
+      if (!index.takesFallback(q)) chargeDraw(3, index.rangeCells(q) * CELL_WALK_READS);
+      chargeDraw(3, index.overflowSize);
+      index.forEach(q, hand, (reads) => chargeDraw(3, reads));
     } else for (let i = 0; i < read.length; i++) hand(i);
   };
   return {
@@ -1615,7 +1590,7 @@ function strokeLines(spans: readonly DimStroke[][], work?: CompileWork): ChainLi
       const t = chainReadBox(prim);
       let n = 0;
       visit(t.box, (i) => {
-        const s = built!.read[i]!;
+        const s = read[i]!;
         if (!apart(s.box, t.box) && strokesEnter(s.strokes, t.rect)) n++;
       });
       return n;
@@ -1624,9 +1599,9 @@ function strokeLines(spans: readonly DimStroke[][], work?: CompileWork): ChainLi
       const q: Box = { minX: b.x, minY: b.y, maxX: b.x + b.w, maxY: b.y + b.h };
       const hit: number[] = [];
       visit(q, (i) => {
-        if (!apart(built!.read[i]!.box, q)) hit.push(i);
+        if (!apart(read[i]!.box, q)) hit.push(i);
       });
-      return hit.sort((p, r) => p - r).map((i) => built!.read[i]!.near);
+      return hit.sort((p, r) => p - r).map((i) => read[i]!.near);
     },
   };
 }

@@ -10,7 +10,6 @@ import {
   CELL_FILL_READS,
   CELL_WALK_READS,
   costedOverlapIndex,
-  fillReads,
   GridIndex,
   MAX_CELLS_PER_BOX,
   overflows,
@@ -485,15 +484,6 @@ describe("costedOverlapIndex pays each cell a query walks", () => {
     expect(query({ minX: 0, minY: 0, maxX: 450, maxY: 50 })).toEqual([0, 1]);
     expect(pays).toEqual([5 * CELL_WALK_READS, 0, 16, 4]);
     expect(CELL_WALK_READS).toBe(18);
-  });
-
-  // Card RM9.183: a one-row box fills a column a cell, each a map of its own, so columns are paid for too.
-  it("fillReads pays the columns a box fills besides its cells, and one entry for an overflow box", () => {
-    expect(fillReads({ minX: 0, minY: 0, maxX: 999, maxY: 50 }, 100)).toBe(10 * CELL_FILL_READS + 10 * 36);
-    expect(fillReads({ minX: 0, minY: 0, maxX: 50, maxY: 999 }, 100)).toBe(10 * CELL_FILL_READS + 36);
-    expect(fillReads({ minX: 0, minY: 0, maxX: 1e12, maxY: 50 }, 100)).toBe(CELL_FILL_READS);
-    expect(fillReads({ minX: 500, minY: 0, maxX: 10, maxY: 10 }, 100)).toBe(0);
-    expect(fillReads({ minX: Number.NaN, minY: 0, maxX: 10, maxY: 10 }, 100)).toBe(CELL_FILL_READS);
   });
 
   // Card RM9.148: on the fallback the costed index prices what it reads before it reads it: each column

@@ -12,8 +12,8 @@
  * The plant: each claimed kind of work, at its first site, with the charge right before it moved to right
  * after it, must turn the ledger red. A site where the credit already carried covers the work cannot show
  * a late charge, which is why only the first site is claimed where later ones carry credit, and why
- * `BoxSums`' query claims start after its first sum, whose own credit carries. `W_BOUNDARY_NO_WALL` charges a pair before it builds the candidates inside the pair's
- * work; the ledger holds that credit while they are built, so they pay for themselves.
+ * `BoxSums`' query claims start after its first sum, whose own credit carries. `W_BOUNDARY_NO_WALL`
+ * charges a pair before it builds the candidates inside the pair's work; the ledger holds that credit while they are built, so they pay for themselves.
  */
 
 import { describe, expect, it } from "vitest";
@@ -21,15 +21,13 @@ import {
   boundaryEntries,
   boxSumsEntries,
   chargedAfter,
-  edgeLineEntries,
   type Entry,
   firstSitesRed,
   firstUnpaid,
   OVERLAP_BOXES,
   overlapIndexEntries,
   plantSites,
-  relocationSetupEntries,
-  setupEntries,
+  relocationGroupEntries,
   unpricedFallbackEntries,
 } from "./helpers/charge-order.js";
 
@@ -117,7 +115,7 @@ describe("BoxSums charges the room-label relocation's reads before it makes them
     const entries = boxSumsEntries();
     expect(firstUnpaid(entries)).toBeUndefined();
     expect(firstSitesRed(entries, ["push", "box count", "insert"])).toEqual(red(["push", "box count", "insert"]));
-    const kinds = ["walk", "hit sort", "column keys", "column sort", "column", "rows"];
+    const kinds = ["walk", "hit sort", "column keys", "column"];
     expect(
       firstSitesRed(
         entries,
@@ -141,29 +139,10 @@ describe("the joinery split's fallback charges its keys before it reads them, an
   });
 });
 
-describe("the room-label relocation charges its setup before it (RM9.184)", () => {
-  it("wallBands each wall and each arc, meanExtent its boxes", () => {
-    const entries = setupEntries();
+describe("the room-label relocation charges its groups before it reads them (RM9.184)", () => {
+  it("relocateLabels' first loop over its groups, off the drawing's meter", () => {
+    const entries = relocationGroupEntries();
     expect(firstUnpaid(entries)).toBeUndefined();
-    const kinds = ["wall banded", "arc banded", "mean extent"];
-    expect(firstSitesRed(entries, kinds)).toEqual(red(kinds));
-  });
-
-  it("relocateLabels: its groups, the walls' bands and the obstacles' extents, off the drawing's meter", () => {
-    const entries = relocationSetupEntries();
-    expect(firstUnpaid(entries)).toBeUndefined();
-    const kinds = ["groups", "wall banded", "arc banded", "mean extent"];
-    expect(firstSitesRed(entries, kinds)).toEqual(red(kinds));
-  });
-
-  it("a surface's edge lines: nothing until they are read, then the strokes, the extents, each insert and the walk", () => {
-    const { entries, before, near } = edgeLineEntries();
-    // Built outside the relocation a charge past the cap would escape it, so nothing is charged there.
-    expect(before).toBe(0);
-    expect(near).toBe(1);
-    expect(firstUnpaid(entries)).toBeUndefined();
-    // The read a span paid to count the strokes carries, and covers the extents' read: no claim on that one.
-    const kinds = ["strokes boxed", "insert", "walk"];
-    expect(firstSitesRed(entries, kinds)).toEqual(red(kinds));
+    expect(firstSitesRed(entries, ["groups"])).toEqual(red(["groups"]));
   });
 });

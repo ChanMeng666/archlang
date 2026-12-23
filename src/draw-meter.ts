@@ -113,8 +113,7 @@ export const MAX_JOINERY_SPLIT_WORK_TOTAL = 3_374_000;
  * `RING_READS_PER_STEP` a step, the rate its charges are calibrated to (about 1.5 s on one machine).
  * By the rule the other caps keep, ten times the corpus's largest storey, rounded up to thousands: a
  * living room 1.2 km long with 200 bedrooms under it (`comb(200)`, `test/drawing-meter.test.ts`),
- * 14,700,184 reads when measured (14,683,088 since card RM9.184 charged its setup and read the anchor's
- * box once, not twice). Past it `lint()`'s own drawing stops, and `compile()`'s relocation
+ * 14,700,184 reads when measured. Past it `lint()`'s own drawing stops, and `compile()`'s relocation
  * stops and draws on ({@link meterDraw}).
  */
 export const MAX_LABEL_WORK = 147_002_000;
