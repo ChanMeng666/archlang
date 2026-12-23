@@ -74,6 +74,8 @@
  *   (built there, once), else it is built from the storey below. The void above stays as the plan
  *   puts it. A stair on the top storey climbs that storey's height; a `dir down` stair on the lowest
  *   storey has nothing to climb from and is not built; both are ledgered;
+ * - roof window: the hole through its plane, a frame of four 40 mm members the slab's depth and a pane (`roofLight`,
+ *   `roof:<id>:frame` and `:glass`), hidden with the roof;
  * - roof: hidden (Q7, D3) until the viewer shows it. Declared planes are built where the plan puts
  *   them (card RM9.77, `roof.ts`): each a slab whose top is the declared plane, 150 mm thick measured
  *   vertically (`roof:<id>:plane-<i>`), with a board along its eaves (`roof:<id>:fascia`) and its
@@ -165,6 +167,8 @@ import {
   wallFollows,
   RoofCuts,
   roofField,
+  isRoofWindow,
+  roofLight,
   roofParts,
   thinStrip,
   type Underside,
@@ -726,6 +730,9 @@ class Chimneys extends Map<Roof["ring"], Chimney[]> {
   readonly cuts = new RoofCuts();
   /** The flat roofs' own allowance, so none of theirs is taken from the sloped ones. */
   readonly flat = new RoofCuts();
+  /** The roof windows' own too, and the holes they made, which a chimney's rebuild of the roof keeps. */
+  readonly lights = new RoofCuts();
+  readonly opened = new Map<Roof["ring"], Polygon[]>();
 }
 
 /** All walls have now been measured, including those on storeys above the roof's own.
@@ -755,12 +762,10 @@ function openRoofs(
             rule: "roof-chimney-closed",
           });
       if (!rings.length) continue;
-      const { parts, failed } = roofParts(
-        r,
-        lv.elevation,
-        chimneys.cuts,
-        rings.map((h) => h.plan),
-      );
+      const { parts, failed } = roofParts(r, lv.elevation, chimneys.cuts, [
+        ...(chimneys.opened.get(r.ring) ?? []),
+        ...rings.map((h) => h.plan),
+      ]);
       if (!failed) changed.set(`L${lv.level}/roof:${r.id}`, new Map(parts.map((p) => [p.part, p.shells])));
       for (const { level, wall } of rings)
         ledger.push({
@@ -773,7 +778,7 @@ function openRoofs(
         });
     }
   const keep = (n: MeshNode | LeftOut): boolean => {
-    if (n.kind !== "roof" || !n.part) return true;
+    if (n.kind !== "roof" || !n.part || isRoofWindow(n)) return true;
     const parts = changed.get(`L${n.level}/roof:${n.id}`);
     if (!parts) return true;
     const shells = parts.get(n.part);
@@ -1995,6 +2000,17 @@ function levelNodes(
     if (!flues.has(w.id)) flues.set(w.id, flue(w, lv, chimneys.flat));
     return flues.get(w.id);
   };
+  /** Ledgers a roof window the roof stays closed at. */
+  const unlit = (id: string, reason: string): void => {
+    ledger.push({
+      kind: "roof_window",
+      id,
+      field: `geometry(L${lv.level})`,
+      value: { omitted: reason },
+      provenance: "derived",
+      rule: "roof-window-omitted",
+    });
+  };
   /**
    * A flat roof's slab over `pieces` (card RM9.417). A wall that stands higher goes through it, and a closed
    * chimney that clears its whole thickness opens it along the chimney's outer face, as in a sloped roof.
@@ -2062,8 +2078,39 @@ function levelNodes(
       );
       return;
     }
-    const { parts, bare } = roofParts(r, e);
+    const lights = (lv.roofWindows ?? []).flatMap((w) => {
+      const plane = w.roof === r.id ? r.planes?.[w.plane] : undefined;
+      const light = plane && roofLight(plane, w.footprint, e, FRAME_WIDTH_MM * MM, GLASS_MM * MM);
+      if (plane && !light) unlit(w.id, "no glass between the frame's members");
+      return light ? [{ id: w.id, ...light }] : [];
+    });
+    const holes = lights.map((l) => l.opening);
+    const opened = holes.length ? roofParts(r, e, chimneys.lights, holes) : undefined;
+    if (opened?.failed) for (const l of lights) unlit(l.id, "the roof could not be cut there");
+    const lit = opened && !opened.failed;
+    if (lit) chimneys.opened.set(r.ring, holes);
+    const { parts, bare } = lit ? opened : roofParts(r, e);
     for (const p of parts) node("roof", r.id, i, p.shells, { form: r.form }, p.part);
+    for (const l of lit ? lights : []) {
+      // Of the roof's kind, so that whatever hides a roof hides its windows; `element` says what it is.
+      const extras = { form: r.form, element: "roof_window", roof: r.id };
+      node("roof", l.id, i, l.frame, extras, "frame");
+      node("roof", l.id, i, l.glass, extras, "glass");
+      if (defaulted.has("roof-window")) continue;
+      defaulted.add("roof-window");
+      ledger.push({
+        kind: "roof_window",
+        field: "frame_mm",
+        value: {
+          face: FRAME_WIDTH_MM,
+          depth_vertical: ROOF_BUILDUP_MM,
+          glass_vertical: GLASS_MM,
+          reveal: "not modelled",
+        },
+        provenance: "default",
+        rule: "roof-window-frame-default",
+      });
+    }
     if (bare > 0)
       ledger.push({
         kind: "roof",

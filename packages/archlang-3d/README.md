@@ -164,7 +164,13 @@ gutters and downpipes, tiles and membranes, rafters and purlins, dormers and par
 Scene3D v1 carries roof windows in the optional `levels[].roofWindows` array. Each entry has
 an `id`, the `roof` id on that level, a zero-based `plane` index into that roof's `planes`, and
 a `footprint` of four `[x, y]` plan points in integer micrometres. The array is absent on levels
-without roof windows. The 3D preview cuts no opening for a window.
+without roof windows.
+
+The 3D preview opens the roof at each `roof_window`, straight down through the slab, and sets a
+40 mm frame and a pane in the slope (`roof:<id>:frame` and `roof:<id>:glass` in the GLB). Both
+hide and show with the roof. The frame's size is a default (`roof-window-frame-default`), and the
+lining below the window is not modelled. The replay page shows the opening and its frame without
+the glass. Sections and elevations leave roof windows out, as they do sloped roofs.
 
 The roof plan, section and elevation leave out roofs marked `status demolish` and their skylights.
 Each sheet and stderr report the omission once. The JSON ledger lists each omitted roof separately.

@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- Each `roof_window` opens the roof in the 3D preview, with a 40 mm frame and a pane in the slope (#1608). The
+  GLB names them `roof:<id>:frame` and `roof:<id>:glass`. Both hide and show with the roof. The replay page
+  shows the opening and its frame without the glass. The frame's size is a default
+  (`roof-window-frame-default`); a window too small for it leaves the roof closed (`roof-window-omitted`).
+  A plan without a roof window builds the same Mesh3D and GLB as before.
+
 ### Fixed
 
 - A flat roof lies on the walls that carry it, no longer on the tallest wall of its storey (#2062). `roof
