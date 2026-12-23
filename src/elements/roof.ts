@@ -386,7 +386,6 @@ function planesOf(
   const inset = (d: number) => [R[0]! + d, R[1]! + d, R[2]! - d, R[3]! - d];
   const at = (c: number, b: number): Point => (ay ? { x: b, y: c } : { x: c, y: b });
   const out: RRoofSurface[] = [];
-  let lining: Pick<RRoof, "_lining"> | undefined;
   /** The patches over rectangle `P` (x0, y0, x1, y1) whose support faces are `B`'s, `z0` high there. */
   const sheet = (
     kind: RRoofSurface["kind"],
@@ -487,7 +486,6 @@ function planesOf(
       : (gable ? 0.5 : 1) * (ay ? I[3]! - I[1]! : I[2]! - I[0]!);
     // The lining's rise over run: its own `slope` (C7, exact as written), else the roof's.
     const k = lin ?? s;
-    lining = { _lining: { peak: h0 + k * run, slope: lin !== undefined } };
     if (lin !== undefined && !(lin > 0 && Number.isFinite(lin)))
       return diag(
         "E_ROOF_CEILING",
@@ -526,12 +524,12 @@ function planesOf(
         return diag("E_ROOF_CEILING", "has a `slope` that lifts the lining above the roof plane", sl.slopeSpan);
     }
     if (inside) {
-      const patches = liningPatches(inside, h0, k, flat);
-      if (!patches) return diag("E_ROOF_EDGES", "has a degenerate lining face", n.edges!.span);
-      out.push(...patches);
+      const lining = liningPatches(inside, h0, k, flat);
+      if (!lining) return diag("E_ROOF_EDGES", "has a degenerate lining face", n.edges!.span);
+      out.push(...lining);
     } else sheet("ceiling", I, I, h0, k, "inner-face", flat);
   }
-  return { surfaces: out, ...lining, ...(n.edges ? { edges: [...n.edges.words], hips } : {}) };
+  return n.edges ? { surfaces: out, edges: [...n.edges.words], hips } : { surfaces: out };
 }
 
 /** A notch bounded by verges can leave a concave face. Peel ears only until the rest is convex,

@@ -1815,11 +1815,11 @@ R311.7.2), `null` to turn it off. Only a library call sets another figure,
 `lint(source, { ruleset: { stairHeadroomMm: 1800 } })`: `archlang lint` takes a profile's figure and no other. Where
 the roof is below the limit everywhere inside the wall centrelines, no move under it helps: the message gives its
 greatest height there (a mono-pitch roof is higher still at its outer edge) and the hint asks for a higher roof
-instead, by the clauses that raise the surface that was read. With no declared lining those are the roof's `pitch`
-and `eaves`. A lining's top is its `flat` where it has one, and `flat` must stay below the lining's peak, so where
-that peak is too low as well the hint adds the clauses that lift it: `ceiling`, and `slope` where one is written,
-else `pitch`. Without a `flat` it names those alone. A lining must stay under the roof's outer planes, so they may
-have to rise too. The warning prints the head figure of `under_roof` (`describe --facts stairs`), the
+instead, by the clauses that shape the surface that was read. With no declared lining those are the roof's `pitch`
+and `eaves`. A lining is shaped by its `ceiling`, its `slope` (the roof's `pitch` where it writes none) and its `flat`
+where it has one, never by `eaves`. One of them alone may not be enough: a `flat` must stay below the lining's peak, and
+a higher one does nothing for a head whose edge is under the slope. A lining must also stay under the roof's outer
+planes. One that does not reach above the floor is not read until it does. The warning prints the head figure of `under_roof` (`describe --facts stairs`), the
 headroom there, which that fact caps at the storey's clear height; the rule judges the roof before the cap, so a
 low ceiling alone is the clear-height rules' to report. Under a roof 2553.20 mm over a stair's head, an attic
 2100 mm high under a 220 mm slab reads 1880 mm in `under_roof`, and no warning is given. Under a roof with no declared lining

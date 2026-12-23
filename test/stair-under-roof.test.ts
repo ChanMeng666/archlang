@@ -325,12 +325,14 @@ suite("a roof below the limit everywhere", () => {
   });
 });
 
-suite("the hint for a roof too low everywhere names the clauses that raise it, and no other", () => {
+suite("the hint for a roof too low everywhere names the clauses that shape the surface read", () => {
   const CLAUSES = ["pitch", "eaves", "ceiling", "slope", "flat"] as const;
-  /** The roof's clauses the hint asks to raise. */
-  const named = (d: Diagnostic): string[] => {
+  /** The roof's clauses the hint asks to raise; the roof's `pitch` only where it writes no `slope`. */
+  const named = (d: Diagnostic, roof: string): string[] => {
     const raise = /: raise (.*), or give this/.exec(d.hints![0]!)![1]!;
-    return CLAUSES.filter((c) => raise.includes(`\`${c}\``));
+    const own = "its `slope` (the roof's `pitch` where it writes none)";
+    const read = raise.replace(own, / slope /.test(roof) ? "`slope`" : "`pitch`");
+    return CLAUSES.filter((c) => read.includes(`\`${c}\``));
   };
   const highest = (d: Diagnostic): number => Number(/([\d.]+) mm at its highest there\.$/.exec(d.message)![1]);
   const low = (roof: string): Diagnostic => {
@@ -338,69 +340,111 @@ suite("the hint for a roof too low everywhere names the clauses that raise it, a
     return ofCodes(roofed(roof))[0]!;
   };
 
-  // Each written clause with a higher value the roof takes and the check still finds too low.
-  const FORMS: readonly [string, string, readonly string[], Readonly<Record<string, string>>][] = [
-    ["no lining", "ridge x pitch 35 eaves 1250", ["pitch", "eaves"], { pitch: "38", eaves: "1500" }],
-    ["no lining, a mono-pitch", "rise up pitch 23 eaves 1250", ["pitch", "eaves"], { pitch: "24", eaves: "1300" }],
-    [
-      "a lining with a flat",
-      "ridge x pitch 50 eaves 1250 ceiling 1100 flat 3000",
-      ["flat"],
-      { pitch: "60", eaves: "5000", ceiling: "1300", flat: "3500" },
-    ],
-    [
-      "a lining with a slope of its own and a flat",
-      "ridge x pitch 50 eaves 1250 ceiling 1100 slope 11/10 flat 3000",
-      ["flat"],
-      { pitch: "60", eaves: "1500", ceiling: "1300", slope: "23/20", flat: "3500" },
-    ],
-    [
-      "a lining parallel to the roof",
-      "ridge x pitch 35 eaves 1250 ceiling 1100",
-      ["pitch", "ceiling"],
-      { pitch: "38", eaves: "1500", ceiling: "1300" },
-    ],
-    [
-      "a lining with a slope of its own",
-      "ridge x pitch 50 eaves 1250 ceiling 1100 slope 7/10",
-      ["ceiling", "slope"],
-      { pitch: "60", eaves: "1500", ceiling: "1300", slope: "3/4" },
-    ],
-    [
-      "a lining whose own slope is the roof's",
-      "ridge x pitch 45 eaves 1250 ceiling 1100 slope 1/1",
-      ["ceiling", "slope"],
-      { pitch: "60", eaves: "1500", ceiling: "1200", slope: "101/100" },
-    ],
+  /** A roof too low everywhere, the clauses that shape it, those that move its greatest height alone, each written
+   *  clause raised to a value the check still finds too low, and the roof with the hint followed. */
+  interface Form {
+    name: string;
+    roof: string;
+    shape: readonly string[];
+    moves: readonly string[];
+    higher: Readonly<Record<string, string>>;
+    followed: string;
+  }
+  const FORMS: readonly Form[] = [
+    {
+      name: "no lining",
+      roof: "ridge x pitch 35 eaves 1250",
+      shape: ["pitch", "eaves"],
+      moves: ["pitch", "eaves"],
+      higher: { pitch: "38", eaves: "1500" },
+      followed: "ridge x pitch 50 eaves 1250",
+    },
+    {
+      name: "no lining, a mono-pitch",
+      roof: "rise up pitch 23 eaves 1250",
+      shape: ["pitch", "eaves"],
+      moves: ["pitch", "eaves"],
+      higher: { pitch: "24", eaves: "1300" },
+      followed: "rise up pitch 46 eaves 1250",
+    },
+    {
+      name: "a lining with a flat",
+      roof: "ridge x pitch 50 eaves 1250 ceiling 1100 flat 3000",
+      shape: ["pitch", "ceiling", "flat"],
+      moves: ["flat"],
+      higher: { pitch: "60", eaves: "5000", ceiling: "1300", flat: "3500" },
+      followed: "ridge x pitch 55 eaves 1250 ceiling 1200 flat 4700",
+    },
+    {
+      name: "a lining with a slope of its own and a flat",
+      roof: "ridge x pitch 50 eaves 1250 ceiling 1100 slope 11/10 flat 3000",
+      shape: ["ceiling", "slope", "flat"],
+      moves: ["flat"],
+      higher: { pitch: "60", eaves: "1500", ceiling: "1300", slope: "23/20", flat: "3500" },
+      followed: "ridge x pitch 50 eaves 1250 ceiling 1300 slope 23/20 flat 4600",
+    },
+    {
+      name: "a lining parallel to the roof",
+      roof: "ridge x pitch 35 eaves 1250 ceiling 1100",
+      shape: ["pitch", "ceiling"],
+      moves: ["pitch", "ceiling"],
+      higher: { pitch: "38", eaves: "1500", ceiling: "1300" },
+      followed: "ridge x pitch 52 eaves 1250 ceiling 1200",
+    },
+    {
+      name: "a lining with a slope of its own",
+      roof: "ridge x pitch 50 eaves 1250 ceiling 1100 slope 7/10",
+      shape: ["ceiling", "slope"],
+      moves: ["ceiling", "slope"],
+      higher: { pitch: "60", eaves: "1500", ceiling: "1300", slope: "3/4" },
+      followed: "ridge x pitch 50 eaves 1250 ceiling 1300 slope 23/20",
+    },
+    {
+      // Its outer planes have to rise with it, as the hint says.
+      name: "a lining whose own slope is the roof's",
+      roof: "ridge x pitch 45 eaves 1250 ceiling 1100 slope 1/1",
+      shape: ["ceiling", "slope"],
+      moves: ["ceiling", "slope"],
+      higher: { pitch: "60", eaves: "1500", ceiling: "1200", slope: "101/100" },
+      followed: "ridge x pitch 50 eaves 1250 ceiling 1300 slope 23/20",
+    },
   ];
-  it.each(FORMS)("%s", (_name, roof, clauses, higher) => {
+  it.each(FORMS.map((f) => [f.name, f] as const))("%s", (_name, { roof, shape, moves, higher, followed }) => {
     const before = low(roof);
-    expect(named(before)).toEqual(clauses);
+    expect(named(before, roof)).toEqual(shape);
     for (const [clause, to] of Object.entries(higher)) {
       const raised = roof.replace(new RegExp(`\\b${clause} \\S+`), `${clause} ${to}`);
       expect(raised).not.toBe(roof);
       const [was, is] = [highest(before), highest(low(raised))];
-      if (clauses.includes(clause)) expect(is, raised).toBeGreaterThan(was);
+      if (moves.includes(clause)) expect(is, raised).toBeGreaterThan(was);
       else expect(is, raised).toBe(was);
     }
+    expect(findings(roofed(followed)), followed).toEqual([]);
   });
 
-  it("the lining with a flat: raising the roof clears nothing, raising the `flat` does", () => {
+  it("the lining's flat, the 900 mm stair where it is: no `flat` alone clears it, the clauses named together do", () => {
+    const LINING = "pitch 50 eaves 1250 ceiling 1100 flat 3000";
+    expect(LINED).toContain(LINING);
+    const at = (lining: string) => LINED.replace(LINING, lining);
+    const others = [`${PAST}@b`, `${PAST}@c`];
     const [d] = ofCodes(LINED);
     expect(d!.hints![0]).toMatch(
-      /^Moving `a` under this lining does not help, as no place inside the wall centrelines is high enough: raise the lining's `flat` \(a lining must stay under the roof's outer planes, which may have to rise too\), or give/,
+      /^Moving `a` under this lining does not help, as no place inside the wall centrelines is high enough: raise the lining by what shapes it, its `ceiling`, its `slope` \(the roof's `pitch` where it writes none\) and its `flat` \(one of them alone may not be enough, and the lining must stay under the roof's outer planes\), or give/,
     );
-    const LINING = "pitch 50 eaves 1250 ceiling 1100 flat 3000";
-    const at = (lining: string) => ofCodes(LINED.replace(LINING, lining)).filter((x) => /`a`/.test(x.hints![0]!));
-    expect(LINED).toContain(LINING);
-    for (const roof of ["pitch 60 eaves 1250 ceiling 1100 flat 3000", "pitch 50 eaves 5000 ceiling 1100 flat 3000"])
-      expect(at(roof)[0]!.message).toContain("with 430 mm of headroom");
-    // The collar is then 2130 mm above the attic floor from y 3221 to 3779: `a`, drawn 300 mm wide, stands under it.
-    const moved = LINED.replace(LINING, "pitch 50 eaves 1250 ceiling 1100 flat 4700").replaceAll(
-      "3100x900",
-      "3100x300",
-    );
-    expect(ofCodes(moved.replaceAll("(2950,3050)", "(2950,3350)")).some((x) => /`a`/.test(x.hints![0]!))).toBe(false);
+    // The roof's `eaves` or `pitch` alone leave the figure where it was.
+    for (const lining of ["pitch 60 eaves 1250 ceiling 1100 flat 3000", "pitch 50 eaves 5000 ceiling 1100 flat 3000"]) {
+      expect(findings(at(lining))[0]).toBe(`${LOW}@a`);
+      expect(ofCodes(at(lining))[0]!.message).toContain("with 430 mm of headroom");
+    }
+    // The lining peaks at 1100 + 3300 tan 50° = 5032.79 mm, so 5032 is the highest `flat` it takes. The slope is
+    // 1100 + 2850 tan 50° − 2570 = 1926.50 mm over the edges of `a`, y 3050 and 3950, and no `flat` lifts that.
+    expect([r2(1100 + 3300 * TAN), r2(1100 + 2850 * TAN - 2570)]).toEqual([5032.79, 1926.5]);
+    for (const flat of [4600, 4700, 5032]) {
+      const src = at(`pitch 50 eaves 1250 ceiling 1100 flat ${flat}`);
+      expect(findings(src), String(flat)).toEqual([`${LOW}@a`, ...others]);
+      expect(ofCodes(src)[0]!.message).toContain("with 1926.49 mm of headroom");
+    }
+    expect(findings(at("pitch 55 eaves 1250 ceiling 1100 flat 4700"))).toEqual(others);
   });
 
   it("a flat under a peak that is too low as well: the `flat` alone is refused, a clause named beside it raised too clears", () => {
@@ -413,11 +457,29 @@ suite("the hint for a roof too low everywhere names the clauses that raise it, a
         ["slope 4/5", "slope 13/10"],
       ],
     ] as const) {
-      expect(named(low(roof))).toEqual(beside);
+      expect(named(low(roof), roof)).toEqual(beside);
       const flat = roof.replace("flat 3000", "flat 4600");
       expect(compile(roofed(flat), { noCache: true }).diagnostics.map((d) => d.code)).toContain("E_ROOF_CEILING");
       expect(findings(roofed(flat.replace(also[0], also[1])))).toEqual([]);
     }
+  });
+
+  it("a lining wholly below the attic floor: the outer planes are read, and the hint says when the lining is", () => {
+    // `flat 2240` is under the floor at 2570; without it the lining peaks at 500 + 3300 tan 28° = 2254.64.
+    for (const roof of [
+      "ridge x pitch 28 eaves 1250 ceiling 500 flat 2240",
+      "ridge x pitch 28 eaves 1250 ceiling 500",
+    ]) {
+      const d = low(roof);
+      expect(d.message).toContain("That roof is less than 2000 mm above this floor everywhere");
+      expect(d.hints![0]).toContain(
+        "raise the roof (its `pitch` or `eaves`; its lining does not reach above this floor, and is read instead once it does), or give",
+      );
+    }
+    // The first lining stays below, so the outer planes alone clear it; the second rises past the floor and is read.
+    expect(findings(roofed("ridge x pitch 50 eaves 1250 ceiling 500 flat 2240"))).toEqual([]);
+    expect(low("ridge x pitch 50 eaves 1250 ceiling 500").message).toContain("arrives under the roof's lining");
+    expect(low("ridge x pitch 35 eaves 1250").hints![0]).toContain("(its `pitch` or `eaves`), or give");
   });
 
   it("speaks of the floor inside the wall centrelines: a mono-pitch stands over the limit further out", () => {

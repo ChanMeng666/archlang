@@ -10,7 +10,7 @@
  *    outer surface, an upper limit, so a figure under the limit is under it for certain; a figure over it says
  *    nothing, and nothing is said. Where that roof is below the limit everywhere inside its wall centrelines (as
  *    far as it is carried; a mono-pitch is higher at its outer edge), no move under it helps, so the message and
- *    the first hint say so and name the clauses that raise the surface read ({@link raiseWords}).
+ *    the first hint say so and name the clauses that shape the surface read ({@link raiseWords}).
  *
  * **What is read.** The stairs the building context's roofs reader read (`RoofsAbove.stairs`,
  * `src/analyze/stair-headroom.ts`, the reading `describe --facts stairs` prints as `under_roof`). A stair two
@@ -113,20 +113,16 @@ function pastRoof(ctx: LintContext, v: RStair, r: StairUnderRoof, level: number)
 }
 
 /**
- * How to raise the greatest height of the surface read, naming only clauses that move it. An unlined roof's outer
- * planes follow `pitch` and `eaves`. A lining tops out at its `flat`, which must stay below the lining's own peak;
- * the peak follows `ceiling` and `slope`, or `pitch` where no `slope` is written, and never `eaves`.
+ * How to raise the surface read. A lining is shaped by all it writes, and which of those is enough turns on where the
+ * head's edge falls under it, so each is named and none is said to be enough alone. The roof's `eaves` never move it.
  */
-function raiseWords({ roof, unlined, drop }: CarriedRoof, limit: number): string {
-  if (unlined || !roof._lining) return "raise the roof (its `pitch` or `eaves`)";
-  const { peak, slope } = roof._lining;
-  const rise = `its \`ceiling\` or ${slope ? "its `slope`" : "the roof's `pitch`"}`;
-  const what = !roof.surfaces?.some((s) => s.source === "flat")
-    ? `the lining (${rise})`
-    : peak - drop > limit
-      ? "the lining's `flat`"
-      : `the lining's \`flat\`, and ${rise} with it, as a \`flat\` must stay below the lining's peak`;
-  return `raise ${what} (a lining must stay under the roof's outer planes, which may have to rise too)`;
+function raiseWords({ roof, unlined }: CarriedRoof): string {
+  const lining = (roof.surfaces ?? []).filter((s) => s.kind === "ceiling");
+  if (unlined)
+    return `raise the roof (its \`pitch\` or \`eaves\`${lining.length > 0 ? "; its lining does not reach above this floor, and is read instead once it does" : ""})`;
+  const shape = ["its `ceiling`", "its `slope` (the roof's `pitch` where it writes none)"];
+  if (lining.some((s) => s.source === "flat")) shape.push("its `flat`");
+  return `raise the lining by what shapes it, ${listOf(shape)} (one of them alone may not be enough, and the lining must stay under the roof's outer planes)`;
 }
 
 function headroomLow(ctx: LintContext, v: RStair, r: StairUnderRoof, level: number, ruleLimit: number): Diagnostic {
@@ -157,7 +153,7 @@ function headroomLow(ctx: LintContext, v: RStair, r: StairUnderRoof, level: numb
     message: `${capFirst(stairName(v, ctx))} arrives under the ${unlined ? "roof" : "roof's lining"} of level ${level} with ${reading}${everywhere}`,
     hints: [
       nowhere
-        ? `Moving \`${v.id}\` under this ${roof} does not help, as no place inside the wall centrelines is high enough: ${raiseWords(r.roof, ruleLimit)}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
+        ? `Moving \`${v.id}\` under this ${roof} does not help, as no place inside the wall centrelines is high enough: ${raiseWords(r.roof)}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
         : `Move \`${v.id}\` on every storey it is drawn on so its head arrives where the roof is higher, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`,
       "In a loft conversion of a dwelling with no room for that, Approved Document K (2013) 1.13 and Diagram 1.4 accept less, measured at the centre and at the side of the stair's width: set `stairHeadroomMm` to the figure that applies, or to `null` to turn this check off. Only a library call sets another figure, `lint(source, { ruleset: { stairHeadroomMm: 1800 } })`; the command line takes only the one its `--profile` gives.",
       ...(unlined ? [UNLINED] : []),
