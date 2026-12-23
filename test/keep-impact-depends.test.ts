@@ -381,6 +381,36 @@ suite("keep · describe --facts depends: depends.keeps[]", () => {
     ]);
   });
 
+  it("oblique walls: distances rounded to 0.001 mm add up along a chain, so no conflict or redundancy is claimed from them", () => {
+    // 45° walls 2000 / √2 = 1414.2136 mm apart, five in a row.
+    const walls = [0, 1, 2, 3, 4].map(
+      (i) => `  wall id=w${i} partition thickness 100 { (${i * 2000},0) (${3000 + i * 2000},3000) }`,
+    );
+    const rowsOf = (...keeps: string[]) => keepsOf(plan([...walls, ...keeps.map((k) => `  keep ${k}`)].join("\n")));
+    const steps = [1, 2, 3, 4].map((i) => `offset w${i} from w${i - 1} 1414.214`);
+    const chain = (last: string) => rowsOf(...steps, last).at(-1)!;
+    const claims = (r: ReturnType<typeof chain>) => [r.implied, r.redundant, r.conflicts];
+    const none = [undefined, undefined, undefined];
+    // It holds (4 × 1414.2136 = 5656.854), though the four written distances add up to 5656.856.
+    expect(claims(chain("offset w4 from w0 5656.854"))).toEqual(none);
+    // The written distances add up to it exactly, and it is broken by 0.001 mm: not redundant.
+    expect(claims(chain("offset w2 from w0 2828.428"))).toEqual(none);
+    // Two `align`s that hold need not make a third hold either.
+    expect(claims(rowsOf("align w0 w1", "align w1 w2", "align w0 w2").at(-1)!)).toEqual(none);
+    // Five distances round by 0.0025 mm at most: a gap of 0.002 may be rounding, 0.004 cannot.
+    expect(claims(chain("offset w4 from w0 5656.858"))).toEqual(none);
+    expect(chain("offset w4 from w0 5656.86").conflicts).toEqual([
+      {
+        equation: ["w4", "w0"],
+        with: steps.map((s) => `keep ${s}`),
+        axis: "n(1,-1)",
+        gap_mm: 0.004,
+      },
+    ]);
+    // The same two walls compared again is the same reading: redundant.
+    expect(chain("offset w0 from w1 -1414.214").redundant).toEqual({ by: ["keep offset w1 from w0 1414.214"] });
+  });
+
   it("§5's conflict: `keep offset b.left from a.right 100` against `right-of a … gap 0`", () => {
     const src = read(`${KEEP_CORPUS_DIR}/widen-before.arch`).replace(
       "    keep min clear b 3800 soft\n",

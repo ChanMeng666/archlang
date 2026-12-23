@@ -723,6 +723,57 @@ suite("keep · oblique walls: `align` and `offset` on the wall's normal", () => 
     }
   });
 
+  it("reads a door on its own wall, and a piece centred on a line, as the wall itself (45° and off the lattice)", () => {
+    const own = plan(
+      [
+        "  wall id=a partition thickness 100 { (0,0) (20000/3,10000/3) }",
+        "  door id=dr on a at 90% width 900",
+        "  keep offset dr from a 0",
+      ].join("\n"),
+    );
+    expect(keepsOf(own)[0]).toMatchObject({ holds: true, residual_mm: 0 });
+    // Here the ends on the lattice put the wall's line over 0.0005 mm from the door's own centre.
+    const far = plan(
+      [
+        "  wall id=a partition thickness 100 { (4551.935469,477.004391) (3478.953023,1541.360337) }",
+        "  door id=dr on a at 20.032% width 300",
+        "  keep offset dr from a 0",
+      ].join("\n"),
+    );
+    expect(keepsOf(far)[0]).toMatchObject({ holds: true, residual_mm: 0 });
+    // b is 2000 / √2 = 1414.2136 mm right of a: the wall and the sofa centred on it read alike.
+    const both = plan(
+      [
+        "  wall id=a partition thickness 100 { (0,0) (3000,3000) }",
+        "  wall id=b partition thickness 100 { (2000,0) (5000,3000) }",
+        "  furniture sofa id=s at (2500,1050) size 2000x900",
+        "  keep offset b from a 1414.214",
+        "  keep offset s from a 1414.214",
+        "  keep offset s from b 0",
+      ].join("\n"),
+    );
+    expect(keepsOf(both).map((r) => [r.holds, r.residual_mm])).toEqual([
+      [true, 0],
+      [true, 0],
+      [true, 0],
+    ]);
+  });
+
+  it("aligns walls at 45°, where the normal's length is not a whole number", () => {
+    const src = plan(
+      [
+        "  wall id=a partition thickness 100 { (0,0) (3000,3000) }",
+        "  wall id=b partition thickness 100 { (5000,5000) (4000,4000) }",
+        "  wall id=c partition thickness 100 { (2000,0) (5000,3000) }",
+        "  keep align a b",
+        "  keep align a c",
+      ].join("\n"),
+    );
+    const rows = keepsOf(src);
+    expect(rows[0]).toMatchObject({ holds: true, residual_mm: 0 });
+    expect(rows[1]).toMatchObject({ holds: false, residual_mm: 1414.214, at: { target: "c" } });
+  });
+
   it("refuses walls one lattice step off parallel, whichever way each is drawn", () => {
     // a runs (3000, 4000). A far end 0.001 mm out, or one that rounds to it, is another direction,
     // on a long wall as on a short one: parallel is exact, never within a tolerance.

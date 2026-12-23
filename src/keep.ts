@@ -561,6 +561,20 @@ function acrossSegment(o: Oblique, s: WallSegment): number {
   return acrossOf(o, a.x < b.x ? a : b) / 1000;
 }
 
+/**
+ * Where an opening's or a piece's centre (doubled, as {@link readPoint} gives it) stands on `o`'s
+ * normal. An opening on a wall parallel to `o` stands on that wall's line, so it is read as the
+ * line is ({@link acrossSegment}): its own centre comes from the wall's ends as written, and could
+ * be up to 0.0008 mm off the line between the ends on the lattice. One placed further off its wall
+ * than that reads where it is.
+ */
+function acrossPoint(o: Oblique, p: { x: number; y: number; host?: WallSegment | null }): number {
+  const v = acrossOf(o, p) / 2;
+  if (!p.host || p.host.arc || obliqueOf(p.host)?.key !== o.key) return v;
+  const line = acrossSegment(o, p.host);
+  return Math.abs(v - line) < 0.001 ? line : v;
+}
+
 function indexOf(ctx: KeepStoreyCtx): StoreyIndex {
   const { ir } = ctx;
   chargeSteps(ir.elements.length + ir.walls.length + 1);
@@ -901,7 +915,7 @@ function readPoint(
   ctx: KeepStoreyCtx,
   ref: Extract<KeepRef, { t: "el" }>,
   text: string,
-): { x: number; y: number; phrase: string; text: string } | Refusal | undefined {
+): { x: number; y: number; host?: WallSegment | null; phrase: string; text: string } | Refusal | undefined {
   const el = ix.byId.get(ref.id);
   if (!el || ref.segment !== undefined) return undefined;
   if (el.kind !== "door" && el.kind !== "window" && el.kind !== "opening" && el.kind !== "furniture") return undefined;
@@ -922,6 +936,7 @@ function readPoint(
   return {
     x: el.at.x * 2,
     y: el.at.y * 2,
+    host: el.host,
     phrase: openingPhrase(ix, el),
     text: keepRefText(ref),
   };
@@ -1226,10 +1241,12 @@ function measureOffset(
   const pt = node.x.t === "el" ? readPoint(ix, ctx, node.x, text) : undefined;
   if (isRefusal(pt)) return pt;
   if (pt) {
-    // The point is doubled already (a centre), so it is put on the lattice as a centre.
-    const across = d.oblique ? acrossOf(d.oblique, pt) : d.vertical ? pt.x : pt.y;
-    xh = lattice(across);
-    xRead = { raw: across / 2, centre: true };
+    // The point is doubled already (a centre), so it is put on the lattice as a centre. Across an
+    // oblique line there is no half-lattice centre to keep exact, and the line's own ends went on
+    // the lattice: the point is compared at 0.001 mm there, as another wall is.
+    const at = d.oblique ? acrossPoint(d.oblique, pt) : (d.vertical ? pt.x : pt.y) / 2;
+    xh = d.oblique ? halfOf(at) : halfOfCentre(at);
+    xRead = { raw: at, centre: !d.oblique };
     xPhrase = pt.phrase;
     xText = pt.text;
   } else {
