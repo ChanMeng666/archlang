@@ -677,6 +677,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/swing.test.ts` — doorSwing; sectorIntersectsRect; swingsCollide; largestPerimeterGap. Imports `src/analyze.ts`, `src/geometry.ts`, `src/geometry/swing-overlap.ts`.
 - `test/symmetry.test.ts` — `describe(src, { facts: ["symmetry"] })` — the plan's symmetry group per layer, and its repeated rooms. Imports `src/algebra/d4.ts`, `src/frame.ts`, `src/index.ts`, `test/helpers/d4-oracle.ts`, `test/tables/equivariance-known.ts`.
 - `test/sync-main.test.ts` — scripts/sync-main.mjs: merge origin/main, script the record and generated-artifact conflicts, focus the re-review. Imports `test/helpers/self-read-artifacts.ts`, `test/helpers/tmp.ts`.
+- `test/sync-pr.test.ts` — scripts/sync-pr.mjs and .github/workflows/sync.yml: what a sync refuses, what it takes from the PR's code, and where the token is. Imports `test/helpers/tmp.ts`.
 - `test/syntax.test.ts` — `describe(src, { facts: ["syntax"] })` — space syntax (Hillier & Hanson 1984) on the access graph. Imports `src/index.ts`, `test/helpers/d4-oracle.ts`.
 - `test/t3-analysis.test.ts` — eval/t3-analysis.ts — the pre-registered T3 analysis, on synthetic records built here with the harness's own `buildRecord`, so the record shape and `summary.net.intent` are the harness's.
 - `test/task-skills.test.ts` — The skills under `skills/<name>/SKILL.md`: the umbrella skill `archlang` and the task skills beside it. Imports `src/manifest.ts`.
