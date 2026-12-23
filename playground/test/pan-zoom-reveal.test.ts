@@ -243,6 +243,44 @@ describe("a reveal, and the view it goes back to (RM9.357)", () => {
     expect(view()).toEqual(fitted());
   });
 
+  it("a glide to where the drawing stands already is over at once: no glide class stays", () => {
+    pz.glideFit();
+    expect([...stage.classes]).toEqual([]);
+    pz.reveal(() => null);
+    expect([...stage.classes]).toEqual([]);
+    drag(30, 10);
+    pz.glideFit();
+    expect([...stage.classes]).toEqual(["pz-glide-base"]);
+    pz.glideFit(); // pressed again on the way: it goes on
+    expect([...stage.classes]).toEqual(["pz-glide-base"]);
+    glideOver();
+    expect([...stage.classes]).toEqual([]);
+  });
+
+  it("a finding chosen while a button's zoom glides starts from the zoom asked for", () => {
+    pz.glideIn();
+    const zoomed = view();
+    midway = { ...zoomed, scale: zoomed.scale * 0.9 };
+    pz.reveal(aside);
+    midway = null;
+    expect(view()).toEqual(aside(zoomed));
+    pz.unreveal();
+    expect(view()).toEqual(zoomed);
+  });
+
+  it("a stage whose corner moves while the view glides back still ends at the visitor's view", () => {
+    drag(30, 10);
+    const own = view();
+    pz.reveal(aside);
+    pz.unreveal();
+    midway = { ...own, tx: own.tx + 60, ty: own.ty + 20 };
+    viewport.getBoundingClientRect = () => ({ left: 300, top: 0, width: 500, height: 600 });
+    pz.refitFrom({ left: midway.tx, top: midway.ty, width: W * own.scale } as DOMRect);
+    expect(view().tx).toBeCloseTo(own.tx - 300);
+    expect(view().ty).toBeCloseTo(own.ty);
+    expect([...stage.classes]).toEqual(["pz-glide-base"]);
+  });
+
   it("a stage whose corner moved gives the visitor's view back at the same place on the drawing", () => {
     drag(30, 10);
     const own = view();

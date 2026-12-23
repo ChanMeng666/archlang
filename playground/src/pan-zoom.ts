@@ -160,7 +160,7 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
 
   // The view `reveal` moved away from, until it is gone back to or the visitor moves the view.
   // `held`: what picks the view while a part is held in it (none: nothing is, or the hand let go).
-  // `home`: where a glide is taking the view (back to the one left, or to the page's own fit).
+  // `home`: where a glide is taking the view (back to the one left, to a fit, or to a button's zoom).
   type Left = ViewTransform & { userAdjusted: boolean };
   let before: Left | null = null;
   let held: Parameters<PanZoom["reveal"]>[0] | null = null;
@@ -170,8 +170,19 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
   let fitW = 0;
   let fitH = 0;
 
+  // The transform set last, and the one a glide started from at rest until it has moved off it.
+  let drawn = "";
+  let from: string | null = null;
   const apply = () => {
-    stage.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+    drawn = `translate(${tx}px, ${ty}px) scale(${scale})`;
+    stage.style.transform = drawn;
+    if (!gliding || from === null) return;
+    // A glide to where the drawing stands runs no transition, so nothing would ever end it.
+    if (drawn === from) {
+      gliding = false;
+      stage.classList.remove(...GLIDES);
+    }
+    from = null;
   };
 
   // ---- glides (the buttons, a stage that changed size) ----
@@ -187,6 +198,7 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
     if (reduced()) return;
     stage.classList.remove(...GLIDES);
     stage.classList.add(cls);
+    if (!gliding) from = drawn;
     gliding = true;
   };
   const settle = () => {
@@ -243,8 +255,8 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
     fitH = vh;
     userAdjusted = false;
     before = null;
-    home = gliding ? { scale, tx, ty, userAdjusted } : null;
     apply();
+    home = gliding ? { scale, tx, ty, userAdjusted } : null;
   };
   /** The automatic fit: the first view (the frame) until FIT is pressed, the whole content after. */
   const viewFit = () => fitTo(!framed);
@@ -264,8 +276,8 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
     userAdjusted = true;
     before = null;
     held = null;
-    home = null;
     apply();
+    home = gliding ? { scale, tx, ty, userAdjusted } : null;
   };
 
   const zoomCenter = (factor: number) => {
@@ -414,9 +426,8 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
       if (!userAdjusted && (viewport.clientWidth !== fitW || viewport.clientHeight !== fitH)) viewFit();
       else if (back) ({ scale, tx, ty } = back);
       held = to;
-      if (!revealed(to) && !back) return;
       glide("pz-glide-base");
-      apply();
+      if (!revealed(to)) apply();
       if (!before && gliding) home = { scale, tx, ty, userAdjusted };
     },
     unreveal() {
@@ -454,22 +465,34 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
     rectBefore: () => (reduced() ? null : svgRect()),
     refitFrom(was) {
       if (!was || !viewport.clientWidth || !viewport.clientHeight) return;
+      const going = home;
       settle();
       const vr = viewport.getBoundingClientRect();
       const start = transformForRect(was, vr.left, vr.top, contentW);
       if (!start) return;
       const back = held;
-      // The stage's corner moved under the drawing: the visitor's view to go back to moves with it.
-      if (userAdjusted && before) before = { ...before, tx: before.tx + start.tx - tx, ty: before.ty + start.ty - ty };
+      // The stage's corner moved under the drawing: a view of the visitor's own to go back to, or on
+      // its way there, moves with it.
+      const shifted = (v: Left): Left => ({ ...v, tx: v.tx + start.tx - tx, ty: v.ty + start.ty - ty });
+      if (userAdjusted && before) before = shifted(before);
+      const there = userAdjusted && going ? shifted(going) : null;
       scale = start.scale;
       tx = start.tx;
       ty = start.ty;
       apply(); // where it was, with no transition
-      if (userAdjusted) return; // a panned or zoomed view stays where the visitor put it on screen
+      if (userAdjusted && !there) return; // a panned or zoomed view stays where the visitor put it on screen
       void stage.offsetWidth; // the start is drawn before the glide begins
       glide("pz-glide-base");
+      if (there) {
+        ({ scale, tx, ty } = there);
+        apply();
+        if (gliding) home = there;
+        return;
+      }
       viewFit();
-      if (back) revealed(back); // what a reveal brought into view stays in it
+      if (!back) return;
+      glide("pz-glide-base"); // what a reveal brought into view stays in it
+      if (!revealed(back)) apply();
     },
   };
 }
