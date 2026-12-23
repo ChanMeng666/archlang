@@ -249,7 +249,7 @@ jobs:
         timeout-minutes: 4
         run: node scripts/docs-bridge.mjs prepare ${{ matrix.url }} docs-site/.vitepress/dist "$RUNNER_TEMP/docs-bridge"
 
-      - name: Deploy live docs pages with both sets of scripts
+      - name: Deploy live docs pages with both sets of scripts, stylesheets and fonts
         if: steps.docs_bridge.outputs.bridge == 'true'
         working-directory: docs-site
         env:

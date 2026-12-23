@@ -18,11 +18,12 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   arrived,
+  docsAsset,
   MAX_BYTES,
   MAX_FILES,
   PARALLEL,
   READ_CAP_MS,
-  settleScripts,
+  settleAssets,
   TIMEOUT_MS,
   TRIES,
 } from "./deploy-bridge.mjs";
@@ -33,6 +34,7 @@ const MAX_ASSETS = 20_000;
 const MAX_ASSET_BYTES = 25 * 1024 * 1024;
 const MAP_START = "window.__VP_HASH_MAP__=JSON.parse(";
 const SCRIPT = /^\/assets\/(?:chunks\/)?[@\w-][\w.-]{0,200}\.[\w-]{8}(?:\.lean)?\.js$/;
+const THEME = /^\/assets\/[\w-][\w.-]{0,200}\.[\w-]{8}\.(?:css|woff2?|ttf|otf)$/;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The same map is in every page. It names the full page modules for client-side navigation.
@@ -61,24 +63,47 @@ function manifest(html) {
   return { pages, names, json, stamp: html.slice(start, end + 2) };
 }
 
-function addScript(names, path) {
-  if (!SCRIPT.test(path)) throw new Error("unexpected docs script path");
+function addAsset(names, path, pattern) {
+  if (!pattern.test(path)) throw new Error("unexpected docs asset path");
   names.add(path.slice("/assets/".length));
-  if (names.size > MAX_FILES) throw new Error(`more than ${MAX_FILES} docs scripts`);
+  if (names.size > MAX_FILES) throw new Error(`more than ${MAX_FILES} docs assets`);
 }
 
-function pageScripts(site, base, path, html) {
+function themeAsset(names, base, spec) {
+  const url = new URL(spec, base);
+  if (url.origin !== base.origin || url.username || url.password || !url.pathname.startsWith("/assets/")) return;
+  if (/\.(?:css|woff2?|ttf|otf)$/.test(url.pathname)) addAsset(names, url.pathname, THEME);
+}
+
+function pageAssets(site, base, path, html) {
   if (!html.includes(site.stamp)) throw new Error(`${path} has a different VitePress page map`);
-  for (const url of docsScriptUrls(html, { base, path })) addScript(site.names, new URL(url).pathname);
+  for (const url of docsScriptUrls(html, { base, path }))
+    addAsset(site.names, new URL(url).pathname.replaceAll("%40", "@"), SCRIPT);
+  const page = new URL(path, base);
+  for (const [tag] of html.matchAll(/<link\s[^<>]*>/gi)) {
+    if (!/\srel=["'][^"']*\b(?:stylesheet|preload)\b/i.test(tag)) continue;
+    const href = /\shref=["']([^"']+)["']/i.exec(tag)?.[1];
+    if (href) themeAsset(site.names, page, href);
+  }
 }
 
-/** Follow only relative imports from the reached modules, including lazy search chunks.
- * A shared content-hashed module in the new build already has its own dependencies. */
-function imports(names, file, source) {
-  const re = /\b(?:from|import)\s*\(?["']((?:\.{1,2}\/|\/assets\/)[@\w./-]{1,230}\.js)["']/g;
+/** Follow relative imports including lazy search, and font URLs in the actual stylesheet.
+ * A shared content-hashed asset in the new build already has its own dependencies. */
+function dependencies(site, base, name, body) {
+  const { path, kind } = docsAsset(name);
+  if (!body?.length) throw new Error(`missing or empty docs asset: ${name}`);
+  if (kind === "fonts") return;
+  const source = body.toString();
+  if (!source.trim()) throw new Error(`empty docs asset: ${name}`);
+  const file = new URL(path, base);
+  if (kind === "stylesheets") {
+    for (const [, spec] of source.matchAll(/url\(\s*["']?([^\s"'()]{1,512})["']?\s*\)/gi))
+      themeAsset(site.names, file, spec);
+    return;
+  }
+  const re = /\b(?:from|import)\s*\(?["']((?:\.{1,2}\/|\/assets\/)[@%\w./-]{1,230}\.js)["']/g;
   for (const [, spec] of source.matchAll(re)) {
-    const url = new URL(spec, `https://docs.invalid/assets/${file}`);
-    addScript(names, url.pathname);
+    addAsset(site.names, new URL(spec, file).pathname.replaceAll("%40", "@"), SCRIPT);
   }
 }
 
@@ -96,7 +121,7 @@ function reader(base, { fetchImpl = fetch, retryMs = 2000, capMs = READ_CAP_MS }
           signal: AbortSignal.any([stop, AbortSignal.timeout(TIMEOUT_MS)]),
           headers: { "user-agent": "archlang-docs-bridge/1" },
         });
-        if (res.status !== 200 || !res.headers.get("content-type")?.toLowerCase().includes(type)) {
+        if (res.status !== 200 || !type.test(res.headers.get("content-type") ?? "")) {
           await res.body?.cancel();
           if (res.status === 404) return null;
           throw new Error(res.status === 200 ? `expected ${type}` : `HTTP ${res.status}`);
@@ -152,37 +177,44 @@ export function measure(dir) {
   return { files, bytes, largest };
 }
 
-/** Verify the new script graph before either upload and use that same graph for the wait.
- * Carried scripts are never roots, even on a retry from an interrupted rollout. */
+/** CI, preparation and the wait must agree on the assets reachable from a clean build.
+ * Carried files are never roots, even on a retry from an interrupted rollout. */
 function build(base, dist) {
   const home = readFileSync(join(dist, "index.html"), "utf8");
   const site = manifest(home);
-  for (const [path, file] of site.pages) pageScripts(site, base, path, readFileSync(join(dist, file), "utf8"));
-  for (const name of site.names) {
-    const source = readFileSync(join(dist, "assets", name), "utf8");
-    if (!source.trim()) throw new Error(`empty build script: ${name}`);
-    imports(site.names, name, source);
-  }
-  return { ...site, home };
+  for (const [path, file] of site.pages) pageAssets(site, base, path, readFileSync(join(dist, file), "utf8"));
+  for (const name of site.names) dependencies(site, base, name, readFileSync(join(dist, "assets", name)));
+  return site;
 }
 
-// Keep the bridge styled when the theme changes. Use the new build's own stylesheet and font
-// preloads for the old pages, without copying any old stylesheets, fonts or other site data.
-function themeLinks(home) {
-  const link = /<link rel="preload(?: stylesheet)?" href="\/assets\/([\w-]+)\.[\w-]{8}\.(css|woff2)"/g;
-  const current = new Map();
-  for (const [tag, name, ext] of home.matchAll(link)) current.set(`${name}.${ext}`, tag);
-  return (html) => html.replace(link, (tag, name, ext) => current.get(`${name}.${ext}`) ?? tag);
+// A redirect from a live route to a renamed page would hide the page during the wait.
+// A retry must also be able to read that route from the bridge's original page map.
+function deferRedirects(out, base, pages) {
+  const file = join(out, "_redirects");
+  if (!existsSync(file)) return;
+  const routes = new Set();
+  for (const path of pages.keys()) {
+    routes.add(path);
+    routes.add(path === "/" ? "/index.html" : `${path}.html`);
+    if (path !== "/") routes.add(`${path}/`);
+  }
+  const lines = readFileSync(file, "utf8").split("\n");
+  const keep = lines.filter((line) => {
+    const source = line.trimStart().split(/\s+/, 1)[0];
+    const path = source.startsWith(`${base}/`) ? source.slice(base.length) : source;
+    return !routes.has(path);
+  });
+  if (keep.length !== lines.length) writeFileSync(file, keep.join("\n"));
 }
 
 export async function prepareDocs({ base, dist, out }, opts = {}) {
   const clean = measure(dist);
   const next = build(base, dist);
   const get = reader(base, opts);
-  const home = await get("/", "text/html");
+  const home = await get("/", /text\/html/i);
   if (!home) {
     // One missing homepage is not enough to declare a first publish.
-    if ((await get("/hashmap.json", "json")) || (await get("/sitemap.xml", "xml")))
+    if ((await get("/hashmap.json", /json/i)) || (await get("/sitemap.xml", /xml/i)))
       throw new Error("live docs homepage missing on an existing site");
     return { bridge: false, reason: "first publish", final: clean };
   }
@@ -191,66 +223,69 @@ export async function prepareDocs({ base, dist, out }, opts = {}) {
   const pages = new Map();
   let changed = live.stamp !== next.stamp;
   await batches(new Set(live.pages.keys()), async (path) => {
-    const body = path === "/" ? home : await get(path, "text/html");
+    const body = path === "/" ? home : await get(path, /text\/html/i);
     if (!body) throw new Error(`missing live page: ${path}`);
-    const html = body.toString();
-    pageScripts(live, base, path, html);
+    pageAssets(live, base, path, body.toString());
     const file = live.pages.get(path);
     if (!changed && !body.equals(readFileSync(join(dist, file)))) changed = true;
-    pages.set(file, html);
+    pages.set(file, body);
   });
   if (!changed) return { bridge: false, reason: "identical pages", final: clean };
 
-  const scripts = new Map();
+  const assets = new Map();
+  const counts = { scripts: 0, stylesheets: 0, fonts: 0 };
   let carriedBytes = 0;
   await batches(live.names, async (name) => {
     if (existsSync(join(dist, "assets", name))) return;
-    const body = await get(`/assets/${name}`, "javascript");
-    const source = body?.toString();
-    if (!source?.trim()) throw new Error(`missing live script: ${name}`);
-    scripts.set(name, body);
+    const { path, type, kind } = docsAsset(name);
+    const body = await get(path, type);
+    dependencies(live, base, name, body);
+    assets.set(name, body);
+    counts[kind]++;
     carriedBytes += body.length;
-    imports(live.names, name, source);
   });
 
-  // Stage only after every read succeeded. Both uploads need the old scripts. Withhold new
-  // routes until the second upload so their scripts cannot be requested from the original site.
+  // Stage only after every read succeeded. Keep live HTML byte-for-byte so it still works
+  // against the original site. Both uploads must also answer the old asset requests.
   mkdirSync(out);
-  for (const [name, body] of scripts) {
+  for (const [name, body] of assets) {
     const path = join(dist, "assets", name);
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, body, { flag: "wx" });
   }
   const added = new Set([...next.pages.values()].filter((file) => !pages.has(file)));
   cpSync(dist, out, { recursive: true, filter: (path) => !added.has(relative(dist, path)) });
-  const style = themeLinks(next.home);
+  deferRedirects(out, base, live.pages);
   for (const [file, html] of pages) {
     const path = join(out, file);
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, style(html));
+    writeFileSync(path, html);
   }
   writeFileSync(join(out, "hashmap.json"), live.json);
   const bridgeSize = measure(out);
   const final = measure(dist);
-  return { bridge: true, pages: pages.size, carried: scripts.size, carriedBytes, clean, bridgeSize, final };
+  return { bridge: true, pages: pages.size, carried: assets.size, counts, carriedBytes, clean, bridgeSize, final };
 }
 
 export async function main([command, base, dist, out], deps = {}) {
-  if (command === "prepare") {
+  if (command === "check") {
+    const site = build(base, dist);
+    console.log(`docs build: ${site.pages.size} pages and ${site.names.size} referenced assets`);
+  } else if (command === "prepare") {
     const result = await prepareDocs({ base, dist, out }, deps);
     console.log("docs bridge (files, total bytes, largest file in bytes)", result);
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `bridge=${result.bridge}\n`);
   } else if (command === "settle") {
     const names = [...build(base, dist).names];
-    const { settled, misses } = await settleScripts(base, names, { ...deps, docs: true });
-    console.log(`docs bridge: ${names.length} new build scripts, ${misses} polls with a miss`);
+    const { settled, misses } = await settleAssets(base, names, { ...deps, docs: true });
+    console.log(`docs bridge: ${names.length} new build assets, ${misses} polls with a miss`);
     if (!settled) throw new Error("docs bridge did not settle, keeping the bridge live");
   } else if (command === "arrived") {
     const served = { "index.html": "/", "showcase.html": "/showcase" };
     const result = await arrived({ base, dist, served }, deps);
     if (!result.arrived) throw new Error(`docs did not arrive: ${result.wrong.join(", ")}`);
     console.log("docs arrived: both pages match the build and their entry scripts answer 200");
-  } else throw new Error("usage: docs-bridge.mjs prepare|settle|arrived <base> <dist> [out]");
+  } else throw new Error("usage: docs-bridge.mjs check|prepare|settle|arrived <base> <dist> [out]");
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {

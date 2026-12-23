@@ -325,34 +325,46 @@ describe("arrived", () => {
   });
 });
 
-function docsBuild(hash: string): Files {
-  const map = JSON.stringify({ "index.md": hash, "showcase.md": hash });
+function docsBuild(hash: string, second = "showcase"): Files {
+  const map = JSON.stringify({ "index.md": hash, [`${second}.md`]: hash });
   const html = (slug: string) =>
     `An interface, not just an image.<script type="module" src="/assets/app.${hash}.js"></script>` +
     `<link rel="modulepreload" href="/assets/${slug}.md.${hash}.lean.js">` +
     `<link rel="preload stylesheet" href="/assets/style.${hash}.css" as="style">` +
+    `<link href="/assets/hint.${hash}.woff2" rel="preload" as="font">` +
     `<script>window.__VP_HASH_MAP__=JSON.parse(${JSON.stringify(map)});</script>`;
   return {
     "index.html": html("index"),
     "404.html": html("index"),
-    "showcase.html": html("showcase"),
+    [`${second}.html`]: html(second),
     "hashmap.json": map,
-    [`assets/app.${hash}.js`]: `import("./search.${hash}.js")`,
-    [`assets/search.${hash}.js`]: `import{a}from"./lazy.${hash}.js"`,
+    [`assets/app.${hash}.js`]: `import("./@localSearchIndexroot.${hash}.js")`,
+    [`assets/@localSearchIndexroot.${hash}.js`]: `import{a}from"./lazy.${hash}.js"`,
     [`assets/lazy.${hash}.js`]: "export const a=1",
     [`assets/index.md.${hash}.lean.js`]: "1",
     [`assets/index.md.${hash}.js`]: "2",
-    [`assets/showcase.md.${hash}.lean.js`]: "3",
-    [`assets/showcase.md.${hash}.js`]: "4",
-    [`assets/style.${hash}.css`]: "body{}",
+    [`assets/${second}.md.${hash}.lean.js`]: "3",
+    [`assets/${second}.md.${hash}.js`]: "4",
+    [`assets/style.${hash}.css`]: `@font-face{src:url(/assets/text.${hash}.woff2),url('./fallback.${hash}.woff')}`,
+    [`assets/hint.${hash}.woff2`]: "preload",
+    [`assets/text.${hash}.woff2`]: "regular",
+    [`assets/fallback.${hash}.woff`]: "fallback",
   };
 }
 
 const docsFile = (path: string) =>
-  path === "/" ? "index.html" : path.includes(".") ? path.slice(1) : `${path.slice(1)}.html`;
-const mime = (path: string) => (path.endsWith(".js") ? "text/javascript" : "text/html");
+  path === "/" ? "index.html" : path.includes(".") ? decodeURIComponent(path.slice(1)) : `${path.slice(1)}.html`;
+function mime(path: string) {
+  if (path.endsWith(".js")) return "text/javascript";
+  if (path.endsWith(".css")) return "text/css";
+  if (path.endsWith(".woff2")) return "font/woff2";
+  if (path.endsWith(".woff")) return "font/woff";
+  return "text/html";
+}
 const docsServer = (files: Files) => async (url: string) => {
   const path = new URL(url).pathname;
+  const rule = files._redirects?.split("\n").find((line) => line.startsWith(`${path} `));
+  if (rule) return new Response(null, { status: 301, headers: { location: rule.split(" ")[1]! } });
   const body = files[docsFile(path)];
   return new Response(body, { status: body === undefined ? 404 : 200, headers: { "content-type": mime(path) } });
 };
@@ -366,8 +378,15 @@ describe("docs bridge (RM9.444)", () => {
 
   it("replays the old page then the new page across both uploads on a local HTTP server", async () => {
     let serving: Files = live;
+    const requests: string[] = [];
     const server = createServer((req, res) => {
       const path = req.url!;
+      requests.push(path);
+      if (path.includes("@")) {
+        res.writeHead(307, { location: path.replaceAll("@", "%40") });
+        res.end();
+        return;
+      }
       const body = serving[docsFile(path)];
       res.writeHead(body === undefined ? 404 : 200, { "content-type": mime(path) });
       res.end(body);
@@ -386,32 +405,49 @@ describe("docs bridge (RM9.444)", () => {
       };
       const old = await entry();
       expect(old).toBe("/assets/app.ZKakIM__.js");
+      const raw = "/assets/@localSearchIndexroot.ZKakIM__.js";
+      const redirected = await fetch(base + raw, { redirect: "manual" });
+      expect(redirected.status).toBe(307);
+      expect(redirected.headers.get("location")).toBe("/assets/%40localSearchIndexroot.ZKakIM__.js");
+      requests.length = 0;
       const six = () => Promise.all(Array.from({ length: 6 }, () => status(old)));
       serving = next;
       expect(await six()).toEqual(Array(6).fill(404)); // one upload, as in run 51391892543
       serving = live;
       const result = await docsBridge.prepareDocs({ base, dist, out });
-      expect(result).toMatchObject({ bridge: true, pages: 3, carried: 7 });
+      expect(result).toMatchObject({
+        bridge: true,
+        pages: 3,
+        carried: 11,
+        counts: { scripts: 7, stylesheets: 1, fonts: 3 },
+      });
+      expect(requests).toContain("/assets/%40localSearchIndexroot.ZKakIM__.js");
       serving = read(out);
       expect(await entry()).toBe(old);
       expect(await six()).toEqual(Array(6).fill(200));
       expect(serving["hashmap.json"]).toBe(live["hashmap.json"]);
-      expect(serving["index.html"]).toContain("/assets/style.CppkvRv5.css");
+      for (const page of ["index.html", "showcase.html", "404.html"]) expect(serving[page]).toBe(live[page]);
+      // A bridge page may still fetch its stylesheet from the original edge.
+      expect(live["assets/style.CppkvRv5.css"]).toBeUndefined();
+      expect(serving["index.html"]).toContain("/assets/style.ZKakIM__.css");
       const c = clock();
       await docsBridge.main(["settle", base, dist], c);
       expect(c.now()).toBe(45_000);
+      expect(requests).toContain("/assets/%40localSearchIndexroot.CppkvRv5.js");
+      expect(requests.some((path) => path.includes("@"))).toBe(false);
       const staged = serving;
       serving = read(dist);
       expect(await six()).toEqual(Array(6).fill(200));
       expect(await entry()).toBe("/assets/app.CppkvRv5.js");
+      expect(serving["index.html"]).toContain("/assets/style.CppkvRv5.css");
       await docsBridge.main(["arrived", base, dist], clock());
       for (const files of [staged, serving]) {
         for (const [path, body] of Object.entries({ ...next, ...live })) {
-          if (path.endsWith(".js") && !path.includes("unused")) expect(files[path], path).toBe(body);
+          if (path.startsWith("assets/") && !path.includes("unused")) expect(files[path], path).toBe(body);
         }
         expect(Object.keys(files)).not.toContain("private.txt");
         expect(Object.keys(files)).not.toContain("assets/unused.AAAAAAAA.js");
-        expect(Object.keys(files)).not.toContain("assets/style.ZKakIM__.css");
+        expect(files["assets/style.ZKakIM__.css"]).toBe(live["assets/style.ZKakIM__.css"]);
       }
     } finally {
       server.closeAllConnections();
@@ -435,6 +471,95 @@ describe("docs bridge (RM9.444)", () => {
     expect(() => readFileSync(join(a.dist, "adr/old.html"))).toThrow(/ENOENT/);
     expect(readFileSync(join(a.dist, "showcase.html"), "utf8")).toBe(next["showcase.html"]);
     for (const dir of [a.out, a.dist]) expect(readFileSync(join(dir, chunk), "utf8")).toBe(before[chunk]);
+  });
+
+  it("defers a rename redirect until its destination exists and can retry from the live bridge", async () => {
+    const oldSite = docsBuild("ZKakIM__", "guide");
+    const unrelated = "# Keep this rule\n/guide-book /index 301\n";
+    const rules = `${unrelated}/guide /manual 301\n/guide.html /manual 301\n`;
+    const make = () => ({ ...args(), dist: scratch({ ...docsBuild("CppkvRv5", "manual"), _redirects: rules }) });
+    const a = make();
+    await docsBridge.prepareDocs(a, { fetchImpl: docsServer(oldSite) });
+    const staged = read(a.out);
+    const final = read(a.dist);
+    const from = `${a.base}/guide`;
+    // A redirect-first edge would send the visitor to a missing page under the original rules.
+    expect((await docsServer({ ...staged, _redirects: rules })(from)).status).toBe(301);
+    expect((await docsServer(staged)(`${a.base}/manual`)).status).toBe(404);
+    expect(staged._redirects).toBe(unrelated);
+    expect(await (await docsServer(staged)(from)).text()).toBe(oldSite["guide.html"]);
+    expect(final._redirects).toBe(rules);
+    const moved = await docsServer(final)(from);
+    expect(moved.status).toBe(301);
+    expect(moved.headers.get("location")).toBe("/manual");
+    expect((await docsServer(final)(`${a.base}/manual`)).status).toBe(200);
+    const retry = make();
+    await docsBridge.prepareDocs(retry, { fetchImpl: docsServer(staged) });
+    expect(read(retry.out)).toEqual(staged);
+    expect(read(retry.dist)).toEqual(final);
+  });
+
+  it.each([
+    ["app.CppkvRv5.js", "text/html", "<html>error</html>"],
+    ["app.CppkvRv5.js", "text/javascript", " "],
+    ["style.CppkvRv5.css", "text/html", "<html>error</html>"],
+    ["style.CppkvRv5.css", "text/css", ""],
+    ["text.CppkvRv5.woff2", "font/woff2", ""],
+  ])(
+    "rejects HTTP 200 for %s with invalid %s content",
+    async (name, type, body) => {
+      const a = args();
+      const c = clock();
+      const bad = vi.fn(() => new Response(body, { headers: { "content-type": type } }));
+      const fetchImpl = (url: string) => (url.endsWith(name) ? bad() : docsServer(next)(url));
+      await expect(docsBridge.main(["settle", a.base, a.dist], { ...c, fetchImpl })).rejects.toThrow("did not settle");
+      expect(bad).toHaveBeenCalledTimes(40);
+      expect(c.now()).toBe(120_000);
+    },
+    30_000,
+  );
+
+  it.each([
+    ["app.CppkvRv5.js", 8],
+    ["lazy.CppkvRv5.js", 11],
+  ] as const)(
+    "stops at the deadline inside the round that reads %s",
+    async (name, reads) => {
+      const a = args();
+      const c = clock();
+      const fetchImpl = vi.fn(async (url: string) => {
+        // One clean round, then the first or last batch reaches the deadline with all 200s.
+        if (c.now() === 3_000 && url.endsWith(name)) await c.wait(117_000);
+        return docsServer(next)(url);
+      });
+      await expect(docsBridge.main(["settle", a.base, a.dist], { ...c, fetchImpl })).rejects.toThrow("did not settle");
+      expect(c.now()).toBe(120_000);
+      expect(fetchImpl).toHaveBeenCalledTimes(11 + reads);
+    },
+    30_000,
+  );
+
+  it("runs the deployment parser offline on both CI docs builds and fails on an unfamiliar page map", async () => {
+    const ci = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
+    const run = "run: node scripts/docs-bridge.mjs check https://archlang.uk docs-site/.vitepress/dist";
+    const steps = ci.split(/\n(?= {6}- )/);
+    for (const [build, op] of [
+      ["docs:build", "!="],
+      ["docs:build:only", "=="],
+    ] as const) {
+      const i = steps.findIndex((step) => step.includes(`run: npm run ${build}\n`));
+      expect(i).toBeGreaterThan(0);
+      expect(steps[i + 1]).toContain(run);
+      expect(steps[i + 1]).toContain(`if: env.FULL_CI ${op} 'true'`);
+    }
+    const network = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline"));
+    const a = args();
+    await docsBridge.main(["check", a.base, a.dist]);
+    const bad = scratch({ ...next, "index.html": "<html>unknown page map</html>" });
+    await expect(docsBridge.main(["check", a.base, bad])).rejects.toThrow("VitePress page map");
+    const { "assets/text.CppkvRv5.woff2": _missing, ...missingFont } = next;
+    await expect(docsBridge.main(["check", a.base, scratch(missingFont)])).rejects.toThrow("text.CppkvRv5.woff2");
+    expect(network).not.toHaveBeenCalled();
   });
 
   it("keeps a usable bridge on a failed wait and can prepare again from it", async () => {
@@ -462,6 +587,10 @@ describe("docs bridge (RM9.444)", () => {
     expect(down).toHaveBeenCalledTimes(3);
     const { "assets/lazy.ZKakIM__.js": _missing, ...broken } = live;
     await expect(docsBridge.prepareDocs(a, { fetchImpl: docsServer(broken) })).rejects.toThrow("lazy.ZKakIM__");
+    for (const asset of ["style.ZKakIM__.css", "fallback.ZKakIM__.woff", "hint.ZKakIM__.woff2"]) {
+      const { [`assets/${asset}`]: _absent, ...partial } = live;
+      await expect(docsBridge.prepareDocs(a, { fetchImpl: docsServer(partial) })).rejects.toThrow(asset);
+    }
     const mixed = { ...live, "showcase.html": next["showcase.html"]! };
     await expect(docsBridge.prepareDocs(a, { fetchImpl: docsServer(mixed) })).rejects.toThrow("different VitePress");
     const absent = vi.fn(docsServer({}));
@@ -491,7 +620,8 @@ describe("docs bridge (RM9.444)", () => {
   it("bounds import discovery, deduplicates cycles and refuses one script over the limit", async () => {
     const files: Files = { ...live };
     const noise = 'import("./'.repeat(20_000);
-    const imports = Array.from({ length: MAX_FILES - 7 }, (_, i) => {
+    const roots = Object.keys(docsBuild("ZKakIM__")).filter((path) => path.startsWith("assets/"));
+    const imports = Array.from({ length: MAX_FILES - roots.length }, (_, i) => {
       const name = `extra-${i}.abcdefgh.js`;
       files[`assets/${name}`] = 'import("./app.ZKakIM__.js")';
       return `import("./${name}")`;

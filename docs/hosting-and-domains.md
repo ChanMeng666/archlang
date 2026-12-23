@@ -371,35 +371,49 @@ required reviewers. `test/deploy-workflow-trust.test.ts`, `test/eval-workflow-se
 ### Two versions of the docs site
 
 `scripts/docs-bridge.mjs` reads the live VitePress homepage, the pages listed in its embedded
-page map and the 404 page. It follows script tags, module preloads, the map's navigation modules
-and their imports. Both uploads carry the missing old scripts alongside the new build. An
-unreferenced script from a previous rollout drops out. The job logs the number and bytes of
-scripts added, file counts, total bytes and largest file. It checks both directories against
+page map and the 404 page. It follows script tags, module preloads, the map's navigation modules,
+their imports, stylesheet links, font preloads and CSS font URLs. A literal `@` in a chunk name
+is requested as `%40` to avoid a redirect. Both uploads carry the referenced hashed assets the
+new build lacks. The job logs counts by type, bytes added, file counts, total bytes and largest
+file. It checks both directories against
 the smaller [Workers static asset limits](https://developers.cloudflare.com/workers/platform/limits/#static-assets)
 of 20,000 files and 25 MiB per file.
 
-1. The bridge serves the live pages and page map with the new build's styles and fonts. New
-   routes wait until the final upload. The job requires all new scripts to work for 45 seconds
-   without a miss, within 120 seconds.
-2. The final upload switches to the new pages, still with both sets of scripts. Smoke runs
+1. The bridge serves live HTML byte for byte, with its original page map. New pages and
+   redirects from live page paths wait until the final upload. For example, a rename from
+   `/guide` to `/manual` keeps `/guide` readable during the wait and on a retry. The job
+   requires the new build's scripts, stylesheets and fonts to work for 45 seconds without
+   a miss, within 120 seconds.
+2. The final upload switches to the new pages and redirects with both sets of assets. Smoke runs
    immediately. Before IndexNow the job also waits up to 120 seconds for `/` and `/showcase`
    to match the new HTML and both entry scripts to answer 200.
 
-Identical pages need only the final upload. So does a first publish, identified by 404s for
+Identical pages need only the final upload. That clean upload drops the previous rollout's
+extra assets, so an older tab can lose its scripts within minutes even when no page changed.
+A first publish also takes one upload, identified by 404s for
 all three of `/`, `/hashmap.json` and `/sitemap.xml`. A read error, inconsistent page maps, a
 missing required file or an exceeded preparation budget stops the job before either upload.
 
 **Recovery.** If the wait fails or the second upload never happens, the bridge still serves
-the previous pages with their scripts. Check the failed step and the last successful
+the previous pages with their scripts, stylesheets and fonts. Check the failed step and the last successful
 `Current Version ID`. Resolve the read, propagation or upload problem, then rerun the normal
 green-main deploy from the build step. It reads the pages actually live and stages the bridge
 again if needed. For a rollback, select the known good final version ID from the earlier job.
 The preceding version may itself be a bridge.
 
+- **Page map format changes.** CI parses the built site offline with the same reader as
+  `prepare`. When upgrading VitePress, keep the reader compatible with both the live and
+  new formats for at least the transition deploy. Test both formats before retrying and
+  retire the old parser only once the new pages are live.
+- **New or detached domain.** DNS failures and 5xx responses stop preparation. Have the
+  owner provision or reattach the domain and verify it serves the previous site or, for
+  a new site, the three 404s above. Then rerun the normal job. An outage gives no evidence
+  that the domain is empty.
+
 The docs Worker remains static. Valid hashed scripts keep their immutable caching. **A visitor's
 browser can still cache a missing script's 404 for a year.** A rollout cannot clear that cached
 response. If the URL works in a fresh browser but still fails in an affected one, clear that
-site's cached data. Tabs older than the previous build can still reference retired scripts.
+site's cached data.
 
 ### Two versions at once: why the playground deploys twice
 

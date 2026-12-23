@@ -182,11 +182,20 @@ export async function settle({ base, dist }, opts = {}) {
   if (entries.includes(null)) return { settled: false, misses: 0, names: [] };
   const scripts = pages.flatMap(hashedNames).filter((n) => n.endsWith(".js"));
   const names = [...new Set([...entries.map((e) => e.slice("/assets/".length)), ...scripts])];
-  return settleScripts(base, names, opts);
+  return settleAssets(base, names, opts);
+}
+
+/** Cloudflare redirects a literal @ to %40. Use the canonical URL for both docs reads, but
+ * keep the original name on disk so VitePress's relative imports still resolve. */
+export function docsAsset(name) {
+  const path = `/assets/${name.replaceAll("@", "%40")}`;
+  if (name.endsWith(".js")) return { path, type: /javascript/i, kind: "scripts" };
+  if (name.endsWith(".css")) return { path, type: /^text\/css\b/i, kind: "stylesheets" };
+  return { path, type: /^(?:font\/|application\/(?:font-woff|octet-stream))/i, kind: "fonts" };
 }
 
 /** Both sites use the same quiet period and deadline. Limit concurrent reads on larger sites. */
-export async function settleScripts(
+export async function settleAssets(
   base,
   names,
   {
@@ -212,12 +221,14 @@ export async function settleScripts(
       const batch = await Promise.all(
         names.slice(i, i + width).map(async (n) => {
           try {
-            const res = await fetchImpl(`${base}/assets/${n}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+            const signal = AbortSignal.timeout(TIMEOUT_MS);
             if (docs) {
-              const type = res.headers.get("content-type") ?? "";
-              const body = await res.text();
-              return res.status === 200 && /javascript/i.test(type) && body.trim().length > 0;
+              const { path, type, kind } = docsAsset(n);
+              const res = await fetchImpl(base + path, { signal, redirect: "manual" });
+              const size = kind === "fonts" ? (await res.arrayBuffer()).byteLength : (await res.text()).trim().length;
+              return res.status === 200 && type.test(res.headers.get("content-type") ?? "") && size > 0;
             }
+            const res = await fetchImpl(`${base}/assets/${n}`, { signal });
             await res.arrayBuffer();
             return res.status === 200;
           } catch {
