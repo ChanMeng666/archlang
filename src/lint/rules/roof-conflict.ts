@@ -9,10 +9,9 @@
  * a warning per pair grows with the square of the roofs. The count is written only once every earlier roof has
  * been compared, so a warning the meter cut short gives none.
  */
-import { noteAnalysisSteps } from "../../analysis-steps.js";
 import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
-import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../../expr.js";
+import { chargeSteps } from "../../expr.js";
 import { lineLineParams, sub2 } from "../../geometry/intersect.js";
 import {
   clipHalfPlane,
@@ -25,6 +24,7 @@ import { exteriorPieces } from "../../elements/roof-dormers.js";
 import { planeOf, zAt } from "../../geometry/roof-plane.js";
 import type { RRoof } from "../../ir.js";
 import type { LintContext, LintRule } from "../context.js";
+import { meterStorey } from "../plan-steps.js";
 
 interface Cover {
   roof: RRoof;
@@ -245,9 +245,8 @@ export const roofConflict: LintRule = {
     }
     if (count < 2) return [];
     const out: Diagnostic[] = [];
-    const run = withStepMeter(0, () => compare(ctx, out));
-    noteAnalysisSteps(Math.min(run.used, MAX_EVAL_STEPS));
-    if ("signal" in run) ctx.skip("roof-conflict-budget");
+    const { stop } = meterStorey(ctx.building.planSteps, 0, () => compare(ctx, out));
+    if (stop) ctx.skip(stop === "budget" ? "roof-conflict-budget" : stop);
     return out;
   },
 };

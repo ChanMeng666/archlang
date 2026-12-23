@@ -12,9 +12,11 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import * as sampler from "../scripts/mutants.mjs";
+// @ts-expect-error — the sampler's import graph is also a plain Node script.
+import * as graph from "../scripts/nearest-tests.mjs";
 
 const {
   allowRow,
@@ -356,17 +358,21 @@ describe("safety paths, in a throwaway git repository", () => {
     mkdirSync(join(repo, "test"));
     writeFileSync(join(repo, SRC), A);
     writeFileSync(join(repo, "test/a.test.ts"), 'import { lt } from "../src/a.js";\nlt(1, 2);\n');
+    writeFileSync(join(repo, ".gitattributes"), "src/a.ts -text\n");
     git("init", "-q");
-    for (const [k, v] of [
-      ["core.autocrlf", "false"],
-      ["user.email", "mutants@example.invalid"],
-      ["user.name", "mutants"],
-      ["commit.gpgsign", "false"],
-    ] as const) {
-      git("config", k, v);
-    }
     git("add", ".");
-    git("commit", "-q", "-m", "init");
+    git("-c", "user.email=test@example.invalid", "-c", "user.name=test", "commit", "--no-gpg-sign", "-qm", "init");
+
+    // Only the bytes in a.ts change. Share the real import graph so the timed safety cases
+    // launch just git status on Windows. The dirty-tree check must still run on every call.
+    const related = graph.nearestTests(repo, [SRC]);
+    expect(related).toEqual(["test/a.test.ts"]);
+    const spy = vi.spyOn(graph, "nearestTests").mockImplementation((root: unknown, files: unknown) => {
+      expect(root).toBe(repo);
+      expect(files).toEqual([SRC]);
+      return [...related];
+    });
+    return () => spy.mockRestore();
   });
   afterAll(() => rmSync(repo, { recursive: true, force: true }));
 

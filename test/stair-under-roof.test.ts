@@ -1027,7 +1027,7 @@ function ruleAlone(src: string, stairs?: "budget", roofs?: "budget"): { level: n
     return (i) => {
       if (roofs) return roofs;
       const r = real(i);
-      return r && r !== "budget" && stairs ? { ...r, stairs: () => stairs } : r;
+      return r && typeof r !== "string" && stairs ? { ...r, stairs: () => stairs } : r;
     };
   };
   return lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm, { plan, roofs: reader }).map((st) => {
@@ -1056,7 +1056,7 @@ suite("a storey no stair arrives on", () => {
       const real = roofsAbove(ls);
       return (i) => {
         const r = real(i);
-        return r && r !== "budget"
+        return r && typeof r !== "string"
           ? {
               ...r,
               stairs: (arriving) => {
@@ -1220,10 +1220,10 @@ suite("the step meter", () => {
     const b = arriving.slice(1, 2);
     const reader = () => {
       const roofs = roofsAbove(levels)(1);
-      if (!roofs || roofs === "budget") throw new Error("expected the attic roof");
+      if (!roofs || typeof roofs === "string") throw new Error("expected the attic roof");
       return (table: typeof arriving) => {
         const { value, steps } = countAnalysisSteps(() => roofs.stairs(table));
-        if (value === "budget") throw new Error("expected a stair reading");
+        if (typeof value === "string") throw new Error("expected a stair reading");
         return { ids: [...value.keys()].map((v) => v.id), steps };
       };
     };
@@ -1245,7 +1245,7 @@ suite("the step meter", () => {
     const { levels } = resolvePlan(THREE_STAIRS);
     const [one] = stairArrivalsByStorey(levels.map((l) => l.ir))[1]!;
     const roofs = roofsAbove(levels)(1);
-    if (!roofs || roofs === "budget") throw new Error("expected the attic roof");
+    if (!roofs || typeof roofs === "string") throw new Error("expected the attic roof");
     const each = countAnalysisSteps(() => roofs.stairs([one!])).steps;
     const many = Array.from({ length: Math.ceil((2 * MAX_EVAL_STEPS) / each) }, () => one!);
     expect(countAnalysisSteps(() => roofs.stairs(many))).toEqual({ value: "budget", steps: MAX_EVAL_STEPS });

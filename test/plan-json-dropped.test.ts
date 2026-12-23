@@ -126,6 +126,17 @@ describe("every clause is reported on the plan that has it, and alone", () => {
     expect(dropped(" id=opening_1")).toBeUndefined();
   });
 
+  it("reports an outdoor surface's generated id even when the same spelling can be written", async () => {
+    const source = planWith("outdoor lawn at (5000,0) size 2000x2000");
+    expect(planToJson(source).dropped).toEqual([{ clause: "auto id", count: 1, ids: ["lawn_1"] }]);
+    expect((await renderArtifact(source, "json", ARGS, ".", "all")).notes).toEqual([
+      expect.stringContaining("this export writes 1 auto id: lawn_1 "),
+    ]);
+    const written = source.replace("outdoor lawn", "outdoor id=lawn_1 lawn");
+    expect(planToJson(written).dropped).toBeUndefined();
+    expect(planToJson(source).json).toEqual(planToJson(written).json);
+  });
+
   it("counts a `sheet text`'s words and says its decimal mark apart", async () => {
     const source = planWith('sheet text { decimal "," total "SUMME" name "RAUM" }');
     expect((await renderArtifact(source, "json", ARGS, ".", "all")).notes).toEqual([
@@ -242,6 +253,27 @@ describe("a multi-storey plan answers for the export in hand", () => {
     expect(r.notes?.[0]).toContain(
       'leaves out `level 1 "Ground floor"`, `level 2` (the .arch source still holds them)',
     );
+  });
+
+  it("reports only the selected storey's unwritten surface ids, in source order", async () => {
+    const source = `plan "Surfaces" {
+  units mm
+  legend
+  level 1 "Ground floor" {
+    outdoor id=lawn_1 lawn at (0,0) size 2000x2000
+  }
+  level 2 {
+    outdoor paving polygon (0,0) (1000,0) (1000,1000)
+    outdoor lawn at (2000,0) size 1000x1000
+  }
+}`;
+    const upper = await renderArtifact(source, "json", ARGS, ".", { level: 2 });
+    // The first lawn's written id is reserved even when only the upper storey is exported.
+    expect(upper.dropped?.filter((r) => r.clause === "auto id")).toEqual([
+      { clause: "auto id", count: 2, ids: ["paving_1", "lawn_2"], level: 2 },
+    ]);
+    const lower = await renderArtifact(source, "json", ARGS, ".", { level: 1 });
+    expect(clauses(lower.dropped)).toEqual(["level", "legend"]);
   });
 
   it("--level reports that storey and the plan-wide rows, never another storey's", async () => {

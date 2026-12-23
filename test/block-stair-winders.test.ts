@@ -269,3 +269,34 @@ describe("winderTreads, the public export, is bounded", () => {
     expect(rootWinderTreads({ at: piece(2).at, size: piece(2).size }, before, after)).toEqual([]);
   });
 });
+
+// Card ST.4 (RM-D38): what holds whichever way a stair may arrive on winders.
+describe("the ends of a block beside a winder landing (ST.4)", () => {
+  const block = (...pieces: string[]): string =>
+    hallPlan(`    stair id=s dir up width 1000 {\n      ${pieces.join("\n      ")}\n    }`);
+  const F1 = "flight at (1500,1100) size 1000x1000";
+  const L1 = "landing at (1500,100) size 1000x1000";
+
+  it("the pieces up to a winder landing do not say which way it turns: the flight after it does", () => {
+    const turn = (after: string): string | undefined => {
+      const src = block(F1, `${L1} winders 4`, after);
+      expect(errors(src)).toEqual([]);
+      return describePlan(src).verticals!.find((x) => x.id === "s")!.landings![0]!.turn;
+    };
+    // Climbing north into the landing, west is left and east is right.
+    expect(turn("flight at (100,100) size 1400x1000")).toBe("left");
+    expect(turn("flight at (2500,100) size 1400x1000")).toBe("right");
+  });
+
+  it("a stair may not end on a level landing", () => {
+    const e = errors(block(F1, L1));
+    expect(e.map((d) => d.code)).toEqual(["E_STAIR_PIECES"]);
+    expect(e[0]!.message).toContain("must end on a flight, not a landing");
+  });
+
+  it("a stair may not start on a winder landing", () => {
+    const e = errors(block(`${L1} winders 4`, "flight at (100,100) size 1400x1000"));
+    expect(e.map((d) => d.code)).toEqual(["E_STAIR_PIECES"]);
+    expect(e[0]!.message).toContain("piece 1 is a landing");
+  });
+});

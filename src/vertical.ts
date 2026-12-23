@@ -89,6 +89,40 @@ function asFlight(v: RBlockStair, f: RStairFlight): RStair {
 }
 
 /**
+ * The winder landing block stair `v` ends on, or null when it ends on a flight (every block written
+ * without `turn`, card ST.4).
+ */
+function endLanding(v: RBlockStair): (RStairPiece & { exit: Side }) | null {
+  const l = v.landings[v.landings.length - 1];
+  return l?.exit === undefined ? null : { ...l, exit: l.exit };
+}
+
+/**
+ * The winder landing `v` ends on as a run of its own, or null: the landing's rectangle, climbed toward
+ * its `exit`, the last winder's back edge. It is what the stair is stepped off at the top, or boarded
+ * on a stop that comes down, exactly where a last flight would be. It is no flight: {@link flightsOf}
+ * leaves it out, because its steps are winders, not treads on a run.
+ */
+function endRun(v: RBlockStair): RStair | null {
+  const l = endLanding(v);
+  return l && asFlight(v, { ...l, tail: v.dir === "up" ? oppositeSide(l.exit) : l.exit });
+}
+
+/**
+ * What stands beyond landing `i` of `v`, climbing: the flight that follows, or past the winder landing
+ * a stair ends on, the line of its `exit`, a rectangle with no depth. The `after` that
+ * {@link winderTreads} and {@link winderCorner} take.
+ */
+export function pastLanding(v: RBlockStair, i: number): BBox {
+  const f = v.flights[i + 1];
+  if (f) return verticalRect(asFlight(v, f));
+  const { at, size, exit } = endLanding(v)!;
+  if (exit === "top" || exit === "bottom")
+    return { x: at.x, y: exit === "top" ? at.y : at.y + size.h, w: size.w, h: 0 };
+  return { x: exit === "left" ? at.x : at.x + size.w, y: at.y, w: 0, h: size.h };
+}
+
+/**
  * The straight flights of a run, in climbing order: the run itself unless it is a block stair, so
  * a reader has one path and a plan with no block stair takes it unchanged.
  */
@@ -100,29 +134,32 @@ export function flightsOf(v: RVertical): RVertical[] {
 
 /**
  * The flight a person boards on this storey: the first of a `dir up` block, the last of a `dir
- * down` one (order is climbing order on every storey), and the run itself otherwise. The rooms a
+ * down` one (order is climbing order on every storey; the winder landing it ends on, where it does,
+ * {@link endRun}), and the run itself otherwise. The rooms a
  * stair stands in and the floor at its entry are read here, so a stair spanning two rooms belongs
  * to where you step on.
  */
 export function boardedFlight<V extends RVertical>(v: V): V;
 export function boardedFlight(v: RVertical): RVertical {
   if (!isBlockStair(v)) return v;
-  return asFlight(v, v.dir === "up" ? v.flights[0]! : v.flights[v.flights.length - 1]!);
+  if (v.dir === "up") return asFlight(v, v.flights[0]!);
+  return endRun(v) ?? asFlight(v, v.flights[v.flights.length - 1]!);
 }
 
 /**
- * Where a climb of stair `v` ends: at the top, the last flight and its head; at the bottom, the
- * first flight and its foot. In climbing order whatever `dir` this stop draws, so it answers the
+ * Where a climb of stair `v` ends: at the top, the last flight and its head, or the winder landing the
+ * stair ends on and the last winder's back edge; at the bottom, the first flight and its foot. In climbing order whatever `dir` this stop draws, so it answers the
  * same on every stop. On a stop drawn `dir down` a flight's tail is its head, not its foot.
  */
 export function flightEnd(v: RStair, top: boolean): { flight: RStair; edge: RectEdge } {
   const flights = flightsOf(v);
-  const flight = flights[top ? flights.length - 1 : 0]!;
+  const flight = (top && isBlockStair(v) ? endRun(v) : null) ?? flights[top ? flights.length - 1 : 0]!;
   const tail = tailEdge(flight);
   return { flight, edge: top === (v.dir === "up") ? oppositeSide(tail) : tail };
 }
 
-/** Every rectangle of a run's footprint, in climbing order: one, unless it is a block stair. */
+/** Every rectangle of a run's footprint, in climbing order: one, unless it is a block stair, whose
+ *  flights are then every other one from the first. */
 export function piecesOf(v: RVertical): BBox[] {
   if (!isBlockStair(v)) return [verticalRect(v)];
   const rect = (p: RStairPiece): BBox => ({ x: p.at.x, y: p.at.y, w: p.size.w, h: p.size.h });
@@ -229,9 +266,11 @@ function turnBetween(a: RVertical, b: RVertical): StairTurn {
   return u.x * v.x + u.y * v.y > 0 ? "none" : "half";
 }
 
-/** Block stair `v`'s turn at each landing, climbing, and from its first flight to its last. */
+/** Block stair `v`'s turn at each landing, climbing, and from its first flight to its last, or to the
+ *  way it is stepped off where it ends on winders. */
 export function stairTurns(v: RBlockStair): { landings: StairTurn[]; whole: StairTurn } {
-  const fs = flightsOf(v);
+  const end = endRun(v);
+  const fs = end ? [...flightsOf(v), end] : flightsOf(v);
   return {
     landings: v.landings.map((_, i) => turnBetween(fs[i]!, fs[i + 1]!)),
     whole: turnBetween(fs[0]!, fs[fs.length - 1]!),

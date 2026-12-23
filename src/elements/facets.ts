@@ -14,6 +14,7 @@
  */
 
 import type { ElementKind, Statement } from "../ast.js";
+import type { ResolvedElement } from "../ir/types.js";
 
 /** One kind's answers. Each `true` is membership of the set the field names. */
 export interface KindFacets {
@@ -23,6 +24,8 @@ export interface KindFacets {
   shell: boolean;
   /** `src/keep.ts` `STACKED_KINDS`: `keep stacked` can name an element of this kind. */
   stacked: boolean;
+  /** Plan JSON can report an unwritten id only for kinds that track its origin in the IR. */
+  tracksId: boolean;
   /** `src/plan-json.ts` `UNPROJECTED_KINDS`: Plan JSON has no row for it (a dropped clause). */
   unprojected: boolean;
   /** `src/plan-json.ts` `OPENING_KINDS`: a Plan JSON `openings[]` row's `kind`. */
@@ -35,29 +38,35 @@ export interface KindFacets {
   label: "category" | "surface" | null;
 }
 
+// For most kinds that track ids the flag is absent precisely when the id was generated.
+// Check the declared field, not its presence on an individual resolved element.
+type IdTracking = {
+  [E in ResolvedElement as E["kind"]]: { tracksId: "_idAuthored" extends keyof E ? true : false };
+};
+
 // biome-ignore format: one row per kind, every field written, reads as a table.
 /** Every built-in kind's facets, in `BUILTIN_DEFS` order. Every field is written on every row. */
 export const KIND_FACETS = {
-  wall:      { cropped: false, shell: true,  stacked: false, unprojected: false, opening: false, vertical: false, styled: true,  label: null },
-  room:      { cropped: false, shell: true,  stacked: true,  unprojected: false, opening: false, vertical: false, styled: true,  label: null },
-  door:      { cropped: true,  shell: true,  stacked: false, unprojected: false, opening: true,  vertical: false, styled: true,  label: null },
-  window:    { cropped: true,  shell: true,  stacked: false, unprojected: false, opening: true,  vertical: false, styled: true,  label: null },
-  opening:   { cropped: true,  shell: true,  stacked: false, unprojected: false, opening: true,  vertical: false, styled: false, label: null },
-  furniture: { cropped: true,  shell: false, stacked: false, unprojected: false, opening: false, vertical: false, styled: true,  label: "category" },
-  dim:       { cropped: false, shell: false, stacked: false, unprojected: false, opening: false, vertical: false, styled: true,  label: null },
-  column:    { cropped: false, shell: false, stacked: false, unprojected: false, opening: false, vertical: false, styled: true,  label: null },
-  stair:     { cropped: false, shell: false, stacked: true,  unprojected: true,  opening: false, vertical: true,  styled: true,  label: null },
-  elevator:  { cropped: false, shell: false, stacked: true,  unprojected: true,  opening: false, vertical: true,  styled: true,  label: null },
-  escalator: { cropped: false, shell: false, stacked: true,  unprojected: true,  opening: false, vertical: true,  styled: true,  label: null },
-  roof:      { cropped: false, shell: false, stacked: false, unprojected: true,  opening: false, vertical: false, styled: true,  label: null },
-  void:      { cropped: false, shell: false, stacked: true,  unprojected: true,  opening: false, vertical: false, styled: true,  label: null },
-  outdoor:   { cropped: false, shell: false, stacked: false, unprojected: false, opening: false, vertical: false, styled: true,  label: "surface" },
-  fence:     { cropped: false, shell: false, stacked: false, unprojected: false, opening: false, vertical: false, styled: true,  label: null },
-  walls:     { cropped: false, shell: false, stacked: false, unprojected: false, opening: false, vertical: false, styled: false, label: null },
-  section:   { cropped: false, shell: false, stacked: false, unprojected: true,  opening: false, vertical: false, styled: true,  label: null },
-  route:     { cropped: false, shell: false, stacked: false, unprojected: true,  opening: false, vertical: false, styled: false, label: null },
-  roof_window: { cropped: false, shell: false, stacked: false, unprojected: true, opening: false, vertical: false, styled: true,  label: null },
-} as const satisfies Record<ElementKind, KindFacets>;
+  wall:      { cropped: false, shell: true,  stacked: false, tracksId: true,  unprojected: false, opening: false, vertical: false, styled: true,  label: null },
+  room:      { cropped: false, shell: true,  stacked: true,  tracksId: true,  unprojected: false, opening: false, vertical: false, styled: true,  label: null },
+  door:      { cropped: true,  shell: true,  stacked: false, tracksId: true,  unprojected: false, opening: true,  vertical: false, styled: true,  label: null },
+  window:    { cropped: true,  shell: true,  stacked: false, tracksId: true,  unprojected: false, opening: true,  vertical: false, styled: true,  label: null },
+  opening:   { cropped: true,  shell: true,  stacked: false, tracksId: true,  unprojected: false, opening: true,  vertical: false, styled: false, label: null },
+  furniture: { cropped: true,  shell: false, stacked: false, tracksId: true,  unprojected: false, opening: false, vertical: false, styled: true,  label: "category" },
+  dim:       { cropped: false, shell: false, stacked: false, tracksId: false, unprojected: false, opening: false, vertical: false, styled: true,  label: null },
+  column:    { cropped: false, shell: false, stacked: false, tracksId: false, unprojected: false, opening: false, vertical: false, styled: true,  label: null },
+  stair:     { cropped: false, shell: false, stacked: true,  tracksId: false, unprojected: true,  opening: false, vertical: true,  styled: true,  label: null },
+  elevator:  { cropped: false, shell: false, stacked: true,  tracksId: false, unprojected: true,  opening: false, vertical: true,  styled: true,  label: null },
+  escalator: { cropped: false, shell: false, stacked: true,  tracksId: false, unprojected: true,  opening: false, vertical: true,  styled: true,  label: null },
+  roof:      { cropped: false, shell: false, stacked: false, tracksId: false, unprojected: true,  opening: false, vertical: false, styled: true,  label: null },
+  void:      { cropped: false, shell: false, stacked: true,  tracksId: false, unprojected: true,  opening: false, vertical: false, styled: true,  label: null },
+  outdoor:   { cropped: false, shell: false, stacked: false, tracksId: true,  unprojected: false, opening: false, vertical: false, styled: true,  label: "surface" },
+  fence:     { cropped: false, shell: false, stacked: false, tracksId: false, unprojected: false, opening: false, vertical: false, styled: true,  label: null },
+  walls:     { cropped: false, shell: false, stacked: false, tracksId: false, unprojected: false, opening: false, vertical: false, styled: false, label: null },
+  section:   { cropped: false, shell: false, stacked: false, tracksId: false, unprojected: true,  opening: false, vertical: false, styled: true,  label: null },
+  route:     { cropped: false, shell: false, stacked: false, tracksId: false, unprojected: true,  opening: false, vertical: false, styled: false, label: null },
+  roof_window: { cropped: false, shell: false, stacked: false, tracksId: false, unprojected: true, opening: false, vertical: false, styled: true,  label: null },
+} as const satisfies Record<ElementKind, KindFacets> & IdTracking;
 
 /** A yes/no facet of {@link KindFacets}. */
 export type KindFlag = { [F in keyof KindFacets]: KindFacets[F] extends boolean ? F : never }[keyof KindFacets];

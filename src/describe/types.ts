@@ -402,7 +402,8 @@ export interface VerticalSummary {
   flights?: StairFlightSummary[];
   /** A block stair's landings, in climbing order; absent on any other run. */
   landings?: StairLandingSummary[];
-  /** How the last flight climbs from the first, as the person climbing turns: the net of
+  /** How the last flight (or the way off the winders it ends on) climbs from the first, as the person
+   *  climbing turns: the net of
    *  {@link StairLandingSummary.turn}, so two right turns read `half`. A block stair only. */
   turn?: StairTurn;
 }
@@ -417,7 +418,7 @@ export interface StairFlightSummary {
   entry: RectEdge;
 }
 
-/** One landing between a block stair's flights. */
+/** One landing of a block stair: between two flights, or the winder landing it ends on. */
 export interface StairLandingSummary {
   bbox: BBox;
   /** How the person climbing turns on it. */
@@ -425,6 +426,9 @@ export interface StairLandingSummary {
   /** The tapered steps this landing is divided into (`landing … winders <n>`); absent on a
    *  level landing. */
   winders?: number;
+  /** On the winder landing a stair ends on: the edge of its last winder a person steps across onto the
+   *  floor above, the same on every storey. Absent where a flight follows. */
+  exit?: RectEdge;
 }
 
 /**

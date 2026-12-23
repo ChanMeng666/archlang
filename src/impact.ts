@@ -701,6 +701,7 @@ function lockSideOf(
       kind: e.kind,
       written: idWritten(e, index),
       resolved: e,
+      ...(index?.plugin(e.kind) || isPluginElement(e) ? { plugin: true as const } : {}),
       ...(span ? { span } : {}),
       ...(door?.hinge !== undefined && door.swing !== undefined ? { swing: `${door.hinge} ${door.swing}` } : {}),
     });
