@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `--overlay woflv` (`overlays: ["woflv"]`) reports `E_OUT_OF_RANGE` when its area table would reach past the model range, about 33.5 km from the origin (card RM9.175). Until now the table was left out without a word and the compile succeeded; now nothing is drawn, on any storey. The same plan compiles as before without the overlay.
+
 ### Security
 
 - Dev and CI tooling takes patched `tinypool` 2, `minimatch` 11, `glob` 14 and `ws`; none of them ships. `semver` moves to 7.8.6, which the next VS Code extension build bundles. No npm package changes.
