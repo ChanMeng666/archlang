@@ -36,6 +36,8 @@ export default defineConfig({
   // `src/lint-path.ts` (card 3.19b) splits `lint` off both: no view-mode render runs it, so the
   // playground loads it with edit mode (or the Checks overlay, or a press of Format, Finish or
   // Repair or a DXF or TXT download, whose press-only core imports it), not with the first use. Not exported, not in the tarball.
+  // `src/describe-path.ts` (card RM9.285) splits `describe()` off the first: the playground's own page
+  // runs it on every render, the embed page never does. Not exported, not in the tarball.
   entry: [
     "src/index.ts",
     "src/cli.ts",
@@ -43,6 +45,7 @@ export default defineConfig({
     "src/cli/review.ts",
     "src/share.ts",
     "src/compile-path.ts",
+    "src/describe-path.ts",
     "src/first-use-path.ts",
     "src/actions-path.ts",
     "src/lint-path.ts",

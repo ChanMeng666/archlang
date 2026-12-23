@@ -318,13 +318,15 @@ test.describe("Riverside House full links", () => {
   const pressed = (page: Page) => page.locator('#storeys button[aria-pressed="true"]');
   const clipboard = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
 
-  test("the copied link reopens at Reading room, then follows L1 without pinning a reload", async ({ page }) => {
+  test("the copied link reopens at Reading room, then follows L1, and a reload stays on the storey (RM9.352)", async ({
+    page,
+  }) => {
     const hash = await shareHash(RIVERSIDE);
     await page.goto(`/${hash}&level=2`);
     await waitForPlan(page);
     await expect(pressed(page)).toHaveText("L2");
     await expect(page.locator(".pz-stage svg")).toContainText(/Reading\s*room/i);
-    expect(new URL(page.url()).hash).toBe(hash);
+    expect(new URL(page.url()).hash).toBe(`${hash}&level=2`);
     await openShare(page);
     await expect(page.locator("#linkLevel")).toContainText("L2");
     await page.evaluate(() => navigator.clipboard.writeText(""));
@@ -345,17 +347,63 @@ test.describe("Riverside House full links", () => {
     await chooseLink(page, "full");
     await expect.poll(() => clipboard(page)).toMatch(/&level=1$/);
     // Copy recompresses in the browser. Its source token can differ from the Node fixture.
-    expect(new URL(page.url()).hash).toMatch(/^#z=[A-Za-z0-9_-]+$/);
-    expect(await clipboard(page)).toBe(`${page.url()}&level=1`);
+    expect(new URL(page.url()).hash).toMatch(/^#z=[A-Za-z0-9_-]+&level=1$/);
+    expect(await clipboard(page)).toBe(page.url());
     await levelButtons(page).nth(1).click();
     await expect(pressed(page)).toHaveText("L2");
+    await expect.poll(() => new URL(page.url()).hash).toMatch(/&level=2$/);
     await page.reload();
     await waitForPlan(page);
-    await expect(pressed(page)).toHaveText("L1");
+    await expect(pressed(page)).toHaveText("L2");
+    await expect(page.locator(".pz-stage svg")).toContainText(/Reading\s*room/i);
     await page.evaluate(() => navigator.clipboard.writeText(""));
     await chooseLink(page, "full");
-    await expect.poll(() => clipboard(page)).toMatch(/#z=[A-Za-z0-9_-]+$/);
+    await expect.poll(() => clipboard(page)).toMatch(/#z=[A-Za-z0-9_-]+&level=2$/);
     expect(await clipboard(page)).toBe(page.url());
+  });
+
+  test("a gallery plan's storey survives a reload; an unpicked one and the next plan name none", async ({ page }) => {
+    await page.goto("/");
+    await waitForPlan(page);
+    await pickExample(page, "Townhouse (3 levels)");
+    // Nothing picked: the address is the plan's alone, as before.
+    await expect.poll(() => new URL(page.url()).hash).toMatch(/^#z=[A-Za-z0-9_-]+$/);
+    await levelButtons(page).nth(2).click();
+    await expect.poll(() => new URL(page.url()).hash).toMatch(/^#z=[A-Za-z0-9_-]+&level=3$/);
+    await page.reload();
+    await waitForPlan(page);
+    await expect(pressed(page)).toHaveText("L3");
+    // Another building: its lowest storey, and no storey in the address for a reload to carry over.
+    await pickExample(page, "Two-storey (2 levels)");
+    await expect(levelButtons(page)).toHaveCount(2);
+    await expect.poll(() => new URL(page.url()).hash).toMatch(/^#z=[A-Za-z0-9_-]+$/);
+    await expect(pressed(page)).toHaveText("L1");
+  });
+
+  test("a saved draft at a bare address keeps its storey on reload, without the source and for that draft alone", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForPlan(page);
+    await pickExample(page, "Townhouse (3 levels)");
+    await expect.poll(() => new URL(page.url()).hash).toMatch(/^#z=/);
+    // The draft, reopened at the bare address.
+    await page.goto("about:blank");
+    await page.goto("/");
+    await waitForPlan(page);
+    await levelButtons(page).nth(1).click();
+    await expect.poll(() => new URL(page.url()).hash).toBe("#level=2");
+    await page.reload();
+    await waitForPlan(page);
+    await expect(pressed(page)).toHaveText("L2");
+    expect(new URL(page.url()).hash).toBe("#level=2");
+    // The draft changed meanwhile (another tab): the storey was not picked on this one.
+    await page.evaluate((src) => localStorage.setItem("archlang.pg.source", src), RIVERSIDE);
+    await page.reload();
+    await waitForPlan(page);
+    await expect(levelButtons(page)).toHaveCount(2);
+    await expect(pressed(page)).toHaveText("L1");
+    await expect.poll(() => new URL(page.url()).hash).toBe("");
   });
 
   test("replacing a linked plan with a single storey clears the note and the link target", async ({ page }) => {

@@ -9,6 +9,8 @@
   shows the opening and its frame without the glass. The frame's size is a default
   (`roof-window-frame-default`); a window too small for it leaves the roof closed (`roof-window-omitted`).
   A plan without a roof window builds the same Mesh3D and GLB as before.
+- `archlang3d build --storey <n|all>` exports one storey to GLB at its original height.
+  As in `view`, 1 selects the lowest storey, including a cellar. The default is still the whole building.
 
 ### Fixed
 
