@@ -16,11 +16,11 @@ import { drawnHobPlate } from "../elements/furniture.js";
 import { cutPlaneLayer, isTallUnit } from "../fixtures-catalog.js";
 import {
   area2,
-  type ClearMeasure,
   type ClearWorld,
   clearStrips,
   clipToRect,
   measureStrip,
+  measureStripWithNext,
   type Strip,
 } from "../furniture-relation.js";
 import type { WallSegment } from "../geometry.js";
@@ -264,7 +264,7 @@ function stripBox(s: Strip): BBox {
 /** One side of a WC as measured: its strip and what stands in it (`by: null`: nothing within). */
 export interface WcSide {
   strip: Strip;
-  m: ClearMeasure;
+  m: ReturnType<typeof measureStripWithNext>;
 }
 
 /** A WC's two sides, measured `need − half` deep, or `null` when the pan is at least twice the
@@ -314,8 +314,8 @@ export function measureWcSides(
     half,
     depth,
     sides: [
-      { strip: a, m: measureStrip(a, world, self) },
-      { strip: b, m: measureStrip(b, world, self) },
+      { strip: a, m: measureStripWithNext(a, world, self) },
+      { strip: b, m: measureStripWithNext(b, world, self) },
     ],
   };
 }
@@ -453,6 +453,24 @@ export function hobNearHost(band: WindowBand, r: BBox): number {
   return ys.every((y) => y >= 0) || ys.every((y) => y <= 0) ? Math.min(...ys.map(Math.abs)) : 0;
 }
 
+// Like standingBefore for fronts, keep the two closest obstacles on each side of a standing
+// pan. The context fixes the furniture list, cut walls and rules. A paste with another piece
+// or another ruleset has its own context. Moving self then costs no scan of the other pieces.
+const STANDING_WCS = new WeakMap<LintContext, { world: ClearWorld; sides: Map<RFurniture, WcSides | null> }>();
+
+function standingWc(ctx: LintContext, wc: RFurniture, need: number): WcSides | null {
+  let standing = STANDING_WCS.get(ctx);
+  if (!standing) {
+    standing = { world: wcWorld(ctx.furniture, ctx), sides: new Map() };
+    STANDING_WCS.set(ctx, standing);
+  }
+  const known = standing.sides.get(wc);
+  if (known !== undefined) return known;
+  const sides = measureWcSides(rectOf(wc), wc.rotate, need, standing.world, wc);
+  standing.sides.set(wc, sides);
+  return sides;
+}
+
 /**
  * Would a piece of `category` at footprint `fr` and turn `rotate` raise or change a clearance
  * finding? A WC whose own side is short; a piece standing nearer a WC's centreline than the
@@ -489,12 +507,13 @@ export function clearancesClear(
       const alone: ClearWorld = { furniture: [probe], segments: [], swings: [] };
       for (const wc of others) {
         if (!isWc(wc.category)) continue;
-        const r = { x: wc.at.x, y: wc.at.y, w: wc.size.w, h: wc.size.h };
-        const now = measureWcSides(r, wc.rotate, need, wcWorld(others, ctx), wc);
+        const now = standingWc(ctx, wc, need);
         if (now === null) continue;
         for (const s of now.sides) {
           const by = measureStrip(s.strip, alone, wc);
-          if (by.by !== null && by.measured < now.depth && by.measured <= s.m.measured) return false;
+          const { measured, by: nearest, next } = s.m;
+          const remaining = nearest?.kind === "furniture" && nearest.piece === self ? next : measured;
+          if (by.by !== null && by.measured < now.depth && by.measured <= remaining) return false;
         }
       }
     }

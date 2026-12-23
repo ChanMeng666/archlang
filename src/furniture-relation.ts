@@ -326,29 +326,40 @@ export function clearWorldOf(
 
 /** The clear depth of one strip, capped at its declared depth and floored at 0. */
 export function measureStrip(s: Strip, world: ClearWorld, self: RFurniture): ClearMeasure {
+  const { measured, by } = measureStripWithNext(s, world, self);
+  return { measured, by };
+}
+
+/** Keep the next depth too. If the nearest piece moves away, this is the remaining clearance.
+ * A tie counts twice, and an empty strip has its full depth. */
+export function measureStripWithNext(s: Strip, world: ClearWorld, self: RFurniture): ClearMeasure & { next: number } {
   let best = s.depth;
+  let next = s.depth;
   let by: Obstacle | null = null;
   const take = (v: number | null, o: Obstacle): void => {
     if (v === null) return;
     const c = Math.min(v, s.depth);
     if (c < best) {
+      next = best;
       best = c;
       by = o;
-    }
+    } else if (c < next) next = c;
   };
+  const r = stripRect(s);
   for (const f of world.furniture) {
-    if (f !== self)
-      take(polygonStandoff(s, rectPoly({ x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h })), {
-        kind: "furniture",
-        piece: f,
-      });
+    if (f === self) continue;
+    // Reject only disjoint rectangles before allocating and clipping four points. Leave
+    // contact, tiny overlaps and the area tolerance to the same clip as every other polygon.
+    const { x, y } = f.at;
+    if (x > r.x + r.w || y > r.y + r.h || x + f.size.w < r.x || y + f.size.h < r.y) continue;
+    take(polygonStandoff(s, rectPoly({ x, y, w: f.size.w, h: f.size.h })), { kind: "furniture", piece: f });
   }
   for (const seg of world.segments) {
     const body = wallBody(seg);
     if (body) take(polygonStandoff(s, body), { kind: "wall", seg });
   }
   for (const { door, swing } of world.swings) take(swingStandoff(s, swing), { kind: "swing", door });
-  return { measured: best, by };
+  return { measured: best, by, next };
 }
 
 /** The measured clear depth of a declared zone of `f`: the smallest of its strips (both
