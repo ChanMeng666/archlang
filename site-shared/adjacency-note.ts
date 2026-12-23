@@ -1,5 +1,5 @@
 /** Human text shared by the CLI and the playground Facts tab. No compiler or DOM dependency. */
-type Storey = { rooms: readonly { adjacent_omitted?: "budget" }[] };
+type Storey = { rooms: readonly { adjacent_omitted?: string }[] };
 
 export function adjacencyOmittedNote(facts: Storey & { levels?: readonly (Storey & { level: number })[] }): string {
   // The top-level rooms repeat the lowest storey. Count each storey once, including those off screen.
