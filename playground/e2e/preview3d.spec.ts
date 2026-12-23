@@ -248,6 +248,43 @@ async function open3d(page: Page): Promise<void> {
 }
 
 test.describe("3D preview tab follows the editor", () => {
+  function sharedCamera(level: number | null) {
+    const shot = {
+      level,
+      view: { camera: "iso", storeys: "all" },
+      light: { mode: "Architectural", bearing: 295, hour: 14 },
+      eye: 1600,
+    };
+    return Buffer.from(JSON.stringify(shot)).toString("base64url");
+  }
+
+  test("a shared camera opens on its floor but cannot undo a later pick on reload", async ({ page }) => {
+    const src = readFileSync(new URL("../../examples/two-storey.arch", import.meta.url), "utf8");
+    const camera = sharedCamera(2);
+    await page.goto(`/${await shareHash(src)}&3d&camera=${camera}`);
+    await waitFor3d(page);
+    const preview = page.locator("#preview3d");
+    await expect(preview).toHaveAttribute("data-view", "L2", { timeout: 15_000 });
+    await expect.poll(() => new URL(page.url()).hash).toContain("level=2");
+    expect(new URL(page.url()).hash).toContain(`&camera=${camera}`);
+    await page.locator('#storeys [data-level="1"]').click();
+    await expect(preview).toHaveAttribute("data-view", "L1", { timeout: 15_000 });
+    await expect.poll(() => new URL(page.url()).hash).toMatch(/&level=1&3d$/);
+    await page.reload();
+    await waitFor3d(page);
+    await expect(preview).toHaveAttribute("data-view", "L1");
+    await expect(page.locator('#storeys [aria-pressed="true"]')).toHaveText("L1");
+  });
+
+  test("a later storey in the address wins over a camera saved on All", async ({ page }) => {
+    const src = readFileSync(new URL("../../examples/two-storey.arch", import.meta.url), "utf8");
+    const camera = sharedCamera(null);
+    await page.goto(`/${await shareHash(src)}&camera=${camera}&level=2&3d`);
+    await waitFor3d(page);
+    await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "L2");
+    await expect(page.locator('#storeys [aria-pressed="true"]')).toHaveText("L2");
+  });
+
   test("a Riverside link keeps the view flags, and All copies 3D without a storey", async ({ page }) => {
     const src = readFileSync(new URL("../../examples/showcase/riverside-house.arch", import.meta.url), "utf8");
     const hash = await shareHash(src);
@@ -1946,7 +1983,7 @@ type Marked = Window & { __preview3d?: Handle & { __old?: boolean } };
  * "Startup chunks" are the files index.html names AND everything they import statically, walked
  * through the built files (card PG5a): no lazy heavyweight (three.js, CodeMirror, glTF-Transform,
  * jsPDF and html2canvas, the takeoff panel) is reachable from them, from the `import()`s a visit
- * makes on its first use (main.ts: the compiler, the examples and samples, the header actions),
+ * makes on its first use (compiler, describe, compile worker, examples, samples and header actions),
  * from the files embed.html names, nor, but for the editor itself, from the editor's chunk.
  *
  * Five size gates, all on SUMS of gzip sizes, never per chunk (a per-chunk ±1 % fired on ordinary
@@ -1955,11 +1992,10 @@ type Marked = Window & { __preview3d?: Handle & { __old?: boolean } };
  *
  * - `viewBudget` (60,000 B, PS-D5 / PG-D7): the view path — what the entry and every preload
  *   reach, the whole startup set since MP5 — is a hard ceiling, not a growth allowance.
- * - `compilerPathBudget`: the view path and the compiler with what it reaches, the JS that loads by
- *   the end of the first compile (on first use). A hard ceiling too; the baseline file says how it
- *   was set.
- * - `embedPathBudget`: what embed.html's script and preloads reach (the embed imports the core
- *   statically). A hard ceiling, set the same way.
+ * - `compilerPathBudget`: the view path and the static imports of both the compiler and describe
+ *   chunks, including the chunks themselves. The baseline file records how the ceiling was set.
+ * - `embedPathBudget`: what embed.html's script and preloads reach. The embed loads the compiler
+ *   without the describe chunk.
  * - `firstUsePathBudget` (card RM0.7f): that compiler path and the header actions with what they
  *   import, the JS a first use has loaded before its first render (main.ts `up` awaits the actions
  *   first, and the idle import warms them). The actions' chunk imports the core's `first-use`
@@ -2068,13 +2104,12 @@ test.describe("startup chunks", () => {
       return found[0] as string;
     });
     expect(boot, "the boot import of ./compiler.js is the compiler chunk").toContain(compiler);
-    // The worker runs the compile job's chunk and what it imports statically: the compiler, and no
-    // page code (the entry and the startup chunks run page code, which needs a document), so it
-    // never runs the view path in a worker. Its `lint` it imports by URL for the editor (card 3.19b,
-    // below).
+    // The worker imports the compiler and describe statically. It cannot run the view path,
+    // which needs a document. It imports lint by URL for the editor (card 3.19b, below).
     const workerChunk = boot[boot.length - 1] as string;
     const inWorker = reach([workerChunk]);
     expect(inWorker, "the compile worker imports the compiler").toContain(compiler);
+    expect(inWorker, "the compile worker imports describe").toContain(describes);
     for (const file of viewPath)
       expect(inWorker, `the compile worker does not import the view path's ${file}`).not.toContain(file);
     const booted = reach([...compilerPath, ...boot]);
