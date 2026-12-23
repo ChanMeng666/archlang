@@ -10,9 +10,10 @@
  * any differs (each one printed), 2 on bad usage.
  *
  * A MANUAL tool, never CI: it runs two local workerd processes, one after the other. Run it after
- * any change to `playground/worker/` or `playground/wrangler.jsonc`. To see that it can fail, break
- * the script's fallback (`return env.ASSETS.fetch(req)` in worker/app.ts) and run it again: every
- * 404 that reaches the script then differs.
+ * any change to `playground/worker/` or `playground/wrangler.jsonc`. Only the config comes from
+ * the base ref. If both configs name the same Worker, both runs use the working tree's code.
+ * To see a DIFF, use `--base 37efeb902` (assets only) and temporarily add a response header
+ * to the fallback after `env.ASSETS.fetch(req)` in `playground/worker/app.ts`.
  *
  *   npm run playground:build                       # the dist both runs serve
  *   node scripts/playground-static-sweep.mjs [--base <ref>] [--port <n>] [--wrangler <wrangler.js>]
