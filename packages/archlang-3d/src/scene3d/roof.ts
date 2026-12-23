@@ -10,7 +10,7 @@
  * Where a wing's roof meets the main one (card RM9.314) the planes are the core's joined ones (`roofValleys`):
  * the wing's run on to the valleys and the main roof is open between them. No line is worked out here.
  */
-import type { RoofSeam, RoofValleys, RRoof, RWall } from "@chanmeng666/archlang";
+import type { RoofSeam, RoofValleys, RRoof } from "@chanmeng666/archlang";
 import { um, umPoint } from "../units.js";
 import type { Assumption, Roof, RoofDatum, RoofEdge, RoofPlane, Source } from "./types.js";
 
@@ -130,59 +130,6 @@ function datumOf(s: Surface): RoofDatum | undefined {
     : { z: um(d.z), source: s.source };
 }
 
-/** A closed ring's edges as unit directions and outward offsets, straight runs joined; wound one way. */
-function facesOf(ring: readonly P[]): Array<{ p: P; d: P }> {
-  const area = ring.reduce((s, a, i) => {
-    const b = ring[(i + 1) % ring.length] as P;
-    return s + a.x * b.y - b.x * a.y;
-  }, 0);
-  const pts = area < 0 ? [...ring].reverse() : ring;
-  const faces = pts.flatMap((p, i) => {
-    const q = pts[(i + 1) % pts.length] as P;
-    const len = Math.hypot(q.x - p.x, q.y - p.y);
-    return len > NEAR_MM ? [{ p, d: { x: (q.x - p.x) / len, y: (q.y - p.y) / len } }] : [];
-  });
-  return faces.filter((f, i) => !sameWay(f.d, (faces[(i + faces.length - 1) % faces.length] as { d: P }).d));
-}
-
-const sameWay = (a: P, b: P): boolean => Math.abs(a.x * b.y - a.y * b.x) < 1e-6 && a.x * b.x + a.y * b.y > 0;
-
-/** How far outside `wall`'s faces `roof`'s lie, when it is one distance all the way round; else `undefined`. */
-function gapRound(roof: ReturnType<typeof facesOf>, wall: ReturnType<typeof facesOf>): number | undefined {
-  const n = roof.length;
-  if (n < 3 || wall.length !== n) return undefined;
-  for (let s = 0; s < n; s++) {
-    let gap: number | undefined;
-    let fits = true;
-    for (let k = 0; k < n && fits; k++) {
-      const a = roof[k] as { p: P; d: P };
-      const b = wall[(k + s) % n] as { p: P; d: P };
-      // Counter-clockwise in plan numbers: the outside is to the right of each edge.
-      const at = (a.p.x - b.p.x) * b.d.y - (a.p.y - b.p.y) * b.d.x;
-      gap ??= at;
-      fits = sameWay(a.d, b.d) && at >= -NEAR_MM && Math.abs(at - gap) <= NEAR_MM;
-    }
-    if (fits) return gap;
-  }
-  return undefined;
-}
-
-/**
- * The closed wall a flat roof's outline (card RM9.417), or a joined wing's, is offset from. The core keeps the wall a `roof
- * overhang` names to itself, so it is read off the two rings, which the core makes parallel; of two walls
- * the outline is parallel to (one inside the other) it is the nearer.
- */
-export function wallUnder(r: RRoof, walls: readonly RWall[]): string | undefined {
-  const outline = facesOf(r.ring);
-  let best: { id: string; gap: number } | undefined;
-  for (const w of walls) {
-    if (!w.closed || w.arcs?.some(Boolean)) continue;
-    const gap = gapRound(outline, facesOf(w.points));
-    if (gap !== undefined && (!best || gap < best.gap)) best = { id: w.id, gap };
-  }
-  return best?.id;
-}
-
 /** A roof's planes as the plan declares them, whatever wing meets it. */
 const declaredPlanes = (r: RRoof): RoofPlane[] =>
   (r.surfaces ?? []).flatMap((s) => (s.kind === "roof" ? (planeOf(s, r, undefined) ?? []) : []));
@@ -220,13 +167,16 @@ export function planesUnder(r: RRoof, valleys: RoofValleys, kept: readonly RRoof
   return out;
 }
 
-/** A resolved roof → its Scene3D record: its declared planes, else the flat roof the preview lays. */
+/**
+ * A resolved roof → its Scene3D record: its declared planes, else the flat roof the preview lays, with the
+ * `wall` its `overhang` follows where the core names one (`Roof.wall`).
+ */
 export function roofOf(
   r: RRoof,
   source: Source,
   ledger: Assumption[],
   retained?: Surface[],
-  walls: readonly RWall[] = [],
+  wall?: string,
   valleys?: RoofValleys,
 ): Roof {
   const ring = r.ring.map(umPoint);
@@ -266,7 +216,6 @@ export function roofOf(
     });
   if (planes.length === 0) {
     row({ field: "form", value: "flat", provenance: "default", rule: "roof-default-flat" });
-    const wall = wallUnder(r, walls);
     return { id: r.id, source, form: "flat", ring, ...(wall ? { wall } : {}), provenance: "default" };
   }
   // The eaves the plan leaves unwritten are the storey's height, at the line the core measures them on.
@@ -281,13 +230,13 @@ export function roofOf(
   if ((r.surfaces ?? []).some((s) => s.kind === "ceiling"))
     row({ field: "ceiling", value: "not shown", provenance: "default", rule: "roof-lining-not-shown" });
   // A wing's own wall is where the main wall under its eaves stops being the house's outside.
-  const wall = meetings.some((m) => m.wing === r) ? wallUnder(r, walls) : undefined;
+  const own = meetings.some((m) => m.wing === r) ? wall : undefined;
   return {
     id: r.id,
     source,
     form: r.edges ? "edges" : declared.some((s) => s.ridge) ? "gable" : "mono",
     ring,
-    ...(wall ? { wall } : {}),
+    ...(own ? { wall: own } : {}),
     provenance: "authored",
     planes,
     fields: { form: "authored", eaves: unwritten ? "default" : "authored", planes: "derived" },

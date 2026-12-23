@@ -93,6 +93,12 @@ export interface Wall {
    * follows its underside.
    */
   heightAuthored?: true;
+  /**
+   * The wall's centreline as written, an arc in chords, a closed wall's back at its first point (card RM9.417):
+   * its own length, which its owned region does not tell, because a shared corner is one wall's. Only on a storey
+   * with a flat roof that follows no wall.
+   */
+  line?: Pt[];
   /** For a wall rejoined at the roof cut, the decision on the original body and openings. */
   followsRoof?: boolean;
   thickness: Um;
@@ -280,7 +286,7 @@ export interface RoofDatum {
   source: RoofDatumSource;
 }
 
-/** A resolved roof window in plan. The mesh still builds the uncut roof. */
+/** A resolved roof window in plan. The mesh opens its plane there, with a frame and glass in it (card RM9.282). */
 export interface RoofWindow {
   id: string;
   /** Id of a roof of this level. */
@@ -301,9 +307,9 @@ export interface Roof {
   form: "flat" | "gable" | "mono" | "edges";
   ring: Ring3;
   /**
-   * A flat roof's own wall (card RM9.417): the id of the standing closed wall the outline runs parallel to all
-   * the way round, as `roof overhang` lays it. Absent when there is none, and on a pitched roof, but for a wing
-   * that meets a main roof in valleys (card RM9.314).
+   * The wall of this level a flat `roof overhang` follows (card RM9.417), as the core's `describe()` names it
+   * (`depends`). Also that of a wing whose roof meets a main roof in valleys (card RM9.314). Absent on a `roof
+   * polygon`, whatever its outline runs along, and on any other pitched roof.
    */
   wall?: string;
   provenance: Provenance;

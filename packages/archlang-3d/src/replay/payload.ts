@@ -184,7 +184,9 @@ export function replayPayload(mesh: Mesh3D, opts: ReplayOptions): ReplayPayload 
       ...((n.kind === "outdoor" || n.kind === "fence") && colour ? { colour } : {}),
     };
   };
-  const roofs = mesh.nodes.filter((n) => n.hidden && n.kind === "roof");
+  // The page draws every one of these opaque in the roof's colour, so a roof window's pane, which would read
+  // as a closed roof, stays out of the replay: its opening shows, with the frame round it (card RM9.282).
+  const roofs = mesh.nodes.filter((n) => n.hidden && n.kind === "roof" && n.part !== "glass");
   return {
     title: opts.title,
     theme: opts.theme ?? "light",
