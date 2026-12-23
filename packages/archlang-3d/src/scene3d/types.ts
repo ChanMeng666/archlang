@@ -126,6 +126,12 @@ export interface Opening {
   hinge?: "left" | "right";
   swing?: "in" | "out";
   slide?: "left" | "right" | "both";
+  /** How far the plan draws a door that slides open, 0 to 1 (the core's `open`): on a `sliding`,
+   *  `glazed_sliding`, `barn` or `pocket` door only (card RM9.145). Absent (a Scene3D written before
+   *  it, or a bypass door whose reflection the core could not say): closed under `--doors plan`. */
+  open?: number;
+  /** `true` on a `sliding` or `glazed_sliding` door a `place` reflects: its two panels swap tracks. */
+  mirror?: true;
 }
 
 export interface Furniture {

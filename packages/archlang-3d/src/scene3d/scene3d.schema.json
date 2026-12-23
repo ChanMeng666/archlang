@@ -511,6 +511,16 @@
         },
         "slide": {
           "enum": ["left", "right", "both"]
+        },
+        "open": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "How far the plan draws a sliding, glazed_sliding, barn or pocket door open."
+        },
+        "mirror": {
+          "const": true,
+          "description": "A sliding or glazed_sliding door a place reflects: its panels swap tracks."
         }
       }
     },
