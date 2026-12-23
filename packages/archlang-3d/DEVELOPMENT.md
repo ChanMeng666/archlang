@@ -67,7 +67,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   and a grey box for a word outside the catalogue, stairs (`stair.ts`, `stairDetail`: tread boards
   with open risers, two stringers a flight, each landing a box (a `winders` landing its tapered
   treads, one riser each, cut on the core's `winderTreads` lines), a balustrade on each edge with no
-  wall past it (`openingCloses`: a window with wall under it is wall), from the Scene3D's `flights` and `landings`, which carry the core's
+  wall past it (`openingCloses`: a window with wall under it is wall) that the plan's `rail` clause
+  does not leave out (`Stair.rail`, `stair-rail-omitted-by-plan`), from the Scene3D's `flights` and `landings`, which carry the core's
   `treadCount`; built once per climb, on the storey it climbs from), a hidden roof (`roof.ts`:
   the planes the plan declares, as 150 mm slabs with fascia and verge boards, and the wall, lintel and
   post tops that follow their underside, past the end of a storey above too (`clearOf`, `overWall`); a roof the core carries onto a storey above its own,

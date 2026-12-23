@@ -320,6 +320,7 @@ const stairOf = (s: RStair, ledger: Assumption[]): Stair => ({
   dir: s.dir,
   width: um(s.width),
   ...stairPieces(s, ledger),
+  ...(s.rail ? { rail: [...s.rail] } : {}),
 });
 
 /** A straight line the core draws (mm, plan axes). */

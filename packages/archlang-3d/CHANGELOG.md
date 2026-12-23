@@ -4,6 +4,13 @@
 
 ### Added
 
+- `stair … rail <sides>` decides which sides of a stair carry a balustrade (card RM9.421, #2066, reported by
+  gerontec): `rail none` builds none, `rail left` the left one of the page alone, on every flight and landing that
+  has that side. A named side with a wall past it still takes none. The ledger gives the clause
+  (`stair-rail-from-plan`) and each open side it leaves bare (`stair-rail-omitted-by-plan`) as the author's, and the
+  other sides as read from the shape. On the storey above, beside a `dir up` stair of the same id, the clause is not
+  read (`stair-rail-on-upper-stop`). Scene3D v1 carries it as `Stair.rail`. A plan without the clause builds the same
+  Mesh3D and GLB as before; sections and elevations draw no balustrade and do not change.
 - Each `roof_window` opens the roof in the 3D preview, with a 40 mm frame and a pane in the slope (#1608). The
   GLB names them `roof:<id>:frame` and `roof:<id>:glass`. Both hide and show with the roof. The replay page
   shows the opening and its frame without the glass. The frame's size is a default
