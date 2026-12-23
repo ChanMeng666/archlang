@@ -19,7 +19,14 @@
  */
 import { type Diagnostic, diagnosticToJson } from "archlang";
 import { type ReviewSheet, reviewSheetAndWarnings } from "archlang/review";
-import { type Box, findingArea, HIGHLIGHT_CLASS, highlightMarkup, ringsOverlay, withOverlay } from "./checks-overlay.js";
+import {
+  type Box,
+  findingArea,
+  HIGHLIGHT_CLASS,
+  highlightMarkup,
+  ringsOverlay,
+  withOverlay,
+} from "./checks-overlay.js";
 import { escapeHtml } from "./escape.js";
 import { worldOf } from "./lib-world.js";
 import type { LibFiles } from "./libs.js";

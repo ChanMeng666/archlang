@@ -62,9 +62,7 @@ export function revealTransform(
     return null;
   const area = clearArea(vw, vh, covers, r, view.scale);
   if (!area) return null;
-  const scale = clampScale(
-    Math.min(view.scale, (area.w - 2 * REVEAL_GAP) / r.w, (area.h - 2 * REVEAL_GAP) / r.h),
-  );
+  const scale = clampScale(Math.min(view.scale, (area.w - 2 * REVEAL_GAP) / r.w, (area.h - 2 * REVEAL_GAP) / r.h));
   // Where `r`'s near edge goes on one axis: where it is now (about its centre, if the scale drops),
   // moved just inside the clear part.
   const place = (now: number, size: number, from: number, room: number) =>

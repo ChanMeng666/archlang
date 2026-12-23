@@ -386,8 +386,10 @@ test.describe("checks", () => {
       const r = document.querySelector(".pz-viewport")!.getBoundingClientRect();
       for (let y = r.bottom - 8; y > r.top; y -= 12)
         for (let x = r.left + 8; x < r.right; x += 12)
-          if (document.elementFromPoint(x, y)?.closest(".pz-viewport") &&
-              !document.elementFromPoint(x, y)?.closest("button, .checks, .pz-toolbar, .knobs, .knobs-tip, .room-card"))
+          if (
+            document.elementFromPoint(x, y)?.closest(".pz-viewport") &&
+            !document.elementFromPoint(x, y)?.closest("button, .checks, .pz-toolbar, .knobs, .knobs-tip, .room-card")
+          )
             return { x, y };
       throw new Error("the drawing is covered");
     });
@@ -458,7 +460,7 @@ test.describe("checks", () => {
     await items(page).first().click();
     await expect.poll(() => seen(page)).toBe(true);
     await pickPlan(page, "Studio (1BR)");
-    await expect(page.locator(".checks-head")).toHaveText("Checks · default rules: nothing found");
+    await expect(items(page).locator("code")).toHaveText("W_SCALE_WITHOUT_PAPER");
     const fitted = await viewOf(page);
     await checksBtn(page).click();
     await expect(overlay(page)).toHaveCount(0);

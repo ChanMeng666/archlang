@@ -84,7 +84,7 @@ interface PreviewOpts {
 
 /** What floats over the drawing and hides it: the toolbars, the panels, the notice. */
 const COVERS =
-  ".pz-toolbar, .stage-switch, #storeys, .checks, .knobs, .knobs-tip, .room-card, .room-index.open, .stage-status";
+  ".pz-toolbar, .stage-switch, #walkFromPlan, #storeys, .checks, .knobs, .knobs-tip, .room-card, .room-index.open, .stage-status";
 
 export function createPreview(opts: PreviewOpts): Preview {
   const { viewport, stage, toolbar, getRooms, getSummary, isEditing, jumpToOffset, pick, onPathsChange } = opts;
