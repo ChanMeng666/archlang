@@ -2,13 +2,13 @@
  * Replace a root room's literal width or its named integer binding, checking both drafts against the compiler
  * and then once against each other with `impact`, whose verdict on the requested locks decides the edit.
  * The edit's step meters pay for text passes, copies, tokens, node visits, locks and report rows before the
- * work. The comparison runs outside them, under its own.
+ * work. The compiles and the comparison run outside them, under their own budgets.
  */
 import type { LetNode, PlanNode, RoomNode, Statement, StripNode } from "./ast.js";
 import { compile } from "./compile.js";
 import { eachStatement, exprChildren, statementBodies, statementExprs } from "./cursor.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
-import { chargeSteps, type Expr, withStepMeter } from "./expr.js";
+import { chargeSteps, type Expr, withoutStepMeter, withStepMeter } from "./expr.js";
 import { Data } from "./fix-apply.js";
 import { idSpanOf } from "./id-spans.js";
 import { impact, type ImpactReport } from "./impact.js";
@@ -49,7 +49,7 @@ interface ParameterRead {
   /** Half-open UTF-8 bytes in the parent, including inside interpolated strings. */
   span: Span;
   line: number;
-  /** `unknown`: the name is written there, but no walk of the syntax tree reached it. */
+  /** `unknown`: the name is written there, but no walk of the syntax tree reached it (see `unread-word`). */
   kind: Statement["kind"] | "axes" | "site" | "height" | "clear" | "unknown";
   /** impact shows what changing it does to its statement. In a refusal without `impact` nothing was
    *  compared yet: it is then the kind of read that impact has a row for. */
@@ -72,7 +72,12 @@ type Rejection = {
     | "parameter"
     | "via-mismatch"
     | "ambiguous-parameter"
+    // The compiler stopped listing its warnings, so an unlisted one could hide a read of the parameter.
+    | "diagnostic-limit"
     | "unreported-read"
+    // `word` is written at `line` where nothing is known to read the parameter: as a keyword, an id, a
+    // component's or an instance's name. Nothing proves that it is not a read, so the edit is refused.
+    | "unread-word"
     | "expression"
     | "unexpected-via"
     | "changed-number"
@@ -89,6 +94,8 @@ type Rejection = {
     | "unreported-wall"
     | "step-limit";
   parameter?: string;
+  /** `unread-word`: the word that spells the parameter's name. The read of kind `unknown` at `line` has its span. */
+  word?: string;
   /** `unreported-wall`: the wall that changed. impact.changed does not say so, or not how. */
   wall?: string;
   reads?: ParameterRead[];
@@ -121,6 +128,9 @@ function refuse(reason: Rejection["reason"]): Rejection {
   return { ok: false, written: false, reason };
 }
 
+// As the caller's own `compile()`: drawing charges a few steps too, and they are not the edit's.
+const compiled = (source: string) => withoutStepMeter(() => compile(source, { noCache: true }));
+
 // A component need never be called and a branch need never run. Distinguish their
 // declarations from a missing id even when the resolver emitted no such room.
 function nestedRoom(plan: PlanNode, id: string): boolean {
@@ -138,6 +148,27 @@ function nestedRoom(plan: PlanNode, id: string): boolean {
   chargeSteps(plan.components.size + plan.body.length);
   for (const c of plan.components.values()) if (inside(c.body)) return true;
   return plan.body.some((s) => statementBodies(s).some(inside));
+}
+
+// `place cell() as a` written twice draws the first `a` only. Its room `a.r` is an instance's room,
+// as it is when `a` is placed once: the room to blame, not some other fault in the plan.
+function placedTwice(plan: PlanNode, id: string, diagnostics: Diagnostic[]): boolean {
+  chargeSteps(diagnostics.length);
+  const twice = diagnostics.filter((d) => d.code === "E_DUP_INSTANCE");
+  if (!twice.length || !id.includes(".")) return false;
+  chargeSteps(twice.length * (id.length + 1));
+  const own = twice.some(({ message }) => {
+    const name = message.slice(message.indexOf('"') + 1).split('"', 1)[0]!;
+    return id.startsWith(`${name}.`);
+  });
+  if (!own) return false;
+  const { elements } = resolve(plan).ir;
+  chargeSteps(elements.length);
+  return elements.some((e) => {
+    if (e.kind !== "room") return false;
+    chargeSteps(e.id.length);
+    return e.id === id && e._instance !== undefined;
+  });
 }
 
 // The parser elides parentheses, normalises units and drops trivia. Require the
@@ -165,26 +196,28 @@ function bindingNumber(source: string, tokens: Token[], binding: LetNode): Span 
 
 // Repeated height and boundary settings can discard an entire expression
 // before the AST walk. Decline if the discarded text could also read the
-// name. The earlier spans for these settings are disjoint.
-function lostExpression(tokens: Token[], diagnostics: Diagnostic[], name: string): boolean {
+// name. The earlier spans for these settings are disjoint. Past the diagnostic
+// limit a repeated setting may go unlisted, so finding none proves nothing.
+function lostExpression(tokens: Token[], diagnostics: Diagnostic[], name: string): "read" | "unlisted" | undefined {
   chargeSteps(2 * diagnostics.length);
   const earlier = new Map<number, number>();
+  let none: "unlisted" | undefined;
   for (const d of diagnostics) {
-    if (d.code === "W_DIAGNOSTIC_LIMIT") return true;
+    if (d.code === "W_DIAGNOSTIC_LIMIT") none = "unlisted";
     if (d.code !== "W_SETTING_REPEATED") continue;
     const span = d.relatedSpans?.[0]?.span;
     if (span) earlier.set(span.start, span.end);
   }
-  if (!earlier.size) return false;
+  if (!earlier.size) return none;
   chargeSteps(2 * tokens.length);
   let end = 0;
   for (const t of tokens) {
     chargeSteps(t.value.length);
     const stop = earlier.get(t.start);
     if (stop && (t.value === "height" || t.value === "boundary")) end = stop;
-    else if (t.start < end && (t.type === "string" || (t.type === "ident" && t.value === name))) return true;
+    else if (t.start < end && (t.type === "string" || (t.type === "ident" && t.value === name))) return "read";
   }
-  return false;
+  return none;
 }
 
 // Match the elements impact compares by the originating statement, not by id or
@@ -383,7 +416,7 @@ interface Location {
 }
 
 function locate(source: string, id: string, side: Side, via?: string): Location | Rejection {
-  const { ast, diagnostics, errors } = compile(source, { noCache: true });
+  const { ast, diagnostics, errors } = compiled(source);
   const fail = (reason: Rejection["reason"]): Rejection => ({ ...refuse(reason), side, diagnostics });
   if (!ast) return fail("compile-error");
   if (ast.imports.length) return fail("imports");
@@ -397,6 +430,7 @@ function locate(source: string, id: string, side: Side, via?: string): Location 
     if (diagnostics.some((d) => d.code === "E_DUP_ID" && d.message === clash)) {
       return fail(!own.length && nestedRoom(ast, id) ? "not-root" : "room-id");
     }
+    if (placedTwice(ast, id, diagnostics)) return fail("not-root");
     const inside = (d: Span) => own.some(({ span: s }) => s && d.start >= s.start && d.end <= s.end);
     chargeSteps(diagnostics.length * own.length);
     if (diagnostics.some((d) => d.code === "E_DUP_CLAUSE" && d.span && inside(d.span))) return fail("duplicate-clause");
@@ -459,14 +493,17 @@ function locate(source: string, id: string, side: Side, via?: string): Location 
       }
       const number = bindingNumber(source, tokens, binding);
       if (!number || !binding.span || binding.span.end > span.start) return fail("expression");
-      if (lostExpression(tokens, diagnostics, via)) return fail("ambiguous-parameter");
+      const lost = lostExpression(tokens, diagnostics, via);
+      if (lost === "read") return fail("ambiguous-parameter");
       const found = parameterReads(source, ast, ir, binding, start, tokens);
       if (!found?.reads) return fail("ambiguous-parameter");
+      if (lost) return fail("diagnostic-limit");
       const { reads, walls } = found;
       chargeSteps(reads.length);
       const hidden = reads.find((r) => !r.reported);
       const reject = (reason: Rejection["reason"]): Rejection =>
         side === "parent" ? { ...fail(reason), parameter: via, reads } : fail(reason);
+      if (hidden?.kind === "unknown") return { ...reject("unread-word"), word: via, line: hidden.line };
       if (hidden) return { ...reject("unreported-read"), line: hidden.line };
       return {
         ok: true,
@@ -524,7 +561,9 @@ function attempt(
     }
   }
   // Before the old number: `old` for another field would otherwise read as a changed width.
-  if (!set.startsWith("size.w=")) return refuse("unsupported-field");
+  if (!set.startsWith("size.w=")) {
+    return { ...refuse("unsupported-field"), side: "parent", diagnostics: compiled(current).diagnostics };
+  }
   const before = locate(current, room, "parent", via);
   if (!before.ok) return before;
   const { start, end } = before.span;
