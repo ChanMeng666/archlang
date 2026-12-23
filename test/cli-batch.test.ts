@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Diagnostic } from "../src/index.js";
 import type { PerFile } from "../src/cli/serialize.js";
-import { aggregateExit, perFileJson, runPool } from "../src/cli/serialize.js";
+import { aggregateExit, aggregateKind, perFileJson, renderFailure, runPool } from "../src/cli/serialize.js";
 import { runArch } from "./helpers/cli.js";
 
 /** Run the CLI in-process (`test/helpers/cli.ts`). */
@@ -241,6 +241,8 @@ describe("aggregateExit — one code for many files", () => {
     expect(aggregateExit([ok, user])).toBe(2);
     expect(aggregateExit([io, user])).toBe(2);
     expect(aggregateExit([user, io])).toBe(2);
+    expect(aggregateKind([io, user], aggregateExit([io, user]))).toBe("source");
+    expect(aggregateKind([ok, io], aggregateExit([ok, io]))).toBe("environment");
   });
 });
 
@@ -271,6 +273,11 @@ describe("perFileJson — the agent-facing per-file shape", () => {
       code: string;
       fix: string;
     };
+    expect(dep).toHaveProperty("error_kind", "environment");
+    expect(renderFailure({ error: "unexpected", diagnostics: [], levels: [] })).toBe("internal");
+    expect(renderFailure({ error: "missing", errorCode: "E_PNG_DEPENDENCY", diagnostics: [], levels: [] })).toBe(
+      "environment",
+    );
     expect(dep.error).toBe("resvg not installed");
     expect(dep.code).toBe("E_PNG_DEPENDENCY");
     expect(typeof dep.fix).toBe("string");

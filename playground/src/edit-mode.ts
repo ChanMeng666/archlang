@@ -90,6 +90,7 @@ export interface EditMode {
     summary: SceneSummary,
     activeLevel: number | null,
     lintDiags: Diagnostic[] | null,
+    whole: SceneSummary,
   ): void;
   /**
    * The diagnostics drawer, its count and a live Intent verdict (from main.ts's `render`), and the
@@ -457,9 +458,9 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       });
       view.focus();
     },
-    updatePanels(source, ok, summary, activeLevel, given) {
+    updatePanels(source, ok, summary, activeLevel, given, whole) {
       const { diagnostics: _d, ...facts } = summary;
-      renderDescribe(describeEl, facts, ok);
+      renderDescribe(describeEl, facts, ok, whole);
 
       // Soft profile recommendation from the plan's rooms (Priority 3 UX). Pre-select once when
       // there was no saved preference; always mark the option and refresh the caption. Manual

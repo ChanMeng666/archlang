@@ -83,6 +83,8 @@ export interface LintReport {
   diagnostics: DiagnosticJson[];
   /** Which rule families ran or skipped, and why; absent when the plan did not resolve. */
   coverage?: LintCoverage;
+  /** The same refusal as the CLI, also served by POST /check. */
+  error_kind?: "source";
 }
 
 /**
@@ -96,13 +98,15 @@ export function lintReport(source: string, opts: LintReportOptions & { strict?: 
   const strict = opts.strict ?? false;
   const e = diags.filter((d) => d.severity === "error").length;
   const w = diags.length - e;
+  const ok = e === 0 && (!strict || w === 0);
   return {
     summary: diagnosticsSummary(diags),
-    ok: e === 0 && (!strict || w === 0),
+    ok,
     strict,
     diagnostics: diags.map((d) =>
       diagnosticToJson(source, d, { rule: diagnosticRule, overprint: diagnosticOverprint }),
     ),
     ...(coverage ? { coverage } : {}),
+    ...(!ok ? { error_kind: "source" as const } : {}),
   };
 }

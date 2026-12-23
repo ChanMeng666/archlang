@@ -97,7 +97,7 @@ describe("arch reroll --json: a plan with errors (card RM9.179)", () => {
     const out = JSON.parse(r.stdout);
     expect(r.status).toBe(2);
     expect(out).toMatchObject({ ok: false, complete: true, suggestions: [] });
-    expect(out).not.toHaveProperty("error_kind");
+    expect(out.error_kind).toBe("source");
     expect(out.diagnostics.map((d: { code: string }) => d.code)).toEqual(["E_ROOM_SIZE"]);
   });
 
@@ -106,7 +106,14 @@ describe("arch reroll --json: a plan with errors (card RM9.179)", () => {
     const r = await runArch(["reroll", file, "--write", "--json"]);
     const out = JSON.parse(r.stdout);
     expect(r.status).toBe(2);
-    expect(out).toMatchObject({ ok: false, complete: true, wrote: false, applied: 0, skipped: 0 });
+    expect(out).toMatchObject({
+      ok: false,
+      error_kind: "source",
+      complete: true,
+      wrote: false,
+      applied: 0,
+      skipped: 0,
+    });
     expect(basename(out.target)).toBe("plan.arch");
     expect(out.diagnostics.map((d: { code: string }) => d.code)).toEqual(["E_ROOM_SIZE"]);
     expect(readFileSync(file, "utf8")).toBe(BROKEN);

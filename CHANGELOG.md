@@ -44,6 +44,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The hosted authoring workflow uses tool arguments and resources throughout. Hosted `explain` offers SVG or inline definitions for renderer, font and import-root problems. Playground short-link refusals suggest a smaller plan or a retry (RM9.185).
+- The playground Facts tab and `archlang describe` report omitted adjacency on upper storeys and name the level to inspect (RM9.188).
+- `archlang suggest --json` reports source errors with `ok: false` and diagnostics. Its advisory exit code stays 0. CLI JSON refusals include the MCP `error_kind` category, including per-file and per-block errors. `lintReport` and hosted `/check` follow `lint --json` (RM9.197).
 - Overlapping arc walls can now reach `E_DRAWING_LIMIT` earlier (RM9.182). The wall splitter counts the grid entries it visits for a curve and the new arc pieces it creates. Identical arc boxes share space in the index. To keep widely spaced concentric walls drawable, the splitter checks large arc boxes once per pair instead of in every shared cell.
 - Headroom now charges for a void's parts and each ceiling patch before building them (RM9.196). The WoFlV deduction check also considers elevators and escalators, omitted from the RM9.158 entry in 1.75.0. As for stairs, columns and fireplaces, less than 0.005 m² of measured floor under one does not withhold the room's counted area.
 - `impact --lock` no longer passes a changed room because its label changed too (card RM9.455). A locked room that gets a new label together with a new `floor`, board angle or origin, `uses` or label position is now reported, as it was when the label stayed. A new label alone no longer breaks a lock on a furniture piece, an `outdoor` surface or a `route`, as it never did on a room; a plugin's element is still compared by every field, its label included. `changed[]` is unchanged.
