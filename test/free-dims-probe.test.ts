@@ -151,6 +151,7 @@ describe("what is not judged, and why", () => {
       'wall "t"',
     ],
     ["a column's side", "column id=c at (4100,-200) size 300x400", 'column "c"'],
+    ["a column's centre", "column id=c at (3950,-300) size 300x400", 'column "c"'],
     [
       "a wall that starts there, along the dimension",
       "wall id=t partition thickness 100 { (4100,-100) (9000,-100) }",
@@ -419,6 +420,11 @@ describe("the command", () => {
     const none = run(file("absent.arch"), b);
     expect(none).toMatchObject({ code: 2, err: "" });
     expect(none.out).toContain("NOT COMPARED (no-baseline)");
+    expect(none.out).toContain(file("absent.arch"));
+    const missing = file("missing draft.arch");
+    const json = run(missing, b, "--json");
+    expect(json).toMatchObject({ code: 2, err: "" });
+    expect(JSON.parse(json.out)).toMatchObject({ status: "no-baseline", detail: expect.stringContaining(missing) });
 
     for (const bad of [run(a), run(a, file("absent.arch")), run(dir, b)]) {
       expect(bad).toMatchObject({ code: 3, out: "" });
