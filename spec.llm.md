@@ -174,10 +174,6 @@ space beats routing a bath through a bedroom — then re-`repair`. Full recipe: 
 ### `examples/parametric.arch`
 
 ```arch
-# Parametric plan (v0.8 scripting): a row of studio units generated with a
-# `for` loop over a range, a value-function, an array indexed per unit, a scoped
-# `set` rule, an `if`, and string-interpolated labels. Everything is derived
-# from the constants — change COUNT and the whole row regenerates.
 plan "Parametric — Studio Row" {
   units mm
   grid 50
