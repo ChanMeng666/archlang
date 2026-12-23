@@ -322,8 +322,9 @@ export function compileUncachedWithoutErrorCard(
     }
   }
   // Apply the diagnostic cap once, after the drawing and its layers have reported.
-  // A truncated error still blocks rendering above and yields E_DIAGNOSTIC_LIMIT here.
-  const diagnostics = capDiagnostics(all, source.length);
+  // A truncated error still blocks rendering above and yields E_DIAGNOSTIC_LIMIT here; the layer's own
+  // error is always kept.
+  const diagnostics = capDiagnostics(all, source.length, false, layerError);
   const legacy = (severity: Diagnostic["severity"]) =>
     diagnostics.filter((d) => d.severity === severity).map((d) => toLegacy(source, d));
 

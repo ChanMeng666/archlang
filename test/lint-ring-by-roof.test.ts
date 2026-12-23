@@ -226,6 +226,18 @@ suite("a whole gable missing: no warning, and no evidence that the storey is clo
     for (const src of [RETURNS_ALONE, roofless(RETURNS_ALONE)]) expect(of(src).length).toBeGreaterThan(0);
   });
 
+  it("beside an exterior cross wall it warns, but for one along no room's edge and one the roof closes with", () => {
+    const [west, cross] = [gable(0, 1552, 5448), gable(4500, 1552, 5448)];
+    const half = (id: string, x: number) => `room id=${id} at (${x},1552) size 4500x3896 label "${id}" uses storage`;
+    expect(of(atticOf(west, cross, half("a", 0), half("b", 4500)))).toHaveLength(2);
+    // One room runs through under the cross wall.
+    expect(of(atticOf(west, cross, ROOM))).toEqual([]);
+    // The only room ends at it, and the roof closes the two gaps.
+    const closed = atticOf(west, cross, half("a", 0));
+    expect(of(closed)).toEqual([]);
+    expect(of(roofless(closed))).toHaveLength(2);
+  });
+
   it("the end 1000 mm shorter is too far inside the line for its distance to be given", () => {
     // The line is y 5941.70 and the end at y 7200: 1258.3 mm inside, 1048.3 mm as drawn (half of 420 mm further).
     const shorter = GABLES.find((r) => r.name === "the east gable 1000 mm shorter at one end")!.src;
