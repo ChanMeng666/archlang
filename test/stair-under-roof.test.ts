@@ -353,7 +353,7 @@ suite("a head too wide for the ridge (card RM9.435)", () => {
     expect(d!.message).toContain("at most 1710.68 mm");
     expect(d!.message).not.toContain("everywhere");
     expect(d!.hints![0]).toMatch(
-      /^Moving `a` under this roof does not help as it is drawn: its head runs 900 mm across the slope, and no place is 2000 mm high over all of that\. Turned to run along the slope it is too long to stay under the roof: raise the roof/,
+      /^Moving `a` under this roof does not help as it is drawn: its head runs 900 mm across the slope, and no place is 2000 mm high over all of that\. Turned to run along the slope it would go out past the roof before its head is high enough: raise the roof/,
     );
     expect(d!.hints![0]).toContain("raise the roof (its `pitch` or `eaves`)");
     expect(d!.hints![0]).not.toContain("Turn it");
@@ -371,20 +371,45 @@ suite("a head too wide for the ridge (card RM9.435)", () => {
     const wide = (len: number) => centred.replaceAll("size 3100x900", `size ${len}x900`);
     const hint = (src: string) => ofCodes(src)[0]!.hints![0]!;
     expect(hint(wide(2424))).toContain("Turn it on every storey it is drawn on");
-    expect(hint(wide(2426))).toContain("it is too long to stay under the roof");
+    expect(hint(wide(2426))).toContain("it would go out past the roof");
     // Followed, it clears.
     expect(ofCodes(turned(2424, 3360.3))).toEqual([]);
     // At 3100, no place does: the head too low, or the run past the line.
     for (let y = 1300; y <= 3800; y += 100) expect(ofCodes(turned(3100, y)), `y ${y}`).toHaveLength(1);
   });
 
-  it("turned already and too long, it is not told to move", () => {
+  it("turned already, with no place for it, it is not told to move", () => {
     const [d] = ofCodes(turned(3100, 2600));
     expect(d!.code).toBe(LOW);
-    expect(d!.hints![0]).toMatch(/^Moving `a` under this roof does not help, as it is too long: .* raise the roof/);
+    expect(d!.hints![0]).toMatch(
+      /^Moving `a` under this roof does not help the way it climbs, as it would go out past the roof .* raise the roof/,
+    );
     const [e] = ofCodes(turned(2200, 3000));
     expect(e!.hints![0]).toMatch(/^Move `a` on every storey/);
     expect(ofCodes(turned(2200, 3500))).toEqual([]);
+  });
+
+  it("under a mono-pitch the turn is offered only where the turned stair climbs toward the high side", () => {
+    const under = (rise: string) => edited(only("a"), ["ridge x pitch 50", `rise ${rise} pitch 26`]);
+    const hint = (src: string) => ofCodes(src)[0]!.hints![0]!;
+    // Turned, a stair climbs up the page: away from the high side of `rise down`, toward that of `rise up`.
+    expect(hint(under("down"))).toContain("Turned to run along the slope it would go out past the roof");
+    // Below y 3900 its foot is out past the wall, and it is not judged.
+    for (let y = 200; y <= 3800; y += 200) expect(ofCodes(turned(3100, y, under("down"))).length, `y ${y}`).toBe(1);
+    expect(hint(turned(3100, 3700, under("down")))).toMatch(
+      /^Moving `a` under this roof does not help the way it climbs/,
+    );
+    expect(hint(under("up"))).toContain("Turn it on every storey");
+    expect(hint(turned(3100, 1200, under("up")))).toMatch(/^Move `a` on every storey/);
+    expect(ofCodes(turned(3100, 200, under("up")))).toEqual([]);
+  });
+
+  it("in a `place`, which may mirror it, the turn says which way it must climb", () => {
+    const mono = (src: string) => src.replace(/ridge x pitch \d+/, "rise down pitch 26");
+    const world = makeVirtualWorld({ "lower.arch": mono(LOWER_FILE), "upper.arch": UPPER_FILE });
+    const hints = (extra: string) => ofCodes(placed(extra), { world }).map((d) => d.hints![0]!);
+    expect(hints("").join(" ")).toContain("level lines, climbing down the page, near where");
+    expect(hints(" mirror y").join(" ")).toContain("level lines, climbing up the page, near where");
   });
 
   it("off the ridge, where a move is enough, it still asks for the move", () => {

@@ -560,11 +560,12 @@ function liningSlopes(c: Pick<Cover, "linings" | "roof">): Slope[] {
 /**
  * How high a rising (mono-pitch) wing's lining, raised by `by`, stands where a slope of the main lining `mains` comes up
  * to it: the two meet only while the main one goes on rising that far. None for a wing whose lining is level that
- * way, as a gable's is, and none against a slope that never catches it up.
+ * way, as a gable's is, none for one that stops at a collar of its own, which is then its highest, and none against a
+ * slope that never catches it up.
  */
 function meetingHeights(wing: RRoof, mains: readonly RRoofSurface[], by: number): number[] {
-  const own = (wing.surfaces ?? []).filter((s) => s.kind === "ceiling" && s.source !== "flat");
-  const w = own.length === 1 ? planeOf(own[0]!) : undefined;
+  const own = (wing.surfaces ?? []).filter((s) => s.kind === "ceiling");
+  const w = own.length === 1 && own[0]!.source !== "flat" ? planeOf(own[0]!) : undefined;
   if (!w) return [];
   charge(8 * mains.length);
   return mains.flatMap((s) => {

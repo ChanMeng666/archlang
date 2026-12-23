@@ -1889,8 +1889,9 @@ the roof is below the limit everywhere inside the wall centrelines, no move unde
 greatest height there (a mono-pitch roof is higher still at its outer edge) and the hint asks for a higher roof
 instead. Nor does one where the head runs across the slope and the roof is high enough over only part of its width:
 the hint then asks for a turn, so that the top step runs along the ridge, or for a higher roof. The turn is offered only
-where the run and its `void`, at their own length, would still stay under the roof with the head high enough; a stair
-that runs along the slope already and is too long for that is told to raise the roof too. The hint names the raise by the clauses that shape the surface that was read. With no declared lining those are the roof's `pitch`
+where the run and its `void`, at their own length and climbing as the turned stair would, still stay under the roof with
+the head high enough (a stair written straight in the plan climbs up the page or to its left). A stair that runs along the
+slope already and has no such place is told to raise the roof too. The hint names the raise by the clauses that shape the surface that was read. With no declared lining those are the roof's `pitch`
 and `eaves`. A lining is shaped by its `ceiling`, its `slope` (the roof's `pitch` where it writes none) and its `flat`
 where it has one, never by `eaves`. One of them alone may not be enough: a `flat` must stay below the lining's peak, and
 a higher one does nothing for a head whose edge is under the slope. A lining must also stay under the roof's outer

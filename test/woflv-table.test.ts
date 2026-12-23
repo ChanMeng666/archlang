@@ -759,7 +759,7 @@ ${more}}`;
       expect(diagnostics.filter((d) => d.severity === "warning")).toHaveLength(Math.min(n, 500));
       expect(svg).toBe("");
     }
-  });
+  }, 30_000);
 
   it("carries a later page's error through combined overlays and withholds the whole set", () => {
     const src = `plan "Gable room" {

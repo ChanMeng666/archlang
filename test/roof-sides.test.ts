@@ -564,12 +564,13 @@ describe("the opening-head hint names the height it asks to raise", () => {
   });
 
   it("the same for a mono-pitch wing, whose lining meets the main slope higher up than it ends", () => {
-    const low = (flat: number, ceiling: number) =>
-      found(
-        underWing(`ceiling 1340 flat ${flat}`, "")
-          .replace(/ridge y pitch 20 eaves 2550\s*$/m, `rise down pitch 10 eaves 2000 ceiling ${ceiling}`)
-          .replace("width 900 head 2300 wall q", "width 900 head 2200 wall q"),
-      ).filter((d) => d.hints!.join(" ").includes("`dq`"));
+    const low = (flat: number, ceiling: number | string) => {
+      const src = underWing(`ceiling 1340 flat ${flat}`, "")
+        .replace(/ridge y pitch 20 eaves 2550\s*$/m, `rise down pitch 10 eaves 2000 ceiling ${ceiling}`)
+        .replace("width 900 head 2300 wall q", "width 900 head 2200 wall q");
+      expect(compile(src).errors).toEqual([]);
+      return found(src).filter((d) => d.hints!.join(" ").includes("`dq`"));
+    };
     const [d, ...more] = low(2240, 1100);
     expect(more).toEqual([]);
     expect(d!.message).toContain("down to 1971 mm");
@@ -583,6 +584,12 @@ describe("the opening-head hint names the height it asks to raise", () => {
     expect(low(2240, 1100 + by)[0]!.message).toContain("down to 1746 mm");
     expect(low(flat, 1100 + by)).toEqual([]);
     expect(low(flat - 1, 1100 + by)).toHaveLength(1);
+
+    // With a collar of its own the wing's lining stops there, under the main one's 2240: nothing is asked of that.
+    const [collar, ...others] = low(2240, "1600 flat 2100");
+    expect(others).toEqual([]);
+    expect(collar!.hints!.at(-1)).toMatch(/^Or raise the roof's `flat` to 2200 or more: nothing under that collar/);
+    expect(low(2240, "1600 flat 2200")).toEqual([]);
   });
 });
 

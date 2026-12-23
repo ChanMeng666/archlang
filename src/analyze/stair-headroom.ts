@@ -46,7 +46,7 @@ import { withStepMeter } from "../expr.js";
 import { clipToBox, ringArea2 } from "../geometry/slab-area.js";
 import { atMicron } from "../datum.js";
 import type { StairRoofReading } from "../lint/stair-step-facts.js";
-import { flightEnd, piecesOf, type RVertical, verticalsOf } from "../vertical.js";
+import { flightEnd, isBlockStair, piecesOf, type RVertical, verticalsOf } from "../vertical.js";
 import {
   type CarriedRoof,
   carrier,
@@ -91,9 +91,11 @@ export interface StairUnderRoof {
   reach: number;
   /** How far the head's edge runs across the slope, mm. */
   across: number;
-  /** The most {@link headUnderRoof} can be at a head whose edge runs along the slope's level lines (the stair turned a
-   *  quarter, where {@link across} is not 0), the whole run and its void, at their length, still under the roof. */
-  level: number;
+  /** The most {@link headUnderRoof} can be at a head whose edge runs along the slope's level lines, the whole run and its
+   *  void, at their length, still under the roof: for each way the stair can climb then, on the page. Where
+   *  {@link across} is 0 that is the way it is drawn. Else it is turned a quarter, and a straight run always climbs up the
+   *  page or to its left; one in a `place` may be mirrored, and a block stair's flights are written, so both ways are here. */
+  level: { climbs: "up" | "down" | "left" | "right"; height: number }[];
   /** The least height over the run's footprint, mm above this storey's floor; 0 where it is past a line. */
   flight: number;
   /** The lines the run or its void goes more than 1 mm past (`runsPast`), each once. */
@@ -239,20 +241,15 @@ function reachOf({ pieces, at }: Section, len: number): number {
 }
 
 /**
- * The greatest height at a head whose edge runs along the slope's level lines, the run going `behind` before it and
- * `ahead` after it along the slope, either way round, and staying where the roof is above the floor; 0 where it fits nowhere.
+ * The greatest height at a head whose edge runs along the slope's level lines, the stair climbing toward the lesser
+ * coordinate (`way` -1) or the greater (1), its run going `back` behind the head and its void `front` past it, all of it
+ * where the roof is above the floor; 0 where it fits nowhere.
  */
-function levelReach({ pieces, lo, hi, at }: Section, behind: number, ahead: number): number {
-  charge(2 * (2 + 2 * pieces.length) * pieces.length);
-  let most = 0;
-  for (const [a, b] of [
-    [lo + behind, hi - ahead],
-    [lo + ahead, hi - behind],
-  ] as const)
-    if (a <= b)
-      for (const u of [a, b, ...pieces.flatMap((p) => [p[0], p[1]])])
-        if (u >= a && u <= b) most = Math.max(most, at(u));
-  return most;
+function levelReach({ pieces, lo, hi, at }: Section, way: -1 | 1, back: number, front: number): number {
+  charge((2 + 2 * pieces.length) * pieces.length);
+  const [a, b] = way < 0 ? [lo + front, hi - back] : [lo + back, hi - front];
+  if (a > b) return 0;
+  return [a, b, ...pieces.flatMap((p) => [p[0], p[1]])].reduce((m, u) => (u < a || u > b ? m : Math.max(m, at(u))), 0);
 }
 
 /** How far the farthest of the boxes `rs` is past `line` of `c`, along the runs {@link runsPast} finds it past; 0 for none. */
@@ -324,11 +321,15 @@ export function readStairUnderRoof(
   const slope = c.surfaces.some((s) => s.z[0] !== s.z[3]) ? 1 : 0;
   const across = head[slope + 2]! - head[slope]!;
   const section = sectionOf(c, slope);
-  // How far the run and its void go to each side of the head's edge, square to it.
+  // How far the run and its void go behind the head's edge and past it, square to it.
   const square = across > 0 ? 1 - slope : slope;
   const spans = region.map((r) => boxOf(r));
-  const behind = Math.max(0, head[square]! - Math.min(...spans.map((b) => b[square]!)));
-  const ahead = Math.max(0, Math.max(...spans.map((b) => b[square + 2]!)) - head[square + 2]!);
+  const lesser = Math.max(0, head[square]! - Math.min(...spans.map((b) => b[square]!)));
+  const greater = Math.max(0, Math.max(...spans.map((b) => b[square + 2]!)) - head[square + 2]!);
+  const drawn = edge === "top" || edge === "left" ? -1 : 1;
+  const [back, front] = drawn < 0 ? [greater, lesser] : [lesser, greater];
+  const either = isBlockStair(a.run) || a.run._tail !== undefined;
+  const ways: (-1 | 1)[] = across === 0 ? [drawn] : either ? [-1, 1] : [-1];
   return {
     roof: c,
     head: Math.min(headUnderRoof, cap),
@@ -336,7 +337,10 @@ export function readStairUnderRoof(
     highest,
     reach: across > 0 ? Math.max(headUnderRoof, reachOf(section, across)) : highest,
     across,
-    level: levelReach(section, behind, ahead),
+    level: ways.map((way) => ({
+      climbs: slope ? (way < 0 ? "up" : "down") : way < 0 ? "left" : "right",
+      height: levelReach(section, way, back, front),
+    })),
     flight: Math.min(...pieces.map((p) => least(c, boxOf(p))), cap),
     past,
     byStair,
