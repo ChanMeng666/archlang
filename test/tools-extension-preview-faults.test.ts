@@ -17,11 +17,16 @@ const disk = vi.hoisted(() => ({
   unlink: undefined as undefined | ((file: string) => void),
   rmdir: undefined as undefined | ((dir: string) => void),
   stat: undefined as undefined | ((s: any) => any),
+  read: undefined as undefined | ((file: unknown) => void),
 }));
 vi.mock("node:fs", async (original) => {
   const fs = await original<typeof import("node:fs")>();
   return {
     ...fs,
+    readFileSync: (file: any, options?: any) => {
+      disk.read?.(file);
+      return fs.readFileSync(file, options);
+    },
     renameSync: (from: string, to: string) => {
       disk.rename?.(from, to);
       fs.renameSync(from, to);
@@ -44,7 +49,7 @@ vi.mock("node:fs", async (original) => {
 const { preview } = await import("../tools/extend-without-fork/preview.mjs");
 
 beforeEach(() => {
-  disk.rename = disk.unlink = disk.rmdir = disk.stat = undefined;
+  disk.rename = disk.unlink = disk.rmdir = disk.stat = disk.read = undefined;
 });
 
 const refuse = (code: string) => () => {
@@ -98,6 +103,25 @@ it("says that the previous drawing is still there when it can neither be replace
     expect(rest()).toEqual([]);
   });
 });
+
+it("says so too when the previous drawing cannot even be read, under the lock or without it", async () => {
+  await withTmpDir(async (dir) => {
+    const { output, lock, errors, run, svg } = project(dir);
+    const sealed = (f: unknown) => {
+      if (f === output) refuse("EACCES")();
+    };
+    disk.rename = refuse("EBUSY");
+    disk.unlink = sealed;
+    for (const held of [false, true]) {
+      if (held) mkdirSync(lock);
+      disk.read = sealed;
+      expect(await run()).toBe(1);
+      disk.read = undefined;
+      expect(svg()).toBe(OLD);
+      expect(errors.at(-1), `lock held: ${held}`).toContain(`The previous drawing is STILL in ${output}`);
+    }
+  });
+}, 15000);
 
 it("never deletes a card another run put there while this one waited for the lock", async () => {
   await withTmpDir(async (dir) => {

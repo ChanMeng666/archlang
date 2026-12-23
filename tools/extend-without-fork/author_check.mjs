@@ -233,7 +233,8 @@ export function check(host, sample) {
     const a = host.planToJson(success, opts);
     const b = host.planToJson(plain, opts);
     if (!a.json || !b.json || errors(a).length || errors(b).length) return "invalid projection";
-    if (builtin) return [JSON.stringify(a.json).includes(JSON.stringify(id)) ? "in the document" : "missing", id];
+    const listed = () => Object.values(a.json).some((rows) => Array.isArray(rows) && rows.some((e) => e?.id === id));
+    if (builtin) return [listed() ? "in the document" : "missing", id];
     const loss = a.dropped?.find((d) => d.clause === "extension" && d.text === element.keyword && d.ids?.includes(id));
     return [same(a.json, b.json) ? "same document" : "different", loss ? id : "unreported"];
   }

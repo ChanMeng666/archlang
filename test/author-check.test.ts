@@ -333,6 +333,27 @@ it("a deliberate replacement of a built-in kind passes the omit and projection r
   // A document without the room, or a registry that keeps the plugin, fails them.
   const planToJson = (_: string, o: object) => host.planToJson(probe(""), o);
   expect(get(check({ ...host, planToJson }, sample), "projection loss").status).toBe("failed");
+  // The id only as a key, or as another field's text, is not the element.
+  for (const [id, label] of [
+    ["x", ""],
+    ["Hall", ' label "Hall"'],
+  ]) {
+    const named = (text: string) => text.replaceAll("id=r", `id=${id}`);
+    const own = {
+      ...sample,
+      id,
+      success: named(sample.success),
+      edit: named(sample.edit),
+      placed: named(sample.placed),
+    };
+    const other = probe(`room id=q at (0,0) size 4000x3000${label}`);
+    const lost = (_: string, o: object) => host.planToJson(other, o);
+    expect(get(check(host, own), "projection loss").status, id).toBe("verified");
+    expect(get(check({ ...host, planToJson: lost }, own), "projection loss"), id).toMatchObject({
+      status: "failed",
+      actual: ["missing", id],
+    });
+  }
   let kept: host.ElementDef[] = [];
   const createRegistry = (plugins?: host.ElementDef[]) => {
     if (plugins) kept = plugins;

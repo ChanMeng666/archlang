@@ -112,9 +112,18 @@ function retire(output, old) {
   unlinkSync(aside);
 }
 
+const existing = (file) => {
+  try {
+    return revision(file);
+  } catch {
+    return undefined;
+  }
+};
+
 // Put the "no preview" card in place of the previous drawing, or at least take that drawing away.
 async function claim(output, card) {
   const old = text(output);
+  const was = existing(output);
   let entered = false;
   try {
     await locked(output, () => {
@@ -130,7 +139,8 @@ async function claim(output, card) {
     try {
       if (!entered) retire(output, old);
     } catch {}
-    const left = old !== undefined && text(output) === old;
+    // The same file, whether or not this run may read it.
+    const left = was !== undefined && existing(output) === was && text(output) === old;
     throw left ? new Error(`${String(e)} The previous drawing is STILL in ${output}. Delete it by hand.`) : e;
   }
 }
