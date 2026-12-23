@@ -261,7 +261,7 @@ export const EXPRESSION_CLAUSE_EXAMPLES: Readonly<Record<string, string>> = {
 };
 
 /**
- * `roof`'s plane clauses, each with an example of its own. `isClause` (`src/elements/roof.ts`) leaves a
+ * `roof`'s clauses, each with an example of its own. `isClause` (`src/elements/roof.ts`) leaves a
  * word followed by `(` to be a statement, so `eaves (2400)` reads as a call of a component of that name.
  */
 export const ROOF_CLAUSE_EXAMPLES: Readonly<Record<string, string>> = {
@@ -269,6 +269,7 @@ export const ROOF_CLAUSE_EXAMPLES: Readonly<Record<string, string>> = {
   ceiling: "ceiling 2100",
   slope: "slope 3/4",
   flat: "flat 2400",
+  verge: "verge 500",
 };
 
 /** The hint for a call of an unknown component named like one of {@link EXPRESSION_CLAUSE_EXAMPLES} or {@link ROOF_CLAUSE_EXAMPLES}. */

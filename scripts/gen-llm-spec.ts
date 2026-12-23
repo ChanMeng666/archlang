@@ -429,6 +429,7 @@ export const CLAUSE_ATTRIBUTES: readonly string[] = [
   "slope",
   "flat",
   "dormer",
+  "verge",
 ];
 
 /**
