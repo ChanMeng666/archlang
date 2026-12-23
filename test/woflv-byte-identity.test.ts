@@ -58,7 +58,7 @@ const BASELINE: [string, string][] = [
   ["3376dc4bb74de855356cddb3722e613aeed4939617e0ecbeb9ad8b4cf53a64ff", "examples/laneway-house.arch"],
   // RM9.299: fridge redrawn (was 32ab5139)
   ["8e87a154f79aa3882fb8f1c86c072209d1dd0959da188fabf2df400c90cda99c", "examples/library.arch"],
-  ["6683dfe607f0d3d38e77723044c5058f3f87375154764ffc8e2c8c6415e0e02e", "examples/materials.arch"],
+  ["8b0d689b0fa943c581c5eff53c7ee7dcbad27426a871890c95bc0c1df247ed5e", "examples/materials.arch"], // RM9.424: the corner of two walls is mitred (was 6683dfe6)
   ["71f6e729f30fc682ac207b59f2cc05e7082e75ec1d2105721eb6d4c1f6d8a6fb", "examples/museum-wing.arch"],
   ["fa23c2224b1946a3a2131b8aa3dd1b50e8812f7e6c59faaef342eeb56c3de85a", "examples/museum-wings.arch"],
   ["a2dd4459624f5c28cab0b5330d9d80d751fdde7497965cf519d1e28055ec6036", "examples/museum.arch"],

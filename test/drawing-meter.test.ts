@@ -745,8 +745,9 @@ suite("the joinery's split phase and lint()'s own drawing (card RM9.130)", () =>
 
   // Fix round 2: the fallback is charged what it reads, not the whole index each time. Charged the whole
   // index per query (round 1), this site was refused; it compiles in some 0.4 s on main.
+  // 935,602 before the corners of its outer ring, eight walls at 135°, were mitred (RM9.424).
   it("a large site whose garden walls take the index's fallback compiles", () => {
-    expect(most(site(), 2)).toBe(935_602);
+    expect(most(site(), 2)).toBe(935_509);
     expect(refusals(site())).toEqual([]);
   }, 60_000);
 

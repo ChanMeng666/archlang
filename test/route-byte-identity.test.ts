@@ -57,7 +57,7 @@ const pins = [
   ["examples/lib/furniture.arch", "adf16d60e17d76d76f092f95fb24dab4b7ba5ebaa977ed32bcc3a8eaddc7e05b"],
   // RM9.299: fridge redrawn (was 9814b7cb)
   ["examples/library.arch", "505c99845931dc075c5d32e9e5d84e5a2e5de9927c6a6907ca978f9ad07b91cf"],
-  ["examples/materials.arch", "576019fb694e0f1179d86e7df05040471fe1d5b69063690a9b4c546ebc52245e"],
+  ["examples/materials.arch", "84ed2b03da481fe3ef881dedd8a5c8996f4b3bf8a3a6418e77f1b626fdb3bc53"], // RM9.424: the corner of two walls is mitred (was 576019fb)
   ["examples/museum-wing.arch", "4533ff6cff3dab15d558c785314f3b72bccc72a9f49e37b5dcaab815ce5ce6b6"],
   ["examples/museum-wings.arch", "6ba8e1e8ad2ef611284a39f7948f23ec877b64d7281c7b5a52c7032eef3c6820"],
   ["examples/museum.arch", "65efe54e8fc184e91b697802cfcb2e493e8af25f78002ee8449dcc2eb3af16b3"],

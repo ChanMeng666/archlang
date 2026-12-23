@@ -152,8 +152,10 @@ const BASELINE: [string, string, string][] = [
   ],
   [
     "examples/materials.arch",
-    "bbe38da73f4cb287d65a4c2239c46426295d7a76283f61f031c0ecaba35df83a",
-    "52b383137473081f0fb1c687ad57b00c6aa699eaa374c0c824f05db78ad629de",
+    // RM9.424: the corner of two walls is mitred (was bbe38da7) — DXF
+    "dc16349481e940fe8f5e32b8ebd330fff127b6220c9a889c9d6800b8fe411078",
+    // RM9.424: the corner of two walls is mitred (was 52b38313) — PDF
+    "86d35b757c4ce04df0a6739617ddf4bc0fc82e43e676826a5401397b3c1ae980",
   ],
   [
     "examples/museum-wing.arch",
