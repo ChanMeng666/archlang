@@ -1472,7 +1472,7 @@ the room writes its `height` (its own, or the plan's); over the 3000 mm default 
   storey's flat ceiling with `clear <mm>` on its `level` instead of the roof's `flat <mm>`.
 - **Which rooms.** The search is per room: its own storey first, then each storey below, and the first
   with a roof over the room settles it. A roof marked `status demolish` does not count. An `overhang` counts by its wall ring, not by its eaves, and a
-  `polygon` only when it covers the whole room. So an upper storey that writes a roof of its own reads
+  `polygon` only when it covers the whole room, by itself or together with others of its storey. So an upper storey that writes a roof of its own reads
   that one: `no-lining` when its planes declare no lining, and `roof-outline` when it has no planes at all
   (an eaves outline) while a lower storey's roof would otherwise be read; with the overlay on,
   `W_HEADROOM_NOT_DRAWN` names that statement. `roof-outline` is given only where the room would
@@ -1845,11 +1845,15 @@ clear heights on this storey. A room where two linings overlap is omitted.
 room once and gives the coordinate of each such line. It reads the same roof as `describe --facts headroom`.
 A roof of the room's own storey over the whole room settles it. So does a roof of a storey between, even one
 wholly below this floor: the room then stands on that roof, as a top storey set back on a flat roof does, and the
-roof further down is not its ceiling. At a valley there is no line.
+roof further down is not its ceiling. Two or more roofs of one storey that cover the room only together settle it
+too. At a valley there is no line.
 
 Beyond the line, `W_FLOOR_UNASSIGNED` counts the strip as assigned except where another roof covers it.
-A lower storey's roof covers only the floor it stands above: where a dormer on the lower storey is itself below
-this floor, that floor has no headroom either, and both rules read it so. A `roof polygon` is read by its outer
+Where the roofs of the room's own storey or of a storey between cover the whole strip, they settle it as they
+settle a room, however low they are. A roof over only part of it covers the floor it stands above and no more:
+where a dormer on the lower storey is itself below
+this floor, that floor has no headroom either, and both rules read it so. A roof on a wall ring is read inside the
+wall centrelines, so one that rises above this floor only over its overhang covers none. A `roof polygon` is read by its outer
 planes there; an outline with no planes covers all it is drawn over.
 For example, a dormer's `roof polygon` can be on the room's storey, on a storey between, or beside the
 main roof on the lower storey. The floor under the dormer still needs a room. Extend the attic over it
@@ -1866,7 +1870,11 @@ The fix ends the room at the next whole millimetre inside the line, or the next 
   stand over the room side by side;
 - cutting it would leave nothing, two pieces, less than `minPathClearWidthMm` (700 mm) between its own edges,
   less than its use's least area, or its pinned label outside, or a coarse `grid` would leave floor a person
-  could stand on in no room, or, with the floor already in no room, enough of it for `W_FLOOR_UNASSIGNED`;
+  could stand on in no room;
+- the cuts offered on one walled face of the storey would together, with the floor already in no room, raise
+  `W_FLOOR_UNASSIGNED` there, by the share the rooms cover or by a piece a person could stand in: then none of
+  them is offered, since fixes are applied together. Nor is any where the storey's step budget has no room for
+  measuring that face; the warnings stay, and no room goes unread for it;
 - it is a bath or WC, whose new edge would have no wall;
 - a door, window, opening, stair (with its landing), void or piece of furniture stands on the removed floor or
   on its edge;

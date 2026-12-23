@@ -75,12 +75,14 @@ import {
   type FaceCover,
   type FacePiece,
   type FaceRoom,
+  type FaceWork,
   faceCover,
   roomOutside,
   type WallFaces,
   type WallFacesRefused,
   wallFaces,
 } from "../../analyze/wall-faces.js";
+import { boxesMeet } from "../../analyze/net-area.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../../expr.js";
 import { noteAnalysisSteps } from "../../analysis-steps.js";
@@ -95,7 +97,7 @@ import {
 } from "../../geometry.js";
 import { arcContainsRay, arcSteps, distPointToArc } from "../../geometry/arc.js";
 import { type EdgeLoop, edgeMid, edgeTangentAt, loopsContain, loopWinding, SNAP_MM } from "../../geometry/band.js";
-import { roomEdges } from "../../geometry/room-ring.js";
+import { roomEdges, roomExtent } from "../../geometry/room-ring.js";
 import { costedOverlapIndex, type GridBox } from "../../geometry/grid-index.js";
 import { collinearOverlapLength, RING_READS_PER_STEP, rectRing } from "../../geometry/polygon.js";
 import type { RDoor, ROpening, ResolvedPlan, RRoom, RWall } from "../../ir.js";
@@ -746,6 +748,14 @@ const readFaces = (ctx: LintContext): WallFaces | WallFacesRefused | null => {
   if (!FACES.has(ir)) FACES.set(ir, wallFaces(ir.walls, [...ctx.rooms, ...nonRoomCover(ctx)], ctx.rooms));
   return FACES.get(ir) ?? null;
 };
+/** The point tests the storey's faces have cost so far, or null with no faces.
+ *
+ *  @internal Exported for the work-count test of a rule that measures them. */
+export function faceWork(ctx: LintContext): Readonly<FaceWork> | null {
+  const wf = readFaces(ctx);
+  return wf && !("refused" in wf) ? wf.work : null;
+}
+
 /**
  * The storey's faces, or `null` when there are none to read or a count was over its bound
  * ({@link WallFacesRefused}: past `MAX_FACE_WALL_SEGMENTS` or `MAX_ENCLOSURE_FACES`), in which
@@ -836,41 +846,100 @@ function nonRoomCover(ctx: LintContext): FaceRoom[] {
   return out;
 }
 
-/** Whether a face's cover is what {@link floorUnassigned} reports by its share. */
-const underShare = ({ rules }: LintContext, c: FaceCover): boolean =>
-  c.unassigned / 1_000_000 >= rules.minUnassignedM2 - EPS && 1 - c.unassigned / c.area < rules.minFaceCoverRatio - EPS;
+/**
+ * What {@link floorUnassigned} reports a face for: `"share"` when too little of it is covered, else the pieces of
+ * its empty floor a person could stand in; `"unread"` when the pieces did not chain, and `null` for nothing.
+ * `rooms` is how many of the elements `c` was measured against, the first ones, are rooms. The one reading of the
+ * three thresholds: a fix that takes floor out of a room asks it too ({@link cutsLeavingUnassigned}).
+ */
+function emptyFloor(
+  ctx: LintContext,
+  wf: WallFaces,
+  fi: number,
+  c: FaceCover,
+  rooms: number,
+  pieces: readonly FacePiece[],
+  admit: (units: number) => boolean,
+): "share" | "unread" | UnassignedPiece[] | null {
+  const { rules } = ctx;
+  if (c.unassigned / 1_000_000 < rules.minUnassignedM2 - EPS) return null;
+  if (!c.bordering.some((k) => k < rooms) && !faceHasOpening(ctx, wf, fi)) return null;
+  if (1 - c.unassigned / c.area < rules.minFaceCoverRatio - EPS) return "share";
+  const all = unassignedPieces(pieces, admit);
+  if (all === "unread") return "unread";
+  if (all === "unafforded") return null;
+  const standable: UnassignedPiece[] = [];
+  for (const p of all) {
+    if (p.area / 1_000_000 < rules.minUnassignedM2 - EPS) continue;
+    if (holdsCircle(p, rules.minStandableMm, admit) === true) standable.push(p);
+  }
+  return standable.length > 0 ? standable : null;
+}
 
 /**
- * Whether `room` cut back to the ring `next` leaves a walled face covered under the share
- * {@link floorUnassigned} asks, where it is not now: the floor already in no room counts with what the cut
- * leaves. Only the faces the room's box meets are measured, each charged by its curves and those over it.
+ * The rooms of `cuts` (each with the ring its fix would leave) whose fix would raise `W_FLOOR_UNASSIGNED`: those
+ * on a walled face that {@link floorUnassigned} does not report now and would with every cut of `cuts` made. The
+ * cuts are read together, because fixes are applied together: each may be harmless and the sum not. Empty floor only
+ * grows with a cut, so where all of them are harmless any of them is.
+ *
+ * A face is measured at most twice, with the cuts and as it is, however many rooms are cut on it. Every measurement
+ * is counted before it runs, in reads ({@link RING_READS_PER_STEP} to a step), out of the `left` steps given: a face
+ * that does not fit is not measured, spends nothing more, and its cuts are refused. `used` is the steps spent.
  */
-export function cutLeavesUnassigned(ctx: LintContext, room: RRoom, next: readonly Point[]): boolean {
-  const wf = readFaces(ctx);
-  if (!wf || "refused" in wf) return false;
-  const cover: FaceRoom[] = [...ctx.rooms, ...nonRoomCover(ctx)];
-  chargeSteps(wf.faces.length + cover.length);
-  const [x1, y1] = [room.at.x + room.size.w, room.at.y + room.size.h];
-  return wf.faces.some(({ box, curves }, fi) => {
-    if (room.at.x >= box.maxX || x1 <= box.minX || room.at.y >= box.maxY || y1 <= box.minY) return false;
-    chargeSteps(1 + Math.ceil(cover.length / 64));
-    const over = cover.filter(
-      ({ at, size }) => at.x < box.maxX && at.x + size.w > box.minX && at.y < box.maxY && at.y + size.h > box.minY,
-    );
-    const n = over.reduce(
-      (t, r) => t + (r.poly?.length ?? 4) + (r.except?.reduce((k, p) => k + p.length, 0) ?? 0),
-      curves.length + next.length,
-    );
-    chargeSteps(Math.ceil((n * n) / 32));
-    const after = faceCover(
-      wf,
-      fi,
-      over.map((r) => (r === room ? { id: room.id, at: room.at, size: room.size, poly: [...next] } : r)),
-    );
-    if (!after || !underShare(ctx, after)) return false;
-    const before = faceCover(wf, fi, over);
-    return !before || !underShare(ctx, before);
-  });
+export function cutsLeavingUnassigned(
+  ctx: LintContext,
+  cuts: ReadonlyMap<RRoom, readonly Point[]>,
+  left: number,
+): { refused: ReadonlySet<RRoom>; used: number } {
+  const refused = new Set<RRoom>();
+  const wf = cuts.size > 0 ? readFaces(ctx) : null;
+  if (!wf || "refused" in wf) return { refused, used: 0 };
+  let used = 0;
+  let short = false;
+  const admit = (reads: number): boolean => {
+    const steps = Math.ceil(reads / RING_READS_PER_STEP);
+    if (steps > left - used) {
+      short = true;
+      return false;
+    }
+    used += steps;
+    return true;
+  };
+  const openings = ctx.connectors.length + ctx.windows.length;
+  const all = (): { refused: ReadonlySet<RRoom>; used: number } => ({ refused: new Set(cuts.keys()), used });
+  if (!admit(ctx.ir.elements.length + ctx.rooms.length)) return all();
+  const others = nonRoomCover(ctx);
+  const cover: readonly FaceRoom[] = [...ctx.rooms, ...others];
+  if (!admit(cover.reduce((n, r) => n + (r.poly?.length ?? 4), 0))) return all();
+  const boxes = new Map(cover.map((r) => [r, roomExtent(r)]));
+  for (const [fi, { box }] of wf.faces.entries()) {
+    const near = (r: FaceRoom): boolean => boxesMeet(boxes.get(r)!, box, 0);
+    short = false;
+    // Which cover is near, and the openings of a face no room borders, each at most twice.
+    const fits = admit(cuts.size + 2 * cover.length + 4 * openings * wf.budget.loopsPerCell);
+    const here = [...cuts.keys()].filter(near);
+    if (here.length === 0) continue;
+    /** What the rule would say of the face, the cuts made or not. */
+    const said = (cut: boolean): ReturnType<typeof emptyFloor> => {
+      const rooms = ctx.rooms.filter(near);
+      const drawn = rooms.map((r): FaceRoom => {
+        const next = cut ? cuts.get(r) : undefined;
+        return next ? { id: r.id, at: r.at, size: r.size, poly: [...next] } : r;
+      });
+      const pieces: FacePiece[] = [];
+      const c = faceCover(wf, fi, [...drawn, ...others.filter(near)], pieces, admit);
+      return c && c !== "unafforded" ? emptyFloor(ctx, wf, fi, c, rooms.length, pieces, admit) : null;
+    };
+    if (fits) {
+      const after = said(true);
+      if (!short && after === null) continue;
+      const before = short ? null : said(false);
+      // Reported already, so the cuts add no finding.
+      if (!short && before !== null && before !== "unread") continue;
+    }
+    for (const r of here) refused.add(r);
+  }
+  return { refused, used };
 }
 
 /**
@@ -920,16 +989,15 @@ export const floorUnassigned: LintRule = {
       const pieces: FacePiece[] = [];
       const c = faceCover(wf, fi, cover, pieces);
       if (!c) continue;
-      const covered = 1 - c.unassigned / c.area;
-      if (c.unassigned / 1_000_000 < ctx.rules.minUnassignedM2 - EPS) continue;
-      const bordering = c.bordering.filter((k) => k < ctx.rooms.length).map((k) => ctx.rooms[k]!);
-      if (bordering.length === 0 && !faceHasOpening(ctx, wf, fi)) continue;
-      if (covered >= ctx.rules.minFaceCoverRatio - EPS) {
-        const s = standingRoom(ctx, wf, fi, c, pieces, admit);
-        if (s === "unread") unread = true;
-        else if (s) found.push(s);
+      const empty = emptyFloor(ctx, wf, fi, c, ctx.rooms.length, pieces, admit);
+      if (empty === null) continue;
+      if (empty !== "share") {
+        if (empty === "unread") unread = true;
+        else found.push(standingRoom(ctx, wf, fi, c, empty));
         continue;
       }
+      const covered = 1 - c.unassigned / c.area;
+      const bordering = c.bordering.filter((k) => k < ctx.rooms.length).map((k) => ctx.rooms[k]!);
       const walls = wallsRound(ctx, wf, fi);
       const beyond = bordering.length === 0 ? roomsBeyond(ctx, wf, fi) : [];
       const names = (rs: readonly RRoom[]): string => listOf(rs.map((r) => ctx.nameOf(r)));
@@ -988,26 +1056,15 @@ export const floorUnassigned: LintRule = {
  * face and still a place to stand, while a strip a room drawn short of its wall leaves is
  * neither. The largest such piece is the one described (by its area as printed, then by the
  * rooms beside it in source order, so neither the order the pieces were walked in nor a turn or a
- * mirror of the plan chooses); `null` when there is none or the work was not afforded, and
- * `"unread"` when the pieces did not chain into regions (the rule files `enclosure-pieces`).
+ * mirror of the plan chooses). `standable` is what {@link emptyFloor} found, one piece at least.
  */
 function standingRoom(
   ctx: LintContext,
   wf: WallFaces,
   fi: number,
   c: FaceCover,
-  pieces: readonly FacePiece[],
-  admit: (units: number) => boolean,
-): { key: [number, number, number]; d: Diagnostic } | "unread" | null {
-  const all = unassignedPieces(pieces, admit);
-  if (all === "unread") return "unread";
-  if (all === "unafforded") return null;
-  const standable: UnassignedPiece[] = [];
-  for (const p of all) {
-    if (p.area / 1_000_000 < ctx.rules.minUnassignedM2 - EPS) continue;
-    if (holdsCircle(p, ctx.rules.minStandableMm, admit) === true) standable.push(p);
-  }
-  if (standable.length === 0) return null;
+  standable: readonly UnassignedPiece[],
+): { key: [number, number, number]; d: Diagnostic } {
   const printed = (p: UnassignedPiece): number => Math.round(p.area / 10_000);
   // Owners are ascending source indices: the list that comes first in source order wins a tie.
   const earlier = (a: readonly number[], b: readonly number[]): boolean => {

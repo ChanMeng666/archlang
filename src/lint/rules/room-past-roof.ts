@@ -17,7 +17,8 @@
  * residential-advisory profile asks for.
  *
  * Work is charged to a step meter of the storey's own before it runs. Past it the rooms not yet read are not
- * judged (a coverage skip); the warnings already found stand.
+ * judged (a coverage skip); the warnings already found stand. What the fixes leave empty is measured last, in the
+ * steps that are left: a check that does not fit withholds its fixes and nothing else.
  */
 
 import { noteAnalysisSteps } from "../../analysis-steps.js";
@@ -53,7 +54,7 @@ import { pluginDefOf } from "../../registry.js";
 import { piecesOf } from "../../vertical.js";
 import type { LintContext, LintRule, RoofsAbove } from "../context.js";
 import { landingDepth } from "../stair-facts.js";
-import { cutLeavesUnassigned } from "./enclosure.js";
+import { cutsLeavingUnassigned } from "./enclosure.js";
 import { roomAreaFloor } from "./per-room.js";
 
 /** Float noise on a coordinate, mm. */
@@ -230,10 +231,10 @@ function isShallow(ring: readonly Point[], past: readonly Past[], min: number): 
  * one whose removed floor is not all in this roof's strip past the line (it runs on past the roof, or into a
  * valley, or another roof stands over some of it, {@link roofedOver}); a result that is no single ring, is under the clear path
  * (`minPathClearWidthMm`) deep or under its use's least area, loses its pinned label, or, on a coarse `grid`,
- * leaves floor `W_FLOOR_UNASSIGNED` would report, with the floor already in no room counted in
- * ({@link cutLeavesUnassigned}); a bath or WC, which needs a wall on its new edge; anything
+ * leaves floor someone could stand on; a bath or WC, which needs a wall on its new edge; anything
  * standing on the removed floor ({@link isHeld}); and a room something else takes its position from
- * ({@link isRead}).
+ * ({@link isRead}). What the storey's fixes leave empty together is asked once they are all known
+ * ({@link offerFixes}).
  */
 function fixOf(
   ctx: LintContext,
@@ -242,7 +243,7 @@ function fixOf(
   past: readonly Past[],
   over: readonly CarriedRoof[],
   roofs: RoofsAbove,
-): FixSuggestion | undefined {
+): Pick<Offer, "next" | "fix"> | undefined {
   const { statements } = ctx.building;
   const { rules } = ctx;
   if (!statements || !room.span || room._file !== undefined || room._instance !== undefined) return undefined;
@@ -296,17 +297,18 @@ function fixOf(
     }
   }
 
-  if (cutLeavesUnassigned(ctx, room, next)) return undefined;
-
   const node = statementOf(statements, room.span);
   if (!node || isRead(ctx, node, room.id.split(".").at(-1)!)) return undefined;
   const edits = editsOf(ctx, room, node, past);
   if (!edits) return undefined;
   return {
-    title: `end the room at ${targets(past)}, under the roof`,
-    applicability: "machine-applicable",
-    fixId: "room-past-roof",
-    edits,
+    next,
+    fix: {
+      title: `end the room at ${targets(past)}, under the roof`,
+      applicability: "machine-applicable",
+      fixId: "room-past-roof",
+      edits,
+    },
   };
 }
 
@@ -374,6 +376,14 @@ function lineWords({ axis, at, runs }: FloorLine): string {
   return `${axis} ${fmt2(at)} (${axis === "y" ? "x" : "y"} ${along})`;
 }
 
+/** A finding and the fix it may be given: its place among the findings, and the ring the fix leaves its room. */
+interface Offer {
+  at: number;
+  room: RRoom;
+  next: readonly Point[];
+  fix: FixSuggestion;
+}
+
 /** Expand the first finding with all lines and advice, then try its fix. Each can exhaust the meter. */
 function report(
   ctx: LintContext,
@@ -383,6 +393,7 @@ function report(
   over: readonly CarriedRoof[],
   roofs: RoofsAbove,
   out: Diagnostic[],
+  offers: Offer[],
 ): void {
   const levels = [...new Set(past.map((p) => roofs.levelOf(p.roof)))].sort((a, b) => a - b);
   const unlined = past.some((p) => p.roof.unlined);
@@ -427,12 +438,24 @@ function report(
   };
   out[out.length - 1] = d;
   const fix = fixOf(ctx, room, ring, past, over, roofs);
+  if (fix) offers.push({ at: out.length - 1, room, ...fix });
+}
+
+/**
+ * Give the findings their fixes, but for those that would together leave floor `W_FLOOR_UNASSIGNED` reports, or
+ * whose check does not fit in the `left` steps ({@link cutsLeavingUnassigned}). Asked after every room is judged,
+ * so a costly check takes nothing but its own fixes. The steps spent.
+ */
+function offerFixes(ctx: LintContext, offers: readonly Offer[], left: number, out: Diagnostic[]): number {
+  const { refused, used } = cutsLeavingUnassigned(ctx, new Map(offers.map((o) => [o.room, o.next])), left);
   // Written with its code, which is how the fix inventory reads whose fix this is.
-  if (fix) out[out.length - 1] = { ...d, code: "W_ROOM_PAST_ROOF", fixes: [fix] };
+  for (const { at, room, fix } of offers)
+    if (!refused.has(room)) out[at] = { ...out[at]!, code: "W_ROOM_PAST_ROOF", fixes: [fix] };
+  return used;
 }
 
 /** The rooms of the storey against the roofs carried over them, warnings onto `out` as they are found. */
-function readRooms(ctx: LintContext, roofs: RoofsAbove, out: Diagnostic[]): void {
+function readRooms(ctx: LintContext, roofs: RoofsAbove, out: Diagnostic[], offers: Offer[]): void {
   const step = ctx.ir.grid > 0 ? ctx.ir.grid : 1;
   for (const room of ctx.rooms) {
     charge(3 * (room.poly?.length ?? 4));
@@ -470,7 +493,7 @@ function readRooms(ctx: LintContext, roofs: RoofsAbove, out: Diagnostic[]): void
       }
       past.push(p);
     }
-    if (past.length > 0) report(ctx, room, ring, past, over, roofs, out);
+    if (past.length > 0) report(ctx, room, ring, past, over, roofs, out, offers);
   }
 }
 
@@ -494,8 +517,10 @@ export function roomPastRoofMetered(ctx: LintContext, used: number): Diagnostic[
     return [];
   }
   const out: Diagnostic[] = [];
-  const run = withStepMeter(used, () => readRooms(ctx, roofs, out));
-  noteAnalysisSteps(Math.min(run.used, MAX_EVAL_STEPS) - used);
+  const offers: Offer[] = [];
+  const run = withStepMeter(used, () => readRooms(ctx, roofs, out, offers));
+  const spent = Math.min(run.used, MAX_EVAL_STEPS);
+  noteAnalysisSteps(spent - used + offerFixes(ctx, offers, MAX_EVAL_STEPS - spent, out));
   if ("signal" in run) ctx.skip("roof-line-budget");
   return out;
 }

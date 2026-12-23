@@ -26,7 +26,9 @@
  * Which room: the search is per room, its own storey first, then down; the first storey with a roof over
  * the room settles it ({@link carriedOver}), and a storey's own roof is not carried, so the room then reads
  * as it does without this module. A `roof overhang` is over a room when its wall ring covers some of it,
- * its eaves outline never counting; a `roof polygon` when it covers all of it. When only outlines settle it
+ * its eaves outline never counting; a `roof polygon` when it covers all of it, by itself or together with others
+ * of its storey. Neither asks how high the roof is: a room on a roof wholly below its floor stands on that roof,
+ * and the roof further down is not its ceiling. When only outlines settle it
  * (roofs with no planes), {@link settledOver} also says which roof below they keep from it.
  *
  * Step meter: a storey's roofs are read under the meter of the storey that asks, one step per 64 elements
@@ -275,21 +277,38 @@ export function carrier(
   };
 }
 
-/** The roofs of a layer over a room's floor `ring`, read layer by layer; charged for the ring once, then per layer. */
+/**
+ * The roofs of a layer over a room's floor `ring`, read layer by layer; charged for the ring once, then per layer.
+ * With `wholeOnly` a wall ring too must cover all of it. Where no roof is over it by itself, those that cover it
+ * together are.
+ */
 function overOf(ring: readonly Point[], wholeOnly = false): (layer: readonly Standing[]) => Standing[] {
   charge(3 * ring.length);
   const b = boxOf(ring);
   const whole = Math.abs(ringArea2(ring)) / 2;
+  const noise = 1e-6 * whole;
   return (layer) => {
     charge(layer.length);
-    return layer.filter((r) => {
+    const parts: Standing[] = [];
+    const over = layer.filter((r) => {
       if (!(b[0] < r.box[2] && r.box[0] < b[2] && b[1] < r.box[3] && r.box[1] < b[3])) return false;
       // The floor the ring leaves out; under a millionth of the room's is float noise, as in the measurement.
       const left = [0];
       area(edges(ring, [[r.ring]], false), 2, b[0], b[2], [], () => 0, left);
-      if (wholeOnly) return left[0] === 0;
-      return r.wall ? whole - left[0]! > 1e-6 * whole : left[0]! <= 1e-6 * whole;
+      const settles = wholeOnly ? left[0] === 0 : r.wall ? whole - left[0]! > noise : left[0]! <= noise;
+      if (!settles && whole - left[0]! > noise) parts.push(r);
+      return settles;
     });
+    if (over.length > 0 || parts.length < 2) return over;
+    // None by itself: those that each cover some of it may cover it all together.
+    const left = [0];
+    const joined = edges(
+      ring,
+      parts.map((r) => [r.ring]),
+      false,
+    );
+    area(joined, parts.length + 1, b[0], b[2], [], () => 0, left);
+    return left[0]! <= (wholeOnly ? SLIVER : noise) ? parts : over;
   };
 }
 
@@ -370,7 +389,8 @@ function higher(ring: readonly Point[], z: readonly number[], drop: number): Poi
 /**
  * The part of roof `r` above the floor of the storey read: its whole ring, or, for a lower storey's roof some of
  * which is below that floor, the pieces that are not. A carried roof is split as its record splits it, a junction
- * counting as above (nothing is said about it). A `roof polygon` is split by its outer planes, the upper limit, so
+ * counting as above (nothing is said about it), and a roof on a ring that is not carried is above the floor nowhere
+ * inside the wall centrelines, though its overhang may be. A `roof polygon` is split by its outer planes, the upper limit, so
  * a piece left out has no headroom for certain. A roof of the storey itself, one with no planes, and one whose
  * pieces are not known (hips on a ring, planes that do not fill the outline) counts whole.
  */
@@ -383,7 +403,12 @@ function aboveFloor(r: Standing): (readonly Point[])[] {
     if (!carried.strips.some((b) => b[0] < b[2] && b[1] < b[3])) return [ring];
     return [...carried.surfaces.map((s) => s.ring), ...carried.junctions.map(corners)];
   }
-  if (r.wall) return [ring];
+  if (r.wall) {
+    // Only hips are left out of the carry with something of them above the floor.
+    if (!roof.edges) return [];
+    charge(5 * roof.surfaces.length);
+    return roof.surfaces.some((s) => !axisRectangle(s.ring)) ? [ring] : [];
+  }
   const outer = roof.surfaces.filter((s) => s.kind === "roof");
   charge(3 * outer.reduce((n, s) => n + s.ring.length, ring.length));
   if (outer.every((s) => s.z.every((z) => z >= drop))) return [ring];
@@ -422,12 +447,14 @@ function otherRoofs(layers: RoofLayers, c: CarriedRoof, b: PlanBox, cuts?: Point
   });
 }
 
-/** What stands over a strip past a line: `"covered"` where a nearer storey's roof covers all of it, else the pieces that cover some. */
+/** What stands over a strip past a line: `"covered"` where a nearer storey's roofs cover all of it, else the pieces that cover some. */
 export type StripCover = "covered" | Point[][];
 
 /**
- * Floor with no headroom for certain, every strip of any depth with what other roofs cover of it. A strip a
- * nearer roof covers in full, itself above the floor, is `"covered"`, written down: a reader that finds no entry has found no proof of a cover.
+ * Floor with no headroom for certain, every strip of any depth with what other roofs cover of it. A strip the
+ * roofs of a nearer storey cover in full, one or several together, is `"covered"`, written down: that storey settles
+ * it as it settles a room ({@link carriedOver}), also where its roof is below this floor. A reader that finds no
+ * entry has found no proof of a cover.
  * A partial footprint (even a wall ring, which would settle a room) only cuts out its own part.
  * The face measurement takes the union of those cuts. A junction is never a strip.
  */
@@ -439,13 +466,8 @@ export function floorPastRoofs(layers: RoofLayers): Map<PlanBox, StripCover> {
       for (const b of carried.strips) {
         if (!(b[0] < b[2] && b[1] < b[3])) continue;
         const over = overOf(corners(b), true);
-        let whole: Standing[] = [];
-        const first = layers.find((l) => {
-          whole = over(l);
-          return whole.length > 0;
-        });
-        // A nearer roof itself below this floor in part covers only the rest: then it is cut out like any other.
-        if (first && first !== layer && whole.some((r) => aboveFloor(r)[0] === r.ring)) {
+        const first = layers.find((l) => over(l).length > 0);
+        if (first && first !== layer) {
           past.set(b, "covered");
           continue;
         }
