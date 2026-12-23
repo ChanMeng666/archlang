@@ -27,6 +27,7 @@ import {
 import { countAnalysisSteps } from "../src/analysis-steps.js";
 import { carrier } from "../src/analyze/carried-roof.js";
 import { stairArrivalsByStorey, stairsUnderRoof, stairUnderRoofFacts } from "../src/analyze/stair-headroom.js";
+import { ERROR_CATALOG } from "../src/error-catalog.js";
 import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
 import { buildLintContext } from "../src/lint/context.js";
 import type { LintSkipReason } from "../src/lint/coverage.js";
@@ -41,6 +42,7 @@ import { settleWorkerRpc } from "./helpers/event-loop.js";
 import { GABLE_ATTIC } from "./tables/roof-storeys-plans.js";
 import {
   CAPPED,
+  edited,
   HALVES_BETWEEN,
   LINED,
   LINED_CAPPED,
@@ -309,10 +311,23 @@ suite("a roof below the limit everywhere", () => {
   });
 
   it("turns on the roof's greatest height against the limit in force, a millimetre either side", () => {
-    const hint = (stairHeadroomMm: number) =>
-      ofCodes(LOW_ATTIC_STAIR, { ruleset: { stairHeadroomMm } })[0]!.hints![0]!.split(" ")[0];
-    expect(hint(1270)).toBe("Move");
-    expect(hint(1272)).toBe("Moving");
+    // The head is 900 mm across the slope, so moved under the ridge it is 450 tan 35° lower than that.
+    const WIDE = TOP - 450 * Math.tan((35 * Math.PI) / 180);
+    expect(r2(WIDE)).toBe(955.67);
+    // 1000 mm off the ridge, where a move does help.
+    const off = LOW_ATTIC_STAIR.replaceAll("at (2950,3050)", "at (2950,4050)");
+    const hint = (src: string, stairHeadroomMm: number) =>
+      /^Mov(e|ing `a` under this roof does not help( as it is drawn|, as no place))/.exec(
+        ofCodes(src, { ruleset: { stairHeadroomMm } })[0]!.hints![0]!,
+      )![0];
+    expect(hint(off, 955)).toBe("Move");
+    for (const src of [off, LOW_ATTIC_STAIR])
+      for (const [limit, said] of [
+        [957, "as it is drawn"],
+        [1270, "as it is drawn"],
+        [1272, ", as no place"],
+      ] as const)
+        expect(hint(src, limit)).toContain(said);
   });
 
   it("a lining is named, without `at most`; a limit no hundredth fits under leaves the height out", () => {
@@ -323,6 +338,59 @@ suite("a roof below the limit everywhere", () => {
     );
     const tight = ofCodes(LOW_ATTIC_STAIR, { ruleset: { stairHeadroomMm: TOP + 1e-4 } })[0]!.message;
     expect(tight).toMatch(/above this floor everywhere inside the wall centrelines\.$/);
+  });
+});
+
+suite("a head too wide for the ridge (card RM9.435)", () => {
+  const tan43 = Math.tan((43 * Math.PI) / 180);
+  /** Stair `a` as 3100 × 900 up the page's x, its middle on the ridge at y 3500, under a 43° gable. */
+  const centred = edited(only("a"), ["pitch 50", "pitch 43"]);
+
+  it("under the ridge already: no move is asked for, and turning it or raising the roof clears it", () => {
+    // 1250 + 3700 tan 43° − 2570 = 2130.32 at the ridge, 450 tan 43° less at the head's two ends.
+    expect([r2(3700 * tan43 - 1320), r2(3250 * tan43 - 1320)]).toEqual([2130.31, 1710.67]);
+    const [d] = ofCodes(centred);
+    expect(d!.message).toContain("at most 1710.68 mm");
+    expect(d!.message).not.toContain("everywhere");
+    expect(d!.hints![0]).toMatch(
+      /^Moving `a` under this roof does not help as it is drawn: its head runs 900 mm across the slope, and no place is 2000 mm high over all of that\. Turn it on every storey/,
+    );
+    expect(d!.hints![0]).toContain("raise the roof (its `pitch` or `eaves`)");
+    // Turned a quarter: its top step at y 3500, along the ridge (the flight climbs toward its lesser y).
+    const turned = centred.replaceAll("at (2950,3050) size 3100x900", "at (2950,3500) size 900x2200");
+    expect(ofCodes(turned)).toEqual([]);
+    expect(ofCodes(centred.replace("pitch 43", "pitch 50"))).toEqual([]);
+  });
+
+  it("off the ridge, where a move is enough, it still asks for the move", () => {
+    const off = edited(only("a")).replaceAll("at (2950,3050)", "at (2950,3900)");
+    expect(ofCodes(off)[0]!.hints![0]).toMatch(/^Move `a` on every storey/);
+    expect(ofCodes(only("a"))).toEqual([]);
+  });
+
+  it("an unlike pair of sides: the best place is where the two ends are level, not at the ridge", () => {
+    // Up 43°, down 60° from eaves 1250: read against a scan of every whole millimetre.
+    const [c] = [roofed("ridge x pitch 43 eaves 1250 down pitch 60")];
+    const at = (y: number) =>
+      ofCodes(c.replaceAll("at (2950,3050)", `at (2950,${y})`), { ruleset: { stairHeadroomMm: 9999 } });
+    const height = (y: number) => {
+      const d = at(y).find((x) => x.code === LOW);
+      return d ? Number(/at most ([\d.]+) mm of headroom/.exec(d.message)![1]) : 0;
+    };
+    let best = 0;
+    for (let y = 2900; y <= 4600; y += 10) best = Math.max(best, height(y));
+    const said = (limit: number) =>
+      ofCodes(c, { ruleset: { stairHeadroomMm: limit } })[0]!.hints![0]!.startsWith("Move ");
+    // The ridge leans to the steeper side; `a` at y 3050 is below the best place.
+    expect(height(3050)).toBeLessThan(best - 100);
+    expect(said(Math.floor(best))).toBe(true);
+    expect(said(Math.ceil(best) + 10)).toBe(false);
+  });
+
+  it("the catalogue says when a lining below the floor is read", () => {
+    const { cause, fix } = ERROR_CATALOG[LOW]!;
+    expect(cause).toContain("is read instead of the outer surface once it is raised above it");
+    expect(fix).toContain("A lining below the floor is read only once it is raised above it");
   });
 });
 

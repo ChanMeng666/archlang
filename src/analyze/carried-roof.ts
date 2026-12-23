@@ -39,7 +39,7 @@
  */
 
 import type { Point } from "../ast.js";
-import { axisRectangle } from "../geometry/roof-plane.js";
+import { axisRectangle, planeOf, zAt } from "../geometry/roof-plane.js";
 import { offsetRingOutward, standingRoof } from "../elements/roof.js";
 import { dormerTop } from "../elements/roof-dormers.js";
 import { chargeSteps, withStepMeter } from "../expr.js";
@@ -96,6 +96,8 @@ interface Standing {
   outer: readonly Point[];
   /** The highest any plane of it stands above its own storey's floor; `Infinity` with none to tell. */
   top: number;
+  /** As {@link top}, inside the wall centrelines alone; read once, when first asked ({@link topInside}). */
+  inside?: { top: number };
   /** How far the storey read stands above this roof's own, mm; absent on a roof of the storey itself. */
   drop?: number;
   carried?: CarriedRoof;
@@ -154,6 +156,26 @@ function roofsOn(ir: ResolvedPlan, read: Map<ResolvedPlan, Standing[]>): Standin
   return out;
 }
 
+/**
+ * The highest a roof stands inside its wall centrelines (their box: more, never less): a mono-pitch's high edge runs
+ * on over the overhang, and no floor lies under that part. (Only a mono-pitch's does, and it takes no dormer.) A `polygon`, or a roof with no planes, is its {@link Standing.top}.
+ */
+function topInside(o: Standing): number {
+  const { wall, box } = o;
+  const surfaces = o.roof.surfaces;
+  if (!wall || !surfaces) return o.top;
+  if (o.inside) return o.inside.top;
+  charge(surfaces.reduce((n, s) => n + 8 * (s.ring.length + 4), 0));
+  let top = 0;
+  for (const s of surfaces) {
+    const plane = planeOf(s);
+    if (!plane) return o.top;
+    for (const p of clipToBox(s.ring, ...box)) top = Math.max(top, zAt(plane, p));
+  }
+  o.inside = { top };
+  return top;
+}
+
 /** The stretches of an eaves edge that other roofs of the storey stand against, ascending and apart. */
 function valleys(
   self: Standing,
@@ -171,8 +193,10 @@ function valleys(
     if (o === self || o.top <= drop) continue;
     const e = edges(o.outer, [], swap);
     charge(2 * e.length);
+    // One that rises above this floor only over its overhang covers no floor here, so it is no junction.
     for (const [a, b] of sideCover(e, 1, face - up * REACH, -up as 1 | -1))
-      if (Math.min(b - o.half, hi) - Math.max(a + o.half, lo) > REACH) out.push([Math.max(a, lo), Math.min(b, hi)]);
+      if (Math.min(b - o.half, hi) - Math.max(a + o.half, lo) > REACH && topInside(o) > drop + LEVEL)
+        out.push([Math.max(a, lo), Math.min(b, hi)]);
   }
   out.sort((p, q) => p[0] - q[0]);
   return out.reduce<[number, number][]>((m, s) => {

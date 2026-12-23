@@ -882,4 +882,42 @@ describe("W_FLOOR_UNASSIGNED beside the line", () => {
     // (11290 − 5690) × (5942 − 4610): what the wing's roof stands over, x to the inner face.
     expect(d!.message).toContain("7.46 m²");
   });
+
+  describe("a mono-pitch wing that rises above this floor only over its overhang is no junction (card RM9.435)", () => {
+    const beside = (planes: string) => {
+      const ring = "    wall id=up exterior thickness 420 { (0,4400) (11500,4400) (11500,11940) (0,11940) close }\n";
+      return edited(
+        WING_ATTIC.replace(/ {4}wall id=gw .*\n {4}wall id=ge .*\n/, ring).replace(/ {4}window id=wa .*\n/, ""),
+        ["at (0,6200) size 11500x3940", "at (0,5942) size 11500x4456"],
+        ["ridge y pitch 20 eaves 2550 ceiling 2100 flat 2240", planes],
+      );
+    };
+    const areas = (src: string) => of(src, EMPTY).map((d) => /[\d.]+ m²/.exec(d.message)![0]);
+    // Its outer face is at y −210 and its high wall's centreline at 4400: eaves + 4610 tan 10° there, and the attic
+    // floor is 2570 up, so `eaves` 1757.13 is the figure at which the two are level.
+    const LEVEL = 2570 - 4610 * Math.tan((10 * Math.PI) / 180);
+
+    it("the strip beside it counts as past the line, where nobody can stand", () => {
+      expect(LEVEL).toBeCloseTo(1757.13, 2);
+      // Over the eaves edge, 350 past the outer face, it does stand above the floor.
+      expect(1700 + 5170 * Math.tan((10 * Math.PI) / 180)).toBeGreaterThan(2570);
+      for (const planes of ["rise down pitch 10 eaves 1700", "rise down pitch 10 eaves 1700 ceiling 1600"])
+        expect([...areas(beside(planes)), ...of(beside(planes)), ...skipsOf(beside(planes))]).toEqual([]);
+    });
+
+    it("a millimetre under and over the level", () => {
+      expect(areas(beside("rise down pitch 10 eaves 1757"))).toEqual([]);
+      expect(areas(beside("rise down pitch 10 eaves 1758"))).toEqual(["7.46 m²"]);
+    });
+
+    it("the same where the main roof has a wall dormer below this floor", () => {
+      const dormered = (planes: string) =>
+        edited(beside(planes), [
+          "ceiling 1340 flat 2240",
+          "ceiling 1340 flat 2240 dormer down 2000 4000 eaves 2000 pitch 5",
+        ]);
+      expect(areas(dormered("rise down pitch 10 eaves 1757"))).toEqual([]);
+      expect(areas(dormered("rise down pitch 10 eaves 1758"))).toEqual(["7.46 m²"]);
+    });
+  });
 });

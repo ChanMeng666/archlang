@@ -157,6 +157,8 @@ function headroomLow(ctx: LintContext, v: RStair, r: StairUnderRoof, level: numb
       : `${unlined ? "at most " : ""}${height} mm ${head}: ${below}.`;
   // The roof is below the limit everywhere: moving the stair under it cannot answer the warning.
   const nowhere = r.highest < ruleLimit;
+  // High enough somewhere, but not across the whole width of a head that runs up the slope: only a turn finds it.
+  const tooWide = !nowhere && r.reach < ruleLimit;
   const roof = unlined ? "roof" : "lining";
   const top = heightWords(r.highest, unlined, limit);
   const highest =
@@ -174,7 +176,9 @@ function headroomLow(ctx: LintContext, v: RStair, r: StairUnderRoof, level: numb
     hints: [
       nowhere
         ? `Moving \`${v.id}\` under this ${roof} does not help, as no place inside the wall centrelines is high enough: ${raiseWords(r.roof)}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
-        : `Move \`${v.id}\` on every storey it is drawn on so its head arrives where the roof is higher, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`,
+        : tooWide
+          ? `Moving \`${v.id}\` under this ${roof} does not help as it is drawn: its head runs ${fmt2(r.across)} mm across the slope, and no place is ${plainDigits(limit)} mm high over all of that. Turn it on every storey it is drawn on, so that its top step runs along the slope's level lines, near where the ${roof} is highest; or ${raiseWords(r.roof)}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
+          : `Move \`${v.id}\` on every storey it is drawn on so its head arrives where the roof is higher, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`,
       "In a loft conversion of a dwelling with no room for that, Approved Document K (2013) 1.13 and Diagram 1.4 accept less, measured at the centre and at the side of the stair's width: set `stairHeadroomMm` to the figure that applies, or to `null` to turn this check off. Only a library call sets another figure, `lint(source, { ruleset: { stairHeadroomMm: 1800 } })`; the command line takes only the one its `--profile` gives.",
       ...(unlined ? [UNLINED] : []),
     ],

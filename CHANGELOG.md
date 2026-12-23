@@ -44,6 +44,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `diffPlans` and `impact` no longer report a wall from `walls from rooms` as removed and added when only a room beside it was renamed (follow-up to card RM9.309, #1909). A wall no name pairs now pairs with the one on the same centreline, and an opening in it whose placement names no room, such as `at (x,y)`, no longer reports another host (`hostBefore`, `hostAfter`). One placed by relation (`between a and b`) still does, because its text changed, and a door still reports the renamed room it joins (`betweenBefore`) unless the two rooms pair by label.
 - When the playground cannot find one of its own files, the 404 now says `no-store` (card RM9.443). It used to tell the browser to keep the 404 for a year, so a visitor who opened the playground or an embed in the seconds a new version was being published could go on seeing a blank page.
 
+- Where a wing's roof meets the main roof (card RM9.435): the lining of a mono-pitch wing now ends where it first runs under the main one, so `headroom` and `woflv` count the taller floor there; before, neither lining was joined. A third roof whose corners all lie within 1 mm of the junction's is seen again, and the pair is then read as declared.
+- `W_FLOOR_UNASSIGNED` no longer reports the floor past an attic's roof line beside a mono-pitch wing that rises above that floor only over its overhang (card RM9.435): nobody can stand there.
+- Hints that did not clear their warning when followed (card RM9.435). `W_OPENING_ABOVE_LINING` and `W_OPENING_ABOVE_ROOF` name both sides of a gable whose ridge lies in the wall's thickness, a side that writes the common value again, and the main roof where raising a wing's lining alone would part the two; an `eaves` nobody wrote is called the storey's height. `W_STAIR_HEADROOM_LOW` no longer asks to move a stair whose head is too wide across the slope to be high enough anywhere under that roof: it asks for a turn or a higher roof.
+- `verge` in the wrong place on a `roof` line is an error that says where it goes, `verge (500)` is told to drop the parentheses, and the editors colour the word (card RM9.435).
+- The `E_OUT_OF_RANGE` of `--overlay woflv` says what to do, and 500 warnings before it no longer hide it (card RM9.435).
+
 ### Security
 
 - Dev and CI tooling takes patched `tinypool` 2, `minimatch` 11, `glob` 14 and `ws`; none of them ships. `semver` moves to 7.8.6, which the next VS Code extension build bundles. No npm package changes.
