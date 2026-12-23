@@ -578,6 +578,8 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/roof-overhang-edges.test.ts` — Wall-derived hips, measured at the wall faces and on the finished floor. Imports `src/analyze/headroom.ts`, `src/error-catalog.ts`, `src/index.ts`, `src/num-format.ts`, `src/overlays/headroom.ts`.
 - `test/roof-planes-byte-identity.test.ts` — A roof's declared planes (`roof … ridge x|y | rise <side> pitch <deg> [eaves <mm>] [ceiling <mm> [flat <mm>]]`, card RM9.72, `docs/plans/product-roadmap/design/sloped-ceilings.md`): the byte-identity law. Imports `src/cli/io.ts`, `src/index.ts`, `src/parser.ts`, `src/registry.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/roof-planes-law.ts`.
 - `test/roof-planes.test.ts` — A roof's declared planes (card RM9.72, `docs/plans/product-roadmap/design/sloped-ceilings.md`): `roof (overhang … | polygon …) ridge x|y | rise up|down|left|right pitch <deg> [eaves <mm>] [ceiling <mm> [flat <mm>]]`,... Imports `src/ast.ts`, `src/cli/io.ts`, `src/frame.ts`, `src/index.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/corpus.ts`.
+- `test/roof-sides-byte-identity.test.ts` — A gable's two sides (`roof … ridge x|y pitch … [up|down|left|right [pitch …] [eaves …] [ceiling …]]…`, card RM9.207, `docs/plans/product-roadmap/design/gable-sides-and-verge.md`): the byte-identity law. Imports `src/cli/io.ts`, `src/index.ts`, `src/parser.ts`, `src/registry.ts`, `test/helpers/roof-lining-law.ts`, `test/helpers/roof-sides-law.ts`.
+- `test/roof-sides.test.ts` — A gable's two sides (card RM9.207, issue #1732, `docs/plans/product-roadmap/design/gable-sides-and-verge.md`): after a `ridge`'s common values, `up|down|left|right [pitch …] [eaves …] [ceiling …]`. Imports `src/index.ts`.
 - `test/roof-status-byte-identity.test.ts` — `status existing|demolish|new` on `roof` and `roof_window`: the byte-identity law. Imports `src/index.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/headroom-law.ts`.
 - `test/roof-status.test.ts` — `status existing|demolish|new` on `roof` and `roof_window`: what becomes of a roof and a roof window in a remodel, the vocabulary of a wall's status. Imports `src/index.ts`.
 - `test/roof-storeys-byte-identity.test.ts` — The roof of a lower storey as the ceiling surface of the storeys above (card RM9.199): the byte-identity law. Imports `src/cli/io.ts`, `src/diagnostics.ts`, `src/index.ts`, `src/ir.ts`, `src/lint/context.ts`, `src/lint/rules/index.ts`, `src/lint/ruleset.ts`, `src/lint/storeys.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/corpus.ts`, `test/helpers/roof-storeys-law.ts`, `test/helpers/woflv-law.ts`, `test/tables/roof-storeys-plans.ts`.
@@ -812,6 +814,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/helpers/roof-edges-law.ts` — imports `test/helpers/law-digest.ts`, `test/tables/roof-edges-plans.ts`.
 - `test/helpers/roof-lining-law.ts` — imports `src/index.ts`, `src/world.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/law-digest.ts`, `test/tables/roof-lining-plans.ts`.
 - `test/helpers/roof-planes-law.ts` — imports `test/helpers/law-digest.ts`, `test/tables/roof-planes-plans.ts`.
+- `test/helpers/roof-sides-law.ts` — imports `test/helpers/law-digest.ts`, `test/tables/roof-sides-plans.ts`.
 - `test/helpers/roof-storeys-law.ts` — imports `src/scene.ts`, `src/world.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/corpus.ts`, `test/helpers/headroom-law.ts`, `test/helpers/law-digest.ts`, `test/tables/roof-storeys-plans.ts`.
 - `test/helpers/room-union-law.ts` — imports `src/analyze.ts`, `src/describe-full.ts`, `src/describe.ts`, `src/ir/types.ts`.
 - `test/helpers/showcase-plans.ts` — imports `test/helpers/corpus.ts`.
@@ -842,6 +845,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/tables/roof-edges-plans.ts` — imports `test/helpers/law-digest.ts`.
 - `test/tables/roof-lining-plans.ts` — imports `test/helpers/law-digest.ts`.
 - `test/tables/roof-planes-plans.ts` — imports `test/helpers/law-digest.ts`.
+- `test/tables/roof-sides-plans.ts` — imports `test/helpers/law-digest.ts`.
 - `test/tables/room-past-roof-plans.ts` — imports `test/tables/roof-storeys-plans.ts`.
 - `test/tables/setting-repeated-plans.ts` — imports `test/helpers/law-digest.ts`.
 - `test/tables/setting-repeats.ts` — imports `src/grammar/tokens.ts`.
