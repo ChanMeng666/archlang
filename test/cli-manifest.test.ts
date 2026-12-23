@@ -50,6 +50,14 @@ describe("package.json bins", () => {
 describe("manifest — content", () => {
   const m = buildManifest("9.9.9");
 
+  it("names the optional list of ids checked only on the lowest storey", () => {
+    const impact = m.commands.find((c) => c.name === "impact")!;
+    expect(impact.output).toContain("lowest_only?: string[]");
+    const lock = impact.flags.find((f) => f.flag === "--lock")!;
+    expect(lock.description).toContain("lock.lowest_only");
+    expect(lock.description).toContain("lock.ok");
+  });
+
   it("declares the strict warning gate on compile, validate and lint", () => {
     expect(
       m.commands
