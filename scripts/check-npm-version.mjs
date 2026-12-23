@@ -25,7 +25,7 @@ export async function published({ name, version }, request = fetch, waitForCore 
 
   // npm install resolves the core from the package document, which can lag the version URL.
   // Both reads share the same attempt's timeout.
-  const doc = await registryDocument(name.replace("/", "%2f"), request, signal);
+  const doc = await registryDocument(name.replaceAll("/", "%2f"), request, signal);
   if (doc === undefined) return false;
   if (doc?.name !== name || !doc.versions || typeof doc.versions !== "object" || Array.isArray(doc.versions))
     throw new Error("unexpected registry package document");
