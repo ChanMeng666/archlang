@@ -416,6 +416,10 @@ export function divided(both: boolean, ...more: string[]): string {
   );
 }
 
+/** An attic of the west gable, one more wall for the east side, and a room `width` wide between the two lines. */
+export const eastWall = (points: string, width: number, ...more: string[]): string =>
+  atticOf(gable(0, 1552, 5448), run(points), room("a", "0,1552", `${width}x3896`), ...more);
+
 /** Two houses side by side, a roof on each: the gables of the attic over the second stop 500.3 mm inside its
  *  line, y 8551.70, and stand far past the first one's, y 5448.30, which room `a` has read. */
 export const TWO_ROOFS = `plan "Two roofs" {

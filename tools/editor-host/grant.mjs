@@ -20,6 +20,17 @@ function take(draft) {
   return Object.freeze({ source, imports: Object.freeze({ ...imports }) });
 }
 
+// impact() calls a room "resized" once its size moves by 10 mm. A shorter move is "changed", with the
+// parameter as its one reason. An edit to the room's own text has another root.
+function resizedBy(item, parameter) {
+  if (item.change === "resized") return true;
+  return (
+    item.change === "changed" &&
+    item.root === "let" &&
+    item.why.every((why) => why.via === "param" && why.name === parameter)
+  );
+}
+
 // Keep the actual reads as well as the file table. Changing an import path can leave
 // the table unchanged. Changing a file can leave the entry text unchanged.
 function read({ source, imports = {} }) {
@@ -103,7 +114,7 @@ function inspect(original, draft, grant) {
   }
   for (const item of report.changed) {
     const allowed =
-      (item.kind === "room" && grant.scope.rooms.includes(item.id) && item.change === "resized") ||
+      (item.kind === "room" && grant.scope.rooms.includes(item.id) && resizedBy(item, grant.scope.parameter)) ||
       (item.kind === "door" && item.id === grant.scope.door && item.change === "moved") ||
       (item.kind === "wall" && item.derived && item.change === "moved");
     if (!allowed) return refuse("outside-scope", { item });
@@ -155,11 +166,17 @@ export function openGrant(
     if (trial !== true) return deny("no-trial");
     if (!Number.isSafeInteger(tries) || used >= tries) return deny("tries-exhausted");
     used++;
-    const checked = take(draft);
-    if (typeof checked.source !== "string") return { ...deny("missing-source"), answer: "unknown" };
-    for (const field of ["grant", "allowed", "approved"]) {
-      if (Object.hasOwn(draft, field)) return deny("candidate-claim", { field });
+    let checked;
+    let claim;
+    try {
+      checked = take(draft);
+      if (typeof checked.source === "string")
+        claim = ["grant", "allowed", "approved"].find((field) => Object.hasOwn(draft, field));
+    } catch {
+      return { ...deny("unreadable-draft"), answer: "unknown" };
     }
+    if (typeof checked.source !== "string") return { ...deny("missing-source"), answer: "unknown" };
+    if (claim) return deny("candidate-claim", { field: claim });
     // From here on only the kept original and the text taken above. The answer carries that text.
     const result = { ...inspect(parent, checked, kept), draft: checked };
     const answer = (value, code, mayWrite = false) => ({ ...result, answer: value, reason: { code }, used, mayWrite });
