@@ -4,7 +4,7 @@
  * The edit's step meters pay for text passes, copies, tokens, node visits, locks and report rows before the
  * work. The comparison runs outside them, under its own.
  */
-import type { FloorClause, LetNode, PlanNode, RoomNode, Statement } from "./ast.js";
+import type { LetNode, PlanNode, RoomNode, Statement } from "./ast.js";
 import { compile } from "./compile.js";
 import { eachStatement, exprChildren, statementBodies, statementExprs } from "./cursor.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
@@ -275,22 +275,6 @@ function parameterReads(
         read(s.at.y);
       }
     } else for (const e of statementExprs(s)) read(e);
-    // These measures are absent from statementExprs.
-    if (s.kind === "stair") for (const p of s.pieces ?? []) if (p.winders) read(p.winders);
-    function floor(f: FloorClause | undefined) {
-      const b = f?.boards;
-      if (!b) return;
-      read(b.size.w);
-      read(b.size.h);
-      if (b.joint) read(b.joint);
-      if (typeof b.along === "object") read(b.along);
-      if (b.origin) {
-        read(b.origin.x);
-        read(b.origin.y);
-      }
-    }
-    if (s.kind === "room") floor(s.floor);
-    if (s.kind === "strip") for (const r of s.rooms) floor(r.floor);
   });
   if (ambiguous || !uses.has(widthStart)) return;
 
