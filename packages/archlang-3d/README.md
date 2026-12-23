@@ -64,6 +64,7 @@ installed.
 
 ```sh
 npx archlang3d build plan.arch -o plan.glb --json
+npx archlang3d build plan.arch --storey 1 -o lowest.glb
 npx archlang3d check plan.glb --json
 ```
 
@@ -71,6 +72,16 @@ npx archlang3d check plan.glb --json
 plan: its nodes are the ones built from the plan, each named for its element (`wall:<id>`, `door:<id>`,
 under a `level:L<n>` node, with its facts in `extras.archlang`), the shells are closed, and Khronos
 glTF-Validator reports 0 errors and 0 warnings. The same plan and versions give the same bytes.
+
+To export one storey, count from the lowest as in `view`. For a cellar at `level -1` and a
+ground floor at `level 0`, `--storey 1` exports the cellar and `--storey 2` the ground floor.
+Each keeps its original position and the same nodes as in the combined GLB. Omit the flag or
+use `--storey all` for the whole building. A number outside the range exits 3 without writing.
+Without `-o` the file is `plan.storey-1.glb`, beside the whole building's `plan.glb`. A stair is
+in the storey it climbs from, and a roof in the storey that declares it. The `--json` report names
+the storey under `view` and gives counts and bounds for the exported nodes. Input levels, warnings
+and assumptions still describe the whole build, so `--strict` also refuses for a warning on another
+storey. `-f scene3d` needs all storeys because a roof can extend from one storey into another.
 
 What a plan does not state is assumed, and `--json` lists each value under `assumptions`. Doors are
 closed unless you pass `--doors plan`. This is a preview of the plan, not a design or construction

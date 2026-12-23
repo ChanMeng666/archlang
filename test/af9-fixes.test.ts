@@ -596,11 +596,16 @@ describe("AF9: the lint-only modules stay off the compile path (red team S3)", (
     "src/lint/rules/doorway.ts",
     "src/lint/rules/openings.ts",
   ];
-  it("src/compile-path.ts and src/first-use-path.ts reach none of them; lint's entry reaches each", () => {
+  it("src/compile-path.ts, src/describe-path.ts and src/first-use-path.ts reach none of them; lint's entry reaches each", () => {
     const compilePath = reach("src/compile-path.ts");
     expect(compilePath).toContain("src/opening-relation.ts");
-    expect(compilePath).toContain("src/lint/clearance-measure.ts");
     expect(LINT_ONLY.filter((f) => compilePath.includes(f))).toEqual([]);
+    // Card RM9.285: the clearance measures are read by the public `describe()` alone; the positive
+    // control follows them, and src/describe-path.ts, on every first use, carries none of these either.
+    expect(reach("src/describe-full.ts")).toContain("src/lint/clearance-measure.ts");
+    const describePath = reach("src/describe-path.ts");
+    expect(describePath).toContain("src/describe.ts");
+    expect(LINT_ONLY.filter((f) => describePath.includes(f))).toEqual([]);
     // Card 3.19b: `lint` is src/lint-path.ts's (the playground's `lint` chunk), no longer the first
     // use's; the positive control follows it, and the first use's path carries none of them.
     const lintPath = reach("src/lint-path.ts");
