@@ -82,14 +82,24 @@ suite("the reporter's entrance", () => {
     expect(steps(without)![0]).not.toHaveProperty("drop");
   });
 
-  it("keeps the surface's name off the word, which stands on the surface", () => {
-    const ns = nodesOf(ENTRANCE);
+  it.each([
+    ["the entrance", ENTRANCE],
+    [
+      "no door, 1:100",
+      plan(`  paper A3\n  scale 1:100\n  outdoor paving at (0,0) size 1200x1500 label "Podest" ${STEPS}`),
+    ],
+    [
+      "no door, 1:50",
+      plan(`  paper A3\n  scale 1:50\n  outdoor paving at (0,0) size 900x1500 label "Podest" ${STEPS}`),
+    ],
+  ])("%s: the surface's name keeps off the word, which stands on the surface", (_, src) => {
+    const ns = nodesOf(src);
     const dn = ns.find((n) => n.prim.t === "text" && n.layer === "furniture")!;
     expect(dn.prim).toMatchObject({ value: "DN" });
     const b = primBBox(dn.prim)!;
-    expect(b.x).toBeGreaterThanOrEqual(-1320);
+    expect(b.x).toBeGreaterThanOrEqual(describe(src).outdoor![0]!.bbox.x);
     const names = ns.filter((n) => n.layer === "labels" && n.prim.t === "text");
-    expect(names.length).toBeGreaterThan(0);
+    expect(names).toHaveLength(2);
     for (const n of names) {
       const l = primBBox(n.prim)!;
       expect(l.x + l.w <= b.x || b.x + b.w <= l.x || l.y + l.h <= b.y || b.y + b.h <= l.y).toBe(true);
