@@ -880,10 +880,19 @@ export function assembleScene(
     else onto.carried = [record];
     carriedOf.set(record, c);
   }
-  if (opts.writtenRoofs)
+  const told =
+    !opts.writtenRoofs ||
     carryPolygons(levels, standing, opts.writtenRoofs, (record, roof, from, onto) => {
       const { drop, box } = record;
       carriedOf.set(record, { roof, from, onto, drop, box });
+    });
+  if (!told)
+    ledger.push({
+      kind: "roof",
+      field: "carried",
+      value: "no `roof polygon` acts on a storey above: comparing them with the rooms takes more than the allowance",
+      provenance: "derived",
+      rule: "roof-polygon-carry-allowance",
     });
   // A roof's dormers are built all together or not at all, whichever storeys read them.
   const withDormers = new Set<RRoof>();

@@ -7,9 +7,10 @@
 - A `roof polygon` with planes now shapes the storeys above it, as a `roof overhang` does (card RM9.420, #2065,
   reported by SunboX). Inside its outline their walls without a `height` end at its underside, and no flat roof is
   assumed under it. It acts when its outline covers a whole room there that no nearer roof covers, its underside
-  rises above that room's floor, and every storey from its own up to the one below has a written `height`. Of two
-  polygons over one room the first written gives the wall tops. A room beside it keeps its assumed flat roof, and a
-  terrace gets none. The ledger says `roof-over-storey-above` in place of `roof-over-storey-above-not-read`. Scene3D v1 gains
+  rises at least 150 mm above that room's floor, and every storey from its own up to the one below has a written
+  `height`. Of two polygons over one room the first written gives the wall tops. A room it only laps, or is too low
+  over, keeps its walls and its assumed flat roof, and so does floor beside it that no `room` is drawn for; a terrace
+  gets none. The sheet of a section says so. The ledger says `roof-over-storey-above` in place of `roof-over-storey-above-not-read`. Scene3D v1 gains
   the optional `carried[].polygon`. A flat canopy, a porch and a polygon over part of a room change nothing, and a
   plan without such a polygon builds the same Mesh3D as before.
 - Wall dormers (`roof … dormer`, card RM9.430, #2067, reported by SunboX) are built: the dormer's roof, the main roof

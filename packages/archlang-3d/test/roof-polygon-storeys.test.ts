@@ -10,9 +10,11 @@ import { resolvePlan } from "@chanmeng666/archlang";
 import type { RRoof } from "@chanmeng666/archlang";
 import { describe, expect, it } from "vitest";
 import { adaptPlan, buildMesh, buildScene3D, drawView, type Mesh3D, validateScene3D } from "../src/index.js";
+import { collectMesh } from "../src/mesh/build.js";
 import { checkShells } from "../src/node.js";
 import { carryPolygons, writtenPolygons } from "../src/scene3d/polygon-carry.js";
 import type { Level } from "../src/scene3d/types.js";
+import { sectionView } from "../src/section/view.js";
 import { orientations } from "./attic-plans.js";
 import { WORLD } from "./corpus.js";
 
@@ -119,6 +121,55 @@ describe("the reporter's attic under a polygon", () => {
     );
     expect(top(mesh, "L2/wall:west")).toBe(4900);
     expect(top(mesh, "L2/wall:east")).toBeCloseTo(PEAK, 2);
+  });
+
+  it("acts from its own thickness above the attic's floor on, and not a millimetre under", () => {
+    // At 20° the ridge is 4150 in from the eaves line; the underside there is `rise` over the attic's floor.
+    const eavesFor = (rise: number): string => (2600 + rise + 150 - 4150 * Math.tan(Math.PI / 9)).toFixed(3);
+    const at = (rise: number) => built(change(ATTIC, ["pitch 40 eaves 1300", `pitch 20 eaves ${eavesFor(rise)}`]));
+    expect(at(149).scene.levels[1]).not.toHaveProperty("carried");
+    expect(top(at(149).mesh, "L2/wall:west")).toBe(FLAT[0]);
+    expect(top(at(151).mesh, "L2/wall:west")).toBeCloseTo(2751, 1);
+  });
+
+  it("elevations draw it as they draw the same planes of a `roof overhang`, with no flat roof's edge", () => {
+    const seen = (src: string) => {
+      const c = collectMesh(built(src).scene);
+      return (["up", "down", "left", "right"] as const).map(
+        (look) => sectionView(c, { kind: "elevation", look }).lines,
+      );
+    };
+    const polygon = seen(change(ATTIC, ["eaves 1300", "eaves 1300.45"]));
+    const overhang = seen(change(ATTIC, [ROOF, "roof overhang 500 ridge x pitch 40 eaves 1720"]));
+    const canopy = seen(change(ATTIC, [" ridge x pitch 40 eaves 1300", ""]));
+    const flat = 4_650_000;
+    polygon.forEach((lines, k) => {
+      expect(lines.map((l) => l.kind)).toEqual(overhang[k]?.map((l) => l.kind));
+      lines.forEach((l, n) => {
+        const o = overhang[k]?.[n];
+        // The two eaves differ by less than 10 µm.
+        for (const at of ["u0", "u1", "z0", "z1"] as const) expect(Math.abs(l[at] - (o?.[at] ?? NaN))).toBeLessThan(10);
+        expect(l.z1).not.toBe(flat);
+      });
+      expect(canopy[k]?.some((l) => l.z1 === flat)).toBe(true);
+    });
+  });
+
+  it("on a plan turned 37°, a roof that ends on the room's edge leaves no strip of flat roof there", () => {
+    const [c, s] = [Math.cos((37 * Math.PI) / 180), Math.sin((37 * Math.PI) / 180)];
+    const src = change(
+      ATTIC,
+      ["(9650,-650) (9650,7650)", "(9000,-650) (9000,7650)"],
+      ["room id=attic at (0,1500) size 9000x4000", "room id=attic polygon (0,1500) (9000,1500) (9000,5500) (0,5500)"],
+      ["room id=main at (0,0) size 9000x7000", "room id=main polygon (0,0) (9000,0) (9000,7000) (0,7000)"],
+      ["ridge x pitch 40", "edges eave verge eave verge pitch 40"],
+    ).replace(
+      /\((-?\d+),(-?\d+)\)/g,
+      (_m, x, y) => `(${(Number(x) * c - Number(y) * s).toFixed(3)},${(Number(x) * s + Number(y) * c).toFixed(3)})`,
+    );
+    const { mesh } = built(src);
+    expect(top(mesh, "L2/wall:west")).toBeCloseTo(PEAK, 1);
+    expect(flatOver(mesh)).toBe(false);
   });
 
   it("takes an attic as wide as the house in to where the roof meets its floor", () => {
@@ -270,6 +321,122 @@ describe("a roof over part of a storey", () => {
   });
 });
 
+/** The attic fixture's house with another roof and another storey above. */
+const house = (roof: string, attic: string): string =>
+  `${change(ATTIC, [ROOF, roof]).split("  level 2")[0]}  level 2 "Attic" height 1900 {\n${attic}\n  }\n}\n`;
+const roofTo = (x0: number, x1: number, eaves = 1300): string =>
+  `roof polygon (${x0},-650) (${x1},-650) (${x1},7650) (${x0},7650) ridge x pitch 40 eaves ${eaves}`;
+/** Whether a flat slab lies over the plan point (mm). */
+function slabAt(m: Mesh3D, x: number, y: number, key = "L2/roof:roof"): boolean {
+  const n = m.nodes.find((o) => o.key === key);
+  return (n?.shells ?? []).some(({ positions: p, indices }) => {
+    for (let i = 0; i < indices.length; i += 3) {
+      const t = [0, 1, 2].map((k) => {
+        const v = 3 * (indices[i + k] as number);
+        return [(p[v] as number) / 1000 - x, (p[v + 2] as number) / 1000 - y] as const;
+      });
+      const turn = t.map((a, k) => {
+        const b = t[(k + 1) % 3] as readonly [number, number];
+        return a[0] * b[1] - a[1] * b[0];
+      });
+      if (turn.some((c) => c !== 0) && (turn.every((c) => c >= 0) || turn.every((c) => c <= 0))) return true;
+    }
+    return false;
+  });
+}
+const GABLES = `wall id=west exterior thickness 300 { (0,1500) (0,5500) }
+    wall id=east exterior thickness 300 { (9000,1500) (9000,5500) }`;
+const RING = "wall id=shell2 exterior thickness 300 { (0,1500) (9000,1500) (9000,5500) (0,5500) close }";
+const STORE = 'room id=store at (0,1500) size 3000x4000 label "Store" uses storage';
+
+describe("floor the plan draws no room for", () => {
+  it.each([
+    ["alone", ""],
+    ["beside a second, uncovered room", 'room id=far at (6000,1500) size 3000x4000 label "Far" uses storage'],
+  ])("keeps its flat roof %s", (_, more) => {
+    const { mesh } = built(house(roofTo(-650, 3000), `${RING}\n${STORE}\n${more}`));
+    expect(range(mesh, "L2/roof:roof", 2)).toEqual(FLAT);
+    for (const x of [3200, 4500, 5900, 6100, 8800]) expect(slabAt(mesh, x, 3500), `x ${x}`).toBe(true);
+    for (const x of [500, 1500, 2900]) expect(slabAt(mesh, x, 3500), `x ${x}`).toBe(false);
+  });
+
+  it("keeps it over a low rail inside, and has none where lower walls close it off", () => {
+    const rail = "wall id=rail partition thickness 100 height 900 { (5000,2500) (5000,4500) }";
+    const inside = built(house(roofTo(-650, 3000), `${RING}\n${STORE}\n${rail}`)).mesh;
+    for (const x of [4900, 5000, 5100]) expect(slabAt(inside, x, 3500), `x ${x}`).toBe(true);
+    const parapet = `wall id=gable exterior thickness 300 { (3000,1500) (3000,5500) }
+    wall id=west exterior thickness 300 { (0,1500) (0,5500) }
+    wall id=parapet exterior thickness 300 height 900 { (3000,1500) (9000,1500) (9000,5500) (3000,5500) }`;
+    const terrace = built(house(roofTo(-650, 3650), `${parapet}\n${STORE}`)).mesh;
+    expect(top(terrace, "L2/wall:gable")).toBeCloseTo(PEAK, 2);
+    expect(flatOver(terrace)).toBe(false);
+  });
+});
+
+describe("a room the roof only laps", () => {
+  const CUPBOARD = 'room id=cupboard at (0,200) size 2000x1300 label "Cupboard" uses storage';
+  const MAIN = 'room id=attic at (0,1500) size 9000x4000 label "Attic" uses storage';
+  it.each([
+    ["one wall between", `wall id=front exterior thickness 300 { (0,1500) (9000,1500) }\n${GABLES}`, "front"],
+    ["the main room's walls one closed run", RING, "shell2"],
+  ])("a porch over a cupboard leaves the main room its walls and its whole slab: %s", (_, walls, id) => {
+    const { scene, mesh } = built(house(PORCH, `${CUPBOARD}\n${MAIN}\n${walls}`));
+    expect(scene.levels[1]?.carried?.[0]?.outlinedRooms).toEqual(["attic"]);
+    const tops = pointsOf(mesh, `L2/wall:${id}`).map((p) => p[2]);
+    expect(new Set(tops)).toEqual(new Set([2600, FLAT[0]]));
+    // Over the wall's outer and inner half and just inside the room: no strip is open.
+    for (const x of [1000, 3000, 8000])
+      for (const y of [1400, 1600, 1690, 1800]) expect(slabAt(mesh, x, y), `${x},${y}`).toBe(true);
+  });
+
+  const ROOMS = `room id=a at (0,1500) size 4500x4000 label "A" uses storage
+    room id=b at (4500,1500) size 4500x4000 label "B" uses storage
+    wall id=mid partition thickness 100 { (4500,1650) (4500,5350) }
+    ${GABLES}`;
+
+  it.each([
+    ["low", 1300],
+    ["steep enough to pass the storey's height over most of it", 2200],
+  ])("the wall between two rooms closes both, up to the flat roof and up to the planes: %s", (_, eaves) => {
+    const { mesh } = built(house(roofTo(-650, 4800, eaves), ROOMS));
+    const mid = pointsOf(mesh, "L2/wall:mid");
+    const at = (y: number) => Math.max(...mid.filter((p) => p[1] === y).map((p) => p[2]));
+    expect(at(1600)).toBeCloseTo(Math.max(FLAT[0], under(1600, eaves)), 2);
+    expect(at(3500)).toBeCloseTo(under(3500, eaves), 2);
+    expect(top(mesh, "L2/wall:west")).toBeCloseTo(under(3500, eaves), 2);
+    expect(top(mesh, "L2/wall:east")).toBe(FLAT[0]);
+    for (const x of [4600, 4700, 6000, 8900]) expect(slabAt(mesh, x, 2000), `x ${x}`).toBe(true);
+    expect(slabAt(mesh, 3000, 2000)).toBe(false);
+  });
+
+  it.each([
+    ["alike", 1300, 1300],
+    ["the first higher", 2200, 1300],
+    ["the second higher", 1300, 2200],
+  ])("two roofs side by side, each past the wall between: it follows the higher, %s", (_, first, second) => {
+    const { mesh } = built(house(`${roofTo(-650, 5000, first)}\n    ${roofTo(4000, 9650, second)}`, ROOMS));
+    const mid = pointsOf(mesh, "L2/wall:mid");
+    const high = Math.max(first, second);
+    for (const y of [1600, 3500])
+      expect(Math.max(...mid.filter((p) => p[1] === y).map((p) => p[2])), `y ${y}`).toBeCloseTo(under(y, high), 2);
+    expect(flatOver(mesh)).toBe(false);
+  });
+
+  it("the sheet says why part of the flat roof is assumed, in both languages", () => {
+    const src = change(house(roofTo(-650, 4800), ROOMS), [
+      "units mm\n",
+      "units mm\n  section A (6000,-1000)->(6000,8000) look west\n",
+    ]);
+    const d = drawView(src, { kind: "section", at: "A" }, { world: WORLD });
+    if (!d.ok) throw new Error(d.refusal.message);
+    expect(d.notes).toContainEqual({
+      zh: "下层的坡屋面没有盖住，或没有高出其楼面的顶层部分，按平屋面画。",
+      en: "A flat roof is assumed over the parts of the top storey that the pitched roof from a storey below does not cover or does not rise above.",
+    });
+    expect(d.notes.map((n) => n.en).join(" ")).not.toContain("above a lower roof outline");
+  });
+});
+
 describe("more roofs than one", () => {
   const HIGH = ROOF.replace("eaves 1300", "eaves 1800");
   it.each([
@@ -332,6 +499,26 @@ describe("more roofs than one", () => {
     expect(scene.levels[2]?.carried?.[0]?.outlinedRooms).toEqual(["a"]);
     expect(top(mesh, "L3/wall:tw")).toBe(4800 + 2300);
     expect(top(mesh, "L3/wall:te")).toBeCloseTo(2400 + 3000 * T60 - 150, 2);
+  });
+
+  it("keeps the walls and the slab of a room it covers but is too low over, while it shapes another", () => {
+    const src = change(
+      storeys(),
+      ["{ (0,500) (0,5500) }\n    wall id=te", "{ (0,500) (0,1000) }\n    wall id=te"],
+      ["room id=a at (0,500) size 4000x5000", "room id=a at (0,500) size 4000x500"],
+    );
+    const { scene, mesh } = built(src);
+    expect(scene.levels[2]?.carried?.[0]?.outlinedRooms).toEqual(["a"]);
+    expect(range(mesh, "L3/wall:tw", 2)).toEqual([4800, 7100]);
+    expect(slabAt(mesh, 2000, 750, "L3/roof:roof")).toBe(true);
+    expect(top(mesh, "L3/wall:te")).toBeCloseTo(2400 + 3000 * T60 - 150, 2);
+  });
+
+  it("stops at the storey whose height is not written, though the one below writes its own", () => {
+    const src = change(storeys(), ["  height 2400\n", ""], ['level 1 "Ground"', 'level 1 "Ground" height 2400']);
+    const { scene, mesh } = built(src);
+    expect(scene.levels.map((l) => l.carried?.length)).toEqual([undefined, 1, undefined]);
+    expect(rows(mesh, UNREAD)).toEqual([["roof_1", "over(L3)"]]);
   });
 
   it("does not act on a room it covers only where it is under that floor", () => {
@@ -408,7 +595,7 @@ describe("which roofs are polygons, and what the comparisons cost", () => {
       [x, side],
     ];
     /** `n` narrow roofs, each over a strip of every room, then one over all: more comparisons than the allowance. */
-    const run = (n: number): number => {
+    const run = (n: number): readonly [boolean, Array<number | undefined>] => {
       const plane = (ring: Array<[number, number]>) => ({
         id: "r",
         planes: [{ ring, z: [9e6, 9e6, 9e6, 9e6], edges: ["eave", "verge", "eave", "verge"] }],
@@ -416,15 +603,53 @@ describe("which roofs are polygons, and what the comparisons cost", () => {
       });
       const roofs = [...Array.from({ length: n }, (_, i) => plane(square(i * 1000, 5e5))), plane(square(-1e6, 1e7))];
       const floors = Array.from({ length: n }, (_, i) => ({ id: `f${i}`, polygon: { outer: square(i, 3e6) } }));
+      // The first storey above has one room, told at once; the second takes all the comparisons.
       const levels = [
         { level: 1, elevation: 0, roofs, floors: [] },
-        { level: 2, elevation: 2e6, roofs: [], floors },
+        { level: 2, elevation: 2e6, roofs: [], floors: [{ id: "one", polygon: { outer: square(0, 3e6) } }] },
+        { level: 3, elevation: 4e6, roofs: [], floors },
       ] as unknown as Level[];
-      const standing = [roofs.map(() => ({ kind: "roof" }) as RRoof), []];
-      carryPolygons(levels, standing, { isPolygon: () => true, heights: [true, true] }, () => {});
-      return levels[1]?.carried?.length ?? 0;
+      const standing = [roofs.map(() => ({ kind: "roof" }) as RRoof), [], []];
+      const told = carryPolygons(levels, standing, { isPolygon: () => true, heights: [true, true, true] }, () => {});
+      return [told, levels.map((l) => l.carried?.length)];
     };
-    expect(run(10)).toBe(1);
-    expect(run(1000)).toBe(0);
+    expect(run(10)).toEqual([true, [undefined, 1, 1]]);
+    expect(run(1000)).toEqual([false, [undefined, undefined, undefined]]);
+  }, 60_000);
+
+  it("past the allowance the ledger says that none of them acts", () => {
+    const n = 700;
+    const across = (f: (i: number) => string): string => Array.from({ length: n }, (_, i) => f(i)).join("\n");
+    const src = house(
+      `${roofTo(-650, n * 100 + 650)}\n${across((i) => roofTo(-650, n * 100 + 650, 3000).replaceAll("7650)", `${3000 + i})`))}`,
+      `${GABLES}\n${across((i) => `room id=r${i} at (${i * 100},1500) size 100x4000 label "R" uses storage`)}`,
+    );
+    const says = (plan: string) => {
+      const r = adaptPlan(plan, { world: WORLD });
+      if (!r.ok) throw new Error(r.refusal.message);
+      const said = r.scene.meta.assumptions.filter((a) => a.rule === "roof-polygon-carry-allowance");
+      return [r.scene.levels[1]?.carried?.length, said.length];
+    };
+    expect(says(src)).toEqual([undefined, 1]);
+    expect(says(ATTIC)).toEqual([1, 0]);
+  }, 60_000);
+
+  it("a thousand partitions that end under the verge are each roofed, within the allowance", () => {
+    const n = 1000;
+    const width = (n + 1) * 600;
+    const partitions = Array.from(
+      { length: n },
+      (_, i) => `wall id=p${i} partition thickness 100 { (${(i + 1) * 600},1500) (${(i + 1) * 600},3500) }`,
+    );
+    const { mesh } = built(
+      house(
+        `roof polygon (-650,-650) (${width + 650},-650) (${width + 650},1700) (-650,1700) rise down pitch 40 eaves 3000`,
+        `room id=c at (0,0) size ${width}x1500 label "C" uses storage
+    room id=u at (0,1500) size ${width}x4000 label "U" uses storage
+    ${partitions.join("\n")}`,
+      ),
+    );
+    expect(rows(mesh, "roof-default-cut-unresolved")).toEqual([]);
+    for (const x of [600, 300_000, 599_900]) expect(slabAt(mesh, x + 10, 1600), `x ${x}`).toBe(true);
   }, 60_000);
 });

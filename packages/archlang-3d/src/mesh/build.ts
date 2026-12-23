@@ -40,7 +40,8 @@
  *   the plan writes a `height` on keeps it (ruling RM-D291), and a wall mostly outside the roof keeps
  *   its storey's: where the roof is lower it stands through it (`wall-through-roof`), where it is
  *   higher the gap stays open (`wall-below-roof`). A roof of a storey below that the core carries onto
- *   this one, or a `roof polygon` over a whole room of it (`Level.carried`), is this storey's too, by the same rule (`roofsOver`): an attic's gables
+ *   this one, or a `roof polygon` over a whole room of it (`Level.carried`), is this storey's too, by the
+ *   same rule (`roofsOver`): an attic's gables
  *   follow it to the slope (ledgered `roof-over-storey-above`);
  * - a demolished wall (B3a): its own pieces [e, e + h], a ghost keyed `wall:<id>:demolish` with
  *   `extras.status` "demolish", never one of the standing walls;
@@ -132,6 +133,7 @@ import {
   where as ringWhere,
 } from "./extrude.js";
 import { capsOf } from "./caps.js";
+import { type BesideRoof, besideRoof, layBeside } from "./roof-beside.js";
 import { SlabCuts } from "./slab-cuts.js";
 import { heightsMm, layOn, layTerrain, leaning, outsideTerrain, type TerrainField } from "./terrain.js";
 import {
@@ -546,75 +548,38 @@ export const ROOF_VIEW_SHOWN_RULE = "roof-view-shown";
 
 export { roofsOver } from "./roof.js";
 
-/** Those of `region` whose box meets `p`'s: the rest neither cover nor cut it. */
-function near(p: Polygon, region: readonly Polygon[], boxes: Map<Polygon, [Pt, Pt]>): Polygon[] {
-  const boxOf = (q: Polygon): [Pt, Pt] => {
-    let b = boxes.get(q);
-    if (!b) {
-      const [lo, hi]: [Pt, Pt] = [
-        [Infinity, Infinity],
-        [-Infinity, -Infinity],
-      ];
-      for (const [x, y] of q.outer) {
-        [lo[0], lo[1]] = [Math.min(lo[0], x), Math.min(lo[1], y)];
-        [hi[0], hi[1]] = [Math.max(hi[0], x), Math.max(hi[1], y)];
-      }
-      b = [lo, hi];
-      boxes.set(q, b);
-    }
-    return b;
-  };
-  // One millimetre more than the boxes: a corner that near still counts as on an edge.
-  const [a, b] = boxOf(p);
-  return region.filter((q) => {
-    const [c, d] = boxOf(q);
-    return a[0] - MM <= d[0] && c[0] - MM <= b[0] && a[1] - MM <= d[1] && c[1] - MM <= b[1];
-  });
-}
-
 interface FlatRoofPlan {
   gaps: Polygon[];
   coverFootprint: boolean;
-  /** What of the walls gets a slab where neither planes nor a room's own slab lie: the storey's outline, filled. */
-  caps: Polygon[];
+  /** Beside a carried `roof polygon`, areas settle what is laid (card RM9.420). */
+  beside?: BesideRoof;
 }
 
 /** A room screened from a carry can need its own slab regardless of the
  * half-footprint test. Keep both decisions for the cut around that slab. */
 function flatRoofPlan(lv: Level, roofs: readonly Overhead[]): FlatRoofPlan | undefined {
   const { footprint, floors } = lv;
-  const caps = footprint.map((outer): Polygon => ({ outer }));
-  if (roofs.length === 0) return { gaps: [], coverFootprint: true, caps };
+  if (roofs.length === 0) return { gaps: [], coverFootprint: true };
   if (!roofs.some((r) => r.planes)) return undefined;
+  if (roofs.some((r) => r.polygon)) {
+    const beside = besideRoof(lv, roofs);
+    return beside && { gaps: beside.gaps, coverFootprint: false, beside };
+  }
   // A lower outline can screen an entire room even when the rest of the storey
   // clears the half-footprint test. Only roofs still over that room count.
   const gaps: Polygon[] = [];
-  // A `roof polygon` of a storey below acts inside its outline alone, so a room beside it keeps its slab. The rooms
-  // settle it there, never the share of the outline: that is filled, and a terrace within its parapet has no roof.
-  const beside = roofs.some((r) => r.polygon);
-  if (beside || roofs.some((r) => r.rooms)) {
-    const outlines = new Map(roofs.map((r): [Overhead, Polygon] => [r, { outer: r.ring }]));
-    const boxes = new Map<Polygon, [Pt, Pt]>();
+  if (roofs.some((r) => r.rooms)) {
     for (const { polygon } of floors) {
       const over = roofs.filter((r) => coversRoom(r, polygon));
-      if (!beside && over.length === roofs.length) continue;
-      const cover = near(
-        polygon,
-        over.map((r) => outlines.get(r) as Polygon),
-        boxes,
-      );
-      // One roof alone mostly covers it: the union is asked only after that.
-      if (!cover.some((c) => coveredBy(polygon.outer, [c])) && !coveredBy(polygon.outer, cover)) gaps.push(polygon);
+      if (over.length === roofs.length) continue;
+      const cover = over.map((r) => ({ outer: r.ring }));
+      if (!cover.length || !coveredBy(polygon.outer, cover)) gaps.push(polygon);
     }
-  }
-  if (beside) {
-    const reach = lv.walls.filter((w) => !w.heightAuthored || w.height >= lv.storeyHeight);
-    return gaps.length ? { gaps, coverFootprint: false, caps: reach.flatMap((w) => w.footprint) } : undefined;
   }
   const rings = roofs.map((r) => r.ring);
   const whole = footprint.reduce((s, f) => s + overlapArea({ outer: f }, { outer: f }), 0);
   const coverFootprint = footprint.reduce((s, f) => s + areaUnder({ outer: f }, rings), 0) < whole * ROOF_COVERS;
-  return coverFootprint || gaps.length ? { gaps, coverFootprint, caps } : undefined;
+  return coverFootprint || gaps.length ? { gaps, coverFootprint } : undefined;
 }
 
 export const OUTLINED_ROOF = "uncovered rooms above a lower outline and exposed wall footprint";
@@ -646,10 +611,11 @@ function clearOfPlanes(p: Polygon, planes: Polygon[], standing: Polygon[]): Poly
 function defaultRoof(
   lv: Level,
   roofs: readonly Overhead[],
-  { gaps, coverFootprint, caps }: FlatRoofPlan,
+  { gaps, coverFootprint, beside }: FlatRoofPlan,
   following: ReadonlyMap<string, Follow>,
   ledger: Assumption[],
 ): Polygon[] {
+  if (beside) return layBeside(lv, roofs, beside, following, ledger);
   const planes = roofs.flatMap((r) => (r.planes ?? []).map(({ ring }) => ({ outer: ring })));
   const standing = planes.length
     ? lv.walls.flatMap((w) => (!w.heightAuthored && !following.has(w.id) ? w.footprint : []))
@@ -683,10 +649,9 @@ function defaultRoof(
   };
   // Open wall runs need not enclose the floor. Lay each uncovered room first,
   // then trim wall caps against it, so even a narrow lap cannot stand twice.
-  const boxes = new Map<Polygon, [Pt, Pt]>();
   for (const room of gaps) {
     const cover = roofs.filter((r) => coversRoom(r, room)).map((r) => ({ outer: r.ring }));
-    pieces.push(...keep(room, cutUnder(room, near(room, [...cover, ...pieces], boxes), "roof")?.clear ?? null));
+    pieces.push(...keep(room, cutUnder(room, [...cover, ...pieces], "roof")?.clear ?? null));
   }
   // Below half coverage, other floors may extend past the last plane.
   // Exclude them only when adding wall caps to the screened rooms alone.
@@ -697,7 +662,8 @@ function defaultRoof(
         ...roofs.filter((r) => !r.planes).map((r) => ({ outer: r.ring })),
       ]
     : [];
-  for (const p of caps) {
+  for (const outer of lv.footprint) {
+    const p = { outer };
     const clear = clearOfPlanes(p, planes, standing);
     if (!laid.length && clear?.[0] === p) pieces.push(p);
     else {

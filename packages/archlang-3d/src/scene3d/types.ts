@@ -376,7 +376,10 @@ export interface CarriedRoof {
    * no roof covers keeps the assumed flat roof.
    */
   polygon?: true;
-  /** Rooms on this storey where an outline, or for a `polygon` any nearer roof, keeps this roof out, by floor id. */
+  /**
+   * Rooms on this storey where an outline keeps this roof out, by floor id. For a `polygon`, every room it lies over
+   * but does not shape: a nearer roof covers it, or this one only laps it or is too low over it.
+   */
   outlinedRooms?: string[];
   /**
    * The roof's planes as the plan declares them, heights as in its own storey: written when a wing joined to it
