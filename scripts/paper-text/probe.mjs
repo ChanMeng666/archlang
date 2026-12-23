@@ -1,4 +1,5 @@
-// From the project root after setup: node --import tsx scripts/paper-text/probe.mjs
+// Run `npm run build` in the project root first. The default probe reads dist/.
+// Then run `node --import tsx scripts/paper-text/probe.mjs`.
 // JSON Lines on stdout. Optional local checkouts for the historical DXF comparison
 // are described in docs/plans/product-roadmap/design/paper-text.md.
 import assert from "node:assert/strict";

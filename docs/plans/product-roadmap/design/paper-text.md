@@ -4,7 +4,7 @@
 
 ## 重放
 
-在仓库根目录用现有构建和锁定的包。下表的代号适用于本页所有数字。每次先跑同布局对照，再读 [T1](tsdraft.md#area-probe)、T2 和中文变体，最后按文件名读 `examples/*.arch` 的默认平面。楼层取编译默认值，包含 `hillside-villa`、`garden-house` 的首层，不把别层叠进来。导入只读示例目录内的 `lib/*.arch` 和 `museum-wing.arch`。
+默认测量读取 `dist/`，请先在仓库根目录运行 `npm run build`。下表的代号适用于本页所有数字。每次先跑同布局对照，再读 [T1](tsdraft.md#area-probe)、T2 和中文变体，最后按文件名读 `examples/*.arch` 的默认平面。楼层取编译默认值，包含 `hillside-villa`、`garden-house` 的首层，不把别层叠进来。导入只读示例目录内的 `lib/*.arch` 和 `museum-wing.arch`。
 
 | 运行 | ArchLang | 主字体 | 每纸面 mm 采样数 | 用途 |
 |---|---|---|---:|---|

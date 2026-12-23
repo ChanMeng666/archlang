@@ -53,8 +53,8 @@ export function readSheet({ scene, svg }, fonts) {
       const x = number(tag, "x");
       const y = number(tag, "y");
       const rotate = Number(attr(tag, "transform")?.match(/rotate\(([-\d.]+)/)?.[1] ?? 0);
-      const value = tag
-        .replace(/<[^>]*>/g, "")
+      const value = Array.from(tag.matchAll(/>([^<]+)/g), (m) => m[1])
+        .join("")
         .replaceAll("&quot;", '"')
         .replaceAll("&lt;", "<")
         .replaceAll("&gt;", ">")
