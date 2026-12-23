@@ -1880,10 +1880,15 @@ function levelNodes(
     return made;
   };
   /** The stacks a wall was left open towards: the closed one it shares a side with, or those of a row. */
+  const opens = new Map<string, Level["walls"][number][]>();
   const paidAtSlab = { charge: (n: number) => atSlab.charge(n) };
   const openTo = (w: Level["walls"][number], cuts: Pick<RoofCuts, "charge">): Level["walls"][number][] => {
+    const known = opens.get(w.id);
+    if (known) return known;
     const on = flue(w, lv, cuts)?.on;
-    return on === undefined ? besides(w, lv, paidAtSlab.charge) : lv.walls.filter((o) => o.id === on);
+    const made = on === undefined ? besides(w, lv, paidAtSlab.charge) : lv.walls.filter((o) => o.id === on);
+    opens.set(w.id, made);
+    return made;
   };
   const standing = (w: Level["walls"][number]): Standing => {
     const known = stands.get(w.id);

@@ -257,8 +257,10 @@ describe("a wall under the slab above", () => {
     const { made, spent } = charged(() => new SlabCuts().cut(own, [theirs]));
     expect(made).not.toBeNull();
     expect(met).toBeGreaterThan(all.length ** 2 / 8);
-    // Its share for the boxes alone, and the whole of each pair read.
-    expect(spent).toBeGreaterThan(all.length ** 2 / 8 + 8 * met);
+    // Its share for the boxes alone, the whole of each pair read, and the stretches between the crossings.
+    const stretches = all.length + 2 * crossingCount(own, [theirs], Number.POSITIVE_INFINITY);
+    const read = stretches * (all.length + Math.ceil(Math.sqrt(stretches)));
+    expect(spent).toBeGreaterThanOrEqual(all.length ** 2 / 8 + 8 * met + read);
     // With nothing left for them, the cut is refused before it is made.
     given.corners = [];
     const poor = new SlabCuts();

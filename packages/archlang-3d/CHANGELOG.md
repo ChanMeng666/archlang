@@ -87,12 +87,24 @@
   (`MAX_SLAB_CUT_WORK`, card RM9.439), and reads only the slab near each wall or column: 300 short walls that each
   cross the edge of a room with 300 teeth took two minutes, and take 3 s. A wall or a column past the limit keeps
   its height, and its row says that the limit is why (`part-under-slab-above-not-cut`,
-  `part-under-storey-above-not-cut`). The boards of a wing's cheeks are cut within the same limit.
+  `part-under-storey-above-not-cut`), once a storey for each. A demolished wall has the row too (card RM9.440). The
+  boards of a wing's cheeks are cut within the same limit. Two edges that lie across each other's extent are counted
+  in full, crossing or not. Laying the slab itself out of a storey's rooms is not part of the limit: it grows with
+  the pieces the rooms fall into, and reads only the ones near each other. Two rooms with 300 teeth of different
+  depths, 90,000 pieces, took a minute and a half and take a second.
+- Where two walls of the storey above that are not equally thick meet over a corner, or a thick one ends on a thin
+  one, the thicker wall below no longer sends a thin post up to the roof beside them (card RM9.440).
+- A gable or another wall under a slope that rises past a flat roof beside it no longer stands in that roof's slab: the
+  slab stops at the wall's face, and the ledger says so (`wall-through-roof`, card RM9.440).
+- A demolished wall only partly under the storey above goes up to the roof past it, as a wall that stays does (card
+  RM9.440).
+- A section or an elevation stops a post at the edge of a sloped roof under that roof when the storey above ends over
+  the post too (card RM9.440). The part past the storey above was drawn up to the post's highest point.
 - Where a wall of the storey above ends on a lower wall, square to it, the lower wall now goes up to the roof beside
   that end (card RM9.439). A groove as wide as the upper wall was left in it, without a row.
 - Where a carried roof cut the attic floor, one of two chimneys that share a side, written without that side, no longer
-  goes up through the roof open there when the other stops under the floor (card RM9.439): both stop. Beside a floor
-  no roof cut, it still goes up.
+  goes up through the roof open there when the other stops under the floor (card RM9.439): both stop, and so does every
+  further one of a row (card RM9.440). Beside a floor no roof cut, it still goes up.
 - An `outdoor` surface where a carried roof took the attic's floor away is no longer lifted by 0.5 mm as if it lay on it.
 - Where two `outdoor` surfaces overlap, the upper one now covers the lower one after zooming in too. The
   lower one came through in stripes, or covered it completely (#2064). On a site more than about 60 m
