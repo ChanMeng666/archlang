@@ -757,6 +757,9 @@ export interface RStairPiece {
   /** A block stair's landing divided into this many tapered steps (`landing … winders <n>`);
    *  absent on a level landing and on every flight. */
   winders?: number;
+  /** On a winder landing the stair ends on (`winders <n> turn left|right`): the side of it that is the
+   *  last winder's back edge, stepped across onto the floor above. Absent wherever a flight follows. */
+  exit?: Side;
 }
 
 /** One flight of a block stair: its rectangle and the edge it is entered across on THIS storey. */
@@ -793,7 +796,8 @@ export interface RStair extends RBase {
   _tail?: Side;
   /** A block stair's flights, in climbing order. Absent on a straight stair. */
   flights?: RStairFlight[];
-  /** A block stair's landings: `landings[i]` stands between `flights[i]` and `flights[i + 1]`. */
+  /** A block stair's landings: `landings[i]` stands between `flights[i]` and `flights[i + 1]`. A stair
+   *  that ends on winders has as many landings as flights, and its last carries `exit`. */
   landings?: RStairPiece[];
   /**
    * The frame REFLECTS, so the break line's diagonals (the one handed part of the symbol)

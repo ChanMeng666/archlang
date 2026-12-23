@@ -76,11 +76,11 @@ export interface RoomSummary {
   /** Ids of rooms whose edges touch this one (within the adjacency tolerance). */
   adjacent: string[];
   /**
-   * Present only when {@link adjacent} was not measured: `budget`, the storey's adjacency reached
-   * its step budget (`MAX_EVAL_STEPS`) before this room, so `adjacent` is `[]` and says nothing.
-   * Rooms are measured in element order; every room before the first omitted one has its list.
+   * Present only when {@link adjacent} was not measured. `budget` means the storey's step budget
+   * ran short, `plan-budget` the total for adjacency across storeys, lowest first. In either case
+   * `adjacent` is `[]` and says nothing. Each storey keeps its finished lists in element order.
    */
-  adjacent_omitted?: "budget";
+  adjacent_omitted?: "budget" | "plan-budget";
   /** The `place`d instance this room was drawn inside; absent at plan level. */
   instance?: string;
   /** The component {@link RoomSummary.instance} was made from. */
@@ -402,7 +402,8 @@ export interface VerticalSummary {
   flights?: StairFlightSummary[];
   /** A block stair's landings, in climbing order; absent on any other run. */
   landings?: StairLandingSummary[];
-  /** How the last flight climbs from the first, as the person climbing turns: the net of
+  /** How the last flight (or the way off the winders it ends on) climbs from the first, as the person
+   *  climbing turns: the net of
    *  {@link StairLandingSummary.turn}, so two right turns read `half`. A block stair only. */
   turn?: StairTurn;
 }
@@ -417,7 +418,7 @@ export interface StairFlightSummary {
   entry: RectEdge;
 }
 
-/** One landing between a block stair's flights. */
+/** One landing of a block stair: between two flights, or the winder landing it ends on. */
 export interface StairLandingSummary {
   bbox: BBox;
   /** How the person climbing turns on it. */
@@ -425,6 +426,9 @@ export interface StairLandingSummary {
   /** The tapered steps this landing is divided into (`landing … winders <n>`); absent on a
    *  level landing. */
   winders?: number;
+  /** On the winder landing a stair ends on: the edge of its last winder a person steps across onto the
+   *  floor above, the same on every storey. Absent where a flight follows. */
+  exit?: RectEdge;
 }
 
 /**

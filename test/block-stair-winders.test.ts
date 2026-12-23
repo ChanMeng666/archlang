@@ -196,6 +196,16 @@ describe("winders are goings to the steepness check", () => {
     expect(steep(winderPlan("2", "  height 2750\n", flights(1100, 990)))).toHaveLength(1);
   });
 
+  it("counts the goings of winders between two flights in the risers the flights make", () => {
+    // 990 mm holds 4 goings of 220 mm. 4 + 4 on the flights and 3 on the winders is 11 goings, so 12
+    // risers, one fewer than the 13 needed: 2700 / 12 = 225 mm, never 2700 / 10 = 270 mm.
+    const w = steep(winderPlan("4", "  height 2700\n", flights(990, 990)));
+    expect(w).toHaveLength(1);
+    expect(w[0]!.message).toContain(
+      "the flights hold only 4 + 4 whole goings, which makes 12 risers of 225 mm (1 going short)",
+    );
+  });
+
   it("the message counts the winders when the flights are still short", () => {
     const short: BlockStair = {
       ...L_STAIR,
@@ -267,5 +277,36 @@ describe("winderTreads, the public export, is bounded", () => {
     expect(rootWinderTreads(piece(8), before, after).length).toBeLessThanOrEqual(7);
     // A level landing draws none.
     expect(rootWinderTreads({ at: piece(2).at, size: piece(2).size }, before, after)).toEqual([]);
+  });
+});
+
+// Card ST.4 (RM-D38): what holds whichever way a stair may arrive on winders.
+describe("the ends of a block beside a winder landing (ST.4)", () => {
+  const block = (...pieces: string[]): string =>
+    hallPlan(`    stair id=s dir up width 1000 {\n      ${pieces.join("\n      ")}\n    }`);
+  const F1 = "flight at (1500,1100) size 1000x1000";
+  const L1 = "landing at (1500,100) size 1000x1000";
+
+  it("the pieces up to a winder landing do not say which way it turns: the flight after it does", () => {
+    const turn = (after: string): string | undefined => {
+      const src = block(F1, `${L1} winders 4`, after);
+      expect(errors(src)).toEqual([]);
+      return describePlan(src).verticals!.find((x) => x.id === "s")!.landings![0]!.turn;
+    };
+    // Climbing north into the landing, west is left and east is right.
+    expect(turn("flight at (100,100) size 1400x1000")).toBe("left");
+    expect(turn("flight at (2500,100) size 1400x1000")).toBe("right");
+  });
+
+  it("a stair may not end on a level landing", () => {
+    const e = errors(block(F1, L1));
+    expect(e.map((d) => d.code)).toEqual(["E_STAIR_PIECES"]);
+    expect(e[0]!.message).toContain("must end on a flight, not a landing");
+  });
+
+  it("a stair may not start on a winder landing", () => {
+    const e = errors(block(`${L1} winders 4`, "flight at (100,100) size 1400x1000"));
+    expect(e.map((d) => d.code)).toEqual(["E_STAIR_PIECES"]);
+    expect(e[0]!.message).toContain("piece 1 is a landing");
   });
 });

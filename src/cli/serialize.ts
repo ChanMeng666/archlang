@@ -28,6 +28,7 @@ import { fmt3 } from "../num-format.js";
 import {
   type Args,
   type CliIo,
+  type ErrorKind,
   type Format,
   type OverlayName,
   EXIT,
@@ -495,6 +496,8 @@ export interface PerFile {
   bytes?: number;
   error?: string;
   errorCode?: string;
+  /** A renderer failure without a dependency code is internal. File read/write errors are environmental. */
+  renderFailure?: ErrorKind;
   diagnostics: Diagnostic[];
   source: string;
   /** What `-f json` left out (the {@link Rendered} report): stderr lines, and the same as data. */
@@ -518,7 +521,16 @@ export async function compileToFile(
   }
   const r = await renderArtifact(source, format, args, baseDirOf(io, input), "first", undefined, io);
   if (r.error || r.bytes === undefined) {
-    return { input, ok: false, format, error: r.error, errorCode: r.errorCode, diagnostics: r.diagnostics, source };
+    return {
+      input,
+      ok: false,
+      format,
+      error: r.error,
+      errorCode: r.errorCode,
+      renderFailure: renderFailure(r),
+      diagnostics: r.diagnostics,
+      source,
+    };
   }
   try {
     // Only now, so a plan that does not compile leaves no empty directory behind.
@@ -547,6 +559,7 @@ export function perFileJson(r: PerFile): Record<string, unknown> {
   if (r.bytes !== undefined) o.bytes = r.bytes;
   o.diagnostics = r.diagnostics.map((d) => diagnosticToJson(r.source, d));
   if (r.dropped) o.dropped = r.dropped;
+  if (!r.ok) o.error_kind = fileFailure(r);
   if (r.error) o.error = r.error;
   if (r.errorCode) {
     o.code = r.errorCode;
@@ -554,6 +567,20 @@ export function perFileJson(r: PerFile): Record<string, unknown> {
     if (fix) o.fix = fix;
   }
   return o;
+}
+
+/** Missing renderer, unexpected renderer failure, or ordinary source diagnostics. */
+export function renderFailure(r: Rendered): ErrorKind {
+  return !r.error ? "source" : r.errorCode === "E_PNG_DEPENDENCY" ? "environment" : "internal";
+}
+
+const fileFailure = (r: PerFile): ErrorKind => r.renderFailure ?? (r.error ? "environment" : "source");
+
+/** Use the exit code's precedence, then the first failed file for renderer vs IO failures. */
+export function aggregateKind(results: PerFile[], exit: number): ErrorKind | undefined {
+  if (exit === EXIT.OK) return undefined;
+  if (exit === EXIT.USER) return "source";
+  return results.find((r) => !r.ok && r.error)?.renderFailure ?? "environment";
 }
 
 /** Aggregate exit code for a multi-file run: user error > IO error > ok. */

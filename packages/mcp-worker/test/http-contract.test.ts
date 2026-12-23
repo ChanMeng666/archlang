@@ -149,6 +149,12 @@ describe("a change to a route, a cap, a rate or a refusal does not pass unregene
     return { app: base.app.replace(from, to) };
   };
 
+  it("describes the lint refusal kind without requiring it on successful reports", () => {
+    const schema = JSON.parse(now).components.schemas.LintReport;
+    expect(schema.properties.error_kind).toEqual({ type: "string" });
+    expect(schema.required).toEqual(["summary", "ok", "strict", "diagnostics"]);
+  });
+
   it("a refusal's status, its body or its headers", () => {
     // Each edit is one the Worker could ship; each moves the contract.
     for (const over of [

@@ -276,7 +276,7 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
   }, 120_000);
 
   it("every skip that is not a plan skip counts as a check cut short, a reason added later among them", async () => {
-    // One diagnosticList() per reason, 43 in all: let the worker's messages through first.
+    // One diagnosticList() per reason, 44 in all: let the worker's messages through first.
     await settleWorkerRpc();
     // PLAN_SKIPS names only reasons the package has; every other one, in the package's order, is a cut.
     const reasons = Object.keys(SKIP_WHY);
@@ -309,6 +309,7 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
       "roof-outline",
       "roof-conflict-budget",
       "curved-front-wall",
+      "plan-budget",
     ]);
     const withSkip = (reason: string) => ({
       rules: "default",

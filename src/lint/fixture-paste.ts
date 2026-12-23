@@ -43,7 +43,7 @@ import {
   wallBackedEdges,
 } from "../analyze.js";
 import { diag, type Diagnostic } from "../diagnostics.js";
-import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../expr.js";
+import { chargeSteps, MAX_EVAL_STEPS } from "../expr.js";
 import { costedOverlapIndex, type GridBox } from "../geometry/grid-index.js";
 import type { FurnitureAnchor } from "../ast.js";
 import { canonicalFixture } from "../elements/fixtures-glyphs.js";
@@ -67,6 +67,7 @@ import { clearStrips, polygonStandoff, type Strip, wallBody } from "../furniture
 import { clearancesClear, curvedNear, isWc, roomOf, wcWorld } from "./clearance-measure.js";
 import { wcZoneClear } from "./wc-front-zone.js";
 import type { LintContext } from "./context.js";
+import { drawStorey } from "./plan-steps.js";
 import { frontGapMm, WALL_COLLISION_SLACK_MM } from "./measure.js";
 
 export { WALL_COLLISION_SLACK_MM } from "./measure.js";
@@ -76,6 +77,7 @@ type OfferHint = (fallback: string, search: (current: string) => string, nameWal
 
 /** Detection gets first use of the rule's storey budget. The searches share what remains
  *  in source order. An interrupted search leaves its own and all later warnings intact.
+ *  Both draw on the plan's total too; detection stopped by it reports nothing on the storey and files the skip.
  *  These local steps stay outside reroll()'s pinned analysis tally, as on main. */
 export function meteredFixtureCheck(
   name: string,
@@ -96,9 +98,10 @@ export function meteredFixtureCheck(
       });
       return hints;
     };
-    const run = withStepMeter(0, () => check(ctx, offer));
-    if ("value" in run) {
-      withStepMeter(run.used, () => {
+    const plan = ctx.building.planSteps;
+    const run = drawStorey(plan, 0, () => check(ctx, offer));
+    if (!run.stop) {
+      drawStorey(plan, run.spent, () => {
         // Name each wall before spending the remaining steps on the first offset.
         for (const phase of [names, searches]) {
           for (const refine of phase) {
@@ -109,7 +112,11 @@ export function meteredFixtureCheck(
       });
       return run.value;
     }
-    const { span, file } = run.signal.at;
+    if (run.stop === "plan-budget") {
+      ctx.skip(run.stop);
+      return [];
+    }
+    const { span, file } = run.at;
     const message = `Checking ${name} exceeded ${MAX_EVAL_STEPS} steps. Split the plan.`;
     return [diag("E_STEP_LIMIT", message, span, file === undefined ? undefined : { file })];
   };

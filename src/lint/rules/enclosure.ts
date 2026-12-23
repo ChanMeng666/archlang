@@ -41,7 +41,8 @@
  * door) gives it no shell to be outside of, and the rule refuses rather than guesses (ADR 0005).
  * Both face rules are silent on a storey past the face bounds (`src/analyze/wall-faces.ts`).
  * `W_BOUNDARY_NO_WALL` compares its pairs under a step meter of the storey's own (`chargeSteps`,
- * `MAX_EVAL_STEPS`), charged before each piece of work; past it the pairs left are not judged.
+ * `MAX_EVAL_STEPS`), charged before each piece of work, and under the total the storeys of one plan share
+ * (`../plan-steps.ts`); past either the pairs left are not judged.
  *
  * Messages name rooms by label and walls by kind; element ids are in the hints only. No rule
  * offers a machine fix: a wall, a room edge or a surface is a design decision.
@@ -85,8 +86,7 @@ import {
 } from "../../analyze/wall-faces.js";
 import { boxesMeet } from "../../analyze/net-area.js";
 import type { Diagnostic } from "../../diagnostics.js";
-import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../../expr.js";
-import { noteAnalysisSteps } from "../../analysis-steps.js";
+import { chargeSteps } from "../../expr.js";
 import {
   distPointToSegment,
   distPointToWallSegment,
@@ -105,6 +105,7 @@ import type { RDoor, ROpening, ResolvedPlan, RRoom, RWall } from "../../ir.js";
 import { fmt2 } from "../../num-format.js";
 import { piecesOf } from "../../vertical.js";
 import type { LintContext, LintRule } from "../context.js";
+import { meterStorey, storeyAllowance } from "../plan-steps.js";
 import { capFirst } from "../../naming.js";
 import type { EnclosureBudgetCap } from "../coverage.js";
 import { mm } from "../measure.js";
@@ -593,18 +594,17 @@ export function boundaryNoWallMetered(ctx: LintContext, used: number): Diagnosti
   // Whether the budget ran out on the wall index or on comparing the pairs is told apart.
   const phase: BoundaryPhase = { indexing: false, building: false, steps: 0 };
   tally = phase;
-  let run: ReturnType<typeof withStepMeter<void>>;
+  let run: ReturnType<typeof meterStorey<void>>;
   try {
-    run = withStepMeter(used, () => boundaryNoWallPairs(ctx, out, phase));
+    run = meterStorey(ctx.building.planSteps, used, () => boundaryNoWallPairs(ctx, out, phase));
   } finally {
     tally = null;
   }
-  // The charge that crossed the limit paid for work that never ran: the count stops at the limit.
-  noteAnalysisSteps(Math.min(run.used, MAX_EVAL_STEPS));
-  if ("signal" in run) {
+  if (run.stop === "plan-budget") ctx.skip(run.stop);
+  else if (run.stop) {
     // The index's when its build crossed the limit, or it spent more than half of what the storey
     // had spent here (from `used`) at the crossing; otherwise the pairs'.
-    const index = phase.building || 2 * phase.steps > Math.min(run.used, MAX_EVAL_STEPS) - used;
+    const index = phase.building || 2 * phase.steps > run.spent;
     ctx.skip("enclosure-budget", undefined, index ? "wall-index" : "room-pairs");
   }
   return out;
@@ -740,14 +740,17 @@ const CAP_OF: Readonly<Record<WallFacesRefused["refused"], EnclosureBudgetCap>> 
   "too-many-candidate-tests": "point-tests",
 };
 
-/** The faces of a storey, computed once per resolved plan and shared by both rules. */
-const FACES = new WeakMap<ResolvedPlan, WallFaces | WallFacesRefused | null>();
+/** The faces of a storey, computed once per resolved plan and shared by both rules. What the plan's total leaves
+ *  unread follows from the ruleset and not from the plan alone, so a reading without the roofs it stopped is kept
+ *  for its own context only. */
+const FACES = new WeakMap<ResolvedPlan | LintContext, WallFaces | WallFacesRefused | null>();
 const readFaces = (ctx: LintContext): WallFaces | WallFacesRefused | null => {
-  const ir = ctx.ir;
+  const { ir } = ctx;
+  const key = ctx.building.roofs?.() === "plan-budget" ? ctx : ir;
   // The budget is charged against everything the two rules will measure: the cover each face is
   // measured against (rooms, surfaces, voids, runs) and the rooms measured against the faces.
-  if (!FACES.has(ir)) FACES.set(ir, wallFaces(ir.walls, [...ctx.rooms, ...nonRoomCover(ctx)], ctx.rooms));
-  return FACES.get(ir) ?? null;
+  if (!FACES.has(key)) FACES.set(key, wallFaces(ir.walls, [...ctx.rooms, ...nonRoomCover(ctx)], ctx.rooms));
+  return FACES.get(key) ?? null;
 };
 /** The point tests the storey's faces have cost so far, or null with no faces.
  *
@@ -840,7 +843,7 @@ function nonRoomCover(ctx: LintContext): FaceRoom[] {
   }
   // Floor past the line where the roof of a storey below meets this one: no headroom, so no room's to claim.
   const roofs = ctx.building.roofs?.();
-  if (roofs && roofs !== "budget")
+  if (roofs && typeof roofs !== "string")
     // Another roof over all of it: a room's to claim, like any floor.
     for (const [[x0, y0, x1, y1], except] of [...roofs.past, ...roofs.low])
       if (except !== "covered") out.push({ id: "", at: { x: x0, y: y0 }, size: { w: x1 - x0, h: y1 - y0 }, except });
@@ -969,8 +972,9 @@ export const floorUnassigned: LintRule = {
     const wf = facesOf(ctx);
     if (!wf || wf.faces.length === 0) return [];
     // What the roofs below leave without headroom is not known, so no floor is called unassigned.
-    if (ctx.building.roofs?.() === "budget") {
-      ctx.skip("roof-line-budget");
+    const roofs = ctx.building.roofs?.();
+    if (typeof roofs === "string") {
+      ctx.skip(roofs === "budget" ? "roof-line-budget" : roofs);
       return [];
     }
     // Reported in SOURCE order of the element each warning sits on (a bordering room, else a
@@ -982,22 +986,14 @@ export const floorUnassigned: LintRule = {
     // Lint runs after the resolution, where the step meter is off, so the standing-room test
     // spends the evaluator's budget itself, counted before each step of work (as `outdoor.ts`
     // does); a face it cannot afford is judged by its cover share alone, and the skip says so.
-    let left = MAX_EVAL_STEPS;
-    let unafforded = false;
+    // A plan of several storeys holds them to its own total too.
+    const allowance = storeyAllowance(ctx.building.planSteps);
     let unread = false;
-    const admit = (units: number): boolean => {
-      if (units > left) {
-        unafforded = true;
-        return false;
-      }
-      left -= units;
-      return true;
-    };
     for (let fi = 0; fi < wf.faces.length; fi++) {
       const pieces: FacePiece[] = [];
       const c = faceCover(wf, fi, cover, pieces);
       if (!c) continue;
-      const empty = emptyFloor(ctx, wf, fi, c, ctx.rooms.length, pieces, admit);
+      const empty = emptyFloor(ctx, wf, fi, c, ctx.rooms.length, pieces, allowance.take);
       if (empty === null) continue;
       if (empty !== "share") {
         if (empty === "unread") unread = true;
@@ -1049,7 +1045,8 @@ export const floorUnassigned: LintRule = {
         },
       });
     }
-    if (unafforded) ctx.skip("enclosure-budget", undefined, "point-tests");
+    if (allowance.refused.has("budget")) ctx.skip("enclosure-budget", undefined, "point-tests");
+    if (allowance.refused.has("plan-budget")) ctx.skip("plan-budget");
     if (unread) ctx.skip("enclosure-pieces");
     found.sort((p, q) => p.key[0] - q.key[0] || p.key[1] - q.key[1] || p.key[2] - q.key[2]);
     return found.map((x) => x.d);
@@ -1538,7 +1535,7 @@ function roofWords(
 ): { said: string; hints: string[] } {
   const none = { said: "", hints: [] };
   const roofs = ctx.building.roofs?.();
-  if (!roof || !roofs || roofs === "budget") return none;
+  if (!roof || !roofs || typeof roofs === "string") return none;
   const at = ends.flatMap((e) => {
     const r = roof.ends.get(endKey(e));
     return r ? [{ ...r, e }] : [];
@@ -1593,7 +1590,8 @@ function roofWords(
  * An end between two such enclosed rooms, with no open-air ground on its wall's line, is then internal and
  * needs no roof contact
  * ({@link ringByRoof}); else every warning stays, and says how far an end stops inside the line. Where the roofs
- * or the second reading of the walls pass their budget nothing is dropped, and the coverage report says so.
+ * or the second reading of the walls pass the storey's budget nothing is dropped; where the plan's total stopped them
+ * no gap of the storey is reported. The coverage report says so.
  *
  * One warning per gap, in source order, on the wall the gap's earlier end belongs to (one end with
  * no other end to pair it is named alone). The gap is quoted between centreline ends, the points
@@ -1639,9 +1637,15 @@ export const exteriorRingOpen: LintRule = {
     if (gaps.length + alone.length === 0) return [];
 
     const met = ringByRoof(ctx, read);
-    if (met === "budget") ctx.skip("roof-line-budget");
+    // The storeys below spent the plan's total, on whatever they hold: which gaps the roof closes is not known, so
+    // none is called open.
+    if (met === "plan-budget") {
+      ctx.skip(met);
+      return [];
+    }
+    if (typeof met === "string") ctx.skip("roof-line-budget");
     else if (met && "refused" in met) skipRefused(ctx, met);
-    const roof = met === "budget" || (met && "refused" in met) ? undefined : met;
+    const roof = typeof met === "string" || (met && "refused" in met) ? undefined : met;
     const open = (...es: ShellEnd[]): boolean =>
       !roof?.closed || es.some((e) => !roof.ends.get(endKey(e))?.reaches && !roof.interior.has(endKey(e)));
     if (gaps.length === 0) {

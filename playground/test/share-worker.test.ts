@@ -178,9 +178,11 @@ describe.skipIf(!supportsDeflateRaw)("short links: what POST /api/share refuses"
     const { env, kv } = fakeEnv();
     const res = await worker.fetch(post("A".repeat(SHORT_LINK_PAYLOAD_CAP_CHARS + 1)), env);
     expect(res.status).toBe(413);
-    const body = (await res.json()) as { error: { code: string; diagnostic: { code: string } } };
+    const body = (await res.json()) as { error: { code: string; diagnostic: { code: string; fix: string } } };
     expect(body.error.code).toBe("payload_too_large");
     expect(body.error.diagnostic.code).toBe("E_INPUT_TOO_LARGE");
+    expect(body.error.diagnostic.fix).toContain("Shorten the plan");
+    expect(JSON.stringify(body)).not.toContain("npx");
     expect(kv.puts()).toBe(0);
   });
 
@@ -201,7 +203,10 @@ describe.skipIf(!supportsDeflateRaw)("short links: what POST /api/share refuses"
     const { env } = fakeEnv();
     const res = await worker.fetch(post(bomb), env);
     expect(res.status).toBe(413);
-    expect(await code(res)).toBe("source_too_large");
+    expect(await code(res.clone())).toBe("source_too_large");
+    const text = await res.text();
+    expect(text).toContain("Shorten the plan");
+    expect(text).not.toContain("npx");
     expect(await decodePayload(bomb, 1024)).toBe("source_too_large");
     // A plan of exactly the cap is read; the cap is the core share subpath's, the one the hosted MCP
     // Worker reads too (packages/mcp-worker/src/limits.ts re-exports it).
@@ -235,9 +240,11 @@ ${" ".repeat(SOURCE_CAP_BYTES - 13)}
     const res = await worker.fetch(post(encodePlanHash(STUDIO)), env);
     expect(res.status).toBe(429);
     expect(res.headers.get("retry-after")).toBe(String(RATE_PERIOD_SECONDS));
-    const body = (await res.json()) as { error: { code: string; diagnostic: { code: string } } };
+    const body = (await res.json()) as { error: { code: string; diagnostic: { code: string; fix: string } } };
     expect(body.error.code).toBe("rate_limited");
     expect(body.error.diagnostic.code).toBe("E_RATE_LIMITED");
+    expect(body.error.diagnostic.fix).toContain(`Wait ${RATE_PERIOD_SECONDS} seconds`);
+    expect(JSON.stringify(body)).not.toContain("npx");
     expect(kv.puts()).toBe(0);
   });
 

@@ -1,6 +1,6 @@
 /** Continuous walking surface of one rendered stair, in plan µm. */
 import { stairRisers } from "../mesh/stair.js";
-import type { Pt, Stair, StairFlight } from "../scene3d/types.js";
+import type { Pt, Side, Stair, StairFlight, StairLanding } from "../scene3d/types.js";
 
 /** Distance along the run, with the same centred band as stairDetail. */
 function flight(f: StairFlight, width: number, radius: number) {
@@ -37,14 +37,33 @@ function flight(f: StairFlight, width: number, radius: number) {
   return { run, along, fits, distance, approach };
 }
 
+const FACING = { top: "bottom", bottom: "top", left: "right", right: "left" } as const;
+
+/** The `exit` edge of the winders `l` a stair ends on, as a flight with no run and no tread. */
+function exitRun(l: StairLanding, exit: Side): StairFlight {
+  const [x, y] = l.at;
+  const { w, h } = l.size;
+  const upright = exit === "left" || exit === "right";
+  return {
+    at: [exit === "right" ? x + w : x, exit === "bottom" ? y + h : y],
+    size: upright ? { w: 0, h } : { w, h: 0 },
+    foot: FACING[exit],
+    treads: 0,
+  };
+}
+
 /** A stair can be boarded only through its foot below or its head above. Every other edge
  * is guarded, including the adjoining sides of the two runs of a dog-leg stair. */
 export function stairPath(stair: Stair, radius: number) {
-  const flights = stair.flights!;
+  const end = stair.landings?.[stair.flights!.length - 1];
+  const exit = end?.exit;
+  // A stair that ends on winders is left across their back edge: a run of no length there, facing off
+  // the stair, so the entrance, the guide and the way across the landing read it as the next flight.
+  const flights = end && exit ? [...stair.flights!, exitRun(end, exit)] : stair.flights!;
   const runs = flights.map((f) => flight(f, stair.width, radius));
   const first = runs[0]!;
   const last = runs[runs.length - 1]!;
-  const total = stairRisers(flights, stair.landings);
+  const total = stairRisers(stair.flights!, stair.landings);
 
   // A centre line through the flight bands and their shared landings. Extend each run
   // halfway into the landing so the cross run of a half turn stays clear of both rails.
@@ -104,12 +123,12 @@ export function stairPath(stair: Stair, radius: number) {
     for (const [i, run] of runs.entries()) {
       const rise = flights[i]!.treads + 1;
       const d = run.along(p);
-      if (d >= 0 && d <= run.run && run.fits(p)) return (climbed + rise * (d / run.run)) / total;
+      if (run.run > 0 && d >= 0 && d <= run.run && run.fits(p)) return (climbed + rise * (d / run.run)) / total;
       climbed += rise;
       const landing = stair.landings?.[i];
       const next = runs[i + 1];
       if (!landing || !next) continue;
-      const extra = Math.max(0, (landing.winders?.length ?? 1) - 1);
+      const extra = Math.max(0, (landing.winders?.length ?? 1) - 1) + (landing.exit ? 1 : 0);
       const x = p[0] - landing.at[0];
       const y = p[1] - landing.at[1];
       const edge = Math.min(x, y, landing.size.w - x, landing.size.h - y);
@@ -124,6 +143,11 @@ export function stairPath(stair: Stair, radius: number) {
     }
   }
   const approach = (upstairs: boolean, offset: number) => (upstairs ? last : first).approach(upstairs, offset);
-  const label = (upstairs: boolean) => approach(upstairs, -(upstairs ? last : first).run / 2);
+  // On the winders a stair ends on, the middle of them, as on a flight the middle of it.
+  const half = (upstairs: boolean) =>
+    upstairs && end && exit
+      ? (exit === "top" || exit === "bottom" ? end.size.h : end.size.w) / 2
+      : (upstairs ? last : first).run / 2;
+  const label = (upstairs: boolean) => approach(upstairs, -half(upstairs));
   return { entrance, progress, approach, guide, label, turns: points.slice(1, -1) };
 }

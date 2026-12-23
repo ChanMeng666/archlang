@@ -32,6 +32,12 @@ A flag that takes a value takes it either way: `--level 2` or `--level=2`.
 | `3` | bad usage |
 | `4` | stale source: the file is not the revision --expected-hash names (re-read it, redo the edit) |
 
+A refused `--json` request carries `ok: false` and `error_kind`. For `source`, inspect the plan and its
+diagnostics. For `arguments`, correct the request. For `environment`, check files, permissions or optional
+dependencies. For `internal`, report the failure. A failed `batch` or `md` also identifies the kind on each
+failed file or block. A `validate` verdict, a completed score or a working link can return `ok: false`
+without refusing the request. Usage errors that print only to stderr have no JSON envelope.
+
 ## Output formats
 
 `-f <format>` on `compile`, `batch`, `md` and `preview`.
@@ -637,7 +643,7 @@ $ archlang finish plan.arch --reissue -o issued.arch
 
 offer a proven-equivalent `for` loop for a repeated statement run
 
-**Input:** `<file.arch|->` · **Output:** suggestions (JSON or a summary), or the rewritten file with --write; a plan with an error diagnostic is refused, nothing offered against it: exits 2 with `{ ok: false, complete, suggestions: [], diagnostics, source_hash }` (with --write, `wrote: false, target, applied: 0, skipped: 0` in place of `suggestions`); `complete` is `false` when the work budget stopped the search early (the suggestions are those proven before it did, and the human output says so on stderr)
+**Input:** `<file.arch|->` · **Output:** suggestions (JSON or a summary), or the rewritten file with --write; a plan with an error diagnostic is refused, nothing offered against it: exits 2 with `{ ok: false, complete, suggestions: [], diagnostics, source_hash, error_kind }` (with --write, `wrote: false, target, applied: 0, skipped: 0` in place of `suggestions`); `complete` is `false` when the work budget stopped the search early (the suggestions are those proven before it did, and the human output says so on stderr)
 
 | Flag | Does |
 | --- | --- |
@@ -661,13 +667,13 @@ $ archlang reroll plan.arch --write --json
 
 change one number: what moved and why, what held, what broke
 
-**Input:** `<file.arch|->` · **Output:** { ok, set?, lets, changed[] (each with its `why` dependency chain and `root`; a room also with area_m2 and net_area_m2 { before?, after?, delta } in m² as `describe` gives them, `before` absent when added and `after` when removed, net only when `describe` gives it on each side it is on; the figures follow the row's id, so on a plan whose assigned ids shifted they need not sum to totals.delta), held[], diagnostics: { broke, healed, unchanged_count }, keeps? (when either side declares a keep: { broke, held, healed, added, removed, unchanged_count }, each { keep, grade (or { before, after } when an edit changed it), level?, occurrence, residual_mm: { before, after }, at?, changed, span }; a broken hard keep is reported here, never also under diagnostics), lock? (with --lock: { ok, checked, locked, lowest_only?: string[], violations[] { code, id, kind, change, detail, message, before?, after? (each { span, file? }) }, refused[] { code, id, message, hint, before?, after? } }), totals? (when both sides resolve: the lowest storey's area_m2 and net_area_m2? { before, after, delta }, as changed[] reads that storey), roofs?, roof_windows?, roofs_omitted? (every storey), coverage (per part, the storeys compared on each side, those that were not, and `not_read`), summary } (exit 0 on a report, 2 on a plan that does not parse (`{ ok: false, diagnostics }`), a refused --set, or a lock that changed, was refused or could not be checked)
+**Input:** `<file.arch|->` · **Output:** { ok, set?, lets, changed[] (each with its `why` dependency chain and `root`; a room also with area_m2 and net_area_m2 { before?, after?, delta } in m² as `describe` gives them, `before` absent when added and `after` when removed, net only when `describe` gives it on each side it is on; the figures follow the row's id, so on a plan whose assigned ids shifted they need not sum to totals.delta), held[], diagnostics: { broke, healed, unchanged_count }, keeps? (when either side declares a keep: { broke, held, healed, added, removed, unchanged_count }, each { keep, grade (or { before, after } when an edit changed it), level?, occurrence, residual_mm: { before, after }, at?, changed, span }; a broken hard keep is reported here, never also under diagnostics), lock? (with --lock: { ok, checked, locked, lowest_only?: string[], violations[] { code, id, kind, change, detail, message, before?, after? (each { span, file? }) }, refused[] { code, id, message, hint, before?, after? } }), totals? (when both sides resolve: the lowest storey's area_m2 and net_area_m2? { before, after, delta }, as changed[] reads that storey), roofs?, roof_windows?, roofs_omitted? (every storey), coverage (per part, the storeys compared on each side, those that were not, and `not_read`), summary } (exit 0 on a report, 2 on a plan that does not parse (`{ ok: false, diagnostics, error_kind }`), a refused --set, or a lock that changed, was refused or could not be checked)
 
 | Flag | Does |
 | --- | --- |
 | `--set <NAME=value>` | override the root plan's top-level `let NAME` with a numeric literal (`4500` is mm, `4.5m`) and compare the plan before and after; refused with E_SET_OVERRIDE when NAME is not exactly one top-level let |
 | `--against <old.arch>` | compare the input (the new version) against this older file instead; exactly one of --set and --against |
-| `--lock <id[,id…]>` | elements that must not change: exit 2 with E_LOCKED_ELEMENT_CHANGED for each that moved, resized, was re-hosted, re-thickened, changed swing or kind, vanished or appeared (a relabel is not a change), with its span on each side where it exists. A lock on an id not written as `id=` (an assigned `room_3` shifts) is refused with E_LOCK_UNNAMED. Only the lowest storey is checked. `lock.lowest_only` lists checked ids that also occur on higher storeys in either plan. `lock.ok` can still be true when only an upper occurrence changes. A side that does not parse is exit 2 with `{ ok: false, diagnostics }` and no `lock` key: nothing is checked |
+| `--lock <id[,id…]>` | elements that must not change: exit 2 with E_LOCKED_ELEMENT_CHANGED for each that moved, resized, was re-hosted, re-thickened, changed swing or kind, vanished or appeared (a relabel is not a change), with its span on each side where it exists. A lock on an id not written as `id=` (an assigned `room_3` shifts) is refused with E_LOCK_UNNAMED. Only the lowest storey is checked. `lock.lowest_only` lists checked ids that also occur on higher storeys in either plan. `lock.ok` can still be true when only an upper occurrence changes. A side that does not parse is exit 2 with `{ ok: false, diagnostics, error_kind }` and no `lock` key: nothing is checked |
 | `--import-root <dir>` | read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read |
 | `--json` | structured result on stdout, messages on stderr |
 | `--quiet, -q` | suppress human messages on stderr |
@@ -689,7 +695,7 @@ $ archlang impact plan.arch --against old.arch --lock shell,entry,w1,w2 --json
 
 advisory door/window statements for unreachable or windowless rooms
 
-**Input:** `<file.arch|->` · **Output:** suggestions (JSON or a summary); exits 0 on a plan that does not parse, with `suggestions: []` (run `archlang validate --json` for the diagnostics)
+**Input:** `<file.arch|->` · **Output:** suggestions (JSON or a summary); exits 0 on a plan that does not parse or resolve. On such a plan --json returns `{ ok: false, suggestions: [], diagnostics, error_kind }` with source errors
 
 | Flag | Does |
 | --- | --- |
@@ -747,7 +753,7 @@ print the full bundled agent context (spec + workflow + CLI + errors)
 | Flag | Does |
 | --- | --- |
 | `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 201 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 201 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 43 KB; errors = the diagnostic catalog, 94 KB) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 201 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 44 KB; errors = the diagnostic catalog, 94 KB) |
 | `--for <topic,…>` | print only these parts of the spec (at most 8, comma-separated): a section (rules, start, structure, clauses, scripting, keywords, cli, examples) or one Elements line by its keyword (door, furniture, …); an unknown name lists every topic and the nearest spelling |
 | `--json` | structured result on stdout, messages on stderr |
 

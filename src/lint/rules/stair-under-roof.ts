@@ -231,8 +231,8 @@ function arrivals(ctx: LintContext): StairArrival[] {
 /** Of `arriving`, the stairs under a carried roof, a finding for each that has one. */
 function readStairs(ctx: LintContext, roofs: RoofsAbove, arriving: readonly StairArrival[]): Diagnostic[] {
   const read = roofs.stairs(arriving);
-  if (read === "budget") {
-    ctx.skip("roof-line-budget");
+  if (typeof read === "string") {
+    ctx.skip(read === "budget" ? "roof-line-budget" : read);
     return [];
   }
   const out: Diagnostic[] = [];
@@ -262,9 +262,9 @@ export const stairUnderRoof: LintRule = {
     if (arriving.length === 0) return [];
     const roofs = ctx.building.roofs?.();
     if (!roofs) return [];
-    if (roofs === "budget") {
+    if (typeof roofs === "string") {
       // `room-past-roof` files the skip for the roofs; the stairs on them are not read either.
-      ctx.skip("roof-line-budget");
+      ctx.skip(roofs === "budget" ? "roof-line-budget" : roofs);
       return [];
     }
     return readStairs(ctx, roofs, arriving);

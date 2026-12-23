@@ -3,6 +3,7 @@
  * the raw describe JSON tucked into a <details>. Zero-dep — pure DOM/CSS strings,
  * no graph library.
  */
+import { adjacencyOmittedNote } from "../../site-shared/adjacency-note.js";
 import { escapeHtml } from "./escape.js";
 import type { SceneSummary } from "archlang";
 
@@ -56,17 +57,12 @@ function renderAccessGraph(facts: Facts): string {
   return `<div class="ag">${cols.join(`<div class="ag-arrow">→</div>`)}</div>`;
 }
 
-/** The note saying adjacency was left out (empty when every room has its list). */
-export function adjacencyOmittedNote(facts: Facts): string {
-  const rooms = facts.rooms ?? [];
-  const n = rooms.filter((r) => r.adjacent_omitted).length;
-  return n ? `adjacency left out for ${n} of ${rooms.length} room(s): the plan is too large to measure every pair` : "";
-}
+export { adjacencyOmittedNote };
 
 /** Render the whole Describe section into `el` (or an empty-state hint on errors). */
-export function renderDescribe(el: HTMLElement, facts: Facts, ok: boolean): void {
+export function renderDescribe(el: HTMLElement, facts: Facts, ok: boolean, whole: Facts = facts): void {
   if (ok) {
-    const omitted = adjacencyOmittedNote(facts);
+    const omitted = adjacencyOmittedNote(whole);
     el.innerHTML =
       (omitted ? `<p class="ag-note">${escapeHtml(omitted)}</p>` : "") +
       `<div class="ag-wrap">${renderAccessGraph(facts)}</div>` +

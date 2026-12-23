@@ -241,6 +241,26 @@ jobs:
         if: steps.npm.outputs.run == 'true' && matrix.name == 'playground'
         run: printf '%s-%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > playground/dist/deploy-id.txt
 
+      # Keep live VitePress pages on the first upload. A read error or a failed wait blocks
+      # the final upload. A first publish and an unchanged build need only the final step.
+      - name: Prepare the docs bridge
+        id: docs_bridge
+        if: steps.npm.outputs.run == 'true' && matrix.name == 'docs'
+        timeout-minutes: 4
+        run: node scripts/docs-bridge.mjs prepare ${{ matrix.url }} docs-site/.vitepress/dist "$RUNNER_TEMP/docs-bridge"
+
+      - name: Deploy live docs pages with both sets of scripts, stylesheets and fonts
+        if: steps.docs_bridge.outputs.bridge == 'true'
+        working-directory: docs-site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: wrangler deploy --assets "$RUNNER_TEMP/docs-bridge"
+
+      - name: Wait for the docs bridge to reach the edge
+        if: steps.docs_bridge.outputs.bridge == 'true'
+        run: node scripts/docs-bridge.mjs settle ${{ matrix.url }} docs-site/.vitepress/dist
+
       # Uploads the asset directory named by ${{ matrix.dir }}/wrangler.jsonc and
       # attaches/keeps its custom domain. The playground marker changes on every attempt.
       - name: Deploy to Cloudflare
@@ -261,6 +281,11 @@ jobs:
         # The same zero-dependency script as the playground. Log the page and each script attempt
         # from this runner, including transient failures that pass on retry.
         run: node scripts/smoke.mjs --site ${{ matrix.name }} --base ${{ matrix.url }}
+
+      # Smoke still starts immediately. An old page with working scripts can pass it.
+      - name: Verify the final docs pages reached the edge
+        if: steps.npm.outputs.run == 'true' && matrix.name == 'docs'
+        run: node scripts/docs-bridge.mjs arrived ${{ matrix.url }} docs-site/.vitepress/dist
 
       - name: Ping IndexNow (never fails the deploy)
         if: steps.npm.outputs.run == 'true'

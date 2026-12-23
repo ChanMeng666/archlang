@@ -190,7 +190,11 @@ export type LintSkipReason =
   | "roof-conflict-budget"
   /** A curved wall crosses the space in front of a sink, basin or WC, so which side of it a fixed piece
    *  near that front stands on is not measured (`W_FURN_CLEARANCE`, RM9.438): that piece is not judged. */
-  | "curved-front-wall";
+  | "curved-front-wall"
+  /** The step-metered rules spent what one `lint()` run may over the storeys of a plan
+   *  (`MAX_LINT_PLAN_STEPS`, `src/lint/plan-steps.ts`): what the rule had not yet read on the storey is not
+   *  judged. Each rule it stopped has an entry of its own, which names the rule's `codes`. */
+  | "plan-budget";
 
 /** What each family checks, as the human coverage line names it. */
 export const FAMILY_NOUN: Readonly<Record<LintFamily, string>> = {
@@ -266,6 +270,8 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
     "a stair arrives under a roof outline with no planes, which keeps the roof of the storeys below from it, so the headroom over it is not measured",
   "roof-conflict-budget": "too many roof faces or pairs to compare on this storey",
   "curved-front-wall": "a curved wall crosses the space in front of a sink, basin or WC",
+  "plan-budget":
+    "the plan's storeys together take more steps to check than one run may, so what was not yet read there is not judged",
 };
 
 /**
@@ -313,6 +319,9 @@ export interface LintCoverageSkip {
   reason: LintSkipReason;
   /** {@link SKIP_WHY} for the reason, or {@link ENCLOSURE_CAP_WHY} for the cap that tripped. */
   why: string;
+  /** For a `plan-budget` skip, the codes the stopped rule raises: what the storeys listed were not
+   *  fully judged on. */
+  codes?: string[];
   /** For an `enclosure-budget` skip, the cap that tripped (the machine field). */
   cap?: EnclosureBudgetCap;
   /** The rooms, named as a person would (label, else id); absent for a plan-level skip. */
@@ -361,7 +370,7 @@ export interface LintCoverage {
  * one of its rules filed a plan-level skip on every storey.
  */
 export function foldCoverage(
-  rules: readonly { name: string; family: LintFamily }[],
+  rules: readonly { name: string; family: LintFamily; codes?: readonly string[] }[],
   notes: readonly SkipNote[],
   unclassified: readonly LintUnclassifiedRoom[],
   storeys: number,
@@ -377,13 +386,16 @@ export function foldCoverage(
     const planLevels = new Map<string, Set<number>>();
     const planRuns = new Set<string>();
     for (const n of mine) {
-      const key = n.room ? `${n.reason}|room|${n.level ?? ""}` : `${n.reason}|plan|${n.cap ?? ""}`;
+      // The plan's total can stop several rules of a family, on different storeys: one entry each.
+      const whole = n.reason === "plan-budget";
+      const key = n.room ? `${n.reason}|room|${n.level ?? ""}` : `${n.reason}|plan|${whole ? n.rule : (n.cap ?? "")}`;
       let g = groups.get(key);
       if (!g) {
         g = {
           reason: n.reason,
           why: n.cap ? ENCLOSURE_CAP_WHY[n.cap] : SKIP_WHY[n.reason],
           ...(n.cap ? { cap: n.cap } : {}),
+          ...(whole ? { codes: [...(rules.find((r) => r.name === n.rule)?.codes ?? [])] } : {}),
           ...(n.room ? { rooms: [], roomIds: [] } : {}),
           ...(n.room && n.level !== undefined ? { level: n.level } : {}),
         };
@@ -438,7 +450,8 @@ export function coverageLine(c: LintCoverage): string | null {
       const lv = s.levels ?? (s.level !== undefined ? [s.level] : []);
       const on = lv.length > 0 ? ` on level${lv.length === 1 ? "" : "s"} ${andList(lv.map(String))}` : "";
       const rooms = s.rooms ? ` for ${quotedList(s.rooms)}` : "";
-      parts.push(`${FAMILY_NOUN[f.family]}${rooms}${on} (${s.why})`);
+      const codes = s.codes?.length ? ` ${andList(s.codes)}` : "";
+      parts.push(`${FAMILY_NOUN[f.family]}${codes}${rooms}${on} (${s.why})`);
     }
   }
   if (noUses.length > 0 && c.unclassifiedRooms.length > 0) {
