@@ -63,7 +63,7 @@ import {
 } from "../src/overlays/woflv-table.js";
 import { primBBox } from "../src/label-placement.js";
 import { memoScene } from "../src/scene-memo.js";
-import { type SheetText, sheetText } from "../src/sheet-text.js";
+import { MAX_SHEET_WORD, type SheetText, sheetText } from "../src/sheet-text.js";
 import { charsIn, clip, COL_NAME } from "../src/sheet-tables.js";
 import { dxfDeclaredLayers } from "./helpers/dxf.js";
 import { woflvLawRows } from "./helpers/woflv-law.js";
@@ -75,6 +75,7 @@ const RAISED = GABLE.replace("eaves 600 ceiling 500", "eaves 1000 ceiling 1000")
 const ON = { overlays: ["woflv"] } as const;
 const PAPER = (src: string) => src.replace("  units mm\n", "  units mm\n  paper A4 landscape\n  scale 1:50\n");
 const TABLES = (src: string) => src.replace("  units mm\n", "  units mm\n  schedule rooms\n  legend\n");
+const BOW = "  wall id=bow partition thickness 200 { (2000,2000) arc (4000,2000) radius 1000 cw }";
 
 const pagesOf = (r: CompileResult): { svg: string; scene: Scene; level?: number }[] =>
   r.pages ? r.pages.map((p) => ({ svg: p.svg, scene: p.scene, level: p.level })) : [{ svg: r.svg, scene: r.scene! }];
@@ -450,9 +451,9 @@ suite("placement, rooms left out, and the plan's own words", () => {
   it("explains why a curved partition withholds every band, without inventing a counted area", () => {
     // The open semicircle and its two square caps lie wholly in the 12 m² full-height strip.
     // Its footprint is π (1.1² − 0.9²) / 2 + 2 × 0.1 × 0.2 m², leaving 23.33 m² net.
-    const src = GABLE.replace("  room id=attic", "  wall id=bow partition thickness 200 { (2000,2000) arc (4000,2000) radius 1000 cw }\n  room id=attic");
+    const src = GABLE.replace("  room id=attic", `${BOW}\n  room id=attic`);
     const d = describe(src, { facts: ["woflv"] });
-    expect(d.rooms![0]!.net_area_m2).toBe(23.33);
+    expect(d.rooms[0]!.net_area_m2).toBe(23.33);
     expect(d.woflv!.rooms).toEqual([{ id: "attic", withheld: "coverage", withheld_by: ["curved-wall"] }]);
     expect(d.woflv!.totals).toEqual({});
     expect(svgTexts(compile(src, ON).svg).slice(6)).toEqual([
@@ -461,6 +462,42 @@ suite("placement, rooms left out, and the plan's own words", () => {
       "(a) headroom measurement cannot subtract a nearby curved wall from the height bands",
       WOFLV_NOTES.rooms,
     ]);
+  });
+
+  it("distinguishes touching the curved band from crossing it in either sweep direction", () => {
+    for (const wall of [BOW, BOW.replace(" cw", " ccw")]) {
+      const src = GABLE.replace("  room id=attic", `${wall}\n  room id=attic`).replace(
+        "at (-100,-100) size 6200x4200",
+        "at (0,0) size 1900x4000",
+      );
+      const touch = svgTexts(compile(src, ON).svg);
+      expect(touch.slice(6, 11)).toEqual(["Attic", "1.60", "4.00", "2.00", "3.60"]);
+      expect(touch).not.toContain(WOFLV_NOTES.curvedWall);
+      const cross = svgTexts(compile(src.replace("1900x", "1901x"), ON).svg);
+      expect(cross.slice(6, 11)).toEqual(["Attic", "(a)", "(a)", "(a)", "(a)"]);
+      expect(cross).toContain(WOFLV_NOTES.curvedWall);
+    }
+  });
+
+  it("separates curved walls from other coverage failures and explains each marker once", () => {
+    const src = GABLE.replace(
+      '  room id=attic at (-100,-100) size 6200x4200 label "Attic" uses bedroom',
+      `${BOW}
+  room id=a at (0,0) size 3000x4000 label "A" uses bedroom
+  room id=b at (3000,0) size 1500x4000 label "B" uses bedroom
+  room id=c circle at (5200,2000) radius 500 label "C" uses bedroom`,
+    );
+    const on = compile(src, ON);
+    expect(svgTexts(on.svg).slice(6)).toEqual([
+      ...["A", "(a)", "(a)", "(a)", "(a)"],
+      ...["B", "(a)", "(a)", "(a)", "(a)"],
+      ...["C", "(c)", "(c)", "(c)", "(c)"],
+      ...["TOTAL", "(t)", "(t)", "(t)", "(t)"],
+      WOFLV_NOTES.coverage,
+      WOFLV_NOTES.curvedWall,
+      WOFLV_NOTES.rooms,
+    ]);
+    expect(tableNodes(on.scene!).length).toBeLessThanOrEqual(woflvTableUnits(3, 3));
   });
 
   it("a round room under a lining, which the measurement leaves out: its row prints (c), every total (t); nothing else is said", () => {
@@ -507,7 +544,14 @@ suite("placement, rooms left out, and the plan's own words", () => {
 
   it("uses the plan's WoFlV caption and four headings only with the overlay on", () => {
     const plain = PAPER(TABLES(GABLE));
-    const src = plain.replace("  wall id=shell", '  sheet text { woflv_areas "LIVING AREA" woflv_from_2 "HIGH" woflv_1_to_2 "MID" woflv_under_1 "LOW" woflv_counted "COUNTED" }\n  wall id=shell');
+    const src = plain.replace(
+      "  wall id=shell",
+      `  sheet text {
+    woflv_areas "LIVING AREA"
+    woflv_from_2 "HIGH" woflv_1_to_2 "MID" woflv_under_1 "LOW" woflv_counted "COUNTED"
+  }
+  wall id=shell`,
+    );
     const off = compile(src);
     expect(off.errors).toEqual([]);
     expect(off.svg).toBe(compile(plain).svg);
@@ -518,6 +562,42 @@ suite("placement, rooms left out, and the plan's own words", () => {
       ...["TOTAL", "12.00", "8.00", "4.00", "16.00"],
     ]);
     expect(groups(on.svg).get("A-ANNO")).toBe(groups(off.svg).get("A-ANNO"));
+  });
+
+  it("prints exactly the original page for explicit English defaults", () => {
+    const src = GABLE.replace(
+      "  units mm",
+      `  units mm
+  sheet text {
+    woflv_areas "WoFlV AREAS (m²)"
+    woflv_from_2 "FROM 2 m" woflv_1_to_2 "1–2 m" woflv_under_1 "UNDER 1 m" woflv_counted "COUNTED (WoFlV)"
+  }`,
+    );
+    expect(compile(src, ON).svg).toBe(compile(GABLE, ON).svg);
+  });
+
+  it("keeps maximum-length square characters inside the frame and each column", () => {
+    const word = "表".repeat(MAX_SHEET_WORD);
+    const src = GABLE.replace(
+      "  units mm",
+      `  units mm
+  sheet text {
+    woflv_areas "${word}" woflv_from_2 "${word}" woflv_1_to_2 "${word}"
+    woflv_under_1 "${word}" woflv_counted "${word}"
+  }`,
+    );
+    const table = tableNodes(compile(src, ON).scene!);
+    const box = boxOf(table);
+    const rules = table.flatMap(({ prim: p }) => (p.t === "line" && p.a.x === p.b.x ? [p.a.x] : []));
+    const words = table.flatMap(({ prim: p }) => (p.t === "text" && p.value === word ? [p] : []));
+    expect(rules).toHaveLength(4);
+    expect(words).toHaveLength(5);
+    const title = words[0]!;
+    expect(title.at.x + MAX_SHEET_WORD * title.size).toBeLessThan(box.x1);
+    for (const [i, heading] of words.slice(1).entries()) {
+      expect(heading.at.x - MAX_SHEET_WORD * heading.size).toBeGreaterThan(rules[i]!);
+      expect(heading.at.x).toBeLessThan(rules[i + 1] ?? box.x1);
+    }
   });
 
   it("the plan's `sheet text`: its NAME and TOTAL words and its decimal comma", () => {
@@ -849,6 +929,18 @@ suite("storeys", () => {
         [room.bands!.from_2_m2, room.bands!.from_1_to_2_m2, room.bands!.under_1_m2].map((x) => x.toFixed(2)),
       );
     }
+  });
+
+  it("shares an overridden caption across storeys but keeps the arc note on the affected page", () => {
+    const src = TWO.replace("  units mm", '  units mm\n  sheet text { woflv_areas "FLOOR & AREA" }').replace(
+      "    room id=attic",
+      `${BOW}\n    room id=attic`,
+    );
+    const pages = compile(src, ON).pages!.map((p) => svgTexts(p.svg));
+    expect(pages).toHaveLength(2);
+    for (const page of pages) expect(page.slice(0, 6)).toEqual(["FLOOR &amp; AREA", "NAME", ...WOFLV_HEADINGS]);
+    expect(pages[0]).not.toContain(WOFLV_NOTES.curvedWall);
+    expect(pages[1]).toContain(WOFLV_NOTES.curvedWall);
   });
 
   it("no table where no lining reaches a room: the drawing is the drawing without the option", () => {

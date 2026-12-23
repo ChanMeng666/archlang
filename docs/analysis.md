@@ -1610,11 +1610,17 @@ archlang describe attic.arch --facts woflv --json --select woflv
 `compile(src, { overlays: ["woflv"] })` — `archlang compile attic.arch --overlay woflv` — prints these
 figures on each storey's page as a separate table, **WoFlV AREAS (m²)**, at the end of the table row:
 a row per room (named as the ROOM SCHEDULE names it), the columns **NAME**, **FROM 2 m**, **1–2 m**,
-**UNDER 1 m** and **COUNTED (WoFlV)**, and the storey's **TOTAL**; NAME, TOTAL and the decimal mark are
-the plan's `sheet text` words. It prints the `woflv` fact and computes nothing of its own: a figure the
-fact withholds prints as a marker, `(u)` use, `(d)` deduction, `(c)` coverage, `(b)` the step budget,
-and in the TOTAL row `(o)` overlap, `(b)` budget or `(t)` a withheld room, and a footnote line under the
-table says what each marker it uses means. A storey prints the table when a lining reaches one of its
+**UNDER 1 m** and **COUNTED (WoFlV)**, and the storey's **TOTAL**. The plan's
+[`sheet text`](language-reference.md#sheet-text) can replace the caption, every heading, TOTAL and
+the decimal mark. The figures come directly from the `woflv` fact.
+
+Each withheld figure has a marker and a footnote. In a room row, `(u)` means use, `(d)` deduction,
+`(c)` incomplete coverage and `(b)` the step budget. For `coverage` with reason `curved-wall`, the row
+uses `(a)` because the headroom measurement cannot subtract a nearby curved wall from the height bands.
+The room can still have a net area. In the TOTAL row, `(o)` means overlap, `(b)` the step budget and
+`(t)` a withheld room.
+
+A storey prints the table when a lining reaches one of its
 rooms, a room the measurement leaves out (a round room, `(c)`) included; a storey with no lining over
 any room prints none. An `unlined` room's row prints `(c)` in every column, and a storey with no room
 under a lining but `unlined` ones prints no table.
