@@ -11,11 +11,19 @@
  * Counts, never time.
  */
 
-let tally: { steps: number } | undefined;
+let tally: { steps: number; limit?: number } | undefined;
+
+/** Unwinds {@link countAnalysisWithin}'s `fn` once its tally is past the limit; caught there, by
+ *  identity of the tally, so no caller ever sees it. */
+class AnalysisLimitSignal {
+  constructor(readonly tally: object) {}
+}
 
 /** Add `steps` a metered analysis spent to the running tally, if one is open. */
 export function noteAnalysisSteps(steps: number): void {
-  if (tally) tally.steps += steps;
+  if (!tally) return;
+  tally.steps += steps;
+  if (tally.limit !== undefined && tally.steps > tally.limit) throw new AnalysisLimitSignal(tally);
 }
 
 /** Run `fn`, and count the analysis steps noted while it ran (an enclosing tally counts them too). */
@@ -25,6 +33,31 @@ export function countAnalysisSteps<T>(fn: () => T): { value: T; steps: number } 
   tally = t;
   try {
     return { value: fn(), steps: t.steps };
+  } finally {
+    tally = outer;
+    if (outer) outer.steps += t.steps;
+  }
+}
+
+/**
+ * {@link countAnalysisSteps}, stopped at the first note that takes the count past `limit`:
+ * `stopped` then, with the steps noted so far, that note's included. A metered analysis notes when
+ * it ends, so what runs past the limit is at most the one that crossed it (a storey's, itself under
+ * the evaluator's budget) and the unmetered work before it. An outer limit is not read while `fn`
+ * runs: the one caller, `reroll()`'s baseline, nests none.
+ */
+export function countAnalysisWithin<T>(
+  limit: number,
+  fn: () => T,
+): { value: T; steps: number; stopped: false } | { steps: number; stopped: true } {
+  const outer = tally;
+  const t = { steps: 0, limit };
+  tally = t;
+  try {
+    return { value: fn(), steps: t.steps, stopped: false };
+  } catch (e) {
+    if (e instanceof AnalysisLimitSignal && e.tally === t) return { steps: t.steps, stopped: true };
+    throw e;
   } finally {
     tally = outer;
     if (outer) outer.steps += t.steps;
