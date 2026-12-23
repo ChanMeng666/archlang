@@ -5727,15 +5727,13 @@ ArchLang that we know of, also as [`community.json`](https://archlang.uk/communi
 independent projects by other people. ArchLang's maintainers have not reviewed them, listing is not an
 endorsement, and none of them is a compliance check.
 
-A community entry is listed in one of two tiers:
+Both community tiers require an OSI-approved licence or `CC0-1.0`.
 
-- **package**: published on npm under an OSI-approved licence. Any ArchLang imports use the package
-  root or a documented subpath export. Its README says that the package is independent of ArchLang
-  and that ArchLang's maintainers have not reviewed it; for rules or standards, also that it does not
-  check compliance.
-- **tool**: a public source repository under an OSI-approved licence that reads or writes ArchLang
-  plans or their exports, whether or not it is also on npm. The list itself carries the independence
-  and no-compliance marking.
+- **package**: published on npm. Any ArchLang imports use the package root or a documented subpath
+  export. Its README says that the package is independent of ArchLang and that ArchLang's maintainers
+  have not reviewed it. For rules or standards, it also says that the package does not check compliance.
+- **tool**: reads or writes ArchLang plans or their exports and has a public source repository,
+  whether or not it is also on npm. The list itself carries the independence and no-compliance marking.
 
 A new entry comes with one picture of what it produces, or names an example we can run to make one; an
 entry without a picture is listed as having none.
