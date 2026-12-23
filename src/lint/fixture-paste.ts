@@ -75,13 +75,17 @@ const SLIDE_STEPS = 8;
  * `hint-budget` coverage skip.
  */
 export const MAX_SLIDES = 256;
+/** The slid positions the clearance sets (`withClearances`, `src/lint/defining.ts`) may measure, as
+ *  {@link MAX_SLIDES} and apart from it. Past it, no coverage skip is filed. */
+export const MAX_CLEARANCE_SLIDES = 64;
 /** Keyed by the run's own work counters, which every storey's context and every copy of one share. */
-const SLIDES = new WeakMap<object, { used: number }>();
-function takeSlide(ctx: LintContext): boolean {
-  const run = SLIDES.get(ctx.work) ?? { used: 0 };
+const SLIDES = new WeakMap<object, { main: number; own: number }>();
+function takeSlide(ctx: LintContext, own: boolean): boolean {
+  const run = SLIDES.get(ctx.work) ?? { main: 0, own: 0 };
   SLIDES.set(ctx.work, run);
-  if (run.used === MAX_SLIDES) ctx.skip("hint-budget");
-  return run.used++ < MAX_SLIDES;
+  if (own) return run.own++ < MAX_CLEARANCE_SLIDES;
+  if (run.main === MAX_SLIDES) ctx.skip("hint-budget");
+  return run.main++ < MAX_SLIDES;
 }
 
 /** The anchors tried on each edge: the edge's middle, then its two corners. */
@@ -123,6 +127,7 @@ interface WallFacts {
   /** How far in front of the piece's middle the nearest wall stands (`Infinity`: none in its strip). */
   ahead?: number | "curved";
   backed?: ReturnType<typeof wallBackedEdges>;
+  misturned?: boolean;
 }
 const WALL_FACTS = new WeakMap<readonly WallSegment[], WeakMap<FrontOf, WallFacts>>();
 function wallFacts(ctx: LintContext, f: FrontOf): WallFacts {
@@ -166,9 +171,15 @@ function backedOf(ctx: LintContext, p: FrontOf): ReturnType<typeof wallBackedEdg
 /** Whether a piece stands at a wall that its back is not on (`W_FIXTURE_BACK_TO_ROOM`): the turn it
  *  states, or leaves at 0, is not the one it is meant to have. One at no wall states its own turn. */
 function misturned(ctx: LintContext, p: FrontOf): boolean {
-  if (!orientationMatters(p.category)) return false; // a shower has no back to turn
-  const backed = backedOf(ctx, p);
-  return backed[backEdgeOfDeg(p.rotate)] === null && Object.values(backed).some((wall) => wall !== null);
+  const facts = wallFacts(ctx, p);
+  if (facts.misturned === undefined) {
+    const backed = orientationMatters(p.category) ? backedOf(ctx, p) : null; // a shower has no back to turn
+    facts.misturned =
+      backed !== null &&
+      backed[backEdgeOfDeg(p.rotate)] === null &&
+      Object.values(backed).some((wall) => wall !== null);
+  }
+  return facts.misturned;
 }
 
 /** Whether `g` stands along a wall at the side of `f` with its own back on none: a run down that wall
@@ -241,29 +252,95 @@ function facesUpright(f: FrontOf): boolean {
 }
 
 /**
- * The pieces of `near` that stand at the middle of the front of `f` as one obstruction: stretches
- * that touch (1 mm, as {@link rectsOverlap}) are read together, so two worktops butted at the middle
- * block as one of their joint length does. A person on a WC cannot move aside, so a stretch that ends
- * on the pan's centreline counts. At a sink or basin it must pass the middle: up to there, half the
- * front is free to stand at.
+ * The middle of the front of `f`, and the least a stretch must reach on each side to cover it. A
+ * person on a WC cannot move aside, so a stretch that ends on the pan's centreline counts. At a sink
+ * or basin it must pass the middle: up to there, half the front is free to stand at.
  */
-function acrossMiddle<T extends FrontOf>(f: FrontOf, near: readonly Near<T>[]): T[] {
+function middleOf(f: FrontOf): { mid: number; from: number; to: number } {
   const mid = facesUpright(f) ? f.at.x + f.size.w / 2 : f.at.y + f.size.h / 2;
   const touch = isWc(f.category) ? VERTEX_EPS : -VERTEX_EPS;
-  let hi = -Infinity;
-  let run: Near<T>[] = [];
-  let lo = Infinity;
-  const covers = () => mid > lo - touch && mid < hi + touch;
-  for (const n of [...near].sort((a, b) => a.lo - b.lo)) {
-    if (n.lo > hi + 1) {
-      if (covers()) break;
-      run = [];
-      lo = n.lo;
-    }
-    run.push(n);
-    hi = Math.max(hi, n.hi);
+  return { mid, from: mid + touch, to: mid - touch };
+}
+
+/** How far the pieces near one front reach towards its middle from each side: `hi` is the furthest
+ *  end of a piece that begins before the middle, `lo` the nearest start of one that ends after it. */
+interface Reach {
+  hi: number;
+  lo: number;
+}
+
+const reachOf = (near: readonly Near<FrontOf>[], { from, to }: { from: number; to: number }): Reach => {
+  const reach: Reach = { hi: -Infinity, lo: Infinity };
+  for (const n of near) {
+    if (n.lo < from) reach.hi = Math.max(reach.hi, n.hi);
+    if (n.hi > to) reach.lo = Math.min(reach.lo, n.lo);
   }
-  return covers() ? run.filter((n) => n.lo <= mid + 1 && n.hi >= mid - 1).map((n) => n.piece) : [];
+  return reach;
+};
+
+/** Whether the two sides meet: stretches that touch (1 mm, as {@link rectsOverlap}) are read together,
+ *  so two worktops butted at the middle block as one of their joint length does. */
+const meets = ({ hi, lo }: Reach): boolean => lo <= hi + 1;
+
+/** Whether a piece stands at the middle, to the same 1 mm: one that does is part of what covers it. */
+const atMiddle = (n: Near<FrontOf>, mid: number): boolean => n.lo <= mid + 1 && n.hi >= mid - 1;
+
+/** The pieces of `near` that together cover the middle of the front of `f`. */
+function acrossMiddle<T extends FrontOf>(f: FrontOf, near: readonly Near<T>[]): T[] {
+  const middle = middleOf(f);
+  return meets(reachOf(near, middle)) ? near.filter((n) => atMiddle(n, middle.mid)).map((n) => n.piece) : [];
+}
+
+/** What stands near one front before a piece is proposed there, worked out once per front and
+ *  furniture list. Each side keeps its two furthest pieces, so the reach without any one of them is
+ *  read off, not measured again: {@link placementClear} asks for every position of a moved piece. */
+interface Standing {
+  hi: Near<FrontOf>[];
+  lo: Near<FrontOf>[];
+}
+const STANDING = new WeakMap<readonly RFurniture[], WeakMap<FrontOf, Standing>>();
+function standingBefore(ctx: LintContext, f: RFurniture, clear: number): Standing {
+  let byFront = STANDING.get(ctx.furniture);
+  if (byFront === undefined) {
+    byFront = new WeakMap();
+    STANDING.set(ctx.furniture, byFront);
+  }
+  let s = byFront.get(f);
+  if (s === undefined) {
+    s = { hi: [], lo: [] };
+    const { from, to } = middleOf(f);
+    for (const g of ctx.furniture) {
+      const how = g !== f && inFront(ctx, f, clear, g);
+      if (typeof how === "boolean") continue;
+      if (how.lo < from) s.hi = [...s.hi, how].sort((a, b) => b.hi - a.hi).slice(0, 2);
+      if (how.hi > to) s.lo = [...s.lo, how].sort((a, b) => a.lo - b.lo).slice(0, 2);
+    }
+    byFront.set(f, s);
+  }
+  return s;
+}
+
+/** Whether a piece proposed at `n` near the front of `f` covers its middle, alone or with what stands
+ *  there already but for `self`, the piece being moved. */
+function closesFront(ctx: LintContext, f: RFurniture, clear: number, n: Near<FrontOf>, self?: RFurniture): boolean {
+  const middle = middleOf(f);
+  if (!atMiddle(n, middle.mid)) return false;
+  const { hi, lo } = standingBefore(ctx, f, clear);
+  const stays = (m: Near<FrontOf>) => m.piece !== self;
+  return meets(reachOf([n, ...[hi.find(stays), lo.find(stays)].filter((m) => m !== undefined)], middle));
+}
+
+/** Whether `piece`, proposed where it stands, would be among the {@link frontBlockers} of `f` once
+ *  `self`, the piece being moved, has left. */
+export function blocksFrontAt(
+  ctx: LintContext,
+  f: RFurniture,
+  clear: number,
+  piece: FrontOf,
+  self?: RFurniture,
+): boolean {
+  const how = inFront(ctx, f, clear, piece);
+  return typeof how === "boolean" ? how : closesFront(ctx, f, clear, how, self);
 }
 
 /** The pieces among `others` that block the front of `f`, `clear` deep, in the order given. */
@@ -326,11 +403,7 @@ export function placementClear(
   }
   for (const f of others) {
     const c = frontClearanceMm(f.category);
-    const how = c > 0 && inFront(ctx, f, c, piece);
-    if (how === true) return false;
-    // A fixed piece near that front blocks it alone, or closes it with what already stands there.
-    if (how !== false && frontBlockers<FrontOf>(ctx, f, c, [...others.filter((o) => o !== f), piece]).includes(piece))
-      return false;
+    if (c > 0 && blocksFrontAt(ctx, f, c, piece, self)) return false;
   }
   // The clearance family (PS2.11a/b/e, PS2.46): a WC's sides, a piece beside a WC, a tall unit or a
   // hob over a window, a hob with a tall unit beside it.
@@ -366,7 +439,8 @@ export type PasteFailure =
  * `along`/`depth` are the catalogued footprint, and the statement quotes them as they are; the
  * geometry is checked at the size the resolver will actually draw (snapped to the plan grid),
  * and a grid so coarse that it snaps the footprint away quotes nothing. With `zone`, the piece also
- * keeps every WC's access zone in the room clear, both ways (card CV-F1, `wcZoneClear`).
+ * keeps every WC's access zone in the room clear, both ways (card CV-F1, `wcZoneClear`). `own` counts
+ * its slid positions out of the clearance sets' allowance ({@link MAX_CLEARANCE_SLIDES}).
  */
 export function pasteFixture(
   ctx: LintContext,
@@ -375,6 +449,7 @@ export function pasteFixture(
   along: number,
   depth: number,
   zone = false,
+  own = false,
 ): { stmt: string; rect: BBox; rotate: number } | { failure: PasteFailure } {
   const g = ctx.ir.grid;
   const snap = (v: number) => (g > 0 ? Math.round(v / g) * g : v);
@@ -460,7 +535,7 @@ export function pasteFixture(
           const back = lineBack(line, edge, start, start + span);
           const stands = across ? (edge === "top" ? at.y : at.y + at.h) : edge === "left" ? at.x : at.x + at.w;
           if (back === null || Math.abs(back - stands) > VERTEX_EPS) continue;
-          if (!takeSlide(ctx)) return { failure: "unverified" };
+          if (!takeSlide(ctx, own)) return { failure: "unverified" };
           if (!fits(at, edge)) continue;
           const offset = start + span / 2 - (across ? rect.x : rect.y);
           return {

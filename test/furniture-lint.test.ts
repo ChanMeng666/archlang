@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { lintCodes as codes } from "./helpers/diag.js";
 import { describe, expect, it } from "vitest";
 import { buildLintContext } from "../src/lint/context.js";
-import { MAX_SLIDES, pasteFixture, placementClear } from "../src/lint/fixture-paste.js";
+import { MAX_SLIDES, blocksFrontAt, frontBlockers, pasteFixture, placementClear } from "../src/lint/fixture-paste.js";
 import { furnClearance } from "../src/lint/rules/furniture.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
@@ -907,6 +907,66 @@ describe("sanitary fixtures and worktops nobody can get past (RM9.438)", () => {
     );
     const ctx = buildLintContext(ir!, DEFAULT_RULESET, []);
     expect(placementClear(ctx, { x: 1000, y: 100, w: 400, h: 600 }, "kitchen_sink", 0)).toBe(false);
+  });
+
+  it("judges a proposed piece as the finished plan would, whatever stands there and whichever moves", () => {
+    // A fixed sequence: spans on a 1 mm lattice round the middle, x 1200, so seams and tolerances occur.
+    let seed = 7;
+    const next = (n: number) => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % n;
+    };
+    const spots = [-601, -600, -599, -300, -2, -1, 0, 1, 2, 300, 599, 600, 601];
+    const seen = { clear: 0, refused: 0 };
+    for (let t = 0; t < 400; t++) {
+      const piece = () => ({
+        x: 1200 + spots[next(spots.length)]!,
+        w: [1, 300, 600][next(3)]!,
+        y: 750 + next(4) * 100,
+      });
+      const standing = Array.from({ length: next(5) }, piece);
+      const moved = piece();
+      const fixture = next(2) === 0 ? wc : sink;
+      const put = (p: ReturnType<typeof piece>) => `furniture counter at (${p.x},${p.y}) size ${p.w}x600 rotate 180`;
+      const { ir } = resolvePlan(plan([fixture, ...standing.map(put), put(moved)].join("\n")));
+      const all = buildLintContext(ir!, DEFAULT_RULESET, []);
+      const self = all.furniture.at(-1)!;
+      // Read below placementClear, which refuses worktops that overlap one another first.
+      const [front] = all.furniture;
+      const clear = 450;
+      const blocks = frontBlockers(all, front!, clear, all.furniture.slice(1)).includes(self);
+      expect(blocksFrontAt(all, front!, clear, self, self), JSON.stringify({ standing, moved, fixture })).toBe(blocks);
+      seen[blocks ? "refused" : "clear"]++;
+    }
+    expect(Math.min(seen.clear, seen.refused)).toBeGreaterThan(50);
+  });
+
+  it("measures a front once, however many positions are then tried", () => {
+    // Fronts that all face the same worktop, and a shower tried 100 mm ahead of them, off the middle.
+    const reads = (fronts: number, tries: number): number => {
+      const src = plan(`${Array.from({ length: fronts }, () => sink).join("\n")}
+        furniture counter at (600,900) size 500x600 rotate 180`);
+      const ctx = buildLintContext(resolvePlan(src).ir!, DEFAULT_RULESET, []);
+      let count = 0;
+      for (const f of ctx.furniture) {
+        const at = f.at;
+        Object.defineProperty(f, "at", {
+          get: () => {
+            count++;
+            return at;
+          },
+        });
+      }
+      for (let i = 0; i < tries; i++)
+        expect(placementClear(ctx, { x: 1201, y: 800, w: 300 + i, h: 300 }, "shower", 0)).toBe(true);
+      return count;
+    };
+    // Each further try costs the same, and that cost follows the fronts.
+    const more = (fronts: number) => reads(fronts, 20) - reads(fronts, 10);
+    expect(reads(20, 30) - reads(20, 20)).toBe(more(20));
+    expect(more(40)).toBeLessThanOrEqual(2 * more(20));
+    // The first try of all measures each front against each piece once.
+    expect(reads(20, 1)).toBeLessThanOrEqual(8 * 21 * 21);
   });
 
   it("measures a counted number of slid positions in one run, and starts again in the next", () => {
