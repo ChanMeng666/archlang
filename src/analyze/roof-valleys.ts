@@ -23,12 +23,14 @@
  *    those lines ({@link RoofMeeting.cheeks}) the wing stands above the main roof, closing to nothing at the
  *    valley's foot;
  *  - the two linings meet in the same way at a valley of their own: in the strip the wing's wall centrelines
- *    run on in, the ceiling is the higher of the two. Where either roof has no lining, or the wing's is still
- *    the higher one at the main lining's top edge, both linings stay as declared.
+ *    run on in, the ceiling is the higher of the two, as far as the main lining goes on rising: to its ridge or the
+ *    near edge of its collar where the sides differ, to the main face's top edge where they are alike. A mono-pitch's lining, which rises too, ends where
+ *    it first runs under the main one. Where either roof has no lining, or the wing's is still the higher one where
+ *    the main lining stops rising or ends (the wall of a recess or a courtyard), both linings stay as declared.
  *
  * Wall dormers (card RM9.430) are read here too: {@link joinRoofs} gives a roof that has any as they leave it, wing or
  * no wing. {@link roofValleys} does not: its surfaces are the declared planes ended at the valleys, and a reader
- * outside the core finds the dormers on `RRoof.dormers`.
+ * outside the core finds the dormers on `RRoof.dormers` and asks {@link dormeredSurfaces} for the planes they leave.
  *
  * Step meter: a pair costs one box test; past it every ring pass is charged in reads
  * ({@link RING_READS_PER_STEP}) before it runs. A storey with fewer than two such roofs is charged nothing.
@@ -41,6 +43,7 @@ import { dormered, wayIn } from "../elements/roof-dormers.js";
 import { withStepMeter } from "../expr.js";
 import {
   clipHalfPlane,
+  clipToConvex,
   collinearOverlapLength,
   effectiveVertices,
   pointInPolygon,
@@ -99,6 +102,23 @@ const NOISE = 1e-6;
  * angle, have its ends rounded apart: a crossing that near an end is none.
  */
 const overlap = (a: readonly Point[], b: readonly Point[]): boolean => polygonsOverlap(a, b, REACH, true);
+
+/**
+ * Does `ring` stand over more than a {@link REACH} strip of the CONVEX `notch`? {@link overlap} reads crossings and
+ * corners, so a ring whose corners all lie within the tolerance of the notch's edges is none to it, though it may lie
+ * over the whole of it. The shared piece tells them apart: a strip w wide and l long has area w·l and an outline of
+ * 2·(w + l), so its area is less than its outline is long until w passes 2 mm.
+ */
+function covers(notch: readonly Point[], ring: readonly Point[]): boolean {
+  if (overlap(notch, ring)) return true;
+  const shared = clipToConvex(ring, notch, charge);
+  if (shared.length < 3) return false;
+  const outline = shared.reduce((n, p, i) => {
+    const q = shared[(i + 1) % shared.length]!;
+    return n + Math.hypot(q.x - p.x, q.y - p.y);
+  }, 0);
+  return Math.abs(polygonSignedArea2(shared)) / 2 > REACH * outline;
+}
 
 const dot = (a: Point, b: Point): number => a.x * b.x + a.y * b.y;
 const rounded = (p: Point): Point => ({ x: atDblDig(p.x), y: atDblDig(p.y) });
@@ -495,8 +515,42 @@ function liningTop(declared: readonly RRoofSurface[], mc: readonly RRoofSurface[
 }
 
 /**
+ * Where a wing's lining that rises along `e` first runs under the main one, if it comes out above it again before
+ * `far`: it ends there, for a mono-pitch steeper than a collar would else come through that collar inside the house.
+ * `Infinity` when it does not, and for a level strip (a gable's lining, an end collar).
+ */
+function firstUnder(main: readonly RRoofSurface[], strips: readonly Strip[], { e }: Found, far: number): number {
+  const rising = strips.filter((s) => grade(s.plane, e) > 1e-9);
+  if (rising.length === 0) return Infinity;
+  const t = (p: Point): number => dot(p, e);
+  const across = { x: -e.y, y: e.x };
+  let [first, last] = [Infinity, -Infinity];
+  for (const m of main) {
+    const plane = m.kind === "ceiling" ? planeOf(m) : undefined;
+    if (!plane) continue;
+    charge(rising.length * 8 * (m.ring.length + 4));
+    for (const s of rising) {
+      const part = [
+        (p: Point) => far - t(p),
+        (p: Point) => dot(p, across) - s.lo,
+        (p: Point) => s.hi - dot(p, across),
+      ].reduce((r, side) => clipHalfPlane(r, side), m.ring as Point[]);
+      if (part.length < 3 || Math.abs(polygonSignedArea2(part)) <= REACH) continue;
+      const above = part.map((p) => zAt(s.plane, p) - zAt(plane, p));
+      for (const [i, p] of part.entries()) if (above[i]! > NOISE) last = Math.max(last, t(p));
+      // Only a face that rises the same way as the wing is crossed in one line across.
+      const slip = { x: plane.gx - s.plane.gx, y: plane.gy - s.plane.gy };
+      if (Math.abs(dot(slip, across)) > 1e-9 || !(dot(slip, e) > 1e-9)) continue;
+      const [hi, lo] = [Math.max(...above), Math.min(...above)];
+      if (hi > NOISE && lo < -NOISE) first = Math.min(first, t(part[above.indexOf(hi)]!) + hi / dot(slip, e));
+    }
+  }
+  return last > first + NOISE ? first : Infinity;
+}
+
+/**
  * The two linings where the wing runs into the main roof: in the strip of the wing's wall centrelines, up to
- * the main lining's top edge ({@link liningTop}), the higher of the two; none where the main lining ends below the
+ * the main lining's top edge ({@link liningTop}) or the line a rising one ends in ({@link firstUnder}), the higher of the two; none where the main lining ends below the
  * wing's ({@link endsUnder}). The wing's lining runs on from its end over that strip; `declared` and `wing` are the
  * two roofs as declared, for another end of the same wing, or another wing, says nothing about this one.
  */
@@ -514,7 +568,7 @@ function linings(
   if (!mc.length || !wc.length) return undefined;
   charge([...mc, ...wc].reduce((n, s) => n + 8 * s.ring.length, 0));
   // At most three patches, their corners in the charge above.
-  const far = liningTop(declared, mc, found);
+  let far = liningTop(declared, mc, found);
   const across = { x: -e.y, y: e.x };
   const u = (p: Point): number => dot(p, across);
   const t = (p: Point): number => dot(p, e);
@@ -541,6 +595,7 @@ function linings(
       });
     }
   if (Math.abs(reach - (w1 - w0)) > NOISE * (1 + strips.length)) return undefined;
+  far = Math.min(far, firstUnder(main, strips, found, far));
   if (endsUnder(mc, strips, e, far)) return undefined;
   const cut: RRoofSurface[] = [];
   const more: RRoofSurface[] = [];
@@ -686,12 +741,12 @@ function meetRoofs(roofs: readonly RRoof[], walls: readonly RWall[]): RoofValley
   const alone = found.filter(
     (f) =>
       !roofs.some(
-        (r) => r !== f.meeting.main && r !== f.meeting.wing && r.ring.length >= 3 && overlap(f.notch, r.ring),
+        (r) => r !== f.meeting.main && r !== f.meeting.wing && r.ring.length >= 3 && covers(f.notch, r.ring),
       ) &&
-      !found.some((g) => g !== f && overlap(f.notch, g.notch)) &&
+      !found.some((g) => g !== f && covers(f.notch, g.notch)) &&
       ![f.meeting.main, f.meeting.wing].some((r) => {
         charge(8 * (r.dormers?.length ?? 0));
-        return r.dormers?.some((d) => overlap(f.notch, d.surfaces[0]!.ring)) === true;
+        return r.dormers?.some((d) => covers(f.notch, d.surfaces[0]!.ring)) === true;
       }),
   );
   for (const f of alone) {
@@ -745,4 +800,20 @@ export function roofValleys(ir: ResolvedPlan): RoofValleys {
     return meetRoofs(standingRoofs(ir), ir.walls);
   });
   return "signal" in r ? { meetings: [], surfaces: new Map(), budget: true } : r.value;
+}
+
+/**
+ * `surfaces`, a roof's own as declared or as {@link roofValleys} leaves them, as its wall dormers leave them: the main
+ * plane under each dormer notched, the main lining cut, then every dormer's own surfaces in written order. For a reader
+ * outside the core, which works out no notch of its own. The planes keep their places in the list, so an index into
+ * `surfaces`' exterior planes still finds one. It never throws: a roof without dormers gives `surfaces` back, one that
+ * exhausts a step meter of its own `undefined`.
+ */
+export function dormeredSurfaces(
+  r: RRoof,
+  surfaces: readonly RRoofSurface[] = r.surfaces ?? [],
+): RRoofSurface[] | undefined {
+  if (!r.dormers || !r.surfaces) return [...surfaces];
+  const out = withStepMeter(0, () => withDormers(r, surfaces));
+  return "signal" in out ? undefined : out.value;
 }

@@ -1191,7 +1191,7 @@ the key is absent. Lengths are whole millimetres, rounded as the messages round 
 | `low_units[]` | `W_FURNITURE_OVER_WINDOW` | the pieces standing against a `sill 0` window, with the same rows as `tall_units[]` (a cooking surface is not one; a long `island` is, measured on its whole outline, while `hobs[]` lists it with that window marked `under` when its hob plate stands in front of it); the key is absent when there are none |
 | `hobs[]` | `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP` | each cooking surface, and each long `island` (its drawn hob plate): per window band the hob reaches, `covered_mm`, `across_mm`, `off_face_mm` (the piece's side nearest the host, past the wall's face) and `under` (the rule's reading); `tall_unit_gap`, the nearest tall unit inside a side's landing |
 | `doorways[]` | `W_DOORWAY_BLOCKED`, `W_PATH_TOO_NARROW` | `width_mm`, `clear_width_mm` (the access graph's), `approach` (`need_mm`, `blocked_by` with the depth left from the wall's face); a cased opening wider than a doorway adds `stretch` (the longest clear stretch, against 1200 mm); `approach: null` with `unmeasured` (`garage`, `host`) when it is not read |
-| `furniture[]` | `W_FURN_CLEARANCE` | each piece of furniture (`id`, `category`, `room`) and `catalogue_front_mm`, the front clearance the catalogue lists for its category, read through the function the rule reads; the key is absent when the catalogue lists none, never `0`; the row list is absent when the storey has no furniture. It is what the catalogue lists: not a building standard, and not a finding that the piece fits. Nor does the rule say the space in front is free: `W_FURN_CLEARANCE` reports only another freestanding piece standing in that depth, never a fixture that needs a wall (a WC, basin, sink, counter, stove or fridge), a rug or other underlay, a wall or a door leaf, so no warning does not mean the space is clear. A declared `clear front` at least as deep takes the number's place: `W_FURN_CLEAR_FRONT` judges that piece, and the declared depth is in `describe().furniture[].clear` |
+| `furniture[]` | `W_FURN_CLEARANCE` | each piece of furniture (`id`, `category`, `room`) and `catalogue_front_mm`, the front clearance the catalogue lists for its category, read through the function the rule reads; the key is absent when the catalogue lists none, never `0`; the row list is absent when the storey has no furniture. It is what the catalogue lists: not a building standard, and not a finding that the piece fits. Nor does the rule say the space in front is free: `W_FURN_CLEARANCE` reports a freestanding piece standing in that depth and, in front of a kitchen sink, basin or WC, two kinds that need a wall: a washer, dryer, dishwasher, fridge or stove, and a sanitary fixture or worktop that leaves less than 330 mm at the middle of the front. It never reports a rug or other underlay, an overhead piece, a wall or a door leaf, so no warning does not mean the space is clear. A declared `clear front` at least as deep takes the number's place: `W_FURN_CLEAR_FRONT` judges that piece, and the declared depth is in `describe().furniture[].clear` |
 | `stairs[]` | `W_STAIR_NO_LANDING`, `W_STAIR_TOO_STEEP` | `run_mm`, `min_run_mm` (on a `dir up` flight of a plan that authors heights; on a block stair whose flights cannot hold the goings whole, their run once lengthened to hold them), and per landing this storey owes, `end` (`foot`, `head`, or `turn` for a landing between a block stair's flights, its shorter leg, on the stop the climb starts from), `need_mm`, `clear_mm` and `by` (a wall, a void, `no-floor`, `own-piece`, or `landing-end` where a landing between the flights simply stops); `null` past the stair rules' work budget |
 
 ```bash
@@ -1615,7 +1615,7 @@ of anything already there (a label pinned below the building). With it on, only 
 size, its background and the area-basis footer at the page's foot change (owner ruling RM-D251); the
 ROOM SCHEDULE, every other table and everything else is byte-identical. A table that would reach past
 the model range (±33,554,432 mm) is an `E_OUT_OF_RANGE` error, and nothing is drawn: move the plan nearer the origin,
-or compile it without the overlay. In DXF it sits on the layer `A-AREA-WOFL`, its
+or compile it without the overlay. In DXF the table sits on the layer `A-AREA-WOFL`, its
 entities and layer row numbered after every other, and in PDF it is drawn last (owner ruling RM-D241,
 as for the headroom lines). `describe()` and `lint()` never learn the option, and without it every
 output is byte-identical.
@@ -1887,7 +1887,11 @@ R311.7.2), `null` to turn it off. Only a library call sets another figure,
 `lint(source, { ruleset: { stairHeadroomMm: 1800 } })`: `archlang lint` takes a profile's figure and no other. Where
 the roof is below the limit everywhere inside the wall centrelines, no move under it helps: the message gives its
 greatest height there (a mono-pitch roof is higher still at its outer edge) and the hint asks for a higher roof
-instead, by the clauses that shape the surface that was read. With no declared lining those are the roof's `pitch`
+instead. Nor does one where the head runs across the slope and the roof is high enough over only part of its width:
+the hint then asks for a turn, so that the top step runs along the ridge, or for a higher roof. The turn is offered only
+where the run and its `void`, at their own length and climbing as the turned stair would, still stay under the roof with
+the head high enough (a stair written straight in the plan climbs up the page or to its left). A stair that runs along the
+slope already and has no such place is told to raise the roof too. The hint names the raise by the clauses that shape the surface that was read. With no declared lining those are the roof's `pitch`
 and `eaves`. A lining is shaped by its `ceiling`, its `slope` (the roof's `pitch` where it writes none) and its `flat`
 where it has one, never by `eaves`. One of them alone may not be enough: a `flat` must stay below the lining's peak, and
 a higher one does nothing for a head whose edge is under the slope. A lining must also stay under the roof's outer
@@ -1920,7 +1924,9 @@ wholly below this floor: the room then stands on that roof, as a top storey set 
 roof further down is not its ceiling. Two or more roofs of one storey that cover the room only together settle it
 too. At a valley there is no line.
 
-Beyond the line, `W_FLOOR_UNASSIGNED` counts the strip as assigned except where another roof covers it.
+Beyond the line, `W_FLOOR_UNASSIGNED` counts the strip as assigned except where another roof covers it. It also counts the
+floor beside a mono-pitch wing whose roof, run on to that line, stays less than 1000 mm above the floor; every other
+reading has that floor as a roof junction, about which nothing is said.
 Where the roofs of the room's own storey or of a storey between cover the whole strip, they settle it as they
 settle a room, however low they are. A roof over only part of it covers the floor it stands above and no more:
 where a dormer on the lower storey is itself below
@@ -1990,7 +1996,8 @@ none, and neither is the edge of a hole where the wall runs away from the line. 
 make a ring. Exterior walls that all lie on one straight line could not, as a lean-to's wall or a boundary wall
 could not, so when a whole gable is missing and the other, a straight one, is the only exterior wall left, there is no gap to
 report, with the roof or without it. With an exterior cross wall beside it, or short returns at its ends, the walls are not on
-one line, and the check warns. A wall that is not written leaves nothing behind that tells it from one left out on purpose. The
+one line, and the check warns, with two exceptions: a cross wall that lies along no room's edge stands for no
+storey's wall and is not read, and where the roof closes the ring the warning is dropped like any other. A wall that is not written leaves nothing behind that tells it from one left out on purpose. The
 attic of issue #1733 beside a wing, its gables 3940 mm long:
 
 | Exterior walls written | Warnings without the roof | With the roof |
@@ -2165,6 +2172,7 @@ label, as in every lint message. The reasons:
 | `stair-budget` | stair checks | measuring the storey's stairs against its doors, walls and furniture, or the walk between two flights, would pass the counted work limit, so the stair rule that asked does not judge them |
 | `roof-outline` | stair checks | a stair arrives under a roof with no planes (an eaves outline), of its storey or one between, that keeps a lower storey's roof from it: `W_STAIR_PAST_ROOF` and `W_STAIR_HEADROOM_LOW` do not judge it. `describe --facts stairs` and `--facts headroom` give the same reason |
 | `roof-conflict-budget` | enclosure checks | the step budget ran out while comparing roofs on this storey. Warnings already proved stand and the remaining pairs are unchecked |
+| `curved-front-wall` | furniture checks | a curved wall crosses the space in front of a sink, basin or WC, so a sanitary fixture or worktop near that front is not judged |
 | `curved-room-under-roof` | enclosure checks | a round room, or one with a curved edge, stands under the roof of a storey below that meets its floor: `W_ROOM_PAST_ROOF` does not measure how far past the line it goes |
 | `overlapping-roofs` | enclosure checks | two roofs of one storey below stand over the same floor of a room, so which of them is its ceiling is not known and `W_ROOM_PAST_ROOF` judges neither |
 | `roof-line-budget` | enclosure checks | reading the roofs of the storeys below against this floor, or the rooms against their lines, passed the step budget: `W_ROOM_PAST_ROOF` does not judge the rooms not yet read, `W_FLOOR_UNASSIGNED` nothing on the storey when the roofs themselves passed it, and `W_EXTERIOR_RING_OPEN` drops no warning; filed by the stair checks too, when the stairs under those roofs were not read |

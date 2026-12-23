@@ -136,7 +136,7 @@ export function pasteSet(ctx: LintContext, room: RRoom, items: readonly FurnishI
  * the {@link pasteSet} those hints quoted before, with a cooking surface quoted between two landing
  * worktops ({@link landingRun}) and, in a room with a WC, no piece quoted into its access zone
  * (`pasteFixture`'s `zone`). Tried after `main` is quoted, verified out of an allowance of its own
- * ({@link MAX_CLEARANCE_VERIFICATIONS}), so every set `main` quotes is still quoted and the run's
+ * ({@link MAX_CLEARANCE_VERIFICATIONS}, and `MAX_CLEARANCE_SLIDES` for its slid positions), so every set `main` quotes is still quoted and the run's
  * coverage is unchanged; kept only when it quotes every item with the word `main` quotes it with.
  * Otherwise `main`. Also tried when `main` was refused only because it leaves its hob without a
  * landing (`no-landing`, CV11's `W_HOB_NO_LANDING` reads furniture): the landed set is quoted in its
@@ -223,7 +223,7 @@ function pasteSetOf(
     let first: { footprint: { along: number; depth: number } | null; failure: PasteFailure } | null = null;
     let placed = false;
     for (const [w, fp] of itemWords(item).flatMap((w) => footprintsOf(item, w).map((fp) => [w, fp] as const))) {
-      const paste = pasteFixture(here, room, w, fp.along, fp.depth, zone);
+      const paste = pasteFixture(here, room, w, fp.along, fp.depth, zone, own);
       if ("stmt" in paste) {
         stmts.push(paste.stmt);
         rects.push({ ...paste.rect, rotate: paste.rotate });

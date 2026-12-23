@@ -285,9 +285,10 @@ function selectRing(n: RoofNode, id: string, ctx: ResolveCtx): RWall | null {
  * mono-pitch its direction (sloped-ceilings conventions C1–C10).
  *
  * On an axis-aligned rectangle a gable's two support lines are the faces parallel to
- * its ridge, which runs midway between them; a mono-pitch rises from the face opposite its side.
+ * its ridge, which runs where the two planes meet: midway between them unless a side has values of its own;
+ * a mono-pitch rises from the face opposite its side.
  * On the `overhang` form those faces are the bearing walls' outer faces (the outline inset by the
- * overhang) and the ceiling's are their inner faces (one wall thickness further in), so a longer
+ * overhang, or on its two gable ends by the `verge`) and the ceiling's are their inner faces (one wall thickness further in), so a longer
  * overhang moves no interior height; on `polygon` they are the outline's own edges, and a
  * `ceiling` is refused there, having no wall to stand on (an entrance canopy is exterior only).
  * The lining is parallel to the roof (vertical build-up) unless `slope` gives its own rise over run,
@@ -458,6 +459,10 @@ function planesOf(
   const eave: Pair = sided ? [sided.lo.eaves, sided.hi.eaves] : [eaves, eaves];
   const ss: Pair = sided ? [rise(sided.lo.pitch), rise(sided.hi.pitch)] : [s, s];
   const [f0, f1] = ay ? [face[1]!, face[3]!] : [face[0]!, face[2]!];
+  const repeated = (["eaves", "ceiling"] as const).filter(
+    (w) => sided && sided.lo[w] === sided.hi[w] && sl.sides!.some((d) => d[w]),
+  );
+  const again: Partial<RRoof> = repeated.length > 0 ? { _again: repeated } : {};
   if (sided) {
     const m = ridgeAt(f0, f1, eave, ss);
     if (!(m > f0 && m < f1))
@@ -547,7 +552,7 @@ function planesOf(
       const why = sidedLining(sided, sl, [i0, i1], [f0, f1], eave, ss, lin, flat);
       if (why) return diag(...why);
       sheet("ceiling", I, I, [sided.lo.ceiling!, sided.hi.ceiling!], lin ? [lin, lin] : ss, IN, flat);
-      return { surfaces: out };
+      return { surfaces: out, ...again };
     }
     if (h0 > eaves + s * t)
       return diag("E_ROOF_CEILING", "has a `ceiling` above the roof plane at the wall's inner face", sl.ceilingSpan);
@@ -586,7 +591,7 @@ function planesOf(
       out.push(...lining);
     } else sheet("ceiling", I, I, [h0, h0], [k, k], IN, flat);
   }
-  return n.edges ? { surfaces: out, edges: [...n.edges.words], hips } : { surfaces: out };
+  return n.edges ? { surfaces: out, edges: [...n.edges.words], hips } : { surfaces: out, ...again };
 }
 
 /** One value per side of a gable: the side at the smaller coordinate, then the other. */
@@ -890,6 +895,7 @@ function slopeOf(ctx: ParseCtx, node: RoofNode): RoofNode {
       t,
     );
   if (ctx.peek().line !== t.line) ctx.fail("`pitch <degrees>` follows on the roof's line");
+  strayVerge(ctx, node);
   ctx.eatKeyword("pitch");
   const at = ctx.peek().start;
   const slope: RoofSlope = {
@@ -1018,9 +1024,24 @@ function readDormers(ctx: ParseCtx, node: RoofNode): void {
 
 /** The roof's `status existing|demolish|new`: its last clause, on its line. */
 function statusOf(ctx: ParseCtx, node: RoofNode): RoofNode {
+  strayVerge(ctx, node);
   if (!isClause(ctx, "status")) return node;
   node.status = parseWallStatus(ctx);
+  strayVerge(ctx, node);
   return node;
+}
+
+/** Name the place of a `verge` written anywhere but after the overhang; there it began an unknown statement. */
+function strayVerge(ctx: ParseCtx, node: RoofNode): void {
+  if (ctx.peek().value !== "verge" || !isClause(ctx, "verge") || ctx.isStatementStart("verge")) return;
+  ctx.fail(
+    node.polygon
+      ? "a `roof polygon` takes no `verge`: its points already say how far it runs. Only `roof overhang <mm> verge <mm> … ridge x|y` has one"
+      : node.verge
+        ? "`verge` is written once, right after `roof overhang <mm>`"
+        : "`verge <mm>` stands right after `roof overhang <mm>`, before `wall` and `ridge`: `roof overhang <mm> verge <mm> … ridge x|y`",
+    ctx.peek(),
+  );
 }
 
 /** The roof statement's outline and planes (both spellings); `resolve` adds the `status`. */
@@ -1101,7 +1122,8 @@ function resolveRoof(n: RoofNode, ctx: ResolveCtx): RRoof {
   if (n.edges) chargeSteps(wall.points.length);
   let ring = offsetRingOutward(wall.points, wall.thickness / 2 + overhang, !!n.edges);
   if (verge !== overhang && axisRectangle(effectiveVertices(ring))) {
-    // The two edges across the ridge move to the verge; a point on an eave between them stays.
+    // The two edges across the ridge move to the verge. The ring has its four corners alone: a point written in the
+    // middle of a wall went with the offset.
     const c = dir === "x" ? "x" : "y";
     const ends = ring.map((p) => p[c]);
     const [lo, hi] = [Math.min(...ends), Math.max(...ends)];

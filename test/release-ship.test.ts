@@ -94,7 +94,8 @@ describe("release:ship", () => {
   it("reads back the packages release.yml verifies, and names files that exist", () => {
     const root = new URL("../", import.meta.url);
     const text = (p: string) => readFileSync(new URL(p, root), "utf8");
-    const listed = /for dir in (.+); do/.exec(text(".github/workflows/release.yml"))?.[1]?.split(" ");
+    const verify = text(".github/workflows/release.yml").replace(/\r\n/g, "\n").split("\n  verify:\n")[1]!;
+    const listed = /run: node scripts\/check-npm-version\.mjs --wait (.+)/.exec(verify)?.[1]?.split(" ");
     expect([...PACKAGES].sort()).toEqual([...(listed ?? [])].sort());
     for (const f of ["release.yml", "publish-openvsx.yml", "ci.yml"])
       expect(existsSync(new URL(`.github/workflows/${f}`, root)), f).toBe(true);

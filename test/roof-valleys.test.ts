@@ -735,3 +735,93 @@ it("a storey past its step budget says so, and nothing is thrown or written to t
   const huge = { ...ir, walls: ir.walls.map(many) };
   expect(roofValleys(huge)).toEqual({ meetings: [], surfaces: new Map(), budget: true });
 });
+
+describe("the review of #2079 (card RM9.435)", () => {
+  const LONG = ring("main", 0, 4400, 18000, 11940);
+  const meetings = (turn: (typeof TURNS)[number][1], ...lines: string[]): number =>
+    roofValleys(irOf(turnedPlan(plan(LONG, WING, ...lines), turn))).meetings.length;
+
+  it.each(TURNS)("a third roof whose corners all lie within 1 mm of the junction's is still over it: %s", (_, turn) => {
+    // The main roof loses (5340,3790) (12060,3790) (12060,5793.85) (8700,7595.35) (5340,5793.85).
+    const third = (pts: string) => meetings(turn, MAIN_ROOF, WING_ROOF, `roof polygon ${pts}`);
+    expect(meetings(turn, MAIN_ROOF, WING_ROOF)).toBe(1);
+    expect(third("(5341,3791) (12061,3791) (12061,5794) (8701,7596) (5341,5794)")).toBe(0);
+    expect(third("(5341,3791) (12059,3791) (12059,5793) (8700,7594) (5341,5793)")).toBe(0);
+    expect(third("(5340,3790) (12060,3790) (12060,5794) (8700,7595) (5340,5794)")).toBe(0);
+    // One that only touches its side, 1 mm over it, is not.
+    expect(third("(4000,3000) (5341,3000) (5341,6000) (4000,6000)")).toBe(1);
+  });
+
+  it.each(TURNS)(
+    "a wall dormer in the junction is over it, one beside it or on the other side is not: %s",
+    (_, turn) => {
+      const with_ = (where: string) => {
+        // `turnedPlan` turns the side word; the two coordinates along the eave are turned here.
+        const [side, from, to] = where.split(" ") as [string, string, string];
+        const along = (c: number): number => {
+          const [a, b] = [turn(c, 0), turn(0, 0)];
+          return a[0] - b[0] || a[1] - b[1];
+        };
+        const [lo, hi] = [along(Number(from)), along(Number(to))].sort((a, b) => a - b);
+        return meetings(turn, `${MAIN_ROOF} dormer ${side} (${lo}) (${hi}) eaves 2300 pitch 10`, WING_ROOF);
+      };
+      expect(with_("up 5341 12059")).toBe(0);
+      expect(with_("up 13000 15000")).toBe(1);
+      expect(with_("down 6000 9000")).toBe(1);
+    },
+  );
+
+  /** The hall of 11.08 × 7.12 m beside a mono-pitch wing whose lining rises toward it. */
+  const mono = (main = MAIN_LINED, pitch = 10) =>
+    plan(
+      MAIN,
+      WING,
+      'room id=rest polygon (0,4400) (11500,4400) (11500,11940) (0,11940) label "Hall" uses circulation',
+      'room id=bed polygon (5900,0) (11500,0) (11500,4400) (5900,4400) label "Bed" uses bedroom',
+      roof("main", main),
+      roof("wing", `rise down pitch ${pitch} eaves 2000 ceiling 1100`, 350),
+    );
+  const MAIN_LINED = "ridge x pitch 37 eaves 1250 ceiling 1340 flat 2240";
+  const bands = (src: string) =>
+    describePlan(src, { facts: ["headroom"] }).headroom!.rooms.find((r) => r.id === "rest")!.bands!;
+
+  it.each(TURNS)("a mono-pitch wing's lining ends where it first runs under the main one: %s", (_, turn) => {
+    // 1100 + tan 10° · (y − 210) = 1340 + tan 37° · (y − 4610). Past it the wing would come through the collar.
+    const y = (1340 - 1100 - 4610 * tan(37) + 210 * tan(10)) / (tan(10) - tan(37));
+    expect(y).toBeCloseTo(5538.3, 1);
+    const src = turnedPlan(mono(), turn);
+    const { lining } = roofValleys(irOf(src)).meetings[0]!;
+    expect(lining!.valleys).toHaveLength(1);
+    for (const [k, p] of lining!.valleys[0]!.line.entries()) {
+      const [a, b] = [turn(11290, y), turn(5900, y)];
+      const want = [a, b].map(([px, py]) => Math.hypot(p.x - px, p.y - py));
+      expect(Math.min(...want), String(k)).toBeLessThan(UM);
+      expect(Math.abs(lining!.valleys[0]!.wing[k]! - (1100 + tan(10) * (y - 210)))).toBeLessThan(UM);
+    }
+    // The wing's lining is 2 m high at y 5314.15, the main one at 5485.85 and 10854.15.
+    const at = (h: number, z: number, k: number, from: number) => from + (h - z) / k;
+    const [w, m, far] = [at(2000, 1100, tan(10), 210), at(2000, 1340, tan(37), 4610), 11730 - 660 / tan(37)];
+    const high = ((5900 - 210) * (far - m) + (11290 - 5900) * (far - w)) / 1e6;
+    expect(bands(src).from_2_m2).toBeCloseTo(high, 2);
+    expect(bands(src).from_1_to_2_m2).toBeCloseTo((11080 * 7120) / 1e6 - high, 2);
+  });
+
+  it("the same with a wall dormer on the main roof's other side", () => {
+    const [plain, dormered] = [MAIN_LINED, `${MAIN_LINED} dormer down 2000 4000 eaves 2300 pitch 10`].map((m) => {
+      const v = roofValleys(irOf(mono(m)));
+      return v.meetings[0]!.lining;
+    });
+    expect(dormered).toBeDefined();
+    expect(dormered).toEqual(plain);
+  });
+
+  it("one that never runs under the main lining is still left as declared", () => {
+    // 35° from y 210 stands over 4000 mm at the main wall and climbs nearly as fast as the main lining.
+    expect(roofValleys(irOf(mono(MAIN_LINED, 35))).meetings.map((m) => m.lining)).toEqual([]);
+    const [m] = roofValleys(
+      irOf(mono(MAIN_LINED.replace("ceiling 1340 flat 2240", "ceiling 1000 flat 1100"))),
+    ).meetings;
+    expect(m).toBeDefined();
+    expect(m!.lining).toBeUndefined();
+  });
+});

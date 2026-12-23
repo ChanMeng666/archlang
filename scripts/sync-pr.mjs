@@ -36,7 +36,14 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ARTIFACTS_JSON, artifactSets, stageRegenerated, main as syncMain } from "./sync-main.mjs";
+import {
+  ARTIFACTS_JSON,
+  artifactSets,
+  logText,
+  parentsRefusal,
+  stageRegenerated,
+  main as syncMain,
+} from "./sync-main.mjs";
 
 const SHA = /^[0-9a-f]{40}$/;
 const REPO = /^[\w.-]+\/[\w.-]+$/;
@@ -157,11 +164,16 @@ export function conflictComment({ files, branch, head, mainSha, runUrl }) {
     "```",
     "",
     `Merging \`main\` at ${mainSha} into \`${plain(branch)}\` at ${head}. In a checkout of the branch, run`,
-    "`npm run sync:main -- --push`, resolve what it lists, then `--continue`.",
+    "`npm run sync:main -- --push`, resolve and stage the files, then run `npm run sync:main -- --continue`.",
+    "The root and package changelogs both require additions under `[Unreleased]`. Only for deliberate history",
+    "edits on a PR labelled `changelog-exempt`, start with `npm run sync:main -- --push --changelog-exempt`.",
     "",
     `[sync.yml run](${runUrl})`,
   ].join("\n");
 }
+
+/** Only the log is escaped. The JSON step output carries the original names to the report job. */
+export const conflictLog = (files) => files.map((file) => `  ${logText(file)}`);
 
 function spawn(cmd, args, opts = {}) {
   const r = spawnSync(cmd, args, { encoding: "utf8", maxBuffer: 1 << 28, ...opts });
@@ -231,6 +243,23 @@ export function syncTree({ dir, payload, mainSha, head, exempt, regenerate = () 
   return { state: tip === head ? "up-to-date" : "ready", conflicts: [], head: tip };
 }
 
+/** A plain push also accepts a deleted branch or one reset to an ancestor. Check its exact tip first. */
+export function pushMerge({ dir, branch, head, mainSha }) {
+  const { git } = gitIn(dir);
+  const tip = git("rev-parse", "HEAD");
+  const refusal = parentsRefusal(git("rev-list", "--parents", "-n", "1", tip), {
+    head: tip,
+    oldHead: head,
+    measured: mainSha,
+  });
+  if (refusal) throw new Error(refusal);
+  const ref = `refs/heads/${branch}`;
+  if (git("ls-remote", "--refs", "origin", ref) !== `${head}\t${ref}`)
+    throw new Error(`${branch} moved or disappeared before the push, dispatch again`);
+  git("push", "-q", "origin", `${tip}:${ref}`);
+  return tip;
+}
+
 /** Run the PR's `npm ci` and `gen:all` in the container; its stdout, a new file, is the payload. */
 function regenerateInContainer(tree, payload) {
   const user = `${process.getuid()}:${process.getgid()}`;
@@ -255,7 +284,7 @@ function emit() {
   const io = gitIn(root);
   const { regenerated, stray } = stageRegenerated(io, committedArtifacts(io), new Set());
   if (stray.length > 0)
-    console.error(`gen:all also changed files that are not artifacts (left out): ${stray.join(", ")}`);
+    console.error(`gen:all also changed files that are not artifacts (left out): ${logText(stray.join(", "))}`);
   const files = {};
   for (const f of regenerated)
     files[f] = existsSync(join(root, f)) ? readFileSync(join(root, f)).toString("base64") : null;
@@ -295,10 +324,15 @@ function check() {
     mainSha: env("GITHUB_SHA", SHA),
     expectHead: process.env.HEAD_SHA ? env("HEAD_SHA", SHA) : null,
   });
-  if (why.length > 0) throw new Error(`refusing to sync #${n}:\n${why.map((w) => `  ${w}`).join("\n")}`);
+  if (why.length > 0) {
+    console.error(`sync-pr: refusing to sync #${n}:`);
+    for (const reason of why) console.error(`  ${logText(reason)}`);
+    process.exit(1);
+  }
   const exempt = (pr.labels ?? []).some((l) => l.name === "changelog-exempt");
   console.log(`#${n}: ${pr.head.ref} at ${pr.head.sha} may be synced`);
   output({ branch: pr.head.ref, head: pr.head.sha, exempt });
+  return pr;
 }
 
 function run([mode, dir, payload]) {
@@ -313,15 +347,12 @@ function run([mode, dir, payload]) {
     const runUrl = `https://github.com/${repo}/actions/runs/${env("GITHUB_RUN_ID", /^\d+$/)}`;
     const body = conflictComment({ files, branch, head, mainSha, runUrl });
     gh("-X", "POST", `repos/${repo}/issues/${env("PR", /^[1-9]\d*$/)}/comments`, "-f", `body=${body}`);
-    console.log(body);
+    for (const line of body.split("\n")) console.log(logText(line));
     return;
   }
   if (mode === "push" && dir) {
-    check();
-    const { git } = gitIn(dir);
-    const tip = git("rev-parse", "HEAD");
-    // Never forced: git refuses it if anyone pushed to the branch meanwhile.
-    git("push", "-q", "origin", `${tip}:refs/heads/${branch}`);
+    if (check().head.ref !== branch) throw new Error("the PR branch changed, dispatch again");
+    const tip = pushMerge({ dir, branch, head, mainSha });
     console.log(
       `pushed ${tip} to ${branch} (was ${head}). A \`reviewed ${head}\` no longer holds: read the law 3 line.`,
     );
@@ -342,7 +373,7 @@ function run([mode, dir, payload]) {
     err: (l) => console.error(l),
   });
   console.log(`sync-pr ${mode}: ${result.state}`);
-  for (const f of result.conflicts) console.log(`  ${f}`);
+  for (const line of conflictLog(result.conflicts)) console.log(line);
   if (!trial && result.state !== "ready")
     throw new Error("the merge did not repeat the trial's result; nothing was pushed");
   output({ state: result.state, conflicts: JSON.stringify(result.conflicts) });
@@ -359,7 +390,7 @@ if (isEntry) {
   try {
     run(process.argv.slice(2));
   } catch (e) {
-    console.error(`sync-pr: ${e.message}`);
+    console.error(`sync-pr: ${logText(e.message)}`);
     process.exit(1);
   }
 }

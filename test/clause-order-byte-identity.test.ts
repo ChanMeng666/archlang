@@ -183,9 +183,9 @@ const BASELINE: [string, string, string][] = [
     "examples/garden-house.arch",
   ],
   [
-    "30e7c6fd6276e68be9bc835467b2ba128c2f23ff98ee456262433254c8aaaf8e", // RM9.299: fridge redrawn (was 0e156cc7). net room stamps and basis note (was 3e3be924); CV13 (was e0ce8a5f): example source edited (chairs added); CV11-examples (was 2814a292): example source edited (hob landings added)
+    "c3ad3303c3e595f613cc868cfb076628a6511b636c2255375db7ce16deb85965", // RM9.438: example source edited (was 30e7c6fd). RM9.299: fridge redrawn (was 0e156cc7). net room stamps and basis note (was 3e3be924); CV13 (was e0ce8a5f): example source edited (chairs added); CV11-examples (was 2814a292): example source edited (hob landings added)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 0b5dc494)
-    "98da34723910adeeb9aaf4f53e61f3d5a0f37029102397086009805db4025b0a", // CV13 (was 5e89d1d7): example source edited (chairs added); CV11-examples (was 34d4975b): example source edited (hob landings added)
+    "b6e2b3e39e2cde3eb81a1b866a842e9736e0e0b0f361647bec77df390d6e40c4", // RM9.438: example source edited (was 98da3472). CV13 (was 5e89d1d7): example source edited (chairs added); CV11-examples (was 34d4975b): example source edited (hob landings added)
     "examples/garden-loft.arch",
   ],
   [
@@ -299,20 +299,20 @@ const BASELINE: [string, string, string][] = [
     "examples/sheet-notes.arch",
   ],
   [
-    "15eb69489581feb1b6dc341d585c0463c242c1fc8c7d0ab14dd42bb03f433592", // RM9.299: dishwasher, fridge redrawn (was fa34161f). Net stamp precision (was fa34161f). net room stamps and basis note (was dae2e3af); SR7.1a: `dims auto rooms` replaces the hand dims but the shopfront's; the west overall dim moved to the outer slot (was 21b0447e); SR7.37 (was 615cc422; tag fill and label mask); SR2: new showcase file, measured on this tree; CV11 examples step 2 (hob landings): the stove to the free west end of the oven bank, between two 400 mm counters (was 6b7465f7). RM9.45 round 4: half-up net rounding (was bc9c9712)
-    "3b1e19aa5844371a6f504e83571a55241927381a4a34aff2be1a978237e19b02", // SR7.1q (was f74c6640): example comments reworded at the same byte length, the AST digest only; SR7.1a: `dims auto rooms` replaces the hand dims but the shopfront's; the west overall dim moved to the outer slot (was 1cbc4c44); CV11 examples step 2 (hob landings): the stove to the free west end of the oven bank, between two 400 mm counters (was 339b519f); review of #1279 (MINOR-1): a blank line and a comment before the landing counter(s) written last, so the AST spans after them shift (the parse digest only; SVG, describe and lint byte-identical) (was 0ceac945)
+    "86c46b0f9a0f6a659dac7e18c7c0e874cedb527107fcfe364f1431d8f7a48c60", // RM9.438: example source edited (was 15eb6948). RM9.299: dishwasher, fridge redrawn (was fa34161f). Net stamp precision (was fa34161f). net room stamps and basis note (was dae2e3af); SR7.1a: `dims auto rooms` replaces the hand dims but the shopfront's; the west overall dim moved to the outer slot (was 21b0447e); SR7.37 (was 615cc422; tag fill and label mask); SR2: new showcase file, measured on this tree; CV11 examples step 2 (hob landings): the stove to the free west end of the oven bank, between two 400 mm counters (was 6b7465f7). RM9.45 round 4: half-up net rounding (was bc9c9712)
+    "20b0bea21816675a73b73934ee4c6ae777ec0a18156510b6255eedd9dd88ee38", // RM9.438: example source edited (was 3b1e19aa). SR7.1q (was f74c6640): example comments reworded at the same byte length, the AST digest only; SR7.1a: `dims auto rooms` replaces the hand dims but the shopfront's; the west overall dim moved to the outer slot (was 1cbc4c44); CV11 examples step 2 (hob landings): the stove to the free west end of the oven bank, between two 400 mm counters (was 339b519f); review of #1279 (MINOR-1): a blank line and a comment before the landing counter(s) written last, so the AST spans after them shift (the parse digest only; SVG, describe and lint byte-identical) (was 0ceac945)
     "examples/showcase/cafe-bakery.arch",
   ],
   [
     // folding_screen footprint was transposed (SR2b review): `rotate 90` added (was 6875ae3c)
-    "34ea0345d28523ceb8cdf554662de63b03b7985d77de2d49722429f4e2327b8e", // RM9.299: condenser, dishwasher, fridge redrawn (was 4eed0e3d). RM9.299: vanity redrawn (was 3cb8c464); RM9.299: the bidet redrawn (was ce3110e0); Net stamp precision (was ce3110e0). net room stamps and basis note (was f71e0122); SR7.1a: `dims auto walls`, with the overall dims and the south jamb chain kept by hand; balcony pieces moved south (was 1c8ee8e3); SR7.37 (was c2d865d0; label mask); SR2: new showcase file, measured on this tree; CV11 examples step 2 (hob landings): a 400 mm counter between the stove and the oven; the oven and microwave 400 mm along the run (was 23ac1b97). RM9.45 round 4: half-up net rounding (was 91c69802)
+    "cb47d9a5cb192da53a53b91ee1ac72691bcf3efcf215ab47ed7c1f90929fb67d", // RM9.438: example source edited (was 34ea0345). RM9.299: condenser, dishwasher, fridge redrawn (was 4eed0e3d). RM9.299: vanity redrawn (was 3cb8c464); RM9.299: the bidet redrawn (was ce3110e0); Net stamp precision (was ce3110e0). net room stamps and basis note (was f71e0122); SR7.1a: `dims auto walls`, with the overall dims and the south jamb chain kept by hand; balcony pieces moved south (was 1c8ee8e3); SR7.37 (was c2d865d0; label mask); SR2: new showcase file, measured on this tree; CV11 examples step 2 (hob landings): a 400 mm counter between the stove and the oven; the oven and microwave 400 mm along the run (was 23ac1b97). RM9.45 round 4: half-up net rounding (was 91c69802)
     // folding_screen footprint was transposed (SR2b review): `rotate 90` added (was a0939d8c)
-    "7d437fb17061c0763ebc93614de7d25921968516d554f3acf341b45b31b92f64", // SR7.1a: `dims auto walls`, with the overall dims and the south jamb chain kept by hand; balcony pieces moved south (was 0b6972b7); CV11 examples step 2 (hob landings): a 400 mm counter between the stove and the oven; the oven and microwave 400 mm along the run (was 9942236e); review of #1279 (MINOR-1): a blank line and a comment before the landing counter(s) written last, so the AST spans after them shift (the parse digest only; SVG, describe and lint byte-identical) (was edf96cc2)
+    "6000dca9049c00363049ba869680849f93a4cd12a69e5f29c796dc270f7da5c8", // RM9.438: example source edited (was 7d437fb1). SR7.1a: `dims auto walls`, with the overall dims and the south jamb chain kept by hand; balcony pieces moved south (was 0b6972b7); CV11 examples step 2 (hob landings): a 400 mm counter between the stove and the oven; the oven and microwave 400 mm along the run (was 9942236e); review of #1279 (MINOR-1): a blank line and a comment before the landing counter(s) written last, so the AST spans after them shift (the parse digest only; SVG, describe and lint byte-identical) (was edf96cc2)
     "examples/showcase/city-apartment.arch",
   ],
   [
-    "330b84582334d113273974902de3091c62b490d254a2a2593701551a1fbde3d9", // RM9.299: dishwasher, fridge redrawn (was 008ddfd0). RM9.299: bunk_bed and crib redrawn (was bb73aa8a); RM9.299: the bicycle redrawn (was 310ea148); net room stamps and basis note (was 3ba4f14f); SR7.1a: `dims auto rooms`, with the street-side dims kept by hand; garden pieces moved clear of the chains (was 2dc4b6ac); SR7.37 (was 62335792; label mask); SR2: new showcase file, measured on this tree
-    "17fe4162f1bdbd8cac01fc82b32d693461de41a50c5f2e7e9ea50237dee0ef79", // SR7.1a: `dims auto rooms`, with the street-side dims kept by hand; garden pieces moved clear of the chains (was 7f35ef86)
+    "95042c997c82717fa2ae9ad664ae9828b228ed71b867c83020307824a40f91f4", // RM9.438: example source edited (was 330b8458). RM9.299: dishwasher, fridge redrawn (was 008ddfd0). RM9.299: bunk_bed and crib redrawn (was bb73aa8a); RM9.299: the bicycle redrawn (was 310ea148); net room stamps and basis note (was 3ba4f14f); SR7.1a: `dims auto rooms`, with the street-side dims kept by hand; garden pieces moved clear of the chains (was 2dc4b6ac); SR7.37 (was 62335792; label mask); SR2: new showcase file, measured on this tree
+    "6955f30689fa218ab323425f2f23ff44f13d8bcba124ef4b1676168aeb7c5050", // RM9.438: example source edited (was 17fe4162). SR7.1a: `dims auto rooms`, with the street-side dims kept by hand; garden pieces moved clear of the chains (was 7f35ef86)
     "examples/showcase/courtyard-home.arch",
   ],
   [
@@ -418,8 +418,8 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/library-pavilion.arch",
   ],
   [
-    "bb22ad57122a4acb0f3c842ba99ce5caf450892411de08baf5d2f66915903517", // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was df63aca9). net room stamps and basis note (was a907341f); SR7.1a: `dims auto all` replaces the hand dims (was 77bcc192); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 2021a6aa); SR7.32 (was ef2b5e8a; re-taken in review: the in-line infill drawn its own length); SR7.37 (was 536fdcf6; label mask); SR2: new showcase file, measured on this tree; CV11 examples step 2 (hob landings): a 600 mm fridge and sink (were 700), a 400 mm counter either side of the stove (was 1c774ce9)
-    "4d5ff4eaeaa52794231af54f5ed04b18a4d988932d6e32f83fddac89b831304a", // SR7.1a: `dims auto all` replaces the hand dims (was 222ed784); SR7.32 (was c974441e); CV11 examples step 2 (hob landings): a 600 mm fridge and sink (were 700), a 400 mm counter either side of the stove (was 27366e9b); review of #1279 (MINOR-1): a blank line and a comment before the landing counter(s) written last, so the AST spans after them shift (the parse digest only; SVG, describe and lint byte-identical) (was 54fb91d9)
+    "848a7c7dd640740fda8d7ae029e2ccb2a199f2650e6c4f439c3288100c05a102", // RM9.438: example source edited (was bb22ad57). RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was df63aca9). net room stamps and basis note (was a907341f); SR7.1a: `dims auto all` replaces the hand dims (was 77bcc192); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 2021a6aa); SR7.32 (was ef2b5e8a; re-taken in review: the in-line infill drawn its own length); SR7.37 (was 536fdcf6; label mask); SR2: new showcase file, measured on this tree; CV11 examples step 2 (hob landings): a 600 mm fridge and sink (were 700), a 400 mm counter either side of the stove (was 1c774ce9)
+    "4e959f8864dbd2d8d1daefb69dd4455edff83d26edad1e79363764533825a97d", // RM9.438: example source edited (was 4d5ff4ea). SR7.1a: `dims auto all` replaces the hand dims (was 222ed784); SR7.32 (was c974441e); CV11 examples step 2 (hob landings): a 600 mm fridge and sink (were 700), a 400 mm counter either side of the stove (was 27366e9b); review of #1279 (MINOR-1): a blank line and a comment before the landing counter(s) written last, so the AST spans after them shift (the parse digest only; SVG, describe and lint byte-identical) (was 54fb91d9)
     "examples/showcase/renovation.arch",
   ],
   [
@@ -456,9 +456,9 @@ const BASELINE: [string, string, string][] = [
     "examples/themed.arch",
   ],
   [
-    "2007cec18ec6189917973d0f298ebaeb22f945f17aa098a4153d4138a8885b86", // RM9.299: fridge redrawn (was e3b75eb1). net room stamps and basis note (was 23afd6e9); CV11-examples (was 7dec52e5): example source edited (hob landings added)
+    "cf0acbf812c70f2f540f822a962968d2aeca4aaac4aab3a4ff7c6e98f73f495b", // RM9.438: example source edited (was 2007cec1). RM9.299: fridge redrawn (was e3b75eb1). net room stamps and basis note (was 23afd6e9); CV11-examples (was 7dec52e5): example source edited (hob landings added)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was f9d5547a)
-    "9fd791a645fb5fcc9debca9ddaf58616f5b845b2c23c078a2ae8bd8027ccbec3", // CV11-examples (was 7bbc5132): example source edited (hob landings added)
+    "a285b1eef527f10f7f0d15d83c6a03921b16953fa77fcf7e2672e113155345d9", // RM9.438: example source edited (was 9fd791a6). CV11-examples (was 7bbc5132): example source edited (hob landings added)
     "examples/tiny-house.arch",
   ],
   [
@@ -487,9 +487,9 @@ const BASELINE: [string, string, string][] = [
     "examples/two-bed.arch",
   ],
   [
-    "626ffd42a360dd088c910f43d54836497f1853085b8d4a6458515b0b80cdc603", // RM9.299: fridge redrawn (was b021c696). net room stamps and basis note (was 9eb43412); RM9.2, see ./byte-identity-baseline.ts; CV11-examples (was 92a71843): example source edited (hob landings added)
+    "e40b0696d564fc6aa1fc48b53487922cd635cabcebdb1fd1e40b6c59edf50644", // RM9.438: example source edited (was 626ffd42). RM9.299: fridge redrawn (was b021c696). net room stamps and basis note (was 9eb43412); RM9.2, see ./byte-identity-baseline.ts; CV11-examples (was 92a71843): example source edited (hob landings added)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was a2400915)
-    "72381bcaf4994931380236826fa11926a56623e38e101e7a35dcbe7fbe7cb823", // CV11-examples (was 26bcf83d): example source edited (hob landings added)
+    "f34b962e4e15f2a7339e81be70d33da7670dacddf892fd45fe9dcb90372a3489", // RM9.438: example source edited (was 72381bca). CV11-examples (was 26bcf83d): example source edited (hob landings added)
     "examples/two-storey.arch",
   ],
 ];

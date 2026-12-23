@@ -63,6 +63,8 @@ export interface Mesh3D {
    * The declared outdoor ground (card RM9.427), only for a plan that writes `site { ground <mm> }`: its height
    * (µm, the shells' Y). No node is built of it: the viewer's ground plane lies there. Where something is
    * built or dug below it, `area` is that plane's triangles, open there (none when it could not be opened).
+   * On a `terrain` it is open there too (card RM9.428); one with no flat ground beside it has a plane of no
+   * triangles at its lowest height, so the viewer draws none: the ground is the triangles' node.
    */
   ground?: { z: Um; area?: { positions: number[]; indices: number[] } };
   /** In canonical order: level, then kind, then id, then part. */

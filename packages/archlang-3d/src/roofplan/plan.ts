@@ -36,6 +36,10 @@
  * top keeps its full price on top of the proof. {@link CountShares} says how much of the sum two kinds of input make.
  * The sheet reserves each label search from the remainder, including any second pass (draw.ts).
  *
+ * A wall dormer's plane (`RoofPlane.dormer`) is one of its roof's: they share edges and are not compared. The valley
+ * and the sides they share are drawn once. The main plane's declared line runs on under a dormer, so on a roof that
+ * has one the line is taken only where it lies in the plane's own ring, one more segment test a plane.
+ *
  * Every length is whole micrometres on the Scene3D's axes; heights are on its z (above the lowest storey's floor;
  * ±0 is the drawing's). A position comes from the shape (an edge's stretch, a declared line), never from a box.
  */
@@ -593,6 +597,7 @@ function looksOf(
     looks += segmentCost(n) + n + n * earlier;
     // The fallback: each candidate's edges, and the line where each candidate passes up through it, each against its
     // ring and against every other candidate; the ring's box once.
+    if (hasDormer(roof)) looks += sharedCost(n);
     const compared = (by: readonly number[]): number => {
       const lengths = by.map((j) => ringLength(hiders[j] as Hider));
       const cost = sum(lengths.map(sharedCost));
@@ -737,6 +742,12 @@ function against(a: Pt, b: Pt, h: Hider, seams?: boolean): { inside: Span[]; alo
     }
   }
   return { inside, along, deep };
+}
+
+/** The stretches of `a`→`b` neither inside `h` nor along one of its edges. */
+function outsideOf(a: Pt, b: Pt, h: Hider): Span[] {
+  const { inside, along } = against(a, b, h);
+  return rest(unionOf([...inside, ...along.map((x) => x.span)]), 0);
 }
 
 /** Whether a point lies within {@link SEAM_UM} of a ring's edges. */
@@ -1279,9 +1290,9 @@ export function roofPlan(
           if (!eaves || len > eaves.len || (len === eaves.len && earlier(at, eaves.at))) eaves = { at, len };
         }
       // An edge two planes share is drawn once, from the first of them.
-      if (word === "join" && twinBefore(slot.roof, h.plane as number, a, b)) return;
-      // The main roof stops there under the wing's eaves, whose line it is.
-      if (word === "cheek") return;
+      if ((word === "join" || word === "valley") && twinBefore(slot.roof, h.plane as number, a, b)) return;
+      // The main roof stops there under the wing's eaves, or a dormer's side, whose line it is.
+      if (word === "cheek" || besideDormer(ring, words, e)) return;
       const kind: RoofLineKind = word === "join" ? joinKind(a, b, za, zb) : word;
       for (const [t0, t1] of drawn)
         lines.push({
@@ -1317,7 +1328,9 @@ export function roofPlan(
     const d = h.datum;
     if (d?.line) {
       const [a, b] = d.line;
-      const at = middleOfLongest(a, b, seenOf(a, b, look(a, b, d.z, d.z, h, 0, by).seen));
+      const covered = look(a, b, d.z, d.z, h, 0, by).seen;
+      const past = hasDormer(slot.roof) ? outsideOf(a, b, h) : [];
+      const at = middleOfLongest(a, b, seenOf(a, b, past.length ? unionOf([...covered, ...past]) : covered));
       if (at) marks.push({ kind: "eaves", z: d.z, at, roof: slot.ref, plane: h.plane as number, source: d.source });
     }
     roofFaces.push(faceOf(h, slot.ref, eaves?.at ?? headOf(fronts, h), by));
@@ -1405,6 +1418,26 @@ function joinedRoofs(hiders: readonly Hider[], slots: readonly RoofSlot[]): Map<
       }
     });
   return out;
+}
+
+/** Whether a wall dormer stands on the roof (card RM9.430). */
+const hasDormer = (roof: Roof): boolean => roof.planes?.some((p) => p.dormer) === true;
+
+/** Whether edge `e` of a main plane is its free side under a dormer's eaves: a verge that runs on into a cheek. */
+function besideDormer(ring: readonly Pt[], words: readonly RoofEdge[], e: number): boolean {
+  if (words[e] !== "verge") return false;
+  const n = ring.length;
+  const way = (k: number): Pt => {
+    const [p, q] = [ring[k % n] as Pt, ring[(k + 1) % n] as Pt];
+    return [q[0] - p[0], q[1] - p[1]];
+  };
+  const [x, y] = way(e);
+  return [e + 1, e + n - 1].some((k) => {
+    if (words[k % n] !== "cheek") return false;
+    const [u, v] = way(k);
+    // Each corner is rounded on its own, so on a turned house the two run a hair apart.
+    return x * u + y * v > 0 && Math.abs(x * v - y * u) <= 0.05 * (x * u + y * v);
+  });
 }
 
 /** Whether an earlier plane of the roof has the edge `a`–`b` too (either way round). */

@@ -108,7 +108,7 @@ export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
   "furnished-flat.arch": "1ceff6b5164f3798e4309ffb3c767a2401da7ce26f243677bbb1ea64f3b714b2",
   "gallery-l.arch": "1e2dd5fb5c4decdf00cb876d91ca8baabc3ead09f0af5622f465e5634bd5c388",
   "garden-house.arch": "d9b4a7202721fb9dcf25eb258233d3a6df5ba4b534212f06194db88e2277b885",
-  "garden-loft.arch": "35df1af36a3228e394697d51f610eeb826f2b90b86734a01fa1f3e9ea8e276f4",
+  "garden-loft.arch": "f6b17aa0c5a8ba04df80051749060ef73f1620e1024c9e9326136df566d087e9", // RM9.438: example source edited (was 35df1af3)
   "hexagon-pavilion.arch": "20ae57d761cfda0ddf6aa6e9e5ed0a79198c2f5748f09a334a9192e29819c064",
   "hillside-villa.arch": "58c8321bea3880fb85048a76024b5e69b3a5844a76426011866e146adf0fb306",
   "imports.arch": "302dd35e4b6f071c1472946eff0272bf2dbe1dba541bb7774f92d0a1b075c7e8",
@@ -128,12 +128,12 @@ export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
   "studio.arch": "7a18485af7a7bdd29d138428b5519a8b2b17a4c97ceafc123a822d2f236b1642",
   "terrace-row.arch": "a5112a6c45246c0277e3f973ab62301a143bd0bd1468a6ea04d8393726a8cc1a",
   "themed.arch": "fac44c4b63f2bf89b3cb119d1fe9b481be55a7f3f6fc567e547caa427a3afb80",
-  "tiny-house.arch": "5ea8711efb13e7247c9166669f7805e5645729c43997f431429c0224c347d643",
+  "tiny-house.arch": "38daab5fa05cfa64bed4b554ccbbe4f98445d7b6262cb160334ddeaa68ee99c4", // RM9.438: example source edited (was 5ea8711e)
   "townhouse.arch": "44d64bb6f1e82caee7391f768d43b6a3a0b87404a61509175f100e47f956eeec",
   "transit-hall.arch": "ed8dbb96bfd2033bd0890b1c7197d2757e98b9a5de0252b5ffd40adfc24a07a1",
   "turning-stair.arch": "5b843d6aa80467c667afeb6cd05371d2571a6943333809c77c8aaba3d6afd900",
   "two-bed.arch": "cee1fb239eba4dc3cd9a6fa56be56f5f753d933749678317586cfa99d0f139bb",
-  "two-storey.arch": "93340a4865709ef7a14d6474c6eda2a9e144bc1a15719ccb4e1a9f8d12c86226",
+  "two-storey.arch": "15c1b539c1ae96715efccd4f954e892374102f712c01fa423c39564a2f5f8243", // RM9.438: example source edited (was 93340a48)
   "s1-t-junction": "9e7b6fa9b9dfe6020719fa53137f4af7aa1242e41f725c35f4eb2d92e39a784b",
   "s10-angled-door": "4e7e3b954ec425d08df3256a27ac724c70d048ea23d4f7096d686e798d1bbfac",
   "s11-mixed-thick-low": "8b9b2f4da49bc2faab3fe6242e83f52f202a084673f18eab6ebc47185dfdee99",

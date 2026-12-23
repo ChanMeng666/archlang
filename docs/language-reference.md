@@ -3060,7 +3060,9 @@ face, 0.88 m above the main one there, and the two meet 1328 mm in, 2834 mm up.
   patches), `valley` (the line where its roof meets the main one), `cheeks` (its two sides, each a `line`
   with the `dormer`'s and the `main` roof's height at both ends) and, where it takes some of the main
   lining away, `lining` (that rectangle's `ring` and its `top` height). `RRoof.surfaces` stays as
-  declared. The 3D preview does not build a dormer yet, and its ledger says so.
+  declared; `dormeredSurfaces(roof)` gives them as the dormers leave them, the main plane notched and the
+  dormers' own after it. The 3D preview builds the dormer from those: its roof, its two sides, the front wall
+  up to its eaves and the windows in it.
 
 [`E_ROOF_DORMER`](error-codes.md#e_roof_dormer) refuses one on `rise`, `edges` or `polygon`, on a side
 the ridge does not have, with its coordinates reversed or past the wall, overlapping or touching another,
@@ -5187,8 +5189,9 @@ The returned `PlanDiff` reports:
   eaves height) and `ridge…Mm` (the highest point), both above that storey's finished floor. When a
   gable's sides are [unlike](#roof--the-eaves-projection-line-v129) in either plan, `sidesBefore`/`sidesAfter` stand in for the
   pitch and eaves pairs, with each side's `fallDeg`, `pitchDeg` and `eavesMm`. `dormersBefore`/`dormersAfter` list the wall
-  dormers when they differ, each with `fallDeg`, `pitchDeg`, `eavesMm`, `widthMm` and `atMm`, its distance from the
-  outer face of the wall's end at the lesser coordinate. A roof or roof
+  dormers, all of them, when any differs, each with `fallDeg`, `pitchDeg`, `eavesMm`, `widthMm` and `atMm`, its distance
+  from the outer face of the wall's end at the lesser coordinate (from where that end was before, on both sides, when it alone moved). A dormer that kept its place does not differ, though its
+  `atMm` may: it moved with the building, or stood still on the plan while its wall grew longer, shorter or thicker. A roof or roof
   window marked `status demolish` counts as gone, as a demolished wall does, so marking one is a
   `removed`, unless a new roof stands in its place: when the two outlines share at least half of the
   area they cover together, the new roof is compared with the old one. `existing` and `new` are not told apart. A roof's ceiling lining is not compared, nor is any structure under it.

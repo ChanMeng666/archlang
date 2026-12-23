@@ -130,6 +130,7 @@ const roofPlanes = array(
       edges: array(oneOf("eave", "verge", "wall", "high", "join", "valley", "cheek"), 3),
     },
     {
+      dormer: oneOf(true),
       datum: object(
         { z: integer, source: oneOf("wall-face", "edge", "inner-face", "flat", "storey") },
         { line: array(pt, 2, 2) },
@@ -241,6 +242,10 @@ const scene = object({
       siteBoundary: ring,
       groundZ: integer,
       groundLevels: array(integer, 1),
+      terrain: object(
+        { triangles: array(array(array(integer, 3, 3), 3, 3), 1), levels: array(integer, 1) },
+        { walls: array(integer, 2, 2) },
+      ),
       params: record,
     },
   ),
@@ -251,13 +256,16 @@ const scene = object({
 function references(v: Obj, out: ValidationIssue[]): void {
   const levels = Array.isArray(v.levels) ? v.levels : [];
   const meta = isObj(v.meta) ? v.meta : {};
+  const numbers = levels.map((lv) => (isObj(lv) ? lv.level : undefined));
+  const known = (ns: unknown[], path: string): void =>
+    ns.forEach((n, i) => {
+      if (!numbers.includes(n)) fail(out, `${path}/${i}`, `names no level of this scene (${String(n)})`);
+    });
   if (Array.isArray(meta.groundLevels)) {
     if (!("groundZ" in meta)) fail(out, "/meta/groundLevels", "needs a groundZ");
-    const numbers = levels.map((lv) => (isObj(lv) ? lv.level : undefined));
-    meta.groundLevels.forEach((n, i) => {
-      if (!numbers.includes(n)) fail(out, `/meta/groundLevels/${i}`, `names no level of this scene (${String(n)})`);
-    });
+    known(meta.groundLevels, "/meta/groundLevels");
   }
+  if (isObj(meta.terrain) && Array.isArray(meta.terrain.levels)) known(meta.terrain.levels, "/meta/terrain/levels");
   levels.forEach((lv, li) => {
     if (!isObj(lv)) return;
     const ids = (k: string): string[] =>

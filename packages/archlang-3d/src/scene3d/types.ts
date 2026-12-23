@@ -41,6 +41,18 @@ export interface Assumption {
   rule: string;
 }
 
+/** A terrain triangle's corner: plan x, plan y, and its height on the levels' z. */
+export type TerrainCorner = [Um, Um, Um];
+
+/** The ground as the author's triangles, in the order written, each with its corners as written. */
+export interface Terrain {
+  triangles: Array<[TerrainCorner, TerrainCorner, TerrainCorner]>;
+  /** The storeys (`Level.level`, ascending) whose outdoor surfaces, fences, posts and furniture stand on it. */
+  levels: number[];
+  /** The lowest and the highest ground along the outer walls; absent when none of them is on the triangles. */
+  walls?: [Um, Um];
+}
+
 export interface Meta {
   name: string;
   units: "mm";
@@ -52,7 +64,7 @@ export interface Meta {
    * floor): the plan's `site { ground <mm> }`, which is measured from ±0 (the floor of its
    * `datum level` storey, else the lowest storey), plus that storey's elevation. A plan that writes no
    * `ground` reads as `ground 0`: the datum storey's elevation (ledgered `ground-z-default-0`, or
-   * `ground-z-terrain-not-read` when its `site` writes a `terrain`, which is not read here yet).
+   * `ground-z-terrain-not-read` when its `site` writes a `terrain`: that is `terrain`'s, never this one height).
    * Written by every build; absent only on a Scene3D written before it. The mesh reads it only
    * beside `groundLevels`.
    */
@@ -62,6 +74,8 @@ export interface Meta {
    * `groundZ` (card RM9.427). Present exactly when the plan writes `site { ground <mm> }`.
    */
   groundLevels?: number[];
+  /** The plan's `site { terrain }` (card RM9.428); absent when it writes none, or one too large to build. */
+  terrain?: Terrain;
   params?: Record<string, unknown>;
   assumptions: Assumption[];
 }
@@ -277,6 +291,12 @@ export interface RoofPlane {
   ring: Ring3;
   z: Um[];
   edges: RoofEdge[];
+  /**
+   * The roof of a wall dormer (card RM9.430, the core's `RRoofDormer`), which stands in the notch of the main plane
+   * beside it: they meet in a `valley`, and on the main plane its sides are `cheek`s from the wall's outer face in.
+   * After every plane that is none, so those keep their indices.
+   */
+  dormer?: true;
   /**
    * The plane's stated height and the line it stands on, the core's `RRoofSurface.datum` and `source`
    * (card DS23): `z` above the storey's floor and `line` in micrometres, `source` as the core names it

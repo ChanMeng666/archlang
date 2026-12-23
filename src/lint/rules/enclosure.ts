@@ -821,7 +821,7 @@ function roomsBeyond(ctx: LintContext, wf: WallFaces, fi: number): RRoom[] {
 }
 
 /** Everything that assigns floor though it is no room: outdoor surfaces, voids, vertical runs, and the floor
- *  past the line of a roof carried up from a storey below. */
+ *  past the line of a roof carried up from a storey below, also beside a wing too low to stand under. */
 function nonRoomCover(ctx: LintContext): FaceRoom[] {
   const out: FaceRoom[] = [];
   for (const e of ctx.ir.elements) {
@@ -842,7 +842,7 @@ function nonRoomCover(ctx: LintContext): FaceRoom[] {
   const roofs = ctx.building.roofs?.();
   if (roofs && roofs !== "budget")
     // Another roof over all of it: a room's to claim, like any floor.
-    for (const [[x0, y0, x1, y1], except] of roofs.past)
+    for (const [[x0, y0, x1, y1], except] of [...roofs.past, ...roofs.low])
       if (except !== "covered") out.push({ id: "", at: { x: x0, y: y0 }, size: { w: x1 - x0, h: y1 - y0 }, except });
   return out;
 }

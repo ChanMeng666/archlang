@@ -3,7 +3,7 @@
  * page first, then the compiled one), pans and zooms it, reports its facts, switches storeys and
  * plans (the plan gallery in the header) and runs the header. Everything heavier is its own chunk, loaded when it is needed:
  *
- * - the compiler (`archlang`, the `compiler` chunk) and the example sources: on a visit that opens
+ * - the `compiler` and `describe` chunks and the example sources: on a visit that opens
  *   on the plan built into the page, on first use (a plan picked, the gallery, Share or ⋯ opened,
  *   3D, Source, Checks, Paths, Make your own), which compiles; or, imported only (nothing compiled
  *   or drawn), when the browser is idle, never under Save-Data or 2g (card MP5, ruling MP-D4): that
@@ -356,6 +356,8 @@ let lastSummary: SceneSummary | null = null;
  * names it (`syncAddress`), so a reload keeps it.
  */
 let selectedLevel: number | null = null;
+/** A draft actually opened at boot, including as the fallback for an unreadable plan token. */
+let openedDraft: string | null = null;
 /** Report a missing link target just once, on the first successful drawing of that document. */
 let pendingLinkLevel: number | null = null;
 /**
@@ -898,7 +900,8 @@ function syncStoreys() {
 function syncAddress() {
   const href = withLinkLevel(location.href, getLinkLevel() ?? null);
   if (href === location.href) return;
-  window.history.replaceState(/[#&](?:z|src)=/.test(href) ? null : { levelOf: currentSource() }, "", href);
+  const levelOf = currentSource();
+  window.history.replaceState(levelOf === openedDraft ? { levelOf } : null, "", href);
 }
 function syncLinkNote() {
   const note = document.getElementById("linkLevel")!;
@@ -1542,7 +1545,8 @@ async function choose(): Promise<Choice> {
     lastPicked = selectedLevel;
   }
   const tooLarge = read !== null && "refused" in read;
-  const savedSrc = sharedSrc ? null : readStr(KEYS.source);
+  const savedSrc = sharedSrc === null ? readStr(KEYS.source) : null;
+  openedDraft = savedSrc;
   // A storey beside no source is this history entry's own, of the draft it was picked on
   // (`syncAddress`): a reload keeps it, and any other plan opens at its lowest storey.
   if (requested !== null && savedSrc !== null && window.history.state?.levelOf === savedSrc)
@@ -1631,7 +1635,7 @@ try {
 /**
  * Bring the app up, once: load the compiler and the example sources, mount the header actions and
  * render the plan. Every use that needs the compiler calls it, and nothing else does (the idle
- * import compiles nothing). A boot that fails (the compiler's or the examples' chunk did not load)
+ * import compiles nothing). A boot that fails (for example, the describe chunk did not load)
  * says so instead of "Compiling…" for ever: the busy timer is stopped and the status is an error.
  * The promise still settles, so nothing waiting on it is left with an unhandled rejection; without
  * `core`, `render` does nothing. The failure is not kept: the next use tries again, and a second
@@ -1707,6 +1711,9 @@ async function builtInLabelFor(src: string, examples: Examples): Promise<string 
 async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<void> {
   const corePending = loadCore();
   const jobsPending = loadJobs();
+  // Both imports can reject if describe fails. Observe them now without making the
+  // gallery wait for the compiler. The awaits below still report a failure to up().
+  void Promise.allSettled([corePending, jobsPending]);
   const examples = await loadExamples();
   const { DEFAULT_EXAMPLE, EXAMPLES } = examples;
   fillGallery(examples);
@@ -1829,7 +1836,7 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
 
 /**
  * The idle import (ruling MP-D4): once the page has loaded and the browser has time to spare, fetch
- * and run the compiler's, the example sources' and the header actions' modules (the actions with the
+ * and run the compiler, describe, example sources and header actions (the actions with the
  * core's lazy chunk they import, card RM0.7f), so the first use finds them in, and add
  * the gallery's samples group (data from the examples chunk), and nothing more: no compile, no
  * describe, no render, the built-in drawing stays the element it is.

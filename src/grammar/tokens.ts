@@ -25,10 +25,11 @@ export const TITLE_FIELDS = ["project", "drawn_by", "date", "number", "revision"
 export type TitleField = (typeof TITLE_FIELDS)[number];
 
 /**
- * A roof's plane clauses, in their one written order: read only on a `roof` statement's line after its
- * outline, so the parser offers one as a did-you-mean only on such a line.
+ * A roof's own clauses, in their one written order: read only on a `roof` statement's line, so the parser
+ * offers one as a did-you-mean only on such a line. `verge` follows the `overhang`, the others the outline.
  */
 export const ROOF_CLAUSE_WORDS = [
+  "verge",
   "ridge",
   "rise",
   "edges",
@@ -47,7 +48,8 @@ export const OUTDOOR_STEPS_WORDS = ["steps", "risers", "going", "drop"] as const
 /**
  * What one outline edge of `roof … edges …` is (card RM9.140), the words read after `edges`:
  * `eave` a face's low edge, `verge` a gable or open side, `wall` the line where the roof meets a wall.
- * Read only there, by value, so none is a keyword: `room id=eave` and `let verge = 1` keep parsing.
+ * Read only there, by value, so none is reserved: `room id=eave` and `let verge = 1` keep parsing. `verge` is
+ * a clause word too ({@link ROOF_CLAUSE_WORDS}), and is coloured as one.
  */
 export const ROOF_EDGE_WORDS = ["eave", "verge", "wall"] as const;
 /** One of {@link ROOF_EDGE_WORDS}. */
@@ -727,7 +729,7 @@ export const RULES = {
  * `room id status at …` gets the missing-`=` fix, and the importer keeps an id spelled as one of
  * them, which it renamed before (`w_status`).
  *
- * Nor are a roof's plane clauses (`ridge`, `rise`, `edges`, `pitch`, `eaves`, `ceiling`, `slope`, `flat`, `dormer`), read only on a
+ * Nor are a roof's plane clauses (`ridge`, `rise`, `edges`, `pitch`, `eaves`, `ceiling`, `slope`, `flat`, `dormer`) or its `verge`, read only on a
  * `roof` statement's line after its outline and never before `=` or `(`, so a plan that names a room or a
  * binding `flat`, or reassigns or calls one on the next line, parses as it did before them. Being
  * keywords, they can be a misspelt word's did-you-mean (`flt` → `flat`) where none was offered before, but

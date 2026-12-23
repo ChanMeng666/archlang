@@ -17,6 +17,7 @@ import { RING_READS_PER_STEP } from "../src/geometry/polygon.js";
 import {
   applyFixes,
   compile,
+  describe as describePlan,
   type Diagnostic,
   impact,
   lint,
@@ -881,5 +882,66 @@ describe("W_FLOOR_UNASSIGNED beside the line", () => {
     expect(more).toEqual([]);
     // (11290 − 5690) × (5942 − 4610): what the wing's roof stands over, x to the inner face.
     expect(d!.message).toContain("7.46 m²");
+  });
+
+  describe("beside a mono-pitch wing too low to stand under (card RM9.435)", () => {
+    const beside = (planes: string) => {
+      const ring = "    wall id=up exterior thickness 420 { (0,4400) (11500,4400) (11500,11940) (0,11940) close }\n";
+      return edited(
+        WING_ATTIC.replace(/ {4}wall id=gw .*\n {4}wall id=ge .*\n/, ring).replace(/ {4}window id=wa .*\n/, ""),
+        ["at (0,6200) size 11500x3940", "at (0,5942) size 11500x4456"],
+        ["ridge y pitch 20 eaves 2550 ceiling 2100 flat 2240", planes],
+      );
+    };
+    const areas = (src: string) => of(src, EMPTY).map((d) => /[\d.]+ m²/.exec(d.message)![0]);
+    const T10 = Math.tan((10 * Math.PI) / 180);
+    // The main roof's outer plane, from 1250 at the outer face y 4190, meets the attic floor, 2570 up, at y 5941.70.
+    const LINE = 4190 + 1320 / Math.tan((37 * Math.PI) / 180);
+    // The wing's, from its outer face at y −210, run on to that line, is 1000 mm above the floor from this `eaves` on.
+    const LEVEL = 3570 - (LINE + 210) * T10;
+
+    it("the floor beside it is reported to no room", () => {
+      expect(LINE).toBeCloseTo(5941.7, 1);
+      // 215 mm at the line, where it is highest.
+      expect(1700 + (LINE + 210) * T10 - 2570).toBeCloseTo(214.7, 0);
+      for (const planes of ["rise down pitch 10 eaves 1700", "rise down pitch 10 eaves 1700 ceiling 1600"])
+        expect([...areas(beside(planes)), ...of(beside(planes)), ...skipsOf(beside(planes))]).toEqual([]);
+    });
+
+    it("from 1000 mm at the main roof's line on it is floor to give a room, a millimetre either side", () => {
+      const under = Math.floor(LEVEL);
+      expect(LEVEL).toBeCloseTo(2485.28, 1);
+      expect(areas(beside(`rise down pitch 10 eaves ${under}`))).toEqual([]);
+      expect(areas(beside(`rise down pitch 10 eaves ${under + 1}`))).toEqual(["7.46 m²"]);
+    });
+
+    it("the same where the main roof has a wall dormer below this floor", () => {
+      const dormered = (planes: string) =>
+        edited(beside(planes), [
+          "ceiling 1340 flat 2240",
+          "ceiling 1340 flat 2240 dormer down 2000 4000 eaves 2000 pitch 5",
+        ]);
+      expect(areas(dormered(`rise down pitch 10 eaves ${Math.floor(LEVEL)}`))).toEqual([]);
+      expect(areas(dormered(`rise down pitch 10 eaves ${Math.ceil(LEVEL)}`))).toEqual(["7.46 m²"]);
+    });
+
+    it.each([890, 892, 893])("a room over that floor is told nothing beside the wing: `eaves %i`", (eaves) => {
+      const src = edited(
+        WING_ATTIC,
+        ["pitch 37 eaves 1250 ceiling 1340 flat 2240", "pitch 37 eaves 1250"],
+        ["ridge y pitch 20 eaves 2550 ceiling 2100 flat 2240", `rise down pitch 20 eaves ${eaves}`],
+        ["at (0,6200) size 11500x3940", "at (0,4400) size 11500x7540"],
+      );
+      // Level with the floor at the shared centreline near 892, and some 559 mm above it at the main roof's line.
+      const [d, ...more] = of(src);
+      expect(more).toEqual([]);
+      expect(d!.message).toContain("y 5941.7 (x 0 to 5690)");
+      const rooms = describePlan(src, { facts: ["headroom"] }).levels!.flatMap((l) => l.headroom?.rooms ?? []);
+      expect(rooms.find((r) => r.id === "attic")).toMatchObject({
+        no_headroom_m2: 26.5,
+        uncovered_m2: 8.96,
+        uncovered_reason: "roof-junction",
+      });
+    });
   });
 });
