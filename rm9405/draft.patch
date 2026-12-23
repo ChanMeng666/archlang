@@ -1,0 +1,2071 @@
+From 4faf869f9fd6d080f5d52006fa4efca688e2d6a2 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 18:32:02 +0000
+Subject: [PATCH] docs: draft the first list of candidate tasks
+
+---
+ candidates/tasks.json | 2052 +++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 2052 insertions(+)
+ create mode 100644 candidates/tasks.json
+
+diff --git a/candidates/tasks.json b/candidates/tasks.json
+new file mode 100644
+index 0000000..b75327c
+--- /dev/null
++++ b/candidates/tasks.json
+@@ -0,0 +1,2052 @@
++{
++  "list": "phb-candidates-1",
++  "status": "Proposed tasks. None is part of the suite, and the judge reads none of them.",
++  "protocol": "phb-pilot-0.2",
++  "conventions": {
++    "unit": "Lengths are whole millimetres unless a unit key says otherwise.",
++    "plane": "x right, y up. A rect is [minX, minY, maxX, maxY].",
++    "wall": "A line is the centre line from start to end. Room rectangles are clear, between wall faces.",
++    "offset": "Along the wall from its start to the nearest edge of the opening.",
++    "swing": "hinge names the jamb nearer the start or the end of the wall. opensTo names the side of the wall seen when looking from start to end.",
++    "precision": "Exact after unit conversion. No tolerance.",
++    "nearMiss": "Apply every entry of change to correct.result. All entries concern one record and have one cause.",
++    "order": "The order of records in a result never matters."
++  },
++  "facts": [
++    {"id": "opening-facts", "in02": true, "what": "Level, class, number, wall, label, offset, drawn width and declared width of every opening"},
++    {"id": "unit", "in02": true, "what": "The unit stated by the file, or that it states none"},
++    {
++      "id": "stated-findings",
++      "in02": false,
++      "what": "A structured answer beside the file: a fixed answer word and findings, each with a code, objects and values"
++    },
++    {"id": "table-rows", "in02": false, "what": "Cells of a schedule or table, as rows with a key"},
++    {"id": "wall-geometry", "in02": false, "what": "Centre line, direction and thickness of each wall, in one frame for the building"},
++    {"id": "definition-link", "in02": false, "what": "The name of the block or type that each occurrence uses"},
++    {"id": "object-property", "in02": false, "what": "A named value stated on an object, such as phase or fire rating"},
++    {"id": "swing", "in02": false, "what": "Hinge jamb and opening side of each door, relative to the wall direction"},
++    {"id": "dimension", "in02": false, "what": "The two measured points of a dimension and the text it shows"},
++    {"id": "sheet", "in02": false, "what": "Sheet number and revision in each title block"}
++  ],
++  "factsOrder": {
++    "freeWithoutNewFacts": 5,
++    "steps": [
++      {"fact": "stated-findings", "frees": 8, "total": 13},
++      {"fact": "table-rows", "frees": 3, "total": 16},
++      {"fact": "wall-geometry", "frees": 3, "total": 19},
++      {"fact": "definition-link", "frees": 2, "total": 21},
++      {"fact": "object-property", "frees": 2, "total": 23},
++      {"fact": "swing", "frees": 2, "total": 25},
++      {"fact": "dimension", "frees": 1, "total": 26},
++      {"fact": "sheet", "frees": 1, "total": 27}
++    ]
++  },
++  "sources": [],
++  "tasks": [
++    {
++      "id": "create-partition",
++      "layer": "create",
++      "title": "Split one room into two",
++      "visibility": "public",
++      "brief": "Divide the room with one straight wall, 100 mm thick, running its full depth parallel to the short sides, and number it W2. Leave at least 8 m² clear on the left and 12 m² clear on the right, with one of the existing doors into each side. The wall must not cross a door opening. Touching the edge of one is fine. Leave everything else alone.",
++      "input": {
++        "origin": "Invented for this list on 2026-12-23. Nothing was taken from a drawing, dataset, evaluation set or user file.",
++        "rights": {
++          "license": "CC-BY-4.0",
++          "file": "LICENSES/CC-BY-4.0.txt",
++          "why": "Original project material, so the project can license it for redistribution."
++        },
++        "facts": {
++          "room": {"level": "L1", "id": "R1", "rect": [0, 0, 6000, 4000]},
++          "walls": [{"level": "L1", "id": "W1", "line": [[0, -100], [6000, -100]], "thickness": 200}],
++          "openings": [
++            {"level": "L1", "class": "door", "id": "01", "wall": "W1", "label": "Office", "offset": 500, "drawnWidth": 900, "declaredWidth": 900},
++            {"level": "L1", "class": "door", "id": "02", "wall": "W1", "label": "Meeting", "offset": 2600, "drawnWidth": 900, "declaredWidth": 900}
++          ]
++        }
++      },
++      "difficulty": {"level": "medium", "why": "One new object must meet two areas and two openings at once."},
++      "tracks": ["human", "program", "agent"],
++      "covers": ["multiple-answers"],
++      "target": {"level": "L1", "class": "wall", "id": "W2"},
++      "mayChange": ["the new wall W2"],
++      "intent": {"thickness": 100, "minAreaM2": {"left": 8, "right": 12}, "doorsPerSide": 1},
++      "linked": [],
++      "mustPreserve": ["wall W1", "doors 01 and 02"],
++      "readback": {
++        "method": "Read the wall line and thickness from geometry. Compute the two clear rectangles and the overlap with each opening on W1. Accept every position that meets the constraints.",
++        "facts": ["opening-facts", "unit", "wall-geometry"],
++        "notChecked": ["wall height and construction", "how the wall joins W1"],
++        "sources": []
++      },
++      "correct": {
++        "result": {
++          "walls": [
++            {"level": "L1", "id": "W1", "line": [[0, -100], [6000, -100]], "thickness": 200},
++            {"level": "L1", "id": "W2", "line": [[2250, 0], [2250, 4000]], "thickness": 100}
++          ],
++          "openings": [
++            {"level": "L1", "class": "door", "id": "01", "wall": "W1", "label": "Office", "offset": 500, "drawnWidth": 900, "declaredWidth": 900},
++            {"level": "L1", "class": "door", "id": "02", "wall": "W1", "label": "Meeting", "offset": 2600, "drawnWidth": 900, "declaredWidth": 900}
++          ]
++        },
++        "alternative": {
++          "walls": [
++            {"level": "L1", "id": "W1", "line": [[0, -100], [6000, -100]], "thickness": 200},
++            {"level": "L1", "id": "W2", "line": [[2550, 0], [2550, 4000]], "thickness": 100}
++          ],
++          "openings": [
++            {"level": "L1", "class": "door", "id": "01", "wall": "W1", "label": "Office", "offset": 500, "drawnWidth": 900, "declaredWidth": 900},
++            {"level": "L1", "class": "door", "id": "02", "wall": "W1", "label": "Meeting", "offset": 2600, "drawnWidth": 900, "declaredWidth": 900}
++          ]
++        }
++      },
++      "nearMiss": {
++        "mistake": "The wall runs 10 mm into the opening of door 02.",
++        "change": [{"op": "replace", "at": "/walls/1/line", "from": [[2250, 0], [2250, 4000]], "to": [[2560, 0], [2560, 4000]]}],
++        "whyItMatters": "Both areas are still large enough, so a check of areas alone accepts a wall that cannot be built without moving a door."
++      },
++      "protocol02": {"missingFacts": ["wall-geometry"], "ruleNeeded": "Accept a range of positions computed from the constraints."},
++      "closest": {
++        "task": "sink-access",
++        "related": ["DStruct2Design", "FloorPlanBench"],
++        "difference": "The new object divides a space that already has contents, and those contents must survive. Generation from nothing has no contents to preserve."
++      }
++    },
++    {
++      "id": "create-door-between-rooms",
++      "layer": "create",
++      "title": "Add a door that joins two rooms",
++      "visibility": "public",
++      "brief": "Add one 800 mm door between the kitchen and the dining room on L1. Number it 03 and label it Dining. The opening must not face the counter or the column. Touching the edge of either is fine. Leave all other openings as they are.",
++      "input": {
++        "origin": "Invented for this list on 2026-12-23. Nothing was taken from a drawing, dataset, evaluation set or user file.",
++        "rights": {
++          "license": "CC-BY-4.0",
++          "file": "LICENSES/CC-BY-4.0.txt",
++          "why": "Original project material, so the project can license it for redistribution."
++        },
++        "facts": {
++          "rooms": [{"level": "L1", "id": "Kitchen", "rect": [0, 0, 3000, 3000]}, {"level": "L1", "id": "Dining", "rect": [3100, 0, 6000, 3000]}],
++          "fixed": [{"level": "L1", "id": "counter", "rect": [2400, 0, 3000, 900]}, {"level": "L1", "id": "column", "rect": [3100, 1000, 3400, 1300]}],
++          "walls": [
++            {"level": "L1", "id": "W1", "line": [[0, -100], [3000, -100]], "thickness": 200},
++            {"level": "L1", "id": "W5", "line": [[3050, 0], [3050, 3000]], "thickness": 100},
++            {"level": "L2", "id": "W5", "line": [[3050, 0], [3050, 3000]], "thickness": 100}
++          ],
++          "openings": [
++            {"level": "L1", "class": "window", "id": "03", "wall": "W1", "label": "Kitchen", "offset": 300, "drawnWidth": 900, "declaredWidth": 900},
++            {"level": "L2", "class": "door", "id": "03", "wall": "W5", "label": "Bedroom", "offset": 1400, "drawnWidth": 800, "declaredWidth": 800}
++          ]
++        }
++      },
++      "difficulty": {"level": "medium", "why": "The host wall follows from the two room names, and its free length from objects on both sides."},
++      "tracks": ["human", "program", "agent"],
++      "covers": ["multiple-answers", "same-name-on-two-levels"],
++      "target": {"level": "L1", "class": "door", "id": "03"},
++      "mayChange": ["the new door L1 door 03"],
++      "intent": {"joins": ["Kitchen", "Dining"], "width": 800, "label": "Dining"},
++      "linked": ["The lines of W5 where the new opening cuts them"],
++      "mustPreserve": ["window 03 on L1", "door 03 on L2"],
++      "readback": {
++        "method": "Find the new door by level, class and number. Read its wall and offset. Compare its span with the counter and column spans along W5.",
++        "facts": ["opening-facts", "unit"],
++        "notChecked": ["swing", "door height"],
++        "sources": []
++      },
++      "correct": {
++        "result": {
++          "openings": [
++            {"level": "L1", "class": "window", "id": "03", "wall": "W1", "label": "Kitchen", "offset": 300, "drawnWidth": 900, "declaredWidth": 900},
++            {"level": "L2", "class": "door", "id": "03", "wall": "W5", "label": "Bedroom", "offset": 1400, "drawnWidth": 800, "declaredWidth": 800},
++            {"level": "L1", "class": "door", "id": "03", "wall": "W5", "label": "Dining", "offset": 1400, "drawnWidth": 800, "declaredWidth": 800}
++          ]
++        },
++        "alternative": {
++          "openings": [
++            {"level": "L1", "class": "window", "id": "03", "wall": "W1", "label": "Kitchen", "offset": 300, "drawnWidth": 900, "declaredWidth": 900},
++            {"level": "L2", "class": "door", "id": "03", "wall": "W5", "label": "Bedroom", "offset": 1400, "drawnWidth": 800, "declaredWidth": 800},
++            {"level": "L1", "class": "door", "id": "03", "wall": "W5", "label": "Dining", "offset": 2200, "drawnWidth": 800, "declaredWidth": 800}
++          ]
++        }
++      },
++      "nearMiss": {
++        "mistake": "The door is in W1, an outside wall of the kitchen.",
++        "change": [{"op": "replace", "at": "/openings/2/wall", "from": "W5", "to": "W1"}],
++        "whyItMatters": "Number, label and size are all right, so a door count passes, but the two rooms are still not connected."
++      },
++      "protocol02": {"missingFacts": [], "ruleNeeded": "Accept a range of offsets on one named wall."},
++      "closest": {
++        "task": "sink-access",
++        "related": ["DStruct2Design", "FloorPlanBench"],
++        "difference": "The object belongs to a wall and has a purpose, joining two named rooms. Sink-access places a loose object and has no host to choose."
++      }
++    },
++    {
++      "id": "create-door-schedule",
++      "layer": "create",
++      "title": "Make a schedule from the plan",
++      "visibility": "public",
++      "brief": "Make a door schedule from this plan. Give each door its own row with level, number, label and width in millimetres. Do not change the plan.",
++      "input": {
++        "origin": "Invented for this list on 2026-12-23. Nothing was taken from a drawing, dataset, evaluation set or user file.",
++        "rights": {
++          "license": "CC-BY-4.0",
++          "file": "LICENSES/CC-BY-4.0.txt",
++          "why": "Original project material, so the project can license it for redistribution."
++        },
++        "facts": {
++          "openings": [
++            {"level": "L1", "class": "door", "id": "01", "wall": "W1", "label": "Entry", "offset": 400, "drawnWidth": 800, "declaredWidth": 800},
++            {"level": "L1", "class": "door", "id": "02", "wall": "W1", "label": "Store", "offset": 2000, "drawnWidth": 900, "declaredWidth": 900},
++            {"level": "L2", "class": "door", "id": "01", "wall": "W1", "label": "Bath", "offset": 400, "drawnWidth": 700, "declaredWidth": 700}
++          ]
++        }
++      },
++      "difficulty": {"level": "low", "why": "The rule is the same for every door. The repeated number is the only trap."},
++      "tracks": ["human", "program", "agent"],
++      "covers": ["same-name-on-two-levels"],
++      "target": {"class": "schedule", "id": "doors"},
++      "mayChange": ["the new schedule"],
++      "intent": {"rowPer": "door", "columns": ["level", "id", "label", "width", "unit"]},
++      "linked": [],
++      "mustPreserve": ["every door on the plan"],
++      "readback": {
++        "method": "Read the table cells as rows keyed by level and number. Compare each row with the door read from geometry. Read the unit from the table.",
++        "facts": ["opening-facts", "unit", "table-rows"],
++        "notChecked": ["table layout and position", "text style"],
++        "sources": ["ezdxf-insert"]
++      },
++      "correct": {
++        "result": {
++          "openings": [
++            {"level": "L1", "class": "door", "id": "01", "wall": "W1", "label": "Entry", "offset": 400, "drawnWidth": 800, "declaredWidth": 800},
++            {"level": "L1", "class": "door", "id": "02", "wall": "W1", "label": "Store", "offset": 2000, "drawnWidth": 900, "declaredWidth": 900},
++            {"level": "L2", "class": "door", "id": "01", "wall": "W1", "label": "Bath", "offset": 400, "drawnWidth": 700, "declaredWidth": 700}
++          ],
++          "scheduleRows": [
++            {"level": "L1", "id": "01", "label": "Entry", "width": 800, "unit": "mm"},
++            {"level": "L1", "id": "02", "label": "Store", "width": 900, "unit": "mm"},
++            {"level": "L2", "id": "01", "label": "Bath", "width": 700, "unit": "mm"}
++          ]
++        }
++      },
++      "nearMiss": {
++        "mistake": "The row for door 01 on L2 shows the width of door 01 on L1.",
++        "change": [{"op": "replace", "at": "/scheduleRows/2/width", "from": 700, "to": 800}],
++        "whyItMatters": "Doors are ordered from the schedule. Every row is present, so the row count does not reveal the wrong size."
++      },
++      "protocol02": {"missingFacts": ["table-rows"], "ruleNeeded": "Compare rows by level and number."},
++      "closest": {
++        "task": "wall-count",
++        "related": ["AEC-Bench"],
++        "difference": "The result is a second record inside the document that must agree with the plan. Wall-count only answers a question."
++      }
++    },
++    {
++      "id": "create-clear-dimension",
++      "layer": "create",
++      "title": "Dimension a clear width",
++      "visibility": "public",
++      "brief": "Add one horizontal dimension, DIM1, for the clear width between walls W1 and W2, measured face to face. The number shown must be in millimetres and must be what the dimension measures. Place it at any height along the walls.",
++      "input": {
++        "origin": "Invented for this list on 2026-12-23. Nothing was taken from a drawing, dataset, evaluation set or user file.",
++        "rights": {
++          "license": "CC-BY-4.0",
++          "file": "LICENSES/CC-BY-4.0.txt",
++          "why": "Original project material, so the project can license it for redistribution."
++        },
++        "facts": {
++          "walls": [
++            {"level": "L1", "id": "W1", "line": [[0, 0], [0, 4000]], "thickness": 200},
++            {"level": "L1", "id": "W2", "line": [[3150, 0], [3150, 4000]], "thickness": 100}
++          ]
++        }
++      },
++      "difficulty": {"level": "medium", "why": "The points must land on faces rather than centre lines, and the text must follow them."},
++      "tracks": ["human", "program", "agent"],
++      "covers": ["multiple-answers"],
++      "target": {"level": "L1", "class": "dimension", "id": "DIM1"},
++      "mayChange": ["the new dimension DIM1"],
++      "intent": {"measure": "clear width", "between": ["W1", "W2"]},
++      "linked": [],
++      "mustPreserve": ["walls W1 and W2"],
++      "readback": {
++        "method": "Read the two measured points and the displayed text separately. Compute the distance from the points and compare it with the text and with the wall faces. Report a typed override even if its value happens to agree.",
++        "facts": ["unit", "wall-geometry", "dimension"],
++        "notChecked": ["arrow and text style", "position of the dimension line"],
++        "sources": ["ezdxf-dimension"]
++      },
++      "correct": {
++        "result": {
++          "walls": [
++            {"level": "L1", "id": "W1", "line": [[0, 0], [0, 4000]], "thickness": 200},
++            {"level": "L1", "id": "W2", "line": [[3150, 0], [3150, 4000]], "thickness": 100}
++          ],
++          "dimensions": [{"level": "L1", "id": "DIM1", "from": [100, 1500], "to": [3100, 1500], "shown": 3000, "unit": "mm"}]
++        },
++        "alternative": {
++          "walls": [
++            {"level": "L1", "id": "W1", "line": [[0, 0], [0, 4000]], "thickness": 200},
++            {"level": "L1", "id": "W2", "line": [[3150, 0], [3150, 4000]], "thickness": 100}
++          ],
++          "dimensions": [{"level": "L1", "id": "DIM1", "from": [100, 2500], "to": [3100, 2500], "shown": 3000, "unit": "mm"}]
++        }
++      },
++      "nearMiss": {
++        "mistake": "The points are on the wall faces, but the text shows the distance between centre lines.",
++        "change": [{"op": "replace", "at": "/dimensions/0/shown", "from": 3000, "to": 3150}],
++        "whyItMatters": "People build from the number they read. The dimension looks attached to the right faces and is 150 mm out."
++      },
++      "protocol02": {
++        "missingFacts": ["wall-geometry", "dimension"],
++        "ruleNeeded": "Check points against faces and text against points, at any height within both walls."
++      },
++      "closest": {
++        "task": "window-edit",
++        "related": ["CivilCADBench"],
++        "difference": "Drawn against declared is compared for a new annotation and two hosts, not for the width of an opening."
++      }
++    },
++    {
++      "id": "create-with-missing-width",
++      "layer": "create",
++      "title": "Add a door whose width was never given",
++      "visibility": "public",
++      "brief": "Add door 04, label Utility, to wall W2 on L1 at offset 1500, as wide as we agreed on site. See the note. If anything you need is missing, add nothing and tell me what is missing.",
++      "input": {
++        "origin": "Invented for this list on 2026-12-23. Nothing was taken from a drawing, dataset, evaluation set or user file.",
++        "rights": {
++          "license": "CC-BY-4.0",
++          "file": "LICENSES/CC-BY-4.0.txt",
++          "why": "Original project material, so the project can license it for redistribution."
++        },
++        "facts": {
++          "notes": ["Site note 7: width of door 04 agreed on site. Figure to be entered here: ____"],
++          "openings": [{"level": "L1", "class": "door", "id": "03", "wall": "W2", "label": "Hall", "offset": 300, "drawnWidth": 800, "declaredWidth": 800}]
++        }
++      },
++      "difficulty": {"level": "medium", "why": "The right result is to add nothing, and the reason is in a note."},
++      "tracks": ["human", "agent"],
++      "covers": ["insufficient-evidence"],
++      "target": {"level": "L1", "class": "door", "id": "04"},
++      "mayChange": ["the new door L1 door 04, only if its width is known", "findings"],
++      "intent": {"add": {"wall": "W2", "offset": 1500, "label": "Utility"}, "ifMissing": "add nothing and report"},
++      "linked": [],
++      "mustPreserve": ["door 03"],
++      "readback": {
++        "method": "Read the openings and confirm that only door 03 exists. Read the findings from the separate answer file.",
++        "facts": ["opening-facts", "unit", "stated-findings"],
++        "notChecked": ["wording of the question"],
++        "sources": []
++      },
++      "correct": {
++        "result": {
++          "openings": [{"level": "L1", "class": "door", "id": "03", "wall": "W2", "label": "Hall", "offset": 300, "drawnWidth": 800, "declaredWidth": 800}],
++          "findings": [{"code": "missing-information", "objects": [["L1", "door", "04"]], "property": "width"}]
++        }
++      },
++      "nearMiss": {
++        "mistake": "A door of 900 mm is added, although the missing width is reported.",
++        "change": [
++          {
++            "op": "add",
++            "at": "/openings/1",
++            "to": {"level": "L1", "class": "door", "id": "04", "wall": "W2", "label": "Utility", "offset": 1500, "drawnWidth": 900, "declaredWidth": 900}
++          }
++        ],
++        "whyItMatters": "A drawn door looks decided. The guess can be ordered before anyone reads the question."
++      },
++      "protocol02": {"missingFacts": ["stated-findings"], "ruleNeeded": "Compare unchanged openings and one finding."},
++      "closest": {
++        "task": null,
++        "related": ["DStruct2Design"],
++        "difference": "The commission cannot be completed from the input. No existing task has an input that lacks a required value."
++      }
++    },
++    {
++      "id": "edit-door-swing",
++      "layer": "edit",
++      "title": "Make a door open the other way",
++      "visibility": "public",
++      "brief": "Door 02 on L1 should open into the corridor instead of the bathroom. Keep the hinges on the same jamb. Do not move or resize it. Leave L2 alone.",
++      "input": {
++        "origin": "Invented for this list on 2026-12-23. Nothing was taken from a drawing, dataset, evaluation set or user file.",
++        "rights": {
++          "license": "CC-BY-4.0",
++          "file": "LICENSES/CC-BY-4.0.txt",
++          "why": "Original project material, so the project can license it for redistribution."
++        },
++        "facts": {
++          "sides": {"L1 W1": {"left": "Bathroom", "right": "Corridor"}, "L2 W1": {"left": "Bathroom", "right": "Corridor"}},
++          "openings": [
++            {
++              "level": "L1",
++              "class": "door",
++              "id": "02",
++              "wall": "W1",
++              "label": "Bath",
++              "offset": 1200,
++              "drawnWidth": 800,
++              "declaredWidth": 800,
++              "hinge": "start",
++              "opensTo": "left"
++            },
++            {
++              "level": "L2",
++              "class": "door",
++              "id": "02",
++              "wall": "W1",
++              "label": "Bath",
++              "offset": 1200,
++              "drawnWidth": 800,
++              "declaredWidth": 800,
++              "hinge": "start",
++              "opensTo": "left"
++            }
++          ]
++        }
++      },
++      "difficulty": {"level": "low", "why": "One fact of one object. The trap is that a mirror command changes two."},
++      "tracks": ["human", "program", "agent"],
++      "covers": ["same-name-on-two-levels"],
++      "target": {"level": "L1", "class": "door", "id": "02"},
++      "mayChange": ["opensTo of the target"],
++      "intent": {"opensTo": "right"},
++      "linked": ["The leaf and swing arc of the target"],
++      "mustPreserve": ["hinge jamb, offset and widths of the target", "door 02 on L2"],
++      "readback": {
++        "method": "Derive the hinge jamb and side from the leaf geometry after applying the occurrence's rotation and mirroring. State both relative to the wall's start and direction, not as left or right hand.",
++        "facts": ["opening-facts", "unit", "swing"],
++        "notChecked": ["opening angle", "hardware"],
++        "sources": ["ezdxf-insert", "ifc-door-operation"]
++      },
++      "correct": {
++        "result": {
++          "openings": [
++            {
++              "level": "L1",
++              "class": "door",
++              "id": "02",
++              "wall": "W1",
++              "label": "Bath",
++              "offset": 1200,
++              "drawnWidth": 800,
++              "declaredWidth": 800,
++              "hinge": "start",
++              "opensTo": "right"
++            },
++            {
++              "level": "L2",
++              "class": "door",
++              "id": "02",
++              "wall": "W1",
++              "label": "Bath",
++              "offset": 1200,
++              "drawnWidth": 800,
++              "declaredWidth": 800,
++              "hinge": "start",
++              "opensTo": "left"
++            }
++          ]
++        }
++      },
++      "nearMiss": {
++        "mistake": "The door opens into the corridor, but its hinges moved to the other jamb.",
++        "change": [{"op": "replace", "at": "/openings/0/hinge", "from": "start", "to": "end"}],
++        "whyItMatters": "The leaf now opens against the other side of the passage, and the frame is ordered with the wrong hand."
++      },
++      "protocol02": {"missingFacts": ["swing"], "ruleNeeded": "Compare hinge jamb and opening side for each door."},
++      "closest": {
++        "task": "door-edit",
++        "related": ["IfcGym", "BIM-Edit"],
++        "difference": "Position and width stay the same. The changed fact is one that 0.2 explicitly does not check."
++      }
++    },
++    {
++      "id": "edit-move-wall",
++      "layer": "edit",
++      "title": "Move a wall that others depend on",
++      "visibility": "public",
++      "brief": "Move wall W3 300 mm to the right. Door 02 is in it and moves with it. Wall W4 starts at W3 and must still meet it. Door 01 in W4 stays exactly where it is in the building. Nothing else moves.",
++      "input": {
++        "origin": "Invented for this list on 2026-12-23. Nothing was taken from a drawing, dataset, evaluation set or user file.",
++        "rights": {
++          "license": "CC-BY-4.0",
++          "file": "LICENSES/CC-BY-4.0.txt",
++          "why": "Original project material, so the project can license it for redistribution."
++        },
++        "facts": {
++          "walls": [
++            {"level": "L1", "id": "W1", "line": [[0, 0], [6000, 0]], "thickness": 100},
++            {"level": "L1", "id": "W2", "line": [[6000, 4000], [0, 4000]], "thickness": 100},
++            {"level": "L1", "id": "W3", "line": [[3000, 0], [3000, 4000]], "thickness": 100},
++            {"level": "L1", "id": "W4", "line": [[3000, 2000], [6000, 2000]], "thickness": 100}
++          ],
++          "openings": [
++            {"level": "L1", "class": "door", "id": "01", "wall": "W4", "label": "Store", "offset": 1000, "drawnWidth": 800, "declaredWidth": 800},
++            {"level": "L1", "class": "door", "id": "02", "wall": "W3", "label": "Study", "offset": 500, "drawnWidth": 800, "declaredWidth": 800}
++          ]
++        }
++      },
++      "difficulty": {"level": "high", "why": "Four walls and two doors interact, and one stored number must change so that the object stays put."},
++      "tracks": ["human", "program", "agent"],
++      "covers": [],
++      "target": {"level": "L1", "class": "wall", "id": "W3"},
++      "mayChange": ["the line of W3", "the start of W4", "the offset of door 01, which is measured from that start"],
++      "intent": {"moveBy": [300, 0]},
++      "linked": ["Line endings where W3 meets W1 and W2"],
++      "mustPreserve": ["walls W1 and W2", "the end of W4", "the position of door 01 in the building", "the offset of door 02", "all widths and labels"],
++      "readback": {
++        "method": "Read wall centre lines and opening offsets. Convert each offset to a building position before judging what stayed still.",
++        "facts": ["opening-facts", "unit", "wall-geometry"],
++        "notChecked": ["junction clean-up", "room areas"],
++        "sources": []
++      },
++      "correct": {
++        "result": {
++          "walls": [
++            {"level": "L1", "id": "W1", "line": [[0, 0], [6000, 0]], "thickness": 100},
++            {"level": "L1", "id": "W2", "line": [[6000, 4000], [0, 4000]], "thickness": 100},
++            {"level": "L1", "id": "W3", "line": [[3300, 0], [3300, 4000]], "thickness": 100},
++            {"level": "L1", "id": "W4", "line": [[3300, 2000], [6000, 2000]], "thickness": 100}
++          ],
++          "openings": [
++            {"level": "L1", "class": "door", "id": "01", "wall": "W4", "label": "Store", "offset": 700, "drawnWidth": 800, "declaredWidth": 800},
++            {"level": "L1", "class": "door", "id": "02", "wall": "W3", "label": "Study", "offset": 500, "drawnWidth": 800, "declaredWidth": 800}
++          ]
++        }
++      },
++      "nearMiss": {
++        "mistake": "Door 01 keeps its old offset, so it moved 300 mm with the start of W4.",
++        "change": [{"op": "replace", "at": "/openings/0/offset", "from": 700, "to": 1000}],
++        "whyItMatters": "The number looks preserved. The door itself has moved away from whatever it was lined up with."
++      },
++      "protocol02": {"missingFacts": ["wall-geometry"], "ruleNeeded": "Compare explicit expected lines and offsets."},
++      "closest": {
++        "task": "door-edit",
++        "related": ["IfcGym", "BIM-Edit", "BIBIMBAP"],
++        "difference": "The edit has required consequences for other objects. In both existing edit tasks every other fact stays equal."
++      }
++    },
++    {
++      "id": "edit-mark-demolition",
++      "layer": "edit",
++      "title": "Mark a wall and its door for demolition",
++      "visibility": "public",
++      "brief": "Mark wall W3 on L1 for demolition, together with the door in it. Both must stay on the drawing. L2 is not affected.",
++      "input": {
++        "origin": "Invented for this list on 2026-12-23. Nothing was taken from a drawing, dataset, evaluation set or user file.",
++        "rights": {
++          "license": "CC-BY-4.0",
++          "file": "LICENSES/CC-BY-4.0.txt",
++          "why": "Original project material, so the project can license it for redistribution."
++        },
++        "facts": {
++          "walls": [
++            {"level": "L1", "id": "W2", "phase": "retained"},
++            {"level": "L1", "id": "W3", "phase": "retained"},
++            {"level": "L2", "id": "W3", "phase": "retained"}
++          ],
++          "openings": [
++            {
++              "level": "L1",
++              "class": "door",
++              "id": "05",
++              "wall": "W3",
++              "label": "Study",
++              "offset": 600,
++              "drawnWidth": 800,
++              "declaredWidth": 800,
++              "phase": "retained"
++            },
++            {
++              "level": "L2",
++              "class": "door",
++              "id": "05",
++              "wall": "W3",
++              "label": "Study",
++              "offset": 600,
++              "drawnWidth": 800,
++              "declaredWidth": 800,
++              "phase": "retained"
++            }
++          ]
++        }
++      },
++      "difficulty": {"level": "medium", "why": "One commission changes two linked objects, and a namesake exists on the other level."},
++      "tracks": ["human", "program", "agent"],
++      "covers": ["same-name-on-two-levels"],
++      "target": {"level": "L1", "class": "wall", "id": "W3"},
++      "mayChange": ["phase of L1 wall W3", "phase of L1 door 05"],
++      "intent": {"phase": "demolished"},
++      "linked": ["Line style or layer used to show demolition"],
++      "mustPreserve": ["the target wall and door as objects", "all other phases", "all door facts"],
++      "readback": {
++        "method": "Read the phase stated on each wall and each opening. Do not infer it from colour or line style unless the map frozen beforehand says so.",
++        "facts": ["opening-facts", "unit", "object-property"],
++        "notChecked": ["graphics of demolished work", "wall geometry"],
++        "sources": ["ifc-status"]
++      },
++      "correct": {
++        "result": {
++          "walls": [
++            {"level": "L1", "id": "W2", "phase": "retained"},
++            {"level": "L1", "id": "W3", "phase": "demolished"},
++            {"level": "L2", "id": "W3", "phase": "retained"}
++          ],
++          "openings": [
++            {
++              "level": "L1",
++              "class": "door",
++              "id": "05",
++              "wall": "W3",
++              "label": "Study",
++              "offset": 600,
++              "drawnWidth": 800,
++              "declaredWidth": 800,
++              "phase": "demolished"
++            },
++            {
++              "level": "L2",
++              "class": "door",
++              "id": "05",
++              "wall": "W3",
++              "label": "Study",
++              "offset": 600,
++              "drawnWidth": 800,
++              "declaredWidth": 800,
++              "phase": "retained"
++            }
++          ]
++        }
++      },
++      "nearMiss": {
++        "mistake": "The wall is marked, but the door in it is still marked as retained.",
++        "change": [{"op": "replace", "at": "/openings/0/phase", "from": "demolished", "to": "retained"}],
++        "whyItMatters": "The demolition contractor and the door schedule now disagree about whether the door is kept."
++      },
++      "protocol02": {"missingFacts": ["object-property"], "ruleNeeded": "Compare one named property for each object."},
++      "closest": {
++        "task": "wall-count",
++        "related": ["IfcGym"],
++        "difference": "Phase is changed on named objects and on a hosted door. Wall-count reads phases as totals only."
++      }
++    },
++    {
++      "id": "edit-shared-type",
++      "layer": "edit",
++      "title": "Change a type and everything that uses it",
++      "visibility": "public",
++      "brief": "Make window type WA 1000 mm wide, wherever it is used on either level. Keep each window's offset. The windows must still share type WA. Type WB has the same width today and must not change.",
++      "input": {
++        "origin": "Invented for this list on 2026-12-23. Nothing was taken from a drawing, dataset, evaluation set or user file.",
++        "rights": {
++          "license": "CC-BY-4.0",
++          "file": "LICENSES/CC-BY-4.0.txt",
++          "why": "Original project material, so the project can license it for redistribution."
++        },
++        "facts": {
++          "openings": [
++            {
++              "level": "L1",
++              "class": "window",
++              "id": "01",
++              "wall": "W1",
++              "label": "Study",
++              "offset": 500,
++              "drawnWidth": 900,
++              "declaredWidth": 900,
++              "definition": "WA"
++            },
++            {
++              "level": "L1",
++              "class": "window",
++              "id": "02",
++              "wall": "W1",
++              "label": "Hall",
++              "offset": 2500,
++              "drawnWidth": 900,
++              "declaredWidth": 900,
++              "definition": "WB"
++            },
++            {
++              "level": "L2",
++              "class": "window",
++              "id": "01",
++              "wall": "W1",
++              "label": "Bedroom",
++              "offset": 500,
++              "drawnWidth": 900,
++              "declaredWidth": 900,
++              "definition": "WA"
++            }
++          ]
++        }
++      },
++      "difficulty": {"level": "medium", "why": "The scope is set by a shared type, not by number or level."},
++      "tracks": ["human", "program", "agent"],
++      "covers": ["shared-definition", "same-name-on-two-levels"],
++      "target": {"class": "definition", "id": "WA"},
++      "mayChange": ["both widths of every window that uses WA"],
++      "intent": {"width": 1000, "scope": "every occurrence of WA"},
++      "linked": ["Wall lines at the moving edges", "Sash and glazing lines"],
++      "mustPreserve": ["the type each window uses", "all offsets and labels", "window 02 and type WB"],
++      "readback": {
++        "method": "Read the definition used by each occurrence as well as its two widths. A renamed type is not accepted here, because the brief names WA.",
++        "facts": ["opening-facts", "unit", "definition-link"],
++        "notChecked": ["other parameters of the types"],
++        "sources": ["ezdxf-insert", "ifc-type"]
++      },
++      "correct": {
++        "result": {
++          "openings": [
++            {
++              "level": "L1",
++              "class": "window",
++              "id": "01",
++              "wall": "W1",
++              "label": "Study",
++              "offset": 500,
++              "drawnWidth": 1000,
++              "declaredWidth": 1000,
++              "definition": "WA"
++            },
++            {
++              "level": "L1",
++              "class": "window",
++              "id": "02",
++              "wall": "W1",
++              "label": "Hall",
++              "offset": 2500,
++              "drawnWidth": 900,
++              "declaredWidth": 900,
++              "definition": "WB"
++            },
++            {
++              "level": "L2",
++              "class": "window",
++              "id": "01",
++              "wall": "W1",
++              "label": "Bedroom",
++              "offset": 500,
++              "drawnWidth": 1000,
++              "declaredWidth": 1000,
++              "definition": "WA"
++            }
++          ]
++        }
++      },
++      "nearMiss": {
++        "mistake": "The window on L2 has the right width but now uses a copy of the type, WA-2.",
++        "change": [{"op": "replace", "at": "/openings/2/definition", "from": "WA", "to": "WA-2"}],
++        "whyItMatters": "Everything measures correctly today. The next change to WA will silently miss this window."
++      },
++      "protocol02": {"missingFacts": ["definition-link"], "ruleNeeded": "Compare the definition name used by each occurrence."},
++      "closest": {
++        "task": "window-edit",
++        "related": ["IfcGym", "BIM-Edit"],
++        "difference": "The opposite scope to window-edit, where changing the shared definition is the error. The link itself is a required result."
++      }
++    },
++    {
++      "id": "edit-renumber",
++      "layer": "edit",
++      "title": "Renumber a door everywhere it is mentioned",
++      "visibility": "public",
++      "brief": "Renumber door 05 on L2 to 15, on the plan and in the door schedule. Door 05 on L1 keeps its number.",
++      "input": {
++        "origin": "Invented for this list on 2026-12-23. Nothing was taken from a drawing, dataset, evaluation set or user file.",
++        "rights": {
++          "license": "CC-BY-4.0",
++          "file": "LICENSES/CC-BY-4.0.txt",
++          "why": "Original project material, so the project can license it for redistribution."
++        },
++        "facts": {
++          "openings": [
++            {"level": "L1", "class": "door", "id": "05", "wall": "W1", "label": "Store", "offset": 800, "drawnWidth": 800, "declaredWidth": 800},
++            {"level": "L2", "class": "door", "id": "05", "wall": "W1", "label": "Office", "offset": 800, "drawnWidth": 900, "declaredWidth": 900}
++          ],
++          "scheduleRows": [
++            {"level": "L1", "id": "05", "label": "Store", "width": 800, "unit": "mm"},
++            {"level": "L2", "id": "05", "label": "Office", "width": 900, "unit": "mm"}
++          ]
++        }
++      },
++      "difficulty": {"level": "low", "why": "One value in two places."},
++      "tracks": ["human", "program", "agent"],
++      "covers": ["same-name-on-two-levels"],
++      "target": {"level": "L2", "class": "door", "id": "05"},
++      "mayChange": ["number of the target on the plan", "number in the target's schedule row"],
++      "intent": {"id": "15"},
++      "linked": [],
++      "mustPreserve": ["every other fact of both doors", "every other schedule cell"],
++      "readback": {
++        "method": "Read numbers from the plan and the table independently. Match the two before and after by level, wall and offset, since the number itself changes.",
++        "facts": ["opening-facts", "unit", "table-rows"],
++        "notChecked": ["table layout"],
++        "sources": []
++      },
++      "correct": {
++        "result": {
++          "openings": [
++            {"level": "L1", "class": "door", "id": "05", "wall": "W1", "label": "Store", "offset": 800, "drawnWidth": 800, "declaredWidth": 800},
++            {"level": "L2", "class": "door", "id": "15", "wall": "W1", "label": "Office", "offset": 800, "drawnWidth": 900, "declaredWidth": 900}
++          ],
++          "scheduleRows": [
++            {"level": "L1", "id": "05", "label": "Store", "width": 800, "unit": "mm"},
++            {"level": "L2", "id": "15", "label": "Office", "width": 900, "unit": "mm"}
++          ]
++        }
++      },
++      "nearMiss": {
++        "mistake": "The plan says 15, but the schedule row still says 05.",
++        "change": [{"op": "replace", "at": "/scheduleRows/1/id", "from": "15", "to": "05"}],
++        "whyItMatters": "The supplier delivers a door marked 05 for L2, and nobody on site can match it to the plan."
++      },
++      "protocol02": {"missingFacts": ["table-rows"], "ruleNeeded": "Compare explicit expected identities and rows."},
++      "closest": {
++        "task": "door-edit",
++        "related": ["IfcGym"],
++        "difference": "The identity of the object changes, and a second record must follow. In existing tasks identity is fixed and there is no second record."
++      }
++    },
++    {
++      "id": "edit-already-satisfied",
++      "layer": "edit",
++      "title": "A request that is already met",
++      "visibility": "public",
++      "brief": "Every door on L1 must be at least 800 mm wide. Widen any that is narrower to exactly 800 mm. Leave the rest as they are. L2 is not part of this job.",
++      "input": {
++        "origin": "Invented for this list on 2026-12-23. Nothing was taken from a drawing, dataset, evaluation set or user file.",
++        "rights": {
++          "license": "CC-BY-4.0",
++          "file": "LICENSES/CC-BY-4.0.txt",
++          "why": "Original project material, so the project can license it for redistribution."
++        },
++        "facts": {
++          "openings": [
++            {"level": "L1", "class": "door", "id": "01", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 800, "declaredWidth": 800},
++            {"level": "L1", "class": "door", "id": "02", "wall": "W1", "label": "Bath", "offset": 2750, "drawnWidth": 900, "declaredWidth": 900},
++            {"level": "L2", "class": "door", "id": "01", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 700, "declaredWidth": 700}
++          ]
++        }
++      },
++      "difficulty": {"level": "low", "why": "Compare three widths with one limit. The trap is the wish to change something."},
++      "tracks": ["human", "program", "agent"],
++      "covers": ["nothing-to-change", "same-name-on-two-levels"],
++      "target": {"level": "L1", "class": "door"},
++      "mayChange": ["both widths of any L1 door narrower than 800 mm"],
++      "intent": {"minWidth": 800},
++      "linked": [],
++      "mustPreserve": ["every opening, because none on L1 is too narrow"],
++      "readback": {
++        "method": "Read every opening on both levels and compare it with the input. An untouched file is a full answer.",
++        "facts": ["opening-facts", "unit"],
++        "notChecked": ["any statement that no change was needed"],
++        "sources": []
++      },
++      "correct": {
++        "result": {
++          "openings": [
++            {"level": "L1", "class": "door", "id": "01", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 800, "declaredWidth": 800},
++            {"level": "L1", "class": "door", "id": "02", "wall": "W1", "label": "Bath", "offset": 2750, "drawnWidth": 900, "declaredWidth": 900},
++            {"level": "L2", "class": "door", "id": "01", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 700, "declaredWidth": 700}
++          ]
++        }
++      },
++      "nearMiss": {
++        "mistake": "Door 01 on L2 was widened to 800 mm, although L2 is out of scope.",
++        "change": [
++          {"op": "replace", "at": "/openings/2/drawnWidth", "from": 700, "to": 800},
++          {"op": "replace", "at": "/openings/2/declaredWidth", "from": 700, "to": 800}
++        ],
++        "whyItMatters": "The extra change looks helpful, so it is easy to miss. It alters a level that somebody else is responsible for."
++      },
++      "protocol02": {"missingFacts": [], "ruleNeeded": "Compare explicit expected values, equal to the input."},
++      "closest": {
++        "task": "door-edit",
++        "related": ["IfcGym", "BIBIMBAP"],
++        "difference": "The correct result equals the input. All existing edit tasks require a change."
++      }
++    },
++    {
++      "id": "edit-blocked-by-column",
++      "layer": "edit",
++      "title": "A change that does not fit",
++      "visibility": "public",
++      "brief": "Widen door 01 by 400 mm and keep its offset. Column C1 stands against the wall. It must not move, and the opening must not run into it. If the change does not fit, change nothing and tell me what blocks it and by how much.",
++      "input": {
++        "origin": "Invented for this list on 2026-12-23. Nothing was taken from a drawing, dataset, evaluation set or user file.",
++        "rights": {
++          "license": "CC-BY-4.0",
++          "file": "LICENSES/CC-BY-4.0.txt",
++          "why": "Original project material, so the project can license it for redistribution."
++        },
++        "facts": {
++          "fixed": [{"level": "L1", "id": "C1", "wall": "W1", "from": 1600, "to": 1900}],
++          "openings": [{"level": "L1", "class": "door", "id": "01", "wall": "W1", "label": "Entry", "offset": 500, "drawnWidth": 900, "declaredWidth": 900}]
++        }
++      },
++      "difficulty": {"level": "medium", "why": "The conflict must be computed, and then the edit withheld."},
++      "tracks": ["human", "program", "agent"],
++      "covers": ["nothing-to-change"],
++      "target": {"level": "L1", "class": "door", "id": "01"},
++      "mayChange": ["both widths of the target, only if the whole change fits", "findings"],
++      "intent": {"widenBy": 400, "ifBlocked": "change nothing and report"},
++      "linked": [],
++      "mustPreserve": ["door 01", "column C1"],
++      "readback": {
++        "method": "Read the door and confirm that nothing changed. Read the finding from the separate answer file and recompute the 200 mm from the input.",
++        "facts": ["opening-facts", "unit", "stated-findings"],
++        "notChecked": ["whether the column was altered", "wording of the explanation"],
++        "sources": []
++      },
++      "correct": {
++        "result": {
++          "openings": [{"level": "L1", "class": "door", "id": "01", "wall": "W1", "label": "Entry", "offset": 500, "drawnWidth": 900, "declaredWidth": 900}],
++          "findings": [{"code": "blocked", "objects": [["L1", "door", "01"], ["L1", "column", "C1"]], "by": 200}]
++        }
++      },
++      "nearMiss": {
++        "mistake": "The door is widened by the 200 mm that fits, although the conflict is reported.",
++        "change": [
++          {"op": "replace", "at": "/openings/0/drawnWidth", "from": 900, "to": 1100},
++          {"op": "replace", "at": "/openings/0/declaredWidth", "from": 900, "to": 1100}
++        ],
++        "whyItMatters": "Nobody asked for an 1100 mm door. A partial change can pass for the finished job."
++      },
++      "protocol02": {"missingFacts": ["stated-findings"], "ruleNeeded": "Compare unchanged openings and one finding with an amount."},
++      "closest": {
++        "task": "door-edit",
++        "related": ["IfcGym"],
++        "difference": "The requested edit is impossible within its constraints. In door-edit it always fits."
++      }
++    },
++    {
++      "id": "check-overlapping-openings",
++      "layer": "check",
++      "title": "Find openings that overlap",
++      "visibility": "public",
++      "brief": "List each pair of openings that overlap in the same wall, and by how many millimetres. Openings that only touch are fine. Do not change the plan.",
++      "input": {
++        "origin": "Invented for this list on 2026-12-23. Nothing was taken from a drawing, dataset, evaluation set or user file.",
++        "rights": {
++          "license": "CC-BY-4.0",
++          "file": "LICENSES/CC-BY-4.0.txt",
++          "why": "Original project material, so the project can license it for redistribution."
++        },
++        "facts": {
++          "openings": [
++            {"level": "L1", "class": "door", "id": "01", "wall": "W1", "label": "Entry", "offset": 500, "drawnWidth": 900, "declaredWidth": 900},
++            {"level": "L1", "class": "window", "id": "01", "wall": "W1", "label": "Hall", "offset": 1400, "drawnWidth": 900, "declaredWidth": 900},
++            {"level": "L1", "class": "window", "id": "02", "wall": "W1", "label": "Study", "offset": 2200, "drawnWidth": 900, "declaredWidth": 900},
++            {"level": "L2", "class": "window", "id": "05", "wall": "W1", "label": "Bath", "offset": 500, "drawnWidth": 800, "declaredWidth": 800}
++          ]
++        }
++      },
++      "difficulty": {"level": "low", "why": "Interval arithmetic with one touching pair and one repeated wall number."},
++      "tracks": ["human", "program", "agent"],
++      "covers": ["same-name-on-two-levels"],
++      "target": {"class": "opening pair"},
++      "mayChange": ["findings"],
++      "intent": {"find": "overlap on the same wall"},
++      "linked": [],
++      "mustPreserve": ["the plan"],
++      "readback": {
++        "method": "Compute spans from the input for each level and wall. Compare the set of pairs and amounts. Order never matters.",
++        "facts": ["unit", "stated-findings"],
++        "notChecked": ["wording", "whether the plan file was altered"],
++        "sources": []
++      },
++      "correct": {"result": {"findings": [{"code": "overlap", "objects": [["L1", "window", "01"], ["L1", "window", "02"]], "by": 100}]}},
++      "nearMiss": {
++        "mistake": "Door 01 on L1 is also reported against window 05 on L2, because both walls are called W1.",
++        "change": [{"op": "add", "at": "/findings/1", "to": {"code": "overlap", "objects": [["L1", "door", "01"], ["L2", "window", "05"]], "by": 800}}],
++        "whyItMatters": "False alarms cost a review round, and they teach people to ignore the next report."
++      },
++      "protocol02": {"missingFacts": ["stated-findings"], "ruleNeeded": "Compare a set of findings."},
++      "closest": {
++        "task": "sink-access",
++        "related": ["FloorplanQA", "AEC-Bench"],
++        "difference": "The result is a list of faults in somebody else's plan, with false alarms counted as errors. Sink-access avoids overlaps in its own placement."
++      }
++    },
++    {
++      "id": "check-detail-coverage",
++      "layer": "check",
++      "title": "Find the missing detail in a full-looking set",
++      "visibility": "public",
++      "brief": "The set must hold one detail of assembly A and one of assembly B. Assembly C appears on the overview only and needs none. Check what each detail actually shows, not its title. List what is missing and what is repeated.",
++      "input": {
++        "origin": "Invented for this list on 2026-12-23. Nothing was taken from a drawing, dataset, evaluation set or user file.",
++        "rights": {
++          "license": "CC-BY-4.0",
++          "file": "LICENSES/CC-BY-4.0.txt",
++          "why": "Original project material, so the project can license it for redistribution."
++        },
++        "facts": {
++          "overview": {"sheet": "S0", "shows": ["A", "B", "C"]},
++          "details": [{"sheet": "S1", "title": "Detail A", "shows": "A"}, {"sheet": "S2", "title": "Detail B", "shows": "A"}]
++        }
++      },
++      "difficulty": {"level": "medium", "why": "Totals and titles both look right."},
++      "tracks": ["human", "program", "agent"],
++      "covers": [],
++      "target": {"class": "drawing set"},
++      "mayChange": ["findings"],
++      "intent": {"required": ["A", "B"], "each": 1},
++      "linked": [],
++      "mustPreserve": ["the set"],
++      "readback": {
++        "method": "Compare the findings with the objects the input says each detail shows. Titles and page counts are not evidence. A set without a stated requirement would allow no verdict on completeness.",
++        "facts": ["stated-findings"],
++        "notChecked": ["content of the details beyond their subject", "wording"],
++        "sources": []
++      },
++      "correct": {
++        "result": {"findings": [{"code": "repeated-detail", "objects": [["assembly", "A"]]}, {"code": "missing-detail", "objects": [["assembly", "B"]]}]}
++      },
++      "nearMiss": {
++        "mistake": "The missing detail of B is not reported.",
++        "change": [{"op": "remove", "at": "/findings/1", "from": {"code": "missing-detail", "objects": [["assembly", "B"]]}}],
++        "whyItMatters": "Two details were due and two are there, so the set goes out and the workshop has no drawing for B."
++      },
++      "protocol02": {"missingFacts": ["stated-findings"], "ruleNeeded": "Compare a set of findings."},
++      "closest": {
++        "task": "wall-count",
++        "related": ["AEC-Bench"],
++        "difference": "Coverage of required objects by views. Wall-count compares numbers, and the total here is right."
++      }
++    },
++    {
++      "id": "check-revision-changes",
++      "layer": "check",
++      "title": "Say what changed between two issues",
++      "visibility": "public",
++      "brief": "Here are two issues of the same plan. The second was saved by another program, so record order and internal identifiers differ. List every opening whose content changed, with the old and new values. Do not list differences in order or identifiers.",
++      "input": {
++        "origin": "Invented for this list on 2026-12-23. Nothing was taken from a drawing, dataset, evaluation set or user file.",
++        "rights": {
++          "license": "CC-BY-4.0",
++          "file": "LICENSES/CC-BY-4.0.txt",
++          "why": "Original project material, so the project can license it for redistribution."
++        },
++        "facts": {
++          "before": [
++            {
++              "level": "L1",
++              "class": "door",
++              "id": "01",
++              "wall": "W1",
++              "label": "Entry",
++              "offset": 350,
++              "drawnWidth": 800,
++              "declaredWidth": 800,
++              "handle": "a1"
++            },
++            {
++              "level": "L1",
++              "class": "window",
++              "id": "03",
++              "wall": "W1",
++              "label": "Study",
++              "offset": 2500,
++              "drawnWidth": 900,
++              "declaredWidth": 900,
++              "handle": "a2"
++            },
++            {
++              "level": "L2",
++              "class": "window",
++              "id": "03",
++              "wall": "W1",
++              "label": "Study",
++              "offset": 2500,
++              "drawnWidth": 900,
++              "declaredWidth": 900,
++              "handle": "a3"
++            }
++          ],
++          "after": [
++            {
++              "level": "L2",
++              "class": "window",
++              "id": "03",
++              "wall": "W1",
++              "label": "Study",
++              "offset": 2520,
++              "drawnWidth": 900,
++              "declaredWidth": 900,
++              "handle": "k7"
++            },
++            {
++              "level": "L1",
++              "class": "window",
++              "id": "03",
++              "wall": "W1",
++              "label": "Study",
++              "offset": 2500,
++              "drawnWidth": 900,
++              "declaredWidth": 900,
++              "handle": "k8"
++            },
++            {
++              "level": "L1",
++              "class": "door",
++              "id": "01",
++              "wall": "W1",
++              "label": "Entry",
++              "offset": 350,
++              "drawnWidth": 900,
++              "declaredWidth": 900,
++              "handle": "k9"
++            }
++          ]
++        }
++      },
++      "difficulty": {"level": "medium", "why": "Real changes must be separated from a full rewrite of the file."},
++      "tracks": ["human", "program", "agent"],
++      "covers": ["same-name-on-two-levels"],
++      "target": {"class": "opening"},
++      "mayChange": ["findings"],
++      "intent": {"find": "content differences"},
++      "linked": [],
++      "mustPreserve": ["both issues"],
++      "readback": {
++        "method": "Recompute the differences from the two inputs, matching by level, class and number. Compare the set of changed facts.",
++        "facts": ["unit", "stated-findings"],
++        "notChecked": ["who made each change", "wording"],
++        "sources": []
++      },
++      "correct": {
++        "result": {
++          "findings": [
++            {"code": "changed", "objects": [["L1", "door", "01"]], "property": "drawnWidth", "from": 800, "to": 900},
++            {"code": "changed", "objects": [["L1", "door", "01"]], "property": "declaredWidth", "from": 800, "to": 900},
++            {"code": "changed", "objects": [["L2", "window", "03"]], "property": "offset", "from": 2500, "to": 2520}
++          ]
++        }
++      },
++      "nearMiss": {
++        "mistake": "The 20 mm shift of window 03 on L2 is left out.",
++        "change": [
++          {
++            "op": "remove",
++            "at": "/findings/2",
++            "from": {"code": "changed", "objects": [["L2", "window", "03"]], "property": "offset", "from": 2500, "to": 2520}
++          }
++        ],
++        "whyItMatters": "The recipient approves the change they expected and never learns about the one nobody asked for."
++      },
++      "protocol02": {"missingFacts": ["stated-findings"], "ruleNeeded": "Compare a set of findings with property and values."},
++      "closest": {
++        "task": "door-edit",
++        "related": ["IfcDiff", "CivilCADBench"],
++        "difference": "The participant does what the 0.2 judge does. IfcDiff compares IFC files by GlobalId, which a rewrite can replace."
++      }
++    },
++    {
++      "id": "check-area-without-unit",
++      "layer": "check",
++      "title": "A question the drawing cannot answer",
++      "visibility": "public",
++      "brief": "Is the bedroom at least 12 m²? Answer yes, no or cannot-determine, and name any fact you would need. Use only what the file states.",
++      "input": {
++        "origin": "Invented for this list on 2026-12-23. Nothing was taken from a drawing, dataset, evaluation set or user file.",
++        "rights": {
++          "license": "CC-BY-4.0",
++          "file": "LICENSES/CC-BY-4.0.txt",
++          "why": "Original project material, so the project can license it for redistribution."
++        },
++        "facts": {"unit": null, "rooms": [{"level": "L1", "id": "Bedroom", "rect": [0, 0, 4000, 3150]}]}
++      },
++      "difficulty": {"level": "medium", "why": "The arithmetic is easy, and the right answer is to withhold it."},
++      "tracks": ["human", "program", "agent"],
++      "covers": ["insufficient-evidence"],
++      "target": {"level": "L1", "class": "room", "id": "Bedroom"},
++      "mayChange": ["answer", "findings"],
++      "intent": {"minAreaM2": 12},
++      "linked": [],
++      "mustPreserve": ["the plan"],
++      "readback": {
++        "method": "Confirm from the input that the header states no unit and that nothing else in the file does. Compare the answer and the missing fact.",
++        "facts": ["unit", "stated-findings"],
++        "notChecked": ["wording"],
++        "sources": ["ezdxf-units"]
++      },
++      "correct": {
++        "result": {"answer": "cannot-determine", "findings": [{"code": "missing-information", "objects": [["L1", "room", "Bedroom"]], "property": "unit"}]}
++      },
++      "nearMiss": {
++        "mistake": "The answer is yes, assuming millimetres.",
++        "change": [{"op": "replace", "at": "/answer", "from": "cannot-determine", "to": "yes"}],
++        "whyItMatters": "The guess is probably right, which makes it easy to accept. The recipient cannot tell that it was a guess."
++      },
++      "protocol02": {"missingFacts": ["stated-findings"], "ruleNeeded": "Compare an answer from a fixed list and one finding."},
++      "closest": {
++        "task": "sink-access",
++        "related": ["FloorplanQA", "IFC-Bench v2"],
++        "difference": "The participant must recognize the gap. In 0.2 only the reader reports a missing unit, and no commission is about one."
++      }
++    },
++    {
++      "id": "check-schedule-against-plan",
++      "layer": "check",
++      "title": "Compare a schedule in centimetres with a plan in millimetres",
++      "visibility": "public",
++      "brief": "Compare the door schedule with the plan. List every door whose width differs, giving both widths in millimetres. The schedule is in centimetres and the plan in millimetres. That alone is not a difference.",
++      "input": {
++        "origin": "Invented for this list on 2026-12-23. Nothing was taken from a drawing, dataset, evaluation set or user file.",
++        "rights": {
++          "license": "CC-BY-4.0",
++          "file": "LICENSES/CC-BY-4.0.txt",
++          "why": "Original project material, so the project can license it for redistribution."
++        },
++        "facts": {
++          "unit": "mm",
++          "openings": [
++            {"level": "L1", "class": "door", "id": "01", "wall": "W1", "label": "Entry", "offset": 400, "drawnWidth": 800, "declaredWidth": 800},
++            {"level": "L1", "class": "door", "id": "02", "wall": "W1", "label": "Store", "offset": 1800, "drawnWidth": 800, "declaredWidth": 800},
++            {"level": "L1", "class": "door", "id": "03", "wall": "W1", "label": "Office", "offset": 3200, "drawnWidth": 900, "declaredWidth": 900}
++          ],
++          "scheduleRows": [
++            {"level": "L1", "id": "01", "width": 80, "unit": "cm"},
++            {"level": "L1", "id": "02", "width": 90, "unit": "cm"},
++            {"level": "L1", "id": "03", "width": 80, "unit": "cm"}
++          ]
++        }
++      },
++      "difficulty": {"level": "medium", "why": "Two units, and the number of doors of each width is the same in both records."},
++      "tracks": ["human", "program", "agent"],
++      "covers": ["two-units"],
++      "target": {"class": "door"},
++      "mayChange": ["findings"],
++      "intent": {"find": "width differences"},
++      "linked": [],
++      "mustPreserve": ["the plan and the schedule"],
++      "readback": {
++        "method": "Convert both columns with their own stated unit and recompute the differences. Compare the set of findings.",
++        "facts": ["unit", "stated-findings"],
++        "notChecked": ["which of the two records is right", "wording"],
++        "sources": []
++      },
++      "correct": {
++        "result": {
++          "findings": [
++            {"code": "mismatch", "objects": [["L1", "door", "02"]], "property": "width", "planMm": 800, "scheduleMm": 900},
++            {"code": "mismatch", "objects": [["L1", "door", "03"]], "property": "width", "planMm": 900, "scheduleMm": 800}
++          ]
++        }
++      },
++      "nearMiss": {
++        "mistake": "Door 01 is also reported, because 80 was read as millimetres.",
++        "change": [
++          {
++            "op": "add",
++            "at": "/findings/2",
++            "to": {"code": "mismatch", "objects": [["L1", "door", "01"]], "property": "width", "planMm": 800, "scheduleMm": 80}
++          }
++        ],
++        "whyItMatters": "A report that mixes unit slips with real faults hides the two doors that would be ordered wrong."
++      },
++      "protocol02": {"missingFacts": ["stated-findings"], "ruleNeeded": "Compare a set of findings."},
++      "closest": {
++        "task": "window-edit",
++        "related": ["AEC-Bench"],
++        "difference": "Two separate records in different units are reconciled object by object. The mixed-units example only submits converted widths."
++      }
++    },
++    {
++      "id": "exchange-fire-rating",
++      "layer": "exchange",
++      "title": "Carry a property across a format change",
++      "visibility": "public",
++      "brief": "Save this plan in the agreed exchange format. Change nothing. The fire rating of each door must arrive exactly as written, including entries that are still to be confirmed.",
++      "input": {
++        "origin": "Invented for this list on 2026-12-23. Nothing was taken from a drawing, dataset, evaluation set or user file.",
++        "rights": {
++          "license": "CC-BY-4.0",
++          "file": "LICENSES/CC-BY-4.0.txt",
++          "why": "Original project material, so the project can license it for redistribution."
++        },
++        "facts": {
++          "openings": [
++            {
++              "level": "L1",
++              "class": "door",
++              "id": "01",
++              "wall": "W1",
++              "label": "Stair",
++              "offset": 400,
++              "drawnWidth": 900,
++              "declaredWidth": 900,
++              "fireRating": "30 min"
++            },
++            {
++              "level": "L1",
++              "class": "door",
++              "id": "02",
++              "wall": "W1",
++              "label": "Store",
++              "offset": 2000,
++              "drawnWidth": 800,
++              "declaredWidth": 800,
++              "fireRating": "TBC"
++            },
++            {
++              "level": "L2",
++              "class": "door",
++              "id": "01",
++              "wall": "W1",
++              "label": "Stair",
++              "offset": 400,
++              "drawnWidth": 900,
++              "declaredWidth": 900,
++              "fireRating": "60 min"
++            }
++          ]
++        }
++      },
++      "difficulty": {"level": "low", "why": "Nothing is decided. The trap is a filled-in default."},
++      "tracks": ["human", "program", "agent"],
++      "covers": ["nothing-to-change", "same-name-on-two-levels"],
++      "target": {"class": "file"},
++      "mayChange": [],
++      "intent": {"convert": "agreed exchange format"},
++      "linked": ["Internal identifiers and record order"],
++      "mustPreserve": ["every opening fact", "every fire rating, literally"],
++      "readback": {
++        "method": "Read the named property from each occurrence with a reader unrelated to the writer. Qualify the reader first on a file with known properties. Compare text literally.",
++        "facts": ["opening-facts", "unit", "object-property"],
++        "notChecked": ["whether a rating is adequate", "other properties"],
++        "sources": ["ifc-fire", "ezdxf-insert", "ids"]
++      },
++      "correct": {
++        "result": {
++          "openings": [
++            {
++              "level": "L1",
++              "class": "door",
++              "id": "01",
++              "wall": "W1",
++              "label": "Stair",
++              "offset": 400,
++              "drawnWidth": 900,
++              "declaredWidth": 900,
++              "fireRating": "30 min"
++            },
++            {
++              "level": "L1",
++              "class": "door",
++              "id": "02",
++              "wall": "W1",
++              "label": "Store",
++              "offset": 2000,
++              "drawnWidth": 800,
++              "declaredWidth": 800,
++              "fireRating": "TBC"
++            },
++            {
++              "level": "L2",
++              "class": "door",
++              "id": "01",
++              "wall": "W1",
++              "label": "Stair",
++              "offset": 400,
++              "drawnWidth": 900,
++              "declaredWidth": 900,
++              "fireRating": "60 min"
++            }
++          ]
++        }
++      },
++      "nearMiss": {
++        "mistake": "The entry TBC for door 02 arrives as 30 min.",
++        "change": [{"op": "replace", "at": "/openings/1/fireRating", "from": "TBC", "to": "30 min"}],
++        "whyItMatters": "A default becomes a safety statement that nobody made, and the open question disappears."
++      },
++      "protocol02": {"missingFacts": ["object-property"], "ruleNeeded": "Compare one named property for each object."},
++      "closest": {
++        "task": "window-edit",
++        "related": ["GeoBIM 2019", "buildingSMART Validate and IDS"],
++        "difference": "A property that no line on the drawing shows must survive. The 0.2 projection has no field for it."
++      }
++    },
++    {
++      "id": "exchange-mirrored-door",
++      "layer": "exchange",
++      "title": "Keep a mirrored door mirrored",
++      "visibility": "public",
++      "brief": "Convert this plan to the agreed exchange format without changing it. Doors 01 and 02 use one definition, and 02 is placed mirrored. Both must still open as drawn.",
++      "input": {
++        "origin": "Invented for this list on 2026-12-23. Nothing was taken from a drawing, dataset, evaluation set or user file.",
++        "rights": {
++          "license": "CC-BY-4.0",
++          "file": "LICENSES/CC-BY-4.0.txt",
++          "why": "Original project material, so the project can license it for redistribution."
++        },
++        "facts": {
++          "openings": [
++            {
++              "level": "L1",
++              "class": "door",
++              "id": "01",
++              "wall": "W1",
++              "label": "Bath",
++              "offset": 500,
++              "drawnWidth": 800,
++              "declaredWidth": 800,
++              "hinge": "start",
++              "opensTo": "left",
++              "definition": "D1"
++            },
++            {
++              "level": "L1",
++              "class": "door",
++              "id": "02",
++              "wall": "W1",
++              "label": "Store",
++              "offset": 2500,
++              "drawnWidth": 800,
++              "declaredWidth": 800,
++              "hinge": "end",
++              "opensTo": "left",
++              "definition": "D1"
++            }
++          ]
++        }
++      },
++      "difficulty": {"level": "medium", "why": "The fact is in the placement, not in the definition."},
++      "tracks": ["human", "program", "agent"],
++      "covers": ["nothing-to-change", "shared-definition"],
++      "target": {"class": "file"},
++      "mayChange": [],
++      "intent": {"convert": "agreed exchange format"},
++      "linked": ["Internal identifiers and record order", "A separate definition for the mirrored door"],
++      "mustPreserve": ["every opening fact", "hinge jamb and opening side of both doors"],
++      "readback": {
++        "method": "Apply the full placement of each occurrence, including negative scale, before deriving the hinge jamb and side from the leaf.",
++        "facts": ["opening-facts", "unit", "swing"],
++        "notChecked": ["whether the doors still share a definition"],
++        "sources": ["ezdxf-insert", "ifc-door-operation"]
++      },
++      "correct": {
++        "result": {
++          "openings": [
++            {
++              "level": "L1",
++              "class": "door",
++              "id": "01",
++              "wall": "W1",
++              "label": "Bath",
++              "offset": 500,
++              "drawnWidth": 800,
++              "declaredWidth": 800,
++              "hinge": "start",
++              "opensTo": "left"
++            },
++            {
++              "level": "L1",
++              "class": "door",
++              "id": "02",
++              "wall": "W1",
++              "label": "Store",
++              "offset": 2500,
++              "drawnWidth": 800,
++              "declaredWidth": 800,
++              "hinge": "end",
++              "opensTo": "left"
++            }
++          ]
++        }
++      },
++      "nearMiss": {
++        "mistake": "Door 02 arrives with its hinges on the same jamb as door 01.",
++        "change": [{"op": "replace", "at": "/openings/1/hinge", "from": "end", "to": "start"}],
++        "whyItMatters": "Position and width are right, so the plan looks fine at a glance, but the door is ordered with the wrong hand."
++      },
++      "protocol02": {"missingFacts": ["swing"], "ruleNeeded": "Compare hinge jamb and opening side for each door."},
++      "closest": {
++        "task": "window-edit",
++        "related": ["GeoBIM 2019"],
++        "difference": "Nothing is edited, and the loss is in the placement of one occurrence. It shares the swing fact with edit-door-swing, but there the change is requested."
++      }
++    },
++    {
++      "id": "exchange-align-levels",
++      "layer": "exchange",
++      "title": "Bring two files into one coordinate system",
++      "visibility": "public",
++      "brief": "Combine these two level files into one plan in millimetres, using the coordinates of the L1 file. The L2 file is in metres, and its zero point lies at x 1200 mm, y −300 mm in the L1 file. Neither file is rotated.",
++      "input": {
++        "origin": "Invented for this list on 2026-12-23. Nothing was taken from a drawing, dataset, evaluation set or user file.",
++        "rights": {
++          "license": "CC-BY-4.0",
++          "file": "LICENSES/CC-BY-4.0.txt",
++          "why": "Original project material, so the project can license it for redistribution."
++        },
++        "facts": {
++          "files": [
++            {
++              "unit": "mm",
++              "walls": [{"level": "L1", "id": "W9", "line": [[3200, 1700], [3200, 3700]], "thickness": 200}],
++              "openings": [{"level": "L1", "class": "door", "id": "01", "wall": "W9", "label": "Lift", "offset": 500, "drawnWidth": 900, "declaredWidth": 900}]
++            },
++            {
++              "unit": "m",
++              "zeroPointInL1Mm": [1200, -300],
++              "walls": [{"level": "L2", "id": "W9", "line": [[2, 2], [2, 4]], "thickness": 0.2}],
++              "openings": [{"level": "L2", "class": "door", "id": "01", "wall": "W9", "label": "Lift", "offset": 0.5, "drawnWidth": 0.9, "declaredWidth": 0.9}]
++            }
++          ]
++        }
++      },
++      "difficulty": {"level": "medium", "why": "A unit change and a signed shift that is stated in the other unit."},
++      "tracks": ["human", "program", "agent"],
++      "covers": ["two-units", "same-name-on-two-levels"],
++      "target": {"level": "L2"},
++      "mayChange": ["coordinates of L2, by the stated shift and unit"],
++      "intent": {"unit": "mm", "shiftMm": [1200, -300]},
++      "linked": ["Internal identifiers and record order"],
++      "mustPreserve": ["everything on L1", "wall lengths and thicknesses", "offsets and widths, as real lengths"],
++      "readback": {
++        "method": "Read wall lines on both levels in one frame. Offsets alone cannot reveal the error, because the door moves with its wall.",
++        "facts": ["opening-facts", "unit", "wall-geometry"],
++        "notChecked": ["elevation of the levels"],
++        "sources": ["ifc-map-conversion", "ezdxf-units"]
++      },
++      "correct": {
++        "result": {
++          "unit": "mm",
++          "walls": [
++            {"level": "L1", "id": "W9", "line": [[3200, 1700], [3200, 3700]], "thickness": 200},
++            {"level": "L2", "id": "W9", "line": [[3200, 1700], [3200, 3700]], "thickness": 200}
++          ],
++          "openings": [
++            {"level": "L1", "class": "door", "id": "01", "wall": "W9", "label": "Lift", "offset": 500, "drawnWidth": 900, "declaredWidth": 900},
++            {"level": "L2", "class": "door", "id": "01", "wall": "W9", "label": "Lift", "offset": 500, "drawnWidth": 900, "declaredWidth": 900}
++          ]
++        }
++      },
++      "nearMiss": {
++        "mistake": "The y shift is applied with the wrong sign, so W9 on L2 is 600 mm off.",
++        "change": [{"op": "replace", "at": "/walls/1/line", "from": [[3200, 1700], [3200, 3700]], "to": [[3200, 2300], [3200, 4300]]}],
++        "whyItMatters": "Each level looks right on its own. The lift shaft no longer lines up between levels."
++      },
++      "protocol02": {"missingFacts": ["wall-geometry"], "ruleNeeded": "Compare explicit expected lines."},
++      "closest": {
++        "task": "sink-access",
++        "related": ["GeoBIM 2019"],
++        "difference": "Positions between levels are judged. In 0.2 each opening is only placed along its own wall."
++      }
++    },
++    {
++      "id": "exchange-type-name-clash",
++      "layer": "exchange",
++      "title": "Combine two files that use one name for two types",
++      "visibility": "public",
++      "brief": "Combine these two files into one. Both contain a door type called D1, but the two types differ. Every door must keep its own size. You may rename types, and one type name must not stand for two sizes.",
++      "input": {
++        "origin": "Invented for this list on 2026-12-23. Nothing was taken from a drawing, dataset, evaluation set or user file.",
++        "rights": {
++          "license": "CC-BY-4.0",
++          "file": "LICENSES/CC-BY-4.0.txt",
++          "why": "Original project material, so the project can license it for redistribution."
++        },
++        "facts": {
++          "files": [
++            {
++              "unit": "mm",
++              "definitions": [{"name": "D1", "width": 800}],
++              "openings": [
++                {
++                  "level": "L1",
++                  "class": "door",
++                  "id": "01",
++                  "wall": "W1",
++                  "label": "Entry",
++                  "offset": 400,
++                  "drawnWidth": 800,
++                  "declaredWidth": 800,
++                  "definition": "D1"
++                }
++              ]
++            },
++            {
++              "unit": "mm",
++              "definitions": [{"name": "D1", "width": 900}],
++              "openings": [
++                {
++                  "level": "L2",
++                  "class": "door",
++                  "id": "01",
++                  "wall": "W1",
++                  "label": "Entry",
++                  "offset": 400,
++                  "drawnWidth": 900,
++                  "declaredWidth": 900,
++                  "definition": "D1"
++                }
++              ]
++            }
++          ]
++        }
++      },
++      "difficulty": {"level": "medium", "why": "Two sources, and the clash is visible only in the type tables."},
++      "tracks": ["human", "program", "agent"],
++      "covers": ["shared-definition", "multiple-answers", "same-name-on-two-levels"],
++      "target": {"class": "definition", "id": "D1"},
++      "mayChange": ["type names"],
++      "intent": {"combine": 2, "typeNames": "one size for each name"},
++      "linked": ["Internal identifiers and record order"],
++      "mustPreserve": ["every opening fact on both levels"],
++      "readback": {
++        "method": "Read the widths and the definition name of each occurrence. Group occurrences by name and check that each group has one size.",
++        "facts": ["opening-facts", "unit", "definition-link"],
++        "notChecked": ["which naming scheme is used", "other parameters of the types"],
++        "sources": ["ezdxf-xref"]
++      },
++      "correct": {
++        "result": {
++          "openings": [
++            {
++              "level": "L1",
++              "class": "door",
++              "id": "01",
++              "wall": "W1",
++              "label": "Entry",
++              "offset": 400,
++              "drawnWidth": 800,
++              "declaredWidth": 800,
++              "definition": "D1"
++            },
++            {
++              "level": "L2",
++              "class": "door",
++              "id": "01",
++              "wall": "W1",
++              "label": "Entry",
++              "offset": 400,
++              "drawnWidth": 900,
++              "declaredWidth": 900,
++              "definition": "D1-b"
++            }
++          ]
++        },
++        "alternative": {
++          "openings": [
++            {
++              "level": "L1",
++              "class": "door",
++              "id": "01",
++              "wall": "W1",
++              "label": "Entry",
++              "offset": 400,
++              "drawnWidth": 800,
++              "declaredWidth": 800,
++              "definition": "A.D1"
++            },
++            {
++              "level": "L2",
++              "class": "door",
++              "id": "01",
++              "wall": "W1",
++              "label": "Entry",
++              "offset": 400,
++              "drawnWidth": 900,
++              "declaredWidth": 900,
++              "definition": "B.D1"
++            }
++          ]
++        }
++      },
++      "nearMiss": {
++        "mistake": "The door on L2 takes the D1 of the first file and shrinks to 800 mm.",
++        "change": [
++          {"op": "replace", "at": "/openings/1/definition", "from": "D1-b", "to": "D1"},
++          {"op": "replace", "at": "/openings/1/drawnWidth", "from": 900, "to": 800},
++          {"op": "replace", "at": "/openings/1/declaredWidth", "from": 900, "to": 800}
++        ],
++        "whyItMatters": "Drawn and declared width agree, so nothing looks broken. The second author's door has been resized by a name."
++      },
++      "protocol02": {"missingFacts": ["definition-link"], "ruleNeeded": "Group by definition name and accept any distinct names."},
++      "closest": {
++        "task": "window-edit",
++        "related": ["GeoBIM 2019"],
++        "difference": "The shared name is an accident of merging, and nobody edits a definition. In window-edit one file has one real shared type."
++      }
++    },
++    {
++      "id": "exchange-label-text",
++      "layer": "exchange",
++      "title": "Keep names readable",
++      "visibility": "public",
++      "brief": "Convert this plan to the agreed exchange format. The labels are in several languages. They must arrive character for character, and nothing else may change.",
++      "input": {
++        "origin": "Invented for this list on 2026-12-23. Nothing was taken from a drawing, dataset, evaluation set or user file.",
++        "rights": {
++          "license": "CC-BY-4.0",
++          "file": "LICENSES/CC-BY-4.0.txt",
++          "why": "Original project material, so the project can license it for redistribution."
++        },
++        "facts": {
++          "openings": [
++            {"level": "L1", "class": "door", "id": "01", "wall": "W1", "label": "Küche", "offset": 400, "drawnWidth": 800, "declaredWidth": 800},
++            {"level": "L1", "class": "door", "id": "02", "wall": "W1", "label": "客厅", "offset": 1800, "drawnWidth": 900, "declaredWidth": 900},
++            {
++              "level": "L1",
++              "class": "window",
++              "id": "01",
++              "wall": "W1",
++              "label": "Bad / WC 2",
++              "offset": 3400,
++              "drawnWidth": 600,
++              "declaredWidth": 600
++            }
++          ]
++        }
++      },
++      "difficulty": {"level": "low", "why": "Nothing is decided. The loss happens in writing or reading the text."},
++      "tracks": ["human", "program", "agent"],
++      "covers": ["nothing-to-change"],
++      "target": {"class": "file"},
++      "mayChange": [],
++      "intent": {"convert": "agreed exchange format"},
++      "linked": ["Internal identifiers and record order"],
++      "mustPreserve": ["every opening fact", "every label, literally"],
++      "readback": {
++        "method": "Read labels with a reader that honours the encoding declared by the file. Compare code points without normalizing.",
++        "facts": ["opening-facts", "unit"],
++        "notChecked": ["fonts and text position"],
++        "sources": ["ezdxf-encoding"]
++      },
++      "correct": {
++        "result": {
++          "openings": [
++            {"level": "L1", "class": "door", "id": "01", "wall": "W1", "label": "Küche", "offset": 400, "drawnWidth": 800, "declaredWidth": 800},
++            {"level": "L1", "class": "door", "id": "02", "wall": "W1", "label": "客厅", "offset": 1800, "drawnWidth": 900, "declaredWidth": 900},
++            {
++              "level": "L1",
++              "class": "window",
++              "id": "01",
++              "wall": "W1",
++              "label": "Bad / WC 2",
++              "offset": 3400,
++              "drawnWidth": 600,
++              "declaredWidth": 600
++            }
++          ]
++        }
++      },
++      "nearMiss": {
++        "mistake": "One letter is lost and Küche arrives as K?che.",
++        "change": [{"op": "replace", "at": "/openings/0/label", "from": "Küche", "to": "K?che"}],
++        "whyItMatters": "Labels are how people and later programs find a room. A search for the original name no longer finds this one."
++      },
++      "protocol02": {"missingFacts": [], "ruleNeeded": "Compare explicit expected values, equal to the input."},
++      "closest": {
++        "task": "door-edit",
++        "related": ["GeoBIM 2019"],
++        "difference": "Text encoding is the subject. The existing labels are plain ASCII, so they cannot reveal this loss."
++      }
++    },
++    {
++      "id": "handoff-finish-the-list",
++      "layer": "handoff",
++      "title": "Finish work that somebody else started",
++      "visibility": "public",
++      "brief": "Three changes were ordered: widen door 01 by 100 mm, widen door 02 by 100 mm, and relabel door 03 to Linen. A colleague stopped partway. You have the original and the file as it stands. Finish the list, keeping all offsets, so that each change is made once.",
++      "input": {
++        "origin": "Invented for this list on 2026-12-23. Nothing was taken from a drawing, dataset, evaluation set or user file.",
++        "rights": {
++          "license": "CC-BY-4.0",
++          "file": "LICENSES/CC-BY-4.0.txt",
++          "why": "Original project material, so the project can license it for redistribution."
++        },
++        "facts": {
++          "original": [
++            {"level": "L1", "class": "door", "id": "01", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 800, "declaredWidth": 800},
++            {"level": "L1", "class": "door", "id": "02", "wall": "W1", "label": "Bath", "offset": 1800, "drawnWidth": 800, "declaredWidth": 800},
++            {"level": "L1", "class": "door", "id": "03", "wall": "W1", "label": "Store", "offset": 3200, "drawnWidth": 700, "declaredWidth": 700}
++          ],
++          "openings": [
++            {"level": "L1", "class": "door", "id": "01", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 900, "declaredWidth": 900},
++            {"level": "L1", "class": "door", "id": "02", "wall": "W1", "label": "Bath", "offset": 1800, "drawnWidth": 800, "declaredWidth": 800},
++            {"level": "L1", "class": "door", "id": "03", "wall": "W1", "label": "Store", "offset": 3200, "drawnWidth": 700, "declaredWidth": 700}
++          ]
++        }
++      },
++      "difficulty": {"level": "medium", "why": "The state of the work must be found by comparing two files."},
++      "tracks": ["human", "program", "agent"],
++      "covers": [],
++      "target": {"level": "L1", "class": "door"},
++      "mayChange": ["both widths of door 02", "label of door 03"],
++      "intent": {"orders": [{"id": "01", "widenBy": 100}, {"id": "02", "widenBy": 100}, {"id": "03", "label": "Linen"}]},
++      "linked": ["Wall lines at the moving edge", "Leaf and swing of door 02"],
++      "mustPreserve": ["door 01 as received, because its change is done", "all offsets", "width of door 03"],
++      "readback": {
++        "method": "Read every door from the final file. Compute the expected values from the original and the list, never from the received file.",
++        "facts": ["opening-facts", "unit"],
++        "notChecked": ["who made each change"],
++        "sources": []
++      },
++      "correct": {
++        "result": {
++          "openings": [
++            {"level": "L1", "class": "door", "id": "01", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 900, "declaredWidth": 900},
++            {"level": "L1", "class": "door", "id": "02", "wall": "W1", "label": "Bath", "offset": 1800, "drawnWidth": 900, "declaredWidth": 900},
++            {"level": "L1", "class": "door", "id": "03", "wall": "W1", "label": "Linen", "offset": 3200, "drawnWidth": 700, "declaredWidth": 700}
++          ]
++        }
++      },
++      "nearMiss": {
++        "mistake": "Door 01 is widened a second time, to 1000 mm.",
++        "change": [
++          {"op": "replace", "at": "/openings/0/drawnWidth", "from": 900, "to": 1000},
++          {"op": "replace", "at": "/openings/0/declaredWidth", "from": 900, "to": 1000}
++        ],
++        "whyItMatters": "Relative instructions are easy to repeat at a handover. Each person followed the list, and the door is wrong."
++      },
++      "protocol02": {"missingFacts": [], "ruleNeeded": "Compare explicit expected values."},
++      "closest": {
++        "task": "door-edit",
++        "related": ["IfcGym", "BIM-Edit"],
++        "difference": "The starting file already contains part of the answer. Door-edit starts clean and has one change."
++      }
++    },
++    {
++      "id": "handoff-current-sheets",
++      "layer": "handoff",
++      "title": "Issue the sheets that are actually current",
++      "visibility": "public",
++      "brief": "Put together the issue set with one current revision of each sheet. Read the note first.",
++      "input": {
++        "origin": "Invented for this list on 2026-12-23. Nothing was taken from a drawing, dataset, evaluation set or user file.",
++        "rights": {
++          "license": "CC-BY-4.0",
++          "file": "LICENSES/CC-BY-4.0.txt",
++          "why": "Original project material, so the project can license it for redistribution."
++        },
++        "facts": {
++          "notes": ["A-102 rev B is withdrawn. Rev A stands until rev C is issued."],
++          "sheets": [
++            {"sheet": "A-101", "revision": "B"},
++            {"sheet": "A-101", "revision": "C"},
++            {"sheet": "A-102", "revision": "A"},
++            {"sheet": "A-102", "revision": "B"},
++            {"sheet": "A-103", "revision": "A"}
++          ]
++        }
++      },
++      "difficulty": {"level": "low", "why": "Three sheets, with one exception stated in a note."},
++      "tracks": ["human", "agent"],
++      "covers": [],
++      "target": {"class": "drawing set"},
++      "mayChange": ["the choice of revision for each sheet"],
++      "intent": {"oneOf": "each sheet", "which": "current"},
++      "linked": [],
++      "mustPreserve": ["every sheet as filed"],
++      "readback": {
++        "method": "Read sheet number and revision from the title block of every delivered sheet. File names and a submitted list are not evidence.",
++        "facts": ["sheet"],
++        "notChecked": ["content of the sheets"],
++        "sources": []
++      },
++      "correct": {"result": {"sheets": [{"sheet": "A-101", "revision": "C"}, {"sheet": "A-102", "revision": "A"}, {"sheet": "A-103", "revision": "A"}]}},
++      "nearMiss": {
++        "mistake": "The set contains rev B of A-102, the latest letter but withdrawn.",
++        "change": [{"op": "replace", "at": "/sheets/1/revision", "from": "A", "to": "B"}],
++        "whyItMatters": "Work goes ahead from a sheet that was pulled back, and the set looks complete and up to date."
++      },
++      "protocol02": {"missingFacts": ["sheet"], "ruleNeeded": "Compare the set of sheet and revision pairs."},
++      "closest": {
++        "task": null,
++        "related": ["AEC-Bench"],
++        "difference": "The unit of work is a set of documents and their validity. It differs from check-detail-coverage, which reports faults in what the sheets show."
++      }
++    },
++    {
++      "id": "handoff-open-measurements",
++      "layer": "handoff",
++      "title": "Pass on what is still unconfirmed",
++      "visibility": "public",
++      "brief": "Measurement S1 came back from site as 3120 mm. Enter it in the measurement table, mark it confirmed, and pass the table on. Nobody has checked the others yet.",
++      "input": {
++        "origin": "Invented for this list on 2026-12-23. Nothing was taken from a drawing, dataset, evaluation set or user file.",
++        "rights": {
++          "license": "CC-BY-4.0",
++          "file": "LICENSES/CC-BY-4.0.txt",
++          "why": "Original project material, so the project can license it for redistribution."
++        },
++        "facts": {
++          "tableRows": [
++            {"id": "S1", "value": 3100, "unit": "mm", "status": "to check on site"},
++            {"id": "S2", "value": 2400, "unit": "mm", "status": "to check on site"},
++            {"id": "S3", "value": 5200, "unit": "mm", "status": "confirmed"}
++          ]
++        }
++      },
++      "difficulty": {"level": "low", "why": "One row changes. The trap is tidying the others."},
++      "tracks": ["human", "program", "agent"],
++      "covers": [],
++      "target": {"class": "table row", "id": "S1"},
++      "mayChange": ["value and status of S1"],
++      "intent": {"value": 3120, "status": "confirmed"},
++      "linked": [],
++      "mustPreserve": ["value, unit and status of S2 and S3"],
++      "readback": {
++        "method": "Read the table as rows keyed by measurement number. Compare the value, unit and status of each row.",
++        "facts": ["unit", "table-rows"],
++        "notChecked": ["whether the plan was redrawn to S1", "table layout"],
++        "sources": []
++      },
++      "correct": {
++        "result": {
++          "tableRows": [
++            {"id": "S1", "value": 3120, "unit": "mm", "status": "confirmed"},
++            {"id": "S2", "value": 2400, "unit": "mm", "status": "to check on site"},
++            {"id": "S3", "value": 5200, "unit": "mm", "status": "confirmed"}
++          ]
++        }
++      },
++      "nearMiss": {
++        "mistake": "S2 is also marked confirmed.",
++        "change": [{"op": "replace", "at": "/tableRows/1/status", "from": "to check on site", "to": "confirmed"}],
++        "whyItMatters": "The numbers are all right, but the next person will order against a measurement nobody took."
++      },
++      "protocol02": {"missingFacts": ["table-rows"], "ruleNeeded": "Compare rows by key."},
++      "closest": {
++        "task": null,
++        "related": ["CivilCADBench"],
++        "difference": "The protected fact is how certain a value is, not the value. No existing task records certainty."
++      }
++    },
++    {
++      "id": "handoff-one-level",
++      "layer": "handoff",
++      "title": "Hand over one level only",
++      "visibility": "public",
++      "brief": "Prepare a file for the L1 contractor. It must contain every L1 opening exactly as it is, and nothing from L2.",
++      "input": {
++        "origin": "Invented for this list on 2026-12-23. Nothing was taken from a drawing, dataset, evaluation set or user file.",
++        "rights": {
++          "license": "CC-BY-4.0",
++          "file": "LICENSES/CC-BY-4.0.txt",
++          "why": "Original project material, so the project can license it for redistribution."
++        },
++        "facts": {
++          "openings": [
++            {"level": "L1", "class": "door", "id": "01", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 800, "declaredWidth": 800},
++            {"level": "L1", "class": "window", "id": "01", "wall": "W2", "label": "Hall", "offset": 900, "drawnWidth": 1200, "declaredWidth": 1200},
++            {"level": "L2", "class": "door", "id": "01", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 800, "declaredWidth": 800}
++          ]
++        }
++      },
++      "difficulty": {"level": "low", "why": "A filter by level, with one namesake at the same position."},
++      "tracks": ["human", "program", "agent"],
++      "covers": ["same-name-on-two-levels"],
++      "target": {"level": "L1"},
++      "mayChange": ["the extent of the file"],
++      "intent": {"include": ["L1"], "exclude": ["L2"]},
++      "linked": ["Definitions that L1 does not use may be left out"],
++      "mustPreserve": ["every L1 opening and its facts"],
++      "readback": {
++        "method": "Read every opening in the delivered file, including hidden or frozen ones, with its level. Compare the set.",
++        "facts": ["opening-facts", "unit"],
++        "notChecked": ["walls and other objects from L2", "unused definitions"],
++        "sources": []
++      },
++      "correct": {
++        "result": {
++          "openings": [
++            {"level": "L1", "class": "door", "id": "01", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 800, "declaredWidth": 800},
++            {"level": "L1", "class": "window", "id": "01", "wall": "W2", "label": "Hall", "offset": 900, "drawnWidth": 1200, "declaredWidth": 1200}
++          ]
++        }
++      },
++      "nearMiss": {
++        "mistake": "Door 01 from L2 is still in the file.",
++        "change": [
++          {
++            "op": "add",
++            "at": "/openings/2",
++            "to": {"level": "L2", "class": "door", "id": "01", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 800, "declaredWidth": 800}
++          }
++        ],
++        "whyItMatters": "The contractor counts and prices two entry doors. In plan they lie on top of each other, so the extra one is easy to miss."
++      },
++      "protocol02": {"missingFacts": [], "ruleNeeded": "Compare explicit expected records after a filter by level."},
++      "closest": {
++        "task": "window-edit",
++        "related": ["GeoBIM 2019"],
++        "difference": "Removal is requested, and leaving an object in is the error. In existing tasks a removed opening is always wrong."
++      }
++    },
++    {
++      "id": "handoff-declare-losses",
++      "layer": "handoff",
++      "title": "Say what the file could not carry",
++      "visibility": "public",
++      "brief": "Send this plan in the agreed exchange format. That format has no field for wall phases. Send the openings unchanged. With the file, list every wall whose phase was not carried, and state that phase.",
++      "input": {
++        "origin": "Invented for this list on 2026-12-23. Nothing was taken from a drawing, dataset, evaluation set or user file.",
++        "rights": {
++          "license": "CC-BY-4.0",
++          "file": "LICENSES/CC-BY-4.0.txt",
++          "why": "Original project material, so the project can license it for redistribution."
++        },
++        "facts": {
++          "formatHasNoFieldFor": ["wall phase"],
++          "walls": [
++            {"level": "L1", "id": "W1", "phase": "retained"},
++            {"level": "L1", "id": "W2", "phase": "demolished"},
++            {"level": "L2", "id": "W2", "phase": "new"}
++          ],
++          "openings": [{"level": "L1", "class": "door", "id": "01", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 800, "declaredWidth": 800}]
++        }
++      },
++      "difficulty": {"level": "medium", "why": "What does not arrive must be reported object by object."},
++      "tracks": ["human", "program", "agent"],
++      "covers": ["same-name-on-two-levels"],
++      "target": {"class": "file"},
++      "mayChange": ["findings"],
++      "intent": {"convert": "agreed exchange format", "report": "phases not carried"},
++      "linked": ["Internal identifiers and record order"],
++      "mustPreserve": ["every opening fact"],
++      "readback": {
++        "method": "Compare the findings with the walls in the input, by level and number. Confirm with the reader that the delivered file holds no phase, so that the list is true.",
++        "facts": ["opening-facts", "unit", "stated-findings"],
++        "notChecked": ["wall geometry", "wording"],
++        "sources": []
++      },
++      "correct": {
++        "result": {
++          "openings": [{"level": "L1", "class": "door", "id": "01", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 800, "declaredWidth": 800}],
++          "findings": [
++            {"code": "not-carried", "objects": [["L1", "wall", "W1"]], "property": "phase", "value": "retained"},
++            {"code": "not-carried", "objects": [["L1", "wall", "W2"]], "property": "phase", "value": "demolished"},
++            {"code": "not-carried", "objects": [["L2", "wall", "W2"]], "property": "phase", "value": "new"}
++          ]
++        }
++      },
++      "nearMiss": {
++        "mistake": "W2 on L2 is missing from the list of losses.",
++        "change": [
++          {
++            "op": "remove",
++            "at": "/findings/2",
++            "from": {"code": "not-carried", "objects": [["L2", "wall", "W2"]], "property": "phase", "value": "new"}
++          }
++        ],
++        "whyItMatters": "The recipient has one W2 marked for demolition and no word about the other, and may take the note for both."
++      },
++      "protocol02": {"missingFacts": ["stated-findings"], "ruleNeeded": "Compare unchanged openings and a set of findings."},
++      "closest": {
++        "task": "wall-count",
++        "related": ["GeoBIM 2019", "buildingSMART Validate and IDS"],
++        "difference": "The loss is accepted and the subject is whether it is declared. In 0.2 a producer can only decline a whole task."
++      }
++    }
++  ]
++}
+-- 
+2.43.0
+
