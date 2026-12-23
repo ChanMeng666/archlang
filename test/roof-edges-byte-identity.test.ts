@@ -62,7 +62,7 @@ const BASELINE: [string, string][] = [
   ["d2e64d738d6b768b9ffe27dd4ae6546ee1753bc4d97cac71137541683c00f68c", "examples/garden-house.arch"],
   // RM9.299: fridge redrawn (was 0e156cc7)
   ["30e7c6fd6276e68be9bc835467b2ba128c2f23ff98ee456262433254c8aaaf8e", "examples/garden-loft.arch"],
-  ["5e14cae9d49296087e534749c1c5af2058ab88f0e5807c9837a508f2c0955112", "examples/hexagon-pavilion.arch"],
+  ["4e8e51f9b0f7436a320f7ae8701829c73c886625ab37c942235eda2cdeb9c3c2", "examples/hexagon-pavilion.arch"], // RM9.367: remove duplicate φ6000 (was 5e14cae9)
   // RM9.299: dishwasher, dryer, fridge redrawn (was bc081e81)
   ["96602d892eb43b05ede4aae195ed151e02c53d60a301d1f572d64884157ac6c4", "examples/hillside-villa.arch"],
   ["949341c0b02b21c01e40ff3974bc5209daeb71fb31802ffd63dec43f74ed9dfa", "examples/imports.arch"],
@@ -70,7 +70,7 @@ const BASELINE: [string, string][] = [
   // RM9.299: fridge redrawn (was 559e9ffd)
   ["280a574d745a0740d87b2510e3238504aea87d8ecc750981ceed3d44eca70b44", "examples/laneway-house.arch"],
   // RM9.299: fridge redrawn (was 9814b7cb)
-  ["505c99845931dc075c5d32e9e5d84e5a2e5de9927c6a6907ca978f9ad07b91cf", "examples/library.arch"],
+  ["d14896a61e680552837bd3f818930faf57fbe462dd8eef32cb6c68cad0e2e5e4", "examples/library.arch"], // RM9.367: remove duplicate R8000 and φ16000 (was 505c9984)
   ["576019fb694e0f1179d86e7df05040471fe1d5b69063690a9b4c546ebc52245e", "examples/materials.arch"],
   ["4533ff6cff3dab15d558c785314f3b72bccc72a9f49e37b5dcaab815ce5ce6b6", "examples/museum-wing.arch"],
   ["6ba8e1e8ad2ef611284a39f7948f23ec877b64d7281c7b5a52c7032eef3c6820", "examples/museum-wings.arch"],
