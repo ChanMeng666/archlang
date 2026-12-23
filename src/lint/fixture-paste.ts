@@ -41,7 +41,13 @@ import {
 } from "../analyze.js";
 import type { FurnitureAnchor } from "../ast.js";
 import { canonicalFixture } from "../elements/fixtures-glyphs.js";
-import { cutPlaneLayer, defaultFootprint, frontClearanceMm, requiresWall } from "../fixtures-catalog.js";
+import {
+  cutPlaneLayer,
+  defaultFootprint,
+  frontClearanceMm,
+  orientationMatters,
+  requiresWall,
+} from "../fixtures-catalog.js";
 import { doorLeaves, segmentsOfWall } from "../geometry.js";
 import { sectorIntersectsRect } from "../geometry/swing-overlap.js";
 import { pointInPolygon, VERTEX_EPS } from "../geometry/polygon.js";
@@ -114,6 +120,7 @@ function walledOff(ctx: LintContext, f: FrontOf, clear: number, gap: number): bo
  *  whose pieces were never turned to it (`W_FIXTURE_BACK_TO_ROOM`). Which way `f`, the piece in
  *  its corner, is meant to face is then not known. */
 function unturnedRun(ctx: LintContext, f: FrontOf, g: FrontOf): boolean {
+  if (!orientationMatters(g.category)) return false; // a shower has no back to turn
   const edgesOf = (p: FrontOf) => wallBackedEdges(rectOf(p), ctx.ir.walls, ctx.rules.fixtureWallTolMm, ctx.wallSegs);
   const other = edgesOf(g);
   if (other[backEdgeOfDeg(g.rotate)] !== null) return false;
