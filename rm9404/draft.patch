@@ -1,0 +1,137 @@
+From cba2a6a732e56480dfd3e9b03b65c2a353828a2b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 18:28:39 +0000
+Subject: [PATCH] docs: state four behaviours the judge already had
+
+Missing outcomes, -0 in counts, unpaired surrogates and command errors.
+Each now has a test. No decision changes, so the protocol version stays.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01QiT6TpDLdhi8nFLEK2vzo2
+---
+ SPEC.md       | 17 ++++++++++++-----
+ test_judge.py | 40 ++++++++++++++++++++++++++++++++++++++--
+ 2 files changed, 50 insertions(+), 7 deletions(-)
+
+diff --git a/SPEC.md b/SPEC.md
+index 6962e22..0c93be4 100644
+--- a/SPEC.md
++++ b/SPEC.md
+@@ -49,7 +49,7 @@ The envelope has exactly these keys:
+ 
+ A result has `task`, `status` equal to `submitted`, and exactly the fields in section 4. Alternatively, send exactly `task`, `status` equal to `unsupported`, and a string `reason`. Once the task is known, any fault in its result that does not already reject the file makes only that task `invalid`: another `status`, an extra or absent key, or a value that breaks a rule below. There is no field for a score or a claim of success.
+ 
+-**Strings.** 1 to 128 Unicode code points, case sensitive, compared literally. Every code point must be an ASCII space or lie outside the Unicode general categories C* and Z*. At least one must not be a space. Spaces are significant and nothing is normalized. Unassigned code points depend on the Unicode version of the judge's Python, so avoid them. These rules cover every string in a submission, including `source`, `handle` and `reason`.
++**Strings.** 1 to 128 Unicode code points, case sensitive, compared literally. Every code point must be an ASCII space or lie outside the Unicode general categories C* and Z*. At least one must not be a space. Spaces are significant and nothing is normalized. Unassigned code points depend on the Unicode version of the judge's Python, so avoid them. An unpaired surrogate escape such as `"\ud800"` is valid JSON but belongs to category Cs, so it is a bad string. In a task result it makes only that task `invalid`. In `producer` or `task` it is an envelope fault. A correct pair of escapes is one code point. These rules cover every string in a submission, including `source`, `handle` and `reason`.
+ 
+ **Lengths.** JSON numbers, not booleans or strings. Read the literal as decimal: the coefficient has at most 16 digits, without leading zeros but including written trailing zeros, and the resulting base-ten exponent is from −9 through 9. For example, `0.350` has coefficient 350 and exponent −3. An integer literal has exponent 0. A zero follows the same exponent rule, so `0e10` is invalid. Then multiply by the unit's factor: `mm` 1, `cm` 10, `m` 1000. The result must be a whole millimetre from −1,000,000 to 1,000,000 mm inclusive. Do not round. Zero and negative lengths are well formed. If the unit is `null`, the digit and exponent limits still apply, but the whole-millimetre and range limits do not. See section 9 for fractional millimetres.
+ 
+@@ -128,7 +128,7 @@ The approach zone is task-specific and implies no general clearance rule.
+ | Preserve | Not applicable |
+ | Submit | `counts`, one record per input level, with exactly `level`, `retained` and `new`. Each of these three may be `null`. |
+ 
+-Derive the levels from all input records, including demolished walls. Exclude demolished walls from the counts and show zero explicitly. Counts are JSON integers from 0 to 1,000,000, written without a fraction or exponent, and have no unit. A matching building total cannot offset an error within a level.
++Derive the levels from all input records, including demolished walls. Exclude demolished walls from the counts and show zero explicitly. Counts are JSON integers from 0 to 1,000,000, written without a fraction or exponent, and have no unit. `-0` is read as 0. A matching building total cannot offset an error within a level.
+ 
+ **Decision.** Apply steps 1–5 above with `level` as the whole identity and the two counts as the compared facts. A repeated level is invalid. A record with a `null` level therefore turns every absent level into a gap. If the number of records also differs from the number of levels, the task fails.
+ 
+@@ -145,7 +145,7 @@ Derive the levels from all input records, including demolished walls. Exclude de
+ 
+ `invalid` is decided first. A violation proven by the decision steps outranks a gap, and a gap never becomes a pass. The steps test each expected object and the number of records separately. They do not search for a consistent assignment of several unidentified records, so a conflict that only such a search would reveal stays `no-evidence`. Never fill a gap from the expected answer, the task bundle or another record.
+ 
+-`pass`, `fail` and `no-evidence` outcomes list `issues`, `gaps` and `unitSources`. The last is an array of the distinct `source` strings of every unit in the task result, in code point order, and is empty if there are none. `invalid` and `unsupported` give a `reason`. The wording of an `invalid` or `rejected` reason is not normative. Neither is order within the lists. Two unidentified records with the same known parts give two entries for each `null` part.
++`pass`, `fail` and `no-evidence` outcomes list `issues`, `gaps` and `unitSources`. The last is an array of the distinct `source` strings of every unit in the task result, in code point order, and is empty if there are none. `invalid` and `unsupported` give a `reason`. A `missing` outcome has only `state`, `checked` and `notChecked`. The wording of an `invalid` or `rejected` reason is not normative. Neither is order within the lists. Two unidentified records with the same known parts give two entries for each `null` part.
+ 
+ | Issue `code` | Other keys |
+ | --- | --- |
+@@ -168,9 +168,9 @@ The judge returns one JSON document. For an accepted envelope it is an object wi
+ | `producer` | As submitted |
+ | `total` | Number of tasks in the suite |
+ | `counts` | Object with the number of tasks in each of the six states, including zeros |
+-| `outcomes` | Object keyed by task ID, in suite order. Each value has `state`, `checked`, `notChecked`, and then `issues`, `gaps` and `unitSources`, or `reason`, as section 5 says. |
++| `outcomes` | Object keyed by task ID, in suite order. Each value has `state`, `checked`, `notChecked`, and then `issues`, `gaps` and `unitSources`, or `reason`, or neither, as section 5 says. |
+ 
+-Otherwise it is an object with `state` equal to `rejected` and a `reason`. Reordering records preserves the decisions while usually changing the submission digest.
++Otherwise it is an object with `state` equal to `rejected` and a `reason`. This includes wrong command use and a file that cannot be read: the judge prints the same object to standard output and exits 2. Reordering records preserves the decisions while usually changing the submission digest.
+ 
+ The denominator is always the full four-task suite for accepted envelopes. The states partition it. There is no combined score. Exit 0 means all tasks passed. Exit 1 means at least one did not pass. Exit 2 means `rejected`: wrong command use, an unreadable file or any fault that section 3 says rejects the submission. A rejected attempt must remain in the study log. An unreadable or inconsistent trusted task bundle is a maintainer error that stops judging, with no defined output.
+ 
+@@ -254,3 +254,10 @@ Report preservation, exchange losses, missing evidence, manual rework, time and
+ - Added reader qualification, attempt records and per-task reporting.
+ 
+ Submissions for 0.1 are rejected by the 0.2 judge. No study results existed to replay.
++
++**Wording added to 0.2.** These sentences describe what the judge already did. No decision changed, so the version did not.
++
++- A `missing` outcome has only `state`, `checked` and `notChecked`.
++- `-0` in a count is 0.
++- An unpaired surrogate is a bad string, and in a task result it makes only that task `invalid`.
++- Wrong command use and an unreadable file also print the `rejected` object.
+diff --git a/test_judge.py b/test_judge.py
+index ca7ecca..ffc8c46 100644
+--- a/test_judge.py
++++ b/test_judge.py
+@@ -38,8 +38,8 @@ def decisions(doc):
+             for task, o in outcomes(doc).items()}
+ 
+ 
+-def cli(path):
+-    return subprocess.run([sys.executable, "-I", "-B", str(ROOT / "judge.py"), str(path)],
++def cli(*args):
++    return subprocess.run([sys.executable, "-I", "-B", str(ROOT / "judge.py"), *map(str, args)],
+                           cwd=EXAMPLES, capture_output=True, timeout=60)
+ 
+ 
+@@ -341,6 +341,11 @@ class Reports(unittest.TestCase):
+             self.assertEqual(outcome["state"], "missing")
+             self.assertTrue(outcome["checked"] and outcome["notChecked"])
+ 
++    def test_missing_has_no_other_key(self):
++        self.doc["results"] = []
++        for outcome in outcomes(self.doc).values():
++            self.assertEqual(set(outcome), {"state", "checked", "notChecked"})
++
+     def test_wrong_binding_or_envelope(self):
+         first = self.doc["results"][0]
+         for key, value in [("version", "phb-pilot-0.1"), ("suiteSha256", "0" * 64), ("unit", "mm"),
+@@ -353,6 +358,37 @@ class Reports(unittest.TestCase):
+ class HostileInput(unittest.TestCase):
+     """Each input ends with a stated reason, never a stack trace."""
+ 
++    def test_wrong_command_use_and_unreadable_file(self):
++        for args in ((), ("valid.json", "alternative.json"), ("absent.json",), (".",)):
++            with self.subTest(args=args):
++                proc = cli(*args)
++                self.assertEqual((proc.returncode, proc.stderr), (2, b""))
++                report = json.loads(proc.stdout)
++                self.assertEqual(set(report), {"state", "reason"})
++                self.assertEqual(report["state"], "rejected")
++
++    def test_unpaired_surrogate(self):
++        text = json.dumps(load("valid.json"))
++        for old in ('"Entry"', '"a-d1"', '"header unit field"'):
++            for bad in (r'"\ud800"', r'"a\udfff"', r'"\ude00\ud83d"'):
++                with self.subTest(old=old, bad=bad):
++                    states = {task: o["state"] for task, o in judge.evaluate(
++                        text.replace(old, bad, 1).encode())["outcomes"].items()}
++                    self.assertEqual(states, {"door-edit": "invalid", "window-edit": "pass",
++                                              "sink-access": "pass", "wall-count": "pass"})
++        paired = text.replace('"a-d1"', r'"\ud83d\ude00"')
++        self.assertEqual(judge.evaluate(paired.encode())["counts"]["pass"], 4)
++        for old in ('"handwritten-control"', '"door-edit"'):
++            with self.subTest(old=old), self.assertRaises(ValueError):
++                judge.evaluate(text.replace(old, r'"\ud800"').encode())
++
++    def test_negative_zero_count(self):
++        text = json.dumps(load("valid.json"))
++        for literal, state in (("-0", "pass"), ("-1", "invalid"), ("-0.0", "invalid")):
++            with self.subTest(literal=literal):
++                data = text.replace('"new": 0', '"new": ' + literal).encode()
++                self.assertEqual(judge.evaluate(data)["outcomes"]["wall-count"]["state"], state)
++
+     def test_rejected_bytes(self):
+         for data in (b"", b"{", b"\xff", b"\xef\xbb\xbf{}", b"[]", b"null", b'{"a":1,"a":2}',
+                      b'{"a":1,"\\u0061":2}', b"[NaN]", b"Infinity", b"-Infinity",
+-- 
+2.43.0
+
