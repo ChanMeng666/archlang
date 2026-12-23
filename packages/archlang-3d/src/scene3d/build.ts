@@ -37,7 +37,8 @@ import { um, umPoint } from "../units.js";
 import { inRing, measureJoints, type MixedHeightJoint, type Point, wallOwnership } from "../walls/ownership.js";
 import { roofJoints } from "../walls/roof-joints.js";
 import { DormerAllowance, dormerRows, dormersOmitted, NO_PLANES } from "./dormers.js";
-import { groundLevelsOf, groundZOf } from "./ground.js";
+import { groundLevelsOf, groundZOf, zeroOf } from "./ground.js";
+import { terrainOf } from "./terrain.js";
 import { planesUnder, roofOf } from "./roof.js";
 import type { Dormered, RoofValleys } from "./roof-valleys.js";
 import { fits } from "./validate.js";
@@ -910,6 +911,8 @@ export function assembleScene(
   });
   const groundZ = groundZOf(first.ir, levels, opts.datumLevel, ledger);
   const groundLevels = groundLevelsOf(first.ir, levels, opts.datumLevel, groundZ);
+  const heights = { zero: zeroOf(levels, opts.datumLevel), ground: groundZ, written: groundLevels !== undefined };
+  const terrain = terrainOf(first.ir.site ?? first.ir.siteWithoutStreet, levels, opts.datumLevel, heights, ledger);
   return {
     version: 1,
     kind: "scene3d",
@@ -921,6 +924,7 @@ export function assembleScene(
       ...(first.ir.siteBoundary ? { siteBoundary: ring(first.ir.siteBoundary) } : {}),
       groundZ,
       ...(groundLevels ? { groundLevels } : {}),
+      ...(terrain ? { terrain } : {}),
       params: { curveTolMm: tol },
       assumptions: ledger,
     },

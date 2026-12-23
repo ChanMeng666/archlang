@@ -46,7 +46,7 @@ export async function findings(
       const items = floor.filter((e) =>
         w.code === "W3D_FLOOR_OVERLAP"
           ? e.kind === "floor" && w.rooms.includes(e.id)
-          : e.kind === "wall" && (w.owner.id === e.id || w.notched.id === e.id),
+          : w.code === "W3D_MIXED_HEIGHT_JOINT" && e.kind === "wall" && (w.owner.id === e.id || w.notched.id === e.id),
       );
       result.push({ code: w.code, message: w.message, level, items, span: items[0]?.span });
     }
