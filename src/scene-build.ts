@@ -186,7 +186,7 @@ function synthDims(
   ir: ResolvedPlan,
   sizes: RenderSizes,
   registry: Registry = BUILTIN_RUNTIME.registry,
-  shared?: Map<number, RDim>,
+  keepShared = false,
 ): LaidDims {
   const dims: RDim[] = [];
   let chained: ReadonlySet<Side>;
@@ -195,7 +195,7 @@ function synthDims(
   if (ir.autoDims === "walls") ({ sides: chained, stated } = synthWallChains(ir, sizes, dims));
   else {
     chained = synthGbChains(ir, sizes, dims);
-    synthCurveDims(ir, dims, shared);
+    synthCurveDims(ir, dims, keepShared);
   }
   const thickness: ThicknessFigure[] = [];
   if (ir.autoDims === "walls" || ir.autoDims === "all")
@@ -1429,7 +1429,6 @@ export function drawScene(
   // The `dims auto` chains, kept apart: `drawnElements` is what the label fit reads, and a chain is
   // no element of the plan. Read only by `attachSceneParts`.
   const autoDims: ElementNodes[] = [];
-  const sharedCurves = new Map<number, RDim>();
   // Annotate-only lookups, built once. `roomLabels` answers "which room is this piece of
   // furniture in, and what is that room called" without a second scan per element;
   // `primaried` enforces the ONE-primary-per-id law across the whole scene rather than
@@ -1598,12 +1597,14 @@ export function drawScene(
     const dimDef = registry.byKind.get("dim");
     if (dimDef) {
       const dimCtx = ctxFor("dim");
-      const laid = synthDims(ir, sizes, runtime.registry, sharedCurves);
+      const laid = synthDims(ir, sizes, runtime.registry, true);
       thicknessLaid = laid.thickness;
       chains = chainLines(laid.dims, sizes, work);
       for (const dm of laid.dims) {
         const from = nodes.length;
-        for (const pushed of dimDef.render(dm, dimCtx)) nodes.push(pushed);
+        // A shared curve already has its nodes and CAD part in drawnElements. Its empty
+        // range keeps the surviving line in place for overlap lint without drawing twice.
+        if (!dm._curve) for (const pushed of dimDef.render(dm, dimCtx)) nodes.push(pushed);
         autoDims.push({ el: dm, from, to: nodes.length });
       }
     }
@@ -1903,14 +1904,7 @@ export function drawScene(
   attachSceneWalls(scene, demolished.length > 0 ? [...standing, ...demolished] : ir.walls);
   if (rooms.length) AREA_ROOMS.set(scene, rooms);
   attachSceneParts(scene, drawnElements, autoDims, registry);
-  // Read the one surviving call-out in its original slot for drafting lint. A thickness
-  // figure may have moved or disappeared, but those always follow every curve.
-  let nextAuto = 0;
-  const layout = Array.from(
-    { length: autoDims.length + sharedCurves.size },
-    (_, i) => sharedCurves.get(i) ?? (autoDims[nextAuto++]!.el as RDim),
-  );
-  DRAWN_AUTO_DIMS.set(scene, { dims: layout, unplaced: unplacedThickness });
+  DRAWN_AUTO_DIMS.set(scene, { dims: autoDims.map((e) => e.el as RDim), unplaced: unplacedThickness });
   DRAWN_LEADERS.set(scene, leaders);
   return scene;
 }
