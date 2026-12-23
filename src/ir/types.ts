@@ -576,6 +576,8 @@ export interface ROpening extends RBase {
     /** The two rooms as the clause writes them, in its own (component) frame: never namespaced. */
     written: [string, string];
   };
+  /** Present, and true, only when the statement wrote its `id=`. See {@link RDoor._idAuthored}. */
+  _idAuthored?: true;
   /**
    * Top of the cased opening above this storey's floor, in mm — always resolved.
    * Its default is the HOST WALL's own height (a leaf-less opening is drawn full height),

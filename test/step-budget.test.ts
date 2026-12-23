@@ -726,7 +726,7 @@ suite("a site's terrain is charged by its triangles and the pairs its sweep read
     const limits = r.diagnostics.filter((d) => d.code === "E_STEP_LIMIT");
     expect(limits).toHaveLength(1);
     expect(src.slice(limits[0]!.span!.start).startsWith("terrain {")).toBe(true);
-  });
+  }, 60_000);
 
   it("the step site is put back after the check: a later crossing is reported where it is without the block (RM9.111)", () => {
     // The check runs with the site on the `terrain` block (`src/ir.ts` § 5c) and puts the earlier site

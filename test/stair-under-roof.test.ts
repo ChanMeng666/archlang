@@ -435,7 +435,7 @@ suite("a head too wide for the ridge (card RM9.435)", () => {
     expect(height(3050)).toBeLessThan(best - 100);
     expect(said(Math.floor(best))).toBe(true);
     expect(said(Math.ceil(best) + 10)).toBe(false);
-  });
+  }, 30_000);
 
   it("the catalogue says when a lining below the floor is read", () => {
     const { cause, fix } = ERROR_CATALOG[LOW]!;

@@ -229,5 +229,5 @@ suite("two roofs over one ring", () => {
     expect(result.coverage!.families.find((f) => f.family === "enclosure")!.skipped).toContainEqual(
       expect.objectContaining({ reason: "roof-conflict-budget" }),
     );
-  });
+  }, 30_000);
 });

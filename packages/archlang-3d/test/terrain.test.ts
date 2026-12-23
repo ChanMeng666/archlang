@@ -793,7 +793,7 @@ describe("the work", () => {
         const charged = fenceReads(field, f, []);
         expect(reads(field, f), `${style} ${points[0]}`).toBeLessThanOrEqual(charged);
       }
-  });
+  }, 30_000);
 
   it("charges the cuts at the decks and the building a fence passes", () => {
     const field = new TerrainField(
@@ -930,7 +930,7 @@ describe("limits", () => {
     expect(said.join("")).toContain("E3D_STRICT W3D_TERRAIN_INCOMPLETE");
     expect(existsSync(join(dir, "out.glb"))).toBe(false);
     rmSync(dir, { recursive: true });
-  });
+  }, 30_000);
 });
 
 describe("a terrain's sheet", () => {

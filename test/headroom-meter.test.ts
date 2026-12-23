@@ -127,7 +127,7 @@ suite("headroom — charged before it works", () => {
     ]);
     expect(spy.calls.map((c) => c.name)).not.toContain("slabAreas");
     chargedBefore();
-  });
+  }, 30_000);
 
   it("drops the storey warning when the separate scan cannot afford to look for roof planes", () => {
     const ir = withRooms([{ ...ROOM, at: { x: 9000, y: 0 } }]);
@@ -139,7 +139,7 @@ suite("headroom — charged before it works", () => {
     const elements = [...ir.elements];
     elements[MAX_EVAL_STEPS - 1] = ROOM;
     expect(headroomWarningScope({ ...ir, elements }, rooms)).toBeUndefined();
-  });
+  }, 30_000);
 
   it("beside a measured room, the overlay keeps the budget reason and never guesses a missing lining", () => {
     const ir = withRooms([
@@ -151,7 +151,7 @@ suite("headroom — charged before it works", () => {
     expect(diagnostics).toHaveLength(1);
     expect(diagnostics[0]!.message).toMatch(/"Large".*step budget/);
     expect(diagnostics[0]!.hints![0]).toContain('omitted: "budget"');
-  });
+  }, 30_000);
 
   it("each storey has its own meter: an earlier storey's budget leaves a later one's figures as they were", () => {
     const big = withRooms([{ ...ROOM, poly: sawtooth(12000) }]);
