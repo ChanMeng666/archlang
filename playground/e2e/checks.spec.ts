@@ -473,18 +473,36 @@ test.describe("checks", () => {
     await turnOn(page);
     await expect(items(page).first()).toBeVisible();
     await dragDrawing(page, 900, 0);
-    await checksBtn(page).click();
-    await expect(page.locator(".checks")).toBeHidden();
-    // Opened and chosen in one task: the panel stands at opacity 0, with its fade begun.
-    const opacity = await page.evaluate(() => {
-      (document.querySelector("#checks") as HTMLElement).click();
-      const item = document.querySelector<HTMLElement>(".checks-list button[data-n]")!;
-      const at = getComputedStyle(document.querySelector(".checks")!).opacity;
-      item.click();
-      return at;
+    // Shown again and chosen in one task: the panel stands at opacity 0, its fade begun, the rings drawn.
+    const at = await page.evaluate(() => {
+      const panel = document.querySelector<HTMLElement>(".checks")!;
+      panel.hidden = true;
+      void getComputedStyle(panel).display;
+      panel.hidden = false;
+      const opacity = getComputedStyle(panel).opacity;
+      const rings = document.querySelectorAll(".pz-stage svg g.pg-checks-hl").length;
+      panel.querySelector<HTMLElement>(".checks-list button[data-n]")!.click();
+      return { opacity, rings };
     });
-    expect(opacity).toBe("0");
+    expect(at).toEqual({ opacity: "0", rings: 1 });
     await expect(items(page).first()).toHaveAttribute("aria-current", "true");
+    await expect.poll(() => seen(page)).toBe(true);
+  });
+
+  test("a drawing dragged aside never scrolls its box, so a finding stands clear of the panel", async ({ page }) => {
+    await page.goto(`/${await shareHash(sampleSource(CHECKS_SAMPLE)!)}`);
+    await waitForPlan(page);
+    await turnOn(page);
+    await dragDrawing(page, 900, 0);
+    // What a browser does to bring something into view: a box that is only `hidden` scrolls.
+    const scrolled = await page.evaluate(() => {
+      const box = document.querySelector(".pz-viewport")!;
+      box.scrollLeft = 600;
+      document.querySelector(".pz-stage svg g.pg-checks-tags circle")!.scrollIntoView({ inline: "nearest" });
+      return box.scrollLeft;
+    });
+    expect(scrolled).toBe(0);
+    await items(page).first().click();
     await expect.poll(() => seen(page)).toBe(true);
   });
 
