@@ -83,7 +83,7 @@ export interface StairUnderRoof {
   /** {@link head} before that cap: the roof's own height there, which the stair rule judges (a low ceiling
    *  alone is the clear-height rules' to report). */
   headUnderRoof: number;
-  /** The roof's greatest height anywhere it is carried, mm above this storey's floor, before the cap: at a head
+  /** The roof's greatest height anywhere it is carried (inside its wall centrelines), mm above this storey's floor, before the cap: at a head
    *  moved to any place under this roof, {@link headUnderRoof} is at most this. */
   highest: number;
   /** The least height over the run's footprint, mm above this storey's floor; 0 where it is past a line. */

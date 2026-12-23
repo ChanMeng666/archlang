@@ -1812,10 +1812,15 @@ measured exactly.
 fires when the roof itself is below the ruleset's `stairHeadroomMm` at the stair's head: 2000 mm by default
 (Approved Document K (2013) 1.11 and Diagram 1.3), 2032 mm under `us-residential-advisory` (IRC (2021)
 R311.7.2), `null` to turn it off. Only a library call sets another figure,
-`lint(source, { ruleset: { stairHeadroomMm: 1800 } })`: `archlang lint` has no option for it. Where the roof is
-below the limit everywhere, no move under it helps: the message gives the roof's greatest height and the hint asks
-for a higher roof instead. It gives the headroom there, which `under_roof` (`describe --facts stairs`)
-gives too, capped at the storey's clear height. The warning writes it in hundredths of a millimetre, always as a
+`lint(source, { ruleset: { stairHeadroomMm: 1800 } })`: `archlang lint` takes a profile's figure and no other. Where
+the roof is below the limit everywhere inside the wall centrelines, no move under it helps: the message gives its
+greatest height there (a mono-pitch roof is higher still at its outer edge) and the hint asks for a higher roof
+instead, by the clauses that shape the surface that was read. With no declared lining those are the roof's `pitch`
+and `eaves`. A lining is shaped by its `ceiling`, its `slope` (the roof's `pitch` where it writes none) and its `flat`
+where it has one, never by `eaves`. One of them alone may not be enough: a `flat` must stay below the lining's peak, and
+a higher one does nothing for a head whose edge is under the slope. A lining must also stay under the roof's outer
+planes. One that does not reach above the floor is not read until it does. The warning gives the headroom at the
+head, which `under_roof` (`describe --facts stairs`) gives too, capped at the storey's clear height. The warning writes it in hundredths of a millimetre, always as a
 figure under the limit, or only as less than the limit where no hundredth says it truly; the fact is to the
 nearest 0.001 mm, so an `at_most` figure can be up to 0.0005 mm under the height read. The rule judges the roof before the cap, so a
 low ceiling alone is the clear-height rules' to report. Under a roof 2553.20 mm over a stair's head, an attic
@@ -1895,22 +1900,25 @@ as a piece of exterior wall between the outermost wall ends that reach it:
   out to the line. One set further back does not break the line, so its sides are not checked.
 
 So gables may be written to the line or full width, as on the storey below. A warning that stays because an
-end stops short of its nearest line gives the distance: "the end at (0, 2552) stops 1000.3 mm inside it". Only this warning reads the line as a wall:
+end stops short of its nearest line gives the distance when the wall as drawn stops no more than 1000 mm inside it:
+"the end at (0, 2552) stops 1000.3 mm inside it", measured from the wall's last point. An end further in, or at the
+edge of a hole, is given none. Only this warning reads the line as a wall:
 `describe()` still says `no-closed-exterior-ring`, and no area changes. A budget that runs out
 (`roof-line-budget`, `enclosure-budget`) is a coverage skip, and then no warning is dropped.
 
 **No warning does not mean the storey is closed.** The check pairs the free ends of exterior walls that could
 make a ring. Exterior walls that all lie on one straight line could not, as a lean-to's wall or a boundary wall
-could not, so when a whole gable is missing and only the other stands, there is no gap to report, with the roof
-or without it. A wall that is not written leaves nothing behind that tells it from one left out on purpose. The
+could not, so when a whole gable is missing and the other, a straight one, is the only exterior wall left, there is no gap to
+report, with the roof or without it. With a cross wall beside it, or short returns at its ends, the walls are not on
+one line, and the check warns. A wall that is not written leaves nothing behind that tells it from one left out on purpose. The
 attic of issue #1733 beside a wing, its gables 3940 mm long:
 
 | Exterior walls written | Warnings without the roof | With the roof |
 |---|---|---|
 | both gables | 2 | 0: the roof closes the two gaps |
-| one gable, the other missing | 0: no gap to pair | 0: nothing for the roof to drop |
+| one straight gable, the other missing | 0: no gap to pair | 0: nothing for the roof to drop |
 | both, with a 900 mm hole in one | 2 | 2 |
-| both, one end 1000 mm shorter | 2 | 2 |
+| both, one end 1000 mm shorter | 2 | 2: that end is 1258.3 mm inside the line, too far for a distance to be given |
 
 `describe()` reads `no-closed-exterior-ring` in every row, since it counts written walls alone. Where a gable
 could be missing, look at the drawing or list the storey's exterior walls.
