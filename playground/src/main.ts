@@ -1061,7 +1061,10 @@ function renderFailed(req: CompileRequest, err: unknown) {
     renderWaiters.shift()!.resolve({ ok: false, seq: req.seq });
   paintRendering();
   clearTimeout(busyTimer); // a boot's "Compiling…" is over too
-  if (req.seq === renderSeq) setStatus("err", "The compiler failed on this plan — try again or reload");
+  if (req.seq === renderSeq) {
+    setStatus("err", "The compiler failed on this plan — try again or reload");
+    checks?.unchecked("compiler");
+  }
   console.warn("A render did not compile:", err);
 }
 
@@ -1153,10 +1156,15 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
     // The drawing on screen is the last good plan's: it dims (`data-stale`, after a moment, so a
     // half-typed statement does not flicker it), and so does a Checks list of it.
     if (hasDrawing) root.dataset.stale = "";
-    checks?.broken(
-      refit,
-      unread.map((d) => d.message),
-    );
+    // An import with no library to read it from: the library did not load, whatever the plan is.
+    if (unread.length > 0 && !req.files) checks?.unchecked("library");
+    else
+      checks?.broken(
+        refit || !lastGood
+          ? undefined
+          : { source: lastGood.req.source, level: lastGood.level, files: lastGood.req.files },
+        unread.map((d) => d.message),
+      );
     return false; // keep last good preview
   }
   delete root.dataset.stale;
@@ -1191,7 +1199,7 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
       const ringed = checks.overlay(displaySvg, source, activeLevel, req.files);
       if (checksOn) displaySvg = ringed;
     }
-  }
+  } else checks?.unreviewed({ source, level: activeLevel, files: req.files });
   // Another plan, or another storey, fades in (M14/M15); the first drawing of the visit (it takes over
   // the one built into the page) and every recompile of the plan on screen never do.
   const fade =

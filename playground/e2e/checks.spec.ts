@@ -5,12 +5,17 @@ import type * as Core from "../../dist/index.js";
 import type { buildReviewSheet as BuildReviewSheet } from "../../src/cli/review.js";
 import { CHECKS_SAMPLE, SAMPLE_GROUP, SAMPLES, sampleSource } from "../src/samples.js";
 import {
+  BROKEN_PLAN,
   downloadFromShare,
+  enterEdit,
   expectPlanNamed,
   gotoEdit,
+  openGallery,
   openShare,
   pickPlan,
+  planCard,
   setEditorSource,
+  SIMPLE_PLAN,
   shareHash,
   waitForPlan,
   watchStatus,
@@ -285,10 +290,9 @@ test.describe("checks", () => {
 
   // Card RM9.356: the review reads the library the drawing read. It used to compile without one, so
   // every import of this plan was E_IMPORT_NOT_FOUND and Checks said the plan does not compile.
-  const KIT = readFileSync(new URL("../../examples/showcase/kit-of-parts.arch", import.meta.url), "utf8").replace(
-    /\r\n?/g,
-    "\n",
-  );
+  const readExample = (name: string) =>
+    readFileSync(new URL(`../../examples/${name}.arch`, import.meta.url), "utf8").replace(/\r\n?/g, "\n");
+  const KIT = readExample("showcase/kit-of-parts");
   const KIT_LABEL = "Kit of Parts (components)";
   const FOUND_NOTHING = "Checks · default rules: nothing found";
 
@@ -330,11 +334,13 @@ test.describe("checks", () => {
     await expect(page.locator(".checks-head")).toHaveText(FOUND_NOTHING);
   });
 
+  const LIBRARY = /\/assets\/bundled-libs-[\w-]+\.js$/;
+  const LIBRARY_FAILED = "The parts library did not load, so the plan is not checked.";
   test("a library that fails to load leaves no old verdict, and the same plan recovers when asked again", async ({
     page,
   }) => {
     let down = true;
-    await page.route(/\/assets\/bundled-libs-[\w-]+\.js$/, (r) => (down ? r.abort() : r.continue()));
+    await page.route(LIBRARY, (r) => (down ? r.abort() : r.continue()));
     await page.goto("/");
     await waitForPlan(page);
     await turnOn(page);
@@ -342,10 +348,137 @@ test.describe("checks", () => {
     await pickPlan(page, KIT_LABEL);
     await expect(page.locator(".checks-list")).toContainText("not checked");
     await expect(page.locator(".checks-head")).toHaveText("Checks · default rules");
+    await expect(page.locator(".checks-list")).toHaveText(LIBRARY_FAILED);
     down = false;
     await checksBtn(page).click();
     await checksBtn(page).click();
     await expect(page.locator(".checks-head")).toHaveText(FOUND_NOTHING);
     await expect(page.locator('.pz-stage svg [data-arch-kind="furniture"]').first()).toBeAttached();
+  });
+
+  test("the open Checks tab, pressed again, asks for a library that failed to load", async ({ page }) => {
+    let down = true;
+    await page.route(LIBRARY, (r) => (down ? r.abort() : r.continue()));
+    await gotoEdit(page, await shareHash(KIT));
+    await page.locator("#tab-checks").click();
+    await expect(page.locator(".checks-list")).toHaveText(LIBRARY_FAILED);
+    await waitForPlan(page);
+    down = false;
+    // Nothing has changed but the library: the very same request is not answered from the screen.
+    await page.locator("#tab-checks").click();
+    await expect(page.locator(".checks-head")).toHaveText(FOUND_NOTHING);
+  });
+
+  test("a library that arrives after another plan was picked changes nothing", async ({ page }) => {
+    let letGo = () => {};
+    const held = new Promise<void>((resolve) => {
+      letGo = resolve;
+    });
+    await page.route(LIBRARY, async (r) => {
+      await held;
+      await r.continue();
+    });
+    await page.goto("/");
+    await waitForPlan(page);
+    await turnOn(page);
+    await openGallery(page);
+    await planCard(page, KIT_LABEL).click();
+    await expect(page.locator("html[data-rendering]")).toHaveCount(1);
+    await pickPlan(page, CHECKS_SAMPLE);
+    await expect(items(page).locator("code")).toHaveText("W_BEDROOM_NO_WINDOW");
+    const arrived = page.waitForResponse(LIBRARY);
+    letGo();
+    await (await arrived).finished();
+    // The library is in: the plan that wants it draws, so its late reply had its chance.
+    await expect(items(page).locator("code")).toHaveText("W_BEDROOM_NO_WINDOW");
+    await expect(page.locator(".pz-stage svg g.pg-checks-tags circle")).toHaveCount(1);
+    await pickPlan(page, KIT_LABEL);
+    await expect(page.locator(".checks-head")).toHaveText(FOUND_NOTHING);
+  });
+
+  /** `src` with a statement half typed at its end. */
+  const halfTyped = (src: string) => src.replace(/\}\s*$/, "  room at (\n}");
+  /** Edit mode's Checks tab, once what it asked for has landed: nothing listed, and it says why. */
+  async function expectNotChecked(page: Page) {
+    await page.locator("#tab-checks").click();
+    await expect(page.locator("#checksView .checks-list")).toContainText("does not compile, so it is not checked");
+    await expect(items(page)).toHaveCount(0);
+  }
+
+  test("findings of a plan drawn before are never listed beside a half-typed edit of another", async ({ page }) => {
+    await page.goto("/");
+    await waitForPlan(page);
+    await turnOn(page);
+    await pickPlan(page, CHECKS_SAMPLE);
+    await expect(items(page)).toHaveCount(1);
+    await checksBtn(page).click();
+    await pickPlan(page, "Studio (1BR)");
+    await enterEdit(page);
+    await setEditorSource(page, halfTyped(readExample("studio")));
+    await expectNotChecked(page);
+  });
+
+  test("a finding fixed on the Plan tab, or of another storey, is not listed beside a half-typed edit", async ({
+    page,
+  }) => {
+    await gotoEdit(page, await shareHash(sampleSource(CHECKS_SAMPLE)!));
+    await page.locator("#tab-checks").click();
+    await expect(items(page)).toHaveCount(1);
+    await page.locator("#tab-preview").click();
+    await setEditorSource(page, SIMPLE_PLAN);
+    await setEditorSource(page, halfTyped(SIMPLE_PLAN));
+    await expectNotChecked(page);
+
+    const storey = (n: number, label: string) => `  level ${n} "S${n}" {
+    wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+    room id=r at (0,0) size 6000x4000 label "${label}" uses bedroom
+    door at (2000,4000) width 900 wall exterior
+  }
+`;
+    const two = `plan "Two" {\n  units mm\n${storey(1, "Lower bed")}${storey(2, "Upper bed")}}`;
+    await setEditorSource(page, two);
+    await expect(items(page)).toContainText("Lower bed");
+    // Each storey has its own finding, listed when it is on screen.
+    await page.locator("#storeys button").filter({ hasText: "L2" }).click();
+    await expect(items(page)).toContainText("Upper bed");
+    await expect(items(page)).toHaveCount(1);
+    await page.locator("#tab-preview").click();
+    await page.locator("#storeys button").filter({ hasText: "L1" }).click();
+    await waitForPlan(page);
+    await setEditorSource(page, halfTyped(two));
+    await expectNotChecked(page);
+  });
+
+  test("another plan that does not compile, put back by Undo, does not keep the findings on screen", async ({
+    page,
+  }) => {
+    await page.goto(`/${await shareHash(BROKEN_PLAN)}`);
+    await waitForPlan(page);
+    await turnOn(page);
+    await pickPlan(page, CHECKS_SAMPLE);
+    await expect(items(page)).toHaveCount(1);
+    await page.locator("#statusAction").click();
+    await expect(page.locator(".checks-list")).toContainText("does not compile, so it is not checked");
+    await expect(items(page)).toHaveCount(0);
+  });
+
+  test("a render that throws leaves no old verdict", async ({ page }) => {
+    // With no worker the page compiles, and what stops the compiler stops the render.
+    await page.addInitScript(() => {
+      Reflect.deleteProperty(window, "Worker");
+    });
+    await page.goto(`/${await shareHash(sampleSource(CHECKS_SAMPLE)!)}`);
+    await waitForPlan(page);
+    await turnOn(page);
+    await expect(items(page)).toHaveCount(1);
+    await page.evaluate(() => {
+      Math.hypot = () => {
+        throw new Error("stopped by the test");
+      };
+    });
+    await pickPlan(page, "Studio (1BR)");
+    await expect(page.locator("#statusText")).toContainText("The compiler failed on this plan");
+    await expect(page.locator(".checks-list")).toHaveText("The compiler failed on this plan, so it is not checked.");
+    await expect(items(page)).toHaveCount(0);
   });
 });

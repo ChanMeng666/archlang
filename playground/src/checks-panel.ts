@@ -25,6 +25,13 @@ import { worldOf } from "./lib-world.js";
 import type { LibFiles } from "./libs.js";
 import { CHECKS_SAMPLE } from "./samples.js";
 
+/** A drawing a list belongs to: its source, its storey and the library it compiled with. */
+export interface Drawing {
+  source: string;
+  level: number | null;
+  files: LibFiles | undefined;
+}
+
 export interface ChecksPanel {
   /**
    * `svg` (the drawing about to be shown) with the rings of `source`'s findings over it. `files` is
@@ -36,12 +43,17 @@ export interface ChecksPanel {
   shown(): void;
   /** The drawing is moving (a knob being dragged): the list waits for it to settle. */
   pending(): void;
+  /** A drawing landed that is not reviewed (Checks is not on screen): a list of any other goes. */
+  unreviewed(drawn: Drawing): void;
   /**
-   * The source does not compile. A half-typed edit (`unread` empty) leaves the last good plan's
-   * findings listed, dimmed like its drawing. A list with nothing to dim, another plan (`other`) and
-   * an import that was not read (`unread`: those errors) say it is not checked, never an old verdict.
+   * The source does not compile. `drawn` is the drawing left on screen, undefined when the source is
+   * another plan. A half-typed edit (`unread` empty) leaves the findings made from that very drawing
+   * listed, dimmed like it. Any other list, one with nothing to dim, and an import that was not read
+   * (`unread`: those errors) say it is not checked, never an old verdict.
    */
-  broken(other: boolean, unread: readonly string[]): void;
+  broken(drawn: Drawing | undefined, unread: readonly string[]): void;
+  /** The plan was not read at all, so nothing is known of it: say which part failed. */
+  unchecked(failed: keyof typeof FAILED): void;
   /** Show or hide the list (the toggle). */
   setVisible(on: boolean): void;
   /** Put the list in `host` (edit mode's Checks tab), or back over the drawing (`null`). */
@@ -67,6 +79,12 @@ export const CHECKS_RULES = "default rules";
 
 /** What the list says for a source that does not compile. */
 const NOT_CHECKED = "The plan does not compile, so it is not checked.";
+
+/** What it says when the plan was not read: the fault is not the plan's. */
+const FAILED = {
+  library: "The parts library did not load, so the plan is not checked.",
+  compiler: "The compiler failed on this plan, so it is not checked.",
+};
 
 /** One finding as the list shows it. */
 interface Finding {
@@ -126,6 +144,10 @@ export function mountChecks({
       else b.removeAttribute("aria-current");
     }
   }
+
+  const keyOf = (source: string, level: number | null) => `${level}\u0000${source}`;
+  /** Whether the list was made from `d`. */
+  const isOf = (d: Drawing) => key === keyOf(d.source, d.level) && keyFiles === d.files;
 
   /** Say when Lint reads another profile than the default rules Checks reads. */
   function noteProfile() {
@@ -192,19 +214,25 @@ export function mountChecks({
   return {
     overlay(svg, source, level, files) {
       panel.classList.remove("checks-pending");
-      const next = `${level}\u0000${source}`;
       // The same plan and storey (a theme, the Paths overlay): the same findings and rings, and
       // the list is left as it is, so a choice and the keyboard focus in it survive.
-      if (next === key && files === keyFiles) {
+      if (isOf({ source, level, files })) {
         noteProfile();
         return rings === null ? svg : withOverlay(svg, rings);
       }
-      const r = reviewSheetAndWarnings(source, { ...worldOf(files), ...(level === null ? {} : { level }) });
+      let r: ReturnType<typeof reviewSheetAndWarnings>;
+      try {
+        r = reviewSheetAndWarnings(source, { ...worldOf(files), ...(level === null ? {} : { level }) });
+      } catch (err) {
+        console.warn("A plan was not checked:", err);
+        clear([FAILED.compiler]);
+        return svg;
+      }
       if ("kind" in r) {
         clear([r.kind === "errors" ? NOT_CHECKED : "No such storey."]);
         return svg;
       }
-      key = next;
+      key = keyOf(source, level);
       keyFiles = files;
       chosen = null;
       findings = r.sheet.marks.map((m, i) => ({
@@ -224,11 +252,20 @@ export function mountChecks({
     pending() {
       panel.classList.add("checks-pending");
     },
-    broken(other, unread) {
-      if (other || unread.length > 0 || findings.length === 0) {
-        panel.classList.remove("checks-pending");
-        clear([NOT_CHECKED, ...unread]);
-      } else panel.classList.add("checks-pending");
+    unreviewed(drawn) {
+      if (!isOf(drawn)) clear([]);
+    },
+    broken(drawn, unread) {
+      if (drawn && isOf(drawn) && unread.length === 0 && findings.length > 0) {
+        panel.classList.add("checks-pending");
+        return;
+      }
+      panel.classList.remove("checks-pending");
+      clear([NOT_CHECKED, ...unread]);
+    },
+    unchecked(failed) {
+      panel.classList.remove("checks-pending");
+      clear([FAILED[failed]]);
     },
     setVisible(on) {
       panel.hidden = !on;
