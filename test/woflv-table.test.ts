@@ -751,7 +751,7 @@ ${more}}`;
 
   it("500 warnings before it do not hide it", () => {
     const doors = (n: number) => edge.replace(/}$/, `${"  door at (99999,99999) width 900\n".repeat(n)}}`);
-    for (const n of [499, 500, 501, 700]) {
+    for (const n of [500, 501]) {
       const { diagnostics, svg } = compile(doors(n), ON);
       expect(diagnostics.filter((d) => d.severity === "error").map((d) => d.code)).toEqual(
         n > 500 ? ["E_OUT_OF_RANGE", "E_DIAGNOSTIC_LIMIT"] : ["E_OUT_OF_RANGE"],

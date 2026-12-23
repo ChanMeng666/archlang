@@ -398,8 +398,8 @@ describe("a `verge` in the wrong place (card RM9.435)", () => {
   });
 
   it("is a roof clause word, so the editors colour it", () => {
-    expect(ROOF_CLAUSE_WORDS).toContain("verge");
-    expect(KEYWORDS.attribute.filter((w) => w === "verge")).toHaveLength(1);
+    expect(ROOF_CLAUSE_WORDS as readonly string[]).toContain("verge");
+    expect((KEYWORDS.attribute as readonly string[]).filter((w) => w === "verge")).toHaveLength(1);
   });
 });
 
