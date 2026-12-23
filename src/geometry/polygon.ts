@@ -302,13 +302,25 @@ export function polygonLabelPoint(pts: readonly Point[]): Point {
   const b = polygonBounds(pts);
   let best = centroid;
   let bestDist = -Infinity;
+  // The edge that ruled the last candidate out is read first: it is likely to rule out the next.
+  let near = 0;
+  // `distToPolygonEdge`'s distance, dropped at the first edge no further than the best so far (it cannot
+  // win then, on the floor or off it), and the containment test, whose cost is the whole ring, only
+  // for a candidate that would win (card RM9.184).
   const consider = (x: number, y: number): void => {
-    if (!pointInPolygon(x, y, pts)) return;
-    const d = distToPolygonEdge({ x, y }, pts);
-    if (d > bestDist) {
-      bestDist = d;
-      best = { x, y };
+    const p = { x, y };
+    let d = Infinity;
+    for (let k = 0; k < pts.length; k++) {
+      const i = (near + k) % pts.length;
+      d = Math.min(d, distPointToSegment(p, pts[i]!, pts[(i + 1) % pts.length]!));
+      if (d <= bestDist) {
+        near = i;
+        return;
+      }
     }
+    if (!pointInPolygon(x, y, pts)) return;
+    bestDist = d;
+    best = p;
   };
   const cellW = b.w / LABEL_GRID;
   const cellH = b.h / LABEL_GRID;

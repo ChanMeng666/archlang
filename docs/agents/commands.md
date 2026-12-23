@@ -152,18 +152,20 @@ gh api "repos/ChanMeng666/archlang/pulls?state=open&per_page=100" -q '[.[]|selec
 
 One train at a time across sessions. Never name an ordinary same-repo branch `train/…` or `release/…`.
 
-0. Tier the change by what it touches, not who wrote it: `node scripts/risk-tier.mjs` (highest path
-   wins; renames count both paths; a path no rule names is medium). **Low** (internal prose):
-   merge once CI is green. **Medium** (code, tests, tooling, published and public text): also one
-   independent review in a fresh context, given the diff and `REVIEW.md`, not the author's conclusion;
-   two rounds at most. **High** (the review policy itself, workflows, root `package.json`, the merge and
-   CI-proof scripts, baselines, `.claude/settings.json` and hooks, owner rules, frozen artifacts,
-   manifests, deploy config): also one fresh-context review, and the coordinator's own judgement that
-   the diff is safe (the owner's standing approval: "判断是否能够合并，如果能，那就自动合并"). An executor
-   never merges its own PR. The decision to release, paid eval and the npmjs account stay owner-only.
-   Green Dependabot patch/minor PRs board the session's train by tier (a workflow bump is high tier: its
-   review checks the pinned commit against the upstream tag); a major waits for the owner; one red on two
-   runs is closed with a card.
+0. Run `node scripts/risk-tier.mjs`. Highest tier wins. Count both paths of a rename.
+   - **Low** covers internal prose such as `.claude/rules/` Markdown. Merge on green CI.
+   - **Medium** (default) covers code, tests, tooling, public text and `.claude/commands/` even
+     with shell lines. Add one independent review in a fresh context (at most two rounds).
+     Supply the diff and `REVIEW.md` without the author's verdict.
+   - **High** adds the coordinator's safety judgement (owner's standing approval "判断是否能够合并，如果能，那就自动合并").
+     High covers review policy, workflows, root `package.json`, merge and CI proof scripts, baselines,
+     owner rules, frozen artifacts, manifests and deploy config. Under `.claude/`, settings, hooks,
+     `agents/` and all `.mjs` are high. Gates in `scripts/` include `direct-run.ts`,
+     `ci-push-range.mjs`, `docs-leg.mjs`, `release-ci-run.mjs`, `release-guard.sh` and `playwright-flaky.mjs`.
+
+   Executors never merge their PRs. Release decisions, paid eval and the npmjs account stay owner-only.
+   Green Dependabot patches and minors ride the train by tier. Check workflow pins (high)
+   against upstream tags. Majors await the owner. After two red runs, close with a card.
 1. Review the diff as soon as the PR opens, never after CI; post `reviewed <full sha>` on the PR.
    That comment means "approved to merge at this SHA", and the train reads it as a gate: its
    FIRST line is exactly `reviewed <full sha>` (further lines may follow; a second line names the reviewing model), posted by the owner or a

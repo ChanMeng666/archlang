@@ -133,7 +133,10 @@ export interface Report {
    * micrometre or two thick puts every point in it that near one.
    */
   nearSlope: number;
-  /** Points not asked about: within 35 mm vertically of either visible end of the fan between readings. */
+  /**
+   * Points within 35 mm vertically of either visible end of the fan between readings: not asked about at the front,
+   * and at the back asked only that nothing is cut and that a soffit drawn nearer is at its height.
+   */
   between: number;
   wrong: string[];
 }
@@ -192,7 +195,25 @@ function nearSide(band: Band, u: number, z: number, into: Report): boolean {
   return true;
 }
 
-type FanRay = { cut: Body } | { seen: Body; foot: Foot; front: number; back: number };
+/**
+ * What a sight line at a height between two of a fan's readings may meet of that fan, from `front` to `back` in the
+ * depth it can be seen: the cut on the plane, within the allowance (`cut`); its soffit, for certain (`seen`); at the
+ * visible back end, within the allowance, its soffit or what is behind it (`near`); or, within the allowance at the
+ * front, nothing the check can hold a view to (`open`).
+ */
+type FanRay = { is: "cut" | "seen" | "near" | "open"; b: Body; foot: Foot; front: number; back: number };
+
+/** The depth a cell seen gives at `u`, and how far off it its rounding may leave it. */
+function depthOf(got: Cell, u: number): { depth: number; off: number } {
+  const slope = got.u1 === got.u0 ? 0 : (got.d1 - got.d0) / (got.u1 - got.u0);
+  return { depth: got.d0 + slope * (u - got.u0), off: 3 + 3 * Math.abs(slope) };
+}
+
+/** Is it cut as the first class among `inside` in the design's order, by one of them of that class? */
+function cutAs(got: Cell | undefined, inside: readonly Body[]): boolean {
+  const cls = ORDER.find((c) => inside.some((b) => b.cls === c));
+  return got?.cut === true && got.cls === cls && inside.some((b) => b.key === got.key && b.cls === cls);
+}
 
 function ask(
   bodies: readonly Body[],
@@ -202,6 +223,7 @@ function ask(
   z: number,
   into: Report,
   fan?: FanRay,
+  cuts: readonly Body[] = [],
 ): void {
   const band = bands.find((b) => z > b.z0 && z < b.z1);
   const cells = band?.cells ?? [];
@@ -215,13 +237,28 @@ function ask(
     into.skipped++;
     return;
   }
-  into.samples++;
+  if (fan?.is !== "near") into.samples++;
   const got = leaning ? cellAt(leaning, u, z) : cells.find((c) => c.u0 < u && u < c.u1);
   const say = (why: string): void => {
     into.wrong.push(`${view.kind} ${view.look} (${u}, ${z}): ${why}, got ${JSON.stringify(got ?? null)}`);
   };
-  if (fan && "seen" in fan) {
-    const { seen, foot, front, back } = fan;
+  if (fan?.is === "near") {
+    // The soffit or what is behind it: which of the two is not known, but nothing here is cut, and a soffit
+    // drawn in front of the visible end has to be near this height. Between two readings the drawing stays
+    // within them, and they are a quarter of the riser apart at most, so that much is no fault even past 35 mm.
+    const { b, foot, front, back } = fan;
+    const most = Math.max(FAN_UM, Math.abs(foot.z1 - foot.z0) / 4 + EDGE_UM);
+    if (got?.cut) say(`nothing is cut under ${b.key}`);
+    if (!got || got.cut || got.key !== b.key || got.cls !== b.cls) return;
+    const { depth, off } = depthOf(got, u);
+    if (depth >= back) return;
+    const height = footAtPoint(foot, [u, depth]);
+    if (depth < front - off || Math.abs(height - z) > most)
+      say(`soffit of ${b.key} at depth ${depth} (visible ${front}..${back}) is at ${height}`);
+    return;
+  }
+  if (fan?.is === "seen") {
+    const { b: seen, foot, front, back } = fan;
     if (got?.cut !== false || got.key !== seen.key || got.cls !== seen.cls) {
       say(`expected to see the soffit of ${seen.key}`);
       return;
@@ -239,12 +276,12 @@ function ask(
     if (view.kind === "section" && beyond.length % 2 === 1) inside.push(b);
     for (const d of beyond) seen.push({ d, b });
   }
-  // Another solid is definitely cut. Within the fan's allowance both may own the cut.
-  if (fan) inside.push(fan.cut);
+  // Another solid is definitely cut. Within a fan's allowance the fan may be cut there too, or not: a door under a
+  // winder is drawn as the door where the winder's soffit is above it, and as the winder where it is not.
   if (inside.length > 0) {
-    const cls = ORDER.find((c) => inside.some((b) => b.cls === c));
+    const all = [...inside, ...cuts];
     if (!got?.cut) say(`inside ${inside[0]?.key}`);
-    else if (got.cls !== cls || !inside.some((b) => b.key === got.key && b.cls === cls)) say(`cut as ${cls}`);
+    else if (!cutAs(got, inside) && !cutAs(got, all)) say(`cut as ${ORDER.find((c) => all.some((b) => b.cls === c))}`);
     return;
   }
   if (seen.length === 0) {
@@ -256,9 +293,7 @@ function ask(
     say(`a face at ${nearest}`);
     return;
   }
-  const slope = got.u1 === got.u0 ? 0 : (got.d1 - got.d0) / (got.u1 - got.u0);
-  const off = 3 + 3 * Math.abs(slope);
-  const depth = got.d0 + slope * (u - got.u0);
+  const { depth, off } = depthOf(got, u);
   if (Math.abs(depth - nearest) > off) say(`nearest at ${nearest}, not ${depth}`);
   else if (!seen.some((s) => s.d <= nearest + 2 * off && s.b.key === got.key && s.b.cls === got.cls))
     say(`nearest is ${seen.find((s) => s.d === nearest)?.b.key}`);
@@ -583,7 +618,7 @@ function run(
   const off = (v: number): number => Math.floor(v) + 0.5;
   const fans = bodies.filter((b) => b.inexact);
   // Clip the fan's footprint to the visible part of the sight line, independently of the cells.
-  const fanRay = (b: Body, u: number, z: number): FanRay | "between" | undefined => {
+  const fanRay = (b: Body, u: number, z: number): FanRay | undefined => {
     if (!b.fan || u <= b.u[0] || u >= b.u[1] || !b.inexact?.some(([a, c]) => a < z && z < c)) return;
     const { ring, foot } = b.fan;
     const depths: number[] = [];
@@ -600,27 +635,27 @@ function run(
     for (const other of bodies) {
       if (other === b) continue;
       const ds = hits(other, u, z, view);
-      if (view.kind === "section" && ds.length % 2 === 1) return front === 0 && nearFront ? { cut: b } : undefined;
+      if (view.kind === "section" && ds.length % 2 === 1)
+        return front === 0 && nearFront ? { is: "cut", b, foot, front, back } : undefined;
       for (const d of ds) back = Math.min(back, d);
       if (back < front) return;
     }
-    if (nearFront) return "between";
+    if (nearFront) return { is: "open", b, foot, front, back };
     // Below the front, the fan height varies monotonically along the ray. If it drops
     // past z before the visible back edge, this ray must see the soffit itself.
     const end = footAtPoint(foot, [u, back]);
-    if (Math.abs(z - end) <= FAN_UM) return "between";
-    if (end < z) return { seen: b, foot, front, back };
+    if (Math.abs(z - end) <= FAN_UM) return { is: "near", b, foot, front, back };
+    if (end < z) return { is: "seen", b, foot, front, back };
   };
   const go = (u: number, z: number, into: Report): void => {
     const [x, y] = [off(u), off(z) + 0.25];
-    for (const b of fans) {
-      const ray = fanRay(b, x, y);
-      if (!ray) continue;
-      if (ray === "between") into.between++;
-      else ask(bodies, bands, view, x, y, into, ray);
-      return;
-    }
-    ask(bodies, bands, view, x, y, into);
+    // Two fans can lie on one sight line, one behind the other: the nearer one decides, whatever the list's order.
+    const rays = fans.flatMap((b) => fanRay(b, x, y) ?? []).sort((a, b) => a.front - b.front);
+    const ray = rays[0];
+    if (ray?.is === "open" || ray?.is === "near") into.between++;
+    if (ray?.is === "open") return;
+    const cuts = rays.filter((r) => r.is === "cut").map((r) => r.b);
+    ask(bodies, bands, view, x, y, into, ray, cuts);
   };
   // At a reading itself, a hair above it: a fan's edges there move several micrometres a micrometre of height,
   // and between readings the drawing is straight (§ 9.3) where the check's own body is not.

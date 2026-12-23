@@ -13,19 +13,21 @@
  * adds or removes, a malformed request, a broken original and a two-storey plan (view-only); a document replaced after the preview (same widths) or after the
  * confirm keeps the later text, a forged, malformed or missing preview confirms nothing, and a
  * revert reads its own copy of what was written, not the object it handed out; and the program imports only
- * the package root, and runs as a process against the source, with no build.
+ * the package root, and runs as a process against the source (`src/index.ts`, read from the process), with no build.
  */
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, lint } from "../src/index.js";
+import { entriesRun } from "./helpers/entry-loaded.js";
 import { settleWorkerRpc } from "./helpers/event-loop.js";
 import {
   REASONS,
   confirmEdit,
   main,
   openEditor,
+  presentPreview,
   previewEdit,
   readsOf,
   revertEdit,
@@ -127,6 +129,18 @@ suite("one door changes and the other does not", () => {
       expect(p.candidate!.split("\r\n").length).toBe(src.split("\r\n").length);
     }, 60_000);
   }
+
+  it("a byte order mark and a missing last newline stay as they were", () => {
+    for (const src of [`\uFEFF${independent}`, independent.trimEnd(), `\uFEFF${crlf(independent).trimEnd()}`]) {
+      const store = storeOf(src);
+      const editor = openEditor(store);
+      expect(editor.preview(ASK).blocked).toEqual([]);
+      expect(editor.confirm()).toMatchObject({ written: true });
+      expect(store.text).toBe(src.replace("let front_w = 900", "let front_w = 1000"));
+      expect(editor.revert()).toEqual({ ok: true, written: true });
+      expect(store.text).toBe(src);
+    }
+  }, 60_000);
 
   it("the impact the preview keeps: only the target changed, through this parameter, and the protected door was checked", () => {
     const p: Preview = previewEdit(independent, ASK);
@@ -517,6 +531,31 @@ suite("what the host will not write", () => {
     expect(describe(p.candidate!).levels?.map((l) => l.doors.map((d) => d.width))).toEqual([[1000], [1000]]);
     expect(reasons(refused(src))).toEqual(["multi-storey", "protected-unchecked"]);
   }, 60_000);
+
+  it("a plan with one `level` block is not view-only: impact() compares the only storey there is", () => {
+    const two = doors("two-storey.arch");
+    const one = `${two.slice(0, two.indexOf("  level 2"))}}\n`;
+    const p: Preview = previewEdit(one, { ...ASK, protect: [] });
+    expect(p.blocked).toEqual([]);
+    expect(p.confirmable).toBe(true);
+    expect(presentPreview(p)).toMatch(/ · can confirm$/);
+  }, 60_000);
+
+  it("a door in a component, or with no id, is written only when its own width reads the parameter", () => {
+    const line = independent.match(/^ {2}door id=d_front.*$/m)![0];
+    const inside = (params: string, width: string, args: string) =>
+      independent.replace(
+        line,
+        `  component front(${params}) {\n  ${line.replace("width front_w", `width ${width}`)}\n  }\n  front(${args})`,
+      );
+    // Handed in as an argument, the parameter is read at the call, not in the door's width.
+    expect(refused(inside("w", "w", "front_w")).blocked).toEqual([{ reason: "scope-unproven", reads: 1 }]);
+    // Read by name inside the component, it is the door's own width.
+    expect(previewEdit(inside("", "front_w", ""), ASK).blocked).toEqual([]);
+    const unnamed = independent.replace("door id=d_front on", "door on");
+    expect(describe(unnamed).doors.map((d) => d.id)).toEqual(["door_1", "d_inner"]);
+    expect(refused(unnamed, { ...ASK, target: "door_1" }).blocked).toEqual([{ reason: "scope-unproven", reads: 1 }]);
+  }, 60_000);
 });
 
 suite("the document is checked again when it is written", () => {
@@ -642,37 +681,43 @@ suite("the program", () => {
     expect(root?.split(",").map((s) => s.trim())).toEqual(["applyLetOverride", "compile", "describe", "impact"]);
   });
 
-  // A case about the process itself: the command-line entry and the package import resolving.
+  // A case about the process itself: its command-line entry, output and exit code. The package import
+  // is redirected to the source, so it does not show that the package's `exports` map resolves.
   // Give the child Vitest's package-root alias as a file URL. A scratch tsconfig can
   // fall through to the self-export in dist/ on Windows, where CI has no build (#1826).
   it("runs as a process against the source, with no build", async () => {
     // The spawn blocks this worker; settle its messages first, and keep the spawn under 60 s.
     await settleWorkerRpc();
-    const r = spawnSync(
-      process.execPath,
-      [
-        "--import",
-        "tsx",
-        "--import",
-        new URL("./helpers/editor-host-source.mjs", import.meta.url).href,
-        "edit.mjs",
-        "--set",
-        "front_w=1000",
-        "--target",
-        "d_front",
-        "--protect",
-        "d_inner",
-        ...SESSION.map((f) => `example/doors/${f}`),
-      ],
-      {
-        cwd: fileURLToPath(dir),
-        encoding: "utf8",
-        timeout: 50_000,
-      },
+    const { result: r, entries } = entriesRun((env) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--import",
+          "tsx",
+          "--import",
+          new URL("./helpers/editor-host-source.mjs", import.meta.url).href,
+          "edit.mjs",
+          "--set",
+          "front_w=1000",
+          "--target",
+          "d_front",
+          "--protect",
+          "d_inner",
+          ...SESSION.map((f) => `example/doors/${f}`),
+        ],
+        {
+          cwd: fileURLToPath(dir),
+          encoding: "utf8",
+          timeout: 50_000,
+          env,
+        },
+      ),
     );
     expect(r.error).toBeUndefined();
     expect(r.stderr).toBe("");
     expect(r.stdout).toBe(doors("session.txt"));
     expect(r.status).toBe(1);
+    // A built dist/ prints the same session: only what the process ran shows the source did it.
+    expect(entries).toEqual(["src/index.ts"]);
   }, 120_000);
 });

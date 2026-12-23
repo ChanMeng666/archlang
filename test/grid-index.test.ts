@@ -281,6 +281,79 @@ describe("GridIndex extreme extents", () => {
     expect(cellsFilled({ minX: 500, minY: 0, maxX: 10, maxY: 10 }, 100)).toBe(0);
   });
 
+  // Card RM9.183: `rangeCells` counts 0 for a range inverted on one axis, so no column of it is looked up.
+  it("a range inverted on one axis looks up no column, and still returns the overflow list", () => {
+    const g = new GridIndex<number>(100);
+    g.insert({ minX: 0, minY: 0, maxX: 5000, maxY: 50 }, 0);
+    g.insert({ minX: 0, minY: 0, maxX: 1e12, maxY: 50 }, 1);
+    const buckets = (g as unknown as { buckets: Map<number, unknown> }).buckets;
+    let looked = 0;
+    buckets.get = (k) => {
+      looked++;
+      return Map.prototype.get.call(buckets, k);
+    };
+    for (const q of [
+      { minX: 0, minY: 500, maxX: 5000, maxY: 10 },
+      { minX: 5000, minY: 0, maxX: 0, maxY: 10 },
+    ]) {
+      expect(g.takesFallback(q)).toBe(false);
+      expect(g.rangeCells(q)).toBe(0);
+      expect(g.queryBox(q)).toEqual([1]);
+      const lists: (readonly number[])[] = [];
+      g.forEachBucket(q, (b) => lists.push(b));
+      expect(lists).toEqual([[1]]);
+    }
+    expect(looked).toBe(0);
+    expect(g.queryBox({ minX: 0, minY: 0, maxX: 50, maxY: 50 })).toEqual([0, 1]);
+    expect(looked).toBe(1);
+  });
+
+  // Card RM9.183: the unpriced fallback (the joinery's split) sorted every key again on every query, which
+  // its count did not pay for. It sorts once, and again only the lists an insert added a key to.
+  it("the unpriced fallback sorts its keys once, not once a query, and answers as before after an insert", () => {
+    const g = new GridIndex<number>(100);
+    const at = (x: number, y: number) => ({ minX: x * 100, minY: y * 100, maxX: x * 100 + 50, maxY: y * 100 + 50 });
+    const cells = Array.from({ length: 60 }, (_, i) => [(i * 7) % 12, (i * 11) % 5] as const);
+    for (const [i, [x, y]] of cells.entries()) g.insert(at(x, y), i);
+    const all = { minX: -1e6, minY: -1e6, maxX: 1e6, maxY: 1e6 };
+    expect(g.takesFallback(all)).toBe(true);
+    const byCell = (cs: readonly (readonly [number, number])[]): number[] =>
+      cs.map((_, i) => i).sort((a, b) => cs[a]![0] - cs[b]![0] || cs[a]![1] - cs[b]![1] || a - b);
+    const sort = Array.prototype.sort;
+    const run = (): { sorts: number; reads: number; items: number[] } => {
+      const items: number[] = [];
+      let sorts = 0;
+      let reads = 0;
+      Array.prototype.sort = function <T>(this: T[], cmp?: (a: T, b: T) => number) {
+        sorts++;
+        return sort.call(this, cmp) as T[];
+      } as typeof Array.prototype.sort;
+      try {
+        g.forEach(
+          all,
+          (i) => items.push(i),
+          (n) => (reads += n),
+        );
+      } finally {
+        Array.prototype.sort = sort;
+      }
+      return { sorts, reads, items };
+    };
+    const first = run();
+    expect(first.items).toEqual(byCell(cells));
+    expect(first.sorts).toBe(1 + 12);
+    // The 12 columns, their 60 rows and the 60 entries, on every query alike.
+    expect(run()).toEqual({ sorts: 0, reads: 132, items: first.items });
+    expect(first.reads).toBe(132);
+    // A new row sorts its column alone; a new column, the columns and every column's rows again.
+    g.insert(at(3, 9), 60);
+    const more = [...cells, [3, 9] as const];
+    expect(run()).toMatchObject({ sorts: 1, items: byCell(more) });
+    g.insert(at(-2, 1), 61);
+    expect(run()).toMatchObject({ sorts: 1 + 13, items: byCell([...more, [-2, 1] as const]) });
+    expect(run().sorts).toBe(0);
+  });
+
   // Card RM9.130 fix rounds 1 and 2: what a query walks, known before it walks, and which boxes overflow.
   it("rangeCells is the cells a query's range walks off the fallback; overflows is insert's verdict", () => {
     const g = new GridIndex<number>(100);
