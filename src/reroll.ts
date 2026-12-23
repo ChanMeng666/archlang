@@ -80,7 +80,7 @@ import { parse } from "./parser.js";
 import { BUILTIN_REGISTRY, createRegistry } from "./registry.js";
 import { NULL_WORLD } from "./world.js";
 import { MAX_EVAL_STEPS } from "./expr.js";
-import { countAnalysisSteps } from "./analysis-steps.js";
+import { countAnalysisSteps, countAnalysisWithin } from "./analysis-steps.js";
 
 /** One offered `for` loop, replacing a run of `count` consecutive statements. */
 export interface RerollSuggestion {
@@ -691,8 +691,13 @@ interface BaselineContext {
   /** The baseline's `describe()` and the steps its metered analysis noted: made only when a proof
    *  is about to be charged ({@link describedBaseline}). */
   described?: { result: SceneSummary; steps: number };
-  /** With its `lint()` too, the whole per-proof charge ({@link analysedBaseline}). */
-  analysed?: { baseline: Baseline; proofSteps: number };
+  /** What a `describe()` or a `lint()` stopped part-way had noted ({@link BaselineRoom}): a lower
+   *  bound of its steps, so a later call with no more room refuses without making it again. */
+  describedAtLeast?: number;
+  lintedAtLeast?: number;
+  /** With its `lint()` too, the steps that noted and the whole per-proof charge
+   *  ({@link analysedBaseline}). */
+  analysed?: { baseline: Baseline; proofSteps: number; lintSteps: number };
 }
 
 /** The evaluation steps the baseline's resolution spent. An import-free, plugin-free plan is read
@@ -761,33 +766,60 @@ function getBaseline(
   return ctx;
 }
 
+/**
+ * How many analysis steps one proof's charge still has room for beside `known` steps of it, the
+ * room the baseline's own `describe()` or `lint()` may use: the first proof is charged each step
+ * they note, at {@link REROLL_STEPS_PER_ANALYSIS_STEP}, so once they note more than this it cannot
+ * fit and what is left of them would be made for nothing.
+ */
+type BaselineRoom = (known: number) => number;
+
+const ANY_ROOM: BaselineRoom = () => Infinity;
+
 /** `ctx`'s `describe()`, made once, and the steps its metered analysis noted (room adjacency;
- *  `src/analysis-steps.ts`). */
-function describedBaseline(ctx: BaselineContext): { result: SceneSummary; steps: number } {
+ *  `src/analysis-steps.ts`); `null` when they pass `room`, at the note that passes it. */
+function describedBaseline(ctx: BaselineContext, room: BaselineRoom): { result: SceneSummary; steps: number } | null {
+  const limit = room(ctx.compileSteps);
   if (!ctx.described) {
-    const { value, steps } = countAnalysisSteps(() => describe(ctx.source, ctx.pipelineOpts));
-    ctx.described = { result: value, steps };
+    if ((ctx.describedAtLeast ?? 0) > limit) return null;
+    const run = countAnalysisWithin(limit, () => describe(ctx.source, ctx.pipelineOpts));
+    if (run.stopped) {
+      ctx.describedAtLeast = run.steps;
+      return null;
+    }
+    ctx.described = { result: run.value, steps: run.steps };
   }
-  return ctx.described;
+  return ctx.described.steps > limit ? null : ctx.described;
 }
 
 /** `ctx` with its `describe()` and `lint()` made (once) and its whole per-proof charge: the
  *  compile's part ({@link BaselineContext.compileSteps}) plus the steps their metered analysis
  *  spent (room adjacency, `W_BOUNDARY_NO_WALL`, the relocation of the storeys `lint()` draws;
  *  `src/analysis-steps.ts`) at {@link REROLL_STEPS_PER_ANALYSIS_STEP}, which every proof's twin
- *  spends again. */
-function analysedBaseline(ctx: BaselineContext): { baseline: Baseline; proofSteps: number } {
-  if (ctx.analysed) return ctx.analysed;
-  const described = describedBaseline(ctx);
-  const { value: lintResult, steps: lintSteps } = countAnalysisSteps(() => lint(ctx.source, ctx.pipelineOpts));
+ *  spends again. Each is held to `room` as it runs: `stopped` names the one that passed it. */
+function analysedBaseline(
+  ctx: BaselineContext,
+  room: BaselineRoom,
+): { baseline: Baseline; proofSteps: number } | { stopped: "describe" | "lint" } {
+  const described = describedBaseline(ctx, room);
+  if (!described) return { stopped: "describe" };
+  const known = ctx.compileSteps + described.steps * REROLL_STEPS_PER_ANALYSIS_STEP;
+  const limit = room(known);
+  if (ctx.analysed) return ctx.analysed.lintSteps > limit ? { stopped: "lint" } : ctx.analysed;
+  if ((ctx.lintedAtLeast ?? 0) > limit) return { stopped: "lint" };
+  const linted = countAnalysisWithin(limit, () => lint(ctx.source, ctx.pipelineOpts));
+  if (linted.stopped) {
+    ctx.lintedAtLeast = linted.steps;
+    return { stopped: "lint" };
+  }
   const baseline: Baseline = {
     pipeline: ctx.pipeline,
     describeFacts: describeFacts(described.result),
     describeDiagTriples: diagTriples(described.result.diagnostics),
-    lintPairs: lintPairs(lintResult),
+    lintPairs: lintPairs(linted.value),
   };
-  const analysisSteps = described.steps + lintSteps;
-  ctx.analysed = { baseline, proofSteps: ctx.compileSteps + analysisSteps * REROLL_STEPS_PER_ANALYSIS_STEP };
+  const proofSteps = known + linted.steps * REROLL_STEPS_PER_ANALYSIS_STEP;
+  ctx.analysed = { baseline, proofSteps, lintSteps: linted.steps };
   return ctx.analysed;
 }
 
@@ -800,7 +832,9 @@ function analysedBaseline(ctx: BaselineContext): { baseline: Baseline; proofStep
  */
 export function rerollProofSteps(source: string, opts: RerollOptions = {}): number | null {
   const ctx = getBaseline(source, opts);
-  return ctx ? analysedBaseline(ctx).proofSteps : null;
+  if (!ctx) return null;
+  const analysed = analysedBaseline(ctx, ANY_ROOM);
+  return "stopped" in analysed ? null : analysed.proofSteps;
 }
 
 /**
@@ -844,19 +878,21 @@ export interface RerollResult {
  *
  * The baseline (the plan's own compile, `describe()` and `lint()`, which every proof compares its
  * twin against) is not charged: it is made before the first proof, and only as far as a proof
- * can still fit. Its compile's part of the charge is known first, then its `describe()`'s; when
- * either already leaves no room for the first proof (with its twin's length), the call stops
- * there, `complete: false`, and the rest of the baseline is never made. A plan with no candidate
- * is only compiled.
+ * can still fit. Its compile's part of the charge is known first; its `describe()` and then its
+ * `lint()` are counted as they run, each analysis step at the rate the first proof is charged for
+ * it. At the first note that leaves no room for that proof (with its twin's length), the call stops
+ * there, `complete: false`, and the rest of the baseline is never made. So the baseline's own
+ * noted analysis is under this budget too, but for the one storey's analysis that crossed it. A
+ * plan with no candidate is only compiled.
  *
  * The rates are set so that a proof is charged at least one step for each 50 ns or so it takes,
  * and the whole budget, spent on one proof and the baseline it repeats, about 4 s on one machine.
  * They are proxies, not meters: a proof's unmetered work (`lint()`'s other rules, whose own caps
  * are counts not calibrated to steps) is covered only as far as it grows with what is counted.
- * The metered analyses run under a step meter of their own PER STOREY, so a plan of n storeys
- * may spend n × `MAX_EVAL_STEPS` in `describe()`, and its baseline is that much longer; `lint()`'s
- * step-metered rules have a total over the storeys too (`MAX_LINT_PLAN_STEPS`,
- * `src/lint/plan-steps.ts`). No wall-clock bound, hosted or local, follows from this budget.
+ * The metered analyses run under a step meter of their own PER STOREY and note when they end, so a
+ * storey's may pass the room left by up to `MAX_EVAL_STEPS` before the baseline stops; the storeys
+ * after it are not analysed. The plan's one compile is not cut. No wall-clock bound, hosted or
+ * local, follows from this budget.
  *
  * Measured, one machine (times for information): 300 overlapping round rooms, 3,000 overlapping
  * rectangles in two rows, walls whose run lookups walk many cells of a small grid, and 200 rooms
@@ -910,7 +946,15 @@ export interface RerollRun extends RerollResult {
   steps: number;
   /** The candidates proven (each a twin compile, `describe()` and `lint()`), held or not. */
   proofs: number;
+  /**
+   * Where the run stopped, present only when it is not `complete`: finding the candidates, after
+   * the plan's compile, in its `describe()` or its `lint()` (no proof made), or before a proof.
+   */
+  stoppedAt?: RerollStop;
 }
+
+/** @internal See {@link RerollRun.stoppedAt}. */
+export type RerollStop = "detection" | "compile" | "describe" | "lint" | "proof";
 
 /**
  * Prove `candidates` in order against `ctx`'s baseline, charging each proof to `meter` before its
@@ -921,22 +965,25 @@ function proveWithin(
   ctx: BaselineContext,
   candidates: Candidate[],
   meter: RerollMeter,
-): { suggestions: RerollSuggestion[]; proofs: number } {
+): { suggestions: RerollSuggestion[]; proofs: number; stoppedAt?: RerollStop } {
   const suggestions: RerollSuggestion[] = [];
   let proofs = 0;
   for (const c of candidates) {
     const twinLength = source.length - (c.span.end - c.span.start) + c.replacement.length;
     const twinSteps = twinLength * REROLL_STEPS_PER_UNIT;
-    // The compile's part of the charge, then that and the `describe()`'s, are lower bounds of the
-    // whole: when one does not fit, the proof would not either, so the baseline's `describe()` and
-    // `lint()` are not made for it.
-    if (!ctx.analysed) {
-      if (!fits(meter, ctx.compileSteps + twinSteps)) break;
-      const described = describedBaseline(ctx).steps * REROLL_STEPS_PER_ANALYSIS_STEP;
-      if (!fits(meter, ctx.compileSteps + described + twinSteps)) break;
+    // The compile's part of the charge is a lower bound of the whole: when it does not fit, the
+    // proof would not either, so the baseline's `describe()` and `lint()` are not made for it.
+    if (!fits(meter, ctx.compileSteps + twinSteps))
+      return { suggestions, proofs, stoppedAt: proofs ? "proof" : "compile" };
+    const analysed = analysedBaseline(ctx, (known) =>
+      Math.floor((meter.limit - meter.used - twinSteps - known) / REROLL_STEPS_PER_ANALYSIS_STEP),
+    );
+    if ("stopped" in analysed) {
+      meter.exhausted = true;
+      return { suggestions, proofs, stoppedAt: proofs ? "proof" : analysed.stopped };
     }
-    const { baseline, proofSteps } = analysedBaseline(ctx);
-    if (!charge(meter, proofSteps + twinSteps)) break;
+    const { baseline, proofSteps } = analysed;
+    if (!charge(meter, proofSteps + twinSteps)) return { suggestions, proofs, stoppedAt: "proof" };
     proofs++;
     if (proves(source, c.span, c.replacement, ctx.pipelineOpts, baseline)) suggestions.push(c);
   }
@@ -965,9 +1012,11 @@ export function rerollWithin(
   if (!ctx) return { suggestions: [], complete: true, steps: 0, proofs: 0, ...failed };
   const meter: RerollMeter = { used: 0, limit, exhausted: false };
   const found = detectCandidates(ctx.plan, source, ctx.bound, find, meter);
+  if (meter.exhausted)
+    return { suggestions: [], complete: false, steps: meter.used, proofs: 0, stoppedAt: "detection" };
   const candidates = range ? found.filter((c) => spansTouch(c.span, range)) : found;
-  const { suggestions, proofs } = proveWithin(source, ctx, candidates, meter);
-  return { suggestions, complete: !meter.exhausted, steps: meter.used, proofs };
+  const { suggestions, proofs, stoppedAt } = proveWithin(source, ctx, candidates, meter);
+  return { suggestions, complete: !stoppedAt, steps: meter.used, proofs, ...(stoppedAt ? { stoppedAt } : {}) };
 }
 
 /**

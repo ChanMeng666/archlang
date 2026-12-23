@@ -216,11 +216,13 @@ export function replayPayload(mesh: Mesh3D, opts: ReplayOptions): ReplayPayload 
  * the lowest storey's it would hang the floor in the air over a ground with nothing on it. A Mesh3D
  * without the row (written before card RM8.3) takes its own lowest storey.
  *
+ * Where steps lead down from that storey (card RM9.432) it is the lowest foot of them, which the same row names.
+ *
  * A declared ground (`Mesh3D.ground`) gives the height itself, and the plane is open over what is below it.
  */
 function groundOf(mesh: Mesh3D): Pick<ReplayPayload, "ground"> {
   const row = mesh.assumptions.find((a) => a.rule === "ground-plane-viewer-only")?.value as
-    | { level?: unknown }
+    | { level?: unknown; steps_foot_mm?: unknown }
     | undefined;
   const lowest = typeof row?.level === "number" ? row.level : storeysOf(mesh)[0];
   const slab = mesh.nodes.find((n) => n.level === lowest && n.kind === "slab" && !n.hidden);
@@ -233,5 +235,7 @@ function groundOf(mesh: Mesh3D): Pick<ReplayPayload, "ground"> {
   let y = -Infinity;
   for (const s of slab.shells)
     for (let i = 1; i < s.positions.length; i += 3) y = Math.max(y, s.positions[i] as number);
+  // Steps that lead down from the lowest floor end on the ground: at the floor the plane would hide them.
+  if (typeof row?.steps_foot_mm === "number") y = Math.min(y, Math.round(row.steps_foot_mm * 1000));
   return Number.isFinite(y) ? { ground: { y } } : {};
 }

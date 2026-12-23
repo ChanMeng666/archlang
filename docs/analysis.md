@@ -1475,6 +1475,15 @@ strip's side, where the wing's lining stands above the main one. Each roof is re
   higher one where the main lining ends, on any part of the strip: at that lining's own ridge, the far wall,
   or the wall of a recess or a courtyard.
 
+The last case can turn on one millimetre. A mono-pitch wing's lining rises toward the main roof, so its `ceiling`
+decides where the two would meet. With a wing `rise down pitch 10 eaves 2000 ceiling 1254` beside a main lining `ceiling 1340 flat 2240`
+at 37°, the wing's lining is 0.43 mm above that collar where the main slope reaches it, and it is still rising: the two never
+meet, and the hall is measured under the main lining alone. At `ceiling 1253` they meet and the higher one counts,
+which moves about 4.72 m² of the hall from the 1 to 2 m band to the band above it. A gable wing's lining does the same when its
+highest point passes the top of the main lining. To join them, lower the wing's `ceiling` (a gable's `flat`) or raise the main
+`flat`. Where an opening's head stands above the main lining there and a mono-pitch wing's lower lining would clear it,
+the hint of `W_OPENING_ABOVE_LINING` gives the `ceiling` to write.
+
 A roof carried up to an attic is still read without valleys. `roofValleys(ir)` gives the lines and both roofs'
 surfaces for one storey of `resolvePlan()`; `RRoof.surfaces` stays as declared. If the storey runs out of steps, the
 result has `budget: true` and no meeting.
@@ -1890,8 +1899,9 @@ R311.7.2), `null` to turn it off. Only a library call sets another figure,
 the roof is below the limit everywhere inside the wall centrelines, no move under it helps: the message gives its
 greatest height there (a mono-pitch roof is higher still at its outer edge) and the hint asks for a higher roof
 instead. For a move or a turn, the roof must be high enough across the whole top step, with every flight and
-landing under the roof and between the inside faces of the supporting walls. If a move alone cannot give that
-clearance, the hint may suggest turning the stair so its top step runs along the slope's level lines. It checks
+landing under the roof and between the inside faces of the supporting walls. Where a landing at one
+of its ends then lies along the slope, the landing at each end must fit there too, as deep as `W_STAIR_NO_LANDING` asks; the hint
+gives that depth, and the floor may have to be extended to it. If a move alone cannot give that clearance, the hint may suggest turning the stair so its top step runs along the slope's level lines. It checks
 the direction of the climb after the turn (a stair written straight in the plan climbs up the page or to its left).
 A stair can move within a larger `void`. Check the opening at the new position and move or resize it if needed.
 The rule still checks the opening as drawn for `W_STAIR_PAST_ROOF`.
@@ -2191,7 +2201,7 @@ label, as in every lint message. The reasons:
 | `curved-room-under-roof` | enclosure checks | a round room, or one with a curved edge, stands under the roof of a storey below that meets its floor: `W_ROOM_PAST_ROOF` does not measure how far past the line it goes |
 | `overlapping-roofs` | enclosure checks | two roofs of one storey below stand over the same floor of a room, so which of them is its ceiling is not known and `W_ROOM_PAST_ROOF` judges neither |
 | `roof-line-budget` | enclosure checks | reading the roofs of the storeys below against this floor, or the rooms against their lines, passed the step budget: `W_ROOM_PAST_ROOF` does not judge the rooms not yet read, `W_FLOOR_UNASSIGNED` nothing on the storey when the roofs themselves passed it, and `W_EXTERIOR_RING_OPEN` drops no warning; filed by the stair checks too, when the stairs under those roofs were not read |
-| `plan-budget` | enclosure, opening, outdoor and stair checks | the storeys of the plan together took the steps one `lint()` run may spend, so the rule that raises the listed `codes` did not finish the listed `levels`. What it had found stands. A storey that a lower storey's roof could close gets no `W_EXTERIOR_RING_OPEN` when that roof was not read. Not the `plan-budget` of `faces_omitted`, which is a storey's net-area total |
+| `plan-budget` | enclosure, furniture, opening, outdoor and stair checks | the storeys of the plan together took the steps one `lint()` run may spend, so the rule that raises the listed `codes` did not finish the listed `levels`. What it had found stands, except that `W_WC_SIDE_CLEARANCE` and `W_FURNITURE_WALL_COLLISION` report nothing on a storey they did not finish. A storey that a lower storey's roof could close gets no `W_EXTERIOR_RING_OPEN` when that roof was not read. Not the `plan-budget` of `faces_omitted`, which is a storey's net-area total |
 | `stair-roof-unclear` | stair checks | a stair arrives where two roofs of the storeys below stand over it, or some of it has no single roof over it (outside the roof's ring, by another roof's eaves, or under another roof): `W_STAIR_PAST_ROOF` and `W_STAIR_HEADROOM_LOW` do not judge it |
 
 Two more reasons are reserved for families that do not exist yet: `no-brief` and

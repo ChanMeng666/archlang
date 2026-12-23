@@ -15,7 +15,7 @@
  */
 
 import { noteAnalysisSteps } from "../analysis-steps.js";
-import { MAX_EVAL_STEPS, withStepMeter } from "../expr.js";
+import { MAX_EVAL_STEPS, type StepSite, withStepMeter } from "../expr.js";
 
 /**
  * The most evaluator steps one `lint()` run's rules may spend over all the storeys of a plan. By the rule
@@ -37,20 +37,34 @@ export type StepStop = "budget" | "plan-budget";
 /** What {@link meterStorey} ran: the value when `fn` finished, else what stopped it, and the steps noted. */
 export type StoreyRun<T> = { value: T; stop?: undefined; spent: number } | { stop: StepStop; spent: number };
 
+/** {@link drawStorey}, its steps noted to the analysis tally. */
+export function meterStorey<T>(plan: PlanSteps | undefined, used: number, fn: () => T): StoreyRun<T> {
+  const run = drawStorey(plan, used, fn);
+  noteAnalysisSteps(run.spent);
+  return run.stop ? { stop: run.stop, spent: run.spent } : run;
+}
+
 /**
  * Run `fn` under a storey meter starting at `used` steps, or nearer its limit when `plan` has less
  * left than the storey does. `plan` pays for the work that ran, never for the charge that crossed: a rule may
  * reserve millions of steps in one charge and be refused. The analysis tally, and `spent`, count a stopped run as
  * all it had left, as every rule did before the total, so what `reroll()` charges a proof does not move.
+ * Nothing is noted here: the fixture checks' steps never were ({@link meterStorey} notes). `at` is where it stopped.
  * A charge neither count has room for is the storey's (`"budget"`), as in {@link storeyAllowance}.
  */
-export function meterStorey<T>(plan: PlanSteps | undefined, used: number, fn: () => T): StoreyRun<T> {
+export function drawStorey<T>(
+  plan: PlanSteps | undefined,
+  used: number,
+  fn: () => T,
+): { value: T; stop?: undefined; spent: number } | { stop: StepStop; spent: number; at: StepSite } {
   const start = plan ? Math.max(used, MAX_EVAL_STEPS - plan.left) : used;
   const run = withStepMeter(start, fn);
   const spent = Math.min(run.used, MAX_EVAL_STEPS) - start;
   if (plan) plan.left -= ("signal" in run ? run.signal.before : run.used) - start;
-  noteAnalysisSteps(spent);
-  if ("signal" in run) return { stop: run.used - start + used > MAX_EVAL_STEPS ? "budget" : "plan-budget", spent };
+  if ("signal" in run) {
+    const stop = run.used - start + used > MAX_EVAL_STEPS ? "budget" : "plan-budget";
+    return { stop, spent, at: run.signal.at };
+  }
   return { value: run.value, spent };
 }
 

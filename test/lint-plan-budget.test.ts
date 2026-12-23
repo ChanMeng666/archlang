@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { describe, expect, it } from "vitest";
-import { countAnalysisSteps } from "../src/analysis-steps.js";
+import { countAnalysisSteps, countAnalysisWithin } from "../src/analysis-steps.js";
 import { resolvePlan } from "../src/analyze.js";
 import { chargeSteps, MAX_EVAL_STEPS } from "../src/expr.js";
 import type { Diagnostic } from "../src/diagnostics.js";
@@ -23,6 +23,7 @@ import { roomPastRoofMetered } from "../src/lint/rules/room-past-roof.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import { lintStoreys } from "../src/lint/storeys.js";
 import { NULL_WORLD, type World } from "../src/world.js";
+import { rerollWithin, resetRerollCache } from "../src/reroll.js";
 import { corpusFiles } from "./helpers/corpus.js";
 import { sha256 } from "./helpers/digest.js";
 import { worldFor } from "./helpers/world.js";
@@ -213,6 +214,7 @@ describe("every rule that draws on the total says so when it is spent", () => {
       ...files.map((f): [string, World] => [readFileSync(f, "utf8"), worldFor(dirname(f))]),
       [defect, NULL_WORLD],
       [roofs, NULL_WORLD],
+      [flats10(), NULL_WORLD],
       [LOW_ATTIC, NULL_WORLD],
       [STAIRS_ATTIC, NULL_WORLD],
     ];
@@ -221,18 +223,22 @@ describe("every rule that draws on the total says so when it is spent", () => {
       expect(run(src, world).stopped).toEqual([]);
       const spent = run(src, world, 0);
       expect(spent.spent).toBe(0);
+      // A total the storeys share is no error of the plan.
+      expect(spent.found.filter((d) => d.severity === "error")).toEqual([]);
       for (const r of spent.stopped) stopped.add(r);
     }
     expect([...stopped].sort()).toEqual([
       "boundary-no-wall",
       "exterior-ring-open",
       "floor-unassigned",
+      "furniture-wall-collision",
       "opening-head-slope",
       "outdoor-overlaps-room",
       "roof-conflict",
       "room-past-roof",
       "stair-no-transfer",
       "stair-under-roof",
+      "wc-side-clearance",
     ]);
   }, 30_000);
 });
@@ -365,6 +371,36 @@ const refusedTower = (): string => {
 }
 `;
 };
+
+describe("reroll()'s stop at the first note past its room (RM9.181)", () => {
+  it("unwinds a lint() that is past the plan's total, and leaves nothing behind", () => {
+    const src = levels(6, () => rows(300));
+    const whole = countAnalysisSteps(() => lint(src));
+    // Stopped by the storey's meter, then by the plan's total, then nowhere.
+    for (const limit of [MAX_EVAL_STEPS / 2, MAX_LINT_PLAN_STEPS - 1, whole.steps]) {
+      const run = countAnalysisWithin(limit, () => lint(src));
+      expect(run.stopped).toBe(limit < whole.steps);
+      expect(run.steps).toBeLessThanOrEqual(limit + MAX_EVAL_STEPS);
+    }
+    expect(countAnalysisSteps(() => lint(src))).toEqual(whole);
+  }, 60_000);
+
+  it("proves a loop on a plan past the total, and one step less of room stops in its lint()", () => {
+    // The lowest storey also has one run of three columns, the one candidate.
+    const run = [0, 1, 2].map((i) => `\n    column at (${i * 400}, -5000) size 100x100`).join("");
+    const src = levels(4, (k) => `${rows(300)}${k === 0 ? run : ""}`);
+    const fresh = (limit: number) => {
+      resetRerollCache();
+      return rerollWithin(src, {}, limit);
+    };
+    const whole = fresh(Number.POSITIVE_INFINITY);
+    expect(whole).toMatchObject({ complete: true, proofs: 1 });
+    expect(whole.suggestions).toHaveLength(1);
+    expect(fresh(whole.steps - 1)).toMatchObject({ suggestions: [], proofs: 0, complete: false, stoppedAt: "lint" });
+    // The stop leaves nothing behind: with the room, the whole answer.
+    expect(rerollWithin(src, {}, whole.steps)).toEqual(whole);
+  }, 120_000);
+});
 
 describe("work a meter refused", () => {
   it("is not paid by the plan: four storeys refused a grid leave the rest of the building judged", () => {

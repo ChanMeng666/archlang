@@ -7,6 +7,7 @@
  * look, a triangle and an outline whose boxes meet {@link PAIR_LOOKS} more and the outline's own points. Over
  * {@link MAX_TERRAIN_LOOKS} the terrain is left out whole, with a row and a warning that say so.
  */
+import { outdoorReach } from "./steps.js";
 import { um } from "../units.js";
 import { storeysAt } from "./ground.js";
 import type { Assumption, Level, Pt, Terrain, TerrainCorner, Um } from "./types.js";
@@ -61,6 +62,8 @@ function outlines(levels: readonly Level[]): Array<{ box: Box; points: number }>
   const of = (ps: ReadonlyArray<readonly number[]>) => ({ box: boxOf(ps), points: ps.length });
   return levels.flatMap((lv) => [
     ...lv.outdoor.map((o) => of(o.polygon.outer)),
+    // Steps: read once more, by themselves or with the flat surface they are part of.
+    ...lv.outdoor.flatMap((o) => (o.steps ? [of(outdoorReach(o).outer)] : [])),
     ...lv.footprint.flatMap((r) => [of(r), ...r.map((p, i) => of([p, r[(i + 1) % r.length] as Pt]))]),
     ...lv.floors.map((f) => of(f.polygon.outer)),
     ...lv.fences.flatMap((f) => f.points.map((p, i) => of([p, f.points[(i + 1) % f.points.length] as Pt]))),
