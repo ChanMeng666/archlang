@@ -673,8 +673,23 @@ function levelOf(
       const own = ir.walls[i];
       if (own) w.line = tessellateLine(own, tol).map(umPoint);
     });
-  const roofWindows = of("roof_window").flatMap(({ id, roof, at, footprint }) => {
+  const roofWindows = of("roof_window").flatMap((w) => {
+    const { id, roof, at, footprint } = w;
     if (!footprint.length) return [];
+    // One that comes out of a roof that stays is not there after the work: the roof is whole. The row of a roof
+    // that comes out already speaks for the windows in it.
+    if ("status" in w && w.status === "demolish") {
+      if (retained.has(roof))
+        ledger.push({
+          kind: "roof_window",
+          id,
+          field: `status(L${level})`,
+          value: "Roof window marked for demolition. It is omitted and the roof is closed there.",
+          provenance: "authored",
+          rule: "roof-window-demolish-omitted",
+        });
+      return [];
+    }
     const plane = retained.get(roof)?.findIndex((s) => inRing(at, s.ring));
     const host = standing.find((r) => r.id === roof);
     const outline = footprint.map(umPoint);

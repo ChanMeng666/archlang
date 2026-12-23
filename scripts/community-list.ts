@@ -36,8 +36,8 @@ type OfficialEntry = Entry &
 export interface CommunityEntry extends Entry {
   author: string;
   /**
-   * The listing tier (RM-D288): `package` meets every npm condition of the criteria; `tool` is a
-   * public repository under an OSI licence, and this list carries the independence marking for it.
+   * Both tiers require an OSI-approved licence or CC0-1.0. A `package` meets every npm condition
+   * of the criteria. A `tool` has a public repository and this list marks it as independent.
    */
   tier: "package" | "tool";
   /** Where it is published: "npm" or "GitHub". */

@@ -8,7 +8,7 @@
   side of the sheet that is, and the ledger's `eaves_mm` row (`roof-eaves-storey-height`) has the value
   `{ side, height_mm }`. A roof that writes no `eaves` at all has the number.
 - `stair … rail <sides>` decides which sides of a stair carry a balustrade (card RM9.421, #2066, reported by
-  gerontec): `rail none` builds none, `rail left` the left one of the page alone, on every flight and landing that
+  SunboX): `rail none` builds none, `rail left` the left one of the page alone, on every flight and landing that
   has that side. A named side with a wall past it still takes none. The ledger gives the clause
   (`stair-rail-from-plan`) and each open side it leaves bare (`stair-rail-omitted-by-plan`) as the author's, and the
   other sides as read from the shape. On the storey above, beside a `dir up` stair of the same id, the clause is not
@@ -46,6 +46,13 @@
 
 ### Fixed
 
+- A `roof_window` marked `status demolish` in a roof that stays is no longer built or drawn on the roof plan, and the
+  roof is closed where it was (card RM9.334): the preview shows the building after the work. A new window or chimney
+  in its place opens the roof as usual; before, a new window that overlapped the old one was left out. The ledger has
+  a `roof-window-demolish-omitted` row for each, and the roof plan says it once. Without such a window nothing changes.
+- A wall under a storey whose floor has many teeth is cut along that floor much faster: with 100 teeth over a wall
+  folded 40 times, about 1 s where it took 16. What is built is the same. The work has a limit now
+  (`MAX_SLAB_CUT_WORK`); a wall past it keeps its height and is listed (`part-under-slab-above-not-cut`).
 - Where two `outdoor` surfaces overlap, the upper one now covers the lower one after zooming in too. The
   lower one came through in stripes, or covered it completely (#2064). On a site more than about 60 m
   across it can still come through, seen from about as far away as the site measures corner to corner.
@@ -72,7 +79,8 @@
   outline covers, under a wall or a chimney that stands on it, and over a roof that only passes beneath. An open
   terrace over the eaves, with no wall round it, goes too when it shares an edge with the attic's floor. A wall or
   stack of the storey below goes on up where the slab over it is gone; a closed stack that only a part of the slab is
-  gone over stops under the slab, whole. The ledger gives the area and the roofs
+  gone over stops under the slab, whole, and under the roof where that is lower (`top-follows-roof`), so no stub of it
+  shows over the slope. The ledger gives the area and the roofs
   (`slab-cut-under-carried-roof`, `floor-cut-under-carried-roof`); `slab-not-cut-under-carried-roof` and
   `floor-not-cut-under-carried-roof` say that a cut could not be made or would pass the limit on this work, and the
   slab or finish is whole. A section or an elevation leaves out the slab's sloping wedge and says so in its notes.

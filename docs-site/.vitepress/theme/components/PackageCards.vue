@@ -2,9 +2,9 @@
 // The /extend page's package cards (card RM9.231), read from site-shared/community.json, the one
 // list every surface shares (RM-D288): it names no project that is not there (RM-D315) and prints no
 // count. `list="community"`: one card per community entry, each with its author, its licence in plain
-// words ("Free to use": every listed project is under an open-source licence, which the criteria
-// require), where to get it and its source (one link when the two are the same page), community.json's
-// own marking for one entry (`entryNote`, never retyped) and its start line in a fold. Each card shows
+// words ("Free to use" under an OSI-approved licence or CC0-1.0), where to get it and its source
+// (one link when the two are the same page), community.json's own marking for one entry (`entryNote`,
+// never retyped) and its start line in a fold. Each card shows
 // its entry's own picture (card RM9.241): community.json's `picture`, registered once there with its
 // alt and how it was made, linked to the full-size file; an entry with none keeps a drafting-grid
 // preview (tier badge + start command + `noPicture`), never an empty framed box.
