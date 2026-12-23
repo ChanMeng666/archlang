@@ -11,16 +11,20 @@
  *
  * **What a violation is.** Losing or gaining the written id takes precedence over a paired
  * change row. For an id on both sides use the lowest storey's non-derived row when present.
- * A relabel alone is harmless. With no actionable row, impact checks the locked geometry
- * itself: a wall can move within diff's tolerance or change height, a relabel can hide a
- * room edit, and an opening or a placed element can turn in place. Hosted openings are
- * separate from their wall. Each violation carries the spans on the sides that exist.
+ * A new label alone is harmless on a room, a furniture piece, an outdoor surface and a route,
+ * and it hides nothing: every other resolved field is still compared, so a lock's verdict is
+ * the one the same edit gets with the label left as it was. A plugin's element is compared by
+ * all its fields. With no actionable row, impact checks the locked geometry itself: a wall can
+ * move within diff's tolerance or change height, and an opening or a placed element can turn in
+ * place. Hosted openings are separate from their wall. Each violation carries the spans on the
+ * sides that exist.
  *
  * Pure, synchronous, deterministic. After indexing the rows, each locked id costs map
- * lookups and at most a linear comparison of that element's geometry.
+ * lookups and at most a linear comparison of that element's geometry and fields.
  */
 
-import { withStepMeter } from "./expr.js";
+import { chargeSteps, withStepMeter } from "./expr.js";
+import { keyOf, reservePluginValue } from "./id-deltas.js";
 import { geometryChange } from "./impact-geometry.js";
 import type { ResolvedElement } from "./ir.js";
 import type { Span } from "./diagnostics.js";
@@ -93,6 +97,8 @@ export interface LockSide {
 /** @internal Only impact has resolved bodies. The public row-only check still accepts plain sides. */
 export interface ResolvedLockElement extends LockElement {
   resolved?: ResolvedElement;
+  /** A plugin made it: its fields are its author's, `label` included. */
+  plugin?: true;
 }
 
 export interface ResolvedLockSide extends LockSide {
@@ -120,6 +126,39 @@ export function lockSpanOf(span: Span | undefined, file: string | undefined): Lo
 }
 
 const word = (kind: string): string => (kind === "walls" ? "wall" : kind);
+
+/** The core kinds whose `label` is a name: printed, and read by nothing the lock guards. */
+const NAMED: ReadonlySet<string> = new Set(["room", "furniture", "outdoor", "route"]);
+
+/** Whether two versions of an element differ in nothing but `label`, by the same reading of the
+ *  resolved fields as impact's own rows. Charged for the points it reads before reading them. */
+function sameButLabel(a: ResolvedLockElement, b: ResolvedLockElement): boolean {
+  if (a.kind !== b.kind) return false;
+  const [p, q] = [a, b].map((side) => {
+    const e = side.resolved as ResolvedElement & { poly?: unknown[]; edges?: unknown[]; points?: unknown[] };
+    if (side.plugin) reservePluginValue(e);
+    else chargeSteps(1 + (e.poly?.length ?? 0) + (e.edges?.length ?? 0) + (e.points?.length ?? 0));
+    return keyOf({ ...e, label: undefined }, side.plugin === true);
+  });
+  return p === q;
+}
+
+/** The change of an id on both sides: its row, or what the row leaves out or a new label hides. */
+function changeOf(
+  row: ChangeLike | undefined,
+  a: ResolvedLockElement,
+  b: ResolvedLockElement,
+): ChangeLike | ReturnType<typeof geometryChange> {
+  const relabeled = row?.change === "relabeled";
+  if (!a.resolved || !b.resolved) return relabeled ? undefined : row;
+  // Impact's "changed" row does not say what changed: a new label alone gives one too, except
+  // on a room, whose "relabeled" row in turn does not say what else changed.
+  const named = NAMED.has(b.kind) && !a.plugin && !b.plugin;
+  const labelOnly = relabeled || (row?.change === "changed" && named) ? sameButLabel(a, b) : false;
+  if (row && !relabeled && !labelOnly) return row;
+  const moved = geometryChange(a.resolved, b.resolved);
+  return moved ?? (relabeled && !labelOnly ? { kind: b.kind, change: "changed", detail: "changed" } : undefined);
+}
 
 /**
  * Check `ids` between two sides. A side is null when it did not resolve: nothing is compared
@@ -192,11 +231,7 @@ function compareLocks(
     const row = byId.get(id);
     const c = oneSided
       ? { kind: (a ?? b)!.kind, change: oneSided, detail: oneSided }
-      : row && row.change !== "relabeled"
-        ? row
-        : a?.resolved && b?.resolved
-          ? geometryChange(a.resolved, b.resolved)
-          : undefined;
+      : changeOf(row, a!, b!);
     if (!c) continue;
     const kind = word((b ?? a)!.kind);
     const swung = a?.swing !== undefined && b?.swing !== undefined && a.swing !== b.swing;
