@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { lintCodes as codes } from "./helpers/diag.js";
 import { describe, expect, it } from "vitest";
+import { furnClearance } from "../src/lint/rules/furniture.js";
 import { lint, lintWithCoverage, compile, describe as describePlan, applyFixes, finish } from "../src/index.js";
 import { CATALOG_CATEGORIES, cutPlaneLayer, requiresWall } from "../src/fixtures-catalog.js";
 import { MAX_CLEARANCE_WALK_ROOMS } from "../src/lint/defining.js";
@@ -848,6 +849,37 @@ describe("sanitary fixtures and worktops nobody can get past (RM9.438)", () => {
     expect(codes(run(""))).toContain("W_FIXTURE_BACK_TO_ROOM");
     // Turned to the wall, the worktop leaves the corner sink no front.
     expect(front(run(" rotate 270"))).toMatchObject([{ message: expect.stringContaining('"counter" leaves 100 mm') }]);
+  });
+
+  it("walks the walls once per piece, however many pieces crowd one front", () => {
+    // Every WC has every shower 200 mm ahead, so each of the n² pairs reaches the wall question.
+    const reads = (n: number, m: number): number => {
+      let count = 0;
+      const wallSegs = Array.from({ length: m }, (_, i) => ({
+        a: { x: 5000 + i, y: 0 },
+        b: { x: 5000 + i, y: 1000 },
+        thickness: 1,
+        get arc() {
+          count++;
+          return undefined;
+        },
+      }));
+      const piece = (category: string, y: number) => ({
+        id: category,
+        category,
+        at: { x: 0, y },
+        size: { w: 400, h: 600 },
+      });
+      const furniture = Array.from({ length: n }, () => [piece("wc", 0), piece("shower", 800)]).flat();
+      const rules = { frontBodyDepthMm: 330, fixtureWallTolMm: 300 };
+      const ds = furnClearance.check({ furniture, wallSegs, rules, ir: { walls: [] }, at: () => ({}) } as never);
+      expect(ds).toHaveLength(n);
+      return count;
+    };
+    const one = reads(10, 10);
+    expect(one).toBeGreaterThan(0);
+    expect(reads(20, 10)).toBe(2 * one);
+    expect(reads(20, 20)).toBe(4 * one);
   });
 
   it("is silent once the hint's move is made", () => {

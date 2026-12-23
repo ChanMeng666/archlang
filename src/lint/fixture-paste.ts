@@ -48,7 +48,7 @@ import {
   orientationMatters,
   requiresWall,
 } from "../fixtures-catalog.js";
-import { doorLeaves, segmentsOfWall } from "../geometry.js";
+import { doorLeaves, segmentsOfWall, type WallSegment } from "../geometry.js";
 import { sectorIntersectsRect } from "../geometry/swing-overlap.js";
 import { pointInPolygon, VERTEX_EPS } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
@@ -102,18 +102,52 @@ const FIXED_PIECES = new Set([
 /** A fixture whose front is measured: its footprint, quarter-turn and category. */
 type FrontOf = Pick<RFurniture, "at" | "size" | "rotate" | "category">;
 
-/** Whether a wall crosses the middle of the fixture's front strip nearer than `gap`. A curved wall
- *  in the strip counts: which side of it the other piece stands on is not measured. */
-function walledOff(ctx: LintContext, f: FrontOf, clear: number, gap: number): boolean {
-  const [front] = clearStrips(rectOf(f), f.rotate, "front", clear);
+/** What the walls say of one piece, read once per piece and storey: {@link blocksFront} asks for
+ *  every pair of pieces, and a walk of the walls per pair would grow as pieces squared times walls. */
+interface WallFacts {
+  /** How far in front of the piece's middle the nearest wall stands (`Infinity`: none in its strip). */
+  ahead?: number;
+  backed?: ReturnType<typeof wallBackedEdges>;
+}
+const WALL_FACTS = new WeakMap<readonly WallSegment[], WeakMap<FrontOf, WallFacts>>();
+function wallFacts(ctx: LintContext, f: FrontOf): WallFacts {
+  let byPiece = WALL_FACTS.get(ctx.wallSegs);
+  if (byPiece === undefined) {
+    byPiece = new WeakMap();
+    WALL_FACTS.set(ctx.wallSegs, byPiece);
+  }
+  let facts = byPiece.get(f);
+  if (facts === undefined) {
+    facts = {};
+    byPiece.set(f, facts);
+  }
+  return facts;
+}
+
+/** How far ahead the first wall crosses the middle of the fixture's front strip. A curved wall in
+ *  the strip reads 0: which side of it another piece stands on is not measured. */
+function wallAhead(ctx: LintContext, f: FrontOf): number {
+  const facts = wallFacts(ctx, f);
+  if (facts.ahead !== undefined) return facts.ahead;
+  const [front] = clearStrips(rectOf(f), f.rotate, "front", frontClearanceMm(f.category));
   const mid = (front!.lo + front!.hi) / 2;
   const line = { ...front!, lo: mid - 1, hi: mid + 1 };
-  if (curvedNear(ctx.wallSegs, [line])) return true;
-  return ctx.wallSegs.some((seg) => {
-    const body = wallBody(seg);
-    const at = body === null ? null : polygonStandoff(line, body);
-    return at !== null && at < gap;
-  });
+  let ahead = Infinity;
+  if (curvedNear(ctx.wallSegs, [line])) ahead = 0;
+  else
+    for (const seg of ctx.wallSegs) {
+      const body = wallBody(seg);
+      ahead = Math.min(ahead, (body === null ? null : polygonStandoff(line, body)) ?? Infinity);
+    }
+  facts.ahead = ahead;
+  return ahead;
+}
+
+/** The edges of a piece that stand on a wall. */
+function backedOf(ctx: LintContext, p: FrontOf): ReturnType<typeof wallBackedEdges> {
+  const facts = wallFacts(ctx, p);
+  facts.backed ??= wallBackedEdges(rectOf(p), ctx.ir.walls, ctx.rules.fixtureWallTolMm, ctx.wallSegs);
+  return facts.backed;
 }
 
 /** Whether `g` stands along a wall at the side of `f` with its own back on none: a run down that wall
@@ -121,12 +155,11 @@ function walledOff(ctx: LintContext, f: FrontOf, clear: number, gap: number): bo
  *  its corner, is meant to face is then not known. */
 function unturnedRun(ctx: LintContext, f: FrontOf, g: FrontOf): boolean {
   if (!orientationMatters(g.category)) return false; // a shower has no back to turn
-  const edgesOf = (p: FrontOf) => wallBackedEdges(rectOf(p), ctx.ir.walls, ctx.rules.fixtureWallTolMm, ctx.wallSegs);
-  const other = edgesOf(g);
+  const other = backedOf(ctx, g);
   if (other[backEdgeOfDeg(g.rotate)] !== null) return false;
   const back = backEdgeOfDeg(f.rotate);
   const sides = back === "top" || back === "bottom" ? (["left", "right"] as const) : (["top", "bottom"] as const);
-  const mine = edgesOf(f);
+  const mine = backedOf(ctx, f);
   return sides.some((e) => mine[e] !== null && other[e] !== null);
 }
 
@@ -141,8 +174,8 @@ function unturnedRun(ctx: LintContext, f: FrontOf, g: FrontOf): boolean {
  * the side, so it blocks only when it leaves less than a body's depth at the middle of the front,
  * with no wall between the two (card RM9.438). A person on a WC cannot move aside, so a piece whose
  * edge is on the pan's centreline counts. At a sink or basin it must pass the middle: up to there,
- * half the front is free to stand at. A run that was never turned to its wall is
- * left to its own warning ({@link unturnedRun}).
+ * half the front is free to stand at. A run that was never turned to its wall is left to its own
+ * warning ({@link unturnedRun}).
  */
 export function blocksFront(ctx: LintContext, f: FrontOf, clear: number, g: FrontOf): boolean {
   const { category } = g;
@@ -165,7 +198,7 @@ export function blocksFront(ctx: LintContext, f: FrontOf, clear: number, g: Fron
   const touch = isWc(f.category) ? VERTEX_EPS : -VERTEX_EPS;
   if (mid <= lo - touch || mid >= hi + touch) return false;
   const gap = frontGapMm(rectOf(f), zone, rect, clear);
-  return gap < body - VERTEX_EPS && !walledOff(ctx, f, clear, gap) && !unturnedRun(ctx, f, g);
+  return gap < body - VERTEX_EPS && !(wallAhead(ctx, f) < gap || wallAhead(ctx, f) === 0) && !unturnedRun(ctx, f, g);
 }
 
 /**
