@@ -73,7 +73,8 @@ listed in the stage report (`docs/plans/plan-soundness/README.md` D18).
   Browser Integrity Check stay OFF, or the smoke test and the nightly byte-equality probe break.
   *Ratified by the owner in words:* the docs Worker has no `main` script. The playground's has one
   that runs only for the paths its `assets.run_worker_first` array lists (`/s/*`, `/api/*`: short
-  links, ADR 0034); every static path behaves byte for byte as it did with no script.
+  links, ADR 0034); every static path behaves byte for byte as it did with no script, except that a
+  missing `/assets/` file's 404 is `no-store` (RM-D403).
 - **`archlang-mcp` (`packages/mcp-worker`, ADR 0026) is the third Worker and the only ArchLang one
   that is all script** (an unrelated scripted Worker on the account shares the Workers Paid caps): its
   own deploy job, served at `mcp.archlang.uk`; DNS and the Workers plan are owner-only. A site never
