@@ -47,7 +47,7 @@
     ],
     "PermissionRequest": [
       {
-        "matcher": "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|WebFetch|WebSearch|mcp__.*",
+        "matcher": ".*",
         "hooks": [
           {
             "type": "command",

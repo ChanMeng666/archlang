@@ -27,6 +27,15 @@ describe("cloud-no-prompt hook", () => {
     expect(out.decision.message).toContain("NEED-DECISION");
   });
 
+  it("answers a question or a plan box with where to write it instead", () => {
+    for (const tool_name of ["AskUserQuestion", "ExitPlanMode"]) {
+      const { hookSpecificOutput: out } = JSON.parse(run(JSON.stringify({ ...request, tool_name }), "true"));
+      expect(out.decision.behavior).toBe("deny");
+      expect(out.decision.message).toContain("NEED-DECISION");
+      expect(out.decision.message).not.toContain("clean-up");
+    }
+  });
+
   it("says nothing on a person's machine, for another event, or for input it cannot read", () => {
     expect(run(JSON.stringify(request))).toBe("");
     expect(run(JSON.stringify(request), "false")).toBe("");
@@ -34,13 +43,13 @@ describe("cloud-no-prompt hook", () => {
     expect(run("not json", "true")).toBe("");
   });
 
-  it("settings.json runs it for tools, and leaves questions and plans to the person", () => {
+  it("settings.json runs it for every tool that can prompt", () => {
     const { hooks } = JSON.parse(readFileSync(join(here, ".claude", "settings.json"), "utf8"));
     expect(hooks.PermissionRequest).toHaveLength(1);
     const [entry] = hooks.PermissionRequest;
     expect(entry.hooks[0].command).toContain(".claude/hooks/cloud-no-prompt.mjs");
     const matches = (tool: string) => new RegExp(`^(?:${entry.matcher})$`).test(tool);
-    for (const t of ["Bash", "Edit", "Write", "WebFetch", "mcp__github__add_repo"]) expect(matches(t), t).toBe(true);
-    for (const t of ["AskUserQuestion", "ExitPlanMode"]) expect(matches(t), t).toBe(false);
+    for (const t of ["Bash", "Edit", "Write", "WebFetch", "mcp__github__add_repo", "AskUserQuestion", "ExitPlanMode"])
+      expect(matches(t), t).toBe(true);
   });
 });

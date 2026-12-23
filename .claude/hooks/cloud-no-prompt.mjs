@@ -2,7 +2,7 @@
 // PermissionRequest hook: a cloud session has nobody beside it, so a permission prompt there waits for
 // hours (2026-12-23: five, on `rm -f /cq.log`). It answers "no" at once and says what to do instead.
 // It never approves anything, and it is silent outside the cloud (`CLAUDE_CODE_REMOTE`), where the
-// prompt appears as before. Questions and plans (`AskUserQuestion`, `ExitPlanMode`) are not matched.
+// prompt appears as before. A question or a plan gets its own answer: nobody will click that either.
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -14,13 +14,22 @@ export const MESSAGE =
   '{DIR:?}/file"`, so that an unset variable stops the command. If the task cannot go on without this ' +
   "call, write a NEED-DECISION comment on the PR and end the turn.";
 
+/** The answer to a question box or a plan box. */
+export const NOT_ASKED =
+  "Refused by .claude/hooks/cloud-no-prompt.mjs: nobody is watching this cloud session, so no one will answer " +
+  "this box. Decide it yourself if the card, the code or a sensible default settles it, and say so in the PR. " +
+  "Otherwise write a NEED-DECISION comment on the PR (the options, your advice and why); the coordinator reads " +
+  "it. Go on with what does not depend on the answer.";
+
+const BOXES = new Set(["AskUserQuestion", "ExitPlanMode"]);
+
 /** The hook's output for one permission request, or null to let the prompt appear. */
 export function answer(input, env = process.env) {
   if (env.CLAUDE_CODE_REMOTE !== "true" || input?.hook_event_name !== "PermissionRequest") return null;
   return {
     hookSpecificOutput: {
       hookEventName: "PermissionRequest",
-      decision: { behavior: "deny", message: MESSAGE },
+      decision: { behavior: "deny", message: BOXES.has(input.tool_name) ? NOT_ASKED : MESSAGE },
     },
   };
 }
