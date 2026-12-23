@@ -356,10 +356,10 @@ describe("the other readers", () => {
     },
   );
 
-  it("where a dormer stands in the wing's way, three surfaces would meet: the pair is read as declared", () => {
+  it("a dormer that ends under the wing's roof does not stop the two roofs from meeting (card RM9.461)", () => {
     const over = WING("dormer up 4000 8000 eaves 2500 pitch 8 ceiling 2300");
     expect(errors(over)).toEqual([]);
-    expect(roofValleys(resolved(over)).meetings).toHaveLength(0);
+    expect(roofValleys(resolved(over)).meetings).toHaveLength(1);
   });
 
   it("`diffPlans` reports a dormer added, moved or taken away, and nothing for one left alone", () => {
