@@ -49,6 +49,7 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   lifted 0.5 mm per step; `ground.ts`: `meta.groundZ`, the plan's `site { ground }` on the levels'
   z; unwritten, it is `ground 0`, the datum storey's elevation, ledgered `ground-z-default-0` (or
   `ground-z-terrain-not-read` when the site has a terrain); both rows stay out of the Mesh3D.
+  `meta.groundLevels` (present only with a written `ground`): the storeys whose outdoor things stand on it.
 - `src/curves.ts`: arcs to a chord tolerance (default 2 mm).
 - `src/mesh/`: Mesh3D — slab (rooms ∪ wall outline less voids, `slab.ts`; as thick as the storey's
   `level … slab`, `Level.slab`, else 200 mm ledgered `slab-default-200`), floors, columns, walls
@@ -125,6 +126,9 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   count the actual slab and only planes applicable to each room. Without a measured
   room, or if any touched room lacks a measurement or an explicit `roof-outline`
   verdict, the preview retains the previous fallback for that carry.
+  On a declared ground (`site-ground.ts`): which surfaces, fence stretches, posts and furniture of a storey
+  at the ground stand on it, by kind, storey and place; what is dug below it (`Mesh3D.ground`, the hole in
+  the viewer's plane); and the gap under a slab, which the elevations read too (`hanging`).
   The site (`outdoor.ts`:
   each `outdoor` surface a 50 mm slab at its storey's floor level, coloured from the core's theme;
   each `fence` its style's posts, rails and pickets; a balcony's railing on each side the core

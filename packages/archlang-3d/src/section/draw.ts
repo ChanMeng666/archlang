@@ -25,10 +25,10 @@ import { MARGIN, type PenName, POCHE } from "../drawing/style.js";
 import { type Box, type Layer, type Mark, type Quad, type Seg, writeSvg } from "../drawing/svg.js";
 import { type CollectedMesh, collectMesh, OUTLINED_ROOF, PARTIAL_ROOF, roofsOver } from "../mesh/build.js";
 import { coversRoom } from "../mesh/roof.js";
+import { hanging, openUnder, ringsOf } from "../mesh/site-ground.js";
 import { cutUnder, planArea } from "../mesh/slab.js";
 import type { Solid } from "../mesh/solids.js";
 import { GROUND_Z_DEFAULT_RULE, GROUND_Z_RULES, GROUND_Z_TERRAIN_RULE } from "../scene3d/ground.js";
-import { overlapArea } from "../scene3d/overlap.js";
 import type { Assumption, Level, Polygon, Pt, Scene3D, Um } from "../scene3d/types.js";
 import type { Storey } from "../scene3d/build.js";
 import { drawRoofPlan } from "../roofplan/draw.js";
@@ -314,20 +314,6 @@ const SLOPED_ROOF_RULE = "section-omits-sloped-roof";
 /** Less than this of a storey's plan (µm², a tenth of a square metre) uncovered is a wall's step, not an open part. */
 const OPEN_MIN_UM2 = 1e11;
 
-const ringsOf = (l: Level): Array<readonly Pt[]> => [...l.footprint, ...l.floors.map((f) => f.polygon.outer)];
-/**
- * Whether more than a wall's step of a polygon lies under none of `rings`. Each ring takes away the area it shares,
- * one inside a larger ring nothing; where two others overlap what both cover is taken twice, so nothing is called
- * open that may not be. It costs a pair of outlines at a time, however many free-standing walls a storey has.
- */
-function openUnder(rings: ReadonlyArray<readonly Pt[]>): (p: Polygon) => boolean {
-  const kept: Polygon[] = [];
-  const sized = rings.map((r) => ({ outer: [...r] })).map((p) => ({ p, area: planArea([p]) }));
-  for (const { p, area } of sized.sort((a, b) => b.area - a.area))
-    if (!kept.some((k) => area - overlapArea(p, k) <= OPEN_MIN_UM2)) kept.push(p);
-  return (p) => planArea([p]) - kept.reduce((sum, k) => sum + overlapArea(p, k), 0) > OPEN_MIN_UM2;
-}
-
 /**
  * The rooms of each storey that neither a roof the plan writes, its own, one carried onto it from below (the roofs the
  * mesh reads, `roofsOver`) or one further up, nor anything of a storey above covers.
@@ -395,25 +381,6 @@ function unroofed(
       })
       .map((f) => f.id);
     return rooms.length > 0 ? [{ level, rooms }] : [];
-  });
-}
-
-/**
- * How far the slab of a storey that should stand on the ground hangs over it (µm): the lowest storey, and the one
- * over a storey mostly buried where it reaches past that one. A storey higher up may overhang as it likes.
- */
-function hanging(levels: readonly Level[], solids: readonly Solid[], ground: Um): Array<{ level: Level; gap: Um }> {
-  return levels.flatMap((level, i) => {
-    const below = levels[i - 1];
-    if (below && ground - below.elevation <= below.storeyHeight / 2) return [];
-    const foot = solids.reduce(
-      (z, s) => (s.kind === "slab" && s.level === level.level ? Math.min(z, s.z0) : z),
-      Number.POSITIVE_INFINITY,
-    );
-    if (foot === Number.POSITIVE_INFINITY || foot <= ground) return [];
-    const plan = ringsOf(level).map((r): Polygon => ({ outer: [...r] }));
-    const open = plan.some(openUnder(levels.slice(0, i).flatMap(ringsOf)));
-    return open ? [{ level, gap: foot - ground }] : [];
   });
 }
 
@@ -584,7 +551,11 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
     assume("cut", "nothing", "section-cuts-nothing");
     notes.push({ zh: "剖切线没有切到墙、柱或楼板。", en: "The section line cuts no wall, post or slab." });
   }
-  for (const { level, gap } of hanging(scene.levels, built.solids, ground)) {
+  const slabFoot = (l: Level): Um | undefined => {
+    const feet = built.solids.flatMap((s) => (s.kind === "slab" && s.level === l.level ? [s.z0] : []));
+    return feet.length > 0 ? feet.reduce((a, b) => Math.min(a, b)) : undefined;
+  };
+  for (const { level, gap } of hanging(scene.levels, slabFoot, ground)) {
     assume(`below_slab_mm(L${level.level})`, { omitted: gap / MM }, "section-omits-below-slab");
     notes.push({
       zh: `未画楼板与室外地面之间的部分（${gap / MM} mm）。`,
