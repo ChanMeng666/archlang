@@ -142,7 +142,8 @@ export function pasteSet(ctx: LintContext, room: RRoom, items: readonly FurnishI
  * landing (`no-landing`, CV11's `W_HOB_NO_LANDING` reads furniture): the landed set is quoted in its
  * place on the same terms, and when it is not, the failure says why: no run holds it (`no-landing`),
  * the clearance allowance ran out (`landing-unverified`), or it raises another code or changes a word
- * (`landing-refused`).
+ * (`landing-refused`). If only the hob is missing, the run can also reach an offset that none
+ * of the single-piece anchors can.
  */
 export function withClearances(
   ctx: LintContext,
@@ -150,6 +151,15 @@ export function withClearances(
   items: readonly FurnishItem[],
   main: PasteSetResult,
 ): PasteSetResult {
+  // A run can put the hob outside the sink's front strip when all single anchors fail.
+  // The worktops may still enter that strip. Verify the run with the clearance allowance.
+  if (!("stmts" in main) && main.failure === "no-room" && items.length === 1 && isCookingSurface(main.item.category)) {
+    const run = landingRun(ctx, room, items);
+    if (!run || run.pieces[1]!.category !== main.item.category) return main;
+    const got = pasteSetOf(ctx, room, items, run, false, true);
+    if (!("stmts" in got) && got.failure === "unverified") return { ...got, failure: "stove-unverified" };
+    return "stmts" in got ? { stmts: got.stmts, rects: got.rects } : got;
+  }
   // CV11: `main` would leave its hob without a worktop either side (`W_HOB_NO_LANDING`, which reads
   // furniture): the landed set is tried in its place, and quoted only when it lands the hob with
   // the words `main` places; otherwise the failure says which of the three refused it.

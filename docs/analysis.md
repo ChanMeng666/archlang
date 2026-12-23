@@ -1451,6 +1451,25 @@ never reported as zeros. On the 6 m × 4 m test room of the sloped-ceiling desig
 0.50 m kneewall) the bands are 12, 8 and 4 m² with lines 0.50 m and 1.50 m in from each long wall;
 raising the lining 0.50 m gives 16, 8 and 0 m².
 
+### A wing's roof against the main roof
+
+Where two `roof overhang`s of one storey declare their planes and the wing's wall ring shares more than
+1 mm of centreline with the main one, the core works out the two valleys: the lines where the declared planes have the same
+height. In the strip the wing's wall centrelines run on in, the ceiling is the higher of the two
+linings, so floor near the main eaves can move to a higher band. The 2.00 m line then turns at the
+strip's side, where the wing's lining stands above the main one. Each roof is read as declared when:
+
+- the wing's ridge is as high as the main ridge or higher, or its eaves run under the main eaves;
+- a valley would end outside the main roof's face, for example past its verge, or cross a courtyard in it;
+- a third roof stands over the junction, or the parts two wings take from the main roof overlap;
+- (the linings only) either roof has no `ceiling`, or the wing's lining is still the
+  higher one where the main lining ends, on any part of the strip: at the main ridge, the far wall, or the
+  wall of a recess or a courtyard.
+
+A roof carried up to an attic is still read without valleys. `roofValleys(ir)` gives the lines and both roofs'
+surfaces for one storey of `resolvePlan()`; `RRoof.surfaces` stays as declared. If the storey runs out of steps, the
+result has `budget: true` and no meeting.
+
 ### An attic under a lower storey's roof
 
 A `roof overhang` whose roof and lining patches are all axis-aligned rectangles can also serve as
@@ -1583,7 +1602,8 @@ NOTES…) at the row's top, or, on a page with no table, where the row would sta
 of anything already there (a label pinned below the building). With it on, only the table, the page's
 size, its background and the area-basis footer at the page's foot change (owner ruling RM-D251); the
 ROOM SCHEDULE, every other table and everything else is byte-identical. A table that would reach past
-the model range (±33,554,432 mm, the bound of `E_OUT_OF_RANGE`) is not drawn. In DXF it sits on the layer `A-AREA-WOFL`, its
+the model range (±33,554,432 mm) is an `E_OUT_OF_RANGE` error, and nothing is drawn: move the plan nearer the origin,
+or compile it without the overlay. In DXF it sits on the layer `A-AREA-WOFL`, its
 entities and layer row numbered after every other, and in PDF it is drawn last (owner ruling RM-D241,
 as for the headroom lines). `describe()` and `lint()` never learn the option, and without it every
 output is byte-identical.
@@ -1608,11 +1628,12 @@ rows above. The main sections are listed below.
 | Part | Meaning |
 |------|---------|
 | `lets` | the bound names whose binding changed (a `let` anywhere, a `for` variable's range, the argument a component parameter is given), and those whose binding reads one (`reads`); `before`/`after` are the `let`'s text as written when there is one |
-| `changed[]` | every element that changed: rooms, openings and walls as `diffPlans` classifies them (`moved`, `resized`, `rehosted`, `rethickened`, `relabeled`, `added`, `removed`); other kinds, and a door that slid along a wall that did not move, from their resolved position (`moved`, `resized`, `changed`). Elements pair by id. Furniture with no written id pairs by its statement and then its geometry (see the limits below). `id` is the after side's, and a `removed` row's is the before side's |
+| `changed[]` | every element that changed: rooms, openings and walls as `diffPlans` classifies them (`moved`, `resized`, `rehosted`, `rethickened`, `relabeled`, `added`, `removed`); other kinds, and a door that slid along a wall that did not move, from their resolved position (`moved`, `resized`, `changed`). Elements pair by id. A wall from `walls from rooms` whose rooms were renamed pairs by its centreline. Furniture with no written id pairs by its statement and then its geometry (see the limits below). Roofs and roof windows pair by their geometry, so one written ahead of the others is the only row. `id` is the after side's, and a `removed` row's is the before side's |
 | `changed[].why` | the chain from the element back to what changed first: each step names the dependency it followed (`on`, `host`, `axis`, `param` (a name the element or its `place … at` reads), and `joins` for a re-hosted opening only: a room whose change moved the spaces it joins) and how that dependency changed. Where several dependencies changed, the chain takes the first, in that edge order and then by id in code-unit order, that leads to a root, else the first that changed: an order, not a judgement of which cause mattered most. `root` says how the chain ends: `let` (a binding's text changed), `edited` (that element's own statement changed), `axis`, or `unexplained` (no recorded dependency reaches a change) |
-| `held[]` | elements that did not change although a dependency did (`because`): the "should it have followed?" signal. A relabel never makes a dependant held, and an element that moved at all, even within `diffPlans`' 10 mm tolerance, is not held. A wall or piece that lay on a room edge (its before-side `contacts`) is held when that edge's line moved and the element still stands exactly on the line it lay on: the step is `via: "contact"`, named as the datum (`a.right`), with `contact: { room, edge, axis, stayed_mm, moved_to_mm, gap_mm }`. An edge that only grew or shrank along its own line has not moved; a wall `diffPlans` calls `moved` or `resized` is under `changed`, so it is never held. One line per held row; edges that moved to the same line share it (`a.right / b.left`). When the before side's contacts were truncated, `contacts_truncated: true` and a note under Held say `held` may be incomplete |
+| `held[]` | elements that did not change although a dependency did (`because`): the "should it have followed?" signal. A relabel never makes a dependant held, and an element that moved at all, even within `diffPlans`' 10 mm tolerance, is not held. A wall or piece that lay on a room edge (its before-side `contacts`) is held when that edge's line moved and the element still stands exactly on the line it lay on: the step is `via: "contact"`, named as the datum (`a.right`), with `contact: { room, edge, axis, stayed_mm, moved_to_mm, gap_mm }`. An edge that only grew or shrank along its own line has not moved; a wall `diffPlans` calls `moved` or `resized` is under `changed`, so it is never held. A derived wall whose rooms were renamed is not listed here either, even when it stayed while a room beside it was resized. One line per held row; edges that moved to the same line share it (`a.right / b.left`). When the before side's contacts were truncated, `contacts_truncated: true` and a note under Held say `held` may be incomplete |
 | `diagnostics` | `broke` (only after), `healed` (only before) and `unchanged_count`, matched by code, element (for furniture with no written id, its statement) and storey over the compile and lint diagnostics of both sides |
 | `id_deltas` | optional translation of automatic ids on every storey, described below |
+| `roofs`, `roof_windows` | the roofs and roof windows that changed on **every storey**, each present only when it has a row: `diffPlans`' `roofs` and `roofWindows` entries as they are ([language reference](language-reference.md#comparing-two-plans--diffplans)), with the `level`. The report's text lists those above the lowest storey under `Roofs on other storeys`. `roofs_omitted: "budget"` means they were not compared |
 
 Every element is named as `describe()` names it; a wall `walls from rooms` derived is named by its
 rooms (`the partition between "a" and "b"`), an `open between` opening by its clause, never by an
@@ -1718,7 +1739,9 @@ partial list replacement or several coordinates edited together can stay undecid
   says the first bed moved 5,200 mm and the second was removed. An id written in the component
   would repeat (`E_DUP_ID`); `place` the component instead, whose instances keep the calls apart.
 - **Only the lowest storey** contributes to `changed[]` and `held[]`, as in the top-level
-  facts of `describe()`. Diagnostics and `id_deltas` cover every storey.
+  facts of `describe()`. Diagnostics, `id_deltas`, `roofs` and `roof_windows` cover every storey.
+  So `Changed (0): none` on a multi-storey plan says nothing about an upper storey's rooms, walls,
+  openings or furniture.
 - **A bound name is one entry** however many places bind it: a component-local `let`, a loop
   variable and a top-level `let` of the same name are not told apart, and a name that reads a
   changed one counts as changed even when its value did not (PS4.7). A component parameter an
