@@ -3,6 +3,9 @@
  * frontal clearance, floating wall-fixtures, and `in <room>` drift. One rule per
  * export so each is individually testable; their relative order is fixed by
  * `rules/index.ts`.
+ *
+ * The wall collision hint charges the storey's step meter for host and obstacle scans,
+ * ordering offsets, room tests and placement checks, including the nearby pieces' clearances.
  */
 
 import { isDerivedWall, wallRef } from "../../wall-ref.js";
@@ -20,26 +23,40 @@ import {
 } from "../../analyze.js";
 import { actOnQuarterTurn, type D4, inverse } from "../../algebra/d4.js";
 import type { Diagnostic } from "../../diagnostics.js";
+import { chargeSteps, elementSite } from "../../expr.js";
 import { type BBox, doorLandingRect, rectsOverlap } from "../../geometry/rect.js";
 import { wallIntrusionDepth } from "../../geometry/wall-intrusion.js";
 import { doorLeaves } from "../../geometry.js";
 import type { WallSegment } from "../../geometry.js";
 import type { RFurniture } from "../../ir.js";
-import { pointInPolygon } from "../../geometry/polygon.js";
+import { pointInPolygon, VERTEX_EPS } from "../../geometry/polygon.js";
 import { fmt2 } from "../../num-format.js";
 import { fixesFrom, fixtureRotateFix } from "../../fix-producers.js";
 import {
+  CATALOG_CATEGORIES,
   collidesInPlan,
   defaultFootprint,
   drawsAlready,
   backsOntoWall,
   frontClearanceMm,
+  isTallUnit,
   isUnderlay,
   orientationMatters,
   requiresWall,
 } from "../../fixtures-catalog.js";
 import type { LintContext, LintRule } from "../context.js";
-import { checksAppliances, frontBlockers, placementClear, WALL_COLLISION_SLACK_MM } from "../fixture-paste.js";
+import { isWc } from "../clearance-measure.js";
+import {
+  chargeFixtureReads,
+  checksAppliances,
+  frontBlockers,
+  meteredFixtureCheck,
+  nearbyFurniture,
+  placementClear,
+  sameFootprint,
+  WALL_COLLISION_SLACK_MM,
+  wallCutCost,
+} from "../fixture-paste.js";
 import { deficitMm, frontGapMm, mm } from "../measure.js";
 
 function furnitureCollides(a: RFurniture, b: RFurniture): boolean {
@@ -366,9 +383,10 @@ export const furnitureWallCollision: LintRule = {
   layer: "validity",
   stage: "fixtures",
   codes: ["W_FURNITURE_WALL_COLLISION"],
-  check(ctx: LintContext): Diagnostic[] {
+  check: meteredFixtureCheck("wall collision hints", (ctx) => {
     const { furniture, wallSegs, wallOpenings, at } = ctx;
     const out: Diagnostic[] = [];
+    const search = offsetSearch(ctx);
     for (const f of furniture) {
       const fr = rectOf(f);
       // The FIRST segment it intrudes past the slack, in segment order — the same wall the
@@ -393,13 +411,62 @@ export const furnitureWallCollision: LintRule = {
           code: "W_FURNITURE_WALL_COLLISION",
           ...at(f),
           message: `Furniture "${name}" penetrates ${where ? "the" : /^[aeiou]/i.test(hit.category) ? "an" : "a"} ${hit.category} wall${where} — ${mm(depth)} mm into its ${mm(hit.thickness)} mm thickness.`,
-          hints: [collisionHint(f, fr, hit, ctx)],
+          hints: [collisionHint(f, fr, hit, ctx, search)],
         });
       }
     }
     return out;
-  },
+  }),
 };
+
+/** No front crosses farther than the catalogue's deepest one. WC and hob side strips
+ *  use the active profile instead. A hob drawn into a piece lies inside its footprint. */
+const MAX_FRONT = Math.max(...CATALOG_CATEGORIES.map(frontClearanceMm));
+
+/** Build the index once, only for a storey with an offset search. */
+function offsetSearch(ctx: LintContext) {
+  let index: ReturnType<typeof nearbyFurniture> | undefined;
+  const nearby: ReturnType<typeof nearbyFurniture> = (box) => {
+    index ??= nearbyFurniture(ctx.furniture);
+    return index(box);
+  };
+  const wc = ctx.rules.wcSideClearanceMm ?? 0;
+  const pad = Math.max(MAX_FRONT, wc, ctx.rules.hobLandingMm ?? 0) + VERTEX_EPS;
+  const cuts = wallCutCost(ctx, ctx.wallOpenings.length);
+  const backing = ctx.wallSegs.length * (1 + Math.ceil(Math.log2(ctx.wallSegs.length + 1)));
+  const clear = (moved: BBox, f: RFurniture): boolean => {
+    const { x, y, w, h } = moved;
+    const box = { minX: x - pad, minY: y - pad, maxX: x + w + pad, maxY: y + h + pad };
+    const direct = nearby(box);
+    // A piece touched by the move may depend on a second piece: the other half
+    // of a blocked front, or the next obstacle beside a standing pan. Include
+    // those too. Neither of these measurements depends on a third piece.
+    chargeSteps(direct.length);
+    for (const g of direct) {
+      if (g === f) continue;
+      const r = rectOf(g);
+      if (rectsOverlap(moved, r)) return false;
+      const reach = Math.max(frontClearanceMm(g.category), isWc(g.category) ? wc : 0);
+      if (!reach) continue;
+      box.minX = Math.min(box.minX, r.x - reach - VERTEX_EPS);
+      box.minY = Math.min(box.minY, r.y - reach - VERTEX_EPS);
+      box.maxX = Math.max(box.maxX, r.x + r.w + reach + VERTEX_EPS);
+      box.maxY = Math.max(box.maxY, r.y + r.h + reach + VERTEX_EPS);
+    }
+    const furniture = nearby(box);
+    // Reserve the placement's linear scans, wall backing and cuts, then the
+    // standing front and WC scans and both sides of a tall unit's possible hobs.
+    const n = furniture.length;
+    chargeSteps(n + (n + 1) * backing + cuts + ctx.doors.length + ctx.openings.length + ctx.windows.length);
+    for (const g of furniture) {
+      if (frontClearanceMm(g.category) > 0) chargeSteps(n);
+      if (wc && isWc(g.category)) chargeSteps(2 * (n + cuts));
+    }
+    if (isTallUnit(f.category) && ctx.rules.hobLandingMm !== null) chargeSteps(2 * n * cuts);
+    return placementClear({ ...ctx, furniture }, moved, f.category, f.rotate ?? 0, f);
+  };
+  return { nearby, clear, last: undefined as { host: WallSegment; piece: RFurniture; hint: string } | undefined };
+}
 
 /** ` at x 4000` / ` at y 3000` for a straight axis-aligned segment, else nothing. */
 function axisLine(s: WallSegment): string {
@@ -430,8 +497,16 @@ function axisLine(s: WallSegment): string {
  * passes wins (the lower on a tie); when none does, the hint says so instead of quoting a
  * number that would trade this warning for another one.
  */
-function collisionHint(f: RFurniture, fr: BBox, hit: WallSegment, ctx: LintContext): string {
+function collisionHint(
+  f: RFurniture,
+  fr: BBox,
+  hit: WallSegment,
+  ctx: LintContext,
+  search: ReturnType<typeof offsetSearch>,
+): string {
+  elementSite(f);
   const { wallSegs, roomRects } = ctx;
+  chargeSteps(1 + 3 * ctx.ir.walls.length + wallSegs.length);
   // A derived wall has no id `against wall` could name (ADR 0028 §3): offer the room anchor only.
   const generic = isDerivedWall(ctx.ir.walls, hit)
     ? `Move or resize it so it clears ${wallRef(ctx.ir.walls, hit)} — against its face, not through it — or place it with \`in <room> anchor <edge> flush\`.`
@@ -464,8 +539,24 @@ function collisionHint(f: RFurniture, fr: BBox, hit: WallSegment, ctx: LintConte
   // A wall that runs ALONG the host is a depth problem: no `offset` can clear it.
   if (hd !== null && Math.abs(hd.x * d.x + hd.y * d.y) > 1 - 1e-9)
     return `${run}, which runs along it: reduce the piece's depth.`;
+  // Repeated placements in a loop can put identical pieces on top of each other.
+  // Excluding either leaves the same obstacles, front spans and WC depths (ties
+  // included). Only reuse the last answer, after verifying this piece's host too.
+  const last = search.last;
+  if (last?.host === host) {
+    const g = last.piece;
+    if (
+      sameFootprint(fr, rectOf(g)) &&
+      f.rotate === g.rotate &&
+      f.category === g.category &&
+      f._mirror === g._mirror &&
+      f.room === g.room
+    )
+      return last.hint;
+  }
   const nlo = Math.min(...corners.map(across));
   const nhi = Math.max(...corners.map(across));
+  chargeSteps(wallSegs.length + ctx.openings.length + 3 * ctx.doors.length);
   const raw: number[] = [Math.ceil(half), Math.floor(len - half)];
   for (const s of wallSegs) {
     const sd = s.arc ? null : unitOf(s);
@@ -480,7 +571,19 @@ function collisionHint(f: RFurniture, fr: BBox, hit: WallSegment, ctx: LintConte
   // Other obstacles in the strip: the piece just clear of each, either side. Their rects are
   // the other furniture, each door's and cased opening's doorway landing, and the box round each
   // door's swing.
-  const obstacles: BBox[] = ctx.furniture.filter((o) => o !== f).map((o) => rectOf(o));
+  // Only obstacles meeting the swept strip can supply an in-run offset. Leave a
+  // millimetre for floor/ceil at either end. A nearly axial host keeps the full scan.
+  const pieces =
+    d.x === 0 || d.y === 0
+      ? search.nearby({
+          minX: (d.x === 0 ? fr.x : Math.min(host.a.x, host.b.x)) - 1,
+          maxX: (d.x === 0 ? fr.x + fr.w : Math.max(host.a.x, host.b.x)) + 1,
+          minY: (d.y === 0 ? fr.y : Math.min(host.a.y, host.b.y)) - 1,
+          maxY: (d.y === 0 ? fr.y + fr.h : Math.max(host.a.y, host.b.y)) + 1,
+        })
+      : ctx.furniture;
+  chargeSteps(pieces.length);
+  const obstacles: BBox[] = pieces.filter((o) => o !== f).map((o) => rectOf(o));
   for (const o of ctx.openings) {
     const landing = doorLandingRect(o, ctx.rules.doorwayLandingMm);
     if (landing) obstacles.push(landing);
@@ -493,6 +596,7 @@ function collisionHint(f: RFurniture, fr: BBox, hit: WallSegment, ctx: LintConte
       obstacles.push({ x: sw.hinge.x - r, y: sw.hinge.y - r, w: 2 * r, h: 2 * r });
     }
   }
+  chargeSteps(obstacles.length);
   for (const o of obstacles) {
     const oc = [
       { x: o.x, y: o.y },
@@ -502,16 +606,28 @@ function collisionHint(f: RFurniture, fr: BBox, hit: WallSegment, ctx: LintConte
     raw.push(Math.floor(Math.min(...oc.map(along)) - half), Math.ceil(Math.max(...oc.map(along)) + half));
   }
   const clear = (o: number): boolean => {
+    chargeSteps(1);
     if (o - half < 0 || o + half > len) return false;
     const shift = o - centre;
     const moved = { x: fr.x + d.x * shift, y: fr.y + d.y * shift, w: fr.w, h: fr.h };
-    if (room !== undefined && !rectInRoomBox(moved, room)) return false;
-    return placementClear(ctx, moved, f.category, f.rotate ?? 0, f);
+    if (room !== undefined) {
+      chargeSteps(room.poly?.length ?? 4);
+      if (!rectInRoomBox(moved, room)) return false;
+    }
+    return search.clear(moved, f);
   };
-  const valid = [...new Set(raw)].filter(clear).sort((a, b) => Math.abs(a - centre) - Math.abs(b - centre) || a - b);
-  if (valid.length > 0) return `${run}. \`offset ${mm(valid[0]!)}\` clears it.`;
+  chargeSteps(raw.length);
+  const offsets = [...new Set(raw)];
+  chargeFixtureReads(offsets.length * Math.ceil(Math.log2(offsets.length)));
+  offsets.sort((a, b) => Math.abs(a - centre) - Math.abs(b - centre) || a - b);
+  const valid = offsets.find(clear);
   const where = f.room !== undefined ? ` inside "${f.room}"` : "";
-  return `${run}, and no position along "${host.wallId}"${where} clears every wall: move it to another wall or shorten it.`;
+  const hint =
+    valid !== undefined
+      ? `${run}. \`offset ${mm(valid)}\` clears it.`
+      : `${run}, and no position along "${host.wallId}"${where} clears every wall: move it to another wall or shorten it.`;
+  search.last = { host, piece: f, hint };
+  return hint;
 }
 
 /** A straight segment's unit direction, or `null` for an arc or a degenerate segment. */

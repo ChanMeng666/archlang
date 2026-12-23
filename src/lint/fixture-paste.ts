@@ -24,6 +24,9 @@
  *     ring's axis-aligned edges and the wall face behind each. So does a room the layout could
  *     not place, read on the rectangle its `at` and `size` give.
  * Pure, bounded by the room's edge count times the plan's doors, walls and furniture.
+ *
+ * The WC side and wall collision rules use meteredFixtureCheck and nearbyFurniture here.
+ * Their step meters cover index construction, cells, candidates and source-order sorting.
  */
 
 import {
@@ -39,6 +42,10 @@ import {
   rotateForBackEdge,
   wallBackedEdges,
 } from "../analyze.js";
+import { noteAnalysisSteps } from "../analysis-steps.js";
+import { diag, type Diagnostic } from "../diagnostics.js";
+import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../expr.js";
+import { costedOverlapIndex, type GridBox } from "../geometry/grid-index.js";
 import type { FurnitureAnchor } from "../ast.js";
 import { canonicalFixture } from "../elements/fixtures-glyphs.js";
 import {
@@ -50,7 +57,7 @@ import {
 } from "../fixtures-catalog.js";
 import { doorLeaves, segmentsOfWall, type WallSegment } from "../geometry.js";
 import { sectorIntersectsRect } from "../geometry/swing-overlap.js";
-import { pointInPolygon, VERTEX_EPS } from "../geometry/polygon.js";
+import { pointInPolygon, RING_READS_PER_STEP, VERTEX_EPS } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { type BBox, doorLandingRect, rectOverlapAmounts, rectsOverlap } from "../geometry/rect.js";
 import { wallIntrusionDepth } from "../geometry/wall-intrusion.js";
@@ -64,6 +71,55 @@ import type { LintContext } from "./context.js";
 import { frontGapMm, WALL_COLLISION_SLACK_MM } from "./measure.js";
 
 export { WALL_COLLISION_SLACK_MM } from "./measure.js";
+
+/** Each fixture search gets one meter across the storey, including building and querying its
+ *  index. On exhaustion refuse the search as a whole, without returning partial advice. */
+export function meteredFixtureCheck(
+  name: string,
+  check: (ctx: LintContext) => Diagnostic[],
+): (ctx: LintContext) => Diagnostic[] {
+  return (ctx) => {
+    const run = withStepMeter(0, () => check(ctx));
+    noteAnalysisSteps(Math.min(run.used, MAX_EVAL_STEPS));
+    if ("value" in run) return run.value;
+    const { span, file } = run.signal.at;
+    const message = `Checking ${name} exceeded ${MAX_EVAL_STEPS} steps. Split the plan.`;
+    return [diag("E_STEP_LIMIT", message, span, file === undefined ? undefined : { file })];
+  };
+}
+
+/** Same units as the enclosure index. */
+export const chargeFixtureReads = (reads: number): void => chargeSteps(Math.ceil(reads / RING_READS_PER_STEP));
+
+/** Charge before mapping the footprints and before materialising each answer.
+ *  Source order decides which equally near obstacle is named. */
+export function nearbyFurniture(pieces: readonly RFurniture[]): (box: GridBox) => RFurniture[] {
+  chargeSteps(pieces.length);
+  const query = costedOverlapIndex(
+    pieces.map((f) => {
+      const { x, y, w, h } = rectOf(f);
+      return { minX: x, minY: y, maxX: x + w, maxY: y + h };
+    }),
+    chargeFixtureReads,
+  );
+  return (box) => {
+    const indices = query(box);
+    chargeSteps(indices.length);
+    return indices.map((i) => pieces[i]!);
+  };
+}
+
+/** Equality of drawn footprints, including their position. The caller compares the turn. */
+export function sameFootprint(a: BBox, b: BBox): boolean {
+  return a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+}
+
+/** One segment can meet every opening. Allow for cutting the solid into pieces and sorting
+ *  all the cuts on each segment before asking for a WC world or testing a placement. */
+export function wallCutCost(ctx: LintContext, openings = 0): number {
+  const n = Math.max(openings, ctx.doors.length + ctx.openings.length);
+  return ctx.wallSegs.length * (1 + n * (1 + Math.ceil(Math.log2(n + 1))));
+}
 
 /** How {@link pasteFixture} slides a position along its edge: steps of this many mm, this many each way. */
 const SLIDE_MM = 50;

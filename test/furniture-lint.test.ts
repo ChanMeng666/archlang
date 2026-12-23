@@ -1181,3 +1181,161 @@ describe("W_UNKNOWN_FURNITURE offers the nearest kind as a fix (U.3)", () => {
     expect(texts).toEqual(["grand_piano", "wc"]);
   }, 60000);
 });
+
+describe("bounded fixture searches (RM9.449)", () => {
+  // Count real footprint reads inside the rule, excluding resolution and unrelated pair warnings.
+  function measured(name: string, source: string) {
+    const { ir } = resolvePlan(source);
+    expect(ir).toBeDefined();
+    const ctx = buildLintContext(ir!, DEFAULT_RULESET, LINT_RULES);
+    let reads = 0;
+    for (const f of ctx.furniture) {
+      const at = f.at;
+      Object.defineProperty(f, "at", {
+        get() {
+          reads++;
+          return at;
+        },
+      });
+    }
+    const findings = LINT_RULES.find((r) => r.name === name)!.check(ctx);
+    return { reads, findings };
+  }
+
+  const sides = (n: number, spacing: number) =>
+    measured(
+      "wc-side-clearance",
+      `plan "Pans" { units mm
+        for i in 0..${n} { furniture wc at (i * ${spacing},100) size 400x700 }
+      }`,
+    );
+
+  it("reads only local footprints on a sparse storey", () => {
+    const small = sides(100, 1500);
+    const large = sides(200, 1500);
+    expect(small.findings).toEqual([]);
+    expect(large.findings).toEqual([]);
+    expect(small.reads).toBeGreaterThan(0);
+    expect(large.reads).toBeLessThanOrEqual(2 * small.reads);
+    expect(large.reads).toBeLessThan(200 * 10);
+  });
+
+  it("keeps source order on ties and looks beyond the nominal strip on the opposite side", () => {
+    const pan = (y: number) => `furniture toilet at (300,${y}) size 700x400 rotate 90 mirror`;
+    const pieces = `furniture bin id=first at (750,700) size 100x200
+      furniture bin id=second at (350,700) size 100x200`;
+    const src = (gap: number) => `plan "Sides" { units mm
+      level 1 {
+        ${pan(1000)}
+        ${pieces}
+        furniture bin id=far at (450,${1400 + gap}) size 100x200
+      }
+      level 2 { ${pan(1000)} }
+    }`;
+    const warnings = (gap: number) => lint(src(gap)).filter((d) => d.code === "W_WC_SIDE_CLEARANCE");
+    expect(warnings(299)).toMatchObject([{ level: 1, hints: [expect.stringContaining('from "first" to "far"')] }]);
+    expect(warnings(300)[0]?.hints?.[0]).toContain("slide it 100 mm");
+    expect(lint(src(300).replaceAll(pan(1000), pan(1100))).filter((d) => d.code === "W_WC_SIDE_CLEARANCE")).toEqual([]);
+  });
+
+  // As in #2182, all the showers hit an open partition. Each extra obstacle contributes
+  // two offsets. Every offset used to run a full placement check even after one passed.
+  const offsets = (n: number, offset: number) => `plan "Offsets" { units mm
+    wall id=w exterior thickness 200 { (0,0) (60000,0) }
+    wall id=stub partition thickness 100 { (55000,0) (55000,600) }
+    room id=r at (0,0) size 60000x3000 label "R"
+    for i in 0..${n} { furniture wc at (1000,600) size 48000x450 rotate 180 in r }
+    for i in 0..${n} { furniture shower at (1200 + i * 240,100) size 20x300 in r }
+    for i in 0..${n} { furniture shower against wall w offset ${offset} size 200x300 in r }
+  }`;
+
+  it("stops at the first clear offset in distance order, lower first on a tie", () => {
+    const collisions = (n: number) => measured("furniture-wall-collision", offsets(n, 55000));
+    const small = collisions(20);
+    const large = collisions(40);
+    expect(small.findings).toHaveLength(20);
+    expect(large.findings).toHaveLength(40);
+    for (const d of large.findings) expect(d.hints?.[0]).toContain("`offset 54800` clears it");
+    expect(small.reads).toBeGreaterThan(0);
+    expect(large.reads).toBeLessThanOrEqual(4 * small.reads);
+    expect(measured("furniture-wall-collision", offsets(40, 54800)).findings).toEqual([]);
+  });
+
+  it("does not try every farther offset even for a single collision", () => {
+    const { findings, reads } = measured(
+      "furniture-wall-collision",
+      `plan "One hit" { units mm
+        wall id=w exterior thickness 200 { (0,0) (60000,0) }
+        wall id=stub partition thickness 100 { (55000,0) (55000,600) }
+        room id=r at (0,0) size 60000x3000 label "R"
+        for i in 0..200 { furniture shower at (1200 + i * 240,100) size 20x300 in r }
+        furniture shower against wall w offset 55000 size 200x300 in r
+      }`,
+    );
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.hints?.[0]).toContain("offset 54850");
+    // The hit scan, index and sweep read the footprints. All 400 offsets from
+    // the thin showers are farther away than the first passing wall candidate.
+    expect(reads).toBeLessThan(200 * 8);
+  });
+
+  it("retains a distant blocker at the other end of a long pan when checking the nearest offset", () => {
+    const source = (bin: boolean, offset: number) => `plan "Other end" { units mm
+      wall id=w exterior thickness 200 { (0,0) (7000,0) }
+      wall id=stub partition thickness 100 { (3500,0) (3500,600) }
+      room id=r at (0,0) size 7000x4000 label "R"
+      furniture wc at (2750,100) size 400x3000 in r
+      ${bin ? "furniture bin at (3200,2800) size 100x200 in r" : ""}
+      furniture shower against wall w offset ${offset} size 200x200 in r
+    }`;
+    const collisions = (bin: boolean, offset: number) =>
+      measured("furniture-wall-collision", source(bin, offset)).findings;
+    // At 3350 the shower leaves 100 mm beside the pan. It only clears the check
+    // if the bin, over two metres away, already stands closer (50 mm).
+    expect(collisions(true, 3500)[0]?.hints?.[0]).toContain("offset 3350");
+    expect(collisions(false, 3500)[0]?.hints?.[0]).toContain("offset 3650");
+    expect(collisions(true, 3350)).toEqual([]);
+    expect(collisions(false, 3650)).toEqual([]);
+  });
+
+  it("measures the solid between two cuts in an open wall", () => {
+    const source = `plan "Open wall" { units mm
+      wall id=w partition thickness 100 { (1500,0) (1500,5000) }
+      opening at (1500,1000) width 1200 wall w
+      opening at (1500,3300) width 1200 wall w
+      furniture wc at (1000,500) size 400x700
+      furniture wc at (1000,1750) size 400x700
+      furniture wc at (1000,2900) size 400x700
+    }`;
+    const { findings } = measured("wc-side-clearance", source);
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.span?.start).toBe(source.indexOf("furniture wc at (1000,1750)"));
+    expect(findings[0]?.message).toContain("250 mm from a partition wall");
+  });
+
+  it("keeps a full storey of coincident clear pans linear", () => {
+    const { findings, reads } = sides(5000, 0);
+    expect(findings).toEqual([]);
+    expect(reads).toBeLessThan(5000 * 12);
+  }, 30_000);
+
+  it("refuses a dense WC search before reading every pair", () => {
+    const { findings, reads } = sides(2000, 0.01);
+    expect(findings).toMatchObject([{ severity: "error", code: "E_STEP_LIMIT", span: expect.anything() }]);
+    expect(reads).toBeLessThan(2000 * 2000);
+  }, 30_000);
+
+  it("bounds distinct trials even when a skew wall blocks the whole run", () => {
+    const { findings, reads } = measured(
+      "furniture-wall-collision",
+      `plan "Search" { units mm
+        wall id=w exterior thickness 200 { (0,0) (1300000,0) }
+        wall id=stub partition thickness 2400 { (0,150) (1300000,1450) }
+        room id=r at (0,0) size 1300000x3000 label "R"
+        for i in 0..4997 { furniture shower against wall w offset 1000 + i * 250 size 200x300 in r }
+      }`,
+    );
+    expect(findings).toMatchObject([{ severity: "error", code: "E_STEP_LIMIT", span: expect.anything() }]);
+    expect(reads).toBeLessThan(4997 * 4997);
+  }, 30_000);
+});
