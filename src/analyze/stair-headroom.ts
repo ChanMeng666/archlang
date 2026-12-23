@@ -309,7 +309,7 @@ function factOf(
 }
 
 /**
- * `describe --facts stairs`' reader ({@link import("../describe.js").ClearHeightReaders.stairs}): by storey,
+ * `describe --facts stairs`' reader ({@link import("../describe.js").FactReaders.stairs}): by storey,
  * lowest first, each stair that arrives under a carried roof and its fact. A storey no stair arrives on is not
  * read. Each other storey runs under its own step meter, as the clear-height facts do, starting at `used`
  * steps; past it, every arriving stair of that storey not yet read reads `budget`, whether or not a roof is

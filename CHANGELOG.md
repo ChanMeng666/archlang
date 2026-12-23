@@ -7,10 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The docs site has an [install page](https://archlang.uk/install) for writing plans in your own editor without AI: Node.js, the `archlang` command, a first plan, `watch`, the VS Code extension and the PDF and PNG packages (card RM9.422, #2057). On the [language reference](https://archlang.uk/reference) and the [CLI reference](https://archlang.uk/cli), "On this page" now also lists each element and command (#2061).
+
 ### Changed
 
 - The docs and the catalogue text of `W_EXTERIOR_RING_OPEN` say what no warning means (#1733, card RM9.382): where the exterior walls left all lie on one straight line, as when a whole gable is missing and only the other, a straight one, stands, the check finds no gap to report, under a roof or not, so its silence does not show that the storey is closed. No warning changes.
 - The checks of a stair that arrives under a lower storey's roof say more (#1878, card RM9.355). `W_STAIR_PAST_ROOF` gives how far the stair or its void goes past the line, and `describe --facts stairs` has it as `past_mm`. `W_STAIR_HEADROOM_LOW` says when that roof is too low everywhere inside the wall centrelines, with its greatest height there, and then no longer asks to move the stair under it but names the clauses that shape the surface it read: the roof's `pitch` or `eaves`, or a declared lining's own `ceiling`, `slope` and `flat`. Its hint says that only a library call sets a `stairHeadroomMm` of your own; the command line takes a profile's. A stair under a roof outline with no planes, which was passed over without a word, now has `under_roof_omitted: "roof-outline"` in the fact and is listed under that reason in the lint coverage.
+- The playground's embed page no longer loads the code behind `describe()` (card RM9.285, #1788, reported by gerontec), so an embedded plan downloads less JavaScript before it draws. The published package's exports, `compile()`, `describe()` and `lint()` output are unchanged.
+- The playground keeps the storey you picked (card RM9.352): reloading the page stays on it, and Copy short link opens on it, as Copy full link already did. Links already shared open as before, and a plan keeps one short link whichever storey is on screen.
 
 ### Security
 

@@ -57,9 +57,8 @@ const asidePaintOverTitleBlock = () => {
 };
 
 test.describe("the On this page outline is bounded by its own column", () => {
-  // /reference: a long page whose outline FITS the viewport. /errors: 130 outline
-  // entries, so the aside scrolls internally — the case a `max-height` regression
-  // would break. /showcase: short enough that the outline is nowhere near the fold.
+  // /reference and /errors: 82 and 130 outline entries, so the aside scrolls internally —
+  // the case a `max-height` regression would break. /showcase: short enough that the outline is nowhere near the fold.
   for (const route of ["/reference", "/errors", "/showcase"]) {
     for (const viewport of WIDE) {
       test(`nothing from the aside paints over the title block — ${route} @ ${viewport.width}`, async ({ page }) => {
@@ -84,6 +83,13 @@ test.describe("the On this page outline is bounded by its own column", () => {
       });
     }
   }
+
+  test("the outline of /reference links to each element", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/reference");
+    for (const id of ["wall", "room", "door"])
+      await expect(page.locator(`.VPDocAside a.outline-link[href="#${id}"]`)).toHaveCount(1);
+  });
 
   test("a taller-than-the-viewport outline still scrolls inside the aside", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
