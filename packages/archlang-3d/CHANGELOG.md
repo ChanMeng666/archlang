@@ -17,6 +17,13 @@
   (`roof-valley-from-planes`), and Scene3D v1 names the new edges `valley` and `cheek` in `RoofPlane.edges`. A plan
   without such a wing builds the same Mesh3D and GLB as before. A wing as high as the main ridge is still drawn as
   declared.
+- An attic's floor slab and its finish no longer stand out of the roof carried onto the storey from below (card
+  RM9.380, #1731). In that issue's plan the slab came out by up to 150 mm at its four corners and the finish by up
+  to 5 mm along the eaves. There the slab now stops at the roof's underside and the finish in the middle of
+  the roof's thickness; the floor under the roof, the rooms' areas and the clear heights stay as they were. The slab stays whole under the
+  attic's own roof, in a room its outline covers, and under a chimney. The ledger gives the area
+  (`slab-cut-under-carried-roof`, `floor-cut-under-carried-roof`); `slab-not-cut-under-carried-roof` is left for a
+  slab that could not be cut. A section or an elevation leaves out the slab's sloping wedge and lists it.
 - A flat roof lies on the walls that carry it, no longer on the tallest wall of its storey (#2062). `roof
   overhang` lies on its wall ring. A `roof polygon` without a pitch lies on the walls under its outline, at the
   height most of them have when they differ, or at the storey height when there are none. The assumed roof lies

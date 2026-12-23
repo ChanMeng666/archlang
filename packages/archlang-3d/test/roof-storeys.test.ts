@@ -188,20 +188,28 @@ describe("issue #1731: a gable on the upper floor is the attic's roof too", () =
     expect(rules(mesh, "roof-over-storey-above-not-read")).toEqual([]);
   });
 
-  it("ledgers that the attic's floor slab is not cut to the roof, on the attic alone", () => {
+  it("cuts the attic's slab and finish where the roof's top is below them, and says how much (RM9.380)", () => {
     // The slab is laid on the attic's whole footprint, y 1352…5648 at the gables' outer ends, where the roof's
-    // top is below the attic floor: 1250 + (1352 + 200) tan 37° − 2570 = −150.48 mm.
+    // top is below the attic floor: 1250 + (1352 + 200) tan 37° − 2570 = −150.48 mm. The slab ends where the roof
+    // is 75 mm over it, in the middle of its thickness, at y 1651.23; the finish, 5 mm higher, at y 1657.86.
     expect(1250 + (1352 + 200) * PITCH - DROP).toBeCloseTo(-150.48, 2);
-    expect(rules(mesh, "slab-not-cut-under-carried-roof")).toEqual([
-      {
-        kind: "slab",
-        id: "slab",
-        field: "cut(L3)",
-        value: "not cut to the roof carried onto this storey",
-        provenance: "default",
-        rule: "slab-not-cut-under-carried-roof",
-      },
-    ]);
+    const [slabEnd, floorEnd] = [1395 / PITCH - 200, 1400 / PITCH - 200];
+    expect([slabEnd, floorEnd].map((v) => v.toFixed(2))).toEqual(["1651.23", "1657.86"]);
+    // The four wall ends, 400 wide from y 1352, and the room between them, 8600 wide from y 1552.
+    const area = 4 * 400 * (slabEnd - 1352) + 2 * 8600 * (slabEnd - 1552);
+    const finish = 2 * 9000 * (floorEnd - 1552);
+    const [slab, ...more] = rules(mesh, "slab-cut-under-carried-roof");
+    expect(more).toEqual([]);
+    expect(slab).toMatchObject({ kind: "slab", id: "slab", field: "cut(L3)", provenance: "derived" });
+    expect(slab?.value).toMatchObject({ roofs: "roof_1" });
+    const cut = (a: typeof slab) => (a?.value as { area_mm2: number } | undefined)?.area_mm2 ?? Number.NaN;
+    // Within half a micrometre, the mesh's grid, along each 9 m cut.
+    expect(Math.abs(cut(slab) - area)).toBeLessThan(20);
+    const [floor, ...rest] = rules(mesh, "floor-cut-under-carried-roof");
+    expect(rest).toEqual([]);
+    expect(floor).toMatchObject({ kind: "floor", id: "attic", field: "cut(L3)" });
+    expect(Math.abs(cut(floor) - finish)).toBeLessThan(20);
+    expect(rules(mesh, "slab-not-cut-under-carried-roof")).toEqual([]);
   });
 
   it("every solid is closed, outward and whole micrometres; the GLB names every node", async () => {
@@ -624,7 +632,9 @@ describe("a roof the core carries two storeys up", () => {
       "L1/roof:roof_1:verge",
     ]);
     expect(rules(mesh, "roof-over-storey-above").map((a) => a.field)).toEqual(["over(L2)", "over(L3)"]);
-    expect(rules(mesh, "slab-not-cut-under-carried-roof").map((a) => a.field)).toEqual(["cut(L2)", "cut(L3)"]);
+    // Level 2's slab starts at y 400 and level 3's at 400 under slopes that meet the floors at (−100) and 1285.6:
+    // only level 3's comes out of the roof.
+    expect(rules(mesh, "slab-cut-under-carried-roof").map((a) => a.field)).toEqual(["cut(L3)"]);
   }, 60_000);
 
   it("level 2's gables follow the roof up to level 3's slab; level 3's to the ridge", () => {
@@ -695,12 +705,15 @@ describe("the attic plan's section and elevation say what they leave out of the 
   // The rows a sheet gives about the attic (a field naming L3), as [rule, id, field]: the mesh's, then the view's.
   const ATTIC_ROWS = [
     ["roof-over-storey-above", "roof_1", "over(L3)"],
-    ["slab-not-cut-under-carried-roof", "slab", "cut(L3)"],
+    ["slab-cut-under-carried-roof", "slab", "cut(L3)"],
+    ["floor-cut-under-carried-roof", "attic", "cut(L3)"],
     ["top-follows-roof", "gw", "top_mm(L3)"],
     ["top-follows-roof", "ge", "top_mm(L3)"],
     ["wall-through-roof", "ch3", "top_mm(L3)"],
     ["section-one-height-under-roof", "roof_1", "walls_stop_mm(L3)"],
     ["section-storey-inside-roof", "roof_1", "storey(L3)"],
+    // The wedges of the slab under the roof: their tops slope (RM9.380).
+    ["section-omits-not-collected", "slab", "shape(L3)"],
     ["section-omits-top-under-slope", "gw", "above_mm(L3)"],
     ["section-omits-top-under-slope", "ge", "above_mm(L3)"],
     ["section-omits-opening-under-slope", "wa", "above_mm(L3)"],
@@ -772,13 +785,18 @@ describe("the attic plan's section and elevation say what they leave out of the 
  *
  * RM8.14 and RM9.312 together: `glb` was 752c8069f96bdc16c52895d558e1b45637500b783edf5d39aae86baffbce4e08 with
  * RM8.14 alone and e2cae10a282808cafe5d32f03a544ea502e6e64afe14ec1b32a5fc33373af5b6 with RM9.312 alone.
- * The value below is the opened slope written by the RM8.14 writer and palette. `mesh` is RM9.312's.
+ * That value was the opened slope written by the RM8.14 writer and palette, on RM9.312's `mesh`.
+ *
+ * RM9.380: `mesh` was 09760b89…, `glb` 2f270de6… and `views` e218b519…. The attic's slab no longer stands up to
+ * 149.6 mm out of the carried roof at its four corners, nor its finish up to 4.8 mm along both eaves; both end in
+ * the middle of the roof's thickness: two nodes and
+ * three ledger rows of the mesh, and the slab's corners in the views. `scene` did not move.
  */
 const PINS: ReadonlyArray<readonly [what: string, sha256: string]> = [
   ["scene", "ba03b66454b821bda062afc3b968bf98a4eaeb22550b8169dc837386b5688c3d"],
-  ["mesh", "09760b8926a8c44b28a8a21af72ff80277093000897bf5a739652bdfe8fc9bab"],
-  ["glb", "2f270de60e5fc724072e25365dea1fd933decf10d9669107447fab089adf4508"],
-  ["views", "e218b5190e3d530f72a20ff4cd37b648f03f9a61e50115405913dfae2df24a37"],
+  ["mesh", "2690b613c72118a720a08d42178a53ec2ebd371e4b52210daec0e20d77661f68"],
+  ["glb", "803b241f84282a8044186ef1a109813b16f3cef9305895420212a102c972f2dd"],
+  ["views", "decd55c708f7f8b0dea25f4b4f3916585783bf5d8f5a0f4e5f9678679627d559"],
 ];
 describe("the attic plan: one digest per output on every machine, whatever the versions", () => {
   const { scene } = built(ATTIC);

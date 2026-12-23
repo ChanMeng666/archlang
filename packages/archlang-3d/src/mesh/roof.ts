@@ -18,7 +18,7 @@ import earcut from "earcut";
 import { overlapArea } from "../scene3d/overlap.js";
 import type { Level, Polygon, Pt, Roof, RoofEdge, RoofPlane, Wall } from "../scene3d/types.js";
 import { splitTJunctions, tidyRings, where } from "./extrude.js";
-import { cutUnder } from "./slab.js";
+import { cutUnder, type SlabSplit } from "./slab.js";
 import type { Shell } from "./types.js";
 
 const MM = 1000;
@@ -330,8 +330,18 @@ function solidOver(
   };
   const low = (i: number): number => column(i)[0] as number;
   const high = (i: number): number => column(i)[column(i).length - 1] as number;
+  /**
+   * The cell from a corner its triangles can all be drawn from. Three corners in a row where the solid closes to
+   * nothing, a rounding off one line, make a triangle whose top is its own bottom: from a corner with height none does.
+   */
+  const fanned = (c: Cell): Cell => {
+    const flat = c.map((i) => !(top(i) > bottom(i)));
+    if (!flat[0] || !flat.some((f, k) => k > 1 && f && flat[k - 1])) return c;
+    const from = flat.indexOf(false);
+    return [...c.slice(from), ...c.slice(0, from)];
+  };
   // Plan (x, y) is (X, Z): counter-clockwise in plan numbers faces down in the mesh's axes.
-  for (const c of full)
+  for (const c of full.map(fanned))
     for (let k = 1; k + 1 < c.length; k++) {
       const [a, b, d] = [c[0], c[k], c[k + 1]] as [number, number, number];
       indices.push(high(a), high(d), high(b));
@@ -1020,6 +1030,93 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
       }
       return out;
     },
+  };
+}
+
+/**
+ * How far under a roof's top a slab or a finish must end, mm: in the middle of the build-up. An edge in the roof's own
+ * plane, or just under it, is still drawn on it when it is seen along the slope.
+ */
+export const ROOF_COVER_MM = ROOF_BUILDUP_MM / 2;
+
+/** Where solids laid at a storey's floor come out through the roofs carried onto it (card RM9.380). */
+export interface Proud {
+  /** `poly` with its top at `level` (µm over the floor): the part that comes out of the roof and the rest. */
+  split(poly: Polygon, level: number): SlabSplit | null;
+  /** The solid over a part that comes out, from `bottom` to `level` at the most, its top on the roof's underside. */
+  lowered(poly: Polygon, bottom: number, level: number, e: number): FollowedSolid;
+  /** The ids of the roofs that parts at `level` come out of. */
+  roofs(parts: readonly Polygon[], level: number): string[];
+}
+
+/**
+ * A slab or a floor finish comes out of a roof where that roof's top is less than {@link ROOF_COVER_MM}
+ * above its own. Only a roof `carried` onto the storey is asked, and only where nothing else keeps the
+ * place: no other roof higher over it (`own`, and the other carried ones), no room an outline takes from the carried roof, and no wall that
+ * `stands` through it, which needs the slab for its foot. `undefined` when no carried roof comes down so far.
+ */
+export function proudOf(
+  carried: readonly Overhead[],
+  own: readonly Roof[],
+  stands: (region: readonly Polygon[]) => Polygon[],
+): Proud | undefined {
+  const field = roofField(carried.map(({ rooms: _, ...r }) => r));
+  if (!field) return undefined;
+  /** The parts of a roof's planes whose top is lower than `level`, and those where it is not. */
+  const parted = (r: Roof, level: number): { low: Polygon[]; high: Polygon[] } => {
+    const out = { low: [] as Polygon[], high: [] as Polygon[] };
+    for (const p of r.planes ?? []) {
+      const face: Face = { roof: 0, ring: p.ring, under: heightOf(p.ring, p.z) };
+      const pts = new Points();
+      let cells = cellsOf({ outer: p.ring }, pts);
+      const line = contour(face, level, cells, pts);
+      if (line) cells = cutCells(cells, line, pts);
+      for (const c of cells) {
+        const low = Math.min(...c.map((i) => face.under(pts.at[i] as Pt))) < level - SAME_Z_UM;
+        (low && face.under(centreOf(c, pts)) < level ? out.low : out.high).push({
+          outer: c.map((i) => pts.at[i] as Pt),
+        });
+      }
+    }
+    return out;
+  };
+  const written = own.filter((r) => !r.planes).map((r) => ({ outer: r.ring }));
+  const at = new Map<number, { roofs: Array<{ r: Roof; low: Polygon[] }>; low: Polygon[]; kept: Polygon[] }>();
+  const regionAt = (level: number) => {
+    let known = at.get(level);
+    if (!known) {
+      const clear = level + ROOF_COVER_MM * MM;
+      const roofs = carried.map((r) => ({ r, ...parted(r, clear) }));
+      const low = roofs.flatMap((x) => x.low);
+      const higher = [...roofs.flatMap((x) => x.high), ...own.flatMap((r) => parted(r, clear).high)];
+      const outlined = carried.flatMap((r) => r.rooms?.outlined ?? []);
+      known = { roofs, low, kept: low.length ? [...higher, ...written, ...outlined, ...stands(low)] : [] };
+      at.set(level, known);
+    }
+    return known;
+  };
+  return {
+    roofs: (parts, level) =>
+      regionAt(level)
+        .roofs.filter(({ low }) => parts.some((p) => low.some((c) => overlapArea(p, c) > 0)))
+        .map(({ r }) => r.id),
+    split: (poly, level) => {
+      const { low, kept } = regionAt(level);
+      const none = { under: [], clear: [poly] };
+      if (!low.some((c) => overlapArea(poly, c) > 0)) return none;
+      const first = cutUnder(poly, low, "roof");
+      if (!first) return null;
+      const out: Polygon[] = [];
+      for (const p of first.under) {
+        const free = kept.length ? cutUnder(p, kept, "roof") : { under: [], clear: [p] };
+        if (!free) return null;
+        out.push(...free.clear.filter((q) => areaOf(q) > OVERLAP_MIN_UM2 && !thinStrip(q)));
+      }
+      if (!out.length) return none;
+      const split = cutUnder(poly, out, "roof");
+      return split && [...split.under, ...split.clear].every((p) => tidyRings(p)) ? split : null;
+    },
+    lowered: (poly, bottom, level, e) => field.solid(poly, bottom, e, { cap: level }),
   };
 }
 

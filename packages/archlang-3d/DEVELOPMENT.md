@@ -64,7 +64,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `treadCount`; built once per climb, on the storey it climbs from), a hidden roof (`roof.ts`:
   the planes the plan declares, as 150 mm slabs with fascia and verge boards, and the wall, lintel and
   post tops that follow their underside, past the end of a storey above too (`clearOf`, `overWall`); a roof the core carries onto a storey above its own,
-  `Level.carried`, is that storey's too, its planes lowered by the core's `drop`, `roofsOver`; a
+  `Level.carried`, is that storey's too, its planes lowered by the core's `drop`, `roofsOver`, and
+  its slab and finishes stop in the middle of that roof's thickness (`proudOf`, `cutToRoof`); a
   wing's roof and the main one end at the core's valleys, `roofValleys`, read once in `scene3d/roof.ts`, which names
   their edges `valley` and `cheek`; `cheekBoards` closes the main roof's end under the wing's eaves). The top storey
   gets a flat slab on its wall footprint if it has no roof over it. When at least one roof has planes and
