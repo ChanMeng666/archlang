@@ -14,14 +14,16 @@
 
 ### Fixed
 
-- A flat roof lies on the walls that carry it, no longer on the tallest wall of its storey (#2062). `roof
-  overhang` lies on its wall ring. A `roof polygon` without a pitch lies on the walls under its outline, at the
-  height most of them have when they differ, or at the storey height when there are none. The assumed roof lies
-  at the storey height, or on the walls when all of them are lower. A taller wall goes through
-  (`wall-through-roof`), and a closed chimney opens the slab along its outer face, as in a pitched roof
-  (`roof-opened-for-chimney`). The ledger gives the height and where it comes from when it is not the tallest
-  wall's (`roof-flat-height`). Scene3D v1 names a flat roof's own wall in `Roof.wall`. A plan without a taller
-  wall builds the same Mesh3D and GLB as before.
+- A flat roof lies on what carries it, no longer on the tallest wall of its storey (#2062). `roof overhang` lies
+  on the wall it follows. A `roof polygon` without a pitch lies at the storey height when a column, or a wall
+  without a `height` of its own, stands under its outline. Otherwise it takes the height that the greatest
+  length of wall inside the outline has; lengths that differ by no more than the walls are thick are a tie, and
+  the lower height is taken. A chimney never counts, and without any wall it is the storey height. The assumed
+  roof lies at the storey height, or on the walls when all of them are lower. A taller wall goes through
+  (`wall-through-roof`): the slab stops at its faces, and a closed chimney opens it along its outer face, as in
+  a pitched roof (`roof-opened-for-chimney`). The ledger gives the height and where it comes from when it is not
+  the tallest wall's or the walls differ (`roof-flat-height`). Scene3D v1 names the wall a flat `roof overhang`
+  follows in `Roof.wall`. A plan without a taller wall builds the same Mesh3D and GLB as before.
 - A wall or a post only partly under the storey above reaches the roof where it is clear of it (#2063). The
   whole wall used to keep its storey's height, which left a gap at the eaves and an open gable beside a loft.
   The part under the storey above is unchanged.
