@@ -12,9 +12,8 @@
  * The plant: each claimed kind of work, at its first site, with the charge right before it moved to right
  * after it, must turn the ledger red. A site where the credit already carried covers the work cannot show
  * a late charge, which is why only the first site is claimed where later ones carry credit, and why
- * `BoxSums`' claims start after its first sum: it pays for a box count after it reads the boxes, and that
- * credit carries. `W_BOUNDARY_NO_WALL` charges a pair before it builds the candidates inside the pair's
- * work; the ledger holds that credit while they are built, so they pay for themselves.
+ * `BoxSums`' query claims start after its first sum, whose own credit carries. `W_BOUNDARY_NO_WALL`
+ * charges a pair before it builds the candidates inside the pair's work; the ledger holds that credit while they are built, so they pay for themselves.
  */
 
 import { describe, expect, it } from "vitest";
@@ -28,6 +27,8 @@ import {
   OVERLAP_BOXES,
   overlapIndexEntries,
   plantSites,
+  relocationGroupEntries,
+  unpricedFallbackEntries,
 } from "./helpers/charge-order.js";
 
 const red = (kinds: readonly string[]): Record<string, string> => Object.fromEntries(kinds.map((k) => [k, "red"]));
@@ -113,7 +114,7 @@ describe("BoxSums charges the room-label relocation's reads before it makes them
   it("each box pushed and indexed, a query's walk, its hits' sort and the fallback's keys and columns", () => {
     const entries = boxSumsEntries();
     expect(firstUnpaid(entries)).toBeUndefined();
-    expect(firstSitesRed(entries, ["push", "insert"])).toEqual(red(["push", "insert"]));
+    expect(firstSitesRed(entries, ["push", "box count", "insert"])).toEqual(red(["push", "box count", "insert"]));
     const kinds = ["walk", "hit sort", "column keys", "column"];
     expect(
       firstSitesRed(
@@ -122,5 +123,26 @@ describe("BoxSums charges the room-label relocation's reads before it makes them
         entries.findIndex((e) => "fence" in e),
       ),
     ).toEqual(red(kinds));
+  });
+});
+
+describe("the joinery split's fallback charges its keys before it reads them, and reads them once (RM9.183)", () => {
+  it("the column keys and each column's rows on the first query, and no key work on the second", () => {
+    const entries = unpricedFallbackEntries();
+    expect(firstUnpaid(entries)).toBeUndefined();
+    const start = entries.findIndex((e) => "fence" in e);
+    expect(firstSitesRed(entries, ["column keys", "column"], start)).toEqual(red(["column keys", "column"]));
+    const second = entries.slice(entries.findIndex((e, i) => i > start && "fence" in e));
+    expect(second.flatMap((e) => ("work" in e ? [e.work] : []))).toEqual(Array(12).fill("entry, visited"));
+    // Paid as the first was: 4 columns, their 12 rows and the 12 entries.
+    expect(second.reduce((n, e) => n + ("pay" in e ? e.pay : 0), 0)).toBe(28);
+  });
+});
+
+describe("the room-label relocation charges its groups before it reads them (RM9.184)", () => {
+  it("relocateLabels' first loop over its groups, off the drawing's meter", () => {
+    const entries = relocationGroupEntries();
+    expect(firstUnpaid(entries)).toBeUndefined();
+    expect(firstSitesRed(entries, ["groups"])).toEqual(red(["groups"]));
   });
 });

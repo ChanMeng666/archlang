@@ -45,8 +45,10 @@ import {
 } from "../../src/geometry/grid-index.js";
 import { RING_READS_PER_STEP } from "../../src/geometry/polygon.js";
 import type { BBox } from "../../src/geometry/rect.js";
-import type { RRoom } from "../../src/ir.js";
-import { BoxSums } from "../../src/label-placement.js";
+import type { ResolvedPlan, RRoom } from "../../src/ir.js";
+import { drawStorey, meterDraw, storeyDrawn } from "../../src/draw-meter.js";
+import { BoxSums, type LabelGroup, relocateLabels } from "../../src/label-placement.js";
+import type { RenderSizes, SceneNode } from "../../src/scene.js";
 import { buildLintContext } from "../../src/lint/context.js";
 import { BOUNDARY_EDGE_PAIR_READS, boundaryNoWall } from "../../src/lint/rules/enclosure.js";
 import { LINT_RULES } from "../../src/lint/rules/index.js";
@@ -409,7 +411,8 @@ const hitReads = (n: number): number => n + Math.ceil(comparisons(n) / 8);
  * The room-label relocation's {@link BoxSums} (`src/label-placement.ts`, card RM9.152) at a 1,000 mm cell,
  * its `pay` recorded: 40 boxes pushed in a row, a sum that builds the grid, a fence, a sum through it
  * (off the fallback), a box pushed into it, a fence and a sum over a range wide enough for the fallback.
- * Work besides the grid's own ({@link observeGridIndex}): each box pushed (1), each bucket's entries once
+ * Work besides the grid's own ({@link observeGridIndex}): each box pushed (1), the boxes counted before the
+ * grid is built (1 a box; the only loop that iterates the list), each bucket's entries once
  * handed to the query (half a read an entry, recorded after the bucket is read, so as only to spend the
  * credit it was paid), and the sort of the hits (a term each and an eighth of a read a comparison).
  */
@@ -421,6 +424,13 @@ export function boxSumsEntries(): Entry[] {
     value(this: BBox[], ...b: BBox[]) {
       ledger.work("push", b.length);
       return Array.prototype.push.apply(this, b);
+    },
+  });
+  Object.defineProperty(sums.boxes, Symbol.iterator, {
+    configurable: true,
+    value(this: BBox[]) {
+      ledger.work("box count", this.length);
+      return Array.prototype[Symbol.iterator].call(this);
     },
   });
   const typed = Object.getPrototypeOf(Int32Array.prototype) as { sort: (this: Int32Array) => Int32Array };
@@ -461,5 +471,67 @@ export function boxSumsEntries(): Entry[] {
     restore();
     typed.sort = sort;
   }
+  return ledger.entries;
+}
+
+/**
+ * The unpriced fallback of a {@link GridIndex}, as the wall joinery's split reads it (card RM9.183): twelve
+ * one-cell boxes over four columns, asked twice for everything, a fence between. The second query reads
+ * the keys the first put in order, so it does no key work of its own.
+ */
+export function unpricedFallbackEntries(): Entry[] {
+  const ledger = new Ledger();
+  const restore = observeGridIndex(ledger.work);
+  try {
+    const g = new GridIndex<number>(100);
+    for (let i = 0; i < 12; i++) {
+      const x = (i % 4) * 100;
+      const y = Math.floor(i / 4) * 100;
+      ledger.pay(CELL_FILL_READS);
+      g.insert({ minX: x, minY: y, maxX: x + 50, maxY: y + 50 }, i);
+    }
+    const all: GridBox = { minX: -1e5, minY: -1e5, maxX: 1e5, maxY: 1e5 };
+    for (let q = 0; q < 2; q++) {
+      ledger.fence();
+      g.forEach(all, () => {}, ledger.pay);
+    }
+  } finally {
+    restore();
+  }
+  return ledger.entries;
+}
+
+/**
+ * The room-label relocation's first loop over its groups (`relocateLabels`, card RM9.184), a read a group,
+ * its charges read off the drawing's meter: one room label on an empty floor.
+ */
+export function relocationGroupEntries(): Entry[] {
+  const ledger = new Ledger(() => storeyDrawn()![3]!);
+  const node = {
+    layer: "labels",
+    prim: { t: "text", at: { x: 5000, y: 5000 }, value: "A", size: 200, anchor: "middle" },
+    paint: {},
+  } as unknown as SceneNode;
+  const ring = [
+    { x: 0, y: 0 },
+    { x: 10_000, y: 0 },
+    { x: 10_000, y: 10_000 },
+    { x: 0, y: 10_000 },
+  ];
+  const groups: LabelGroup[] = [{ ring, anchor: { x: 5000, y: 5000 }, fixed: false, from: 0, to: 1 }];
+  let first = true;
+  Object.defineProperty(groups, Symbol.iterator, {
+    configurable: true,
+    value(this: LabelGroup[]) {
+      if (first) ledger.work("groups", this.length);
+      first = false;
+      return Array.prototype[Symbol.iterator].call(this);
+    },
+  });
+  const ir = { walls: [], elements: [] } as unknown as ResolvedPlan;
+  meterDraw(() => {
+    drawStorey();
+    relocateLabels([node], groups, ir, { roomFont: 200 } as RenderSizes);
+  });
   return ledger.entries;
 }
