@@ -15,6 +15,7 @@
 
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
+import { MAX_KEEP_PATHS } from "../src/analyze/keep-facts.js";
 import { cmdImpact } from "../src/cli/commands-analyze.js";
 import { cmdCompile } from "../src/cli/commands-render.js";
 import { type CliIo, nodeIo, parseArgs } from "../src/cli/io.js";
@@ -409,6 +410,23 @@ suite("keep · describe --facts depends: depends.keeps[]", () => {
     ]);
     // The same two walls compared again is the same reading: redundant.
     expect(chain("offset w0 from w1 -1414.214").redundant).toEqual({ by: ["keep offset w1 from w0 1414.214"] });
+  });
+
+  it("oblique walls: an equality left undecided spends none of the implied paths", () => {
+    const body = [
+      ...[0, 1, 2].map((i) => `  wall id=w${i} partition thickness 100 { (${i * 2000},0) (${3000 + i * 2000},3000) }`),
+      "  wall id=u partition thickness 100 { (0,5000) (3000,5000) }",
+      "  wall id=v partition thickness 100 { (4000,5000) (7000,5000) }",
+      "  keep offset w1 from w0 1414.214",
+      "  keep offset w2 from w1 1414.214",
+      ...Array.from({ length: MAX_KEEP_PATHS }, () => "  keep offset w2 from w0 2828.428"),
+      "  keep offset w1 from w0 1414.214",
+      "  keep align u v",
+      "  keep align u v",
+    ];
+    const rows = keepsOf(plan(body.join("\n")));
+    expect(rows.at(-3)!.redundant).toEqual({ by: ["keep offset w1 from w0 1414.214"] });
+    expect(rows.at(-1)!.redundant).toEqual({ by: ["keep align u v"] });
   });
 
   it("§5's conflict: `keep offset b.left from a.right 100` against `right-of a … gap 0`", () => {

@@ -800,6 +800,20 @@ suite("keep · oblique walls: `align` and `offset` on the wall's normal", () => 
           }
   });
 
+  it("says which way each line is measured when they are not parallel", () => {
+    // Both hints read the same but for the measured ways, which tell a near miss from a real one.
+    const hintOf = (keep: string) =>
+      compile(
+        plan(`${WALLS}\n  wall id=g partition thickness 100 { (5000,0) (8000.001,4000) }\n${keep}`),
+      ).diagnostics.find((x) => x.code === "E_KEEP_MEASURE")!.hints![0];
+    expect(hintOf("  keep align a g")).toContain(
+      "have two orientations: measured on the normal (4000000, -3000001) and on the normal (4, -3)",
+    );
+    expect(hintOf("  keep offset f from a 0")).toContain(
+      "have two orientations: measured on y and on the normal (4, -3)",
+    );
+  });
+
   it("refuses lines that are not parallel, and every form that needs an x or a y", () => {
     const cases: [string, string][] = [
       ["  keep align a e", "are not parallel: one line cannot hold both"],

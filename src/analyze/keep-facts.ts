@@ -222,16 +222,14 @@ class Potentials {
     }
     const labels: string[] = [];
     let rank = SOURCE_RANK;
-    let edges = 0;
     for (let cur = b; cur !== a; ) {
       const step = back.get(cur);
       if (!step) break;
       labels.push(step.label);
-      edges++;
       rank = Math.min(rank, step.rank);
       cur = step.from;
     }
-    return { labels: [...new Set(labels.reverse())], rank, edges };
+    return { labels: [...new Set(labels.reverse())], rank, edges: labels.length };
   }
 }
 
@@ -506,8 +504,9 @@ export function keepFacts(
   for (const st of storeys) for (const e of implicationsOf(st, grid)) pot.enter(e);
   let impliedPaths = 0;
   let conflictPaths = 0;
-  /** Equalities on oblique normals that joined two components: no path has more of them. */
-  let obliqueEdges = 0;
+  /** The equalities on oblique normals that joined two components, by their two lines: no path has
+   *  more of them. */
+  const obliqueJoins = new Set<string>();
   /** `min clear` demands seen, per storey and room: the value, the keep that said it, its rank. */
   const clears = new Map<string, { h: number; label: string; rank: number; row: KeepFact }[]>();
 
@@ -537,9 +536,9 @@ export function keepFacts(
     const constrains = sorted(withChains(names));
 
     // the equalities
-    const vertical = r.vertical;
-    // An oblique wall's lines are measured on their normal: one way of their own.
-    const axisWord = r.direction ?? (vertical === undefined ? "x" : vertical ? "x" : "y");
+    // An oblique wall's lines are measured on their normal (`n(4,-3)`): one way of their own.
+    const axisWord = r.axis ?? "x";
+    const oblique = axisWord.length > 1;
     const ix = st ? indexOn(st) : undefined;
     const lineNode = (ref: KeepRef): string => {
       if (ref.t === "axis") return `axis|${ref.label}`;
@@ -635,27 +634,23 @@ export function keepFacts(
     let undecided = 0;
     for (const { eq: e, text, axis } of equations) {
       const got = pot.enter(e);
-      const oblique = r.direction !== undefined;
       if (got.joined) {
-        if (oblique) obliqueEdges++;
+        if (oblique) obliqueJoins.add(`${e.x} ${e.y}`);
         continue;
       }
       const gap = e.c - got.implied;
-      if (gap === 0) {
+      // Across oblique walls, rounded distances that add up to this one do not make it hold: only
+      // the same two lines compared before do.
+      const same = !oblique || obliqueJoins.has(`${e.x} ${e.y}`) || obliqueJoins.has(`${e.y} ${e.x}`);
+      if (gap === 0 && same) {
         if (impliedPaths < MAX_KEEP_PATHS) {
           impliedPaths++;
           const path = pot.path(e.y, e.x);
-          // Rounded distances that add up to this one do not make it hold.
-          if (oblique && path.edges > 1) {
-            undecided++;
-            continue;
-          }
           const byWeaker = path.rank < rank;
           weaker ||= byWeaker;
           by.push(...path.labels);
           implied.push({ equation: text, by: path.labels, ...(byWeaker ? { by_weaker: true as const } : {}) });
-        } else if (oblique) undecided++;
-        else {
+        } else {
           implied.push({ equation: text });
           row.implied_truncated = true;
           truncated = true;
@@ -669,7 +664,7 @@ export function keepFacts(
         // Each distance on the path, and this one, is up to half a lattice unit (1 half-unit) out.
         if (oblique && Math.abs(gap) <= path.edges + 1) undecided++;
         else conflicts.push({ equation: text, with: path.labels, axis, gap_mm: mmNumber(gap) });
-      } else if (oblique && Math.abs(gap) <= obliqueEdges + 1) undecided++;
+      } else if (oblique && Math.abs(gap) <= obliqueJoins.size + 1) undecided++;
       else row.conflicts_truncated = true;
     }
     if (implied.length > 0) row.implied = implied;

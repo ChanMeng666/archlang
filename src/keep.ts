@@ -349,12 +349,10 @@ export interface KeepResult {
   /** When broken: the id-free message and its hints (the `W_KEEP_VIOLATED` text for any grade). */
   message?: string;
   hints?: string[];
-  /** Internal, read by the static facts (`--facts depends`): whether the lines `align`, `on
-   *  axis`, `offset` and `fixed` compare are vertical (their values are x) or horizontal. */
-  vertical?: boolean;
-  /** Internal, read by the static facts: for oblique walls (`align`, `offset`), the normal their
-   *  values are measured on ({@link Oblique}'s `key`, `n(3,-1)`), in place of `vertical`. */
-  direction?: string;
+  /** Internal, read by the static facts (`--facts depends`): what the lines `align`, `on axis`,
+   *  `offset` and `fixed` compare are measured on: `x` (vertical lines), `y`, or for oblique walls
+   *  their normal ({@link Oblique}'s `key`, `n(3,-1)`). */
+  axis?: string;
   /** Internal, read by the static facts and `impact`: a `stacked` keep's levels as evaluated. */
   levels?: number[];
   /** Internal, read by the static facts: the keep's own `<mm>` (`offset`, `min clear`, `fixed`),
@@ -451,20 +449,23 @@ export interface KeepStoreyCtx {
 }
 
 /**
- * The normal of an oblique straight wall: its direction on the 0.001 mm lattice, reduced by the
- * gcd and turned a quarter so that x > 0 (`+` is right of the line). It is decided on integers, so
- * two segments are parallel exactly when their normals are equal; `len` is its length, by
- * `Math.sqrt` (ADR 0022 §2), and `key` names it for the static facts.
+ * An oblique straight segment, read across itself: its direction on the 0.001 mm lattice, reduced by
+ * the gcd and turned a quarter so that x > 0, is its normal `n` (`+` is right of the line). It is
+ * decided on integers, so two segments are parallel exactly when their normals are equal. `len` is
+ * the normal's length, by `Math.sqrt` (ADR 0022 §2), `at` where the segment stands on it (mm, signed
+ * distance from the origin), and `key` names the normal for the static facts.
  */
 interface Oblique {
   n: Point;
   len: number;
+  at: number;
   key: string;
 }
 
 /** A line a datum names: vertical (its value an x) or horizontal (a y), in half-lattice units; or
  *  an oblique wall's centreline, its value the signed distance from the origin on its normal. */
 interface Line {
+  /** True on an oblique line too: `+` is right of it, so it is told in a vertical line's words. */
   vertical: boolean;
   /** Set on an oblique wall's line (`align` and `offset` only): the normal it is measured on. */
   oblique?: Oblique;
@@ -522,57 +523,50 @@ const signWord = (vertical: boolean): string => (vertical ? "+ is right" : "+ is
 
 /** The way a line runs: `x`, `y`, or an oblique line's normal. Lines compare only one way. */
 const wayOf = (l: Line): string => l.oblique?.key ?? axisWord(l.vertical);
-/** {@link sideWord}, {@link axisWord} and {@link signWord} for a line that may be oblique: `+` is
- *  right of an oblique line, along its normal. */
-const sideOf = (l: Line, h: number): string =>
-  l.oblique ? (h >= 0 ? "right of" : "left of") : sideWord(l.vertical, h);
+/** What a line's value is measured on. */
 const onWord = (l: Line): string =>
   l.oblique ? `the normal (${l.oblique.n.x}, ${l.oblique.n.y})` : axisWord(l.vertical);
-const signOf = (l: Line): string => (l.oblique ? "+ is right" : signWord(l.vertical));
+/** The hint of two lines that are not parallel; it says each one's way when either is oblique. */
+const twoWays = (a: Line, b: Line, text: string): string =>
+  `\`${a.text}\` and \`${b.text}\` in \`${text}\` have two orientations${a.oblique || b.oblique ? `: measured on ${onWord(a)} and on ${onWord(b)}` : ""}`;
 
 function gcd(a: number, b: number): number {
   while (b) [a, b] = [b, a % b];
   return a;
 }
 
-/** An oblique segment's {@link Oblique} normal, or undefined when its direction on the lattice
- *  runs along x or y (within 0.001 mm of square: no oblique line, and no axis line either). */
-function obliqueOf(s: WallSegment): Oblique | undefined {
-  let dx = lattice(s.b.x) - lattice(s.a.x);
-  let dy = lattice(s.b.y) - lattice(s.a.y);
-  if (dx === 0 || dy === 0) return undefined;
-  const g = gcd(Math.abs(dx), Math.abs(dy));
-  dx /= g;
-  dy /= g;
-  const n = dy > 0 ? { x: dy, y: -dx } : { x: -dy, y: dx };
-  return { n, len: Math.sqrt(n.x * n.x + n.y * n.y), key: `n(${n.x},${n.y})` };
-}
-/** Where `p` stands on `o`'s normal (mm, signed distance from the origin). */
-const acrossOf = (o: Oblique, p: Point): number => (o.n.x * p.x + o.n.y * p.y) / o.len;
+/** Where `p` stands on the normal `n` of length `len` (signed distance from the origin). */
+const acrossOf = (n: Point, len: number, p: Point): number => (n.x * p.x + n.y * p.y) / len;
 /**
- * Where the oblique segment itself stands on its normal. The normal is decided between its ends on
- * the lattice, so the line is read there too: at an end as written, a coordinate off the lattice
- * would give each end a distance of its own, and a residual that turns on which was written first.
- * One end is picked by its place, not its order, so the arithmetic is the same either way round.
+ * A straight segment as {@link Oblique}, or undefined when its direction on the lattice runs along x
+ * or y (within 0.001 mm of square: no oblique line, and no axis line either). `at` is read between
+ * the ends on the lattice, where the normal is decided: at an end as written, a coordinate off the
+ * lattice would give each end a distance of its own. One end is picked by its place, not its order,
+ * so the arithmetic is the same whichever is written first.
  */
-function acrossSegment(o: Oblique, s: WallSegment): number {
+function obliqueOf(s: WallSegment): Oblique | undefined {
   const a = { x: lattice(s.a.x), y: lattice(s.a.y) };
   const b = { x: lattice(s.b.x), y: lattice(s.b.y) };
-  return acrossOf(o, a.x < b.x ? a : b) / 1000;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  if (dx === 0 || dy === 0) return undefined;
+  const g = gcd(Math.abs(dx), Math.abs(dy)) * Math.sign(dy);
+  const n = { x: dy / g, y: -dx / g };
+  const len = Math.sqrt(n.x * n.x + n.y * n.y);
+  return { n, len, at: acrossOf(n, len, dx > 0 ? a : b) / 1000, key: `n(${n.x},${n.y})` };
 }
 
 /**
  * Where an opening's or a piece's centre (doubled, as {@link readPoint} gives it) stands on `o`'s
  * normal. An opening on a wall parallel to `o` stands on that wall's line, so it is read as the
- * line is ({@link acrossSegment}): its own centre comes from the wall's ends as written, and could
- * be up to 0.0008 mm off the line between the ends on the lattice. One placed further off its wall
- * than that reads where it is.
+ * line is: its own centre comes from the wall's ends as written, and could be up to 0.0008 mm off
+ * the line between the ends on the lattice. One placed further off its wall than that reads where
+ * it is.
  */
 function acrossPoint(o: Oblique, p: { x: number; y: number; host?: WallSegment | null }): number {
-  const v = acrossOf(o, p) / 2;
-  if (!p.host || p.host.arc || obliqueOf(p.host)?.key !== o.key) return v;
-  const line = acrossSegment(o, p.host);
-  return Math.abs(v - line) < 0.001 ? line : v;
+  const v = acrossOf(o.n, o.len, p) / 2;
+  const host = p.host && !p.host.arc ? obliqueOf(p.host) : undefined;
+  return host?.key === o.key && Math.abs(v - host.at) < 0.001 ? host.at : v;
 }
 
 function indexOf(ctx: KeepStoreyCtx): StoreyIndex {
@@ -859,26 +853,15 @@ function readLine(ix: StoreyIndex, ctx: KeepStoreyCtx, ref: KeepRef, text: strin
   }
   const s = wallSegment(el as RWall, ref, text, oblique);
   if (isRefusal(s)) return s;
-  const vertical = s.a.x === s.b.x;
+  const o = oblique ? obliqueOf(s) : undefined;
+  const vertical = o !== undefined || s.a.x === s.b.x;
+  const v = o ? o.at : vertical ? s.a.x : s.a.y;
   const phrase = wallPhrase(ix, s);
-  const o = vertical || s.a.y === s.b.y ? undefined : obliqueOf(s);
-  if (o) {
-    const v = acrossSegment(o, s);
-    return {
-      vertical: false,
-      oblique: o,
-      h: halfOf(v),
-      raw: v,
-      centre: false,
-      phrase: ref.segment !== undefined ? `segment ${fmt3(ref.segment)} of ${phrase}` : phrase,
-      that: `that ${wallNoun(s)}`,
-      text: written,
-    };
-  }
   return {
     vertical,
-    h: halfOf(vertical ? s.a.x : s.a.y),
-    raw: vertical ? s.a.x : s.a.y,
+    oblique: o,
+    h: halfOf(v),
+    raw: v,
     centre: false,
     phrase: ref.segment !== undefined ? `segment ${fmt3(ref.segment)} of ${phrase}` : phrase,
     that: `that ${wallNoun(s)}`,
@@ -1114,19 +1097,17 @@ function measureAlign(
     lines.push(l);
   }
   const first = lines[0]!;
-  if (lines.some((l) => wayOf(l) !== wayOf(first))) {
-    const odd = lines.find((l) => wayOf(l) !== wayOf(first))!;
-    if (odd.oblique || first.oblique) {
-      return {
-        code: "E_KEEP_MEASURE",
-        message: `${capFirst(odd.phrase)} and ${first.phrase} are not parallel: one line cannot hold both`,
-        hint: `\`${odd.text}\` and \`${first.text}\` in \`${text}\` have two orientations`,
-      };
-    }
+  const odd = lines.find((l) => wayOf(l) !== wayOf(first));
+  if (odd) {
+    const runs = (l: Line): string => (l.vertical ? "vertically" : "horizontally");
+    const ways =
+      odd.oblique || first.oblique
+        ? `and ${first.phrase} are not parallel`
+        : `runs ${runs(odd)} and ${first.phrase} ${runs(first)}`;
     return {
       code: "E_KEEP_MEASURE",
-      message: `${capFirst(odd.phrase)} runs ${odd.vertical ? "vertically" : "horizontally"} and ${first.phrase} ${first.vertical ? "vertically" : "horizontally"}: one line cannot hold both`,
-      hint: `\`${odd.text}\` and \`${first.text}\` in \`${text}\` have two orientations`,
+      message: `${capFirst(odd.phrase)} ${ways}: one line cannot hold both`,
+      hint: twoWays(odd, first, text),
     };
   }
   const residuals: KeepResidual[] = lines.slice(1).map((l) => ({ target: l.text, h: diffH(l, first) }));
@@ -1137,18 +1118,17 @@ function measureAlign(
     h: worst.h,
     ...(holds ? {} : { at: { target: worst.target } }),
     ...(node.form === "align" && residuals.length > 1 ? { residuals } : {}),
-    vertical: first.vertical,
-    ...(first.oblique ? { direction: first.oblique.key } : {}),
+    axis: wayOf(first),
   };
   if (!holds) {
     const wl = lines.find((l) => l.text === worst.target)!;
     const abs = mmText(Math.abs(worst.h));
     out.message =
       node.form === "on-axis"
-        ? `This keep holds ${wl.phrase} on ${first.phrase}; ${wl.that} is ${abs} mm ${sideOf(first, worst.h)} the axis.${MESSAGE_TAIL}`
-        : `This keep holds ${listWords(lines.map((l) => l.phrase))} on one line; ${wl.that} is ${abs} mm ${sideOf(first, worst.h)} ${first.phrase}.${MESSAGE_TAIL}`;
+        ? `This keep holds ${wl.phrase} on ${first.phrase}; ${wl.that} is ${abs} mm ${sideWord(first.vertical, worst.h)} the axis.${MESSAGE_TAIL}`
+        : `This keep holds ${listWords(lines.map((l) => l.phrase))} on one line; ${wl.that} is ${abs} mm ${sideWord(first.vertical, worst.h)} ${first.phrase}.${MESSAGE_TAIL}`;
     out.hints = [
-      `The keep names ${codeList(lines.map((l) => l.text))}; residual ${mmText(worst.h)} mm on ${onWord(first)} (${signOf(first)}): \`${wl.text}\` at ${mmText(wl.h)}, \`${first.text}\` at ${mmText(first.h)}.`,
+      `The keep names ${codeList(lines.map((l) => l.text))}; residual ${mmText(worst.h)} mm on ${onWord(first)} (${signWord(first.vertical)}): \`${wl.text}\` at ${mmText(wl.h)}, \`${first.text}\` at ${mmText(first.h)}.`,
       NOTHING_MOVED(wl.text),
     ];
   }
@@ -1166,9 +1146,9 @@ function measureFixed(
   if (isRefusal(l)) return l;
   const want = halfOf(mm);
   const h = diffH(l, { raw: mm, centre: false });
-  const out: Measured = { holds: h === 0, h, vertical: l.vertical };
+  const a = wayOf(l);
+  const out: Measured = { holds: h === 0, h, axis: a };
   if (h !== 0) {
-    const a = axisWord(l.vertical);
     out.message = `This keep holds ${l.phrase} at ${a} ${mmText(want)}; it is at ${a} ${mmText(l.h)}, ${mmText(Math.abs(h))} mm ${sideWord(l.vertical, h)} that.${MESSAGE_TAIL}`;
     out.hints = [
       `The keep names \`${l.text}\`; residual ${mmText(h)} mm on ${a} (${signWord(l.vertical)}): \`${l.text}\` at ${mmText(l.h)}, the keep says ${mmText(want)}.`,
@@ -1234,10 +1214,7 @@ function measureOffset(
   }
   const d = readLine(ix, ctx, node.from, text, true);
   if (isRefusal(d)) return d;
-  let xh: number;
-  let xRead: { raw: number; centre: boolean };
-  let xPhrase: string;
-  let xText: string;
+  let x: Pick<Line, "h" | "raw" | "centre" | "phrase" | "text">;
   const pt = node.x.t === "el" ? readPoint(ix, ctx, node.x, text) : undefined;
   if (isRefusal(pt)) return pt;
   if (pt) {
@@ -1245,10 +1222,8 @@ function measureOffset(
     // oblique line there is no half-lattice centre to keep exact, and the line's own ends went on
     // the lattice: the point is compared at 0.001 mm there, as another wall is.
     const at = d.oblique ? acrossPoint(d.oblique, pt) : (d.vertical ? pt.x : pt.y) / 2;
-    xh = d.oblique ? halfOf(at) : halfOfCentre(at);
-    xRead = { raw: at, centre: !d.oblique };
-    xPhrase = pt.phrase;
-    xText = pt.text;
+    const h = d.oblique ? halfOf(at) : halfOfCentre(at);
+    x = { h, raw: at, centre: !d.oblique, phrase: pt.phrase, text: pt.text };
   } else {
     const l = readLine(ix, ctx, node.x, text, true);
     if (isRefusal(l)) return l;
@@ -1256,29 +1231,26 @@ function measureOffset(
       return {
         code: "E_KEEP_MEASURE",
         message: `${capFirst(l.phrase)} and ${d.phrase} are not parallel, so no offset runs between them`,
-        hint: `\`${l.text}\` and \`${d.text}\` in \`${text}\` have two orientations`,
+        hint: twoWays(l, d, text),
       };
     }
-    xh = l.h;
-    xRead = l;
-    xPhrase = l.phrase;
-    xText = l.text;
+    x = l;
   }
   const want = halfOf(mm);
-  const h = diffH(xRead, d, mm);
+  const h = diffH(x, d, mm);
   const out: Measured = {
     holds: h === 0,
     h,
-    vertical: d.vertical,
-    ...(d.oblique ? { direction: d.oblique.key } : {}),
+    axis: wayOf(d),
   };
   if (h !== 0) {
-    const stated = want === 0 ? `on ${d.phrase}` : `${mmText(Math.abs(want))} mm ${sideOf(d, want)} ${d.phrase}`;
-    const dir = d.vertical || d.oblique ? (h > 0 ? "further right" : "further left") : h > 0 ? "lower" : "higher";
-    out.message = `This keep holds ${xPhrase} ${stated}; it stands ${mmText(Math.abs(h))} mm ${dir} than that.${MESSAGE_TAIL}`;
+    const stated =
+      want === 0 ? `on ${d.phrase}` : `${mmText(Math.abs(want))} mm ${sideWord(d.vertical, want)} ${d.phrase}`;
+    const dir = d.vertical ? (h > 0 ? "further right" : "further left") : h > 0 ? "lower" : "higher";
+    out.message = `This keep holds ${x.phrase} ${stated}; it stands ${mmText(Math.abs(h))} mm ${dir} than that.${MESSAGE_TAIL}`;
     out.hints = [
-      `The keep names \`${xText}\` and \`${d.text}\`; residual ${mmText(h)} mm on ${onWord(d)} (${signOf(d)}): \`${xText}\` at ${mmText(xh)}, \`${d.text}\` at ${mmText(d.h)}, the keep says ${mmText(want)} apart.`,
-      NOTHING_MOVED(xText),
+      `The keep names \`${x.text}\` and \`${d.text}\`; residual ${mmText(h)} mm on ${onWord(d)} (${signWord(d.vertical)}): \`${x.text}\` at ${mmText(x.h)}, \`${d.text}\` at ${mmText(d.h)}, the keep says ${mmText(want)} apart.`,
+      NOTHING_MOVED(x.text),
     ];
   }
   return out;
