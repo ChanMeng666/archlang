@@ -4,7 +4,6 @@
  * scene's z starts at the cellar floor, the ground floor is at 2300 mm, so `ground -600` over `datum level 1`
  * is 1700 mm. Every case is that house with something added, or another ground.
  */
-import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   adaptPlan,
@@ -19,10 +18,9 @@ import {
   viewMesh,
 } from "../src/index.js";
 import { openEdges, replayPayload, signedVolume, writeGlb } from "../src/node.js";
+import { sha256 } from "../../../test/helpers/digest.js";
 import { EXAMPLES_LIST, STRESS_PLANS, WORLD } from "./corpus.js";
 import { NO_GROUND_GLBS, PIN_GENERATOR } from "./pins.js";
-
-const sha256 = (data: string | Uint8Array): string => createHash("sha256").update(data).digest("hex");
 
 interface House {
   site?: string;
