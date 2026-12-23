@@ -395,7 +395,7 @@ function freeRuns(
  *   top, never lower than `z0`: a box down to the floor would stand in the headroom over the flight
  *   and landing under it once the slab between them is opened for the stair (a `void`);
  * - a balustrade on each long edge the probe finds open (`solidAt` false 100 mm past it at mid-run,
- *   told the top of the tread or landing there; the caller answers from the storey's walls, their openings
+ *   told the top of the tread or landing there and which side of what it is; the caller answers from the storey's walls, their openings
  *   and its columns): a sloping handrail centred on the
  *   stringer, a baluster under the middle of each tread from inside the stringer to inside the rail,
  *   a newel centred on each end of the flight; on a landing's open edge (no flight and no wall past
@@ -410,7 +410,7 @@ export function stairDetail(
   stair: Stair,
   z0: number,
   rise: number,
-  solidAt: (p: Pt, z: number) => boolean,
+  solidAt: (p: Pt, z: number, side: string) => boolean,
 ): StairDetail | null {
   const flights = stair.flights;
   if (!flights?.length || !(rise > 0)) return null;
@@ -540,7 +540,7 @@ export function stairDetail(
       const treadAt = (d: number): number => riserTop(climbed + Math.min(n, Math.floor((d * n) / run) + 1));
       const open = free.filter(([da, db]) => {
         const d = Math.round((da + db) / 2);
-        return !solidAt(planAt(f, d, past), treadAt(d));
+        return !solidAt(planAt(f, d, past), treadAt(d), `flight ${i + 1}, ${side}`);
       });
       const against = free.length === 0 ? (byFlight ? "flight" : "landing") : open.length === 0 ? "wall" : "open";
       out.sides.push({ of: `flight ${i + 1}`, side, against });
@@ -658,7 +658,7 @@ export function stairDetail(
       const free = freeRuns(a0, a1, flightRuns, np);
       const open = free.filter(([r0, r1]) => {
         const m = Math.round((r0 + r1) / 2);
-        return !solidAt(horizontal ? [m, at + dir * p] : [at + dir * p, m], top);
+        return !solidAt(horizontal ? [m, at + dir * p] : [at + dir * p, m], top, `landing ${k}, ${side}`);
       });
       const sideAt = out.sides.length;
       out.sides.push({

@@ -507,20 +507,29 @@ function reach(m: Pt, d: Pt, rings: ReadonlyArray<readonly Pt[]>): number {
   return best;
 }
 
-/** A line across a wall within this of its thickness runs square across it: the edge it is square to runs along. */
+/**
+ * A line across a wall within this of its thickness runs square across it: the edge it is square to runs along.
+ * That takes an edge up to 24.6° off the wall for one along it, as a curve's chords are.
+ */
 const ALONG = 1.1;
 
 /**
- * The storey above (`region`) as a wall below it meets it (card RM9.418): the region, and past each of
- * its edges that runs along inside the wall (`polys`, `thickness` µm), the rest of the wall's thickness.
- * A 300 mm wall under a 200 mm one is all under the storey above; the 50 mm it shows past the upper wall
- * is a ledge, not a wall that could go on up to a roof beside it. An edge that crosses the wall adds nothing.
+ * The storey above (`region`) as a wall below it meets it (card RM9.418): the region, and past each edge of
+ * its walls' outlines (`upper`) that runs along inside the wall (`polys`, `thickness` µm), the rest of the
+ * wall's thickness. A 300 mm wall under a 200 mm one is all under the storey above; the 50 mm it shows past
+ * the upper wall is a ledge, not a wall that could go on up to a roof beside it. A room's edge without a wall
+ * on it adds nothing: the wall below goes up beside it. Nor does an edge that crosses the wall, at 25° or more.
  */
-export function overWall(region: readonly Polygon[], polys: readonly Polygon[], thickness: number): Polygon[] {
+export function overWall(
+  region: readonly Polygon[],
+  upper: readonly Polygon[],
+  polys: readonly Polygon[],
+  thickness: number,
+): Polygon[] {
   const out: Polygon[] = [...region];
   const walls = polys.map((p) => [p.outer, ...(p.holes ?? [])]);
   const wallEdges = walls.flatMap((w) => w.flatMap(edgesOf));
-  for (const { outer } of region) {
+  for (const { outer } of upper) {
     const turn = Math.sign(area2(outer));
     /** Each edge's outward normal, a wall's thickness long, and the stretches of it that run along the wall. */
     const sides = edgesOf(outer).map(([a, b]) => {
