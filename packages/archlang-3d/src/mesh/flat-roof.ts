@@ -5,9 +5,10 @@
  *
  * - `roof overhang`: on the wall it follows (`Roof.wall`);
  * - `roof polygon`: at the storey height where a column, or a wall without a `height` of its own, stands under
- *   its outline. Else at the height the greatest length of wall inside the outline has. Lengths that differ by
- *   no more than the walls are thick are a tie, and the lower height is taken. A chimney never counts; without
- *   any wall it is the storey height;
+ *   its outline. Else at the height the greatest length of wall inside the outline has. Lengths within 1 mm of
+ *   each other are a tie, and the lower height is taken. A chimney never counts; without any wall it is the
+ *   storey height. A wall is read on its own line (`Wall.line`), never on its share of the corners, which the
+ *   order of the statements decides; one that only runs into a joint under the outline does not count;
  * - the roof the preview assumes: at the storey height, or on the walls where every one of them is lower.
  *
  * A wall that reaches higher goes on through (`build.ts`). A height that was chosen, or that is not the
@@ -16,9 +17,10 @@
 import type { Assumption, Level, Polygon, Roof, Um, Wall } from "../scene3d/types.js";
 import { rect } from "./extrude.js";
 import { OVERLAP_MIN_UM2, type RoofCuts } from "./roof.js";
+import { lengthInside } from "./slab.js";
 
-/** Four walls round a square can differ by all their thicknesses exactly; the rounding of their corners comes on top. */
-const ROUNDING_UM = 1000;
+/** Two lengths nearer than this (µm) are one: each corner of a wall and of an outline is rounded to the micrometre. */
+const TIE_UM = 1000;
 
 /** The height (µm over the storey's floor) of a flat roof's underside, and its ledger row where it needs one. */
 export interface FlatHeight {
@@ -44,14 +46,6 @@ export function assumedHeight(lv: Level, id: string): FlatHeight {
   return z === tallest ? { z } : { z, row: rowOf(lv, id, z, { from: "storey height" }) };
 }
 
-/** The walls of one height under an outline: their length inside it, and how far that is uncertain (µm). */
-interface Run {
-  height: Um;
-  length: number;
-  /** A corner belongs to one of the walls that meet in it, whichever the joinery gives it to. */
-  loose: number;
-}
-
 /**
  * A roof the plan writes without planes. `chimney`: whether a wall is one, `undefined` when `cuts` does not
  * reach to tell. Every comparison is charged to `cuts`; past its end the roof lies at the storey height, and
@@ -74,24 +68,25 @@ export function flatHeight(
     z: lv.storeyHeight,
     row: rowOf(lv, roof.id, lv.storeyHeight, {
       from: "storey height",
-      unresolved: "what stands under the outline exceeds the geometry budget",
+      unresolved:
+        "what stands under the outline was not measured: past the geometry budget, or a wall without its line",
     }),
   });
+  const charge = (n: number): boolean => cuts.charge(n);
+  /** How far a wall outside the outline may reach under it: into the corner it shares with a wall that stands there. */
+  const joint = lv.walls.reduce((m, w) => Math.max(m, w.thickness), 0);
   let under: string | undefined;
   for (const { at, size } of lv.columns) {
     const area = cuts.shared(rect(at[0], at[1], at[0] + size.w, at[1] + size.h), outline);
     if (area === undefined) return unread();
     if (area > OVERLAP_MIN_UM2) under = "column";
   }
-  const runs = new Map<Um, Run>();
+  /** The length (µm) inside the outline of the walls of each height. */
+  const runs = new Map<Um, number>();
   for (const w of lv.walls) {
-    let area = 0;
-    for (const p of w.footprint) {
-      const a = cuts.shared(p, outline);
-      if (a === undefined) return unread();
-      area += a;
-    }
-    if (area <= OVERLAP_MIN_UM2) continue;
+    const run = w.line && lengthInside(w.line, w.thickness / 2 - TIE_UM, roof.ring, charge);
+    if (!run) return unread();
+    if (!run.inside || (run.inside <= joint + TIE_UM && run.inside < run.length - TIE_UM)) continue;
     if (!w.heightAuthored) {
       under ??= "wall without a height of its own";
       continue;
@@ -99,24 +94,19 @@ export function flatHeight(
     const flue = chimney(w);
     if (flue === undefined) return unread();
     if (flue) continue;
-    const run = runs.get(w.height) ?? { height: w.height, length: 0, loose: 0 };
-    const thickness = Math.max(w.thickness, 1);
-    run.length += area / thickness;
-    run.loose += thickness;
-    runs.set(w.height, run);
+    runs.set(w.height, (runs.get(w.height) ?? 0) + run.inside);
   }
-  const [longest, ...rest] = [...runs.values()].sort((a, b) => b.length - a.length || a.height - b.height);
-  const ties = rest.filter((r) => longest && longest.length - r.length <= longest.loose + r.loose + ROUNDING_UM);
-  const lowest = ties.reduce((m, r) => Math.min(m, r.height), longest?.height ?? lv.storeyHeight);
-  const z = under ? lv.storeyHeight : lowest;
+  const longest = Math.max(0, ...runs.values());
+  const tied = longest > TIE_UM ? [...runs].flatMap(([h, run]) => (longest - run <= TIE_UM ? [h] : [])) : [];
+  const z = under || !tied.length ? lv.storeyHeight : Math.min(...tied);
   const others = [...runs.keys()].filter((h) => h !== z).sort((a, b) => a - b);
   if (z === tallest && !others.length) return { z };
   return {
     z,
     row: rowOf(lv, roof.id, z, {
-      from: under || !longest ? "storey height" : "longest walls under the outline",
+      from: under || !tied.length ? "storey height" : "longest walls under the outline",
       ...(under ? { under } : {}),
-      ...(!under && ties.length ? { tied_heights: ties.map((r) => r.height / 1000).sort((a, b) => a - b) } : {}),
+      ...(!under && tied.length > 1 ? { tied_heights: tied.map((h) => h / 1000).sort((a, b) => a - b) } : {}),
       ...(others.length ? { other_heights: others.map((h) => h / 1000) } : {}),
     }),
   };

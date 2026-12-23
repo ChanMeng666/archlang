@@ -17,6 +17,10 @@
  *     reading the rule already uses (`roomsOutside`, `src/analyze/open-shell.ts`). It is asked of the whole
  *     storey: with any room still outside, nothing is closed.
  *
+ * This only ever takes warnings away. Where the walls leave no gap to pair (one straight gable standing alone, the other not
+ * written: `openShells` reads walls on one straight line as no shell), there is none to take, and no warning is no
+ * evidence that the storey is closed.
+ *
  * **Whose line counts.** A roof closes a room only where it is that room's ceiling, so a line is read only when
  * its roof is the one `carriedOver` gives every room left outside with floor over its ring (a storey's own roof
  * over a room settles it, and the line is not read), and when no other roof stands over the floor past the line
