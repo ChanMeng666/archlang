@@ -3,6 +3,8 @@
 import { readFileSync } from "node:fs";
 import { lintCodes as codes } from "./helpers/diag.js";
 import { describe, expect, it } from "vitest";
+import { countAnalysisSteps } from "../src/analysis-steps.js";
+import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { buildLintContext } from "../src/lint/context.js";
 import { MAX_SLIDES, blocksFrontAt, frontBlockers, pasteFixture, placementClear } from "../src/lint/fixture-paste.js";
 import { furnClearance } from "../src/lint/rules/furniture.js";
@@ -1198,8 +1200,8 @@ describe("bounded fixture searches (RM9.449)", () => {
         },
       });
     }
-    const findings = LINT_RULES.find((r) => r.name === name)!.check(ctx);
-    return { reads, findings };
+    const { value: findings, steps } = countAnalysisSteps(() => LINT_RULES.find((r) => r.name === name)!.check(ctx));
+    return { reads, findings, steps };
   }
 
   const sides = (n: number, spacing: number) =>
@@ -1325,8 +1327,61 @@ describe("bounded fixture searches (RM9.449)", () => {
     expect(reads).toBeLessThan(2000 * 2000);
   }, 30_000);
 
-  it("bounds distinct trials even when a skew wall blocks the whole run", () => {
-    const { findings, reads } = measured(
+  it("keeps the ten desk collisions and exact offsets on a floor of 100 offices", () => {
+    const offices = Array.from({ length: 100 }, (_, i) => {
+      const x = 4000 * Math.floor(i / 4);
+      const y = 7000 * (i % 4);
+      const office = `wall id=w${i} partition thickness 100 { (${x},${y}) (${x + 4000},${y}) (${x + 4000},${y + 5000}) (${x},${y + 5000}) close }
+        room id=r${i} at (${x},${y}) size 4000x5000 label "Office ${i}"
+        door id=d${i} at (${x + 2000},${y + 5000}) width 900 wall w${i}`;
+      if (i >= 10) return office;
+      return `${office}
+        furniture desk id=k${i} against wall w${i} segment 0 offset 3700 side left size 1400x700
+        furniture wc id=t${i} at (${x + 300},${y + 4000}) size 400x700`;
+    });
+    const source = `plan "Offices" { units mm\n${offices.join("\n")}\n}`;
+    // Even with the ten side checks, pay less than a scan of every door per wall segment.
+    const sides = measured("wc-side-clearance", source);
+    expect(sides.findings).toEqual([]);
+    expect(sides.steps).toBeGreaterThan(0);
+    expect(sides.steps).toBeLessThan(400 * 100);
+    const { findings, steps } = measured("furniture-wall-collision", source);
+    expect(steps).toBeGreaterThan(0);
+    expect(steps).toBeLessThan(MAX_EVAL_STEPS);
+    expect(findings).toMatchObject(
+      Array.from({ length: 10 }, (_, i) => ({
+        code: "W_FURNITURE_WALL_COLLISION",
+        severity: "warning",
+        span: { start: source.indexOf(`furniture desk id=k${i} `) },
+        message: `Furniture "desk" penetrates the partition wall at x ${4000 * (1 + Math.floor(i / 4))} — 100 mm into its 100 mm thickness.`,
+        hints: [
+          `\`offset\` is the distance along "w${i}" to the piece's CENTRE, not its edge: at 3700 this 1400 mm piece spans 3000–4400 along it, through wall "w${i}". \`offset 3250\` clears it.`,
+        ],
+      })),
+    );
+    expect(measured("furniture-wall-collision", source.replaceAll("offset 3700", "offset 3250")).findings).toEqual([]);
+  }, 30_000);
+
+  it("retains every short side when the far-side slide checks spend the remaining steps", () => {
+    const { findings, steps } = measured(
+      "wc-side-clearance",
+      `plan "Slides" { units mm
+        for i in 0..1100 {
+          wall partition thickness 100 { (1550 + i * 2500,0) (1550 + i * 2500,2000000) }
+        }
+        for i in 0..1000 { furniture wc at (1000,100 + i * 2000) size 400x700 }
+      }`,
+    );
+    expect(steps).toBe(MAX_EVAL_STEPS);
+    expect(findings).toHaveLength(1000);
+    expect(findings.every((d) => d.code === "W_WC_SIDE_CLEARANCE" && d.severity === "warning")).toBe(true);
+    expect(findings[0]?.hints?.[0]).toContain("slide it 100 mm");
+    expect(findings[999]?.hints).toEqual(['Move "wc_1000" to a wider run with clearance on both sides.']);
+    expect(findings[999]?.message).toBe(findings[0]?.message);
+  }, 30_000);
+
+  it("bounds distinct trials and keeps every collision when a skew wall blocks the whole run", () => {
+    const { findings, reads, steps } = measured(
       "furniture-wall-collision",
       `plan "Search" { units mm
         wall id=w exterior thickness 200 { (0,0) (1300000,0) }
@@ -1335,7 +1390,15 @@ describe("bounded fixture searches (RM9.449)", () => {
         for i in 0..4997 { furniture shower against wall w offset 1000 + i * 250 size 200x300 in r }
       }`,
     );
-    expect(findings).toMatchObject([{ severity: "error", code: "E_STEP_LIMIT", span: expect.anything() }]);
+    expect(steps).toBe(MAX_EVAL_STEPS);
+    expect(findings).toHaveLength(4997);
+    const complete = findings.every(
+      (d) => d.code === "W_FURNITURE_WALL_COLLISION" && d.severity === "warning" && d.span,
+    );
+    expect(complete).toBe(true);
+    expect(findings[0]?.hints?.[0]).toContain('no position along "w"');
+    expect(findings[4996]?.hints?.[0]).toContain('Move or resize it so it clears wall "stub"');
+    expect(findings[4996]?.hints?.[0]).not.toMatch(/offset \d|no position/);
     expect(reads).toBeLessThan(4997 * 4997);
   }, 30_000);
 });

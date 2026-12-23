@@ -4,8 +4,8 @@
  * export so each is individually testable; their relative order is fixed by
  * `rules/index.ts`.
  *
- * The wall collision hint charges the storey's step meter for host and obstacle scans,
- * ordering offsets, room tests and placement checks, including the nearby pieces' clearances.
+ * The storey's step meter pays for actual wall and opening tests first. The offset hints
+ * use what remains for host and obstacle scans, ordering, room and placement checks.
  */
 
 import { isDerivedWall, wallRef } from "../../wall-ref.js";
@@ -39,7 +39,6 @@ import {
   drawsAlready,
   backsOntoWall,
   frontClearanceMm,
-  isTallUnit,
   isUnderlay,
   orientationMatters,
   requiresWall,
@@ -55,7 +54,6 @@ import {
   placementClear,
   sameFootprint,
   WALL_COLLISION_SLACK_MM,
-  wallCutCost,
 } from "../fixture-paste.js";
 import { deficitMm, frontGapMm, mm } from "../measure.js";
 
@@ -383,18 +381,20 @@ export const furnitureWallCollision: LintRule = {
   layer: "validity",
   stage: "fixtures",
   codes: ["W_FURNITURE_WALL_COLLISION"],
-  check: meteredFixtureCheck("wall collision hints", (ctx) => {
+  check: meteredFixtureCheck("wall collisions", (ctx, offer) => {
     const { furniture, wallSegs, wallOpenings, at } = ctx;
     const out: Diagnostic[] = [];
     const search = offsetSearch(ctx);
     for (const f of furniture) {
+      elementSite(f);
+      chargeSteps(1);
       const fr = rectOf(f);
       // The FIRST segment it intrudes past the slack, in segment order — the same wall the
       // `.some()` this replaced stopped at, now kept so the message can name it.
       let hit: WallSegment | undefined;
       let depth = 0;
       for (const s of wallSegs) {
-        const d = wallIntrusionDepth(fr, s, wallOpenings);
+        const d = wallIntrusionDepth(fr, s, wallOpenings, chargeSteps);
         if (d > WALL_COLLISION_SLACK_MM) {
           hit = s;
           depth = d;
@@ -402,6 +402,7 @@ export const furnitureWallCollision: LintRule = {
         }
       }
       if (hit) {
+        const wall = hit;
         const name = f.label ?? f.category;
         const where = axisLine(hit);
         // The wall is named by its kind and the line it runs on, never its id: a consumer may
@@ -411,7 +412,11 @@ export const furnitureWallCollision: LintRule = {
           code: "W_FURNITURE_WALL_COLLISION",
           ...at(f),
           message: `Furniture "${name}" penetrates ${where ? "the" : /^[aeiou]/i.test(hit.category) ? "an" : "a"} ${hit.category} wall${where} — ${mm(depth)} mm into its ${mm(hit.thickness)} mm thickness.`,
-          hints: [collisionHint(f, fr, hit, ctx, search)],
+          hints: offer(
+            "Move or resize it so it clears the wall.",
+            (generic) => collisionHint(f, fr, wall, ctx, search, generic),
+            () => moveHint(ctx, wall),
+          ),
         });
       }
     }
@@ -432,8 +437,6 @@ function offsetSearch(ctx: LintContext) {
   };
   const wc = ctx.rules.wcSideClearanceMm ?? 0;
   const pad = Math.max(MAX_FRONT, wc, ctx.rules.hobLandingMm ?? 0) + VERTEX_EPS;
-  const cuts = wallCutCost(ctx, ctx.wallOpenings.length);
-  const backing = ctx.wallSegs.length * (1 + Math.ceil(Math.log2(ctx.wallSegs.length + 1)));
   const clear = (moved: BBox, f: RFurniture): boolean => {
     const { x, y, w, h } = moved;
     const box = { minX: x - pad, minY: y - pad, maxX: x + w + pad, maxY: y + h + pad };
@@ -454,18 +457,17 @@ function offsetSearch(ctx: LintContext) {
       box.maxY = Math.max(box.maxY, r.y + r.h + reach + VERTEX_EPS);
     }
     const furniture = nearby(box);
-    // Reserve the placement's linear scans, wall backing and cuts, then the
-    // standing front and WC scans and both sides of a tall unit's possible hobs.
-    const n = furniture.length;
-    chargeSteps(n + (n + 1) * backing + cuts + ctx.doors.length + ctx.openings.length + ctx.windows.length);
-    for (const g of furniture) {
-      if (frontClearanceMm(g.category) > 0) chargeSteps(n);
-      if (wc && isWc(g.category)) chargeSteps(2 * (n + cuts));
-    }
-    if (isTallUnit(f.category) && ctx.rules.hobLandingMm !== null) chargeSteps(2 * n * cuts);
-    return placementClear({ ...ctx, furniture }, moved, f.category, f.rotate ?? 0, f);
+    return placementClear({ ...ctx, furniture, payPlacement: chargeSteps }, moved, f.category, f.rotate ?? 0, f);
   };
   return { nearby, clear, last: undefined as { host: WallSegment; piece: RFurniture; hint: string } | undefined };
+}
+
+/** A derived wall has no id an `against wall` clause can name (ADR 0028 §3). */
+function moveHint(ctx: LintContext, hit: WallSegment): string {
+  chargeSteps(2 * ctx.ir.walls.length);
+  return isDerivedWall(ctx.ir.walls, hit)
+    ? `Move or resize it so it clears ${wallRef(ctx.ir.walls, hit)} — against its face, not through it — or place it with \`in <room> anchor <edge> flush\`.`
+    : `Move or resize it so it clears ${wallRef(ctx.ir.walls, hit)} — against its face, not through it — or place it with \`against wall <id>\` (whose \`offset\` is the distance along the wall to the piece's CENTRE) or \`in <room> anchor <edge> flush\`.`;
 }
 
 /** ` at x 4000` / ` at y 3000` for a straight axis-aligned segment, else nothing. */
@@ -503,16 +505,12 @@ function collisionHint(
   hit: WallSegment,
   ctx: LintContext,
   search: ReturnType<typeof offsetSearch>,
+  generic: string,
 ): string {
-  elementSite(f);
   const { wallSegs, roomRects } = ctx;
-  chargeSteps(1 + 3 * ctx.ir.walls.length + wallSegs.length);
-  // A derived wall has no id `against wall` could name (ADR 0028 §3): offer the room anchor only.
-  const generic = isDerivedWall(ctx.ir.walls, hit)
-    ? `Move or resize it so it clears ${wallRef(ctx.ir.walls, hit)} — against its face, not through it — or place it with \`in <room> anchor <edge> flush\`.`
-    : `Move or resize it so it clears ${wallRef(ctx.ir.walls, hit)} — against its face, not through it — or place it with \`against wall <id>\` (whose \`offset\` is the distance along the wall to the piece's CENTRE) or \`in <room> anchor <edge> flush\`.`;
   const ag = f._authored;
   if (ag?.mode !== "against") return generic;
+  chargeSteps(wallSegs.length + ctx.ir.walls.length);
   const hosts = wallSegs.filter((s) => s.wallId === ag.wall || s.category === ag.wall);
   const wallIds = new Set(hosts.map((s) => s.wallId));
   if (wallIds.size !== 1) return generic;

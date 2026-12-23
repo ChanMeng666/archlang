@@ -50,7 +50,6 @@ import {
   pasteLandingCounters,
   placementClear,
   sameFootprint,
-  wallCutCost,
 } from "../fixture-paste.js";
 import { deficitMm, mm } from "../measure.js";
 import { VERTEX_EPS } from "../../geometry/polygon.js";
@@ -78,7 +77,9 @@ function obstaclePhrase(o: Obstacle, ctx: LintContext): { prose: string; hint: s
     case "wall":
       return {
         prose: `${/^[aeiou]/i.test(o.seg.category) ? "an" : "a"} ${o.seg.category} wall`,
-        hint: wallRef(ctx.ir.walls, o.seg),
+        get hint() {
+          return wallRef(ctx.ir.walls, o.seg);
+        },
       };
     case "swing":
       return { prose: "a door's swing", hint: `the swing of door "${o.door.id}"` };
@@ -102,16 +103,16 @@ export const wcSideClearance: LintRule = {
   layer: "validity",
   stage: "fixtures",
   codes: ["W_WC_SIDE_CLEARANCE"],
-  check: meteredFixtureCheck("WC side clearances", (ctx) => {
+  check: meteredFixtureCheck("WC side clearances", (ctx, offer) => {
     const need = ctx.rules.wcSideClearanceMm;
     if (need === null) return [];
     chargeSteps(ctx.furniture.length);
     const wcs = ctx.furniture.filter((f) => isWc(f.category) && wcHalf(rectOf(f), f.rotate) < need);
     if (wcs.length === 0) return [];
     elementSite(wcs[0]!);
-    chargeSteps(ctx.furniture.length + wallCutCost(ctx) + ctx.rooms.length);
-    const all = wcWorld(ctx.furniture, ctx);
+    const all = wcWorld(ctx.furniture, ctx, chargeSteps);
     const nearby = nearbyFurniture(all.furniture);
+    chargeSteps(ctx.rooms.length);
     const roomReads = ctx.rooms.reduce((n, r) => n + (r.poly?.length ?? 4), 0);
     let clear: { rect: BBox; turn?: number } | undefined;
     const out: Diagnostic[] = [];
@@ -133,9 +134,7 @@ export const wcSideClearance: LintRule = {
         maxY: rect.y + rect.h + pad,
       });
       const world = { ...all, furniture };
-      const obstacles = furniture.length + world.segments.length;
-      chargeSteps(2 * obstacles);
-      const m = measureWcSides(rect, f.rotate, need, world, f);
+      const m = measureWcSides(rect, f.rotate, need, world, f, chargeSteps);
       if (m === null) continue;
       // A curved wall near either side is not measured: decline the pan and say so.
       if (curvedNear(ctx.wallSegs, [m.sides[0].strip, m.sides[1].strip])) {
@@ -149,8 +148,7 @@ export const wcSideClearance: LintRule = {
       }
       const near = short.reduce((a, b) => (b.m.measured < a.m.measured ? b : a));
       const by = near.m.by!;
-      // One more strip in wcHint, a room lookup and up to two wall references.
-      chargeSteps(obstacles + roomReads + 2 * ctx.ir.walls.length);
+      chargeSteps(roomReads);
       const o = obstaclePhrase(by, ctx);
       const d = deficitMm(need, m.half + near.m.measured);
       out.push(
@@ -159,7 +157,10 @@ export const wcSideClearance: LintRule = {
           code: "W_WC_SIDE_CLEARANCE",
           ...ctx.at(f),
           message: `${subject(f, wcName(f), ctx)} has its centreline ${d.available} mm from ${o.prose} beside it; a WC needs ${d.required} mm to each side (${d.short} mm short).`,
-          hints: [wcHint(f, m, near, need, world, ctx, o.hint, by.kind === "furniture")],
+          hints: offer(`Move "${f.id}" to a wider run with clearance on both sides.`, () => {
+            if (by.kind === "wall") chargeSteps(ctx.ir.walls.length);
+            return wcHint(f, m, near, need, world, ctx, o.hint, by.kind === "furniture");
+          }),
         }),
       );
     }
@@ -256,7 +257,7 @@ export const accessibleWcSideWall: LintRule = {
       }
       // Rounded up, so the message never prints a wall at the figure as too far.
       const at = Math.ceil(m.half + far.measured - VERTEX_EPS);
-      const wall = obstaclePhrase(far.by, ctx);
+      const wall = obstaclePhrase(far.by, ctx).hint;
       out.push(
         cite(ctx.rules, "wcAccessibleSideWallMaxMm", {
           severity: "warning",
@@ -264,7 +265,7 @@ export const accessibleWcSideWall: LintRule = {
           ...ctx.at(f),
           message: `${name} has its centreline ${mm(at)} mm from the nearer side wall; an accessible WC needs one within ${mm(max)} mm, for a grab rail and a side transfer (${mm(at - max)} mm too far).`,
           hints: [
-            `"${f.id}"'s centreline is ${mm(at)} mm from ${wall.hint} (${figure}): slide it at least ${mm(at - max)} mm along its back wall toward ${wall.hint}, its centreline no nearer that wall than \`wcSideClearanceMm\`.`,
+            `"${f.id}"'s centreline is ${mm(at)} mm from ${wall} (${figure}): slide it at least ${mm(at - max)} mm along its back wall toward ${wall}, its centreline no nearer that wall than \`wcSideClearanceMm\`.`,
           ],
         }),
       );
@@ -297,12 +298,14 @@ function wcHint(
   const shift = m.depth - near.m.measured;
   const farSide = m.sides[0] === near ? m.sides[1] : m.sides[0];
   const reach = m.depth + shift;
+  chargeSteps(world.furniture.length + world.segments.length);
   const far = measureStrip({ ...farSide.strip, depth: reach }, world, f);
   const figure = `the ruleset's \`wcSideClearanceMm\` is ${d.required} mm, centreline to a side wall or fixture`;
   const orMove = movable ? `; or move ${obstacle}` : "";
   if (far.measured >= reach)
     return `"${f.id}"'s centreline is ${d.available} mm from ${obstacle} (${figure}): slide it ${d.short} mm along its back wall, away from ${obstacle}, and its other side still keeps ${d.required} mm${orMove}.`;
   const width = 2 * m.half + near.m.measured + far.measured;
+  if (far.by?.kind === "wall") chargeSteps(ctx.ir.walls.length);
   const other = far.by !== null ? obstaclePhrase(far.by, ctx).hint : "its other side";
   return `"${f.id}"'s centreline is ${d.available} mm from ${obstacle} (${figure}), and the space across it, from ${obstacle} to ${other}, is ${mm(width)} mm, under the ${mm(2 * need)} mm a WC needs: move it to a wider run${movable ? `, or move ${obstacle}` : ""}.`;
 }
