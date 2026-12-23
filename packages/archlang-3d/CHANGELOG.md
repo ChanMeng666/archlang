@@ -49,8 +49,6 @@
 
 ### Fixed
 
-- The published types no longer name `RoofValleys`, which the oldest supported core (1.61.0) does not export, so a
-  project on such a core compiles without `skipLibCheck` (#2149).
 - A `roof_window` marked `status demolish` in a roof that stays is no longer built or drawn on the roof plan, and the
   roof is closed where it was (card RM9.334): the preview shows the building after the work. A new window or chimney
   in its place opens the roof as usual; before, a new window that overlapped the old one was left out. The ledger has
