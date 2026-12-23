@@ -279,7 +279,7 @@ export interface RoofDatum {
   source: RoofDatumSource;
 }
 
-/** A resolved roof window in plan. The mesh still builds the uncut roof. */
+/** A resolved roof window in plan. The mesh opens its plane there, with a frame and glass in it (card RM9.282). */
 export interface RoofWindow {
   id: string;
   /** Id of a roof of this level. */
@@ -299,6 +299,11 @@ export interface Roof {
    */
   form: "flat" | "gable" | "mono" | "edges";
   ring: Ring3;
+  /**
+   * A flat roof's own wall (card RM9.417): the id of the standing closed wall the outline runs parallel to all
+   * the way round, as `roof overhang` lays it. Absent when there is none, and on a pitched roof.
+   */
+  wall?: string;
   provenance: Provenance;
   /** The declared planes; present exactly when `form` is not `flat`. */
   planes?: RoofPlane[];

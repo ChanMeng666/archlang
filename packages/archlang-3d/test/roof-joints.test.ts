@@ -267,13 +267,13 @@ describe("where a roof and what stands under it disagree", () => {
     expect(highest(nodeOf(mesh, "L1/wall:u")) - 2600).toBeCloseTo(2600 + 3100 * tan(40) - 150 - 2600, 2);
   });
 
-  it("under a part of a storey the roof lowers a wall and never raises it, and its slab stops that part", () => {
+  it("under a part of a storey the slab stops the wall there, and the rest of it goes up to the roof", () => {
     const mesh = meshOf(storeys("(0,0) (4000,0) (4000,6000) (0,6000)"));
-    // The upper storey's slab, [2400, 2600], ends at its wall's outer face, x = 4100 (card RM9.206).
-    expectTops(nodeOf(mesh, "L0/wall:g"), (x, y) => [
-      Math.min(x < 4100 ? 2400 : 2600, 2450 + Math.min(y + 100, 6100 - y) * tan(40)),
-    ]);
-    expect(highest(nodeOf(mesh, "L0/wall:g"))).toBe(2600);
+    // The upper storey's slab, [2400, 2600], ends at its wall's outer face, x = 4100 (card RM9.206). Past it
+    // the wall is clear of that storey: it used to stop at its own 2600 there, short of the roof (card RM9.418).
+    const roof = (y: number) => 2450 + Math.min(y + 100, 6100 - y) * tan(40);
+    expectTops(nodeOf(mesh, "L0/wall:g"), (x, y) => [x < 4100 ? Math.min(2400, roof(y)) : roof(y)]);
+    expect(highest(nodeOf(mesh, "L0/wall:g"))).toBeCloseTo(roof(3000), 2);
     expect(topsOf(nodeOf(mesh, "L0/wall:g")).filter((p) => p[0] < 4100 && p[2] === 2400).length).toBeGreaterThan(0);
     expect(rules(mesh, "part-stops-under-slab-above")).toMatchObject([{ kind: "wall", id: "g", value: { top: 2400 } }]);
   });

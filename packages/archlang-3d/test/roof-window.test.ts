@@ -1,0 +1,161 @@
+/** A roof window in the mesh (card RM9.282): its hole, frame and pane against the declared slope. */
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { adaptPlan, buildMesh, KIND_PALETTE, type Mesh3D, type Pt, type RoofPlane } from "../src/index.js";
+import { writeGlb } from "../src/glb.js";
+import { checkShells } from "../src/node.js";
+import { collectMesh } from "../src/mesh/build.js";
+import { replayPayload } from "../src/replay/payload.js";
+import { sectionView } from "../src/section/view.js";
+import { area, facing } from "./probe.js";
+import { measureRoof } from "./roof-opening-probe.js";
+
+const MM = 1000;
+const fixture = (name: string): string =>
+  readFileSync(new URL(`./fixtures/roofs/window-${name}.arch`, import.meta.url), "utf8");
+const without = (source: string): string => source.replace(/^ *roof_window .*$/gm, "");
+const nodesOf = (m: Mesh3D, part: string) => m.nodes.filter((n) => n.kind === "roof" && n.part === part);
+
+function built(source: string) {
+  const r = adaptPlan(source);
+  if (!r.ok) throw new Error(r.refusal.message);
+  const mesh = buildMesh(r.scene);
+  expect(checkShells(mesh).failures).toEqual([]);
+  for (const n of mesh.nodes) for (const s of n.shells) expect(s.positions.every(Number.isInteger), n.key).toBe(true);
+  return { scene: r.scene, mesh };
+}
+
+/** The plane through three of its own corners, worked out here rather than read from the mesh. */
+function slope({ ring, z }: RoofPlane) {
+  const [a, b] = [ring[0] as Pt, ring[1] as Pt];
+  const k = ring.findIndex((p) => Math.abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) > 1e9);
+  const c = ring[k] as Pt;
+  const [ux, uy, uz] = [b[0] - a[0], b[1] - a[1], (z[1] as number) - (z[0] as number)];
+  const [vx, vy, vz] = [c[0] - a[0], c[1] - a[1], (z[k] as number) - (z[0] as number)];
+  const det = ux * vy - uy * vx;
+  const [gx, gy] = [(uz * vy - vz * uy) / det, (ux * vz - vx * uz) / det];
+  return { pitch: Math.hypot(gx, gy), at: (p: Pt) => (z[0] as number) + gx * (p[0] - a[0]) + gy * (p[1] - a[1]) };
+}
+
+describe("roof windows in the built roof", () => {
+  for (const name of ["gable", "hip", "mono", "rotated"])
+    it(`opens the slope at the declared corners: ${name}`, () => {
+      const source = fixture(name);
+      const { scene, mesh } = built(source);
+      const plain = built(without(source));
+      let holes = 0;
+      let seen = 0;
+      for (const lv of scene.levels)
+        for (const w of lv.roofWindows ?? []) {
+          seen++;
+          const roof = lv.roofs.find((r) => r.id === w.roof);
+          const plane = slope(roof?.planes?.[w.plane] as RoofPlane);
+          holes += area(w.footprint as Pt[]);
+          const slab = mesh.nodes.find((n) => n.key === `L${lv.level}/roof:${w.roof}:plane-${w.plane}`);
+          const frame = nodesOf(mesh, "frame").find((n) => n.id === w.id);
+          const glass = nodesOf(mesh, "glass").find((n) => n.id === w.id);
+          for (const n of [slab, frame])
+            for (const corner of w.footprint) {
+              // Each corner is a vertex of the slab and of the frame, at the slope and 150 mm under it.
+              const ys = (n?.shells ?? []).flatMap((s) =>
+                s.positions.flatMap((x, i) =>
+                  i % 3 === 0 && x === corner[0] && s.positions[i + 2] === corner[1]
+                    ? [s.positions[i + 1] as number]
+                    : [],
+                ),
+              );
+              const top = lv.elevation + plane.at(corner);
+              expect(Math.abs(Math.max(...ys) - top), `${n?.key} top`).toBeLessThanOrEqual(2);
+              expect(Math.abs(Math.min(...ys) - (top - 150 * MM)), `${n?.key} foot`).toBeLessThanOrEqual(2);
+            }
+          // The pane's plan area is the window's less 40 mm of frame a side, measured in the slope.
+          const [width, length] = (new RegExp(`id=${w.id} .*width (\\d+) length (\\d+)`).exec(source) ?? [])
+            .slice(1)
+            .map(Number) as [number, number];
+          const pane = (glass?.shells ?? [])
+            .flatMap((s) => facing(s, true))
+            .reduce((s, f) => s + Math.abs(area(f.plan)), 0);
+          expect(pane / 1e6).toBeCloseTo(((width - 80) * (length - 80)) / Math.hypot(1, plane.pitch), -2);
+          for (const s of glass?.shells ?? [])
+            for (let i = 0; i < s.positions.length; i += 3) {
+              const p: Pt = [s.positions[i] as number, s.positions[i + 2] as number];
+              const under = lv.elevation + plane.at(p) - (s.positions[i + 1] as number);
+              expect(Math.min(Math.abs(under), Math.abs(under - 16 * MM))).toBeLessThanOrEqual(2);
+            }
+        }
+      expect(seen).toBeGreaterThan(0);
+      const roofOnly = (m: Mesh3D): Mesh3D => ({ ...m, nodes: m.nodes.filter((n) => n.extras.element === undefined) });
+      const lost = measureRoof(roofOnly(plain.mesh)).area - measureRoof(roofOnly(mesh)).area;
+      expect(lost).toBeCloseTo(Math.abs(holes) / 1e6, 1);
+      // Nothing but the roof changes.
+      const rest = (m: Mesh3D) => m.nodes.filter((n) => n.kind !== "roof");
+      expect(rest(mesh)).toEqual(rest(plain.mesh));
+    });
+
+  it("hides with the roof, and says what is a default", () => {
+    const { mesh } = built(fixture("gable"));
+    const parts = mesh.nodes.filter((n) => n.extras.element === "roof_window");
+    expect(parts.map((n) => n.key).sort()).toEqual([
+      "L1/roof:northLight:frame",
+      "L1/roof:northLight:glass",
+      "L1/roof:southLight:frame",
+      "L1/roof:southLight:glass",
+    ]);
+    expect(parts.every((n) => n.hidden && n.extras.roof === "roof_1")).toBe(true);
+    expect(mesh.assumptions.filter((a) => a.kind === "roof_window").map((a) => a.rule)).toEqual([
+      "roof-window-frame-default",
+    ]);
+  });
+
+  it("gives the replay the frame with the roofs and never the glass", () => {
+    const { mesh } = built(fixture("gable"));
+    const p = replayPayload(mesh, { title: "t", svg: '<svg viewBox="0 0 1 1"></svg>' });
+    expect(p.nodes.some((n) => n.kind === "roof")).toBe(false);
+    const parts = (p.roofs ?? []).map((n) => n.part);
+    expect(parts.filter((x) => x === "frame")).toHaveLength(2);
+    expect(parts).not.toContain("glass");
+  });
+
+  it("writes the frame in bronze and the pane in glass", async () => {
+    const { mesh } = built(fixture("mono"));
+    const bytes = await writeGlb(mesh);
+    const length = new DataView(bytes.buffer, bytes.byteOffset).getUint32(12, true);
+    const json = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + length)));
+    const names = json.materials.map((m: { name: string }) => m.name);
+    expect(names).toEqual(expect.arrayContaining(["roof", "roof:frame", "roof:glass"]));
+    expect(json.materials.find((m: { name: string }) => m.name === "roof:glass").alphaMode).toBe("BLEND");
+    expect(KIND_PALETTE["roof:frame"]).toBe(KIND_PALETTE["window:frame"]);
+  });
+
+  it("keeps the hole when a chimney opens the same roof", () => {
+    const flue =
+      "wall id=ch partition thickness 120 height 9000 { (6000,1500) (6600,1500) (6600,2000) (6000,2000) close }\n}";
+    const { mesh } = built(fixture("gable").replace(/}\s*$/, flue));
+    expect(mesh.assumptions.some((a) => a.rule === "roof-opened-for-chimney")).toBe(true);
+    const roof = measureRoof({ ...mesh, nodes: mesh.nodes.filter((n) => n.extras.element === undefined) });
+    expect(roof.hit(2800, 1900)).toBeUndefined();
+    expect(roof.hit(6300, 1750)).toBeUndefined();
+    expect(roof.hit(5000, 1900)).toBeDefined();
+    expect(nodesOf(mesh, "frame")).toHaveLength(2);
+  });
+
+  it("leaves the roof closed where the frame leaves no glass", () => {
+    const small = fixture("mono").replace(/width \d+ length \d+/, "width 80 length 900");
+    const { mesh } = built(small);
+    expect(mesh.nodes.filter((n) => n.kind === "roof")).toEqual(
+      built(without(small)).mesh.nodes.filter((n) => n.kind === "roof"),
+    );
+    expect(mesh.assumptions.find((a) => a.rule === "roof-window-omitted")?.value).toEqual({
+      omitted: "no glass between the frame's members",
+    });
+  });
+
+  it("is named once in what a section leaves out", () => {
+    const r = adaptPlan(fixture("gable"));
+    if (!r.ok) throw new Error(r.refusal.message);
+    const view = sectionView(collectMesh(r.scene), { kind: "section", look: "up", at: 4000 * MM });
+    const rows = view.assumptions.filter((a) => a.rule === "section-omits-roof-window");
+    expect(rows.map((a) => a.id)).toEqual(["northLight", "southLight"]);
+    expect(view.assumptions.some((a) => a.rule === "section-glass-opaque")).toBe(false);
+  });
+});

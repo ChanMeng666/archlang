@@ -13,11 +13,31 @@
   in a thin wall) `door-leaf-thinner`. Scene3D v1 carries `Opening.open`, and `mirror` on a reflected
   `sliding` or `glazed_sliding` door; a Scene3D without `open` still builds those doors closed. The default
   build (closed doors) keeps its Mesh3D and GLB bytes.
+- Each `roof_window` opens the roof in the 3D preview, with a 40 mm frame and a pane in the slope (#1608). The
+  GLB names them `roof:<id>:frame` and `roof:<id>:glass`. Both hide and show with the roof. The replay page
+  shows the opening and its frame without the glass. The frame's size is a default
+  (`roof-window-frame-default`); a window too small for it leaves the roof closed (`roof-window-omitted`).
+  A plan without a roof window builds the same Mesh3D and GLB as before.
 - `archlang3d build --storey <n|all>` exports one storey to GLB at its original height.
   As in `view`, 1 selects the lowest storey, including a cellar. The default is still the whole building.
 
 ### Fixed
 
+- A flat roof lies on the walls that carry it, no longer on the tallest wall of its storey (#2062). `roof
+  overhang` lies on its wall ring. A `roof polygon` without a pitch lies on the walls under its outline, at the
+  height most of them have when they differ, or at the storey height when there are none. The assumed roof lies
+  at the storey height, or on the walls when all of them are lower. A taller wall goes through
+  (`wall-through-roof`), and a closed chimney opens the slab along its outer face, as in a pitched roof
+  (`roof-opened-for-chimney`). The ledger gives the height and where it comes from when it is not the tallest
+  wall's (`roof-flat-height`). Scene3D v1 names a flat roof's own wall in `Roof.wall`. A plan without a taller
+  wall builds the same Mesh3D and GLB as before.
+- A wall or a post only partly under the storey above reaches the roof where it is clear of it (#2063). The
+  whole wall used to keep its storey's height, which left a gap at the eaves and an open gable beside a loft.
+  The part under the storey above is unchanged.
+- A stair along a wall no longer gets a balustrade because the wall has a window there (#2068). A window with
+  wall under it closes the side as the wall does; a door, a passage and a window down to the floor leave it
+  open, unless the tread there is already at the opening's head. The ledger says how a window beside the climb
+  was read (`stair-side-beside-opening`).
 - A roof plan can now draw the gable over 20 low cellar walls from #1734 within the existing work limit.
   It skips visibility comparisons for wall tops proved hidden under one slope. A refusal, whether in the
   geometry or while placing labels, names lower storeys and walls with an explicit `height` when either

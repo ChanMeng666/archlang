@@ -121,6 +121,10 @@ and the sheet names each and why. Not drawn yet: pitched roofs. Under a pitched 
 one height, the lowest the roof comes over the outer walls, so a gable is drawn without its triangle. A
 wall whose `height` the plan writes keeps that height, and so does one with half or less of its plan under
 the roof. The sheet assumes a flat roof over the top storey's wall footprint when there is no roof over it.
+It lies at the storey height, or on the walls where all of them are lower. A flat `roof` you write lies on
+the walls that carry it: `roof overhang` on its wall ring, `roof polygon` on the walls under its outline
+(where their heights differ, on the height most of them have), or at the storey height when there are none.
+A taller wall goes through a flat roof, and a closed chimney opens it.
 When at least one roof has planes and the roofs together cover less than half the footprint, the assumed
 flat roof covers the footprint outside those planes and stays over walls that keep the storey height.
 Under a declared plane, including one carried from below, the flat roof leaves rooms, walls cut by the
@@ -172,7 +176,13 @@ gutters and downpipes, tiles and membranes, rafters and purlins, dormers and par
 Scene3D v1 carries roof windows in the optional `levels[].roofWindows` array. Each entry has
 an `id`, the `roof` id on that level, a zero-based `plane` index into that roof's `planes`, and
 a `footprint` of four `[x, y]` plan points in integer micrometres. The array is absent on levels
-without roof windows. The 3D preview cuts no opening for a window.
+without roof windows.
+
+The 3D preview opens the roof at each `roof_window`, straight down through the slab, and sets a
+40 mm frame and a pane in the slope (`roof:<id>:frame` and `roof:<id>:glass` in the GLB). Both
+hide and show with the roof. The frame's size is a default (`roof-window-frame-default`), and the
+lining below the window is not modelled. The replay page shows the opening and its frame without
+the glass. Sections and elevations leave roof windows out, as they do sloped roofs.
 
 The roof plan, section and elevation leave out roofs marked `status demolish` and their skylights.
 Each sheet and stderr report the omission once. The JSON ledger lists each omitted roof separately.

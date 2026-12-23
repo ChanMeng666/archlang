@@ -7,7 +7,7 @@
  * inferred (R1): a roof without planes stays the flat one. A `ceiling` surface is the interior
  * lining, which the preview does not show (R4); its absence is ledgered.
  */
-import type { RRoof } from "@chanmeng666/archlang";
+import type { RRoof, RWall } from "@chanmeng666/archlang";
 import { um, umPoint } from "../units.js";
 import type { Assumption, Roof, RoofDatum, RoofEdge, RoofPlane, Source } from "./types.js";
 
@@ -102,8 +102,67 @@ function datumOf(s: Surface): RoofDatum | undefined {
     : { z: um(d.z), source: s.source };
 }
 
+/** A closed ring's edges as unit directions and outward offsets, straight runs joined; wound one way. */
+function facesOf(ring: readonly P[]): Array<{ p: P; d: P }> {
+  const area = ring.reduce((s, a, i) => {
+    const b = ring[(i + 1) % ring.length] as P;
+    return s + a.x * b.y - b.x * a.y;
+  }, 0);
+  const pts = area < 0 ? [...ring].reverse() : ring;
+  const faces = pts.flatMap((p, i) => {
+    const q = pts[(i + 1) % pts.length] as P;
+    const len = Math.hypot(q.x - p.x, q.y - p.y);
+    return len > NEAR_MM ? [{ p, d: { x: (q.x - p.x) / len, y: (q.y - p.y) / len } }] : [];
+  });
+  return faces.filter((f, i) => !sameWay(f.d, (faces[(i + faces.length - 1) % faces.length] as { d: P }).d));
+}
+
+const sameWay = (a: P, b: P): boolean => Math.abs(a.x * b.y - a.y * b.x) < 1e-6 && a.x * b.x + a.y * b.y > 0;
+
+/** How far outside `wall`'s faces `roof`'s lie, when it is one distance all the way round; else `undefined`. */
+function gapRound(roof: ReturnType<typeof facesOf>, wall: ReturnType<typeof facesOf>): number | undefined {
+  const n = roof.length;
+  if (n < 3 || wall.length !== n) return undefined;
+  for (let s = 0; s < n; s++) {
+    let gap: number | undefined;
+    let fits = true;
+    for (let k = 0; k < n && fits; k++) {
+      const a = roof[k] as { p: P; d: P };
+      const b = wall[(k + s) % n] as { p: P; d: P };
+      // Counter-clockwise in plan numbers: the outside is to the right of each edge.
+      const at = (a.p.x - b.p.x) * b.d.y - (a.p.y - b.p.y) * b.d.x;
+      gap ??= at;
+      fits = sameWay(a.d, b.d) && at >= -NEAR_MM && Math.abs(at - gap) <= NEAR_MM;
+    }
+    if (fits) return gap;
+  }
+  return undefined;
+}
+
+/**
+ * The closed wall a flat roof's outline is offset from (card RM9.417). The core keeps the wall a `roof
+ * overhang` names to itself, so it is read off the two rings, which the core makes parallel; of two walls
+ * the outline is parallel to (one inside the other) it is the nearer.
+ */
+export function wallUnder(r: RRoof, walls: readonly RWall[]): string | undefined {
+  const outline = facesOf(r.ring);
+  let best: { id: string; gap: number } | undefined;
+  for (const w of walls) {
+    if (!w.closed || w.arcs?.some(Boolean)) continue;
+    const gap = gapRound(outline, facesOf(w.points));
+    if (gap !== undefined && (!best || gap < best.gap)) best = { id: w.id, gap };
+  }
+  return best?.id;
+}
+
 /** A resolved roof → its Scene3D record: its declared planes, else the flat roof the preview lays. */
-export function roofOf(r: RRoof, source: Source, ledger: Assumption[], retained?: Surface[]): Roof {
+export function roofOf(
+  r: RRoof,
+  source: Source,
+  ledger: Assumption[],
+  retained?: Surface[],
+  walls: readonly RWall[] = [],
+): Roof {
   const ring = r.ring.map(umPoint);
   const row = (a: Omit<Assumption, "kind" | "id">): void => {
     ledger.push({ kind: "roof", id: r.id, ...a });
@@ -124,7 +183,8 @@ export function roofOf(r: RRoof, source: Source, ledger: Assumption[], retained?
     });
   if (planes.length === 0) {
     row({ field: "form", value: "flat", provenance: "default", rule: "roof-default-flat" });
-    return { id: r.id, source, form: "flat", ring, provenance: "default" };
+    const wall = wallUnder(r, walls);
+    return { id: r.id, source, form: "flat", ring, ...(wall ? { wall } : {}), provenance: "default" };
   }
   // The eaves the plan leaves unwritten are the storey's height, at the line the core measures them on.
   const unwritten = declared.some((s) => s.source === "storey");
