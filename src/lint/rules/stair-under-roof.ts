@@ -39,6 +39,7 @@ import { capFirst } from "../../naming.js";
 import { atDblDig, fmt2, plainDigits } from "../../num-format.js";
 import type { LintContext, LintRule, RoofsAbove } from "../context.js";
 import { cite } from "../rule-ref.js";
+import { landingDepth } from "../stair-facts.js";
 import { stairName } from "./stairs.js";
 
 const listOf = (xs: readonly string[]): string =>
@@ -147,7 +148,15 @@ function raiseWords({ roof, unlined }: CarriedRoof): string {
 
 const CLIMBS = { up: "up the page", down: "down the page", left: "to the left", right: "to the right" } as const;
 
-function headroomLow(ctx: LintContext, v: RStair, r: StairUnderRoof, level: number, ruleLimit: number): Diagnostic {
+function headroomLow(
+  ctx: LintContext,
+  v: RStair,
+  r: StairUnderRoof,
+  level: number,
+  ruleLimit: number,
+  /** How deep a landing it needs at each end, mm. */
+  landing: number,
+): Diagnostic {
   const unlined = r.roof.unlined;
   const limit = atDblDig(ruleLimit);
   const height = heightWords(r.head, unlined, limit);
@@ -168,6 +177,11 @@ function headroomLow(ctx: LintContext, v: RStair, r: StairUnderRoof, level: numb
   // Its edge along the level lines already, but the run goes out past the roof before it is where the roof is high enough.
   const runsOut = !nowhere && r.across === 0 && !fits;
   const roof = unlined ? "roof" : "lining";
+  // High enough only so near the walls or the roof's edge that nobody could step on or off.
+  const cramped = !fits && r.level.some((w) => w.bare >= ruleLimit);
+  const noLanding = `where the ${roof} is high enough there is no room for the ${plainDigits(landing)} mm landing at each end of the stair`;
+  // Where the climb goes along the slope, the place it is told to go to must have floor at both ends.
+  const floor = `, with ${plainDigits(landing)} mm of floor clear past each end of the stair for its landings (extend the floor there if it stops short)`;
   const obstacle = r.wallBound ? `past the ${roof} or into a wall` : `past the ${roof}`;
   const reason =
     r.wider || r.wallBound
@@ -190,20 +204,25 @@ function headroomLow(ctx: LintContext, v: RStair, r: StairUnderRoof, level: numb
       nowhere
         ? `Moving \`${v.id}\` under this ${roof} does not help, as no place inside the wall centrelines is high enough: ${raiseWords(r.roof)}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
         : needsTurn
-          ? `Moving \`${v.id}\` under this ${roof} does not help as it is drawn: ${reason}. ${fits ? `Turn it on every storey it is drawn on, so that its top step runs along the slope's level lines${climbing}, near where the ${roof} is highest${opening}; or ${raiseWords(r.roof)}` : `Turned to run along the slope it would go out ${obstacle} before its head is high enough: ${raiseWords(r.roof)}`}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
+          ? `Moving \`${v.id}\` under this ${roof} does not help as it is drawn: ${reason}. ${fits ? `Turn it on every storey it is drawn on, so that its top step runs along the slope's level lines${climbing}, near where the ${roof} is highest${floor}${opening}; or ${raiseWords(r.roof)}` : `Turned to run along the slope ${cramped ? `it does not fit, as ${noLanding}` : `it would go out ${obstacle} before its head is high enough`}: ${raiseWords(r.roof)}`}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
           : runsOut
-            ? `Moving \`${v.id}\` under this ${roof} does not help the way it climbs, as it would go out ${obstacle} before its head is where that is ${plainDigits(limit)} mm high: ${raiseWords(r.roof)}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
-            : `Move \`${v.id}\` on every storey it is drawn on so its head arrives where the roof is higher${opening}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`,
+            ? `Moving \`${v.id}\` under this ${roof} does not help the way it climbs, as ${cramped ? noLanding : `it would go out ${obstacle} before its head is where that is ${plainDigits(limit)} mm high`}: ${raiseWords(r.roof)}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
+            : `Move \`${v.id}\` on every storey it is drawn on so its head arrives where the roof is higher${r.across === 0 ? floor : ""}${opening}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`,
       "In a loft conversion of a dwelling with no room for that, Approved Document K (2013) 1.13 and Diagram 1.4 accept less, measured at the centre and at the side of the stair's width: set `stairHeadroomMm` to the figure that applies, or to `null` to turn this check off. Only a library call sets another figure, `lint(source, { ruleset: { stairHeadroomMm: 1800 } })`; the command line takes only the one its `--profile` gives.",
       ...(unlined ? [UNLINED] : []),
     ],
   });
 }
 
-/** The stairs that arrive on the storey (`arrivalsOn`), read off the shaft's stops the context holds, uncharged. */
+/** The stairs that arrive on the storey (`arrivalsOn`), read off the shaft's stops the context holds, uncharged; each with the
+ *  landing it needs at each end. */
 function arrivals(ctx: LintContext): StairArrival[] {
   const stops = ctx.building.shaftNeighbours;
-  return stops ? arrivalsOn(ctx.verticals, (id) => stops.get(id)?.below?.run) : [];
+  if (!stops) return [];
+  return arrivalsOn(ctx.verticals, (id) => stops.get(id)?.below?.run).map((a) => ({
+    ...a,
+    landing: landingDepth(a.run.width, ctx),
+  }));
 }
 
 /** Of `arriving`, the stairs under a carried roof, a finding for each that has one. */
@@ -215,6 +234,7 @@ function readStairs(ctx: LintContext, roofs: RoofsAbove, arriving: readonly Stai
   }
   const out: Diagnostic[] = [];
   const limit = ctx.rules.stairHeadroomMm;
+  const landings = new Map(arriving.map((a) => [a.v, a.landing!]));
   for (const [v, r] of read) {
     if ("omitted" in r) {
       ctx.skip(r.omitted === "roof-outline" ? "roof-outline" : "stair-roof-unclear");
@@ -222,7 +242,8 @@ function readStairs(ctx: LintContext, roofs: RoofsAbove, arriving: readonly Stai
     }
     const level = roofs.levelOf(r.roof);
     if (r.past.length > 0) out.push(pastRoof(ctx, v, r, level));
-    else if (limit !== null && r.headUnderRoof < limit) out.push(headroomLow(ctx, v, r, level, limit));
+    else if (limit !== null && r.headUnderRoof < limit)
+      out.push(headroomLow(ctx, v, r, level, limit, landings.get(v)!));
   }
   return out;
 }

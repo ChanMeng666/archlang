@@ -21,6 +21,8 @@ import {
 } from "../src/index.js";
 import { pointInPolygon } from "../src/geometry/polygon.js";
 import { planeOf, zAt } from "../src/geometry/roof-plane.js";
+import { countAnalysisSteps } from "../src/analysis-steps.js";
+import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { TURNS, turnedPlan } from "./helpers/turned-plan.js";
 import { WING_ATTIC } from "./tables/roof-storeys-plans.js";
 
@@ -824,4 +826,163 @@ describe("the review of #2079 (card RM9.435)", () => {
     expect(m).toBeDefined();
     expect(m!.lining).toBeUndefined();
   });
+});
+
+describe("what a hint says of a roof joined to another (card RM9.450)", () => {
+  const HALL = 'room id=rest polygon (0,4400) (11500,4400) (11500,11940) (0,11940) label "Hall" uses circulation';
+  const BED = 'room id=bed polygon (5900,0) (11500,0) (11500,4400) (5900,4400) label "Bed" uses bedroom';
+  const tall = (s: string) => s.replace("thickness 420", "thickness 420 height 4000");
+  const FOR = (src: string, id: string) =>
+    lintWithCoverage(src).diagnostics.filter(
+      (d) => d.code?.startsWith("W_OPENING_ABOVE") && d.hints!.join(" ").includes(`\`${id}\``),
+    );
+  const codes = (src: string) =>
+    lintWithCoverage(src)
+      .diagnostics.map((d) => d.code)
+      .sort();
+
+  /** A door in the shared wall under the wing's roof, 6150 to 7050. */
+  const house = (main: number, wing: string, head: number) =>
+    plan(
+      tall(MAIN),
+      tall(WING),
+      HALL,
+      BED,
+      `door id=d at (6600,4400) width 900 head ${head} wall main`,
+      roof("main", `ridge x pitch 37 eaves ${main}`),
+      roof("wing", wing, 350),
+    );
+  const SAID =
+    /raise the roof's `eaves`, by (\d+) mm, and with it the `eaves` of the roof it runs into, on every side, by (\d+) mm or more: the two meet only/;
+  const gable = (pitch: number) => (eaves: number) => `ridge y pitch ${pitch} eaves ${eaves}`;
+  const mono = (pitch: number) => (eaves: number) => `rise down pitch ${pitch} eaves ${eaves}`;
+  const CASES = [
+    ["a gable, 20 degrees", gable(20), 2550, 3700],
+    ["a gable, 35 degrees", gable(35), 1900, 3900],
+    ["a mono-pitch, 10 degrees", mono(10), 2000, 3900],
+    ["a mono-pitch, 18 degrees", mono(18), 1300, 3900],
+  ] as const;
+  const every = CASES.flatMap(([name, wing, eaves, head]) =>
+    TURNS.map(([t, turn]) => [`${name}, ${t}`, wing, eaves, head, turn] as const),
+  );
+
+  it.each(every)("raising a wing's `eaves` past the main ridge takes the main roof with it: %s", (...c) => {
+    const [, wing, eaves, head, turn] = c;
+    const src = (main: number, e: number) => turnedPlan(house(main, wing(e), head), turn);
+    const meetings = (s: string) => roofValleys(irOf(s)).meetings.length;
+    const before = src(1250, eaves);
+    expect(meetings(before)).toBe(1);
+    const [d, ...rest] = FOR(before, "d");
+    expect(rest).toEqual([]);
+    expect(d!.code).toBe("W_OPENING_ABOVE_ROOF");
+    const said = SAID.exec(d!.hints!.at(-1)!);
+    expect(said, d!.hints!.at(-1)).not.toBeNull();
+    const [by, more] = said!.slice(1).map(Number) as [number, number];
+    // The wing alone, or the main roof a millimetre short: the two part, and nothing is settled over the wall.
+    expect(meetings(src(1250, eaves + by))).toBe(0);
+    expect(meetings(src(1250 + more - 1, eaves + by))).toBe(0);
+    const after = src(1250 + more, eaves + by);
+    expect(meetings(after)).toBe(1);
+    expect(FOR(after, "d")).toEqual([]);
+    expect(codes(after).filter((k) => !codes(before).includes(k))).toEqual([]);
+    expect(lintWithCoverage(after).coverage!.families.find((f) => f.family === "openings")!.skipped ?? []).toEqual([]);
+  });
+
+  it("by hand, and a raise the main roof leaves room for says nothing of it", () => {
+    // The main ridge is 1250 + 3980 tan 37° = 4249.15 and the wing's 2550 + 3010 tan 20° = 3645.55, 603.6 less.
+    expect(1250 + 3980 * tan(37) - (2550 + 3010 * tan(20))).toBeCloseTo(603.6, 1);
+    const last = (head: number) => FOR(house(1250, gable(20)(2550), head), "d")[0]!.hints!.at(-1)!;
+    // The roof is 2550 + 460 tan 20° = 2717.43 at the jamb: 3321 needs 604 mm more, 3320 needs 603.
+    expect(last(3320)).toMatch(/raise the roof's `eaves`\./);
+    expect(last(3321)).toContain("by 604 mm, and with it");
+    expect(last(3321)).toContain("on every side, by 1 mm or more");
+  });
+
+  /** A door in the hall under where a mono-pitch wing's lining would run on. */
+  const hall = (ceiling: number, head: number, pitch = 10, extra = "") =>
+    plan(
+      MAIN,
+      WING,
+      HALL,
+      BED,
+      "wall id=q partition thickness 100 { (6500,5200) (11000,5200) }",
+      `door id=dq at (8700,5200) width 900 head ${head} wall q`,
+      ...(extra ? [extra] : []),
+      roof("main", "ridge x pitch 37 eaves 1250 ceiling 1340 flat 2240"),
+      roof("wing", `rise down pitch ${pitch} eaves 2000 ceiling ${ceiling}`, 350),
+    );
+  const LOWER = /^Or lower the wing's `ceiling` of (\d+) mm to (\d+): its lining is still above this one/;
+  const lower = (src: string) => FOR(src, "dq")[0]!.hints!.flatMap((h) => LOWER.exec(h)?.slice(1).map(Number) ?? []);
+
+  it.each(TURNS)(
+    "a wing's lining a millimetre too high to join the main one is named, and following it clears: %s",
+    (_, turn) => {
+      // At the main collar's edge, y 5804.34, the wing's lining is `ceiling` + 5594.34 tan 10° = 2240 at 1253.57.
+      expect(2240 - (4610 + 900 / tan(37) - 210) * tan(10)).toBeCloseTo(1253.57, 2);
+      const src = (ceiling: number, head = 1900) => turnedPlan(hall(ceiling, head), turn);
+      expect(FOR(src(1253), "dq")).toEqual([]);
+      for (const c of [1254, 1300, 1500]) {
+        expect(FOR(src(c), "dq")).toHaveLength(1);
+        expect(lower(src(c))).toEqual([c, 1253]);
+        expect(codes(src(1253)).filter((k) => !codes(src(c)).includes(k))).toEqual([]);
+      }
+      // The wing's lining, 1253 + 4940 tan 10° = 2124.05 at the wall's near face, would not clear a 2125 mm head.
+      expect(lower(src(1254, 2124))).toEqual([1254, 1253]);
+      expect(lower(src(1254, 2125))).toEqual([]);
+    },
+  );
+
+  it("another pitch, and nothing said where the lower lining would catch another opening", () => {
+    const at = Math.floor(2240 - (4400 + 900 / tan(37)) * tan(6));
+    expect(lower(hall(at + 40, 1800, 6))).toEqual([at + 40, at]);
+    expect(FOR(hall(at, 1800, 6), "dq")).toEqual([]);
+    // A window in the wing's low wall that the lining clears by less than it would come down.
+    const win = (head: number) => `window id=w at (8700,0) width 1000 sill 300 head ${head}`;
+    expect(lower(hall(1500, 1900, 10, win(1253)))).toEqual([1500, 1253]);
+    expect(lower(hall(1500, 1900, 10, win(1254)))).toEqual([]);
+  });
+
+  it("nothing is said of a wing whose lining stops at a collar, or of an opening away from the wing", () => {
+    const collar = hall(1254, 1900).replace("ceiling 1254", "ceiling 1600 flat 2300");
+    expect(FOR(collar, "dq")).toHaveLength(1);
+    expect(lower(collar)).toEqual([]);
+    const away = hall(1254, 1900)
+      .replace("(6500,5200) (11000,5200)", "(500,5200) (4000,5200)")
+      .replace("(8700,5200)", "(2000,5200)");
+    expect(FOR(away, "dq")).toHaveLength(1);
+    expect(lower(away)).toEqual([]);
+  });
+
+  it("many wings are tried on one step meter: past it the warnings stand and no more is said", () => {
+    // `n` mono-pitch wings along one main roof, two doors under each: a trial compares the whole storey.
+    const row = (n: number, ceiling: number) => {
+      const long = 8000 * n;
+      const each = (line: (x: number, i: number) => string[]) =>
+        Array.from({ length: n }, (_, i) => line(8000 * i, i)).flat();
+      return plan(
+        ring("main", 0, 4400, long, 11940),
+        `room id=rest polygon (0,4400) (${long},4400) (${long},11940) (0,11940) label "Hall" uses circulation`,
+        `wall id=q partition thickness 100 { (300,5200) (${long - 300},5200) }`,
+        ...each((x, i) => [
+          ring(`w${i}`, x + 200, 0, x + 5800, 4400),
+          ...[0, 1, 2, 3].map((k) => `door id=d${i}x${k} at (${x + 900 + 1050 * k},5200) width 900 head 1900 wall q`),
+          roof(`w${i}`, `rise down pitch 10 eaves 2000 ceiling ${ceiling}`, 350),
+        ]),
+        roof("main", "ridge x pitch 37 eaves 1250 ceiling 1340 flat 2240"),
+      );
+    };
+    const read = (n: number, ceiling: number) => {
+      const { value, steps } = countAnalysisSteps(() => lintWithCoverage(row(n, ceiling)).diagnostics);
+      const low = value.filter((d) => d.code === "W_OPENING_ABOVE_LINING");
+      return { steps, low: low.length, said: low.filter((d) => d.hints!.some((h) => LOWER.test(h))).length };
+    };
+    expect(read(5, 1254)).toMatchObject({ low: 20, said: 20 });
+    expect(read(5, 1253)).toMatchObject({ low: 0 });
+    const many = read(60, 1254);
+    expect(many.low).toBe(240);
+    expect(many.said).toBeGreaterThan(0);
+    expect(many.said).toBeLessThan(240);
+    // What the trials add is one meter at most, beside what the lint of as many joined wings spends.
+    expect(many.steps - read(60, 1253).steps).toBeLessThanOrEqual(MAX_EVAL_STEPS);
+  }, 30_000);
 });
