@@ -40,7 +40,7 @@ function ringOf(o: ROutdoor): Point[] | null {
  * `reach` of it, so a plan with a thousand rooms and a thousand surfaces pays for neither unless
  * something warns.
  */
-function surfaceNames(ctx: LintContext, surfaces: readonly ROutdoor[], reach: number): Map<ROutdoor, string> {
+export function surfaceNames(ctx: LintContext, surfaces: readonly ROutdoor[], reach: number): Map<ROutdoor, string> {
   const names = new Map<ROutdoor, string>();
   const base = new Map<ROutdoor, string>();
   for (const o of surfaces) {

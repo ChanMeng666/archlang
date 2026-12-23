@@ -57,6 +57,9 @@ suite("the reporter's entrance", () => {
           going: 300,
           bbox: { x: -1620, y: 990, w: 300, h: 1500 },
           drop: 340,
+          drop_from: "authored",
+          riser: 170,
+          foot_level: -340,
         },
       },
     ]);
@@ -383,7 +386,7 @@ suite("the readers of the clause", () => {
     const s = steps(
       plan("  outdoor deck at (0,0) size 2000x2000 steps down left risers 4 going 1000 / 3 drop 1000 / 7"),
     )![0]!;
-    expect([s.going, s.drop, s.bbox.x, s.bbox.w]).toEqual([333.33, 142.86, -1000, 1000]);
+    expect([s.going, s.drop, s.bbox.x, s.bbox.w]).toEqual([333.33, 142.857, -1000, 1000]);
   });
 
   it("the symmetry fact sees steps that are not symmetric", () => {

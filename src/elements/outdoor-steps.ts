@@ -167,6 +167,14 @@ export function stepsRing(o: ROutdoor): Point[] {
   return b ? rectCorners(b.x, b.y, b.w, b.h) : [];
 }
 
+/** The outer edge of the footprint, where the last riser meets the ground; undefined without steps. */
+export function stepsFoot(o: ROutdoor): [Point, Point] | undefined {
+  const b = stepsBox(o);
+  if (!b || !o.steps) return undefined;
+  const [tl, tr, br, bl] = rectCorners(b.x, b.y, b.w, b.h) as [Point, Point, Point, Point];
+  return { top: [tl, tr], right: [tr, br], bottom: [bl, br], left: [tl, bl] }[o.steps.side] as [Point, Point];
+}
+
 /** The lengths the footprint's corners do not carry. */
 export const stepsMeasures = (o: ROutdoor): number[] =>
   o.steps ? [runOf(o.steps), o.steps.going, ...(o.steps.drop !== undefined ? [o.steps.drop] : [])] : [];
