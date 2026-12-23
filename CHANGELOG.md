@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `--overlay woflv` (`overlays: ["woflv"]`) reports `E_OUT_OF_RANGE` when its area table would reach past the model range, about 33.5 km from the origin (card RM9.175). Until now the table was left out without a word and the compile succeeded; now nothing is drawn, on any storey. The same plan compiles as before without the overlay.
 ### Added
 
 - The docs site has an [install page](https://archlang.uk/install) for writing plans in your own editor without AI: Node.js, the `archlang` command, a first plan, `watch`, the VS Code extension and the PDF and PNG packages (card RM9.422, #2057). On the [language reference](https://archlang.uk/reference) and the [CLI reference](https://archlang.uk/cli), "On this page" now also lists each element and command (#2061).
