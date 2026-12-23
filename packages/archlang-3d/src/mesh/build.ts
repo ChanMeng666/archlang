@@ -72,7 +72,8 @@
  * - stair (card X3; in its parts since card RM8.6, `stairDetail`): tread boards with open risers and
  *   landing slabs (`stair:<id>`; a `winders` landing as its tapered treads, one riser each, card
  *   RM1.2g), two stringers a flight (`stair:<id>:stringer`) and a balustrade
- *   on each edge with no wall past it (`stair:<id>:rail`), on the floor finish of the storey it
+ *   on each edge with no wall past it (`stair:<id>:rail`; where the plan writes `stair … rail`, on the
+ *   sides it names alone, `stair-rail-from-plan`), on the floor finish of the storey it
  *   climbs from, up to the next storey's floor finish (`stair.ts`): a `dir up` stair climbs from its own storey; a `dir down`
  *   one is the same stair seen from above when the storey below holds a `dir up` stair of its id
  *   (built there, once), else it is built from the storey below. The void above stays as the plan
@@ -1425,6 +1426,18 @@ function levelNodes(
       });
     }
   });
+  // A `rail` clause on the upper stop of a climb built from the storey below is not read: the climb is
+  // its `dir up` statement's, and that one's clause (or none) decides.
+  for (const s of lv.stairs)
+    if (s.dir === "down" && s.rail && below?.stairs.some((t) => t.id === s.id && t.dir === "up"))
+      ledger.push({
+        kind: "stair",
+        id: s.id,
+        field: `rail(L${lv.level})`,
+        value: "not-read",
+        provenance: "default",
+        rule: "stair-rail-on-upper-stop",
+      });
   (above?.stairs ?? []).forEach((s, i) => {
     const partnered = lv.stairs.some((t) => t.id === s.id && t.dir === "up");
     if (s.dir === "down" && !partnered && above)
@@ -1482,25 +1495,28 @@ function levelNodes(
       });
       continue;
     }
+    // Whether the plan's `rail` clause leaves this stair no balustrade at all: no default of one is assumed then.
+    const bare = solid.rails.length === 0 && solid.sides.some((x) => x.against === "omitted");
     if (!defaulted.has("stair:defaults")) {
       defaulted.add("stair:defaults");
-      ledger.push(
-        {
-          kind: "stair",
-          field: "material",
-          value: STAIR_MATERIAL,
-          provenance: "default",
-          rule: "stair-material-default",
-        },
-        // Card RM8.6: the handrails, balusters and newels in the walnut of the palette.
-        {
-          kind: "stair",
-          field: "material(rail)",
-          value: STAIR_RAIL_MATERIAL,
-          provenance: "default",
-          rule: "stair-rail-material-default",
-        },
-      );
+      ledger.push({
+        kind: "stair",
+        field: "material",
+        value: STAIR_MATERIAL,
+        provenance: "default",
+        rule: "stair-material-default",
+      });
+    }
+    // Card RM8.6: the handrails, balusters and newels in the walnut of the palette.
+    if (!bare && !defaulted.has("stair:rail-defaults")) {
+      defaulted.add("stair:rail-defaults");
+      ledger.push({
+        kind: "stair",
+        field: "material(rail)",
+        value: STAIR_RAIL_MATERIAL,
+        provenance: "default",
+        rule: "stair-rail-material-default",
+      });
     }
     // One riser per tread the plan draws, and one at each flight's head: derived, never assumed.
     ledger.push({
@@ -1582,21 +1598,39 @@ function levelNodes(
               },
             ]
           : []),
-      {
-        kind: "stair",
-        id: s.id,
-        field: "balustrade_mm",
-        value: d.balustrade,
-        provenance: "default",
-        rule: "stair-balustrade-default",
-      },
+      ...(bare
+        ? []
+        : [
+            {
+              kind: "stair",
+              id: s.id,
+              field: "balustrade_mm",
+              value: d.balustrade,
+              provenance: "default" as const,
+              rule: "stair-balustrade-default",
+            },
+          ]),
+      // The sides the plan names (card RM9.421), as written; then what each edge met. A side left bare
+      // by the clause is the author's word; every other answer is read from the shape.
+      ...(s.rail
+        ? [
+            {
+              kind: "stair",
+              id: s.id,
+              field: "rail",
+              value: s.rail.length ? s.rail.join(" ") : "none",
+              provenance: "authored" as const,
+              rule: "stair-rail-from-plan",
+            },
+          ]
+        : []),
       ...solid.sides.map((x) => ({
         kind: "stair",
         id: s.id,
         field: `side(${x.of}, ${x.side})`,
         value: x.against,
-        provenance: "derived" as const,
-        rule: "stair-balustrade-side",
+        provenance: x.against === "omitted" ? ("authored" as const) : ("derived" as const),
+        rule: x.against === "omitted" ? "stair-rail-omitted-by-plan" : "stair-balustrade-side",
       })),
       ...beside.values(),
       // The stair builds no guard of its own round the void of the storey above; a railing the plan

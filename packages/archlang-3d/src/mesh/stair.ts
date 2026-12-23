@@ -315,9 +315,10 @@ export interface StairSide {
   side: Side;
   /**
    * `flight` / `landing`: the stair's other flights (and landings) lie past the whole edge; `newel`: a
-   * landing edge open past it, but wholly held by the flights' newels standing on it.
+   * landing edge open past it, but wholly held by the flights' newels standing on it; `omitted`: open
+   * past it, but the plan's `rail` clause does not name the side (`Stair.rail`), so it carries none.
    */
-  against: "wall" | "open" | "flight" | "landing" | "newel";
+  against: "wall" | "open" | "flight" | "landing" | "newel" | "omitted";
 }
 
 /** A stair built in its parts (RM8.6): treads and landings, stringers, the balustrade. */
@@ -400,7 +401,9 @@ function freeRuns(
  *   stringer, a baluster under the middle of each tread from inside the stringer to inside the rail,
  *   a newel centred on each end of the flight; on a landing's open edge (no flight and no wall past
  *   it) a level handrail inside the edge with balusters a going apart, stopping where a newel or an
- *   earlier rail already stands.
+ *   earlier rail already stands. Where the plan's `rail` clause does not name the side
+ *   (`Stair.rail`, card RM9.421) an open edge carries none (`omitted`); a named side with a wall
+ *   past it carries none either, for the clause only takes away.
  *
  * Square to the plan, integer micrometres, every shell closed and wound outward (`prism`,
  * `sideways`). Read from the shape alone: a mirrored plan probes the mirrored edges and builds the
@@ -435,6 +438,8 @@ export function stairDetail(
     else out.dropped++;
   };
   const nosings: number[] = [];
+  /** Whether the plan lets this side of the page carry a balustrade: every side where it does not say. */
+  const railed = (side: Side): boolean => stair.rail?.includes(side) ?? true;
   /** Plan point at run `d` of `f`, across coordinate `a`. */
   const planAt = (f: StairFlight, d: number, a: number): Pt =>
     alongY(f.foot) ? [a, runCoordinate(f, d)] : [runCoordinate(f, d), a];
@@ -542,8 +547,18 @@ export function stairDetail(
         const d = Math.round((da + db) / 2);
         return !solidAt(planAt(f, d, past), treadAt(d), `flight ${i + 1}, ${side}`);
       });
-      const against = free.length === 0 ? (byFlight ? "flight" : "landing") : open.length === 0 ? "wall" : "open";
+      const against =
+        free.length === 0
+          ? byFlight
+            ? "flight"
+            : "landing"
+          : open.length === 0
+            ? "wall"
+            : railed(side)
+              ? "open"
+              : "omitted";
       out.sides.push({ of: `flight ${i + 1}`, side, against });
+      if (!railed(side)) continue;
       const ra = Math.round(cc - railW / 2);
       const lean = Math.ceil((slope * bb) / 2) + MM;
       const ba = Math.round(cc - bb / 2);
@@ -664,9 +679,10 @@ export function stairDetail(
       out.sides.push({
         of: `landing ${k}`,
         side,
-        against: free.length === 0 ? "flight" : open.length === 0 ? "wall" : "open",
+        against: free.length === 0 ? "flight" : open.length === 0 ? "wall" : railed(side) ? "open" : "omitted",
       });
-      let railed = false;
+      if (!railed(side)) continue;
+      let built = false;
       const across: [number, number] =
         side === "top"
           ? [y0, y0 + railW]
@@ -686,7 +702,7 @@ export function stairDetail(
             const b: Box2 = horizontal ? [q0, across[0], q1, across[1]] : [across[0], q0, across[1], q1];
             keep(out.rails, solid(b, railTop - railW, railTop));
             taken.push(b);
-            railed = true;
+            built = true;
             const len = q1 - q0;
             const count = Math.max(1, Math.min(64, Math.floor(len / going)));
             const mid = Math.round((across[0] + across[1] - bb) / 2);
@@ -698,7 +714,7 @@ export function stairDetail(
           }
       }
       // Open, but every open stretch already held by a flight's newels (RM8.6b n4): nothing built.
-      if (open.length > 0 && !railed) (out.sides[sideAt] as StairSide).against = "newel";
+      if (open.length > 0 && !built) (out.sides[sideAt] as StairSide).against = "newel";
     }
   }
   return {

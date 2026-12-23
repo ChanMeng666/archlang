@@ -87,6 +87,15 @@ suite("stair rail: refused", () => {
     const [d] = errorsOf(src);
     expect(d!.code).toBe("E_PARSE");
     expect(d!.span).toEqual({ start: src.indexOf(" rail\n") + 1, end: src.indexOf(" rail\n") + 5 });
+    // No token stands where a side could, so no list of sides is offered at the next line's word.
+    expect([d!.expected, d!.expectedAt]).toEqual([undefined, undefined]);
+  });
+
+  it("a comma that starts the next line is not the clause's", () => {
+    const src = plan(`  ${UPRIGHT} rail left\n  , right`);
+    const [d] = errorsOf(src);
+    expect(d!.code).toBe("E_PARSE");
+    expect(src.slice(d!.span!.start, d!.span!.end)).toBe(",");
   });
 
   it.each(["", " 0 2", " near"])("`rail%s` names no side", (words) => {
@@ -113,6 +122,17 @@ suite("stair rail: a clause only on the stair's own line", () => {
 });
 
 suite("stair rail: frames and round trips", () => {
+  it("prints a repeated side once", () => {
+    expect(format(plan(`  ${UPRIGHT} rail left left`))).toContain("width 700 rail left\n");
+  });
+
+  it("`rail all` on a straight stair is its two long sides in a turned frame too", () => {
+    const src = plan(
+      "  component c() { stair id=t at (0,0) size 700x1700 dir up rail all }\n  place c() as p at (2000,1500) rotate 90",
+    );
+    expect(railOf(src)).toEqual(["top", "bottom"]);
+  });
+
   const placed = (how: string): unknown =>
     railOf(
       plan(

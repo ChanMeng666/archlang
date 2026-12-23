@@ -4,6 +4,16 @@
 
 ### Added
 
+- Where only one side of a gable leaves its `eaves` to the storey's height (card RM9.207), the roof plan's note says which
+  side of the sheet that is, and the ledger's `eaves_mm` row (`roof-eaves-storey-height`) has the value
+  `{ side, height_mm }`. A roof that writes no `eaves` at all has the number.
+- `stair … rail <sides>` decides which sides of a stair carry a balustrade (card RM9.421, #2066, reported by
+  gerontec): `rail none` builds none, `rail left` the left one of the page alone, on every flight and landing that
+  has that side. A named side with a wall past it still takes none. The ledger gives the clause
+  (`stair-rail-from-plan`) and each open side it leaves bare (`stair-rail-omitted-by-plan`) as the author's, and the
+  other sides as read from the shape. On the storey above, beside a `dir up` stair of the same id, the clause is not
+  read (`stair-rail-on-upper-stop`). Scene3D v1 carries it as `Stair.rail`. A plan without the clause builds the same
+  Mesh3D and GLB as before; sections and elevations draw no balustrade and do not change.
 - `site { ground <mm> }` moves what is outdoors to that ground (#2071). Before, the 3D preview left it at the
   floor whatever the plan wrote. The surfaces, fences, posts and furniture of the storey at the ground go to
   its height. A `deck`, a `balcony`, whatever lies over the building and every higher storey stay. So write

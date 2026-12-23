@@ -671,6 +671,13 @@
             }
           }
         },
+        "rail": {
+          "type": "array",
+          "description": "The sides of the page the plan lets carry a balustrade, empty for none; absent when the plan does not say (every open side carries one).",
+          "items": {
+            "enum": ["top", "bottom", "left", "right"]
+          }
+        },
         "landings": {
           "type": "array",
           "items": {

@@ -76,12 +76,14 @@ function parseRail(ctx: ParseCtx, node: StairNode): void {
   while (sameLine() && ctx.isType("ident") && (RAIL_EDGES as readonly string[]).includes(ctx.peek().value)) {
     const word = ctx.next().value as RailEdge;
     if (!words.includes(word)) words.push(word);
-    if (ctx.isType("comma")) ctx.next();
+    if (sameLine() && ctx.isType("comma")) ctx.next();
   }
   if (words.length === 0) {
-    // With nothing left on the line, the clause itself is at fault, not the next line's first word.
-    const at = sameLine() ? {} : { span: { start: kw.start, end: kw.end } };
-    failExpected(ctx, `A \`rail\` clause needs at least one side (${RAIL_EDGES.join("|")})`, RAIL_EDGES, at);
+    const msg = `A \`rail\` clause needs at least one side (${RAIL_EDGES.join("|")})`;
+    // With nothing left on the line, `rail` itself is at fault, and no token stands where a side could:
+    // `expected` would offer the sides at the next line's first word, where they are not read.
+    if (!sameLine()) ctx.failAt(msg, { start: kw.start, end: kw.end });
+    failExpected(ctx, msg, RAIL_EDGES);
   }
   node.rail = words;
   node.railSpan = { start: kw.start, end: ctx.peek(-1).end };
@@ -419,7 +421,7 @@ export const stair: ElementDef = {
       type: RAIL_EDGES.join("|"),
       optional: true,
       default: "not stated: the 3D preview puts a balustrade on every open side",
-      doc: "The sides of the page that may carry a balustrade in the 3D preview, which does not read it yet; a straight stair's two long sides, any side of a turning stair. The plan's symbol does not change. Every side written must be one of those; then a `none` among the words wins, then an `all`.",
+      doc: "The sides of the page that may carry a balustrade in the 3D preview; a straight stair's two long sides, any side of a turning stair. The plan's symbol does not change. Every side written must be one of those; then a `none` among the words wins, then an `all`.",
     },
   ],
 
