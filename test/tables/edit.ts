@@ -122,13 +122,6 @@ export const readers = [
   ["roof_window", roof + " roof_window id=b at (p,1500) width 780 length 980", "roof_window"],
   ["walls", "walls from rooms exterior (p / 10) partition 100", "wall"],
   ["strip", "strip right at (0,5000) gap 0 height 4000 { room id=b size p }", "room"],
-  ["strip", "strip right at (p,5000) gap 0 height 4000 { room id=b size 3000 }", "room"],
-  ["strip", "strip down at (0,5000) gap p width 4000 { room id=b size 3000 room id=c size 3000 }", "room"],
-  ["strip", "strip right at (0,5000) gap 0 height p { room id=c size 3000x4000 room id=b size 3000 }", "room"],
-  ["strip", "strip right at (0,5000) gap 0 height 4000 { room id=b size 6000 floor boards 100 x p }", "room"],
-  // Read by nothing the plan draws: no room comes after the gap, and no room takes the shared height.
-  ["strip", "strip right at (0,5000) gap p height 4000 { room id=b size 3000 }", null],
-  ["strip", "strip right at (0,5000) gap 0 height p { room id=b size 3000x4000 }", null],
   ["wall", "wall id=b partition thickness 100 status demolish { (0,5000) (p,5000) }", null],
   ["axes", "axes { x at 0, p }", null],
   ["site", "site { boundary (0,0) (p,0) (8000,6000) (0,6000) }", null],

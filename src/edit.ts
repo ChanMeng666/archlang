@@ -4,7 +4,7 @@
  * The edit's step meters pay for text passes, copies, tokens, node visits, locks and report rows before the
  * work. The compiles and the comparison run outside them, under their own budgets.
  */
-import type { LetNode, PlanNode, RoomNode, Statement, StripNode } from "./ast.js";
+import type { LetNode, PlanNode, RoomNode, Statement } from "./ast.js";
 import { compile } from "./compile.js";
 import { eachStatement, exprChildren, statementBodies, statementExprs } from "./cursor.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
@@ -309,31 +309,9 @@ function parameterReads(
         read(s.at.x);
         read(s.at.y);
       }
-    } else if (s.kind === "strip") visitStrip(s);
-    else for (const e of statementExprs(s)) read(e);
+    } else for (const e of statementExprs(s)) read(e);
   });
   if (ambiguous || !uses.has(widthStart)) return;
-
-  // Each room of a strip has a row, and what the strip gives a room is reported on that room: `gap`
-  // on the rooms after the first, the shared cross size on a room that writes none.
-  function visitStrip(s: StripNode): void {
-    chargeSteps(s.rooms.length);
-    const hasRow = (r: StripNode["rooms"][number]) => !!r.span && rows.get(r.span.start) === "room";
-    const rowed = s.rooms.filter(hasRow);
-    const shared: [Expr | undefined, boolean][] = [
-      [s.at.x, rowed.length > 0],
-      [s.at.y, rowed.length > 0],
-      [s.gap, rowed.length > 1],
-      [s.cross, rowed.some((r) => r.cross === undefined)],
-    ];
-    for (const [e, reported] of shared) if (e) visit(e, "strip", reported);
-    const zero: Expr = { t: "num", value: 0 };
-    const { cross: _shared, ...rest } = s;
-    for (const r of s.rooms) {
-      const own: StripNode = { ...rest, at: { x: zero, y: zero }, gap: zero, rooms: [r] };
-      for (const e of statementExprs(own)) visit(e, "strip", hasRow(r));
-    }
-  }
 
   // Fail closed: the walk is only as complete as the field lists it reads. Every word spelling
   // the name outside its own `let` must be a read the walk found, or it is listed as unknown.
