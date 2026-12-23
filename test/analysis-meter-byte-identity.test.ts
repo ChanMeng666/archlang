@@ -34,6 +34,7 @@ import { roomAdjacency } from "../src/describe.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import {
   compileForProof,
+  MAX_REROLL_PROOF_STEPS,
   REROLL_STEPS_PER_ANALYSIS_STEP,
   REROLL_STEPS_PER_EVAL_STEP,
   REROLL_STEPS_PER_UNIT,
@@ -595,6 +596,71 @@ describe("reroll() makes the baseline's describe() and lint() only for a proof t
     expect(value).toMatchObject({ suggestions: [], proofs: 0, complete: true });
     expect(steps).toBe(relocated);
   }, 120_000);
+});
+
+describe("reroll()'s baseline is stopped inside its describe() and its lint() (card RM9.181)", () => {
+  const run = [0, 1, 2].map((i) => `    column at (${i * 400}, -5000) size 100x100`).join("\n");
+  /** `n` storeys of `body`, the lowest with one run of three columns, the one candidate. */
+  const storeys = (n: number, body: string) =>
+    `plan "A" {\n  units mm\n${Array.from(
+      { length: n },
+      (_, level) => `  level ${level} {\n${body}\n${level === 0 ? `${run}\n` : ""}  }`,
+    ).join("\n")}\n}\n`;
+  const rows = `    for i in 0..60 { room at (i*10,0) size 3000x1000 }\n    for i in 0..60 { room at (i*10,1000) size 3000x1000 }`;
+  const circles = "    for i in 0..30 { room circle at (i*10,0) radius 3000 }";
+  const fresh = (src: string, limit: number) => {
+    resetRerollCache();
+    return countAnalysisSteps(() => rerollWithin(src, {}, limit));
+  };
+
+  it.each([
+    ["lint", storeys(4, rows)],
+    ["describe", storeys(4, circles)],
+  ] as const)(
+    "a budget that a part of its %s() already passes leaves the later storeys unanalysed",
+    (where, src) => {
+      const relocated = countAnalysisSteps(() => compileForProof(src, {})).steps;
+      const described = countAnalysisSteps(() => describePlan(src)).steps;
+      const linted = countAnalysisSteps(() => lint(src)).steps;
+      const whole = fresh(src, Number.POSITIVE_INFINITY);
+      expect(whole.value).toMatchObject({ proofs: 1, complete: true });
+      expect(whole.value).not.toHaveProperty("stoppedAt");
+      // Room for half of what that analysis notes, and for none of what comes after it.
+      const [before, own, after] = where === "lint" ? [described, linted, 0] : [0, described, linted];
+      const limit = whole.value.steps - (Math.ceil(own / 2) + after) * REROLL_STEPS_PER_ANALYSIS_STEP;
+      const cut = fresh(src, limit);
+      expect(cut.value).toMatchObject({ suggestions: [], proofs: 0, complete: false, stoppedAt: where });
+      // Past the half, and short of the whole by at least the last of the four storeys (about a quarter).
+      const spent = cut.steps - relocated - before;
+      expect(spent).toBeGreaterThan(own / 2 - 1);
+      expect(spent).toBeLessThan(own * 0.8);
+      // Asked again, it refuses from what it noted the first time, analysing nothing.
+      expect(countAnalysisSteps(() => rerollWithin(src, {}, limit))).toEqual({ value: cut.value, steps: 0 });
+      // The stop leaves nothing behind: more room gives the whole answer, and the analyses their own.
+      expect(rerollWithin(src, {}, Number.POSITIVE_INFINITY)).toEqual(whole.value);
+      // With the whole baseline held, the small budget still answers as a fresh call does.
+      expect(rerollWithin(src, {}, limit)).toEqual(cut.value);
+      expect(countAnalysisSteps(() => lint(src)).steps).toBe(linted);
+    },
+    120_000,
+  );
+
+  it("exactly the room the proof needs is enough, and one step less is not", () => {
+    const src = storeys(2, rows);
+    const whole = fresh(src, Number.POSITIVE_INFINITY).value;
+    expect(fresh(src, whole.steps).value).toEqual(whole);
+    expect(fresh(src, whole.steps - 1).value).toMatchObject({ proofs: 0, complete: false, stoppedAt: "lint" });
+  }, 120_000);
+
+  it("ten storeys of 40 overlapping circles stop in describe() under the real budget, not after ten storeys", () => {
+    const src = storeys(10, circles.replaceAll("0..30", "0..40"));
+    const { value, steps } = fresh(src, MAX_REROLL_PROOF_STEPS);
+    expect(value).toMatchObject({ suggestions: [], proofs: 0, complete: false, stoppedAt: "describe" });
+    expect(value.steps).toBeLessThanOrEqual(MAX_REROLL_PROOF_STEPS);
+    // The room the budget leaves, plus at most the one storey's analysis that crossed it: 3,046,488
+    // noted when measured, where the whole describe() and lint() noted 10,238,808.
+    expect(steps).toBeLessThanOrEqual(MAX_REROLL_PROOF_STEPS / REROLL_STEPS_PER_ANALYSIS_STEP + MAX_EVAL_STEPS);
+  }, 30_000);
 });
 
 describe("corpus plans read with their own world", () => {

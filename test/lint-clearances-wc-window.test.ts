@@ -371,6 +371,19 @@ describe("placementClear refuses what the two rules would report", () => {
     }
   });
 
+  it("a wall is the next obstacle once the nearer piece moves (card RM9.450)", () => {
+    // The piece stands at 1320, the partition's face at 1400 behind it; the strip reaches to 1500.
+    const extra = "furniture shower at (1320,550) size 60x100";
+    const clear = (x: number, wall: string) => {
+      const ctx = ctxOf(bath(`${wcAt(1000)}\n  ${wall}\n  ${extra}`));
+      return placementClear(ctx, { x, y: 550, w: 60, h: 100 }, "shower", 0, ctx.furniture[1]);
+    };
+    const WALL = "wall id=q partition thickness 100 { (1450,100) (1450,400) }";
+    expect([1399, 1400, 1401].map((x) => clear(x, WALL))).toEqual([false, false, true]);
+    // With no wall there, nothing else stands before the figure is kept.
+    expect([1401, 1499, 1500].map((x) => clear(x, ""))).toEqual([false, false, true]);
+  });
+
   it("a corner WC is refused, the same pan 400 mm off the corner is not", () => {
     const ctx = ctxOf(bath(""));
     expect(placementClear(ctx, { x: 100, y: 100, w: 400, h: 700 }, "wc", 0)).toBe(false);
