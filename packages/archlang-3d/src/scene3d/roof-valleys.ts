@@ -1,5 +1,5 @@
 /**
- * The core's `RoofValleys`, spelled here (issue #2149). `BuildOptions.valleys` is public, so the type it names
+ * The core's `RoofValleys`, spelled here. `BuildOptions.valleys` is public, so the type it names
  * reaches the published declarations, and a core at the peer floor exports no type of that name: a consumer
  * there who does not set `skipLibCheck` could not compile. Only names the floor has are imported.
  * `test/contract.test.ts` holds the two spellings equal, and `e2e/pack.e2e.ts` holds every core name in the
