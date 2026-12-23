@@ -711,7 +711,7 @@ function rules(): [string, string][] {
     ["stair-rail", `"rail" blank rail-edge ( ( sp "," sp | blank ) rail-edge )*`],
     [
       "stair-piece",
-      `"flight" rws "at" ws point ws "size" ws dims | "landing" rws "at" ws point ws "size" ws dims ( ws "winders" ws expr )?`,
+      `"flight" rws "at" ws point ws "size" ws dims | "landing" rws "at" ws point ws "size" ws dims ( ws "winders" ws expr ( blank "turn" blank ( "left" | "right" ) )? )?`,
     ],
     ["elevator-stmt", `"elevator" rws id-opt "at" ws point ws "size" ws dims`],
     ["escalator-stmt", `"escalator" rws id-opt "at" ws point ws "size" ws dims ws "dir" rws vert-dir`],

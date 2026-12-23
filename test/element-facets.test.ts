@@ -27,6 +27,7 @@ const READER: Record<keyof KindFacets, string> = {
   cropped: "src/cli/review.ts CROPPED",
   shell: "src/furnish.ts SHELL_KINDS",
   stacked: "src/keep.ts STACKED_KINDS",
+  tracksId: "src/plan-json/to-json.ts auto id",
   unprojected: "src/plan-json/to-json.ts UNPROJECTED_KINDS",
   opening: "src/plan-json/from-json.ts OPENING_KINDS",
   vertical: "src/vertical.ts VERTICAL_KINDS",

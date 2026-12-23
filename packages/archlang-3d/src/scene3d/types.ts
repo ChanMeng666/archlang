@@ -207,7 +207,7 @@ export interface StairFlight {
   treads: number;
 }
 
-/** A landing between two flights of a turning stair: its rectangle. */
+/** A landing of a turning stair, between two flights or the winders it ends on: its rectangle. */
 export interface StairLanding {
   at: Pt;
   size: { w: Um; h: Um };
@@ -219,6 +219,12 @@ export interface StairLanding {
    * Absent on a level landing.
    */
   winders?: Pt[][];
+  /**
+   * On the winder landing a stair ends on (`winders <n> turn left|right`, card ST.4), the side stepped
+   * across onto the floor above: the core's own `exit`, the last winder's back edge, on every storey.
+   * No flight follows, so one riser more climbs off that edge. Absent where a flight follows.
+   */
+  exit?: Side;
 }
 
 export interface Stair {
@@ -235,7 +241,8 @@ export interface Stair {
    * before 0.4.0: such a stair is not built (ledgered `stair-no-flights`).
    */
   flights?: StairFlight[];
-  /** `landings[i]` stands between `flights[i]` and `flights[i + 1]`; present with `flights`. */
+  /** `landings[i]` stands between `flights[i]` and `flights[i + 1]`, or, with an `exit`, after the last
+   *  flight; present with `flights`. */
   landings?: StairLanding[];
   /**
    * The sides of the page the plan lets carry a balustrade (`stair … rail left`), in the core's order,

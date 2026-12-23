@@ -765,6 +765,10 @@
                 "items": {
                   "$ref": "#/$defs/ring"
                 }
+              },
+              "exit": {
+                "enum": ["top", "bottom", "left", "right"],
+                "description": "On the winder landing a stair ends on, the side stepped across onto the floor above; absent where a flight follows."
               }
             }
           }

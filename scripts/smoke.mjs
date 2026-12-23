@@ -415,9 +415,9 @@ export function docsChecks() {
 }
 
 /** VitePress emits a module entry and modulepreloads, including a different lean chunk per page.
- * Read the served HTML once. Never chase the inline manifest, other origins or redirects. */
+ * Smoke and bridge preparation must agree about the files the browser requests directly. */
 export const MAX_DOCS_SCRIPTS = 32;
-async function docsScripts(body, _res, ctx) {
+export function docsScriptUrls(body, ctx) {
   const page = new URL(ctx.path, ctx.base);
   const urls = new Set();
   let entry = false;
@@ -436,6 +436,11 @@ async function docsScripts(body, _res, ctx) {
     if (urls.size > MAX_DOCS_SCRIPTS) throw new Error(`more than ${MAX_DOCS_SCRIPTS} scripts in ${ctx.path}`);
   }
   if (!entry) throw new Error(`no /assets/ entry script in ${ctx.path}`);
+  return urls;
+}
+
+async function docsScripts(body, _res, ctx) {
+  const urls = docsScriptUrls(body, ctx);
   // Ask together so one script's retries can't hide another's initial 404.
   const results = await Promise.allSettled([...urls].map((url) => checkScript(url, ctx.path)));
   const failed = results.filter((r) => r.status === "rejected");
