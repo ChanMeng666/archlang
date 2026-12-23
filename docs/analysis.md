@@ -1378,10 +1378,10 @@ Opt-in like `stairs`; without `--facts` the key is absent and every other byte o
 `--overlay headroom` (`compile(src, { overlays: ["headroom"] })`) draws its `lines[]` on each
 storey's plan, labelled, and the roof's ridge (on each storey above that the roof covers too, over the
 rooms read under it). It names omitted and `unlined` rooms with `W_HEADROOM_NOT_DRAWN` and changes no figure here.
-For `no-lining`, the overlay skips rooms that read as open to the sky (a terrace, a deck). It names the
-others if another room on the storey was measured under a finished roof lining, even within a single
-height band. A hint quotes a known `clear_height` because that figure alone cannot tell you whether the
-storey's flat ceiling covers the room.
+For `no-lining`, the overlay skips rooms that read as open to the sky (a terrace, a deck, a “Roof garden”).
+It names the others, including a “Winter garden”, if another room on the storey was measured under a
+finished roof lining, even within a single height band. A hint quotes a known `clear_height` because
+that figure alone cannot tell you whether the storey's flat ceiling covers the room.
 
 If no room was measured under a finished lining, the overlay still warns when the storey has a standing
 roof plane of its own or a roof carried up to a room from below. Bands under a carried roof's outer

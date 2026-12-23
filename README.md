@@ -185,23 +185,21 @@ to the workshop, the check stops with `unknown`.
 ```js
 import { compile, describe, formatDiagnostic } from "@chanmeng666/archlang";
 
-const workshop = (statement = "") => `plan "Workshop" {
+const workshop = `plan "Workshop" {
   units mm
   grid 50
   room id=shop at (0,0) size 4000x3000 label "Workshop"
   walls from rooms exterior 200 partition 100
   window id=light on shop.top width 1200
-  ${statement}
 }`;
 
-const source = workshop();
-for (const d of compile(source).diagnostics) {
+for (const d of compile(workshop).diagnostics) {
   if (d.severity === "error") {
-    console.error(formatDiagnostic(source, d));
+    console.error(formatDiagnostic(workshop, d));
     process.exit(1);
   }
 }
-const light = describe(source).windows.find((w) => w.id === "light" && w.room === "shop");
+const light = describe(workshop).windows.find((w) => w.id === "light" && w.room === "shop");
 if (!light) {
   console.error("unknown");
   process.exit(1);
@@ -226,13 +224,12 @@ Only run definitions you trust. They execute as JavaScript in your process.
 import { writeFileSync } from "node:fs";
 import { compile, registerElement } from "@chanmeng666/archlang";
 
-const workshop = (statement = "") => `plan "Workshop" {
+const workshop = `plan "Workshop" {
   units mm
   grid 50
   room id=shop at (0,0) size 4000x3000 label "Workshop"
   walls from rooms exterior 200 partition 100
   window id=light on shop.top width 1200
-  ${statement}
 }`;
 
 // There is no `reads` here on purpose: ArchLang then says it cannot tell what this element depends on.
@@ -284,7 +281,7 @@ const deskpad = {
 };
 
 const statement = "deskpad id=mine at (600,800) wide 1400 deep 700";
-const before = workshop(statement);
+const before = workshop.replace("\n}", `\n  ${statement}\n}`);
 
 function draw(file, source, plugins = []) {
   const { svg, diagnostics } = compile(source, { plugins });
@@ -301,7 +298,7 @@ draw("wider.svg", wider, plugins);
 const missing = compile(wider).diagnostics.find((d) => d.severity === "error");
 if (missing?.code !== "E_PARSE") throw new Error("Expected E_PARSE without deskpad");
 console.log(missing.code);
-draw("plain.svg", workshop());
+draw("plain.svg", workshop);
 ```
 
 The package omits the longer examples, sample files and installed-host check in

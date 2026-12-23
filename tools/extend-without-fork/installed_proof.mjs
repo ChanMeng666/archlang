@@ -5,13 +5,12 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual as same } from "node:util";
 
 // gen:doors workshop
-const workshop = (statement = "") => `plan "Workshop" {
+const workshop = `plan "Workshop" {
   units mm
   grid 50
   room id=shop at (0,0) size 4000x3000 label "Workshop"
   walls from rooms exterior 200 partition 100
   window id=light on shop.top width 1200
-  ${statement}
 }`;
 // end workshop
 
@@ -65,7 +64,7 @@ const deskpad = {
 };
 
 const statement = "deskpad id=mine at (600,800) wide 1400 deep 700";
-const before = workshop(statement);
+const before = workshop.replace("\n}", `\n  ${statement}\n}`);
 // end deskpad
 export { deskpad };
 const edits = {
