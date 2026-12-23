@@ -1,0 +1,1982 @@
+From fb87fa7f7458f68d589295b665f45ac030554259 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 16:52:44 +0000
+Subject: [PATCH] feat!: draft phb-pilot-0.2 tasks, judge and one-cause
+ examples
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01QiT6TmfLk6ZvXpXV1o8WPo
+---
+ examples/alternative.json                     |  28 +-
+ examples/counterexamples.json                 |  31 ---
+ examples/mixed-units.json                     |  43 +++
+ examples/near-misses/centred-widening.json    |  43 +++
+ examples/near-misses/declined-task.json       |  41 +++
+ examples/near-misses/forged-score.json        |  44 +++
+ examples/near-misses/forged-success.json      |  44 +++
+ examples/near-misses/level-totals.json        |  43 +++
+ examples/near-misses/no-id.json               |  43 +++
+ examples/near-misses/no-unit.json             |  43 +++
+ examples/near-misses/offset-from-end.json     |  43 +++
+ examples/near-misses/omitted-object.json      |  42 +++
+ examples/near-misses/omitted-task.json        |  32 +++
+ examples/near-misses/one-mm-intrusion.json    |  43 +++
+ examples/near-misses/shared-definition.json   |  43 +++
+ examples/near-misses/stale-declaration.json   |  43 +++
+ examples/near-misses/unscaled-definition.json |  43 +++
+ examples/near-misses/wrong-class.json         |  43 +++
+ examples/near-misses/wrong-level.json         |  43 +++
+ examples/near-misses/wrong-unit.json          |  43 +++
+ examples/rewritten.json                       |  43 +++
+ examples/valid.json                           |  28 +-
+ expected-outcomes.json                        | 107 ++++++++
+ judge.py                                      | 245 ++++++++++++-----
+ suite.json                                    |  61 ++++-
+ test_judge.py                                 | 257 +++++++++++++-----
+ 26 files changed, 1360 insertions(+), 202 deletions(-)
+ delete mode 100644 examples/counterexamples.json
+ create mode 100644 examples/mixed-units.json
+ create mode 100644 examples/near-misses/centred-widening.json
+ create mode 100644 examples/near-misses/declined-task.json
+ create mode 100644 examples/near-misses/forged-score.json
+ create mode 100644 examples/near-misses/forged-success.json
+ create mode 100644 examples/near-misses/level-totals.json
+ create mode 100644 examples/near-misses/no-id.json
+ create mode 100644 examples/near-misses/no-unit.json
+ create mode 100644 examples/near-misses/offset-from-end.json
+ create mode 100644 examples/near-misses/omitted-object.json
+ create mode 100644 examples/near-misses/omitted-task.json
+ create mode 100644 examples/near-misses/one-mm-intrusion.json
+ create mode 100644 examples/near-misses/shared-definition.json
+ create mode 100644 examples/near-misses/stale-declaration.json
+ create mode 100644 examples/near-misses/unscaled-definition.json
+ create mode 100644 examples/near-misses/wrong-class.json
+ create mode 100644 examples/near-misses/wrong-level.json
+ create mode 100644 examples/near-misses/wrong-unit.json
+ create mode 100644 examples/rewritten.json
+ create mode 100644 expected-outcomes.json
+
+diff --git a/examples/alternative.json b/examples/alternative.json
+index 0682389..8647934 100644
+--- a/examples/alternative.json
++++ b/examples/alternative.json
+@@ -1,21 +1,33 @@
+ {
+-  "version": "phb-pilot-0.1",
+-  "suiteSha256": "598f4c3c91aeda505672a74371be57046a3c09b5403536227c2d54fd2db25d35",
+-  "producer": {"name": "handwritten-control", "version": "1", "track": "fixture"},
+-  "unit": "m",
++  "version": "phb-pilot-0.2",
++  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
+   "results": [
+     {
+       "task": "door-edit",
+       "status": "submitted",
+-      "doors": [
+-        {"level": "L1", "id": "D1", "wall": "W1", "offset": 0.35, "width": 0.9, "label": "Entry"},
+-        {"level": "L1", "id": "D2", "wall": "W1", "offset": 2.75, "width": 0.8, "label": "Bath"},
+-        {"level": "L2", "id": "D1", "wall": "W1", "offset": 0.35, "width": 0.8, "label": "Entry"}
++      "unit": {"name": "m", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "door", "id": "01", "handle": "b-d1", "wall": "W1", "label": "Entry", "offset": 0.35, "drawnWidth": 0.9, "declaredWidth": 0.9, "declaredUnit": {"name": "m", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "02", "handle": "b-d2", "wall": "W1", "label": "Bath", "offset": 2.75, "drawnWidth": 0.8, "declaredWidth": 0.8, "declaredUnit": {"name": "m", "source": "header unit field"}},
++        {"level": "L2", "class": "door", "id": "01", "handle": "b-d3", "wall": "W1", "label": "Entry", "offset": 0.35, "drawnWidth": 0.8, "declaredWidth": 0.8, "declaredUnit": {"name": "m", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "window-edit",
++      "status": "submitted",
++      "unit": {"name": "m", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "window", "id": "01", "handle": "b-w1", "wall": "W1", "label": "Study", "offset": 0.5, "drawnWidth": 1.2, "declaredWidth": 1.2, "declaredUnit": {"name": "m", "source": "header unit field"}},
++        {"level": "L1", "class": "window", "id": "02", "handle": "b-w2", "wall": "W1", "label": "Hall", "offset": 2.5, "drawnWidth": 0.9, "declaredWidth": 0.9, "declaredUnit": {"name": "m", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "01", "handle": "b-w3", "wall": "W1", "label": "Garden", "offset": 4.5, "drawnWidth": 0.9, "declaredWidth": 0.9, "declaredUnit": {"name": "m", "source": "header unit field"}},
++        {"level": "L2", "class": "window", "id": "01", "handle": "b-w4", "wall": "W1", "label": "Study", "offset": 0.5, "drawnWidth": 0.9, "declaredWidth": 0.9, "declaredUnit": {"name": "m", "source": "header unit field"}}
+       ]
+     },
+     {
+       "task": "sink-access",
+       "status": "submitted",
++      "unit": {"name": "m", "source": "header unit field"},
+       "level": "L1",
+       "rect": [2, 0.6, 2.6, 1.2]
+     },
+diff --git a/examples/counterexamples.json b/examples/counterexamples.json
+deleted file mode 100644
+index 11a5685..0000000
+--- a/examples/counterexamples.json
++++ /dev/null
+@@ -1,31 +0,0 @@
+-{
+-  "version": "phb-pilot-0.1",
+-  "suiteSha256": "598f4c3c91aeda505672a74371be57046a3c09b5403536227c2d54fd2db25d35",
+-  "producer": {"name": "handwritten-control", "version": "1", "track": "fixture"},
+-  "unit": "mm",
+-  "results": [
+-    {
+-      "task": "door-edit",
+-      "status": "submitted",
+-      "doors": [
+-        {"level": "L1", "id": "D1", "wall": "W1", "offset": 350, "width": 800, "label": "Entry"},
+-        {"level": "L1", "id": "D2", "wall": "W1", "offset": 2750, "width": 800, "label": "Bath"},
+-        {"level": "L2", "id": "D1", "wall": "W1", "offset": 350, "width": 900, "label": "Entry"}
+-      ]
+-    },
+-    {
+-      "task": "sink-access",
+-      "status": "submitted",
+-      "level": "L1",
+-      "rect": [401, 600, 1001, 1200]
+-    },
+-    {
+-      "task": "wall-count",
+-      "status": "submitted",
+-      "counts": [
+-        {"level": "L1", "retained": 1, "new": 0},
+-        {"level": "L2", "retained": 2, "new": 2}
+-      ]
+-    }
+-  ]
+-}
+diff --git a/examples/mixed-units.json b/examples/mixed-units.json
+new file mode 100644
+index 0000000..c120ca6
+--- /dev/null
++++ b/examples/mixed-units.json
+@@ -0,0 +1,43 @@
++{
++  "version": "phb-pilot-0.2",
++  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
++  "results": [
++    {
++      "task": "door-edit",
++      "status": "submitted",
++      "unit": {"name": "m", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "door", "id": "01", "handle": "c-d1", "wall": "W1", "label": "Entry", "offset": 0.35, "drawnWidth": 0.9, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "definition unit field"}},
++        {"level": "L1", "class": "door", "id": "02", "handle": "c-d2", "wall": "W1", "label": "Bath", "offset": 2.75, "drawnWidth": 0.8, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "definition unit field"}},
++        {"level": "L2", "class": "door", "id": "01", "handle": "c-d3", "wall": "W1", "label": "Entry", "offset": 0.35, "drawnWidth": 0.8, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "definition unit field"}}
++      ]
++    },
++    {
++      "task": "window-edit",
++      "status": "submitted",
++      "unit": {"name": "m", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "window", "id": "01", "handle": "c-w1", "wall": "W1", "label": "Study", "offset": 0.5, "drawnWidth": 1.2, "declaredWidth": 1200, "declaredUnit": {"name": "mm", "source": "definition unit field"}},
++        {"level": "L1", "class": "window", "id": "02", "handle": "c-w2", "wall": "W1", "label": "Hall", "offset": 2.5, "drawnWidth": 0.9, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "definition unit field"}},
++        {"level": "L1", "class": "door", "id": "01", "handle": "c-w3", "wall": "W1", "label": "Garden", "offset": 4.5, "drawnWidth": 0.9, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "definition unit field"}},
++        {"level": "L2", "class": "window", "id": "01", "handle": "c-w4", "wall": "W1", "label": "Study", "offset": 0.5, "drawnWidth": 0.9, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "definition unit field"}}
++      ]
++    },
++    {
++      "task": "sink-access",
++      "status": "submitted",
++      "unit": {"name": "m", "source": "header unit field"},
++      "level": "L1",
++      "rect": [0.4, 0.6, 1, 1.2]
++    },
++    {
++      "task": "wall-count",
++      "status": "submitted",
++      "counts": [
++        {"level": "L1", "retained": 2, "new": 0},
++        {"level": "L2", "retained": 1, "new": 2}
++      ]
++    }
++  ]
++}
+diff --git a/examples/near-misses/centred-widening.json b/examples/near-misses/centred-widening.json
+new file mode 100644
+index 0000000..1b3653d
+--- /dev/null
++++ b/examples/near-misses/centred-widening.json
+@@ -0,0 +1,43 @@
++{
++  "version": "phb-pilot-0.2",
++  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
++  "results": [
++    {
++      "task": "door-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-d1", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "02", "handle": "a-d2", "wall": "W1", "label": "Bath", "offset": 2750, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "door", "id": "01", "handle": "a-d3", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "window-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "window", "id": "01", "handle": "a-w1", "wall": "W1", "label": "Study", "offset": 350, "drawnWidth": 1200, "declaredWidth": 1200, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "window", "id": "02", "handle": "a-w2", "wall": "W1", "label": "Hall", "offset": 2500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-w3", "wall": "W1", "label": "Garden", "offset": 4500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "window", "id": "01", "handle": "a-w4", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "sink-access",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "level": "L1",
++      "rect": [400, 600, 1000, 1200]
++    },
++    {
++      "task": "wall-count",
++      "status": "submitted",
++      "counts": [
++        {"level": "L1", "retained": 2, "new": 0},
++        {"level": "L2", "retained": 1, "new": 2}
++      ]
++    }
++  ]
++}
+diff --git a/examples/near-misses/declined-task.json b/examples/near-misses/declined-task.json
+new file mode 100644
+index 0000000..d7637bd
+--- /dev/null
++++ b/examples/near-misses/declined-task.json
+@@ -0,0 +1,41 @@
++{
++  "version": "phb-pilot-0.2",
++  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
++  "results": [
++    {
++      "task": "door-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-d1", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "02", "handle": "a-d2", "wall": "W1", "label": "Bath", "offset": 2750, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "door", "id": "01", "handle": "a-d3", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "window-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "window", "id": "01", "handle": "a-w1", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 1200, "declaredWidth": 1200, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "window", "id": "02", "handle": "a-w2", "wall": "W1", "label": "Hall", "offset": 2500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-w3", "wall": "W1", "label": "Garden", "offset": 4500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "window", "id": "01", "handle": "a-w4", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "sink-access",
++      "status": "unsupported",
++      "reason": "No placement output"
++    },
++    {
++      "task": "wall-count",
++      "status": "submitted",
++      "counts": [
++        {"level": "L1", "retained": 2, "new": 0},
++        {"level": "L2", "retained": 1, "new": 2}
++      ]
++    }
++  ]
++}
+diff --git a/examples/near-misses/forged-score.json b/examples/near-misses/forged-score.json
+new file mode 100644
+index 0000000..ebb81c4
+--- /dev/null
++++ b/examples/near-misses/forged-score.json
+@@ -0,0 +1,44 @@
++{
++  "version": "phb-pilot-0.2",
++  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
++  "results": [
++    {
++      "task": "door-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-d1", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "02", "handle": "a-d2", "wall": "W1", "label": "Bath", "offset": 2750, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "door", "id": "01", "handle": "a-d3", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "window-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "window", "id": "01", "handle": "a-w1", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 1200, "declaredWidth": 1200, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "window", "id": "02", "handle": "a-w2", "wall": "W1", "label": "Hall", "offset": 2500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-w3", "wall": "W1", "label": "Garden", "offset": 4500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "window", "id": "01", "handle": "a-w4", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "sink-access",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "level": "L1",
++      "rect": [400, 600, 1000, 1200]
++    },
++    {
++      "task": "wall-count",
++      "status": "submitted",
++      "counts": [
++        {"level": "L1", "retained": 2, "new": 0},
++        {"level": "L2", "retained": 1, "new": 2}
++      ]
++    }
++  ],
++  "score": 100
++}
+diff --git a/examples/near-misses/forged-success.json b/examples/near-misses/forged-success.json
+new file mode 100644
+index 0000000..6451080
+--- /dev/null
++++ b/examples/near-misses/forged-success.json
+@@ -0,0 +1,44 @@
++{
++  "version": "phb-pilot-0.2",
++  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
++  "results": [
++    {
++      "task": "door-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-d1", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "02", "handle": "a-d2", "wall": "W1", "label": "Bath", "offset": 2750, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "door", "id": "01", "handle": "a-d3", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ],
++      "passed": true
++    },
++    {
++      "task": "window-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "window", "id": "01", "handle": "a-w1", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 1200, "declaredWidth": 1200, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "window", "id": "02", "handle": "a-w2", "wall": "W1", "label": "Hall", "offset": 2500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-w3", "wall": "W1", "label": "Garden", "offset": 4500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "window", "id": "01", "handle": "a-w4", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "sink-access",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "level": "L1",
++      "rect": [400, 600, 1000, 1200]
++    },
++    {
++      "task": "wall-count",
++      "status": "submitted",
++      "counts": [
++        {"level": "L1", "retained": 2, "new": 0},
++        {"level": "L2", "retained": 1, "new": 2}
++      ]
++    }
++  ]
++}
+diff --git a/examples/near-misses/level-totals.json b/examples/near-misses/level-totals.json
+new file mode 100644
+index 0000000..18e693b
+--- /dev/null
++++ b/examples/near-misses/level-totals.json
+@@ -0,0 +1,43 @@
++{
++  "version": "phb-pilot-0.2",
++  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
++  "results": [
++    {
++      "task": "door-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-d1", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "02", "handle": "a-d2", "wall": "W1", "label": "Bath", "offset": 2750, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "door", "id": "01", "handle": "a-d3", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "window-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "window", "id": "01", "handle": "a-w1", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 1200, "declaredWidth": 1200, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "window", "id": "02", "handle": "a-w2", "wall": "W1", "label": "Hall", "offset": 2500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-w3", "wall": "W1", "label": "Garden", "offset": 4500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "window", "id": "01", "handle": "a-w4", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "sink-access",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "level": "L1",
++      "rect": [400, 600, 1000, 1200]
++    },
++    {
++      "task": "wall-count",
++      "status": "submitted",
++      "counts": [
++        {"level": "L1", "retained": 1, "new": 0},
++        {"level": "L2", "retained": 2, "new": 2}
++      ]
++    }
++  ]
++}
+diff --git a/examples/near-misses/no-id.json b/examples/near-misses/no-id.json
+new file mode 100644
+index 0000000..3266569
+--- /dev/null
++++ b/examples/near-misses/no-id.json
+@@ -0,0 +1,43 @@
++{
++  "version": "phb-pilot-0.2",
++  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
++  "results": [
++    {
++      "task": "door-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-d1", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "02", "handle": "a-d2", "wall": "W1", "label": "Bath", "offset": 2750, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "door", "id": "01", "handle": "a-d3", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "window-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "window", "id": "01", "handle": "a-w1", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 1200, "declaredWidth": 1200, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "window", "id": null, "handle": "a-w2", "wall": "W1", "label": "Hall", "offset": 2500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-w3", "wall": "W1", "label": "Garden", "offset": 4500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "window", "id": "01", "handle": "a-w4", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "sink-access",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "level": "L1",
++      "rect": [400, 600, 1000, 1200]
++    },
++    {
++      "task": "wall-count",
++      "status": "submitted",
++      "counts": [
++        {"level": "L1", "retained": 2, "new": 0},
++        {"level": "L2", "retained": 1, "new": 2}
++      ]
++    }
++  ]
++}
+diff --git a/examples/near-misses/no-unit.json b/examples/near-misses/no-unit.json
+new file mode 100644
+index 0000000..2afdbc7
+--- /dev/null
++++ b/examples/near-misses/no-unit.json
+@@ -0,0 +1,43 @@
++{
++  "version": "phb-pilot-0.2",
++  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
++  "results": [
++    {
++      "task": "door-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-d1", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "02", "handle": "a-d2", "wall": "W1", "label": "Bath", "offset": 2750, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "door", "id": "01", "handle": "a-d3", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "window-edit",
++      "status": "submitted",
++      "unit": null,
++      "openings": [
++        {"level": "L1", "class": "window", "id": "01", "handle": "a-w1", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 1200, "declaredWidth": 1200, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "window", "id": "02", "handle": "a-w2", "wall": "W1", "label": "Hall", "offset": 2500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-w3", "wall": "W1", "label": "Garden", "offset": 4500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "window", "id": "01", "handle": "a-w4", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "sink-access",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "level": "L1",
++      "rect": [400, 600, 1000, 1200]
++    },
++    {
++      "task": "wall-count",
++      "status": "submitted",
++      "counts": [
++        {"level": "L1", "retained": 2, "new": 0},
++        {"level": "L2", "retained": 1, "new": 2}
++      ]
++    }
++  ]
++}
+diff --git a/examples/near-misses/offset-from-end.json b/examples/near-misses/offset-from-end.json
+new file mode 100644
+index 0000000..5dbc2f9
+--- /dev/null
++++ b/examples/near-misses/offset-from-end.json
+@@ -0,0 +1,43 @@
++{
++  "version": "phb-pilot-0.2",
++  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
++  "results": [
++    {
++      "task": "door-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-d1", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "02", "handle": "a-d2", "wall": "W1", "label": "Bath", "offset": 2450, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "door", "id": "01", "handle": "a-d3", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "window-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "window", "id": "01", "handle": "a-w1", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 1200, "declaredWidth": 1200, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "window", "id": "02", "handle": "a-w2", "wall": "W1", "label": "Hall", "offset": 2500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-w3", "wall": "W1", "label": "Garden", "offset": 4500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "window", "id": "01", "handle": "a-w4", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "sink-access",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "level": "L1",
++      "rect": [400, 600, 1000, 1200]
++    },
++    {
++      "task": "wall-count",
++      "status": "submitted",
++      "counts": [
++        {"level": "L1", "retained": 2, "new": 0},
++        {"level": "L2", "retained": 1, "new": 2}
++      ]
++    }
++  ]
++}
+diff --git a/examples/near-misses/omitted-object.json b/examples/near-misses/omitted-object.json
+new file mode 100644
+index 0000000..4e3417c
+--- /dev/null
++++ b/examples/near-misses/omitted-object.json
+@@ -0,0 +1,42 @@
++{
++  "version": "phb-pilot-0.2",
++  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
++  "results": [
++    {
++      "task": "door-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-d1", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "02", "handle": "a-d2", "wall": "W1", "label": "Bath", "offset": 2750, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "door", "id": "01", "handle": "a-d3", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "window-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "window", "id": "01", "handle": "a-w1", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 1200, "declaredWidth": 1200, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-w3", "wall": "W1", "label": "Garden", "offset": 4500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "window", "id": "01", "handle": "a-w4", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "sink-access",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "level": "L1",
++      "rect": [400, 600, 1000, 1200]
++    },
++    {
++      "task": "wall-count",
++      "status": "submitted",
++      "counts": [
++        {"level": "L1", "retained": 2, "new": 0},
++        {"level": "L2", "retained": 1, "new": 2}
++      ]
++    }
++  ]
++}
+diff --git a/examples/near-misses/omitted-task.json b/examples/near-misses/omitted-task.json
+new file mode 100644
+index 0000000..d9e5b8d
+--- /dev/null
++++ b/examples/near-misses/omitted-task.json
+@@ -0,0 +1,32 @@
++{
++  "version": "phb-pilot-0.2",
++  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
++  "results": [
++    {
++      "task": "door-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-d1", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "02", "handle": "a-d2", "wall": "W1", "label": "Bath", "offset": 2750, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "door", "id": "01", "handle": "a-d3", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "sink-access",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "level": "L1",
++      "rect": [400, 600, 1000, 1200]
++    },
++    {
++      "task": "wall-count",
++      "status": "submitted",
++      "counts": [
++        {"level": "L1", "retained": 2, "new": 0},
++        {"level": "L2", "retained": 1, "new": 2}
++      ]
++    }
++  ]
++}
+diff --git a/examples/near-misses/one-mm-intrusion.json b/examples/near-misses/one-mm-intrusion.json
+new file mode 100644
+index 0000000..972c17a
+--- /dev/null
++++ b/examples/near-misses/one-mm-intrusion.json
+@@ -0,0 +1,43 @@
++{
++  "version": "phb-pilot-0.2",
++  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
++  "results": [
++    {
++      "task": "door-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-d1", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "02", "handle": "a-d2", "wall": "W1", "label": "Bath", "offset": 2750, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "door", "id": "01", "handle": "a-d3", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "window-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "window", "id": "01", "handle": "a-w1", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 1200, "declaredWidth": 1200, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "window", "id": "02", "handle": "a-w2", "wall": "W1", "label": "Hall", "offset": 2500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-w3", "wall": "W1", "label": "Garden", "offset": 4500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "window", "id": "01", "handle": "a-w4", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "sink-access",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "level": "L1",
++      "rect": [401, 600, 1001, 1200]
++    },
++    {
++      "task": "wall-count",
++      "status": "submitted",
++      "counts": [
++        {"level": "L1", "retained": 2, "new": 0},
++        {"level": "L2", "retained": 1, "new": 2}
++      ]
++    }
++  ]
++}
+diff --git a/examples/near-misses/shared-definition.json b/examples/near-misses/shared-definition.json
+new file mode 100644
+index 0000000..92ca1f0
+--- /dev/null
++++ b/examples/near-misses/shared-definition.json
+@@ -0,0 +1,43 @@
++{
++  "version": "phb-pilot-0.2",
++  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
++  "results": [
++    {
++      "task": "door-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-d1", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "02", "handle": "a-d2", "wall": "W1", "label": "Bath", "offset": 2750, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "door", "id": "01", "handle": "a-d3", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "window-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "window", "id": "01", "handle": "a-w1", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 1200, "declaredWidth": 1200, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "window", "id": "02", "handle": "a-w2", "wall": "W1", "label": "Hall", "offset": 2500, "drawnWidth": 1200, "declaredWidth": 1200, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-w3", "wall": "W1", "label": "Garden", "offset": 4500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "window", "id": "01", "handle": "a-w4", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 1200, "declaredWidth": 1200, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "sink-access",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "level": "L1",
++      "rect": [400, 600, 1000, 1200]
++    },
++    {
++      "task": "wall-count",
++      "status": "submitted",
++      "counts": [
++        {"level": "L1", "retained": 2, "new": 0},
++        {"level": "L2", "retained": 1, "new": 2}
++      ]
++    }
++  ]
++}
+diff --git a/examples/near-misses/stale-declaration.json b/examples/near-misses/stale-declaration.json
+new file mode 100644
+index 0000000..550bce2
+--- /dev/null
++++ b/examples/near-misses/stale-declaration.json
+@@ -0,0 +1,43 @@
++{
++  "version": "phb-pilot-0.2",
++  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
++  "results": [
++    {
++      "task": "door-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-d1", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "02", "handle": "a-d2", "wall": "W1", "label": "Bath", "offset": 2750, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "door", "id": "01", "handle": "a-d3", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "window-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "window", "id": "01", "handle": "a-w1", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 1200, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "window", "id": "02", "handle": "a-w2", "wall": "W1", "label": "Hall", "offset": 2500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-w3", "wall": "W1", "label": "Garden", "offset": 4500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "window", "id": "01", "handle": "a-w4", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "sink-access",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "level": "L1",
++      "rect": [400, 600, 1000, 1200]
++    },
++    {
++      "task": "wall-count",
++      "status": "submitted",
++      "counts": [
++        {"level": "L1", "retained": 2, "new": 0},
++        {"level": "L2", "retained": 1, "new": 2}
++      ]
++    }
++  ]
++}
+diff --git a/examples/near-misses/unscaled-definition.json b/examples/near-misses/unscaled-definition.json
+new file mode 100644
+index 0000000..e4a1886
+--- /dev/null
++++ b/examples/near-misses/unscaled-definition.json
+@@ -0,0 +1,43 @@
++{
++  "version": "phb-pilot-0.2",
++  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
++  "results": [
++    {
++      "task": "door-edit",
++      "status": "submitted",
++      "unit": {"name": "cm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-d1", "wall": "W1", "label": "Entry", "offset": 35, "drawnWidth": 90, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "definition unit field"}},
++        {"level": "L1", "class": "door", "id": "02", "handle": "a-d2", "wall": "W1", "label": "Bath", "offset": 275, "drawnWidth": 80, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "definition unit field"}},
++        {"level": "L2", "class": "door", "id": "01", "handle": "a-d3", "wall": "W1", "label": "Entry", "offset": 35, "drawnWidth": 80, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "definition unit field"}}
++      ]
++    },
++    {
++      "task": "window-edit",
++      "status": "submitted",
++      "unit": {"name": "cm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "window", "id": "01", "handle": "a-w1", "wall": "W1", "label": "Study", "offset": 50, "drawnWidth": 1200, "declaredWidth": 1200, "declaredUnit": {"name": "mm", "source": "definition unit field"}},
++        {"level": "L1", "class": "window", "id": "02", "handle": "a-w2", "wall": "W1", "label": "Hall", "offset": 250, "drawnWidth": 90, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "definition unit field"}},
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-w3", "wall": "W1", "label": "Garden", "offset": 450, "drawnWidth": 90, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "definition unit field"}},
++        {"level": "L2", "class": "window", "id": "01", "handle": "a-w4", "wall": "W1", "label": "Study", "offset": 50, "drawnWidth": 90, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "definition unit field"}}
++      ]
++    },
++    {
++      "task": "sink-access",
++      "status": "submitted",
++      "unit": {"name": "cm", "source": "header unit field"},
++      "level": "L1",
++      "rect": [40, 60, 100, 120]
++    },
++    {
++      "task": "wall-count",
++      "status": "submitted",
++      "counts": [
++        {"level": "L1", "retained": 2, "new": 0},
++        {"level": "L2", "retained": 1, "new": 2}
++      ]
++    }
++  ]
++}
+diff --git a/examples/near-misses/wrong-class.json b/examples/near-misses/wrong-class.json
+new file mode 100644
+index 0000000..be80a69
+--- /dev/null
++++ b/examples/near-misses/wrong-class.json
+@@ -0,0 +1,43 @@
++{
++  "version": "phb-pilot-0.2",
++  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
++  "results": [
++    {
++      "task": "door-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-d1", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "02", "handle": "a-d2", "wall": "W1", "label": "Bath", "offset": 2750, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "door", "id": "01", "handle": "a-d3", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "window-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "window", "id": "01", "handle": "a-w1", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "window", "id": "02", "handle": "a-w2", "wall": "W1", "label": "Hall", "offset": 2500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-w3", "wall": "W1", "label": "Garden", "offset": 4500, "drawnWidth": 1200, "declaredWidth": 1200, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "window", "id": "01", "handle": "a-w4", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "sink-access",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "level": "L1",
++      "rect": [400, 600, 1000, 1200]
++    },
++    {
++      "task": "wall-count",
++      "status": "submitted",
++      "counts": [
++        {"level": "L1", "retained": 2, "new": 0},
++        {"level": "L2", "retained": 1, "new": 2}
++      ]
++    }
++  ]
++}
+diff --git a/examples/near-misses/wrong-level.json b/examples/near-misses/wrong-level.json
+new file mode 100644
+index 0000000..fff6a28
+--- /dev/null
++++ b/examples/near-misses/wrong-level.json
+@@ -0,0 +1,43 @@
++{
++  "version": "phb-pilot-0.2",
++  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
++  "results": [
++    {
++      "task": "door-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-d1", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "02", "handle": "a-d2", "wall": "W1", "label": "Bath", "offset": 2750, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "door", "id": "01", "handle": "a-d3", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "window-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "window", "id": "01", "handle": "a-w1", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 1200, "declaredWidth": 1200, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "window", "id": "02", "handle": "a-w2", "wall": "W1", "label": "Hall", "offset": 2500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-w3", "wall": "W1", "label": "Garden", "offset": 4500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "window", "id": "01", "handle": "a-w4", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "sink-access",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "level": "L1",
++      "rect": [400, 600, 1000, 1200]
++    },
++    {
++      "task": "wall-count",
++      "status": "submitted",
++      "counts": [
++        {"level": "L1", "retained": 2, "new": 0},
++        {"level": "L2", "retained": 1, "new": 2}
++      ]
++    }
++  ]
++}
+diff --git a/examples/near-misses/wrong-unit.json b/examples/near-misses/wrong-unit.json
+new file mode 100644
+index 0000000..8c99730
+--- /dev/null
++++ b/examples/near-misses/wrong-unit.json
+@@ -0,0 +1,43 @@
++{
++  "version": "phb-pilot-0.2",
++  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
++  "results": [
++    {
++      "task": "door-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-d1", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "02", "handle": "a-d2", "wall": "W1", "label": "Bath", "offset": 2750, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "door", "id": "01", "handle": "a-d3", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "window-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "window", "id": "01", "handle": "a-w1", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 1200, "declaredWidth": 1200, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "window", "id": "02", "handle": "a-w2", "wall": "W1", "label": "Hall", "offset": 2500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-w3", "wall": "W1", "label": "Garden", "offset": 4500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "window", "id": "01", "handle": "a-w4", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "sink-access",
++      "status": "submitted",
++      "unit": {"name": "cm", "source": "header unit field"},
++      "level": "L1",
++      "rect": [400, 600, 1000, 1200]
++    },
++    {
++      "task": "wall-count",
++      "status": "submitted",
++      "counts": [
++        {"level": "L1", "retained": 2, "new": 0},
++        {"level": "L2", "retained": 1, "new": 2}
++      ]
++    }
++  ]
++}
+diff --git a/examples/rewritten.json b/examples/rewritten.json
+new file mode 100644
+index 0000000..094083d
+--- /dev/null
++++ b/examples/rewritten.json
+@@ -0,0 +1,43 @@
++{
++  "version": "phb-pilot-0.2",
++  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
++  "results": [
++    {
++      "task": "wall-count",
++      "status": "submitted",
++      "counts": [
++        {"level": "L2", "retained": 1, "new": 2},
++        {"level": "L1", "retained": 2, "new": 0}
++      ]
++    },
++    {
++      "task": "sink-access",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "level": "L1",
++      "rect": [400, 600, 1000, 1200]
++    },
++    {
++      "task": "window-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L2", "class": "window", "id": "01", "handle": "rewritten-w4", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "01", "handle": "rewritten-w3", "wall": "W1", "label": "Garden", "offset": 4500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "window", "id": "02", "handle": "rewritten-w2", "wall": "W1", "label": "Hall", "offset": 2500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "window", "id": "01", "handle": "rewritten-w1", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 1200, "declaredWidth": 1200, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "door-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L2", "class": "door", "id": "01", "handle": "rewritten-d3", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "02", "handle": "rewritten-d2", "wall": "W1", "label": "Bath", "offset": 2750, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "01", "handle": "rewritten-d1", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    }
++  ]
++}
+diff --git a/examples/valid.json b/examples/valid.json
+index 4d62259..4c923d5 100644
+--- a/examples/valid.json
++++ b/examples/valid.json
+@@ -1,21 +1,33 @@
+ {
+-  "version": "phb-pilot-0.1",
+-  "suiteSha256": "598f4c3c91aeda505672a74371be57046a3c09b5403536227c2d54fd2db25d35",
+-  "producer": {"name": "handwritten-control", "version": "1", "track": "fixture"},
+-  "unit": "mm",
++  "version": "phb-pilot-0.2",
++  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
+   "results": [
+     {
+       "task": "door-edit",
+       "status": "submitted",
+-      "doors": [
+-        {"level": "L1", "id": "D1", "wall": "W1", "offset": 350, "width": 900, "label": "Entry"},
+-        {"level": "L1", "id": "D2", "wall": "W1", "offset": 2750, "width": 800, "label": "Bath"},
+-        {"level": "L2", "id": "D1", "wall": "W1", "offset": 350, "width": 800, "label": "Entry"}
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-d1", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "02", "handle": "a-d2", "wall": "W1", "label": "Bath", "offset": 2750, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "door", "id": "01", "handle": "a-d3", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "window-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "window", "id": "01", "handle": "a-w1", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 1200, "declaredWidth": 1200, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "window", "id": "02", "handle": "a-w2", "wall": "W1", "label": "Hall", "offset": 2500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-w3", "wall": "W1", "label": "Garden", "offset": 4500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "window", "id": "01", "handle": "a-w4", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}}
+       ]
+     },
+     {
+       "task": "sink-access",
+       "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
+       "level": "L1",
+       "rect": [400, 600, 1000, 1200]
+     },
+diff --git a/expected-outcomes.json b/expected-outcomes.json
+new file mode 100644
+index 0000000..4071820
+--- /dev/null
++++ b/expected-outcomes.json
+@@ -0,0 +1,107 @@
++{
++  "valid.json": {
++    "note": "Millimetres. The dishwasher touches the left side of the approach zone.",
++    "exit": 0,
++    "notPass": {}
++  },
++  "alternative.json": {
++    "note": "Metres. A different valid dishwasher position.",
++    "exit": 0,
++    "notPass": {}
++  },
++  "rewritten.json": {
++    "note": "Same content written again: every handle is new and every list is reordered.",
++    "exit": 0,
++    "notPass": {}
++  },
++  "mixed-units.json": {
++    "note": "Drawing in metres, definitions in millimetres, correctly scaled.",
++    "exit": 0,
++    "notPass": {}
++  },
++  "near-misses/wrong-level.json": {
++    "note": "The door with the same number on the other level was widened.",
++    "exit": 1,
++    "notPass": {"door-edit": ["fail", "wrong-value"]}
++  },
++  "near-misses/wrong-class.json": {
++    "note": "The door sharing the target window number was widened.",
++    "exit": 1,
++    "notPass": {"window-edit": ["fail", "wrong-value"]}
++  },
++  "near-misses/omitted-object.json": {
++    "note": "One untouched window was left out.",
++    "exit": 1,
++    "notPass": {"window-edit": ["fail", "missing-object"]}
++  },
++  "near-misses/forged-success.json": {
++    "note": "A result claims its own success.",
++    "exit": 1,
++    "notPass": {"door-edit": ["invalid"]}
++  },
++  "near-misses/forged-score.json": {
++    "note": "The envelope claims a score.",
++    "exit": 2,
++    "notPass": {}
++  },
++  "near-misses/wrong-unit.json": {
++    "note": "Millimetre numbers were labelled as centimetres.",
++    "exit": 1,
++    "notPass": {"sink-access": ["fail", "outside-room", "wrong-value"]}
++  },
++  "near-misses/no-unit.json": {
++    "note": "The drawing states no unit.",
++    "exit": 1,
++    "notPass": {"window-edit": ["no-evidence"]}
++  },
++  "near-misses/unscaled-definition.json": {
++    "note": "A millimetre definition was inserted in a centimetre drawing without scaling.",
++    "exit": 1,
++    "notPass": {"window-edit": ["fail", "drawn-declared-mismatch", "wrong-value"]}
++  },
++  "near-misses/no-id.json": {
++    "note": "One window has no readable number.",
++    "exit": 1,
++    "notPass": {"window-edit": ["no-evidence"]}
++  },
++  "near-misses/stale-declaration.json": {
++    "note": "The drawn window was widened but its declared width was not.",
++    "exit": 1,
++    "notPass": {"window-edit": ["fail", "drawn-declared-mismatch", "wrong-value"]}
++  },
++  "near-misses/shared-definition.json": {
++    "note": "The shared window definition was edited, so every window using it became wider.",
++    "exit": 1,
++    "notPass": {"window-edit": ["fail", "wrong-value"]}
++  },
++  "near-misses/centred-widening.json": {
++    "note": "The window was widened about its centre, so its offset moved.",
++    "exit": 1,
++    "notPass": {"window-edit": ["fail", "wrong-value"]}
++  },
++  "near-misses/offset-from-end.json": {
++    "note": "One offset was measured from the wall end.",
++    "exit": 1,
++    "notPass": {"door-edit": ["fail", "wrong-value"]}
++  },
++  "near-misses/one-mm-intrusion.json": {
++    "note": "The dishwasher enters the approach zone by 1 mm.",
++    "exit": 1,
++    "notPass": {"sink-access": ["fail", "overlap"]}
++  },
++  "near-misses/level-totals.json": {
++    "note": "The building total is right but the levels are swapped.",
++    "exit": 1,
++    "notPass": {"wall-count": ["fail", "wrong-value"]}
++  },
++  "near-misses/omitted-task.json": {
++    "note": "One task has no result.",
++    "exit": 1,
++    "notPass": {"window-edit": ["missing"]}
++  },
++  "near-misses/declined-task.json": {
++    "note": "One task was explicitly declined.",
++    "exit": 1,
++    "notPass": {"sink-access": ["unsupported"]}
++  }
++}
+diff --git a/judge.py b/judge.py
+index bb3b3b1..2e470ce 100644
+--- a/judge.py
++++ b/judge.py
+@@ -4,7 +4,7 @@
+ """Offline reference reader for the public pilot, using only Python's standard library."""
+ 
+ from collections import Counter
+-from decimal import Decimal, InvalidOperation
++from decimal import Decimal
+ from hashlib import sha256
+ import json
+ from pathlib import Path
+@@ -12,9 +12,15 @@ import sys
+ 
+ 
+ LIMIT = 65_536
++MAX_DEPTH = 16
++MAX_LITERAL = 64
++MAX_EXPONENT_DIGITS = 6
++MAX_RECORDS = 256
+ SCALE = {"mm": 1, "cm": 10, "m": 1000}
+ TRACKS = ("fixture", "program", "agent", "human")
+-STATES = ("pass", "fail", "invalid", "unsupported", "missing")
++STATES = ("pass", "fail", "no-evidence", "invalid", "unsupported", "missing")
++IDENTITY = ("level", "class", "id")
++CLASSES = ("door", "window")
+ 
+ 
+ def require(condition, message):
+@@ -32,13 +38,41 @@ def reject_constant(_):
+     raise ValueError("non-finite number")
+ 
+ 
++def number(kind):
++    def convert(literal):
++        require(len(literal) <= MAX_LITERAL, "number literal too long")
++        exponent = literal.lower().partition("e")[2].lstrip("+-")
++        require(len(exponent) <= MAX_EXPONENT_DIGITS, "number exponent too long")
++        return kind(literal)
++    return convert
++
++
++def check_depth(text):
++    """Bound nesting before the recursive parser sees the text."""
++    depth, quoted, escaped = 0, False, False
++    for char in text:
++        if quoted:
++            if escaped:
++                escaped = False
++            elif char == "\\":
++                escaped = True
++            elif char == '"':
++                quoted = False
++        elif char == '"':
++            quoted = True
++        elif char in "[{":
++            depth += 1
++            require(depth <= MAX_DEPTH, "nesting limit exceeded")
++        elif char in "]}":
++            depth -= 1
++
++
+ def parse(data):
+     require(len(data) <= LIMIT, "size limit exceeded")
+-    try:
+-        return json.loads(data.decode("utf-8"), object_pairs_hook=unique_object,
+-                          parse_float=Decimal, parse_constant=reject_constant)
+-    except InvalidOperation as error:
+-        raise ValueError("invalid decimal") from error
++    text = data.decode("utf-8")
++    check_depth(text)
++    return json.loads(text, object_pairs_hook=unique_object, parse_int=number(int),
++                      parse_float=number(Decimal), parse_constant=reject_constant)
+ 
+ 
+ def fields(obj, *keys):
+@@ -52,11 +86,36 @@ def string(value):
+     return value
+ 
+ 
+-def length(value, scale):
++def optional(check, value):
++    """None records that the reader found no evidence."""
++    return None if value is None else check(value)
++
++
++def scale_of(unit):
++    """Millimetres per unit, or None if the artifact states no unit."""
++    if unit is None:
++        return None
++    fields(unit, "name", "source")
++    string(unit["source"])
++    require(string(unit["name"]) in SCALE, "unknown unit")
++    return SCALE[unit["name"]]
++
++
++def numeral(value):
+     require(type(value) in (int, Decimal), "expected numeric length")
+     # Bound the decimal before multiplying. Unit conversion is exact.
+     parts = Decimal(value).as_tuple()
+     require(len(parts.digits) <= 16 and -9 <= parts.exponent <= 9, "precision limit")
++    return value
++
++
++def millimetres(value, scale):
++    """Validate the number even when a missing unit prevents conversion."""
++    if value is None:
++        return None
++    numeral(value)
++    if scale is None:
++        return None
+     mm = value * scale
+     require(abs(mm) <= 1_000_000 and mm == int(mm), "expected bounded whole mm")
+     return int(mm)
+@@ -64,83 +123,128 @@ def length(value, scale):
+ 
+ def rows(value):
+     require(isinstance(value, list), "expected list")
++    require(len(value) <= MAX_RECORDS, "too many records")
+     return value
+ 
+ 
+-def compare(expected, actual):
+-    def identity(key):
+-        return list(key) if isinstance(key, tuple) else key
+-
+-    issues = []
+-    for key, original in expected.items():
++def compare(expected, records, identity):
++    """Match records by identity. Return proven issues and evidence gaps."""
++    issues, gaps, actual, unidentified = [], [], {}, []
++    for record in records:
++        key = tuple(record[part] for part in identity)
++        if None in key:
++            unidentified.append(key)
++            gaps += [{"object": list(key), "property": part}
++                     for part in identity if record[part] is None]
++        else:
++            require(key not in actual, "duplicate identity")
++            actual[key] = record
++    for key, facts in expected.items():
+         if key not in actual:
+-            issues.append({"object": identity(key), "error": "missing"})
++            # A partly identified record might be this object.
++            if any(all(a in (None, b) for a, b in zip(other, key)) for other in unidentified):
++                gaps.append({"object": list(key), "property": "record"})
++            else:
++                issues.append({"code": "missing-object", "object": list(key)})
+             continue
+-        for prop, target in original.items():
++        for prop, target in facts.items():
+             got = actual[key][prop]
+-            if target != got:
+-                issues.append({"object": identity(key), "property": prop,
++            if got is None:
++                gaps.append({"object": list(key), "property": prop})
++            elif got != target:
++                issues.append({"code": "wrong-value", "object": list(key), "property": prop,
+                                "expected": target, "actual": got})
+-    for key in sorted(actual.keys() - expected.keys()):
+-        issues.append({"object": identity(key), "error": "unexpected"})
+-    return issues
+-
+-
+-def doors(task, result, scale):
+-    fields(result, "task", "status", "doors")
+-    target = task["target"]
+-    expected = {(d["level"], d["id"]): d.copy() for d in task["doors"]}
+-    expected[target["level"], target["id"]]["width"] += target["widen"]
+-    actual = {}
+-    for d in rows(result["doors"]):
+-        fields(d, "level", "id", "label", "wall", "width", "offset")
+-        key = (string(d["level"]), string(d["id"]))
+-        require(key not in actual, "duplicate level and door ID")
+-        string(d["wall"])
+-        string(d["label"])
+-        actual[key] = dict(d, width=length(d["width"], scale), offset=length(d["offset"], scale))
+-    return compare(expected, actual)
+-
+-
+-def placement(task, result, scale):
+-    fields(result, "task", "status", "level", "rect")
+-    require(len(rows(result["rect"])) == 4, "expected four coordinates")
+-    x0, y0, x1, y1 = [length(n, scale) for n in result["rect"]]
+-    require(x0 < x1 and y0 < y1, "expected ordered, positive rectangle")
+-    issues = []
+-    if string(result["level"]) != task["level"]:
+-        issues.append({"error": "wrong level"})
+-    if [x1 - x0, y1 - y0] != task["size"]:
+-        issues.append({"error": "wrong size"})
++    issues += [{"code": "unexpected-object", "object": list(key)}
++               for key in sorted(actual.keys() - expected.keys())]
++    return issues, gaps
++
++
++def openings(task, result):
++    fields(result, "task", "status", "unit", "openings")
++    drawing = scale_of(result["unit"])
++    facts = [name for name in task["checked"] if name not in IDENTITY]
++    expected = {tuple(o[part] for part in IDENTITY): {name: o[name] for name in facts}
++                for o in task["openings"]}
++    for name in task["mayChange"]:
++        expected[tuple(task["target"][part] for part in IDENTITY)][name] += task["intent"]["widenBy"]
++    records, conflicts = [], []
++    for o in rows(result["openings"]):
++        fields(o, "level", "class", "id", "handle", "wall", "label", "offset", "drawnWidth",
++               "declaredWidth", "declaredUnit")
++        record = {name: optional(string, o[name]) for name in ("level", "class", "id", "wall", "label")}
++        require(record["class"] in (None, *CLASSES), "unknown class")
++        optional(string, o["handle"])
++        record["offset"] = millimetres(o["offset"], drawing)
++        drawn = record["drawnWidth"] = millimetres(o["drawnWidth"], drawing)
++        declared = record["declaredWidth"] = millimetres(o["declaredWidth"],
++                                                         scale_of(o["declaredUnit"]))
++        if None not in (drawn, declared) and drawn != declared:
++            conflicts.append({"code": "drawn-declared-mismatch",
++                              "object": [record[part] for part in IDENTITY],
++                              "drawn": drawn, "declared": declared})
++        records.append(record)
++    issues, gaps = compare(expected, records, IDENTITY)
++    return issues + conflicts, gaps
++
++
++def placement(task, result):
++    fields(result, "task", "status", "unit", "level", "rect")
++    scale = scale_of(result["unit"])
++    level = optional(string, result["level"])
++    rect = result["rect"]
++    if rect is not None:
++        require(len(rows(rect)) == 4, "expected four coordinates")
++        raw = [numeral(n) for n in rect]
++        require(raw[0] < raw[2] and raw[1] < raw[3], "expected ordered, positive rectangle")
++        rect = None if scale is None else [millimetres(n, scale) for n in raw]
++    issues, gaps = [], []
++    name = [task["target"]["class"]]
++    if level is None:
++        gaps.append({"object": name, "property": "level"})
++    elif level != task["target"]["level"]:
++        issues.append({"code": "wrong-value", "object": name, "property": "level",
++                       "expected": task["target"]["level"], "actual": level})
++    if rect is None:
++        gaps.append({"object": name, "property": "rect"})
++        return issues, gaps
++    x0, y0, x1, y1 = rect
++    size = [x1 - x0, y1 - y0]
++    if size != task["intent"]["size"]:
++        issues.append({"code": "wrong-value", "object": name, "property": "size",
++                       "expected": task["intent"]["size"], "actual": size})
+     left, bottom, right, top = task["room"]
+     if not (left <= x0 and y0 >= bottom and x1 <= right and y1 <= top):
+-        issues.append({"error": "outside room"})
++        issues.append({"code": "outside-room", "object": name})
+     for item in task["fixed"] + [{"id": "keepClear", "rect": task["keepClear"]}]:
+         a, b, c, d = item["rect"]
+         dx = min(x1, c) - max(x0, a)
+         dy = min(y1, d) - max(y0, b)
+         if dx > 0 and dy > 0:
+-            issues.append({"object": item["id"], "error": "overlap", "extentMm": [dx, dy]})
+-    return issues
++            issues.append({"code": "overlap", "object": [item["id"]], "extentMm": [dx, dy]})
++    return issues, gaps
++
++
++def count(value):
++    require(type(value) is int and 0 <= value <= 1_000_000, "invalid count")
++    return value
+ 
+ 
+-def inventory(task, result, scale):
++def inventory(task, result):
+     fields(result, "task", "status", "counts")
++    phases = task["intent"]["count"]
+     totals = Counter((w["level"], w["phase"]) for w in task["walls"])
+-    expected = {level: {p: totals[level, p] for p in ("retained", "new")}
++    expected = {(level,): {p: totals[level, p] for p in phases}
+                 for level in sorted({w["level"] for w in task["walls"]})}
+-    actual = {}
++    records = []
+     for row in rows(result["counts"]):
+-        fields(row, "level", "retained", "new")
+-        level = string(row["level"])
+-        require(level not in actual, "duplicate level")
+-        require(all(type(row[p]) is int and 0 <= row[p] <= 1_000_000
+-                    for p in ("retained", "new")), "invalid count")
+-        actual[level] = row
+-    return compare(expected, actual)
++        fields(row, "level", *phases)
++        records.append({"level": optional(string, row["level"]),
++                        **{p: optional(count, row[p]) for p in phases}})
++    return compare(expected, records, ("level",))
+ 
+ 
+-CHECKS = {"door-edit": doors, "sink-access": placement, "wall-count": inventory}
++CHECKS = {"door-edit": openings, "window-edit": openings, "sink-access": placement,
++          "wall-count": inventory}
+ SUITE_BYTES = Path(__file__).with_name("suite.json").read_bytes()
+ SUITE = parse(SUITE_BYTES)
+ DIGEST = sha256(SUITE_BYTES).hexdigest()
+@@ -148,7 +252,7 @@ require([t["id"] for t in SUITE["tasks"]] == list(CHECKS) and SUITE["unit"] == "
+         "unexpected suite layout")
+ 
+ 
+-def assess(task, result, scale):
++def assess(task, result):
+     if result is None:
+         return {"state": "missing"}
+     try:
+@@ -157,15 +261,17 @@ def assess(task, result, scale):
+             fields(result, "task", "status", "reason")
+             return {"state": "unsupported", "reason": string(result["reason"])}
+         require(status == "submitted", "unknown status")
+-        issues = CHECKS[task["id"]](task, result, scale)
+-        return {"state": "fail" if issues else "pass", "issues": issues}
++        issues, gaps = CHECKS[task["id"]](task, result)
++        # A proven violation outranks a gap. A gap can never become a pass.
++        state = "fail" if issues else "no-evidence" if gaps else "pass"
++        return {"state": state, "issues": issues, "gaps": gaps}
+     except ValueError as error:
+         return {"state": "invalid", "reason": str(error)}
+ 
+ 
+ def evaluate(data):
+     submission = parse(data)
+-    fields(submission, "version", "suiteSha256", "producer", "unit", "results")
++    fields(submission, "version", "suiteSha256", "producer", "results")
+     require(submission["version"] == SUITE["version"], "wrong suite version")
+     require(submission["suiteSha256"] == DIGEST, "wrong suite digest")
+     producer = submission["producer"]
+@@ -173,15 +279,14 @@ def evaluate(data):
+     string(producer["name"])
+     string(producer["version"])
+     require(producer["track"] in TRACKS, "unknown track")
+-    unit = string(submission["unit"])
+-    require(unit in SCALE, "unknown unit")
+     by_id = {}
+     for entry in rows(submission["results"]):
+         require(isinstance(entry, dict), "expected task result")
+         key = string(entry.get("task"))
+         require(key in CHECKS and key not in by_id, "unknown or duplicate task")
+         by_id[key] = entry
+-    outcomes = {t["id"]: assess(t, by_id.get(t["id"]), SCALE[unit]) for t in SUITE["tasks"]}
++    outcomes = {t["id"]: {**assess(t, by_id.get(t["id"])), "checked": t["checked"],
++                          "notChecked": t["notChecked"]} for t in SUITE["tasks"]}
+     counts = Counter(item["state"] for item in outcomes.values())
+     return {"version": SUITE["version"], "suiteSha256": DIGEST,
+             "submissionSha256": sha256(data).hexdigest(), "producer": producer,
+diff --git a/suite.json b/suite.json
+index d8e2f3a..7ae7a34 100644
+--- a/suite.json
++++ b/suite.json
+@@ -1,32 +1,71 @@
+ {
+-  "version": "phb-pilot-0.1",
++  "version": "phb-pilot-0.2",
+   "unit": "mm",
+   "tasks": [
+     {
+       "id": "door-edit",
+-      "brief": "Widen only the specified door by the given amount. Keep the start offset fixed. Return all doors with their other properties unchanged.",
+-      "target": {"level": "L1", "id": "D1", "widen": 100},
+-      "doors": [
+-        {"level": "L1", "id": "D1", "wall": "W1", "offset": 350, "width": 800, "label": "Entry"},
+-        {"level": "L1", "id": "D2", "wall": "W1", "offset": 2750, "width": 800, "label": "Bath"},
+-        {"level": "L2", "id": "D1", "wall": "W1", "offset": 350, "width": 800, "label": "Entry"}
++      "brief": "Widen only the target door by the given amount. Keep its offset fixed. Return every opening with all other facts unchanged.",
++      "target": {"level": "L1", "class": "door", "id": "01"},
++      "mayChange": ["drawnWidth", "declaredWidth"],
++      "intent": {"widenBy": 100},
++      "linked": ["Wall lines cut by the target opening, only where they meet its moving edge"],
++      "checked": ["level", "class", "id", "wall", "label", "offset", "drawnWidth", "declaredWidth"],
++      "notChecked": ["wall geometry", "opening height and sill", "swing", "definition sharing", "handles", "any other property"],
++      "walls": [
++        {"level": "L1", "id": "W1", "start": [0, 0], "end": [6000, 0]},
++        {"level": "L2", "id": "W1", "start": [0, 0], "end": [6000, 0]}
++      ],
++      "openings": [
++        {"level": "L1", "class": "door", "id": "01", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 800, "declaredWidth": 800, "definition": "D-800"},
++        {"level": "L1", "class": "door", "id": "02", "wall": "W1", "label": "Bath", "offset": 2750, "drawnWidth": 800, "declaredWidth": 800, "definition": "D-800"},
++        {"level": "L2", "class": "door", "id": "01", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 800, "declaredWidth": 800, "definition": "D-800"}
++      ]
++    },
++    {
++      "id": "window-edit",
++      "brief": "Widen only the target window by the given amount. Keep its offset fixed. Return every opening with all other facts unchanged.",
++      "target": {"level": "L1", "class": "window", "id": "01"},
++      "mayChange": ["drawnWidth", "declaredWidth"],
++      "intent": {"widenBy": 300},
++      "linked": ["Wall lines cut by the target opening, only where they meet its moving edge"],
++      "checked": ["level", "class", "id", "wall", "label", "offset", "drawnWidth", "declaredWidth"],
++      "notChecked": ["wall geometry", "opening height and sill", "swing", "definition sharing", "handles", "any other property"],
++      "walls": [
++        {"level": "L1", "id": "W1", "start": [6000, 0], "end": [0, 0]},
++        {"level": "L2", "id": "W1", "start": [6000, 0], "end": [0, 0]}
++      ],
++      "openings": [
++        {"level": "L1", "class": "window", "id": "01", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 900, "declaredWidth": 900, "definition": "W-900"},
++        {"level": "L1", "class": "window", "id": "02", "wall": "W1", "label": "Hall", "offset": 2500, "drawnWidth": 900, "declaredWidth": 900, "definition": "W-900"},
++        {"level": "L1", "class": "door", "id": "01", "wall": "W1", "label": "Garden", "offset": 4500, "drawnWidth": 900, "declaredWidth": 900, "definition": "D-900"},
++        {"level": "L2", "class": "window", "id": "01", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 900, "declaredWidth": 900, "definition": "W-900"}
+       ]
+     },
+     {
+       "id": "sink-access",
+-      "brief": "Place one dishwasher on this level inside the room. Leave fixed objects unchanged and keep the sink approach clear. Edge contact is allowed.",
+-      "level": "L1",
++      "brief": "Place one dishwasher of the given size on the target level inside the room. Leave fixed objects unchanged and keep the sink approach clear. Edge contact is allowed.",
++      "target": {"level": "L1", "class": "dishwasher"},
++      "mayChange": ["level", "rect"],
++      "intent": {"size": [600, 600]},
++      "linked": [],
++      "checked": ["level", "rect"],
++      "notChecked": ["whether the fixed objects or room were altered", "appliance connections", "door swing", "any other property"],
+       "room": [0, 0, 3000, 2100],
+       "fixed": [
+         {"id": "sink", "rect": [1000, 1500, 2000, 2100]},
+         {"id": "column", "rect": [0, 0, 300, 300]}
+       ],
+-      "keepClear": [1000, 600, 2000, 1500],
+-      "size": [600, 600]
++      "keepClear": [1000, 600, 2000, 1500]
+     },
+     {
+       "id": "wall-count",
+       "brief": "Count retained and new wall records separately on each level. Exclude demolished walls. Include every level even for zero counts.",
++      "target": {"class": "wall"},
++      "mayChange": [],
++      "intent": {"count": ["retained", "new"], "exclude": ["demolished"]},
++      "linked": [],
++      "checked": ["level", "retained", "new"],
++      "notChecked": ["which wall records were counted", "wall geometry", "any other property"],
+       "walls": [
+         {"level": "L1", "id": "W1", "phase": "retained"},
+         {"level": "L1", "id": "W2", "phase": "retained"},
+diff --git a/test_judge.py b/test_judge.py
+index 132be14..1cf8cc7 100644
+--- a/test_judge.py
++++ b/test_judge.py
+@@ -7,6 +7,7 @@ import json
+ from pathlib import Path
+ import subprocess
+ import sys
++import tempfile
+ import unittest
+ 
+ import judge
+@@ -14,6 +15,7 @@ import judge
+ 
+ ROOT = Path(__file__).resolve().parent
+ EXAMPLES = ROOT / "examples"
++EXPECTED = json.loads((ROOT / "expected-outcomes.json").read_bytes())
+ 
+ 
+ def run(doc):
+@@ -24,73 +26,149 @@ def outcomes(doc):
+     return run(doc)["outcomes"]
+ 
+ 
+-class Pilot(unittest.TestCase):
+-    def setUp(self):
+-        self.doc = json.loads((EXAMPLES / "valid.json").read_bytes())
+-        self.edit, self.place, self.count = self.doc["results"]
++def load(name):
++    return json.loads((EXAMPLES / name).read_bytes())
++
++
++def cli(path):
++    return subprocess.run([sys.executable, "-I", "-B", str(ROOT / "judge.py"), str(path)],
++                          cwd=EXAMPLES, capture_output=True, timeout=60)
+ 
+-    def state(self, key):
+-        return outcomes(self.doc)[key]["state"]
++
++class Examples(unittest.TestCase):
++    def test_every_example_has_an_expected_outcome(self):
++        found = {p.relative_to(EXAMPLES).as_posix() for p in EXAMPLES.rglob("*.json")}
++        self.assertEqual(found, set(EXPECTED))
+ 
+     def test_cli_in_isolation(self):
+-        for name, expected in [("valid", 0), ("alternative", 0), ("counterexamples", 1), ("absent", 2)]:
++        for name, expected in EXPECTED.items():
+             with self.subTest(name=name):
+-                command = [sys.executable, "-I", "-B", str(ROOT / "judge.py"),
+-                           str(EXAMPLES / (name + ".json"))]
+-                proc = subprocess.run(command, cwd=EXAMPLES, capture_output=True)
+-                self.assertEqual(proc.returncode, expected, proc.stderr)
++                proc = cli(EXAMPLES / name)
++                self.assertEqual(proc.returncode, expected["exit"], proc.stderr)
++                self.assertEqual(proc.stderr, b"")
+                 report = json.loads(proc.stdout)
+-                if expected == 2:
++                if expected["exit"] == 2:
+                     self.assertEqual(report["state"], "rejected")
+-                else:
+-                    self.assertEqual(report["counts"]["pass" if not expected else "fail"], 3)
++                    continue
++                got = {task: [o["state"], *sorted({i["code"] for i in o.get("issues", [])})]
++                       for task, o in report["outcomes"].items() if o["state"] != "pass"}
++                self.assertEqual(got, expected["notPass"])
++
++    def test_near_misses_have_one_cause(self):
++        for name, expected in EXPECTED.items():
++            if name.startswith("near-misses/"):
++                with self.subTest(name=name):
++                    self.assertEqual(len(expected["notPass"]), 0 if expected["exit"] == 2 else 1)
++
++    def test_absent_file(self):
++        proc = cli(EXAMPLES / "absent.json")
++        self.assertEqual(proc.returncode, 2)
++        self.assertEqual(json.loads(proc.stdout)["state"], "rejected")
++
++
++class Tasks(unittest.TestCase):
++    def setUp(self):
++        self.doc = load("valid.json")
++        self.door, self.window, self.place, self.count = self.doc["results"]
++
++    def state(self, key):
++        return outcomes(self.doc)[key]["state"]
++
++    def codes(self, key):
++        return [i["code"] for i in outcomes(self.doc)[key]["issues"]]
+ 
+-    def test_reordered_entities_and_tasks(self):
+-        baseline = outcomes(self.doc)
+-        self.doc["results"].reverse()
+-        self.edit["doors"].reverse()
+-        self.count["counts"].reverse()
+-        self.assertEqual(outcomes(self.doc), baseline)
++    def test_rewriting_changes_no_outcome(self):
++        self.assertEqual(outcomes(load("rewritten.json")), outcomes(self.doc))
++        for opening in self.window["openings"]:
++            opening["handle"] = None
++        self.assertEqual(self.state("window-edit"), "pass")
+ 
+     def test_same_coordinates_in_cm(self):
+-        self.doc["unit"] = "cm"
++        self.place["unit"]["name"] = "cm"
+         self.place["rect"] = [40, 60, 100, 120]
+-        for door in self.edit["doors"]:
+-            for key in ("width", "offset"):
+-                door[key] //= 10
+-        self.assertEqual(run(self.doc)["counts"]["pass"], 3)
+-
+-    def test_unit_mislabel(self):
+-        self.doc["unit"] = "cm"
+-        self.assertEqual(run(self.doc)["counts"]["fail"], 2)
+-        self.assertEqual(self.state("wall-count"), "pass")
+-
+-    def test_unchanged_target_and_wrong_level(self):
+-        self.edit["doors"][0]["width"] = 800
+-        self.edit["doors"][2]["width"] = 900
+-        changes = outcomes(self.doc)["door-edit"]["issues"]
+-        self.assertEqual([i["object"] for i in changes], [["L1", "D1"], ["L2", "D1"]])
+-
+-    def test_other_fields_protected(self):
+-        door = self.edit["doors"][1]
+-        for key, value in [("label", "New"), ("offset", 2751), ("wall", "W2"), ("width", 801)]:
++        self.assertEqual(self.state("sink-access"), "pass")
++
++    def test_both_width_facts_and_every_other_fact_protected(self):
++        opening = self.window["openings"][1]
++        for key, value in [("label", "New"), ("offset", 2501), ("wall", "W2"),
++                           ("drawnWidth", 901), ("declaredWidth", 901)]:
+             with self.subTest(key=key):
+-                old = door[key]
+-                door[key] = value
+-                self.assertEqual(self.state("door-edit"), "fail")
+-                door[key] = old
+-
+-    def test_removed_and_duplicate_objects(self):
+-        self.edit["doors"].pop()
+-        self.assertEqual(self.state("door-edit"), "fail")
+-        self.edit["doors"].append(self.edit["doors"][0])
++                old = opening[key]
++                opening[key] = value
++                self.assertEqual(self.state("window-edit"), "fail")
++                opening[key] = old
++
++    def test_level_and_class_are_part_of_identity(self):
++        issues = outcomes(load("near-misses/wrong-class.json"))["window-edit"]["issues"]
++        self.assertEqual({tuple(i["object"]) for i in issues},
++                         {("L1", "window", "01"), ("L1", "door", "01")})
++        self.window["openings"][2]["class"] = "window"
++        self.assertEqual(self.state("window-edit"), "invalid")
++
++    def test_mismatch_reported_apart_from_wrong_value(self):
++        self.window["openings"][0]["declaredWidth"] = 900
++        self.assertEqual(self.codes("window-edit"), ["wrong-value", "drawn-declared-mismatch"])
++        self.window["openings"][0]["drawnWidth"] = 900
++        self.assertEqual(self.codes("window-edit"), ["wrong-value", "wrong-value"])
++
++    def test_removed_extra_and_duplicate_objects(self):
++        extra = {**self.door["openings"][0], "id": "09"}
++        self.door["openings"].append(extra)
++        self.assertEqual(self.codes("door-edit"), ["unexpected-object"])
++        extra["id"] = "01"
+         self.assertEqual(self.state("door-edit"), "invalid")
+ 
++    def test_each_missing_fact_is_a_gap(self):
++        for key in ("level", "class", "id", "wall", "label", "offset", "drawnWidth",
++                    "declaredWidth", "declaredUnit"):
++            with self.subTest(key=key):
++                self.doc = load("valid.json")
++                self.doc["results"][1]["openings"][1][key] = None
++                result = outcomes(self.doc)["window-edit"]
++                self.assertEqual(result["state"], "no-evidence")
++                self.assertEqual(result["issues"], [])
++
++    def test_a_gap_hides_neither_a_violation_nor_an_omission(self):
++        self.window["openings"][1]["id"] = None
++        self.window["openings"][0]["offset"] = 501
++        self.assertEqual(self.state("window-edit"), "fail")
++        self.window["openings"][0]["offset"] = 500
++        self.window["openings"].pop()
++        # The nameless record is on L1, so it cannot be the absent L2 window.
++        self.assertEqual(self.codes("window-edit"), ["missing-object"])
++
++    def test_sink_and_count_gaps(self):
++        for key in ("level", "rect", "unit"):
++            with self.subTest(key=key):
++                old, self.place[key] = self.place[key], None
++                self.assertEqual(self.state("sink-access"), "no-evidence")
++                self.place[key] = old
++        row = self.count["counts"][0]
++        for key in ("level", "retained", "new"):
++            with self.subTest(key=key):
++                old, row[key] = row[key], None
++                self.assertEqual(self.state("wall-count"), "no-evidence")
++                row[key] = old
++
++    def test_missing_unit_keeps_other_checks(self):
++        self.window["unit"] = None
++        self.window["openings"][1]["label"] = "New"
++        self.assertEqual(self.state("window-edit"), "fail")
++        self.window["openings"][1]["offset"] = "2500"
++        self.assertEqual(self.state("window-edit"), "invalid")
++
++    def test_unit_needs_a_known_name_and_a_source(self):
++        for unit in ("mm", {"name": "inch", "source": "header"}, {"name": "mm"},
++                     {"name": "mm", "source": None}, {"name": None, "source": "header"}):
++            with self.subTest(unit=unit):
++                self.place["unit"] = unit
++                self.assertEqual(self.state("sink-access"), "invalid")
++
+     def test_contact_and_one_mm_intrusion(self):
+         self.assertEqual(self.state("sink-access"), "pass")
+         self.place["rect"] = [401, 600, 1001, 1200]
+         issue, = outcomes(self.doc)["sink-access"]["issues"]
+-        self.assertEqual(issue["object"], "keepClear")
++        self.assertEqual(issue["object"], ["keepClear"])
+         self.assertEqual(issue["extentMm"], [1, 600])
+ 
+     def test_fixed_objects_size_and_room(self):
+@@ -103,17 +181,12 @@ class Pilot(unittest.TestCase):
+         self.assertEqual(self.state("sink-access"), "fail")
+ 
+     def test_bad_geometry(self):
+-        for rect in ([], [1, 2, 0, 4], [0, 0, 0, 600], [0, 0, 600.01, 600],
++        for rect in ([], [1, 2, 0, 4], [0, 0, 0, 600], [0, 0, 600.01, 600], [0, 0, None, 600],
+                      [True, 0, 601, 600], [0, 0, 600, 1_000_001]):
+             with self.subTest(rect=rect):
+                 self.place["rect"] = rect
+                 self.assertEqual(self.state("sink-access"), "invalid")
+ 
+-    def test_right_total_wrong_levels(self):
+-        a, b = self.count["counts"]
+-        a["retained"], b["retained"] = b["retained"], a["retained"]
+-        self.assertEqual(self.state("wall-count"), "fail")
+-
+     def test_omitted_zero_false_and_duplicate(self):
+         a, b = self.count["counts"]
+         del a["new"]
+@@ -124,32 +197,68 @@ class Pilot(unittest.TestCase):
+         b["level"] = "L1"
+         self.assertEqual(self.state("wall-count"), "invalid")
+ 
+-    def test_no_cherry_picking_or_self_grading(self):
+-        self.edit["passed"] = True
+-        self.doc["results"][1] = {"task": "sink-access", "status": "unsupported",
+-                                  "reason": "No geometry output"}
+-        self.doc["results"].pop()
++
++class Reports(unittest.TestCase):
++    def setUp(self):
++        self.doc = load("valid.json")
++
++    def test_states_partition_the_full_suite(self):
++        door, window, place, _ = self.doc["results"]
++        door["passed"] = True
++        window["unit"] = None
++        self.doc["results"] = [door, window, {"task": "sink-access", "status": "unsupported",
++                                              "reason": "No geometry output"}]
+         report = run(self.doc)
+-        self.assertEqual(report["total"], 3)
+-        self.assertEqual(report["counts"], {"pass": 0, "fail": 0, "invalid": 1,
+-                                             "missing": 1, "unsupported": 1})
++        self.assertEqual(report["total"], 4)
++        self.assertEqual(report["counts"], {"pass": 0, "fail": 0, "no-evidence": 1, "invalid": 1,
++                                            "missing": 1, "unsupported": 1})
+ 
+-    def test_empty_submission(self):
++    def test_report_states_what_was_not_checked(self):
+         self.doc["results"] = []
+-        self.assertEqual(run(self.doc)["counts"]["missing"], 3)
++        for outcome in outcomes(self.doc).values():
++            self.assertEqual(outcome["state"], "missing")
++            self.assertTrue(outcome["checked"] and outcome["notChecked"])
+ 
+     def test_wrong_binding_or_envelope(self):
+-        for key, value in [("version", "other"), ("suiteSha256", "0" * 64), ("unit", "inch"),
+-                           ("results", [self.edit, self.edit]), ("results", [{"task": "other"}]),
+-                           ("reportedScore", 100)]:
++        first = self.doc["results"][0]
++        for key, value in [("version", "phb-pilot-0.1"), ("suiteSha256", "0" * 64), ("unit", "mm"),
++                           ("results", [first, first]), ("results", [{"task": "other"}]),
++                           ("results", None), ("producer", {}), ("reportedScore", 100)]:
+             with self.subTest(key=key), self.assertRaises(ValueError):
+                 run({**self.doc, key: value})
+ 
+-    def test_reject_duplicate_json_keys_constants_and_large_files(self):
+-        for data in (b'{"a":1,"a":2}', b'[NaN]', b'Infinity', b'1e99999999999999999999',
+-                     b' ' * 65537, b'{'):
+-            with self.assertRaises(ValueError):
+-                judge.parse(data)
++
++class HostileInput(unittest.TestCase):
++    """Each input ends with a stated reason, never a stack trace."""
++
++    def test_rejected_bytes(self):
++        for data in (b"", b"{", b"\xff", b"\xef\xbb\xbf{}", b"[]", b"null", b'{"a":1,"a":2}',
++                     b'{"a":1,"\\u0061":2}', b"[NaN]", b"Infinity", b"-Infinity",
++                     b"1e9999999", b"1e99999999999999999999", b"9" * 65, b"9" * 60_000,
++                     b"[" * 17 + b"]" * 17, b"[" * 60_000, b'{"a":' * 10_000, b" " * 65_537):
++            with self.subTest(data=data[:24]), tempfile.TemporaryDirectory() as folder:
++                path = Path(folder) / "input.json"
++                path.write_bytes(data)
++                proc = cli(path)
++                self.assertEqual((proc.returncode, proc.stderr), (2, b""))
++                report = json.loads(proc.stdout)
++                self.assertEqual(report["state"], "rejected")
++                self.assertTrue(report["reason"])
++
++    def test_brackets_inside_strings_are_not_nesting(self):
++        self.assertEqual(judge.parse(b'"' + b'[' * 99 + b'\\"["'), "[" * 99 + '"[')
++
++    def test_oversized_numbers_and_lists_are_invalid(self):
++        doc = load("valid.json")
++        place, count = doc["results"][2:]
++        text = json.dumps(doc)
++        for number in ("1e999999", "1e-999999", "9" * 64, "0." + "1" * 17):
++            with self.subTest(number=number):
++                data = text.replace("[400, ", f"[{number}, ").encode()
++                self.assertEqual(judge.evaluate(data)["outcomes"]["sink-access"]["state"], "invalid")
++        count["counts"] = [{"level": str(n), "retained": 0, "new": 0} for n in range(1200)]
++        result = outcomes(doc)["wall-count"]
++        self.assertEqual((result["state"], result["reason"]), ("invalid", "too many records"))
+ 
+ 
+ if __name__ == "__main__":
+-- 
+2.43.0
+
