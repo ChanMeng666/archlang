@@ -1625,6 +1625,9 @@ function resolveBody(
         } else if (r.kind === "window") {
           // The same, for `W_HOB_UNDER_WINDOW`'s hint (plan-soundness PS2.46).
           if (e.idAuthored === true) r._idAuthored = true;
+        } else if (r.kind === "opening") {
+          // The same, for the hints of `W_OPENING_ABOVE_LINING` and `W_OPENING_ABOVE_ROOF` (RM9.281).
+          if (e.idAuthored === true) r._idAuthored = true;
         } else if (r.kind === "outdoor") {
           // The same, for `schedule outdoor`, which lists a surface with a written id or a label.
           if (e.idAuthored === true) r._idAuthored = true;

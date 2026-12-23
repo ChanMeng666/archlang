@@ -632,6 +632,81 @@ describe("frames and storeys", () => {
   });
 });
 
+describe("what the first reviews left (RM9.281)", () => {
+  /** Two mono-pitches meeting along x 3000, each `eaves` high there, with a partition centred on that line. */
+  const HALVES = (eaves: number, pitch: number, right = true) =>
+    `  roof polygon (-600,-600) (3000,-600) (3000,4600) (-600,4600) rise left pitch ${pitch} eaves ${eaves}` +
+    (right
+      ? `\n  roof polygon (3000,-600) (6600,-600) (6600,4600) (3000,4600) rise right pitch ${pitch} eaves ${eaves}`
+      : "");
+  const halves = (thickness: number, head: number, roofs: string) =>
+    plan(`${SHELL.split("\n")[0]}
+  wall id=mid partition thickness ${thickness} { (3000,-100) (3000,4100) }
+  room id=a at (-100,-100) size 3100x4200 label "A"
+  room id=b at (3000,-100) size 3100x4200 label "B"
+  door id=d1 at (3000,2000) width 900 head ${head}
+${roofs}`);
+
+  it("two roofs that share out the rooms of a door leave no junction undeclared", () => {
+    const { found, skips } = read(halves(100, 2100, HALVES(1500, 20)));
+    expect(found.map(brief)).toEqual(["roof 900/900 z 1500 at 3000,1550 +600"]);
+    expect(skips).toEqual([]);
+    expect(read(halves(100, 1500, HALVES(1500, 20)))).toEqual({ found: [], skips: [] });
+    // With one of the two missing, nothing says what stands over the other room.
+    const half = read(halves(100, 2100, HALVES(1500, 20, false)));
+    expect(half.found).toEqual([]);
+    expect(half.skips).toContain("roof-junction: A, B");
+  });
+
+  it("a gutter inside the wall's thickness is lower than both its faces", () => {
+    // 45 degrees and a 200 mm wall: 2100 at either face, 2000 on the line between them.
+    const { found, skips } = read(halves(200, 2050, HALVES(2000, 45)));
+    expect(found.map(brief)).toEqual(["roof 900/900 z 2000 at 3000,1550 +50"]);
+    expect(skips).toEqual([]);
+    expect(read(halves(200, 2000, HALVES(2000, 45)))).toEqual({ found: [], skips: [] });
+  });
+
+  it("a room with a bay past the outline is still the roof's own, and the bay's walls are not", () => {
+    // The bay runs 1000 mm out of the bottom wall. Beside it stands a room wholly under the roof.
+    const bay = (opening: string) =>
+      plan(`  height 4000
+  wall id=shell exterior thickness 200 { (-100,-100) (6100,-100) (6100,4100) (4000,4100) (4000,5100) (2000,5100) (2000,4100) (-100,4100) close }
+  wall id=mid partition thickness 100 { (4500,-100) (4500,4100) }
+  room id=main polygon (-100,-100) (4500,-100) (4500,4100) (4000,4100) (4000,5100) (2000,5100) (2000,4100) (-100,4100) label "Main"
+  room id=side at (4500,-100) size 1600x4200 label "Side"
+${opening}
+  roof polygon (-700,-700) (6700,-700) (6700,4700) (-700,4700) ridge y pitch 45 eaves 700`);
+    const { found, skips } = read(bay(top(1500, 1000, 2500)));
+    expect(found.map(brief)).toEqual(["roof 100/1000 z 2400 at 1000,-100 +100"]);
+    expect(skips).toEqual([]);
+    // The bay's own side wall runs out from under the outline: what is over it is not declared.
+    const own = read(bay("  window id=v1 at (2000,4600) width 600 sill 300 head 3500"));
+    expect(own.found).toEqual([]);
+    expect(own.skips).toContain("roof-junction: Main");
+  });
+
+  it("a collar raised under a lining steeper than the roof takes the eaves with it, and what it asks for works", () => {
+    const src = plan(
+      `${SHELL}\n${top(3000, 600, 2500)}\n  roof overhang 500 ridge y pitch 20 eaves 1500 ceiling 1000 slope 1/1 flat 1700`,
+    );
+    const hint = read(src).found[0]!.hints![1]!;
+    const [, by, flat] = /raise the roof's `eaves` by (\d+) mm or more and its `flat` to (\d+): /.exec(hint)!;
+    const raised = (more: number) =>
+      src.replace("flat 1700", `flat ${flat}`).replace("eaves 1500", `eaves ${1500 + more}`);
+    expect(read(raised(Number(by)))).toEqual({ found: [], skips: [] });
+    // The collar alone, or a millimetre less, does not compile.
+    for (const more of [0, Number(by) - 1])
+      expect(compile(raised(more)).diagnostics.map((d) => d.code)).toContain("E_ROOF_CEILING");
+  });
+
+  it("an opening's written id is quoted whatever it looks like", () => {
+    const hint = (id: string) =>
+      read(plan(`${SHELL}\n  opening ${id}at (1500,-100) width 1000 head 2100\n${GABLE}`)).found[0]!.hints![0]!;
+    expect(hint("id=opening_1 ")).toContain("on `opening_1`");
+    expect(hint("")).not.toContain("opening_1");
+  });
+});
+
 describe("the hint", () => {
   it("quotes a head that clears the warning on a plan that still compiles", () => {
     for (const [src, code] of [
