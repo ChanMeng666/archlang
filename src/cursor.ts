@@ -86,7 +86,7 @@ const floor = (out: ExprSink, f: FloorClause | undefined): void => {
  * and `level`'s `height` binding could not be renamed).
  *
  * Each handler lists every {@link Expr}-typed field the AST holds for that kind
- * (verified against `src/ast.ts`), never a subset convenient for the first caller —
+ * (`test/cursor-exhaustive.test.ts` reads them off the `Statement` type), never a subset convenient for the first caller —
  * this is also what `eachExpr`/`eachStatement`/the LSP rename walk see, so a field
  * missing here is a use `arch lsp rename` silently drops.
  *
@@ -179,8 +179,8 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
       }
       return;
     }
-    pt(out, s.at!);
-    out.push(s.size!.w, s.size!.h);
+    pt(out, s.at);
+    if (s.size) out.push(s.size.w, s.size.h);
     if (s.width !== undefined) out.push(s.width);
   },
   elevator: (s, out) => {

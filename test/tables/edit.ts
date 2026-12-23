@@ -57,6 +57,10 @@ const collar = lined + " slope 3/4 flat p - 760";
 const interpolated = lined + ' slope 3/4 flat 2236 + len("{p}")';
 export const readers = [
   ["room", "room id=b at (p,0) size 2000x2000", "room"],
+  ["room", "room id=b polygon (20000,0) (24000,0) arc (24000,4000) radius p cw (20000,4000)", "room"],
+  // The arc's room never reaches the report, so the same read still blocks the edit.
+  ["room", "if false { room id=b polygon (20000,0) (24000,0) arc (24000,4000) radius p cw (20000,4000) }", null],
+  ["room", "room id=b at (0,5000) size 4000x3000 floor boards 200x2000 origin (p,0)", "room"],
   ["wall", "wall id=b partition thickness 100 { (0,5000) (p,5000) }", "wall"],
   ["door", host + "door id=b on h at p width 900", "door"],
   ["window", host + "window id=b on h at p width 900", "window"],
