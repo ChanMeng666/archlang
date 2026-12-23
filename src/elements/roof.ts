@@ -559,7 +559,7 @@ function planesOf(
     if (flat !== undefined && !(flat >= h0 && flat < h0 + k * run))
       return diag(
         "E_ROOF_CEILING",
-        "has a `flat` collar outside the lining: it must lie above `ceiling` and below its peak",
+        "has a `flat` collar outside the lining: it must lie no lower than `ceiling` and below its peak",
         sl.flatSpan,
       );
     if (lin !== undefined) {
@@ -730,7 +730,7 @@ function sidedLining(
     if (!(inner[0] + run[0] < inner[1] - run[1]))
       return [
         "E_ROOF_CEILING",
-        "has a `flat` collar outside the lining: it must lie above `ceiling` and below its peak",
+        "has a `flat` collar outside the lining: it must lie no lower than `ceiling` and below its peak",
         sl.flatSpan,
       ];
     if (lin !== undefined && (run.some((d) => d > 0 && d < 1) || run[0] + run[1] === 0))
