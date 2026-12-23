@@ -23,6 +23,11 @@ export const RULES = [
   ["high", /^(package\.json|vitest\.config\.ts|scripts\/check-[^/]+)$/, "what CI runs and checks"],
   [
     "high",
+    /^scripts\/(direct-run\.ts|release-guard\.sh|(ci-push-range|docs-leg|playwright-flaky|release-ci-run)\.mjs)$/,
+    "generator, CI, nightly or release gate",
+  ],
+  [
+    "high",
     /^scripts\/(ci-proven|merge-train|main-red|release-ship|sync-main|sync-pr|gate-select|nearest-tests|workspaces|biome-steps)\.mjs$/,
     "merge machinery",
   ],

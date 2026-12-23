@@ -46,6 +46,19 @@ describe("scripts/risk-tier.mjs", () => {
     expect(tier(".gitleaks.toml")).toBe("high");
   });
 
+  it("rates generator, CI, nightly and release gates high by exact path", () => {
+    expect(tier("scripts/direct-run.ts")).toBe("high");
+    expect(tier("scripts/ci-push-range.mjs")).toBe("high");
+    expect(tier("scripts/release-ci-run.mjs")).toBe("high");
+    expect(tier("scripts/docs-leg.mjs")).toBe("high");
+    expect(tier("scripts/release-guard.sh")).toBe("high");
+    expect(tier("scripts/playwright-flaky.mjs")).toBe("high");
+    expect(tier("scripts/direct-run.mjs")).toBe("medium");
+    expect(tier("scripts/release-guard.sh.bak")).toBe("medium");
+    expect(tier("scripts/docs-leg-extra.mjs")).toBe("medium");
+    expect(tier("test/playwright-flaky.test.ts")).toBe("medium");
+  });
+
   it("rates the merge machinery high, but not its tests or the shard-balance table", () => {
     expect(tier("scripts/ci-proven.mjs")).toBe("high");
     expect(tier("scripts/merge-train.mjs")).toBe("high");
