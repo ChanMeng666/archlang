@@ -397,7 +397,7 @@
     {"id":"RM9.457","title":"净高图层给大量没写标签的同样房间起名太慢（#2213 余项）","status":"doing","depends":"依赖无","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-457"},
     {"id":"RM9.458","title":"改图与依赖工具的评审余项（#2204、#2212、#2215）","status":"doing","depends":"依赖无","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-458"},
     {"id":"RM9.459","title":"文档站取不到脚本的 404 会被浏览器保存一年","status":"parked","depends":"依赖 RM9.444","rulings":["RM-D403"],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-459"},
-    {"id":"RM9.460","title":"`bbox_outer` 与斜接后的墙角差半个墙厚（#2103 余项）","status":"todo","depends":"依赖 RM9.424（#2103）先合","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-460"},
+    {"id":"RM9.460","title":"`bbox_outer` 与斜接后的墙角对不上（#2103 余项）","status":"todo","depends":"依赖 RM9.424（#2103）先合","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-460"},
     {"id":"RM9.414","title":"设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii）","status":"todo","depends":"依赖无","rulings":["RM-D245","RM-D300"],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-414"},
     {"id":"RM9.386","title":"核对五个官方扩展与主仓库互用的文件并防止新增越界","status":"parked","depends":"依赖无","rulings":["RM-D389"],"topic":"3D 包独立维护的工程准备","anchor":"rm9-386"},
     {"id":"RM9.387","title":"Playground 经公开入口导出 GLB","status":"parked","depends":"依赖 RM9.386","rulings":["RM-D389"],"topic":"3D 包独立维护的工程准备","anchor":"rm9-387"},
