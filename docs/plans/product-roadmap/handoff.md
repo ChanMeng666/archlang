@@ -21,9 +21,9 @@
 
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
-| Claude 云端 | 线程数见 `cloud.md` § Usage | [RM9.440](cards.md#rm9-440)（#2195），RM9.339、RM9.341，再 [RM9.456](cards.md#rm9-456)、457。AF32 接在其后，EMB.3 等外部触发 | `src/elements/`；`src/lint/rules/` | `cloud.md` § Merging |
+| Claude 云端 | 线程数见 `cloud.md` § Usage | [RM9.440](cards.md#rm9-440)（#2195），RM9.341（#2218），再 [RM9.456](cards.md#rm9-456)–458。AF32 接在其后，EMB.3 等外部触发 | `src/elements/`；`src/lint/rules/` | `cloud.md` § Merging |
 | 本机 Claude Code（[RM-D392](rulings.md#rm-d392)） | 一个总指挥会话（[RM-D400](rulings.md#rm-d400)），另有一个审查与合并会话 | 派工与答复；合并与记录 | — | 同上 |
-| Codex 云端 | 两个执行者 | [RM9.448](cards.md#rm9-448)（RM9.440 之后） | 3D `mesh/build.ts` | 同上，不自己合并 |
+| Codex 云端 | 两个执行者 | RM9.339（#2217）→ [RM9.448](cards.md#rm9-448)（RM9.440 之后） | 3D `mesh/build.ts` | 同上，不自己合并 |
 | Grok Build | 一张小卡 | 待派 | — | 同上，不自己合并 |
 | 视觉（[RM-D330](rulings.md#rm-d330)） | 云端已停（[RM-D370](rulings.md#rm-d370)） | 3D 四卡已合，RM9.301、RM9.323 暂缓。2D 已合 10/24，[余下 14 项与候选图](cards.md#rm9-299)暂缓。 | `mesh/t0*.ts`、`materials.ts`、查看器、`src/elements/glyphs-*.ts` | 同上 |
 
@@ -71,6 +71,7 @@
 
 - 下一次发布的决定（每次一决）；放宽检查或抬体积上限（每个 PR 各问一次；只有三条路径上限按规则往下重取已由 RM-D83 交协调者，`viewBudget`、`growthBudget` 不在内）；RM1.1b 付费运行；AF9 阶段 B（RM-D70）；RM9.67 阶段 B 的 2.0 决定；登录/2FA、站点权限、新账号、条款（Marketplace 与 OpenAI 目录的发布归代理，RM-D41，新声明先交所有者；Cloudflare 见 `docs/seo.md` § 8）。
 - ADR 0036 正文仍为提案，执行见 [RM-D352](rulings.md#rm-d352)；HX.4 第二步的 `server.json` 随下一次发布经 `release:pin`；DNS、Workers 计划、`cpu_ms` 或体积上限的改动仍归所有者。
+- 等所有者：文档站 404 的缓存头（[RM9.444](cards.md#rm9-444)）。
 - 留给所有者：Claude 插件"收集或传输用户数据"开关（审核后再定）；审核员问本地 CLI 时的回答（RM-D277）。
 - 所有者已裁定这四件：[RM-D361](rulings.md#rm-d361)–[RM-D363](rulings.md#rm-d363)、[RM-D368](rulings.md#rm-d368)。
 - `rulings.md` 里标着“受托”的裁定都可由所有者一句话推翻。

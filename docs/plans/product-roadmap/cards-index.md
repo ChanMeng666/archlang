@@ -402,6 +402,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.455 | 房间锁漏掉与标签同时发生的变化（#2202 的审查） | `done` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-455) |
 | RM9.456 | `describe()` 的房间相邻计量只按楼层封顶（#2211 余项） | `todo` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-456) |
 | RM9.457 | 净高图层给大量没写标签的同样房间起名太慢（#2213 余项） | `todo` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-457) |
+| RM9.458 | 改图与依赖工具的评审余项（#2204、#2212、#2215） | `todo` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-458) |
 | RM9.414 | 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） | `todo` | 依赖无 | RM-D245 RM-D300 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-414) |
 | RM9.386 | 核对五个官方扩展与主仓库互用的文件并防止新增越界 | `parked` | 依赖无 | RM-D389 | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-386) |
 | RM9.387 | Playground 经公开入口导出 GLB | `parked` | 依赖 RM9.386 | RM-D389 | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-387) |
