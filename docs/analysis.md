@@ -702,7 +702,7 @@ coordinates with different ids stay two different shafts.
 Two fields carry it, and they sit at deliberately different levels:
 
 - **`levels[i].verticals`** — the runs drawn on *that* storey, as facts:
-  `{ id, kind, dir?, room, bbox, flight_width?, flights?, landings?, turn? }`. `room` is the
+  `{ id, kind, dir?, room, bbox, flight_width?, rail?, flights?, landings?, turn? }`. `room` is the
   room whose rectangle contains the footprint's centre (or `null`); on a block stair, the centre
   of the flight boarded on that storey. Absent when a storey draws none. A block stair's `bbox` is the union of its pieces, which holds floor that is no stair,
   so only that form adds `flights[]` (`bbox`, `run_mm`, `entry`, in climbing order), `landings[]`

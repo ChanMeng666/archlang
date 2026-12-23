@@ -155,6 +155,7 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   E_SITE_DUP: "Delete one of the blocks, or merge their fields into a single `site { … }`. The first block is the one that takes effect.",
   E_SITE_NO_STREET: "Write the field the site is for inside the block: `street north`, `south`, `east` or `west` (the direction names), a `hemisphere`, a `boundary`, a `ground`, a `datum` or a `terrain`; or delete the empty block.",
   E_STAIR_PIECES: "Check the order of the pieces and that each one ends exactly where the next begins. A landing may be wider or longer than the flights it joins.",
+  E_STAIR_RAIL: "Name one of the two long sides, or write `all` or `none`: `left` and `right` on a footprint that is square or taller than wide, `top` and `bottom` on a wider one.",
   E_STAIR_WIDTH: "Drop `width` to fill the footprint, or give a value between 0 and the footprint's short side.",
   E_STALE_SOURCE: "Re-read the file, re-apply your edit to what is there now, and pass the new hash: the `source_hash` a `--json` run of the command reports (or the `written_hash` of your own last write).",
   E_STEP_LIMIT: "Remove the inner loop or the doubling, compute the value directly, draw long outlines with fewer vertices, keep the boxes of polygon rooms apart, give a `retaining` wall's arc corners room or mark fewer such walls, or split the plan.",
