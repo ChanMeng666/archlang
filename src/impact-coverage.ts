@@ -29,7 +29,8 @@ export interface ImpactCoveragePart {
   after: ImpactStorey[];
   /** The storeys it did not read, present when there is one: nothing is known of them. */
   not_compared?: ImpactStoreys;
-  /** What it does not read on a storey it compared: an edit of these has no row. */
+  /** What it does not read on a storey it compared, as `<element>.<what>`: an edit of only these has
+   *  no row there. The words are listed in `docs/analysis.md`. */
   not_read?: string[];
 }
 
@@ -40,19 +41,26 @@ export interface ImpactCoverage {
   /** `changed`, `held`, `unknown` and `lock`. A roof or roof window has its own part. */
   elements: ImpactCoveragePart;
   /** `roofs` and `roof_windows`. On a lowest storey with one number on both sides, `changed` shows
-   *  what these do not read; `not_read` is there when a side has another storey. */
+   *  most of what these do not read, so `not_read` is longer when a side has another storey. */
   roofs: ImpactCoveragePart;
   totals: ImpactCoveragePart;
-  /** Unresolved: `broke` or `healed` still lists that side's errors, but a missing diagnostic
-   *  proves nothing. */
+  /** Unresolved: `broke` or `healed` still lists the errors only one side has, but a missing
+   *  diagnostic proves nothing. */
   diagnostics: ImpactCoveragePart;
   keeps: ImpactCoveragePart;
   /** It translates ids storey by storey, so a storey only one side has is not compared. */
   id_deltas: ImpactCoveragePart;
 }
 
-/** What the roof comparison leaves out (`src/diff-roofs.ts`, "What is compared"). */
-const ROOFS_NOT_READ = ["ceiling", "status existing", "status new"];
+/** What the wall comparison leaves out: it reads a standing wall's line, closure and thickness. */
+const WALLS_NOT_READ = ["category", "demolished", "height", "material", "retaining", "status", "within_tolerance"].map(
+  (k) => `wall.${k}`,
+);
+/** What the roof comparison leaves out (`src/diff-roofs.ts`, "What is compared"), of a roof window
+ *  too, where `changed` does not show it either. */
+const ROOFS_NOT_READ = ["ceiling", "demolished", "edges", "status", "within_tolerance"].map((k) => `roof.${k}`);
+/** What neither shows on a common lowest storey. */
+const LOWEST_ROOFS_NOT_READ = ["roof.demolished_one_side"];
 
 /** What {@link coverageOf} reads of one side; `lowest` is the storey its top-level facts describe. */
 interface CoverageSide {
@@ -84,13 +92,17 @@ export function coverageOf(
   const [sa, sb] = [a?.storeys ?? [], b?.storeys ?? []];
   const lowest = (): ImpactCoveragePart => part(a ? [a.lowest] : [], b ? [b.lowest] : []);
   const every = (budget = false): ImpactCoveragePart => part([...sa], [...sb], budget);
+  const elements = lowest();
+  if (elements.status === "compared") elements.not_read = [...WALLS_NOT_READ];
   const roofs = every(exhausted.roofs);
-  if (roofs.status === "compared" && (sa.length > 1 || sb.length > 1 || a!.lowest !== b!.lowest))
-    roofs.not_read = [...ROOFS_NOT_READ];
+  if (roofs.status === "compared") {
+    const lowestOnly = sa.length === 1 && sb.length === 1 && a!.lowest === b!.lowest;
+    roofs.not_read = [...(lowestOnly ? LOWEST_ROOFS_NOT_READ : ROOFS_NOT_READ)];
+  }
   const common = sa.filter((s) => sb.includes(s));
   return {
     storeys: { before: a ? [...sa] : null, after: b ? [...sb] : null },
-    elements: lowest(),
+    elements,
     roofs,
     totals: lowest(),
     diagnostics: every(),
@@ -121,12 +133,12 @@ export function coverageLines(c: ImpactCoverage): string[] {
   const { before, after } = c.storeys;
   if (!before || !after) return [];
   const parts: Array<[string, ImpactCoveragePart]> = [
-    ["rooms, walls, openings, furniture and all other elements but roofs, held, locks", c.elements],
-    ["floor area totals", c.totals],
     [
-      `roofs and roof windows${c.roofs.not_read ? " (their ceilings and `status existing|new` only on a common lowest storey)" : ""}`,
-      c.roofs,
+      "rooms, walls (line and thickness of those not demolished), openings, furniture and all other elements but roofs, held, locks",
+      c.elements,
     ],
+    ["floor area totals", c.totals],
+    ["roofs and roof windows (outline, planes, place and size of those not demolished)", c.roofs],
     ["diagnostics", c.diagnostics],
     ["keeps", c.keeps],
     ["automatic ids", c.id_deltas],

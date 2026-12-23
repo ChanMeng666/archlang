@@ -1619,7 +1619,7 @@ rows above. The main sections are listed below.
 |---|---|
 | `compared` | on a storey in the part's `before` and `after`: compared, and the same as that part reads it (`not_read` names what it does not). On a storey in its `not_compared`: nothing is known |
 | `not_compared` | nothing is known: the comparison ran out of its step budget (`reason: "budget"`), or it pairs storeys by number and no number is on both sides (`"no_common_storey"`) |
-| `unresolved` | a side does not resolve, so nothing was compared. `diagnostics` still lists its errors, under `broke` for the after side and `healed` for the before side |
+| `unresolved` | a side does not resolve, so nothing was compared. `diagnostics` still lists the errors only one side has, under `broke` for the after side and `healed` for the before side; one both share is in `unchanged_count` |
 
 The parts are `elements` (`changed`, `held`, `unknown` and `lock`; the lowest storey of each side),
 `totals` (the same storey), `roofs` (with `roof_windows`), `diagnostics` and `keeps` (every storey), and
@@ -1627,10 +1627,16 @@ The parts are `elements` (`changed`, `held`, `unknown` and `lock`; the lowest st
 `elements` names both: they were compared with each other. A side that does not parse returns only its
 diagnostics, with no `coverage`.
 
-On every storey `roofs` reads a roof's outline, the directions its planes fall, its pitch, eaves and
-highest point, a window's host, place and size, and whether either is marked `status demolish`. It does
-not read the ceiling, nor tell `status existing` from `new`. On a lowest storey with the same number on
-both sides `changed[]` shows those too; elsewhere nothing does, and `roofs.not_read` says so.
+An edit of only what `not_read` names has no row, though the storey was compared:
+
+| `not_read` | What an edit there leaves out |
+|---|---|
+| `elements` | of a wall, everything but its line, closure and thickness: `wall.category`, `wall.height`, `wall.material` (with its scale and angle), `wall.retaining`, `wall.status` (`existing` against `new`); `wall.demolished`, all of a wall marked `status demolish` (marking one is a `removed`); `wall.within_tolerance`, a line that moved 10 mm or less |
+| `roofs` | of a roof, everything but its outline, the directions its planes fall, its pitch, eaves and highest point, and of a roof window everything but its host, place and size: `roof.ceiling`, `roof.edges` (the `edges` words, and how the planes they give divide the outline), `roof.status`; `roof.demolished`, all of one marked `status demolish`; `roof.within_tolerance`, 10 mm or 0.05° |
+
+`changed[]` also reads the roofs of the lowest storey, and shows those edits where it pairs a roof with
+itself. So when each side has one storey, with the same number, `roofs.not_read` is only
+`roof.demolished_one_side`: a roof or roof window already marked that only one side has.
 
 The text carries the section after `Changed` when a side has several storeys, when the two sides' storeys
 have different numbers, or when a budget ran out:
@@ -1638,8 +1644,8 @@ have different numbers, or when a budget ran out:
 ```text
 Changed (0): none
 Storeys compared:
-  level 1 (NOT level 2): rooms, walls, openings, furniture and all other elements but roofs, held, locks, floor area totals
-  levels 1, 2: roofs and roof windows (their ceilings and `status existing|new` only on a common lowest storey), diagnostics, keeps, automatic ids
+  level 1 (NOT level 2): rooms, walls (line and thickness of those not demolished), openings, furniture and all other elements but roofs, held, locks, floor area totals
+  levels 1, 2: roofs and roof windows (outline, planes, place and size of those not demolished), diagnostics, keeps, automatic ids
 ```
 
 Every element is named as `describe()` names it; a wall `walls from rooms` derived is named by its

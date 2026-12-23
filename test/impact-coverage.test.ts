@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import { impact } from "../src/impact.js";
 import { coverageLines, coverageOf } from "../src/impact-coverage.js";
-import { WHOLE_PLAN } from "./helpers/impact-coverage.js";
+import { ROOFS_NOT_READ, WALLS_NOT_READ, WHOLE_PLAN } from "./helpers/impact-coverage.js";
 
 const room = (id: string, w = 4000) => `room id=${id} at (0,0) size ${w}x3000 label "${id}"`;
 const roof = (d: number) => `roof polygon (0,0) (4000,0) (4000,${d}) (0,${d}) ridge x pitch 30 eaves 2500`;
@@ -16,8 +16,8 @@ const storeys = (...ls: Array<[number, ...string[]]>) =>
   flat(...ls.map(([n, ...lines]) => `level ${n} {\n    ${lines.join("\n    ")}\n  }`));
 const LINES_1_OF_2 = [
   "Storeys compared:",
-  "  level 1 (NOT level 2): rooms, walls, openings, furniture and all other elements but roofs, held, locks, floor area totals",
-  "  levels 1, 2: roofs and roof windows (their ceilings and `status existing|new` only on a common lowest storey), diagnostics, keeps, automatic ids",
+  "  level 1 (NOT level 2): rooms, walls (line and thickness of those not demolished), openings, furniture and all other elements but roofs, held, locks, floor area totals",
+  "  levels 1, 2: roofs and roof windows (outline, planes, place and size of those not demolished), diagnostics, keeps, automatic ids",
 ];
 const linesOf = (r: ReturnType<typeof impact>) => {
   const at = r.summary.indexOf("Storeys compared:");
@@ -30,7 +30,8 @@ const linesOf = (r: ReturnType<typeof impact>) => {
 };
 const lowest = { status: "compared", before: [1], after: [1], not_compared: { before: [2], after: [2] } };
 const every = { status: "compared", before: [1, 2], after: [1, 2] };
-const roofsRead = { ...every, not_read: ["ceiling", "status existing", "status new"] };
+const elementsRead = { ...lowest, not_read: WALLS_NOT_READ };
+const roofsRead = { ...every, not_read: ROOFS_NOT_READ };
 
 suite("impact says which storeys it compared", () => {
   it("only an upper storey edited: nothing changed where it looked, and level 2 was not looked at", () => {
@@ -41,7 +42,7 @@ suite("impact says which storeys it compared", () => {
     expect([r.ok, r.changed]).toEqual([true, []]);
     expect(r.coverage).toEqual({
       storeys: { before: [1, 2], after: [1, 2] },
-      elements: lowest,
+      elements: elementsRead,
       roofs: roofsRead,
       totals: lowest,
       diagnostics: every,
@@ -54,7 +55,7 @@ suite("impact says which storeys it compared", () => {
   it("only the lowest storey edited: its row is there, with the same coverage", () => {
     const r = impact(storeys([1, room("a")], [2, room("b")]), storeys([1, room("a", 4500)], [2, room("b")]));
     expect(r.changed.map((c) => [c.id, c.change])).toEqual([["a", "resized"]]);
-    expect(r.coverage.elements).toEqual(lowest);
+    expect(r.coverage.elements).toEqual(elementsRead);
     expect(linesOf(r)).toEqual(LINES_1_OF_2);
   });
 
@@ -66,6 +67,7 @@ suite("impact says which storeys it compared", () => {
       before: [0],
       after: [1],
       not_compared: { before: [1], after: [] },
+      not_read: WALLS_NOT_READ,
     });
     expect(linesOf(r)[1]).toMatch(/^ {2}level 0 before, level 1 after \(NOT level 1 before, no storey after\): rooms/);
     // One storey each is still not the same storey.
@@ -100,7 +102,7 @@ suite("impact says which storeys it compared", () => {
     const src = storeys([1, room("a")], [2, room("b")]);
     const r = impact(src, src);
     expect(r.changed).toEqual([]);
-    expect(r.coverage.elements).toEqual(lowest);
+    expect(r.coverage.elements).toEqual(elementsRead);
     expect(linesOf(r)).toEqual(LINES_1_OF_2);
   });
 
@@ -134,21 +136,49 @@ suite("impact says which storeys it compared", () => {
     expect(r.coverage.roofs).toEqual(roofsRead);
   });
 
-  it("what the roof comparison does not read shows on the lowest storey, and is named above it", () => {
+  it("a roof edit nobody reports is named in `not_read`, above the lowest storey and on it", () => {
     const tie = (roofLine: string) => [room("a"), "walls from rooms exterior 200 partition 100", roofLine];
     const lined = (mm: number) => `roof overhang 500 ridge x pitch 45 eaves 600 ceiling ${mm}`;
-    for (const [x, y] of [
-      [roof(3000), `${roof(3000)} status new`],
-      [lined(500), lined(400)],
+    const poly = (tail: string) => `roof polygon (0,0) (4000,0) (4000,3000) (0,3000) ${tail}`;
+    const window = (x: number) =>
+      `${roof(3000)}\n    roof_window id=w at (${x},700) width 600 length 800 status demolish`;
+    for (const [what, x, y] of [
+      ["roof.status", roof(3000), `${roof(3000)} status new`],
+      ["roof.ceiling", lined(500), lined(400)],
+      ["roof.demolished", `${roof(3000)} status demolish`, `${roof(3500)} status demolish`],
+      ["roof.demolished", window(1500), window(2500)],
+      ["roof.edges", poly("edges eave verge eave verge pitch 30"), poly("edges eave wall eave verge pitch 30")],
+      ["roof.within_tolerance", poly("ridge x pitch 30 eaves 2500"), poly("ridge x pitch 30 eaves 2505")],
     ] as const) {
-      const low = impact(storeys([1, ...tie(x)], [2, room("b")]), storeys([1, ...tie(y)], [2, room("b")]));
-      expect([y, low.ok, low.changed.map((c) => [c.kind, c.change])]).toEqual([y, true, [["roof", "changed"]]]);
       const up = impact(storeys([1, room("b")], [2, ...tie(x)]), storeys([1, room("b")], [2, ...tie(y)]));
-      expect([up.ok, up.changed, up.roofs]).toEqual([true, [], undefined]);
+      expect([what, up.ok, up.changed, up.roofs, up.roof_windows]).toEqual([what, true, [], undefined, undefined]);
       expect(up.coverage.roofs).toEqual(roofsRead);
+      expect(up.coverage.roofs.not_read).toContain(what);
       const one = impact(storeys([1, ...tie(x)]), storeys([1, ...tie(y)]));
-      expect(one.changed).toHaveLength(1);
-      expect(one.coverage.roofs.not_read).toBeUndefined();
+      expect([what, one.ok, one.changed.length]).toEqual([what, true, 1]);
+      expect(one.coverage.roofs.not_read).toEqual(["roof.demolished_one_side"]);
+    }
+    const gone = impact(storeys([1, room("a")]), storeys([1, room("a"), `${roof(3000)} status demolish`]));
+    expect([gone.ok, gone.changed]).toEqual([true, []]);
+    expect(gone.coverage.roofs.not_read).toEqual(["roof.demolished_one_side"]);
+  });
+
+  it("a wall edit nobody reports is named in `not_read`", () => {
+    const wall = ({ kind = "partition", tail = "", x = 1000 } = {}) =>
+      flat(room("a"), `wall id=w ${kind} thickness 100 ${tail} { (${x},0) (${x},2000) }`);
+    for (const [what, p, q] of [
+      ["wall.status", {}, { tail: "status new" }],
+      ["wall.height", {}, { tail: "height 1200" }],
+      ["wall.material", {}, { tail: "material brick" }],
+      ["wall.category", {}, { kind: "exterior" }],
+      ["wall.retaining", {}, { tail: "retaining left" }],
+      ["wall.within_tolerance", {}, { x: 1005 }],
+      ["wall.demolished", { tail: "status demolish" }, { tail: "status demolish", x: 2000 }],
+    ] as const) {
+      expect(wall(p)).not.toBe(wall(q));
+      const r = impact(wall(p), wall(q));
+      expect([what, r.ok, r.changed]).toEqual([what, true, []]);
+      expect(r.coverage.elements.not_read).toContain(what);
     }
   });
 
@@ -171,7 +201,9 @@ suite("impact says which storeys it compared", () => {
         not_compared: { before: [null], after: [null] },
       },
     });
-    expect(linesOf(r)).toContain("  none, comparison budget exhausted (NOT the whole plan): roofs and roof windows");
+    expect(linesOf(r)).toContain(
+      "  none, comparison budget exhausted (NOT the whole plan): roofs and roof windows (outline, planes, place and size of those not demolished)",
+    );
   }, 60_000);
 
   it("so is a spent id budget, for the ids only", () => {
