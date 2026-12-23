@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { adaptPlan, buildMesh, drawView, type Mesh3D, type MeshNode, validateScene3D } from "../src/index.js";
 import { checkShells } from "../src/node.js";
+import { collectMesh } from "../src/mesh/build.js";
 import { facing, heightAt, sharedVolumes } from "./probe.js";
 
 const LOFT = `room id=loft at (0,0) size 3500x5000 label "Loft" uses storage
@@ -207,6 +208,101 @@ describe("the part of a wall clear of the storey above reaches the roof", () => 
       [3510, 1010],
       [3690, 1290],
     ]);
+  });
+
+  /** At each point the wall stands exactly as high as with nothing above, where the storey above is not. */
+  const asAlone = (src: string, alone: string, key: string, points: ReadonlyArray<readonly [number, number]>) => {
+    const [m, a] = [built(src), built(alone)];
+    for (const [x, y] of points) {
+      const z = top(a, key, x, y) as number;
+      expect(z, `${x},${y}`).toBeGreaterThan(2600);
+      expect(top(m, key, x, y), `${key} at ${x},${y}`).toBeCloseTo(z, 2);
+    }
+    return m;
+  };
+
+  it("a loft without walls of its own: the wall goes up beside the room", () => {
+    const m = built(plan(LOFT.split("\n")[0] as string));
+    // The room ends on the wall's centreline: its outer half is clear of the storey above, all round.
+    atRoof(m, "L1/wall:shell", [
+      ...GABLE,
+      ...EAVES,
+      ...range(-90, 5090, 185).map((y) => [-60, y] as const),
+      ...range(100, 3300, 200).flatMap((x) => [[x, -60] as const, [x, 5060] as const]),
+    ]);
+    // Its inner half is under the room.
+    for (const [x, y] of [
+      [50, 2500],
+      [1000, 50],
+      [1000, 4950],
+    ] as const)
+      expect(top(m, "L1/wall:shell", x, y)).toBe(2400);
+    expect(node(m, "L1/wall:shell").extras.top_high_mm).toBe(5070.54);
+  });
+
+  it("a curved wall, the storey above ending across its curve", () => {
+    const wall =
+      "wall id=bow partition thickness 120 { (2500,1000) (3500,1000) arc (3500,4000) radius 1500 cw (2500,4000) }";
+    const wide = LOFT.replaceAll("3500,", "4300,").replace("3500x", "4300x");
+    const m = built(plan(wide, wall));
+    const at = (deg: number) =>
+      [3500 + 1500 * Math.cos((deg * Math.PI) / 180), 2500 + 1500 * Math.sin((deg * Math.PI) / 180)] as const;
+    // x = 4300 lies 57.8° up the arc.
+    atRoof(
+      m,
+      "L1/wall:bow",
+      range(-50, 50, 10).map((d) => at(d)),
+    );
+    for (const d of [-80, -65, 65, 80]) expect(top(m, "L1/wall:bow", ...at(d)), `${d}`).toBe(2400);
+  });
+
+  it("a hip roof, and one that falls one way", () => {
+    for (const roof of [
+      "roof polygon (-400,-400) (8400,-400) (8400,5400) (-400,5400) edges eave eave eave eave pitch 35 eaves 3400",
+      "roof polygon (-400,-400) (8400,-400) (8400,5400) (-400,5400) rise up pitch 10 eaves 3400",
+    ])
+      asAlone(plan(LOFT, "", roof), plan("", "", roof), "L1/wall:shell", [...GABLE, ...EAVES]);
+  });
+
+  it("an L-shaped storey above", () => {
+    const upper = `room id=long at (0,0) size 2000x5000 label "Long" uses storage
+    room id=foot at (2000,3000) size 3000x2000 label "Foot" uses storage
+    wall id=l exterior thickness 200 { (0,0) (2000,0) (2000,3000) (5000,3000) (5000,5000) (0,5000) close }`;
+    const clear = [
+      ...GABLE,
+      ...range(2200, 7900, 190).map((x) => [x, -60] as const),
+      ...range(5200, 7900, 190).map((x) => [x, 5060] as const),
+    ];
+    const m = asAlone(plan(upper), plan(""), "L1/wall:shell", clear);
+    for (const [x, y] of [
+      [1000, -60],
+      [4000, 5060],
+      [-60, 2500],
+    ] as const)
+      expect(top(m, "L1/wall:shell", x, y)).toBe(2400);
+  });
+
+  it("three storeys: the lowest is stopped by the next, not by the one over that", () => {
+    const three = plan(LOFT).replace(
+      /}\s*$/,
+      `  level 3 "Lookout" height 2400 {
+    room id=top at (0,0) size 2000x5000 label "Top" uses storage
+    wall id=top_wall exterior thickness 200 { (0,0) (2000,0) (2000,5000) (0,5000) close }
+  }
+}`,
+    );
+    const m = asAlone(three, plan(""), "L1/wall:shell", [...GABLE, ...EAVES]);
+    expect(top(m, "L1/wall:shell", 3000, -60)).toBe(2400);
+  });
+
+  it("a section draws a post on the loft's edge in its two heights", () => {
+    const r = adaptPlan(plan(LOFT, "column id=edge at (3400,1000) size 300x300"));
+    if (!r.ok) throw new Error(r.refusal.message);
+    const { solids } = collectMesh(r.scene);
+    const post = solids.filter((s) => s.key === "L1/column:edge").map((s) => s.z1 / 1000);
+    expect(Math.min(...post)).toBe(2400);
+    // A section stops everything under a sloped roof at one height, the outer wall's lowest top.
+    expect(Math.max(...post)).toBe(3250);
   });
 
   it("a section past the loft draws both eaves walls up to the roof, as without the loft", () => {

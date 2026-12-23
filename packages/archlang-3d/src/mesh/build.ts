@@ -1010,8 +1010,14 @@ function levelNodes(
   // storey writes the roof. Absent on a storey under none, where every top below is as it always was.
   const field = roofField(covering);
   /** A solid built under the planes, told to the sink with its lowest and highest top, and its top past the roof's edge. */
-  const underRoof = (poly: Polygon, bottom: number, built: FollowedSolid, outside?: number): FollowedSolid => {
-    const tops = { low: e + built.low, high: e + built.high };
+  const underRoof = (
+    poly: Polygon,
+    bottom: number,
+    built: FollowedSolid,
+    outside?: number,
+    capped = false,
+  ): FollowedSolid => {
+    const tops = { low: e + built.low, high: e + built.high, capped };
     sink?.follows(built.shells, poly, e + bottom, tops, outside === undefined ? undefined : e + outside);
     return built;
   };
@@ -1086,7 +1092,13 @@ function levelNodes(
           : clearOf("column", c.id, [splitAtSlab(box) ?? [{ poly: box, stop: false }]], overhead)?.[0];
       if (pieces) {
         const built = pieces.map((x) =>
-          underRoof(x.poly, 0, field.solid(x.poly, 0, e, x.free ? {} : { cap: x.stop ? ceiling : (cap as number) })),
+          underRoof(
+            x.poly,
+            0,
+            field.solid(x.poly, 0, e, x.free ? {} : { cap: x.stop ? ceiling : (cap as number) }),
+            undefined,
+            !x.free,
+          ),
         );
         const [low, high] = [Math.min(...built.map((b) => b.low)), Math.max(...built.map((b) => b.high))];
         followLedger("column", c.id, low, high);
@@ -1415,7 +1427,8 @@ function levelNodes(
         const to = { ...followOf(plan, w.height, stop), thickness: w.thickness };
         following.set(w.id, to);
         if (!stop && to.cap !== undefined) {
-          const over = overWall(overhead, w.footprint, w.thickness);
+          const upper = (above as Level).footprint.map((outer) => ({ outer }));
+          const over = overWall(overhead, upper, w.footprint, w.thickness);
           const pieces = clearOf("wall", w.id, [bodyOf(w), ...cut.map(cutOf)], over);
           if (pieces)
             parted.set(w.id, {
