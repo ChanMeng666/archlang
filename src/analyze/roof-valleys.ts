@@ -28,7 +28,7 @@
  *
  * Wall dormers (card RM9.430) are read here too: {@link joinRoofs} gives a roof that has any as they leave it, wing or
  * no wing. {@link roofValleys} does not: its surfaces are the declared planes ended at the valleys, and a reader
- * outside the core finds the dormers on `RRoof.dormers`.
+ * outside the core finds the dormers on `RRoof.dormers` and asks {@link dormeredSurfaces} for the planes they leave.
  *
  * Step meter: a pair costs one box test; past it every ring pass is charged in reads
  * ({@link RING_READS_PER_STEP}) before it runs. A storey with fewer than two such roofs is charged nothing.
@@ -745,4 +745,20 @@ export function roofValleys(ir: ResolvedPlan): RoofValleys {
     return meetRoofs(standingRoofs(ir), ir.walls);
   });
   return "signal" in r ? { meetings: [], surfaces: new Map(), budget: true } : r.value;
+}
+
+/**
+ * `surfaces`, a roof's own as declared or as {@link roofValleys} leaves them, as its wall dormers leave them: the main
+ * plane under each dormer notched, the main lining cut, then every dormer's own surfaces in written order. For a reader
+ * outside the core, which works out no notch of its own. The planes keep their places in the list, so an index into
+ * `surfaces`' exterior planes still finds one. It never throws: a roof without dormers gives `surfaces` back, one that
+ * exhausts a step meter of its own `undefined`.
+ */
+export function dormeredSurfaces(
+  r: RRoof,
+  surfaces: readonly RRoofSurface[] = r.surfaces ?? [],
+): RRoofSurface[] | undefined {
+  if (!r.dormers || !r.surfaces) return [...surfaces];
+  const out = withStepMeter(0, () => withDormers(r, surfaces));
+  return "signal" in out ? undefined : out.value;
 }

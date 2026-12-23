@@ -917,6 +917,10 @@
           },
           "minItems": 3
         },
+        "dormer": {
+          "const": true,
+          "description": "The roof of a wall dormer, in the notch of the main plane beside it."
+        },
         "datum": {
           "$ref": "#/$defs/roofDatum"
         }

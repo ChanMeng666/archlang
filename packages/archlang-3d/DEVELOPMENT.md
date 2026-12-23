@@ -159,7 +159,11 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   Once every storey has been measured, `openRoofs` rebuilds each pierced roof on its own
   storey, cutting the slab and boards along the wall's outer face (`roof-opened-for-chimney`).
   The preview omits flashing, fire clearance and the interior lining (`roof-lining-not-shown`).
-  A wall dormer (`RRoof.dormers`) is ledgered `roof-dormer-not-drawn`, and the main roof is built unbroken.
+  A wall dormer (`RRoof.dormers`) is one more plane of its roof, after the others (`RoofPlane.dormer`), and the core's
+  `dormeredSurfaces` notches the main plane under it. Its two sides are cheeks like a wing's, and `roofField` never
+  spans one solid across a side, where the roof has two heights. `scene3d/dormers.ts` counts what the dormers of a
+  building add before any of it is done, and decides for each roof as a whole: past `MAX_DORMER_WORK` the roof is as
+  declared (`roof-dormer-not-drawn`), so the mesh, the sections and the roof plan read the same planes.
   Where a dormer rises through the floor above, the core does not carry that roof up (`carriedRoofs`), so the attic
   there is built without the roof over it.
   `RoofCuts` filters by plan extent and passes all nearby outlines together to `cutUnder` once

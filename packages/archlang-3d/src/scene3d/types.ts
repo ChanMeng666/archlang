@@ -292,6 +292,12 @@ export interface RoofPlane {
   z: Um[];
   edges: RoofEdge[];
   /**
+   * The roof of a wall dormer (card RM9.430, the core's `RRoofDormer`), which stands in the notch of the main plane
+   * beside it: they meet in a `valley`, and on the main plane its sides are `cheek`s from the wall's outer face in.
+   * After every plane that is none, so those keep their indices.
+   */
+  dormer?: true;
+  /**
    * The plane's stated height and the line it stands on, the core's `RRoofSurface.datum` and `source`
    * (card DS23): `z` above the storey's floor and `line` in micrometres, `source` as the core names it
    * (`wall-face` the outer face of a bearing wall, the author's `eaves`; `edge` the outline's own edge;

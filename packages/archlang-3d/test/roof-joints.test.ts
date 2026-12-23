@@ -285,20 +285,6 @@ describe("where a roof and what stands under it disagree", () => {
     expect(roofKeys(mesh).filter((k) => k.includes(":plane-"))).toHaveLength(2);
   });
 
-  it("a wall dormer is not built, the main roof is as without it, and the ledger counts the dormers", () => {
-    const src = (dormer: string) => `plan "D" {
-  units mm
-  wall id=w exterior thickness 300 { (0,0) (9000,0) (9000,7000) (0,7000) close }
-  room id=r at (0,0) size 9000x7000 label "R" uses living
-  roof overhang 500 wall w ridge x pitch 40 eaves 2600${dormer}
-}
-`;
-    const [bare, mesh] = [meshOf(src("")), meshOf(src(" dormer up 2000 6000 eaves 3400 pitch 10"))];
-    expect(rules(mesh, "roof-dormer-not-drawn")).toMatchObject([{ kind: "roof", field: "dormers", value: 1 }]);
-    expect(rules(bare, "roof-dormer-not-drawn")).toEqual([]);
-    expect(mesh.nodes).toEqual(bare.nodes);
-  });
-
   it("a dropped first plane leaves the windows on the two retained slopes", () => {
     const r = adaptPlan(readFileSync(join(FIXTURES, "window-gable.arch"), "utf8"), { world: WORLD });
     if (!r.ok) throw new Error(r.refusal.message);

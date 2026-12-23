@@ -142,9 +142,10 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | Module | Summary | Budget |
 | --- | --- | --- |
 | `build.ts` | Resolved storeys → Scene3D v1. A mapping of the core's resolved facts into micrometres and plan-aligned records: no geometry is built here beyond the core's own (wall ownership through `joinWallSet`; arcs tessellated to a chord tolerance… | none |
+| `dormers.ts` | Whether the wall dormers of a roof (card RM9.430) are built, and the ledger's rows for them. | none |
 | `ground.ts` | The Scene3D's outdoor ground level (card DS12), kept in a leaf with no core value import so the mesh stage can name its ledger rule without reaching the core. | none |
 | `overlap.ts` | V-GEO-05 (archlang-3d plan §4.2, §8.1; card A2b): rooms whose floors overlap by more than 1 cm² would draw two coplanar floor finishes that fight in depth. Each such pair is reported (`W3D_FLOOR_OVERLAP`; the core warns `W_ROOM_OVERLAP`… | none |
-| `roof-valleys.ts` | The core's `RoofValleys`, spelled here. `BuildOptions.valleys` is public, so the type it names reaches the published declarations, and a core at the peer floor exports no type of that name: a consumer there who does not set `skipLibCheck`… | none |
+| `roof-valleys.ts` | The core's `RoofValleys` and the type of its `dormeredSurfaces`, spelled here. `BuildOptions.valleys` and `BuildOptions.dormered` are public, so the types they name reach the published declarations, and a core at the peer floor exports no… | none |
 | `roof.ts` | The core's declared roof planes as Scene3D records (card RM9.77; `docs/plans/product-roadmap/design/pitched-roofs-3d-preview.md`, decided by RM-D197). A roof that declares its planes (`roof … ridge`, `rise` or `edges`) arrives with… | none |
 | `terrain.ts` | The plan's `site { terrain }` in the Scene3D (card RM9.428): the author's triangles as written, on the levels' z, with the storeys that stand at them. Nothing is triangulated again, snapped or extrapolated. A leaf with no core value… | none |
 | `types.ts` | Scene3D v1: a renderer-independent, plan-aligned 2.5D scene read off a resolved plan (archlang-3d plan §3.5, appendix A). Plan axes: x right, y DOWN; z up. Every length is an integer number of micrometres ({@link Um}); handedness is… | none |

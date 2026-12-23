@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 750 exports (248 values, 502 types), 472 flagged (75 values).
+Totals: 751 exports (249 values, 502 types), 471 flagged (75 values).
 
 ## `src/algebra/d4.ts`
 
@@ -117,8 +117,9 @@ Totals: 750 exports (248 values, 502 types), 472 flagged (75 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `RoofMeeting` | type | none |
-| `RoofSeam` | type | `packages/archlang-3d`, `test` |
+| `RoofSeam` | type | `test` |
 | `RoofValleys` | type | `packages/archlang-3d` |
+| `dormeredSurfaces` | value | `packages/archlang-3d` |
 | `roofValleys` | value | `packages/archlang-3d`, `test` |
 
 ## `src/analyze/symmetry.ts`
@@ -785,7 +786,7 @@ Totals: 750 exports (248 values, 502 types), 472 flagged (75 values).
 | `ROutdoor` | type | `packages/archlang-3d` |
 | `RRoof` | type | `packages/archlang-3d`, `test` |
 | `RRoofCheek` | type | none |
-| `RRoofDormer` | type | none |
+| `RRoofDormer` | type | `packages/archlang-3d` |
 | `RRoofSurface` | type | `packages/archlang-3d`, `test` |
 | `RRoofWindow` | type | `test` |
 | `RRoom` | type | `packages/archlang-3d`, `test` |
