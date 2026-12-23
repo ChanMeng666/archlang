@@ -32,7 +32,7 @@ import { type ReplayView, storeysOf, timeline, viewLabel, viewMesh } from "../re
 import { PLAYWRIGHT_MISSING } from "../replay/chromium.js";
 import { type KeyFrame, renderReplay, type VideoReport } from "../replay/video.js";
 import { ARCHLANG_3D_VERSION } from "../scene3d/build.js";
-import { doorPose, HANDLERS, parseFlags, Usage } from "./commands.js";
+import { doorPose, HANDLERS, parseFlags, parseStorey, Usage } from "./commands.js";
 
 export const VIEW_USAGE =
   "usage: archlang3d view <plan.arch|-> --replay -o <out.html> [--video <out.mp4>] [--seconds <n>] [--fps <n>] [--size <W>x<H>] [--theme light|dark] [--storey <n>|all] [--curve-tol <mm>] [--doors closed|plan] [--roof] [--json]";
@@ -85,12 +85,8 @@ function parse(argv: string[]): Args {
     else if (f === "--json") a.json = true;
     else if (f === "--roof") a.roof = true;
     else if (f === "--doors") a.doors = doorPose(v() ?? true);
-    else if (f === "--storey") {
-      const t = v();
-      if (t === "all") a.storey = "all";
-      else if (t !== undefined && /^[1-9]\d*$/.test(t)) a.storey = Number(t);
-      else throw new Usage("--storey takes a storey number (1 = the lowest) or all");
-    } else if (f === "--theme") {
+    else if (f === "--storey") a.storey = parseStorey(v());
+    else if (f === "--theme") {
       const t = v();
       if (t !== "light" && t !== "dark") throw new Usage("--theme takes light or dark");
       a.theme = t;

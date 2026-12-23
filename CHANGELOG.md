@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The docs site has an [install page](https://archlang.uk/install) for writing plans in your own editor without AI: Node.js, the `archlang` command, a first plan, `watch`, the VS Code extension and the PDF and PNG packages (card RM9.422, #2057). On the [language reference](https://archlang.uk/reference) and the [CLI reference](https://archlang.uk/cli), "On this page" now also lists each element and command (#2061).
+### Changed
+
+- The playground's embed page no longer loads the code behind `describe()` (card RM9.285, #1788, reported by gerontec), so an embedded plan downloads less JavaScript before it draws. The published package's exports, `compile()`, `describe()` and `lint()` output are unchanged.
+- The playground keeps the storey you picked (card RM9.352): reloading the page stays on it, and Copy short link opens on it, as Copy full link already did. Links already shared open as before, and a plan keeps one short link whichever storey is on screen.
+
 ### Security
 
 - Dev and CI tooling takes patched `tinypool` 2, `minimatch` 11, `glob` 14 and `ws`; none of them ships. `semver` moves to 7.8.6, which the next VS Code extension build bundles. No npm package changes.

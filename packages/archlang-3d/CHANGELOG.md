@@ -13,6 +13,8 @@
   in a thin wall) `door-leaf-thinner`. Scene3D v1 carries `Opening.open`, and `mirror` on a reflected
   `sliding` or `glazed_sliding` door; a Scene3D without `open` still builds those doors closed. The default
   build (closed doors) keeps its Mesh3D and GLB bytes.
+- `archlang3d build --storey <n|all>` exports one storey to GLB at its original height.
+  As in `view`, 1 selects the lowest storey, including a cellar. The default is still the whole building.
 
 ### Fixed
 

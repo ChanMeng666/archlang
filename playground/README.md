@@ -75,7 +75,8 @@ consumes the built core (`../dist/index.js`). Deployed at
 - **Persistence & sharing:** autosaved draft + named **snapshot history** in
   `localStorage`; a **compressed permalink** (`#z=` deflate-raw, still reads legacy `#src=`), and
   on request a **short link** (`/s/<id>`, the plan stored on the server; ADR 0034) that opens the
-  same permalink. `embed.html` reads `#s=<id>` too.
+  same permalink. `embed.html` reads `#s=<id>` too. The storey on screen is in both links and in the
+  address bar (`&level=N`; `/s/<id>#level=N`, which never reaches the server), so a reload keeps it.
 - **Export (Share ▾):** **copy** SVG/PNG to the clipboard, or **download** SVG / PNG / PDF / DXF /
   TXT / GLB. Exports strip the `data-span` annotations, so downloaded files stay clean. **Image to
   share** previews a PNG with one "Drawn with ArchLang" line added under the drawing, which the

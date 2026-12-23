@@ -136,6 +136,53 @@ describe("GLB over the corpus (§9.2 criteria 1 and 3)", () => {
 describe("archlang3d build / check (§9.2 criteria 2, 4 and 5)", () => {
   const lane = join(REPO, "examples", "laneway-house.arch");
 
+  it("exports each storey in place, with the exact nodes of the combined GLB, lowest first", async () => {
+    const source = readFileSync(join(REPO, "examples", "two-storey.arch"), "utf8")
+      .replace('level 1 "Ground floor"', 'level -1 "Cellar"')
+      .replace('level 2 "First floor"', 'level 0 "Ground floor"');
+    const input = join(tmp, "cellar.arch");
+    writeFileSync(input, source);
+    const build = async (storey?: string) => {
+      const out = join(tmp, `storey-${storey ?? "default"}.glb`);
+      const args = storey === undefined ? [] : ["--storey", storey];
+      const r = await cli(["build", input, ...args, "-o", out, "--json"]);
+      expect(r.code, r.err).toBe(0);
+      const report = JSON.parse(r.out);
+      expect(report.input.levels).toBe(2);
+      expect(report.view).toBe(storey === undefined || storey === "all" ? undefined : `storey:${storey}`);
+      expect(report.verify).toMatchObject({ passed: 4, failed: 0 });
+      const bytes = readFileSync(out);
+      const nodes = await readGlbNodes(bytes);
+      return { bytes, scene: report.scene, ...nodes };
+    };
+    const whole = await build();
+    const { mesh, glb } = await glbOf(source);
+    expect(sha(whole.bytes)).toBe(sha(glb));
+    expect(sha((await build("all")).bytes)).toBe(sha(whole.bytes));
+    expect(whole.levels).toEqual(["level:L-1", "level:L0"]);
+    for (const [index, level] of [-1, 0].entries()) {
+      const part = await build(String(index + 1));
+      expect(part.levels).toEqual([`level:L${level}`]);
+      expect(part.nodes).toEqual(whole.nodes.filter((n) => n.extras.level === level));
+      expect(part.scene.levels).toEqual([whole.scene.levels[index]]);
+      expect(part.scene.bbox_mm).not.toEqual(whole.scene.bbox_mm);
+      // Read-back checks names and extras. Also compare all geometry, materials and transforms byte for byte.
+      const nodes = mesh.nodes.filter((n) => n.level === level);
+      expect(nodes.length).toBeGreaterThan(0);
+      expect(sha(part.bytes)).toBe(sha(await writeGlb({ ...mesh, nodes })));
+    }
+    // Without -o, one storey is written beside the whole building's file, never over it.
+    expect((await cli(["build", input])).code).toBe(0);
+    expect((await cli(["build", input, "--storey", "1"])).code).toBe(0);
+    expect(sha(readFileSync(join(tmp, "cellar.glb")))).toBe(sha(whole.bytes));
+    expect(existsSync(join(tmp, "cellar.storey-1.glb"))).toBe(true);
+    const missing = join(tmp, "missing-storey.glb");
+    const bad = await cli(["build", input, "--storey", "3", "-o", missing, "--json"]);
+    expect(bad.code).toBe(3);
+    expect(bad.err).toContain("--storey 3: the plan has 2 storeys");
+    expect(existsSync(missing)).toBe(false);
+  }, 30_000);
+
   it("build --json answers §7.2: tool, input, outputs with sha256, scene counts, assumptions, verify", async () => {
     const out = join(tmp, "lane.glb");
     const r = await cli(["build", lane, "-o", out, "--json"]);

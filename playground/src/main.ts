@@ -36,7 +36,15 @@ import type { CompileClient, CompileRequest, CompileResult, DrawingFrame } from 
 import type { ChecksPanel } from "./checks-panel.js";
 import type { EditMode } from "./edit-mode.js";
 import { createPreview } from "./preview.js";
-import { type LevelPage, levelFromHash, linkLevel, linkLevelNote, selectPage, withLinkLevel } from "./levels.js";
+import {
+  type LevelPage,
+  levelFromHash,
+  linkLevel,
+  linkLevelNote,
+  selectPage,
+  shortLinkLevel,
+  withLinkLevel,
+} from "./levels.js";
 import { mountLevelSwitcher } from "./level-switcher.js";
 import { renderFacts } from "./facts-strip.js";
 import { mountKnobsPanel } from "./knobs-panel.js";
@@ -73,7 +81,7 @@ import "./styles/chrome.css";
 import "./styles/editor.css";
 import "./styles/panels.css";
 
-type Core = typeof import("./compiler.js");
+type Core = typeof import("./describe-core.js");
 /** The example sources, and the playground-only samples (samples.ts) the gallery offers after them. */
 type Examples = typeof import("./examples.js") & { samples: typeof import("./samples.js") };
 
@@ -82,10 +90,13 @@ type Examples = typeof import("./examples.js") & { samples: typeof import("./sam
 let coreP: Promise<Core> | undefined;
 let examplesP: Promise<Examples> | undefined;
 const loadCore = (): Promise<Core> =>
-  (coreP ??= import("./compiler.js").catch((err: unknown) => {
-    coreP = undefined;
-    throw err;
-  }));
+  (coreP ??= Promise.all([import("./describe-core.js"), import("./compiler.js")]).then(
+    ([describes]) => describes,
+    (err: unknown) => {
+      coreP = undefined;
+      throw err;
+    },
+  ));
 const loadExamples = (): Promise<Examples> =>
   (examplesP ??= Promise.all([import("./examples.js"), import("./samples.js")]).then(
     ([examples, samples]) => ({ ...examples, samples }),
@@ -94,7 +105,7 @@ const loadExamples = (): Promise<Examples> =>
       throw err;
     },
   ));
-/** The compiler, once loaded. Nothing compiles before it. */
+/** `describe()`'s door, once it and the compiler have loaded (card RM9.285). Nothing compiles before. */
 let core: Core | undefined;
 /**
  * The compile job and the worker that runs it (compile-worker.ts, card MP6): loaded with the
@@ -241,6 +252,8 @@ for (const tab of tabs) {
     // The switcher's underline follows what the tab now on screen shows (see `shownLevel`).
     // Over the 3D preview it also offers "All" (its combined view, card PG5b).
     syncStoreys();
+    // Not before the first drawing: until then the address holds the storey this visit asked for.
+    if (lastGood) syncAddress();
     // Into or out of the 3D preview's combined view: the facts line says what is on screen now.
     if (lastPages && selectedLevel === null && (from === "preview3d") !== in3d()) updateAnalysis();
     // The phone's switcher presses the view that shows this tab (a `&3d` link, leaving edit mode).
@@ -275,7 +288,8 @@ function stageSwitched() {
   viewPlanBtn.setAttribute("aria-pressed", String(!on));
   view3dBtn.setAttribute("aria-pressed", String(on));
   const hash = set3dFlag(location.hash, on);
-  if (hash !== location.hash) window.history.replaceState(null, "", `${location.pathname}${location.search}${hash}`);
+  if (hash !== location.hash)
+    window.history.replaceState(window.history.state, "", `${location.pathname}${location.search}${hash}`);
   if (!on) {
     if (knobsPanel.el.parentElement !== pzViewport) pzViewport.appendChild(knobsPanel.el);
     return;
@@ -336,7 +350,8 @@ let lastSummary: SceneSummary | null = null;
  * The requested storey, initially from a full link or chosen on this document. Null lets
  * Plan use the last pick or the lowest page, and 3D show All. Keep the request across typing,
  * even if an edit temporarily removes that page. Only activeLevel follows the fallback page.
- * Replacing the document clears the request. No storey is saved in browser storage.
+ * Replacing the document clears the request. No storey is saved in browser storage: the address
+ * names it (`syncAddress`), so a reload keeps it.
  */
 let selectedLevel: number | null = null;
 /** Report a missing link target just once, on the first successful drawing of that document. */
@@ -575,7 +590,8 @@ function setMode(on: boolean) {
   paintStatus(); // a broken plan's "Show in source" is view mode's
   previewCtl.refitFrom(was);
   const hash = setEditFlag(location.hash, on);
-  if (hash !== location.hash) window.history.replaceState(null, "", `${location.pathname}${location.search}${hash}`);
+  if (hash !== location.hash)
+    window.history.replaceState(window.history.state, "", `${location.pathname}${location.search}${hash}`);
 }
 
 /** The shared-plan strip goes: the stage grows, and the drawing glides into its new fit (M10/M13). */
@@ -737,7 +753,7 @@ const planData: BuiltInPlan | null = (() => {
 // A returning visitor whose autosaved draft is the built-in plan word for word, with no `#z=`/
 // `#src=` plan and no saved theme, opens on exactly the built-in drawing: the head script could not
 // tell (it runs before the plan's data is parsed), so its `pg-other` is taken back here. The a11y
-// switch and Paths are never restored (`autocomplete="off"`, no storage key), nor is a storey.
+// switch and Paths are never restored (`autocomplete="off"`, no storage key); a storey is (`choose`).
 if (
   root.classList.contains("pg-other") &&
   planData &&
@@ -791,7 +807,7 @@ function keepKnob(source: string, final: boolean) {
   // without the rings, and left the 3D preview where it was).
   if (reviewWanted() || in3d()) void render(source);
   writeStr(KEYS.source, source);
-  void updateHash(source, () => editing, in3d);
+  void updateHash(source, () => editing, in3d, getLinkLevel);
   void syncPlanMark(source); // no longer the example word for word: "Edited plan"
 }
 
@@ -862,6 +878,16 @@ const getLinkLevel = () => linkLevel(lastPages, selectedLevel, lastPicked, in3d(
 function syncStoreys() {
   levelSwitch.set(lastPages, shownLevel(), in3d());
   syncLinkNote();
+}
+/**
+ * The address bar names the storey on screen (RM9.352), as a copied full link does, so a reload
+ * stays on it. It never gains the source: an address without one (a saved draft reopened) also notes
+ * in this history entry which source the storey was picked on, and `choose` reads it for no other.
+ */
+function syncAddress() {
+  const href = withLinkLevel(location.href, getLinkLevel() ?? null);
+  if (href === location.href) return;
+  window.history.replaceState(/[#&](?:z|src)=/.test(href) ? null : { levelOf: currentSource() }, "", href);
 }
 function syncLinkNote() {
   const note = document.getElementById("linkLevel")!;
@@ -1138,6 +1164,7 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
       );
     pendingLinkLevel = null;
   }
+  syncAddress();
   // The export SVG (lastSvg) is always overlay-free; the "Paths" toggle's drawing is a second
   // compile with the circulation overlay (made with this one) for the on-screen preview only, so
   // downloads/copies never carry it (matching how annotate is stripped for export).
@@ -1358,7 +1385,7 @@ function onDocChanged(source: string) {
       if (mine !== docRenders) return; // a later change saves its own
       if (analysis?.source !== source) return; // another plan is on screen: it saves itself
       writeStr(KEYS.source, source); // autosave the working draft (restored on reload)
-      void updateHash(source, () => editing, in3d); // keep the permalink in sync (compression is async)
+      void updateHash(source, () => editing, in3d, getLinkLevel); // keep the permalink in sync (compression is async)
       void syncPlanMark(source); // the gallery: still that example, or an edited plan
     });
   }, 250);
@@ -1472,9 +1499,6 @@ interface Choice {
 async function choose(): Promise<Choice> {
   const hash = location.hash;
   const requested = levelFromHash(hash);
-  // Consume the link parameter before awaiting decompression. Keep the source and view flags.
-  const plain = withLinkLevel(location.href, null);
-  if (plain !== location.href) window.history.replaceState(window.history.state, "", plain);
   const read = await readHash(hash);
   const sharedSrc = read && "src" in read ? read.src : null;
   if (sharedSrc !== null) {
@@ -1484,6 +1508,10 @@ async function choose(): Promise<Choice> {
   }
   const tooLarge = read !== null && "refused" in read;
   const savedSrc = sharedSrc ? null : readStr(KEYS.source);
+  // A storey beside no source is this history entry's own, of the draft it was picked on
+  // (`syncAddress`): a reload keeps it, and any other plan opens at its lowest storey.
+  if (requested !== null && savedSrc !== null && window.history.state?.levelOf === savedSrc)
+    lastPicked = selectedLevel = requested;
   // Restore persisted UI prefs (advisory — never block on storage). A saved theme makes the head
   // script's `pg-other`, so the built-in drawing (in the default theme) is not this visit's.
   const savedTheme = readStr(KEYS.theme);
@@ -1496,6 +1524,7 @@ async function choose(): Promise<Choice> {
     adoptedBuiltIn &&
     planData &&
     !sharedSrc &&
+    selectedLevel === null &&
     (savedSrc === null || savedSrc === planData.source) &&
     themeSelect.value === "" &&
     accessibleToggle?.checked !== true
@@ -1714,6 +1743,7 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
     getScene: () => (lastGood && jobs ? jobs.sceneFor(lastGood.req, lastGood.level) : null),
     getLevel: () => activeLevel,
     getLinkLevel,
+    getShortLinkLevel: () => shortLinkLevel(lastPages, getLinkLevel()),
     onExportError,
     working,
     isEditing: () => editing,
