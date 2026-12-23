@@ -396,7 +396,7 @@ test.describe("boot without compiling (card MP5)", { tag: "@prod" }, () => {
       seen.some((u) => COMPILER_CHUNK.test(u)),
       "the idle import fetched the compiler",
     ).toBe(true);
-    // …and the header actions, (card RM0.7f), so the first
+    // …and the header actions (card RM0.7f), so the first
     // use after an idle visit renders without waiting on them.
     expect(
       seen.some((u) => ACTIONS_CHUNK.test(u)),
