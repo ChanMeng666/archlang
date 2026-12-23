@@ -176,6 +176,11 @@ function headroomLow(
   const climbing = ways.length < r.level.length ? `, climbing ${CLIMBS[ways[0]?.climbs ?? "up"]}` : "";
   // Its edge along the level lines already, but the run goes out past the roof before it is where the roof is high enough.
   const runsOut = !nowhere && r.across === 0 && !fits;
+  // Said of the main roof alone. A dormer of it may be wide enough for the stair, which is not worked out.
+  const underDormer =
+    (needsTurn || runsOut) &&
+    r.dormer !== undefined &&
+    (r.dormer.moved >= ruleLimit || (!fits && r.dormer.turned >= ruleLimit));
   const roof = unlined ? "roof" : "lining";
   // High enough only so near the walls or the roof's edge that nobody could step on or off.
   const cramped = !fits && r.level.some((w) => w.bare >= ruleLimit);
@@ -205,11 +210,13 @@ function headroomLow(
     hints: [
       nowhere
         ? `Moving \`${v.id}\` under this ${roof} does not help, as no place inside the wall centrelines is high enough: ${raiseWords(r.roof)}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
-        : needsTurn
-          ? `Moving \`${v.id}\` under this ${roof} does not help as it is drawn: ${reason}. ${fits ? `Turn it on every storey it is drawn on, so that its top step runs along the slope's level lines${climbing}, near where the ${roof} is highest${floor}${opening}; or ${raiseWords(r.roof)}` : `Turned to run along the slope ${cramped ? `it does not fit, as ${noLanding}` : `it would go out ${obstacle} before its head is high enough`}: ${raiseWords(r.roof)}`}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
-          : runsOut
-            ? `Moving \`${v.id}\` under this ${roof} does not help the way it climbs, as ${cramped ? noLanding : `it would go out ${obstacle} before its head is where that is ${plainDigits(limit)} mm high`}: ${raiseWords(r.roof)}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
-            : `Move \`${v.id}\` on every storey it is drawn on so its head arrives where the roof is higher${r.across === 0 || r.landsAlong ? floor : ""}${opening}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`,
+        : underDormer
+          ? `Only a dormer of that roof may be high enough for \`${v.id}\`: move it on every storey it is drawn on so its head arrives there, if its flights and landings fit between the dormer's sides${opening}, or ${raiseWords(r.roof)}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
+          : needsTurn
+            ? `Moving \`${v.id}\` under this ${roof} does not help as it is drawn: ${reason}. ${fits ? `Turn it on every storey it is drawn on, so that its top step runs along the slope's level lines${climbing}, near where the ${roof} is highest${floor}${opening}; or ${raiseWords(r.roof)}` : `Turned to run along the slope ${cramped ? `it does not fit, as ${noLanding}` : `it would go out ${obstacle} before its head is high enough`}: ${raiseWords(r.roof)}`}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
+            : runsOut
+              ? `Moving \`${v.id}\` under this ${roof} does not help the way it climbs, as ${cramped ? noLanding : `it would go out ${obstacle} before its head is where that is ${plainDigits(limit)} mm high`}: ${raiseWords(r.roof)}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
+              : `Move \`${v.id}\` on every storey it is drawn on so its head arrives where the roof is higher${r.across === 0 || r.landsAlong ? floor : ""}${opening}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`,
       "In a loft conversion of a dwelling with no room for that, Approved Document K (2013) 1.13 and Diagram 1.4 accept less, measured at the centre and at the side of the stair's width: set `stairHeadroomMm` to the figure that applies, or to `null` to turn this check off. Only a library call sets another figure, `lint(source, { ruleset: { stairHeadroomMm: 1800 } })`; the command line takes only the one its `--profile` gives.",
       ...(unlined ? [UNLINED] : []),
     ],

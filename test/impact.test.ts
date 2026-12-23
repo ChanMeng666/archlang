@@ -603,6 +603,61 @@ suite("PS4.2 — held", () => {
   });
 });
 
+suite("RM9.458 — rooms in a strip say why they changed", () => {
+  const src = (b: string, gap = "100", more = "", x = 3000) =>
+    plan(`  let X = ${x}
+  strip right at (0,0) gap ${gap} height 3000 {
+    room id=a size ${b}
+    ${more}
+    room id=b size 2000
+    room id=c size 2000x2500
+  }`);
+  const rows = (before: string, after: string) => {
+    const r = impact(before, after);
+    expect(r.ok).toBe(true);
+    return r.changed.map((c) => [c.name, c.change, c.why.map((w) => `${w.via} ${w.name}`), c.root]);
+  };
+
+  it("a parameter: the chain runs along the strip to the `let`", () => {
+    expect(rows(src("X"), src("X", "100", "", 3500))).toEqual([
+      ["a", "resized", ["param X"], "let"],
+      ["b", "moved", ["on a", "param X"], "let"],
+      ["c", "moved", ["on b", "on a", "param X"], "let"],
+    ]);
+  });
+
+  it("a number: the room edited, and the rooms after it follow", () => {
+    expect(rows(src("3000"), src("3500"))).toEqual([
+      ["a", "resized", [], "edited"],
+      ["b", "moved", ["on a"], "edited"],
+      ["c", "moved", ["on b", "on a"], "edited"],
+    ]);
+  });
+
+  it("the strip's own gap: every room after the first was edited", () => {
+    expect(rows(src("3000"), src("3000", "200"))).toEqual([
+      ["b", "moved", [], "edited"],
+      ["c", "moved", [], "edited"],
+    ]);
+  });
+
+  it("a room put between two others is what the next one moved for", () => {
+    expect(rows(src("3000"), src("3000", "100", "room id=n size 1000"))).toEqual([
+      ["b", "moved", [], "edited"],
+      ["c", "moved", ["on b"], "edited"],
+      ["n", "added", [], "edited"],
+    ]);
+  });
+
+  it("a room that stays beside one that grew is held, as a relational room is", () => {
+    const r = impact(src("3000"), src("3000x3500"));
+    expect(r.changed.map((c) => c.name)).toEqual(["a"]);
+    expect(r.held).toEqual([
+      { name: "b", id: "b", kind: "room", because: [{ via: "on", name: "a", change: "resized" }] },
+    ]);
+  });
+});
+
 // ---------------------------------------------------------------------------------------
 // --set refusals, and a side that does not resolve
 

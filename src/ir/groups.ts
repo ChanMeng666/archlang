@@ -12,7 +12,7 @@
 
 import type { AstElement, DoorNode, FurnitureNode, OpeningNode, WindowNode } from "../ast.js";
 import type { Frame } from "../frame.js";
-import { composeFrame, tryTransformElement } from "../frame.js";
+import { composeFrame, nsId, tryTransformElement } from "../frame.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
 import { fmt3 } from "../num-format.js";
 import type { Registry } from "../registry.js";
@@ -21,6 +21,7 @@ import { segmentsOfWall } from "../geometry.js";
 import type { RWall, RRoom, RDoor, RWindow, ROpening, ResolvedElement, ResolvedPlan } from "./types.js";
 import type { Entry, ElementBudget } from "./expand.js";
 import { MAX_ELEMENTS, stampProvenance } from "./expand.js";
+import { thawed, yieldedWalls } from "./side-tables.js";
 import { elementFrames } from "../expr.js";
 
 /** One resolution group: the entries of a single coordinate frame. */
@@ -39,6 +40,36 @@ export interface PlacedGroup {
   local: (ResolvedElement | undefined)[];
   /** The elements carried into plan coordinates, in entry order (dropped ones absent). */
   carried: ResolvedElement[];
+  /** The stand-ins of the rooms whose plugin result was refused, in the instance's local frame
+   *  ({@link refusedRoom}): they are carried by id alone. */
+  refusedRooms: RRoom[];
+}
+
+/**
+ * What the rest of the plan sees of a room whose plugin result was refused (`E_PLUGIN_SHAPE`,
+ * RM9.311): a room of that id with no position, so a statement naming it follows its report instead
+ * of calling it unknown. It is never an element of the plan, and has no shape to read or carry.
+ */
+export function refusedRoom(
+  id: string,
+  of: { span?: Span },
+  /** Joined when `of` is in it: a stand-in carried on goes for the same reason. */
+  roomsOfRefusal: WeakSet<object>,
+  instance?: string,
+): RRoom {
+  const { span } = of;
+  const gone: RRoom = {
+    kind: "room",
+    id,
+    at: { x: 0, y: 0 },
+    size: { w: 0, h: 0 },
+    _unplaced: true,
+    _errorValue: true,
+    ...(span ? { span } : {}),
+    ...(instance !== undefined ? { _instance: instance } : {}),
+  };
+  if (roomsOfRefusal.has(of)) roomsOfRefusal.add(gone);
+  return gone;
 }
 
 /** How many `place`s enclose this instance's own (0 for a top-level instance). */
@@ -93,6 +124,8 @@ export function descendantView(
   groups: readonly ResolveGroup[],
   placed: ReadonlyMap<ResolveGroup, PlacedGroup>,
   registry: Registry,
+  /** The rooms that went only for a refused plugin result: their carried copies join it. */
+  roomsOfRefusal: WeakSet<RRoom>,
 ): { walls: RWall[]; rooms: RRoom[]; refusedWalls: string[] } {
   const walls: RWall[] = [];
   const rooms: RRoom[] = [];
@@ -118,9 +151,12 @@ export function descendantView(
       if (v.kind === "wall") {
         if (v.points.length > 0) walls.push(v);
         else refusedWalls.push(v.id);
-      } else if (v.kind === "room") rooms.push(v);
-      else derived.push(...(def?.yieldsWalls?.(v) ?? []));
+      } else if (v.kind === "room") {
+        if (roomsOfRefusal.has(local as RRoom)) roomsOfRefusal.add(v);
+        rooms.push(v);
+      } else derived.push(...yieldedWalls(def, v));
     }
+    for (const r of done.refusedRooms) rooms.push(refusedRoom(nsId(rel, r.id), r, roomsOfRefusal, rel.prefix));
     for (const w of derived) walls.push(w);
   }
   return { walls, rooms, refusedWalls };
@@ -448,7 +484,15 @@ export function registerOpenings(elements: ResolvedElement[], walls: RWall[]): v
       // `at` and `width` and nothing else — a door's hole and a window's hole are the same
       // hole — so no drawing moves. They are here because this list is the only place a
       // wall knows what is cut into it, which is what a 2.5D slice at a given height needs.
-      wallOfSegment(el.host)?.openings.push({
+      let wall = wallOfSegment(el.host);
+      if (wall && !Object.isExtensible(wall.openings)) {
+        // A plugin froze the list (RM9.311): the wall, or its copy when it is frozen too, takes a new one.
+        const own = thawed(wall);
+        own.openings = [...own.openings];
+        walls[walls.indexOf(wall)] = own;
+        wall = own;
+      }
+      wall?.openings.push({
         at: el.at,
         width: el.width,
         kind: el.kind,

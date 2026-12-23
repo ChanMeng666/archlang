@@ -1,0 +1,15 @@
+plan "Attic above a dormer" {
+  units mm
+  level 1 "Upper floor" height 2600 {
+    wall id=shell exterior thickness 300 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+    room id=main at (0,0) size 9000x7000 label "Upper floor" uses living
+    door id=front on shell at 11000 width 1000
+    window id=w1 on shell at 4000 width 2000 sill 900 head 2200
+    roof overhang 500 ridge x pitch 40 eaves 1720 ceiling 1500 flat 2400 dormer up 2000 6000 eaves 2800 pitch 5 ceiling 2400
+  }
+  level 2 "Attic" height 1900 {
+    room id=attic at (0,1500) size 9000x4000 label "Attic" uses storage
+    wall id=west exterior thickness 300 { (0,1500) (0,5500) }
+    wall id=east exterior thickness 300 { (9000,1500) (9000,5500) }
+  }
+}

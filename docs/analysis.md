@@ -1120,8 +1120,8 @@ nothing proves, which `depends.unknown` lists instead), sorted by `id`:
 | Field | Meaning |
 |-------|---------|
 | `id`, `kind` | the element, as in the rest of the summary |
-| `on` | the ids it derives from, sorted: a relational room's reference room; the two rooms of `between A and B`; the room of `on <room>.<edge>`, `against <room>.<edge>` and `segment containing <room>.<edge>`; a `facing` target; the room of `in <room> anchor` or `centered` (and of `in <room>` on an `against wall` piece with no `side`, which picks the face from it); `swing into <room>`; a pairwise wall's rooms; the element `dim radius` or `diameter` measures; every room whose datum (`r.top`, `r.cx`, a compass alias, `from r.left`) it reads; and its host wall, or the wall it backs onto, when that wall is authored — so a roof following an authored ring (`roof overhang 500 wall ring`) lists `ring` here, while one following a derived ring names it only as `hostWallId` |
-| `params` | the bound names its own expressions read, sorted: a `let`, a module `let`, a component or function parameter, a `for` variable, and the user functions it calls (never a built-in) |
+| `on` | the ids it derives from, sorted: a relational room's reference room; the room before it in its `strip`, which it starts from; the two rooms of `between A and B`; the room of `on <room>.<edge>`, `against <room>.<edge>` and `segment containing <room>.<edge>`; a `facing` target; the room of `in <room> anchor` or `centered` (and of `in <room>` on an `against wall` piece with no `side`, which picks the face from it); `swing into <room>`; a pairwise wall's rooms; the element `dim radius` or `diameter` measures; every room whose datum (`r.top`, `r.cx`, a compass alias, `from r.left`) it reads; and its host wall, or the wall it backs onto, when that wall is authored — so a roof following an authored ring (`roof overhang 500 wall ring`) lists `ring` here, while one following a derived ring names it only as `hostWallId` |
+| `params` | the bound names its own expressions read, sorted: a `let`, a module `let`, a component or function parameter, a `for` variable, and the user functions it calls (never a built-in). A room in a `strip` also reads the names in the strip's `at`, in its `gap` when a room comes before it, and in its shared `height` or `width` when it writes none of its own |
 | `axes` | the positioning-axis labels it is placed at (`at axis 3`, `at axis B`) or reads (`axis.3`), sorted. Always present, like `on` and `params`, and empty when it reads none |
 | `hostWallId` | the wall it is hosted on or backed onto, authored or derived: a door's, window's or cased opening's host (as in `access.edges[]`), an `against wall` piece's wall, the ring a `roof … overhang` follows. Absent when there is none |
 | `contacts` | on an authored wall or a furniture piece only: the rectangular rooms' edges it lies ON, as `{ room, edge }` sorted by room then edge. A wall's straight segment lies on an edge when its centreline is on the edge's line and overlaps it by a positive length; a piece's back edge (the footprint side its `rotate` puts the back on) the same way. "On the line" is equal on the 0.001 mm lattice, so even 0.001 mm off is not a contact; each value is put on the lattice by itself, not the difference rounded once as a `keep` residual is. A room already in `on` is left out (the element follows it), and so are a curved segment, a corner-only touch, and polygon or circle rooms (they have no named edges). The edge is spelled as the datum reads at the plan root (`top` is the smaller `y`), not as a turned component spells it, so in a turned instance it turns with the instance. At most 64 per element, taken as whole rooms in room-id order (so the room set does not depend on how the plan is turned). Absent when there is none; a derived wall never has one. When a contact was left out (an element past 64, or a storey past the search's budget), `depends.contacts_truncated` is `true` |
@@ -1513,8 +1513,12 @@ the room writes its `height` (its own, or the plan's); over the 3000 mm default 
   carried roofs, including `W_ROOM_PAST_ROOF` and `W_STAIR_PAST_ROOF`, have no such line to check.
   Their silence gives no assurance of headroom.
 - **Wall dormers.** A roof with a [dormer](language-reference.md#roof--the-eaves-projection-line-v129) is
-  carried as though it had none while the dormer's surface stays below this floor, and is
-  `roof-not-carried` where it rises through it.
+  carried as though it had none while the dormer's surface stays at or below this floor. Where it rises
+  through it, the floor between the dormer's sides is read under the dormer's roof and the rest under the
+  main one. Along a side past the main roof's line, a line at 0.00 m parts the dormer's floor from the floor
+  with no headroom. Where the main lining is read and the dormer declares no `ceiling`, the floor under the
+  dormer is `uncovered_m2`: its height is not known, so the 0.00 m line has no stretch there and
+  `W_ROOM_PAST_ROOF` offers no fix that would take it away.
 - **Which surface.** The declared lining, where it rises above the upper floor. Otherwise the roof's
   outer planes, and the room is `unlined`: nobody has said how thick the roof is, so the bands and the
   1.00 m and 2.00 m lines are upper limits. When the lining does run on past the floor, end the lower
@@ -2011,7 +2015,9 @@ as a piece of exterior wall between the outermost wall ends that reach it:
   gable, an open annex, or a room that runs on past the line, the roof drops nothing: the warnings are those the
   walls give without it. The roof never adds one.
 - A line is read only where its roof is the ceiling of the rooms over its ring, and not where another roof stands
-  over the floor at the line (a dormer may be open there), or where a storey's `height` is not written.
+  over the floor at the line (a dormer may be open there), or where a storey's `height` is not written. A
+  [wall dormer](language-reference.md#roof--the-eaves-projection-line-v129) of that same roof does not stop it:
+  round the floor the dormer gives, its front and its two sides count as the wall.
 - The line is broken where open-air ground, an `outdoor` surface or a room open to the sky, reaches it or comes
   within 100 mm of it. Over a balcony cut into the roof there, no warning is dropped until exterior walls round it run
   out to the line. One set further back does not break the line, so its sides are not checked.

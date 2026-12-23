@@ -2,7 +2,8 @@
  * `describe --facts depends` (plan-soundness card PS4.1): per element, what it is derived
  * from. Opt-in; a summary that does not ask for it is unchanged by a byte.
  *
- * - `on`: the ids the element's resolution read. A relational room's reference room; the
+ * - `on`: the ids the element's resolution read. A relational room's reference room; the room
+ *   before it in its `strip` (RM9.458), which it is laid out from; the
  *   rooms of `between A and B`; the room of `on <room>.<edge>`, `against <room>.<edge>` and
  *   `segment containing <room>.<edge>`; a `facing` target; the room of `in <room> anchor|
  *   centered`, and of `in <room>` on an `against wall` piece with no `side` (the side is
@@ -16,7 +17,9 @@
  * - `params`: the bound names its expressions read (a `let`, a module `let`, a component or
  *   function parameter, a `for` variable), and the user functions it calls. Direct reads
  *   only: a `let` that reads another `let` is not followed (shadowing and reassignment make a
- *   static chain ambiguous, and `arch impact` twin-compiles anyway).
+ *   static chain ambiguous, and `arch impact` twin-compiles anyway). A room in a `strip` reads
+ *   its own clauses and what the strip gives it: `at`, the shared `height`/`width` when it writes
+ *   none, and `gap` when a room comes before it.
  *
  * **A derived wall** (ADR 0028 §3, as amended by PS4.1) has no author-facing id, and
  * `describe()` prints its internal name only in `derived_walls[]`, in `heights.walls[]` and as
@@ -58,7 +61,7 @@
  * in its `params` like any other expression it reads, and nowhere in `on`.
  */
 
-import type { PlanNode, Statement, WallsFromRoomsNode, WallsPairClause } from "../ast.js";
+import type { PlanNode, Statement, StripNode, StripRoomChild, WallsFromRoomsNode, WallsPairClause } from "../ast.js";
 import { nonElementKind } from "../elements/facets.js";
 import { BUILTIN_NAMES } from "../builtins.js";
 import { exprChildren, hasStatementRow, statementBodies, statementReads } from "../cursor.js";
@@ -145,10 +148,25 @@ interface Reads {
 
 type ClauseHit = { stmt: WallsFromRoomsNode; pair: WallsPairClause };
 
+/**
+ * One `room` line of a `strip` (RM9.458), as two statements `reads` can read: the resolver expands
+ * it to a room placed at computed numbers, so the names are only here.
+ */
+export interface StripRoom {
+  /** What the strip gives the room, with no room in it: one object for every room given the same. */
+  shared: StripNode;
+  /** The room's own clauses: a strip of it alone, at 0. */
+  own: StripNode;
+  /** The room before it, which it starts from. */
+  previous?: StripRoomChild;
+}
+
 /** The linked plan's statements, by the span (and file) every resolved element carries. */
 export interface StatementIndex {
   statement(span: Span | undefined, file: string | undefined): Statement | undefined;
   clause(span: Span | undefined, file: string | undefined): ClauseHit | undefined;
+  /** The `strip` line a room came from. `statement` finds none for it: the strip is the statement. */
+  stripRoom(span: Span | undefined, file: string | undefined): StripRoom | undefined;
   /** What `s` reads; `undefined` when nothing proves it (a plugin with no `reads`), `null` when
    *  its plugin's declaration is malformed (`statementReads`). */
   reads(s: Statement): Reads | null | undefined;
@@ -161,6 +179,31 @@ export interface StatementIndex {
 }
 
 const key = (span: Span, file: string | undefined): string => `${file ?? ""}\u0000${span.start}:${span.end}`;
+const ZERO: Expr = { t: "num", value: 0 };
+
+/** The rooms of `strip`, each with what it reads. `shared` has at most four variants (the first
+ *  room or a later one, with its own cross size or without), so its reads are walked four times
+ *  at most however many rooms there are. */
+function stripRoomsOf(strip: StripNode): Array<[StripRoomChild, StripRoom]> {
+  const { cross, ...rest } = strip;
+  const variants = new Map<string, StripNode>();
+  return strip.rooms.map((room, i) => {
+    const variant = `${i > 0} ${room.cross !== undefined}`;
+    let shared = variants.get(variant);
+    if (!shared) {
+      shared = {
+        ...rest,
+        rooms: [],
+        gap: i > 0 ? strip.gap : ZERO,
+        ...(cross !== undefined && room.cross === undefined ? { cross } : {}),
+      };
+      variants.set(variant, shared);
+    }
+    const own: StripNode = { ...rest, at: { x: ZERO, y: ZERO }, gap: ZERO, rooms: [room] };
+    return [room, { shared, own, ...(i > 0 ? { previous: strip.rooms[i - 1]! } : {}) }];
+  });
+}
+
 const BUILTINS: ReadonlySet<string> = new Set(BUILTIN_NAMES);
 
 /** Index every statement of the linked plan: its body, its components, their nested scopes.
@@ -169,11 +212,13 @@ const BUILTINS: ReadonlySet<string> = new Set(BUILTIN_NAMES);
 export function indexStatements(plan: PlanNode, plugins?: readonly ElementDef[]): StatementIndex {
   const byKey = new Map<string, Statement>();
   const clauses = new Map<string, ClauseHit>();
+  const stripRooms = new Map<string, StripRoom>();
   const seen = new Set<unknown>();
   const go = (body: readonly Statement[], file: string | undefined): void => {
     for (const s of body) {
       if (s.span && !byKey.has(key(s.span, file))) byKey.set(key(s.span, file), s);
       if (s.kind === "walls") for (const p of s.pairs ?? []) clauses.set(key(p.span, file), { stmt: s, pair: p });
+      if (s.kind === "strip") for (const [r, at] of stripRoomsOf(s)) if (r.span) stripRooms.set(key(r.span, file), at);
       for (const b of statementBodies(s)) go(b, file);
     }
   };
@@ -194,6 +239,7 @@ export function indexStatements(plan: PlanNode, plugins?: readonly ElementDef[])
   return {
     statement: (span, file) => (span ? byKey.get(key(span, file)) : undefined),
     clause: (span, file) => (span ? clauses.get(key(span, file)) : undefined),
+    stripRoom: (span, file) => (span ? stripRooms.get(key(span, file)) : undefined),
     reads(s) {
       if (!memo.has(s)) memo.set(s, readsOf(s, pluginOf(s.kind)));
       return memo.get(s);
@@ -355,6 +401,9 @@ export function dependsFacts(ir: ResolvedPlan, index: StatementIndex): DependsFa
   const known = new Set([...ir.elements.map((e) => e.id), ...wallsById.keys()]);
   const elements: DependsEntry[] = [];
   const unknown: DependsUnknown[] = [];
+  /** The room each strip line made. A strip's rooms resolve in its own order, so the line before
+   *  is here by the time a line is read. A strip is never repeated (`E_STRIP_NEST`). */
+  const roomOfLine = new Map<StripRoomChild, string>();
   for (const e of ir.elements as ResolvedElement[]) {
     if (e.kind === "walls") continue;
     const on = new Set<string>();
@@ -397,6 +446,17 @@ export function dependsFacts(ir: ResolvedPlan, index: StatementIndex): DependsFa
         params = r.names;
         axes = r.axes;
         for (const id of r.ids) on.add(prefix(id));
+      } else if (e.kind === "room") {
+        // No statement of its own, and the core's room: one of a strip, or one nothing wrote.
+        const line = index.stripRoom(e.span, e._file);
+        if (line) {
+          const parts = [index.reads(line.shared), index.reads(line.own)];
+          params = parts.flatMap((p) => [...(p?.names ?? [])]);
+          axes = parts.flatMap((p) => [...(p?.axes ?? [])]);
+          const before = line.previous && roomOfLine.get(line.previous);
+          if (before !== undefined) on.add(before);
+          roomOfLine.set(line.own.rooms[0]!, e.id);
+        }
       }
     }
     // A plugin's element (AF27) is what its `reads` declares: its resolved shape is its own, so
