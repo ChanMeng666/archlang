@@ -504,7 +504,10 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
   const plan = adaptPlan(source, opts);
   if (!plan.ok) return plan;
   const { scene, storeys, warnings } = plan;
-  const built = collectMesh(scene);
+  // The sheets draw the ground level, and say so (`ground-z-terrain-not-read`): what follows a terrain would
+  // stand off that line, so the view is of the plan without it.
+  const { terrain: _, ...meta } = scene.meta;
+  const built = collectMesh({ ...scene, meta });
   const chosen = choose(source, ask, opts, scene, built.solids);
   if ("ok" in chosen) return chosen;
   const { view, said, name, title, ends } = chosen;

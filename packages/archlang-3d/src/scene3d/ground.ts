@@ -14,8 +14,9 @@ import type { Assumption, Level, Um } from "./types.js";
 export const GROUND_Z_DEFAULT_RULE = "ground-z-default-0";
 
 /**
- * The same default on a plan whose `site` writes a `terrain` and no `ground`: the terrain is not read
- * into the Scene3D yet, so `meta.groundZ` is a flat `ground 0`, not the terrain's level.
+ * The same default on a plan whose `site` writes a `terrain` and no `ground`: `meta.groundZ` is one height, a
+ * flat `ground 0`, and does not read the terrain. The mesh reads `meta.terrain`; a section, an elevation and the
+ * roof plan draw the ground level.
  */
 export const GROUND_Z_TERRAIN_RULE = "ground-z-terrain-not-read";
 
@@ -42,10 +43,25 @@ export function groundLevelsOf(
   ground: Um,
 ): number[] | undefined {
   if ((ir.site ?? ir.siteWithoutStreet)?.ground === undefined) return undefined;
-  const nearest = levels.reduce((n, _, i) => (i > 0 && buried(levels[i - 1] as Level, ground) ? i : n), 0);
-  const datum = levels.findIndex((l) => l.level === datumLevel);
-  return levels.slice(nearest, Math.max(nearest, datum) + 1).map((l) => l.level);
+  return storeysAt(levels, datumLevel, ground, ground);
 }
+
+/** The storeys from the one nearest `low` to the one nearest `high`, or to the `datum level` one if that is higher. */
+export function storeysAt(
+  levels: readonly Pick<Level, "level" | "elevation" | "storeyHeight">[],
+  datumLevel: number | undefined,
+  low: Um,
+  high: Um,
+): number[] {
+  const nearest = (ground: Um): number =>
+    levels.reduce((n, _, i) => (i > 0 && buried(levels[i - 1] as Level, ground) ? i : n), 0);
+  const datum = levels.findIndex((l) => l.level === datumLevel);
+  return levels.slice(nearest(low), Math.max(nearest(high), datum) + 1).map((l) => l.level);
+}
+
+/** ±0 on the levels' z: the `datum level` storey's floor, else the lowest storey's. */
+export const zeroOf = (levels: readonly Pick<Level, "level" | "elevation">[], datumLevel: number | undefined): Um =>
+  (datumLevel === undefined ? undefined : levels.find((l) => l.level === datumLevel))?.elevation ?? 0;
 
 /**
  * `meta.groundZ` (DS12): the plan's `site { ground <mm> }`, measured from ±0 (the floor of the
@@ -61,8 +77,7 @@ export function groundZOf(
   ledger: Assumption[],
 ): Um {
   const site = ir.site ?? ir.siteWithoutStreet;
-  const datum = datumLevel === undefined ? undefined : levels.find((l) => l.level === datumLevel);
-  const zero = datum?.elevation ?? 0;
+  const zero = zeroOf(levels, datumLevel);
   if (site?.ground === undefined) {
     ledger.push({
       kind: "site",

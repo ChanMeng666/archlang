@@ -23,12 +23,23 @@
   the landing of an outside stair as a `deck`. A surface partly over the building is cut there, and a fence
   where it crosses. A post that carries something keeps its top. The step at the door is shown as it is, and
   so is the gap under a house without a cellar. The replay's ground plane lies at the same height, open over
-  a cellar or a sunken yard. A sloping `terrain` is not built yet. The ledger names each element that moved
+  a cellar or a sunken yard. The ledger names each element that moved
   (`outdoor-on-ground`, `fence-on-ground`, `column-on-ground`, `furniture-on-ground`), a stair that ends on
   a surface that moved (`outdoor-on-ground-at-stair`), the gap (`slab-over-ground-gap`) and a surface that
   could not be cut (`outdoor-ground-cut-unresolved`). Scene3D v1 gains the optional `meta.groundLevels`,
   Mesh3D `ground` and the replay's data `ground.area`. Sections and elevations follow. A plan without
   `ground` builds the same Mesh3D and GLB as before.
+- `site { terrain { tri … } }` is built in the 3D preview and in the GLB (#2071, card RM9.428). The triangles are
+  the ground as you wrote them, 50 mm thick and open where the building reaches down into them, so a cellar door
+  on the low side is clear. Lawns, paving and drives are cut along the triangles' edges and lie on the slope.
+  Fence posts and pickets stand upright on the ground under them, with the rails along the slope; outdoor posts
+  and furniture stand there too. A `deck` and a `balcony` stay at the floor. Nothing is guessed past the
+  triangles: what lies there is at the plan's `ground` where it writes one, else at the floor, and the ledger
+  names it (`outside-terrain`). No retaining wall and no earthwork is added. A terrain too large to cut is left
+  out whole, with the warning `W3D_TERRAIN_TOO_LARGE`; one whose cuts run out later has a ledger row
+  (`terrain-cut-unresolved`). The bare ground is the node `outdoor:terrain:ground`, and the camera does not frame
+  it. Scene3D v1 gains the optional `meta.terrain`. Sections, elevations and roof plans still draw the ground
+  level and say so. A plan without a `terrain` builds the same Mesh3D and GLB as before.
 - Each `roof_window` opens the roof in the 3D preview, with a 40 mm frame and a pane in the slope (#1608). The
   GLB names them `roof:<id>:frame` and `roof:<id>:glass`. Both hide and show with the roof. The replay page
   shows the opening and its frame without the glass. The frame's size is a default

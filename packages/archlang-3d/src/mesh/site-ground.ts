@@ -1,7 +1,7 @@
 /**
  * What stands on the outdoor ground (card RM9.427; `docs/plans/product-roadmap/design/outdoor-ground-3d.md`).
- * Only for a plan that writes `site { ground <mm> }`: without it nothing here is asked, and the mesh is what
- * it was.
+ * Only for a plan that writes `site { ground <mm> }` or a `terrain` (card RM9.428, `terrain.ts`): without either
+ * nothing here is asked, and the mesh is what it was.
  *
  * Three tests, in this order. The kind: a `deck` and a `balcony` stay at their storey's floor. The storey:
  * only those `meta.groundLevels` names (`groundLevelsOf`). The place: whatever lies over the building, the
@@ -14,13 +14,12 @@
 import { GROUND_PLANE } from "../materials.js";
 import { buried } from "../scene3d/ground.js";
 import { overlapArea } from "../scene3d/overlap.js";
+import { FLOOR_SURFACES } from "../scene3d/terrain.js";
 import type { Level, Polygon, Pt, Stair, StairFlight, Um } from "../scene3d/types.js";
 import { prism, rect, where } from "./extrude.js";
 import { coveredBy, cutUnder, planArea, slabRegion } from "./slab.js";
+import type { Sloped, TerrainField } from "./terrain.js";
 import type { Mesh3D, MeshNode } from "./types.js";
-
-/** The kinds built over the ground, not laid on it: they stay at their storey's floor. */
-export const FLOOR_SURFACES: ReadonlySet<string> = new Set(["deck", "balcony"]);
 
 /** Within this of an outline a point is on it (µm): a post's point on a slanted edge is rounded off it. */
 const ON_UM = 2;
@@ -30,7 +29,7 @@ const MIN_STRETCH_UM = 1000;
 const PAST_STAIR_UM = 50_000;
 
 /** A storey's slab as the building's plan: its outlines, voids and courtyards included. */
-const plateOf = (lv: Level): Polygon[] =>
+export const plateOf = (lv: Level): Polygon[] =>
   slabRegion(lv.footprint, lv.floors, []).map((r): Polygon => ({ outer: r.outer }));
 
 function onOutline(p: Pt, ring: readonly Pt[]): boolean {
@@ -60,28 +59,62 @@ function inside(p: Pt, region: readonly Polygon[]): boolean {
 export interface Stretch {
   a: Pt;
   b: Pt;
-  ground: boolean;
+  /** The ground's height at `a` and at `b`; absent at the floor. */
+  foot?: readonly [Um, Um];
+}
+
+/**
+ * A surface's part on the ground (`clear`) and the part that stays at the floor (`under`): what is over the
+ * building, and past a terrain where the plan writes no `ground`. On a terrain `on` is the first in the triangles'
+ * planes, and `off` what of it lies past them on the flat ground.
+ */
+export interface GroundPart {
+  under: Polygon[];
+  clear: Polygon[];
+  on?: Sloped[];
+  off?: Polygon[];
 }
 
 /** One storey at the ground. */
 export interface StoreyGround {
-  /** The ground's height on the levels' z. */
-  z: Um;
-  /** The surfaces with a part on the ground: that part, and the part over the building. */
-  parts: ReadonlyMap<string, { under: Polygon[]; clear: Polygon[] }>;
-  /** The surfaces that could not be cut at the building: whole at the floor. */
-  uncut: ReadonlySet<string>;
+  /** The flat ground's height: the plan's `ground`, else the storey's floor. */
+  flat: Um;
+  /** The ground's height at `p` on the levels' z, asked only where {@link at} holds. */
+  zAt(p: Pt): Um;
+  /** The surfaces with a part on the ground. */
+  parts: Map<string, GroundPart>;
+  /** The surfaces that could not be cut at the building or along the terrain: whole at the floor. */
+  uncut: Set<string>;
   /** Whether what stands at `p` stands on the ground. */
   at(p: Pt): boolean;
+  /** Whether `p` is outdoors and past the terrain's triangles. */
+  past(p: Pt): boolean;
   /** The run `a`→`b`, cut where it goes from the ground to the floor or back. */
   stretches(a: Pt, b: Pt): Stretch[];
 }
 
-/** What of `lv` is on the ground at `z`, over the storeys `lower`; `undefined` when the ground is at its floor. */
-export function storeyGround(lv: Level, lower: readonly Level[], z: Um): StoreyGround | undefined {
-  if (z === lv.elevation) return undefined;
+/**
+ * Where an upright of plan `box` round `c` has its foot: on the ground at its lowest corner, so none of it hangs on
+ * a slope; `undefined` when `c` is not on the ground.
+ */
+export function footUnder(ground: Pick<StoreyGround, "at" | "zAt">, c: Pt, box: Polygon): Um | undefined {
+  if (!ground.at(c)) return undefined;
+  return Math.min(...[c, ...box.outer].filter((p) => ground.at(p)).map((p) => ground.zAt(p)));
+}
+
+/**
+ * What of `lv` is on the ground, over the storeys `lower`: on the terrain `land` where its triangles are, else on
+ * the flat ground at `z`; `undefined` when nothing of it leaves its floor.
+ */
+export function storeyGround(
+  lv: Level,
+  lower: readonly Level[],
+  z: Um | undefined,
+  land?: TerrainField,
+): StoreyGround | undefined {
+  if (!land && (z === undefined || z === lv.elevation)) return undefined;
   const building = [lv, ...lower].flatMap(plateOf);
-  const parts = new Map<string, { under: Polygon[]; clear: Polygon[] }>();
+  const parts = new Map<string, GroundPart>();
   const uncut = new Set<string>();
   for (const o of lv.outdoor) {
     if (FLOOR_SURFACES.has(o.surface)) continue;
@@ -90,9 +123,16 @@ export function storeyGround(lv: Level, lower: readonly Level[], z: Um): StoreyG
     else if (cut.clear.length > 0) parts.set(o.id, cut);
   }
   const raised = lv.outdoor.filter((o) => FLOOR_SURFACES.has(o.surface) || uncut.has(o.id)).map((o) => o.polygon);
-  const at = (p: Pt): boolean =>
+  const outdoors = (p: Pt): boolean =>
     // On a deck's edge is on the deck; on the building's is beside it.
     !raised.some((q) => onOutline(p, q.outer) || where(p, q.outer) === true) && !inside(p, building);
+  const at = (p: Pt): boolean => (z !== undefined || land?.under(p) !== undefined) && outdoors(p);
+  const past = (p: Pt): boolean => land !== undefined && land.under(p) === undefined && outdoors(p);
+  const flat = z ?? lv.elevation;
+  const zAt = (p: Pt): Um => {
+    const tri = land?.under(p);
+    return tri === undefined ? flat : (land as TerrainField).height(tri, p);
+  };
   const edges = [...raised, ...building].flatMap(({ outer }) =>
     outer.map((a, i) => [a, outer[(i + 1) % outer.length] as Pt] as const),
   );
@@ -100,7 +140,13 @@ export function storeyGround(lv: Level, lower: readonly Level[], z: Um): StoreyG
     const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
     const len2 = dx * dx + dy * dy;
     const len = Math.sqrt(len2);
-    const cuts = edges.flatMap(([c, d]) => {
+    const folds = (land?.plans ?? []).flatMap((t) => {
+      const apart = [0, 1].some(
+        (k) => t.every((p) => p[k]! < Math.min(a[k]!, b[k]!)) || t.every((p) => p[k]! > Math.max(a[k]!, b[k]!)),
+      );
+      return apart ? [] : t.map((p, k) => [p, t[(k + 1) % 3] as Pt] as const);
+    });
+    const cuts = [...edges, ...folds].flatMap(([c, d]) => {
       const [ex, ey] = [d[0] - c[0], d[1] - c[1]];
       const den = dx * ey - dy * ex;
       const found: number[] = [];
@@ -115,23 +161,25 @@ export function storeyGround(lv: Level, lower: readonly Level[], z: Um): StoreyG
       return found.filter((t) => t > 0 && t < 1);
     });
     const point = (t: number): Pt => [Math.round(a[0] + dx * t), Math.round(a[1] + dy * t)];
-    const out: Array<{ t0: number; t1: number; ground: boolean }> = [];
+    /** What a stretch is on: the floor, the flat ground, or the triangle of that number. */
+    const on = (p: Pt): number | "floor" | "flat" => (at(p) ? (land?.under(p) ?? "flat") : "floor");
+    const out: Array<{ t0: number; t1: number; ground: ReturnType<typeof on> }> = [];
     let from = 0;
     for (const to of [...cuts, 1].sort((p, q) => p - q)) {
       if ((to - from) * len < MIN_STRETCH_UM && to < 1) continue;
-      const ground = at(point((from + to) / 2));
+      const ground = on(point((from + to) / 2));
       const last = out[out.length - 1];
       if (last && (last.ground === ground || (to - from) * len < MIN_STRETCH_UM)) last.t1 = to;
       else out.push({ t0: from, t1: to, ground });
       from = to;
     }
-    return out.map(({ t0, t1, ground }) => ({
-      a: t0 === 0 ? a : point(t0),
-      b: t1 === 1 ? b : point(t1),
-      ground,
-    }));
+    return out.map(({ t0, t1, ground }): Stretch => {
+      const ends = [t0 === 0 ? a : point(t0), t1 === 1 ? b : point(t1)] as const;
+      const foot = (p: Pt): Um => (typeof ground === "number" ? (land as TerrainField).height(ground, p) : flat);
+      return { a: ends[0], b: ends[1], ...(ground === "floor" ? {} : { foot: [foot(ends[0]), foot(ends[1])] }) };
+    });
   };
-  return { z, parts, uncut, at, stretches };
+  return { flat, zAt, parts, uncut, at, past, stretches };
 }
 
 /** The plan point just past the foot or the head of a stair's climb; `undefined` for a stair with no flights. */
@@ -152,7 +200,7 @@ export function stairsOnGround(
   lv: Level,
   below: Level | undefined,
   above: Level | undefined,
-): Array<{ surface: string; stair: string; end: "foot" | "head" }> {
+): Array<{ surface: string; stair: string; end: "foot" | "head"; z: Um }> {
   const once = (stairs: readonly Stair[]): Stair[] => [...new Map(stairs.map((s) => [s.id, s])).values()];
   const arriving = once([
     ...(below?.stairs ?? []).filter((s) => s.dir === "up"),
@@ -168,10 +216,16 @@ export function stairsOnGround(
       if (!p || !ground.at(p)) return [];
       return [...ground.parts]
         .filter(([, { clear }]) => inside(p, clear))
-        .map(([surface]) => ({ surface, stair: s.id, end }));
+        .map(([surface]) => ({ surface, stair: s.id, end, z: ground.zAt(p) }));
     });
   return [...met(arriving, "head"), ...met(leaving, "foot")];
 }
+
+/** The plans of the flights and landings that start on `lv`. */
+export const stairPlans = (lv: Level, above: Level | undefined): Polygon[] =>
+  [...lv.stairs.filter((s) => s.dir === "up"), ...(above?.stairs ?? []).filter((s) => s.dir === "down")]
+    .flatMap((s) => [...(s.flights ?? []), ...(s.landings ?? [])])
+    .map(({ at: [x, y], size }) => rect(x, y, x + size.w, y + size.h));
 
 /**
  * The plan of everything built or dug below the ground: the storeys whose floor is under it, their surfaces
@@ -185,15 +239,11 @@ export function dugUnder(
   return levels.flatMap((lv, i) => {
     if (lv.elevation >= z) return [];
     const moved = onGround(i)?.parts;
-    const stairs = [
-      ...lv.stairs.filter((s) => s.dir === "up"),
-      ...(levels[i + 1]?.stairs ?? []).filter((s) => s.dir === "down"),
-    ].flatMap((s) => [...(s.flights ?? []), ...(s.landings ?? [])]);
     return [
       ...plateOf(lv),
       // The part of a moved surface over the building is in the plate already.
       ...lv.outdoor.filter((o) => !moved?.has(o.id)).map((o) => o.polygon),
-      ...stairs.map(({ at: [x, y], size }) => rect(x, y, x + size.w, y + size.h)),
+      ...stairPlans(lv, levels[i + 1]),
     ];
   });
 }

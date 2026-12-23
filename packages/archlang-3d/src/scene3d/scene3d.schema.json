@@ -155,7 +155,7 @@
         },
         "groundZ": {
           "$ref": "#/$defs/um",
-          "description": "The outdoor ground level on the levels' z (above the lowest storey's floor): the plan's site ground, measured from its datum storey's floor, plus that storey's elevation. A plan that writes no ground reads as ground 0, the datum storey's elevation (ledgered ground-z-default-0, or ground-z-terrain-not-read when its site writes a terrain, not read here yet). Absent only on a scene written before it."
+          "description": "The outdoor ground level on the levels' z (above the lowest storey's floor): the plan's site ground, measured from its datum storey's floor, plus that storey's elevation. A plan that writes no ground reads as ground 0, the datum storey's elevation (ledgered ground-z-default-0, or ground-z-terrain-not-read when its site writes a terrain, which is meta.terrain and never this one height). Absent only on a scene written before it."
         },
         "groundLevels": {
           "type": "array",
@@ -164,6 +164,42 @@
           },
           "minItems": 1,
           "description": "The storeys (their level numbers, ascending) whose outdoor surfaces, fences, posts and furniture stand on groundZ. Present exactly when the plan writes a site ground."
+        },
+        "terrain": {
+          "type": "object",
+          "required": ["triangles", "levels"],
+          "additionalProperties": false,
+          "description": "The plan's site terrain: its triangles as written, each corner [x, y, z] with z on the levels' z. Absent when the plan writes none, or one too large to build (ledgered terrain-too-large).",
+          "properties": {
+            "triangles": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 3,
+                "items": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": { "type": "integer" }
+                }
+              }
+            },
+            "levels": {
+              "type": "array",
+              "items": { "type": "integer" },
+              "minItems": 1,
+              "description": "The storeys (their level numbers, ascending) whose outdoor surfaces, fences, posts and furniture stand on it."
+            },
+            "walls": {
+              "type": "array",
+              "items": { "type": "integer" },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "The lowest and the highest ground along the outer walls; absent when none of them is on the triangles."
+            }
+          }
         },
         "params": {
           "type": "object"
