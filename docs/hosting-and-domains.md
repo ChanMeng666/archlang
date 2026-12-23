@@ -330,6 +330,12 @@ URL, status, `cf-ray`, `cf-cache-status`, `age` and `cache-control`. Search the 
 uploaded. An old file missing later cannot establish that a page asked for it during the deploy.
 The runner samples one location, and a successful check covers only the requests it made.
 
+The [first attempt of the 2026-12-23 docs deploy](https://github.com/ChanMeng666/archlang/actions/runs/51391892543/job/158788547430)
+captured a mismatch. Wrangler uploaded `app.CppkvRv5.js`. At 17:17:19 UTC the homepage returned
+200 and named `app.ZKakIM__.js`. That script returned 404 on all six attempts through 17:17:44,
+each with `Cache-Control: public, max-age=31536000, immutable`. The same page's
+`index.md.B013GC15.lean.js` returned four 404s and then a 200 on the fifth attempt.
+
 The docs row waits for npm: while package.json's core version is not on the registry (a release's
 version bump reaches `main` before its tag publishes it, and the docs site pins that version on
 jsDelivr), the docs deploy is held and the live site keeps the previous version; the hold turns into
