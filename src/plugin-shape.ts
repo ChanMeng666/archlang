@@ -248,14 +248,11 @@ export function pluginShapeGaps(
   builtinBounds: (kind: string) => boolean = () => false,
 ): ShapeGap[] | null {
   const named = isObject(r) && typeof r.kind === "string" ? r.kind : kind;
-  const shape = Object.hasOwn(PLUGIN_SHAPES, named)
-    ? PLUGIN_SHAPES[named]
-    : Object.hasOwn(MEASURED_SHAPES, named) && builtinBounds(named)
-      ? MEASURED_SHAPES[named]
-      : Object.hasOwn(ALWAYS_READ, named)
-        ? ALWAYS_READ[named]
-        : undefined;
-  if (shape === undefined) return null;
+  const table = [PLUGIN_SHAPES, builtinBounds(named) ? MEASURED_SHAPES : ALWAYS_READ].find((t) =>
+    Object.hasOwn(t, named),
+  );
+  if (table === undefined) return null;
+  const shape = table[named]!;
   const fields = Object.keys(shape);
   charge(fields.length);
   const gaps: ShapeGap[] = [];

@@ -22,9 +22,13 @@ import {
   type ParseCtx,
   type ResolveCtx,
 } from "../src/index.js";
+import { link } from "../src/import.js";
+import { clearResolveCache, evaluationSteps, resolveAll } from "../src/ir.js";
 import { isPluginElement } from "../src/ir/side-tables.js";
+import { parse } from "../src/parser.js";
 import { pluginShapeGaps } from "../src/plugin-shape.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
+import { NULL_WORLD } from "../src/world.js";
 
 const def = (kind: string): ElementDef => BUILTIN_REGISTRY.byKind.get(kind)!;
 const plan = (body: string): string => `plan "P" {\n  units mm\n${body}\n}`;
@@ -58,6 +62,8 @@ const errors = (src: string, plugins: ElementDef[]): (string | undefined)[] =>
   run(src, plugins)
     .filter((d) => d.severity === "error")
     .map((d) => d.code);
+/** The same with the warnings: a refusal must bring no follow-on of either kind. */
+const reports = (src: string, plugins: ElementDef[]): (string | undefined)[] => run(src, plugins).map((d) => d.code);
 
 suite("a refused room is refused, never unknown", () => {
   const ROOMS = `  room id=a at (0,0) size 3000x3000\n  room id=c at (3000,0) size 3000x3000\n`;
@@ -75,7 +81,7 @@ suite("a refused room is refused, never unknown", () => {
     it(name, () => {
       const src = plan(ROOMS + line);
       const diags = run(src, [shapeless("room", "a")]);
-      expect(diags.filter((d) => d.severity === "error").map((d) => d.code)).toEqual(["E_PLUGIN_SHAPE"]);
+      expect(diags.map((d) => d.code)).toEqual(["E_PLUGIN_SHAPE"]);
       // A room really unknown is still reported.
       const typo = src.replace(line, line.replace(/\ba\b(?!t )/g, "zz"));
       expect(typo).not.toBe(src);
@@ -85,11 +91,11 @@ suite("a refused room is refused, never unknown", () => {
 
   it("a room placed against it, and a room placed against that one, add no report", () => {
     const src = plan(`${ROOMS}  room id=b right-of a size 2000x2000\n  room id=d below b size 2000x2000`);
-    expect(errors(src, [shapeless("room", "a")])).toEqual(["E_PLUGIN_SHAPE"]);
+    expect(reports(src, [shapeless("room", "a")])).toEqual(["E_PLUGIN_SHAPE"]);
     // The same from inside an instance, whose rooms are placed in its own frame.
     const placed = plan(`  component k() {\n${ROOMS}    room id=b right-of a size 2000x2000\n  }
   place k() as g at (0,0) rotate 90`);
-    expect(errors(placed, [shapeless("room", "a")])).toEqual(["E_PLUGIN_SHAPE"]);
+    expect(reports(placed, [shapeless("room", "a")])).toEqual(["E_PLUGIN_SHAPE"]);
     // A cycle beside it is still its own error.
     const cycle = `${src.slice(0, -1)}  room id=x right-of y size 10x10\n  room id=y right-of x size 10x10\n}`;
     expect(errors(cycle, [shapeless("room", "a")])).toContain("E_LAYOUT_CYCLE");
@@ -111,7 +117,7 @@ suite("a refused room is refused, never unknown", () => {
         errors(src, []).filter((c) => c === "E_PARSE"),
         how,
       ).toEqual([]);
-      expect(errors(src, [shapeless("room")]), how).toEqual(["E_PLUGIN_SHAPE"]);
+      expect(reports(src, [shapeless("room")]), how).toEqual(["E_PLUGIN_SHAPE"]);
     }
   });
 
@@ -120,7 +126,7 @@ suite("a refused room is refused, never unknown", () => {
     room id=a at (0,0) size 3000x3000
     furniture bed in a centered size 1000x1000
   }`;
-    const codes = errors(plan(`${level(0)}\n${level(1)}`), [shapeless("room")]);
+    const codes = reports(plan(`${level(0)}\n${level(1)}`), [shapeless("room")]);
     expect(codes).toEqual(["E_PLUGIN_SHAPE", "E_PLUGIN_SHAPE"]);
   });
 
@@ -131,13 +137,84 @@ suite("a refused room is refused, never unknown", () => {
   place k() as g at (0,0)
   keep align g.r.left g.r.right`);
     const diags = run(src, [shapeless("room")]);
-    expect(diags.filter((d) => d.severity === "error").map((d) => d.code)).toEqual(["E_PLUGIN_SHAPE", "E_KEEP_TARGET"]);
+    expect(diags.map((d) => d.code)).toEqual(["E_PLUGIN_SHAPE", "E_KEEP_TARGET"]);
     expect(diags.find((d) => d.code === "E_KEEP_TARGET")!.message).toBe(
       "This keep names an element that could not be placed",
     );
     // An id nobody wrote is still said to be one.
     const typo = run(src.replaceAll("g.r.", "g.q."), [shapeless("room")]).find((d) => d.code === "E_KEEP_TARGET")!;
     expect(typo.message).not.toContain("could not be placed");
+  });
+
+  it("a plan left empty by a refusal is not called empty as well; one that is empty still is", () => {
+    const one = plan("  room id=a at (0,0) size 3000x3000");
+    expect(reports(one, [shapeless("room")])).toEqual(["E_PLUGIN_SHAPE"]);
+    expect(reports(plan("  column at (0,0) size 300x300"), [shapeless("column")])).toEqual(["E_PLUGIN_SHAPE"]);
+    expect(reports(plan(""), [shapeless("room")])).toEqual(["W_EMPTY_PLAN"]);
+  });
+});
+
+/** The steps the whole resolution of `src` spends. */
+const stepsOf = (src: string): number => {
+  clearResolveCache();
+  const linked = link(parse(src, BUILTIN_REGISTRY).plan!, NULL_WORLD, BUILTIN_REGISTRY);
+  return evaluationSteps(resolveAll(linked.plan, BUILTIN_REGISTRY, NULL_WORLD));
+};
+
+suite("a plan without a plugin keeps every report and every step", () => {
+  // The codes and the counts are those of the compiler before RM9.311.
+  it("a piece in a room that is out of range and placed against a wrong one is still measured", () => {
+    const src = plan(`  room id=a at (nope,0) size 3000x3000
+  room id=b right-of a size 40000000x3000
+  furniture bed at (0,0) size 0x500 in b`);
+    expect(errors(src, [])).toEqual(["E_UNKNOWN_REF", "E_FURN_SIZE", "E_OUT_OF_RANGE"]);
+    expect(stepsOf(src)).toBe(387);
+    // So is it when an unrelated plugin element is refused beside it.
+    const beside = `${src.slice(0, -1)}  elevator at (9000,0) size 1500x1500\n}`;
+    expect(errors(beside, [shapeless("elevator")]).sort()).toEqual([
+      "E_FURN_SIZE",
+      "E_OUT_OF_RANGE",
+      "E_PLUGIN_SHAPE",
+      "E_UNKNOWN_REF",
+    ]);
+  });
+
+  it("a chain of rooms behind a wrong one", () => {
+    const src = plan(`  room id=a at (nope,0) size 3000x3000
+  room id=b right-of a size 3000x3000
+  room id=c right-of b size 3000x3000
+  furniture bed in c centered size 500x500`);
+    expect(errors(src, [])).toEqual(["E_UNKNOWN_REF"]);
+    expect(stepsOf(src)).toBe(413);
+  });
+});
+
+suite("a refused element that is no room is not taken for one", () => {
+  const LIFT = "  room id=r at (0,0) size 3000x3000\n  elevator id=lift at (0,0) size 1500x1500\n";
+  // Each names the lift where only a room, a wall or a roof can stand: wrong with or without the plugin.
+  for (const line of [
+    "furniture bed at (0,0) size 500x500 in lift",
+    "furniture bed at (0,0) size 0x500 in lift",
+    "furniture bed in lift centered size 500x500",
+    "furniture bed against wall lift at 50% size 500x500",
+    "room id=q right-of lift size 100x100",
+    "wall partition thickness 100 between r and lift",
+    "wall exterior thickness 100 around [lift]",
+    "dim diameter lift",
+    "column at (lift.right,0) size 300x300",
+    "door on lift at 50% width 900",
+    "roof_window at (0,0) width 500 length 500 roof lift",
+  ])
+    it(line, () => {
+      const src = plan(`${LIFT}  ${line}`);
+      const own = errors(src, []);
+      expect(own.length).toBeGreaterThan(0);
+      expect(errors(src, [shapeless("elevator")]).sort()).toEqual([...own, "E_PLUGIN_SHAPE"].sort());
+    });
+
+  it("a piece facing the refused element follows its report", () => {
+    const src = plan(`${LIFT}  furniture bed at (100,2000) size 500x500 facing lift`);
+    expect(reports(src, [shapeless("elevator")])).toEqual(["E_PLUGIN_SHAPE"]);
   });
 });
 
@@ -198,6 +275,33 @@ suite("one report per statement and fault", () => {
       },
     });
     expect(errors(poisoned, [evaluating])).toEqual(["E_UNKNOWN_REF"]);
+  });
+
+  it("a malformed plugin column that read a refused room's datum has its own report at every depth", () => {
+    const column = registerElement({
+      ...def("column"),
+      resolve: (n: any, ctx: ResolveCtx) => {
+        ctx.evalPt(n.at);
+        return { kind: "column", id: ctx.id, span: n.span } as any;
+      },
+    });
+    // Read off the refused room itself, and off a room placed against it.
+    for (const room of ["a", "b"]) {
+      const ROOMS = "room id=a at (0,0) size 3000x3000\n  room id=b right-of a size 3000x3000";
+      const inner = `  component inner() {\n  ${ROOMS}\n  }\n`;
+      const read = (path: string): string => `  column at (${path}${room}.right,0) size 300x300`;
+      const depths = [
+        `  ${ROOMS}\n${read("")}`,
+        `${inner}  place inner() as j at (0,0) rotate 90\n${read("j.")}`,
+        `${inner}  component outer() {\n    place inner() as j at (0,0) mirror x\n${read("j.")}\n  }
+  place outer() as g at (0,0)`,
+      ];
+      for (const [i, body] of depths.entries())
+        expect(reports(plan(body), [shapeless("room", "a"), column]), `${room}, depth ${i}`).toEqual([
+          "E_PLUGIN_SHAPE",
+          "E_PLUGIN_SHAPE",
+        ]);
+    }
   });
 });
 
@@ -403,5 +507,73 @@ suite("an element the plugin froze is carried like any other", () => {
       expect(holes(originals)).toBe(0);
       expect(compile(src, { plugins: [plugin], noCache: true }).svg).toBe(compile(src, { noCache: true }).svg);
     }
+  });
+
+  /** `kind` frozen by a plugin that finds its own object again, in a `WeakMap`, when it measures and draws. */
+  const remembering = (kind: string): ElementDef => {
+    const mine = new WeakMap<object, true>();
+    const own = (r: any): any => {
+      if (!mine.has(r)) throw new Error(`not the ${kind} the plugin resolved`);
+      return r;
+    };
+    const d = def(kind);
+    return registerElement({
+      ...d,
+      resolve: (n: any, ctx: ResolveCtx) => {
+        const r = Object.freeze(d.resolve(n, ctx));
+        mine.set(r, true);
+        return r;
+      },
+      bounds: (r: any) => d.bounds!(own(r)),
+      render: (r: any, ctx: any) => d.render(own(r), ctx),
+    });
+  };
+  const PAIR = `  room id=a at (0,0) size 3000x3000
+  room id=b at (3000,0) size 3000x3000
+  walls from rooms exterior 200 partition 100
+`;
+
+  it("stays the plugin's own object where the core writes nothing on it", () => {
+    for (const [kind, body] of [
+      ["outdoor", "  outdoor lawn at (0,0) size 3000x3000"],
+      ["door", `${PAIR}  door on a.top at center width 900`],
+      ["window", `${PAIR}  window on a.top width 900`],
+      ["window", `${PAIR}  window on a.top at corner a.left width 900\n  window on a.left at corner a.top width 900`],
+      ["opening", `${PAIR}  opening on a.top at center width 900`],
+      ["column", "  column id=c at (0,0) size 300x300"],
+    ] as const)
+      expect(errors(plan(body), [remembering(kind)]), body).toEqual([]);
+  });
+
+  it("is copied where the core does write: an authored id, a rail read off the derived walls", () => {
+    const frozen = (kind: string): ElementDef => altered(kind, (r) => Object.freeze(r));
+    const lawn = plan("  outdoor id=yard lawn at (0,0) size 3000x3000");
+    expect(errors(lawn, [frozen("outdoor")])).toEqual([]);
+    const ir = resolvePlan(lawn, { plugins: [frozen("outdoor")] }).ir!;
+    expect((ir.elements[0] as any)._idAuthored).toBe(true);
+    const balcony = plan(`${PAIR}  outdoor balcony at (0,3100) size 3000x1500`);
+    const rail = (plugins: ElementDef[]): unknown =>
+      (resolvePlan(balcony, { plugins }).ir!.elements.find((e) => e.kind === "outdoor") as any).rail;
+    expect(errors(balcony, [frozen("outdoor")])).toEqual([]);
+    expect(rail([frozen("outdoor")])).toEqual(rail([]));
+  });
+
+  it("a frozen derived wall stays the plugin's own object until an opening or a stamp needs a copy", () => {
+    let mine: any[] = [];
+    const plugin = altered("walls", (r) => {
+      for (const w of r._derivedWalls) Object.freeze(Object.freeze(w).openings);
+      mine = r._derivedWalls;
+      return r;
+    });
+    const walls = (body: string): readonly unknown[] => resolvePlan(plan(body), { plugins: [plugin] }).ir!.walls;
+    const kept = (body: string): number => walls(body).filter((w) => mine.includes(w)).length;
+    expect(kept(PAIR)).toBe(mine.length);
+    expect(kept(`${PAIR}  door between a and b at center width 900`)).toBe(mine.length - 1);
+    expect(kept(`  zone z {\n${PAIR}  }`)).toBe(0);
+    // A frozen list on a wall left open is replaced on the wall itself.
+    const open = altered("wall", (r) => ({ ...r, openings: Object.freeze([]) }));
+    const src = plan("  wall id=w exterior thickness 200 { (0,0) (4000,0) }\n  door on w at 50% width 900");
+    expect(errors(src, [open])).toEqual([]);
+    expect(resolvePlan(src, { plugins: [open] }).ir!.walls[0]!.openings).toHaveLength(1);
   });
 });

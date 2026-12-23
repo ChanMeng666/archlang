@@ -545,10 +545,10 @@ function includesSorted(list: readonly number[], v: number): boolean {
 export function checkFurnitureRooms(
   elements: ResolvedElement[],
   diagnostics: Diagnostic[],
-  refused: ReadonlySet<string>,
+  refused: ReadonlyMap<string, string>,
 ): void {
   const roomIds = new Set(elements.filter((e): e is RRoom => e.kind === "room").map((r) => r.id));
-  for (const id of refused) roomIds.add(id);
+  for (const [id, kind] of refused) if (kind === "room") roomIds.add(id);
   for (const el of elements) {
     if (el.kind === "furniture" && el.room !== undefined && !roomIds.has(el.room)) {
       diagnostics.push({
