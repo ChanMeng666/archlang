@@ -42,7 +42,6 @@ import {
   rotateForBackEdge,
   wallBackedEdges,
 } from "../analyze.js";
-import { noteAnalysisSteps } from "../analysis-steps.js";
 import { diag, type Diagnostic } from "../diagnostics.js";
 import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../expr.js";
 import { costedOverlapIndex, type GridBox } from "../geometry/grid-index.js";
@@ -76,7 +75,8 @@ export { WALL_COLLISION_SLACK_MM } from "./measure.js";
 type OfferHint = (fallback: string, search: (current: string) => string, nameWall?: () => string) => string[];
 
 /** Detection gets first use of the rule's storey budget. The searches share what remains
- *  in source order. An interrupted search leaves its own and all later warnings intact. */
+ *  in source order. An interrupted search leaves its own and all later warnings intact.
+ *  These local steps stay outside reroll()'s pinned analysis tally, as on main. */
 export function meteredFixtureCheck(
   name: string,
   check: (ctx: LintContext, offer: OfferHint) => Diagnostic[],
@@ -98,7 +98,7 @@ export function meteredFixtureCheck(
     };
     const run = withStepMeter(0, () => check(ctx, offer));
     if ("value" in run) {
-      const hints = withStepMeter(run.used, () => {
+      withStepMeter(run.used, () => {
         // Name each wall before spending the remaining steps on the first offset.
         for (const phase of [names, searches]) {
           for (const refine of phase) {
@@ -107,10 +107,8 @@ export function meteredFixtureCheck(
           }
         }
       });
-      noteAnalysisSteps(Math.min(hints.used, MAX_EVAL_STEPS));
       return run.value;
     }
-    noteAnalysisSteps(Math.min(run.used, MAX_EVAL_STEPS));
     const { span, file } = run.signal.at;
     const message = `Checking ${name} exceeded ${MAX_EVAL_STEPS} steps. Split the plan.`;
     return [diag("E_STEP_LIMIT", message, span, file === undefined ? undefined : { file })];

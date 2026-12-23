@@ -2,9 +2,9 @@
 
 import { readFileSync } from "node:fs";
 import { lintCodes as codes } from "./helpers/diag.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { countAnalysisSteps } from "../src/analysis-steps.js";
-import { MAX_EVAL_STEPS } from "../src/expr.js";
+import * as expr from "../src/expr.js";
 import { buildLintContext } from "../src/lint/context.js";
 import { MAX_SLIDES, blocksFrontAt, frontBlockers, pasteFixture, placementClear } from "../src/lint/fixture-paste.js";
 import { furnClearance } from "../src/lint/rules/furniture.js";
@@ -1200,8 +1200,19 @@ describe("bounded fixture searches (RM9.449)", () => {
         },
       });
     }
-    const { value: findings, steps } = countAnalysisSteps(() => LINT_RULES.find((r) => r.name === name)!.check(ctx));
-    return { reads, findings, steps };
+    // Observe the real rule-local meter. The advice pass starts where detection
+    // left off, so its final count already includes detection.
+    const meter = vi.spyOn(expr, "withStepMeter");
+    try {
+      const run = countAnalysisSteps(() => LINT_RULES.find((r) => r.name === name)!.check(ctx));
+      expect(run.steps).toBe(0); // reroll()'s separate analysis tally
+      const last = meter.mock.results.at(-1);
+      if (last?.type !== "return") throw new Error("Missing fixture step meter");
+      const steps = Math.min(last.value.used, expr.MAX_EVAL_STEPS);
+      return { reads, findings: run.value, steps, exhausted: "signal" in last.value };
+    } finally {
+      meter.mockRestore();
+    }
   }
 
   const sides = (n: number, spacing: number) =>
@@ -1347,7 +1358,7 @@ describe("bounded fixture searches (RM9.449)", () => {
     expect(sides.steps).toBeLessThan(400 * 100);
     const { findings, steps } = measured("furniture-wall-collision", source);
     expect(steps).toBeGreaterThan(0);
-    expect(steps).toBeLessThan(MAX_EVAL_STEPS);
+    expect(steps).toBeLessThan(expr.MAX_EVAL_STEPS);
     expect(findings).toMatchObject(
       Array.from({ length: 10 }, (_, i) => ({
         code: "W_FURNITURE_WALL_COLLISION",
@@ -1363,16 +1374,16 @@ describe("bounded fixture searches (RM9.449)", () => {
   }, 30_000);
 
   it("retains every short side when the far-side slide checks spend the remaining steps", () => {
-    const { findings, steps } = measured(
-      "wc-side-clearance",
-      `plan "Slides" { units mm
+    const source = `plan "Slides" { units mm
         for i in 0..1100 {
           wall partition thickness 100 { (1550 + i * 2500,0) (1550 + i * 2500,2000000) }
         }
         for i in 0..1000 { furniture wc at (1000,100 + i * 2000) size 400x700 }
-      }`,
-    );
-    expect(steps).toBe(MAX_EVAL_STEPS);
+      }`;
+    const { findings, steps, exhausted } = measured("wc-side-clearance", source);
+    expect(exhausted).toBe(true);
+    expect(steps).toBe(expr.MAX_EVAL_STEPS);
+    expect(measured("furniture-wall-collision", source).steps).toBe(1000 * (1 + 1100));
     expect(findings).toHaveLength(1000);
     expect(findings.every((d) => d.code === "W_WC_SIDE_CLEARANCE" && d.severity === "warning")).toBe(true);
     expect(findings[0]?.hints?.[0]).toContain("slide it 100 mm");
@@ -1381,7 +1392,7 @@ describe("bounded fixture searches (RM9.449)", () => {
   }, 30_000);
 
   it("bounds distinct trials and keeps every collision when a skew wall blocks the whole run", () => {
-    const { findings, reads, steps } = measured(
+    const { findings, reads, steps, exhausted } = measured(
       "furniture-wall-collision",
       `plan "Search" { units mm
         wall id=w exterior thickness 200 { (0,0) (1300000,0) }
@@ -1390,7 +1401,8 @@ describe("bounded fixture searches (RM9.449)", () => {
         for i in 0..4997 { furniture shower against wall w offset 1000 + i * 250 size 200x300 in r }
       }`,
     );
-    expect(steps).toBe(MAX_EVAL_STEPS);
+    expect(exhausted).toBe(true);
+    expect(steps).toBe(expr.MAX_EVAL_STEPS);
     expect(findings).toHaveLength(4997);
     const complete = findings.every(
       (d) => d.code === "W_FURNITURE_WALL_COLLISION" && d.severity === "warning" && d.span,
