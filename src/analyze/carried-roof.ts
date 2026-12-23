@@ -99,8 +99,10 @@ interface Standing {
   /** How far the storey read stands above this roof's own, mm; absent on a roof of the storey itself. */
   drop?: number;
   carried?: CarriedRoof;
-  /** Rises above this floor, or has a wall dormer that does, but cannot be represented by the rectangular strip reader. */
+  /** Rises above this floor, or has a wall dormer that does, and the rectangular strip reader cannot say how. */
   notCarried?: true;
+  /** As {@link notCarried}, whether or not the caller asked to be told: {@link aboveFloor} counts it whole, as it does hips. */
+  refused?: true;
 }
 
 /** The roofs a storey's rooms are settled by, nearest storey first: its own, then each storey's below. */
@@ -272,9 +274,9 @@ export function carrier(
         on.map((s) => {
           const carried = carry(s, on, j, onto, drop);
           if (carried === "roof-not-carried") {
-            if (!reportOmissions) return { ...s, drop };
+            if (!reportOmissions) return { ...s, drop, refused: true as const };
             any = true;
-            return { ...s, drop, notCarried: true as const };
+            return { ...s, drop, refused: true as const, notCarried: true as const };
           }
           any ||= carried !== undefined;
           return carried ? { ...s, drop, carried } : { ...s, drop };
@@ -414,7 +416,7 @@ function aboveFloor(r: Standing): (readonly Point[])[] {
   if (r.wall) {
     // Only hips, and a roof whose dormer rises through the floor, are left out of the carry with something of them
     // above it.
-    if (r.notCarried) return [ring];
+    if (r.refused) return [ring];
     if (!roof.edges) return [];
     charge(5 * roof.surfaces.length);
     return roof.surfaces.some((s) => !axisRectangle(s.ring)) ? [ring] : [];
