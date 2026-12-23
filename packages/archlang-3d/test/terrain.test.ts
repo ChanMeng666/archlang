@@ -29,7 +29,7 @@ import { edgesOn, storeyGround } from "../src/mesh/site-ground.js";
 import { main } from "../src/cli/run.js";
 import { SlabCuts } from "../src/mesh/slab-cuts.js";
 import { drape, fenceReads, layTerrain, TerrainField } from "../src/mesh/terrain.js";
-import { openEdges, replayPayload, signedVolume } from "../src/node.js";
+import { checkGlb, checkShells, openEdges, replayPayload, signedVolume, writeGlb } from "../src/node.js";
 import { MAX_TERRAIN_LOOKS } from "../src/scene3d/terrain.js";
 import { REPO } from "./corpus.js";
 
@@ -284,6 +284,50 @@ describe("the reporter's house on a slope", () => {
       expect(paths(a.svg), side).toEqual(paths(b.svg));
       expect(a.svg, side).toContain("Not drawn: the terrain.");
     }
+  });
+});
+
+describe("a wall dormer on the house on the slope", () => {
+  const ROOF = "roof overhang 500 ridge x pitch 35 eaves 2750";
+  const DORMER = " dormer up 1500 7500 eaves 3600 pitch 10";
+  const both = SLOPE.replace(ROOF, ROOF + DORMER);
+  const flat = both.replace(/\n {2}site \{[\s\S]*\n {2}\}\n/, "\n");
+
+  it("builds both, every shell closed", async () => {
+    expect(flat).not.toContain("terrain");
+    const { scene, mesh, warnings } = built(both);
+    expect([warnings, meshWarnings(mesh)]).toEqual([[], []]);
+    expect(checkShells(mesh)).toMatchObject({ ok: true });
+    expect((await checkGlb(await writeGlb(mesh), mesh)).filter((c) => !c.ok)).toEqual([]);
+
+    // The surfaces over the whole terrain lie at the author's heights, and there is no ground in the house.
+    const tris = [...both.matchAll(/tri \((.*?)\) \((.*?)\) \((.*?)\)/g)].map(
+      (m) => m.slice(1, 4).map((p) => (p as string).split(",").map(Number)) as Tri,
+    );
+    expect(tris).toHaveLength(6);
+    holds(mesh, tris, same, inBox(-150, -150, 9150, 9150), 2300);
+    expect(rows(mesh, "terrain-as-written")).toHaveLength(1);
+
+    // The dormer: its plane and its two sides.
+    const roof = scene.levels.flatMap((l) => l.roofs)[0];
+    expect(roof?.planes?.filter((p) => p.dormer)).toHaveLength(1);
+    expect(rows(mesh, "roof-dormer-from-planes")).toHaveLength(1);
+    expect(rows(mesh, "roof-dormer-not-drawn")).toEqual([]);
+    expect(node(mesh, `L1/roof:${roof?.id}:cheek`).shells.length).toBeGreaterThan(0);
+  });
+
+  it("changes neither by the other", () => {
+    const { mesh } = built(both);
+    const [plain, level] = [built(SLOPE).mesh, built(flat).mesh];
+    const of = (m: Mesh3D, kinds: string[]) => m.nodes.filter((n) => kinds.includes(n.kind));
+    const site = ["outdoor", "fence"];
+    expect(of(mesh, site).map((n) => n.key)).toContain("L1/outdoor:drive");
+    expect(of(mesh, site)).toEqual(of(plain, site));
+    const house = ["roof", "wall", "window", "slab"];
+    expect(of(mesh, house).length).toBeGreaterThan(8);
+    expect(of(mesh, house)).toEqual(of(level, house));
+    // And the dormer is no part of the plan without it.
+    expect(of(mesh, house)).not.toEqual(of(plain, house));
   });
 });
 
