@@ -61,6 +61,15 @@ suite("stair changes on the lowest storey", () => {
     expect(impact(a, a.replace("left", "left left")).changed).toEqual([]);
   });
 
+  it("keeps a direction change visible when the stair rail changes too", () => {
+    const b = a.replace("dir up rail left", "dir down rail right");
+    const r = impact(a, b, { lock: ["s"] });
+    const change = { id: "s", change: "changed", detail: "changed; rail left → right" };
+    expect(r.changed).toMatchObject([change]);
+    expect(r.lock?.violations).toMatchObject([change]);
+    expect(impact(a, a.replace("dir up", "dir down")).changed[0]?.detail).toBe("changed");
+  });
+
   it("keeps move and resize classifications and reads placed rails in plan coordinates", () => {
     expect(impact(a, a.replace("(1000,", "(1500,")).changed[0]?.change).toBe("moved");
     expect(impact(a, a.replace("900x", "950x")).changed[0]?.change).toBe("resized");

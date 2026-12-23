@@ -391,6 +391,14 @@ suite("roof windows", () => {
     expect(moved.summary.at(-1)).toContain("re-hosted: roof roof_1 (now roof_2) → roof roof_1");
   });
 
+  it("names the former host's new number even when the window moves to a third number", () => {
+    const far = gable(-9000, 0, -1000, 8000);
+    const east = gable(10000, 0, 19000, 8000);
+    const w = (x: number) => win(x, 2000).replace("roof_window", "roof_window id=w");
+    const d = both(flat(roof, east, w(2000)), flat(far, roof, east, w(12000)));
+    expect(d.summary.at(-1)).toContain("re-hosted: roof roof_1 (now roof_2) → roof roof_3");
+  });
+
   it("a window id written on both sides pairs wherever it went", () => {
     const named = (x: number, w: number) => win(x, 2000, w).replace("roof_window", "roof_window id=velux");
     expect(pair([named(2000, 780)], [named(7000, 940)]).roofWindows).toMatchObject([

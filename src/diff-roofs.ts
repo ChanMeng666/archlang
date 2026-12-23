@@ -746,7 +746,7 @@ export function roofWindowDetail(w: RoofWindowChange, roofs: RoofDiff | undefine
   if (w.change === "added") return `added (${w.widthAfterMm} × ${w.lengthAfterMm} mm, in roof ${w.roof})`;
   if (w.change === "removed") return `removed (${w.widthBeforeMm} × ${w.lengthBeforeMm} mm, from roof ${w.roof})`;
   const former = roofs?.formerHosts?.get(w);
-  const note = former === null ? " (removed)" : former && w.roofBefore === w.roof ? ` (now ${former})` : "";
+  const note = former === null ? " (removed)" : former && former !== w.roofBefore ? ` (now ${former})` : "";
   return [
     ...(w.widthBeforeMm !== undefined ? [`width ${mm(w.widthBeforeMm)} → ${mm(w.widthAfterMm!)}`] : []),
     ...(w.lengthBeforeMm !== undefined ? [`length ${mm(w.lengthBeforeMm)} → ${mm(w.lengthAfterMm!)}`] : []),

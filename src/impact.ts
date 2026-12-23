@@ -162,7 +162,7 @@ import {
   roofWindowDetail,
 } from "./diff-roofs.js";
 import { closest, type Expr } from "./expr.js";
-import type { ResolvedElement, ResolvedPlan, RFurniture, ROpening, RRoofWindow, RRoom, RWall } from "./ir.js";
+import type { ResolvedElement, ResolvedPlan, RFurniture, ROpening, RRoofWindow, RRoom, RStair, RWall } from "./ir.js";
 import { idDeltas, idWritten, keyOf, pairFurniture, type IdDeltas } from "./id-deltas.js";
 import { lex } from "./lexer.js";
 import { keepResultsOf, type ResolvedLevel } from "./ir.js";
@@ -426,8 +426,8 @@ interface Side {
   /** Openings' resolved `at` and furniture's `at`/`size`, for move/resize phrases. */
   at: Map<string, { x: number; y: number }>;
   size: Map<string, { w: number; h: number }>;
-  /** Resolved sides in plan coordinates, including an explicit empty list. */
-  stairRails: Map<string, string>;
+  /** Resolved stairs in plan coordinates, to distinguish rail-only edits from combined changes. */
+  stairs: Map<string, RStair>;
   /** Every accepted keep, measured (`undefined` when the side declares none or does not resolve). */
   keeps?: KeepResult[];
   /** The storeys, for reading a keep's targets on its own storey. */
@@ -613,7 +613,7 @@ function readSide(source: string, opts: ImpactOptions): Side {
     contactsTruncated: false,
     at: new Map(),
     size: new Map(),
-    stairRails: new Map(),
+    stairs: new Map(),
     ...(keeps ? { keeps } : {}),
     levels,
     lock: { elements: new Map(), upper: new Set() },
@@ -643,7 +643,7 @@ function readSide(source: string, opts: ImpactOptions): Side {
     // A plugin's element is fingerprinted by its own fields (AF27): a lock on it sees them all.
     const plugin = index?.plugin(e.kind) === true;
     if (plugin) side.pluginKinds.add(e.kind);
-    else if (e.kind === "stair") side.stairRails.set(e.id, e.rail ? e.rail.join(" ") || "none" : "unspecified");
+    else if (e.kind === "stair") side.stairs.set(e.id, e);
     const { host: _host, ...rest } = e as unknown as Record<string, unknown>;
     const opening = !plugin && (e.kind === "door" || e.kind === "window" || e.kind === "opening");
     side.fp.set(e.id, keyOf(opening ? rest : e, plugin));
@@ -964,7 +964,7 @@ function rekeySide(s: Side, renames: ReadonlyMap<string, string>): void {
     }
     for (const [k, v] of held) map.set(k, v);
   };
-  for (const m of [s.kind, s.name, s.fp, s.stmt, s.rows, s.bodies, s.instance, s.at, s.size, s.stairRails])
+  for (const m of [s.kind, s.name, s.fp, s.stmt, s.rows, s.bodies, s.instance, s.at, s.size, s.stairs])
     rekey(m as Map<string, unknown>);
   // `unknown` follows the pairing too (AF27): a paired piece is one entry, a removed one its own.
   s.unknown = s.unknown.map((u) => ({ ...u, id: renames.get(u.id) ?? u.id }));
@@ -1016,6 +1016,17 @@ function alignRoofs(
   A.demolished = new Set([...A.demolished].map((id) => moves.get(id) ?? id));
   rekeySide(A, moves);
   return rows;
+}
+
+/** Compare the rest of the resolved stair by the same rules as the whole element. */
+function stairDetail(before: RStair, after: RStair, detail: string): string {
+  const sides = (s: RStair) => (s.rail ? s.rail.join(" ") || "none" : "unspecified");
+  const from = sides(before);
+  const to = sides(after);
+  if (from === to) return detail;
+  const rail = `rail ${from} → ${to}`;
+  const withoutRail = (s: RStair) => keyOf({ ...s, rail: undefined });
+  return detail === "changed" && withoutRail(before) === withoutRail(after) ? rail : `${detail}; ${rail}`;
 }
 
 function buildChanges(
@@ -1120,13 +1131,9 @@ function buildChanges(
       set("moved", d);
     } else set("changed", "changed");
     if (kind === "stair") {
-      const from = A.stairRails.get(id);
-      const to = B.stairRails.get(id);
-      if (from !== undefined && to !== undefined && from !== to) {
-        const rail = `rail ${from} → ${to}`;
-        const d = detail.get(id)!;
-        detail.set(id, d === "changed" ? rail : `${d}; ${rail}`);
-      }
+      const from = A.stairs.get(id);
+      const to = B.stairs.get(id);
+      if (from && to) detail.set(id, stairDetail(from, to, detail.get(id)!));
     }
   }
 
