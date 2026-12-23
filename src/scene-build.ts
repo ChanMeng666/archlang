@@ -113,7 +113,7 @@ import {
 } from "./sheet-tables.js";
 import { openingRows, openingTagNodes } from "./opening-schedule.js";
 import { circulationOverlayNodes } from "./overlays/circulation.js";
-import { captionForPlan } from "./describe.js";
+import { captionForPlan } from "./describe/caption.js";
 import type { RoomBox } from "./analyze.js";
 import { pointInRoomBox, roomBox } from "./analyze.js";
 import { stampNeedsBasis } from "./room-stamp.js";

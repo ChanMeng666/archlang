@@ -1,14 +1,14 @@
 import { defineConfig } from "vite";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { coreFiles, firstUseFiles, lintFiles } from "./scripts/core-files.mjs";
+import { coreFiles, describeFiles, firstUseFiles, lintFiles } from "./scripts/core-files.mjs";
 
 /** The built core's directory, as rolldown spells module ids (forward slashes). */
 const CORE_DIST = `${resolve(__dirname, "../dist").replace(/\\/g, "/")}/`;
 /** The view path's door to it (src/compiler.ts), which belongs in the same chunk. */
 const CORE_DOOR = resolve(__dirname, "src/compiler.ts").replace(/\\/g, "/");
 // The built core's files (scripts/core-files.mjs): `index.js` and the chunks `compile-path.js`
-// imports (src/compile-path.ts, card RM0.7f: compile, describe, describeLevel, THEMES). Not
+// imports (src/compile-path.ts, card RM0.7f: compile, THEMES). Not
 // every file under dist/: the chunks only the rest of `index.js` reaches (`finish`, `repair`,
 // `lint`, `toDxf`, `planToJson`, `validateIntent`, `completion`, …; split again by
 // src/first-use-path.ts, card EB.2, so the header actions' share loads apart from edit mode's),
@@ -20,17 +20,28 @@ const CORE_FILES = coreFiles(
   (rel) => existsSync(CORE_DIST + rel),
 );
 const isCompiler = (id) => id === CORE_DOOR || (id.startsWith(CORE_DIST) && CORE_FILES.has(id.slice(CORE_DIST.length)));
-// The built core's files the first use loads beyond the compiler (scripts/core-files.mjs, card
+// `describe()`'s built files beyond the compiler's (card RM9.285: src/describe-path.ts) and the
+// playground's door to them (src/describe-core.ts), in one `describe` chunk: the page's first use
+// loads it with the compiler, the embed page never (embedPathBudget).
+const DESCRIBE_FILES = describeFiles(
+  (rel) => readFileSync(CORE_DIST + rel, "utf8"),
+  (rel) => existsSync(CORE_DIST + rel),
+  CORE_FILES,
+);
+const DESCRIBE_DOOR = resolve(__dirname, "src/describe-core.ts").replace(/\\/g, "/");
+const isDescribe = (id) =>
+  id === DESCRIBE_DOOR || (id.startsWith(CORE_DIST) && DESCRIBE_FILES.has(id.slice(CORE_DIST.length)));
+// The built core's files the first use loads beyond those two (scripts/core-files.mjs, card
 // 3.18): the chunks `first-use-path.js` imports (src/first-use-path.ts: `diagnosticToJson`, which the
 // header actions import statically), in one `first-use` chunk. What the actions run only on a press
 // (press-core.ts) is no such file, nor, since card 3.19b, the compile worker's `lint`.
 const FIRST_USE_FILES = firstUseFiles(
   (rel) => readFileSync(CORE_DIST + rel, "utf8"),
   (rel) => existsSync(CORE_DIST + rel),
-  CORE_FILES,
+  new Set([...CORE_FILES, ...DESCRIBE_FILES]),
 );
 const isFirstUse = (id) => id.startsWith(CORE_DIST) && FIRST_USE_FILES.has(id.slice(CORE_DIST.length));
-// `lint`'s built files beyond those two (card 3.19b: the chunks `lint-path.js` imports,
+// `lint`'s built files beyond those (card 3.19b: the chunks `lint-path.js` imports,
 // src/lint-path.ts) and the playground's door to them (src/lint-core.ts), in one `lint` chunk: edit
 // mode imports the door statically, and the compile worker imports that chunk by its own URL
 // (`LINT_URL`) for the editor's first request, so a first use in view mode loads none of it
@@ -40,7 +51,7 @@ const isFirstUse = (id) => id.startsWith(CORE_DIST) && FIRST_USE_FILES.has(id.sl
 const LINT_FILES = lintFiles(
   (rel) => readFileSync(CORE_DIST + rel, "utf8"),
   (rel) => existsSync(CORE_DIST + rel),
-  new Set([...CORE_FILES, ...FIRST_USE_FILES]),
+  new Set([...CORE_FILES, ...DESCRIBE_FILES, ...FIRST_USE_FILES]),
 );
 const LINT_DOOR = resolve(__dirname, "src/lint-core.ts").replace(/\\/g, "/");
 const isLint = (id) => id === LINT_DOOR || (id.startsWith(CORE_DIST) && LINT_FILES.has(id.slice(CORE_DIST.length)));
@@ -144,8 +155,10 @@ export default defineConfig({
       "archlang/error-catalog": resolve(__dirname, "../dist/error-catalog.js"),
       // The compiler door's build entry (src/compile-path.ts, card 3.19): `compileWithoutErrorCard`,
       // which `dist/index.js` does not export, so the compiler chunk carries no error card and no
-      // catalogue fix column, and `describeWithoutClearHeights`, likewise. A core file (scripts/core-files.mjs), likewise before the bare name.
+      // catalogue fix column. A core file (scripts/core-files.mjs), likewise before the bare name.
       "archlang/compile-path": resolve(__dirname, "../dist/compile-path.js"),
+      // The describe door's build entry (src/describe-path.ts, card RM9.285), likewise.
+      "archlang/describe-path": resolve(__dirname, "../dist/describe-path.js"),
       archlang: resolve(__dirname, "../dist/index.js"),
       // archlang-3d is read from its source, as it always was: its published `exports` name a
       // dist/ this build has no reason to need. The longer key goes first (prefix match).
@@ -206,6 +219,7 @@ export default defineConfig({
             { name: "preload-helper", test: (id) => id.includes("vite/preload-helper") },
             { name: "jspdf", test: /node_modules[\\/]jspdf[\\/]/ },
             { name: "compiler", test: (id) => isCompiler(id.replace(/\\/g, "/")) },
+            { name: "describe", test: (id) => isDescribe(id.replace(/\\/g, "/")) },
             { name: "first-use", test: (id) => isFirstUse(id.replace(/\\/g, "/")) },
             { name: "lint", test: (id) => isLint(id.replace(/\\/g, "/")) },
           ],

@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `keep align` and `keep offset` read a straight oblique wall across itself, on its normal, so a slanted corridor's width or two slanted walls in line can be held (#2059). The walls must be exactly parallel on the 0.001 mm lattice; anything else is still `E_KEEP_MEASURE`, now with both directions in its hint. `keep fixed` and `keep on axis` refuse an oblique wall as before, and a plan without such a keep is unchanged.
+- The docs site has an [install page](https://archlang.uk/install) for writing plans in your own editor without AI: Node.js, the `archlang` command, a first plan, `watch`, the VS Code extension and the PDF and PNG packages (card RM9.422, #2057). On the [language reference](https://archlang.uk/reference) and the [CLI reference](https://archlang.uk/cli), "On this page" now also lists each element and command (#2061).
+### Changed
+
+- The playground's embed page no longer loads the code behind `describe()` (card RM9.285, #1788, reported by gerontec), so an embedded plan downloads less JavaScript before it draws. The published package's exports, `compile()`, `describe()` and `lint()` output are unchanged.
+- The playground keeps the storey you picked (card RM9.352): reloading the page stays on it, and Copy short link opens on it, as Copy full link already did. Links already shared open as before, and a plan keeps one short link whichever storey is on screen.
 
 ### Security
 

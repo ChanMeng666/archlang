@@ -15,6 +15,8 @@ npm i -g @chanmeng666/archlang           # or install the archlang command
 archlang manifest --json                 # this page, as data
 ```
 
+[Install ArchLang](https://archlang.uk/install) goes one step at a time, from Node.js to a first drawing.
+
 `arch` is installed as an alias of `archlang`, but on Linux, macOS and Git Bash coreutils owns
 that name, so this page never uses it.
 

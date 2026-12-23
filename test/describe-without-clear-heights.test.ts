@@ -1,11 +1,11 @@
 /**
  * `describeWithoutClearHeights` (`src/describe.ts`), the `describe` the playground's compiler chunk
- * serves: `describe()` without the readers of its opt-in `headroom` and `woflv` facts, of the `stairs` fact
- * (whose stair under the roof of a storey below reads the same roofs) and of net floor rings.
+ * serves: `describe()` without the readers of its opt-in `symmetry`, `clearances`, `stairs`, `headroom` and
+ * `woflv` facts and of net floor rings.
  *
  * Held here: over every example, single and multi storey, and over broken plans, its summary is the
  * public `describe()`'s byte for byte, with no `facts` and with every fact it can read; and asked for
- * one of the three facts it cannot read, or for the rings, it is refused by type and throws a `RangeError` that
+ * one of the five facts it cannot read, or for the rings, it is refused by type and throws a `RangeError` that
  * names it, whatever the source, where the public `describe()` answers. That its import graph holds neither
  * reader is `test/compile-path-intent.test.ts`.
  */
@@ -16,10 +16,10 @@ import { DESCRIBE_FACTS, type DescribeFact, describe } from "../src/index.js";
 import { defectCorpus, examples } from "./helpers/corpus.js";
 import { worldFor } from "./helpers/world.js";
 
-type ClearHeight = "headroom" | "woflv" | "stairs";
-const CLEAR_HEIGHTS: readonly ClearHeight[] = ["headroom", "woflv", "stairs"];
+type HandedIn = "symmetry" | "clearances" | "stairs" | "headroom" | "woflv";
+const HANDED_IN: readonly HandedIn[] = ["symmetry", "clearances", "stairs", "headroom", "woflv"];
 const REST = DESCRIBE_FACTS.filter(
-  (f): f is Exclude<DescribeFact, ClearHeight> => f !== "headroom" && f !== "woflv" && f !== "stairs",
+  (f): f is Exclude<DescribeFact, HandedIn> => !(HANDED_IN as readonly string[]).includes(f),
 );
 const BROKEN = ["", "plan", 'plan "X" { room at (0,0) size', 'plan "X" { door at (0,0) width 900 wall nowhere }'];
 const GABLE = readFileSync("test/fixtures/roof-planes/gable-room.arch", "utf8");
@@ -39,7 +39,7 @@ suite("describeWithoutClearHeights", () => {
   }, 120_000);
 
   it("is describe() with every fact it can read, and on a plan with a lining or with errors", () => {
-    expect(REST.length).toBe(DESCRIBE_FACTS.length - CLEAR_HEIGHTS.length);
+    expect(REST.length).toBe(DESCRIBE_FACTS.length - HANDED_IN.length);
     const sources = [GABLE, ...BROKEN, ...defectCorpus().map((f) => readFileSync(f, "utf8"))];
     for (const file of examples()) sources.push(readFileSync(file, "utf8"));
     for (const src of sources)
@@ -52,7 +52,7 @@ suite("describeWithoutClearHeights", () => {
   }, 120_000);
 
   it("refuses a fact it cannot read, by name, whatever the source, where describe() answers", () => {
-    for (const fact of CLEAR_HEIGHTS) {
+    for (const fact of HANDED_IN) {
       for (const src of [GABLE, ...BROKEN]) {
         // @ts-expect-error the option type does not admit the fact
         expect(() => describeWithoutClearHeights(src, { facts: ["quantities", fact] })).toThrow(
