@@ -20,7 +20,7 @@ import { runRevision } from "./host.mjs";
  * codes, ids and structure the public calls return; never from a message's words.
  *
  * - `original-cannot-draw`: the document as it stands does not compile.
- * - `multi-storey`: the plan has `level` blocks; `impact()` compares the lowest storey only, so the
+ * - `multi-storey`: the plan has two or more `level` blocks; `impact()` compares the lowest storey only, so the
  *   reach of the edit cannot be shown. The plan is view-only here.
  * - `request`: the request itself is malformed (no target, the target is also protected, or
  *   `protect` is not a list of ids); `field` names the part.

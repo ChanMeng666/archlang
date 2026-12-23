@@ -141,6 +141,10 @@ never from a message's words). Each leaves the document untouched:
   exactly one. The same door's `head` changes its `describe()` row, so it gets `not-a-door-width`
   first; a position that reads the width gets `door-moved`, and a `keep` inside an `if` that reads
   it `keep-added-or-removed`.
+- A door in a component that takes the width as an argument (`front(front_w)`): `scope-unproven`,
+  since the parameter is read at the call, not in the door's width. A door whose width names the
+  top-level parameter itself can be written, inside a component too. A door with no `id` is refused
+  under the id `describe()` gives it (`door_1`): `scope-unproven`. Write an `id` on it first.
 - A parameter the target does not read: `target-unchanged`. A target that is not a door, or that
   changes other than by its width: `not-a-door-width` (`fields` names a `describe()` field that
   moved, such as a `between` door's `centreline_at`). A door that moves as it widens:
@@ -154,8 +158,8 @@ never from a message's words). Each leaves the document untouched:
 - The document changed after the preview, even with the same widths, or after the confirm:
   `stale`, and the later text stays.
 
-**View-only plans.** A plan the host can draw but not write in is still shown: one that has
-`level` blocks (`impact()` compares the lowest storey only, so it cannot show that the upper door
+**View-only plans.** A plan the host can draw but not write in is still shown: one that has two or
+more `level` blocks (`impact()` compares the lowest storey only, so it cannot show that the upper door
 reads the same parameter), one whose door width is not a top-level numeric `let`, or one where the
 number cannot be replaced alone. This is an example of one narrow edit, not an editor for the
 whole language.
