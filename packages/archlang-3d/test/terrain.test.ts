@@ -66,7 +66,8 @@ function tops(n: MeshNode, [x, y]: Pt): number[] {
       }) as Tri;
       const z = planeAt([a, b, c], x, y);
       const up = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-      if (z !== undefined && up < 0) out.push(z);
+      // To a thousandth of a micrometre: the barycentric sum is not exact.
+      if (z !== undefined && up < 0) out.push(Math.round(z * 1000) / 1000);
     }
   return out;
 }
