@@ -5148,7 +5148,7 @@ The returned `PlanDiff` reports:
   gable's sides are [unlike](#roof--the-eaves-projection-line-v129) in either plan, `sidesBefore`/`sidesAfter` stand in for the
   pitch and eaves pairs, with each side's `fallDeg`, `pitchDeg` and `eavesMm`. `dormersBefore`/`dormersAfter` list the wall
   dormers, all of them, when any differs, each with `fallDeg`, `pitchDeg`, `eavesMm`, `widthMm` and `atMm`, its distance
-  from the outer face of the wall's end at the lesser coordinate. A dormer that kept its place does not differ, though its
+  from the outer face of the wall's end at the lesser coordinate (from where that end was before, on both sides, when it alone moved). A dormer that kept its place does not differ, though its
   `atMm` may: it moved with the building, or stood still on the plan while its wall grew longer, shorter or thicker. A roof or roof
   window marked `status demolish` counts as gone, as a demolished wall does, so marking one is a
   `removed`, unless a new roof stands in its place: when the two outlines share at least half of the

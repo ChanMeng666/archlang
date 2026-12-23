@@ -18,6 +18,8 @@ export const MAX_DORMER_WORK = 200_000_000;
 
 /** The edges that come with one dormer: its own four, two cheeks and the two free sides past them. */
 const LINES = 8;
+/** The pieces of an opening's trim that ask for the wall's top over them: the cut itself, the whole reach, two legs and a head, two horns each for a sill and two boards. */
+const TRIM_READS = 11;
 
 const cornersOf = (p: Polygon): number => (p.holes ?? []).reduce((n, h) => n + h.length, p.outer.length);
 
@@ -35,34 +37,44 @@ function boxOf(ring: readonly Pt[]): Box {
 const meets = (a: Box, b: Box): boolean => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
 
 /**
- * The corner reads that `roof` with its dormers costs on the storeys that stand under it, at most. For a region of
+ * The corner reads that `roof` with its dormers costs on `storeys`, which stand under it (its own first, then those it
+ * is carried onto), and on those it rises `past` without being carried onto them, whose footprints are asked where they
+ * meet it. Every region is counted that the mesh, the joints between walls or the trim read the roof over: walls as
+ * built and as demolished, openings with the {@link TRIM_READS} pieces round them, posts, and the slab of a storey the
+ * roof comes up through. A region is gone over a fixed few times, which is not counted. For a region of
  * `v` corners with `d` of the dormers over its box, the planes' `c` corners are triangulated and overlapped with it,
  * `(v + c)²`. What follows the roof and is not clear of it is then cut: `LINES · d` lines across and, along the eaves, three for each
  * dormer (its valley, and where its underside passes the region's foot and its cap) and for each main plane, into at
  * most `cells` pieces, each read by every line and against every plane. Counting stops once past `left`: every region
  * adds more than it costs to count.
  */
-export function dormerWork(roof: Roof, storeys: readonly Level[], left = Infinity): number {
+export function dormerWork(
+  roof: Roof,
+  storeys: readonly Level[],
+  past: readonly Level[] = [],
+  left = Infinity,
+): number {
   const planes = roof.planes ?? [];
   const c = planes.reduce((n, p) => n + p.ring.length, 0);
   const boxes = planes.flatMap((p) => (p.dormer ? [boxOf(p.ring)] : []));
   const whole = boxOf(planes.flatMap((p) => p.ring));
   let work = c * c;
-  const read = (p: Polygon, follows: boolean): void => {
+  const read = (p: Polygon, follows: boolean, times = 1): void => {
     if (work > left) return;
     const v = cornersOf(p);
-    work += (v + c) ** 2;
+    work += times * (v + c) ** 2;
     if (!follows) return;
     const own = boxOf(p.outer);
     if (!meets(own, whole)) return;
     const d = boxes.reduce((n, b) => n + (meets(own, b) ? 1 : 0), 0);
     const cells = (v + 2 * LINES * (d + 1)) * 3 * (d + 2);
-    work += cells * (c + LINES * (d + 1));
+    work += times * cells * (c + LINES * (d + 1));
   };
-  for (const lv of storeys) {
-    if (work > left) break;
+  storeys.forEach((lv, i) => {
+    if (work > left) return;
     for (const w of lv.walls) for (const p of [...w.footprint, ...w.body]) read(p, true);
-    for (const o of lv.openings) read({ outer: o.cut }, true);
+    for (const w of lv.demolished ?? []) for (const p of w.body) read(p, true);
+    for (const o of lv.openings) read({ outer: o.cut }, true, 1 + TRIM_READS);
     for (const { at, size } of lv.columns)
       read(
         {
@@ -76,8 +88,9 @@ export function dormerWork(roof: Roof, storeys: readonly Level[], left = Infinit
         true,
       );
     for (const f of lv.floors) read(f.polygon, false);
-    for (const outer of lv.footprint) read({ outer }, false);
-  }
+    for (const outer of lv.footprint) read({ outer }, i > 0);
+  });
+  for (const lv of past) for (const outer of lv.footprint) read({ outer }, true);
   return work;
 }
 
@@ -110,12 +123,12 @@ export class DormerAllowance {
     r.dormers && !this.take(r, readWork(r)) ? undefined : this.dormered(r, surfaces);
 
   /** Why the dormers of `r`, built as `roof`, are left out, or undefined: then their work is taken. */
-  refusal(r: RRoof, roof: Roof, level: Level, over: readonly Level[]): string | undefined {
+  refusal(r: RRoof, roof: Roof, level: Level, over: readonly Level[], past: readonly Level[] = []): string | undefined {
     if (this.refused.has(r)) return PAST;
     if (!roof.planes?.some((p) => p.dormer)) return NO_PLANES;
     // A storey the roof is carried onto may read its planes once more (`planesUnder`).
     const again = readWork(r) * over.length;
-    return this.take(r, again + dormerWork(roof, [level, ...over], this.left - again)) ? undefined : PAST;
+    return this.take(r, again + dormerWork(roof, [level, ...over], past, this.left - again)) ? undefined : PAST;
   }
 
   private take(r: RRoof, work: number): boolean {

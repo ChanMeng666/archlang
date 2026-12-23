@@ -116,7 +116,7 @@ export interface RoofChange {
 export interface RoofDormerFigures {
   fallDeg: number;
   /** From the outer face of the wall's end at the lesser coordinate to the dormer's nearer side, mm: a roof moved whole
-   *  keeps it, whatever its overhang and verge. */
+   *  keeps it, whatever its overhang and verge. Where only that end moved, both sides are measured from where it was. */
   atMm: number;
   widthMm: number;
   pitchDeg: number;
@@ -288,13 +288,27 @@ function dormersOf(r: RRoof): Dormer[] {
     })
     .sort((p, q) => direction(p.fall) - direction(q.fall) || p.at - q.at);
 }
+/** Whether the wall under two dormers of one eave line grew or shrank at its end at the lesser coordinate alone. */
+const onlyLesserEndMoved = (a: Dormer, b: Dormer): boolean => {
+  const start = b.pos - b.at - (a.pos - a.at);
+  return Math.abs(start) > EDGE_EPS_MM && Math.abs(start + b.wall - a.wall) <= EDGE_EPS_MM;
+};
+/** How far that end moved, read on a dormer of the same eave line, when it alone did. */
+const shiftOf = (d: Dormer, before: readonly Dormer[]): number => {
+  // All of one roof's dormers stand along its one ridge, so the first tells.
+  const a = before[0];
+  const along = a && (sameAngle(a.fall, d.fall) || sameAngle(a.fall, d.fall + 180));
+  return along && onlyLesserEndMoved(a, d) ? d.pos - d.at - (a.pos - a.at) : 0;
+};
 /**
  * Along the eave, is a dormer where it was? At the same distance from the wall's end, as on a roof moved whole; or,
- * where that wall is longer, shorter or thicker, in the same place on the plan. The wall must have stayed there too:
+ * where that wall is longer, shorter or thicker, in the same place on the plan: only there when the end that the
+ * distance is measured from is the one that moved. The wall must have stayed there too:
  * one of its ends where it was, or both further out (a thicker wall) or both further in. Two ends that went the same
  * way are a building that moved, and a dormer it did not take along slid along its roof.
  */
 const samePlace = (a: Dormer, b: Dormer): boolean => {
+  if (onlyLesserEndMoved(a, b)) return Math.abs(a.pos - b.pos) <= EDGE_EPS_MM;
   if (Math.abs(a.at - b.at) <= EDGE_EPS_MM) return true;
   if (Math.abs(a.wall - b.wall) <= EDGE_EPS_MM || Math.abs(a.pos - b.pos) > EDGE_EPS_MM) return false;
   const start = b.pos - b.at - (a.pos - a.at);
@@ -647,10 +661,11 @@ const sideFigures = (p: Planes): RoofSideFigures[] =>
   sidesOf(p)
     .map((s) => ({ fallDeg: direction(s.fall), pitchDeg: r2(s.pitch), eavesMm: r2(s.eaves) }))
     .sort((a, b) => a.fallDeg - b.fallDeg);
-const dormerFigures = (p: Planes): RoofDormerFigures[] =>
+/** `before`: the other side's, to measure from the end its wall had where only that end moved since. */
+const dormerFigures = (p: Planes, before: readonly Dormer[] = []): RoofDormerFigures[] =>
   (p.dormers ?? []).map((d) => ({
     fallDeg: direction(d.fall),
-    atMm: r2(d.at),
+    atMm: r2(d.at + shiftOf(d, before)),
     widthMm: r2(d.width),
     pitchDeg: r2(d.pitch),
     eavesMm: r2(d.eaves),
@@ -675,7 +690,7 @@ function planeFields(
     ...(has("ridge") && a ? { ridgeBeforeMm: r2(a.ridge) } : {}),
     ...(has("ridge") && b ? { ridgeAfterMm: r2(b.ridge) } : {}),
     ...(has("dormers") && a ? { dormersBefore: dormerFigures(a) } : {}),
-    ...(has("dormers") && b ? { dormersAfter: dormerFigures(b) } : {}),
+    ...(has("dormers") && b ? { dormersAfter: dormerFigures(b, a?.dormers) } : {}),
   };
 }
 

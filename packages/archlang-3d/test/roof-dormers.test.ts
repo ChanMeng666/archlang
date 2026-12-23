@@ -5,7 +5,7 @@
  * only that each solid is closed, so {@link insideRoof} also asks that no wall, post or window stands in a roof.
  */
 import type { RRoof } from "@chanmeng666/archlang";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { TURNS, turnedPlan } from "../../../test/helpers/turned-plan.js";
 import { adaptPlan, buildMesh, type Mesh3D, type MeshNode, type Scene3D } from "../src/index.js";
 import { where } from "../src/mesh/extrude.js";
@@ -267,6 +267,63 @@ describe("where a dormer stands", () => {
   });
 });
 
+describe("beside a dormer's side", () => {
+  const built = (body: string) => buildMesh(sceneOf(attic(`${body}\n    ${GABLE}${DORMER}`)));
+
+  it("a door's casing stands to its head and closes over it, the lining too", () => {
+    // The jamb is at x 2100, 100 mm inside the dormer: what lies past the cut is under the dormer as well.
+    const mesh = built("door id=d on shell at 2550 width 900");
+    const inYard = built("door id=d on shell at 4000 width 900");
+    for (const part of ["casing", "lining"]) {
+      const [n, free] = [nodeOf(mesh, `L1/door:d:${part}`), nodeOf(inYard, `L1/door:d:${part}`)];
+      expect(highest(n)).toBe(highest(free));
+      expect(n.shells).toHaveLength(free.shells.length);
+    }
+    expect(highest(nodeOf(mesh, "L1/door:d:casing"))).toBeGreaterThan(2100);
+  });
+
+  it("a casing that reaches past the side ends under the main roof there", () => {
+    const casing = nodeOf(built("door id=d on shell at 2460 width 900"), "L1/door:d:casing");
+    expect(highest(casing, (x) => x < 2000)).toBeLessThan(1720);
+    expect(highest(casing, (x) => x > 2500)).toBe(2100);
+  });
+
+  it("a window keeps the head of its reveal, and a horn left out names the roof, not a slab that is not there", () => {
+    const low = built("window id=w on shell at 4000 width 3900 sill 1000 head 2100");
+    expect(nodeOf(low, "L1/window:w:reveal").shells).toHaveLength(3);
+    expect(rows(low, "window-sill-horn-omitted")).toEqual([]);
+    const high = built("window id=w on shell at 4000 width 3900 sill 1600 head 2100");
+    expect(rows(high, "window-sill-horn-omitted").map((a) => a.value)).toEqual([["start:roof", "end:roof"]]);
+  });
+
+  it("a side that ends on the line of a wing's eaves is closed over the wing's roof, whichever way it is turned", () => {
+    const src = attic(`wall id=wg exterior thickness 300 { (6000,7000) (9000,7000) (9000,10000) (6000,10000) close }
+    ${GABLE.replace(" ceiling 1500", "")} dormer down 1000 5350 eaves 3400 pitch 10
+    roof overhang 500 wall wg ridge y pitch 40 eaves 2600`);
+    for (const [name, turn] of TURNS) {
+      const along = (v: number): number => turn(v, 0)[0] + turn(v, 0)[1] + 0;
+      const turned = turnedPlan(src, turn).replace(/dormer (\w+) (\d+) (\d+)/, (_, side, from, to) => {
+        const [a, b] = [along(Number(from)), along(Number(to))].sort((m, n) => m - n);
+        return `dormer ${side} ${a} (${b})`;
+      });
+      const scene = sceneOf(turned);
+      const mesh = buildMesh(scene);
+      // Between the wing's eaves (2180 at x 5350) and the dormer's underside, in from the wall's inner face at y 6850.
+      for (const y of [6620, 6700, 6840]) {
+        const [px, py] = turn(5340, y);
+        const boards = nodeOf(mesh, "L1/roof:roof_1:cheek").shells;
+        expect(
+          boards.some((s) => inside(s, [px * 1000, 2_800_000, py * 1000])),
+          `${name}, y ${y}`,
+        ).toBe(true);
+      }
+      expect(rows(mesh, "roof-cheek-board-default").map((a) => a.value)).toEqual([{ thickness_mm: 25 }]);
+      expect(insideRoof(scene, mesh)).toEqual({});
+      expect(checkShells(mesh).ok).toBe(true);
+    }
+  });
+});
+
 describe("the roof plan", () => {
   it("draws the dormer's lines once each, and each eaves height on its own roof", () => {
     const plan = roofPlan(sceneOf(attic(`${GABLE}${DORMER}`)));
@@ -331,6 +388,47 @@ describe("where no dormer is built", () => {
     expect(rows(mesh, "roof-dormer-from-planes")).toEqual([]);
     expect(scene.levels[0]!.roofs[0]!.planes).toEqual(plain.levels[0]!.roofs[0]!.planes);
     expect(mesh.nodes).toEqual(buildMesh(plain).nodes);
+  });
+
+  it("walls marked demolished are counted, and so is a storey the roof rises past without being carried onto it", () => {
+    const level = sceneOf(src).levels[0]!;
+    const roof = level.roofs[0]!;
+    const once = dormerWork(roof, [level]);
+    expect(dormerWork(roof, [{ ...level, demolished: level.walls }])).toBeGreaterThan(once);
+    expect(dormerWork(roof, [level], [level])).toBeGreaterThan(once);
+    // 500 of them along a front with 20 dormers, each cut by every dormer.
+    const gone = Array.from(
+      { length: 500 },
+      (_, i) => `wall id=x${i} partition thickness 5 status demolish { (500,${300 + i * 12}) (59500,${300 + i * 12}) }`,
+    );
+    const row = Array.from(
+      { length: 20 },
+      (_, i) => ` dormer up ${2000 + i * 2800} ${3000 + i * 2800} eaves 2600 pitch 10`,
+    );
+    const long = (walls: string[]) =>
+      sceneOf(attic(`${walls.join("\n")}\n${GABLE}${row.join("")}`).replaceAll("9000", "60000")).levels[0]!.roofs[0]!;
+    expect(long([]).planes!.filter((p) => p.dormer)).toHaveLength(20);
+    expect(long(gone).planes!.filter((p) => p.dormer)).toHaveLength(0);
+  });
+
+  it("each storey a roof reaches is counted as carried onto or as past", () => {
+    const refusal = vi.spyOn(DormerAllowance.prototype, "refusal");
+    try {
+      const upper = `level 2 "Attic" { wall id=t exterior thickness 300 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+    room id=a at (0,0) size 9000x7000 }`;
+      const low = `${GABLE.replace("1720 ceiling 1500", "1000 ceiling 800")} dormer up 2000 6000 eaves 1700 pitch 10 ceiling 1500`;
+      sceneOf(attic(low, "", upper));
+      // This one's dormer rises through the floor above, so the core does not carry the roof there.
+      sceneOf(attic(`${GABLE}${DORMER}`, "", upper));
+      expect(refusal.mock.calls.map(([, , , over, past]) => [over, past].map((ls) => ls!.map((l) => l.level)))).toEqual(
+        [
+          [[2], []],
+          [[], [2]],
+        ],
+      );
+    } finally {
+      refusal.mockRestore();
+    }
   });
 
   it("all the roofs of a building share one budget, and reading the planes is paid from it too", () => {

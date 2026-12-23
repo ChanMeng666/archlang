@@ -881,7 +881,9 @@ export function assembleScene(
       const roof = lv.roofs[k] as Roof;
       if (!r.dormers || !roof.planes) return;
       const over = levels.filter((l) => l.carried?.some((c) => c.level === lv.level && c.roof === k));
-      const reason = allowance ? allowance.refusal(r, roof, lv, over) : NO_PLANES;
+      const top = lv.elevation + Math.max(...roof.planes.flatMap((p) => p.z));
+      const past = levels.filter((l) => l.elevation > lv.elevation && l.elevation < top && !over.includes(l));
+      const reason = allowance ? allowance.refusal(r, roof, lv, over, past) : NO_PLANES;
       if (reason === undefined) {
         withDormers.add(r);
         ledger.push(...dormerRows(r));

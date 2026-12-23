@@ -401,6 +401,16 @@ describe("the other readers", () => {
       dormersBefore: [{ atMm: 1150 }],
       dormersAfter: [{ atMm: 2150 }],
     });
+    // Longer at its west end and the dormer slid along with that end, or at its east end and slid the other way: each
+    // slid 1000 along the wall that stayed. Both are told from one end, so the figures say so too.
+    const slid = longer.replace("dormer up 2000 6000", "dormer up 1000 5000");
+    expect(change(slid)).toMatchObject(["resized", [{ atMm: 2150 }], [{ atMm: 1150 }]]);
+    expect(diffPlans(slid, a).roofs[0]).toMatchObject({
+      dormersBefore: [{ atMm: 2150 }],
+      dormersAfter: [{ atMm: 3150 }],
+    });
+    const mirror = a.replaceAll("(9000,", "(10000,").replace("dormer up 2000 6000", "dormer up 3000 7000");
+    expect(change(mirror)).toMatchObject(["resized", [{ atMm: 2150 }], [{ atMm: 3150 }]]);
     // Both ends further out, by unlike lengths: the wall is still where it was, and so is the dormer.
     const wider = longer.replace("(9000,0)", "(9500,0)").replace("(9000,7000)", "(9500,7000)");
     expect(change(wider)).toEqual(["resized", undefined, undefined]);
