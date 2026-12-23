@@ -126,6 +126,12 @@ export interface BuildOptions {
    * `Level.carried`. Omitted: none is, as on a core too old to say. `adaptPlan` fills it.
    */
   carried?: readonly CarriedRoofFact[];
+  /**
+   * Per storey (in `storeys` order), the wall each `roof overhang` follows, by the roof's id (card RM9.417):
+   * `Roof.wall`. Omitted: not known, and a flat roof lies as a `roof polygon` does. `adaptPlan` fills it from
+   * the core's `describe()`.
+   */
+  roofWalls?: ReadonlyArray<ReadonlyMap<string, string>>;
   /** Per storey, the core's room verdicts when an outline stands between a roof and a room. */
   headroom?: readonly (HeadroomVerdicts | undefined)[];
 }
@@ -575,6 +581,7 @@ function levelOf(
   mirrored: ReadonlySet<string> | null,
   slab: number | undefined,
   heightAuthored: BuildOptions["heightAuthored"],
+  roofWalls: ReadonlyMap<string, string> | undefined,
 ): Level {
   const { ir } = s;
   const els = ir.elements;
@@ -614,12 +621,12 @@ function levelOf(
   // The core names the roof, not the plane. Locate the centre on the unrounded surfaces
   // retained by roofOf, so a dropped plane never shifts a later window's index.
   const retained = new Map<string, RRoofSurface[]>();
-  const scene = new Set(walls.map((w) => w.id));
-  const carrying = ir.walls.filter((w) => scene.has(w.id));
+  const standingWalls = new Set(walls.map((w) => w.id));
   const roofs = standing.map((r): Roof => {
     const planes: RRoofSurface[] = [];
     retained.set(r.id, planes);
-    return roofOf(r, source(r), ledger, planes, carrying);
+    const wall = roofWalls?.get(r.id);
+    return roofOf(r, source(r), ledger, planes, wall && standingWalls.has(wall) ? wall : undefined);
   });
   const roofWindows = of("roof_window").flatMap(({ id, roof, at, footprint }) => {
     if (!footprint.length) return [];
@@ -717,7 +724,16 @@ export function assembleScene(
   ];
   const standing = storeys.map((s) => standingRoofs(s, ledger));
   const levels = storeys.map((s, i) =>
-    levelOf(s, standing[i]!, ledger, tol, opts.mirrored?.[i] ?? null, opts.slabs?.[i], opts.heightAuthored),
+    levelOf(
+      s,
+      standing[i]!,
+      ledger,
+      tol,
+      opts.mirrored?.[i] ?? null,
+      opts.slabs?.[i],
+      opts.heightAuthored,
+      opts.roofWalls?.[i],
+    ),
   );
   let headroom = opts.headroom;
   // The core settles rooms before it rounds heights for print. Use that verdict, never

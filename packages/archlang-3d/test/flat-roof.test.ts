@@ -1,21 +1,61 @@
-/** Where a flat roof lies (card RM9.417, #2062): on the walls that carry it, a taller wall going through.
+/** Where a flat roof lies (card RM9.417, #2062): on what carries it, a taller wall going through.
  * Heights below are the plans' own numbers, read back off the mesh. */
 import { describe, expect, it } from "vitest";
-import { adaptPlan, buildMesh, type Mesh3D, validateScene3D } from "../src/index.js";
+import { adaptPlan, buildMesh, type Mesh3D, type Scene3D, validateScene3D } from "../src/index.js";
 import { checkShells } from "../src/node.js";
 import { collectMesh } from "../src/mesh/build.js";
+import { flatHeight } from "../src/mesh/flat-roof.js";
+import { RoofCuts } from "../src/mesh/roof.js";
+import { overlapArea } from "../src/scene3d/overlap.js";
 import { drawView } from "../src/section/draw.js";
+import { house as storeyHouse, orientations, strip } from "./attic-plans.js";
 import { measureRoof } from "./roof-opening-probe.js";
 
-function built(source: string) {
+function sceneOf(source: string): Scene3D {
   const r = adaptPlan(source);
   if (!r.ok) throw new Error(r.refusal.message);
   expect(validateScene3D(r.scene)).toEqual([]);
-  const mesh = buildMesh(r.scene);
-  expect(checkShells(mesh).failures).toEqual([]);
-  expect(collectMesh(r.scene).mesh).toEqual(mesh);
-  return { mesh, scene: r.scene, hit: measureRoof(mesh).hit, area: measureRoof(mesh).area };
+  return r.scene;
 }
+function meshOf(scene: Scene3D) {
+  const mesh = buildMesh(scene);
+  expect(checkShells(mesh).failures).toEqual([]);
+  expect(collectMesh(scene).mesh).toEqual(mesh);
+  return { mesh, scene, hit: measureRoof(mesh).hit, area: measureRoof(mesh).area };
+}
+const built = (source: string) => meshOf(sceneOf(source));
+
+/** The area (mm²) in which an upright face of a roof lies in one of a wall and looks the same way. */
+function flush(m: Mesh3D): number {
+  const faces = (kind: string) =>
+    m.nodes
+      .filter((n) => n.kind === kind)
+      .flatMap((n) => n.shells)
+      .flatMap(({ positions: p, indices }) =>
+        Array.from({ length: indices.length / 3 }, (_, t) => {
+          const at = [0, 1, 2].map((k) => [0, 1, 2].map((c) => p[3 * indices[3 * t + k]! + c]!));
+          const [a, b, c] = at as [number[], number[], number[]];
+          const [u, v] = [b, c].map((q) => q.map((x, k) => x - a[k]!)) as [number[], number[]];
+          const n = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!];
+          const len = Math.hypot(...n);
+          const [nx, ny, nz] = n.map((x) => x / len) as [number, number, number];
+          return { nx, nz, ny, d: nx * a[0]! + nz * a[2]!, at };
+        }).filter((f) => Math.abs(f.ny) < 1e-9),
+      );
+  const walls = faces("wall");
+  let shared = 0;
+  for (const r of faces("roof"))
+    for (const w of walls)
+      if (r.nx * w.nx + r.nz * w.nz > 1 - 1e-9 && Math.abs(r.d - w.d) < 2) {
+        const on = (f: typeof r) => ({
+          outer: f.at.map((q): [number, number] => [q[0]! * -r.nz + q[2]! * r.nx, q[1]!]),
+        });
+        shared += overlapArea(on(r), on(w));
+      }
+  return shared / 1e6;
+}
+const turnedBy = (source: string, turn: (x: number, y: number) => readonly [number, number]) =>
+  source.replace(/\((-?\d+),(-?\d+)\)/g, (_, x, y) => `(${turn(Number(x), Number(y)).join(",")})`);
 /** The lowest and highest z (mm) of a node. */
 const span = (m: Mesh3D, key: string): [number, number] => {
   const n = m.nodes.find((x) => x.key === key);
@@ -35,7 +75,7 @@ const plan = (body: string, upper = "") =>
   `plan "Flat" { units mm\n level 1 "Ground floor" height 2600 {\n ${body}\n }\n ${upper} }`;
 const hole = 720 * 720;
 
-describe("a flat roof lies on the walls that carry it", () => {
+describe("a flat roof lies on what carries it", () => {
   it("lays `roof overhang` on its wall ring, the chimney going through (#2062)", () => {
     const { mesh, scene, hit, area } = built(plan(`${house}\n${chimney}\nroof overhang 500 wall shell`));
     expect(scene.levels[0]?.roofs[0]?.wall).toBe("shell");
@@ -88,24 +128,65 @@ describe("a flat roof lies on the walls that carry it", () => {
 
   it("lays a polygon over a tall building on that building", () => {
     // Drawn on the ring's own centreline, and round it but not parallel to it.
-    for (const [outline, from] of [
-      ["(20000,0) (26000,0) (26000,6000) (20000,6000)", "wall ring"],
-      ["(19000,-500) (27000,-900) (27000,7000) (19000,7000)", "walls under the outline"],
-    ] as const) {
-      const { mesh } = built(plan(`${garage}\n${house}\nroof polygon ${outline}`));
-      expect(span(mesh, "L1/roof:roof_1"), from).toEqual([6000, 6150]);
+    for (const outline of [
+      "(20000,0) (26000,0) (26000,6000) (20000,6000)",
+      "(19000,-500) (27000,-900) (27000,7000) (19000,7000)",
+    ]) {
+      const { mesh, scene } = built(plan(`${garage}\n${house}\nroof polygon ${outline}`));
+      expect(scene.levels[0]?.roofs[0]?.wall).toBeUndefined();
+      expect(span(mesh, "L1/roof:roof_1"), outline).toEqual([6000, 6150]);
       expect(rows(mesh, "roof-flat-height")).toEqual([]);
     }
   });
 
-  it("goes past a tall wall the outline only laps: at the storey height, the wall through it", () => {
+  it("lays a canopy on its posts, the tall wall its outline crosses going through; without posts, on that wall", () => {
     // The canopy covers 3 m of the garage's 6 m side, right across the wall.
-    const { mesh } = built(
-      plan(`${house}\n${garage}\nroof polygon (17000,1000) (20150,1000) (20150,4000) (17000,4000)`),
-    );
+    const canopy = "roof polygon (17000,1000) (20150,1000) (20150,4000) (17000,4000)";
+    const posts = "column at (17100,1100) size 120x120\ncolumn at (17100,3700) size 120x120";
+    const { mesh } = built(plan(`${house}\n${garage}\n${posts}\n${canopy}`));
     expect(span(mesh, "L1/roof:roof_1")).toEqual([2600, 2750]);
-    expect(rows(mesh, "wall-through-roof")).toMatchObject([{ id: "garage" }]);
+    expect(rows(mesh, "roof-flat-height")).toMatchObject([
+      { value: { from: "storey height", under: "column", other_heights: [6000] } },
+    ]);
+    expect(rows(mesh, "wall-through-roof")).toMatchObject([{ id: "garage", value: { roof: "roof_1" } }]);
     expect(rows(mesh, "roof-opened-for-chimney")).toEqual([]);
+    expect(flush(mesh)).toBe(0);
+    expect(span(built(plan(`${house}\n${garage}\n${canopy}`)).mesh, "L1/roof:roof_1")).toEqual([6000, 6150]);
+  });
+
+  it("lays the three bays over one tall hall at one height", () => {
+    const hall =
+      'wall id=hall exterior thickness 300 height 6000 { (0,0) (18000,0) (18000,6000) (0,6000) close }\nroom at (0,0) size 18000x6000 label "Hall"';
+    const bay = (x: number) => `roof polygon (${x},0) (${x + 6000},0) (${x + 6000},6000) (${x},6000)`;
+    const { mesh } = built(plan([hall, bay(0), bay(6000), bay(12000)].join("\n")));
+    for (const k of [1, 2, 3]) expect(span(mesh, `L1/roof:roof_${k}`)).toEqual([6000, 6150]);
+  });
+
+  it("takes no height from a chimney, even one its outline runs parallel to", () => {
+    const stack =
+      "wall id=stack partition thickness 120 height 4200 { (2700,2700) (3300,2700) (3300,3300) (2700,3300) close }";
+    const posts = [0, 5880].flatMap((x) => [0, 5880].map((y) => `column at (${x},${y}) size 120x120`)).join("\n");
+    const roof = "roof polygon (0,0) (6000,0) (6000,6000) (0,6000)";
+    for (const [body, more] of [
+      [`${stack}\n${posts}`, { under: "column" }],
+      [stack, {}],
+    ] as const) {
+      const { mesh, scene, hit } = built(plan(`${body}\n${roof}`));
+      expect(scene.levels[0]?.roofs[0]?.wall).toBeUndefined();
+      expect(span(mesh, "L1/roof:roof_1")).toEqual([2600, 2750]);
+      expect(rows(mesh, "roof-flat-height").map((a) => a.value)).toEqual([
+        { bottom: 2600, from: "storey height", ...more },
+      ]);
+      expect(hit(3000, 3000)).toBeUndefined();
+    }
+  });
+
+  it("lays a porch on its posts, not on the low wall between them", () => {
+    const low = "wall id=low partition thickness 100 height 900 { (0,0) (4000,0) (4000,2500) }";
+    const posts = [0, 3880].map((x) => `column at (${x},0) size 120x120`).join("\n");
+    const { mesh } = built(plan(`${low}\n${posts}\nroof polygon (-200,-200) (4300,-200) (4300,2700) (-200,2700)`));
+    expect(span(mesh, "L1/roof:roof_1")).toEqual([2600, 2750]);
+    expect(rows(mesh, "roof-flat-height")).toMatchObject([{ value: { under: "column", other_heights: [900] } }]);
   });
 
   it("over walls of several heights takes the one most of them have, the lower on a tie, and says so", () => {
@@ -122,11 +203,36 @@ describe("a flat roof lies on the walls that carry it", () => {
     const most = built(plan(`${four([3000, 2400, 3000, 2400])}\n${roof}`)).mesh;
     expect(span(most, "L1/roof:roof_1")).toEqual([3000, 3150]);
     expect(rows(most, "roof-flat-height")).toMatchObject([
-      { value: { bottom: 3000, from: "walls under the outline", other_heights: [2400] } },
+      { value: { bottom: 3000, from: "longest walls under the outline", other_heights: [2400] } },
     ]);
     const tie = built(plan(`${four([3000, 2400, 2400, 3000])}\n${roof}`)).mesh;
     expect(span(tie, "L1/roof:roof_1")).toEqual([2400, 2550]);
     expect(rows(tie, "wall-through-roof").map((a) => a.id)).toEqual(["n", "w"]);
+  });
+
+  it("reads a tie alike in any order of the walls, mirrored and turned", () => {
+    // Four walls that meet at the corners: each corner is one wall's or the other's, by their order.
+    const wall = (id: string, h: number, a: string, b: string) =>
+      `wall id=${id} exterior thickness 300 height ${h} { ${a} ${b} }`;
+    const four = [
+      wall("n", 3000, "(0,0)", "(6000,0)"),
+      wall("e", 2400, "(6000,0)", "(6000,6000)"),
+      wall("s", 3000, "(6000,6000)", "(0,6000)"),
+      wall("w", 2400, "(0,6000)", "(0,0)"),
+    ];
+    const roof = "roof polygon (-900,-600) (7000,-500) (7000,7000) (-900,6500)";
+    const orders = [
+      [0, 1, 2, 3],
+      [1, 3, 0, 2],
+      [0, 2, 1, 3],
+      [3, 2, 1, 0],
+    ];
+    for (const order of orders)
+      for (const [name, turn] of orientations) {
+        const { mesh } = built(turnedBy(plan([...order.map((k) => four[k]), roof].join("\n")), turn));
+        expect(span(mesh, "L1/roof:roof_1"), `${order} ${name}`).toEqual([2400, 2550]);
+        expect(rows(mesh, "roof-flat-height")).toMatchObject([{ value: { bottom: 2400, other_heights: [3000] } }]);
+      }
   });
 
   it("keeps the roof of a lower wing on its own walls below an upper storey", () => {
@@ -167,16 +273,105 @@ describe("a flat roof lies on the walls that carry it", () => {
     }
   });
 
-  it("of two rings parallel to the outline names the nearer, turned and mirrored alike", () => {
+  it("lays `roof overhang` on the wall the plan names, whatever ring lies nearer, turned and mirrored alike", () => {
     const inner =
       "wall id=core partition thickness 120 height 3300 { (3000,2000) (6000,2000) (6000,5000) (3000,5000) close }";
+    // Between the house and the roof's edge, and parallel to both.
+    const veranda =
+      "wall id=veranda partition thickness 100 height 900 { (-1500,-1500) (10500,-1500) (10500,8500) (-1500,8500) close }";
     const ring = "wall id=shell exterior thickness 300 { (0,0) (7000,-2000) (9000,5000) (2000,7000) close }";
-    for (const body of [`${inner}\n${shell}`, ring, ring.replace(/\((-?\d+),(-?\d+)\)/g, "(-$1,$2)")]) {
-      const { scene } = built(plan(`${body}\nroof overhang 400 wall shell`));
-      expect(scene.levels[0]?.roofs[0]?.wall).toBe("shell");
-    }
-    const bad = structuredClone(built(plan(`${house}\nroof overhang 500 wall shell`)).scene);
+    for (const body of [`${inner}\n${shell}`, ring, `${veranda}\n${shell}`, `${shell}\n${veranda}`])
+      for (const [name, turn] of orientations) {
+        const { scene, mesh } = built(turnedBy(plan(`${body}\nroof overhang 2500 wall shell`), turn));
+        expect(scene.levels[0]?.roofs[0]?.wall, name).toBe("shell");
+        expect(span(mesh, "L1/roof:roof_1"), name).toEqual([2600, 2750]);
+      }
+    // The one the core infers, on the storey that writes the roof.
+    const upper = `level 2 "Upper floor" height 2600 { ${shell}\nroof overhang 400 }`;
+    expect(built(plan(house, upper)).scene.levels.map((l) => l.roofs[0]?.wall)).toEqual([undefined, "shell"]);
+    const bad = sceneOf(plan(`${house}\nroof overhang 500 wall shell`));
     (bad.levels[0]?.roofs[0] as { wall?: string }).wall = "nowhere";
     expect(validateScene3D(bad).map((i) => i.path)).toEqual(["/levels/0/roofs/0/wall"]);
+  });
+
+  it("stops the assumed slab at a taller wall's faces, with no gap at it", () => {
+    // Beside the house and joined to it, whole or with openings that end under, in and over the slab.
+    const joined = garage.replaceAll("(20000", "(9000").replaceAll("(26000", "(15000");
+    const openings = [
+      "window on garage at 9000 width 1200 sill 2300 head 3500",
+      "window on garage at 11000 width 800 sill 2700 head 3300",
+      "window on garage at 15000 width 800 sill 900 head 2650",
+    ].join("\n");
+    for (const body of [`${house}\n${garage}`, `${house}\n${joined}`, `${house}\n${garage}\n${openings}`]) {
+      const { mesh, scene, hit, area } = built(plan(body));
+      expect(span(mesh, "L1/roof:roof")).toEqual([2600, 2750]);
+      expect(flush(mesh)).toBe(0);
+      // The slab and the wall's solid part at its height tile the footprint: no gap, nothing twice.
+      const lv = scene.levels[0]!;
+      const size = (p: { outer: [number, number][] }) => overlapArea(p, p) / 1e6;
+      const plate = lv.footprint.reduce((s, outer) => s + size({ outer }), 0);
+      const tall = lv.walls.find((w) => w.id === "garage")!;
+      const open = body.includes("window") ? 1200 * 300 : 0;
+      const solid = tall.footprint.reduce((s, p) => s + overlapArea(p, p) / 1e6, 0) - open;
+      expect(area).toBeCloseTo(plate - solid, 0);
+      const x = body.includes("(20000") ? 23000 : 12000;
+      expect(hit(x, 3000)).toBeCloseTo(2750, 3);
+      expect(hit(x, -140)).toBeUndefined();
+      expect(hit(x, -151)).toBeUndefined();
+      expect(hit(x, 151)).toBeCloseTo(2750, 3);
+    }
+  });
+
+  it("goes over a wall that ends within its thickness", () => {
+    const { mesh, hit, area } = built(plan(`${house}\n${garage.replace("height 6000", "height 2700")}`));
+    expect(flush(mesh)).toBe(0);
+    expect(area).toBeCloseTo(9300 * 7300 + 6300 * 6300, 3);
+    for (const y of [-149, 149, 151]) expect(hit(23000, y)).toBeCloseTo(2750, 3);
+  });
+
+  it("takes no height from what the geometry allowance does not reach, and says so", () => {
+    const round = (n: number, r: number): [number, number][] =>
+      Array.from({ length: n }, (_, k) => {
+        const a = (2 * Math.PI * k) / n;
+        return [Math.round(4.5e6 + r * Math.cos(a)), Math.round(3.5e6 + r * Math.sin(a))];
+      });
+    // A room whose outline alone is more than the check of a chimney may compare: the chimney is not told apart.
+    const scene = sceneOf(plan(`${house}\n${chimney}\nroof polygon (5000,2000) (7000,2000) (7000,5000) (5000,5000)`));
+    scene.levels[0]!.floors[0]!.polygon = { outer: round(3000, 3.2e6) };
+    const { mesh } = meshOf(scene);
+    expect(span(mesh, "L1/roof:roof_1")).toEqual([2600, 2750]);
+    expect(rows(mesh, "roof-flat-height")).toMatchObject([
+      { value: { bottom: 2600, from: "storey height", unresolved: expect.any(String) } },
+    ]);
+    expect(rows(mesh, "roof-chimney-closed")).toMatchObject([
+      { value: { reason: "chimney check exceeds geometry budget" } },
+    ]);
+    // Each comparison of a roof with a wall is charged: many roofs over a tall wall end at the allowance.
+    const lv = sceneOf(plan(`${garage}\nroof polygon (20000,0) (26000,0) (26000,6000) (20000,6000)`)).levels[0]!;
+    const cuts = new RoofCuts();
+    cuts.charge(7_999_800);
+    const heights = Array.from({ length: 20 }, () => flatHeight(lv, lv.roofs[0]!, () => false, cuts));
+    expect(heights[0]).toEqual({ z: 6_000_000 });
+    expect(heights.at(-1)).toMatchObject({ z: 2_600_000, row: { value: { unresolved: expect.any(String) } } });
+  });
+
+  it("counts a wall that goes through a partial slab as cover, so the sheet names no room open", async () => {
+    // A strip of planes over the hall leaves the assumed slab in two parts; a chimney opens one of them.
+    const stack =
+      "wall id=ch partition thickness 120 height 4200 { (7000,2000) (7600,2000) (7600,2600) (7000,2600) close }";
+    const tall = "wall id=tall partition thickness 300 height 4200 { (7000,2000) (7000,5000) }";
+    for (const wall of [stack, tall]) {
+      const source = storeyHouse(`${wall}\n${strip}`);
+      const { mesh } = built(source);
+      expect(rows(mesh, "roof-default-footprint")).not.toMatchObject([{ value: "wall footprint" }]);
+      // The shell stands through the strip's low eaves too, which is no flat slab's row.
+      expect(rows(mesh, "wall-through-roof").map((a) => [a.id, (a.value as { roof?: string }).roof])).toEqual([
+        ["shell", undefined],
+        [wall === stack ? "ch" : "tall", "roof"],
+      ]);
+      const view = await drawView(source, { kind: "elevation", side: "bottom" });
+      expect(view.ok).toBe(true);
+      if (view.ok) expect(JSON.stringify(view.assumptions)).not.toContain("section-no-roof-written");
+    }
   });
 });
