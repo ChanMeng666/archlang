@@ -14,8 +14,10 @@ import * as core from "@chanmeng666/archlang";
 import { adaptPlan } from "../adapter/adapt.js";
 import {
   DEMOLISHED_ROOFS,
+  DEMOLISHED_ROOF_WINDOWS,
   DEMOLISHED_WALLS,
   hasDemolishedRoof,
+  hasDemolishedRoofWindow,
   NOT_FOR_CONSTRUCTION,
   type Words,
 } from "../drawing/annotate.js";
@@ -355,7 +357,7 @@ function drawSheet(
     "roof" in c ? named(c.roof) : { zh: `墙 ${c.wall.id}`, en: `wall ${c.wall.id}` };
   const field = (ref: RoofRef): string => `roof(L${ref.level})`;
 
-  const rows: Assumption[] = scene.meta.assumptions.filter((a) => a.kind === "roof");
+  const rows: Assumption[] = scene.meta.assumptions.filter((a) => a.kind === "roof" || a.kind === "roof_window");
   const assume = (rule: string, f: string, value: unknown, id?: string): void => {
     rows.push({ kind: "view", ...(id !== undefined ? { id } : {}), field: f, value, provenance: "default", rule });
   };
@@ -435,6 +437,7 @@ function drawSheet(
     if (scene.levels.some((l) => l.demolished?.length)) notes.push({ ...DEMOLISHED_WALLS });
     notes.push({ ...DEMOLISHED_ROOFS });
   }
+  if (hasDemolishedRoofWindow(rows)) notes.push({ ...DEMOLISHED_ROOF_WINDOWS });
   if (rp.noRoofWritten) {
     notes.push(
       demolished

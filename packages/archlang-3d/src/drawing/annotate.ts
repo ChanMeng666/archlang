@@ -24,8 +24,16 @@ export interface Words {
 export const hasDemolishedRoof = (rows: readonly Assumption[]): boolean =>
   rows.some((a) => a.rule === "roof-demolish-omitted");
 
+export const hasDemolishedRoofWindow = (rows: readonly Assumption[]): boolean =>
+  rows.some((a) => a.rule === "roof-window-demolish-omitted");
+
 export const DEMOLISHED_WALLS: Words = { zh: "未画待拆除的墙。", en: "Not drawn: walls to be demolished." };
 export const DEMOLISHED_ROOFS: Words = { zh: "未画待拆除的屋面。", en: "Not drawn: roofs to be demolished." };
+/** On the roof plan alone: a section or an elevation draws no roof window, one that stays included. */
+export const DEMOLISHED_ROOF_WINDOWS: Words = {
+  zh: "未画待拆除的天窗。",
+  en: "Not drawn: roof windows to be demolished.",
+};
 
 export interface Annotated {
   /** The drawing's own extent, `z` up: what the annotation stands clear of. */

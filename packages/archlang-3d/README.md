@@ -192,6 +192,10 @@ the glass. Sections and elevations leave roof windows out, as they do sloped roo
 
 The roof plan, section and elevation leave out roofs marked `status demolish` and their skylights.
 Each sheet and stderr report the omission once. The JSON ledger lists each omitted roof separately.
+A `roof_window` marked `status demolish` in a roof that stays is left out of the 3D preview, the GLB and
+the roof plan, and the roof is closed where it was: they show the building after the work. Each such window
+has a `roof-window-demolish-omitted` row, and the roof plan says it once. A new window or chimney in its
+place opens the roof as usual.
 
 A plan without roof planes is refused (`E3D_NO_ROOF`, exit 2). If no roof planes remain after
 demolition, the message says so. Otherwise it includes a `roof` line to paste before the plan's

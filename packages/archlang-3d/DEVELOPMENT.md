@@ -31,7 +31,9 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   and records one `roof-demolish-omitted` row per roof. A core without that field keeps every roof.
   The same list supplies the indices for carries and the outlines that can screen them. Match a
   carry by core object identity and keep each original id, even when `roof_2` now occupies slot 0.
-  Only a retained host contributes skylights. Mesh3D, GLB, sections, elevations and the roof plan
+  Only a retained host contributes skylights, and of those not one marked `status demolish`: `levelOf`
+  leaves it out of `Level.roofWindows` with one `roof-window-demolish-omitted` row, so the roof is closed
+  there in every output (card RM9.334). Mesh3D, GLB, sections, elevations and the roof plan
   all read that scene, so a removed roof affects neither the assumed flat slab nor sheet extents.
   `Level.roofWindows?: { id: string, roof: string, plane: number, footprint: Pt[] }[]` lists resolved
   windows in source order, absent when empty. The roof id belongs to that level. The index counts
@@ -54,7 +56,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
 - `src/mesh/`: Mesh3D — slab (rooms ∪ wall outline less voids, `slab.ts`; as thick as the storey's
   `level … slab`, `Level.slab`, else 200 mm ledgered `slab-default-200`), floors, columns, walls
   (body + sill + lintel per opening, meeting vertex to vertex; cut along the edge of the slab above,
-  `cutUnder`, so the part under it stops at its underside), demolished walls as translucent
+  `cutUnder`, so the part under it stops at its underside; `plan-index.ts` spares it the points and edges
+  that cannot matter, and `slab-cuts.ts` limits a build's work on it), demolished walls as translucent
   ghosts (`wall:<id>:demolish`), closed door leaves (a `glazed_sliding` leaf as glass in a frame,
   `door:<id>:glass`/`:frame`; under `--doors plan` a sliding, barn or pocket door's leaves stand at
   its `open`, `door-slide.ts`), window frame and glass kept inside the cut,

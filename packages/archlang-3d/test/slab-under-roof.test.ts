@@ -496,6 +496,73 @@ describe("the second review's cases", () => {
     expect(Math.max(...ys)).toBe(2_350_000);
     expect(mesh.assumptions.some((a) => a.rule === "roof-opened-for-chimney")).toBe(false);
   });
+
+  // Flush with the slab's underside, 2350 over the storey's floor, its low end, at y 950, would show 233 mm over the slope.
+  const straddling = "(2800,1000) (3200,1000) (3200,1500) (2800,1500)";
+  const turns = [
+    ["mirrored", (x: number, y: number) => [9000 - x, 7000 - y]],
+    ["turned", (x: number, y: number) => [7000 - y, x]],
+  ] as const;
+  const stub = (walls: string, turn?: (x: number, y: number) => readonly number[]): Mesh3D => {
+    const src = house(
+      `${RING}\n    ${ROOM.replace("at (0,1000) size 9000x5000", "polygon (0,1000) (9000,1000) (9000,6000) (0,6000)")}`,
+      `${UPPER.replace("at (0,0) size 9000x7000", "polygon (0,0) (9000,0) (9000,7000) (0,7000)")}\n    ${walls}`,
+    );
+    if (!turn) return built(src);
+    const axis = turn(1, 0)[1] === turn(0, 0)[1] ? "ridge x" : "ridge y";
+    return built(
+      src.replace("ridge x", axis).replace(/\((-?\d+),(-?\d+)\)/g, (_, x, y) => `(${turn(+x, +y).join(",")})`),
+    );
+  };
+  /** How far each vertex of the walls `ids` stands over the main roof's top, mm; `back` undoes the turn. */
+  const over = (mesh: Mesh3D, ids: readonly string[], back: (x: number, y: number) => number = (_, y) => y): number[] =>
+    mesh.nodes
+      .filter((n) => ids.includes(n.id))
+      .flatMap((n) =>
+        n.shells.flatMap((s) =>
+          s.positions.flatMap((x, i) =>
+            i % 3 === 0
+              ? [
+                  (s.positions[i + 1] as number) / 1000 -
+                    DROP -
+                    slope(back(x / 1000, (s.positions[i + 2] as number) / 1000)),
+                ]
+              : [],
+          ),
+        ),
+      );
+
+  for (const [name, turn, back] of [
+    ["as drawn", undefined, undefined],
+    [turns[0][0], turns[0][1], undefined],
+    [turns[1][0], turns[1][1], (x: number) => x],
+  ] as const)
+    it(`a stack that stops whole beside the floor's new edge leaves no stub over the slope: ${name}`, () => {
+      const mesh = stub(`wall id=st partition thickness 100 height 4000 { ${straddling} close }`, turn);
+      // It ends at the roof's underside, 150 mm under its top, and at the slab's where that is lower.
+      expect(Math.max(...over(mesh, ["st"], back))).toBeCloseTo(-150, 1);
+      const said = mesh.assumptions.filter((a) => a.id === "st").map((a) => a.rule);
+      expect(said).toContain("top-follows-roof");
+      expect(said).not.toContain("wall-through-roof");
+      expect(mesh.assumptions.some((a) => a.rule.startsWith("roof-opened-for-chimney"))).toBe(false);
+    });
+
+  it("a stack all under the slab as laid, or all beside it, is as it was", () => {
+    const top = (ys: string): number => {
+      const [a, b] = ys.split(" ");
+      const mesh = stub(
+        `wall id=st partition thickness 100 height 4000 { (2800,${a}) (3200,${a}) (3200,${b}) (2800,${b}) close }`,
+      );
+      expect(mesh.assumptions.some((x) => x.id === "st" && x.rule === "top-follows-roof")).toBe(false);
+      return Math.max(
+        ...mesh.nodes
+          .filter((n) => n.id === "st")
+          .flatMap((n) => n.shells.flatMap((s) => s.positions.filter((_, i) => i % 3 === 1))),
+      );
+    };
+    expect(top("2000 2500")).toBe(2_350_000);
+    expect(top("1000 1200")).toBe(4_000_000);
+  });
 });
 
 it("a slab that cannot be cut is kept whole: the reader is told, never given a guess", () => {

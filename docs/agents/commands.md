@@ -6,8 +6,9 @@ index of what the names and headers don't say.
 ## Non-obvious scripts
 
 - `npm run check:quick` (`scripts/check-quick.mjs`, selection in `scripts/gate-select.mjs`) is the local
-  pre-push check; its header says what it runs. It cannot see a guard that scans a directory in a way no
-  selection rule reads, and the expensive corpus pins (`keep-byte-identity`, `rendered-theme`) and
+  pre-push check; its header says what it runs. Five cheap whole-tree guards run for every change (`ALWAYS_GUARDS`).
+  It refuses to run inside an uncommitted merge: commit the merge first.
+  It cannot see any other guard that scans a directory in a way no selection rule reads, and the expensive corpus pins (`keep-byte-identity`, `rendered-theme`) and
   `typecheck:all` are CI's, so a quick pass is never merge evidence. Commit and push only after reading
   `check:quick EXIT=0` on the exact tree you then commit: a chained `check; commit; push` pushes past a
   failed gate.
