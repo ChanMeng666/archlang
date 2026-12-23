@@ -8,6 +8,7 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Streamdown } from "streamdown";
 import { ArchBlock } from "./arch-block";
+import { ContinueDemo } from "./continue-demo";
 import { REPLY, REPLY_WITHOUT_PLAN } from "./reply-data.mjs";
 
 const renderers = [{ language: "arch", component: ArchBlock }];
@@ -47,6 +48,7 @@ function App() {
           <button type="button" onClick={() => stream(REPLY_WITHOUT_PLAN)}>
             Stream a plain reply
           </button>
+          <a href="#continue">Continue from a chosen plan</a>
           <label>
             <input
               type="checkbox"
@@ -66,11 +68,22 @@ function App() {
   );
 }
 
+/** `#continue` opens the second demo; the hash survives a reload. */
+function Page() {
+  const [hash, setHash] = useState(location.hash);
+  useEffect(() => {
+    const onHash = () => setHash(location.hash);
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  return hash === "#continue" ? <ContinueDemo /> : <App />;
+}
+
 const root = document.getElementById("root");
 if (root) {
   createRoot(root).render(
     <StrictMode>
-      <App />
+      <Page />
     </StrictMode>,
   );
 }
