@@ -327,6 +327,51 @@ test.describe("phone layout", () => {
     await expect(knobs).toHaveAttribute("open", "");
   });
 
+  test("a landscape phone can reach the last button in a room card (RM9.445)", async ({ page }) => {
+    await page.setViewportSize({ width: 667, height: 375 });
+    await page.goto(`/${await shareHash(TOWNHOUSE)}&edit`);
+    await waitForPlan(page);
+    await page.locator(".mview[data-mview=plan]").tap();
+    const card = page.getByRole("dialog", { name: "Hall" });
+    const jump = card.getByRole("button", { name: "Jump to source" });
+    const knobs = page.locator(".pz-viewport > .knobs");
+    const openHall = async () => {
+      // Picking from Rooms leaves the caret untouched until the last button is pressed.
+      await page.locator(".room-index .ri-toggle").press("Enter");
+      const list = page.getByRole("list", { name: "Rooms in the drawing" });
+      await list.getByRole("button", { name: "Hall", exact: true }).press("Enter");
+      await expect(card).toBeFocused();
+      await expect(card.getByRole("button", { name: "Close" })).toBeInViewport({ ratio: 1 });
+      const box = (await card.boundingBox())!;
+      expect(overlaps(box, (await page.locator("#storeys").boundingBox())!)).toBe(false);
+      expect(overlaps(box, (await page.locator(".pz-toolbar").boundingBox())!)).toBe(false);
+      expect(overlaps(box, (await knobs.boundingBox())!)).toBe(false);
+    };
+
+    await openHall();
+    const stage = page.locator(".pz-stage");
+    const transform = await stage.evaluate((el) => el.style.transform);
+    await card.hover();
+    await page.mouse.wheel(0, await card.evaluate((el) => el.scrollHeight));
+    await expect(jump).toBeInViewport({ ratio: 1 });
+    expect(await stage.evaluate((el) => el.style.transform)).toBe(transform);
+    await page.keyboard.press("Escape");
+
+    await page.setViewportSize({ width: 740, height: 360 });
+    await knobs.locator("summary").tap();
+    await expect(knobs).toHaveAttribute("open", "");
+    await openHall();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(jump).toBeFocused();
+    // Check before tap(), which can scroll a target into view itself.
+    await expect(jump).toBeInViewport({ ratio: 1 });
+    expect(await card.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    await jump.tap();
+    await page.locator(".mview[data-mview=code]").tap();
+    await expect(page.locator(".cm-activeLine")).toContainText("room id=r_hall");
+  });
+
   test("a clean plan says so in the Checks view", async ({ page }) => {
     await page.goto("/#edit");
     await waitForPlan(page);

@@ -332,10 +332,18 @@
 .room-card {
   position: absolute;
   top: 12px;
+  bottom: 12px;
   left: 12px;
   z-index: 7;
   width: max-content;
   max-width: min(340px, calc(100% - 24px));
+  /* Fill only the space between the switches (top in chrome.css) and the foot controls.
+     A short card keeps its natural height. Tab can scroll the last button and its ring into view. */
+  max-height: max-content;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 4px;
+  scroll-snap-type: y proximity;
   padding: 8px 12px 10px;
   border: 1px solid var(--hairline);
   border-radius: 3px;
@@ -361,6 +369,7 @@
 }
 .room-card h3 {
   margin: 0;
+  overflow-wrap: anywhere;
   font-family: var(--font-display);
   font-variation-settings:
     "wdth" 90,
@@ -417,6 +426,8 @@
 .room-card :is(.rc-close, .rc-jump):focus-visible {
   outline: 2px solid var(--plum-deep);
   outline-offset: 2px;
+  /* Keep the focused button in view if the phone turns while it has focus. */
+  scroll-snap-align: center;
 }
 @media (max-width: 900px), (pointer: coarse) {
   .room-card .rc-close,
@@ -2464,21 +2475,80 @@ html:not([data-mode="edit"]) .p3d-stage > .knobs {
      wrapped there they ran into the storeys under the switch. The top-left corner keeps the switch
      and the storeys; the foot is the thumb's. Above a plan's knobs, which fold to a 45 px sheet
      across the foot (as the 3D view's foot controls ride above them). */
+  .pz-viewport {
+    --toolbar-bottom: 8px;
+  }
   .pz-toolbar {
     top: auto;
-    bottom: 8px;
+    bottom: var(--toolbar-bottom);
     right: 8px;
     flex-wrap: wrap;
     justify-content: flex-end;
     max-width: calc(100% - 16px);
   }
-  .pz-viewport:has(> .knobs:not([hidden])) .pz-toolbar {
-    bottom: 54px;
+  .pz-viewport:has(> .knobs:not([hidden])) {
+    --toolbar-bottom: 54px;
   }
   /* Opened, the sheet takes up to half the stage (`.knobs` max-height): the toolbar rides above that,
      over the drawing, and stays usable. */
-  .pz-viewport:has(> .knobs[open]:not([hidden])) .pz-toolbar {
-    bottom: calc(50% + 8px);
+  .pz-viewport:has(> .knobs[open]:not([hidden])) {
+    --toolbar-bottom: calc(50% + 8px);
+  }
+  /* Leave the toolbar its 52px row and an 8px gap. On a wide stage reserve its
+     column instead (316px plus gutters), so both can end just above the knobs. */
+  .room-card {
+    --card-left: 12px;
+    --card-right: 12px;
+    left: var(--card-left);
+    max-width: min(340px, calc(100% - var(--card-left) - var(--card-right)));
+    bottom: calc(var(--toolbar-bottom) + 60px);
+  }
+  @container (min-width: 560px) {
+    .room-card {
+      --card-right: 336px;
+      bottom: var(--toolbar-bottom);
+    }
+  }
+  /* When the open sheet leaves too little height below the storeys, move beside
+     their chip (10px + 144px for three storeys + 10px). On the shortest stages
+     even a folded sheet needs this layout. */
+  @container (max-height: 510px) {
+    #preview .pz-viewport:has(> .knobs[open]:not([hidden])) .room-card {
+      --card-left: 164px;
+      top: var(--card-top, 8px);
+    }
+    .pz-viewport:has(> .knobs[open]:not([hidden])) .room-card dl {
+      grid-template-columns: 1fr;
+    }
+  }
+  @container (width < 560px) {
+    /* The Walk button occupies the upper right in view mode. */
+    html:not([data-mode="edit"]) .room-card {
+      --card-top: 64px;
+    }
+  }
+  @container (min-width: 560px) and (max-height: 180px) {
+    #preview .pz-viewport:has(> .knobs:not([hidden])) .room-card {
+      --card-left: 164px;
+      top: 8px;
+    }
+    .room-card dl {
+      grid-template-columns: 1fr;
+    }
+  }
+  @container (560px <= width < 640px) and (max-height: 510px) {
+    .room-card {
+      padding: 4px;
+      overflow-wrap: anywhere;
+    }
+    .room-card .rc-head {
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .room-card .rc-jump {
+      max-width: 100%;
+      padding: 0 2px;
+    }
   }
   .diag-head {
     flex-wrap: wrap;

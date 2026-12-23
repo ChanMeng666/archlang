@@ -13,9 +13,13 @@
  * - ```arch static stays a readable code block. A plan that does not parse shows its
  *   diagnostics in place of the drawing (the element clears the old one), with the source kept.
  * - The block owns its actions: copy source, download SVG, full screen, each with a fallback.
+ * - Inside a conversation that lets a person choose (`continue-ui.tsx`) it also offers "Use this
+ *   version"; without one it shows no such button.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CustomRendererProps } from "streamdown";
+import { UseThisVersion } from "./continue-ui";
+import { copyText } from "./copy-text";
 
 /** Load the element once per page; a failed load is tried again by the next block. */
 let elementReady: Promise<unknown> | undefined;
@@ -63,16 +67,6 @@ export function ArchBlock({ code, isIncomplete, meta }: CustomRendererProps) {
   if (isIncomplete) return <SourceBlock code={code} label="arch · drawing when the block is complete" />;
   if (code.trim() === "") return <SourceBlock code={code} label="arch · an empty plan" />;
   return <LivePlan code={code} />;
-}
-
-/** Copy text, or say it could not; `false` when the host refused. */
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function LivePlan({ code }: { code: string }) {
@@ -220,6 +214,7 @@ function LivePlan({ code }: { code: string }) {
       aria-label={overlay ? "Floor plan" : undefined}
     >
       <div className="arch-actions" role="toolbar" aria-label="Floor plan">
+        <UseThisVersion code={code} drawn={drawn} />
         <button type="button" onClick={copySource}>
           Copy source
         </button>

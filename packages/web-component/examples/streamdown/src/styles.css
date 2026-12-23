@@ -35,7 +35,8 @@ h1 {
   border-bottom: 1px solid #ececf0;
   align-items: center;
 }
-.arch-actions button {
+.arch-actions button,
+.next-edit button {
   font: inherit;
   font-size: 13px;
   padding: 4px 10px;
@@ -43,6 +44,11 @@ h1 {
   border-radius: 4px;
   background: #f7f7f9;
   cursor: pointer;
+}
+.arch-actions button.arch-use[aria-pressed="true"] {
+  border-color: #1d1d1f;
+  background: #1d1d1f;
+  color: #fff;
 }
 .arch-actions button:disabled {
   opacity: 0.5;
@@ -105,6 +111,34 @@ h1 {
   width: calc(100% - 16px);
   height: 8em;
   margin: 8px;
+  font:
+    12px ui-monospace,
+    monospace;
+}
+.reply h2 {
+  font-size: 13px;
+  color: #555;
+}
+.next-edit {
+  padding: 10px;
+  border: 1px solid #c9c9d1;
+  border-radius: 6px;
+  background: #fff;
+}
+.next-edit p {
+  margin: 0 0 8px;
+}
+.next-edit label {
+  font-size: 13px;
+}
+.next-edit textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 4px 0 8px;
+  font: inherit;
+}
+.next-edit-copy textarea {
   font:
     12px ui-monospace,
     monospace;
