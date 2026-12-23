@@ -3115,7 +3115,9 @@ The window that comes out keeps its sill and head on the old slope in `describe`
 The opening height check compares only doors, windows and openings in walls.
 
 [`W_ROOF_CONFLICT`](error-codes.md#w_roof_conflict) compares roofs only when their statuses
-match, a roof without `status` counting as `existing`.
+match, a roof without `status` counting as `existing`. An `existing` roof beside a `new` one over the
+same walls is not reported. When the new roof takes the old one's place, mark the old one `demolish`:
+left `existing`, both still stand when the work is done.
 
 ```arch
 plan "Roof in a remodel" {

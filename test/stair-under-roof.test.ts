@@ -41,6 +41,7 @@ import { settleWorkerRpc } from "./helpers/event-loop.js";
 import { GABLE_ATTIC } from "./tables/roof-storeys-plans.js";
 import {
   CAPPED,
+  HALVES_BETWEEN,
   LINED,
   LINED_CAPPED,
   LOW_ATTIC_STAIR,
@@ -512,9 +513,11 @@ suite("an eaves outline over the stair", () => {
   it("on a storey between, it keeps the roof below from the stair on the storey above it too", () => {
     expect(underRoof(NO_OUTLINE_BETWEEN, 4).a).toMatchObject({ roof_level: 2, unlined: true });
     expect(findings(NO_OUTLINE_BETWEEN)).toEqual([`${LOW}@a`]);
-    expect(findings(OUTLINED_BETWEEN)).toEqual([]);
-    const [a] = describe(OUTLINED_BETWEEN, { facts: ["stairs"] }).levels!.find((l) => l.level === 4)!.stairs!;
-    expect([a!.id, a!.under_roof, a!.under_roof_omitted]).toEqual(["a", undefined, "roof-outline"]);
+    for (const src of [OUTLINED_BETWEEN, HALVES_BETWEEN]) {
+      expect(findings(src)).toEqual([]);
+      const [a] = describe(src, { facts: ["stairs"] }).levels!.find((l) => l.level === 4)!.stairs!;
+      expect([a!.id, a!.under_roof, a!.under_roof_omitted]).toEqual(["a", undefined, "roof-outline"]);
+    }
     const stairs = lintWithCoverage(OUTLINED_BETWEEN).coverage!.families.find((f) => f.family === "stairs")!;
     expect(stairs.skipped?.filter((s) => s.reason === "roof-outline").map((s) => s.levels)).toEqual([[3, 4]]);
   });
@@ -785,6 +788,8 @@ suite("the printed height", () => {
     // What a product and a difference leave in the last digits of a height.
     expect(heightWords(1306.0000000000002, true, 2000)).toBe("1306");
     expect(heightWords(3000.1 - 2570, false, 2000)).toBe("430.1");
+    // More than that noise is a height of its own, and an upper limit is rounded up.
+    expect(heightWords(1306.00001, true, 2000)).toBe("1306.01");
     // A hair under the limit is still under it.
     expect(heightWords(2000 - 1e-9, false, 2000)).toBe("1999.99");
     expect(heightWords(2000 - 1e-9, true, 2000)).toBe("1999.99");
@@ -837,6 +842,17 @@ suite("the step meter", () => {
     expect(read(a)).toEqual(first);
     expect(reader()(a)).toEqual(first);
     expect(read([]).ids).toEqual([]);
+  });
+
+  it("a reading that ran out of steps is kept too: the same table is not read again", () => {
+    const { levels } = resolvePlan(THREE_STAIRS);
+    const [one] = stairArrivalsByStorey(levels.map((l) => l.ir))[1]!;
+    const roofs = roofsAbove(levels)(1);
+    if (!roofs || roofs === "budget") throw new Error("expected the attic roof");
+    const each = countAnalysisSteps(() => roofs.stairs([one!])).steps;
+    const many = Array.from({ length: Math.ceil((2 * MAX_EVAL_STEPS) / each) }, () => one!);
+    expect(countAnalysisSteps(() => roofs.stairs(many))).toEqual({ value: "budget", steps: MAX_EVAL_STEPS });
+    expect(countAnalysisSteps(() => roofs.stairs(many))).toEqual({ value: "budget", steps: 0 });
   });
 
   it("every reading is charged before it runs: a meter one step from its end stops it", () => {

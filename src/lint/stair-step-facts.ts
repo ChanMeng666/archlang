@@ -87,7 +87,9 @@ export type StairRoofReading = Pick<StairStepFact, "under_roof" | "under_roof_om
  * 0. Each is capped at the storey's clear height, as `describe --facts headroom` caps it.
  *
  * `W_STAIR_HEADROOM_LOW` judges the roof, not that cap: it warns only when the roof itself is below
- * `stairHeadroomMm` at the stair's head, and then prints this head figure, the headroom there. A low ceiling
+ * `stairHeadroomMm` at the stair's head, and then gives this headroom in
+ * hundredths of a millimetre, always under the limit, or only as less than the limit where no hundredth says it
+ * truly. The figure here is to the nearest 0.001 mm, so an `at_most` can be up to 0.0005 mm under the height read. A low ceiling
  * alone (a storey above whose slab leaves less clear height than the roof does) is the clear-height rules' to
  * report: under a 50° gable 2553.20 mm over a stair's head, an attic 2100 mm high under a 220 mm slab reads
  * 1880 mm here, and the stair rule says nothing.

@@ -23,7 +23,9 @@
  * The height judged is the roof's own at the head: where only the storey's clear height under a storey above is
  * below the limit (the cap `under_roof` applies), that is not the roof's doing and not this rule's to report.
  * The headroom the warning prints is the capped one, `under_roof`'s: the true headroom there, which is lower
- * than the roof's height when the cap binds, and so below the limit too.
+ * than the roof's height when the cap binds, and so below the limit too. It is given in hundredths of a
+ * millimetre ({@link heightWords}), or left out where no hundredth under the limit is true, so it can differ from
+ * the fact, which is rounded to the nearest 0.001 mm.
  *
  * The headroom of the flight on the storey it climbs from is not read here.
  */

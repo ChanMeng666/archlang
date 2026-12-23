@@ -137,23 +137,53 @@ suite("two roofs over one ring", () => {
       expect(conflicts(src)).toEqual([]);
   });
 
-  it("reports each conflicting pair once, including two that point to the same roof", () => {
+  it("reports a later roof once, on the first earlier one it contradicts, with the count", () => {
     const pairs = (src: string) =>
-      conflicts(src).map((d) =>
-        d
+      conflicts(src).map((d) => [
+        ...d
           .hints![0]!.split("`")
           .filter((_, i) => i % 2 === 1)
           .slice(0, 2),
-      );
-    expect(pairs(over(GABLE, GABLE, MONO))).toEqual([
-      ["roof_1", "roof_3"],
-      ["roof_2", "roof_3"],
-    ]);
+        /contradicts (\d+) earlier roofs in all/.exec(d.message)?.[1],
+      ]);
+    expect(pairs(over(GABLE, GABLE, MONO))).toEqual([["roof_1", "roof_3", "2"]]);
     expect(pairs(over(GABLE, MONO, GABLE.replace("37", "45")))).toEqual([
-      ["roof_1", "roof_2"],
-      ["roof_1", "roof_3"],
-      ["roof_2", "roof_3"],
+      ["roof_1", "roof_2", undefined],
+      ["roof_1", "roof_3", "2"],
     ]);
+    // Twenty roofs, each unlike the rest: 19 warnings, where one per pair was 190.
+    const many = Array.from({ length: 20 }, (_, i) => GABLE.replace("37", String(20 + i)));
+    expect(pairs(over(...many)).map((p) => p[2])).toEqual([
+      undefined,
+      ...Array.from({ length: 18 }, (_, i) => String(i + 2)),
+    ]);
+    expect(pairs(over(GABLE, GABLE.replace("37", "45"), `${GABLE} status new`))).toEqual([
+      ["roof_1", "roof_2", undefined],
+    ]);
+  });
+
+  it("with several earlier roofs, says what clear heights read among all of them", () => {
+    const steep = GABLE.replace("37", "45");
+    const last = (...roofs: string[]) => conflicts(over(...roofs)).at(-1)!.message;
+    expect(last(GABLE, GABLE, steep)).toContain("None of them supplies a ceiling lining");
+    expect(last(GABLE, GABLE, MONO)).toContain("use the lining of this one");
+    expect(last(MONO, GABLE, steep)).toContain("use the lining of the only one that declares it");
+    expect(last(MONO, `${GABLE} ceiling 1100`, steep)).toContain("Clear heights are omitted");
+  });
+
+  it("two walls drawn on one ring are one ring, whatever their overhangs, start or thickness", () => {
+    const second = (points: string, thickness = 400) =>
+      `wall id=again exterior thickness ${thickness} { ${points} close }`;
+    const same = "(0,0) (9000,0) (9000,7000) (0,7000)";
+    const other = MONO.replace("400 wall main", "700 wall again");
+    for (const wall of [second(same), second("(9000,7000) (9000,0) (0,0) (0,3500) (0,7000)"), second(same, 300)]) {
+      const [d, ...more] = conflicts(over(wall, GABLE, other));
+      expect(more).toEqual([]);
+      expect(d!.message).toContain("over the same wall ring");
+    }
+    // Another ring, and the same planes on both, are no conflict.
+    expect(conflicts(over(second("(0,0) (6000,0) (6000,7000) (0,7000)"), GABLE, other))).toEqual([]);
+    expect(conflicts(over(second(same), GABLE, GABLE.replace("400 wall main", "700 wall again")))).toEqual([]);
   });
 
   it("keeps proven pairs and reports incomplete coverage on a crowded ring", () => {

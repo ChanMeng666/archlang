@@ -1491,7 +1491,7 @@ the room writes its `height` (its own, or the plan's); over the 3000 mm default 
   storey's flat ceiling with `clear <mm>` on its `level` instead of the roof's `flat <mm>`.
 - **Which rooms.** The search is per room: its own storey first, then each storey below, and the first
   with a roof over the room settles it. A roof marked `status demolish` does not count. An `overhang` counts by its wall ring, not by its eaves, and a
-  `polygon` only when it covers the whole room. So an upper storey that writes a roof of its own reads
+  `polygon` only when it covers the whole room, by itself or together with others of its storey. So an upper storey that writes a roof of its own reads
   that one: `no-lining` when its planes declare no lining, and `roof-outline` when it has no planes at all
   (an eaves outline) while a lower storey's roof would otherwise be read; with the overlay on,
   `W_HEADROOM_NOT_DRAWN` names that statement. `roof-outline` is given only where the room would
@@ -1842,16 +1842,22 @@ instead, by the clauses that shape the surface that was read. With no declared l
 and `eaves`. A lining is shaped by its `ceiling`, its `slope` (the roof's `pitch` where it writes none) and its `flat`
 where it has one, never by `eaves`. One of them alone may not be enough: a `flat` must stay below the lining's peak, and
 a higher one does nothing for a head whose edge is under the slope. A lining must also stay under the roof's outer
-planes. One that does not reach above the floor is not read until it does. The warning prints the head figure of `under_roof` (`describe --facts stairs`), the
-headroom there, which that fact caps at the storey's clear height; the rule judges the roof before the cap, so a
+planes. One that does not reach above the floor is not read until it does. The warning gives the headroom at the
+head, which `under_roof` (`describe --facts stairs`) gives too, capped at the storey's clear height. The warning writes it in hundredths of a millimetre, always as a
+figure under the limit, or only as less than the limit where no hundredth says it truly; the fact is to the
+nearest 0.001 mm, so an `at_most` figure can be up to 0.0005 mm under the height read. The rule judges the roof before the cap, so a
 low ceiling alone is the clear-height rules' to report. Under a roof 2553.20 mm over a stair's head, an attic
 2100 mm high under a 220 mm slab reads 1880 mm in `under_roof`, and no warning is given. Under a roof with no declared lining
 the height is an upper limit, so a figure under the limit is under it for certain; a figure over it says
 nothing, and nothing is said. The headroom over the flight on the storey it climbs from is not read here.
 
 `W_ROOF_CONFLICT` points to the second of two roofs on the same storey that follow the same
-wall or trace the same outline and give different outer heights somewhere over their shared
-area. It compares roofs with matching `status`; a roof without one counts as `existing`. A different
+wall, or two walls drawn on one ring, or trace the same outline, and give different outer heights
+somewhere over their shared area. A later roof is reported once: the warning is on the first earlier roof
+it contradicts and says how many it contradicts in all. It compares roofs with matching `status`; a roof
+without one counts as `existing`. An `existing` roof beside a `new` one is not reported, on purpose. If the
+new roof takes the old one's place, mark the old one `demolish`: left `existing`, both stand when the work is
+done. A different
 starting corner, winding or extra point on a straight edge makes no difference. Two roofs
 can share a wall and have different overhangs. A wing that overlaps only part of the main
 roof is outside this check. The warning says which roof supplies a ceiling lining for
@@ -1860,9 +1866,18 @@ clear heights on this storey. A room where two linings overlap is omitted.
 `W_ROOM_PAST_ROOF` fires when a room has floor more than 1 mm past the 0 m line of
 [a lower storey's roof](#an-attic-under-a-lower-storeys-roof) that no other roof covers. It reports the
 room once and gives the coordinate of each such line. It reads the same roof as `describe --facts headroom`.
-A roof of the room's own storey over the whole room settles it. At a valley there is no line.
+A roof of the room's own storey over the whole room settles it. So does a roof of a storey between, even one
+wholly below this floor: the room then stands on that roof, as a top storey set back on a flat roof does, and the
+roof further down is not its ceiling. Two or more roofs of one storey that cover the room only together settle it
+too. At a valley there is no line.
 
 Beyond the line, `W_FLOOR_UNASSIGNED` counts the strip as assigned except where another roof covers it.
+Where the roofs of the room's own storey or of a storey between cover the whole strip, they settle it as they
+settle a room, however low they are. A roof over only part of it covers the floor it stands above and no more:
+where a dormer on the lower storey is itself below
+this floor, that floor has no headroom either, and both rules read it so. A roof on a wall ring is read inside the
+wall centrelines, so one that rises above this floor only over its overhang covers none of the strip. A `roof polygon` is read by its outer
+planes there; an outline with no planes covers all it is drawn over.
 For example, a dormer's `roof polygon` can be on the room's storey, on a storey between, or beside the
 main roof on the lower storey. The floor under the dormer still needs a room. Extend the attic over it
 or draw the bay as a separate room. Either clears both warnings for that floor, even when two roofs
@@ -1879,11 +1894,16 @@ The fix ends the room at the next whole millimetre inside the line, or the next 
 - cutting it would leave nothing, two pieces, less than `minPathClearWidthMm` (700 mm) between its own edges,
   less than its use's least area, or its pinned label outside, or a coarse `grid` would leave floor a person
   could stand on in no room;
+- the cuts offered on one walled face of the storey would together, with the floor already in no room, raise
+  `W_FLOOR_UNASSIGNED` there, by the share the rooms cover or by a piece a person could stand in: then none of
+  them is offered, since fixes are applied together. Nor is any where the storey's step budget has no room for
+  measuring that face; the warnings stay, and no room goes unread for it;
 - it is a bath or WC, whose new edge would have no wall;
 - a door, window, opening, stair (with its landing), void or piece of furniture stands on the removed floor or
   on its edge;
-- anything else on the storey takes its position from the room, including in a component called without `place`;
-- a plugin statement has no declared `reads`, so it may use the room's position without naming the room.
+- anything else on the storey takes its position from the room, including in a component called without `place` (one nothing calls is
+  not read);
+- a plugin statement, there or on the storey, has no declared `reads`, so it may use the room's position without naming the room.
 
 Walls, columns, outdoor surfaces and written `dim`s stay where they are. The fix does not measure the way
 left between the new edge and a piece of furniture, nor the areas and widths a residential-advisory profile
@@ -2092,6 +2112,8 @@ label, as in every lint message. The reasons:
 | `roof-junction` | opening checks | an opening's `head` is above one roof's plane but not settled by it: another roof stands over the opening and disagrees or declares no plane, or the opening leads into a wing, or stands in the wing's own wall, whose junction with that roof is not declared |
 | `curved-opening-host` | opening checks | an opening that writes a `head` stands on a curved wall, on a storey whose roofs declare planes |
 | `slope-budget` | opening checks | comparing the storey's written heads with its roof planes would pass the step budget, so the openings not yet compared are not judged |
+| `no-storey-height` | stair checks | the plan writes no height anywhere, so `W_STAIR_TOO_STEEP` and `W_STAIR_RISER_TOO_HIGH` do not judge a stair against a storey height nobody stated |
+| `stair-budget` | stair checks | measuring the storey's stairs against its doors, walls and furniture, or the walk between two flights, would pass the counted work limit, so the stair rule that asked does not judge them |
 | `roof-outline` | stair checks | a stair arrives under a roof with no planes (an eaves outline), of its storey or one between, that keeps a lower storey's roof from it: `W_STAIR_PAST_ROOF` and `W_STAIR_HEADROOM_LOW` do not judge it. `describe --facts stairs` and `--facts headroom` give the same reason |
 | `roof-conflict-budget` | enclosure checks | the step budget ran out while comparing roofs on this storey. Warnings already proved stand and the remaining pairs are unchecked |
 | `curved-room-under-roof` | enclosure checks | a round room, or one with a curved edge, stands under the roof of a storey below that meets its floor: `W_ROOM_PAST_ROOF` does not measure how far past the line it goes |
