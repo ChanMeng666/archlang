@@ -397,6 +397,8 @@
     {"id":"RM-D394","question":"#2067 的墙身老虎窗，能否开任务卡","ruling":"所有者：“墙面老虎窗先思考是否可以开任务卡，如果可以，那就先开卡。”","section":"§6.154","anchor":"rm-d394","supersedes":[],"supersededBy":[]},
     {"id":"RM-D395","question":"RM9.207（#2082）、RM9.420（#2085）、RM9.427（#2090）三份稿末尾要所有者定的","ruling":"所有者对 #2082 答“1–4 按建议”，对 #2085、#2090 答“六条按建议”。","section":"§6.155","anchor":"rm-d395","supersedes":[],"supersededBy":[]},
     {"id":"RM-D396","question":"AF54–AF57 按原依赖要等到 AF56 才能做换进程接手，先做哪张","ruling":"一、AF57 先做","section":"§6.156","anchor":"rm-d396","supersedes":[],"supersededBy":[]},
-    {"id":"RM-D397","question":"RM9.340（#2089）、RM9.421（#2092）、RM9.410（#2094）三份稿末尾要所有者定的，以及谁先实施","ruling":"RM9.340 第 1 条由所有者亲定：“同意提升门例外”。","section":"§6.157","anchor":"rm-d397","supersedes":[],"supersededBy":[]}
+    {"id":"RM-D397","question":"RM9.340（#2089）、RM9.421（#2092）、RM9.410（#2094）三份稿末尾要所有者定的，以及谁先实施","ruling":"RM9.340 第 1 条由所有者亲定：“同意提升门例外”。","section":"§6.157","anchor":"rm-d397","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D398","question":"RM9.309（#2100）、RM9.429（#2097）两份稿末尾的问题；审查 RM9.324、RM9.417、RM9.308 时卡上没写的规则","ruling":"一、由现状图推导 `status`：","section":"§6.158","anchor":"rm-d398","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D399","question":"RM9.367（#2073）因新配对计费而变的两个计步数能否更新","ruling":"就这件事问过所有者，所有者答：“请你帮我做出最佳决策，然后实施”。据此由合并会话决定：准。亭子 1009→1010、图书馆 2719→2777，上限不动。","section":"§6.158","anchor":"rm-d399","supersedes":[],"supersededBy":[]}
   ]
 }
