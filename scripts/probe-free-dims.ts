@@ -191,10 +191,11 @@ function capsOf(wall: RWall): Cap[] {
 }
 
 type Line = { a: Point; b: Point };
-/** Something drawn that a dimension could measure to: its straight lines and its curves. */
+/** A dimension may measure to an edge, a curve or the centre of a column. */
 interface Rival {
   name: string;
   el?: ResolvedElement;
+  centre?: Point;
   lines: Line[];
   arcs: Arc[];
 }
@@ -240,7 +241,7 @@ function rivalsOf(ir: ResolvedPlan): Rival[] {
     }
     // Any other element: the box around it. A box can only WITHHOLD a judgement, never place one.
     const pts = BUILTIN_REGISTRY.byKind.get(e.kind)?.bounds(e) ?? [];
-    chargeSteps(1 + pts.length);
+    chargeSteps(1 + pts.length + (e.kind === "column" ? 1 : 0));
     if (pts.length === 0) continue;
     let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
     for (const p of pts)
@@ -251,7 +252,9 @@ function rivalsOf(ir: ResolvedPlan): Rival[] {
       { x: x1, y: y1 },
       { x: x0, y: y1 },
     ];
-    out.push({ name, el: e, lines: chain(box, true), arcs: [] });
+    // The resolved column has already been turned and mirrored. Its `at` is the top-left corner.
+    const centre = e.kind === "column" ? { x: e.at.x + e.size.w / 2, y: e.at.y + e.size.h / 2 } : undefined;
+    out.push({ name, el: e, centre, lines: chain(box, true), arcs: [] });
   }
   if (ir.siteBoundary) out.push({ name: "the site boundary", lines: chain(ir.siteBoundary, true), arcs: [] });
   return out;
@@ -278,16 +281,18 @@ function rivalsAt(p: Point, dir: Point, rivals: Rival[], ir: ResolvedPlan, own: 
   const cap = "out" in own ? own : undefined;
   const wall = "out" in own ? own.wall : own;
   for (const r of rivals) {
-    chargeSteps(1 + r.lines.length + r.arcs.length);
+    chargeSteps(1 + r.lines.length + r.arcs.length + (r.centre ? 1 : 0));
     const mine = isWall(r.el, wall);
     if (mine && !cap) continue;
     const hit =
+      (r.centre && same(p, r.centre)) ||
       r.lines.some(
         (l) =>
           onSegment(p, l.a, l.b) &&
           (!parallel(unit(sub(l.b, l.a)), dir) || same(p, l.a) || same(p, l.b)) &&
           !(mine && isOwnLeg(l, cap!)),
-      ) || r.arcs.some((arc) => distPointToArc(p, arc) <= LATTICE_MM);
+      ) ||
+      r.arcs.some((arc) => distPointToArc(p, arc) <= LATTICE_MM);
     if (hit) names.push(mine ? `another leg of ${r.name}` : r.name);
   }
   for (const ax of ir.axes ?? []) {
@@ -667,6 +672,7 @@ function main(argv: string[]): number {
     worldBefore: makeNodeWorld(dirname(before)),
     worldAfter: makeNodeWorld(dirname(after)),
   });
+  if (r.status === "no-baseline") r.detail = `No before draft at "${before}", so nothing was compared.`;
   process.stdout.write(argv.includes("--json") ? `${JSON.stringify(r, null, 2)}\n` : renderFreeDims(r));
   return r.status === "compared" ? 0 : 2;
 }
