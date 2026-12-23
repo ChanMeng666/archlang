@@ -9,12 +9,17 @@ import { compile, describe as describePlan, lint, repair, suggestTopology } from
 import { planToJson, planFromJson } from "../src/plan-json.js";
 import { resolve } from "../src/ir.js";
 import { parse } from "../src/parser.js";
+import type { Point } from "../src/ast.js";
 import type { RRoom } from "../src/ir.js";
 import {
   collinearOverlapLength,
   distToPolygonEdge,
   effectiveVertices,
+  LABEL_GRID,
+  LABEL_REFINE_ROUNDS,
+  LABEL_REFINE_STEPS,
   polygonArea,
+  polygonBounds,
   polygonCentroid,
   polygonLabelPoint,
   polygonSelfIntersects,
@@ -243,6 +248,53 @@ describe("polygon rooms — the label point is always on the floor", () => {
     expect(p.x).toBeGreaterThan(6000);
     expect(p.x).toBeLessThan(10000);
     expect(distToPolygonEdge(p, U)).toBe(2000);
+  });
+
+  // Card RM9.184: the search measured every candidate against every edge three times over (a
+  // crescent of 65,000 vertices took 7 s). A candidate an edge already rules out is dropped there.
+  it("reads a long ring's vertices far fewer times than once an edge for each candidate, for the same point", () => {
+    const m = 400;
+    const ring: Point[] = [];
+    for (let i = 0; i < m; i++) ring.push({ x: Math.cos((i / m) * 5.5) * 1e5, y: Math.sin((i / m) * 5.5) * 1e5 });
+    for (let i = m - 1; i >= 0; i--) {
+      const r = 8e4 + (i % 2) * 30;
+      ring.push({ x: Math.cos((i / m) * 5.5) * r, y: Math.sin((i / m) * 5.5) * r });
+    }
+    // The search as it was, over the same lattice and refinement.
+    const c = polygonCentroid(ring);
+    expect(pointInPolygon(c.x, c.y, ring)).toBe(false);
+    const b = polygonBounds(ring);
+    let best = c;
+    let far = -Infinity;
+    let candidates = 0;
+    const consider = (x: number, y: number): void => {
+      candidates++;
+      if (!pointInPolygon(x, y, ring)) return;
+      const d = distToPolygonEdge({ x, y }, ring);
+      if (d > far) {
+        far = d;
+        best = { x, y };
+      }
+    };
+    const w = b.w / LABEL_GRID;
+    const h = b.h / LABEL_GRID;
+    for (let i = 0; i <= LABEL_GRID; i++) for (let j = 0; j <= LABEL_GRID; j++) consider(b.x + i * w, b.y + j * h);
+    for (let round = 0; round < LABEL_REFINE_ROUNDS; round++) {
+      const step = Math.max(w, h) / 2 ** round / LABEL_REFINE_STEPS;
+      const at = best;
+      for (let i = -LABEL_REFINE_STEPS; i <= LABEL_REFINE_STEPS; i++)
+        for (let j = -LABEL_REFINE_STEPS; j <= LABEL_REFINE_STEPS; j++) consider(at.x + i * step, at.y + j * step);
+    }
+    let reads = 0;
+    const watched = new Proxy(ring, {
+      get(t, k, r) {
+        if (typeof k === "string" && k !== "length") reads++;
+        return Reflect.get(t, k, r);
+      },
+    });
+    expect(polygonLabelPoint(watched)).toEqual(best);
+    // Before, two vertices an edge in each of three passes for a candidate on the floor, two passes off it.
+    expect(reads).toBeLessThan(candidates * ring.length);
   });
 
   it("reaches the DRAWING: the label and area text move with it", () => {

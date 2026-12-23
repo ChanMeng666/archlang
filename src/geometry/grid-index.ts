@@ -112,12 +112,19 @@ export class GridIndex<T> {
   private readonly overflow: T[] = [];
   /**
    * Whether the fallback reports what it costs in reads ({@link populated}, card RM9.148) rather than
-   * the key counts it always reported. Only the step meter's index ({@link costedOverlapIndex}) prices
-   * it so far. The wall joinery's split weighs a reported read on a scale of its own (an eighth of a
-   * unit), and pricing it would refuse plans its cap now admits. The room labels' count is in reads at
-   * the same 10 ns scale; their indices are not priced yet.
+   * the key counts it always reported. Only the step meter's index ({@link costedOverlapIndex}) and the
+   * room labels' (`BoxSums`, `strokeLines`; card RM9.183) price it: their counts are in reads of the
+   * same 10 ns scale. The wall joinery's split weighs a reported read on a scale of its own (an eighth
+   * of a unit), and pricing it would refuse plans its cap now admits, so its index keeps its keys in
+   * order between queries instead ({@link order}).
    */
   private readonly priced: boolean | undefined;
+  /**
+   * The unpriced fallback's columns in order, each with its rows' keys and buckets in order once read
+   * (card RM9.183): sorted again only when a column or a row was added since, so a later query does what
+   * its count pays for. Keys are only ever added, so a list as long as its map is up to date.
+   */
+  private order: { cx: number; col: Map<number, T[]>; rows: number[]; cells: T[][] }[] = [];
 
   constructor(cellSize: number, priced?: boolean) {
     this.cellSize = cellSize > 0 ? cellSize : 1;
@@ -282,7 +289,9 @@ export class GridIndex<T> {
   /**
    * The populated buckets inside the cell range, in `(cx, cy)` order. `pay`, when given, is told each
    * read before it is made (see {@link forEach}). Unpriced: the column count before the column keys are
-   * read, and each in-range column's row count before its rows are.
+   * read, and each in-range column's row count before its rows are; the keys come from {@link order}. Over
+   * 15,000 to 600,000 buckets a later query then takes 0.1 to 1.6 µs per eight reads (one unit of the
+   * joinery's split); copied and sorted afresh each time, 1.0 to 4.4 µs.
    *
    * Priced ({@link priced}, card RM9.148), in reads of the 10 ns a read is calibrated to
    * (`RING_READS_PER_STEP`, `src/geometry/polygon.ts`), each the worst measured as `CELL_WALK_READS` is
@@ -299,16 +308,31 @@ export class GridIndex<T> {
    */
   private populated(x0: number, x1: number, y0: number, y1: number, pay?: (reads: number) => void): T[][] {
     const out: T[][] = [];
-    const priced = this.priced ? pay : undefined;
-    pay?.(this.buckets.size * (priced ? 3 : 1));
+    if (!this.priced) {
+      const sorted = (m: Map<number, unknown>): number[] => [...m.keys()].sort((a, b) => a - b);
+      pay?.(this.buckets.size);
+      if (this.order.length !== this.buckets.size)
+        this.order = sorted(this.buckets).map((cx) => ({ cx, col: this.buckets.get(cx)!, rows: [], cells: [] }));
+      for (const c of this.order) {
+        if (c.cx < x0 || c.cx > x1) continue;
+        pay?.(c.col.size);
+        if (c.rows.length !== c.col.size) {
+          c.rows = sorted(c.col);
+          c.cells = c.rows.map((cy) => c.col.get(cy)!);
+        }
+        for (let i = 0; i < c.rows.length; i++) if (c.rows[i]! >= y0 && c.rows[i]! <= y1) out.push(c.cells[i]!);
+      }
+      return out;
+    }
+    pay?.(this.buckets.size * 3);
     const cols = [...this.buckets.keys()].filter((cx) => cx >= x0 && cx <= x1);
-    priced?.(cols.length * Math.ceil(Math.log2(cols.length || 1)) * 3);
+    pay?.(cols.length * Math.ceil(Math.log2(cols.length || 1)) * 3);
     cols.sort((a, b) => a - b);
     for (const cx of cols) {
       const col = this.buckets.get(cx)!;
-      pay?.(priced ? 120 + col.size * 3 : col.size);
+      pay?.(120 + col.size * 3);
       const rows = [...col.keys()].filter((cy) => cy >= y0 && cy <= y1);
-      priced?.(rows.length * (40 + Math.ceil(Math.log2(rows.length || 1)) * 3));
+      pay?.(rows.length * (40 + Math.ceil(Math.log2(rows.length || 1)) * 3));
       rows.sort((a, b) => a - b);
       for (const cy of rows) out.push(col.get(cy)!);
     }
@@ -389,6 +413,19 @@ function buildOverlapIndex(
  *  (`RING_READS_PER_STEP`, `src/geometry/polygon.ts`). A count. */
 export const CELL_FILL_READS = 16;
 
+/** Reads one column of an insert's range is paid besides its cells ({@link fillReads}, card RM9.183): a
+ *  column not filled before is a map of its own. Measured over up to a million cells, a one-row box
+ *  takes 140 to 670 ns a cell in new columns and 50 to 300 ns in ones already there. A count. */
+const COLUMN_FILL_READS = 36;
+
+/** The reads inserting `box` at cell size `cellSize` is paid: {@link CELL_FILL_READS} a cell it fills
+ *  ({@link cellsFilled}) and {@link COLUMN_FILL_READS} a column; the overflow list has no column. */
+export function fillReads(box: GridBox, cellSize: number): number {
+  const columns = Math.floor(box.maxX / cellSize) - Math.floor(box.minX / cellSize) + 1;
+  const cells = cellsFilled(box, cellSize);
+  return cells * CELL_FILL_READS + (cells > 0 && !overflows(box, cellSize) ? columns * COLUMN_FILL_READS : 0);
+}
+
 /** Reads one cell a query walks is paid as by {@link costedOverlapIndex} (card RM9.147): a row
  *  lookup in its column, and a column lookup per column. Measured 10 to 60 ns a cell over a small
  *  index, and 150 to 185 ns over one of a million or more buckets, where each lookup misses the
@@ -400,8 +437,8 @@ export const CELL_WALK_READS = 18;
  * {@link overlapIndex} with its work paid for, each read told to `pay` BEFORE it is made, for a
  * caller under a counted budget (`pay` may throw to stop it, and nothing unpaid is then read or
  * allocated). Building: one read per box for its extent and the sort of the extents
- * (`c·⌈log2 c⌉` comparisons), then {@link CELL_FILL_READS} for each cell of each box's
- * {@link cellsFilled} at the chosen cell, before it is inserted. Each query: {@link CELL_WALK_READS}
+ * (`c·⌈log2 c⌉` comparisons), then each box's {@link fillReads} at the chosen cell, before it is
+ * inserted. Each query: {@link CELL_WALK_READS}
  * for each cell of its range ({@link GridIndex.rangeCells}) or, on the fallback, what
  * {@link GridIndex.forEach}'s own `pay` reports, priced (its key reads and sorts, each column and row
  * in range; card RM9.148); one read per entry visited, paid a batch of
@@ -421,8 +458,8 @@ export function costedOverlapIndex(
       // One read per box to count its cells, then every cell the inserts fill.
       pay(n);
       let fill = 0;
-      for (const b of boxes) if (b !== null) fill += cellsFilled(b, cellSize);
-      pay(fill * CELL_FILL_READS);
+      for (const b of boxes) if (b !== null) fill += fillReads(b, cellSize);
+      pay(fill);
     },
     true,
   );
