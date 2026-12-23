@@ -176,9 +176,11 @@ export function createPreview(opts: PreviewOpts): Preview {
         const boxes: ContentRect[] = [];
         for (const c of document.querySelectorAll(COVERS)) {
           const b = c.getBoundingClientRect();
-          // One faded out or clipped away (the notice at rest) covers nothing.
+          // One faded out or clipped away (the notice at rest) covers nothing; a panel that has only
+          // begun to fade in stands at 0 as well, and will cover the drawing.
           const css = getComputedStyle(c);
-          if (b.width > 1 && b.height > 1 && css.visibility !== "hidden" && css.opacity !== "0")
+          const fadesIn = () => c.getAnimations().some((a) => (a as CSSTransition).transitionProperty === "opacity");
+          if (b.width > 1 && b.height > 1 && css.visibility !== "hidden" && (css.opacity !== "0" || fadesIn()))
             boxes.push({ x: b.left - at.left, y: b.top - at.top, w: b.width, h: b.height });
         }
         return boxes;
