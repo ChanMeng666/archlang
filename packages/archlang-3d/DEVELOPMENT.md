@@ -49,7 +49,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   (body + sill + lintel per opening, meeting vertex to vertex; cut along the edge of the slab above,
   `cutUnder`, so the part under it stops at its underside), demolished walls as translucent
   ghosts (`wall:<id>:demolish`), closed door leaves (a `glazed_sliding` leaf as glass in a frame,
-  `door:<id>:glass`/`:frame`), window frame and glass kept inside the cut,
+  `door:<id>:glass`/`:frame`; under `--doors plan` a sliding, barn or pocket door's leaves stand at
+  its `open`, `door-slide.ts`), window frame and glass kept inside the cut,
   the openings' trim (`openings.ts`: a doorway's lining and casing, a window's reveal, exterior
   sill and interior board, each a part of the opening's node, sized off the host's thickness),
   T0 parametric furniture (`t0.ts`: parts over a box, ellipse, superellipse, rounded or profiled section,

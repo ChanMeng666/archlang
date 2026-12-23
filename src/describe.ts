@@ -107,7 +107,7 @@ import { type D4, fromSpelling, northQuarterTurns } from "./algebra/d4.js";
 import type { clearanceFacts } from "./lint/clearance-facts.js";
 import { openRunsOf } from "./analyze.js";
 import { quantityFacts } from "./analyze/quantities.js";
-import type { StairUnderRoofFact, stairStepFacts } from "./lint/stair-step-facts.js";
+import type { StairRoofReading, stairStepFacts } from "./lint/stair-step-facts.js";
 import type { HeadroomFacts, HeadroomMeasure } from "./analyze/headroom.js";
 import type { WoflvFacts } from "./analyze/woflv.js";
 import type {
@@ -334,8 +334,8 @@ export interface FactReaders {
   headroom(measured: readonly HeadroomMeasure[][]): HeadroomFacts[];
   woflv(storeys: readonly ResolvedPlan[], measured: readonly HeadroomMeasure[][]): WoflvFacts[];
   /** The clear height over each stair that arrives under the roof of a storey below, by storey, lowest
-   *  first ({@link StairUnderRoofFact}). */
-  stairs(storeys: readonly ResolvedPlan[]): ReadonlyMap<RStair, StairUnderRoofFact>[];
+   *  first ({@link StairRoofReading}). */
+  stairs(storeys: readonly ResolvedPlan[]): ReadonlyMap<RStair, StairRoofReading>[];
 }
 
 /** {@link DescribeOptions} without what {@link describeWithoutClearHeights} cannot read: the
