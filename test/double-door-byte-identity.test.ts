@@ -240,6 +240,11 @@ const MAIN_SOURCES: [path: string, payload: string, source: string, undo: [branc
     "6cbb83a3d4d381f2d31f23115d4465f415327227ee338c4e64bab81453467c99", // RM9.299: fridge redrawn (was f007f564). net room stamps and basis note (was dc48ea98); CV13 (was 869e2d6a): example source edited (chairs added)
     "f38979fb0d254c94527e2bdc97b3aace3e8391e0a3e1fe929da7dc6e7df5adb4", // CV13 (was e5124b3f): example source edited (chairs added)
     [
+      // RM9.438: undo the basin's move off the shower first, so the rows below rebuild the same source.
+      [
+        "  furniture basin  in r_bath anchor top          flush size 600x450",
+        "  furniture basin  in r_bath anchor bottom-right flush size 600x450",
+      ],
       // CV11-examples: undo the hob-landing edits first, so the rows below rebuild the same source.
       [
         "  furniture stove        against wall w_west offset 1700 in r_live\n  furniture kitchen_sink against wall w_west offset 2800 in r_live",
@@ -416,6 +421,23 @@ const MAIN_SOURCES: [path: string, payload: string, source: string, undo: [branc
     "4211c7b9410db9256ba770a8d359ec1791c622bcd3df7a73fa1d0975c48641fc", // RM9.299: fridge redrawn (was c6477f3f). net room stamps and basis note (was e2c6cec1)
     "720d91aae86b2b3a346c34faf45e2352a26da352ce103450ead8a1d248389efa",
     [
+      // RM9.438: undo the sink and corner worktop changing places first, so the rows below rebuild the same source.
+      [
+        "  window id=n_galley at (700,0)     width 900  wall shell   # over the worktop",
+        "  window id=n_galley at (700,0)     width 900  wall shell   # over the sink",
+      ],
+      [
+        "  # from the stove and still ends where the bed begins. A worktop fills the corner and the sink\n  # stands past it on the west wall (segment 3, walked from (0,2800)), its front clear: a",
+        "  # from the stove and still ends where the bed begins. A worktop also turns the corner onto\n  # the west wall (segment 3, walked from (0,2800)): a",
+      ],
+      [
+        "  furniture counter      against wall shell segment 0 offset 400  size 600x600 in r_main",
+        "  furniture kitchen_sink against wall shell segment 0 offset 400  size 600x600 in r_main",
+      ],
+      [
+        "  furniture kitchen_sink against wall shell segment 3 offset 1900 size 400x600 in r_main",
+        "  furniture counter      against wall shell segment 3 offset 1900 size 400x600 in r_main",
+      ],
       // CV11-examples: undo the hob-landing edits first, so the rows below rebuild the same source.
       [
         "  # ---- galley: catalogued fixtures, no coordinates --------------------------",
