@@ -409,10 +409,10 @@ function storeyOf(ir: ResolvedPlan, cap: number, layers?: RoofLayers): Storey {
   });
   // One lining meets no other, so a storey with fewer than two pays nothing for the valleys.
   // A dormer is read by the same join, whatever stands beside its roof.
-  const { meetings, surfaces } =
+  const { meetings, surfaces, sides, unsettled } =
     lined.length > 1 || roofs.some((r) => r.dormers)
       ? joinRoofs(roofs, ir.walls)
-      : { meetings: [], surfaces: undefined };
+      : { meetings: [], surfaces: undefined, sides: undefined, unsettled: [] };
   const joined = meetings.filter((m) => m.lining);
   const meeting = new Set(joined.flatMap((m) => [m.main, m.wing]));
   for (const e of ir.elements) {
@@ -431,9 +431,15 @@ function storeyOf(ir: ResolvedPlan, cap: number, layers?: RoofLayers): Storey {
     if (e.kind === "void") voids.push(e as RVoid);
   }
   const overlaps = sharedBoxes(patches, joined);
+  // Two linings over one floor, though the wing's is declared only up to its own wall.
+  for (const ring of unsettled) {
+    charge(2 * ring.length);
+    const [xs, ys] = [ring.map((p) => p.x), ring.map((p) => p.y)];
+    overlaps.push({ box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], ring });
+  }
   const seams = joined.flatMap(({ lining }) => [...lining!.valleys, ...lining!.cheeks]);
   // Rectangles find their own seams; a roof a wing has cut is read as polygons, which do not.
-  for (const r of meeting) if (r.dormers) seams.push(...dormerSeams(r));
+  for (const r of meeting) if (r.dormers) seams.push(...(sides?.get(r) ?? dormerSeams(r)));
   if (!patches.length && !layers) return { cap, patches, overlaps, seams, cutters: [] };
   charge(ir.walls.length);
   for (const wall of ir.walls) if (followed.has(wall.id)) bearings.push(wall.points);

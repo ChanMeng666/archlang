@@ -755,7 +755,7 @@ describe("the review of #2079 (card RM9.435)", () => {
   });
 
   it.each(TURNS)(
-    "a wall dormer in the junction is over it, one beside it or on the other side is not: %s",
+    "a wall dormer through the whole junction meets the wing too, one beside it or on the other side leaves it alone: %s",
     (_, turn) => {
       const with_ = (where: string) => {
         // `turnedPlan` turns the side word; the two coordinates along the eave are turned here.
@@ -765,11 +765,27 @@ describe("the review of #2079 (card RM9.435)", () => {
           return a[0] - b[0] || a[1] - b[1];
         };
         const [lo, hi] = [along(Number(from)), along(Number(to))].sort((a, b) => a - b);
-        return meetings(turn, `${MAIN_ROOF} dormer ${side} (${lo}) (${hi}) eaves 2300 pitch 10`, WING_ROOF);
+        const main = `${MAIN_ROOF} dormer ${side} (${lo}) (${hi}) eaves 2300 pitch 10`;
+        return roofValleys(irOf(turnedPlan(plan(LONG, WING, main, WING_ROOF), turn))).meetings;
       };
-      expect(with_("up 5341 12059")).toBe(0);
-      expect(with_("up 13000 15000")).toBe(1);
-      expect(with_("down 6000 9000")).toBe(1);
+      const through = with_("up 5341 12059");
+      expect(through).toHaveLength(1);
+      // The dormer meets the main plane where 2300 + v tan 10° = 1250 + v tan 37°, v in from the outer face at y 4190,
+      // and the wing is as high there `z` up its own slope from each outer face, x 5690 and 11710.
+      const v = 1050 / (tan(37) - tan(10));
+      const z = 2300 + v * tan(10);
+      expect([v, z].map((n) => +n.toFixed(1))).toEqual([1819, 2620.7]);
+      const out = (z - 2600) / tan(22);
+      const ends = through[0]!.valleys.flatMap((s) => s.line.map((p, i) => ({ p, z: s.wing[i]! })));
+      for (const x of [5690 + out, 11710 - out]) {
+        const [px, py] = turn(x, 4190 + v);
+        // All three planes meet there: the valley against the dormer ends and the one against the main roof starts.
+        const at = ends.filter(({ p }) => Math.hypot(p.x - px, p.y - py) < UM);
+        expect(at).toHaveLength(2);
+        for (const e of at) expect(Math.abs(e.z - z)).toBeLessThan(UM);
+      }
+      expect(with_("up 13000 15000")).toHaveLength(1);
+      expect(with_("down 6000 9000")).toHaveLength(1);
     },
   );
 

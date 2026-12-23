@@ -36,6 +36,46 @@ async function htmlOf(name: string, autoplay = false): Promise<string> {
 }
 
 describe("the replay HTML's free camera (card CR4)", () => {
+  it("shows the plot on both sides of the path where it meets the viewer's ground (RM9.466)", async () => {
+    const src = readFileSync(join(REPO, "packages/archlang-3d/test/fixtures/terrain/plot-edge.arch"), "utf8");
+    const r = adaptPlan(src);
+    if (!r.ok) throw new Error(r.refusal.message);
+    const html = await replayHtml(buildMesh(r.scene), {
+      title: "Plot edge",
+      svg: compile(src).svg,
+      width: 900,
+      height: 700,
+    });
+    const { chromium } = await import("playwright-core");
+    const browser = await chromium.launch({ args: SWIFTSHADER_ARGS });
+    try {
+      const page = await browser.newPage({ reducedMotion: "reduce" });
+      await page.setContent(html);
+      const samples = await page.evaluate(async () => {
+        await window.__ready;
+        window.__seek(1);
+        const ctx = document.querySelector("canvas")!.getContext("2d")!;
+        // End camera, away from the thin rim. Compare the level strip on either side of the path
+        // with the viewer's plane beyond it. Both planes have the same height and normal.
+        const green = (x: number, y: number) => ctx.getImageData(x, y, 1, 1).data[1]!;
+        const lawn = ctx.getImageData(240, 410, 1, 1).data;
+        return {
+          left: green(400, 515),
+          right: green(690, 410),
+          outside: green(690, 550),
+          path: green(564, 460),
+          lawnGreen: lawn[1]! - lawn[0]!,
+        };
+      });
+      // On the original palette both ground samples equal the backdrop. Allow for tone mapping.
+      expect(samples.outside - Math.max(samples.left, samples.right)).toBeGreaterThanOrEqual(20);
+      expect(Math.min(samples.left, samples.right) - samples.path).toBeGreaterThanOrEqual(20);
+      expect(samples.lawnGreen, "the lawn named terrain stays green").toBeGreaterThan(0);
+    } finally {
+      await browser.close();
+    }
+  });
+
   it("a drag and the presets move the view; Iso and Reset return the end frame exactly", async () => {
     const dir = mkdtempSync(join(tmpdir(), "archlang3d-orbit-"));
     const { chromium } = await import("playwright-core");
