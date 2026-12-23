@@ -72,7 +72,8 @@ export interface FloorLine {
 }
 
 /**
- * The floor a wall dormer that rises through this floor gives past the main roof's line: from that line out to the
+ * The floor a wall dormer that rises through this floor gives past the main roof's line: from that line, or from where a
+ * dormer with no lining ends short of it ({@link CarriedRoof.gaps}), out to the
  * dormer's own, or to the wall ring's edge where its surface is above the floor there too.
  */
 export interface DormerBay {
@@ -257,6 +258,8 @@ interface Opening {
   up: 1 | -1;
   /** How far in it reaches. */
   deep: number;
+  /** Its hole ends on the main surface's line: what lies beside it is left whole, so that it crosses the line there. */
+  short?: true;
 }
 
 /**
@@ -277,8 +280,11 @@ function openingOf(d: RRoofDormer, kind: "roof" | "ceiling"): Opening {
   return { d, hole, k, up: way.x + way.y > 0 ? 1 : -1, deep: hole[k + 2]! - hole[k]! };
 }
 
-/** `b` less what a dormer takes of it: what lies past the dormer whole, then what lies on either side of it. */
-function boxLess(b: PlanBox, { hole, k, up }: Opening): PlanBox[] {
+/**
+ * `b` less what a dormer takes of it: what lies past the dormer whole, then what lies on either side of it; a
+ * {@link Opening.short} one leaves its sides whole, and what lies past it as wide as itself.
+ */
+function boxLess(b: PlanBox, { hole, k, up, short }: Opening): PlanBox[] {
   if (!(b[0] < hole[2] && hole[0] < b[2] && b[1] < hole[3] && hole[1] < b[3])) return [b];
   const j = 1 - k;
   const far: PlanBox = [...b];
@@ -290,7 +296,12 @@ function boxLess(b: PlanBox, { hole, k, up }: Opening): PlanBox[] {
     far[k + 2] = hole[k];
     near[k] = Math.max(b[k], hole[k]);
   }
-  const [left, right]: [PlanBox, PlanBox] = [[...near], [...near]];
+  if (short) {
+    far[j] = Math.max(b[j]!, hole[j]!);
+    far[j + 2] = Math.min(b[j + 2]!, hole[j + 2]!);
+  }
+  const beside = short ? b : near;
+  const [left, right]: [PlanBox, PlanBox] = [[...beside], [...beside]];
   left[j + 2] = hole[j]!;
   right[j] = hole[j + 2]!;
   return [far, left, right].filter((c) => c[0] < c[2] && c[1] < c[3]);
@@ -341,16 +352,11 @@ function carry(
     b.map((v, i) => (v === all[i] ? box[i] : i < 2 ? Math.max(v, box[i]!) : Math.min(v, box[i]!))) as PlanBox;
   /** The main surface's line on each side, by its {@link FloorLine.up}. */
   const mains = new Map<1 | -1, number>();
-  /** One declared rectangle, laid as the `pieces` it is cut into; `dormer`: it is a dormer's own. */
-  const lay = (
-    ring: readonly Point[],
-    z: readonly number[],
-    pieces: (b: PlanBox) => PlanBox[],
-    dormer?: true,
-  ): { k: 0 | 1; crossing: typeof crossing } => {
+  /** One declared rectangle: its box, the axis its height varies along, that height above the floor and where it is 0. */
+  const profile = (ring: readonly Point[], z: readonly number[]) => {
     const b = boxOf(ring);
     // The corners run clockwise from the least x and y (`RRoofSurface.ring`); `k`: the axis the height varies along.
-    const k = z[0] === z[1] ? 1 : 0;
+    const k: 0 | 1 = z[0] === z[1] ? 1 : 0;
     const [lo, hi, zl, zh] = [b[k]!, b[k + 2]!, z[0]!, z[k ? 3 : 1]!];
     const h = (u: number): number => {
       const v = (u === lo ? zl : u === hi ? zh : zl + ((zh - zl) * (u - lo)) / (hi - lo)) - drop;
@@ -366,6 +372,17 @@ function carry(
       const at = hp === 0 ? p : hq === 0 ? q : lo + ((drop - zl) * (hi - lo)) / (zh - zl);
       return { at, up: zh > zl ? 1 : -1 };
     };
+    return { b, k, h, crossing };
+  };
+  /** One declared rectangle, laid as the `pieces` it is cut into; `dormer`: it is a dormer's own. */
+  const lay = (
+    ring: readonly Point[],
+    z: readonly number[],
+    pieces: (b: PlanBox) => PlanBox[],
+    dormer?: true,
+  ): void => {
+    const { b, k, h, crossing } = profile(ring, z);
+    const whole = inRing(b);
     let line: FloorLine | undefined;
     for (const piece of pieces(b)) {
       const n = inRing(piece);
@@ -382,7 +399,10 @@ function carry(
           ...(dormer ? { dormer } : {}),
         });
       };
-      const met = crossing(p, q);
+      const meets = crossing(p, q);
+      // A piece cut to begin on the line has its floor past it in the pieces beside it.
+      const begins = meets && (meets.up > 0 ? meets.at === p && p !== whole[k] : meets.at === q && q !== whole[k + 2]);
+      const met = begins ? undefined : meets;
       if (hp <= 0 && hq <= 0) out.strips.push(part(p, q));
       else if (!met) above(p, q, hp, hq);
       else {
@@ -410,7 +430,6 @@ function carry(
       }
     }
     if (line && line.runs.length > 1) line.runs.sort((s, t) => s[0] - t[0]);
-    return { k, crossing };
   };
   /** The surface of a dormer that rises through the floor, or the gap it leaves, and the floor it gives past the main line. */
   const layDormer = ({ d, hole, k, up }: Opening): void => {
@@ -427,22 +446,28 @@ function carry(
     };
     const own = d.surfaces.filter((s) => s.kind === kind);
     // Past the main roof's line another roof may stand against these eaves, as against the main ones.
-    const joined =
-      main === undefined || own.length === 0
-        ? []
-        : valleys(self, on, drop, k === 1, edge - up * self.half, up, from, to);
+    const joined = main === undefined ? [] : valleys(self, on, drop, k === 1, edge - up * self.half, up, from, to);
+    // How far in the dormer's floor past the main line runs: to that line, or to where a gap ends short of it.
+    const end = up > 0 ? n[k + 2]! : n[k];
+    const reach = main === undefined ? edge : own.length === 0 && up * (main - end) > 0 ? end : main;
+    // From where on the height past the main line is known: a gap says nothing of its own floor.
+    const inner = own.length > 0 ? edge : reach;
     const free: [number, number][] = [];
     let u = from;
     for (const [s, t, by] of joined) {
-      const junction = part(edge, main!, s, t);
-      out.junctions.push(junction);
-      if (by.every((o) => lowOver(o, junction, drop))) out.low = appended(out.low, junction);
       if (s > u) free.push([u, s]);
       u = t;
+      if (inner === main) continue;
+      const junction = part(inner, main!, s, t);
+      out.junctions.push(junction);
+      if (by.every((o) => lowOver(o, junction, drop))) out.low = appended(out.low, junction);
     }
     if (to > u) free.push([u, to]);
     const before = out.lines.length;
-    if (own.length === 0) out.gaps = appended(out.gaps, n);
+    if (own.length === 0) {
+      out.gaps = appended(out.gaps, n);
+      if (inner !== main && main !== undefined) for (const [s, t] of free) out.strips.push(part(inner, main, s, t));
+    }
     for (const { ring, z } of own)
       lay(
         ring,
@@ -467,14 +492,15 @@ function carry(
     if (main === undefined) return;
     const start = out.lines[before]?.at ?? edge;
     if (up * (main - start) <= 0) return;
-    // It rises toward the main roof's line, so it is highest there. With no lining its outer plane is an upper limit.
-    const there: Point = k ? { x: from, y: main } : { x: main, y: from };
+    // It rises toward the main roof's line, so it is highest there, or where a gap ends short of that line. With no
+    // lining its outer plane is an upper limit.
+    const there: Point = k ? { x: from, y: reach } : { x: reach, y: from };
     const highest = (own.length > 0 ? own : d.surfaces.slice(0, 1)).reduce((m, s) => {
       const b = boxOf(s.ring);
-      return b[k] <= main && main <= b[k + 2]! ? Math.max(m, zAt(planeOf(s)!, there) - drop) : m;
+      return b[k] <= reach && reach <= b[k + 2]! ? Math.max(m, zAt(planeOf(s)!, there) - drop) : m;
     }, 0);
     for (const [s, t] of free) {
-      const box = part(start, main, s, t);
+      const box = part(start, reach, s, t);
       charge(out.strips.length);
       const past = (i: number, at: number): boolean =>
         own.length > 0 &&
@@ -486,8 +512,29 @@ function carry(
   };
   for (const { ring, z } of of) {
     const before = out.lines.length;
-    const { k, crossing } = lay(ring, z, (whole) =>
-      through.reduce(
+    let takes: readonly Opening[] = through;
+    let line: ReturnType<ReturnType<typeof profile>["crossing"]>;
+    const { b, k, crossing } = profile(ring, z);
+    if (through.length > 0) {
+      // Asked of the whole rectangle: dormers may leave nothing of the line itself.
+      const n = inRing(b);
+      line = crossing(n[k], n[k + 2]!);
+    }
+    if (line) {
+      const { at, up } = line;
+      mains.set(up, at);
+      // One with no lining can end short of the main line, as its roof meets the main roof and not the lining. What is
+      // left of the main lining between the two is under the floor and is laid with the gap ({@link layDormer}).
+      takes = through.map((t) => {
+        const i = up > 0 ? k + 2 : k;
+        if (t.up !== up || up * (at - t.hole[i]!) <= 0) return t;
+        const hole: PlanBox = [...t.hole];
+        hole[i] = at;
+        return { ...t, hole, short: true };
+      });
+    }
+    lay(ring, z, (whole) =>
+      takes.reduce(
         (left, t) => {
           charge(left.length);
           return left.flatMap((p) => boxLess(p, t));
@@ -495,14 +542,8 @@ function carry(
         [whole],
       ),
     );
-    if (through.length === 0) continue;
-    // Asked of the whole rectangle: dormers may leave nothing of the line itself.
-    const n = inRing(boxOf(ring));
-    const line = crossing(n[k], n[k + 2]!);
-    if (!line) continue;
-    mains.set(line.up, line.at);
     // Dormers along the whole of it: a line with no run, which {@link DormerBay}s still start from.
-    if (out.lines.length === before) out.lines.push({ axis: k ? "y" : "x", ...line, runs: [] });
+    if (line && out.lines.length === before) out.lines.push({ axis: k ? "y" : "x", ...line, runs: [] });
   }
   for (const t of through) layDormer(t);
   return out.surfaces.some((s) => s.z.some((v) => v > 0)) ? out : undefined;

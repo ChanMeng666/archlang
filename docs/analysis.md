@@ -1509,7 +1509,8 @@ the room writes its `height` (its own, or the plan's); over the 3000 mm default 
   through it, the floor between the dormer's sides is read under the dormer's roof and the rest under the
   main one. Along a side past the main roof's line, a line at 0.00 m parts the dormer's floor from the floor
   with no headroom. Where the main lining is read and the dormer declares no `ceiling`, the floor under the
-  dormer is `uncovered_m2`.
+  dormer is `uncovered_m2`: its height is not known, so the 0.00 m line has no stretch there and
+  `W_ROOM_PAST_ROOF` offers no fix that would take it away.
 - **Which surface.** The declared lining, where it rises above the upper floor. Otherwise the roof's
   outer planes, and the room is `unlined`: nobody has said how thick the roof is, so the bands and the
   1.00 m and 2.00 m lines are upper limits. When the lining does run on past the floor, end the lower

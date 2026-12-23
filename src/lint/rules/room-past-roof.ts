@@ -23,7 +23,7 @@
 
 import { noteAnalysisSteps } from "../../analysis-steps.js";
 import { isWetRoom, rectOf } from "../../analyze.js";
-import type { CarriedRoof, FloorLine, PlanBox } from "../../analyze/carried-roof.js";
+import type { CarriedRoof, DormerBay, FloorLine, PlanBox } from "../../analyze/carried-roof.js";
 import {
   carriedOver,
   ringWithin as within,
@@ -87,7 +87,7 @@ const meet = (a: PlanBox, b: PlanBox): PlanBox => [
 const touch = (a: PlanBox, b: PlanBox): boolean => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
 
 /** Where an edge on `line` goes: the first multiple of `step` with headroom. */
-function roundedIn({ at, up }: FloorLine, step: number): number {
+function roundedIn({ at, up }: Pick<FloorLine, "at" | "up">, step: number): number {
   return (up > 0 ? Math.ceil((at - NOISE) / step) : Math.floor((at + NOISE) / step)) * step;
 }
 
@@ -385,6 +385,51 @@ interface Offer {
   fix: FixSuggestion;
 }
 
+/**
+ * The advice to a room whose floor with headroom is mostly under wall dormers of these roofs, past the main roof's line:
+ * ending it at that line would take that floor away. Undefined where the floor `left` past the lines is the larger.
+ */
+function underDormers(ring: readonly Point[], past: readonly Past[], left: number, step: number): string | undefined {
+  const all = boxOf(ring);
+  let floor = 0;
+  let sure = true;
+  const stretches: { bay: DormerBay; words: string }[] = [];
+  for (const roof of new Set(past.map((p) => p.roof))) {
+    charge(4 * (roof.bays?.length ?? 0));
+    for (const bay of roof.bays ?? []) {
+      const over = areaOf(within(ring, bay.box));
+      if (over <= SLIVER) continue;
+      floor += over;
+      charge(4 * (roof.gaps?.length ?? 0));
+      sure &&= !roof.gaps?.some((g) => {
+        const m = meet(g, bay.box);
+        return m[0] < m[2] && m[1] < m[3];
+      });
+      const j = bay.axis === "y" ? 0 : 1;
+      stretches.push({ bay, words: `${j ? "y" : "x"} ${fmt2(bay.box[j])} to ${fmt2(bay.box[j + 2]!)}` });
+    }
+  }
+  const [first] = stretches;
+  if (!first || floor <= left) return undefined;
+  const have = sure ? "has headroom" : "can have headroom";
+  const which = left > SLIVER ? `Most of the room's floor that ${have}` : `The only floor of the room that ${have}`;
+  const under = `${which} is under ${stretches.length > 1 ? "dormers" : "a dormer"} of that roof, ${listOf(stretches.map((s) => s.words))}`;
+  if (stretches.length > 1)
+    return `${under}: draw each of those parts as a room of its own, ended at the dormer's sides.`;
+  const { axis, up, box } = first.bay;
+  const [j, o] = axis === "y" ? ([0, "x"] as const) : ([1, "y"] as const);
+  const [a, b] = [box[j]!, box[j + 2]!];
+  const ends: string[] = [];
+  if (all[j]! < a - NOISE) ends.push(`${o} ${fmt3(roundedIn({ at: a, up: 1 }, step))}`);
+  if (all[j + 2]! > b + NOISE) ends.push(`${o} ${fmt3(roundedIn({ at: b, up: -1 }, step))}`);
+  // A line that crosses the dormer's own stretch, as its own or the far eave's, is still one to end at.
+  const lines = past.filter(
+    ({ line }) => line.axis !== axis || line.up !== up || line.runs.some(([u, v]) => u < b && a < v),
+  );
+  const at = listOf([...ends, ...lines.map(({ line, to }) => `${line.axis} ${fmt3(to)}`)]);
+  return `${under}: end the room at ${at}.`;
+}
+
 /** Expand the first finding with all lines and advice, then try its fix. Each can exhaust the meter. */
 function report(
   ctx: LintContext,
@@ -400,7 +445,8 @@ function report(
   const unlined = past.some((p) => p.roof.unlined);
   const several = past.length > 1;
   charge(4 * ring.length);
-  const some = polygonArea(cutBack(ring, past)) > SLIVER;
+  const kept = polygonArea(cutBack(ring, past));
+  const some = kept > SLIVER;
   const all = boxOf(ring);
   // Floor past a line that another roof covers may have headroom: then no line of the message says it has none.
   const roofed = past.some(({ roof, line }) =>
@@ -411,6 +457,7 @@ function report(
   const whole = past.every(({ roof: { box }, line: { axis, runs } }) =>
     axis === "y" ? runs[0]![0] === box[0] && runs[0]![1] === box[2] : runs[0]![0] === box[1] && runs[0]![1] === box[3],
   );
+  const dormers = roofed ? undefined : underDormers(ring, past, some ? kept : 0, grid > 0 ? grid : 1);
   // A stretch left out of a line is where another roof stands, or where a dormer of this one rises through the floor.
   const broken = past.some(
     ({ roof, line }) => line.dormer || roof.bays?.some((b) => b.axis === line.axis && b.up === line.up),
@@ -429,11 +476,12 @@ function report(
         ? `and of the room's floor past ${them} only what the other roof drawn over it covers can have headroom.`
         : `and the room's floor past ${them} has no headroom at all.`),
     hints: [
-      some
-        ? `End the room at ${targets(past)}, the first ${grid > 0 ? `multiple of \`grid ${fmt3(grid)}\`` : "whole millimetre"} under the roof${whole ? "" : beside}${roofed ? ", except where the other roof covers the floor" : ""}.`
-        : roofed
-          ? "Keep the part under the other roof and trim the room to that roof's outline."
-          : "None of the room is under the roof: take it out, or move it to where the roof is above this floor.",
+      dormers ??
+        (some
+          ? `End the room at ${targets(past)}, the first ${grid > 0 ? `multiple of \`grid ${fmt3(grid)}\`` : "whole millimetre"} under the roof${whole ? "" : beside}${roofed ? ", except where the other roof covers the floor" : ""}.`
+          : roofed
+            ? "Keep the part under the other roof and trim the room to that roof's outline."
+            : "None of the room is under the roof: take it out, or move it to where the roof is above this floor."),
       roofed && some
         ? "Draw the floor under that other roof as a room of its own, or give this `level` its own `roof` over the whole room: a storey's own roof is read first."
         : "If this storey stands up through the roof below, give this `level` its own `roof`: a storey's own roof is read first.",

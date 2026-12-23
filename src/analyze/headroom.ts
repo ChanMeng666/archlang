@@ -68,7 +68,15 @@ import {
 } from "../ir.js";
 import { atDblDig, fmt2, MODEL_RANGE_MM } from "../num-format.js";
 import { r2 } from "../describe/shared.js";
-import { type CarriedRoof, carrier, type Outline, type PlanBox, type RoofLayers, settledOver } from "./carried-roof.js";
+import {
+  type CarriedRoof,
+  carrier,
+  dormered,
+  type Outline,
+  type PlanBox,
+  type RoofLayers,
+  settledOver,
+} from "./carried-roof.js";
 import { area, charge, edges } from "./charged-slabs.js";
 import { dormerSeams, joinRoofs, type RoofMeeting, type RoofSeam } from "./roof-valleys.js";
 import { storeyNetAreaBands } from "./net-area-memo.js";
@@ -810,7 +818,7 @@ function measureRoom(room: RRoom, st: Storey, over: readonly CarriedRoof[]): Hea
   });
 
   // A carried roof's dormers cut its surface into pieces, and every pair of those is asked.
-  if (over.some((c) => c.bays || c.gaps)) charge(2 * subs.length * subs.length);
+  if (over.some(dormered)) charge(2 * subs.length * subs.length);
   // Polygonal pieces meet continuously, with their collar seams read in sweepFace.
   // Seams: patch A's far edge on patch B's near edge, along x (a vertical line) or along y.
   for (const [i, A] of subs.entries())

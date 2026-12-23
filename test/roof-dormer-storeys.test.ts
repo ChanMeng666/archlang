@@ -150,6 +150,12 @@ const CASES: [string, Case][] = [
     { height: 2450, ceiling: 1500, dormers: [D({ ceiling: 2400 })] },
   ],
   ["with no lining of its own on a lined roof", { height: 2000, ceiling: 1500, dormers: [D()] }],
+  // Its roof meets the main one 1436.9 in from the outer face, and the main lining this floor 1460.9 in from there.
+  ["with no lining, ending short of the main lining's line", { height: 2600, ceiling: 1500, dormers: [D()] }],
+  [
+    "the same beside one with a lining",
+    { height: 2600, ceiling: 1500, dormers: [D({ from: 500, to: 2500 }), D({ from: 4000, to: 7000, ceiling: 2700 })] },
+  ],
 ];
 
 /** The surface over the attic floor at a point, by hand; undefined where nothing says what it is. */
@@ -347,18 +353,167 @@ describe("the checks that read the line", () => {
   });
 
   it("two bent gables are closed by the main roof and the dormer between them, and not without a roof", () => {
-    const bent = `wall exterior thickness 300 height 1800 { (3000,899) (0,899) (0,6101) (3000,6101) }
-    wall exterior thickness 300 height 1800 { (8000,899) (9000,899) (9000,6101) (8000,6101) }
+    const bent = `wall exterior thickness 300 height 2600 { (3000,899) (0,899) (0,6101) (3000,6101) }
+    wall exterior thickness 300 height 2600 { (8000,899) (9000,899) (9000,6101) (8000,6101) }
     room id=a at (0,899) size 9000x5202 label "Attic" uses storage`;
     const open = (roof: string) => codes(storeys(roof, bent), "W_EXTERIOR_RING_OPEN").length;
     expect(open(GABLE)).toBe(0);
     expect(open(`${GABLE} dormer up 4000 6000 eaves 2800 pitch 5`)).toBe(0);
     expect(open(`${GABLE} dormer up 0 9000 eaves 2800 pitch 5`)).toBe(0);
-    expect(open(`${GABLE} dormer up 4000 6000 eaves 2800 pitch 5`.replace("eaves 1720", "eaves 100"))).toBe(
-      open(GABLE.replace("eaves 1720", "eaves 100")),
-    );
+    // With `eaves 100` the roof meets this floor 2500 / tan 40° = 2979 in, at y 2829: the room's floor from its edge at
+    // y 899 to there is under nothing, dormer or not but between x 4000 and 6000. So both walls stay open, 2 findings,
+    // as with no roof at all.
+    expect(open("ridge x pitch 40 eaves 100")).toBe(2);
+    expect(open("ridge x pitch 40 eaves 100 dormer up 4000 6000 eaves 2800 pitch 5")).toBe(2);
+    expect(codes(storeys(GABLE, bent).replace(/roof overhang.*/, ""), "W_EXTERIOR_RING_OPEN")).toHaveLength(2);
   });
 });
+
+describe("a dormer with no lining on a lined roof", () => {
+  /** The review's plan: a main roof with a dormer over x 1000 to 4000 and, from x 4850 on, a wing against its eaves. */
+  const winged = (dormer: string, height = 2600): string => `plan "Wing" {
+  units mm
+  level 1 "Upper" height ${height} {
+    wall id=main exterior thickness 300 { (0,4000) (9000,4000) (9000,11000) (0,11000) close }
+    wall id=wing exterior thickness 300 { (5000,0) (9000,0) (9000,4000) (5000,4000) close }
+    room id=g at (0,4000) size 9000x7000
+    roof overhang 200 wall wing ridge y pitch 22 eaves 2800
+    roof overhang 400 wall main ridge x pitch 40 eaves 1720 ceiling 1500 ${dormer}
+  }
+  level 2 "Attic" height 1900 { room id=a at (0,4000) size 9000x7000 uses storage }
+}`;
+  // From the wall's centreline: the main lining's line, and the depth at which the dormer's roof meets the main one.
+  const main = (2600 - 1500) / tan(40) + 150;
+  const deep = 1080 / (tan(40) - tan(5)) - 150;
+  const lineRuns = (src: string) =>
+    carriedRoofs(resolvePlan(src).levels.map((l) => l.ir))
+      .flatMap((c) => c.lines)
+      .find((l) => l.axis === "y" && l.up > 0 && !l.dormer)!.runs;
+
+  it("beside a wing, what lies under the wing's eaves stays a junction, and there is no fix", () => {
+    const [bare, got] = [winged(""), winged("dormer up 1000 4000 eaves 2800 pitch 5")].map(attic);
+    // The wing's outer face is at x 4850.
+    expect((4.15 * main) / 1000).toBeCloseTo(6.06, 2);
+    expect(bare).toMatchObject({ uncovered_m2: 6.06, uncovered_reason: "roof-junction", no_headroom_m2: 20.23 });
+    expect((3 * deep) / 1000).toBeCloseTo(3.86, 2);
+    expect(got).toMatchObject({
+      bands: bare!.bands,
+      uncovered_by_reason_m2: { "no-lining": 3.86, "roof-junction": 6.06 },
+      no_headroom_m2: 16.37,
+    });
+    const src = winged("dormer up 1000 4000 eaves 2800 pitch 5");
+    expect(lineRuns(src)).toEqual([
+      [0, 1000],
+      [4000, 4850],
+    ]);
+    const [d] = codes(src, "W_ROOM_PAST_ROOF");
+    expect(d!.message).toContain("y 5460.93 (x 0 to 1000 and 4000 to 4850)");
+    expect(d!.fixes).toBeUndefined();
+  });
+
+  it("one with a lining, beside the same wing, leaves the junction as it is too", () => {
+    const src = winged("dormer up 1000 4000 eaves 2900 pitch 5 ceiling 2700");
+    const got = attic(src);
+    expect(got).toMatchObject({ uncovered_m2: 6.06, uncovered_reason: "roof-junction" });
+    // Its lining is over this floor out to the wall: 3 m of the floor past the line has headroom.
+    expect(got.no_headroom_m2).toBeCloseTo(20.23 - (3 * main) / 1000, 1);
+    expect(lineRuns(src)).toEqual([
+      [0, 1000],
+      [4000, 4850],
+    ]);
+    expect(codes(src, "W_ROOM_PAST_ROOF")[0]!.fixes).toBeUndefined();
+  });
+
+  const roof = `${GABLE} ceiling 1500 dormer up 2000 6000 eaves 2800 pitch 5`;
+  it("without a wing, the floor of unknown height is in no line, and no fix takes it away", () => {
+    expect((4 * deep) / 1000).toBeCloseTo(5.15, 2);
+    expect(attic(storeys(roof))).toMatchObject({ uncovered_m2: 5.15, uncovered_reason: "no-lining" });
+    const [d] = codes(storeys(roof), "W_ROOM_PAST_ROOF");
+    expect(d!.message).toContain("y 1460.93 (x 0 to 2000 and 6000 to 9000)");
+    expect(d!.fixes).toBeUndefined();
+    // A room within the dormer's sides is past no line on that side.
+    expect(codes(storeys(roof, "room id=a at (2000,0) size 4000x3500 uses storage"), "W_ROOM_PAST_ROOF")).toEqual([]);
+  });
+
+  it.each([
+    ["with no lining", roof, "1460.93"],
+    ["on a roof with none", `${GABLE} dormer up 2000 6000 eaves 2800 pitch 5`, "898.74"],
+  ])("a `roof polygon` over the floor past the line silences it: a dormer %s", (_, below, line) => {
+    const room = "room id=a at (0,0) size 9000x3500 uses storage";
+    const over = `${room}\n    roof polygon (0,0) (9000,0) (9000,1600) (0,1600) rise down pitch 5 eaves 2000`;
+    expect(codes(storeys(below, room), "W_ROOM_PAST_ROOF")[0]!.message).toContain(`y ${line} `);
+    expect(codes(storeys(below, over), "W_ROOM_PAST_ROOF")).toEqual([]);
+    // One that covers only the floor before the dormer leaves the two stretches beside it.
+    const part = over.replace(
+      /\(0,0\) \(9000,0\) \(9000,1600\) \(0,1600\)/,
+      "(2000,0) (6000,0) (6000,1600) (2000,1600)",
+    );
+    expect(codes(storeys(below, part), "W_ROOM_PAST_ROOF")).toHaveLength(1);
+  });
+});
+
+describe("a room mostly under a dormer", () => {
+  const roof = `${GABLE} dormer up 2000 6000 eaves 4200 pitch 3`;
+  const hint = (at: string, r = roof): string =>
+    codes(storeys(r, `room id=a ${at} uses storage`), "W_ROOM_PAST_ROOF")[0]?.hints?.[0] ?? "";
+  it("is told to end at the dormer's side, which clears the warning", () => {
+    expect(attic(storeys(roof, "room id=a at (1900,0) size 2000x800"))).toMatchObject({ no_headroom_m2: 0.08 });
+    const said = hint("at (1900,0) size 2000x800");
+    expect(said).toBe(
+      "The only floor of the room that has headroom is under a dormer of that roof, x 2000 to 6000: end the room at x 2000.",
+    );
+    expect(hint("at (2000,0) size 1900x800")).toBe("");
+  });
+  it("on both sides, and where some of it is under the main roof", () => {
+    expect(hint("at (1900,0) size 5000x1200")).toContain("Most of the room's floor");
+    expect(hint("at (1900,0) size 5000x1200")).toContain("end the room at x 2000 and x 6000.");
+    expect(hint("at (2000,0) size 4000x1200")).toBe("");
+    // More of it under the main roof: the line is where to end it.
+    expect(hint("at (1900,0) size 2000x5000")).toContain("End the room at y 899");
+  });
+  it("under two dormers, each part is a room of its own; under one of unknown height, it is not said to have headroom", () => {
+    const two = `${GABLE} dormer up 1000 3000 eaves 4200 pitch 3 dormer up 5000 8000 eaves 4200 pitch 3`;
+    expect(hint("at (0,0) size 9000x800", two)).toContain("x 1000 to 3000 and x 5000 to 8000: draw each");
+    const unknown = `${GABLE} ceiling 1500 dormer up 2000 6000 eaves 2800 pitch 5`;
+    expect(hint("at (1900,0) size 2000x800", unknown)).toContain("can have headroom");
+  });
+});
+
+it("two storeys above the roof, the attic reads what one storey above it does at the same height", () => {
+  const roof = `${GABLE} dormer up 2000 6000 eaves 2800 pitch 5`;
+  const between = `level 2 "Between" height 1000 { room id=b at (0,0) size 9000x7000 uses storage }\n  level 3 "Attic"`;
+  const src = storeys(roof, ROOM, 1600).replace('level 2 "Attic"', between);
+  const top = describePlan(src, { facts: ["headroom"] }).levels![2]!.headroom!.rooms[0]!;
+  expect(top).toEqual(attic(storeys(roof)));
+  const all = carriedRoofs(resolvePlan(src).levels.map((l) => l.ir));
+  expect(all.map((c) => [c.onto, c.drop])).toEqual([
+    [1, 1600],
+    [2, 2600],
+  ]);
+  // 800 in from the centreline at x 4000, by hand: 283.11 over this floor, 1000 more over the one below.
+  for (const [c, z] of [
+    [all[0]!, 1283.11],
+    [all[1]!, 283.11],
+  ] as const) {
+    const [s, ...more] = c.surfaces.filter((q) => pointInPolygon(4000, 800, q.ring));
+    expect(more).toEqual([]);
+    expect(zAt(planeOf(s as never)!, { x: 4000, y: 800 })).toBeCloseTo(z, 1);
+  }
+});
+
+it("the pairs of pieces are charged also where the main roof clears the floor by itself", () => {
+  const n = 800;
+  const w = n * 200 + 400;
+  const dormers = Array.from({ length: n }, (_, i) => `dormer up ${200 + i * 200} ${300 + i * 200} eaves 2800 pitch 5`);
+  const rooms = Array.from({ length: 20 }, (_, i) => `room id=a${i} at (0,0) size ${w}x7000`);
+  const src = storeys("ROOF", rooms.join("\n"), 1700)
+    .replaceAll("9000", String(w))
+    .replace("ROOF", `${GABLE} ${dormers.join(" ")}`);
+  const read = describePlan(src, { facts: ["headroom"] }).levels![1]!.headroom!.rooms;
+  // 2401 pieces: 2 * 2401² reads, at 14 to a step, is 0.82 M of the storey's steps for each room.
+  expect(read[0]!.bands).toBeDefined();
+  expect(read.at(-1)!.omitted).toBe("budget");
+}, 30_000);
 
 describe("a stair that arrives under the roof", () => {
   /** A straight stair along the ridge, its top step at x 2500 and its foot at x 5000, `y` its upper edge. */
