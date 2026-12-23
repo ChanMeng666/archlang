@@ -80,8 +80,9 @@
   `part-under-storey-above-not-cut`). The boards of a wing's cheeks are cut within the same limit.
 - Where a wall of the storey above ends on a lower wall, square to it, the lower wall now goes up to the roof beside
   that end (card RM9.439). A groove as wide as the upper wall was left in it, without a row.
-- Of two chimneys that share a side, one written without it no longer goes up through the roof open on that side when
-  the other stops under the attic floor (card RM9.439): both stop.
+- Where a carried roof cut the attic floor, one of two chimneys that share a side, written without that side, no longer
+  goes up through the roof open there when the other stops under the floor (card RM9.439): both stop. Beside a floor
+  no roof cut, it still goes up.
 - An `outdoor` surface where a carried roof took the attic's floor away is no longer lifted by 0.5 mm as if it lay on it.
 - Where two `outdoor` surfaces overlap, the upper one now covers the lower one after zooming in too. The
   lower one came through in stripes, or covered it completely (#2064). On a site more than about 60 m
