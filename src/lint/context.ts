@@ -80,6 +80,9 @@ export interface BuildingContext {
    *  it is reported once rather than once per page. Absent on every other storey and on a
    *  single-storey plan (whose one context reports it). */
   lowestStorey?: true;
+  /** The storey a `datum level` should name: a storey lies below level 0, and the plan writes no `datum level`
+   *  (`storeyOverBasement`, `src/terrain.ts`). */
+  datumLevelMissing?: number;
   /**
    * Does a lawn at `p` on THIS storey hang in the air: over no lower storey's drawn footprint (`onFootprint`), so no
    * roof garden (RM9.36)? `spend` is asked for each storey's work before it is read; a refusal answers `false`.

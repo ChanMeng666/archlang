@@ -64,7 +64,9 @@ import { doorLeaves, type DoorSwing } from "../../geometry.js";
 import { sectorIntersectsRect } from "../../geometry/swing-overlap.js";
 import { VERTEX_EPS } from "../../geometry/polygon.js";
 import { type BBox, rectOverlapAmounts, rectsOverlap } from "../../geometry/rect.js";
-import type { RDoor, ROpening, RStair } from "../../ir.js";
+import { MAX_STEP_RISERS } from "../../elements/outdoor-steps.js";
+import type { RDoor, ROpening, ROutdoor, RStair } from "../../ir.js";
+import { stepsHeight } from "../../steps-height.js";
 import {
   boardedFlight,
   flightEnd,
@@ -80,8 +82,9 @@ import { openingClauseOf, wallRef } from "../../wall-ref.js";
 import { judgesAsDwelling, type LintContext, type LintRule } from "../context.js";
 import { openingName, wallPhrase, withStorey } from "../element-phrases.js";
 import { deficitMm, mm } from "../measure.js";
+import { surfaceNames } from "./outdoor.js";
 import { cite } from "../rule-ref.js";
-import { MODEL_RANGE_MM } from "../../num-format.js";
+import { fmt0, MODEL_RANGE_MM } from "../../num-format.js";
 import {
   beyond,
   climbLength,
@@ -733,6 +736,8 @@ export const stairTooSteep: LintRule = {
  *  here and `test/lint-stair-riser-too-high.test.ts` holds them to that table's row. */
 export const DRAWN_RISE_SOURCE = "Approved Document K (2013) Table 1.1, a private stair's rise";
 
+const RISE_LIMIT = `the ruleset's \`stairDrawnMaxRiseMm\` (by default 220 mm: ${DRAWN_RISE_SOURCE})`;
+
 /** Does `W_STAIR_TOO_STEEP` report `v` under `rules`? Its own reporting test, with no skip
  *  recorded: a stair it reports is not reported a second time here. */
 function reportedTooSteep(v: RStair, rise: number, rules: StairLimits): boolean {
@@ -891,6 +896,54 @@ export function steepRedraw(v: RStair, ctx: LintContext, rise: number): string |
 }
 
 /**
+ * The same limit on the `steps` of an `outdoor` surface (card RM9.432), where their height is known ({@link stepsHeight}):
+ * that height over the risers the clause writes, by the one predicate {@link fewestRisers}.
+ */
+function stepsTooHigh(ctx: LintContext, max: number): Diagnostic[] {
+  const hits = ctx.ir.elements.flatMap((e) => {
+    const o = e as ROutdoor;
+    const h = e.kind === "outdoor" && o.steps ? stepsHeight(ctx.ir, o, o.steps) : "no-height";
+    if (typeof h === "string") return [];
+    const need = fewestRisers(h.drop, max);
+    return o.steps!.risers < need ? [{ o, s: o.steps!, h, need }] : [];
+  });
+  // Named by place (reach -1), which reads no room.
+  const names = surfaceNames(
+    ctx,
+    hits.map((x) => x.o),
+    -1,
+  );
+  return hits.map(({ o, s, h, need }) => {
+    const ground = h.from === "ground";
+    const wrong = ground ? "the site's `ground`" : "`drop`";
+    const fix =
+      need <= MAX_STEP_RISERS
+        ? `Write \`risers ${need}\` in the \`steps\` of \`${o.id}\`: each riser of ${limitMm(h.drop / need)}, and one more tread for each riser added`
+        : `One flight takes at most ${MAX_STEP_RISERS} risers: give \`${o.id}\` a lower landing with \`steps\` of its own, and write \`drop\` on both, each its part of the height (a landing's own level is not worked out)`;
+    const datum = ground ? ctx.building.datumLevelMissing : undefined;
+    return cite(ctx.rules, "stairDrawnMaxRiseMm", {
+      severity: "warning",
+      code: "W_STAIR_RISER_TOO_HIGH",
+      ...ctx.at(o),
+      message: `The steps of ${names.get(o)!} go ${s.dir} ${mm(h.drop)} mm${ground ? ", from this storey's floor to the site's `ground`," : ""} on ${s.risers} risers of ${limitMm(h.drop / s.risers)}, above ${limitMm(max)}: at ${limitMm(max)} a riser that height takes ${need} risers.`,
+      hints: [
+        ...(datum !== undefined
+          ? [
+              `Write \`datum level ${fmt0(datum)}\` beside the \`level\` blocks if the \`ground\` is measured from that storey's floor: without it, it is measured from the lowest storey's.`,
+            ]
+          : []),
+        ...(ground
+          ? [
+              `Write \`drop <mm>\` in the \`steps\` of \`${o.id}\`, their own height, if they end on a lower deck or landing and not on the ground.`,
+            ]
+          : []),
+        `${fix}; or correct ${wrong} if it is wrong; the limit is ${RISE_LIMIT}.`,
+      ],
+    });
+  });
+}
+
+/**
  * The riser a stair's drawing implies, against its storey (product roadmap RM1.2a, backlog ST.1).
  * The plan draws each flight with {@link treadCount} treads, a nominal {@link TREAD_GOING_MM} mm
  * going whatever the storey, and the 3D preview climbs the storey on those treads, so the drawing
@@ -915,15 +968,15 @@ export const stairRiserTooHigh: LintRule = {
   check(ctx: LintContext): Diagnostic[] {
     const max = ctx.rules.stairDrawnMaxRiseMm;
     if (max === null || !(max > 0)) return [];
+    const out = stepsTooHigh(ctx, max);
     const ups = ctx.verticals.filter((v): v is RStair => v.kind === "stair" && v.dir === "up");
-    if (ups.length === 0) return [];
+    if (ups.length === 0) return out;
     if (!ctx.ir._heightsAuthored) {
       ctx.skip("no-storey-height");
-      return [];
+      return out;
     }
     const rise = ctx.ir.storeyHeight;
-    if (!(rise > 0)) return [];
-    const out: Diagnostic[] = [];
+    if (!(rise > 0)) return out;
     for (const v of ups) {
       if (!drawsTooFewRisers(v, rise, max)) continue;
       if (stairLimitsValid(ctx.rules) && reportedTooSteep(v, rise, ctx.rules)) continue;
@@ -943,7 +996,6 @@ export const stairRiserTooHigh: LintRule = {
         ? `draws ${treads.join(" + ")} treads on its flights' ${mm(run)} mm run, so it climbs the ${mm(rise)} mm storey on ${risers} risers (${counted})`
         : `draws ${drawn} treads on its ${mm(run)} mm run, so it climbs the ${mm(rise)} mm storey on ${risers} risers (${counted})`;
       const why = `${NOMINAL_GOING}, and at ${limitMm(max)} a riser the storey takes ${need} risers`;
-      const limit = `the ruleset's \`stairDrawnMaxRiseMm\` (by default 220 mm: ${DRAWN_RISE_SOURCE})`;
       const plan = redrawFor(v, need, ctx.ir.grid);
       const fix =
         plan === null || plan.redrawn.length === 0
@@ -955,7 +1007,7 @@ export const stairRiserTooHigh: LintRule = {
           code: "W_STAIR_RISER_TOO_HIGH",
           ...ctx.at(v),
           message: `${capitalise(stairName(v, ctx))} ${what} of ${limitMm(rise / risers)}, above ${limitMm(max)}: ${why}.`,
-          hints: [`${fix}; the limit is ${limit}.`],
+          hints: [`${fix}; the limit is ${RISE_LIMIT}.`],
         }),
       );
     }
