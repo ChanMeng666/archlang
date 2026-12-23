@@ -208,9 +208,41 @@ jobs:
         # version at least 14 days old that npm does not mark deprecated
         run: npm i -g wrangler@4.151.3
 
+      # The playground goes out in two versions (RM9.442, docs/hosting-and-domains.md § Two versions at
+      # once): while a deploy spreads, a page from one version could ask the other for a hashed script
+      # it lacks and get a 404. The bridge is the new build with the live index.html and embed.html,
+      # holding both builds' files. No bridge (pages unchanged, or the live site unreadable, broken or
+      # too slow) means the deploy below is the only one. A failed deploy of the bridge fails the job,
+      # with the live site as it was.
+      - name: Prepare the bridge version (playground only)
+        id: bridge
+        if: steps.npm.outputs.run == 'true' && matrix.name == 'playground'
+        # The script stops itself after 2 minutes; this is the backstop. Cut off, it leaves no output,
+        # so the two steps below are skipped.
+        timeout-minutes: 4
+        continue-on-error: true
+        run: node scripts/deploy-bridge.mjs prepare --base ${{ matrix.url }} --dist ${{ matrix.dir }}/dist --out "$RUNNER_TEMP/bridge"
+
+      - name: Deploy the bridge version (live pages, both builds' files)
+        if: steps.bridge.outputs.bridge == 'true'
+        working-directory: ${{ matrix.dir }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: wrangler deploy --assets "$RUNNER_TEMP/bridge"
+
+      - name: Wait for the bridge version to reach the edge
+        if: steps.bridge.outputs.bridge == 'true'
+        run: node scripts/deploy-bridge.mjs settle --base ${{ matrix.url }} --dist ${{ matrix.dir }}/dist
+
+      # Only the final version gets this marker. A Worker or example change need not change either
+      # HTML page. Keep the marker outside /assets/ so a browser revalidates it on every deploy.
+      - name: Identify the final playground build
+        if: steps.npm.outputs.run == 'true' && matrix.name == 'playground'
+        run: printf '%s-%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > playground/dist/deploy-id.txt
+
       # Uploads the asset directory named by ${{ matrix.dir }}/wrangler.jsonc and
-      # attaches/keeps its custom domain. Idempotent: an unchanged asset set
-      # uploads nothing.
+      # attaches/keeps its custom domain. The playground marker changes on every attempt.
       - name: Deploy to Cloudflare
         if: steps.npm.outputs.run == 'true'
         working-directory: ${{ matrix.dir }}
@@ -219,13 +251,15 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: wrangler deploy
 
-      - name: Smoke check (machine routes + assets; retries ~30s for propagation)
-        if: steps.npm.outputs.run == 'true'
-        # A 200 on `/` proved almost nothing — the site's real contract is the machine
-        # routes (/llms-full.txt, the raw /<page>.md copies, the schemas, the GBNF grammar,
-        # the example SVGs) and, on the playground, the hashed JS bundle the shell loads.
-        # scripts/smoke.mjs checks those; it is zero-dep Node and derives the docs route
-        # list from docs-site/sync-docs.mjs, so a new page is covered automatically.
+      # Run smoke once even if arrival times out. Either failure blocks IndexNow and fails the job.
+      - name: Wait for the new build and smoke check the playground
+        if: steps.npm.outputs.run == 'true' && matrix.name == 'playground'
+        run: node scripts/deploy-bridge.mjs arrived --base ${{ matrix.url }} --dist ${{ matrix.dir }}/dist --smoke
+
+      - name: Smoke check docs (machine routes and page scripts)
+        if: steps.npm.outputs.run == 'true' && matrix.name == 'docs'
+        # The same zero-dependency script as the playground. Log the page and each script attempt
+        # from this runner, including transient failures that pass on retry.
         run: node scripts/smoke.mjs --site ${{ matrix.name }} --base ${{ matrix.url }}
 
       - name: Ping IndexNow (never fails the deploy)

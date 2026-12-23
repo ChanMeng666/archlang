@@ -970,6 +970,16 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "generic",
     "test/defect-corpus/clearances/single-leaf-2400.clean.arch",
   ],
+  [
+    "c613ff6fd6fac685575d7caa8474baf29c1bf1c60cc05ebcec90ba9008e6ec90",
+    "generic",
+    "test/defect-corpus/clearances/sink-opposite-dishwasher.arch",
+  ],
+  [
+    "9c294c7caa9e229499442e15ba6cf7f82fff86c2a92b03a059fa6b202e8fc933",
+    "generic",
+    "test/defect-corpus/clearances/sink-opposite-dishwasher.clean.arch",
+  ],
   // RM9.21 (was f164d438)
   [
     "69d7993f01ec43f4553ce47a9af4448739de2c2ff98fb6136dd3cb0ccf7b2e7e",
@@ -1029,6 +1039,16 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "c3d37d11d374775d096d527e301c971ad3b0b02aab000421d79f8d3504039cac",
     "generic",
     "test/defect-corpus/clearances/wc-centre-to-basin.clean.arch",
+  ],
+  [
+    "c145ff6e6acc6cb3504228261738a36ccd4c426774e3af2aa241023b88b28811",
+    "generic",
+    "test/defect-corpus/clearances/wc-opposite-washer.arch",
+  ],
+  [
+    "71fcdc07117424e1004af0edebb760695ece5b53179f966b074a022e0e417125",
+    "generic",
+    "test/defect-corpus/clearances/wc-opposite-washer.clean.arch",
   ],
   // RM9.21 (was 8210e5ba)
   [
@@ -2570,6 +2590,16 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "cn-residential-advisory",
     "test/defect-corpus/clearances/single-leaf-2400.clean.arch",
   ],
+  [
+    "b6ad848d1f0c756f8b15983bce13fb29d3f8ddfb740c9e266377e52cf69f23d5",
+    "cn-residential-advisory",
+    "test/defect-corpus/clearances/sink-opposite-dishwasher.arch",
+  ],
+  [
+    "88b41e29b0722bcc5a7c8079e3a283afb539d039c34c4f856f7e9cfe2eaf20e1",
+    "cn-residential-advisory",
+    "test/defect-corpus/clearances/sink-opposite-dishwasher.clean.arch",
+  ],
   // RM9.21 (was c87bb254)
   [
     "d4c79772d65d47eb80b0dd226f9174a38d3dc6e2280b08ba3141475ea19284a7",
@@ -2629,6 +2659,16 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "43816629d43c2220cebef68af9bb055f1faa1af956a22716e08d4216d96db133",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/wc-centre-to-basin.clean.arch",
+  ],
+  [
+    "04c5ec264e23c9a30d496e390d45ccaf348dff45ddf9b632f0ea00847d17fac9",
+    "cn-residential-advisory",
+    "test/defect-corpus/clearances/wc-opposite-washer.arch",
+  ],
+  [
+    "37f24d93d12a191a10c81cb86f81d8a7e4bd8157448c8c9081dabf6545109085",
+    "cn-residential-advisory",
+    "test/defect-corpus/clearances/wc-opposite-washer.clean.arch",
   ],
   // RM9.21 (was 746adbf9)
   [
@@ -4170,6 +4210,16 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "us-residential-advisory",
     "test/defect-corpus/clearances/single-leaf-2400.clean.arch",
   ],
+  [
+    "760806b13b84af16932e2e6cc8b7bc6282529c0731c8e80646854df2e1671f2f",
+    "us-residential-advisory",
+    "test/defect-corpus/clearances/sink-opposite-dishwasher.arch",
+  ],
+  [
+    "a234abd31749ad53b9d031e0f135b1fbef8394a82249b6d60e139e5cde69f239",
+    "us-residential-advisory",
+    "test/defect-corpus/clearances/sink-opposite-dishwasher.clean.arch",
+  ],
   // RM9.21 (was d32159b6)
   [
     "1e898c4662ba5347a09bccb5815642bd6edb041bf6c38862c9d9a5aba457888c",
@@ -4229,6 +4279,16 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "f876b7109ccfdf7b46c1f8d578a2f7cc3b429b7e331a4ad84fdedb18c60aeb98",
     "us-residential-advisory",
     "test/defect-corpus/clearances/wc-centre-to-basin.clean.arch",
+  ],
+  [
+    "9554b9d5213ae72f022c864baafcb873dc84b1877b70bba9c8f4743543c7c980",
+    "us-residential-advisory",
+    "test/defect-corpus/clearances/wc-opposite-washer.arch",
+  ],
+  [
+    "9d6474ffe7ab51764aab583c84a6c5e6259fa727820678f36cbed0fa3c2235d1",
+    "us-residential-advisory",
+    "test/defect-corpus/clearances/wc-opposite-washer.clean.arch",
   ],
   // RM9.21 (was f298146b)
   [

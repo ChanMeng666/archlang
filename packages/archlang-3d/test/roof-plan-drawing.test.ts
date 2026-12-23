@@ -164,7 +164,7 @@ function faultsOf(svg: string, x: Drawn): Array<[Fault, string]> {
     ...rp.outlines.map((l): [string, Pt, Pt] => ["outline-only", l.a, l.b]),
     ...visibleDetails(surfacesOf(x.src, WORLD, x.scene)),
     ...rp.lines
-      .filter((l) => l.kind !== "hip" && l.kind !== "ridge")
+      .filter((l) => l.kind !== "hip" && l.kind !== "ridge" && l.kind !== "valley")
       .map((l): [string, Pt, Pt] => ["roof-outline", l.a, l.b]),
     ...rp.wallTops.map((l): [string, Pt, Pt] => ["wall-top", l.a, l.b]),
   ];
@@ -630,7 +630,8 @@ describe("north point and letter", () => {
 });
 
 describe("#1734's main gable with a wing, on the sheet (§ 5's table)", () => {
-  it("both ridges, four eaves, the pitches, and the wing ending at its own outline, said", () => {
+  // Was also a sentence that the meeting is not declared, the wing ending at its own outline (RM9.314).
+  it("both ridges, four eaves, the pitches and two valleys as solid thin lines, with nothing to excuse", () => {
     const { d } = drawn("main-and-wing");
     const s = readSheet(d.svg);
     const figures = s.texts.filter((t) => FIGURE.test(t.text)).map((t) => t.text);
@@ -642,13 +643,13 @@ describe("#1734's main gable with a wing, on the sheet (§ 5's table)", () => {
         .sort(),
     ).toEqual(["20°", "20°", "37°", "37°"]);
     expect(d.sheet).toEqual({ scale: "1:100", w_mm: 210, h_mm: 297, paper: "A4 portrait" });
-    expect(d.notes.map((n) => n.en)).toEqual([
-      'Levels in metres from ±0.000, the floor of the storey "Upper floor".',
-      "Where roofs roof_1 and roof_2 meet is not declared (no valleys): where they overlap only the higher, roof_2, is drawn, and each ends at its own outline.",
+    expect(d.notes.map((n) => n.en)).toEqual(['Levels in metres from ±0.000, the floor of the storey "Upper floor".']);
+    expect(s.lines.filter((l) => l.name === "hip")).toHaveLength(2);
+    expect(d.assumptions.filter((a) => a.rule === "roof-valley-from-planes").map((a) => a.id)).toEqual([
+      "roof_2",
+      "roof_2",
     ]);
-    expect(d.notes[1]?.zh).toBe(
-      "屋面 roof_1 与 roof_2 怎样相交（天沟）没有声明：重叠处只画较高的 roof_2，各自止于自己的轮廓。",
-    );
+    expect(d.assumptions.map((a) => a.rule)).not.toContain("roof-plan-meeting-not-declared");
     // The main roof's north eaves are drawn outside the wing only; the wing's outline whole (§ 5, B).
     const north = s.lines.filter((l) => l.name === "roof-outline" && l.y0 === l.y1);
     expect(north.length).toBeGreaterThanOrEqual(4);
@@ -656,6 +657,19 @@ describe("#1734's main gable with a wing, on the sheet (§ 5's table)", () => {
     expect(s.circles).toHaveLength(1);
     const n = s.texts.find((t) => t.text === "N") as SvgText;
     expect(n.y).toBeLessThan((s.circles[0] as { y: number }).y);
+  });
+
+  it("a wing as high as the main roof is not joined, and the sheet still says so", () => {
+    // Its ridge, 3200 + tan 20° × 3010 = 4295.6, passes the main one's 4249.1.
+    const src = drawn("main-and-wing").src.replace("eaves 2550", "eaves 3200");
+    const { d } = drawSource(src);
+    expect(readSheet(d.svg).lines.filter((l) => l.name === "hip")).toEqual([]);
+    expect(d.notes[1]?.en).toBe(
+      "Where roofs roof_1 and roof_2 meet is not declared (no valleys): where they overlap only the higher, roof_2, is drawn, and each ends at its own outline.",
+    );
+    expect(d.notes[1]?.zh).toBe(
+      "屋面 roof_1 与 roof_2 怎样相交（天沟）没有声明：重叠处只画较高的 roof_2，各自止于自己的轮廓。",
+    );
   });
 });
 
@@ -825,7 +839,20 @@ describe("roof window outlines", () => {
     ]);
     const bare = structuredClone(scene);
     for (const lv of bare.levels) delete lv.roofWindows;
-    expect(buildMesh(scene)).toEqual(buildMesh(bare));
+    // The windows open their own roof and add a frame and a pane each (card RM9.282); no other node moves.
+    const [cut, whole] = [buildMesh(scene), buildMesh(bare)];
+    const before = new Map(whole.nodes.map((n) => [n.key, n]));
+    const moved = cut.nodes.filter((n) => JSON.stringify(n) !== JSON.stringify(before.get(n.key))).map((n) => n.key);
+    expect(moved.sort()).toEqual([
+      "L1/roof:northLight:frame",
+      "L1/roof:northLight:glass",
+      "L1/roof:roof_1:plane-0",
+      "L1/roof:roof_1:plane-1",
+      "L1/roof:southLight:frame",
+      "L1/roof:southLight:glass",
+    ]);
+    expect(whole.nodes.every((n) => cut.nodes.some((m) => m.key === n.key))).toBe(true);
+    expect(cut.assumptions.filter((x) => x.kind !== "roof_window")).toEqual(whole.assumptions);
     expect(drawn("gable-cottage").scene.levels[0]).not.toHaveProperty("roofWindows");
   });
 
@@ -1681,6 +1708,8 @@ describe("archlang3d roof-plan", () => {
  * Placing labels on their own slope moved measured-living-room, mono-canopy, entry-canopy, veranda,
  * courtyard, set-back, roof-on-wall-face and flush-pair. Courtyard also names the missing crossing lines.
  * Veranda now draws its three hip stretches and loses the omission note and ledger row.
+ * RM9.314 moved main-and-wing alone (was 67db4df6…): the wing runs on to its two valleys, drawn as solid lines, its
+ * ridge ends at their head (y 7369, was 4960), and the sentence and row that the meeting is not declared are gone.
  */
 const PINS: ReadonlyArray<readonly [plan: string, sha256: string]> = [
   ["window-gable", "a9283bf6c04c232978511ba18012325d88593b1269df02a7573d592d32db1cc3"],
@@ -1689,7 +1718,7 @@ const PINS: ReadonlyArray<readonly [plan: string, sha256: string]> = [
   ["window-hip", "5ee82150c393ebda2108d6b08b36634d82c9467f51fa5501ba03298fd2a76088"],
   ["window-wall", "df6e3d8d9adec2175dbfe9149289b1e3f58a6268bcf99494d314f56c51091143"],
   ["window-covered", "d4444b4166891f8914f28187fb00d0e1c2f3a02344903ce0bf311751685c351b"],
-  ["main-and-wing", "67db4df6e7a73c7c6d3ea33581e708639bb0d226b57fe5f9914b95bcd79f0944"],
+  ["main-and-wing", "b713f389b3791c72b77f4073e3b0fe986c3319c20991b5de8aab6405e37530c1"],
   ["gable-cottage", "7ccdc7c26d7daf4028d566695c743a146dd489b228703373702e227cdf57768b"],
   ["mono-canopy", "807d6555878587a6a4aa16be9e1c996101c2605bd187ef499a45930fb40b0dff"],
   ["veranda", "4bc3cf589acd130d731b423202b08127b343e710c3949e076031c504e12dce23"],

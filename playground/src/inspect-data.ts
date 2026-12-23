@@ -1,5 +1,6 @@
 /** Join replay parts by resolved identity within a storey, never by label or ID alone. */
 import type { PlanNode, SceneSummary, Statement } from "archlang";
+import { TERRAIN_PART } from "@chanmeng666/archlang-3d";
 import type { Box, Level, Mesh3D, MeshNode, NodeKind, Scene3D, Storey, Vec3 } from "@chanmeng666/archlang-3d";
 
 export const kinds: Record<NodeKind, string> = {
@@ -297,6 +298,8 @@ export function catalogue(
       ? buildup.vertical
       : undefined;
   const elements: Element3d[] = [];
+  // A terrain's bare ground reaches as far as the survey: the tools are sized by the rest, as the camera is.
+  const sized: Element3d[] = [];
   const byKey = new Map<string, Element3d>();
   for (const [i, lv] of scene.levels.entries()) {
     const groups = new Map<string, MeshNode[]>();
@@ -318,9 +321,10 @@ export function catalogue(
           : undefined;
       const e = detail(parts, lv, storeys[i].ir, summary, plan, syntax, stair, vertical);
       elements.push(e);
+      if (parts.some((n) => n.part !== TERRAIN_PART)) sized.push(e);
       for (const key of e.keys) byKey.set(key, e);
     }
   }
-  return { elements, byKey, box: bounds(elements) };
+  return { elements, byKey, box: bounds(sized.length ? sized : elements) };
 }
 export type Catalogue = ReturnType<typeof catalogue>;

@@ -70,6 +70,8 @@ export function bodyMaterialName(n: MeshNode): string {
   // lining and casing, a stair's stringers) is its kind's.
   if ((n.kind === "opening" || n.kind === "stair") && n.part && `${n.kind}:${n.part}` in KIND_PALETTE)
     return `${n.kind}:${n.part}`;
+  // A roof window's frame and glass (card RM9.282); every other part of a roof is the roof's.
+  if (n.kind === "roof" && n.part && `roof:${n.part}` in KIND_PALETTE) return `roof:${n.part}`;
   // The site (card RM8.3): a surface per kind, a fence per style, in the colour the node carries.
   if (n.kind === "outdoor") return `outdoor:${String(n.extras.surface)}`;
   if (n.kind === "fence") return `fence:${String(n.extras.style)}`;

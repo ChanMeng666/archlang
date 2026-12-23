@@ -69,8 +69,12 @@ export interface ReplayPayload {
   /**
    * The ground plane's height (card RM8.3, `GROUND_PLANE`): the top of the lowest storey's slab, its
    * floor level, in micrometres. Absent when that storey has no slab: then no ground is drawn.
+   *
+   * On a plan that writes `site { ground <mm> }` (card RM9.427) it is that height, and where something is
+   * built or dug below it, `area` is the plane's own triangles, open there (positions as a node's), reaching
+   * the same margin past everything drawn.
    */
-  ground?: { y: number };
+  ground?: { y: number; area?: { positions: number[]; indices: number[] } };
   /**
    * For offline generation only (`renderReplay`'s `supersample`, product-roadmap card RM8.2): each
    * frame is the mean of k × k renders, a whole number from 1 to 4. Absent (1) everywhere else:
@@ -101,7 +105,7 @@ export const PREVIEW_LABEL =
  * (`3d.md` §3): change it when the package changes.
  */
 export const PREVIEW_LIMITS =
-  "3D preview: walls, openings, floors, stairs, furniture, outdoor surfaces and fences in plain colours; the ground is the viewer's, not part of the building and not in the file; the viewer hides the roof until you show it, and it is pitched where the plan declares its slopes; no sections, elevations or BIM.";
+  "3D preview: walls, openings, floors, stairs, furniture, outdoor surfaces and fences in plain colours, and the terrain a plan writes; any other ground is the viewer's, not part of the building and not in the file; the viewer hides the roof until you show it, and it is pitched where the plan declares its slopes; no sections, elevations or BIM.";
 /** The page that says what the 3D preview shows and does not (the docs site's `/3d`). */
 export const PREVIEW_ABOUT_URL = "https://archlang.uk/3d";
 
@@ -184,7 +188,9 @@ export function replayPayload(mesh: Mesh3D, opts: ReplayOptions): ReplayPayload 
       ...((n.kind === "outdoor" || n.kind === "fence") && colour ? { colour } : {}),
     };
   };
-  const roofs = mesh.nodes.filter((n) => n.hidden && n.kind === "roof");
+  // The page draws every one of these opaque in the roof's colour, so a roof window's pane, which would read
+  // as a closed roof, stays out of the replay: its opening shows, with the frame round it (card RM9.282).
+  const roofs = mesh.nodes.filter((n) => n.hidden && n.kind === "roof" && n.part !== "glass");
   return {
     title: opts.title,
     theme: opts.theme ?? "light",
@@ -209,16 +215,27 @@ export function replayPayload(mesh: Mesh3D, opts: ReplayOptions): ReplayPayload 
  * its own floor level the ground would stand an upper floor (and its balcony) on the earth, and at
  * the lowest storey's it would hang the floor in the air over a ground with nothing on it. A Mesh3D
  * without the row (written before card RM8.3) takes its own lowest storey.
+ *
+ * Where steps lead down from that storey (card RM9.432) it is the lowest foot of them, which the same row names.
+ *
+ * A declared ground (`Mesh3D.ground`) gives the height itself, and the plane is open over what is below it.
  */
-function groundOf(mesh: Mesh3D): { ground?: { y: number } } {
+function groundOf(mesh: Mesh3D): Pick<ReplayPayload, "ground"> {
   const row = mesh.assumptions.find((a) => a.rule === "ground-plane-viewer-only")?.value as
-    | { level?: unknown }
+    | { level?: unknown; steps_foot_mm?: unknown }
     | undefined;
   const lowest = typeof row?.level === "number" ? row.level : storeysOf(mesh)[0];
   const slab = mesh.nodes.find((n) => n.level === lowest && n.kind === "slab" && !n.hidden);
   if (!slab) return {};
+  if (mesh.ground) {
+    const { z, area } = mesh.ground;
+    // One that could not be opened would fill the cellar: none is drawn.
+    return area?.indices.length === 0 ? {} : { ground: { y: z, ...(area ? { area } : {}) } };
+  }
   let y = -Infinity;
   for (const s of slab.shells)
     for (let i = 1; i < s.positions.length; i += 3) y = Math.max(y, s.positions[i] as number);
+  // Steps that lead down from the lowest floor end on the ground: at the floor the plane would hide them.
+  if (typeof row?.steps_foot_mm === "number") y = Math.min(y, Math.round(row.steps_foot_mm * 1000));
   return Number.isFinite(y) ? { ground: { y } } : {};
 }

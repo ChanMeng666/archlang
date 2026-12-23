@@ -37,6 +37,7 @@ import type {
   RFurniture,
   RVoid,
   ROutdoor,
+  ROutdoorSteps,
   RFence,
   RWallsFromRooms,
   RSection,
@@ -88,6 +89,8 @@ import { buildInputGraph } from "./plan-json/input-graph.js";
 import { inZone, netRoomTotal, outlineRoomTotal } from "./analyze/room-union.js";
 import { measureRoomAreas, outdoorSchedule, roomScheduleFromAreas } from "./sheet-tables.js";
 import { outdoorAreaMm2 } from "./elements/outdoor.js";
+import { stepsBox } from "./elements/outdoor-steps.js";
+import { stepsHeight } from "./steps-height.js";
 // The page→compass conversion and the `site` derivation live in ONE module: the site
 // layer's lint rule asks the same question of the same windows, and a second place to
 // apply the north rotation is a second place to get it wrong.
@@ -101,13 +104,13 @@ import {
   verticalsOf,
 } from "./vertical.js";
 import { keepSummary } from "./keep.js";
-import { ceilingOf, datumElevationOf, drawnView, groundOf, keepResultsOf } from "./ir.js";
-import { embedmentOf } from "./terrain.js";
+import { ceilingOf, datumElevationOf, drawnView, groundOf, keepResultsOf, stepsGroundOf } from "./ir.js";
+import { embedmentOf, groundAbove } from "./terrain.js";
 import { type D4, fromSpelling, northQuarterTurns } from "./algebra/d4.js";
 import type { clearanceFacts } from "./lint/clearance-facts.js";
 import { openRunsOf } from "./analyze.js";
 import { quantityFacts } from "./analyze/quantities.js";
-import type { StairUnderRoofFact, stairStepFacts } from "./lint/stair-step-facts.js";
+import type { StairRoofReading, stairStepFacts } from "./lint/stair-step-facts.js";
 import type { HeadroomFacts, HeadroomMeasure } from "./analyze/headroom.js";
 import type { WoflvFacts } from "./analyze/woflv.js";
 import type {
@@ -121,6 +124,7 @@ import type {
   FurnitureSummary,
   VerticalSummary,
   VoidSummary,
+  OutdoorStepsSummary,
   OutdoorSummary,
   FenceSummary,
   RouteSummary,
@@ -138,7 +142,7 @@ import { noteAnalysisSteps } from "./analysis-steps.js";
 import { roomSummaries } from "./describe/rooms.js";
 import { doorSummaries, openingSummaries, windowSummaries } from "./describe/openings.js";
 import { furnitureSummaries } from "./describe/furniture.js";
-import { r2 } from "./describe/shared.js";
+import { r2, r3 } from "./describe/shared.js";
 import { blockStairFacts, buildVerticalReport, shaftArrivalSeeds } from "./describe/verticals.js";
 import type { DiffFabric } from "./describe/fabric.js";
 import { diffFabricOf } from "./describe/fabric.js";
@@ -237,6 +241,7 @@ export type {
   StairFlightSummary,
   StairLandingSummary,
   VoidSummary,
+  OutdoorStepsSummary,
   OutdoorSummary,
   FenceSummary,
   RouteSummary,
@@ -334,8 +339,8 @@ export interface FactReaders {
   headroom(measured: readonly HeadroomMeasure[][]): HeadroomFacts[];
   woflv(storeys: readonly ResolvedPlan[], measured: readonly HeadroomMeasure[][]): WoflvFacts[];
   /** The clear height over each stair that arrives under the roof of a storey below, by storey, lowest
-   *  first ({@link StairUnderRoofFact}). */
-  stairs(storeys: readonly ResolvedPlan[]): ReadonlyMap<RStair, StairUnderRoofFact>[];
+   *  first ({@link StairRoofReading}). */
+  stairs(storeys: readonly ResolvedPlan[]): ReadonlyMap<RStair, StairRoofReading>[];
 }
 
 /** {@link DescribeOptions} without what {@link describeWithoutClearHeights} cannot read: the
@@ -421,6 +426,37 @@ export function instanceTransform(i: Pick<InstanceSummary, "rotate" | "mirror">)
 
 export type { RoomPlacement, OpeningPlacement, FurniturePlacement, DerivedWallRow } from "./ir.js";
 export type { KeepAt, KeepSkipped, KeepSummary } from "./keep.js";
+
+/** One surface's `steps`, with the footprint they are drawn over and, where the plan states one, their height. */
+function stepsSummary(ir: ResolvedPlan, o: ROutdoor, s: ROutdoorSteps): OutdoorStepsSummary {
+  const { dir, side, risers, going } = s;
+  const b = stepsBox(o)!;
+  const bbox = { x: r2(b.x), y: r2(b.y), w: r2(b.w), h: r2(b.h) };
+  const plan = { dir, side, risers, treads: risers - 1, going: r2(going), bbox };
+  const h = stepsHeight(ir, o, s);
+  if (typeof h === "string") return { ...plan, drop_omitted: h };
+  const height = { ...plan, drop: r3(h.drop), drop_from: h.from, riser: r3(h.drop / risers) };
+  if (h.foot === undefined) return height;
+  return { ...height, foot_level: r3(h.foot), ...footOnGround(ir, o, h.foot) };
+}
+
+/** The foot of a surface's steps against the ground: the surveyed `terrain`, or the one `ground` level. */
+function footOnGround(
+  ir: ResolvedPlan,
+  o: ROutdoor,
+  foot: number,
+): Pick<OutdoorStepsSummary, "foot_above_ground" | "ground_omitted"> {
+  const site = siteBlock(ir);
+  if (site?.terrain) {
+    const g = stepsGroundOf(ir)?.get(o);
+    if (!g) return {};
+    if (!g.maxExact || !g.minExact) return { ground_omitted: "outside-terrain" };
+    return { foot_above_ground: { min: 0 - groundAbove(g.maxExact, foot), max: 0 - groundAbove(g.minExact, foot) } };
+  }
+  if (site?.ground === undefined) return {};
+  const above = r3(foot - site.ground);
+  return { foot_above_ground: { min: above, max: above } };
+}
 
 /**
  * The lot's measured facts, or nothing when the plan declares no `boundary`.
@@ -619,9 +655,9 @@ function summarizeStorey(
   // else: the openings' `head`/`sill`, lint, Plan JSON and the quantities keep reading
   // `_heightsAuthored` alone (RM6.1 review rulings).
   const ceiling = ceilingOf(ir);
-  // The plan's `datum level <n>` and its site's `ground <mm>` (BW11) open it too, and reach nothing
-  // else: the storey's elevation from the datum (absent = from the lowest storey, as always), and
-  // the one constant ground level.
+  // The plan's `datum level <n>` and its site's `ground <mm>` (BW11) open it too: the storey's
+  // elevation from the datum (absent = from the lowest storey, as always), and the one constant ground
+  // level. Nothing else reads them but the height of outside `steps` (`stepsHeight`), here and in lint.
   const datumElevation = datumElevationOf(ir);
   const ground = siteBlock(ir)?.ground;
   // The site's `datum <mm> "<system>"` (BW15.1) opens it the same way: a label, reported as written
@@ -676,7 +712,7 @@ function summarizeStorey(
     ...(v.kind === "elevator" ? {} : { dir: v.dir }),
     room: roomOfVertical(v, roomEls),
     bbox: rectOf(v),
-    ...(v.kind === "stair" ? { flight_width: v.width } : {}),
+    ...(v.kind === "stair" ? { flight_width: v.width, ...(v.rail ? { rail: [...v.rail] } : {}) } : {}),
     ...(isBlockStair(v) ? blockStairFacts(v) : {}),
   }));
 
@@ -725,6 +761,7 @@ function summarizeStorey(
     // empty: `rail: []` on a balcony means "no railing", which is a different fact from
     // "railings do not apply to this thing".
     ...(o.rail ? { rail: [...o.rail] } : {}),
+    ...(o.steps ? { steps: stepsSummary(ir, o, o.steps) } : {}),
   }));
 
   const fences: FenceSummary[] = fenceEls.map((f) => {
@@ -1077,8 +1114,15 @@ export function describeWithAutoIds(
   opts: DescribeOptions = {},
   readers?: FactReaders,
   quantities = quantityFacts,
-): { summary: SceneSummary; autoRoomIds: ReadonlySet<string>; fabric: DiffFabric } {
-  const { ir, diagnostics, levels, plan } = resolvePlan(source, opts);
+): {
+  summary: SceneSummary;
+  autoRoomIds: ReadonlySet<string>;
+  fabric: DiffFabric;
+  /** The resolve itself, for the roofs `diffPlans` compares on every storey (`src/diff-roofs.ts`). */
+  resolved: ReturnType<typeof resolvePlan>;
+} {
+  const resolved = resolvePlan(source, opts);
+  const { ir, diagnostics, levels, plan } = resolved;
   const autoRoomIds = new Set<string>();
   if (ir)
     for (const e of ir.elements) if (e.kind === "room" && (e as RRoom)._idAuthored !== true) autoRoomIds.add(e.id);
@@ -1088,6 +1132,7 @@ export function describeWithAutoIds(
     summary: summarizeResolved(ir, diagnostics, levels, opts, statements, plan, quantities, readers),
     autoRoomIds,
     fabric: diffFabricOf(ir),
+    resolved,
   };
 }
 

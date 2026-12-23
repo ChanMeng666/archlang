@@ -75,6 +75,7 @@ imports `archlang-3d` or `three`.
 | `vitest.config.ts` | `alias archlang/error-catalog` | the playground's diagnostics panel imports the catalogue by name; to src/error-catalog.ts, listed before the bare name (prefix match) |
 | `vitest.config.ts` | `alias archlang/compile-path` | the playground's compiler door imports its build entry by name; to src/compile-path.ts, listed before the bare name (prefix match) |
 | `vitest.config.ts` | `alias archlang/describe-path` | the playground's describe door imports its build entry by name; to src/describe-path.ts, listed before the bare name (prefix match) |
+| `vitest.config.ts` | `alias archlang/review` | the playground's Checks panel imports the review sheet by name; to src/cli/review.ts, listed before the bare name (prefix match) |
 | `vitest.config.ts` | `alias @chanmeng666/archlang` | the MCP shim and archlang-3d import the core by its published name; this runs their tests against src/ |
 | `vitest.config.ts` | `alias @chanmeng666/archlang/link` | the Node-only subpath, listed before the bare name since an alias also matches name/...; to src/cli/link.ts |
 | `vitest.config.ts` | `alias @chanmeng666/archlang/share` | the mcp-worker imports the share subpath by its published name; to src/share.ts |

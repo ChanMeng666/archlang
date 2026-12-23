@@ -57,7 +57,8 @@ Pages is the product whose name suggests it. It was rejected on three counts.
 
 *Amended by [ADR 0034](0034-playground-short-links.md): the account is now on Workers Paid, and
 `assets.run_worker_first` takes a route list, so the playground Worker runs a script for `/s/*` and
-`/api/*` only, with every static path unchanged. The reasoning below still binds the docs Worker
+`/api/*` only, with every static path unchanged, except that a missing `/assets/` file's 404 is
+`no-store`. The reasoning below still binds the docs Worker
 and every path outside that list.*
 
 With no script to invoke, **every request is a static-asset request**: free, unmetered,

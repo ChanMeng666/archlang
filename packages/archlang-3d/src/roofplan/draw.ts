@@ -14,8 +14,10 @@ import * as core from "@chanmeng666/archlang";
 import { adaptPlan } from "../adapter/adapt.js";
 import {
   DEMOLISHED_ROOFS,
+  DEMOLISHED_ROOF_WINDOWS,
   DEMOLISHED_WALLS,
   hasDemolishedRoof,
+  hasDemolishedRoofWindow,
   NOT_FOR_CONSTRUCTION,
   type Words,
 } from "../drawing/annotate.js";
@@ -24,6 +26,7 @@ import { chooseSheet, type Sheet } from "../drawing/sheet.js";
 import { INK, MARGIN, TEXT, widthOf } from "../drawing/style.js";
 import { type Layer, type Mark, type Quad, type Seg, writeSvg } from "../drawing/svg.js";
 import type { Storey } from "../scene3d/build.js";
+import { sheetSide } from "../scene3d/roof.js";
 import type { Assumption, Pt, Scene3D, Um } from "../scene3d/types.js";
 import { type DrawOptions, type DrawResult, levelFigure, MAX_VIEW_LOOKS, zeroOf } from "../section/draw.js";
 import { boxesMeet, boxOf, heightAt, heightOf, sideOf } from "./geometry.js";
@@ -339,7 +342,9 @@ function drawSheet(
   rp: RoofPlan,
   budget: PlacementBudget,
 ): DrawResult {
-  const { scene, storeys, warnings } = plan;
+  const { scene, storeys } = plan;
+  // The sheet draws no terrain, so none is missing from it.
+  const warnings = plan.warnings.filter((w) => w.code !== "W3D_TERRAIN_TOO_LARGE");
   const slots: Slot[] = scene.levels.flatMap((l) =>
     l.roofs.map((roof, i) => ({ ref: { level: l.level, roof: i, id: roof.id }, roof })),
   );
@@ -354,7 +359,7 @@ function drawSheet(
     "roof" in c ? named(c.roof) : { zh: `墙 ${c.wall.id}`, en: `wall ${c.wall.id}` };
   const field = (ref: RoofRef): string => `roof(L${ref.level})`;
 
-  const rows: Assumption[] = scene.meta.assumptions.filter((a) => a.kind === "roof");
+  const rows: Assumption[] = scene.meta.assumptions.filter((a) => a.kind === "roof" || a.kind === "roof_window");
   const assume = (rule: string, f: string, value: unknown, id?: string): void => {
     rows.push({ kind: "view", ...(id !== undefined ? { id } : {}), field: f, value, provenance: "default", rule });
   };
@@ -434,6 +439,7 @@ function drawSheet(
     if (scene.levels.some((l) => l.demolished?.length)) notes.push({ ...DEMOLISHED_WALLS });
     notes.push({ ...DEMOLISHED_ROOFS });
   }
+  if (hasDemolishedRoofWindow(rows)) notes.push({ ...DEMOLISHED_ROOF_WINDOWS });
   if (rp.noRoofWritten) {
     notes.push(
       demolished
@@ -450,9 +456,23 @@ function drawSheet(
   }
   for (const s of slots) {
     if (s.roof.fields?.eaves !== "default") continue;
-    const h = s.roof.planes?.find((p) => p.datum?.source === "storey")?.datum?.z;
-    if (h === undefined) continue;
+    // A wall dormer always writes its own.
+    const datums = (s.roof.planes ?? []).flatMap((p) => (p.dormer ? [] : (p.datum ?? [])));
+    const own = datums.find((d) => d.source === "storey");
+    if (!own) continue;
+    const h = own.z;
     const a = named(s.ref);
+    const other = datums.find((d) => d.source !== "storey");
+    if (own.line && other?.line) {
+      // The other side writes its own (card RM9.207).
+      const side = sheetSide(own.line, other.line);
+      const zh = { top: "上方", right: "右侧", bottom: "下方", left: "左侧" }[side];
+      notes.push({
+        zh: `屋面 ${a.zh} 朝图纸${zh}的一面没有写檐口高度，该面按层高 ${h / MM} mm 取。`,
+        en: `Roof ${a.en} writes no eaves height for its side toward the ${side} of the sheet; the storey's ${h / MM} mm is taken there.`,
+      });
+      continue;
+    }
     notes.push({
       zh: `屋面 ${a.zh} 没有写檐口高度，按层高 ${h / MM} mm 取。`,
       en: `Roof ${a.en} writes no eaves height; the storey's ${h / MM} mm is taken.`,
@@ -556,8 +576,10 @@ function placeLabels(
   };
   const roofSegs = {
     outlineOnly: rp.outlines.map((l) => seg(l.a, l.b)),
-    outline: rp.lines.filter((l) => l.kind !== "ridge" && l.kind !== "hip").map((l) => seg(l.a, l.b)),
-    hip: rp.lines.filter((l) => l.kind === "hip").map((l) => seg(l.a, l.b)),
+    outline: rp.lines
+      .filter((l) => l.kind !== "ridge" && l.kind !== "hip" && l.kind !== "valley")
+      .map((l) => seg(l.a, l.b)),
+    hip: rp.lines.filter((l) => l.kind === "hip" || l.kind === "valley").map((l) => seg(l.a, l.b)),
     ridge: rp.lines.filter((l) => l.kind === "ridge").map((l) => seg(l.a, l.b)),
     windows: rp.windows.map((l) => seg(l.a, l.b)),
     wallTop: rp.wallTops.map((l) => seg(l.a, l.b)),
@@ -729,7 +751,8 @@ function placeLabels(
     "gutters and downpipes",
     "tiles and membranes",
     "rafters and purlins",
-    "dormers",
+    // A wall dormer (card RM9.430) is drawn, so a sheet with one does not say otherwise.
+    ...(scene.levels.some((l) => l.roofs.some((r) => r.planes?.some((p) => p.dormer))) ? [] : ["dormers"]),
     "parapets",
   ]);
 

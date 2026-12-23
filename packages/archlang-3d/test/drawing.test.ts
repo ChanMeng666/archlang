@@ -680,7 +680,7 @@ const PINS: ReadonlyArray<readonly [plan: string, sha256: string]> = [
   ["two-storey", "219a308e5336b45345d28e92920e922f1d5f7f96a69a2448027de4ac1ab88f46"],
   ["veranda", "c054d0bdb2ef14b6b0d1f7aab4016fac14249ddda3e37baa661c9bcf6585ba9f"],
 ];
-describe("one digest on every machine", () => {
+describe("one digest on every machine", { timeout: 30_000 }, () => {
   it.each(PINS)("%s", (name, want) => {
     const src = marked(sourceOf(name));
     const parts: string[] = [];

@@ -6,7 +6,7 @@
  */
 
 import { noteAnalysisSteps } from "../analysis-steps.js";
-import { carrier, floorPastRoofs, type RoofLayers } from "../analyze/carried-roof.js";
+import { carrier, floorPastRoofs, lowJunctions, type RoofLayers } from "../analyze/carried-roof.js";
 import { type StairArrival, stairsUnderRoof } from "../analyze/stair-headroom.js";
 import { MAX_EVAL_STEPS, withStepMeter } from "../expr.js";
 import type { RoofReader, RoofsAbove } from "./context.js";
@@ -39,6 +39,7 @@ export const roofsAbove: RoofReader = (levels) => {
           layers && {
             layers,
             past: floorPastRoofs(layers),
+            low: lowJunctions(layers),
             levelOf: (c) => levels[c.from]!.level,
             stairs: stairsOn(i, layers),
           }

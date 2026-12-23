@@ -191,6 +191,8 @@ const noun = (r: RRoom): string => (isWetRoom(r) ? (roomUses(r).has("bath") ? "b
 
 /** Why {@link pasteFixture} could quote no statement, as the clause a hint ends with. */
 export function pasteFailureWhy(ctx: LintContext, failure: PasteFailure): string {
+  if (failure === "stove-unverified")
+    return "this lint run reached its limit for checking stove placements between worktops, so place the stove by hand";
   return failure === "grid"
     ? `the plan's \`grid ${fmt2(ctx.ir.grid)}\` snaps that footprint away, so use a finer grid`
     : failure === "grid-offset"

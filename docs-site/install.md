@@ -31,8 +31,10 @@ archlang --version
 
 The second line prints a version number when the install worked.
 
-To try ArchLang without installing it, write `npx -y @chanmeng666/archlang` wherever this page writes
-`archlang`.
+To try ArchLang without a global install, replace the `archlang` command with
+`npx -y @chanmeng666/archlang`. For the drawing in step 3, run
+`npx -y @chanmeng666/archlang compile plan.arch`. The `npx` tool comes with npm. It downloads
+the package into npm's cache if needed and runs it. The `-y` flag skips the download prompt.
 
 ::: warning
 Type `archlang`, not `arch`. The package also installs the short name `arch`, but
@@ -64,8 +66,9 @@ plan "My first flat" {
 }
 ```
 
-Go to that folder in the terminal: type `cd` and a space, drag the folder onto the terminal window and
-press Enter. Then draw the plan:
+In the terminal, type `cd` on macOS or Linux, or `cd /d` in Windows Command Prompt so you can
+switch drives too. Add a space, drag the folder onto the terminal window and press Enter.
+Then draw the plan:
 
 ```bash
 archlang compile plan.arch
@@ -91,7 +94,9 @@ next save. Press Ctrl+C to stop.
 ## 5. Get help in VS Code
 
 The [VS Code extension](/vs-code) colours the text, underlines mistakes as you type and offers fixes.
-Search for "ArchLang" in the Extensions view, or run:
+Search for "ArchLang" in the Extensions view. You can also install it from a terminal.
+On macOS, first press Cmd+Shift+P in VS Code, choose **Shell Command: Install 'code' command in PATH**
+and open a new terminal. Then run:
 
 ```bash
 code --install-extension ChanMeng.archlang
@@ -110,13 +115,24 @@ archlang compile plan.arch -o plan.png
 ```
 
 SVG and DXF need nothing more. PDF and PNG use two optional packages, `pdfkit` and `@resvg/resvg-js`,
-which npm normally installs with ArchLang. If the command stops and names one of them, install both:
+which npm normally installs with ArchLang. If you chose a global install and the command names a
+missing package, install both packages globally.
 
 ```bash
 npm i -g pdfkit @resvg/resvg-js
 ```
 
+If you use `npx` and a package is missing, install ArchLang and both packages in your plan's folder.
+
+```bash
+npm install @chanmeng666/archlang pdfkit @resvg/resvg-js
+```
+
+Then repeat the `npx` command in that folder.
+
 ## Update or remove it
+
+These commands apply to the global install from step 2.
 
 To update to the newest version:
 

@@ -25,15 +25,31 @@ export const TITLE_FIELDS = ["project", "drawn_by", "date", "number", "revision"
 export type TitleField = (typeof TITLE_FIELDS)[number];
 
 /**
- * A roof's plane clauses, in their one written order: read only on a `roof` statement's line after its
- * outline, so the parser offers one as a did-you-mean only on such a line.
+ * A roof's own clauses, in their one written order: read only on a `roof` statement's line, so the parser
+ * offers one as a did-you-mean only on such a line. `verge` follows the `overhang`, the others the outline.
  */
-export const ROOF_CLAUSE_WORDS = ["ridge", "rise", "edges", "pitch", "eaves", "ceiling", "slope", "flat"] as const;
+export const ROOF_CLAUSE_WORDS = [
+  "verge",
+  "ridge",
+  "rise",
+  "edges",
+  "pitch",
+  "eaves",
+  "ceiling",
+  "slope",
+  "flat",
+  "dormer",
+] as const;
+
+/** The words of an `outdoor` surface's `steps` clause (card RM9.432), read, and offered as a did-you-mean, only on
+ *  such a line. */
+export const OUTDOOR_STEPS_WORDS = ["steps", "risers", "going", "drop"] as const;
 
 /**
  * What one outline edge of `roof … edges …` is (card RM9.140), the words read after `edges`:
  * `eave` a face's low edge, `verge` a gable or open side, `wall` the line where the roof meets a wall.
- * Read only there, by value, so none is a keyword: `room id=eave` and `let verge = 1` keep parsing.
+ * Read only there, by value, so none is reserved: `room id=eave` and `let verge = 1` keep parsing. `verge` is
+ * a clause word too ({@link ROOF_CLAUSE_WORDS}), and is coloured as one.
  */
 export const ROOF_EDGE_WORDS = ["eave", "verge", "wall"] as const;
 /** One of {@link ROOF_EDGE_WORDS}. */
@@ -122,6 +138,8 @@ export const ATTRIBUTE_KEYWORDS = [
   // rule that put `street`/`hemisphere`/`overhang` here and their VALUES in `enum`.
   "rail",
   "boundary",
+  // `outdoor … steps down left risers 2 going 300 drop 340`.
+  ...OUTDOOR_STEPS_WORDS,
   // The vertical datum layer. `sill` and `head` LEAD a clause of a `window` /
   // `door` / `opening` line (`window … sill 900 head 2100`), which is the rule that put
   // `thickness` and `overhang` here rather than in `enum`: those hold the VALUES a
@@ -711,11 +729,12 @@ export const RULES = {
  * `room id status at …` gets the missing-`=` fix, and the importer keeps an id spelled as one of
  * them, which it renamed before (`w_status`).
  *
- * Nor are a roof's plane clauses (`ridge`, `rise`, `edges`, `pitch`, `eaves`, `ceiling`, `slope`, `flat`), read only on a
+ * Nor are a roof's plane clauses (`ridge`, `rise`, `edges`, `pitch`, `eaves`, `ceiling`, `slope`, `flat`, `dormer`) or its `verge`, read only on a
  * `roof` statement's line after its outline and never before `=` or `(`, so a plan that names a room or a
  * binding `flat`, or reassigns or calls one on the next line, parses as it did before them. Being
  * keywords, they can be a misspelt word's did-you-mean (`flt` → `flat`) where none was offered before, but
- * only on a `roof` line (`ROOF_CLAUSE_WORDS`): after any other statement none of them is offered.
+ * only on a `roof` line (`ROOF_CLAUSE_WORDS`): after any other statement none of them is offered. The four words of
+ * an `outdoor` surface's `steps` clause (`OUTDOOR_STEPS_WORDS`) are kept the same way, on an `outdoor` line.
  */
 export const UNRESERVED_KEYWORDS: readonly string[] = [
   "section",
@@ -738,6 +757,7 @@ export const UNRESERVED_KEYWORDS: readonly string[] = [
   "sheet",
   "status",
   ...ROOF_CLAUSE_WORDS,
+  ...OUTDOOR_STEPS_WORDS,
 ];
 
 /**

@@ -5,7 +5,10 @@
  * default in the ledger (ADR 0030 decision 5): the slab's thickness, each kind's colour, each
  * style's height, colour and profile.
  *
- * Heights, per storey at its elevation `e` (µm):
+ * Heights, per storey at its elevation `e` (µm). They hold for a plan that writes no `site { ground }`.
+ * With one, on the storeys at the ground, what lies or stands clear of the building, of a deck and of a
+ * balcony is at the ground's height and not at `e` (card RM9.427, `site-ground.ts`: which surfaces, and
+ * where one is cut; `fencePieces`'s `standing`: which posts and rails).
  * - an outdoor surface is [e − 50 mm, e]: its top is the storey's floor level, the top of the
  *   building's slab, so a garden lies flush with the ground floor's slab and a balcony with its own
  *   storey's (the floor finish stands 5 mm above both). A surface never lies in the plane of a face
@@ -31,6 +34,7 @@ import { DEFAULT_THEME } from "@chanmeng666/archlang";
 import { FENCE_PALETTE, GROUND_SPLITS, GROUND_TINT, GROUND_WASH, type GroundTint } from "../materials.js";
 import type { Fence, Polygon, Pt } from "../scene3d/types.js";
 import { slab2d } from "./extrude.js";
+import { footUnder, type StoreyGround } from "./site-ground.js";
 
 /** An outdoor surface's slab, mm: thin, its top at the storey's floor level. */
 export const OUTDOOR_MM = 50;
@@ -145,20 +149,46 @@ export function fencePosts(f: Pick<Fence, "points" | "closed" | "style">): Array
   return out;
 }
 
+/** How many pickets the run `a`→`b` has. */
+const picketsOn = (a: Pt, b: Pt, pitch: number): number =>
+  Math.max(1, Math.min(MAX_FENCE_REPEAT, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (pitch * MM))));
+
+/** How many posts and pickets {@link fencePieces} stands along `f`. */
+export function fenceUprights(f: Pick<Fence, "points" | "closed" | "style">, profile: FenceProfile): number {
+  const { runs, ring } = fenceRuns(f);
+  const pitch = profile.pickets?.[2];
+  return runs.reduce(
+    (n, [a, b]) =>
+      n +
+      corePostCount(Math.hypot(b[0] - a[0], b[1] - a[1]), f.style) +
+      (pitch === undefined ? 0 : picketsOn(a, b, pitch)),
+    ring || runs.length === 0 ? 0 : 1,
+  );
+}
+
 /**
  * A fence's plan pieces, each with its [bottom, top] in mm above its base: a post on every tick the
  * core draws (`fencePosts`), and per run its rails and its pickets, each a box aligned with the run.
- * A fence with no run of positive length has no piece.
+ * A fence with no run of positive length has no piece. `standing` says where it leaves the floor for the
+ * ground (card RM9.427): a post and a picket stand on what is under their centre ({@link footUnder}), a rail is
+ * cut at the change, and each piece on the ground then has its `foot`, the ground's height at the run's two ends
+ * (a post's twice).
  */
 export function fencePieces(
   f: Pick<Fence, "points" | "closed" | "style">,
   profile: FenceProfile,
   height: number,
+  standing?: Pick<StoreyGround, "at" | "zAt" | "stretches">,
 ): Array<{
   poly: Polygon;
   z: readonly [number, number];
+  foot?: readonly [number, number];
 }> {
-  const out: Array<{ poly: Polygon; z: readonly [number, number] }> = [];
+  const out: Array<{ poly: Polygon; z: readonly [number, number]; foot?: readonly [number, number] }> = [];
+  const upright = (c: Pt, poly: Polygon): { poly: Polygon; foot?: readonly [number, number] } => {
+    const z = standing && footUnder(standing, c, poly);
+    return z === undefined ? { poly } : { poly, foot: [z, z] };
+  };
   // A box `w` long along the run a→b, `d` deep across it, centred on `c`.
   const box = (c: Pt, [a, b]: [Pt, Pt], w: number, d: number): Polygon => {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -168,16 +198,24 @@ export function fencePieces(
     return slab2d(p(-w / 2), p(w / 2), d);
   };
   for (const p of fencePosts(f))
-    out.push({ poly: box(p.at, p.run, profile.post * MM, profile.post * MM), z: [0, height] });
+    out.push({ z: [0, height], ...upright(p.at, box(p.at, p.run, profile.post * MM, profile.post * MM)) });
   for (const [a, b] of fenceRuns(f).runs) {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
     for (const [depth, z0, z1] of profile.rails)
-      out.push({ poly: slab2d(a, b, depth * MM), z: [Math.min(z0, height), Math.min(z1, height)] });
+      for (const s of standing?.stretches(a, b) ?? [{ a, b, foot: undefined }])
+        out.push({
+          poly: slab2d(s.a, s.b, depth * MM),
+          z: [Math.min(z0, height), Math.min(z1, height)],
+          ...(s.foot ? { foot: s.foot } : {}),
+        });
     if (profile.pickets) {
       const [w, d, pitch] = profile.pickets;
-      const m = Math.max(1, Math.min(MAX_FENCE_REPEAT, Math.ceil(len / (pitch * MM))));
+      const m = picketsOn(a, b, pitch);
       const pw = Math.min(w * MM, len / m);
-      for (let j = 0; j < m; j++) out.push({ poly: box(at(a, b, (j + 0.5) / m), [a, b], pw, d * MM), z: [0, height] });
+      for (let j = 0; j < m; j++) {
+        const c = at(a, b, (j + 0.5) / m);
+        out.push({ z: [0, height], ...upright(c, box(c, [a, b], pw, d * MM)) });
+      }
     }
   }
   return out;

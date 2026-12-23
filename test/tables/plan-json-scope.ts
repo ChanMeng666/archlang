@@ -197,7 +197,7 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
     note: "no row for it; reported per kind and storey, its keyword as `text` (AF28)",
   },
   {
-    form: "a wall, room, door, window or piece with no `id=` (an auto id)",
+    form: "a wall, room, door, window, cased opening or piece with no `id=` (an auto id)",
     status: "partial",
     dropped: ["auto id"],
     note: "written as `id=<auto id>`, so it comes back authored: a lint hint that names only an authored id (a window's, a piece's) then names it",

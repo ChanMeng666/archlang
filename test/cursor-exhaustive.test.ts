@@ -14,14 +14,23 @@
  * draws) must find exactly the same set of `Expr` objects, BY REFERENCE, as
  * `statementExprs(s)` returns. A field the mapped-type handler forgets shows up here as
  * an `Expr` the reflective walk found that `statementExprs` did not return.
+ *
+ * A walk of parsed sources sees only the fields some source writes, and no example wrote a room
+ * polygon's `arc … radius` or a landing's `winders` as RM9.338 found them missing. So a second
+ * oracle reads the `Statement` TYPE (`src/ast.ts`, through the TypeScript checker): every field
+ * that can hold an `Expr`, however deep, must come back from `statementExprs` when it is set.
  */
 
 import { exampleNames, libNames } from "./helpers/corpus.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
+import ts from "typescript";
 import { parse } from "../src/parser.js";
-import { eachExpr, eachStatement, statementExprs } from "../src/cursor.js";
+import { eachExpr, eachStatement, hasStatementRow, statementExprs } from "../src/cursor.js";
+import { describe as describePlan } from "../src/describe-full.js";
+import { impact } from "../src/impact.js";
+import { rename } from "../src/lsp.js";
 import type { PlanNode, Statement } from "../src/ast.js";
 import type { Expr } from "../src/expr.js";
 import { archPlan } from "./helpers/arbitrary-plan.js";
@@ -156,6 +165,26 @@ describe("cursor.ts — statementExprs matches a reflective AST walk", () => {
 });
 
 describe("cursor.ts — statementExprs emits in the grammar's own order (regression pin)", () => {
+  it("visits both lining parameters after ceiling on an edges roof", () => {
+    const src = [
+      'plan "P" {',
+      "  units mm",
+      "  let rise = 1/2",
+      "  let collar = 2200",
+      "  wall id=s exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }",
+      "  roof overhang 400 wall s edges eave eave eave eave pitch 37 eaves 1500 ceiling 1300 slope rise flat collar",
+      "}",
+    ].join("\n");
+    const { plan, diagnostics } = parse(src);
+    expect(diagnostics).toEqual([]);
+    const refs: string[] = [];
+    eachExpr(plan!, (e) => {
+      if (e.t === "ref") refs.push(e.name);
+    });
+    expect(refs).toEqual(["rise", "collar"]);
+    checkSource(src);
+  });
+
   it("a wall with a material scale/angle, a height and an arc pins the exact sequence", () => {
     const src = [
       'plan "P" {',
@@ -227,5 +256,195 @@ describe("cursor.ts — eachExpr visits plan-level settings, not just statements
     // future plan-level Expr field failing to be visited fails there automatically —
     // this test just pins the three known fields concretely, by name.
     checkPlanLevelExprs(plan!);
+  });
+});
+
+// ---- the type-derived oracle (RM9.338) ----
+
+/** One statement built from its type, and the type path of each `Expr` put in it. */
+interface Built {
+  node: Statement;
+  at: Map<unknown, string>;
+}
+
+/**
+ * For each member of the `Statement` union, the paths of its fields that can hold an `Expr`
+ * (`arcs[].radius`), and nodes that between them set every one: for each path, one node with
+ * only its required fields and that path, and one with every field. Two, because some fields
+ * exclude each other (a stair's `size` and `pieces`) and some need another (`arcs`, `polygon`).
+ */
+function statementsFromTypes(): { kind: string; paths: Set<string>; built: Built[] }[] {
+  const program = ts.createProgram(["src/ast.ts"], {
+    strict: true,
+    noEmit: true,
+    skipLibCheck: true,
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+  });
+  const checker = program.getTypeChecker();
+  const file = program.getSourceFile("src/ast.ts")!;
+  const members = (t: ts.Type): ts.Type[] => (t.isUnion() ? t.types : [t]);
+  const declared = (path: string, name: string): ts.Type => {
+    const module = checker.getSymbolAtLocation(program.getSourceFile(path)!)!;
+    const symbol = checker.getExportsOfModule(module).find((x) => x.name === name);
+    if (!symbol) throw new Error(`${path} exports no type ${name}`);
+    return checker.getDeclaredTypeOfSymbol(symbol);
+  };
+  const exprs = new Set(members(declared("src/expr.ts", "Expr")));
+  const statements = members(declared("src/ast.ts", "Statement"));
+  const nested = new Set(statements);
+
+  /** The members of a field's type that matter: an `Expr` counts once, `undefined` never. */
+  const shapes = (t: ts.Type): (ts.Type | "expr")[] => {
+    const all = members(t).filter((m) => !(m.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null)));
+    const rest = all.filter((m) => !exprs.has(m));
+    return rest.length < all.length ? ["expr", ...rest] : rest;
+  };
+  const element = (t: ts.Type): ts.Type | undefined => checker.getIndexTypeOfType(t, ts.IndexKind.Number);
+  const isObject = (t: ts.Type): boolean => (t.flags & (ts.TypeFlags.Object | ts.TypeFlags.Intersection)) !== 0;
+  const fields = (t: ts.Type) =>
+    checker.getPropertiesOfType(t).map((p) => ({
+      name: p.name,
+      optional: (p.flags & ts.SymbolFlags.Optional) !== 0,
+      type: checker.getTypeOfSymbolAtLocation(p, file),
+    }));
+
+  /** Every path below `t` that can hold an `Expr`. A recursive type fails loudly. */
+  const pathsOf = (t: ts.Type, path: string, out: Set<string>, depth = 0): void => {
+    if (depth > 12) throw new Error(`${path}: a recursive type, which this walk does not read`);
+    for (const m of shapes(t)) {
+      if (m === "expr") out.add(path);
+      else if (nested.has(m) || !isObject(m)) continue;
+      else if (checker.isArrayType(m) || checker.isTupleType(m)) pathsOf(element(m)!, `${path}[]`, out, depth + 1);
+      else for (const f of fields(m)) pathsOf(f.type, path ? `${path}.${f.name}` : f.name, out, depth + 1);
+    }
+  };
+  const under = (want: string, path: string): boolean =>
+    want === path || (want.startsWith(path) && (want[path.length] === "." || want[path.length] === "["));
+
+  /** A value of type `t`: along `want` when given, else with every optional field. */
+  const value = (t: ts.Type, path: string, want: string | undefined, at: Map<unknown, string>): unknown => {
+    const all = shapes(t);
+    // Of a union, the member that leads to `want`; else the first that is not a nested statement.
+    const m =
+      (want !== undefined && under(want, path)
+        ? all.find((x) => {
+            const found = new Set<string>();
+            if (x !== "expr") pathsOf(x, path, found);
+            return x === "expr" ? want === path : found.has(want);
+          })
+        : undefined) ?? all[0];
+    if (m === undefined) return undefined;
+    if (m === "expr") {
+      const e: Expr = { t: "num", value: at.size };
+      at.set(e, path);
+      return e;
+    }
+    if (nested.has(m)) return undefined;
+    if (m.isLiteral()) return m.value;
+    if (m.flags & ts.TypeFlags.BooleanLiteral) return checker.typeToString(m) === "true";
+    if (m.flags & ts.TypeFlags.String) return "x";
+    if (m.flags & ts.TypeFlags.Number) return 0;
+    if (!isObject(m)) return undefined;
+    // Two items, so an item that belongs to a pair of others (an arc, to two points) has its pair.
+    if (checker.isArrayType(m) || checker.isTupleType(m))
+      return nested.has(shapes(element(m)!)[0] as ts.Type)
+        ? []
+        : [0, 1].map(() => value(element(m)!, `${path}[]`, want, at));
+    const node: Record<string, unknown> = {};
+    for (const f of fields(m)) {
+      const p = path ? `${path}.${f.name}` : f.name;
+      if (!f.optional || want === undefined || under(want, p)) node[f.name] = value(f.type, p, want, at);
+    }
+    return node;
+  };
+
+  return statements.map((t) => {
+    const paths = new Set<string>();
+    // A member's own fields: `pathsOf` stops at a statement, so the walk starts one level in.
+    for (const f of fields(t)) pathsOf(f.type, f.name, paths);
+    const build = (want: string | undefined): Built => {
+      const at = new Map<unknown, string>();
+      const node: Record<string, unknown> = {};
+      for (const f of fields(t))
+        if (!f.optional || want === undefined || under(want, f.name)) node[f.name] = value(f.type, f.name, want, at);
+      return { node: node as unknown as Statement, at };
+    };
+    return { kind: String((build("").node as { kind: string }).kind), paths, built: [...paths, undefined].map(build) };
+  });
+}
+
+/** The `kind: path` of every field that can hold an `Expr` and that `read` returns from no node. */
+function unread(all: ReturnType<typeof statementsFromTypes>, read: (s: Statement) => readonly Expr[]): string[] {
+  return all.flatMap(({ kind, paths, built }) => {
+    const seen = new Set(built.flatMap(({ node, at }) => read(node).map((e) => at.get(e))));
+    return [...paths].filter((p) => !seen.has(p)).map((p) => `${kind}: ${p}`);
+  });
+}
+
+describe("cursor.ts — statementExprs returns every field the Statement type can hold an Expr in", () => {
+  it("misses none, and a reader that forgets one field is caught, whichever it is", () => {
+    const all = statementsFromTypes();
+    expect(all.filter((s) => !hasStatementRow(s.kind))).toEqual([]);
+    expect(unread(all, statementExprs)).toEqual([]);
+
+    // The control: hide each field in turn from the table's answer.
+    const total = all.reduce((n, s) => n + s.paths.size, 0);
+    expect(total).toBeGreaterThan(100);
+    for (const one of all) {
+      const paths = new Map(one.built.flatMap((b) => [...b.at]));
+      for (const path of one.paths)
+        expect(unread([one], (s) => statementExprs(s).filter((e) => paths.get(e) !== path))).toEqual([
+          `${one.kind}: ${path}`,
+        ]);
+    }
+  }, 30_000);
+});
+
+/** A parameter `p` read in one clause; `other` is a second valid value. */
+const READS: [name: string, id: string, value: string, other: string, body: string][] = [
+  [
+    "a room polygon's arc radius",
+    "a",
+    "3000",
+    "3500",
+    "room id=a polygon (0,0) (4000,0) arc (4000,4000) radius p cw (0,4000)",
+  ],
+  ["a board's width", "a", "200", "250", "room id=a at (0,0) size 4000x3000 floor boards p x 2000"],
+  ["a board's length", "a", "2000", "2500", "room id=a at (0,0) size 4000x3000 floor boards 200 x p"],
+  ["the joint between boards", "a", "5", "8", "room id=a at (0,0) size 4000x3000 floor boards 200x2000 joint p"],
+  ["the direction of boards", "a", "30", "45", "room id=a at (0,0) size 4000x3000 floor boards 200x2000 along p"],
+  ["the origin of boards", "a", "50", "80", "room id=a at (0,0) size 4000x3000 floor boards 200x2000 origin (p,0)"],
+  [
+    "a landing's winders",
+    "s",
+    "3",
+    "4",
+    "stair id=s dir up width 1000 { flight at (1500,1100) size 1000x1000 landing at (1500,100) size 1000x1000 winders p flight at (100,100) size 1400x1000 }",
+  ],
+];
+const withP = (body: string, value: string): string => `plan "P" {\n  let p = ${value}\n  ${body}\n}\n`;
+
+describe("a parameter read in a clause the table once missed (RM9.338)", () => {
+  it.each(READS)("%s: depends, impact and rename see it", (_name, id, value, other, body) => {
+    const src = withP(body, value);
+    const facts = describePlan(src, { facts: ["depends"] });
+    expect(facts.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    expect(facts.depends!.elements.find((e) => e.id === id)!.params).toEqual(["p"]);
+
+    const row = impact(src, withP(body, other)).changed.find((c) => c.id === id);
+    expect(row?.why?.map((w) => [w.via, w.name])).toEqual([["param", "p"]]);
+
+    // The binding and its one read: an editor that renames only the first breaks the plan.
+    expect(rename(src, src.indexOf("p ="), "q")).toHaveLength(2);
+  });
+
+  it("a strip's room child: rename reaches its boards", () => {
+    const src = withP(
+      "strip right at (0,0) gap 0 height 3000 { room id=a size 4000 floor boards 200x2000 joint p }",
+      "5",
+    );
+    expect(rename(src, src.indexOf("p ="), "q")).toHaveLength(2);
   });
 });

@@ -1,0 +1,18 @@
+# class: clearances
+# origin: RM9.376, opposed fixtures on the inner faces of 200 mm walls
+# twin-of: sink-opposite-dishwasher
+# expect: none
+# fact: the kitchen_sink ends at y 700 and the dishwasher starts at y 1250, leaving 550 mm of the 550 mm in front
+plan "Sink opposite a dishwasher" {
+  units mm
+  grid 1
+  wall id=shell exterior thickness 200 { (0,0) (4400,0) (4400,1950) (0,1950) close }
+  room id=r at (0,0) size 4400x1950 label "Kitchen" uses kitchen
+  door id=entry at (3500,1950) width 900 wall shell
+  window at (3550,0) width 1200 wall shell
+  furniture kitchen_sink against r.top offset 700
+  furniture counter against r.top offset 1400
+  furniture stove against r.top offset 2000
+  furniture counter against r.top offset 2600
+  furniture dishwasher against r.bottom offset 700
+}

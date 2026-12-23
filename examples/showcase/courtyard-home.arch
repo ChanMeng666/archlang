@@ -166,7 +166,7 @@ plan "Courtyard Home" {
     furniture wc against r_bath.bottom offset 1500 size 400x700 in r_bath
     furniture shower in r_ens anchor top-left flush size 900x900
     furniture basin against r_ens.top offset 1700 size 600x450 in r_ens
-    furniture wc against r_ens.bottom offset 1000 size 400x700 in r_ens
+    furniture wc against r_ens.bottom offset 1250 size 400x700 in r_ens
 
     # ---- main bedroom ----
     furniture double_bed against r_main.left offset 2700 size 1600x2000 in r_main

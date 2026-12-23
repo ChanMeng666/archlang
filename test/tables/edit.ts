@@ -47,12 +47,20 @@ export const targets = [
   [room.replace("3000x", "missing x "), "r", "compile-error", "E_UNKNOWN_REF"],
 ] as const;
 
-// One additional p per fragment. The last column is the observed element
-// kind besides r, if any. A generator or call can move a different kind.
+// One additional p per fragment. The third column is the changed kind besides r, if any.
+// The optional fourth names a held element. A generator or call can move a different kind.
 const host = "wall id=h exterior thickness 200 { (0,7000) (9000,7000) } ";
 const roof = "roof polygon (0,0) (8000,0) (8000,6000) (0,6000) ridge x pitch 26";
+const lined =
+  "wall id=w1 exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close } roof overhang 400 wall w1 edges eave eave eave eave pitch 37 eaves 1250 ceiling 800";
+const collar = lined + " slope 3/4 flat p - 760";
+const interpolated = lined + ' slope 3/4 flat 2236 + len("{p}")';
 export const readers = [
   ["room", "room id=b at (p,0) size 2000x2000", "room"],
+  ["room", "room id=b polygon (20000,0) (24000,0) arc (24000,4000) radius p cw (20000,4000)", "room"],
+  // The arc's room never reaches the report, so the same read still blocks the edit.
+  ["room", "if false { room id=b polygon (20000,0) (24000,0) arc (24000,4000) radius p cw (20000,4000) }", null],
+  ["room", "room id=b at (0,5000) size 4000x3000 floor boards 200x2000 origin (p,0)", "room"],
   ["wall", "wall id=b partition thickness 100 { (0,5000) (p,5000) }", "wall"],
   ["door", host + "door id=b on h at p width 900", "door"],
   ["window", host + "window id=b on h at p width 900", "window"],
@@ -64,8 +72,22 @@ export const readers = [
   ["elevator", "elevator id=b at (p,0) size 2000x2000", "elevator"],
   ["escalator", "escalator id=b at (p,0) size 1400x9000 dir up", "escalator"],
   ["roof", "roof polygon (0,0) (p,0) (8000,6000) (0,6000)", "roof"],
+  ["roof", roof + " eaves 2400 up eaves p", "roof"],
+  ["roof", lined + " slope p / 5000 flat 2000", "roof"],
+  ["roof", collar, "roof"],
+  // Both values of p have four digits. The lining stays put but its dependency is visible.
+  ["roof", interpolated, null, "roof_1"],
+  // The same references still block an edit when the roof never reaches the report.
+  ["roof", `if false { ${collar} }`, null],
+  ["roof", `if false { ${interpolated} }`, null],
+  [
+    "roof",
+    "wall id=w1 exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close } roof overhang 400 wall w1 ridge x pitch 40 eaves 1720 dormer up p 7000 eaves 2600 pitch 10",
+    "roof",
+  ],
   ["void", "void id=b at (p,0) size 800x800", "void"],
   ["outdoor", "outdoor id=b patio at (p,0) size 800x800", "outdoor"],
+  ["outdoor", "outdoor id=b patio at (0,0) size 800x800 steps down left risers 2 going p", "outdoor"],
   ["fence", "fence id=b picket { (0,5000) (p,5000) }", "fence"],
   ["section", "section A (0,3000)->(p,3000) look north", "section"],
   ["route", "route id=b ped (0,0) (p,0)", "route"],
@@ -85,25 +107,18 @@ export const readers = [
   ["set", "set window(sill: (p))", null],
   // A string is one token, but its braces read the name too.
   [
-    "unknown",
+    "room",
     'room id=b polygon (5000,0) (14000,0) (14000,6500) arc (9500,2000) radius (4496 + len("{p}")) arc (5000,6500) radius 4500',
     null,
+    "b",
   ],
+  // Spellings no walk reads as an expression, a word and a string: the edit is refused.
+  ["unknown", "column id=p at (0,5000) size 200x200", null],
+  ["unknown", 'title { project "{p}" }', null],
   [
-    "unknown",
-    'wall id=w1 exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close } roof overhang 400 wall w1 edges eave eave eave eave pitch 37 eaves 1250 ceiling 800 slope 3/4 flat 2236 + len("{p}")',
-    null,
-  ],
-  // Fields no walk reads: the name is still written there, so the edit is refused.
-  [
-    "unknown",
+    "room",
     "room id=b polygon (5000,0) (14000,0) (14000,6500) arc (9500,2000) radius (p + 1500) arc (5000,6500) radius 4500",
     "room",
-  ],
-  [
-    "unknown",
-    "wall id=w1 exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close } roof overhang 400 wall w1 edges eave eave eave eave pitch 37 eaves 1250 ceiling 800 slope 3/4 flat p - 760",
-    "roof",
   ],
   ["instance", "component c(q) { column id=b at (q,0) size 200x200 } c(p)", "column"],
   ["place", "component c() { column id=b at (0,0) size 200x200 } place c() as b at (p,0)", "column"],

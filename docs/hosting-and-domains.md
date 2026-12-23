@@ -32,7 +32,7 @@ is a static-asset request: Cloudflare bills those at zero and they are unmetered
 paths `assets.run_worker_first` lists, `["/s/*", "/api/*"]`; every other path is still a static
 asset request, unmetered, byte for byte as before. A path the asset layer finds no file for reaches
 the script, which hands it straight back through the `ASSETS` binding, so a 404 is still the asset
-layer's own (with its `_headers`). `playground/test/share-worker.test.ts` holds the list to those
+layer's own (with its `_headers`; under `/assets/` the script makes it `no-store`, below). `playground/test/share-worker.test.ts` holds the list to those
 two entries.
 
 | Route | Answers |
@@ -56,6 +56,25 @@ two entries.
 | `EVENTS` | Analytics Engine dataset `archlang_playground`: one point per page event, `[event, outcome or format or link kind, codes, day]`, and one per contributed plan, `[contribute, id, codes, day]`, written by `POST /api/share`; index the event; created on the first write |
 | `RATE_LANDING` | rate limit, `namespace_id` 2607: 10 counted landings per address per 60 s; over it the redirect still answers, uncounted |
 | `LANDINGS` | Analytics Engine dataset `archlang_landing`: one point per counted landing, `[ref, human or bot, day]`, index the ref; `bot` is a best-effort guess from request headers (Cloudflare's verified-bot flag where present, a crawler, link-preview or HTTP-library user agent, none at all, or a browser's that sends no `Sec-Fetch-Mode`), since the zone has no Bot Management. No address, cookie, user agent, referrer or id. Read only into the private growth repository, never shown on a public page |
+
+#### What the playground's counts can and cannot answer
+
+A count belongs to one page load at most and holds no id, so what it can answer stops at the load.
+Every event the page may send is below, with the landing of `GET /api/r/<ref>` (`landing`).
+`playground/test/telemetry.test.ts` replays synthetic loads through the real sender and holds this
+table to them (its readings are in `playground/test/count-readings.ts`).
+
+| Question | Counts read | Answer | What it does not say |
+|----------|-------------|--------|----------------------|
+| How many page loads opened a known plan in the editor? | `example_open` | Count | Who, or how many people. A saved draft or an empty document sends none, and neither does a load that never enters edit mode |
+| In what share of those loads did a first typed change compile? | `edit_ok` over `example_open` | Ratio, `example` and `share` each over its own opens; with no opens it is missing, not 0 | `blank` has no opens to divide by, so it is left out. It is a ratio of two totals, not a path: a load that opened a link and then picked an example adds its edit to `example` and its open to `share`, so one source's ratio can pass 1. An edit typed after a knob, Format or a fix changed the plan is `blank`, so its load counts as an open without an edit |
+| In how many loads was a shared plan changed and compiled? | `edit_ok` from `share` | Proxy for a second edit | Whether the one who edited had been here before, or wrote the plan. A link to a bundled plan, word for word, counts as `example` |
+| Which errors do settled compiles raise, and which fixes are applied? | `compile`, `fix_applied` | Count | Whether the error that was fixed is the one counted before it |
+| What was taken from the page? | `export`, `share`, `view_3d` | Count | Whether a file was used, a copied link opened or an embed pasted (`embed` counts its dialog opening) |
+| How often was a listed link followed? | `landing` | Count | Whether the page it leads to loaded; `human` is a guess |
+| Did the same person come back? | none | No | Two loads are two loads: one person twice and two people once leave the same points |
+| Did the load that opened a plan go on to edit that plan? | none | No | Picking another plan in between sends nothing, and `edit_ok` names no plan |
+| Did a followed link deliver a plan? | none | No | The landing is counted when the redirect is sent, and nothing after it can be joined to it |
 
 Workers Logs are on with invocation logs off: the script logs an internal error's name and nothing
 else, and invocation logs would record request metadata. A removal request is answered with
@@ -319,9 +338,16 @@ one.
 
 A green CI run on a push to `main` triggers (`workflow_run`) **`.github/workflows/deploy.yml`** (the "Deploy (Cloudflare)" workflow),
 which runs a two-site matrix: `npm ci` → `npm run docs:build` / `npm run playground:build` (each
-builds the **core first**, then the site) → `wrangler deploy` from the site's directory → the
-unchanged `scripts/smoke.mjs` check against the live origin. Merging a PR to `main` is what ships
-new site content. A branch push deploys nothing.
+builds the **core first**, then the site) → `wrangler deploy` from the site's directory (twice for
+the playground, § Two versions at once) → `scripts/smoke.mjs` against the live origin.
+Merging a PR to `main` ships new site content. A branch push deploys nothing.
+
+The docs site deploys in one step. For `/` and `/showcase`, smoke reads the HTML once and requests
+the scripts and module preloads it names under `/assets/`. Each attempt logs the UTC time, page,
+URL, status, `cf-ray`, `cf-cache-status`, `age` and `cache-control`. Search the deploy log for
+`docs page=` to see even a 404 that recovered on retry. Compare the names with the files Wrangler
+uploaded. An old file missing later cannot establish that a page asked for it during the deploy.
+The runner samples one location, and a successful check covers only the requests it made.
 
 The docs row waits for npm: while package.json's core version is not on the registry (a release's
 version bump reaches `main` before its tag publishes it, and the docs site pins that version on
@@ -355,6 +381,54 @@ Cloudflare secrets into `production` and `OPENAI_API_KEY` into `eval`, and give 
 required reviewers. `test/deploy-workflow-trust.test.ts`, `test/eval-workflow-security.test.ts` and
 `test/release-authorization.test.ts` pin the workflow side.
 
+### Two versions at once: why the playground deploys twice
+
+For some seconds after `wrangler deploy` the edge serves the old version and the new one side by side.
+A page names its script by content hash, and a version holds only its own hashes, so a page from one
+version whose script request reaches the other gets a 404 and stays blank. The post-deploy check
+reported this as "`/` is 404", because it fetches the script the page names inside the page's check and
+printed no URL; it prints the URL now.
+
+What the logs of 953 playground deploys show (2026-11-09 to 2026-12-23, card RM9.442; a deploy that
+passed on the old page after a retry is in both of those rows):
+
+| Deploys | `/` | `/embed.html` |
+|---|---|---|
+| Page and script unchanged by the build: check failed | 0 of 570 | 0 of 653 |
+| Script changed: passed, but on the **old** page (its script name is not the one just built) | 44 of 383 | 19 of 300 |
+| Script changed: passed after one or more retries | 18 of 383 | 9 of 300 |
+| Script changed: 404 on all six tries, 25 s | 18 of 383 | 6 of 300 |
+
+The check reads the page once and then retries the script, so an old page's script, gone from the new
+version, stays a 404 for all six tries. That is the likely cause of the 24 red runs, not a proven one:
+their logs hold no URL. The old page after a deploy is on record (the second row).
+
+So `deploy.yml` publishes the playground in two steps, with `scripts/deploy-bridge.mjs`:
+
+1. `prepare` follows the hashed files the live pages name and copies those the new build lacks into it.
+2. The **bridge** version goes out: the new build with the live `index.html` and `embed.html`, and both
+   builds' files.
+3. `settle` waits until the new scripts have answered 200 for 45 s without a miss, at most 120 s.
+   The [first bridge](https://github.com/ChanMeng666/archlang/actions/runs/51316708355) took 96 s
+   to settle, with 13 polls that saw a miss.
+4. The job writes its run ID and attempt to `/deploy-id.txt` in the final build only, even when
+   there was no bridge. This identifies a deploy that changed only the Worker or example pages.
+   The new build goes out, still carrying the live build's files. An open tab can load its lazy parts
+   for one more deploy; after that they are dropped.
+5. `arrived --smoke` waits up to 120 s for one round in which the marker and both pages (`/` and
+   `/embed.html`) match the build, and both entry scripts answer 200. It then runs the playground
+   smoke checks, even on timeout. Either failure makes the job fail and skips IndexNow.
+
+There is no bridge, and the deploy is the single step it was, when the pages do not change, when the live
+site cannot be read within two minutes, or when a live page names a script or style that is not served.
+
+**A rollback goes back two versions, or names one.** The version before the current one is usually the
+bridge: the previous `index.html` and `embed.html`, but the new Worker script, headers and example pages.
+Take the id from the deploy log of the build you want (`Current Version ID`, the last one in its job) and
+run `wrangler rollback <version-id>`.
+
+To watch a deploy, run `node scripts/probe-deploy.mjs --seconds 300` across it.
+
 ### `_headers` and `_redirects`, and why each rule exists
 
 `docs-site/public/_headers`, `docs-site/public/_redirects`, `playground/public/_headers` and `playground/public/_redirects` are
@@ -385,7 +459,9 @@ The rest of the rules:
   default is `public, max-age=0, must-revalidate`, which revalidates every fingerprinted bundle on
   every page load. Vite and VitePress hash everything under `/assets/`, so those URLs can never
   change identity. Every other route keeps the revalidating default, which is what makes a deploy
-  visible immediately.
+  visible immediately. The rule binds to the path, so a **missing** file's 404 carries it too. The
+  playground's script replaces it with `no-store` on that 404 (ADR 0034, amendment of 2026-12-23); the
+  docs site has no script, so its 404 still says `immutable`.
 - **`/<page>.md` → `text/markdown; charset=utf-8`** (docs only), one exact-path rule per raw
   markdown copy. Cloudflare types `.md` as `text/markdown` with **no charset**; Vercel sent the
   charset. A `text/*` response without one is latin-1 by default in some clients, which mojibakes

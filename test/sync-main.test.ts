@@ -79,6 +79,18 @@ describe("pure parts", () => {
     // CHANGELOG.md deleted on one side (no stage 2 or 3) is not a union merge.
     expect(classifyUnmerged("CHANGELOG.md", sets, [1, 3])).toBe("conflict");
     expect(classifyUnmerged("CHANGELOG.md", sets, [2, 3])).toBe("changelog");
+    // Each package's own changelog follows the root one's rule; a namesake elsewhere does not.
+    for (const f of ["packages/archlang-3d/CHANGELOG.md", "editors/vscode/CHANGELOG.md"]) {
+      expect(classifyUnmerged(f, sets), f).toBe("changelog");
+      expect(classifyUnmerged(f, sets, [1, 2]), f).toBe("conflict");
+    }
+    for (const f of [
+      "docs/CHANGELOG.md",
+      "packages/a/b/CHANGELOG.md",
+      "packages/CHANGELOG.md",
+      "x/packages/a/CHANGELOG.md",
+    ])
+      expect(classifyUnmerged(f, sets), f).toBe("conflict");
   });
 
   it("a diff3 hunk with base lines is two edits of one entry; an empty base is two insertions", () => {
@@ -713,6 +725,103 @@ describe("sync:main on a throwaway repository", { timeout: 30_000 }, () => {
     expect(said).not.toContain("resolved CHANGELOG.md");
   });
 
+  it.each([true, false])("leaves a continuation beside a competing bullet for hand merge (main: %s)", (onMain) => {
+    const r = setup(BASE);
+    const continuation = withEntry("  still part of the base entry");
+    const bullet = withEntry("- new entry");
+    r.commit(r.work, { "CHANGELOG.md": onMain ? bullet : continuation }, "pr");
+    r.commit(r.origin, { "CHANGELOG.md": onMain ? continuation : bullet }, "main");
+    const head = r.git(r.work, "rev-parse", "HEAD");
+    const stopped = r.run(["--no-gen"]);
+    expect(stopped.code).toBe(2);
+    expect(stopped.err.join("\n")).toContain("  CHANGELOG.md");
+    expect(r.git(r.work, "rev-parse", "HEAD")).toBe(head);
+    expect(r.git(r.work, "diff", "--name-only", "--diff-filter=U")).toBe("CHANGELOG.md");
+  });
+
+  it("combines two new Fixed sections under one heading after a release", () => {
+    const empty = CHANGELOG_BASE.replace("### Added\n\n- base entry\n\n", "");
+    const r = setup({ ...BASE, "CHANGELOG.md": empty });
+    const fixed = (text: string) => empty.replace("## [Unreleased]", `## [Unreleased]\n\n### Fixed\n\n${text}`);
+    r.commit(r.work, { "CHANGELOG.md": fixed("- branch") }, "pr");
+    r.commit(r.origin, { "CHANGELOG.md": fixed("- main") }, "main");
+    const result = r.run(["--no-gen"]);
+    expect(result.code, result.err.join("\n")).toBe(0);
+    expect(readFileSync(join(r.work, "CHANGELOG.md"), "utf8")).toBe(fixed("- branch\n- main"));
+  });
+
+  it("unites complete entries only, under their own headings", () => {
+    const r = setup(BASE);
+    const shared = "- shared\n  whole entry";
+    const pr = `- branch\n${shared}\n- similar\n  first ending`;
+    const main = `${shared}\n- similar\n  second ending\n\n### Fixed\n\n${shared}`;
+    r.commit(r.work, { "CHANGELOG.md": withEntry(pr) }, "pr");
+    r.commit(r.origin, { "CHANGELOG.md": withEntry(main) }, "main");
+    const result = r.run(["--no-gen"]);
+    expect(result.code, result.err.join("\n")).toBe(0);
+    expect(readFileSync(join(r.work, "CHANGELOG.md"), "utf8")).toBe(
+      withEntry(`${pr}\n- similar\n  second ending\n\n### Fixed\n\n${shared}`),
+    );
+  });
+
+  it("keeps a shared last line with each new entry, including in a package changelog", () => {
+    const f = "packages/archlang-3d/CHANGELOG.md";
+    const r = setup({ ...BASE, [f]: CHANGELOG_BASE });
+    const pr = "- branch entry\n  same tail";
+    const main = "- main entry\n  same tail";
+    r.commit(r.work, { [f]: withEntry(pr) }, "pr");
+    r.commit(r.origin, { [f]: withEntry(main) }, "main");
+    const res = r.run(["--no-gen"]);
+    expect(res.code, res.err.join("\n")).toBe(0);
+    expect(readFileSync(join(r.work, f), "utf8")).toBe(withEntry(`${pr}\n${main}`));
+  });
+
+  it("a package's CHANGELOG follows the same rule: two insertions are united, two edits of one entry stop", () => {
+    const three = "packages/archlang-3d/CHANGELOG.md";
+    const vscode = "editors/vscode/CHANGELOG.md";
+    const r = setup({ ...BASE, [three]: CHANGELOG_BASE, [vscode]: CHANGELOG_BASE });
+    r.commit(r.work, { [three]: withEntry("- branch entry"), [vscode]: withEntry("- branch entry") }, "pr");
+    r.commit(r.origin, { [three]: withEntry("- main entry"), [vscode]: withEntry("- main entry") }, "main");
+    const res = r.run(["--no-gen", "--json"]);
+    expect(res.code, res.err.join("\n")).toBe(0);
+    expect(res.json()).toMatchObject({ scripted: [vscode, three], hand: [], focus: { overlap: [] } });
+    for (const f of [three, vscode]) {
+      const text = readFileSync(join(r.work, f), "utf8");
+      expect(text.match(/^- .*$/gm)?.sort(), f).toEqual([
+        "- base entry",
+        "- branch entry",
+        "- main entry",
+        "- old entry",
+      ]);
+      expect(text).not.toMatch(/^[<=>|]{7}/m);
+    }
+    r.commit(r.work, { [three]: CHANGELOG_BASE.replace("- base entry", "- base entry, by the PR") }, "reword");
+    r.commit(r.origin, { [three]: CHANGELOG_BASE.replace("- base entry", "- base entry, on main") }, "reword");
+    const head = r.git(r.work, "rev-parse", "HEAD");
+    const stopped = r.run(["--no-gen"]);
+    expect(stopped.code).toBe(2);
+    expect(stopped.err.join("\n")).toContain(`  ${three}`);
+    expect(stopped.err.join("\n")).not.toContain(`resolved ${three}`);
+    expect(r.git(r.work, "rev-parse", "HEAD")).toBe(head);
+  });
+
+  it("a package entry the merge leaves inside a just-released section stops the sync, naming that file", () => {
+    const three = "packages/archlang-3d/CHANGELOG.md";
+    const r = setup({ ...BASE, [three]: CHANGELOG_BASE });
+    r.commit(r.work, { [three]: withEntry("- branch entry"), "CHANGELOG.md": withEntry("- root entry") }, "pr");
+    const released = CHANGELOG_BASE.replace("## [Unreleased]\n", "## [Unreleased]\n\n## [1.1.0] - 2026-02-01\n");
+    r.commit(r.origin, { [three]: released }, "release 1.1.0");
+    const res = r.run(["--no-gen"]);
+    const said = res.err.join("\n");
+    expect(res.code).toBe(2);
+    expect(said).toMatch(
+      /packages\/archlang-3d\/CHANGELOG\.md:\d+: added under "## \[1\.1\.0\] - 2026-02-01": - branch entry/,
+    );
+    expect(said).toContain(`\`git add ${three}\``);
+    expect(said).not.toContain("- root entry");
+    expect(r.run(["--continue", "--no-gen", "--changelog-exempt"]).code).toBe(0);
+  });
+
   it("a branch entry the merge leaves inside a just-released section stops the sync, uncommitted", () => {
     const r = setup(BASE);
     r.commit(r.work, { "CHANGELOG.md": withEntry("- branch entry") }, "pr");
@@ -723,6 +832,7 @@ describe("sync:main on a throwaway repository", { timeout: 30_000 }, () => {
     expect(res.code).toBe(2);
     expect(res.err.join("\n")).toContain('added under "## [1.1.0] - 2026-02-01": - branch entry');
     expect(res.err.join("\n")).toContain("--changelog-exempt");
+    expect(res.err.join("\n")).toContain("npm run sync:main -- --continue --no-gen --changelog-exempt");
     expect(r.git(r.work, "rev-parse", "HEAD")).toBe(oldHead);
     expect(r.git(r.work, "rev-parse", "-q", "--verify", "MERGE_HEAD")).toMatch(/^[0-9a-f]{40}$/);
     // Moving the line under [Unreleased] and continuing commits it; CHANGELOG is records, not a hand conflict.
@@ -737,6 +847,16 @@ describe("sync:main on a throwaway repository", { timeout: 30_000 }, () => {
       hand: [],
       focus: { overlap: [], hand: [], importLinked: [], changedExports: [], changedExportBodies: [] },
     });
+  });
+
+  it("keeps each dirty status on its own line and escapes the filename only once", () => {
+    const r = setup({ ...BASE, "src/80%.ts": "base\n" });
+    r.write(r.work, { "src/80%.ts": "edit\n", "src/b.txt": "edit\n" });
+    const dirty = r.run(["--no-gen"]);
+    expect(dirty.code).toBe(1);
+    const log = dirty.err.join("\n");
+    expect(log).toMatch(/M src\/80%25\.ts\n[^\n]*M src\/b\.txt/);
+    expect(log).not.toContain("%0A");
   });
 
   it("refuses on main, with tracked changes, or with --continue and no merge", () => {

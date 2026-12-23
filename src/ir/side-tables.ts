@@ -17,7 +17,7 @@ import type { DatumTable } from "../room-datums.js";
 import type { KeepRecord, KeepResult } from "../keep.js";
 import type { WallGround } from "../terrain.js";
 import type { PaperOpeningTags } from "../opening-schedule.js";
-import type { ResolvedElement, ResolvedPlan, ResolvedLevel, PlanResolution, RWall } from "./types.js";
+import type { ResolvedElement, ResolvedPlan, ResolvedLevel, PlanResolution, ROutdoor, RWall } from "./types.js";
 
 /**
  * A plugin's element the plugin froze or sealed, so it carries no `_plugin` mark (RM9.287): the
@@ -178,6 +178,22 @@ export const openingTagsOfIr = new WeakMap<ResolvedPlan, PaperOpeningTags>();
 export function openingTagsOf(ir: ResolvedPlan): PaperOpeningTags | undefined {
   return openingTagsOfIr.get(ir);
 }
+
+/**
+ * The ground along the foot of each `outdoor` surface's `steps`, found with {@link groundOfIr} and under the same
+ * conditions. Set only on a storey with such steps.
+ */
+export const stepsGroundOfIr = new WeakMap<ResolvedPlan, ReadonlyMap<ROutdoor, WallGround>>();
+
+/** The surfaces with `steps` on which another flight ends (`lowerLandings`, `../steps-height.ts`): the level their own
+ *  steps start from is not known. Set only on a storey that has one. */
+export const lowerLandingsOfIr = new WeakMap<ResolvedPlan, ReadonlySet<ROutdoor>>();
+
+export const lowerLandingsOf = (ir: ResolvedPlan): ReadonlySet<ROutdoor> | undefined => lowerLandingsOfIr.get(ir);
+
+/** One storey's steps' ground; `undefined` when the plan has no (valid) terrain, or the storey no steps. */
+export const stepsGroundOf = (ir: ResolvedPlan): ReadonlyMap<ROutdoor, WallGround> | undefined =>
+  stepsGroundOfIr.get(ir);
 
 /** One storey's walls' ground facts; `undefined` when the plan has no (valid) terrain. */
 export function groundOf(ir: ResolvedPlan): ReadonlyMap<RWall, WallGround> | undefined {

@@ -13,7 +13,16 @@
  * (`statementReads`, RM9.287). Outside a resolution no meter runs.
  */
 
-import type { AstElement, ComponentDef, ExprPoint, OpeningAttach, PlanNode, Statement } from "./ast.js";
+import type {
+  AstElement,
+  ComponentDef,
+  ExprPoint,
+  FloorClause,
+  OpeningAttach,
+  PlanNode,
+  Statement,
+  WallArcNode,
+} from "./ast.js";
 import { nonElementKind } from "./elements/facets.js";
 import type { Span } from "./diagnostics.js";
 import type { Expr } from "./expr.js";
@@ -49,6 +58,26 @@ const openingLead = (
   }
 };
 
+/** A chain's vertices in source order: the arc clause trails the point it arrives at, so its
+ *  radius follows that point. A wall and a `room polygon` index their arcs alike. */
+const chain = (out: ExprSink, points: readonly ExprPoint[], arcs: readonly (WallArcNode | undefined)[] = []): void => {
+  points.forEach((p, i) => {
+    pt(out, p);
+    const arc = i > 0 ? arcs[i - 1] : undefined;
+    if (arc) out.push(arc.radius);
+  });
+};
+
+/** The measures of a room's `floor boards` clause (a strip's room child carries one too). */
+const floor = (out: ExprSink, f: FloorClause | undefined): void => {
+  const b = f?.boards;
+  if (!b) return;
+  out.push(b.size.w, b.size.h);
+  if (b.joint !== undefined) out.push(b.joint);
+  if (typeof b.along === "object") out.push(b.along);
+  pt(out, b.origin);
+};
+
 /**
  * One `Expr`-collecting handler per {@link Statement} kind, keyed by `kind` so adding
  * a new statement kind fails typecheck here until it is handled — the switch this
@@ -57,7 +86,7 @@ const openingLead = (
  * and `level`'s `height` binding could not be renamed).
  *
  * Each handler lists every {@link Expr}-typed field the AST holds for that kind
- * (verified against `src/ast.ts`), never a subset convenient for the first caller —
+ * (`test/cursor-exhaustive.test.ts` reads them off the `Statement` type), never a subset convenient for the first caller —
  * this is also what `eachExpr`/`eachStatement`/the LSP rename walk see, so a field
  * missing here is a use `arch lsp rename` silently drops.
  *
@@ -77,17 +106,11 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
     if (s.materialScale !== undefined) out.push(s.materialScale);
     if (s.materialAngle !== undefined) out.push(s.materialAngle);
     if (s.height !== undefined) out.push(s.height);
-    // Each vertex, then (source order: the arc clause trails the point it arrives at)
-    // the radius of the arc arriving at it, if any.
-    s.points.forEach((p, i) => {
-      pt(out, p);
-      const arc = i > 0 ? s.arcs?.[i - 1] : undefined;
-      if (arc) out.push(arc.radius);
-    });
+    chain(out, s.points, s.arcs);
   },
   room: (s, out) => {
     pt(out, s.at);
-    for (const p of s.polygon ?? []) pt(out, p);
+    chain(out, s.polygon ?? [], s.arcs);
     if (s.circle) {
       pt(out, s.circle.c);
       out.push(s.circle.r);
@@ -98,6 +121,7 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
     if (s.size) out.push(s.size.w, s.size.h);
     if (s.label) out.push(s.label);
     pt(out, s.labelAt);
+    floor(out, s.floor);
   },
   door: (s, out) => {
     openingLead(out, s);
@@ -151,11 +175,12 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
       for (const p of s.pieces) {
         pt(out, p.at);
         out.push(p.size.w, p.size.h);
+        if (p.winders !== undefined) out.push(p.winders);
       }
       return;
     }
-    pt(out, s.at!);
-    out.push(s.size!.w, s.size!.h);
+    pt(out, s.at);
+    if (s.size) out.push(s.size.w, s.size.h);
     if (s.width !== undefined) out.push(s.width);
   },
   elevator: (s, out) => {
@@ -170,11 +195,12 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
     // Exactly one of the two spellings is present; the `wall` clause is an id, not an
     // expression, so it contributes nothing here.
     if (s.overhang) out.push(s.overhang);
+    if (s.verge) out.push(s.verge);
     for (const p of s.polygon ?? []) pt(out, p);
-    const sl = s.slope;
+    const sl = s.edges ?? s.slope;
     if (sl) for (const e of [sl.pitch, sl.eaves, sl.ceiling, sl.slope, sl.flat]) if (e) out.push(e);
-    const ed = s.edges;
-    if (ed) for (const e of [ed.pitch, ed.eaves, ed.ceiling]) if (e) out.push(e);
+    for (const d of sl?.sides ?? []) for (const e of [d.pitch, d.eaves, d.ceiling]) if (e) out.push(e);
+    for (const d of s.dormers ?? []) for (const e of [d.from, d.to, d.eaves, d.pitch, d.ceiling]) if (e) out.push(e);
   },
   void: (s, out) => {
     // Exactly one of the two spellings is present; the `rail` edges are words and literal
@@ -184,12 +210,14 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
     for (const p of s.polygon ?? []) pt(out, p);
   },
   outdoor: (s, out) => {
-    // Exactly one of the two spellings is present. `surface` and the `rail` edges are
-    // closed-vocabulary WORDS, not expressions, so neither contributes here.
+    // Exactly one of the two spellings is present. `surface`, the `rail` edges and the steps' direction and side
+    // are closed-vocabulary WORDS, not expressions, so none contributes here.
     pt(out, s.at);
     if (s.size) out.push(s.size.w, s.size.h);
     for (const p of s.polygon ?? []) pt(out, p);
     if (s.label) out.push(s.label);
+    if (s.steps) out.push(s.steps.risers, s.steps.going);
+    if (s.steps?.drop) out.push(s.steps.drop);
   },
   fence: (s, out) => {
     for (const p of s.points) pt(out, p);
@@ -223,6 +251,7 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
       out.push(r.main);
       if (r.cross !== undefined) out.push(r.cross);
       if (r.label) out.push(r.label);
+      floor(out, r.floor);
     }
   },
   let: (s, out) => out.push(s.value),

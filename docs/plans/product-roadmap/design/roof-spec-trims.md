@@ -1,6 +1,6 @@
 # Spec text that can go, to make room for two roof forms (RM9.429)
 
-**Approved by the owner, 2026-12-23: items 1–11.** Items 12–14 are not approved and stay in reserve. The cap is not raised. Each cut is made in the pull request that adds the text it pays for.
+**Approved by the owner, 2026-12-23: items 1–11.** Items 12–14 are not approved here and stay in reserve; item 13 is cut C1 of [entrance steps](entrance-steps.md), approved for that card alone. The cap is not raised. Each cut is made in the pull request that adds the text it pays for.
 
 Two cards need room in `spec.llm.md`: RM9.207 (sides and `verge`, [#1732](https://github.com/ChanMeng666/archlang/issues/1732)) and RM9.430 (a wall dormer, [#2067](https://github.com/ChanMeng666/archlang/issues/2067)). This note lists cuts and measures them. It changes no spec byte, and the cap stays `< 30,000`.
 

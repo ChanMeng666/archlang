@@ -118,7 +118,7 @@ plan "Flat 14, Elm Court: renovation" {
     furniture wardrobe against r_wiw.top offset 1050 size 800x600 in r_wiw
     furniture shower in r_ens anchor bottom-left flush size 900x900
     furniture basin against r_ens.left offset 400 size 600x450 in r_ens
-    furniture wc against r_ens.right offset 1250 size 400x700 in r_ens
+    furniture wc against r_ens.bottom offset 1400 size 400x700 in r_ens
 
     # ---- the ground: the balcony to the south (the access gallery to the north is common parts, not drawn) ----
     outdoor id=g_balcony balcony at (3400,7650) size 3000x1500 label "Balcony"

@@ -17,7 +17,7 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 
 type Rule = "worldFor" | "sha256" | "runner" | "examplesDir";
@@ -72,6 +72,10 @@ const files = execFileSync(
   "git",
   [
     "ls-files",
+    // A new test file counts before it is committed (check:quick runs this guard on the working tree).
+    "--cached",
+    "--others",
+    "--exclude-standard",
     ":(glob)test/**/*.ts",
     ":(glob)playground/test/**/*.ts",
     ":(glob)packages/*/test/**/*.ts",
@@ -80,7 +84,7 @@ const files = execFileSync(
   { encoding: "utf8" },
 )
   .split("\n")
-  .filter((f) => f && !f.startsWith("test/helpers/") && f !== "test/no-duplicate-helpers.test.ts");
+  .filter((f) => f && existsSync(f) && !f.startsWith("test/helpers/") && f !== "test/no-duplicate-helpers.test.ts");
 
 /** The rules a file's code breaks (comment-only lines do not count). */
 function breaks(file: string): Rule[] {

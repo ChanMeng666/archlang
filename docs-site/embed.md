@@ -113,6 +113,36 @@ example; your bundler resolves the import. The element's source is
 [`packages/web-component/`](https://github.com/chanmeng666/archlang/tree/main/packages/web-component)
 in the repository.
 
+## In a Markdown site
+
+If your site is built from Markdown, a plugin can draw each `arch` code block while the site builds.
+The drawing goes into the page as SVG, and no script runs in the reader's browser.
+
+```bash
+npm install --save-dev @chanmeng666/archlang-markdown @chanmeng666/archlang
+```
+
+For VitePress, add it to the config:
+
+```ts
+// .vitepress/config.mts
+import { compile } from "@chanmeng666/archlang";
+import { archMarkdownIt } from "@chanmeng666/archlang-markdown/markdown-it";
+import { defineConfig } from "vitepress";
+
+export default defineConfig({
+  markdown: {
+    config(md) {
+      md.use(archMarkdownIt, { compile });
+    },
+  },
+});
+```
+
+Then write a plan in a code block whose language is `arch`. A plan with errors shows them in its
+place. The [package README](https://github.com/ChanMeng666/archlang/tree/main/packages/markdown#readme)
+has the setup for Astro and Docusaurus, and every option.
+
 ## In a GitHub README
 
 GitHub shows an SVG committed to the repository, so a README can carry a floor plan as an image

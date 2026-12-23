@@ -490,6 +490,49 @@ describe("the static paths stay the asset layer's", () => {
     expect(assetCalls).toHaveLength(7);
   });
 
+  it("a missing file under /assets/ is the asset layer's 404 with no-store, and nothing else changes (RM9.443)", async () => {
+    const IMMUTABLE = "public, max-age=31536000, immutable";
+    // `_headers` binds to the path, so the asset layer's 404 for a missing /assets/ file says `immutable` too.
+    const layer = (status: number) => ({
+      ASSETS: {
+        fetch: async () =>
+          new Response(null, {
+            status,
+            statusText: "from the layer",
+            headers: { "cache-control": IMMUTABLE, "access-control-allow-origin": "*", "x-from": "assets" },
+          }),
+      },
+    });
+    const ask = async (path: string, status: number, method = "GET") => {
+      const res = await worker.fetch(get(path, method), fakeEnv(layer(status)).env);
+      return { status: res.status, text: res.statusText, headers: Object.fromEntries(res.headers) };
+    };
+    const own = {
+      "access-control-allow-origin": "*",
+      "cache-control": IMMUTABLE,
+      "x-from": "assets",
+    };
+    for (const path of ["/assets/index-gone0000.js", "/assets/a.css?v=1", "/assets/", "/assets/deep/er.woff2"])
+      for (const method of ["GET", "HEAD"])
+        expect(await ask(path, 404, method), `${method} ${path}`).toEqual({
+          status: 404,
+          text: "from the layer",
+          headers: { ...own, "cache-control": "no-store" },
+        });
+    // A file the layer turns out to have, any other answer, and every other path keep the layer's headers.
+    for (const [path, status] of [
+      ["/assets/index-here0000.js", 200],
+      ["/assets/index-here0000.js", 304],
+      ["/assets/index-gone0000.js", 405],
+      ["/assets", 404],
+      ["/assetsx/a.js", 404],
+      ["/examples/assets/a.js", 404],
+      ["/embed.html", 200],
+      ["/no-such-page", 404],
+    ] as const)
+      expect(await ask(path, status), `${status} ${path}`).toEqual({ status, text: "from the layer", headers: own });
+  });
+
   it("binds the store, the limiter at the numbers the code states, and the counter; logs no request", () => {
     expect(w.kv_namespaces).toEqual([{ binding: "SHARE", id: "1a147498742b4bd4b4579175085ef9a0" }]);
     const limits = w.ratelimits as { name: string; namespace_id: string; simple: unknown }[];

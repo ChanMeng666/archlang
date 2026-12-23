@@ -75,8 +75,11 @@ consumes the built core (`../dist/index.js`). Deployed at
 - **Persistence & sharing:** autosaved draft + named **snapshot history** in
   `localStorage`; a **compressed permalink** (`#z=` deflate-raw, still reads legacy `#src=`), and
   on request a **short link** (`/s/<id>`, the plan stored on the server; ADR 0034) that opens the
-  same permalink. `embed.html` reads `#s=<id>` too. The storey on screen is in both links and in the
-  address bar (`&level=N`; `/s/<id>#level=N`, which never reaches the server), so a reload keeps it.
+  same plan. `embed.html` reads `#s=<id>` too. A picked storey survives a reload and a full link
+  (`&level=N`). A short link opens the drawing and adds `#level=N` only above the lowest storey.
+  The fragment stays in the browser, so every storey shares the same server id. From **All**,
+  a full link reopens all storeys in 3D and a short link opens the lowest drawing. A draft
+  reopened without a readable plan link remembers a pick only for that draft in that history entry.
 - **Export (Share ▾):** **copy** SVG/PNG to the clipboard, or **download** SVG / PNG / PDF / DXF /
   TXT / GLB. Exports strip the `data-span` annotations, so downloaded files stay clean. **Image to
   share** previews a PNG with one "Drawn with ArchLang" line added under the drawing, which the
@@ -126,7 +129,7 @@ The playground is TypeScript; every module below is `.ts` except the generated g
 | `shell.ts` | the header's Source toggle, the Share and More (⋯) menus (one open at a time; neither opens a tab) and the Make-your-own dialog (it forwards the sheet's chat links and Copy for LLM to actions.ts) |
 | `checks-panel.ts` / `checks-overlay.ts` | the Checks layer (lazy): the review rings over the drawing and their findings list, over the drawing in view mode, docked in the Checks tab in edit mode |
 | `level-switcher.ts` / `levels.ts` | the one storey switcher, on the stage under Plan \| 3D |
-| `compiler.ts` | the compiler functions main.ts calls, behind its one dynamic import (the `compiler` chunk, named in `vite.config.js`; not preloaded: loaded on first use or when idle, card MP5) |
+| `compiler.ts` / `describe-core.ts` | separate chunks for drawing and describing a plan. The main page loads both on first use or when idle. The embed loads only the drawing code. |
 | `compile-worker.ts` | the compile job (`runCompileJob`: compile, describe, lint for one render request) and its client (`createCompileClient`): a module Web Worker, one request in flight and one waiting, an 8 s watchdog, and the page as fallback (card MP6) |
 | `facts-line.js` | the facts line's words, plain JavaScript so `scripts/gen-static.mjs` writes the same line into the served page from Node |
 | `edit-mode.ts` | edit mode, loaded on first entry: the editor, diagnostics, Describe (the Facts tab), Lint (Repair, Suggest) and Intent (the Checks tab) |

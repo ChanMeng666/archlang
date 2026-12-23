@@ -394,6 +394,10 @@ export interface VerticalSummary {
   bbox: BBox;
   /** Flight width across the run (mm) — `stair` only. */
   flight_width?: number;
+  /** The sides of the page that may carry a balustrade (`stair … rail left`), `[]` for `none`; absent
+   *  when the statement does not say. `all` on a straight stair is its two long sides.
+   *  `stair` only; read by the 3D preview, not drawn here. */
+  rail?: RailSide[];
   /** A block stair's flights, in climbing order on every storey; absent on any other run. */
   flights?: StairFlightSummary[];
   /** A block stair's landings, in climbing order; absent on any other run. */
@@ -483,6 +487,44 @@ export interface OutdoorSummary {
   /** Which edges carry a railing — `balcony` only, and absent on every other kind. An
    *  empty array is a real answer (`rail none`), distinct from the key being absent. */
   rail?: RailSide[];
+  /** The outside steps off one side (`outdoor … steps …`). Present only when the clause is written; `area_m2` and
+   *  `bbox` stay the surface's own. */
+  steps?: OutdoorStepsSummary;
+}
+
+/** The outside steps of one ground surface, lengths in mm. */
+export interface OutdoorStepsSummary {
+  dir: "down" | "up";
+  /** The side of the page they leave the surface on. */
+  side: RailSide;
+  risers: number;
+  /** Always `risers - 1`. */
+  treads: number;
+  /** The depth of one tread. */
+  going: number;
+  /** The steps' own footprint, outside the surface. */
+  bbox: { x: number; y: number; w: number; h: number };
+  /** The whole height: the clause's `drop`, else, for steps `down`, from the storey's floor to the site's `ground`
+   *  where that lies below it. */
+  drop?: number;
+  /** Where {@link drop} came from. Present exactly when it is. */
+  drop_from?: "authored" | "ground";
+  /** Why there is no {@link drop}, and none is assumed: `no-height`, the plan states none for these steps;
+   *  `start-unknown`, the site has a `ground`, but the steps start on a surface another flight ends on, whose level is
+   *  not known (write `drop`). */
+  drop_omitted?: "no-height" | "start-unknown";
+  /** {@link drop} over {@link risers}. */
+  riser?: number;
+  /** The level of the steps' foot, measured as `heights.elevation` is, with the surface they start on taken at its
+   *  storey's floor. Absent where another flight's foot touches that surface, which then lies lower or higher, and on a
+   *  storey whose floor level the plan does not state (another than the datum's, where no height is written). A lower
+   *  landing no other flight touches cannot be told: its `foot_level` still counts from the floor. */
+  foot_level?: number;
+  /** The foot's level less the ground's along the steps' outer edge, least and greatest: negative where the steps end
+   *  below the ground. The ground is the site's `terrain` where it writes one, else its `ground`. */
+  foot_above_ground?: { min: number; max: number };
+  /** Why a plan with a `terrain` has no {@link foot_above_ground}: part of the outer edge lies off it. */
+  ground_omitted?: "outside-terrain";
 }
 
 /** One fence run. Present only when the storey declares at least one. */
@@ -1086,7 +1128,8 @@ export interface SceneSummary {
    * landing (a winder's going on the walking line), and the riser on the storey height where the
    * plan authors heights. The counts the drawing, the 3D preview and `W_STAIR_RISER_TOO_HIGH` read.
    * On a storey of several, a stair that arrives under the roof of a storey below also carries
-   * `under_roof`, its least clear height there, which only a `describe()` with the clear-height readers gives.
+   * `under_roof`, its least clear height there, or, where a roof outline with no planes keeps that roof from it,
+   * `under_roof_omitted`, which says so. Only a `describe()` with the clear-height readers gives either.
    * Present **only when requested** (`facts: ["stairs"]`). See {@link StairStepFact}.
    */
   stairs?: StairStepFact[];

@@ -58,6 +58,60 @@ export const only = (...keep: ("a" | "b" | "c")[]): string =>
 /** {@link THREE_STAIRS} with stair `c`'s void taken out: the stair alone goes past the line. */
 export const WITHOUT_VOID_C = edited(THREE_STAIRS, ["    void id=vc at (4700,500) size 3100x900\n", ""]);
 
+/** An eaves outline over the whole house: a roof with no planes. */
+const OUTLINE = "    roof polygon (-600,-600) (9600,-600) (9600,7600) (-600,7600)\n";
+
+/** {@link THREE_STAIRS} with that outline on the attic's own storey: it keeps the gable below from every stair. */
+export const OUTLINED = edited(THREE_STAIRS, ["    room id=attic at", `${OUTLINE}    room id=attic at`]);
+
+/** Stair `b` alone, on an upper storey with no roof of a storey below that could reach it, under the outline. */
+export const OUTLINE_ALONE = edited(
+  only("b"),
+  ["    room id=attic at", `${OUTLINE}    room id=attic at`],
+  ["    roof overhang 400 wall main ridge x pitch 50 eaves 1250\n", ""],
+);
+
+/** Stair `a` alone, an outline over the east half of its flight only (x 4500 on): some of it stands under two roofs. */
+export const PARTLY_OUTLINED = edited(only("a"), [
+  "    room id=attic at",
+  "    roof polygon (4500,-600) (9600,-600) (9600,7600) (4500,7600)\n    room id=attic at",
+]);
+
+/**
+ * Stair `a` alone climbing on through a 600 mm high storey between the gable's and the attic, which writes
+ * `outline`: the attic floor is 3170 mm above the upper floor's, still under the ridge.
+ */
+const throughBetween = (outline: string): string =>
+  edited(only("a"), [
+    '  level 3 "Attic" height 2400 slab 220 {\n',
+    `  level 3 "Between" height 600 slab 220 {\n    room id=mid at (0,908) size 9000x5184 label "Between" uses storage\n${outline}    stair id=a at (2950,3050) size 3100x900 dir up\n    void id=vm at (2950,3050) size 3100x900\n  }\n  level 4 "Attic" height 2400 slab 220 {\n`,
+  ]);
+export const OUTLINED_BETWEEN = throughBetween(OUTLINE);
+export const NO_OUTLINE_BETWEEN = throughBetween("");
+/** The same outline in two halves, which meet at x 4500, over the middle of the stair. */
+export const HALVES_BETWEEN = throughBetween(
+  "    roof polygon (-600,-600) (4500,-600) (4500,7600) (-600,7600)\n" +
+    "    roof polygon (4500,-600) (9600,-600) (9600,7600) (4500,7600)\n",
+);
+
+/** Stair `a` alone under a 35° roof: its ridge is 1270.77 mm above the attic floor, below the limit everywhere. */
+export const LOW_ATTIC_STAIR = edited(only("a"), ["pitch 50", "pitch 35"]);
+
+/** Stair `a` alone under the 50° roof with the clauses `from` on replaced by `clauses`. */
+export const roofed = (clauses: string): string => edited(only("a"), ["ridge x pitch 50 eaves 1250\n", `${clauses}\n`]);
+
+/**
+ * Stair `a` alone under a 24° mono-pitch rising up the page: 1885.65 mm over the attic floor at the top wall's
+ * centreline, 1974.69 mm at its outer face and 2152.78 mm at the eaves' edge, 400 mm further out.
+ */
+export const MONO = roofed("rise up pitch 24 eaves 1250");
+
+/** Stair `c` alone, its void drawn 200 mm farther past the line than the stair: y 300 to 1400. */
+export const VOID_FARTHER = edited(only("c"), [
+  "    void id=vc at (4700,500) size 3100x900\n",
+  "    void id=vc at (4700,300) size 3100x1100\n",
+]);
+
 /** Stair `a` alone, its void drawn from y 500, past the line, to its foot: the void alone goes past the line. */
 export const VOID_A_PAST = edited(only("a"), [
   "    void id=va at (2950,3050) size 3100x900\n",

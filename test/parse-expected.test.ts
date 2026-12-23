@@ -102,7 +102,7 @@ suite("expected at each kind of failure", () => {
     expect(expectedOf(plan(WALL, "door width 900"))).toEqual([...at, "on", "between"]);
     expect(expectedOf(plan("furniture sofa size 10x10"))).toEqual(["at", "id", "against", "in"]);
     expect(expectedOf(plan("stair id=s size 10x10"))).toEqual(["at", "dir"]);
-    expect(expectedOf(plan("stair id=s dir up 1000 {"))).toEqual(["{", "width"]);
+    expect(expectedOf(plan("stair id=s dir up 1000 {"))).toEqual(["{", "width", "rail"]);
     expect(expectedOf(plan("scale x"))).toEqual(["<number>", "hidden"]);
     expect(expectedOf(plan("title x"))).toEqual(["{", "hidden"]);
     expect(expectedOf(plan("roof 300"))).toEqual(["overhang", "polygon"]);

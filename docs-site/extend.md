@@ -27,6 +27,18 @@ are available only with the `nz` rules.
 
 With Node.js 20 or later, run `npx archlang-mep plan.arch`. [Source and MIT licence](https://github.com/bytesCaleb/archlang-mep)
 
+## Houses drawn with ArchLang
+
+gerontec drew [two houses in Bavaria](https://gerontec.github.io/archlang-houses/) with ArchLang, from the
+basement to the roof. Each has a 3D page and floor plans. The author calls the roof frames
+“a preliminary design, not a structural proof”.
+
+- [House 1](https://gerontec.github.io/archlang-houses/house-1/?lang=en): two homes under one roof.
+- [House 2](https://gerontec.github.io/archlang-houses/house-2/?lang=en): an apartment house with three dormers.
+
+This is the author's own work on the author's own site. ArchLang's maintainers have not reviewed the
+designs, and a link here is not an endorsement.
+
 ## ArchLang packages
 
 The ArchLang maintainers build these packages and examples. External examples have their own repositories.
@@ -50,6 +62,7 @@ Every package above in two tables, with how to start each one and its licence. T
 | [archlang-section](https://github.com/gerontec/archlang-section) | gerontec | Rudimentary building sections (Schnitte) for ArchLang floor plans as SVG, PNG and DXF, read from ArchLang's exports; also a stair check. | `git clone https://github.com/gerontec/archlang-section` | GitHub, [source](https://github.com/gerontec/archlang-section) | independent tool, not reviewed | MIT |
 | [archlang-roof](https://www.npmjs.com/package/archlang-roof) | gerontec | A timber roof frame (ridge beam, rafters, headers round chimneys and roof windows) for an ArchLang plan and a PV module layout for its gable roof, with a framing plan, a cut list and an optional preliminary design for the structural engineer (EN 1995-1-1 with the German National Annex). Not a structural proof, and not an electrical or fire-safety design. | `npx archlang-roof plan.arch --config roof.json` | npm, [source](https://github.com/gerontec/archlang-section/tree/main/roof) | independent package, not reviewed | MIT |
 | [hausverwaltung](https://github.com/gerontec/hausverwaltung) | gerontec | Property and facility management for residential buildings (PHP and MariaDB, German user interface). It attaches ArchLang's exported PDF, SVG, PNG and DXF files to flats and properties as links, so a new export shows at once. It does not read what is in them. | `git clone https://github.com/gerontec/hausverwaltung` | GitHub, [source](https://github.com/gerontec/hausverwaltung) | independent tool, not reviewed | MIT |
+| [tree-sitter-archlang-floorplan](https://github.com/cweiske/tree-sitter-archlang-floorplan) | cweiske | A Tree-sitter parser for `.arch` files. In Emacs, `archlang-ts-mode` highlights syntax and shows diagnostics from `archlang validate` with Flycheck or Flymake. `tools/archlang-live` refreshes the browser preview when you save the plan. | In Emacs, install the grammar with `M-x treesit-install-language-grammar RET archlang RET` | GitHub, [source](https://github.com/cweiske/tree-sitter-archlang-floorplan) | independent tool, not reviewed | CC0-1.0 |
 
 **Packages and examples by the ArchLang maintainers**
 
@@ -59,7 +72,7 @@ Every package above in two tables, with how to start each one and its licence. T
 | [@chanmeng666/archlang-3d](https://archlang.uk/3d) | A 3D preview (GLB, replay) read from the same `.arch` source and checked against the plan. | `npm install @chanmeng666/archlang-3d @chanmeng666/archlang` | MIT |
 | [@chanmeng666/archlang-mcp](https://archlang.uk/mcp) | An MCP server, so an AI client can write, compile, check and fix plans. | `claude mcp add archlang -- npx -y @chanmeng666/archlang-mcp` | MIT |
 | [@chanmeng666/arch-plan](https://archlang.uk/embed) | The `<arch-plan>` web component: compiles a plan in the browser and shows the drawing or its diagnostics. | `npm install @chanmeng666/arch-plan` | MIT |
-| [@chanmeng666/archlang-markdown](https://github.com/ChanMeng666/archlang/tree/main/packages/markdown) | Draws the `arch` blocks in a Markdown site when it builds: a markdown-it plugin (VitePress) and a remark plugin (Astro, Docusaurus). | [See its README](https://github.com/ChanMeng666/archlang/tree/main/packages/markdown#readme) | MIT |
+| [@chanmeng666/archlang-markdown](https://archlang.uk/embed#in-a-markdown-site) | Draws the `arch` blocks in a Markdown site when it builds: a markdown-it plugin (VitePress) and a remark plugin (Astro, Docusaurus). | `npm install --save-dev @chanmeng666/archlang-markdown @chanmeng666/archlang` | MIT |
 | [@chanmeng666/archlang-font-cjk](https://www.npmjs.com/package/@chanmeng666/archlang-font-cjk) | The optional font for Chinese, Japanese and Korean labels in PDF and PNG exports. | `npm install @chanmeng666/archlang-font-cjk` | OFL-1.1 |
 | [ArchLang for VS Code](https://marketplace.visualstudio.com/items?itemName=ChanMeng.archlang) | Highlighting, live diagnostics, hover, completion, rename and formatting for `.arch` files. | From the [Marketplace](https://marketplace.visualstudio.com/items?itemName=ChanMeng.archlang) or [Open VSX](https://open-vsx.org/extension/ChanMeng/archlang) | MIT |
 | [ArchLang Kitchen](https://github.com/ChanMeng666/archlang-kitchen) | Compare dishwasher positions, check the space in front of a sink and save the chosen `.arch` plan. An external example by Chan Meng in its own repository. | [Download the ZIP](https://github.com/ChanMeng666/archlang-kitchen/archive/57fac24c27ee1f734886ddc593cc75b9bd1348bf.zip), unzip it and open `index.html` | MIT |

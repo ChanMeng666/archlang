@@ -39,7 +39,7 @@ import {
   meterDraw,
 } from "./draw-meter.js";
 import type { PlanNode } from "./ast.js";
-import { toIso } from "./view/iso.js";
+import type { toIso } from "./view/iso.js";
 import { renderSvg } from "./backends/svg.js";
 import { capDiagnostics, offsetToLineCol } from "./diagnostics.js";
 import { createRegistry, BUILTIN_REGISTRY } from "./registry.js";
@@ -120,8 +120,8 @@ function apiLineWeightOutOfRange(
  * ({@link CompileWork}, summed over every storey drawn): counts of the geometric tests the
  * costliest drawing loops make, never a time. Read by the pinned work-count table
  * (`test/tables/work-counts.json`) only; `compile()` itself never reads them. Pure: a fresh set
- * of counters per call. An error draws nothing and counts nothing; a `view` compile draws but
- * is not counted.
+ * of counters per call. An error draws nothing and counts nothing; `view` is ignored, as this
+ * run is handed no axonometric drawer.
  *
  * @internal Not part of the package surface (`src/index.ts` does not export it).
  */
@@ -139,16 +139,22 @@ export function compileWork(source: string, opts: CompileOptions = {}): CompileW
  * may draw (`units`, added to the drawing budget's estimate), its own diagnostics, and, unless one is
  * an error, what draws it on storey `i`'s Scene (appended after every node, so the Scene `lint()`
  * reads, offered before it draws, never holds it). `compileUncached` alone hands one, so the
- * playground's compiler chunk (`src/compile-path.ts`) does not carry the layer.
+ * playground's compiler chunk (`src/compile-path.ts`) does not carry the layer. A placement
+ * error that only the finished Scene reveals is reported by `draw` and blocks the whole drawing.
  */
 export type StoreyLayer = (
   storeys: readonly { ir: ResolvedPlan; level?: number }[],
   span: Span | undefined,
-) => { units: number; diagnostics: Diagnostic[]; draw?: (i: number, scene: Scene) => void };
+) => {
+  units: number;
+  diagnostics: Diagnostic[];
+  draw?: (i: number, scene: Scene, onError?: (error: Diagnostic) => void) => void;
+};
 
 /**
  * One compile, uncached, without the error card; `work`, when given, counts the drawing's work
- * (see {@link compileWork}); `layer`, when given, draws over every storey ({@link StoreyLayer}). `opts.onError` is not read here: a plan with an error has
+ * (see {@link compileWork}); `layer`, when given, draws over every storey ({@link StoreyLayer}); `iso`, when
+ * given, draws `opts.view`'s axonometric, and without it `opts.view` is ignored (RM9.447). `opts.onError` is not read here: a plan with an error has
  * `svg === ""`, as it has when `onError` is unset. `compileUncached` (`compile-uncached.ts`) is
  * this result with `onError: "svg"`'s card drawn into `svg` (card 3.19: in a module of its own, so
  * a bundle which never asks for the card, the playground's compiler chunk, `src/compile-path.ts`,
@@ -159,6 +165,7 @@ export function compileUncachedWithoutErrorCard(
   opts: CompileOptions,
   work?: CompileWork,
   layer?: StoreyLayer,
+  iso?: typeof toIso,
 ): CompileResult {
   // Per-call registry (built-ins + plugins) and runtime — fresh each compile, no
   // global mutation. Absent plugins/backend collapse to the built-in behavior.
@@ -190,10 +197,11 @@ export function compileUncachedWithoutErrorCard(
   if (pen) all.push(pen);
   const themeWord = plan ? unknownThemeDiagnostic(plan, runtime.themes) : undefined;
   if (themeWord) all.push(themeWord);
-  let draw: ((i: number, scene: Scene) => void) | undefined;
+  const hasError = () => all.some((d) => d.severity === "error");
+  let draw: ReturnType<StoreyLayer>["draw"];
   // The drawing budget, before anything is drawn: estimated over every storey, and only for a
   // plan that would otherwise be drawn (an error already draws nothing).
-  if (plan && resolved && !all.some((d) => d.severity === "error")) {
+  if (plan && resolved && !hasError()) {
     const storeys = resolved.levels.length > 0 ? resolved.levels : [{ ir: resolved.ir }];
     const extra = layer?.(storeys, plan.headerSpan);
     const over = drawBudgetDiagnostic(storeys, registry, plan.headerSpan, extra?.units);
@@ -203,10 +211,6 @@ export function compileUncachedWithoutErrorCard(
       draw = extra.draw;
     }
   }
-  // At most MAX_DIAGNOSTICS, then one `E_DIAGNOSTIC_LIMIT` (EH-D8); a sub-cap list is `all` itself.
-  let diagnostics = capDiagnostics(all, source.length);
-  let errs = diagnostics.filter((d) => d.severity === "error");
-
   // Warnings never block rendering; any error (or no plan) aborts with svg = "".
   // The Scene is built once and serialized to SVG; it is also exposed on the
   // result so consumers can target other backends (toDxf/toPdf) without re-resolving.
@@ -215,15 +219,23 @@ export function compileUncachedWithoutErrorCard(
   let svg = "";
   let scene: Scene | undefined;
   let pages: CompilePage[] | undefined;
+  let layerError: Diagnostic | undefined;
+  function renderPage(i: number, page: Scene): string {
+    if (layerError) return "";
+    draw?.(i, page, (error) => {
+      layerError ??= error;
+    });
+    return layerError ? "" : renderSvg(page, opts);
+  }
   // The drawing's meter counts each storey against its own caps (`src/draw-meter.ts`).
   const metered = meterDraw(() => {
-    if (!resolved || errs.length > 0) return;
-    if (opts.view) {
+    if (!resolved || hasError()) return;
+    if (opts.view && iso) {
       // The opt-in axonometric. One drawing of the WHOLE building, so a
       // multi-storey plan yields no `pages` — its storeys are stacked into this one
       // Scene rather than issued as a set. `describe()`/`lint()` are untouched above and
       // never see the option.
-      scene = toIso(
+      scene = iso(
         (resolved.levels.length > 0 ? resolved.levels.map((l) => l.ir) : [resolved.ir]).map(drawnView),
         opts.view,
         opts,
@@ -245,8 +257,7 @@ export function compileUncachedWithoutErrorCard(
         drawStorey(l.level);
         const s = drawScene(l.ir, opts, runtime, work, arrivals?.get(l.level) ?? [], captions?.[i]);
         if (!captions) offerScene(l.ir, opts, runtime, s);
-        draw?.(i, s);
-        return { level: l.level, ...(l.name !== undefined ? { name: l.name } : {}), svg: renderSvg(s, opts), scene: s };
+        return { level: l.level, ...(l.name !== undefined ? { name: l.name } : {}), svg: renderPage(i, s), scene: s };
       });
       scene = pages[0]!.scene;
       svg = pages[0]!.svg;
@@ -254,8 +265,7 @@ export function compileUncachedWithoutErrorCard(
       scene = drawScene(resolved.ir, opts, runtime, work);
       // `lint()` reads this storey's annotated Scene; it keeps a copy when it has asked for one.
       offerScene(resolved.ir, opts, runtime, scene);
-      draw?.(0, scene);
-      svg = renderSvg(scene, opts);
+      svg = renderPage(0, scene);
     }
   });
   if (work) work.openingTagTests += metered.used[1]!;
@@ -286,8 +296,9 @@ export function compileUncachedWithoutErrorCard(
       ...(plan?.headerSpan ? { span: plan.headerSpan } : {}),
       ...(level === undefined ? {} : { level }),
     });
-    diagnostics = capDiagnostics(all, source.length);
-    errs = diagnostics.filter((d) => d.severity === "error");
+  }
+  if (layerError) all.push(layerError);
+  if (metered.signal || layerError) {
     svg = "";
     scene = undefined;
     pages = undefined;
@@ -311,11 +322,22 @@ export function compileUncachedWithoutErrorCard(
         ...(level === undefined ? {} : { level }),
       });
     }
-    diagnostics = capDiagnostics(all, source.length);
   }
-  const errors = errs.map((d) => toLegacy(source, d));
-  const warnings = diagnostics.filter((d) => d.severity === "warning").map((d) => toLegacy(source, d));
+  // Apply the diagnostic cap once, after the drawing and its layers have reported.
+  // A truncated error still blocks rendering above and yields E_DIAGNOSTIC_LIMIT here; the layer's own
+  // error is always kept.
+  const diagnostics = capDiagnostics(all, source.length, false, layerError);
+  const legacy = (severity: Diagnostic["severity"]) =>
+    diagnostics.filter((d) => d.severity === severity).map((d) => toLegacy(source, d));
 
   // `pages` is spread so a single-storey result has no such key at all (append-only).
-  return { svg, errors, warnings, diagnostics, ast: plan, scene, ...(pages ? { pages } : {}) };
+  return {
+    svg,
+    errors: legacy("error"),
+    warnings: legacy("warning"),
+    diagnostics,
+    ast: plan,
+    scene,
+    ...(pages ? { pages } : {}),
+  };
 }

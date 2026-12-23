@@ -25,6 +25,7 @@ import { loadChromium, PLAYWRIGHT_MISSING } from "../replay/chromium.js";
 import { type ReplayView, storeysOf, viewLabel } from "../replay/timeline.js";
 import { SWIFTSHADER_ARGS } from "../replay/video.js";
 import { ARCHLANG_3D_VERSION } from "../scene3d/build.js";
+import { meshWarnings } from "../scene3d/terrain.js";
 import type { Scene3D } from "../scene3d/types.js";
 import { drawView, type Side, SIDES, type ViewAsk } from "../section/draw.js";
 import { buildManifest, COMMANDS } from "./manifest.js";
@@ -127,11 +128,12 @@ function buildFrom(input: string, source: string, tol: number | undefined, doors
     ...(tol !== undefined ? { curveTolMm: tol } : {}),
   });
   if (!r.ok) return { ok: false, code: 2, refusal: r.refusal, message: `${r.refusal.code}: ${r.refusal.message}` };
+  const mesh = buildMesh(r.scene, { doors });
   return {
     ok: true,
     scene: r.scene,
-    mesh: buildMesh(r.scene, { doors }),
-    warnings: r.warnings.map((w) => ({ code: w.code, level: w.level, message: w.message })),
+    mesh,
+    warnings: [...r.warnings, ...meshWarnings(mesh)].map((w) => ({ code: w.code, level: w.level, message: w.message })),
   };
 }
 

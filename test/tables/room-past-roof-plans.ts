@@ -137,6 +137,30 @@ const overMid = (roof: string): string =>
     ],
   );
 
+/** An attic of `n` upright strips past the near line and `n` lying across them: every upright has a fix, and every
+ *  measurement of the one face reads all 2n rooms. */
+export function strips(n: number): string {
+  const [w, h] = [Math.floor(9000 / n), Math.floor(3400 / n)];
+  const rooms: string[] = [];
+  for (let i = 0; i < n; i++) rooms.push(`    room id=v${i} at (${i * w},1000) size ${w}x4400 uses storage\n`);
+  for (let i = 0; i < n; i++) rooms.push(`    room id=h${i} at (0,${2000 + i * h}) size 9000x${h} uses storage\n`);
+  return attic(RING + rooms.join(""));
+}
+
+/** An attic on `grid 700` whose near line, y 1547.7, rounds to 2100. The floor beside it, 550 wide from the west
+ *  wall's face, is too narrow to stand in until the cut leaves 552 more round the corner. */
+export const cornered = (shape: string): string =>
+  edited(
+    attic(
+      edited(RING, ["thickness 400", "thickness 300"]) +
+        `    room id=attic ${shape} label "Attic" uses storage\n` +
+        '    room id=wc at (1400,1400) size 7600x1400 label "Bath" uses bath\n' +
+        '    room id=rest at (0,2800) size 9000x2800 label "Rest" uses bath\n',
+    ),
+    ["  units mm", "  units mm\n  grid 700"],
+    ["eaves 1250 ceiling 1150", "eaves 1140 ceiling 1040"],
+  );
+
 /** One row of the design's fix table: the plan, and the room's line once fixed (`null`: no fix is offered). */
 export interface FixRow {
   name: string;

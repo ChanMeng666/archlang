@@ -17,7 +17,8 @@
  * 4. The product-roadmap `handoff.md` (now / next / owner only) stays within HANDOFF_CAP bytes and its
  *    lines carrying a date (ISO, or a year-less MM-DD) stay at or below HANDOFF_DATE_LINES; history goes to the private lab.
  *
- * The file list is HEAD's tree (`git ls-tree`), filtered here: CI runs this file on every PR.
+ * The file list is every tracked file plus the untracked ones git does not ignore, filtered here: CI runs this
+ * file on every PR, and `check:quick` runs it before the commit, when a new file is not in HEAD yet.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -25,11 +26,14 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const ROOT = join(__dirname, "..");
-/** Every file of HEAD's tree that is still on disk. */
-const HEAD_FILES = execFileSync("git", ["ls-tree", "-r", "--name-only", "HEAD"], { cwd: ROOT, encoding: "utf8" })
+/** Every tracked or new (untracked, not ignored) file on disk. */
+const REPO_FILES = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], {
+  cwd: ROOT,
+  encoding: "utf8",
+})
   .split("\n")
   .map((f) => f.trim())
-  .filter((f) => f !== "" && existsSync(join(ROOT, f)));
+  .filter((f) => f !== "" && !f.startsWith(".claude/worktrees/") && existsSync(join(ROOT, f)));
 
 /** A file's text with LF line ends, so a CRLF checkout measures the same. */
 const readLf = (f: string): string => readFileSync(join(ROOT, f), "utf8").replace(/\r\n/g, "\n");
@@ -65,7 +69,7 @@ function historyHits(file: string, text: string): string[] {
 }
 
 const AGENT_TEXT = [
-  ...HEAD_FILES.filter((f) => /^[.]claude\/(?:rules|commands|agents)\/.+\.md$/.test(f)),
+  ...REPO_FILES.filter((f) => /^[.]claude\/(?:rules|commands|agents)\/.+\.md$/.test(f)),
   "docs/agents/commands.md",
   "docs/agents/gotchas.md",
   "docs/agents/orchestration.md",
@@ -100,7 +104,7 @@ describe("agent instruction files hold no history", () => {
 
   it("the plans hold no local drive path", () => {
     // Plans may cite dates and PRs; only a machine-local path is barred.
-    const plans = HEAD_FILES.filter((f) => /^docs\/plans\/.+\.md$/.test(f));
+    const plans = REPO_FILES.filter((f) => /^docs\/plans\/.+\.md$/.test(f));
     expect(plans.length, "the plans scan reads no file: did docs/plans move?").toBeGreaterThan(10);
     const hits = plans.flatMap((f) =>
       readLf(f)
@@ -176,7 +180,7 @@ function countHistory(files: readonly { file: string; text: string }[]) {
   return { counts, lab };
 }
 
-const SOURCES = HEAD_FILES.filter((f) => /^(?:src|packages\/[^/]+\/src)\/.+\.(?:ts|tsx|js|mjs)$/.test(f));
+const SOURCES = REPO_FILES.filter((f) => /^(?:src|packages\/[^/]+\/src)\/.+\.(?:ts|tsx|js|mjs)$/.test(f));
 
 describe("source comments: the history ratchet", () => {
   it("reads the core's and the packages' sources", () => {

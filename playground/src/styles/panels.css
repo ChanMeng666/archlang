@@ -88,8 +88,11 @@
 .pz-viewport {
   position: relative;
   flex: 1;
+  min-width: 0;
   min-height: 0;
-  overflow: hidden;
+  /* `clip`, not `hidden`: a hidden box still scrolls when the browser brings something in it into
+     view, and a drawing dragged aside leaves it room to. The panels over the drawing would move with it. */
+  overflow: clip;
   background-color: var(--paper);
   background-image:
     repeating-linear-gradient(0deg, var(--grid-line) 0 1px, transparent 1px 8px),
@@ -793,6 +796,11 @@
 }
 .checks-list .checks-try:hover {
   text-decoration: underline;
+}
+/* Over the drawing the list leads with one finding; this lists the rest. */
+.checks-list .checks-more {
+  color: var(--redline-ink);
+  font-weight: 600;
 }
 /* When the Lint tab reads another profile than the default checks. */
 .checks-profile {

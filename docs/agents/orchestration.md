@@ -2,7 +2,7 @@
 
 Executors read the Executor contract below. The remaining sections guide the coordinator.
 Hard rules stay in `AGENTS.md`, owner decisions in `iron-laws.md`, and the
-merge procedure and the CI job map in `commands.md`. Every session is a cloud session: lanes, setup,
+merge procedure and the CI job map in `commands.md`. Executors run in cloud sessions: lanes, setup,
 the rules no hook enforces and the owner-only list are in `cloud.md`.
 
 ## Starting and closing a task
@@ -48,10 +48,14 @@ the checkout and changed files, evidence, open decisions and which delivery step
   supplied attribution. Never merge or tag. Return files, findings, omissions, commit log and
   `git diff --stat` against the named tip, plus raw evidence: the gate's command, exit, pass/fail/skip
   counts, every FAIL and every vitest Error by name (an unhandled error can fail a run with zero
-  failed tests); `git status --short`; after a push, the check-runs on the exact head and, per
-  required check, which steps actually ran (job log or check-runs), not just the conclusion. Keep
+  failed tests); `git status --short`; after a push, the pushed head SHA, then end the turn: the
+  coordinator reads the check-runs on that head and, per required check, which steps actually ran, not
+  just the conclusion (Grok Build waits for CI once). Keep
   independent results after a failure and mark missing, pending or skipped evidence as such.
   Verification alone never edits, fixes or publishes.
+- A question is text, never a choice form (the coordinator's answer cannot reach one): write
+  `NEED-DECISION: <question>`, the options and your recommendation, then end the turn. A golden update, a wider scope
+  or a new dependency is always such a question.
 
 ## Dispatching an executor
 
@@ -83,7 +87,7 @@ the checkout and changed files, evidence, open decisions and which delivery step
 - **Settle a fact dispute with a measurement of a different shape, not agreement or a rerun**, and check the
   arithmetic of a cause a card states before building on it.
 - **A hook's block is final; say so in every brief.** Briefs forbid wrappers, other shells, env vars and
-  `#allow-local-heavy` to get past any hook (what the hook cannot see: its header), and reviewers read the
+  `#allow-local-heavy` to get past any hook (except the update command below, when the brief gives it; what the hook cannot see: its header), and reviewers read the
   executor's wrapper scripts and logs.
 - **A change that moves a boundary** (a hook, a scan or allowlist config, a merge or CI-proof script)
   puts the adversarial case table in the brief as a done-criterion: the executor runs every case through
@@ -108,19 +112,19 @@ the checkout and changed files, evidence, open decisions and which delivery step
   `test/tables/*.ts` and test helpers. `check:quick` runs only the nearest tests, so law tables and source-text
   guards (a test that reads a comment in `src/`) may first go red in CI; read that run's failures before a fix round.
 - **Snapshots and PNG goldens a drawing change moves**: the executor lists the entries and leaves them. When the
-  owner has sanctioned it for that change, the coordinator runs the scoped update (`vitest run -u` naming the
-  snapshot files, unfiltered; `UPDATE_GOLDENS=1` for `test/visual.test.ts`), reads every changed line, and commits
+  coordinator has decided it for that change, the card's session runs the scoped update
+  (under the owner's RM-D400: `vitest run -u … #allow-local-heavy RM-D400`, naming the snapshot files, unfiltered; `UPDATE_GOLDENS=1` for `test/visual.test.ts`), reads every changed line, and commits
   it separately with what moved and why.
 - **Run cards whose files are disjoint in parallel**; cards that re-pin the same goldens stay serial.
 - **Take new card and ruling ids from `origin/main`**, never from a checkout that may lag. When
-  another session is live, claim the ids in the project chat before writing them. A rebase that
+  another session is live, claim the ids with the coordinator before writing them. A rebase that
   conflicts in `cards-index.md`, `rulings-index.md` or their `.json` twins takes main's side and reruns `npm run gen:roadmap-index`.
 - **Reproduce a reporter's claim on a fresh build** of current `origin/main`, never an older `dist/`,
   which can predate the syntax the issue uses.
 - **How a day's work continues**: take the first `todo` card of the lowest open wave, honour
   `depends`, dispatch one executor on a branch from `main` with the card text plus the finding's
   section from the audit report. Merge by tier (`scripts/risk-tier.mjs`; `commands.md` § Merging a PR).
-- Give `redteam` a matching read-only checkout, full head and base SHAs, card or re-review
+- Give the reviewer (a new cloud session, or `redteam`) a matching read-only checkout, full head and base SHAs, card or re-review
   focus, diff including moved originals and available CI step evidence. Supply large diffs as
   readable files outside the checkout. The coordinator obtains git and CI data and checks
   anything still pending before merge. Select Sonnet for mechanical checks and Opus for

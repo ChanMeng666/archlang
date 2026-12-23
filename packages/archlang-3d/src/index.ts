@@ -8,6 +8,8 @@ export type { AdaptOptions, AdaptResult, Refusal, RefusalCode, Warning3D } from 
 export { ARCHLANG_3D_VERSION, buildScene3D } from "./scene3d/build.js";
 export type { BuildOptions, Storey } from "./scene3d/build.js";
 export type * from "./scene3d/types.js";
+export { meshWarnings } from "./scene3d/terrain.js";
+export type { TerrainIncomplete, TerrainTooLarge } from "./scene3d/terrain.js";
 export { GROUND_Z_DEFAULT_RULE, GROUND_Z_RULES, GROUND_Z_TERRAIN_RULE } from "./scene3d/ground.js";
 export { validateScene3D } from "./scene3d/validate.js";
 export type { ValidationIssue } from "./scene3d/validate.js";
@@ -61,6 +63,7 @@ export {
   slotColour,
   slotGroups,
   STAIR_MATERIAL,
+  TERRAIN_PART,
   STAIR_RAIL_MATERIAL,
   TRIM_MATERIAL,
   WALL_CAP_SRGB,

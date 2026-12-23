@@ -3,6 +3,9 @@
  * frontal clearance, floating wall-fixtures, and `in <room>` drift. One rule per
  * export so each is individually testable; their relative order is fixed by
  * `rules/index.ts`.
+ *
+ * The storey's step meter pays for actual wall and opening tests first. The offset hints
+ * use what remains for host and obstacle scans, ordering, room and placement checks.
  */
 
 import { isDerivedWall, wallRef } from "../../wall-ref.js";
@@ -20,15 +23,17 @@ import {
 } from "../../analyze.js";
 import { actOnQuarterTurn, type D4, inverse } from "../../algebra/d4.js";
 import type { Diagnostic } from "../../diagnostics.js";
+import { chargeSteps, elementSite } from "../../expr.js";
 import { type BBox, doorLandingRect, rectsOverlap } from "../../geometry/rect.js";
 import { wallIntrusionDepth } from "../../geometry/wall-intrusion.js";
 import { doorLeaves } from "../../geometry.js";
 import type { WallSegment } from "../../geometry.js";
 import type { RFurniture } from "../../ir.js";
-import { pointInPolygon } from "../../geometry/polygon.js";
+import { pointInPolygon, VERTEX_EPS } from "../../geometry/polygon.js";
 import { fmt2 } from "../../num-format.js";
 import { fixesFrom, fixtureRotateFix } from "../../fix-producers.js";
 import {
+  CATALOG_CATEGORIES,
   collidesInPlan,
   defaultFootprint,
   drawsAlready,
@@ -39,8 +44,22 @@ import {
   requiresWall,
 } from "../../fixtures-catalog.js";
 import type { LintContext, LintRule } from "../context.js";
-import { placementClear, WALL_COLLISION_SLACK_MM } from "../fixture-paste.js";
-import { frontGapMm, mm, shortfall } from "../measure.js";
+import { isWc } from "../clearance-measure.js";
+import {
+  chargeFixtureReads,
+  checksAppliances,
+  frontBlockers,
+  meteredFixtureCheck,
+  nearbyFurniture,
+  placementClear,
+  sameFootprint,
+  WALL_COLLISION_SLACK_MM,
+} from "../fixture-paste.js";
+import { deficitMm, frontGapMm, mm } from "../measure.js";
+
+function furnitureCollides(a: RFurniture, b: RFurniture): boolean {
+  return collidesInPlan(a.category, b.category) && rectsOverlap(rectOf(a), rectOf(b));
+}
 
 /** Furniture that overlaps another piece — a physical collision (each unordered
  *  pair reported once, in source order, against the second piece's span).
@@ -71,8 +90,7 @@ export const furnitureOverlap: LintRule = {
       for (let j = i + 1; j < furniture.length; j++) {
         const a = furniture[i]!;
         const b = furniture[j]!;
-        if (!collidesInPlan(a.category, b.category)) continue;
-        if (rectsOverlap(rectOf(a), rectOf(b))) {
+        if (furnitureCollides(a, b)) {
           const nameI = a.label ?? a.category;
           const nameJ = b.label ?? b.category;
           // A hung piece over a unit whose symbol already draws it: the plan shows two.
@@ -98,10 +116,9 @@ export const furnitureOverlap: LintRule = {
 };
 
 /**
- * A fixture's frontal activity clearance blocked by a *free-standing* piece of
- * furniture (a sofa parked in front of the stove). Conservative on purpose: it
- * ignores other plumbing/kitchen fixtures, so a compactly-packed bathroom or
- * kitchen run never trips it — only a movable object in the use-space does.
+ * A wall-backed appliance can block the front of a sink, basin or WC, and so can a sanitary
+ * fixture or worktop that leaves nobody room to get there ({@link frontBlockers}). Other fixtures
+ * retain the free-standing check.
  *
  * The message states the catalogued clearance, the depth actually left, and the
  * shortfall. Every remedy stays a **hint**: moving or shrinking the obstruction is a
@@ -117,8 +134,10 @@ export const furnClearance: LintRule = {
   layer: "validity",
   stage: "fixtures",
   codes: ["W_FURN_CLEARANCE"],
-  check({ furniture, at }: LintContext): Diagnostic[] {
+  check(ctx: LintContext): Diagnostic[] {
+    const { furniture, at } = ctx;
     const out: Diagnostic[] = [];
+    const curved = () => ctx.skip("curved-front-wall");
     for (const f of furniture) {
       const clear = frontClearanceMm(f.category);
       if (clear <= 0) continue;
@@ -127,37 +146,39 @@ export const furnClearance: LintRule = {
       // shallower one cannot silence it, and both are measured.
       if (f._clear?.front !== undefined && f._clear.front >= clear) continue;
       const zone = frontClearanceRect(f, clear);
-      for (const g of furniture) {
-        // Ignore other services fixtures — and an underlay, which you stand on rather than
-        // step round, so a rug reaching under the basin blocks nothing.
-        //
-        // An OVERHEAD piece (a hood, a wall cabinet, a mirror) is above the use-space rather
-        // than in it and should never block one either — but it needs no arm here, because
-        // every overhead family is also `requiresWall` and is already skipped one test to the
-        // left. Adding a second, currently unreachable condition would ship untested code.
-        // Revisit if an overhead family is ever NOT wall-requiring (a ceiling pendant hangs
-        // off the slab, not the fabric) — see `FixtureSpec.overhead`.
-        if (g === f || requiresWall(g.category) || isUnderlay(g.category)) continue;
-        if (rectsOverlap(zone, rectOf(g))) {
-          const fn = f.label ?? f.category;
-          const gn = g.label ?? g.category;
-          const gap = frontGapMm(rectOf(f), zone, rectOf(g), clear);
-          const short = shortfall(clear, gap);
-          out.push({
-            severity: "warning",
-            code: "W_FURN_CLEARANCE",
-            ...at(f),
-            message: `Fixture "${fn}" needs ${mm(clear)} mm of clear space in front but "${gn}" leaves ${mm(gap)} mm (${mm(short)} mm short).`,
-            hints: [
-              `Move "${gn}" ${mm(short)} mm further from the front of "${fn}".`,
-              `Or shrink "${gn}" by ${mm(short)} mm on the axis facing "${fn}".`,
-              `Or turn "${fn}" (\`rotate 0|90|180|270\`) so its front faces clear floor — its back must stay on a wall.`,
-              `Or move "${fn}" to a wall run with ${mm(clear)} mm of free floor in front of it.`,
-            ],
-          });
-          break; // one warning per fixture
+      const appliances = checksAppliances(f.category);
+      let gap = clear;
+      let gn: string | undefined;
+      const others = furniture.filter((g) => g !== f && !isUnderlay(g.category));
+      for (const g of frontBlockers(ctx, f, clear, others, curved)) {
+        const rect = rectOf(g);
+        // W_FURNITURE_OVERLAP already names this pair. Keep looking for a separate
+        // obstruction, and leave placementClear's checks on both footprints intact.
+        if (appliances && furnitureCollides(f, g)) continue;
+        const distance = frontGapMm(rectOf(f), zone, rect, clear);
+        const name = g.label ?? g.category;
+        // At equal depths choose by the printed name, independent of declaration order.
+        if (gn === undefined || distance < gap || (distance === gap && name < gn)) {
+          gap = distance;
+          gn = name;
         }
+        if (!appliances) break; // Preserve the first match for other categories.
       }
+      if (gn === undefined) continue;
+      const fn = f.label ?? f.category;
+      const { required, available, short } = deficitMm(clear, gap);
+      out.push({
+        severity: "warning",
+        code: "W_FURN_CLEARANCE",
+        ...at(f),
+        message: `Fixture "${fn}" needs ${required} mm of clear space in front but "${gn}" leaves ${available} mm (${short} mm short).`,
+        hints: [
+          `Move "${gn}" ${short} mm further from the front of "${fn}".`,
+          `Or shrink "${gn}" by ${short} mm on the axis facing "${fn}".`,
+          `Or turn "${fn}" (\`rotate 0|90|180|270\`) so its front faces clear floor — its back must stay on a wall.`,
+          `Or move "${fn}" to a wall run with ${required} mm of free floor in front of it.`,
+        ],
+      });
     }
     return out;
   },
@@ -360,17 +381,20 @@ export const furnitureWallCollision: LintRule = {
   layer: "validity",
   stage: "fixtures",
   codes: ["W_FURNITURE_WALL_COLLISION"],
-  check(ctx: LintContext): Diagnostic[] {
+  check: meteredFixtureCheck("wall collisions", (ctx, offer) => {
     const { furniture, wallSegs, wallOpenings, at } = ctx;
     const out: Diagnostic[] = [];
+    const search = offsetSearch(ctx);
     for (const f of furniture) {
+      elementSite(f);
+      chargeSteps(1);
       const fr = rectOf(f);
       // The FIRST segment it intrudes past the slack, in segment order — the same wall the
       // `.some()` this replaced stopped at, now kept so the message can name it.
       let hit: WallSegment | undefined;
       let depth = 0;
       for (const s of wallSegs) {
-        const d = wallIntrusionDepth(fr, s, wallOpenings);
+        const d = wallIntrusionDepth(fr, s, wallOpenings, chargeSteps);
         if (d > WALL_COLLISION_SLACK_MM) {
           hit = s;
           depth = d;
@@ -378,6 +402,7 @@ export const furnitureWallCollision: LintRule = {
         }
       }
       if (hit) {
+        const wall = hit;
         const name = f.label ?? f.category;
         const where = axisLine(hit);
         // The wall is named by its kind and the line it runs on, never its id: a consumer may
@@ -387,13 +412,63 @@ export const furnitureWallCollision: LintRule = {
           code: "W_FURNITURE_WALL_COLLISION",
           ...at(f),
           message: `Furniture "${name}" penetrates ${where ? "the" : /^[aeiou]/i.test(hit.category) ? "an" : "a"} ${hit.category} wall${where} — ${mm(depth)} mm into its ${mm(hit.thickness)} mm thickness.`,
-          hints: [collisionHint(f, fr, hit, ctx)],
+          hints: offer(
+            "Move or resize it so it clears the wall.",
+            (generic) => collisionHint(f, fr, wall, ctx, search, generic),
+            () => moveHint(ctx, wall),
+          ),
         });
       }
     }
     return out;
-  },
+  }),
 };
+
+/** No front crosses farther than the catalogue's deepest one. WC and hob side strips
+ *  use the active profile instead. A hob drawn into a piece lies inside its footprint. */
+const MAX_FRONT = Math.max(...CATALOG_CATEGORIES.map(frontClearanceMm));
+
+/** Build the index once, only for a storey with an offset search. */
+function offsetSearch(ctx: LintContext) {
+  let index: ReturnType<typeof nearbyFurniture> | undefined;
+  const nearby: ReturnType<typeof nearbyFurniture> = (box) => {
+    index ??= nearbyFurniture(ctx.furniture);
+    return index(box);
+  };
+  const wc = ctx.rules.wcSideClearanceMm ?? 0;
+  const pad = Math.max(MAX_FRONT, wc, ctx.rules.hobLandingMm ?? 0) + VERTEX_EPS;
+  const clear = (moved: BBox, f: RFurniture): boolean => {
+    const { x, y, w, h } = moved;
+    const box = { minX: x - pad, minY: y - pad, maxX: x + w + pad, maxY: y + h + pad };
+    const direct = nearby(box);
+    // A piece touched by the move may depend on a second piece: the other half
+    // of a blocked front, or the next obstacle beside a standing pan. Include
+    // those too. Neither of these measurements depends on a third piece.
+    chargeSteps(direct.length);
+    for (const g of direct) {
+      if (g === f) continue;
+      const r = rectOf(g);
+      if (rectsOverlap(moved, r)) return false;
+      const reach = Math.max(frontClearanceMm(g.category), isWc(g.category) ? wc : 0);
+      if (!reach) continue;
+      box.minX = Math.min(box.minX, r.x - reach - VERTEX_EPS);
+      box.minY = Math.min(box.minY, r.y - reach - VERTEX_EPS);
+      box.maxX = Math.max(box.maxX, r.x + r.w + reach + VERTEX_EPS);
+      box.maxY = Math.max(box.maxY, r.y + r.h + reach + VERTEX_EPS);
+    }
+    const furniture = nearby(box);
+    return placementClear({ ...ctx, furniture, payPlacement: chargeSteps }, moved, f.category, f.rotate ?? 0, f);
+  };
+  return { nearby, clear, last: undefined as { host: WallSegment; piece: RFurniture; hint: string } | undefined };
+}
+
+/** A derived wall has no id an `against wall` clause can name (ADR 0028 §3). */
+function moveHint(ctx: LintContext, hit: WallSegment): string {
+  chargeSteps(2 * ctx.ir.walls.length);
+  return isDerivedWall(ctx.ir.walls, hit)
+    ? `Move or resize it so it clears ${wallRef(ctx.ir.walls, hit)} — against its face, not through it — or place it with \`in <room> anchor <edge> flush\`.`
+    : `Move or resize it so it clears ${wallRef(ctx.ir.walls, hit)} — against its face, not through it — or place it with \`against wall <id>\` (whose \`offset\` is the distance along the wall to the piece's CENTRE) or \`in <room> anchor <edge> flush\`.`;
+}
 
 /** ` at x 4000` / ` at y 3000` for a straight axis-aligned segment, else nothing. */
 function axisLine(s: WallSegment): string {
@@ -424,14 +499,18 @@ function axisLine(s: WallSegment): string {
  * passes wins (the lower on a tie); when none does, the hint says so instead of quoting a
  * number that would trade this warning for another one.
  */
-function collisionHint(f: RFurniture, fr: BBox, hit: WallSegment, ctx: LintContext): string {
+function collisionHint(
+  f: RFurniture,
+  fr: BBox,
+  hit: WallSegment,
+  ctx: LintContext,
+  search: ReturnType<typeof offsetSearch>,
+  generic: string,
+): string {
   const { wallSegs, roomRects } = ctx;
-  // A derived wall has no id `against wall` could name (ADR 0028 §3): offer the room anchor only.
-  const generic = isDerivedWall(ctx.ir.walls, hit)
-    ? `Move or resize it so it clears ${wallRef(ctx.ir.walls, hit)} — against its face, not through it — or place it with \`in <room> anchor <edge> flush\`.`
-    : `Move or resize it so it clears ${wallRef(ctx.ir.walls, hit)} — against its face, not through it — or place it with \`against wall <id>\` (whose \`offset\` is the distance along the wall to the piece's CENTRE) or \`in <room> anchor <edge> flush\`.`;
   const ag = f._authored;
   if (ag?.mode !== "against") return generic;
+  chargeSteps(wallSegs.length + ctx.ir.walls.length);
   const hosts = wallSegs.filter((s) => s.wallId === ag.wall || s.category === ag.wall);
   const wallIds = new Set(hosts.map((s) => s.wallId));
   if (wallIds.size !== 1) return generic;
@@ -458,8 +537,24 @@ function collisionHint(f: RFurniture, fr: BBox, hit: WallSegment, ctx: LintConte
   // A wall that runs ALONG the host is a depth problem: no `offset` can clear it.
   if (hd !== null && Math.abs(hd.x * d.x + hd.y * d.y) > 1 - 1e-9)
     return `${run}, which runs along it: reduce the piece's depth.`;
+  // Repeated placements in a loop can put identical pieces on top of each other.
+  // Excluding either leaves the same obstacles, front spans and WC depths (ties
+  // included). Only reuse the last answer, after verifying this piece's host too.
+  const last = search.last;
+  if (last?.host === host) {
+    const g = last.piece;
+    if (
+      sameFootprint(fr, rectOf(g)) &&
+      f.rotate === g.rotate &&
+      f.category === g.category &&
+      f._mirror === g._mirror &&
+      f.room === g.room
+    )
+      return last.hint;
+  }
   const nlo = Math.min(...corners.map(across));
   const nhi = Math.max(...corners.map(across));
+  chargeSteps(wallSegs.length + ctx.openings.length + 3 * ctx.doors.length);
   const raw: number[] = [Math.ceil(half), Math.floor(len - half)];
   for (const s of wallSegs) {
     const sd = s.arc ? null : unitOf(s);
@@ -474,7 +569,19 @@ function collisionHint(f: RFurniture, fr: BBox, hit: WallSegment, ctx: LintConte
   // Other obstacles in the strip: the piece just clear of each, either side. Their rects are
   // the other furniture, each door's and cased opening's doorway landing, and the box round each
   // door's swing.
-  const obstacles: BBox[] = ctx.furniture.filter((o) => o !== f).map((o) => rectOf(o));
+  // Only obstacles meeting the swept strip can supply an in-run offset. Leave a
+  // millimetre for floor/ceil at either end. A nearly axial host keeps the full scan.
+  const pieces =
+    d.x === 0 || d.y === 0
+      ? search.nearby({
+          minX: (d.x === 0 ? fr.x : Math.min(host.a.x, host.b.x)) - 1,
+          maxX: (d.x === 0 ? fr.x + fr.w : Math.max(host.a.x, host.b.x)) + 1,
+          minY: (d.y === 0 ? fr.y : Math.min(host.a.y, host.b.y)) - 1,
+          maxY: (d.y === 0 ? fr.y + fr.h : Math.max(host.a.y, host.b.y)) + 1,
+        })
+      : ctx.furniture;
+  chargeSteps(pieces.length);
+  const obstacles: BBox[] = pieces.filter((o) => o !== f).map((o) => rectOf(o));
   for (const o of ctx.openings) {
     const landing = doorLandingRect(o, ctx.rules.doorwayLandingMm);
     if (landing) obstacles.push(landing);
@@ -487,6 +594,7 @@ function collisionHint(f: RFurniture, fr: BBox, hit: WallSegment, ctx: LintConte
       obstacles.push({ x: sw.hinge.x - r, y: sw.hinge.y - r, w: 2 * r, h: 2 * r });
     }
   }
+  chargeSteps(obstacles.length);
   for (const o of obstacles) {
     const oc = [
       { x: o.x, y: o.y },
@@ -496,16 +604,28 @@ function collisionHint(f: RFurniture, fr: BBox, hit: WallSegment, ctx: LintConte
     raw.push(Math.floor(Math.min(...oc.map(along)) - half), Math.ceil(Math.max(...oc.map(along)) + half));
   }
   const clear = (o: number): boolean => {
+    chargeSteps(1);
     if (o - half < 0 || o + half > len) return false;
     const shift = o - centre;
     const moved = { x: fr.x + d.x * shift, y: fr.y + d.y * shift, w: fr.w, h: fr.h };
-    if (room !== undefined && !rectInRoomBox(moved, room)) return false;
-    return placementClear(ctx, moved, f.category, f.rotate ?? 0, f);
+    if (room !== undefined) {
+      chargeSteps(room.poly?.length ?? 4);
+      if (!rectInRoomBox(moved, room)) return false;
+    }
+    return search.clear(moved, f);
   };
-  const valid = [...new Set(raw)].filter(clear).sort((a, b) => Math.abs(a - centre) - Math.abs(b - centre) || a - b);
-  if (valid.length > 0) return `${run}. \`offset ${mm(valid[0]!)}\` clears it.`;
+  chargeSteps(raw.length);
+  const offsets = [...new Set(raw)];
+  chargeFixtureReads(offsets.length * Math.ceil(Math.log2(offsets.length)));
+  offsets.sort((a, b) => Math.abs(a - centre) - Math.abs(b - centre) || a - b);
+  const valid = offsets.find(clear);
   const where = f.room !== undefined ? ` inside "${f.room}"` : "";
-  return `${run}, and no position along "${host.wallId}"${where} clears every wall: move it to another wall or shorten it.`;
+  const hint =
+    valid !== undefined
+      ? `${run}. \`offset ${mm(valid)}\` clears it.`
+      : `${run}, and no position along "${host.wallId}"${where} clears every wall: move it to another wall or shorten it.`;
+  search.last = { host, piece: f, hint };
+  return hint;
 }
 
 /** A straight segment's unit direction, or `null` for an arc or a degenerate segment. */

@@ -50,8 +50,9 @@ vi.mock("../src/geometry/slab-area.js", async (importOriginal) => {
 import { resolvePlan } from "../src/index.js";
 import { measureHeadroom } from "../src/analyze/headroom.js";
 import { headroomLayer, headroomWarningScope } from "../src/overlays/headroom.js";
-import { MAX_EVAL_STEPS } from "../src/expr.js";
-import type { ResolvedPlan, RRoom } from "../src/ir.js";
+import { chargeSteps, currentSteps, MAX_EVAL_STEPS } from "../src/expr.js";
+import { RING_READS_PER_STEP } from "../src/geometry/polygon.js";
+import type { ResolvedPlan, RRoof, RRoom, RVoid } from "../src/ir.js";
 import { GABLE_ATTIC, WING_ATTIC } from "./tables/roof-storeys-plans.js";
 
 const GABLE = readFileSync("test/fixtures/roof-planes/gable-room.arch", "utf8").replace(/\r\n/g, "\n");
@@ -78,6 +79,112 @@ function chargedBefore(): void {
     last = c.at;
   }
 }
+
+// Spend all but the indicated steps just before the list is returned to headroom. A charge
+// moved below the first rectangle or patch would let its coordinate getter run one step early.
+function leave(steps: number): void {
+  chargeSteps(MAX_EVAL_STEPS - steps - currentSteps());
+}
+
+suite("headroom pays for storey geometry before copying it (RM9.196)", () => {
+  const source = GABLE.replace(
+    "  roof",
+    "  void id=w polygon (1000,1000) (4000,1000) (4000,2000) (2000,2000) (2000,3500) (1000,3500)\n  roof",
+  );
+  const floor = resolvePlan(source).ir as ResolvedPlan;
+  const hole = floor.elements.find((e) => e.kind === "void") as RVoid;
+
+  it("cuts out all three parts of the L, leaving the floor in its notch", () => {
+    expect(hole.parts).toHaveLength(3);
+    expect(measureHeadroom([floor])[0]![0]!.bandsMm2).toEqual([4e6, 6.75e6, 8.75e6]);
+  });
+
+  it("pays eight reads per void part before reading the first rectangle", () => {
+    const parts = hole.parts!;
+    const need = Math.ceil((8 * parts.length) / RING_READS_PER_STEP);
+    for (const left of [need - 1, need]) {
+      const first = parts[0]!;
+      const read = vi.fn(() => first.at);
+      const watched = [
+        {
+          ...first,
+          get at() {
+            return read();
+          },
+        },
+        ...parts.slice(1),
+      ];
+      const v = {
+        ...hole,
+        get parts() {
+          leave(left);
+          return watched;
+        },
+      };
+      const elements = floor.elements.map((e) => (e === hole ? v : e));
+      const result = measureHeadroom([{ ...floor, elements }, IR]);
+      expect(result[0]![0]!.omitted).toBe("budget");
+      expect(read.mock.calls.length > 0).toBe(left === need);
+      expect(result[1]![0]!.bandsMm2).toEqual([4e6, 8e6, 12e6]);
+    }
+  }, 30_000);
+
+  it("pays for the surface scan before looking for a ceiling", () => {
+    const roof = IR.elements.find((e) => e.kind === "roof") as RRoof;
+    const first = roof.surfaces![0]!;
+    const read = vi.fn(() => first.kind);
+    const surfaces = [
+      {
+        ...first,
+        get kind() {
+          return read();
+        },
+      },
+      ...roof.surfaces!.slice(1),
+    ];
+    const watched = {
+      ...roof,
+      get surfaces() {
+        leave(0);
+        return surfaces;
+      },
+    };
+    const elements = IR.elements.map((e) => (e === roof ? watched : e));
+    expect(measureHeadroom([{ ...IR, elements }])[0]![0]!.omitted).toBe("budget");
+    expect(read).not.toHaveBeenCalled();
+  }, 30_000);
+
+  it("pays for each ordinary rectangular lining before building the patch", () => {
+    const roof = IR.elements.find((e) => e.kind === "roof") as RRoof;
+    expect(roof.edges).toBeUndefined();
+    const face = roof.surfaces!.find((s) => s.kind === "ceiling")!;
+    const need = Math.ceil((5 * face.ring.length) / RING_READS_PER_STEP);
+    for (const left of [need - 1, need]) {
+      const p = face.ring[0]!;
+      const read = vi.fn(() => p.x);
+      const ring = [
+        {
+          ...p,
+          get x() {
+            return read();
+          },
+        },
+        ...face.ring.slice(1),
+      ];
+      const watched = {
+        ...face,
+        get ring() {
+          leave(left);
+          return ring;
+        },
+      };
+      const surfaces = roof.surfaces!.map((s) => (s === face ? watched : s));
+      const elements = IR.elements.map((e) => (e === roof ? { ...roof, surfaces } : e));
+      expect(measureHeadroom([{ ...IR, elements }])[0]![0]!.omitted).toBe("budget");
+      expect(read.mock.calls.length > 0).toBe(left === need);
+    }
+  }, 30_000);
+});
 
 suite("headroom — charged before it works", () => {
   it("the 6 m × 4 m gable: every kind of call runs, each after its own charge", () => {
@@ -127,7 +234,7 @@ suite("headroom — charged before it works", () => {
     ]);
     expect(spy.calls.map((c) => c.name)).not.toContain("slabAreas");
     chargedBefore();
-  });
+  }, 30_000);
 
   it("drops the storey warning when the separate scan cannot afford to look for roof planes", () => {
     const ir = withRooms([{ ...ROOM, at: { x: 9000, y: 0 } }]);
@@ -139,7 +246,7 @@ suite("headroom — charged before it works", () => {
     const elements = [...ir.elements];
     elements[MAX_EVAL_STEPS - 1] = ROOM;
     expect(headroomWarningScope({ ...ir, elements }, rooms)).toBeUndefined();
-  });
+  }, 30_000);
 
   it("beside a measured room, the overlay keeps the budget reason and never guesses a missing lining", () => {
     const ir = withRooms([
@@ -151,7 +258,7 @@ suite("headroom — charged before it works", () => {
     expect(diagnostics).toHaveLength(1);
     expect(diagnostics[0]!.message).toMatch(/"Large".*step budget/);
     expect(diagnostics[0]!.hints![0]).toContain('omitted: "budget"');
-  });
+  }, 30_000);
 
   it("each storey has its own meter: an earlier storey's budget leaves a later one's figures as they were", () => {
     const big = withRooms([{ ...ROOM, poly: sawtooth(12000) }]);

@@ -56,8 +56,8 @@ const BASELINE: [string, string][] = [
   ["examples/gallery-l.arch", "278e66da76b201d7d6cb072d05379a6266028332378676538ac8b5efcf8ac33e"],
   ["examples/garden-house.arch", "0731eb94199e4e0e63ddc14fa09135a738932ecb58ee04eab74aa8742321307f"], // RM9.299: dryer, fridge redrawn (was a22be6d9) — lint work on the new marks 14605 → 14614. RM9.299: the bicycle redrawn (was 1bef36de)
   // RM9.299: fridge redrawn (was 3ce7c1a5) — lint work on the new marks 3152 → 3121
-  ["examples/garden-loft.arch", "75cb61ec8ccb99fcee73cc2a908e21ea3a532da55cb0c71fad1602e35636a277"],
-  ["examples/hexagon-pavilion.arch", "848edfc64561d381c09b55610c0fcb8a2dd658c7957def23d9e9fc3c4b5fdecd"],
+  ["examples/garden-loft.arch", "9461420385447560e8020396b6ea7686e2137a0ff077a3f5bb724a23127031b7"], // RM9.438: example source edited (was 75cb61ec)
+  ["examples/hexagon-pavilion.arch", "cacc16dadef2666396e5be2f2cdba66865933e333f31bed3e988606a681d0d21"], // RM9.367: remove duplicate φ6000 (was 848edfc6)
   // RM9.299: dishwasher, dryer, fridge redrawn (was a1c3842c) — lint work on the new marks 14239 → 14231
   ["examples/hillside-villa.arch", "742778c46e1ef39e9670da5b7626074f95f93668d9ad9f0fe27dcc78c91691e2"],
   ["examples/imports.arch", "0d6e470b94e921870ed529f3d190cd6f50a1e235f07fe9d0a039ec8930e4149c"],
@@ -65,8 +65,8 @@ const BASELINE: [string, string][] = [
   // RM9.299: fridge redrawn (was 1fd90218) — lint work on the new marks 2103 → 2139
   ["examples/laneway-house.arch", "a726597b1d5d5c3f423721eed1774ce057cf0ce83539aacf8d451ab9db05ba79"],
   // RM9.299: fridge redrawn (was 88d30042) — lint work on the new marks 7431 → 7541
-  ["examples/library.arch", "2023cea31a015206d9214298c58de384bf3a07a46d3b51df5377341d6a55d969"],
-  ["examples/materials.arch", "e75f66bf5c215f947cac6d13b562d2a6477212fada4ff81b485a013b1ed43385"], // RM9.424: the corner of two walls is mitred (was 22684d75)
+  ["examples/library.arch", "e038f310de5f795aff079cf8f9c4d78e63ab0de2f2cec20e7871047b6538cab2"], // RM9.367: remove duplicate R8000 and φ16000 (was 2023cea3)
+  ["examples/materials.arch", "22684d75b139e909c192622b28ccecf154598fddfd211d6f561535a717e315b8"],
   ["examples/museum-wing.arch", "d1f084134b53bcaf8485d2786c13fa7e3cd5d4fce307b339c580ba8a480a48c8"],
   ["examples/museum-wings.arch", "398434401fb5c4986ab1ebc4c1f2aa872b1f675f739116aba83ec812ee02002b"],
   ["examples/museum.arch", "570fba947b55a58b58028f19d357a2c68d15268ac471e5a6d5c25dc06e300f73"],
@@ -85,7 +85,7 @@ const BASELINE: [string, string][] = [
   ["examples/terrace-row.arch", "756ab4e13e4cf680d06dcd4d91e809c5e8efa4da021e53652d4fe35938c99e1b"],
   ["examples/themed.arch", "de96a131cac1e48f114354b8dcf0a3be336e94bab4dc27f200ac4a96edf70482"],
   // RM9.299: fridge redrawn (was 9e7f91ae) — lint work on the new marks 570 → 585
-  ["examples/tiny-house.arch", "5ae03abde977ed0ba3acf34b5b43d8ba985c9187bc3283d12bbae99922b4a49a"],
+  ["examples/tiny-house.arch", "ba0da5264a38da57b0015f4d0172d3475157043728fb8360bc84eb091b0a805f"], // RM9.438: example source edited (was 5ae03abd)
   // RM9.299: fridge redrawn (was 583b5f6a) — lint work on the new marks 5233 → 5213
   ["examples/townhouse.arch", "b76b23020c1ca72da00b850acafbd402b27b0cbc88a2f405db226ca2cf5fce66"],
   ["examples/transit-hall.arch", "61aab48d98f8ce760c76e56cbee120dd8a54bc6081627ae495d200320dccf0de"],
@@ -93,10 +93,11 @@ const BASELINE: [string, string][] = [
   // RM9.299: fridge redrawn (was 3de41e72) — lint work on the new marks 2690 → 2708
   ["examples/two-bed.arch", "e0ab97d3030f9eaf939b5bfb5f62ed7dd63cfa96a45d900c48b9bc08b80c0aa4"],
   // RM9.299: fridge redrawn (was 6a0a81f6) — lint work on the new marks 4091 → 4110
-  ["examples/two-storey.arch", "9b6166341a7fce71aa026f1a61eede07609c9928524231de4a10f9eddc3b304c"],
+  ["examples/two-storey.arch", "724cc795e8cea19bc10eff0e37609eafe8100319300cdab57419c3903bc51caa"], // RM9.438: example source edited (was 9b616634)
   ["inline:gable-attic", "1bd6df5d3c2f9eb2215561eafcdcb683091a04c822f284e1305d5cfa668ca11f"],
   // RM9.208: the roof conflict check reads both roofs of the wing (was 7c1a0e73) — lint work 955 → 1041, no drawn byte moved. Owner ruling RM-D361.
-  ["inline:wing-attic", "3ab8bdbe44637df726541539a8988405e3c729e995f748ba9897dc5493876721"],
+  // RM9.314: the opening-head check joins the wing's roof to the main roof (was 3ab8bdbe) — lint work 1041 → 1307, no drawn byte, fact or warning moved. Owner ruling RM-D343.
+  ["inline:wing-attic", "55d77ca2fdfa5f24354726485a41bca96e6e7471a0e4ff5d7d81f6023e981274"],
   ["inline:section-attic", "46da5eaaf750b3ae8647c20dece00904e44efb702974ba5c6201338b712c9bdb"],
   ["inline:low-attic", "f60d68e306cd4e5a0fa614fc888a6375ced2006686303c04144bdbb0d04ab4d3"],
   ["inline:two-own-roofs", "6d6b27a3e3861c6ee7b760a50aaaf644f0c9fd0dab6169f6e03ec7c6077c8a3d"],

@@ -7,7 +7,8 @@
  * rectangle it is made of), on `A-FLOR-OVHD`.
  *
  * Step meter (`MAX_EVAL_STEPS`, `src/expr.ts`): a polygon void's grid cells are charged before
- * they are allocated, for the corner sort and per slab cut (`piecesOfRing`).
+ * they are allocated, for the corner sort and per slab cut (`piecesOfRing`). Both forms pay
+ * for scanning the rail list, and a polygon pays for sorting its edge numbers.
  *
  * ## Three decisions worth stating, because each one could have gone the other way
  *
@@ -268,10 +269,9 @@ export const voidEl: ElementDef = {
         if (ctx.isType("comma")) ctx.next();
       }
       if (words.length === 0) {
-        failExpected(ctx, `A \`rail\` clause needs at least one edge (${RAIL_EDGES.join("|")}, or an edge number)`, [
-          ...RAIL_EDGES,
-          TOKEN_TEXT.number,
-        ]);
+        const msg = `A \`rail\` clause needs at least one edge (${RAIL_EDGES.join("|")}, or an edge number)`;
+        if (ctx.peek().line !== railKw.line) ctx.failAt(msg, { start: railKw.start, end: railKw.end });
+        failExpected(ctx, msg, [...RAIL_EDGES, TOKEN_TEXT.number]);
       }
       node.rail = words;
       node.railSpan = { start: railKw.start, end: ctx.peek(-1).end };
@@ -283,6 +283,8 @@ export const voidEl: ElementDef = {
 
   resolve(node, ctx: ResolveCtx): RVoid {
     const n = node as VoidNode;
+    // Each instance scans the written list before deduplication. Only ring numbers are sorted.
+    if (n.rail) chargeSteps(n.rail.length);
     const id = ctx.id;
     const railDiag = (message: string): void =>
       ctx.diag({ severity: "error", message, code: "E_VOID_RAIL", span: n.railSpan ?? n.span });
@@ -333,7 +335,11 @@ export const voidEl: ElementDef = {
           );
         } else if (n.rail.includes("none")) out.railEdges = [];
         else if (n.rail.includes("all")) out.railEdges = ring.map((_, i) => i);
-        else out.railEdges = [...new Set(nums)].sort((x, y) => x - y);
+        else {
+          const edges = new Set(nums);
+          chargeSteps(sortSteps(edges.size));
+          out.railEdges = [...edges].sort((x, y) => x - y);
+        }
       }
       return out;
     }

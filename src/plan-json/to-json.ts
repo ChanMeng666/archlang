@@ -362,6 +362,7 @@ export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carr
       ...(o.poly ? { polygon: o.poly.map((pt) => ({ x: pt.x, y: pt.y })) } : {}),
       ...(o.label !== undefined ? { label: o.label } : {}),
       ...(o.rail !== undefined && !o.railDerived ? { rail: [...o.rail] } : {}),
+      ...(o.steps ? { steps: { ...o.steps } } : {}),
       ...mark(o),
     }));
 
@@ -510,7 +511,14 @@ export interface PlanJsonDropped {
  * The kinds whose resolved element says whether its id was written (`_idAuthored`), which the
  * document cannot: every row's id is written back as `id=…` (the `auto id` row).
  */
-const ID_AUTHORED_KINDS: ReadonlySet<string> = /* @__PURE__ */ new Set(["wall", "room", "door", "window", "furniture"]);
+const ID_AUTHORED_KINDS: ReadonlySet<string> = /* @__PURE__ */ new Set([
+  "wall",
+  "room",
+  "door",
+  "window",
+  "opening",
+  "furniture",
+]);
 
 /** What one storey holds and its document cannot carry. `level` is absent on a single-storey plan. */
 function droppedFromStorey(

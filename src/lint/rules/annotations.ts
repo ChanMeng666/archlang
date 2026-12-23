@@ -441,10 +441,11 @@ export const annotationOverlap: LintRule = {
         }
         continue;
       }
-      if (n.elementKind === "outdoor" && n.prim.t === "text") {
+      if (n.elementKind === "outdoor" && n.layer === "labels" && n.prim.t === "text") {
         const el = groundById.get(n.elementId);
         if (!el) continue;
-        // `outdoor.render` draws the name first, then the area figure, and only for a labelled surface.
+        // `outdoor.render` draws the name first, then the area figure, and only for a labelled surface; the `DN` of
+        // its steps is a symbol's word, on another pass.
         const isName = !groundNamed.has(el);
         groundNamed.add(el);
         groundTexts.push({
@@ -1278,8 +1279,7 @@ const symbolWithId = (el: ResolvedElement): string =>
 
 /**
  * A ground surface for a hint (SR7.71): the deck "Terrace", by its kind and the label it prints.
- * No id: resolve marks an authored id only on rooms, pieces, doors and windows ({@link idAuthored}),
- * and an assigned one is no handle to edit by.
+ * No id: an assigned one is no handle to edit by ({@link idAuthored}), and the label names the surface.
  */
 const groundWord = (g: ROutdoor): string => `the ${g.surface} "${g.label}"`;
 

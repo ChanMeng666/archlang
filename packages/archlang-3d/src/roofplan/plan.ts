@@ -36,6 +36,10 @@
  * top keeps its full price on top of the proof. {@link CountShares} says how much of the sum two kinds of input make.
  * The sheet reserves each label search from the remainder, including any second pass (draw.ts).
  *
+ * A wall dormer's plane (`RoofPlane.dormer`) is one of its roof's: they share edges and are not compared. The valley
+ * and the sides they share are drawn once. The main plane's declared line runs on under a dormer, so on a roof that
+ * has one the line is taken only where it lies in the plane's own ring, one more segment test a plane.
+ *
  * Every length is whole micrometres on the Scene3D's axes; heights are on its z (above the lowest storey's floor;
  * ±0 is the drawing's). A position comes from the shape (an edge's stretch, a declared line), never from a box.
  */
@@ -66,6 +70,11 @@ import {
  * absorbs height rounding. It must not create a visible strip along a common line of equality.
  */
 export const HIDE_UM = 1;
+/**
+ * Two roofs the core joins share their seams, whose corners each round to a micrometre on their own: on a turned house
+ * the edge of one runs up to that far inside the other, all along the seam. No deeper than this is no overlap, µm.
+ */
+const SEAM_UM = 2;
 
 /** One last digit of a printed level, in µm. */
 const LEVEL_STEP_UM = 1000;
@@ -88,8 +97,8 @@ export interface WallRef {
   id: string;
 }
 
-/** What a visible stretch of a roof plane's edge is (§ 4): its outline (`eave`, `verge`, `high`, `wall`) or a ridge or hip. */
-export type RoofLineKind = "eave" | "verge" | "high" | "wall" | "ridge" | "hip";
+/** What a visible stretch of a roof plane's edge is (§ 4): its outline (`eave`, `verge`, `high`, `wall`), a ridge or hip, or a valley between two roofs. */
+export type RoofLineKind = "eave" | "verge" | "high" | "wall" | "ridge" | "hip" | "valley";
 
 /** A visible stretch of a declared plane's edge (edge `edge` of plane `plane`), with its height at each end. */
 export interface RoofLine {
@@ -588,6 +597,7 @@ function looksOf(
     looks += segmentCost(n) + n + n * earlier;
     // The fallback: each candidate's edges, and the line where each candidate passes up through it, each against its
     // ring and against every other candidate; the ring's box once.
+    if (hasDormer(roof)) looks += sharedCost(n);
     const compared = (by: readonly number[]): number => {
       const lengths = by.map((j) => ringLength(hiders[j] as Hider));
       const cost = sum(lengths.map(sharedCost));
@@ -695,13 +705,14 @@ interface Along {
  * The stretches of `a`→`b` strictly inside `h` (its rings a polygon with holes, outer first), and those that run
  * along one of its edges, each with the side of `a`→`b` that `h` lies on.
  */
-function against(a: Pt, b: Pt, h: Hider): { inside: Span[]; along: Along[] } {
+function against(a: Pt, b: Pt, h: Hider, seams?: boolean): { inside: Span[]; along: Along[]; deep: Span[] } {
   const ts =
     h.rings.length === 1
       ? cutsOf(a, b, h.rings[0] as Pt[])
       : [...new Set(h.rings.flatMap((r) => cutsOf(a, b, r)))].sort((x, y) => x - y);
   const inside: Span[] = [];
   const along: Along[] = [];
+  const deep: Span[] = [];
   const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
   for (let k = 0; k + 1 < ts.length; k++) {
     const [t0, t1] = [ts[k] as number, ts[k + 1] as number];
@@ -727,10 +738,27 @@ function against(a: Pt, b: Pt, h: Hider): { inside: Span[]; along: Along[] } {
       const last = inside[inside.length - 1];
       if (last && last[1] === t0) last[1] = t1;
       else inside.push([t0, t1]);
+      if (!seams || !h.rings.some((r) => nearRing(r, x, y))) deep.push([t0, t1]);
     }
   }
-  return { inside, along };
+  return { inside, along, deep };
 }
+
+/** The stretches of `a`→`b` neither inside `h` nor along one of its edges. */
+function outsideOf(a: Pt, b: Pt, h: Hider): Span[] {
+  const { inside, along } = against(a, b, h);
+  return rest(unionOf([...inside, ...along.map((x) => x.span)]), 0);
+}
+
+/** Whether a point lies within {@link SEAM_UM} of a ring's edges. */
+const nearRing = (ring: readonly Pt[], x: number, y: number): boolean =>
+  ring.some(([px, py], i) => {
+    const [qx, qy] = ring[(i + 1) % ring.length] as Pt;
+    const [ex, ey] = [qx - px, qy - py];
+    const t = Math.max(0, Math.min(1, ((x - px) * ex + (y - py) * ey) / (ex * ex + ey * ey || 1)));
+    const [ox, oy] = [x - px - t * ex, y - py - t * ey];
+    return ox * ox + oy * oy <= SEAM_UM * SEAM_UM;
+  });
 
 /** Where along `a`→`b` the value going from `f0` (at `a`) to `f1` (at `b`) is above 0: one stretch or none. */
 function positiveSpan(f0: number, f1: number): Span | undefined {
@@ -878,12 +906,18 @@ function look(
   self: Hider,
   side: -1 | 0 | 1,
   by: readonly Hider[],
-  { skip, roofCover, equalEdges }: { skip?: Hider; roofCover?: Span[]; equalEdges?: Set<Hider> } = {},
+  {
+    skip,
+    roofCover,
+    equalEdges,
+    joinedTo,
+  }: { skip?: Hider; roofCover?: Span[]; equalEdges?: Set<Hider>; joinedTo?: ReadonlySet<number> } = {},
 ): Looked {
   const r: Looked = { drawn: [], seen: [], hit: [], over: [], under: [] };
   for (const h of by) {
     if (h === skip) continue;
-    const { inside, along } = against(a, b, h);
+    const seams = joinedTo?.has(h.roof as number) === true;
+    const { inside, along, deep } = against(a, b, h, seams);
     // For an exterior parapet the building ends at the inside face. Reuse
     // the already charged ring cuts, independent of height and ink ownership.
     if (roofCover) {
@@ -902,13 +936,14 @@ function look(
       !self.wall &&
       ((Math.abs(da) <= HIDE_UM && db > HIDE_UM) || (Math.abs(db) <= HIDE_UM && da > HIDE_UM)) &&
       !sameSurface(self, h);
-    const under = meet(inside, fromTie ? [0, 1] : positiveSpan(da - HIDE_UM, db - HIDE_UM), covered);
+    const higher: Span | undefined = fromTie ? [0, 1] : positiveSpan(da - HIDE_UM, db - HIDE_UM);
+    meet(inside, higher, covered);
     // Whether `h` stands above this line, or under it, where both cover the plan: `h` is added once, here.
-    let isUnder = under;
-    let isOver = meet(inside, lowerSpan(a, b, za, zb, h.height, HIDE_UM), []);
+    let isUnder = meet(deep, higher, []);
+    let isOver = meet(deep, lowerSpan(a, b, za, zb, h.height, HIDE_UM), []);
     for (const { span, solid } of along) {
       // Both insides on one side: the two cover the plan together beside it, so which stands higher there counts.
-      const both = side !== 0 && solid === side;
+      const both = side !== 0 && solid === side && !(seams && (span[1] - span[0]) * lengthOf(a, b) <= SEAM_UM);
       const { level, won: w } = sharedEdge(self, h, a, b, span);
       if (both) {
         if (level && !sameSurface(self, h)) {
@@ -1095,6 +1130,7 @@ export function roofPlan(
     };
   }
   const { cand, meet: meeting } = counted;
+  const joined = joinedRoofs(hiders, slots);
 
   const lines: RoofLine[] = [];
   const windows: RoofPlan["windows"] = [];
@@ -1240,7 +1276,7 @@ export function roofPlan(
     ring.forEach((a, e) => {
       const b = ring[(e + 1) % ring.length] as Pt;
       const [za, zb] = [z[e] as number, z[(e + 1) % ring.length] as number];
-      const r = look(a, b, za, zb, h, side, by, { equalEdges });
+      const r = look(a, b, za, zb, h, side, by, { equalEdges, joinedTo: joined.get(k) });
       record(r);
       const seen = seenOf(a, b, r.seen);
       const drawn = seenOf(a, b, r.drawn);
@@ -1254,7 +1290,9 @@ export function roofPlan(
           if (!eaves || len > eaves.len || (len === eaves.len && earlier(at, eaves.at))) eaves = { at, len };
         }
       // An edge two planes share is drawn once, from the first of them.
-      if (word === "join" && twinBefore(slot.roof, h.plane as number, a, b)) return;
+      if ((word === "join" || word === "valley") && twinBefore(slot.roof, h.plane as number, a, b)) return;
+      // The main roof stops there under the wing's eaves, or a dormer's side, whose line it is.
+      if (word === "cheek" || besideDormer(ring, words, e)) return;
       const kind: RoofLineKind = word === "join" ? joinKind(a, b, za, zb) : word;
       for (const [t0, t1] of drawn)
         lines.push({
@@ -1290,7 +1328,9 @@ export function roofPlan(
     const d = h.datum;
     if (d?.line) {
       const [a, b] = d.line;
-      const at = middleOfLongest(a, b, seenOf(a, b, look(a, b, d.z, d.z, h, 0, by).seen));
+      const covered = look(a, b, d.z, d.z, h, 0, by).seen;
+      const past = hasDormer(slot.roof) ? outsideOf(a, b, h) : [];
+      const at = middleOfLongest(a, b, seenOf(a, b, past.length ? unionOf([...covered, ...past]) : covered));
       if (at) marks.push({ kind: "eaves", z: d.z, at, roof: slot.ref, plane: h.plane as number, source: d.source });
     }
     roofFaces.push(faceOf(h, slot.ref, eaves?.at ?? headOf(fronts, h), by));
@@ -1317,6 +1357,8 @@ export function roofPlan(
     return [{ roof: s.ref, by }];
   });
   const meetings = meeting.flatMap(([i, j]): RoofMeeting[] => {
+    // Two roofs that meet in valleys do not overlap, whatever their declared outlines do.
+    if (joined.get(i)?.has(j) && !above[i]?.has(j) && !above[j]?.has(i)) return [];
     const box = overlapBox(
       (slots[i] as RoofSlot).roof.ring,
       counted.roofInside[i] as 1 | -1,
@@ -1354,6 +1396,48 @@ export function roofPlan(
     noRoofWritten,
     looks: counted.looks,
   };
+}
+
+/** The roofs each roof meets in a valley of its storey. A pair is found by one lookup per valley edge. */
+function joinedRoofs(hiders: readonly Hider[], slots: readonly RoofSlot[]): Map<number, Set<number>> {
+  const out = new Map<number, Set<number>>();
+  const valleyOf = new Map<string, number>();
+  const add = (i: number, j: number): void => void out.set(i, (out.get(i) ?? new Set()).add(j));
+  for (const h of hiders)
+    h.edges?.forEach((word, e) => {
+      if (word !== "valley") return;
+      const ring = h.rings[0] as Pt[];
+      const roof = h.roof as number;
+      const { level } = (slots[roof] as RoofSlot).ref;
+      const key = `${level} ${[ring[e], ring[(e + 1) % ring.length]].map(String).sort().join(" ")}`;
+      const other = valleyOf.get(key);
+      if (other === undefined) valleyOf.set(key, roof);
+      else if (other !== roof) {
+        add(other, roof);
+        add(roof, other);
+      }
+    });
+  return out;
+}
+
+/** Whether a wall dormer stands on the roof (card RM9.430). */
+const hasDormer = (roof: Roof): boolean => roof.planes?.some((p) => p.dormer) === true;
+
+/** Whether edge `e` of a main plane is its free side under a dormer's eaves: a verge that runs on into a cheek. */
+function besideDormer(ring: readonly Pt[], words: readonly RoofEdge[], e: number): boolean {
+  if (words[e] !== "verge") return false;
+  const n = ring.length;
+  const way = (k: number): Pt => {
+    const [p, q] = [ring[k % n] as Pt, ring[(k + 1) % n] as Pt];
+    return [q[0] - p[0], q[1] - p[1]];
+  };
+  const [x, y] = way(e);
+  return [e + 1, e + n - 1].some((k) => {
+    if (words[k % n] !== "cheek") return false;
+    const [u, v] = way(k);
+    // Each corner is rounded on its own, so on a turned house the two run a hair apart.
+    return x * u + y * v > 0 && Math.abs(x * v - y * u) <= 0.05 * (x * u + y * v);
+  });
 }
 
 /** Whether an earlier plane of the roof has the edge `a`–`b` too (either way round). */

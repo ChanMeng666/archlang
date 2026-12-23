@@ -64,7 +64,7 @@ import { catalogue } from "./inspect-data.js";
 import { inspectionDock, type InspectLinks } from "./inspect3d.js";
 import { compile } from "./compiler.js";
 import { describe, describeLevel } from "./describe-core.js";
-import { storeysOf, viewMesh } from "@chanmeng666/archlang-3d";
+import { meshWarnings, storeysOf, viewMesh } from "@chanmeng666/archlang-3d";
 import {
   mountReplay,
   noticeLevelLabel,
@@ -725,7 +725,8 @@ export function mountPreview3d(
       isolated = index >= 0;
       const combined = !isolated || keep?.camera === "walk";
       // The warnings of the storey shown (all of them in the combined view), with their own words.
-      const shown = r.warnings.filter((w) => combined || w.level === level);
+      const warnings = [...r.warnings, ...meshWarnings(mesh)];
+      const shown = warnings.filter((w) => combined || w.level === level);
       // The combined view of several storeys says which storey each warning is about.
       const withLevel = combined && levels.length > 1;
       notices.replaceChildren(

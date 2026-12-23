@@ -257,11 +257,21 @@ describe("full links to a storey", () => {
       "https://p.example/#z=abc&3d",
     );
     expect(linkLevelNote(all)).toContain("all storeys");
+    expect(linkLevelNote(all)).toContain("lowest storey");
     expect(linkLevel(pages, null, 2, false)).toBe(2);
     expect(linkLevelNote(2)).toContain("L2");
     // RM9.352: a reload and a short link keep the storey too, so the note no longer warns of a reset.
     expect(linkLevelNote(2)).toContain("reload");
     expect(linkLevelNote(2)).not.toContain("reset");
+  });
+
+  it("keeps a shared camera until another storey or All replaces its floor", () => {
+    const href = "https://p.example/?a=1#z=abc&camera=shot&level=2&3d&edit";
+    expect(withLinkLevel(href, 2)).toBe(href);
+    expect(withLinkLevel(href, 0)).toBe("https://p.example/?a=1#z=abc&level=0&3d&edit");
+    expect(withLinkLevel(href, null)).toBe("https://p.example/?a=1#z=abc&3d&edit");
+    // A legacy camera link has no level until the viewer applies the shot.
+    expect(withLinkLevel(href.replace("&level=2", ""), null)).toContain("&camera=shot");
   });
 
   it("names a storey in an address without a plan, and takes it off again (RM9.352)", () => {

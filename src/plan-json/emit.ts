@@ -161,6 +161,11 @@ function emitRows(p: PlanBodyJson, L: string[]): void {
     if (o.label !== undefined) line += ` label ${q(o.label)}`;
     // An empty list is the written `rail none`, a rail that is there and rails nothing.
     if (o.rail) line += ` rail ${o.rail.length > 0 ? o.rail.join(" ") : "none"}`;
+    const st = o.steps;
+    if (st) {
+      line += ` steps ${st.dir} ${st.side} risers ${num(st.risers)} going ${num(st.going)}`;
+      if (st.drop !== undefined) line += ` drop ${num(st.drop)}`;
+    }
     L.push(line);
   }
 

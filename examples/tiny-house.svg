@@ -7,10 +7,8 @@
 </g>
 <g id="A-FURN" inkscape:groupmode="layer" inkscape:label="A-FURN">
 <polygon points="100,100 700,100 700,700 100,700" fill="#f4f2ee" stroke="#6c6864" stroke-width="12.8"/>
-<path d="M 185.8,220 L 614.2,220 A 43.8 43.8 0 0 1 658,263.8 L 658,614.2 A 43.8 43.8 0 0 1 614.2,658 L 185.8,658 A 43.8 43.8 0 0 1 142,614.2 L 142,263.8 A 43.8 43.8 0 0 1 185.8,220 Z" fill="#ffffff" stroke="#6c6864" stroke-width="12.8"/>
-<circle cx="400" cy="439" r="28.47" fill="#ffffff" stroke="#a8a29a" stroke-width="9.24"/>
-<circle cx="400" cy="163" r="21" fill="none" stroke="#a8a29a" stroke-width="9.24"/>
-<line x1="400" y1="184" x2="400" y2="307.6" stroke="#a8a29a" stroke-width="9.24"/>
+<line x1="100" y1="127" x2="700" y2="127" stroke="#a8a29a" stroke-width="9.24"/>
+<line x1="100" y1="664" x2="700" y2="664" stroke="#a8a29a" stroke-width="9.24"/>
 <polygon points="1150,100 1750,100 1750,700 1150,700" fill="#f4f2ee" stroke="#6c6864" stroke-width="12.8"/>
 <path d="M 1201,136 L 1699,136 A 15 15 0 0 1 1714,151 L 1714,529 A 15 15 0 0 1 1699,544 L 1201,544 A 15 15 0 0 1 1186,529 L 1186,151 A 15 15 0 0 1 1201,136 Z" fill="none" stroke="#a8a29a" stroke-width="9.24"/>
 <circle cx="1324.12" cy="244.12" r="76.7" fill="none" stroke="#a8a29a" stroke-width="9.24"/>
@@ -34,8 +32,10 @@
 <line x1="2400" y1="142.5" x2="2400" y2="207.5" stroke="#a8a29a" stroke-width="9.24"/>
 <line x1="2450" y1="142.5" x2="2450" y2="207.5" stroke="#a8a29a" stroke-width="9.24"/>
 <polygon points="100,1100 100,700 700,700 700,1100" fill="#f4f2ee" stroke="#6c6864" stroke-width="12.8"/>
-<line x1="127" y1="1100" x2="127" y2="700" stroke="#a8a29a" stroke-width="9.24"/>
-<line x1="664" y1="1100" x2="664" y2="700" stroke="#a8a29a" stroke-width="9.24"/>
+<path d="M 220,1037.6 L 220,762.4 A 34.4 34.4 0 0 1 254.4,728 L 637.6,728 A 34.4 34.4 0 0 1 672,762.4 L 672,1037.6 A 34.4 34.4 0 0 1 637.6,1072 L 254.4,1072 A 34.4 34.4 0 0 1 220,1037.6 Z" fill="#ffffff" stroke="#6c6864" stroke-width="12.8"/>
+<circle cx="446" cy="900" r="22.36" fill="#ffffff" stroke="#a8a29a" stroke-width="9.24"/>
+<circle cx="163" cy="900" r="14" fill="none" stroke="#a8a29a" stroke-width="9.24"/>
+<line x1="177" y1="900" x2="310.4" y2="900" stroke="#a8a29a" stroke-width="9.24"/>
 <path d="M 5386,100 L 6214,100 A 36 36 0 0 1 6250,136 L 6250,964 A 36 36 0 0 1 6214,1000 L 5386,1000 A 36 36 0 0 1 5350,964 L 5350,136 A 36 36 0 0 1 5386,100 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="12.8"/>
 <path d="M 5422,154 L 6178,154 A 18 18 0 0 1 6196,172 L 6196,928 A 18 18 0 0 1 6178,946 L 5422,946 A 18 18 0 0 1 5404,928 L 5404,172 A 18 18 0 0 1 5422,154 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="9.24"/>
 <line x1="5423.09" y1="173.09" x2="5765" y2="515" stroke="#a8a29a" stroke-width="9.24"/>

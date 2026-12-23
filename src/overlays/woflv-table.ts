@@ -32,7 +32,7 @@
  *
  * Bounded: one row per room, its cells clipped to their columns, and every primitive joins the drawing
  * budget's estimate ({@link woflvTableUnits}) before anything is drawn. A table whose box would reach past
- * `MODEL_RANGE_MM` is not drawn.
+ * `MODEL_RANGE_MM` reports `E_OUT_OF_RANGE` before any table nodes are appended.
  */
 
 import { headroomCaps, type HeadroomMeasure, measureHeadroom } from "../analyze/headroom.js";
@@ -40,7 +40,8 @@ import { type WoflvFacts, woflvFacts } from "../analyze/woflv.js";
 import { liningReaches } from "./headroom.js";
 import { chromeBandBottom, GAP_F } from "../chrome-layout.js";
 import type { ResolvedPlan, RRoom } from "../ir.js";
-import { MODEL_RANGE_MM } from "../num-format.js";
+import type { Diagnostic } from "../diagnostics.js";
+import { farthest, outOfRange } from "../ir/checks.js";
 import type { StoreyLayer } from "../pipeline.js";
 import { primBBox } from "../label-placement.js";
 import type { Scene, SceneNode } from "../scene.js";
@@ -217,7 +218,7 @@ const rowCount = (c: Cells): number => 3 + c.rooms.length + c.notes.length;
 export const woflvTableUnits = (rooms: number, notes: number): number => 13 + 6 * rooms + 6 + 1 + notes;
 
 /** The draw {@link StoreyLayer} of `overlays: ["woflv"]`. */
-export const woflvTableLayer: StoreyLayer = (storeys) => {
+export const woflvTableLayer: StoreyLayer = (storeys, span) => {
   const irs = storeys.map((s) => s.ir);
   // `describe()`'s own figures: the one measurement, under the same storey caps.
   const measured = measureHeadroom(irs, headroomCaps(irs));
@@ -227,15 +228,26 @@ export const woflvTableLayer: StoreyLayer = (storeys) => {
   return {
     units,
     diagnostics: [],
-    draw: (i, scene) => {
+    draw: (i, scene, onError) => {
       const c = cells[i];
-      if (c) drawTable(c, scene);
+      if (!c) return;
+      const far = drawTable(c, scene);
+      if (far === undefined) return;
+      const error: Diagnostic = {
+        ...outOfRange("The WoFlV area table", far, span),
+        hints: [
+          "The table stands beside or below the drawing and is what leaves the range, not the plan: move the plan nearer the origin, or compile it without the `woflv` overlay",
+        ],
+      };
+      const level = storeys[i]!.level;
+      onError?.(level === undefined ? error : { ...error, level });
     },
   };
 };
 
-/** Lay the table out at the end of the page's table row, draw it, and grow the page to hold it. */
-function drawTable(c: Cells, scene: Scene): void {
+/** Lay out the table after the other tables. Return the offending coordinate on failure,
+ *  otherwise draw the table and grow the page to hold it. */
+function drawTable(c: Cells, scene: Scene): number | undefined {
   const chrome = scene.chrome;
   if (!chrome) return;
   const { refDim } = scene.sizes;
@@ -290,7 +302,8 @@ function drawTable(c: Cells, scene: Scene): void {
       moved = true;
     }
   }
-  if (![x, y, x + w, y + h].every((v) => Math.abs(v) <= MODEL_RANGE_MM)) return;
+  const far = farthest([x, y, x + w, y + h]);
+  if (far !== undefined) return far;
 
   const out: SceneNode[] = [];
   const d = drawer(scene.theme, scene.sizes, out);

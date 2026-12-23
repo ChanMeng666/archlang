@@ -152,6 +152,18 @@ describe("CLI — `arch context --section`", () => {
     expect(out.context).toContain("## 4. Diagnostic catalog");
   }, 30000);
 
+  for (const flags of [["--json"], []]) {
+    it.each(["constructor", "__proto__", "toString"])(
+      `rejects inherited section %s ${flags.join("")}`,
+      async (name) => {
+        const r = await run(["context", "--section", name, ...flags]);
+        expect(r.status).toBe(3);
+        expect(r.stdout).toBe("");
+        expect(r.stderr).toContain(`unknown section "${name}"`);
+      },
+    );
+  }
+
   it("an unknown section is a usage error (exit 3) with a did-you-mean", async () => {
     const r = await run(["context", "--section", "error"]);
     expect(r.status).toBe(3);

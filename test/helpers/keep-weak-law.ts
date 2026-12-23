@@ -17,13 +17,16 @@
  * before keep code existed, so the baseline is not re-taken: the payload removes exactly those
  * additive facts instead (as `validate`'s `summary` is removed): `describe`'s
  * `depends.elements[].contacts` ({@link withoutContacts}) and `impact`'s contact `held` steps
- * with the rows and summary lines they make ({@link withoutContactHeld}).
+ * with the rows and summary lines they make ({@link withoutContactHeld}). RM9.46's areas and
+ * RM9.308's roof report are removed the same way ({@link withoutImpactAreas}, {@link withoutImpactRoofs}),
+ * and so is RM9.381's coverage (`./impact-coverage.ts`).
  *
  * Beside the digest, the resolver's evaluation-step count of the whole resolution (every storey),
  * which a keep-free plan must not move either.
  */
 
 import { sha256 } from "./digest.js";
+import { withoutCoverage } from "./impact-coverage.js";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, resolve as resolvePath } from "node:path";
 import { cmdImpact, cmdValidate } from "../../src/cli/commands-analyze.js";
@@ -191,6 +194,47 @@ export function withoutImpactAreas(stdout: string): string {
   return `${exit}${JSON.stringify(j, null, 2)}\n`;
 }
 
+/**
+ * `impact --json` less RM9.308's additive roof report, as it printed before it: the keys `roofs`
+ * and `roof_windows` (each present only with a row), and the summary's `Roofs on other storeys (n)`
+ * head with exactly its n rows. A lowest-storey roof's own `changed` row is not touched, so a
+ * change of it would still move the digest. A report that is not JSON or has neither key comes
+ * back byte for byte.
+ */
+export function withoutImpactRoofs(stdout: string): string {
+  const nl = stdout.indexOf("\n");
+  const exit = stdout.slice(0, nl + 1);
+  const body = stdout.slice(nl + 1);
+  let j: { roofs?: unknown; roof_windows?: unknown; summary?: string[] };
+  try {
+    j = JSON.parse(body);
+  } catch {
+    return stdout;
+  }
+  if (j.roofs === undefined && j.roof_windows === undefined) return stdout;
+  delete j.roofs;
+  delete j.roof_windows;
+  const summary = j.summary ?? [];
+  const at = summary.findIndex((l) => /^Roofs on other storeys \(\d+\):$/.test(l));
+  if (at >= 0) summary.splice(at, 1 + Number(/\d+/.exec(summary[at]!)![0]));
+  return `${exit}${JSON.stringify(j, null, 2)}\n`;
+}
+
+/** {@link withoutCoverage} (RM9.381) on `impact --json`'s output; not JSON comes back as it is. */
+function withoutImpactCoverage(stdout: string): string {
+  const nl = stdout.indexOf("\n");
+  try {
+    const j = JSON.parse(stdout.slice(nl + 1)) as { summary?: string[] };
+    return "coverage" in j ? `${stdout.slice(0, nl + 1)}${JSON.stringify(withoutCoverage(j), null, 2)}\n` : stdout;
+  } catch {
+    return stdout;
+  }
+}
+
+/** `impact`'s output less every fact added since the baseline. */
+const impactPayload = (argv: string[]): string =>
+  withoutImpactRoofs(withoutImpactAreas(withoutContactHeld(withoutImpactCoverage(runCli(cmdImpact, argv)))));
+
 /** The weak law's payload for one file (see the header). */
 export function keepWeakLawPayload(file: string): string {
   const src = readFileSync(file, "utf8");
@@ -200,10 +244,8 @@ export function keepWeakLawPayload(file: string): string {
     allStoreysDiagnosticsPayload(API, src, { world }),
     JSON.stringify(withoutContacts(describe(src, { world, facts: ["depends"] }))),
     runCli(cmdValidate, [file, "--json"], true),
-    withoutImpactAreas(withoutContactHeld(runCli(cmdImpact, [file, "--json", "--against", file]))),
-    bump !== undefined
-      ? withoutImpactAreas(withoutContactHeld(runCli(cmdImpact, [file, "--json", "--set", bump])))
-      : "",
+    impactPayload([file, "--json", "--against", file]),
+    bump !== undefined ? impactPayload([file, "--json", "--set", bump]) : "",
   ].join(" ");
 }
 

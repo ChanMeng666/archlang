@@ -330,6 +330,8 @@ export interface TrimInput {
   top: number;
   /** Its lowest built top over a piece of plan beside the opening (µm over `e`), no higher than `top`. */
   topAt: (poly: Polygon) => number;
+  /** What the wall ends under where {@link topAt} is low. Left out: the slab above. */
+  lowUnder?: (poly: Polygon) => string;
 }
 
 /** An opening's trim: its parts (each a part of its node) and the ledger rows that say what was assumed. */
@@ -490,7 +492,7 @@ export function storeyTrim(
       sl.horns.forEach((h, k) => {
         if (!h) return;
         const what =
-          (w.input.topAt(h.poly) < h.z1 ? "slab above" : null) ??
+          (w.input.topAt(h.poly) < h.z1 ? (w.input.lowUnder?.(h.poly) ?? "slab above") : null) ??
           site.clash(id, h, NEAR) ??
           casings.clash(id, h, TRIM) ??
           plannedSlabs.clash(id, h, TRIM);

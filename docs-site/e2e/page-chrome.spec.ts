@@ -57,9 +57,9 @@ const asidePaintOverTitleBlock = () => {
 };
 
 test.describe("the On this page outline is bounded by its own column", () => {
-  // /reference and /errors: 82 and 130 outline entries, so the aside scrolls internally —
-  // the case a `max-height` regression would break. /showcase: short enough that the outline is nowhere near the fold.
-  for (const route of ["/reference", "/errors", "/showcase"]) {
+  // /reference and /cli include third-level headings. /errors also scrolls internally,
+  // while /showcase is short enough that the outline is nowhere near the fold.
+  for (const route of ["/reference", "/cli", "/errors", "/showcase"]) {
     for (const viewport of WIDE) {
       test(`nothing from the aside paints over the title block — ${route} @ ${viewport.width}`, async ({ page }) => {
         await page.setViewportSize({ ...viewport });
@@ -89,6 +89,15 @@ test.describe("the On this page outline is bounded by its own column", () => {
     await page.goto("/reference");
     for (const id of ["wall", "room", "door"])
       await expect(page.locator(`.VPDocAside a.outline-link[href="#${id}"]`)).toHaveCount(1);
+  });
+
+  test("the /cli outline takes a reader straight to a command", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/cli");
+    const target = page.locator("h3#archlang-watch");
+    await page.locator('.VPDocAside a.outline-link[href="#archlang-watch"]').click();
+    await expect(page).toHaveURL(/#archlang-watch$/);
+    await expect(target).toBeInViewport();
   });
 
   test("a taller-than-the-viewport outline still scrolls inside the aside", async ({ page }) => {

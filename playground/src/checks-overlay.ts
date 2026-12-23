@@ -54,6 +54,30 @@ export function withOverlay(planSvg: string, overlay: string): string {
   return planSvg.slice(0, end) + overlay + planSvg.slice(end);
 }
 
+/**
+ * What a finding needs in view (card RM9.357): its rings, its numbered badge by each (read from the
+ * overlay's own tags) and the walls round them, a tenth of each ring's larger side. `null` when it
+ * rings nothing: its place is never guessed.
+ */
+export function findingArea(boxes: readonly Box[], overlay: string, mark: number): Box | null {
+  if (boxes.length === 0) return null;
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  const add = (l: number, t: number, r: number, b: number) => {
+    x0 = Math.min(x0, l);
+    y0 = Math.min(y0, t);
+    x1 = Math.max(x1, r);
+    y1 = Math.max(y1, b);
+  };
+  for (const b of boxes) {
+    const wall = Math.max(b.w, b.h) / 10;
+    add(b.x - wall, b.y - wall, b.x + b.w + wall, b.y + b.h + wall);
+  }
+  const badges = /<circle cx="([^"]+)" cy="([^"]+)" r="([^"]+)"[^>]*\/><text [^>]*>(\d+)<\/text>/g;
+  for (const [, cx, cy, r, of] of overlay.matchAll(badges))
+    if (Number(of) === mark) add(+cx! - +r!, +cy! - +r!, +cx! + +r!, +cy! + +r!);
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
 const n = (v: number): string => String(Math.round(v * 100) / 100);
 
 /** The highlight of one finding's rings: a broad outline round each box, a fixed width on screen. */

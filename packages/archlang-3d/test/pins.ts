@@ -82,3 +82,124 @@ export const PIN_TOOL = { archlang3d: PIN_VERSION, archlang: PIN_VERSION } as co
  * The main digest above still reproduces from these shells with the main writer and palette.
  */
 export const LANEWAY_GLB_SHA256 = "12ef84dd515e8b0db179943b6f7431f16c28d8aea444d34984d1aa391699d62d";
+
+/**
+ * The GLB of every test-corpus plan that builds (the shipped examples and the stress plans; none
+ * writes `site { ground }`), SHA-256 by plan name, written with `PIN_GENERATOR` (card RM9.427,
+ * `test/site-ground.test.ts`).
+ *
+ * Taken from `main` at 32e676491, which has none of that card: its own code built and wrote them, on
+ * Node 18, 20, 22 and 24 on Linux, all four alike.
+ *
+ * A new or edited example: take it again from the code before the change. An intended mesh or writer
+ * change: first check that the old code still gives this value, name the plans that moved and why, then
+ * take it from the new code.
+ */
+export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
+  "accessible.arch": "dd40ce66d84b073ea86a0c488c074917fae024829975633d49eafd84a5ed51a3",
+  "aquarium.arch": "f103f1d7d81c56ca18e4ed10857be27feb251f3bd464fe7cc63244c700f06b4b",
+  "attached.arch": "532b189b51b5f3c579a764918ada54a68a5f92114cb6a34d3f41a08b634d894d",
+  "bungalow.arch": "826f83457593a69f1e4480eb9eca46c7b9963f85891ae4bf247d761c40af7c2f",
+  "classroom-block.arch": "2dc8654e520081f8ae480c544fd1bfadfe70b3e7f7af306cbb603069bbacbd57",
+  "clinic.arch": "a1a61eda7454e74c416b859e334c5ff1e78e52d05a5012357edd48ee9d0ca108",
+  "corner-cafe.arch": "91e81f0e8f0a5b890e64a53988e9f007e776b8146d899d1e0e877174e1fa5a42",
+  "courtyard-family.arch": "0be04e29fd8f1c4da96fd9fdbb62193630c65ea2cc81f37f68fabf7ff6dcdc5f",
+  "courtyard-house.arch": "8b326609c7b787bdb0c5639bb1ee503a4b1e11d922f0d0494821936a39cbfffb",
+  "furnished-flat.arch": "1ceff6b5164f3798e4309ffb3c767a2401da7ce26f243677bbb1ea64f3b714b2",
+  "gallery-l.arch": "1e2dd5fb5c4decdf00cb876d91ca8baabc3ead09f0af5622f465e5634bd5c388",
+  "garden-house.arch": "d9b4a7202721fb9dcf25eb258233d3a6df5ba4b534212f06194db88e2277b885",
+  "garden-loft.arch": "f6b17aa0c5a8ba04df80051749060ef73f1620e1024c9e9326136df566d087e9", // RM9.438: example source edited (was 35df1af3)
+  "hexagon-pavilion.arch": "20ae57d761cfda0ddf6aa6e9e5ed0a79198c2f5748f09a334a9192e29819c064",
+  "hillside-villa.arch": "58c8321bea3880fb85048a76024b5e69b3a5844a76426011866e146adf0fb306",
+  "imports.arch": "302dd35e4b6f071c1472946eff0272bf2dbe1dba541bb7774f92d0a1b075c7e8",
+  "knob-flat.arch": "f8855f0e7088d2e1bc895cfb9ef6094faa8da1f87f0f4dbea970f772c641c2a0",
+  "laneway-house.arch": "12ef84dd515e8b0db179943b6f7431f16c28d8aea444d34984d1aa391699d62d",
+  "library.arch": "db67f3e659a180cee99d2e37617ab3f3227322f8b6ed67ace62326c0d3040c4d",
+  "materials.arch": "3260808167ecfcf019b2a3999a8da1ae9348aef8c9a84d494d566515aa06904a",
+  "museum-wing.arch": "a9143e0a7950b7e2fc4fee74c0d7e29ddf2f99ada0f55d4e64802c44d0c9f83c",
+  "museum-wings.arch": "895de6b8c64c1783ed8a03ee4a144663bdb9de6c790f0b011b307ad575177c58",
+  "museum.arch": "28614f5fd5bd9c86a035eb7f0758fb548cb18e1cc828cf46c9f4ffd0b21e4ee3",
+  "one-room.arch": "a179754c8a7e4c39d6b23f35a02a82444a72fa732d7360ac3ca77ee3a024a052",
+  "parametric.arch": "9fc9e63fa39fb24101ab2a430201741f36b271515adf65b822d02fd120a78c58",
+  "practice-office.arch": "4ceda5de140c5c2495f6f9bfe8fb8ce34f7c24ae0530bcdad49cf6d1ace848e7",
+  "relational.arch": "1ff31ff08621408ce7eaaca1bb6f1e478b800590d76a412f674f0358a2f240aa",
+  "remodel.arch": "3b06753d01a7a80a7cc81be03bbbb5df4c3179f66ae2ee6ec67aafe9e88a0b5e",
+  "sheet-notes.arch": "8fb5ebf9aca6be8b8dbe9433b64633539026ed11e169ed5eff7132aaefdc1b0d",
+  "studio.arch": "7a18485af7a7bdd29d138428b5519a8b2b17a4c97ceafc123a822d2f236b1642",
+  "terrace-row.arch": "a5112a6c45246c0277e3f973ab62301a143bd0bd1468a6ea04d8393726a8cc1a",
+  "themed.arch": "fac44c4b63f2bf89b3cb119d1fe9b481be55a7f3f6fc567e547caa427a3afb80",
+  "tiny-house.arch": "38daab5fa05cfa64bed4b554ccbbe4f98445d7b6262cb160334ddeaa68ee99c4", // RM9.438: example source edited (was 5ea8711e)
+  "townhouse.arch": "44d64bb6f1e82caee7391f768d43b6a3a0b87404a61509175f100e47f956eeec",
+  "transit-hall.arch": "ed8dbb96bfd2033bd0890b1c7197d2757e98b9a5de0252b5ffd40adfc24a07a1",
+  "turning-stair.arch": "5b843d6aa80467c667afeb6cd05371d2571a6943333809c77c8aaba3d6afd900",
+  "two-bed.arch": "cee1fb239eba4dc3cd9a6fa56be56f5f753d933749678317586cfa99d0f139bb",
+  "two-storey.arch": "15c1b539c1ae96715efccd4f954e892374102f712c01fa423c39564a2f5f8243", // RM9.438: example source edited (was 93340a48)
+  "s1-t-junction": "9e7b6fa9b9dfe6020719fa53137f4af7aa1242e41f725c35f4eb2d92e39a784b",
+  "s10-angled-door": "4e7e3b954ec425d08df3256a27ac724c70d048ea23d4f7096d686e798d1bbfac",
+  "s11-mixed-thick-low": "8b9b2f4da49bc2faab3fe6242e83f52f202a084673f18eab6ebc47185dfdee99",
+  "s2-cross": "53c8042168de13260e2f0a08086cc61ec4c83cec39b0dad308eeafaa41d749d4",
+  "s3-y-60deg": "49d836ed6ee7bd2f5cb08db19bfeb17f864e91004e30916cd1709cc46a520c37",
+  "s4-mixed-height": "e89966048224de4570b946583e8a11ff0f834b497256782ac892a70b3f0f2f1a",
+  "s5-door-on-arc": "0378e085cb1d29bbcdbd722639817259bf7eb494a0185845304ad3bb153f83bf",
+  "s6-acute-20deg": "0ead6b0924938d71c1c0cc97e1543583fce0a35f083e298370157cc9b437e176",
+  "s7-collinear-diff-thickness": "7618b17b645a99d16d6f36e5a29ec20c5f473afdc2a7c16dc9df3e9cbbe94906",
+  "s8-duplicate-overlap": "1a0d2cab9f86fcf70f917c66bbd31c87bdf6bd08239caac45835e26a47d6ea66",
+  "s9-sliver-parallel": "b08aad24f42bd639fe03be44032537105e0b9e176bb712bbc14833ae2f56629e",
+};
+
+/**
+ * The Mesh3D of every plan above and the viewer's ground plane over it (`replayPayload().ground`): the SHA-256
+ * of both as JSON (card RM9.432, `test/outdoor-steps.test.ts`). None writes `steps`. Taken
+ * with the package's `src/` at d26b029c4, which does not draw them; it moves as `NO_GROUND_GLBS` does.
+ */
+export const NO_STEPS_MESHES: Readonly<Record<string, string>> = {
+  "accessible.arch": "53ba297a17834f9c11d05417d4b91bcaf059adbe89903f29b12915db534814b6",
+  "aquarium.arch": "b6cf5b6ae356d3919bc4c048142803c97af3ea86c8f77c92c35b425366535640",
+  "attached.arch": "dfc566ae8baf876afd41f765f51707fbd9f199aa4707e453a50fd23693488e44",
+  "bungalow.arch": "e2519e944c27868f458e35f43f9a216f24ca1b4d8b18e96f49803777ad5e2307",
+  "classroom-block.arch": "3b0f7446bfcf58f34763126ea09bf22c0277bcbbfe72229be26108466b375350",
+  "clinic.arch": "a7e56a353857e4d4d6ec1a19140f6b08d4464396d5eeae92d1b3587614191571",
+  "corner-cafe.arch": "ca4533310c2282e53f31606663943dceb3779fbf7e9c979b74da5388b07738a1",
+  "courtyard-family.arch": "215c440d8f794b725ba56fbe8742f91d30e69fa390df37fa8c8af260dca7a82e",
+  "courtyard-house.arch": "28453e95836c5cccde64b56ed60d17ca624db1dac0862424a35795d950bbab9d",
+  "furnished-flat.arch": "ad2ae3c22d7da5b8b5e1f29895a9fb14a9b3c6ee649e3ae1a30dd6cb54076208",
+  "gallery-l.arch": "cbbee7b11b6c962918aa35d0d76cfe0a0d386c895930ffc1da4f9ac3b5ad71fa",
+  "garden-house.arch": "67cd67ab92e9c59cf311cae9c285987ea21d31ee1cd403e6ec7d22db14480d02",
+  "garden-loft.arch": "84dbab25285d05d779fec2dd8d17f25906a8398a2c6d3367faf30a19d9f79bba",
+  "hexagon-pavilion.arch": "dd7885d4ebcf570269b3547a6b35cac56a9330ed6bfce94262ab21eb36f24fcd",
+  "hillside-villa.arch": "87e31fd7015006382efae47b32eb5a5db50f44a733fe8021fe036418aa9570b7",
+  "imports.arch": "4f2190f700290bda98d5227f95ee358eb96fb6d3b26ac4126daaabf8ba13dbca",
+  "knob-flat.arch": "b7392222eb2fc5c9cdbc567c2f746d3345c7647fad96537fc601fe7ab2e026e1",
+  "laneway-house.arch": "e78858b1b5866495f7a0a54ef132c44e3a416768abb0a150f05851c13001e89d",
+  "library.arch": "956c323748e0c6464aa16a0e9ffcab2bbaa3b57070de6b4220d8aea036a9ef09",
+  "materials.arch": "7921cee7ab045a83183b224f8834e7714d4bb37ae8351d392a931634d09aadb5",
+  "museum-wing.arch": "8f34648eacd50c21e9e2152bfb1ca55a3532bdcea15324285c1324f9a603c4ac",
+  "museum-wings.arch": "9ccc2f318828ac41ad7cc0db763da44390ae5b893bcb30532ecd9a92c24d4165",
+  "museum.arch": "d21a2d5bbfbc67ecf0c48c3061603986f21c61f02d25dc7c1c4d51ba82503fd3",
+  "one-room.arch": "d676cbba1460cc52f6b998a8d9234f314f42928f754114d106ed048dc93b5f45",
+  "parametric.arch": "5d335059855baab6d8bf5f623e04724892ad5dbb9fdc3c53479644b90def0323",
+  "practice-office.arch": "e1852a3048fa5f992d4c0c5197f326b6394a902269037d6fd72d10f8c80a1f66",
+  "relational.arch": "9d11c6d63dca5e10c19b4deb9549257952f7b9daae5d511b889d9140f039bf06",
+  "remodel.arch": "ed3c657b58919b14e97e0f3c3d77330f976e98ce4ee4af40dfee95626abec83f",
+  "sheet-notes.arch": "5abc4e3d09c8496d45b9d3b5a18acdd20a1f2cb7b19ea20e4c93c4ca6aa28e42",
+  "studio.arch": "4bf7c9c425a909b7fba1d5194103768889c04b4da37b02b0e487a7a11de7da5d",
+  "terrace-row.arch": "1f00c95aecaee640d4a2d7e8402842698e0de04089c077025aed70b7f4a0fefd",
+  "themed.arch": "3ce4a1ed78d282ba29df63ec76cae5342e2ca06e660b3e5d4f0445f846d9de2e",
+  "tiny-house.arch": "0caa06baa51bafd26513ba6fbcd40831400c6b8caa9a7f32415607db4ff9ef02",
+  "townhouse.arch": "cc23251d0c643b6c5670d3cd022a0e3aaf516b3e5928efc76dcec2e482b33331",
+  "transit-hall.arch": "b7f52edd310998acb44c74b318d9bc0306dc8009b6cbd4a0bfdb906cad96fca9",
+  "turning-stair.arch": "8cdbca38a733f680a2ae36465eca5f873a0d45cd3fdea6ad218c75ed0343b8f2",
+  "two-bed.arch": "00738913bf6fa841508899ac448e9c179bbb3c1c55db015905616c86432f8cad",
+  "two-storey.arch": "bd74a8d60235b27b452bc2852cb35ddfec7b8e6b0d29596ec9dbad8afc209802",
+  "s1-t-junction": "937189b207daeb06d784c85a60544df9489a204378eb3a5af8c472adc678fb63",
+  "s10-angled-door": "0d938f76e9040acb86d9b0014cf7a1cc72e18fd7cd95f12ee606cac33a95e4f4",
+  "s11-mixed-thick-low": "18b13fc47cdf3c8505708e4bad826866feee97a78fbeb403b33630b1c2055a0e",
+  "s2-cross": "485d6460663d328566733a41de62cbf19f2faa0b1628ccf1f4162f1c3f86e14a",
+  "s3-y-60deg": "52e92a75c51f230e4166d3c011ef0fdb9d0db60aad93e842a4f217589ee85de0",
+  "s4-mixed-height": "efd90e8fd24cbeea245bda6403208d2c1dd3e1116c9765e58036e3101cbe8c71",
+  "s5-door-on-arc": "e9478a2721c0f806898ae61720773c76942f553a85876269d851ce1fa9f0d96f",
+  "s6-acute-20deg": "d5d235e597701a193c247f95ea04699fef26105074a6e11b69f8c68d0fde0fc8",
+  "s7-collinear-diff-thickness": "3f991914f2fc55c45a0549feb1a7b6dcc47effe400725ff19dd0b02e85e37cf6",
+  "s8-duplicate-overlap": "ebac214b5713400c15500bdfa9607d3c5c9b4ce67f8446e387f96ffeeef07d91",
+  "s9-sliver-parallel": "661d52aae644709c9d27c266dea767286fcaea3b7b9e618f8f2c1c4990b9acd7",
+};

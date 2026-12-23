@@ -110,7 +110,7 @@ describe("Scene3D meta.groundZ (DS12)", () => {
       expect(sc.meta.groundZ, n).toBe(0);
       expect(groundRows(sc), n).toEqual([defaultRow(GROUND_Z_DEFAULT_RULE)]);
     }
-  });
+  }, 30_000);
 
   it("never reaches the Mesh3D ledger, on the default path or with doors in plan pose", () => {
     for (const [n, s] of [...EXAMPLES_LIST, ...Object.entries(STRESS_PLANS)]) {

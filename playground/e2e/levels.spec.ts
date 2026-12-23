@@ -329,6 +329,7 @@ test.describe("Riverside House full links", () => {
     expect(new URL(page.url()).hash).toBe(`${hash}&level=2`);
     await openShare(page);
     await expect(page.locator("#linkLevel")).toContainText("L2");
+    await expect(page.locator("#copyShortLink")).toHaveAccessibleDescription(/stores this plan.*L2/);
     await page.evaluate(() => navigator.clipboard.writeText(""));
     await chooseLink(page, "full");
     await expect.poll(() => clipboard(page)).toMatch(/&level=2$/);
@@ -404,6 +405,26 @@ test.describe("Riverside House full links", () => {
     await expect(levelButtons(page)).toHaveCount(2);
     await expect(pressed(page)).toHaveText("L1");
     await expect.poll(() => new URL(page.url()).hash).toBe("");
+  });
+
+  test("an unreadable link cannot pick a draft's storey, but the reader can", async ({ page }) => {
+    await page.goto("/");
+    await page.evaluate((src) => localStorage.setItem("archlang.pg.source", src), TOWNHOUSE);
+    await page.goto("about:blank");
+    await page.goto("/#z=!!!&level=3&edit");
+    await waitForPlan(page);
+    await expect(pressed(page)).toHaveText("L1");
+    await levelButtons(page).nth(1).click();
+    await expect(pressed(page)).toHaveText("L2");
+    expect(new URL(page.url()).hash).toBe("#z=!!!&level=2&edit");
+    await page.reload();
+    await waitForPlan(page);
+    await expect(pressed(page)).toHaveText("L2");
+    await page.evaluate((src) => localStorage.setItem("archlang.pg.source", src), RIVERSIDE);
+    await page.reload();
+    await waitForPlan(page);
+    await expect(pressed(page)).toHaveText("L1");
+    expect(new URL(page.url()).hash).toBe("#z=!!!&edit");
   });
 
   test("replacing a linked plan with a single storey clears the note and the link target", async ({ page }) => {

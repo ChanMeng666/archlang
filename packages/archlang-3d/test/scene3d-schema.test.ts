@@ -62,6 +62,18 @@ describe("Scene3D v1: the schema and the validator agree", () => {
     ["a false mirror", set((s) => Object.assign(s.levels[0].furniture[0], { mirror: false })), true],
     // Card DS12: `meta.groundZ` and a level's `axes`.
     ["a millimetre float groundZ", set((s) => Object.assign(s.meta, { groundZ: 0.5 })), true],
+    // Card RM9.427: `meta.groundLevels`, the storeys at a ground the plan declares.
+    ["an empty groundLevels", set((s) => Object.assign(s.meta, { groundLevels: [] })), true],
+    ["a groundLevels entry that is not a number", set((s) => Object.assign(s.meta, { groundLevels: ["0"] })), true],
+    [
+      "groundLevels without a groundZ",
+      set((s) => {
+        Object.assign(s.meta, { groundLevels: [s.levels[0].level] });
+        Reflect.deleteProperty(s.meta, "groundZ");
+      }),
+      false,
+    ],
+    ["a groundLevels entry naming no level", set((s) => Object.assign(s.meta, { groundLevels: [99] })), false],
     ["an unknown axis", set((s) => Object.assign(s.levels[0], { axes: [{ axis: "z", pos: 0, label: "1" }] })), true],
     ["an empty axis label", set((s) => Object.assign(s.levels[0], { axes: [{ axis: "x", pos: 0, label: "" }] })), true],
     [
@@ -100,6 +112,23 @@ describe("Scene3D v1: the schema and the validator agree", () => {
     }
   });
 
+  // Card RM9.145: how far a door that slides stands open, and the reflection of its tracks.
+  it("takes a door's `open` from 0 to 1 and its `mirror` only as `true`", () => {
+    const base = scenes.find(([n]) => n === "laneway-house.arch")?.[1];
+    const judged = (patch: object) => {
+      const sc: any = structuredClone(base);
+      Object.assign(
+        sc.levels[0].openings.find((o: any) => o.doorKind === "sliding"),
+        patch,
+      );
+      return [schemaValid(sc), validateScene3D(sc).length === 0];
+    };
+    for (const patch of [{ open: 0 }, { open: 0.3 }, { open: 1 }, { mirror: true }])
+      expect(judged(patch), JSON.stringify(patch)).toEqual([true, true]);
+    for (const patch of [{ open: -0.1 }, { open: 1.5 }, { open: "half" }, { mirror: false }, { mirror: "yes" }])
+      expect(judged(patch), JSON.stringify(patch)).toEqual([false, false]);
+  });
+
   // Card RM6.1b: no shipped example writes a `slab`, so the corpus never shows `Level.slab`. The
   // core's RM6.1 fixture does (320 mm on two of its three storeys): both judges accept it.
   it("accepts a level's `slab` (the core's slab-clear fixture)", () => {
@@ -109,6 +138,44 @@ describe("Scene3D v1: the schema and the validator agree", () => {
     expect(sc.levels.map((l: any) => l.slab)).toEqual([undefined, 320_000, 320_000]);
     expect(schemaValid(sc) ? [] : schemaValid.errors).toEqual([]);
     expect(validateScene3D(sc)).toEqual([]);
+  });
+
+  // Card RM9.432: no shipped example writes `steps`.
+  it("judges a surface's `steps` alike", () => {
+    const r = adaptPlan(`plan "S" {
+  units mm
+  wall id=w exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+  room id=r at (0,0) size 4000x3000
+  outdoor id=p paving at (5000,0) size 1000x1000 steps down right risers 3 going 300 drop 510
+}`);
+    if (!r.ok) throw new Error(r.refusal.message);
+    const judged = (patch: object) => {
+      const sc: any = structuredClone(r.scene);
+      Object.assign(sc.levels[0].outdoor[0].steps, patch);
+      return [schemaValid(sc), validateScene3D(sc).length === 0];
+    };
+    expect(r.scene.levels[0]?.outdoor[0]?.steps).toEqual({
+      dir: "down",
+      side: "right",
+      risers: 3,
+      run: 600_000,
+      drop: 510_000,
+      from: "authored",
+    });
+    for (const patch of [{}, { startUnknown: true }, { drop: 0 }, { omitted: "no-height" }, { dir: "up" }])
+      expect(judged(patch), JSON.stringify(patch)).toEqual([true, true]);
+    for (const patch of [
+      { risers: 1 },
+      { risers: 2.5 },
+      { run: -1 },
+      { drop: 0.5 },
+      { drop: -340 },
+      { startUnknown: false },
+      { omitted: "forgotten" },
+      { side: "north" },
+      { going: 300 },
+    ])
+      expect(judged(patch), JSON.stringify(patch)).toEqual([false, false]);
   });
 
   it("checks roof window structure, host, plane, and containment including a notch", () => {

@@ -1118,6 +1118,49 @@
                 "none"
               ]
             }
+          },
+          "steps": {
+            "type": "object",
+            "description": "`steps down|up <side> risers <n> going <mm> [drop <mm>]`: outside steps off one side of the rectangle, over that side's full width and (risers - 1) x going deep, outside x/y/width/height. Not on a `balcony`, `water` or a `polygon`.",
+            "additionalProperties": false,
+            "required": [
+              "dir",
+              "side",
+              "risers",
+              "going"
+            ],
+            "properties": {
+              "dir": {
+                "enum": [
+                  "down",
+                  "up"
+                ],
+                "description": "Which way the steps go from the surface."
+              },
+              "side": {
+                "enum": [
+                  "top",
+                  "bottom",
+                  "left",
+                  "right"
+                ],
+                "description": "The side of the page they leave the surface on."
+              },
+              "risers": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 64,
+                "description": "How many risers."
+              },
+              "going": {
+                "type": "number",
+                "description": "The depth of one tread in millimetres."
+              },
+              "drop": {
+                "type": "number",
+                "description": "The whole height in millimetres, always positive."
+              }
+            }
           }
         }
       }

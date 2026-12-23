@@ -576,6 +576,8 @@ export interface ROpening extends RBase {
     /** The two rooms as the clause writes them, in its own (component) frame: never namespaced. */
     written: [string, string];
   };
+  /** Present, and true, only when the statement wrote its `id=`. See {@link RDoor._idAuthored}. */
+  _idAuthored?: true;
   /**
    * Top of the cased opening above this storey's floor, in mm — always resolved.
    * Its default is the HOST WALL's own height (a leaf-less opening is drawn full height),
@@ -662,6 +664,8 @@ export interface RSection extends RBase {
 }
 export interface RDim extends RBase {
   kind: "dim";
+  /** Resolved target of a curve call-out. A wall segment measures a radius, a room a diameter. */
+  _curve?: { target: string; segment?: number };
   from: Point;
   to: Point;
   offset: number;
@@ -774,6 +778,9 @@ export interface RStair extends RBase {
   dir: VerticalDir;
   /** Flight width across the run (mm). */
   width: number;
+  /** The sides of the page that may carry a balustrade (`rail left`), canonical order, `[]` for
+   *  `none`. Absent = the statement does not say. No drawing reads it. */
+  rail?: RailSide[];
   /** The straight stair's statement writes `width` (absent when it is the footprint's default):
    *  read by a hint that quotes the clause to edit (`W_PATH_TOO_NARROW`, RM1.3b). Internal. */
   _widthAuthored?: true;
@@ -826,6 +833,9 @@ export interface RRoof extends RBase {
   /** The `overhang` form: the id of the closed wall ring it follows, named or inferred.
    *  Read by `describe --facts depends` and by the lint rules `opening-head-slope` and `roof-conflict`. Internal. */
   _follows?: string;
+  /** The heights a side of a `ridge` roof writes of its own though both sides come out alike, so a hint that says to
+   *  raise the common clause can say that this one goes with it. Internal. */
+  _again?: readonly ("eaves" | "ceiling")[];
   /**
    * The declared planes (`roof … ridge|rise|edges … pitch …`), present only when the statement
    * declares them: the exterior planes first, then the interior ceiling's patches. Data for
@@ -843,6 +853,11 @@ export interface RRoof extends RBase {
    * eaves), each once. Drawn dashed and thin on the roof layer, like the outline; they lie inside it.
    */
   hips?: [Point, Point][];
+  /**
+   * The wall dormers of a `ridge` roof (card RM9.430), in written order. {@link surfaces} stays as declared, as
+   * though none stood there: each one says which part it replaces. Present only when one was written.
+   */
+  dormers?: RRoofDormer[];
   /** `status existing|demolish|new`, present only when written. Draws nothing; `demolish` is no ceiling. */
   status?: WallStatus;
 }
@@ -872,6 +887,28 @@ export interface RRoofSurface {
   ridge?: [Point, Point];
 }
 
+/** One wall dormer: a front on the bearing wall's outer face under a mono-pitch that runs up into the main roof. */
+export interface RRoofDormer {
+  /** Its exterior plane, from the main roof's eaves edge to {@link valley}, then its lining's patches, if it declares one. */
+  surfaces: RRoofSurface[];
+  /** Its two vertical sides, the one at the lesser coordinate first. */
+  cheeks: [RRoofCheek, RRoofCheek];
+  /** Where its plane and the main roof's meet, level: the main plane is gone from there to its eaves edge. */
+  valley: [Point, Point];
+  /** The rectangle of the main lining it takes away, and that lining's highest point over it, mm. Absent when it takes none. */
+  lining?: { ring: Point[]; top: number };
+}
+
+/** A dormer's side: upright on {@link line}, between the main plane and the dormer's. */
+export interface RRoofCheek {
+  /** From the wall's outer face to where the two planes meet. */
+  line: [Point, Point];
+  /** The dormer's height at each end of the line, mm above the storey's finished floor. */
+  dormer: [number, number];
+  /** The main plane's, less at the front and the same at the far end. */
+  main: [number, number];
+}
+
 /** A resolved floor void. `at` is the TOP-LEFT of the opening (the `room`/`column`
  *  convention), never its centre. */
 export interface RVoid extends RBase {
@@ -889,6 +926,18 @@ export interface RVoid extends RBase {
   rail?: RailSide[];
   /** The ring's railed edges (`rail 0 3`): edge `n` runs from point `n` to `n+1`. Ascending. */
   railEdges?: number[];
+}
+
+/** The resolved `steps` clause of an `outdoor` surface. `risers` risers have `risers - 1` treads between them. */
+export interface ROutdoorSteps {
+  dir: "down" | "up";
+  /** The side of the page they leave the surface on. */
+  side: RailSide;
+  risers: number;
+  /** The depth of one tread, in mm. */
+  going: number;
+  /** The whole height as written, always positive. Absent when the clause has none. */
+  drop?: number;
 }
 
 /**
@@ -919,6 +968,9 @@ export interface ROutdoor extends RBase {
   /** True when the rail set above was DERIVED rather than written. `describe()` does not
    *  report this — it is what `arch fmt` reads to decide whether to re-emit the clause. */
   railDerived?: boolean;
+  /** The steps that leave one side of the rectangle (`steps down left …`). Their footprint is outside `at`/`size`:
+   *  read it with `stepsBox` (`src/elements/outdoor-steps.ts`). */
+  steps?: ROutdoorSteps;
   /** The author wrote this surface's `id=` (set only then). Read by `schedule outdoor`, which
    *  lists a surface only when it has a written id or a label. Internal. */
   _idAuthored?: true;

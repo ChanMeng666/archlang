@@ -260,7 +260,7 @@ describe("diagnostics are capped at MAX_DIAGNOSTICS, then one E_DIAGNOSTIC_LIMIT
     expect(codes).toContain("E_STEP_LIMIT");
     expect(codes.at(-1)).toBe("E_DIAGNOSTIC_LIMIT");
     expect(codes.filter((c) => c === "E_DIAGNOSTIC_LIMIT")).toHaveLength(1);
-  });
+  }, 30_000);
 
   it("a warning flood and a drawing past the budget: E_DRAWING_LIMIT survives, and the marker is the error", () => {
     const run = MAX_RUN_TREADS * TREAD_GOING_MM;

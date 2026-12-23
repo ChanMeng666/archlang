@@ -54,6 +54,10 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
    - Same range pin for `editors/vscode` (`editors/vscode/test/lockstep.test.ts`).
    - Ask whether `packages/web-component` changed (`git diff <lasttag>..main -- packages/web-component`):
      `@chanmeng666/arch-plan` (`publish-arch-plan`) publishes only a new version: bump it.
+   - `publish-archlang-markdown` publishes only a new version of `@chanmeng666/archlang-markdown`.
+     Its first bump needs the trusted publisher registered **before the tag** ("A new npm package",
+     under "After the tag": steps, 2-day limit). If that must wait, pass `--keep packages/markdown`, and
+     `--set packages/markdown=<next>` one release later: `release:prepare` compares with the newest tag only.
    - `packages/web-component`'s peer range on the core is a caret range
      (`packages/web-component/test/peer-range.test.ts`). A core MAJOR fails that test on purpose:
      check that `compile`, `diagnosticToJson` and `THEMES` still exist with the same shapes, then
@@ -194,8 +198,8 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
   failure means redo the npmjs trusted-publisher registration (human with 2FA).
 - **A failed publish leaves the live embed broken until the rerun publishes** (the site already
   pins the new version), so fix it at once. `gh run rerun <id> --failed` refuses while any job of the
-  run is still going, and the "Verify the packages are on npm" job can run well past its ~10
-  minutes: cancel the run (`gh run cancel <id>`), then rerun its failed jobs.
+  run is still going. `verify` has a 12-minute timeout and checks all packages together.
+  To rerun sooner, cancel the run (`gh run cancel <id>`), then rerun its failed jobs.
 - **Transient publish failures: rerun, never edit.** `gh run rerun <id> --failed` (idempotent) is
   the remedy for: the MCP registry step's 404 on a version npm has published but not yet made
   visible (never delete its retry loop, `docs/backlog.md` 4.7); a Sigstore 409 (`npm error code

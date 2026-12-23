@@ -18,6 +18,7 @@ import {
   polygonsOverlapCost,
   rectRing,
 } from "../../geometry/polygon.js";
+import { stepsRing } from "../../elements/outdoor-steps.js";
 import type { LintContext, LintRule } from "../context.js";
 import { mm } from "../measure.js";
 import { fmtMessage } from "../../num-format.js";
@@ -39,7 +40,7 @@ function ringOf(o: ROutdoor): Point[] | null {
  * `reach` of it, so a plan with a thousand rooms and a thousand surfaces pays for neither unless
  * something warns.
  */
-function surfaceNames(ctx: LintContext, surfaces: readonly ROutdoor[], reach: number): Map<ROutdoor, string> {
+export function surfaceNames(ctx: LintContext, surfaces: readonly ROutdoor[], reach: number): Map<ROutdoor, string> {
   const names = new Map<ROutdoor, string>();
   const base = new Map<ROutdoor, string>();
   for (const o of surfaces) {
@@ -81,7 +82,11 @@ function surfaceNames(ctx: LintContext, surfaces: readonly ROutdoor[], reach: nu
   }
   // Two surfaces worded alike are told apart by their place in the reading order.
   const alike = new Map<string, ROutdoor[]>();
-  for (const [o, b] of base) alike.set(b, [...(alike.get(b) ?? []), o]);
+  for (const [o, b] of base) {
+    const group = alike.get(b);
+    if (group) group.push(o);
+    else alike.set(b, [o]);
+  }
   for (const [b, group] of alike) {
     const ordered = [...group].sort((p, q) => p.at.y - q.at.y || p.at.x - q.at.x);
     for (const [i, o] of ordered.entries()) names.set(o, group.length > 1 ? `${b} (${i + 1} of ${group.length})` : b);
@@ -129,6 +134,9 @@ function boundsOfRing(ring: readonly Point[]): { x0: number; y0: number; x1: num
  * `W_ROOM_OVERLAP` uses one element over, which is the strongest available argument that
  * it is the right one. If a measured deficit is ever wanted here, it comes from that union
  * sweep, under the same allowance, never from an estimate.
+ *
+ * A surface's `steps` are drawn past it, so their footprint is read too, after the surface's own: still one
+ * warning per surface, which says that it is the steps.
  */
 export const outdoorOverlapsRoom: LintRule = {
   name: "outdoor-overlaps-room",
@@ -145,28 +153,30 @@ export const outdoorOverlapsRoom: LintRule = {
     // pairs no longer fit is not judged, the rest still are, and the skip says so.
     let left = MAX_EVAL_STEPS;
     let skipped = false;
-    const hits: Array<{ o: ROutdoor; r: RRoom }> = [];
+    const hits: Array<{ o: ROutdoor; r: RRoom; steps: boolean }> = [];
     for (const o of outdoors) {
       const ring = ringOf(o);
       if (!ring) continue;
+      const shapes = o.steps ? [ring, stepsRing(o)] : [ring];
       let cost = 0;
       for (const r of ctx.rooms) {
         const box = ctx.roomRects.get(r.id);
-        if (box) cost += polygonsOverlapCost(ring, box.poly ?? rectRing(box));
+        if (box) for (const s of shapes) cost += polygonsOverlapCost(s, box.poly ?? rectRing(box));
       }
       if (cost > left) {
         skipped = true;
         continue;
       }
       left -= cost;
-      for (const r of ctx.rooms) {
-        const box = ctx.roomRects.get(r.id);
-        if (!box) continue;
-        const floor = box.poly ?? rectRing(box);
-        if (!polygonsOverlap(ring, floor)) continue;
-        hits.push({ o, r });
-        // One warning per surface: a lawn laid over the whole building would otherwise
-        // emit one per room and bury the finding in its own repetitions.
+      // One warning per surface: a lawn laid over the whole building would otherwise
+      // emit one per room and bury the finding in its own repetitions.
+      for (const s of shapes) {
+        const r = ctx.rooms.find((room) => {
+          const box = ctx.roomRects.get(room.id);
+          return box !== undefined && polygonsOverlap(s, box.poly ?? rectRing(box));
+        });
+        if (!r) continue;
+        hits.push({ o, r, steps: s !== ring });
         break;
       }
     }
@@ -177,16 +187,22 @@ export const outdoorOverlapsRoom: LintRule = {
       hits.map((h) => h.o),
       -1,
     );
-    for (const { o, r } of hits)
+    for (const { o, r, steps } of hits)
       out.push({
         severity: "warning",
         message:
-          `${capFirst(names.get(o)!)} overlaps the floor of ${ctx.nameOf(r, "room")}. ` +
-          `Ground and floor are reported in separate totals, so the overlapping ground is counted ` +
-          `twice by anything that adds them.`,
+          `${steps ? `The steps of ${names.get(o)!} overlap` : `${capFirst(names.get(o)!)} overlaps`} the floor of ${ctx.nameOf(r, "room")}. ` +
+          (steps
+            ? "Outside steps lead away from the building, so they most likely leave the wrong side of the surface."
+            : `Ground and floor are reported in separate totals, so the overlapping ground is counted ` +
+              `twice by anything that adds them.`),
         code: "W_OUTDOOR_OVERLAPS_ROOM",
         ...ctx.at(o),
-        hints: [`The surface is \`${o.id}\` and the room it overlaps is \`${r.id}\`.`],
+        hints: [
+          steps
+            ? `The surface whose steps these are is \`${o.id}\` and the room they overlap is \`${r.id}\`.`
+            : `The surface is \`${o.id}\` and the room it overlaps is \`${r.id}\`.`,
+        ],
       });
     return out;
   },

@@ -21,7 +21,9 @@
  * is above this floor, else the roof's outer planes (`unlined`): nobody declared how thick the roof is, so the
  * figure is then an upper limit, and the clear height is lower by the roof's build-up.
  *
- * **What is not.** A run another roof's storey settles (its own roof over it) has no reading. One two carried
+ * **What is not.** A run another roof's storey settles (its own roof over it) has no reading. Where that roof is
+ * an outline (no planes: an eaves line) and a roof below would be over the run without it, the run is named
+ * `roof-outline`, the reason `describe --facts headroom` gives a room there (`settledOver`). One two carried
  * roofs stand over (`overlapping-ceilings`), and one some of which no single carried surface covers, outside the
  * roof's ring, by another roof's eaves or under another roof (`partly-uncovered`), are named, not measured. The
  * run's VOID is every piece of a `void` of this storey that overlaps a piece of the run: it counts for the line
@@ -43,17 +45,17 @@ import { beyond } from "../lint/stair-facts.js";
 import { withStepMeter } from "../expr.js";
 import { clipToBox, ringArea2 } from "../geometry/slab-area.js";
 import { atMicron } from "../datum.js";
-import type { StairUnderRoofFact } from "../lint/stair-step-facts.js";
-import { flightEnd, piecesOf, type RVertical, verticalsOf } from "../vertical.js";
+import type { StairRoofReading } from "../lint/stair-step-facts.js";
+import { flightEnd, isBlockStair, piecesOf, type RVertical, verticalsOf } from "../vertical.js";
 import {
   type CarriedRoof,
-  carriedOver,
   carrier,
   type FloorLine,
   type PlanBox,
   type RoofLayers,
   roofedOver,
   runsPast,
+  settledOver,
   SLIVER,
 } from "./carried-roof.js";
 import { charge } from "./charged-slabs.js";
@@ -64,6 +66,15 @@ export interface StairArrival {
   v: RStair;
   /** The run that climbs to it: the stop below, or {@link v} itself. */
   run: RStair;
+  /** How deep a landing it needs at its head and at its foot, mm, for {@link StairUnderRoof.reach} and
+   *  {@link StairUnderRoof.level}: read only where the head is lower than `below`, as only then is it told where to go. */
+  landing?: { depth: number; below: number };
+}
+
+/** A line the run or its void goes past, and how far past it the farthest of it is, mm. */
+export interface PastLine {
+  line: FloorLine;
+  mm: number;
 }
 
 /** What {@link readStairUnderRoof} finds over a stair that arrives under a carried roof. */
@@ -75,19 +86,47 @@ export interface StairUnderRoof {
   /** {@link head} before that cap: the roof's own height there, which the stair rule judges (a low ceiling
    *  alone is the clear-height rules' to report). */
   headUnderRoof: number;
+  /** The roof's greatest height anywhere it is carried (inside its wall centrelines), mm above this storey's floor, before the cap: at a head
+   *  moved to any place under this roof, {@link headUnderRoof} is at most this. */
+  highest: number;
+  /** Best height across the head when moved without turning, with room for all flights and landings, those at its two
+   *  ends ({@link StairArrival.landing}) included; `bareReach` is the same without those two. */
+  reach: number;
+  bareReach: number;
+  /** A landing at one of its ends lies farther along the slope than the stair itself, so a move there needs floor for it. */
+  landsAlong: boolean;
+  /** An overlapping opening extends beyond the stair and may need a separate adjustment. */
+  voidExtends: boolean;
+  /** A flight or landing projects past the width of the head across the slope. */
+  wider: boolean;
+  /** At least one end of the usable section is an inside wall face. */
+  wallBound: boolean;
+  /** How far the head's edge runs across the slope, mm. */
+  across: number;
+  /** The most {@link headUnderRoof} can be at a head whose edge runs along the slope's level lines, with all flights and
+   *  landings, and the landing past its head ({@link StairArrival.landing}), under the roof, and that and the one past its
+   *  foot between the walls, for each way the stair can climb on the page. Where
+   *  {@link across} is 0 that is the way it is drawn. Else it is turned a quarter, and a straight run always climbs up the
+   *  page or to its left; one in a `place` may be mirrored, and a block stair's flights are written, so both ways are here.
+   *  `bare` is the same with neither landing asked for. */
+  level: {
+    climbs: "up" | "down" | "left" | "right";
+    height: number;
+    bare: number;
+  }[];
   /** The least height over the run's footprint, mm above this storey's floor; 0 where it is past a line. */
   flight: number;
   /** The lines the run or its void goes more than 1 mm past (`runsPast`), each once. */
   past: FloorLine[];
-  /** Of {@link past}, those the run's own footprint goes past, and those its void does. */
-  byStair: FloorLine[];
-  byVoid: FloorLine[];
+  /** Of {@link past}, those the run's own footprint goes past, and those its void does, each with how far. */
+  byStair: PastLine[];
+  byVoid: PastLine[];
   /** Which of them goes past one: the run's own footprint, its void, or both. */
   pastBy?: "stair" | "void" | "both";
 }
 
 /** Why a stair under a carried roof is not measured. */
-export type StairUnderRoofOmitted = "overlapping-ceilings" | "partly-uncovered";
+export type StairUnderRoofOmitted = "roof-outline" | "overlapping-ceilings" | "partly-uncovered";
 
 /** Whether stair `v` arrives, given `below`, the first run of its id on the nearest storey below that has one. */
 function arrivesOn(v: RStair, below: RVertical | undefined): RStair | undefined {
@@ -173,6 +212,96 @@ function least(c: CarriedRoof, q: PlanBox): number {
   return Math.max(m, 0);
 }
 
+/** The section of a carried roof along its slope: the height at `u` (0 past a line), its pieces and where they begin and end. */
+interface Section {
+  /** `[from, to, height at from, height at to]`: a gable's or a mono-pitch's, with or without a collar, so up to
+   *  three, never rising again once they fall. */
+  pieces: [number, number, number, number][];
+  lo: number;
+  hi: number;
+  at(u: number): number;
+}
+
+function sectionOf(c: CarriedRoof, k: 0 | 1): Section {
+  const pieces = c.surfaces.map(({ ring, z }): Section["pieces"][number] => [
+    ring[0]![k ? "y" : "x"],
+    ring[2]![k ? "y" : "x"],
+    z[0]!,
+    z[2]!,
+  ]);
+  const lo = Math.min(...pieces.map((p) => p[0]));
+  const hi = Math.max(...pieces.map((p) => p[1]));
+  // `b - len + len` can round past `b`: that near an outer end is on it.
+  const at = (v: number): number => {
+    const u = v < lo && v > lo - 1e-6 ? lo : v > hi && v < hi + 1e-6 ? hi : v;
+    return pieces.reduce(
+      (m, [a, b, za, zb]) => (u < a || u > b ? m : Math.max(m, b === a ? za : za + ((zb - za) * (u - a)) / (b - a))),
+      0,
+    );
+  };
+  return { pieces, lo, hi, at };
+}
+
+/**
+ * Best minimum height across the head. At an interior optimum an end is on a join or the
+ * two ends are level. Clamp those candidates to the feasible starts to include both limits.
+ */
+function reachOf({ pieces, at }: Section, len: number, lo: number, hi: number): number {
+  if (lo > hi) return 0;
+  charge(2 * (4 * pieces.length + pieces.length * pieces.length) * pieces.length);
+  const starts = pieces.flatMap(([a, b]) => [a, b, a - len, b - len]);
+  for (const [a, b, za, zb] of pieces)
+    for (const [e, f, ze, zf] of pieces) {
+      // `u` on the first and `u + len` on the second at one height.
+      const [p, q] = [(zb - za) / (b - a), (zf - ze) / (f - e)];
+      if (b > a && f > e && p !== q) starts.push((ze + q * (len - e) - za + p * a) / (p - q));
+    }
+  return starts.reduce((m, start) => {
+    const u = Math.max(lo, Math.min(start, hi));
+    return Math.max(m, Math.min(at(u), at(u + len)));
+  }, 0);
+}
+
+/** How far a stair reaches behind its head and past it, mm along its climb. */
+interface Extent {
+  back: number;
+  front: number;
+}
+
+/**
+ * The greatest height at a head whose edge runs along the slope's level lines, the stair climbing toward the lesser
+ * coordinate (`way` -1) or the greater (1): what must stand `under` the roof where it is above the floor, and what must
+ * stand `within` the inside wall faces `inside`; 0 where it fits nowhere.
+ */
+function levelReach(
+  { pieces, lo, hi, at }: Section,
+  way: -1 | 1,
+  under: Extent,
+  within: Extent,
+  inside: readonly [number, number],
+): number {
+  charge((2 + 2 * pieces.length) * pieces.length);
+  const least = ({ back, front }: Extent): number => (way < 0 ? front : back);
+  const most = ({ back, front }: Extent): number => (way < 0 ? back : front);
+  const a = Math.max(lo + least(under), inside[0] + least(within));
+  const b = Math.min(hi - most(under), inside[1] - most(within));
+  if (a > b) return 0;
+  return [a, b, ...pieces.flatMap((p) => [p[0], p[1]])].reduce((m, u) => (u < a || u > b ? m : Math.max(m, at(u))), 0);
+}
+
+/** How far the farthest of the boxes `rs` is past `line` of `c`, along the runs {@link runsPast} finds it past; 0 for none. */
+function reachPast(c: CarriedRoof, line: FloorLine, rs: readonly BBox[]): number {
+  const k = line.axis === "y" ? 1 : 0;
+  let mm = 0;
+  for (const r of rs) {
+    const [b, ring] = [boxOf(r), ringOf(r)];
+    // The floor is read no farther than the ring's edge, as `runsPast` reads it.
+    const past = line.up > 0 ? line.at - Math.max(b[k], c.box[k]) : Math.min(b[k + 2]!, c.box[k + 2]!) - line.at;
+    if (past > mm && runsPast(c, line, ring)) mm = past;
+  }
+  return mm;
+}
+
 /** Whether all of `box` stands under `c`'s surface or its strips: inside its ring, off its junctions, and under no other roof. */
 function covered(layers: RoofLayers, c: CarriedRoof, box: PlanBox): boolean {
   charge(4 * (4 + 4) + 4 * c.junctions.length);
@@ -185,7 +314,8 @@ function covered(layers: RoofLayers, c: CarriedRoof, box: PlanBox): boolean {
 
 /**
  * The clear height over arrival `a` on a storey of roof layers `layers` (`carrier`) whose `voids` are those of
- * that storey and whose clear height is `cap`: undefined when no carried roof stands over the run or its void.
+ * that storey and whose clear height is `cap`: undefined when no carried roof stands over the run or its void,
+ * nor would but for an outline over it.
  */
 export function readStairUnderRoof(
   layers: RoofLayers,
@@ -201,28 +331,113 @@ export function readStairUnderRoof(
   charge(pieces.length * holes.length);
   const region = [...pieces, ...holes.filter((h) => pieces.some((p) => shares(boxOf(p), boxOf(h))))];
   let c: CarriedRoof | undefined;
-  for (const r of region)
-    for (const o of carriedOver(layers, ringOf(r))) {
+  let outlined = false;
+  for (const r of region) {
+    const { over, hidden } = settledOver(layers, ringOf(r));
+    outlined ||= hidden !== undefined;
+    for (const o of over) {
       if (c === undefined) c = o;
       else if (o !== c) return { omitted: "overlapping-ceilings" };
     }
-  if (!c) return undefined;
+  }
+  if (!c) return outlined ? { omitted: "roof-outline" } : undefined;
   if (!region.every((r) => covered(layers, c, boxOf(r)))) return { omitted: "partly-uncovered" };
   const holesUsed = region.slice(pieces.length);
-  const pastOf = (rs: readonly BBox[]) =>
-    c.lines.filter((l) => l.runs.length > 0 && rs.some((r) => runsPast(c, l, ringOf(r))));
+  const pastOf = (rs: readonly BBox[]): PastLine[] =>
+    c.lines.map((line) => ({ line, mm: reachPast(c, line, rs) })).filter((p) => p.mm > 0);
   const [byStair, byVoid] = [pastOf(pieces), pastOf(holesUsed)];
-  const past = c.lines.filter((l) => byStair.includes(l) || byVoid.includes(l));
+  const past = c.lines.filter((l) => [...byStair, ...byVoid].some((p) => p.line === l));
   // The head edge, across the flight's width, centred as the flight is drawn.
   const { flight, edge } = flightEnd(a.run, true);
   const head = boxOf(
     beyond({ x: flight.at.x, y: flight.at.y, w: flight.size.w, h: flight.size.h }, edge, 0, a.run.width),
   );
   const headUnderRoof = least(c, head);
+  charge(4 * c.surfaces.length);
+  const highest = c.surfaces.reduce((m, s) => Math.max(m, ...s.z), 0);
+  const slope = c.surfaces.some((s) => s.z[0] !== s.z[3]) ? 1 : 0;
+  const across = head[slope + 2]! - head[slope]!;
+  const section = sectionOf(c, slope);
+  // Each carried section has one continuous run above the floor. For a move or a turn it
+  // stops at the inside faces even where there is headroom over the wall itself.
+  const lo = Math.max(section.lo, c.box[slope] + c.halfWall);
+  const hi = Math.min(section.hi, c.box[slope + 2]! - c.halfWall);
+  const along = 1 - slope;
+  const breadth = c.box[along + 2]! - c.box[along]! - 2 * c.halfWall;
+  // The flights and landings move together. A stair can move within a larger opening,
+  // so the opening counts for coverage and past lines above, but cannot rule out a move or turn.
+  const span: PlanBox = [...head];
+  for (const r of pieces) {
+    span[0] = Math.min(span[0], r.x);
+    span[1] = Math.min(span[1], r.y);
+    span[2] = Math.max(span[2], r.x + r.w);
+    span[3] = Math.max(span[3], r.y + r.h);
+  }
+  const length = (k: number) => span[k + 2]! - span[k]!;
+  const before = head[slope] - span[slope];
+  const after = span[slope + 2]! - head[slope + 2]!;
+  const square = across > 0 ? along : slope;
+  const drawn = edge === "top" || edge === "left" ? -1 : 1;
+  const either = isBlockStair(a.run) || a.run._tail !== undefined;
+  const ways: (-1 | 1)[] = across === 0 ? [drawn] : either ? [-1, 1] : [-1];
+  const boxed = (box: PlanBox, r: BBox): PlanBox => [
+    Math.min(box[0], r.x),
+    Math.min(box[1], r.y),
+    Math.max(box[2], r.x + r.w),
+    Math.max(box[3], r.y + r.h),
+  ];
+  const extent = (box: PlanBox): Extent => {
+    const [lesser, greater] = [head[square]! - box[square]!, box[square + 2]! - head[square + 2]!];
+    return drawn < 0 ? { back: greater, front: lesser } : { back: lesser, front: greater };
+  };
+  // The landing at the head is under the roof; the one at the foot is a storey down, and only the walls bound it.
+  // Read only for a stair that is told where to go: one low enough, and past no line, which is another warning.
+  const deep = a.landing && past.length === 0 && headUnderRoof < a.landing.below ? a.landing.depth : 0;
+  const foot = flightEnd(a.run, false);
+  const landingAt = (f: RStair, e: typeof edge): BBox =>
+    beyond({ x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h }, e, deep, a.run.width);
+  const headed = deep > 0 ? boxed(span, landingAt(flight, edge)) : span;
+  const landed = deep > 0 ? boxed(headed, landingAt(foot.flight, foot.edge)) : span;
+  const inside = [c.box[slope] + c.halfWall, c.box[slope + 2]! - c.halfWall] as const;
+  const reachWith = (way: -1 | 1, under: PlanBox, within: PlanBox): number =>
+    within[1 - square + 2]! - within[1 - square]! <= breadth
+      ? levelReach(section, way, extent(under), extent(within), inside)
+      : 0;
+  const level: StairUnderRoof["level"] = ways.map((way) => {
+    const bare = reachWith(way, span, span);
+    return {
+      climbs: slope ? (way < 0 ? "up" : "down") : way < 0 ? "left" : "right",
+      height: deep > 0 ? reachWith(way, headed, landed) : bare,
+      bare,
+    };
+  });
+  /** The best height moved across the slope, what is `under` the roof and what is `within` the walls each in its own bounds. */
+  const moved = (under: PlanBox, within: PlanBox): number => {
+    if (within[along + 2]! - within[along]! > breadth) return 0;
+    const least = Math.max(section.lo + head[slope] - under[slope], inside[0] + head[slope] - within[slope]);
+    const most = Math.min(
+      section.hi - (under[slope + 2]! - head[slope + 2]!),
+      inside[1] - (within[slope + 2]! - head[slope + 2]!),
+    );
+    return reachOf(section, across, least, most - across);
+  };
+  const bareReach = across === 0 ? level[0]!.bare : moved(span, span);
+  const landsAlong = landed[slope] < span[slope] || landed[slope + 2]! > span[slope + 2]!;
+  // A straight stair across the slope has its landings beside it: only the walls at its sides can stop those.
+  const beside = landed[along + 2]! - landed[along]! <= breadth;
   return {
     roof: c,
     head: Math.min(headUnderRoof, cap),
     headUnderRoof,
+    highest,
+    reach: across === 0 ? level[0]!.height : landsAlong ? moved(headed, landed) : beside ? bareReach : 0,
+    bareReach,
+    landsAlong,
+    voidExtends: holesUsed.some((h) => h.x < span[0] || h.y < span[1] || h.x + h.w > span[2] || h.y + h.h > span[3]),
+    wider: before > 0 || after > 0 || length(along) > breadth,
+    wallBound: lo > section.lo || hi < section.hi || length(1 - square) > breadth,
+    across,
+    level,
     flight: Math.min(...pieces.map((p) => least(c, boxOf(p))), cap),
     past,
     byStair,
@@ -257,22 +472,23 @@ export function stairsUnderRoof(
   return out;
 }
 
-/** A reading as `describe --facts stairs` prints it ({@link StairUnderRoofFact}). */
+/** A reading as `describe --facts stairs` prints it ({@link StairRoofReading}). */
 function factOf(
   r: StairUnderRoof | { omitted: StairUnderRoofOmitted },
   levelOf: (c: CarriedRoof) => number,
-): StairUnderRoofFact {
-  if ("omitted" in r) return { omitted: r.omitted };
-  const past = r.past.length > 0 ? { past_line: true as const } : {};
-  return r.roof.unlined
-    ? {
-        roof_level: levelOf(r.roof),
-        unlined: true,
-        head_at_most_mm: atMicron(r.head),
-        flight_at_most_mm: atMicron(r.flight),
-        ...past,
-      }
-    : { roof_level: levelOf(r.roof), head_mm: atMicron(r.head), flight_mm: atMicron(r.flight), ...past };
+): StairRoofReading {
+  if ("omitted" in r)
+    return r.omitted === "roof-outline" ? { under_roof_omitted: r.omitted } : { under_roof: { omitted: r.omitted } };
+  const past =
+    r.past.length > 0
+      ? { past_line: true as const, past_mm: atMicron(Math.max(...[...r.byStair, ...r.byVoid].map((p) => p.mm))) }
+      : {};
+  const [roof_level, head, flight] = [levelOf(r.roof), atMicron(r.head), atMicron(r.flight)];
+  return {
+    under_roof: r.roof.unlined
+      ? { roof_level, unlined: true, head_at_most_mm: head, flight_at_most_mm: flight, ...past }
+      : { roof_level, head_mm: head, flight_mm: flight, ...past },
+  };
 }
 
 /**
@@ -284,11 +500,11 @@ function factOf(
  *
  * @internal `used` is for the budget test, which starts the meters near their limit.
  */
-export function stairUnderRoofFacts(storeys: readonly ResolvedPlan[], used = 0): Map<RStair, StairUnderRoofFact>[] {
+export function stairUnderRoofFacts(storeys: readonly ResolvedPlan[], used = 0): Map<RStair, StairRoofReading>[] {
   const onto = carrier(storeys);
   const arriving = stairArrivalsByStorey(storeys);
   return storeys.map((ir, i) => {
-    const out = new Map<RStair, StairUnderRoofFact>();
+    const out = new Map<RStair, StairRoofReading>();
     const arrivals = i === 0 ? [] : arriving[i]!;
     if (arrivals.length === 0) return out;
     const levelOf = (c: CarriedRoof): number => storeys[c.from]!.level ?? c.from;
@@ -297,7 +513,8 @@ export function stairUnderRoofFacts(storeys: readonly ResolvedPlan[], used = 0):
       if (!layers) return;
       for (const [v, r] of stairsUnderRoof(ir, layers, arrivals)) out.set(v, factOf(r, levelOf));
     });
-    if ("signal" in run) for (const { v } of arrivals) if (!out.has(v)) out.set(v, { omitted: "budget" });
+    if ("signal" in run)
+      for (const { v } of arrivals) if (!out.has(v)) out.set(v, { under_roof: { omitted: "budget" } });
     return out;
   });
 }

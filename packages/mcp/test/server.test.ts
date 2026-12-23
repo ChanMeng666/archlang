@@ -71,6 +71,21 @@ describe("archlang mcp server", () => {
     }
   });
 
+  it("impact documents a successful lock that checked only the lower of two rooms with the same id", async () => {
+    const client = await connect();
+    const { tools } = await client.listTools();
+    const text = tools.find((t) => t.name === "impact")?.description ?? "";
+    const source = `plan "Two" {
+  level 1 { room id=r at (0,0) size 4000x3000 }
+  level 2 { room id=r at (0,0) size 3500x3000 }
+}`;
+    const args = { source, against: source.replace("3500", "4000"), lock: ["r"] };
+    const out = payload(await client.callTool({ name: "impact", arguments: args }));
+    expect(out.lock).toMatchObject({ ok: true, checked: true, lowest_only: ["r"] });
+    expect(text).toContain("lock.lowest_only");
+    expect(text).toContain("lock.ok");
+  });
+
   it("the describe tool's description names both room areas, each a real key of its output", async () => {
     const client = await connect();
     const { tools } = await client.listTools();

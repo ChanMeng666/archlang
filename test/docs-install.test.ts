@@ -6,7 +6,7 @@
  * `engines`, the package and its two commands to its `name` and `bin`, the optional packages to the
  * manifest's formats, the extension to its own manifest, and every `archlang` command in a code block
  * is run here on the page's own plan. The menu, the sidebar, `/start`, `/guide` and `/cli` all link to it,
- * and `/reference`'s outline lists the elements by name.
+ * and the outlines of /reference and /cli list individual elements and commands.
  */
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -74,11 +74,23 @@ describe("the install page", () => {
       expect(fences("bash")).toContain(`npm ${cmd} -g ${name}`);
   });
 
+  it("gives Windows and macOS readers the commands they need before pasting", () => {
+    expect(page).toContain("`cd /d`");
+    expect(page).toContain("Shell Command: Install 'code' command in PATH");
+  });
+
+  it("shows a complete npx invocation and distinguishes the global export dependencies", () => {
+    expect(page).toContain(`\`npx -y ${pkg.name} compile plan.arch\``);
+    expect(page.split("## Other file formats")[1]?.split("\n## ")[0]).toContain("global install");
+  });
+
   it("names the optional package of each format that needs one, and says the others need none", () => {
     const optional = manifest.formats.flatMap((f) => (f.zeroDep ? [] : [f.optionalDep!]));
     expect(optional.length).toBeGreaterThan(0);
+    const local = commands.find((c) => c.startsWith(`npm install ${pkg.name} `));
     for (const dep of optional) {
       expect(page).toContain(`\`${dep}\``);
+      expect(local?.split(" "), dep).toContain(dep);
       expect(
         commands.find((c) => c.startsWith("npm i -g ") && c.split(" ").includes(dep)),
         dep,
@@ -135,5 +147,14 @@ describe("the outline of /reference", () => {
     const elements = headings.indexOf("## Elements");
     expect(elements).toBeGreaterThan(-1);
     for (const h of ["### Wall", "### Room", "### Door"]) expect(headings.indexOf(h), h).toBeGreaterThan(elements);
+  });
+});
+
+describe("the outline of /cli", () => {
+  it("includes the command headings below Commands", () => {
+    const config = read("docs-site/.vitepress/config.ts");
+    expect(/const DEEP_OUTLINE[^=]*= new Set\(\[([^\]]*)\]\)/.exec(config)?.[1]).toContain('"/cli"');
+    const section = read("docs/cli-reference.md").split("\n## Commands\n")[1]?.split("\n## ")[0];
+    for (const cmd of ["compile", "watch", "describe"]) expect(section).toContain(`### \`archlang ${cmd}\``);
   });
 });

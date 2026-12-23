@@ -318,6 +318,11 @@ export const ALLOW: readonly Seam[] = [
   },
   {
     file: "vitest.config.ts",
+    specifier: "alias archlang/review",
+    why: "the playground's Checks panel imports the review sheet by name; to src/cli/review.ts, listed before the bare name (prefix match)",
+  },
+  {
+    file: "vitest.config.ts",
     specifier: "alias @chanmeng666/archlang",
     why: "the MCP shim and archlang-3d import the core by its published name; this runs their tests against src/",
   },

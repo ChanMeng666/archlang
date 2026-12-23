@@ -49,7 +49,9 @@ Read this before you judge the drawings:
   not shown: it asks for more floor area than its own limit allows.
 - **A drawing here is not a checked design.** On the day it was written, every plan on this page
   compiled without errors and passed `archlang validate --strict` with no warnings. That says the
-  source is valid ArchLang and that the compiler's own checks found nothing. It does not prove
+  source is valid ArchLang and that the compiler's own checks found nothing. The checks have
+  grown since: `archlang lint` now finds a WC with no usable space in front of it in the
+  three-bedroom bungalow and in the flat with a change request. It does not prove
   the plan meets every line of its brief, and it says nothing about building regulations.
   Compare each brief with its drawing and judge for yourself.
 

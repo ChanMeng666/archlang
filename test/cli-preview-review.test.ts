@@ -239,6 +239,30 @@ describe("preview --review: one mark per warning, and no ring on a guess (red-te
     expect(sheet.crops.map((c) => c.element.id)).toEqual(["p1.wc_1", "p2.wc_1"]);
   });
 
+  it("a room overlap whose rooms one loop made rings both and says no more; two of one name say why not", () => {
+    const loop = (label: string) => `plan "Loop" {
+  units mm
+  for i in 0..2 {
+    room at (i * 3000, 0) size 4000x4000 label "${label}" uses storage
+  }
+  wall exterior thickness 200 { (0,0) (7000,0) (7000,4000) (0,4000) close }
+}`;
+    const overlapOf = (src: string) => {
+      const sheet = buildReviewSheet(src);
+      if ("kind" in sheet) throw new Error(sheet.kind);
+      const mark = sheet.marks.find((m) => m.code === "W_ROOM_OVERLAP")!;
+      return { mark, svg: sheet.svg };
+    };
+    const own = overlapOf(loop("Bay {i}"));
+    expect(own.mark.message).toBe('Rooms "Bay 0" and "Bay 1" overlap');
+    expect(own.mark.ringed).toHaveLength(2);
+    expect(own.mark.unringed).toBeUndefined();
+    expect(own.svg).not.toContain("so that room is not ringed");
+    const same = overlapOf(loop("Bay"));
+    expect(same.mark.ringed).toHaveLength(0);
+    expect(same.mark.unringed).toEqual({ reason: "repeated", copies: 2 });
+  });
+
   it("a room overlap rings both rooms, and the compile warning is carried as plain preview carries it", () => {
     const { sheet, warnings } = probe("p7-overlap");
     expect(warnings).toBe(4);

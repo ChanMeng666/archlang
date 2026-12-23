@@ -705,8 +705,10 @@ function rules(): [string, string][] {
     ["column-stmt", `"column" rws id-opt "at" ws point ws "size" ws dims`],
     [
       "stair-stmt",
-      `"stair" rws id-opt ( "at" ws point ws "size" ws dims ws "dir" rws vert-dir ( ws "width" ws expr )? | "dir" rws vert-dir ws "width" ws expr ws "{" ws stair-piece ( ws stair-piece )+ ws "}" )`,
+      `"stair" rws id-opt ( "at" ws point ws "size" ws dims ws "dir" rws vert-dir ( ws "width" ws expr )? ( blank stair-rail )? | "dir" rws vert-dir ws "width" ws expr ( blank stair-rail )? ws "{" ws stair-piece ( ws stair-piece )+ ws "}" )`,
     ],
+    // On the stair's own line, so `blank`: `sp1`, `rws` and `ws` may each cross to the next one.
+    ["stair-rail", `"rail" blank rail-edge ( ( sp "," sp | blank ) rail-edge )*`],
     [
       "stair-piece",
       `"flight" rws "at" ws point ws "size" ws dims | "landing" rws "at" ws point ws "size" ws dims ( ws "winders" ws expr )?`,
@@ -728,12 +730,25 @@ function rules(): [string, string][] {
      */
     [
       "roof-stmt",
-      `"roof" rws ( roof-overhang | roof-polygon ) ( rws ( roof-edges | roof-slope ) )? ( rws wall-status )?`,
+      `"roof" rws ( roof-overhang | roof-polygon ) ( rws ( roof-edges | roof-slope ( rws roof-dormer )* ) )? ( rws wall-status )?`,
     ],
-    ["roof-overhang", `"overhang" ws expr ( rws "wall" rws ref )?`],
+    ["roof-overhang", `"overhang" ws expr ( rws "verge" ws expr )? ( rws "wall" rws ref )?`],
     ["roof-polygon", `"polygon" ws point ws point ws point ( ws point )*`],
     ["roof-edges", `"edges" ( rws ( ${litAlt(ROOF_EDGE_WORDS)} ) )+ rws roof-pitch`],
-    ["roof-slope", `( "ridge" rws ( "x" | "y" ) | "rise" rws ( "up" | "down" | "left" | "right" ) ) rws roof-pitch`],
+    [
+      "roof-slope",
+      `"ridge" rws ( "x" rws roof-pitch ( rws ( "up" | "down" ) rws roof-side )* | "y" rws roof-pitch ( rws ( "left" | "right" ) rws roof-side )* ) | "rise" rws ( "up" | "down" | "left" | "right" ) rws roof-pitch`,
+    ],
+    // A side's own values after a gable's common ones: at least one of the three, in this order.
+    [
+      "roof-side",
+      `"pitch" ws expr ( rws "eaves" ws expr )? ( rws "ceiling" ws expr )? | "eaves" ws expr ( rws "ceiling" ws expr )? | "ceiling" ws expr`,
+    ],
+    // Resolve refuses a dormer on `rise` or a `polygon`, and one on a side with no eave (`E_ROOF_DORMER`).
+    [
+      "roof-dormer",
+      `"dormer" rws ( "up" | "down" | "left" | "right" ) rws expr rws expr rws "eaves" ws expr rws "pitch" ws expr ( rws "ceiling" ws expr )?`,
+    ],
     [
       "roof-pitch",
       `"pitch" ws expr ( rws "eaves" ws expr )? ( rws "ceiling" ws expr ( rws "slope" ws expr )? ( rws "flat" ws expr )? )?`,
@@ -764,7 +779,7 @@ function rules(): [string, string][] {
      */
     [
       "outdoor-stmt",
-      `"outdoor" rws id-opt outdoor-kind rws id-after ( "at" ws point ${anyOrder("outdoor-clause", "outdoor-size")} | outdoor-poly ${anyOrder("outdoor-clause")} )`,
+      `"outdoor" rws id-opt outdoor-kind rws id-after ( "at" ws point ( ws outdoor-clause | blank outdoor-steps )* ws outdoor-size ( ws ( outdoor-clause | outdoor-size ) | blank outdoor-steps )* | outdoor-poly ${anyOrder("outdoor-clause")} )`,
     ],
     ["outdoor-kind", litAlt(OUTDOOR_KINDS)],
     ["outdoor-size", `"size" ws dims`],
@@ -772,6 +787,12 @@ function rules(): [string, string][] {
     ["outdoor-poly", `"polygon" ws point ws point ws point ( ws point )*`],
     ["outdoor-label", `"label" ws string`],
     ["outdoor-rail", `"rail" rws rail-edge ( ( ws "," ws | rws ) rail-edge )*`],
+    // Only on the rectangle, and on the surface's own line (`blank`). `risers` and `going` take no value that
+    // opens with a parenthesis; `expr` is wider there, as it is for a roof's plane clauses.
+    [
+      "outdoor-steps",
+      `"steps" blank ( "down" | "up" ) blank ( ${litAlt(RAIL_SIDES)} ) blank "risers" ws expr blank "going" ws expr ( blank "drop" ws expr )?`,
+    ],
     ["rail-edge", litAlt(RAIL_EDGES)],
     // The style word LEADS and is optional (the `door-kind` shape). A fence body is a
     // point list with an optional `close`, exactly like a wall's — minus `arc`, which is
@@ -872,6 +893,7 @@ function rules(): [string, string][] {
     ["ws", `sp cont*`],
     ["rws", `sp1 ws`],
     ["sp", `[ \\t\\r]{0,80}`],
+    ["blank", `[ \\t\\r] sp`],
     ["sp1", `[ \\t\\r] | comment "\\n" | "\\n"`],
     ["cont", `comment "\\n" sp | "\\n" sp`],
     ["comment", `"#" [^\\n]*`],

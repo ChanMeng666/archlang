@@ -21,7 +21,7 @@ plan "R20 bath on the stack" {
     window id=w_living on r_living.top at center width 2400
     window id=w_kitchen on r_kitchen.bottom at center width 2400
     furniture wc against r_wc.bottom offset 500 size 400x700
-    furniture basin against r_wc.left offset 1200 size 600x500
+    furniture basin against r_wc.left offset 700 size 600x500
     furniture kitchen_sink against r_kitchen.right offset 800 in r_kitchen
     furniture stove against r_kitchen.right offset 2000 in r_kitchen
     furniture counter against r_kitchen.right offset 2900 in r_kitchen
@@ -43,7 +43,7 @@ plan "R20 bath on the stack" {
     window id=w_bed1 on r_bed1.top at center width 2400
     window id=w_bed2 on r_bed2.bottom at center width 2400
     furniture wc against r_bath.bottom offset 500 size 400x700
-    furniture basin against r_bath.left offset 1200 size 600x500
+    furniture basin against r_bath.left offset 700 size 600x500
     furniture shower in r_bath anchor bottom-right flush size 900x900
     furniture bed in r_bed1 anchor top-right flush inset 300 size 1500x2000 label "Double"
     furniture bed in r_bed2 anchor bottom-right flush inset 300 size 1000x2000 label "Single"

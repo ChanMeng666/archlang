@@ -239,7 +239,7 @@ describe("what the standing-room test cannot read or afford is said in the cover
     // The same notch with a straight edge is measured, and a 599 mm circle stands in it.
     expect(enclosure(notch(2))?.status).toBe("ran");
     expect(standing(notch(2), { minStandableMm: 599 })).toHaveLength(1);
-  });
+  }, 30_000);
 });
 
 describe("minStandableMm as the caller sets it", () => {

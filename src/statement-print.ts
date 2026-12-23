@@ -23,6 +23,7 @@ import type {
   OpeningAttach,
   OpeningBetween,
   RoofEdges,
+  RoofDormer,
   RoofSlope,
   RoomRel,
   Statement,
@@ -145,10 +146,14 @@ function placeStr(place: FurniturePlace, room: string): string {
   return `in ${room} anchor ${place.anchor}${flush}${inset}`;
 }
 
-/** One strip room child: `room [id=] size <main>[x<cross>] [label …] [uses …]`. */
+/** The `rail` clause of either stair form, words as written; empty when there is none. */
+function stairRailStr(s: StairNode): string {
+  return s.rail?.length ? ` rail ${s.rail.join(" ")}` : "";
+}
+
 /** A block `stair` up to its `{`, shared with the formatter, which weaves comments into the block. */
 export function stairHeadStr(s: StairNode): string {
-  return `stair ${s.id ? `id=${s.id} ` : ""}dir ${s.dir}${s.width !== undefined ? ` width ${exprStr(s.width)}` : ""}`;
+  return `stair ${s.id ? `id=${s.id} ` : ""}dir ${s.dir}${s.width !== undefined ? ` width ${exprStr(s.width)}` : ""}${stairRailStr(s)}`;
 }
 
 /** One line of a block `stair`, shared with the formatter. */
@@ -156,6 +161,7 @@ export function stairPieceStr(p: StairPiece): string {
   return `${p.kind} at ${ptStr(p.at)} size ${sizeStr(p.size)}${p.winders !== undefined ? ` winders ${exprStr(p.winders)}` : ""}`;
 }
 
+/** One strip room child: `room [id=] size <main>[x<cross>] [label …] [uses …]`. */
 function stripRoomStr(r: StripRoomChild): string {
   const id = r.id ? `id=${r.id} ` : "";
   let size: string;
@@ -209,7 +215,23 @@ function roofSlopeStr(sl: RoofSlope | RoofEdges | undefined): string {
   const form =
     "words" in sl ? `edges ${sl.words.join(" ")}` : `${sl.dir === "x" || sl.dir === "y" ? "ridge" : "rise"} ${sl.dir}`;
   const opt = (w: string, e: Expr | undefined) => (e ? ` ${w} ${exprStr(e)}` : "");
-  return ` ${form} pitch ${exprStr(sl.pitch)}${opt("eaves", sl.eaves)}${opt("ceiling", sl.ceiling)}${opt("slope", sl.slope)}${opt("flat", sl.flat)}`;
+  return ` ${form} pitch ${exprStr(sl.pitch)}${opt("eaves", sl.eaves)}${opt("ceiling", sl.ceiling)}${opt("slope", sl.slope)}${opt("flat", sl.flat)}${(
+    sl.sides ?? []
+  )
+    .map((d) => ` ${d.side}${opt("pitch", d.pitch)}${opt("eaves", d.eaves)}${opt("ceiling", d.ceiling)}`)
+    .join("")}`;
+}
+
+/** A roof's dormers. A second coordinate that starts with a sign or a bracket would run on from the first: it is bracketed. */
+function dormersStr(ds: readonly RoofDormer[] | undefined): string {
+  return (ds ?? [])
+    .map((d) => {
+      const [from, to] = [exprStr(d.from), exprStr(d.to)];
+      const apart = /^[-+([]/.test(to);
+      const [a, b] = [apart && /[A-Za-z_]\w*$/.test(from) ? `(${from})` : from, /^[-+[]/.test(to) ? `(${to})` : to];
+      return ` dormer ${d.side} ${a} ${b} eaves ${exprStr(d.eaves)} pitch ${exprStr(d.pitch)}${d.ceiling ? ` ceiling ${exprStr(d.ceiling)}` : ""}`;
+    })
+    .join("");
 }
 
 /**
@@ -339,7 +361,7 @@ export function statementText(s: LeafStatement): Doc {
         const lines: Doc[] = s.pieces.map(stairPieceStr);
         return concat([stairHeadStr(s), " {", indent(concat([hardline, join(hardline, lines)])), hardline, "}"]);
       }
-      return `stair ${id}at ${ptStr(s.at!)} size ${sizeStr(s.size!)} dir ${s.dir}${s.width !== undefined ? ` width ${exprStr(s.width)}` : ""}`;
+      return `stair ${id}at ${ptStr(s.at!)} size ${sizeStr(s.size!)} dir ${s.dir}${s.width !== undefined ? ` width ${exprStr(s.width)}` : ""}${stairRailStr(s)}`;
     }
     case "elevator":
       return `elevator ${id}at ${ptStr(s.at)} size ${sizeStr(s.size)}`;
@@ -353,8 +375,9 @@ export function statementText(s: LeafStatement): Doc {
       return (
         (s.polygon
           ? `roof polygon ${s.polygon.map(ptStr).join(" ")}`
-          : `roof overhang ${exprStr(s.overhang!)}${s.wall ? ` wall ${s.wall}` : ""}`) +
+          : `roof overhang ${exprStr(s.overhang!)}${s.verge ? ` verge ${exprStr(s.verge)}` : ""}${s.wall ? ` wall ${s.wall}` : ""}`) +
         roofSlopeStr(s.edges ?? s.slope) +
+        dormersStr(s.dormers) +
         (s.status !== undefined ? ` status ${s.status}` : "")
       );
     case "void": {
@@ -377,7 +400,11 @@ export function statementText(s: LeafStatement): Doc {
         : `at ${ptStr(s.at!)} size ${sizeStr(s.size!)}`;
       const label = s.label ? ` label ${exprStr(s.label)}` : "";
       const rail = s.rail?.length ? ` rail ${s.rail.join(" ")}` : "";
-      return `outdoor ${id}${s.surface} ${shape}${label}${rail}`;
+      const st = s.steps;
+      const steps = st
+        ? ` steps ${st.dir} ${st.side} risers ${exprStr(st.risers)} going ${exprStr(st.going)}${st.drop ? ` drop ${exprStr(st.drop)}` : ""}`
+        : "";
+      return `outdoor ${id}${s.surface} ${shape}${label}${rail}${steps}`;
     }
     case "fence": {
       // The style word leads, and it is printed ALWAYS — including the default. `picket`

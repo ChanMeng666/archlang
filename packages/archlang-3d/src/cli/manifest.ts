@@ -43,7 +43,7 @@ const DOORS: Flag = {
   flag: "--doors",
   arg: "<closed|plan>",
   description:
-    "closed (default): every leaf across its doorway; plan: each hinged or double leaf swung as the plan draws it (other kinds stay closed)",
+    "closed (default): every leaf across its doorway; plan: each leaf as the plan draws it, swung or slid to its open (bifold and garage doors stay closed)",
 };
 
 const SVG_OUT: Flag = {
@@ -125,7 +125,7 @@ export const COMMANDS: readonly Command[] = [
       { cmd: "archlang3d view plan.arch --replay -o plan.html --json", note: "the replay and its key-frame hashes" },
       {
         cmd: "archlang3d view plan.arch --replay -o plan.html --doors plan",
-        note: "doors swung as the plan draws them",
+        note: "doors open as the plan draws them",
       },
       { cmd: "archlang3d view plan.arch --replay -o plan.html --roof", note: "the replay with the roof shown" },
     ],
@@ -234,6 +234,8 @@ export const DIAGNOSTIC_CODES = [
   "E3D_NO_ROOF",
   "W3D_MIXED_HEIGHT_JOINT",
   "W3D_FLOOR_OVERLAP",
+  "W3D_TERRAIN_TOO_LARGE",
+  "W3D_TERRAIN_INCOMPLETE",
 ] as const;
 
 export function buildManifest() {
