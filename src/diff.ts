@@ -40,6 +40,7 @@ import {
   roofWindowDetail,
 } from "./diff-roofs.js";
 import { EDGE_EPS_MM, isMove, offsetPhrase, ringTranslationOf, translationOf } from "./diff-shape.js";
+import { keepHalfOf } from "./keep.js";
 
 /** A room's area may drift by this much (m²) before it counts as resized. */
 const AREA_EPS_M2 = 0.05;
@@ -327,32 +328,27 @@ const spacesPhrase = (s: readonly string[]) => (s.length === 0 ? "nothing" : s.j
 const listPhrase = (s: readonly string[]) =>
   s.length <= 2 ? s.join(" and ") : `${s.slice(0, -1).join(", ")} and ${s[s.length - 1]}`;
 
-/** A wall's centreline as text, whichever end (or, closed, vertex) it is read from. */
+/** A derived wall's centreline as text, whichever end (or, closed, vertex) it is read from, each
+ *  coordinate on the 0.001 mm lattice so a sum's last bit decides nothing. It holds no arc:
+ *  `walls from rooms` derives straight runs only. */
 function centrelineKey(w: DiffWallFact): string {
-  const n = w.points.length;
-  const read = (step: 1 | -1): string => {
-    let k = step === 1 ? 0 : n - 1;
+  const pts = w.points.map((p) => [keepHalfOf(p.x), keepHalfOf(p.y)] as const);
+  const read = (ps: typeof pts): string => {
+    let k = 0;
     if (w.closed)
-      w.points.forEach((p, i) => {
-        const q = w.points[k]!;
-        if (p.x < q.x || (p.x === q.x && p.y < q.y)) k = i;
+      ps.forEach(([x, y], i) => {
+        if (x < ps[k]![0] || (x === ps[k]![0] && y < ps[k]![1])) k = i;
       });
-    const parts: unknown[] = [];
-    for (let i = 0; i < n; i++) {
-      const at = (((k + step * i) % n) + n) % n;
-      const arc = w.arcs[step === 1 ? at : (at - 1 + n) % n];
-      parts.push(w.points[at]!.x, w.points[at]!.y, arc && (w.closed || i < n - 1) ? [arc.r, step * arc.sweep] : 0);
-    }
-    return JSON.stringify([w.category, w.closed, parts]);
+    return JSON.stringify([w.category, w.closed, ...ps.slice(k), ...ps.slice(0, k)]);
   };
-  const [f, b] = [read(1), read(-1)];
+  const [f, b] = [read(pts), read([...pts].reverse())];
   return f < b ? f : b;
 }
 
 /**
  * The before-side walls whose partner has another key, before key to after key. A wall `walls from
  * rooms` derived is named by its rooms, so a renamed, split or merged room renames a wall that
- * stands where it stood. Those no name pairs, pair by exactly the same centreline in the same
+ * stands where it stood. Those no name pairs, pair by the same centreline in the same
  * category, when it is the only one on each side. Authored walls never do: their id is written.
  * A wall both renamed and moved stays removed and added. Linear in the walls' points.
  */
@@ -390,8 +386,14 @@ function diffWalls(
   changedRooms: ReadonlyMap<string, string>,
   geometricRooms: ReadonlySet<string>,
   renames: ReadonlyMap<string, string>,
+  rowOf?: Map<string, WallChange>,
 ): WallChange[] {
   const out: WallChange[] = [];
+  // The key without the `@n` of a repeated id: the id a caller holding the resolved walls has.
+  const push = (w: DiffWallFact, row: WallChange): void => {
+    out.push(row);
+    rowOf?.set(w.key.replace(/@\d+$/, ""), row);
+  };
   const afterByKey = new Map(after.map((w) => [w.key, w]));
   const head = (w: DiffWallFact): Pick<WallChange, "name" | "id" | "derived" | "category"> => ({
     name: w.name,
@@ -407,7 +409,7 @@ function diffWalls(
     const key = renames.get(a.key) ?? a.key;
     const b = afterByKey.get(key);
     if (!b) {
-      out.push({ ...head(a), change: "removed", lengthBeforeMm: wallLength(a), thicknessBeforeMm: a.thickness });
+      push(a, { ...head(a), change: "removed", lengthBeforeMm: wallLength(a), thicknessBeforeMm: a.thickness });
       continue;
     }
     afterByKey.delete(key);
@@ -418,13 +420,13 @@ function diffWalls(
     const follows = followsOf(b);
     const tail = { ...(thick ?? {}), ...(follows ? { follows } : {}) };
     if (off && !isMove(off)) {
-      if (thick) out.push({ ...head(b), change: "rethickened", ...thick });
-    } else if (off) out.push({ ...head(b), change: "moved", offset: off, ...tail });
+      if (thick) push(b, { ...head(b), change: "rethickened", ...thick });
+    } else if (off) push(b, { ...head(b), change: "moved", offset: off, ...tail });
     else
-      out.push({ ...head(b), change: "resized", lengthBeforeMm: wallLength(a), lengthAfterMm: wallLength(b), ...tail });
+      push(b, { ...head(b), change: "resized", lengthBeforeMm: wallLength(a), lengthAfterMm: wallLength(b), ...tail });
   }
   for (const b of afterByKey.values())
-    out.push({ ...head(b), change: "added", lengthAfterMm: wallLength(b), thicknessAfterMm: b.thickness });
+    push(b, { ...head(b), change: "added", lengthAfterMm: wallLength(b), thicknessAfterMm: b.thickness });
   return out;
 }
 
@@ -548,12 +550,15 @@ export interface AreaFact {
  * - `rooms`: each side's rooms by id (the first of a repeated id, as `impact` reads elements), for
  *   a room row `impact` classifies itself (added or removed by id, or changed in another field).
  * - `totals`: each side's floor area and net floor area.
+ * - `wallRows`: each wall row by the resolved id it stands for, the before side's when it was removed.
+ *   A derived wall's name does not tell two instances of a component apart; its id does.
  * - `roofs`: the roof comparison behind `roofs` and `roofWindows` (RM9.308), with its pairs.
  */
 export interface DiffAreas {
   pairs: Map<RoomChange, { before?: AreaFact; after?: AreaFact }>;
   rooms: { before: Map<string, AreaFact>; after: Map<string, AreaFact> };
   totals: { before: AreaFact; after: AreaFact };
+  wallRows: Map<string, WallChange>;
   roofs?: RoofDiff;
 }
 
@@ -687,7 +692,7 @@ export function diffSides(
     changedRooms.set(r.id, r.label ?? r.id);
     if (r.change === "moved" || r.change === "resized") geometricRooms.add(r.id);
   }
-  base.walls = diffWalls(fabricBefore.walls, fabricAfter.walls, changedRooms, geometricRooms, renames);
+  base.walls = diffWalls(fabricBefore.walls, fabricAfter.walls, changedRooms, geometricRooms, renames, areas?.wallRows);
 
   const afterFurn = new Map(after.furniture.map((f) => [f.id, f]));
   for (const f of before.furniture) {

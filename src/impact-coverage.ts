@@ -1,5 +1,5 @@
 /**
- * Which storeys each part of an `impact` report compared (card RM9.381, #1909). Rooms, walls,
+ * Which storeys each part of an `impact` report compared (card RM9.381). Rooms, walls,
  * openings and furniture are compared on the lowest storey only, so `Changed (0): none` on a plan
  * of several storeys says nothing about the others. The report states that here instead of leaving
  * a reader to know it: compared and the same (`compared`, the storey listed, no row for it), not

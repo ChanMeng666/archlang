@@ -96,7 +96,8 @@
  * original IR and the furniture pairs, never the private keys or the diff's conclusions.
  *
  * **Limits** (recorded, not hidden): elements pair by id, so under `--against` a statement
- * inserted ahead of auto-id'd elements shifts their ids (PS0.23, as in `diffPlans`), except
+ * inserted ahead of auto-id'd elements shifts their ids (PS0.23, as in `diffPlans`), except a
+ * derived wall whose rooms were renamed, which pairs by its centreline as `diffPlans` pairs it, and
  * furniture with no written id, which {@link alignFurniture} pairs by its statement and then its
  * geometry, and leaves as removed and added when neither says which piece is which (two calls of
  * one component without `place` share its statement, so their pieces pair across the calls in
@@ -766,6 +767,7 @@ export function impact(before: string, after: string, opts: ImpactOptions = {}):
     pairs: new Map(),
     rooms: { before: new Map(), after: new Map() },
     totals: { before: { area_m2: 0 }, after: { area_m2: 0 } },
+    wallRows: new Map(),
   };
   let totals: Pick<ImpactReport, "totals"> = {};
   const displayIds = new Map(match?.displayIds);
@@ -1056,7 +1058,7 @@ function buildChanges(
   };
   const openingById = new Map(diff.openings.map((o) => [`${o.kind}\u0000${o.id}`, o]));
   const wallByKey = new Map<string, WallChange>();
-  for (const w of diff.walls) wallByKey.set(w.id ?? `\u0000${w.name}`, w);
+  for (const w of diff.walls) if (w.id !== undefined) wallByKey.set(w.id, w);
   const ids = [...new Set([...A.kind.keys(), ...B.kind.keys()])].sort(cmp);
   for (const id of ids) {
     const kind = B.kind.get(id) ?? A.kind.get(id)!;
@@ -1075,7 +1077,7 @@ function buildChanges(
       // A wall changes only as `diffPlans` sees it: its points, arcs, closure or thickness
       // (and appearing or vanishing). The openings cut into it are theirs, never the wall's.
       const derived = (inB ? B : A).derived.has(id);
-      const w = wallByKey.get(derived ? `\u0000${B.name.get(id) ?? A.name.get(id)}` : id);
+      const w = (derived ? areas.wallRows : wallByKey).get(id);
       if (w) set(w.change, wallDetail(w), w.change === "moved" ? wallDetail(w) : w.change);
       continue;
     }
