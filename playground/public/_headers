@@ -87,6 +87,8 @@
 # The enforced `frame-ancestors 'self'` on / and /index.html is untouched; embed.html may be framed.
 # If index.html's inline script changes, its hash changes: SHA-256 of the text between
 # <script> and </script>, base64.
+# Before enforcing script-src, allow both inline hashes during a two-step deploy. The bridge
+# serves the live index.html with the new build's _headers (scripts/deploy-bridge.mjs).
 /
   Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'sha256-HhCeic+OjGk30+D7ysWzn4ddg3FhFRx9klsXYYgY1Dk='; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'
 
