@@ -42,6 +42,10 @@ import type { LintContext, LintRule } from "../context.js";
 import { blocksFront, checksAppliances, placementClear, WALL_COLLISION_SLACK_MM } from "../fixture-paste.js";
 import { frontGapMm, mm, shortfall } from "../measure.js";
 
+function furnitureCollides(a: RFurniture, b: RFurniture): boolean {
+  return collidesInPlan(a.category, b.category) && rectsOverlap(rectOf(a), rectOf(b));
+}
+
 /** Furniture that overlaps another piece — a physical collision (each unordered
  *  pair reported once, in source order, against the second piece's span).
  *
@@ -71,8 +75,7 @@ export const furnitureOverlap: LintRule = {
       for (let j = i + 1; j < furniture.length; j++) {
         const a = furniture[i]!;
         const b = furniture[j]!;
-        if (!collidesInPlan(a.category, b.category)) continue;
-        if (rectsOverlap(rectOf(a), rectOf(b))) {
+        if (furnitureCollides(a, b)) {
           const nameI = a.label ?? a.category;
           const nameJ = b.label ?? b.category;
           // A hung piece over a unit whose symbol already draws it: the plan shows two.
@@ -132,6 +135,9 @@ export const furnClearance: LintRule = {
         if (g === f || isUnderlay(g.category)) continue;
         const rect = rectOf(g);
         if (!blocksFront(zone, appliances, g.category, rect)) continue;
+        // W_FURNITURE_OVERLAP already names this pair. Keep looking for a separate
+        // obstruction, and leave placementClear's checks on both footprints intact.
+        if (appliances && furnitureCollides(f, g)) continue;
         const distance = frontGapMm(rectOf(f), zone, rect, clear);
         const name = g.label ?? g.category;
         // At equal depths choose by the printed name, independent of declaration order.

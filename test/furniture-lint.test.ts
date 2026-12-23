@@ -1,5 +1,6 @@
 /** furniture lint; furniture `in <room>` ownership; furniture `in <room>` ownership is measured by FOOTPRINT, not centre; furniture-vs-wall collision lint; furnitu… */
 
+import { readFileSync } from "node:fs";
 import { lintCodes as codes } from "./helpers/diag.js";
 import { describe, expect, it } from "vitest";
 import { lint, compile, describe as describePlan, applyFixes, finish } from "../src/index.js";
@@ -526,6 +527,34 @@ describe("appliances in front of sinks, basins and WCs (RM9.376)", () => {
     });
   }
 
+  // The west-facing sink in 2-house starts at x 8350. The fridge crosses 50 mm of its front.
+  const fridgePair = (x: number, extra = "") => {
+    const src = plan(`furniture kitchen_sink at (8350,800) size 600x800 rotate 90
+      furniture fridge at (${x},150) size 700x700
+      ${extra}`);
+    expect(compile(src).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    return lint(src).filter((d) => d.code === "W_FURNITURE_OVERLAP" || d.code === "W_FURN_CLEARANCE");
+  };
+
+  it("reports a collision once and still checks other obstructions at the same sink", () => {
+    const overlap = { code: "W_FURNITURE_OVERLAP", message: 'Furniture "fridge" overlaps "kitchen_sink".' };
+    expect(fridgePair(8250)).toMatchObject([overlap]);
+    expect(fridgePair(8250, "furniture washer at (7550,1000) size 600x600")).toMatchObject([
+      overlap,
+      { code: "W_FURN_CLEARANCE", message: expect.stringContaining('"washer" leaves 200 mm') },
+    ]);
+  });
+
+  it("reports the clearance when the fridge moves off the sink but leaves only 100 mm", () => {
+    expect(fridgePair(7550)).toMatchObject([
+      {
+        code: "W_FURN_CLEARANCE",
+        message:
+          'Fixture "kitchen_sink" needs 550 mm of clear space in front but "fridge" leaves 100 mm (450 mm short).',
+      },
+    ]);
+  });
+
   it("uses the fixture's catalogue depth for wall-backed appliances and their aliases", () => {
     for (const [kind, blocker, depth] of [
       ["sink", "washing_machine", 550],
@@ -572,6 +601,17 @@ describe("appliances in front of sinks, basins and WCs (RM9.376)", () => {
 
   it("keeps a sink drawn into a compact island part of one footprint", () => {
     expect(front(room("furniture island at (1000,1000) size 1200x900"))).toEqual([]);
+  });
+
+  it("finds a stove between two worktops when the single stove anchors are blocked", () => {
+    const src = readFileSync("eval/goldens/compact-studio.arch", "utf8");
+    const before = lint(src);
+    const missing = before.find((d) => d.code === "W_ROOM_MISSING_DEFINING");
+    const run = [...(missing?.hints?.[0] ?? "").matchAll(/`(furniture (\w+) [^`]+)`/g)];
+    expect(run.map((m) => m[2])).toEqual(["counter", "stove", "counter"]);
+    const pasted = `${src.slice(0, src.lastIndexOf("}"))}${run.map((m) => m[1]).join("\n")}\n}`;
+    expect(front(pasted)).toEqual([]);
+    expect(lint(pasted).map((d) => d.message)).toEqual(before.filter((d) => d !== missing).map((d) => d.message));
   });
 
   it("offers a basin clear of the washer and keeps authored pieces in place", () => {
