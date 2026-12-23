@@ -140,6 +140,8 @@ export interface RoofWindowChange {
 export interface RoofDiff {
   roofs: RoofChange[];
   windows: RoofWindowChange[];
+  /** The previous host of each re-hosted window, in that storey's new numbering. Null if unpaired. */
+  formerHosts?: Map<RoofWindowChange, string | null>;
   /** The step budget ran out: neither list was compared. */
   omitted?: "budget";
   /** The storey both sides' top-level facts describe (each side's lowest): its pairs, before id to
@@ -519,7 +521,7 @@ export function diffRoofs(before: RoofSide, after: RoofSide): RoofDiff {
       const hosts = new Map([...ids(roofs), ...ids(goneRoofs), ...ids(new Map(marked))]);
       const windows = pairWindows(a.windows, b.windows, hosts);
       const rows = roofRows(a.roofs, b.roofs, roofs, at);
-      const windowRows = windowRowsOf(a.windows, b.windows, windows, hosts, at);
+      const windowRows = windowRowsOf(a.windows, b.windows, windows, hosts, at, out);
       out.roofs.push(...rows);
       out.windows.push(...windowRows);
       if (!sa?.lowest || !sb?.lowest) continue;
@@ -648,6 +650,7 @@ function windowRowsOf(
   pairs: ReadonlyMap<WindowFact, WindowFact>,
   hosts: ReadonlyMap<string, string>,
   at: { level?: number },
+  diff: RoofDiff,
 ): RoofWindowChange[] {
   const out: RoofWindowChange[] = [];
   for (const a of before) {
@@ -659,11 +662,12 @@ function windowRowsOf(
     }
     const offset = offsetOf(a.at, b.at);
     const moved = isMove(offset);
-    const rehosted = hosts.get(a.host) !== b.host;
+    const former = hosts.get(a.host);
+    const rehosted = former !== b.host;
     const wide = a.width !== b.width;
     const long = a.length !== b.length;
     if (!moved && !rehosted && !wide && !long) continue;
-    out.push({
+    const row: RoofWindowChange = {
       ...renamed(a, b),
       ...at,
       change: wide || long ? "resized" : rehosted ? "rehosted" : "moved",
@@ -672,7 +676,14 @@ function windowRowsOf(
       ...(moved ? { offset } : {}),
       ...(wide ? { widthBeforeMm: a.width, widthAfterMm: b.width } : {}),
       ...(long ? { lengthBeforeMm: a.length, lengthAfterMm: b.length } : {}),
-    });
+    };
+    out.push(row);
+    // Keep the pairing evidence off the public row. Different storeys can reuse the same number.
+    if (rehosted) {
+      chargeSteps(1);
+      diff.formerHosts ??= new Map();
+      diff.formerHosts.set(row, former ?? null);
+    }
   }
   const paired = new Set(pairs.values());
   for (const b of after)
@@ -731,13 +742,15 @@ export function roofDetail(r: RoofChange): string {
 }
 
 /** @internal What changed on a roof window, without its name. */
-export function roofWindowDetail(w: RoofWindowChange): string {
+export function roofWindowDetail(w: RoofWindowChange, roofs: RoofDiff | undefined): string {
   if (w.change === "added") return `added (${w.widthAfterMm} × ${w.lengthAfterMm} mm, in roof ${w.roof})`;
   if (w.change === "removed") return `removed (${w.widthBeforeMm} × ${w.lengthBeforeMm} mm, from roof ${w.roof})`;
+  const former = roofs?.formerHosts?.get(w);
+  const note = former === null ? " (removed)" : former && w.roofBefore === w.roof ? ` (now ${former})` : "";
   return [
     ...(w.widthBeforeMm !== undefined ? [`width ${mm(w.widthBeforeMm)} → ${mm(w.widthAfterMm!)}`] : []),
     ...(w.lengthBeforeMm !== undefined ? [`length ${mm(w.lengthBeforeMm)} → ${mm(w.lengthAfterMm!)}`] : []),
-    ...(w.roofBefore !== undefined ? [`re-hosted: roof ${w.roofBefore} → roof ${w.roof}`] : []),
+    ...(w.roofBefore !== undefined ? [`re-hosted: roof ${w.roofBefore}${note} → roof ${w.roof}`] : []),
     ...(w.offset ? [`moved ${offsetPhrase(w.offset)}`] : []),
   ].join("; ");
 }

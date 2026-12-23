@@ -12,10 +12,18 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
-import { applyLetOverride, describe, ERROR_CATALOG, impact, MAX_WHY_DEPTH, type ImpactReport } from "../src/index.js";
+import {
+  applyLetOverride,
+  describe,
+  diffPlans,
+  ERROR_CATALOG,
+  impact,
+  MAX_WHY_DEPTH,
+  type ImpactReport,
+} from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
 import { WHOLE_PLAN, withoutCoverage } from "./helpers/impact-coverage.js";
-import { withoutImpactAreas } from "./helpers/keep-weak-law.js";
+import { withoutImpactAreas, withoutImpactRoofs } from "./helpers/keep-weak-law.js";
 
 const REPRO = "test/plans/plan-soundness/repro";
 const read = (p: string): string => readFileSync(p, "utf8");
@@ -37,6 +45,40 @@ const W_BOUNDARY =
 const W_DISCONNECTED = 'Room "Bed" has no door or opening — it can\'t be entered.';
 const W_OUTSIDE =
   'Room "Bed" has 2 m² of its floor outside the building\'s walls, up to 400 mm past their outer face. A room drawn past the outside wall has floor no wall encloses, usually a room resized or moved while its walls stayed put.';
+
+suite("stair changes on the lowest storey", () => {
+  const stair = "stair id=s at (1000,1000) size 900x3000 dir up";
+  const a = plan(`  ${stair} rail left`);
+
+  it("reports the resolved rail sides even though the plan diff has no stair section", () => {
+    const b = a.replace("rail left", "rail right");
+    expect(diffPlans(a, b)).toMatchObject({ ok: true, summary: [] });
+    const r = impact(a, b, { lock: ["s"] });
+    expect(r.changed).toMatchObject([{ id: "s", change: "changed", detail: "rail left → right" }]);
+    expect(r.lock?.violations).toMatchObject([{ id: "s", detail: "rail left → right" }]);
+    expect(impact(a, plan(`  ${stair}`)).changed[0]?.detail).toBe("rail left → unspecified");
+    expect(impact(a, a.replace("left", "none")).changed[0]?.detail).toBe("rail left → none");
+    expect(impact(a, a.replace("left", "left left")).changed).toEqual([]);
+  });
+
+  it("keeps move and resize classifications and reads placed rails in plan coordinates", () => {
+    expect(impact(a, a.replace("(1000,", "(1500,")).changed[0]?.change).toBe("moved");
+    expect(impact(a, a.replace("900x", "950x")).changed[0]?.change).toBe("resized");
+    const both = a.replace("(1000,", "(1500,").replace("left", "right");
+    expect(impact(a, both).changed).toMatchObject([
+      { change: "moved", detail: "moved 500 mm right; rail left → right" },
+    ]);
+    const turn = (how: string) =>
+      plan(`  component c() { ${stair} rail left }\n  place c() as p at (5000,5000) ${how}`);
+    for (const [how, detail] of [
+      ["rotate 90", "rail top → bottom"],
+      ["mirror x", "rail right → left"],
+    ] as const) {
+      const src = turn(how);
+      expect(impact(src, src.replace("left", "right")).changed).toMatchObject([{ id: "p.s", detail }]);
+    }
+  });
+});
 
 suite("PS4.2 — the widening drill (§7 row 4 acceptance)", () => {
   const before = read(`${REPRO}/widen-before.arch`);
@@ -910,6 +952,23 @@ suite("RM9.46 — the areas behind `impact --json`", () => {
       area_m2: { before: lowest.floor_area_m2, after: lowest.floor_area_m2, delta: 0 },
       net_area_m2: { before: lowest.net_floor_area_m2, after: lowest.net_floor_area_m2, delta: 0 },
     });
+  });
+
+  it("the keep law removes the roof lists and exactly the upper rows, preserving lower changes", () => {
+    const roof = "roof polygon (0,0) (9000,0) (9000,8000) (0,8000) ridge x pitch 30 eaves 2500";
+    const win = "roof_window at (2000,2000) width 780 length 1180";
+    const src = plan(`  level 1 { ${roof} }\n  level 2 {\n    ${roof}\n    ${win}\n  }`);
+    const r = impact(src, src.replaceAll("pitch 30", "pitch 35").replace("780", "940"));
+    expect(r.changed).toMatchObject([{ kind: "roof", change: "changed" }]);
+    const { roofs, roof_windows, summary, ...rest } = r;
+    expect(roofs).toHaveLength(2);
+    expect(roof_windows).toHaveLength(1);
+    const i = summary.indexOf("Roofs on other storeys (2):");
+    expect(i).toBeGreaterThan(0);
+    const encode = (report: object) => `exit 0\n${JSON.stringify(report, null, 2)}\n`;
+    const stripped = withoutImpactRoofs(encode(r));
+    expect(stripped).toBe(encode({ ...rest, summary: [...summary.slice(0, i), ...summary.slice(i + 3)] }));
+    for (const text of [stripped, "exit 0\n{}\n", "exit 3\ninvalid"]) expect(withoutImpactRoofs(text)).toBe(text);
   });
 
   it("the keep law's strip removes exactly the areas, and nothing when there are none", () => {
