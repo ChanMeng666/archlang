@@ -59,4 +59,49 @@ describe("door and sash mechanics", () => {
     expect(tilt.angle).toBeCloseTo(Math.PI / 12);
     expect(leafMotion(window, 0, { windowKind: "sliding" })(1).slide.length()).toBeCloseTo(1500);
   });
+  it.each(["barn", "pocket"])("parts a %s door's `slide both` pair, each leaf past its own jamb", (kind) => {
+    const both = adaptPlan(`plan "Pair" {
+ units mm
+ wall id=w exterior thickness 200 { (0,0) (6000,8000) (-2000,14000) (-8000,6000) close }
+ door id=d ${kind} at (3000,4000) width 2000 wall w slide both
+}`);
+    if (!both.ok) throw new Error(both.refusal.message);
+    const m = buildMesh(both.scene);
+    const node = m.nodes.find((n) => n.id === "d" && !n.part)!;
+    const o = both.scene.levels[0]!.openings.find((x) => x.id === "d")!;
+    expect(node.shells).toHaveLength(2);
+    // As `mount.ts` groups a two-shell door: one object a leaf, numbered in the shells' order.
+    const parts = node.shells.map((_, leaf) => Object.assign(new Object3D(), { userData: { leaf } }));
+    const groups = new Map([[node.key, { g: new Group().add(...parts) }]]);
+    const controls = doorLeaves(m, both.scene.levels, groups, both.storeys);
+    controls.toggle(node.key);
+    controls.update({ position: [3000, 1600, 4000], pitch: 0, yaw: 0, level: node.level }, false, true, 500);
+    // Metres along the doorway from its first jamb, of every corner of each leaf.
+    const [a, b] = o.jambs.map(([x, z]) => new Vector3(x / 1e6, 0, z / 1e6)) as [Vector3, Vector3];
+    const u = b.clone().sub(a).normalize();
+    const spans = node.shells.map(({ positions }, k) => {
+      const moved = parts[k]!.position.clone().divideScalar(1000);
+      const us: number[] = [];
+      for (let i = 0; i < positions.length; i += 3) {
+        const p = new Vector3(positions[i]! / 1e6, 0, positions[i + 2]! / 1e6);
+        us.push(p.add(moved).sub(a).dot(u));
+      }
+      return [Math.min(...us), Math.max(...us)];
+    });
+    for (const [k, want] of [-1, 0, 2, 3].entries()) expect(spans.flat()[k]).toBeCloseTo(want, 4);
+    controls.toggle(node.key);
+    controls.update({ position: [3000, 1600, 4000], pitch: 0, yaw: 0, level: node.level }, false, true, 500);
+    for (const p of parts) expect(p.position.length()).toBe(0);
+  });
+  it("runs a one-leaf door its whole width to its own side", () => {
+    const [p, q] = door.jambs;
+    const run = new Vector3((q[0] - p[0]) / 1000, 0, (q[1] - p[1]) / 1000);
+    for (const [slide, way] of [
+      ["left", -1],
+      ["right", 1],
+    ] as const) {
+      const one: Opening = { ...door, doorKind: "barn", leaves: undefined, slide };
+      expect(leafMotion(one, 0)(1).slide.distanceTo(run.clone().multiplyScalar(way))).toBeLessThan(1e-9);
+    }
+  });
 });
