@@ -204,6 +204,61 @@ describe("a reveal, and the view it goes back to (RM9.357)", () => {
     expect(view()).toEqual(fitted());
   });
 
+  it("let go while the drawing is hidden, the fit is owed: the next finding starts from it", () => {
+    const fit = fitted();
+    /** In view already where the first finding was brought to, and not in the fit. */
+    const kept = (v: ViewTransform) => (v.tx === aside(fit).tx ? null : aside(v));
+    pz.reveal(kept);
+    glideOver();
+    resize(0, 0);
+    pz.unreveal();
+    viewport.clientWidth = 800;
+    viewport.clientHeight = 600;
+    pz.reveal(kept); // the drawing's tab opened again, before the resize observer runs
+    expect(view()).toEqual(aside(fit));
+    resized();
+    pz.unreveal();
+    expect(view()).toEqual(fit);
+  });
+
+  it("a view the visitor made is given back while the drawing is hidden", () => {
+    drag(30, 10);
+    const own = view();
+    pz.reveal(aside);
+    resize(0, 0);
+    pz.unreveal();
+    resize(800, 600);
+    expect(view()).toEqual(own);
+  });
+
+  it("a finding in view already does not stop a glide to the fit partway", () => {
+    drag(30, 10);
+    pz.glideFit();
+    midway = { ...fitted(), tx: fitted().tx + 15 };
+    pz.reveal(() => null);
+    expect(view()).toEqual(fitted());
+    midway = null;
+    glideOver();
+    pz.unreveal();
+    expect(view()).toEqual(fitted());
+  });
+
+  it("a stage whose corner moved gives the visitor's view back at the same place on the drawing", () => {
+    drag(30, 10);
+    const own = view();
+    pz.reveal(aside);
+    const on = view();
+    // The editor opens on the left: the stage starts 300 px further right, the drawing has not moved.
+    viewport.getBoundingClientRect = () => ({ left: 300, top: 0, width: 500, height: 600 });
+    viewport.clientWidth = 500;
+    pz.refitFrom({ left: on.tx, top: on.ty, width: W * on.scale } as DOMRect);
+    expect(view().tx).toBeCloseTo(on.tx - 300);
+    pz.unreveal();
+    expect(view().tx).toBeCloseTo(own.tx - 300);
+    expect(view().ty).toBeCloseTo(own.ty);
+    expect(view().scale).toBeCloseTo(own.scale);
+  });
+
   it("chosen again on the way back, the view to go back to is the visitor's, not a point on the way", () => {
     drag(30, 10);
     const own = view();

@@ -197,6 +197,7 @@ export function mountChecks({
     if (!toReveal || behind || !stage.querySelector(`svg g.${HIGHLIGHT_CLASS}`)) return;
     const f = findings.find((x) => x.n === chosen);
     const area = f && rings !== null ? findingArea(f.boxes, rings, f.n) : null;
+    if (!area) view.unreveal(); // nothing to show: the finding chosen before it is let go
     if (!area || view.reveal(area, revealTransform)) toReveal = false;
   }
 
@@ -289,9 +290,15 @@ export function mountChecks({
       openSample(sample.dataset.sample!);
       return;
     }
-    if (target?.closest(".checks-more")) {
+    const more = target?.closest(".checks-more");
+    if (more) {
       unfolded = !unfolded;
       fold();
+      // With the chosen one and the first left there is no more to show: the button goes, the focus stays.
+      if (more.parentElement!.hidden)
+        [...list.querySelectorAll<HTMLButtonElement>("button[data-n]")]
+          .find((b) => Number(b.dataset.n) === chosen)
+          ?.focus();
       return;
     }
     const btn = target?.closest<HTMLButtonElement>("button[data-n]");

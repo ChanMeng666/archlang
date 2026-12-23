@@ -59,6 +59,9 @@ class El {
     if (type === "click") this.onClick = fn;
   }
   removeAttribute() {}
+  focus() {
+    focused = this;
+  }
   /** The buttons its markup holds, one double each, made again when the markup changes. */
   private buttons: El[] = [];
   private parsed = "";
@@ -86,6 +89,8 @@ class El {
 }
 
 let panel: ChecksPanel;
+/** The element the panel last put the keyboard focus on. */
+let focused: El | null = null;
 let el: El;
 let stage: El;
 /** The document in the editor (null: view mode), and where findings put its caret. */
@@ -353,6 +358,32 @@ describe("choosing in the Checks list (RM9.357)", () => {
       expect(reveal).toHaveBeenCalledTimes(1);
       press(entries()[0]!);
     }
+  });
+
+  it("with two findings and the second chosen, Show fewer goes and the focus moves to that one", () => {
+    const two = ROOMS.replace(/^ *room id=c.*\n/m, "")
+      .replace("uses bedroom", "uses living")
+      .replace(/\n}$/, "\n  door on a.bottom at center width 900\n  door between a and b at center width 900\n}");
+    panel.overlay(drawing(two), two, null, undefined);
+    expect(entries()).toHaveLength(2);
+    press(more());
+    press(entries()[1]!);
+    focused = null;
+    press(more());
+    expect(more().parentElement!.hidden).toBe(true);
+    expect(focused).toBe(entries()[1]);
+  });
+
+  it("a finding with no ring lets go of the one brought into view before it", () => {
+    stage.highlight = new El();
+    panel.overlay(drawing(ROOMS), ROOMS, null, undefined);
+    press(entries()[0]!);
+    expect(unreveal).not.toHaveBeenCalled();
+    press(more());
+    press(entries().at(-1)!);
+    expect(list()).toContain("Not ringed: it is about the whole plan.");
+    expect(unreveal).toHaveBeenCalledTimes(1);
+    expect(reveal).toHaveBeenCalledTimes(1);
   });
 
   it("gives the view back when the rings go, the list still on screen or not", () => {
